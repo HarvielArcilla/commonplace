@@ -754,16 +754,18 @@ async function moveTo ({ kind, id }, target) {
   const item = kind === 'file' ? state.files.find((f) => f.docId === id) : folderById(id)
   const from = folderById(kind === 'file' ? item?.folderId : item?.parentId)
   if ((from?.id || null) === (target || null)) return
-  const mine = kind === 'folder' || item?.role === 'owner'
+  // (A file already in a shared folder belongs to it: anyone who can edit
+  // there moves it.)
+  const mine = kind === 'folder' || item?.role === 'owner' || Boolean(item?.inSpace)
   const across = moveNote(item, driveOfFolder(from?.id || null), driveOfFolder(target))
   if (across?.refuse) { toast(across.refuse); return }
   if (across) {
     if (!await confirmAction({ title: across.title, body: across.body, confirm: across.confirm, danger: false })) return
   } else if (dest?.shared && mine) {
-    const ok = await confirmAction({ title: `Share with everyone in “${dest.name}”?`, body: `Everyone in the folder gets “${item?.title || item?.name}”: the folder’s editors can edit it, its viewers can view it.`, confirm: 'Move and share', danger: false })
+    const ok = await confirmAction({ title: `Share with everyone in “${dest.name}”?`, body: `Everyone in the folder gets “${item?.title || item?.name}”, with their role there, and it belongs to the folder from now on: it stays if you leave.${from?.shared ? ` People in “${from.name}” who aren’t in “${dest.name}” stop getting it.` : ''}`, confirm: 'Move and share', danger: false })
     if (!ok) return
   } else if (from?.shared && mine && !dest?.shared) {
-    const ok = await confirmAction({ title: `Take it out of “${from.name}”?`, body: 'People who had it only through the folder lose access. People you invited to it yourself keep theirs.', confirm: 'Move', danger: false })
+    const ok = await confirmAction({ title: `Take it out of “${from.name}”?`, body: kind === 'folder' ? 'People in the folder it’s in stop getting it. People you shared it with yourself keep it.' : 'It goes to your Drive, and people in the folder stop getting it. You can share it on its own again.', confirm: 'Move', danger: false })
     if (!ok) return
   }
   try {

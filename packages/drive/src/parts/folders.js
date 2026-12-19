@@ -46,7 +46,7 @@ export class Folders {
     this.files.set(docId, {
       ...(blocked || many ? { held: true, heldReason: blocked ? 'blocked' : 'many', heldBytes: 0 } : {}),
       docId,
-      ...(item.type === 'folder' ? { secret: item.secret, invite: null } : { space: folderId }),
+      ...(item.type === 'folder' ? { secret: item.secret, invite: null, listedIn: folderId } : { space: folderId }),
       type: item.type === 'folder' ? 'folder' : null,
       title: item.title || 'Waiting for a peer…',
       owner: by,
@@ -63,15 +63,19 @@ export class Folders {
   _moveToSpace (docId, spaceId) {
     const entry = this.files.get(docId)
     if (!entry) return
-    this.relays?.setRelays(docId, [])
-    this.uploads.unwatch(docId)
-    this.activity.unwatch(docId)
-    this._attached.delete(docId)
-    this._leaveTopics(docId)
-    this.engine.moveToSpace(docId, spaceId)
     const { secret, invite, inviteRelays, guest, ended, ...rest } = entry
-    this.files.set(docId, { ...rest, space: spaceId, folderId: spaceId === this.indexId && this.folders.has(entry.folderId) ? entry.folderId : null })
-    this._attach(this.files.get(docId))
+    this.files.set(docId, { ...rest, space: spaceId, folderId: !this.shared.isFolder(spaceId) && this.folders.has(entry.folderId) ? entry.folderId : null })
+    this._reopenIn(docId, spaceId, { arriving: false })
+  }
+
+  // Reopens a file here with its new space's keys (my other computers do
+  // this when the move reaches them in the Drive index).
+  _reopenIn (docId, spaceId, { arriving = true } = {}) {
+    if (!this.engine.getDoc(docId)) { this._attach(this.files.get(docId)); return }
+    this._leaveTopics(docId)
+    this.engine.moveToSpace(docId, spaceId, { arriving })
+    this._syncTopics(docId)
+    this._applyRelays(docId)
     this._changed()
   }
 
@@ -116,7 +120,7 @@ export class Folders {
       const res = this.shared.add(target, docId)
       if (res.localOnly) { this._patch(docId, { folderId: target }); return res }
     } else {
-      if (entry.type === 'folder' && this.shared.spaceOf(docId)) throw new Error('This folder is part of the shared folder it’s in.')
+      if (entry.type === 'folder' && this.shared.spaceOf(docId)) this.shared.unnest(docId)
       if (entry.space && this.shared.isFolder(entry.space)) this.shared.takeOut(docId)
       this._patch(docId, { folderId: target })
     }

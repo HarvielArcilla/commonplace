@@ -15,6 +15,16 @@ import { docsApp, CONTENT_FIELD } from '@commonplace/docs'
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cp-relay-'))
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+// Sharing a file on its own moves it into a small space (new keys): before
+// going offline, wait for the relay to have both under them.
+async function share (drive, docId, role) {
+  const at = Date.now()
+  const link = drive.invite(docId, role)
+  const ids = [docId, drive.shared.accessId(docId)]
+  await until(() => ids.every((id) => (drive.relays.status(id) || []).some((h) => h.lastSyncedAt >= at)), 20000, 'the relay to have the shared file')
+  return link
+}
+
 async function until (fn, ms = 20000, what = 'condition') {
   const end = Date.now() + ms
   while (Date.now() < end) { if (await fn()) return; await sleep(100) }
@@ -54,7 +64,7 @@ test('people who are never online together sync through a relay that can’t rea
   write(alice, docId, 'Secret heron count: 14.')
   await until(() => alice.describe(docId).sync.relays[0]?.online, 20000, 'alice connected to the relay')
   await until(() => allBytes(relayDir).length > 2000, 20000, 'the relay to hold a copy')
-  const link = alice.invite(docId, 'editor')
+  const link = await share(alice, docId, 'editor')
   await alice.stop()
 
   // Bob joins while Alice is offline and gets the file from the relay.
@@ -97,7 +107,7 @@ test('an uploaded file downloads from the relay while whoever uploaded it is off
   const chunksDir = path.join(relayDir, 'chunks')
   const stored = () => (fs.existsSync(chunksDir) ? fs.readdirSync(chunksDir, { recursive: true }).filter((f) => /[0-9a-f]{64}$/.test(path.basename(f)) && f.includes(path.sep)).length : 0)
   await until(() => stored() === 3, 30000, 'the relay to hold the file’s chunks')
-  const link = alice.invite(docId, 'viewer')
+  const link = await share(alice, docId, 'viewer')
   await alice.stop()
 
   await bob.join(link)
@@ -133,7 +143,7 @@ test('a computer can be its own relay: its Drive fills it in memory, and others 
   await until(() => alice.describe(docId).sync.relays[0]?.online, 10000, 'alice’s Drive to reach its relay')
   assert.equal(relay.stats().connections, 1, 'in memory, not over the network')
   await until(() => relay.stats().usedBytes > 0, 10000, 'the relay to hold a copy')
-  const link = alice.invite(docId, 'viewer')
+  const link = await share(alice, docId, 'viewer')
   await alice.stop() // the window closed; the relay keeps running
 
   await bob.join(link)

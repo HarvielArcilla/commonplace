@@ -46,16 +46,14 @@ export function shareDialog (docId) {
 }
 
 async function spaceNote (f) {
-  const folder = f.members[0]?.via || (f.folderId ? { folderId: f.folderId, name: state.folders.find((x) => x.id === f.folderId)?.name } : null)
+  const name = state.folders.find((x) => x.id === f.folderId)?.name || 'Shared folder'
   const res = await dialog({
     title: `Share “${f.title || 'Untitled'}”`,
-    body: folder
-      ? el('p', {}, `Everyone in the shared folder “${folder.name || 'Shared folder'}” has this file. To share it with more people, share the folder, or move the file to a folder they’re in.`)
-      : el('p', {}, 'This file is in your Drive only. To share it, move it to a shared folder.'),
-    extraActions: folder ? [{ label: 'Share the folder…', value: 'folder' }] : [],
+    body: el('p', {}, `Everyone in the shared folder “${name}” has this file. To share it with more people, share the folder, or move the file out and share it on its own.`),
+    extraActions: [{ label: 'Share the folder…', value: 'folder' }],
     confirm: 'Done'
   })
-  if (res?.action === 'folder') shareDialog(folder.folderId)
+  if (res?.action === 'folder') shareDialog(f.folderId)
 }
 
 function shareLists (docId, f) {

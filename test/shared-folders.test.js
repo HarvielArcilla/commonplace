@@ -143,3 +143,71 @@ test('a file removed from a shared folder stays removed until you ask for it bac
   sam.shared.reconcile()
   await until(() => sam.describe(docId)?.role === 'viewer', 40000, 'the file back after asking')
 })
+
+test('a shared folder moves into another and out again; its people follow', async (t) => {
+  const testnet = await createTestnet(3)
+  const swarm = () => ({ dht: new DHT({ bootstrap: testnet.bootstrap, host: '127.0.0.1' }), refreshMs: 500 })
+  const make = async (name) => { const d = new Drive({ dataDir: tmp(), apps: [docsApp], swarm: swarm(), lan: false }); d.setProfile({ name }); await d.start(); return d }
+  const maya = await make('Maya')
+  const sam = await make('Sam')
+  t.after(async () => { await maya.stop(); await sam.stop(); await testnet.destroy() })
+
+  const club = await maya.createSharedFolder('Garden club')
+  const seeds = await maya.createSharedFolder('Seeds')
+  const list = await maya.create('docs', 'Seed list', { folderId: seeds })
+  write(maya, list, 'Tomatoes.')
+  await sam.join(maya.invite(club, 'editor'))
+  await until(() => sam.listFolders().some((f) => f.id === club), 40000, 'Sam in the club')
+  assert.equal(sam.describe(list), null, 'Seeds isn’t in the club yet')
+
+  // Into the club: Sam gets the folder and what's in it.
+  maya.moveFile(seeds, club)
+  assert.equal(maya.listFolders().find((f) => f.id === seeds).parentId, club)
+  await until(() => sam.describe(list)?.role === 'editor' && text(sam, list) === 'Tomatoes.', 40000, 'Sam to get the seed list through the club')
+  assert.equal(sam.listFolders().find((f) => f.id === seeds)?.parentId, club)
+  // Not into itself.
+  assert.throws(() => maya.moveFile(club, seeds), /inside itself/)
+
+  // Out again: Sam stops getting it.
+  maya.moveFile(seeds, null)
+  assert.equal(maya.listFolders().find((f) => f.id === seeds).parentId, null)
+  await until(() => !sam.describe(list)?.role, 40000, 'Sam to lose the seed list')
+  write(maya, list, ' Beans.')
+  await sleep(1500)
+  assert.ok(!sam.getDoc(list) || !text(sam, list).includes('Beans'))
+})
+
+test('a file shares on its own, moves into a folder, comes out, and shares on its own again', async (t) => {
+  const testnet = await createTestnet(3)
+  const swarm = () => ({ dht: new DHT({ bootstrap: testnet.bootstrap, host: '127.0.0.1' }), refreshMs: 500 })
+  const make = async (name) => { const d = new Drive({ dataDir: tmp(), apps: [docsApp], swarm: swarm(), lan: false }); d.setProfile({ name }); await d.start(); return d }
+  const maya = await make('Maya')
+  const sam = await make('Sam')
+  const lee = await make('Lee')
+  t.after(async () => { await maya.stop(); await sam.stop(); await lee.stop(); await testnet.destroy() })
+
+  const note = await maya.create('docs', 'Note')
+  write(maya, note, 'Hi.')
+  assert.equal(maya.describe(note).role, 'owner')
+  assert.equal(await sam.join(maya.invite(note, 'editor')), note)
+  await until(() => sam.describe(note)?.role === 'editor' && text(sam, note) === 'Hi.', 40000, 'Sam to get the note')
+  assert.ok(!sam.list().some((f) => f.type === 'share'), 'the small space never shows')
+  maya.setMemberRole(note, sam.identity.userId, 'viewer')
+  await until(() => sam.describe(note)?.role === 'viewer', 40000, 'Sam made a viewer')
+
+  // Into a folder Sam isn't in: refused, he'd lose it.
+  const club = await maya.createSharedFolder('Club')
+  assert.throws(() => maya.moveFile(note, club), /isn’t in this folder/)
+  // Into one he is in: fine, and his role is the folder's now.
+  await sam.join(maya.invite(club, 'editor'))
+  await until(() => maya.engine.membersDetailed(club).some((m) => m.userId === sam.identity.userId), 40000, 'Sam in the club')
+  maya.moveFile(note, club)
+  await until(() => sam.describe(note)?.role === 'editor', 40000, 'Sam’s role from the club')
+  await until(() => !maya.list().some((f) => f.type === 'share') && ![...maya.files.values()].some((e) => e.type === 'share'), 10000, 'the small space to go')
+
+  // Out to My Drive, then shared on its own with Lee.
+  maya.moveFile(note, null)
+  await lee.join(maya.invite(note, 'viewer'))
+  await until(() => lee.describe(note)?.role === 'viewer' && text(lee, note).startsWith('Hi.'), 40000, 'Lee to get it')
+  await until(() => !sam.describe(note)?.role, 40000, 'Sam not, since it left the club')
+})

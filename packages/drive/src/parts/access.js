@@ -3,23 +3,24 @@
 // the owner is online.
 
 export class Access {
+  // A file shared on its own keeps its people in a small space of its own
+  // (see shared-folders.js): these act there.
   setMemberRole (docId, userId, role) {
-    this._refuseIfInSpace(docId)
-    this.engine.setRole(docId, userId, role)
+    this.engine.setRole(this._peopleOf(docId), userId, role)
   }
 
   // after: 'keep' (their copy stays, read-only) or 'hide' (their computer deletes it).
   removeMember (docId, userId, { after } = {}) {
-    this._refuseIfInSpace(docId)
-    this.engine.removeMember(docId, userId, { after })
+    this.engine.removeMember(this._peopleOf(docId), userId, { after })
   }
 
-  // Who has a file in a shared folder is who's in the folder.
-  _refuseIfInSpace (docId) {
+  // Where a file's people are kept. Who has a file in a shared folder is
+  // who's in the folder.
+  _peopleOf (docId) {
     const space = this.files.get(docId)?.space
-    if (!space) return
-    if (space === this.indexId) throw new Error('This file is in your Drive only. To share it, put it in a shared folder.')
-    throw new Error(`Everyone in the shared folder “${this.files.get(space)?.title || 'Shared folder'}” has this file. Change who’s in the folder, or move the file out of it.`)
+    if (this.shared.isFolder(space)) throw new Error(`Everyone in the shared folder “${this.files.get(space)?.title || 'Shared folder'}” has this file. Change who’s in the folder, or move the file out of it.`)
+    if (space === this.indexId) throw new Error('This file isn’t shared with anyone.')
+    return this.shared.accessId(docId)
   }
 
   // The owner took me out, or my time ran out: stop, and keep a read-only
@@ -30,7 +31,10 @@ export class Access {
     if (!entry || !doc?.members.exists) return
     const removal = doc.members.removal(this.identity.userId)
     if (removal && !doc.members.member(this.identity.userId)) this._accessEnded(docId, removal.after)
-    else if (entry.ended && doc.myAccess) this._patch(docId, { ended: null }) // given back
+    else if (entry.ended && doc.myAccess) { // given back
+      this._patch(docId, { ended: null })
+      for (const e of this.files.values()) if (e.space === docId && e.ended) { this._patch(e.docId, { ended: null }); if (!this._attached.has(e.docId)) this._attach(this.files.get(e.docId)) }
+    }
   }
 
   _accessEnded (docId, after = 'keep') {
@@ -41,7 +45,7 @@ export class Access {
     if (after === 'hide') this._wipe(docId)
     this.emit('access-ended', docId, after)
     // Out of a shared folder: out of what's in it too.
-    if (entry.type === 'folder') for (const e of [...this.files.values()]) if ((e.space === docId || (e.type === 'folder' && this.shared.spaceOf(e.docId) === docId)) && !this.engine.access(e.docId)?.role) this._accessEnded(e.docId, after)
+    if (entry.type === 'folder' || entry.type === 'share') for (const e of [...this.files.values()]) if ((e.space === docId || (e.type === 'folder' && this.shared.spaceOf(e.docId) === docId)) && !this.engine.access(e.docId)?.role) this._accessEnded(e.docId, after)
     this._changed()
   }
 
@@ -92,7 +96,7 @@ export class Access {
 
   // Guests are served by the owner, so they end when ownership moves.
   transferOwnership (docId, userId) {
-    this.engine.transferOwnership(docId, userId)
+    this.engine.transferOwnership(this._peopleOf(docId), userId)
     this.guests.endAllFor(docId)
   }
 
@@ -100,14 +104,14 @@ export class Access {
   // computer does with its copy then. Not for access a shared folder gives:
   // the folder would only give it back.
   setMemberAccess (docId, userId, { until = null, after = 'keep' } = {}) {
-    this._refuseIfInSpace(docId)
+    const id = this._peopleOf(docId)
     if (until != null && !(until > Date.now())) throw new Error('Choose a time later than now, or remove them instead.')
-    this.engine.setMemberAccess(docId, userId, { until, after })
+    this.engine.setMemberAccess(id, userId, { until, after })
   }
 
-  resetInvites (docId) { this.engine.resetInvites(docId) }
+  resetInvites (docId) { this.engine.resetInvites(this.shared.accessId(docId)) }
 
-  approveRequest (docId, userId, role) { this.engine.approveRequest(docId, userId, role) }
+  approveRequest (docId, userId, role) { this.engine.approveRequest(this.shared.accessId(docId), userId, role) }
 
-  declineRequest (docId, userId) { this.engine.declineRequest(docId, userId) }
+  declineRequest (docId, userId) { this.engine.declineRequest(this.shared.accessId(docId), userId) }
 }

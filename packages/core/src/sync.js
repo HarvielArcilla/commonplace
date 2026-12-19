@@ -221,6 +221,7 @@ export class SyncEngine extends EventEmitter {
       if (savedLog && !doc.members.merge(savedLog)) doc.pendingMembers = savedLog
       for (const userId of this.store.readJSON(docId, 'declined') || []) doc.declined.add(userId)
       this._collectGrants(doc)
+      this._spaceChanged(doc) // files of it opened before it
     }
 
     doc.ydoc.on('update', (update, origin) => {
@@ -437,7 +438,7 @@ export class SyncEngine extends EventEmitter {
       // fingerprint of it so peers who know more can send it.
       ul: this.identity.isProtected ? directory.statements(this.identity.userId) : undefined,
       uld: directory.digest(this.identity.userId) || undefined,
-      invite: doc.invite,
+      invite: doc.space ? this.docs.get(doc.space)?.invite || null : doc.invite, // (a space file: the link to its space)
       head: doc.members.head,
       device: this.device,
       app: this.appVersion || undefined

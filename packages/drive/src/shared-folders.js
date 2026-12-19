@@ -14,6 +14,8 @@
 //     that person leaves. The catalog says who added each one.
 //   - A shared folder made inside another is nested in it: the outer
 //     folder's people are in it too, unless it's limited.
+//   - Sharing one file on its own puts it in a small space of its own (type
+//     'share', never shown): the same machinery, with one file in it.
 //   - A team drive (docs/TEAM-DRIVES.md) is a shared folder owned by a
 //     server, marked `meta.drive = { host }`.
 //
@@ -40,6 +42,21 @@ export const folderApp = {
     const n = folderItems(ydoc).size
     return n === 1 ? '1 item' : `${n} items`
   },
+  thumbnail () { return null },
+  history: { roots: [{ name: ITEMS, type: 'map' }] }
+}
+
+// The small space around a file shared on its own.
+export const shareApp = {
+  type: 'share',
+  kind: 'share',
+  name: 'Shared file',
+  description: 'One file shared on its own.',
+  hidden: true,
+  schemaVersion: 1,
+  exports: [],
+  initContent () {},
+  preview () { return '' },
   thumbnail () { return null },
   history: { roots: [{ name: ITEMS, type: 'map' }] }
 }
@@ -80,8 +97,19 @@ export class SharedFolders {
   get me () { return this.drive.identity.userId }
 
   isFolder (docId) { return this.drive.files.get(docId)?.type === 'folder' }
+  isShare (docId) { return this.drive.files.get(docId)?.type === 'share' }
 
   folders () { return [...this.drive.files.values()].filter((e) => e.type === 'folder') }
+
+  // Every space with a catalog: shared folders, and files shared on their own.
+  spaces () { return [...this.drive.files.values()].filter((e) => e.type === 'folder' || e.type === 'share') }
+
+  // Where a file's people are decided: its own small space if it's shared
+  // on its own, else the file (a shared folder decides for itself).
+  accessId (docId) {
+    const space = this.drive.files.get(docId)?.space
+    return space && this.isShare(space) ? space : docId
+  }
 
   items (folderId) {
     const doc = this.engine.getDoc(folderId)
@@ -141,18 +169,20 @@ export class SharedFolders {
     if (!fdoc || !entry) throw new Error('No such file.')
     if (folderId === docId || this._within(docId, folderId)) throw new Error('A folder can’t go inside itself.')
     if (!canEdit(this.roleIn(folderId))) throw new Error('You can only view this folder, so you can’t add to it.')
-    if (entry.type === 'folder') throw new Error('A shared folder can’t move into another one. Make a new folder inside it instead.')
+    if (entry.type === 'folder') return this._nest(folderId, docId)
     if (!fdoc.members.exists) throw new Error('This folder hasn’t finished arriving. Try again in a moment.')
     if (fdoc.ydoc.getMap(ITEMS).size >= MAX_ITEMS) throw new Error(`A shared folder holds up to ${MAX_ITEMS} items.`)
-    if (entry.space) {
+    const from = entry.space
+    if (from && this.isFolder(from)) {
       if (!canEdit(this.engine.access(docId)?.role)) throw new Error('You can only view this file, so you can’t move it.')
-    } else {
-      const owner = this.engine.access(docId)?.owner || entry.owner?.userId
-      if (owner !== this.me) return { localOnly: true, message: `Only ${entry.owner?.name || 'its owner'} can share this file, so it’s in this folder for you only.` }
-      const left = this.engine.membersDetailed(docId).filter((m) => m.userId !== this.me && !this.engine.spaces.roleOf(folderId, m.userId))
+    } else if (from !== this.drive.indexId) {
+      // Shared on its own: only someone who decides who has it moves it,
+      // and nobody who has it loses it.
+      const id = this.accessId(docId)
+      if (!this.engine.access(id)?.manage) return { localOnly: true, message: `Only ${entry.owner?.name || 'its owner'} can share this file, so it’s in this folder for you only.` }
+      const left = this.engine.membersDetailed(id).filter((m) => m.userId !== this.me && !this.engine.spaces.roleOf(folderId, m.userId))
       if (left.length) throw new Error(`${left.length === 1 ? 'Someone who has this file isn’t' : `${left.length} people who have this file aren’t`} in this folder. Add them to the folder first, or stop sharing the file with them.`)
     }
-    const from = entry.space
     this.drive._moveToSpace(docId, folderId)
     fdoc.ydoc.transact(() => fdoc.ydoc.getMap(ITEMS).set(docId, { type: entry.type, title: entry.title, by: this.me, byName: this.drive.identity.name, at: Date.now() }), 'local')
     if (from && from !== folderId) this._unlist(from, docId)
@@ -172,6 +202,39 @@ export class SharedFolders {
   _unlist (folderId, docId) {
     const fdoc = this.engine.getDoc(folderId)
     if (fdoc?.ydoc.getMap(ITEMS).has(docId)) fdoc.ydoc.transact(() => fdoc.ydoc.getMap(ITEMS).delete(docId), 'local')
+    // A file's own small space is done with once the file leaves it.
+    if (this.isShare(folderId) && !this.items(folderId).size) this.drive.remove(folderId, { dismiss: false })
+  }
+
+  // Puts a file of mine that's in My Drive into a small space of its own,
+  // so it can be shared on its own. Returns the space's id.
+  shareAlone (docId) {
+    const entry = this.drive.files.get(docId)
+    if (!entry || entry.space !== this.drive.indexId) return this.accessId(docId)
+    const id = this.drive._newSpace('share', entry.title)
+    this.drive._moveToSpace(docId, id)
+    const sdoc = this.engine.getDoc(id)
+    sdoc.ydoc.transact(() => sdoc.ydoc.getMap(ITEMS).set(docId, { type: entry.type, title: entry.title, by: this.me, byName: this.drive.identity.name, at: Date.now() }), 'local')
+    return id
+  }
+
+  // Moves a shared folder into another: its people are the outer folder's
+  // too from now on, and those of the folder it was in no longer.
+  _nest (folderId, docId) {
+    const from = this.spaceOf(docId)
+    this.engine.moveSpace(docId, folderId)
+    this.listFolder(folderId, docId)
+    if (from && from !== folderId) this._unlist(from, docId)
+    this.drive._patch(docId, { folderId: null })
+    return {}
+  }
+
+  // Takes a shared folder out of the one it's in, to the top of my Drive.
+  unnest (docId) {
+    const from = this.spaceOf(docId)
+    if (!from) return
+    this.engine.moveSpace(docId, null)
+    this._unlist(from, docId)
   }
 
   // Lists a shared folder made inside another, so the outer folder's people
@@ -211,7 +274,7 @@ export class SharedFolders {
 
   // What my folders list that I don't have yet.
   _joinNew () {
-    for (const f of this.folders()) {
+    for (const f of this.spaces()) {
       if (!this.roleIn(f.docId)) continue
       for (const [id, it] of this.items(f.docId)) {
         if (id === this.drive.indexId || this.drive.dismissed.has(id)) continue
@@ -228,8 +291,16 @@ export class SharedFolders {
   _dropGone () {
     for (const entry of [...this.drive.files.values()]) {
       const space = entry.space
-      if (!space || space === this.drive.indexId) continue
-      const listed = this.isFolder(space) && this.roleIn(space) && this.items(space).has(entry.docId)
+      // A shared folder that came through one I'm in, moved elsewhere.
+      if (entry.listedIn && !space) {
+        if (!entry.ended && !this.roleIn(entry.docId) && !this.items(entry.listedIn).has(entry.docId)) this.drive.remove(entry.docId, { dismiss: false })
+        continue
+      }
+      if (!space || space === this.drive.indexId || entry.ended) continue // (ended: as whoever ended it chose)
+      const sdoc = this.engine.getDoc(space)
+      // (A space whose content hasn't arrived yet can't say what's in it.)
+      if (!sdoc?.meta.get('type') && this.drive.files.has(space)) continue
+      const listed = (this.isFolder(space) || this.isShare(space)) && this.roleIn(space) && this.items(space).has(entry.docId)
       if (listed || entry.lastOpenedAt || entry.contributed || this.drive.keepEverything) continue
       this.drive.remove(entry.docId, { dismiss: false })
     }

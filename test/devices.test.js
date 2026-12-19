@@ -105,7 +105,9 @@ test('owner changes made on two computers at once are both kept', async (t) => {
   const docId = await a.create('docs', 'Shared')
   const bob = loadOrCreateIdentity(path.join(tmp(), 'bob'))
   const carol = loadOrCreateIdentity(path.join(tmp(), 'carol'))
-  const admit = (userId, enc) => { a.engine.getDoc(docId).members.admit(a.identity, { userId, role: 'editor', enc }); a.engine._membersChanged(a.engine.getDoc(docId)) }
+  a.invite(docId, 'editor') // shared on its own: its people are in a small space
+  const sid = a.shared.accessId(docId)
+  const admit = (userId, enc) => { a.engine.getDoc(sid).members.admit(a.identity, { userId, role: 'editor', enc }); a.engine._membersChanged(a.engine.getDoc(sid)) }
   admit(bob.userId, bob.encPublic)
   admit(carol.userId, carol.encPublic)
 
@@ -123,10 +125,11 @@ test('owner changes made on two computers at once are both kept', async (t) => {
   const disconnect = connect(a, b)
   t.after(disconnect)
   await until(() => {
-    const ma = a.getDoc(docId).members
-    const mb = b.getDoc(docId).members
+    const ma = a.getDoc(sid).members
+    const mb = b.getDoc(sid).members
     return ma.head.hash === mb.head.hash && ma.member(bob.userId)?.role === 'viewer' && !ma.member(carol.userId)
   }, 10000, 'both changes on both computers')
-  assert.equal(b.getDoc(docId).members.member(bob.userId).role, 'viewer')
-  assert.equal(b.getDoc(docId).members.isRemoved(carol.userId), true)
+  assert.equal(b.getDoc(sid).members.member(bob.userId).role, 'viewer')
+  assert.equal(b.getDoc(sid).members.isRemoved(carol.userId), true)
+  assert.equal(b.describe(docId).members.find((m) => m.userId === bob.userId)?.role, 'viewer')
 })

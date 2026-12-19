@@ -123,7 +123,7 @@ test('removing someone moves everyone else to a new key; they get nothing new', 
   assert.equal(text(carol, docId), 'Shared start.')
 
   // The old link no longer admits anyone.
-  assert.equal(alice.getDoc(docId).members.validInvite(JSON.parse(Buffer.from(link.split('.')[2], 'base64url'))), false)
+  assert.equal(alice.getDoc(alice.shared.accessId(docId)).members.validInvite(JSON.parse(Buffer.from(link.split('.')[2], 'base64url'))), false)
 
   // Someone invited afterwards is let in by the owner and handed the new key.
   await dave.join(alice.invite(docId, 'editor'))
@@ -177,7 +177,7 @@ test('a Drive moves to another computer and keeps ownership', async (t) => {
     sendDrive({ code, drive: alice, swarm: { dht: new DHT({ bootstrap: testnet.bootstrap, host: '127.0.0.1' }) } }),
     receiveDrive({ code, dataDir: newDir, isEmpty: () => true, swarm: { dht: new DHT({ bootstrap: testnet.bootstrap, host: '127.0.0.1' }) } })
   ])
-  assert.equal(sent.count, 1)
+  assert.equal(sent.count, 2) // the file, and the small space it's shared from
   assert.equal(received.userId, userId)
   await alice.stop()
 

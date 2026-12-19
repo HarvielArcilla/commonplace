@@ -33,6 +33,7 @@ import { directory } from './devices.js'
 import { verifySignature } from './identity.js'
 import { MsgReader, encodeMsg, boxKeys, putProof, compactProof, chunkProof, sha256hex, MAX_NAMES } from './relay-protocol.js'
 import { isHex64 } from './ids.js'
+import { fileSecret } from './spaces.js'
 
 const PUTS_IN_FLIGHT = 4 // chunks being sent to one relay at once
 
@@ -197,7 +198,11 @@ export class RelayClient extends EventEmitter {
       return
     }
     if (head.k !== 'u' || this.engine.isBlocked(head.by)) return
-    const role = doc.members.exists ? doc.members.roleOf(head.by, head.inv && typeof head.inv === 'object' ? head.inv : null)?.role : 'editor'
+    const inv = head.inv && typeof head.inv === 'object' ? head.inv : null
+    let role = doc.members.exists ? doc.members.roleOf(head.by, inv)?.role : 'editor'
+    // A file in a space: the link they joined with is to the space.
+    if (!role && doc.space && inv) role = this.engine.getDoc(doc.space)?.members.roleOf(head.by, inv)?.role
+    role = role || null
     if (!this.engine.accepts(doc, role, head.by, data)) return
     try { Y.applyUpdate(doc.ydoc, data, this) } catch { return }
     try { mergeSV(state.sv, Y.decodeStateVector(Y.encodeStateVectorFromUpdate(data))) } catch {}
@@ -291,7 +296,7 @@ export class RelayClient extends EventEmitter {
       k: kind,
       by: this.engine.identity.userId,
       sig: this.engine.identity.sign(blobProof(doc.docId, state.keys.box, data)).toString('base64'),
-      inv: doc.members.member(this.engine.identity.userId) ? undefined : doc.invite || undefined
+      inv: doc.members.member(this.engine.identity.userId) ? undefined : (doc.space ? this.engine.getDoc(doc.space)?.invite : doc.invite) || undefined
     }))
     const len = Buffer.alloc(4)
     len.writeUInt32BE(head.length)
@@ -308,12 +313,16 @@ export class RelayClient extends EventEmitter {
   // ---- uploaded files' chunks -----------------------------------------------------
 
   _store (doc) {
-    if (!doc.secret) return null // a file in a space: relays come to spaces later
-    if (!this.stores.has(doc.docId)) {
-      const k = fileStoreKeys(doc.secret)
-      this.stores.set(doc.docId, { ...boxKeys(k.storeSecret), encKey: k.encKey, nameKey: k.nameKey })
+    // A file in a space: from its space's root secret, which everyone in the
+    // space holds (as a file's own is in every link to it).
+    const root = doc.secret || (doc.space && this.engine.getDoc(doc.space)?.secret && fileSecret(this.engine.getDoc(doc.space).secret, doc.docId))
+    if (!root) return null
+    const id = `${doc.docId}:${doc.space || ''}`
+    if (!this.stores.has(id)) {
+      const k = fileStoreKeys(root)
+      this.stores.set(id, { ...boxKeys(k.storeSecret), encKey: k.encKey, nameKey: k.nameKey })
     }
-    return this.stores.get(doc.docId)
+    return this.stores.get(id)
   }
 
   _chunkName (store, hash) {

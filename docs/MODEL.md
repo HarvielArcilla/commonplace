@@ -120,6 +120,7 @@ additions:
 | `create` | `owner` (a person, or a cloud's roster ID), `parent?`, `limited?` | the owner (an admin, for a cloud) |
 | `add` / `role` / `remove` | `userId` or `group` (roster ID + group ID) or a computer, `role` | a manager |
 | `limit` | `limited: bool` | a manager |
+| `parent` | `parent` (a space, or null), then a `rotate` sealed under it | a manager |
 | `rule` | `path` (glob), `edit`, `comment` (roles or groups) | a manager |
 | `host` | a computer, `keep: 'opened' \| 'all'`, `keys: bool` | a manager, with the computer's own agreement |
 | `share` | `open: 'sealed' \| 'allowed'` | a manager |
@@ -131,9 +132,10 @@ an admin, and readers check it against the roster.
 Status: the chain (core/chain.js), the roster (core/roster.js) and the
 space log (core/members.js, with core/spaces.js for nesting, rules and
 keys) exist. The sync engine opens files in spaces (core/engine/spaces.js).
-In the Drive, My Drive and shared folders (team drives too) are spaces; a
-file on its own still has a log of its own until sharing one file makes a
-small space.
+In the Drive, every new file is in a space: My Drive's, a shared folder's
+(team drives too), or, shared on its own, a small space of its own (type
+`share`, never shown; its links name the file). Shared folders move into
+one another.
 
 ## Clouds
 

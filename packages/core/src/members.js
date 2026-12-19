@@ -71,7 +71,7 @@ export const GIVEN_ROLES = ['viewer', 'commenter', 'respondent', 'editor', 'mana
 export const canEdit = (role) => role === 'editor' || role === 'manager' || role === 'owner'
 export const canManage = (role) => role === 'manager' || role === 'owner'
 // What a manager may sign: changes to anyone but the owner and managers.
-const MANAGER_TYPES = new Set(['add', 'role', 'access', 'remove', 'rotate', 'revoke-invites', 'grant', 'limit', 'rule', 'host', 'share', 'session'])
+const MANAGER_TYPES = new Set(['add', 'role', 'access', 'remove', 'rotate', 'revoke-invites', 'grant', 'limit', 'parent', 'rule', 'host', 'share', 'session'])
 export const canRespond = (role) => role === 'respondent'
 export const canComment = (role) => role === 'commenter'
 // A role a newer app gave (one this app doesn't know) counts as view-only
@@ -224,6 +224,13 @@ function apply (s, e, i) {
     case 'grant':
       if (!isHex64(e.userId) || !Number.isInteger(e.epoch) || e.epoch > s.epoch || typeof e.sealed !== 'string') throw new Error('bad grant')
       grant(s, e.userId, e.epoch, e.sealed)
+      break
+    case 'parent':
+      // Moved into another space (or out to the top: null). A rotation
+      // follows, so the old parent's people can't open what comes next.
+      if (e.parent != null && (!/^[0-9a-f]{32}$/.test(String(e.parent)) || e.parent === s.docId)) throw new Error('bad parent')
+      s.parent = e.parent || null
+      if (!s.parent) s.limited = false
       break
     case 'limit':
       if (!s.parent) throw new Error('only a nested space can be limited')
@@ -393,7 +400,9 @@ export class Membership extends Chain {
   // until, after: when the access it gives ends, and what happens then.
   // guest: this is a guest link (see drive/guests.js): access only while
   // the owner is online.
-  createInvite (identity, role, { expiresAt = null, once = false, ask = false, relays = [], until = null, after = 'keep', guest = false } = {}) {
+  // file: the one file in this space the link is for, so the person joining
+  // knows what they're getting before anything arrives.
+  createInvite (identity, role, { expiresAt = null, once = false, ask = false, relays = [], until = null, after = 'keep', guest = false, file = null } = {}) {
     if (!this.mayManage(identity.userId)) throw new Error('Only the owner and people who can share can invite people.')
     if (role === 'manager' && identity.userId !== this.state.owner) throw new Error('Only the owner can let people share.')
     const body = {
@@ -409,7 +418,8 @@ export class Membership extends Chain {
       h: relays.length ? relays.slice(0, 4) : undefined,
       u: cleanUntil(until) || undefined,
       a: (until || guest) && after === 'hide' ? 'hide' : undefined,
-      g: guest ? 1 : undefined
+      g: guest ? 1 : undefined,
+      f: file || undefined
     }
     return { ...body, sig: this.sign(identity, body) }
   }
@@ -472,6 +482,15 @@ export class Membership extends Chain {
 
   // Limiting a space shuts its parent's people out, who know its key: so
   // it moves to a new key too.
+  // Moves this space into another (parent: its id) or to the top (null),
+  // and to a new key: rotation(secret) gives the rotate options for it once
+  // the parent has changed (its key sealed under the new parent's).
+  setParent (identity, parent, newEpochSecret, rotation = () => ({})) {
+    const out = [this.append(identity, { type: 'parent', parent: parent || null })]
+    out.push(this.rotate(identity, newEpochSecret, rotation(newEpochSecret)))
+    return out
+  }
+
   setLimited (identity, limited, newEpochSecret, opts) {
     const out = [this.append(identity, { type: 'limit', limited: Boolean(limited) })]
     if (limited) out.push(this.rotate(identity, newEpochSecret, opts))

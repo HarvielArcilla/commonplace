@@ -20,16 +20,21 @@ export function formServices (drive) {
     const doc = handle(docId)
     const role = drive.engine.access(docId)?.role
     if (!canEdit(role)) return
-    const editors = [...doc.members.state.members]
-      .filter(([, m]) => canEdit(m.role) && m.enc)
-      .map(([userId, m]) => ({ userId, enc: m.enc }))
+    const editors = drive.engine.membersDetailed(docId)
+      .filter((m) => canEdit(m.role) && m.enc)
+      .map(({ userId, enc }) => ({ userId, enc }))
     shareResponseKey(doc.ydoc, drive.identity, editors, { isOwner: role === 'owner' })
   }
 
   return {
     setup,
     // Keep the key shared as people are made editors.
-    watch () { drive.engine.on('members', (docId) => { try { setup(docId) } catch {} }) },
+    // (A form in a space: when the space's people change.)
+    watch () {
+      drive.engine.on('members', (docId) => {
+        for (const id of [docId, ...[...drive.files.values()].filter((e) => e.space === docId).map((e) => e.docId)]) { try { setup(id) } catch {} }
+      })
+    },
     submit (docId, answers) {
       const doc = handle(docId)
       drive.engine.respond(docId, answerUpdate(doc.ydoc, drive.identity, answers))

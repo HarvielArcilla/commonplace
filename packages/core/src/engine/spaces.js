@@ -48,7 +48,19 @@ export class FileAuthority {
   nextEnd () { return null }
   sealedKeyFor () { return null }
   signers () { return [] }
-  detailed () { return this.log.detailed() }
+  // Everyone in the space or the spaces it's nested in, with the role they
+  // have here (their highest, narrowed by rules for this file's path).
+  detailed () {
+    const out = new Map()
+    for (const id of this.engine.spaces.path(this.spaceId)) {
+      for (const m of this.engine.docs.get(id)?.members.detailed() || []) {
+        if (out.has(m.userId)) continue
+        const role = this.engine._fileRole(this.spaceId, this.path, m.userId)
+        if (role) out.set(m.userId, { ...m, role })
+      }
+    }
+    return [...out.values()]
+  }
   inviteProblem () { return 'invalid' }
   merge () { return false }
   revalidate () { return false }
@@ -72,16 +84,42 @@ export class SpaceFiles {
   // its own): it keeps its id and content, and from now on its keys and who
   // may have it come from the space. Its full state goes out under the new
   // keys to whoever is in the space.
-  moveToSpace (fileId, spaceId) {
+  // arriving: someone else moved it, and the space's log may still be on
+  // its way.
+  moveToSpace (fileId, spaceId, { arriving = false } = {}) {
     const doc = this.docs.get(fileId)
     if (!doc || doc.space === spaceId) return doc
-    if (!this.docs.get(spaceId)?.members.exists) throw new Error('That space isn’t here yet.')
-    const active = doc.active
-    this.closeDoc(fileId)
+    if (!arriving && !this.docs.get(spaceId)?.members.exists) throw new Error('That space isn’t here yet.')
+    // The same document (anyone editing it keeps going), with new keys and
+    // a new authority. Peers on the old keys hear nothing more.
+    doc.links.clear()
+    doc.space = spaceId
+    doc.secret = null
+    doc.epochs = new Map()
+    doc.members = new FileAuthority(this, spaceId, fileId)
+    doc.invite = null
+    doc.requests.clear()
+    doc.declined.clear()
+    doc.state = { ...doc.state, acked: {} }
     for (const name of ['keys.json', 'members.json', 'declined.json', 'outbox.json', 'base.bin']) this.store.removeFile(fileId, name)
-    const state = this.store.readState(fileId)
-    if (state) this.store.writeState(fileId, { ...state, acked: {} })
-    return this.openSpaceFile(spaceId, fileId, { active })
+    this.store.writeState(fileId, doc.state)
+    this._deriveFileKeys(doc)
+    this.emit('topics', fileId)
+    if (doc.active) for (const conn of this.connections) this._sendHellos(doc, conn, { again: true })
+    this.emit('members', fileId)
+    return doc
+  }
+
+  // Moves a space I manage into another space, or to the top (null).
+  moveSpace (docId, parent) {
+    const doc = this.docs.get(docId)
+    if (!doc || doc.space || !doc.members.exists) throw new Error('No such space.')
+    if (!doc.members.mayManage(this.identity.userId)) throw new Error('Only people who can share this folder can move it.')
+    if (parent && this.spaces.path(parent).includes(docId)) throw new Error('A folder can’t go inside itself.')
+    if (parent && this.spaces.path(parent).length >= 8) throw new Error('Folders nest at most 8 deep.')
+    if ((doc.members.parent || null) === (parent || null)) return
+    doc.members.setParent(this.identity, parent, crypto.randomBytes(32), (k) => this._rotateOpts(doc, k))
+    this._membersChanged(doc)
   }
 
   // A secret sealed under a space's current key, for its nested space.
@@ -122,7 +160,18 @@ export class SpaceFiles {
   // What someone may do in a document: its own log's answer (invites,
   // pending, ended access), raised by what nested spaces give them.
   _accessOf (doc, userId, invite) {
-    if (doc.space) return doc.members.roleOf(userId)
+    if (doc.space) {
+      const a = doc.members.roleOf(userId)
+      // Someone (me included) joining with a link to its space that its
+      // owner hasn't acted on yet: what the link gives, as for any document.
+      const space = this.docs.get(doc.space)
+      const link = userId === this.identity.userId ? space?.invite : invite
+      if (!a && link && space && !space.space) {
+        const pending = space.members.roleOf(userId, link)
+        if (pending?.pending) return pending
+      }
+      return a
+    }
     const direct = doc.members.roleOf(userId, invite)
     if (!doc.members.parent) return direct
     const inherited = this.spaces.roleOf(doc.docId, userId)
@@ -135,8 +184,9 @@ export class SpaceFiles {
     const space = this.docs.get(doc.space)
     let added = false
     for (const [epoch, k] of space?.epochs || []) {
-      if (doc.epochs.has(epoch)) continue
       const secret = fileSecret(k.secret, doc.docId)
+      // (Also when the space's key for an epoch changed: a fork resolved.)
+      if (doc.epochs.get(epoch)?.secret.equals(secret)) continue
       doc.epochs.set(epoch, { secret, ...epochKeys(secret) })
       added = true
     }
