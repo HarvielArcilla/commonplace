@@ -111,12 +111,11 @@ export const chunkProof = (box, name, payload) => `commonplace/relay/v1/cput|${b
 export const MAX_RELAY_CHUNK = 512 * 1024 // a 256 KB chunk, sealed, with room to spare
 export const MAX_NAMES = 256 // per 'chas'
 
-// Relay addresses are the relay's public key: cpr1.<base64url>. Addresses
-// from when relays were called helpers (cph1.) still work.
+// Relay addresses are the relay's public key: cpr1.<base64url>.
 const PREFIX = 'cpr1.'
 export const formatRelayAddress = (keyHex) => PREFIX + Buffer.from(keyHex, 'hex').toString('base64url')
 export function parseRelayAddress (text) {
-  const m = String(text || '').trim().match(/cp[hr]1\.([A-Za-z0-9_-]{43})/)
+  const m = String(text || '').trim().match(/cpr1\.([A-Za-z0-9_-]{43})/)
   if (m) return Buffer.from(m[1], 'base64url').toString('hex')
   return /^[0-9a-f]{64}$/i.test(String(text || '').trim()) ? String(text).trim().toLowerCase() : null
 }

@@ -34,6 +34,7 @@ import { serverApp } from './team-drives.js'
 const GUEST_GRACE_MS = 60e3
 const guestOf = (token) => (token?.g ? { after: token.a === 'hide' ? 'hide' : 'keep' } : null)
 
+import { HANDOVER_ID } from './move.js'
 export { sendDrive, receiveDrive, newMoveCode, parseMoveCode } from './move.js'
 export { Backups, readBackupFile, restoreBackup, newRecoveryKey, normalizeRecoveryKey } from './backup.js'
 export { MAX_FILE_BYTES, GUARD_BYTES, fileKind, safeFileName, formatBytes, filesApp } from './files.js'
@@ -41,9 +42,6 @@ export { POLICY_FIELDS, POLICY_GROUPS, DEFAULT_POLICY, normalizePolicy } from '.
 export { NetworkSettings, parseNodes } from './network.js'
 export { serverApp, readServerDoc, drivePolicy, DEFAULT_DRIVE_POLICY, REQUESTS, DRIVES, STATUS, POLICY } from './team-drives.js'
 
-// Where the index lived before it synced between computers (still used to
-// hand an index over when moving or linking a Drive).
-export const INDEX_ID = 'drive-index'
 
 // A checkpoint is saved once edits pause for a minute, and at least every
 // ten minutes while someone keeps typing.
@@ -54,15 +52,14 @@ export class Drive extends EventEmitter {
   // on the same network directly, with or without internet (options for tests).
   // makeThumb(path): a small JPEG data URL for an uploaded image (optional).
   // policy: values that replace the default limits (see policy.js);
-  // guardBytes is the old name for policy.docGuardBytes.
   // appVersion: this app's version, shown to the people you sync with.
   // keepEverything: a server's Drive, which keeps files that leave its
   // folders (see docs/TEAM-DRIVES.md) instead of letting them go.
-  constructor ({ dataDir, apps = [], swarm = {}, transport = true, lan = true, history = {}, deviceName = defaultDeviceName(), makeThumb = null, guardBytes = null, policy = {}, guestGraceMs = GUEST_GRACE_MS, appVersion = null, keepEverything = false }) {
+  constructor ({ dataDir, apps = [], swarm = {}, transport = true, lan = true, history = {}, deviceName = defaultDeviceName(), makeThumb = null, policy = {}, guestGraceMs = GUEST_GRACE_MS, appVersion = null, keepEverything = false }) {
     super()
     this.dataDir = dataDir
     this.keepEverything = keepEverything
-    this.policy = new Policy(dataDir, { ...(guardBytes ? { docGuardBytes: guardBytes } : {}), ...policy })
+    this.policy = new Policy(dataDir, policy)
     this.network = new NetworkSettings(dataDir)
     // Options passed in (tests, or COMMONPLACE_BOOTSTRAP) win over the settings.
     this.swarmOpts = { ...this.network.swarmOptions(), ...swarm }
@@ -128,10 +125,10 @@ export class Drive extends EventEmitter {
     const indexDoc = this.engine.openDoc(this.identity.driveSecret())
     this.indexId = indexDoc.docId
     this.index = indexDoc.ydoc
+    this._takeHandedOverIndex()
     // My Drive is my own space: files in it take their keys from it. (The
     // same first entry on each of my computers, so they agree.)
     this.engine.ensureSpace(this.indexId, { at: 0 })
-    this._adoptOldIndex()
     this.files = this.index.getMap('files')
     // Personal folders: they organize your Drive only and are never shared.
     this.folders = this.index.getMap('folders')
@@ -462,7 +459,6 @@ export class Drive extends EventEmitter {
   async join (inviteText, { folderId = null } = {}) {
     const parsed = parseInvite(inviteText)
     if (!parsed) throw new Error('That invite code is not valid.')
-    if (!parsed.token) throw new Error('This invite link is from an older version of commonplace. Ask for a new one.')
     if (parsed.token.x != null && !(Date.now() < parsed.token.x)) throw new Error('This invite link has expired. Ask for a new one.')
     const { docId } = deriveDocKeys(parsed.secret)
     this.dismissed.delete(docId) // asked for it again
@@ -692,13 +688,12 @@ export class Drive extends EventEmitter {
 
   // ---- internals -----------------------------------------------------------
 
-  // The index from before it synced between computers: adopt it once.
-  _adoptOldIndex () {
-    if (!this.store.has(INDEX_ID)) return
-    const old = new Y.Doc()
-    this.store.load(INDEX_ID, old)
-    Y.applyUpdate(this.index, Y.encodeStateAsUpdate(old), 'adopt')
-    this.store.remove(INDEX_ID)
+  _takeHandedOverIndex () {
+    if (!this.store.has(HANDOVER_ID)) return
+    const handed = new Y.Doc()
+    this.store.load(HANDOVER_ID, handed)
+    Y.applyUpdate(this.index, Y.encodeStateAsUpdate(handed), 'handover')
+    this.store.remove(HANDOVER_ID)
   }
 
   _emptyOldTrash () {

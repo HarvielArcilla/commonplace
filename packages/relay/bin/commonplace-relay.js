@@ -7,7 +7,6 @@
 //
 // --no-files: keep only documents, not uploaded files' contents.
 
-import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import DHT from 'hyperdht'
@@ -19,9 +18,7 @@ if (args.includes('--help') || args.includes('-h')) {
   console.log('Usage: commonplace-relay [--dir <folder>] [--quota <GB>] [--no-files]')
   process.exit(0)
 }
-// Relays used to be called helpers: an existing ~/.commonplace-helper keeps being used.
-const oldDir = path.join(os.homedir(), '.commonplace-helper')
-const dir = path.resolve(opt('dir', process.env.COMMONPLACE_RELAY_DIR || process.env.COMMONPLACE_HELPER_DIR || (fs.existsSync(oldDir) ? oldDir : path.join(os.homedir(), '.commonplace-relay'))))
+const dir = path.resolve(opt('dir', process.env.COMMONPLACE_RELAY_DIR || path.join(os.homedir(), '.commonplace-relay')))
 const quotaBytes = Number(opt('quota', 4)) * 1024 ** 3
 // Same settings as the app for a private network (testing, or a group
 // running its own bootstrap node).

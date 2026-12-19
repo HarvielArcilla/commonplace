@@ -37,12 +37,11 @@ export class Access {
     }
   }
 
-  // Starts a membership log for a document I own. `members` keeps people who
-  // were already working on a document made before membership existed.
-  ensureMembership (docId, { members = [] } = {}) {
+  // Starts a membership log for a document I own.
+  ensureMembership (docId) {
     const doc = this.docs.get(docId)
     if (!doc || doc.members.exists) return false
-    doc.members = Membership.create(this.identity, docId, { members })
+    doc.members = Membership.create(this.identity, docId)
     this._membersChanged(doc)
     return true
   }

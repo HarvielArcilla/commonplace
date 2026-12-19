@@ -249,11 +249,11 @@ test('a one-person link stops working once someone has used it', async (t) => {
   assert.equal(text(carol, docId), '')
 })
 
-test('expired and old-style links are refused when joining', async (t) => {
+test('expired and malformed links are refused when joining', async (t) => {
   const { alice, bob } = await people(t, ['alice', 'bob'])
   const docId = await alice.create('docs', 'Old')
   const expired = alice.invite(docId, 'editor', { expiresIn: 1 })
   await sleep(5)
   await assert.rejects(bob.join(expired), /expired/)
-  await assert.rejects(bob.join('commonplace://join/cp1.' + Buffer.alloc(32, 1).toString('base64url')), /older version/)
+  await assert.rejects(bob.join('commonplace://join/cp1.' + Buffer.alloc(32, 1).toString('base64url')), /not valid/)
 })

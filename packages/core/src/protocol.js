@@ -13,15 +13,13 @@
 // for any change; raise MIN_PROTOCOL_VERSION only when older apps would
 // misread what newer ones send.
 //
-// v5: files in spaces (docs/MODEL.md). Not compatible with anything older:
-// v4 apps would misread who has a file in a space, so each refuses the
-// other, and the older one is asked to update.
+// v5: files in spaces (docs/MODEL.md). Nothing older is supported.
 export const PROTOCOL_VERSION = 5
 export const MIN_PROTOCOL_VERSION = 5
 
 export function compatible (info) {
-  const v = Number(info?.v) || 1
-  const min = Number(info?.min) || v // apps before 0.3 didn't say; they spoke v2 only
+  const v = Number(info?.v) || 0
+  const min = Number(info?.min) || v
   if (v < MIN_PROTOCOL_VERSION) return 'older'
   if (min > PROTOCOL_VERSION) return 'newer'
   return null

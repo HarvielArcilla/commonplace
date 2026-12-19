@@ -164,6 +164,10 @@ export function receiveDrive ({ code, dataDir, isEmpty, swarm = {}, onStatus = (
   })
 }
 
+// Where a Drive moved or restored here leaves its index, for the Drive to
+// take in when it starts.
+export const HANDOVER_ID = 'drive-index'
+
 // The last step of bringing a Drive here (from another computer or from a
 // backup): the files are already in staging/files; write the identity and
 // the index next to them, then swap everything into place.
@@ -171,8 +175,8 @@ export async function installStaged ({ staging, dataDir, identity, index, device
   const indexStore = new FileStore(path.join(staging, 'files'))
   const ydoc = new Y.Doc()
   Y.applyUpdate(ydoc, Buffer.from(index, 'base64'))
-  indexStore.load('drive-index', new Y.Doc())
-  indexStore.compact('drive-index', ydoc)
+  indexStore.load(HANDOVER_ID, new Y.Doc())
+  indexStore.compact(HANDOVER_ID, ydoc)
   installIdentity(staging, identity, device)
   await beforeInstall() // e.g. stop the running (empty) Drive
   fs.rmSync(path.join(dataDir, 'files'), { recursive: true, force: true })

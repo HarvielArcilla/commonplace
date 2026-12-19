@@ -150,7 +150,6 @@ function apply (s, e, i) {
       if (i !== 0) throw new Error('create must come first')
       s.owner = e.owner
       s.owners.add(e.owner)
-      for (const m of e.members || []) if (m.userId !== e.owner) s.members.set(m.userId, { role: m.role === 'viewer' ? 'viewer' : 'editor', enc: m.enc || null })
       s.members.set(e.owner, { role: 'owner', enc: e.ownerEnc || null })
       if (e.parent != null) {
         if (!/^[0-9a-f]{32}$/.test(String(e.parent)) || e.parent === s.docId) throw new Error('bad parent')
@@ -298,14 +297,13 @@ export class Membership extends Chain {
   // { parentEpoch, sealed }: this epoch's key sealed under the parent's.
   parentKeyFor (epoch) { return this.state.parentKeys.get(epoch) || null }
 
-  // Starts a log. `members` lets a document made before membership keep
-  // everyone who was already working on it. For a nested space: `parent`
+  // Starts a log. For a nested space: `parent`
   // (its docId), `limited`, and `parentKey` ({ epoch, sealed }: its root
   // secret sealed under the parent's current key, unless limited).
-  static create (identity, docId, { members = [], parent = null, limited = false, parentKey = null, at } = {}) {
+  static create (identity, docId, { parent = null, limited = false, parentKey = null, at } = {}) {
     const m = new Membership(docId)
     const nest = parent ? { parent, limited: limited || undefined, parentKey: limited ? undefined : parentKey || undefined } : {}
-    m.start(identity, { type: 'create', owner: identity.userId, ownerEnc: identity.encPublic, members, ...nest }, at)
+    m.start(identity, { type: 'create', owner: identity.userId, ownerEnc: identity.encPublic, ...nest }, at)
     return m
   }
 

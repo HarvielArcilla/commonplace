@@ -207,12 +207,12 @@ test('edits from a viewer that arrive through a relay are ignored', async (t) =>
   assert.equal(text(alice, docId), 'Version one.')
 })
 
-test('relay addresses: new ones start cpr1., and old cph1. ones still work', async () => {
+test('relay addresses start cpr1.', async () => {
   const { formatRelayAddress, parseRelayAddress } = await import('@commonplace/core')
   const key = 'ab'.repeat(32)
   const address = formatRelayAddress(key)
   assert.match(address, /^cpr1\./)
   assert.equal(parseRelayAddress(address), key)
-  assert.equal(parseRelayAddress(address.replace('cpr1.', 'cph1.')), key)
+  assert.equal(parseRelayAddress(address.replace('cpr1.', 'cph1.')), null)
   assert.equal(parseRelayAddress('nonsense'), null)
 })

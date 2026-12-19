@@ -428,13 +428,13 @@ export class RelayClient extends EventEmitter {
   // ---- bookkeeping ------------------------------------------------------------
 
   _saved (docId) {
-    return this.engine.store.readJSON(docId, 'helpers') || {}
+    return this.engine.store.readJSON(docId, 'relays') || {}
   }
 
   _save (key, state) {
     const all = this._saved(state.docId)
     all[key] = { box: state.keys.box, after: state.after, sv: Buffer.from(Y.encodeStateVector(state.sv)).toString('base64'), lastHash: state.lastHash, answers: state.answers, at: Date.now() }
-    this.engine.store.writeJSON(state.docId, 'helpers', all) // (stored under its old name)
+    this.engine.store.writeJSON(state.docId, 'relays', all)
     this._status(state.docId)
   }
 

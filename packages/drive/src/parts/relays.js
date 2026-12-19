@@ -6,9 +6,7 @@
 import { duplexPair } from 'node:stream'
 import { formatRelayAddress, parseRelayAddress, canEdit } from '@commonplace/core'
 
-// Relays used to be called helpers; files and Drives made then keep their
-// relay list under this name, so it stays.
-export const RELAYS_MAP = 'helpers'
+export const RELAYS_MAP = 'relays'
 
 export class Relays {
   myRelays () {
@@ -54,7 +52,7 @@ export class Relays {
     const entry = this.files.get(docId)
     const doc = this.engine.getDoc(docId)
     if (!entry || !doc) return
-    const keys = new Set([...doc.ydoc.getMap(RELAYS_MAP).keys(), ...(entry.inviteRelays || entry.inviteHelpers || [])])
+    const keys = new Set([...doc.ydoc.getMap(RELAYS_MAP).keys(), ...(entry.inviteRelays || [])])
     this.relays.setRelays(docId, this._shouldSync(entry) ? [...keys] : [])
   }
 

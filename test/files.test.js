@@ -121,7 +121,7 @@ test('a shared document that grows too big pauses until you say to keep going', 
   const testnet = await createTestnet(3)
   const swarm = () => ({ dht: new DHT({ bootstrap: testnet.bootstrap, host: '127.0.0.1' }), refreshMs: 500 })
   const maya = new Drive({ dataDir: tmp(), apps: [docsApp], swarm: swarm(), lan: false })
-  const sam = new Drive({ dataDir: tmp(), apps: [docsApp], swarm: swarm(), lan: false, guardBytes: 200 * 1024 })
+  const sam = new Drive({ dataDir: tmp(), apps: [docsApp], swarm: swarm(), lan: false, policy: { docGuardBytes: 200 * 1024 } })
   t.after(async () => { await maya.stop(); await sam.stop(); await testnet.destroy() })
   await maya.start()
   await sam.start()
