@@ -270,6 +270,7 @@ cp.onDriveChanged((files, me, folders, unread) => {
   if ($('#profile-dialog').open && !$('#profile-computers').hidden) { renderComputers(); renderMyRelays() }
   if (state.open) renderDocMargin()
   else renderDrive()
+  window.dispatchEvent(new CustomEvent('commonplace:files'))
 })
 
 cp.onInvite((url) => {

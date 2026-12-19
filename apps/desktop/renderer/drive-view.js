@@ -2,6 +2,7 @@
 
 import { $, el, svg, ago, listNames, plural, toast, openMenu, dialog, promptText, confirmAction, cleanError } from './ui.js'
 import { icons, kindIcon } from './icons.js'
+import { newCodeFile } from './code-view.js'
 import { state, cp, statusNotes, renderNotes, marginMark, savePrefs, editorRole, ROLE_LABEL } from './state.js'
 import { shareDialog, setSyncMode, moveInDialog } from './share.js'
 import { restoreDialog } from './recovery-view.js'
@@ -488,6 +489,7 @@ function openNewMenu (anchor) {
 
 async function newDocument (type) {
   const app = state.apps.find((a) => a.type === type)
+  if (app?.kind === 'code') return newCodeFile(state.folderId) // named first: the name says the language
   const title = { paged: 'Untitled document', sheet: 'Untitled spreadsheet', slides: 'Untitled presentation', tasks: 'Untitled tasks', calendar: 'Untitled calendar', whiteboard: 'Untitled whiteboard', form: 'Untitled form' }[app?.kind] || 'Untitled notes'
   const docId = await cp.createFile(type, title, state.folderId)
   await handlers.openDocument(docId, { focusTitle: true })

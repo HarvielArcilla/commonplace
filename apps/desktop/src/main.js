@@ -23,6 +23,8 @@ import { calendarApp } from '@commonplace/calendar'
 import { exportIcs, importIcs } from '@commonplace/calendar/ics'
 import { importPptx, MAX_PPTX_BYTES } from '@commonplace/slides/pptx-import'
 import { whiteboardApp } from '@commonplace/whiteboard'
+import { codeApp, looksLikeText, decodeText, MAX_CODE_BYTES } from '@commonplace/code'
+import { registerFileScheme, serveFiles, viewerFor, fileUrl } from './file-stream.js'
 import { formServices } from './forms.js'
 import { linkServices } from './links.js'
 import { Reminders } from './reminders.js'
@@ -35,7 +37,8 @@ const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const APPS = [...docsApps, sheetsApp, slidesApp, tasksApp, calendarApp, whiteboardApp, formsApp]
+const APPS = [...docsApps, sheetsApp, slidesApp, tasksApp, calendarApp, whiteboardApp, formsApp, codeApp]
+registerFileScheme()
 
 // COMMONPLACE_PROFILE=bob lets you run a second, independent copy on the same
 // computer (separate identity and files), which is handy for trying sync.
@@ -143,6 +146,7 @@ function createWindow () {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
+      plugins: true, // Chromium's PDF viewer, for uploaded PDFs
       spellcheck: true
     }
   })
@@ -225,12 +229,18 @@ function registerIpc () {
   ipcMain.handle('link:open', (_e, url) => openExternal(url))
   ipcMain.handle('clipboard:write', (_e, text) => clipboard.writeText(String(text)))
 
-  // Import a .md or .docx file as a new document. The window fills in the
-  // content right after opening it (the editor owns the content schema).
+  // Import a file as something to work on together: Word, Markdown,
+  // spreadsheets, PowerPoint and calendars become those; any other text
+  // (code, config, notes) becomes a commonCode file; anything else is
+  // uploaded as it is. The window fills in docs right after opening them
+  // (the editor owns their content schema).
   ipcMain.handle('file:import', async (_e, folderId) => {
     const { canceled, filePaths } = await dialog.showOpenDialog(win, {
       properties: ['openFile'],
-      filters: [{ name: 'Documents, spreadsheets, presentations and calendars', extensions: ['docx', 'md', 'markdown', 'txt', 'xlsx', 'csv', 'tsv', 'pptx', 'ics'] }]
+      filters: [
+        { name: 'Any file', extensions: ['*'] },
+        { name: 'Documents, spreadsheets, presentations and calendars', extensions: ['docx', 'md', 'markdown', 'xlsx', 'csv', 'tsv', 'pptx', 'ics'] }
+      ]
     })
     if (canceled || !filePaths[0]) return null
     const file = filePaths[0]
@@ -267,8 +277,17 @@ function registerIpc () {
       drive.getDoc(docId).ydoc.transact(() => drive.getDoc(docId).ydoc.getMap('page').set('setup', page), 'local')
       return { docId, content: { type: 'html', value: html }, warnings }
     }
-    const docId = await drive.create('markdown', title, { folderId })
-    return { docId, content: { type: 'markdown', value: bytes.toString('utf8') }, warnings: 0 }
+    if (ext === '.md' || ext === '.markdown') {
+      const docId = await drive.create('markdown', title, { folderId })
+      return { docId, content: { type: 'markdown', value: bytes.toString('utf8') }, warnings: 0 }
+    }
+    if (bytes.length <= MAX_CODE_BYTES && looksLikeText(bytes)) {
+      const docId = await drive.createFromText('code', path.basename(file), decodeText(bytes), { folderId })
+      return { docId, content: null, warnings: 0 }
+    }
+    // Not text: kept as it is, as an uploaded file.
+    const docId = await drive.upload(file, { folderId })
+    return { docId, content: null, warnings: 0, note: 'uploaded as it is' }
   })
 
   ipcMain.handle('file:export', async (_e, docId, format, payload) => {
@@ -286,6 +305,11 @@ function registerIpc () {
     if (format === 'md' && file.kind === 'tasks') return saveAs(file.title, 'md', tasksMarkdown(doc.ydoc, file.title, payload.names || {}), 'Markdown')
     if (format === 'csv') return saveAs(file.title, 'csv', '\uFEFF' + exportCsv(doc.ydoc, payload.sheetId), 'CSV')
     if (format === 'ics') return saveAs(file.title, 'ics', exportIcs(doc.ydoc, file.title), 'Calendar')
+    if (format === 'raw') {
+      const name = String(payload.name || file.title || 'untitled.txt')
+      const dot = name.lastIndexOf('.')
+      return saveAs(dot > 0 ? name.slice(0, dot) : name, dot > 0 ? name.slice(dot + 1) : 'txt', String(payload.text ?? ''), 'File')
+    }
     if (format === 'svg') return saveAs(file.title, 'svg', String(payload.svg || ''), 'SVG image')
     if (format === 'png') return saveAs(file.title, 'png', Buffer.from(String(payload.png || ''), 'base64'), 'PNG image')
     if (format === 'pptx') return saveAs(file.title, 'pptx', await exportPptx(doc.ydoc, { title: file.title }), 'PowerPoint presentation')
@@ -477,16 +501,28 @@ function registerIpc () {
     const problem = await shell.openPath(target)
     if (problem) throw new Error(problem)
   })
-  // A preview inside the window, for small images, text, audio and video.
+  // A preview inside the window: images, video, audio and PDFs streamed
+  // from disk at any size; any text (code included, since it's only shown,
+  // never run) highlighted, up to 2 MB of it.
   ipcMain.handle('files:preview', (_e, docId) => {
     const st = drive.describe(docId)?.upload
     if (!st?.ready) return null
-    const { kind, ext } = fileKind(st.name)
-    const types = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', bmp: 'image/bmp', mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg', flac: 'audio/flac', opus: 'audio/ogg', aac: 'audio/aac' }
-    if (kind === 'text') { const bytes = drive.uploads.read(docId, 512 * 1024); return bytes ? { kind, text: bytes.toString('utf8') } : null }
-    if (!types[ext]) return null // SVG and the rest: no preview (SVG can carry scripts)
-    const bytes = drive.uploads.read(docId, 25 * 1024 * 1024)
-    return bytes ? { kind, src: `data:${types[ext]};base64,${bytes.toString('base64')}` } : null
+    const viewer = viewerFor(fileKind(st.name).ext)
+    if (viewer) return { kind: viewer, src: fileUrl(docId, st.name, String(st.at || '')) }
+    const head = drive.uploads.range(docId, 0, 64 * 1024 - 1)
+    if (!head || !looksLikeText(Buffer.concat([...head.chunks()]))) return null
+    const r = drive.uploads.range(docId, 0, 2 * 1024 * 1024 - 1)
+    return { kind: 'text', text: decodeText(Buffer.concat([...r.chunks()])), cut: r.size > r.length, name: st.name, editable: st.size <= MAX_CODE_BYTES }
+  })
+  // An uploaded text file as a commonCode file, to edit together (the
+  // upload stays as it is).
+  ipcMain.handle('files:toCode', async (_e, docId) => {
+    const st = drive.describe(docId)?.upload
+    if (!st?.ready) throw new Error('This file isn’t on this computer yet.')
+    if (st.size > MAX_CODE_BYTES) throw new Error('This file is too large to edit here. Save a copy and open it in an editor on your computer.')
+    const bytes = drive.uploads.read(docId, MAX_CODE_BYTES)
+    if (!bytes || !looksLikeText(bytes)) throw new Error('This isn’t a text file.')
+    return drive.createFromText('code', st.name, decodeText(bytes), { folderId: drive.describe(docId).folderId })
   })
   ipcMain.handle('storage:usage', () => drive.storageUsage())
   ipcMain.handle('network:get', () => drive.networkInfo())
@@ -715,6 +751,7 @@ app.whenReady().then(async () => {
   const last = updates.takeLastResult()
   if (last) pendingNotice = last.ok ? 'commonplace was updated to the newest version.' : `commonplace couldn’t update itself. Run the install command again, or see ${last.log}.`
   registerIpc()
+  serveFiles(() => drive)
   localRelay = new LocalRelay({ dataDir: app.getPath('userData'), swarm: ownSwarm, onChange: () => { send('relay:changed', relayState()); updateTray() } })
   if (relaySettings().on) await localRelay.start({ quotaGB: relaySettings().quotaGB }).catch((err) => console.error('[commonplace] relay', err))
   await startDrive()

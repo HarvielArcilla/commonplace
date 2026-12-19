@@ -98,6 +98,7 @@ contextBridge.exposeInMainWorld('commonplace', {
   saveFileCopy: (docId) => ipcRenderer.invoke('files:save', docId),
   openFile: (docId) => ipcRenderer.invoke('files:open', docId),
   previewFile: (docId) => ipcRenderer.invoke('files:preview', docId),
+  uploadToCode: (docId) => ipcRenderer.invoke('files:toCode', docId),
   storageUsage: () => ipcRenderer.invoke('storage:usage'),
   getNetwork: () => ipcRenderer.invoke('network:get'),
   getLocalRelay: () => ipcRenderer.invoke('relay:local'),

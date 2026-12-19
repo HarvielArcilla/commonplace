@@ -1,10 +1,14 @@
 // An uploaded file: what it is, whether it's on this computer, and what you
 // can do with it. Big files and kinds that can run programs wait for you to
-// say yes; the latter are only ever saved, never opened from here.
+// say yes; the latter are only ever saved, never opened from here (though
+// their text can be shown). Images, video, audio and PDFs are shown at any
+// size, streamed from disk; text of any kind is shown highlighted, and can
+// be copied into a commonCode file to edit together.
 
 import { $, el, toast, cleanError, ago, confirmAction } from './ui.js'
-import { state, cp, formatBytes } from './state.js'
+import { state, cp, formatBytes, openFile } from './state.js'
 import { setToolbar } from './toolbar.js'
+import { createCodeViewer } from '@commonplace/code/editor'
 
 export function mountFile (o) {
   const v = { o, writable: true, shownFor: null }
@@ -27,7 +31,7 @@ export function mountFile (o) {
     comments: { current: () => null, label: () => 'This file', reveal () {} },
     noToolbar: true,
     noHistory: true, // a new version replaces the file; there's no edit history
-    destroy: () => clearInterval(v.timer)
+    destroy: () => { clearInterval(v.timer); v.viewer?.destroy() }
   }
 }
 
@@ -60,8 +64,9 @@ function render (v) {
   if (v.writable) actions.push(el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => run(() => cp.uploadVersion(v.o.docId), (ok) => ok && toast('New version uploaded')) }, 'Upload a new version…'))
 
   const note = st.ready ? null : holdNote(st, pct)
-  v.root.replaceChildren(el('div', { class: 'file-card' },
-    el('div', { class: 'file-preview' }, previewNode(v, st, f)),
+  const preview = previewNode(v, st, f)
+  v.root.replaceChildren(el('div', { class: `file-card${v.previewKind && st.ready ? ` showing-${v.previewKind}` : ''}` },
+    el('div', { class: 'file-preview' }, preview),
     el('div', { class: 'file-info' },
       el('h2', { class: 'file-name' }, st.name),
       el('p', { class: 'file-meta' }, `${KIND_LABEL[st.kind] || 'File'} · ${formatBytes(st.size)} · uploaded by ${st.by === state.me.userId ? 'you' : st.byName || 'someone'} ${ago(st.at)}`),
@@ -87,21 +92,34 @@ function holdNote (st, pct) {
 }
 
 const PREVIEWS = {
-  image: (p, st) => el('img', { src: p.src, alt: st.name }),
-  video: (p) => el('video', { src: p.src, controls: true }),
-  audio: (p) => el('audio', { src: p.src, controls: true }),
-  text: (p) => el('pre', { class: 'file-text' }, p.text)
+  image: (v, p, st) => el('img', { src: p.src, alt: st.name }),
+  video: (v, p) => el('video', { src: p.src, controls: true, preload: 'metadata' }),
+  audio: (v, p) => el('audio', { src: p.src, controls: true, preload: 'metadata' }),
+  pdf: (v, p, st) => el('iframe', { class: 'file-pdf', src: p.src, title: st.name }),
+  text (v, p) {
+    const box = el('div', { class: 'file-text' })
+    v.viewer?.destroy()
+    v.viewer = createCodeViewer({ parent: box, text: p.text, fileName: p.name })
+    return el('div', { class: 'file-text-wrap' },
+      box,
+      el('p', { class: 'file-note' },
+        p.cut ? 'Showing the first 2 MB. ' : '',
+        p.editable ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => run(() => cp.uploadToCode(v.o.docId), (id) => id && openFile(id)) }, 'Edit a copy together in commonCode') : null))
+  }
 }
 
 function previewNode (v, st, f) {
   const holder = el('div', { class: 'file-icon' }, el('span', {}, (st.ext || 'file').toUpperCase().slice(0, 5)))
   if (f.thumb?.image) holder.replaceChildren(el('img', { src: f.thumb.image, alt: '' }))
-  if (st.ready && PREVIEWS[st.kind] && v.shownFor !== st.name + st.size) {
-    v.shownFor = st.name + st.size
+  const key = `${st.name}|${st.size}|${st.at}`
+  if (st.ready && v.shownFor !== key) {
+    v.shownFor = key
     cp.previewFile(v.o.docId).then((p) => {
       if (!p || !PREVIEWS[p.kind]) return
-      v.previewEl = PREVIEWS[p.kind](p, st)
+      v.previewEl = PREVIEWS[p.kind](v, p, st)
       v.root.querySelector('.file-preview')?.replaceChildren(v.previewEl)
+      v.previewKind = p.kind
+      v.root.querySelector('.file-card')?.classList.add(`showing-${p.kind}`)
     }).catch(() => {})
   }
   return v.previewEl && st.ready ? v.previewEl : holder

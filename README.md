@@ -48,7 +48,9 @@ Work on the same file at the same time, see each other's cursors, leave comments
 
 ![commonForms: a summary of the answers to a sign-up form](docs/images/form.png)
 
-**Any other file** can be uploaded too (New → Upload files, or drag files onto the Drive), up to 100 MB each, and shared like the rest. Images, video, audio and text preview right in the app.
+**commonCode** edits code and any other plain text together: Python, JavaScript, Rust, Go, C, HTML, CSS, SQL, YAML, Markdown, shell scripts and over a hundred more, highlighted, with everyone's cursors live. The file's name says its language (`main.py`, `Dockerfile`), and the folder it's in runs down the side. Nothing runs in the app. Import any text file (New → Import) and it opens here.
+
+**Any other file** can be uploaded too (New → Upload files, or drag files onto the Drive), up to 100 MB each, and shared like the rest. Images, video, audio and PDFs show right in the app at any size, streamed from disk; any text, code included, shows highlighted, and can be copied into commonCode to edit together.
 
 ![Uploaded files in commonDrive: a picture, a text file, a large archive waiting to be downloaded and a program](docs/images/uploads.png)
 
@@ -242,6 +244,7 @@ packages/tasks   commonTasks: lists and cards, .csv and Markdown
 packages/calendar commonCalendar: events, repeats, .ics
 packages/whiteboard commonBoard: shapes, drawing them as SVG
 packages/forms   commonForms: questions, sealed answers, .csv
+packages/code    commonCode: code and plain text, the CodeMirror editor
 packages/relay  the optional always-on relay
 packages/server  the optional server that hosts team drives
 apps/desktop     Electron shell (background process + window UI)

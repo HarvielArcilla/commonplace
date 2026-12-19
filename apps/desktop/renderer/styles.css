@@ -965,7 +965,7 @@ body.margin-folded #me-name { display: none; }
 body.margin-folded .me-button { width: auto; }
 
 /* ---- the newer apps: full-height desks -------------------------------------------- */
-:is(#doc-view[data-kind="tasks"], #doc-view[data-kind="calendar"], #doc-view[data-kind="whiteboard"]) :is(.sheet, .desk) { overflow: hidden; height: 100%; min-height: 0; }
+:is(#doc-view[data-kind="tasks"], #doc-view[data-kind="calendar"], #doc-view[data-kind="whiteboard"], #doc-view[data-kind="code"]) :is(.sheet, .desk) { overflow: hidden; height: 100%; min-height: 0; }
 :is(.desk-tasks, .desk-calendar, .desk-whiteboard) { padding: 0; display: flex; height: 100%; }
 .desk-form { background: var(--desk); min-height: 100%; }
 
@@ -1194,7 +1194,32 @@ textarea.a-text { resize: vertical; }
 .file-preview { display: flex; justify-content: center; align-items: center; min-height: 180px; background: var(--paper-raised); border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; }
 .file-preview img, .file-preview video { max-width: 100%; max-height: 60vh; display: block; }
 .file-preview audio { width: min(480px, 90%); }
-.file-text { margin: 0; padding: 18px 22px; width: 100%; max-height: 60vh; overflow: auto; font: 13px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
+.file-text-wrap { width: 100%; display: grid; }
+.file-text { width: 100%; height: 60vh; overflow: hidden; text-align: left; }
+.file-text-wrap .file-note { margin: 0; padding: 8px 14px; border-top: 1px solid var(--rule); display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
+.file-card.showing-pdf, .file-card.showing-text { width: min(1100px, 100%); }
+.file-pdf { width: 100%; height: 75vh; border: 0; display: block; background: var(--paper-raised); }
+
+/* commonCode: the folder down the side, the file, where you are along the bottom. */
+.desk-code { padding: 0; display: flex; height: 100%; min-height: 0; }
+.desk-code .code-app { flex: 1; }
+.code-app { display: grid; grid-template-columns: 220px minmax(0, 1fr); height: 100%; min-height: 0; background: var(--paper); }
+.code-tree { border-right: 1px solid var(--rule); overflow: auto; font: 13px/1.4 var(--ui); background: var(--desk); }
+.code-tree-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 10px 6px 14px; font-weight: 600; color: var(--ink-soft); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.code-tree ul { list-style: none; margin: 0; padding: 0 6px 12px; }
+.code-tree-folder { padding: 4px 8px; color: var(--ink-faint); }
+.code-tree-file { display: flex; gap: 8px; align-items: center; width: 100%; padding: 4px 8px; border: 0; border-radius: 6px; background: none; color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
+.code-tree-file:hover { background: var(--select); }
+.code-tree-file.upload { color: var(--ink-soft); font-style: italic; }
+.code-tree-file.current { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.code-tree-ext { flex: none; width: 34px; font: 10px/1 var(--mono); color: var(--ink-faint); text-transform: lowercase; }
+.code-tree-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-main { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
+.code-editor { min-height: 0; overflow: hidden; }
+.code-editor .cm-editor { height: 100%; }
+.code-status { display: flex; gap: 18px; justify-content: flex-end; padding: 4px 14px; border-top: 1px solid var(--rule); font: 11.5px/1.6 var(--ui); color: var(--ink-soft); background: var(--desk); }
+.code-ro { color: var(--warn); }
+@media (max-width: 860px) { .code-app { grid-template-columns: minmax(0, 1fr); } .code-tree { display: none; } }
 .file-icon { width: 96px; height: 120px; border: 1px solid var(--rule); border-radius: 6px 22px 6px 6px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 18px; background: var(--paper); }
 .file-icon span { font: 600 13px/1 var(--sans, system-ui); letter-spacing: .06em; color: var(--ink-soft); }
 .file-icon img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }

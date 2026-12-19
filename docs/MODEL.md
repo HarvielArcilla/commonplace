@@ -250,7 +250,10 @@ read-only.
   - Commits can credit everyone who edited (`Co-authored-by`).
 - Folders that aren't Git repositories are simply live.
 
-Status: not built.
+Status: the editor exists (packages/code, apps/desktop/renderer/code-view.js):
+any text file, over a hundred languages by file name, live cursors, the
+folder down the side, find and replace in the file, history. Not yet: find
+across files, comments on lines, terminals, Open folders, Git.
 
 ## Limits
 

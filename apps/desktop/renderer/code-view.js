@@ -1,0 +1,125 @@
+// commonCode window: the folder a file is in down the side (like an editor's
+// explorer), the file in the middle, and where you are along the bottom.
+// The file's name is its title, and says what language it is. Nothing runs
+// here.
+
+import * as Y from 'yjs'
+import { createCodeEditor, createCodeViewer, languageName } from '@commonplace/code/editor'
+import { SOURCE } from '@commonplace/code'
+import { META } from '@commonplace/core/container'
+import { $, el, toast, cleanError, dialog } from './ui.js'
+import { state, cp, openFile } from './state.js'
+import { setToolbar } from './toolbar.js'
+
+export function mountCode (o) {
+  const v = { o, writable: true, status: {} }
+  v.tree = el('nav', { class: 'code-tree', 'aria-label': 'Files in this folder' })
+  v.host = el('div', { class: 'code-editor' })
+  v.bar = el('footer', { class: 'code-status' })
+  v.root = el('div', { class: 'code-app' }, v.tree, el('div', { class: 'code-main' }, v.host, v.bar))
+  $('#desk').replaceChildren(v.root)
+  setToolbar([])
+
+  const meta = o.ydoc.getMap(META)
+  const name = () => meta.get('title') || 'untitled.txt'
+  v.undo = new Y.UndoManager(o.ydoc.getText(SOURCE))
+  v.editor = createCodeEditor({
+    parent: v.host,
+    ydoc: o.ydoc,
+    awareness: o.awareness,
+    undoManager: v.undo,
+    fileName: name(),
+    onState: (s) => { v.status = s; drawStatus(v, name()) }
+  })
+  // Renamed (say, notes.txt to notes.md): its language follows.
+  let shown = name()
+  const renamed = () => { if (name() !== shown) { shown = name(); v.editor.setFileName(shown); drawStatus(v, shown) } }
+  meta.observe(renamed)
+
+  const draw = () => drawTree(v)
+  window.addEventListener('commonplace:files', draw)
+  draw()
+
+  return {
+    focus: () => v.editor.focus(),
+    setEditable (writable) { v.writable = writable; v.editor.setReadOnly(!writable); drawStatus(v, name()); drawTree(v) },
+    notes: () => [],
+    preview (update) {
+      // An old version, read-only, in place of the live file.
+      const past = new Y.Doc()
+      Y.applyUpdate(past, update)
+      const holder = el('div', { class: 'code-editor' })
+      const viewer = createCodeViewer({ parent: holder, text: past.getText(SOURCE).toString(), fileName: past.getMap(META).get('title') || name() })
+      v.host.replaceWith(holder)
+      return {
+        title: past.getMap(META).get('title') || '',
+        close () { viewer.destroy(); holder.replaceWith(v.host) }
+      }
+    },
+    async exportPayload () { return { payload: { text: o.ydoc.getText(SOURCE).toString(), name: name() } } },
+    exportFormats: { raw: 'Save a copy of the file' },
+    comments: false,
+    destroy () {
+      meta.unobserve(renamed)
+      window.removeEventListener('commonplace:files', draw)
+      v.editor.destroy()
+      v.undo.destroy()
+    }
+  }
+}
+
+function drawStatus (v, fileName) {
+  const s = v.status
+  v.bar.replaceChildren(...[
+    v.writable ? null : el('span', { class: 'code-ro' }, 'Read-only'),
+    el('span', {}, `Ln ${s.line || 1}, Col ${s.col || 1}${s.selected ? ` (${s.selected} selected)` : ''}`),
+    el('span', {}, v.editor ? v.editor.indent() : ''),
+    el('span', {}, 'UTF-8'),
+    el('span', {}, languageName(fileName))
+  ].filter(Boolean))
+}
+
+// The files next to this one, folders first, then by name.
+function drawTree (v) {
+  const me = state.files.find((f) => f.docId === v.o.docId)
+  const folderId = me?.folderId || null
+  const folder = folderId ? state.folders.find((f) => f.id === folderId) : null
+  const subfolders = state.folders.filter((f) => (f.parentId || null) === folderId)
+  const files = state.files.filter((f) => (f.folderId || null) === folderId && !f.trashedAt && f.kind !== 'folder').sort((a, b) => (a.title || '').localeCompare(b.title || '', undefined, { numeric: true }))
+  const canAdd = !folder?.shared || ['owner', 'manager', 'editor'].includes(folder?.role)
+  v.tree.replaceChildren(
+    el('div', { class: 'code-tree-head' },
+      el('span', {}, folder?.name || 'My Drive'),
+      canAdd ? el('button', { type: 'button', class: 'icon-btn', title: 'New file here', 'aria-label': 'New file here', onclick: () => newCodeFile(folderId) }, '+') : null),
+    el('ul', {},
+      ...subfolders.map((f) => el('li', { class: 'code-tree-folder' }, el('span', {}, `▸ ${f.name}`))),
+      ...files.map((f) => el('li', {},
+        el('button', {
+          type: 'button',
+          class: `code-tree-file${f.docId === v.o.docId ? ' current' : ''}${f.kind === 'file' ? ' upload' : ''}`,
+          title: f.kind === 'file' ? `${f.title} (uploaded file)` : f.title,
+          onclick: () => { if (f.docId !== v.o.docId) openFile(f.docId) }
+        }, el('span', { class: 'code-tree-ext' }, badge(f)), el('span', { class: 'code-tree-name' }, f.title || 'Untitled')))))
+  )
+}
+
+function badge (f) {
+  if (f.kind !== 'code') return f.kind === 'file' ? (f.upload?.ext || 'file').slice(0, 4) : (f.kind || '').slice(0, 4)
+  const ext = /\.([^.]+)$/.exec(f.title || '')?.[1]
+  return (ext || 'txt').slice(0, 4)
+}
+
+// Asks for a name (with its extension) and makes the file.
+export async function newCodeFile (folderId = null) {
+  const res = await dialog({
+    title: 'New file',
+    body: el('p', {}, 'Name it with its extension (main.py, notes.md, Dockerfile): that says what language it is.'),
+    fields: [el('input', { name: 'name', type: 'text', placeholder: 'untitled.txt', autofocus: true, spellcheck: false })],
+    confirm: 'Create'
+  })
+  if (res?.action !== 'confirm') return
+  try {
+    const docId = await cp.createFile('code', String(res.data.name || '').trim() || 'untitled.txt', folderId)
+    openFile(docId)
+  } catch (err) { toast(cleanError(err)) }
+}

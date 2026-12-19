@@ -9,6 +9,8 @@
 //   calendar-view.js calendars
 //   whiteboard-view.js whiteboards
 //   form-view.js    forms
+//   code-view.js    code and plain text
+//   file-view.js    uploaded files
 //
 // A view is { focus, setEditable(bool), notes(), showConflicts(list),
 // preview(update) -> { title, close }, exportPayload(format), exportFormats,
@@ -32,9 +34,10 @@ import { mountCalendar } from './calendar-view.js'
 import { mountWhiteboard } from './whiteboard-view.js'
 import { mountForm } from './form-view.js'
 import { mountFile } from './file-view.js'
+import { mountCode } from './code-view.js'
 import { META, AUTHORS } from '@commonplace/core/container'
 
-const VIEWS = { markdown: mountDocs, paged: mountDocs, sheet: mountSheet, slides: mountSlides, tasks: mountTasks, calendar: mountCalendar, whiteboard: mountWhiteboard, form: mountForm, file: mountFile }
+const VIEWS = { markdown: mountDocs, paged: mountDocs, sheet: mountSheet, slides: mountSlides, tasks: mountTasks, calendar: mountCalendar, whiteboard: mountWhiteboard, form: mountForm, file: mountFile, code: mountCode }
 
 let onClosed = () => {}
 export function initDocView ({ onBack }) {

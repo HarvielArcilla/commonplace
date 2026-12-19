@@ -113,12 +113,23 @@ export class History {
 }
 
 // Puts a file's content back to what `past` (a Y.Doc) shows, as an ordinary
-// edit. `roots` names the app's content: [{ name, type: 'xml' | 'map' | 'array' }].
+// edit. `roots` names the app's content: [{ name, type: 'xml' | 'map' | 'array' | 'text' }].
 // The title comes back too; who has access and the file's history don't.
 export function restoreContent (ydoc, past, roots) {
   const copy = (v) => (v instanceof Y.AbstractType ? v.clone() : v)
   for (const { name, type } of roots) {
-    if (type === 'xml') {
+    if (type === 'text') {
+      // Only the part that differs changes, so others' cursors stay put.
+      const to = ydoc.getText(name)
+      const a = to.toString()
+      const b = past.getText(name).toString()
+      let start = 0
+      while (start < a.length && start < b.length && a[start] === b[start]) start++
+      let end = 0
+      while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++
+      if (a.length - start - end) to.delete(start, a.length - start - end)
+      if (b.length - start - end) to.insert(start, b.slice(start, b.length - end))
+    } else if (type === 'xml') {
       const to = ydoc.getXmlFragment(name)
       const from = past.getXmlFragment(name)
       if (to.length) to.delete(0, to.length)

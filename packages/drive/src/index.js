@@ -443,6 +443,13 @@ export class Drive extends EventEmitter {
     return docId
   }
 
+  // A new file holding some text, for apps that take text (commonCode).
+  async createFromText (type, title, text, { folderId = null } = {}) {
+    const app = this.appsByType.get(type)
+    if (!app?.fromText) throw new Error(`"${type}" files can’t be made from text`)
+    return this.create(type, title, { folderId, build: (ydoc) => app.fromText(ydoc, text) })
+  }
+
   // A new space of mine with a catalog ('share': a file's own small space).
   _newSpace (type, title) {
     const secret = newDocSecret()

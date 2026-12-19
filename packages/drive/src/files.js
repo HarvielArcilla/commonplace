@@ -315,6 +315,30 @@ export class Files extends EventEmitter {
     return Buffer.concat(v.chunks.map((h) => this.blobs.read(h)))
   }
 
+  // Bytes start..end (inclusive) of a file that's here, read a chunk at a
+  // time as they're wanted: for showing large files (video, PDFs) without
+  // loading them whole. null if it isn't all here.
+  range (docId, start = 0, end = Infinity) {
+    const v = this._current(docId)
+    if (!v || v.chunks.some((h) => !this.blobs.has(h))) return null
+    const from = Math.max(0, Math.min(Number(start) || 0, v.size))
+    const to = Math.min(Number.isFinite(end) ? end : v.size - 1, v.size - 1)
+    const blobs = this.blobs
+    return {
+      size: v.size,
+      start: from,
+      end: to,
+      length: Math.max(0, to - from + 1),
+      * chunks () {
+        for (let i = Math.floor(from / CHUNK_SIZE); i < v.chunks.length && i * CHUNK_SIZE <= to; i++) {
+          const data = blobs.read(v.chunks[i])
+          const at = i * CHUNK_SIZE
+          yield data.subarray(Math.max(0, from - at), Math.min(data.length, to - at + 1))
+        }
+      }
+    }
+  }
+
   // Deletes this computer's copy of a file's contents (it can be downloaded
   // again from anyone who has it).
   removeCopy (docId) {

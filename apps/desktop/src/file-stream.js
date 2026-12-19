@@ -1,0 +1,69 @@
+// Uploaded files shown in the window, streamed from disk a chunk at a time
+// (with seeking, for video and audio), so a 2 GB video or a long PDF opens
+// without loading it into memory. Addresses look like
+// cpfile://upload/<docId>/<its name> (the name is what viewers show); only kinds a viewer in the window can show are
+// served, and nothing that can run code in the window's own page.
+
+import { protocol } from 'electron'
+import { Readable } from 'node:stream'
+import { fileKind } from '@commonplace/drive'
+
+const SCHEME = 'cpfile'
+
+// What the window can show, by extension.
+export const VIEWABLE = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', bmp: 'image/bmp', ico: 'image/x-icon', svg: 'image/svg+xml',
+  mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mkv: 'video/x-matroska', ogv: 'video/ogg',
+  mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg', flac: 'audio/flac', opus: 'audio/ogg', aac: 'audio/aac', weba: 'audio/webm',
+  pdf: 'application/pdf'
+}
+
+// How the window shows each: image, video, audio or pdf.
+export const viewerFor = (ext) => {
+  const type = VIEWABLE[ext]
+  if (!type) return null
+  return type === 'application/pdf' ? 'pdf' : type.split('/')[0]
+}
+
+export const fileUrl = (docId, name, version = '') => `${SCHEME}://upload/${docId}/${encodeURIComponent(name || 'file')}${version ? `?v=${encodeURIComponent(version)}` : ''}`
+
+// Before the app is ready.
+export function registerFileScheme () {
+  protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } }])
+}
+
+// Once it's ready. (drive() gives the Drive running now.)
+export function serveFiles (drive) {
+  protocol.handle(SCHEME, (req) => serve(drive(), req))
+}
+
+function serve (drive, req) {
+  const url = new URL(req.url)
+  const docId = url.pathname.split('/')[1]
+  const st = url.hostname === 'upload' && drive?.describe(docId)?.upload
+  if (!st?.ready) return new Response('Not here', { status: 404 })
+  const { ext } = fileKind(st.name)
+  const type = VIEWABLE[ext]
+  if (!type) return new Response('Not shown here', { status: 415 })
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('range') || '')
+  let start = 0
+  let end = Infinity
+  if (m) {
+    if (m[1] === '' && m[2] !== '') { start = Math.max(0, st.size - Number(m[2])); end = Infinity } // the last N bytes
+    else { start = Number(m[1] || 0); end = m[2] === '' ? Infinity : Number(m[2]) }
+  }
+  const r = drive.uploads.range(docId, start, end)
+  if (!r) return new Response('Not here', { status: 404 })
+  if (m && r.start >= r.size) return new Response('', { status: 416, headers: { 'Content-Range': `bytes */${r.size}` } })
+  const headers = {
+    'Content-Type': type,
+    'Content-Length': String(r.length),
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    // An SVG opened on its own can't run scripts or load anything.
+    ...(ext === 'svg' ? { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:" } : {}),
+    ...(m ? { 'Content-Range': `bytes ${r.start}-${r.end}/${r.size}` } : {})
+  }
+  return new Response(Readable.toWeb(Readable.from(r.chunks())), { status: m ? 206 : 200, headers })
+}
