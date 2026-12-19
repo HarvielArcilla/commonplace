@@ -118,7 +118,7 @@ Use the same Drive on several computers: **Link another computer** in your profi
 
 The tradeoff, chosen on purpose: changes travel only while at least one other person (or computer) that has the file is online. If you'd rather not wait for that, run an always-on relay (below). It's optional and needs nothing but a computer you leave on.
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design and roadmap, [docs/MODEL.md](docs/MODEL.md) for how clouds, shared drives and shared folders are being built, and [docs/DEBT.md](docs/DEBT.md) for what's known to need cleaning up.
+See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design, [docs/MODEL.md](docs/MODEL.md) for how spaces, clouds and computers work, and [docs/DEBT.md](docs/DEBT.md) for what's known to need cleaning up.
 
 ## Install
 

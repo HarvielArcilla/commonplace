@@ -184,5 +184,7 @@ Both have links (Ctrl/Cmd+click opens them in the browser), LaTeX math rendered 
 
 ## Roadmap
 
-1. **commonSheets:** merged cells. **commonSlides:** animations, images as shared blobs.
-2. **Docs features.** Headers and footers, Word equations in .docx, and images as content-addressed blobs instead of inline data.
+What comes next is in [ROADMAP.md](ROADMAP.md). Smaller things still open
+in the apps that exist: merged cells in commonSheets; animations and images
+as shared blobs in commonSlides; Word equations in .docx, and images as
+content-addressed blobs instead of inline data, in commonDocs.

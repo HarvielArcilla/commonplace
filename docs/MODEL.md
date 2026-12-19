@@ -4,7 +4,8 @@ How commonplace decides who can read and change what, where files are
 kept, and how computers take part. It replaces the per-file model of
 v0.3.0 and the team drives that followed it.
 
-Status: **design, being built.** Each section says what exists. This is
+Status: **design, being built.** Each section says what exists; the
+order things come in is in [ROADMAP.md](ROADMAP.md). This is
 not compatible with v0.3.0 or earlier: a newer app refuses older peers
 with a message to update.
 

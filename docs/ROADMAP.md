@@ -1,0 +1,106 @@
+# Roadmap
+
+What comes next, in order. How things work is in [MODEL.md](MODEL.md);
+shortcuts taken along the way are in [DEBT.md](DEBT.md). Everything stays free and
+peer to peer, with no commonplace cloud.
+
+## 1. Foundations (much else waits on these)
+
+- **Open and Sealed** ([MODEL.md](MODEL.md#open-and-sealed)), with files
+  encrypted at rest. commonCode's terminal, Git live sessions and agents
+  need Open folders.
+- **Computers as members** ([MODEL.md](MODEL.md#computers)): "I'll use it ·
+  Relay · Server", the relay folded in as a storage-only computer, team
+  drives retired into it.
+- **Agents**: the `commonplace` command with `--json`, an MCP server, scoped
+  agent tokens for Sealed files.
+- **Limits** sized to each computer and set by its owner; clouds (people
+  and groups) managed in the app.
+- **An app kit.** One way for an app to get its document model, sharing,
+  history, comments, export, import and its place in the window, so each
+  new app below is its own logic and little else.
+
+## 2. Everyone's daily work
+
+- **Search inside files**: a full-text index on each computer of docs,
+  sheets, slides, notes, code, PDF text and book text, kept up to date as
+  files change. Nothing leaves the computer.
+- **Calls and screen sharing** from any file or shared folder (WebRTC,
+  peer to peer; a small group connects directly, a larger one through a
+  Server computer that forwards streams).
+- **Chat** in each shared folder and team, next to comments.
+- **Shared highlights and notes on PDFs and ePubs**: a layer on the
+  uploaded file itself, so everyone who has the file has them, each with
+  who made it; private ones stay in your own My Drive. Exported as standard
+  PDF annotations into the PDF, and for books as W3C Web Annotations or
+  Markdown.
+- **PDF work**: fill in forms, sign, merge, split and reorder pages.
+
+## 3. New apps
+
+- **commonTasks, issues and sprints**: issue keys (`WEB-142`), types,
+  priorities, assignees, estimates, a backlog, sprints with dates, epics,
+  links between issues, workflows (which state can follow which), and
+  sprint and due dates on commonCalendar. Builds on the boards there now.
+- **commonBooks**: the ePub reader from
+  [margins](https://github.com/HarvielArcilla/margins) (its fonts, themes,
+  page turns and highlight drawing), with highlights and notes shared live.
+  Your place in a book stays yours.
+- **commonWiki**: linked pages in a shared folder, with `[[links]]`,
+  backlinks, and pages that list other pages by their properties.
+- **Diagrams in commonBoard**: connectors that stay attached, shape
+  libraries (flowcharts, org charts, network and cloud icons), automatic
+  layout. One canvas for whiteboards and diagrams, not two apps.
+- **commonPhotos**: a viewer and editor. Edits never touch the original:
+  they're a shared list (crop, exposure, curves, layers, masks; brushes
+  as strokes), drawn on the GPU. JPEG, PNG and WebP; HEIC and RAW later.
+- **commonDesign**: frames, shapes, text, images and components, for
+  posters, social images and interface mockups. Starts from commonBoard's
+  canvas. SVG, PNG and PDF out.
+- **commonVideo** (design first): a shared timeline of clips that point at
+  uploaded footage, with local low-resolution copies to edit with and
+  Chromium's own encoders to export. Large files are the hard part.
+
+## 4. Reaching more people
+
+- **Phones** (iOS, Android). Phones can't stay connected in the
+  background, so they lean on relays and Server computers (section 1).
+- **Opening a link without the app**: a read-only page for someone who
+  hasn't installed commonplace yet.
+- **Moving in**: bring a whole Google Drive, Dropbox, Notion or Obsidian
+  folder, with its folders and links.
+- **People without accounts**: contacts, adding someone by QR code, and
+  remembering who you share with.
+- **Accessibility** (a screen-reader pass) and **other languages**.
+- **A written threat model** and an outside security review.
+
+## Later
+
+- **commonMail**: a client for the email account you already have (IMAP
+  and SMTP), like any mail app. An integration, not a service.
+- Capacity across computers (distributed storage), and S3-compatible
+  storage for Server computers.
+
+## File formats
+
+Every app reads and writes the formats other apps use, so nothing is
+locked in.
+
+| App | Formats |
+|---|---|
+| commonDocs | .docx, .odt, .md, PDF |
+| commonSheets | .xlsx, .ods, .csv |
+| commonSlides | .pptx, .odp, PDF |
+| commonCalendar | .ics |
+| commonCode | any text file |
+| commonBoard | .svg, .png; diagrams .drawio (and .drawio.svg / .drawio.png), Mermaid in |
+| commonWiki | a folder of Markdown pages with `[[links]]` and YAML front matter (the way Obsidian keeps one), databases as .csv |
+| commonBooks | .epub; highlights as W3C Web Annotations or Markdown |
+| PDFs | annotations as standard PDF annotations |
+| commonPhotos | .jpg, .png, .webp; .heic and RAW later |
+| commonDesign | .svg, .png, PDF |
+
+There's no single standard for wikis. A folder of Markdown files with
+`[[wikilinks]]` is the closest: Obsidian, Foam, Logseq and others read it.
+For diagrams, draw.io's `.drawio` (an XML format with a published schema)
+is the one most tools open; Visio's `.vsdx` could come in later.
