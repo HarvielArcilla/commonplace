@@ -1,14 +1,14 @@
 // A commonplace server (docs/TEAM-DRIVES.md): a Drive with no window, left
-// running, that hosts team drives. It has an identity of its own, owns its
-// server document and each drive's catalog, and is a manager of every file
-// in its drives, so people get in and out of them with nobody else online.
+// running, that hosts team drives. It has an identity of its own, and owns
+// its server document and each drive (a shared folder: a space, see
+// docs/MODEL.md), so people get in and out of them with nobody else online.
 //
 // Its admins are managers of its server document. They ask it to do things
 // by leaving requests there; it answers in place.
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { Drive, serverApp, readServerDoc, drivePolicy, STATUS, DRIVES, REQUESTS, POLICY, DEFAULT_DRIVE_POLICY } from '@commonplace/drive'
+import { Drive, serverApp, readServerDoc, STATUS, DRIVES, REQUESTS, POLICY, DEFAULT_DRIVE_POLICY } from '@commonplace/drive'
 import { docsApps } from '@commonplace/docs'
 import { sheetsApp } from '@commonplace/sheets'
 import { slidesApp } from '@commonplace/slides'
@@ -62,20 +62,16 @@ export class TeamServer {
     this.serverId = this._findServerDoc() || await this.drive.create('server', this.name)
     const doc = this.drive.getDoc(this.serverId)
     doc.ydoc.getMap(REQUESTS).observe(() => this._handleRequests())
-    this.drive.engine.on('members', () => this._handoverSoon())
     this.startedAt = Date.now()
     this._writeStatus(true)
     this._timers.push(setInterval(() => this._writeStatus(), STATUS_EVERY_MS))
-    this._timers.push(setInterval(() => this._handovers(), 5 * 60e3))
     for (const t of this._timers) t.unref?.()
     this._handleRequests()
-    this._handovers()
     return { serverId: this.serverId, adminLink: this.admins().length ? null : this.adminLink() }
   }
 
   async stop () {
     for (const t of this._timers) clearInterval(t)
-    clearTimeout(this._handoverTimer)
     await this.drive.stop()
   }
 
@@ -153,38 +149,6 @@ export class TeamServer {
     const m = this.drive.getDoc(driveId)?.members.member(userId)
     if (!m) throw new Error('Add them to the drive first.')
     if (m.role !== 'manager') this.drive.engine.setRole(driveId, userId, 'manager')
-  }
-
-  // ---- handovers -----------------------------------------------------------------
-
-  _handoverSoon () {
-    clearTimeout(this._handoverTimer)
-    this._handoverTimer = setTimeout(() => this._handovers(), 2000)
-    this._handoverTimer.unref?.()
-  }
-
-  // Files whose owner promised a handover to me and is no longer in that
-  // drive: ownership goes to the drive's first admin, and the former owner
-  // is removed as the drive's rules say.
-  _handovers () {
-    const engine = this.drive.engine
-    for (const e of this.drive.files.values()) {
-      const doc = engine.getDoc(e.docId)
-      const h = doc?.members.handover
-      if (!h || h.to !== this.me || !h.drive) continue
-      const catalog = engine.getDoc(h.drive)
-      if (!catalog?.members.exists || catalog.members.owner !== this.me) continue
-      const formerOwner = doc.members.owner
-      if (catalog.members.member(formerOwner)) continue
-      const admin = engine.membersDetailed(h.drive).find((m) => m.role === 'manager' && m.userId !== this.me && m.enc)
-      if (!admin) continue // nobody to give it to yet; the server keeps hosting it
-      try {
-        if (!doc.members.member(admin.userId)) engine.addMember(e.docId, { userId: admin.userId, role: 'editor', enc: admin.enc })
-        engine.transferOwnership(e.docId, admin.userId)
-        engine.removeMember(e.docId, formerOwner, { after: drivePolicy(catalog.ydoc).keepCopies ? 'keep' : 'hide' })
-        this.log(`handed ${e.title || e.docId} to ${admin.name || admin.userId.slice(0, 8)}`)
-      } catch (err) { this.log(`handover failed for ${e.docId}: ${err.message}`) }
-    }
   }
 
   // ---- status -----------------------------------------------------------------------

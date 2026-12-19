@@ -67,7 +67,7 @@ export function driveBar (d) {
 export function driveEmpty (d) {
   return el('div', { class: 'empty' },
     el('h2', {}, `${d.name} is empty`),
-    el('p', {}, `Start something new or upload files while you’re here. They stay yours; ${d.teamDrive.hostName} keeps them and gives everyone in the drive access, even when you’re offline.`))
+    el('p', {}, `Start something new or upload files while you’re here. Everyone in the drive gets them, and ${d.teamDrive.hostName} keeps them, even when you’re offline.`))
 }
 
 // What moving a file in or out changes, in words, or null if it stays in
@@ -75,14 +75,12 @@ export function driveEmpty (d) {
 export function moveNote (item, fromDrive, toDrive) {
   if ((fromDrive?.id || null) === (toDrive?.id || null)) return null
   if (!item?.role) return null // one of my own folders: the Drive explains
-  if (item.role !== 'owner') return { refuse: `Only ${item?.owner?.name || 'its owner'} can move this to another drive.` }
+  if (!item.inSpace && item.role !== 'owner') return { refuse: `Only ${item?.owner?.name || 'its owner'} can move this to another drive.` }
   if (toDrive) {
-    const t = toDrive.teamDrive
     return {
       title: `Move to ${toDrive.name}?`,
       body: [
-        `${t.hostName} will keep this and manage who has access, so everyone in the drive gets it even when you’re offline. You stay the owner.`,
-        t.policy?.handover ? 'If you ever leave the drive, its admins can keep it: ownership passes to one of them.' : null,
+        `Everyone in the drive gets it, and ${toDrive.teamDrive.hostName} keeps it, even when you’re offline. It belongs to the drive from now on: it stays if you leave.`,
         fromDrive ? `It leaves ${fromDrive.name}.` : null
       ].filter(Boolean).join(' '),
       confirm: 'Move'
@@ -90,16 +88,13 @@ export function moveNote (item, fromDrive, toDrive) {
   }
   return {
     title: `Take it out of ${fromDrive.name}?`,
-    body: `It goes back to My Drive. ${fromDrive.teamDrive.hostName} ${fromDrive.teamDrive.policy?.keepCopies ? 'keeps a read-only copy of it as it is now' : 'deletes its copy'}, and people who had it through the drive lose access.`,
+    body: 'It goes to your My Drive, and people who had it through the drive stop getting it.',
     confirm: 'Move out'
   }
 }
 
 export async function driveSettings (d) {
   const t = d.teamDrive
-  const box = (name, label, hint, checked) => el('div', { class: 'limit' },
-    el('label', { class: 'check' }, el('input', { type: 'checkbox', name, checked: checked || null }), label),
-    el('p', { class: 'limit-hint' }, hint))
   const file = state.files.find((f) => f.docId === d.id)
   const people = (file?.members || []).filter((m) => m.userId !== t.host && m.role !== 'owner')
   const peopleList = el('ul', { class: 'people', 'aria-label': 'People in the drive' }, ...people.map((m) => el('li', { class: 'person' },
@@ -110,21 +105,16 @@ export async function driveSettings (d) {
   const res = await dialog({
     title: `${d.name} settings`,
     wide: true,
-    body: el('p', { class: 'fineprint-plain' }, `${hostLine(d)}. Admins add and remove people (Share), and set the rules below.`),
+    body: el('p', { class: 'fineprint-plain' }, `${hostLine(d)}. Admins add and remove people (Share).`),
     fields: [
-      el('fieldset', { class: 'limits-group' }, el('legend', {}, 'Rules'),
-        box('handover', 'Keep files when their owner leaves', 'Files moved in carry their owner’s promise: if they leave the drive, ownership passes to an admin. Applies to files moved in from now on.', t.policy?.handover),
-        box('keepCopies', 'Keep a copy of files moved out', 'The server keeps a read-only copy as it was when it left.', t.policy?.keepCopies)),
       el('fieldset', { class: 'limits-group' }, el('legend', {}, 'People'),
         people.length ? peopleList : el('p', { class: 'fineprint-plain' }, 'Nobody else yet.'),
         t.server ? null : el('p', { class: 'fineprint-plain' }, 'Only the server’s admins can make someone an admin of a drive.'))
     ],
     extraActions: [{ label: 'Share…', value: 'share' }],
-    confirm: 'Save'
+    confirm: 'Done'
   })
   if (res?.action === 'share') return shareDialog(d.id)
-  if (res?.action !== 'confirm') return
-  try { await cp.setDrivePolicy(d.id, { handover: res.data.handover, keepCopies: res.data.keepCopies }); toast('Saved') } catch (err) { toast(cleanError(err)) }
 }
 
 // ---- Settings → Servers ------------------------------------------------------------

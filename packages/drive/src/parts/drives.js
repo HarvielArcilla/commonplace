@@ -1,15 +1,13 @@
 // Servers and team drives, from the Drive's side (docs/TEAM-DRIVES.md): the
-// servers I help run, the team drives I'm in, asking a server to do things,
-// and moving files in and out of team drives.
+// servers I help run, the team drives I'm in, and asking a server to do
+// things.
 //
-// Every file belongs to one drive: My Drive, or a team drive. Moving a file
-// into a team drive keeps its owner (always a person) and adds the drive's
-// server as a manager ("Can edit and share"), so the server hosts it and
-// manages who has it; if the drive asks for one, the owner also signs a
-// handover. Moving it out undoes all three.
+// A team drive is a shared folder owned by a server: a space (docs/MODEL.md).
+// What's in it belongs to it, so moving a file in or out is moving it
+// between spaces, like any shared folder.
 
 import crypto from 'node:crypto'
-import { deriveDocKeys, META, PEOPLE, isHex64, isDocId } from '@commonplace/core'
+import { deriveDocKeys, PEOPLE } from '@commonplace/core'
 import { readServerDoc, drivePolicy, REQUESTS, POLICY, DEFAULT_DRIVE_POLICY } from '../team-drives.js'
 
 const ASK_TIMEOUT_MS = 60e3
@@ -61,23 +59,19 @@ export class TeamDrives {
     })
   }
 
-  // Where a file belongs, from the file itself: { id, name, host } for a
-  // team drive, or null for My Drive. Everyone who has the file sees it.
+  // The team drive a file is in: { id, name, host, online }, or null.
   driveOfFile (docId) {
-    const d = this.engine.getDoc(docId)?.ydoc.getMap(META).get('drive')
-    return d && isDocId(String(d.id)) && isHex64(String(d.host))
-      ? { id: d.id, name: typeof d.name === 'string' ? d.name.slice(0, 120) : 'Team drive', host: d.host, online: this._hostOnline(docId, d.host) }
-      : null
+    const id = this.shared.driveOf(docId)
+    const host = id && this.shared.driveInfo(id).host
+    return id ? { id, name: this.files.get(id)?.title || 'Team drive', host, online: this._hostOnline(id, host) } : null
   }
 
   _driveSummary (docId, nameOf) {
     const d = this.driveOfFile(docId)
     if (!d) return null
     const catalog = this.files.get(d.id)
-    const inDrive = Boolean(catalog && this.shared.driveInfo(d.id))
     const hostName = nameOf(d.host, (catalog?.owner?.userId === d.host && catalog.owner.name) || 'its server')
-    // in: I'm in that drive (else I have the file some other way).
-    return { ...d, name: catalog?.title || d.name, hostName, in: inDrive }
+    return { ...d, hostName, in: true }
   }
 
   _hostOnline (docId, host) {
@@ -161,50 +155,5 @@ export class TeamDrives {
     this._attach(this.files.get(docId))
     this._changed()
     return docId
-  }
-
-  // ---- moving in and out -----------------------------------------------------------
-
-  // Before a file of mine goes into a team drive: its server becomes a
-  // manager, the handover is signed if the drive asks, and the file says
-  // where it belongs. A shared folder brings the files of mine inside it.
-  _enterDrive (docId, driveId, seen = new Set()) {
-    if (seen.has(docId)) return
-    seen.add(docId)
-    const doc = this.engine.getDoc(docId)
-    const entry = this.files.get(docId)
-    if (!doc || !entry) throw new Error('No such file.')
-    if (!doc.members.exists && entry.owner?.userId === this.identity.userId) this.engine.ensureMembership(docId)
-    if (doc.members.owner !== this.identity.userId) throw new Error(`Only ${entry.owner?.name || 'its owner'} can move this into a team drive. It stays theirs; the drive’s server helps host it.`)
-    const catalog = this.engine.getDoc(driveId)
-    const info = this.shared.driveInfo(driveId)
-    const hostEnc = info && catalog?.members.member(info.host)?.enc
-    if (!hostEnc) throw new Error('This team drive hasn’t finished arriving. Try again in a moment.')
-    const cur = doc.members.member(info.host)
-    if (!cur) this.engine.addMember(docId, { userId: info.host, role: 'manager', enc: hostEnc })
-    else if (cur.role !== 'manager') this.engine.setRole(docId, info.host, 'manager')
-    if (drivePolicy(catalog.ydoc).handover && doc.members.handover?.to !== info.host) this.engine.setHandover(docId, { to: info.host, drive: driveId })
-    doc.ydoc.transact(() => doc.ydoc.getMap(META).set('drive', { id: driveId, name: this.files.get(driveId)?.title || 'Team drive', host: info.host }), 'local')
-    if (entry.type === 'folder') {
-      for (const [childId, it] of this.shared.items(docId)) if (it.owner === this.identity.userId) this._enterDrive(childId, driveId, seen)
-    }
-  }
-
-  // After a file of mine leaves a team drive: the handover is withdrawn,
-  // the server is removed (the file moves to a new key; it keeps a
-  // read-only copy if the drive keeps copies), and the file is in My Drive.
-  _leaveDrive (docId, driveId, seen = new Set()) {
-    if (seen.has(docId)) return
-    seen.add(docId)
-    const doc = this.engine.getDoc(docId)
-    if (!doc || doc.members.owner !== this.identity.userId) return
-    const info = this.shared.driveInfo(driveId) || this.driveOfFile(docId)
-    if (doc.members.handover) this.engine.setHandover(docId, { to: null })
-    if (info && doc.members.member(info.host)) {
-      const keep = drivePolicy(this.engine.getDoc(driveId)?.ydoc).keepCopies
-      this.engine.removeMember(docId, info.host, { after: keep ? 'keep' : 'hide' })
-    }
-    doc.ydoc.transact(() => doc.ydoc.getMap(META).delete('drive'), 'local')
-    if (this.files.get(docId)?.type === 'folder') for (const childId of this.shared.items(docId).keys()) this._leaveDrive(childId, driveId, seen)
   }
 }

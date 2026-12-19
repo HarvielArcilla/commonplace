@@ -70,8 +70,10 @@ export class Chain {
   }
 
   // Starts the chain with its first entry.
-  start (identity, body) {
-    const full = { ...body, seq: 0, prev: null, doc: this.docId, by: identity.userId, at: Date.now() }
+  // at: the time to record (a fixed one makes the same first entry on
+  // every computer of the same identity, so they don't fork).
+  start (identity, body, at = Date.now()) {
+    const full = { ...body, seq: 0, prev: null, doc: this.docId, by: identity.userId, at }
     this.entries = [{ ...full, sig: this.sign(identity, full) }]
     this.state = Chain.replay(this.kind, this.docId, this.entries)
     return this.entries[0]

@@ -92,10 +92,9 @@ export class Access {
     this._ownerAction(docId, (doc) => doc.members.setRole(this.identity, userId, role))
   }
 
-  // Adds someone directly, as owner (shared folders use this: the person's
-  // encryption key comes from the folder's own log). `folder` records why.
-  addMember (docId, { userId, role, enc, folder = undefined }) {
-    this._ownerAction(docId, (doc) => this._admit(doc, { userId, role, enc, folder }))
+  // Adds someone directly, as owner or manager, with their encryption key.
+  addMember (docId, { userId, role, enc }) {
+    this._ownerAction(docId, (doc) => this._admit(doc, { userId, role, enc }))
   }
 
   membersDetailed (docId) {
@@ -138,11 +137,6 @@ export class Access {
     }
   }
 
-  // The owner's handover to a team drive's server (see members.js).
-  setHandover (docId, { to = null, drive = null } = {}) {
-    this._ownerAction(docId, (doc) => doc.members.setHandover(this.identity, { to, drive }))
-  }
-
   transferOwnership (docId, userId) {
     this._ownerAction(docId, (doc) => doc.members.transfer(this.identity, userId))
   }
@@ -177,13 +171,14 @@ export class Access {
       if (e.by !== this.identity.userId || !mineNow()) continue
       const m = doc.members
       try {
-        if (e.type === 'add' && !m.member(e.userId)) this._admit(doc, { userId: e.userId, role: e.role, enc: e.enc, invite: e.via ? { once: true, i: e.via } : null, folder: e.folder, ...('until' in e ? { until: e.until, after: e.after } : {}) })
+        // (Not someone the other branch took out meanwhile: that removal
+        // stands, or a link I'd let them in with would undo it.)
+        if (e.type === 'add' && !m.member(e.userId) && !(m.removal(e.userId)?.seq >= dropped[0].seq)) this._admit(doc, { userId: e.userId, role: e.role, enc: e.enc, invite: e.via ? { once: true, i: e.via } : null, ...('until' in e ? { until: e.until, after: e.after } : {}) })
         else if (e.type === 'access' && m.member(e.userId)) m.setAccess(this.identity, e.userId, { until: e.until, after: e.after })
         else if (e.type === 'role' && m.member(e.userId) && m.member(e.userId).role !== e.role) m.setRole(this.identity, e.userId, e.role)
         else if (e.type === 'remove' && m.member(e.userId)) { const k = crypto.randomBytes(32); m.remove(this.identity, e.userId, k, { after: e.after, ...this._rotateOpts(doc, k) }) }
         else if (e.type === 'rotate' && !dropped.some((x) => x.type === 'remove')) { const k = crypto.randomBytes(32); m.rotate(this.identity, k, this._rotateOpts(doc, k)) }
         else if (e.type === 'owner' && m.member(e.userId)) m.transfer(this.identity, e.userId)
-        else if (e.type === 'handover' && m.owner === this.identity.userId && (m.handover?.to || null) !== (e.to || null)) m.setHandover(this.identity, { to: e.to, drive: e.drive })
         else if (e.type === 'revoke-invites') m.revokeInvites(this.identity)
         else if (e.type === 'retire-legacy') m.retireLegacyLinks(this.identity)
         else continue
@@ -277,19 +272,18 @@ export class Access {
     if (canManage(m?.role) && doc.members.owner !== this.identity.userId) return
     const needsKey = doc.members.epoch > 0 && !doc.members.sealedKeyFor(userId, doc.members.epoch)
     if (!m?.enc || needsKey) {
-      this._admit(doc, { userId, role: access.role, enc: link.enc, folder: m?.folder || undefined })
+      this._admit(doc, { userId, role: access.role, enc: link.enc })
       this._membersChanged(doc)
     }
   }
 
-  _admit (doc, { userId, role, enc, invite = null, folder = undefined, until = undefined, after = undefined }) {
+  _admit (doc, { userId, role, enc, invite = null, until = undefined, after = undefined }) {
     doc.members.admit(this.identity, {
       userId,
       role,
       enc,
       epochSecret: doc.epochs.get(doc.members.epoch)?.secret,
       via: invite?.once ? invite.i : undefined,
-      folder,
       until,
       after
     })

@@ -1,5 +1,5 @@
-// Folders: my own (in the Drive index) and shared folders (documents of
-// their own, see shared-folders.js), and moving files between them.
+// Folders: my own (in the Drive index) and shared folders (spaces, see
+// shared-folders.js), and moving files between them.
 
 import { randomBytes } from 'node:crypto'
 import { canEdit } from '@commonplace/core'
@@ -23,44 +23,56 @@ export class Folders {
     this.shared.soon()
   }
 
-  // Before a shared folder leaves my Drive: what I own comes out of it (to
-  // where the folder was), so it stops being shared through a folder I can
-  // no longer see.
+  // Before a shared folder leaves my Drive: what came through it goes too
+  // (it stays in the folder for everyone else), and my folders of my own
+  // in it move to where it was.
   _leaveFolder (folderId) {
     const where = this.files.get(folderId)?.folderId
-    // A team drive keeps what's in it: my files there stay the drive's.
-    const canChange = canEdit(this.engine.access(folderId)?.role) && !this.shared.driveInfo(folderId)
-    for (const [childId] of this.shared.items(folderId)) {
-      const child = this.files.get(childId)
-      if (!child) continue
-      if (canChange && this.engine.access(childId)?.owner === this.identity.userId) this.shared.remove(folderId, childId)
-      this._patch(childId, { folderId: this.folders.has(where) ? where : null, viaFolder: child.viaFolder === folderId ? null : child.viaFolder })
+    for (const e of [...this.files.values()]) {
+      if (e.space === folderId || (e.type === 'folder' && this.shared.spaceOf(e.docId) === folderId)) this.remove(e.docId, { dismiss: false })
+      else if (e.folderId === folderId) this._patch(e.docId, { folderId: this.folders.has(where) ? where : null })
     }
-    for (const e of this.files.values()) if (e.folderId === folderId) this._patch(e.docId, { folderId: this.folders.has(where) ? where : null })
   }
 
-  // Someone else's file, found in a shared folder of mine: join it with its
-  // secret alone. Its owner adds me to it; until then nothing arrives.
+  // Something listed in a shared folder of mine: a file in its space, or a
+  // shared folder nested in it (joined with its secret).
   _joinFromFolder (docId, item, folderId) {
-    // Files from people you've blocked, and more files in a day than your
-    // limit, arrive paused: listed, but nothing syncs until you say so.
-    const mine = item.owner === this.identity.userId
-    const blocked = !mine && this.policy.isBlocked(item.owner)
+    // From people you've blocked, and more in a day than your limit: listed,
+    // but nothing syncs until you say so.
+    const mine = item.by === this.identity.userId
+    const blocked = !mine && item.by && this.policy.isBlocked(item.by)
     const many = !mine && !blocked && !this.policy.allowJoin(folderId)
+    const by = item.by ? { userId: item.by, name: item.byName } : null
     this.files.set(docId, {
       ...(blocked || many ? { held: true, heldReason: blocked ? 'blocked' : 'many', heldBytes: 0 } : {}),
       docId,
-      secret: item.secret,
-      invite: null,
-      type: null,
+      ...(item.type === 'folder' ? { secret: item.secret, invite: null } : { space: folderId }),
+      type: item.type === 'folder' ? 'folder' : null,
       title: item.title || 'Waiting for a peer…',
-      owner: { userId: item.owner, name: item.ownerName },
+      owner: by,
       folderId: null,
-      viaFolder: folderId,
       addedAt: Date.now()
     })
     this._attach(this.files.get(docId))
-    if (item.owner !== this.identity.userId) this.activity.shared(docId, folderId, { userId: item.owner, name: item.ownerName })
+    if (by && !mine) this.activity.shared(docId, folderId, by)
+  }
+
+  // Moves a file of mine into a space, here (others' computers follow
+  // their folders' catalogs): it keeps its id and content, and is reopened
+  // with the space's keys.
+  _moveToSpace (docId, spaceId) {
+    const entry = this.files.get(docId)
+    if (!entry) return
+    this.relays?.setRelays(docId, [])
+    this.uploads.unwatch(docId)
+    this.activity.unwatch(docId)
+    this._attached.delete(docId)
+    this._leaveTopics(docId)
+    this.engine.moveToSpace(docId, spaceId)
+    const { secret, invite, inviteRelays, guest, ended, ...rest } = entry
+    this.files.set(docId, { ...rest, space: spaceId, folderId: spaceId === this.indexId && this.folders.has(entry.folderId) ? entry.folderId : null })
+    this._attach(this.files.get(docId))
+    this._changed()
   }
 
   createFolder (name, parentId = null) {
@@ -90,58 +102,48 @@ export class Folders {
     this._changed()
   }
 
-  // Moves a file (or a shared folder) into one of my folders, a shared
-  // folder, or the top. Into a shared folder means sharing it with everyone
-  // there; out of one means they lose what they had only through it. Into
-  // a team drive means its server hosts it too; out of one, it no longer does.
-  // Returns { localOnly } when it's in a shared folder for me only.
+  // Moves a file into one of my folders, a shared folder, or the top. Into
+  // a shared folder means into its space: everyone there has it. Out of one
+  // means into my Drive: they don't any more. A shared folder moves between
+  // my own folders only.
+  // Returns { localOnly, message } when it's in a shared folder for me only.
   moveFile (docId, folderId) {
     const entry = this.files.get(docId)
     if (!entry) return {}
-    const containers = this.shared.containers()
-    const from = this.shared.placeOf(docId, containers)
-    if (from === folderId) return {}
-    const toShared = folderId && this.shared.isFolder(folderId)
-    // Into or out of a team drive (docs/TEAM-DRIVES.md): only the owner
-    // moves a file between drives, and the file learns its new host first.
-    const isCatalog = Boolean(this.shared.driveInfo(docId))
-    const fromDrive = isCatalog ? null : this.shared.driveOf(docId, containers)
-    const toDrive = isCatalog || !toShared ? null : this.shared.driveOf(folderId, containers)
-    if (toDrive && toDrive !== fromDrive) this._enterDrive(docId, toDrive)
-    if (from && this.shared.isFolder(from) && (containers.get(docId) || []).includes(from)) this.shared.remove(from, docId)
-    if (fromDrive && fromDrive !== toDrive) this._leaveDrive(docId, fromDrive)
-    if (toShared) {
-      try {
-        this.shared.add(folderId, docId)
-        this._patch(docId, { folderId: null })
-      } catch (err) {
-        if (!err.localOnly) throw err
-        this._patch(docId, { folderId })
-        return { localOnly: true, message: err.message }
-      }
+    const target = folderId && (this.shared.isFolder(folderId) || this.folders.has(folderId)) ? folderId : null
+    if (this.shared.placeOf(docId) === target && !this.shared.localOnly(docId)) return {}
+    if (target && this.shared.isFolder(target)) {
+      const res = this.shared.add(target, docId)
+      if (res.localOnly) { this._patch(docId, { folderId: target }); return res }
     } else {
-      this._patch(docId, { folderId: this.folders.has(folderId) ? folderId : null })
+      if (entry.type === 'folder' && this.shared.spaceOf(docId)) throw new Error('This folder is part of the shared folder it’s in.')
+      if (entry.space && this.shared.isFolder(entry.space)) this.shared.takeOut(docId)
+      this._patch(docId, { folderId: target })
     }
     this._changed()
     return {}
   }
 
-  // A new shared folder, empty, with me as its owner.
+  // A new shared folder, empty, with me as its owner. Made inside another
+  // shared folder, it's nested in it: that folder's people are in it too.
   async createSharedFolder (name, parentId = null) {
-    return this.create('folder', cleanName(name) || 'Shared folder', { folderId: parentId })
+    const nested = parentId && this.shared.isFolder(parentId)
+    if (nested && !canEdit(this.engine.access(parentId)?.role)) throw new Error('You can only view this folder, so you can’t add to it.')
+    const docId = await this.create('folder', cleanName(name) || 'Shared folder', { folderId: nested ? null : parentId, parent: nested ? parentId : null })
+    if (nested) this.shared.listFolder(parentId, docId)
+    return docId
   }
 
   // Turns one of my folders into a shared folder, with its subfolders.
   // What I own goes in it for everyone; files others own stay in it for me.
-  async shareFolder (id) {
+  async shareFolder (id, parentId = null) {
     const f = this.folders.get(id)
     if (!f) throw new Error('No such folder.')
-    const docId = await this.create('folder', f.name, { folderId: this.folders.has(f.parentId) ? f.parentId : null })
-    for (const sub of [...this.folders.values()].filter((x) => x.parentId === id)) {
-      const subId = await this.shareFolder(sub.id)
-      this.moveFile(subId, docId)
+    const docId = await this.createSharedFolder(f.name, parentId || (this.folders.has(f.parentId) ? f.parentId : null))
+    for (const sub of [...this.folders.values()].filter((x) => x.parentId === id)) await this.shareFolder(sub.id, docId)
+    for (const entry of [...this.files.values()].filter((e) => e.folderId === id)) {
+      try { this.moveFile(entry.docId, docId) } catch (err) { this._patch(entry.docId, { folderId: docId }); this.emit('error', err) }
     }
-    for (const entry of [...this.files.values()].filter((e) => e.folderId === id)) this.moveFile(entry.docId, docId)
     this.folders.delete(id)
     this._changed()
     return docId

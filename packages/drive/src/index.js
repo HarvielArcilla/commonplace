@@ -183,10 +183,16 @@ export class Drive extends EventEmitter {
   }
 
   async start () {
+    // My Drive is my own space: files in it take their keys from it. (The
+    // same first entry on each of my computers, so they agree.)
+    this.engine.ensureSpace(this.indexId, { at: 0 })
     this._joinTopics(this.indexId)
     this._applyRelays(this.indexId)
     if (this.lan) await this.lan.start().catch((err) => { this.lan = null; this.emit('error', err) })
-    for (const entry of this.files.values()) this._attach(entry)
+    // Spaces first, then the files in them.
+    const entries = [...this.files.values()]
+    for (const entry of entries) if (!entry.space) this._attach(entry)
+    for (const entry of entries) if (entry.space) this._attach(entry)
     this.guests.reconcile()
     this.shared.soon()
     this._seen()
@@ -231,18 +237,16 @@ export class Drive extends EventEmitter {
 
   // Everything in my Drive, shared folders included (kind 'folder').
   list () {
-    const containers = this.shared.containers()
     // Server documents show in Settings → Servers, not as files.
     return [...this.files.values()]
       .filter((e) => e.type !== 'server')
-      .map((e) => this.describe(e.docId, containers))
+      .map((e) => this.describe(e.docId))
       .sort((a, b) => (b.lastActivityAt || 0) - (a.lastActivityAt || 0))
   }
 
   // My own folders, and the shared folders I'm in (shared: true, id = the
   // folder's docId).
   listFolders () {
-    const containers = this.shared.containers()
     const mine = [...this.folders.values()]
       .map((f) => ({ ...f, parentId: this.folders.has(f.parentId) ? f.parentId : null }))
     const teams = new Map(this.teamDrives().map((d) => [d.id, d]))
@@ -254,7 +258,7 @@ export class Drive extends EventEmitter {
         teamDrive: team ? { host: team.host, hostName: team.hostName, online: team.online, admin: team.admin, policy: team.policy, server: team.server } : null,
         id: e.docId,
         name: e.title || 'Shared folder',
-        parentId: team ? null : this.shared.placeOf(e.docId, containers),
+        parentId: team ? null : this.shared.placeOf(e.docId),
         shared: true,
         role: access.role || null,
         owner: e.owner || null,
@@ -273,7 +277,7 @@ export class Drive extends EventEmitter {
       .map((a) => ({ type: a.type, kind: a.kind, name: a.name, description: a.description, exports: a.exports || [] }))
   }
 
-  describe (docId, containers = null) {
+  describe (docId) {
     const entry = this.files.get(docId)
     if (!entry) return null
     const status = this.engine.status(docId) || { peers: [], here: [], pending: 0, active: false }
@@ -293,15 +297,15 @@ export class Drive extends EventEmitter {
     const changeBy = (recent?.at || 0) >= (entry.lastChangedAt || 0) ? (recent?.by || entry.lastChangedBy) : entry.lastChangedBy
     const changeAt = Math.max(remoteAt, entry.lastEditedAt || 0)
     const members = doc?.members.exists
-      ? doc.members.detailed().map(({ userId, role, folder, until, after }) => ({
+      ? doc.members.detailed().map(({ userId, role, until, after }) => ({
         userId,
         role,
         until,
         after,
         name: userId === this.identity.userId ? this.identity.name : nameOf(userId),
         online: userId === this.identity.userId || status.peers.some((p) => p.userId === userId),
-        // Has it through this shared folder (its name, if I'm in it).
-        via: folder ? { folderId: folder, name: this.files.get(folder)?.title || null } : null
+        // Has it through the shared folder it's in.
+        via: entry.space && entry.space !== this.indexId ? { folderId: entry.space, name: this.files.get(entry.space)?.title || null } : null
       }))
       : []
     // People connected with a valid invite whom the owner hasn't added yet.
@@ -349,9 +353,12 @@ export class Drive extends EventEmitter {
       appName: app?.name || null,
       kind: app?.kind || null,
       exports: app?.exports || [],
-      folderId: this.shared.placeOf(docId, containers || this.shared.containers()),
-      // In a shared folder for me only: its owner isn't in the folder.
-      localOnly: Boolean(entry.folderId && this.shared.isFolder(entry.folderId) && !(containers || this.shared.containers()).get(docId)?.includes(entry.folderId)),
+      folderId: this.shared.placeOf(docId),
+      // In a shared folder for me only: someone else's file I put there.
+      localOnly: this.shared.localOnly(docId),
+      // Who has it is decided by the shared folder it's in (or it's in My
+      // Drive, mine alone), not by a list of its own.
+      inSpace: Boolean(entry.space),
       preview: app && doc ? safePreview(app, doc.ydoc) : '',
       // A small picture of the start of the file, for the icon view.
       thumb: app?.thumbnail && doc ? safeCall(() => app.thumbnail(doc.ydoc), null) : null,
@@ -364,7 +371,7 @@ export class Drive extends EventEmitter {
       // A guest: only while the owner is online. away: they aren't now.
       guest: entry.guest ? { after: entry.guest.after, away: Boolean(entry.guestAway) } : null,
       // Paused to protect this computer (see _guard), and why.
-      held: entry.held ? { bytes: entry.heldBytes || 0, reason: entry.heldReason || 'size', folderId: entry.viaFolder || null } : null,
+      held: entry.held ? { bytes: entry.heldBytes || 0, reason: entry.heldReason || 'size', folderId: entry.space && entry.space !== this.indexId ? entry.space : null } : null,
       // Uploaded files: whether the contents are here, and why not.
       upload: entry.type === 'file' ? this.uploads.status(docId) : null,
       conflicts: doc ? openConflicts(doc.ydoc).map((c) => ({ id: c.id, kind: c.kind, unit: c.unit, names: c.versions.map((v) => nameOf(v.userId, v.name)) })) : [],
@@ -393,20 +400,25 @@ export class Drive extends EventEmitter {
 
   // build(ydoc), if given, fills the new file instead of the app's blank start
   // (templates and copies use it).
-  async create (type, title = 'Untitled', { folderId = null, build = null } = {}) {
+  // Made in a shared folder, a file is in its space from the start.
+  // parent: for a shared folder, the shared folder it's nested in.
+  async create (type, title = 'Untitled', { folderId = null, build = null, parent = null } = {}) {
     const app = this.appsByType.get(type)
     if (!app) throw new Error(`no app installed for type "${type}"`)
-    const secret = newDocSecret()
-    const { docId } = deriveDocKeys(secret)
-    const doc = this.engine.openDoc(secret)
+    const space = type !== 'folder' && folderId && this.shared.isFolder(folderId) ? folderId : null
+    if (space && !canEdit(this.engine.access(space)?.role)) throw new Error('You can only view this folder, so you can’t add to it.')
+    const secret = space ? null : newDocSecret()
+    const docId = space ? randomBytes(16).toString('hex') : deriveDocKeys(secret).docId
+    const doc = space ? this.engine.openSpaceFile(space, docId) : this.engine.openDoc(secret)
     initContainer(doc.ydoc, { type, title, owner: this.identity, schemaVersion: app.schemaVersion })
     if (build) doc.ydoc.transact(() => build(doc.ydoc), 'local')
     else app.initContent?.(doc.ydoc)
     doc.ydoc.transact(() => { for (const key of this.myRelaysMap.keys()) doc.ydoc.getMap(RELAYS_MAP).set(key, { addedBy: this.identity.userId, at: Date.now() }) }, 'local')
-    this.engine.ensureMembership(docId)
+    if (parent) this.engine.ensureSpace(docId, { parent })
+    else if (!space) this.engine.ensureMembership(docId)
     this.files.set(docId, {
       docId,
-      secret: secret.toString('base64'),
+      ...(space ? { space } : { secret: secret.toString('base64') }),
       type,
       title,
       owner: { userId: this.identity.userId, name: this.identity.name },
@@ -415,8 +427,10 @@ export class Drive extends EventEmitter {
       addedAt: Date.now()
     })
     this._attach(this.files.get(docId))
-    // Made inside a shared folder: it's shared with the folder's people.
-    if (folderId && this.shared.isFolder(folderId)) { try { this.moveFile(docId, folderId) } catch (err) { this.emit('error', err) } }
+    if (space) {
+      const fdoc = this.engine.getDoc(space)
+      fdoc.ydoc.transact(() => fdoc.ydoc.getMap(ITEMS).set(docId, { type, title, by: this.identity.userId, byName: this.identity.name, at: Date.now() }), 'local')
+    }
     this._changed()
     return docId
   }
@@ -468,6 +482,7 @@ export class Drive extends EventEmitter {
     const entry = this.files.get(docId)
     const doc = this.engine.getDoc(docId)
     if (!entry || !doc) return null
+    if (entry.space) throw new Error(entry.space === this.indexId ? 'To share this file, put it in a shared folder.' : 'This file is shared with everyone in its folder. To invite someone, invite them to the folder.')
     if (!doc.members.exists && readMeta(doc.ydoc)?.owner?.userId === this.identity.userId) this.engine.ensureMembership(docId)
     if (!doc.members.mayManage(this.identity.userId)) throw new Error('Only the owner and people who can share can invite people to this file.')
     if (access === 'online') return this.guests.createInvite(docId, role, { after, expiresIn })
@@ -544,10 +559,10 @@ export class Drive extends EventEmitter {
   // dismiss: false when the Drive itself takes a file out (it left the
   // folder that brought it), so it can come back if it's put back.
   async remove (docId, { dismiss = true } = {}) {
-    const entry = this.files.get(docId)
     if (this.shared.isFolder(docId)) this._leaveFolder(docId)
     this.guests.endAllFor(docId)
-    if (dismiss && (entry?.viaFolder || this._inMyFolders(docId))) this.dismissed.set(docId, { at: Date.now(), folderId: entry?.viaFolder || this._inMyFolders(docId) })
+    const from = this._inMyFolders(docId)
+    if (dismiss && from) this.dismissed.set(docId, { at: Date.now(), folderId: from })
     this.files.delete(docId)
     await this._forget(docId)
     this.shared.soon()
@@ -718,7 +733,9 @@ export class Drive extends EventEmitter {
     if (entry.guest?.after === 'hide' && !this.engine.getDoc(entry.docId)) this.store.remove(entry.docId)
     if (entry.guest && !this._hostSeen.has(entry.docId)) this._hostSeen.set(entry.docId, Date.now()) // a moment to find the owner
     this._attached.add(entry.docId)
-    const doc = this.engine.openDoc(Buffer.from(entry.secret, 'base64'), { invite: entry.invite || null, active: this._shouldSync(entry) })
+    const doc = entry.space
+      ? this.engine.openSpaceFile(entry.space, entry.docId, { active: this._shouldSync(entry) })
+      : this.engine.openDoc(Buffer.from(entry.secret, 'base64'), { invite: entry.invite || null, active: this._shouldSync(entry) })
     const refresh = () => {
       const meta = readMeta(doc.ydoc)
       if (!meta) return
@@ -731,6 +748,7 @@ export class Drive extends EventEmitter {
       })
       // Files I created before membership existed get one now, keeping
       // everyone who has already worked on them as editors.
+      if (doc.space) return
       if (meta.owner?.userId === this.identity.userId && !doc.members.exists) {
         const members = [...doc.ydoc.getMap(PEOPLE).keys()]
           .filter((id) => id !== this.identity.userId && isHex64(id))

@@ -59,13 +59,30 @@ export class SpaceFiles {
   // Starts the log of a new space I own (its document must be open),
   // nested in `parent` if given: its key is sealed under the parent's,
   // unless it's limited.
-  ensureSpace (docId, { parent = null, limited = false } = {}) {
+  // at: see Chain.start (a personal space passes a fixed time).
+  ensureSpace (docId, { parent = null, limited = false, at } = {}) {
     const doc = this.docs.get(docId)
     if (!doc || doc.space || doc.members.exists) return false
     const nest = parent ? { parent, limited, parentKey: limited ? null : this._parentKey(parent, doc.secret) } : {}
-    doc.members = Membership.create(this.identity, docId, nest)
+    doc.members = Membership.create(this.identity, docId, { ...nest, at })
     this._membersChanged(doc)
     return true
+  }
+
+  // Moves a file into a space (from another space, or from having a log of
+  // its own): it keeps its id and content, and from now on its keys and who
+  // may have it come from the space. Its full state goes out under the new
+  // keys to whoever is in the space.
+  moveToSpace (fileId, spaceId) {
+    const doc = this.docs.get(fileId)
+    if (!doc || doc.space === spaceId) return doc
+    if (!this.docs.get(spaceId)?.members.exists) throw new Error('That space isn’t here yet.')
+    const active = doc.active
+    this.closeDoc(fileId)
+    for (const name of ['keys.json', 'members.json', 'declined.json', 'outbox.json', 'base.bin']) this.store.removeFile(fileId, name)
+    const state = this.store.readState(fileId)
+    if (state) this.store.writeState(fileId, { ...state, acked: {} })
+    return this.openSpaceFile(spaceId, fileId, { active })
   }
 
   // A secret sealed under a space's current key, for its nested space.

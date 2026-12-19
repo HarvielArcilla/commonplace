@@ -58,7 +58,7 @@ export class Computers {
     if (!st?.enc || !m || m.enc === st.enc || !doc.members.mayManage(this.identity.userId)) return
     if (canManage(m.role) && userId !== this.identity.userId && doc.members.owner !== this.identity.userId) return
     try {
-      this._admit(doc, { userId, role: m.role, enc: st.enc, folder: m.folder || undefined })
+      this._admit(doc, { userId, role: m.role, enc: st.enc })
       doc.members.rotate(this.identity, crypto.randomBytes(32))
       this._membersChanged(doc)
     } catch {}

@@ -61,7 +61,7 @@ export class Limits {
 
   // Everything a shared folder brought paused today, in one go.
   keepSyncingFolder (folderId) {
-    for (const entry of [...this.files.values()]) if (entry.held && entry.heldReason === 'many' && entry.viaFolder === folderId) this.keepSyncing(entry.docId)
+    for (const entry of [...this.files.values()]) if (entry.held && entry.heldReason === 'many' && entry.space === folderId) this.keepSyncing(entry.docId)
   }
 
   policySettings () { return { values: this.policy.all(), defaults: this.policy.defaults, blocked: this.policy.blocked } }

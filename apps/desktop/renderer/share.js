@@ -21,11 +21,13 @@ function currentFile (docId) {
 export function shareDialog (docId) {
   const f = currentFile(docId)
   if (!f) return
+  // Who has a file in a shared folder is who's in the folder.
+  if (f.inSpace) return spaceNote(f)
   const live = el('div', { class: 'share-live' })
   const title = el('h2', {})
   const d = el('dialog', { class: 'dialog dialog-wide share' }, el('form', { method: 'dialog' },
     title,
-    f.kind === 'folder' ? el('p', { class: 'share-folder-note' }, 'Everyone in this folder gets every file in it: editors can edit them, commenters can comment on them, viewers can view them (and answer forms). Leaving the folder takes away what they had only through it.') : null,
+    f.kind === 'folder' ? el('p', { class: 'share-folder-note' }, 'Everyone in this folder has every file in it: editors can edit them, commenters can comment on them, viewers can view them (and answer forms). Files belong to the folder: they stay when the person who added them leaves.') : null,
     el('div', { class: 'share-body' },
       manages(f) ? inviteControls(docId, f.kind, f.role === 'owner') : el('p', {}, `Only ${f.owner?.name || 'the owner'} and people who can share can invite people or change access.`),
       live),
@@ -41,6 +43,19 @@ export function shareDialog (docId) {
   const off = cp.onDriveChanged(() => setTimeout(() => { if (d.open && !live.querySelector('select:focus, input:focus')) render() }, 0))
   d.addEventListener('close', () => { off(); d.remove() })
   d.showModal()
+}
+
+async function spaceNote (f) {
+  const folder = f.members[0]?.via || (f.folderId ? { folderId: f.folderId, name: state.folders.find((x) => x.id === f.folderId)?.name } : null)
+  const res = await dialog({
+    title: `Share “${f.title || 'Untitled'}”`,
+    body: folder
+      ? el('p', {}, `Everyone in the shared folder “${folder.name || 'Shared folder'}” has this file. To share it with more people, share the folder, or move the file to a folder they’re in.`)
+      : el('p', {}, 'This file is in your Drive only. To share it, move it to a shared folder.'),
+    extraActions: folder ? [{ label: 'Share the folder…', value: 'folder' }] : [],
+    confirm: 'Done'
+  })
+  if (res?.action === 'folder') shareDialog(folder.folderId)
 }
 
 function shareLists (docId, f) {

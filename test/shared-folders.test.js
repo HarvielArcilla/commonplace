@@ -8,10 +8,21 @@ import path from 'node:path'
 import createTestnet from 'hyperdht/testnet.js'
 import DHT from 'hyperdht'
 import { Drive } from '@commonplace/drive'
-import { docsApp } from '@commonplace/docs'
+import * as Y from 'yjs'
+import { docsApp, CONTENT_FIELD } from '@commonplace/docs'
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cp-shared-'))
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const text = (drive, docId) => docsApp.preview(drive.getDoc(docId).ydoc)
+function write (drive, docId, str) {
+  const ydoc = drive.getDoc(docId).ydoc
+  ydoc.transact(() => {
+    const frag = ydoc.getXmlFragment(CONTENT_FIELD)
+    if (!frag.length) { const p = new Y.XmlElement('paragraph'); p.insert(0, [new Y.XmlText()]); frag.insert(0, [p]) }
+    const t = frag.get(0).get(0)
+    t.insert(t.length, str)
+  }, 'local')
+}
 async function until (fn, ms = 40000, what = 'condition') {
   const end = Date.now() + ms
   while (Date.now() < end) { if (await fn()) return; await sleep(100) }
@@ -31,48 +42,60 @@ test('shared folders give their people the files in them, and take them back', a
   const planId = await maya.create('docs', 'Planting plan')
   maya.moveFile(planId, folderId)
   assert.equal(maya.describe(planId).folderId, folderId)
+  assert.ok(maya.describe(planId).inSpace, 'it’s in the folder’s space now')
+  assert.equal(maya.describe(planId).role, 'owner')
 
   await sam.join(maya.invite(folderId, 'editor'))
   await lee.join(maya.invite(folderId, 'viewer'))
   await until(() => sam.listFolders().some((f) => f.id === folderId && f.name === 'Garden club'), 40000, 'Sam to see the folder')
 
-  // Both get the file inside, with the folder's role.
+  // Both get the file inside, with the folder's role: nobody adds them to it.
   await until(() => sam.describe(planId)?.role === 'editor' && sam.describe(planId)?.title === 'Planting plan', 40000, 'Sam to get the plan as editor')
   await until(() => lee.describe(planId)?.role === 'viewer', 40000, 'Lee to get the plan as viewer')
   assert.equal(sam.describe(planId).folderId, folderId)
+  assert.equal(maya.getDoc(planId).members.entries.length, 0, 'the file has no log of its own')
 
-  // Sam (a folder editor) adds his own file: Maya and Lee get it.
-  const listId = await sam.create('docs', 'Seed list')
-  sam.moveFile(listId, folderId)
-  await until(() => maya.describe(listId)?.role === 'editor', 40000, 'Maya to get Sam’s file')
-  await until(() => lee.describe(listId)?.role === 'viewer', 40000, 'Lee to get Sam’s file')
+  // Sam (a folder editor) makes a file in it, and moves one of his in.
+  const listId = await sam.create('docs', 'Seed list', { folderId })
+  const toolsId = await sam.create('docs', 'Tools')
+  sam.moveFile(toolsId, folderId)
+  for (const id of [listId, toolsId]) {
+    await until(() => maya.describe(id)?.role === 'owner', 40000, 'Maya to get Sam’s file (she owns the folder)')
+    await until(() => lee.describe(id)?.role === 'viewer', 40000, 'Lee to get Sam’s file')
+  }
 
   // A viewer can't put things in or take them out.
   const leesId = await lee.create('docs', 'Lee’s notes')
   assert.throws(() => lee.moveFile(leesId, folderId), /only view/)
   assert.throws(() => lee.moveFile(planId, null), /only view/)
-
-  // Removing Lee from just the file would only give it back: refused.
+  // Who has a file in a folder is who's in the folder.
   assert.throws(() => maya.removeMember(planId, lee.identity.userId), /shared folder/)
-
-  // Lee leaves the folder (Maya removes him): he loses both files.
+  assert.throws(() => maya.invite(planId, 'editor'), /invite them to the folder/)
+  // A file shared with someone outside the folder doesn't go in quietly.
+  const privateId = await maya.create('docs', 'Private')
+  await lee.join(maya.invite(privateId, 'viewer'))
+  await until(() => maya.engine.membersDetailed(privateId).some((m) => m.userId === lee.identity.userId), 40000, 'Lee in the private file')
   maya.removeMember(folderId, lee.identity.userId)
-  await until(() => maya.engine.membersDetailed(planId).every((m) => m.userId !== lee.identity.userId), 40000, 'Lee out of Maya’s file')
-  await until(() => sam.engine.membersDetailed(listId).every((m) => m.userId !== lee.identity.userId), 40000, 'Lee out of Sam’s file')
+  assert.throws(() => maya.moveFile(privateId, folderId), /isn’t in this folder/)
 
-  // Taking a file out of the folder takes it from the people who had it
-  // only through the folder. Sam never opened Maya's plan, so it leaves his Drive.
-  maya.moveFile(planId, null)
-  await until(() => maya.engine.membersDetailed(planId).every((m) => m.userId !== sam.identity.userId), 40000, 'Sam out of the plan')
-  await until(() => !sam.files.has(planId), 40000, 'the plan to leave Sam’s Drive')
-
-  // Someone given access by hand keeps it whatever the folder does.
-  maya.moveFile(planId, folderId)
-  await until(() => sam.describe(planId)?.role === 'editor', 40000, 'Sam to get the plan back')
-  maya.setMemberRole(planId, sam.identity.userId, 'viewer')
-  maya.moveFile(planId, null)
+  // Lee left the folder: he stops getting what's in it.
+  await until(() => lee.describe(planId)?.role == null, 40000, 'Lee to lose the plan')
+  write(maya, planId, 'after Lee')
   await sleep(1500)
-  assert.equal(maya.engine.membersDetailed(planId).find((m) => m.userId === sam.identity.userId)?.role, 'viewer')
+  assert.ok(!lee.getDoc(planId) || !text(lee, planId).includes('after Lee'))
+
+  // Sam leaves too: what he added stays in the folder.
+  maya.removeMember(folderId, sam.identity.userId)
+  await sleep(500)
+  assert.equal(maya.describe(listId).role, 'owner')
+  assert.equal(maya.describe(listId).folderId, folderId)
+
+  // Taking a file out moves it to Maya's own Drive.
+  maya.moveFile(planId, null)
+  assert.equal(maya.describe(planId).folderId, null)
+  assert.equal(maya.describe(planId).role, 'owner')
+  assert.ok(!maya.shared.items(folderId).has(planId))
+  assert.match(text(maya, planId), /after Lee/)
 })
 
 test('sharing one of my folders brings its subfolders and my files along', async (t) => {

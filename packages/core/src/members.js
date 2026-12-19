@@ -12,8 +12,7 @@
 //             space, its parent space and whether it's limited (only its own
 //             members, not its parent's)
 //   add     - give someone (or a cloud's group: `group`) a role; may carry
-//             the current key, sealed to them,
-//             the shared folder that gave it (folder), and when their access
+//             the current key, sealed to them, and when their access
 //             ends (until) and what happens to their copy then (after)
 //   role    - change someone's role (viewer, commenter, respondent, editor,
 //             manager)
@@ -35,11 +34,6 @@
 //   owner   - hand ownership to another member
 //   revoke-invites - stop all invite links issued so far
 //   retire-legacy  - stop accepting unsigned links from before roles existed
-//   handover - the owner's standing promise for a file in a team drive (see
-//             docs/TEAM-DRIVES.md): `to` (the drive's server) may pass
-//             ownership to another member if the owner leaves the drive.
-//             `to: null` withdraws it. Only the owner signs it, and it's
-//             marked critical, so apps that don't know it stop syncing.
 //
 // Managers (shown as "Can edit and share") edit, and do what the owner does
 // for everyone but the owner and other managers: invite, admit, change roles
@@ -117,7 +111,7 @@ function emptyState (docId) {
     session: { live: false, start: 'editor', join: 'editor' },
     owner: null,
     owners: new Set(), // everyone who has ever been owner (their invites stay valid)
-    members: new Map(), // userId -> { role, enc, folder, until, after }
+    members: new Map(), // userId -> { role, enc, until, after }
     removed: new Map(), // userId -> { after, at }
     epoch: 0,
     grants: new Map(), // userId -> Map(epoch -> sealed key)
@@ -129,8 +123,6 @@ function emptyState (docId) {
 
 function maySign (s, e) {
   if (e.by === s.owner) return e.type !== 'owner' || e.userId !== e.by
-  // The handover's delegate may pass ownership on, to someone else.
-  if (e.type === 'owner' && s.handover?.to === e.by) return e.userId !== e.by
   if (s.members.get(e.by)?.role !== 'manager' || !MANAGER_TYPES.has(e.type)) return false
   if (e.group !== undefined) return e.role !== 'manager' && e.role !== 'owner'
   if (e.type === 'add' || e.type === 'role') {
@@ -184,7 +176,6 @@ function apply (s, e, i) {
       s.members.set(e.userId, {
         role: owner ? 'owner' : roleHere(e.role),
         enc: e.enc || prev?.enc || null,
-        folder: typeof e.folder === 'string' ? e.folder : null,
         until: owner ? null : 'until' in e ? cleanUntil(e.until) : prev?.until ?? null,
         after: 'after' in e ? cleanAfter(e.after) : prev?.after || 'keep'
       })
@@ -233,11 +224,6 @@ function apply (s, e, i) {
       s.owner = e.userId
       s.owners.add(e.userId)
       Object.assign(s.members.get(e.userId), { role: 'owner', until: null })
-      s.handover = null // the new owner hasn't promised anything
-      break
-    case 'handover':
-      if (e.to != null && !isHex64(String(e.to))) throw new Error('bad handover')
-      s.handover = e.to ? { to: e.to, drive: typeof e.drive === 'string' ? e.drive.slice(0, 64) : null } : null
       break
     case 'grant':
       if (!isHex64(e.userId) || !Number.isInteger(e.epoch) || e.epoch > s.epoch || typeof e.sealed !== 'string') throw new Error('bad grant')
@@ -299,8 +285,6 @@ export class Membership extends Chain {
   get owner () { return this.state.owner }
   get epoch () { return this.state.epoch }
   get acceptsLegacyLinks () { return this.state.legacyLinks }
-  // { to, drive } while the owner's handover stands, else null.
-  get handover () { return this.state.handover || null }
   // The log has an entry only a newer app understands, and it limits access.
   get needsNewer () { return Boolean(this.state.needsNewer) }
 
@@ -320,10 +304,10 @@ export class Membership extends Chain {
   // everyone who was already working on it. For a nested space: `parent`
   // (its docId), `limited`, and `parentKey` ({ epoch, sealed }: its root
   // secret sealed under the parent's current key, unless limited).
-  static create (identity, docId, { members = [], parent = null, limited = false, parentKey = null } = {}) {
+  static create (identity, docId, { members = [], parent = null, limited = false, parentKey = null, at } = {}) {
     const m = new Membership(docId)
     const nest = parent ? { parent, limited: limited || undefined, parentKey: limited ? undefined : parentKey || undefined } : {}
-    m.start(identity, { type: 'create', owner: identity.userId, ownerEnc: identity.encPublic, members, legacy: false, ...nest })
+    m.start(identity, { type: 'create', owner: identity.userId, ownerEnc: identity.encPublic, members, legacy: false, ...nest }, at)
     return m
   }
 
@@ -443,17 +427,16 @@ export class Membership extends Chain {
   // ---- owner actions (each returns the entries appended) -----------------
 
   // Admits someone with a role, sealing the current key to them if needed.
-  // `via` is the id of the single-use invite this uses up, if any; `folder`
-  // the shared folder whose members get this file, if that's why.
+  // `via` is the id of the single-use invite this uses up, if any.
   // `until`, `after`: when their access ends and what happens then
   // (leave both out to keep what they had).
-  admit (identity, { userId, role, enc, epochSecret, via, folder, until, after }) {
+  admit (identity, { userId, role, enc, epochSecret, via, until, after }) {
     if (userId !== this.state.owner && !GIVEN_ROLES.includes(role)) throw new Error('Unknown role.')
     const key = this.state.epoch > 0 && enc && epochSecret
       ? { epoch: this.state.epoch, sealed: sealTo(enc, epochSecret) }
       : undefined
     const ends = until !== undefined ? { until: cleanUntil(until), after: cleanAfter(after) } : {}
-    return [this.append(identity, { type: 'add', userId, role: userId === this.state.owner ? 'owner' : role, enc, key, via, folder, ...ends })]
+    return [this.append(identity, { type: 'add', userId, role: userId === this.state.owner ? 'owner' : role, enc, key, via, ...ends })]
   }
 
   // Changes when someone's access ends (null: never) and what happens then.
@@ -518,15 +501,8 @@ export class Membership extends Chain {
   setOpen (identity, open) { return [this.append(identity, { type: 'share', open })] }
   setSession (identity, { live, start, join }) { return [this.append(identity, { type: 'session', live, start, join })] }
 
-  // By the owner, or by the handover's delegate (to someone else).
   transfer (identity, userId) {
     return [this.append(identity, { type: 'owner', userId })]
-  }
-
-  // The owner's handover to a team drive's server (to: null withdraws it).
-  setHandover (identity, { to = null, drive = null } = {}) {
-    if (identity.userId !== this.state.owner) throw new Error('Only the owner can promise a handover.')
-    return [this.append(identity, to ? { type: 'handover', to, drive, critical: true } : { type: 'handover', to: null, critical: true })]
   }
 
   revokeInvites (identity) {
@@ -541,8 +517,8 @@ export class Membership extends Chain {
     return [...this.state.members].map(([userId, m]) => ({ userId, role: m.role }))
   }
 
-  // With each member's encryption key and the shared folder that added them.
+  // With each member's encryption key.
   detailed () {
-    return [...this.state.members].map(([userId, m]) => ({ userId, role: m.role, enc: m.enc, folder: m.folder || null, until: m.until || null, after: m.after || 'keep' }))
+    return [...this.state.members].map(([userId, m]) => ({ userId, role: m.role, enc: m.enc, until: m.until || null, after: m.after || 'keep' }))
   }
 }

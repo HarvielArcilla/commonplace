@@ -3,28 +3,23 @@
 // the owner is online.
 
 export class Access {
-  // Someone who had a file through a shared folder and is given a role by
-  // hand keeps it directly, whatever happens to the folder.
   setMemberRole (docId, userId, role) {
-    const m = this.engine.membersDetailed(docId).find((x) => x.userId === userId)
-    if (m?.folder) this.engine.addMember(docId, { userId, role, enc: m.enc })
-    else this.engine.setRole(docId, userId, role)
+    this._refuseIfInSpace(docId)
+    this.engine.setRole(docId, userId, role)
   }
 
-  // Someone who has a file through a shared folder they're still in would
-  // only get it back: say so instead.
   // after: 'keep' (their copy stays, read-only) or 'hide' (their computer deletes it).
   removeMember (docId, userId, { after } = {}) {
-    this._refuseIfFromFolder(docId, userId)
+    this._refuseIfInSpace(docId)
     this.engine.removeMember(docId, userId, { after })
   }
 
-  _refuseIfFromFolder (docId, userId) {
-    const m = this.engine.membersDetailed(docId).find((x) => x.userId === userId)
-    const folder = m?.folder && this.shared.containers().get(docId)?.includes(m.folder) ? this.files.get(m.folder) : null
-    if (folder && this.engine.membersDetailed(folder.docId).some((x) => x.userId === userId)) {
-      throw new Error(`They have this through the shared folder “${folder.title}”. Remove them from the folder, or move the file out of it.`)
-    }
+  // Who has a file in a shared folder is who's in the folder.
+  _refuseIfInSpace (docId) {
+    const space = this.files.get(docId)?.space
+    if (!space) return
+    if (space === this.indexId) throw new Error('This file is in your Drive only. To share it, put it in a shared folder.')
+    throw new Error(`Everyone in the shared folder “${this.files.get(space)?.title || 'Shared folder'}” has this file. Change who’s in the folder, or move the file out of it.`)
   }
 
   // The owner took me out, or my time ran out: stop, and keep a read-only
@@ -45,6 +40,8 @@ export class Access {
     this._patch(docId, { ended: { at: Date.now(), after: after === 'hide' ? 'hide' : 'keep' } })
     if (after === 'hide') this._wipe(docId)
     this.emit('access-ended', docId, after)
+    // Out of a shared folder: out of what's in it too.
+    if (entry.type === 'folder') for (const e of [...this.files.values()]) if ((e.space === docId || (e.type === 'folder' && this.shared.spaceOf(e.docId) === docId)) && !this.engine.access(e.docId)?.role) this._accessEnded(e.docId, after)
     this._changed()
   }
 
@@ -103,7 +100,7 @@ export class Access {
   // computer does with its copy then. Not for access a shared folder gives:
   // the folder would only give it back.
   setMemberAccess (docId, userId, { until = null, after = 'keep' } = {}) {
-    this._refuseIfFromFolder(docId, userId)
+    this._refuseIfInSpace(docId)
     if (until != null && !(until > Date.now())) throw new Error('Choose a time later than now, or remove them instead.')
     this.engine.setMemberAccess(docId, userId, { until, after })
   }

@@ -1,5 +1,5 @@
-// Team drives (docs/TEAM-DRIVES.md): the handover in the membership log,
-// and a server hosting a drive end to end.
+// Team drives (docs/TEAM-DRIVES.md): a server hosting a drive end to end.
+// A drive is a shared folder the server owns: a space (docs/MODEL.md).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -8,7 +8,6 @@ import path from 'node:path'
 import * as Y from 'yjs'
 import createTestnet from 'hyperdht/testnet.js'
 import DHT from 'hyperdht'
-import { Membership, loadOrCreateIdentity } from '@commonplace/core'
 import { Drive } from '@commonplace/drive'
 import { docsApp, CONTENT_FIELD } from '@commonplace/docs'
 import { TeamServer } from '@commonplace/server'
@@ -31,35 +30,6 @@ function write (drive, docId, str) {
   }, 'local')
 }
 
-test('the log: a handover lets the drive’s server pass ownership on, once', () => {
-  const [owner, server, admin, other] = Array.from({ length: 4 }, () => loadOrCreateIdentity(tmp()))
-  const m = Membership.create(owner, 'doc1')
-  m.admit(owner, { userId: server.userId, role: 'manager', enc: server.encPublic })
-  m.admit(owner, { userId: admin.userId, role: 'editor', enc: admin.encPublic })
-  // Without a handover a manager can't move ownership.
-  assert.throws(() => new Membership('doc1', m.entries).transfer(server, admin.userId))
-  // Only the owner promises one.
-  assert.throws(() => m.setHandover(server, { to: server.userId, drive: 'd' }))
-  m.setHandover(owner, { to: server.userId, drive: 'drive1' })
-  assert.deepEqual(m.handover, { to: server.userId, drive: 'drive1' })
-  assert.ok(m.entries.at(-1).critical)
-  // The delegate can't make itself owner…
-  assert.throws(() => new Membership('doc1', m.entries).transfer(server, server.userId))
-  // …but can pass it to someone in the file.
-  const after = new Membership('doc1', m.entries)
-  after.transfer(server, admin.userId)
-  assert.equal(after.owner, admin.userId)
-  assert.equal(after.handover, null)
-  assert.equal(after.member(owner.userId).role, 'editor')
-  // The promise is spent: the server can't move it again.
-  after.admit(admin, { userId: other.userId, role: 'viewer', enc: other.encPublic })
-  assert.throws(() => new Membership('doc1', after.entries).transfer(server, other.userId))
-  // Withdrawing it works too.
-  const w = new Membership('doc1', m.entries)
-  w.setHandover(owner, { to: null })
-  assert.equal(w.handover, null)
-})
-
 test('a server hosts a team drive: people get in, and files stay when their owner leaves', async (t) => {
   const testnet = await createTestnet(3)
   const swarm = () => ({ dht: new DHT({ bootstrap: testnet.bootstrap, host: '127.0.0.1' }), refreshMs: 500 })
@@ -79,32 +49,28 @@ test('a server hosts a team drive: people get in, and files stay when their owne
   await until(() => alice.teamDrives().some((d) => d.id === driveId && d.admin), 20000, 'Alice to be in the drive')
   assert.equal(alice.teamDrives()[0].host, server.me)
 
-  // A file of hers goes in: she stays its owner, the server hosts it.
+  // A file made in the drive is in its space: the server has it.
   const docId = await alice.create('docs', 'Brief', { folderId: driveId })
   write(alice, docId, 'Plan.')
-  const doc = alice.getDoc(docId)
-  assert.equal(doc.members.owner, alice.identity.userId)
-  assert.equal(doc.members.member(server.me)?.role, 'manager')
-  assert.equal(doc.members.handover?.to, server.me)
+  assert.ok(alice.describe(docId).inSpace)
   assert.equal(alice.driveOfFile(docId)?.id, driveId)
+  assert.equal(alice.describe(docId).role, 'manager', 'her role in the drive')
   await until(() => server.drive.getDoc(docId) && text(server.drive, docId) === 'Plan.', 20000, 'the server to have the file')
 
-  // Moving a file out undoes it: no handover, no server, back in My Drive.
+  // Moving a file out puts it in her own Drive.
   const noteId = await alice.create('docs', 'Notes', { folderId: driveId })
-  assert.equal(alice.getDoc(noteId).members.handover?.to, server.me)
   alice.moveFile(noteId, null)
-  assert.equal(alice.getDoc(noteId).members.handover, null)
-  assert.ok(!alice.getDoc(noteId).members.member(server.me))
   assert.equal(alice.driveOfFile(noteId), null)
+  assert.equal(alice.describe(noteId).role, 'owner')
 
-  // Someone else's file can't be moved in by anyone but its owner.
+  // Someone else's file is only in the drive for her.
   const other = make('Olive')
   await other.start()
   t.after(() => other.stop().catch(() => {}))
   const theirs = await other.create('docs', 'Theirs')
   await alice.join(other.invite(theirs, 'editor'))
   await until(() => alice.engine.access(theirs)?.role === 'editor', 20000, 'Alice to get Olive’s file')
-  assert.throws(() => alice.moveFile(theirs, driveId), /Only Olive/)
+  assert.match(alice.moveFile(theirs, driveId).message || '', /Only Olive/)
 
   // Alice invites Bob to the drive and goes away: the server lets him in.
   const link = alice.invite(driveId, 'editor')
@@ -112,11 +78,10 @@ test('a server hosts a team drive: people get in, and files stay when their owne
   await bob.join(link)
   await until(() => bob.getDoc(docId) && text(bob, docId) === 'Plan.', 30000, 'Bob to get the file from the server')
 
-  // Bob becomes a drive admin, and Alice leaves the drive: her file passes
-  // to Bob, and stays in the drive.
-  server.makeDriveAdmin(driveId, bob.identity.userId)
+  // Alice leaves the drive: her file stays in it, for Bob.
   server.drive.engine.removeMember(driveId, alice.identity.userId)
-  await until(() => server.drive.getDoc(docId).members.owner === bob.identity.userId, 20000, 'the handover')
-  assert.ok(!server.drive.getDoc(docId).members.member(alice.identity.userId), 'Alice is out of the file')
-  await until(() => bob.getDoc(docId).members.owner === bob.identity.userId, 20000, 'Bob to see he owns it')
+  await sleep(1000)
+  assert.equal(bob.describe(docId).role, 'editor')
+  write(bob, docId, ' Still here.')
+  await until(() => text(server.drive, docId) === 'Plan. Still here.', 20000, 'the server to keep getting it')
 })

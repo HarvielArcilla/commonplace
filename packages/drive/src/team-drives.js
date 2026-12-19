@@ -23,10 +23,8 @@ export const POLICY = 'policy'
 export const REQUEST_KINDS = ['createDrive', 'adminLink', 'driveAdmin']
 
 // A team drive's rules, with the defaults:
-//   handover   files moved in carry the owner's handover
-//   keepCopies the server keeps a read-only copy of files that leave
 //   onDemand   people's computers sync the drive's files only while open
-export const DEFAULT_DRIVE_POLICY = { handover: true, keepCopies: true, onDemand: false }
+export const DEFAULT_DRIVE_POLICY = { onDemand: false }
 
 export function drivePolicy (catalogYdoc) {
   const p = catalogYdoc?.getMap(POLICY)

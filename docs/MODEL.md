@@ -128,8 +128,12 @@ additions:
 Entries signed by a cloud's admin carry the roster position that made them
 an admin, and readers check it against the roster.
 
-Status: the chain (core/chain.js) and the roster (core/roster.js) exist.
-core/space.js is being built.
+Status: the chain (core/chain.js), the roster (core/roster.js) and the
+space log (core/members.js, with core/spaces.js for nesting, rules and
+keys) exist. The sync engine opens files in spaces (core/engine/spaces.js).
+In the Drive, My Drive and shared folders (team drives too) are spaces; a
+file on its own still has a log of its own until sharing one file makes a
+small space.
 
 ## Clouds
 
