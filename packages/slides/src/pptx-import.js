@@ -10,8 +10,8 @@
 
 import JSZip from 'jszip'
 import { DOMParser } from '@xmldom/xmldom'
-import * as Y from 'yjs'
-import { SLIDES, SLIDE_DATA, DECK, WIDTH, HEIGHT } from './model.js'
+import { WIDTH, HEIGHT } from './model.js'
+import { writeDeck } from './deck-write.js'
 
 export const MAX_PPTX_BYTES = 200 * 1024 * 1024
 const MAX_UNPACKED_BYTES = 400 * 1024 * 1024
@@ -19,8 +19,6 @@ const MAX_SLIDES = 500
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 const MAX_IMAGES_BYTES = 60 * 1024 * 1024
 const IMAGE_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' }
-
-const newId = () => Math.random().toString(36).slice(2, 8) + Math.random().toString(36).slice(2, 6)
 
 // ---- XML helpers ------------------------------------------------------------------
 
@@ -113,35 +111,7 @@ export async function importPptx (ydoc, bytes) {
   }
   if (!slides.length) throw new Error('That presentation has no slides commonplace can read.')
 
-  ydoc.transact(() => {
-    const order = ydoc.getArray(SLIDES)
-    if (order.length) order.delete(0, order.length)
-    const data = ydoc.getMap(SLIDE_DATA)
-    for (const key of [...data.keys()]) data.delete(key)
-    const deck = ydoc.getMap(DECK)
-    deck.set('font', theme.font)
-    deck.set('fg', theme.colors.dk1 || '#1f2430')
-    deck.delete('title')
-    for (const s of slides) {
-      const id = newId()
-      const slide = new Y.Map()
-      data.set(id, slide)
-      slide.set('bg', s.bg)
-      const elements = new Y.Map()
-      slide.set('elements', elements)
-      const notes = new Y.Text()
-      slide.set('notes', notes)
-      if (s.notes) notes.insert(0, s.notes)
-      s.elements.forEach((e, z) => {
-        const m = new Y.Map()
-        elements.set(newId(), m)
-        const { paragraphs, ...props } = e
-        for (const [key, value] of Object.entries({ ...props, z: z + 1 })) if (value != null) m.set(key, value)
-        if (paragraphs) m.set('text', fragment(paragraphs))
-      })
-      order.push([id])
-    }
-  })
+  writeDeck(ydoc, { slides, font: theme.font, fg: theme.colors.dk1 || '#1f2430' })
   return { slides: slides.length, warnings: warnings.count }
 }
 
@@ -348,46 +318,4 @@ function notesText (doc) {
     return kids(kid(sp, 'p:txBody'), 'a:p').map((p) => all(p.getElementsByTagName('a:t')).map((t) => t.textContent).join('')).join('\n').trim()
   }
   return ''
-}
-
-// ---- into the editor's rich text ------------------------------------------------------------
-
-// Paragraphs as the Y.XmlFragment the slide text editor uses: paragraphs,
-// bullet and numbered lists, and bold/italic/underline/textStyle marks.
-function fragment (paragraphs) {
-  const frag = new Y.XmlFragment()
-  let list = null
-  let kind = null
-  let blocks = 0
-  let items = 0
-  for (const p of paragraphs) {
-    const para = new Y.XmlElement('paragraph')
-    const nodes = []
-    let text = null
-    let length = 0 // (a type that isn't in a document yet can't be asked)
-    for (const r of p.runs) {
-      if (r.br) { nodes.push(new Y.XmlElement('hardBreak')); text = null; continue }
-      if (!text) { text = new Y.XmlText(); nodes.push(text); length = 0 }
-      const marks = {}
-      if (r.bold) marks.bold = {}
-      if (r.italic) marks.italic = {}
-      if (r.underline) marks.underline = {}
-      if (r.color || r.size) marks.textStyle = { color: r.color || null, fontSize: r.size ? `${Math.round(r.size)}px` : null }
-      text.insert(length, r.text, marks)
-      length += r.text.length
-    }
-    para.insert(0, nodes)
-    if (p.bullet) {
-      const next = p.bullet === 'number' ? 'orderedList' : 'bulletList'
-      if (!list || kind !== next) { kind = next; list = new Y.XmlElement(kind); frag.insert(blocks++, [list]); items = 0 }
-      const item = new Y.XmlElement('listItem')
-      item.insert(0, [para])
-      list.insert(items++, [item])
-    } else {
-      list = null
-      frag.insert(blocks++, [para])
-    }
-  }
-  if (!blocks) frag.insert(0, [new Y.XmlElement('paragraph')])
-  return frag
 }

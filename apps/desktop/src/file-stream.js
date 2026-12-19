@@ -29,7 +29,7 @@ export const fileUrl = (docId, name, version = '') => `${SCHEME}://upload/${docI
 
 // Before the app is ready.
 export function registerFileScheme () {
-  protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } }])
+  protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true, corsEnabled: true } }])
 }
 
 // Once it's ready. (drive() gives the Drive running now.)
@@ -37,7 +37,12 @@ export function serveFiles (drive) {
   protocol.handle(SCHEME, (req) => serve(drive(), req))
 }
 
+// The window's page is file://, so the viewers (pdf.js reads PDFs in
+// ranges) ask across origins.
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Range', 'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges' }
+
 function serve (drive, req) {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
   const url = new URL(req.url)
   const docId = url.pathname.split('/')[1]
   const st = url.hostname === 'upload' && drive?.describe(docId)?.upload
@@ -56,6 +61,7 @@ function serve (drive, req) {
   if (!r) return new Response('Not here', { status: 404 })
   if (m && r.start >= r.size) return new Response('', { status: 416, headers: { 'Content-Range': `bytes */${r.size}` } })
   const headers = {
+    ...CORS,
     'Content-Type': type,
     'Content-Length': String(r.length),
     'Accept-Ranges': 'bytes',

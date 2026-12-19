@@ -54,7 +54,7 @@ export const slidesApp = {
   name: 'Presentation',
   description: 'Slides with text, shapes and images. Exports .pptx and PDF.',
   schemaVersion: 1,
-  exports: ['pptx', 'pdf'],
+  exports: ['pptx', 'odp', 'pdf'],
   initContent (ydoc) { initSlides(ydoc) },
   preview,
   thumbnail,

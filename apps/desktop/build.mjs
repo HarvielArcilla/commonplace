@@ -14,3 +14,15 @@ await build({
   assetNames: 'fonts/[name]-[hash]',
   logLevel: 'info'
 })
+
+// pdf.js draws PDFs in a worker of its own.
+await build({
+  entryPoints: { 'pdf.worker': '../../node_modules/pdfjs-dist/build/pdf.worker.mjs' },
+  outdir: 'renderer/dist',
+  bundle: true,
+  format: 'esm',
+  platform: 'browser',
+  target: ['chrome130'],
+  minify: true,
+  logLevel: 'warning'
+})

@@ -64,7 +64,7 @@ async function open (docId, opts) {
 
 initDrive({ openDocument: open, openJoinDialog })
 // A file chip, or anything else that links to a file in the Drive.
-window.addEventListener('commonplace:open', (e) => { if (e.detail?.docId) open(e.detail.docId) })
+window.addEventListener('commonplace:open', (e) => { if (e.detail?.docId) open(e.detail.docId, e.detail.initialContent ? { initialContent: e.detail.initialContent } : undefined) })
 
 // From the activity list or a notification: the file, and the thread in it.
 async function openThread (docId, threadId) {

@@ -97,7 +97,7 @@ export const markdownApp = {
   name: 'Markdown document',
   description: 'Flowing text with markdown shortcuts. Imports and exports .md files.',
   schemaVersion: 1,
-  exports: ['md', 'docx'],
+  exports: ['md', 'docx', 'odt'],
   initContent (ydoc) { ydoc.getXmlFragment(CONTENT_FIELD) },
   preview,
   units,
@@ -115,7 +115,7 @@ export const pagedApp = {
   name: 'Paged document',
   description: 'Pages, margins, fonts and alignment. Imports and exports .docx files.',
   schemaVersion: 1,
-  exports: ['docx', 'pdf', 'md'],
+  exports: ['docx', 'odt', 'pdf', 'md'],
   initContent (ydoc) {
     ydoc.getXmlFragment(CONTENT_FIELD)
     ydoc.getMap('page').set('setup', { ...DEFAULT_PAGE, margins: { ...DEFAULT_PAGE.margins } })

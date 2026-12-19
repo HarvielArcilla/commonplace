@@ -116,13 +116,14 @@ export function mountDocs (o, { initialContent } = {}) {
       const json = withoutSuggestions(o.editor)
       const note = suggestionList(o.editor).length ? 'without suggestions that haven\u2019t been accepted' : null
       if (format === 'md') return { payload: { markdown: withContents(withNotes(o.editor.storage.markdown.manager.serialize(json), json), json) }, note }
-      if (format === 'docx') return { payload: { json }, note }
+      if (format === 'docx' || format === 'odt') return { payload: { json }, note }
       return { payload: {}, note, print: () => { document.body.classList.add('printing'); return () => document.body.classList.remove('printing') } }
     },
-    exportFormats: { md: 'Markdown (.md)', docx: 'Word document (.docx)', pdf: 'PDF' },
+    exportFormats: { md: 'Markdown (.md)', docx: 'Word document (.docx)', odt: 'OpenDocument text (.odt)', pdf: 'PDF' },
     exportHints: {
       md: kind === 'paged' ? 'Keeps text and structure; drops page layout and fonts' : null,
       docx: kind === 'paged' ? 'Keeps pages, margins, fonts and alignment' : 'Opens in Word, Pages and Google Docs',
+      odt: 'Opens in LibreOffice and other OpenDocument apps',
       pdf: 'Exactly as the pages look here'
     },
     destroy () { o.editor.destroy(); o.editor = null }

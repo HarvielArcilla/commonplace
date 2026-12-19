@@ -40,9 +40,9 @@ const KINDS = {
   pdf: 'pdf',
   text: 'txt md csv tsv json log xml yaml yml ini toml',
   archive: 'zip tar gz tgz bz2 xz 7z rar',
-  document: 'doc docx odt rtf pages',
-  spreadsheet: 'xls xlsx ods numbers',
-  presentation: 'ppt pptx odp key'
+  document: 'doc docx odt ott fodt rtf pages',
+  spreadsheet: 'xls xlsx ods ots fods numbers',
+  presentation: 'ppt pptx odp otp fodp key'
 }
 const KIND_OF = new Map(Object.entries(KINDS).flatMap(([k, list]) => list.split(' ').map((e) => [e, k])))
 

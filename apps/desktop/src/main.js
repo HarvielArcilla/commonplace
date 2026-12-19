@@ -14,8 +14,11 @@ import { Drive, sendDrive, receiveDrive, newMoveCode, Backups, readBackupFile, r
 import { docsApps } from '@commonplace/docs'
 import { sheetsApp } from '@commonplace/sheets'
 import { exportXlsx, importXlsx, exportCsv, importCsv } from '@commonplace/sheets/convert'
+import { exportOds, importOds } from '@commonplace/sheets/ods'
 import { slidesApp } from '@commonplace/slides'
 import { exportPptx } from '@commonplace/slides/convert'
+import { exportOdp } from '@commonplace/slides/odp-export'
+import { importOdp } from '@commonplace/slides/odp-import'
 import { formsApp } from '@commonplace/forms'
 import { tasksApp } from '@commonplace/tasks'
 import { exportCsv as tasksCsv, exportMarkdown as tasksMarkdown } from '@commonplace/tasks/convert'
@@ -31,7 +34,7 @@ import { Reminders } from './reminders.js'
 import { Updates } from './updates.js'
 import { LocalRelay, cleanQuota, QUOTA_GB } from './local-relay.js'
 import { readPage, PAGE_SIZES, DEFAULT_PAGE, pageLine } from '@commonplace/docs/page'
-import { exportDocx, importDocx } from '@commonplace/docs/convert'
+import { exportDocx, importDocx, exportOdt, importOdt } from '@commonplace/docs/convert'
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }
@@ -211,6 +214,52 @@ async function saveAs (title, ext, data, filterName) {
   return path.basename(filePath)
 }
 
+// A new file to work on together from a file's bytes, by its name: what
+// the window needs to open it ({ docId, content, warnings, note,
+// warningText }), or null if it isn't a kind that can be edited.
+async function importBytes (bytes, name, folderId) {
+  const ext = path.extname(name).toLowerCase()
+  const title = path.basename(name, path.extname(name))
+  const made = async (type, fill) => {
+    const docId = await drive.create(type, title, { folderId })
+    try { return { docId, ...(await fill(drive.getDoc(docId).ydoc)) } } catch (err) { await drive.remove(docId); throw err }
+  }
+  if (ext === '.xlsx' || ext === '.ods' || ext === '.csv' || ext === '.tsv') {
+    return made('sheet', async (ydoc) => {
+      const { warnings } = ext === '.xlsx' ? await importXlsx(ydoc, bytes) : ext === '.ods' ? await importOds(ydoc, bytes) : importCsv(ydoc, bytes.toString('utf8'), { name: title.slice(0, 80) })
+      return { content: null, warnings }
+    })
+  }
+  if (ext === '.pptx' || ext === '.odp') {
+    return made('slides', async (ydoc) => {
+      const { slides, warnings } = ext === '.pptx' ? await importPptx(ydoc, bytes) : await importOdp(ydoc, bytes)
+      const lost = warnings ? `${warnings} item${warnings === 1 ? '' : 's'} (charts, video, tables or pictures in other formats) came over as text or were left out.` : ''
+      return { content: null, warnings, note: `${slides} slide${slides === 1 ? '' : 's'}`, warningText: lost }
+    })
+  }
+  if (ext === '.ics') {
+    return made('calendar', (ydoc) => {
+      const { added, simplified } = importIcs(ydoc, bytes.toString('utf8'))
+      return { content: null, warnings: simplified, note: `${added} event${added === 1 ? '' : 's'}`, warningText: simplified ? `${simplified} repeating event${simplified === 1 ? '' : 's'} became one-off events.` : '' }
+    })
+  }
+  if (ext === '.docx' || ext === '.odt') {
+    const { html, page, warnings } = ext === '.docx' ? await importDocx(bytes) : await importOdt(bytes)
+    return made('paged', (ydoc) => {
+      ydoc.transact(() => ydoc.getMap('page').set('setup', page), 'local')
+      return { content: { type: 'html', value: html }, warnings }
+    })
+  }
+  if (ext === '.md' || ext === '.markdown') {
+    return made('markdown', () => ({ content: { type: 'markdown', value: bytes.toString('utf8') }, warnings: 0 }))
+  }
+  if (bytes.length <= MAX_CODE_BYTES && looksLikeText(bytes)) {
+    const docId = await drive.createFromText('code', name, decodeText(bytes), { folderId })
+    return { docId, content: null, warnings: 0 }
+  }
+  return null
+}
+
 function registerIpc () {
   ipcMain.handle('me', () => drive.me())
   ipcMain.handle('drive:apps', () => drive.apps())
@@ -232,9 +281,9 @@ function registerIpc () {
   ipcMain.handle('link:open', (_e, url) => openExternal(url))
   ipcMain.handle('clipboard:write', (_e, text) => clipboard.writeText(String(text)))
 
-  // Import a file as something to work on together: Word, Markdown,
-  // spreadsheets, PowerPoint and calendars become those; any other text
-  // (code, config, notes) becomes a commonCode file; anything else is
+  // Import a file as something to work on together: Word, OpenDocument,
+  // Markdown, spreadsheets, PowerPoint and calendars become those; any other
+  // text (code, config, notes) becomes a commonCode file; anything else is
   // uploaded as it is. The window fills in docs right after opening them
   // (the editor owns their content schema).
   ipcMain.handle('file:import', async (_e, folderId) => {
@@ -242,57 +291,26 @@ function registerIpc () {
       properties: ['openFile'],
       filters: [
         { name: 'Any file', extensions: ['*'] },
-        { name: 'Documents, spreadsheets, presentations and calendars', extensions: ['docx', 'md', 'markdown', 'xlsx', 'csv', 'tsv', 'pptx', 'ics'] }
+        { name: 'Documents, spreadsheets, presentations and calendars', extensions: ['docx', 'odt', 'md', 'markdown', 'xlsx', 'ods', 'csv', 'tsv', 'pptx', 'odp', 'ics'] }
       ]
     })
     if (canceled || !filePaths[0]) return null
     const file = filePaths[0]
-    const ext = path.extname(file).toLowerCase()
-    const title = path.basename(file, path.extname(file))
     if ((await fs.stat(file)).size > MAX_PPTX_BYTES) throw new Error('That file is over 200 MB, too large to import.')
-    const bytes = await fs.readFile(file)
-    if (ext === '.xlsx' || ext === '.csv' || ext === '.tsv') {
-      // Spreadsheets are filled in here; the window just opens them.
-      const docId = await drive.create('sheet', title, { folderId })
-      const ydoc = drive.getDoc(docId).ydoc
-      const { warnings } = ext === '.xlsx' ? await importXlsx(ydoc, bytes) : importCsv(ydoc, bytes.toString('utf8'), { name: title.slice(0, 80) })
-      return { docId, content: null, warnings }
-    }
-    if (ext === '.pptx') {
-      const docId = await drive.create('slides', title, { folderId })
-      try {
-        const { slides, warnings } = await importPptx(drive.getDoc(docId).ydoc, bytes)
-        const lost = warnings ? `${warnings} item${warnings === 1 ? '' : 's'} (charts, video, tables or pictures in other formats) came over as text or were left out.` : ''
-        return { docId, content: null, warnings, note: `${slides} slide${slides === 1 ? '' : 's'}`, warningText: lost }
-      } catch (err) {
-        await drive.remove(docId)
-        throw err
-      }
-    }
-    if (ext === '.ics') {
-      const docId = await drive.create('calendar', title, { folderId })
-      const { added, simplified } = importIcs(drive.getDoc(docId).ydoc, bytes.toString('utf8'))
-      return { docId, content: null, warnings: simplified, note: `${added} event${added === 1 ? '' : 's'}`, warningText: simplified ? `${simplified} repeating event${simplified === 1 ? '' : 's'} became one-off events.` : '' }
-    }
-    if (ext === '.docx') {
-      const { html, page, warnings } = await importDocx(bytes)
-      const docId = await drive.create('paged', title, { folderId })
-      drive.getDoc(docId).ydoc.transact(() => drive.getDoc(docId).ydoc.getMap('page').set('setup', page), 'local')
-      return { docId, content: { type: 'html', value: html }, warnings }
-    }
-    if (ext === '.md' || ext === '.markdown') {
-      const docId = await drive.create('markdown', title, { folderId })
-      return { docId, content: { type: 'markdown', value: bytes.toString('utf8') }, warnings: 0 }
-    }
-    if (bytes.length <= MAX_CODE_BYTES && looksLikeText(bytes)) {
-      const docId = await drive.createFromText('code', path.basename(file), decodeText(bytes), { folderId })
-      return { docId, content: null, warnings: 0 }
-    }
-    // Not text: kept as it is, as an uploaded file.
-    const docId = await drive.upload(file, { folderId })
-    return { docId, content: null, warnings: 0, note: 'uploaded as it is' }
+    const res = await importBytes(await fs.readFile(file), path.basename(file), folderId)
+    if (res) return res
+    // Not something to edit: kept as it is, as an uploaded file.
+    return { docId: await drive.upload(file, { folderId }), content: null, warnings: 0, note: 'as an uploaded file' }
   })
-
+  // An uploaded file as a file to work on together (the upload stays).
+  ipcMain.handle('files:convert', async (_e, docId) => {
+    const st = drive.describe(docId)?.upload
+    if (!st?.ready) throw new Error('This file isn’t on this computer yet.')
+    if (st.size > MAX_PPTX_BYTES) throw new Error('That file is over 200 MB, too large to edit here.')
+    const res = await importBytes(drive.uploads.read(docId, MAX_PPTX_BYTES), st.name, drive.describe(docId).folderId)
+    if (!res) throw new Error('This kind of file can’t be edited here.')
+    return res
+  })
   ipcMain.handle('file:export', async (_e, docId, format, payload) => {
     const file = drive.describe(docId)
     const doc = drive.getDoc(docId)
@@ -302,6 +320,12 @@ function registerIpc () {
       const setup = file.kind === 'paged' ? readPage(doc.ydoc) : { ...DEFAULT_PAGE, footer: '' }
       return saveAs(file.title, 'docx', await exportDocx(payload.json, setup, { title: file.title }), 'Word document')
     }
+    if (format === 'odt') {
+      const setup = file.kind === 'paged' ? readPage(doc.ydoc) : { ...DEFAULT_PAGE, footer: '' }
+      return saveAs(file.title, 'odt', await exportOdt(payload.json, setup, { title: file.title }), 'OpenDocument text')
+    }
+    if (format === 'ods') return saveAs(file.title, 'ods', await exportOds(doc.ydoc, { title: file.title }), 'OpenDocument spreadsheet')
+    if (format === 'odp') return saveAs(file.title, 'odp', await exportOdp(doc.ydoc, { title: file.title }), 'OpenDocument presentation')
     if (format === 'xlsx') return saveAs(file.title, 'xlsx', await exportXlsx(doc.ydoc), 'Excel workbook')
     if (format === 'csv' && file.kind === 'form') return saveAs(`${file.title} answers`, 'csv', '\uFEFF' + forms.csv(docId), 'CSV')
     if (format === 'csv' && file.kind === 'tasks') return saveAs(file.title, 'csv', '\uFEFF' + tasksCsv(doc.ydoc, payload.names || {}), 'CSV')

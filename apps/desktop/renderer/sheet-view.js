@@ -44,8 +44,8 @@ export function mountSheet (o) {
     },
     comments: sheetComments(v),
     exportPayload: async () => ({ payload: { sheetId: v.sheetId } }),
-    exportFormats: { xlsx: 'Excel workbook (.xlsx)', csv: 'CSV, this sheet (.csv)' },
-    exportHints: { xlsx: 'Keeps every sheet, formulas and formatting', csv: 'Values only, for other programs' },
+    exportFormats: { xlsx: 'Excel workbook (.xlsx)', ods: 'OpenDocument spreadsheet (.ods)', csv: 'CSV, this sheet (.csv)' },
+    exportHints: { xlsx: 'Keeps every sheet, formulas and formatting', ods: 'Every sheet, formulas and formatting, for LibreOffice', csv: 'Values only, for other programs' },
     destroy () { v.destroy() }
   }
 }

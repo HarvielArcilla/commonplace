@@ -113,7 +113,7 @@ export function mountSlides (o) {
       },
       mark: (threads) => { v.commentCounts = countBy(threads, 'slide'); badges(v.root, '.slide-thumb[data-slide]', 'data-slide', v.commentCounts) }
     },
-    exportFormats: { pptx: 'PowerPoint (.pptx)', pdf: 'PDF' },
+    exportFormats: { pptx: 'PowerPoint (.pptx)', odp: 'OpenDocument presentation (.odp)', pdf: 'PDF' },
     exportHints: { pptx: 'Opens in PowerPoint, Keynote and Google Slides', pdf: 'One page per slide' },
     destroy: () => v.destroy()
   }

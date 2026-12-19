@@ -965,7 +965,7 @@ body.margin-folded #me-name { display: none; }
 body.margin-folded .me-button { width: auto; }
 
 /* ---- the newer apps: full-height desks -------------------------------------------- */
-:is(#doc-view[data-kind="tasks"], #doc-view[data-kind="calendar"], #doc-view[data-kind="whiteboard"], #doc-view[data-kind="code"]) :is(.sheet, .desk) { overflow: hidden; height: 100%; min-height: 0; }
+:is(#doc-view[data-kind="tasks"], #doc-view[data-kind="calendar"], #doc-view[data-kind="whiteboard"], #doc-view[data-kind="code"], #doc-view[data-kind="file"]) :is(.sheet, .desk) { overflow: hidden; height: 100%; min-height: 0; }
 :is(.desk-tasks, .desk-calendar, .desk-whiteboard) { padding: 0; display: flex; height: 100%; }
 .desk-form { background: var(--desk); min-height: 100%; }
 
@@ -1189,7 +1189,7 @@ textarea.a-text { resize: vertical; }
 .tool-labeled { display: inline-flex; align-items: center; gap: 6px; width: auto !important; padding: 0 10px 0 8px !important; font: 13px var(--ui); }
 
 /* ---- uploaded files ---------------------------------------------------------- */
-.file-app { min-height: 100%; display: flex; justify-content: center; padding: 40px 20px 64px; }
+.file-app { height: 100%; overflow: auto; display: flex; justify-content: center; align-items: flex-start; padding: 40px 20px 64px; }
 .file-card { width: min(820px, 100%); display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-content: start; }
 .file-preview { display: flex; justify-content: center; align-items: center; min-height: 180px; background: var(--paper-raised); border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; }
 .file-preview img, .file-preview video { max-width: 100%; max-height: 60vh; display: block; }
@@ -1197,8 +1197,38 @@ textarea.a-text { resize: vertical; }
 .file-text-wrap { width: 100%; display: grid; }
 .file-text { width: 100%; height: 60vh; overflow: hidden; text-align: left; }
 .file-text-wrap .file-note { margin: 0; padding: 8px 14px; border-top: 1px solid var(--rule); display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
-.file-card.showing-pdf, .file-card.showing-text { width: min(1100px, 100%); }
-.file-pdf { width: 100%; height: 75vh; border: 0; display: block; background: var(--paper-raised); }
+/* A file that's shown fills the window, with a line along the top. */
+.file-app.viewing { overflow: hidden; display: flex; flex-direction: column; justify-content: stretch; align-items: stretch; padding: 0; height: 100%; min-height: 0; }
+.file-bar { display: flex; align-items: center; gap: 16px; padding: 8px 20px; border-bottom: 1px solid var(--rule); background: var(--paper); font: 13px/1.4 var(--ui); }
+.file-bar-meta { color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.file-bar-actions { display: flex; gap: 6px; margin-left: auto; flex: none; }
+.file-bar-actions .btn { padding: 4px 10px; font-size: 13px; }
+.file-bar-pdf { display: flex; align-items: center; gap: 4px; flex: none; color: var(--ink-soft); }
+.file-bar-pdf .btn { min-width: 56px; padding: 4px 8px; font-size: 13px; }
+.file-bar-pdf .btn.pdf-zoom { min-width: 28px; font-size: 16px; line-height: 1; }
+.file-bar-pdf .pdf-at { margin-left: 8px; font-variant-numeric: tabular-nums; }
+.file-bar-warn { margin: 0; padding: 6px 20px; border-bottom: 1px solid var(--rule); font-size: 13px; }
+.file-stage { flex: 1; min-height: 0; overflow: hidden; display: flex; }
+.file-stage > * { flex: 1; min-width: 0; }
+.file-stage-media { display: flex; align-items: center; justify-content: center; padding: 28px; background: var(--desk); flex-direction: column; gap: 14px; }
+.file-stage-media img, .file-stage-media video { max-width: 100%; max-height: 100%; display: block; border-radius: 6px; box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 8px 28px rgba(0,0,0,.08); }
+.file-stage-media video { background: #000; width: min(100%, 1280px); }
+.file-stage-media.audio audio { width: min(560px, 90%); }
+.file-audio-name { margin: 0; font: 500 22px/1.3 var(--serif); color: var(--ink); }
+.viewing-text .file-text-wrap { display: grid; grid-template-rows: minmax(0, 1fr) auto; height: 100%; }
+.viewing-text .file-text { height: 100%; }
+.viewing-text .file-text-wrap .file-note { border-top: 1px solid var(--rule); background: var(--paper); }
+/* PDFs: pages on the desk, like a document's. */
+.file-stage-pdf { display: flex; min-height: 0; background: var(--desk); }
+.pdf-pages { flex: 1; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 24px; padding: 24px; }
+.pdf-page { position: relative; flex: none; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 6px 22px rgba(0,0,0,.07); }
+.pdf-page canvas { display: block; }
+.pdf-page .textLayer { position: absolute; inset: 0; overflow: clip; line-height: 1; transform-origin: 0 0; opacity: 1; --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
+.pdf-page .textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; user-select: text; }
+.pdf-page .textLayer > :not(.markedContent), .pdf-page .textLayer .markedContent span:not(.markedContent) { z-index: 1; --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height)); --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
+.pdf-page .textLayer .markedContent { display: contents; }
+.pdf-page .textLayer ::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.pdf-page .textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none; }
 
 /* commonCode: the folder down the side, the file, where you are along the bottom. */
 .desk-code { padding: 0; display: flex; height: 100%; min-height: 0; }

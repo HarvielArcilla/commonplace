@@ -108,7 +108,7 @@ export async function importXlsx (ydoc, bytes) {
   await wb.xlsx.load(bytes)
   let warnings = 0
   ydoc.transact(() => {
-    clear(ydoc)
+    clearSheets(ydoc)
     const made = []
     wb.eachSheet((ws) => {
       const rows = Math.max(100, ws.actualRowCount + 20, ws.rowCount)
@@ -210,7 +210,7 @@ export function importCsv (ydoc, text, { name = 'Sheet 1' } = {}) {
   const rows = parseCsv(text)
   const width = Math.max(0, ...rows.map((r) => r.length))
   ydoc.transact(() => {
-    clear(ydoc)
+    clearSheets(ydoc)
     const id = addSheet(ydoc, { name, rows: Math.max(100, rows.length + 20), cols: Math.max(26, width + 4) })
     const ctx = context(ydoc, id)
     // Values only: text that starts with "=" in a CSV is data, not a formula.
@@ -219,7 +219,7 @@ export function importCsv (ydoc, text, { name = 'Sheet 1' } = {}) {
   return { warnings: 0 }
 }
 
-function clear (ydoc) {
+export function clearSheets (ydoc) {
   const order = ydoc.getArray(SHEETS)
   if (order.length) order.delete(0, order.length)
   for (const name of [SHEET_DATA, RULES, CHARTS]) {

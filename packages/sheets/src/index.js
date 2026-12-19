@@ -40,7 +40,7 @@ export const sheetsApp = {
   name: 'Spreadsheet',
   description: 'Rows, columns, formulas, charts and summaries. Imports and exports .xlsx and .csv files.',
   schemaVersion: 1,
-  exports: ['xlsx', 'csv'],
+  exports: ['xlsx', 'ods', 'csv'],
   initContent (ydoc) { initSheets(ydoc) },
   preview,
   thumbnail: (ydoc) => ({ grid: previewGrid(ydoc) }),

@@ -12,7 +12,7 @@ Work on the same file at the same time, see each other's cursors, leave comments
 - **No server.** Computers find each other on a peer-to-peer network and connect directly. Nobody can read your files in transit, sell them, lose them in a breach, or lock you out.
 - **Works offline.** Edits are saved on your computer first and merge on their own when you meet again, like a git merge that resolves itself. Where two people changed the same sentence, the owner sees both and picks.
 - **Any file.** Upload anything up to 100 MB. Big files, and kinds that can run code, wait for you to say yes before they take space on your computer.
-- **Yours to keep.** Import and export `.docx`, `.xlsx`, `.pptx`, `.csv`, `.ics`, `.md`, `.svg`, `.png` and PDF. MIT licensed.
+- **Yours to keep.** Import and export Word, Excel and PowerPoint (`.docx`, `.xlsx`, `.pptx`), OpenDocument (`.odt`, `.ods`, `.odp`), `.csv`, `.ics`, `.md`, `.svg`, `.png` and PDF. MIT licensed.
 
 ## The apps
 
@@ -26,7 +26,7 @@ Work on the same file at the same time, see each other's cursors, leave comments
 
 ![commonSheets: a budget with checkboxes, a dropdown, highlighted overspending and a chart](docs/images/sheet.png)
 
-**commonSlides** has layouts, themes, text boxes, shapes, images, speaker notes, transitions and full-screen presenting. Presenter view puts the slides on a second display and keeps your notes, the next slide and a timer on yours. Imports and exports `.pptx`.
+**commonSlides** has layouts, themes, text boxes, shapes, images, speaker notes, transitions and full-screen presenting. Presenter view puts the slides on a second display and keeps your notes, the next slide and a timer on yours. Imports and exports `.pptx` and `.odp`.
 
 ![commonSlides: editing a slide, with the slide strip on the left](docs/images/slides.png)
 
@@ -50,7 +50,7 @@ Work on the same file at the same time, see each other's cursors, leave comments
 
 **commonCode** edits code and any other plain text together: Python, JavaScript, Rust, Go, C, HTML, CSS, SQL, YAML, Markdown, shell scripts and over a hundred more, highlighted, with everyone's cursors live. The file's name says its language (`main.py`, `Dockerfile`), and the folder it's in runs down the side. Nothing runs in the app. Import any text file (New → Import) and it opens here.
 
-**Any other file** can be uploaded too (New → Upload files, or drag files onto the Drive), up to 100 MB each, and shared like the rest. Images, video, audio and PDFs show right in the app at any size, streamed from disk; any text, code included, shows highlighted, and can be copied into commonCode to edit together.
+**Any other file** can be uploaded too (New → Upload files, or drag files onto the Drive), up to 100 MB each, and shared like the rest. Images, video, audio and PDFs fill the window at any size, streamed from disk (PDFs as pages on the desk, with selectable text); any text, code included, shows highlighted, and can be copied into commonCode to edit together. An uploaded Word, Excel, PowerPoint or OpenDocument file can be copied into the app that edits it.
 
 ![Uploaded files in commonDrive: a picture, a text file, a large archive waiting to be downloaded and a program](docs/images/uploads.png)
 
@@ -238,8 +238,8 @@ Builds aren't signed with paid certificates. The macOS app is signed ad hoc (App
 packages/core    identity, encryption, storage, sync engine, P2P transport
 packages/drive   commonDrive: the file index, background syncing, history, linked computers
 packages/docs    commonDocs: the app descriptor, rich-text editor, comments and suggestions
-packages/sheets  commonSheets: workbook model, formula engine, .xlsx and .csv
-packages/slides  commonSlides: deck model, text-box editor, .pptx import and export
+packages/sheets  commonSheets: workbook model, formula engine, .xlsx, .ods and .csv
+packages/slides  commonSlides: deck model, text-box editor, .pptx and .odp import and export
 packages/tasks   commonTasks: lists and cards, .csv and Markdown
 packages/calendar commonCalendar: events, repeats, .ics
 packages/whiteboard commonBoard: shapes, drawing them as SVG
