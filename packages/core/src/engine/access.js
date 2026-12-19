@@ -80,14 +80,6 @@ export class Access {
     this._scheduleStatus(doc)
   }
 
-  // Unsigned links from before roles existed stop working for this file.
-  retireLegacyLinks (docId) {
-    const doc = this.docs.get(docId)
-    if (!doc || doc.members.owner !== this.identity.userId || !doc.members.acceptsLegacyLinks) return
-    doc.members.retireLegacyLinks(this.identity)
-    this._membersChanged(doc)
-  }
-
   setRole (docId, userId, role) {
     this._ownerAction(docId, (doc) => doc.members.setRole(this.identity, userId, role))
   }
@@ -180,7 +172,6 @@ export class Access {
         else if (e.type === 'rotate' && !dropped.some((x) => x.type === 'remove')) { const k = crypto.randomBytes(32); m.rotate(this.identity, k, this._rotateOpts(doc, k)) }
         else if (e.type === 'owner' && m.member(e.userId)) m.transfer(this.identity, e.userId)
         else if (e.type === 'revoke-invites') m.revokeInvites(this.identity)
-        else if (e.type === 'retire-legacy') m.retireLegacyLinks(this.identity)
         else continue
       } catch { continue }
       this._membersChanged(doc)

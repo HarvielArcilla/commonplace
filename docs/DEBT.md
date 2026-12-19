@@ -16,12 +16,12 @@ Each change should leave this list shorter or say why it grew.
 | One network topic per file | Load on the network grows with the number of files. | One per drive (phase 4). |
 | `drive/src/index.js` is still about 850 lines | Creating, joining, listing and describing files live together. | Split listing and describing into a part when drives land. |
 | `describe()` and `listFolders()` recompute per file | Fine at hundreds of files, slow at many thousands. | Cache per change once drives raise the item limit. |
-| Unsigned invite links from before roles (`legacyLinks`, `retire-legacy`) | Compatibility with v0.1 files. | Goes with protocol v5, which refuses older peers. |
 
 ## Done
 
 | When | What |
 | --- | --- |
+| Dec 2026 | Protocol v5 refuses apps from before spaces, so the unsigned links from before roles (`legacyLinks`, `retire-legacy`) and giving v0.1 files a log are gone. |
 | Dec 2026 | A manager's removal no longer comes undone when the owner, offline meanwhile, had let the same person in again with a link (the "managers" test that failed now and then). |
 | Dec 2026 | Shared folders are spaces: files in them have no log of their own and take their keys from the folder, so nobody adds people file by file. Gone with it: `add.folder`, `handover`, a team drive's server managing each file, `meta.drive` on files. |
 | Nov 2026 | The envelope (`meta`, `people`, `authors`, `conflicts`) is named once, in core `container.js`, which also owns the title and conflicts over it. Seven apps had the same title code. |

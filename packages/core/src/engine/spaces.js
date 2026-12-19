@@ -24,7 +24,6 @@ export class FileAuthority {
   get head () { return this.log.head }
   get owner () { return this.log.owner }
   get needsNewer () { return this.log.needsNewer }
-  get acceptsLegacyLinks () { return false }
   get entries () { return [] }
   get parent () { return null }
 

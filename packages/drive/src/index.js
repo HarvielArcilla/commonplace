@@ -746,16 +746,6 @@ export class Drive extends EventEmitter {
         schemaVersion: meta.schemaVersion,
         contributors: meta.contributors
       })
-      // Files I created before membership existed get one now, keeping
-      // everyone who has already worked on them as editors.
-      if (doc.space) return
-      if (meta.owner?.userId === this.identity.userId && !doc.members.exists) {
-        const members = [...doc.ydoc.getMap(PEOPLE).keys()]
-          .filter((id) => id !== this.identity.userId && isHex64(id))
-          .map((userId) => ({ userId, role: 'editor' }))
-        this.engine.ensureMembership(entry.docId, { members })
-      }
-      this.engine.retireLegacyLinks(entry.docId)
     }
     doc.meta.observe(refresh)
     doc.ydoc.getMap(AUTHORS).observe(refresh)

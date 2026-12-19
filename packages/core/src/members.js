@@ -33,7 +33,6 @@
 //   session - commonCode live sessions: allowed, and who may start and join
 //   owner   - hand ownership to another member
 //   revoke-invites - stop all invite links issued so far
-//   retire-legacy  - stop accepting unsigned links from before roles existed
 //
 // Managers (shown as "Can edit and share") edit, and do what the owner does
 // for everyone but the owner and other managers: invite, admit, change roles
@@ -72,7 +71,7 @@ export const GIVEN_ROLES = ['viewer', 'commenter', 'respondent', 'editor', 'mana
 export const canEdit = (role) => role === 'editor' || role === 'manager' || role === 'owner'
 export const canManage = (role) => role === 'manager' || role === 'owner'
 // What a manager may sign: changes to anyone but the owner and managers.
-const MANAGER_TYPES = new Set(['add', 'role', 'access', 'remove', 'rotate', 'revoke-invites', 'retire-legacy', 'grant', 'limit', 'rule', 'host', 'share', 'session'])
+const MANAGER_TYPES = new Set(['add', 'role', 'access', 'remove', 'rotate', 'revoke-invites', 'grant', 'limit', 'rule', 'host', 'share', 'session'])
 export const canRespond = (role) => role === 'respondent'
 export const canComment = (role) => role === 'commenter'
 // A role a newer app gave (one this app doesn't know) counts as view-only
@@ -116,8 +115,7 @@ function emptyState (docId) {
     epoch: 0,
     grants: new Map(), // userId -> Map(epoch -> sealed key)
     invitesValidFrom: 0,
-    usedInvites: new Map(), // single-use invite id -> userId it admitted
-    legacyLinks: true // pre-membership invite links (no signature) still work
+    usedInvites: new Map() // single-use invite id -> userId it admitted
   }
 }
 
@@ -154,7 +152,6 @@ function apply (s, e, i) {
       s.owners.add(e.owner)
       for (const m of e.members || []) if (m.userId !== e.owner) s.members.set(m.userId, { role: m.role === 'viewer' ? 'viewer' : 'editor', enc: m.enc || null })
       s.members.set(e.owner, { role: 'owner', enc: e.ownerEnc || null })
-      if (e.legacy === false) s.legacyLinks = false
       if (e.parent != null) {
         if (!/^[0-9a-f]{32}$/.test(String(e.parent)) || e.parent === s.docId) throw new Error('bad parent')
         s.parent = e.parent
@@ -216,7 +213,6 @@ function apply (s, e, i) {
       for (const [userId, sealed] of Object.entries(e.keys || {})) grant(s, userId, e.epoch, sealed)
       if (e.parentKey) parentKey(s, e.epoch, e.parentKey)
       s.invitesValidFrom = i + 1 // links made before this entry stop working
-      s.legacyLinks = false
       break
     case 'owner':
       if (!s.members.has(e.userId) || e.userId === s.owner) throw new Error('new owner must be a member')
@@ -253,10 +249,6 @@ function apply (s, e, i) {
       break
     case 'revoke-invites':
       s.invitesValidFrom = i + 1
-      s.legacyLinks = false
-      break
-    case 'retire-legacy':
-      s.legacyLinks = false
       break
     default:
       // An entry from a newer app. Ignoring it is safe unless it limits
@@ -284,7 +276,6 @@ export class Membership extends Chain {
 
   get owner () { return this.state.owner }
   get epoch () { return this.state.epoch }
-  get acceptsLegacyLinks () { return this.state.legacyLinks }
   // The log has an entry only a newer app understands, and it limits access.
   get needsNewer () { return Boolean(this.state.needsNewer) }
 
@@ -307,7 +298,7 @@ export class Membership extends Chain {
   static create (identity, docId, { members = [], parent = null, limited = false, parentKey = null, at } = {}) {
     const m = new Membership(docId)
     const nest = parent ? { parent, limited: limited || undefined, parentKey: limited ? undefined : parentKey || undefined } : {}
-    m.start(identity, { type: 'create', owner: identity.userId, ownerEnc: identity.encPublic, members, legacy: false, ...nest }, at)
+    m.start(identity, { type: 'create', owner: identity.userId, ownerEnc: identity.encPublic, members, ...nest }, at)
     return m
   }
 
@@ -371,7 +362,6 @@ export class Membership extends Chain {
     const removed = this.removal(userId)
     if (removed && !(Number(invite?.q) > removed.seq)) return null
     if (this.validInvite(invite, { userId, now })) return { role: invite.r, pending: true, gated: Boolean(invite.once || invite.ask) }
-    if (!invite && this.state.legacyLinks) return { role: 'editor', pending: true, gated: false }
     return null
   }
 
@@ -507,10 +497,6 @@ export class Membership extends Chain {
 
   revokeInvites (identity) {
     return [this.append(identity, { type: 'revoke-invites' })]
-  }
-
-  retireLegacyLinks (identity) {
-    return this.state.legacyLinks ? [this.append(identity, { type: 'retire-legacy' })] : []
   }
 
   list () {
