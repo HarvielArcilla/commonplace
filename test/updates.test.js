@@ -140,8 +140,8 @@ test('an installer build downloads the new installer and checks it against the s
 test('protocol versions: computers talk only when each meets the other’s minimum', async () => {
   const { compatible, PROTOCOL_VERSION, MIN_PROTOCOL_VERSION } = await import('@commonplace/core')
   assert.equal(compatible({ v: PROTOCOL_VERSION, min: MIN_PROTOCOL_VERSION }), null)
-  assert.equal(compatible({ v: 2 }), null, 'apps from before versions were exchanged')
-  assert.equal(compatible({ v: 1 }), 'older')
+  assert.equal(compatible({ v: 4, min: 2 }), 'older', 'apps from before spaces')
+  assert.equal(compatible({ v: 2 }), 'older')
   assert.equal(compatible({ v: PROTOCOL_VERSION + 5, min: PROTOCOL_VERSION + 1 }), 'newer')
   assert.equal(compatible({ v: PROTOCOL_VERSION + 5, min: PROTOCOL_VERSION }), null, 'a newer app that still speaks ours')
 })

@@ -555,6 +555,13 @@ export class SyncEngine extends EventEmitter {
     link.invite = info.invite && typeof info.invite === 'object' ? info.invite : null
     link.epochs.add(epoch)
     link.lastSV = stateVectorMap(hello.stateVector)
+    // A version we can't talk to: answer, so each side can say who should
+    // update, and share nothing else.
+    if (link.incompatible) {
+      if (isNew) this._sendHellos(doc, conn)
+      this._scheduleStatus(doc)
+      return
+    }
 
     // Share the membership log if theirs is behind or different (with the
     // lists of computers that vouch for its signatures).

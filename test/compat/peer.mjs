@@ -40,7 +40,8 @@ const commands = {
   async append ({ docId, text }) { append(docId, text); return {} },
   async read ({ docId }) {
     const doc = drive.getDoc(docId)
-    return { text: doc ? docsApp.preview(doc.ydoc) : null, role: drive.describe(docId)?.access?.role || null }
+    const f = drive.describe(docId)
+    return { text: doc ? docsApp.preview(doc.ydoc) : null, role: f?.access?.role || null, outdated: f?.sync?.outdated?.[0]?.side || null }
   },
   async stop () { await drive.stop(); setTimeout(() => process.exit(0), 50); return {} }
 }

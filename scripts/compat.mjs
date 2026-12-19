@@ -1,6 +1,8 @@
-// Checks that this checkout syncs with earlier releases: each one is checked
-// out next to this one and run in its own process, and the two make, share
-// and edit files both ways.
+// Checks how this checkout meets earlier releases: each one is checked out
+// next to this one and run in its own process. Releases this build still
+// speaks to must sync both ways; those from before its minimum protocol
+// (core/protocol.js) must be refused, with this build saying they need
+// updating, and nothing passing between them.
 //
 //   node scripts/compat.mjs [tag ...]     (default: the two newest release tags)
 
@@ -62,6 +64,21 @@ async function roundTrip (a, b) {
   await until(async () => (await a.call('read', { docId })).text === `From ${a.name}. From ${b.name}.`, `${a.name} to get ${b.name}’s edit`)
 }
 
+// A file shared across versions this build can't talk to: it says so, and
+// nothing arrives.
+async function refused (a, b, side) {
+  const { docId, invite } = await a.call('create', { title: `${a.name} to ${b.name}` })
+  await a.call('append', { docId, text: `From ${a.name}.` })
+  await b.call('join', { invite })
+  const ours = a.name === 'this-build' ? a : b
+  await until(async () => (await ours.call('read', { docId })).outdated === side, `this build to say ${a === ours ? b.name : a.name} needs updating`)
+  await sleep(2000)
+  if ((await b.call('read', { docId })).text) throw new Error(`${b.name} got ${a.name}’s file anyway`)
+}
+
+const protocolOf = (root) => Number(/PROTOCOL_VERSION = (\d+)/.exec(fs.readFileSync(path.join(root, 'packages/core/src/protocol.js'), 'utf8'))?.[1] || 1)
+const minimum = Number(/MIN_PROTOCOL_VERSION = (\d+)/.exec(fs.readFileSync(path.join(here, 'packages/core/src/protocol.js'), 'utf8'))[1])
+
 const testnet = await createTestnet(3)
 const bootstrap = `${testnet.bootstrap[0].host}:${testnet.bootstrap[0].port}`
 let failed = false
@@ -75,9 +92,15 @@ for (const tag of tags) {
     const then = peer(old, tag, bootstrap)
     try {
       await Promise.all([now.started, then.started])
-      await roundTrip(now, then)
-      await roundTrip(then, now)
-      console.log(`✓ syncs both ways with ${tag}`)
+      if (protocolOf(old) >= minimum) {
+        await roundTrip(now, then)
+        await roundTrip(then, now)
+        console.log(`✓ syncs both ways with ${tag}`)
+      } else {
+        await refused(now, then, 'older')
+        await refused(then, now, 'older')
+        console.log(`✓ refuses ${tag}, which needs updating`)
+      }
     } finally {
       await Promise.allSettled([now.call('stop'), then.call('stop')])
       now.kill()
