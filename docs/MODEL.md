@@ -215,8 +215,8 @@ What's a setting is what's on a computer's disk:
 | **Sealed** | Only commonplace can open them, and they're encrypted on this computer's disk too (the key in the system keychain). |
 
 - The sharer decides what's allowed for a space: **Sealed only** or **Open allowed**. Each person chooses within that, per computer. The default is Sealed.
-- It's set per drive or folder and inherited down; there are no per-file exceptions.
-- In an Open folder, text and code files are the real files, synced both ways. Documents, sheets and decks appear as readable copies (Markdown, CSV), read-only. Uploads are real files.
+- It's set per drive or shared folder and inherited down; there are no per-file exceptions. A file shared alone is always Sealed: it opens in commonplace.
+- In an Open folder, text and code files are the real files, synced both ways. Documents and sheets appear as readable copies (Markdown, CSV), read-only; one changed anyway is kept as a new file beside it ("Plan (edited).md"), never lost. Uploads are real files. Folders on disk are folders in commonplace.
 - Sealed only stops commonplace from putting readable files on someone's disk. It can't stop someone who can read a file from copying it, and the app says so.
 
 ### Edits made outside commonplace
@@ -224,16 +224,18 @@ What's a setting is what's on a computer's disk:
 For each file in an Open folder, commonplace keeps the version it last
 wrote. When the file changes on disk:
 
-- the difference is applied as edits by "you, outside commonplace", and merges with others' edits;
-- if someone edited the same lines meanwhile, a conflict is recorded with both versions;
-- many files at once, or any deletion, pauses and asks: "47 files changed outside commonplace — share these changes, keep the shared versions, or review";
+- only the difference from that version is applied, as edits by you, so it merges with others' edits made meanwhile (the version on disk wins nowhere it didn't change);
+- more than 20 files at once, or any deletion, waits and asks: "47 files changed outside commonplace — share these changes, or keep the shared versions" (in My Drive: make the changes, or put them back);
 - a deleted file goes to commonplace's Trash;
-- binary files become a new version.
+- an uploaded file changed on disk becomes a new version;
+- nothing starting with a dot (.git included) or system clutter is picked up.
 
 Status: Sealed at rest exists: everything a computer keeps (documents,
 logs, keys, chunks of uploads) is encrypted on its disk with a storage key
 held by the system keychain (a key file where there's none). Open folders
-are being built.
+exist: My Drive or a shared folder kept as files in a folder you choose
+(its ⋯ menu), and the sharer's "Let people keep it as files". A file you
+can't edit outside commonplace (a document) stays read-only on disk.
 
 ## commonCode
 

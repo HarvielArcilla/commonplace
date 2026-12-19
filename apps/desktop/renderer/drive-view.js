@@ -208,7 +208,7 @@ function renderCrumbs () {
         const more = el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `Options for folder ${c.name}`, onclick: (e) => folderMenu(e.currentTarget, folderById(c.id)) }, svg(icons.more))
         nav.append(title, more)
         if (c.shared) nav.append(el('button', { type: 'button', class: 'btn btn-quiet crumb-share', onclick: () => shareDialog(c.id) }, svg(icons.sharedFolder), el('span', {}, sharedNote(c).text)))
-      } else nav.append(title)
+      } else nav.append(title, el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `Options for ${c.name}`, onclick: (e) => myDriveMenu(e.currentTarget, c.name) }, svg(icons.more)))
     } else {
       const b = el('button', { type: 'button', class: 'crumb', onclick: () => goTo(c.id) }, c.name)
       dropTarget(b, c.id)
@@ -585,6 +585,53 @@ function folderMenu (anchor, f) {
   ], { label: `Folder ${f.name}` })
 }
 
+// Open: kept as real files on this computer (docs/MODEL.md).
+function openItems (spaceId, open) {
+  if (open?.at) {
+    return [
+      open.pending ? { label: `Review ${plural(open.pending, 'change')} made outside commonplace…`, onSelect: () => askOpenPending(spaceId, open.pending, open.deletions) } : null,
+      { label: 'Show the files', onSelect: () => cp.revealOpenFolder(spaceId) },
+      { label: 'Stop keeping as files', onSelect: async () => { await cp.stopKeepingAsFiles(spaceId); toast('Sealed on this computer again. The files already there stay; delete them if you like.') } }
+    ].filter(Boolean)
+  }
+  return [
+    open?.allowed
+      ? { label: 'Keep as files on this computer…', hint: 'Real files that a terminal, Git and other apps can use', onSelect: async () => { try { const at = await cp.keepAsFiles(spaceId); if (at) toast(`Kept as files in ${at}`) } catch (err) { toast(cleanError(err)) } } }
+      : { label: 'Keep as files on this computer…', hint: 'Whoever shares this keeps it Sealed', disabled: true },
+    open?.manage && spaceId
+      ? { label: open.allowed ? 'Keep Sealed for everyone' : 'Let people keep it as files', hint: open.allowed ? 'Only commonplace opens it, on every computer' : 'Each person can then choose, on each computer', onSelect: () => cp.allowOpen(spaceId, !open.allowed).catch((err) => toast(cleanError(err))) }
+      : null
+  ].filter(Boolean)
+}
+
+// Things changed in an Open folder that wait for a yes: as they come, and
+// what was waiting before this window opened.
+const asking = new Set()
+cp.onOpenPending?.((spaceId, count, deletions) => askOpenPending(spaceId, count, deletions))
+cp.openFolders?.().then((list) => list.forEach((f) => { if (f.pending) askOpenPending(f.spaceId, f.pending.count, f.pending.deletions) }))
+
+async function askOpenPending (spaceId, count, deletions) {
+  if (asking.has(spaceId)) return
+  asking.add(spaceId)
+  const where = spaceId ? state.folders.find((x) => x.id === spaceId)?.name || 'a shared folder' : 'My Drive'
+  const what = deletions ? `, ${plural(deletions, 'file')} ${deletions === 1 ? 'was' : 'were'} deleted` : ''
+  const res = await dialog({
+    title: `${plural(count, 'file')} changed outside commonplace`,
+    body: el('p', {}, spaceId
+      ? `In “${where}”${what}. Share these changes with everyone in it, or put the shared versions back on this computer? Deleted files go to the Trash, where you can bring them back.`
+      : `In your Drive’s folder${what}. Make the same changes in your Drive, or put your Drive’s versions back in the folder? Deleted files go to the Trash, where you can bring them back.`),
+    extraActions: [{ label: spaceId ? 'Keep the shared versions' : 'Put them back', value: 'keep' }],
+    confirm: spaceId ? 'Share these changes' : 'Make the changes'
+  })
+  asking.delete(spaceId)
+  if (res?.action === 'confirm' || res?.action === 'keep') cp.resolveOpenFolder(spaceId, res.action === 'confirm' ? 'share' : 'keep').catch((err) => toast(cleanError(err)))
+}
+
+async function myDriveMenu (anchor, name) {
+  const mine = (await cp.openFolders()).find((x) => x.spaceId === null)
+  openMenu(anchor, openItems(null, { allowed: true, at: mine?.root || null, pending: mine?.pending?.count || 0, deletions: mine?.pending?.deletions || 0 }), { label: name })
+}
+
 function sharedFolderMenu (anchor, f) {
   openMenu(anchor, [
     { label: 'Open', onSelect: () => goTo(f.id) },
@@ -592,6 +639,7 @@ function sharedFolderMenu (anchor, f) {
     canChange(f) ? { label: 'Rename…', onSelect: async () => { const name = await promptText({ title: 'Rename shared folder', label: 'Name', value: f.name, confirm: 'Rename', body: 'Everyone in the folder sees the new name.' }); if (name) cp.renameFolder(f.id, name) } } : null,
     { label: 'Move to…', onSelect: () => moveDialog({ kind: 'folder', id: f.id, name: f.name, current: f.parentId }) },
     f.removed ? { label: `Bring back ${plural(f.removed, 'file')} you removed`, onSelect: async () => { await cp.restoreRemoved(f.id); toast('They’ll come back from the folder') } } : null,
+    ...openItems(f.id, f.open),
     { sep: true },
     {
       label: 'Remove from my Drive…',

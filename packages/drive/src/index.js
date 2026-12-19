@@ -15,6 +15,7 @@ import { FileStore, SyncEngine, SwarmTransport, LanTransport, RelayClient, forma
 import { Files, filesApp } from './files.js'
 import { Policy } from './policy.js'
 import { Guests } from './guests.js'
+import { OpenFolders } from './open-folders.js'
 import { SharedFolders, folderApp, shareApp, ITEMS } from './shared-folders.js'
 import { openThreadCount } from '@commonplace/core/threads'
 import { Activity } from './activity.js'
@@ -83,6 +84,7 @@ export class Drive extends EventEmitter {
     this.engine.isBlocked = (userId) => this.policy.isBlocked(userId)
     this.engine.answerLimit = () => this.policy.get('answersPerPerson')
     this.uploads = new Files(this, { makeThumb })
+    this.openFolders = new OpenFolders(this)
     this.shared = new SharedFolders(this)
     this.activity = new Activity(this)
     this.templates = new Templates(this)
@@ -205,11 +207,30 @@ export class Drive extends EventEmitter {
     this._seenTimer = setInterval(() => { this._seen(); this._emptyOldTrash() }, 3600e3)
     this._emptyOldTrash()
     this._seenTimer.unref?.()
+    this.openFolders.start().catch((err) => this.emit('error', err))
     this._changed()
+  }
+
+  // ---- Open folders (see open-folders.js) ----------------------------------------
+
+  // Keeps a space (a shared folder, or My Drive: null) as real files in a
+  // folder on this computer.
+  openFolder (spaceId, root) { return this.openFolders.open(spaceId || this.indexId, root) }
+  closeOpenFolder (spaceId) { this.openFolders.close(spaceId || this.indexId) }
+  listOpenFolders () { return this.openFolders.list().map((f) => ({ ...f, spaceId: f.spaceId === this.indexId ? null : f.spaceId })) }
+  resolveOpenFolder (spaceId, choice) { return this.openFolders.resolve(spaceId || this.indexId, choice) }
+  // Whether a shared folder may be kept as real files on people's computers
+  // (a manager's choice; the default is Sealed only).
+  setFolderOpen (spaceId, allowed) {
+    const doc = this.engine.getDoc(spaceId)
+    if (!doc?.members.mayManage(this.identity.userId)) throw new Error('Only people who can share this folder can change that.')
+    doc.members.setOpen(this.identity, allowed ? 'allowed' : 'sealed')
+    this.engine._membersChanged(doc)
   }
 
   async stop () {
     this.stopped = true
+    this.openFolders.stop()
     this._stopWatchingComputers()
     clearInterval(this._seenTimer)
     clearInterval(this._guestTimer)
@@ -270,7 +291,16 @@ export class Drive extends EventEmitter {
         owner: e.owner || null,
         people: this.engine.membersDetailed(e.docId).length,
         removed: this.removedFrom(e.docId).length,
-        createdAt: e.addedAt
+        createdAt: e.addedAt,
+        // Kept as real files on this computer (where), whether that's
+        // allowed, and whether I decide that for everyone.
+        open: {
+          allowed: this.openFolders.allowed(e.docId),
+          at: this.openFolders.state[e.docId]?.root || null,
+          pending: this.openFolders.state[e.docId]?.pending?.length || 0,
+          deletions: this.openFolders.state[e.docId]?.pending?.filter((c) => c.kind === 'delete').length || 0,
+          manage: Boolean(access.manage)
+        }
       }
     })
     return [...mine, ...shared]

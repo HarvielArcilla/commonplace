@@ -70,6 +70,12 @@ export const codeApp = {
   schemaVersion: 1,
   exports: ['raw'],
   initContent () {},
+  // In an Open folder, the real file, edited from either side.
+  disk: { editable: true, text: SOURCE, read: (ydoc) => ydoc.getText(SOURCE).toString() },
+  // Which bytes it takes (a new text file in an Open folder), and how.
+  accepts: looksLikeText,
+  decode: decodeText,
+  maxBytes: MAX_CODE_BYTES,
   // A new file holding `text` (imported, or opened from an upload).
   fromText (ydoc, text) { if (text) ydoc.getText(SOURCE).insert(0, text) },
   preview (ydoc) {

@@ -1,6 +1,7 @@
 // commonSheets app descriptor: what commonDrive needs to create, preview,
 // merge and restore spreadsheets. The grid UI lives in the desktop app.
 
+import { exportCsv } from './convert.js'
 import { initSheets, preview, previewGrid, sheetList, sheetMap, context, SHEETS, SHEET_DATA, CHARTS } from './model.js'
 import { RULES } from './rules.js'
 import { sheetTemplates } from './templates.js'
@@ -41,6 +42,8 @@ export const sheetsApp = {
   description: 'Rows, columns, formulas, charts and summaries. Imports and exports .xlsx and .csv files.',
   schemaVersion: 1,
   exports: ['xlsx', 'ods', 'csv'],
+  // In an Open folder: a readable copy of the first sheet (read-only).
+  disk: { ext: 'csv', read: (ydoc) => exportCsv(ydoc) },
   initContent (ydoc) { initSheets(ydoc) },
   preview,
   thumbnail: (ydoc) => ({ grid: previewGrid(ydoc) }),

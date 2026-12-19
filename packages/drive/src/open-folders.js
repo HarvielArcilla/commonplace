@@ -1,0 +1,413 @@
+// Open folders (docs/MODEL.md, "Open and Sealed"): a space kept as real
+// files in a folder on this computer, for Finder, a terminal, Git and
+// agents.
+//
+//   - Code and other text files are the real files, edited from either
+//     side. An edit made outside commonplace is merged with everyone else's
+//     as edits by you: commonplace keeps the version it last wrote, and
+//     applies only the difference between that and what's on disk now.
+//   - Uploaded files are the real files; changing one on disk uploads a new
+//     version.
+//   - Documents and spreadsheets are readable copies (Markdown, CSV),
+//     read-only: they're edited in commonplace.
+//   - A new file on disk joins the space. A deleted one, or more than
+//     BULK changes at once, waits for you to say: share these changes, or
+//     keep the shared versions. A file deleted that way goes to the Trash.
+//   - Nothing starting with a dot (.git included) and no system clutter
+//     (.DS_Store and the like) is ever picked up.
+//
+// Only spaces whose sharer allows it can be Open (the space's `share`
+// entry), and My Drive and spaces you own always can. What's open where
+// is this computer's own setting.
+
+import fs from 'node:fs'
+import path from 'node:path'
+import crypto from 'node:crypto'
+import * as Y from 'yjs'
+import { diffChars } from 'diff'
+import { safeFileName } from './files.js'
+
+const SCAN_MS = 2000
+export const BULK = 20
+const IGNORE = /^(\..*|desktop\.ini|thumbs\.db|icon\r|.*~|.*\.tmp|.*\.swp)$/i
+const hash = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex')
+
+export class OpenFolders {
+  constructor (drive) {
+    this.drive = drive
+    this.file = path.join(drive.dataDir, 'open-folders.json')
+    try { this.state = JSON.parse(fs.readFileSync(this.file, 'utf8')) } catch { this.state = {} }
+    this.queue = Promise.resolve()
+  }
+
+  // One thing at a time (a scan, a write, a yes or no), whoever asks.
+  _serial (fn) {
+    const run = this.queue.then(fn, fn)
+    this.queue = run.catch(() => {})
+    return run
+  }
+
+  get me () { return this.drive.identity.userId }
+
+  start () {
+    this.timer = setInterval(() => this.syncAll().catch((err) => this.drive.emit('error', err)), SCAN_MS)
+    this.timer.unref?.()
+    return this.syncAll()
+  }
+
+  stop () { clearInterval(this.timer) }
+
+  _save () {
+    fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(this.state), { mode: 0o600 })
+    fs.renameSync(`${this.file}.tmp`, this.file)
+  }
+
+  // Whether this space may be Open on a computer: My Drive, spaces I own,
+  // and spaces whose sharer allows it.
+  allowed (spaceId) {
+    if (spaceId === this.drive.indexId) return true
+    // (Only shared folders: a file shared alone opens in commonplace.)
+    if (!this.drive.shared.isFolder(spaceId)) return false
+    const log = this.drive.engine.getDoc(spaceId)?.members
+    if (!log?.exists) return false
+    return log.owner === this.me || log.open === 'allowed'
+  }
+
+  list () {
+    return Object.entries(this.state).map(([spaceId, s]) => ({
+      spaceId,
+      root: s.root,
+      name: spaceId === this.drive.indexId ? 'My Drive' : this.drive.files.get(spaceId)?.title || 'Shared folder',
+      pending: s.pending ? { count: s.pending.length, deletions: s.pending.filter((c) => c.kind === 'delete').length, changes: s.pending } : null
+    }))
+  }
+
+  // Keeps a space as real files in `root` (an empty folder, or a new one).
+  open (spaceId, root) { return this._serial(() => this._open(spaceId, root)) }
+
+  async _open (spaceId, root) {
+    if (!this.allowed(spaceId)) throw new Error('Whoever shared this folder keeps it Sealed: it can only be opened in commonplace.')
+    if (!path.isAbsolute(root)) throw new Error('Choose a folder on this computer.')
+    for (const [id, s] of Object.entries(this.state)) {
+      if (id !== spaceId && (inside(root, s.root) || inside(s.root, root))) throw new Error('That folder is inside another Open folder, or holds one.')
+    }
+    fs.mkdirSync(root, { recursive: true })
+    if (fs.readdirSync(root).some((n) => !IGNORE.test(n)) && !this.state[spaceId]) throw new Error('Choose an empty folder: the files will be put there.')
+    this.state[spaceId] = { root, files: {}, pending: null }
+    this._save()
+    await this._sync(spaceId)
+    this.drive._changed()
+  }
+
+  // Stops keeping the space as files. The files stay where they are.
+  close (spaceId) {
+    delete this.state[spaceId]
+    this._save()
+    this.drive._changed()
+  }
+
+  // Changes waiting for a yes: 'share' applies them, 'keep' puts the
+  // shared versions back on disk.
+  resolve (spaceId, choice) { return this._serial(() => this._resolve(spaceId, choice)) }
+
+  async _resolve (spaceId, choice) {
+    const s = this.state[spaceId]
+    if (!s?.pending) return
+    const changes = s.pending
+    s.pending = null
+    if (choice === 'share') for (const c of changes) await this._apply(spaceId, s, c)
+    else {
+      // The shared versions go back on disk; new files on disk stay there,
+      // left out of the space.
+      for (const c of changes) {
+        if (c.docId) delete s.files[c.docId]
+        else (s.ignored ||= []).push(c.rel)
+      }
+    }
+    this._save()
+    await this._sync(spaceId)
+    this.drive._changed()
+  }
+
+  syncAll () {
+    return this._serial(async () => {
+      for (const spaceId of Object.keys(this.state)) {
+        // (Shared back to Sealed only: stop, and say so.)
+        if (!this.allowed(spaceId)) { this.close(spaceId); this.drive.emit('open-closed', spaceId); continue }
+        await this._sync(spaceId)
+      }
+    })
+  }
+
+  sync (spaceId) { return this._serial(() => this._sync(spaceId)) }
+
+  // One round: what changed on disk comes in, then what changed in
+  // commonplace goes out.
+  async _sync (spaceId) {
+    const s = this.state[spaceId]
+    if (!s || !fs.existsSync(s.root)) return
+    if (!s.pending) {
+      const changes = this._scan(spaceId, s)
+      if (changes.length > BULK || changes.some((c) => c.kind === 'delete')) {
+        s.pending = changes
+        this._save()
+        this.drive.emit('open-pending', spaceId, changes)
+        this.drive._changed()
+      } else {
+        for (const c of changes) await this._apply(spaceId, s, c)
+      }
+    }
+    await this._writeOut(spaceId, s)
+    this._save()
+  }
+
+  // What's on disk that differs from what was last written.
+  _scan (spaceId, s) {
+    const changes = []
+    const known = new Map(Object.entries(s.files).map(([docId, f]) => [f.rel, docId]))
+    for (const [docId, f] of Object.entries(s.files)) {
+      const file = path.join(s.root, f.rel)
+      let st
+      try { st = fs.statSync(file) } catch { changes.push({ kind: 'delete', docId, rel: f.rel }); continue }
+      if (st.mtimeMs === f.mtime && st.size === f.size) continue
+      const bytes = fs.readFileSync(file)
+      if (hash(bytes) === f.hash) { f.mtime = st.mtimeMs; f.size = st.size; continue }
+      if (!f.readOnly) { changes.push({ kind: 'edit', docId, rel: f.rel }); continue }
+      // A copy that can't go back in (a document as Markdown) was changed
+      // anyway: the change becomes a file of its own, never lost, and the
+      // copy is written again.
+      const dir = path.dirname(file)
+      const ext = path.extname(f.rel)
+      const name = this._unique(dir, `${path.basename(f.rel, ext)} (edited)${ext}`, new Set(fs.readdirSync(dir).map((n) => path.join(dir, n).toLowerCase())))
+      fs.renameSync(file, path.join(dir, name))
+      fs.chmodSync(path.join(dir, name), 0o644)
+      delete s.files[docId]
+    }
+    const ignored = new Set(s.ignored || [])
+    for (const rel of walk(s.root)) if (!known.has(rel) && !ignored.has(rel)) changes.push({ kind: 'new', rel })
+    return changes
+  }
+
+  async _apply (spaceId, s, c) {
+    const file = path.join(s.root, c.rel)
+    if (c.kind === 'delete') {
+      if (this.drive.files.has(c.docId)) this.drive.trash(c.docId)
+      delete s.files[c.docId]
+      return
+    }
+    if (c.kind === 'new') {
+      let st
+      try { st = fs.statSync(file) } catch { return }
+      if (!st.isFile()) return
+      const folderId = await this._folderFor(spaceId, path.dirname(c.rel))
+      const bytes = fs.readFileSync(file)
+      const app = this._textApp()
+      const text = app && bytes.length <= (app.maxBytes || 8 * 1024 * 1024) && app.accepts(bytes)
+      const docId = text
+        ? await this.drive.createFromText(app.type, path.basename(file), app.decode(bytes), { folderId })
+        : await this.drive.upload(file, { folderId })
+      s.files[docId] = { rel: c.rel, hash: hash(bytes), mtime: st.mtimeMs, size: st.size }
+      if (text) this._saveBase(docId)
+      return
+    }
+    // An edit.
+    const entry = this.drive.files.get(c.docId)
+    if (!entry) return
+    const bytes = fs.readFileSync(file)
+    const st = fs.statSync(file)
+    if (entry.type === 'file') {
+      await this.drive.uploadVersion(c.docId, file)
+    } else {
+      const disk = this.drive.appsByType.get(entry.type)?.disk
+      const app = this.drive.appsByType.get(entry.type)
+      if (disk?.editable) this._merge(c.docId, disk, app.decode ? app.decode(bytes) : bytes.toString('utf8'))
+    }
+    Object.assign(s.files[c.docId], { hash: hash(bytes), mtime: st.mtimeMs, size: st.size })
+  }
+
+  // An outside edit, as edits by you on top of the version commonplace last
+  // wrote, so they merge with whatever others did meanwhile (the version on
+  // disk wins nowhere it didn't change).
+  _merge (docId, disk, next) {
+    const doc = this.drive.getDoc(docId)
+    if (!doc) return
+    const baseState = this.drive.store.readBinary(docId, 'disk-base')
+    const base = new Y.Doc()
+    if (baseState) Y.applyUpdate(base, baseState)
+    else Y.applyUpdate(base, Y.encodeStateAsUpdate(doc.ydoc))
+    const sv = Y.encodeStateVector(base)
+    const text = base.getText(disk.text)
+    let at = 0
+    base.transact(() => {
+      for (const part of diffChars(text.toString(), next)) {
+        if (part.added) { text.insert(at, part.value); at += part.value.length } else if (part.removed) text.delete(at, part.value.length)
+        else at += part.value.length
+      }
+    })
+    Y.applyUpdate(doc.ydoc, Y.encodeStateAsUpdate(base, sv), 'local')
+  }
+
+  _saveBase (docId) {
+    const doc = this.drive.getDoc(docId)
+    if (doc) this.drive.store.writeBinary(docId, 'disk-base', Y.encodeStateAsUpdate(doc.ydoc))
+  }
+
+  // What's in commonplace and differs from disk, written out.
+  async _writeOut (spaceId, s) {
+    const want = this._tree(spaceId)
+    // (What's waiting for a yes stays as it is on disk until then.)
+    for (const c of s.pending || []) if (c.docId) want.delete(c.docId)
+    const taken = new Set()
+    for (const [docId, f] of Object.entries(s.files)) if (want.has(docId)) taken.add(f.rel.toLowerCase())
+    for (const [docId, { entry, dir }] of want) {
+      const f = s.files[docId]
+      const app = this.drive.appsByType.get(entry.type)
+      let bytes = null
+      let name = null
+      let readOnly = false
+      if (entry.type === 'file') {
+        const st = this.drive.uploads.status(docId)
+        if (!st.ready) continue
+        name = st.name
+      } else if (app?.disk) {
+        const doc = this.drive.getDoc(docId)
+        if (!doc) continue
+        const text = app.disk.read(doc.ydoc)
+        bytes = Buffer.from(text, 'utf8')
+        readOnly = !app.disk.editable
+        name = app.disk.editable ? entry.title || 'untitled.txt' : `${entry.title || 'Untitled'}.${app.disk.ext}`
+      } else continue
+      // Where it goes: its folder, under its name, or "name (2)" if another
+      // file here has that name. Renamed or moved in commonplace: moved on disk.
+      const wanted = safeFileName(name)
+      let rel = f?.rel
+      if (!rel || !sameName(rel, dir, wanted)) {
+        if (f) taken.delete(f.rel.toLowerCase())
+        const newRel = path.join(dir, this._unique(dir, wanted, taken))
+        if (rel && fs.existsSync(path.join(s.root, rel))) {
+          fs.mkdirSync(path.dirname(path.join(s.root, newRel)), { recursive: true })
+          fs.renameSync(path.join(s.root, rel), path.join(s.root, newRel))
+          f.rel = newRel
+        }
+        rel = newRel
+        taken.add(rel.toLowerCase())
+      }
+      const file = path.join(s.root, rel)
+      if (entry.type === 'file') {
+        const st = this.drive.uploads.status(docId)
+        const version = `${st.at}|${st.size}`
+        if (f?.version === version && fs.existsSync(file)) { if (f.rel !== rel) f.rel = rel; continue }
+        fs.mkdirSync(path.dirname(file), { recursive: true })
+        await this.drive.uploads.saveTo(docId, file)
+        const stat = fs.statSync(file)
+        s.files[docId] = { rel, hash: hash(fs.readFileSync(file)), mtime: stat.mtimeMs, size: stat.size, version }
+        continue
+      }
+      const h = hash(bytes)
+      if (f?.hash === h && f.rel === rel && fs.existsSync(file)) continue
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      if (fs.existsSync(file)) fs.chmodSync(file, 0o644)
+      fs.writeFileSync(`${file}.tmp`, bytes)
+      fs.renameSync(`${file}.tmp`, file)
+      if (readOnly) fs.chmodSync(file, 0o444)
+      const stat = fs.statSync(file)
+      s.files[docId] = { rel, hash: h, mtime: stat.mtimeMs, size: stat.size, readOnly: readOnly || undefined }
+      if (!readOnly) this._saveBase(docId)
+    }
+    // Gone from the space (moved away, deleted in commonplace): gone from disk.
+    const waiting = new Set((s.pending || []).map((c) => c.docId).filter(Boolean))
+    for (const [docId, f] of Object.entries(s.files)) {
+      if (want.has(docId) || waiting.has(docId)) continue
+      const file = path.join(s.root, f.rel)
+      try {
+        const bytes = fs.readFileSync(file)
+        if (hash(bytes) === f.hash) fs.rmSync(file, { force: true }) // (changed on disk since: left there)
+      } catch {}
+      delete s.files[docId]
+    }
+  }
+
+  _unique (dir, name, taken) {
+    const ext = path.extname(name)
+    const stem = name.slice(0, name.length - ext.length)
+    for (let i = 1; ; i++) {
+      const candidate = i === 1 ? name : `${stem} (${i})${ext}`
+      if (!taken.has(path.join(dir, candidate).toLowerCase())) return candidate
+    }
+  }
+
+  // docId -> { entry, dir }: the files of a space and the folder each sits
+  // in (My Drive's own folders; shared folders inside a shared folder).
+  _tree (spaceId) {
+    const out = new Map()
+    const { files, shared, folders, indexId } = this.drive
+    const myDir = (folderId) => {
+      const names = []
+      const seen = new Set()
+      for (let id = folderId; id && folders.has(id) && !seen.has(id); id = folders.get(id).parentId) { seen.add(id); names.unshift(safeFileName(folders.get(id).name)) }
+      return names.join(path.sep)
+    }
+    const walkSpace = (id, dir, depth) => {
+      if (depth > 8) return
+      for (const e of files.values()) {
+        if (e.trashedAt || e.type === 'folder' || e.type === 'share' || e.type === 'server') continue
+        const mine = id === indexId && (e.space === indexId || shared.isShare(e.space))
+        if (e.space === id || mine) out.set(e.docId, { entry: e, dir: id === indexId ? myDir(e.folderId) : dir })
+      }
+      for (const e of files.values()) {
+        if (e.type === 'folder' && !e.trashedAt && shared.spaceOf(e.docId) === id) walkSpace(e.docId, path.join(dir, safeFileName(e.title || 'Shared folder')), depth + 1)
+      }
+    }
+    walkSpace(spaceId, '', 0)
+    return out
+  }
+
+  // Where a new file in `dir` goes: the folder with that name (one of mine
+  // in My Drive, a shared folder inside a shared one), made if it's new.
+  async _folderFor (spaceId, dir) {
+    if (!dir || dir === '.') return spaceId === this.drive.indexId ? null : spaceId
+    const parts = dir.split(path.sep)
+    if (spaceId === this.drive.indexId) {
+      let parent = null
+      for (const name of parts) {
+        const f = [...this.drive.folders.values()].find((x) => (x.parentId || null) === parent && safeFileName(x.name) === name)
+        parent = f ? f.id : this.drive.createFolder(name, parent)
+      }
+      return parent
+    }
+    let at = spaceId
+    for (const name of parts) {
+      const f = [...this.drive.files.values()].find((e) => e.type === 'folder' && !e.trashedAt && this.drive.shared.spaceOf(e.docId) === at && safeFileName(e.title || '') === name)
+      at = f ? f.docId : await this.drive.createSharedFolder(name, at)
+    }
+    return at
+  }
+
+  // The app new text files on disk become (commonCode), if there is one.
+  _textApp () { return [...this.drive.appsByType.values()].find((a) => a.disk?.editable && a.fromText && a.accepts) || null }
+}
+
+// Is rel in dir, named `name` or "name (n)"?
+function sameName (rel, dir, name) {
+  if (path.dirname(rel) !== (dir || '.')) return false
+  const ext = path.extname(name)
+  const stem = name.slice(0, name.length - ext.length)
+  const base = path.basename(rel)
+  return base === name || new RegExp(`^${stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\(\\d+\\)${ext.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`).test(base)
+}
+
+const inside = (a, b) => { const rel = path.relative(b, a); return !rel.startsWith('..') && !path.isAbsolute(rel) }
+
+// Every file under root, as paths relative to it, skipping dotfiles and
+// system clutter (and anything inside a skipped folder).
+function walk (root, dir = '', out = []) {
+  let names
+  try { names = fs.readdirSync(path.join(root, dir), { withFileTypes: true }) } catch { return out }
+  for (const d of names) {
+    if (IGNORE.test(d.name)) continue
+    const rel = path.join(dir, d.name)
+    if (d.isDirectory()) walk(root, rel, out)
+    else if (d.isFile()) out.push(rel)
+  }
+  return out
+}

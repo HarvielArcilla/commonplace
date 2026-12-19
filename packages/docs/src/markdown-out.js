@@ -1,0 +1,78 @@
+// A document as Markdown, read straight from its Y.XmlFragment (no editor
+// needed): for the readable copy an Open folder keeps on disk. Headings,
+// paragraphs, lists (with tasks), quotes, code, tables, rules, links,
+// bold, italic, strikethrough and inline code.
+
+import * as Y from 'yjs'
+
+export function toMarkdown (fragment) {
+  return blocks(fragment.toArray(), '').replace(/\n{3,}/g, '\n\n').trim() + '\n'
+}
+
+function blocks (nodes, indent) {
+  return nodes.map((n) => block(n, indent)).filter((s) => s !== null).join('\n\n')
+}
+
+function block (n, indent) {
+  if (!(n instanceof Y.XmlElement)) return null
+  const a = n.getAttributes()
+  switch (n.nodeName) {
+    case 'paragraph': return indent + inline(n)
+    case 'heading': return `${indent}${'#'.repeat(Math.min(6, Number(a.level) || 1))} ${inline(n)}`
+    case 'blockquote': return blocks(n.toArray(), '').split('\n').map((l) => `${indent}> ${l}`.trimEnd()).join('\n')
+    case 'codeBlock': return `${indent}\`\`\`${a.language || ''}\n${text(n)}\n${indent}\`\`\``
+    case 'horizontalRule': return `${indent}---`
+    case 'bulletList':
+    case 'orderedList':
+    case 'taskList':
+      return n.toArray().map((item, i) => {
+        const mark = n.nodeName === 'orderedList' ? `${(Number(a.start) || 1) + i}.` : '-'
+        const task = item.nodeName === 'taskItem' ? (item.getAttribute('checked') ? '[x] ' : '[ ] ') : ''
+        const [first, ...rest] = item.toArray()
+        const head = first ? block(first, '') ?? '' : ''
+        const pad = ' '.repeat(mark.length + 1)
+        const more = rest.map((c) => block(c, indent + pad)).filter((s) => s !== null)
+        return [`${indent}${mark} ${task}${head}`, ...more].join('\n')
+      }).join('\n')
+    case 'table': {
+      const rows = n.toArray().map((r) => r.toArray().map((c) => c.toArray().map((p) => inline(p)).join(' ').replace(/\|/g, '\\|')))
+      if (!rows.length) return null
+      const width = Math.max(...rows.map((r) => r.length))
+      const line = (r) => `${indent}| ${Array.from({ length: width }, (_, i) => r[i] || '').join(' | ')} |`
+      return [line(rows[0]), `${indent}|${' --- |'.repeat(width)}`, ...rows.slice(1).map(line)].join('\n')
+    }
+    case 'image': return `${indent}![${a.alt || ''}](${String(a.src || '').startsWith('data:') ? 'image' : a.src || ''})`
+    case 'blockMath': return `${indent}$$\n${a.latex || ''}\n$$`
+    case 'pageBreak':
+    case 'tableOfContents':
+      return null
+    default: return n.length ? blocks(n.toArray(), indent) : null
+  }
+}
+
+const text = (n) => n.toArray().map((c) => (c instanceof Y.XmlText ? c.toString().replace(/<[^>]*>/g, '') : c instanceof Y.XmlElement ? text(c) : '')).join('')
+
+function inline (n) {
+  let out = ''
+  for (const c of n.toArray()) {
+    if (c instanceof Y.XmlText) {
+      for (const d of c.toDelta()) {
+        if (typeof d.insert !== 'string') continue
+        const at = d.attributes || {}
+        let s = d.insert.replace(/([*_`[\]\\])/g, '\\$1')
+        if (at.code) s = `\`${d.insert}\``
+        if (at.bold) s = `**${s}**`
+        if (at.italic) s = `*${s}*`
+        if (at.strike) s = `~~${s}~~`
+        if (at.link?.href) s = `[${s}](${at.link.href})`
+        out += s
+      }
+    } else if (c instanceof Y.XmlElement) {
+      if (c.nodeName === 'hardBreak') out += '  \n'
+      else if (c.nodeName === 'inlineMath') out += `$${c.getAttribute('latex') || ''}$`
+      else if (c.nodeName === 'chip') out += c.getAttribute('label') || ''
+      else out += inline(c)
+    }
+  }
+  return out
+}

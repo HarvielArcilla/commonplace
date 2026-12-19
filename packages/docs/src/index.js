@@ -7,6 +7,7 @@
 //   markdown - flowing text, Notion-like, round-trips with .md files
 //   paged    - real pages with page setup, round-trips with .docx files
 
+import { toMarkdown } from './markdown-out.js'
 import * as Y from 'yjs'
 import { DEFAULT_PAGE } from './page.js'
 import { reviewCounts } from './comments.js'
@@ -91,6 +92,10 @@ function resolve (ydoc, rec, choice) {
   if (clones.length) frag.insert(at, clones)
 }
 
+// In an Open folder, a document is a readable Markdown copy (read-only:
+// edits happen in commonplace).
+const DISK = { ext: 'md', read: (ydoc) => toMarkdown(ydoc.getXmlFragment(CONTENT_FIELD)) }
+
 export const markdownApp = {
   type: 'markdown',
   kind: 'markdown',
@@ -105,6 +110,7 @@ export const markdownApp = {
   snapshotBlock,
   review: reviewCounts,
   templates: markdownTemplates,
+  disk: DISK,
   // What restoring an old version puts back (the title always comes back).
   history: { roots: [{ name: CONTENT_FIELD, type: 'xml' }] }
 }
@@ -126,6 +132,7 @@ export const pagedApp = {
   snapshotBlock,
   review: reviewCounts,
   templates: pagedTemplates,
+  disk: DISK,
   history: { roots: [{ name: CONTENT_FIELD, type: 'xml' }, { name: 'page', type: 'map' }] }
 }
 

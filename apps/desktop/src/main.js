@@ -577,6 +577,18 @@ function registerIpc () {
     if (!bytes || !looksLikeText(bytes)) throw new Error('This isn’t a text file.')
     return drive.createFromText('code', st.name, decodeText(bytes), { folderId: drive.describe(docId).folderId })
   })
+  // Open folders: a shared folder (or My Drive: null) as real files.
+  ipcMain.handle('open:list', () => drive.listOpenFolders())
+  ipcMain.handle('open:start', async (_e, spaceId) => {
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: 'Keep as files in…', buttonLabel: 'Keep files here', properties: ['openDirectory', 'createDirectory'] })
+    if (canceled || !filePaths[0]) return null
+    await drive.openFolder(spaceId, filePaths[0])
+    return filePaths[0]
+  })
+  ipcMain.handle('open:stop', (_e, spaceId) => drive.closeOpenFolder(spaceId))
+  ipcMain.handle('open:reveal', (_e, spaceId) => { const s = drive.listOpenFolders().find((x) => x.spaceId === (spaceId || null)); if (s) shell.openPath(s.root) })
+  ipcMain.handle('open:resolve', (_e, spaceId, choice) => drive.resolveOpenFolder(spaceId, choice === 'share' ? 'share' : 'keep'))
+  ipcMain.handle('open:allow', (_e, spaceId, allowed) => drive.setFolderOpen(spaceId, Boolean(allowed)))
   ipcMain.handle('storage:usage', () => drive.storageUsage())
   ipcMain.handle('network:get', () => drive.networkInfo())
   ipcMain.handle('relay:local', () => relayState())
@@ -730,6 +742,7 @@ async function startDrive () {
   // Another of my computers removed this one (protection on): say so, and
   // let the person choose; never wipe on someone else's word.
   drive.on('removed', () => send('drive:removed'))
+  drive.on('open-pending', (spaceId, changes) => send('open:pending', spaceId === drive.indexId ? null : spaceId, changes.length, changes.filter((c) => c.kind === 'delete').length))
   drive.on('changed', () => send('drive:changed', drive.list(), drive.me(), drive.listFolders(), drive.activity.unread()))
   // Mentions, replies and comments on my files: a notification, unless I'm
   // looking at that very file.
