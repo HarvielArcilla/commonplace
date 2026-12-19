@@ -1,0 +1,374 @@
+// Calls and screen sharing, from any file or shared folder.
+//
+// Media goes straight between computers (WebRTC, encrypted end to end).
+// Setting a call up takes a few small messages, which go through the
+// file's own sealed connections (engine.signal), so only people with
+// access to the file can join, and each side knows who the other is.
+// Everyone in a call connects to everyone else: right for a handful of
+// people. (Larger calls, through a Server computer, come later.)
+//
+// Messages (data of a signal):
+//   { t: 'join', title }   I'm in this call (to everyone; again every 10 s)
+//   { t: 'here', title }   so am I (to someone who just joined)
+//   { t: 'leave' }
+//   { t: 'desc', desc }    an offer or answer      (to one computer)
+//   { t: 'ice', cand }     a network address       (to one computer)
+//   { t: 'screen', id }    the stream with this id is my screen (or null)
+
+import { el, toast } from './ui.js'
+import { cp } from './state.js'
+
+const BEAT_MS = 10e3
+const GONE_MS = 30e3
+
+let config = null
+let invitedTo = null // the call the last "started a call" note was about
+let call = null // the call I'm in: { docId, title, local, screen, peers, beat, dock, ... }
+const rooms = new Map() // docId -> Map(key -> { from, title, at }): calls going on that I'm not in
+const listeners = new Set()
+
+const keyOf = (from) => `${from.userId}:${from.deviceId || ''}`
+
+// Whether a call is going on in this file or folder: { people, title } or null.
+export function callIn (docId) {
+  if (call?.docId === docId) return { people: call.peers.size + 1, title: call.title, mine: true }
+  const room = rooms.get(docId)
+  if (!room?.size) return null
+  const [first] = room.values()
+  return { people: room.size, title: first.title, mine: false, names: [...room.values()].map((r) => r.from.name) }
+}
+
+// What a Call button says for this file or folder.
+export function callLabel (docId) {
+  const c = callIn(docId)
+  return !c ? 'Call' : c.mine ? 'In call' : `Join call (${c.people})`
+}
+
+// A Call button for a shared folder's bar, kept up to date.
+export function callButton (docId, title) {
+  const b = el('button', { type: 'button', class: 'btn btn-quiet crumb-chat crumb-call', onclick: () => (callIn(docId)?.mine ? call.dock?.querySelector('button')?.focus() : joinCall(docId, title)) }, callLabel(docId))
+  const off = onCallsChanged(() => { if (!b.isConnected) return off(); b.textContent = callLabel(docId); b.setAttribute('aria-pressed', String(Boolean(callIn(docId)?.mine))) })
+  return b
+}
+
+export const onCallsChanged = (fn) => { listeners.add(fn); return () => listeners.delete(fn) }
+const changed = () => { for (const fn of listeners) { try { fn() } catch {} } }
+
+// ---- joining and leaving ------------------------------------------------------------
+
+export async function joinCall (docId, title) {
+  if (call?.docId === docId) return
+  if (call) await leaveCall()
+  config ||= await cp.callConfig()
+  let local
+  try {
+    local = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false })
+  } catch {
+    local = new MediaStream()
+    toast('No microphone: you can listen and watch, and share your screen.')
+  }
+  call = { docId, title, local, camera: null, screen: null, peers: new Map(), muted: false }
+  call.beat = setInterval(() => send({ t: 'join', title }), BEAT_MS)
+  send({ t: 'join', title })
+  rooms.delete(docId)
+  if (invitedTo === docId) { try { document.querySelector('#toast')?.hidePopover() } catch {} invitedTo = null }
+  showDock()
+  changed()
+}
+
+export async function leaveCall () {
+  if (!call) return
+  const c = call
+  call = null
+  clearInterval(c.beat)
+  cp.callSignal(c.docId, { t: 'leave' }).catch(() => {})
+  for (const p of c.peers.values()) p.pc.close()
+  for (const s of [c.local, c.camera, c.screen]) for (const t of s?.getTracks() || []) t.stop()
+  c.dock?.remove()
+  c.voicesBox?.remove()
+  changed()
+}
+
+// (Plain JSON only: browser objects can't cross to the app.)
+function send (data, to = null) {
+  if (!call) return
+  cp.callSignal(call.docId, data, to).catch((err) => console.warn('call:', err?.message || err))
+}
+
+// ---- signals ------------------------------------------------------------------------
+
+cp.onCallSignal?.((docId, from, data) => {
+  if (!data || typeof data !== 'object') return
+  const key = keyOf(from)
+  const to = { userId: from.userId, deviceId: from.deviceId }
+  if (!call || call.docId !== docId) {
+    // Someone else's call: remember it, and say so when it starts.
+    if (data.t === 'join' || data.t === 'here') {
+      let room = rooms.get(docId)
+      const fresh = !room?.size
+      if (!room) rooms.set(docId, (room = new Map()))
+      const known = room.has(key)
+      room.set(key, { from, title: String(data.title || '').slice(0, 120), at: Date.now() })
+      if (fresh && !known && data.t === 'join') invite(docId, from, data.title)
+      changed()
+    } else if (data.t === 'leave') { rooms.get(docId)?.delete(key); changed() }
+    return
+  }
+  if (data.t === 'join' || data.t === 'here') {
+    const isNew = !call.peers.has(key)
+    const p = peer(from)
+    p.seen = Date.now()
+    if (data.t === 'join' && isNew) send({ t: 'here', title: call.title }, to)
+    if (isNew) renderDock()
+    return
+  }
+  if (data.t === 'leave') return dropPeer(key)
+  const p = call.peers.get(key) || peer(from)
+  if (data.t === 'desc') onDescription(p, data.desc)
+  else if (data.t === 'ice') onCandidate(p, data.cand)
+  else if (data.t === 'screen') { p.screenId = typeof data.id === 'string' ? data.id : null; renderDock() }
+})
+
+function invite (docId, from, title) {
+  invitedTo = docId
+  toast(`${from.name} started a call${title ? ` in ${title}` : ''}`, { label: 'Join', run: () => joinCall(docId, title) }, { timeout: 20000 })
+}
+
+// Forget calls nobody has said anything about for a while.
+setInterval(() => {
+  const now = Date.now()
+  let any = false
+  for (const room of rooms.values()) for (const [k, r] of room) if (now - r.at > GONE_MS) { room.delete(k); any = true }
+  if (call) for (const [k, p] of call.peers) if (now - p.seen > GONE_MS) { dropPeer(k); any = true }
+  if (any) changed()
+}, BEAT_MS)
+
+// ---- one connection per person in the call -----------------------------------------
+
+function peer (from) {
+  const key = keyOf(from)
+  let p = call.peers.get(key)
+  if (p) return p
+  const me = keyOf(config.me)
+  const to = { userId: from.userId, deviceId: from.deviceId }
+  const pc = new RTCPeerConnection({ iceServers: config.iceServers })
+  // "Perfect negotiation": either side may offer; when both do at once,
+  // the polite one gives way. The first offer is always the impolite
+  // one's: two first offers crossing leave the connection without the
+  // addresses it needs.
+  p = { key, from, pc, polite: me < key, makingOffer: false, ignoreOffer: false, streams: new Map(), screenId: null, seen: Date.now(), senders: new Map(), early: [] }
+  call.peers.set(key, p)
+  for (const s of [call.local, call.camera, call.screen]) if (s) addStream(p, s)
+  pc.onnegotiationneeded = async () => {
+    if (p.polite && !pc.remoteDescription) return
+    try {
+      p.makingOffer = true
+      await pc.setLocalDescription()
+      send({ t: 'desc', desc: pc.localDescription.toJSON() }, to)
+    } catch {} finally { p.makingOffer = false }
+  }
+  pc.onicecandidate = ({ candidate }) => { if (candidate) send({ t: 'ice', cand: candidate.toJSON() }, to) }
+  pc.ontrack = ({ track, streams }) => {
+    const stream = streams[0] || new MediaStream([track])
+    p.streams.set(stream.id, stream)
+    track.onended = () => renderDock()
+    stream.onremovetrack = () => { if (!stream.getTracks().length) p.streams.delete(stream.id); renderDock() }
+    renderDock()
+  }
+  pc.onconnectionstatechange = () => {
+    if (pc.connectionState === 'failed') pc.restartIce()
+    renderDock()
+  }
+  if (call.screen) send({ t: 'screen', id: call.screen.id }, to)
+  changed()
+  return p
+}
+
+async function onDescription (p, desc) {
+  const { pc } = p
+  const to = { userId: p.from.userId, deviceId: p.from.deviceId }
+  try {
+    const collision = desc.type === 'offer' && (p.makingOffer || pc.signalingState !== 'stable')
+    p.ignoreOffer = !p.polite && collision
+    if (p.ignoreOffer) return
+    await pc.setRemoteDescription(desc)
+    // (Addresses that came before the description they belong to.)
+    for (const cand of p.early.splice(0)) await pc.addIceCandidate(cand).catch(() => {})
+    if (desc.type === 'offer') {
+      await pc.setLocalDescription()
+      send({ t: 'desc', desc: pc.localDescription.toJSON() }, to)
+    }
+  } catch (err) { console.warn('call:', err?.message || err) }
+}
+
+async function onCandidate (p, cand) {
+  if (!cand) return
+  if (!p.pc.remoteDescription) { p.early.push(cand); return }
+  try { await p.pc.addIceCandidate(cand) } catch (err) { if (!p.ignoreOffer) console.warn('call:', err?.message || err) }
+}
+
+function dropPeer (key) {
+  const p = call?.peers.get(key)
+  if (!p) return
+  p.pc.close()
+  call.peers.delete(key)
+  renderDock()
+  changed()
+}
+
+function addStream (p, stream) {
+  for (const track of stream.getTracks()) {
+    if (p.senders.has(track.id)) continue
+    p.senders.set(track.id, p.pc.addTrack(track, stream))
+  }
+}
+
+function removeStream (stream) {
+  for (const p of call.peers.values()) {
+    for (const track of stream.getTracks()) {
+      const sender = p.senders.get(track.id)
+      if (sender) { try { p.pc.removeTrack(sender) } catch {} p.senders.delete(track.id) }
+    }
+  }
+}
+
+// ---- microphone, camera, screen -----------------------------------------------------
+
+function toggleMute () {
+  call.muted = !call.muted
+  for (const t of call.local.getAudioTracks()) t.enabled = !call.muted
+  renderDock()
+}
+
+async function toggleCamera () {
+  if (call.camera) {
+    removeStream(call.camera)
+    for (const t of call.camera.getTracks()) t.stop()
+    call.camera = null
+  } else {
+    try { call.camera = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 360 } }) } catch { toast('No camera available.'); return }
+    for (const p of call.peers.values()) addStream(p, call.camera)
+  }
+  renderDock()
+}
+
+async function toggleScreen () {
+  if (call.screen) return stopScreen()
+  const id = await pickScreen()
+  if (!id || !call) return
+  await cp.pickScreen(id)
+  try {
+    call.screen = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false })
+  } catch { toast('Couldn’t share that screen.'); return }
+  call.screen.getVideoTracks()[0].onended = () => stopScreen()
+  for (const p of call.peers.values()) addStream(p, call.screen)
+  send({ t: 'screen', id: call.screen.id })
+  renderDock()
+}
+
+function stopScreen () {
+  if (!call?.screen) return
+  removeStream(call.screen)
+  for (const t of call.screen.getTracks()) t.stop()
+  call.screen = null
+  send({ t: 'screen', id: null })
+  renderDock()
+}
+
+// Which screen or window to share: the system's own list, as pictures.
+async function pickScreen () {
+  const sources = await cp.screens().catch(() => [])
+  if (!sources.length) { toast('There’s nothing to share on this computer.'); return null }
+  return new Promise((resolve) => {
+    const d = el('dialog', { class: 'dialog screen-picker', 'aria-label': 'Share your screen' })
+    const done = (id) => { d.close(); d.remove(); resolve(id) }
+    d.append(
+      el('h2', {}, 'Share your screen'),
+      el('p', { class: 'fineprint-plain' }, 'Everyone in the call sees what you pick until you stop.'),
+      el('div', { class: 'screen-grid' }, ...sources.map((s) => el('button', { type: 'button', class: 'screen-option', onclick: () => done(s.id) },
+        el('img', { src: s.thumb, alt: '' }), el('span', {}, s.name)))),
+      el('div', { class: 'dialog-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => done(null) }, 'Cancel')))
+    d.addEventListener('cancel', () => done(null))
+    document.body.append(d)
+    d.showModal()
+  })
+}
+
+// ---- the call, on screen ------------------------------------------------------------
+
+function showDock () {
+  call.dock = el('section', { class: 'call-dock', 'aria-label': `Call in ${call.title}` })
+  call.voicesBox = el('div', { hidden: '' })
+  document.body.append(call.dock, call.voicesBox)
+  renderDock()
+}
+
+const live = (s) => s.getVideoTracks().some((t) => t.readyState === 'live')
+
+// One person (their camera, or their initial), or a shared screen. Sound
+// plays separately (voices), so tiles are always silent.
+function tile (stream, label, { screen = false } = {}) {
+  const hasVideo = stream && live(stream)
+  let video = null
+  if (hasVideo) {
+    video = el('video', { autoplay: '', playsinline: '' })
+    video.srcObject = stream
+    video.muted = true
+  }
+  return el('figure', { class: `call-tile${screen ? ' call-screen' : ''}${hasVideo ? '' : ' call-voice'}` },
+    video,
+    hasVideo ? null : el('span', { class: 'call-initial', 'aria-hidden': 'true' }, (label || '?').trim()[0]?.toUpperCase() || '?'),
+    el('figcaption', {}, label))
+}
+
+// The others' voices: one hidden player per stream with sound, kept across
+// redraws so nobody cuts out.
+function voices () {
+  const want = new Map()
+  for (const p of call.peers.values()) for (const s of p.streams.values()) if (s.id !== p.screenId && s.getAudioTracks().length) want.set(s.id, s)
+  call.voices ||= new Map()
+  for (const [id, a] of call.voices) if (!want.has(id)) { a.srcObject = null; a.remove(); call.voices.delete(id) }
+  for (const [id, s] of want) {
+    if (call.voices.has(id)) continue
+    const a = el('audio', { autoplay: '' })
+    a.srcObject = s
+    call.voicesBox.append(a)
+    call.voices.set(id, a)
+  }
+}
+
+function renderDock () {
+  if (!call?.dock) return
+  const tiles = []
+  const screens = []
+  for (const p of call.peers.values()) {
+    const name = p.from.name || 'Someone'
+    if (p.pc.connectionState !== 'connected' && !p.streams.size) {
+      tiles.push(el('figure', { class: 'call-tile call-voice call-waiting' }, el('span', { class: 'call-initial' }, name[0].toUpperCase()), el('figcaption', {}, `${name} · connecting`)))
+      continue
+    }
+    const streams = [...p.streams.values()]
+    tiles.push(tile(streams.find((s) => s.id !== p.screenId && live(s)), name))
+    const screen = streams.find((s) => s.id === p.screenId)
+    if (screen) screens.push(tile(screen, `${name}’s screen`, { screen: true }))
+  }
+  tiles.push(tile(call.camera, call.muted ? 'You (muted)' : 'You'))
+  if (call.screen) screens.push(tile(call.screen, 'Your screen', { screen: true }))
+  voices()
+  const button = (label, pressed, onclick, extra = '') => el('button', { type: 'button', class: `btn ${extra}`, 'aria-pressed': pressed == null ? null : String(pressed), onclick }, label)
+  call.dock.classList.toggle('call-large', Boolean(call.large))
+  call.dock.replaceChildren(
+    el('header', { class: 'call-head' },
+      el('strong', {}, call.title),
+      el('span', { class: 'call-count' }, call.peers.size ? `${call.peers.size + 1} people` : 'Waiting for others'),
+      el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': call.large ? 'Make the call smaller' : 'Make the call larger', onclick: () => { call.large = !call.large; renderDock() } }, call.large ? '⤡' : '⤢')),
+    screens.length ? el('div', { class: 'call-stage' }, ...screens) : null,
+    el('div', { class: `call-tiles${screens.length ? ' call-strip' : ''}` }, ...tiles),
+    el('div', { class: 'call-controls' },
+      button(call.muted ? 'Unmute' : 'Mute', call.muted, toggleMute),
+      button(call.camera ? 'Stop camera' : 'Camera', Boolean(call.camera), toggleCamera),
+      button(call.screen ? 'Stop sharing' : 'Share screen', Boolean(call.screen), toggleScreen),
+      button('Leave', null, leaveCall, 'btn-danger-solid')))
+}
+
+window.addEventListener('beforeunload', () => { if (call) cp.callSignal(call.docId, { t: 'leave' }) })

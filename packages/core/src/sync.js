@@ -38,6 +38,7 @@ import { Spaces } from './spaces.js'
 import { META } from './container.js'
 import { isHex64 } from './ids.js'
 
+const MAX_SIGNAL = 64 * 1024 // a call message (an offer with its network addresses fits easily)
 const EMPTY_UPDATE_BYTES = 2
 
 class Connection {
@@ -338,6 +339,25 @@ export class SyncEngine extends EventEmitter {
     Y.applyUpdate(doc.ydoc, update, origin)
   }
 
+  // Calls: a small message to everyone in this file who's here now (to:
+  // null), or to one of their computers (to: { userId, deviceId }), sealed
+  // like everything else. Only people with access get it; it isn't kept.
+  signal (docId, data, to = null) {
+    const doc = this.docs.get(docId)
+    if (!doc || doc.contentEpoch == null || !doc.myAccess?.role) return 0
+    const body = Buffer.from(JSON.stringify({ to: to ? { u: to.userId, d: to.deviceId } : null, data }))
+    if (body.length > MAX_SIGNAL) throw new Error('That call message is too large.')
+    const sealed = seal(doc.keyFor(doc.contentEpoch), body)
+    let sent = 0
+    for (const [conn, link] of doc.links) {
+      if (link.contentEpoch !== doc.contentEpoch || !link.role || !link.user) continue
+      if (to && (link.user.userId !== to.userId || (to.deviceId && link.device?.id !== to.deviceId))) continue
+      conn.send(MSG.SIGNAL, doc.docId, doc.contentEpoch, sealed)
+      sent++
+    }
+    return sent
+  }
+
   applyLocalAwareness (docId, update, origin = 'local') {
     const doc = this.docs.get(docId)
     if (doc) awarenessProtocol.applyAwarenessUpdate(doc.awareness, update, origin)
@@ -485,6 +505,15 @@ export class SyncEngine extends EventEmitter {
 
     const link = doc.links.get(conn)
     if (!link || link.contentEpoch !== epoch) return
+    if (type === MSG.SIGNAL) {
+      if (!link.role || !link.user || !doc.myAccess?.role || plain.length > MAX_SIGNAL) return
+      let msg
+      try { msg = JSON.parse(plain.toString('utf8')) } catch { return }
+      const to = msg?.to
+      if (to && (to.u !== this.identity.userId || (to.d && to.d !== this.device?.id))) return
+      this.emit('signal', docId, { userId: link.user.userId, name: link.user.name, color: link.user.color, deviceId: link.device?.id || null }, msg?.data ?? null)
+      return
+    }
     switch (type) {
       case MSG.UPDATE: {
         if (!canEdit(link.role)) {

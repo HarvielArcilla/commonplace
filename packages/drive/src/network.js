@@ -4,6 +4,10 @@
 //   bootstrap        extra DHT bootstrap nodes ('host:port'), such as one a
 //                    group runs for itself
 //   publicBootstrap  also use Hyperswarm's public bootstrap nodes
+//   stun             STUN servers calls use to find a way through routers
+//                    ('stun:host:port'). They learn your network address
+//                    and nothing else; calls between computers on the same
+//                    network need none.
 //
 // commonplace also remembers the DHT nodes it has seen (dht-nodes.json, see
 // core/swarm.js), so the bootstrap nodes are only needed the first time.
@@ -13,6 +17,8 @@ import path from 'node:path'
 import { PUBLIC_BOOTSTRAP } from '@commonplace/core'
 
 const MAX_NODES = 20
+export const DEFAULT_STUN = ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302']
+const STUN = /^stuns?:[0-9a-zA-Z.-]{1,253}(:\d{1,5})?$/
 const NODE = /^(?:[0-9.]{7,15}@)?[0-9a-zA-Z.-]{1,253}:\d{1,5}$/
 
 // 'host:port' lines -> { nodes, bad }
@@ -32,17 +38,18 @@ export class NetworkSettings {
   constructor (dataDir) {
     this.file = path.join(dataDir, 'network.json')
     this.nodesFile = path.join(dataDir, 'dht-nodes.json')
-    this.values = { bootstrap: [], publicBootstrap: true }
+    this.values = { bootstrap: [], publicBootstrap: true, stun: [...DEFAULT_STUN] }
     try {
       const saved = JSON.parse(fs.readFileSync(this.file, 'utf8'))
       this.values.bootstrap = parseNodes((saved.bootstrap || []).join('\n')).nodes
       this.values.publicBootstrap = saved.publicBootstrap !== false || !this.values.bootstrap.length
+      if (Array.isArray(saved.stun)) this.values.stun = saved.stun.filter((s) => STUN.test(s)).slice(0, MAX_NODES)
     } catch {}
   }
 
-  get () { return { ...this.values, bootstrap: [...this.values.bootstrap] } }
+  get () { return { ...this.values, bootstrap: [...this.values.bootstrap], stun: [...this.values.stun] } }
 
-  set ({ bootstrap, publicBootstrap } = {}) {
+  set ({ bootstrap, publicBootstrap, stun } = {}) {
     const next = { ...this.values }
     if (bootstrap !== undefined) {
       const { nodes, bad } = parseNodes(Array.isArray(bootstrap) ? bootstrap.join('\n') : bootstrap)
@@ -50,6 +57,12 @@ export class NetworkSettings {
       next.bootstrap = nodes
     }
     if (publicBootstrap !== undefined) next.publicBootstrap = Boolean(publicBootstrap)
+    if (stun !== undefined) {
+      const list = (Array.isArray(stun) ? stun : String(stun || '').split(/[\s,]+/)).map((s) => s.trim()).filter(Boolean)
+      const bad = list.find((s) => !STUN.test(s))
+      if (bad) throw new Error(`Not a STUN server: ${bad} (use stun:host:port)`)
+      next.stun = [...new Set(list)].slice(0, MAX_NODES)
+    }
     // Without the public nodes there must be some other way in.
     if (!next.publicBootstrap && !next.bootstrap.length) throw new Error('Add a bootstrap address before turning off the public ones.')
     this.values = next

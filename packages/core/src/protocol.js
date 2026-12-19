@@ -35,7 +35,8 @@ export const MSG = {
   WANT: 7, // sealed(json { h: [hash] }) - chunks of an uploaded file I'd like (see chunks.js)
   CHUNK: 8, // sealed(32-byte hash | data) - one chunk
   NOCHUNK: 9, // sealed(json { h: [hash] }) - chunks I don't have
-  USERS: 10 // sealed(json { userId: statements }) - people's lists of computers (devices.js)
+  USERS: 10, // sealed(json { userId: statements }) - people's lists of computers (devices.js)
+  SIGNAL: 11 // sealed(json { to?, data }) - setting up a call (calls.js in the desktop app)
 }
 
 const HEADER = 4 + 1 + 16 + 4

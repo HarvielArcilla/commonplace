@@ -16,6 +16,7 @@
 // preview(update) -> { title, close }, exportPayload(format), exportFormats,
 // exportHints, comments, destroy }.
 
+import { joinCall, callIn, callLabel, onCallsChanged } from './calls.js'
 import * as Y from 'yjs'
 import * as awarenessProtocol from 'y-protocols/awareness'
 import { $, el, toast, openMenu, cleanError } from './ui.js'
@@ -44,6 +45,8 @@ export function initDocView ({ onBack }) {
   onClosed = onBack
   $('[data-action="back"]').addEventListener('click', async () => { await closeDocument(); onClosed() })
   $('[data-action="share"]').addEventListener('click', () => { if (state.open) shareDialog(state.open.docId) })
+  $('[data-action="call"]').addEventListener('click', () => { if (state.open && !callIn(state.open.docId)?.mine) joinCall(state.open.docId, $('#doc-title').value || 'Untitled') })
+  onCallsChanged(() => { if (state.open) $('[data-action="call"]').textContent = callLabel(state.open.docId) })
   $('[data-action="export"]').addEventListener('click', (e) => exportMenu(e.currentTarget))
   $('[data-action="page-setup"]').addEventListener('click', () => pageSetupDialog())
   $('[data-action="history"]').addEventListener('click', () => toggleHistory())
@@ -97,6 +100,7 @@ export async function openDocument (docId, { focusTitle = false, initialContent 
   o.view = (VIEWS[kind] || mountDocs)(o, { initialContent })
   $('[data-action="export"]').hidden = !Object.keys(o.view.exportFormats || {}).length
   $('[data-action="history"]').hidden = Boolean(o.view.noHistory)
+  $('[data-action="call"]').textContent = callLabel(docId)
 
   // Title lives in the shared container metadata.
   const meta = ydoc.getMap(META)

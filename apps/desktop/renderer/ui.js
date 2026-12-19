@@ -55,7 +55,7 @@ export function cleanError (err) {
 let toastTimer
 // action: { label, run } for a button in the toast (Undo, say). The toast
 // is a popover, so it shows above any open dialog too.
-export function toast (msg, action = null) {
+export function toast (msg, action = null, { timeout = null } = {}) {
   const t = $('#toast')
   const hide = () => { try { t.hidePopover() } catch {} }
   t.replaceChildren(msg)
@@ -63,7 +63,7 @@ export function toast (msg, action = null) {
   hide() // and show again, on top of whatever opened since
   try { t.showPopover() } catch {}
   clearTimeout(toastTimer)
-  toastTimer = setTimeout(hide, action ? 6000 : 2800)
+  toastTimer = setTimeout(hide, timeout || (action ? 6000 : 2800))
 }
 
 // ---- popover menus --------------------------------------------------------

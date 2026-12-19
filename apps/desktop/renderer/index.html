@@ -65,6 +65,7 @@
         <button type="button" class="btn btn-quiet" data-action="page-setup" hidden>Page setup</button>
         <button type="button" class="btn btn-quiet" data-action="comments" data-panel="comments" aria-pressed="false">Comments<span class="count-badge" id="comment-count" hidden></span></button>
         <button type="button" class="btn btn-quiet" data-action="history" data-panel="history" aria-pressed="false">History</button>
+        <button type="button" class="btn btn-quiet" data-action="call">Call</button>
         <button type="button" class="btn" data-action="share">Share</button>
         <button type="button" class="btn" data-action="export" aria-haspopup="menu" aria-expanded="false">Export</button>
       </div>
@@ -171,6 +172,10 @@
           <button type="button" class="btn btn-quiet" id="network-forget">Forget remembered computers</button>
         </div>
         <p class="fineprint-plain">Changes apply the next time commonplace starts. Computers on the same Wi-Fi or network always find each other directly, with or without these.</p>
+        <h4 class="settings-sub">Calls</h4>
+        <p class="fineprint-plain">Calls go straight between computers, encrypted. To find a way through home and office routers they ask a STUN server for this computer’s public address, which is all it learns. Calls on the same network need none. One <code>stun:host:port</code> per line; leave it empty to use none.</p>
+        <textarea id="network-stun" class="network-bootstrap" rows="2" spellcheck="false" placeholder="stun:stun.example.org:3478" aria-label="STUN servers"></textarea>
+        <div class="computer-actions"><button type="button" class="btn" id="network-stun-save">Save</button></div>
       </section>
       <section id="profile-writing" class="settings-page" data-page="writing" hidden>
         <h2>Appearance and writing</h2>

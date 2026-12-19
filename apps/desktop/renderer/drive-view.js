@@ -4,6 +4,7 @@ import { $, el, svg, ago, listNames, plural, toast, openMenu, dialog, promptText
 import { icons, kindIcon } from './icons.js'
 import { newCodeFile } from './code-view.js'
 import { chatButton, closeChat, chatOpenFor } from './chat-view.js'
+import { callButton } from './calls.js'
 import { state, cp, statusNotes, renderNotes, marginMark, savePrefs, editorRole, ROLE_LABEL } from './state.js'
 import { shareDialog, setSyncMode, moveInDialog } from './share.js'
 import { restoreDialog } from './recovery-view.js'
@@ -210,7 +211,7 @@ function renderCrumbs () {
       if (c.id) {
         const more = el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `Options for folder ${c.name}`, onclick: (e) => folderMenu(e.currentTarget, folderById(c.id)) }, svg(icons.more))
         nav.append(title, more)
-        if (c.shared) nav.append(el('button', { type: 'button', class: 'btn btn-quiet crumb-share', onclick: () => shareDialog(c.id) }, svg(icons.sharedFolder), el('span', {}, sharedNote(c).text)), chatButton(c))
+        if (c.shared) nav.append(el('button', { type: 'button', class: 'btn btn-quiet crumb-share', onclick: () => shareDialog(c.id) }, svg(icons.sharedFolder), el('span', {}, sharedNote(c).text)), chatButton(c), callButton(c.id, c.name))
       } else nav.append(title, el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `Options for ${c.name}`, onclick: (e) => myDriveMenu(e.currentTarget, c.name) }, svg(icons.more)))
     } else {
       const b = el('button', { type: 'button', class: 'crumb', onclick: () => goTo(c.id) }, c.name)

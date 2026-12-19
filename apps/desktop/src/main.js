@@ -3,7 +3,7 @@
 // talks to this process over a narrow IPC surface defined in preload.cjs.
 
 import fsSync from 'node:fs'
-import { app, BrowserWindow, ipcMain, clipboard, shell, dialog, Notification, nativeImage, Menu, screen, nativeTheme, Tray, safeStorage } from 'electron'
+import { app, BrowserWindow, ipcMain, clipboard, shell, dialog, Notification, nativeImage, Menu, screen, nativeTheme, Tray, safeStorage, desktopCapturer } from 'electron'
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -69,6 +69,7 @@ let updates = null
 let drive = null
 let pendingInvite = null
 let pendingNotice = null // shown once the window has loaded
+let pickedScreen = null // the screen or window picked for the next screen share
 const openDocs = new Set()
 
 function findInvite (argv) {
@@ -172,6 +173,17 @@ function createWindow () {
   })
   win.webContents.on('will-navigate', (e) => e.preventDefault())
   win.webContents.session.setSpellCheckerEnabled(readSettings().spellcheck !== false)
+  // Calls: the microphone and camera when the window asks (the system asks
+  // the person the first time), and the screen or window they picked.
+  const ses = win.webContents.session
+  ses.setPermissionRequestHandler((wc, permission, done) => done(['media', 'display-capture', 'notifications', 'clipboard-sanitized-write', 'fullscreen'].includes(permission)))
+  ses.setDisplayMediaRequestHandler(async (_req, done) => {
+    const id = pickedScreen
+    pickedScreen = null
+    const source = id && (await desktopCapturer.getSources({ types: ['screen', 'window'] })).find((s) => s.id === id)
+    // (Nothing picked: nothing shared.)
+    done(source ? { video: source } : {})
+  })
   win.webContents.on('context-menu', (_e, p) => editMenu(p))
   win.on('closed', () => { win = null; openDocs.clear() })
 }
@@ -577,6 +589,12 @@ function registerIpc () {
     if (!bytes || !looksLikeText(bytes)) throw new Error('This isn’t a text file.')
     return drive.createFromText('code', st.name, decodeText(bytes), { folderId: drive.describe(docId).folderId })
   })
+  // Calls (renderer/calls.js): WebRTC between the people in a file or a
+  // shared folder, set up through the file's own connections.
+  ipcMain.handle('call:config', () => ({ iceServers: drive.network.get().stun.map((urls) => ({ urls })), me: { userId: drive.identity.userId, deviceId: drive.device.id } }))
+  ipcMain.handle('call:signal', (_e, docId, data, to) => drive.engine.signal(String(docId), data, to && typeof to === 'object' ? { userId: String(to.userId), deviceId: to.deviceId ? String(to.deviceId) : null } : null))
+  ipcMain.handle('call:screens', async () => (await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 200 } })).map((s) => ({ id: s.id, name: s.name, thumb: s.thumbnail.toDataURL() })))
+  ipcMain.handle('call:pick-screen', (_e, id) => { pickedScreen = typeof id === 'string' ? id : null })
   // Chat in shared folders.
   ipcMain.handle('chat:info', (_e, spaceId) => drive.chatInfo(String(spaceId)))
   ipcMain.handle('chat:read', (_e, spaceId) => drive.readChat(String(spaceId)))
@@ -747,6 +765,7 @@ async function startDrive () {
   // let the person choose; never wipe on someone else's word.
   drive.on('removed', () => send('drive:removed'))
   drive.on('chat', (spaceId) => send('chat:changed', spaceId))
+  drive.engine.on('signal', (docId, from, data) => send('call:signal', docId, from, data))
   drive.on('open-pending', (spaceId, changes) => send('open:pending', spaceId === drive.indexId ? null : spaceId, changes.length, changes.filter((c) => c.kind === 'delete').length))
   drive.on('changed', () => send('drive:changed', drive.list(), drive.me(), drive.listFolders(), drive.activity.unread()))
   // Mentions, replies and comments on my files: a notification, unless I'm

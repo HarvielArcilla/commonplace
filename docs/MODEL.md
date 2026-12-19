@@ -271,6 +271,18 @@ can read and write in it, viewers too.
 
 Status: built.
 
+## Calls
+
+Anyone with access to a file or a shared folder can start a call there,
+with voice, camera and screen sharing (Call in the file's bar or the
+folder's).
+
+- Media goes straight between computers (WebRTC), encrypted end to end. Setting it up takes a few small messages that go through the file's own sealed connections, so only people with access can join, and each side knows who the other is.
+- Everyone in a call connects to everyone else, which suits a handful of people. Larger calls through a Server computer come with Computers as members.
+- To get through home and office routers, computers ask a STUN server for their public address (Settings → Network; Cloudflare's and Google's by default, or none). That is all it learns. Computers on the same network need none. There's no relay (TURN), so a few strict networks can't connect yet.
+
+Status: built.
+
 ## Limits
 
 Every computer protects itself, with limits sized to its hardware and set

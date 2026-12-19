@@ -90,7 +90,16 @@ export async function renderNetwork () {
   ].filter(Boolean).join(' ')
   $('#network-bootstrap').value = n.bootstrap.join('\n')
   $('#network-public').checked = n.publicBootstrap
+  $('#network-stun').value = (n.stun || []).join('\n')
 }
+
+$('#network-stun-save').addEventListener('click', async () => {
+  try {
+    await cp.setNetwork({ stun: $('#network-stun').value })
+    toast('Saved. New calls use it.')
+  } catch (err) { toast(cleanError(err)) }
+  renderNetwork()
+})
 
 $('#network-save').addEventListener('click', async () => {
   try {
