@@ -29,6 +29,7 @@ import { Relays, RELAYS_MAP } from './parts/relays.js'
 import { VersionHistory } from './parts/history.js'
 import { Computers } from './parts/computers.js'
 import { TeamDrives } from './parts/drives.js'
+import { Chat, chatApp } from './parts/chat.js'
 import { serverApp } from './team-drives.js'
 
 // How long a guest waits for the owner before treating them as offline.
@@ -68,7 +69,7 @@ export class Drive extends EventEmitter {
     // Options passed in (tests, or COMMONPLACE_BOOTSTRAP) win over the settings.
     this.swarmOpts = { ...this.network.swarmOptions(), ...swarm }
     this.networkOverridden = Boolean(swarm.dht || swarm.bootstrap)
-    this.appsByType = new Map([...apps, filesApp, folderApp, shareApp, serverApp].map((a) => [a.type, a]))
+    this.appsByType = new Map([...apps, filesApp, folderApp, shareApp, serverApp, chatApp].map((a) => [a.type, a]))
     // What I know of people's lists of computers (public, signed; see
     // core/devices.js), kept across runs.
     this._usersFile = path.join(dataDir, 'users.json')
@@ -189,6 +190,7 @@ export class Drive extends EventEmitter {
       if (origin === 'renderer') this._patch(docId, { contributed: true, lastEditedAt: Date.now() })
       else if (origin !== 'disk' && origin !== 'local' && origin !== 'local-meta') { this._remoteChange(docId, update); this._guardSoon(docId) }
       if (origin !== 'disk' && origin !== 'local-meta' && this.files.has(docId)) this._scheduleCheckpoint(docId)
+      if (origin !== 'disk') this._chatChanged(docId)
     })
   }
 
@@ -266,7 +268,7 @@ export class Drive extends EventEmitter {
     // Server documents show in Settings → Servers, not as files; a file's
     // own small space is part of the file.
     return [...this.files.values()]
-      .filter((e) => e.type !== 'server' && e.type !== 'share')
+      .filter((e) => e.type !== 'server' && e.type !== 'share' && e.type !== 'chat')
       .map((e) => this.describe(e.docId))
       .sort((a, b) => (b.lastActivityAt || 0) - (a.lastActivityAt || 0))
   }
@@ -941,7 +943,7 @@ export class Drive extends EventEmitter {
 
 // The Drive's methods are grouped by subject in ./parts. Each part is a class
 // whose methods become the Drive's own, so callers see one object.
-mixParts(Drive, [Access, Computers, Conflicts, Folders, Limits, Relays, TeamDrives, VersionHistory])
+mixParts(Drive, [Access, Chat, Computers, Conflicts, Folders, Limits, Relays, TeamDrives, VersionHistory])
 
 // A stable id for this computer, kept outside the identity so linking or
 // moving a Drive never copies it.

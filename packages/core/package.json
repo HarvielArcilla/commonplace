@@ -9,7 +9,8 @@
     "./threads": "./src/threads.js",
     "./container": "./src/container.js",
     "./ids": "./src/ids.js",
-    "./odf": "./src/odf.js"
+    "./odf": "./src/odf.js",
+    "./chat": "./src/chat.js"
   },
   "dependencies": {
     "@hyperswarm/secret-stream": "^6.9.2",

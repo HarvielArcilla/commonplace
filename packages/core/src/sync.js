@@ -25,6 +25,7 @@ import { verifySignature } from './identity.js'
 import { Membership, canEdit, canComment } from './members.js'
 import { RESPONSES } from './respond.js'
 import { mayApply, usesOutbox } from './gate.js'
+import { isChatDoc } from './chat.js'
 import { directory, signatureDevice } from './devices.js'
 import { ChunkExchange, BlobStore } from './chunks.js'
 import { stateVectorMap, hasOpsBeyond, sameState, docFrom } from './conflicts.js'
@@ -611,7 +612,8 @@ export class SyncEngine extends EventEmitter {
     // As a respondent or commenter, hand my answers or comments to everyone
     // who can edit: they keep them and pass them on. (Already there: nothing
     // changes.)
-    if (canEdit(link.role) && usesOutbox(doc.myAccess?.role)) {
+    // (In a chat, my messages go to everyone: they all take them.)
+    if ((canEdit(link.role) && usesOutbox(doc.myAccess?.role)) || (!canEdit(doc.myAccess?.role) && isChatDoc(doc.ydoc))) {
       for (const update of this.outbox(doc.docId)) conn.send(MSG.UPDATE, doc.docId, contentEpoch, seal(doc.keyFor(contentEpoch), update))
     }
     this.chunks.pump(doc.docId) // someone new who may have chunks I'm waiting for

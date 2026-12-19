@@ -1414,3 +1414,22 @@ textarea.a-text { resize: vertical; }
 .servers { display: grid; gap: 14px; margin: 12px 0; }
 .server-card { border: 1px solid var(--rule); border-radius: 6px; padding: 12px 14px; }
 .server-name { display: flex; align-items: center; gap: 8px; margin: 0 0 2px; font: 500 16px var(--serif); }
+
+/* Chat in a shared folder: a panel beside the files. */
+.crumb-chat { margin-left: 2px; font: italic 13px/1 var(--serif); color: var(--ink-soft); }
+.crumb-chat[aria-pressed="true"] { color: var(--accent); }
+.chat-panel { position: fixed; top: 52px; right: 0; bottom: 0; width: 340px; z-index: 5; border-left: 1px solid var(--rule); background: var(--paper); display: flex; flex-direction: column; box-shadow: -8px 0 24px -20px rgba(0, 0, 0, 0.35); }
+.chat-panel[hidden] { display: none; }
+#drive-view.with-chat .drive-tools, #drive-view.with-chat #file-list { margin-right: 340px; }
+.chat-list { flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 0 0 12px; }
+.chat-message { position: relative; padding: 8px 16px 0; }
+.chat-message.chat-more { padding-top: 2px; }
+.chat-message .message-tools { position: absolute; top: 6px; right: 12px; margin: 0; padding: 2px 6px; border-radius: 6px; background: var(--paper-raised); box-shadow: 0 0 0 1px var(--rule); visibility: hidden; }
+.chat-message:hover .message-tools, .chat-message:focus-within .message-tools { visibility: visible; }
+.chat-compose { display: flex; gap: 8px; align-items: flex-end; padding: 10px 12px 12px; border-top: 1px solid var(--rule); }
+.chat-compose textarea { flex: 1; resize: none; font: 14px/1.45 var(--ui); padding: 8px 10px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper-raised); color: var(--ink); }
+.chat-compose textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+#drive-view.with-chat .label-long { display: none; }
+#drive-view.with-chat .label-short { display: inline; }
+#drive-view.with-chat .search input { width: 120px; }
+#drive-view.with-chat #type-filter { max-width: 120px; }

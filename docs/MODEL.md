@@ -260,6 +260,17 @@ any text file, over a hundred languages by file name, live cursors, the
 folder down the side, find and replace in the file, history. Not yet: find
 across files, comments on lines, terminals, Open folders, Git.
 
+## Chat
+
+Each shared folder has a chat beside its files. Everyone in the folder
+can read and write in it, viewers too.
+
+- The chat is a hidden file in the folder's space, started by the first person who opens it and can add files there.
+- A message is an entry only its author can add (keyed by their id, like a form's answers), so every computer can check that nobody writes as someone else or changes what others said. Editing or deleting is a new entry that replaces one of your own.
+- People who can edit send messages like any edit. Anyone else sends theirs to everyone connected, and again to each person they meet later.
+
+Status: built.
+
 ## Limits
 
 Every computer protects itself, with limits sized to its hardware and set

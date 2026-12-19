@@ -577,6 +577,10 @@ function registerIpc () {
     if (!bytes || !looksLikeText(bytes)) throw new Error('This isn’t a text file.')
     return drive.createFromText('code', st.name, decodeText(bytes), { folderId: drive.describe(docId).folderId })
   })
+  // Chat in shared folders.
+  ipcMain.handle('chat:info', (_e, spaceId) => drive.chatInfo(String(spaceId)))
+  ipcMain.handle('chat:read', (_e, spaceId) => drive.readChat(String(spaceId)))
+  ipcMain.handle('chat:send', (_e, spaceId, text, replaces) => drive.sendChat(String(spaceId), String(text ?? ''), { replaces: typeof replaces === 'string' ? replaces : null }))
   // Open folders: a shared folder (or My Drive: null) as real files.
   ipcMain.handle('open:list', () => drive.listOpenFolders())
   ipcMain.handle('open:start', async (_e, spaceId) => {
@@ -742,6 +746,7 @@ async function startDrive () {
   // Another of my computers removed this one (protection on): say so, and
   // let the person choose; never wipe on someone else's word.
   drive.on('removed', () => send('drive:removed'))
+  drive.on('chat', (spaceId) => send('chat:changed', spaceId))
   drive.on('open-pending', (spaceId, changes) => send('open:pending', spaceId === drive.indexId ? null : spaceId, changes.length, changes.filter((c) => c.kind === 'delete').length))
   drive.on('changed', () => send('drive:changed', drive.list(), drive.me(), drive.listFolders(), drive.activity.unread()))
   // Mentions, replies and comments on my files: a notification, unless I'm

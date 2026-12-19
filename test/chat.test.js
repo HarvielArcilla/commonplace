@@ -1,0 +1,91 @@
+// Chat in shared folders (core/chat.js, drive/parts/chat.js): everyone in
+// the folder writes, viewers too; nobody writes as someone else.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import * as Y from 'yjs'
+import createTestnet from 'hyperdht/testnet.js'
+import DHT from 'hyperdht'
+import { Drive } from '@commonplace/drive'
+import { docsApp } from '@commonplace/docs'
+import { CHAT, initChat, addChatMessage, isChatUpdate, readChat } from '@commonplace/core/chat'
+import { mayApply } from '../packages/core/src/gate.js'
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cp-chat-'))
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+async function until (fn, ms = 40000, what = 'condition') {
+  const end = Date.now() + ms
+  while (Date.now() < end) { if (await fn()) return; await sleep(100) }
+  throw new Error(`timed out waiting for ${what}`)
+}
+const A = 'a'.repeat(64)
+const B = 'b'.repeat(64)
+
+test('only new messages of your own, and edits to them', () => {
+  const ydoc = new Y.Doc()
+  initChat(ydoc)
+  const client = ydoc.clientID
+  const first = addChatMessage(ydoc, A, { text: 'Hello', name: 'Ann' })
+  assert.ok(isChatUpdate(first.update, A))
+  assert.ok(!isChatUpdate(first.update, B), 'not as someone else')
+  const theirs = new Y.Doc()
+  initChat(theirs)
+  assert.ok(mayApply(theirs, { role: 'viewer', userId: A, update: first.update }), 'a viewer may')
+  const second = addChatMessage(ydoc, A, { text: 'again' })
+  assert.equal(ydoc.clientID, client, 'one client for all my messages')
+  addChatMessage(ydoc, A, { text: 'Hello!', replaces: first.id })
+  addChatMessage(ydoc, A, { text: '', replaces: second.id })
+  assert.throws(() => addChatMessage(ydoc, B, { text: 'mine now', replaces: first.id }), /own messages/)
+  assert.throws(() => addChatMessage(ydoc, A, { text: '  ' }), /Write something/)
+  // A forged replacement (written straight into the map) is ignored.
+  ydoc.getMap(CHAT).set(`${B}.0123456789abcdef`, { text: 'hacked', at: Date.now() + 1, replaces: first.id })
+  const msgs = readChat(ydoc)
+  assert.deepEqual(msgs.map((m) => m.text), ['Hello!'])
+  assert.ok(msgs[0].editedAt)
+
+  // Not in a file that isn't a chat; never anything else.
+  const plain = new Y.Doc()
+  assert.ok(!mayApply(plain, { role: 'viewer', userId: A, update: first.update }))
+  const other = new Y.Doc()
+  other.getMap('content').set('x', 1)
+  assert.ok(!mayApply(ydoc, { role: 'viewer', userId: A, update: Y.encodeStateAsUpdate(other) }))
+})
+
+test('a shared folder’s chat, viewers included', async (t) => {
+  const testnet = await createTestnet(3)
+  const swarm = () => ({ dht: new DHT({ bootstrap: testnet.bootstrap, host: '127.0.0.1' }), refreshMs: 500 })
+  const make = async (name) => { const d = new Drive({ dataDir: tmp(), apps: [docsApp], swarm: swarm(), lan: false }); d.setProfile({ name }); await d.start(); return d }
+  const maya = await make('Maya')
+  const lee = await make('Lee')
+  t.after(async () => { await maya.stop(); await lee.stop(); await testnet.destroy() })
+
+  const folderId = await maya.createSharedFolder('Garden club')
+  await lee.join(maya.invite(folderId, 'viewer'))
+  await until(() => lee.listFolders().some((f) => f.id === folderId), 40000, 'Lee to get the folder')
+  assert.deepEqual(lee.chatInfo(folderId), { exists: false, canStart: false, canWrite: true })
+  await assert.rejects(lee.sendChat(folderId, 'hi'), /Nobody has started/)
+
+  const events = []
+  lee.on('chat', (id) => events.push(id))
+  await maya.sendChat(folderId, 'Seeds arrive Tuesday')
+  assert.equal(maya.list().filter((f) => f.type === 'chat').length, 0, 'the chat isn’t listed as a file')
+  await until(() => lee.readChat(folderId).length === 1, 40000, 'Lee to get the message')
+  assert.equal(lee.readChat(folderId)[0].name, 'Maya')
+  assert.ok(events.includes(folderId))
+
+  // Lee only views the folder, and still chats.
+  const id = await lee.sendChat(folderId, 'I’ll bring the trowels')
+  await until(() => maya.readChat(folderId).length === 2, 40000, 'Maya to get Lee’s message')
+  const [, theirs] = maya.readChat(folderId)
+  assert.equal(theirs.name, 'Lee')
+  assert.equal(theirs.userId, lee.identity.userId)
+  assert.ok(lee.readChat(folderId)[1].mine)
+
+  await lee.sendChat(folderId, 'I’ll bring the gloves', { replaces: id })
+  await until(() => maya.readChat(folderId)[1]?.text === 'I’ll bring the gloves', 40000, 'the edit')
+  await assert.rejects(maya.sendChat(folderId, 'no', { replaces: id }), /own messages/)
+  // Lee still can't change the folder's files.
+  await assert.rejects(lee.create('docs', 'Mine', { folderId }), /only view/)
+})
