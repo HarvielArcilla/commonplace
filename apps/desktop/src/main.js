@@ -39,6 +39,9 @@ const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image
 const here = path.dirname(fileURLToPath(import.meta.url))
 const APPS = [...docsApps, sheetsApp, slidesApp, tasksApp, calendarApp, whiteboardApp, formsApp, codeApp]
 registerFileScheme()
+// The PDF viewer's pen (drawing on the page, with undo and redo) saves
+// nowhere in commonplace: uploads are shown, not edited, so it's off.
+app.commandLine.appendSwitch('disable-features', 'PdfInk2')
 
 // COMMONPLACE_PROFILE=bob lets you run a second, independent copy on the same
 // computer (separate identity and files), which is handy for trying sync.
