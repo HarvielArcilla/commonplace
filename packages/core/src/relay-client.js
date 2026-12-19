@@ -308,6 +308,7 @@ export class RelayClient extends EventEmitter {
   // ---- uploaded files' chunks -----------------------------------------------------
 
   _store (doc) {
+    if (!doc.secret) return null // a file in a space: relays come to spaces later
     if (!this.stores.has(doc.docId)) {
       const k = fileStoreKeys(doc.secret)
       this.stores.set(doc.docId, { ...boxKeys(k.storeSecret), encKey: k.encKey, nameKey: k.nameKey })
@@ -331,6 +332,7 @@ export class RelayClient extends EventEmitter {
     let hashes
     try { hashes = JSON.parse(plain.toString('utf8')).h } catch { return }
     const store = this._store(doc)
+    if (!store) return
     for (const hash of Array.isArray(hashes) ? hashes : []) {
       const id = crypto.randomBytes(6).toString('hex')
       link.calls.set(id, { kind: 'get', docId, hash })
@@ -348,7 +350,8 @@ export class RelayClient extends EventEmitter {
     }
     if (call.kind === 'get') {
       const doc = this.engine.getDoc(call.docId)
-      const plain = head.t === 'chunk' && doc ? open(this._store(doc).encKey, payload) : null
+      const store = doc && this._store(doc)
+      const plain = head.t === 'chunk' && store ? open(store.encKey, payload) : null
       if (plain) this.engine.chunks.onMessage(call.docId, link.chunkConn, T.CHUNK, Buffer.concat([Buffer.from(call.hash, 'hex'), plain]))
       else this.engine.chunks.onMessage(call.docId, link.chunkConn, T.NOCHUNK, Buffer.from(JSON.stringify({ h: [call.hash] })))
     } else if (call.kind === 'has') {
@@ -382,6 +385,7 @@ export class RelayClient extends EventEmitter {
     const hashes = [...new Set(this.chunksOf(docId))].filter((h) => blobs.has(h))
     if (!hashes.length) return
     const store = this._store(doc)
+    if (!store) return
     for (const key of this.relaysOf(docId)) {
       const link = this.links.get(key)
       if (!link?.files || link.full) continue
@@ -402,6 +406,7 @@ export class RelayClient extends EventEmitter {
       const blobs = this.engine.chunks.blobs
       if (!doc || !blobs.has(hash) || link.known.has(name)) continue
       const store = this._store(doc)
+      if (!store) continue
       const sealed = seal(store.encKey, blobs.read(hash))
       const id = crypto.randomBytes(6).toString('hex')
       link.calls.set(id, { kind: 'put', name })

@@ -32,6 +32,8 @@ import { mixParts } from './parts.js'
 import { Access } from './engine/access.js'
 import { Computers } from './engine/computers.js'
 import { Outbox } from './engine/outbox.js'
+import { SpaceFiles, FileAuthority } from './engine/spaces.js'
+import { Spaces } from './spaces.js'
 import { META } from './container.js'
 import { isHex64 } from './ids.js'
 
@@ -74,16 +76,25 @@ class Connection {
   }
 }
 
+// A document: a space (with its own log and keys), or a file in a space
+// (space set: no log or secret of its own; its keys come from the space's).
 class DocHandle {
-  constructor (engine, secret) {
+  constructor (engine, secret, { space = null, fileId = null } = {}) {
     this.engine = engine
-    this.secret = Buffer.from(secret)
-    this.docId = deriveDocKeys(this.secret).docId
-    this.epochs = new Map([[0, { secret: this.secret, ...epochKeys(this.secret) }]])
+    this.space = space
+    if (space) {
+      this.secret = null
+      this.docId = fileId
+      this.epochs = new Map()
+    } else {
+      this.secret = Buffer.from(secret)
+      this.docId = deriveDocKeys(this.secret).docId
+      this.epochs = new Map([[0, { secret: this.secret, ...epochKeys(this.secret) }]])
+    }
     this.ydoc = new Y.Doc({ gc: true })
     this.awareness = new awarenessProtocol.Awareness(this.ydoc)
     this.awareness.setLocalState(null) // the engine itself is not a cursor
-    this.members = new Membership(this.docId)
+    this.members = space ? new FileAuthority(engine, space, fileId) : new Membership(this.docId)
     this.invite = null // the signed invite I joined with, if any
     this.requests = new Map() // userId -> people asking the owner to let them in
     this.declined = new Set() // userIds whose request the owner turned down
@@ -117,7 +128,7 @@ class DocHandle {
   }
 
   get myAccess () {
-    return this.members.roleOf(this.engine.identity.userId, this.invite)
+    return this.engine._accessOf(this, this.engine.identity.userId, this.invite)
   }
 
   get topics () {
@@ -150,6 +161,12 @@ export class SyncEngine extends EventEmitter {
     directory.on('change', this._onDirectory)
     this.isBlocked = () => false
     this.answerLimit = () => Infinity
+    // Set by the Drive: the cloud groups someone is in, and a file's path
+    // in its space (for rules by path).
+    this.groupsOf = () => []
+    this.pathOf = () => null
+    // Access and keys across nested spaces, from the logs of the spaces I have.
+    this.spaces = new Spaces({ log: (id) => { const d = this.docs.get(id); return d && !d.space ? d.members : null }, groupsOf: (u) => this.groupsOf(u) })
     this._endsTimer = setInterval(() => { try { this.checkEnds() } catch {} }, 15e3)
     this._endsTimer.unref?.()
     this.chunks = new ChunkExchange({
@@ -176,21 +193,35 @@ export class SyncEngine extends EventEmitter {
   openDoc (secret, { invite = null, active = true } = {}) {
     const { docId } = deriveDocKeys(Buffer.from(secret))
     if (this.docs.has(docId)) return this.docs.get(docId)
-    const doc = new DocHandle(this, secret)
+    return this._open(new DocHandle(this, secret), { invite, active })
+  }
+
+  // Opens a file in a space (the space should be open too: the file's keys
+  // and who may have it come from it).
+  openSpaceFile (spaceId, fileId, { active = true } = {}) {
+    if (this.docs.has(fileId)) return this.docs.get(fileId)
+    return this._open(new DocHandle(this, null, { space: spaceId, fileId }), { active })
+  }
+
+  _open (doc, { invite = null, active = true }) {
+    const docId = doc.docId
     doc.invite = invite
     doc.active = active
     this.docs.set(docId, doc)
 
     this.store.load(docId, doc.ydoc)
     doc.state = { ...doc.state, ...(this.store.readState(docId) || {}) }
-    const savedKeys = this.store.readJSON(docId, 'keys') || {}
-    for (const [epoch, b64] of Object.entries(savedKeys)) this._addEpoch(doc, Number(epoch), Buffer.from(b64, 'base64'), { save: false })
     // The last state I had in common with another computer (for conflicts).
     doc.base = this.store.readBinary?.(docId, 'base') || null
-    const savedLog = this.store.readJSON(docId, 'members')
-    if (savedLog && !doc.members.merge(savedLog)) doc.pendingMembers = savedLog
-    for (const userId of this.store.readJSON(docId, 'declined') || []) doc.declined.add(userId)
-    this._collectGrants(doc)
+    if (doc.space) this._deriveFileKeys(doc)
+    else {
+      const savedKeys = this.store.readJSON(docId, 'keys') || {}
+      for (const [epoch, b64] of Object.entries(savedKeys)) this._addEpoch(doc, Number(epoch), Buffer.from(b64, 'base64'), { save: false })
+      const savedLog = this.store.readJSON(docId, 'members')
+      if (savedLog && !doc.members.merge(savedLog)) doc.pendingMembers = savedLog
+      for (const userId of this.store.readJSON(docId, 'declined') || []) doc.declined.add(userId)
+      this._collectGrants(doc)
+    }
 
     doc.ydoc.on('update', (update, origin) => {
       if (origin !== 'disk') this.store.append(docId, update)
@@ -528,7 +559,7 @@ export class SyncEngine extends EventEmitter {
     // Share the membership log if theirs is behind or different (with the
     // lists of computers that vouch for its signatures).
     const theirs = info.head || {}
-    if (doc.members.exists && (theirs.hash !== doc.members.head.hash)) {
+    if (!doc.space && doc.members.exists && (theirs.hash !== doc.members.head.hash)) {
       this._sendUsers(doc, conn, epoch, doc.members.signers())
       conn.send(MSG.MEMBERS, doc.docId, epoch, seal(doc.keyFor(epoch), Buffer.from(JSON.stringify(doc.members.entries))))
     }
@@ -536,7 +567,7 @@ export class SyncEngine extends EventEmitter {
     else if (newEpoch || info.again === true) this._sendHello(doc, conn, epoch) // (never with again: no loops)
 
     const access = this._checkAccess(doc, link)
-    if (doc.members.mayManage(this.identity.userId) && access && link.user.userId !== this.identity.userId) this._ownerGreets(doc, link, access)
+    if (!doc.space && doc.members.mayManage(this.identity.userId) && access && link.user.userId !== this.identity.userId) this._ownerGreets(doc, link, access)
 
     // Content flows only on the current epoch, between people with access.
     link.sv = hello.stateVector
@@ -547,7 +578,7 @@ export class SyncEngine extends EventEmitter {
 
   // Updates what a peer may do from the membership log and their invite.
   _checkAccess (doc, link) {
-    const access = doc.members.roleOf(link.user.userId, link.invite)
+    const access = this._accessOf(doc, link.user.userId, link.invite)
     link.role = access?.role || null
     link.pending = Boolean(access?.pending)
     link.gated = Boolean(access?.gated)
@@ -667,9 +698,9 @@ export class SyncEngine extends EventEmitter {
   }
 }
 
-// Membership, my computers, and answers and comments in an outbox live in
-// engine/, as parts of the same class.
-mixParts(SyncEngine, [Access, Computers, Outbox])
+// Membership, my computers, answers and comments in an outbox, and files in
+// spaces live in engine/, as parts of the same class.
+mixParts(SyncEngine, [Access, Computers, Outbox, SpaceFiles])
 
 function sanitizeUser (u) {
   return {

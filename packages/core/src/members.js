@@ -468,9 +468,10 @@ export class Membership extends Chain {
 
   // Removes someone and moves everyone else to a fresh key.
   // after: what their computer does with its copy ('keep' or 'hide').
-  remove (identity, userId, newEpochSecret, { after } = {}) {
+  // (extra, parentKey: as for rotate.)
+  remove (identity, userId, newEpochSecret, { after, ...rotation } = {}) {
     const out = [this.append(identity, { type: 'remove', userId, after: after ? cleanAfter(after) : undefined })]
-    out.push(this.rotate(identity, newEpochSecret))
+    out.push(this.rotate(identity, newEpochSecret, rotation))
     return out
   }
 

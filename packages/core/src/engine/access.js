@@ -105,7 +105,7 @@ export class Access {
   // Removes someone: they get nothing new. after: 'keep' (their copy stays,
   // read-only) or 'hide' (their computer deletes it).
   removeMember (docId, userId, { after } = {}) {
-    this._ownerAction(docId, (doc) => doc.members.remove(this.identity, userId, crypto.randomBytes(32), { after }))
+    this._ownerAction(docId, (doc) => { const k = crypto.randomBytes(32); doc.members.remove(this.identity, userId, k, { after, ...this._rotateOpts(doc, k) }) })
   }
 
   // When someone's access ends (null: never), and what happens to their copy.
@@ -123,7 +123,7 @@ export class Access {
       if (doc.members.mayManage(this.identity.userId)) {
         const lapsed = doc.members.lapsed(now).filter((x) => doc.members.member(x.userId)?.role !== 'manager' || doc.members.owner === this.identity.userId)
         if (lapsed.length) {
-          this._ownerAction(doc.docId, (d) => { for (const x of lapsed) d.members.remove(this.identity, x.userId, crypto.randomBytes(32), { after: x.after }) })
+          this._ownerAction(doc.docId, (d) => { for (const x of lapsed) { const k = crypto.randomBytes(32); d.members.remove(this.identity, x.userId, k, { after: x.after, ...this._rotateOpts(d, k) }) } })
           continue
         }
       }
@@ -149,14 +149,14 @@ export class Access {
 
   // Stops every invite link issued so far and moves everyone to a new key.
   resetInvites (docId) {
-    this._ownerAction(docId, (doc) => [doc.members.rotate(this.identity, crypto.randomBytes(32))])
+    this._ownerAction(docId, (doc) => { const k = crypto.randomBytes(32); doc.members.rotate(this.identity, k, this._rotateOpts(doc, k)) })
   }
 
   // Adopts a copy of a file's membership log from anywhere (a peer, a
   // relay). The log checks its own signatures.
   mergeMembers (docId, entries) {
     const doc = this.docs.get(docId)
-    if (!doc) return false
+    if (!doc || doc.space) return false
     if (!doc.members.merge(entries)) {
       // It may be signed by a computer whose owner's list hasn't reached
       // me yet: try again when it does.
@@ -180,8 +180,8 @@ export class Access {
         if (e.type === 'add' && !m.member(e.userId)) this._admit(doc, { userId: e.userId, role: e.role, enc: e.enc, invite: e.via ? { once: true, i: e.via } : null, folder: e.folder, ...('until' in e ? { until: e.until, after: e.after } : {}) })
         else if (e.type === 'access' && m.member(e.userId)) m.setAccess(this.identity, e.userId, { until: e.until, after: e.after })
         else if (e.type === 'role' && m.member(e.userId) && m.member(e.userId).role !== e.role) m.setRole(this.identity, e.userId, e.role)
-        else if (e.type === 'remove' && m.member(e.userId)) m.remove(this.identity, e.userId, crypto.randomBytes(32), { after: e.after })
-        else if (e.type === 'rotate' && !dropped.some((x) => x.type === 'remove')) m.rotate(this.identity, crypto.randomBytes(32))
+        else if (e.type === 'remove' && m.member(e.userId)) { const k = crypto.randomBytes(32); m.remove(this.identity, e.userId, k, { after: e.after, ...this._rotateOpts(doc, k) }) }
+        else if (e.type === 'rotate' && !dropped.some((x) => x.type === 'remove')) { const k = crypto.randomBytes(32); m.rotate(this.identity, k, this._rotateOpts(doc, k)) }
         else if (e.type === 'owner' && m.member(e.userId)) m.transfer(this.identity, e.userId)
         else if (e.type === 'handover' && m.owner === this.identity.userId && (m.handover?.to || null) !== (e.to || null)) m.setHandover(this.identity, { to: e.to, drive: e.drive })
         else if (e.type === 'revoke-invites') m.revokeInvites(this.identity)
@@ -195,6 +195,7 @@ export class Access {
   _ownerAction (docId, fn) {
     const doc = this.docs.get(docId)
     if (!doc) throw new Error('No such file.')
+    if (doc.space) throw new Error('Who has this file is decided by its space.')
     if (!doc.members.mayManage(this.identity.userId)) throw new Error('Only the owner and people who can share can change who has access.')
     fn(doc)
     this._membersChanged(doc)
@@ -216,10 +217,11 @@ export class Access {
       if (held) doc.epochs.delete(e)
       added = this._addEpoch(doc, e, secret) || added
     }
-    return added
+    return this._collectParentKeys(doc) || added
   }
 
   _membersChanged (doc) {
+    if (doc.space) { this._recheck(doc, this._deriveFileKeys(doc)); return }
     this.store.writeJSON(doc.docId, 'members', doc.members.entries)
     const newKeys = this._collectGrants(doc)
     const log = Buffer.from(JSON.stringify(doc.members.entries))
@@ -230,7 +232,15 @@ export class Access {
         this._sendUsers(doc, conn, shared, doc.members.signers())
         conn.send(MSG.MEMBERS, doc.docId, shared, seal(doc.keyFor(shared), log))
       }
-      // Re-check what each peer may do now, and start or stop content.
+    }
+    this._recheck(doc, newKeys)
+    this._spaceChanged(doc)
+  }
+
+  // Re-checks what each peer may do now (starting or stopping content), and
+  // greets everyone again on keys just gained.
+  _recheck (doc, newKeys = false) {
+    for (const [conn, link] of doc.links) {
       this._checkAccess(doc, link)
       if (!this._mayExchange(doc, link) || link.contentEpoch !== doc.contentEpoch) this._stopContent(doc, conn, link)
       if (this._mayExchange(doc, link)) this._startContent(doc, conn, link)
@@ -261,6 +271,7 @@ export class Access {
       return
     }
     const m = doc.members.member(userId)
+    if (!m) return // their access comes from a space this one is nested in, with its keys
     // (Managers can't change the owner or other managers, so they leave
     // those to the owner, who seals every key to them anyway.)
     if (canManage(m?.role) && doc.members.owner !== this.identity.userId) return
