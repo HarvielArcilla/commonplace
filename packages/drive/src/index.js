@@ -399,7 +399,8 @@ export class Drive extends EventEmitter {
         relays: (this.relays?.status(docId) || []).map((h) => ({ ...h, address: formatRelayAddress(h.key) })),
         pending: status.pending,
         // People who can't sync with me until one of us updates.
-        outdated: (status.outdated || []).map((p) => ({ ...p, name: nameOf(p.userId, p.name) }))
+        // (Someone joining a file shared on its own meets it in its space first.)
+        outdated: [...new Map([...(status.outdated || []), ...(accessId === docId ? [] : this.engine.status(accessId)?.outdated || [])].map((p) => [p.userId, p])).values()].map((p) => ({ ...p, name: nameOf(p.userId, p.name) }))
       }
     }
   }
