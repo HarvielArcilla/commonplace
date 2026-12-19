@@ -1,193 +1,289 @@
 # The model
 
-How access, keys and ownership work once commonplace grows from people
-sharing files to groups running their own clouds. This is the design for
-phase 1 of the vision; it replaces the team drives in
-[TEAM-DRIVES.md](TEAM-DRIVES.md), which were never released.
+How commonplace decides who can read and change what, where files are
+kept, and how computers take part. It replaces the per-file model of
+v0.3.0 and the team drives that followed it.
 
-Status: **design, being built.** Sections say what exists today.
+Status: **design, being built.** Each section says what exists. This is
+not compatible with v0.3.0 or earlier: a newer app refuses older peers
+with a message to update.
 
 ## Names
 
-Names in the schema say what a structure is. Names in the app can change
-without touching the schema.
+Names in the code say what a structure is. Names in the app say what it
+does for someone. They can differ, and the app's can change freely.
 
-| In the schema | In the app | What it is |
+| In the code | In the app | What it is |
 | --- | --- | --- |
-| identity | you, a person, a server | A key pair a computer makes for itself (core/identity.js, core/devices.js). |
-| roster | a cloud | The signed list of a group's people, admins, groups, hosts and rules. |
-| drive | a shared drive | A document whose membership log decides who has the files in it. Belongs to a roster. |
-| folder | a shared folder | A document listing files, in someone's My Drive, shared with people. |
-| file | a file | A document: a doc, sheet, deck, upload… |
-| index | My Drive | A person's private list of their files and folders (no members). |
+| `node` | computer | One running copy of commonplace: a key, storage, a network connection. |
+| `identity` | you, Ana, Acme | Whoever people share with: a key, and the signed list of its computers. A person, or a cloud. |
+| `roster` | cloud | A group's identity: its members, groups, admins, computers and rules. |
+| `space` | My Drive, a shared drive, a shared folder, "shared with Ana" | A signed membership log and a key. Every file is in exactly one. |
+| `file` | a file | Content: a document, sheet, deck, text or code file, upload… It has no log of its own. |
 
-## One rule for authority
+## Layers
 
-**A document's authority never changes during its life.** Who may sign its
-membership, and where its keys come from, is fixed when it's made:
+| Layer | What it is | Used for |
+| --- | --- | --- |
+| **Node** | A computer | How data moves and where it's kept |
+| **Identity** | A signed list of nodes (a person's computers, a cloud's computers) | Who you share with |
+| **Space** | A membership log whose members are identities, groups and computers | Who may do what |
 
-- A file in My Drive or a shared folder has **its own membership log**, owned by a person (as today).
-- A file in a drive has **no log of its own**: the drive's log decides who has it, and its keys come from the drive's keys.
-- A drive's log is owned by its roster: the roster's admins sign it.
+People share with identities, never with computers: share with Ana, and
+every computer of Ana's has it, including next year's. A node on its own is
+an identity of one.
 
-So moving a file between My Drive and a drive makes **a new document**: the
-content (with its whole history) is copied into a document of the right
-kind, and the old one is closed with `meta.movedTo`. Links to the old one
-lead to the new one for people who can open it. Nothing ever has to
-re-check a log against a different authority, and old apps never meet a
-log whose rules changed under them.
+## Spaces
 
-## Chains
+**Everything lives in a space. Spaces have logs; files never do.**
 
-Every signed log (a file's membership, a drive's, a roster) is the same
-kind of chain (core/chain.js):
+- A **space** is a document whose membership log (core/space.js, a chain: core/chain.js) says who's in it and with what role, and whose Yjs content is its catalog: the files and folders in it.
+- **Every file belongs to exactly one space.** Its keys come from the space's keys, so a space of 5,000 files has one log, one key change per removal, and one network topic.
+- **Spaces nest.** A space may have a parent. Its people are its own members plus its parent's, unless it is **limited** (the app says "limited access"): then only its own.
 
-```
-{ seq, prev, doc, type, by, at, ...fields, sig }
-```
+How what people see maps onto spaces:
 
-- `seq` counts from 0; `prev` is the SHA-256 of the previous entry (canonical JSON); `doc` is the document's ID.
-- `sig` is `by`'s signature over the canonical body, with a per-kind prefix (`commonplace/members/v1|`, `commonplace/roster/v1|`). Signatures by a computer key carry the computer's ID (core/devices.js).
-- Copies merge by extension. A fork (two entries at the same `seq`) keeps the branch whose first differing entry hashes lower; the losing entries are handed back so their signer can make them again.
-- Entries signed by a computer later removed stand only if a good entry follows them.
-- An entry type a reader doesn't know is skipped, unless it's marked `critical`: then the reader stops syncing that document until it's updated.
+| In the app | The space |
+| --- | --- |
+| My Drive | Your personal space: you and your computers |
+| A shared drive | A space owned by a cloud |
+| A shared folder | A space nested in someone's My Drive |
+| A folder inside a drive | Structure in the drive's catalog, or a nested space if it has its own people |
+| Sharing one file with someone | A small space around that file. One space per distinct audience, not per file. |
+| A file in a drive shared with an outsider | A small nested space: the drive's people, plus the outsider |
 
-What differs between kinds is only **who may sign what** (`maySign`) and
-**what an entry does** (`apply`).
+**Files belong to their space.** A file someone added to a shared folder or
+drive stays when they leave; they show as "Added by". While they're a
+member they can move what they added out.
 
-## Roster
+**Moving a file between spaces** re-keys it: the file keeps its ID, its
+full state goes out once under the new space's key, and the old space's
+catalog drops it.
 
-A roster is a document of type `roster` whose chain lists the cloud.
+### Roles
 
-**The cloud's key.** Creating a cloud makes a key pair whose public half is
-the roster's ID (`rosterId`, hex64). It signs only the first entry, then is
-sealed with the cloud's recovery key and deleted. Admins sign everything
-after that with their own identities.
+Viewer · Commenter · Respondent (forms) · Editor · Manager · Owner, as
+today, checked by every computer on every change (core/gate.js).
 
-Entries:
+- **A person's role in a space is the highest along its path**: their own, or their parent's (unless the space is limited).
+- **Removing someone from a nested space while the parent still includes them** changes nothing, and the app says so ("Ana still has access through Acme design").
+- **Removing someone from a parent** removes what they had through it everywhere below; spaces where they were added directly keep them.
+- **Managers of a parent manage its children**, except limited ones. A cloud's admins manage all of its spaces.
+- Nesting is capped at 8 levels.
 
-| type | fields | signed by | does |
-| --- | --- | --- | --- |
-| `create` | `gen`, `name`, `admins: [{ userId, enc }]` | the cloud's key | starts generation `gen` (1, then each recovery) |
-| `member` | `userId`, `enc`, `role`: `member` · `admin` · `host` | an admin | adds someone or changes their role |
-| `remove` | `userId` | an admin | takes someone out (not the last admin) |
-| `group` | `id`, `name`, `members: [userId]` | an admin | creates or replaces a group |
-| `ungroup` | `id` | an admin | deletes a group |
-| `host` | `userId`, `kind`: `relay` · `server`, `address`? | an admin | describes a member whose role is `host` |
-| `rule` | `key`, `value` | an admin | sets a cloud rule (see below) |
-| `nodes` | `nodes: ["host:port"]` | an admin | the cloud's own bootstrap list |
-| `rename` | `name` | an admin | renames the cloud |
+### Groups
 
-**Recovery.** A `create` with a higher `gen`, signed by the cloud's key
-(opened with the recovery key), starts a new chain that replaces the old
-one. Peers keep the chain with the highest `gen`. That is the way back
-when admins' keys are lost or two admins removed each other.
+A cloud's groups (from its roster) can be members of its spaces: "Design:
+Editor". A person's role is the highest of their own and their groups'.
+When someone joins a group, any manager's computer that's online seals the
+space's key to them (see "Carrying out changes").
 
-**Rules** (all optional): `externalSharing` (`allow` · `deny`),
-`requireProtection` (bool), `keepCopies` (bool), `snapshotEvery` (hours).
-Rules bind the app and the cloud's hosts; they can't stop a member copying
-what they can read, and the app says so.
+### Rules by path
 
-**The roster's key.** The roster document is encrypted like any document;
-every member gets its key (sealed to their `enc`), so every member can read
-the roster and sync it. Removing a member moves it to a new key.
+A space can narrow what roles allow for some paths, like GitHub's
+CODEOWNERS. Rules never give more than a role does: an editor may edit
+everything unless a rule says otherwise, a viewer never edits.
 
-Status: core/chain.js and core/roster.js exist (no sync or UI yet).
+| Path | Edit | Comment |
+| --- | --- | --- |
+| `src/**` | the Engineers group | (anyone who may comment) |
+| `.github/**` | at least manager | — |
+| `*.lock`, `dist/**` | nobody | — |
 
-## Drives
+The most specific (longest) matching pattern applies; a pattern without
+`/` matches a file's name anywhere. Managers pass group rules, but not
+"nobody". Rules apply within the space that sets them.
 
-A drive is a document of type `drive`. Its Yjs content is its catalog:
+- Rules are entries in the space's log, never a file in the space, so nobody can edit their own permissions.
+- **Edit and comment rules are enforced** by every computer: the gate checks a change against the file's path as well as the sender's role. Moving a file is a change to both its old and new path.
+- **Read rules can't be per path** inside one space, since the space has one key. "Only Engineers can see `secrets/`" is a limited nested space; the rules editor makes one.
 
-- `items`: fileId → `{ secret, type, title, addedBy, at, folder? }` (`folder` is a folder *inside* the drive: just structure);
-- `folders`: folderId → `{ name, parent }`;
-- `policy`: the drive's own rules (`keepCopies`, `onDemand`).
+### Keys
 
-Its membership log is the ordinary file log (core/members.js) with two
-differences, both fixed by its `create` entry:
+- A space has epochs, like a file's log today. Its epoch secrets are sealed to each member's encryption key and, unless it's limited, under its parent's current epoch key, so the parent's people can open it.
+- A file's key for epoch `e` of its space is derived:
 
-- `create` carries `roster: { id, seq, hash }`, and its `owner` is the roster's ID. It is signed by an admin of the roster at that position.
-- Any roster admin may sign what an owner may. Each entry an admin signs carries `roster: { seq, hash }`, the roster position that made them an admin; readers check it against the roster's chain. Without that chain, the entry waits (as logs from unknown computers wait today).
+  ```
+  fileSecret(e) = HKDF-SHA256(spaceSecret(e), salt = fileId, info = "commonplace/v2/file")
+  ```
 
-Members can be people (`add` with `userId`) or groups (`add` with
-`group`, a roster group ID). A person's role in the drive is the highest
-of their own and their groups'. Managers ("can edit and share") can add
-and remove people and groups; only admins can give the manager role.
+  and its topic and encryption key come from `fileSecret(e)` as every document's do from its secret.
+- Removing someone moves the space to a new epoch, and its non-limited children to new epochs too (one entry per child space, not per person or file).
 
-**Files in a drive** have no membership log. For drive epoch `e`, a file's
-key is derived from the drive's epoch secret:
+### Log entries
 
-```
-fileSecret(e) = HKDF-SHA256(driveSecret(e), salt = fileId, info = "commonplace/v1/drive-file")
-```
+The space log is the file log of v0.3.0 (core/members.js) with these
+additions:
 
-and its topic and encryption key come from `fileSecret(e)` the way every
-document's do from its secret. So:
+| Entry | Fields | Signed by |
+| --- | --- | --- |
+| `create` | `owner` (a person, or a cloud's roster ID), `parent?`, `limited?` | the owner (an admin, for a cloud) |
+| `add` / `role` / `remove` | `userId` or `group` (roster ID + group ID) or a computer, `role` | a manager |
+| `limit` | `limited: bool` | a manager |
+| `rule` | `path` (glob), `edit`, `comment` (roles or groups) | a manager |
+| `host` | a computer, `keep: 'opened' \| 'all'`, `keys: bool` | a manager, with the computer's own agreement |
+| `share` | `open: 'sealed' \| 'allowed'` | a manager |
+| `session` | `live: bool`, who may start and join (commonCode) | a manager |
 
-- Adding a person or group to a drive gives them every file: one entry.
-- Removing one moves the drive to a new epoch: one entry, and every file's next frames use new keys.
-- Who may read or edit a file is the drive's answer, checked at every hello.
+Entries signed by a cloud's admin carry the roster position that made them
+an admin, and readers check it against the roster.
 
-A file in a drive records who added it (`meta.addedBy`), shown as "Added
-by". There is no owner: the file is the drive's.
+Status: the chain (core/chain.js) and the roster (core/roster.js) exist.
+core/space.js is being built.
 
-**Shared beyond the drive** (a later step): sharing one file in a drive
-with someone outside it moves that file to a document with its own log,
-owned by the drive (`owner` = the roster's ID), whose keys are sealed to
-the drive's epoch key and to the outsiders. The rule against changing
-authority still holds, because it's a new document.
+## Clouds
+
+A cloud is a roster (core/roster.js): its members, admins, groups, its
+computers and its rules. Its first entry is signed by the cloud's own key,
+which is then sealed with the cloud's recovery key; admins sign everything
+after. Recovery starts a new generation from the cloud's key.
+
+A cloud's computers are listed in its roster the same way a person's
+computers are listed in theirs: one format for "an identity's nodes"
+(core/devices.js today; the roster's hosts move to it).
+
+Status: the roster exists; syncing it and its UI are next.
+
+## Computers
+
+A computer is a member of spaces like a person, with the same roles, plus
+two settings:
+
+| Setting | Options | Meaning |
+| --- | --- | --- |
+| **Keep files** | when opened · always | Download files as they're opened, or keep a full copy of its spaces |
+| **Can read** | yes · no (storage only) | Holds the keys, or stores sealed data it can't read |
+
+At setup, a person chooses what the computer is for, and can change it
+later:
+
+| Choice | Keep files | Can read |
+| --- | --- | --- |
+| **I'll use it** | when opened | yes |
+| **Relay** | always | no |
+| **Server** | always | yes |
+
+An everyday computer can also "act as a relay while it's on".
+
+- **Both sides agree.** A space's manager (or a cloud's admin) adds the computer; the computer's own settings accept. Nobody can make your laptop someone's server.
+- **A computer that keeps a space keeps everything nested in it**: readable where it has the keys, sealed where it doesn't (limited spaces). Each space records which computers keep it, including inherited ones, so even someone shared on one file knows where to fetch.
+- **One connection per pair of computers** carries every space they share. A computer that keeps a whole tree announces only its top space on the network.
+- **Going from "can read" to "storage only"** deletes its readable copies, and its spaces change keys, since it has seen them. Going the other way needs a manager's (or admin's) approval.
+- **Several computers can keep the same space**: more copies, not more room. More room comes from keeping different drives on different computers, or from bucket storage (later).
+- **Core never asks what kind of computer it's on.** It asks: do I have the keys for this space, and what do my settings say? A CI check fails if core mentions the platform or a kind of computer.
+
+**Builds.** One codebase, two downloads: the desktop app, and the
+`commonplace` command (no window) for a Pi, a NAS, Docker or a VM. A
+storage-only computer never loads the sync engine or the apps.
+
+**Setup.** On a computer with a screen, the first run asks what it's for.
+On one without, the desktop app finds it on the local network ("Found a new
+computer: office-pi"), both show the same three words to confirm, and the
+same questions follow; a computer elsewhere prints a one-time link instead.
+
+Status: the server is today a separate package that presents itself as a
+person; the relay is a separate program. Both move to this design.
+
+## Carrying out changes
+
+Decisions are signed by people (managers, admins). Their consequences are
+carried out by whichever manager's computer is online, a server included:
+
+- someone joins a group, so their spaces' keys are sealed to them;
+- someone is removed, so keys change down the tree;
+- an access with an end date ends.
+
+Every such entry cites the decision it carries out, so every computer can
+check it did nothing else. Doing the same thing twice is harmless; the
+chain keeps one.
+
+## Open and Sealed
+
+Everything travels between computers encrypted. That's not a setting.
+What's a setting is what's on a computer's disk:
+
+| | |
+| --- | --- |
+| **Open** | Real files in a folder you choose. Finder, a terminal, Git and agents can use them. |
+| **Sealed** | Only commonplace can open them, and they're encrypted on this computer's disk too (the key in the system keychain). |
+
+- The sharer decides what's allowed for a space: **Sealed only** or **Open allowed**. Each person chooses within that, per computer. The default is Sealed.
+- It's set per drive or folder and inherited down; there are no per-file exceptions.
+- In an Open folder, text and code files are the real files, synced both ways. Documents, sheets and decks appear as readable copies (Markdown, CSV), read-only. Uploads are real files.
+- Sealed only stops commonplace from putting readable files on someone's disk. It can't stop someone who can read a file from copying it, and the app says so.
+
+### Edits made outside commonplace
+
+For each file in an Open folder, commonplace keeps the version it last
+wrote. When the file changes on disk:
+
+- the difference is applied as edits by "you, outside commonplace", and merges with others' edits;
+- if someone edited the same lines meanwhile, a conflict is recorded with both versions;
+- many files at once, or any deletion, pauses and asks: "47 files changed outside commonplace — share these changes, keep the shared versions, or review";
+- a deleted file goes to commonplace's Trash;
+- binary files become a new version.
+
+Status: not built. Today documents are stored unencrypted in the app's
+own format.
+
+## commonCode
+
+A collaborative editor for any text file: syntax highlighting, several
+cursors, find across files, comments on lines. Files that aren't text
+(not valid UTF-8, or with null bytes) are marked **Binary** and shown
+read-only.
+
+- A workspace is a folder. Opening a file opens its folder; "Open a different folder…" changes the root.
+- A **terminal** is a local shell in the folder's real location, so only for Open folders. commonplace never runs code itself.
+- **Git repositories** (folders with `.git`) default to **your own copy**: ordinary Git, nothing live. A **live session** is opt-in where the space allows it: someone starts one on their branch, others join.
+  - Joining switches your folder to that branch; uncommitted changes are first moved to a branch of yours, and you're told where.
+  - While your folder is on a different branch, or mid-rebase, or set to "work separately", sync pauses for it on that computer.
+  - Commits and pulls publish the space's base commit; others "catch up Git" without any file changing.
+  - In the editor everything is live; on disk, a change lands when its author saves.
+  - `.git` never syncs; files Git ignores don't sync.
+  - Commits can credit everyone who edited (`Co-authored-by`).
+- Folders that aren't Git repositories are simply live.
 
 Status: not built.
 
-## Shared folders
+## Limits
 
-A shared folder stays a document of type `folder` in its owner's My
-Drive, listing files by secret (as today). Its files keep their own logs
-and owners. What changes is how the folder's people get them:
+Every computer protects itself, with limits sized to its hardware and set
+by its owner (a cloud's computers by its admins):
 
-- Today the file's owner adds every folder member to every file's log (people × files entries).
-- Next, the file's log gets one entry, `scope`: `{ scope: folderId, role }`, and each of its epoch keys is sealed under the folder's epoch key (`keys` on `rotate` gain `scope:<folderId>`). A folder member opens the folder's key, then the file's.
+- free disk kept free, documents loaded at once, background work at low priority, upload and download rates, a metered-connection mode;
+- per-peer request rates, message and document sizes, quotas per person and per space, daily downloads per person;
+- **large incoming files wait for a yes** (10 MB by default; this exists);
+- a host shares its capacity fairly between spaces and says when it's overloaded.
 
-Access to a file is then the highest of a person's own role and the roles
-the folder gives (checked at runtime against the folder's log, which every
-folder member has). Removing someone from a folder moves the folder to a
-new key; each file's owner then moves the file to a new key (one entry per
-file, by its owner, whenever they're online), as removals always have.
+A computer's own limits always win: a request that doesn't fit is refused
+at setup with the reason. Distributed storage and bucket storage are later
+work.
 
-**Older apps** don't know `scope`. Until they're gone, the file's owner
-keeps adding folder members who run older apps one by one (their hello says
-which version they run), so nobody loses access.
+## Agents and the command line
 
-**Handover** (the owner's promise that their files stay when they leave)
-is not needed in drives, since drive files belong to the drive. For shared
-folders it stays possible, as an opt-in per folder (a later step).
+- The `commonplace` command does everything the app does, with `--json` output, by talking to the commonplace running on that computer.
+- An MCP server exposes the same commands to agents.
+- Open folders need neither: agents use them as files.
+- Sealed content is reachable by an agent only with a token you grant, scoped to spaces, read-only or read-write, revocable.
+- Sharing, removing people, deleting and changing permissions ask you first, or need a token granted for them.
+- What an agent does is labeled in history ("by Harviel via Claude Code").
 
-Status: today's per-person adds work. `scope` is not built.
+Status: not built.
 
-## Hosts
+## Protocol
 
-A relay or server is a roster member with role `host`, described by a
-`host` entry.
-
-- **A relay** syncs a drive's documents as boxes it can't read (as today). Drives list relays by roster membership instead of each file listing its own.
-- **A server** is a host that drives add as a member (usually `viewer`, or `editor` if it must write: search indexes, notifications). It keeps every file, serves members when nobody else is online, and later holds notifications and search.
-- **Who a host accepts:** documents of rosters it's a member of, within a quota per roster and per drive.
-- **Bootstrap:** a roster's `nodes` are used by every member, alongside or instead of the public ones.
-
-Status: relays work per file; the rest is not built.
+- Protocol version 5. Version 5 refuses older peers and tells both sides to update.
+- Frames, hellos and sealing work as in v0.3.0. Files in a space use keys derived from the space's; their logs are the space's.
 
 ## What retires
 
 | Today | Becomes |
 | --- | --- |
-| Team drives: a shared folder owned by a server identity, `meta.drive`, the server document's requests | Rosters and drives. Never released, so removed outright once drives work. |
-| `handover` log entries | Not written. Still read, so logs that have one stay valid. |
-| `add.folder` and per-person adds for shared folders | `scope` entries, with per-person adds only for older apps. |
-| Relays listed per file (`helpers` map, an old name kept for compatibility) | Relays listed per roster. |
-| One network topic per file | One per drive (phase 4). |
-
-## Compatibility
-
-- A drive, a roster and a file in a drive are new document kinds; v0.3.0 apps never open them, since nothing gives them their keys.
-- Files in My Drive and shared folders stay readable by v0.3.0 apps, as above.
-- New entry types that limit access are `critical`.
-- The cross-version check (scripts/compat.mjs) keeps running against the last two releases.
+| One membership log per file | One per space |
+| Shared folders adding every member to every file | The folder is a space |
+| Team drives, `meta.drive`, the server document's requests, handovers | Clouds and spaces; removed |
+| The relay program and its own addresses | A storage-only computer |
+| The server package presenting itself as a person | A computer the cloud owns |
+| Relays listed per file | Computers that keep a space |
+| One network topic per file | One per space tree |

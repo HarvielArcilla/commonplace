@@ -1,13 +1,18 @@
-// Membership: who may read and edit a document, as an append-only log that
-// only the owner, and the people the owner lets share it (managers), can
-// sign.
+// Membership: who may read and edit a space (docs/MODEL.md), as an
+// append-only log that only the owner, and the people the owner lets share
+// it (managers), can sign. A space is a document whose log this is; the
+// files in it have no log of their own (spaces.js works out access and keys
+// across nested spaces).
 //
-// Every peer holds the same log and checks every entry, so a document's
-// membership can't be forged by anyone but the owner. Entries:
+// Every peer holds the same log and checks every entry, so membership can't
+// be forged by anyone but the owner. Entries:
 //
 //   create  - the document's first owner (and, for documents made before
-//             membership existed, everyone already working on it)
-//   add     - give someone a role; may carry the current key, sealed to them,
+//             membership existed, everyone already working on it); for a
+//             space, its parent space and whether it's limited (only its own
+//             members, not its parent's)
+//   add     - give someone (or a cloud's group: `group`) a role; may carry
+//             the current key, sealed to them,
 //             the shared folder that gave it (folder), and when their access
 //             ends (until) and what happens to their copy then (after)
 //   role    - change someone's role (viewer, commenter, respondent, editor,
@@ -15,7 +20,18 @@
 //   access  - change when someone's access ends, and what happens then
 //   remove  - take someone out (after: what happens to their copy)
 //   rotate  - start a new key epoch; the new key is sealed to each remaining
-//             member, and every invite link issued before it stops working
+//             member (and, unless the space is limited, under its parent's
+//             key: parentKey), and every invite link issued before it stops
+//             working
+//   grant   - seal a key to someone who gets it through a group, carrying
+//             out a change to the cloud's roster
+//   limit   - make the space limited, or not
+//   rule    - roles for a path (`path`: a glob; `edit`, `comment`: who may)
+//   host    - a computer that keeps the space: keep 'opened' or 'all', and
+//             whether it can read (keys) or stores it sealed
+//   share   - whether people may keep the space's files Open on their
+//             computers ('allowed') or only Sealed ('sealed')
+//   session - commonCode live sessions: allowed, and who may start and join
 //   owner   - hand ownership to another member
 //   revoke-invites - stop all invite links issued so far
 //   retire-legacy  - stop accepting unsigned links from before roles existed
@@ -62,7 +78,7 @@ export const GIVEN_ROLES = ['viewer', 'commenter', 'respondent', 'editor', 'mana
 export const canEdit = (role) => role === 'editor' || role === 'manager' || role === 'owner'
 export const canManage = (role) => role === 'manager' || role === 'owner'
 // What a manager may sign: changes to anyone but the owner and managers.
-const MANAGER_TYPES = new Set(['add', 'role', 'access', 'remove', 'rotate', 'revoke-invites', 'retire-legacy'])
+const MANAGER_TYPES = new Set(['add', 'role', 'access', 'remove', 'rotate', 'revoke-invites', 'retire-legacy', 'grant', 'limit', 'rule', 'host', 'share', 'session'])
 export const canRespond = (role) => role === 'respondent'
 export const canComment = (role) => role === 'commenter'
 // A role a newer app gave (one this app doesn't know) counts as view-only
@@ -73,9 +89,32 @@ export const AFTER = ['keep', 'hide']
 const cleanUntil = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : null)
 const cleanAfter = (v) => (AFTER.includes(v) ? v : 'keep')
 
+// A cloud's group as a member: "<roster ID>/<group ID>".
+export const GROUP_KEY = /^[0-9a-f]{64}\/[a-z0-9-]{1,32}$/
+export const RANK = { viewer: 0, commenter: 1, respondent: 1, editor: 2, manager: 3, owner: 4 }
+export const higher = (a, b) => (a == null ? b : b == null ? a : RANK[b] > RANK[a] ? b : a)
+const OPEN = ['sealed', 'allowed']
+const KEEP = ['opened', 'all']
+// Who a rule lets do something: nobody, at least a role, or some groups.
+const cleanWho = (w) => {
+  if (w === 'nobody') return 'nobody'
+  if (w && typeof w === 'object' && GIVEN_ROLES.includes(w.min)) return { min: w.min }
+  if (w && typeof w === 'object' && Array.isArray(w.groups)) return { groups: w.groups.filter((g) => GROUP_KEY.test(String(g))).slice(0, 16) }
+  return null
+}
+const cleanPath = (p) => (typeof p === 'string' && p.length > 0 && p.length <= 200 && !p.includes('\0') ? p : null)
+
 function emptyState (docId) {
   return {
     docId,
+    parent: null, // the space this one is nested in
+    limited: false, // only its own members, not its parent's
+    groups: new Map(), // group key -> { role }
+    parentKeys: new Map(), // epoch -> { parentEpoch, sealed }: this epoch's key under the parent's
+    rules: new Map(), // path glob -> { edit, comment }
+    hosts: new Map(), // userId -> { keep, keys }: computers that keep the space
+    open: 'sealed', // whether its files may be Open on people's computers
+    session: { live: false, start: 'editor', join: 'editor' },
     owner: null,
     owners: new Set(), // everyone who has ever been owner (their invites stay valid)
     members: new Map(), // userId -> { role, enc, folder, until, after }
@@ -93,6 +132,7 @@ function maySign (s, e) {
   // The handover's delegate may pass ownership on, to someone else.
   if (e.type === 'owner' && s.handover?.to === e.by) return e.userId !== e.by
   if (s.members.get(e.by)?.role !== 'manager' || !MANAGER_TYPES.has(e.type)) return false
+  if (e.group !== undefined) return e.role !== 'manager' && e.role !== 'owner'
   if (e.type === 'add' || e.type === 'role') {
     if (e.role === 'manager' || e.role === 'owner') return false
   }
@@ -101,6 +141,11 @@ function maySign (s, e) {
     if (e.userId === s.owner || (target?.role === 'manager' && e.userId !== e.by)) return false
   }
   return true
+}
+
+function parentKey (s, epoch, k) {
+  if (!k || !Number.isInteger(k.epoch) || typeof k.sealed !== 'string') throw new Error('bad parent key')
+  s.parentKeys.set(epoch, { parentEpoch: k.epoch, sealed: k.sealed })
 }
 
 function grant (s, userId, epoch, sealed) {
@@ -118,8 +163,19 @@ function apply (s, e, i) {
       for (const m of e.members || []) if (m.userId !== e.owner) s.members.set(m.userId, { role: m.role === 'viewer' ? 'viewer' : 'editor', enc: m.enc || null })
       s.members.set(e.owner, { role: 'owner', enc: e.ownerEnc || null })
       if (e.legacy === false) s.legacyLinks = false
+      if (e.parent != null) {
+        if (!/^[0-9a-f]{32}$/.test(String(e.parent)) || e.parent === s.docId) throw new Error('bad parent')
+        s.parent = e.parent
+        s.limited = Boolean(e.limited)
+        if (e.parentKey) parentKey(s, 0, e.parentKey)
+      }
       break
     case 'add': {
+      if (e.group !== undefined) {
+        if (!GROUP_KEY.test(String(e.group)) || !GIVEN_ROLES.includes(e.role) || e.role === 'manager') throw new Error('bad group')
+        s.groups.set(e.group, { role: e.role })
+        break
+      }
       if (!isRole(e.role) || (e.role === 'owner' && e.userId !== s.owner)) throw new Error('bad role')
       // Adding someone again (to hand them a new key) keeps when their
       // access ends unless the entry says otherwise.
@@ -145,10 +201,20 @@ function apply (s, e, i) {
       break
     }
     case 'role':
+      if (e.group !== undefined) {
+        if (!s.groups.has(e.group) || !GIVEN_ROLES.includes(e.role) || e.role === 'manager') throw new Error('bad group role')
+        s.groups.get(e.group).role = e.role
+        break
+      }
       if (!s.members.has(e.userId) || e.userId === s.owner || !isRole(e.role) || e.role === 'owner') throw new Error('bad role change')
       s.members.get(e.userId).role = roleHere(e.role)
       break
     case 'remove':
+      if (e.group !== undefined) {
+        if (!s.groups.delete(e.group)) throw new Error('no such group')
+        break
+      }
+      s.hosts.delete(e.userId)
       if (e.userId === s.owner) throw new Error('the owner cannot be removed')
       s.removed.set(e.userId, { after: cleanAfter(e.after || s.members.get(e.userId)?.after), at: e.at || 0, seq: i })
       s.members.delete(e.userId)
@@ -157,6 +223,7 @@ function apply (s, e, i) {
       if (e.epoch !== s.epoch + 1) throw new Error('epochs must increase by one')
       s.epoch = e.epoch
       for (const [userId, sealed] of Object.entries(e.keys || {})) grant(s, userId, e.epoch, sealed)
+      if (e.parentKey) parentKey(s, e.epoch, e.parentKey)
       s.invitesValidFrom = i + 1 // links made before this entry stop working
       s.legacyLinks = false
       break
@@ -171,6 +238,32 @@ function apply (s, e, i) {
     case 'handover':
       if (e.to != null && !isHex64(String(e.to))) throw new Error('bad handover')
       s.handover = e.to ? { to: e.to, drive: typeof e.drive === 'string' ? e.drive.slice(0, 64) : null } : null
+      break
+    case 'grant':
+      if (!isHex64(e.userId) || !Number.isInteger(e.epoch) || e.epoch > s.epoch || typeof e.sealed !== 'string') throw new Error('bad grant')
+      grant(s, e.userId, e.epoch, e.sealed)
+      break
+    case 'limit':
+      if (!s.parent) throw new Error('only a nested space can be limited')
+      s.limited = Boolean(e.limited)
+      break
+    case 'rule': {
+      const path = cleanPath(e.path)
+      if (!path) throw new Error('bad rule')
+      if (e.edit == null && e.comment == null) s.rules.delete(path)
+      else s.rules.set(path, { edit: cleanWho(e.edit), comment: cleanWho(e.comment) })
+      break
+    }
+    case 'host':
+      if (!isHex64(e.userId)) throw new Error('bad host')
+      if (e.keep == null) s.hosts.delete(e.userId)
+      else s.hosts.set(e.userId, { keep: KEEP.includes(e.keep) ? e.keep : 'all', keys: e.keys !== false })
+      break
+    case 'share':
+      s.open = OPEN.includes(e.open) ? e.open : 'sealed'
+      break
+    case 'session':
+      s.session = { live: Boolean(e.live), start: GIVEN_ROLES.includes(e.start) ? e.start : 'editor', join: GIVEN_ROLES.includes(e.join) ? e.join : 'editor' }
       break
     case 'revoke-invites':
       s.invitesValidFrom = i + 1
@@ -211,11 +304,26 @@ export class Membership extends Chain {
   // The log has an entry only a newer app understands, and it limits access.
   get needsNewer () { return Boolean(this.state.needsNewer) }
 
+  // ---- the space ---------------------------------------------------------------
+
+  get parent () { return this.state.parent }
+  get limited () { return this.state.limited }
+  get open () { return this.state.open }
+  get session () { return { ...this.state.session } }
+  groups () { return [...this.state.groups].map(([group, g]) => ({ group, role: g.role })) }
+  hosts () { return [...this.state.hosts].map(([userId, h]) => ({ userId, ...h })) }
+  rules () { return [...this.state.rules].map(([path, r]) => ({ path, ...r })) }
+  // { parentEpoch, sealed }: this epoch's key sealed under the parent's.
+  parentKeyFor (epoch) { return this.state.parentKeys.get(epoch) || null }
+
   // Starts a log. `members` lets a document made before membership keep
-  // everyone who was already working on it.
-  static create (identity, docId, { members = [] } = {}) {
+  // everyone who was already working on it. For a nested space: `parent`
+  // (its docId), `limited`, and `parentKey` ({ epoch, sealed }: its root
+  // secret sealed under the parent's current key, unless limited).
+  static create (identity, docId, { members = [], parent = null, limited = false, parentKey = null } = {}) {
     const m = new Membership(docId)
-    m.start(identity, { type: 'create', owner: identity.userId, ownerEnc: identity.encPublic, members, legacy: false })
+    const nest = parent ? { parent, limited: limited || undefined, parentKey: limited ? undefined : parentKey || undefined } : {}
+    m.start(identity, { type: 'create', owner: identity.userId, ownerEnc: identity.encPublic, members, legacy: false, ...nest })
     return m
   }
 
@@ -366,12 +474,48 @@ export class Membership extends Chain {
     return out
   }
 
-  // Members whose access has ended don't get the new key.
-  rotate (identity, newEpochSecret) {
+  // Members whose access has ended don't get the new key. extra: people who
+  // get it through a group (userId -> enc). parentKey: { epoch, sealed },
+  // the new key under the parent's current one (a nested, unlimited space).
+  rotate (identity, newEpochSecret, { extra = {}, parentKey = null } = {}) {
     const keys = {}
-    for (const [id, m] of this.state.members) if (m.enc && !this.hasEnded(id)) keys[id] = sealTo(m.enc, newEpochSecret)
-    return this.append(identity, { type: 'rotate', epoch: this.state.epoch + 1, keys })
+    for (const [id, m] of this.state.members) if (m.enc && !this.hasEnded(id) && this.state.hosts.get(id)?.keys !== false) keys[id] = sealTo(m.enc, newEpochSecret)
+    for (const [id, enc] of Object.entries(extra)) if (!keys[id] && isHex64(enc)) keys[id] = sealTo(enc, newEpochSecret)
+    const nested = this.state.parent && !this.state.limited && parentKey ? { parentKey } : {}
+    return this.append(identity, { type: 'rotate', epoch: this.state.epoch + 1, keys, ...nested })
   }
+
+  // ---- space actions (each returns the entries appended) ----------------------
+
+  addGroup (identity, group, role) { return [this.append(identity, { type: 'add', group, role })] }
+  setGroupRole (identity, group, role) { return [this.append(identity, { type: 'role', group, role })] }
+  removeGroup (identity, group) { return [this.append(identity, { type: 'remove', group })] }
+
+  // A key for someone who joined one of the space's groups.
+  grantKey (identity, userId, enc, epoch, epochSecret) {
+    return [this.append(identity, { type: 'grant', userId, epoch, sealed: sealTo(enc, epochSecret) })]
+  }
+
+  // Limiting a space shuts its parent's people out, who know its key: so
+  // it moves to a new key too.
+  setLimited (identity, limited, newEpochSecret, opts) {
+    const out = [this.append(identity, { type: 'limit', limited: Boolean(limited) })]
+    if (limited) out.push(this.rotate(identity, newEpochSecret, opts))
+    return out
+  }
+
+  // who: 'nobody', { min: role } or { groups: [...] }; both null clears it.
+  setRule (identity, path, { edit = null, comment = null } = {}) {
+    return [this.append(identity, { type: 'rule', path, edit, comment })]
+  }
+
+  // A computer that keeps the space (keep: null stops it).
+  setHost (identity, userId, { keep = 'all', keys = true } = {}) {
+    return [this.append(identity, { type: 'host', userId, keep, keys })]
+  }
+
+  setOpen (identity, open) { return [this.append(identity, { type: 'share', open })] }
+  setSession (identity, { live, start, join }) { return [this.append(identity, { type: 'session', live, start, join })] }
 
   // By the owner, or by the handover's delegate (to someone else).
   transfer (identity, userId) {
