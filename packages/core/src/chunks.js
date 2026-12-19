@@ -21,6 +21,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { EventEmitter } from 'node:events'
 import { isHex64 } from './ids.js'
+import { seal, open } from './crypto.js'
+
+const CHUNK_MAGIC = Buffer.from('CPE1')
 
 export const CHUNK_SIZE = 256 * 1024
 const MAX_ASK = 32 // hashes per WANT
@@ -29,9 +32,13 @@ const TIMEOUT_MS = 30e3
 
 export const sha256 = (data) => crypto.createHash('sha256').update(data).digest('hex')
 
+// Chunks on disk, named by the hash of what's in them. With a key they're
+// encrypted there (Sealed): the name is still the plain chunk's hash, so
+// computers can ask each other for it.
 export class BlobStore {
-  constructor (dir) {
+  constructor (dir, { key = null } = {}) {
     this.dir = dir
+    this.key = key ? Buffer.from(key) : null
     fs.mkdirSync(dir, { recursive: true })
   }
 
@@ -41,7 +48,13 @@ export class BlobStore {
   }
 
   has (hash) { try { return fs.statSync(this._path(hash)).isFile() } catch { return false } }
-  read (hash) { return fs.readFileSync(this._path(hash)) }
+  read (hash) {
+    const bytes = fs.readFileSync(this._path(hash))
+    if (!bytes.subarray(0, 4).equals(CHUNK_MAGIC)) return bytes // from before there was a key
+    const plain = this.key && open(this.key, bytes.subarray(4))
+    if (!plain) throw new Error('A chunk couldn’t be decrypted with this computer’s storage key.')
+    return plain
+  }
   size (hash) { try { return fs.statSync(this._path(hash)).size } catch { return 0 } }
   age (hash) { try { return Date.now() - fs.statSync(this._path(hash)).mtimeMs } catch { return Infinity } }
 
@@ -51,7 +64,7 @@ export class BlobStore {
     const file = this._path(hash)
     fs.mkdirSync(path.dirname(file), { recursive: true })
     const tmp = `${file}.${process.pid}.tmp`
-    fs.writeFileSync(tmp, data)
+    fs.writeFileSync(tmp, this.key ? Buffer.concat([CHUNK_MAGIC, seal(this.key, Buffer.from(data))]) : data)
     fs.renameSync(tmp, file)
     return true
   }

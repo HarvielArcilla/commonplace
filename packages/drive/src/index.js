@@ -53,9 +53,12 @@ export class Drive extends EventEmitter {
   // makeThumb(path): a small JPEG data URL for an uploaded image (optional).
   // policy: values that replace the default limits (see policy.js);
   // appVersion: this app's version, shown to the people you sync with.
+  // storageKey: this computer's key for what's on its disk (Sealed; the
+  // desktop app keeps it in the system keychain). Without one, it's kept in
+  // a file next to the Drive.
   // keepEverything: a server's Drive, which keeps files that leave its
   // folders (see docs/TEAM-DRIVES.md) instead of letting them go.
-  constructor ({ dataDir, apps = [], swarm = {}, transport = true, lan = true, history = {}, deviceName = defaultDeviceName(), makeThumb = null, policy = {}, guestGraceMs = GUEST_GRACE_MS, appVersion = null, keepEverything = false }) {
+  constructor ({ dataDir, apps = [], swarm = {}, transport = true, lan = true, history = {}, deviceName = defaultDeviceName(), makeThumb = null, policy = {}, guestGraceMs = GUEST_GRACE_MS, appVersion = null, keepEverything = false, storageKey = null }) {
     super()
     this.dataDir = dataDir
     this.keepEverything = keepEverything
@@ -71,8 +74,10 @@ export class Drive extends EventEmitter {
     try { directory.load(JSON.parse(fs.readFileSync(this._usersFile, 'utf8'))) } catch {}
     this.identity = loadOrCreateIdentity(dataDir)
     this.device = { id: loadDeviceId(dataDir), name: String(deviceName).slice(0, 60) }
-    this.store = new FileStore(path.join(dataDir, 'files'))
-    this.engine = new SyncEngine({ identity: this.identity, store: this.store, device: this.device, blobs: new BlobStore(path.join(dataDir, 'blobs')), appVersion })
+    const key = storageKey || storageKeyFile(dataDir)
+    this.store = new FileStore(path.join(dataDir, 'files'), { key })
+    this.store.sealExisting() // anything brought in by a move or a restore
+    this.engine = new SyncEngine({ identity: this.identity, store: this.store, device: this.device, blobs: new BlobStore(path.join(dataDir, 'blobs'), { key }), appVersion })
     // Each computer protects itself: it ignores people you've blocked and
     // takes a limited number of answers to a form from any one person.
     this.engine.isBlocked = (userId) => this.policy.isBlocked(userId)
@@ -935,3 +940,16 @@ function safePreview (app, ydoc) {
   }
 }
 
+// The storage key kept in a file (when the system keychain isn't used):
+// made once, readable only by this user.
+export function storageKeyFile (dataDir) {
+  const file = path.join(dataDir, 'storage.key')
+  try {
+    const key = Buffer.from(fs.readFileSync(file, 'utf8').trim(), 'base64')
+    if (key.length === 32) return key
+  } catch {}
+  const key = randomBytes(32)
+  fs.mkdirSync(dataDir, { recursive: true })
+  fs.writeFileSync(file, key.toString('base64'), { mode: 0o600 })
+  return key
+}

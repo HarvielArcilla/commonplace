@@ -230,8 +230,10 @@ wrote. When the file changes on disk:
 - a deleted file goes to commonplace's Trash;
 - binary files become a new version.
 
-Status: not built. Today documents are stored unencrypted in the app's
-own format.
+Status: Sealed at rest exists: everything a computer keeps (documents,
+logs, keys, chunks of uploads) is encrypted on its disk with a storage key
+held by the system keychain (a key file where there's none). Open folders
+are being built.
 
 ## commonCode
 

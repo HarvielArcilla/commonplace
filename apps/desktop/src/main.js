@@ -3,7 +3,8 @@
 // talks to this process over a narrow IPC surface defined in preload.cjs.
 
 import fsSync from 'node:fs'
-import { app, BrowserWindow, ipcMain, clipboard, shell, dialog, Notification, nativeImage, Menu, screen, nativeTheme, Tray } from 'electron'
+import { app, BrowserWindow, ipcMain, clipboard, shell, dialog, Notification, nativeImage, Menu, screen, nativeTheme, Tray, safeStorage } from 'electron'
+import { randomBytes } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -212,6 +213,31 @@ async function saveAs (title, ext, data, filterName) {
   if (canceled || !filePath) return null
   await fs.writeFile(filePath, data)
   return path.basename(filePath)
+}
+
+// This computer's storage key (Sealed: what's on its disk is encrypted with
+// it), kept by the system keychain: Keychain on macOS, DPAPI on Windows, the
+// Secret Service on Linux. Without a real keychain (Linux without one), the
+// Drive keeps it in a file instead (null here).
+function keychainKey (dir) {
+  if (!safeStorage.isEncryptionAvailable() || (process.platform === 'linux' && safeStorage.getSelectedStorageBackend?.() === 'basic_text')) return null
+  const sealedFile = path.join(dir, 'storage.key.sealed')
+  if (fsSync.existsSync(sealedFile)) {
+    // Never a new key in place of one that can't be read: that would lose
+    // everything on this computer.
+    const key = Buffer.from(safeStorage.decryptString(fsSync.readFileSync(sealedFile)), 'base64')
+    if (key.length !== 32) throw new Error('This computer’s storage key is damaged.')
+    return key
+  }
+  // The first time (or the key was in a file until now): into the keychain.
+  const plainFile = path.join(dir, 'storage.key')
+  let key = null
+  try { key = Buffer.from(fsSync.readFileSync(plainFile, 'utf8').trim(), 'base64') } catch {}
+  if (key?.length !== 32) key = randomBytes(32)
+  fsSync.mkdirSync(dir, { recursive: true })
+  fsSync.writeFileSync(sealedFile, safeStorage.encryptString(key.toString('base64')), { mode: 0o600 })
+  fsSync.rmSync(plainFile, { force: true })
+  return key
 }
 
 // A new file to work on together from a file's bytes, by its name: what
@@ -693,7 +719,7 @@ function updateTray () {
 async function startDrive () {
   // COMMONPLACE_CHECKPOINT_SECONDS shortens the pause before a version is saved (for testing).
   const pause = Number(process.env.COMMONPLACE_CHECKPOINT_SECONDS) * 1000
-  drive = new Drive({ dataDir: app.getPath('userData'), apps: APPS, swarm: swarmOptions(), history: pause ? { idleMs: pause } : {}, makeThumb, appVersion: app.getVersion() })
+  drive = new Drive({ dataDir: app.getPath('userData'), storageKey: keychainKey(app.getPath('userData')), apps: APPS, swarm: swarmOptions(), history: pause ? { idleMs: pause } : {}, makeThumb, appVersion: app.getVersion() })
   if (localRelay?.server) drive.useLocalRelay(localRelay.server)
   drive.on('error', (err) => console.error('[commonplace]', err))
   // Another of my computers unlinked this one: sign out and delete it all here.
