@@ -1,20 +1,24 @@
-// commonDesign: what a Design file adds to the board view (whiteboard-view.js):
-// its tools, frames of set sizes, images, components and their copies, the
-// style panel at the side, and exports of frames as .png, .svg and .pdf.
+// commonDesign: posters, social images and screen mockups. Frames in set
+// sizes, with shapes, text, images and components on them, a style panel at
+// the side, and exports of frames as .png, .svg and .pdf.
+// It's drawn on the same canvas as commonBoard (canvas-view.js); what a
+// design is, and how it's drawn, is @commonplace/design.
 
-import { readShape, addShape, updateShape, deleteShapes, bringToFront, allShapes, bounds, makeComponent, addInstance, detachInstance, components, adopt, HAS_TEXT } from '@commonplace/whiteboard/model'
-import { frameSvg } from '@commonplace/whiteboard/render'
-import { FRAME_SIZES, FONT_NAMES } from '@commonplace/whiteboard/design'
+import { readShape, addShape, updateShape, bringToFront, allShapes, bounds } from '@commonplace/whiteboard/model'
+import {
+  FRAME_SIZES, FONTS, FONT_NAMES, BOX_TYPES, TEXT_TYPES, CONTAINERS,
+  paintOrder, childrenOf, withChildren, adopt, removeShapes, copyShapes, makeComponent, addInstance, detachInstance, components, frames
+} from '@commonplace/design/model'
+import { shapeSvg, clipOf, frameClips, designSvg, frameSvg } from '@commonplace/design/render'
+import { hits } from '@commonplace/whiteboard/render'
 import { el, openMenu, toast } from './ui.js'
 import { cp } from './state.js'
 import { toolButton, toolbarGroups, setToolbar } from './toolbar.js'
-import { render, finishCreate, setTool, shareSelf, freeSpot, viewCenter, applyCamera } from './whiteboard-view.js'
+import { mountCanvas, render, finishCreate, setTool, shareSelf, freeSpot, viewCenter, showBox, removeSelected, toBoard, toPng, I, SELECT_TOOL, HAND_TOOL } from './canvas-view.js'
 
-const I = (d) => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`
-
-export const DESIGN_TOOLS = [
-  ['select', 'Select', 'V', I('<path d="m3 2 9.5 6-4.5 1 2.5 4.5-1.5.8-2.5-4.5L3 12.5z"/>')],
-  ['hand', 'Move around', 'H', I('<path d="M5.5 8V3.5a1 1 0 0 1 2 0V7m0-3.5V3a1 1 0 0 1 2 0v4m0-3a1 1 0 0 1 2 0v4.5m0-2a1 1 0 0 1 2 0V10a4.5 4.5 0 0 1-4.5 4.5h-.5A4.5 4.5 0 0 1 4.2 12L2.6 9.3a1 1 0 0 1 1.7-1l1.2 1.4"/>')],
+const TOOLS = [
+  SELECT_TOOL,
+  HAND_TOOL,
   ['frame', 'Frame: draw one of any size', 'F', I('<path d="M4.5 1.5v13M11.5 1.5v13M1.5 4.5h13M1.5 11.5h13"/>')],
   ['rect', 'Rectangle', 'R', I('<rect x="2" y="3.5" width="12" height="9" rx="1"/>')],
   ['ellipse', 'Ellipse', 'O', I('<ellipse cx="8" cy="8" rx="6" ry="4.5"/>')],
@@ -23,19 +27,91 @@ export const DESIGN_TOOLS = [
   ['pen', 'Draw', 'P', I('<path d="M2.5 13.5c1.5-3 3-4 4.5-2.5s3 .5 3.5-2 2-4 3-5"/>')]
 ]
 
+const designApp = {
+  label: 'Design',
+  empty: 'Add a frame above: a poster, a post or a screen.',
+  rootClass: 'design-app',
+  tools: TOOLS,
+  boxes: BOX_TYPES,
+  hasText: TEXT_TYPES,
+  fontFamily: (font) => FONTS[font],
+  order: paintOrder,
+  draw: (v, s, { editing }) => shapeSvg(s, { measure: v.measure, editing, shapeOf: v.shapeOf, childrenOf: (id) => childrenOf(v.shapes, id) }),
+  // (A copy of a component is drawn again when the component changes.)
+  depends: (v, s) => (s.type === 'instance' ? JSON.stringify([v.shapeOf(s.ref), childrenOf(v.shapes, s.ref)]) : ''),
+  clip: (v, s) => clipOf(s, v.shapeOf),
+  defs: frameClips,
+  pick (v, s, p, shapes) {
+    // A frame or component with things on it is picked up by its name, so
+    // a drag on its empty part can select what's on it.
+    if (CONTAINERS.has(s.type) && shapes.some((c) => c.parent === s.id)) {
+      return p.x >= s.x && p.x <= s.x + Math.max(s.w, 120 / v.cam.k) && p.y <= s.y && p.y >= s.y - 34 / v.cam.k
+    }
+    // What's on a frame can't be picked outside it, where it's cut off.
+    const f = s.parent && v.shapeOf(s.parent)
+    if (f?.type === 'frame' && !hits(f, p.x, p.y, 0)) return false
+    return undefined
+  },
+  together: (v, ids) => withChildren(v.ydoc, ids),
+  placed: (v, ids) => adopt(v.ydoc, ids),
+  remove: (v, ids) => removeShapes(v.ydoc, ids),
+  copy: (v, ids, offset) => copyShapes(v.ydoc, ids, offset),
+  styleFor: designStyle,
+  clickSize: (type) => (type === 'frame' ? [1080, 1080] : null),
+  typesOnCreate: (type) => type === 'text',
+  editorStyle: (s) => ({ fontFamily: FONTS[s.font] || '', fontWeight: s.weight || '', textAlign: s.align || (s.type === 'text' ? 'left' : 'center') }),
+  setup (v) {
+    v.inspector = el('aside', { class: 'design-inspector', 'aria-label': 'Style' })
+    v.root.append(v.inspector)
+    // Images dropped on a design go where they're dropped.
+    v.svg.addEventListener('dragover', (e) => { if (v.writable && e.dataTransfer.types.includes('Files')) e.preventDefault() })
+    v.svg.addEventListener('drop', (e) => {
+      if (!v.writable) return
+      const files = [...e.dataTransfer.files].filter((f) => f.type.startsWith('image/'))
+      if (!files.length) return
+      e.preventDefault()
+      const p = toBoard(v, e.clientX, e.clientY)
+      files.forEach((f, i) => addImageFile(v, f, { x: p.x + i * 24, y: p.y + i * 24 }))
+    })
+  },
+  toolbar: designToolbar,
+  sync: designInspector,
+  notes (v) {
+    const n = frames(v.ydoc).length
+    return [{ text: n ? `${n} frame${n === 1 ? '' : 's'}` : 'No frames yet' }]
+  },
+  shapeLabel,
+  previewSvg: (shapes, measure) => designSvg(shapes, { measure }),
+  exportFormats: { png: 'Image (.png)', svg: 'Vector image (.svg)', pdf: 'PDF (.pdf)' },
+  exportHints: { png: 'The selected frame (or the first), at twice its size', svg: 'The selected frame (or the first), for browsers, Figma, Illustrator and Inkscape', pdf: 'Every frame, a page each, for printing' },
+  exportPayload: designExport
+}
+
+export const mountDesign = (o) => mountCanvas(o, designApp)
+
+// How a comment names a shape.
+function shapeLabel (s) {
+  if (CONTAINERS.has(s.type)) return `the ${s.type} “${s.name || s.type}”`
+  const words = s.text?.trim().replace(/\s+/g, ' ')
+  const kind = { image: 'image', instance: 'component copy', rect: 'rectangle', ellipse: 'ellipse', text: 'text', line: 'line', pen: 'drawing' }[s.type] || 'shape'
+  return words ? `the ${kind} “${words.slice(0, 40)}${words.length > 40 ? '…' : ''}”` : `a ${kind}`
+}
+
 const MAX_SIDE = 2400 // px: big enough for print at A4, small enough to sync
 
 // How new shapes look: the last fill, color and type used.
-export function designStyle (v, type) {
+function designStyle (v, type) {
   if (type === 'rect' || type === 'ellipse') return { color: v.fill || '#d9d2c3', stroke: 'none', radius: 0 }
   if (type === 'text') return { color: v.ink || '#1f2430', size: v.textSize || 48, font: v.font || 'serif', weight: v.weight || 400 }
   if (type === 'line' || type === 'pen') return { color: v.ink || '#1f2430' }
+  if (type === 'frame') return { color: '#ffffff', name: 'Frame' }
   return {}
 }
 
 // ---- toolbar ---------------------------------------------------------------------
 
-export function designToolbar (v, { tools }) {
+function designToolbar (v) {
+  const tools = TOOLS.map(([id, label, key, icon]) => toolButton(`tool-${id}`, `${label} (${key})`, icon, () => setTool(v, id)))
   const frameBtn = toolButton('frame-sizes', 'Add a frame: poster, post or screen', I('<rect x="2.5" y="1.5" width="11" height="13" rx="1"/><path d="M5 5h6M5 7.5h4"/>'), (b) => frameMenu(v, b))
   const imageBtn = toolButton('image', 'Add an image', I('<rect x="1.5" y="2.5" width="13" height="11" rx="1"/><circle cx="5.5" cy="6" r="1.25"/><path d="m1.5 12 4-4 3 3 2-2 4 4"/>'), () => pickImage(v))
   const compBtn = toolButton('components', 'Components: make one, or place a copy', I('<path d="m8 1.5 3 3-3 3-3-3zM4.5 5l3 3-3 3-3-3zM11.5 5l3 3-3 3-3-3zM8 8.5l3 3-3 3-3-3z"/>'), (b) => componentMenu(v, b))
@@ -43,7 +119,7 @@ export function designToolbar (v, { tools }) {
     tools,
     [frameBtn, imageBtn, compBtn],
     [toolButton('front', 'Bring to front', I('<rect x="2" y="2" width="7" height="7" rx="1"/><rect x="7" y="7" width="7" height="7" rx="1" fill="currentColor"/>'), () => bringToFront(v.ydoc, [...v.selected])),
-      toolButton('delete', 'Delete', I('<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9"/>'), () => { deleteShapes(v.ydoc, [...v.selected]); v.selected.clear(); shareSelf(v) })],
+      toolButton('delete', 'Delete', I('<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9"/>'), () => removeSelected(v))],
     [toolButton('undo', 'Undo', I('<path d="M5 4 2 7l3 3"/><path d="M2.5 7H10a3.5 3.5 0 0 1 0 7H7"/>'), () => v.undo.undo(), { key: 'Mod-Z' }),
       toolButton('redo', 'Redo', I('<path d="m11 4 3 3-3 3"/><path d="M13.5 7H6a3.5 3.5 0 0 0 0 7h3"/>'), () => v.undo.redo(), { key: 'Mod-Shift-Z' })]
   ]))
@@ -63,28 +139,19 @@ function frameMenu (v, anchor) {
 function addFrame (v, name, w, h) {
   if (!v.writable) return
   // Beside the frames already there, or in the middle of the view.
-  const frames = allShapes(v.ydoc).filter((s) => s.type === 'frame')
+  const others = frames(v.ydoc)
   let at
-  if (frames.length) {
-    const right = Math.max(...frames.map((f) => f.x + f.w))
-    const top = Math.min(...frames.map((f) => f.y))
+  if (others.length) {
+    const right = Math.max(...others.map((f) => f.x + f.w))
+    const top = Math.min(...others.map((f) => f.y))
     at = { x: right + 120, y: top }
   } else {
     const c = viewCenter(v)
     at = { x: Math.round(c.x - w / 2), y: Math.round(c.y - h / 2) }
   }
-  const id = addShape(v.ydoc, { type: 'frame', x: at.x, y: at.y, w, h, name })
+  const id = addShape(v.ydoc, { type: 'frame', x: at.x, y: at.y, w, h, name, color: '#ffffff' })
   finishCreate(v, id)
   showBox(v, { x: at.x, y: at.y, w, h })
-}
-
-// Moves the view to show a box whole.
-function showBox (v, b) {
-  const r = v.svg.getBoundingClientRect()
-  if (!r.width) return
-  const k = Math.max(0.1, Math.min(1, (r.width - 160) / b.w, (r.height - 160) / b.h))
-  v.cam = { k, x: b.x + b.w / 2 - r.width / 2 / k, y: b.y + b.h / 2 - r.height / 2 / k }
-  applyCamera(v)
 }
 
 // ---- images ----------------------------------------------------------------------
@@ -97,7 +164,7 @@ async function pickImage (v) {
   await placeImage(v, picked.src, null)
 }
 
-export async function addImageFile (v, file, at) {
+async function addImageFile (v, file, at) {
   const src = await new Promise((resolve, reject) => {
     const r = new FileReader()
     r.onload = () => resolve(r.result)
@@ -169,7 +236,7 @@ function placeCopy (v, c) {
 
 // Drawn again whenever the selection or the shapes change, but not while
 // something in it is being typed in (that would lose the caret).
-export function designInspector (v) {
+function designInspector (v) {
   const panel = v.inspector
   if (!panel) return
   const sel = [...v.selected].map((id) => readShape(v.ydoc, id)).filter(Boolean)
@@ -206,9 +273,9 @@ const button = (label, onClick, extra = {}) => el('button', { type: 'button', cl
 
 // With nothing selected: the frames, to jump to.
 function framesList (v) {
-  const frames = allShapes(v.ydoc).filter((s) => s.type === 'frame')
-  if (!frames.length) return [el('p', { class: 'insp-empty' }, 'Add a frame from the toolbar to start: a poster, a post or a screen.')]
-  return [section('Frames', ...frames.map((f) => el('button', {
+  const list = frames(v.ydoc)
+  if (!list.length) return [el('p', { class: 'insp-empty' }, 'Add a frame from the toolbar to start: a poster, a post or a screen.')]
+  return [section('Frames', ...list.map((f) => el('button', {
     type: 'button',
     class: 'insp-frame',
     onclick: () => { v.selected = new Set([f.id]); shareSelf(v); showBox(v, f); render(v) }
@@ -258,7 +325,7 @@ function inspectorFor (v, sel) {
       row('Corners', num(sel[0].radius || 0, (n) => set(v, sel, { radius: Math.max(0, n) }), { min: 0, label: 'Corner radius' })),
       one ? button('Original proportions', () => { const img = new Image(); img.onload = () => set(v, sel, { h: Math.round(one.w * img.naturalHeight / img.naturalWidth) }); img.src = one.src }, { disabled: ro }) : null))
   }
-  const withText = sel.filter((s) => HAS_TEXT.has(s.type))
+  const withText = sel.filter((s) => TEXT_TYPES.has(s.type))
   if (withText.length === sel.length) {
     const t = withText[0]
     out.push(section('Text',
@@ -321,7 +388,7 @@ function framesFor (v) {
   return { picked, all: shapes.filter((s) => s.type === 'frame').sort((a, b) => a.y - b.y || a.x - b.x) }
 }
 
-export async function designExport (v, format, toPng) {
+async function designExport (v, format) {
   const shapes = allShapes(v.ydoc)
   const { picked, all } = framesFor(v)
   if (!all.length) throw new Error('There’s no frame to export. Add one from the toolbar.')

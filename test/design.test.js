@@ -1,12 +1,14 @@
-// commonDesign (packages/whiteboard/src/design.js and the design parts of
-// model.js and render.js): frames, components and their copies, exports.
+// commonDesign (packages/design): frames, components and their copies,
+// exports; and commonBoard staying free of all of it.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as Y from 'yjs'
-import { addShape, readShape, allShapes, deleteShapes, duplicateShapes, moveShapes, withChildren, adopt, initDesign, makeComponent, addInstance, detachInstance, updateShape } from '@commonplace/whiteboard/model'
-import { boardSvg, frameSvg } from '@commonplace/whiteboard/render'
-import { paintOrder, containerAt } from '@commonplace/whiteboard/design'
-import { designApp } from '@commonplace/whiteboard'
+import { addShape, readShape, allShapes, moveShapes, updateShape } from '@commonplace/whiteboard/model'
+import { boardSvg } from '@commonplace/whiteboard/render'
+import { paintOrder, containerAt, withChildren, adopt, initDesign, makeComponent, addInstance, detachInstance, removeShapes, copyShapes } from '@commonplace/design/model'
+import { designSvg, frameSvg } from '@commonplace/design/render'
+import { designApp } from '@commonplace/design'
+import { whiteboardApp } from '@commonplace/whiteboard'
 
 const measure = (t, size) => t.length * size * 0.5
 
@@ -44,12 +46,12 @@ test('a frame carries, copies and deletes what is on it, and is drawn first', ()
   assert.deepEqual(new Set(ids), new Set([f, r]))
   moveShapes(d, ids, 100, 0, new Map(ids.map((id) => [id, readShape(d, id)])))
   assert.equal(readShape(d, r).x, 110)
-  const copies = duplicateShapes(d, [f])
+  const copies = copyShapes(d, [f])
   assert.equal(copies.length, 2)
   const copyFrame = copies.map((id) => readShape(d, id)).find((s) => s.type === 'frame')
   const copyRect = copies.map((id) => readShape(d, id)).find((s) => s.type === 'rect')
   assert.equal(copyRect.parent, copyFrame.id, 'the copy is on the new frame')
-  deleteShapes(d, [f])
+  removeShapes(d, [f])
   assert.equal(readShape(d, r), null)
   assert.equal(allShapes(d).length, 2)
 })
@@ -62,14 +64,14 @@ test('copies of a component follow it, until detached', () => {
   assert.equal(readShape(d, comp).w, 100)
   assert.equal(readShape(d, comp).h, 140)
   const copy = addInstance(d, comp, { x: 500, y: 0 })
-  let svg = boardSvg(allShapes(d), { measure })
+  let svg = designSvg(allShapes(d), { measure })
   assert.equal(svg.match(/#aa0000/g).length, 2, 'drawn in the component and the copy')
   updateShape(d, a, { color: '#00aa00' })
-  svg = boardSvg(allShapes(d), { measure })
+  svg = designSvg(allShapes(d), { measure })
   assert.equal(svg.match(/#00aa00/g).length, 2, 'the copy changed with it')
   // Twice the size: drawn scaled.
   updateShape(d, copy, { w: 200, h: 280 })
-  assert.match(boardSvg(allShapes(d), { measure }), /scale\(2 2\)/)
+  assert.match(designSvg(allShapes(d), { measure }), /scale\(2 2\)/)
   const parts = detachInstance(d, copy)
   assert.equal(parts.length, 2)
   assert.equal(readShape(d, copy), null)
@@ -77,7 +79,7 @@ test('copies of a component follow it, until detached', () => {
   assert.deepEqual([ell.x, ell.y, ell.w, ell.text], [500, 0, 200, 'Free'])
   // Deleting a component takes its copies with it.
   const again = addInstance(d, comp, { x: 900, y: 0 })
-  deleteShapes(d, [comp])
+  removeShapes(d, [comp])
   assert.equal(readShape(d, again), null)
   assert.equal(readShape(d, a), null)
   // Frames can't go into components.
@@ -106,7 +108,21 @@ test('a frame exports at its own size, cut to it, without the working marks', ()
   assert.doesNotMatch(svg, /stroke-dasharray/, 'no component outline')
   assert.equal(frameSvg(allShapes(d), 'nope', { measure }), null)
   // On the board, what's on a frame is clipped to it.
-  const board = boardSvg(allShapes(d), { measure })
+  const board = designSvg(allShapes(d), { measure })
   assert.match(board, new RegExp(`<clipPath id="clip-${f}">`))
   assert.match(board, new RegExp(`clip-path="url\\(#clip-${f}\\)"`))
+})
+
+test('commonBoard and commonDesign are separate apps on one kind of file', () => {
+  assert.equal(designApp.type, 'design')
+  assert.equal(whiteboardApp.type, 'whiteboard')
+  assert.deepEqual(designApp.exports, ['png', 'svg', 'pdf'])
+  assert.equal(designApp.units, whiteboardApp.units, 'merged shape by shape, like a board')
+  // A board knows nothing of frames: a new board is empty, and a frame
+  // pasted onto one isn't drawn.
+  const d = new Y.Doc()
+  whiteboardApp.initContent(d)
+  assert.equal(allShapes(d).length, 0)
+  addShape(d, { type: 'frame', x: 0, y: 0, w: 100, h: 100, color: '#123456' })
+  assert.doesNotMatch(boardSvg(allShapes(d), { measure }), /#123456/)
 })

@@ -40,7 +40,7 @@ Work on the same file at the same time, see each other's cursors, leave comments
 
 ![commonCalendar: a month with a weekly event](docs/images/calendar.png)
 
-**commonBoard** is an open whiteboard: sticky notes, shapes, text, arrows and drawing, with everyone's cursor and selection live. Exports `.svg` and `.png`.
+**commonBoard** is an open whiteboard for thinking and explaining: sticky notes, shapes, text, arrows and drawing, with everyone's cursor and selection live. Exports `.svg` and `.png`.
 
 ![commonBoard: sticky notes, with Sam's cursor and selection in green](docs/images/whiteboard.png)
 
@@ -258,7 +258,9 @@ packages/sheets  commonSheets: workbook model, formula engine, .xlsx, .ods and .
 packages/slides  commonSlides: deck model, text-box editor, .pptx and .odp import and export
 packages/tasks   commonTasks: lists and cards, .csv and Markdown
 packages/calendar commonCalendar: events, repeats, .ics
-packages/whiteboard commonBoard: shapes, drawing them as SVG
+packages/whiteboard commonBoard: shapes, connectors and diagrams, drawing them as SVG
+packages/design  commonDesign: frames, images, components, exports of frames
+packages/photos  commonPhotos: edits as a list, drawn on the graphics card
 packages/forms   commonForms: questions, sealed answers, .csv
 packages/code    commonCode: code and plain text, the CodeMirror editor
 packages/relay  the optional always-on relay

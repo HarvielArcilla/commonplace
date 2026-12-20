@@ -29,6 +29,7 @@
     "@commonplace/slides": "0.1.0",
     "@commonplace/tasks": "0.1.0",
     "@commonplace/whiteboard": "0.1.0",
+    "@commonplace/design": "0.1.0",
     "epubjs": "^0.3.93",
     "hyperdht": "^6.34.1",
     "pdf-lib": "^1.17.1",

@@ -1,0 +1,16 @@
+{
+  "name": "@commonplace/design",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js",
+    "./model": "./src/model.js",
+    "./render": "./src/render.js"
+  },
+  "dependencies": {
+    "yjs": "^13.6.33",
+    "@commonplace/core": "0.1.0",
+    "@commonplace/whiteboard": "0.1.0"
+  },
+  "license": "MIT"
+}
