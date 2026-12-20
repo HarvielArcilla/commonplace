@@ -24,17 +24,20 @@ peer to peer, with no commonplace cloud.
 
 - **Search inside files**: a full-text index on each computer of docs,
   sheets, slides, notes, code, PDF text and book text, kept up to date as
-  files change. Nothing leaves the computer.
+  files change. Nothing leaves the computer. *Later, once more kinds of
+  file are in.*
 - **Calls and screen sharing** from any file or shared folder (WebRTC,
   peer to peer; a small group connects directly, a larger one through a
-  Server computer that forwards streams).
-- **Chat** in each shared folder and team, next to comments.
+  Server computer that forwards streams). *Built for small groups; larger
+  calls come with Server computers.*
+- **Chat** in each shared folder and team, next to comments. *Built.*
 - **Shared highlights and notes on PDFs and ePubs**: a layer on the
   uploaded file itself, so everyone who has the file has them, each with
   who made it; private ones stay in your own My Drive. Exported as standard
   PDF annotations into the PDF, and for books as W3C Web Annotations or
-  Markdown.
+  Markdown. *Built for PDFs; books come with commonBooks.*
 - **PDF work**: fill in forms, sign, merge, split and reorder pages.
+  *Built.*
 
 ## 3. New apps
 
@@ -42,6 +45,7 @@ peer to peer, with no commonplace cloud.
   priorities, assignees, estimates, a backlog, sprints with dates, epics,
   links between issues, workflows (which state can follow which), and
   sprint and due dates on commonCalendar. Builds on the boards there now.
+  *Built.*
 - **commonBooks**: the ePub reader from
   [margins](https://github.com/HarvielArcilla/margins) (its fonts, themes,
   page turns and highlight drawing), with highlights and notes shared live.

@@ -3,6 +3,7 @@
 
 import * as Y from 'yjs'
 import { initTasks, preview, thumbnail, allCards, readLists, LISTS, LIST_DATA, CARDS } from './model.js'
+import { PROJECT, SPRINTS, LINKS, WORKFLOW } from './issues.js'
 import { taskTemplates } from './templates.js'
 import { chosenVersions } from '@commonplace/core/container'
 
@@ -41,7 +42,7 @@ export const tasksApp = {
   type: 'tasks',
   kind: 'tasks',
   name: 'Task board',
-  description: 'Lists of tasks with due dates and people, as a board or a checklist. Exports .csv and Markdown.',
+  description: 'Lists of tasks with due dates and people, as a board or a checklist; or a project’s issues, with keys, sprints and a backlog. Exports .csv and Markdown.',
   schemaVersion: 1,
   exports: ['csv', 'md'],
   initContent (ydoc) { initTasks(ydoc) },
@@ -51,7 +52,7 @@ export const tasksApp = {
   resolve,
   snapshotUnit,
   templates: taskTemplates,
-  history: { roots: [{ name: LISTS, type: 'array' }, { name: LIST_DATA, type: 'map' }, { name: CARDS, type: 'map' }] }
+  history: { roots: [{ name: LISTS, type: 'array' }, { name: LIST_DATA, type: 'map' }, { name: CARDS, type: 'map' }, { name: PROJECT, type: 'map' }, { name: SPRINTS, type: 'map' }, { name: LINKS, type: 'map' }, { name: WORKFLOW, type: 'map' }] }
 }
 
 export default tasksApp

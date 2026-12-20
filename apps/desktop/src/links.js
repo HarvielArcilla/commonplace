@@ -10,6 +10,7 @@
 
 import { canEdit } from '@commonplace/core'
 import { readLists, allCards, addCard, updateCard } from '@commonplace/tasks/model'
+import { issueKey, sprintDays } from '@commonplace/tasks/issues'
 import { addEvent, dayKey, fromDayKey, addDays } from '@commonplace/calendar/model'
 
 const MAX_ITEMS = 200
@@ -58,13 +59,17 @@ export function linkServices (drive) {
       return true
     },
 
-    // Cards with due dates on every board you have, for your calendars.
+    // Cards with due dates on every board you have, and when sprints start
+    // and end, for your calendars.
     dueTasks () {
       const out = []
       for (const f of files('tasks')) {
-        for (const c of allCards(drive.getDoc(f.docId).ydoc)) {
-          if (c.due && DAY.test(c.due)) out.push({ docId: f.docId, board: f.title || 'Untitled board', cardId: c.id, title: c.title || 'Untitled task', due: c.due, done: Boolean(c.done) })
+        const ydoc = drive.getDoc(f.docId).ydoc
+        for (const c of allCards(ydoc)) {
+          const key = issueKey(ydoc, c)
+          if (c.due && DAY.test(c.due)) out.push({ docId: f.docId, board: f.title || 'Untitled board', cardId: c.id, title: `${key ? `${key} ` : ''}${c.title || 'Untitled task'}`, due: c.due, done: Boolean(c.done) })
         }
+        for (const s of sprintDays(ydoc)) out.push({ docId: f.docId, board: f.title || 'Untitled board', title: s.title, due: s.day, done: false, kind: 'sprint' })
       }
       return out
     }

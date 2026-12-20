@@ -1,0 +1,126 @@
+// Issues and sprints on a task board (packages/tasks/src/issues.js).
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import * as Y from 'yjs'
+import { initTasks, readLists, addCard, readCard, allCards, moveCard } from '@commonplace/tasks/model'
+import {
+  setProjectKey, projectKey, issueKey, findByKey, numberAll, setIssueFields, epicProgress, isFinished,
+  addSprint, startSprint, completeSprint, readSprints, activeSprint, sprintCards, moveToSprint, sprintTotals, deleteSprint,
+  addLink, linksOf, blockedBy, removeLink, setNextStates, canMove, nextStates, sprintDays
+} from '@commonplace/tasks/issues'
+import { exportCsv } from '@commonplace/tasks/convert'
+import { tasksApp } from '@commonplace/tasks'
+
+const board = () => { const d = new Y.Doc(); initTasks(d); return d }
+const sync = (a, b) => { Y.applyUpdate(b, Y.encodeStateAsUpdate(a)); Y.applyUpdate(a, Y.encodeStateAsUpdate(b)) }
+
+test('keys: numbered as they come, and the same on every computer', () => {
+  const d = board()
+  const [todo] = readLists(d)
+  const a = addCard(d, todo.id, 'One')
+  assert.equal(issueKey(d, readCard(d, a)), null, 'no key: a plain board')
+  assert.throws(() => setProjectKey(d, 'web site'), /A key is/)
+  setProjectKey(d, 'web')
+  assert.equal(projectKey(d), 'WEB')
+  const b = addCard(d, todo.id, 'Two')
+  assert.deepEqual([a, b].map((id) => issueKey(d, readCard(d, id))), ['WEB-1', 'WEB-2'])
+  assert.equal(findByKey(d, 'web-2').id, b)
+  assert.equal(findByKey(d, 'APP-2'), null)
+
+  // Two people add a card apart: both take WEB-3.
+  const other = new Y.Doc()
+  sync(d, other)
+  const mine = addCard(d, todo.id, 'Mine')
+  const theirs = addCard(other, todo.id, 'Theirs')
+  sync(d, other)
+  assert.equal(readCard(d, mine).num, 3)
+  assert.equal(readCard(d, theirs).num, 3)
+  // Each renumbers on its own, and they agree.
+  numberAll(d)
+  numberAll(other)
+  sync(d, other)
+  const nums = (doc) => allCards(doc).map((c) => `${c.title}:${c.num}`).sort()
+  assert.deepEqual(nums(d), nums(other))
+  assert.deepEqual(new Set(allCards(d).map((c) => c.num)).size, 4, 'all different')
+  assert.equal(numberAll(d), 0, 'and settled')
+})
+
+test('types, priorities, points and epics', () => {
+  const d = board()
+  const [todo, , done] = readLists(d)
+  const epic = addCard(d, todo.id, 'Release', { fields: { type: 'epic' } })
+  const a = addCard(d, todo.id, 'A')
+  const b = addCard(d, todo.id, 'B')
+  setIssueFields(d, a, { type: 'bug', priority: 'high', estimate: '3', epic })
+  setIssueFields(d, b, { type: 'spaceship', priority: 'urgent', estimate: -2, epic: a })
+  assert.deepEqual((({ type, priority, estimate, epic: e }) => ({ type, priority, estimate, epic: e }))(readCard(d, a)), { type: 'bug', priority: 'high', estimate: 3, epic })
+  assert.deepEqual((({ type, priority, estimate, epic: e }) => ({ type, priority, estimate, epic: e }))(readCard(d, b)), { type: 'task', priority: null, estimate: null, epic: null }, 'only real values; only epics hold issues')
+  setIssueFields(d, b, { epic })
+  moveCard(d, a, done.id)
+  assert.ok(isFinished(d, readCard(d, a)), 'in the last list: finished')
+  assert.deepEqual(epicProgress(d, epic), { total: 2, done: 1 })
+})
+
+test('sprints: plan, start, complete', () => {
+  const d = board()
+  setProjectKey(d, 'APP')
+  const [todo, , done] = readLists(d)
+  const ids = ['a', 'b', 'c', 'd'].map((t) => addCard(d, todo.id, t, { fields: { estimate: 2 } }))
+  const s1 = addSprint(d)
+  const s2 = addSprint(d, { name: 'Polish' })
+  assert.deepEqual(readSprints(d).map((s) => s.name), ['APP Sprint 1', 'Polish'])
+  moveToSprint(d, ids[1], s1)
+  moveToSprint(d, ids[0], s1, ids[1])
+  moveToSprint(d, ids[2], s1)
+  assert.deepEqual(sprintCards(d, s1).map((c) => c.title), ['a', 'b', 'c'])
+  assert.deepEqual(sprintCards(d, null).map((c) => c.title), ['d'], 'the backlog')
+
+  startSprint(d, s1, { start: '2027-01-04' })
+  assert.equal(activeSprint(d).end, '2027-01-17', 'two weeks')
+  assert.throws(() => startSprint(d, s2), /still going/)
+  assert.deepEqual(sprintDays(d).map((x) => `${x.day} ${x.title}`), ['2027-01-04 APP Sprint 1 starts', '2027-01-17 APP Sprint 1 ends'])
+
+  moveCard(d, ids[0], done.id)
+  assert.deepEqual(sprintTotals(d, s1), { cards: 3, done: 1, points: 6, donePoints: 2 })
+  assert.deepEqual(completeSprint(d, s1, { moveTo: s2 }), { finished: 1, moved: 2 })
+  assert.deepEqual(sprintCards(d, s2).map((c) => c.title), ['b', 'c'])
+  assert.equal(readSprints(d).find((s) => s.id === s1).state, 'closed')
+  assert.equal(activeSprint(d), null)
+  deleteSprint(d, s2)
+  assert.deepEqual(sprintCards(d, null).map((c) => c.title).sort(), ['b', 'c', 'd'])
+})
+
+test('links and workflows', () => {
+  const d = board()
+  const [todo, doing, done] = readLists(d)
+  const a = addCard(d, todo.id, 'Crash')
+  const b = addCard(d, todo.id, 'Login')
+  const id = addLink(d, a, b, 'blocks')
+  assert.equal(addLink(d, a, b, 'blocks'), null, 'once')
+  assert.throws(() => addLink(d, a, a), /itself/)
+  assert.deepEqual(linksOf(d, a).map((l) => l.label), ['blocks'])
+  assert.deepEqual(linksOf(d, b).map((l) => l.label), ['is blocked by'])
+  assert.deepEqual(blockedBy(d, b), [a])
+  moveCard(d, a, done.id)
+  assert.deepEqual(blockedBy(d, b), [], 'not once it’s done')
+  removeLink(d, id)
+  assert.deepEqual(linksOf(d, b), [])
+
+  assert.ok(canMove(d, todo.id, done.id), 'anywhere, by default')
+  setNextStates(d, todo.id, [doing.id, todo.id])
+  assert.deepEqual(nextStates(d, todo.id), [doing.id])
+  assert.ok(canMove(d, todo.id, doing.id))
+  assert.ok(!canMove(d, todo.id, done.id))
+  setNextStates(d, todo.id, null)
+  assert.ok(canMove(d, todo.id, done.id))
+})
+
+test('the software template, and a project’s CSV', () => {
+  const d = new Y.Doc()
+  tasksApp.templates.find((t) => t.id === 'tasks.software').build(d)
+  assert.equal(projectKey(d), 'PROJ')
+  assert.equal(readSprints(d).length, 1)
+  const csv = exportCsv(d)
+  assert.match(csv.split('\r\n')[0], /^Key,Type,Priority,Points,Sprint,List,Task/)
+  assert.match(csv, /PROJ-3,bug,highest,2,PROJ Sprint 1,To do,Fix the crash/)
+})

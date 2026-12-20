@@ -1,6 +1,7 @@
 // Ready-made boards for "New from a template".
 
 import { addList, addCard, updateCard } from './model.js'
+import { setProjectKey, addSprint, setNextStates, addLink } from './issues.js'
 
 function boardOf (ydoc, lists) {
   ydoc.transact(() => {
@@ -16,6 +17,27 @@ function boardOf (ydoc, lists) {
 }
 
 export const taskTemplates = [
+  {
+    id: 'tasks.software',
+    name: 'Software project',
+    description: 'Issues with keys, a backlog and a first sprint',
+    build: (ydoc) => ydoc.transact(() => {
+      setProjectKey(ydoc, 'PROJ')
+      const [todo, doing, review, done] = ['To do', 'In progress', 'In review', 'Done'].map((name) => addList(ydoc, name))
+      // To do → In progress → In review → Done, and back when needed.
+      setNextStates(ydoc, todo, [doing])
+      setNextStates(ydoc, doing, [todo, review])
+      setNextStates(ydoc, review, [doing, done])
+      setNextStates(ydoc, done, [doing])
+      const sprint = addSprint(ydoc)
+      const epic = addCard(ydoc, todo, 'First release', { fields: { type: 'epic' } })
+      const login = addCard(ydoc, todo, 'Sign in with a passkey', { fields: { type: 'story', priority: 'high', estimate: 5, epic, sprint } })
+      const bug = addCard(ydoc, todo, 'Fix the crash on an empty profile', { fields: { type: 'bug', priority: 'highest', estimate: 2, epic, sprint } })
+      addCard(ydoc, todo, 'Write the release notes', { fields: { estimate: 1, epic } })
+      updateCard(ydoc, bug, { notes: 'Steps: open Settings with no name set.' })
+      addLink(ydoc, bug, login, 'blocks')
+    })
+  },
   {
     id: 'tasks.project',
     name: 'Project plan',

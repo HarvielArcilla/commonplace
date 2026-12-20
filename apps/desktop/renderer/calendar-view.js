@@ -212,8 +212,8 @@ const tasksOn = (v, key) => (v.showTasks ? v.tasks.filter((t) => t.due === key) 
 function taskChip (t) {
   return el('button', {
     type: 'button',
-    class: `cal-task${t.done ? ' done' : ''}`,
-    title: `${t.title}\nDue on “${t.board}”${t.done ? ' (done)' : ''}`,
+    class: `cal-task${t.done ? ' done' : ''}${t.kind === 'sprint' ? ' sprint' : ''}`,
+    title: t.kind === 'sprint' ? `${t.title}\nOn “${t.board}”` : `${t.title}\nDue on “${t.board}”${t.done ? ' (done)' : ''}`,
     onclick: () => openFile(t.docId)
   }, el('span', { class: 'cal-task-box', 'aria-hidden': 'true' }), el('span', { class: 'ev-title' }, t.title))
 }

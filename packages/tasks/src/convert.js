@@ -1,6 +1,7 @@
 // Exporting a task board as CSV or as a Markdown checklist.
 
 import { readLists, cardsIn } from './model.js'
+import { issueKey, projectKey, readSprints } from './issues.js'
 
 const cell = (v) => {
   const s = v == null ? '' : String(v)
@@ -9,9 +10,12 @@ const cell = (v) => {
 
 // names: userId -> display name, for the assignee column.
 export function exportCsv (ydoc, names = {}) {
-  const rows = [['List', 'Task', 'Done', 'Due', 'Assigned to', 'Notes']]
+  // (A project's issues also get their key, type, priority, points and sprint.)
+  const issues = Boolean(projectKey(ydoc))
+  const sprints = Object.fromEntries(readSprints(ydoc).map((s) => [s.id, s.name]))
+  const rows = [[...(issues ? ['Key', 'Type', 'Priority', 'Points', 'Sprint'] : []), 'List', 'Task', 'Done', 'Due', 'Assigned to', 'Notes']]
   for (const list of readLists(ydoc)) {
-    for (const c of cardsIn(ydoc, list.id)) rows.push([list.name, c.title, c.done ? 'yes' : 'no', c.due || '', c.assignee ? names[c.assignee] || '' : '', c.notes])
+    for (const c of cardsIn(ydoc, list.id)) rows.push([...(issues ? [issueKey(ydoc, c), c.type || 'task', c.priority || '', c.estimate ?? '', sprints[c.sprint] || ''] : []), list.name, c.title, c.done ? 'yes' : 'no', c.due || '', c.assignee ? names[c.assignee] || '' : '', c.notes])
   }
   return rows.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n'
 }

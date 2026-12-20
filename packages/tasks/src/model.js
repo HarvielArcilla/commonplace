@@ -10,6 +10,8 @@
 //                                due:   'YYYY-MM-DD' or null
 //                                assignee: userId or null
 //                                created: ms
+//                                and issue fields (issues.js): num, type,
+//                                priority, estimate, epic, sprint, rank
 //                              }
 //
 // Cards are a map rather than arrays per list, so moving a card is setting
@@ -18,6 +20,7 @@
 // a list is a number between its neighbors'.
 
 import * as Y from 'yjs'
+import { newCardFields } from './issues.js'
 
 export const LISTS = 'lists'
 export const LIST_DATA = 'listData'
@@ -96,10 +99,11 @@ export function cardsIn (ydoc, listId) {
   return allCards(ydoc).filter((c) => home(c) === listId).sort((a, b) => (a.pos - b.pos) || (a.id < b.id ? -1 : 1))
 }
 
-export function addCard (ydoc, listId, title = '', { top = false } = {}) {
+export function addCard (ydoc, listId, title = '', { top = false, fields = {} } = {}) {
   const id = newId()
   const cards = cardsIn(ydoc, listId)
   const pos = !cards.length ? 1 : top ? cards[0].pos - 1 : cards[cards.length - 1].pos + 1
+  const issue = { ...newCardFields(ydoc), ...fields }
   ydoc.transact(() => {
     const c = new Y.Map()
     ydoc.getMap(CARDS).set(id, c)
@@ -111,6 +115,7 @@ export function addCard (ydoc, listId, title = '', { top = false } = {}) {
     c.set('due', null)
     c.set('assignee', null)
     c.set('created', Date.now())
+    for (const [k, v] of Object.entries(issue)) c.set(k, v)
   })
   return id
 }
