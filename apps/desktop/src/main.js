@@ -664,11 +664,21 @@ function registerIpc () {
     await fs.writeFile(filePath, bytes)
     return path.basename(filePath)
   })
+  // Text the window made (highlights, say), saved where the person picks.
+  ipcMain.handle('files:save-text', async (_e, name, content) => {
+    const ext = path.extname(String(name)).slice(1) || 'txt'
+    const { canceled, filePath } = await dialog.showSaveDialog(win, { title: 'Save', defaultPath: String(name).replace(/[/\\]/g, '-'), filters: [{ name: ext.toUpperCase(), extensions: [ext] }] })
+    if (canceled || !filePath) return null
+    await fs.writeFile(filePath, String(content ?? ''), 'utf8')
+    return path.basename(filePath)
+  })
   // My private highlights and notes on a file.
   ipcMain.handle('notes:mine', (_e, fileId) => drive.myNotes(String(fileId)))
   ipcMain.handle('notes:add', (_e, fileId, note) => drive.addMyNote(String(fileId), note || {}))
   ipcMain.handle('notes:update', (_e, fileId, id, patch) => drive.updateMyNote(String(fileId), String(id), patch || {}))
   ipcMain.handle('notes:remove', (_e, fileId, id) => drive.removeMyNote(String(fileId), String(id)))
+  ipcMain.handle('notes:place', (_e, fileId) => drive.myPlace(String(fileId)))
+  ipcMain.handle('notes:set-place', (_e, fileId, place) => drive.setMyPlace(String(fileId), place || {}))
   // Chat in shared folders.
   ipcMain.handle('chat:info', (_e, spaceId) => drive.chatInfo(String(spaceId)))
   ipcMain.handle('chat:read', (_e, spaceId) => drive.readChat(String(spaceId)))

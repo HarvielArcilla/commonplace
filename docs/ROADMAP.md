@@ -49,7 +49,10 @@ peer to peer, with no commonplace cloud.
 - **commonBooks**: the ePub reader from
   [margins](https://github.com/HarvielArcilla/margins) (its fonts, themes,
   page turns and highlight drawing), with highlights and notes shared live.
-  Your place in a book stays yours.
+  Your place in a book stays yours. *Built: the reading core, schemes,
+  type and spacing, and all ten highlight styles, shared or private, with
+  your place kept in My Drive. Still to come from margins: its page curl
+  and turn animations, bundled fonts, paper textures and reading stats.*
 - **commonWiki**: linked pages in a shared folder, with `[[links]]`,
   backlinks, and pages that list other pages by their properties.
 - **Diagrams in commonBoard**: connectors that stay attached, shape

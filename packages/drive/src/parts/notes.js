@@ -4,15 +4,19 @@
 // itself: core/threads.js.)
 //
 // The notes file: ydoc.getMap('notes'): fileId -> Y.Map(noteId -> {
-//   anchor: { kind, page, start, end } (or a book's place), color, quote,
-//   text, at, editedAt? })
+//   anchor: { kind, page, start, end } (or a book's place), color, style?,
+//   quote, text, at, editedAt? })
+// and ydoc.getMap('places'): fileId -> { cfi, progress, at }: where I am in
+// a book, which stays mine.
 
 import crypto from 'node:crypto'
 import * as Y from 'yjs'
 
 export const NOTES = 'notes'
+export const PLACES = 'places'
 const MAX_TEXT = 4000
-const COLORS = new Set(['yellow', 'green', 'blue', 'pink'])
+const COLORS = new Set(['yellow', 'green', 'blue', 'pink', 'purple', 'orange', 'red', 'teal', 'gray'])
+const STYLES = new Set(['highlight', 'marker', 'underline', 'wavy', 'dotted', 'dashed', 'double', 'strike', 'text', 'glow'])
 
 export const notesApp = {
   type: 'notes',
@@ -57,11 +61,12 @@ export class Notes {
     return [...map.entries()].map(([id, n]) => ({ id, ...n })).sort((a, b) => a.at - b.at)
   }
 
-  async addMyNote (fileId, { anchor, color = 'yellow', quote = '', text = '' }) {
+  async addMyNote (fileId, { anchor, color = 'yellow', style = null, quote = '', text = '' }) {
     if (!this.files.has(fileId)) throw new Error('That file isn’t in your Drive.')
     const doc = await this._notesDoc()
     const id = crypto.randomBytes(8).toString('hex')
     const note = { anchor: cleanAnchor(anchor), color: COLORS.has(color) ? color : 'yellow', quote: String(quote).slice(0, 1000), text: String(text).slice(0, MAX_TEXT), at: Date.now() }
+    if (STYLES.has(style)) note.style = style
     doc.ydoc.transact(() => {
       const all = doc.ydoc.getMap(NOTES)
       let map = all.get(fileId)
@@ -72,7 +77,7 @@ export class Notes {
     return id
   }
 
-  async updateMyNote (fileId, id, { text, color } = {}) {
+  async updateMyNote (fileId, id, { text, color, style } = {}) {
     const doc = await this._notesDoc(false)
     const map = doc?.ydoc.getMap(NOTES).get(fileId)
     const old = map?.get(id)
@@ -80,6 +85,7 @@ export class Notes {
     const next = { ...old, editedAt: Date.now() }
     if (text !== undefined) next.text = String(text).slice(0, MAX_TEXT)
     if (color !== undefined && COLORS.has(color)) next.color = color
+    if (style !== undefined && STYLES.has(style)) next.style = style
     doc.ydoc.transact(() => map.set(id, next), 'local')
     this.emit('notes', fileId)
   }
@@ -90,6 +96,19 @@ export class Notes {
     if (!map?.has(id)) return
     doc.ydoc.transact(() => { map.delete(id); if (!map.size) doc.ydoc.getMap(NOTES).delete(fileId) }, 'local')
     this.emit('notes', fileId)
+  }
+
+  // Where I am in a book: { cfi, progress, at } or null.
+  async myPlace (fileId) {
+    const doc = await this._notesDoc(false)
+    return doc?.ydoc.getMap(PLACES).get(fileId) || null
+  }
+
+  async setMyPlace (fileId, { cfi, progress = null }) {
+    if (!this.files.has(fileId) || typeof cfi !== 'string' || !cfi.startsWith('epubcfi(') || cfi.length > 500) return
+    const doc = await this._notesDoc()
+    const p = Number(progress)
+    doc.ydoc.transact(() => doc.ydoc.getMap(PLACES).set(fileId, { cfi, progress: Number.isFinite(p) ? Math.max(0, Math.min(1, p)) : null, at: Date.now() }), 'local')
   }
 
   _notesChanged (docId) {

@@ -293,7 +293,9 @@ Select text in a PDF to highlight it, for everyone or just for yourself.
 
 They can be saved out into a copy of the PDF (as Highlight annotations that other readers show), as Markdown, or as W3C Web Annotations (with the page, the quoted words and their place).
 
-Status: built for PDFs. Books get the same when commonBooks arrives.
+Books work the same way (commonBooks), with a place in the book (an ePub CFI) instead of a page; they save out as Markdown or W3C Web Annotations. Where you are in a book is kept with your private notes, so it's yours alone and follows you to your other computers.
+
+Status: built for PDFs and books.
 
 ## Limits
 

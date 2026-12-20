@@ -19,7 +19,7 @@ test('my notes on a file: add, change, remove, and only mine', async (t) => {
 
   assert.deepEqual(await drive.myNotes(fileId), [])
   const id = await drive.addMyNote(fileId, { anchor: { kind: 'pdf', page: 2, start: 10, end: 25 }, color: 'green', quote: 'early in the morning' })
-  await drive.addMyNote(fileId, { anchor: { kind: 'pdf', page: 1, start: 0, end: 4 }, color: 'purple' })
+  await drive.addMyNote(fileId, { anchor: { kind: 'pdf', page: 1, start: 0, end: 4 }, color: 'chartreuse' })
   let notes = await drive.myNotes(fileId)
   assert.equal(notes.length, 2)
   assert.deepEqual(notes[0].anchor, { kind: 'pdf', page: 2, start: 10, end: 25 })
@@ -37,9 +37,30 @@ test('my notes on a file: add, change, remove, and only mine', async (t) => {
   await assert.rejects(drive.addMyNote(fileId, { anchor: {} }), /Where is this note/)
   await assert.rejects(drive.addMyNote('0'.repeat(32), { anchor: { kind: 'pdf' } }), /isn’t in your Drive/)
 
+  // Where I am in a book: mine, and only a real place.
+  assert.equal(await drive.myPlace(fileId), null)
+  await drive.setMyPlace(fileId, { cfi: 'epubcfi(/6/4!/4/2/1:0)', progress: 0.25 })
+  assert.deepEqual((({ cfi, progress }) => ({ cfi, progress }))(await drive.myPlace(fileId)), { cfi: 'epubcfi(/6/4!/4/2/1:0)', progress: 0.25 })
+  await drive.setMyPlace(fileId, { cfi: 'javascript:alert(1)' })
+  assert.equal((await drive.myPlace(fileId)).cfi, 'epubcfi(/6/4!/4/2/1:0)', 'not something that isn’t a place')
+  const styled = await drive.addMyNote(fileId, { anchor: { kind: 'epub', cfi: 'epubcfi(/6/4!/4/2,/1:0,/1:9)' }, color: 'teal', style: 'wavy' })
+  assert.equal((await drive.myNotes(fileId)).find((x) => x.id === styled).style, 'wavy')
+
   // The notes file is mine alone, and never shows as a file.
   assert.ok(!drive.list().some((f) => f.type === 'notes'))
   const entry = [...drive.files.values()].find((e) => e.type === 'notes')
   assert.equal(entry.space, drive.indexId, 'in My Drive')
   assert.equal(drive.invite(entry.docId, 'viewer'), null, 'nothing to share it with')
+})
+
+test('a comment can hang on a long place in a book', async () => {
+  const { addThread, readThreads } = await import('@commonplace/core/threads')
+  const Y = await import('yjs')
+  const ydoc = new Y.Doc()
+  const cfi = `epubcfi(/6/14!/4/2/${'10/'.repeat(40)}1:0)`
+  addThread(ydoc, { anchor: { kind: 'epub', cfi, color: 'pink', style: 'marker' }, quote: 'x', userId: 'a'.repeat(64), text: '' })
+  const [t] = readThreads(ydoc)
+  assert.ok(cfi.length > 100)
+  assert.equal(t.anchor.cfi, cfi)
+  assert.equal(t.anchor.style, 'marker')
 })

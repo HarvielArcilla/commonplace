@@ -15,14 +15,15 @@ export const VIEWABLE = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', bmp: 'image/bmp', ico: 'image/x-icon', svg: 'image/svg+xml',
   mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mkv: 'video/x-matroska', ogv: 'video/ogg',
   mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg', flac: 'audio/flac', opus: 'audio/ogg', aac: 'audio/aac', weba: 'audio/webm',
-  pdf: 'application/pdf'
+  pdf: 'application/pdf',
+  epub: 'application/epub+zip'
 }
 
-// How the window shows each: image, video, audio or pdf.
+// How the window shows each: image, video, audio, pdf or book (commonBooks).
 export const viewerFor = (ext) => {
   const type = VIEWABLE[ext]
   if (!type) return null
-  return type === 'application/pdf' ? 'pdf' : type.split('/')[0]
+  return type === 'application/pdf' ? 'pdf' : type === 'application/epub+zip' ? 'book' : type.split('/')[0]
 }
 
 export const fileUrl = (docId, name, version = '') => `${SCHEME}://upload/${docId}/${encodeURIComponent(name || 'file')}${version ? `?v=${encodeURIComponent(version)}` : ''}`

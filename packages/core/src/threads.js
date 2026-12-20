@@ -24,7 +24,8 @@ const cleanMentions = (list) => [...new Set((Array.isArray(list) ? list : []).fi
 const cleanAnchor = (a) => {
   if (!a || typeof a !== 'object') return null
   const out = {}
-  for (const [k, v] of Object.entries(a).slice(0, 8)) if (typeof v === 'string' || typeof v === 'number') out[k] = typeof v === 'string' ? v.slice(0, 100) : v
+  // (A place in a book, its CFI, can run longer than other names.)
+  for (const [k, v] of Object.entries(a).slice(0, 8)) if (typeof v === 'string' || typeof v === 'number') out[k] = typeof v === 'string' ? v.slice(0, k === 'cfi' ? 500 : 100) : v
   return typeof out.kind === 'string' ? out : null
 }
 

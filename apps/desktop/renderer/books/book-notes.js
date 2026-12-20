@@ -1,0 +1,158 @@
+// Highlights and notes in a book, for everyone or just for me (as on PDFs:
+// see pdf-notes.js). Shared ones are comment threads anchored to a place
+// in the book ({ kind: 'epub', cfi, color, style }); private ones live in
+// my notes in My Drive, as does where I am in the book.
+
+import { addThread, readThreads } from '@commonplace/core/threads'
+import { el, toast, cleanError } from '../ui.js'
+import { state, cp, can } from '../state.js'
+import { showThread, newComment } from '../comments-view.js'
+import { HIGHLIGHT_COLORS, HIGHLIGHT_STYLES, colorHex } from './themes.js'
+
+const MODE_KEY = 'commonplace.books.private'
+
+export function bookNotes (o) {
+  const n = { o, book: null, shared: [], mine: [], pop: null, private: false }
+  try { n.private = localStorage.getItem(MODE_KEY) === '1' } catch {}
+  const file = () => state.files.find((f) => f.docId === o.docId)
+  const canShare = () => can(file(), 'comment')
+  const mineOnly = () => n.private || !canShare()
+
+  const show = () => n.book?.setMarks([
+    ...n.shared.map((t) => ({ id: `t:${t.id}`, cfi: t.anchor.cfi, color: t.anchor.color, style: t.anchor.style })),
+    ...n.mine.map((m) => ({ id: `n:${m.id}`, cfi: m.anchor.cfi, color: m.color, style: m.style, mine: true }))
+  ])
+  const loadMine = async () => {
+    try { n.mine = (await cp.myNotes(o.docId)).filter((m) => m.anchor?.kind === 'epub' && m.anchor.cfi) } catch { n.mine = [] }
+    show()
+  }
+  const off = cp.onMyNotes?.((fileId) => { if (fileId === o.docId) loadMine() })
+
+  const hide = () => { n.pop?.remove(); n.pop = null }
+  const onDoc = (e) => { if (n.pop && !n.pop.contains(e.target)) hide() }
+  document.addEventListener('pointerdown', onDoc)
+
+  const place = (rect) => {
+    const p = n.pop
+    document.body.append(p)
+    const w = p.offsetWidth
+    const h = p.offsetHeight
+    let top = rect.top - h - 10
+    if (top < 56) top = rect.bottom + 10
+    p.style.top = `${Math.min(window.innerHeight - h - 8, top)}px`
+    p.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, rect.left + rect.width / 2 - w / 2))}px`
+  }
+
+  const save = async (sel, color, style) => {
+    const s = n.book.settings
+    color ||= s.highlightColor
+    style ||= s.highlightStyle
+    n.book.setSettings({ highlightColor: color, highlightStyle: style })
+    sel.clear()
+    hide()
+    const chapter = n.book.chapterAt(sel.cfi)
+    try {
+      if (mineOnly()) {
+        const id = await cp.addMyNote(o.docId, { anchor: { kind: 'epub', cfi: sel.cfi, chapter }, color, style, quote: sel.text })
+        await loadMine()
+        return { mine: true, id }
+      }
+      return { mine: false, id: addThread(o.ydoc, { quote: sel.text.slice(0, 300), anchor: { kind: 'epub', cfi: sel.cfi, color, style, chapter }, userId: state.me.userId, text: '' }) }
+    } catch (err) { toast(cleanError(err)) }
+  }
+
+  // The bar over a selection: colours, styles, a note, and whose it is.
+  const onSelect = (sel) => {
+    hide()
+    const shared = canShare()
+    n.pop = el('div', { class: 'book-pop', role: 'toolbar', 'aria-label': 'Highlight' },
+      el('div', { class: 'book-pop-row' }, ...HIGHLIGHT_COLORS.map((c) => el('button', {
+        type: 'button', class: 'swatch', style: `--mark:${c.hex}`, 'aria-label': `Highlight in ${c.name.toLowerCase()}`, title: c.name,
+        onmousedown: (e) => e.preventDefault(), onclick: () => save(sel, c.id, null)
+      }))),
+      el('div', { class: 'book-pop-row' }, ...HIGHLIGHT_STYLES.map((st) => el('button', {
+        type: 'button', class: `style-btn st-${st.id}`, style: `--mark:${colorHex(n.book.settings.highlightColor)}`, title: st.name, 'aria-label': st.name,
+        onmousedown: (e) => e.preventDefault(), onclick: () => save(sel, null, st.id)
+      }, el('span', {}, 'Ab')))),
+      el('div', { class: 'book-pop-row book-pop-actions' },
+        shared ? el('button', {
+          type: 'button', class: `btn btn-quiet book-who${n.private ? ' on' : ''}`, 'aria-pressed': String(n.private),
+          title: n.private ? 'Your highlights here are just for you' : 'Everyone with the book sees your highlights',
+          onmousedown: (e) => e.preventDefault(),
+          onclick: (e) => { n.private = !n.private; try { localStorage.setItem(MODE_KEY, n.private ? '1' : '0') } catch {} e.currentTarget.classList.toggle('on', n.private); e.currentTarget.textContent = n.private ? 'Just for me' : 'For everyone' }
+        }, n.private ? 'Just for me' : 'For everyone') : el('span', { class: 'fineprint-plain' }, 'Just for you'),
+        shared ? el('button', { type: 'button', class: 'btn btn-quiet', onmousedown: (e) => e.preventDefault(), onclick: () => { hide(); n.pendingComment = sel; newComment() } }, 'Comment') : null,
+        el('button', { type: 'button', class: 'btn btn-quiet', onmousedown: (e) => e.preventDefault(), onclick: async () => { const r = await save(sel, null, null); if (r?.mine) openMine(r.id, sel.rect) } }, 'Note'),
+        el('button', { type: 'button', class: 'btn btn-quiet', onmousedown: (e) => e.preventDefault(), onclick: () => { navigator.clipboard.writeText(cite(sel.text)); toast('Copied with where it’s from'); hide() } }, 'Cite')))
+    place(sel.rect)
+  }
+
+  const cite = (text) => {
+    const meta = n.book.meta
+    return `“${text}”\n— ${meta.creator ? `${meta.creator}, ` : ''}${meta.title || file()?.title || ''}`
+  }
+
+  // One of my own: its colour, style, note, or deleting or sharing it.
+  const openMine = (id, rect) => {
+    hide()
+    const m = n.mine.find((x) => x.id === id)
+    if (!m) return
+    const text = el('textarea', { rows: '3', placeholder: 'A note for yourself', 'aria-label': 'Note' })
+    text.value = m.text || ''
+    const keep = () => { if (text.value !== (m.text || '')) cp.updateMyNote(o.docId, id, { text: text.value }).catch((err) => toast(cleanError(err))) }
+    n.pop = el('div', { class: 'book-pop book-note', role: 'dialog', 'aria-label': 'Your highlight' },
+      el('p', { class: 'pdf-note-quote' }, `“${m.quote}”`),
+      el('div', { class: 'book-pop-row' }, ...HIGHLIGHT_COLORS.map((c) => el('button', { type: 'button', class: `swatch${m.color === c.id ? ' on' : ''}`, style: `--mark:${c.hex}`, 'aria-label': `Make it ${c.name.toLowerCase()}`, onclick: () => cp.updateMyNote(o.docId, id, { color: c.id }).then(loadMine) }))),
+      el('div', { class: 'book-pop-row' }, ...HIGHLIGHT_STYLES.map((st) => el('button', { type: 'button', class: `style-btn st-${st.id}${(m.style || 'highlight') === st.id ? ' on' : ''}`, style: `--mark:${colorHex(m.color)}`, title: st.name, 'aria-label': st.name, onclick: () => cp.updateMyNote(o.docId, id, { style: st.id }).then(loadMine) }, el('span', {}, 'Ab')))),
+      el('p', { class: 'fineprint-plain' }, 'Only you see this, on each of your computers.'),
+      text,
+      el('div', { class: 'pdf-note-actions' },
+        canShare() ? el('button', {
+          type: 'button', class: 'btn btn-quiet', title: 'Everyone with the book sees it, as a comment',
+          onclick: async () => {
+            keep()
+            addThread(o.ydoc, { quote: m.quote.slice(0, 300), anchor: { kind: 'epub', cfi: m.anchor.cfi, color: m.color, style: m.style || 'highlight', chapter: m.anchor.chapter || '' }, userId: state.me.userId, text: text.value.trim() })
+            await cp.removeMyNote(o.docId, id)
+            hide()
+            toast('Shared with everyone who has the book')
+          }
+        }, 'Share') : null,
+        el('button', { type: 'button', class: 'btn btn-quiet', onclick: async () => { await cp.removeMyNote(o.docId, id); hide() } }, 'Delete'),
+        el('button', { type: 'button', class: 'btn', onclick: () => { keep(); hide() } }, 'Done')))
+    text.addEventListener('blur', keep)
+    place(rect)
+    text.focus()
+  }
+
+  return {
+    attach (book) { n.book = book; loadMine() },
+    onSelect,
+    click (id, rect) {
+      if (id?.startsWith('t:')) showThread(id.slice(2))
+      else if (id?.startsWith('n:')) openMine(id.slice(2), rect)
+    },
+    // Everything highlighted, for saving out, in the book's order.
+    all () {
+      const shared = readThreads(o.ydoc).filter((t) => t.anchor?.kind === 'epub' && t.anchor.cfi)
+      return { shared, mine: n.mine }
+    },
+    comments: {
+      current () {
+        const sel = n.pendingComment
+        n.pendingComment = null
+        return sel ? { anchor: { kind: 'epub', cfi: sel.cfi, color: n.book.settings.highlightColor, style: n.book.settings.highlightStyle, chapter: n.book.chapterAt(sel.cfi) }, label: sel.text.slice(0, 300) } : null
+      },
+      label: (a, t) => (a?.kind === 'epub' ? `${a.chapter ? `${a.chapter}: ` : ''}${t?.quote ? `“${t.quote}”` : 'In the book'}` : 'This book'),
+      reveal: (a) => { if (a?.kind === 'epub' && a.cfi) n.book?.reveal(a.cfi) },
+      mark (threads) {
+        n.shared = threads.filter((t) => t.anchor?.kind === 'epub' && t.anchor.cfi)
+        show()
+      }
+    },
+    destroy () {
+      hide()
+      off?.()
+      document.removeEventListener('pointerdown', onDoc)
+    }
+  }
+}

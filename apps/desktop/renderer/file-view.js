@@ -14,10 +14,14 @@ import { createCodeViewer } from '@commonplace/code/editor'
 import { mountPdf } from './pdf-view.js'
 import { pdfNotes } from './pdf-notes.js'
 import { pdfToolsButton } from './pdf-tools-view.js'
+import { mountBook } from './books/book-view.js'
+import { bookNotes } from './books/book-notes.js'
+import { bookBar } from './books/book-bar.js'
 
 export function mountFile (o) {
   const v = { o, writable: true, shownFor: null }
   v.notes = pdfNotes(o)
+  v.bookNotes = bookNotes(o)
   v.root = el('div', { class: 'file-app' })
   $('#desk').replaceChildren(v.root)
   setToolbar([])
@@ -36,14 +40,14 @@ export function mountFile (o) {
     exportFormats: {},
     // (PDFs: comments on what's selected, and highlights on the pages.)
     comments: {
-      current: () => (v.previewKind === 'pdf' ? v.notes.comments.current() : null),
-      label: (a, t) => v.notes.comments.label(a, t),
-      reveal: (a) => v.notes.comments.reveal(a),
-      mark: (threads, active) => v.notes.comments.mark(threads, active)
+      current: () => (v.previewKind === 'pdf' ? v.notes.comments.current() : v.previewKind === 'book' ? v.bookNotes.comments.current() : null),
+      label: (a, t) => (a?.kind === 'epub' ? v.bookNotes.comments.label(a, t) : v.notes.comments.label(a, t)),
+      reveal: (a) => (a?.kind === 'epub' ? v.bookNotes.comments.reveal(a) : v.notes.comments.reveal(a)),
+      mark: (threads, active) => { v.notes.comments.mark(threads, active); v.bookNotes.comments.mark(threads, active) }
     },
     noToolbar: true,
     noHistory: true, // a new version replaces the file; there's no edit history
-    destroy: () => { clearInterval(v.timer); v.viewer?.destroy(); v.notes.destroy() }
+    destroy: () => { clearInterval(v.timer); v.flushPlace?.(); v.viewer?.destroy(); v.notes.destroy(); v.bookNotes.destroy() }
   }
 }
 
@@ -52,7 +56,7 @@ const file = (v) => state.files.find((f) => f.docId === v.o.docId)
 // Uploads that can become a file to work on together (the upload stays).
 const EDITABLE = { docx: 'commonDocs', odt: 'commonDocs', md: 'commonDocs', markdown: 'commonDocs', xlsx: 'commonSheets', ods: 'commonSheets', csv: 'commonSheets', tsv: 'commonSheets', pptx: 'commonSlides', odp: 'commonSlides', ics: 'commonCalendar' }
 
-const KIND_LABEL = { image: 'Image', video: 'Video', audio: 'Audio', pdf: 'PDF', text: 'Text', archive: 'Archive', document: 'Document', spreadsheet: 'Spreadsheet', presentation: 'Presentation', program: 'Can run code', other: 'File' }
+const KIND_LABEL = { image: 'Image', video: 'Video', audio: 'Audio', pdf: 'PDF', book: 'Book', text: 'Text', archive: 'Archive', document: 'Document', spreadsheet: 'Spreadsheet', presentation: 'Presentation', program: 'Can run code', other: 'File' }
 
 // The file's name, what it is and what you can do, in a line along the
 // top; the file itself below, filling the window (pages, a picture, a
@@ -90,7 +94,7 @@ function render (v) {
     const top = [
       el('div', { class: 'file-bar' },
         el('span', { class: 'file-bar-meta' }, meta),
-        v.previewKind === 'pdf' ? pdfControls(v) : null,
+        v.previewKind === 'pdf' ? pdfControls(v) : v.previewKind === 'book' ? bookBar(v) : null,
         el('div', { class: 'file-bar-actions' }, ...actions)),
       st.risky ? el('p', { class: 'file-warn file-bar-warn' }, 'This kind of file can run code on your computer. commonplace only shows it; save a copy only if you trust the person who shared it.') : null
     ].filter(Boolean)
@@ -155,6 +159,40 @@ const PREVIEWS = {
       onMarkClick: (id, e) => v.notes.click(id, e)
     })
     v.notes.attach(v.viewer, holder)
+    return holder
+  },
+  // commonBooks: the book, where I left it.
+  book (v, p) {
+    const holder = el('div', { class: 'file-stage-book' })
+    v.viewer?.destroy()
+    let saveTimer = null
+    let last = null
+    const saveNow = () => { clearTimeout(saveTimer); saveTimer = null; if (last) cp.setMyPlace(v.o.docId, last).catch(() => {}) }
+    v.flushPlace = saveNow
+    const start = async () => {
+      const place = await cp.myPlace(v.o.docId).catch(() => null)
+      if (!holder.isConnected && v.previewKind !== 'book') return
+      v.book = v.viewer = mountBook({
+        parent: holder,
+        src: p.src,
+        at: place?.cfi || null,
+        onState: (s) => {
+          v.bookState = s
+          const at = v.root.querySelector('.book-at')
+          if (at) at.textContent = [s.chapter, s.percent != null ? `${Math.round(s.percent * 100)}%` : ''].filter(Boolean).join(' · ')
+          last = { cfi: s.cfi, progress: s.percent }
+          clearTimeout(saveTimer)
+          saveTimer = setTimeout(saveNow, 800)
+        },
+        onSelect: (sel) => v.bookNotes.onSelect(sel),
+        onMarkClick: (id, rect) => v.bookNotes.click(id, rect),
+        onError: () => holder.replaceChildren(el('p', { class: 'file-note' }, 'This book couldn’t be opened. It may not be an ePub, or it may be damaged. Save a copy to try it elsewhere.'))
+      })
+      v.bookNotes.attach(v.book)
+      v.sig = null
+      render(v)
+    }
+    start()
     return holder
   },
   text (v, p) {

@@ -38,6 +38,7 @@ const KINDS = {
   video: 'mp4 m4v mov webm mkv avi',
   audio: 'mp3 m4a wav ogg oga flac aac opus',
   pdf: 'pdf',
+  book: 'epub',
   text: 'txt md csv tsv json log xml yaml yml ini toml',
   archive: 'zip tar gz tgz bz2 xz 7z rar',
   document: 'doc docx odt ott fodt rtf pages',
