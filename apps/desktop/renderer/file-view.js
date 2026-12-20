@@ -13,6 +13,7 @@ import { setToolbar } from './toolbar.js'
 import { createCodeViewer } from '@commonplace/code/editor'
 import { mountPdf } from './pdf-view.js'
 import { pdfNotes } from './pdf-notes.js'
+import { pdfToolsButton } from './pdf-tools-view.js'
 
 export function mountFile (o) {
   const v = { o, writable: true, shownFor: null }
@@ -176,7 +177,8 @@ function pdfControls (v) {
     el('button', { type: 'button', class: 'btn btn-quiet pdf-zoom', title: 'Zoom out', 'aria-label': 'Zoom out', onclick: () => v.viewer?.zoomOut() }, '−'),
     el('button', { type: 'button', class: 'btn btn-quiet pdf-zoom-level', title: 'Fit the page width to the window', onclick: () => v.viewer?.fitWidth() }, s.zoom ? `${Math.round(s.zoom * 72 / 96 * 100)}%` : 'Fit'),
     el('button', { type: 'button', class: 'btn btn-quiet pdf-zoom', title: 'Zoom in', 'aria-label': 'Zoom in', onclick: () => v.viewer?.zoomIn() }, '+'),
-    el('span', { class: 'pdf-at' }, s.pages ? `${s.page} of ${s.pages}` : ''))
+    el('span', { class: 'pdf-at' }, s.pages ? `${s.page} of ${s.pages}` : ''),
+    s.pages ? pdfToolsButton(v) : null)
 }
 
 function stageNode (v, st, f) {

@@ -291,7 +291,9 @@ Select text in a PDF to highlight it, for everyone or just for yourself.
 - A private highlight or note lives in a hidden notes file in My Drive, so it follows you to each of your computers and nobody else sees it. One click shares it, if you can comment.
 - Places are counted in the page's text, so they land on the same words at any zoom and on every computer.
 
-Status: built for PDFs. Books get the same when commonBooks arrives; exporting them (as PDF annotations, W3C Web Annotations or Markdown) comes with the PDF tools.
+They can be saved out into a copy of the PDF (as Highlight annotations that other readers show), as Markdown, or as W3C Web Annotations (with the page, the quoted words and their place).
+
+Status: built for PDFs. Books get the same when commonBooks arrives.
 
 ## Limits
 

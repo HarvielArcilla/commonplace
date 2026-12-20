@@ -122,6 +122,26 @@ export function mountPdf ({ parent, src, onState = () => {}, onError = () => {},
         return [x1, y1, x2, y2]
       })
     },
+    // A small picture of a page, as a data URL.
+    async thumb (n, width = 150) {
+      const p = v.pages[n - 1]
+      if (!p) return null
+      const vp = p.base.clone({ scale: width / p.base.width })
+      const canvas = el('canvas', { width: String(Math.ceil(vp.width)), height: String(Math.ceil(vp.height)) })
+      await p.page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport: vp }).promise
+      return canvas.toDataURL('image/png')
+    },
+    get pages () { return v.pages.length },
+    // Where a point on screen is: { page, x, y } as fractions of the page as
+    // seen, from its top left; null when it's not on a page.
+    pointAt (clientX, clientY) {
+      for (const p of v.pages) {
+        const r = p.box.getBoundingClientRect()
+        if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) return { page: p.n, x: (clientX - r.left) / r.width, y: (clientY - r.top) / r.height, box: r }
+      }
+      return null
+    },
+    get scroller () { return v.scroller },
     // The text of a page (as highlights count it).
     async pageText (n) {
       const p = v.pages[n - 1]

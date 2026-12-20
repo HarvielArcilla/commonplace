@@ -1,0 +1,286 @@
+// The PDF bar's Tools: arrange pages (order, turn, take out, split), fill
+// in a form, sign, put PDFs together, and save highlights out. The work
+// itself happens in the app (src/pdf-tools.js); changes become a new
+// version of the file, or a copy of your own if you can't edit it.
+
+import { readThreads } from '@commonplace/core/threads'
+import { el, toast, cleanError, openMenu, dialog } from './ui.js'
+import { state, cp, can, openFile } from './state.js'
+
+const fileOf = (o) => state.files.find((f) => f.docId === o.docId)
+const said = (res, what) => {
+  if (!res) return
+  if (res.copy) { toast(`${what}: saved as a copy in your Drive`); openFile(res.docId) } else toast(`${what}: saved as a new version`)
+}
+const run = async (fn, what) => {
+  try { said(await fn(), what) } catch (err) { toast(cleanError(err)) }
+}
+
+export function pdfToolsButton (v) {
+  return el('button', { type: 'button', class: 'btn btn-quiet', 'aria-haspopup': 'menu', onclick: (e) => toolsMenu(v, e.currentTarget) }, 'Tools')
+}
+
+async function toolsMenu (v, anchor) {
+  const o = v.o
+  const editable = can(fileOf(o), 'edit')
+  let info = { pages: v.viewer?.pages || 0, fields: [] }
+  try { info = await cp.pdfInfo(o.docId) } catch {}
+  const others = state.files.filter((f) => f.docId !== o.docId && f.upload?.ext === 'pdf' && f.upload?.ready)
+  openMenu(anchor, [
+    { label: 'Pages…', hint: editable ? 'Put in order, turn, take out or split' : 'Your copy: put in order, turn, take out or split', onSelect: () => pagesDialog(v, info.pages) },
+    info.fields.length ? { label: 'Fill in the form…', hint: `${info.fields.length} field${info.fields.length === 1 ? '' : 's'}`, onSelect: () => fillDialog(v, info.fields) } : null,
+    { label: 'Sign…', hint: 'Draw your signature and put it on a page', onSelect: () => signFlow(v) },
+    { label: 'Put together with other PDFs…', disabled: !others.length, hint: others.length ? null : 'There are no other PDFs here', onSelect: () => mergeDialog(v, others) },
+    { sep: true },
+    { label: 'Save highlights in a PDF…', hint: 'Shown by other PDF readers', onSelect: () => exportHighlights(v, 'pdf') },
+    { label: 'Save highlights as Markdown…', onSelect: () => exportHighlights(v, 'md') },
+    { label: 'Save highlights as Web Annotations…', hint: 'W3C JSON-LD, for annotation tools', onSelect: () => exportHighlights(v, 'json') }
+  ].filter(Boolean), { label: 'PDF tools' })
+}
+
+// ---- pages -------------------------------------------------------------------------
+
+async function pagesDialog (v, count) {
+  const o = v.o
+  const items = Array.from({ length: count }, (_, i) => ({ page: i + 1, rotate: 0, gone: false, cut: false }))
+  const grid = el('div', { class: 'pdf-pages-grid' })
+  let dragging = null
+  const draw = () => {
+    grid.replaceChildren(...items.map((it, i) => {
+      const img = el('img', { alt: `Page ${it.page}`, style: `transform: rotate(${it.rotate}deg)${it.rotate % 180 ? ' scale(0.75)' : ''}` })
+      v.viewer.thumb(it.page, 120).then((src) => { if (src) img.src = src })
+      const card = el('div', { class: `pdf-page-card${it.gone ? ' gone' : ''}`, draggable: 'true' },
+        el('div', { class: 'pdf-page-thumb' }, img),
+        el('div', { class: 'pdf-page-card-tools' },
+          el('span', {}, String(it.page)),
+          el('button', { type: 'button', class: 'link-button', 'aria-label': `Turn page ${it.page}`, onclick: () => { it.rotate = (it.rotate + 90) % 360; draw() } }, 'Turn'),
+          el('button', { type: 'button', class: 'link-button', 'aria-label': it.gone ? `Keep page ${it.page}` : `Take out page ${it.page}`, onclick: () => { it.gone = !it.gone; draw() } }, it.gone ? 'Keep' : 'Take out')),
+        i < items.length - 1 ? el('button', { type: 'button', class: `pdf-cut${it.cut ? ' on' : ''}`, title: it.cut ? 'Don’t split here' : 'Split into another file after this page', 'aria-pressed': String(it.cut), onclick: () => { it.cut = !it.cut; draw() } }, '✂') : null)
+      card.addEventListener('dragstart', (e) => { dragging = i; e.dataTransfer.effectAllowed = 'move' })
+      card.addEventListener('dragover', (e) => { e.preventDefault(); card.classList.add('over') })
+      card.addEventListener('dragleave', () => card.classList.remove('over'))
+      card.addEventListener('drop', (e) => {
+        e.preventDefault()
+        if (dragging == null || dragging === i) return
+        const [moved] = items.splice(dragging, 1)
+        items.splice(i, 0, moved)
+        dragging = null
+        draw()
+      })
+      return card
+    }))
+  }
+  draw()
+  const res = await dialog({
+    title: 'Pages',
+    body: el('div', {}, el('p', { class: 'fineprint-plain' }, 'Drag pages to put them in order. ✂ splits into another file after a page.'), grid),
+    wide: true,
+    confirm: 'Save the pages',
+    extraActions: [{ label: 'Split into files', value: 'split' }]
+  })
+  if (!res) return
+  const kept = items.filter((it) => !it.gone)
+  if (!kept.length) { toast('A PDF needs at least one page.'); return }
+  if (res.action === 'split') {
+    // Each piece is saved as it's arranged, then split: arrange first.
+    const cuts = []
+    let at = 0
+    let from = 1
+    for (const it of items) {
+      if (!it.gone) at++
+      if (it.cut && at >= from) { cuts.push([from, at]); from = at + 1 }
+    }
+    if (from <= at) cuts.push([from, at])
+    if (cuts.length < 2) { toast('Choose where to split with ✂ first.'); return }
+    try {
+      const arranged = kept.some((it, k) => it.page !== k + 1 || it.rotate) || kept.length !== items.length
+      if (arranged) await cp.pdfArrange(o.docId, kept.map(({ page, rotate }) => ({ page, rotate })))
+      const made = await cp.pdfSplit(o.docId, cuts)
+      toast(`Made ${made.length} files next to this one`)
+    } catch (err) { toast(cleanError(err)) }
+    return
+  }
+  run(() => cp.pdfArrange(o.docId, kept.map(({ page, rotate }) => ({ page, rotate }))), 'Pages')
+}
+
+// ---- forms -------------------------------------------------------------------------
+
+async function fillDialog (v, fields) {
+  const inputs = fields.map((f) => {
+    const id = `pdf-field-${Math.random().toString(36).slice(2)}`
+    let input
+    if (f.kind === 'check') input = el('input', { type: 'checkbox', id, name: f.name, checked: f.value ? '' : null, disabled: f.readOnly ? '' : null })
+    else if (f.kind === 'choice' || f.kind === 'radio') input = el('select', { id, name: f.name, disabled: f.readOnly ? '' : null }, el('option', { value: '' }, '—'), ...f.options.map((opt) => el('option', { value: opt, selected: opt === f.value ? '' : null }, opt)))
+    else input = el(f.multiline ? 'textarea' : 'input', { id, name: f.name, value: f.value, disabled: f.readOnly ? '' : null })
+    if (input.tagName === 'TEXTAREA') input.value = f.value
+    return el('label', { class: f.kind === 'check' ? 'check' : 'field', for: id }, f.kind === 'check' ? input : null, el('span', {}, f.name), f.kind === 'check' ? null : input)
+  })
+  const res = await dialog({
+    title: 'Fill in the form',
+    body: el('div', { class: 'pdf-form-fields' }, ...inputs),
+    fields: [el('label', { class: 'check' }, el('input', { type: 'checkbox', name: '__flatten' }), ' Make it final: the answers become part of the page and can’t be changed')],
+    confirm: 'Save'
+  })
+  if (!res) return
+  const { __flatten: flatten, ...data } = res.data
+  const values = {}
+  for (const f of fields) if (!f.readOnly) values[f.name] = f.kind === 'check' ? Boolean(data[f.name]) : data[f.name] ?? ''
+  run(() => cp.pdfFill(v.o.docId, values, flatten), 'Form')
+}
+
+// ---- signatures --------------------------------------------------------------------
+
+async function signFlow (v) {
+  const pad = el('canvas', { class: 'signature-pad', width: '880', height: '280' })
+  const ctx = pad.getContext('2d')
+  ctx.lineWidth = 5
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  ctx.strokeStyle = '#1b2a4a'
+  let drawing = false
+  let drawn = false
+  const at = (e) => { const r = pad.getBoundingClientRect(); return [(e.clientX - r.left) * pad.width / r.width, (e.clientY - r.top) * pad.height / r.height] }
+  pad.addEventListener('pointerdown', (e) => { drawing = true; pad.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.moveTo(...at(e)) })
+  pad.addEventListener('pointermove', (e) => { if (!drawing) return; ctx.lineTo(...at(e)); ctx.stroke(); drawn = true })
+  pad.addEventListener('pointerup', () => { drawing = false })
+  const res = await dialog({
+    title: 'Sign',
+    body: el('div', {},
+      el('p', { class: 'fineprint-plain' }, 'Draw your signature, then click where it goes on the page. It’s a picture of your signature, as on paper (not a digital certificate).'),
+      pad,
+      el('button', { type: 'button', class: 'link-button', onclick: () => { ctx.clearRect(0, 0, pad.width, pad.height); drawn = false } }, 'Clear')),
+    confirm: 'Next: place it',
+    validate: () => (drawn ? null : 'Draw your signature first.')
+  })
+  if (!res) return
+  const png = trimmed(pad)
+  const scroller = v.viewer.scroller
+  const ghost = el('img', { class: 'signature-ghost', src: png, alt: '' })
+  document.body.append(ghost)
+  const hint = el('div', { class: 'pdf-place-hint' }, 'Click where your signature goes. Esc to stop.')
+  document.body.append(hint)
+  const width = 0.25
+  const move = (e) => {
+    const pt = v.viewer.pointAt(e.clientX, e.clientY)
+    ghost.hidden = !pt
+    if (pt) { ghost.style.left = `${e.clientX}px`; ghost.style.top = `${e.clientY}px`; ghost.style.width = `${pt.box.width * width}px` }
+  }
+  const stop = () => { ghost.remove(); hint.remove(); scroller.removeEventListener('mousemove', move); scroller.removeEventListener('click', place, true); document.removeEventListener('keydown', key) }
+  const key = (e) => { if (e.key === 'Escape') stop() }
+  const place = (e) => {
+    const pt = v.viewer.pointAt(e.clientX, e.clientY)
+    if (!pt) return
+    e.preventDefault()
+    e.stopPropagation()
+    stop()
+    run(() => cp.pdfSign(v.o.docId, { page: pt.page, x: pt.x, y: pt.y, width, png }), 'Signature')
+  }
+  scroller.addEventListener('mousemove', move)
+  scroller.addEventListener('click', place, true)
+  document.addEventListener('keydown', key)
+}
+
+// The drawing, cut to what was drawn.
+function trimmed (canvas) {
+  const { width, height } = canvas
+  const data = canvas.getContext('2d').getImageData(0, 0, width, height).data
+  let x1 = width; let y1 = height; let x2 = 0; let y2 = 0
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (data[(y * width + x) * 4 + 3] > 10) { if (x < x1) x1 = x; if (x > x2) x2 = x; if (y < y1) y1 = y; if (y > y2) y2 = y }
+    }
+  }
+  const pad = 6
+  x1 = Math.max(0, x1 - pad); y1 = Math.max(0, y1 - pad); x2 = Math.min(width - 1, x2 + pad); y2 = Math.min(height - 1, y2 + pad)
+  const out = el('canvas', { width: String(x2 - x1 + 1), height: String(y2 - y1 + 1) })
+  out.getContext('2d').drawImage(canvas, x1, y1, x2 - x1 + 1, y2 - y1 + 1, 0, 0, x2 - x1 + 1, y2 - y1 + 1)
+  return out.toDataURL('image/png')
+}
+
+// ---- merging -----------------------------------------------------------------------
+
+async function mergeDialog (v, others) {
+  const order = []
+  const list = el('ol', { class: 'pdf-merge-list' })
+  const me = fileOf(v.o)
+  const draw = () => list.replaceChildren(
+    el('li', {}, el('strong', {}, me?.title || 'This PDF'), ' (first)'),
+    ...order.map((id, i) => el('li', {}, others.find((f) => f.docId === id)?.title || 'PDF', ' ',
+      el('button', { type: 'button', class: 'link-button', onclick: () => { order.splice(i, 1); draw(); picks() } }, 'Remove'))))
+  const choices = el('div', { class: 'pdf-merge-choices' })
+  const picks = () => choices.replaceChildren(...others.filter((f) => !order.includes(f.docId)).map((f) => el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { order.push(f.docId); draw(); picks() } }, `+ ${f.title}`)))
+  draw()
+  picks()
+  const res = await dialog({
+    title: 'Put PDFs together',
+    body: el('div', {}, el('p', { class: 'fineprint-plain' }, 'A new PDF with all their pages, in this order, next to this one. The PDFs themselves don’t change.'), list, choices),
+    confirm: 'Put together',
+    validate: () => (order.length ? null : 'Add at least one more PDF.')
+  })
+  if (!res) return
+  try {
+    const id = await cp.pdfMerge([v.o.docId, ...order])
+    toast('Made a new PDF')
+    openFile(id)
+  } catch (err) { toast(cleanError(err)) }
+}
+
+// ---- highlights out ----------------------------------------------------------------
+
+async function exportHighlights (v, format) {
+  const o = v.o
+  const name = fileOf(o)?.upload?.name || fileOf(o)?.title || 'Document.pdf'
+  const nameOf = (userId) => (userId === state.me.userId ? state.me.name : fileOf(o)?.members?.find((m) => m.userId === userId)?.name) || 'Someone'
+  const shared = readThreads(o.ydoc).filter((t) => t.anchor?.kind === 'pdf')
+  const { mine } = v.notes.all()
+  const all = [
+    ...shared.map((t) => ({ page: t.anchor.page, start: t.anchor.start, end: t.anchor.end, color: t.anchor.color, quote: t.quote, at: t.at, by: nameOf(t.userId), text: t.messages.filter((m) => m.text).map((m) => (t.messages.length > 1 ? `${nameOf(m.userId)}: ${m.text}` : m.text)).join('\n'), resolved: t.resolved })),
+    ...mine.map((m) => ({ page: m.anchor.page, start: m.anchor.start, end: m.anchor.end, color: m.color, quote: m.quote, at: m.at, by: state.me.name, text: m.text || '', mine: true }))
+  ].sort((a, b) => a.page - b.page || a.start - b.start)
+  if (!all.length) { toast('There are no highlights to save yet.'); return }
+  let payload
+  if (format === 'pdf') {
+    payload = []
+    for (const h of all) payload.push({ page: h.page, rects: await v.viewer.pdfRects(h), color: h.color, text: h.text, author: h.by, at: h.at })
+  } else if (format === 'md') {
+    const out = [`# Highlights: ${name}`, '']
+    let page = null
+    for (const h of all) {
+      if (h.page !== page) { out.push(`## Page ${h.page}`, ''); page = h.page }
+      out.push(`> ${h.quote.replace(/\n/g, ' ')}`, '')
+      if (h.text) out.push(h.text.split('\n').map((l) => `${l}  `).join('\n'), '')
+      out.push(`— ${h.by}${h.mine ? ' (private)' : ''}, ${new Date(h.at).toLocaleDateString()}`, '')
+    }
+    payload = out.join('\n')
+  } else {
+    payload = JSON.stringify({
+      '@context': 'http://www.w3.org/ns/anno.jsonld',
+      type: 'AnnotationCollection',
+      label: `Highlights: ${name}`,
+      total: all.length,
+      first: {
+        type: 'AnnotationPage',
+        items: all.map((h, i) => ({
+          id: `urn:commonplace:${o.docId}:${i + 1}`,
+          type: 'Annotation',
+          motivation: h.text ? 'commenting' : 'highlighting',
+          created: new Date(h.at).toISOString(),
+          creator: { type: 'Person', name: h.by },
+          ...(h.text ? { body: { type: 'TextualBody', value: h.text, format: 'text/plain' } } : {}),
+          target: {
+            source: name,
+            selector: [
+              { type: 'FragmentSelector', conformsTo: 'http://tools.ietf.org/rfc/rfc3778', value: `page=${h.page}` },
+              { type: 'TextQuoteSelector', exact: h.quote },
+              { type: 'TextPositionSelector', start: h.start, end: h.end }
+            ]
+          }
+        }))
+      }
+    }, null, 2)
+  }
+  try {
+    const saved = await cp.pdfExportHighlights(o.docId, format, payload)
+    if (saved) toast(`Saved ${saved}`)
+  } catch (err) { toast(cleanError(err)) }
+}

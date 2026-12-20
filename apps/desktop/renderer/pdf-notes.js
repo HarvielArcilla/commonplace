@@ -135,6 +135,8 @@ export function pdfNotes (o) {
       if (id?.startsWith('t:')) showThread(id.slice(2))
       else if (id?.startsWith('n:')) openMine(id.slice(2), { left: e.clientX, bottom: e.clientY, width: 0 })
     },
+    // Everything highlighted, for saving out: shared threads and my notes.
+    all: () => ({ shared: n.shared, mine: n.mine }),
     // For the comments panel (comments-view.js).
     comments: {
       current () {

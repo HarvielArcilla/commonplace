@@ -2,6 +2,7 @@
 // hosts the window. The window never touches the network or the disk; it
 // talks to this process over a narrow IPC surface defined in preload.cjs.
 
+import * as pdfTools from './pdf-tools.js'
 import fsSync from 'node:fs'
 import { app, BrowserWindow, ipcMain, clipboard, shell, dialog, Notification, nativeImage, Menu, screen, nativeTheme, Tray, safeStorage, desktopCapturer } from 'electron'
 import { randomBytes } from 'node:crypto'
@@ -595,6 +596,74 @@ function registerIpc () {
   ipcMain.handle('call:signal', (_e, docId, data, to) => drive.engine.signal(String(docId), data, to && typeof to === 'object' ? { userId: String(to.userId), deviceId: to.deviceId ? String(to.deviceId) : null } : null))
   ipcMain.handle('call:screens', async () => (await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 200 } })).map((s) => ({ id: s.id, name: s.name, thumb: s.thumbnail.toDataURL() })))
   ipcMain.handle('call:pick-screen', (_e, id) => { pickedScreen = typeof id === 'string' ? id : null })
+  // Working on PDFs (pdf-tools.js). Changes become a new version of the
+  // file (the old ones stay in its versions), or, for someone who can't
+  // edit it, a copy in their My Drive. Splitting and merging make new files.
+  const pdfBytes = (docId) => {
+    const bytes = drive.uploads.read(String(docId), 512 * 1024 * 1024)
+    if (!bytes) throw new Error('This PDF isn’t all on this computer yet.')
+    return bytes
+  }
+  const pdfName = (docId) => drive.describe(String(docId))?.upload?.name || `${drive.describe(String(docId))?.title || 'Document'}.pdf`
+  const viaFile = async (name, bytes, fn) => {
+    const dir = await fs.mkdtemp(path.join(app.getPath('temp'), 'commonplace-pdf-'))
+    try {
+      const file = path.join(dir, name.replace(/[/\\]/g, '-'))
+      await fs.writeFile(file, bytes)
+      return await fn(file)
+    } finally { fs.rm(dir, { recursive: true, force: true }).catch(() => {}) }
+  }
+  const pdfResult = async (docId, bytes, { copyName } = {}) => {
+    const d = drive.describe(String(docId))
+    if (d && ['owner', 'manager', 'editor'].includes(d.role)) {
+      await viaFile(pdfName(docId), bytes, (file) => drive.uploadVersion(String(docId), file))
+      return { docId: String(docId), version: true }
+    }
+    const name = copyName || pdfName(docId).replace(/\.pdf$/i, ' (your copy).pdf')
+    return { docId: await viaFile(name, bytes, (file) => drive.upload(file, {})), copy: true }
+  }
+  ipcMain.handle('pdf:info', async (_e, docId) => {
+    const bytes = pdfBytes(docId)
+    return { pages: await pdfTools.pageCount(bytes), fields: await pdfTools.formFields(bytes).catch(() => []) }
+  })
+  ipcMain.handle('pdf:arrange', async (_e, docId, order) => pdfResult(docId, await pdfTools.arrangePages(pdfBytes(docId), order)))
+  ipcMain.handle('pdf:fill', async (_e, docId, values, flatten) => pdfResult(docId, await pdfTools.fillForm(pdfBytes(docId), values, { flatten: Boolean(flatten) }), { copyName: pdfName(docId).replace(/\.pdf$/i, ' (filled in).pdf') }))
+  ipcMain.handle('pdf:sign', async (_e, docId, place) => {
+    const png = Buffer.from(String(place?.png || '').replace(/^data:image\/png;base64,/, ''), 'base64')
+    if (!png.length || png.length > 2 * 1024 * 1024) throw new Error('Draw your signature first.')
+    return pdfResult(docId, await pdfTools.placeSignature(pdfBytes(docId), { ...place, png }), { copyName: pdfName(docId).replace(/\.pdf$/i, ' (signed).pdf') })
+  })
+  ipcMain.handle('pdf:split', async (_e, docId, ranges) => {
+    const parts = await pdfTools.splitPages(pdfBytes(docId), ranges)
+    const base = pdfName(docId).replace(/\.pdf$/i, '')
+    const folderId = drive.describe(String(docId))?.folderId || null
+    const made = []
+    for (let i = 0; i < parts.length; i++) {
+      const [from, to] = ranges[i]
+      made.push(await viaFile(`${base} (${from === to ? `page ${from}` : `pages ${from}–${to}`}).pdf`, parts[i], (file) => drive.upload(file, { folderId })))
+    }
+    return made
+  })
+  ipcMain.handle('pdf:merge', async (_e, docIds) => {
+    const ids = (docIds || []).map(String)
+    const bytes = await pdfTools.mergePdfs(ids.map(pdfBytes))
+    const names = ids.map((id) => pdfName(id).replace(/\.pdf$/i, ''))
+    const name = `${names.length > 2 ? `${names[0]} and ${names.length - 1} more` : names.join(' + ')}.pdf`
+    return viaFile(name, bytes, (file) => drive.upload(file, { folderId: drive.describe(ids[0])?.folderId || null }))
+  })
+  // Highlights out of commonplace: written into a copy of the PDF, or as
+  // Markdown or W3C Web Annotations (made by the window), saved where the
+  // person picks.
+  ipcMain.handle('pdf:export-highlights', async (_e, docId, format, payload) => {
+    const base = pdfName(docId).replace(/\.pdf$/i, '')
+    const kinds = { pdf: ['PDF', 'pdf', ' (highlighted)'], md: ['Markdown', 'md', ' highlights'], json: ['Web Annotations', 'jsonld', ' highlights'] }
+    const [label, ext, suffix] = kinds[format] || kinds.md
+    const { canceled, filePath } = await dialog.showSaveDialog(win, { title: 'Save highlights', defaultPath: `${base}${suffix}.${ext}`, filters: [{ name: label, extensions: [ext] }] })
+    if (canceled || !filePath) return null
+    const bytes = format === 'pdf' ? await pdfTools.addHighlights(pdfBytes(docId), payload) : Buffer.from(String(payload ?? ''), 'utf8')
+    await fs.writeFile(filePath, bytes)
+    return path.basename(filePath)
+  })
   // My private highlights and notes on a file.
   ipcMain.handle('notes:mine', (_e, fileId) => drive.myNotes(String(fileId)))
   ipcMain.handle('notes:add', (_e, fileId, note) => drive.addMyNote(String(fileId), note || {}))
