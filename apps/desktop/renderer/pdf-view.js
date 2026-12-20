@@ -2,6 +2,10 @@
 // document's, rather than in a viewer of its own: the file streams from
 // disk as pages come into view, the text can be selected and searched with
 // the window's find, and zoom lives in the app's toolbar.
+//
+// Highlights are places in a page's text: { page, start, end }, counted in
+// characters of the page's text as pdf.js lays it out, so they land in the
+// same place at any zoom and on every computer.
 
 import * as pdfjs from 'pdfjs-dist'
 import { el } from './ui.js'
@@ -10,11 +14,12 @@ pdfjs.GlobalWorkerOptions.workerSrc = 'dist/pdf.worker.js'
 
 const GAP = 24
 
-// onState({ page, pages, zoom }) as you scroll and zoom.
-export function mountPdf ({ parent, src, onState = () => {}, onError = () => {} }) {
+// onState({ page, pages, zoom }) as you scroll and zoom; onMarkClick(id)
+// when a highlight is clicked.
+export function mountPdf ({ parent, src, onState = () => {}, onError = () => {}, onMarkClick = () => {} }) {
   // Pages open at their own size (as a document's do), smaller if the
   // window is narrow; "fit" makes them as wide as the window.
-  const v = { zoom: null, fit: 'page', pages: [], doc: null, gone: false }
+  const v = { zoom: null, fit: 'page', pages: [], doc: null, gone: false, marks: [], onMarkClick }
   v.scroller = el('div', { class: 'pdf-pages' })
   parent.replaceChildren(v.scroller)
 
@@ -37,6 +42,15 @@ export function mountPdf ({ parent, src, onState = () => {}, onError = () => {} 
     onState({ page: (at < 0 ? v.pages.length - 1 : at) + 1, pages: v.pages.length, zoom: v.zoom })
   }
   v.scroller.addEventListener('scroll', report, { passive: true })
+  // A click (not a selection) on a highlight. (The text is on top, so the
+  // highlights under it are found by where the click was.)
+  v.scroller.addEventListener('click', (e) => {
+    if (!window.getSelection()?.isCollapsed) return
+    for (const d of v.scroller.querySelectorAll('.pdf-mark')) {
+      const r = d.getBoundingClientRect()
+      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) { v.onMarkClick(d.dataset.id, e); return }
+    }
+  })
   const resize = new ResizeObserver(() => { if (v.fit) layout(v, null) })
   resize.observe(v.scroller)
 
@@ -77,6 +91,44 @@ export function mountPdf ({ parent, src, onState = () => {}, onError = () => {} 
     zoomOut () { v.fit = false; layout(v, Math.max(0.25, (v.zoom || 1) / 1.2)) },
     fitWidth () { v.fit = v.fit === 'width' ? 'page' : 'width'; layout(v, null) },
     goTo (n) { v.pages[n - 1]?.box.scrollIntoView({ block: 'start' }) },
+    // The selected text, as a place: { page, start, end, text } or null.
+    selection: () => selectionPlace(v),
+    // Highlights to show: [{ id, page, start, end, color, mine?, active? }].
+    setMarks (marks) {
+      v.marks = marks
+      for (const p of v.pages) paint(v, p)
+    },
+    // Scrolls to a highlight and makes it stand out for a moment.
+    reveal (place) {
+      const p = v.pages[place.page - 1]
+      if (!p) return
+      // (To the words themselves: a page can be taller than the window.)
+      const [first] = p.drawn != null ? rangeRects(v, p, place) : []
+      v.scroller.scrollTo({ top: p.box.offsetTop + (first ? first[1] : 0) - v.scroller.clientHeight / 3, behavior: 'smooth' })
+      p.flash = place
+      setTimeout(() => { p.flash = null; paint(v, p) }, 1600)
+      paint(v, p)
+    },
+    // Where a place is on the page, in PDF points from the page's bottom
+    // left (for writing highlights into a PDF): [[x1, y1, x2, y2], ...].
+    async pdfRects (place) {
+      const p = v.pages[place.page - 1]
+      if (!p) return []
+      if (p.drawn == null) await draw(v, p, true)
+      return rangeRects(v, p, place).map(([x, y, w, h]) => {
+        const vp = p.base.clone({ scale: v.zoom })
+        const [x1, y1] = vp.convertToPdfPoint(x, y + h)
+        const [x2, y2] = vp.convertToPdfPoint(x + w, y)
+        return [x1, y1, x2, y2]
+      })
+    },
+    // The text of a page (as highlights count it).
+    async pageText (n) {
+      const p = v.pages[n - 1]
+      if (!p) return ''
+      const content = await p.page.getTextContent()
+      return content.items.map((i) => i.str + (i.hasEOL ? '\n' : '')).join('')
+    },
     destroy () {
       v.gone = true
       io.disconnect()
@@ -100,7 +152,7 @@ function near (v, p) {
 
 // Draws a page at the current zoom (sharp on high-density screens), with
 // its text on top to select.
-async function draw (v, p) {
+async function draw (v, p, offscreen = false) {
   if (p.drawn === v.zoom || v.gone) return
   p.drawn = v.zoom
   p.task?.cancel()
@@ -117,6 +169,93 @@ async function draw (v, p) {
     await p.task.promise
   } catch { return } // cancelled: zoomed again meanwhile
   if (p.drawn !== v.zoom) return
-  p.box.replaceChildren(canvas, text)
+  const marks = el('div', { class: 'pdf-marks' })
+  p.box.replaceChildren(canvas, marks, text)
+  p.text = text
+  p.marksLayer = marks
   try { await new pdfjs.TextLayer({ textContentSource: p.page.streamTextContent(), container: text, viewport: vp }).render() } catch {}
+  paint(v, p)
+}
+
+// The text nodes of a page's text layer, in order, with where each starts.
+function textNodes (p) {
+  const out = []
+  if (!p.text) return out
+  const walk = document.createTreeWalker(p.text, NodeFilter.SHOW_TEXT)
+  let at = 0
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    out.push({ node: n, at })
+    at += n.data.length
+  }
+  return out
+}
+
+function selectionPlace (v) {
+  const sel = window.getSelection()
+  if (!sel || sel.isCollapsed || !sel.rangeCount) return null
+  const range = sel.getRangeAt(0)
+  const p = v.pages.find((x) => x.text?.contains(range.startContainer))
+  if (!p) return null
+  const nodes = textNodes(p)
+  const offset = (container, off, end) => {
+    const hit = nodes.find((n) => n.node === container)
+    if (hit) return hit.at + off
+    // (A selection that ends outside this page's text: up to its end.)
+    if (!p.text.contains(container)) return end ? (nodes.at(-1)?.at ?? 0) + (nodes.at(-1)?.node.data.length ?? 0) : 0
+    const r = document.createRange()
+    r.setStart(p.text, 0)
+    r.setEnd(container, off)
+    return r.toString().length
+  }
+  const start = offset(range.startContainer, range.startOffset, false)
+  const end = offset(range.endContainer, range.endOffset, true)
+  if (end <= start) return null
+  const text = nodes.map((n) => n.node.data).join('').slice(start, end).replace(/\s+/g, ' ').trim()
+  return text ? { page: p.n, start, end, text } : null
+}
+
+// The boxes a place covers on its page, in page pixels at the current zoom:
+// [[x, y, w, h], ...], one per line.
+function rangeRects (v, p, { start, end }) {
+  const nodes = textNodes(p)
+  if (!nodes.length) return []
+  const box = p.box.getBoundingClientRect()
+  const range = document.createRange()
+  const find = (at) => nodes.findLast((n) => n.at <= at) || nodes[0]
+  const a = find(start)
+  const b = find(Math.max(start, end - 1))
+  try {
+    range.setStart(a.node, Math.min(a.node.data.length, start - a.at))
+    range.setEnd(b.node, Math.min(b.node.data.length, end - b.at))
+  } catch { return [] }
+  const lines = []
+  for (const r of range.getClientRects()) {
+    if (r.width < 1 || r.height < 1) continue
+    const x = r.left - box.left
+    const y = r.top - box.top
+    // (Pieces of one line become one box.)
+    const line = lines.find((l) => Math.abs(l[1] - y) < r.height / 2 && Math.abs(l[3] - r.height) < r.height / 2)
+    if (line) { const right = Math.max(line[0] + line[2], x + r.width); line[0] = Math.min(line[0], x); line[2] = right - line[0] } else lines.push([x, y, r.width, r.height])
+  }
+  return lines
+}
+
+const COLORS = { yellow: '#ffd84d', green: '#8fdc7a', blue: '#8cc4ff', pink: '#ff9ccf' }
+export const MARK_COLORS = Object.keys(COLORS)
+
+function paint (v, p) {
+  if (!p.marksLayer) return
+  const divs = []
+  for (const m of v.marks) {
+    if (m.page !== p.n) continue
+    const flash = p.flash && p.flash.start === m.start && p.flash.end === m.end
+    for (const [x, y, w, h] of rangeRects(v, p, m)) {
+      divs.push(el('div', {
+        class: `pdf-mark${m.mine ? ' pdf-mark-mine' : ''}${m.active || flash ? ' pdf-mark-active' : ''}`,
+        style: `left:${x - 1}px;top:${y}px;width:${w + 2}px;height:${h}px;--mark:${COLORS[m.color] || COLORS.yellow}`,
+        'data-id': m.id
+      }))
+    }
+  }
+  p.marksLayer.replaceChildren(...divs)
 }

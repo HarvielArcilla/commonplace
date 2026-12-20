@@ -221,7 +221,7 @@ function renderThreads (v, writable, focused) {
 // What a thread is about, in words; null when that thing is gone.
 function anchorLabel (o, t) {
   if (!t.anchor || t.anchor.kind === 'file') return 'This file'
-  try { return o.view.comments.label(t.anchor) } catch { return null }
+  try { return o.view.comments.label(t.anchor, t) } catch { return null }
 }
 
 // ---- @mentions ------------------------------------------------------------------
@@ -278,6 +278,7 @@ function mentionable (box) {
 // A message's text with the people it mentions picked out.
 function messageText (o, m) {
   const names = (m.mentions || []).map((id) => (id === state.me.userId ? state.me.name : people(o).find((p) => p.userId === id)?.name)).filter(Boolean)
+  if (!m.text) return el('p', { class: 'message-text message-quiet' }, 'Highlighted') // (a highlight without a note)
   if (!names.length) return el('p', { class: 'message-text' }, m.text)
   const pattern = new RegExp(`(@(?:${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}))`, 'g')
   return el('p', { class: 'message-text' }, ...m.text.split(pattern).map((part, i) => (i % 2 ? el('span', { class: `mention${part === `@${state.me.name}` ? ' mention-me' : ''}` }, part) : part)))

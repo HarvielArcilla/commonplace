@@ -283,6 +283,16 @@ folder's).
 
 Status: built.
 
+## Highlights and notes
+
+Select text in a PDF to highlight it, for everyone or just for yourself.
+
+- A shared highlight is a comment on the file, anchored to a place in the page's text (page, and where in its text the words start and end). It gets replies, resolving and @mentions like any comment, everyone with the file sees it, and whoever can comment can add one. A note on it is the comment's text.
+- A private highlight or note lives in a hidden notes file in My Drive, so it follows you to each of your computers and nobody else sees it. One click shares it, if you can comment.
+- Places are counted in the page's text, so they land on the same words at any zoom and on every computer.
+
+Status: built for PDFs. Books get the same when commonBooks arrives; exporting them (as PDF annotations, W3C Web Annotations or Markdown) comes with the PDF tools.
+
 ## Limits
 
 Every computer protects itself, with limits sized to its hardware and set

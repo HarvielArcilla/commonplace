@@ -595,6 +595,11 @@ function registerIpc () {
   ipcMain.handle('call:signal', (_e, docId, data, to) => drive.engine.signal(String(docId), data, to && typeof to === 'object' ? { userId: String(to.userId), deviceId: to.deviceId ? String(to.deviceId) : null } : null))
   ipcMain.handle('call:screens', async () => (await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 200 } })).map((s) => ({ id: s.id, name: s.name, thumb: s.thumbnail.toDataURL() })))
   ipcMain.handle('call:pick-screen', (_e, id) => { pickedScreen = typeof id === 'string' ? id : null })
+  // My private highlights and notes on a file.
+  ipcMain.handle('notes:mine', (_e, fileId) => drive.myNotes(String(fileId)))
+  ipcMain.handle('notes:add', (_e, fileId, note) => drive.addMyNote(String(fileId), note || {}))
+  ipcMain.handle('notes:update', (_e, fileId, id, patch) => drive.updateMyNote(String(fileId), String(id), patch || {}))
+  ipcMain.handle('notes:remove', (_e, fileId, id) => drive.removeMyNote(String(fileId), String(id)))
   // Chat in shared folders.
   ipcMain.handle('chat:info', (_e, spaceId) => drive.chatInfo(String(spaceId)))
   ipcMain.handle('chat:read', (_e, spaceId) => drive.readChat(String(spaceId)))
@@ -765,6 +770,7 @@ async function startDrive () {
   // let the person choose; never wipe on someone else's word.
   drive.on('removed', () => send('drive:removed'))
   drive.on('chat', (spaceId) => send('chat:changed', spaceId))
+  drive.on('notes', (fileId) => send('notes:changed', fileId))
   drive.engine.on('signal', (docId, from, data) => send('call:signal', docId, from, data))
   drive.on('open-pending', (spaceId, changes) => send('open:pending', spaceId === drive.indexId ? null : spaceId, changes.length, changes.filter((c) => c.kind === 'delete').length))
   drive.on('changed', () => send('drive:changed', drive.list(), drive.me(), drive.listFolders(), drive.activity.unread()))

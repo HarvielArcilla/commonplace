@@ -12,9 +12,11 @@ import { state, cp, formatBytes, openFile } from './state.js'
 import { setToolbar } from './toolbar.js'
 import { createCodeViewer } from '@commonplace/code/editor'
 import { mountPdf } from './pdf-view.js'
+import { pdfNotes } from './pdf-notes.js'
 
 export function mountFile (o) {
   const v = { o, writable: true, shownFor: null }
+  v.notes = pdfNotes(o)
   v.root = el('div', { class: 'file-app' })
   $('#desk').replaceChildren(v.root)
   setToolbar([])
@@ -31,10 +33,16 @@ export function mountFile (o) {
     preview () { return { title: '', close () {} } },
     async exportPayload () { return { payload: {} } },
     exportFormats: {},
-    comments: { current: () => null, label: () => 'This file', reveal () {} },
+    // (PDFs: comments on what's selected, and highlights on the pages.)
+    comments: {
+      current: () => (v.previewKind === 'pdf' ? v.notes.comments.current() : null),
+      label: (a, t) => v.notes.comments.label(a, t),
+      reveal: (a) => v.notes.comments.reveal(a),
+      mark: (threads, active) => v.notes.comments.mark(threads, active)
+    },
     noToolbar: true,
     noHistory: true, // a new version replaces the file; there's no edit history
-    destroy: () => { clearInterval(v.timer); v.viewer?.destroy() }
+    destroy: () => { clearInterval(v.timer); v.viewer?.destroy(); v.notes.destroy() }
   }
 }
 
@@ -142,8 +150,10 @@ const PREVIEWS = {
         if (zoom && s.zoom) zoom.textContent = `${Math.round(s.zoom * 72 / 96 * 100)}%`
         if (first) render(v)
       },
-      onError: () => holder.replaceChildren(el('p', { class: 'file-note' }, 'This PDF couldn’t be shown. Open it in another app, or save a copy.'))
+      onError: () => holder.replaceChildren(el('p', { class: 'file-note' }, 'This PDF couldn’t be shown. Open it in another app, or save a copy.')),
+      onMarkClick: (id, e) => v.notes.click(id, e)
     })
+    v.notes.attach(v.viewer, holder)
     return holder
   },
   text (v, p) {

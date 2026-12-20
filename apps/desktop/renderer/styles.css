@@ -1466,3 +1466,24 @@ textarea.a-text { resize: vertical; }
 .screen-option:hover, .screen-option:focus-visible { border-color: var(--accent); }
 .screen-option img { width: 100%; aspect-ratio: 16 / 10; object-fit: contain; background: #222; border-radius: 4px; }
 .screen-option span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Highlights on PDF pages: under the text, so it can still be selected. */
+.pdf-marks { position: absolute; inset: 0; pointer-events: none; }
+.pdf-mark { position: absolute; background: var(--mark); opacity: 0.42; border-radius: 2px; mix-blend-mode: multiply; }
+.pdf-mark-mine { opacity: 0.32; box-shadow: inset 0 -2px 0 var(--mark); }
+.pdf-mark-active { opacity: 0.7; outline: 2px solid var(--mark); }
+.pdf-page .textLayer { z-index: 2; }
+.pdf-mark-bar { position: fixed; z-index: 30; display: flex; gap: 2px; align-items: center; padding: 4px; border-radius: 8px; background: var(--paper-raised); box-shadow: 0 6px 22px -10px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--rule); }
+.pdf-mark-bar .swatch { width: 20px; height: 20px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.15); background: var(--mark); cursor: pointer; margin: 0 2px; }
+.pdf-mark-bar .btn { font-size: 13px; padding: 3px 8px; }
+
+:root { --mark-yellow: #ffd84d; --mark-green: #8fdc7a; --mark-blue: #8cc4ff; --mark-pink: #ff9ccf; }
+.message-quiet { color: var(--ink-soft); font-style: italic; }
+.pdf-note-pop { position: fixed; z-index: 31; width: 300px; padding: 12px; border-radius: 10px; background: var(--paper-raised); box-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--rule); display: grid; gap: 8px; }
+.pdf-note-quote { margin: 0; font: italic 14px/1.4 var(--serif); color: var(--ink); max-height: 5.6em; overflow: hidden; }
+.pdf-note-pop .fineprint-plain { margin: 0; }
+.pdf-note-pop textarea { resize: vertical; font: 14px/1.45 var(--ui); padding: 7px 9px; border: 1px solid var(--rule); border-radius: 7px; background: var(--paper); color: var(--ink); }
+.pdf-note-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.pdf-note-actions .swatch { width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.15); background: var(--mark); cursor: pointer; }
+.pdf-note-actions .swatch.on { outline: 2px solid var(--ink); outline-offset: 1px; }
+.pdf-note-actions .btn:first-of-type { margin-left: auto; }
