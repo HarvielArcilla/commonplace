@@ -67,6 +67,9 @@ peer to peer, with no commonplace cloud.
 - **commonPhotos**: a viewer and editor. Edits never touch the original:
   they're a shared list (crop, exposure, curves, layers, masks; brushes
   as strokes), drawn on the GPU. JPEG, PNG and WebP; HEIC and RAW later.
+  *Built: crop, turn, flip and straighten, nine adjustments, a tone curve,
+  and up to four layers painted with a brush, all shared as you make them;
+  saving makes a new picture.*
 - **commonDesign**: frames, shapes, text, images and components, for
   posters, social images and interface mockups. Starts from commonBoard's
   canvas. SVG, PNG and PDF out.

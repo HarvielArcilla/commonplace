@@ -51,6 +51,9 @@ registerFileScheme()
 // The PDF viewer's pen (drawing on the page, with undo and redo) saves
 // nowhere in commonplace: uploads are shown, not edited, so it's off.
 app.commandLine.appendSwitch('disable-features', 'PdfInk2')
+// Photos are drawn with WebGL (commonPhotos); where the graphics card can't,
+// Chromium's own software renderer does it instead of nothing.
+app.commandLine.appendSwitch('enable-unsafe-swiftshader')
 
 // COMMONPLACE_PROFILE=bob lets you run a second, independent copy on the same
 // computer (separate identity and files), which is handy for trying sync.
@@ -667,6 +670,21 @@ function registerIpc () {
     const names = ids.map((id) => pdfName(id).replace(/\.pdf$/i, ''))
     const name = `${names.length > 2 ? `${names[0]} and ${names.length - 1} more` : names.join(' + ')}.pdf`
     return viaFile(name, bytes, (file) => drive.upload(file, { folderId: drive.describe(ids[0])?.folderId || null }))
+  })
+  // commonPhotos: an edited picture, as a new file beside the photo or a
+  // copy on disk (the photo itself never changes).
+  ipcMain.handle('photos:save', async (_e, docId, name, bytes, where) => {
+    const buf = Buffer.from(bytes)
+    if (!buf.length || buf.length > 512 * 1024 * 1024) throw new Error('That picture couldn’t be made.')
+    const clean = String(name || 'Photo.jpg').replace(/[/\\:*?"<>|]+/g, '-').slice(0, 200)
+    if (where === 'disk') {
+      const ext = path.extname(clean).slice(1) || 'jpg'
+      const { canceled, filePath } = await dialog.showSaveDialog(win, { title: 'Save a copy', defaultPath: clean, filters: [{ name: 'Picture', extensions: [ext] }] })
+      if (canceled || !filePath) return null
+      await fs.writeFile(filePath, buf)
+      return path.basename(filePath)
+    }
+    return viaFile(clean, buf, (file) => drive.upload(file, { folderId: drive.describe(String(docId))?.folderId || null }))
   })
   // Highlights out of commonplace: written into a copy of the PDF, or as
   // Markdown or W3C Web Annotations (made by the window), saved where the

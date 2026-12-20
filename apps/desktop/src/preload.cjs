@@ -116,6 +116,7 @@ contextBridge.exposeInMainWorld('commonplace', {
   pdfSplit: (docId, ranges) => ipcRenderer.invoke('pdf:split', docId, ranges),
   pdfMerge: (docIds) => ipcRenderer.invoke('pdf:merge', docIds),
   pdfExportHighlights: (docId, format, payload) => ipcRenderer.invoke('pdf:export-highlights', docId, format, payload),
+  savePhoto: (docId, name, bytes, where) => ipcRenderer.invoke('photos:save', docId, name, bytes, where),
   saveText: (name, content) => ipcRenderer.invoke('files:save-text', name, content),
   myNotes: (fileId) => ipcRenderer.invoke('notes:mine', fileId),
   addMyNote: (fileId, note) => ipcRenderer.invoke('notes:add', fileId, note),

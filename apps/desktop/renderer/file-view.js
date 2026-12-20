@@ -8,7 +8,7 @@
 // app that edits them.
 
 import { $, el, toast, cleanError, ago, confirmAction } from './ui.js'
-import { state, cp, formatBytes, openFile } from './state.js'
+import { state, cp, formatBytes, openFile, can } from './state.js'
 import { setToolbar } from './toolbar.js'
 import { createCodeViewer } from '@commonplace/code/editor'
 import { mountPdf } from './pdf-view.js'
@@ -17,6 +17,7 @@ import { pdfToolsButton } from './pdf-tools-view.js'
 import { mountBook } from './books/book-view.js'
 import { bookNotes } from './books/book-notes.js'
 import { bookBar } from './books/book-bar.js'
+import { mountPhoto } from './photo-view.js'
 
 export function mountFile (o) {
   const v = { o, writable: true, shownFor: null }
@@ -94,7 +95,7 @@ function render (v) {
     const top = [
       el('div', { class: 'file-bar' },
         el('span', { class: 'file-bar-meta' }, meta),
-        v.previewKind === 'pdf' ? pdfControls(v) : v.previewKind === 'book' ? bookBar(v) : null,
+        v.previewKind === 'pdf' ? pdfControls(v) : v.previewKind === 'book' ? bookBar(v) : v.previewKind === 'image' && v.photo ? photoControls(v) : null,
         el('div', { class: 'file-bar-actions' }, ...actions)),
       st.risky ? el('p', { class: 'file-warn file-bar-warn' }, 'This kind of file can run code on your computer. commonplace only shows it; save a copy only if you trust the person who shared it.') : null
     ].filter(Boolean)
@@ -137,7 +138,21 @@ function holdNote (st, pct) {
 // Each kind of file, shown: made once per version, and kept across
 // re-renders (a video keeps playing while the line above it changes).
 const PREVIEWS = {
-  image: (v, p, st) => el('div', { class: 'file-stage-media' }, el('img', { src: p.src, alt: st.name })),
+  // commonPhotos for the kinds it edits; others as they are.
+  image (v, p, st) {
+    if (!/^(jpe?g|png|webp|avif|bmp)$/.test(st.ext || '')) return el('div', { class: 'file-stage-media' }, el('img', { src: p.src, alt: st.name }))
+    const holder = el('div', { class: 'file-stage-photo' })
+    v.viewer?.destroy()
+    v.photo = v.viewer = mountPhoto({
+      parent: holder,
+      src: p.src,
+      o: v.o,
+      name: st.name,
+      writable: () => v.writable && can(file(v), 'edit'),
+      onError: () => holder.replaceChildren(el('div', { class: 'file-stage-media' }, el('img', { src: p.src, alt: st.name })))
+    })
+    return holder
+  },
   video: (v, p) => el('div', { class: 'file-stage-media' }, el('video', { src: p.src, controls: true, preload: 'metadata' })),
   audio: (v, p, st) => el('div', { class: 'file-stage-media audio' }, el('p', { class: 'file-audio-name' }, st.name), el('audio', { src: p.src, controls: true, preload: 'metadata' })),
   pdf (v, p) {
@@ -207,6 +222,13 @@ const PREVIEWS = {
           p.editable ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => run(() => cp.uploadToCode(v.o.docId), (id) => id && openFile(id)) }, 'Edit a copy together in commonCode') : null)
         : null)
   }
+}
+
+// commonPhotos: the editor beside the picture.
+function photoControls (v) {
+  return el('div', { class: 'file-bar-pdf' },
+    el('button', { type: 'button', class: 'btn btn-quiet', 'aria-pressed': String(Boolean(v.photo?.editing)), onclick: (e) => { const on = v.photo?.toggleEditor(); e.currentTarget.setAttribute('aria-pressed', String(Boolean(on))) } }, 'Edit'),
+    v.photo?.edited ? el('span', { class: 'pdf-at' }, 'Edited (the original is kept)') : null)
 }
 
 function pdfControls (v) {

@@ -1,0 +1,220 @@
+// commonPhotos: edits to a photo, kept in the photo's own file as a shared
+// list, never in the picture. The upload stays as it came; what you see is
+// the upload with these applied (render.js, on the GPU), and saving makes
+// a new picture. No DOM code.
+//
+//   ydoc.getMap('photo.crop')    { x, y, w, h } (0..1 of the picture as
+//                                taken), rotate (0, 90, 180, 270), flip
+//                                (bool), straighten (degrees, -45..45)
+//   ydoc.getMap('photo.adjust')  one value each, so people moving different
+//                                sliders never collide: exposure (EV),
+//                                contrast, highlights, shadows, warmth, tint,
+//                                saturation, vibrance, vignette (-100..100)
+//   ydoc.getMap('photo.curve')   rgb: [[x, y], ...] (0..1), a tone curve
+//   ydoc.getArray('photo.layers') Y.Map { id, name, visible, adjust: {...},
+//                                strokes: Y.Array of { points: [x, y, ...]
+//                                (0..1 of the picture), size (0..1 of its
+//                                width), soft (0..1), erase } }
+// A layer changes only where it's painted: brushes are strokes, so painting
+// together merges, and a layer can be changed or hidden later.
+
+import * as Y from 'yjs'
+
+export const CROP = 'photo.crop'
+export const ADJUST = 'photo.adjust'
+export const CURVE = 'photo.curve'
+export const LAYERS = 'photo.layers'
+export const MAX_LAYERS = 4
+
+// What each adjustment does and its range (exposure in stops).
+export const ADJUSTMENTS = [
+  ['exposure', 'Exposure', -3, 3, 0.05],
+  ['contrast', 'Contrast', -100, 100, 1],
+  ['highlights', 'Highlights', -100, 100, 1],
+  ['shadows', 'Shadows', -100, 100, 1],
+  ['warmth', 'Warmth', -100, 100, 1],
+  ['tint', 'Tint', -100, 100, 1],
+  ['saturation', 'Saturation', -100, 100, 1],
+  ['vibrance', 'Vibrance', -100, 100, 1],
+  ['vignette', 'Vignette', -100, 100, 1]
+]
+export const LAYER_ADJUSTMENTS = ['exposure', 'contrast', 'warmth', 'saturation']
+const RANGE = Object.fromEntries(ADJUSTMENTS.map(([k, , lo, hi]) => [k, [lo, hi]]))
+const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n))
+const newId = () => Math.random().toString(36).slice(2, 10)
+
+// ---- reading ------------------------------------------------------------------------
+
+export function readCrop (ydoc) {
+  const m = ydoc.getMap(CROP)
+  const box = m.get('box')
+  const ok = box && [box.x, box.y, box.w, box.h].every(Number.isFinite) && box.w > 0 && box.h > 0
+  return {
+    box: ok ? { x: clamp(box.x, 0, 1), y: clamp(box.y, 0, 1), w: clamp(box.w, 0.01, 1), h: clamp(box.h, 0.01, 1) } : { x: 0, y: 0, w: 1, h: 1 },
+    rotate: [0, 90, 180, 270].includes(m.get('rotate')) ? m.get('rotate') : 0,
+    flip: Boolean(m.get('flip')),
+    straighten: clamp(Number(m.get('straighten')) || 0, -45, 45)
+  }
+}
+
+export function readAdjust (ydoc) {
+  const m = ydoc.getMap(ADJUST)
+  return Object.fromEntries(ADJUSTMENTS.map(([k, , lo, hi]) => [k, clamp(Number(m.get(k)) || 0, lo, hi)]))
+}
+
+// The curve's points, sorted, always from x 0 to x 1.
+export function readCurve (ydoc) {
+  const pts = ydoc.getMap(CURVE).get('rgb')
+  const list = Array.isArray(pts) ? pts.filter((p) => Array.isArray(p) && p.every(Number.isFinite)).map(([x, y]) => [clamp(x, 0, 1), clamp(y, 0, 1)]) : []
+  const sorted = list.sort((a, b) => a[0] - b[0])
+  if (!sorted.length || sorted[0][0] > 0) sorted.unshift([0, 0])
+  if (sorted[sorted.length - 1][0] < 1) sorted.push([1, 1])
+  return sorted
+}
+
+export function readLayers (ydoc) {
+  return ydoc.getArray(LAYERS).toArray().filter((l) => l instanceof Y.Map).slice(0, MAX_LAYERS).map((l) => ({
+    id: l.get('id'),
+    name: l.get('name') || 'Layer',
+    visible: l.get('visible') !== false,
+    adjust: Object.fromEntries(LAYER_ADJUSTMENTS.map((k) => [k, clamp(Number(l.get('adjust')?.[k]) || 0, ...RANGE[k])])),
+    strokes: (l.get('strokes')?.toArray() || []).filter((s) => s && Array.isArray(s.points))
+  }))
+}
+
+// Whether anything's been changed.
+export function isEdited (ydoc) {
+  const c = readCrop(ydoc)
+  return c.rotate !== 0 || c.flip || c.straighten !== 0 || c.box.w < 1 || c.box.h < 1 ||
+    Object.values(readAdjust(ydoc)).some((v) => v !== 0) ||
+    readCurve(ydoc).some(([x, y]) => Math.abs(x - y) > 0.001) ||
+    readLayers(ydoc).some((l) => l.visible && l.strokes.length && Object.values(l.adjust).some((v) => v !== 0))
+}
+
+// ---- changing ---------------------------------------------------------------------
+
+export function setAdjust (ydoc, key, value) {
+  if (!RANGE[key]) return
+  ydoc.getMap(ADJUST).set(key, clamp(Number(value) || 0, ...RANGE[key]))
+}
+
+export function setCrop (ydoc, patch) {
+  const m = ydoc.getMap(CROP)
+  ydoc.transact(() => {
+    if (patch.box) {
+      const { x, y, w, h } = patch.box
+      const cw = clamp(w, 0.01, 1)
+      const ch = clamp(h, 0.01, 1)
+      m.set('box', { x: clamp(x, 0, 1 - cw), y: clamp(y, 0, 1 - ch), w: cw, h: ch })
+    }
+    if ('rotate' in patch) m.set('rotate', (((Math.round(patch.rotate / 90) * 90) % 360) + 360) % 360)
+    if ('flip' in patch) m.set('flip', Boolean(patch.flip))
+    if ('straighten' in patch) m.set('straighten', clamp(Number(patch.straighten) || 0, -45, 45))
+  })
+}
+
+export function setCurve (ydoc, points) {
+  ydoc.getMap(CURVE).set('rgb', points.slice(0, 16).map(([x, y]) => [Math.round(clamp(x, 0, 1) * 1000) / 1000, Math.round(clamp(y, 0, 1) * 1000) / 1000]))
+}
+
+// Back to the picture as it came.
+export function resetAll (ydoc) {
+  ydoc.transact(() => {
+    for (const name of [CROP, ADJUST, CURVE]) { const m = ydoc.getMap(name); for (const k of [...m.keys()]) m.delete(k) }
+    const layers = ydoc.getArray(LAYERS)
+    if (layers.length) layers.delete(0, layers.length)
+  })
+}
+
+export function addLayer (ydoc, name = null) {
+  const layers = ydoc.getArray(LAYERS)
+  if (layers.length >= MAX_LAYERS) throw new Error(`A photo can have ${MAX_LAYERS} layers.`)
+  const id = newId()
+  ydoc.transact(() => {
+    const l = new Y.Map()
+    layers.push([l])
+    l.set('id', id)
+    l.set('name', name || `Layer ${layers.length}`)
+    l.set('visible', true)
+    l.set('adjust', { exposure: 0.5, contrast: 0, warmth: 0, saturation: 0 })
+    l.set('strokes', new Y.Array())
+  })
+  return id
+}
+
+const layerMap = (ydoc, id) => ydoc.getArray(LAYERS).toArray().find((l) => l.get?.('id') === id) || null
+
+export function updateLayer (ydoc, id, patch) {
+  const l = layerMap(ydoc, id)
+  if (!l) return
+  ydoc.transact(() => {
+    if ('name' in patch) l.set('name', String(patch.name || '').slice(0, 60) || 'Layer')
+    if ('visible' in patch) l.set('visible', Boolean(patch.visible))
+    if (patch.adjust) {
+      const next = { ...l.get('adjust') }
+      for (const k of LAYER_ADJUSTMENTS) if (k in patch.adjust) next[k] = clamp(Number(patch.adjust[k]) || 0, ...RANGE[k])
+      l.set('adjust', next)
+    }
+  })
+}
+
+export function removeLayer (ydoc, id) {
+  const layers = ydoc.getArray(LAYERS)
+  const i = layers.toArray().findIndex((l) => l.get?.('id') === id)
+  if (i >= 0) layers.delete(i, 1)
+}
+
+// A brush stroke on a layer: points in 0..1 of the picture as taken.
+export function addStroke (ydoc, id, { points, size = 0.05, soft = 0.6, erase = false }) {
+  const l = layerMap(ydoc, id)
+  if (!l || !Array.isArray(points) || points.length < 2) return
+  const pts = points.slice(0, 4000).map((n) => Math.round(clamp(n, -0.5, 1.5) * 10000) / 10000)
+  l.get('strokes').push([{ points: pts, size: clamp(size, 0.002, 0.5), soft: clamp(soft, 0, 1), erase: Boolean(erase) }])
+}
+
+export function clearStrokes (ydoc, id) {
+  const s = layerMap(ydoc, id)?.get('strokes')
+  if (s?.length) s.delete(0, s.length)
+}
+
+// ---- the size of what's shown ----------------------------------------------------------
+
+// The picture's size after cropping and turning, from its own size.
+export function outputSize (width, height, crop) {
+  const w = Math.max(1, Math.round(width * crop.box.w))
+  const h = Math.max(1, Math.round(height * crop.box.h))
+  return crop.rotate % 180 ? { width: h, height: w } : { width: w, height: h }
+}
+
+// A tone curve as 256 values (0..255), through its points (monotone
+// cubic, so it never overshoots).
+export function curveTable (points) {
+  const p = points
+  const n = p.length
+  const dx = []
+  const slope = []
+  for (let i = 0; i < n - 1; i++) { dx[i] = p[i + 1][0] - p[i][0] || 1e-6; slope[i] = (p[i + 1][1] - p[i][1]) / dx[i] }
+  const m = [slope[0]]
+  for (let i = 1; i < n - 1; i++) m[i] = slope[i - 1] * slope[i] <= 0 ? 0 : (slope[i - 1] + slope[i]) / 2
+  m[n - 1] = slope[n - 2]
+  for (let i = 0; i < n - 1; i++) {
+    if (!slope[i]) { m[i] = 0; m[i + 1] = 0; continue }
+    const a = m[i] / slope[i]
+    const b = m[i + 1] / slope[i]
+    const s = a * a + b * b
+    if (s > 9) { const t = 3 / Math.sqrt(s); m[i] = t * a * slope[i]; m[i + 1] = t * b * slope[i] }
+  }
+  const out = new Uint8Array(256)
+  let k = 0
+  for (let j = 0; j < 256; j++) {
+    const x = j / 255
+    while (k < n - 2 && x > p[k + 1][0]) k++
+    const h = dx[k]
+    const t = Math.max(0, Math.min(1, (x - p[k][0]) / h))
+    const t2 = t * t
+    const t3 = t2 * t
+    const y = (2 * t3 - 3 * t2 + 1) * p[k][1] + (t3 - 2 * t2 + t) * h * m[k] + (-2 * t3 + 3 * t2) * p[k + 1][1] + (t3 - t2) * h * m[k + 1]
+    out[j] = Math.round(clamp(y, 0, 1) * 255)
+  }
+  return out
+}

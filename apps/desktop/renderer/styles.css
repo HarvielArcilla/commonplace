@@ -1644,3 +1644,45 @@ textarea.a-text { resize: vertical; }
 .board-overlay .connect-target { fill: color-mix(in srgb, var(--accent) 6%, transparent); stroke: var(--accent); stroke-dasharray: 6 4; }
 .board-app[data-tool="connect"] .board-svg { cursor: crosshair; }
 .mermaid-input { width: 100%; box-sizing: border-box; font: 13px/1.5 var(--mono, ui-monospace, monospace); padding: 10px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); resize: vertical; }
+
+/* commonPhotos */
+.file-stage-photo { position: absolute; inset: 0; }
+.photo-app { position: absolute; inset: 0; display: flex; background: #1c1b19; }
+.photo-frame { position: relative; flex: 1; min-width: 0; display: grid; place-items: center; overflow: hidden; }
+.photo-canvas { display: block; box-shadow: 0 10px 40px -10px rgba(0, 0, 0, 0.6); background: repeating-conic-gradient(#2a2926 0 25%, #232220 0 50%) 0 0 / 16px 16px; }
+.photo-overlay { position: absolute; }
+.photo-overlay[data-mode="brush"] { cursor: crosshair; }
+.photo-crop { position: absolute; box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.55); outline: 1px solid rgba(255, 255, 255, 0.9); cursor: move; background-image: linear-gradient(rgba(255,255,255,.35) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.35) 1px, transparent 1px); background-size: 33.333% 33.333%; background-position: -1px -1px; }
+.photo-crop-handle { position: absolute; width: 14px; height: 14px; background: #fff; border-radius: 3px; box-shadow: 0 1px 3px rgba(0,0,0,.5); }
+.photo-crop-handle.h-nw { left: -7px; top: -7px; cursor: nwse-resize; }
+.photo-crop-handle.h-ne { right: -7px; top: -7px; cursor: nesw-resize; }
+.photo-crop-handle.h-se { right: -7px; bottom: -7px; cursor: nwse-resize; }
+.photo-crop-handle.h-sw { left: -7px; bottom: -7px; cursor: nesw-resize; }
+.photo-crop-handle.h-n { left: calc(50% - 7px); top: -7px; cursor: ns-resize; }
+.photo-crop-handle.h-s { left: calc(50% - 7px); bottom: -7px; cursor: ns-resize; }
+.photo-crop-handle.h-e { right: -7px; top: calc(50% - 7px); cursor: ew-resize; }
+.photo-crop-handle.h-w { left: -7px; top: calc(50% - 7px); cursor: ew-resize; }
+.photo-panel { width: 300px; flex: none; display: flex; flex-direction: column; background: var(--paper); border-left: 1px solid var(--rule); }
+.photo-panel[hidden] { display: none; }
+.photo-tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 8px 8px 0; border-bottom: 1px solid var(--rule); }
+.photo-tabs button { flex: 1; border: 0; background: none; padding: 8px 4px; font: 13px var(--ui); color: var(--ink-soft); border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap; }
+.photo-tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.photo-tab-body { flex: 1; overflow-y: auto; padding: 12px 14px; display: grid; gap: 10px; align-content: start; }
+.photo-slider { display: grid; grid-template-columns: 92px 1fr 44px; align-items: center; gap: 8px; font-size: 13px; }
+.photo-slider output { font-size: 12px; text-align: right; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.photo-buttons { display: flex; flex-wrap: wrap; gap: 4px; }
+.photo-buttons .btn { font-size: 12.5px; padding: 4px 8px; }
+.photo-buttons .btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.photo-curve { width: 220px; height: 220px; justify-self: center; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper-raised); cursor: crosshair; touch-action: none; }
+.photo-layers { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.photo-layers li { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px; }
+.photo-layers li.on { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.photo-layers .fineprint-plain { margin-left: auto; margin-top: 0; margin-bottom: 0; }
+.photo-layer { display: grid; gap: 10px; padding-top: 8px; border-top: 1px solid var(--rule); }
+.photo-actions { display: grid; gap: 6px; padding: 12px 14px; border-top: 1px solid var(--rule); }
+.viewing-image .file-stage { position: relative; }
+.file-stage-photo .file-stage-media { position: absolute; inset: 0; display: grid; place-items: center; }
+.file-stage-photo .file-stage-media img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.photo-tab-body { overflow-x: hidden; }
+.photo-slider { grid-template-columns: 84px minmax(0, 1fr) 40px; }
+.photo-slider input { width: 100%; min-width: 0; }
