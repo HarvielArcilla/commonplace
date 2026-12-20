@@ -3,8 +3,9 @@
 // so the file opens with numbers in Excel, Numbers and Google Sheets.
 
 import ExcelJS from 'exceljs'
+import { diffArrays } from 'diff'
 import {
-  addSheet, sheetList, readSheet, setCell, styleRange, setWidth, setFreeze, context, SHEETS, SHEET_DATA, CHARTS, DEFAULT_WIDTH
+  addSheet, sheetList, readSheet, setCell, styleRange, setWidth, setFreeze, context, insertRows, insertCols, deleteRows, SHEETS, SHEET_DATA, CHARTS, DEFAULT_WIDTH
 } from './model.js'
 import { isError, a1, parseA1 } from './formula.js'
 import { RULES, addRule, storeRange } from './rules.js'
@@ -226,4 +227,58 @@ export function clearSheets (ydoc) {
     const map = ydoc.getMap(name)
     for (const k of [...map.keys()]) map.delete(k)
   }
+}
+
+// The first sheet's CSV, edited outside commonplace (in an Open folder: by
+// hand, a script or an AI), brought back in. Only cells whose text changed
+// are set, as if typed (so "=SUM(B2:B9)" is a formula); a cell nobody
+// changed keeps its formula and style. Rows added or removed in the file
+// are added or removed in the sheet, so the rows below keep their cells.
+export function applyCsv (ydoc, text, sheetId = sheetList(ydoc)[0]?.id) {
+  if (!sheetId) return false
+  const before = parseCsv(exportCsv(ydoc, sheetId))
+  const after = parseCsv(String(text))
+  const line = (row) => row.join('\u0001')
+  const parts = diffArrays(before.map(line), after.map(line))
+  let changed = false
+  ydoc.transact(() => {
+    let r = 0 // row in the sheet as it's being changed
+    let bi = 0
+    let ai = 0
+    const setRow = (oldRow, newRow) => {
+      const width = Math.max(oldRow.length, newRow.length)
+      ensure(ydoc, sheetId, r + 1, width)
+      for (let c = 0; c < width; c++) {
+        if ((oldRow[c] ?? '') === (newRow[c] ?? '')) continue
+        setCell(ydoc, sheetId, r, c, newRow[c] ?? '')
+        changed = true
+      }
+    }
+    for (let i = 0; i < parts.length; i++) {
+      const p = parts[i]
+      if (!p.added && !p.removed) { r += p.count; bi += p.count; ai += p.count; continue }
+      // Removed rows followed by added ones: changed rows, cell by cell (as
+      // many as pair up); the rest are removed or added.
+      const removed = p.removed ? p.count : 0
+      const next = p.removed && parts[i + 1]?.added ? parts[++i] : (p.added ? p : null)
+      const added = next ? next.count : 0
+      const paired = Math.min(removed, added)
+      for (let k = 0; k < paired; k++) { setRow(before[bi], after[ai]); r++; bi++; ai++ }
+      if (removed > paired) { deleteRows(ydoc, sheetId, r, removed - paired); bi += removed - paired; changed = true }
+      if (added > paired) {
+        insertRows(ydoc, sheetId, r, added - paired)
+        for (let k = paired; k < added; k++) { setRow([], after[ai]); r++; ai++ }
+        changed = true
+      }
+    }
+  }, 'local')
+  return changed
+}
+
+// Enough rows and columns for a cell at (rows - 1, cols - 1).
+function ensure (ydoc, sheetId, rows, cols) {
+  const s = sheetList(ydoc).find((x) => x.id === sheetId)
+  if (!s) return
+  if (s.rows.length < rows) insertRows(ydoc, sheetId, s.rows.length, rows - s.rows.length)
+  if (s.cols.length < cols) insertCols(ydoc, sheetId, s.cols.length, cols - s.cols.length)
 }

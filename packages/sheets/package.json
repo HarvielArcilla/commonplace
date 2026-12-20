@@ -13,6 +13,7 @@
     "./summary": "./src/summary.js"
   },
   "dependencies": {
+    "diff": "^9.0.0",
     "exceljs": "^4.4.0",
     "yjs": "^13.6.33",
     "@commonplace/core": "0.1.0"

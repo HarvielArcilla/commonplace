@@ -9,6 +9,7 @@
 
 import { frontMatter, readProps } from './wiki.js'
 import { toMarkdown } from './markdown-out.js'
+import { applyMarkdown } from './markdown-in.js'
 import * as Y from 'yjs'
 import { DEFAULT_PAGE } from './page.js'
 import { reviewCounts } from './comments.js'
@@ -93,9 +94,15 @@ function resolve (ydoc, rec, choice) {
   if (clones.length) frag.insert(at, clones)
 }
 
-// In an Open folder, a document is a readable Markdown copy (read-only:
-// edits happen in commonplace).
-const DISK = { ext: 'md', read: (ydoc) => frontMatter(readProps(ydoc)) + toMarkdown(ydoc.getXmlFragment(CONTENT_FIELD)) }
+// In an Open folder, a document is a Markdown file. Edited there (by hand,
+// a script or an AI), the changes come back in block by block, keeping
+// what Markdown can't hold (markdown-in.js).
+const DISK = {
+  ext: 'md',
+  editable: true,
+  read: (ydoc) => frontMatter(readProps(ydoc)) + toMarkdown(ydoc.getXmlFragment(CONTENT_FIELD)),
+  write: (ydoc, text, { resolvePage } = {}) => applyMarkdown(ydoc, text, { field: CONTENT_FIELD, resolvePage })
+}
 
 export const markdownApp = {
   type: 'markdown',

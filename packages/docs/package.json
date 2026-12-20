@@ -10,7 +10,8 @@
     "./pagination": "./src/pagination.js",
     "./comments": "./src/comments.js",
     "./wiki": "./src/wiki.js",
-    "./markdown-out": "./src/markdown-out.js"
+    "./markdown-out": "./src/markdown-out.js",
+    "./markdown-in": "./src/markdown-in.js"
   },
   "dependencies": {
     "@commonplace/core": "0.1.0",
@@ -29,6 +30,7 @@
     "@tiptap/pm": "^3.32.0",
     "@tiptap/starter-kit": "^3.32.0",
     "@tiptap/y-tiptap": "^3.0.7",
+    "diff": "^9.0.0",
     "docx": "^9.11.0",
     "jszip": "^3.10.2",
     "katex": "^0.18.10",

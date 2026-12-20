@@ -1,12 +1,26 @@
 // A document as Markdown, read straight from its Y.XmlFragment (no editor
 // needed): for the readable copy an Open folder keeps on disk. Headings,
 // paragraphs, lists (with tasks), quotes, code, tables, rules, links,
-// bold, italic, strikethrough and inline code.
+// bold, italic, strikethrough, inline code, math, [[page links]] and
+// ^[footnotes]. Edits to it come back through markdown-in.js.
 
 import * as Y from 'yjs'
 
 export function toMarkdown (fragment) {
-  return blocks(fragment.toArray(), '').replace(/\n{3,}/g, '\n\n').trim() + '\n'
+  return markdownBlocks(fragment).map((b) => b.md).join('\n\n') + '\n'
+}
+
+// The top-level blocks that have Markdown, each with its place in the
+// fragment: what an edited copy is compared with (markdown-in.js).
+export function markdownBlocks (fragment) {
+  const out = []
+  fragment.toArray().forEach((n, index) => {
+    const md = block(n, '')
+    if (md === null) return
+    const clean = md.replace(/\n{3,}/g, '\n\n').replace(/^\n+|\s+$/g, '')
+    if (clean) out.push({ index, md: clean })
+  })
+  return out
 }
 
 function blocks (nodes, indent) {
@@ -72,6 +86,7 @@ function inline (n) {
       if (c.nodeName === 'hardBreak') out += '  \n'
       else if (c.nodeName === 'inlineMath') out += `$${c.getAttribute('latex') || ''}$`
       else if (c.nodeName === 'chip') out += c.getAttribute('kind') === 'page' ? `[[${c.getAttribute('label') || ''}]]` : c.getAttribute('label') || ''
+      else if (c.nodeName === 'footnote') out += `^[${String(c.getAttribute('text') || '').replace(/([\]\\])/g, '\\$1')}]`
       else out += inline(c)
     }
   }

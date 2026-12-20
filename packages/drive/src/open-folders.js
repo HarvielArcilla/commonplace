@@ -8,8 +8,14 @@
 //     applies only the difference between that and what's on disk now.
 //   - Uploaded files are the real files; changing one on disk uploads a new
 //     version.
-//   - Documents and spreadsheets are readable copies (Markdown, CSV),
-//     read-only: they're edited in commonplace.
+//   - Documents are Markdown files, edited from either side: a change on
+//     disk comes back block by block, keeping what Markdown can't hold
+//     (comments, colors). So anything that can edit a text file (an AI,
+//     a script) can work on them without knowing commonplace.
+//   - Spreadsheets are CSV files (the first sheet), edited from either
+//     side: the cells that changed on disk come back in.
+//   - What I can only view (or comment on) is read-only on disk. One
+//     changed anyway is kept as a file of its own beside it, never lost.
 //   - A new file on disk joins the space. A deleted one, or more than
 //     BULK changes at once, waits for you to say: share these changes, or
 //     keep the shared versions. A file deleted that way goes to the Trash.
@@ -25,6 +31,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import * as Y from 'yjs'
 import { diffChars } from 'diff'
+import { canEdit } from '@commonplace/core'
 import { safeFileName } from './files.js'
 
 const SCAN_MS = 2000
@@ -169,7 +176,10 @@ export class OpenFolders {
       const file = path.join(s.root, f.rel)
       let st
       try { st = fs.statSync(file) } catch { changes.push({ kind: 'delete', docId, rel: f.rel }); continue }
-      if (st.mtimeMs === f.mtime && st.size === f.size) continue
+      // (Same time and size: unchanged, unless that time is recent; some
+      // disks keep times to the second, and an edit within it would look
+      // the same.)
+      if (st.mtimeMs === f.mtime && st.size === f.size && Date.now() - st.mtimeMs > 3000) continue
       const bytes = fs.readFileSync(file)
       if (hash(bytes) === f.hash) { f.mtime = st.mtimeMs; f.size = st.size; continue }
       if (!f.readOnly) { changes.push({ kind: 'edit', docId, rel: f.rel }); continue }
@@ -220,7 +230,13 @@ export class OpenFolders {
     } else {
       const disk = this.drive.appsByType.get(entry.type)?.disk
       const app = this.drive.appsByType.get(entry.type)
-      if (disk?.editable) this._merge(c.docId, disk, app.decode ? app.decode(bytes) : bytes.toString('utf8'))
+      if (disk?.editable) {
+        this._merge(c.docId, disk, app.decode ? app.decode(bytes) : bytes.toString('utf8'), spaceId, s.files[c.docId]?.hash)
+        // What's on disk is now in the document: the next edit on disk is
+        // compared with this. (If the document says anything else, it's
+        // written out next, and that becomes the base instead.)
+        this._saveBase(c.docId)
+      }
     }
     Object.assign(s.files[c.docId], { hash: hash(bytes), mtime: st.mtimeMs, size: st.size })
   }
@@ -228,23 +244,42 @@ export class OpenFolders {
   // An outside edit, as edits by you on top of the version commonplace last
   // wrote, so they merge with whatever others did meanwhile (the version on
   // disk wins nowhere it didn't change).
-  _merge (docId, disk, next) {
+  _merge (docId, disk, next, spaceId, wrote) {
     const doc = this.drive.getDoc(docId)
     if (!doc) return
     const baseState = this.drive.store.readBinary(docId, 'disk-base')
-    const base = new Y.Doc()
+    let base = new Y.Doc()
     if (baseState) Y.applyUpdate(base, baseState)
-    else Y.applyUpdate(base, Y.encodeStateAsUpdate(doc.ydoc))
+    // The base must be what the file said before this edit. If it isn't
+    // (lost, or from before), the document as it is now is the next best:
+    // comparing with something else would add the whole file again.
+    if (!baseState || hash(Buffer.from(disk.read(base), 'utf8')) !== wrote) {
+      base = new Y.Doc()
+      Y.applyUpdate(base, Y.encodeStateAsUpdate(doc.ydoc))
+    }
     const sv = Y.encodeStateVector(base)
-    const text = base.getText(disk.text)
-    let at = 0
-    base.transact(() => {
-      for (const part of diffChars(text.toString(), next)) {
-        if (part.added) { text.insert(at, part.value); at += part.value.length } else if (part.removed) text.delete(at, part.value.length)
-        else at += part.value.length
-      }
-    })
+    if (disk.write) disk.write(base, next, { resolvePage: (title) => this._page(spaceId, title) })
+    else {
+      // Plain text: the characters that changed.
+      const text = base.getText(disk.text)
+      let at = 0
+      base.transact(() => {
+        for (const part of diffChars(text.toString(), next)) {
+          if (part.added) { text.insert(at, part.value); at += part.value.length } else if (part.removed) text.delete(at, part.value.length)
+          else at += part.value.length
+        }
+      })
+    }
     Y.applyUpdate(doc.ydoc, Y.encodeStateAsUpdate(base, sv), 'local')
+  }
+
+  // The page a [[link]] written on disk points at: a document with that
+  // title, in this space if there is one.
+  _page (spaceId, title) {
+    const want = String(title).trim().toLowerCase()
+    const pages = [...this.drive.files.values()].filter((e) => !e.trashedAt && (e.type === 'markdown' || e.type === 'paged') && String(e.title || '').trim().toLowerCase() === want)
+    const page = pages.find((e) => e.space === spaceId) || pages[0]
+    return page ? { ref: page.docId, label: page.title } : null
   }
 
   _saveBase (docId) {
@@ -274,8 +309,9 @@ export class OpenFolders {
         if (!doc) continue
         const text = app.disk.read(doc.ydoc)
         bytes = Buffer.from(text, 'utf8')
-        readOnly = !app.disk.editable
-        name = app.disk.editable ? entry.title || 'untitled.txt' : `${entry.title || 'Untitled'}.${app.disk.ext}`
+        // (Read-only too where I can only view or comment.)
+        readOnly = !app.disk.editable || !canEdit(this.drive.engine.access(docId)?.role)
+        name = app.disk.ext ? `${entry.title || 'Untitled'}.${app.disk.ext}` : entry.title || 'untitled.txt'
       } else continue
       // Where it goes: its folder, under its name, or "name (2)" if another
       // file here has that name. Renamed or moved in commonplace: moved on disk.
@@ -304,7 +340,11 @@ export class OpenFolders {
         continue
       }
       const h = hash(bytes)
-      if (f?.hash === h && f.rel === rel && fs.existsSync(file)) continue
+      if (f?.hash === h && f.rel === rel && fs.existsSync(file)) {
+        // (Able to edit now, or not any more.)
+        if (Boolean(f.readOnly) !== readOnly) { fs.chmodSync(file, readOnly ? 0o444 : 0o644); f.readOnly = readOnly || undefined; if (!readOnly) this._saveBase(docId) }
+        continue
+      }
       fs.mkdirSync(path.dirname(file), { recursive: true })
       if (fs.existsSync(file)) fs.chmodSync(file, 0o644)
       fs.writeFileSync(`${file}.tmp`, bytes)

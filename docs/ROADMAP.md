@@ -8,7 +8,9 @@ peer to peer, with no commonplace cloud.
 
 - **Open and Sealed** ([MODEL.md](MODEL.md#open-and-sealed)), with files
   encrypted at rest. commonCode's terminal, Git live sessions and agents
-  need Open folders.
+  need Open folders. *Built: Sealed at rest; Open folders, with documents
+  (Markdown) and spreadsheets (CSV) edited on disk and merged back, so an
+  AI can work on them as plain files.*
 - **Computers as members** ([MODEL.md](MODEL.md#computers)): "I'll use it ·
   Relay · Server", the relay folded in as a storage-only computer, team
   drives retired into it.

@@ -1,7 +1,7 @@
-// Open folders (docs/MODEL.md): a space as real files on disk. Text files
-// both ways, with outside edits merged as edits; documents as read-only
-// Markdown; uploads as themselves; deletions waiting for a yes; Sealed
-// only kept Sealed.
+// Open folders (docs/MODEL.md): a space as real files on disk. Text files,
+// documents (as Markdown) and spreadsheets (as CSV) both ways, with
+// outside edits merged as edits; uploads as themselves; deletions waiting
+// for a yes; Sealed only kept Sealed.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -13,6 +13,7 @@ import DHT from 'hyperdht'
 import { Drive } from '@commonplace/drive'
 import { docsApp, markdownApp, CONTENT_FIELD } from '@commonplace/docs'
 import { codeApp, SOURCE } from '@commonplace/code'
+import { sheetsApp } from '@commonplace/sheets'
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cp-open-'))
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -25,7 +26,7 @@ const code = (d, id) => d.getDoc(id).ydoc.getText(SOURCE).toString()
 const read = (f) => { try { return fs.readFileSync(f, 'utf8') } catch { return null } }
 
 test('My Drive as an Open folder: both ways, merged, asked before deleting', async (t) => {
-  const drive = new Drive({ dataDir: tmp(), apps: [codeApp, markdownApp], swarm: false, transport: false, lan: false })
+  const drive = new Drive({ dataDir: tmp(), apps: [codeApp, markdownApp, sheetsApp], swarm: false, transport: false, lan: false })
   await drive.start()
   t.after(() => drive.stop())
   const main = await drive.createFromText('code', 'main.py', 'def main():\n    print("hi")\n')
@@ -34,21 +35,33 @@ test('My Drive as an Open folder: both ways, merged, asked before deleting', asy
     const p = new Y.XmlElement('heading'); p.setAttribute('level', 1); p.insert(0, [new Y.XmlText('Plan')])
     ydoc.getXmlFragment(CONTENT_FIELD).insert(0, [p])
   } })
+  await drive.create('sheet', 'Budget')
   const root = path.join(tmp(), 'Drive')
   await drive.openFolder(null, root)
 
-  // Out to disk: the code as itself, the document as read-only Markdown.
+  // Out to disk: the code as itself, the document as Markdown, the sheet
+  // as CSV.
   assert.equal(read(path.join(root, 'main.py')), 'def main():\n    print("hi")\n')
   assert.equal(read(path.join(root, 'Notes.md')), '# Plan\n')
-  assert.equal(fs.statSync(path.join(root, 'Notes.md')).mode & 0o222, 0, 'read-only')
+  assert.notEqual(fs.statSync(path.join(root, 'Notes.md')).mode & 0o200, 0, 'writable')
+  assert.equal(read(path.join(root, 'Budget.csv')), '')
 
-  // Changed anyway: kept as a file of its own; the copy is written again.
-  fs.chmodSync(path.join(root, 'Notes.md'), 0o644)
-  fs.writeFileSync(path.join(root, 'Notes.md'), '# Plan\n\nMine.\n')
+  // The document edited on disk (as an AI or a script would) while someone
+  // edits it in commonplace: both stay, and it's written back out.
+  fs.writeFileSync(path.join(root, 'Notes.md'), '# Plan\n\nBuy **seeds**.\n')
+  const heading = drive.getDoc(notes).ydoc.getXmlFragment(CONTENT_FIELD).get(0).get(0)
+  heading.insert(4, ' for spring')
   await drive.openFolders.sync(drive.indexId)
-  assert.equal(read(path.join(root, 'Notes.md')), '# Plan\n')
-  assert.equal(read(path.join(root, 'Notes (edited).md')), '# Plan\n\nMine.\n')
-  assert.ok([...drive.files.values()].some((e) => e.title === 'Notes (edited).md'), 'and in the Drive')
+  const notesDoc = drive.getDoc(notes).ydoc
+  assert.equal(markdownApp.disk.read(notesDoc), '# Plan for spring\n\nBuy **seeds**.\n')
+  await drive.openFolders.sync(drive.indexId)
+  assert.equal(read(path.join(root, 'Notes.md')), '# Plan for spring\n\nBuy **seeds**.\n', 'and back out')
+
+  // The sheet filled in on disk: its cells, as if typed.
+  fs.writeFileSync(path.join(root, 'Budget.csv'), 'Seeds,40\nSoil,60\nTotal,=SUM(B1:B2)\n')
+  await drive.openFolders.sync(drive.indexId)
+  await drive.openFolders.sync(drive.indexId)
+  assert.equal(read(path.join(root, 'Budget.csv')), 'Seeds,40\r\nSoil,60\r\nTotal,100\r\n')
 
   // An edit on disk while someone edits elsewhere in the file: both stay.
   fs.writeFileSync(path.join(root, 'main.py'), 'def main():\n    print("hello")\n')
@@ -125,4 +138,35 @@ test('a shared folder is Open only where its sharer allows', async (t) => {
   await until(() => sam.getDoc(folder).members.open === 'sealed', 30000, 'Sam to hear it’s Sealed only')
   await sam.openFolders.syncAll()
   assert.equal(sam.listOpenFolders().length, 0)
+})
+
+test('edits on disk one after another each come in once', async (t) => {
+  const drive = new Drive({ dataDir: tmp(), apps: [codeApp, markdownApp], swarm: false, transport: false, lan: false })
+  await drive.start()
+  t.after(() => drive.stop())
+  const plan = await drive.create('markdown', 'Plan')
+  const main = await drive.createFromText('code', 'main.py', 'a = 1\n')
+  const root = path.join(tmp(), 'Drive')
+  await drive.openFolder(null, root)
+  const doc = path.join(root, 'Plan.md')
+  const py = path.join(root, 'main.py')
+  // (As an AI working through a task: one edit, then another.)
+  for (const [mdText, pyText] of [
+    ['# Plan\n\nWe plant tomatoes.\n', 'a = 1\nb = 2\n'],
+    ['# Plan\n\nWe plant **red** tomatoes.\n\n- Water daily\n', 'a = 1\nb = 3\n'],
+    ['# Plan\n\nWe plant **red** tomatoes.\n\n- Water daily\n- Weed weekly\n', 'a = 1\nb = 3\nc = 4\n']
+  ]) {
+    fs.writeFileSync(doc, mdText)
+    fs.writeFileSync(py, pyText)
+    await drive.openFolders.sync(drive.indexId)
+    assert.equal(markdownApp.disk.read(drive.getDoc(plan).ydoc), mdText)
+    assert.equal(code(drive, main), pyText)
+    assert.equal(read(doc), mdText)
+  }
+  // A base that doesn't match the file (lost, or from an older version):
+  // the edit still comes in once, not on top of a copy of everything.
+  drive.store.writeBinary(plan, 'disk-base', Y.encodeStateAsUpdate(new Y.Doc()))
+  fs.writeFileSync(doc, '# Plan\n\nWe plant **red** tomatoes.\n')
+  await drive.openFolders.sync(drive.indexId)
+  assert.equal(markdownApp.disk.read(drive.getDoc(plan).ydoc), '# Plan\n\nWe plant **red** tomatoes.\n')
 })
