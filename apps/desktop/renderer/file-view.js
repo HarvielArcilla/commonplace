@@ -54,7 +54,7 @@ export function mountFile (o) {
 const file = (v) => state.files.find((f) => f.docId === v.o.docId)
 
 // Uploads that can become a file to work on together (the upload stays).
-const EDITABLE = { docx: 'commonDocs', odt: 'commonDocs', md: 'commonDocs', markdown: 'commonDocs', xlsx: 'commonSheets', ods: 'commonSheets', csv: 'commonSheets', tsv: 'commonSheets', pptx: 'commonSlides', odp: 'commonSlides', ics: 'commonCalendar' }
+const EDITABLE = { docx: 'commonDocs', odt: 'commonDocs', md: 'commonDocs', markdown: 'commonDocs', xlsx: 'commonSheets', ods: 'commonSheets', csv: 'commonSheets', tsv: 'commonSheets', pptx: 'commonSlides', odp: 'commonSlides', ics: 'commonCalendar', drawio: 'commonBoard', dio: 'commonBoard', mmd: 'commonBoard', mermaid: 'commonBoard' }
 
 const KIND_LABEL = { image: 'Image', video: 'Video', audio: 'Audio', pdf: 'PDF', book: 'Book', text: 'Text', archive: 'Archive', document: 'Document', spreadsheet: 'Spreadsheet', presentation: 'Presentation', program: 'Can run code', other: 'File' }
 

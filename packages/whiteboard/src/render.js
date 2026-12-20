@@ -4,6 +4,7 @@
 // that any program can open.
 
 import { bounds, extent, BOXES } from './model.js'
+import { connectorPoints, midpoint, ICONS } from './diagram.js'
 
 export const FONT = '"Iowan Old Style", Charter, "Sitka Text", Cambria, Georgia, serif'
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -30,24 +31,98 @@ export function wrap (text, width, size, measure) {
   return out
 }
 
+// Where a shape's words go: inside most, narrower in a diamond or a
+// slanted box, under an icon.
+export function textBox (s) {
+  const pad = s.type === 'text' ? 4 : 14
+  if (s.type === 'diamond') return { x: s.x + s.w * 0.2, y: s.y + s.h * 0.2, w: s.w * 0.6, h: s.h * 0.6, pad: 2 }
+  if (s.type === 'parallelogram' || s.type === 'hexagon') return { x: s.x + s.w * 0.14, y: s.y, w: s.w * 0.72, h: s.h, pad: 6 }
+  if (s.type === 'cylinder') return { x: s.x, y: s.y + s.h * 0.18, w: s.w, h: s.h * 0.82, pad: 8 }
+  if (s.type === 'document') return { x: s.x, y: s.y, w: s.w, h: s.h * 0.85, pad }
+  if (s.type === 'icon') return { x: s.x - 20, y: s.y + s.h * 0.68, w: s.w + 40, h: s.h * 0.32 + 24, pad: 0 }
+  if (s.type === 'card') return { x: s.x + 10, y: s.y, w: s.w - 10, h: s.h, pad: 12 }
+  return { x: s.x, y: s.y, w: s.w, h: s.h, pad }
+}
+
 function textBlock (s, measure, { color = '#1f2430' } = {}) {
   if (!s.text) return ''
   const size = s.size || 18
-  const pad = s.type === 'text' ? 4 : 14
-  const lines = wrap(s.text, Math.max(10, s.w - pad * 2), size, measure)
+  const box = textBox(s)
+  const pad = box.pad
+  const lines = wrap(s.text, Math.max(10, box.w - pad * 2), size, measure)
   const lh = size * 1.3
-  const centered = s.type !== 'text'
+  const centered = s.type !== 'text' && s.type !== 'card'
   const total = lines.length * lh
-  const top = centered ? s.y + Math.max(pad, (s.h - total) / 2) : s.y + pad
-  const x = centered ? s.x + s.w / 2 : s.x + pad
-  const tspans = lines.map((l, i) => `<tspan x="${x}" y="${top + size + i * lh - size * 0.2}">${esc(l) || ' '}</tspan>`).join('')
+  const top = s.type === 'icon' ? box.y : centered || s.type === 'card' ? box.y + Math.max(pad, (box.h - total) / 2) : box.y + pad
+  const x = centered ? box.x + box.w / 2 : box.x + pad
+  // (A card's first line is the name, in bold.)
+  const tspans = lines.map((l, i) => `<tspan x="${x}" y="${top + size + i * lh - size * 0.2}"${s.type === 'card' && i === 0 ? ' font-weight="600"' : s.type === 'card' ? ' fill-opacity="0.7"' : ''}>${esc(l) || ' '}</tspan>`).join('')
   return `<text font-family="${esc(FONT)}" font-size="${size}" fill="${esc(color)}"${centered ? ' text-anchor="middle"' : ''} xml:space="preserve">${tspans}</text>`
 }
 
-export function shapeSvg (s, { measure, editing = false } = {}) {
+const arrowHead = (from, to, color) => {
+  const a = Math.atan2(to.y - from.y, to.x - from.x)
+  const l = 14
+  const p = (da) => `${to.x - l * Math.cos(a + da)},${to.y - l * Math.sin(a + da)}`
+  return `<path d="M${p(0.42)} L${to.x},${to.y} L${p(-0.42)} Z" fill="${esc(color)}" stroke="${esc(color)}" stroke-width="1.5" stroke-linejoin="round"/>`
+}
+
+function connectorSvg (s, shapeOf, measure, editing) {
+  const pts = connectorPoints(s, shapeOf || (() => null))
+  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p.x} ${p.y}`).join(' ')
+  let out = `<path d="${d}" fill="none" stroke="${esc(s.color)}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`
+  if (s.head !== 'none') out += arrowHead(pts[pts.length - 2], pts[pts.length - 1], s.color)
+  if (s.tail === 'arrow') out += arrowHead(pts[1], pts[0], s.color)
+  if (s.text && !editing) {
+    const m = midpoint(pts)
+    const size = s.size || 15
+    const lines = String(s.text).split('\n').slice(0, 3)
+    const w = Math.max(...lines.map((l) => measure ? measure(l, size) : l.length * size * 0.55)) + 12
+    const h = lines.length * size * 1.25 + 6
+    out += `<rect x="${m.x - w / 2}" y="${m.y - h / 2}" width="${w}" height="${h}" rx="4" fill="#fbfbf9" fill-opacity="0.95"/>`
+    out += `<text font-family="${esc(FONT)}" font-size="${size}" fill="#1f2430" text-anchor="middle">${lines.map((l, i) => `<tspan x="${m.x}" y="${m.y - h / 2 + 3 + size * (i + 1) * 1.25 - size * 0.25}">${esc(l)}</tspan>`).join('')}</text>`
+  }
+  return out
+}
+
+export function shapeSvg (s, { measure, editing = false, shapeOf = null } = {}) {
   const ink = '#1f2430'
   const text = editing ? '' : textBlock(s, measure, { color: s.type === 'text' ? s.color : ink })
+  const box = `fill="${esc(s.color)}" stroke="${ink}" stroke-width="2" stroke-linejoin="round"`
+  const { x, y, w, h } = s
   switch (s.type) {
+    case 'connector':
+      return connectorSvg(s, shapeOf, measure, editing)
+    case 'diamond':
+      return `<path d="M${x + w / 2} ${y}L${x + w} ${y + h / 2}L${x + w / 2} ${y + h}L${x} ${y + h / 2}Z" ${box}/>${text}`
+    case 'parallelogram': {
+      const k = Math.min(w * 0.18, h * 0.6)
+      return `<path d="M${x + k} ${y}H${x + w}L${x + w - k} ${y + h}H${x}Z" ${box}/>${text}`
+    }
+    case 'hexagon': {
+      const k = Math.min(w * 0.18, h * 0.5)
+      return `<path d="M${x + k} ${y}H${x + w - k}L${x + w} ${y + h / 2}L${x + w - k} ${y + h}H${x + k}L${x} ${y + h / 2}Z" ${box}/>${text}`
+    }
+    case 'terminal':
+      return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${Math.min(h, w) / 2}" ${box}/>${text}`
+    case 'document': {
+      const wave = h * 0.12
+      return `<path d="M${x} ${y}H${x + w}V${y + h - wave}C${x + w * 0.75} ${y + h - wave * 2.6} ${x + w * 0.25} ${y + h + wave * 0.6} ${x} ${y + h - wave}Z" ${box}/>${text}`
+    }
+    case 'cylinder': {
+      const ry = Math.min(h * 0.12, 16)
+      return `<path d="M${x} ${y + ry}V${y + h - ry}A${w / 2} ${ry} 0 0 0 ${x + w} ${y + h - ry}V${y + ry}" ${box}/><ellipse cx="${x + w / 2}" cy="${y + ry}" rx="${w / 2}" ry="${ry}" ${box}/>${text}`
+    }
+    case 'cloud':
+      return `<path d="M${x + w * 0.25} ${y + h * 0.85}C${x - w * 0.02} ${y + h * 0.85} ${x - w * 0.02} ${y + h * 0.42} ${x + w * 0.2} ${y + h * 0.42}C${x + w * 0.2} ${y + h * 0.1} ${x + w * 0.5} ${y} ${x + w * 0.6} ${y + h * 0.22}C${x + w * 0.75} ${y + h * 0.08} ${x + w * 0.95} ${y + h * 0.25} ${x + w * 0.85} ${y + h * 0.45}C${x + w * 1.04} ${y + h * 0.5} ${x + w * 1.02} ${y + h * 0.85} ${x + w * 0.78} ${y + h * 0.85}Z" ${box}/>${text}`
+    case 'card':
+      return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" ${box}/><rect x="${x + 1}" y="${y + 1}" width="7" height="${h - 2}" rx="4" fill="#3b6fd8"/>${text}`
+    case 'icon': {
+      const size = Math.min(w, h * 0.66)
+      const k = size / 24
+      const ix = x + (w - size) / 2
+      return `<rect x="${x}" y="${y}" width="${w}" height="${h * 0.66}" rx="12" fill="${esc(s.color)}" stroke="${ink}" stroke-opacity="0.25" stroke-width="1.5"/><g transform="translate(${ix + size * 0.2} ${y + size * 0.13}) scale(${k * 0.6})"><path d="${esc(ICONS[s.icon] || ICONS.gear)}" fill="none" stroke="${ink}" stroke-width="${1.6 / 0.6}" stroke-linecap="round" stroke-linejoin="round"/></g>${text}`
+    }
     case 'sticky':
       return `<rect x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}" rx="4" fill="${esc(s.color)}" filter="url(#cp-sticky-shadow)"/>${text}`
     case 'rect':
@@ -90,12 +165,18 @@ export function boardSvg (shapes, { measure, padding = 40, background = '#fbfbf9
   const y = box.y - padding
   const w = Math.ceil(box.w + padding * 2)
   const h = Math.ceil(box.h + padding * 2)
-  const body = shapes.map((s) => `<g>${shapeSvg(s, { measure })}</g>`).join('')
+  const byId = new Map(shapes.map((s) => [s.id, s]))
+  const body = shapes.map((s) => `<g>${shapeSvg(s, { measure, shapeOf: (id) => byId.get(id) || null })}</g>`).join('')
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${x} ${y} ${w} ${h}">${DEFS}<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${background}"/>${body}</svg>`
 }
 
 // Whether a point (board units) is on a shape, for clicking.
-export function hits (s, px, py, slop = 6) {
+export function hits (s, px, py, slop = 6, shapeOf = null) {
+  if (s.type === 'connector') {
+    const p = connectorPoints(s, shapeOf || (() => null))
+    for (let i = 1; i < p.length; i++) if (nearSegment(px, py, p[i - 1].x, p[i - 1].y, p[i].x, p[i].y) <= slop + 3) return true
+    return false
+  }
   if (BOXES.has(s.type)) {
     if (s.type === 'ellipse') {
       const rx = s.w / 2; const ry = s.h / 2

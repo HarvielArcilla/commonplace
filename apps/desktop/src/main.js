@@ -2,6 +2,9 @@
 // hosts the window. The window never touches the network or the disk; it
 // talks to this process over a narrow IPC surface defined in preload.cjs.
 
+import zlib from 'node:zlib'
+import { parseMermaid, parseDrawio } from '@commonplace/whiteboard/diagram'
+import { addDiagram } from '@commonplace/whiteboard/model'
 import { parseFrontMatter, setProp } from '@commonplace/docs/wiki'
 import * as pdfTools from './pdf-tools.js'
 import fsSync from 'node:fs'
@@ -277,6 +280,13 @@ async function importBytes (bytes, name, folderId) {
       return { content: null, warnings, note: `${slides} slide${slides === 1 ? '' : 's'}`, warningText: lost }
     })
   }
+  // Diagrams: draw.io files and Mermaid flowcharts become boards.
+  if (ext === '.drawio' || ext === '.dio' || ext === '.mmd' || ext === '.mermaid') {
+    const graph = ext === '.mmd' || ext === '.mermaid'
+      ? parseMermaid(bytes.toString('utf8'))
+      : await parseDrawio(bytes.toString('utf8'), { inflate: async (b64) => zlib.inflateRawSync(Buffer.from(b64, 'base64')).toString('utf8') })
+    return made('whiteboard', (ydoc) => { addDiagram(ydoc, graph); return { content: null, warnings: 0 } })
+  }
   if (ext === '.ics') {
     return made('calendar', (ydoc) => {
       const { added, simplified } = importIcs(ydoc, bytes.toString('utf8'))
@@ -336,7 +346,7 @@ function registerIpc () {
       properties: ['openFile'],
       filters: [
         { name: 'Any file', extensions: ['*'] },
-        { name: 'Documents, spreadsheets, presentations and calendars', extensions: ['docx', 'odt', 'md', 'markdown', 'xlsx', 'ods', 'csv', 'tsv', 'pptx', 'odp', 'ics'] }
+        { name: 'Documents, spreadsheets, presentations, calendars and diagrams', extensions: ['docx', 'odt', 'md', 'markdown', 'xlsx', 'ods', 'csv', 'tsv', 'pptx', 'odp', 'ics', 'drawio', 'dio', 'mmd', 'mermaid'] }
       ]
     })
     if (canceled || !filePaths[0]) return null
@@ -383,6 +393,7 @@ function registerIpc () {
       return saveAs(dot > 0 ? name.slice(0, dot) : name, dot > 0 ? name.slice(dot + 1) : 'txt', String(payload.text ?? ''), 'File')
     }
     if (format === 'svg') return saveAs(file.title, 'svg', String(payload.svg || ''), 'SVG image')
+    if (format === 'drawio') return saveAs(file.title, 'drawio', String(payload.drawio || ''), 'draw.io diagram')
     if (format === 'png') return saveAs(file.title, 'png', Buffer.from(String(payload.png || ''), 'base64'), 'PNG image')
     if (format === 'pptx') return saveAs(file.title, 'pptx', await exportPptx(doc.ydoc, { title: file.title }), 'PowerPoint presentation')
     if (format === 'pdf' && file.kind === 'slides') {

@@ -1638,3 +1638,9 @@ textarea.a-text { resize: vertical; }
 .desk-markdown .wiki-props { margin: 24px 40px 0; max-width: 640px; box-sizing: border-box; }
 .desk-markdown .wiki-backlinks { margin: 0 40px 48px; max-width: 640px; }
 .desk-markdown .wiki-props:not([hidden]) + .editor { padding-top: 16px; }
+
+/* commonBoard diagrams */
+.board-overlay .sel-path { fill: none; stroke: var(--accent); stroke-opacity: 0.25; }
+.board-overlay .connect-target { fill: color-mix(in srgb, var(--accent) 6%, transparent); stroke: var(--accent); stroke-dasharray: 6 4; }
+.board-app[data-tool="connect"] .board-svg { cursor: crosshair; }
+.mermaid-input { width: 100%; box-sizing: border-box; font: 13px/1.5 var(--mono, ui-monospace, monospace); padding: 10px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); resize: vertical; }

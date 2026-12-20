@@ -1,5 +1,7 @@
 // commonBoard window: an open canvas you pan and zoom, with sticky notes,
-// shapes, text, arrows, lines and freehand drawing, and everyone's cursor.
+// shapes, text, arrows, lines and freehand drawing, and everyone's cursor;
+// and diagrams: shapes from libraries, connectors that stay attached to
+// what they join, tidy layouts, Mermaid in and draw.io in and out.
 // Everything edits the file's Y.Doc through @commonplace/whiteboard/model;
 // shapes are drawn by @commonplace/whiteboard/render, the same code that
 // makes the SVG and PNG exports.
@@ -9,8 +11,10 @@ import {
   allShapes, readShape, addShape, updateShape, deleteShapes, moveShapes, bringToFront, duplicateShapes, shapeText, bounds, extent,
   STICKY_COLORS, INKS, BOXES, HAS_TEXT, SHAPES
 } from '@commonplace/whiteboard/model'
-import { shapeSvg, boardSvg, hits, FONT, DEFS } from '@commonplace/whiteboard/render'
-import { $, el } from './ui.js'
+import { shapeSvg, boardSvg, hits, textBox, FONT, DEFS } from '@commonplace/whiteboard/render'
+import { connectorPoints, midpoint, LIBRARY, DIAGRAM_BOXES, parseMermaid, toDrawio } from '@commonplace/whiteboard/diagram'
+import { addDiagram, tidy } from '@commonplace/whiteboard/model'
+import { $, el, openMenu, dialog, toast } from './ui.js'
 import { toolButton, toolbarGroups, setToolbar, press, swatchMenu } from './toolbar.js'
 import { META } from '@commonplace/core/container'
 
@@ -25,6 +29,7 @@ const TOOLS = [
   ['text', 'Text', 'T', I('<path d="M3 3.5h10M8 3.5v9.5M6 13h4"/>')],
   ['arrow', 'Arrow', 'A', I('<path d="M2.5 13.5 13 3M13 3H7.5M13 3v5.5"/>')],
   ['line', 'Line', 'L', I('<path d="M2.5 13.5 13.5 2.5"/>')],
+  ['connect', 'Connector: joins shapes and stays joined', 'C', I('<rect x="1.5" y="2" width="5" height="4" rx="1"/><rect x="9.5" y="10" width="5" height="4" rx="1"/><path d="M4 6v4h5.5"/><path d="m8 8.5 1.5 1.5L8 11.5"/>')],
   ['pen', 'Draw', 'P', I('<path d="M2.5 13.5c1.5-3 3-4 4.5-2.5s3 .5 3.5-2 2-4 3-5"/>')]
 ]
 const SIZES = [['Small', 14], ['Medium', 18], ['Large', 24], ['Huge', 36]]
@@ -111,6 +116,7 @@ export function mountWhiteboard (o) {
       return { title: ydoc.getMap(META).get('title') || '', close () { shown.remove(); ydoc.destroy(); v.root.hidden = false } }
     },
     async exportPayload (format) {
+      if (format === 'drawio') return { payload: { drawio: toDrawio(allShapes(v.ydoc), { title: v.o.ydoc.getMap(META).get('title') || 'Board' }) } }
       const svg = boardSvg(allShapes(v.ydoc), { measure: v.measure })
       if (format === 'svg') return { payload: { svg } }
       return { payload: { png: await toPng(svg) } }
@@ -132,8 +138,8 @@ export function mountWhiteboard (o) {
         render(v)
       }
     },
-    exportFormats: { png: 'Image (.png)', svg: 'Vector image (.svg)' },
-    exportHints: { png: 'The whole board, at twice its size', svg: 'Opens in browsers, Figma, Illustrator and Inkscape' },
+    exportFormats: { png: 'Image (.png)', svg: 'Vector image (.svg)', drawio: 'Diagram (.drawio)' },
+    exportHints: { png: 'The whole board, at twice its size', svg: 'Opens in browsers, Figma, Illustrator and Inkscape', drawio: 'Shapes and connectors, for draw.io (diagrams.net)' },
     destroy: () => v.destroy()
   }
 }
@@ -141,7 +147,7 @@ export function mountWhiteboard (o) {
 // How a comment names a shape: its words, or what kind of shape it is.
 function shapeLabel (s) {
   const words = shapeText(s)?.trim().replace(/\s+/g, ' ')
-  const kind = { sticky: 'sticky note', rect: 'rectangle', ellipse: 'ellipse', text: 'text', arrow: 'arrow', line: 'line', pen: 'drawing' }[s.type] || 'shape'
+  const kind = { sticky: 'sticky note', rect: 'rectangle', ellipse: 'ellipse', text: 'text', arrow: 'arrow', line: 'line', pen: 'drawing', connector: 'connector', diamond: 'decision', terminal: 'start or end', card: 'card', icon: 'icon' }[s.type] || 'shape'
   return words ? `the ${kind} “${words.slice(0, 40)}${words.length > 40 ? '…' : ''}”` : `a ${kind}`
 }
 
@@ -212,6 +218,8 @@ function fit (v, { maxK = 2 } = {}) {
 
 function render (v) {
   const shapes = allShapes(v.ydoc)
+  const byId = new Map(shapes.map((s) => [s.id, s]))
+  v.shapeOf = (id) => byId.get(id) || null
   const keep = new Set(shapes.map((s) => s.id))
   for (const [id, n] of v.nodes) if (!keep.has(id)) { n.g.remove(); v.nodes.delete(id) }
   for (const id of v.selected) if (!keep.has(id)) v.selected.delete(id)
@@ -219,8 +227,10 @@ function render (v) {
   shapes.forEach((s, i) => {
     let n = v.nodes.get(s.id)
     if (!n) { n = { g: svgEl('g', { 'data-id': s.id }), sig: '' }; v.nodes.set(s.id, n) }
-    const sig = JSON.stringify(s) + (v.editing === s.id)
-    if (n.sig !== sig) { n.g.innerHTML = shapeSvg(s, { measure: v.measure, editing: v.editing === s.id }); n.sig = sig }
+    // (A connector is drawn again when a shape it joins moves.)
+    const ends = s.type === 'connector' ? JSON.stringify([byId.get(s.from), byId.get(s.to)].map((x) => x && [x.x, x.y, x.w, x.h, x.type])) : ''
+    const sig = JSON.stringify(s) + ends + (v.editing === s.id)
+    if (n.sig !== sig) { n.g.innerHTML = shapeSvg(s, { measure: v.measure, editing: v.editing === s.id, shapeOf: v.shapeOf }); n.sig = sig }
     if (v.shapesLayer.children[i] !== n.g) v.shapesLayer.insertBefore(n.g, v.shapesLayer.children[i] || null)
   })
   v.empty.hidden = shapes.length > 0
@@ -235,7 +245,7 @@ function drawSelection (v) {
   for (const [id, user] of peers) {
     const s = readShape(v.ydoc, id)
     if (!s) continue
-    const b = bounds(s)
+    const b = bounds(s, v.shapeOf)
     v.overlay.append(svgEl('rect', { x: b.x - 6, y: b.y - 6, width: b.w + 12, height: b.h + 12, rx: 6, class: 'peer-outline', style: `stroke:${user.color}` }))
   }
   if (v.marquee) v.overlay.append(svgEl('rect', { ...rectOf(v.marquee), class: 'marquee' }))
@@ -243,15 +253,28 @@ function drawSelection (v) {
   const shapes = [...v.selected].map((id) => readShape(v.ydoc, id)).filter(Boolean)
   const pad = 6 / v.cam.k
   for (const s of shapes) {
+    if (s.type === 'connector') {
+      const pts = connectorPoints(s, v.shapeOf)
+      v.overlay.append(svgEl('path', { d: pts.map((p, i) => `${i ? 'L' : 'M'}${p.x} ${p.y}`).join(' '), class: 'sel-outline sel-path', 'stroke-width': 6 / v.cam.k }))
+      continue
+    }
     const b = bounds(s)
     v.overlay.append(svgEl('rect', { x: b.x - pad, y: b.y - pad, width: b.w + pad * 2, height: b.h + pad * 2, class: 'sel-outline', 'stroke-width': 1.5 / v.cam.k }))
+  }
+  if (v.target) {
+    const t = readShape(v.ydoc, v.target)
+    if (t) { const b = bounds(t); v.overlay.append(svgEl('rect', { x: b.x - pad * 1.5, y: b.y - pad * 1.5, width: b.w + pad * 3, height: b.h + pad * 3, rx: 8 / v.cam.k, class: 'connect-target', 'stroke-width': 2.5 / v.cam.k })) }
   }
   if (shapes.length !== 1) return
   const s = shapes[0]
   const hs = 9 / v.cam.k
   const handle = (x, y, kind) => v.overlay.append(svgEl('rect', { x: x - hs / 2, y: y - hs / 2, width: hs, height: hs, class: `handle handle-${kind}`, 'data-handle': kind, 'stroke-width': 1.5 / v.cam.k }))
   if (BOXES.has(s.type)) handle(s.x + s.w, s.y + s.h, 'se')
-  else if (s.type === 'line' || s.type === 'arrow') { handle(s.x, s.y, 'start'); handle(s.x + s.w, s.y + s.h, 'end') }
+  else if (s.type === 'line' || s.type === 'arrow') { handle(s.x, s.y, 'start'); handle(s.x + s.w, s.y + s.h, 'end') } else if (s.type === 'connector') {
+    const pts = connectorPoints(s, v.shapeOf)
+    handle(pts[0].x, pts[0].y, 'start')
+    handle(pts[pts.length - 1].x, pts[pts.length - 1].y, 'end')
+  }
 }
 
 const rectOf = (m) => ({ x: Math.min(m.x0, m.x1), y: Math.min(m.y0, m.y1), width: Math.abs(m.x1 - m.x0), height: Math.abs(m.y1 - m.y0) })
@@ -294,7 +317,17 @@ function shareSelf (v, at) {
 
 function shapeAt (v, p) {
   const shapes = allShapes(v.ydoc)
-  for (let i = shapes.length - 1; i >= 0; i--) if (hits(shapes[i], p.x, p.y, 6 / v.cam.k)) return shapes[i]
+  for (let i = shapes.length - 1; i >= 0; i--) if (hits(shapes[i], p.x, p.y, 6 / v.cam.k, v.shapeOf)) return shapes[i]
+  return null
+}
+
+// The box under a point that a connector could join (not `except`).
+function boxAt (v, p, except = null) {
+  const shapes = allShapes(v.ydoc)
+  for (let i = shapes.length - 1; i >= 0; i--) {
+    const s = shapes[i]
+    if (s.id !== except && BOXES.has(s.type) && s.type !== 'text' && hits(s, p.x, p.y, 8 / v.cam.k)) return s
+  }
   return null
 }
 
@@ -312,7 +345,8 @@ function wirePointer (v) {
       const handle = e.target.closest?.('[data-handle]')?.dataset.handle
       const id = [...v.selected][0]
       if (handle && id) {
-        drag = { kind: 'handle', handle, id, start: readShape(v.ydoc, id) }
+        const start = readShape(v.ydoc, id)
+        drag = { kind: start.type === 'connector' ? 'connector-end' : 'handle', handle, id, start }
       } else {
         const hit = shapeAt(v, p)
         if (hit) {
@@ -330,6 +364,10 @@ function wirePointer (v) {
     } else if (v.tool === 'pen') {
       const id = addShape(v.ydoc, { type: 'pen', x: p.x, y: p.y, points: [0, 0], color: v.ink || INKS[0] })
       drag = { kind: 'pen', id, p0: p, points: [0, 0] }
+    } else if (v.tool === 'connect') {
+      const from = boxAt(v, p)
+      const id = addShape(v.ydoc, { type: 'connector', from: from?.id || null, x: p.x, y: p.y, w: 0, h: 0, color: v.ink || INKS[0], route: v.route || 'straight' })
+      drag = { kind: 'connect', id, from: from?.id || null, p0: p }
     } else if (v.tool === 'arrow' || v.tool === 'line') {
       const id = addShape(v.ydoc, { type: v.tool, x: p.x, y: p.y, w: 0, h: 0, color: v.ink || INKS[0] })
       drag = { kind: 'create-line', id, p0: p }
@@ -359,7 +397,7 @@ function wirePointer (v) {
       const box = rectOf(v.marquee)
       v.selected = new Set(drag.base)
       for (const s of allShapes(v.ydoc)) {
-        const b = bounds(s)
+        const b = bounds(s, v.shapeOf)
         if (b.x >= box.x && b.y >= box.y && b.x + b.w <= box.x + box.width && b.y + b.h <= box.y + box.height) v.selected.add(s.id)
       }
       drawSelection(v)
@@ -375,6 +413,19 @@ function wirePointer (v) {
       if (Math.hypot(dx - drag.points[n - 2], dy - drag.points[n - 1]) * v.cam.k < 2) return
       drag.points.push(Math.round(dx * 10) / 10, Math.round(dy * 10) / 10)
       updateShape(v.ydoc, drag.id, { points: drag.points.slice() })
+    } else if (drag.kind === 'connect') {
+      const over = boxAt(v, p, drag.from)
+      v.target = over?.id || null
+      updateShape(v.ydoc, drag.id, { w: p.x - drag.p0.x, h: p.y - drag.p0.y, to: null })
+    } else if (drag.kind === 'connector-end') {
+      // An end being moved: free, until it's let go over a shape.
+      const s = readShape(v.ydoc, drag.id)
+      const pts = connectorPoints(s, v.shapeOf)
+      const other = drag.handle === 'end' ? pts[0] : pts[pts.length - 1]
+      const otherId = drag.handle === 'end' ? s.from : s.to
+      v.target = boxAt(v, p, otherId)?.id || null
+      if (drag.handle === 'end') updateShape(v.ydoc, drag.id, { to: null, x: s.from ? other.x : s.x, y: s.from ? other.y : s.y, w: p.x - (s.from ? other.x : s.x), h: p.y - (s.from ? other.y : s.y) })
+      else updateShape(v.ydoc, drag.id, { from: null, x: p.x, y: p.y, w: (s.to ? other.x : s.x + s.w) - p.x, h: (s.to ? other.y : s.y + s.h) - p.y })
     } else if (drag.kind === 'create-line') {
       updateShape(v.ydoc, drag.id, { w: p.x - drag.p0.x, h: p.y - drag.p0.y })
     } else if (drag.kind === 'create-box') {
@@ -393,6 +444,20 @@ function wirePointer (v) {
     v.svg.classList.remove('panning')
     try { v.svg.releasePointerCapture(e.pointerId) } catch {}
     if (d.kind === 'marquee') { v.marquee = null; shareSelf(v); render(v) }
+    if (d.kind === 'connect' || d.kind === 'connector-end') {
+      const target = v.target
+      v.target = null
+      const s = readShape(v.ydoc, d.id)
+      if (d.kind === 'connect') {
+        if (target) updateShape(v.ydoc, d.id, { to: target })
+        else if (s && Math.hypot(s.w, s.h) < 4) updateShape(v.ydoc, d.id, { w: 140, h: 0 })
+        finishCreate(v, d.id)
+      } else {
+        if (target) updateShape(v.ydoc, d.id, d.handle === 'end' ? { to: target } : { from: target })
+        v.undo.stopCapturing()
+        render(v)
+      }
+    }
     if (d.kind === 'create-line') {
       const s = readShape(v.ydoc, d.id)
       if (s && Math.hypot(s.w, s.h) < 4) updateShape(v.ydoc, d.id, { w: 140, h: 0 })
@@ -516,15 +581,19 @@ function placeEditor (v) {
   const r = v.svg.getBoundingClientRect()
   const rr = v.root.getBoundingClientRect()
   const k = v.cam.k
+  // Where the words go: a connector's middle, or the shape's text area.
+  let box
+  if (s.type === 'connector') { const m = midpoint(connectorPoints(s, v.shapeOf || (() => null))); box = { x: m.x - 90, y: m.y - 20, w: 180, h: 40, pad: 6 } } else box = textBox(s)
   Object.assign(ed.ta.style, {
-    left: `${(s.x - v.cam.x) * k + r.left - rr.left}px`,
-    top: `${(s.y - v.cam.y) * k + r.top - rr.top}px`,
-    width: `${s.w * k}px`,
-    height: `${s.h * k}px`,
+    left: `${(box.x - v.cam.x) * k + r.left - rr.left}px`,
+    top: `${(box.y - v.cam.y) * k + r.top - rr.top}px`,
+    width: `${box.w * k}px`,
+    height: `${box.h * k}px`,
     fontSize: `${(s.size || 18) * k}px`,
-    padding: `${(s.type === 'text' ? 4 : 14) * k}px`,
-    textAlign: s.type === 'text' ? 'left' : 'center',
-    color: s.type === 'text' ? s.color : '#1f2430'
+    padding: `${box.pad * k}px`,
+    textAlign: s.type === 'text' || s.type === 'card' ? 'left' : 'center',
+    color: s.type === 'text' ? s.color : '#1f2430',
+    background: s.type === 'connector' ? '#fbfbf9' : ''
   })
 }
 
@@ -602,8 +671,13 @@ function renderToolbar (v) {
       v.ydoc.transact(() => { for (const id of v.selected) { const s = readShape(v.ydoc, id); if (s && HAS_TEXT.has(s.type)) updateShape(v.ydoc, id, { size }) } })
     }
   }, ...SIZES.map(([label, n]) => el('option', { value: String(n) }, label)))
+  const shapesBtn = toolButton('shapes', 'Shapes: flowcharts, org charts, network and cloud', I('<rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1"/><circle cx="11.75" cy="4.25" r="2.75"/><path d="m4.25 9 3 3-3 3-3-3z"/><path d="M9.5 10h5v4.5h-5z"/>'), (b) => shapesMenu(v, b))
+  const tidyBtn = toolButton('tidy', 'Tidy up the diagram', I('<rect x="6" y="1.5" width="4" height="3" rx=".5"/><rect x="1.5" y="11.5" width="4" height="3" rx=".5"/><rect x="10.5" y="11.5" width="4" height="3" rx=".5"/><path d="M8 4.5v3.5M3.5 11.5V8h9v3.5"/>'), (b) => tidyMenu(v, b))
+  const lineBtn = toolButton('connector', 'Connector style', I('<path d="M2 12h5V4h7"/><path d="m11.5 1.5 2.5 2.5-2.5 2.5"/>'), (b) => connectorMenu(v, b))
+  const moreBtn = toolButton('diagramMore', 'Diagram from text (Mermaid)', I('<path d="M3 3.5h10M3 8h6M3 12.5h8"/><path d="m12 10 2 2.5-2 2.5"/>'), () => mermaidDialog(v))
   setToolbar(toolbarGroups([
     tools,
+    [shapesBtn, lineBtn, tidyBtn, moreBtn],
     [colorBtn, sizeBtn],
     [toolButton('front', 'Bring to front', I('<rect x="2" y="2" width="7" height="7" rx="1"/><rect x="7" y="7" width="7" height="7" rx="1" fill="currentColor"/>'), () => bringToFront(v.ydoc, [...v.selected])),
       toolButton('delete', 'Delete', I('<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9"/>'), () => { deleteShapes(v.ydoc, [...v.selected]); v.selected.clear(); shareSelf(v) })],
@@ -611,6 +685,120 @@ function renderToolbar (v) {
       toolButton('redo', 'Redo', I('<path d="m11 4 3 3-3 3"/><path d="M13.5 7H6a3.5 3.5 0 0 0 0 7h3"/>'), () => v.undo.redo(), { key: 'Mod-Shift-Z' })]
   ]))
   v.toolbarReady = true
+}
+
+// ---- diagrams ------------------------------------------------------------------------
+
+// The middle of what's on screen, in board units.
+function viewCenter (v) {
+  const r = v.svg.getBoundingClientRect()
+  return toBoard(v, r.left + r.width / 2, r.top + r.height / 2)
+}
+
+// The nearest place to the middle of the view where a w x h box covers
+// nothing (the middle itself, if it's free).
+function freeSpot (v, w, h) {
+  const c = viewCenter(v)
+  const boxes = allShapes(v.ydoc).filter((s) => s.type !== 'connector').map((s) => bounds(s))
+  const free = (x, y) => boxes.every((b) => x + w + 16 <= b.x || x >= b.x + b.w + 16 || y + h + 16 <= b.y || y >= b.y + b.h + 16)
+  const x0 = Math.round((c.x - w / 2) / 8) * 8
+  const y0 = Math.round((c.y - h / 2) / 8) * 8
+  for (let r = 0; r < 40; r++) {
+    for (let i = -r; i <= r; i++) {
+      for (const [dx, dy] of [[i, -r], [i, r], [-r, i], [r, i]]) {
+        const x = x0 + dx * 32
+        const y = y0 + dy * 32
+        if (free(x, y)) return { x, y }
+      }
+    }
+  }
+  return { x: x0, y: y0 }
+}
+
+function shapesMenu (v, anchor) {
+  const items = []
+  for (const [section, list] of LIBRARY) {
+    items.push({ heading: section })
+    for (const [label, fields] of list) {
+      items.push({
+        label,
+        onSelect: () => {
+          const [w, h] = DIAGRAM_BOXES[fields.type] || ({ sticky: [180, 160], rect: [200, 120], ellipse: [180, 120] })[fields.type] || [180, 100]
+          const at = freeSpot(v, w, h)
+          const id = addShape(v.ydoc, { ...fields, x: at.x, y: at.y, w, h })
+          v.selected = new Set([id])
+          v.undo.stopCapturing()
+          shareSelf(v)
+          render(v)
+        }
+      })
+    }
+  }
+  openMenu(anchor, items, { label: 'Shapes' })
+}
+
+function tidyMenu (v, anchor) {
+  const sel = [...v.selected].map((id) => readShape(v.ydoc, id)).filter((s) => s && BOXES.has(s.type))
+  // Nothing (or one thing) chosen: everything joined by connectors.
+  const joined = () => {
+    const shapes = allShapes(v.ydoc)
+    const ids = new Set()
+    for (const c of shapes) if (c.type === 'connector') { if (c.from) ids.add(c.from); if (c.to) ids.add(c.to) }
+    return [...ids]
+  }
+  const run = (direction) => {
+    const ids = sel.length > 1 ? sel.map((s) => s.id) : joined()
+    if (!tidy(v.ydoc, ids, { direction })) { toast('Join a few shapes with connectors (C), or select them, then tidy up.'); return }
+    v.undo.stopCapturing()
+    render(v)
+  }
+  openMenu(anchor, [
+    { heading: sel.length > 1 ? `The ${sel.length} selected shapes` : 'Everything joined by connectors' },
+    { label: 'Top to bottom', onSelect: () => run('down') },
+    { label: 'Left to right', onSelect: () => run('right') }
+  ], { label: 'Tidy up' })
+}
+
+// How connectors look: the selected ones, and new ones.
+function connectorMenu (v, anchor) {
+  const sel = [...v.selected].map((id) => readShape(v.ydoc, id)).filter((s) => s?.type === 'connector')
+  const set = (patch) => {
+    if (patch.route) v.route = patch.route
+    if (sel.length) v.ydoc.transact(() => { for (const s of sel) updateShape(v.ydoc, s.id, patch) })
+  }
+  const now = sel[0] || { route: v.route || 'straight', head: 'arrow', tail: 'none' }
+  openMenu(anchor, [
+    { heading: sel.length ? 'Selected connectors' : 'New connectors' },
+    { label: 'Straight', checked: now.route !== 'elbow', onSelect: () => set({ route: 'straight' }) },
+    { label: 'Elbow', checked: now.route === 'elbow', onSelect: () => set({ route: 'elbow' }) },
+    ...(sel.length ? [
+      { sep: true },
+      { label: 'Arrow at the end', checked: now.head !== 'none', onSelect: () => set({ head: now.head === 'none' ? 'arrow' : 'none' }) },
+      { label: 'Arrow at the start', checked: now.tail === 'arrow', onSelect: () => set({ tail: now.tail === 'arrow' ? 'none' : 'arrow' }) }
+    ] : [])
+  ], { label: 'Connector style' })
+}
+
+// A diagram written as a Mermaid flowchart, drawn on the board.
+async function mermaidDialog (v) {
+  const area = el('textarea', { name: 'text', rows: '10', spellcheck: 'false', class: 'mermaid-input', placeholder: 'flowchart TD\n  A[Idea] --> B{Worth it?}\n  B -->|Yes| C[Build it]\n  B -->|No| D[Write it down]' })
+  const res = await dialog({
+    title: 'A diagram from text',
+    body: el('p', {}, 'Write a Mermaid flowchart (or paste one), and it’s drawn here as shapes and connectors you can move and change.'),
+    fields: [area],
+    confirm: 'Draw it',
+    wide: true,
+    validate: (d) => { try { parseMermaid(d.text); return null } catch (err) { return err.message } }
+  })
+  if (!res) return
+  const graph = parseMermaid(res.data.text)
+  const c = viewCenter(v)
+  const ids = addDiagram(v.ydoc, graph, { x: c.x - 200, y: c.y - 150 })
+  v.selected = new Set(ids)
+  v.undo.stopCapturing()
+  shareSelf(v)
+  render(v)
+  fit(v, { maxK: 1 })
 }
 
 function syncToolbar (v) {

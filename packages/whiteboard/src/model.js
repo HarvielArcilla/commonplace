@@ -1,7 +1,9 @@
 // commonBoard data model, on top of the file's Y.Doc. No DOM code.
 //
 //   ydoc.getMap('shapes')   id -> Y.Map {
-//     type:  'sticky' | 'rect' | 'ellipse' | 'text' | 'arrow' | 'line' | 'pen'
+//     type:  'sticky' | 'rect' | 'ellipse' | 'text' | 'arrow' | 'line' | 'pen',
+//            a diagram's boxes (diamond, terminal, cylinder, card, icon...)
+//            or 'connector' (see diagram.js)
 //     x, y:  top-left (boxes), or start point (arrow, line, pen)
 //     w, h:  size (boxes), or the end point relative to the start (arrow, line)
 //     points: [dx, dy, dx, dy, ...] relative to x, y (pen)
@@ -16,12 +18,13 @@
 // collide.
 
 import * as Y from 'yjs'
+import { DIAGRAM_BOXES, connectorPoints, layout } from './diagram.js'
 
 export const SHAPES = 'shapes'
 export const STICKY_COLORS = ['#fff1a8', '#ffd6a5', '#ffc8dd', '#cde7ff', '#c9f2d9', '#e4d7ff', '#ececec']
 export const INKS = ['#1f2430', '#3b6fd8', '#2f8a5b', '#c2562f', '#c03a5b', '#8a4fb8', '#8a8f9b']
-export const BOXES = new Set(['sticky', 'rect', 'ellipse', 'text'])
-export const HAS_TEXT = BOXES
+export const BOXES = new Set(['sticky', 'rect', 'ellipse', 'text', ...Object.keys(DIAGRAM_BOXES)])
+export const HAS_TEXT = new Set([...BOXES, 'connector'])
 
 const newId = () => Math.random().toString(36).slice(2, 8) + Math.random().toString(36).slice(2, 6)
 
@@ -46,7 +49,9 @@ export function addShape (ydoc, fields) {
       text: { w: 240, h: 40, color: INKS[0], size: 24 },
       arrow: { w: 120, h: 0, color: INKS[0] },
       line: { w: 120, h: 0, color: INKS[0] },
-      pen: { w: 0, h: 0, color: INKS[0], points: [] }
+      pen: { w: 0, h: 0, color: INKS[0], points: [] },
+      connector: { w: 120, h: 0, color: INKS[0], from: null, to: null, route: 'straight', head: 'arrow', tail: 'none', size: 15 },
+      ...Object.fromEntries(Object.entries(DIAGRAM_BOXES).map(([type, [w, h]]) => [type, { w, h, color: type === 'icon' ? '#ffffff' : type === 'card' ? '#ffffff' : '#ffffff', size: type === 'icon' ? 15 : 17 }]))
     }[fields.type] || {}
     for (const [k, v] of Object.entries({ x: 0, y: 0, ...defaults, ...rest, z: topZ(ydoc) + 1 })) s.set(k, v)
     if (HAS_TEXT.has(fields.type)) { const t = new Y.Text(); t.insert(0, text); s.set('text', t) }
@@ -60,8 +65,27 @@ export function updateShape (ydoc, id, patch) {
   ydoc.transact(() => { for (const [k, v] of Object.entries(patch)) s.set(k, v) })
 }
 
+// Deleting a shape lets go of the connectors joined to it: their end stays
+// where the shape was. A connector with neither end left goes too.
 export function deleteShapes (ydoc, ids) {
-  ydoc.transact(() => { for (const id of ids) ydoc.getMap(SHAPES).delete(id) })
+  const gone = new Set(ids)
+  ydoc.transact(() => {
+    const shapes = ydoc.getMap(SHAPES)
+    for (const [cid, c] of shapes.entries()) {
+      if (gone.has(cid) || c.get('type') !== 'connector') continue
+      const from = c.get('from')
+      const to = c.get('to')
+      if (!gone.has(from) && !gone.has(to)) continue
+      if (gone.has(from) && (gone.has(to) || !to)) { gone.add(cid); continue }
+      if (gone.has(to) && !from) { gone.add(cid); continue }
+      const pts = connectorPoints(readShape(ydoc, cid), (sid) => readShape(ydoc, sid))
+      const [a, b] = [pts[0], pts[pts.length - 1]]
+      c.set('x', a.x); c.set('y', a.y); c.set('w', b.x - a.x); c.set('h', b.y - a.y)
+      if (gone.has(from)) c.set('from', null)
+      if (gone.has(to)) c.set('to', null)
+    }
+    for (const id of gone) shapes.delete(id)
+  })
 }
 
 export function moveShapes (ydoc, ids, dx, dy, from) {
@@ -79,17 +103,66 @@ export function bringToFront (ydoc, ids) {
   ydoc.transact(() => { for (const id of ids) ydoc.getMap(SHAPES).get(id)?.set('z', ++z) })
 }
 
+// Copies, a little offset. Connectors between copied shapes join the copies.
 export function duplicateShapes (ydoc, ids, offset = 24) {
   const out = []
+  const map = new Map()
   ydoc.transact(() => {
-    for (const id of ids) {
-      const s = readShape(ydoc, id)
-      if (!s) continue
-      const { id: _id, text, z, ...rest } = s
-      out.push(addShape(ydoc, { ...rest, x: s.x + offset, y: s.y + offset, text: text || '' }))
+    const list = ids.map((id) => readShape(ydoc, id)).filter(Boolean).sort((a, b) => (a.type === 'connector') - (b.type === 'connector'))
+    for (const s of list) {
+      const { id, text, z, ...rest } = s
+      if (s.type === 'connector') { rest.from = map.get(s.from) || null; rest.to = map.get(s.to) || null }
+      const copy = addShape(ydoc, { ...rest, x: s.x + offset, y: s.y + offset, text: text || '' })
+      map.set(id, copy)
+      out.push(copy)
     }
   })
   return out
+}
+
+// A diagram added at (x, y): { nodes: [{ id, label, type, x?, y?, w?, h?,
+// color? }], edges: [{ from, to, label, head, tail, route }], direction }.
+// Nodes without places are laid out. Returns the new shapes' ids.
+export function addDiagram (ydoc, { nodes, edges, direction = 'down' }, { x = 0, y = 0 } = {}) {
+  const sized = nodes.map((n) => {
+    const [w, h] = n.w && n.h ? [n.w, n.h] : DIAGRAM_BOXES[n.type] || ({ ellipse: [150, 90], text: [200, 40], sticky: [180, 160] }[n.type]) || [Math.max(140, Math.min(260, 40 + String(n.label || '').length * 9)), 70]
+    return { ...n, w, h }
+  })
+  const placed = sized.every((n) => Number.isFinite(n.x) && Number.isFinite(n.y))
+  const at = placed ? null : layout(sized, edges, { direction })
+  const minX = placed ? Math.min(...sized.map((n) => n.x)) : 0
+  const minY = placed ? Math.min(...sized.map((n) => n.y)) : 0
+  const ids = new Map()
+  const out = []
+  ydoc.transact(() => {
+    for (const n of sized) {
+      const p = at ? at.get(n.id) : { x: n.x - minX, y: n.y - minY }
+      const id = addShape(ydoc, { type: n.type || 'rect', x: x + p.x, y: y + p.y, w: n.w, h: n.h, text: n.label || '', ...(n.color ? { color: n.color } : {}), ...(n.icon ? { icon: n.icon } : {}) })
+      ids.set(n.id, id)
+      out.push(id)
+    }
+    for (const e of edges) {
+      const from = ids.get(e.from) || null
+      const to = ids.get(e.to) || null
+      if (!from && !to) continue
+      out.push(addShape(ydoc, { type: 'connector', from, to, x, y, w: 0, h: 0, text: e.label || '', head: e.head || 'arrow', tail: e.tail || 'none', route: e.route || (direction === 'down' ? 'elbow' : 'elbow') }))
+    }
+  })
+  return out
+}
+
+// Lays out boxes joined by connectors again (ids: the boxes to move; their
+// connectors come along). Keeps the group's top-left where it was.
+export function tidy (ydoc, ids, { direction = 'down' } = {}) {
+  const boxes = ids.map((id) => readShape(ydoc, id)).filter((s) => s && BOXES.has(s.type))
+  if (boxes.length < 2) return false
+  const set = new Set(boxes.map((b) => b.id))
+  const edges = allShapes(ydoc).filter((s) => s.type === 'connector' && set.has(s.from) && set.has(s.to)).map((c) => ({ from: c.from, to: c.to }))
+  const at = layout(boxes, edges, { direction })
+  const x0 = Math.min(...boxes.map((b) => b.x))
+  const y0 = Math.min(...boxes.map((b) => b.y))
+  ydoc.transact(() => { for (const b of boxes) { const p = at.get(b.id); updateShape(ydoc, b.id, { x: x0 + p.x, y: y0 + p.y }) } })
+  return true
 }
 
 export function readShape (ydoc, id) {
@@ -107,7 +180,13 @@ export function allShapes (ydoc) {
 }
 
 // The box a shape covers, normalized (for selection and fitting).
-export function bounds (s) {
+// (A connector's depends on the shapes it joins: shapeOf finds them.)
+export function bounds (s, shapeOf = null) {
+  if (s.type === 'connector' && shapeOf) {
+    const pts = connectorPoints(s, shapeOf)
+    const xs = pts.map((p) => p.x); const ys = pts.map((p) => p.y)
+    return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }
+  }
   if (s.type === 'pen') {
     const xs = []; const ys = []
     for (let i = 0; i < (s.points || []).length; i += 2) { xs.push(s.points[i]); ys.push(s.points[i + 1]) }
@@ -115,13 +194,14 @@ export function bounds (s) {
     const minX = Math.min(...xs); const minY = Math.min(...ys)
     return { x: s.x + minX, y: s.y + minY, w: Math.max(...xs) - minX, h: Math.max(...ys) - minY }
   }
-  if (s.type === 'arrow' || s.type === 'line') return { x: Math.min(s.x, s.x + s.w), y: Math.min(s.y, s.y + s.h), w: Math.abs(s.w), h: Math.abs(s.h) }
+  if (s.type === 'arrow' || s.type === 'line' || s.type === 'connector') return { x: Math.min(s.x, s.x + s.w), y: Math.min(s.y, s.y + s.h), w: Math.abs(s.w), h: Math.abs(s.h) }
   return { x: s.x, y: s.y, w: s.w, h: s.h }
 }
 
 export function extent (shapes) {
   if (!shapes.length) return null
-  const bs = shapes.map(bounds)
+  const byId = new Map(shapes.map((s) => [s.id, s]))
+  const bs = shapes.map((s) => bounds(s, (id) => byId.get(id) || null))
   const x = Math.min(...bs.map((b) => b.x)); const y = Math.min(...bs.map((b) => b.y))
   return { x, y, w: Math.max(...bs.map((b) => b.x + b.w)) - x, h: Math.max(...bs.map((b) => b.y + b.h)) - y }
 }

@@ -52,6 +52,8 @@ Work on the same file at the same time, see each other's cursors, leave comments
 
 **Any other file** can be uploaded too (New → Upload files, or drag files onto the Drive), up to 100 MB each, and shared like the rest. Images, video, audio and PDFs fill the window at any size, streamed from disk (PDFs as pages on the desk, with selectable text); any text, code included, shows highlighted, and can be copied into commonCode to edit together. An uploaded Word, Excel, PowerPoint or OpenDocument file can be copied into the app that edits it.
 
+**Diagrams in commonBoard.** Connectors stay joined to the shapes they connect as you move them; shapes for flowcharts, org charts and networks; Tidy up lays a diagram out top to bottom or left to right. Write a Mermaid flowchart and it's drawn; draw.io files open as boards and boards save as draw.io files.
+
 **commonWiki.** Documents in a folder are a wiki: type `[[` to link to another page (or make a new one), give pages properties (written as YAML front matter in Markdown), see what links to each page, and list the pages whose properties match (`type = meeting`, sorted by date).
 
 **commonBooks** reads ePubs, from [Margins](https://github.com/HarvielArcilla/margins): 28 colour schemes, faces, size, spacing and line length, pages or scrolling, two pages when they fit. Highlight in nine colours and ten styles, for everyone or just you; your place in each book stays yours and follows you to your other computers.

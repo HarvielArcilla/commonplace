@@ -60,7 +60,10 @@ peer to peer, with no commonplace cloud.
   it, and a list block shows the folder's pages that match.*
 - **Diagrams in commonBoard**: connectors that stay attached, shape
   libraries (flowcharts, org charts, network and cloud icons), automatic
-  layout. One canvas for whiteboards and diagrams, not two apps.
+  layout. One canvas for whiteboards and diagrams, not two apps. *Built:
+  connectors (straight or elbow) that stay joined, flowchart, org chart and
+  network and cloud shapes, a layered Tidy up, Mermaid flowcharts and
+  draw.io files in, and draw.io out.*
 - **commonPhotos**: a viewer and editor. Edits never touch the original:
   they're a shared list (crop, exposure, curves, layers, masks; brushes
   as strokes), drawn on the GPU. JPEG, PNG and WebP; HEIC and RAW later.
