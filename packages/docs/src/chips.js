@@ -1,4 +1,5 @@
-// Smart chips: a person, a file or a date placed in a document by typing @.
+// Smart chips: a person, a file or a date placed in a document by typing @,
+// or a link to another page, placed by typing [[ (commonWiki).
 // A chip is a small inline node that keeps what it points at (a user id, a
 // file's id, a day) and the words it showed when it was placed, so it reads
 // the same for someone who doesn't have that file.
@@ -9,7 +10,7 @@
 import { Node, mergeAttributes } from '@tiptap/core'
 import { Plugin } from '@tiptap/pm/state'
 
-export const CHIP_KINDS = ['person', 'file', 'date']
+export const CHIP_KINDS = ['person', 'file', 'date', 'page']
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 export const Chip = Node.create({
@@ -29,7 +30,7 @@ export const Chip = Node.create({
     return ['span', mergeAttributes(HTMLAttributes, { 'data-type': 'chip', class: `cp-chip cp-chip-${kind}`, contenteditable: 'false' }), node.attrs.label || '…']
   },
   renderText ({ node }) { return node.attrs.label || '' },
-  renderMarkdown (node) { return node.attrs?.label || '' },
+  renderMarkdown (node) { return node.attrs?.kind === 'page' ? `[[${node.attrs.label || ''}]]` : node.attrs?.label || '' },
   addCommands () {
     return {
       insertChip: (attrs) => ({ chain }) => chain().insertContent([{ type: this.name, attrs }, { type: 'text', text: ' ' }]).run()

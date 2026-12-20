@@ -89,6 +89,10 @@ contextBridge.exposeInMainWorld('commonplace', {
   addCards: (boardId, listId, items, from) => ipcRenderer.invoke('links:addCards', boardId, listId, items, from),
   addEvent: (calendarId, event) => ipcRenderer.invoke('links:addEvent', calendarId, event),
   dueTasks: () => ipcRenderer.invoke('links:dueTasks'),
+  wikiPages: (docId) => ipcRenderer.invoke('wiki:pages', docId),
+  wikiQuery: (docId, rule) => ipcRenderer.invoke('wiki:query', docId, rule),
+  backlinks: (docId) => ipcRenderer.invoke('wiki:backlinks', docId),
+  newPage: (docId, title) => ipcRenderer.invoke('wiki:new-page', docId, title),
   uploadFiles: (folderId) => ipcRenderer.invoke('files:upload', folderId),
   // Files dropped on the window: their paths, read here (the window can't).
   uploadDropped: (files, folderId) => ipcRenderer.invoke('files:uploadPaths', [...files].map((f) => webUtils.getPathForFile(f)).filter(Boolean), folderId),

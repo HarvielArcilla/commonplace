@@ -10,6 +10,7 @@ import { actionItems, dayLabel } from '@commonplace/docs/editor'
 import { dayKey, addDays } from '@commonplace/calendar/model'
 import { el, toast, openMenu, dialog, selectField, plural, cleanError } from './ui.js'
 import { state, cp, openFile, roleVerb } from './state.js'
+import { pageSuggestions, makePage } from './wiki-view.js'
 
 const MAX_FILES = 6
 const KIND_WORDS = { markdown: 'Document', paged: 'Document', sheet: 'Spreadsheet', slides: 'Presentation', tasks: 'Task board', calendar: 'Calendar', whiteboard: 'Whiteboard', form: 'Form', file: 'File' }
@@ -26,12 +27,20 @@ export function attachChipMenu (o) {
   let active = 0
   let range = null
 
-  const close = () => { menu?.remove(); menu = null; range = null }
-  const pick = (item) => {
+  let asking = 0
+  const close = () => { menu?.remove(); menu = null; range = null; asking++ }
+  const pick = async (item) => {
     if (!range) return
     const { from, to } = range
     close()
-    editor.chain().focus().deleteRange({ from, to }).insertChip(item.attrs).run()
+    let attrs = item.attrs
+    // [[A page that isn't there yet]]: made beside this one.
+    if (item.create) {
+      const ref = await makePage(o, attrs.label)
+      if (!ref) return
+      attrs = { ...attrs, ref }
+    }
+    editor.chain().focus().deleteRange({ from, to }).insertChip(attrs).run()
   }
   const draw = () => {
     menu.replaceChildren(...items.map((item, i) => el('button', {
@@ -46,15 +55,31 @@ export function attachChipMenu (o) {
     if (!editor.isEditable || state.open !== o) { close(); return }
     const { $from, empty } = editor.state.selection
     const before = empty ? $from.parent.textBetween(Math.max(0, $from.parentOffset - 40), $from.parentOffset, null, '￼') : ''
-    const m = /(?:^|\s)@([^@\n￼]{0,30})$/.exec(before)
+    const wiki = /\[\[([^\]\n￼]{0,60})$/.exec(before)
+    const m = wiki || /(?:^|\s)@([^@\n￼]{0,30})$/.exec(before)
     if (!m) { close(); return }
     const query = m[1]
+    const mine = ++asking
+    if (wiki) {
+      // (Pages come from the app: ask, and show them if still typing.)
+      pageSuggestions(o, query).then((list) => {
+        if (mine !== asking || !editor.isEditable) return
+        items = list
+        if (!items.length) { close(); return }
+        range = { from: $from.pos - query.length - 2, to: $from.pos }
+        show()
+      })
+      return
+    }
     items = suggestions(o, query)
     if (!items.length) { close(); return }
     range = { from: $from.pos - query.length - 1, to: $from.pos }
+    show()
+  }
+  const show = () => {
     active = Math.min(active, items.length - 1)
     if (!menu) {
-      menu = el('div', { class: 'chip-menu', role: 'listbox', 'aria-label': 'Insert a person, file or date' })
+      menu = el('div', { class: 'chip-menu', role: 'listbox', 'aria-label': 'Insert a person, file, date or page' })
       document.body.append(menu)
       active = 0
     }
@@ -132,7 +157,7 @@ function valid (y, mo, d) {
 
 export function openChip (o, attrs, target) {
   const anchor = target?.closest?.('.cp-chip') || target
-  if (attrs.kind === 'file') {
+  if (attrs.kind === 'file' || attrs.kind === 'page') {
     if (fileOf(attrs.ref)) { openFile(attrs.ref); return }
     toast(`“${attrs.label}” isn’t in your Drive. Ask whoever placed it for an invite.`)
     return

@@ -24,6 +24,7 @@ import { Indent } from './indent.js'
 import { CommentMark, CommentAnchors, Suggestions, ReviewDocument } from './review.js'
 import { Search, Footnote, TableOfContents } from './extras.js'
 import { Chip } from './chips.js'
+import { PageList } from './page-list.js'
 
 export { commentAnchors, textAnchor, suggestionList, isSuggesting, withoutSuggestions } from './review.js'
 export { wordCount, footnotesOf, headingsOf, countText } from './extras.js'
@@ -122,7 +123,7 @@ const ConflictHighlight = Extension.create({
 })
 
 // kind: 'markdown' | 'paged'
-export function createDocsEditor ({ kind, element, ydoc, awareness, user, editable = true, onUpdate = () => {}, onEditMath, onEditFootnote, onOpenLink, onOpenChip, getPageSetup, getZoom, getMaxImageWidth, onLayout, onNewSuggestion }) {
+export function createDocsEditor ({ kind, element, ydoc, awareness, user, editable = true, onUpdate = () => {}, onEditMath, onEditFootnote, onOpenLink, onOpenChip, renderPageList, getPageSetup, getZoom, getMaxImageWidth, onLayout, onNewSuggestion }) {
   const paged = kind === 'paged'
   const extensions = [
     // The CRDT keeps its own undo history (per user), so disable the default one.
@@ -168,7 +169,8 @@ export function createDocsEditor ({ kind, element, ydoc, awareness, user, editab
     Search,
     Footnote.configure({ onEdit: onEditFootnote || null }),
     TableOfContents,
-    Chip.configure({ onOpen: onOpenChip || null })
+    Chip.configure({ onOpen: onOpenChip || null }),
+    PageList.configure({ render: renderPageList || null })
   ]
   if (paged) {
     extensions.push(

@@ -43,6 +43,7 @@ function block (n, indent) {
     }
     case 'image': return `${indent}![${a.alt || ''}](${String(a.src || '').startsWith('data:') ? 'image' : a.src || ''})`
     case 'blockMath': return `${indent}$$\n${a.latex || ''}\n$$`
+    case 'pageList': return `${indent}<!-- pages where="${String(a.where || '').replace(/"/g, '&quot;')}" sort="${a.sort || 'title'}" columns="${a.columns || ''}" -->`
     case 'pageBreak':
     case 'tableOfContents':
       return null
@@ -70,7 +71,7 @@ function inline (n) {
     } else if (c instanceof Y.XmlElement) {
       if (c.nodeName === 'hardBreak') out += '  \n'
       else if (c.nodeName === 'inlineMath') out += `$${c.getAttribute('latex') || ''}$`
-      else if (c.nodeName === 'chip') out += c.getAttribute('label') || ''
+      else if (c.nodeName === 'chip') out += c.getAttribute('kind') === 'page' ? `[[${c.getAttribute('label') || ''}]]` : c.getAttribute('label') || ''
       else out += inline(c)
     }
   }

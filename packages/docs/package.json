@@ -8,7 +8,9 @@
     "./page": "./src/page.js",
     "./convert": "./src/convert/index.js",
     "./pagination": "./src/pagination.js",
-    "./comments": "./src/comments.js"
+    "./comments": "./src/comments.js",
+    "./wiki": "./src/wiki.js",
+    "./markdown-out": "./src/markdown-out.js"
   },
   "dependencies": {
     "@commonplace/core": "0.1.0",

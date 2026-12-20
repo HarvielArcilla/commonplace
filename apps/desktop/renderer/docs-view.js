@@ -2,6 +2,8 @@
 // links, math, tables, images and page setup. The document window
 // (doc-view.js) hosts it through the view interface returned by mountDocs.
 
+import { attachWiki, renderPageList, pageListDialog } from './wiki-view.js'
+import { frontMatter, readProps } from '@commonplace/docs/wiki'
 import * as Y from 'yjs'
 import * as awarenessProtocol from 'y-protocols/awareness'
 import katex from 'katex'
@@ -62,6 +64,7 @@ export function mountDocs (o, { initialContent } = {}) {
     onEditFootnote: (n) => { if (state.open === o && o.editor?.isEditable) footnoteDialog(n) },
     onOpenLink: (href) => cp.openLink(href),
     onOpenChip: (attrs, target) => { if (state.open === o) openChip(o, attrs, target) },
+    renderPageList: renderPageList(o),
     getPageSetup: () => readPage(ydoc),
     getZoom: () => o.zoom || 1,
     getMaxImageWidth: () => (kind === 'paged' ? pageGeometry(readPage(ydoc)).contentWidth : 680),
@@ -70,6 +73,7 @@ export function mountDocs (o, { initialContent } = {}) {
   })
   attachReview(o)
   attachChipMenu(o)
+  attachWiki(o)
   const onFindKey = (e) => {
     if (state.open !== o || !(e.metaKey || e.ctrlKey) || e.altKey) return
     const k = e.key.toLowerCase()
@@ -115,7 +119,7 @@ export function mountDocs (o, { initialContent } = {}) {
     async exportPayload (format) {
       const json = withoutSuggestions(o.editor)
       const note = suggestionList(o.editor).length ? 'without suggestions that haven\u2019t been accepted' : null
-      if (format === 'md') return { payload: { markdown: withContents(withNotes(o.editor.storage.markdown.manager.serialize(json), json), json) }, note }
+      if (format === 'md') return { payload: { markdown: frontMatter(readProps(o.ydoc)) + withContents(withNotes(o.editor.storage.markdown.manager.serialize(json), json), json) }, note }
       if (format === 'docx' || format === 'odt') return { payload: { json }, note }
       return { payload: {}, note, print: () => { document.body.classList.add('printing'); return () => document.body.classList.remove('printing') } }
     },
@@ -288,6 +292,9 @@ function renderToolbar () {
   groups.push([
     tool('comment', 'Comment on the selection', icons.comment, () => newComment(), { key: 'Mod-Alt-M' }),
     tool('chip', 'Insert a person, file or date (or type @)', icons.at, (e) => e.chain().focus().insertContent('@').run()),
+    tool('pageLink', 'Link to a page (or type [[)', el('span', { class: 'tool-text' }, '[[ ]]'), (e) => e.chain().focus().insertContent('[[').run()),
+    tool('pageList', 'A list of pages, by their properties', el('span', { class: 'tool-text' }, '≣'), async (e) => { const attrs = await pageListDialog(); if (attrs) e.chain().focus().insertPageList(attrs).run() }),
+    tool('props', 'Properties of this page', el('span', { class: 'tool-text' }, 'Aa:'), () => o.wiki?.show()),
     tool('sendTasks', 'Send the selected lines to a task board', icons.tasks, () => sendToTasks(o)),
     tool('find', 'Find and replace', icons.search, () => openFind(o, { replace: true }), { key: 'Mod-F' })
   ])

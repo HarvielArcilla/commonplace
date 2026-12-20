@@ -7,6 +7,7 @@
 //   markdown - flowing text, Notion-like, round-trips with .md files
 //   paged    - real pages with page setup, round-trips with .docx files
 
+import { frontMatter, readProps } from './wiki.js'
 import { toMarkdown } from './markdown-out.js'
 import * as Y from 'yjs'
 import { DEFAULT_PAGE } from './page.js'
@@ -94,7 +95,7 @@ function resolve (ydoc, rec, choice) {
 
 // In an Open folder, a document is a readable Markdown copy (read-only:
 // edits happen in commonplace).
-const DISK = { ext: 'md', read: (ydoc) => toMarkdown(ydoc.getXmlFragment(CONTENT_FIELD)) }
+const DISK = { ext: 'md', read: (ydoc) => frontMatter(readProps(ydoc)) + toMarkdown(ydoc.getXmlFragment(CONTENT_FIELD)) }
 
 export const markdownApp = {
   type: 'markdown',
@@ -112,7 +113,7 @@ export const markdownApp = {
   templates: markdownTemplates,
   disk: DISK,
   // What restoring an old version puts back (the title always comes back).
-  history: { roots: [{ name: CONTENT_FIELD, type: 'xml' }] }
+  history: { roots: [{ name: CONTENT_FIELD, type: 'xml' }, { name: 'props', type: 'map' }] }
 }
 
 export const pagedApp = {
@@ -133,7 +134,7 @@ export const pagedApp = {
   review: reviewCounts,
   templates: pagedTemplates,
   disk: DISK,
-  history: { roots: [{ name: CONTENT_FIELD, type: 'xml' }, { name: 'page', type: 'map' }] }
+  history: { roots: [{ name: CONTENT_FIELD, type: 'xml' }, { name: 'page', type: 'map' }, { name: 'props', type: 'map' }] }
 }
 
 // Files created before there were two types used "docs"; they are markdown.

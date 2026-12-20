@@ -55,6 +55,9 @@ peer to peer, with no commonplace cloud.
   and turn animations, bundled fonts, paper textures and reading stats.*
 - **commonWiki**: linked pages in a shared folder, with `[[links]]`,
   backlinks, and pages that list other pages by their properties.
+  *Built, in commonDocs: [[ links pages (or makes a new one), each page
+  has properties (YAML front matter in Markdown) and shows what links to
+  it, and a list block shows the folder's pages that match.*
 - **Diagrams in commonBoard**: connectors that stay attached, shape
   libraries (flowcharts, org charts, network and cloud icons), automatic
   layout. One canvas for whiteboards and diagrams, not two apps.

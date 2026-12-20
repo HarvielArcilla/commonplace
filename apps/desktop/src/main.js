@@ -2,6 +2,7 @@
 // hosts the window. The window never touches the network or the disk; it
 // talks to this process over a narrow IPC surface defined in preload.cjs.
 
+import { parseFrontMatter, setProp } from '@commonplace/docs/wiki'
 import * as pdfTools from './pdf-tools.js'
 import fsSync from 'node:fs'
 import { app, BrowserWindow, ipcMain, clipboard, shell, dialog, Notification, nativeImage, Menu, screen, nativeTheme, Tray, safeStorage, desktopCapturer } from 'electron'
@@ -290,7 +291,12 @@ async function importBytes (bytes, name, folderId) {
     })
   }
   if (ext === '.md' || ext === '.markdown') {
-    return made('markdown', () => ({ content: { type: 'markdown', value: bytes.toString('utf8') }, warnings: 0 }))
+    // (Front matter becomes the page's properties: commonWiki.)
+    return made('markdown', (ydoc) => {
+      const { props, body } = parseFrontMatter(bytes.toString('utf8'))
+      ydoc.transact(() => { for (const [k, v] of Object.entries(props)) setProp(ydoc, k, v) }, 'local')
+      return { content: { type: 'markdown', value: body }, warnings: 0 }
+    })
   }
   if (bytes.length <= MAX_CODE_BYTES && looksLikeText(bytes)) {
     const docId = await drive.createFromText('code', name, decodeText(bytes), { folderId })
@@ -736,6 +742,10 @@ function registerIpc () {
   ipcMain.handle('links:addCards', (_e, boardId, listId, items, from) => links.addCards(boardId, listId, items, from))
   ipcMain.handle('links:addEvent', (_e, calendarId, event) => links.addEvent(calendarId, event))
   ipcMain.handle('links:dueTasks', () => links.dueTasks())
+  ipcMain.handle('wiki:pages', (_e, docId) => links.wikiPages(String(docId)))
+  ipcMain.handle('wiki:query', (_e, docId, rule) => links.wikiQuery(String(docId), rule && typeof rule === 'object' ? rule : {}))
+  ipcMain.handle('wiki:backlinks', (_e, docId) => links.backlinks(String(docId)))
+  ipcMain.handle('wiki:new-page', (_e, docId, title) => links.newPage(String(docId), String(title || '')))
 
   // Recovery: one backup file, kept up to date, opened by a recovery key.
   ipcMain.handle('backup:status', () => backups.status())

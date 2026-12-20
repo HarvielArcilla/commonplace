@@ -1,7 +1,8 @@
 // Links between the apps, done in the background process because they
 // reach into other files in your Drive: action items from a document
 // become cards on a task board, a date in a document becomes a calendar
-// event, and cards with due dates show on your calendars.
+// event, cards with due dates show on your calendars, and documents link
+// to each other as a wiki's pages (backlinks, lists of pages).
 //
 // Each file keeps its own people and keys, so nothing here shares a file
 // with anyone: a card added to a board is seen by the board's people, and
@@ -12,6 +13,7 @@ import { canEdit } from '@commonplace/core'
 import { readLists, allCards, addCard, updateCard } from '@commonplace/tasks/model'
 import { issueKey, sprintDays } from '@commonplace/tasks/issues'
 import { addEvent, dayKey, fromDayKey, addDays } from '@commonplace/calendar/model'
+import { readProps, linksIn, linkContext, queryPages } from '@commonplace/docs/wiki'
 
 const MAX_ITEMS = 200
 const DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -27,7 +29,34 @@ export function linkServices (drive) {
     return doc
   }
 
+  const PAGE_KINDS = new Set(['markdown', 'paged'])
+  const pages = () => drive.list().filter((f) => PAGE_KINDS.has(f.kind) && drive.getDoc(f.docId))
+  // The pages in the same folder as a page (a wiki is a folder of pages).
+  const pagesNear = (docId) => {
+    const here = drive.describe(docId)
+    if (!here) return []
+    return pages().filter((f) => (f.folderId || null) === (here.folderId || null)).map((f) => ({ docId: f.docId, title: f.title || 'Untitled', props: readProps(drive.getDoc(f.docId).ydoc), at: f.lastChangeAt || f.addedAt || 0 }))
+  }
+
   return {
+    // commonWiki: the pages beside this one, for [[links]].
+    wikiPages: (docId) => pagesNear(docId).map(({ docId: id, title }) => ({ docId: id, title })),
+
+    // The pages beside this one that match a list's rule ({ where, sort }).
+    wikiQuery: (docId, rule = {}) => queryPages(pagesNear(docId).filter((p) => p.docId !== docId), { where: String(rule.where || '').slice(0, 500), sort: String(rule.sort || 'title').slice(0, 60) }).slice(0, MAX_ITEMS),
+
+    // Pages that link to this one: [{ docId, title, context }].
+    backlinks: (docId) => pages().filter((f) => f.docId !== docId && linksIn(drive.getDoc(f.docId).ydoc).has(docId))
+      .map((f) => ({ docId: f.docId, title: f.title || 'Untitled', context: linkContext(drive.getDoc(f.docId).ydoc, docId) }))
+      .sort((a, b) => a.title.localeCompare(b.title)),
+
+    // A new page beside this one, for a [[link]] to a page that isn't there yet.
+    async newPage (docId, title) {
+      const here = drive.describe(docId)
+      const name = String(title || '').trim().slice(0, 200) || 'Untitled'
+      return drive.create(here?.kind === 'paged' ? 'paged' : 'markdown', name, { folderId: here?.folderId || null })
+    },
+
     // Task boards you can add to, with their lists.
     boards: () => files('tasks', { editable: true }).map((f) => ({ docId: f.docId, title: f.title || 'Untitled board', lists: readLists(drive.getDoc(f.docId).ydoc) })),
 
