@@ -5,6 +5,7 @@
 
 import { bounds, extent, BOXES } from './model.js'
 import { connectorPoints, midpoint, ICONS } from './diagram.js'
+import { FONTS, childrenOf as kids, paintOrder } from './design.js'
 
 export const FONT = '"Iowan Old Style", Charter, "Sitka Text", Cambria, Georgia, serif'
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -49,15 +50,17 @@ function textBlock (s, measure, { color = '#1f2430' } = {}) {
   const size = s.size || 18
   const box = textBox(s)
   const pad = box.pad
-  const lines = wrap(s.text, Math.max(10, box.w - pad * 2), size, measure)
+  const lines = wrap(s.text, Math.max(10, box.w - pad * 2), size, (t, sz) => measure(t, sz, s.font, s.weight))
   const lh = size * 1.3
-  const centered = s.type !== 'text' && s.type !== 'card'
+  // (Text in a design can be set left, centred or right.)
+  const align = s.align || (s.type !== 'text' && s.type !== 'card' ? 'center' : 'left')
+  const anchor = align === 'center' ? 'middle' : align === 'right' ? 'end' : null
   const total = lines.length * lh
-  const top = s.type === 'icon' ? box.y : centered || s.type === 'card' ? box.y + Math.max(pad, (box.h - total) / 2) : box.y + pad
-  const x = centered ? box.x + box.w / 2 : box.x + pad
+  const top = s.type === 'icon' ? box.y : s.type !== 'text' ? box.y + Math.max(pad, (box.h - total) / 2) : box.y + pad
+  const x = align === 'center' ? box.x + box.w / 2 : align === 'right' ? box.x + box.w - pad : box.x + pad
   // (A card's first line is the name, in bold.)
   const tspans = lines.map((l, i) => `<tspan x="${x}" y="${top + size + i * lh - size * 0.2}"${s.type === 'card' && i === 0 ? ' font-weight="600"' : s.type === 'card' ? ' fill-opacity="0.7"' : ''}>${esc(l) || ' '}</tspan>`).join('')
-  return `<text font-family="${esc(FONT)}" font-size="${size}" fill="${esc(color)}"${centered ? ' text-anchor="middle"' : ''} xml:space="preserve">${tspans}</text>`
+  return `<text font-family="${esc(FONTS[s.font] || FONT)}" font-size="${size}"${s.weight ? ` font-weight="${s.weight}"` : ''} fill="${esc(color)}"${anchor ? ` text-anchor="${anchor}"` : ''} xml:space="preserve">${tspans}</text>`
 }
 
 const arrowHead = (from, to, color) => {
@@ -85,12 +88,32 @@ function connectorSvg (s, shapeOf, measure, editing) {
   return out
 }
 
-export function shapeSvg (s, { measure, editing = false, shapeOf = null } = {}) {
+export function shapeSvg (s, { measure, editing = false, shapeOf = null, childrenOf = null, exporting = false } = {}) {
   const ink = '#1f2430'
-  const text = editing ? '' : textBlock(s, measure, { color: s.type === 'text' ? s.color : ink })
-  const box = `fill="${esc(s.color)}" stroke="${ink}" stroke-width="2" stroke-linejoin="round"`
+  const text = editing ? '' : textBlock(s, measure, { color: s.type === 'text' ? s.color : s.ink || ink })
+  // Style set in a design (stroke, its width, corners, opacity).
+  const strokeColor = s.stroke === 'none' ? 'none' : s.stroke || ink
+  const strokeWidth = s.strokeWidth ?? 2
+  const box = `fill="${esc(s.color)}" stroke="${esc(strokeColor)}" stroke-width="${strokeWidth}" stroke-linejoin="round"`
   const { x, y, w, h } = s
+  const wrapOpacity = (svg) => (s.opacity != null && s.opacity < 1 ? `<g opacity="${s.opacity}">${svg}</g>` : svg)
   switch (s.type) {
+    case 'frame':
+      // (Its name, above it, is for working on it, not for its picture.)
+      return `${exporting ? '' : `<text x="${x}" y="${y - 10}" font-family="${esc(FONT)}" font-size="${Math.max(14, Math.min(28, w / 40))}" fill="#6b6f7a">${esc(s.name || 'Frame')}</text>`}<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${esc(s.color || '#ffffff')}"${exporting ? '' : ' stroke="#d6d4cf" stroke-width="1"'}/>`
+    case 'image':
+      return wrapOpacity(s.src ? `<image href="${esc(s.src)}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="${s.fit === 'contain' ? 'xMidYMid meet' : 'xMidYMid slice'}"${s.radius ? ` clip-path="inset(0 round ${s.radius}px)"` : ''}/>` : `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#eceae4" stroke="#c9c6be" stroke-dasharray="6 4"/>`)
+    case 'component':
+      return exporting ? '' : `<text x="${x}" y="${y - 10}" font-family="${esc(FONT)}" font-size="16" fill="#7a4fb0">◆ ${esc(s.name || 'Component')}</text><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#7a4fb0" stroke-width="1.5" stroke-dasharray="6 4"/>`
+    case 'instance': {
+      // A copy: the component's shapes, moved and scaled into this box.
+      const def = shapeOf?.(s.ref)
+      if (!def) return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#f3e9fb" stroke="#7a4fb0" stroke-dasharray="4 4"/>`
+      const kx = w / (def.w || 1)
+      const ky = h / (def.h || 1)
+      const inner = (childrenOf?.(def.id) || []).map((c) => shapeSvg(c, { measure, shapeOf, childrenOf, exporting: true })).join('')
+      return `<g transform="translate(${x} ${y}) scale(${kx} ${ky}) translate(${-def.x} ${-def.y})">${inner}</g>`
+    }
     case 'connector':
       return connectorSvg(s, shapeOf, measure, editing)
     case 'diamond':
@@ -126,11 +149,11 @@ export function shapeSvg (s, { measure, editing = false, shapeOf = null } = {}) 
     case 'sticky':
       return `<rect x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}" rx="4" fill="${esc(s.color)}" filter="url(#cp-sticky-shadow)"/>${text}`
     case 'rect':
-      return `<rect x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}" rx="10" fill="${esc(s.color)}" stroke="${ink}" stroke-width="2"/>${text}`
+      return wrapOpacity(`<rect x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}" rx="${s.radius ?? 10}" ${box}/>${text}`)
     case 'ellipse':
-      return `<ellipse cx="${s.x + s.w / 2}" cy="${s.y + s.h / 2}" rx="${Math.abs(s.w / 2)}" ry="${Math.abs(s.h / 2)}" fill="${esc(s.color)}" stroke="${ink}" stroke-width="2"/>${text}`
+      return wrapOpacity(`<ellipse cx="${s.x + s.w / 2}" cy="${s.y + s.h / 2}" rx="${Math.abs(s.w / 2)}" ry="${Math.abs(s.h / 2)}" ${box}/>${text}`)
     case 'text':
-      return text
+      return wrapOpacity(text)
     case 'line':
     case 'arrow': {
       const x2 = s.x + s.w
@@ -166,8 +189,35 @@ export function boardSvg (shapes, { measure, padding = 40, background = '#fbfbf9
   const w = Math.ceil(box.w + padding * 2)
   const h = Math.ceil(box.h + padding * 2)
   const byId = new Map(shapes.map((s) => [s.id, s]))
-  const body = shapes.map((s) => `<g>${shapeSvg(s, { measure, shapeOf: (id) => byId.get(id) || null })}</g>`).join('')
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${x} ${y} ${w} ${h}">${DEFS}<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${background}"/>${body}</svg>`
+  const shapeOf = (id) => byId.get(id) || null
+  const childrenOf = (id) => kids(shapes, id)
+  const body = paintOrder(shapes).map((s) => `<g${clipFor(s, shapeOf)}>${shapeSvg(s, { measure, shapeOf, childrenOf })}</g>`).join('')
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${x} ${y} ${w} ${h}">${DEFS}<defs>${frameClips(shapes)}</defs><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${background}"/>${body}</svg>`
+}
+
+// Shapes on a frame are cut to it: each frame has a clip path (frameClips),
+// and what's on it refers to that.
+export function clipFor (s, shapeOf) {
+  const f = s.parent && shapeOf(s.parent)
+  return f?.type === 'frame' ? ` clip-path="url(#clip-${esc(f.id)})"` : ''
+}
+
+export function frameClips (shapes) {
+  return shapes.filter((s) => s.type === 'frame').map((f) => `<clipPath id="clip-${esc(f.id)}"><rect x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}"/></clipPath>`).join('')
+}
+
+// One frame of a design as a standalone SVG: the frame and what's on it, at
+// the frame's own size.
+export function frameSvg (shapes, frameId, { measure }) {
+  const byId = new Map(shapes.map((s) => [s.id, s]))
+  const f = byId.get(frameId)
+  if (!f) return null
+  const shapeOf = (id) => byId.get(id) || null
+  const childrenOf = (id) => kids(shapes, id)
+  const mine = new Set(kids(shapes, frameId).map((c) => c.id))
+  const inside = paintOrder(shapes).filter((s) => mine.has(s.id))
+  const body = [f, ...inside].map((s) => shapeSvg(s, { measure, shapeOf, childrenOf, exporting: true })).join('')
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(f.w)}" height="${Math.round(f.h)}" viewBox="${f.x} ${f.y} ${f.w} ${f.h}">${DEFS}<clipPath id="cp-frame"><rect x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}"/></clipPath><g clip-path="url(#cp-frame)">${body}</g></svg>`
 }
 
 // Whether a point (board units) is on a shape, for clicking.

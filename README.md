@@ -58,6 +58,8 @@ Work on the same file at the same time, see each other's cursors, leave comments
 
 **commonPhotos.** Photos are edited together without touching the original: crop, turn and straighten, light and colour, a tone curve, and layers you paint on with a brush to change just part of the picture, drawn on the graphics card. Saving makes a new picture.
 
+**commonDesign** is for posters, social images and screen mockups: frames in set sizes (A4, a square post, a story, a phone) with shapes, text, images and components on them, styled from a panel at the side. Change a component and every copy of it changes. A frame exports as a .png or .svg, and every frame as a PDF, a page each.
+
 **commonBooks** reads ePubs, from [Margins](https://github.com/HarvielArcilla/margins): 28 colour schemes, faces, size, spacing and line length, pages or scrolling, two pages when they fit. Highlight in nine colours and ten styles, for everyone or just you; your place in each book stays yours and follows you to your other computers.
 
 **PDFs** can be highlighted and noted, for everyone (as comments, with replies) or just for you (kept in your My Drive, on each of your computers). Their Tools put pages in order, turn, take out and split them, put PDFs together, fill in forms, and place a drawn signature; changes become a new version, or your own copy if you can't edit the file. Highlights can be saved into the PDF (shown by other readers), or as Markdown or W3C Web Annotations.

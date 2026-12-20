@@ -6,7 +6,8 @@
     ".": "./src/index.js",
     "./model": "./src/model.js",
     "./render": "./src/render.js",
-    "./diagram": "./src/diagram.js"
+    "./diagram": "./src/diagram.js",
+    "./design": "./src/design.js"
   },
   "dependencies": {
     "yjs": "^13.6.33",

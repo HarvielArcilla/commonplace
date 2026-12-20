@@ -72,10 +72,15 @@ peer to peer, with no commonplace cloud.
   saving makes a new picture.*
 - **commonDesign**: frames, shapes, text, images and components, for
   posters, social images and interface mockups. Starts from commonBoard's
-  canvas. SVG, PNG and PDF out.
+  canvas. SVG, PNG and PDF out. *Built: frames in poster, social and
+  screen sizes (or any size), with what's on them cut to them; shapes,
+  text in five faces, images kept small enough to sync; components whose
+  copies change with them; a style panel; each frame out as .png or .svg,
+  and every frame as a vector PDF, a page each.*
 - **commonVideo** (design first): a shared timeline of clips that point at
   uploaded footage, with local low-resolution copies to edit with and
   Chromium's own encoders to export. Large files are the hard part.
+  *Designed: see [VIDEO.md](VIDEO.md).*
 
 ## 4. Reaching more people
 

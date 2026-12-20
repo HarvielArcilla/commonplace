@@ -13,7 +13,7 @@ import { state, cp, openFile, roleVerb } from './state.js'
 import { pageSuggestions, makePage } from './wiki-view.js'
 
 const MAX_FILES = 6
-const KIND_WORDS = { markdown: 'Document', paged: 'Document', sheet: 'Spreadsheet', slides: 'Presentation', tasks: 'Task board', calendar: 'Calendar', whiteboard: 'Whiteboard', form: 'Form', file: 'File' }
+const KIND_WORDS = { markdown: 'Document', paged: 'Document', sheet: 'Spreadsheet', slides: 'Presentation', tasks: 'Task board', calendar: 'Calendar', whiteboard: 'Whiteboard', design: 'Design', form: 'Form', file: 'File' }
 
 const fileOf = (docId) => state.files.find((f) => f.docId === docId)
 

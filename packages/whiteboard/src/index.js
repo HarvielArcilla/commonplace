@@ -2,7 +2,7 @@
 // merge and restore whiteboards. The board itself lives in the desktop app.
 
 import * as Y from 'yjs'
-import { initBoard, preview, thumbnail, allShapes, HAS_TEXT, SHAPES } from './model.js'
+import { initBoard, initDesign, preview, thumbnail, allShapes, HAS_TEXT, SHAPES } from './model.js'
 import { boardTemplates } from './templates.js'
 import { chosenVersions } from '@commonplace/core/container'
 
@@ -54,6 +54,23 @@ export const whiteboardApp = {
   snapshotUnit,
   templates: boardTemplates,
   history: { roots: [{ name: SHAPES, type: 'map' }] }
+}
+
+// commonDesign: the same canvas, made for posters, social images and
+// interface mockups: frames of a set size, images, components and styles.
+export const designApp = {
+  ...whiteboardApp,
+  type: 'design',
+  kind: 'design',
+  name: 'Design',
+  description: 'Posters, social images and screen mockups: frames, shapes, text, images and components. Exports .png, .svg and .pdf.',
+  exports: ['png', 'svg', 'pdf'],
+  initContent (ydoc) { initDesign(ydoc) },
+  preview (ydoc) {
+    const frames = allShapes(ydoc).filter((s) => s.type === 'frame')
+    return frames.length ? frames.map((f) => f.name || 'Frame').slice(0, 4).join(' · ') : preview(ydoc)
+  },
+  templates: []
 }
 
 export default whiteboardApp

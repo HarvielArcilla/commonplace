@@ -38,7 +38,7 @@ import { mountFile } from './file-view.js'
 import { mountCode } from './code-view.js'
 import { META, AUTHORS } from '@commonplace/core/container'
 
-const VIEWS = { markdown: mountDocs, paged: mountDocs, sheet: mountSheet, slides: mountSlides, tasks: mountTasks, calendar: mountCalendar, whiteboard: mountWhiteboard, form: mountForm, file: mountFile, code: mountCode }
+const VIEWS = { markdown: mountDocs, paged: mountDocs, sheet: mountSheet, slides: mountSlides, tasks: mountTasks, calendar: mountCalendar, whiteboard: mountWhiteboard, design: mountWhiteboard, form: mountForm, file: mountFile, code: mountCode }
 
 let onClosed = () => {}
 export function initDocView ({ onBack }) {

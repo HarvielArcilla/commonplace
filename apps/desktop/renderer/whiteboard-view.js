@@ -5,13 +5,19 @@
 // Everything edits the file's Y.Doc through @commonplace/whiteboard/model;
 // shapes are drawn by @commonplace/whiteboard/render, the same code that
 // makes the SVG and PNG exports.
+//
+// A Design file (commonDesign) is this canvas made for posters, social
+// images and screen mockups: frames of a set size, images, components and
+// their copies, and a panel at the side for style and size.
 
 import * as Y from 'yjs'
 import {
   allShapes, readShape, addShape, updateShape, deleteShapes, moveShapes, bringToFront, duplicateShapes, shapeText, bounds, extent,
-  STICKY_COLORS, INKS, BOXES, HAS_TEXT, SHAPES
+  withChildren, adopt, STICKY_COLORS, INKS, BOXES, HAS_TEXT, SHAPES
 } from '@commonplace/whiteboard/model'
-import { shapeSvg, boardSvg, hits, textBox, FONT, DEFS } from '@commonplace/whiteboard/render'
+import { shapeSvg, boardSvg, hits, textBox, clipFor, frameClips, FONT, DEFS } from '@commonplace/whiteboard/render'
+import { FONTS, paintOrder, childrenOf } from '@commonplace/whiteboard/design'
+import { designToolbar, designInspector, designExport, DESIGN_TOOLS, addImageFile, designStyle } from './design-view.js'
 import { connectorPoints, midpoint, LIBRARY, DIAGRAM_BOXES, parseMermaid, toDrawio } from '@commonplace/whiteboard/diagram'
 import { addDiagram, tidy } from '@commonplace/whiteboard/model'
 import { $, el, openMenu, dialog, toast } from './ui.js'
@@ -47,10 +53,14 @@ export function mountWhiteboard (o) {
     editing: null, // shape id whose text is being typed
     nodes: new Map(), // id -> { g, sig }
     undo: new Y.UndoManager([o.ydoc.getMap(SHAPES)], { trackedOrigins: new Set([null]) }),
-    clip: null
+    clip: null,
+    design: o.kind === 'design'
   }
-  v.svg = svgEl('svg', { class: 'board-svg', tabindex: '0', 'aria-label': 'Whiteboard' })
+  v.tools = v.design ? DESIGN_TOOLS : TOOLS
+  v.svg = svgEl('svg', { class: 'board-svg', tabindex: '0', 'aria-label': v.design ? 'Design' : 'Whiteboard' })
   v.svg.innerHTML = DEFS
+  v.clips = svgEl('defs')
+  v.svg.append(v.clips)
   v.world = svgEl('g')
   v.shapesLayer = svgEl('g')
   v.overlay = svgEl('g', { class: 'board-overlay' })
@@ -62,11 +72,12 @@ export function mountWhiteboard (o) {
     el('button', { type: 'button', class: 'tool', title: 'Zoom out', 'aria-label': 'Zoom out', onclick: () => zoomBy(v, 1 / 1.25) }, '−'),
     v.zoomLabel,
     el('button', { type: 'button', class: 'tool', title: 'Zoom in', 'aria-label': 'Zoom in', onclick: () => zoomBy(v, 1.25) }, '+'))
-  v.empty = el('p', { class: 'board-empty' }, 'Pick a tool above, or double-click anywhere to write.')
-  v.root = el('div', { class: 'board-app' }, v.svg, v.cursors, v.zoom, v.empty)
+  v.empty = el('p', { class: 'board-empty' }, v.design ? 'Add a frame above: a poster, a post or a screen.' : 'Pick a tool above, or double-click anywhere to write.')
+  v.root = el('div', { class: `board-app${v.design ? ' design-app' : ''}` }, v.svg, v.cursors, v.zoom, v.empty)
+  if (v.design) { v.inspector = el('aside', { class: 'design-inspector', 'aria-label': 'Style' }); v.root.append(v.inspector) }
   $('#desk').replaceChildren(v.root)
   const ctx = document.createElement('canvas').getContext('2d')
-  v.measure = (text, size) => { ctx.font = `${size}px ${FONT}`; return ctx.measureText(text).width }
+  v.measure = (text, size, font, weight) => { ctx.font = `${weight || ''} ${size}px ${FONTS[font] || FONT}`; return ctx.measureText(text).width }
 
   let frame = 0
   const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; render(v); o.refreshMargin() }) }
@@ -99,10 +110,14 @@ export function mountWhiteboard (o) {
     setEditable (writable) {
       if (writable === v.writable) return
       v.writable = writable
-      if (!writable) { stopEditing(v); setTool(v, 'hand') }
+      if (!writable) { stopEditing(v); setTool(v, 'hand') } else if (v.tool === 'hand') setTool(v, 'select')
       render(v)
     },
     notes () {
+      if (v.design) {
+        const frames = allShapes(v.ydoc).filter((s) => s.type === 'frame').length
+        return [{ text: frames ? `${frames} frame${frames === 1 ? '' : 's'}` : 'No frames yet' }]
+      }
       const n = v.ydoc.getMap(SHAPES).size
       return [{ text: n ? `${n} thing${n === 1 ? '' : 's'} on the board` : 'Empty board' }]
     },
@@ -116,6 +131,7 @@ export function mountWhiteboard (o) {
       return { title: ydoc.getMap(META).get('title') || '', close () { shown.remove(); ydoc.destroy(); v.root.hidden = false } }
     },
     async exportPayload (format) {
+      if (v.design) return designExport(v, format, toPng)
       if (format === 'drawio') return { payload: { drawio: toDrawio(allShapes(v.ydoc), { title: v.o.ydoc.getMap(META).get('title') || 'Board' }) } }
       const svg = boardSvg(allShapes(v.ydoc), { measure: v.measure })
       if (format === 'svg') return { payload: { svg } }
@@ -138,20 +154,23 @@ export function mountWhiteboard (o) {
         render(v)
       }
     },
-    exportFormats: { png: 'Image (.png)', svg: 'Vector image (.svg)', drawio: 'Diagram (.drawio)' },
-    exportHints: { png: 'The whole board, at twice its size', svg: 'Opens in browsers, Figma, Illustrator and Inkscape', drawio: 'Shapes and connectors, for draw.io (diagrams.net)' },
+    exportFormats: v.design ? { png: 'Image (.png)', svg: 'Vector image (.svg)', pdf: 'PDF (.pdf)' } : { png: 'Image (.png)', svg: 'Vector image (.svg)', drawio: 'Diagram (.drawio)' },
+    exportHints: v.design
+      ? { png: 'The selected frame (or the first), at twice its size', svg: 'The selected frame (or the first), for browsers, Figma, Illustrator and Inkscape', pdf: 'Every frame, a page each, for printing' }
+      : { png: 'The whole board, at twice its size', svg: 'Opens in browsers, Figma, Illustrator and Inkscape', drawio: 'Shapes and connectors, for draw.io (diagrams.net)' },
     destroy: () => v.destroy()
   }
 }
 
 // How a comment names a shape: its words, or what kind of shape it is.
 function shapeLabel (s) {
-  const words = shapeText(s)?.trim().replace(/\s+/g, ' ')
-  const kind = { sticky: 'sticky note', rect: 'rectangle', ellipse: 'ellipse', text: 'text', arrow: 'arrow', line: 'line', pen: 'drawing', connector: 'connector', diamond: 'decision', terminal: 'start or end', card: 'card', icon: 'icon' }[s.type] || 'shape'
+  if (s.type === 'frame' || s.type === 'component') return `the ${s.type} “${s.name || s.type}”`
+  const words = s.text?.trim().replace(/\s+/g, ' ')
+  const kind = { image: 'image', instance: 'component copy', sticky: 'sticky note', rect: 'rectangle', ellipse: 'ellipse', text: 'text', arrow: 'arrow', line: 'line', pen: 'drawing', connector: 'connector', diamond: 'decision', terminal: 'start or end', card: 'card', icon: 'icon' }[s.type] || 'shape'
   return words ? `the ${kind} “${words.slice(0, 40)}${words.length > 40 ? '…' : ''}”` : `a ${kind}`
 }
 
-function svgEl (tag, attrs = {}) {
+export function svgEl (tag, attrs = {}) {
   const n = document.createElementNS(NS, tag)
   for (const [k, val] of Object.entries(attrs)) if (val != null) n.setAttribute(k, val)
   return n
@@ -181,7 +200,7 @@ const toBoard = (v, cx, cy) => {
   return { x: (cx - r.left) / v.cam.k + v.cam.x, y: (cy - r.top) / v.cam.k + v.cam.y }
 }
 
-function applyCamera (v) {
+export function applyCamera (v) {
   v.world.setAttribute('transform', `scale(${v.cam.k}) translate(${-v.cam.x} ${-v.cam.y})`)
   v.zoomLabel.textContent = `${Math.round(v.cam.k * 100)}%`
   v.svg.style.setProperty('--grid', `${24 * v.cam.k}px`)
@@ -205,7 +224,7 @@ function zoomBy (v, f) {
 }
 
 // Shows everything on the board (or the start, if it's empty).
-function fit (v, { maxK = 2 } = {}) {
+export function fit (v, { maxK = 2 } = {}) {
   const box = extent(allShapes(v.ydoc))
   const r = v.svg.getBoundingClientRect()
   if (!box || !r.width) { v.cam = { x: -r.width / 2 + 200, y: -120, k: 1 }; applyCamera(v); return }
@@ -216,10 +235,13 @@ function fit (v, { maxK = 2 } = {}) {
 
 // ---- drawing ---------------------------------------------------------------------
 
-function render (v) {
-  const shapes = allShapes(v.ydoc)
+export function render (v) {
+  const shapes = paintOrder(allShapes(v.ydoc))
   const byId = new Map(shapes.map((s) => [s.id, s]))
   v.shapeOf = (id) => byId.get(id) || null
+  v.childrenOf = (id) => childrenOf(shapes, id)
+  const clips = frameClips(shapes)
+  if (v.clipsSig !== clips) { v.clips.innerHTML = clips; v.clipsSig = clips }
   const keep = new Set(shapes.map((s) => s.id))
   for (const [id, n] of v.nodes) if (!keep.has(id)) { n.g.remove(); v.nodes.delete(id) }
   for (const id of v.selected) if (!keep.has(id)) v.selected.delete(id)
@@ -229,8 +251,16 @@ function render (v) {
     if (!n) { n = { g: svgEl('g', { 'data-id': s.id }), sig: '' }; v.nodes.set(s.id, n) }
     // (A connector is drawn again when a shape it joins moves.)
     const ends = s.type === 'connector' ? JSON.stringify([byId.get(s.from), byId.get(s.to)].map((x) => x && [x.x, x.y, x.w, x.h, x.type])) : ''
-    const sig = JSON.stringify(s) + ends + (v.editing === s.id)
-    if (n.sig !== sig) { n.g.innerHTML = shapeSvg(s, { measure: v.measure, editing: v.editing === s.id, shapeOf: v.shapeOf }); n.sig = sig }
+    // (A copy of a component is drawn again when the component changes.)
+    const source = s.type === 'instance' ? JSON.stringify([byId.get(s.ref), v.childrenOf(s.ref)]) : ''
+    const sig = JSON.stringify(s) + ends + source + (v.editing === s.id)
+    if (n.sig !== sig) {
+      n.g.innerHTML = shapeSvg(s, { measure: v.measure, editing: v.editing === s.id, shapeOf: v.shapeOf, childrenOf: v.childrenOf })
+      const clip = clipFor(s, v.shapeOf)
+      if (clip) n.g.setAttribute('clip-path', /"(.*)"/.exec(clip)[1])
+      else n.g.removeAttribute('clip-path')
+      n.sig = sig
+    }
     if (v.shapesLayer.children[i] !== n.g) v.shapesLayer.insertBefore(n.g, v.shapesLayer.children[i] || null)
   })
   v.empty.hidden = shapes.length > 0
@@ -305,7 +335,7 @@ function drawPeers (v) {
 }
 
 let lastShared = 0
-function shareSelf (v, at) {
+export function shareSelf (v, at) {
   const now = performance.now()
   if (at && now - lastShared < 40) return // about 25 a second is plenty
   lastShared = now
@@ -316,8 +346,18 @@ function shareSelf (v, at) {
 // ---- pointer --------------------------------------------------------------------
 
 function shapeAt (v, p) {
-  const shapes = allShapes(v.ydoc)
-  for (let i = shapes.length - 1; i >= 0; i--) if (hits(shapes[i], p.x, p.y, 6 / v.cam.k, v.shapeOf)) return shapes[i]
+  const shapes = paintOrder(allShapes(v.ydoc))
+  for (let i = shapes.length - 1; i >= 0; i--) {
+    const s = shapes[i]
+    // A frame (or component) with things on it is picked up by its name,
+    // so a drag on its empty part can select what's on it.
+    if ((s.type === 'frame' || s.type === 'component') && shapes.some((c) => c.parent === s.id)) {
+      if (p.x >= s.x && p.x <= s.x + Math.max(s.w, 120 / v.cam.k) && p.y <= s.y && p.y >= s.y - 34 / v.cam.k) return s
+      continue
+    }
+    if (s.parent && v.shapeOf(s.parent)?.type === 'frame' && !hits(v.shapeOf(s.parent), p.x, p.y, 0)) continue
+    if (hits(s, p.x, p.y, 6 / v.cam.k, v.shapeOf)) return s
+  }
   return null
 }
 
@@ -351,7 +391,7 @@ function wirePointer (v) {
         const hit = shapeAt(v, p)
         if (hit) {
           if (e.shiftKey) { v.selected.has(hit.id) ? v.selected.delete(hit.id) : v.selected.add(hit.id) } else if (!v.selected.has(hit.id)) { v.selected = new Set([hit.id]) }
-          const from = new Map([...v.selected].map((sid) => { const s = readShape(v.ydoc, sid); return [sid, { x: s.x, y: s.y }] }))
+          const from = new Map(withChildren(v.ydoc, [...v.selected]).map((sid) => { const s = readShape(v.ydoc, sid); return [sid, { x: s.x, y: s.y }] }))
           drag = { kind: 'move', p0: p, from, moved: false }
         } else {
           if (!e.shiftKey) v.selected.clear()
@@ -390,7 +430,7 @@ function wirePointer (v) {
       const dy = p.y - drag.p0.y
       if (!drag.moved && Math.hypot(dx, dy) * v.cam.k < 3) return
       if (!drag.moved) { drag.moved = true; v.undo.stopCapturing() }
-      moveShapes(v.ydoc, [...v.selected], dx, dy, drag.from)
+      moveShapes(v.ydoc, [...drag.from.keys()], dx, dy, drag.from)
     } else if (drag.kind === 'marquee') {
       v.marquee.x1 = p.x
       v.marquee.y1 = p.y
@@ -468,12 +508,13 @@ function wirePointer (v) {
       let id = d.id
       if (!id) {
         // A click: a shape of the usual size, centered on it.
-        const size = { sticky: [180, 160], rect: [200, 120], ellipse: [180, 120], text: [240, 40] }[d.type]
+        const size = { sticky: [180, 160], rect: [200, 120], ellipse: [180, 120], text: [240, 40], frame: [1080, 1080] }[d.type]
         id = addShape(v.ydoc, { type: d.type, x: d.p0.x - size[0] / 2, y: d.p0.y - size[1] / 2, ...styleFor(v, d.type) })
       }
       finishCreate(v, id)
-      if (HAS_TEXT.has(d.type)) startEditing(v, id)
+      if (HAS_TEXT.has(d.type) && (!v.design || d.type === 'text')) startEditing(v, id)
     }
+    if (d.kind === 'move' && d.moved && v.design) adopt(v.ydoc, [...v.selected])
     if (d.kind === 'move' || d.kind === 'handle') v.undo.stopCapturing()
   }
   v.svg.addEventListener('pointerup', end)
@@ -490,6 +531,16 @@ function wirePointer (v) {
       startEditing(v, id)
     }
   })
+  // Images dropped on a design go where they're dropped.
+  v.svg.addEventListener('dragover', (e) => { if (v.design && v.writable && e.dataTransfer.types.includes('Files')) e.preventDefault() })
+  v.svg.addEventListener('drop', (e) => {
+    if (!v.design || !v.writable) return
+    const files = [...e.dataTransfer.files].filter((f) => f.type.startsWith('image/'))
+    if (!files.length) return
+    e.preventDefault()
+    const p = toBoard(v, e.clientX, e.clientY)
+    files.forEach((f, i) => addImageFile(v, f, { x: p.x + i * 24, y: p.y + i * 24 }))
+  })
   // Scrolling pans; pinching or Ctrl/Cmd-scrolling zooms.
   v.svg.addEventListener('wheel', (e) => {
     e.preventDefault()
@@ -499,12 +550,14 @@ function wirePointer (v) {
 }
 
 function styleFor (v, type) {
+  if (v.design) return designStyle(v, type)
   if (type === 'sticky') return { color: v.stickyColor || STICKY_COLORS[0] }
   if (type === 'text') return { color: v.ink || INKS[0], size: v.textSize || 24 }
   return {}
 }
 
-function finishCreate (v, id) {
+export function finishCreate (v, id) {
+  if (v.design) adopt(v.ydoc, [id])
   v.selected = new Set([id])
   setTool(v, 'select')
   v.undo.stopCapturing()
@@ -590,8 +643,10 @@ function placeEditor (v) {
     width: `${box.w * k}px`,
     height: `${box.h * k}px`,
     fontSize: `${(s.size || 18) * k}px`,
+    fontFamily: FONTS[s.font] || '',
+    fontWeight: s.weight || '',
     padding: `${box.pad * k}px`,
-    textAlign: s.type === 'text' || s.type === 'card' ? 'left' : 'center',
+    textAlign: s.align || (s.type === 'text' || s.type === 'card' ? 'left' : 'center'),
     color: s.type === 'text' ? s.color : '#1f2430',
     background: s.type === 'connector' ? '#fbfbf9' : ''
   })
@@ -631,24 +686,26 @@ function keydown (v, e) {
   if (arrows[e.key] && v.selected.size) {
     e.preventDefault()
     const step = e.shiftKey ? 20 : 2
-    const from = new Map([...v.selected].map((id) => { const s = readShape(v.ydoc, id); return [id, { x: s.x, y: s.y }] }))
-    moveShapes(v.ydoc, [...v.selected], arrows[e.key][0] * step, arrows[e.key][1] * step, from)
+    const from = new Map(withChildren(v.ydoc, [...v.selected]).map((id) => { const s = readShape(v.ydoc, id); return [id, { x: s.x, y: s.y }] }))
+    moveShapes(v.ydoc, [...from.keys()], arrows[e.key][0] * step, arrows[e.key][1] * step, from)
+    if (v.design) adopt(v.ydoc, [...v.selected])
     return
   }
   if (mod || e.altKey) return
-  const tool = TOOLS.find((t) => t[2].toLowerCase() === e.key.toLowerCase())
+  const tool = v.tools.find((t) => t[2].toLowerCase() === e.key.toLowerCase())
   if (tool) setTool(v, tool[0])
 }
 
 // ---- toolbar ---------------------------------------------------------------------
 
-function setTool (v, tool) {
+export function setTool (v, tool) {
   v.tool = tool
   v.root.dataset.tool = tool
   syncToolbar(v)
 }
 
 function renderToolbar (v) {
+  if (v.design) { designToolbar(v, { tools: v.tools.map(([id, label, key, icon]) => toolButton(`tool-${id}`, `${label} (${key})`, icon, () => setTool(v, id))), I }); v.toolbarReady = true; return }
   const tools = TOOLS.map(([id, label, key, icon]) => toolButton(`tool-${id}`, `${label} (${key})`, icon, () => setTool(v, id)))
   const colorBtn = toolButton('color', 'Color', I('<circle cx="8" cy="8" r="5.5" fill="var(--swatch, #fff1a8)" stroke="currentColor"/>'), (b) => {
     const sel = [...v.selected].map((id) => readShape(v.ydoc, id)).filter(Boolean)
@@ -690,14 +747,14 @@ function renderToolbar (v) {
 // ---- diagrams ------------------------------------------------------------------------
 
 // The middle of what's on screen, in board units.
-function viewCenter (v) {
+export function viewCenter (v) {
   const r = v.svg.getBoundingClientRect()
   return toBoard(v, r.left + r.width / 2, r.top + r.height / 2)
 }
 
 // The nearest place to the middle of the view where a w x h box covers
 // nothing (the middle itself, if it's free).
-function freeSpot (v, w, h) {
+export function freeSpot (v, w, h) {
   const c = viewCenter(v)
   const boxes = allShapes(v.ydoc).filter((s) => s.type !== 'connector').map((s) => bounds(s))
   const free = (x, y) => boxes.every((b) => x + w + 16 <= b.x || x >= b.x + b.w + 16 || y + h + 16 <= b.y || y >= b.y + b.h + 16)
@@ -803,7 +860,8 @@ async function mermaidDialog (v) {
 
 function syncToolbar (v) {
   if (!v.toolbarReady) return
-  for (const [id] of TOOLS) press(`tool-${id}`, v.tool === id)
+  for (const [id] of v.tools) press(`tool-${id}`, v.tool === id)
+  if (v.design) { designInspector(v); for (const id of ['front', 'delete']) { const b = document.querySelector(`.tool[data-cmd="${id}"]`); if (b) b.disabled = !v.selected.size } return }
   const sel = [...v.selected].map((id) => readShape(v.ydoc, id)).filter(Boolean)
   const size = document.querySelector('.tool-select[data-cmd="size"]')
   const withText = sel.filter((s) => HAS_TEXT.has(s.type))

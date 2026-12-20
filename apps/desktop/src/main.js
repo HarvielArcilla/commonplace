@@ -31,7 +31,7 @@ import { exportCsv as tasksCsv, exportMarkdown as tasksMarkdown } from '@commonp
 import { calendarApp } from '@commonplace/calendar'
 import { exportIcs, importIcs } from '@commonplace/calendar/ics'
 import { importPptx, MAX_PPTX_BYTES } from '@commonplace/slides/pptx-import'
-import { whiteboardApp } from '@commonplace/whiteboard'
+import { whiteboardApp, designApp } from '@commonplace/whiteboard'
 import { codeApp, looksLikeText, decodeText, MAX_CODE_BYTES } from '@commonplace/code'
 import { registerFileScheme, serveFiles, viewerFor, fileUrl } from './file-stream.js'
 import { formServices } from './forms.js'
@@ -46,7 +46,7 @@ const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const APPS = [...docsApps, sheetsApp, slidesApp, tasksApp, calendarApp, whiteboardApp, formsApp, codeApp]
+const APPS = [...docsApps, sheetsApp, slidesApp, tasksApp, calendarApp, whiteboardApp, designApp, formsApp, codeApp]
 registerFileScheme()
 // The PDF viewer's pen (drawing on the page, with undo and redo) saves
 // nowhere in commonplace: uploads are shown, not edited, so it's off.
@@ -399,6 +399,7 @@ function registerIpc () {
     if (format === 'drawio') return saveAs(file.title, 'drawio', String(payload.drawio || ''), 'draw.io diagram')
     if (format === 'png') return saveAs(file.title, 'png', Buffer.from(String(payload.png || ''), 'base64'), 'PNG image')
     if (format === 'pptx') return saveAs(file.title, 'pptx', await exportPptx(doc.ydoc, { title: file.title }), 'PowerPoint presentation')
+    if (format === 'pdf' && file.kind === 'design') return saveAs(file.title, 'pdf', await designPdf(payload.frames), 'PDF')
     if (format === 'pdf' && file.kind === 'slides') {
       // The window has laid out one page per slide (13.33 x 7.5 in).
       const pdf = await win.webContents.printToPDF({ pageSize: { width: 13.333, height: 7.5 }, margins: { top: 0, right: 0, bottom: 0, left: 0 }, printBackground: true })
@@ -419,6 +420,24 @@ function registerIpc () {
     }
     throw new Error(`Can't export as ${format}.`)
   })
+
+  // A design's frames as a PDF, a page each at the frame's size: each is
+  // printed (as vector) in a hidden window, then the pages are put together.
+  async function designPdf (frames) {
+    if (!Array.isArray(frames) || !frames.length) throw new Error('There’s no frame to export.')
+    const pages = []
+    const page = new BrowserWindow({ show: false, webPreferences: { sandbox: true, javascript: false } })
+    try {
+      for (const f of frames.slice(0, 200)) {
+        const w = Math.max(1, Number(f.w) || 1)
+        const h = Math.max(1, Number(f.h) || 1)
+        const html = `<!doctype html><meta charset="utf-8"><style>@page{size:${w}px ${h}px;margin:0}html,body{margin:0}svg{display:block}</style>${String(f.svg || '')}`
+        await page.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
+        pages.push(await page.webContents.printToPDF({ pageSize: { width: w / 96, height: h / 96 }, margins: { top: 0, right: 0, bottom: 0, left: 0 }, printBackground: true, preferCSSPageSize: true }))
+      }
+    } finally { page.destroy() }
+    return pages.length === 1 ? pages[0] : pdfTools.mergePdfs(pages)
+  }
 
   ipcMain.handle('file:pickImage', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog(win, {
