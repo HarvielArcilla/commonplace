@@ -1,1 +1,7 @@
 @import "katex/dist/katex.min.css";
+/* Type (both SIL Open Font License): Instrument Serif for the name, titles
+   and headings; Source Serif 4 for names of things and writing. */
+@import "@fontsource/instrument-serif/400.css";
+@import "@fontsource/instrument-serif/400-italic.css";
+@import "@fontsource-variable/source-serif-4/opsz.css";
+@import "@fontsource-variable/source-serif-4/opsz-italic.css";

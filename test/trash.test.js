@@ -45,3 +45,16 @@ test('files go to the trash, come back, and are deleted for good only when it em
   assert.equal(drive.list().length, 0)
   assert.equal(drive.policy.get('trashDays'), 30)
 })
+
+test('the sidebar’s layout is kept in the Drive’s index, so it follows you', async (t) => {
+  const drive = new Drive({ dataDir: tmp(), apps: [docsApp], transport: false, lan: false })
+  t.after(() => drive.stop())
+  await drive.start()
+  assert.equal(drive.layout(), null)
+  const layout = { hidden: ['apps'], pinned: [{ type: 'folder', id: 'f1' }], width: 260 }
+  drive.setLayout(layout)
+  assert.deepEqual(drive.layout(), layout)
+  assert.deepEqual(drive.index.getMap('layout').get('sidebar'), layout, 'in the index, which syncs to your own computers')
+  assert.throws(() => drive.setLayout({ pinned: Array.from({ length: 2000 }, (_, i) => ({ type: 'file', id: `doc-${i}` })) }), /too big/)
+  assert.deepEqual(drive.layout(), layout, 'unchanged by a refused one')
+})

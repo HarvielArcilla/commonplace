@@ -463,6 +463,8 @@ function registerIpc () {
   ipcMain.handle('drive:untrash', (_e, docId) => drive.untrash(docId))
   ipcMain.handle('drive:emptyTrash', () => drive.emptyTrash())
   ipcMain.handle('drive:star', (_e, docId, on) => drive.star(docId, on))
+  ipcMain.handle('drive:layout', () => drive.layout())
+  ipcMain.handle('drive:setLayout', (_e, value) => drive.setLayout(value))
   ipcMain.handle('drive:copyInvite', (_e, docId, role, options) => {
     const invite = drive.invite(docId, role, options || {})
     if (invite) clipboard.writeText(invite)

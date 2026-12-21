@@ -106,7 +106,14 @@ export async function openDocument (docId, { focusTitle = false, initialContent 
   // Title lives in the shared container metadata.
   const meta = ydoc.getMap(META)
   const title = $('#doc-title')
-  const showTitle = () => { if (document.activeElement !== title && !o.closePreview) title.value = meta.get('title') || '' }
+  // Places are named plainly elsewhere; inside a file, the app it's in says
+  // its name, beside the title and in the window's title.
+  const brand = appBrand(kind, meta.get('title'))
+  $('#doc-app').textContent = brand
+  const showTitle = () => {
+    if (document.activeElement !== title && !o.closePreview) title.value = meta.get('title') || ''
+    document.title = `${meta.get('title') || 'Untitled'} · ${brand}`
+  }
   meta.observe(showTitle)
   cleanup.push(() => meta.unobserve(showTitle))
   showTitle()
@@ -149,9 +156,20 @@ export function showPreview (update) {
   return close
 }
 
+// The family name of the app a kind of file opens in.
+const BRANDS = { markdown: 'commonDocs', paged: 'commonDocs', sheet: 'commonSheets', slides: 'commonSlides', tasks: 'commonTasks', calendar: 'commonCalendar', whiteboard: 'commonBoard', design: 'commonDesign', form: 'commonForms', code: 'commonCode' }
+function appBrand (kind, title = '') {
+  if (BRANDS[kind]) return BRANDS[kind]
+  const ext = String(title).toLowerCase().split('.').pop()
+  if (ext === 'epub') return 'commonBooks'
+  if (['jpg', 'jpeg', 'png', 'webp', 'avif', 'bmp', 'gif'].includes(ext)) return 'commonPhotos'
+  return 'commonDrive'
+}
+
 export async function closeDocument () {
   const o = state.open
   if (!o) return
+  document.title = 'commonplace'
   o.closePreview?.()
   closePanel()
   state.open = null

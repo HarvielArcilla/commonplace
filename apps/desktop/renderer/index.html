@@ -12,7 +12,7 @@
   <!-- commonDrive -->
   <section id="drive-view" class="view view-drive" aria-label="commonDrive">
     <header class="bar">
-      <span class="brand-mark" title="commonplace"><svg viewBox="8 8 84 84" aria-hidden="true"><defs><linearGradient id="cp-tile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7b61ff"/><stop offset="1" stop-color="#1fb6ff"/></linearGradient><linearGradient id="cp-sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".25"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><rect x="8" y="8" width="84" height="84" rx="23" fill="url(#cp-tile)"/><rect x="8" y="8" width="84" height="84" rx="23" fill="url(#cp-sheen)"/><circle cx="40" cy="50" r="18" fill="#fff" fill-opacity=".42"/><circle cx="60" cy="50" r="18" fill="#fff" fill-opacity=".42"/><path d="M50 35.03 A18 18 0 0 1 50 64.97 A18 18 0 0 1 50 35.03 Z" fill="#fff"/></svg></span>
+      <span class="brand-mark" title="commonplace" aria-hidden="true">c<i>.</i></span>
       <nav id="crumbs" class="crumbs" aria-label="Folder"></nav>
       <div class="bar-actions">
         <button type="button" class="btn btn-quiet" data-action="activity" aria-haspopup="dialog">Activity<span class="count-badge" id="activity-count" hidden></span></button>
@@ -20,14 +20,18 @@
         <button type="button" class="btn btn-primary" data-action="new" aria-haspopup="menu" aria-expanded="false">New</button>
       </div>
     </header>
-    <div class="toolbar drive-tools" role="toolbar" aria-label="View options">
-      <div class="seg" role="group" aria-label="Show">
-        <button type="button" data-filter="all" aria-label="All files"><span class="label-long">All files</span><span class="label-short">All</span></button>
-        <button type="button" data-filter="mine" aria-label="Owned by me"><span class="label-long">Owned by me</span><span class="label-short">Mine</span></button>
-        <button type="button" data-filter="shared" aria-label="Shared with me"><span class="label-long">Shared with me</span><span class="label-short">Shared</span></button>
-        <button type="button" data-filter="starred" aria-label="Starred"><span class="label-long">Starred</span><span class="label-short">★</span></button>
-        <button type="button" data-filter="trash" aria-label="Trash"><span class="label-long">Trash</span><span class="label-short">Trash</span></button>
+    <!-- The sidebar: places, pins, shared folders and drives (drive-nav.js). -->
+    <aside id="drive-nav" class="drive-nav" aria-label="Places">
+      <nav id="drive-nav-list" class="nav-list"></nav>
+      <div class="nav-foot">
+        <button type="button" class="me-button" data-action="profile" aria-label="Change your name and color">
+          <span class="swatch" id="me-swatch"></span><span id="me-name"></span>
+        </button>
+        <button type="button" class="nav-fold" id="nav-fold" aria-label="Fold the sidebar" title="Fold the sidebar">‹</button>
       </div>
+      <div class="nav-resize" id="nav-resize" role="separator" aria-orientation="vertical" aria-label="Sidebar width" tabindex="0"></div>
+    </aside>
+    <div class="toolbar drive-tools" role="toolbar" aria-label="View options">
       <select id="type-filter" class="tool-select" aria-label="File type"></select>
       <select id="sort" class="tool-select" aria-label="Sort by">
         <option value="recent">Last change</option>
@@ -47,10 +51,7 @@
     <aside id="chat-panel" class="chat-panel" aria-label="Chat" hidden></aside>
     <button type="button" class="margin-fold" data-action="fold" aria-label="Hide notes" title="Hide notes" aria-expanded="true">‹</button>
     <footer class="me">
-      <button type="button" class="me-button" data-action="profile" aria-label="Change your name and color">
-        <span class="swatch" id="me-swatch"></span><span id="me-name"></span>
-      </button>
-      <span class="me-note" id="me-note">Files sync directly between computers. Nothing is stored on a server.</span>
+      <span class="me-note" id="me-note" hidden>Files sync directly between computers. Nothing is stored on a server.</span>
       <div id="update-note" class="update-note" role="status" hidden></div>
     </footer>
   </section>
@@ -58,7 +59,8 @@
   <!-- commonDocs -->
   <section id="doc-view" class="view view-doc" hidden>
     <header class="bar">
-      <button type="button" class="btn btn-quiet" data-action="back" title="Back to commonDrive"><span class="back-arrow" aria-hidden="true">‹</span>Drive</button>
+      <button type="button" class="btn btn-quiet" data-action="back" title="Back to the Drive"><span class="back-arrow" aria-hidden="true">‹</span>Drive</button>
+      <span id="doc-app" class="doc-app"></span>
       <input id="doc-title" class="title-input" aria-label="Document title" maxlength="200" spellcheck="false">
       <div class="bar-actions">
         <div id="presence" class="presence" aria-label="People in this document"></div>

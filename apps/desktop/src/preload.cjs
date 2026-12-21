@@ -39,6 +39,8 @@ contextBridge.exposeInMainWorld('commonplace', {
   untrashFile: (docId) => ipcRenderer.invoke('drive:untrash', docId),
   emptyTrash: () => ipcRenderer.invoke('drive:emptyTrash'),
   starFile: (docId, on) => ipcRenderer.invoke('drive:star', docId, on),
+  getLayout: () => ipcRenderer.invoke('drive:layout'),
+  setLayout: (value) => ipcRenderer.invoke('drive:setLayout', value),
   copyInvite: (docId, role, options) => ipcRenderer.invoke('drive:copyInvite', docId, role, options),
   approveRequest: (docId, userId, role) => ipcRenderer.invoke('request:approve', docId, userId, role),
   declineRequest: (docId, userId) => ipcRenderer.invoke('request:decline', docId, userId),

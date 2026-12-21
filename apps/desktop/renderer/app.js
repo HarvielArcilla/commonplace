@@ -5,6 +5,7 @@ import { $, el, toast, confirmAction, cleanError } from './ui.js'
 import { state, cp } from './state.js'
 import { initDrive, renderDrive, goTo } from './drive-view.js'
 import { renderServers } from './teams-view.js'
+import { loadLayout } from './drive-nav.js'
 import { initDocView, openDocument, renderDocMargin, closeDocument } from './doc-view.js'
 import { renderStorage, renderLimits, renderNetwork, renderLocalRelay } from './settings-view.js'
 import { moveOutDialog, moveInDialog, relayStatus } from './share.js'
@@ -281,7 +282,7 @@ cp.onDriveChanged((files, me, folders, unread) => {
   if (unread != null) showActivityCount(unread)
   if ($('#profile-dialog').open && !$('#profile-computers').hidden) { renderComputers(); renderMyRelays() }
   if (state.open) renderDocMargin()
-  else renderDrive()
+  else { renderDrive(); loadLayout() } // (the sidebar may have changed on another computer)
   window.dispatchEvent(new CustomEvent('commonplace:files'))
 })
 

@@ -666,6 +666,21 @@ export class Drive extends EventEmitter {
   untrash (docId) { this._patch(docId, { trashedAt: null }) }
   star (docId, on = true) { this._patch(docId, { starred: Boolean(on) }) }
 
+  // How the Drive's sidebar is laid out (sections shown, what's pinned and in
+  // what order, its width): kept in the index, so it follows me between my
+  // computers. Plain JSON, kept small.
+  layout () {
+    const v = this.index.getMap('layout').get('sidebar')
+    return v && typeof v === 'object' ? v : null
+  }
+
+  setLayout (value) {
+    const json = JSON.stringify(value ?? null)
+    if (json.length > 16384) throw new Error('That sidebar layout is too big to keep.')
+    this.index.getMap('layout').set('sidebar', JSON.parse(json))
+    this._changed()
+  }
+
   async emptyTrash ({ olderThan = 0 } = {}) {
     const cutoff = Date.now() - olderThan
     for (const e of [...this.files.values()]) if (e.trashedAt && e.trashedAt <= cutoff) await this.remove(e.docId)

@@ -62,7 +62,13 @@ export const icons = {
   theme: i('<path d="M8 1.75a6.25 6.25 0 1 0 0 12.5c1 0 1.5-.6 1.5-1.35 0-.9-.75-1.15-.75-1.9 0-.7.55-1.25 1.3-1.25h1.45a2.75 2.75 0 0 0 2.75-2.75C14.25 4.2 11.45 1.75 8 1.75z"/><circle cx="4.75" cy="7.25" r=".8" fill="currentColor"/><circle cx="7" cy="4.5" r=".8" fill="currentColor"/><circle cx="10.25" cy="4.75" r=".8" fill="currentColor"/>'),
   transition: i('<rect x="1.75" y="3.75" width="7" height="8.5" rx="1"/><path d="M11 3.75h2.25a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H11" stroke-dasharray="1.5 1.5"/><path d="m9.75 8h3.5M11.75 6.5 13.25 8l-1.5 1.5"/>'),
   at: i('<circle cx="8" cy="8" r="2.5"/><path d="M10.5 8v1a1.75 1.75 0 0 0 3.5 0V8a6 6 0 1 0-2.4 4.8"/>'),
-  upload: i('<path d="M8 10.75v-8M4.75 6 8 2.75 11.25 6"/><path d="M2.5 10.5v3.25h11V10.5"/>')
+  upload: i('<path d="M8 10.75v-8M4.75 6 8 2.75 11.25 6"/><path d="M2.5 10.5v3.25h11V10.5"/>'),
+  clock: i('<circle cx="8" cy="8" r="6"/><path d="M8 4.75V8l2.25 1.5"/>'),
+  star: i('<path d="m8 2.25 1.7 3.6 3.9.45-2.9 2.7.8 3.85L8 10.9l-3.5 1.95.8-3.85-2.9-2.7 3.9-.45z"/>'),
+  person: i('<circle cx="8" cy="5.5" r="2.75"/><path d="M2.75 13.75c.6-2.6 2.7-4 5.25-4s4.65 1.4 5.25 4"/>'),
+  server: i('<rect x="2.25" y="2.5" width="11.5" height="4.5" rx="1"/><rect x="2.25" y="9" width="11.5" height="4.5" rx="1"/><path d="M4.75 4.75h.01M4.75 11.25h.01"/>'),
+  trash: i('<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9"/>'),
+  settings: i('<path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6"/><circle cx="10" cy="4.5" r="1.5"/><circle cx="6" cy="11.5" r="1.5"/>'),
 }
 
 // The icon for a kind of file.

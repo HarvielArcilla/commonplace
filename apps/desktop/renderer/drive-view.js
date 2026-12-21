@@ -1,23 +1,25 @@
 // commonDrive: list and icon views, personal folders, filters and sorting.
+// The sidebar of places is drive-nav.js.
 
 import { $, el, svg, ago, listNames, plural, toast, openMenu, dialog, promptText, confirmAction, cleanError } from './ui.js'
 import { icons, kindIcon } from './icons.js'
 import { newCodeFile } from './code-view.js'
 import { chatButton, closeChat, chatOpenFor } from './chat-view.js'
 import { callButton } from './calls.js'
-import { state, cp, statusNotes, renderNotes, marginMark, savePrefs, editorRole, ROLE_LABEL } from './state.js'
+import { state, cp, statusNotes, savePrefs, editorRole, ROLE_LABEL } from './state.js'
 import { shareDialog, setSyncMode, moveInDialog } from './share.js'
 import { restoreDialog } from './recovery-view.js'
 import { conflictsDialog } from './conflicts.js'
 import { teamDrives, driveOfFolder, driveCrumb, driveBar, driveEmpty, moveNote, driveSettings } from './teams-view.js'
+import { initNav, renderNav, isPinned, togglePin } from './drive-nav.js'
 
 let handlers = { openDocument: async () => {}, openJoinDialog: () => {} }
 export function initDrive (h) {
   handlers = h
+  initNav({ goTo, folderStats, openDocument: (id) => handlers.openDocument(id) })
   $('[data-action="new"]').addEventListener('click', (e) => openNewMenu(e.currentTarget))
   $('[data-action="join"]').addEventListener('click', () => handlers.openJoinDialog())
   for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => { state.prefs.mode = b.dataset.view; savePrefs(); renderDrive() })
-  for (const b of document.querySelectorAll('[data-filter]')) b.addEventListener('click', () => { state.prefs.filter = b.dataset.filter; savePrefs(); renderDrive() })
   $('#type-filter').addEventListener('change', (e) => { state.prefs.type = e.target.value; savePrefs(); renderDrive() })
   $('#sort').addEventListener('change', (e) => { state.prefs.sort = e.target.value; savePrefs(); renderDrive() })
   $('#search').addEventListener('input', (e) => { state.query = e.target.value; renderDrive() })
@@ -86,11 +88,14 @@ function folderStats (id) {
   }
 }
 
+const RECENT_MS = 30 * 864e5 // Recent: changed in the last 30 days
+
 function matchesFilters (f) {
   const { filter, type } = state.prefs
   if (filter === 'mine' && f.role !== 'owner') return false
   if (filter === 'shared' && f.role === 'owner') return false
   if (filter === 'starred' && !f.starred) return false
+  if (filter === 'recent' && !(f.lastActivityAt > Date.now() - RECENT_MS)) return false
   if (type !== 'all' && f.kind !== type) return false
   return true
 }
@@ -99,7 +104,7 @@ function visibleItems () {
   const q = state.query.trim().toLowerCase()
   const searching = q.length > 0
   // Starred files and the trash are gathered from every folder.
-  const everywhere = searching || ['starred', 'trash'].includes(state.prefs.filter)
+  const everywhere = searching || ['starred', 'trash', 'recent', 'shared', 'mine'].includes(state.prefs.filter) || state.prefs.type !== 'all'
   const inFolder = (f) => (f.folderId || null) === (state.folderId || null)
   let files = (inTrash() ? trashed() : docs()).filter((f) => (everywhere || inFolder(f)) && matchesFilters(f))
   if (searching) files = files.filter((f) => `${f.title} ${f.preview}`.toLowerCase().includes(q))
@@ -111,7 +116,8 @@ function visibleItems () {
   const by = state.prefs.sort
   const name = (a, b) => (a.title || a.name).localeCompare(b.title || b.name, undefined, { sensitivity: 'base', numeric: true })
   const ownerName = (f) => (f.role === 'owner' ? '' : (f.owner?.name || '￿'))
-  if (by === 'name') files.sort(name)
+  if (state.prefs.filter === 'recent') files.sort((a, b) => (b.lastActivityAt || 0) - (a.lastActivityAt || 0))
+  else if (by === 'name') files.sort(name)
   else if (by === 'owner') files.sort((a, b) => ownerName(a).localeCompare(ownerName(b)) || name(a, b))
   else files.sort((a, b) => (b.lastActivityAt || 0) - (a.lastActivityAt || 0))
   if (inTrash()) files.sort((a, b) => b.trashedAt - a.trashedAt)
@@ -123,6 +129,7 @@ function visibleItems () {
 
 export function renderDrive () {
   if (state.folderId && !folderById(state.folderId)) state.folderId = null
+  renderNav()
   renderCrumbs()
   renderControls()
   $('#me-name').textContent = state.me?.name || ''
@@ -156,7 +163,8 @@ export function renderDrive () {
         : state.prefs.filter === 'starred' ? ['No starred files', 'Star a file from its menu to find it here, whatever folder it’s in.']
           : state.folderId ? ['This folder is empty', 'Drag files here from another folder, or start a new document while you’re in it.']
             : teamDrives().length && state.prefs.filter === 'all' && state.prefs.type === 'all' ? ['My Drive is empty', 'Your team drives are in the menu at the top left. What you make here is yours alone until you share it.']
-            : ['Nothing matches these filters', 'Change the filters above to see more.']
+            : state.prefs.filter === 'recent' ? ['Nothing changed lately', 'Files changed in the last 30 days show here, from every folder.']
+              : ['Nothing matches these filters', 'Change the filters above to see more.']
     list.append(el('div', { class: 'empty' }, el('h2', {}, title), el('p', {}, hint)))
     return
   }
@@ -197,7 +205,10 @@ function renderCrumbs () {
   // The first crumb is the drive: My Drive, or the team drive it's in.
   const team = path[0]?.teamDrive ? path[0] : null
   if (team) path = path.slice(1)
-  const crumbs = [{ id: team?.id || null, name: team?.name || 'commonDrive', drive: true }, ...path]
+  const VIEW_NAMES = { recent: 'Recent', starred: 'Starred', shared: 'Shared with me', mine: 'Owned by me', trash: 'Trash' }
+  const app = state.prefs.type !== 'all' ? state.apps.find((a) => a.kind === state.prefs.type) : null
+  const root = app ? app.name : VIEW_NAMES[state.prefs.filter] || team?.name || 'My Drive'
+  const crumbs = [{ id: team?.id || null, name: root, drive: !app && !VIEW_NAMES[state.prefs.filter] }, ...(app || VIEW_NAMES[state.prefs.filter] ? [] : path)]
   crumbs.forEach((c, i) => {
     const last = i === crumbs.length - 1
     if (i > 0) nav.append(el('span', { class: 'crumb-sep', 'aria-hidden': 'true' }, '/'))
@@ -212,7 +223,8 @@ function renderCrumbs () {
         const more = el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `Options for folder ${c.name}`, onclick: (e) => folderMenu(e.currentTarget, folderById(c.id)) }, svg(icons.more))
         nav.append(title, more)
         if (c.shared) nav.append(el('button', { type: 'button', class: 'btn btn-quiet crumb-share', onclick: () => shareDialog(c.id) }, svg(icons.sharedFolder), el('span', {}, sharedNote(c).text)), chatButton(c), callButton(c.id, c.name))
-      } else nav.append(title, el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `Options for ${c.name}`, onclick: (e) => myDriveMenu(e.currentTarget, c.name) }, svg(icons.more)))
+      } else if (c.drive) nav.append(title, el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `Options for ${c.name}`, onclick: (e) => myDriveMenu(e.currentTarget, c.name) }, svg(icons.more)))
+      else nav.append(title) // (a view: Recent, Starred, an app...)
     } else {
       const b = el('button', { type: 'button', class: 'crumb', onclick: () => goTo(c.id) }, c.name)
       dropTarget(b, c.id)
@@ -223,7 +235,6 @@ function renderCrumbs () {
 
 function renderControls () {
   for (const b of document.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', String(b.dataset.view === state.prefs.mode))
-  for (const b of document.querySelectorAll('[data-filter]')) b.setAttribute('aria-pressed', String(b.dataset.filter === state.prefs.filter))
   const type = $('#type-filter')
   if (type.options.length !== state.apps.length + 1) {
     type.replaceChildren(el('option', { value: 'all' }, 'All types'), ...state.apps.map((a) => el('option', { value: a.kind }, a.name)))
@@ -249,29 +260,73 @@ function emptyState () {
       el('button', { type: 'button', class: 'link-button', onclick: restoreDialog }, 'restore from a backup'), '.'))
 }
 
+// ---- status, at a glance -------------------------------------------------------
+//
+// What the margin used to say in sentences, as a few small marks; the
+// sentences are in the tooltip, and anything that needs doing (a warning,
+// a download waiting) opens them, with their actions, as a menu.
+//   people here now: their initials in their colours
+//   a warning, or something to do: a small ! in amber
+//   open comments: a speech bubble and how many
+// Otherwise nothing: how it's syncing is in the tooltip (on the whole row).
+
+function statusCell (f, { cls = 'row-status' } = {}) {
+  const notes = statusNotes(f)
+  const title = notes.map((n) => n.text).join('\n')
+  const parts = []
+  const needs = notes.filter((n) => n.cls === 'warn' || n.action)
+  if (needs.length) {
+    parts.push(el('button', {
+      type: 'button',
+      class: `status-mark status-warn${needs.some((n) => n.cls === 'warn') ? '' : ' status-do'}`,
+      'aria-label': needs.map((n) => n.text).join('. '),
+      title,
+      onclick: (e) => { e.stopPropagation(); statusMenu(e.currentTarget, notes) }
+    }, '!'))
+  }
+  const here = (f.sync?.here || []).filter((p) => p.userId !== state.me?.userId)
+  if (here.length) parts.push(people(here))
+  const comments = f.review?.comments || 0
+  if (comments) parts.push(el('span', { class: 'status-mark status-comments', 'aria-label': plural(comments, 'open comment') }, svg(icons.comment), String(comments)))
+  return el('div', { class: cls, title }, ...parts)
+}
+
+function people (list) {
+  return el('span', { class: 'status-people', 'aria-label': `${listNames(list)} ${list.length === 1 ? 'is' : 'are'} here` },
+    ...list.slice(0, 3).map((p) => el('span', { class: 'status-person', style: `--c: ${p.color || 'var(--mark)'}` }, (p.name || '?').trim().charAt(0).toUpperCase())),
+    list.length > 3 ? el('span', { class: 'status-more' }, `+${list.length - 3}`) : null)
+}
+
+function statusMenu (anchor, notes) {
+  openMenu(anchor, notes.map((n) => n.action
+    ? { label: n.action.label, hint: n.text, onSelect: () => n.action.run() }
+    : { heading: n.text }), { label: 'About this file' })
+}
+
+// A file's kind, as its icon in the app's colour.
+const kindMark = (kind) => { const s = svg(kindIcon(kind)); s.classList.add(`kind-${kind}`); return s }
+
 // ---- list view ----------------------------------------------------------------
 
 function renderList (list, files, folders, searching) {
   list.append(el('div', { class: 'ledger-head', 'aria-hidden': 'true' },
-    el('span'), el('span', {}, 'Name'), el('span', {}, 'Owner'), el('span', {}, 'Last change'), el('span')))
+    el('span', {}, 'Name'), el('span'), el('span', {}, 'Owner'), el('span', {}, 'Last change'), el('span')))
 
   for (const f of folders) {
     const stats = folderStats(f.id)
+    const where = searching && f.parentId ? folderPath(f.parentId).map((p) => p.name).join(' / ') : null
     const row = el('div', {
       class: 'row row-folder',
       role: 'button',
       tabindex: '0',
+      title: [stats.items ? plural(stats.items, 'item') : 'Empty', f.shared ? sharedNote(f).text : null].filter(Boolean).join('\n'),
       'aria-label': `Folder ${f.name}, ${plural(stats.items, 'item')}`,
       onclick: (e) => { if (!e.target.closest('.row-menu')) goTo(f.id) },
       onkeydown: (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === row) { e.preventDefault(); goTo(f.id) } }
     },
-    (() => {
-      const notes = [{ text: stats.items ? plural(stats.items, 'item') : 'Empty' }, sharedNote(f), stats.live ? { text: `${stats.live} live now`, cls: 'live', dot: true } : null].filter(Boolean)
-      return el('div', { class: 'row-margin' }, ...renderNotes(notes), marginMark(notes))
-    })(),
     el('div', { class: 'row-main' },
-      el('p', { class: 'row-title' }, svg(folderIcon(f)), el('span', {}, f.name)),
-      searching && f.parentId ? el('p', { class: 'row-preview' }, `In ${folderPath(f.parentId).map((p) => p.name).join(' / ')}`) : null),
+      el('p', { class: 'row-title' }, svg(folderIcon(f)), el('span', {}, f.name), el('span', { class: 'row-count' }, String(stats.items || '')), where ? el('span', { class: 'row-where' }, `in ${where}`) : null)),
+    el('div', { class: 'row-status' }, stats.live ? el('span', { class: 'status-mark status-live', title: `${stats.live} live now` }) : null),
     el('div', { class: 'row-owner' }, f.shared && f.role !== 'owner' ? f.owner?.name || 'Someone' : 'You'),
     el('div', { class: 'row-time' }, ago(stats.lastActivityAt || f.createdAt)),
     el('div', { class: 'row-menu' },
@@ -284,23 +339,23 @@ function renderList (list, files, folders, searching) {
   for (const f of files) {
     const openable = f.supported && !f.waitingForPeer
     const ownerName = f.role === 'owner' ? 'You' : (f.owner?.name || '—')
-    const where = searching && f.folderId ? `In ${folderPath(f.folderId).map((p) => p.name).join(' / ')}` : null
+    const where = searching && f.folderId ? folderPath(f.folderId).map((p) => p.name).join(' / ') : null
     const row = el('div', {
-      class: 'row',
+      class: `row${f.trashedAt ? ' row-trashed' : ''}`,
       role: 'button',
       tabindex: '0',
       'aria-disabled': openable ? null : 'true',
+      title: statusNotes(f).map((n) => n.text).join('\n'),
       'aria-label': `${f.title}, ${f.appName || 'file'}. ${statusNotes(f).map((n) => n.text).join('. ')}`,
-      onclick: (e) => { if (!e.target.closest('.row-menu') && openable) handlers.openDocument(f.docId) },
+      onclick: (e) => { if (!e.target.closest('.row-menu, .status-warn') && openable) handlers.openDocument(f.docId) },
       onkeydown: (e) => { if ((e.key === 'Enter' || e.key === ' ') && openable && e.target === row) { e.preventDefault(); handlers.openDocument(f.docId) } }
     },
-    el('div', { class: 'row-margin' }, ...renderNotes(statusNotes(f)), marginMark(statusNotes(f))),
     el('div', { class: 'row-main' },
-      el('p', { class: 'row-title' }, svg(kindIcon(f.kind)), el('span', {}, f.title || 'Untitled'), star(f)),
-      el('p', { class: 'row-preview' }, f.trashedAt ? `Moved to the trash ${ago(f.trashedAt)}` : where || f.preview || (f.appName ? `Empty ${f.appName.toLowerCase()}` : ''))),
+      el('p', { class: 'row-title' }, kindMark(f.kind), el('span', {}, f.title || 'Untitled'), star(f), where ? el('span', { class: 'row-where' }, `in ${where}`) : null)),
+    statusCell(f),
     el('div', { class: 'row-owner' }, ownerName),
-    el('div', { class: 'row-time', title: f.lastChangedBy ? `Changed by ${f.lastChangedBy}` : null },
-      ago(f.lastChangeAt || f.addedAt), f.lastChangedBy ? el('span', { class: 'row-by' }, f.lastChangedBy) : null),
+    el('div', { class: 'row-time', title: f.trashedAt ? `Moved to the trash ${ago(f.trashedAt)}` : f.lastChangedBy ? `Changed by ${f.lastChangedBy}` : null },
+      ago(f.trashedAt || f.lastChangeAt || f.addedAt)),
     el('div', { class: 'row-menu' },
       el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `Options for ${f.title}`, onclick: (e) => fileMenu(e.currentTarget, f) }, svg(icons.more))))
     draggable(row, { kind: 'file', id: f.docId })
@@ -310,18 +365,14 @@ function renderList (list, files, folders, searching) {
 
 // ---- icon view ------------------------------------------------------------------
 
+// Each file a card: its picture, then its name and a line of detail, all
+// inside the card.
 function renderGrid (list, files, folders, searching) {
-  const live = files.filter((f) => (f.sync.here || []).length).length
-  const waiting = files.filter((f) => f.waitingForPeer).length
-  const unsynced = files.filter((f) => f.sync.pending > 0 && f.sync.lastSyncedAt).length
-  const summary = [
-    { text: [folders.length ? plural(folders.length, 'folder') : null, plural(files.length, 'file')].filter(Boolean).join(', ') },
-    live ? { text: `Someone is in ${live === 1 ? '1 file' : `${live} files`} now`, cls: 'live', dot: true } : null,
-    waiting ? { text: `${waiting} waiting for a peer`, cls: 'warn' } : null,
-    unsynced ? { text: `${plural(unsynced, 'file')} with edits only on this computer`, cls: 'warn' } : null
-  ].filter(Boolean)
-  const grid = el('div', { class: 'tiles', role: 'list' })
-  list.append(el('div', { class: 'grid-wrap' }, el('aside', { class: 'grid-margin' }, ...renderNotes(summary), marginMark(summary)), grid))
+  // Folders first, as a short row of their own; then the files.
+  const folderGrid = el('div', { class: 'tiles tiles-folders', role: 'list', 'aria-label': 'Folders' })
+  const grid = el('div', { class: 'tiles', role: 'list', 'aria-label': 'Files' })
+  if (folders.length) list.append(folderGrid)
+  list.append(grid)
 
   for (const f of folders) {
     const stats = folderStats(f.id)
@@ -333,33 +384,33 @@ function renderGrid (list, files, folders, searching) {
       onclick: (e) => { if (!e.target.closest('.tile-menu')) goTo(f.id) },
       onkeydown: (e) => { if (e.key === 'Enter' && e.target === tile) goTo(f.id) }
     },
-    el('div', { class: `thumb thumb-folder${f.shared ? ' shared' : ''}`, 'aria-hidden': 'true' }, el('span', { class: 'thumb-count' }, stats.items ? plural(stats.items, 'item') : 'Empty')),
     el('div', { class: 'tile-meta' },
-      el('p', { class: 'tile-title' }, f.shared ? svg(icons.sharedFolder) : null, el('span', {}, f.name)),
-      el('button', { type: 'button', class: 'btn btn-quiet btn-icon tile-menu', 'aria-label': `Options for folder ${f.name}`, onclick: (e) => folderMenu(e.currentTarget, f) }, svg(icons.more))),
-    stats.live ? el('span', { class: 'note live tile-note' }, `${stats.live} live now`) : f.shared ? el('span', { class: 'note tile-note' }, sharedNote(f).text) : null)
+      el('p', { class: 'tile-title' }, svg(folderIcon(f)), el('span', {}, f.name)),
+      el('p', { class: 'tile-detail' }, el('span', {}, stats.items ? plural(stats.items, 'item') : 'Empty'), f.shared ? el('span', {}, sharedNote(f).text) : null,
+        stats.live ? el('span', { class: 'status-mark status-live', title: `${stats.live} live now` }) : null)),
+    el('button', { type: 'button', class: 'btn btn-quiet btn-icon tile-menu', 'aria-label': `Options for folder ${f.name}`, onclick: (e) => folderMenu(e.currentTarget, f) }, svg(icons.more)))
     draggable(tile, { kind: 'folder', id: f.id })
     dropTarget(tile, f.id)
-    grid.append(tile)
+    folderGrid.append(tile)
   }
 
   for (const f of files) {
     const openable = f.supported && !f.waitingForPeer
-    const first = statusNotes(f)[0]
     const tile = el('div', {
       class: `tile${openable ? '' : ' tile-disabled'}`,
       role: 'listitem',
       tabindex: '0',
       'aria-label': `${f.title}, ${f.appName || 'file'}. ${statusNotes(f).map((n) => n.text).join('. ')}`,
-      onclick: (e) => { if (!e.target.closest('.tile-menu') && openable) handlers.openDocument(f.docId) },
+      onclick: (e) => { if (!e.target.closest('.tile-menu, .status-warn') && openable) handlers.openDocument(f.docId) },
       onkeydown: (e) => { if (e.key === 'Enter' && openable && e.target === tile) handlers.openDocument(f.docId) }
     },
     thumbnail(f),
     el('div', { class: 'tile-meta' },
-      el('p', { class: 'tile-title' }, svg(kindIcon(f.kind)), el('span', {}, f.title || 'Untitled'), star(f)),
-      el('button', { type: 'button', class: 'btn btn-quiet btn-icon tile-menu', 'aria-label': `Options for ${f.title}`, onclick: (e) => fileMenu(e.currentTarget, f) }, svg(icons.more))),
-    first ? el('span', { class: `note tile-note ${first.cls || ''}` }, first.text, first.dot ? el('span', { class: 'dot', 'aria-hidden': 'true' }) : null) : null,
-    searching && f.folderId ? el('span', { class: 'tile-where' }, `In ${folderById(f.folderId)?.name}`) : null)
+      el('p', { class: 'tile-title' }, kindMark(f.kind), el('span', {}, f.title || 'Untitled'), star(f)),
+      el('div', { class: 'tile-detail' },
+        el('span', { class: 'tile-when' }, searching && f.folderId ? `in ${folderById(f.folderId)?.name}` : ago(f.trashedAt || f.lastChangeAt || f.addedAt)),
+        statusCell(f, { cls: 'tile-status' }))),
+    el('button', { type: 'button', class: 'btn btn-quiet btn-icon tile-menu', 'aria-label': `Options for ${f.title}`, onclick: (e) => fileMenu(e.currentTarget, f) }, svg(icons.more)))
     draggable(tile, { kind: 'file', id: f.docId })
     grid.append(tile)
   }
@@ -574,6 +625,7 @@ function folderMenu (anchor, f) {
     { label: 'Share…', icon: icons.share, onSelect: () => shareFolder(f) },
     { label: 'Rename…', onSelect: async () => { const name = await promptText({ title: 'Rename folder', label: 'Name', value: f.name, confirm: 'Rename' }); if (name) cp.renameFolder(f.id, name) } },
     { label: 'Move to…', onSelect: () => moveDialog({ kind: 'folder', id: f.id, name: f.name, current: f.parentId }) },
+    pinEntry('folder', f.id),
     { sep: true },
     {
       label: 'Delete folder…',
@@ -636,9 +688,12 @@ async function myDriveMenu (anchor, name) {
   openMenu(anchor, openItems(null, { allowed: true, at: mine?.root || null, pending: mine?.pending?.count || 0, deletions: mine?.pending?.deletions || 0 }), { label: name })
 }
 
+const pinEntry = (type, id) => ({ label: isPinned(type, id) ? 'Remove from the sidebar' : 'Pin to the sidebar', onSelect: () => togglePin(type, id) })
+
 function sharedFolderMenu (anchor, f) {
   openMenu(anchor, [
     { label: 'Open', onSelect: () => goTo(f.id) },
+    pinEntry('folder', f.id),
     { label: 'Share…', icon: icons.share, onSelect: () => shareDialog(f.id) },
     canChange(f) ? { label: 'Rename…', onSelect: async () => { const name = await promptText({ title: 'Rename shared folder', label: 'Name', value: f.name, confirm: 'Rename', body: 'Everyone in the folder sees the new name.' }); if (name) cp.renameFolder(f.id, name) } } : null,
     { label: 'Move to…', onSelect: () => moveDialog({ kind: 'folder', id: f.id, name: f.name, current: f.parentId }) },
@@ -750,6 +805,7 @@ function fileMenu (anchor, f) {
     { label: 'Make a copy', disabled: !openable || f.kind === 'file', onSelect: () => copyFile(f) },
     { label: 'Save as template…', disabled: !openable || f.kind === 'file', onSelect: () => saveTemplate(f) },
     { label: f.starred ? 'Remove star' : 'Add star', onSelect: () => cp.starFile(f.docId, !f.starred) },
+    pinEntry('file', f.docId),
     { label: 'Details', onSelect: () => detailsDialog(f) },
     { sep: true },
     { label: 'Move to the trash', danger: true, onSelect: () => trashFile(f) }
