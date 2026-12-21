@@ -18,10 +18,13 @@ export function bookNotes (o) {
   const canShare = () => can(file(), 'comment')
   const mineOnly = () => n.private || !canShare()
 
-  const show = () => n.book?.setMarks([
-    ...n.shared.map((t) => ({ id: `t:${t.id}`, cfi: t.anchor.cfi, color: t.anchor.color, style: t.anchor.style })),
-    ...n.mine.map((m) => ({ id: `n:${m.id}`, cfi: m.anchor.cfi, color: m.color, style: m.style, mine: true }))
-  ])
+  const show = () => {
+    o.refreshMargin?.()
+    n.book?.setMarks([
+      ...n.shared.map((t) => ({ id: `t:${t.id}`, cfi: t.anchor.cfi, color: t.anchor.color, style: t.anchor.style })),
+      ...n.mine.map((m) => ({ id: `n:${m.id}`, cfi: m.anchor.cfi, color: m.color, style: m.style, mine: true }))
+    ])
+  }
   const loadMine = async () => {
     try { n.mine = (await cp.myNotes(o.docId)).filter((m) => m.anchor?.kind === 'epub' && m.anchor.cfi) } catch { n.mine = [] }
     show()
@@ -135,6 +138,13 @@ export function bookNotes (o) {
     all () {
       const shared = readThreads(o.ydoc).filter((t) => t.anchor?.kind === 'epub' && t.anchor.cfi)
       return { shared, mine: n.mine }
+    },
+    // A highlight, to go to: it's shown, and its note or comment opened.
+    go (id) {
+      const t = id.startsWith('t:') ? n.shared.find((x) => x.id === id.slice(2)) : null
+      const m = id.startsWith('n:') ? n.mine.find((x) => x.id === id.slice(2)) : null
+      const cfi = (t || m)?.anchor.cfi
+      if (cfi) n.book?.reveal(cfi)
     },
     comments: {
       current () {

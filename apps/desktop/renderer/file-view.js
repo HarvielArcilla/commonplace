@@ -32,10 +32,16 @@ export function mountFile (o) {
   return {
     focus: () => v.root.querySelector('button')?.focus({ preventScroll: true }),
     setEditable (writable) { v.writable = writable; draw() },
-    margin: false, // (the viewer uses the width)
+    // PDFs and books have a way around them (pages, contents, highlights);
+    // everything else uses the width.
+    get margin () { return v.previewKind === 'pdf' || v.previewKind === 'book' ? { element: fileMargin(v) } : false },
     notes () {
       const st = file(v)?.upload
-      return st && st.size != null ? [{ text: `${formatBytes(st.size)}${st.versions > 1 ? ` · ${st.versions} versions` : ''}` }] : []
+      const out = []
+      if (v.previewKind === 'pdf' && v.pdfState?.pages) out.push({ text: `${v.pdfState.pages} page${v.pdfState.pages === 1 ? '' : 's'}` })
+      if (v.previewKind === 'book' && v.bookState?.percent != null) out.push({ text: `${Math.round(v.bookState.percent * 100)}% read` })
+      if (st && st.size != null) out.push({ text: `${formatBytes(st.size)}${st.versions > 1 ? ` · ${st.versions} versions` : ''}` })
+      return out
     },
     preview () { return { title: '', close () {} } },
     async exportPayload () { return { payload: {} } },
@@ -164,12 +170,14 @@ const PREVIEWS = {
       src: p.src,
       onState: (s) => {
         const first = !v.pdfState?.pages && s.pages
+        const turned = v.pdfState?.page !== s.page
         v.pdfState = s
+        if (turned) markPage(v)
         const at = v.root.querySelector('.pdf-at')
         if (at) at.textContent = `${s.page} of ${s.pages}`
         const zoom = v.root.querySelector('.pdf-zoom-level')
         if (zoom && s.zoom) zoom.textContent = `${Math.round(s.zoom * 72 / 96 * 100)}%`
-        if (first) render(v)
+        if (first) { render(v); v.o.refreshMargin() }
       },
       onError: () => holder.replaceChildren(el('p', { class: 'file-note' }, 'This PDF couldn’t be shown. Open it in another app, or save a copy.')),
       onMarkClick: (id, e) => v.notes.click(id, e)
@@ -197,6 +205,7 @@ const PREVIEWS = {
           const at = v.root.querySelector('.book-at')
           if (at) at.textContent = [s.chapter, s.percent != null ? `${Math.round(s.percent * 100)}%` : ''].filter(Boolean).join(' · ')
           last = { cfi: s.cfi, progress: s.percent }
+          if (s.chapter !== v.shownChapter) { v.shownChapter = s.chapter; v.o.refreshMargin() }
           clearTimeout(saveTimer)
           saveTimer = setTimeout(saveNow, 800)
         },
@@ -207,6 +216,7 @@ const PREVIEWS = {
       v.bookNotes.attach(v.book)
       v.sig = null
       render(v)
+      v.o.refreshMargin()
     }
     start()
     return holder
@@ -255,7 +265,9 @@ function stageNode (v, st, f) {
       v.previewKind = p.kind
       v.previewEl = el('div', { class: 'file-stage' }, PREVIEWS[p.kind](v, p, st))
       v.sig = null
+      v.nav = null
       render(v)
+      v.o.refreshMargin()
     }).catch(() => {})
   }
   return v.previewEl && st.ready ? v.previewEl : holder
@@ -268,4 +280,89 @@ async function run (fn, after = () => {}) {
 async function removeCopy (v, st) {
   const ok = await confirmAction({ title: 'Remove this computer’s copy?', body: `It frees ${formatBytes(st.size)}. The file stays in your Drive and you can download it again from anyone who has it.`, confirm: 'Remove copy', danger: false })
   if (ok) run(() => cp.removeDownloadedCopy(v.o.docId))
+}
+
+// ---- the margin: pages or contents, then highlights ------------------------------
+
+function fileMargin (v) {
+  if (!v.nav) {
+    v.nav = { root: el('nav', { class: 'file-nav', 'aria-label': v.previewKind === 'pdf' ? 'Pages and highlights' : 'Contents and highlights' }), top: el('section', { class: 'nav-group' }), marks: el('section', { class: 'nav-group' }), sig: '' }
+    v.nav.root.append(v.nav.top, v.nav.marks)
+  }
+  if (v.previewKind === 'pdf') drawPages(v)
+  else drawContents(v)
+  drawHighlights(v)
+  return v.nav.root
+}
+
+// Each page, small; drawn as it scrolls into view.
+function drawPages (v) {
+  const n = v.pdfState?.pages || 0
+  const nav = v.nav
+  if (nav.pages === n && nav.viewer === v.viewer) return
+  nav.pages = n
+  nav.viewer = v.viewer
+  nav.io?.disconnect()
+  if (!n) { nav.top.replaceChildren(el('p', { class: 'nav-empty' }, 'Opening…')); return }
+  const viewer = v.viewer
+  nav.io = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue
+      const b = e.target
+      nav.io.unobserve(b)
+      viewer.thumb(Number(b.dataset.page), 160).then((src) => { if (src) b.querySelector('.page-thumb-img').replaceChildren(el('img', { src, alt: '' })) }).catch(() => {})
+    }
+  }, { rootMargin: '400px 0px' })
+  const buttons = Array.from({ length: n }, (_, i) => el('button', {
+    type: 'button',
+    class: 'page-thumb',
+    'data-page': String(i + 1),
+    'aria-label': `Page ${i + 1}`,
+    onclick: () => viewer.goTo(i + 1)
+  }, el('span', { class: 'page-thumb-img' }), el('span', { class: 'page-thumb-n' }, String(i + 1))))
+  nav.top.replaceChildren(el('div', { class: 'page-thumbs' }, ...buttons))
+  for (const b of buttons) nav.io.observe(b)
+  markPage(v)
+}
+
+function markPage (v) {
+  const at = v.pdfState?.page
+  for (const b of v.nav?.top.querySelectorAll('.page-thumb') || []) {
+    const on = Number(b.dataset.page) === at
+    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current')
+  }
+}
+
+function drawContents (v) {
+  const toc = v.book?.toc || []
+  const chapter = v.bookState?.chapter
+  const sig = JSON.stringify([toc.length, chapter])
+  if (v.nav.tocSig === sig) return
+  v.nav.tocSig = sig
+  v.nav.top.replaceChildren(
+    el('p', { class: 'margin-heading' }, 'Contents'),
+    toc.length
+      ? el('ol', { class: 'outline' }, ...toc.slice(0, 400).map((t) => el('li', { class: `outline-item level-${Math.min(2, t.depth || 0)}`, 'aria-current': t.label === chapter ? 'location' : null },
+        el('button', { type: 'button', title: t.label || 'Untitled', onclick: () => v.book.goTo(t.href) }, t.label || 'Untitled'))))
+      : el('p', { class: 'nav-empty' }, v.book ? 'This book has no contents list.' : 'Opening…'))
+}
+
+function drawHighlights (v) {
+  const notes = v.previewKind === 'pdf' ? v.notes : v.bookNotes
+  const { shared, mine } = notes.all()
+  const rows = [
+    ...shared.map((t) => ({ id: `t:${t.id}`, quote: t.quote, where: t.anchor.page ?? t.anchor.chapter, mine: false, order: t.anchor.page })),
+    ...mine.map((m) => ({ id: `n:${m.id}`, quote: m.quote, where: m.anchor.page ?? m.anchor.chapter, mine: true, order: m.anchor.page }))
+  ]
+  if (v.previewKind === 'pdf') rows.sort((a, b) => a.order - b.order)
+  const sig = JSON.stringify(rows)
+  if (v.nav.marksSig === sig) return
+  v.nav.marksSig = sig
+  v.nav.marks.replaceChildren(
+    el('p', { class: 'margin-heading' }, 'Highlights'),
+    rows.length
+      ? el('ul', {}, ...rows.map((r) => el('li', {}, el('button', { type: 'button', class: 'nav-row mark-row', title: r.mine ? 'Just for you' : 'Everyone with the file sees this', onclick: () => notes.go(r.id) },
+        el('span', { class: 'mark-quote' }, r.quote ? `“${r.quote}”` : 'Highlight'),
+        el('span', { class: 'nav-row-when' }, [v.previewKind === 'pdf' && r.where ? `Page ${r.where}` : r.where, r.mine ? 'just you' : null].filter(Boolean).join(', '))))))
+      : el('p', { class: 'nav-empty' }, 'Select text to highlight it. Highlights show here.'))
 }

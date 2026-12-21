@@ -18,6 +18,7 @@ export function pdfNotes (o) {
   const canShare = () => can(file(), 'comment')
 
   const show = () => {
+    o.refreshMargin?.()
     n.viewer?.setMarks([
       ...n.shared.map((t) => ({ id: `t:${t.id}`, page: t.anchor.page, start: t.anchor.start, end: t.anchor.end, color: t.anchor.color, active: t.id === n.active })),
       ...n.mine.map((m) => ({ id: `n:${m.id}`, page: m.anchor.page, start: m.anchor.start, end: m.anchor.end, color: m.color, mine: true }))
@@ -137,6 +138,13 @@ export function pdfNotes (o) {
     },
     // Everything highlighted, for saving out: shared threads and my notes.
     all: () => ({ shared: n.shared, mine: n.mine }),
+    // A highlight, to go to.
+    go (id) {
+      const t = id.startsWith('t:') ? n.shared.find((x) => x.id === id.slice(2)) : null
+      const m = id.startsWith('n:') ? n.mine.find((x) => x.id === id.slice(2)) : null
+      const a = (t || m)?.anchor
+      if (a) n.viewer?.reveal(a)
+    },
     // For the comments panel (comments-view.js).
     comments: {
       current () {

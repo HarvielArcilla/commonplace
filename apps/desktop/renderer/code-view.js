@@ -16,7 +16,7 @@ export function mountCode (o) {
   v.tree = el('nav', { class: 'code-tree', 'aria-label': 'Files in this folder' })
   v.host = el('div', { class: 'code-editor' })
   v.bar = el('footer', { class: 'code-status' })
-  v.root = el('div', { class: 'code-app' }, v.tree, el('div', { class: 'code-main' }, v.host, v.bar))
+  v.root = el('div', { class: 'code-app' }, el('div', { class: 'code-main' }, v.host, v.bar))
   $('#desk').replaceChildren(v.root)
   setToolbar([])
 
@@ -42,6 +42,7 @@ export function mountCode (o) {
 
   return {
     focus: () => v.editor.focus(),
+    margin: { element: v.tree }, // (the folder's files are its navigator)
     setEditable (writable) { v.writable = writable; v.editor.setReadOnly(!writable); drawStatus(v, name()); drawTree(v) },
     notes: () => [],
     preview (update) {

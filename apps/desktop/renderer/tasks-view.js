@@ -43,12 +43,14 @@ export function mountTasks (o) {
     writable: true,
     layout: loadLayout(),
     hideDone: false,
+    only: { epic: null, person: null }, // what the margin narrows the tasks to
     open: null, // card id in the panel
     undo: new Y.UndoManager([o.ydoc.getArray(LISTS), o.ydoc.getMap(LIST_DATA), o.ydoc.getMap(CARDS), o.ydoc.getMap(SPRINTS), o.ydoc.getMap(LINKS)], { trackedOrigins: new Set([null]) })
   }
   v.main = el('div', { class: 'tasks-main' })
   v.panel = el('aside', { class: 'card-panel', hidden: true, 'aria-label': 'Task' })
   v.root = el('div', { class: 'tasks-app' }, v.main, v.panel)
+  v.margin = el('nav', { class: 'tasks-nav', 'aria-label': 'Sprints, epics and people' })
   $('#desk').replaceChildren(v.root)
 
   let frame = 0
@@ -82,6 +84,7 @@ export function mountTasks (o) {
 
   return {
     focus: () => {},
+    margin: { element: v.margin },
     setEditable (writable) { if (writable !== v.writable) { v.writable = writable; render(v) } },
     notes () {
       const { total, done } = counts(v.ydoc)
@@ -127,6 +130,60 @@ function peersOn (v) {
   return out
 }
 
+// ---- the margin: sprints, epics and people ----------------------------------------
+
+// Whether a card is among those the margin narrowed to.
+const picked = (v, c) => (!v.only.epic || c.epic === v.only.epic || c.id === v.only.epic) &&
+  (!v.only.person || (v.only.person === 'nobody' ? !c.assignee : c.assignee === v.only.person))
+
+function drawMargin (v) {
+  const ydoc = v.ydoc
+  const pick = (key, value) => { v.only[key] = v.only[key] === value ? null : value; render(v) }
+  const bar = (done, total) => el('span', { class: 'epic-bar', style: `--done:${total ? done / total : 0}`, 'aria-hidden': 'true' })
+  const row = (label, count, { on, run, title, extra } = {}) => el('li', {},
+    el('button', { type: 'button', class: 'nav-row', 'aria-pressed': on ? 'true' : null, title: title || label, onclick: run },
+      el('span', { class: 'nav-row-label' }, label), count != null ? el('span', { class: 'nav-row-count' }, count) : null, extra || null))
+  const group = (title, items, empty) => el('section', { class: 'nav-group' },
+    el('p', { class: 'margin-heading' }, title),
+    items.length ? el('ul', {}, ...items) : el('p', { class: 'nav-empty' }, empty))
+
+  const sprints = readSprints(ydoc).filter((s) => s.state !== 'closed')
+  const toSprint = (id) => {
+    v.layout = 'backlog'
+    try { localStorage.setItem(VIEW_KEY, 'backlog') } catch {}
+    render(v)
+    v.main.querySelector(id ? `[data-sprint="${id}"]` : '.backlog-main > :last-child')?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }
+  const sprintRows = sprints.map((s) => {
+    const t = sprintTotals(ydoc, s.id)
+    return row(s.name, `${t.done}/${t.cards}`, { run: () => toSprint(s.id), title: `${s.name}${s.state === 'active' ? ' (going now)' : ''}`, extra: s.state === 'active' ? el('span', { class: 'sprint-now' }, 'now') : null })
+  })
+  const backlogCount = sprintCards(ydoc, null).length
+  if (sprints.length) sprintRows.push(row('Backlog', String(backlogCount), { run: () => toSprint(null) }))
+
+  const epicRows = epics(ydoc).map((e) => {
+    const p = epicProgress(ydoc, e.id)
+    return row(e.title || 'Untitled epic', `${p.done}/${p.total}`, { on: v.only.epic === e.id, run: () => pick('epic', e.id), title: `Show only “${e.title || 'Untitled epic'}”`, extra: bar(p.done, p.total) })
+  })
+
+  const names = memberNames(v)
+  const assigned = {}
+  for (const c of allCardsOf(v)) if (c.type !== 'epic' && !isFinished(ydoc, c)) assigned[c.assignee || 'nobody'] = (assigned[c.assignee || 'nobody'] || 0) + 1
+  const people = Object.entries(names).sort(([a], [b]) => (a === state.me.userId ? -1 : b === state.me.userId ? 1 : 0))
+  const peopleRows = people.map(([id, name]) => row(id === state.me.userId ? `${name} (you)` : name, String(assigned[id] || 0), { on: v.only.person === id, run: () => pick('person', id), title: `Show only what ${id === state.me.userId ? 'you have' : `${name} has`}` }))
+  if (assigned.nobody) peopleRows.push(row('Nobody yet', String(assigned.nobody), { on: v.only.person === 'nobody', run: () => pick('person', 'nobody'), title: 'Show only unassigned tasks' }))
+
+  const narrowed = v.only.epic || v.only.person
+  v.margin.replaceChildren(...[
+    narrowed ? el('div', { class: 'nav-clear' },
+      el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { v.only = { epic: null, person: null }; render(v) } }, 'Show every task'),
+      v.only.epic && readCard(ydoc, v.only.epic) ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => openCard(v, v.only.epic) }, 'Open the epic') : null) : null,
+    sprints.length ? group('Sprints', sprintRows) : null,
+    group('Epics', epicRows, 'Epics group tasks toward something bigger. Make one by choosing Epic as a task’s type.'),
+    group('People', peopleRows)
+  ].filter(Boolean))
+}
+
 // ---- drawing ---------------------------------------------------------------------
 
 function render (v) {
@@ -139,6 +196,7 @@ function render (v) {
   if (v.main.firstChild) v.main.firstChild.scrollLeft = scroll
   v.main.scrollTop = top
   drawPanel(v)
+  drawMargin(v)
   syncToolbar(v)
   badges(v.main, '.task-card[data-card]', 'data-card', v.commentCounts)
 }
@@ -148,7 +206,7 @@ function board (v) {
   const lists = readLists(v.ydoc)
   // With a sprint going, the board is that sprint's; epics live in the backlog.
   const sprint = activeSprint(v.ydoc)
-  const shown = (c) => (!v.hideDone || !c.done) && (!sprint || c.sprint === sprint.id) && c.type !== 'epic'
+  const shown = (c) => (!v.hideDone || !c.done) && (!sprint || c.sprint === sprint.id) && c.type !== 'epic' && picked(v, c)
   const boardEl = el('div', { class: 'board' },
     ...lists.map((l) => {
       const cards = cardsIn(v.ydoc, l.id).filter(shown)
@@ -246,7 +304,7 @@ function checklist (v) {
   const peers = peersOn(v)
   return el('div', { class: 'checklist' }, ...readLists(v.ydoc).map((l) => el('section', { class: 'check-group' },
     el('h2', { class: 'list-name' }, l.name || 'Untitled list', el('span', { class: 'list-count' }, String(cardsIn(v.ydoc, l.id).length))),
-    ...cardsIn(v.ydoc, l.id).filter((c) => !v.hideDone || !c.done).map((c) => cardNode(v, c, peers.get(c.id))),
+    ...cardsIn(v.ydoc, l.id).filter((c) => (!v.hideDone || !c.done) && picked(v, c)).map((c) => cardNode(v, c, peers.get(c.id))),
     v.writable ? el('button', { type: 'button', class: 'add-card', onclick: (e) => newCardInline(v, l.id, e.currentTarget) }, '+ Add a task') : null)))
 }
 
@@ -354,10 +412,10 @@ function backlog (v) {
   const closed = readSprints(v.ydoc).filter((s) => s.state === 'closed')
   const section = (sprint) => {
     const id = sprint?.id || null
-    const cards = sprintCards(v.ydoc, id).filter((c) => !v.hideDone || !isFinished(v.ydoc, c))
+    const cards = sprintCards(v.ydoc, id).filter((c) => (!v.hideDone || !isFinished(v.ydoc, c)) && picked(v, c))
     const t = sprintTotals(v.ydoc, id)
     const head = sprint
-      ? el('header', { class: 'sprint-head' },
+      ? el('header', { class: 'sprint-head', 'data-sprint': sprint.id },
         el('h2', {}, sprint.name, sprint.state === 'active' ? el('span', { class: 'sprint-now' }, 'now') : null),
         el('span', { class: 'sprint-dates' }, sprint.start || sprint.end ? `${sprint.start ? dateLabel(sprint.start) : '…'} – ${sprint.end ? dateLabel(sprint.end) : '…'}` : 'No dates yet'),
         el('span', { class: 'list-count' }, `${t.cards} issue${t.cards === 1 ? '' : 's'}${t.points ? ` · ${t.points} point${t.points === 1 ? '' : 's'}` : ''}`),
@@ -375,24 +433,13 @@ function backlog (v) {
     if (v.writable) wireSprintDrop(v, box, id)
     return box
   }
-  const epicList = epics(v.ydoc)
   return el('div', { class: 'backlog' },
     el('div', { class: 'backlog-main' },
       ...sprints.map(section),
       v.writable ? el('button', { type: 'button', class: 'btn btn-quiet backlog-add-sprint', onclick: () => sprintDialog(v, null) }, '+ Plan a sprint') : null,
       section(null),
       closed.length ? el('details', { class: 'sprints-closed' }, el('summary', {}, `${closed.length} completed sprint${closed.length === 1 ? '' : 's'}`),
-        el('ul', {}, ...closed.map((s) => el('li', {}, el('strong', {}, s.name), ` · ${s.start ? dateLabel(s.start) : ''} – ${s.end ? dateLabel(s.end) : ''} · ${s.finished ?? 0} done${s.points ? `, ${s.points} points` : ''}`)))) : null),
-    el('aside', { class: 'backlog-epics', 'aria-label': 'Epics' },
-      el('h2', {}, 'Epics'),
-      ...epicList.map((e) => {
-        const p = epicProgress(v.ydoc, e.id)
-        return el('button', { type: 'button', class: 'epic-row', onclick: () => openCard(v, e.id) },
-          el('span', {}, e.title || 'Untitled epic'),
-          el('span', { class: 'epic-bar', style: `--done:${p.total ? p.done / p.total : 0}`, 'aria-label': `${p.done} of ${p.total} done` }),
-          el('span', { class: 'fineprint-plain' }, `${issueKey(v.ydoc, e) || ''} · ${p.done}/${p.total}`))
-      }),
-      !epicList.length ? el('p', { class: 'fineprint-plain' }, 'Epics group issues toward something bigger. Make one by choosing Epic as an issue’s type.') : null))
+        el('ul', {}, ...closed.map((s) => el('li', {}, el('strong', {}, s.name), ` · ${s.start ? dateLabel(s.start) : ''} – ${s.end ? dateLabel(s.end) : ''} · ${s.finished ?? 0} done${s.points ? `, ${s.points} points` : ''}`)))) : null))
 }
 
 function backlogRow (v, c) {

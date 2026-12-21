@@ -94,7 +94,7 @@ export function mountCanvas (o, app) {
       if (!writable) { stopEditing(v); setTool(v, 'hand') } else if (v.tool === 'hand') setTool(v, 'select')
       render(v)
     },
-    margin: app.margin,
+    margin: v.margin ? { element: v.margin } : app.margin, // (an app's setup can give it one)
     notes: () => app.notes(v),
     preview (update) {
       const ydoc = new Y.Doc()

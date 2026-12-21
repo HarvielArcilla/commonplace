@@ -1,4 +1,4 @@
-// A book's line along the top: contents, how it reads, where you are, and
+// A book's line along the top (its contents are in the margin): how it reads, where you are, and
 // saving highlights out.
 
 import { el, toast, cleanError, openMenu } from '../ui.js'
@@ -7,24 +7,14 @@ import { THEMES } from './themes.js'
 import { FONTS } from './book-style.js'
 
 export function bookBar (v) {
-  const b = v.book
   const s = v.bookState || {}
   return el('div', { class: 'file-bar-pdf book-bar' },
-    el('button', { type: 'button', class: 'btn btn-quiet', 'aria-haspopup': 'menu', disabled: !b?.toc.length || null, onclick: (e) => contentsMenu(v, e.currentTarget) }, 'Contents'),
     el('button', { type: 'button', class: 'btn btn-quiet book-aa', 'aria-haspopup': 'dialog', title: 'How the book reads', onclick: (e) => readingPanel(v, e.currentTarget) }, 'Aa'),
     el('span', { class: 'pdf-at book-at' }, [s.chapter, s.percent != null ? `${Math.round(s.percent * 100)}%` : ''].filter(Boolean).join(' · ')),
     el('button', { type: 'button', class: 'btn btn-quiet', 'aria-haspopup': 'menu', onclick: (e) => openMenu(e.currentTarget, [
       { label: 'Save highlights as Markdown…', onSelect: () => exportHighlights(v, 'md') },
       { label: 'Save highlights as Web Annotations…', hint: 'W3C JSON-LD, for annotation tools', onSelect: () => exportHighlights(v, 'json') }
     ], { label: 'Highlights' }) }, 'Highlights'))
-}
-
-function contentsMenu (v, anchor) {
-  openMenu(anchor, v.book.toc.slice(0, 200).map((t) => ({
-    label: `${'  '.repeat(Math.min(3, t.depth))}${t.label || 'Untitled'}`,
-    checked: v.bookState?.chapter === t.label,
-    onSelect: () => v.book.goTo(t.href)
-  })), { label: 'Contents' })
 }
 
 // How the book reads: kept on this computer, for every book.

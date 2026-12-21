@@ -28,6 +28,7 @@ export function mountForm (o) {
     undo: new Y.UndoManager([o.ydoc.getArray(QUESTIONS), o.ydoc.getMap(QUESTION_DATA), o.ydoc.getMap(FORM)], { trackedOrigins: new Set([null]) })
   }
   v.root = el('div', { class: 'form-app' })
+  v.margin = el('nav', { class: 'form-nav', 'aria-label': 'Questions' })
   $('#desk').replaceChildren(v.root)
 
   let frame = 0
@@ -46,6 +47,7 @@ export function mountForm (o) {
 
   return {
     focus: () => v.root.querySelector('input, textarea')?.focus({ preventScroll: true }),
+    margin: { get element () { return drawMargin(v) } },
     setEditable (writable) {
       const file = state.files.find((f) => f.docId === o.docId)
       const mode = writable ? 'build' : file?.role === 'respondent' ? 'answer' : 'view'
@@ -98,6 +100,27 @@ async function loadResponses (v) {
     v.responses = await cp.formResponses(v.o.docId)
   } catch { v.responses = null }
   if (state.open?.view && v.mode === 'build' && v.tab !== 'questions') render(v)
+}
+
+// ---- the margin: the questions, to jump between ---------------------------------
+
+function drawMargin (v) {
+  const questions = readQuestions(v.ydoc)
+  const go = (id) => {
+    if (v.mode === 'build' && v.tab !== 'questions') { v.tab = 'questions'; render(v) }
+    const node = v.root.querySelector(`[data-q="${CSS.escape(id)}"]`)
+    node?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    node?.querySelector('input, textarea')?.focus({ preventScroll: true })
+  }
+  v.margin.replaceChildren(...[
+    el('section', { class: 'nav-group' },
+      el('p', { class: 'margin-heading' }, 'Questions'),
+      questions.length
+        ? el('ol', { class: 'q-list' }, ...questions.map((q) => el('li', {}, el('button', { type: 'button', class: 'nav-row', title: q.title || 'Untitled question', onclick: () => go(q.id) },
+          el('span', { class: 'nav-row-label' }, q.title || 'Untitled question', q.required ? el('span', { class: 'req', 'aria-label': ' (required)' }, ' *') : null)))))
+        : el('p', { class: 'nav-empty' }, 'Questions you add show here.'))
+  ].filter(Boolean))
+  return v.margin
 }
 
 // ---- drawing --------------------------------------------------------------------

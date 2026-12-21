@@ -63,6 +63,7 @@ const designApp = {
   setup (v) {
     v.inspector = el('aside', { class: 'design-inspector', 'aria-label': 'Style' })
     v.root.append(v.inspector)
+    v.margin = el('nav', { class: 'layers', 'aria-label': 'Frames and layers' })
     // Images dropped on a design go where they're dropped.
     v.svg.addEventListener('dragover', (e) => { if (v.writable && e.dataTransfer.types.includes('Files')) e.preventDefault() })
     v.svg.addEventListener('drop', (e) => {
@@ -75,7 +76,7 @@ const designApp = {
     })
   },
   toolbar: designToolbar,
-  sync: designInspector,
+  sync: (v) => { designInspector(v); drawLayers(v) },
   notes (v) {
     const n = frames(v.ydoc).length
     return [{ text: n ? `${n} frame${n === 1 ? '' : 's'}` : 'No frames yet' }]
@@ -271,15 +272,48 @@ function choice (value, options, onChange, label) {
 }
 const button = (label, onClick, extra = {}) => el('button', { type: 'button', class: 'insp-button', onclick: onClick, ...extra }, label)
 
-// With nothing selected: the frames, to jump to.
+// With nothing selected (the frames and layers are in the margin).
 function framesList (v) {
-  const list = frames(v.ydoc)
-  if (!list.length) return [el('p', { class: 'insp-empty' }, 'Add a frame from the toolbar to start: a poster, a post or a screen.')]
-  return [section('Frames', ...list.map((f) => el('button', {
-    type: 'button',
-    class: 'insp-frame',
-    onclick: () => { v.selected = new Set([f.id]); shareSelf(v); showBox(v, f); render(v) }
-  }, el('span', {}, f.name || 'Frame'), el('span', { class: 'insp-dim' }, `${Math.round(f.w)} × ${Math.round(f.h)}`))))]
+  return [el('p', { class: 'insp-empty' }, frames(v.ydoc).length
+    ? 'Select something to style it. Frames and their layers are in the margin.'
+    : 'Add a frame from the toolbar to start: a poster, a post or a screen.')]
+}
+
+// ---- the margin: frames, and the layers on each ----------------------------------
+
+const LAYER_NAME = { image: 'Image', instance: 'Component copy', rect: 'Rectangle', ellipse: 'Ellipse', text: 'Text', line: 'Line', pen: 'Drawing' }
+const layerName = (s) => (CONTAINERS.has(s.type) ? s.name || (s.type === 'frame' ? 'Frame' : 'Component') : s.text?.trim().replace(/\s+/g, ' ').slice(0, 40) || LAYER_NAME[s.type] || 'Shape')
+
+// Top of the list is on top, as in other design apps.
+function drawLayers (v) {
+  if (!v.margin) return
+  const shapes = v.shapes || []
+  const sig = JSON.stringify([shapes.map((s) => [s.id, s.parent, s.type, s.name, s.text, s.w, s.h]), [...v.selected]])
+  if (v.layersSig === sig) return
+  v.layersSig = sig
+  const under = new Map()
+  for (const s of paintOrder(shapes)) {
+    const p = s.parent && v.shapeOf(s.parent) ? s.parent : null
+    if (!under.has(p)) under.set(p, [])
+    under.get(p).push(s)
+  }
+  const go = (s, e) => {
+    if (e.shiftKey || e.metaKey || e.ctrlKey) { v.selected.has(s.id) ? v.selected.delete(s.id) : v.selected.add(s.id) } else v.selected = new Set([s.id])
+    shareSelf(v)
+    if (CONTAINERS.has(s.type) || !e.shiftKey) showBox(v, CONTAINERS.has(s.type) ? s : (v.shapeOf(s.parent) || s))
+    render(v)
+  }
+  const items = (pid, depth) => [...(under.get(pid) || [])].reverse().flatMap((s) => [
+    el('li', { class: `layer depth-${Math.min(depth, 3)}${CONTAINERS.has(s.type) ? ' container' : ''}` },
+      el('button', { type: 'button', class: 'nav-row', 'aria-pressed': v.selected.has(s.id) ? 'true' : null, title: layerName(s), onclick: (e) => go(s, e) },
+        el('span', { class: 'nav-row-label' }, layerName(s)),
+        CONTAINERS.has(s.type) ? el('span', { class: 'nav-row-count' }, `${Math.round(s.w)} × ${Math.round(s.h)}`) : null)),
+    ...items(s.id, depth + 1)
+  ])
+  const rows = items(null, 0)
+  v.margin.replaceChildren(
+    el('p', { class: 'margin-heading' }, 'Layers'),
+    rows.length ? el('ul', { class: 'layer-list' }, ...rows) : el('p', { class: 'nav-empty' }, 'Add a frame from the toolbar to start.'))
 }
 
 function inspectorFor (v, sel) {

@@ -40,6 +40,7 @@ export function mountCalendar (o) {
     undo: new Y.UndoManager([o.ydoc.getMap(EVENTS)], { trackedOrigins: new Set([null]) })
   }
   v.root = el('div', { class: 'cal-app' })
+  v.margin = el('nav', { class: 'cal-nav', 'aria-label': 'Month, coming up and task boards' })
   $('#desk').replaceChildren(v.root)
   let frame = 0
   const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; render(v); o.refreshMargin() }) }
@@ -65,6 +66,7 @@ export function mountCalendar (o) {
 
   return {
     focus: () => {},
+    margin: { element: v.margin },
     setEditable (writable) { if (writable !== v.writable) { v.writable = writable; render(v) } },
     notes () {
       const now = new Date()
@@ -113,6 +115,69 @@ function render (v) {
   v.root.replaceChildren(head(v), v.layout === 'week' ? weekGrid(v) : monthGrid(v))
   if (scroll != null) { const s = v.root.querySelector('.week-scroll'); if (s) s.scrollTop = scroll }
   badges(v.root, '.cal-event[data-event]', 'data-event', v.commentCounts)
+  drawMargin(v)
+}
+
+// ---- the margin: a small month, what's coming up, your task boards ---------------
+
+function goTo (v, day) {
+  v.cursor = v.layout === 'month' ? new Date(day.getFullYear(), day.getMonth(), 1) : day
+  v.mini = null
+  render(v)
+}
+
+function drawMargin (v) {
+  const today = dayKey(new Date())
+  const month = v.mini || new Date(v.cursor.getFullYear(), v.cursor.getMonth(), 1)
+  const first = weekStart(month)
+  const busy = new Set(occurrences(v.ydoc, first, addDays(first, 42)).map((x) => dayKey(x.start)))
+  const shownFrom = v.layout === 'month' ? new Date(v.cursor.getFullYear(), v.cursor.getMonth(), 1) : weekStart(v.cursor)
+  const shownTo = v.layout === 'month' ? new Date(v.cursor.getFullYear(), v.cursor.getMonth() + 1, 1) : addDays(shownFrom, 7)
+  const flip = (by) => { v.mini = new Date(month.getFullYear(), month.getMonth() + by, 1); drawMargin(v) }
+  const weekdays = Array.from({ length: 7 }, (_, i) => addDays(first, i).toLocaleDateString(undefined, { weekday: 'narrow' }))
+  const days = Array.from({ length: 42 }, (_, i) => {
+    const d = addDays(first, i)
+    const key = dayKey(d)
+    return el('button', {
+      type: 'button',
+      class: ['mini-day', d.getMonth() !== month.getMonth() && 'other', key === today && 'today', v.layout === 'week' && d >= shownFrom && d < shownTo && 'shown', busy.has(key) && 'busy'].filter(Boolean).join(' '),
+      'aria-label': d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) + (busy.has(key) ? ', has events' : ''),
+      onclick: () => goTo(v, d)
+    }, String(d.getDate()))
+  })
+  const mini = el('section', { class: 'mini-month' },
+    el('header', {},
+      el('span', { class: 'mini-title' }, month.toLocaleDateString(undefined, { month: 'short', year: 'numeric' })),
+      el('button', { type: 'button', class: 'tool', title: 'Previous month', 'aria-label': 'Previous month', onclick: () => flip(-1) }, svg(ICON.prev)),
+      el('button', { type: 'button', class: 'tool', title: 'Next month', 'aria-label': 'Next month', onclick: () => flip(1) }, svg(ICON.next))),
+    el('div', { class: 'mini-grid' }, ...weekdays.map((w) => el('span', { class: 'mini-wd', 'aria-hidden': 'true' }, w)), ...days))
+
+  const now = new Date()
+  const soon = occurrences(v.ydoc, now, addDays(now, 60)).slice(0, 6)
+  const upcoming = el('section', { class: 'nav-group' },
+    el('p', { class: 'margin-heading' }, 'Coming up'),
+    soon.length
+      ? el('ul', {}, ...soon.map((x) => el('li', {}, el('button', {
+        type: 'button',
+        class: 'nav-row',
+        title: x.event.title || 'Untitled event',
+        onclick: () => { v.picked = x.id; goTo(v, x.start) }
+      }, el('span', { class: 'nav-row-label' }, x.event.title || 'Untitled event'), el('span', { class: 'nav-row-when' }, when(x))))))
+      : el('p', { class: 'nav-empty' }, 'Nothing in the next two months.'))
+
+  const boards = new Map()
+  for (const t of v.tasks) if (!t.done) boards.set(t.docId, { name: t.board, n: (boards.get(t.docId)?.n || 0) + 1 })
+  const tasks = el('section', { class: 'nav-group' },
+    el('p', { class: 'margin-heading' }, 'Task boards'),
+    el('label', { class: 'nav-check', title: 'Only you see these' },
+      el('input', { type: 'checkbox', checked: v.showTasks || null, onchange: (e) => { v.showTasks = e.target.checked; try { localStorage.setItem(TASKS_KEY, v.showTasks ? 'on' : 'off') } catch {} render(v) } }),
+      'Show due dates'),
+    boards.size
+      ? el('ul', {}, ...[...boards].map(([docId, b]) => el('li', {}, el('button', { type: 'button', class: 'nav-row', title: `Open “${b.name}”`, onclick: () => openFile(docId) },
+        el('span', { class: 'nav-row-label' }, b.name), el('span', { class: 'nav-row-count' }, String(b.n))))))
+      : el('p', { class: 'nav-empty' }, 'Tasks with due dates on your boards show here.'))
+
+  v.margin.replaceChildren(mini, upcoming, tasks)
 }
 
 // Moving around is for everyone, so it's here rather than in the toolbar
@@ -134,13 +199,6 @@ function head (v) {
     nav('Previous', ICON.prev, () => go(-1)),
     nav('Next', ICON.next, () => go(1)),
     el('h2', { class: 'cal-period' }, periodLabel(v)),
-    el('button', {
-      type: 'button',
-      class: 'btn btn-quiet cal-tasks-toggle',
-      'aria-pressed': String(v.showTasks),
-      title: 'Show the due dates of tasks on your task boards (only you see this)',
-      onclick: () => { v.showTasks = !v.showTasks; try { localStorage.setItem(TASKS_KEY, v.showTasks ? 'on' : 'off') } catch {} render(v) }
-    }, v.showTasks ? 'Hide tasks' : 'Show tasks'),
     el('div', { class: 'seg', role: 'group', 'aria-label': 'Show' },
       el('button', { type: 'button', 'aria-pressed': String(v.layout === 'month'), onclick: () => setLayout('month') }, 'Month'),
       el('button', { type: 'button', 'aria-pressed': String(v.layout === 'week'), onclick: () => setLayout('week') }, 'Week')))
