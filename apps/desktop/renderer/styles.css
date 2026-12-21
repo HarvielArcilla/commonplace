@@ -2168,3 +2168,39 @@ body.nav-folded .nav-item .status-mark { position: absolute; margin: -14px 0 0 1
 .in-local-file .drive-tools { display: none; }
 #drive-view.in-local-file > #file-list { grid-row: 2 / 4; }
 .dialog .field select.tool-select { width: 100%; }
+
+/* Viewers for databases, notebooks, comics, fonts... (viewers.js) */
+.file-stage-view { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; background: var(--paper); }
+.file-stage-view > * { flex: 1; min-height: 0; }
+.view-wait { padding: 24px; }
+.view-tables { display: flex; flex-direction: column; min-height: 0; }
+.view-tabs { display: flex; gap: 2px; padding: 8px 16px 0; border-bottom: 1px solid var(--rule); flex-wrap: wrap; }
+.view-tabs button { border: 0; background: none; padding: 6px 12px; font: 13px var(--ui); color: var(--ink-soft); border-bottom: 2px solid transparent; cursor: pointer; }
+.view-tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--mark); }
+.view-table-wrap { overflow: auto; flex: 1; padding: 0 0 16px; }
+.view-table { border-collapse: collapse; font: 13px/1.4 var(--ui); min-width: 100%; }
+.view-table th, .view-table td { border-bottom: 1px solid var(--rule); border-right: 1px solid var(--rule); padding: 5px 10px; text-align: left; white-space: nowrap; max-width: 360px; overflow: hidden; text-overflow: ellipsis; }
+.view-table th { position: sticky; top: 0; background: var(--desk); font-weight: 600; color: var(--ink); }
+.view-table .view-n { color: var(--ink-faint); text-align: right; font-variant-numeric: tabular-nums; width: 1%; }
+.view-table-wrap .file-note { padding: 8px 16px; }
+.nb { max-width: 900px; margin: 0 auto; padding: 24px 32px 64px; }
+.nb-md { font: 16px/1.6 var(--serif); padding: 4px 0 4px 56px; }
+.nb-md img { max-width: 100%; }
+.nb-cell { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 8px; margin: 10px 0; }
+.nb-count { font: 12px var(--mono, monospace); color: var(--ink-faint); padding-top: 12px; text-align: right; }
+.nb-code-box { border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+.nb-code-box .cm-editor { max-height: 480px; }
+.nb-out { margin: 6px 0 0; padding: 8px 10px; font: 12.5px/1.45 var(--mono, monospace); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-soft); background: var(--desk); border-radius: 6px; max-height: 360px; overflow: auto; }
+.nb-error { color: #a4566b; }
+.nb-img { display: block; max-width: 100%; margin-top: 6px; background: #fff; }
+.comic { position: relative; display: flex; align-items: center; justify-content: center; height: 100%; background: #1d1c1a; outline: none; }
+.comic-page { max-height: 100%; max-width: 100%; object-fit: contain; }
+.comic .book-turn { position: absolute; top: 50%; transform: translateY(-50%); border: 0; background: none; color: #ddd; font: 40px var(--ui); cursor: pointer; padding: 20px; }
+.comic .book-turn.prev { left: 0; } .comic .book-turn.next { right: 0; }
+.comic-at { position: absolute; bottom: 10px; right: 16px; font: 12px var(--ui); color: #bbb; }
+.apple { flex-direction: column; gap: 12px; }
+.apple img { max-height: 70vh; box-shadow: 0 2px 16px rgba(0,0,0,.12); }
+.apple .file-note { max-width: 560px; text-align: center; }
+.font-view { padding: 32px 40px; overflow: auto; }
+.font-name { font: 400 28px var(--display); margin: 0 0 20px; }
+.font-sample { margin: 0 0 18px; line-height: 1.25; overflow-wrap: anywhere; }

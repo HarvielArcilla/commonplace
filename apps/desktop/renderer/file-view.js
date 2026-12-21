@@ -19,6 +19,7 @@ import { bookNotes } from './books/book-notes.js'
 import { bookBar } from './books/book-bar.js'
 import { createReader } from './mail-reader.js'
 import { pageFrame } from './page-frame.js'
+import { mountViewer } from './viewers.js'
 import { mountPhoto } from './photo-view.js'
 
 export function mountFile (o) {
@@ -65,9 +66,9 @@ export function mountFile (o) {
 const file = (v) => state.files.find((f) => f.docId === v.o.docId)
 
 // Uploads that can become a file to work on together (the upload stays).
-const EDITABLE = { docx: 'commonDocs', odt: 'commonDocs', md: 'commonDocs', markdown: 'commonDocs', xlsx: 'commonSheets', ods: 'commonSheets', csv: 'commonSheets', tsv: 'commonSheets', pptx: 'commonSlides', odp: 'commonSlides', ics: 'commonCalendar', drawio: 'commonBoard', dio: 'commonBoard', mmd: 'commonBoard', mermaid: 'commonBoard' }
+const EDITABLE = { docx: 'commonDocs', dotx: 'commonDocs', docm: 'commonDocs', dotm: 'commonDocs', odt: 'commonDocs', ott: 'commonDocs', rtf: 'commonDocs', xltx: 'commonSheets', xlsm: 'commonSheets', xltm: 'commonSheets', ots: 'commonSheets', potx: 'commonSlides', pptm: 'commonSlides', potm: 'commonSlides', otp: 'commonSlides', md: 'commonDocs', markdown: 'commonDocs', xlsx: 'commonSheets', ods: 'commonSheets', csv: 'commonSheets', tsv: 'commonSheets', pptx: 'commonSlides', odp: 'commonSlides', ics: 'commonCalendar', drawio: 'commonBoard', dio: 'commonBoard', mmd: 'commonBoard', mermaid: 'commonBoard' }
 
-const KIND_LABEL = { image: 'Image', video: 'Video', audio: 'Audio', pdf: 'PDF', book: 'Book', mail: 'Email', webpage: 'Web page', text: 'Text', archive: 'Archive', document: 'Document', spreadsheet: 'Spreadsheet', presentation: 'Presentation', program: 'Can run code', other: 'File' }
+const KIND_LABEL = { image: 'Image', video: 'Video', audio: 'Audio', pdf: 'PDF', book: 'Book', mail: 'Email', webpage: 'Web page', notebook: 'Notebook', data: 'Data', font: 'Font', comic: 'Comic', text: 'Text', archive: 'Archive', document: 'Document', spreadsheet: 'Spreadsheet', presentation: 'Presentation', program: 'Can run code', other: 'File' }
 
 // The file's name, what it is and what you can do, in a line along the
 // top; the file itself below, filling the window (pages, a picture, a
@@ -89,7 +90,7 @@ function render (v) {
   if (st.ready) {
     const app = EDITABLE[st.ext]
     if (app) actions.push(el('button', { type: 'button', class: 'btn', onclick: () => run(() => cp.convertUpload(v.o.docId), (res) => res && openFile(res.docId, res.content)) }, `Edit together in ${app}`))
-    if (v.previewKind === 'page') actions.push(el('button', { type: 'button', class: 'btn', title: 'A copy you edit together; the page follows your changes', onclick: () => run(() => cp.uploadToCode(v.o.docId), (id) => id && openFile(id)) }, 'Edit in commonCode'))
+    if (v.previewKind === 'page' || v.previewCode) actions.push(el('button', { type: 'button', class: 'btn', title: 'A copy you edit together', onclick: () => run(() => cp.uploadToCode(v.o.docId), (id) => id && openFile(id)) }, 'Edit in commonCode'))
     if (!st.risky) actions.push(el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => run(() => cp.openFile(v.o.docId)) }, 'Open in another app'))
     actions.push(el('button', { type: 'button', class: `btn${st.risky ? ' btn-primary' : ' btn-quiet'}`, onclick: () => run(() => cp.saveFileCopy(v.o.docId), (name) => name && toast(`Saved ${name}`)) }, 'Save a copy…'))
     if (st.by !== state.me.userId) actions.push(el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => removeCopy(v, st) }, 'Remove from this computer'))
@@ -167,6 +168,13 @@ const PREVIEWS = {
   // A web page: shown as the page; its code can be edited as a copy.
   page (v, p, st) {
     return el('div', { class: 'file-stage-page' }, pageFrame(v.o.docId, st.name).frame)
+  },
+  // Databases, TIFF and HEIC pictures, notebooks, comics, fonts... (viewers.js)
+  view (v, p, st) {
+    const holder = el('div', { class: 'file-stage-view' })
+    v.viewer?.destroy()
+    v.viewer = mountViewer(holder, p.view, { docId: v.o.docId }, st.name)
+    return holder
   },
   // A mail archive: read here, never changed.
   mail (v, p, st) {
@@ -278,6 +286,7 @@ function stageNode (v, st, f) {
     v.previewKind = null
     cp.previewFile(v.o.docId).then((p) => {
       if (!p || !PREVIEWS[p.kind] || v.shownFor !== key) return
+      v.previewCode = Boolean(p.codeEditable && p.kind === 'view')
       v.previewKind = p.kind
       v.previewEl = el('div', { class: 'file-stage' }, PREVIEWS[p.kind](v, p, st))
       v.sig = null

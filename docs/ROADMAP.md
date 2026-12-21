@@ -119,12 +119,23 @@ peer to peer, with no commonplace cloud.
 4. **Timelines**: a Gantt view of commonTasks (dates, lengths, what waits
    on what).
 5. **Data files and databases**: tables with typed columns and views;
-   reading XML, JSON, Parquet and SQLite files as tables.
+   reading XML, JSON, Parquet and SQLite files as tables. *Built: SQLite
+   and Parquet files shown as tables (the first 1,000 rows of each);
+   JSON and XML open as code. Still to come: databases of our own.*
 6. **Formats from other apps**: HEIC, TIFF and RAW pictures; .rtf, Office
    templates, macro-free Office files; Outlook .msg and .pst; Visio .vsdx;
    Jira and Trello exports into commonTasks; Pages, Numbers and Keynote.
+   *Built: TIFF anywhere and HEIC on a Mac, shown; .rtf into commonDocs;
+   Word, Excel and PowerPoint templates and files with macros (macros
+   left behind), and OpenDocument templates; Outlook .msg read in
+   commonMail; Jira CSV and Trello JSON into commonTasks; Pages, Numbers
+   and Keynote shown by the preview they keep inside. Still to come: RAW,
+   .pst, .vsdx.*
 7. **Everything else** in the file-format gaps: comics, Kindle books
-   without DRM, notebooks, subtitles, fonts, 3D models, maps.
+   without DRM, notebooks, subtitles, fonts, 3D models, maps. *Built:
+   .cbz comics, Jupyter notebooks (cells and saved outputs, nothing run;
+   their code a click away), fonts. Still to come: .cbr, Kindle and FB2
+   books, subtitles on video, 3D models, maps.*
 
 ## Later
 
@@ -138,7 +149,7 @@ locked in.
 
 | App | Formats |
 |---|---|
-| commonDocs | .docx, .odt, .md, PDF |
+| commonDocs | .docx (and .dotx, .docm), .odt (and .ott), .rtf in, .md, PDF |
 | commonSheets | .xlsx, .ods, .csv |
 | commonSlides | .pptx, .odp, PDF |
 | commonCalendar | .ics |
@@ -149,7 +160,7 @@ locked in.
 | PDFs | annotations as standard PDF annotations |
 | commonPhotos | .jpg, .png, .webp; .heic and RAW later |
 | commonDesign | .svg, .png, PDF |
-| commonMail | .eml, .emlx and .mbox read; .msg and .pst next |
+| commonMail | .eml, .emlx, .mbox and Outlook .msg read; .pst next |
 
 There's no single standard for wikis. A folder of Markdown files with
 `[[wikilinks]]` is the closest: Obsidian, Foam, Logseq and others read it.

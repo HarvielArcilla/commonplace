@@ -28,6 +28,7 @@ import { importOdp } from '@commonplace/slides/odp-import'
 import { formsApp } from '@commonplace/forms'
 import { tasksApp } from '@commonplace/tasks'
 import { exportCsv as tasksCsv, exportMarkdown as tasksMarkdown } from '@commonplace/tasks/convert'
+import { isJiraCsv, importJiraCsv, isTrelloJson, importTrelloJson } from '@commonplace/tasks/import'
 import { calendarApp } from '@commonplace/calendar'
 import { mailApp } from '@commonplace/mail'
 import { Mail, MAX_ARCHIVE_BYTES } from './mail.js'
@@ -39,6 +40,7 @@ import { codeApp, looksLikeText, decodeText, MAX_CODE_BYTES } from '@commonplace
 import { FILE_SCHEME_DEF, serveFiles, viewerFor, fileUrl } from './file-stream.js'
 import { PAGE_SCHEME_DEF, servePages, isPage, PAGE_SCHEME } from './page-scheme.js'
 import { LocalDocs, LOCAL_SCHEME_DEF, serveLocal } from './local-docs.js'
+import { viewerKind, readTables, readPicture, readNotebook, readComic, readApplePreview, MAX_VIEW_BYTES } from './viewers.js'
 import { LocalFolders } from '@commonplace/drive/local-folders'
 import { formServices } from './forms.js'
 import { linkServices } from './links.js'
@@ -47,7 +49,7 @@ import { Updates } from './updates.js'
 import { installedAs } from './self-update.js'
 import { LocalRelay, cleanQuota, QUOTA_GB } from './local-relay.js'
 import { readPage, PAGE_SIZES, DEFAULT_PAGE, pageLine } from '@commonplace/docs/page'
-import { exportDocx, importDocx, exportOdt, importOdt } from '@commonplace/docs/convert'
+import { exportDocx, importDocx, exportOdt, importOdt, importRtf } from '@commonplace/docs/convert'
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }
@@ -287,12 +289,31 @@ function keychainKey (dir) {
 // A new file to work on together from a file's bytes, by its name: what
 // the window needs to open it ({ docId, content, warnings, note,
 // warningText }), or null if it isn't a kind that can be edited.
+// (Templates and files with macros are read as the plain kind: macros are
+// left behind, never run.)
+const SAME_AS = { '.dotx': '.docx', '.docm': '.docx', '.dotm': '.docx', '.xltx': '.xlsx', '.xlsm': '.xlsx', '.xltm': '.xlsx', '.potx': '.pptx', '.pptm': '.pptx', '.potm': '.pptx', '.ott': '.odt', '.ots': '.ods', '.otp': '.odp' }
 async function importBytes (bytes, name, folderId) {
-  const ext = path.extname(name).toLowerCase()
+  const ext = SAME_AS[path.extname(name).toLowerCase()] || path.extname(name).toLowerCase()
   const title = path.basename(name, path.extname(name))
   const made = async (type, fill) => {
     const docId = await drive.create(type, title, { folderId })
     try { return { docId, ...(await fill(drive.getDoc(docId).ydoc)) } } catch (err) { await drive.remove(docId); throw err }
+  }
+  // Boards from Jira (its CSV export) and Trello (its JSON export).
+  if (ext === '.csv' && isJiraCsv(bytes.toString('utf8'))) {
+    return made('tasks', (ydoc) => { const { added } = importJiraCsv(ydoc, bytes.toString('utf8')); return { content: null, warnings: 0, note: `${added} issue${added === 1 ? '' : 's'} from Jira` } })
+  }
+  if (ext === '.json') {
+    let data = null
+    try { data = JSON.parse(bytes.toString('utf8')) } catch {}
+    if (isTrelloJson(data)) return made('tasks', (ydoc) => { const { added } = importTrelloJson(ydoc, data); return { content: null, warnings: 0, note: `${added} card${added === 1 ? '' : 's'} from Trello` } })
+  }
+  if (ext === '.rtf') {
+    const { html, warnings } = importRtf(bytes)
+    return made('paged', (ydoc) => {
+      ydoc.transact(() => ydoc.getMap('page').set('setup', DEFAULT_PAGE), 'local')
+      return { content: { type: 'html', value: html }, warnings, warningText: warnings ? `${warnings} picture${warnings === 1 ? '' : 's'} or table${warnings === 1 ? '' : 's'} came over as text or were left out.` : '' }
+    })
   }
   if (ext === '.xlsx' || ext === '.ods' || ext === '.csv' || ext === '.tsv') {
     return made('sheet', async (ydoc) => {
@@ -373,7 +394,7 @@ function registerIpc () {
       properties: ['openFile'],
       filters: [
         { name: 'Any file', extensions: ['*'] },
-        { name: 'Documents, spreadsheets, presentations, calendars and diagrams', extensions: ['docx', 'odt', 'md', 'markdown', 'xlsx', 'ods', 'csv', 'tsv', 'pptx', 'odp', 'ics', 'drawio', 'dio', 'mmd', 'mermaid'] }
+        { name: 'Documents, spreadsheets, presentations, boards, calendars and diagrams', extensions: ['docx', 'dotx', 'docm', 'odt', 'ott', 'rtf', 'md', 'markdown', 'xlsx', 'xltx', 'xlsm', 'ods', 'ots', 'csv', 'tsv', 'pptx', 'potx', 'pptm', 'odp', 'otp', 'json', 'ics', 'drawio', 'dio', 'mmd', 'mermaid'] }
       ]
     })
     if (canceled || !filePaths[0]) return null
@@ -611,6 +632,24 @@ function registerIpc () {
     await drive.uploadVersion(docId, filePaths[0])
     return true
   })
+  // Files shown by viewers.js, an upload ({ docId }) or a file here ({ rootId, rel }).
+  const viewSource = (src) => {
+    if (src?.docId) {
+      const st = drive.describe(String(src.docId))?.upload
+      if (!st?.ready) throw new Error('This file isn’t on this computer yet.')
+      if (st.size > MAX_VIEW_BYTES) throw new Error('This file is too big to show here. Open it in another app.')
+      return { bytes: drive.uploads.read(String(src.docId), MAX_VIEW_BYTES), ext: fileKind(st.name).ext }
+    }
+    const { bytes } = localFolders.read(String(src?.rootId), String(src?.rel), MAX_VIEW_BYTES)
+    return { bytes, ext: fileKind(String(src.rel)).ext }
+  }
+  ipcMain.handle('view:tables', (_e, src) => { const s = viewSource(src); return readTables(s.bytes, s.ext) })
+  ipcMain.handle('view:picture', (_e, src) => { const s = viewSource(src); return readPicture(s.bytes, s.ext) })
+  ipcMain.handle('view:notebook', (_e, src) => readNotebook(viewSource(src).bytes))
+  ipcMain.handle('view:comic', (_e, src, page) => readComic(viewSource(src).bytes, page))
+  ipcMain.handle('view:apple', (_e, src) => readApplePreview(viewSource(src).bytes))
+  ipcMain.handle('view:font', (_e, src) => { const s = viewSource(src); if (s.bytes.length > 30 * 1024 * 1024) throw new Error('This font is too big to show.'); return s.bytes })
+
   // On this computer: folders you add, shown as they are (local-docs.js).
   ipcMain.handle('local:roots', () => localFolders.roots())
   ipcMain.handle('local:suggest', () => {
@@ -709,7 +748,8 @@ function registerIpc () {
     const st = drive.describe(docId)?.upload
     if (!st?.ready) return null
     const { ext } = fileKind(st.name)
-    if (ext === 'eml' || ext === 'mbox' || ext === 'emlx') return { kind: 'mail' } // (read with mail:archive)
+    if (ext === 'eml' || ext === 'mbox' || ext === 'emlx' || ext === 'msg') return { kind: 'mail' } // (read with mail:archive)
+    if (viewerKind(ext)) return { kind: 'view', view: viewerKind(ext), name: st.name, codeEditable: ext === 'ipynb' && st.size <= MAX_CODE_BYTES } // (viewers.js)
     if (isPage(st.name)) return { kind: 'page', src: `${PAGE_SCHEME}://${docId}/`, editable: st.size <= MAX_CODE_BYTES }
     const viewer = viewerFor(ext)
     if (viewer) return { kind: viewer, src: fileUrl(docId, st.name, String(st.at || '')) }

@@ -520,7 +520,7 @@ function openNewMenu (anchor) {
     { sep: true },
     { label: 'Folder', hint: 'Just for organizing your Drive', icon: icons.folder, onSelect: newFolder },
     { label: 'Shared folder', hint: 'Everyone in it gets what’s inside', icon: icons.sharedFolder, onSelect: newSharedFolder },
-    { label: 'Import a file…', hint: 'Word, OpenDocument, Excel, PowerPoint, Markdown, .csv, .ics or any text', icon: icons.import, onSelect: importFile },
+    { label: 'Import a file…', hint: 'Word, RTF, OpenDocument, Excel, PowerPoint, Markdown, .csv, .ics, Jira and Trello exports, or any text', icon: icons.import, onSelect: importFile },
     { label: 'Upload files…', hint: 'Any kind, up to 100 MB each', icon: icons.upload, onSelect: () => uploadFiles() }
   ], { align: 'end', label: 'Create' })
 }

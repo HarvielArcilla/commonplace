@@ -11,6 +11,7 @@ import { mountPdf } from './pdf-view.js'
 import { mountBook } from './books/book-view.js'
 import { createReader } from './mail-reader.js'
 import { pageFrame } from './page-frame.js'
+import { mountViewer } from './viewers.js'
 
 let hooks = { openDocument: async () => {}, render: () => {} }
 let roots = []
@@ -296,6 +297,10 @@ async function drawFile (list, rootId, rel) {
     stage.append(holder)
     const book = await mountBook({ parent: holder, src: info.src, onError: () => holder.replaceChildren(el('p', { class: 'file-note' }, 'This book couldn’t be opened.')) })
     shown = { destroy: () => book?.destroy?.() }
+  } else if (v === 'view') {
+    const holder = el('div', { class: 'file-stage-view' })
+    stage.append(holder)
+    shown = mountViewer(holder, info.view, { rootId, rel }, info.name)
   } else if (v === 'mail') {
     const reader = createReader({ docId: null, empty: 'No messages in this file.', saveAttachment: (m, i) => cp.localMailAttachment(rootId, rel, m.id, i) })
     reader.items.replaceChildren(el('li', { class: 'mail-none' }, 'Reading the messages…'))

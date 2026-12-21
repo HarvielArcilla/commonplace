@@ -17,6 +17,7 @@ import * as awarenessProtocol from 'y-protocols/awareness'
 import { diffChars } from 'diff'
 import { META } from '@commonplace/core/container'
 import { looksLikeText, decodeText, MAX_CODE_BYTES } from '@commonplace/code'
+import { viewerKind } from './viewers.js'
 
 export const LOCAL_SCHEME = 'cplocal'
 export const LOCAL_SCHEME_DEF = { scheme: LOCAL_SCHEME, privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true, corsEnabled: true } }
@@ -33,7 +34,9 @@ const TYPES = {
   pdf: 'application/pdf', epub: 'application/epub+zip'
 }
 // How the window shows a file it doesn't edit.
-const VIEWER = (ext) => (ext === 'pdf' ? 'pdf' : ext === 'epub' ? 'book' : ['eml', 'mbox', 'emlx'].includes(ext) ? 'mail' : ['html', 'htm', 'xhtml'].includes(ext) ? 'page' : TYPES[ext]?.split('/')[0] || null)
+const VIEWER = (ext) => (ext === 'pdf' ? 'pdf' : ext === 'epub' ? 'book' : ['eml', 'mbox', 'emlx', 'msg'].includes(ext) ? 'mail' : ['html', 'htm', 'xhtml'].includes(ext) ? 'page' : viewerKind(ext) ? 'view' : TYPES[ext]?.split('/')[0] || null)
+// (Shown first, with their code a click away.)
+const CODE_TOO = new Set(['html', 'htm', 'xhtml', 'ipynb'])
 
 export class LocalDocs {
   // apps: type -> app descriptor; send(channel, ...args) to the window.
@@ -80,8 +83,9 @@ export class LocalDocs {
       id,
       docId: kind ? id : null,
       // (A page's code can be edited, from the page.)
-      codeEditable: viewer === 'page' && !st.risky && st.size <= MAX_EDIT_BYTES,
-      src: viewer && viewer !== 'mail' ? (viewer === 'page' ? `cppage://${id}/` : fileAddress(rootId, rel)) : null
+      codeEditable: CODE_TOO.has(ext) && st.size <= MAX_EDIT_BYTES,
+      view: viewer === 'view' ? viewerKind(ext) : null,
+      src: viewer && viewer !== 'mail' && viewer !== 'view' ? (viewer === 'page' ? `cppage://${id}/` : fileAddress(rootId, rel)) : null
     }
   }
 
@@ -93,7 +97,7 @@ export class LocalDocs {
     if (st.size > MAX_EDIT_BYTES) return null
     if (ext === 'md' || ext === 'markdown') return 'markdown'
     if (ext === 'csv') return 'sheet'
-    if (VIEWER(ext) && !(asCode && VIEWER(ext) === 'page')) return null
+    if (VIEWER(ext) && !(asCode && CODE_TOO.has(ext))) return null
     if (st.risky && !TEXT_RISKY.has(ext)) return null
     const head = this.folders.read(rootId, rel, MAX_EDIT_BYTES).bytes.subarray(0, 64 * 1024)
     return looksLikeText(head) ? 'code' : null

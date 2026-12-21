@@ -41,7 +41,11 @@ const KINDS = {
   book: 'epub',
   mail: 'eml mbox msg emlx',
   webpage: 'html htm xhtml', // (shown sealed off: see the desktop app's page-scheme.js)
-  text: 'txt md csv tsv json log xml yaml yml ini toml',
+  notebook: 'ipynb',
+  data: 'sqlite sqlite3 db parquet',
+  font: 'ttf otf woff woff2',
+  comic: 'cbz cbr',
+  text: 'txt md csv tsv json log xml yaml yml ini toml srt vtt',
   archive: 'zip tar gz tgz bz2 xz 7z rar',
   document: 'doc docx odt ott fodt rtf pages',
   spreadsheet: 'xls xlsx ods ots fods numbers',

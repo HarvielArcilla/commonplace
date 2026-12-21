@@ -5,10 +5,43 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { safeStorage } from 'electron'
-import { parseMessage, splitMbox, fromEmlx, attachmentOf, MAX_MESSAGES } from '@commonplace/mail/parse'
+import { parseMessage, splitMbox, fromEmlx, attachmentOf, quietHtml, MAX_MESSAGES, MAX_TEXT, MAX_HTML } from '@commonplace/mail/parse'
 import { tryAccount, syncMailbox, explain, client, secureFor } from '@commonplace/mail/imap'
 import { readAccount, setAccount, messagesMap } from '@commonplace/mail/model'
 import { canEdit } from '@commonplace/core'
+import { createRequire } from 'node:module'
+
+const MsgReader = createRequire(import.meta.url)('@kenjiuno/msgreader').default
+
+// An Outlook message (.msg), as what parse.js makes of other mail.
+function fromMsg (bytes) {
+  const reader = new MsgReader(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength))
+  const m = reader.getFileData()
+  if (m.error) throw new Error('This Outlook message couldn’t be read.')
+  const who = (name, address) => ({ name: name || '', address: String(address || '').toLowerCase() })
+  const recips = (type) => (m.recipients || []).filter((r) => (r.recipType || 'to') === type).map((r) => who(r.name, r.smtpAddress || r.email))
+  const text = String(m.body || '').slice(0, MAX_TEXT)
+  const html = m.html ? quietHtml(Buffer.from(m.html).toString('utf8')).slice(0, MAX_HTML) : (m.bodyHtml ? quietHtml(m.bodyHtml).slice(0, MAX_HTML) : '')
+  const when = Date.parse(m.messageDeliveryTime || m.clientSubmitTime || m.creationTime || '')
+  return {
+    reader,
+    message: {
+      messageId: m.messageId || '',
+      inReplyTo: m.inReplyToId || '',
+      references: [],
+      subject: m.subject || '',
+      from: [who(m.senderName, m.senderSmtpAddress || m.senderEmail)].filter((x) => x.name || x.address),
+      to: recips('to'),
+      cc: recips('cc'),
+      date: Number.isFinite(when) ? when : null,
+      text,
+      html,
+      snippet: text.replace(/\s+/g, ' ').trim().slice(0, 160),
+      attachments: (m.attachments || []).filter((a) => !a.attachmentHidden).map((a) => ({ name: a.fileName || a.name || 'attachment', type: a.attachMimeTag || '', size: a.contentLength || 0 })),
+      cut: String(m.body || '').length > MAX_TEXT
+    }
+  }
+}
 
 const EVERY = 5 * 60e3 // how often connected mailboxes are checked
 export const MAX_ARCHIVE_BYTES = 500 * 1024 * 1024
@@ -119,6 +152,13 @@ export class Mail {
     const cached = this.archives.get(key)
     if (cached?.version === version) return cached.list
     const bytes = bytesOf()
+    if (/\.msg$/i.test(name)) {
+      const { reader, message } = fromMsg(bytes)
+      const list = [{ ...message, id: '0' }]
+      this.archives.clear()
+      this.archives.set(key, { version, raw: [], msg: reader, list })
+      return list
+    }
     const raw = /\.emlx$/i.test(name) ? [fromEmlx(bytes)] : splitMbox(bytes)
     const list = []
     for (let i = 0; i < raw.length; i++) {
@@ -133,6 +173,12 @@ export class Mail {
   // An attachment's bytes: from an archive here, or fetched again from the
   // account (only this computer, which has the sign-in, can).
   async attachment (docId, messageId, index) {
+    const msg = this.archives.get(docId)?.msg
+    if (msg) {
+      const att = (msg.getFileData().attachments || []).filter((a) => !a.attachmentHidden)[index]
+      const got = att && msg.getAttachment(att)
+      return got ? { name: got.fileName || 'attachment', type: '', content: Buffer.from(got.content) } : null
+    }
     if (this.archives.has(docId) && !this.drive.describe(docId)) {
       const raw = this.archives.get(docId).raw[Number(messageId)]
       return raw ? attachmentOf(raw, index) : null
@@ -140,6 +186,7 @@ export class Mail {
     const file = this.drive.describe(docId)
     if (file?.upload) {
       await this.readArchive(docId)
+      if (this.archives.get(docId)?.msg) return this.attachment(docId, messageId, index)
       const raw = this.archives.get(docId)?.raw[Number(messageId)]
       return raw ? attachmentOf(raw, index) : null
     }
