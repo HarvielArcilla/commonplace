@@ -114,7 +114,11 @@ peer to peer, with no commonplace cloud.
    connected them, read by everyone with the mailbox; .eml, .emlx and
    .mbox archives read-only.*
 2. **Contacts**: an address book shared like any file, .vcf in and out;
-   what invites, assignees and mail draw on.
+   what invites, assignees and mail draw on. *Built: commonContacts (in
+   the sidebar); senders added from mail in one click and named as your
+   contacts have them; invites emailed to a contact from your own mail
+   app; contacts linked to people on commonplace can be given tasks
+   before they join a board.*
 3. **Notes**: quick capture, for what doesn't need a document.
 4. **Timelines**: a Gantt view of commonTasks (dates, lengths, what waits
    on what).

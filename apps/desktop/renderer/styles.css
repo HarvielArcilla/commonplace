@@ -976,8 +976,8 @@ body.margin-folded #me-name { display: none; }
 body.margin-folded .me-button { width: auto; }
 
 /* ---- the newer apps: full-height desks -------------------------------------------- */
-:is(#doc-view[data-kind="tasks"], #doc-view[data-kind="calendar"], #doc-view[data-kind="mail"], #doc-view[data-kind="whiteboard"], #doc-view[data-kind="code"], #doc-view[data-kind="file"]) :is(.sheet, .desk) { overflow: hidden; height: 100%; min-height: 0; }
-:is(.desk-tasks, .desk-calendar, .desk-mail, .desk-whiteboard) { padding: 0; display: flex; height: 100%; }
+:is(#doc-view[data-kind="tasks"], #doc-view[data-kind="calendar"], #doc-view[data-kind="mail"], #doc-view[data-kind="contacts"], #doc-view[data-kind="whiteboard"], #doc-view[data-kind="code"], #doc-view[data-kind="file"]) :is(.sheet, .desk) { overflow: hidden; height: 100%; min-height: 0; }
+:is(.desk-tasks, .desk-calendar, .desk-mail, .desk-contacts, .desk-whiteboard) { padding: 0; display: flex; height: 100%; }
 .desk-form { background: var(--desk); min-height: 100%; }
 
 /* commonDrive: one tile per app when the Drive is empty */
@@ -1881,6 +1881,7 @@ button.crumb { font-size: 20px; }
 .icon.kind-tasks { color: #6f5f9a !important; }
 .icon.kind-calendar { color: #2f7d80 !important; }
 .icon.kind-mail { color: #8c5a3c !important; }
+.icon.kind-contacts { color: #486f8f !important; }
 .icon.kind-whiteboard { color: #a3852b !important; }
 .icon.kind-design { color: #a4566b !important; }
 .icon.kind-form { color: #8a5c8f !important; }
@@ -2209,3 +2210,59 @@ body.nav-folded .nav-item .status-mark { position: absolute; margin: -14px 0 0 1
 
 /* Text drawn beside its source (rendered.js): the page's own paper. */
 .rendered-page { background: var(--paper); overflow: auto; }
+
+/* commonContacts: people on the left, the one you picked on the right. */
+.contacts-app { flex: 1; display: grid; grid-template-columns: minmax(240px, 320px) minmax(0, 1fr); min-height: 0; min-width: 0; background: var(--paper); }
+.contacts-side { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--rule); }
+.contacts-search { margin: 12px 12px 8px; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 999px; background: var(--paper-raised); font: 14px var(--ui); color: var(--ink); }
+.contacts-list { list-style: none; margin: 0; padding: 0 0 12px; overflow: auto; flex: 1; }
+.contacts-letter { position: sticky; top: 0; z-index: 1; padding: 10px 16px 2px; background: var(--paper); font: italic 400 15px/1.3 var(--display); color: var(--ink-faint); }
+.contacts-empty { padding: 24px 16px; font: 13.5px/1.5 var(--ui); color: var(--ink-soft); }
+.contact-row { display: flex; align-items: center; gap: 10px; padding: 7px 14px 7px 16px; cursor: pointer; outline: none; }
+.contact-row:hover { background: var(--desk); }
+.contact-row:focus-visible { box-shadow: inset 0 0 0 2px var(--mark); }
+.contact-row.on { background: var(--select); box-shadow: inset 2px 0 0 var(--mark); }
+.contact-initials { flex: none; display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--rule); color: var(--ink-soft); font: 600 11.5px var(--ui); letter-spacing: .02em; }
+.contact-initials.big { width: 64px; height: 64px; font: 400 26px var(--display); letter-spacing: 0; }
+.contact-row-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.contact-row-name { font: 14.5px/1.3 var(--ui); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.contact-row-name em { color: var(--ink-faint); }
+.contact-row-sub { font: 12.5px/1.3 var(--ui); color: var(--ink-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.contact-here { flex: none; font: 400 15px var(--display); color: var(--accent); }
+.contact-card { overflow: auto; padding: 36px 48px 80px; min-width: 0; }
+.contact-card > * { max-width: 640px; }
+.contact-none { padding-top: 12vh; text-align: center; max-width: 420px; margin: 0 auto; color: var(--ink-soft); font: 14px/1.55 var(--ui); }
+.contact-head { display: flex; gap: 20px; align-items: center; margin-bottom: 28px; }
+.contact-head-text { flex: 1; min-width: 0; }
+.contact-card input, .contact-card textarea, .contact-card select { font: 14px var(--ui); color: var(--ink); background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 5px 8px; }
+.contact-card input:hover:not(:disabled), .contact-card textarea:hover:not(:disabled) { border-color: var(--rule); }
+.contact-card input:focus, .contact-card textarea:focus { border-color: var(--mark); background: var(--paper-raised); outline: none; }
+.contact-card input::placeholder, .contact-card textarea::placeholder { color: var(--ink-faint); }
+.contact-card input.contact-name { display: block; width: 100%; font: 400 34px/1.15 var(--display); padding: 2px 6px; margin-left: -6px; }
+.contact-sub { display: flex; gap: 6px; margin-left: -8px; }
+.contact-sub input { flex: 1; min-width: 0; color: var(--ink-soft); }
+.contact-field { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 12px; padding: 10px 0; border-top: 1px solid var(--rule); align-items: start; }
+.contact-field-label { padding-top: 7px; font: 13px var(--ui); color: var(--ink-faint); }
+.contact-field textarea { width: 100%; resize: vertical; font: 14px/1.5 var(--ui); }
+.contact-field input[type="url"], .contact-field input[aria-label="Birthday"] { width: 100%; }
+.contact-multi { display: flex; flex-direction: column; gap: 2px; }
+.contact-multi-row { display: flex; gap: 4px; align-items: center; }
+.contact-multi-row input { flex: 1; min-width: 0; }
+.contact-label { width: 92px; color: var(--ink-soft); }
+.contact-add { align-self: flex-start; margin-top: 2px; }
+.contact-hint { margin: 4px 0 0 8px; font: 12.5px/1.45 var(--ui); color: var(--ink-faint); }
+.contact-foot { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--rule); }
+.welcome-actions { display: flex; gap: 8px; justify-content: center; margin: 6px 0 12px; }
+.welcome-actions .btn-primary { margin: 0; }
+
+/* Picking someone from your contacts (people.js). */
+.pick-search { width: 100%; margin: 4px 0 8px; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 999px; background: var(--paper-raised); font: 14px var(--ui); color: var(--ink); box-sizing: border-box; }
+.pick-list { list-style: none; margin: 0 0 4px; padding: 0; max-height: 300px; overflow: auto; border-top: 1px solid var(--rule); }
+.pick-row { display: flex; flex-direction: column; padding: 7px 10px; border-bottom: 1px solid var(--rule); cursor: pointer; outline: none; }
+.pick-row:hover { background: var(--desk); }
+.pick-row:focus-visible { box-shadow: inset 0 0 0 2px var(--mark); }
+.pick-row.on { background: var(--select); box-shadow: inset 2px 0 0 var(--mark); }
+.pick-name { font: 14px/1.3 var(--ui); color: var(--ink); }
+.pick-sub { font: 12.5px/1.3 var(--ui); color: var(--ink-faint); }
+.pick-none { padding: 14px 10px; font: 13px var(--ui); color: var(--ink-soft); }
+.mail-add-contact { margin-left: 8px; }

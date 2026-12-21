@@ -40,6 +40,7 @@ const KINDS = {
   pdf: 'pdf',
   book: 'epub mobi azw3 azw prc fb2',
   mail: 'eml mbox msg emlx',
+  contacts: 'vcf vcard',
   webpage: 'html htm xhtml', // (shown sealed off: see the desktop app's page-scheme.js)
   notebook: 'ipynb',
   data: 'sqlite sqlite3 db parquet',

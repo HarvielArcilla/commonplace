@@ -19,6 +19,7 @@ import {
   PROJECT, SPRINTS, LINKS, WORKFLOW
 } from '@commonplace/tasks/issues'
 import { toast, dialog } from './ui.js'
+import { contacts, knownPerson } from './people.js'
 
 const ICON = {
   board: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2" y="2.5" width="3.5" height="11" rx="1"/><rect x="6.25" y="2.5" width="3.5" height="7" rx="1"/><rect x="10.5" y="2.5" width="3.5" height="9" rx="1"/></svg>',
@@ -57,6 +58,7 @@ export function mountTasks (o) {
   const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; render(v); o.refreshMargin() }) }
   const roots = [o.ydoc.getArray(LISTS), o.ydoc.getMap(LIST_DATA), o.ydoc.getMap(CARDS), o.ydoc.getMap(PROJECT), o.ydoc.getMap(SPRINTS), o.ydoc.getMap(LINKS), o.ydoc.getMap(WORKFLOW)]
   roots.forEach((r) => r.observeDeep(schedule))
+  contacts().then(schedule) // (names for anyone given a task before they joined)
   // Issue numbers two people took at once: settled by whoever edits next.
   let numbering = 0
   const renumber = () => { clearTimeout(numbering); numbering = setTimeout(() => { if (v.writable && projectKey(o.ydoc)) numberAll(o.ydoc) }, 800) }
@@ -118,7 +120,15 @@ function members (v) {
   const list = f?.members?.length ? f.members : [{ userId: state.me.userId, name: state.me.name }]
   return list.filter((m) => m.role !== 'respondent')
 }
-const memberNames = (v) => Object.fromEntries(members(v).map((m) => [m.userId, m.userId === state.me.userId ? state.me.name : m.name]))
+// Everyone on the board, and anyone given a task here from your contacts
+// before they joined (named as your contacts have them).
+function memberNames (v) {
+  const out = Object.fromEntries(members(v).map((m) => [m.userId, m.userId === state.me.userId ? state.me.name : m.name]))
+  for (const c of allCardsOf(v)) {
+    if (c.assignee && !out[c.assignee]) { const k = knownPerson(c.assignee); if (k) out[c.assignee] = k.name || k.person.name || 'Someone' }
+  }
+  return out
+}
 
 // Who else has which card open (for a colored outline and their name).
 function peersOn (v) {
@@ -647,7 +657,7 @@ function drawPanel (v, force = false) {
         el('div', { class: 'field panel-links-box' }, 'Links', el('ul', { class: 'panel-links' }),
           v.writable ? el('button', { type: 'button', class: 'link-button', onclick: () => linkDialog(v, c.id) }, '+ Link to another issue') : null),
         el('label', { class: 'field' }, 'Due', el('input', { type: 'date', class: 'panel-due', readOnly: ro, onchange: (e) => patch({ due: e.target.value || null }) })),
-        el('label', { class: 'field' }, 'Assigned to', el('select', { class: 'panel-who', disabled: ro, onchange: (e) => patch({ assignee: e.target.value || null }) })),
+        el('label', { class: 'field' }, 'Assigned to', el('select', { class: 'panel-who', disabled: ro, onchange: (e) => assign(v, e.target.value || null, patch) })),
         el('label', { class: 'field' }, 'Notes', el('textarea', { class: 'panel-notes', rows: '6', readOnly: ro, placeholder: 'Details, links, steps…', oninput: (e) => patch({ notes: e.target.value }) })),
         v.writable ? el('button', { type: 'button', class: 'btn btn-quiet btn-danger panel-delete', onclick: () => { deleteCard(v.ydoc, c.id); openCard(v, null) } }, 'Delete task') : null,
         el('p', { class: 'fineprint-plain' }, `Added ${new Date(c.created || Date.now()).toLocaleDateString()}`)))
@@ -685,8 +695,27 @@ function drawPanel (v, force = false) {
     linkList.append(el('li', { class: 'fineprint-plain' }, p.total ? `${p.done} of ${p.total} issues in this epic done` : 'No issues in this epic yet'))
   }
   const who = v.panel.querySelector('.panel-who')
-  const names = memberNames(v)
-  who.replaceChildren(el('option', { value: '' }, 'Nobody'), ...Object.entries(names).map(([id, name]) => el('option', { value: id, selected: id === c.assignee || null }, id === state.me.userId ? `${name} (you)` : name)))
+  const fill = (list) => {
+    const names = memberNames(v)
+    // Your contacts who are on commonplace, and not on this board yet.
+    const more = list.filter((k) => k.person && !names[k.person.userId] && k.person.userId !== state.me.userId)
+    const seen = new Set()
+    const extra = more.filter((k) => !seen.has(k.person.userId) && seen.add(k.person.userId))
+    who.replaceChildren(el('option', { value: '' }, 'Nobody'),
+      ...Object.entries(names).map(([id, name]) => el('option', { value: id, selected: id === c.assignee || null }, id === state.me.userId ? `${name} (you)` : name)),
+      extra.length ? el('optgroup', { label: 'From your contacts' }, ...extra.map((k) => el('option', { value: k.person.userId, selected: k.person.userId === c.assignee || null }, k.name || k.person.name || 'Someone'))) : '')
+  }
+  fill([])
+  contacts().then((list) => { if (who.isConnected && document.activeElement !== who) fill(list) })
+}
+
+// Giving a task to someone from your contacts who isn't on the board yet:
+// it's theirs, and they see it once you share the board with them.
+function assign (v, userId, patch) {
+  patch({ assignee: userId })
+  if (!userId || members(v).some((m) => m.userId === userId)) return
+  const k = knownPerson(userId)
+  toast(`${k?.name || 'They'} can’t see this board yet.`, { label: 'Share it', run: async () => (await import('./share.js')).shareDialog(v.o.docId) }, { timeout: 8000 })
 }
 
 // ---- toolbar ---------------------------------------------------------------------

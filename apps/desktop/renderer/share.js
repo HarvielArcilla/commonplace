@@ -4,6 +4,7 @@
 import { $, el, svg, ago, toast, dialog, confirmAction, cleanError, listNames, openMenu } from './ui.js'
 import { icons } from './icons.js'
 import { state, cp, when, editorRole, manages, ROLE_LABEL } from './state.js'
+import { pickContact } from './people.js'
 
 // The roles someone can be given in a file: forms are answered, not viewed.
 // Only the owner lets people share.
@@ -193,6 +194,7 @@ function inviteControls (docId, kind, owner) {
     el('div', { class: 'invite-options' },
       el('label', { class: 'check' }, once, 'One person only'),
       el('label', { class: 'check' }, ask, 'I approve each person'),
+      el('button', { type: 'button', class: 'btn invite-mail', title: 'Pick someone from your contacts, and write them an email with the invite', onclick: () => mailLink(docId, options()) }, 'Email it to…'),
       el('button', { type: 'button', class: 'btn btn-primary invite-copy', onclick: () => copyLink(docId, options()) }, 'Copy invite link')),
     note)
 }
@@ -208,6 +210,24 @@ async function copyLink (docId, { role, expiresIn, once, ask, access, until, aft
     await cp.copyInvite(docId, role, { expiresIn: Number(expiresIn) || null, once, ask, access, until, after })
     const what = access === 'online' ? 'Guest link copied. It works for one person, while you’re online.' : role === 'viewer' ? 'View-only invite link copied.' : role === 'commenter' ? 'Invite link to comment copied.' : role === 'respondent' ? 'Link to answer the form copied.' : 'Invite link copied.'
     toast(ask && access !== 'online' ? `${what} You\u2019ll approve each person.` : what)
+  } catch (err) { toast(cleanError(err)) }
+}
+
+// The invite, in an email to someone from your contacts: written in your
+// own mail app, sent by you (commonplace sends no mail).
+async function mailLink (docId, options) {
+  if (options.access === 'until' && !(options.until > Date.now())) { toast('Choose when their access ends, later than now.'); return }
+  const f = state.files.find((x) => x.docId === docId)
+  const to = await pickContact({ title: 'Email the invite to…', body: 'Your mail app opens with the invite written out. Nothing is sent until you send it.', confirm: 'Write the email' })
+  if (!to) return
+  try {
+    const invite = await cp.copyInvite(docId, options.role, { expiresIn: Number(options.expiresIn) || null, once: options.once, ask: options.ask, access: options.access, until: options.until, after: options.after })
+    if (!invite) throw new Error('That invite couldn’t be made.')
+    const title = f?.title || 'a file'
+    const hello = to.name ? `Hi ${to.name.split(/\s+/)[0]},` : 'Hi,'
+    const body = `${hello}\n\nI’d like to share “${title}” with you in commonplace. In commonplace, choose Join with invite and paste this:\n\n${invite}\n\ncommonplace is free, with no account to make: https://github.com/HarvielArcilla/commonplace\n\n${state.me?.name || ''}`.trim()
+    cp.openLink(`mailto:${encodeURIComponent(to.email)}?subject=${encodeURIComponent(`${title}, shared with you`)}&body=${encodeURIComponent(body)}`)
+    toast(`Opened an email to ${to.name || to.email}. The invite is copied too.`)
   } catch (err) { toast(cleanError(err)) }
 }
 

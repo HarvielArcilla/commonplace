@@ -3,7 +3,8 @@
 // right. Read-only. HTML mail is shown in a sandboxed frame where nothing
 // runs and nothing loads from the web (the window's own rules forbid it too).
 
-import { threads, who } from '@commonplace/mail/model'
+import { threads, who as rawWho } from '@commonplace/mail/model'
+import { contacts, knownEmail, addToContacts } from './people.js'
 import { el, toast, cleanError } from './ui.js'
 import { cp } from './state.js'
 
@@ -19,6 +20,9 @@ const addr = (a) => (a.name && a.address ? `${a.name} <${a.address}>` : a.name |
 const size = (n) => (n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`)
 
 // createReader({ docId, empty, saveAttachment }) -> { root, show(messages) }
+// Who someone is: as your contacts have them, or as the mail says.
+const who = (a) => knownEmail(a?.address)?.name || rawWho(a)
+
 export function createReader ({ docId, empty = 'No mail yet.', saveAttachment = null }) {
   const r = { docId, list: [], threads: [], picked: null, query: '', save: saveAttachment || ((m, index) => cp.mailAttachment(docId, m.id, index)) }
   r.search = el('input', { type: 'search', class: 'mail-search', placeholder: 'Search mail', 'aria-label': 'Search mail', oninput: (e) => { r.query = e.target.value.trim().toLowerCase(); drawList(r) } })
@@ -26,6 +30,8 @@ export function createReader ({ docId, empty = 'No mail yet.', saveAttachment = 
   r.pane = el('article', { class: 'mail-read', 'aria-live': 'polite' })
   r.root = el('div', { class: 'mail-app' }, el('div', { class: 'mail-side' }, r.search, r.items), r.pane)
   r.empty = empty
+  // (Your contacts, read now and then: names for senders, and who's new.)
+  contacts().then(() => { if (r.threads.length) { drawList(r); if (r.picked) pick(r, r.picked) } })
   r.show = (messages) => {
     const sig = messages.length + ':' + (messages[0]?.id || '') + ':' + messages.reduce((n, m) => n + (m.date || 0), 0)
     if (sig === r.sig) return
@@ -87,7 +93,8 @@ function message (r, m, open) {
       el('span', { class: 'mail-when' }, full(m.date)),
       el('span', { class: 'mail-snippet' }, m.snippet || '')),
     el('dl', { class: 'mail-head' },
-      el('dt', {}, 'From'), el('dd', {}, m.from.map(addr).join(', ')),
+      el('dt', {}, 'From'), el('dd', {}, m.from.map(addr).join(', '), ...m.from.filter((a) => a.address && !knownEmail(a.address)).slice(0, 1).map((a) =>
+        el('button', { type: 'button', class: 'btn btn-quiet btn-small mail-add-contact', title: `Add ${a.name || a.address} to your contacts`, onclick: async (e) => { const b = e.currentTarget; const res = await addToContacts({ name: a.name, address: a.address }); if (res) b.remove() } }, 'Add to contacts'))),
       m.to.length ? el('dt', {}, 'To') : null, m.to.length ? el('dd', {}, m.to.map(addr).join(', ')) : null,
       m.cc.length ? el('dt', {}, 'Cc') : null, m.cc.length ? el('dd', {}, m.cc.map(addr).join(', ')) : null),
     body,

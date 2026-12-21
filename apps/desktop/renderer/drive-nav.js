@@ -108,7 +108,8 @@ export function renderNav () {
       view('shared', 'Shared with me', icons.sharedFolder),
       shown('mine') ? view('mine', 'Owned by me', icons.person) : null,
       // Mail: your mailboxes, or (with none yet) the way to connect one.
-      item({ key: 'app:mail', label: 'Mail', icon: svg(icons.mail), onclick: () => goApp('mail') })))
+      item({ key: 'app:mail', label: 'Mail', icon: svg(icons.mail), onclick: () => goApp('mail') }),
+      item({ key: 'app:contacts', label: 'Contacts', icon: svg(icons.contacts), onclick: () => goApp('contacts') })))
   }
 
   if (shown('pinned')) {
@@ -231,7 +232,7 @@ function goFolder (id) {
   hooks.goTo(id)
 }
 
-function goApp (kind) {
+export function goApp (kind) {
   state.local = null
   state.prefs.filter = 'all'
   state.prefs.type = kind

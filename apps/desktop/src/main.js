@@ -33,6 +33,9 @@ import { exportCsv as tasksCsv, exportMarkdown as tasksMarkdown } from '@commonp
 import { isJiraCsv, importJiraCsv, isTrelloJson, importTrelloJson } from '@commonplace/tasks/import'
 import { calendarApp } from '@commonplace/calendar'
 import { mailApp } from '@commonplace/mail'
+import { contactsApp } from '@commonplace/contacts'
+import { allContacts, mergeContacts } from '@commonplace/contacts/model'
+import { parseVcf, toVcf } from '@commonplace/contacts/vcard'
 import { Mail, MAX_ARCHIVE_BYTES } from './mail.js'
 import { exportIcs, importIcs } from '@commonplace/calendar/ics'
 import { importPptx, MAX_PPTX_BYTES } from '@commonplace/slides/pptx-import'
@@ -46,6 +49,7 @@ import { viewerKind, readTables, readPicture, readNotebook, readComic, readApple
 import { LocalFolders } from '@commonplace/drive/local-folders'
 import { formServices } from './forms.js'
 import { linkServices } from './links.js'
+import { contactServices } from './contacts.js'
 import { Reminders } from './reminders.js'
 import { Updates } from './updates.js'
 import { installedAs } from './self-update.js'
@@ -57,7 +61,7 @@ const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const APPS = [...docsApps, sheetsApp, slidesApp, tasksApp, calendarApp, whiteboardApp, designApp, formsApp, codeApp, mailApp]
+const APPS = [...docsApps, sheetsApp, slidesApp, tasksApp, calendarApp, whiteboardApp, designApp, formsApp, codeApp, mailApp, contactsApp]
 // (Every scheme of the app's own, in one go: before it's ready, and once.)
 protocol.registerSchemesAsPrivileged([FILE_SCHEME_DEF, PAGE_SCHEME_DEF, LOCAL_SCHEME_DEF])
 // The PDF viewer's pen (drawing on the page, with undo and redo) saves
@@ -337,6 +341,14 @@ async function importBytes (bytes, name, folderId) {
       : await parseDrawio(bytes.toString('utf8'), { inflate: async (b64) => zlib.inflateRawSync(Buffer.from(b64, 'base64')).toString('utf8') })
     return made('whiteboard', (ydoc) => { addDiagram(ydoc, graph); return { content: null, warnings: 0 } })
   }
+  if (ext === '.vcf' || ext === '.vcard') {
+    return made('contacts', (ydoc) => {
+      const cards = parseVcf(bytes.toString('utf8'))
+      if (!cards.length) throw new Error('There’s no one in that file.')
+      mergeContacts(ydoc, cards)
+      return { content: null, warnings: 0, note: `${cards.length} ${cards.length === 1 ? 'person' : 'people'}` }
+    })
+  }
   if (ext === '.vsdx') {
     return made('whiteboard', async (ydoc) => {
       const { pages, left } = await importVsdx(ydoc, bytes)
@@ -408,7 +420,7 @@ function registerIpc () {
       properties: ['openFile'],
       filters: [
         { name: 'Any file', extensions: ['*'] },
-        { name: 'Documents, spreadsheets, presentations, boards, calendars and diagrams', extensions: ['docx', 'dotx', 'docm', 'odt', 'ott', 'rtf', 'md', 'markdown', 'xlsx', 'xltx', 'xlsm', 'ods', 'ots', 'csv', 'tsv', 'pptx', 'potx', 'pptm', 'odp', 'otp', 'json', 'ics', 'drawio', 'dio', 'vsdx', 'vsdm', 'excalidraw', 'mmd', 'mermaid'] }
+        { name: 'Documents, spreadsheets, presentations, boards, calendars and diagrams', extensions: ['docx', 'dotx', 'docm', 'odt', 'ott', 'rtf', 'md', 'markdown', 'xlsx', 'xltx', 'xlsm', 'ods', 'ots', 'csv', 'tsv', 'pptx', 'potx', 'pptm', 'odp', 'otp', 'json', 'ics', 'vcf', 'drawio', 'dio', 'vsdx', 'vsdm', 'excalidraw', 'mmd', 'mermaid'] }
       ]
     })
     if (canceled || !filePaths[0]) return null
@@ -449,6 +461,7 @@ function registerIpc () {
     if (format === 'md' && file.kind === 'tasks') return saveAs(file.title, 'md', tasksMarkdown(doc.ydoc, file.title, payload.names || {}), 'Markdown')
     if (format === 'csv') return saveAs(file.title, 'csv', '\uFEFF' + exportCsv(doc.ydoc, payload.sheetId), 'CSV')
     if (format === 'ics') return saveAs(file.title, 'ics', exportIcs(doc.ydoc, file.title), 'Calendar')
+    if (format === 'vcf') return saveAs(file.title, 'vcf', toVcf(allContacts(doc.ydoc)), 'Contacts (vCard)')
     if (format === 'raw') {
       const name = String(payload.name || file.title || 'untitled.txt')
       const dot = name.lastIndexOf('.')
@@ -967,6 +980,9 @@ function registerIpc () {
   ipcMain.handle('links:addCards', (_e, boardId, listId, items, from) => links.addCards(boardId, listId, items, from))
   ipcMain.handle('links:addEvent', (_e, calendarId, event) => links.addEvent(calendarId, event))
   ipcMain.handle('links:dueTasks', () => links.dueTasks())
+  ipcMain.handle('contacts:all', () => contacts.all())
+  ipcMain.handle('contacts:people', () => contacts.people())
+  ipcMain.handle('contacts:add', (_e, fields, docId) => contacts.add(fields && typeof fields === 'object' ? fields : {}, docId ? String(docId) : null))
   ipcMain.handle('wiki:pages', (_e, docId) => links.wikiPages(String(docId)))
   ipcMain.handle('wiki:query', (_e, docId, rule) => links.wikiQuery(String(docId), rule && typeof rule === 'object' ? rule : {}))
   ipcMain.handle('wiki:backlinks', (_e, docId) => links.backlinks(String(docId)))
@@ -1010,6 +1026,7 @@ let move = null
 let backups = null
 let forms = null
 let links = null
+let contacts = null
 let reminders = null
 
 // COMMONPLACE_BOOTSTRAP=host:port[,host:port] joins a private DHT instead of
@@ -1116,6 +1133,7 @@ async function startDrive () {
   backups = new Backups({ drive, dataDir: app.getPath('userData') })
   forms = formServices(drive)
   links = linkServices(drive)
+  contacts = contactServices(drive)
   forms.watch()
   reminders?.destroy()
   reminders = new Reminders({

@@ -35,6 +35,7 @@ import { mountSlides } from './slides-view.js'
 import { mountTasks } from './tasks-view.js'
 import { mountCalendar } from './calendar-view.js'
 import { mountMail } from './mail-view.js'
+import { mountContacts } from './contacts-view.js'
 import { mountWhiteboard } from './whiteboard-view.js'
 import { mountDesign } from './design-view.js'
 import { mountForm } from './form-view.js'
@@ -42,7 +43,7 @@ import { mountFile } from './file-view.js'
 import { mountCode } from './code-view.js'
 import { META, AUTHORS } from '@commonplace/core/container'
 
-const VIEWS = { markdown: mountDocs, paged: mountDocs, sheet: mountSheet, slides: mountSlides, tasks: mountTasks, calendar: mountCalendar, mail: mountMail, whiteboard: mountWhiteboard, design: mountDesign, form: mountForm, file: mountFile, code: mountCode }
+const VIEWS = { markdown: mountDocs, paged: mountDocs, sheet: mountSheet, slides: mountSlides, tasks: mountTasks, calendar: mountCalendar, mail: mountMail, contacts: mountContacts, whiteboard: mountWhiteboard, design: mountDesign, form: mountForm, file: mountFile, code: mountCode }
 
 let onClosed = () => {}
 export function initDocView ({ onBack }) {
@@ -165,11 +166,12 @@ export function showPreview (update) {
 }
 
 // The family name of the app a kind of file opens in.
-const BRANDS = { markdown: 'commonDocs', paged: 'commonDocs', sheet: 'commonSheets', slides: 'commonSlides', tasks: 'commonTasks', calendar: 'commonCalendar', mail: 'commonMail', whiteboard: 'commonBoard', design: 'commonDesign', form: 'commonForms', code: 'commonCode' }
+const BRANDS = { markdown: 'commonDocs', paged: 'commonDocs', sheet: 'commonSheets', slides: 'commonSlides', tasks: 'commonTasks', calendar: 'commonCalendar', mail: 'commonMail', contacts: 'commonContacts', whiteboard: 'commonBoard', design: 'commonDesign', form: 'commonForms', code: 'commonCode' }
 function appBrand (kind, title = '') {
   if (BRANDS[kind]) return BRANDS[kind]
   const ext = String(title).toLowerCase().split('.').pop()
-  if (ext === 'epub') return 'commonBooks'
+  if (['epub', 'mobi', 'azw3', 'azw', 'prc', 'fb2'].includes(ext)) return 'commonBooks'
+  if (ext === 'vcf' || ext === 'vcard') return 'commonContacts'
   if (ext === 'eml' || ext === 'mbox' || ext === 'emlx' || ext === 'msg') return 'commonMail'
   if (ext === 'html' || ext === 'htm' || ext === 'xhtml') return 'commonCode'
   if (['jpg', 'jpeg', 'png', 'webp', 'avif', 'bmp', 'gif'].includes(ext)) return 'commonPhotos'

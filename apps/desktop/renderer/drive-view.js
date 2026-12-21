@@ -182,16 +182,16 @@ export function renderDrive () {
     return
   }
   if (!files.length && !folders.length) {
-    const [title, hint] = state.query.trim()
+    const [title, hint] = (state.query.trim()
       ? ['No matches', 'Try a different word, or clear the search.']
       : inTrash() ? ['The trash is empty', 'Files you remove from your Drive wait here, so you can bring them back.']
         : state.prefs.filter === 'starred' ? ['No starred files', 'Star a file from its menu to find it here, whatever folder it’s in.']
           : state.folderId ? ['This folder is empty', 'Drag files here from another folder, or start a new document while you’re in it.']
             : teamDrives().length && state.prefs.filter === 'all' && state.prefs.type === 'all' ? ['My Drive is empty', 'Your team drives are in the menu at the top left. What you make here is yours alone until you share it.']
-            : state.prefs.type === 'mail' ? null
+            : state.prefs.type === 'mail' || state.prefs.type === 'contacts' ? null
             : state.prefs.filter === 'recent' ? ['Nothing changed lately', 'Files changed in the last 30 days show here, from every folder.']
-              : ['Nothing matches these filters', 'Change the filters above to see more.']
-    if (!title) { list.append(mailWelcome()); return }
+              : ['Nothing matches these filters', 'Change the filters above to see more.']) || []
+    if (!title) { list.append(state.prefs.type === 'contacts' ? contactsWelcome() : mailWelcome()); return }
     list.append(el('div', { class: 'empty' }, el('h2', {}, title), el('p', {}, hint)))
     return
   }
@@ -234,7 +234,7 @@ function renderCrumbs () {
   if (team) path = path.slice(1)
   const VIEW_NAMES = { recent: 'Recent', starred: 'Starred', shared: 'Shared with me', mine: 'Owned by me', trash: 'Trash' }
   const app = state.prefs.type !== 'all' ? state.apps.find((a) => a.kind === state.prefs.type) : null
-  const root = app ? (app.kind === 'mail' ? 'Mail' : app.name) : VIEW_NAMES[state.prefs.filter] || team?.name || 'My Drive'
+  const root = app ? (app.kind === 'mail' ? 'Mail' : app.kind === 'contacts' ? 'Contacts' : app.name) : VIEW_NAMES[state.prefs.filter] || team?.name || 'My Drive'
   const crumbs = [{ id: team?.id || null, name: root, drive: !app && !VIEW_NAMES[state.prefs.filter] }, ...(app || VIEW_NAMES[state.prefs.filter] ? [] : path)]
   crumbs.forEach((c, i) => {
     const last = i === crumbs.length - 1
@@ -522,7 +522,7 @@ function openNewMenu (anchor) {
     { sep: true },
     { label: 'Folder', hint: 'Just for organizing your Drive', icon: icons.folder, onSelect: newFolder },
     { label: 'Shared folder', hint: 'Everyone in it gets what’s inside', icon: icons.sharedFolder, onSelect: newSharedFolder },
-    { label: 'Import a file…', hint: 'Word, RTF, OpenDocument, Excel, PowerPoint, Markdown, .csv, .ics, Jira and Trello exports, or any text', icon: icons.import, onSelect: importFile },
+    { label: 'Import a file…', hint: 'Word, RTF, OpenDocument, Excel, PowerPoint, Visio, Markdown, .csv, .ics, .vcf, Jira and Trello exports, or any text', icon: icons.import, onSelect: importFile },
     { label: 'Upload files…', hint: 'Any kind, up to 100 MB each', icon: icons.upload, onSelect: () => uploadFiles() }
   ], { align: 'end', label: 'Create' })
 }
@@ -534,6 +534,17 @@ function mailWelcome () {
     el('p', {}, 'commonplace reads the email account you already have (Gmail, iCloud, Fastmail and any other that offers IMAP), and shares it with whoever you choose, like a team inbox. Your password stays on this computer.'),
     el('button', { type: 'button', class: 'btn btn-primary', onclick: () => connectMail() }, 'Connect an account'),
     el('p', { class: 'file-note' }, 'Have old mail saved as .eml, .mbox or Outlook .msg files? Upload them: they open here, read-only.'))
+}
+
+// Contacts, before any address book: one to start, or one from a .vcf.
+function contactsWelcome () {
+  return el('div', { class: 'empty mail-welcome' },
+    el('h2', {}, 'Your contacts'),
+    el('p', {}, 'An address book you share like any file: with your team, your family, or no one. Mail shows who people are, invites go to them, and task boards can give them work.'),
+    el('div', { class: 'welcome-actions' },
+      el('button', { type: 'button', class: 'btn btn-primary', onclick: () => newDocument('contacts') }, 'Start an address book'),
+      el('button', { type: 'button', class: 'btn', onclick: importFile }, 'Import a .vcf file')),
+    el('p', { class: 'file-note' }, 'Export your contacts as a .vcf from Apple Contacts, Google Contacts, Outlook or your phone, then import it here.'))
 }
 
 // A mailbox in My Drive, opened straight to signing in.
@@ -548,9 +559,9 @@ async function newDocument (type) {
   const app = state.apps.find((a) => a.type === type)
   if (app?.kind === 'code') return newCodeFile(state.folderId) // named first: the name says the language
   if (app?.kind === 'mail') return connectMail()
-  const title = { paged: 'Untitled document', sheet: 'Untitled spreadsheet', slides: 'Untitled presentation', tasks: 'Untitled tasks', calendar: 'Untitled calendar', mail: 'Untitled mailbox', whiteboard: 'Untitled whiteboard', design: 'Untitled design', form: 'Untitled form' }[app?.kind] || 'Untitled notes'
-  const docId = await cp.createFile(type, title, state.folderId)
-  await handlers.openDocument(docId, { focusTitle: true })
+  const title = { paged: 'Untitled document', sheet: 'Untitled spreadsheet', slides: 'Untitled presentation', tasks: 'Untitled tasks', calendar: 'Untitled calendar', mail: 'Untitled mailbox', contacts: 'Contacts', whiteboard: 'Untitled whiteboard', design: 'Untitled design', form: 'Untitled form' }[app?.kind] || 'Untitled notes'
+  const docId = await cp.createFile(type, title, app?.kind === 'contacts' && state.prefs.type === 'contacts' ? null : state.folderId)
+  await handlers.openDocument(docId, { focusTitle: app?.kind !== 'contacts' })
 }
 
 // ---- templates and copies ----------------------------------------------------------
