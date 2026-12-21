@@ -12,7 +12,7 @@ import * as Y from 'yjs'
 import { Drive } from '@commonplace/drive'
 import { RelayServer } from '@commonplace/relay'
 import { formsApp } from '@commonplace/forms'
-import { readQuestions, addQuestion, updateQuestion, missingAnswers } from '@commonplace/forms/model'
+import { readQuestions, addQuestion, updateQuestion, missingAnswers, KEY_GRANTS, PUBLIC_KEY } from '@commonplace/forms/model'
 import { responsesCsv } from '@commonplace/forms/convert'
 import { isResponseUpdate, responseUpdate } from '@commonplace/core'
 import { formServices } from '../apps/desktop/src/forms.js'
@@ -71,7 +71,10 @@ test('respondents answer, editors read, and nobody else can', async (t) => {
   await sam.join(link)
   await ana.join(link)
   await until(() => sam.describe(docId)?.role === 'respondent' && ana.describe(docId)?.role === 'respondent', 30000, 'both admitted as respondents')
-  await until(() => readQuestions(sam.getDoc(docId).ydoc).length === 2, 30000, 'sam to get the questions')
+  // (Each respondent needs the questions and the form's public key before
+  // they can answer; they arrive separately, and not always in order.)
+  const ready = (d) => readQuestions(d.getDoc(docId).ydoc).length === 2 && !!d.getDoc(docId).ydoc.getMap(KEY_GRANTS).get(PUBLIC_KEY)
+  await until(() => ready(sam) && ready(ana), 30000, 'sam and ana to get the form')
 
   // A respondent can't change the form.
   sam.getDoc(docId).ydoc.getMap('meta').set('title', 'Sam’s form')

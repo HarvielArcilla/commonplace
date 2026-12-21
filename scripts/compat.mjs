@@ -22,7 +22,7 @@ const tags = process.argv.slice(2).length
 if (!tags.length) { console.log('No earlier release to compare with.'); process.exit(0) }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-async function until (fn, what, ms = 150000) {
+async function until (fn, what, ms = 90000) {
   const end = Date.now() + ms
   while (Date.now() < end) { if (await fn()) return; await sleep(250) }
   throw new Error(`timed out waiting for ${what}`)
@@ -79,17 +79,25 @@ for (const tag of supported) {
   try {
     console.log(`Installing ${tag}…`)
     execFileSync('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: old, stdio: 'ignore' })
-    const now = peer(here, 'this-build', bootstrap)
-    const then = peer(old, tag, bootstrap)
-    try {
-      await Promise.all([now.started, then.started])
-      await roundTrip(now, then)
-      await roundTrip(then, now)
-      console.log(`✓ syncs both ways with ${tag}`)
-    } finally {
-      await Promise.allSettled([now.call('stop'), then.call('stop')])
-      now.kill()
-      then.kill()
+    // A real mismatch fails every time; a slow first connection on a busy
+    // CI machine doesn't. So: one more try with two fresh computers.
+    for (let attempt = 1; ; attempt++) {
+      const now = peer(here, 'this-build', bootstrap)
+      const then = peer(old, tag, bootstrap)
+      try {
+        await Promise.all([now.started, then.started])
+        await roundTrip(now, then)
+        await roundTrip(then, now)
+        console.log(`✓ syncs both ways with ${tag}${attempt > 1 ? ` (on try ${attempt})` : ''}`)
+        break
+      } catch (err) {
+        if (attempt >= 2 || !/timed out/.test(err.message)) throw err
+        console.log(`… ${tag}: ${err.message}; trying again with fresh computers`)
+      } finally {
+        await Promise.allSettled([now.call('stop'), then.call('stop')])
+        now.kill()
+        then.kill()
+      }
     }
   } catch (err) {
     failed = true

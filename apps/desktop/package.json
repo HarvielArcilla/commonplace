@@ -6,17 +6,26 @@
   "author": "Harviel Arcilla",
   "license": "MIT",
   "type": "module",
-  "main": "src/main.js",
+  "main": "src/main.bundle.js",
   "scripts": {
     "build": "node build.mjs",
     "dev": "node build.mjs && electron .",
-    "dist": "node build.mjs && electron-builder",
-    "dist:mac": "node build.mjs && electron-builder --mac",
-    "dist:win": "node build.mjs && electron-builder --win",
+    "dist": "node build.mjs --release && electron-builder",
+    "dist:mac": "node build.mjs --release && electron-builder --mac",
+    "dist:win": "node build.mjs --release && electron-builder --win",
     "postinstall": "node scripts/brand.mjs",
-    "dist:linux": "node build.mjs && electron-builder --linux"
+    "dist:linux": "node build.mjs --release && electron-builder --linux"
   },
   "dependencies": {
+    "@kenjiuno/msgreader": "^1.29.0",
+    "hyperdht": "^6.34.1",
+    "hyperswarm": "^4.17.2",
+    "sodium-native": "^5.1.0",
+    "sodium-universal": "^5.0.1",
+    "sql.js": "^1.17.0",
+    "udx-native": "^1.21.3"
+  },
+  "devDependencies": {
     "@asciidoctor/core": "^4.4.0",
     "@commonplace/calendar": "0.1.0",
     "@commonplace/code": "0.1.0",
@@ -35,29 +44,24 @@
     "@commonplace/whiteboard": "0.1.0",
     "@fontsource-variable/source-serif-4": "^5.3.2",
     "@fontsource/instrument-serif": "^5.3.1",
-    "@kenjiuno/msgreader": "^1.29.0",
     "@viz-js/viz": "^3.32.0",
     "dompurify": "^3.5.2",
+    "electron": "44.7.2",
+    "electron-builder": "^26.15.3",
     "epubjs": "^0.3.93",
+    "esbuild": "^0.28.2",
     "foliate-js": "^1.0.1",
     "hyparquet": "^1.35.3",
-    "hyperdht": "^6.34.1",
     "jszip": "^3.10.2",
     "katex": "^0.18.10",
     "marked": "^17.0.6",
     "mermaid": "^13.0.0",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438",
-    "sql.js": "^1.17.0",
+    "rcedit": "^5.0.2",
     "utif": "^3.1.0",
     "y-protocols": "^1.0.7",
     "yjs": "^13.6.33"
-  },
-  "devDependencies": {
-    "electron": "44.7.2",
-    "electron-builder": "^26.15.3",
-    "esbuild": "^0.28.2",
-    "rcedit": "^5.0.2"
   },
   "build": {
     "appId": "org.commonplace.desktop",
@@ -67,12 +71,16 @@
     },
     "files": [
       "build/icon.png",
-      "src/**",
+      "src/main.bundle.js",
+      "src/preload.cjs",
       "renderer/index.html",
       "renderer/styles.css",
       "renderer/dist/**",
-      "!renderer/dist/*.map",
-      "package.json"
+      "!**/*.map",
+      "package.json",
+      "!node_modules/sql.js/dist/!(sql-wasm.js|sql-wasm.wasm)",
+      "!node_modules/sql.js/{examples,documentation}/**",
+      "!**/prebuilds/{android,ios}-*/**"
     ],
     "asarUnpack": [
       "**/*.node",

@@ -16,7 +16,8 @@
     "compat": "node scripts/compat.mjs",
     "start": "npm run dev -w @commonplace/desktop",
     "relay": "node packages/relay/bin/commonplace-relay.js",
-    "server": "node packages/server/bin/commonplace-server.js"
+    "server": "node packages/server/bin/commonplace-server.js",
+    "lint": "eslint apps packages scripts test"
   },
   "engines": {
     "node": ">=20"
@@ -25,5 +26,9 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/HarvielArcilla/commonplace.git"
+  },
+  "devDependencies": {
+    "eslint": "^9.39.5",
+    "globals": "^17.15.1"
   }
 }

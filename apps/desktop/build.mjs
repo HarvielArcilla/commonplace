@@ -1,5 +1,14 @@
-// Bundles the window UI. The background process runs unbundled from src/.
+// Bundles the window, and the background process. Each built file is
+// self-contained, so the app ships only the few libraries that can't be
+// bundled (see RUNTIME below), not every package twice. `--release`
+// minifies and leaves out source maps.
 import { build } from 'esbuild'
+import fs from 'node:fs'
+
+const release = process.argv.includes('--release') || process.env.NODE_ENV === 'production'
+
+// (A fresh start each time: no chunk left over from an earlier build.)
+fs.rmSync('renderer/dist', { recursive: true, force: true })
 
 await build({
   entryPoints: { app: 'renderer/app.js', vendor: 'renderer/vendor.css' },
@@ -14,8 +23,8 @@ await build({
   external: ['node:fs/promises', 'node:path'],
   platform: 'browser',
   target: ['chrome130'],
-  sourcemap: true,
-  minify: process.env.NODE_ENV === 'production',
+  sourcemap: !release,
+  minify: release,
   loader: { '.woff2': 'file', '.woff': 'file', '.ttf': 'file' },
   assetNames: 'fonts/[name]-[hash]',
   logLevel: 'info'
@@ -30,5 +39,26 @@ await build({
   platform: 'browser',
   target: ['chrome130'],
   minify: true,
+  logLevel: 'warning'
+})
+
+// The background process. What stays outside: Electron itself, native
+// code (networking, crypto), and libraries that load their own files at
+// run time (sql.js's WebAssembly, the Outlook reader). These are the
+// package's only "dependencies"; everything else is built in.
+export const RUNTIME = ['electron', 'hyperswarm', 'hyperdht', 'sodium-native', 'sodium-universal', 'udx-native', 'sql.js', '@kenjiuno/msgreader']
+
+await build({
+  entryPoints: ['src/main.js'],
+  outfile: 'src/main.bundle.js',
+  bundle: true,
+  format: 'esm',
+  platform: 'node',
+  target: ['node22'],
+  external: RUNTIME,
+  // (Bundled CommonJS libraries still call require() for Node's own modules.)
+  banner: { js: "import { createRequire as __cpRequire } from 'node:module'; const require = __cpRequire(import.meta.url);" },
+  sourcemap: !release,
+  minify: release,
   logLevel: 'warning'
 })
