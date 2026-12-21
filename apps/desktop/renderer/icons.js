@@ -40,6 +40,7 @@ export const icons = {
   suggest: i('<path d="m10.5 2.5 3 3-7.5 7.5H3v-3z"/><path d="M9 4l3 3"/>'),
   invite: i('<path d="M2 4.25h12v8.5H2z"/><path d="m2.25 4.5 5.75 4.5 5.75-4.5"/>'),
   tasks: i('<rect x="1.75" y="2.25" width="3.5" height="11.5" rx=".75"/><rect x="6.25" y="2.25" width="3.5" height="7.5" rx=".75"/><rect x="10.75" y="2.25" width="3.5" height="9.5" rx=".75"/>'),
+  mail: i('<rect x="1.75" y="3.25" width="12.5" height="9.5" rx="1"/><path d="m2 4 6 5 6-5"/>'),
   calendar: i('<rect x="1.75" y="2.75" width="12.5" height="11.5" rx="1"/><path d="M1.75 6.25h12.5M5 1.5v2.5M11 1.5v2.5"/><path d="M4.5 9h1M7.5 9h1M10.5 9h1M4.5 11.75h1M7.5 11.75h1"/>'),
   design: i('<rect x="2" y="2" width="12" height="12" rx="1"/><path d="M2 5.5h12M5.5 5.5V14"/><circle cx="9.75" cy="9.75" r="2"/>'),
   whiteboard: i('<path d="M2 2.75h12v8.5H2z"/><path d="M5 13.75 6.5 11.25M11 13.75l-1.5-2.5"/><path d="m4.5 8.5 2-2.25 2 1.5 3-3.25"/>'),
@@ -72,4 +73,4 @@ export const icons = {
 }
 
 // The icon for a kind of file.
-export const kindIcon = (kind) => ({ design: icons.design, paged: icons.paged, sheet: icons.sheet, slides: icons.slides, tasks: icons.tasks, calendar: icons.calendar, whiteboard: icons.whiteboard, form: icons.form, code: icons.code, file: icons.file }[kind] || icons.markdown)
+export const kindIcon = (kind) => ({ design: icons.design, paged: icons.paged, sheet: icons.sheet, slides: icons.slides, tasks: icons.tasks, calendar: icons.calendar, mail: icons.mail, whiteboard: icons.whiteboard, form: icons.form, code: icons.code, file: icons.file }[kind] || icons.markdown)

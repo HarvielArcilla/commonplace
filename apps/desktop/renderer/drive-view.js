@@ -503,7 +503,7 @@ function openNewMenu (anchor) {
 async function newDocument (type) {
   const app = state.apps.find((a) => a.type === type)
   if (app?.kind === 'code') return newCodeFile(state.folderId) // named first: the name says the language
-  const title = { paged: 'Untitled document', sheet: 'Untitled spreadsheet', slides: 'Untitled presentation', tasks: 'Untitled tasks', calendar: 'Untitled calendar', whiteboard: 'Untitled whiteboard', design: 'Untitled design', form: 'Untitled form' }[app?.kind] || 'Untitled notes'
+  const title = { paged: 'Untitled document', sheet: 'Untitled spreadsheet', slides: 'Untitled presentation', tasks: 'Untitled tasks', calendar: 'Untitled calendar', mail: 'Untitled mailbox', whiteboard: 'Untitled whiteboard', design: 'Untitled design', form: 'Untitled form' }[app?.kind] || 'Untitled notes'
   const docId = await cp.createFile(type, title, state.folderId)
   await handlers.openDocument(docId, { focusTitle: true })
 }

@@ -96,6 +96,12 @@ contextBridge.exposeInMainWorld('commonplace', {
   backlinks: (docId) => ipcRenderer.invoke('wiki:backlinks', docId),
   newPage: (docId, title) => ipcRenderer.invoke('wiki:new-page', docId, title),
   uploadFiles: (folderId) => ipcRenderer.invoke('files:upload', folderId),
+  mailStatus: (docId) => ipcRenderer.invoke('mail:status', docId),
+  mailConnect: (docId, details) => ipcRenderer.invoke('mail:connect', docId, details),
+  mailForget: (docId) => ipcRenderer.invoke('mail:forget', docId),
+  mailSync: (docId) => ipcRenderer.invoke('mail:sync', docId),
+  mailArchive: (docId) => ipcRenderer.invoke('mail:archive', docId),
+  mailAttachment: (docId, messageId, index) => ipcRenderer.invoke('mail:attachment', docId, messageId, index),
   // Files dropped on the window: their paths, read here (the window can't).
   uploadDropped: (files, folderId) => ipcRenderer.invoke('files:uploadPaths', [...files].map((f) => webUtils.getPathForFile(f)).filter(Boolean), folderId),
   uploadVersion: (docId) => ipcRenderer.invoke('files:uploadVersion', docId),

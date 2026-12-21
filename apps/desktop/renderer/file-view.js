@@ -17,6 +17,7 @@ import { pdfToolsButton } from './pdf-tools-view.js'
 import { mountBook } from './books/book-view.js'
 import { bookNotes } from './books/book-notes.js'
 import { bookBar } from './books/book-bar.js'
+import { createReader } from './mail-reader.js'
 import { mountPhoto } from './photo-view.js'
 
 export function mountFile (o) {
@@ -39,6 +40,7 @@ export function mountFile (o) {
       const st = file(v)?.upload
       const out = []
       if (v.previewKind === 'pdf' && v.pdfState?.pages) out.push({ text: `${v.pdfState.pages} page${v.pdfState.pages === 1 ? '' : 's'}` })
+      if (v.previewKind === 'mail' && v.mailCount != null) out.push({ text: `${v.mailCount.toLocaleString()} message${v.mailCount === 1 ? '' : 's'}` })
       if (v.previewKind === 'book' && v.bookState?.percent != null) out.push({ text: `${Math.round(v.bookState.percent * 100)}% read` })
       if (st && st.size != null) out.push({ text: `${formatBytes(st.size)}${st.versions > 1 ? ` · ${st.versions} versions` : ''}` })
       return out
@@ -64,7 +66,7 @@ const file = (v) => state.files.find((f) => f.docId === v.o.docId)
 // Uploads that can become a file to work on together (the upload stays).
 const EDITABLE = { docx: 'commonDocs', odt: 'commonDocs', md: 'commonDocs', markdown: 'commonDocs', xlsx: 'commonSheets', ods: 'commonSheets', csv: 'commonSheets', tsv: 'commonSheets', pptx: 'commonSlides', odp: 'commonSlides', ics: 'commonCalendar', drawio: 'commonBoard', dio: 'commonBoard', mmd: 'commonBoard', mermaid: 'commonBoard' }
 
-const KIND_LABEL = { image: 'Image', video: 'Video', audio: 'Audio', pdf: 'PDF', book: 'Book', text: 'Text', archive: 'Archive', document: 'Document', spreadsheet: 'Spreadsheet', presentation: 'Presentation', program: 'Can run code', other: 'File' }
+const KIND_LABEL = { image: 'Image', video: 'Video', audio: 'Audio', pdf: 'PDF', book: 'Book', mail: 'Email', text: 'Text', archive: 'Archive', document: 'Document', spreadsheet: 'Spreadsheet', presentation: 'Presentation', program: 'Can run code', other: 'File' }
 
 // The file's name, what it is and what you can do, in a line along the
 // top; the file itself below, filling the window (pages, a picture, a
@@ -159,6 +161,14 @@ const PREVIEWS = {
       onError: () => holder.replaceChildren(el('div', { class: 'file-stage-media' }, el('img', { src: p.src, alt: st.name })))
     })
     return holder
+  },
+  // A mail archive: read here, never changed.
+  mail (v, p, st) {
+    const reader = createReader({ docId: v.o.docId, empty: 'No messages in this file.' })
+    reader.items.replaceChildren(el('li', { class: 'mail-none' }, 'Reading the messages…'))
+    cp.mailArchive(v.o.docId).then((list) => { v.mailCount = list.length; reader.show(list); v.o.refreshMargin() })
+      .catch((err) => reader.items.replaceChildren(el('li', { class: 'mail-none' }, cleanError(err))))
+    return el('div', { class: 'file-stage-mail' }, reader.root)
   },
   video: (v, p) => el('div', { class: 'file-stage-media' }, el('video', { src: p.src, controls: true, preload: 'metadata' })),
   audio: (v, p, st) => el('div', { class: 'file-stage-media audio' }, el('p', { class: 'file-audio-name' }, st.name), el('audio', { src: p.src, controls: true, preload: 'metadata' })),

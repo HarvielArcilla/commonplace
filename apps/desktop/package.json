@@ -24,6 +24,7 @@
     "@commonplace/docs": "0.1.0",
     "@commonplace/drive": "0.1.0",
     "@commonplace/forms": "0.1.0",
+    "@commonplace/mail": "0.1.0",
     "@commonplace/photos": "0.1.0",
     "@commonplace/relay": "0.1.0",
     "@commonplace/sheets": "0.1.0",

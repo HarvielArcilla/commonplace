@@ -97,10 +97,28 @@ peer to peer, with no commonplace cloud.
 - **Accessibility** (a screen-reader pass) and **other languages**.
 - **A written threat model** and an outside security review.
 
+## 5. Next, in this order
+
+1. **commonMail and bookings**: a mailbox you connect and read together,
+   and mail archives read in place. An integration, not a service. See
+   [MAIL.md](MAIL.md). *Started: IMAP inboxes fetched by the computer that
+   connected them, read by everyone with the mailbox; .eml, .emlx and
+   .mbox archives read-only.*
+2. **Contacts**: an address book shared like any file, .vcf in and out;
+   what invites, assignees and mail draw on.
+3. **Notes**: quick capture, for what doesn't need a document.
+4. **Timelines**: a Gantt view of commonTasks (dates, lengths, what waits
+   on what).
+5. **Data files and databases**: tables with typed columns and views;
+   reading XML, JSON, Parquet and SQLite files as tables.
+6. **Formats from other apps**: HEIC, TIFF and RAW pictures; .rtf, Office
+   templates, macro-free Office files; Outlook .msg and .pst; Visio .vsdx;
+   Jira and Trello exports into commonTasks; Pages, Numbers and Keynote.
+7. **Everything else** in the file-format gaps: comics, Kindle books
+   without DRM, notebooks, subtitles, fonts, 3D models, maps.
+
 ## Later
 
-- **commonMail**: a client for the email account you already have (IMAP
-  and SMTP), like any mail app. An integration, not a service.
 - Capacity across computers (distributed storage), and S3-compatible
   storage for Server computers.
 
@@ -122,6 +140,7 @@ locked in.
 | PDFs | annotations as standard PDF annotations |
 | commonPhotos | .jpg, .png, .webp; .heic and RAW later |
 | commonDesign | .svg, .png, PDF |
+| commonMail | .eml, .emlx and .mbox read; .msg and .pst next |
 
 There's no single standard for wikis. A folder of Markdown files with
 `[[wikilinks]]` is the closest: Obsidian, Foam, Logseq and others read it.

@@ -29,6 +29,8 @@ import { formsApp } from '@commonplace/forms'
 import { tasksApp } from '@commonplace/tasks'
 import { exportCsv as tasksCsv, exportMarkdown as tasksMarkdown } from '@commonplace/tasks/convert'
 import { calendarApp } from '@commonplace/calendar'
+import { mailApp } from '@commonplace/mail'
+import { Mail } from './mail.js'
 import { exportIcs, importIcs } from '@commonplace/calendar/ics'
 import { importPptx, MAX_PPTX_BYTES } from '@commonplace/slides/pptx-import'
 import { whiteboardApp } from '@commonplace/whiteboard'
@@ -48,7 +50,7 @@ const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const APPS = [...docsApps, sheetsApp, slidesApp, tasksApp, calendarApp, whiteboardApp, designApp, formsApp, codeApp]
+const APPS = [...docsApps, sheetsApp, slidesApp, tasksApp, calendarApp, whiteboardApp, designApp, formsApp, codeApp, mailApp]
 registerFileScheme()
 // The PDF viewer's pen (drawing on the page, with undo and redo) saves
 // nowhere in commonplace: uploads are shown, not edited, so it's off.
@@ -77,6 +79,7 @@ app.setAboutPanelOptions?.({ applicationName: 'commonplace', applicationVersion:
 let win = null
 let updates = null
 let drive = null
+let mail = null // commonMail's sign-ins and fetching, here (mail.js)
 let pendingInvite = null
 let pendingNotice = null // shown once the window has loaded
 let pickedScreen = null // the screen or window picked for the next screen share
@@ -561,7 +564,7 @@ function registerIpc () {
       swarm: ownSwarm(),
       deviceName: drive.device.name,
       onStatus: (s) => send('move:status', s),
-      beforeInstall: () => drive.stop()
+      beforeInstall: () => (mail?.destroy(), drive.stop())
     })
     await startDrive()
     win?.webContents.reload()
@@ -587,6 +590,20 @@ function registerIpc () {
     if (canceled || !filePaths[0]) return false
     await drive.uploadVersion(docId, filePaths[0])
     return true
+  })
+  // commonMail: connecting a mailbox here, fetching, archives, attachments.
+  ipcMain.handle('mail:status', (_e, docId) => mail.status(docId))
+  ipcMain.handle('mail:connect', (_e, docId, details) => mail.connect(docId, details || {}))
+  ipcMain.handle('mail:forget', (_e, docId) => mail.forget(docId))
+  ipcMain.handle('mail:sync', (_e, docId) => mail.sync(docId))
+  ipcMain.handle('mail:archive', (_e, docId) => mail.readArchive(docId))
+  ipcMain.handle('mail:attachment', async (_e, docId, messageId, index) => {
+    const a = await mail.attachment(docId, String(messageId), Number(index))
+    if (!a) throw new Error('That attachment couldn’t be found.')
+    const { canceled, filePath } = await dialog.showSaveDialog(win, { title: 'Save attachment', defaultPath: path.join(app.getPath('downloads'), safeFileName(a.name)) })
+    if (canceled || !filePath) return null
+    await fs.writeFile(filePath, a.content)
+    return path.basename(filePath)
   })
   ipcMain.handle('files:approve', (_e, docId) => drive.approveDownload(docId))
   ipcMain.handle('files:removeCopy', (_e, docId) => drive.removeDownloadedCopy(docId))
@@ -616,7 +633,9 @@ function registerIpc () {
   ipcMain.handle('files:preview', (_e, docId) => {
     const st = drive.describe(docId)?.upload
     if (!st?.ready) return null
-    const viewer = viewerFor(fileKind(st.name).ext)
+    const { ext } = fileKind(st.name)
+    if (ext === 'eml' || ext === 'mbox' || ext === 'emlx') return { kind: 'mail' } // (read with mail:archive)
+    const viewer = viewerFor(ext)
     if (viewer) return { kind: viewer, src: fileUrl(docId, st.name, String(st.at || '')) }
     const head = drive.uploads.range(docId, 0, 64 * 1024 - 1)
     if (!head || !looksLikeText(Buffer.concat([...head.chunks()]))) return null
@@ -823,7 +842,7 @@ function registerIpc () {
   ipcMain.handle('backup:restore', async (_e, file, recoveryKey) => {
     if (!drive.isEmpty) throw new Error('This computer already has files. A backup can only be restored on a computer with an empty Drive.')
     const { payload, lock } = readBackupFile(file, recoveryKey)
-    const result = await restoreBackup({ payload, recoveryKey, dataDir: app.getPath('userData'), beforeInstall: () => { openDocs.clear(); return drive.stop() } })
+    const result = await restoreBackup({ payload, recoveryKey, dataDir: app.getPath('userData'), beforeInstall: () => { openDocs.clear(); return (mail?.destroy(), drive.stop()) } })
     await startDrive()
     backups.adopt(file, lock)
     win?.webContents.reload()
@@ -902,6 +921,7 @@ async function startDrive () {
   drive = new Drive({ dataDir: app.getPath('userData'), storageKey: keychainKey(app.getPath('userData')), apps: APPS, swarm: swarmOptions(), history: pause ? { idleMs: pause } : {}, makeThumb, appVersion: app.getVersion() })
   if (localRelay?.server) drive.useLocalRelay(localRelay.server)
   drive.on('error', (err) => console.error('[commonplace]', err))
+  mail = new Mail(drive)
   // Another of my computers unlinked this one: sign out and delete it all here.
   drive.on('unlinked', () => {
     pendingNotice = 'This computer was unlinked from your Drive on another computer, so its copy was deleted.'
@@ -953,7 +973,7 @@ async function startDrive () {
 async function signOutAndWipe () {
   const dir = app.getPath('userData')
   openDocs.clear()
-  await drive.stop()
+  await (mail?.destroy(), drive.stop())
   await fs.rm(path.join(dir, 'files'), { recursive: true, force: true })
   await fs.rm(path.join(dir, 'identity.json'), { force: true })
   backups?.stop() // the backup belongs to the identity that left
@@ -1011,7 +1031,7 @@ app.on('before-quit', (event) => {
   if (stopping || !drive) return
   event.preventDefault()
   stopping = true
-  Promise.all([drive.stop(), localRelay?.stop()]).catch(() => {}).finally(() => {
+  Promise.all([(mail?.destroy(), drive.stop()), localRelay?.stop()]).catch(() => {}).finally(() => {
     updates?.installOnQuit() // (a new version that's downloaded goes in now)
     app.quit()
   })
