@@ -2266,3 +2266,104 @@ body.nav-folded .nav-item .status-mark { position: absolute; margin: -14px 0 0 1
 .pick-sub { font: 12.5px/1.3 var(--ui); color: var(--ink-faint); }
 .pick-none { padding: 14px 10px; font: 13px var(--ui); color: var(--ink-soft); }
 .mail-add-contact { margin-left: 8px; }
+
+/* ---- leaning in: the printed page ------------------------------------------
+   A commonplace book, not a dashboard: things said in sentences, labels in
+   italic serif, old-style figures in running text, and rules in place of
+   boxes (thin between, firmer at the ends, as in a well-set table). */
+:root { --rule-firm: color-mix(in srgb, var(--ink) 55%, transparent); }
+
+/* Numbers that sit in the line, in everything set in the serif. */
+.cp-page, .row-title, .row-preview, .nav-item, .margin-nav, .contacts-app { font-variant-numeric: oldstyle-nums proportional-nums; }
+
+/* The Drive: its labels in the italic. */
+.view-drive .ledger-head { font: italic 400 14px var(--serif); color: var(--ink-faint); border-bottom: 1px solid var(--rule-firm); }
+.view-drive .ledger-head span { padding-top: 10px; }
+.view-drive .row-time, .view-drive .row-owner { font: 14px var(--serif); font-variant-numeric: oldstyle-nums; color: var(--ink-faint); }
+
+/* Where you are, marked as the outline marks it: a thin green rule. */
+.nav-item[aria-current="page"] { background: none; color: var(--ink); box-shadow: inset 2px 0 0 var(--mark); border-radius: 0 8px 8px 0; }
+.nav-item[aria-current="page"]:hover { background: var(--select); }
+
+/* Documents: tables ruled like a book's, not boxed. */
+.cp-page table { border-top: 1.5px solid var(--rule-firm); border-bottom: 1.5px solid var(--rule-firm); }
+.cp-page th, .cp-page td { border: 0; border-bottom: 1px solid var(--rule); padding: 7px 12px 7px 0; }
+.cp-page tr:last-child td { border-bottom: 0; }
+.cp-page th { background: none; font: italic 400 1em var(--serif); color: var(--ink-soft); border-bottom: 1px solid var(--rule-firm); }
+.cp-page td { font-variant-numeric: lining-nums tabular-nums; }
+
+/* Lists: a quiet dash, not a dot. */
+.cp-page ul > li { list-style: none; position: relative; }
+.cp-page ul > li::before { content: '–'; position: absolute; left: -1.1em; color: var(--ink-faint); }
+.cp-page ul[data-type="taskList"] > li::before { content: none; }
+.cp-page ol > li::marker { font-style: italic; color: var(--ink-faint); }
+
+/* A page's properties: a colophon between rules, not a card. */
+.wiki-props { border: 0; border-top: 1px solid var(--rule-firm); border-bottom: 1px solid var(--rule); border-radius: 0; background: none; padding: 6px 0; margin-bottom: 28px; }
+.wiki-props th { font-size: 15px; }
+
+/* Quotations set in the italic, without a bar. */
+.cp-page blockquote { border-left: 0; padding-left: 1.6em; font-style: italic; }
+
+/* Selected text: a soft wash of the green, like a pencil highlight. */
+::selection { background: color-mix(in srgb, var(--mark) 22%, transparent); }
+
+/* Notes that pass: a slip of paper, not a black pill. */
+.toast { background: var(--paper-raised); color: var(--ink); border: 1px solid var(--rule); border-top: 1.5px solid var(--rule-firm); border-radius: 2px; padding: 10px 16px; font: italic 15px/1.35 var(--serif); box-shadow: 0 8px 24px -12px color-mix(in srgb, var(--ink) 35%, transparent); }
+.toast-action { font: normal 600 13px var(--ui); color: var(--accent); }
+
+/* Sheets: column letters and row numbers set like a ledger's. */
+.grid thead th, .grid .row-head { font: italic 400 13px var(--serif); font-variant-numeric: oldstyle-nums; color: var(--ink-faint); }
+.grid thead th { border-bottom: 1px solid var(--rule-firm); }
+.grid th, .grid td { border-color: color-mix(in srgb, var(--rule) 75%, transparent); }
+
+/* Dialogs: a card on the page. Square, a firmer rule at the top, the
+   room behind only lightly dimmed. */
+.dialog { border-radius: 3px; border-top: 1.5px solid var(--rule-firm); box-shadow: 0 18px 48px -24px color-mix(in srgb, var(--ink) 40%, transparent); padding: 28px 30px 24px; }
+.dialog::backdrop { background: color-mix(in srgb, var(--paper) 55%, transparent); backdrop-filter: blur(1.5px); }
+
+/* Short labels in small caps, as a book sets them. */
+.chip, .code-ro, .wiki-props td input { font-variant-caps: all-small-caps; letter-spacing: 0.04em; }
+.chip { font: 12.5px/18px var(--serif); font-variant-caps: all-small-caps; background: none; border: 1px solid var(--rule); padding: 0 7px; }
+.chip.due.late, .chip.due.today { border-color: currentColor; background: none; }
+.chip.who { font: 600 10px/18px var(--ui); font-variant-caps: normal; letter-spacing: 0; border: 0; }
+
+/* ---- motion ----------------------------------------------------------------
+   Only in answer to something you did, and quick: things appear in about
+   0.15s and leave faster. Nothing moves on its own, and none of it plays
+   for anyone whose system asks for less motion. */
+:root { --snap: cubic-bezier(.2, .7, .2, 1); --t-in: 140ms; --t-out: 90ms; }
+
+/* Pressing: buttons answer at once, hovers follow in a blink. */
+.btn, .nav-item, .row, .menu-item, .tool-select, .outline-item button, .nav-row, .contact-row, .pick-row { transition: background-color 80ms linear, border-color 80ms linear, color 80ms linear, transform 80ms var(--snap); }
+.btn:active, .nav-item:active, .menu-item:active { transform: scale(.97); transition-duration: 30ms; }
+#toolbar button:active, .toolbar button:active { transform: scale(.92); }
+
+/* Where you are: the green rule draws itself in when you move. */
+.nav-item[aria-current="page"], .outline-item[aria-current="location"] button { animation: rule-in var(--t-in) var(--snap); }
+@keyframes rule-in { from { box-shadow: inset 0 0 0 var(--mark); } }
+
+/* Menus open from where you clicked. */
+.menu, .chip-menu { animation: lift-in 110ms var(--snap); transform-origin: top left; }
+@keyframes lift-in { from { opacity: 0; transform: translateY(-3px) scale(.985); } }
+
+/* Notes slip up into view and drop away. */
+.toast { transition: opacity var(--t-out) ease-in, translate var(--t-out) ease-in, overlay var(--t-out) allow-discrete, display var(--t-out) allow-discrete; opacity: 0; translate: -50% 6px; transform: none; }
+.toast:popover-open { opacity: 1; translate: -50% 0; transition-duration: var(--t-in); transition-timing-function: var(--snap); }
+@starting-style { .toast:popover-open { opacity: 0; translate: -50% 6px; } }
+
+/* Dialogs settle in; the room behind fades. */
+.dialog { transition: opacity var(--t-out) ease-in, scale var(--t-out) ease-in, overlay var(--t-out) allow-discrete, display var(--t-out) allow-discrete; opacity: 0; scale: .985; }
+.dialog[open] { opacity: 1; scale: 1; transition-duration: var(--t-in); transition-timing-function: var(--snap); }
+@starting-style { .dialog[open] { opacity: 0; scale: .985; } }
+.dialog::backdrop { transition: opacity var(--t-out), overlay var(--t-out) allow-discrete, display var(--t-out) allow-discrete; opacity: 0; }
+.dialog[open]::backdrop { opacity: 1; transition-duration: var(--t-in); }
+@starting-style { .dialog[open]::backdrop { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, *::backdrop { animation: none !important; transition-duration: 0s !important; }
+  .btn:active, .nav-item:active, .menu-item:active, #toolbar button:active, .toolbar button:active { transform: none; }
+}
+/* (Priority and points are marks, not labels: no outline.) */
+.chip.priority, .chip.points { border: 0; padding: 0 3px; }
+.chip.points { font: 12.5px/18px var(--serif); font-variant-caps: normal; font-variant-numeric: oldstyle-nums; color: var(--ink-faint); }
