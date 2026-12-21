@@ -4,6 +4,7 @@
 
 import zlib from 'node:zlib'
 import { parseMermaid, parseDrawio } from '@commonplace/whiteboard/diagram'
+import { importExcalidraw } from '@commonplace/whiteboard/excalidraw'
 import { addDiagram } from '@commonplace/whiteboard/model'
 import { parseFrontMatter, setProp } from '@commonplace/docs/wiki'
 import * as pdfTools from './pdf-tools.js'
@@ -335,6 +336,12 @@ async function importBytes (bytes, name, folderId) {
       : await parseDrawio(bytes.toString('utf8'), { inflate: async (b64) => zlib.inflateRawSync(Buffer.from(b64, 'base64')).toString('utf8') })
     return made('whiteboard', (ydoc) => { addDiagram(ydoc, graph); return { content: null, warnings: 0 } })
   }
+  if (ext === '.excalidraw') {
+    return made('whiteboard', (ydoc) => {
+      const { left } = importExcalidraw(ydoc, bytes.toString('utf8'))
+      return { content: null, warnings: left, warningText: left ? `${left} picture${left === 1 ? '' : 's'} or frame${left === 1 ? '' : 's'} didn’t come over.` : '' }
+    })
+  }
   if (ext === '.ics') {
     return made('calendar', (ydoc) => {
       const { added, simplified } = importIcs(ydoc, bytes.toString('utf8'))
@@ -394,7 +401,7 @@ function registerIpc () {
       properties: ['openFile'],
       filters: [
         { name: 'Any file', extensions: ['*'] },
-        { name: 'Documents, spreadsheets, presentations, boards, calendars and diagrams', extensions: ['docx', 'dotx', 'docm', 'odt', 'ott', 'rtf', 'md', 'markdown', 'xlsx', 'xltx', 'xlsm', 'ods', 'ots', 'csv', 'tsv', 'pptx', 'potx', 'pptm', 'odp', 'otp', 'json', 'ics', 'drawio', 'dio', 'mmd', 'mermaid'] }
+        { name: 'Documents, spreadsheets, presentations, boards, calendars and diagrams', extensions: ['docx', 'dotx', 'docm', 'odt', 'ott', 'rtf', 'md', 'markdown', 'xlsx', 'xltx', 'xlsm', 'ods', 'ots', 'csv', 'tsv', 'pptx', 'potx', 'pptm', 'odp', 'otp', 'json', 'ics', 'drawio', 'dio', 'excalidraw', 'mmd', 'mermaid'] }
       ]
     })
     if (canceled || !filePaths[0]) return null

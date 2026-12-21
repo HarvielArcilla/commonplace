@@ -138,6 +138,13 @@ peer to peer, with no commonplace cloud.
    .azw3) and FictionBook (.fb2), made into an ePub as they open so
    highlights and notes work the same. Still to come: subtitles on video,
    3D models, maps. (.cbr stays out: unrar's license isn't free.)*
+8. **Text drawn beside its source**: in commonCode, a file written to be
+   drawn opens side by side with what it looks like (or as the page, or
+   as text), redrawn as you type: Graphviz (.dot, .gv), Mermaid (every
+   diagram kind), AsciiDoc, reStructuredText, and LaTeX as its words and
+   maths (not a typeset PDF). Only a picture is shown: no scripts, nothing
+   fetched. Excalidraw drawings come onto a commonBoard. *Built. PlantUML
+   stays out: drawing it needs Java or a server.*
 
 ## Later
 

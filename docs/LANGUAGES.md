@@ -2,6 +2,8 @@
 
 commonCode opens any text file under 8 MB. It picks the language from the file's name, the same way for everyone editing it, and shows it in the status line. A file it doesn't recognise opens as plain text: still editable and synced, just without colours. Nothing runs in the app; this is editing only.
 
+Some text is written to be drawn. Web pages, Graphviz (.dot, .gv), Mermaid (.mmd, .mermaid), AsciiDoc (.adoc, .asciidoc, .asc), reStructuredText (.rst) and LaTeX (.tex, .ltx, .latex) open side by side with what they look like, and that follows your edits. LaTeX shows its words, structure and maths (drawn with KaTeX), not a typeset page.
+
 The list comes from CodeMirror's language data (`@codemirror/language-data`), bundled into the app, so it works offline. When that package is updated, regenerate this list.
 
 ## Full support

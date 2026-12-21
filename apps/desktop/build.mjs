@@ -5,7 +5,13 @@ await build({
   entryPoints: { app: 'renderer/app.js', vendor: 'renderer/vendor.css' },
   outdir: 'renderer/dist',
   bundle: true,
-  format: 'iife',
+  // (Modules, split: what only some files need, such as the diagram and
+  // book readers, loads when one opens.)
+  format: 'esm',
+  splitting: true,
+  chunkNames: 'chunks/[name]-[hash]',
+  // (Reached only when AsciiDoc reads from disk, which it never does here.)
+  external: ['node:fs/promises', 'node:path'],
   platform: 'browser',
   target: ['chrome130'],
   sourcemap: true,

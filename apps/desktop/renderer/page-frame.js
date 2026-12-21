@@ -10,7 +10,7 @@ export const isPageName = (name) => /\.(html?|xhtml)$/i.test(String(name || ''))
 
 const shown = () => [...document.querySelectorAll('iframe.page-frame')] // the pages on screen
 
-function offer (url) {
+export function offer (url) {
   let host = url
   try { const u = new URL(url); host = u.protocol === 'mailto:' ? u.pathname : u.host } catch {}
   toast(`This page links to ${host}.`, { label: 'Open in browser', run: () => cp.openLink(url) }, { timeout: 8000 })

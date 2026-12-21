@@ -12,6 +12,7 @@ import { $, el, toast, cleanError, dialog } from './ui.js'
 import { state, cp, openFile } from './state.js'
 import { setToolbar } from './toolbar.js'
 import { pageFrame, isPageName } from './page-frame.js'
+import { renderedPane, renderedAs } from './rendered.js'
 
 export function mountCode (o) {
   const v = { o, writable: true, status: {} }
@@ -33,9 +34,10 @@ export function mountCode (o) {
     fileName: name(),
     onState: (s) => { v.status = s; drawStatus(v, name()) }
   })
-  // A web page opens as the page; its code is a click away. The page
-  // follows edits, a moment after they stop.
-  v.mode = isPageName(name()) ? 'split' : 'code'
+  // A web page, a diagram, or text written to be drawn (AsciiDoc, LaTeX…)
+  // opens beside what it looks like. That follows edits, a moment after
+  // they stop.
+  v.mode = shows(name()) ? 'split' : 'code'
   let wait = 0
   const changed = () => { clearTimeout(wait); wait = setTimeout(() => { if (v.mode !== 'code') v.page?.reload() }, 700) }
   o.ydoc.getText(SOURCE).observe(changed)
@@ -48,7 +50,7 @@ export function mountCode (o) {
     shown = name()
     v.editor.setFileName(shown)
     drawStatus(v, shown)
-    if (isPageName(shown) && v.mode === 'code') v.mode = 'split'
+    if (shows(shown) && v.mode === 'code') v.mode = 'split'
     showMode(v, shown)
   }
   meta.observe(renamed)
@@ -88,11 +90,14 @@ export function mountCode (o) {
   }
 }
 
-// A web page shows beside its code, or alone, or not at all.
+// What a file looks like shows beside its text, or alone, or not at all.
 const MODES = [['code', 'Code'], ['split', 'Side by side'], ['page', 'Page']]
+const shows = (fileName) => isPageName(fileName) || !!renderedAs(fileName)
+const paneKind = (fileName) => (isPageName(fileName) ? 'page' : renderedAs(fileName))
 
 function showMode (v, fileName) {
-  if (!isPageName(fileName)) {
+  if (v.page && v.pageKind !== paneKind(fileName)) { v.page.frame.remove(); v.page = null } // (renamed to another kind)
+  if (!shows(fileName)) {
     setToolbar([])
     v.mode = 'code'
     v.root.dataset.mode = 'code'
@@ -102,8 +107,10 @@ function showMode (v, fileName) {
   const pick = (mode) => { v.mode = mode; showMode(v, fileName); if (mode !== 'page') v.editor.focus() }
   setToolbar([el('div', { class: 'seg', role: 'group', 'aria-label': 'Show' },
     ...MODES.map(([mode, label]) => el('button', { type: 'button', 'aria-pressed': String(v.mode === mode), onclick: () => pick(mode) }, label)))])
-  if (v.mode !== 'code' && !v.page) v.page = pageFrame(v.o.docId, fileName)
-  else if (v.mode !== 'code') v.page.reload()
+  if (v.mode !== 'code' && !v.page) {
+    v.pageKind = paneKind(fileName)
+    v.page = v.pageKind === 'page' ? pageFrame(v.o.docId, fileName) : renderedPane(() => v.o.ydoc.getText(SOURCE).toString(), fileName, fileName)
+  } else if (v.mode !== 'code') v.page.reload()
   v.root.dataset.mode = v.mode
   v.root.replaceChildren(...(v.mode === 'code' ? [v.main] : v.mode === 'page' ? [v.page.frame] : [v.main, v.page.frame]))
 }

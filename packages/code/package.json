@@ -4,7 +4,9 @@
   "type": "module",
   "exports": {
     ".": "./src/index.js",
-    "./editor": "./src/editor.js"
+    "./editor": "./src/editor.js",
+    "./render/rst": "./src/render/rst.js",
+    "./render/latex": "./src/render/latex.js"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

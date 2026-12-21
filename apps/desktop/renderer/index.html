@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: cpfile: cplocal:; media-src cpfile: cplocal:; worker-src 'self'; font-src 'self' data: blob:; connect-src cpfile: cplocal: blob:; frame-src cppage:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: cpfile: cplocal:; media-src cpfile: cplocal:; worker-src 'self'; font-src 'self' data: blob:; connect-src cpfile: cplocal: blob:; frame-src cppage:">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>commonplace</title>
   <link rel="stylesheet" href="dist/vendor.css">
@@ -218,6 +218,6 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" popover="manual"></div>
-  <script src="dist/app.js"></script>
+  <script type="module" src="dist/app.js"></script>
 </body>
 </html>
