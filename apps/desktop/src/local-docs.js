@@ -31,10 +31,11 @@ const TYPES = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', bmp: 'image/bmp', ico: 'image/x-icon', svg: 'image/svg+xml',
   mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mkv: 'video/x-matroska', ogv: 'video/ogg',
   mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg', flac: 'audio/flac', opus: 'audio/ogg', aac: 'audio/aac', weba: 'audio/webm',
-  pdf: 'application/pdf', epub: 'application/epub+zip'
+  pdf: 'application/pdf', epub: 'application/epub+zip',
+  mobi: 'application/x-mobipocket-ebook', azw3: 'application/x-mobipocket-ebook', azw: 'application/x-mobipocket-ebook', prc: 'application/x-mobipocket-ebook', fb2: 'application/x-fictionbook+xml'
 }
 // How the window shows a file it doesn't edit.
-const VIEWER = (ext) => (ext === 'pdf' ? 'pdf' : ext === 'epub' ? 'book' : ['eml', 'mbox', 'emlx', 'msg'].includes(ext) ? 'mail' : ['html', 'htm', 'xhtml'].includes(ext) ? 'page' : viewerKind(ext) ? 'view' : TYPES[ext]?.split('/')[0] || null)
+const VIEWER = (ext) => (ext === 'pdf' ? 'pdf' : ['epub', 'mobi', 'azw3', 'azw', 'prc', 'fb2'].includes(ext) ? 'book' : ['eml', 'mbox', 'emlx', 'msg'].includes(ext) ? 'mail' : ['html', 'htm', 'xhtml'].includes(ext) ? 'page' : viewerKind(ext) ? 'view' : TYPES[ext]?.split('/')[0] || null)
 // (Shown first, with their code a click away.)
 const CODE_TOO = new Set(['html', 'htm', 'xhtml', 'ipynb'])
 
@@ -91,6 +92,7 @@ export class LocalDocs {
       // (A page's code can be edited, from the page.)
       codeEditable: CODE_TOO.has(ext) && st.size <= MAX_EDIT_BYTES,
       view: viewer === 'view' ? viewerKind(ext) : null,
+      convert: viewer === 'book' && ext !== 'epub' ? ext : null, // (made into an ePub as it opens)
       src: viewer && viewer !== 'mail' && viewer !== 'view' ? (viewer === 'page' ? `cppage://${id}/` : fileAddress(rootId, rel)) : null
     }
   }

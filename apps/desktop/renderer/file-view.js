@@ -223,6 +223,7 @@ const PREVIEWS = {
       v.book = v.viewer = mountBook({
         parent: holder,
         src: p.src,
+        convert: p.convert || null,
         at: place?.cfi || null,
         onState: (s) => {
           v.bookState = s

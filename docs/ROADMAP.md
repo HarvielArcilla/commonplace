@@ -134,8 +134,10 @@ peer to peer, with no commonplace cloud.
 7. **Everything else** in the file-format gaps: comics, Kindle books
    without DRM, notebooks, subtitles, fonts, 3D models, maps. *Built:
    .cbz comics, Jupyter notebooks (cells and saved outputs, nothing run;
-   their code a click away), fonts. Still to come: .cbr, Kindle and FB2
-   books, subtitles on video, 3D models, maps.*
+   their code a click away), fonts; Kindle books without DRM (.mobi,
+   .azw3) and FictionBook (.fb2), made into an ePub as they open so
+   highlights and notes work the same. Still to come: subtitles on video,
+   3D models, maps. (.cbr stays out: unrar's license isn't free.)*
 
 ## Later
 
@@ -156,7 +158,7 @@ locked in.
 | commonCode | any text file; highlighting by language, see [LANGUAGES.md](LANGUAGES.md); .html shown as the page, sealed off (no internet, nothing outside its folder), its code a click away |
 | commonBoard | .svg, .png; diagrams .drawio (and .drawio.svg / .drawio.png), Mermaid in |
 | commonWiki | a folder of Markdown pages with `[[links]]` and YAML front matter (the way Obsidian keeps one), databases as .csv |
-| commonBooks | .epub; highlights as W3C Web Annotations or Markdown |
+| commonBooks | .epub, .mobi, .azw3, .fb2; highlights as W3C Web Annotations or Markdown |
 | PDFs | annotations as standard PDF annotations |
 | commonPhotos | .jpg, .png, .webp; .heic and RAW later |
 | commonDesign | .svg, .png, PDF |

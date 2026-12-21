@@ -310,7 +310,7 @@ async function drawFile (list, rootId, rel) {
   } else if (v === 'book') {
     const holder = el('div', { class: 'file-stage-book' })
     stage.append(holder)
-    const book = await mountBook({ parent: holder, src: info.src, onError: () => holder.replaceChildren(el('p', { class: 'file-note' }, 'This book couldn’t be opened.')) })
+    const book = await mountBook({ parent: holder, src: info.src, convert: info.convert, onError: () => holder.replaceChildren(el('p', { class: 'file-note' }, 'This book couldn’t be opened.')) })
     shown = { destroy: () => book?.destroy?.() }
   } else if (v === 'view') {
     const holder = el('div', { class: 'file-stage-view' })

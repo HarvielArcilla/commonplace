@@ -16,14 +16,16 @@ export const VIEWABLE = {
   mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mkv: 'video/x-matroska', ogv: 'video/ogg',
   mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg', flac: 'audio/flac', opus: 'audio/ogg', aac: 'audio/aac', weba: 'audio/webm',
   pdf: 'application/pdf',
-  epub: 'application/epub+zip'
+  epub: 'application/epub+zip',
+  // (Kindle and FictionBook: made into an ePub in the window as they open.)
+  mobi: 'application/x-mobipocket-ebook', azw3: 'application/x-mobipocket-ebook', azw: 'application/x-mobipocket-ebook', prc: 'application/x-mobipocket-ebook', fb2: 'application/x-fictionbook+xml'
 }
 
 // How the window shows each: image, video, audio, pdf or book (commonBooks).
 export const viewerFor = (ext) => {
   const type = VIEWABLE[ext]
   if (!type) return null
-  return type === 'application/pdf' ? 'pdf' : type === 'application/epub+zip' ? 'book' : type.split('/')[0]
+  return type === 'application/pdf' ? 'pdf' : type === 'application/epub+zip' || type === 'application/x-mobipocket-ebook' || type === 'application/x-fictionbook+xml' ? 'book' : type.split('/')[0]
 }
 
 export const fileUrl = (docId, name, version = '') => `${SCHEME}://upload/${docId}/${encodeURIComponent(name || 'file')}${version ? `?v=${encodeURIComponent(version)}` : ''}`

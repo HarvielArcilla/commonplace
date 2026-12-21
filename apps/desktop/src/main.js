@@ -755,7 +755,7 @@ function registerIpc () {
     if (viewerKind(ext)) return { kind: 'view', view: viewerKind(ext), name: st.name, codeEditable: ext === 'ipynb' && st.size <= MAX_CODE_BYTES } // (viewers.js)
     if (isPage(st.name)) return { kind: 'page', src: `${PAGE_SCHEME}://${docId}/`, editable: st.size <= MAX_CODE_BYTES }
     const viewer = viewerFor(ext)
-    if (viewer) return { kind: viewer, src: fileUrl(docId, st.name, String(st.at || '')) }
+    if (viewer) return { kind: viewer, src: fileUrl(docId, st.name, String(st.at || '')), convert: viewer === 'book' && ext !== 'epub' ? ext : null }
     const head = drive.uploads.range(docId, 0, 64 * 1024 - 1)
     if (!head || !looksLikeText(Buffer.concat([...head.chunks()]))) return null
     const r = drive.uploads.range(docId, 0, 2 * 1024 * 1024 - 1)

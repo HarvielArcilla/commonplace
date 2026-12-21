@@ -38,7 +38,7 @@ const KINDS = {
   video: 'mp4 m4v mov webm mkv avi',
   audio: 'mp3 m4a wav ogg oga flac aac opus',
   pdf: 'pdf',
-  book: 'epub',
+  book: 'epub mobi azw3 azw prc fb2',
   mail: 'eml mbox msg emlx',
   webpage: 'html htm xhtml', // (shown sealed off: see the desktop app's page-scheme.js)
   notebook: 'ipynb',

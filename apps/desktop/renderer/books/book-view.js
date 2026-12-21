@@ -20,7 +20,7 @@ export function saveSettings (s) { try { localStorage.setItem(SETTINGS_KEY, JSON
 // onState({ chapter, percent, cfi, atStart, atEnd }) as you read;
 // onSelect({ cfi, text, rect }) when text is selected;
 // onMarkClick(id, rect) when a highlight is clicked.
-export function mountBook ({ parent, src, at = null, onState = () => {}, onSelect = () => {}, onMarkClick = () => {}, onError = () => {} }) {
+export function mountBook ({ parent, src, convert = null, at = null, onState = () => {}, onSelect = () => {}, onMarkClick = () => {}, onError = () => {} }) {
   const v = { s: loadSettings(), marks: [], hits: new Map(), gone: false, toc: [], location: null }
   v.stage = el('div', { class: 'book-stage' })
   v.bookEl = el('div', { class: 'book-pages' })
@@ -103,7 +103,9 @@ export function mountBook ({ parent, src, at = null, onState = () => {}, onSelec
   }
 
   async function open () {
-    const bytes = await (await fetch(src)).arrayBuffer()
+    let bytes = await (await fetch(src)).arrayBuffer()
+    // (Kindle and FictionBook books: made into an ePub first.)
+    if (convert) bytes = await (await import('./to-epub.js')).toEpub(bytes, convert)
     if (v.gone) return
     v.book = ePub(bytes)
     await v.book.ready
