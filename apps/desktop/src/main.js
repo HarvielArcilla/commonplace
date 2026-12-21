@@ -37,6 +37,7 @@ import { whiteboardApp } from '@commonplace/whiteboard'
 import { designApp } from '@commonplace/design'
 import { codeApp, looksLikeText, decodeText, MAX_CODE_BYTES } from '@commonplace/code'
 import { registerFileScheme, serveFiles, viewerFor, fileUrl } from './file-stream.js'
+import { registerPageScheme, servePages, isPage, PAGE_SCHEME } from './page-scheme.js'
 import { formServices } from './forms.js'
 import { linkServices } from './links.js'
 import { Reminders } from './reminders.js'
@@ -52,6 +53,7 @@ const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image
 const here = path.dirname(fileURLToPath(import.meta.url))
 const APPS = [...docsApps, sheetsApp, slidesApp, tasksApp, calendarApp, whiteboardApp, designApp, formsApp, codeApp, mailApp]
 registerFileScheme()
+registerPageScheme()
 // The PDF viewer's pen (drawing on the page, with undo and redo) saves
 // nowhere in commonplace: uploads are shown, not edited, so it's off.
 app.commandLine.appendSwitch('disable-features', 'PdfInk2')
@@ -185,6 +187,19 @@ function createWindow () {
     return { action: 'deny' }
   })
   win.webContents.on('will-navigate', (e) => e.preventDefault())
+  // A web page shown in the app (page-scheme.js) stays where it is: no
+  // following links or sending forms out of it.
+  win.webContents.on('will-frame-navigate', (e) => {
+    if (!e.isMainFrame && !String(e.url).startsWith(`${PAGE_SCHEME}://`) && !String(e.url).startsWith('about:')) e.preventDefault()
+  })
+  // ...and, whatever starts it, no frame in the window loads from the web.
+  // The window's own rules (frame-src) stop it first; this is the second
+  // lock. The app never shows a web frame, so it can only be a page trying
+  // to leave: the window brings the page back and offers the link instead.
+  win.webContents.session.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] }, (details, done) => done({ cancel: details.resourceType === 'subFrame' }))
+  win.webContents.on('did-fail-load', (_e, _code, _desc, url, isMainFrame) => {
+    if (!isMainFrame && /^(https?:|mailto:)/i.test(String(url))) send('page:link', url)
+  })
   win.webContents.session.setSpellCheckerEnabled(readSettings().spellcheck !== false)
   // Calls: the microphone and camera when the window asks (the system asks
   // the person the first time), and the screen or window they picked.
@@ -635,6 +650,7 @@ function registerIpc () {
     if (!st?.ready) return null
     const { ext } = fileKind(st.name)
     if (ext === 'eml' || ext === 'mbox' || ext === 'emlx') return { kind: 'mail' } // (read with mail:archive)
+    if (isPage(st.name)) return { kind: 'page', src: `${PAGE_SCHEME}://${docId}/`, editable: st.size <= MAX_CODE_BYTES }
     const viewer = viewerFor(ext)
     if (viewer) return { kind: viewer, src: fileUrl(docId, st.name, String(st.at || '')) }
     const head = drive.uploads.range(docId, 0, 64 * 1024 - 1)
@@ -1011,6 +1027,7 @@ app.whenReady().then(async () => {
   if (last) pendingNotice = last.ok ? 'commonplace was updated to the newest version.' : (app.isPackaged ? `commonplace couldn’t install the new version, and is still on this one. It will try again; what happened is in ${last.log}.` : `commonplace couldn’t update itself. Run the install command again, or see ${last.log}.`)
   registerIpc()
   serveFiles(() => drive)
+  servePages(() => drive)
   localRelay = new LocalRelay({ dataDir: app.getPath('userData'), swarm: ownSwarm, onChange: () => { send('relay:changed', relayState()); updateTray() } })
   if (relaySettings().on) await localRelay.start({ quotaGB: relaySettings().quotaGB }).catch((err) => console.error('[commonplace] relay', err))
   await startDrive()

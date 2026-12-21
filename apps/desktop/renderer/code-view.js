@@ -10,15 +10,16 @@ import { META } from '@commonplace/core/container'
 import { $, el, toast, cleanError, dialog } from './ui.js'
 import { state, cp, openFile } from './state.js'
 import { setToolbar } from './toolbar.js'
+import { pageFrame, isPageName } from './page-frame.js'
 
 export function mountCode (o) {
   const v = { o, writable: true, status: {} }
   v.tree = el('nav', { class: 'code-tree', 'aria-label': 'Files in this folder' })
   v.host = el('div', { class: 'code-editor' })
   v.bar = el('footer', { class: 'code-status' })
-  v.root = el('div', { class: 'code-app' }, el('div', { class: 'code-main' }, v.host, v.bar))
+  v.main = el('div', { class: 'code-main' }, v.host, v.bar)
+  v.root = el('div', { class: 'code-app' }, v.main)
   $('#desk').replaceChildren(v.root)
-  setToolbar([])
 
   const meta = o.ydoc.getMap(META)
   const name = () => meta.get('title') || 'untitled.txt'
@@ -31,9 +32,24 @@ export function mountCode (o) {
     fileName: name(),
     onState: (s) => { v.status = s; drawStatus(v, name()) }
   })
+  // A web page opens as the page; its code is a click away. The page
+  // follows edits, a moment after they stop.
+  v.mode = isPageName(name()) ? 'page' : 'code'
+  let wait = 0
+  const changed = () => { clearTimeout(wait); wait = setTimeout(() => { if (v.mode === 'page') v.page?.reload() }, 700) }
+  o.ydoc.getText(SOURCE).observe(changed)
+  showMode(v, name())
+
   // Renamed (say, notes.txt to notes.md): its language follows.
   let shown = name()
-  const renamed = () => { if (name() !== shown) { shown = name(); v.editor.setFileName(shown); drawStatus(v, shown) } }
+  const renamed = () => {
+    if (name() === shown) return
+    shown = name()
+    v.editor.setFileName(shown)
+    drawStatus(v, shown)
+    if (!isPageName(shown)) v.mode = 'code'
+    showMode(v, shown)
+  }
   meta.observe(renamed)
 
   const draw = () => drawTree(v)
@@ -41,7 +57,7 @@ export function mountCode (o) {
   draw()
 
   return {
-    focus: () => v.editor.focus(),
+    focus: () => { if (v.mode === 'code') v.editor.focus() },
     margin: { element: v.tree }, // (the folder's files are its navigator)
     setEditable (writable) { v.writable = writable; v.editor.setReadOnly(!writable); drawStatus(v, name()); drawTree(v) },
     notes: () => [],
@@ -61,11 +77,34 @@ export function mountCode (o) {
     exportFormats: { raw: 'Save a copy of the file' },
     comments: false,
     destroy () {
+      clearTimeout(wait)
+      o.ydoc.getText(SOURCE).unobserve(changed)
       meta.unobserve(renamed)
       window.removeEventListener('commonplace:files', draw)
       v.editor.destroy()
       v.undo.destroy()
     }
+  }
+}
+
+// The page, or its code: a choice only web pages have.
+function showMode (v, fileName) {
+  const page = isPageName(fileName)
+  if (!page) {
+    setToolbar([])
+    if (v.page) { v.page.frame.replaceWith(v.main); v.page = null }
+    return
+  }
+  const pick = (mode) => { v.mode = mode; showMode(v, fileName); if (mode === 'code') v.editor.focus() }
+  setToolbar([el('div', { class: 'seg', role: 'group', 'aria-label': 'Show' },
+    el('button', { type: 'button', 'aria-pressed': String(v.mode === 'page'), onclick: () => pick('page') }, 'Page'),
+    el('button', { type: 'button', 'aria-pressed': String(v.mode === 'code'), onclick: () => pick('code') }, 'Code'))])
+  if (v.mode === 'page') {
+    if (!v.page) v.page = pageFrame(v.o.docId, fileName)
+    else v.page.reload()
+    if (v.main.isConnected) v.main.replaceWith(v.page.frame)
+  } else if (v.page?.frame.isConnected) {
+    v.page.frame.replaceWith(v.main)
   }
 }
 

@@ -18,6 +18,7 @@ import { mountBook } from './books/book-view.js'
 import { bookNotes } from './books/book-notes.js'
 import { bookBar } from './books/book-bar.js'
 import { createReader } from './mail-reader.js'
+import { pageFrame } from './page-frame.js'
 import { mountPhoto } from './photo-view.js'
 
 export function mountFile (o) {
@@ -88,8 +89,9 @@ function render (v) {
   if (st.ready) {
     const app = EDITABLE[st.ext]
     if (app) actions.push(el('button', { type: 'button', class: 'btn', onclick: () => run(() => cp.convertUpload(v.o.docId), (res) => res && openFile(res.docId, res.content)) }, `Edit together in ${app}`))
+    if (v.previewKind === 'page') actions.push(el('button', { type: 'button', class: 'btn', title: 'A copy you edit together; the page follows your changes', onclick: () => run(() => cp.uploadToCode(v.o.docId), (id) => id && openFile(id)) }, 'Edit in commonCode'))
     if (!st.risky) actions.push(el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => run(() => cp.openFile(v.o.docId)) }, 'Open in another app'))
-    actions.push(el('button', { type: 'button', class: `btn${st.risky ? ' btn-primary' : ' btn-quiet'}`, onclick: () => run(() => cp.saveFileCopy(v.o.docId), (name) => name && toast(`Saved ${name}`)) }, 'Save a copy…'))
+    actions.push(el('button', { type: 'button', class: `btn${st.risky && v.previewKind !== 'page' ? ' btn-primary' : ' btn-quiet'}`, onclick: () => run(() => cp.saveFileCopy(v.o.docId), (name) => name && toast(`Saved ${name}`)) }, 'Save a copy…'))
     if (st.by !== state.me.userId) actions.push(el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => removeCopy(v, st) }, 'Remove from this computer'))
   } else if (st.hold) {
     actions.push(el('button', { type: 'button', class: 'btn btn-primary', disabled: st.hold === 'space' || st.hold === 'blocked' || null, onclick: () => run(() => cp.approveDownload(v.o.docId)) }, `Download (${formatBytes(st.size)})`))
@@ -106,7 +108,9 @@ function render (v) {
         el('span', { class: 'file-bar-meta' }, meta),
         v.previewKind === 'pdf' ? pdfControls(v) : v.previewKind === 'book' ? bookBar(v) : v.previewKind === 'image' && v.photo ? photoControls(v) : null,
         el('div', { class: 'file-bar-actions' }, ...actions)),
-      st.risky ? el('p', { class: 'file-warn file-bar-warn' }, 'This kind of file can run code on your computer. commonplace only shows it; save a copy only if you trust the person who shared it.') : null
+      st.risky && v.previewKind === 'page'
+        ? el('p', { class: 'file-warn file-bar-warn' }, 'This page runs sealed off here: it can’t reach the internet or your files. A saved copy opened in a browser could, so save one only if you trust who shared it.')
+        : st.risky ? el('p', { class: 'file-warn file-bar-warn' }, 'This kind of file can run code on your computer. commonplace only shows it; save a copy only if you trust the person who shared it.') : null
     ].filter(Boolean)
     // The file itself stays where it is (moving it would stop a video, or
     // scroll a PDF back to the top); only the line above changes.
@@ -161,6 +165,10 @@ const PREVIEWS = {
       onError: () => holder.replaceChildren(el('div', { class: 'file-stage-media' }, el('img', { src: p.src, alt: st.name })))
     })
     return holder
+  },
+  // A web page: shown as the page; its code can be edited as a copy.
+  page (v, p, st) {
+    return el('div', { class: 'file-stage-page' }, pageFrame(v.o.docId, st.name).frame)
   },
   // A mail archive: read here, never changed.
   mail (v, p, st) {

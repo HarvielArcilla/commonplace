@@ -70,6 +70,7 @@ contextBridge.exposeInMainWorld('commonplace', {
   recoverAccount: (recoveryKey) => ipcRenderer.invoke('protection:recover', recoveryKey),
   signOut: () => ipcRenderer.invoke('drive:signOut'),
   onRemoved: listen('drive:removed'),
+  onPageLink: listen('page:link'),
   onNotice: listen('notice'),
   updateState: () => ipcRenderer.invoke('updates:state'),
   installUpdate: () => ipcRenderer.invoke('updates:install'),

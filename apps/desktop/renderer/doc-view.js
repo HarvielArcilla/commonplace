@@ -165,6 +165,7 @@ function appBrand (kind, title = '') {
   const ext = String(title).toLowerCase().split('.').pop()
   if (ext === 'epub') return 'commonBooks'
   if (ext === 'eml' || ext === 'mbox' || ext === 'emlx') return 'commonMail'
+  if (ext === 'html' || ext === 'htm' || ext === 'xhtml') return 'commonCode'
   if (['jpg', 'jpeg', 'png', 'webp', 'avif', 'bmp', 'gif'].includes(ext)) return 'commonPhotos'
   return 'commonDrive'
 }

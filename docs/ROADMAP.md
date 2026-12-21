@@ -133,7 +133,7 @@ locked in.
 | commonSheets | .xlsx, .ods, .csv |
 | commonSlides | .pptx, .odp, PDF |
 | commonCalendar | .ics |
-| commonCode | any text file; highlighting by language, see [LANGUAGES.md](LANGUAGES.md) |
+| commonCode | any text file; highlighting by language, see [LANGUAGES.md](LANGUAGES.md); .html shown as the page, sealed off (no internet, nothing outside its folder), its code a click away |
 | commonBoard | .svg, .png; diagrams .drawio (and .drawio.svg / .drawio.png), Mermaid in |
 | commonWiki | a folder of Markdown pages with `[[links]]` and YAML front matter (the way Obsidian keeps one), databases as .csv |
 | commonBooks | .epub; highlights as W3C Web Annotations or Markdown |
