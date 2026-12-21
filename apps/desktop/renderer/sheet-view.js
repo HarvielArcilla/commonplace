@@ -32,6 +32,7 @@ export function mountSheet (o) {
   return {
     focus: () => v.focus(),
     setEditable (writable) { v.setWritable(writable) },
+    margin: false, // (the grid uses the width)
     notes: () => [],
     preview (update) {
       const ydoc = new Y.Doc()

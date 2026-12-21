@@ -32,6 +32,7 @@ export function mountFile (o) {
   return {
     focus: () => v.root.querySelector('button')?.focus({ preventScroll: true }),
     setEditable (writable) { v.writable = writable; draw() },
+    margin: false, // (the viewer uses the width)
     notes () {
       const st = file(v)?.upload
       return st && st.size != null ? [{ text: `${formatBytes(st.size)}${st.versions > 1 ? ` · ${st.versions} versions` : ''}` }] : []

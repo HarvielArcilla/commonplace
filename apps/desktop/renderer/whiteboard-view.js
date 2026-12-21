@@ -30,6 +30,7 @@ const SIZES = [['Small', 14], ['Medium', 18], ['Large', 24], ['Huge', 36]]
 
 const boardApp = {
   label: 'Whiteboard',
+  margin: false, // (an open canvas)
   empty: 'Pick a tool above, or double-click anywhere to write.',
   tools: TOOLS,
   boxes: BOXES,

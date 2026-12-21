@@ -21,7 +21,8 @@ import * as Y from 'yjs'
 import * as awarenessProtocol from 'y-protocols/awareness'
 import { $, el, toast, openMenu, cleanError } from './ui.js'
 import { icons } from './icons.js'
-import { state, cp, statusNotes, renderNotes, marginMark, can, editorRole } from './state.js'
+import { state, cp, statusNotes, renderNotes, can, editorRole } from './state.js'
+import { barStatus } from './status-marks.js'
 import { shareDialog } from './share.js'
 import { conflictsDialog } from './conflicts.js'
 import { toggleHistory, closePanel } from './history-view.js'
@@ -238,23 +239,29 @@ function applyAccess () {
   $('#doc-view').classList.toggle('read-only', !writable)
 }
 
+// The margin is each kind of file's navigator: how you get around inside
+// it (a document's outline, a deck's slides...), with a few facts about it
+// at the bottom. A view says what goes there with `margin`: an element to
+// show, or false for none (a spreadsheet uses the width instead). How the
+// file is syncing is in the top bar, for every kind of file.
 export function renderDocMargin () {
   const o = state.open
   if (!o?.view) return
   applyAccess()
   const file = state.files.find((f) => f.docId === o.docId)
+  const conflicts = file?.conflicts || []
   const notes = file ? statusNotes(file, { detailed: true }) : []
   if (o.closePreview) notes.unshift({ text: 'Showing an earlier version. Nothing here changes unless you restore it.', cls: 'warn' })
-  else notes.unshift(...(o.view.notes?.() || []))
-  const conflicts = file?.conflicts || []
-  const review = conflicts.length
-    ? el('button', { type: 'button', class: 'btn margin-action', onclick: () => conflictsDialog(o.docId) }, file.role === 'owner' ? 'Review conflicts' : 'See conflicts')
-    : null
-  const requests = file?.requests?.length
-    ? el('button', { type: 'button', class: 'btn margin-action', onclick: () => shareDialog(o.docId) }, 'Review requests')
-    : null
+  if (conflicts.length) notes.push({ text: file.role === 'owner' ? 'Conflicts to review' : 'Conflicts waiting', cls: 'warn', action: { label: file.role === 'owner' ? 'Review conflicts' : 'See conflicts', run: () => conflictsDialog(o.docId) } })
+  if (file?.requests?.length) notes.push({ text: 'Asking to join', cls: 'warn', action: { label: 'Review requests', run: () => shareDialog(o.docId) } })
+  $('#doc-status').replaceChildren(...(file ? [barStatus(file, notes)] : []))
+
+  const margin = o.view.margin
+  $('#doc-view').dataset.margin = margin === false ? 'none' : margin?.element ? 'nav' : 'facts'
+  if (margin === false) { $('#doc-margin').replaceChildren(); o.view.showConflicts?.(conflicts); return }
+  const facts = o.closePreview ? [] : (o.view.notes?.() || [])
   $('#doc-margin').replaceChildren(el('div', { class: 'margin-inner' },
-    ...renderNotes(notes), review, requests,
-    marginMark([...notes, ...(review ? [{ text: review.textContent }] : []), ...(requests ? [{ text: requests.textContent }] : [])], { urgent: Boolean(review || requests) })))
+    margin?.element ? el('div', { class: 'margin-nav' }, margin.element) : null,
+    facts.length ? el('div', { class: 'margin-facts' }, ...renderNotes(facts)) : null))
   o.view.showConflicts?.(conflicts)
 }

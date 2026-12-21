@@ -12,6 +12,7 @@ import { restoreDialog } from './recovery-view.js'
 import { conflictsDialog } from './conflicts.js'
 import { teamDrives, driveOfFolder, driveCrumb, driveBar, driveEmpty, moveNote, driveSettings } from './teams-view.js'
 import { initNav, renderNav, isPinned, togglePin } from './drive-nav.js'
+import { statusCell } from './status-marks.js'
 
 let handlers = { openDocument: async () => {}, openJoinDialog: () => {} }
 export function initDrive (h) {
@@ -258,49 +259,6 @@ function emptyState () {
       el('button', { type: 'button', class: 'link-button', onclick: moveInDialog }, 'Bring your Drive here'),
       ' or ',
       el('button', { type: 'button', class: 'link-button', onclick: restoreDialog }, 'restore from a backup'), '.'))
-}
-
-// ---- status, at a glance -------------------------------------------------------
-//
-// What the margin used to say in sentences, as a few small marks; the
-// sentences are in the tooltip, and anything that needs doing (a warning,
-// a download waiting) opens them, with their actions, as a menu.
-//   people here now: their initials in their colours
-//   a warning, or something to do: a small ! in amber
-//   open comments: a speech bubble and how many
-// Otherwise nothing: how it's syncing is in the tooltip (on the whole row).
-
-function statusCell (f, { cls = 'row-status' } = {}) {
-  const notes = statusNotes(f)
-  const title = notes.map((n) => n.text).join('\n')
-  const parts = []
-  const needs = notes.filter((n) => n.cls === 'warn' || n.action)
-  if (needs.length) {
-    parts.push(el('button', {
-      type: 'button',
-      class: `status-mark status-warn${needs.some((n) => n.cls === 'warn') ? '' : ' status-do'}`,
-      'aria-label': needs.map((n) => n.text).join('. '),
-      title,
-      onclick: (e) => { e.stopPropagation(); statusMenu(e.currentTarget, notes) }
-    }, '!'))
-  }
-  const here = (f.sync?.here || []).filter((p) => p.userId !== state.me?.userId)
-  if (here.length) parts.push(people(here))
-  const comments = f.review?.comments || 0
-  if (comments) parts.push(el('span', { class: 'status-mark status-comments', 'aria-label': plural(comments, 'open comment') }, svg(icons.comment), String(comments)))
-  return el('div', { class: cls, title }, ...parts)
-}
-
-function people (list) {
-  return el('span', { class: 'status-people', 'aria-label': `${listNames(list)} ${list.length === 1 ? 'is' : 'are'} here` },
-    ...list.slice(0, 3).map((p) => el('span', { class: 'status-person', style: `--c: ${p.color || 'var(--mark)'}` }, (p.name || '?').trim().charAt(0).toUpperCase())),
-    list.length > 3 ? el('span', { class: 'status-more' }, `+${list.length - 3}`) : null)
-}
-
-function statusMenu (anchor, notes) {
-  openMenu(anchor, notes.map((n) => n.action
-    ? { label: n.action.label, hint: n.text, onSelect: () => n.action.run() }
-    : { heading: n.text }), { label: 'About this file' })
 }
 
 // A file's kind, as its icon in the app's colour.

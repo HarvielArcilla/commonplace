@@ -41,7 +41,8 @@ export function mountSlides (o) {
   v.canvas = el('div', { class: 'slide-canvas' })
   v.stage = el('div', { class: 'slide-stage' }, v.canvas)
   v.notes = el('textarea', { class: 'slide-notes', placeholder: 'Speaker notes', 'aria-label': 'Speaker notes', spellcheck: 'true' })
-  v.root = el('div', { class: 'slides-app' }, v.strip, el('div', { class: 'slide-main' }, v.stage, v.notes))
+  // (The slide strip is the margin: renderDocMargin puts it there.)
+  v.root = el('div', { class: 'slides-app' }, el('div', { class: 'slide-main' }, v.stage, v.notes))
   $('#desk').replaceChildren(v.root)
 
   let frame = 0
@@ -78,6 +79,7 @@ export function mountSlides (o) {
       for (const b of v.boxes.values()) b.editor?.setEditable(writable)
       render(v)
     },
+    margin: { element: v.strip },
     notes: () => [{ text: `${slideIds(v.ydoc).length} slide${slideIds(v.ydoc).length === 1 ? '' : 's'}` }],
     preview (update) {
       const ydoc = new Y.Doc()
@@ -111,7 +113,7 @@ export function mountSlides (o) {
         goTo(v, a.id)
         if (a.el && readSlide(v.ydoc, a.id)?.elements.some((e) => e.id === a.el)) { v.selected = a.el; render(v) }
       },
-      mark: (threads) => { v.commentCounts = countBy(threads, 'slide'); badges(v.root, '.slide-thumb[data-slide]', 'data-slide', v.commentCounts) }
+      mark: (threads) => { v.commentCounts = countBy(threads, 'slide'); badges(v.strip, '.slide-thumb[data-slide]', 'data-slide', v.commentCounts) }
     },
     exportFormats: { pptx: 'PowerPoint (.pptx)', odp: 'OpenDocument presentation (.odp)', pdf: 'PDF' },
     exportHints: { pptx: 'Opens in PowerPoint, Keynote and Google Slides', pdf: 'One page per slide' },
@@ -129,7 +131,7 @@ function render (v) {
   if (document.activeElement !== v.notes) v.notes.value = slideMap(v.ydoc, v.slideId)?.get('notes')?.toString() || ''
   syncToolbar(v)
   drawPeers(v)
-  badges(v.root, '.slide-thumb[data-slide]', 'data-slide', v.commentCounts)
+  badges(v.strip, '.slide-thumb[data-slide]', 'data-slide', v.commentCounts)
 }
 
 function drawStrip (v, ids) {

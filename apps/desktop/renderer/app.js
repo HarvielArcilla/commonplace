@@ -21,8 +21,8 @@ const COLORS = ['#b4532a', '#2f6f5e', '#4a5aa8', '#8a4f8c', '#a2741b', '#2d6f8f'
 document.body.classList.toggle('mac', cp.platform === 'darwin')
 
 // ---- the margin ------------------------------------------------------------------
-// Its rule starts below each view's toolbars, and it can fold to a narrow
-// rail (one choice for every view, remembered).
+// It's each file's navigator (see renderDocMargin); files that use the width
+// have none. It folds to a narrow rail, one choice for every view, remembered.
 
 const FOLD_KEY = 'commonplace.marginFolded'
 function setFolded (folded, save = true) {

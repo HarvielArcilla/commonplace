@@ -1972,3 +1972,43 @@ body.nav-folded .nav-item .status-mark { position: absolute; margin: -14px 0 0 1
 .doc-app { font: italic 400 22px/1.1 var(--display); color: var(--ink-faint); white-space: nowrap; flex: none; }
 .doc-app::after { content: "/"; font-style: normal; color: var(--rule); margin: 0 10px 0 12px; }
 .doc-app:empty { display: none; }
+
+/* ---- files: status in the bar, and a margin only for documents ------------------- */
+.doc-status { flex: none; display: flex; align-items: center; margin-left: 4px; }
+.bar-status { display: flex; align-items: center; gap: 8px; }
+.status-sync { width: 7px; height: 7px; border-radius: 50%; border: 1.25px solid var(--ink-faint); opacity: 0.8; }
+.status-sync.live { background: var(--live); border-color: var(--live); opacity: 1; }
+/* No margin where the view uses the width (a spreadsheet, a board). */
+#doc-view[data-margin="none"] .sheet { grid-template-columns: minmax(0, 1fr); }
+#doc-view[data-margin="none"] :is(.margin, .margin-fold) { display: none; }
+#doc-view[data-margin="none"]::before { display: none; }
+
+/* A navigator in the margin: it fills the height and scrolls on its own,
+   with the file's facts at the bottom. */
+#doc-view .margin-inner { display: flex; flex-direction: column; }
+#doc-view[data-margin="nav"] .margin-inner {
+  position: sticky; top: 0; height: calc(100vh - var(--rule-top, 112px)); padding: 14px 0 12px; text-align: left;
+}
+.margin-nav { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px; }
+.margin-facts { margin-top: auto; padding: 10px 16px 0; text-align: right; }
+#doc-view[data-margin="nav"] .margin-facts { border-top: 1px solid var(--rule); text-align: left; }
+.margin-heading { margin: 4px 4px 6px; font: italic 400 15px/1.3 var(--display); color: var(--ink-faint); }
+
+/* Slides: the strip is the margin. */
+.slides-app { grid-template-columns: minmax(0, 1fr); }
+.margin-nav .slide-strip { border-right: 0; background: none; padding: 0 0 12px; overflow: visible; }
+
+/* A document's outline, in its margin. */
+.outline { list-style: none; margin: 0; padding: 0; }
+.outline-item button {
+  display: block; width: 100%; text-align: left; border: 0; background: none; cursor: pointer;
+  padding: 4px 6px; border-radius: 6px; font: 14px/1.35 var(--serif); color: var(--ink-soft);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.outline-item button:hover { background: var(--select); color: var(--ink); }
+.outline-item.level-0 button { color: var(--ink); }
+.outline-item.level-1 button { padding-left: 18px; }
+.outline-item.level-2 button { padding-left: 30px; font-size: 13.5px; }
+.outline-item[aria-current] button { color: var(--ink); box-shadow: inset 2px 0 0 var(--mark); border-radius: 0 6px 6px 0; }
+.outline-empty { padding: 4px 6px; font: italic 13.5px/1.4 var(--serif); color: var(--ink-faint); }
+.margin-facts .note { text-align: left; }

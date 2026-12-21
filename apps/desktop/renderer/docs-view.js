@@ -2,6 +2,7 @@
 // links, math, tables, images and page setup. The document window
 // (doc-view.js) hosts it through the view interface returned by mountDocs.
 
+import { createOutline } from './doc-outline.js'
 import { attachWiki, renderPageList, pageListDialog } from './wiki-view.js'
 import { frontMatter, readProps } from '@commonplace/docs/wiki'
 import * as Y from 'yjs'
@@ -74,6 +75,7 @@ export function mountDocs (o, { initialContent } = {}) {
   attachReview(o)
   attachChipMenu(o)
   attachWiki(o)
+  const outline = createOutline(o)
   const onFindKey = (e) => {
     if (state.open !== o || !(e.metaKey || e.ctrlKey) || e.altKey) return
     const k = e.key.toLowerCase()
@@ -100,12 +102,14 @@ export function mountDocs (o, { initialContent } = {}) {
 
   return {
     comments: true,
+    margin: outline, // (its outline is the navigator)
     focus: () => o.editor.commands.focus('start'),
     setEditable (writable) { if (o.editor.isEditable !== writable) o.editor.setEditable(writable) },
     notes () {
       if (isSuggesting(o.editor)) return [{ text: 'Suggesting: your edits show as suggestions for others to accept.', cls: 'live' }]
       const words = wordCount(o.editor.state).words
-      const count = { text: `${words.toLocaleString()} word${words === 1 ? '' : 's'}`, action: { label: 'Details', run: () => wordCountDialog(o) } }
+      const minutes = Math.round(words / 230)
+      const count = { text: `${words.toLocaleString()} word${words === 1 ? '' : 's'}, ${minutes < 1 ? 'under a minute' : minutes === 1 ? 'a minute' : `${minutes} minutes`} to read`, action: { label: 'Details', run: () => wordCountDialog(o) } }
       return kind === 'paged' ? [{ text: o.pages === 1 ? '1 page' : `${o.pages} pages` }, count] : [count]
     },
     // Marks the paragraphs that have an open conflict.
