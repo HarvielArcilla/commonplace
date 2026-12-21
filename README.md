@@ -154,7 +154,7 @@ Every version is on the [releases page](https://github.com/HarvielArcilla/common
 - **Windows:** run the installer; if SmartScreen appears, choose **More info**, then **Run anyway**.
 - **Linux:** make the AppImage executable (`chmod +x`) and run it.
 
-When your computer asks whether commonplace may use the network, allow it (on Windows, for private networks too, for same-network sync), or other people's computers can't reach yours. When a new version is out, the app offers to download it, checks it against the project's signature (see [Signed releases](#signed-releases)), and opens the installer.
+When your computer asks whether commonplace may use the network, allow it (on Windows, for private networks too, for same-network sync), or other people's computers can't reach yours. After that, commonplace keeps itself up to date: a new version downloads in the background, is checked against the project's signature (see [Signed releases](#signed-releases)), and goes in when you quit, or straight away with **Restart now**. Turn that off under Settings → Limits and safety ("Install new versions by themselves"). On a Mac this needs commonplace in a folder you can write to, like Applications, not run from the disk image; where it can't replace itself, it opens the new installer for you instead.
 
 **Or install from source**, to always have the newest work on `main`. One command installs everything it needs (Git and Node.js too, if they're missing) into `commonplace` in your home folder, adds a launcher, and from then on **Update and restart** in the app updates it in place.
 
@@ -235,7 +235,7 @@ Releases are signed, and the app installs one only if its signature checks out a
 
 To check a release yourself: download its files into a folder and run `node scripts/release-key.mjs verify <folder>`.
 
-For the maintainer, once: run `node scripts/release-key.mjs new` on your own computer. Put the public key it prints in `apps/desktop/src/release-key.js`, add the private key as the repository's Actions secret `RELEASE_SIGNING_KEY`, and keep a copy of it somewhere safe offline. CI signs every release from then on. Until a key is listed, the app still tells people about new versions but marks them unverified and doesn't install them by itself.
+For the maintainer, once: run `node scripts/release-key.mjs setup` on your own computer, with the GitHub CLI signed in. It makes the key, puts the public key in `apps/desktop/src/release-key.js` (commit that), stores the private key as the repository's Actions secret `RELEASE_SIGNING_KEY`, and prints it once for you to keep somewhere safe offline. CI signs every release from then on. Until a key is listed, the app still tells people about new versions but marks them unverified and doesn't install them by itself.
 
 ## Build installers
 

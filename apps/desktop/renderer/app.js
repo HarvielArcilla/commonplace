@@ -236,11 +236,23 @@ function showUpdate (u) {
     return
   }
   if (!u?.available) { note.hidden = true; return }
+  // Installing by itself: nothing to do until it's ready, then a choice
+  // of now or whenever commonplace next quits.
+  if (u.selfInstall && u.auto && !u.installing) {
+    if (!u.ready) { note.hidden = true; return }
+    note.title = u.changes.length ? `What's new:\n${u.changes.join('\n')}` : ''
+    note.replaceChildren(
+      el('span', {}, `commonplace ${u.ready.version} is ready. It goes in when you quit.`),
+      el('button', { type: 'button', class: 'btn btn-primary', onclick: () => cp.installUpdate() }, 'Restart now'),
+      el('button', { type: 'button', class: 'btn', onclick: () => cp.openUpdatePage() }, 'What’s new'))
+    note.hidden = false
+    return
+  }
   const what = u.channel === 'main' && u.behind ? `${u.behind} change${u.behind === 1 ? '' : 's'}` : u.changes[0] || 'A new version'
-  const installer = Boolean(u.asset)
+  const installer = Boolean(u.asset) && !u.selfInstall
   note.title = u.changes.length ? `What's new:\n${u.changes.join('\n')}` : ''
   note.replaceChildren(
-    el('span', {}, u.installing ? (installer ? 'Downloading the new version…' : 'Updating commonplace…') : u.downloaded ? 'The new version is downloaded and checked. Its installer is open.' : `A new version of commonplace is available (${what}).${u.verified ? ' Signed by the project.' : ''}`),
+    el('span', {}, u.installing ? (u.selfInstall ? 'Restarting with the new version…' : installer ? 'Downloading the new version…' : 'Updating commonplace…') : u.downloaded ? 'The new version is downloaded and checked. Its installer is open.' : `A new version of commonplace is available (${what}).${u.verified ? ' Signed by the project.' : ''}`),
     u.problem ? el('span', { class: 'update-problem' }, u.problem) : null,
     u.installing || u.downloaded ? null : u.canInstall
       ? el('button', { type: 'button', class: 'btn btn-primary', onclick: () => confirmUpdate(installer) }, installer ? 'Download and install' : 'Update and restart')

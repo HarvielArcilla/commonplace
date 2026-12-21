@@ -5,8 +5,11 @@
 // signed by that key, and every file is checked against the SHA-256 the
 // signature covers before it's used.
 //
-//   - Installers (.dmg, .exe, .AppImage): the new installer is downloaded,
-//     checked, and opened for you.
+//   - Installed from a release (.dmg, .exe, .AppImage): the new version
+//     downloads in the background, is checked, and installs itself when
+//     commonplace quits (or straight away, with "Restart now"). See
+//     self-update.js. Where the app can't replace itself, the installer is
+//     downloaded, checked and opened for you instead.
 //   - Installed from source: the checkout moves to the commit the signed
 //     release names (git merge --ff-only of exactly that commit), rather
 //     than to whatever is on main. "Follow main" in Settings switches to
@@ -14,7 +17,8 @@
 //
 // The only things sent are ordinary requests to GitHub for the project's
 // releases and commits. Nothing about you or your files goes with them.
-// Turn it off in Settings, or set COMMONPLACE_NO_UPDATE_CHECK=1.
+// Turn checking or installing by itself off in Settings, or set
+// COMMONPLACE_NO_UPDATE_CHECK=1.
 
 import fs from 'node:fs'
 import os from 'node:os'
@@ -23,6 +27,7 @@ import crypto from 'node:crypto'
 import { spawn, execFile } from 'node:child_process'
 import { verifyManifest } from './release-sign.js'
 import { RELEASE_PUBLIC_KEYS } from './release-key.js'
+import { updateAssetName, installAfterQuit } from './self-update.js'
 
 const REPO = 'HarvielArcilla/commonplace'
 const EVERY_MS = 6 * 3600e3
@@ -40,8 +45,13 @@ export class Updates {
   // enabled(): whether checking is on; followMain(): source installs track
   // every commit on main instead of signed releases. Both are settings.
   // keys: release public keys (hex); downloadDir: where installers go.
-  constructor ({ root, version, packaged, logDir, onChange, enabled = () => true, followMain = () => false, keys = RELEASE_PUBLIC_KEYS, downloadDir = null, openFile = null }) {
+  // installed: how this copy can replace itself (self-update.js
+  // installedAs), or null; autoInstall(): whether new versions download
+  // and install by themselves (a setting).
+  constructor ({ root, version, packaged, logDir, onChange, enabled = () => true, followMain = () => false, keys = RELEASE_PUBLIC_KEYS, downloadDir = null, openFile = null, installed = null, autoInstall = () => true }) {
     this.enabled = enabled
+    this.installed = installed
+    this.autoInstall = autoInstall
     this.followMain = followMain
     this.keys = keys
     this.root = root
@@ -73,11 +83,17 @@ export class Updates {
     try {
       const head = gitHead(this.root)
       if (head && (this.followMain() || !this.keys.length)) this.state = await this.checkMain(head)
-      else this.state = await this.checkRelease(head)
+      else {
+        const found = await this.checkRelease(head)
+        // (A version already downloaded and waiting stays ready.)
+        if (this.state.ready && found.version === this.state.version) return
+        this.state = found
+      }
     } catch {
       return // offline, or GitHub is busy: try again later
     }
     this.onChange(this.state)
+    if (this.state.canInstall && this.state.selfInstall && this.autoInstall()) this.prepare().catch(() => {})
   }
 
   // Installed from source, following main: how many commits behind is it?
@@ -110,10 +126,17 @@ export class Updates {
       return { ...none, available: true, behind: cmp.ahead_by || 0, changes, verified: Boolean(manifest), canInstall: Boolean(manifest) && await this._clean(), channel: 'release', target, manifest }
     }
     if (!newer(latest, this.version)) return none
-    const name = installerName()
-    const asset = (rel.assets || []).find((a) => a.name === name)
-    const hash = manifest?.files?.[name]
-    return { ...none, available: true, changes, verified: Boolean(manifest), canInstall: Boolean(manifest && asset && hash && this.openFile), channel: 'release', manifest, asset: asset ? { name, url: asset.browser_download_url, size: asset.size, sha256: hash } : null }
+    // What replaces this copy in place, or else the installer to open.
+    const own = this.installed && updateAssetName(this.installed.kind)
+    const pick = (name) => {
+      const a = name && (rel.assets || []).find((x) => x.name === name)
+      const hash = a && manifest?.files?.[name]
+      return a && hash ? { name, url: a.browser_download_url, size: a.size, sha256: hash } : null
+    }
+    const selfAsset = pick(own)
+    const asset = selfAsset || pick(installerName())
+    const selfInstall = Boolean(selfAsset)
+    return { ...none, available: true, version: latest, changes, verified: Boolean(manifest), canInstall: Boolean(asset && (selfInstall || this.openFile)), selfInstall, auto: selfInstall && this.autoInstall(), channel: 'release', manifest, asset }
   }
 
   // release.json and its signature, checked; null if missing or not signed by a known key.
@@ -133,9 +156,47 @@ export class Updates {
     })
   }
 
+  // Downloads (and checks) the new version in the background, ready to go
+  // in when commonplace quits.
+  async prepare () {
+    if (this.state.ready || this.state.downloading || !this.state.selfInstall) return this.state.ready
+    const want = this.state
+    this.state = { ...want, downloading: true }
+    this.onChange(this.state)
+    try {
+      const file = await this._downloadInstaller(want.asset)
+      if (this.state.version !== want.version) return null // (something newer turned up meanwhile)
+      this.state = { ...this.state, downloading: false, ready: { version: want.version, file } }
+    } catch (err) {
+      this.state = { ...this.state, downloading: false, problem: `The new version didn’t download: ${err.message}. commonplace will try again later.` }
+    }
+    this.onChange(this.state)
+    return this.state.ready || null
+  }
+
+  // Called as commonplace quits: a version that's ready goes in now (and
+  // commonplace doesn't start again by itself). Returns whether it did.
+  installOnQuit () {
+    if (!this.state.ready || !this.installed || this.installingNow || !this.autoInstall()) return false
+    this.installingNow = true
+    installAfterQuit({ target: this.installed, file: this.state.ready.file, relaunch: false, logDir: this.logDir })
+    return true
+  }
+
   // Installs the update this check found.
   async install (quit) {
     if (!this.state.canInstall || this.state.installing) return
+    if (this.state.selfInstall) {
+      // Restart now: download if it isn't yet, then quit, install, start again.
+      this.state = { ...this.state, installing: true }
+      this.onChange(this.state)
+      const ready = this.state.ready || await this.prepare()
+      if (!ready) { this.state = { ...this.state, installing: false }; this.onChange(this.state); return }
+      this.installingNow = true
+      installAfterQuit({ target: this.installed, file: ready.file, relaunch: true, logDir: this.logDir })
+      setTimeout(quit, 300)
+      return
+    }
     this.state = { ...this.state, installing: true }
     this.onChange(this.state)
     if (this.state.asset) {
@@ -159,7 +220,7 @@ export class Updates {
     const target = path.join(this.downloadDir, name)
     const bytes = await download(url, 2 * 1024 ** 3)
     const got = crypto.createHash('sha256').update(bytes).digest('hex')
-    if (got !== sha256) throw new Error('it doesn’t match the signed release, so it was thrown away')
+    if (!sha256 || got !== sha256) throw new Error('it doesn’t match the signed release, so it was thrown away')
     fs.writeFileSync(target, bytes, { mode: 0o755 })
     return target
   }

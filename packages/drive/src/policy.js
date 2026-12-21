@@ -37,6 +37,7 @@ export const POLICY_FIELDS = {
   trashDays: { group: 'drive', kind: 'count', default: 30, min: 1, max: 3650, label: 'Delete files from the trash after this many days', hint: 'Until then they keep syncing, so they come back as they were.' },
   // Updates
   updateCheck: { group: 'app', kind: 'bool', default: true, label: 'Check GitHub for new versions', hint: 'Only asks GitHub which versions are out; nothing about you is sent.' },
+  autoUpdate: { group: 'app', kind: 'bool', default: true, label: 'Install new versions by themselves', hint: 'A new version signed by the project downloads in the background and goes in when you quit commonplace.' },
   followMain: { group: 'app', kind: 'bool', default: false, label: 'Follow every change on main (installed from source)', hint: 'For testing the newest work: updates to each new commit instead of each signed release, without a signature check.' }
 }
 

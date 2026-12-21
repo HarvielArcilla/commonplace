@@ -39,6 +39,7 @@ import { formServices } from './forms.js'
 import { linkServices } from './links.js'
 import { Reminders } from './reminders.js'
 import { Updates } from './updates.js'
+import { installedAs } from './self-update.js'
 import { LocalRelay, cleanQuota, QUOTA_GB } from './local-relay.js'
 import { readPage, PAGE_SIZES, DEFAULT_PAGE, pageLine } from '@commonplace/docs/page'
 import { exportDocx, importDocx, exportOdt, importOdt } from '@commonplace/docs/convert'
@@ -977,13 +978,15 @@ app.whenReady().then(async () => {
     enabled: () => drive?.policy.get('updateCheck') !== false,
     followMain: () => drive?.policy.get('followMain') === true,
     downloadDir: path.join(app.getPath('downloads')),
+    installed: installedAs({ packaged: app.isPackaged }),
+    autoInstall: () => drive?.policy.get('autoUpdate') !== false,
     openFile: async (file) => {
       const err = await shell.openPath(file)
       if (err) shell.showItemInFolder(file)
     }
   })
   const last = updates.takeLastResult()
-  if (last) pendingNotice = last.ok ? 'commonplace was updated to the newest version.' : `commonplace couldn’t update itself. Run the install command again, or see ${last.log}.`
+  if (last) pendingNotice = last.ok ? 'commonplace was updated to the newest version.' : (app.isPackaged ? `commonplace couldn’t install the new version, and is still on this one. It will try again; what happened is in ${last.log}.` : `commonplace couldn’t update itself. Run the install command again, or see ${last.log}.`)
   registerIpc()
   serveFiles(() => drive)
   localRelay = new LocalRelay({ dataDir: app.getPath('userData'), swarm: ownSwarm, onChange: () => { send('relay:changed', relayState()); updateTray() } })
@@ -1006,5 +1009,8 @@ app.on('before-quit', (event) => {
   if (stopping || !drive) return
   event.preventDefault()
   stopping = true
-  Promise.all([drive.stop(), localRelay?.stop()]).catch(() => {}).finally(() => app.quit())
+  Promise.all([drive.stop(), localRelay?.stop()]).catch(() => {}).finally(() => {
+    updates?.installOnQuit() // (a new version that's downloaded goes in now)
+    app.quit()
+  })
 })
