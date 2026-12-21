@@ -129,8 +129,9 @@ peer to peer, with no commonplace cloud.
    Word, Excel and PowerPoint templates and files with macros (macros
    left behind), and OpenDocument templates; Outlook .msg read in
    commonMail; Jira CSV and Trello JSON into commonTasks; Pages, Numbers
-   and Keynote shown by the preview they keep inside. Still to come: RAW,
-   .pst, .vsdx.*
+   and Keynote shown by the preview they keep inside; Visio .vsdx (and
+   its templates) onto a commonBoard, every page, connectors joined.
+   Still to come: RAW, .pst. (Visio's older .vsd stays out.)*
 7. **Everything else** in the file-format gaps: comics, Kindle books
    without DRM, notebooks, subtitles, fonts, 3D models, maps. *Built:
    .cbz comics, Jupyter notebooks (cells and saved outputs, nothing run;
