@@ -40,10 +40,17 @@ const IGNORE = /^(\..*|desktop\.ini|thumbs\.db|icon\r|.*~|.*\.tmp|.*\.swp)$/i
 const hash = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex')
 
 export class OpenFolders {
-  constructor (drive) {
+  // filesRoot: where spaces are kept as files unless you choose otherwise
+  // (the desktop app gives ~/commonplace; without one, nothing is kept
+  // until asked).
+  constructor (drive, { filesRoot = null } = {}) {
     this.drive = drive
+    this.filesRoot = filesRoot
     this.file = path.join(drive.dataDir, 'open-folders.json')
+    this.choicesFile = path.join(drive.dataDir, 'open-folders-choices.json')
     try { this.state = JSON.parse(fs.readFileSync(this.file, 'utf8')) } catch { this.state = {} }
+    // Spaces you stopped keeping as files here: left as you chose.
+    try { this.choices = JSON.parse(fs.readFileSync(this.choicesFile, 'utf8')) } catch { this.choices = { stopped: [] } }
     this.queue = Promise.resolve()
   }
 
@@ -70,14 +77,14 @@ export class OpenFolders {
   }
 
   // Whether this space may be Open on a computer: My Drive, spaces I own,
-  // and spaces whose sharer allows it.
+  // and spaces whose sharer hasn't Sealed them (Open is the default).
   allowed (spaceId) {
     if (spaceId === this.drive.indexId) return true
     // (Only shared folders: a file shared alone opens in commonplace.)
     if (!this.drive.shared.isFolder(spaceId)) return false
     const log = this.drive.engine.getDoc(spaceId)?.members
     if (!log?.exists) return false
-    return log.owner === this.me || log.open === 'allowed'
+    return log.owner === this.me || log.open !== 'sealed'
   }
 
   list () {
@@ -101,6 +108,11 @@ export class OpenFolders {
       if (id !== spaceId && (inside(root, s.root) || inside(s.root, root))) throw new Error('That folder is inside another Open folder, or holds one.')
     }
     fs.mkdirSync(root, { recursive: true })
+    // (Asked for: whatever was chosen before, it's kept again.)
+    if (this.choices.stopped.includes(spaceId)) {
+      this.choices.stopped = this.choices.stopped.filter((x) => x !== spaceId)
+      fs.writeFileSync(this.choicesFile, JSON.stringify(this.choices))
+    }
     const full = fs.readdirSync(root).some((n) => !IGNORE.test(n))
     if (full && !adopt && !this.state[spaceId]) {
       const err = new Error('That folder has files in it. Bring them in too, or choose an empty folder.')
@@ -114,10 +126,35 @@ export class OpenFolders {
   }
 
   // Stops keeping the space as files. The files stay where they are.
-  close (spaceId) {
+  // byChoice: you stopped it (it isn't kept as files here again unless
+  // you ask); otherwise its sharer Sealed it.
+  close (spaceId, { byChoice = false } = {}) {
     delete this.state[spaceId]
     this._save()
+    if (byChoice && !this.choices.stopped.includes(spaceId)) {
+      this.choices.stopped.push(spaceId)
+      fs.writeFileSync(this.choicesFile, JSON.stringify(this.choices))
+    }
     this.drive._changed()
+  }
+
+  // Every space that may be, kept as files in filesRoot (My Drive in
+  // "My Drive", each shared folder by its name), unless you stopped it.
+  // A folder there already (from before) has its files brought in.
+  async _keepByDefault () {
+    if (!this.filesRoot) return
+    const spaces = [this.drive.indexId, ...this.drive.shared.folders().filter((e) => !e.trashedAt).map((e) => e.docId)]
+    for (const spaceId of spaces) {
+      if (!spaceId || this.state[spaceId] || this.choices.stopped.includes(spaceId) || !this.allowed(spaceId)) continue
+      const name = spaceId === this.drive.indexId ? 'My Drive' : safeFileName(this.drive.files.get(spaceId)?.title || 'Shared folder')
+      const taken = new Set(Object.values(this.state).map((s) => path.resolve(s.root)))
+      let root = path.join(this.filesRoot, name)
+      for (let i = 2; taken.has(path.resolve(root)); i++) root = path.join(this.filesRoot, `${name} (${i})`)
+      try {
+        fs.mkdirSync(root, { recursive: true })
+        await this._open(spaceId, root, { adopt: true })
+      } catch (err) { this.drive.emit('error', err) }
+    }
   }
 
   // Where a file is on disk, if its space is kept as files here.
@@ -131,6 +168,7 @@ export class OpenFolders {
 
   syncAll () {
     return this._serial(async () => {
+      await this._keepByDefault()
       for (const spaceId of Object.keys(this.state)) {
         // (Shared back to Sealed only: stop, and say so.)
         if (!this.allowed(spaceId)) { this.close(spaceId); this.drive.emit('open-closed', spaceId); continue }

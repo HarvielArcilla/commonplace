@@ -61,7 +61,7 @@ export class Drive extends EventEmitter {
   // a file next to the Drive.
   // keepEverything: a server's Drive, which keeps files that leave its
   // folders (see docs/TEAM-DRIVES.md) instead of letting them go.
-  constructor ({ dataDir, apps = [], swarm = {}, transport = true, lan = true, history = {}, deviceName = defaultDeviceName(), makeThumb = null, policy = {}, guestGraceMs = GUEST_GRACE_MS, appVersion = null, keepEverything = false, storageKey = null }) {
+  constructor ({ dataDir, apps = [], swarm = {}, transport = true, lan = true, history = {}, deviceName = defaultDeviceName(), makeThumb = null, policy = {}, guestGraceMs = GUEST_GRACE_MS, appVersion = null, keepEverything = false, storageKey = null, filesRoot = null }) {
     super()
     this.dataDir = dataDir
     this.keepEverything = keepEverything
@@ -86,7 +86,7 @@ export class Drive extends EventEmitter {
     this.engine.isBlocked = (userId) => this.policy.isBlocked(userId)
     this.engine.answerLimit = () => this.policy.get('answersPerPerson')
     this.uploads = new Files(this, { makeThumb })
-    this.openFolders = new OpenFolders(this)
+    this.openFolders = new OpenFolders(this, { filesRoot })
     this.shared = new SharedFolders(this)
     this.activity = new Activity(this)
     this.templates = new Templates(this)
@@ -220,7 +220,7 @@ export class Drive extends EventEmitter {
   // folder on this computer.
   diskPath (docId) { return this.openFolders.pathOf(docId) }
   openFolder (spaceId, root, options) { return this.openFolders.open(spaceId || this.indexId, root, options) }
-  closeOpenFolder (spaceId) { this.openFolders.close(spaceId || this.indexId) }
+  closeOpenFolder (spaceId) { this.openFolders.close(spaceId || this.indexId, { byChoice: true }) }
   listOpenFolders () { return this.openFolders.list().map((f) => ({ ...f, spaceId: f.spaceId === this.indexId ? null : f.spaceId })) }
   // Whether a shared folder may be kept as real files on people's computers
   // (a manager's choice; the default is Sealed only).

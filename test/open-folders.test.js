@@ -205,3 +205,26 @@ test('a folder with files in it: they join where they are, and nothing is writte
   await drive.openFolders.sync(drive.indexId)
   assert.equal(read(path.join(root, 'minutes.md')), '# Minutes\n\nWe met at noon.\n')
 })
+
+test('kept as files by default: My Drive and shared folders, unless stopped', async (t) => {
+  const filesRoot = path.join(tmp(), 'commonplace')
+  const dataDir = tmp()
+  const drive = new Drive({ dataDir, apps: [codeApp, markdownApp, sheetsApp], swarm: false, transport: false, lan: false, filesRoot })
+  await drive.start()
+  t.after(() => drive.stop())
+  await drive.createFromText('code', 'todo.txt', 'water the beds\n')
+  const club = await drive.createSharedFolder('Garden club', null)
+  await drive.createFromText('code', 'rota.txt', 'Ana: Mondays\n', { folderId: club })
+  await drive.openFolders.syncAll()
+  assert.equal(read(path.join(filesRoot, 'My Drive', 'todo.txt')), 'water the beds\n')
+  assert.equal(read(path.join(filesRoot, 'Garden club', 'rota.txt')), 'Ana: Mondays\n')
+  assert.ok(!fs.existsSync(path.join(filesRoot, 'My Drive', 'Garden club', 'rota.txt')), 'a shared folder is kept once, by itself')
+
+  // Stopped here: left that way.
+  drive.closeOpenFolder(club)
+  await drive.openFolders.syncAll()
+  assert.equal(drive.listOpenFolders().length, 1)
+  // Sealed by its sharer: not kept (a new one, so nothing was chosen yet).
+  const sealed = await drive.createSharedFolder('Private', null)
+  assert.equal(drive.openFolders.allowed(sealed), true, 'Open is the default')
+})

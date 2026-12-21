@@ -211,10 +211,12 @@ What's a setting is what's on a computer's disk:
 
 | | |
 | --- | --- |
-| **Open** | Real files in a folder you choose. Finder, a terminal, Git and agents can use them. |
+| **Open** | Real files, in ~/commonplace unless you choose another folder. Finder, a terminal, Git and agents can use them. |
 | **Sealed** | Only commonplace can open them, and they're encrypted on this computer's disk too (the key in the system keychain). |
 
-- The sharer decides what's allowed for a space: **Sealed only** or **Open allowed**. Each person chooses within that, per computer. The default is Sealed.
+- Open is the default: My Drive is kept in ~/commonplace/My Drive and each shared folder beside it by its name, unless you stop it on a computer (then it stays stopped there) or its sharer Seals it.
+- The sharer decides what's allowed for a space: **Open allowed** (the default) or **Sealed only**, a choice to keep it readable only inside commonplace. Each person chooses within that, per computer.
+- Kept as files, a space takes its room twice on that computer: commonplace's own encrypted copy, and the files.
 - It's set per drive or shared folder and inherited down; there are no per-file exceptions. A file shared alone is always Sealed: it opens in commonplace.
 - In an Open folder, text and code files are the real files, synced both ways. Documents are Markdown files and spreadsheets CSV files (the first sheet), also both ways. Uploads are real files. Folders on disk are folders in commonplace.
 - What you can only view or comment on is read-only on disk; one changed anyway is kept as a new file beside it ("Plan (edited).md"), never lost.
