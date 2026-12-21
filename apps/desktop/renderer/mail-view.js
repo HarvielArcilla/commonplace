@@ -19,7 +19,7 @@ const KNOWN = [
 ]
 const guess = (user) => KNOWN.find(([re]) => re.test(user.toLowerCase()))?.[1] || { host: user.includes('@') ? `imap.${user.split('@')[1]}` : '', tip: '' }
 
-export function mountMail (o) {
+export function mountMail (o, { connect: startConnect = false } = {}) {
   const v = { o, writable: true, status: { here: false, syncing: false } }
   v.reader = createReader({ docId: o.docId, empty: 'No mail yet.' })
   v.setup = el('div', { class: 'mail-setup' })
@@ -36,6 +36,8 @@ export function mountMail (o) {
   const refresh = async () => { try { v.status = await cp.mailStatus(o.docId) } catch {} render(v) }
   v.timer = setInterval(refresh, 4000)
   refresh()
+  // (Made to connect one: straight to signing in.)
+  if (startConnect && !readAccount(o.ydoc)) setTimeout(() => connect(v, { fresh: true }), 50)
 
   return {
     focus: () => v.reader.search.focus(),
@@ -78,7 +80,7 @@ function setupCard (v) {
       : el('p', { class: 'mail-note' }, 'Someone who can edit this mailbox can connect it.'))
 }
 
-async function connect (v) {
+async function connect (v, { fresh = false } = {}) {
   const before = readAccount(v.o.ydoc)
   const user = el('input', { name: 'user', type: 'email', value: before?.user || '', autocomplete: 'off', spellcheck: 'false', placeholder: 'hello@example.org' })
   const host = el('input', { name: 'host', value: before?.host || '', autocomplete: 'off', spellcheck: 'false', placeholder: 'imap.example.org' })
@@ -102,10 +104,20 @@ async function connect (v) {
     ],
     validate: (d) => (!d.user.trim() ? 'Enter the email address.' : !d.password ? 'Enter the password.' : !d.host.trim() ? 'Enter the mail server.' : null)
   })
-  if (res?.action !== 'confirm') return
+  if (res?.action !== 'confirm') {
+    // (Made only to connect, and not connected: not left lying around.)
+    if (fresh && !readAccount(v.o.ydoc)) {
+      await cp.trashFile(v.o.docId).catch(() => {})
+      document.querySelector('[data-action="back"]')?.click()
+    }
+    return
+  }
   toast('Signing in…')
   try {
     await cp.mailConnect(v.o.docId, { user: res.data.user, password: res.data.password, host: res.data.host, port: Number(res.data.port) || 993 })
+    // (Named for the address, unless someone named it already.)
+    const meta = v.o.ydoc.getMap('meta')
+    if (['Mail', 'Untitled mailbox', ''].includes(meta.get('title') || '')) meta.set('title', res.data.user.trim())
     toast('Connected. Fetching the newest mail…')
   } catch (err) {
     toast(cleanError(err), null, { timeout: 8000 })

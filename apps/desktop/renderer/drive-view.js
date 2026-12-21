@@ -188,8 +188,10 @@ export function renderDrive () {
         : state.prefs.filter === 'starred' ? ['No starred files', 'Star a file from its menu to find it here, whatever folder it’s in.']
           : state.folderId ? ['This folder is empty', 'Drag files here from another folder, or start a new document while you’re in it.']
             : teamDrives().length && state.prefs.filter === 'all' && state.prefs.type === 'all' ? ['My Drive is empty', 'Your team drives are in the menu at the top left. What you make here is yours alone until you share it.']
+            : state.prefs.type === 'mail' ? null
             : state.prefs.filter === 'recent' ? ['Nothing changed lately', 'Files changed in the last 30 days show here, from every folder.']
               : ['Nothing matches these filters', 'Change the filters above to see more.']
+    if (!title) { list.append(mailWelcome()); return }
     list.append(el('div', { class: 'empty' }, el('h2', {}, title), el('p', {}, hint)))
     return
   }
@@ -232,7 +234,7 @@ function renderCrumbs () {
   if (team) path = path.slice(1)
   const VIEW_NAMES = { recent: 'Recent', starred: 'Starred', shared: 'Shared with me', mine: 'Owned by me', trash: 'Trash' }
   const app = state.prefs.type !== 'all' ? state.apps.find((a) => a.kind === state.prefs.type) : null
-  const root = app ? app.name : VIEW_NAMES[state.prefs.filter] || team?.name || 'My Drive'
+  const root = app ? (app.kind === 'mail' ? 'Mail' : app.name) : VIEW_NAMES[state.prefs.filter] || team?.name || 'My Drive'
   const crumbs = [{ id: team?.id || null, name: root, drive: !app && !VIEW_NAMES[state.prefs.filter] }, ...(app || VIEW_NAMES[state.prefs.filter] ? [] : path)]
   crumbs.forEach((c, i) => {
     const last = i === crumbs.length - 1
@@ -249,7 +251,7 @@ function renderCrumbs () {
         nav.append(title, more)
         if (c.shared) nav.append(el('button', { type: 'button', class: 'btn btn-quiet crumb-share', onclick: () => shareDialog(c.id) }, svg(icons.sharedFolder), el('span', {}, sharedNote(c).text)), chatButton(c), callButton(c.id, c.name))
       } else if (c.drive) nav.append(title, el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `Options for ${c.name}`, onclick: (e) => myDriveMenu(e.currentTarget, c.name) }, svg(icons.more)))
-      else nav.append(title) // (a view: Recent, Starred, an app...)
+      else nav.append(title, ...(app?.kind === 'mail' ? [el('button', { type: 'button', class: 'btn btn-quiet crumb-share', onclick: () => connectMail() }, '+ Connect an account')] : [])) // (a view: Recent, Starred, an app...)
     } else {
       const b = el('button', { type: 'button', class: 'crumb', onclick: () => goTo(c.id) }, c.name)
       dropTarget(b, c.id)
@@ -525,9 +527,27 @@ function openNewMenu (anchor) {
   ], { align: 'end', label: 'Create' })
 }
 
+// Mail, before any mailbox: what it is, and one button to connect one.
+function mailWelcome () {
+  return el('div', { class: 'empty mail-welcome' },
+    el('h2', {}, 'Connect your email'),
+    el('p', {}, 'commonplace reads the email account you already have (Gmail, iCloud, Fastmail and any other that offers IMAP), and shares it with whoever you choose, like a team inbox. Your password stays on this computer.'),
+    el('button', { type: 'button', class: 'btn btn-primary', onclick: () => connectMail() }, 'Connect an account'),
+    el('p', { class: 'file-note' }, 'Have old mail saved as .eml, .mbox or Outlook .msg files? Upload them: they open here, read-only.'))
+}
+
+// A mailbox in My Drive, opened straight to signing in.
+export async function connectMail () {
+  try {
+    const docId = await cp.createFile('mail', 'Mail', state.prefs.type === 'mail' ? null : state.folderId)
+    await handlers.openDocument(docId, { connect: true })
+  } catch (err) { toast(cleanError(err)) }
+}
+
 async function newDocument (type) {
   const app = state.apps.find((a) => a.type === type)
   if (app?.kind === 'code') return newCodeFile(state.folderId) // named first: the name says the language
+  if (app?.kind === 'mail') return connectMail()
   const title = { paged: 'Untitled document', sheet: 'Untitled spreadsheet', slides: 'Untitled presentation', tasks: 'Untitled tasks', calendar: 'Untitled calendar', mail: 'Untitled mailbox', whiteboard: 'Untitled whiteboard', design: 'Untitled design', form: 'Untitled form' }[app?.kind] || 'Untitled notes'
   const docId = await cp.createFile(type, title, state.folderId)
   await handlers.openDocument(docId, { focusTitle: true })

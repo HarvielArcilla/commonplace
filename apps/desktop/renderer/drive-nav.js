@@ -106,7 +106,9 @@ export function renderNav () {
       view('recent', 'Recent', icons.clock),
       view('starred', 'Starred', icons.star),
       view('shared', 'Shared with me', icons.sharedFolder),
-      shown('mine') ? view('mine', 'Owned by me', icons.person) : null))
+      shown('mine') ? view('mine', 'Owned by me', icons.person) : null,
+      // Mail: your mailboxes, or (with none yet) the way to connect one.
+      item({ key: 'app:mail', label: 'Mail', icon: svg(icons.mail), onclick: () => goApp('mail') })))
   }
 
   if (shown('pinned')) {

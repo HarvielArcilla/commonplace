@@ -62,7 +62,7 @@ export function initDocView ({ onBack }) {
 
 // ---- open / close ---------------------------------------------------------------
 
-export async function openDocument (docId, { focusTitle = false, initialContent = null } = {}) {
+export async function openDocument (docId, { focusTitle = false, initialContent = null, connect = false } = {}) {
   await closeDocument()
   const ydoc = new Y.Doc()
   const awareness = new awarenessProtocol.Awareness(ydoc)
@@ -102,7 +102,7 @@ export async function openDocument (docId, { focusTitle = false, initialContent 
   const o = { docId, kind, ydoc, awareness, editor: null, paper: null, pages: 1, zoom: 1, cleanup, view: null, local: opened.file.local || null }
   o.refreshMargin = () => { if (state.open === o) renderDocMargin() }
   state.open = o
-  o.view = (VIEWS[kind] || mountDocs)(o, { initialContent })
+  o.view = (VIEWS[kind] || mountDocs)(o, { initialContent, connect })
   cp.diskPath(docId).then((p) => { if (p && state.open === o) { o.diskPath = p; renderDocMargin() } }).catch(() => {})
   $('[data-action="export"]').hidden = Boolean(o.local) || !Object.keys(o.view.exportFormats || {}).length
   $('[data-action="history"]').hidden = Boolean(o.local) || Boolean(o.view.noHistory)
