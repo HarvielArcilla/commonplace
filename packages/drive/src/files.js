@@ -32,7 +32,7 @@ const VERSIONS = 'versions'
 const HOUR = 3600e3
 
 // Kinds of file that can run code when opened.
-const RISKY = new Set('exe msi msp com scr pif bat cmd ps1 psm1 vbs vbe js jse wsf wsh hta cpl msc jar app command sh bash zsh csh ksh fish pkg mpkg dmg apk ipa deb rpm run bin reg lnk url iso img dll so dylib sys drv py pyw rb pl php scpt workflow appimage xpi crx desktop terminal inf cab vb ws application appx appxbundle msix msixbundle html htm xhtml mht mhtml svg docm dotm xlsm xltm xlam pptm potm ppam'.split(' '))
+const RISKY = new Set('exe msi msp com scr pif bat cmd ps1 psm1 vbs vbe js jse wsf wsh hta cpl msc jar app command sh bash zsh csh ksh fish pkg mpkg dmg apk ipa deb rpm run bin reg lnk url iso img dll so dylib sys drv py pyw rb pl php scpt workflow appimage xpi crx desktop terminal inf cab vb ws application appx appxbundle msix msixbundle mht mhtml svg docm dotm xlsm xltm xlam pptm potm ppam'.split(' '))
 const KINDS = {
   image: 'png jpg jpeg gif webp bmp heic avif tif tiff ico',
   video: 'mp4 m4v mov webm mkv avi',
@@ -40,6 +40,7 @@ const KINDS = {
   pdf: 'pdf',
   book: 'epub',
   mail: 'eml mbox msg emlx',
+  webpage: 'html htm xhtml', // (shown sealed off: see the desktop app's page-scheme.js)
   text: 'txt md csv tsv json log xml yaml yml ini toml',
   archive: 'zip tar gz tgz bz2 xz 7z rar',
   document: 'doc docx odt ott fodt rtf pages',

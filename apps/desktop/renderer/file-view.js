@@ -67,7 +67,7 @@ const file = (v) => state.files.find((f) => f.docId === v.o.docId)
 // Uploads that can become a file to work on together (the upload stays).
 const EDITABLE = { docx: 'commonDocs', odt: 'commonDocs', md: 'commonDocs', markdown: 'commonDocs', xlsx: 'commonSheets', ods: 'commonSheets', csv: 'commonSheets', tsv: 'commonSheets', pptx: 'commonSlides', odp: 'commonSlides', ics: 'commonCalendar', drawio: 'commonBoard', dio: 'commonBoard', mmd: 'commonBoard', mermaid: 'commonBoard' }
 
-const KIND_LABEL = { image: 'Image', video: 'Video', audio: 'Audio', pdf: 'PDF', book: 'Book', mail: 'Email', text: 'Text', archive: 'Archive', document: 'Document', spreadsheet: 'Spreadsheet', presentation: 'Presentation', program: 'Can run code', other: 'File' }
+const KIND_LABEL = { image: 'Image', video: 'Video', audio: 'Audio', pdf: 'PDF', book: 'Book', mail: 'Email', webpage: 'Web page', text: 'Text', archive: 'Archive', document: 'Document', spreadsheet: 'Spreadsheet', presentation: 'Presentation', program: 'Can run code', other: 'File' }
 
 // The file's name, what it is and what you can do, in a line along the
 // top; the file itself below, filling the window (pages, a picture, a
@@ -91,7 +91,7 @@ function render (v) {
     if (app) actions.push(el('button', { type: 'button', class: 'btn', onclick: () => run(() => cp.convertUpload(v.o.docId), (res) => res && openFile(res.docId, res.content)) }, `Edit together in ${app}`))
     if (v.previewKind === 'page') actions.push(el('button', { type: 'button', class: 'btn', title: 'A copy you edit together; the page follows your changes', onclick: () => run(() => cp.uploadToCode(v.o.docId), (id) => id && openFile(id)) }, 'Edit in commonCode'))
     if (!st.risky) actions.push(el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => run(() => cp.openFile(v.o.docId)) }, 'Open in another app'))
-    actions.push(el('button', { type: 'button', class: `btn${st.risky && v.previewKind !== 'page' ? ' btn-primary' : ' btn-quiet'}`, onclick: () => run(() => cp.saveFileCopy(v.o.docId), (name) => name && toast(`Saved ${name}`)) }, 'Save a copy…'))
+    actions.push(el('button', { type: 'button', class: `btn${st.risky ? ' btn-primary' : ' btn-quiet'}`, onclick: () => run(() => cp.saveFileCopy(v.o.docId), (name) => name && toast(`Saved ${name}`)) }, 'Save a copy…'))
     if (st.by !== state.me.userId) actions.push(el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => removeCopy(v, st) }, 'Remove from this computer'))
   } else if (st.hold) {
     actions.push(el('button', { type: 'button', class: 'btn btn-primary', disabled: st.hold === 'space' || st.hold === 'blocked' || null, onclick: () => run(() => cp.approveDownload(v.o.docId)) }, `Download (${formatBytes(st.size)})`))
@@ -108,9 +108,7 @@ function render (v) {
         el('span', { class: 'file-bar-meta' }, meta),
         v.previewKind === 'pdf' ? pdfControls(v) : v.previewKind === 'book' ? bookBar(v) : v.previewKind === 'image' && v.photo ? photoControls(v) : null,
         el('div', { class: 'file-bar-actions' }, ...actions)),
-      st.risky && v.previewKind === 'page'
-        ? el('p', { class: 'file-warn file-bar-warn' }, 'This page runs sealed off here: it can’t reach the internet or your files. A saved copy opened in a browser could, so save one only if you trust who shared it.')
-        : st.risky ? el('p', { class: 'file-warn file-bar-warn' }, 'This kind of file can run code on your computer. commonplace only shows it; save a copy only if you trust the person who shared it.') : null
+      st.risky ? el('p', { class: 'file-warn file-bar-warn' }, 'This kind of file can run code on your computer. commonplace only shows it; save a copy only if you trust the person who shared it.') : null
     ].filter(Boolean)
     // The file itself stays where it is (moving it would stop a video, or
     // scroll a PDF back to the top); only the line above changes.
@@ -127,7 +125,7 @@ function render (v) {
     el('div', { class: 'file-info' },
       el('h2', { class: 'file-name' }, st.name),
       el('p', { class: 'file-meta' }, meta),
-      st.risky ? el('p', { class: 'file-warn' }, 'Programs, scripts, web pages and files with macros can run code on your computer. Download one only if you trust the person who shared it; commonplace saves it but never opens it.') : null,
+      st.risky ? el('p', { class: 'file-warn' }, 'Programs, scripts and files with macros can run code on your computer. Download one only if you trust the person who shared it; commonplace saves it but never opens it.') : null,
       note && st.hold !== 'risky' ? el('p', { class: st.hold === 'space' ? 'file-warn' : 'file-note' }, note) : null,
       !st.ready && st.downloading ? el('div', { class: 'file-progress', role: 'progressbar', 'aria-valuenow': String(pct), 'aria-valuemin': '0', 'aria-valuemax': '100' }, el('span', { style: `width:${pct}%` })) : null,
       el('div', { class: 'file-actions' }, ...actions))))

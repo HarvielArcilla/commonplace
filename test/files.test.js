@@ -28,7 +28,9 @@ test('names and kinds: what can run code, and names that disguise it', () => {
   assert.equal(fileKind('notes.pdf').kind, 'pdf')
   assert.equal(fileKind('photo.JPG').kind, 'image')
   assert.equal(fileKind('run.sh').kind, 'program')
-  assert.equal(fileKind('invoice.html').risky, true)
+  assert.equal(fileKind('invoice.html').kind, 'webpage') // (a page: shown sealed off, not run)
+  assert.equal(fileKind('invoice.html').risky, false)
+  assert.equal(fileKind('saved.mht').risky, true)
   assert.equal(fileKind('budget.xlsm').risky, true)
   // "photo<RLO>gpj.exe" shows as "photoexe.jpg" in some places: the trick is removed.
   assert.equal(safeFileName('photo‮gpj.exe'), 'photogpj.exe')

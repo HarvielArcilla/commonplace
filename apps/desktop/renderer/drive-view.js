@@ -1,6 +1,7 @@
 // commonDrive: list and icon views, personal folders, filters and sorting.
 // The sidebar of places is drive-nav.js.
 
+import { previewPage, isPageFile } from './page-frame.js'
 import { $, el, svg, ago, listNames, plural, toast, openMenu, dialog, promptText, confirmAction, cleanError } from './ui.js'
 import { icons, kindIcon } from './icons.js'
 import { newCodeFile } from './code-view.js'
@@ -15,6 +16,17 @@ import { initNav, renderNav, isPinned, togglePin } from './drive-nav.js'
 import { statusCell } from './status-marks.js'
 
 let handlers = { openDocument: async () => {}, openJoinDialog: () => {} }
+
+// A web page shows as a preview over the Drive first; everything else opens.
+function openFromDrive (f) {
+  if (!isPageFile(f)) return handlers.openDocument(f.docId)
+  previewPage(f, {
+    open: () => handlers.openDocument(f.docId),
+    edit: async () => {
+      try { const id = await cp.uploadToCode(f.docId); if (id) handlers.openDocument(id) } catch (err) { toast(cleanError(err)) }
+    }
+  })
+}
 export function initDrive (h) {
   handlers = h
   initNav({ goTo, folderStats, openDocument: (id) => handlers.openDocument(id) })
@@ -305,8 +317,8 @@ function renderList (list, files, folders, searching) {
       'aria-disabled': openable ? null : 'true',
       title: statusNotes(f).map((n) => n.text).join('\n'),
       'aria-label': `${f.title}, ${f.appName || 'file'}. ${statusNotes(f).map((n) => n.text).join('. ')}`,
-      onclick: (e) => { if (!e.target.closest('.row-menu, .status-warn') && openable) handlers.openDocument(f.docId) },
-      onkeydown: (e) => { if ((e.key === 'Enter' || e.key === ' ') && openable && e.target === row) { e.preventDefault(); handlers.openDocument(f.docId) } }
+      onclick: (e) => { if (!e.target.closest('.row-menu, .status-warn') && openable) openFromDrive(f) },
+      onkeydown: (e) => { if ((e.key === 'Enter' || e.key === ' ') && openable && e.target === row) { e.preventDefault(); openFromDrive(f) } }
     },
     el('div', { class: 'row-main' },
       el('p', { class: 'row-title' }, kindMark(f.kind), el('span', {}, f.title || 'Untitled'), star(f), where ? el('span', { class: 'row-where' }, `in ${where}`) : null)),
@@ -359,8 +371,8 @@ function renderGrid (list, files, folders, searching) {
       role: 'listitem',
       tabindex: '0',
       'aria-label': `${f.title}, ${f.appName || 'file'}. ${statusNotes(f).map((n) => n.text).join('. ')}`,
-      onclick: (e) => { if (!e.target.closest('.tile-menu, .status-warn') && openable) handlers.openDocument(f.docId) },
-      onkeydown: (e) => { if (e.key === 'Enter' && openable && e.target === tile) handlers.openDocument(f.docId) }
+      onclick: (e) => { if (!e.target.closest('.tile-menu, .status-warn') && openable) openFromDrive(f) },
+      onkeydown: (e) => { if (e.key === 'Enter' && openable && e.target === tile) openFromDrive(f) }
     },
     thumbnail(f),
     el('div', { class: 'tile-meta' },

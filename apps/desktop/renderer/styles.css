@@ -2135,3 +2135,15 @@ body.nav-folded .nav-item .status-mark { position: absolute; margin: -14px 0 0 1
 .code-app > .page-frame { grid-column: 1 / -1; }
 .file-stage-page { display: flex; flex-direction: column; flex: 1; min-height: 0; height: 100%; }
 .file-stage-page .file-note { margin: 0; padding: 6px 16px; border-top: 1px solid var(--rule); }
+.code-app[data-mode="split"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.code-app[data-mode="split"] > .page-frame { grid-column: auto; border-left: 1px solid var(--rule); }
+
+/* The Drive's quick look at a web page. */
+.page-preview { width: min(1200px, 92vw); height: 88vh; max-width: none; max-height: none; padding: 0; border: 0; border-radius: 14px; overflow: hidden; display: none; flex-direction: column; background: var(--paper); box-shadow: 0 24px 80px rgba(35, 33, 30, .22); }
+.page-preview[open] { display: flex; }
+.page-preview::backdrop { background: rgba(35, 33, 30, .32); }
+.page-preview-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px 12px 22px; border-bottom: 1px solid var(--rule); }
+.page-preview-head h2 { margin: 0; font: 400 22px/1.2 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.page-preview-head .spacer { flex: 1; }
+.page-preview .page-frame { flex: 1; }
+.page-preview-wait { padding: 40px; font: italic 15px var(--serif); color: var(--ink-soft); }
