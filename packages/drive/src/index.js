@@ -218,7 +218,7 @@ export class Drive extends EventEmitter {
 
   // Keeps a space (a shared folder, or My Drive: null) as real files in a
   // folder on this computer.
-  openFolder (spaceId, root) { return this.openFolders.open(spaceId || this.indexId, root) }
+  openFolder (spaceId, root, options) { return this.openFolders.open(spaceId || this.indexId, root, options) }
   closeOpenFolder (spaceId) { this.openFolders.close(spaceId || this.indexId) }
   listOpenFolders () { return this.openFolders.list().map((f) => ({ ...f, spaceId: f.spaceId === this.indexId ? null : f.spaceId })) }
   resolveOpenFolder (spaceId, choice) { return this.openFolders.resolve(spaceId || this.indexId, choice) }

@@ -4,7 +4,8 @@
   "type": "module",
   "main": "src/index.js",
   "exports": {
-    ".": "./src/index.js"
+    ".": "./src/index.js",
+    "./local-folders": "./src/local-folders.js"
   },
   "dependencies": {
     "@commonplace/core": "0.1.0",

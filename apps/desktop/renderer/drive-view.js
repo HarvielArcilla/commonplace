@@ -1,6 +1,7 @@
 // commonDrive: list and icon views, personal folders, filters and sorting.
 // The sidebar of places is drive-nav.js.
 
+import { initLocal, drawLocal, renderLocalCrumbs, localNewMenu } from './local-view.js'
 import { previewPage, isPageFile } from './page-frame.js'
 import { $, el, svg, ago, listNames, plural, toast, openMenu, dialog, promptText, confirmAction, cleanError } from './ui.js'
 import { icons, kindIcon } from './icons.js'
@@ -30,7 +31,8 @@ function openFromDrive (f) {
 export function initDrive (h) {
   handlers = h
   initNav({ goTo, folderStats, openDocument: (id) => handlers.openDocument(id) })
-  $('[data-action="new"]').addEventListener('click', (e) => openNewMenu(e.currentTarget))
+  initLocal({ openDocument: (id, opts) => handlers.openDocument(id, opts), render: () => { if (!state.open) renderDrive() }, shared: (spaceId) => { goTo(spaceId); setTimeout(() => shareDialog(spaceId), 300) } })
+  $('[data-action="new"]').addEventListener('click', (e) => (state.local ? localNewMenu(e.currentTarget) : openNewMenu(e.currentTarget)))
   $('[data-action="join"]').addEventListener('click', () => handlers.openJoinDialog())
   for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => { state.prefs.mode = b.dataset.view; savePrefs(); renderDrive() })
   $('#type-filter').addEventListener('change', (e) => { state.prefs.type = e.target.value; savePrefs(); renderDrive() })
@@ -143,6 +145,16 @@ function visibleItems () {
 export function renderDrive () {
   if (state.folderId && !folderById(state.folderId)) state.folderId = null
   renderNav()
+  $('#drive-view').classList.toggle('in-local', Boolean(state.local))
+  $('#drive-view').classList.toggle('in-local-file', Boolean(state.local?.file))
+  if (state.local) {
+    renderLocalCrumbs()
+    renderControls()
+    drawLocal()
+    return
+  }
+  delete $('#file-list').dataset.localSig
+  delete $('#file-list').dataset.localFile
   renderCrumbs()
   renderControls()
   $('#me-name').textContent = state.me?.name || ''
@@ -493,6 +505,7 @@ function dropTarget (node, folderId) {
 // ---- commands -----------------------------------------------------------------
 
 export function goTo (folderId) {
+  state.local = null
   state.folderId = folderId || null
   state.query = ''
   $('#search').value = ''
@@ -612,6 +625,26 @@ function folderMenu (anchor, f) {
 }
 
 // Open: kept as real files on this computer (docs/MODEL.md).
+// Real files on this computer, for a terminal, Git and other apps: in an
+// empty folder, or one with files already in it, which join the space.
+async function keepAsFiles (spaceId) {
+  try {
+    let res = await cp.keepAsFiles(spaceId)
+    if (res?.notEmpty) {
+      const where = spaceId ? state.folders.find((x) => x.id === spaceId)?.name || 'the shared folder' : 'My Drive'
+      const ok = await confirmAction({
+        title: 'Bring its files in too?',
+        body: `That folder already has ${plural(res.count, 'thing')} in it. They stay where they are and join ${where}${spaceId ? ', so everyone in it gets them' : ''}. A file with the same name as one in ${where} is kept: the other comes in as “name (2)”.`,
+        confirm: 'Bring them in',
+        danger: false
+      })
+      if (!ok) return
+      res = await cp.keepAsFiles(spaceId, { root: res.root, adopt: true })
+    }
+    if (res?.root) toast(`Kept as files in ${res.root}`)
+  } catch (err) { toast(cleanError(err)) }
+}
+
 function openItems (spaceId, open) {
   if (open?.at) {
     return [
@@ -622,7 +655,7 @@ function openItems (spaceId, open) {
   }
   return [
     open?.allowed
-      ? { label: 'Keep as files on this computer…', hint: 'Real files that a terminal, Git and other apps can use', onSelect: async () => { try { const at = await cp.keepAsFiles(spaceId); if (at) toast(`Kept as files in ${at}`) } catch (err) { toast(cleanError(err)) } } }
+      ? { label: 'Keep as files on this computer…', hint: 'In an empty folder, or one whose files join it', onSelect: () => keepAsFiles(spaceId) }
       : { label: 'Keep as files on this computer…', hint: 'Whoever shares this keeps it Sealed', disabled: true },
     open?.manage && spaceId
       ? { label: open.allowed ? 'Keep Sealed for everyone' : 'Let people keep it as files', hint: open.allowed ? 'Only commonplace opens it, on every computer' : 'Each person can then choose, on each computer', onSelect: () => cp.allowOpen(spaceId, !open.allowed).catch((err) => toast(cleanError(err))) }

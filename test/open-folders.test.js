@@ -61,7 +61,11 @@ test('My Drive as an Open folder: both ways, merged, asked before deleting', asy
   fs.writeFileSync(path.join(root, 'Budget.csv'), 'Seeds,40\nSoil,60\nTotal,=SUM(B1:B2)\n')
   await drive.openFolders.sync(drive.indexId)
   await drive.openFolders.sync(drive.indexId)
-  assert.equal(read(path.join(root, 'Budget.csv')), 'Seeds,40\r\nSoil,60\r\nTotal,100\r\n')
+  // (In the sheet, a formula; the file stays as it was typed, since the
+  // sheet says just what it does.)
+  const budget = drive.list().find((f) => f.title === 'Budget')
+  assert.equal(sheetsApp.disk.read(drive.getDoc(budget.docId).ydoc), 'Seeds,40\r\nSoil,60\r\nTotal,100\r\n')
+  assert.equal(read(path.join(root, 'Budget.csv')), 'Seeds,40\nSoil,60\nTotal,=SUM(B1:B2)\n')
 
   // An edit on disk while someone edits elsewhere in the file: both stay.
   fs.writeFileSync(path.join(root, 'main.py'), 'def main():\n    print("hello")\n')
@@ -169,4 +173,43 @@ test('edits on disk one after another each come in once', async (t) => {
   fs.writeFileSync(doc, '# Plan\n\nWe plant **red** tomatoes.\n')
   await drive.openFolders.sync(drive.indexId)
   assert.equal(markdownApp.disk.read(drive.getDoc(plan).ydoc), '# Plan\n\nWe plant **red** tomatoes.\n')
+})
+
+test('a folder with files in it: they join where they are, and nothing is written over', async (t) => {
+  const drive = new Drive({ dataDir: tmp(), apps: [codeApp, markdownApp, sheetsApp], swarm: false, transport: false, lan: false })
+  await drive.start()
+  t.after(() => drive.stop())
+  await drive.createFromText('code', 'todo.txt', 'from commonplace\n')
+  const root = path.join(tmp(), 'Desktop')
+  fs.mkdirSync(path.join(root, 'Plots'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'todo.txt'), 'from the desktop\n')
+  fs.writeFileSync(path.join(root, 'Plots', 'beds.txt'), 'bed 1: tomatoes\n')
+  fs.writeFileSync(path.join(root, 'minutes.md'), 'Minutes\n=======\n\nWe met.\n') // (a heading written the long way)
+  fs.writeFileSync(path.join(root, 'people.csv'), 'name,role\nAna,chair\n')
+  for (let i = 0; i < 25; i++) fs.writeFileSync(path.join(root, `note ${i}.txt`), `${i}\n`)
+
+  await assert.rejects(drive.openFolder(null, root), (e) => e.code === 'NOT_EMPTY', 'asked first')
+  await drive.openFolder(null, root, { adopt: true })
+
+  assert.equal(read(path.join(root, 'todo.txt')), 'from the desktop\n', 'the file there stays as it was')
+  assert.equal(read(path.join(root, 'todo (2).txt')), 'from commonplace\n', 'the one coming in gets another name')
+  const titles = drive.list().map((f) => f.title)
+  assert.ok(titles.includes('beds.txt') && titles.includes('note 24.txt'), 'all its files joined, without asking again')
+  assert.equal(drive.listOpenFolders()[0].pending, null)
+  const beds = drive.list().find((f) => f.title === 'beds.txt')
+  assert.equal(code(drive, beds.docId), 'bed 1: tomatoes\n')
+  // Markdown is a document and CSV a spreadsheet, and their files aren't
+  // rewritten just because the document would write them differently.
+  const minutes = drive.list().find((f) => f.title === 'minutes')
+  const people = drive.list().find((f) => f.title === 'people')
+  assert.equal(minutes?.kind, 'markdown')
+  assert.equal(people?.kind, 'sheet')
+  await drive.openFolders.sync(drive.indexId)
+  assert.equal(read(path.join(root, 'minutes.md')), 'Minutes\n=======\n\nWe met.\n')
+  assert.ok(!fs.existsSync(path.join(root, 'minutes (2).md')))
+  // ...until the document changes.
+  const frag = drive.getDoc(minutes.docId).ydoc.getXmlFragment(CONTENT_FIELD)
+  frag.get(1).get(0).insert(6, ' at noon')
+  await drive.openFolders.sync(drive.indexId)
+  assert.equal(read(path.join(root, 'minutes.md')), '# Minutes\n\nWe met at noon.\n')
 })

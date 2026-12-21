@@ -41,13 +41,16 @@ const LINKS = '<script>addEventListener("click",function(e){var a=e.target&&e.ta
 
 export const isPage = (name) => PAGE_EXTS.has(path.extname(String(name || '')).slice(1).toLowerCase())
 
-export function registerPageScheme () {
-  protocol.registerSchemesAsPrivileged([{ scheme: PAGE_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }])
-}
+export const PAGE_SCHEME_DEF = { scheme: PAGE_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }
 
-export function servePages (drive) {
+// drive() and local() give the Drive and the files open from this
+// computer (local-docs.js) running now.
+export function servePages (drive, local) {
   protocol.handle(PAGE_SCHEME, (req) => {
-    try { return serve(drive(), req) } catch { return new Response('Not here', { status: 404 }) }
+    try {
+      const host = new URL(req.url).hostname
+      return host.startsWith('l') ? serveLocal(local(), req) : serve(drive(), req)
+    } catch { return new Response('Not here', { status: 404 }) }
   })
 }
 
@@ -82,14 +85,39 @@ function serve (drive, req) {
   if (!type) return new Response('Not shown here', { status: 415 })
   let body = bytesOf(drive, file)
   if (!body) return new Response('Not here yet', { status: 404 })
-  // Links out of the page are offered to the window, which asks before
-  // opening them in the browser. (Only a convenience: the window blocks
-  // the page from leaving whatever it does.)
-  if (file === page && ext !== 'xhtml') {
-    const html = body.toString('utf8')
-    const at = /<head\b[^>]*>/i.exec(html) || /<html\b[^>]*>/i.exec(html) || /<!doctype[^>]*>/i.exec(html)
-    const i = at ? at.index + at[0].length : 0
-    body = Buffer.from(html.slice(0, i) + LINKS + html.slice(i), 'utf8')
-  }
-  return new Response(body, { status: 200, headers: { 'Content-Type': type, 'Content-Security-Policy': RULES, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' } })
+  if (file === page && ext !== 'xhtml') body = withLinks(body)
+  return respond(body, type)
 }
+
+// A page on this computer: the page (as its open document says, if it's
+// being edited), or a file beside it in its folder.
+function serveLocal (local, req) {
+  const url = new URL(req.url)
+  const page = local?.pageFile(url.hostname)
+  if (!page) return new Response('Not here', { status: 404 })
+  const want = decodeURIComponent(url.pathname.replace(/^\/+/, ''))
+  const name = path.posix.basename(page.rel)
+  if (!want || want === name) {
+    const ext = path.extname(name).slice(1).toLowerCase()
+    const body = local.pageText(url.hostname)
+    return body ? respond(ext === 'xhtml' ? body : withLinks(body), TYPES[ext]) : new Response('Not here', { status: 404 })
+  }
+  if (want.includes('/')) return new Response('Not here', { status: 404 })
+  const type = TYPES[path.extname(want).slice(1).toLowerCase()]
+  if (!type) return new Response('Not shown here', { status: 415 })
+  const dir = path.posix.dirname(page.rel)
+  const { bytes } = local.folders.read(page.rootId, dir === '.' ? want : `${dir}/${want}`, MAX_BYTES)
+  return respond(bytes, type)
+}
+
+// Links out of the page are offered to the window, which asks before
+// opening them in the browser. (Only a convenience: the window blocks the
+// page from leaving whatever it does.)
+function withLinks (body) {
+  const html = body.toString('utf8')
+  const at = /<head\b[^>]*>/i.exec(html) || /<html\b[^>]*>/i.exec(html) || /<!doctype[^>]*>/i.exec(html)
+  const i = at ? at.index + at[0].length : 0
+  return Buffer.from(html.slice(0, i) + LINKS + html.slice(i), 'utf8')
+}
+
+const respond = (body, type) => new Response(body, { status: 200, headers: { 'Content-Type': type, 'Content-Security-Policy': RULES, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' } })

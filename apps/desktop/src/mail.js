@@ -110,21 +110,33 @@ export class Mail {
     const cached = this.archives.get(docId)
     if (cached?.version === version) return cached.list
     if (st.size > MAX_ARCHIVE_BYTES) throw new Error('This archive is too big to read here. Save a copy and open it in a mail app.')
-    const bytes = this.drive.uploads.read(docId, MAX_ARCHIVE_BYTES)
-    const raw = /\.emlx$/i.test(st.name) ? [fromEmlx(bytes)] : splitMbox(bytes)
+    return this.readArchiveBytes(docId, version, st.name, () => this.drive.uploads.read(docId, MAX_ARCHIVE_BYTES))
+  }
+
+  // An archive's messages from its bytes (an upload, or a file on this
+  // computer), kept while it's the one being read.
+  async readArchiveBytes (key, version, name, bytesOf) {
+    const cached = this.archives.get(key)
+    if (cached?.version === version) return cached.list
+    const bytes = bytesOf()
+    const raw = /\.emlx$/i.test(name) ? [fromEmlx(bytes)] : splitMbox(bytes)
     const list = []
     for (let i = 0; i < raw.length; i++) {
       try { list.push({ ...(await parseMessage(raw[i])), id: String(i) }) } catch {}
     }
     list.sort((a, b) => (b.date || 0) - (a.date || 0))
     this.archives.clear() // (one at a time: they can be big)
-    this.archives.set(docId, { version, raw, list })
+    this.archives.set(key, { version, raw, list })
     return list
   }
 
   // An attachment's bytes: from an archive here, or fetched again from the
   // account (only this computer, which has the sign-in, can).
   async attachment (docId, messageId, index) {
+    if (this.archives.has(docId) && !this.drive.describe(docId)) {
+      const raw = this.archives.get(docId).raw[Number(messageId)]
+      return raw ? attachmentOf(raw, index) : null
+    }
     const file = this.drive.describe(docId)
     if (file?.upload) {
       await this.readArchive(docId)

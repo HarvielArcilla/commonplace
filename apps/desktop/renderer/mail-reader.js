@@ -18,9 +18,9 @@ const full = (ts) => (ts ? new Date(ts).toLocaleString(undefined, { weekday: 'sh
 const addr = (a) => (a.name && a.address ? `${a.name} <${a.address}>` : a.name || a.address)
 const size = (n) => (n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`)
 
-// createReader({ docId, empty }) -> { root, show(messages), count }
-export function createReader ({ docId, empty = 'No mail yet.' }) {
-  const r = { docId, list: [], threads: [], picked: null, query: '' }
+// createReader({ docId, empty, saveAttachment }) -> { root, show(messages) }
+export function createReader ({ docId, empty = 'No mail yet.', saveAttachment = null }) {
+  const r = { docId, list: [], threads: [], picked: null, query: '', save: saveAttachment || ((m, index) => cp.mailAttachment(docId, m.id, index)) }
   r.search = el('input', { type: 'search', class: 'mail-search', placeholder: 'Search mail', 'aria-label': 'Search mail', oninput: (e) => { r.query = e.target.value.trim().toLowerCase(); drawList(r) } })
   r.items = el('ul', { class: 'mail-list', role: 'listbox', 'aria-label': 'Conversations' })
   r.pane = el('article', { class: 'mail-read', 'aria-live': 'polite' })
@@ -120,7 +120,7 @@ function frame (html) {
 
 async function saveAttachment (r, m, index) {
   try {
-    const name = await cp.mailAttachment(r.docId, m.id, index)
+    const name = await r.save(m, index)
     if (name) toast(`Saved ${name}.`)
   } catch (err) { toast(cleanError(err)) }
 }

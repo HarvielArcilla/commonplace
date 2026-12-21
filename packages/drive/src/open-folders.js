@@ -90,17 +90,25 @@ export class OpenFolders {
   }
 
   // Keeps a space as real files in `root` (an empty folder, or a new one).
-  open (spaceId, root) { return this._serial(() => this._open(spaceId, root)) }
+  // adopt: the folder already has files, and they join the space where
+  // they are (a folder from your Desktop, shared). Without it, the folder
+  // must be empty: the space's files are put there.
+  open (spaceId, root, { adopt = false } = {}) { return this._serial(() => this._open(spaceId, root, { adopt })) }
 
-  async _open (spaceId, root) {
+  async _open (spaceId, root, { adopt = false } = {}) {
     if (!this.allowed(spaceId)) throw new Error('Whoever shared this folder keeps it Sealed: it can only be opened in commonplace.')
     if (!path.isAbsolute(root)) throw new Error('Choose a folder on this computer.')
     for (const [id, s] of Object.entries(this.state)) {
       if (id !== spaceId && (inside(root, s.root) || inside(s.root, root))) throw new Error('That folder is inside another Open folder, or holds one.')
     }
     fs.mkdirSync(root, { recursive: true })
-    if (fs.readdirSync(root).some((n) => !IGNORE.test(n)) && !this.state[spaceId]) throw new Error('Choose an empty folder: the files will be put there.')
-    this.state[spaceId] = { root, files: {}, pending: null }
+    const full = fs.readdirSync(root).some((n) => !IGNORE.test(n))
+    if (full && !adopt && !this.state[spaceId]) {
+      const err = new Error('That folder has files in it. Bring them in too, or choose an empty folder.')
+      err.code = 'NOT_EMPTY'
+      throw err
+    }
+    this.state[spaceId] = { root, files: {}, pending: null, ...(full && adopt ? { adopting: true } : {}) }
     this._save()
     await this._sync(spaceId)
     this.drive._changed()
@@ -155,7 +163,11 @@ export class OpenFolders {
     if (!s || !fs.existsSync(s.root)) return
     if (!s.pending) {
       const changes = this._scan(spaceId, s)
-      if (changes.length > BULK || changes.some((c) => c.kind === 'delete')) {
+      // (Bringing a folder in: its files were asked for, all of them.)
+      if (s.adopting) {
+        for (const c of changes) if (c.kind === 'new') await this._apply(spaceId, s, c)
+        delete s.adopting
+      } else if (changes.length > BULK || changes.some((c) => c.kind === 'delete')) {
         s.pending = changes
         this._save()
         this.drive.emit('open-pending', spaceId, changes)
@@ -211,6 +223,17 @@ export class OpenFolders {
       if (!st.isFile()) return
       const folderId = await this._folderFor(spaceId, path.dirname(c.rel))
       const bytes = fs.readFileSync(file)
+      // A Markdown file is a document, a CSV a spreadsheet, kept as the
+      // same file. (As the document writes it, it may read a little
+      // differently: the file stays as it is until the document changes.)
+      const own = this._ownApp(path.extname(file))
+      if (own && bytes.length <= 8 * 1024 * 1024) {
+        const ext = path.extname(file)
+        const docId = await this.drive.create(own.type, path.basename(file, ext), { folderId, build: (ydoc) => own.disk.write(ydoc, bytes.toString('utf8')) })
+        s.files[docId] = { rel: c.rel, hash: hash(bytes), mtime: st.mtimeMs, size: st.size, docHash: this._docHash(docId) }
+        this._saveBase(docId)
+        return
+      }
       const app = this._textApp()
       const text = app && bytes.length <= (app.maxBytes || 8 * 1024 * 1024) && app.accepts(bytes)
       const docId = text
@@ -231,7 +254,7 @@ export class OpenFolders {
       const disk = this.drive.appsByType.get(entry.type)?.disk
       const app = this.drive.appsByType.get(entry.type)
       if (disk?.editable) {
-        this._merge(c.docId, disk, app.decode ? app.decode(bytes) : bytes.toString('utf8'), spaceId, s.files[c.docId]?.hash)
+        s.files[c.docId].docHash = this._merge(c.docId, disk, app.decode ? app.decode(bytes) : bytes.toString('utf8'), spaceId, s.files[c.docId]?.hash)
         // What's on disk is now in the document: the next edit on disk is
         // compared with this. (If the document says anything else, it's
         // written out next, and that becomes the base instead.)
@@ -239,6 +262,21 @@ export class OpenFolders {
       }
     }
     Object.assign(s.files[c.docId], { hash: hash(bytes), mtime: st.mtimeMs, size: st.size })
+  }
+
+  // The app whose own file this is on disk: .md documents, .csv sheets.
+  _ownApp (ext) {
+    const want = String(ext).slice(1).toLowerCase()
+    return [...this.drive.appsByType.values()].find((a) => a.disk?.editable && a.disk.write && a.disk.ext === (want === 'markdown' ? 'md' : want) && a.type !== 'paged') || null
+  }
+
+  // What the document says, as its file: to tell "the document changed"
+  // apart from "the file is written a little differently".
+  _docHash (docId) {
+    const entry = this.drive.files.get(docId)
+    const app = entry && this.drive.appsByType.get(entry.type)
+    const doc = this.drive.getDoc(docId)
+    return app?.disk && doc ? hash(Buffer.from(app.disk.read(doc.ydoc), 'utf8')) : null
   }
 
   // An outside edit, as edits by you on top of the version commonplace last
@@ -271,6 +309,9 @@ export class OpenFolders {
       })
     }
     Y.applyUpdate(doc.ydoc, Y.encodeStateAsUpdate(base, sv), 'local')
+    // (What the file says, as the document writes it: if the document
+    // reads just like that after the merge, the file needn't be rewritten.)
+    return hash(Buffer.from(disk.read(base), 'utf8'))
   }
 
   // The page a [[link]] written on disk points at: a document with that
@@ -319,7 +360,9 @@ export class OpenFolders {
       let rel = f?.rel
       if (!rel || !sameName(rel, dir, wanted)) {
         if (f) taken.delete(f.rel.toLowerCase())
-        const newRel = path.join(dir, this._unique(dir, wanted, taken))
+        // (Never over a file already there that isn't this one: one with
+        // the same name is kept, and this one is "name (2)".)
+        const newRel = path.join(dir, this._unique(dir, wanted, taken, s.root))
         if (rel && fs.existsSync(path.join(s.root, rel))) {
           fs.mkdirSync(path.dirname(path.join(s.root, newRel)), { recursive: true })
           fs.renameSync(path.join(s.root, rel), path.join(s.root, newRel))
@@ -340,7 +383,9 @@ export class OpenFolders {
         continue
       }
       const h = hash(bytes)
-      if (f?.hash === h && f.rel === rel && fs.existsSync(file)) {
+      // (Unchanged since it was last read from the file: the file stays as
+      // it is, even if the document would write it a little differently.)
+      if ((f?.hash === h || f?.docHash === h) && f.rel === rel && fs.existsSync(file)) {
         // (Able to edit now, or not any more.)
         if (Boolean(f.readOnly) !== readOnly) { fs.chmodSync(file, readOnly ? 0o444 : 0o644); f.readOnly = readOnly || undefined; if (!readOnly) this._saveBase(docId) }
         continue
@@ -351,7 +396,7 @@ export class OpenFolders {
       fs.renameSync(`${file}.tmp`, file)
       if (readOnly) fs.chmodSync(file, 0o444)
       const stat = fs.statSync(file)
-      s.files[docId] = { rel, hash: h, mtime: stat.mtimeMs, size: stat.size, readOnly: readOnly || undefined }
+      s.files[docId] = { rel, hash: h, mtime: stat.mtimeMs, size: stat.size, readOnly: readOnly || undefined, docHash: h }
       if (!readOnly) this._saveBase(docId)
     }
     // Gone from the space (moved away, deleted in commonplace): gone from disk.
@@ -367,12 +412,14 @@ export class OpenFolders {
     }
   }
 
-  _unique (dir, name, taken) {
+  _unique (dir, name, taken, root = null) {
     const ext = path.extname(name)
     const stem = name.slice(0, name.length - ext.length)
     for (let i = 1; ; i++) {
       const candidate = i === 1 ? name : `${stem} (${i})${ext}`
-      if (!taken.has(path.join(dir, candidate).toLowerCase())) return candidate
+      if (taken.has(path.join(dir, candidate).toLowerCase())) continue
+      if (root && fs.existsSync(path.join(root, dir, candidate))) continue
+      return candidate
     }
   }
 

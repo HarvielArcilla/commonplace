@@ -5,8 +5,9 @@
 //   Pinned         folders and files you pin, in the order you drag them to
 //   Shared folders the shared folders you're in, a dot when someone's there
 //   Team drives    the drives your groups' servers keep
-//   Apps           one per kind of file, in its colour (off unless you turn
-//                  it on): shows only that kind
+//   Apps           one per kind of file, in its colour: shows only that kind
+//   On this computer  folders you add from this computer, shown as they are
+//                  (local-view.js); this computer's own, not the layout's
 //   Trash          at the bottom, with Activity
 //
 // What's shown, what's pinned and the width are the layout, kept in the
@@ -16,10 +17,13 @@
 import { $, el, svg, plural, openMenu, dialog } from './ui.js'
 import { icons, kindIcon } from './icons.js'
 import { state, cp, savePrefs } from './state.js'
+import { localRoots, goLocal, addLocalFolder } from './local-view.js'
 
-const DEFAULT = { hidden: ['mine', 'apps'], pinned: [], width: 232 }
+// (Everything shown to start with; v says which defaults a saved layout
+// was made under, so a new default reaches layouts saved before it.)
+const DEFAULT = { v: 2, hidden: [], pinned: [], width: 232 }
 const FOLD_KEY = 'commonplace.nav.folded'
-const SECTIONS = [['views', 'Views'], ['mine', 'Owned by me'], ['pinned', 'Pinned'], ['shared', 'Shared folders'], ['teams', 'Team drives'], ['apps', 'Apps']]
+const SECTIONS = [['views', 'Views'], ['mine', 'Owned by me'], ['pinned', 'Pinned'], ['shared', 'Shared folders'], ['teams', 'Team drives'], ['local', 'On this computer'], ['apps', 'Apps']]
 
 let layout = { ...DEFAULT }
 let hooks = { render: () => {}, goTo: () => {}, folderStats: () => ({}) }
@@ -42,6 +46,7 @@ export async function loadLayout () {
   try {
     const saved = await cp.getLayout()
     layout = { ...DEFAULT, ...(saved || {}) }
+    if (saved && saved.v !== DEFAULT.v) layout = { ...layout, v: DEFAULT.v, hidden: [] }
   } catch { layout = { ...DEFAULT } }
   applyWidth()
   renderNav()
@@ -71,6 +76,7 @@ const shown = (key) => !layout.hidden.includes(key)
 
 // Where the Drive is now, to mark it in the list.
 function here () {
+  if (state.local) return `local:${state.local.rootId}`
   if (state.prefs.type !== 'all') return `app:${state.prefs.type}`
   if (state.prefs.filter !== 'all') return `view:${state.prefs.filter}`
   return state.folderId ? `folder:${state.folderId}` : 'view:all'
@@ -119,6 +125,18 @@ export function renderNav () {
       key: `folder:${f.id}`, label: f.name, icon: svg(icons.server), onclick: () => goFolder(f.id),
       extra: f.teamDrive.online ? null : el('span', { class: 'nav-extra', title: `${f.teamDrive.hostName} is offline` }, 'offline')
     }))))
+  }
+
+  if (shown('local')) {
+    sections.push(section('local', 'On this computer',
+      ...localRoots().map((r) => item({
+        key: `local:${r.id}`,
+        label: r.name,
+        icon: svg(icons.computer || icons.folder),
+        onclick: () => goLocal(r.id, ''),
+        extra: r.missing ? el('span', { class: 'nav-extra', title: `Not at ${r.path} any more` }, 'missing') : null
+      })),
+      el('button', { type: 'button', class: 'nav-item nav-add', title: 'Add a folder from this computer', onclick: addLocalFolder }, el('span', { class: 'nav-plus', 'aria-hidden': 'true' }, '+'), el('span', { class: 'nav-label' }, 'Add a folder'))))
   }
 
   if (shown('apps')) {
@@ -196,6 +214,7 @@ function pinItem (p, item) {
 // ---- going places -------------------------------------------------------------
 
 function goView (filter) {
+  state.local = null
   state.prefs.filter = filter
   state.prefs.type = 'all'
   savePrefs()
@@ -203,6 +222,7 @@ function goView (filter) {
 }
 
 function goFolder (id) {
+  state.local = null
   state.prefs.filter = 'all'
   state.prefs.type = 'all'
   savePrefs()
@@ -210,6 +230,7 @@ function goFolder (id) {
 }
 
 function goApp (kind) {
+  state.local = null
   state.prefs.filter = 'all'
   state.prefs.type = kind
   savePrefs()

@@ -67,6 +67,7 @@ export const icons = {
   clock: i('<circle cx="8" cy="8" r="6"/><path d="M8 4.75V8l2.25 1.5"/>'),
   star: i('<path d="m8 2.25 1.7 3.6 3.9.45-2.9 2.7.8 3.85L8 10.9l-3.5 1.95.8-3.85-2.9-2.7 3.9-.45z"/>'),
   person: i('<circle cx="8" cy="5.5" r="2.75"/><path d="M2.75 13.75c.6-2.6 2.7-4 5.25-4s4.65 1.4 5.25 4"/>'),
+  computer: i('<rect x="1.75" y="2.5" width="12.5" height="8.5" rx="1"/><path d="M5.5 13.5h5M8 11v2.5"/>'),
   server: i('<rect x="2.25" y="2.5" width="11.5" height="4.5" rx="1"/><rect x="2.25" y="9" width="11.5" height="4.5" rx="1"/><path d="M4.75 4.75h.01M4.75 11.25h.01"/>'),
   trash: i('<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9"/>'),
   settings: i('<path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6"/><circle cx="10" cy="4.5" r="1.5"/><circle cx="6" cy="11.5" r="1.5"/>'),

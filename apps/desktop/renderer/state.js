@@ -45,6 +45,7 @@ export const state = {
   folders: [],
   apps: [],
   folderId: null,
+  local: null, // On this computer: { rootId, rel, file } (local-view.js)
   query: '',
   prefs: loadPrefs(),
   open: null

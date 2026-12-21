@@ -19,7 +19,7 @@
 import { joinCall, callIn, callLabel, onCallsChanged } from './calls.js'
 import * as Y from 'yjs'
 import * as awarenessProtocol from 'y-protocols/awareness'
-import { $, el, toast, openMenu, cleanError } from './ui.js'
+import { $, el, svg, toast, openMenu, cleanError } from './ui.js'
 import { icons } from './icons.js'
 import { state, cp, statusNotes, renderNotes, can, editorRole } from './state.js'
 import { barStatus } from './status-marks.js'
@@ -97,12 +97,16 @@ export async function openDocument (docId, { focusTitle = false, initialContent 
   const desk = $('#desk')
   desk.className = `desk desk-${kind}`
   setToolbar([])
-  const o = { docId, kind, ydoc, awareness, editor: null, paper: null, pages: 1, zoom: 1, cleanup, view: null }
+  // (A file on this computer, opened where it is: local-view.js.)
+  const o = { docId, kind, ydoc, awareness, editor: null, paper: null, pages: 1, zoom: 1, cleanup, view: null, local: opened.file.local || null }
   o.refreshMargin = () => { if (state.open === o) renderDocMargin() }
   state.open = o
   o.view = (VIEWS[kind] || mountDocs)(o, { initialContent })
-  $('[data-action="export"]').hidden = !Object.keys(o.view.exportFormats || {}).length
-  $('[data-action="history"]').hidden = Boolean(o.view.noHistory)
+  $('[data-action="export"]').hidden = Boolean(o.local) || !Object.keys(o.view.exportFormats || {}).length
+  $('[data-action="history"]').hidden = Boolean(o.local) || Boolean(o.view.noHistory)
+  // On this computer: just the file. Sharing it means a copy in My Drive.
+  $('[data-action="share"]').hidden = Boolean(o.local)
+  $('[data-action="call"]').hidden = Boolean(o.local)
   $('[data-action="call"]').textContent = callLabel(docId)
 
   // Title lives in the shared container metadata.
@@ -128,8 +132,8 @@ export async function openDocument (docId, { focusTitle = false, initialContent 
   $('#doc-view').hidden = false
   $('#doc-view').dataset.kind = kind
   $('[data-action="page-setup"]').hidden = kind !== 'paged'
-  $('[data-action="comments"]').hidden = !o.view.comments
-  if (o.view.comments && o.view.comments !== true) attachThreads(o)
+  $('[data-action="comments"]').hidden = !o.view.comments || Boolean(o.local)
+  if (o.view.comments && o.view.comments !== true && !o.local) attachThreads(o)
   renderPresence()
   renderDocMargin()
   if (focusTitle) { title.focus(); title.select() } else o.view.focus()
@@ -233,10 +237,11 @@ function applyAccess () {
   if (!o?.view) return
   const file = state.files.find((f) => f.docId === o.docId)
   // Not after my access ended, nor as a guest while the owner is away.
-  const writable = can(file, 'edit')
+  // (A file on this computer is mine to change; its name changes from its folder.)
+  const writable = o.local ? true : can(file, 'edit')
   o.view.setEditable(writable)
-  $('#doc-title').readOnly = !writable || Boolean(o.closePreview)
-  $('[data-action="comments"]').hidden = !o.view.comments || file?.role === 'respondent'
+  $('#doc-title').readOnly = !writable || Boolean(o.closePreview) || Boolean(o.local)
+  $('[data-action="comments"]').hidden = !o.view.comments || file?.role === 'respondent' || Boolean(o.local)
   const bar = writable && !o.view.noToolbar
   if ($('#toolbar').hidden === bar) { $('#toolbar').hidden = !bar; if (bar) fitToolbar() }
   $('#doc-view').classList.toggle('read-only', !writable)
@@ -257,7 +262,9 @@ export function renderDocMargin () {
   if (o.closePreview) notes.unshift({ text: 'Showing an earlier version. Nothing here changes unless you restore it.', cls: 'warn' })
   if (conflicts.length) notes.push({ text: file.role === 'owner' ? 'Conflicts to review' : 'Conflicts waiting', cls: 'warn', action: { label: file.role === 'owner' ? 'Review conflicts' : 'See conflicts', run: () => conflictsDialog(o.docId) } })
   if (file?.requests?.length) notes.push({ text: 'Asking to join', cls: 'warn', action: { label: 'Review requests', run: () => shareDialog(o.docId) } })
-  $('#doc-status').replaceChildren(...(file ? [barStatus(file, notes)] : []))
+  $('#doc-status').replaceChildren(...(o.local
+    ? [el('span', { class: 'local-status', title: 'Saved where it is, a moment after each change' }, svg(icons.computer), 'On this computer')]
+    : file ? [barStatus(file, notes)] : []))
 
   const margin = o.view.margin
   $('#doc-view').dataset.margin = margin === false ? 'none' : margin?.element ? 'nav' : 'facts'

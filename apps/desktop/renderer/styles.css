@@ -2147,3 +2147,24 @@ body.nav-folded .nav-item .status-mark { position: absolute; margin: -14px 0 0 1
 .page-preview-head .spacer { flex: 1; }
 .page-preview .page-frame { flex: 1; }
 .page-preview-wait { padding: 40px; font: italic 15px var(--serif); color: var(--ink-soft); }
+
+/* On this computer: folders shown as they are. */
+.nav-add { color: var(--ink-faint); }
+.nav-plus { display: inline-grid; place-items: center; width: 16px; font: 16px/1 var(--ui); }
+.crumb-local { margin-left: 10px; font: 12px var(--ui); color: var(--ink-faint); white-space: nowrap; }
+.in-local #type-filter, .in-local #sort { display: none; }
+.local-suggest { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.local-suggest .btn { display: inline-flex; align-items: center; gap: 6px; }
+.local-stage { display: flex; flex-direction: column; padding: 0; min-height: 0; }
+.local-stage .local-bar { display: flex; align-items: center; gap: 10px; padding: 8px 20px; border-bottom: 1px solid var(--rule); }
+.local-stage .file-meta { flex: 1; font: 13px var(--ui); color: var(--ink-soft); }
+.local-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.local-file { flex: 1; min-height: 0; display: flex; }
+.local-file > * { flex: 1; min-height: 0; }
+.local-status { display: inline-flex; align-items: center; gap: 6px; font: 12.5px var(--ui); color: var(--ink-soft); white-space: nowrap; }
+.local-status svg { width: 14px; height: 14px; }
+.in-local .drive-tools .seg-icons { display: none; }
+.local-file { position: relative; }
+.in-local-file .drive-tools { display: none; }
+#drive-view.in-local-file > #file-list { grid-row: 2 / 4; }
+.dialog .field select.tool-select { width: 100%; }

@@ -99,6 +99,15 @@ peer to peer, with no commonplace cloud.
 
 ## 5. Next, in this order
 
+0. **On this computer**: folders you add (your Desktop, Documents, a
+   project) shown in the sidebar as they are, nothing copied. Markdown,
+   CSV and text open to edit in commonDocs, commonSheets and commonCode,
+   saved back where they are, with changes from other apps merged in and
+   the last 20 versions kept; pictures, PDFs, video, books, mail and web
+   pages are shown. Sharing one makes it a shared folder kept as files
+   right there; any space can also be kept in a folder that already has
+   files, which join it. *Built.*
+
 1. **commonMail and bookings**: a mailbox you connect and read together,
    and mail archives read in place. An integration, not a service. See
    [MAIL.md](MAIL.md). *Started: IMAP inboxes fetched by the computer that

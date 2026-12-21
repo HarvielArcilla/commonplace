@@ -29,9 +29,7 @@ export const viewerFor = (ext) => {
 export const fileUrl = (docId, name, version = '') => `${SCHEME}://upload/${docId}/${encodeURIComponent(name || 'file')}${version ? `?v=${encodeURIComponent(version)}` : ''}`
 
 // Before the app is ready.
-export function registerFileScheme () {
-  protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true, corsEnabled: true } }])
-}
+export const FILE_SCHEME_DEF = { scheme: SCHEME, privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true, corsEnabled: true } }
 
 // Once it's ready. (drive() gives the Drive running now.)
 export function serveFiles (drive) {

@@ -3,6 +3,7 @@
 // The file's name is its title, and says what language it is. Nothing runs
 // here.
 
+import { openLocal, localRoots } from './local-view.js'
 import * as Y from 'yjs'
 import { createCodeEditor, createCodeViewer, languageName } from '@commonplace/code/editor'
 import { SOURCE } from '@commonplace/code'
@@ -120,6 +121,7 @@ function drawStatus (v, fileName) {
 
 // The files next to this one, folders first, then by name.
 function drawTree (v) {
+  if (v.o.local) return drawLocalTree(v)
   const me = state.files.find((f) => f.docId === v.o.docId)
   const folderId = me?.folderId || null
   const folder = folderId ? state.folders.find((f) => f.id === folderId) : null
@@ -140,6 +142,25 @@ function drawTree (v) {
           onclick: () => { if (f.docId !== v.o.docId) openFile(f.docId) }
         }, el('span', { class: 'code-tree-ext' }, badge(f)), el('span', { class: 'code-tree-name' }, f.title || 'Untitled')))))
   )
+}
+
+// A file on this computer: the files beside it in its folder.
+async function drawLocalTree (v) {
+  const { rootId, rel } = v.o.local
+  const dir = rel.split('/').slice(0, -1).join('/')
+  let entries = []
+  try { entries = (await cp.localList(rootId, dir)).entries } catch {}
+  v.tree.replaceChildren(
+    el('div', { class: 'code-tree-head' }, el('span', {}, dir.split('/').pop() || localRoots().find((r) => r.id === rootId)?.name || 'Folder')),
+    el('ul', {},
+      ...entries.filter((e) => e.dir).map((e) => el('li', { class: 'code-tree-folder' }, el('span', {}, `▸ ${e.name}`))),
+      ...entries.filter((e) => !e.dir).map((e) => el('li', {},
+        el('button', {
+          type: 'button',
+          class: `code-tree-file${e.rel === rel ? ' current' : ''}`,
+          title: e.name,
+          onclick: () => { if (e.rel !== rel) openLocal(rootId, e.rel, { asCode: true }) }
+        }, el('span', { class: 'code-tree-ext' }, (/\.([^.]+)$/.exec(e.name)?.[1] || 'txt').slice(0, 4)), el('span', { class: 'code-tree-name' }, e.name))))))
 }
 
 function badge (f) {

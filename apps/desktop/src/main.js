@@ -8,7 +8,7 @@ import { addDiagram } from '@commonplace/whiteboard/model'
 import { parseFrontMatter, setProp } from '@commonplace/docs/wiki'
 import * as pdfTools from './pdf-tools.js'
 import fsSync from 'node:fs'
-import { app, BrowserWindow, ipcMain, clipboard, shell, dialog, Notification, nativeImage, Menu, screen, nativeTheme, Tray, safeStorage, desktopCapturer } from 'electron'
+import { app, BrowserWindow, ipcMain, clipboard, shell, dialog, Notification, nativeImage, Menu, screen, nativeTheme, Tray, safeStorage, desktopCapturer, protocol } from 'electron'
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -30,14 +30,16 @@ import { tasksApp } from '@commonplace/tasks'
 import { exportCsv as tasksCsv, exportMarkdown as tasksMarkdown } from '@commonplace/tasks/convert'
 import { calendarApp } from '@commonplace/calendar'
 import { mailApp } from '@commonplace/mail'
-import { Mail } from './mail.js'
+import { Mail, MAX_ARCHIVE_BYTES } from './mail.js'
 import { exportIcs, importIcs } from '@commonplace/calendar/ics'
 import { importPptx, MAX_PPTX_BYTES } from '@commonplace/slides/pptx-import'
 import { whiteboardApp } from '@commonplace/whiteboard'
 import { designApp } from '@commonplace/design'
 import { codeApp, looksLikeText, decodeText, MAX_CODE_BYTES } from '@commonplace/code'
-import { registerFileScheme, serveFiles, viewerFor, fileUrl } from './file-stream.js'
-import { registerPageScheme, servePages, isPage, PAGE_SCHEME } from './page-scheme.js'
+import { FILE_SCHEME_DEF, serveFiles, viewerFor, fileUrl } from './file-stream.js'
+import { PAGE_SCHEME_DEF, servePages, isPage, PAGE_SCHEME } from './page-scheme.js'
+import { LocalDocs, LOCAL_SCHEME_DEF, serveLocal } from './local-docs.js'
+import { LocalFolders } from '@commonplace/drive/local-folders'
 import { formServices } from './forms.js'
 import { linkServices } from './links.js'
 import { Reminders } from './reminders.js'
@@ -52,8 +54,8 @@ const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const APPS = [...docsApps, sheetsApp, slidesApp, tasksApp, calendarApp, whiteboardApp, designApp, formsApp, codeApp, mailApp]
-registerFileScheme()
-registerPageScheme()
+// (Every scheme of the app's own, in one go: before it's ready, and once.)
+protocol.registerSchemesAsPrivileged([FILE_SCHEME_DEF, PAGE_SCHEME_DEF, LOCAL_SCHEME_DEF])
 // The PDF viewer's pen (drawing on the page, with undo and redo) saves
 // nowhere in commonplace: uploads are shown, not edited, so it's off.
 app.commandLine.appendSwitch('disable-features', 'PdfInk2')
@@ -82,6 +84,8 @@ let win = null
 let updates = null
 let drive = null
 let mail = null // commonMail's sign-ins and fetching, here (mail.js)
+let localFolders = null // On this computer: folders shown as they are
+let localDocs = null // ...and their files open to edit (local-docs.js)
 let pendingInvite = null
 let pendingNotice = null // shown once the window has loaded
 let pickedScreen = null // the screen or window picked for the next screen share
@@ -494,6 +498,7 @@ function registerIpc () {
   // Opening a document hands the window a full copy plus current presence.
   // From then on, updates flow both ways as small binary messages.
   ipcMain.handle('doc:open', (_e, docId, clientId) => {
+    if (localDocs?.has(docId)) return localDocs.state(docId)
     const doc = drive.getDoc(docId)
     if (!doc && drive.describe(docId)?.ended) throw new Error('Your access to this file ended, and its owner asked for your copy to be removed. You can remove it from your Drive.')
     if (!doc) throw new Error('This file is no longer in your Drive.')
@@ -510,7 +515,7 @@ function registerIpc () {
       file: drive.describe(docId)
     }
   })
-  ipcMain.handle('doc:close', (_e, docId) => { openDocs.delete(docId); drive.setOpen(docId, false) })
+  ipcMain.handle('doc:close', (_e, docId) => { if (localDocs?.has(docId)) return localDocs.close(docId); openDocs.delete(docId); drive.setOpen(docId, false) })
 
   // Sharing and access (owner actions are checked again in the engine).
   ipcMain.handle('member:role', (_e, docId, userId, role) => drive.setMemberRole(docId, userId, role))
@@ -606,6 +611,61 @@ function registerIpc () {
     await drive.uploadVersion(docId, filePaths[0])
     return true
   })
+  // On this computer: folders you add, shown as they are (local-docs.js).
+  ipcMain.handle('local:roots', () => localFolders.roots())
+  ipcMain.handle('local:suggest', () => {
+    const have = new Set(localFolders.roots().map((r) => r.path))
+    return ['desktop', 'documents', 'downloads'].map((k) => { try { return { name: { desktop: 'Desktop', documents: 'Documents', downloads: 'Downloads' }[k], path: app.getPath(k) } } catch { return null } })
+      .filter((x) => x && fsSync.existsSync(x.path) && !have.has(x.path))
+  })
+  ipcMain.handle('local:add', async (_e, dir, name) => {
+    if (!dir) {
+      const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: 'Add a folder from this computer', buttonLabel: 'Add folder', properties: ['openDirectory', 'createDirectory'] })
+      if (canceled || !filePaths[0]) return null
+      dir = filePaths[0]
+    }
+    const root = localFolders.add(String(dir), name ? String(name) : null)
+    send('local:roots', localFolders.roots())
+    return root
+  })
+  ipcMain.handle('local:remove', (_e, id) => { localFolders.remove(String(id)); send('local:roots', localFolders.roots()) })
+  ipcMain.handle('local:list', (_e, id, rel) => localFolders.list(String(id), String(rel || '')))
+  ipcMain.handle('local:describe', (_e, id, rel, asCode) => localDocs.describe(String(id), String(rel), { asCode: Boolean(asCode) }))
+  ipcMain.handle('local:open', (_e, id, rel, asCode) => localDocs.open(String(id), String(rel), { asCode: Boolean(asCode) }))
+  ipcMain.handle('local:newFolder', (_e, id, rel, name) => localFolders.newFolder(String(id), String(rel || ''), name ? String(name) : undefined))
+  ipcMain.handle('local:newFile', (_e, id, rel, name) => localFolders.newFile(String(id), String(rel || ''), String(name)))
+  ipcMain.handle('local:rename', (_e, id, rel, name) => localFolders.rename(String(id), String(rel), String(name)))
+  ipcMain.handle('local:trash', (_e, id, rel) => localFolders.trash(String(id), String(rel)))
+  ipcMain.handle('local:reveal', (_e, id, rel) => shell.showItemInFolder(localFolders.resolve(String(id), String(rel || '')).abs))
+  ipcMain.handle('local:openElsewhere', async (_e, id, rel) => {
+    const { abs } = localFolders.resolve(String(id), String(rel))
+    if (fileKind(abs).risky) throw new Error('This kind of file can run programs, so commonplace won’t open it. Open it from its folder only if you trust it.')
+    const problem = await shell.openPath(abs)
+    if (problem) throw new Error(problem)
+  })
+  ipcMain.handle('local:history', (_e, id, rel) => localFolders.history(String(id), String(rel)))
+  ipcMain.handle('local:restore', (_e, id, rel, versionId) => localFolders.restore(String(id), String(rel), String(versionId)))
+  ipcMain.handle('local:mail', (_e, id, rel) => {
+    const { mtime, size } = localFolders.stat(String(id), String(rel))
+    return mail.readArchiveBytes(`local-${id}-${rel}`, `${mtime}-${size}`, rel, () => localFolders.read(String(id), String(rel), MAX_ARCHIVE_BYTES).bytes)
+  })
+  ipcMain.handle('local:mailAttachment', async (_e, id, rel, messageId, index) => {
+    const a = await mail.attachment(`local-${id}-${rel}`, String(messageId), Number(index))
+    if (!a) throw new Error('That attachment couldn’t be found.')
+    const { canceled, filePath } = await dialog.showSaveDialog(win, { title: 'Save attachment', defaultPath: path.join(app.getPath('downloads'), safeFileName(a.name)) })
+    if (canceled || !filePath) return null
+    await fs.writeFile(filePath, a.content)
+    return path.basename(filePath)
+  })
+  // A copy in My Drive, to work on together (the file here stays as it is).
+  ipcMain.handle('local:toDrive', async (_e, id, rel) => {
+    const { abs } = localFolders.resolve(String(id), String(rel))
+    const bytes = fsSync.readFileSync(abs)
+    const made = await importBytes(bytes, path.basename(abs), null).catch(() => null)
+    if (made) return made
+    return { docId: await drive.upload(abs, { folderId: null }), content: null }
+  })
+
   // commonMail: connecting a mailbox here, fetching, archives, attachments.
   ipcMain.handle('mail:status', (_e, docId) => mail.status(docId))
   ipcMain.handle('mail:connect', (_e, docId, details) => mail.connect(docId, details || {}))
@@ -778,11 +838,33 @@ function registerIpc () {
   ipcMain.handle('chat:send', (_e, spaceId, text, replaces) => drive.sendChat(String(spaceId), String(text ?? ''), { replaces: typeof replaces === 'string' ? replaces : null }))
   // Open folders: a shared folder (or My Drive: null) as real files.
   ipcMain.handle('open:list', () => drive.listOpenFolders())
-  ipcMain.handle('open:start', async (_e, spaceId) => {
-    const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: 'Keep as files in…', buttonLabel: 'Keep files here', properties: ['openDirectory', 'createDirectory'] })
-    if (canceled || !filePaths[0]) return null
-    await drive.openFolder(spaceId, filePaths[0])
-    return filePaths[0]
+  // A folder with files in it already: { notEmpty, root }, for the window
+  // to ask, then again with adopt (its files join the space where they are).
+  ipcMain.handle('open:start', async (_e, spaceId, options = {}) => {
+    let root = options.root
+    if (!root) {
+      const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: 'Keep as files in…', buttonLabel: 'Keep files here', properties: ['openDirectory', 'createDirectory'] })
+      if (canceled || !filePaths[0]) return null
+      root = filePaths[0]
+    }
+    try {
+      await drive.openFolder(spaceId, String(root), { adopt: Boolean(options.adopt) })
+    } catch (err) {
+      if (err.code === 'NOT_EMPTY') return { notEmpty: true, root, count: fsSync.readdirSync(root).filter((n) => !n.startsWith('.')).length }
+      throw err
+    }
+    return { root }
+  })
+  // A folder on this computer, shared: a new shared folder, kept as files
+  // right there (its files join it where they are). It leaves On this
+  // computer: it's in Shared folders now.
+  ipcMain.handle('local:share', async (_e, id) => {
+    const { root, abs } = localFolders.resolve(String(id), '')
+    const spaceId = await drive.createSharedFolder(root.name, null)
+    await drive.openFolder(spaceId, abs, { adopt: true })
+    localFolders.remove(root.id)
+    send('local:roots', localFolders.roots())
+    return spaceId
   })
   ipcMain.handle('open:stop', (_e, spaceId) => drive.closeOpenFolder(spaceId))
   ipcMain.handle('open:reveal', (_e, spaceId) => { const s = drive.listOpenFolders().find((x) => x.spaceId === (spaceId || null)); if (s) shell.openPath(s.root) })
@@ -864,8 +946,8 @@ function registerIpc () {
     win?.webContents.reload()
     return result
   })
-  ipcMain.on('doc:update', (_e, docId, update) => drive.engine.applyLocalUpdate(docId, update, 'renderer'))
-  ipcMain.on('doc:awareness', (_e, docId, update) => drive.engine.applyLocalAwareness(docId, update, 'renderer'))
+  ipcMain.on('doc:update', (_e, docId, update) => localDocs?.has(docId) ? localDocs.apply(docId, update) : drive.engine.applyLocalUpdate(docId, update, 'renderer'))
+  ipcMain.on('doc:awareness', (_e, docId, update) => localDocs?.has(docId) ? localDocs.awareness(docId, update) : drive.engine.applyLocalAwareness(docId, update, 'renderer'))
 }
 
 let move = null
@@ -938,6 +1020,9 @@ async function startDrive () {
   if (localRelay?.server) drive.useLocalRelay(localRelay.server)
   drive.on('error', (err) => console.error('[commonplace]', err))
   mail = new Mail(drive)
+  localDocs?.destroy()
+  localFolders = new LocalFolders({ dataDir: app.getPath('userData'), trash: (p) => shell.trashItem(p) })
+  localDocs = new LocalDocs({ folders: localFolders, apps: drive.appsByType, send })
   // Another of my computers unlinked this one: sign out and delete it all here.
   drive.on('unlinked', () => {
     pendingNotice = 'This computer was unlinked from your Drive on another computer, so its copy was deleted.'
@@ -1027,7 +1112,8 @@ app.whenReady().then(async () => {
   if (last) pendingNotice = last.ok ? 'commonplace was updated to the newest version.' : (app.isPackaged ? `commonplace couldn’t install the new version, and is still on this one. It will try again; what happened is in ${last.log}.` : `commonplace couldn’t update itself. Run the install command again, or see ${last.log}.`)
   registerIpc()
   serveFiles(() => drive)
-  servePages(() => drive)
+  servePages(() => drive, () => localDocs)
+  serveLocal(() => localFolders)
   localRelay = new LocalRelay({ dataDir: app.getPath('userData'), swarm: ownSwarm, onChange: () => { send('relay:changed', relayState()); updateTray() } })
   if (relaySettings().on) await localRelay.start({ quotaGB: relaySettings().quotaGB }).catch((err) => console.error('[commonplace] relay', err))
   await startDrive()
