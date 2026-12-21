@@ -16,9 +16,10 @@
 //     side: the cells that changed on disk come back in.
 //   - What I can only view (or comment on) is read-only on disk. One
 //     changed anyway is kept as a file of its own beside it, never lost.
-//   - A new file on disk joins the space. A deleted one, or more than
-//     BULK changes at once, waits for you to say: share these changes, or
-//     keep the shared versions. A file deleted that way goes to the Trash.
+//   - A new file on disk joins the space; one deleted goes to the Trash
+//     (where it can be brought back), however many change at once: what
+//     you, a script or an AI do to the files is yours to do, and
+//     commonplace keeps up rather than asking.
 //   - Nothing starting with a dot (.git included) and no system clutter
 //     (.DS_Store and the like) is ever picked up.
 //
@@ -35,7 +36,6 @@ import { canEdit } from '@commonplace/core'
 import { safeFileName } from './files.js'
 
 const SCAN_MS = 2000
-export const BULK = 20
 const IGNORE = /^(\..*|desktop\.ini|thumbs\.db|icon\r|.*~|.*\.tmp|.*\.swp)$/i
 const hash = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex')
 
@@ -85,7 +85,6 @@ export class OpenFolders {
       spaceId,
       root: s.root,
       name: spaceId === this.drive.indexId ? 'My Drive' : this.drive.files.get(spaceId)?.title || 'Shared folder',
-      pending: s.pending ? { count: s.pending.length, deletions: s.pending.filter((c) => c.kind === 'delete').length, changes: s.pending } : null
     }))
   }
 
@@ -108,7 +107,7 @@ export class OpenFolders {
       err.code = 'NOT_EMPTY'
       throw err
     }
-    this.state[spaceId] = { root, files: {}, pending: null, ...(full && adopt ? { adopting: true } : {}) }
+    this.state[spaceId] = { root, files: {} }
     this._save()
     await this._sync(spaceId)
     this.drive._changed()
@@ -121,27 +120,13 @@ export class OpenFolders {
     this.drive._changed()
   }
 
-  // Changes waiting for a yes: 'share' applies them, 'keep' puts the
-  // shared versions back on disk.
-  resolve (spaceId, choice) { return this._serial(() => this._resolve(spaceId, choice)) }
-
-  async _resolve (spaceId, choice) {
-    const s = this.state[spaceId]
-    if (!s?.pending) return
-    const changes = s.pending
-    s.pending = null
-    if (choice === 'share') for (const c of changes) await this._apply(spaceId, s, c)
-    else {
-      // The shared versions go back on disk; new files on disk stay there,
-      // left out of the space.
-      for (const c of changes) {
-        if (c.docId) delete s.files[c.docId]
-        else (s.ignored ||= []).push(c.rel)
-      }
+  // Where a file is on disk, if its space is kept as files here.
+  pathOf (docId) {
+    for (const s of Object.values(this.state)) {
+      const f = s.files?.[docId]
+      if (f?.rel) return path.join(s.root, f.rel)
     }
-    this._save()
-    await this._sync(spaceId)
-    this.drive._changed()
+    return null
   }
 
   syncAll () {
@@ -161,21 +146,7 @@ export class OpenFolders {
   async _sync (spaceId) {
     const s = this.state[spaceId]
     if (!s || !fs.existsSync(s.root)) return
-    if (!s.pending) {
-      const changes = this._scan(spaceId, s)
-      // (Bringing a folder in: its files were asked for, all of them.)
-      if (s.adopting) {
-        for (const c of changes) if (c.kind === 'new') await this._apply(spaceId, s, c)
-        delete s.adopting
-      } else if (changes.length > BULK || changes.some((c) => c.kind === 'delete')) {
-        s.pending = changes
-        this._save()
-        this.drive.emit('open-pending', spaceId, changes)
-        this.drive._changed()
-      } else {
-        for (const c of changes) await this._apply(spaceId, s, c)
-      }
-    }
+    for (const c of this._scan(spaceId, s)) await this._apply(spaceId, s, c)
     await this._writeOut(spaceId, s)
     this._save()
   }
@@ -205,8 +176,7 @@ export class OpenFolders {
       fs.chmodSync(path.join(dir, name), 0o644)
       delete s.files[docId]
     }
-    const ignored = new Set(s.ignored || [])
-    for (const rel of walk(s.root)) if (!known.has(rel) && !ignored.has(rel)) changes.push({ kind: 'new', rel })
+    for (const rel of walk(s.root)) if (!known.has(rel)) changes.push({ kind: 'new', rel })
     return changes
   }
 
@@ -331,8 +301,6 @@ export class OpenFolders {
   // What's in commonplace and differs from disk, written out.
   async _writeOut (spaceId, s) {
     const want = this._tree(spaceId)
-    // (What's waiting for a yes stays as it is on disk until then.)
-    for (const c of s.pending || []) if (c.docId) want.delete(c.docId)
     const taken = new Set()
     for (const [docId, f] of Object.entries(s.files)) if (want.has(docId)) taken.add(f.rel.toLowerCase())
     for (const [docId, { entry, dir }] of want) {
@@ -400,9 +368,8 @@ export class OpenFolders {
       if (!readOnly) this._saveBase(docId)
     }
     // Gone from the space (moved away, deleted in commonplace): gone from disk.
-    const waiting = new Set((s.pending || []).map((c) => c.docId).filter(Boolean))
     for (const [docId, f] of Object.entries(s.files)) {
-      if (want.has(docId) || waiting.has(docId)) continue
+      if (want.has(docId)) continue
       const file = path.join(s.root, f.rel)
       try {
         const bytes = fs.readFileSync(file)

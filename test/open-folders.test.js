@@ -94,17 +94,10 @@ test('My Drive as an Open folder: both ways, merged, asked before deleting', asy
   assert.ok(!fs.existsSync(path.join(root, 'main.py')))
   assert.match(read(path.join(root, 'app.py')), /hello/)
 
-  // A deletion waits for a yes.
+  // Deleted on disk: in the Trash, without asking (it can come back).
   fs.rmSync(path.join(root, 'app.py'))
   await drive.openFolders.sync(drive.indexId)
-  assert.equal(drive.listOpenFolders()[0].pending.deletions, 1)
-  assert.ok(!drive.describe(main).trashedAt)
-  await drive.resolveOpenFolder(null, 'keep')
-  assert.match(read(path.join(root, 'app.py')), /hello/, 'kept: back on disk')
-  fs.rmSync(path.join(root, 'app.py'))
-  await drive.openFolders.sync(drive.indexId)
-  await drive.resolveOpenFolder(null, 'share')
-  assert.ok(drive.describe(main).trashedAt, 'shared: in the Trash')
+  assert.ok(drive.describe(main).trashedAt, 'in the Trash')
 
   // The same name twice: the second gets a number.
   await drive.createFromText('code', 'util.js', 'other\n', { folderId: drive.describe(util.docId).folderId })
@@ -195,7 +188,6 @@ test('a folder with files in it: they join where they are, and nothing is writte
   assert.equal(read(path.join(root, 'todo (2).txt')), 'from commonplace\n', 'the one coming in gets another name')
   const titles = drive.list().map((f) => f.title)
   assert.ok(titles.includes('beds.txt') && titles.includes('note 24.txt'), 'all its files joined, without asking again')
-  assert.equal(drive.listOpenFolders()[0].pending, null)
   const beds = drive.list().find((f) => f.title === 'beds.txt')
   assert.equal(code(drive, beds.docId), 'bed 1: tomatoes\n')
   // Markdown is a document and CSV a spreadsheet, and their files aren't

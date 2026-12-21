@@ -16,6 +16,7 @@
 // preview(update) -> { title, close }, exportPayload(format), exportFormats,
 // exportHints, comments, destroy }.
 
+import { copyPath } from './local-view.js'
 import { joinCall, callIn, callLabel, onCallsChanged } from './calls.js'
 import * as Y from 'yjs'
 import * as awarenessProtocol from 'y-protocols/awareness'
@@ -102,6 +103,7 @@ export async function openDocument (docId, { focusTitle = false, initialContent 
   o.refreshMargin = () => { if (state.open === o) renderDocMargin() }
   state.open = o
   o.view = (VIEWS[kind] || mountDocs)(o, { initialContent })
+  cp.diskPath(docId).then((p) => { if (p && state.open === o) { o.diskPath = p; renderDocMargin() } }).catch(() => {})
   $('[data-action="export"]').hidden = Boolean(o.local) || !Object.keys(o.view.exportFormats || {}).length
   $('[data-action="history"]').hidden = Boolean(o.local) || Boolean(o.view.noHistory)
   // On this computer: just the file. Sharing it means a copy in My Drive.
@@ -264,7 +266,9 @@ export function renderDocMargin () {
   if (file?.requests?.length) notes.push({ text: 'Asking to join', cls: 'warn', action: { label: 'Review requests', run: () => shareDialog(o.docId) } })
   $('#doc-status').replaceChildren(...(o.local
     ? [el('span', { class: 'local-status', title: 'Saved where it is, a moment after each change' }, svg(icons.computer), 'On this computer')]
-    : file ? [barStatus(file, notes)] : []))
+    : file ? [barStatus(file, notes)] : []),
+  // On disk (here, or in a space kept as files): its path, a click away.
+  ...(o.diskPath ? [el('button', { type: 'button', class: 'btn btn-quiet copy-path', title: `${o.diskPath}\nCopy it, to tell an AI or a terminal where this is`, onclick: () => copyPath(o.diskPath) }, 'Copy path')] : []))
 
   const margin = o.view.margin
   $('#doc-view').dataset.margin = margin === false ? 'none' : margin?.element ? 'nav' : 'facts'

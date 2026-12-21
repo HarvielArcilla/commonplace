@@ -682,6 +682,9 @@ function registerIpc () {
     const problem = await shell.openPath(abs)
     if (problem) throw new Error(problem)
   })
+  // Where a file is on disk (on this computer, or in a space kept as files), to tell an AI or a terminal.
+  ipcMain.handle('files:diskPath', (_e, docId) => (localDocs?.has(String(docId)) ? localDocs.pathOf(String(docId)) : drive.diskPath(String(docId))))
+  ipcMain.handle('local:path', (_e, id, rel) => localFolders.resolve(String(id), String(rel || '')).abs)
   ipcMain.handle('local:history', (_e, id, rel) => localFolders.history(String(id), String(rel)))
   ipcMain.handle('local:restore', (_e, id, rel, versionId) => localFolders.restore(String(id), String(rel), String(versionId)))
   ipcMain.handle('local:mail', (_e, id, rel) => {
@@ -908,7 +911,6 @@ function registerIpc () {
   })
   ipcMain.handle('open:stop', (_e, spaceId) => drive.closeOpenFolder(spaceId))
   ipcMain.handle('open:reveal', (_e, spaceId) => { const s = drive.listOpenFolders().find((x) => x.spaceId === (spaceId || null)); if (s) shell.openPath(s.root) })
-  ipcMain.handle('open:resolve', (_e, spaceId, choice) => drive.resolveOpenFolder(spaceId, choice === 'share' ? 'share' : 'keep'))
   ipcMain.handle('open:allow', (_e, spaceId, allowed) => drive.setFolderOpen(spaceId, Boolean(allowed)))
   ipcMain.handle('storage:usage', () => drive.storageUsage())
   ipcMain.handle('network:get', () => drive.networkInfo())
@@ -1074,7 +1076,6 @@ async function startDrive () {
   drive.on('chat', (spaceId) => send('chat:changed', spaceId))
   drive.on('notes', (fileId) => send('notes:changed', fileId))
   drive.engine.on('signal', (docId, from, data) => send('call:signal', docId, from, data))
-  drive.on('open-pending', (spaceId, changes) => send('open:pending', spaceId === drive.indexId ? null : spaceId, changes.length, changes.filter((c) => c.kind === 'delete').length))
   drive.on('changed', () => send('drive:changed', drive.list(), drive.me(), drive.listFolders(), drive.activity.unread()))
   // Mentions, replies and comments on my files: a notification, unless I'm
   // looking at that very file.

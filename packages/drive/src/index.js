@@ -218,10 +218,10 @@ export class Drive extends EventEmitter {
 
   // Keeps a space (a shared folder, or My Drive: null) as real files in a
   // folder on this computer.
+  diskPath (docId) { return this.openFolders.pathOf(docId) }
   openFolder (spaceId, root, options) { return this.openFolders.open(spaceId || this.indexId, root, options) }
   closeOpenFolder (spaceId) { this.openFolders.close(spaceId || this.indexId) }
   listOpenFolders () { return this.openFolders.list().map((f) => ({ ...f, spaceId: f.spaceId === this.indexId ? null : f.spaceId })) }
-  resolveOpenFolder (spaceId, choice) { return this.openFolders.resolve(spaceId || this.indexId, choice) }
   // Whether a shared folder may be kept as real files on people's computers
   // (a manager's choice; the default is Sealed only).
   setFolderOpen (spaceId, allowed) {
@@ -300,8 +300,6 @@ export class Drive extends EventEmitter {
         open: {
           allowed: this.openFolders.allowed(e.docId),
           at: this.openFolders.state[e.docId]?.root || null,
-          pending: this.openFolders.state[e.docId]?.pending?.length || 0,
-          deletions: this.openFolders.state[e.docId]?.pending?.filter((c) => c.kind === 'delete').length || 0,
           manage: Boolean(access.manage)
         }
       }

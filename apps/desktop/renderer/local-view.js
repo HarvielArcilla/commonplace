@@ -22,6 +22,13 @@ export function initLocal (h) {
   hooks = h
   cp.onLocalRoots?.((list) => { roots = list; hooks.render() })
   cp.onLocalProblem?.((_docId, msg) => toast(`Couldn’t save: ${msg}`, null, { timeout: 8000 }))
+  // Changed by another app (an AI, an editor) while open: it's in already;
+  // what it said before is kept, to put back.
+  cp.onLocalChanged?.((docId, was) => {
+    const at = state.open?.docId === docId ? state.open.local : null
+    if (!at || !was) return
+    toast('Changed outside commonplace.', { label: 'Put back what it said', run: () => run(() => cp.localRestore(at.rootId, at.rel, was)) }, { timeout: 10000 })
+  })
   cp.onLocalGone?.((docId) => { if (state.open?.docId === docId) toast('This file was moved or deleted outside commonplace. Your changes since are only here until you close it.', null, { timeout: 10000 }) })
   loadRoots()
   // A folder you're looking at can change on disk at any time.
@@ -174,12 +181,20 @@ function itemMenu (anchor, rootId, e) {
     { label: 'Open', onSelect: () => (e.dir ? goLocal(rootId, e.rel) : openLocal(rootId, e.rel)) },
     e.dir || e.risky ? null : { label: 'Open in another app', onSelect: () => run(() => cp.localOpenElsewhere(rootId, e.rel)) },
     { label: 'Show in its folder', onSelect: () => cp.localReveal(rootId, e.rel) },
+    { label: 'Copy path', hint: 'To tell an AI or a terminal where it is', onSelect: () => copyPath(cp.localPath(rootId, e.rel)) },
     e.dir ? null : { label: 'Make a copy in My Drive', hint: 'To share it and work on it together', onSelect: () => toDrive(rootId, e.rel) },
     { sep: true },
     { label: 'Rename…', onSelect: () => rename(rootId, e) },
     e.dir ? null : { label: 'Earlier versions…', hint: 'Saved here before each change made in commonplace', onSelect: () => historyDialog(rootId, e.rel) },
     { label: 'Move to the Trash', danger: true, onSelect: () => trash(rootId, e) }
   ].filter(Boolean), { label: e.name })
+}
+
+export async function copyPath (where) {
+  const p = await Promise.resolve(where).catch(() => null)
+  if (!p) return toast('This isn’t on disk yet. Keep its folder as files on this computer to give it a path.', null, { timeout: 8000 })
+  await cp.copyText(p)
+  toast(`Copied ${p}`)
 }
 
 const run = async (fn, ok) => { try { const r = await fn(); if (ok) ok(r) } catch (err) { toast(cleanError(err)) } }

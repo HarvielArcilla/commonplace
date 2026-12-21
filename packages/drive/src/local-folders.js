@@ -191,6 +191,15 @@ export class LocalFolders {
     for (const old of list.slice(0, Math.max(0, list.length + 1 - HISTORY_KEEP))) fs.rmSync(path.join(dir, old), { force: true })
   }
 
+  // Keeps bytes as an earlier version of a file (what it said before
+  // another app changed it); its id, to put it back.
+  keepVersion (id, rel, bytes) {
+    const { abs } = this.resolve(id, rel)
+    if (bytes.length > HISTORY_MAX_BYTES) return null
+    this._keep(abs, bytes)
+    return this.history(id, rel)[0]?.id || null
+  }
+
   // Earlier versions of a file, newest first.
   history (id, rel) {
     const { abs } = this.resolve(id, rel)

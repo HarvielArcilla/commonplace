@@ -1,7 +1,7 @@
 // commonDrive: list and icon views, personal folders, filters and sorting.
 // The sidebar of places is drive-nav.js.
 
-import { initLocal, drawLocal, renderLocalCrumbs, localNewMenu } from './local-view.js'
+import { initLocal, drawLocal, renderLocalCrumbs, localNewMenu, copyPath } from './local-view.js'
 import { previewPage, isPageFile } from './page-frame.js'
 import { $, el, svg, ago, listNames, plural, toast, openMenu, dialog, promptText, confirmAction, cleanError } from './ui.js'
 import { icons, kindIcon } from './icons.js'
@@ -648,7 +648,6 @@ async function keepAsFiles (spaceId) {
 function openItems (spaceId, open) {
   if (open?.at) {
     return [
-      open.pending ? { label: `Review ${plural(open.pending, 'change')} made outside commonplace…`, onSelect: () => askOpenPending(spaceId, open.pending, open.deletions) } : null,
       { label: 'Show the files', onSelect: () => cp.revealOpenFolder(spaceId) },
       { label: 'Stop keeping as files', onSelect: async () => { await cp.stopKeepingAsFiles(spaceId); toast('Sealed on this computer again. The files already there stay; delete them if you like.') } }
     ].filter(Boolean)
@@ -663,32 +662,9 @@ function openItems (spaceId, open) {
   ].filter(Boolean)
 }
 
-// Things changed in an Open folder that wait for a yes: as they come, and
-// what was waiting before this window opened.
-const asking = new Set()
-cp.onOpenPending?.((spaceId, count, deletions) => askOpenPending(spaceId, count, deletions))
-cp.openFolders?.().then((list) => list.forEach((f) => { if (f.pending) askOpenPending(f.spaceId, f.pending.count, f.pending.deletions) }))
-
-async function askOpenPending (spaceId, count, deletions) {
-  if (asking.has(spaceId)) return
-  asking.add(spaceId)
-  const where = spaceId ? state.folders.find((x) => x.id === spaceId)?.name || 'a shared folder' : 'My Drive'
-  const what = deletions ? `, ${plural(deletions, 'file')} ${deletions === 1 ? 'was' : 'were'} deleted` : ''
-  const res = await dialog({
-    title: `${plural(count, 'file')} changed outside commonplace`,
-    body: el('p', {}, spaceId
-      ? `In “${where}”${what}. Share these changes with everyone in it, or put the shared versions back on this computer? Deleted files go to the Trash, where you can bring them back.`
-      : `In your Drive’s folder${what}. Make the same changes in your Drive, or put your Drive’s versions back in the folder? Deleted files go to the Trash, where you can bring them back.`),
-    extraActions: [{ label: spaceId ? 'Keep the shared versions' : 'Put them back', value: 'keep' }],
-    confirm: spaceId ? 'Share these changes' : 'Make the changes'
-  })
-  asking.delete(spaceId)
-  if (res?.action === 'confirm' || res?.action === 'keep') cp.resolveOpenFolder(spaceId, res.action === 'confirm' ? 'share' : 'keep').catch((err) => toast(cleanError(err)))
-}
-
 async function myDriveMenu (anchor, name) {
   const mine = (await cp.openFolders()).find((x) => x.spaceId === null)
-  openMenu(anchor, openItems(null, { allowed: true, at: mine?.root || null, pending: mine?.pending?.count || 0, deletions: mine?.pending?.deletions || 0 }), { label: name })
+  openMenu(anchor, openItems(null, { allowed: true, at: mine?.root || null }), { label: name })
 }
 
 const pinEntry = (type, id) => ({ label: isPinned(type, id) ? 'Remove from the sidebar' : 'Pin to the sidebar', onSelect: () => togglePin(type, id) })
@@ -804,6 +780,7 @@ function fileMenu (anchor, f) {
     { label: 'Share\u2026', icon: icons.invite, disabled: f.waitingForPeer, onSelect: () => shareDialog(f.docId) },
     { label: 'Sync in the background', hint: f.syncMode === 'open' ? 'Off: syncs only while the file is open' : 'On: syncs whenever commonplace is running', checked: f.syncMode !== 'open', onSelect: () => setSyncMode(f.docId, f.syncMode === 'open' ? 'always' : 'open') },
     { label: 'Move to…', icon: icons.folder, onSelect: () => moveDialog({ kind: 'file', id: f.docId, name: f.title, current: f.folderId }) },
+    { label: 'Copy path', hint: 'Where it is on disk, to tell an AI or a terminal', onSelect: () => copyPath(cp.diskPath(f.docId)) },
     f.conflicts?.length ? { label: f.role === 'owner' ? 'Review conflicts\u2026' : 'See conflicts\u2026', onSelect: () => conflictsDialog(f.docId) } : null,
     { label: 'Make a copy', disabled: !openable || f.kind === 'file', onSelect: () => copyFile(f) },
     { label: 'Save as template…', disabled: !openable || f.kind === 'file', onSelect: () => saveTemplate(f) },

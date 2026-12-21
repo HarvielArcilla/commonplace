@@ -59,6 +59,12 @@ export class LocalDocs {
 
   has (docId) { return this.docs.has(docId) }
 
+  // Where an open file is on disk.
+  pathOf (docId) {
+    const d = this.docs.get(docId) || this.known.get(docId)
+    return d ? this.folders.resolve(d.rootId, d.rel).abs : null
+  }
+
   // What a file is, and how it opens: an editable document (with docId),
   // or a viewer with the address to show it from.
   describe (rootId, rel, { asCode = false } = {}) {
@@ -224,6 +230,9 @@ export class LocalDocs {
     const next = decodeText(this.folders.read(d.rootId, d.rel, MAX_EDIT_BYTES).bytes)
     Object.assign(d, { mtime: st.mtime, size: st.size })
     if (next === d.disk) return
+    // What it said before, kept: the change can be taken back (Earlier
+    // versions), whatever made it.
+    const was = this.folders.keepVersion(d.rootId, d.rel, Buffer.from(d.disk, 'utf8'))
     const base = new Y.Doc()
     Y.applyUpdate(base, d.base)
     const sv = Y.encodeStateVector(base)
@@ -238,7 +247,7 @@ export class LocalDocs {
     // (If what you did meanwhile means the document now says something
     // else, that's saved.)
     if (this._read(d.app, d.ydoc) !== d.text) this._schedule(docId)
-    this.send('local:changed', docId)
+    this.send('local:changed', docId, was)
   }
 }
 
