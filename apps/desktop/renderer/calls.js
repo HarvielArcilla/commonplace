@@ -14,9 +14,12 @@
 //   { t: 'desc', desc }    an offer or answer      (to one computer)
 //   { t: 'ice', cand }     a network address       (to one computer)
 //   { t: 'screen', id }    the stream with this id is my screen (or null)
+//   { t: 'lead', on, doc }  follow me: I'm in this file (follow.js); again
+//                          when that changes, and with every 'join'
 
 import { el, toast } from './ui.js'
-import { cp } from './state.js'
+import { cp, state } from './state.js'
+import { followed, follow, followTo, onFollowChanged, setPen, drawing } from './follow.js'
 
 const BEAT_MS = 10e3
 const GONE_MS = 30e3
@@ -68,7 +71,7 @@ export async function joinCall (docId, title) {
     toast('No microphone: you can listen and watch, and share your screen.')
   }
   call = { docId, title, local, camera: null, screen: null, peers: new Map(), muted: false }
-  call.beat = setInterval(() => send({ t: 'join', title }), BEAT_MS)
+  call.beat = setInterval(() => { send({ t: 'join', title }); if (call.leading) lead() }, BEAT_MS)
   send({ t: 'join', title })
   rooms.delete(docId)
   if (invitedTo === docId) { try { document.querySelector('#toast')?.hidePopover() } catch {} invitedTo = null }
@@ -79,6 +82,9 @@ export async function joinCall (docId, title) {
 export async function leaveCall () {
   if (!call) return
   const c = call
+  if (c.leading) send({ t: 'lead', on: false })
+  if (followed()?.lead) follow(null)
+  if (drawing()) setPen(false)
   call = null
   clearInterval(c.beat)
   cp.callSignal(c.docId, { t: 'leave' }).catch(() => {})
@@ -119,13 +125,14 @@ cp.onCallSignal?.((docId, from, data) => {
     const p = peer(from)
     p.seen = Date.now()
     if (data.t === 'join' && isNew) send({ t: 'here', title: call.title }, to)
-    if (isNew) renderDock()
+    if (isNew) { if (call.leading) lead(); renderDock() }
     return
   }
   if (data.t === 'leave') return dropPeer(key)
   const p = call.peers.get(key) || peer(from)
   if (data.t === 'desc') onDescription(p, data.desc)
   else if (data.t === 'ice') onCandidate(p, data.cand)
+  else if (data.t === 'lead') onLead(p, data)
   else if (data.t === 'screen') { p.screenId = typeof data.id === 'string' ? data.id : null; renderDock() }
 })
 
@@ -142,6 +149,34 @@ setInterval(() => {
   if (call) for (const [k, p] of call.peers) if (now - p.seen > GONE_MS) { dropPeer(k); any = true }
   if (any) changed()
 }, BEAT_MS)
+
+// ---- follow me ------------------------------------------------------------------------
+
+function lead () { send({ t: 'lead', on: true, doc: state.open && !state.open.local ? state.open.docId : null }) }
+
+function toggleLead () {
+  call.leading = !call.leading
+  if (call.leading) { if (followed()) follow(null); lead() } else send({ t: 'lead', on: false })
+  renderDock()
+}
+
+const personOf = (p) => ({ userId: p.from.userId, name: p.from.name || 'Someone', color: p.from.color || '#2f6b55' })
+
+function onLead (p, { on, doc }) {
+  const was = p.leading
+  p.leading = on ? { doc: typeof doc === 'string' ? doc : null } : null
+  const who = personOf(p)
+  // Already with them: on to the next file, or on my own again.
+  if (followed()?.lead && followed().userId === who.userId) {
+    if (!p.leading) follow(null)
+    else if (p.leading.doc !== was?.doc && p.leading.doc) followTo(who, p.leading.doc)
+  }
+  if (Boolean(was) !== Boolean(on)) renderDock()
+}
+
+// Called when I open another file, or go back to the Drive.
+export function movedTo () { if (call?.leading) lead(); if (call?.dock) renderDock() }
+onFollowChanged(() => { if (call?.dock) renderDock() })
 
 // ---- one connection per person in the call -----------------------------------------
 
@@ -300,7 +335,24 @@ function showDock () {
   call.dock = el('section', { class: 'call-dock', 'aria-label': `Call in ${call.title}` })
   call.voicesBox = el('div', { hidden: '' })
   document.body.append(call.dock, call.voicesBox)
+  call.dock.addEventListener('pointerdown', carry)
   renderDock()
+}
+
+// The call can be carried out of the way by its header.
+function carry (e) {
+  const { dock } = call
+  if (e.button !== 0 || call.large || !e.target.closest('.call-head') || e.target.closest('button')) return
+  e.preventDefault()
+  const box = dock.getBoundingClientRect()
+  const within = (v, max) => Math.max(8, Math.min(v, max - 8))
+  const move = (m) => {
+    dock.style.right = `${within(innerWidth - box.right - (m.clientX - e.clientX), innerWidth - box.width)}px`
+    dock.style.bottom = `${within(innerHeight - box.bottom - (m.clientY - e.clientY), innerHeight - box.height)}px`
+  }
+  dock.setPointerCapture(e.pointerId)
+  dock.addEventListener('pointermove', move)
+  dock.addEventListener('lostpointercapture', () => dock.removeEventListener('pointermove', move), { once: true })
 }
 
 const live = (s) => s.getVideoTracks().some((t) => t.readyState === 'live')
@@ -356,19 +408,25 @@ function renderDock () {
   if (call.screen) screens.push(tile(call.screen, 'Your screen', { screen: true }))
   voices()
   const button = (label, pressed, onclick, extra = '') => el('button', { type: 'button', class: `btn ${extra}`, 'aria-pressed': pressed == null ? null : String(pressed), onclick }, label)
+  const leader = [...call.peers.values()].find((p) => p.leading)
+  const shared = state.open && !state.open.local
   call.dock.classList.toggle('call-large', Boolean(call.large))
-  call.dock.replaceChildren(
+  call.dock.replaceChildren(...[
     el('header', { class: 'call-head' },
       el('strong', {}, call.title),
       el('span', { class: 'call-count' }, call.peers.size ? `${call.peers.size + 1} people` : 'Waiting for others'),
       el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': call.large ? 'Make the call smaller' : 'Make the call larger', onclick: () => { call.large = !call.large; renderDock() } }, call.large ? '⤡' : '⤢')),
     screens.length ? el('div', { class: 'call-stage' }, ...screens) : null,
     el('div', { class: `call-tiles${screens.length ? ' call-strip' : ''}` }, ...tiles),
+    leader && followed()?.userId !== leader.from.userId ? el('div', { class: 'call-leader' }, `${leader.from.name || 'Someone'} is showing everyone around`, el('button', { type: 'button', class: 'btn', onclick: () => followTo(personOf(leader), leader.leading.doc) }, 'Follow')) : null,
     el('div', { class: 'call-controls' },
       button(call.muted ? 'Unmute' : 'Mute', call.muted, toggleMute),
       button(call.camera ? 'Stop camera' : 'Camera', Boolean(call.camera), toggleCamera),
       button(call.screen ? 'Stop sharing' : 'Share screen', Boolean(call.screen), toggleScreen),
-      button('Leave', null, leaveCall, 'btn-danger-solid')))
+      button(call.leading ? 'Stop leading' : 'Follow me', Boolean(call.leading), toggleLead),
+      shared ? button(drawing() ? 'Stop drawing' : 'Draw', drawing(), () => setPen(!drawing())) : null,
+      button('Leave', null, leaveCall, 'btn-danger-solid'))
+  ].filter(Boolean))
 }
 
 window.addEventListener('beforeunload', () => { if (call) cp.callSignal(call.docId, { t: 'leave' }) })

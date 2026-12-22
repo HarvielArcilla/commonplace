@@ -155,7 +155,7 @@ export function createDocsEditor ({ kind, element, ydoc, awareness, user, editab
     Collaboration.configure({ document: ydoc, field: CONTENT_FIELD }),
     CollaborationCaret.configure({
       provider: { awareness },
-      user: { name: user.name, color: user.color },
+      user: { name: user.name, color: user.color, userId: user.userId }, // (this is my presence for everything else, too)
       render (u) {
         const caret = document.createElement('span')
         caret.className = 'cp-caret'

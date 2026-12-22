@@ -31,7 +31,8 @@ peer to peer, with no commonplace cloud.
 - **Calls and screen sharing** from any file or shared folder (WebRTC,
   peer to peer; a small group connects directly, a larger one through a
   Server computer that forwards streams). *Built for small groups; larger
-  calls come with Server computers.*
+  calls come with Server computers.
+  "Follow me" and drawing over any file work between people in a call.*
 - **Chat** in each shared folder and team, next to comments. *Built.*
 - **Shared highlights and notes on PDFs and ePubs**: a layer on the
   uploaded file itself, so everyone who has the file has them, each with

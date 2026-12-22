@@ -33,6 +33,20 @@ export function mountSheet (o) {
     focus: () => v.focus(),
     setEditable (writable) { v.setWritable(writable) },
     margin: false, // (the grid uses the width)
+    sight: {
+      surface: () => v.table,
+      // (Its first row and column on screen, whatever fits in the window.)
+      place () {
+        const at = (kind) => { const s = v.scroll; const cells = kind === 'row' ? v.table.tBodies[0]?.rows || [] : v.table.tHead?.rows[0]?.cells || []; const first = [...cells].findIndex((n) => (kind === 'row' ? n.offsetTop + n.offsetHeight / 2 > s.scrollTop : n.offsetLeft + n.offsetWidth / 2 > s.scrollLeft)); return Math.max(0, first) }
+        return { sheet: v.sheetId, r: at('row'), c: at('col') }
+      },
+      go (p) {
+        if (p.sheet !== v.sheetId && sheetList(v.ydoc).some((s) => s.id === p.sheet)) switchTo(v, p.sheet)
+        const row = v.table.tBodies[0]?.rows[p.r]
+        const col = v.table.tHead?.rows[0]?.cells[p.c]
+        if (row) v.scroll.scrollTo({ top: p.r ? row.offsetTop : 0, left: p.c > 1 && col ? col.offsetLeft : 0, behavior: 'smooth' })
+      }
+    },
     notes: () => [],
     preview (update) {
       const ydoc = new Y.Doc()

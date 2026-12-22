@@ -68,6 +68,7 @@ export function mountCalendar (o) {
   return {
     focus: () => {},
     margin: { element: v.margin },
+    sight: { surface: () => v.root, place: () => ({ layout: v.layout, day: +v.cursor, top: v.root.querySelector('.week-scroll')?.scrollTop ?? null }), go (p) { if (v.layout !== p.layout || +v.cursor !== p.day) { v.layout = p.layout === 'week' ? 'week' : 'month'; v.cursor = new Date(p.day); render(v) } const s = v.root.querySelector('.week-scroll'); if (s && p.top != null) s.scrollTop = p.top } },
     setEditable (writable) { if (writable !== v.writable) { v.writable = writable; render(v) } },
     notes () {
       const now = new Date()

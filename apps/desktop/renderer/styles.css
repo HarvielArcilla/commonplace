@@ -326,6 +326,11 @@ button.crumb:hover { color: var(--ink); text-decoration: underline; text-underli
 .title-input:hover { border-color: var(--rule); }
 .title-input:focus { border-color: var(--accent); outline: none; background: var(--paper-raised); }
 
+#doc-view.following .ink-layer { box-shadow: inset 0 0 0 3px var(--followed); }
+.follow-pill { position: absolute; left: 50%; bottom: 18px; z-index: 40; translate: -50% 0; display: flex; gap: 10px; align-items: center; padding: 7px 14px; border: 0; border-radius: 999px; background: var(--followed); color: #fff; font: 14px var(--serif); box-shadow: var(--lift); }
+.ink-layer { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 30; pointer-events: none; }
+#doc-view.penned .ink-layer { pointer-events: auto; cursor: crosshair; }
+.side-panel, .margin-fold { z-index: 31; }
 .presence { display: flex; gap: 4px; }
 .avatar {
   width: 26px; height: 26px; border-radius: 50%;
@@ -333,9 +338,11 @@ button.crumb:hover { color: var(--ink); text-decoration: underline; text-underli
   font-size: 11px; font-weight: 600; color: #fff;
   background: var(--c);
   border: 2px solid var(--paper);
+  padding: 0;
 }
+.avatar[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--c); }
 
-.doc-body { grid-row: 3 / 5; display: flex; min-height: 0; }
+.doc-body { grid-row: 3 / 5; display: flex; min-height: 0; position: relative; }
 .sheet {
   flex: 1;
   min-width: 0;
@@ -1514,7 +1521,9 @@ textarea.a-text { resize: vertical; }
 
 /* Calls: a dock in the corner, larger on request. */
 .call-dock { position: fixed; right: 16px; bottom: 16px; z-index: 60; width: 360px; max-height: calc(100vh - 32px); display: flex; flex-direction: column; background: #1d1c1a; color: #f3efe6; border-radius: 12px; box-shadow: var(--lift); overflow: hidden; }
-.call-dock.call-large { left: 16px; top: 64px; width: auto; }
+.call-dock.call-large { inset: 64px 16px 16px !important; width: auto; }
+.call-dock:not(.call-large) .call-head { cursor: grab; }
+body:has(.call-dock) .board-zoom { right: 392px; }
 .call-head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 8px 14px; font: 15px/1.3 var(--serif); }
 .call-head strong { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .call-count { flex: 1; color: #b7b0a2; font: italic 13px var(--serif); white-space: nowrap; }
@@ -1534,6 +1543,8 @@ textarea.a-text { resize: vertical; }
 .call-initial { position: absolute; inset: 0; display: grid; place-items: center; font: 500 34px var(--serif); color: #d9d2c3; }
 .call-tile figcaption { position: absolute; left: 6px; bottom: 6px; padding: 2px 7px; border-radius: 5px; background: rgba(0, 0, 0, 0.55); font-size: 12px; }
 .call-waiting .call-initial { opacity: 0.5; }
+.call-leader { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 10px 0; padding: 6px 6px 6px 12px; border-radius: 8px; background: #2f4a3e; font: 14px var(--serif); }
+.call-leader .btn { background: #f3efe6; border-color: #f3efe6; color: #1d1c1a; }
 .call-controls { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px; }
 .call-controls .btn { flex: 1; background: #34322e; border-color: #4a4741; color: #f3efe6; white-space: nowrap; }
 .call-controls .btn[aria-pressed="true"] { background: #f3efe6; color: #1d1c1a; }
@@ -1806,6 +1817,7 @@ input[type="range"], input[type="checkbox"], input[type="radio"] { accent-color:
 .design-app { --insp: 248px; }
 .design-app .board-svg { width: calc(100% - var(--insp)); background-color: color-mix(in srgb, var(--paper) 88%, var(--ink-faint)); }
 .design-app .board-zoom { right: calc(var(--insp) + 16px); }
+body:has(.call-dock) .design-app .board-zoom { right: max(392px, calc(var(--insp) + 16px)); }
 .design-app[data-tool="frame"] .board-svg { cursor: crosshair; }
 .design-inspector { position: absolute; top: 0; right: 0; bottom: 0; width: var(--insp); box-sizing: border-box; overflow-y: auto; padding: 14px 16px 24px; border-left: 1px solid var(--rule); background: var(--paper-raised); font: 13px var(--ui); color: var(--ink); z-index: 5; }
 .insp-title { font: 600 17px var(--serif); margin: 0 0 10px; }

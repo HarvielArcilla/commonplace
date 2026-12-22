@@ -90,6 +90,7 @@ export function mountSlides (o) {
       render(v)
     },
     margin: { element: v.strip },
+    sight: { surface: () => v.canvas, place: () => ({ slide: v.slideId }), go: (p) => { if (slideIds(v.ydoc).includes(p.slide)) goTo(v, p.slide) } },
     notes: () => [{ text: `${slideIds(v.ydoc).length} slide${slideIds(v.ydoc).length === 1 ? '' : 's'}` }],
     preview (update) {
       const ydoc = new Y.Doc()

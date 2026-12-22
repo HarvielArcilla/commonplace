@@ -104,6 +104,7 @@ export function mountDocs (o, { initialContent } = {}) {
 
   return {
     comments: true,
+    sight: { surface: () => o.paper || o.editor.view.dom },
     margin: outline, // (its outline is the navigator)
     focus: () => o.editor.commands.focus('start'),
     setEditable (writable) { if (o.editor.isEditable !== writable) o.editor.setEditable(writable) },

@@ -19,7 +19,7 @@
 // exportHints, comments, destroy }.
 
 import { copyPath, openLocal } from './local-view.js'
-import { joinCall, callIn, callLabel, onCallsChanged } from './calls.js'
+import { joinCall, callIn, callLabel, onCallsChanged, movedTo } from './calls.js'
 import * as Y from 'yjs'
 import * as awarenessProtocol from 'y-protocols/awareness'
 import { $, el, svg, toast, openMenu, cleanError } from './ui.js'
@@ -29,6 +29,7 @@ import { barStatus } from './status-marks.js'
 import { shareDialog } from './share.js'
 import { conflictsDialog } from './conflicts.js'
 import { toggleHistory, closePanel } from './history-view.js'
+import { attachFollow, toggleFollow, followed, onFollowChanged } from './follow.js'
 import { toggleComments, newComment, attachThreads, reviewable } from './comments-view.js'
 import { mountDocs, pageSetupDialog } from './docs-view.js'
 import { setToolbar, fitToolbar } from './toolbar.js'
@@ -153,8 +154,10 @@ export async function openDocument (docId, { focusTitle = false, initialContent 
   $('[data-action="page-setup"]').hidden = kind !== 'paged'
   $('[data-action="comments"]').hidden = !reviewable(o)
   if (o.view.comments && o.view.comments !== true && !o.local) attachThreads(o)
+  attachFollow(o)
   renderPresence()
   renderDocMargin()
+  movedTo()
   if (focusTitle) { title.focus(); title.select() } else o.view.focus()
 }
 
@@ -209,6 +212,7 @@ export async function closeDocument () {
   await cp.closeDoc(o.docId)
   $('#desk').replaceChildren()
   setToolbar([])
+  movedTo()
 }
 
 // ---- export ----------------------------------------------------------------------
@@ -247,9 +251,12 @@ function renderPresence () {
     if (clientId === state.open.ydoc.clientID || !s.user || seen.has(s.user.userId)) continue
     seen.add(s.user.userId)
     const initials = (s.user.name || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()
-    box.append(el('span', { class: 'avatar', style: `--c:${s.user.color}`, title: `${s.user.name} is here` }, initials))
+    const on = followed()?.userId === s.user.userId
+    box.append(el('button', { type: 'button', class: 'avatar', style: `--c:${s.user.color}`, 'aria-pressed': String(on), title: on ? `Stop following ${s.user.name}` : `${s.user.name} is here. Click to follow them.`, onclick: () => toggleFollow(s.user) }, initials))
   }
 }
+
+onFollowChanged(renderPresence)
 
 // Viewers (and people who were removed) get a read-only file.
 function applyAccess () {

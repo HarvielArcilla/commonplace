@@ -77,7 +77,7 @@ Work on the same file at the same time, see each other's cursors, leave comments
 
 **Projects in commonTasks.** A board can be a project: each task gets a key (`WEB-142`), a type, a priority, points, an epic and links to other issues; a Backlog plans sprints with dates and goals; lists can say what may follow them (a workflow); sprint dates and due dates show on commonCalendar.
 
-**Chat and calls.** Each shared folder has a chat, for everyone in it. Any file or shared folder can have a call, with voice, camera and screen sharing, straight between computers and encrypted end to end.
+**Chat and calls.** Each shared folder has a chat, for everyone in it. Any file or shared folder can have a call, with voice, camera and screen sharing, straight between computers and encrypted end to end. **Follow me** takes everyone along: they see the file you're in, the place you're at and where you point, from one file to the next, until they scroll away. **Draw** puts strokes over any file for everyone looking at it; they fade after a few seconds and are never part of the file. Outside a call, click someone's face at the top of a file to follow them.
 
 ![Uploaded files in commonDrive: a picture, a text file, a large archive waiting to be downloaded and a program](docs/images/uploads.png)
 

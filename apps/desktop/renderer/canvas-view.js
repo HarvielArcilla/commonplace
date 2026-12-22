@@ -106,6 +106,13 @@ export function mountCanvas (o, app) {
       return { title: ydoc.getMap(META).get('title') || '', close () { shown.remove(); ydoc.destroy(); v.root.hidden = false } }
     },
     exportPayload: (format) => app.exportPayload(v, format),
+    // (What's on screen, as its middle and how much of the board shows.)
+    sight: {
+      place () { const r = v.svg.getBoundingClientRect(); const k = v.cam.k; return { x: Math.round(v.cam.x + r.width / 2 / k), y: Math.round(v.cam.y + r.height / 2 / k), w: Math.round(r.width / k), h: Math.round(r.height / k) } },
+      go (p) { const r = v.svg.getBoundingClientRect(); const k = Math.max(MIN_K, Math.min(MAX_K, Math.min(r.width / p.w, r.height / p.h))); v.cam = { k, x: p.x - r.width / 2 / k, y: p.y - r.height / 2 / k }; applyCamera(v) },
+      point (x, y) { const p = toBoard(v, x, y); return [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10] },
+      at (x, y) { const r = v.svg.getBoundingClientRect(); return [(x - v.cam.x) * v.cam.k + r.left, (y - v.cam.y) * v.cam.k + r.top] }
+    },
     comments: {
       current () {
         const s = v.selected.size === 1 && readShape(v.ydoc, [...v.selected][0])
