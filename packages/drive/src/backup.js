@@ -106,7 +106,8 @@ export class Backups extends EventEmitter {
     super()
     this.drive = drive
     this.file = path.join(dataDir, SETTINGS)
-    this.settings = readJson(this.file)
+    this.settings = null
+    try { this.settings = JSON.parse(drive.store.readBeside(this.file).toString('utf8')) } catch {}
     this.timer = setInterval(() => this.refreshIfDue(), 3600e3)
     this.timer.unref?.()
     setTimeout(() => this.refreshIfDue(), 60e3).unref?.()
@@ -172,11 +173,7 @@ export class Backups extends EventEmitter {
 
   _save (s) {
     this.settings = s
-    fs.writeFileSync(this.file, JSON.stringify(s, null, 2), { mode: 0o600 })
+    this.drive.store.writeBeside(this.file, JSON.stringify(s))
     this.emit('changed', this.status())
   }
-}
-
-function readJson (file) {
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return null }
 }

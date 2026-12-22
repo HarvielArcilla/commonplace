@@ -44,7 +44,7 @@ export class Guests {
   // A link for one guest. role: viewer, respondent or editor. after: what
   // their computer does with its copy whenever I'm offline, and when their
   // access ends ('keep' it read-only, or 'hide' it).
-  createInvite (sourceId, role = 'viewer', { after = 'keep', expiresIn = null } = {}) {
+  createInvite (sourceId, role = 'viewer', { after = 'keep', expiresIn = null, password = '' } = {}) {
     const entry = this.drive.files.get(sourceId)
     const source = this.engine.getDoc(sourceId)
     if (!entry || !source) throw new Error('This file is no longer in your Drive.')
@@ -64,7 +64,8 @@ export class Guests {
     this._open(mirrorId)
     this.engine.ensureMembership(mirrorId)
     const token = this.engine.createInvite(mirrorId, role, { once: true, guest: true, after, expiresAt: expiresIn ? Date.now() + expiresIn : null })
-    return encodeInvite(secret, token)
+    if (!this.drive.takeAllowed(sourceId)) this.engine.setTake(mirrorId, false)
+    return encodeInvite(secret, token, { password })
   }
 
   // Ends a guest's access: out of the mirror (with a new key, and what

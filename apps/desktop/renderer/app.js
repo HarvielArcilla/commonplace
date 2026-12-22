@@ -15,6 +15,7 @@ import { showThread } from './comments-view.js'
 import { showShortcuts } from './shortcuts.js'
 import { renderComputers, watchRemoval } from './computers-view.js'
 import { setTheme } from './theme.js'
+import { renderSecurity, holdToLooking } from './access-view.js'
 
 const COLORS = ['#b4532a', '#2f6f5e', '#4a5aa8', '#8a4f8c', '#a2741b', '#2d6f8f', '#9b3d4f', '#55703a']
 
@@ -79,6 +80,7 @@ $('[data-action="activity"]').addEventListener('click', () => openActivity({ ope
 cp.onActivityOpen((docId, threadId) => openThread(docId, threadId))
 cp.listActivity().then((items) => showActivityCount(items.filter((i) => !i.read).length)).catch(() => {})
 initDocView({ onBack: showDrive })
+holdToLooking()
 
 // ---- join with invite ------------------------------------------------------
 
@@ -86,6 +88,8 @@ function openJoinDialog (prefill = '') {
   const d = $('#join-dialog')
   $('#join-input').value = typeof prefill === 'string' ? prefill : ''
   $('#join-error').textContent = ''
+  $('#join-password').value = ''
+  $('#join-password-field').hidden = !/cp3\./.test($('#join-input').value)
   d.showModal()
   $('#join-input').focus()
 }
@@ -93,14 +97,18 @@ function openJoinDialog (prefill = '') {
 $('#join-form').addEventListener('submit', async (e) => {
   e.preventDefault()
   try {
-    await cp.joinWithInvite($('#join-input').value, state.folderId)
+    const link = $('#join-input').value
+    const field = $('#join-password-field')
+    if (/cp3\./.test(link) && field.hidden) { field.hidden = false; $('#join-password').focus(); return }
+    await cp.joinWithInvite(link, state.folderId, $('#join-password').value)
     $('#join-dialog').close()
     toast('Added to your Drive. It fills in when someone who has it is online.')
   } catch (err) {
     $('#join-error').textContent = cleanError(err)
   }
 })
-$('#join-input').addEventListener('input', () => { $('#join-error').textContent = '' })
+$('#join-input').addEventListener('input', () => { $('#join-error').textContent = ''; $('#join-password-field').hidden = !/cp3\./.test($('#join-input').value) })
+$('#join-password').addEventListener('input', () => { $('#join-error').textContent = '' })
 document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()))
 
 // ---- profile -----------------------------------------------------------------
@@ -135,7 +143,7 @@ function openProfileDialog (page = null) {
     for (const r of document.querySelectorAll('#setting-theme input')) r.checked = r.value === x.theme
     setTheme(x.theme)
   }).catch(() => {})
-  if (!firstRun) { renderComputers(); renderMyRelays(); renderRecovery(); renderStorage(); renderLimits(); renderNetwork(); renderLocalRelay() }
+  if (!firstRun) { renderSecurity(); renderComputers(); renderMyRelays(); renderRecovery(); renderStorage(); renderLimits(); renderNetwork(); renderLocalRelay() }
   if (!d.open) d.showModal()
 }
 
@@ -151,7 +159,7 @@ function showSettingsPage (key) {
 // Anything can open a settings page: dispatch 'commonplace:settings' { page }.
 window.addEventListener('commonplace:settings', (e) => openProfileDialog(e.detail?.page || null))
 
-const PAGE_RENDER = { computers: renderComputers, recovery: renderRecovery, relays: () => { renderMyRelays(); renderLocalRelay() }, servers: renderServers, network: renderNetwork, storage: renderStorage, limits: renderLimits }
+const PAGE_RENDER = { security: renderSecurity, computers: renderComputers, recovery: renderRecovery, relays: () => { renderMyRelays(); renderLocalRelay() }, servers: renderServers, network: renderNetwork, storage: renderStorage, limits: renderLimits }
 $('#open-shortcuts').addEventListener('click', () => showShortcuts())
 $('#settings-nav').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-page]')

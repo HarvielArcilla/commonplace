@@ -33,6 +33,11 @@
 //   session - commonCode live sessions: allowed, and who may start and join
 //   owner   - hand ownership to another member
 //   revoke-invites - stop all invite links issued so far
+//   stop-invite - stop one invite link (`id`)
+//   take    - whether people who can only view or comment may take the
+//             contents with them: copy, print, export (`allow`). Their own
+//             app holds them to it, so it's a rule, not a lock: whoever can
+//             see something can always keep it some other way.
 //
 // Managers (shown as "Can edit and share") edit, and do what the owner does
 // for everyone but the owner and other managers: invite, admit, change roles
@@ -71,7 +76,7 @@ export const GIVEN_ROLES = ['viewer', 'commenter', 'respondent', 'editor', 'mana
 export const canEdit = (role) => role === 'editor' || role === 'manager' || role === 'owner'
 export const canManage = (role) => role === 'manager' || role === 'owner'
 // What a manager may sign: changes to anyone but the owner and managers.
-const MANAGER_TYPES = new Set(['add', 'role', 'access', 'remove', 'rotate', 'revoke-invites', 'grant', 'limit', 'parent', 'rule', 'host', 'share', 'session'])
+const MANAGER_TYPES = new Set(['add', 'role', 'access', 'remove', 'rotate', 'revoke-invites', 'stop-invite', 'take', 'grant', 'limit', 'parent', 'rule', 'host', 'share', 'session'])
 export const canRespond = (role) => role === 'respondent'
 export const canComment = (role) => role === 'commenter'
 // A role a newer app gave (one this app doesn't know) counts as view-only
@@ -115,7 +120,9 @@ function emptyState (docId) {
     epoch: 0,
     grants: new Map(), // userId -> Map(epoch -> sealed key)
     invitesValidFrom: 0,
-    usedInvites: new Map() // single-use invite id -> userId it admitted
+    stoppedInvites: new Set(), // ids of links stopped one by one
+    take: true, // viewers and commenters may copy, print and export
+    usedInvites: new Map() // invite id -> the first person it admitted (single use: the only one)
   }
 }
 
@@ -211,7 +218,9 @@ function apply (s, e, i) {
       s.epoch = e.epoch
       for (const [userId, sealed] of Object.entries(e.keys || {})) grant(s, userId, e.epoch, sealed)
       if (e.parentKey) parentKey(s, e.epoch, e.parentKey)
-      s.invitesValidFrom = i + 1 // links made before this entry stop working
+      // Links made before this entry stop working (unless only one was
+      // stopped, which `rotate` follows to change the key it carried).
+      if (!e.keepInvites) s.invitesValidFrom = i + 1
       break
     case 'owner':
       if (!s.members.has(e.userId) || e.userId === s.owner) throw new Error('new owner must be a member')
@@ -256,6 +265,13 @@ function apply (s, e, i) {
     case 'revoke-invites':
       s.invitesValidFrom = i + 1
       break
+    case 'stop-invite':
+      if (!/^[0-9a-f]{12}$/.test(String(e.id))) throw new Error('bad invite id')
+      s.stoppedInvites.add(e.id)
+      break
+    case 'take':
+      s.take = e.allow !== false
+      break
     default:
       // An entry from a newer app. Ignoring it is safe unless it limits
       // who may do what (the newer app marks those `critical`); then this
@@ -290,6 +306,7 @@ export class Membership extends Chain {
   get parent () { return this.state.parent }
   get limited () { return this.state.limited }
   get open () { return this.state.open }
+  get take () { return this.state.take }
   get session () { return { ...this.state.session } }
   groups () { return [...this.state.groups].map(([group, g]) => ({ group, role: g.role })) }
   hosts () { return [...this.state.hosts].map(([userId, h]) => ({ userId, ...h })) }
@@ -377,7 +394,7 @@ export class Membership extends Chain {
     if (body.d !== this.docId || !GIVEN_ROLES.includes(body.r)) return 'invalid'
     const signer = this.state.owners.has(body.by) || (this.member(body.by)?.role === 'manager' && body.r !== 'manager')
     if (!signer || !this.verify(body.by, body, sig)) return 'invalid'
-    if (!(body.q >= this.state.invitesValidFrom)) return 'revoked'
+    if (!(body.q >= this.state.invitesValidFrom) || this.state.stoppedInvites.has(body.i)) return 'revoked'
     if (body.x != null && !(now < body.x)) return 'expired'
     if (body.u != null && !(now < body.u)) return 'expired' // the access it gives has ended
     if (body.once) {
@@ -425,7 +442,7 @@ export class Membership extends Chain {
   // ---- owner actions (each returns the entries appended) -----------------
 
   // Admits someone with a role, sealing the current key to them if needed.
-  // `via` is the id of the single-use invite this uses up, if any.
+  // `via` is the id of the invite they came with, if any (single use: used up).
   // `until`, `after`: when their access ends and what happens then
   // (leave both out to keep what they had).
   admit (identity, { userId, role, enc, epochSecret, via, until, after }) {
@@ -459,12 +476,12 @@ export class Membership extends Chain {
   // Members whose access has ended don't get the new key. extra: people who
   // get it through a group (userId -> enc). parentKey: { epoch, sealed },
   // the new key under the parent's current one (a nested, unlimited space).
-  rotate (identity, newEpochSecret, { extra = {}, parentKey = null } = {}) {
+  rotate (identity, newEpochSecret, { extra = {}, parentKey = null, keepInvites = false } = {}) {
     const keys = {}
     for (const [id, m] of this.state.members) if (m.enc && !this.hasEnded(id) && this.state.hosts.get(id)?.keys !== false) keys[id] = sealTo(m.enc, newEpochSecret)
     for (const [id, enc] of Object.entries(extra)) if (!keys[id] && isHex64(enc)) keys[id] = sealTo(enc, newEpochSecret)
     const nested = this.state.parent && !this.state.limited && parentKey ? { parentKey } : {}
-    return this.append(identity, { type: 'rotate', epoch: this.state.epoch + 1, keys, ...nested })
+    return this.append(identity, { type: 'rotate', epoch: this.state.epoch + 1, keys, ...nested, ...(keepInvites ? { keepInvites } : {}) })
   }
 
   // ---- space actions (each returns the entries appended) ----------------------
@@ -515,6 +532,16 @@ export class Membership extends Chain {
   revokeInvites (identity) {
     return [this.append(identity, { type: 'revoke-invites' })]
   }
+
+  // Stops one link, and moves to a new key: the link has the old one in it.
+  // (critical: an app that doesn't know this entry must not let them in.)
+  stopInvite (identity, id, newEpochSecret, opts = {}) {
+    const out = [this.append(identity, { type: 'stop-invite', id, critical: true })]
+    out.push(this.rotate(identity, newEpochSecret, { ...opts, keepInvites: true }))
+    return out
+  }
+
+  setTake (identity, allow) { return [this.append(identity, { type: 'take', allow: Boolean(allow) })] }
 
   list () {
     return [...this.state.members].map(([userId, m]) => ({ userId, role: m.role }))

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'">
+  <title>commonplace is locked</title>
+  <link rel="stylesheet" href="dist/vendor.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="unlock">
+  <form id="unlock">
+    <span class="brand-mark" aria-hidden="true">c<i>.</i></span>
+    <h1>commonplace is locked</h1>
+    <label class="field">Passphrase<input id="passphrase" type="password" autocomplete="current-password" autofocus required></label>
+    <p class="error" id="problem" role="alert"></p>
+    <button type="submit" class="btn btn-primary">Unlock</button>
+  </form>
+  <script src="unlock.js"></script>
+</body>
+</html>

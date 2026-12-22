@@ -21,12 +21,12 @@ export class Templates {
   }
 
   _mine () {
-    try { return JSON.parse(fs.readFileSync(this.indexFile, 'utf8')).filter((t) => t && /^[0-9a-f]{16}$/.test(t.id)) } catch { return [] }
+    try { return JSON.parse(this.drive.store.readBeside(this.indexFile).toString('utf8')).filter((t) => t && /^[0-9a-f]{16}$/.test(t.id)) } catch { return [] }
   }
 
   _saveIndex (list) {
     fs.mkdirSync(this.dir, { recursive: true })
-    fs.writeFileSync(this.indexFile, JSON.stringify(list, null, 2))
+    this.drive.store.writeBeside(this.indexFile, JSON.stringify(list))
   }
 
   // Every template, with a preview made from a sample copy.
@@ -71,7 +71,7 @@ export class Templates {
   _load (id, ydoc, app) {
     const snap = new Y.Doc()
     try {
-      Y.applyUpdate(snap, fs.readFileSync(path.join(this.dir, `${id}.bin`)))
+      Y.applyUpdate(snap, this.drive.store.readBeside(path.join(this.dir, `${id}.bin`)))
       ydoc.transact(() => restoreContent(ydoc, snap, app.history.roots))
     } finally { snap.destroy() }
   }
@@ -99,7 +99,7 @@ export class Templates {
     if (bytes.length > MAX_BYTES) throw new Error('This file is too big to be a template.')
     const id = randomBytes(8).toString('hex')
     fs.mkdirSync(this.dir, { recursive: true })
-    fs.writeFileSync(path.join(this.dir, `${id}.bin`), bytes)
+    this.drive.store.writeBeside(path.join(this.dir, `${id}.bin`), bytes)
     this._saveIndex([...mine, { id, type: entry.type, name: String(name || entry.title || 'Template').slice(0, 80), description: String(description).slice(0, 200), at: Date.now() }])
     return id
   }

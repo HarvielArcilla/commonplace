@@ -75,9 +75,9 @@ export class Drive extends EventEmitter {
     // core/devices.js), kept across runs.
     this._usersFile = path.join(dataDir, 'users.json')
     try { directory.load(JSON.parse(fs.readFileSync(this._usersFile, 'utf8'))) } catch {}
-    this.identity = loadOrCreateIdentity(dataDir)
-    this.device = { id: loadDeviceId(dataDir), name: String(deviceName).slice(0, 60) }
     const key = storageKey || storageKeyFile(dataDir)
+    this.identity = loadOrCreateIdentity(dataDir, key)
+    this.device = { id: loadDeviceId(dataDir), name: String(deviceName).slice(0, 60) }
     this.store = new FileStore(path.join(dataDir, 'files'), { key })
     this.store.sealExisting() // anything brought in by a move or a restore
     this.engine = new SyncEngine({ identity: this.identity, store: this.store, device: this.device, blobs: new BlobStore(path.join(dataDir, 'blobs'), { key }), appVersion })
@@ -369,6 +369,9 @@ export class Drive extends EventEmitter {
         manage: Boolean(access.manage)
       },
       members: [...members, ...waiting],
+      // Viewers and commenters may copy, print and export; and whether I may.
+      takeAllowed: safeCall(() => this.takeAllowed(docId), true),
+      mayTake: safeCall(() => this.mayTake(docId), true),
       // The team drive it belongs to ({ id, name, host, hostName, online }),
       // or null for My Drive. Owner · Drive · Hosted by.
       drive: this._driveSummary(docId, nameOf),
@@ -499,9 +502,10 @@ export class Drive extends EventEmitter {
     return docId
   }
 
-  async join (inviteText, { folderId = null } = {}) {
-    const parsed = parseInvite(inviteText)
+  async join (inviteText, { folderId = null, password = '' } = {}) {
+    const parsed = parseInvite(inviteText, password)
     if (!parsed) throw new Error('That invite code is not valid.')
+    if (parsed.locked) throw new Error(password ? 'That isn’t the password for this link.' : 'This link has a password. Ask whoever sent it.')
     if (parsed.token.x != null && !(Date.now() < parsed.token.x)) throw new Error('This invite link has expired. Ask for a new one.')
     const { docId } = deriveDocKeys(parsed.secret)
     this.dismissed.delete(docId) // asked for it again
@@ -558,14 +562,15 @@ export class Drive extends EventEmitter {
   // access: 'always' (default), 'until' (with `until`, ms) or 'online'
   // (a guest link: see guests.js). after: what the person's computer does
   // with its copy when their access ends: 'keep' (read-only) or 'hide'.
-  invite (docId, role = 'editor', { expiresIn = null, once = false, ask = false, access = 'always', until = null, after = 'keep' } = {}) {
+  // password: asked for before the link can be used. note: what I call it.
+  invite (docId, role = 'editor', { expiresIn = null, once = false, ask = false, access = 'always', until = null, after = 'keep', password = '', note = '' } = {}) {
     const entry = this.files.get(docId)
     const doc = this.engine.getDoc(docId)
     // (My notes and a folder's chat aren't files to share on their own.)
     if (!entry || !doc || entry.type === 'notes' || entry.type === 'chat') return null
     if (this.shared.isFolder(entry.space)) throw new Error('This file is shared with everyone in its folder. To invite someone, invite them to the folder.')
     if (!doc.members.mayManage(this.identity.userId)) throw new Error('Only the owner and people who can share can invite people to this file.')
-    if (access === 'online') return this.guests.createInvite(docId, role, { after, expiresIn })
+    if (access === 'online') return this.guests.createInvite(docId, role, { after, expiresIn, password })
     // A file in My Drive is shared from a small space of its own.
     const spaceId = entry.space ? this.shared.shareAlone(docId) : docId
     const space = this.files.get(spaceId)
@@ -573,7 +578,10 @@ export class Drive extends EventEmitter {
     const expiresAt = expiresIn ? Date.now() + expiresIn : null
     const relays = [...doc.ydoc.getMap(RELAYS_MAP).keys()]
     const ends = access === 'until' ? { until, after } : {}
-    return encodeInvite(Buffer.from(space.secret, 'base64'), this.engine.createInvite(spaceId, role, { expiresAt, once, ask, relays, ...ends, ...(spaceId !== docId ? { file: docId } : {}) }))
+    const token = this.engine.createInvite(spaceId, role, { expiresAt, once, ask, relays, ...ends, ...(spaceId !== docId ? { file: docId } : {}) })
+    const link = encodeInvite(Buffer.from(space.secret, 'base64'), token, { password })
+    this._rememberLink(spaceId, token, { link, note, locked: Boolean(password) })
+    return link
   }
 
   // 'always': sync whenever commonplace is running (default).
@@ -625,6 +633,7 @@ export class Drive extends EventEmitter {
     const doc = this.engine.getDoc(docId)
     const app = entry && this.appsByType.get(entry.type)
     if (!doc || !app?.history?.roots?.length || entry.type === 'folder' || entry.type === 'file') throw new Error('This file can’t be copied.')
+    if (!this.mayTake(docId)) throw new Error(NO_TAKING)
     const roots = app.history.roots.filter((r) => r.name !== 'responses')
     const where = this.shared.placeOf(docId)
     const copyId = await this.create(entry.type, `Copy of ${entry.title || 'Untitled'}`.slice(0, 200), {
@@ -958,6 +967,9 @@ export class Drive extends EventEmitter {
 
 // The Drive's methods are grouped by subject in ./parts. Each part is a class
 // whose methods become the Drive's own, so callers see one object.
+// Said when someone who may only look tries to keep the contents.
+export const NO_TAKING = 'Its owner has turned off copying, printing and exporting for people who can only view or comment.'
+
 mixParts(Drive, [Access, Chat, Computers, Conflicts, Notes, Folders, Limits, Relays, TeamDrives, VersionHistory])
 
 // A stable id for this computer, kept outside the identity so linking or

@@ -29,6 +29,7 @@ import { barStatus } from './status-marks.js'
 import { shareDialog } from './share.js'
 import { conflictsDialog } from './conflicts.js'
 import { toggleHistory, closePanel } from './history-view.js'
+import { readable, readingPageDialog } from './reading-view.js'
 import { attachFollow, toggleFollow, followed, onFollowChanged } from './follow.js'
 import { toggleComments, newComment, attachThreads, reviewable } from './comments-view.js'
 import { mountDocs, pageSetupDialog } from './docs-view.js'
@@ -123,7 +124,6 @@ export async function openDocument (docId, { focusTitle = false, initialContent 
   state.open = o
   o.view = (VIEWS[kind] || mountDocs)(o, { initialContent, connect })
   cp.diskPath(docId).then((p) => { if (p && state.open === o) { o.diskPath = p; renderDocMargin() } }).catch(() => {})
-  $('[data-action="export"]').hidden = Boolean(o.local) || !Object.keys(o.view.exportFormats || {}).length
   $('[data-action="history"]').hidden = Boolean(o.local) || Boolean(o.view.noHistory)
   // On this computer: just the file. Sharing it means a copy in My Drive.
   $('[data-action="share"]').hidden = Boolean(o.local)
@@ -224,7 +224,10 @@ function exportMenu (anchor) {
   if (!o) return
   const file = state.files.find((f) => f.docId === o.docId)
   const formats = (file?.exports || []).filter((f) => o.view.exportFormats[f])
-  openMenu(anchor, formats.map((fmt) => ({ label: o.view.exportFormats[fmt], hint: o.view.exportHints?.[fmt], icon: icons.download, onSelect: () => exportAs(fmt) })), { align: 'end', label: 'Export' })
+  openMenu(anchor, [
+    ...formats.map((fmt) => ({ label: o.view.exportFormats[fmt], hint: o.view.exportHints?.[fmt], icon: icons.download, onSelect: () => exportAs(fmt) })),
+    readable(o) ? { label: 'Page to read in any browser…', hint: 'For someone without commonplace, with a password if you like', icon: icons.link, onSelect: () => readingPageDialog() } : null
+  ].filter(Boolean), { align: 'end', label: 'Export' })
 }
 
 async function exportAs (format) {
@@ -274,6 +277,8 @@ function applyAccess () {
   const bar = writable && !o.view.noToolbar
   if ($('#toolbar').hidden === bar) { $('#toolbar').hidden = !bar; if (bar) fitToolbar() }
   $('#doc-view').classList.toggle('read-only', !writable)
+  // (Nothing to export, or its owner has turned that off for viewers.)
+  $('[data-action="export"]').hidden = Boolean(o.local) || file?.mayTake === false || !(Object.keys(o.view.exportFormats || {}).length || readable(o))
 }
 
 // The margin is each kind of file's navigator: how you get around inside

@@ -53,6 +53,9 @@ export function mountFile (o) {
     preview () { return { title: '', close () {} } },
     async exportPayload () { return { payload: {} } },
     exportFormats: {},
+    // (For a page to read in any browser.)
+    readingKind: () => file(v)?.upload?.ext || '',
+    readingSource: async () => (await cp.previewFile(o.docId))?.src,
     // (PDFs: comments on what's selected, and highlights on the pages.)
     comments: {
       current: () => (v.previewKind === 'pdf' ? v.notes.comments.current() : v.previewKind === 'book' ? v.bookNotes.comments.current() : null),

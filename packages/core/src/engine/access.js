@@ -137,6 +137,16 @@ export class Access {
     this._ownerAction(docId, (doc) => { const k = crypto.randomBytes(32); doc.members.rotate(this.identity, k, this._rotateOpts(doc, k)) })
   }
 
+  // Stops one link, moving everyone to a new key.
+  stopInvite (docId, id) {
+    this._ownerAction(docId, (doc) => { const k = crypto.randomBytes(32); doc.members.stopInvite(this.identity, id, k, this._rotateOpts(doc, k)) })
+  }
+
+  // Whether viewers and commenters may copy, print and export.
+  setTake (docId, allow) {
+    this._ownerAction(docId, (doc) => { if (doc.members.take !== Boolean(allow)) doc.members.setTake(this.identity, allow) })
+  }
+
   // Adopts a copy of a file's membership log from anywhere (a peer, a
   // relay). The log checks its own signatures.
   mergeMembers (docId, entries) {
@@ -164,13 +174,14 @@ export class Access {
       try {
         // (Not someone the other branch took out meanwhile: that removal
         // stands, or a link I'd let them in with would undo it.)
-        if (e.type === 'add' && !m.member(e.userId) && !(m.removal(e.userId)?.seq >= dropped[0].seq)) this._admit(doc, { userId: e.userId, role: e.role, enc: e.enc, invite: e.via ? { once: true, i: e.via } : null, ...('until' in e ? { until: e.until, after: e.after } : {}) })
+        if (e.type === 'add' && !m.member(e.userId) && !(m.removal(e.userId)?.seq >= dropped[0].seq)) this._admit(doc, { userId: e.userId, role: e.role, enc: e.enc, invite: e.via ? { i: e.via } : null, ...('until' in e ? { until: e.until, after: e.after } : {}) })
         else if (e.type === 'access' && m.member(e.userId)) m.setAccess(this.identity, e.userId, { until: e.until, after: e.after })
         else if (e.type === 'role' && m.member(e.userId) && m.member(e.userId).role !== e.role) m.setRole(this.identity, e.userId, e.role)
         else if (e.type === 'remove' && m.member(e.userId)) { const k = crypto.randomBytes(32); m.remove(this.identity, e.userId, k, { after: e.after, ...this._rotateOpts(doc, k) }) }
-        else if (e.type === 'rotate' && !dropped.some((x) => x.type === 'remove')) { const k = crypto.randomBytes(32); m.rotate(this.identity, k, this._rotateOpts(doc, k)) }
+        else if (e.type === 'rotate' && !dropped.some((x) => x.type === 'remove' || x.type === 'stop-invite')) { const k = crypto.randomBytes(32); m.rotate(this.identity, k, this._rotateOpts(doc, k)) }
         else if (e.type === 'owner' && m.member(e.userId)) m.transfer(this.identity, e.userId)
         else if (e.type === 'revoke-invites') m.revokeInvites(this.identity)
+        else if (e.type === 'stop-invite') { const k = crypto.randomBytes(32); m.stopInvite(this.identity, e.id, k, this._rotateOpts(doc, k)) } else if (e.type === 'take') m.setTake(this.identity, e.allow)
         else continue
       } catch { continue }
       this._membersChanged(doc)
@@ -273,7 +284,7 @@ export class Access {
       role,
       enc,
       epochSecret: doc.epochs.get(doc.members.epoch)?.secret,
-      via: invite?.once ? invite.i : undefined,
+      via: invite?.i,
       until,
       after
     })

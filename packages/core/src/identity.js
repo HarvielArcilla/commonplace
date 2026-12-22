@@ -85,19 +85,37 @@ function upgrade (saved) {
   return changed
 }
 
-const write = (file, saved) => fs.writeFileSync(file, JSON.stringify(saved, null, 2), { mode: 0o600 })
+// On the disk it's sealed with this computer's storage key, like the files
+// (store.js): the file on its own can't be used to be you. Without a key
+// (or brought by a move, until it's next opened) it's plain.
+const SEALED = 'commonplace identity, sealed\n'
 
-export function loadOrCreateIdentity (dir) {
+function write (file, saved, key = null) {
+  const json = JSON.stringify(saved, null, 2)
+  // (Whole or not at all: losing this file is losing the identity.)
+  fs.writeFileSync(`${file}.new`, key ? SEALED + seal(key, Buffer.from(json)).toString('base64') : json, { mode: 0o600 })
+  fs.renameSync(`${file}.new`, file)
+}
+
+function read (file, key) {
+  const text = fs.readFileSync(file, 'utf8')
+  if (!text.startsWith(SEALED)) return { saved: JSON.parse(text), plain: true }
+  const json = key && open(key, Buffer.from(text.slice(SEALED.length), 'base64'))
+  if (!json) throw new Error('Your identity couldn’t be opened with this computer’s storage key.')
+  return { saved: JSON.parse(json.toString('utf8')), plain: false }
+}
+
+export function loadOrCreateIdentity (dir, key = null) {
   const file = path.join(dir, 'identity.json')
   fs.mkdirSync(dir, { recursive: true })
   if (fs.existsSync(file)) {
-    const saved = JSON.parse(fs.readFileSync(file, 'utf8'))
-    if (upgrade(saved)) write(file, saved)
-    return new Identity(file, saved)
+    const { saved, plain } = read(file, key)
+    if (upgrade(saved) || (plain && key)) write(file, saved, key)
+    return new Identity(file, saved, key)
   }
   const saved = newIdentityRecord()
-  write(file, saved)
-  return new Identity(file, saved)
+  write(file, saved, key)
+  return new Identity(file, saved, key)
 }
 
 // Replaces the identity on this computer with one brought from another
@@ -137,9 +155,10 @@ export function bundleForNewComputer (bundle, recoveryKey) {
 }
 
 export class Identity {
-  constructor (file, saved) {
+  constructor (file, saved, key = null) {
     this._file = file
     this._saved = saved
+    this._key = key
   }
 
   get userId () { return this._saved.userId }
@@ -354,7 +373,7 @@ export class Identity {
     return { userId: this.userId, name: this.name, color: this.color, hasChosenName: this.hasChosenName }
   }
 
-  _save () { write(this._file, this._saved) }
+  _save () { write(this._file, this._saved, this._key) }
 }
 
 // Whether `signature` is a valid signature by this person: by their account

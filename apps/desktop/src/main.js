@@ -10,9 +10,11 @@ import { addDiagram } from '@commonplace/whiteboard/model'
 import { parseFrontMatter, setProp } from '@commonplace/docs/wiki'
 import { pasteEdits } from '@commonplace/photos/model'
 import * as pdfTools from './pdf-tools.js'
+import { Lock, IDLE_MINUTES, MIN_PASSPHRASE } from './lock.js'
+import { readingPage, sheetTables, picturePages, plainText } from './reading-page.js'
 import { jpegLike } from './jpeg.js'
 import fsSync from 'node:fs'
-import { app, BrowserWindow, ipcMain, clipboard, shell, dialog, Notification, nativeImage, Menu, screen, nativeTheme, Tray, safeStorage, desktopCapturer, protocol } from 'electron'
+import { app, BrowserWindow, ipcMain, clipboard, shell, dialog, Notification, nativeImage, Menu, screen, nativeTheme, Tray, safeStorage, powerMonitor, desktopCapturer, protocol } from 'electron'
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs/promises'
 import { statfsSync } from 'node:fs'
@@ -21,11 +23,12 @@ import { fileURLToPath } from 'node:url'
 import * as Y from 'yjs'
 import * as awarenessProtocol from 'y-protocols/awareness'
 import DHT from 'hyperdht'
-import { Drive, sendDrive, receiveDrive, newMoveCode, Backups, readBackupFile, restoreBackup, normalizeRecoveryKey, fileKind, safeFileName, POLICY_FIELDS, POLICY_GROUPS, NetworkSettings } from '@commonplace/drive'
+import { Drive, sendDrive, receiveDrive, newMoveCode, Backups, readBackupFile, restoreBackup, normalizeRecoveryKey, fileKind, safeFileName, storageKeyFile, NO_TAKING, POLICY_FIELDS, POLICY_GROUPS, NetworkSettings } from '@commonplace/drive'
 import { docsApps } from '@commonplace/docs'
 import { sheetsApp } from '@commonplace/sheets'
 import { exportXlsx, openXlsx } from '@commonplace/sheets/xlsx'
 import { exportCsv, fillSheets, importCsv, parseCsv } from '@commonplace/sheets/convert'
+import { sheetList } from '@commonplace/sheets/model'
 import { exportOds, openOds } from '@commonplace/sheets/ods'
 import { slidesApp } from '@commonplace/slides'
 import { exportPptx, openPptx, MAX_PPTX_BYTES } from '@commonplace/slides/pptx'
@@ -140,8 +143,7 @@ function openFromOutside (file) {
     send('local:roots', localFolders.roots())
     send('local:opened', at)
   } catch (err) { send('notice', `${path.basename(file)} couldn’t be opened. ${err.code === 'ENOENT' ? 'It isn’t there any more.' : err.message}`) }
-  if (win?.isMinimized()) win.restore()
-  win?.focus()
+  showWindow()
 }
 function findFile (argv, cwd = process.cwd()) {
   for (const a of argv.slice(process.defaultApp ? 2 : 1)) {
@@ -156,8 +158,7 @@ function deliverInvite (url) {
   if (!url) return
   if (win && !win.webContents.isLoading()) {
     win.webContents.send('invite:received', url)
-    if (win.isMinimized()) win.restore()
-    win.focus()
+    showWindow()
   } else {
     pendingInvite = url
   }
@@ -217,6 +218,65 @@ function pdfPageLine (text, title) {
 
 function send (channel, ...args) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, ...args)
+}
+
+// Brings the window forward, or the one asking for the passphrase.
+function showWindow () {
+  if (unlocking) { unlocking.focus(); return }
+  if (!drive) return // (still starting)
+  if (!win) { createWindow(); return }
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.focus()
+}
+
+// ---- the passphrase (lock.js) ----------------------------------------------------
+
+let lock = null
+let storageKey = null // this computer's, while it's unlocked
+let unlocking = null // the window asking for the passphrase
+
+function askToUnlock () {
+  return new Promise((resolve) => {
+    let key = null
+    unlocking = new BrowserWindow({ width: 420, height: 420, resizable: false, maximizable: false, fullscreenable: false, title: 'commonplace is locked', backgroundColor: '#fbfbf9', icon: ICON, webPreferences: { preload: path.join(here, 'unlock-preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false } })
+    unlocking.removeMenu?.()
+    unlocking.webContents.on('will-navigate', (e) => e.preventDefault())
+    unlocking.loadFile(path.join(here, '..', 'renderer', 'unlock.html'))
+    ipcMain.handle('lock:open', async (e, passphrase) => {
+      if (e.sender !== unlocking?.webContents) return false
+      key = await lock.unlock(passphrase)
+      if (key) setImmediate(() => unlocking?.close())
+      return Boolean(key)
+    })
+    unlocking.on('closed', () => {
+      ipcMain.removeHandler('lock:open')
+      unlocking = null
+      if (key) resolve(key)
+      else app.quit() // closed without it
+    })
+  })
+}
+
+// Covers everything until the passphrase is given again. Files go on
+// syncing meanwhile, as they do with the window closed.
+async function lockNow () {
+  if (!lock.on || unlocking) return
+  for (const w of BrowserWindow.getAllWindows()) w.hide()
+  send('locked')
+  await askToUnlock()
+  if (win) showWindow()
+  else createWindow()
+}
+
+function watchIdle () {
+  setInterval(() => {
+    const minutes = lock.on ? lock.idleMinutes : 0
+    // (Not while a video or a call is heard, or slides are up.)
+    if (!minutes || unlocking || powerMonitor.getSystemIdleTime() < minutes * 60 || win?.webContents.isCurrentlyAudible() || BrowserWindow.getAllWindows().length > 1) return
+    lockNow()
+  }, 10e3).unref()
+  for (const on of ['suspend', 'lock-screen']) powerMonitor.on(on, () => { if (lock.on && lock.idleMinutes) lockNow() })
 }
 
 function createWindow () {
@@ -326,8 +386,9 @@ async function saveAs (title, ext, data, filterName) {
 // it), kept by the system keychain: Keychain on macOS, DPAPI on Windows, the
 // Secret Service on Linux. Without a real keychain (Linux without one), the
 // Drive keeps it in a file instead (null here).
+const hasKeychain = () => safeStorage.isEncryptionAvailable() && !(process.platform === 'linux' && safeStorage.getSelectedStorageBackend?.() === 'basic_text')
 function keychainKey (dir) {
-  if (!safeStorage.isEncryptionAvailable() || (process.platform === 'linux' && safeStorage.getSelectedStorageBackend?.() === 'basic_text')) return null
+  if (!hasKeychain()) return storageKeyFile(dir)
   const sealedFile = path.join(dir, 'storage.key.sealed')
   if (fsSync.existsSync(sealedFile)) {
     // Never a new key in place of one that can't be read: that would lose
@@ -341,10 +402,18 @@ function keychainKey (dir) {
   let key = null
   try { key = Buffer.from(fsSync.readFileSync(plainFile, 'utf8').trim(), 'base64') } catch {}
   if (key?.length !== 32) key = randomBytes(32)
+  keepKey(dir, key)
+  return key
+}
+
+// Puts the storage key where it's kept without a passphrase: the keychain,
+// or a file on a computer that has none.
+function keepKey (dir, key) {
+  const [sealedFile, plainFile] = [path.join(dir, 'storage.key.sealed'), path.join(dir, 'storage.key')]
   fsSync.mkdirSync(dir, { recursive: true })
+  if (!hasKeychain()) { fsSync.writeFileSync(plainFile, key.toString('base64'), { mode: 0o600 }); return }
   fsSync.writeFileSync(sealedFile, safeStorage.encryptString(key.toString('base64')), { mode: 0o600 })
   fsSync.rmSync(plainFile, { force: true })
-  return key
 }
 
 // A new file to work on together from a file's bytes, by its name: what
@@ -492,33 +561,46 @@ async function importBytes (bytes, name, folderId) {
   return null
 }
 
+// What takes a file's contents out of it: refused when its owner has turned
+// that off for people who can only view or comment.
+const TAKES = new Set(['file:export', 'page:pdf', 'page:save', 'files:save', 'files:open', 'files:convert', 'files:toCode', 'files:save-text', 'view:saveEntry', 'view:tableToSheet', 'db:toSheet', 'photos:save', 'pdf:arrange', 'pdf:fill', 'pdf:sign', 'pdf:redact', 'pdf:stamp', 'pdf:split', 'pdf:merge', 'pdf:export-highlights', 'video:begin'])
+
+// Answers a call from the window: never while it's locked.
+function handle (channel, fn) {
+  ipcMain.handle(channel, (e, ...args) => {
+    if (unlocking) throw new Error('commonplace is locked.')
+    if (TAKES.has(channel)) for (const id of [args[0]].flat().map((a) => a?.docId ?? a)) if (typeof id === 'string' && drive.files.has(id) && !drive.mayTake(id)) throw new Error(NO_TAKING)
+    return fn(e, ...args)
+  })
+}
+
 function registerIpc () {
-  ipcMain.handle('me', () => drive.me())
-  ipcMain.handle('drive:apps', () => drive.apps())
-  ipcMain.handle('drive:folders', () => drive.listFolders())
-  ipcMain.handle('folder:create', (_e, name, parentId) => drive.createFolder(name, parentId))
-  ipcMain.handle('folder:createShared', (_e, name, parentId) => drive.createSharedFolder(name, parentId))
-  ipcMain.handle('folder:share', (_e, id) => drive.shareFolder(id))
-  ipcMain.handle('folder:rename', (_e, id, name) => drive.renameFolder(id, name))
-  ipcMain.handle('folder:delete', (_e, id) => drive.deleteFolder(id))
-  ipcMain.handle('folder:restoreRemoved', (_e, id) => drive.restoreRemoved(id))
-  ipcMain.handle('folder:move', (_e, id, parentId) => drive.moveFolder(id, parentId))
-  ipcMain.handle('file:move', (_e, docId, folderId) => drive.moveFile(docId, folderId))
+  handle('me', () => drive.me())
+  handle('drive:apps', () => drive.apps())
+  handle('drive:folders', () => drive.listFolders())
+  handle('folder:create', (_e, name, parentId) => drive.createFolder(name, parentId))
+  handle('folder:createShared', (_e, name, parentId) => drive.createSharedFolder(name, parentId))
+  handle('folder:share', (_e, id) => drive.shareFolder(id))
+  handle('folder:rename', (_e, id, name) => drive.renameFolder(id, name))
+  handle('folder:delete', (_e, id) => drive.deleteFolder(id))
+  handle('folder:restoreRemoved', (_e, id) => drive.restoreRemoved(id))
+  handle('folder:move', (_e, id, parentId) => drive.moveFolder(id, parentId))
+  handle('file:move', (_e, docId, folderId) => drive.moveFile(docId, folderId))
   // Servers I help run, and their team drives (docs/TEAM-DRIVES.md).
-  ipcMain.handle('servers:list', () => drive.servers())
-  ipcMain.handle('servers:createDrive', (_e, serverId, name) => drive.createTeamDrive(serverId, name))
-  ipcMain.handle('servers:adminLink', (_e, serverId) => drive.serverAdminLink(serverId))
-  ipcMain.handle('teamDrive:policy', (_e, driveId, patch) => drive.setDrivePolicy(driveId, patch || {}))
-  ipcMain.handle('teamDrive:makeAdmin', (_e, driveId, userId) => drive.makeDriveAdmin(driveId, userId))
-  ipcMain.handle('link:open', (_e, url) => openExternal(url))
-  ipcMain.handle('clipboard:write', (_e, text) => clipboard.writeText(String(text)))
+  handle('servers:list', () => drive.servers())
+  handle('servers:createDrive', (_e, serverId, name) => drive.createTeamDrive(serverId, name))
+  handle('servers:adminLink', (_e, serverId) => drive.serverAdminLink(serverId))
+  handle('teamDrive:policy', (_e, driveId, patch) => drive.setDrivePolicy(driveId, patch || {}))
+  handle('teamDrive:makeAdmin', (_e, driveId, userId) => drive.makeDriveAdmin(driveId, userId))
+  handle('link:open', (_e, url) => openExternal(url))
+  handle('clipboard:write', (_e, text) => clipboard.writeText(String(text)))
 
   // Import a file as something to work on together: Word, OpenDocument,
   // Markdown, spreadsheets, PowerPoint and calendars become those; any other
   // text (code, config, notes) becomes a commonCode file; anything else is
   // uploaded as it is. The window fills in docs right after opening them
   // (the editor owns their content schema).
-  ipcMain.handle('file:import', async (_e, folderId) => {
+  handle('file:import', async (_e, folderId) => {
     const { canceled, filePaths } = await dialog.showOpenDialog(win, {
       properties: ['openFile'],
       filters: [
@@ -535,7 +617,7 @@ function registerIpc () {
     return { docId: await drive.upload(file, { folderId }), content: null, warnings: 0, note: 'as an uploaded file' }
   })
   // An uploaded file as a file to work on together (the upload stays).
-  ipcMain.handle('files:convert', async (_e, docId) => {
+  handle('files:convert', async (_e, docId) => {
     const st = drive.describe(docId)?.upload
     if (!st?.ready) throw new Error('This file isn’t on this computer yet.')
     if (st.size > MAX_PPTX_BYTES) throw new Error('That file is over 200 MB, too large to edit here.')
@@ -543,7 +625,7 @@ function registerIpc () {
     if (!res) throw new Error('This kind of file can’t be edited here.')
     return res
   })
-  ipcMain.handle('file:export', async (_e, docId, format, payload) => {
+  handle('file:export', async (_e, docId, format, payload) => {
     const file = drive.describe(docId)
     const doc = drive.getDoc(docId)
     if (!file || !doc) throw new Error('This file is no longer in your Drive.')
@@ -577,26 +659,43 @@ function registerIpc () {
     if (file.kind === 'paint') return saveAs(file.title, format, Buffer.from(payload.bytes), format === 'jpg' ? 'JPEG image' : 'PNG image')
     if (format === 'png') return saveAs(file.title, 'png', Buffer.from(String(payload.png || ''), 'base64'), 'PNG image')
     if (format === 'pptx') return saveAs(file.title, 'pptx', await exportPptx(doc.ydoc, { title: file.title }), 'PowerPoint presentation')
-    if (format === 'pdf' && file.kind === 'design') return saveAs(file.title, 'pdf', await designPdf(payload.frames), 'PDF')
-    if (format === 'pdf' && file.kind === 'slides') {
-      // The window has laid out one page per slide (13.33 x 7.5 in).
-      const pdf = await win.webContents.printToPDF({ pageSize: { width: 13.333, height: 7.5 }, margins: { top: 0, right: 0, bottom: 0, left: 0 }, printBackground: true })
-      return saveAs(file.title, 'pdf', pdf, 'PDF')
-    }
-    if (format === 'pdf') {
-      const setup = readPage(doc.ydoc)
-      const pdf = await win.webContents.printToPDF({
-        pageSize: PAGE_SIZES[setup.size].pdf,
-        landscape: setup.orientation === 'landscape',
-        margins: setup.margins,
-        printBackground: true,
-        displayHeaderFooter: Boolean(setup.header || setup.footer),
-        headerTemplate: pdfPageLine(setup.header, file.title),
-        footerTemplate: pdfPageLine(setup.footer, file.title)
-      })
-      return saveAs(file.title, 'pdf', pdf, 'PDF')
-    }
+    if (format === 'pdf') return saveAs(file.title, 'pdf', await pdfOf(doc, file, payload), 'PDF')
     throw new Error(`Can't export as ${format}.`)
+  })
+
+  // A file as a PDF. (Documents and slides are printed from the window,
+  // which has laid them out.)
+  async function pdfOf (doc, file, payload) {
+    if (file.kind === 'design') return designPdf(payload.frames)
+    if (file.kind === 'slides') return win.webContents.printToPDF({ pageSize: { width: 13.333, height: 7.5 }, margins: { top: 0, right: 0, bottom: 0, left: 0 }, printBackground: true })
+    const setup = readPage(doc.ydoc)
+    return win.webContents.printToPDF({
+      pageSize: PAGE_SIZES[setup.size].pdf,
+      landscape: setup.orientation === 'landscape',
+      margins: setup.margins,
+      printBackground: true,
+      displayHeaderFooter: Boolean(setup.header || setup.footer),
+      headerTemplate: pdfPageLine(setup.header, file.title),
+      footerTemplate: pdfPageLine(setup.footer, file.title)
+    })
+  }
+
+  // A web page to read the file anywhere (reading-page.js). `payload`: what
+  // the window made of it: { html }, { pages: [{ src, text }] }, or nothing
+  // for a spreadsheet or plain text, which are read here.
+  handle('page:pdf', async (_e, docId, payload) => pdfOf(drive.getDoc(docId), drive.describe(docId), payload || {}))
+  handle('page:save', async (_e, docId, payload, password) => {
+    const file = drive.describe(docId)
+    const doc = drive.getDoc(docId)
+    if (!file || !doc) throw new Error('This file is no longer in your Drive.')
+    let html = payload?.html
+    let wide = false
+    if (payload?.pages) { html = picturePages(payload.pages); wide = true } else if (file.kind === 'sheet') {
+      html = sheetTables(sheetList(doc.ydoc).map((s) => ({ name: s.name, rows: parseCsv(exportCsv(doc.ydoc, s.id)) })).filter((s) => s.rows.some((r) => r.some(Boolean))))
+      wide = true
+    } else if (file.kind === 'code') html = plainText(doc.ydoc.getText('source').toString())
+    if (!html) throw new Error('There’s nothing in it to read yet.')
+    return saveAs(file.title, 'html', readingPage({ title: file.title || 'Untitled', by: drive.me().name, html, wide }, { password: String(password || '') }), 'Web page')
   })
 
   // A design's frames as a PDF, a page each at the frame's size: each is
@@ -617,7 +716,7 @@ function registerIpc () {
     return pages.length === 1 ? pages[0] : pdfTools.mergePdfs(pages)
   }
 
-  ipcMain.handle('file:pickImage', async () => {
+  handle('file:pickImage', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog(win, {
       properties: ['openFile'],
       filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }]
@@ -630,28 +729,53 @@ function registerIpc () {
     return { src: `data:${type};base64,${bytes.toString('base64')}`, alt: path.basename(filePaths[0], path.extname(filePaths[0])) }
   })
 
-  ipcMain.handle('profile:set', (_e, patch) => { drive.setProfile(patch); return drive.me() })
-  ipcMain.handle('drive:list', () => drive.list())
-  ipcMain.handle('drive:create', (_e, type, title, folderId) => drive.create(type, title, { folderId }))
-  ipcMain.handle('drive:join', (_e, invite, folderId) => drive.join(invite, { folderId }))
-  ipcMain.handle('drive:remove', (_e, docId) => { openDocs.delete(docId); return drive.remove(docId) })
-  ipcMain.handle('drive:trash', (_e, docId) => drive.trash(docId))
-  ipcMain.handle('drive:untrash', (_e, docId) => drive.untrash(docId))
-  ipcMain.handle('drive:emptyTrash', () => drive.emptyTrash())
-  ipcMain.handle('drive:star', (_e, docId, on) => drive.star(docId, on))
-  ipcMain.handle('drive:layout', () => drive.layout())
-  ipcMain.handle('drive:setLayout', (_e, value) => drive.setLayout(value))
-  ipcMain.handle('drive:copyInvite', (_e, docId, role, options) => {
+  handle('profile:set', (_e, patch) => { drive.setProfile(patch); return drive.me() })
+  handle('drive:list', () => drive.list())
+  handle('drive:create', (_e, type, title, folderId) => drive.create(type, title, { folderId }))
+  handle('drive:join', (_e, invite, folderId, password) => drive.join(invite, { folderId, password }))
+  handle('drive:remove', (_e, docId) => { openDocs.delete(docId); return drive.remove(docId) })
+  handle('drive:trash', (_e, docId) => drive.trash(docId))
+  handle('drive:untrash', (_e, docId) => drive.untrash(docId))
+  handle('drive:emptyTrash', () => drive.emptyTrash())
+  handle('drive:star', (_e, docId, on) => drive.star(docId, on))
+  handle('drive:layout', () => drive.layout())
+  handle('drive:setLayout', (_e, value) => drive.setLayout(value))
+  handle('drive:copyInvite', (_e, docId, role, options) => {
     const invite = drive.invite(docId, role, options || {})
     if (invite) clipboard.writeText(invite)
     return invite
   })
-  ipcMain.handle('request:approve', (_e, docId, userId, role) => drive.approveRequest(docId, userId, role))
-  ipcMain.handle('request:decline', (_e, docId, userId) => drive.declineRequest(docId, userId))
+  handle('links:list', (_e, docId) => drive.links(docId))
+  handle('links:copy', (_e, id) => { const link = drive.linkText(id); if (link) clipboard.writeText(link); return Boolean(link) })
+  handle('links:stop', (_e, docId, id) => drive.stopLink(docId, id))
+  handle('access:log', (_e, docId) => drive.accessLog(docId))
+  handle('access:log-save', (_e, docId, csv) => saveAs(`${drive.describe(docId)?.title || 'File'} access`, 'csv', '\uFEFF' + String(csv), 'CSV'))
+  handle('access:take', (_e, docId, allow) => drive.setTakeAllowed(docId, Boolean(allow)))
+  handle('person:number', (_e, userId) => drive.checkNumber(userId))
+  handle('person:checked', () => drive.checked())
+  handle('person:check', (_e, userId, name) => drive.setChecked(userId, name))
+
+  // The passphrase (lock.js).
+  const lockState = () => ({ on: lock.on, idleMinutes: lock.on ? lock.idleMinutes : 15, choices: IDLE_MINUTES, min: MIN_PASSPHRASE, keychain: hasKeychain(), backedUp: Boolean(backups?.status().on) })
+  handle('lock:state', lockState)
+  handle('lock:now', () => { setImmediate(lockNow) })
+  handle('lock:idle', (_e, minutes) => { lock.setIdleMinutes(Number(minutes)); return lockState() })
+  handle('lock:set', async (_e, { now = '', next = '' } = {}) => {
+    const dir = app.getPath('userData')
+    if (lock.on && !(await lock.unlock(now))) throw new Error('That isn’t your passphrase.')
+    if (next) {
+      await lock.set(next, storageKey, { idleMinutes: lock.on ? lock.idleMinutes : 15 })
+      // Only now, with the passphrase known to work: the other copy goes.
+      for (const f of ['storage.key.sealed', 'storage.key']) await fs.rm(path.join(dir, f), { force: true })
+    } else if (lock.on) { keepKey(dir, storageKey); lock.remove() }
+    return lockState()
+  })
+  handle('request:approve', (_e, docId, userId, role) => drive.approveRequest(docId, userId, role))
+  handle('request:decline', (_e, docId, userId) => drive.declineRequest(docId, userId))
 
   // Opening a document hands the window a full copy plus current presence.
   // From then on, updates flow both ways as small binary messages.
-  ipcMain.handle('doc:open', (_e, docId, clientId) => {
+  handle('doc:open', (_e, docId, clientId) => {
     if (localDocs?.has(docId)) return localDocs.state(docId)
     const doc = drive.getDoc(docId)
     if (!doc && drive.describe(docId)?.ended) throw new Error('Your access to this file ended, and its owner asked for your copy to be removed. You can remove it from your Drive.')
@@ -669,26 +793,26 @@ function registerIpc () {
       file: drive.describe(docId)
     }
   })
-  ipcMain.handle('doc:close', (_e, docId) => { runs?.close(docId); if (localDocs?.has(docId)) return localDocs.close(docId); openDocs.delete(docId); drive.setOpen(docId, false) })
+  handle('doc:close', (_e, docId) => { runs?.close(docId); if (localDocs?.has(docId)) return localDocs.close(docId); openDocs.delete(docId); drive.setOpen(docId, false) })
 
   // Sharing and access (owner actions are checked again in the engine).
-  ipcMain.handle('member:role', (_e, docId, userId, role) => drive.setMemberRole(docId, userId, role))
-  ipcMain.handle('member:remove', (_e, docId, userId, options) => drive.removeMember(docId, userId, options || {}))
-  ipcMain.handle('member:access', (_e, docId, userId, options) => drive.setMemberAccess(docId, userId, options || {}))
-  ipcMain.handle('guests:end', (_e, mirrorId) => drive.guests.end(mirrorId))
-  ipcMain.handle('member:transfer', (_e, docId, userId) => drive.transferOwnership(docId, userId))
-  ipcMain.handle('invites:reset', (_e, docId) => drive.resetInvites(docId))
-  ipcMain.handle('file:syncMode', (_e, docId, mode) => drive.setSyncMode(docId, mode))
-  ipcMain.handle('history:list', (_e, docId) => drive.versions(docId))
-  ipcMain.handle('history:get', (_e, docId, id) => drive.version(docId, id))
-  ipcMain.handle('history:restore', (_e, docId, id) => drive.restoreVersion(docId, id))
-  ipcMain.handle('history:name', (_e, docId, id, label) => drive.nameVersion(docId, id, label))
-  ipcMain.handle('conflicts:list', (_e, docId) => drive.conflicts(docId))
-  ipcMain.handle('conflicts:resolve', (_e, docId, id, choice) => drive.resolveConflict(docId, id, choice))
+  handle('member:role', (_e, docId, userId, role) => drive.setMemberRole(docId, userId, role))
+  handle('member:remove', (_e, docId, userId, options) => drive.removeMember(docId, userId, options || {}))
+  handle('member:access', (_e, docId, userId, options) => drive.setMemberAccess(docId, userId, options || {}))
+  handle('guests:end', (_e, mirrorId) => drive.guests.end(mirrorId))
+  handle('member:transfer', (_e, docId, userId) => drive.transferOwnership(docId, userId))
+  handle('invites:reset', (_e, docId) => drive.resetInvites(docId))
+  handle('file:syncMode', (_e, docId, mode) => drive.setSyncMode(docId, mode))
+  handle('history:list', (_e, docId) => drive.versions(docId))
+  handle('history:get', (_e, docId, id) => drive.version(docId, id))
+  handle('history:restore', (_e, docId, id) => drive.restoreVersion(docId, id))
+  handle('history:name', (_e, docId, id, label) => drive.nameVersion(docId, id, label))
+  handle('conflicts:list', (_e, docId) => drive.conflicts(docId))
+  handle('conflicts:resolve', (_e, docId, id, choice) => drive.resolveConflict(docId, id, choice))
 
   // Linking another computer (both keep the Drive) or moving to it (this
   // one signs out once the other has everything).
-  ipcMain.handle('move:start', (_e, { keep = false } = {}) => {
+  handle('move:start', (_e, { keep = false } = {}) => {
     if (move) move.abort()
     const code = newMoveCode()
     const controller = new AbortController()
@@ -703,33 +827,33 @@ function registerIpc () {
       .catch((err) => { if (move === controller) move = null; send('move:status', { phase: 'error', message: err.message }) })
     return code
   })
-  ipcMain.handle('move:cancel', () => { move?.abort(); move = null })
-  ipcMain.handle('updates:state', () => updates?.state || null)
-  ipcMain.handle('updates:install', () => updates?.install(() => app.quit()))
-  ipcMain.handle('updates:open', () => { if (updates) shell.openExternal(updates.state.url) })
-  ipcMain.handle('devices:list', () => drive.devices())
-  ipcMain.handle('relays:mine', () => drive.myRelays())
-  ipcMain.handle('relays:addMine', (_e, address, options) => drive.addMyRelay(address, options || {}))
-  ipcMain.handle('relays:removeMine', (_e, key) => drive.removeMyRelay(key))
-  ipcMain.handle('relays:add', (_e, docId, address) => drive.addRelay(docId, address))
-  ipcMain.handle('relays:remove', (_e, docId, key) => drive.removeRelay(docId, key))
-  ipcMain.handle('devices:unlink', (_e, id) => drive.removeComputer(id))
+  handle('move:cancel', () => { move?.abort(); move = null })
+  handle('updates:state', () => updates?.state || null)
+  handle('updates:install', () => updates?.install(() => app.quit()))
+  handle('updates:open', () => { if (updates) shell.openExternal(updates.state.url) })
+  handle('devices:list', () => drive.devices())
+  handle('relays:mine', () => drive.myRelays())
+  handle('relays:addMine', (_e, address, options) => drive.addMyRelay(address, options || {}))
+  handle('relays:removeMine', (_e, key) => drive.removeMyRelay(key))
+  handle('relays:add', (_e, docId, address) => drive.addRelay(docId, address))
+  handle('relays:remove', (_e, docId, key) => drive.removeRelay(docId, key))
+  handle('devices:unlink', (_e, id) => drive.removeComputer(id))
   // Protection (per-computer keys): see drive/parts/computers.js.
-  ipcMain.handle('protection:get', () => ({ ...drive.protection(), backup: backups.status().on }))
-  ipcMain.handle('protection:on', (_e, recoveryKey) => {
+  handle('protection:get', () => ({ ...drive.protection(), backup: backups.status().on }))
+  handle('protection:on', (_e, recoveryKey) => {
     const key = normalizeRecoveryKey(recoveryKey)
     if (!key || !backups.matches(key)) throw new Error('That isn’t the recovery key of your backup. Check it and try again.')
     const r = drive.protect(key)
     backups.refresh() // the backup now carries the sealed account key
     return r
   })
-  ipcMain.handle('protection:recover', (_e, recoveryKey) => {
+  handle('protection:recover', (_e, recoveryKey) => {
     const key = normalizeRecoveryKey(recoveryKey)
     if (!key) throw new Error('A recovery key is 25 letters and numbers.')
     return drive.recover(key)
   })
-  ipcMain.handle('drive:signOut', async () => { await signOutAndWipe(); return true })
-  ipcMain.handle('move:receive', async (_e, code) => {
+  handle('drive:signOut', async () => { await signOutAndWipe(); return true })
+  handle('move:receive', async (_e, code) => {
     if (!drive.isEmpty) throw new Error('This computer already has files. A Drive can only be moved to a computer with an empty Drive.')
     const result = await receiveDrive({
       code,
@@ -754,12 +878,12 @@ function registerIpc () {
     }
     return { done, failed }
   }
-  ipcMain.handle('files:upload', async (_e, folderId) => {
+  handle('files:upload', async (_e, folderId) => {
     const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: 'Upload files', properties: ['openFile', 'multiSelections'] })
     return canceled ? null : uploadAll(filePaths, folderId)
   })
-  ipcMain.handle('files:uploadPaths', (_e, paths, folderId) => uploadAll((paths || []).filter((p) => typeof p === 'string' && path.isAbsolute(p)), folderId))
-  ipcMain.handle('files:uploadVersion', async (_e, docId) => {
+  handle('files:uploadPaths', (_e, paths, folderId) => uploadAll((paths || []).filter((p) => typeof p === 'string' && path.isAbsolute(p)), folderId))
+  handle('files:uploadVersion', async (_e, docId) => {
     const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: 'Upload a new version', properties: ['openFile'] })
     if (canceled || !filePaths[0]) return false
     await drive.uploadVersion(docId, filePaths[0])
@@ -786,7 +910,7 @@ function registerIpc () {
     const { bytes } = localFolders.read(String(src?.rootId), String(src?.rel), MAX_VIEW_BYTES)
     return { bytes, ext: fileKind(String(src.rel)).ext, name: path.posix.basename(String(src.rel)) }
   }
-  ipcMain.handle('view:tables', async (_e, src) => { const s = await viewSource(src); return viewTables(s.bytes, s.ext) })
+  handle('view:tables', async (_e, src) => { const s = await viewSource(src); return viewTables(s.bytes, s.ext) })
   // Rows copied into a spreadsheet to work with.
   const rowsToSheet = (rows, { name, table, folderId = null }) => {
     const csv = rows.map((r) => r.map((v) => (/[",\t\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)).join(',')).join('\n')
@@ -794,41 +918,41 @@ function registerIpc () {
     return drive.create('sheet', table && !/^(Rows|Lines|Array|Value)$/.test(table) ? `${title}, ${table}`.slice(0, 120) : title, { folderId, build: (ydoc) => { importCsv(ydoc, csv, { name: String(table || 'Rows').slice(0, 80) }) } })
   }
   const folderFor = (src) => (src?.docId ? drive.describe(String(src.docId))?.folderId : null)
-  ipcMain.handle('view:tableToSheet', async (_e, src, index, name) => {
+  handle('view:tableToSheet', async (_e, src, index, name) => {
     const s = await viewSource(src)
     const { name: table, rows, cut } = await tableRows(s.bytes, s.ext, Number(index) || 0, MAX_SHEET_ROWS, MAX_SHEET_CELLS)
     return { docId: await rowsToSheet(rows, { name, table, folderId: folderFor(src) }), cut }
   })
   // Databases (databases.js): on this computer, edited where they are.
-  ipcMain.handle('db:open', async (_e, src) => {
+  handle('db:open', async (_e, src) => {
     if (src?.docId || src?.entry != null) return databases.open({ bytes: (await viewSource(src)).bytes })
     const [rootId, rel] = [String(src?.rootId), String(src?.rel)]
     return databases.open({ path: localFolders.resolve(rootId, rel).abs, write: !src.look, keep: (bytes) => localFolders.keepVersion(rootId, rel, bytes) })
   })
-  ipcMain.handle('db:ask', (_e, id, what, args) => databases.ask(String(id), String(what), args))
-  ipcMain.handle('db:close', (_e, id) => databases.close(String(id)))
-  ipcMain.handle('db:toSheet', async (_e, id, { table, sql }, name) => {
+  handle('db:ask', (_e, id, what, args) => databases.ask(String(id), String(what), args))
+  handle('db:close', (_e, id) => databases.close(String(id)))
+  handle('db:toSheet', async (_e, id, { table, sql }, name) => {
     const said = (v) => (v == null ? '' : typeof v === 'object' ? (v.big ?? v.long ?? `(${v.bytes} bytes)`) : String(v))
     const { columns, rows, more } = await databases.ask(String(id), 'ask', { sql: sql ? String(sql) : `SELECT * FROM "${String(table).replace(/"/g, '""')}"`, most: MAX_SHEET_ROWS, whole: true })
     const n = Math.min(rows.length, Math.floor(MAX_SHEET_CELLS / columns.length))
     return { docId: await rowsToSheet([columns, ...rows.slice(0, n).map((r) => r.map(said))], { name, table: table ? String(table) : null }), cut: more || n < rows.length ? n : 0 }
   })
-  ipcMain.handle('view:picture', async (_e, src) => { const s = await viewSource(src); return readPicture(s.bytes, s.ext) })
-  ipcMain.handle('view:notebook', async (_e, src) => readNotebook((await viewSource(src)).bytes))
-  ipcMain.handle('view:comic', async (_e, src, page) => readComic((await viewSource(src)).bytes, page))
-  ipcMain.handle('view:apple', async (_e, src) => readApplePreview((await viewSource(src)).bytes))
-  ipcMain.handle('view:font', async (_e, src) => { const s = await viewSource(src); if (s.bytes.length > 30 * 1024 * 1024) throw new Error('This font is too big to show.'); return s.bytes })
+  handle('view:picture', async (_e, src) => { const s = await viewSource(src); return readPicture(s.bytes, s.ext) })
+  handle('view:notebook', async (_e, src) => readNotebook((await viewSource(src)).bytes))
+  handle('view:comic', async (_e, src, page) => readComic((await viewSource(src)).bytes, page))
+  handle('view:apple', async (_e, src) => readApplePreview((await viewSource(src)).bytes))
+  handle('view:font', async (_e, src) => { const s = await viewSource(src); if (s.bytes.length > 30 * 1024 * 1024) throw new Error('This font is too big to show.'); return s.bytes })
 
   // A 3D model's bytes, for the window to draw.
-  ipcMain.handle('view:model', async (_e, src) => (await viewSource(src)).bytes)
+  handle('view:model', async (_e, src) => (await viewSource(src)).bytes)
   // CAD: a drawing's lines, and the reader for solid models (its own file,
   // which the window runs in a worker).
-  ipcMain.handle('view:drawing', async (_e, src) => readDxf(decodeText((await viewSource(src)).bytes)))
-  ipcMain.handle('view:cadReader', () => fs.readFile(path.join(here, '../renderer/dist/cad/occt-import-js.wasm')))
-  ipcMain.handle('view:map', async (_e, src) => { const s = await viewSource(src); return readPlaces(s.bytes, s.ext) })
+  handle('view:drawing', async (_e, src) => readDxf(decodeText((await viewSource(src)).bytes)))
+  handle('view:cadReader', () => fs.readFile(path.join(here, '../renderer/dist/cad/occt-import-js.wasm')))
+  handle('view:map', async (_e, src) => { const s = await viewSource(src); return readPlaces(s.bytes, s.ext) })
   // Inside an archive: what's there, one file of it, and a copy of one.
-  ipcMain.handle('view:archive', (_e, src) => { const s = fileSource(src); return listArchive(s.bytes, ARCHIVE_AS[s.ext] || s.ext, s.name) })
-  ipcMain.handle('view:entry', async (_e, src) => {
+  handle('view:archive', (_e, src) => { const s = fileSource(src); return listArchive(s.bytes, ARCHIVE_AS[s.ext] || s.ext, s.name) })
+  handle('view:entry', async (_e, src) => {
     const name = path.posix.basename(String(src?.entry))
     const { ext, risky } = fileKind(name)
     if (viewerKind(ext) && viewerKind(ext) !== 'archive') return { kind: 'view', view: viewerKind(ext) }
@@ -838,7 +962,7 @@ function registerIpc () {
     if (looksLikeText(bytes.subarray(0, 64 * 1024))) return { kind: 'text', text: decodeText(bytes.subarray(0, 2 * 1024 * 1024)), cut: bytes.length > 2 * 1024 * 1024 }
     return { kind: null, risky }
   })
-  ipcMain.handle('view:saveEntry', async (_e, src) => {
+  handle('view:saveEntry', async (_e, src) => {
     const { bytes } = await viewSource(src)
     const { canceled, filePath } = await dialog.showSaveDialog(win, { title: 'Save a copy', defaultPath: path.join(app.getPath('downloads'), safeFileName(path.posix.basename(String(src.entry)))) })
     if (canceled || !filePath) return null
@@ -846,7 +970,7 @@ function registerIpc () {
     return path.basename(filePath)
   })
   // The subtitles beside a video, by its name.
-  ipcMain.handle('view:subtitles', (_e, src) => {
+  handle('view:subtitles', (_e, src) => {
     const read = (name, bytes) => parseSubtitles(decodeText(bytes), fileKind(name).ext)
     const max = 5 * 1024 * 1024
     if (src?.docId) {
@@ -868,14 +992,14 @@ function registerIpc () {
   })
 
   // On this computer: folders you add, shown as they are (local-docs.js).
-  ipcMain.handle('local:roots', () => localFolders.roots())
-  ipcMain.handle('local:ready', () => { windowReady = true; if (toOpen) openFromOutside(toOpen); toOpen = null })
-  ipcMain.handle('local:suggest', () => {
+  handle('local:roots', () => localFolders.roots())
+  handle('local:ready', () => { windowReady = true; if (toOpen) openFromOutside(toOpen); toOpen = null })
+  handle('local:suggest', () => {
     const have = new Set(localFolders.roots().filter((r) => !r.visiting).map((r) => r.path))
     return ['desktop', 'documents', 'downloads'].map((k) => { try { return { name: { desktop: 'Desktop', documents: 'Documents', downloads: 'Downloads' }[k], path: app.getPath(k) } } catch { return null } })
       .filter((x) => x && fsSync.existsSync(x.path) && !have.has(x.path))
   })
-  ipcMain.handle('local:add', async (_e, dir, name) => {
+  handle('local:add', async (_e, dir, name) => {
     if (!dir) {
       const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: 'Add a folder from this computer', buttonLabel: 'Add folder', properties: ['openDirectory', 'createDirectory'] })
       if (canceled || !filePaths[0]) return null
@@ -885,31 +1009,31 @@ function registerIpc () {
     send('local:roots', localFolders.roots())
     return root
   })
-  ipcMain.handle('local:remove', (_e, id) => { localFolders.remove(String(id)); send('local:roots', localFolders.roots()) })
-  ipcMain.handle('local:list', (_e, id, rel) => localFolders.list(String(id), String(rel || '')))
-  ipcMain.handle('local:describe', (_e, id, rel, asCode) => localDocs.describe(String(id), String(rel), { asCode: Boolean(asCode) }))
-  ipcMain.handle('local:open', (_e, id, rel, asCode) => localDocs.open(String(id), String(rel), { asCode: Boolean(asCode) }).then((r) => ({ ...r, left: r.left ? leftOut(r.left) : '' })))
-  ipcMain.handle('local:newFolder', (_e, id, rel, name) => localFolders.newFolder(String(id), String(rel || ''), name ? String(name) : undefined))
-  ipcMain.handle('local:newFile', (_e, id, rel, name) => localFolders.newFile(String(id), String(rel || ''), String(name)))
-  ipcMain.handle('local:rename', (_e, id, rel, name) => localFolders.rename(String(id), String(rel), String(name)))
-  ipcMain.handle('local:trash', (_e, id, rel) => localFolders.trash(String(id), String(rel)))
-  ipcMain.handle('local:reveal', (_e, id, rel) => shell.showItemInFolder(localFolders.resolve(String(id), String(rel || '')).abs))
-  ipcMain.handle('local:openElsewhere', async (_e, id, rel) => {
+  handle('local:remove', (_e, id) => { localFolders.remove(String(id)); send('local:roots', localFolders.roots()) })
+  handle('local:list', (_e, id, rel) => localFolders.list(String(id), String(rel || '')))
+  handle('local:describe', (_e, id, rel, asCode) => localDocs.describe(String(id), String(rel), { asCode: Boolean(asCode) }))
+  handle('local:open', (_e, id, rel, asCode) => localDocs.open(String(id), String(rel), { asCode: Boolean(asCode) }).then((r) => ({ ...r, left: r.left ? leftOut(r.left) : '' })))
+  handle('local:newFolder', (_e, id, rel, name) => localFolders.newFolder(String(id), String(rel || ''), name ? String(name) : undefined))
+  handle('local:newFile', (_e, id, rel, name) => localFolders.newFile(String(id), String(rel || ''), String(name)))
+  handle('local:rename', (_e, id, rel, name) => localFolders.rename(String(id), String(rel), String(name)))
+  handle('local:trash', (_e, id, rel) => localFolders.trash(String(id), String(rel)))
+  handle('local:reveal', (_e, id, rel) => shell.showItemInFolder(localFolders.resolve(String(id), String(rel || '')).abs))
+  handle('local:openElsewhere', async (_e, id, rel) => {
     const { abs } = localFolders.resolve(String(id), String(rel))
     if (fileKind(abs).risky) throw new Error('This kind of file can run programs, so commonplace won’t open it. Open it from its folder only if you trust it.')
     const problem = await shell.openPath(abs)
     if (problem) throw new Error(problem)
   })
   // Where a file is on disk (on this computer, or in a space kept as files), to tell an AI or a terminal.
-  ipcMain.handle('files:diskPath', (_e, docId) => (localDocs?.has(String(docId)) ? localDocs.pathOf(String(docId)) : drive.diskPath(String(docId))))
-  ipcMain.handle('local:path', (_e, id, rel) => localFolders.resolve(String(id), String(rel || '')).abs)
-  ipcMain.handle('local:history', (_e, id, rel) => localFolders.history(String(id), String(rel)))
-  ipcMain.handle('local:restore', (_e, id, rel, versionId) => localFolders.restore(String(id), String(rel), String(versionId)))
-  ipcMain.handle('local:mail', (_e, id, rel) => {
+  handle('files:diskPath', (_e, docId) => (localDocs?.has(String(docId)) ? localDocs.pathOf(String(docId)) : drive.diskPath(String(docId))))
+  handle('local:path', (_e, id, rel) => localFolders.resolve(String(id), String(rel || '')).abs)
+  handle('local:history', (_e, id, rel) => localFolders.history(String(id), String(rel)))
+  handle('local:restore', (_e, id, rel, versionId) => localFolders.restore(String(id), String(rel), String(versionId)))
+  handle('local:mail', (_e, id, rel) => {
     const { mtime, size } = localFolders.stat(String(id), String(rel))
     return mail.readArchiveBytes(`local-${id}-${rel}`, `${mtime}-${size}`, rel, () => localFolders.read(String(id), String(rel), MAX_ARCHIVE_BYTES).bytes, () => localFolders.resolve(String(id), String(rel)).abs)
   })
-  ipcMain.handle('local:mailAttachment', async (_e, id, rel, messageId, index) => {
+  handle('local:mailAttachment', async (_e, id, rel, messageId, index) => {
     const a = await mail.attachment(`local-${id}-${rel}`, String(messageId), Number(index))
     if (!a) throw new Error('That attachment couldn’t be found.')
     const { canceled, filePath } = await dialog.showSaveDialog(win, { title: 'Save attachment', defaultPath: path.join(app.getPath('downloads'), safeFileName(a.name)) })
@@ -918,7 +1042,7 @@ function registerIpc () {
     return path.basename(filePath)
   })
   // A copy in My Drive, to work on together (the file here stays as it is).
-  ipcMain.handle('local:toDrive', async (_e, id, rel) => {
+  handle('local:toDrive', async (_e, id, rel) => {
     const { abs } = localFolders.resolve(String(id), String(rel))
     const bytes = fsSync.readFileSync(abs)
     const made = await importBytes(bytes, path.basename(abs), null).catch(() => null)
@@ -951,7 +1075,7 @@ function registerIpc () {
     return true
   }
   let asking = null // (one question, however many cells wait on it)
-  ipcMain.handle('run:cell', async (_e, docId, cell) => {
+  handle('run:cell', async (_e, docId, cell) => {
     const lang = String(cell?.lang || '').toLowerCase()
     if (!LANGUAGES[lang]) throw new Error(`Python and R run here. ${cell?.lang || 'This'} doesn’t yet.`)
     asking ||= agreed(String(docId), lang).finally(() => { asking = null })
@@ -959,11 +1083,11 @@ function registerIpc () {
     await runs.run(String(docId), { lang, dir: folderOf(String(docId)), cellId: String(cell.cellId), code: String(cell.code) })
     return true
   })
-  ipcMain.handle('run:stop', (_e, docId) => runs.stop(String(docId)))
-  ipcMain.handle('run:restart', (_e, docId) => runs.restart(String(docId)))
-  ipcMain.handle('run:state', (_e, docId) => runs.state(String(docId)))
-  ipcMain.handle('run:programs', (_e, docId, lang) => (mayRun.has(String(docId)) || readSettings().runTrusted?.includes(String(docId)) ? runs.programs(String(lang), folderOf(String(docId))) : []))
-  ipcMain.handle('run:choose', async (_e, docId, lang, file) => {
+  handle('run:stop', (_e, docId) => runs.stop(String(docId)))
+  handle('run:restart', (_e, docId) => runs.restart(String(docId)))
+  handle('run:state', (_e, docId) => runs.state(String(docId)))
+  handle('run:programs', (_e, docId, lang) => (mayRun.has(String(docId)) || readSettings().runTrusted?.includes(String(docId)) ? runs.programs(String(lang), folderOf(String(docId))) : []))
+  handle('run:choose', async (_e, docId, lang, file) => {
     const list = await runs.programs(String(lang), folderOf(String(docId)))
     if (!LANGUAGES[lang] || !list.some((p) => p.file === file)) return
     writeSettings({ run: { ...readSettings().run, [lang]: file } })
@@ -972,16 +1096,16 @@ function registerIpc () {
 
   // LaTeX (tex/): the file on disk where there is one, so what it's made of
   // is found beside it; else its text on its own.
-  ipcMain.handle('tex:run', async (_e, docId, text, name) => {
+  handle('tex:run', async (_e, docId, text, name) => {
     localDocs?.flush(docId)
     const file = localDocs?.has(docId) ? localDocs.pathOf(docId) : drive.diskPath(docId)
     const same = file && fsSync.existsSync(file) && fsSync.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n') === String(text)
     return tex.typeset(String(docId), { file: same ? file : null, text: String(text), name: String(name || 'document.tex') })
   })
-  ipcMain.handle('tex:line', (_e, docId, at) => tex.lineAt(String(docId), Number(at?.page), Number(at?.x), Number(at?.y)))
-  ipcMain.handle('tex:place', (_e, docId, line) => tex.placeOf(String(docId), Number(line)))
-  ipcMain.handle('tex:close', (_e, docId) => tex.close(String(docId)))
-  ipcMain.handle('tex:save', (_e, docId) => {
+  handle('tex:line', (_e, docId, at) => tex.lineAt(String(docId), Number(at?.page), Number(at?.x), Number(at?.y)))
+  handle('tex:place', (_e, docId, line) => tex.placeOf(String(docId), Number(line)))
+  handle('tex:close', (_e, docId) => tex.close(String(docId)))
+  handle('tex:save', (_e, docId) => {
     const pdf = tex.pdfOf(String(docId))
     if (!pdf) throw new Error('There are no pages yet.')
     const file = localDocs?.has(docId) ? localDocs.pathOf(docId) : null
@@ -989,12 +1113,12 @@ function registerIpc () {
   })
 
   // commonMail: connecting a mailbox here, fetching, archives, attachments.
-  ipcMain.handle('mail:status', (_e, docId) => mail.status(docId))
-  ipcMain.handle('mail:connect', (_e, docId, details) => mail.connect(docId, details || {}))
-  ipcMain.handle('mail:forget', (_e, docId) => mail.forget(docId))
-  ipcMain.handle('mail:sync', (_e, docId) => mail.sync(docId))
-  ipcMain.handle('mail:archive', (_e, docId) => mail.readArchive(docId))
-  ipcMain.handle('mail:attachment', async (_e, docId, messageId, index) => {
+  handle('mail:status', (_e, docId) => mail.status(docId))
+  handle('mail:connect', (_e, docId, details) => mail.connect(docId, details || {}))
+  handle('mail:forget', (_e, docId) => mail.forget(docId))
+  handle('mail:sync', (_e, docId) => mail.sync(docId))
+  handle('mail:archive', (_e, docId) => mail.readArchive(docId))
+  handle('mail:attachment', async (_e, docId, messageId, index) => {
     const a = await mail.attachment(docId, String(messageId), Number(index))
     if (!a) throw new Error('That attachment couldn’t be found.')
     const { canceled, filePath } = await dialog.showSaveDialog(win, { title: 'Save attachment', defaultPath: path.join(app.getPath('downloads'), safeFileName(a.name)) })
@@ -1002,9 +1126,9 @@ function registerIpc () {
     await fs.writeFile(filePath, a.content)
     return path.basename(filePath)
   })
-  ipcMain.handle('files:approve', (_e, docId) => drive.approveDownload(docId))
-  ipcMain.handle('files:removeCopy', (_e, docId) => drive.removeDownloadedCopy(docId))
-  ipcMain.handle('files:save', async (_e, docId) => {
+  handle('files:approve', (_e, docId) => drive.approveDownload(docId))
+  handle('files:removeCopy', (_e, docId) => drive.removeDownloadedCopy(docId))
+  handle('files:save', async (_e, docId) => {
     const st = drive.describe(docId)?.upload
     if (!st?.ready) throw new Error('This file isn’t on this computer yet.')
     const { canceled, filePath } = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('downloads'), safeFileName(st.name)) })
@@ -1014,7 +1138,7 @@ function registerIpc () {
   })
   // Opens a copy with the program your computer uses for that kind of file.
   // Never for kinds that can run code: those can only be saved.
-  ipcMain.handle('files:open', async (_e, docId) => {
+  handle('files:open', async (_e, docId) => {
     const st = drive.describe(docId)?.upload
     if (!st?.ready) throw new Error('This file isn’t on this computer yet.')
     if (fileKind(st.name).risky) throw new Error('This kind of file can run programs, so commonplace won’t open it. Save a copy instead, and open it only if you trust it.')
@@ -1041,7 +1165,7 @@ function registerIpc () {
     const r = drive.uploads.range(docId, 0, 2 * 1024 * 1024 - 1)
     return { kind: 'text', text: decodeText(Buffer.concat([...r.chunks()])), cut: r.size > r.length, name: st.name, editable: st.size <= MAX_CODE_BYTES }
   }
-  ipcMain.handle('files:preview', (_e, docId) => previewUpload(docId))
+  handle('files:preview', (_e, docId) => previewUpload(docId))
   // A look at a file without opening it (renderer/look.js): how it's shown,
   // and what that needs. Nothing about the file changes, not even when it
   // was last opened.
@@ -1051,7 +1175,7 @@ function registerIpc () {
     if (app.kind === 'sheet') { const rows = parseCsv(app.disk.read(ydoc)); return { ...out, rows: rows.slice(0, 200).map((r) => r.slice(0, 40).map((c) => String(c).slice(0, 200))), more: rows.length > 200 } }
     return { ...out, state: Y.encodeStateAsUpdate(ydoc), preview: app.preview?.(ydoc) || '' }
   }
-  ipcMain.handle('files:peek', async (_e, src) => {
+  handle('files:peek', async (_e, src) => {
     if (src?.docId) {
       const docId = String(src.docId)
       const f = drive.describe(docId)
@@ -1075,7 +1199,7 @@ function registerIpc () {
   })
   // An uploaded text file as a commonCode file, to edit together (the
   // upload stays as it is).
-  ipcMain.handle('files:toCode', async (_e, docId) => {
+  handle('files:toCode', async (_e, docId) => {
     const st = drive.describe(docId)?.upload
     if (!st?.ready) throw new Error('This file isn’t on this computer yet.')
     if (st.size > MAX_CODE_BYTES) throw new Error('This file is too large to edit here. Save a copy and open it in an editor on your computer.')
@@ -1085,10 +1209,10 @@ function registerIpc () {
   })
   // Calls (renderer/calls.js): WebRTC between the people in a file or a
   // shared folder, set up through the file's own connections.
-  ipcMain.handle('call:config', () => ({ iceServers: drive.network.get().stun.map((urls) => ({ urls })), me: { userId: drive.identity.userId, deviceId: drive.device.id } }))
-  ipcMain.handle('call:signal', (_e, docId, data, to) => drive.engine.signal(String(docId), data, to && typeof to === 'object' ? { userId: String(to.userId), deviceId: to.deviceId ? String(to.deviceId) : null } : null))
-  ipcMain.handle('call:screens', async () => (await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 200 } })).map((s) => ({ id: s.id, name: s.name, thumb: s.thumbnail.toDataURL() })))
-  ipcMain.handle('call:pick-screen', (_e, id) => { pickedScreen = typeof id === 'string' ? id : null })
+  handle('call:config', () => ({ iceServers: drive.network.get().stun.map((urls) => ({ urls })), me: { userId: drive.identity.userId, deviceId: drive.device.id } }))
+  handle('call:signal', (_e, docId, data, to) => drive.engine.signal(String(docId), data, to && typeof to === 'object' ? { userId: String(to.userId), deviceId: to.deviceId ? String(to.deviceId) : null } : null))
+  handle('call:screens', async () => (await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 200 } })).map((s) => ({ id: s.id, name: s.name, thumb: s.thumbnail.toDataURL() })))
+  handle('call:pick-screen', (_e, id) => { pickedScreen = typeof id === 'string' ? id : null })
   // Working on PDFs (pdf-tools.js). Changes become a new version of the
   // file (the old ones stay in its versions), or, for someone who can't
   // edit it, a copy in their My Drive. Splitting and merging make new files.
@@ -1126,27 +1250,27 @@ function registerIpc () {
     const name = copyName || pdfName(docId).replace(/\.pdf$/i, ' (your copy).pdf')
     return { docId: await viaFile(name, bytes, (file) => drive.upload(file, {})), copy: true }
   }
-  ipcMain.handle('pdf:info', async (_e, docId) => {
+  handle('pdf:info', async (_e, docId) => {
     const bytes = pdfBytes(docId)
     return { pages: await pdfTools.pageCount(bytes), fields: await pdfTools.formFields(bytes).catch(() => []) }
   })
-  ipcMain.handle('pdf:arrange', async (_e, docId, order) => pdfResult(docId, await pdfTools.arrangePages(pdfBytes(docId), order)))
-  ipcMain.handle('pdf:fill', async (_e, docId, values, flatten) => pdfResult(docId, await pdfTools.fillForm(pdfBytes(docId), values, { flatten: Boolean(flatten) }), { copyName: pdfName(docId).replace(/\.pdf$/i, ' (filled in).pdf') }))
-  ipcMain.handle('pdf:sign', async (_e, docId, place) => {
+  handle('pdf:arrange', async (_e, docId, order) => pdfResult(docId, await pdfTools.arrangePages(pdfBytes(docId), order)))
+  handle('pdf:fill', async (_e, docId, values, flatten) => pdfResult(docId, await pdfTools.fillForm(pdfBytes(docId), values, { flatten: Boolean(flatten) }), { copyName: pdfName(docId).replace(/\.pdf$/i, ' (filled in).pdf') }))
+  handle('pdf:sign', async (_e, docId, place) => {
     const png = Buffer.from(String(place?.png || '').replace(/^data:image\/png;base64,/, ''), 'base64')
     if (!png.length || png.length > 2 * 1024 * 1024) throw new Error('Draw your signature first.')
     return pdfResult(docId, await pdfTools.placeSignature(pdfBytes(docId), { ...place, png }), { copyName: pdfName(docId).replace(/\.pdf$/i, ' (signed).pdf') })
   })
   // (Always a new file: a version of this one would keep the original beside it.)
-  ipcMain.handle('pdf:redact', async (_e, docId, pages) => {
+  handle('pdf:redact', async (_e, docId, pages) => {
     const bytes = await pdfTools.redactPages(pdfBytes(docId), pages)
     const name = pdfName(docId).replace(/(\.pdf)?$/i, ' (redacted).pdf')
     const at = onDisk(docId)
     if (at) return localFolders.newFile(at.rootId, at.dir, name, bytes)
     return viaFile(name, bytes, (file) => drive.upload(file, { folderId: drive.describe(String(docId))?.folderId || null }))
   })
-  ipcMain.handle('pdf:stamp', async (_e, docId, what) => pdfResult(docId, await pdfTools.stampPages(pdfBytes(docId), what || {})))
-  ipcMain.handle('pdf:split', async (_e, docId, ranges) => {
+  handle('pdf:stamp', async (_e, docId, what) => pdfResult(docId, await pdfTools.stampPages(pdfBytes(docId), what || {})))
+  handle('pdf:split', async (_e, docId, ranges) => {
     const parts = await pdfTools.splitPages(pdfBytes(docId), ranges)
     const base = pdfName(docId).replace(/\.pdf$/i, '')
     const folderId = drive.describe(String(docId))?.folderId || null
@@ -1159,7 +1283,7 @@ function registerIpc () {
     }
     return made
   })
-  ipcMain.handle('pdf:merge', async (_e, docIds) => {
+  handle('pdf:merge', async (_e, docIds) => {
     const ids = (docIds || []).map(String)
     const bytes = await pdfTools.mergePdfs(ids.map(pdfBytes))
     const names = ids.map((id) => pdfName(id).replace(/\.pdf$/i, ''))
@@ -1169,12 +1293,12 @@ function registerIpc () {
     return viaFile(name, bytes, (file) => drive.upload(file, { folderId: drive.describe(ids[0])?.folderId || null }))
   })
   // Highlights in the PDF itself (one on this computer keeps its own).
-  ipcMain.handle('pdf:highlights', (_e, docId) => pdfTools.readHighlights(pdfBytes(docId)))
-  ipcMain.handle('pdf:highlight', async (_e, docId, h) => pdfResult(docId, await pdfTools.addHighlights(pdfBytes(docId), [{ ...h, author: drive.me().name, at: Date.now() }])))
-  ipcMain.handle('pdf:change-highlight', async (_e, docId, which, patch) => pdfResult(docId, await pdfTools.changeHighlight(pdfBytes(docId), which, patch)))
+  handle('pdf:highlights', (_e, docId) => pdfTools.readHighlights(pdfBytes(docId)))
+  handle('pdf:highlight', async (_e, docId, h) => pdfResult(docId, await pdfTools.addHighlights(pdfBytes(docId), [{ ...h, author: drive.me().name, at: Date.now() }])))
+  handle('pdf:change-highlight', async (_e, docId, which, patch) => pdfResult(docId, await pdfTools.changeHighlight(pdfBytes(docId), which, patch)))
   // commonPhotos: an edited picture, as a new file beside the photo or a
   // copy on disk (the photo itself never changes).
-  ipcMain.handle('photos:save', async (_e, docId, name, bytes, where) => {
+  handle('photos:save', async (_e, docId, name, bytes, where) => {
     const buf = Buffer.from(bytes)
     if (!buf.length || buf.length > 512 * 1024 * 1024) throw new Error('That picture couldn’t be made.')
     const clean = String(name || 'Photo.jpg').replace(/[/\\:*?"<>|]+/g, '-').slice(0, 200)
@@ -1195,7 +1319,7 @@ function registerIpc () {
     return viaFile(clean, buf, (file) => drive.upload(file, { folderId: drive.describe(String(docId))?.folderId || null }))
   })
   // One photo's edits put on others that this person can edit.
-  ipcMain.handle('photos:edit', (_e, docIds, edits) => {
+  handle('photos:edit', (_e, docIds, edits) => {
     for (const id of (docIds || []).map(String)) {
       const doc = drive.getDoc(id)
       if (!doc || !['owner', 'manager', 'editor'].includes(drive.describe(id)?.role)) throw new Error('One of those photos can’t be edited by you.')
@@ -1203,18 +1327,18 @@ function registerIpc () {
     }
   })
   // Another file this one is compared with, or filled from (other-files.js).
-  ipcMain.handle('doc:state', (_e, docId) => {
+  handle('doc:state', (_e, docId) => {
     const doc = drive.getDoc(String(docId))
     if (!doc) throw new Error('This file is no longer in your Drive.')
     return Y.encodeStateAsUpdate(doc.ydoc)
   })
-  ipcMain.handle('other:pick', async (_e, what) => {
+  handle('other:pick', async (_e, what) => {
     const kind = KINDS[what]
     if (!kind) return null
     const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: what === 'table' ? 'Choose a spreadsheet' : 'Choose a document', properties: ['openFile'], filters: [{ name: kind.name, extensions: kind.extensions }] })
     return canceled || !filePaths[0] ? null : readOther(filePaths[0], what)
   })
-  ipcMain.handle('letters:make', async (_e, job, each, docId) => {
+  handle('letters:make', async (_e, job, each, docId) => {
     const ydoc = drive.getDoc(String(docId))?.ydoc
     const work = { ...job, look: ydoc ? readLook(ydoc) : null }
     if (!each) { const saved = await saveAs(`${job.title} (letters)`, 'docx', await letters(work), 'Word document'); return saved && `Saved ${saved}` }
@@ -1226,7 +1350,7 @@ function registerIpc () {
   // A video with its edits, made by the window and written as it comes:
   // over the file on this computer, beside it, next to the upload in the
   // Drive, or where the person picks.
-  ipcMain.handle('video:begin', async (_e, docId, name, where, bytes) => {
+  handle('video:begin', async (_e, docId, name, where, bytes) => {
     const at = onDisk(docId)
     const size = Math.max(0, Number(bytes) || 0)
     if (where === 'disk') {
@@ -1262,13 +1386,13 @@ function registerIpc () {
       }
     })
   })
-  ipcMain.handle('video:write', (_e, id, at, bytes) => videoSaves.write(String(id), at, bytes))
-  ipcMain.handle('video:finish', (_e, id) => videoSaves.finish(String(id)))
-  ipcMain.handle('video:cancel', (_e, id) => videoSaves.cancel(String(id)))
+  handle('video:write', (_e, id, at, bytes) => videoSaves.write(String(id), at, bytes))
+  handle('video:finish', (_e, id) => videoSaves.finish(String(id)))
+  handle('video:cancel', (_e, id) => videoSaves.cancel(String(id)))
   // Highlights out of commonplace: written into a copy of the PDF, or as
   // Markdown or W3C Web Annotations (made by the window), saved where the
   // person picks.
-  ipcMain.handle('pdf:export-highlights', async (_e, docId, format, payload) => {
+  handle('pdf:export-highlights', async (_e, docId, format, payload) => {
     const base = pdfName(docId).replace(/\.pdf$/i, '')
     const kinds = { pdf: ['PDF', 'pdf', ' (highlighted)'], md: ['Markdown', 'md', ' highlights'], json: ['Web Annotations', 'jsonld', ' highlights'] }
     const [label, ext, suffix] = kinds[format] || kinds.md
@@ -1279,7 +1403,7 @@ function registerIpc () {
     return path.basename(filePath)
   })
   // Text the window made (highlights, say), saved where the person picks.
-  ipcMain.handle('files:save-text', async (_e, name, content) => {
+  handle('files:save-text', async (_e, name, content) => {
     const ext = path.extname(String(name)).slice(1) || 'txt'
     const { canceled, filePath } = await dialog.showSaveDialog(win, { title: 'Save', defaultPath: String(name).replace(/[/\\]/g, '-'), filters: [{ name: ext.toUpperCase(), extensions: [ext] }] })
     if (canceled || !filePath) return null
@@ -1287,21 +1411,21 @@ function registerIpc () {
     return path.basename(filePath)
   })
   // My private highlights and notes on a file.
-  ipcMain.handle('notes:mine', (_e, fileId) => drive.myNotes(String(fileId)))
-  ipcMain.handle('notes:add', (_e, fileId, note) => drive.addMyNote(String(fileId), note || {}))
-  ipcMain.handle('notes:update', (_e, fileId, id, patch) => drive.updateMyNote(String(fileId), String(id), patch || {}))
-  ipcMain.handle('notes:remove', (_e, fileId, id) => drive.removeMyNote(String(fileId), String(id)))
-  ipcMain.handle('notes:place', (_e, fileId) => drive.myPlace(String(fileId)))
-  ipcMain.handle('notes:set-place', (_e, fileId, place) => drive.setMyPlace(String(fileId), place || {}))
+  handle('notes:mine', (_e, fileId) => drive.myNotes(String(fileId)))
+  handle('notes:add', (_e, fileId, note) => drive.addMyNote(String(fileId), note || {}))
+  handle('notes:update', (_e, fileId, id, patch) => drive.updateMyNote(String(fileId), String(id), patch || {}))
+  handle('notes:remove', (_e, fileId, id) => drive.removeMyNote(String(fileId), String(id)))
+  handle('notes:place', (_e, fileId) => drive.myPlace(String(fileId)))
+  handle('notes:set-place', (_e, fileId, place) => drive.setMyPlace(String(fileId), place || {}))
   // Chat in shared folders.
-  ipcMain.handle('chat:info', (_e, spaceId) => drive.chatInfo(String(spaceId)))
-  ipcMain.handle('chat:read', (_e, spaceId) => drive.readChat(String(spaceId)))
-  ipcMain.handle('chat:send', (_e, spaceId, text, replaces) => drive.sendChat(String(spaceId), String(text ?? ''), { replaces: typeof replaces === 'string' ? replaces : null }))
+  handle('chat:info', (_e, spaceId) => drive.chatInfo(String(spaceId)))
+  handle('chat:read', (_e, spaceId) => drive.readChat(String(spaceId)))
+  handle('chat:send', (_e, spaceId, text, replaces) => drive.sendChat(String(spaceId), String(text ?? ''), { replaces: typeof replaces === 'string' ? replaces : null }))
   // Open folders: a shared folder (or My Drive: null) as real files.
-  ipcMain.handle('open:list', () => drive.listOpenFolders())
+  handle('open:list', () => drive.listOpenFolders())
   // A folder with files in it already: { notEmpty, root }, for the window
   // to ask, then again with adopt (its files join the space where they are).
-  ipcMain.handle('open:start', async (_e, spaceId, options = {}) => {
+  handle('open:start', async (_e, spaceId, options = {}) => {
     let root = options.root
     if (!root) {
       const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: 'Keep as files in…', buttonLabel: 'Keep files here', properties: ['openDirectory', 'createDirectory'] })
@@ -1319,7 +1443,7 @@ function registerIpc () {
   // A folder on this computer, shared: a new shared folder, kept as files
   // right there (its files join it where they are). It leaves On this
   // computer: it's in Shared folders now.
-  ipcMain.handle('local:share', async (_e, id) => {
+  handle('local:share', async (_e, id) => {
     const { root, abs } = localFolders.resolve(String(id), '')
     const spaceId = await drive.createSharedFolder(root.name, null)
     await drive.openFolder(spaceId, abs, { adopt: true })
@@ -1327,26 +1451,26 @@ function registerIpc () {
     send('local:roots', localFolders.roots())
     return spaceId
   })
-  ipcMain.handle('open:stop', (_e, spaceId) => drive.closeOpenFolder(spaceId))
-  ipcMain.handle('open:reveal', (_e, spaceId) => { const s = drive.listOpenFolders().find((x) => x.spaceId === (spaceId || null)); if (s) shell.openPath(s.root) })
-  ipcMain.handle('open:allow', (_e, spaceId, allowed) => drive.setFolderOpen(spaceId, Boolean(allowed)))
-  ipcMain.handle('storage:usage', () => drive.storageUsage())
-  ipcMain.handle('network:get', () => drive.networkInfo())
-  ipcMain.handle('relay:local', () => relayState())
-  ipcMain.handle('relay:local:set', (_e, patch) => setLocalRelay(patch || {}))
-  ipcMain.handle('network:set', (e, patch) => drive.setNetwork(patch))
-  ipcMain.handle('network:forget', () => drive.forgetNetworkNodes())
-  ipcMain.handle('storage:settings', (_e, patch) => drive.setStorageSettings(patch || {}))
-  ipcMain.handle('drive:keepSyncing', (_e, docId) => drive.keepSyncing(docId))
-  ipcMain.handle('drive:keepSyncingFolder', (_e, folderId) => drive.keepSyncingFolder(folderId))
-  ipcMain.handle('policy:get', () => ({ ...drive.policySettings(), fields: POLICY_FIELDS, groups: POLICY_GROUPS }))
-  ipcMain.handle('policy:set', (_e, patch) => drive.setPolicy(patch))
-  ipcMain.handle('policy:reset', () => drive.resetPolicy())
-  ipcMain.handle('people:block', (_e, userId, name) => drive.block(userId, name))
-  ipcMain.handle('people:unblock', (_e, userId) => drive.unblock(userId))
+  handle('open:stop', (_e, spaceId) => drive.closeOpenFolder(spaceId))
+  handle('open:reveal', (_e, spaceId) => { const s = drive.listOpenFolders().find((x) => x.spaceId === (spaceId || null)); if (s) shell.openPath(s.root) })
+  handle('open:allow', (_e, spaceId, allowed) => drive.setFolderOpen(spaceId, Boolean(allowed)))
+  handle('storage:usage', () => drive.storageUsage())
+  handle('network:get', () => drive.networkInfo())
+  handle('relay:local', () => relayState())
+  handle('relay:local:set', (_e, patch) => setLocalRelay(patch || {}))
+  handle('network:set', (e, patch) => drive.setNetwork(patch))
+  handle('network:forget', () => drive.forgetNetworkNodes())
+  handle('storage:settings', (_e, patch) => drive.setStorageSettings(patch || {}))
+  handle('drive:keepSyncing', (_e, docId) => drive.keepSyncing(docId))
+  handle('drive:keepSyncingFolder', (_e, folderId) => drive.keepSyncingFolder(folderId))
+  handle('policy:get', () => ({ ...drive.policySettings(), fields: POLICY_FIELDS, groups: POLICY_GROUPS }))
+  handle('policy:set', (_e, patch) => drive.setPolicy(patch))
+  handle('policy:reset', () => drive.resetPolicy())
+  handle('people:block', (_e, userId, name) => drive.block(userId, name))
+  handle('people:unblock', (_e, userId) => drive.unblock(userId))
   const appSettings = (s = readSettings()) => ({ spellcheck: s.spellcheck !== false, theme: THEMES.includes(s.theme) ? s.theme : 'system' })
-  ipcMain.handle('settings:get', () => appSettings())
-  ipcMain.handle('settings:set', (_e, patch = {}) => {
+  handle('settings:get', () => appSettings())
+  handle('settings:set', (_e, patch = {}) => {
     const changes = {}
     if ('spellcheck' in patch) changes.spellcheck = patch.spellcheck !== false
     if (THEMES.includes(patch.theme)) changes.theme = patch.theme
@@ -1355,33 +1479,33 @@ function registerIpc () {
     nativeTheme.themeSource = next.theme
     return next
   })
-  ipcMain.handle('templates:list', () => drive.templates.list())
-  ipcMain.handle('templates:create', (_e, id, folderId) => drive.templates.create(id, { folderId }))
-  ipcMain.handle('templates:save', (_e, docId, name, description) => drive.templates.save(docId, { name, description }))
-  ipcMain.handle('templates:remove', (_e, id) => drive.templates.remove(id))
-  ipcMain.handle('file:copy', (_e, docId) => drive.copy(docId))
-  ipcMain.handle('activity:list', () => drive.activity.list())
-  ipcMain.handle('activity:read', (_e, ids) => drive.activity.markRead(Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : null))
+  handle('templates:list', () => drive.templates.list())
+  handle('templates:create', (_e, id, folderId) => drive.templates.create(id, { folderId }))
+  handle('templates:save', (_e, docId, name, description) => drive.templates.save(docId, { name, description }))
+  handle('templates:remove', (_e, id) => drive.templates.remove(id))
+  handle('file:copy', (_e, docId) => drive.copy(docId))
+  handle('activity:list', () => drive.activity.list())
+  handle('activity:read', (_e, ids) => drive.activity.markRead(Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : null))
 
   // commonForms: the keys live here, so answers are sealed and opened here.
-  ipcMain.handle('forms:submit', (_e, docId, answers) => forms.submit(docId, answers))
-  ipcMain.handle('forms:responses', (_e, docId) => forms.responses(docId))
-  ipcMain.handle('links:boards', () => links.boards())
-  ipcMain.handle('links:calendars', () => links.calendars())
-  ipcMain.handle('links:addCards', (_e, boardId, listId, items, from) => links.addCards(boardId, listId, items, from))
-  ipcMain.handle('links:addEvent', (_e, calendarId, event) => links.addEvent(calendarId, event))
-  ipcMain.handle('links:dueTasks', () => links.dueTasks())
-  ipcMain.handle('contacts:all', () => contacts.all())
-  ipcMain.handle('contacts:people', () => contacts.people())
-  ipcMain.handle('contacts:add', (_e, fields, docId) => contacts.add(fields && typeof fields === 'object' ? fields : {}, docId ? String(docId) : null))
-  ipcMain.handle('wiki:pages', (_e, docId) => links.wikiPages(String(docId)))
-  ipcMain.handle('wiki:query', (_e, docId, rule) => links.wikiQuery(String(docId), rule && typeof rule === 'object' ? rule : {}))
-  ipcMain.handle('wiki:backlinks', (_e, docId) => links.backlinks(String(docId)))
-  ipcMain.handle('wiki:new-page', (_e, docId, title) => links.newPage(String(docId), String(title || '')))
+  handle('forms:submit', (_e, docId, answers) => forms.submit(docId, answers))
+  handle('forms:responses', (_e, docId) => forms.responses(docId))
+  handle('links:boards', () => links.boards())
+  handle('links:calendars', () => links.calendars())
+  handle('links:addCards', (_e, boardId, listId, items, from) => links.addCards(boardId, listId, items, from))
+  handle('links:addEvent', (_e, calendarId, event) => links.addEvent(calendarId, event))
+  handle('links:dueTasks', () => links.dueTasks())
+  handle('contacts:all', () => contacts.all())
+  handle('contacts:people', () => contacts.people())
+  handle('contacts:add', (_e, fields, docId) => contacts.add(fields && typeof fields === 'object' ? fields : {}, docId ? String(docId) : null))
+  handle('wiki:pages', (_e, docId) => links.wikiPages(String(docId)))
+  handle('wiki:query', (_e, docId, rule) => links.wikiQuery(String(docId), rule && typeof rule === 'object' ? rule : {}))
+  handle('wiki:backlinks', (_e, docId) => links.backlinks(String(docId)))
+  handle('wiki:new-page', (_e, docId, title) => links.newPage(String(docId), String(title || '')))
 
   // Recovery: one backup file, kept up to date, opened by a recovery key.
-  ipcMain.handle('backup:status', () => backups.status())
-  ipcMain.handle('backup:create', async () => {
+  handle('backup:status', () => backups.status())
+  handle('backup:create', async () => {
     const { canceled, filePath } = await dialog.showSaveDialog(win, {
       title: 'Save your backup',
       defaultPath: path.join(app.getPath('documents'), 'commonplace backup.cpbackup'),
@@ -1390,9 +1514,9 @@ function registerIpc () {
     if (canceled || !filePath) return null
     return backups.create(filePath)
   })
-  ipcMain.handle('backup:refresh', () => backups.refresh())
-  ipcMain.handle('backup:stop', () => backups.stop())
-  ipcMain.handle('backup:pick', async () => {
+  handle('backup:refresh', () => backups.refresh())
+  handle('backup:stop', () => backups.stop())
+  handle('backup:pick', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog(win, {
       title: 'Choose your backup',
       properties: ['openFile'],
@@ -1400,7 +1524,7 @@ function registerIpc () {
     })
     return canceled || !filePaths[0] ? null : filePaths[0]
   })
-  ipcMain.handle('backup:restore', async (_e, file, recoveryKey) => {
+  handle('backup:restore', async (_e, file, recoveryKey) => {
     if (!drive.isEmpty) throw new Error('This computer already has files. A backup can only be restored on a computer with an empty Drive.')
     const { payload, lock } = readBackupFile(file, recoveryKey)
     const result = await restoreBackup({ payload, recoveryKey, dataDir: app.getPath('userData'), beforeInstall: () => { openDocs.clear(); return (mail?.destroy(), drive.stop()) } })
@@ -1470,18 +1594,18 @@ function updateTray () {
   tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }))
   tray.setToolTip('commonplace is keeping files as a relay')
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Open commonplace', click: () => { if (win) win.show(); else createWindow() } },
+    { label: 'Open commonplace', click: showWindow },
     { type: 'separator' },
     { label: 'Quit (stops the relay)', click: () => app.quit() }
   ]))
-  tray.on('click', () => { if (win) win.show(); else createWindow() })
+  tray.on('click', showWindow)
 }
 
 async function startDrive () {
   // COMMONPLACE_CHECKPOINT_SECONDS shortens the pause before a version is saved (for testing).
   const pause = Number(process.env.COMMONPLACE_CHECKPOINT_SECONDS) * 1000
   // (Spaces are kept as real files in ~/commonplace unless Sealed or stopped.)
-  drive = new Drive({ dataDir: app.getPath('userData'), storageKey: keychainKey(app.getPath('userData')), filesRoot: process.env.COMMONPLACE_FILES_ROOT || path.join(app.getPath('home'), 'commonplace'), apps: APPS, swarm: swarmOptions(), history: pause ? { idleMs: pause } : {}, makeThumb, appVersion: app.getVersion() })
+  drive = new Drive({ dataDir: app.getPath('userData'), storageKey, filesRoot: process.env.COMMONPLACE_FILES_ROOT || path.join(app.getPath('home'), 'commonplace'), apps: APPS, swarm: swarmOptions(), history: pause ? { idleMs: pause } : {}, makeThumb, appVersion: app.getVersion() })
   if (localRelay?.server) drive.useLocalRelay(localRelay.server)
   drive.on('error', (err) => console.error('[commonplace]', err))
   mail = new Mail(drive)
@@ -1508,8 +1632,9 @@ async function startDrive () {
       if (win?.isFocused() && openDocs.has(item.docId)) continue
       const title = drive.files.get(item.docId)?.title || 'Untitled'
       const head = { mention: `${item.byName} mentioned you in “${title}”`, reply: `${item.byName} replied in “${title}”`, comment: `${item.byName} commented on “${title}”` }[item.kind]
-      const n = new Notification({ title: head, body: item.text, icon: ICON })
-      n.on('click', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus() } drive.activity.markRead([item.id]); send('activity:open', item.docId, item.threadId) })
+      // (Locked: that something happened, not what.)
+      const n = new Notification(unlocking ? { title: 'Something new in commonplace', body: '', icon: ICON } : { title: head, body: item.text, icon: ICON })
+      n.on('click', () => { showWindow(); drive.activity.markRead([item.id]); send('activity:open', item.docId, item.threadId) })
       n.show()
     }
   })
@@ -1530,7 +1655,7 @@ async function startDrive () {
   reminders = new Reminders({
     drive,
     dataDir: app.getPath('userData'),
-    notify: ({ title, body }) => { if (Notification.isSupported()) new Notification({ title, body, icon: ICON }).show() }
+    notify: ({ title, body }) => { if (Notification.isSupported() && !unlocking) new Notification({ title, body, icon: ICON }).show() }
   })
   backups.on('changed', (status) => send('backup:changed', status))
 }
@@ -1581,18 +1706,21 @@ app.whenReady().then(async () => {
   serveLocal(() => localFolders)
   localRelay = new LocalRelay({ dataDir: app.getPath('userData'), swarm: ownSwarm, onChange: () => { send('relay:changed', relayState()); updateTray() } })
   if (relaySettings().on) await localRelay.start({ quotaGB: relaySettings().quotaGB }).catch((err) => console.error('[commonplace] relay', err))
+  lock = new Lock(app.getPath('userData'))
+  storageKey = lock.on ? await askToUnlock() : keychainKey(app.getPath('userData'))
   await startDrive()
   createWindow()
+  watchIdle()
   updates.start()
   drive.policy.onChange(() => updates.check()) // checking turned on, or following main
 
-  app.on('activate', () => { if (!win) createWindow() })
+  app.on('activate', showWindow)
 })
 
 // Closing the window quits, on every platform, and files stop syncing until
 // commonplace is opened again; unless this computer is a relay, which keeps
 // running in the tray.
-app.on('window-all-closed', () => { if (!localRelay?.on) app.quit() })
+app.on('window-all-closed', () => { if (!localRelay?.on && drive && !unlocking) app.quit() })
 
 let stopping = false
 app.on('before-quit', (event) => {

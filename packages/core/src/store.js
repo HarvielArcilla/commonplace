@@ -44,6 +44,15 @@ export class FileStore {
 
   _read (file) { return this._open(fs.readFileSync(file)) }
 
+  // For what else a Drive keeps beside its files (activity, templates):
+  // encrypted the same way. Whole or not at all. (Plain from before: read,
+  // and encrypted when it's next written.)
+  readBeside (file) { return this._read(file) }
+  writeBeside (file, bytes) {
+    fs.writeFileSync(`${file}.new`, this._seal(Buffer.from(bytes)), { mode: 0o600 })
+    fs.renameSync(`${file}.new`, file)
+  }
+
   _write (file, bytes, mode) {
     const tmp = `${file}.tmp`
     fs.writeFileSync(tmp, this._seal(bytes), mode ? { mode } : undefined)

@@ -10,7 +10,7 @@ export { Membership, RANK, higher, GROUP_KEY, ROLES, GIVEN_ROLES, canEdit, canRe
 export { mayApply, usesOutbox } from './gate.js'
 export { RESPONSES, responseUpdate, isResponseUpdate } from './respond.js'
 export { sealTo, openSealed, newEncryptionKeyPair } from './seal.js'
-export { encodeInvite, parseInvite } from './invite.js'
+export { encodeInvite, parseInvite, MIN_INVITE_PASSWORD } from './invite.js'
 export { FileStore } from './store.js'
 export { SyncEngine } from './sync.js'
 export { SwarmTransport, PUBLIC_BOOTSTRAP } from './swarm.js'

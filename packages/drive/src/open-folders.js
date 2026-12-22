@@ -84,7 +84,8 @@ export class OpenFolders {
     if (!this.drive.shared.isFolder(spaceId)) return false
     const log = this.drive.engine.getDoc(spaceId)?.members
     if (!log?.exists) return false
-    return log.owner === this.me || log.open !== 'sealed'
+    // (Kept as files, anyone could take them.)
+    return log.owner === this.me || (log.open !== 'sealed' && this.drive.mayTake(spaceId))
   }
 
   list () {

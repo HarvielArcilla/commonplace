@@ -1,6 +1,13 @@
 // Who has a file: roles, removing people, transferring ownership, when
-// access ends (mine and others'), and guests who can open it only while
-// the owner is online.
+// access ends (mine and others'), guests who can open it only while the
+// owner is online, the links I've made, what's happened to who has access,
+// and whether someone is who I think they are.
+
+import crypto from 'node:crypto'
+
+const LINKS = 'links' // in my index: link id -> { link, space, token, ... }
+const CHECKED = 'checked' // in my index: userId -> { name, at }
+const KEEP_LINKS_MS = 30 * 864e5 // how long one that stopped working is listed
 
 export class Access {
   // A file shared on its own keeps its people in a small space of its own
@@ -114,4 +121,136 @@ export class Access {
   approveRequest (docId, userId, role) { this.engine.approveRequest(this.shared.accessId(docId), userId, role) }
 
   declineRequest (docId, userId) { this.engine.declineRequest(this.shared.accessId(docId), userId) }
+
+  // ---- the links I've made ----------------------------------------------------
+
+  _rememberLink (spaceId, token, { link, note = '', locked = false }) {
+    const map = this.index.getMap(LINKS)
+    for (const [id, l] of map) if (this._linkEndedAt(l) < Date.now() - KEEP_LINKS_MS) map.delete(id)
+    map.set(token.i, { space: spaceId, token, link, note: String(note).slice(0, 80), locked, at: Date.now() })
+  }
+
+  // (One that was stopped, or whose file is gone, ended when it was made as
+  // far as clearing it away goes.)
+  _linkEndedAt (l) {
+    const members = this.engine.getDoc(l.space)?.members
+    const problem = members ? members.inviteProblem(l.token) : 'gone'
+    return !problem ? Infinity : problem === 'expired' ? Math.min(l.token.x || Infinity, l.token.u || Infinity) : l.at
+  }
+
+  // Links to a file (or its folder) that I made on any of my computers,
+  // newest first: { id, note, role, at, expiresAt, until, once, ask, locked,
+  // problem (null while it works), people (names who came with it) }.
+  links (docId) {
+    const spaceId = this.shared.accessId(docId)
+    const members = this.engine.getDoc(spaceId)?.members
+    if (!members?.exists) return []
+    const came = new Map()
+    for (const e of members.entries) if (e.type === 'add' && e.via) came.set(e.via, (came.get(e.via) || new Set()).add(e.userId))
+    return [...this.index.getMap(LINKS)].filter(([, l]) => l.space === spaceId).map(([id, l]) => ({
+      id,
+      note: l.note || '',
+      role: l.token.r,
+      at: l.at,
+      expiresAt: l.token.x || null,
+      until: l.token.u || null,
+      once: Boolean(l.token.once),
+      ask: Boolean(l.token.ask),
+      locked: Boolean(l.locked),
+      problem: members.inviteProblem(l.token),
+      people: [...(came.get(id) || [])].map((userId) => this._nameIn(docId, userId))
+    })).sort((a, b) => b.at - a.at)
+  }
+
+  // A link again, to send once more.
+  linkText (id) { return this.index.getMap(LINKS).get(String(id))?.link || null }
+
+  stopLink (docId, id) {
+    this.engine.stopInvite(this.shared.accessId(docId), String(id))
+    this._changed()
+  }
+
+  // ---- what viewers may do ------------------------------------------------------
+
+  // Whether I may take this file's contents out of it: copy, print, export.
+  // Editors always can; viewers and commenters unless the file (or a folder
+  // around it) says not.
+  mayTake (docId) {
+    const role = this.engine.access(docId)?.role
+    return !['viewer', 'commenter'].includes(role) || this.takeAllowed(docId)
+  }
+
+  takeAllowed (docId) {
+    const space = this.files.get(docId)?.space
+    const id = this.shared.isFolder(space) ? space : this.shared.accessId(docId)
+    const chain = this.engine.spaces.path(id)
+    return (chain.length ? chain : [id]).every((s) => this.engine.getDoc(s)?.members.take !== false)
+  }
+
+  setTakeAllowed (docId, allow) {
+    // (A file in My Drive gets a small space of its own to say so in.)
+    const id = this.files.get(docId)?.space === this.indexId ? this.shared.shareAlone(docId) : this._peopleOf(docId)
+    this.engine.setTake(id, allow)
+    for (const g of this.guests.list(docId)) this.engine.setTake(g.mirrorId, allow)
+    this._changed()
+  }
+
+  // ---- what's happened ------------------------------------------------------------
+
+  _nameIn (docId, userId) {
+    if (userId === this.identity.userId) return this.identity.name
+    const entry = this.files.get(docId)
+    // (Someone who's only been let in is known to the file's small space.)
+    const near = [docId, this.shared.accessId(docId)]
+    return this.engine.getDoc(docId)?.ydoc.getMap('people').get(userId)?.name || near.map((id) => this.files.get(id)?.names?.[userId] || this.engine.status(id)?.peers.find((p) => p.userId === userId)?.name).find(Boolean) || (entry?.owner?.userId === userId && entry.owner.name) || `Someone (${userId.slice(0, 8)})`
+  }
+
+  // Every change to who has a file, from its signed log, newest first:
+  // [{ at, by, what, who, role, until, link }]. Nobody can add to it, or
+  // take from it, without its owner's or a manager's signature. The times
+  // are those the signers' computers had.
+  accessLog (docId) {
+    const space = this.files.get(docId)?.space
+    const members = this.engine.getDoc(this.shared.isFolder(space) ? space : this.shared.accessId(docId))?.members
+    if (!members) return []
+    const name = (userId) => userId && this._nameIn(docId, userId)
+    const role = new Map()
+    const out = []
+    for (const e of members.entries) {
+      const base = { at: e.at, by: name(e.by), who: name(e.userId) || null, role: e.role || null }
+      if (e.type === 'create') out.push({ ...base, what: 'made', who: null })
+      else if (e.type === 'add' && !e.group) {
+        // (Added again only to be handed a new key: nothing changed.)
+        if (role.has(e.userId) && role.get(e.userId) === e.role && !('until' in e)) continue
+        out.push({ ...base, what: role.has(e.userId) ? 'role' : 'added', until: e.until || null, link: e.via ? this.index.getMap(LINKS).get(e.via)?.note || true : null })
+        role.set(e.userId, e.role)
+      } else if (e.type === 'role' && !e.group) { out.push({ ...base, what: 'role' }); role.set(e.userId, e.role) } else if (e.type === 'remove' && !e.group) { out.push({ ...base, what: 'removed' }); role.delete(e.userId) } else if (e.type === 'access') out.push({ ...base, what: 'access', until: e.until || null })
+      else if (e.type === 'owner') { out.push({ ...base, what: 'owner' }); role.set(e.userId, 'owner') } else if (e.type === 'stop-invite') out.push({ ...base, what: 'stopped-link', link: this.index.getMap(LINKS).get(e.id)?.note || true })
+      else if (e.type === 'rotate' && !e.keepInvites && members.entries[e.seq - 1]?.type !== 'remove') out.push({ ...base, what: 'new-key' })
+      else if (e.type === 'revoke-invites') out.push({ ...base, what: 'new-key' })
+      else if (e.type === 'take') out.push({ ...base, what: e.allow ? 'take-on' : 'take-off' })
+    }
+    return out.reverse()
+  }
+
+  // ---- is it really them ---------------------------------------------------------
+
+  // Names are chosen freely; the user ID is what can't be copied. Two people
+  // see the same number for each other only if each has the other's real ID
+  // (40 digits, about 132 bits), so reading it out loud settles it.
+  checkNumber (userId) {
+    if (!/^[0-9a-f]{64}$/.test(String(userId))) throw new Error('There’s nothing to compare for this person.')
+    const h = crypto.createHash('sha512').update(`commonplace/v1/check|${[this.identity.userId, userId].sort().join('|')}`).digest()
+    return Array.from({ length: 8 }, (_, i) => String(h.readUIntBE(i * 6, 6) % 100000).padStart(5, '0')).join(' ')
+  }
+
+  // The people I've checked, kept with my Drive: { userId: { name, at } }.
+  checked () { return Object.fromEntries(this.index.getMap(CHECKED)) }
+
+  setChecked (userId, name) {
+    const map = this.index.getMap(CHECKED)
+    if (name == null) map.delete(String(userId))
+    else map.set(String(userId), { name: String(name).slice(0, 40), at: Date.now() })
+    this._changed()
+  }
 }

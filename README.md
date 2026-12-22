@@ -127,6 +127,12 @@ For the last two, you choose what happens to their copy when access ends (or, fo
 
 ![The share dialog: invite link options and the people with access](docs/images/share.png)
 
+**Keeping hold of it.** The Share dialog lists every link you've made, with who came in by it, and stops any one of them without touching the others. A link can have a password, so it's no use to anyone who only finds the link. You can stop people who may only view or comment from copying, printing or exporting (commonplace holds them to it; nothing can stop a photo of the screen). **Who's had access** is a signed record of every change, which nobody can alter. And since anyone can call themselves anything, **Check it's really them** gives you both a number to compare.
+
+**For someone without commonplace.** Export → *Page to read in any browser* makes one web page of a document, spreadsheet, presentation, design, code file, picture or PDF. It opens on a computer or a phone, asks nothing of the internet, and can have a password, which encrypts it whole.
+
+**Settings → Security** shows everyone who has anything of yours, and removes someone from all of it at once. A **passphrase** locks commonplace on this computer: without it, what commonplace keeps can't be read, even with the disk in hand. (Folders you keep as real files are ordinary files, so it can't cover those.) There's no reset, so make a backup first.
+
 **Shared folders.** Make one with New → Shared folder, or share one of your folders (with its subfolders). Everyone in it gets everything inside: what you put there and what the others do. Folder editors can edit the files, commenters can comment on them, viewers can view them and answer forms. Moving a file in shares it; moving it out, or removing someone from the folder, takes away what they had only through it. Each file's owner does the granting from their own computer whenever it runs, so nobody needs to be online at the same time.
 
 ![A shared folder's share dialog, with the folder's files behind it](docs/images/shared-folder.png)

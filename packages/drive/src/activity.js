@@ -3,7 +3,6 @@
 // file. Kept on this computer only (activity.json), newest first, at most
 // MAX_ITEMS. Old comments that arrive when a file first syncs aren't news.
 
-import fs from 'node:fs'
 import path from 'node:path'
 import { EventEmitter } from 'node:events'
 import { readThreads, COMMENTS } from '@commonplace/core/threads'
@@ -18,7 +17,7 @@ export class Activity extends EventEmitter {
     this.drive = drive
     this.file = path.join(drive.dataDir, 'activity.json')
     let saved = {}
-    try { saved = JSON.parse(fs.readFileSync(this.file, 'utf8')) } catch {}
+    try { saved = JSON.parse(drive.store.readBeside(this.file).toString('utf8')) } catch {}
     this.items = Array.isArray(saved.items) ? saved.items.slice(0, MAX_ITEMS) : []
     this.known = new Map() // docId -> Set(message id) already seen
     this.watching = new Map() // docId -> stop()
@@ -117,7 +116,7 @@ export class Activity extends EventEmitter {
   }
 
   _save () {
-    try { fs.writeFileSync(this.file, JSON.stringify({ items: this.items })) } catch {}
+    try { this.drive.store.writeBeside(this.file, JSON.stringify({ items: this.items })) } catch {}
   }
 
   destroy () {

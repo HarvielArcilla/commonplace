@@ -90,6 +90,7 @@
       <h2>Join with an invite</h2>
       <p>Paste the invite link someone sent you. The file fills in when someone who has it is online.</p>
       <textarea id="join-input" rows="3" placeholder="commonplace://join/cp2.…" required></textarea>
+      <label class="field" id="join-password-field" hidden>This link has a password<input id="join-password" autocomplete="off" spellcheck="false"></label>
       <p class="error" id="join-error" role="alert"></p>
       <div class="dialog-actions">
         <button type="button" class="btn btn-quiet" value="cancel" data-close>Cancel</button>
@@ -104,6 +105,7 @@
         <p class="settings-title">Settings</p>
         <button type="button" data-page="profile">Name and color</button>
         <button type="button" data-page="computers">Your computers</button>
+        <button type="button" data-page="security">Security</button>
         <button type="button" data-page="recovery">Recovery</button>
         <button type="button" data-page="relays">Always-on relay</button>
         <button type="button" data-page="servers">Servers and team drives</button>
@@ -136,6 +138,13 @@
           <button type="button" class="btn" id="link-out">Link another computer…</button>
           <button type="button" class="btn btn-quiet" id="move-out">Move to another computer…</button>
         </div>
+      </section>
+      <section id="profile-security" class="settings-page" data-page="security" hidden>
+        <h2>Security</h2>
+        <h4 class="settings-sub">Passphrase</h4>
+        <div id="security-lock"></div>
+        <h4 class="settings-sub">Who has access to your files</h4>
+        <ul class="people" id="security-people" aria-label="Who has access to your files"></ul>
       </section>
       <section id="profile-recovery" class="settings-page" data-page="recovery" hidden>
         <h2>Recovery</h2>
