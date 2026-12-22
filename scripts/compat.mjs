@@ -22,7 +22,8 @@ const tags = process.argv.slice(2).length
 if (!tags.length) { console.log('No earlier release to compare with.'); process.exit(0) }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-async function until (fn, what, ms = 90000) {
+const TRIES = 6
+async function until (fn, what, ms = 30000) {
   const end = Date.now() + ms
   while (Date.now() < end) { if (await fn()) return; await sleep(250) }
   throw new Error(`timed out waiting for ${what}`)
@@ -80,8 +81,10 @@ for (const tag of supported) {
   try {
     console.log(`Installing ${tag}…`)
     execFileSync('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: old, stdio: 'ignore' })
-    // A real mismatch fails every time; a slow first connection on a busy
-    // CI machine doesn't. So: one more try with two fresh computers.
+    // A real mismatch fails every time. A slow first connection doesn't, nor
+    // does v0.4.0's own fault: two computers dialing each other at once could
+    // leave it on a dead line (fixed since, core/silent.js). So: a few tries,
+    // each with two fresh computers.
     for (let attempt = 1; ; attempt++) {
       const now = peer(here, 'this-build', bootstrap)
       const then = peer(old, tag, bootstrap)
@@ -93,7 +96,7 @@ for (const tag of supported) {
         break
       } catch (err) {
         for (const p of [now, then]) console.log(`  ${p.name}: ${JSON.stringify((await p.call('status', { docId: p.docId }).catch((e) => ({ status: e.message }))).status)}`)
-        if (attempt >= 2 || !/timed out/.test(err.message)) throw err
+        if (attempt >= TRIES || !/timed out/.test(err.message)) throw err
         console.log(`… ${tag}: ${err.message}; trying again with fresh computers`)
       } finally {
         await Promise.allSettled([now.call('stop'), then.call('stop')])
