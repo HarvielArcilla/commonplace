@@ -148,8 +148,13 @@ peer to peer, with no commonplace cloud.
    .glb, .gltf, .fbx, .dae, .usdz) turn and zoom; maps (.gpx, .kml, .kmz,
    .geojson, .topojson) are drawn here with distance and climb, and nothing
    is fetched; .zip, .tar and .tar.gz open like folders.
-   (.cbr stays out: unrar's license isn't free. CAD files, .step and
-   .iges, need a much larger reader, so they wait.)*
+   CAD: solids (.step, .iges, .brep) as 3D models, .dxf drawings on paper.
+   Photoshop (.psd, .psb), Illustrator (.ai, by the PDF inside it), Sketch,
+   Procreate and Krita by the picture they keep; HEIC on every system;
+   .tar.bz2 and .tar.xz. Office from before 2007: .xls with its values,
+   .ppt and .doc as their words, slide by slide and paragraph by paragraph.
+   (.cbr, .rar and .7z stay out: the readers there are carry unrar's
+   license, which isn't free. .dwg too: its only free reader is GPL.)*
 8. **Text drawn beside its source**: in commonCode, a file written to be
    drawn opens side by side with what it looks like (or as the page, or
    as text), redrawn as you type: Graphviz (.dot, .gv), Mermaid (every
@@ -170,17 +175,17 @@ locked in.
 
 | App | Formats |
 |---|---|
-| commonDocs | .docx (and .dotx, .docm), .odt (and .ott), .rtf in, .md, PDF |
-| commonSheets | .xlsx, .ods, .csv |
-| commonSlides | .pptx, .odp, PDF |
+| commonDocs | .doc (its words), .docx (and .dotx, .docm), .odt (and .ott), .rtf in, .md, PDF |
+| commonSheets | .xls (its values), .xlsx, .ods, .csv |
+| commonSlides | .ppt (its words), .pptx, .odp, PDF |
 | commonCalendar | .ics |
 | commonCode | any text file; highlighting by language, see [LANGUAGES.md](LANGUAGES.md); .html shown as the page, sealed off (no internet, nothing outside its folder), its code a click away |
 | commonBoard | .svg, .png; diagrams .drawio (and .drawio.svg / .drawio.png), Mermaid in |
 | commonWiki | a folder of Markdown pages with `[[links]]` and YAML front matter (the way Obsidian keeps one), databases as .csv |
 | commonBooks | .epub, .mobi, .azw3, .fb2; highlights as W3C Web Annotations or Markdown |
 | PDFs | annotations as standard PDF annotations |
-| commonPhotos | .jpg, .png, .webp; .heic (on a Mac) and camera RAW shown |
-| Shown here | 3D models, maps and GPS tracks, .zip and .tar, databases, notebooks, comics, fonts |
+| commonPhotos | .jpg, .png, .webp; .heic, .psd, .ai and camera RAW shown |
+| Shown here | 3D models, CAD (.step, .iges, .dxf), maps and GPS tracks, .zip and .tar (.gz, .bz2, .xz), databases, notebooks, comics, fonts |
 | commonDesign | .svg, .png, PDF |
 | commonMail | .eml, .emlx, .mbox and Outlook .msg, .pst and .ost read |
 

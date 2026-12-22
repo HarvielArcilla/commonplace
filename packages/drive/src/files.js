@@ -34,9 +34,10 @@ const HOUR = 3600e3
 // Kinds of file that can run code when opened.
 const RISKY = new Set('exe msi msp com scr pif bat cmd ps1 psm1 vbs vbe js jse wsf wsh hta cpl msc jar app command sh bash zsh csh ksh fish pkg mpkg dmg apk ipa deb rpm run bin reg lnk url iso img dll so dylib sys drv py pyw rb pl php scpt workflow appimage xpi crx desktop terminal inf cab vb ws application appx appxbundle msix msixbundle mht mhtml svg docm dotm xlsm xltm xlam pptm potm ppam'.split(' '))
 const KINDS = {
-  image: 'png jpg jpeg gif webp bmp heic avif tif tiff ico',
+  image: 'png jpg jpeg gif webp bmp heic heif avif tif tiff ico psd psb ai sketch procreate kra ora',
   raw: 'cr2 cr3 crw nef nrw arw srf sr2 dng raf rw2 orf pef srw 3fr erf kdc mrw iiq',
-  model: 'stl obj ply 3mf glb gltf fbx dae usdz step stp iges igs blend',
+  model: 'stl obj ply 3mf glb gltf fbx dae usdz step stp iges igs brep blend',
+  drawing: 'dxf dwg',
   map: 'gpx kml kmz geojson topojson',
   video: 'mp4 m4v mov webm mkv avi',
   audio: 'mp3 m4a wav ogg oga flac aac opus',
@@ -50,10 +51,10 @@ const KINDS = {
   font: 'ttf otf woff woff2',
   comic: 'cbz cbr',
   text: 'txt md csv tsv json log xml yaml yml ini toml srt vtt ass ssa',
-  archive: 'zip tar gz tgz bz2 xz 7z rar',
-  document: 'doc docx odt ott fodt rtf pages',
-  spreadsheet: 'xls xlsx ods ots fods numbers',
-  presentation: 'ppt pptx odp otp fodp key'
+  archive: 'zip tar gz tgz bz2 tbz tbz2 xz txz 7z rar',
+  document: 'doc dot docx odt ott fodt rtf pages',
+  spreadsheet: 'xls xlt xlsx ods ots fods numbers',
+  presentation: 'ppt pps pot pptx odp otp fodp key'
 }
 const KIND_OF = new Map(Object.entries(KINDS).flatMap(([k, list]) => list.split(' ').map((e) => [e, k])))
 

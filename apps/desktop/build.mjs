@@ -42,11 +42,20 @@ await build({
   logLevel: 'warning'
 })
 
+// (The serif's license travels with it.)
+fs.copyFileSync('renderer/fonts/SourceSerif4-LICENSE.md', 'renderer/dist/fonts/SourceSerif4-LICENSE.md')
+
+// The CAD reader (OpenCascade, LGPL) stays as its own files, unchanged,
+// with its licenses beside it.
+fs.mkdirSync('renderer/dist/cad', { recursive: true })
+for (const f of fs.readdirSync('../../node_modules/occt-import-js/dist')) if (!/worker/.test(f)) fs.copyFileSync(`../../node_modules/occt-import-js/dist/${f}`, `renderer/dist/cad/${f}`)
+fs.copyFileSync('renderer/cad-worker.js', 'renderer/dist/cad/worker.js')
+
 // The background process. What stays outside: Electron itself, native
 // code (networking, crypto), and libraries that load their own files at
-// run time (sql.js's WebAssembly, the Outlook reader). These are the
+// run time (sql.js's WebAssembly, the Outlook reader, the HEIC reader). These are the
 // package's only "dependencies"; everything else is built in.
-export const RUNTIME = ['electron', 'hyperswarm', 'hyperdht', 'sodium-native', 'sodium-universal', 'udx-native', 'sql.js', '@kenjiuno/msgreader']
+export const RUNTIME = ['electron', 'hyperswarm', 'hyperdht', 'sodium-native', 'sodium-universal', 'udx-native', 'sql.js', '@kenjiuno/msgreader', 'libheif-js']
 
 await build({
   entryPoints: ['src/main.js'],

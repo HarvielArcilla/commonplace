@@ -22,7 +22,7 @@ import { Drive, sendDrive, receiveDrive, newMoveCode, Backups, readBackupFile, r
 import { docsApps } from '@commonplace/docs'
 import { sheetsApp } from '@commonplace/sheets'
 import { exportXlsx, importXlsx, exportCsv, importCsv } from '@commonplace/sheets/convert'
-import { exportOds, importOds } from '@commonplace/sheets/ods'
+import { exportOds, importOds, fillSheets } from '@commonplace/sheets/ods'
 import { slidesApp } from '@commonplace/slides'
 import { exportPptx } from '@commonplace/slides/convert'
 import { exportOdp } from '@commonplace/slides/odp-export'
@@ -45,6 +45,9 @@ import { codeApp, readSource, looksLikeText, decodeText, MAX_CODE_BYTES } from '
 import { FILE_SCHEME_DEF, serveFiles, viewerFor, fileUrl, VIEWABLE } from './file-stream.js'
 import { PAGE_SCHEME_DEF, servePages, isPage, PAGE_SCHEME } from './page-scheme.js'
 import { LocalDocs, LOCAL_SCHEME_DEF, serveLocal } from './local-docs.js'
+import { writeDeck } from '@commonplace/slides/deck-write'
+import { readXls, readPpt, readDoc } from '@commonplace/formats/old-office'
+import { readDxf } from '@commonplace/formats/drawing'
 import { listArchive, readEntry } from '@commonplace/formats/archive'
 import { readPlaces } from '@commonplace/formats/geo'
 import { parseSubtitles, subtitlesFor } from '@commonplace/formats/subtitles'
@@ -300,7 +303,7 @@ function keychainKey (dir) {
 // warningText }), or null if it isn't a kind that can be edited.
 // (Templates and files with macros are read as the plain kind: macros are
 // left behind, never run.)
-const SAME_AS = { '.dotx': '.docx', '.docm': '.docx', '.dotm': '.docx', '.xltx': '.xlsx', '.xlsm': '.xlsx', '.xltm': '.xlsx', '.potx': '.pptx', '.pptm': '.pptx', '.potm': '.pptx', '.ott': '.odt', '.ots': '.ods', '.otp': '.odp' }
+const SAME_AS = { '.dotx': '.docx', '.docm': '.docx', '.dotm': '.docx', '.xltx': '.xlsx', '.xlsm': '.xlsx', '.xltm': '.xlsx', '.potx': '.pptx', '.pptm': '.pptx', '.potm': '.pptx', '.ott': '.odt', '.ots': '.ods', '.otp': '.odp', '.vsdm': '.vsdx', '.vstx': '.vsdx', '.vstm': '.vsdx', '.dot': '.doc', '.xlt': '.xls', '.pot': '.ppt', '.pps': '.ppt' }
 async function importBytes (bytes, name, folderId) {
   const ext = SAME_AS[path.extname(name).toLowerCase()] || path.extname(name).toLowerCase()
   const title = path.basename(name, path.extname(name))
@@ -317,7 +320,7 @@ async function importBytes (bytes, name, folderId) {
     try { data = JSON.parse(bytes.toString('utf8')) } catch {}
     if (isTrelloJson(data)) return made('tasks', (ydoc) => { const { added } = importTrelloJson(ydoc, data); return { content: null, warnings: 0, note: `${added} card${added === 1 ? '' : 's'} from Trello` } })
   }
-  if (ext === '.rtf') {
+  if (ext === '.rtf' || (ext === '.doc' && bytes.toString('latin1', 0, 5) === '{\\rtf')) {
     const { html, warnings } = importRtf(bytes)
     return made('paged', (ydoc) => {
       ydoc.transact(() => ydoc.getMap('page').set('setup', DEFAULT_PAGE), 'local')
@@ -328,6 +331,43 @@ async function importBytes (bytes, name, folderId) {
     return made('sheet', async (ydoc) => {
       const { warnings } = ext === '.xlsx' ? await importXlsx(ydoc, bytes) : ext === '.ods' ? await importOds(ydoc, bytes) : importCsv(ydoc, bytes.toString('utf8'), { name: title.slice(0, 80) })
       return { content: null, warnings }
+    })
+  }
+  // Office files from before 2007: their words and numbers, not their looks.
+  if (ext === '.xls') {
+    const { sheets, formulas, cut } = readXls(bytes)
+    return made('sheet', (ydoc) => {
+      fillSheets(ydoc, sheets)
+      return { content: null, warnings: formulas + (cut ? 1 : 0), warningText: [formulas ? `${formulas} formula${formulas === 1 ? '' : 's'} came over as ${formulas === 1 ? 'its answer' : 'their answers'}.` : '', cut ? 'It was too big to bring over all of it.' : ''].filter(Boolean).join(' ') }
+    })
+  }
+  if (ext === '.ppt') {
+    const { slides } = readPpt(bytes)
+    return made('slides', (ydoc) => {
+      const run = (text, size, bold) => [{ text, size, bold }]
+      writeDeck(ydoc, {
+        font: 'Arial, Helvetica, sans-serif',
+        fg: '#1f2430',
+        slides: slides.map((s) => {
+          // (Smaller when there's more to fit.)
+          const size = s.body.length > 14 ? 14 : s.body.length > 8 ? 18 : 24
+          return {
+            bg: '#ffffff',
+            elements: [
+              s.title ? { type: 'text', role: 'title', x: 60, y: 36, w: 840, h: 84, size: 36, valign: 'middle', paragraphs: [{ bullet: null, align: 'left', runs: run(s.title, 36, true) }] } : null,
+              s.body.length ? { type: 'text', role: 'body', x: 60, y: s.title ? 136 : 48, w: 840, h: s.title ? 360 : 444, size, valign: 'top', paragraphs: s.body.map((t) => ({ bullet: s.body.length > 1 ? 'bullet' : null, align: 'left', runs: run(t, size, false) })) } : null
+            ].filter(Boolean)
+          }
+        })
+      })
+      return { content: null, warnings: 1, note: `${slides.length} slide${slides.length === 1 ? '' : 's'}`, warningText: 'An old .ppt comes over as its words, slide by slide. For its pictures and layout, save it as .pptx first.' }
+    })
+  }
+  if (ext === '.doc' && bytes.readUInt32BE(0) === 0xd0cf11e0) { // (some .doc files are really RTF or text)
+    const html = await readDoc(bytes)
+    return made('paged', (ydoc) => {
+      ydoc.transact(() => ydoc.getMap('page').set('setup', DEFAULT_PAGE), 'local')
+      return { content: { type: 'html', value: html }, warnings: 1, warningText: 'An old .doc comes over as its words and tables. For its pictures and styles, save it as .docx first.' }
     })
   }
   if (ext === '.pptx' || ext === '.odp') {
@@ -664,12 +704,13 @@ function registerIpc () {
     return true
   })
   // Files shown by viewers.js, an upload ({ docId }) or a file here ({ rootId, rel }).
+  const ARCHIVE_AS = { tgz: 'tar', tbz2: 'tar', tbz: 'tar', txz: 'tar' }
   // (src.entry: a file inside that archive.)
   const viewSource = async (src) => {
     const s = fileSource(src)
     if (src?.entry == null) return s
     const entry = String(src.entry)
-    return { bytes: await readEntry(s.bytes, s.ext, entry, MAX_VIEW_BYTES), ext: fileKind(entry).ext }
+    return { bytes: await readEntry(s.bytes, ARCHIVE_AS[s.ext] || s.ext, entry, MAX_VIEW_BYTES), ext: fileKind(entry).ext }
   }
   const fileSource = (src) => {
     if (src?.docId) {
@@ -690,9 +731,13 @@ function registerIpc () {
 
   // A 3D model's bytes, for the window to draw.
   ipcMain.handle('view:model', async (_e, src) => (await viewSource(src)).bytes)
+  // CAD: a drawing's lines, and the reader for solid models (its own file,
+  // which the window runs in a worker).
+  ipcMain.handle('view:drawing', async (_e, src) => readDxf(decodeText((await viewSource(src)).bytes)))
+  ipcMain.handle('view:cadReader', () => fs.readFile(path.join(here, '../renderer/dist/cad/occt-import-js.wasm')))
   ipcMain.handle('view:map', async (_e, src) => { const s = await viewSource(src); return readPlaces(s.bytes, s.ext) })
   // Inside an archive: what's there, one file of it, and a copy of one.
-  ipcMain.handle('view:archive', (_e, src) => { const s = fileSource(src); return listArchive(s.bytes, s.ext === 'tgz' ? 'tar' : s.ext, s.name) })
+  ipcMain.handle('view:archive', (_e, src) => { const s = fileSource(src); return listArchive(s.bytes, ARCHIVE_AS[s.ext] || s.ext, s.name) })
   ipcMain.handle('view:entry', async (_e, src) => {
     const name = path.posix.basename(String(src?.entry))
     const { ext, risky } = fileKind(name)

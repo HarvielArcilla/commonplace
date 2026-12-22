@@ -10,17 +10,61 @@ import { cp } from './state.js'
 
 const MAX_EDGE_TRIANGLES = 200000 // (more than this and finding edges takes too long)
 
+// Pictures on a model, once they've loaded; any kept in files of their own
+// aren't here, and are taken off (they'd show as black). -> how many.
+async function settle (object) {
+  const maps = []
+  object.traverse((o) => { if (o.isMesh) for (const m of [o.material].flat()) if (m) for (const [k, t] of Object.entries(m)) if (t?.isTexture) maps.push([m, k, t]) })
+  const here = (t) => t.isDataTexture || t.isCompressedTexture || t.image?.width || t.image?.data
+  for (let n = 0; n < 40 && maps.some(([, , t]) => !here(t)); n++) await new Promise((resolve) => setTimeout(resolve, 50))
+  const lost = maps.filter(([, , t]) => !here(t))
+  for (const [m, k] of lost) { m[k] = null; if (k === 'map') m.color?.set('#ffffff'); m.needsUpdate = true }
+  return lost.length
+}
+
 // Each kind, read. (Up is z in files made for printing, y in the others.)
 const LOADERS = {
   stl: async (b) => mesh((await import('three/examples/jsm/loaders/STLLoader.js')).STLLoader, b, true),
-  ply: async (b) => mesh((await import('three/examples/jsm/loaders/PLYLoader.js')).PLYLoader, b, true),
+  ply: async (b) => mesh((await import('three/examples/jsm/loaders/PLYLoader.js')).PLYLoader, b, false),
   obj: async (b) => ({ object: new (await import('three/examples/jsm/loaders/OBJLoader.js')).OBJLoader().parse(new TextDecoder().decode(b)) }),
   '3mf': async (b) => ({ object: new (await import('three/examples/jsm/loaders/3MFLoader.js')).ThreeMFLoader().parse(b), zUp: true, unit: 'mm' }),
   fbx: async (b) => ({ object: new (await import('three/examples/jsm/loaders/FBXLoader.js')).FBXLoader().parse(b, '') }),
   dae: async (b) => ({ object: new (await import('three/examples/jsm/loaders/ColladaLoader.js')).ColladaLoader().parse(new TextDecoder().decode(b), '').scene }),
   usdz: async (b) => ({ object: new (await import('three/examples/jsm/loaders/USDLoader.js')).USDLoader().parse(b) }),
   glb: gltf,
-  gltf
+  gltf,
+  step: (b) => cad(b, 'ReadStepFile'),
+  stp: (b) => cad(b, 'ReadStepFile'),
+  iges: (b) => cad(b, 'ReadIgesFile'),
+  igs: (b) => cad(b, 'ReadIgesFile'),
+  brep: (b) => cad(b, 'ReadBrepFile')
+}
+
+// CAD solids (STEP, IGES, BREP), made into triangles by OpenCascade in a
+// worker, so a big one doesn't hold the window up.
+async function cad (bytes, read) {
+  const reader = await cp.cadReader()
+  const worker = new Worker('dist/cad/worker.js')
+  try {
+    const got = await new Promise((resolve, reject) => {
+      worker.onmessage = (e) => resolve(e.data)
+      worker.onerror = () => reject(new Error('This model couldn’t be read. It may be damaged.'))
+      worker.postMessage({ reader, bytes: new Uint8Array(bytes), read })
+    })
+    if (!got.success || !got.meshes.length) throw new Error('This model couldn’t be read. It may be damaged.')
+    const object = new THREE.Group()
+    for (const m of got.meshes) {
+      const g = new THREE.BufferGeometry()
+      g.setAttribute('position', new THREE.BufferAttribute(m.position, 3))
+      if (m.normal) g.setAttribute('normal', new THREE.BufferAttribute(m.normal, 3))
+      g.setIndex(new THREE.BufferAttribute(m.index, 1))
+      if (!m.normal) g.computeVertexNormals()
+      const material = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.7 })
+      if (m.color) material.color.setRGB(...m.color, THREE.SRGBColorSpace)
+      object.add(new THREE.Mesh(g, material))
+    }
+    return { object, zUp: true, unit: 'mm', inked: true }
+  } finally { worker.terminate() }
 }
 
 async function gltf (b) {
@@ -42,16 +86,18 @@ function mesh (Loader, bytes, zUp) {
   return { object: new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: colored })), zUp }
 }
 
-export async function model (box, source, name, done) {
+export async function model (box, source, name, done, { cover = false } = {}) {
   const raw = await cp.viewModel(source)
   const bytes = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)
   const ext = name.split('.').pop().toLowerCase()
   let got
   try { got = await LOADERS[ext](bytes) } catch (err) { throw /[’.]$/.test(err.message) ? err : new Error('This model couldn’t be read. It may be damaged.') }
   const { object, unit } = got
-  // (Plain: nothing in the file says a color, so it's all untouched white.)
+  const lost = await settle(object)
+  // (Plain: nothing in the file says a color, so it's all untouched white,
+  // or for CAD all black.)
   let plain = true
-  object.traverse((o) => { if (o.isPoints || (o.isMesh && (o.geometry.attributes.color || [o.material].flat().some((m) => m?.map || m?.vertexColors || (m?.color && m.color.getHex() !== 0xffffff))))) plain = false })
+  object.traverse((o) => { if (o.isPoints || (o.isMesh && (o.geometry.attributes.color || [o.material].flat().some((m) => m?.map || m?.vertexColors || (m?.color && m.color.getHex() !== 0xffffff && !(got.inked && m.color.getHex() === 0)))))) plain = false })
   if (got.zUp) object.rotation.x = -Math.PI / 2
   const holder = new THREE.Group()
   holder.add(object)
@@ -70,7 +116,7 @@ export async function model (box, source, name, done) {
     triangles += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3
     for (const m of [o.material].flat()) if (m && plain) { m.color?.set('#d9d2c5'); if ('roughness' in m) m.roughness = 0.85; m.side = THREE.DoubleSide }
   })
-  if (plain && triangles < MAX_EDGE_TRIANGLES) {
+  if ((plain || got.inked) && triangles < MAX_EDGE_TRIANGLES) {
     const meshes = []
     object.traverse((o) => { if (o.isMesh) meshes.push(o) })
     for (const m of meshes) {
@@ -132,6 +178,7 @@ export async function model (box, source, name, done) {
     el('footer', { class: 'view-caption' },
       el('span', {}, `${dims.map(n).join(' × ')}${unit ? ` ${unit}` : ''}`),
       triangles ? el('span', {}, `${Math.round(triangles).toLocaleString()} triangles`) : null,
+      lost ? el('span', {}, 'Its pictures are in files of their own, so they aren’t shown') : null,
       el('span', { class: 'view-caption-gap' }),
       el('button', { type: 'button', class: 'btn btn-quiet', onclick: home }, 'Reset the view'))))
 
@@ -160,4 +207,7 @@ export async function model (box, source, name, done) {
     renderer.dispose()
     renderer.forceContextLoss()
   })
+  if (cover) stage.nextSibling.remove()
+  // (A picture of it as it stands, for a cover.)
+  return { still () { fit(); renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png') } }
 }

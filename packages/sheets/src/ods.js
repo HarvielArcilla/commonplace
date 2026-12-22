@@ -92,11 +92,18 @@ export async function importOds (ydoc, bytes) {
     }
     sheets.push({ name: attr(t, 'table:name') || `Sheet ${sheets.length + 1}`, cells, widths })
   }
+  fillSheets(ydoc, sheets)
+  return { warnings }
+}
+
+// Writes sheets read from a file into the spreadsheet, in place of what's
+// there: [{ name, cells: [{ r, c, input, style }], widths: [px] }].
+export function fillSheets (ydoc, sheets) {
   ydoc.transact(() => {
     clearSheets(ydoc)
     const made = sheets.map((s) => {
-      const rows = Math.max(100, ...s.cells.map((x) => x.r + 20))
-      const cols = Math.max(26, ...s.cells.map((x) => x.c + 4))
+      const rows = s.cells.reduce((m, x) => Math.max(m, x.r + 20), 100)
+      const cols = s.cells.reduce((m, x) => Math.max(m, x.c + 4), 26)
       return { s, id: addSheet(ydoc, { name: s.name, rows, cols }) }
     })
     if (!made.length) addSheet(ydoc, { name: 'Sheet 1' })
@@ -110,7 +117,6 @@ export async function importOds (ydoc, bytes) {
       }
     }
   })
-  return { warnings }
 }
 
 function * rowsOf (table) {

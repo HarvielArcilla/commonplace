@@ -1,9 +1,11 @@
-// What's in a .zip, .tar or .tar.gz, and one file out of it, without
+// What's in a .zip or .tar (plain, .gz, .bz2 or .xz), and one file out of it, without
 // unpacking the rest. Nothing is written to disk here, and every read is
 // capped by what actually comes out, not by the size the archive claims.
 
 import zlib from 'node:zlib'
 import JSZip from 'jszip'
+import Bunzip from 'seek-bzip'
+import xz from 'xz-decompress'
 
 export const MAX_ENTRIES = 20000
 const MAX_TAR = 1024 * 1024 * 1024
@@ -18,11 +20,34 @@ async function openZip (bytes) {
 const tidy = (p) => String(p).replace(/\\/g, '/').split('/').filter((x) => x && x !== '.' && x !== '..').join('/')
 const junk = (p) => /(^|\/)(__MACOSX|\.DS_Store)(\/|$)/.test(p)
 
-function untar (bytes) {
-  let b = bytes
+// What's inside a compressed file (.gz, .bz2, .xz), or the bytes as they are.
+async function unpacked (bytes) {
+  const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const big = () => new Error('This archive is too big to look inside here.')
+  const bad = () => new Error('This archive couldn’t be read. It may be damaged.')
   if (b[0] === 0x1f && b[1] === 0x8b) {
-    try { b = zlib.gunzipSync(b, { maxOutputLength: MAX_TAR }) } catch (err) { throw new Error(err.code === 'ERR_BUFFER_TOO_LARGE' ? 'This archive is too big to look inside here.' : 'This archive couldn’t be read. It may be damaged.') }
+    try { return zlib.gunzipSync(b, { maxOutputLength: MAX_TAR }) } catch (err) { throw err.code === 'ERR_BUFFER_TOO_LARGE' ? big() : bad() }
   }
+  const chunks = []
+  let size = 0
+  const take = (c) => { size += c.length; if (size > MAX_TAR) throw big(); chunks.push(Buffer.from(c)) }
+  if (b.toString('latin1', 0, 3) === 'BZh') {
+    // (It comes a byte at a time.)
+    let block = Buffer.alloc(1 << 20)
+    let n = 0
+    try { Bunzip.decode(b, { writeByte (x) { block[n++] = x; if (n === block.length) { take(block); n = 0 } } }) } catch (err) { throw size > MAX_TAR ? err : bad() }
+    block = block.subarray(0, n)
+    take(block)
+    return Buffer.concat(chunks)
+  }
+  if (b[0] === 0xfd && b.toString('latin1', 1, 5) === '7zXZ') {
+    try { for await (const c of new xz.XzReadableStream(new Blob([b]).stream())) take(c) } catch (err) { throw size > MAX_TAR ? err : bad() }
+    return Buffer.concat(chunks)
+  }
+  return b
+}
+
+function untar (b) {
   const str = (o, n) => b.toString('utf8', o, o + n).replace(/\0[\s\S]*$/, '')
   const out = []
   let long = null
@@ -43,8 +68,8 @@ function untar (bytes) {
   return { b, entries: out }
 }
 
-// The one file inside a plain .gz ("notes.txt.gz" -> "notes.txt").
-const gzName = (name) => String(name).replace(/^.*[/\\]/, '').replace(/\.gz$/i, '') || 'file'
+// The one file inside a plain .gz, .bz2 or .xz ("notes.txt.gz" -> "notes.txt").
+const innerName = (name) => String(name).replace(/^.*[/\\]/, '').replace(/\.(gz|bz2|xz)$/i, '') || 'file'
 const isTar = (b) => b.length > 512 && b.toString('latin1', 257, 262) === 'ustar'
 
 // -> [{ path, size, mtime }] (files only; folders are in the paths)
@@ -54,17 +79,11 @@ export async function listArchive (bytes, ext, name = '') {
     return Object.values(zip.files).filter((f) => !f.dir && !junk(f.name)).slice(0, MAX_ENTRIES)
       .map((f) => ({ path: tidy(f.name), size: f._data?.uncompressedSize ?? null, mtime: f.date?.getTime() || null }))
   }
-  if (ext === 'gz') {
-    const { b } = untarOrGz(bytes)
-    if (!isTar(b)) return [{ path: gzName(name), size: b.length, mtime: null }]
-  }
-  const tar = untar(bytes)
+  const b = await unpacked(bytes)
+  if (ext !== 'tar' && !isTar(b)) return [{ path: innerName(name), size: b.length, mtime: null }]
+  const tar = untar(b)
   if (!tar) throw new Error('This archive couldn’t be read. It may be damaged.')
   return tar.entries.filter((e) => e.file && !junk(e.path)).map(({ path, size, mtime }) => ({ path, size, mtime: mtime || null }))
-}
-
-function untarOrGz (bytes) {
-  try { return { b: zlib.gunzipSync(bytes, { maxOutputLength: MAX_TAR }) } } catch { throw new Error('This archive couldn’t be read. It may be damaged, or too big to look inside here.') }
 }
 
 // One file's bytes, up to `max`.
@@ -83,11 +102,9 @@ export async function readEntry (bytes, ext, path, max) {
       s.on('error', () => reject(new Error('That file couldn’t be read. The archive may be damaged.')))
     })
   }
-  if (ext === 'gz') {
-    const { b } = untarOrGz(bytes)
-    if (!isTar(b)) { if (b.length > max) throw tooBig(); return b }
-  }
-  const tar = untar(bytes)
+  const b = await unpacked(bytes)
+  if (ext !== 'tar' && !isTar(b)) { if (b.length > max) throw tooBig(); return b }
+  const tar = untar(b)
   const e = tar?.entries.find((x) => x.file && x.path === path)
   if (!e) throw new Error('That file isn’t in the archive.')
   if (e.size > max) throw tooBig()

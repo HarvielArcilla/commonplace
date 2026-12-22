@@ -9,6 +9,7 @@
     "./editor": "./src/editor.js",
     "./pptx-import": "./src/pptx-import.js",
     "./odp-import": "./src/odp-import.js",
+    "./deck-write": "./src/deck-write.js",
     "./odp-export": "./src/odp-export.js"
   },
   "dependencies": {

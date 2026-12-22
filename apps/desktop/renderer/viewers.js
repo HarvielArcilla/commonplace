@@ -2,7 +2,8 @@
 // viewers.js): databases and Parquet files as tables, TIFF and HEIC
 // pictures, notebooks (cells and saved outputs; nothing runs), comics,
 // the preview inside Apple's Pages, Numbers and Keynote files, fonts, 3D
-// models (model-view.js), maps (map-view.js), and what's in an archive.
+// models (model-view.js), CAD drawings
+// (drawing-view.js), maps (map-view.js), and what's in an archive.
 // source: { docId } for an upload, { rootId, rel } for a file on this
 // computer. Read-only.
 
@@ -17,7 +18,7 @@ const failed = (box, err) => box.replaceChildren(el('div', { class: 'empty' }, e
 // Fills box with the viewer for `view`; returns { destroy }.
 export function mountViewer (box, view, source, name) {
   box.replaceChildren(el('p', { class: 'file-note view-wait' }, 'Opening…'))
-  const go = { table: tables, picture, notebook, comic, apple, font, archive, model: async (...a) => (await import('./model-view.js')).model(...a), map: async (...a) => (await import('./map-view.js')).map(...a) }[view]
+  const go = { table: tables, picture, notebook, comic, apple, font, archive, drawing: async (...a) => (await import('./drawing-view.js')).drawing(...a), model: async (...a) => (await import('./model-view.js')).model(...a), map: async (...a) => (await import('./map-view.js')).map(...a) }[view]
   if (!go) { failed(box, new Error('There’s no viewer for this kind of file.')); return { destroy () {} } }
   const done = []
   Promise.resolve(go(box, source, name, done)).catch((err) => failed(box, err))
@@ -195,8 +196,13 @@ async function comic (box, source) {
 
 // ---- Apple's files ----------------------------------------------------------------
 
-async function apple (box, source) {
+async function apple (box, source, name) {
   const { src } = await cp.viewApple(source)
+  const maker = { sketch: 'Sketch', procreate: 'Procreate', kra: 'Krita', ora: 'a drawing app' }[name.split('.').pop().toLowerCase()]
+  if (maker) {
+    box.replaceChildren(el('div', { class: 'file-stage-media apple' }, src ? el('img', { src, alt: name }) : null, el('p', { class: 'file-note' }, src ? `Made in ${maker}: this is the picture it keeps inside.` : `Made in ${maker}, and it keeps no picture of itself to show.`)))
+    return
+  }
   box.replaceChildren(el('div', { class: 'file-stage-media apple' },
     src ? el('img', { src, alt: 'Its first page' }) : null,
     el('p', { class: 'file-note' }, src

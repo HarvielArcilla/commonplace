@@ -2,6 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import zlib from 'node:zlib'
 import JSZip from 'jszip'
+import CFB from 'cfb'
+import { readXls } from '@commonplace/formats/old-office'
+import { readDxf } from '@commonplace/formats/drawing'
 import { rawPreview } from '@commonplace/formats/raw'
 import { readPlaces } from '@commonplace/formats/geo'
 import { listArchive, readEntry } from '@commonplace/formats/archive'
@@ -68,6 +71,13 @@ test('Archives: what’s in them, and one file out', async () => {
   }
   const gz = zlib.gzipSync(Buffer.from('hello'))
   assert.deepEqual((await listArchive(gz, 'gz', 'notes.txt.gz')).map((f) => [f.path, f.size]), [['notes.txt', 5]])
+  // The same, as .bz2 and .xz.
+  for (const [b64, ext] of [['QlpoOTFBWSZTWRkxZT0AAACBAAJEoAAhmmgzTQczi7kinChIDJiynoA=', 'bz2'], ['/Td6WFoAAATm1rRGAgAhARYAAAB0L+WjAQAEaGVsbG8AAAAAsTe52+XaHpsAAR0FuC2Arx+2830BAAAAAARZWg==', 'xz']]) {
+    const bytes = Buffer.from(b64, 'base64')
+    assert.deepEqual((await listArchive(bytes, ext, `notes.txt.${ext}`)).map((f) => [f.path, f.size]), [['notes.txt', 5]])
+    assert.equal((await readEntry(bytes, ext, 'notes.txt', 100)).toString(), 'hello')
+    await assert.rejects(listArchive(bytes.subarray(0, 20), ext), /couldn’t be read/)
+  }
   await assert.rejects(listArchive(Buffer.from('not a zip'), 'zip'), /couldn’t be read/)
 })
 
@@ -76,4 +86,39 @@ test('Subtitles: .srt, .vtt and .ass, and which go with a video', () => {
   assert.deepEqual(parseSubtitles('WEBVTT\n\n00:01.000 --> 00:02.000 align:start\nTom &amp; Ana', 'vtt'), [{ start: 1, end: 2, text: 'Tom & Ana' }])
   assert.deepEqual(parseSubtitles('[Events]\nFormat: Layer, Start, End, Style, Text\nDialogue: 0,0:00:01.00,0:00:02.50,Default,{\\i1}Yes, really\\Nyes', 'ass'), [{ start: 1, end: 2.5, text: 'Yes, really\nyes' }])
   assert.deepEqual(subtitlesFor('Film.mp4', ['film.srt', 'film.en.vtt', 'filming.srt', 'film.txt']), [{ name: 'film.srt', label: 'Subtitles' }, { name: 'film.en.vtt', label: 'en' }])
+})
+
+test('Old Office: an .xls’s values, kinds and long shared text', () => {
+  const rec = (type, ...parts) => { const d = Buffer.concat(parts); const h = Buffer.alloc(4); h.writeUInt16LE(type, 0); h.writeUInt16LE(d.length, 2); return Buffer.concat([h, d]) }
+  const u16 = (...v) => { const b = Buffer.alloc(v.length * 2); v.forEach((x, i) => b.writeUInt16LE(x, i * 2)); return b }
+  const u32 = (...v) => { const b = Buffer.alloc(v.length * 4); v.forEach((x, i) => b.writeUInt32LE(x >>> 0, i * 4)); return b }
+  const f64 = (v) => { const b = Buffer.alloc(8); b.writeDoubleLE(v); return b }
+  const bof = rec(0x809, u16(0x600, 5, 0, 0), u32(0, 0))
+  const eof = rec(0x0a)
+  const xf = (format) => rec(0xe0, u16(0, format), Buffer.alloc(16))
+  const globals = (at) => [bof, xf(0), xf(14), xf(10), rec(0x85, u32(at), Buffer.from([0, 0, 4, 0]), Buffer.from('Beds')),
+    // One string split across a CONTINUE, going from narrow letters to wide.
+    rec(0xfc, u32(1, 1), u16(6), Buffer.from([0]), Buffer.from('Kal')), rec(0x3c, Buffer.from([1]), Buffer.from('é ø', 'utf16le')), eof]
+  const start = Buffer.concat(globals(0)).length
+  const sheet = [bof, rec(0xfd, u16(0, 0, 0), u32(0)), rec(0x203, u16(1, 0, 1), f64(39304)), rec(0x27e, u16(1, 1, 2), u32((25 << 2) | 3)),
+    rec(0x06, u16(2, 0, 0), Buffer.from([0, 0, 0, 0, 0, 0, 0xff, 0xff]), Buffer.alloc(6)), rec(0x207, u16(2), Buffer.from([0]), Buffer.from('ok')), eof]
+  const cfb = CFB.utils.cfb_new()
+  CFB.utils.cfb_add(cfb, 'Workbook', Buffer.concat([...globals(start), ...sheet]))
+  const got = readXls(Buffer.from(CFB.write(cfb, { type: 'buffer' })))
+  assert.equal(got.formulas, 1)
+  assert.equal(got.sheets[0].name, 'Beds')
+  assert.deepEqual(got.sheets[0].cells.map((c) => [c.r, c.c, c.input, c.style?.nf || null]), [[0, 0, 'Kalé ø', null], [1, 0, '39304', 'date'], [1, 1, '0.25', 'percent'], [2, 0, 'ok', null]])
+  assert.throws(() => readXls(Buffer.from('nope')), /couldn’t be read/)
+})
+
+test('Drawings: lines, arcs, blocks turned and placed, words', () => {
+  const dxf = (...pairs) => pairs.join('\n')
+  const d = readDxf(dxf(0, 'SECTION', 2, 'BLOCKS', 0, 'BLOCK', 2, 'POST', 10, 0, 20, 0, 0, 'LINE', 10, 0, 20, 0, 11, 2, 21, 0, 0, 'ENDBLK', 0, 'ENDSEC',
+    0, 'SECTION', 2, 'ENTITIES', 0, 'LINE', 10, 0, 20, 0, 11, 10, 21, 0, 0, 'CIRCLE', 10, 5, 20, 5, 40, 1,
+    0, 'INSERT', 2, 'POST', 10, 4, 20, 4, 50, 90, 0, 'TEXT', 10, 1, 20, 8, 40, 0.5, 1, 'Shed %%c5', 0, 'ENDSEC', 0, 'EOF'))
+  assert.equal(d.lines.length, 3)
+  assert.deepEqual(d.lines[2].map((p) => p.map((n) => Math.round(n * 1e6) / 1e6)), [[4, 4], [4, 6]])
+  assert.equal(d.words[0].text, 'Shed ø5')
+  assert.deepEqual(d.bounds.map(Math.round), [0, 0, 10, 8])
+  assert.throws(() => readDxf('nope'), /couldn’t be read|nothing to show/)
 })

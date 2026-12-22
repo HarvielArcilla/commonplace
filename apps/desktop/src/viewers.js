@@ -12,6 +12,7 @@ import { createRequire } from 'node:module'
 import { nativeImage } from 'electron'
 import JSZip from 'jszip'
 import UTIF from 'utif'
+import { readPsd, initializeCanvas } from 'ag-psd'
 import { rawPreview, orientationOf } from '@commonplace/formats/raw'
 
 const require = createRequire(import.meta.url)
@@ -22,13 +23,14 @@ const MAX_SIDE = 2400 // px: pictures are made no bigger than this to show
 // The kind of viewer a file needs here, by its extension (or null).
 const KINDS = {
   table: 'sqlite sqlite3 db parquet',
-  picture: 'tif tiff heic heif cr2 cr3 crw nef nrw arw srf sr2 dng raf rw2 orf pef srw 3fr erf kdc mrw iiq',
-  model: 'stl obj ply 3mf glb gltf fbx dae usdz',
+  picture: 'psd psb tif tiff heic heif cr2 cr3 crw nef nrw arw srf sr2 dng raf rw2 orf pef srw 3fr erf kdc mrw iiq',
+  model: 'stl obj ply 3mf glb gltf fbx dae usdz step stp iges igs brep',
+  drawing: 'dxf',
   map: 'gpx kml kmz geojson topojson',
-  archive: 'zip tar tgz gz',
+  archive: 'zip tar tgz gz tbz tbz2 bz2 txz xz',
   notebook: 'ipynb',
   comic: 'cbz',
-  apple: 'pages numbers key',
+  apple: 'pages numbers key sketch procreate kra ora',
   font: 'ttf otf woff woff2'
 }
 const KIND_OF = new Map(Object.entries(KINDS).flatMap(([k, list]) => list.split(' ').map((e) => [e, k])))
@@ -83,11 +85,35 @@ function cell (v) {
 
 // ---- pictures the window can't show -----------------------------------------------
 
+// (nativeImage wants BGRA.)
+function fromRgba (rgba, width, height) {
+  const bgra = Buffer.from(rgba)
+  for (let i = 0; i < bgra.length; i += 4) { const r = bgra[i]; bgra[i] = bgra[i + 2]; bgra[i + 2] = r }
+  return nativeImage.createFromBitmap(bgra, { width, height })
+}
+
+// An iPhone's HEIC, on a computer that can't read them itself (libheif,
+// LGPL, kept as a file of its own).
+async function readHeic (bytes) {
+  const heif = require('libheif-js/libheif-wasm/libheif-bundle.js')()
+  let picture
+  try { picture = new heif.HeifDecoder().decode(bytes)[0] } catch {}
+  if (!picture) throw new Error('This picture couldn’t be read.')
+  const [width, height] = [picture.get_width(), picture.get_height()]
+  const data = new Uint8ClampedArray(width * height * 4)
+  await new Promise((resolve, reject) => picture.display({ data, width, height }, (ok) => (ok ? resolve() : reject(new Error('This picture couldn’t be read.')))))
+  picture.free()
+  return fromRgba(data, width, height)
+}
+
+// (ag-psd asks a browser for somewhere to put pixels; plain memory will do.)
+initializeCanvas(() => { throw new Error('No canvas here') }, (width, height) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) }))
+
 // A PNG data URL, no bigger than MAX_SIDE, from a TIFF (anywhere) or a
 // HEIC (where the system reads them: macOS).
 export async function readPicture (bytes, ext) {
   let img
-  if (KIND_OF.get(ext) === 'picture' && !/^(tiff?|hei[cf])$/.test(ext)) {
+  if (KIND_OF.get(ext) === 'picture' && !/^(tiff?|hei[cf]|ps[db])$/.test(ext)) {
     // Camera RAW: the finished picture the camera put inside.
     const raw = rawPreview(bytes)
     if (!raw) throw new Error('This RAW file has no picture inside to show. Open it in a photo app.')
@@ -101,16 +127,19 @@ export async function readPicture (bytes, ext) {
     const page = ifds.find((i) => i.t256) || ifds[0]
     UTIF.decodeImage(bytes, page)
     const rgba = UTIF.toRGBA8(page)
-    // (nativeImage wants BGRA.)
-    const bgra = Buffer.from(rgba)
-    for (let i = 0; i < bgra.length; i += 4) { const r = bgra[i]; bgra[i] = bgra[i + 2]; bgra[i + 2] = r }
-    img = nativeImage.createFromBitmap(bgra, { width: page.width, height: page.height })
+    img = fromRgba(rgba, page.width, page.height)
+  } else if (ext === 'psd' || ext === 'psb') {
+    // Photoshop keeps the finished picture beside its layers.
+    let psd
+    try { psd = readPsd(bytes, { skipLayerImageData: true, useImageData: true, skipThumbnail: true }) } catch { throw new Error('This Photoshop file couldn’t be read. It may be in a color mode that can’t be shown here (RGB and grayscale can).') }
+    if (!psd.imageData) throw new Error('This Photoshop file was saved without a finished picture to show. In Photoshop, save it with “Maximize Compatibility” on.')
+    img = fromRgba(psd.imageData.data, psd.width, psd.height)
   } else {
     // (The system's own reader, from a file: macOS reads HEIC; others may not.)
     const tmp = path.join(os.tmpdir(), `commonplace-${process.pid}-${Date.now()}.${ext}`)
     fs.writeFileSync(tmp, bytes)
     try { img = nativeImage.createFromPath(tmp) } finally { fs.rmSync(tmp, { force: true }) }
-    if (img.isEmpty()) throw new Error(process.platform === 'darwin' ? 'This picture couldn’t be read.' : 'HEIC pictures can be shown on a Mac. On this computer, open it in another app.')
+    if (img.isEmpty()) img = await readHeic(bytes)
   }
   const { width, height } = img.getSize()
   const k = Math.min(1, MAX_SIDE / Math.max(width, height))
@@ -157,13 +186,13 @@ export async function readComic (bytes, page = null) {
   return name ? { src: dataUrl(name, await zip.file(name).async('uint8array')) } : null
 }
 
-// Pages, Numbers and Keynote keep a picture of the file inside; that's
+// Pages, Numbers and Keynote (and Sketch, Procreate and Krita) keep a picture of the file inside; that's
 // what can be shown (they can't be read otherwise).
 export async function readApplePreview (bytes) {
   let zip
   try { zip = await JSZip.loadAsync(bytes) } catch { return { src: null } }
   const names = Object.keys(zip.files)
-  const want = ['preview.jpg', 'QuickLook/Preview.jpg', 'preview-web.jpg', 'QuickLook/Thumbnail.jpg', 'preview-micro.jpg']
+  const want = ['preview.jpg', 'QuickLook/Preview.jpg', 'preview-web.jpg', 'previews/preview.png', 'QuickLook/Thumbnail.png', 'mergedimage.png', 'QuickLook/Thumbnail.jpg', 'preview-micro.jpg']
   const name = want.find((w) => names.includes(w)) || names.find((n) => /preview.*\.(jpe?g|png)$/i.test(n))
   return { src: name ? dataUrl(name, await zip.file(name).async('uint8array')) : null }
 }

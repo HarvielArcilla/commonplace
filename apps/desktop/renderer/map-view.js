@@ -44,7 +44,7 @@ const deg = (v, pos, neg) => `${Math.abs(v).toLocaleString(undefined, { maximumF
 // A round step near `about`: 1, 2 or 5 times a power of ten.
 const step = (about) => { const p = 10 ** Math.floor(Math.log10(about)); return [1, 2, 5, 10].map((k) => k * p).find((s) => s >= about) }
 
-export async function map (box, source, name, done) {
+export async function map (box, source, name, done, { cover = false } = {}) {
   const data = await cp.viewMap(source)
   const shapes = data.shapes.map((s) => ({ ...s, xy: s.points.map(([a, b]) => [X(a), Y(b)]), inner: (s.holes || []).map((h) => h.map(([a, b]) => [X(a), Y(b)])) }))
   const [w, s, e, n] = data.bounds
@@ -59,7 +59,7 @@ export async function map (box, source, name, done) {
 
   const home = () => {
     const x0 = X(w); const x1 = X(e); const y0 = Y(n); const y1 = Y(s)
-    const k = Math.min((W - 140) / Math.max(x1 - x0, 1e-7), (H - 120) / Math.max(y1 - y0, 1e-7), 2 ** 27)
+    const k = Math.min((W - (cover ? 40 : 140)) / Math.max(x1 - x0, 1e-7), (H - (cover ? 40 : 120)) / Math.max(y1 - y0, 1e-7), 2 ** 27)
     view = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, k: Math.max(k, W * 0.8) }
     draw()
   }
@@ -91,25 +91,7 @@ export async function map (box, source, name, done) {
       g.lineWidth = 0.75
       g.stroke()
     }
-    // Degrees: hairlines, named along the edge.
-    const every = step(across / 6)
-    g.strokeStyle = c('--rule')
-    g.fillStyle = c('--ink-faint')
-    g.lineWidth = 1
-    g.font = `italic 12px ${c('--serif')}`
-    const left = lonOf(view.x - W / 2 / view.k)
-    for (let lon = Math.ceil(left / every) * every; lon < left + across; lon += every) {
-      const [a] = px([X(lon), 0])
-      g.beginPath(); g.moveTo(a, 0); g.lineTo(a, H); g.stroke()
-      if (a > 70 && a < W - 60) g.fillText(deg(lon, 'E', 'W'), a + 5, 16)
-    }
-    const top = Math.min(85, latOf(view.y - H / 2 / view.k))
-    const bottom = Math.max(-85, latOf(view.y + H / 2 / view.k))
-    for (let lat = Math.ceil(bottom / every) * every; lat < top; lat += every) {
-      const [, b] = px([0, Y(lat)])
-      g.beginPath(); g.moveTo(0, b); g.lineTo(W, b); g.stroke()
-      if (b > 30 && b < H - 50) g.fillText(deg(lat, 'N', 'S'), 8, b - 5)
-    }
+    if (!cover) degrees(g, c, across)
     // Areas, then lines, then places with their names.
     const ink = c('--mark')
     for (const a of shapes) {
@@ -153,6 +135,7 @@ export async function map (box, source, name, done) {
       const at = spot(along)
       if (at) { const [a, b] = px(at); g.beginPath(); g.arc(a, b, 6, 0, 7); g.fillStyle = c('--ink'); g.fill(); g.strokeStyle = c('--paper'); g.lineWidth = 2; g.stroke() }
     }
+    if (cover) return
     // The scale, true at the middle of the map.
     const perPx = EARTH * Math.cos(latOf(view.y) * RAD) / view.k
     const bar = step(perPx * 70)
@@ -161,6 +144,28 @@ export async function map (box, source, name, done) {
     g.beginPath(); g.moveTo(24, H - 30); g.lineTo(24, H - 24); g.lineTo(24 + bw, H - 24); g.lineTo(24 + bw, H - 30); g.stroke()
     g.font = `italic 13px ${c('--serif')}`
     g.fillText(far(bar), 24, H - 36)
+  }
+
+  // Degrees: hairlines, named along the edge.
+  function degrees (g, c, across) {
+    const every = step(across / 6)
+    g.strokeStyle = c('--rule')
+    g.fillStyle = c('--ink-faint')
+    g.lineWidth = 1
+    g.font = `italic 12px ${c('--serif')}`
+    const left = lonOf(view.x - W / 2 / view.k)
+    for (let lon = Math.ceil(left / every) * every; lon < left + across; lon += every) {
+      const [a] = px([X(lon), 0])
+      g.beginPath(); g.moveTo(a, 0); g.lineTo(a, H); g.stroke()
+      if (a > 70 && a < W - 60) g.fillText(deg(lon, 'E', 'W'), a + 5, 16)
+    }
+    const top = Math.min(85, latOf(view.y - H / 2 / view.k))
+    const bottom = Math.max(-85, latOf(view.y + H / 2 / view.k))
+    for (let lat = Math.ceil(bottom / every) * every; lat < top; lat += every) {
+      const [, b] = px([0, Y(lat)])
+      g.beginPath(); g.moveTo(0, b); g.lineTo(W, b); g.stroke()
+      if (b > 30 && b < H - 50) g.fillText(deg(lat, 'N', 'S'), 8, b - 5)
+    }
   }
 
   // A point so many metres along the lines (for the climb underneath).
@@ -203,7 +208,7 @@ export async function map (box, source, name, done) {
       el('button', { type: 'button', class: 'btn btn-quiet', 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.6) }, '−'),
       el('button', { type: 'button', class: 'btn btn-quiet', 'aria-label': 'Zoom in', onclick: () => zoom(1.6) }, '+'),
       el('button', { type: 'button', class: 'btn btn-quiet', onclick: home }, 'Show it all')))
-  box.replaceChildren(plate)
+  box.replaceChildren(cover ? stage : plate)
 
   const fit = () => {
     const first = !W
@@ -220,6 +225,8 @@ export async function map (box, source, name, done) {
   theme.observe(document.documentElement, { attributeFilter: ['data-theme'] })
   if (wide > 0.5 || !distance) coast().then(draw).catch(() => {})
   done.push(() => { watch.disconnect(); theme.disconnect() })
+  // (A picture of it as it stands, for a cover.)
+  return { async still () { if (wide > 0.5 || !distance) await coast().catch(() => {}); fit(); paint(); return canvas.toDataURL('image/png') } }
 }
 
 // The climb: height along the way; point at it to see where on the map.

@@ -127,6 +127,8 @@ contextBridge.exposeInMainWorld('commonplace', {
   viewComic: (src, page) => ipcRenderer.invoke('view:comic', src, page),
   viewApple: (src) => ipcRenderer.invoke('view:apple', src),
   viewModel: (src) => ipcRenderer.invoke('view:model', src),
+  viewDrawing: (src) => ipcRenderer.invoke('view:drawing', src),
+  cadReader: () => ipcRenderer.invoke('view:cadReader'),
   viewMap: (src) => ipcRenderer.invoke('view:map', src),
   viewArchive: (src) => ipcRenderer.invoke('view:archive', src),
   viewEntry: (src) => ipcRenderer.invoke('view:entry', src),

@@ -6,12 +6,19 @@
     "./raw": "./src/raw.js",
     "./geo": "./src/geo.js",
     "./archive": "./src/archive.js",
-    "./subtitles": "./src/subtitles.js"
+    "./subtitles": "./src/subtitles.js",
+    "./old-office": "./src/old-office.js",
+    "./drawing": "./src/drawing.js"
   },
   "dependencies": {
     "@xmldom/xmldom": "^0.9.12",
+    "cfb": "^1.2.2",
+    "dxf-parser": "^1.1.2",
     "jszip": "^3.10.2",
-    "topojson-client": "^3.1.0"
+    "seek-bzip": "^2.0.0",
+    "topojson-client": "^3.1.0",
+    "word-extractor": "^1.0.4",
+    "xz-decompress": "^0.2.3"
   },
   "license": "MIT"
 }
