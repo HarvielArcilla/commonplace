@@ -5,25 +5,23 @@
   "exports": {
     ".": "./src/index.js",
     "./model": "./src/model.js",
-    "./convert": "./src/convert.js",
     "./editor": "./src/editor.js",
-    "./pptx-import": "./src/pptx-import.js",
     "./odp-import": "./src/odp-import.js",
     "./deck-write": "./src/deck-write.js",
-    "./odp-export": "./src/odp-export.js"
+    "./odp-export": "./src/odp-export.js",
+    "./pptx": "./src/pptx/index.js"
   },
   "dependencies": {
+    "@commonplace/core": "0.1.0",
+    "@commonplace/formats": "0.1.0",
     "@tiptap/core": "^3.32.0",
     "@tiptap/extension-collaboration": "^3.32.0",
     "@tiptap/extension-text-style": "^3.32.0",
     "@tiptap/extensions": "^3.32.0",
     "@tiptap/pm": "^3.32.0",
     "@tiptap/starter-kit": "^3.32.0",
-    "@xmldom/xmldom": "^0.8.15",
-    "jszip": "^3.10.2",
-    "pptxgenjs": "^4.0.1",
-    "yjs": "^13.6.33",
-    "@commonplace/core": "0.1.0"
+    "@tiptap/y-tiptap": "^3.0.7",
+    "yjs": "^13.6.33"
   },
   "license": "MIT"
 }

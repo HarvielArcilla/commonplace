@@ -35,7 +35,8 @@ const LISTS = '<text:list-style style:name="LB"><text:list-level-style-bullet te
 
 function elementXml (el, t, style, ctx) {
   const at = `svg:x="${inch(el.x)}" svg:y="${inch(el.y)}" svg:width="${inch(el.w)}" svg:height="${inch(el.h)}"`
-  if (el.type === 'image') {
+  if (el.type === 'kept' && !el.src) return ''
+  if (el.type === 'image' || el.type === 'kept') {
     // (Pictures are data URLs of the kinds the slide editor takes.)
     const m = /^data:image\/(png|jpeg|gif|webp);base64,(.+)$/s.exec(el.src || '')
     if (!m) return ''

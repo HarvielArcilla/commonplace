@@ -79,11 +79,12 @@ const parentOf = (rel) => rel.split('/').slice(0, -1).join('/')
 const nameOf = (rel) => rel.split('/').pop()
 
 const WORD = new Set(['docx', 'docm', 'dotx', 'dotm'])
+const SLIDES = new Set(['pptx', 'pptm', 'potx', 'ppsx', 'ppsm'])
 const SHEETS = new Set(['csv', 'xlsx', 'xlsm', 'xltx', 'xltm'])
 // What icon a file gets: the app it opens in.
 function markFor (e) {
   if (e.dir) return svg(icons.folder)
-  const kind = e.ext === 'md' || e.ext === 'markdown' ? 'markdown' : SHEETS.has(e.ext) ? 'sheet' : WORD.has(e.ext) ? 'paged' : e.kind === 'text' ? 'code' : e.kind === 'mail' ? 'mail' : 'file'
+  const kind = e.ext === 'md' || e.ext === 'markdown' ? 'markdown' : SHEETS.has(e.ext) ? 'sheet' : WORD.has(e.ext) ? 'paged' : SLIDES.has(e.ext) ? 'slides' : e.kind === 'text' ? 'code' : e.kind === 'mail' ? 'mail' : 'file'
   const s = svg(kindIcon(kind))
   s.classList.add(`kind-${kind}`)
   return s
@@ -274,7 +275,7 @@ export async function openLocal (rootId, rel, { asCode = false } = {}) {
     try {
       const { left } = await cp.localOpen(rootId, rel, asCode)
       await hooks.openDocument(info.docId)
-      if (left) toast(`This file also has ${left}, not shown here. They stay in it when it’s saved.`, null, { timeout: 7000 })
+      if (left) toast(`This file also has ${left}, which can’t be edited here. They stay in it as they are.`, null, { timeout: 7000 })
     } catch (err) { toast(cleanError(err)) }
     return
   }

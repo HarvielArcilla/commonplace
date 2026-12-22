@@ -5,7 +5,7 @@ import * as Y from 'yjs'
 import JSZip from 'jszip'
 import { slidesApp } from '@commonplace/slides'
 import { addSlide, slideIds, readSlide, addShape, updateElement, plainText, duplicateSlide, deleteSlide, moveSlide, addText } from '@commonplace/slides/model'
-import { exportPptx } from '@commonplace/slides/convert'
+import { exportPptx, openPptx, savePptx, updateFromPptx } from '@commonplace/slides/pptx'
 import { findConflicts, docFrom } from '@commonplace/core'
 
 const sync = (a, b) => {
@@ -95,10 +95,12 @@ const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwA
 // picture, a shape colored by its style, notes and a theme.
 async function samplePptx () {
   const zip = new JSZip()
+  zip.file('_rels/.rels', rels(rel('rId1', 'officeDocument', 'ppt/presentation.xml')))
+  zip.file('[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>')
   zip.file('ppt/presentation.xml', `<p:presentation ${NS}><p:sldIdLst><p:sldId id="256" r:id="rId2"/></p:sldIdLst><p:sldSz cx="9144000" cy="6858000"/></p:presentation>`)
   zip.file('ppt/_rels/presentation.xml.rels', rels(rel('rId1', 'slideMaster', 'slideMasters/slideMaster1.xml'), rel('rId2', 'slide', 'slides/slide1.xml'), rel('rId3', 'theme', 'theme/theme1.xml')))
   zip.file('ppt/theme/theme1.xml', `<a:theme ${NS}><a:themeElements><a:clrScheme name="x"><a:dk1><a:srgbClr val="111111"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1><a:accent1><a:srgbClr val="4F81BD"/></a:accent1></a:clrScheme><a:fontScheme name="x"><a:minorFont><a:latin typeface="Calibri"/></a:minorFont></a:fontScheme></a:themeElements></a:theme>`)
-  zip.file('ppt/slideMasters/slideMaster1.xml', `<p:sldMaster ${NS}><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="F3E6CF"/></a:solidFill></p:bgPr></p:bg><p:spTree/></p:cSld></p:sldMaster>`)
+  zip.file('ppt/slideMasters/slideMaster1.xml', `<p:sldMaster ${NS}><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="F3E6CF"/></a:solidFill></p:bgPr></p:bg><p:spTree/></p:cSld><p:txStyles><p:bodyStyle><a:lvl1pPr><a:buChar char="•"/></a:lvl1pPr></p:bodyStyle></p:txStyles></p:sldMaster>`)
   zip.file('ppt/slideLayouts/slideLayout1.xml', `<p:sldLayout ${NS}><p:cSld><p:spTree><p:sp><p:nvSpPr><p:cNvPr id="2" name="Title"/><p:cNvSpPr/><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="457200" y="274638"/><a:ext cx="8229600" cy="1143000"/></a:xfrm></p:spPr></p:sp></p:spTree></p:cSld></p:sldLayout>`)
   zip.file('ppt/slideLayouts/_rels/slideLayout1.xml.rels', rels(rel('rId1', 'slideMaster', '../slideMasters/slideMaster1.xml')))
   zip.file('ppt/slides/slide1.xml', `<p:sld ${NS}><p:cSld><p:spTree>
@@ -116,13 +118,12 @@ async function samplePptx () {
 }
 
 test('.pptx import: inherited placeholders, bullets, styles, pictures, notes and theme', async () => {
-  const { importPptx } = await import('@commonplace/slides/pptx-import')
   const { paragraphs, theme } = await import('@commonplace/slides/model')
   const d = new Y.Doc()
   slidesApp.initContent(d)
-  const { slides, warnings } = await importPptx(d, await samplePptx())
+  const { slides, left } = await openPptx(d, await samplePptx())
   assert.equal(slides, 1)
-  assert.equal(warnings, 1) // the .emf picture
+  assert.deepEqual(left, ['pictures of a kind that can’t be shown']) // the .emf
   const [id] = slideIds(d)
   const s = readSlide(d, id)
   assert.equal(s.bg, '#f3e6cf') // from the master
@@ -147,12 +148,11 @@ test('.pptx import: inherited placeholders, bullets, styles, pictures, notes and
 })
 
 test('.pptx import refuses files that are not presentations', async () => {
-  const { importPptx } = await import('@commonplace/slides/pptx-import')
   const d = new Y.Doc()
-  await assert.rejects(importPptx(d, Buffer.from('hello')), /isn’t a PowerPoint/)
+  await assert.rejects(openPptx(d, Buffer.from('hello')), /isn’t a PowerPoint/)
   const zip = new JSZip()
   zip.file('word/document.xml', '<w:document/>')
-  await assert.rejects(importPptx(d, await zip.generateAsync({ type: 'nodebuffer' })), /isn’t a PowerPoint/)
+  await assert.rejects(openPptx(d, await zip.generateAsync({ type: 'nodebuffer' })), /isn’t a PowerPoint/)
 })
 
 test('themes restyle every slide; transitions are per slide', async () => {
@@ -169,4 +169,42 @@ test('themes restyle every slide; transitions are per slide', async () => {
   assert.equal(readSlide(d, second).transition, 'none')
   const pptx = await JSZip.loadAsync(await exportPptx(d))
   assert.ok(pptx.file('ppt/slides/slide1.xml'))
+})
+
+test('a .pptx is saved in place: only what changed', async () => {
+  const bytes = await samplePptx()
+  const base = new Y.Doc()
+  await openPptx(base, bytes)
+  const now = new Y.Doc()
+  Y.applyUpdate(now, Y.encodeStateAsUpdate(base))
+  assert.equal(await savePptx(bytes, base, now), bytes) // nothing touched
+  const part = async (b, name) => (await JSZip.loadAsync(b)).file(name)?.async('string')
+  const [id] = slideIds(now)
+  const el = (d, role) => readSlide(d, id).elements.find((e) => e.role === role)
+  el(now, 'title').text.get(0).get(0).insert(6, ' &')
+  updateElement(now, id, readSlide(now, id).elements.find((e) => e.type === 'shape').id, { x: 500 })
+  const out = await savePptx(bytes, base, now)
+  const [a, b] = [await part(bytes, 'ppt/slides/slide1.xml'), await part(out, 'ppt/slides/slide1.xml')]
+  assert.ok(b.includes('<a:rPr lang="en" sz="4400" b="1"/><a:t>Garden &amp; club</a:t>'))
+  assert.ok(b.includes('<a:off x="4826000" y="4000000"/>') || /<a:off x="\d+" y="4000000"\/><a:ext cx="1000000" cy="1000000"\/>/.test(b))
+  const body = /<p:sp><p:nvSpPr><p:cNvPr id="3"[\s\S]*?<\/p:sp>/
+  assert.equal(body.exec(b)[0], body.exec(a)[0])
+  for (const name of ['ppt/theme/theme1.xml', 'ppt/notesSlides/notesSlide1.xml', 'ppt/presentation.xml']) assert.equal(await part(out, name), await part(bytes, name))
+
+  // A slide copied, one added, the first deleted.
+  const copy = duplicateSlide(now, id)
+  addSlide(now, { layout: 'content', after: copy })
+  deleteSlide(now, id)
+  const next = await savePptx(bytes, base, now)
+  assert.equal(await part(next, 'ppt/slides/slide1.xml'), undefined)
+  const again = new Y.Doc()
+  await openPptx(again, next)
+  assert.equal(slideIds(again).length, 2)
+  assert.match(plainText(readSlide(again, slideIds(again)[0]).elements.find((e) => e.role === 'title').text), /Garden & club/)
+
+  // Changed by something else while it's open: the same boxes, brought up to date.
+  const before = el(base, 'title').id
+  await updateFromPptx(base, out)
+  assert.equal(el(base, 'title').id, before)
+  assert.equal(plainText(el(base, 'title').text), 'Garden & club')
 })

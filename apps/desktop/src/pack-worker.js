@@ -4,9 +4,11 @@
 import { parentPort } from 'node:worker_threads'
 import * as Y from 'yjs'
 import { openDocx, saveDocx, updateFromDocx } from '@commonplace/docs/docx'
+import { openPptx, savePptx, updateFromPptx } from '@commonplace/slides/pptx'
 import { openXlsx, saveXlsx, updateFromXlsx } from '@commonplace/sheets/xlsx'
 
 const KINDS = {
+  slides: { open: async (ydoc, bytes) => (await openPptx(ydoc, bytes)).left, save: savePptx, update: updateFromPptx },
   paged: { open: async (ydoc, bytes) => (await openDocx(ydoc, bytes)).left, save: saveDocx, update: updateFromDocx },
   sheet: { open: async (ydoc, bytes) => (await openXlsx(ydoc, bytes)).left, save: saveXlsx, update: updateFromXlsx }
 }

@@ -5,8 +5,7 @@
 // they keep whatever else was set on them. Styles, headers, comments,
 // charts, fields and all the rest of the file stay as they are.
 
-import { diffArrays } from 'diff'
-import { kids, kid, attr, xmlOf, openTag, withAttrs, withProps, splice, esc, unesc, parseXml, findAll } from '@commonplace/formats/ooxml'
+import { kids, kid, attr, xmlOf, openTag, withAttrs, withProps, splice, esc, unesc, parseXml, findAll, align, rising, matchUp } from '@commonplace/formats/ooxml'
 import { normalizePage, pageInches, pageLine } from '../page.js'
 import { dataUrlToBuffer, imageType, imageSize } from '../convert/image-size.js'
 import { sameMarks, markKey } from '../marks.js'
@@ -79,14 +78,7 @@ class Save {
   async compose (now, was, from, to) {
     const src = this.w.xml
     const real = was.filter((u) => u.file)
-    // Which one each was: the same Yjs item, or else the same words (as
-    // when a deletion is undone).
-    const at = new Map(real.map((u, i) => [u.id, i]))
-    const taken = new Set()
-    const match = now.map((u) => { const i = at.get(u.id); if (i === undefined || taken.has(i)) return -1; taken.add(i); return i })
-    const same = new Map()
-    real.forEach((u, i) => { if (!taken.has(i)) { const k = keyOf(u); same.set(k, [...(same.get(k) || []), i]) } })
-    now.forEach((u, n) => { if (match[n] < 0) { const i = same.get(keyOf(u))?.shift(); if (i !== undefined) { match[n] = i; taken.add(i) } } })
+    const { match, taken } = matchUp(now, real, keyOf)
     const stay = rising(match)
 
     const edits = []
@@ -367,7 +359,7 @@ class Save {
       set['w:rFonts'] = to.code ? '<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/>' : null
       set['w:shd'] = to.code ? '<w:shd w:val="clear" w:color="auto" w:fill="F3F4F6"/>' : null
     }
-    const out = withProps(rPr, 'w:rPr', RPR, set)
+    const out = Object.keys(set).length ? withProps(rPr, 'w:rPr', RPR, set) : rPr
     this.runs.set(key, out)
     return out
   }
@@ -700,43 +692,6 @@ const words = (text, rPr = '') => (text ? `<w:r>${rPr}<w:t xml:space="preserve">
 const relative = (from, to) => { const dir = from.split('/').slice(0, -1).join('/'); return to.startsWith(`${dir}/`) ? to.slice(dir.length + 1) : `/${to}` }
 const outer = (box) => { let b = box; for (let u = box.up; u && u.name !== 'w:body' && u.name !== 'w:tc'; u = u.up) if (u.name === 'w:sdt' || u.name === 'w:customXml') b = u; return b }
 const blankEnd = (u, real) => u.k === 'p' && !u.tokens.length && !u.list && !u.quote && (!real.length || real.at(-1).k !== 'p' || Boolean(real.at(-1).list) || real.at(-1).quote)
-
-// The longest run of numbers that only go up: what stays where it is.
-function rising (list) {
-  const ends = []
-  const prev = []
-  list.forEach((v, i) => {
-    if (v < 0) return
-    let lo = 0
-    let hi = ends.length
-    while (lo < hi) { const mid = (lo + hi) >> 1; if (list[ends[mid]] < v) lo = mid + 1; else hi = mid }
-    prev[i] = lo ? ends[lo - 1] : -1
-    ends[lo] = i
-  })
-  const out = new Set()
-  for (let i = ends.at(-1) ?? -1; i >= 0; i = prev[i]) out.add(i)
-  return out
-}
-
-// For each of b, which of a it is (-1: new).
-export function align (a, b) {
-  const out = new Array(b.length).fill(-1)
-  let s = 0
-  while (s < a.length && s < b.length && a[s] === b[s]) out[s] = s++
-  let e = 0
-  while (e < a.length - s && e < b.length - s && a[a.length - 1 - e] === b[b.length - 1 - e]) { e++; out[b.length - e] = a.length - e }
-  if (a.length - s - e > 0 && b.length - s - e > 0) {
-    let i = s
-    let j = s
-    const parts = diffArrays(a.slice(s, a.length - e), b.slice(s, b.length - e), { maxEditLength: 3000 }) || []
-    for (const p of parts) {
-      if (p.removed) i += p.count
-      else if (p.added) j += p.count
-      else for (let k = 0; k < p.count; k++) out[j++] = i++
-    }
-  }
-  return out
-}
 
 // Where each cell of a table is, with merged ones in every place they cover.
 function layout (u) {

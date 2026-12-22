@@ -14,7 +14,7 @@ import { icons } from './icons.js'
 import { state, cp } from './state.js'
 import { toolButton, toolbarGroups, setToolbar, press, swatchMenu, showValue, TEXT_COLORS, FILL_COLORS } from './toolbar.js'
 import { countBy, badges } from './comment-marks.js'
-import { scaled, renderSlide, textColor } from './slide-render.js'
+import { scaled, renderSlide, renderBackdrop, boxStyle, boxArt } from './slide-render.js'
 import { present } from './slides-present.js'
 import { META } from '@commonplace/core/container'
 
@@ -139,7 +139,7 @@ function drawStrip (v, ids) {
   for (const [id, t] of v.thumbs) if (!keep.has(id)) { t.node.remove(); v.thumbs.delete(id) }
   ids.forEach((id, i) => {
     const s = readSlide(v.ydoc, id)
-    const sig = JSON.stringify([s.bg, theme(v.ydoc), s.elements.map((e) => [e.id, e.x, e.y, e.w, e.h, e.z, e.fill, e.color, e.size, e.align, e.valign, e.bold, e.shape, e.src?.length, e.text ? e.text.toString() : ''])])
+    const sig = JSON.stringify([s.bg, theme(v.ydoc), s.backdrop.length, s.elements.map((e) => ({ ...e, src: e.src?.length, text: e.text?.toString() }))])
     let t = v.thumbs.get(id)
     if (!t) {
       const node = el('div', {
@@ -186,6 +186,11 @@ function drawStage (v) {
   const t = theme(v.ydoc)
   Object.assign(v.canvas.style, { background: s.bg, fontFamily: t.font, color: t.fg })
   v.canvas.dataset.slide = s.id
+  if (v.behind !== s.backdrop) {
+    v.behind = s.backdrop
+    v.canvas.querySelector('.slide-backdrop')?.remove()
+    if (s.backdrop.length) v.canvas.prepend(renderBackdrop(s, t))
+  }
   const seen = new Set()
   for (const e of s.elements) {
     seen.add(e.id)
@@ -193,7 +198,6 @@ function drawStage (v) {
     if (box && box.slide !== s.id) { box.editor?.destroy(); box.node.remove(); v.boxes.delete(e.id); box = null }
     if (!box) {
       box = { slide: s.id, node: el('div', { class: `slide-el slide-${e.type}`, 'data-id': e.id }), editor: null }
-      if (e.type === 'image') box.node.append(el('img', { alt: e.alt || '', draggable: 'false' }))
       if (e.text) {
         const host = el('div', { class: 'slide-el-text' })
         box.node.append(host)
@@ -211,23 +215,17 @@ function drawStage (v) {
       v.boxes.set(e.id, box)
     }
     const n = box.node
-    Object.assign(n.style, {
-      left: `${e.x}px`,
-      top: `${e.y}px`,
-      width: `${e.w}px`,
-      height: `${e.h}px`,
-      zIndex: String(e.z || 0),
-      fontSize: `${e.size || 20}px`,
-      textAlign: e.align || 'left',
-      fontWeight: e.bold ? '700' : '',
-      color: textColor(e, t),
-      background: e.type === 'shape' ? (e.fill || 'transparent') : '',
-      borderColor: e.stroke || ''
-    })
+    Object.assign(n.style, boxStyle(e, t))
     n.dataset.valign = e.valign || 'top'
-    n.dataset.shape = e.shape || ''
+    n.dataset.shape = e.path ? '' : e.shape || ''
+    const art = JSON.stringify([e.src?.length, e.alt, e.crop, e.flip, e.rows, e.label, ...(e.path ? [e.path, e.w, e.h, e.fill, e.stroke] : [])])
+    if (box.art !== art) {
+      box.art = art
+      n.querySelector(':scope > .slide-picture, :scope > .slide-outline, :scope > .slide-table, :scope > .slide-kept')?.remove()
+      const a = boxArt(e)
+      if (a) n.prepend(a)
+    }
     n.classList.toggle('selected', v.selected === e.id)
-    if (e.type === 'image') { const img = n.querySelector('img'); if (img.getAttribute('src') !== e.src) img.src = e.src }
     n.querySelectorAll('.handle').forEach((h) => h.remove())
     if (v.selected === e.id && v.writable) for (const h of HANDLES) n.append(el('span', { class: `handle handle-${h}`, 'data-handle': h }))
   }

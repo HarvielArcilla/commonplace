@@ -25,7 +25,7 @@ import { exportXlsx, openXlsx } from '@commonplace/sheets/xlsx'
 import { exportCsv, importCsv } from '@commonplace/sheets/convert'
 import { exportOds, importOds, fillSheets } from '@commonplace/sheets/ods'
 import { slidesApp } from '@commonplace/slides'
-import { exportPptx } from '@commonplace/slides/convert'
+import { exportPptx, openPptx, MAX_PPTX_BYTES } from '@commonplace/slides/pptx'
 import { exportOdp } from '@commonplace/slides/odp-export'
 import { importOdp } from '@commonplace/slides/odp-import'
 import { formsApp } from '@commonplace/forms'
@@ -39,7 +39,6 @@ import { allContacts, mergeContacts } from '@commonplace/contacts/model'
 import { parseVcf, toVcf } from '@commonplace/contacts/vcard'
 import { Mail, MAX_ARCHIVE_BYTES } from './mail.js'
 import { exportIcs, importIcs } from '@commonplace/calendar/ics'
-import { importPptx, MAX_PPTX_BYTES } from '@commonplace/slides/pptx-import'
 import { whiteboardApp } from '@commonplace/whiteboard'
 import { designApp } from '@commonplace/design'
 import { codeApp, readSource, looksLikeText, decodeText, MAX_CODE_BYTES } from '@commonplace/code'
@@ -304,7 +303,7 @@ function keychainKey (dir) {
 // warningText }), or null if it isn't a kind that can be edited.
 // (Templates and files with macros are read as the plain kind: macros are
 // left behind, never run.)
-const SAME_AS = { '.dotx': '.docx', '.docm': '.docx', '.dotm': '.docx', '.xltx': '.xlsx', '.xlsm': '.xlsx', '.xltm': '.xlsx', '.potx': '.pptx', '.pptm': '.pptx', '.potm': '.pptx', '.ott': '.odt', '.ots': '.ods', '.otp': '.odp', '.vsdm': '.vsdx', '.vstx': '.vsdx', '.vstm': '.vsdx', '.dot': '.doc', '.xlt': '.xls', '.pot': '.ppt', '.pps': '.ppt' }
+const SAME_AS = { '.dotx': '.docx', '.docm': '.docx', '.dotm': '.docx', '.xltx': '.xlsx', '.xlsm': '.xlsx', '.xltm': '.xlsx', '.potx': '.pptx', '.pptm': '.pptx', '.ppsx': '.pptx', '.ppsm': '.pptx', '.potm': '.pptx', '.ott': '.odt', '.ots': '.ods', '.otp': '.odp', '.vsdm': '.vsdx', '.vstx': '.vsdx', '.vstm': '.vsdx', '.dot': '.doc', '.xlt': '.xls', '.pot': '.ppt', '.pps': '.ppt' }
 // What a file has that isn't shown, in words.
 function leftOut (left) {
   const some = Array.isArray(left) ? left : [['chart', left.charts], ['picture', left.pictures], ['pivot table', left.pivots]].filter(([, n]) => n).map(([w, n]) => `${n} ${w}${n === 1 ? '' : 's'}`)
@@ -378,9 +377,15 @@ async function importBytes (bytes, name, folderId) {
       return { content: { type: 'html', value: html }, warnings: 1, warningText: 'An old .doc comes over as its words and tables. For its pictures and styles, save it as .docx first.' }
     })
   }
-  if (ext === '.pptx' || ext === '.odp') {
+  if (ext === '.pptx') {
     return made('slides', async (ydoc) => {
-      const { slides, warnings } = ext === '.pptx' ? await importPptx(ydoc, bytes) : await importOdp(ydoc, bytes)
+      const { slides, left } = await openPptx(ydoc, bytes)
+      return { content: null, warnings: left.length, note: `${slides} slide${slides === 1 ? '' : 's'}`, warningText: left.length ? `It also has ${leftOut(left)}, which can’t be edited here.` : '' }
+    })
+  }
+  if (ext === '.odp') {
+    return made('slides', async (ydoc) => {
+      const { slides, warnings } = await importOdp(ydoc, bytes)
       const lost = warnings ? `${warnings} item${warnings === 1 ? '' : 's'} (charts, video, tables or pictures in other formats) came over as text or were left out.` : ''
       return { content: null, warnings, note: `${slides} slide${slides === 1 ? '' : 's'}`, warningText: lost }
     })
@@ -421,7 +426,7 @@ async function importBytes (bytes, name, folderId) {
   if (ext === '.docx') {
     return made('paged', async (ydoc) => {
       const { left } = await openDocx(ydoc, bytes)
-      return { content: null, warnings: left.length, warningText: left.length ? `It also has ${leftOut(left)}, not shown here. The Word file itself hasn’t changed.` : '' }
+      return { content: null, warnings: left.length, warningText: left.length ? `It also has ${leftOut(left)}, which can’t be edited here.` : '' }
     })
   }
   if (ext === '.odt') {

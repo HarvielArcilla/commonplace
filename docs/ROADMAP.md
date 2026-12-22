@@ -178,8 +178,10 @@ A file opened from your own folders should be saved as itself, keeping
 whatever this app doesn't show.
 
 - *Built:* text and code, Markdown, .csv, Excel (.xlsx, .xlsm, .xltx,
-  .xltm) and Word (.docx, .docm, .dotx, .dotm).
-- Next: PowerPoint (.pptx), .tsv, notes on PDFs, photos, OpenDocument.
+  .xltm), Word (.docx, .docm, .dotx, .dotm) and PowerPoint (.pptx,
+  .pptm, .potx, .ppsx, .ppsm).
+- Next: .tsv, notes on PDFs, photos, OpenDocument.
+- Tables and charts on slides are shown and kept, not edited yet.
 - Word's comments and tracked changes stay in the file but aren't shown
   in the margin yet.
 - Then "Open with commonplace" from Finder and Explorer.
@@ -198,7 +200,7 @@ locked in.
 |---|---|
 | commonDocs | .doc (its words), .docx (and .dotx, .docm; saved in place), .odt (and .ott), .rtf in, .md, PDF |
 | commonSheets | .xls (its values), .xlsx (and .xlsm, .xltx, .xltm; saved in place), .ods, .csv |
-| commonSlides | .ppt (its words), .pptx, .odp, PDF |
+| commonSlides | .ppt (its words), .pptx (and .pptm, .potx, .ppsx; saved in place), .odp, PDF |
 | commonCalendar | .ics |
 | commonCode | any text file; highlighting by language, see [LANGUAGES.md](LANGUAGES.md); .html shown as the page, sealed off (no internet, nothing outside its folder), its code a click away |
 | commonBoard | .svg, .png; diagrams .drawio (and .drawio.svg / .drawio.png), Mermaid in |

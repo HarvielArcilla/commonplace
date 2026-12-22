@@ -8,14 +8,20 @@ import Collaboration from '@tiptap/extension-collaboration'
 import { TextStyleKit } from '@tiptap/extension-text-style'
 import { Placeholder } from '@tiptap/extensions'
 
+// What text on a slide can be (pptx/text.js reads and writes it without a
+// window).
+export const TEXT = [
+  StarterKit.configure({ undoRedo: false, heading: false, codeBlock: false, blockquote: false, horizontalRule: false, link: false, trailingNode: false }),
+  TextStyleKit.configure({ backgroundColor: false, lineHeight: false, fontFamily: false })
+]
+
 export function createTextEditor ({ element, fragment, editable = true, placeholder = '', onUpdate = () => {}, onFocus = () => {}, onBlur = () => {} }) {
   return new Editor({
     element,
     editable,
     extensions: [
-      StarterKit.configure({ undoRedo: false, heading: false, codeBlock: false, blockquote: false, horizontalRule: false, link: false, trailingNode: false }),
+      ...TEXT,
       Collaboration.configure({ fragment }),
-      TextStyleKit.configure({ backgroundColor: false, lineHeight: false, fontFamily: false }),
       Placeholder.configure({ placeholder })
     ],
     editorProps: { attributes: { class: 'slide-text', spellcheck: 'true' } },

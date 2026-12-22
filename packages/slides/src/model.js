@@ -4,7 +4,9 @@
 //   ydoc.getMap('slideData')    slideId -> Y.Map {
 //                                 bg:       background color
 //                                 elements: Y.Map elementId -> Y.Map {
-//                                   type: 'text' | 'image' | 'shape'
+//                                   type: 'text' | 'image' | 'shape' | 'kept' (a chart, table or
+//                                     other thing from a file, shown but not edited:
+//                                     label, and src or rows)
 //                                   x, y, w, h: position on a 960 x 540 slide
 //                                   z: stacking order
 //                                   text:  Y.XmlFragment (text boxes and shapes; rich text)
@@ -12,12 +14,16 @@
 //                                   align: 'left' | 'center' | 'right'
 //                                   valign: 'top' | 'middle' | 'bottom'
 //                                   color: text color
-//                                   fill, stroke: colors (shapes); shape: 'rect' | 'ellipse' | 'round'
+//                                   fill, stroke: colors (shapes); shape: 'rect' | 'ellipse' | 'round',
+//                                     or any other with its outline in `path` (in a box
+//                                     1000 wide and high); strokeW
+//                                   rot, flip: turned (degrees) and mirrored ('h', 'v')
 //                                   src, alt: image data URL and description
 //                                   role: 'title' | 'body' | null (placeholder kind)
 //                                 }
 //                                 notes:    Y.Text (speaker notes)
 //                               }
+//                                 backdrop: what's behind it, by its key in the deck's `backdrops`
 //                                 transition: 'fade' | 'push' | 'zoom' (optional, when presenting)
 //   ydoc.getMap('deck')         { font, fg, title, accent, theme }: the deck's theme
 //
@@ -60,6 +66,9 @@ export function addSlide (ydoc, { layout = 'content', after = null, bg = '#fffff
     const slide = new Y.Map()
     ydoc.getMap(SLIDE_DATA).set(id, slide)
     slide.set('bg', bg)
+    // (On the same background as the one it follows.)
+    const behind = after && slideMap(ydoc, after)?.get('backdrop')
+    if (behind) slide.set('backdrop', behind)
     slide.set('elements', new Y.Map())
     slide.set('notes', new Y.Text())
     for (const spec of LAYOUTS[layout]?.elements || []) addText(ydoc, id, spec)
@@ -227,7 +236,7 @@ export function readSlide (ydoc, id) {
     for (const [k, v] of m.entries()) if (!(v instanceof Y.AbstractType)) props[k] = v
     return { id: elId, ...props, text: m.get('text') || null }
   }).sort((a, b) => (a.z || 0) - (b.z || 0))
-  return { id, bg: slide.get('bg') || '#ffffff', elements, notes: slide.get('notes')?.toString() || '', transition: slide.get('transition') || 'none' }
+  return { id, bg: slide.get('bg') || '#ffffff', elements, notes: slide.get('notes')?.toString() || '', transition: slide.get('transition') || 'none', backdrop: ydoc.getMap(DECK).get('backdrops')?.[slide.get('backdrop')] || [] }
 }
 
 // Text of a rich-text fragment, one line per paragraph.
