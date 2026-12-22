@@ -192,6 +192,8 @@ contextBridge.exposeInMainWorld('commonplace', {
   pdfHighlights: (docId) => ipcRenderer.invoke('pdf:highlights', docId),
   pdfHighlight: (docId, h) => ipcRenderer.invoke('pdf:highlight', docId, h),
   pdfChangeHighlight: (docId, which, patch) => ipcRenderer.invoke('pdf:change-highlight', docId, which, patch),
+  pdfRedact: (docId, pages) => ipcRenderer.invoke('pdf:redact', docId, pages),
+  pdfStamp: (docId, what) => ipcRenderer.invoke('pdf:stamp', docId, what),
   pdfMerge: (docIds) => ipcRenderer.invoke('pdf:merge', docIds),
   pdfExportHighlights: (docId, format, payload) => ipcRenderer.invoke('pdf:export-highlights', docId, format, payload),
   docState: (docId) => ipcRenderer.invoke('doc:state', docId),

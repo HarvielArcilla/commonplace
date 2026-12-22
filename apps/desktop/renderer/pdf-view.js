@@ -144,6 +144,36 @@ export function mountPdf ({ parent, src, data = null, at = null, onPoint = null,
         return [x1, y1, x2, y2]
       })
     },
+    // The same as fractions of the page as seen: [{ page, x, y, w, h }].
+    async boxes (place) {
+      const p = v.pages[place.page - 1]
+      if (!p) return []
+      if (p.drawn == null) await draw(v, p, true)
+      const { width, height } = p.box.getBoundingClientRect()
+      return rangeRects(v, p, place).map(([x, y, w, h]) => ({ page: place.page, x: x / width, y: y / height, w: w / width, h: h / height }))
+    },
+    // Where a page is drawn, to put something over it.
+    boxOf: (n) => v.pages[n - 1]?.box,
+    // A page to keep as a picture: { canvas, width, height (in points, as
+    // seen), text: [{ s, x, y, size, width }] }, its level text and where
+    // it is from the top left.
+    async picture (n, dpi = 200) {
+      const { page } = v.pages[n - 1]
+      const one = page.getViewport({ scale: 1 })
+      const vp = page.getViewport({ scale: Math.min(dpi / 72, 6000 / Math.max(one.width, one.height)) })
+      const canvas = el('canvas', { width: String(Math.ceil(vp.width)), height: String(Math.ceil(vp.height)) })
+      const ctx = canvas.getContext('2d')
+      ctx.fillStyle = '#fff'
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+      await page.render({ canvas, canvasContext: ctx, viewport: vp }).promise
+      const text = []
+      for (const i of (await page.getTextContent()).items) {
+        if (!i.str?.trim()) continue
+        const [a, b, , , x, y] = pdfjs.Util.transform(one.transform, i.transform)
+        if (Math.abs(b) < 0.01 * Math.abs(a) && a > 0) text.push({ s: i.str, x, y, size: Math.hypot(i.transform[2], i.transform[3]), width: i.width })
+      }
+      return { canvas, width: one.width, height: one.height, text }
+    },
     // A small picture of a page, as a data URL.
     async thumb (n, width = 150) {
       const p = v.pages[n - 1]

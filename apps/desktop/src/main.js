@@ -1136,6 +1136,15 @@ function registerIpc () {
     if (!png.length || png.length > 2 * 1024 * 1024) throw new Error('Draw your signature first.')
     return pdfResult(docId, await pdfTools.placeSignature(pdfBytes(docId), { ...place, png }), { copyName: pdfName(docId).replace(/\.pdf$/i, ' (signed).pdf') })
   })
+  // (Always a new file: a version of this one would keep the original beside it.)
+  ipcMain.handle('pdf:redact', async (_e, docId, pages) => {
+    const bytes = await pdfTools.redactPages(pdfBytes(docId), pages)
+    const name = pdfName(docId).replace(/(\.pdf)?$/i, ' (redacted).pdf')
+    const at = onDisk(docId)
+    if (at) return localFolders.newFile(at.rootId, at.dir, name, bytes)
+    return viaFile(name, bytes, (file) => drive.upload(file, { folderId: drive.describe(String(docId))?.folderId || null }))
+  })
+  ipcMain.handle('pdf:stamp', async (_e, docId, what) => pdfResult(docId, await pdfTools.stampPages(pdfBytes(docId), what || {})))
   ipcMain.handle('pdf:split', async (_e, docId, ranges) => {
     const parts = await pdfTools.splitPages(pdfBytes(docId), ranges)
     const base = pdfName(docId).replace(/\.pdf$/i, '')

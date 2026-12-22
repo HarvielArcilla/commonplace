@@ -5,7 +5,7 @@
 // this computer is changed where it is.
 
 import { readThreads } from '@commonplace/core/threads'
-import { el, toast, cleanError, openMenu, dialog } from './ui.js'
+import { el, toast, cleanError, openMenu, dialog, plural, selectField } from './ui.js'
 import { state, cp, can, openFile } from './state.js'
 
 const fileOf = (o) => state.files.find((f) => f.docId === o.docId)
@@ -33,6 +33,8 @@ async function toolsMenu (v, anchor) {
     { label: 'Pages…', hint: editable ? 'Put in order, turn, take out or split' : 'Your copy: put in order, turn, take out or split', onSelect: () => pagesDialog(v, info.pages) },
     info.fields.length ? { label: 'Fill in the form…', hint: `${info.fields.length} field${info.fields.length === 1 ? '' : 's'}`, onSelect: () => fillDialog(v, info.fields) } : null,
     { label: 'Sign…', hint: 'Draw your signature and put it on a page', onSelect: () => signFlow(v) },
+    { label: 'Redact…', hint: 'Take words or pictures out for good, in a new copy', onSelect: () => redactFlow(v) },
+    { label: 'Page numbers and watermark…', onSelect: () => stampDialog(v) },
     { label: 'Put together with other PDFs…', disabled: !others.length, hint: others.length ? null : 'There are no other PDFs here', onSelect: () => mergeDialog(v, others) },
     ...(o.local ? [] : [{ sep: true },
     { label: 'Save highlights in a PDF…', hint: 'Shown by other PDF readers', onSelect: () => exportHighlights(v, 'pdf') },
@@ -199,6 +201,145 @@ function trimmed (canvas) {
   const out = el('canvas', { width: String(x2 - x1 + 1), height: String(y2 - y1 + 1) })
   out.getContext('2d').drawImage(canvas, x1, y1, x2 - x1 + 1, y2 - y1 + 1, 0, 0, x2 - x1 + 1, y2 - y1 + 1)
   return out.toDataURL('image/png')
+}
+
+// ---- redaction ---------------------------------------------------------------------
+
+// Boxes over what goes, drawn by hand or found by its words. The pages with
+// any become pictures with the boxes painted in, so there's nothing left
+// under them (redactPages in src/pdf-tools.js).
+function redactFlow (v) {
+  if (v.redacting) return
+  const { viewer } = v
+  const { scroller } = viewer
+  let boxes = [] // { page, x, y, w, h, node }, fractions of the page
+  let sought = '' // the words last looked for
+  const count = el('span', {})
+  const find = el('input', { type: 'search', placeholder: 'Find words to take out', 'aria-label': 'Find words to take out', spellcheck: 'false' })
+  const make = el('button', { type: 'button', class: 'btn btn-primary', onclick: () => finish() }, 'Make a redacted copy')
+  const bar = el('form', { class: 'pdf-redact-bar', onsubmit: (e) => { e.preventDefault(); search() } }, count, find, el('button', { type: 'submit', class: 'btn btn-quiet' }, 'Mark them all'), el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => stop() }, 'Cancel'), make)
+  const say = () => { count.textContent = boxes.length ? `${plural(boxes.length, 'place')} marked` : 'Drag over what to take out'; make.disabled = !boxes.length }
+  const place = (b) => Object.assign(b.node.style, { left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%` })
+  // (Drawing a page again clears it: the boxes go back on.)
+  const keep = setInterval(() => { for (const b of boxes) { const on = viewer.boxOf(b.page); if (on && b.node.parentNode !== on) on.append(b.node) } }, 200)
+  const add = (b) => {
+    b.node = el('button', { type: 'button', class: 'pdf-redact-box', title: 'Click to leave this in', 'aria-label': `Marked on page ${b.page}. Press to leave it in.`, onclick: (e) => { e.stopPropagation(); b.node.remove(); boxes = boxes.filter((x) => x !== b); say() } })
+    place(b)
+    viewer.boxOf(b.page).append(b.node)
+    boxes.push(b)
+    say()
+    return b
+  }
+  const down = (e) => {
+    if (e.button !== 0 || e.target.closest('.pdf-redact-box')) return
+    const from = viewer.pointAt(e.clientX, e.clientY)
+    if (!from) return
+    e.preventDefault()
+    e.stopPropagation()
+    let b = null
+    const move = (ev) => {
+      const at = (n, lo, size) => Math.max(0, Math.min(1, (n - lo) / size))
+      const r = from.box
+      const [x, y] = [at(ev.clientX, r.left, r.width), at(ev.clientY, r.top, r.height)]
+      if (!b && Math.hypot((x - from.x) * r.width, (y - from.y) * r.height) < 4) return
+      b ||= add({ page: from.page, x, y, w: 0, h: 0 })
+      Object.assign(b, { x: Math.min(x, from.x), y: Math.min(y, from.y), w: Math.abs(x - from.x), h: Math.abs(y - from.y) })
+      place(b)
+    }
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+  const search = async () => {
+    const words = find.value.trim().split(/\s+/).filter(Boolean)
+    if (!words.length) return
+    // (A name can go on in the next line, with no space there to find.)
+    const q = new RegExp(words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*'), 'gi')
+    let n = 0
+    for (let page = 1; page <= viewer.pages; page++) {
+      const text = (await viewer.pageText(page)).replace(/\n/g, '')
+      for (const m of text.matchAll(q)) {
+        for (const b of await viewer.boxes({ page, start: m.index, end: m.index + m[0].length })) {
+          // (A little over, for letters that lean out of their box.)
+          const [px, py] = [b.h * 0.12, b.h * 0.08]
+          const box = { page, x: Math.max(0, b.x - px), y: Math.max(0, b.y - py), w: b.w + 2 * px, h: b.h + 2 * py }
+          if (!boxes.some((o) => o.page === page && Math.abs(o.x - box.x) < 1e-3 && Math.abs(o.y - box.y) < 1e-3)) { add(box); n++ }
+        }
+      }
+    }
+    sought = find.value
+    toast(n ? `Marked ${plural(n, 'place')}. Words in pictures can’t be found this way: look for those too.` : 'Those words aren’t in this PDF’s text. If it’s a scan, drag over them instead.')
+  }
+  const stop = () => {
+    v.redacting = null
+    clearInterval(keep)
+    bar.remove()
+    for (const b of boxes) b.node.remove()
+    scroller.classList.remove('redacting')
+    scroller.removeEventListener('pointerdown', down, true)
+    document.removeEventListener('keydown', key)
+  }
+  const key = (e) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) stop() }
+  const finish = async () => {
+    // Words typed but not marked: marked now, to be looked at first.
+    if (find.value.trim() && find.value !== sought) { await search(); return }
+    make.disabled = true
+    make.textContent = 'Working…'
+    try {
+      const pages = []
+      for (const page of [...new Set(boxes.map((b) => b.page))]) {
+        const p = await viewer.picture(page)
+        const own = boxes.filter((b) => b.page === page && b.w > 0 && b.h > 0)
+        const ctx = p.canvas.getContext('2d')
+        ctx.fillStyle = '#000'
+        for (const b of own) ctx.fillRect(Math.floor(b.x * p.canvas.width), Math.floor(b.y * p.canvas.height), Math.ceil(b.w * p.canvas.width) + 1, Math.ceil(b.h * p.canvas.height) + 1)
+        // Words are kept a run at a time: one that a box so much as touches
+        // goes whole, since where each letter ends is only a guess.
+        const clear = (t) => own.every((b) => {
+          const [x, y, w, h] = [b.x * p.width, b.y * p.height, b.w * p.width, b.h * p.height]
+          return t.x > x + w + 1 || t.x + t.width < x - 1 || t.y - t.size > y + h + 1 || t.y + t.size * 0.3 < y - 1
+        })
+        const blob = (type, q) => new Promise((resolve) => p.canvas.toBlob(resolve, type, q))
+        let type = 'png'
+        let data = await blob('image/png')
+        if (data.size > 1.5e6) { const small = await blob('image/jpeg', 0.9); if (small.size < data.size) { data = small; type = 'jpeg' } }
+        pages.push({ page, width: p.width, height: p.height, text: p.text.filter(clear), image: { type, bytes: new Uint8Array(await data.arrayBuffer()) } })
+      }
+      const made = await cp.pdfRedact(v.o.docId, pages)
+      stop()
+      toast('Made a redacted copy next to this one. This PDF still has everything in it.')
+      if (v.o.local) v.made(made); else openFile(made)
+    } catch (err) { toast(cleanError(err)); make.textContent = 'Make a redacted copy'; say() }
+  }
+  v.redacting = { stop }
+  scroller.classList.add('redacting')
+  scroller.addEventListener('pointerdown', down, true)
+  document.addEventListener('keydown', key)
+  scroller.parentNode.append(bar)
+  say()
+}
+
+// ---- page numbers and words across ----------------------------------------------------
+
+async function stampDialog (v) {
+  const pick = (label, name, value, options) => selectField({ label, name, value, options: options.map(([val, text]) => ({ value: val, label: text })) })
+  const field = (label, name, value, more = {}) => el('label', { class: 'field' }, label, el('input', { name, value, autocomplete: 'off', ...more }))
+  const res = await dialog({
+    title: 'Page numbers and watermark',
+    fields: [
+      pick('Page numbers', 'style', 'plain', [['', 'None'], ['plain', '1, 2, 3'], ['page', 'Page 1'], ['of', 'Page 1 of 9'], ['bates', 'Case numbers (ABC000001)']]),
+      pick('Where', 'place', 'bottom-center', [['bottom-center', 'Bottom, middle'], ['bottom-right', 'Bottom right'], ['bottom-left', 'Bottom left'], ['top-center', 'Top, middle'], ['top-right', 'Top right'], ['top-left', 'Top left']]),
+      field('Start at', 'start', '1', { type: 'number', min: '0' }),
+      field('Letters in front of case numbers', 'prefix', '', { maxlength: '30' }),
+      el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'skipFirst' }), 'Not on the first page'),
+      field('Words across every page', 'across', '', { placeholder: 'Such as Draft or Confidential', maxlength: '60' })
+    ],
+    confirm: 'Put them on',
+    validate: (d) => (d.style || d.across.trim() ? null : 'Choose page numbers, or type the words to put across.')
+  })
+  if (res?.action !== 'confirm') return
+  const { style, place, start, prefix, skipFirst, across } = res.data
+  run(() => cp.pdfStamp(v.o.docId, { numbers: style ? { style, place, start: Number(start), prefix, skipFirst } : null, across }), style && across.trim() ? 'Numbers and words' : style ? 'Page numbers' : 'Words', v)
 }
 
 // ---- merging -----------------------------------------------------------------------

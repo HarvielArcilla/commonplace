@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import zlib from 'node:zlib'
 import { PDFDocument, PDFArray, PDFName, StandardFonts, degrees } from 'pdf-lib'
-import { arrangePages, splitPages, mergePdfs, formFields, fillForm, placeSignature, addHighlights, readHighlights, changeHighlight, pageCount } from '../apps/desktop/src/pdf-tools.js'
+import { arrangePages, splitPages, mergePdfs, formFields, fillForm, placeSignature, addHighlights, readHighlights, changeHighlight, pageCount, redactPages, stampPages } from '../apps/desktop/src/pdf-tools.js'
 
 // A PDF whose pages say their number, at their own sizes.
 async function pdf (pages, { form = false } = {}) {
@@ -125,4 +125,72 @@ test('highlights written in, as other readers see them', async () => {
   const again = (await readHighlights(changed)).find((x) => x.page === 2)
   assert.deepEqual([again.text, again.color, again.rects], ['Checked', 'pink', h.rects])
   assert.equal((await readHighlights(await changeHighlight(changed, h, null))).length, 1)
+})
+
+// Every word anywhere in a PDF's objects, compressed or not.
+async function everything (bytes) {
+  const doc = await PDFDocument.load(bytes)
+  const out = []
+  for (const [, obj] of doc.context.enumerateIndirectObjects()) {
+    out.push(obj.toString())
+    if (obj.getContents) { const raw = Buffer.from(obj.getContents()); try { out.push(zlib.inflateSync(raw).toString('latin1')) } catch { out.push(raw.toString('latin1')) } }
+  }
+  const all = out.join('\n') + Buffer.from(bytes).toString('latin1')
+  return all + all.replace(/<([0-9A-Fa-f]{4,})>/g, (_m, hex) => Buffer.from(hex, 'hex').toString('latin1'))
+}
+
+test('redaction: what was hidden is nowhere in the file', async () => {
+  const doc = await PDFDocument.create()
+  const font = await doc.embedFont(StandardFonts.Helvetica)
+  const [one, two, three] = [1, 2, 3].map(() => doc.addPage([400, 600]))
+  one.drawText('Open words', { x: 50, y: 500, size: 20, font })
+  two.drawText('SECRETNAME lives here', { x: 50, y: 500, size: 20, font })
+  three.drawText('SECRETNAME', { x: 5000, y: 500, size: 20, font }) // (off the page, but there)
+  const f = doc.getForm()
+  const field = f.createTextField('who')
+  field.setText('SECRETFIELD')
+  field.addToPage(two, { x: 50, y: 400, width: 200, height: 24 })
+  doc.setTitle('About SECRETTITLE')
+  await doc.attach(Buffer.from('SECRETFILE'), 'SECRETFILE.txt')
+  // A link from a page that stays to the one that's redacted.
+  one.node.set(PDFName.of('Annots'), doc.context.obj([doc.context.register(doc.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [0, 0, 50, 50], Dest: [two.ref, PDFName.of('Fit')] }))]))
+  const bytes = Buffer.from(await doc.save())
+  assert.match(await everything(bytes), /SECRETNAME/)
+  assert.match(await everything(bytes), /SECRETFIELD/)
+  const image = { type: 'png', bytes: PNG }
+  const out = await redactPages(bytes, [2, 3].map((page) => ({ page, width: 400, height: 600, image, text: [{ s: 'lives here', x: 180, y: 100, size: 20, width: 90 }, { s: '東京', x: 1, y: 1, size: 9, width: 9 }] })))
+  const all = await everything(out)
+  assert.doesNotMatch(all, /SECRET/)
+  assert.match(all, /Open words/)
+  assert.match(all, /lives here/)
+  assert.equal(await pageCount(out), 3)
+  await assert.rejects(redactPages(bytes, []), /Choose what/)
+  await assert.rejects(redactPages(bytes, [{ page: 7 }]), /no page 7/)
+})
+
+test('redaction: a picture in a list every page shares goes too', async () => {
+  const doc = await PDFDocument.create()
+  const pages = [doc.addPage([200, 200]), doc.addPage([200, 200])]
+  const ctx = doc.context
+  const form = (text, more = {}) => ctx.register(ctx.stream(text, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 9, 9], ...more }))
+  const inner = form('% INNER')
+  const shared = ctx.register(ctx.obj({ XObject: { Kept: form('/Inner Do % KEPT'), Inner: inner, Gone: form('% SECRETPICTURE') } }))
+  pages.forEach((p, i) => { p.node.set(PDFName.of('Resources'), shared); p.node.set(PDFName.of('Contents'), ctx.register(ctx.flateStream(i ? 'q /Gone Do Q' : 'q /Kept Do Q'))) })
+  const out = await redactPages(Buffer.from(await doc.save()), [{ page: 2, width: 200, height: 200, image: { type: 'png', bytes: PNG }, text: [] }])
+  const all = await everything(out)
+  assert.doesNotMatch(all, /SECRET/)
+  assert.match(all, /KEPT/)
+  assert.match(all, /INNER/)
+})
+
+test('page numbers and words across, on turned pages too', async () => {
+  const src = await PDFDocument.load(await pdf(3))
+  src.getPage(1).setRotation(degrees(90))
+  const out = await stampPages(Buffer.from(await src.save()), { numbers: { style: 'of', place: 'bottom-right', start: 5, skipFirst: true }, across: 'Draft' })
+  const doc = await PDFDocument.load(out)
+  const said = doc.getPages().map((p) => [...pageContent(doc, p).matchAll(/<([0-9A-F]+)> Tj/g)].map((m) => Buffer.from(m[1], 'hex').toString('latin1')))
+  assert.deepEqual(said, [['Page 1', 'Draft'], ['Page 2', 'Draft', 'Page 6 of 7'], ['Page 3', 'Draft', 'Page 7 of 7']])
+  assert.match(pageContent(await PDFDocument.load(await stampPages(await pdf(1), { numbers: { style: 'bates', prefix: 'AB-' } })), (await PDFDocument.load(await stampPages(await pdf(1), { numbers: { style: 'bates', prefix: 'AB-' } }))).getPage(0)), new RegExp(Buffer.from('AB-000001').toString('hex'), 'i'))
+  await assert.rejects(stampPages(await pdf(1), {}), /Choose page numbers/)
+  await assert.rejects(stampPages(await pdf(1), { across: 'Черновик' }), /Western European/)
 })

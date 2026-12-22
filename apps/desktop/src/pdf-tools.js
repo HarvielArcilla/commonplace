@@ -4,7 +4,7 @@
 // readers show. Every function takes the file's bytes and returns new ones;
 // what to do with them (a new version, a new file) is up to the caller.
 
-import { PDFDocument, PDFName, PDFString, PDFNumber, PDFArray, PDFHexString, degrees, PDFTextField, PDFCheckBox, PDFRadioGroup, PDFDropdown, PDFOptionList } from 'pdf-lib'
+import { PDFDocument, PDFName, PDFString, PDFNumber, PDFArray, PDFHexString, degrees, PDFTextField, PDFCheckBox, PDFRadioGroup, PDFDropdown, PDFOptionList, PDFDict, PDFRawStream, decodePDFRawStream, StandardFonts, rgb, setTextRenderingMode, TextRenderingMode } from 'pdf-lib'
 
 const MAX_PAGES = 5000
 async function load (bytes) {
@@ -155,6 +155,164 @@ export async function placeSignature (bytes, { page, x, y, width, png }) {
     270: { x: pw - sy - h, y: ph - sx, rotate: 270 }
   }[turn] || { x: sx, y: ph - sy - h, rotate: 0 }
   p.drawImage(image, { x: at.x, y: at.y, width: w, height: h, rotate: degrees(at.rotate) })
+  return Buffer.from(await doc.save())
+}
+
+// ---- redaction ----------------------------------------------------------------
+
+// Takes things out for good. pages: [{ page, width, height (points, as
+// seen), image: { type: 'png' | 'jpeg', bytes }, text: [{ s, x, y, size,
+// width }] }], each a picture of a page with what's hidden painted over
+// already, and the words left on it, laid under the picture so it can still
+// be searched and copied from (y: the baseline, from the top).
+//
+// The pictures go into a new PDF with copies of the other pages. What was on
+// the old pages is emptied first, so nothing still pointing at one (a link,
+// a form field) can bring it along; and the title, the author, bookmarks and
+// attached files, which can say what was hidden, stay behind.
+export async function redactPages (bytes, pages) {
+  const src = await load(bytes)
+  const n = src.getPageCount()
+  const by = new Map()
+  for (const p of pages || []) {
+    if (!Number.isInteger(p.page) || p.page < 1 || p.page > n) throw new Error(`There’s no page ${p.page}.`)
+    by.set(p.page - 1, p)
+  }
+  if (!by.size) throw new Error('Choose what to take out first.')
+  const empty = (dict) => { for (const key of dict.keys()) dict.delete(key) }
+  for (const i of by.keys()) {
+    const { node } = src.getPage(i)
+    const annots = node.lookupMaybe(PDFName.of('Annots'), PDFArray)
+    for (let k = 0; k < (annots?.size() || 0); k++) {
+      const a = annots.lookup(k)
+      if (!(a instanceof PDFDict)) continue
+      const [parent, popup] = ['Parent', 'Popup'].map((k) => a.lookup(PDFName.of(k)))
+      empty(a)
+      if (popup instanceof PDFDict) empty(popup)
+      // (What's typed in a form is kept in its field, unless the field is
+      // shown on another page as well.)
+      for (let up = parent; up instanceof PDFDict;) {
+        const next = up.lookup(PDFName.of('Parent'))
+        const kids = up.lookupMaybe(PDFName.of('Kids'), PDFArray)
+        if (kids && Array.from({ length: kids.size() }, (_, j) => kids.lookup(j)).some((d) => d instanceof PDFDict && d.keys().length)) break
+        empty(up)
+        up = next
+      }
+    }
+    empty(node)
+    node.set(PDFName.of('Type'), PDFName.of('Page'))
+    node.set(PDFName.of('MediaBox'), src.context.obj([0, 0, 10, 10]))
+    node.set(PDFName.of('Parent'), src.catalog.get(PDFName.of('Pages')))
+  }
+  for (let i = 0; i < n; i++) if (!by.has(i)) onlyUsed(src, src.getPage(i).node)
+  const out = await PDFDocument.create()
+  out.setProducer('commonplace')
+  const font = await out.embedFont(StandardFonts.Helvetica)
+  const others = Array.from({ length: n }, (_, i) => i).filter((i) => !by.has(i))
+  const copies = new Map((await out.copyPages(src, others)).map((p, k) => [others[k], p]))
+  for (let i = 0; i < n; i++) {
+    if (copies.has(i)) { out.addPage(copies.get(i)); continue }
+    const { width, height, image, text } = by.get(i)
+    const page = out.addPage([width, height])
+    const picture = image.type === 'png' ? await out.embedPng(image.bytes) : await out.embedJpg(image.bytes)
+    page.pushOperators(setTextRenderingMode(TextRenderingMode.Invisible))
+    for (const t of text || []) {
+      // (The everyday font has no letters for some languages: those aren't kept.)
+      let own
+      try { own = font.widthOfTextAtSize(t.s, 10) / 10 } catch { continue }
+      if (!own || !(t.size > 0.5)) continue
+      page.drawText(t.s, { x: t.x, y: height - t.y, size: Math.max(1, Math.min(t.size, t.width > 0 ? t.width / own : t.size)), font })
+    }
+    page.pushOperators(setTextRenderingMode(TextRenderingMode.Fill))
+    page.drawImage(picture, { x: 0, y: 0, width, height })
+  }
+  return Buffer.from(await out.save())
+}
+
+// Leaves a page only the pictures it draws: many PDFs give every page one
+// list with all of the file's, those of a redacted page too.
+function onlyUsed (doc, node) {
+  const { context } = doc
+  const X = PDFName.of('XObject')
+  const RES = PDFName.of('Resources')
+  const said = (stream) => {
+    try { return Buffer.from(stream instanceof PDFRawStream ? decodePDFRawStream(stream).decode() : stream.getUnencodedContents()).toString('latin1') } catch { throw new Error('Part of this PDF can’t be read, so it can’t be redacted safely here.') }
+  }
+  const names = (text) => new Set([...text.matchAll(/\/([^\s/<>[\](){}%]+)\s+Do\b/g)].map((m) => PDFName.of(m[1])))
+  const contents = node.Contents()
+  const text = contents instanceof PDFArray ? Array.from({ length: contents.size() }, (_, k) => said(contents.lookup(k))).join('\n') : contents ? said(contents) : ''
+  const seen = new Set()
+  // The drawing in a resource list that these instructions use; a drawing
+  // with no list of its own uses the one it's in.
+  const trim = (holder, text) => {
+    const own = holder.lookup(RES) || (holder === node ? node.Resources() : null)
+    if (!(own instanceof PDFDict)) return
+    const all = own.lookupMaybe(X, PDFDict)
+    if (!all) return
+    const kept = context.obj({})
+    const take = (words) => {
+      for (const name of names(words)) {
+        if (kept.has(name) || !all.has(name)) continue
+        kept.set(name, all.get(name))
+        const x = context.lookup(all.get(name))
+        if (x?.dict?.lookup(PDFName.of('Subtype'))?.toString() !== '/Form') continue
+        const inner = said(x)
+        if (!x.dict.has(RES)) take(inner)
+        else if (!seen.has(x)) { seen.add(x); trim(x.dict, inner) }
+      }
+    }
+    take(text)
+    const mine = own.clone(context)
+    mine.set(X, kept)
+    holder.set(RES, mine)
+  }
+  trim(node, text)
+}
+
+// ---- page numbers and words across ----------------------------------------------
+
+export const NUMBERS = { plain: (n) => String(n), page: (n) => `Page ${n}`, of: (n, all) => `Page ${n} of ${all}`, bates: (n, _all, prefix) => `${prefix}${String(n).padStart(6, '0')}` }
+export const PLACES = ['bottom-center', 'bottom-right', 'bottom-left', 'top-center', 'top-right', 'top-left']
+
+// numbers: { style, place, start, skipFirst, prefix } or null; across: words
+// laid across every page, or ''.
+export async function stampPages (bytes, { numbers = null, across = '' }) {
+  const doc = await load(bytes)
+  const [plain, bold] = [await doc.embedFont(StandardFonts.Helvetica), await doc.embedFont(StandardFonts.HelveticaBold)]
+  const pages = doc.getPages()
+  const words = String(across || '').trim().slice(0, 60)
+  try { bold.encodeText(words); plain.encodeText(numbers?.prefix || '') } catch { throw new Error('Only the letters of Western European languages can be put on a PDF’s pages for now.') }
+  if (!numbers && !words) throw new Error('Choose page numbers, or type the words to put across.')
+  const style = NUMBERS[numbers?.style] || NUMBERS.plain
+  const [side, along] = (PLACES.includes(numbers?.place) ? numbers.place : PLACES[0]).split('-')
+  const start = Math.max(0, Math.round(Number(numbers?.start ?? 1) || 0))
+  const all = start + pages.length - 1
+  pages.forEach((p, i) => {
+    // What's seen of the page (its crop, turned), and from there to its own
+    // coordinates.
+    const box = p.getCropBox()
+    const turn = ((p.getRotation().angle % 360) + 360) % 360
+    const [w, h] = turn % 180 ? [box.height, box.width] : [box.width, box.height]
+    const put = (x, y, angle, text, options) => {
+      const at = { 0: [x, y], 90: [box.width - y, x], 180: [box.width - x, box.height - y], 270: [y, box.height - x] }[turn] || [x, y]
+      p.drawText(text, { ...options, x: box.x + at[0], y: box.y + at[1], rotate: degrees(turn + angle) })
+    }
+    if (words) {
+      const angle = Math.atan2(h, w)
+      const size = Math.min(h * 0.16, (Math.hypot(w, h) * 0.72) / bold.widthOfTextAtSize(words, 1))
+      const long = bold.widthOfTextAtSize(words, size)
+      // (Its middle on the page's.)
+      const [cx, cy] = [w / 2 - (Math.cos(angle) * long) / 2 + Math.sin(angle) * size * 0.35, h / 2 - (Math.sin(angle) * long) / 2 - Math.cos(angle) * size * 0.35]
+      put(cx, cy, (angle * 180) / Math.PI, words, { size, font: bold, color: rgb(0.45, 0.45, 0.45), opacity: 0.22 })
+    }
+    if (numbers && !(numbers.skipFirst && i === 0)) {
+      const text = style(start + i, all, String(numbers.prefix || '').slice(0, 30))
+      const size = 10
+      const long = plain.widthOfTextAtSize(text, size)
+      const x = along === 'left' ? 36 : along === 'right' ? w - 36 - long : (w - long) / 2
+      put(x, side === 'top' ? h - 30 : 24, 0, text, { size, font: plain, color: rgb(0.15, 0.15, 0.15) })
+    }
+  })
   return Buffer.from(await doc.save())
 }
 

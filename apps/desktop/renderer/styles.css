@@ -2787,3 +2787,9 @@ body.nav-folded .nav-item .status-mark { position: absolute; margin: -14px 0 0 1
 .merge-preview { max-height: 200px; margin: 0 0 12px; padding: 12px 14px; overflow: auto; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper-raised); font: 14px/1.5 var(--serif); white-space: pre-wrap; }
 .suggestion-all { display: flex; align-items: center; gap: 4px; padding: 0 12px; font-size: 13px; color: var(--ink-soft); }
 .suggestion-all span { margin-right: auto; }
+
+.redacting, .redacting * { cursor: crosshair; user-select: none; }
+.pdf-redact-box { position: absolute; z-index: 5; min-width: 4px; padding: 0; border: 0; background: rgba(20, 19, 17, .82); cursor: pointer !important; }
+.pdf-redact-box:hover { background: rgba(155, 44, 44, .75); }
+.pdf-redact-bar { position: absolute; z-index: 30; left: 50%; top: 64px; display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; translate: -50% 0; border-radius: 12px; background: var(--paper-raised); box-shadow: var(--lift); font-size: 13px; white-space: nowrap; }
+.pdf-redact-bar input { width: 190px; padding: 6px 10px; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper); font: 13px var(--ui); }
