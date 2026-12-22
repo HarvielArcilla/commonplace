@@ -30,6 +30,8 @@ export function reviewCounts (ydoc) {
         }
       }
     } else if (node instanceof Y.XmlElement || node instanceof Y.XmlFragment) {
+      const whole = /^(?:insertion|deletion):(.+)$/.exec(node.getAttribute?.('suggested') || '')
+      if (whole) ids.add(whole[1])
       node.toArray().forEach(walk)
     }
   }

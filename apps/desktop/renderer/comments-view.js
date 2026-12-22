@@ -196,6 +196,11 @@ function render () {
       ? 'Select some text and choose Comment to start a discussion. Switch to Suggesting to propose edits others can accept.'
       : writable ? 'Select some text and choose Comment to start a discussion.' : 'No comments or suggestions yet.'))
   }
+  const count = items.filter((x) => x.kind === 'suggestion').length
+  if (editable && count > 1) {
+    const all = (accept) => () => { o.editor.chain().settleSuggestions(accept).run(); render() }
+    out.push(el('div', { class: 'suggestion-all' }, el('span', {}, `${count} suggestions`), el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: all(true) }, 'Accept all'), el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: all(false) }, 'Reject all')))
+  }
   for (const item of items) out.push(item.kind === 'thread' ? threadCard(v, item.t, anchors.get(item.t.id), writable) : suggestionCard(v, item.s, editable))
 
   const resolved = threads.filter((x) => x.resolved)

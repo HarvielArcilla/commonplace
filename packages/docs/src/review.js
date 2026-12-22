@@ -22,8 +22,9 @@ import * as Y from 'yjs'
 import { ySyncPluginKey, absolutePositionToRelativePosition, relativePositionToAbsolutePosition } from '@tiptap/y-tiptap'
 import {
   suggestChanges, suggestChangesKey, isSuggestChangesEnabled, transformToSuggestionTransaction,
-  applySuggestion, revertSuggestion, enableSuggestChanges, disableSuggestChanges
+  enableSuggestChanges, disableSuggestChanges
 } from '@handlewithcare/prosemirror-suggest-changes'
+import { settle, suggestBlock, suggestionOn } from './settle.js'
 
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('')
 
@@ -155,7 +156,19 @@ export const Modification = suggestionMark('modification', 'span', 'deletion ins
   newValue: { default: null, rendered: false }
 })
 
-// Block-level suggestions (a whole new paragraph) mark the block itself.
+// Whole blocks suggested (see settle.js).
+export const SuggestedBlock = Extension.create({
+  name: 'suggestedBlock',
+  addGlobalAttributes () {
+    return [{
+      types: ['paragraph', 'heading', 'bulletList', 'orderedList', 'blockquote', 'codeBlock', 'table', 'image', 'horizontalRule', 'blockMath', 'pageBreak', 'keptBlock', 'tableOfContents', 'pageList'],
+      attributes: { suggested: { default: null, keepOnSplit: false, parseHTML: () => null, renderHTML: (a) => (a.suggested ? { 'data-suggested': a.suggested.split(':')[0] } : {}) } }
+    }]
+  }
+})
+
+// (The suggestion library marks the block itself, for a moment: the shared
+// document doesn't keep marks on blocks.)
 export const ReviewDocument = Document.extend({ marks: 'insertion modification deletion' })
 
 const tracked = (tr) => {
@@ -166,7 +179,7 @@ const tracked = (tr) => {
 export const Suggestions = Extension.create({
   name: 'suggestions',
   addOptions () { return { onNewSuggestion: () => {} } },
-  addExtensions () { return [Insertion, Deletion, Modification] },
+  addExtensions () { return [Insertion, Deletion, Modification, SuggestedBlock] },
   addProseMirrorPlugins () {
     return [suggestChanges()]
   },
@@ -176,43 +189,64 @@ export const Suggestions = Extension.create({
     if (!isSuggestChangesEnabled(state) || !transaction.docChanged || !tracked(transaction)) return next(transaction)
     const created = []
     const tr = transformToSuggestionTransaction(transaction, state, () => { const id = newId(); created.push(id); return id })
+    const marked = []
+    tr.doc.forEach((node, pos) => { const m = node.marks.find((x) => ['insertion', 'deletion'].includes(x.type.name)); if (m) marked.push({ node, pos, m }) })
+    for (const { node, pos, m } of marked.reverse()) {
+      const was = suggestionOn(node)
+      // (Taking out what was only suggested takes it away.)
+      if (was?.kind === 'insertion' && m.type.name === 'deletion') { tr.delete(pos, pos + node.nodeSize); continue }
+      tr.removeNodeMark(pos, m)
+      if (!was) suggestBlock(tr, pos, m.type.name, m.attrs.id)
+    }
     next(tr)
     if (created.length) queueMicrotask(() => this.options.onNewSuggestion(created))
   },
   addCommands () {
     const run = (cmd) => ({ state, dispatch }) => cmd(state, dispatch)
+    const settling = (id, accept) => ({ tr, dispatch }) => { if (dispatch) dispatch(settle(tr, { id, accept }).setMeta(suggestChangesKey, { skip: true })); return true }
     return {
       setSuggesting: (on) => run(on ? enableSuggestChanges : disableSuggestChanges),
-      acceptSuggestion: (id) => run(applySuggestion(id)),
-      rejectSuggestion: (id) => run(revertSuggestion(id))
+      acceptSuggestion: (id) => settling(id, true),
+      rejectSuggestion: (id) => settling(id, false),
+      settleSuggestions: (accept) => settling(null, accept)
     }
   }
 })
 
 export const isSuggesting = (editor) => isSuggestChangesEnabled(editor.state)
 
+const NAMES = { image: 'picture', horizontalRule: 'line', table: 'empty table', blockMath: 'formula', pageBreak: 'page break', tableOfContents: 'table of contents', pageList: 'list of pages', paragraph: 'empty line' }
+
 // Every suggestion in document order: [{ id, kinds, inserted, deleted, from }].
 export function suggestionList (editor) {
   const { insertion, deletion, modification } = editor.schema.marks
   const out = new Map()
+  let block = 0
   editor.state.doc.descendants((node, pos) => {
+    if (node.isTextblock) block++
+    const whole = suggestionOn(node)
+    // (Its words are marked too, and said then.)
+    if (whole && !out.has(whole.id)) out.set(whole.id, { id: whole.id, kinds: new Set([whole.kind]), inserted: '', deleted: '', from: pos })
+    if (whole && !node.textContent.replace(/\u200B/g, '')) out.get(whole.id)[whole.kind === 'insertion' ? 'inserted' : 'deleted'] += `[${NAMES[node.type.name] || 'block'}]`
     for (const m of node.marks) {
       if (m.type !== insertion && m.type !== deletion && m.type !== modification) continue
       const s = out.get(m.attrs.id) || { id: m.attrs.id, kinds: new Set(), inserted: '', deleted: '', from: pos }
       s.kinds.add(m.type.name)
-      const text = node.isText ? node.text.replace(/\u200B/g, '') : (node.isBlock ? '\n' : '')
-      if (m.type === insertion) s.inserted += text
-      if (m.type === deletion) s.deleted += text
+      const said = m.type === insertion ? 'inserted' : m.type === deletion ? 'deleted' : null
+      const text = (node.text || '').replace(/\u200B/g, '')
+      // (Each paragraph on a line of its own.)
+      if (said && text) { s[said] += s.block && s.block !== block && s[said] ? `\n${text}` : text; s.block = block }
       out.set(m.attrs.id, s)
     }
   })
-  return [...out.values()].map((s) => ({ ...s, kinds: [...s.kinds], inserted: s.inserted.trim(), deleted: s.deleted.trim() }))
+  return [...out.values()].map(({ block: _block, ...s }) => {
+    const said = { inserted: s.inserted.trim(), deleted: s.deleted.trim() }
+    // (Only the break between two paragraphs, or an empty one.)
+    if (!said.inserted && !said.deleted) for (const [kind, key] of [['insertion', 'inserted'], ['deletion', 'deleted']]) if (s.kinds.has(kind)) said[key] = '[empty line]'
+    return { ...s, kinds: [...s.kinds], ...said }
+  })
 }
 
 // The document as it would be if every pending suggestion were rejected:
 // what exports use, since suggestions aren't part of the text until accepted.
-export function withoutSuggestions (editor) {
-  let state = editor.state
-  for (const { id } of suggestionList(editor)) revertSuggestion(id)(state, (tr) => { state = state.apply(tr) })
-  return state.doc.toJSON()
-}
+export const withoutSuggestions = (editor) => settle(editor.state.tr, { accept: false }).doc.toJSON()

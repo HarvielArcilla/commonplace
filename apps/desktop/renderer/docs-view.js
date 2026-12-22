@@ -12,6 +12,7 @@ import { createDocsEditor, activeFormats, setBlock, pageGeometry, readPage, read
 import { fontStack } from '@commonplace/docs/marks'
 import { $, el, svg, toast, openMenu, dialog, selectField, cleanError } from './ui.js'
 import { icons } from './icons.js'
+import { compareWith, mailMerge } from './docs-more.js'
 import { state, cp } from './state.js'
 import { toolButton, sep, swatchMenu, showValue, setToolbar, TEXT_COLORS } from './toolbar.js'
 import { attachReview, recordMySuggestions, newComment, reviewFor, reviewsText } from './comments-view.js'
@@ -104,6 +105,10 @@ export function mountDocs (o, { initialContent } = {}) {
 
   return {
     comments: true,
+    more: () => [
+      reviewsText(o) && o.editor.isEditable ? { label: 'Compare with…', hint: 'What’s different in another version, as suggestions', onSelect: () => compareWith(o) } : null,
+      { label: 'Mail merge…', hint: 'A letter for each row of a spreadsheet', onSelect: () => mailMerge(o) }
+    ],
     sight: { surface: () => o.paper || o.editor.view.dom },
     margin: outline, // (its outline is the navigator)
     focus: () => o.editor.commands.focus('start'),

@@ -24,7 +24,7 @@ function blocks (els, out, at) {
 }
 
 function block (el, out, at) {
-  const a = el.getAttributes()
+  const { suggested: _suggested, ...a } = el.getAttributes()
   const base = { id: idOf(el), quote: at.quote, list: at.list, align: null, indent: 0, first: 0, tokens: [] }
   switch (el.nodeName) {
     case 'paragraph':

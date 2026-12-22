@@ -66,6 +66,7 @@ export function initDocView ({ onBack }) {
     const press = (action, label, icon) => { const b = $(`[data-action="${action}"]`); return b.hidden ? null : { label: label || b.textContent, icon, onSelect: () => (action === 'export' ? exportMenu(more) : b.click()) } }
     openMenu(more, [
       press('history', 'History', icons.clock), press('call', null, icons.sound), press('page-setup', 'Page setup…', icons.pageSetup), press('export', 'Export…', icons.download),
+      ...(state.open?.view?.more?.() || []),
       state.open?.local && state.open.kind === 'notebook' ? { label: 'Open in commonCode', hint: 'As the text it is on disk', icon: icons.code, onSelect: () => { const { rootId, rel } = state.open.local; openLocal(rootId, rel, { asCode: true }) } } : null,
       state.open?.diskPath ? { label: 'Copy path', hint: 'To tell an AI or a terminal where it is', icon: icons.link, onSelect: () => copyPath(state.open.diskPath) } : null
     ].filter(Boolean), { align: 'end', label: 'More' })

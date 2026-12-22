@@ -17,7 +17,7 @@ import { Footnote, TableOfContents } from './extras.js'
 import { PageList } from './page-list.js'
 import { PageBreak } from './pagination.js'
 import { Indent } from './indent.js'
-import { CommentMark, Insertion, Deletion, Modification } from './review.js'
+import { CommentMark, Insertion, Deletion, Modification, SuggestedBlock } from './review.js'
 import { Kept, KeptBlock } from './kept.js'
 
 const raised = (name, tag, excludes) => Mark.create({
@@ -44,6 +44,7 @@ export const EXTENSIONS = [
   Insertion,
   Deletion,
   Modification,
+  SuggestedBlock,
   Superscript,
   Subscript,
   Kept,

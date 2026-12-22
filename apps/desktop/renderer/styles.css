@@ -679,7 +679,8 @@ kbd { font: 11px var(--mono); border: 1px solid var(--rule); border-bottom-width
   .cp-manual-break { display: none !important; }
   .cp-page th { background: #f1f2f5 !important; }
   /* Suggestions nobody has accepted yet, and comment highlights, stay out. */
-  .cp-page ins.cp-insertion, .cp-page [data-node-insertion] { display: none !important; }
+  .cp-page ins.cp-insertion, .cp-page [data-suggested="insertion"] { display: none !important; }
+  .cp-page [data-suggested="deletion"] { outline: none !important; opacity: 1 !important; }
   .cp-page del.cp-deletion { text-decoration: none !important; color: inherit !important; background: none !important; }
   .cp-page .cp-comment { background: none !important; border: 0 !important; }
 }
@@ -747,6 +748,8 @@ kbd { font: 11px var(--mono); border: 1px solid var(--rule); border-bottom-width
 :root { --comment: rgba(214, 160, 30, 0.18); --comment-strong: rgba(214, 160, 30, 0.42); --comment-line: rgba(176, 125, 10, 0.7); }
 .cp-comment { background: var(--comment); border-bottom: 2px solid var(--comment-line); }
 .cp-page ins.cp-insertion { text-decoration: none; color: #2f6b4f; background: rgba(47, 107, 79, 0.12); border-bottom: 1px solid rgba(47, 107, 79, 0.6); }
+[data-suggested="insertion"]:is(img, table, hr, pre, div) { outline: 2px solid rgba(47, 107, 79, .6); outline-offset: 3px; }
+[data-suggested="deletion"]:is(img, table, hr, pre, div) { outline: 2px solid rgba(155, 44, 44, .6); outline-offset: 3px; opacity: .55; }
 .cp-page del.cp-deletion { color: #9b2c2c; text-decoration: line-through; text-decoration-thickness: 1px; }
 .cp-page [data-node-insertion] { box-shadow: -3px 0 0 rgba(47, 107, 79, 0.6); }
 .cp-page [data-node-deletion] { box-shadow: -3px 0 0 rgba(155, 44, 44, 0.6); }
@@ -2779,3 +2782,8 @@ body.nav-folded .nav-item .status-mark { position: absolute; margin: -14px 0 0 1
 @keyframes arrive-wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 @keyframes arrive-grow { from { opacity: 0; scale: .6; } }
 @media (prefers-reduced-motion: reduce) { .arrive-rise, .arrive-wipe, .arrive-grow { animation-name: arrive-fade; } }
+
+.merge-fields { display: flex; flex-wrap: wrap; gap: 6px; }
+.merge-preview { max-height: 200px; margin: 0 0 12px; padding: 12px 14px; overflow: auto; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper-raised); font: 14px/1.5 var(--serif); white-space: pre-wrap; }
+.suggestion-all { display: flex; align-items: center; gap: 4px; padding: 0 12px; font-size: 13px; color: var(--ink-soft); }
+.suggestion-all span { margin-right: auto; }

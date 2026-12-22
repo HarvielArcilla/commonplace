@@ -60,6 +60,7 @@ import { readPlaces } from '@commonplace/formats/geo'
 import { parseSubtitles, subtitlesFor } from '@commonplace/formats/subtitles'
 import { viewerKind, viewTables, tableRows, readPicture, readComic, readApplePreview, MAX_VIEW_BYTES } from './viewers.js'
 import { VideoSaves } from './video-save.js'
+import { KINDS, readOther, letters, letterFiles } from './other-files.js'
 import { LocalFolders } from '@commonplace/drive/local-folders'
 import { formServices } from './forms.js'
 import { linkServices } from './links.js'
@@ -1182,6 +1183,27 @@ function registerIpc () {
       return path.basename(filePath)
     }
     return viaFile(clean, buf, (file) => drive.upload(file, { folderId: drive.describe(String(docId))?.folderId || null }))
+  })
+  // Another file this one is compared with, or filled from (other-files.js).
+  ipcMain.handle('doc:state', (_e, docId) => {
+    const doc = drive.getDoc(String(docId))
+    if (!doc) throw new Error('This file is no longer in your Drive.')
+    return Y.encodeStateAsUpdate(doc.ydoc)
+  })
+  ipcMain.handle('other:pick', async (_e, what) => {
+    const kind = KINDS[what]
+    if (!kind) return null
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: what === 'table' ? 'Choose a spreadsheet' : 'Choose a document', properties: ['openFile'], filters: [{ name: kind.name, extensions: kind.extensions }] })
+    return canceled || !filePaths[0] ? null : readOther(filePaths[0], what)
+  })
+  ipcMain.handle('letters:make', async (_e, job, each, docId) => {
+    const ydoc = drive.getDoc(String(docId))?.ydoc
+    const work = { ...job, look: ydoc ? readLook(ydoc) : null }
+    if (!each) { const saved = await saveAs(`${job.title} (letters)`, 'docx', await letters(work), 'Word document'); return saved && `Saved ${saved}` }
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: 'Choose a folder for the letters', buttonLabel: 'Put them here', properties: ['openDirectory', 'createDirectory'] })
+    if (canceled || !filePaths[0]) return null
+    const n = await letterFiles(work, filePaths[0])
+    return `Made ${n} file${n === 1 ? '' : 's'} in ${path.basename(filePaths[0])}`
   })
   // A video with its edits, made by the window and written as it comes:
   // over the file on this computer, beside it, next to the upload in the

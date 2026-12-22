@@ -8,6 +8,8 @@
     "./page": "./src/page.js",
     "./convert": "./src/convert/index.js",
     "./pagination": "./src/pagination.js",
+    "./compare": "./src/compare.js",
+    "./merge": "./src/merge.js",
     "./comments": "./src/comments.js",
     "./wiki": "./src/wiki.js",
     "./markdown-out": "./src/markdown-out.js",
