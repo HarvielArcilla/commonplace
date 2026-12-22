@@ -58,8 +58,8 @@ fs.copyFileSync('renderer/cad-worker.js', 'renderer/dist/cad/worker.js')
 export const RUNTIME = ['electron', 'hyperswarm', 'hyperdht', 'sodium-native', 'sodium-universal', 'udx-native', 'sql.js', '@kenjiuno/msgreader', 'libheif-js', 'h5wasm']
 
 await build({
-  // (Data files are read in a thread of their own.)
-  entryPoints: { 'main.bundle': 'src/main.js', 'data-worker.bundle': 'src/data-worker.js' },
+  // (Data files are read, and workbooks saved, in threads of their own.)
+  entryPoints: { 'main.bundle': 'src/main.js', 'data-worker.bundle': 'src/data-worker.js', 'pack-worker.bundle': 'src/pack-worker.js' },
   outdir: 'src',
   bundle: true,
   format: 'esm',

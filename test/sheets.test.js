@@ -5,7 +5,8 @@ import * as Y from 'yjs'
 import { sheetsApp } from '@commonplace/sheets'
 import { initSheets, sheetList, setCell, readSheet, insertRows, deleteRows, addSheet, renameSheet, styleRange, cellAt } from '@commonplace/sheets/model'
 import { toStored, toDisplay, shiftFormula, literal } from '@commonplace/sheets/formula'
-import { exportXlsx, importXlsx, exportCsv, importCsv, parseCsv } from '@commonplace/sheets/convert'
+import { openXlsx, exportXlsx } from '@commonplace/sheets/xlsx'
+import { exportCsv, importCsv, parseCsv } from '@commonplace/sheets/convert'
 import { findConflicts, docFrom } from '@commonplace/core'
 
 const book = (cells) => {
@@ -44,7 +45,7 @@ test('formulas: arithmetic, functions, ranges, errors and cycles', () => {
   assert.equal(text('C5'), 'n/a')
   assert.equal(text('D2'), '12')
   assert.equal(text('D3'), '=not a formula')
-  assert.equal(text('D4'), '-100')
+  assert.equal(text('D4'), '100') // (-10^2, as in Excel)
   assert.equal(text('D5'), '20.5')
   assert.equal(literal('1,234.5'), 1234.5)
 })
@@ -105,7 +106,7 @@ test('xlsx and csv round trips keep values, formulas, styles and sheets', async 
   addSheet(d, { name: 'Notes', rows: 5, cols: 3 })
   const bytes = await exportXlsx(d)
   const back = new Y.Doc()
-  await importXlsx(back, bytes)
+  await openXlsx(back, bytes)
   const sheets = sheetList(back)
   assert.deepEqual(sheets.map((s) => s.name), ['Sheet 1', 'Notes'])
   const s = readSheet(back, sheets[0].id)
@@ -233,9 +234,56 @@ test('frozen panes, dropdowns, checkboxes and formats travel through .xlsx', asy
   addRule(d, { sheet: id, kind: 'check', range: storeRange(s, { r0: 1, c0: 1, r1: 9, c1: 1 }), check: 'list', options: ['Ana', 'Ben'] })
   addRule(d, { sheet: id, kind: 'format', range: storeRange(s, { r0: 1, c0: 2, r1: 9, c1: 2 }), when: 'gt', a: '3', style: { bg: '#d4efd9' } })
   const back = new Y.Doc()
-  await importXlsx(back, await exportXlsx(d))
+  await openXlsx(back, await exportXlsx(d))
   const t = sheetList(back)[0]
   assert.deepEqual(readSheet(back, t.id).freeze, { rows: 1, cols: 0 })
-  assert.deepEqual(rulesFor(back, t.id).map((r) => r.check).sort(), ['checkbox', 'list'])
+  assert.deepEqual(rulesFor(back, t.id).map((r) => r.check || r.when).sort(), ['checkbox', 'gt', 'list'])
   assert.deepEqual(readSheet(back, t.id).checkAt(5, 1).rule.options, ['Ana', 'Ben'])
+})
+
+test('formulas: tables, whole columns, lists and what a filter hides', async () => {
+  const { TABLES, evaluatorFor } = await import('@commonplace/sheets/model')
+  const { storeRange } = await import('@commonplace/sheets/rules')
+  const { d, id } = book({ A1: 'Item', B1: 'Cost', A2: 'Seeds', B2: '2', A3: 'Soil', B3: '5', A4: 'Pots', B4: '9', D1: '=SUM(Costs[Cost])', D2: '=SUBTOTAL(9,B:B)', D3: '=SUMPRODUCT((B2:B4>3)*B2:B4)', D4: '=SUM(LARGE(B2:B4,{1,2}))', D5: '=SUM(A2,B2)', D6: '=XLOOKUP("soil",A:A,B:B)', D7: '=SUM(B2:INDEX(B:B,3))', D8: '=D2+SUBTOTAL(9,B2:B4,D2)' })
+  const s = sheetList(d)[0]
+  d.getMap(TABLES).set('COSTS', { sheet: id, range: storeRange(s, { r0: 0, c0: 0, r1: 3, c1: 1 }), headed: true, totals: false })
+  const at = (r) => { const v = evaluatorFor(d)(id, r, 3); return v?.code ?? v }
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7].map(at), [16, 16, 14, 14, 2, 5, 7, 32])
+  d.getMap('sheetData').get(id).set('hidden', { [s.rows[2]]: 1 })
+  assert.equal(at(1), 11)
+})
+
+test('an Excel workbook is changed in place, and keeps what isn’t known here', async () => {
+  const { saveXlsx } = await import('@commonplace/sheets/xlsx')
+  const { insertRows, deleteCols, renameSheet } = await import('@commonplace/sheets/model')
+  const JSZip = (await import('jszip')).default
+  const { d } = book({ A1: 'Item', B1: 'Cost', C1: 'Note', A2: 'Seeds', B2: '2', A3: 'Soil', B3: '5', B4: '=SUM(B2:B3)' })
+  const zip = await JSZip.loadAsync(await exportXlsx(d))
+  // Things commonSheets has no idea about, among them a macro and a look of its own.
+  zip.file('xl/vbaProject.bin', Buffer.from([1, 2, 3]))
+  const path = 'xl/worksheets/' + Object.keys(zip.files).find((n) => /worksheets\/sheet\d/.test(n)).split('/').pop()
+  zip.file(path, (await zip.file(path).async('string')).replace('</sheetData>', '</sheetData><mergeCells count="1"><mergeCell ref="A3:B3"/></mergeCells><pageMargins left="1" right="1" top="1" bottom="1" header="0" footer="0"/>').replace('<c r="B3">', '<c r="B3" mystery="yes">'))
+  const bytes = await zip.generateAsync({ type: 'nodebuffer' })
+  const base = new Y.Doc()
+  await openXlsx(base, bytes)
+  const now = new Y.Doc()
+  Y.applyUpdate(now, Y.encodeStateAsUpdate(base))
+  const id = sheetList(now)[0].id
+  insertRows(now, id, 1, 2)
+  setCell(now, id, 1, 0, 'Hose')
+  setCell(now, id, 1, 1, '=CONCAT("4","0")')
+  deleteCols(now, id, 2, 1)
+  renameSheet(now, id, 'Plan')
+  const out = await JSZip.loadAsync(await saveXlsx(bytes, base, now))
+  const xml = await out.file(path).async('string')
+  assert.match(xml, /<c r="B5" mystery="yes"><v>5<\/v><\/c>/)
+  assert.match(xml, /<mergeCell ref="A5:B5"\/>/)
+  assert.match(xml, /<f>SUM\(B4:B5\)<\/f><v>7<\/v>/)
+  assert.match(xml, /<f>_xlfn\.CONCAT\(&quot;4&quot;,&quot;0&quot;\)<\/f>/)
+  assert.ok(xml.includes('<pageMargins left="1"'))
+  assert.deepEqual([...await out.file('xl/vbaProject.bin').async('uint8array')], [1, 2, 3])
+  const back = new Y.Doc()
+  await openXlsx(back, await out.generateAsync({ type: 'nodebuffer' }))
+  assert.equal(sheetList(back)[0].name, 'Plan')
+  assert.equal(readSheet(back, sheetList(back)[0].id).get(5, 1).text, '7')
 })

@@ -24,13 +24,17 @@ export function drawCharts (v) {
   }
   if (!v.chartLayer.isConnected) v.scroll.append(v.chartLayer)
   const charts = chartsOn(v.ydoc, v.sheetId)
+  // (Not on screen yet, as when a file opens with a chart in it: there are no places to put them.)
+  if (charts.length && !v.table.offsetWidth) { requestAnimationFrame(() => { if (v.table?.isConnected) drawCharts(v) }); return }
   const keep = new Set()
   const table = v.table
   for (const chart of charts) {
     const r = v.sheet.rows.indexOf(chart.at?.row)
     const c = v.sheet.cols.indexOf(chart.at?.col)
-    const cell = table.tBodies[0]?.rows[Math.max(0, r)]?.cells[Math.max(0, c) + 1]
-    if (!cell) continue
+    // (The row says how far down, the column's letter how far along.)
+    const tr = table.tBodies[0]?.rows[Math.max(0, r)]
+    const head = table.tHead?.rows[0].cells[Math.max(0, c) + 1]
+    if (!tr || !head) continue
     keep.add(chart.id)
     let box = v.chartLayer.querySelector(`[data-chart="${chart.id}"]`)
     if (!box) {
@@ -38,8 +42,8 @@ export function drawCharts (v) {
       v.chartLayer.append(box)
       wireBox(v, box, chart.id)
     }
-    box.style.left = `${cell.offsetLeft}px`
-    box.style.top = `${cell.offsetTop}px`
+    box.style.left = `${head.offsetLeft}px`
+    box.style.top = `${tr.offsetTop}px`
     box.style.width = `${chart.w}px`
     box.style.height = `${chart.h}px`
     box.classList.toggle('editable', v.writable)

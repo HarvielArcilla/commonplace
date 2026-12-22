@@ -172,6 +172,16 @@ peer to peer, with no commonplace cloud.
    fetched. Excalidraw drawings come onto a commonBoard. *Built. PlantUML
    stays out: drawing it needs Java or a server.*
 
+## Saving in place
+
+A file opened from your own folders should be saved as itself, keeping
+whatever this app doesn't show.
+
+- *Built:* text and code, Markdown, .csv, and Excel (.xlsx, .xlsm, .xltx,
+  .xltm).
+- Next: Word (.docx), then PowerPoint (.pptx), .tsv, notes on PDFs.
+- Then "Open with commonplace" from Finder and Explorer.
+
 ## Later
 
 - Capacity across computers (distributed storage), and S3-compatible
@@ -185,7 +195,7 @@ locked in.
 | App | Formats |
 |---|---|
 | commonDocs | .doc (its words), .docx (and .dotx, .docm), .odt (and .ott), .rtf in, .md, PDF |
-| commonSheets | .xls (its values), .xlsx, .ods, .csv |
+| commonSheets | .xls (its values), .xlsx (and .xlsm, .xltx, .xltm; saved in place), .ods, .csv |
 | commonSlides | .ppt (its words), .pptx, .odp, PDF |
 | commonCalendar | .ics |
 | commonCode | any text file; highlighting by language, see [LANGUAGES.md](LANGUAGES.md); .html shown as the page, sealed off (no internet, nothing outside its folder), its code a click away |

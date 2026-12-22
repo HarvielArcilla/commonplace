@@ -21,7 +21,8 @@ import DHT from 'hyperdht'
 import { Drive, sendDrive, receiveDrive, newMoveCode, Backups, readBackupFile, restoreBackup, normalizeRecoveryKey, fileKind, safeFileName, POLICY_FIELDS, POLICY_GROUPS, NetworkSettings } from '@commonplace/drive'
 import { docsApps } from '@commonplace/docs'
 import { sheetsApp } from '@commonplace/sheets'
-import { exportXlsx, importXlsx, exportCsv, importCsv } from '@commonplace/sheets/convert'
+import { exportXlsx, openXlsx } from '@commonplace/sheets/xlsx'
+import { exportCsv, importCsv } from '@commonplace/sheets/convert'
 import { exportOds, importOds, fillSheets } from '@commonplace/sheets/ods'
 import { slidesApp } from '@commonplace/slides'
 import { exportPptx } from '@commonplace/slides/convert'
@@ -304,6 +305,12 @@ function keychainKey (dir) {
 // (Templates and files with macros are read as the plain kind: macros are
 // left behind, never run.)
 const SAME_AS = { '.dotx': '.docx', '.docm': '.docx', '.dotm': '.docx', '.xltx': '.xlsx', '.xlsm': '.xlsx', '.xltm': '.xlsx', '.potx': '.pptx', '.pptm': '.pptx', '.potm': '.pptx', '.ott': '.odt', '.ots': '.ods', '.otp': '.odp', '.vsdm': '.vsdx', '.vstx': '.vsdx', '.vstm': '.vsdx', '.dot': '.doc', '.xlt': '.xls', '.pot': '.ppt', '.pps': '.ppt' }
+// What a workbook has that commonSheets can't show, in words.
+function leftOut (left) {
+  const some = [['chart', left.charts], ['picture', left.pictures], ['pivot table', left.pivots]].filter(([, n]) => n).map(([w, n]) => `${n} ${w}${n === 1 ? '' : 's'}`)
+  return some.length > 1 ? `${some.slice(0, -1).join(', ')} and ${some.at(-1)}` : some[0] || ''
+}
+
 async function importBytes (bytes, name, folderId) {
   const ext = SAME_AS[path.extname(name).toLowerCase()] || path.extname(name).toLowerCase()
   const title = path.basename(name, path.extname(name))
@@ -329,7 +336,8 @@ async function importBytes (bytes, name, folderId) {
   }
   if (ext === '.xlsx' || ext === '.ods' || ext === '.csv' || ext === '.tsv') {
     return made('sheet', async (ydoc) => {
-      const { warnings } = ext === '.xlsx' ? await importXlsx(ydoc, bytes) : ext === '.ods' ? await importOds(ydoc, bytes) : importCsv(ydoc, bytes.toString('utf8'), { name: title.slice(0, 80) })
+      if (ext === '.xlsx') { const { left } = await openXlsx(ydoc, bytes); const said = leftOut(left); return { content: null, warnings: said ? 1 : 0, warningText: said && `${said} didn’t come over.` } }
+      const { warnings } = ext === '.ods' ? await importOds(ydoc, bytes) : importCsv(ydoc, bytes.toString('utf8'), { name: title.slice(0, 80) })
       return { content: null, warnings }
     })
   }
@@ -809,7 +817,7 @@ function registerIpc () {
   ipcMain.handle('local:remove', (_e, id) => { localFolders.remove(String(id)); send('local:roots', localFolders.roots()) })
   ipcMain.handle('local:list', (_e, id, rel) => localFolders.list(String(id), String(rel || '')))
   ipcMain.handle('local:describe', (_e, id, rel, asCode) => localDocs.describe(String(id), String(rel), { asCode: Boolean(asCode) }))
-  ipcMain.handle('local:open', (_e, id, rel, asCode) => localDocs.open(String(id), String(rel), { asCode: Boolean(asCode) }))
+  ipcMain.handle('local:open', (_e, id, rel, asCode) => localDocs.open(String(id), String(rel), { asCode: Boolean(asCode) }).then((r) => ({ ...r, left: r.left ? leftOut(r.left) : '' })))
   ipcMain.handle('local:newFolder', (_e, id, rel, name) => localFolders.newFolder(String(id), String(rel || ''), name ? String(name) : undefined))
   ipcMain.handle('local:newFile', (_e, id, rel, name) => localFolders.newFile(String(id), String(rel || ''), String(name)))
   ipcMain.handle('local:rename', (_e, id, rel, name) => localFolders.rename(String(id), String(rel), String(name)))
@@ -1206,7 +1214,7 @@ async function startDrive () {
   if (localRelay?.server) drive.useLocalRelay(localRelay.server)
   drive.on('error', (err) => console.error('[commonplace]', err))
   mail = new Mail(drive)
-  localDocs?.destroy()
+  await localDocs?.destroy()
   localFolders = new LocalFolders({ dataDir: app.getPath('userData'), trash: (p) => shell.trashItem(p) })
   localDocs = new LocalDocs({ folders: localFolders, apps: drive.appsByType, send })
   // Another of my computers unlinked this one: sign out and delete it all here.
@@ -1320,7 +1328,7 @@ app.on('before-quit', (event) => {
   if (stopping || !drive) return
   event.preventDefault()
   stopping = true
-  Promise.all([(mail?.destroy(), drive.stop()), localRelay?.stop()]).catch(() => {}).finally(() => {
+  Promise.all([localDocs?.destroy(), (mail?.destroy(), drive.stop()), localRelay?.stop()]).catch(() => {}).finally(() => {
     updates?.installOnQuit() // (a new version that's downloaded goes in now)
     app.quit()
   })

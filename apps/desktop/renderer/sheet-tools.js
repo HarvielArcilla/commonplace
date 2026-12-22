@@ -112,7 +112,8 @@ export function freezeMenu (v, anchor) {
 
 // v.filters: Map colId -> Set of hidden texts. Returns the rows to hide.
 export function hiddenRows (v) {
-  const out = new Set()
+  // (And those the workbook came with hidden, until you ask to see them.)
+  const out = new Set(v.sheet && !v.shown?.has(v.sheetId) ? v.sheet.hidden : [])
   if (!v.filters?.size || !v.sheet) return out
   const used = tableRange(v.sheet)
   if (!used) return out

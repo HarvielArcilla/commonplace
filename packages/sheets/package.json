@@ -7,16 +7,19 @@
     "./model": "./src/model.js",
     "./formula": "./src/formula.js",
     "./convert": "./src/convert.js",
+    "./xlsx": "./src/xlsx/index.js",
     "./ods": "./src/ods.js",
     "./rules": "./src/rules.js",
     "./charts": "./src/charts.js",
     "./summary": "./src/summary.js"
   },
   "dependencies": {
+    "@commonplace/core": "0.1.0",
+    "@xmldom/xmldom": "^0.9.12",
     "diff": "^9.0.0",
-    "exceljs": "^4.4.0",
-    "yjs": "^13.6.33",
-    "@commonplace/core": "0.1.0"
+    "jszip": "^3.10.2",
+    "numfmt": "^4.1.5",
+    "yjs": "^13.6.33"
   },
   "license": "MIT"
 }

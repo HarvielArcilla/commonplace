@@ -1,6 +1,6 @@
 // On this computer: folders you add (your Desktop, Documents, a project),
 // shown as they are, in the Drive's place. Nothing is copied. Markdown,
-// CSV and text files open to edit in commonDocs, commonSheets and
+// CSV, Excel and text files open to edit in commonDocs, commonSheets and
 // commonCode, saved back where they are; pictures, PDFs, video, books, mail
 // and web pages are shown here; anything else opens in its own app.
 
@@ -78,10 +78,11 @@ const rootOf = (id) => roots.find((r) => r.id === id)
 const parentOf = (rel) => rel.split('/').slice(0, -1).join('/')
 const nameOf = (rel) => rel.split('/').pop()
 
+const SHEETS = new Set(['csv', 'xlsx', 'xlsm', 'xltx', 'xltm'])
 // What icon a file gets: the app it opens in.
 function markFor (e) {
   if (e.dir) return svg(icons.folder)
-  const kind = e.ext === 'md' || e.ext === 'markdown' ? 'markdown' : e.ext === 'csv' ? 'sheet' : e.kind === 'text' ? 'code' : e.kind === 'mail' ? 'mail' : 'file'
+  const kind = e.ext === 'md' || e.ext === 'markdown' ? 'markdown' : SHEETS.has(e.ext) ? 'sheet' : e.kind === 'text' ? 'code' : e.kind === 'mail' ? 'mail' : 'file'
   const s = svg(kindIcon(kind))
   s.classList.add(`kind-${kind}`)
   return s
@@ -270,8 +271,9 @@ export async function openLocal (rootId, rel, { asCode = false } = {}) {
   try { info = await cp.localDescribe(rootId, rel, asCode) } catch (err) { return toast(cleanError(err)) }
   if (info.docId) {
     try {
-      await cp.localOpen(rootId, rel, asCode)
+      const { left } = await cp.localOpen(rootId, rel, asCode)
       await hooks.openDocument(info.docId)
+      if (left) toast(`This file also has ${left}, not shown here. They stay in it when it’s saved.`, null, { timeout: 7000 })
     } catch (err) { toast(cleanError(err)) }
     return
   }

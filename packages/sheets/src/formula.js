@@ -8,6 +8,8 @@
 // same cells however the edits merge. toStored/toDisplay convert between
 // the two.
 
+import { moreFunctions, EACH_MORE } from './functions.js'
+
 export const ERR = {
   div0: '#DIV/0!',
   value: '#VALUE!',
@@ -23,7 +25,7 @@ export class FormulaError {
   constructor (code) { this.code = code }
   toString () { return this.code }
 }
-const fail = (code) => new FormulaError(code)
+export const fail = (code) => new FormulaError(code)
 export const isError = (v) => v instanceof FormulaError
 
 // ---- A1 names ----------------------------------------------------------------
@@ -53,9 +55,16 @@ export const quoteSheet = (name) => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? nam
 // ---- tokenizer -----------------------------------------------------------------
 
 const A1_REF = /^(?:('(?:[^']|'')+'|[A-Za-z_][A-Za-z0-9_.]*)!)?(\$?)([A-Za-z]{1,3})(\$?)(\d{1,7})(?![A-Za-z0-9_(])/
-const STORED_REF = /^\{(?:([a-z0-9]+)!)?(\$?)([a-z0-9]+):(\$?)([a-z0-9]+)\}/
+// Whole columns (A:C) and whole rows (2:5): stored like a cell's reference,
+// with * for the side that doesn't matter.
+const LINES = /^(?:('(?:[^']|'')+'|[A-Za-z_][A-Za-z0-9_.]*)!)?(?:(\$?)([A-Za-z]{1,3}):(\$?)([A-Za-z]{1,3})|(\$?)(\d{1,7}):(\$?)(\d{1,7}))(?![A-Za-z0-9_.(])/
+const STORED_REF = /^\{(?:([a-z0-9]+)!)?(\$?)([a-z0-9]+|\*):(\$?)([a-z0-9]+|\*)\}/
+const ERROR_NAME = /^(?:(?:'(?:[^']|'')+'|[A-Za-z_][A-Za-z0-9_.]*)!(?=#REF!))?#(?:N\/A|DIV\/0!|VALUE!|REF!|NAME\?|NUM!|NULL!|SPILL!|CALC!)/
 const NUMBER = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/
 const NAME = /^[A-Za-z_][A-Za-z0-9_.]*/
+
+// Part of an Excel table: Costs[Total], Costs[[#This Row],[Qty]], [@Price].
+const TABLE = /^([A-Za-z_\\\u00c0-\uffff][\w.\u00c0-\uffff]*)?\[(?:[^[\]']|'.|\[(?:[^[\]']|'.)*\])*\]/
 
 function tokenize (src) {
   const out = []
@@ -65,8 +74,21 @@ function tokenize (src) {
     const ch = src[i]
     if (/\s/.test(ch)) { i++; continue }
     let m
-    if ((m = STORED_REF.exec(rest))) {
+    if ((m = TABLE.exec(rest))) {
+      out.push({ t: 'table', table: (m[1] || '').toUpperCase(), part: m[0].slice((m[1] || '').length + 1, -1), text: m[0] })
+      i += m[0].length
+    } else if ((m = STORED_REF.exec(rest))) {
       out.push({ t: 'ref', stored: true, sheet: m[1] || null, absR: Boolean(m[2]), row: m[3], absC: Boolean(m[4]), col: m[5], text: m[0] })
+      i += m[0].length
+    } else if ((m = ERROR_NAME.exec(rest))) {
+      out.push({ t: 'error', v: m[0].slice(m[0].lastIndexOf('#')), text: m[0] })
+      i += m[0].length
+    } else if ((m = LINES.exec(rest))) {
+      const sheet = m[1] ? (m[1].startsWith("'") ? m[1].slice(1, -1).replace(/''/g, "'") : m[1]) : null
+      const end = (abs, name) => (m[3] ? { r: null, c: colIndex(name), absR: false, absC: Boolean(abs) } : { r: Number(name) - 1, c: null, absR: Boolean(abs), absC: false })
+      const [a, b] = m[3] ? [end(m[2], m[3]), end(m[4], m[5])] : [end(m[6], m[7]), end(m[8], m[9])]
+      const text = m[0].slice(m[1] ? m[1].length + 1 : 0).split(':')
+      out.push({ t: 'ref', stored: false, sheet, ...a, text: `${m[1] ? `${m[1]}!` : ''}${text[0]}` }, { t: 'op', v: ':', text: ':' }, { t: 'ref', stored: false, sheet: null, ...b, text: text[1] })
       i += m[0].length
     } else if ((m = A1_REF.exec(rest))) {
       const sheet = m[1] ? (m[1].startsWith("'") ? m[1].slice(1, -1).replace(/''/g, "'") : m[1]) : null
@@ -91,7 +113,7 @@ function tokenize (src) {
     } else if (/^(<=|>=|<>)/.test(rest)) {
       out.push({ t: 'op', v: rest.slice(0, 2), text: rest.slice(0, 2) })
       i += 2
-    } else if ('+-*/^&=<>%(),:'.includes(ch)) {
+    } else if ('+-*/^&=<>%(),:{};@'.includes(ch)) {
       out.push({ t: 'op', v: ch, text: ch })
       i++
     } else {
@@ -122,11 +144,20 @@ export function toStored (input, ctx) {
   return '=' + tokens.map((tok) => {
     if (tok.t !== 'ref' || tok.stored) return tok.text
     const sheet = tok.sheet ? sheetByName(ctx, tok.sheet) : sheetById(ctx)
-    const row = sheet?.rows[tok.r]
-    const col = sheet?.cols[tok.c]
-    if (!row || !col) return '#REF!'
+    if (!sheet) return '#REF!'
+    const row = tok.r == null ? '*' : sheet.rows[tok.r]
+    const col = tok.c == null ? '*' : sheet.cols[tok.c]
+    // (Past the edge of the grid, where there's nothing yet: left as typed.)
+    if (!row || !col) return tok.sheet && !tok.text.includes('!') ? `${quoteSheet(tok.sheet)}!${tok.text}` : tok.text
     return `{${tok.sheet ? `${sheet.id}!` : ''}${tok.absR ? '$' : ''}${row}:${tok.absC ? '$' : ''}${col}}`
   }).join('')
+}
+
+const indexes = new WeakMap()
+function indexesOf (sheet) {
+  let ix = indexes.get(sheet)
+  if (!ix) indexes.set(sheet, ix = { rows: new Map(sheet.rows.map((id, i) => [id, i])), cols: new Map(sheet.cols.map((id, i) => [id, i])) })
+  return ix
 }
 
 // "=SUM({r1:c1}:{r3:c1})" -> "=SUM(A1:A3)" for showing and editing.
@@ -137,10 +168,11 @@ export function toDisplay (stored, ctx) {
     const sameAsStart = sheetId && prev === sheetId
     prev = colon ? sheetId : null
     const sheet = sheetById(ctx, sheetId)
-    const r = sheet ? sheet.rows.indexOf(row) : -1
-    const c = sheet ? sheet.cols.indexOf(col) : -1
-    if (r < 0 || c < 0) return '#REF!' + colon
-    return `${sheetId && !sameAsStart ? `${quoteSheet(sheet.name)}!` : ''}${absC ? '$' : ''}${colName(c)}${absR ? '$' : ''}${r + 1}${colon}`
+    const ix = sheet && indexesOf(sheet)
+    const r = row === '*' ? null : ix?.rows.get(row) ?? -1
+    const c = col === '*' ? null : ix?.cols.get(col) ?? -1
+    if (!sheet || (r !== null && r < 0) || (c !== null && c < 0)) return '#REF!' + colon
+    return `${sheetId && !sameAsStart ? `${quoteSheet(sheet.name)}!` : ''}${c === null ? '' : `${absC ? '$' : ''}${colName(c)}`}${r === null ? '' : `${absR ? '$' : ''}${r + 1}`}${colon}`
   })
 }
 
@@ -152,10 +184,10 @@ export function shiftFormula (display, dr, dc) {
   try { tokens = tokenize(display.slice(1)) } catch { return display }
   return '=' + tokens.map((tok) => {
     if (tok.t !== 'ref' || tok.stored) return tok.text
-    const r = tok.absR ? tok.r : tok.r + dr
-    const c = tok.absC ? tok.c : tok.c + dc
-    if (r < 0 || c < 0) return '#REF!'
-    return `${tok.sheet ? `${quoteSheet(tok.sheet)}!` : ''}${tok.absC ? '$' : ''}${colName(c)}${tok.absR ? '$' : ''}${r + 1}`
+    const r = tok.absR || tok.r == null ? tok.r : tok.r + dr
+    const c = tok.absC || tok.c == null ? tok.c : tok.c + dc
+    if ((r !== null && r < 0) || (c !== null && c < 0)) return '#REF!'
+    return `${tok.sheet ? `${quoteSheet(tok.sheet)}!` : ''}${c === null ? '' : `${tok.absC ? '$' : ''}${colName(c)}`}${r === null ? '' : `${tok.absR ? '$' : ''}${r + 1}`}`
   }).join('')
 }
 
@@ -182,9 +214,11 @@ function parse (tokens) {
     if (!tok) throw new Error('unexpected end')
     if (tok.t === 'num') return { k: 'val', v: tok.v }
     if (tok.t === 'str') return { k: 'val', v: tok.v }
+    if (tok.t === 'table') return { k: 'table', name: tok.table, part: tok.part }
+    if (tok.t === 'error') return { k: 'err', code: tok.v }
     if (tok.t === 'ref') {
       const ref = { k: 'ref', tok }
-      if (isOp(':')) { i++; const end = take(); if (end?.t !== 'ref') throw new Error('bad range'); return { k: 'range', a: tok, b: end } }
+      if (isOp(':') && tokens[i + 1]?.t === 'ref') { i++; return { k: 'range', a: tok, b: take() } }
       return ref
     }
     if (tok.t === 'name') {
@@ -205,11 +239,29 @@ function parse (tokens) {
       return { k: 'name', v: tok.v }
     }
     if (tok.t === 'op' && tok.v === '(') { const e = comparison(); expect(')'); return e }
-    if (tok.t === 'op' && (tok.v === '-' || tok.v === '+')) return { k: 'neg', sign: tok.v, a: power() }
+    // (A minus sign binds tighter than ^, as in other spreadsheets: -2^2 is 4.)
+    if (tok.t === 'op' && (tok.v === '-' || tok.v === '+')) return { k: 'neg', sign: tok.v, a: percent() }
+    if (tok.t === 'op' && tok.v === '@') return percent()
+    // A list written out: {1,2;3,4}.
+    if (tok.t === 'op' && tok.v === '{') {
+      const rows = [[]]
+      for (;;) {
+        const minus = isOp('-') && take()
+        const x = take()
+        if (!x || !['num', 'str', 'name', 'error'].includes(x.t)) throw new Error('bad list')
+        rows.at(-1).push(x.t === 'name' ? x.v === 'TRUE' : x.t === 'error' ? new FormulaError(x.v) : minus ? -x.v : x.v)
+        const next = take()
+        if (next?.v === '}') return { k: 'val', v: { range: rows } }
+        if (next?.v === ';') rows.push([])
+        else if (next?.v !== ',') throw new Error('bad list')
+      }
+    }
     throw new Error(`unexpected ${tok.text}`)
   }
   const percent = () => {
     let e = primary()
+    // (A place worked out: A1:INDEX(A:A, 9).)
+    if (isOp(':')) { i++; e = { k: 'range', from: e, to: primary() } }
     while (isOp('%')) { i++; e = { k: 'pct', a: e } }
     return e
   }
@@ -233,6 +285,11 @@ function compile (stored) {
   return tree
 }
 
+// Whether a formula is one that can be read.
+export function parses (stored) {
+  return compile(stored).code !== ERR.parse
+}
+
 // ---- values ------------------------------------------------------------------------
 
 // What a cell holds before any formula runs: a number, true/false, text,
@@ -247,10 +304,11 @@ export function literal (input) {
   if (/^[+-]?(\d+\.?\d*|\.\d+)%$/.test(s)) return Number(s.slice(0, -1)) / 100
   if (/^\$[+-]?\d[\d,]*(\.\d+)?$/.test(s)) return Number(s.slice(1).replace(/,/g, ''))
   if (/^(true|false)$/i.test(s)) return s.toLowerCase() === 'true'
+  if (s[0] === '#' && ERROR_NAME.exec(s)?.[0] === s) return fail(s)
   return String(input)
 }
 
-const num = (v) => {
+export const num = (v) => {
   if (isError(v)) return v
   if (v == null || v === '') return 0
   if (typeof v === 'number') return v
@@ -258,8 +316,8 @@ const num = (v) => {
   const n = literal(v)
   return typeof n === 'number' ? n : fail(ERR.value)
 }
-const str = (v) => (isError(v) ? v : v == null ? '' : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : typeof v === 'number' ? formatGeneral(v) : String(v))
-const bool = (v) => (isError(v) ? v : typeof v === 'string' ? (/^true$/i.test(v) ? true : /^false$/i.test(v) ? false : fail(ERR.value)) : Boolean(num(v)))
+export const str = (v) => (isError(v) ? v : v == null ? '' : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : typeof v === 'number' ? formatGeneral(v) : String(v))
+export const bool = (v) => (isError(v) ? v : typeof v === 'string' ? (/^true$/i.test(v) ? true : /^false$/i.test(v) ? false : fail(ERR.value)) : Boolean(num(v)))
 
 export function formatGeneral (n) {
   if (!Number.isFinite(n)) return ERR.num
@@ -269,8 +327,8 @@ export function formatGeneral (n) {
 }
 
 // Flattens arguments (single values and ranges) into a list.
-const flat = (args) => args.flatMap((a) => (a?.range ? a.range.flat() : [a]))
-const numbers = (args) => {
+export const flat = (args) => args.flatMap((a) => (a?.range ? a.range.flat() : [a]))
+export const numbers = (args) => {
   const out = []
   for (const a of args) {
     if (a?.range) { for (const v of a.range.flat()) { if (isError(v)) return v; if (typeof v === 'number') out.push(v) } } else {
@@ -282,15 +340,23 @@ const numbers = (args) => {
   return out
 }
 
-function criterion (crit) {
+export function criterion (crit) {
+  if (crit == null) crit = 0
   if (typeof crit === 'number') return (v) => v === crit
   const m = /^(<=|>=|<>|<|>|=)?(.*)$/.exec(str(crit))
   const op = m[1] || '='
   const target = literal(m[2])
+  // (* is any letters and ? any one; ~ before either means itself.)
+  if (typeof target === 'string' && (op === '=' || op === '<>') && /[*?~]/.test(target)) {
+    const like = wildcard(target)
+    return (v) => (typeof v === 'string' && like.test(v)) === (op === '=')
+  }
   return (v) => {
     const a = typeof target === 'number' ? (typeof v === 'number' ? v : literal(v)) : str(v).toLowerCase()
     const b = typeof target === 'number' ? target : str(target).toLowerCase()
     if (typeof target === 'number' && typeof a !== 'number') return op === '<>'
+    // (More or less than some text: only text is.)
+    if (typeof target === 'string' && op !== '=' && op !== '<>' && typeof v !== 'string') return false
     switch (op) {
       case '=': return a === b
       case '<>': return a !== b
@@ -302,6 +368,8 @@ function criterion (crit) {
     return false
   }
 }
+
+export const wildcard = (s) => new RegExp(`^${String(s).replace(/~([*?~])|([*?])|[.+^${}()|[\]\\/-]/g, (all, own, any) => (own ? `\\${own}` : any ? (any === '*' ? '[\\s\\S]*' : '[\\s\\S]') : `\\${all}`))}$`, 'i')
 
 // The *IFS functions: values of `target` where every (range, criterion)
 // pair matches. count: count matching cells rather than numbers.
@@ -341,7 +409,8 @@ const FUNCTIONS = {
     const m = Math.floor(s.length / 2)
     return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2
   },
-  COUNT: (args) => flat(args).filter((v) => typeof v === 'number').length,
+  // (Numbers written out as text or true count when given as they are, not in cells.)
+  COUNT: (args) => args.reduce((n, a) => n + (a?.range ? a.range.flat().filter((v) => typeof v === 'number').length : !isError(a) && a != null && !isError(num(a)) ? 1 : 0), 0),
   COUNTA: (args) => flat(args).filter((v) => v != null && v !== '').length,
   COUNTBLANK: (args) => flat(args).filter((v) => v == null || v === '').length,
   ABS: ([a]) => { const n = num(a); return isError(n) ? n : Math.abs(n) },
@@ -393,38 +462,6 @@ const FUNCTIONS = {
     const src = avgRange?.range ? avgRange.range.flat() : vals
     const picked = vals.map((v, i) => (test(v) ? src[i] : null)).filter((v) => typeof v === 'number')
     return picked.length ? picked.reduce((a, b) => a + b, 0) / picked.length : fail(ERR.div0)
-  },
-  VLOOKUP: ([key, table, col, approx]) => {
-    if (!table?.range) return fail(ERR.value)
-    const c = num(col)
-    if (isError(c)) return c
-    if (c < 1 || c > (table.range[0]?.length || 0)) return fail(ERR.ref)
-    const exact = approx === false || approx === 0
-    const rows = table.range
-    const eq = (v) => (typeof key === 'number' ? v === key : str(v).toLowerCase() === str(key).toLowerCase())
-    if (exact) { const row = rows.find((r) => eq(r[0])); return row ? row[c - 1] : fail(ERR.na) }
-    let best = null
-    for (const r of rows) { if (typeof r[0] === typeof key && r[0] <= key) best = r; else if (best) break }
-    return best ? best[c - 1] : fail(ERR.na)
-  },
-  MATCH: ([key, range, type]) => {
-    if (!range?.range) return fail(ERR.value)
-    const list = range.range.flat()
-    const exact = type === 0 || type === false
-    const i = exact || type == null
-      ? list.findIndex((v) => (typeof key === 'number' ? v === key : str(v).toLowerCase() === str(key).toLowerCase()))
-      : -1
-    return i >= 0 ? i + 1 : fail(ERR.na)
-  },
-  INDEX: ([range, r, c]) => {
-    if (!range?.range) return fail(ERR.value)
-    const row = num(r)
-    const col = num(c ?? 1)
-    if (isError(row)) return row
-    if (isError(col)) return col
-    const rows = range.range
-    const value = (rows.length === 1 && c == null) ? rows[0][row - 1] : rows[row - 1]?.[col - 1]
-    return value === undefined ? fail(ERR.ref) : value
   }
 }
 
@@ -437,14 +474,17 @@ export function dateFromSerial (n) {
   return new Date(d.getTime() + d.getTimezoneOffset() * 60000)
 }
 
-export const FUNCTION_NAMES = Object.keys(FUNCTIONS).sort()
 
 // ---- evaluation ------------------------------------------------------------------------
 
 // A workbook: getCell(sheetId, r, c) -> stored input; ctx as for toStored.
 // Returns evaluate(sheetId, r, c) -> value, memoized for this snapshot.
-export function evaluator ({ ctx, getCell }) {
+// names: the workbook's own names for things (upper case -> stored
+// formula). getLast: what a formula came to when the file was last saved
+// by a program that knows it, for one this can't work out.
+export function evaluator ({ ctx, getCell, getLast = null, getHidden = null, names = null, tables = null }) {
   const memo = new Map()
+  const borrowed = new Set() // cells showing such an answer
   const visiting = new Set()
   const indexOf = new Map(ctx.sheets.map((s) => [s.id, { rows: new Map(s.rows.map((id, i) => [id, i])), cols: new Map(s.cols.map((id, i) => [id, i])) }]))
 
@@ -452,9 +492,9 @@ export function evaluator ({ ctx, getCell }) {
     const sheetId = tok.stored ? (tok.sheet || here) : (tok.sheet ? sheetByName(ctx, tok.sheet)?.id : here)
     const ix = indexOf.get(sheetId)
     if (!ix) return null
-    const r = tok.stored ? ix.rows.get(tok.row) : tok.r
-    const c = tok.stored ? ix.cols.get(tok.col) : tok.c
-    return r == null || c == null ? null : { sheetId, r, c }
+    const r = tok.stored ? (tok.row === '*' ? null : ix.rows.get(tok.row)) : tok.r
+    const c = tok.stored ? (tok.col === '*' ? null : ix.cols.get(tok.col)) : tok.c
+    return r === undefined || c === undefined ? null : { sheetId, r, c }
   }
 
   const evaluate = (sheetId, r, c) => {
@@ -465,69 +505,266 @@ export function evaluator ({ ctx, getCell }) {
     let value
     if (typeof input === 'string' && input.startsWith('=') && input.length > 1) {
       visiting.add(key)
-      try { value = run(compile(input), sheetId) } finally { visiting.delete(key) }
+      // (Something missing where it's needed is #VALUE!, never a crash.)
+      try { value = run(compile(input), sheetId, { sheetId, r, c }) } catch { value = fail(ERR.value) } finally { visiting.delete(key) }
       if (value?.range) value = value.range[0]?.[0] ?? null
     } else {
       value = literal(input)
     }
     if (typeof value === 'number' && !Number.isFinite(value)) value = fail(ERR.num)
+    if (isError(value) && getLast && (value.code === ERR.name || value.code === ERR.parse)) {
+      const last = getLast(sheetId, r, c)
+      if (last !== undefined) { value = last; borrowed.add(key) }
+    }
     memo.set(key, value)
     return value
   }
 
-  const run = (node, here) => {
+  // Where a reference (or a name for one) points, for the functions that
+  // are about places rather than what's in them.
+  const placeOf = (node, here, at = null) => {
+    if (node?.k === 'name' && names?.has(node.v) && !visiting.has(node.v)) { visiting.add(node.v); try { return placeOf(compile(names.get(node.v)), here) } finally { visiting.delete(node.v) } }
+    if (node?.k === 'ref') { const at = resolve(node.tok, here); return at && { sheetId: at.sheetId, r0: at.r, c0: at.c, r1: at.r, c1: at.c } }
+    if (node?.k === 'call') return placeFrom(node, here)
+    if (node?.k === 'table') return placeInTable(node, here, at)
+    if (node?.k !== 'range') return null
+    if (node.from) {
+      const [p, q] = [placeOf(node.from, here), placeOf(node.to, here)]
+      return p && q && p.sheetId === q.sheetId ? { sheetId: p.sheetId, r0: Math.min(p.r0, q.r0), c0: Math.min(p.c0, q.c0), r1: Math.max(p.r1, q.r1), c1: Math.max(p.c1, q.c1) } : null
+    }
+    const a = resolve(node.a, here)
+    const b = resolve({ ...node.b, sheet: node.b.sheet || node.a.sheet }, here)
+    if (!a || !b || a.sheetId !== b.sheetId) return null
+    const ix = indexOf.get(a.sheetId)
+    // (No further than the grid goes: there's nothing past it.)
+    const [r0, r1] = a.r == null ? [0, ix.rows.size - 1] : [Math.min(a.r, b.r), Math.max(a.r, b.r)]
+    const [c0, c1] = a.c == null ? [0, ix.cols.size - 1] : [Math.min(a.c, b.c), Math.max(a.c, b.c)]
+    return { sheetId: a.sheetId, r0, c0, r1, c1 }
+  }
+  // Part of a table. tables: NAME -> { sheetId, r0, c0, r1, c1, headed,
+  // totals }, as they are now; its columns go by their headings.
+  const placeInTable = (node, here, cell) => {
+    const t = node.name ? tables?.get(node.name) : cell && [...(tables?.values() || [])].find((x) => x.sheetId === cell.sheetId && cell.r >= x.r0 && cell.r <= x.r1 && cell.c >= x.c0 && cell.c <= x.c1)
+    if (!t) return null
+    const own = (s) => s.replace(/'(.)/g, '$1').trim().toLowerCase()
+    const column = (s) => { for (let c = t.c0; c <= t.c1; c++) if (String(evaluate(t.sheetId, t.r0, c) ?? '').trim().toLowerCase() === own(s)) return c; return NaN }
+    let part = node.part.trim()
+    let [r0, r1] = [t.r0 + (t.headed ? 1 : 0), t.r1 - (t.totals ? 1 : 0)]
+    let [c0, c1] = [t.c0, t.c1]
+    const row = () => { if (!cell || cell.r < r0 || cell.r > r1) { r0 = NaN; return } r0 = r1 = cell.r }
+    if (part.startsWith('@')) { row(); part = part.slice(1).trim() }
+    const list = part.startsWith('[') ? [...part.matchAll(/\[((?:[^[\]']|'.)*)\]/g)].map((m) => m[1]) : part ? [part] : []
+    const cols = []
+    let all = null
+    for (const p of list) {
+      const k = p.trim().toLowerCase()
+      if (k === '#this row') row()
+      else if (k === '#all') all = [t.r0, t.r1]
+      else if (k === '#headers') all = [Math.min(t.r0, all?.[0] ?? t.r0), t.r0]
+      else if (k === '#totals') all = t.totals ? [Math.min(t.r1, all?.[0] ?? t.r1), t.r1] : [NaN, NaN]
+      else if (k === '#data') all = [Math.min(r0, all?.[0] ?? r0), r1]
+      else cols.push(column(p))
+    }
+    if (all) [r0, r1] = all
+    if (cols.length) { c0 = Math.min(...cols); c1 = Math.max(...cols) }
+    return [r0, r1, c0, c1].every(Number.isFinite) && r1 >= r0 ? { sheetId: t.sheetId, r0, c0, r1, c1 } : null
+  }
+
+  // The place a function points at: OFFSET, INDIRECT, INDEX, CHOOSE.
+  const placeFrom = (node, here) => {
+    const n = (i, otherwise) => { const v = node.args[i] ? num(single(run(node.args[i], here, here0, true))) : otherwise; return isError(v) ? NaN : Math.trunc(v) }
+    const ok = (p) => (p && [p.r0, p.c0, p.r1, p.c1].every(Number.isFinite) && p.r0 >= 0 && p.c0 >= 0 && p.r1 >= p.r0 && p.c1 >= p.c0 ? p : null)
+    switch (node.name.replace(/^(_XLFN\.|_XLWS\.)+/, '')) {
+      case 'INDIRECT': {
+        const s = str(single(run(node.args[0], here, here0, true)))
+        if (isError(s)) return null
+        try { return placeOf(parse(tokenize(s)), here) } catch { return null }
+      }
+      case 'OFFSET': {
+        const p = placeOf(node.args[0], here)
+        if (!p) return null
+        const r0 = p.r0 + n(1, 0)
+        const c0 = p.c0 + n(2, 0)
+        return ok({ sheetId: p.sheetId, r0, c0, r1: r0 + (n(3, 0) || p.r1 - p.r0 + 1) - 1, c1: c0 + (n(4, 0) || p.c1 - p.c0 + 1) - 1 })
+      }
+      case 'INDEX': {
+        const p = placeOf(node.args[0], here)
+        if (!p) return null
+        let r = n(1, 0)
+        let c = n(2, 0)
+        if (!node.args[2] && p.r0 === p.r1) { c = r; r = 1 }
+        if (r > p.r1 - p.r0 + 1 || c > p.c1 - p.c0 + 1) return null
+        return ok({ sheetId: p.sheetId, r0: r ? p.r0 + r - 1 : p.r0, r1: r ? p.r0 + r - 1 : p.r1, c0: c ? p.c0 + c - 1 : p.c0, c1: c ? p.c0 + c - 1 : p.c1 })
+      }
+      case 'CHOOSE': return placeOf(node.args[n(0, NaN)], here)
+      case 'IF': { const t = bool(single(run(node.args[0], here, here0, true))); return isError(t) ? null : placeOf(node.args[t ? 1 : 2], here) }
+    }
+    return null
+  }
+  const here0 = { r: 0, c: 0 }
+
+  // A range where one value is wanted: the one in line with the cell, as
+  // Excel has always read =B2:B9*C2:C9 in row 5.
+  const inLine = (p, cell) => {
+    if (!cell || !p || (p.r0 === p.r1 && p.c0 === p.c1)) return null
+    if (p.c0 === p.c1 && cell.r >= p.r0 && cell.r <= p.r1) return [cell.r, p.c0]
+    if (p.r0 === p.r1 && cell.c >= p.c0 && cell.c <= p.c1) return [p.r0, cell.c]
+    return null
+  }
+  const valuesAt = (p, leaveOut = null) => {
+    const ix = indexOf.get(p.sheetId)
+    if (!ix || p.r0 < 0 || p.c0 < 0) return fail(ERR.ref)
+    // (Asked for more than the grid holds: empty beyond it, up to a point.)
+    const r1 = Math.min(p.r1, Math.max(ix.rows.size - 1, p.r0))
+    const c1 = Math.min(p.c1, Math.max(ix.cols.size - 1, p.c0))
+    const rows = []
+    for (let r = p.r0; r <= r1; r++) {
+      const row = []
+      for (let c = p.c0; c <= c1; c++) row.push(leaveOut?.(p.sheetId, r, c) ? null : evaluate(p.sheetId, r, c))
+      rows.push(row)
+    }
+    return { range: rows }
+  }
+
+  // lists: whether a range is wanted whole (inside a function), or only
+  // what's in line with the cell.
+  const run = (node, here, cell, lists = false) => {
     switch (node.k) {
       case 'val': return node.v
       case 'err': return fail(node.code)
-      case 'name': return fail(ERR.name)
+      case 'name': {
+        // (Upper case, as names don't mind; round in a circle is an error.)
+        if (!names?.has(node.v)) return fail(ERR.name)
+        if (visiting.has(node.v)) return fail(ERR.cycle)
+        visiting.add(node.v)
+        try { return run(compile(names.get(node.v)), here, cell, lists) } finally { visiting.delete(node.v) }
+      }
       case 'ref': {
         const at = resolve(node.tok, here)
         return at ? evaluate(at.sheetId, at.r, at.c) ?? null : fail(ERR.ref)
       }
-      case 'range': {
-        const a = resolve(node.a, here)
-        const b = resolve(node.b, here)
-        if (!a || !b || a.sheetId !== b.sheetId) return fail(ERR.ref)
-        const rows = []
-        for (let r = Math.min(a.r, b.r); r <= Math.max(a.r, b.r); r++) {
-          const row = []
-          for (let c = Math.min(a.c, b.c); c <= Math.max(a.c, b.c); c++) row.push(evaluate(a.sheetId, r, c))
-          rows.push(row)
-        }
-        return { range: rows }
+      case 'table': case 'range': {
+        const p = placeOf(node, here, cell)
+        if (!p) return fail(ERR.ref)
+        const one = !lists && inLine(p, cell)
+        return one ? evaluate(p.sheetId, one[0], one[1]) ?? null : valuesAt(p)
       }
-      case 'neg': {
-        const v = num(single(run(node.a, here)))
-        return isError(v) ? v : node.sign === '-' ? -v : v
-      }
-      case 'pct': {
-        const v = num(single(run(node.a, here)))
-        return isError(v) ? v : v / 100
-      }
-      case 'bin': return binaryOp(node.op, single(run(node.a, here)), single(run(node.b, here)))
+      case 'neg': return each([run(node.a, here, cell, lists)], ([a]) => { const v = num(a); return isError(v) ? v : node.sign === '-' ? -v : v })
+      case 'pct': return each([run(node.a, here, cell, lists)], ([a]) => { const v = num(a); return isError(v) ? v : v / 100 })
+      case 'bin': return each([run(node.a, here, cell, lists), run(node.b, here, cell, lists)], ([a, b]) => binaryOp(node.op, a, b))
       case 'call': {
-        if (node.name === 'IF') {
-          const test = bool(single(run(node.args[0] || { k: 'val', v: false }, here)))
-          if (isError(test)) return test
-          const pick = test ? node.args[1] : node.args[2]
-          return pick ? single(run(pick, here)) ?? 0 : test
+        const name = node.name.replace(/^(_XLFN\.|_XLWS\.)+/, '')
+        const arg = (i, otherwise = null) => (node.args[i] ? run(node.args[i], here, cell, lists) : otherwise)
+        switch (name) {
+          case 'IF': {
+            const test = arg(0, false)
+            if (test?.range) return each([test, arg(1, true), arg(2, false)], ([t, a, b]) => { const v = bool(t); return isError(v) ? v : (v ? a : b) ?? 0 })
+            const v = bool(test)
+            if (isError(v)) return v
+            return node.args[v ? 1 : 2] ? arg(v ? 1 : 2) ?? 0 : v
+          }
+          case 'IFERROR': case 'IFNA': {
+            const bad = (v) => isError(v) && (name === 'IFERROR' || v.code === ERR.na)
+            const v = arg(0)
+            if (v?.range) return each([v, arg(1, '')], ([a, b]) => (bad(a) ? b : a))
+            return bad(v) ? arg(1, '') : v
+          }
+          case 'IFS':
+            for (let i = 0; i < node.args.length; i += 2) { const v = bool(single(arg(i))); if (isError(v)) return v; if (v) return arg(i + 1) }
+            return fail(ERR.na)
+          case 'SWITCH': {
+            const v = single(arg(0))
+            if (isError(v)) return v
+            let i = 1
+            for (; i + 1 < node.args.length; i += 2) if (binaryOp('=', v, single(arg(i))) === true) return arg(i + 1)
+            return i < node.args.length ? arg(i) : fail(ERR.na)
+          }
+          case 'CHOOSE': {
+            const n = num(single(arg(0)))
+            if (isError(n)) return n
+            return node.args[Math.trunc(n)] && n >= 1 ? arg(Math.trunc(n)) : fail(ERR.value)
+          }
+          case 'ROW': case 'COLUMN': {
+            const p = node.args[0] ? placeOf(node.args[0], here, cell) : { r0: cell.r, r1: cell.r, c0: cell.c, c1: cell.c }
+            if (!p) return fail(ERR.ref)
+            const list = name === 'ROW' ? Array.from({ length: p.r1 - p.r0 + 1 }, (_, i) => [p.r0 + i + 1]) : [Array.from({ length: p.c1 - p.c0 + 1 }, (_, i) => p.c0 + i + 1)]
+            return list.length * list[0].length === 1 ? list[0][0] : { range: list }
+          }
+          case 'ROWS': case 'COLUMNS': {
+            const p = placeOf(node.args[0], here, cell)
+            if (p) return name === 'ROWS' ? p.r1 - p.r0 + 1 : p.c1 - p.c0 + 1
+            const v = arg(0)
+            return isError(v) ? v : !v?.range ? 1 : name === 'ROWS' ? v.range.length : v.range[0].length
+          }
+          case 'OFFSET': case 'INDIRECT': {
+            const p = placeFrom(node, here)
+            if (!p) return fail(ERR.ref)
+            const one = !lists && inLine(p, cell)
+            if (one) return evaluate(p.sheetId, one[0], one[1]) ?? null
+            const v = valuesAt(p)
+            return v.range?.length === 1 && v.range[0].length === 1 ? v.range[0][0] : v
+          }
+          case 'ISREF': return Boolean(placeOf(node.args[0], here))
+          case 'ISFORMULA': { const p = placeOf(node.args[0], here); return p ? String(getCell(p.sheetId, p.r0, p.c0) ?? '').startsWith('=') : fail(ERR.value) }
         }
-        if (node.name === 'IFERROR') {
-          const v = single(run(node.args[0], here))
-          return isError(v) ? single(run(node.args[1] || { k: 'val', v: '' }, here)) : v
-        }
-        const fn = FUNCTIONS[node.name]
+        const fn = Object.hasOwn(FUNCTIONS, name) ? FUNCTIONS[name] : null
         if (!fn) return fail(ERR.name)
-        const args = node.args.map((a) => run(a, here))
+        const whole = !EACH.has(name)
+        const first = name === 'SUBTOTAL' || name === 'AGGREGATE' ? single(arg(name === 'SUBTOTAL' ? 0 : 1)) : null
+        const args = node.args.map((a, i) => {
+          // Totals leave out other totals (they'd count things twice) and
+          // rows a filter hides; SUBTOTAL(109, ...) any hidden row.
+          if ((name === 'SUBTOTAL' && i) || (name === 'AGGREGATE' && i > 1)) {
+            const p = placeOf(a, here, cell)
+            const k = num(first)
+            const skipTotals = name === 'SUBTOTAL' || k < 4
+            const skipHidden = name === 'SUBTOTAL' ? (k > 100 ? 2 : 1) : [1, 3, 5, 7].includes(k) ? 2 : 0
+            const leaveOut = (s, r, c) => { const h = getHidden?.(s, r) || 0; return (h && h <= skipHidden) || (skipTotals && /^=.*\b(SUBTOTAL|AGGREGATE)\(/i.test(getCell(s, r, c) ?? '')) }
+            if (p) return valuesAt(p, leaveOut)
+          }
+          const v = run(a, here, cell, whole && !(i === 0 && KEY_FIRST.has(name)) ? true : lists)
+          // (What's in a cell counts as a cell's: SUM(A1) passes over words.)
+          return a.k === 'ref' && OVER_CELLS.has(name) ? { range: [[v]] } : v
+        })
+        // One value at a time, for functions that take one: over a range,
+        // the answer is a range.
+        // (Called with something missing, a function may trip: that's #VALUE!, not a crash.)
+        const call = (a) => { try { return fn(a) } catch { return fail(ERR.value) } }
+        if (EACH.has(name) && args.some((a) => a?.range)) return each(args, (one) => (one.find(isError) && !SEES_ERRORS.has(name) ? one.find(isError) : call(one)))
         const err = args.find((a) => isError(a))
-        if (err && !['ISERROR', 'COUNT', 'COUNTA', 'COUNTBLANK'].includes(node.name)) return err
-        return fn(args)
+        if (err && !SEES_ERRORS.has(name)) return err
+        return call(args)
       }
     }
     return fail(ERR.parse)
   }
+  evaluate.borrowed = (sheetId, r, c) => borrowed.has(`${sheetId}|${r}|${c}`)
   return evaluate
 }
+
+// Works something out for each place in some ranges together (a single
+// value, or a single row or column, stands for every place).
+function each (args, fn) {
+  if (!args.some((a) => a?.range)) return fn(args)
+  const rows = Math.max(...args.map((a) => a?.range?.length || 1))
+  const cols = Math.max(...args.map((a) => a?.range?.[0]?.length || 1))
+  const at = (a, r, c) => {
+    if (!a?.range) return a
+    const row = a.range[a.range.length === 1 ? 0 : r]
+    return row === undefined ? fail(ERR.na) : row.length === 1 ? row[0] : c < row.length ? row[c] : fail(ERR.na)
+  }
+  return { range: Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => fn(args.map((a) => at(a, r, c))))) }
+}
+
+const SEES_ERRORS = new Set(['ISERROR', 'ISERR', 'ISNA', 'ERROR.TYPE', 'COUNT', 'COUNTA', 'COUNTBLANK', 'TYPE', 'AGGREGATE', 'ISTEXT', 'ISNUMBER', 'ISBLANK', 'ISLOGICAL', 'ISNONTEXT', 'N'])
+// What takes one value and gives one back.
+const EACH = new Set(('ABS SQRT POWER MOD INT ROUND ROUNDUP ROUNDDOWN NOT LEN UPPER LOWER TRIM LEFT RIGHT MID ISBLANK ISNUMBER ISTEXT ISERROR ' + EACH_MORE).split(' '))
+// Worked out as they go (see run), so not in FUNCTIONS.
+// Looked up by a single value, given first.
+const KEY_FIRST = new Set(['VLOOKUP', 'HLOOKUP', 'MATCH', 'LOOKUP'])
+// These go over whatever's in some cells, skipping what isn't a number.
+const OVER_CELLS = new Set(['SUM', 'AVERAGE', 'MIN', 'MAX', 'COUNT', 'COUNTA', 'COUNTBLANK', 'PRODUCT', 'MEDIAN', 'STDEV', 'STDEV.S', 'STDEVP', 'STDEV.P', 'VAR', 'VAR.S', 'VARP', 'VAR.P', 'MODE', 'LARGE', 'SMALL', 'SUMSQ', 'GEOMEAN', 'HARMEAN', 'NPV', 'DEVSQ'])
+const LAZY = ['IF', 'IFERROR', 'IFNA', 'IFS', 'SWITCH', 'CHOOSE', 'ROW', 'COLUMN', 'ROWS', 'COLUMNS', 'OFFSET', 'INDIRECT', 'ISREF', 'ISFORMULA']
 
 const single = (v) => (v?.range ? (v.range.length === 1 && v.range[0].length === 1 ? v.range[0][0] : fail(ERR.value)) : v)
 
@@ -561,3 +798,6 @@ function binaryOp (op, a, b) {
   }
   return fail(ERR.parse)
 }
+
+Object.assign(FUNCTIONS, moreFunctions({ fail, ERR, isError, num, str, bool, flat, numbers, criterion, wildcard, literal, FUNCTIONS }))
+export const FUNCTION_NAMES = [...Object.keys(FUNCTIONS), ...LAZY].sort()

@@ -91,6 +91,7 @@
       "build/icon.png",
       "src/main.bundle.js",
       "src/data-worker.bundle.js",
+      "src/pack-worker.bundle.js",
       "src/preload.cjs",
       "renderer/index.html",
       "renderer/styles.css",

@@ -9,22 +9,33 @@
 //                                 cells:  Y.Map  'rowId:colId' -> { v, s? }
 //                                 widths: Y.Map  colId -> pixels
 //                                 freeze: { rows, cols } (optional)
+//                                 hidden: { rowId: 1 (by a filter) | 2 }, rows
+//                                         a workbook came with hidden (optional)
 //                               }
 //   ydoc.getMap('sheetRules')   conditional formats and validation (rules.js)
 //   ydoc.getMap('sheetCharts')  charts placed on a sheet (charts.js)
+//   ydoc.getMap('sheetNames')   a workbook's own names for places and
+//                               values: NAME -> a formula, as stored
+//   ydoc.getMap('sheetTables')  a workbook's tables: NAME -> { sheet,
+//                               range, headed, totals }
 //
 // A cell's v is what was typed (formulas in storage form, see formula.js);
-// s is its style: { b, i, u, al, nf, dp, fg, bg }. Rows and columns are
+// s is its style: { b, i, u, al, nf, dp, fg, bg, fmt }, where fmt is an
+// Excel number format kept to the letter. last is what a formula came to
+// in the program that saved the file, if it can't be worked out here. Rows and columns are
 // addressed by id, so inserting a row on one computer while someone edits
 // a cell further down on another lands both edits in the right place.
 
 import * as Y from 'yjs'
-import { evaluator, toStored, toDisplay, literal, isError, formatGeneral, dateFromSerial, colName, shiftFormula } from './formula.js'
+import { format as formatNumber } from 'numfmt'
+import { evaluator, FormulaError, toStored, toDisplay, literal, isError, formatGeneral, dateFromSerial, colName, shiftFormula } from './formula.js'
 import { RULES, resolveRange, inRange, matches, allowed, mix } from './rules.js'
 
 export const SHEETS = 'sheets'
 export const SHEET_DATA = 'sheetData'
 export const CHARTS = 'sheetCharts'
+export const NAMES = 'sheetNames'
+export const TABLES = 'sheetTables'
 export const DEFAULT_ROWS = 100
 export const DEFAULT_COLS = 26
 export const DEFAULT_WIDTH = 100
@@ -148,9 +159,14 @@ export function styleRange (ydoc, sheetId, { r0, c0, r1, c1 }, patch) {
         const key = cellKey(rows[r], cols[c])
         const cur = cells.get(key) || { v: '' }
         const s = { ...(cur.s || {}), ...patch }
+        // (A new number format takes the place of an exact one.)
+        if (('nf' in patch || 'dp' in patch) && !('fmt' in patch)) { delete s.fmt; delete s.d4 }
         for (const k of Object.keys(s)) if (s[k] == null || s[k] === false) delete s[k]
         if (!cur.v && !Object.keys(s).length) cells.delete(key)
-        else cells.set(key, Object.keys(s).length ? { v: cur.v, s } : { v: cur.v })
+        else {
+          const { s: _old, ...rest } = cur
+          cells.set(key, Object.keys(s).length ? { ...rest, s } : rest)
+        }
       }
     }
   })
@@ -178,8 +194,8 @@ export function clearRange (ydoc, sheetId, { r0, c0, r1, c1 }) {
 export function insertRows (ydoc, sheetId, at, n = 1) { sheetMap(ydoc, sheetId)?.get('rows').insert(at, ids(n)) }
 export function insertCols (ydoc, sheetId, at, n = 1) { sheetMap(ydoc, sheetId)?.get('cols').insert(at, ids(n)) }
 
-// Deleting rows or columns removes their cells too. Formulas that pointed
-// at them show #REF!.
+// Deleting rows or columns removes their cells too. A range that ends in
+// one of them ends in what's left; a formula that pointed at one shows #REF!.
 export function deleteRows (ydoc, sheetId, at, n = 1) { deleteLine(ydoc, sheetId, 'rows', at, n) }
 export function deleteCols (ydoc, sheetId, at, n = 1) { deleteLine(ydoc, sheetId, 'cols', at, n) }
 
@@ -188,7 +204,9 @@ function deleteLine (ydoc, sheetId, kind, at, n) {
   if (!m) return
   const line = m.get(kind)
   const gone = new Set(line.toArray().slice(at, at + n))
+  const was = line.toArray()
   ydoc.transact(() => {
+    shrinkRanges(ydoc, sheetId, kind, was, gone)
     line.delete(at, Math.min(n, line.length - at))
     const cells = m.get('cells')
     for (const key of [...cells.keys()]) {
@@ -197,6 +215,29 @@ function deleteLine (ydoc, sheetId, kind, at, n) {
     }
     if (kind === 'cols') for (const id of gone) m.get('widths').delete(id)
   })
+}
+
+const RANGE = /\{(?:([a-z0-9]+)!)?(\$?)([a-z0-9]+|\*):(\$?)([a-z0-9]+|\*)\}:\{(?:([a-z0-9]+)!)?(\$?)([a-z0-9]+|\*):(\$?)([a-z0-9]+|\*)\}/g
+function shrinkRanges (ydoc, sheetId, kind, line, gone) {
+  const at = new Map(line.map((id, i) => [id, i]))
+  const next = (id, step) => { let i = at.get(id); while (i >= 0 && i < line.length && gone.has(line[i])) i += step; return line[i] }
+  for (const s of sheetList(ydoc)) {
+    const cells = sheetMap(ydoc, s.id).get('cells')
+    for (const [key, cell] of [...cells]) {
+      if (typeof cell.v !== 'string' || !cell.v.startsWith('=') || !cell.v.includes('}:{')) continue
+      const v = cell.v.replace(RANGE, (all, sheet, a1, r1, a2, c1, sheet2, b1, r2, b2, c2) => {
+        if ((sheet || s.id) !== sheetId) return all
+        const [x, y] = kind === 'rows' ? [r1, r2] : [c1, c2]
+        if (!gone.has(x) && !gone.has(y)) return all
+        const forward = at.get(x) <= at.get(y)
+        const [p, q] = [next(x, forward ? 1 : -1), next(y, forward ? -1 : 1)]
+        if (!p || !q || (forward ? at.get(p) > at.get(q) : at.get(p) < at.get(q))) return all
+        const end = (sh, ra, r, ca, c) => `{${sh ? `${sh}!` : ''}${ra}${r}:${ca}${c}}`
+        return kind === 'rows' ? `${end(sheet, a1, p, a2, c1)}:${end(sheet2, b1, q, b2, c2)}` : `${end(sheet, a1, r1, a2, p)}:${end(sheet2, b1, r2, b2, q)}`
+      })
+      if (v !== cell.v) cells.set(key, { ...cell, v })
+    }
+  }
 }
 
 export function setWidth (ydoc, sheetId, c, px) {
@@ -259,20 +300,38 @@ export function sortRange (ydoc, sheetId, { r0, c0, r1, c1 }, byCol, { descendin
 
 // ---- reading -----------------------------------------------------------------------
 
+// Works out any cell of a file: evaluate(sheetId, r, c).
+export function evaluatorFor (ydoc, ctx = context(ydoc, null)) {
+  const maps = new Map(ctx.sheets.map((s) => [s.id, { s, cells: sheetMap(ydoc, s.id).get('cells') }]))
+  const at = (sid, r, c) => {
+    const x = maps.get(sid)
+    const row = x?.s.rows[r]
+    const col = x?.s.cols[c]
+    return row && col ? x.cells.get(cellKey(row, col)) : undefined
+  }
+  const tables = new Map()
+  for (const [name, t] of ydoc.getMap(TABLES)) {
+    const s = ctx.sheets.find((x) => x.id === t.sheet)
+    const p = s && resolveRange(s, t.range)
+    if (p) tables.set(name, { sheetId: s.id, ...p, headed: t.headed, totals: t.totals })
+  }
+  return evaluator({
+    ctx,
+    names: ydoc.getMap(NAMES),
+    tables,
+    getCell: (sid, r, c) => at(sid, r, c)?.v ?? null,
+    getHidden: (sid, r) => { const x = maps.get(sid); return (x.hidden ??= sheetMap(ydoc, sid).get('hidden') || {})[x.s.rows[r]] || 0 },
+    getLast: (sid, r, c) => { const v = at(sid, r, c)?.last; return v && typeof v === 'object' ? new FormulaError(v.error) : v }
+  })
+}
+
 // Everything needed to show one sheet: values computed, text formatted.
 // Returns { name, rows, cols, widths: [px], get(r, c) -> { input, value, text, style } }.
 export function readSheet (ydoc, sheetId) {
   const ctx = context(ydoc, sheetId)
   const sheet = ctx.sheets.find((s) => s.id === sheetId)
   if (!sheet) return null
-  const maps = new Map(ctx.sheets.map((s) => [s.id, { s, cells: sheetMap(ydoc, s.id).get('cells') }]))
-  const getCell = (sid, r, c) => {
-    const x = maps.get(sid)
-    const row = x?.s.rows[r]
-    const col = x?.s.cols[c]
-    return row && col ? x.cells.get(cellKey(row, col))?.v ?? null : null
-  }
-  const evaluate = evaluator({ ctx, getCell })
+  const evaluate = evaluatorFor(ydoc, ctx)
   const m = sheetMap(ydoc, sheetId)
   const widths = m.get('widths')
   const cells = m.get('cells')
@@ -325,6 +384,7 @@ export function readSheet (ydoc, sheetId) {
     rows: sheet.rows,
     cols: sheet.cols,
     widths: sheet.cols.map((id) => widths.get(id) || DEFAULT_WIDTH),
+    hidden: new Set(m.get('hidden') ? sheet.rows.flatMap((id, i) => (m.get('hidden')[id] ? [i] : [])) : []),
     freeze: { rows: Math.min(freeze.rows, sheet.rows.length - 1), cols: Math.min(freeze.cols, sheet.cols.length - 1) },
     formats,
     checks,
@@ -342,6 +402,8 @@ export function readSheet (ydoc, sheetId) {
         style,
         look: formats.length ? lookOf(r, c, value, style) : style,
         check: check?.rule || null,
+        // (Worked out elsewhere: right as of the last save there.)
+        borrowed: evaluate.borrowed(sheetId, r, c),
         invalid: check ? !allowed(check.rule, value) : false
       }
     },
@@ -363,6 +425,10 @@ export function formatValue (value, style) {
   if (isError(value)) return value.code
   if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE'
   if (typeof value === 'string') return value
+  if (style?.fmt && typeof value === 'number') {
+    // (d4: a workbook whose days count from 1904.)
+    try { return formatNumber(style.fmt, value + (style.d4 ? 1462 : 0)).trim() } catch {}
+  }
   const nf = style?.nf
   const dp = style?.dp
   const fixed = (n, d) => n.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d })

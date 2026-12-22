@@ -1,6 +1,7 @@
 // Files on this computer opened where they are (On this computer; see
 // @commonplace/drive/local-folders). A Markdown file opens in commonDocs, a
-// CSV in commonSheets, any other text in commonCode: each as a document
+// CSV or an Excel workbook in commonSheets, any other text in commonCode:
+// each as a document
 // held here in memory, never stored or synced, that the window edits like
 // any other. Edits are saved back to the file a moment after they stop;
 // a change made to the file by another app comes in, merged with what you
@@ -18,10 +19,14 @@ import { diffChars } from 'diff'
 import { META } from '@commonplace/core/container'
 import { looksLikeText, decodeText, MAX_CODE_BYTES } from '@commonplace/code'
 import { viewerKind } from './viewers.js'
+import { packFor, MAX_PACK_BYTES } from './local-packs.js'
 
 export const LOCAL_SCHEME = 'cplocal'
 export const LOCAL_SCHEME_DEF = { scheme: LOCAL_SCHEME, privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true, corsEnabled: true } }
 const SAVE_MS = 600
+const PACK_SAVE_MS = 1200 // (more to write)
+const RETRY_MS = 5000 // when another app has the file
+const IN_USE = new Set(['EBUSY', 'EPERM', 'EACCES'])
 // Scripts that are plain text, so fine to read and edit (never run).
 const TEXT_RISKY = new Set('js mjs cjs sh bash zsh fish ps1 psm1 bat cmd vbs py pyw rb pl php command desktop reg inf'.split(' '))
 const CHECK_MS = 1500
@@ -46,14 +51,28 @@ export class LocalDocs {
     this.apps = apps
     this.send = send
     this.docs = new Map() // docId -> { rootId, rel, kind, ydoc, awareness, text, mtime, size, base }
+    this.busy = new Map() // docId -> its opening or closing, still going on
     this.known = new Map() // id -> { rootId, rel }: files described, for pages
     this.timer = setInterval(() => { for (const id of this.docs.keys()) this._check(id) }, CHECK_MS)
     this.timer.unref?.()
   }
 
-  destroy () {
+  async destroy () {
     clearInterval(this.timer)
-    for (const id of [...this.docs.keys()]) this.close(id)
+    await Promise.allSettled([...this.docs.keys()].map((id) => this.close(id)))
+    // Still not saved, and there's no later: a copy beside it.
+    const left = [...this.docs.values()]
+    this.docs.clear()
+    for (const d of left) {
+      clearTimeout(d.saveTimer)
+      try {
+        if (!d.pack || d.edits === d.saved) continue
+        const out = await d.pack.save(d.bytes, d.base, Y.encodeStateAsUpdate(d.ydoc))
+        const dir = path.posix.dirname(d.rel)
+        const ext = path.posix.extname(d.rel)
+        this.folders.newFile(d.rootId, dir === '.' ? '' : dir, `${path.posix.basename(d.rel, ext)} (your changes)${ext}`, out)
+      } catch (err) { console.error('[commonplace]', err) } finally { d.ydoc.destroy() }
+    }
   }
 
   static idFor (rootId, rel) { return `l${crypto.createHash('sha256').update(`${rootId}\0${rel}`).digest('hex').slice(0, 31)}` }
@@ -102,6 +121,7 @@ export class LocalDocs {
   _kindFor (ext, rootId, rel, st, { asCode = false } = {}) {
     // (A script is only text here: commonCode never runs anything. What
     // can run code is kept from being opened elsewhere, not from being read.)
+    if (packFor(ext)) return st.size <= MAX_PACK_BYTES ? packFor(ext).kind : null
     if (st.size > MAX_EDIT_BYTES) return null
     if (ext === 'md' || ext === 'markdown') return 'markdown'
     if (ext === 'csv') return 'sheet'
@@ -125,10 +145,17 @@ export class LocalDocs {
   // ---- documents ---------------------------------------------------------------------
 
   // Opens (or finds) the document for a file; what the window's doc:open needs.
-  open (rootId, rel, { asCode = false } = {}) {
+  async open (rootId, rel, { asCode = false } = {}) {
     const info = this.describe(rootId, rel, { asCode })
     if (!info.docId) throw new Error('This file can’t be edited here.')
+    await this.busy.get(info.docId)
     let d = this.docs.get(info.docId)
+    if (!d && packFor(info.ext)) {
+      const opening = this._openPack(info)
+      this._during(info.docId, opening)
+      d = await opening
+    }
+    if (d) d.closing = null
     if (!d) {
       const { bytes, mtime, size } = this.folders.read(rootId, rel, MAX_EDIT_BYTES)
       const text = decodeText(bytes)
@@ -146,7 +173,30 @@ export class LocalDocs {
       ydoc.on('update', (_u, origin) => { if (origin !== 'disk') this._schedule(info.docId) })
       this.docs.set(info.docId, d)
     }
-    return { docId: info.docId, info }
+    return { docId: info.docId, info, left: d.left || null }
+  }
+
+  // Opening it again waits for this to finish.
+  _during (docId, work) {
+    const p = Promise.resolve(work).catch(() => {}).finally(() => { if (this.busy.get(docId) === p) this.busy.delete(docId) })
+    this.busy.set(docId, p)
+  }
+
+  // A file that's more than text. (bytes and base: the file as it was when
+  // opened, and the document it gave; every save starts from those, so no
+  // save builds on another. synced: the document as last saved; what
+  // something else changes in the file was changed from that.)
+  async _openPack (info) {
+    const pack = packFor(info.ext)
+    const { bytes, mtime, size } = this.folders.read(info.rootId, info.rel, MAX_PACK_BYTES)
+    const ydoc = new Y.Doc()
+    ydoc.transact(() => ydoc.getMap(META).set('title', info.name), 'disk')
+    const { state: base, left } = await pack.open(bytes, Y.encodeStateAsUpdate(ydoc))
+    Y.applyUpdate(ydoc, base, 'disk')
+    const d = { rootId: info.rootId, rel: info.rel, kind: info.kind, pack, app: this.apps.get(info.kind), ydoc, awareness: new awarenessProtocol.Awareness(ydoc), bytes, disk: bytes, mtime, size, base, synced: base, left, edits: 0, saved: 0, saveTimer: null, work: Promise.resolve() }
+    ydoc.on('update', (_u, origin) => { if (origin !== 'disk') { d.edits++; this._schedule(info.docId) } })
+    this.docs.set(info.docId, d)
+    return d
   }
 
   state (docId) {
@@ -173,10 +223,25 @@ export class LocalDocs {
     const d = this.docs.get(docId)
     if (!d) return
     clearTimeout(d.saveTimer)
-    try { this._save(docId) } catch {}
-    d.ydoc.destroy()
-    this.docs.delete(docId)
+    const done = () => { if (this.docs.get(docId) === d) this.docs.delete(docId); d.ydoc.destroy() }
+    if (!d.pack) {
+      try { this._save(docId) } catch {}
+      done()
+      return
+    }
+    // Can't be saved now (Excel has it open)? It stays open here, out of
+    // sight, until it can be.
+    const closing = this._savePack(docId).then(done, (err) => {
+      d.closing = done
+      if (!d.told) this.send('local:problem', docId, this._why(err))
+      d.told = true
+      this._schedule(docId)
+    })
+    this._during(docId, closing)
+    return closing
   }
+
+  _why (err) { return IN_USE.has(err.code) ? 'it’s open in another app, or it can’t be changed. Your changes are kept, and saved as soon as it can be.' : err.message }
 
   _read (app, ydoc) {
     return app.disk.write ? app.disk.read(ydoc) : ydoc.getText(app.disk.text).toString()
@@ -198,9 +263,61 @@ export class LocalDocs {
     const d = this.docs.get(docId)
     if (!d) return
     clearTimeout(d.saveTimer)
-    d.saveTimer = setTimeout(() => {
-      try { this._save(docId) } catch (err) { this.send('local:problem', docId, err.message) }
-    }, SAVE_MS)
+    d.saveTimer = setTimeout(async () => {
+      try {
+        await (d.pack ? this._savePack(docId) : this._save(docId))
+        d.told = false
+        d.closing?.()
+      } catch (err) {
+        if (!d.told) this.send('local:problem', docId, this._why(err))
+        d.told = true
+        if (IN_USE.has(err.code)) d.saveTimer = setTimeout(() => this._schedule(docId), RETRY_MS)
+      }
+    }, d.pack ? PACK_SAVE_MS : SAVE_MS)
+  }
+
+  // One thing at a time for each file: a save, or taking in a change.
+  _turn (d, fn) {
+    const p = d.work.then(fn)
+    d.work = p.catch(() => {})
+    return p
+  }
+
+  _savePack (docId) {
+    const d = this.docs.get(docId)
+    if (!d) return Promise.resolve()
+    return this._turn(d, async () => {
+      for (let tries = 0; d.edits !== d.saved && tries < 5; tries++) {
+        const edits = d.edits
+        const now = Y.encodeStateAsUpdate(d.ydoc) // (as it is this moment: typing goes on meanwhile)
+        const out = await d.pack.save(d.bytes, d.base, now)
+        try {
+          const { mtime } = this.folders.write(d.rootId, d.rel, out, { expectMtime: d.mtime })
+          Object.assign(d, { mtime, size: out.length, disk: out, synced: now, saved: edits })
+          this.send('local:saved', docId, mtime)
+          return
+        } catch (err) {
+          if (err.code !== 'CHANGED') throw err
+          await this._takeIn(docId, d)
+        }
+      }
+    })
+  }
+
+  // The file was changed by something else: what it changed, on top of the
+  // document as we last saved it, merged with what was done since.
+  async _takeIn (docId, d) {
+    const st = this.folders.stat(d.rootId, d.rel)
+    if (st.mtime === d.mtime && st.size === d.size) return
+    const bytes = this.folders.read(d.rootId, d.rel, MAX_PACK_BYTES).bytes
+    if (bytes.equals(d.disk)) { Object.assign(d, { mtime: st.mtime, size: st.size }); return }
+    const { state, update } = await d.pack.update(d.synced, bytes) // (half written, or not a workbook now: tried again later)
+    const was = this.folders.keepVersion(d.rootId, d.rel, d.disk)
+    if (d.ydoc.isDestroyed) return
+    Y.applyUpdate(d.ydoc, update, 'disk')
+    this.send('doc:update', docId, update)
+    Object.assign(d, { bytes, disk: bytes, base: state, synced: state, mtime: st.mtime, size: st.size })
+    this.send('local:changed', docId, was)
   }
 
   _save (docId) {
@@ -229,6 +346,7 @@ export class LocalDocs {
     let st
     try { st = this.folders.stat(d.rootId, d.rel) } catch { this.send('local:gone', docId); return }
     if (!force && st.mtime === d.mtime && st.size === d.size) return
+    if (d.pack) { if (!d.taking) { d.taking = true; this._turn(d, () => this._takeIn(docId, d)).catch(() => {}).finally(() => { d.taking = false }) } return }
     const next = decodeText(this.folders.read(d.rootId, d.rel, MAX_EDIT_BYTES).bytes)
     Object.assign(d, { mtime: st.mtime, size: st.size })
     if (next === d.disk) return

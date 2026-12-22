@@ -112,6 +112,7 @@ function createGrid ({ ydoc, awareness = null, host, readonly, sheetId = null, o
     sheet: null,
     shape: '',
     drawn: new Map(), // 'r:c' -> td that currently shows something
+    built: new Set(), // the rows that have their cells (those near the screen)
     marked: [],
     peers: [],
     filters: new Map(), // yours only: colId -> Set of hidden texts
@@ -157,8 +158,14 @@ function createGrid ({ ydoc, awareness = null, host, readonly, sheetId = null, o
   const onAwareness = () => drawPeers(v)
   awareness?.on('change', onAwareness)
   wire(v)
+  let scrolling = 0
+  v.scroll.addEventListener('scroll', () => { if (!scrolling) scrolling = requestAnimationFrame(() => { scrolling = 0; if (buildRows(v)) paintMarks(v) }) }, { passive: true })
+  const sized = new ResizeObserver(() => { if (v.sheet && buildRows(v)) paintMarks(v) })
+  sized.observe(v.scroll)
   v.destroy = () => {
     cancelAnimationFrame(frame)
+    cancelAnimationFrame(scrolling)
+    sized.disconnect()
     data.unobserveDeep(schedule)
     order.unobserve(schedule)
     rules.unobserve(schedule)
@@ -182,28 +189,10 @@ function render (v) {
   if (!sheet) return
   v.sheet = sheet
   const shape = `${sheet.id}|${sheet.rows.length}|${sheet.cols.length}|${sheet.widths.join(',')}|${sheet.freeze.rows},${sheet.freeze.cols}`
-  if (shape !== v.shape) { buildTable(v, sheet); v.shape = shape; v.drawn.clear(); v.hidden = new Set() }
-  // Cell contents: everything filled now, and anything that was filled before.
-  const now = new Set()
-  for (const [r, c] of sheet.filled()) {
-    now.add(`${r}:${c}`)
-    paintCell(td(v, r, c), sheet.get(r, c))
-  }
-  // Empty cells that should still show a checkbox or a dropdown.
-  for (const { rule, at } of sheet.checks) {
-    if (rule.check === 'number') continue
-    for (let r = at.r0; r <= at.r1; r++) {
-      for (let c = at.c0; c <= at.c1; c++) {
-        const key = `${r}:${c}`
-        if (now.has(key)) continue
-        now.add(key)
-        paintCell(td(v, r, c), null, sheet.checkAt(r, c)?.rule)
-      }
-    }
-  }
-  for (const [key, cell] of v.drawn) if (!now.has(key)) paintCell(cell, null)
-  v.drawn = new Map([...now].map((k) => { const [r, c] = k.split(':').map(Number); return [k, td(v, r, c)] }))
+  if (shape !== v.shape) { buildTable(v, sheet); v.shape = shape; v.drawn.clear(); v.built.clear(); v.hidden = new Set() }
   drawFilter(v)
+  buildRows(v)
+  for (const r of v.built) paintRow(v, r)
   v.sel = clampSel(v.sel, sheet)
   drawSelection(v)
   drawTabs(v)
@@ -213,6 +202,57 @@ function render (v) {
   drawCharts(v)
   v.more.hidden = !v.writable
   if (!v.more.isConnected) v.scroll.append(v.more)
+}
+
+// ---- rows, as they come into view: a sheet can have tens of thousands ----
+
+const SPARE = 30 // rows built above and below what shows
+
+// Gives the rows on screen their cells; true if there are new ones.
+function buildRows (v) {
+  const n = v.sheet.rows.length
+  // (Rows are all one height, those hidden by a filter none.)
+  if (v.flowOf !== v.hidden || v.flowFor !== n) { v.flowOf = v.hidden; v.flowFor = n; v.flow = v.hidden.size ? v.sheet.rows.flatMap((_, r) => (v.hidden.has(r) ? [] : [r])) : null }
+  const at = (i) => (v.flow ? v.flow[i] : i)
+  const count = v.flow ? v.flow.length : n
+  const first = Math.max(0, Math.floor(v.scroll.scrollTop / ROW_H) - SPARE)
+  const last = Math.min(count - 1, Math.ceil((v.scroll.scrollTop + (v.scroll.clientHeight || 800)) / ROW_H) + SPARE)
+  let fresh = false
+  for (let i = first; i <= last; i++) fresh = buildRow(v, at(i)) || fresh
+  for (let r = 0; r < v.sheet.freeze.rows; r++) fresh = buildRow(v, r) || fresh
+  return fresh
+}
+
+function buildRow (v, r) {
+  const tr = v.table.tBodies[0]?.rows[r]
+  if (!tr || v.built.has(r)) return false
+  tr.insertAdjacentHTML('beforeend', v.blank)
+  v.built.add(r)
+  freezeRow(v, tr, r)
+  paintRow(v, r)
+  return true
+}
+
+// What's in a row's cells, and what no longer is.
+function paintRow (v, r) {
+  const { sheet } = v
+  const boxes = sheet.checks.filter(({ rule, at }) => rule.check !== 'number' && r >= at.r0 && r <= at.r1)
+  for (let c = 0; c < sheet.cols.length; c++) {
+    const data = sheet.get(r, c)
+    // (Empty cells still show a checkbox or a dropdown.)
+    const check = !data && boxes.some(({ at }) => c >= at.c0 && c <= at.c1) ? sheet.checkAt(r, c)?.rule : null
+    const key = `${r}:${c}`
+    if (!data && !check && !v.drawn.has(key)) continue
+    const cell = td(v, r, c)
+    paintCell(cell, data, check || data?.check)
+    if (data || check) v.drawn.set(key, cell); else v.drawn.delete(key)
+  }
+}
+
+function paintMarks (v) {
+  drawSelection(v, { quiet: true })
+  drawPeers(v)
+  drawCommentMarks(v)
 }
 
 function clampSel (s, sheet) {
@@ -228,8 +268,8 @@ function buildTable (v, sheet) {
   const head = el('tr', {}, el('th', { class: 'corner', 'aria-hidden': 'true' }),
     ...sheet.cols.map((_, c) => el('th', { class: 'col-head', 'data-c': String(c), scope: 'col' }, colName(c), el('span', { class: 'col-resize', 'data-c': String(c), 'aria-hidden': 'true' }))))
   const body = el('tbody')
-  const cells = sheet.cols.map(() => '<td></td>').join('')
-  body.innerHTML = sheet.rows.map((_, r) => `<tr><th class="row-head" scope="row" data-r="${r}">${r + 1}</th>${cells}</tr>`).join('')
+  v.blank = sheet.cols.map(() => '<td></td>').join('')
+  body.innerHTML = sheet.rows.map((_, r) => `<tr><th class="row-head" scope="row" data-r="${r}">${r + 1}</th></tr>`).join('')
   v.table.replaceChildren(colgroup, el('thead', {}, head), body)
   v.table.style.width = `${46 + sheet.widths.reduce((a, b) => a + b, 0)}px`
   freezePanes(v, sheet)
@@ -238,27 +278,29 @@ function buildTable (v, sheet) {
 // Frozen rows and columns stick below the column letters and beside the
 // row numbers while the rest scrolls under them.
 function freezePanes (v, sheet) {
-  const { rows: fr, cols: fc } = sheet.freeze
-  const lefts = [46]
-  for (let c = 0; c < fc; c++) lefts.push(lefts[c] + sheet.widths[c])
-  const body = v.table.tBodies[0]
-  for (let r = 0; r < fr; r++) {
-    const tr = body.rows[r]
+  const { cols: fc } = sheet.freeze
+  v.lefts = [46]
+  for (let c = 0; c < fc; c++) v.lefts.push(v.lefts[c] + sheet.widths[c])
+  for (let c = 0; c < fc; c++) {
+    const head = v.table.tHead.rows[0].cells[c + 1]
+    head.classList.add('frozen-col')
+    head.style.setProperty('--left', `${v.lefts[c]}px`)
+    if (c === fc - 1) head.classList.add('freeze-edge')
+  }
+}
+
+function freezeRow (v, tr, r) {
+  const { rows: fr, cols: fc } = v.sheet.freeze
+  if (r < fr) {
     tr.classList.add('frozen-row')
     if (r === fr - 1) tr.classList.add('freeze-edge')
     for (const cell of tr.cells) cell.style.setProperty('--top', `${ROW_H * (r + 1)}px`)
   }
   for (let c = 0; c < fc; c++) {
-    const head = v.table.tHead.rows[0].cells[c + 1]
-    head.classList.add('frozen-col')
-    head.style.setProperty('--left', `${lefts[c]}px`)
-    for (const tr of body.rows) {
-      const cell = tr.cells[c + 1]
-      cell.classList.add('frozen-col')
-      if (c === fc - 1) cell.classList.add('freeze-edge')
-      cell.style.setProperty('--left', `${lefts[c]}px`)
-    }
-    if (c === fc - 1) head.classList.add('freeze-edge')
+    const cell = tr.cells[c + 1]
+    cell.classList.add('frozen-col')
+    if (c === fc - 1) cell.classList.add('freeze-edge')
+    cell.style.setProperty('--left', `${v.lefts[c]}px`)
   }
 }
 
@@ -282,7 +324,7 @@ function paintCell (cell, data, check = data?.check) {
   cell.classList.toggle('checked', box && data?.value === true)
   cell.classList.toggle('dropdown', check?.check === 'list')
   cell.classList.toggle('invalid', Boolean(data?.invalid))
-  const tip = data?.invalid ? `Not allowed here: ${describeRule(check)}` : ''
+  const tip = data?.invalid ? `Not allowed here: ${describeRule(check)}` : data?.borrowed ? 'The answer saved in the file. commonSheets can’t work this one out, so it doesn’t change until Excel does.' : ''
   if (cell.title !== tip) cell.title = tip
 }
 
@@ -301,7 +343,8 @@ function drawFilter (v) {
 function drawNotice (v) {
   const filter = filterNote(v, v.hidden)
   const summary = summaryOf(v.ydoc, v.sheetId)
-  const key = `${filter}|${summary ? describeSummary(v.ydoc, v.sheetId) : ''}|${v.writable}`
+  const away = v.sheet?.hidden.size && !v.shown?.has(v.sheetId) ? v.sheet.hidden.size : 0
+  const key = `${filter}|${away}|${summary ? describeSummary(v.ydoc, v.sheetId) : ''}|${v.writable}`
   if (v.notice.dataset.key === key) return
   v.notice.dataset.key = key
   const parts = []
@@ -313,11 +356,16 @@ function drawNotice (v) {
     parts.push(el('span', {}, filter))
     parts.push(el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: () => { v.filters.clear(); v.refresh() } }, 'Show all rows'))
   }
+  if (away) {
+    parts.push(el('span', {}, `${away.toLocaleString()} row${away === 1 ? ' is' : 's are'} hidden in this file.`))
+    parts.push(el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: () => { (v.shown ||= new Set()).add(v.sheetId); v.refresh() } }, 'Show'))
+  }
   v.notice.replaceChildren(...parts)
   v.notice.hidden = !parts.length
 }
 
-function drawSelection (v) {
+function drawSelection (v, { quiet = false } = {}) {
+  buildRow(v, v.sel.r2) // (it may have jumped out of sight)
   for (const x of v.marked) x.classList.remove('sel', 'focus', 'head-sel')
   v.marked = []
   const { r0, c0, r1, c1 } = range(v.sel)
@@ -337,6 +385,7 @@ function drawSelection (v) {
   }
   const focus = td(v, v.sel.r2, v.sel.c2)
   focus?.classList.add('focus')
+  if (quiet) return // (the same selection, on rows that just came into view)
   v.nameBox.value = r0 === r1 && c0 === c1 ? a1(v.sel.r2, v.sel.c2) : `${a1(r0, c0)}:${a1(r1, c1)}`
   if (document.activeElement !== v.formula) v.formula.value = v.sheet?.get(v.sel.r2, v.sel.c2)?.input ?? ''
   if (v.awareness && v.sheet) {
