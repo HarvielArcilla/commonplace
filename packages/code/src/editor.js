@@ -14,7 +14,8 @@ import { SOURCE } from './index.js'
 
 // What language a file name is, or null (plain text).
 export function languageFor (fileName) {
-  return LanguageDescription.matchFilename(languages, String(fileName || '')) || null
+  // (R Markdown and Quarto are Markdown, with code in it.)
+  return LanguageDescription.matchFilename(languages, String(fileName || '').replace(/\.[rq]md$/i, '.md')) || null
 }
 
 // The name to show for a file's language.

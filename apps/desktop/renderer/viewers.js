@@ -1,13 +1,12 @@
 // Viewers for kinds of file the window reads through the app (its
-// viewers.js): databases and Parquet files as tables, TIFF and HEIC
-// pictures, notebooks (cells and saved outputs; nothing runs), comics,
+// viewers.js): databases and data files as tables (data-view.js), TIFF
+// and HEIC pictures, notebooks (notebook-view.js; nothing runs), comics,
 // the preview inside Apple's Pages, Numbers and Keynote files, fonts, 3D
 // models (model-view.js), CAD drawings
 // (drawing-view.js), maps (map-view.js), and what's in an archive.
 // source: { docId } for an upload, { rootId, rel } for a file on this
 // computer. Read-only.
 
-import { marked } from 'marked'
 import { el, svg, toast, cleanError } from './ui.js'
 import { icons } from './icons.js'
 import { cp, formatBytes } from './state.js'
@@ -18,32 +17,11 @@ const failed = (box, err) => box.replaceChildren(el('div', { class: 'empty' }, e
 // Fills box with the viewer for `view`; returns { destroy }.
 export function mountViewer (box, view, source, name) {
   box.replaceChildren(el('p', { class: 'file-note view-wait' }, 'Opening…'))
-  const go = { table: tables, picture, notebook, comic, apple, font, archive, drawing: async (...a) => (await import('./drawing-view.js')).drawing(...a), model: async (...a) => (await import('./model-view.js')).model(...a), map: async (...a) => (await import('./map-view.js')).map(...a) }[view]
+  const go = { table: async (...a) => (await import('./data-view.js')).tables(...a), notebook: async (...a) => (await import('./notebook-view.js')).notebook(...a), picture, comic, apple, font, archive, drawing: async (...a) => (await import('./drawing-view.js')).drawing(...a), model: async (...a) => (await import('./model-view.js')).model(...a), map: async (...a) => (await import('./map-view.js')).map(...a) }[view]
   if (!go) { failed(box, new Error('There’s no viewer for this kind of file.')); return { destroy () {} } }
   const done = []
   Promise.resolve(go(box, source, name, done)).catch((err) => failed(box, err))
   return { destroy () { for (const fn of done) fn() } }
-}
-
-// ---- tables ---------------------------------------------------------------------
-
-async function tables (box, source) {
-  const { tables } = await cp.viewTables(source)
-  if (!tables.length) { box.replaceChildren(el('div', { class: 'empty' }, el('h2', {}, 'No tables'), el('p', {}, 'There’s nothing in this file to show.'))); return }
-  let at = 0
-  const tabs = el('div', { class: 'view-tabs', role: 'tablist' })
-  const body = el('div', { class: 'view-table-wrap' })
-  const show = () => {
-    const t = tables[at]
-    tabs.replaceChildren(...(tables.length > 1 ? tables.map((x, i) => el('button', { type: 'button', role: 'tab', 'aria-selected': String(i === at), onclick: () => { at = i; show() } }, x.name)) : []))
-    body.replaceChildren(
-      el('table', { class: 'view-table' },
-        el('thead', {}, el('tr', {}, el('th', { class: 'view-n' }, ''), ...t.columns.map((c) => el('th', {}, String(c))))),
-        el('tbody', {}, ...t.rows.map((r, i) => el('tr', {}, el('td', { class: 'view-n' }, String(i + 1)), ...r.map((v) => el('td', { title: v.length > 60 ? v : null }, v)))))),
-      el('p', { class: 'file-note' }, t.total > t.rows.length ? `Showing the first ${t.rows.length.toLocaleString()} of ${Number(t.total).toLocaleString()} rows.` : `${Number(t.total).toLocaleString()} row${t.total === 1 ? '' : 's'}.`))
-  }
-  box.replaceChildren(el('div', { class: 'view-tables' }, tabs, body))
-  show()
 }
 
 // ---- pictures ---------------------------------------------------------------------
@@ -140,34 +118,6 @@ export async function addSubtitles (video, source) {
     for (const c of s.cues) track.addCue(new VTTCue(c.start, c.end, c.text))
     track.mode = i ? 'disabled' : 'showing'
   })
-}
-
-// ---- notebooks --------------------------------------------------------------------
-
-async function notebook (box, source, _name, done) {
-  const nb = await cp.viewNotebook(source)
-  const cells = nb.cells.map((c) => {
-    if (c.type === 'markdown') {
-      const d = el('div', { class: 'nb-md' })
-      // (Notebook text is shown, never run: marked's HTML goes through a
-      // template, which keeps scripts inert, and loses handlers and frames.)
-      const t = document.createElement('template')
-      t.innerHTML = marked.parse(c.source, { async: false })
-      for (const bad of t.content.querySelectorAll('script, iframe, object, embed, form, style, link, meta, base')) bad.remove()
-      for (const node of t.content.querySelectorAll('*')) for (const a of [...node.attributes]) if (/^on/i.test(a.name) || /^\s*javascript:/i.test(a.value)) node.removeAttribute(a.name)
-      d.append(t.content)
-      return d
-    }
-    const code = el('div', { class: 'nb-code-box' })
-    const viewer = createCodeViewer({ parent: code, text: c.source, fileName: `cell.${nb.lang === 'python' ? 'py' : nb.lang === 'r' ? 'r' : nb.lang === 'julia' ? 'jl' : 'txt'}` })
-    done.push(() => viewer.destroy())
-    return el('section', { class: 'nb-cell' },
-      el('span', { class: 'nb-count', 'aria-hidden': 'true' }, c.type === 'code' ? `[${c.count ?? ' '}]` : ''),
-      el('div', {}, code, ...c.outputs.map((o) => (o.kind === 'image'
-        ? el('img', { class: 'nb-img', src: o.src, alt: '' })
-        : el('pre', { class: `nb-out${o.kind === 'error' ? ' nb-error' : ''}` }, o.text)))))
-  })
-  box.replaceChildren(el('article', { class: 'nb' }, el('p', { class: 'file-note' }, 'A notebook, as it was saved: cells and their outputs. Nothing runs here.'), ...cells))
 }
 
 // ---- comics -----------------------------------------------------------------------

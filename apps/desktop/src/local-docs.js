@@ -37,7 +37,7 @@ const TYPES = {
 // How the window shows a file it doesn't edit.
 const VIEWER = (ext) => (ext === 'pdf' || ext === 'ai' ? 'pdf' : ['epub', 'mobi', 'azw3', 'azw', 'prc', 'fb2'].includes(ext) ? 'book' : ['eml', 'mbox', 'emlx', 'msg', 'pst', 'ost'].includes(ext) ? 'mail' : ['html', 'htm', 'xhtml'].includes(ext) ? 'page' : viewerKind(ext) ? 'view' : TYPES[ext]?.split('/')[0] || null)
 // (Shown first, with their code a click away.)
-const CODE_TOO = new Set(['html', 'htm', 'xhtml', 'ipynb'])
+export const CODE_TOO = new Set(['html', 'htm', 'xhtml', 'ipynb', 'jsonl', 'ndjson'])
 
 export class LocalDocs {
   // apps: type -> app descriptor; send(channel, ...args) to the window.

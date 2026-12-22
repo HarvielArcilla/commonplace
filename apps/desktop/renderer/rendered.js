@@ -1,5 +1,5 @@
 // Text that's written to be drawn, drawn beside it: Graphviz and Mermaid
-// diagrams, AsciiDoc, reStructuredText and LaTeX (its words and maths, not
+// diagrams, R Markdown and Quarto (their words; the code isn't run), AsciiDoc, reStructuredText and LaTeX (its words and maths, not
 // a typeset PDF). It's drawn here, in the window, from the text as it is,
 // and only as a picture: no scripts, nothing fetched. Each drawer loads
 // the first time a file needs it.
@@ -8,7 +8,7 @@ import DOMPurify from 'dompurify'
 import katex from 'katex'
 import { offer } from './page-frame.js'
 
-const KINDS = { dot: 'graphviz', gv: 'graphviz', mmd: 'mermaid', mermaid: 'mermaid', adoc: 'asciidoc', asciidoc: 'asciidoc', asc: 'asciidoc', rst: 'rst', rest: 'rst', tex: 'latex', latex: 'latex', ltx: 'latex' }
+const KINDS = { dot: 'graphviz', gv: 'graphviz', mmd: 'mermaid', mermaid: 'mermaid', adoc: 'asciidoc', asciidoc: 'asciidoc', asc: 'asciidoc', rmd: 'rmarkdown', qmd: 'rmarkdown', rst: 'rst', rest: 'rst', tex: 'latex', latex: 'latex', ltx: 'latex' }
 export const renderedAs = (name) => KINDS[(/\.([a-z0-9]+)$/i.exec(String(name || ''))?.[1] || '').toLowerCase()] || null
 
 const unesc = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
@@ -49,13 +49,21 @@ async function toHtml (kind, text) {
     // (secure: nothing it includes or reads from disk)
     return maths(await convert(text, { safe: 'secure', standalone: false, attributes: { showtitle: true, stem: 'latexmath' } }))
   }
+  if (kind === 'rmarkdown') {
+    // (---, then what the page says about itself; and ```{r name, echo=FALSE})
+    const about = /^\s*---\n([\s\S]*?)\n---[ \t]*(\n|$)/.exec(text)
+    const says = (k) => new RegExp(`^${k}:[ \\t]*["']?(.*?)["']?[ \\t]*$`, 'm').exec(about?.[1] || '')?.[1]
+    const head = [says('title') && `<h1>${escape(says('title'))}</h1>`, ...['subtitle', 'author', 'date'].map((k) => says(k) && !/^[`!]/.test(says(k)) && `<p class="date">${escape(says(k))}</p>`)].filter(Boolean).join('')
+    const body = (about ? text.slice(about[0].length) : text).replace(/^([ \t]*`{3,})\{\.?(\w+)[^}\n]*\}/gm, '$1$2')
+    return (head ? `<header class="doc-title">${head}</header>` : '') + (await import('./math-markdown.js')).mathMarkdown(body)
+  }
   if (kind === 'rst') return maths((await import('@commonplace/code/render/rst')).rstToHtml(text))
   if (kind === 'latex') return maths((await import('@commonplace/code/render/latex')).latexToHtml(text))
   return ''
 }
 
 // What's shown is only ever a picture of the text.
-function clean (html) {
+export function clean (html) {
   return DOMPurify.sanitize(html, {
     USE_PROFILES: { html: true, svg: true, svgFilters: true, mathMl: true },
     ADD_TAGS: ['foreignObject', 'style'], // (Mermaid's labels, and its colors)

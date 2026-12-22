@@ -44,14 +44,14 @@ import { designApp } from '@commonplace/design'
 import { codeApp, readSource, looksLikeText, decodeText, MAX_CODE_BYTES } from '@commonplace/code'
 import { FILE_SCHEME_DEF, serveFiles, viewerFor, fileUrl, VIEWABLE } from './file-stream.js'
 import { PAGE_SCHEME_DEF, servePages, isPage, PAGE_SCHEME } from './page-scheme.js'
-import { LocalDocs, LOCAL_SCHEME_DEF, serveLocal } from './local-docs.js'
+import { LocalDocs, CODE_TOO, LOCAL_SCHEME_DEF, serveLocal } from './local-docs.js'
 import { writeDeck } from '@commonplace/slides/deck-write'
 import { readXls, readPpt, readDoc } from '@commonplace/formats/old-office'
 import { readDxf } from '@commonplace/formats/drawing'
 import { listArchive, readEntry } from '@commonplace/formats/archive'
 import { readPlaces } from '@commonplace/formats/geo'
 import { parseSubtitles, subtitlesFor } from '@commonplace/formats/subtitles'
-import { viewerKind, readTables, readPicture, readNotebook, readComic, readApplePreview, MAX_VIEW_BYTES } from './viewers.js'
+import { viewerKind, viewTables, tableRows, readPicture, readNotebook, readComic, readApplePreview, MAX_VIEW_BYTES } from './viewers.js'
 import { LocalFolders } from '@commonplace/drive/local-folders'
 import { formServices } from './forms.js'
 import { linkServices } from './links.js'
@@ -703,6 +703,8 @@ function registerIpc () {
     await drive.uploadVersion(docId, filePaths[0])
     return true
   })
+  const MAX_SHEET_ROWS = 10000
+  const MAX_SHEET_CELLS = 200000
   // Files shown by viewers.js, an upload ({ docId }) or a file here ({ rootId, rel }).
   const ARCHIVE_AS = { tgz: 'tar', tbz2: 'tar', tbz: 'tar', txz: 'tar' }
   // (src.entry: a file inside that archive.)
@@ -722,7 +724,17 @@ function registerIpc () {
     const { bytes } = localFolders.read(String(src?.rootId), String(src?.rel), MAX_VIEW_BYTES)
     return { bytes, ext: fileKind(String(src.rel)).ext, name: path.posix.basename(String(src.rel)) }
   }
-  ipcMain.handle('view:tables', async (_e, src) => { const s = await viewSource(src); return readTables(s.bytes, s.ext) })
+  ipcMain.handle('view:tables', async (_e, src) => { const s = await viewSource(src); return viewTables(s.bytes, s.ext) })
+  // One table of a data file, copied into a spreadsheet to work with.
+  ipcMain.handle('view:tableToSheet', async (_e, src, index, name) => {
+    const s = await viewSource(src)
+    const { name: table, rows, cut } = await tableRows(s.bytes, s.ext, Number(index) || 0, MAX_SHEET_ROWS, MAX_SHEET_CELLS)
+    const csv = rows.map((r) => r.map((v) => (/[",\t\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)).join(',')).join('\n')
+    const title = String(name || 'Data').replace(/\.[^.]+$/, '')
+    const folderId = src?.docId ? drive.describe(String(src.docId))?.folderId : null
+    const docId = await drive.create('sheet', table && !/^(Rows|Lines|Array|Value)$/.test(table) ? `${title}, ${table}`.slice(0, 120) : title, { folderId, build: (ydoc) => { importCsv(ydoc, csv, { name: String(table || 'Rows').slice(0, 80) }) } })
+    return { docId, cut }
+  })
   ipcMain.handle('view:picture', async (_e, src) => { const s = await viewSource(src); return readPicture(s.bytes, s.ext) })
   ipcMain.handle('view:notebook', async (_e, src) => readNotebook((await viewSource(src)).bytes))
   ipcMain.handle('view:comic', async (_e, src, page) => readComic((await viewSource(src)).bytes, page))
@@ -879,7 +891,7 @@ function registerIpc () {
     if (!st?.ready) return null
     const { ext } = fileKind(st.name)
     if (ext === 'eml' || ext === 'mbox' || ext === 'emlx' || ext === 'msg' || ext === 'pst' || ext === 'ost') return { kind: 'mail' } // (read with mail:archive)
-    if (viewerKind(ext)) return { kind: 'view', view: viewerKind(ext), name: st.name, codeEditable: ext === 'ipynb' && st.size <= MAX_CODE_BYTES } // (viewers.js)
+    if (viewerKind(ext)) return { kind: 'view', view: viewerKind(ext), name: st.name, codeEditable: CODE_TOO.has(ext) && st.size <= MAX_CODE_BYTES } // (viewers.js)
     if (isPage(st.name)) return { kind: 'page', src: `${PAGE_SCHEME}://${docId}/`, editable: st.size <= MAX_CODE_BYTES }
     const viewer = viewerFor(ext)
     if (viewer) return { kind: viewer, src: fileUrl(docId, st.name, String(st.at || '')), convert: viewer === 'book' && ext !== 'epub' ? ext : null }

@@ -1,6 +1,6 @@
 // Showing kinds of file the window can't read by itself, for uploads and
-// for files on this computer alike: what's in a SQLite database or a
-// Parquet file (as tables), a TIFF or HEIC picture (as a picture the
+// for files on this computer alike: what's in a database or a
+// data file such as Parquet, Stata or HDF5 (as tables), a TIFF or HEIC picture (as a picture the
 // window can show), a notebook, a comic's pages, an Apple Pages, Numbers
 // or Keynote file's preview, a font. Read-only, always; and each read is
 // capped, so a huge file can't take the computer with it.
@@ -9,20 +9,21 @@ import path from 'node:path'
 import os from 'node:os'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
+import { Worker } from 'node:worker_threads'
 import { nativeImage } from 'electron'
 import JSZip from 'jszip'
 import UTIF from 'utif'
 import { readPsd, initializeCanvas } from 'ag-psd'
+import { DATA_EXTS } from '@commonplace/formats/data'
 import { rawPreview, orientationOf } from '@commonplace/formats/raw'
 
 const require = createRequire(import.meta.url)
 export const MAX_VIEW_BYTES = 200 * 1024 * 1024
-const MAX_ROWS = 1000 // shown per table
 const MAX_SIDE = 2400 // px: pictures are made no bigger than this to show
 
 // The kind of viewer a file needs here, by its extension (or null).
 const KINDS = {
-  table: 'sqlite sqlite3 db parquet',
+  table: ['sqlite sqlite3 db', ...DATA_EXTS].join(' '),
   picture: 'psd psb tif tiff heic heif cr2 cr3 crw nef nrw arw srf sr2 dng raf rw2 orf pef srw 3fr erf kdc mrw iiq',
   model: 'stl obj ply 3mf glb gltf fbx dae usdz step stp iges igs brep',
   drawing: 'dxf',
@@ -38,50 +39,24 @@ export const viewerKind = (ext) => KIND_OF.get(String(ext || '').toLowerCase()) 
 
 // ---- tables ---------------------------------------------------------------------
 
-let sqlJs = null
-async function sqlite () {
-  if (!sqlJs) sqlJs = await require('sql.js')()
-  return sqlJs
+// Read in a thread of its own (data-worker.js), with limits: a big file
+// doesn't hold up the window, and a damaged one can't hang it.
+const TIME_LIMIT = 30000
+const MEMORY_LIMIT = 4096 // MB
+
+function readApart (task) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./data-worker.bundle.js', import.meta.url), { workerData: task, resourceLimits: { maxOldGenerationSizeMb: MEMORY_LIMIT } })
+    const done = (fn, v) => { clearTimeout(timer); worker.terminate(); fn(v) }
+    const timer = setTimeout(() => done(reject, new Error('This file is taking too long to read. It may be damaged, or too big to show here.')), TIME_LIMIT)
+    worker.on('message', ({ result, error }) => (error ? done(reject, new Error(error)) : done(resolve, result)))
+    worker.on('error', (err) => done(reject, new Error(err.code === 'ERR_WORKER_OUT_OF_MEMORY' ? 'This file needs more memory to read than there is to spare.' : 'This file couldn’t be read. It may be damaged.')))
+    worker.on('exit', () => done(reject, new Error('This file couldn’t be read. It may be damaged.')))
+  })
 }
 
-// { tables: [{ name, columns, rows, total }] }
-export async function readTables (bytes, ext) {
-  if (ext === 'parquet') {
-    const { parquetReadObjects, parquetMetadata } = await import('hyparquet')
-    const file = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
-    const meta = parquetMetadata(file)
-    const rows = await parquetReadObjects({ file, rowEnd: MAX_ROWS })
-    const columns = rows.length ? Object.keys(rows[0]) : meta.schema.slice(1).map((s) => s.name)
-    return { tables: [{ name: 'Rows', columns, rows: rows.map((r) => columns.map((c) => cell(r[c]))), total: Number(meta.num_rows) }] }
-  }
-  if (!bytes.subarray(0, 16).toString('latin1').startsWith('SQLite format 3')) throw new Error('This isn’t a SQLite database.')
-  const SQL = await sqlite()
-  const db = new SQL.Database(new Uint8Array(bytes))
-  try {
-    const names = (db.exec("SELECT name FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%' ORDER BY name")[0]?.values || []).map((v) => v[0])
-    const tables = []
-    for (const name of names.slice(0, 50)) {
-      const q = `"${String(name).replace(/"/g, '""')}"`
-      const total = db.exec(`SELECT COUNT(*) FROM ${q}`)[0]?.values[0][0] ?? 0
-      const res = db.exec(`SELECT * FROM ${q} LIMIT ${MAX_ROWS}`)[0]
-      const columns = res?.columns || (db.exec(`PRAGMA table_info(${q})`)[0]?.values || []).map((v) => v[1])
-      tables.push({ name, columns, rows: (res?.values || []).map((r) => r.map(cell)), total })
-    }
-    return { tables }
-  } finally {
-    db.close()
-  }
-}
-
-// A value, as text to show (bytes and objects say what they are).
-function cell (v) {
-  if (v == null) return ''
-  if (v instanceof Uint8Array) return `(${v.length} bytes)`
-  if (typeof v === 'bigint') return v.toString()
-  if (v instanceof Date) return v.toISOString()
-  if (typeof v === 'object') { try { return JSON.stringify(v, (_k, x) => (typeof x === 'bigint' ? x.toString() : x)).slice(0, 500) } catch { return String(v) } }
-  return String(v).slice(0, 2000)
-}
+export const viewTables = (bytes, ext) => readApart({ bytes, ext })
+export const tableRows = (bytes, ext, index, rows, cells) => readApart({ bytes, ext, index, rows, cells })
 
 // ---- pictures the window can't show -----------------------------------------------
 
@@ -149,25 +124,73 @@ export async function readPicture (bytes, ext) {
 
 // ---- notebooks ------------------------------------------------------------------
 
-// A Jupyter notebook's cells and saved outputs (nothing is run).
+// A Jupyter notebook's cells and saved outputs, sorted into what each is
+// (nothing is run). Of the ways an output was saved, the best that can be
+// shown is given: a chart to draw, a table, a picture, maths, then text.
+const MAX_OUTPUT = 200000 // letters of plain text
+const joined = (s) => (Array.isArray(s) ? s.join('') : typeof s === 'string' ? s : s == null ? '' : JSON.stringify(s))
+
 export function readNotebook (bytes) {
   let nb
-  try { nb = JSON.parse(bytes.toString('utf8')) } catch { throw new Error('This notebook couldn’t be read.') }
-  const text = (s) => (Array.isArray(s) ? s.join('') : String(s || ''))
-  const lang = nb.metadata?.language_info?.name || nb.metadata?.kernelspec?.language || 'python'
-  const cells = (nb.cells || []).slice(0, 2000).map((c) => ({
-    type: c.cell_type === 'markdown' ? 'markdown' : c.cell_type === 'code' ? 'code' : 'raw',
-    source: text(c.source).slice(0, 100000),
-    count: c.execution_count ?? null,
-    outputs: (c.outputs || []).slice(0, 20).map((o) => {
-      const d = o.data || {}
-      if (d['image/png']) return { kind: 'image', src: `data:image/png;base64,${text(d['image/png']).replace(/\s/g, '')}` }
-      if (d['image/jpeg']) return { kind: 'image', src: `data:image/jpeg;base64,${text(d['image/jpeg']).replace(/\s/g, '')}` }
-      if (o.output_type === 'error') return { kind: 'error', text: `${o.ename}: ${o.evalue}` }
-      return { kind: 'text', text: text(o.text ?? d['text/plain']).slice(0, 20000) }
-    })
-  }))
-  return { lang, cells }
+  try { nb = JSON.parse(bytes.toString('utf8')) } catch { throw new Error('This notebook couldn’t be read. It may be damaged, or saved with an unfinished merge in it.') }
+  // (Before 2015, cells were kept in worksheets, under other names.)
+  const list = nb.cells || (nb.worksheets || []).flatMap((w) => w.cells || [])
+  const cells = list.slice(0, 5000).map((c) => {
+    const m = c.metadata || {}
+    const type = c.cell_type === 'heading' ? 'markdown' : c.cell_type === 'markdown' || c.cell_type === 'code' ? c.cell_type : 'raw'
+    const source = (c.cell_type === 'heading' ? `${'#'.repeat(c.level || 1)} ` : '') + joined(c.source ?? c.input).slice(0, 1000000)
+    const out = { type, source, count: c.execution_count ?? c.prompt_number ?? null, outputs: type === 'code' ? outputsOf(c.outputs || []) : [] }
+    if (m.jupyter?.source_hidden || m.collapsed_input || m.cellView === 'form') out.hidden = true
+    if (m.jupyter?.outputs_hidden || m.collapsed === true) out.folded = true
+    if (c.attachments) out.pictures = Object.fromEntries(Object.entries(c.attachments).map(([k, v]) => [k, imageIn(v)?.src]).filter(([, v]) => v))
+    return out
+  })
+  return { lang: nb.metadata?.language_info?.name || nb.metadata?.kernelspec?.language || nb.metadata?.language || 'python', kernel: nb.metadata?.kernelspec?.display_name || null, cells }
+}
+
+const PICTURES = ['image/svg+xml', 'image/png', 'image/jpeg', 'image/webp', 'image/gif']
+function imageIn (data, meta) {
+  const type = PICTURES.find((t) => data?.[t])
+  if (!type) return null
+  const body = type === 'image/svg+xml' ? Buffer.from(joined(data[type])).toString('base64') : joined(data[type]).replace(/\s/g, '')
+  return { kind: 'image', src: `data:${type};base64,${body}`, width: Number(meta?.[type]?.width) || null }
+}
+
+function outputsOf (list) {
+  const out = []
+  for (const o of list.slice(0, 500)) {
+    if (o.output_type === 'stream') {
+      const err = (o.name || o.stream) === 'stderr'
+      const last = out.at(-1)
+      const text = joined(o.text)
+      if (last?.stream && last.err === err) last.text += text
+      else out.push({ kind: 'text', stream: true, err, text })
+      continue
+    }
+    if (o.output_type === 'error' || o.output_type === 'pyerr') { out.push({ kind: 'error', name: String(o.ename || 'Error'), value: String(o.evalue || ''), trace: (o.traceback || []).join('\n').slice(0, MAX_OUTPUT) }); continue }
+    // (In the old layout an output is its own data: { png, html, text }.)
+    const d = o.data || { 'image/png': o.png, 'image/jpeg': o.jpeg, 'image/svg+xml': o.svg, 'text/html': o.html, 'text/latex': o.latex, 'text/plain': o.text }
+    const plain = joined(d['text/plain']).slice(0, MAX_OUTPUT)
+    const chart = d['application/vnd.plotly.v1+json']
+    const vega = Object.keys(d).find((k) => /^application\/vnd\.vega(lite)?\.v\d/.test(k))
+    if (chart?.data) out.push({ kind: 'plotly', data: chart.data, layout: chart.layout })
+    else if (vega) out.push({ kind: 'vega', spec: d[vega], lite: /vegalite/.test(vega) })
+    else if (d['application/vnd.jupyter.widget-view+json'] && !d['text/html']) out.push({ kind: 'widget' })
+    else if (d['text/html']) out.push({ kind: 'html', text: joined(d['text/html']), plain })
+    else if (imageIn(d)) out.push(imageIn(d, o.metadata))
+    else if (d['text/markdown']) out.push({ kind: 'markdown', text: joined(d['text/markdown']) })
+    else if (d['text/latex']) out.push({ kind: 'latex', text: joined(d['text/latex']) })
+    else if (plain) out.push({ kind: 'text', text: plain })
+    else if (d['application/json']) out.push({ kind: 'text', text: JSON.stringify(d['application/json'], null, 2).slice(0, MAX_OUTPUT) })
+  }
+  for (const o of out) {
+    if (!o.stream) continue
+    // A progress bar goes back and writes over its own line: only the last is kept.
+    o.text = o.text.replace(/\r\n/g, '\n').split('\n').map((l) => (l.includes('\r') ? l.split('\r').filter(Boolean).at(-1) ?? '' : l)).join('\n').trimEnd()
+    if (o.text.length > MAX_OUTPUT) { o.text = o.text.slice(0, MAX_OUTPUT); o.cut = true }
+    delete o.stream
+  }
+  return out.filter((o) => o.kind !== 'text' || o.text)
 }
 
 // ---- zips: comics and Apple's files ---------------------------------------------------

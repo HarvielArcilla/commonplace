@@ -3,5 +3,5 @@ apps/desktop/renderer/dist/
 apps/desktop/release/
 .DS_Store
 *.log
-apps/desktop/src/main.bundle.js
-apps/desktop/src/main.bundle.js.map
+apps/desktop/src/*.bundle.js
+apps/desktop/src/*.bundle.js.map

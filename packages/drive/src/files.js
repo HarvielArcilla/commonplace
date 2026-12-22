@@ -32,7 +32,7 @@ const VERSIONS = 'versions'
 const HOUR = 3600e3
 
 // Kinds of file that can run code when opened.
-const RISKY = new Set('exe msi msp com scr pif bat cmd ps1 psm1 vbs vbe js jse wsf wsh hta cpl msc jar app command sh bash zsh csh ksh fish pkg mpkg dmg apk ipa deb rpm run bin reg lnk url iso img dll so dylib sys drv py pyw rb pl php scpt workflow appimage xpi crx desktop terminal inf cab vb ws application appx appxbundle msix msixbundle mht mhtml svg docm dotm xlsm xltm xlam pptm potm ppam'.split(' '))
+const RISKY = new Set('exe msi msp com scr pif bat cmd ps1 psm1 vbs vbe js jse wsf wsh hta cpl msc jar app command sh bash zsh csh ksh fish pkg mpkg dmg apk ipa deb rpm run bin reg lnk url iso img dll so dylib sys drv py pyw rb pl php scpt workflow appimage xpi crx desktop terminal inf cab vb ws application appx appxbundle msix msixbundle mht mhtml svg docm dotm xlsm xltm xlam pptm potm ppam pkl pickle joblib pt pth'.split(' '))
 const KINDS = {
   image: 'png jpg jpeg gif webp bmp heic heif avif tif tiff ico psd psb ai sketch procreate kra ora',
   raw: 'cr2 cr3 crw nef nrw arw srf sr2 dng raf rw2 orf pef srw 3fr erf kdc mrw iiq',
@@ -47,7 +47,7 @@ const KINDS = {
   contacts: 'vcf vcard',
   webpage: 'html htm xhtml', // (shown sealed off: see the desktop app's page-scheme.js)
   notebook: 'ipynb',
-  data: 'sqlite sqlite3 db parquet',
+  data: 'sqlite sqlite3 db parquet pq arrow arrows feather avro jsonl ndjson npy npz safetensors dta sav zsav sas7bdat xpt rds rda rdata mat h5 hdf5 hdf he5 nc4',
   font: 'ttf otf woff woff2',
   comic: 'cbz cbr',
   text: 'txt md csv tsv json log xml yaml yml ini toml srt vtt ass ssa',
@@ -60,7 +60,7 @@ const KIND_OF = new Map(Object.entries(KINDS).flatMap(([k, list]) => list.split(
 
 // What a file name says about it (never what the sender says).
 export function fileKind (name) {
-  const ext = (/\.([a-z0-9]{1,10})$/i.exec(String(name || ''))?.[1] || '').toLowerCase()
+  const ext = (/\.([a-z0-9]{1,12})$/i.exec(String(name || ''))?.[1] || '').toLowerCase()
   return { ext, kind: RISKY.has(ext) ? 'program' : KIND_OF.get(ext) || 'other', risky: RISKY.has(ext) }
 }
 

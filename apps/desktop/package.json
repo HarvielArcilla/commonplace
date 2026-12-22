@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@kenjiuno/msgreader": "^1.29.0",
+    "h5wasm": "^0.11.1",
     "hyperdht": "^6.34.1",
     "hyperswarm": "^4.17.2",
     "libheif-js": "^1.23.7",
@@ -64,12 +65,16 @@
     "occt-import-js": "^0.0.23",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438",
+    "plotly.js-cartesian-dist-min": "^4.3.1",
     "pst-extractor": "^1.12.0",
     "rcedit": "^5.0.2",
     "seek-bzip": "^2.0.0",
     "three": "^0.188.0",
     "topojson-client": "^3.1.0",
     "utif": "^3.1.0",
+    "vega": "^6.4.3",
+    "vega-interpreter": "^2.3.3",
+    "vega-lite": "^6.5.0",
     "word-extractor": "^1.0.4",
     "world-atlas": "^2.0.2",
     "xz-decompress": "^0.2.3",
@@ -85,6 +90,7 @@
     "files": [
       "build/icon.png",
       "src/main.bundle.js",
+      "src/data-worker.bundle.js",
       "src/preload.cjs",
       "renderer/index.html",
       "renderer/styles.css",
@@ -95,6 +101,7 @@
       "!node_modules/sql.js/{examples,documentation}/**",
       "!node_modules/libheif-js/libheif/**",
       "!node_modules/libheif-js/libheif-wasm/!(libheif-bundle.js|LICENSE)",
+      "!node_modules/h5wasm/{src,test,dist/iife,dist/node}/**",
       "!**/prebuilds/{android,ios}-*/**"
     ],
     "asarUnpack": [

@@ -53,13 +53,14 @@ fs.copyFileSync('renderer/cad-worker.js', 'renderer/dist/cad/worker.js')
 
 // The background process. What stays outside: Electron itself, native
 // code (networking, crypto), and libraries that load their own files at
-// run time (sql.js's WebAssembly, the Outlook reader, the HEIC reader). These are the
+// run time (sql.js's WebAssembly, the Outlook, HEIC and HDF5 readers). These are the
 // package's only "dependencies"; everything else is built in.
-export const RUNTIME = ['electron', 'hyperswarm', 'hyperdht', 'sodium-native', 'sodium-universal', 'udx-native', 'sql.js', '@kenjiuno/msgreader', 'libheif-js']
+export const RUNTIME = ['electron', 'hyperswarm', 'hyperdht', 'sodium-native', 'sodium-universal', 'udx-native', 'sql.js', '@kenjiuno/msgreader', 'libheif-js', 'h5wasm']
 
 await build({
-  entryPoints: ['src/main.js'],
-  outfile: 'src/main.bundle.js',
+  // (Data files are read in a thread of their own.)
+  entryPoints: { 'main.bundle': 'src/main.js', 'data-worker.bundle': 'src/data-worker.js' },
+  outdir: 'src',
   bundle: true,
   format: 'esm',
   platform: 'node',

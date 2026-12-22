@@ -123,9 +123,17 @@ peer to peer, with no commonplace cloud.
 4. **Timelines**: a Gantt view of commonTasks (dates, lengths, what waits
    on what).
 5. **Data files and databases**: tables with typed columns and views;
-   reading XML, JSON, Parquet and SQLite files as tables. *Built: SQLite
-   and Parquet files shown as tables (the first 1,000 rows of each);
-   JSON and XML open as code. Still to come: databases of our own.*
+   reading XML, JSON, Parquet and SQLite files as tables. *Built: SQLite,
+   Parquet, Arrow and Feather, Avro, JSON Lines, NumPy (.npy, .npz),
+   Stata (.dta), SPSS (.sav, .zsav), SAS (.sas7bdat, .xpt), R (.rds,
+   .RData), MATLAB (.mat) and HDF5 (.h5, .nc4), as tables: 1,000 rows
+   shown, and each column summed up (its spread, its commonest values,
+   what's missing) from up to 100,000. A table can be copied into
+   commonSheets. A .safetensors model lists its tensors. They're read in a
+   thread with a time and memory limit, so a damaged file can't hang the
+   app. Python's pickles (.pkl, .joblib, .pt) stay shut: reading one can
+   run code. JSON and XML open as code. Still to come: databases of our
+   own.*
 6. **Formats from other apps**: HEIC, TIFF and RAW pictures; .rtf, Office
    templates, macro-free Office files; Outlook .msg and .pst; Visio .vsdx;
    Jira and Trello exports into commonTasks; Pages, Numbers and Keynote.
@@ -140,8 +148,9 @@ peer to peer, with no commonplace cloud.
    read-only. (Visio's older .vsd stays out.)*
 7. **Everything else** in the file-format gaps: comics, Kindle books
    without DRM, notebooks, subtitles, fonts, 3D models, maps. *Built:
-   .cbz comics, Jupyter notebooks (cells and saved outputs, nothing run;
-   their code a click away), fonts; Kindle books without DRM (.mobi,
+   .cbz comics, Jupyter notebooks (words and maths, code, and every saved
+   output: tables, pictures, errors, and Plotly and Altair charts drawn
+   live; nothing run, their code a click away), fonts; Kindle books without DRM (.mobi,
    .azw3) and FictionBook (.fb2), made into an ePub as they open so
    highlights and notes work the same. Subtitles (.srt, .vtt, .ass)
    saved beside a video show on it. 3D models (.stl, .obj, .ply, .3mf,
@@ -158,7 +167,7 @@ peer to peer, with no commonplace cloud.
 8. **Text drawn beside its source**: in commonCode, a file written to be
    drawn opens side by side with what it looks like (or as the page, or
    as text), redrawn as you type: Graphviz (.dot, .gv), Mermaid (every
-   diagram kind), AsciiDoc, reStructuredText, and LaTeX as its words and
+   diagram kind), R Markdown and Quarto (their code isn't run), AsciiDoc, reStructuredText, and LaTeX as its words and
    maths (not a typeset PDF). Only a picture is shown: no scripts, nothing
    fetched. Excalidraw drawings come onto a commonBoard. *Built. PlantUML
    stays out: drawing it needs Java or a server.*
@@ -185,7 +194,7 @@ locked in.
 | commonBooks | .epub, .mobi, .azw3, .fb2; highlights as W3C Web Annotations or Markdown |
 | PDFs | annotations as standard PDF annotations |
 | commonPhotos | .jpg, .png, .webp; .heic, .psd, .ai and camera RAW shown |
-| Shown here | 3D models, CAD (.step, .iges, .dxf), maps and GPS tracks, .zip and .tar (.gz, .bz2, .xz), databases, notebooks, comics, fonts |
+| Shown here | 3D models, CAD (.step, .iges, .dxf), maps and GPS tracks, .zip and .tar (.gz, .bz2, .xz), databases, notebooks, comics, fonts; data: Parquet, Arrow, Avro, .jsonl, NumPy, Stata, SPSS, SAS, R, MATLAB, HDF5 |
 | commonDesign | .svg, .png, PDF |
 | commonMail | .eml, .emlx, .mbox and Outlook .msg, .pst and .ost read |
 

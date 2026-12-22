@@ -8,12 +8,17 @@
     "./archive": "./src/archive.js",
     "./subtitles": "./src/subtitles.js",
     "./old-office": "./src/old-office.js",
-    "./drawing": "./src/drawing.js"
+    "./drawing": "./src/drawing.js",
+    "./data": "./src/data.js",
+    "./data/table": "./src/data/table.js"
   },
   "dependencies": {
+    "@uwdata/flechette": "^2.9.0",
     "@xmldom/xmldom": "^0.9.12",
     "cfb": "^1.2.2",
     "dxf-parser": "^1.1.2",
+    "h5wasm": "^0.11.1",
+    "hyparquet": "^1.35.3",
     "jszip": "^3.10.2",
     "seek-bzip": "^2.0.0",
     "topojson-client": "^3.1.0",
