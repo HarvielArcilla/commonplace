@@ -4,6 +4,7 @@
 // commonCode, saved back where they are; pictures, PDFs, video, books, mail
 // and web pages are shown here; anything else opens in its own app.
 
+import { keepPlace } from './look.js'
 import { $, el, svg, ago, toast, openMenu, dialog, promptText, confirmAction, cleanError } from './ui.js'
 import { icons, kindIcon } from './icons.js'
 import { state, cp, formatBytes } from './state.js'
@@ -152,19 +153,22 @@ export async function drawLocal ({ quiet = false } = {}) {
       tabindex: '0',
       title: e.dir ? e.name : `${e.name}\n${formatBytes(e.size)}`,
       onclick: (ev) => { if (!ev.target.closest('.row-menu')) open(e) },
-      onkeydown: (ev) => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target === row) { ev.preventDefault(); open(e) } }
+      onkeydown: (ev) => { if (ev.key === 'Enter' && ev.target === row) { ev.preventDefault(); open(e) } }
     },
     el('div', { class: 'row-main' }, el('p', { class: 'row-title' }, markFor(e), el('span', {}, e.name))),
     el('div', { class: 'row-status' }),
     el('div', { class: 'row-owner' }, e.dir ? '' : formatBytes(e.size)),
     el('div', { class: 'row-time' }, ago(e.mtime)),
     el('div', { class: 'row-menu' }, el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `Options for ${e.name}`, onclick: (ev) => itemMenu(ev.currentTarget, rootId, e) }, svg(icons.more))))
+    row.item = { key: `${rootId}/${e.rel}`, title: e.name, source: e.dir ? null : { rootId, rel: e.rel }, open: () => open(e), remove: () => trash(rootId, e) }
     return row
   })
+  const back = keepPlace()
   list.replaceChildren(
     el('div', { class: 'ledger-head', 'aria-hidden': 'true' }, el('span', {}, 'Name'), el('span'), el('span', {}, 'Size'), el('span', {}, 'Changed'), el('span')),
     ...rows,
     ...(res.truncated ? [el('p', { class: 'file-note' }, 'This folder has more than 5,000 things in it; the first 5,000 are shown.')] : []))
+  back()
 }
 
 // ---- menus ------------------------------------------------------------------------

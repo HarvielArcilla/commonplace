@@ -2231,7 +2231,13 @@ body.nav-folded .nav-item .status-mark { position: absolute; margin: -14px 0 0 1
 .page-preview-head h2 { margin: 0; font: 400 22px/1.2 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .page-preview-head .spacer { flex: 1; }
 .page-preview .page-frame { flex: 1; }
-.page-preview-wait { padding: 40px; font: italic 15px var(--serif); color: var(--ink-soft); }
+.look-stage { flex: 1; min-height: 0; position: relative; overflow: auto; display: flex; flex-direction: column; background: var(--desk); outline: none; } .look-stage > * { flex: 1; min-height: 0; }
+.look-where { font: 12.5px var(--ui); color: var(--ink-faint); font-variant-numeric: tabular-nums; margin-right: 6px; white-space: nowrap; }
+.look-media { display: grid; place-items: center; padding: 24px; } .look-media > :is(img, video, svg) { max-width: 100%; max-height: 100%; object-fit: contain; min-height: 0; } .look-media img { box-shadow: var(--lift); } .look-board svg { width: 100%; height: 100%; }
+.look-pdf, .look-view, .look-book, .look-paint { position: relative; display: flex; flex-direction: column; } .look-code { background: var(--paper); } .look-code .cm-editor { height: 100%; }
+.look-paper { background: var(--paper); flex: none !important; min-height: 100% !important; } .look .view-table:not(.db-table) { width: max-content; } .look-sheet { background: var(--paper); overflow: auto; } .look-stage > .nb-app { overflow: visible; flex: none; }
+.look-slides { display: grid; justify-content: center; align-content: start; gap: 24px; padding: 32px 48px; } .look-slides .slide-scaled { box-shadow: var(--lift); overflow: hidden; }
+.look-words { max-width: 34em; margin: 0 auto; padding: 64px 32px; font: 17px/1.6 var(--serif); } .look-kind { font: italic 400 20px var(--display); color: var(--ink-faint); } .look-none { margin: auto; padding: 40px; flex: none !important; font: italic 16px var(--serif); color: var(--ink-soft); }
 
 /* On this computer: folders shown as they are. */
 .nav-add { color: var(--ink-faint); }

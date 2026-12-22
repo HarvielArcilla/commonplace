@@ -23,7 +23,7 @@ import { Drive, sendDrive, receiveDrive, newMoveCode, Backups, readBackupFile, r
 import { docsApps } from '@commonplace/docs'
 import { sheetsApp } from '@commonplace/sheets'
 import { exportXlsx, openXlsx } from '@commonplace/sheets/xlsx'
-import { exportCsv, fillSheets, importCsv } from '@commonplace/sheets/convert'
+import { exportCsv, fillSheets, importCsv, parseCsv } from '@commonplace/sheets/convert'
 import { exportOds, openOds } from '@commonplace/sheets/ods'
 import { slidesApp } from '@commonplace/slides'
 import { exportPptx, openPptx, MAX_PPTX_BYTES } from '@commonplace/slides/pptx'
@@ -792,7 +792,7 @@ function registerIpc () {
   ipcMain.handle('db:open', async (_e, src) => {
     if (src?.docId || src?.entry != null) return databases.open({ bytes: (await viewSource(src)).bytes })
     const [rootId, rel] = [String(src?.rootId), String(src?.rel)]
-    return databases.open({ path: localFolders.resolve(rootId, rel).abs, write: true, keep: (bytes) => localFolders.keepVersion(rootId, rel, bytes) })
+    return databases.open({ path: localFolders.resolve(rootId, rel).abs, write: !src.look, keep: (bytes) => localFolders.keepVersion(rootId, rel, bytes) })
   })
   ipcMain.handle('db:ask', (_e, id, what, args) => databases.ask(String(id), String(what), args))
   ipcMain.handle('db:close', (_e, id) => databases.close(String(id)))
@@ -1016,7 +1016,7 @@ function registerIpc () {
   // A preview inside the window: images, video, audio and PDFs streamed
   // from disk at any size; any text (code included, since it's only shown,
   // never run) highlighted, up to 2 MB of it.
-  ipcMain.handle('files:preview', (_e, docId) => {
+  const previewUpload = (docId) => {
     const st = drive.describe(docId)?.upload
     if (!st?.ready) return null
     const { ext } = fileKind(st.name)
@@ -1029,6 +1029,38 @@ function registerIpc () {
     if (!head || !looksLikeText(Buffer.concat([...head.chunks()]))) return null
     const r = drive.uploads.range(docId, 0, 2 * 1024 * 1024 - 1)
     return { kind: 'text', text: decodeText(Buffer.concat([...r.chunks()])), cut: r.size > r.length, name: st.name, editable: st.size <= MAX_CODE_BYTES }
+  }
+  ipcMain.handle('files:preview', (_e, docId) => previewUpload(docId))
+  // A look at a file without opening it (renderer/look.js): how it's shown,
+  // and what that needs. Nothing about the file changes, not even when it
+  // was last opened.
+  const peekDoc = async (app, ydoc, title) => {
+    const out = { kind: 'doc', of: app.kind, name: app.name, title }
+    if (app.kind === 'markdown' || app.kind === 'paged' || app.kind === 'code') return { ...out, text: app.disk.read(ydoc).slice(0, 400000) }
+    if (app.kind === 'sheet') { const rows = parseCsv(app.disk.read(ydoc)); return { ...out, rows: rows.slice(0, 200).map((r) => r.slice(0, 40).map((c) => String(c).slice(0, 200))), more: rows.length > 200 } }
+    return { ...out, state: Y.encodeStateAsUpdate(ydoc), preview: app.preview?.(ydoc) || '' }
+  }
+  ipcMain.handle('files:peek', async (_e, src) => {
+    if (src?.docId) {
+      const docId = String(src.docId)
+      const f = drive.describe(docId)
+      if (f?.kind === 'file') {
+        if (!f.upload?.ready) return { why: 'This file isn’t on this computer yet. Open it to see how it’s coming along.' }
+        const p = previewUpload(docId)
+        return p ? { id: docId, ...p } : {}
+      }
+      const doc = drive.getDoc(docId)
+      const app = APPS.find((a) => a.kind === f?.kind)
+      if (!doc || !app) throw new Error('This file isn’t here any more.')
+      if (isPage(f.title)) return { kind: 'page', id: docId }
+      return peekDoc(app, doc.ydoc, f.title)
+    }
+    const info = localDocs.describe(String(src?.rootId), String(src?.rel))
+    if (info.docId) {
+      const { app, ydoc } = await localDocs.peek(info)
+      try { return await peekDoc(app, ydoc, info.name) } finally { ydoc.destroy() }
+    }
+    return info.viewer && info.viewer !== 'mail' ? { kind: info.viewer, id: info.id, src: info.src, view: info.view, convert: info.convert } : {}
   })
   // An uploaded text file as a commonCode file, to edit together (the
   // upload stays as it is).

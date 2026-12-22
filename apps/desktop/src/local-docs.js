@@ -167,12 +167,7 @@ export class LocalDocs {
       const { text, like } = decodeFile(bytes)
       const ydoc = new Y.Doc()
       const app = this.apps.get(info.kind)
-      const delimiter = info.ext === 'tsv' ? '\t' : app.disk.delimiterOf?.(text)
-      ydoc.transact(() => {
-        app.initContent?.(ydoc)
-        ydoc.getMap(META).set('title', info.name)
-        this._write(app, ydoc, text, delimiter)
-      }, 'disk')
+      const delimiter = this._fill(app, ydoc, info, text)
       // (text: the document as it reads back now, so a file whose Markdown
       // we'd write a little differently isn't rewritten until someone
       // actually edits it.)
@@ -187,6 +182,29 @@ export class LocalDocs {
   _during (docId, work) {
     const p = Promise.resolve(work).catch(() => {}).finally(() => { if (this.busy.get(docId) === p) this.busy.delete(docId) })
     this.busy.set(docId, p)
+  }
+
+  // The document a file would open as, without opening it: { app, ydoc }.
+  async peek (info) {
+    const open = this.docs.get(info.docId)
+    if (open) { const ydoc = new Y.Doc(); Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(open.ydoc)); return { app: open.app, ydoc } }
+    const app = this.apps.get(info.kind)
+    const pack = packFor(info.ext)
+    const ydoc = new Y.Doc()
+    if (pack?.kind === info.kind) Y.applyUpdate(ydoc, (await pack.open(this.folders.read(info.rootId, info.rel, MAX_PACK_BYTES).bytes, Y.encodeStateAsUpdate(ydoc))).state)
+    else this._fill(app, ydoc, info, decodeFile(this.folders.read(info.rootId, info.rel, MAX_EDIT_BYTES).bytes).text)
+    return { app, ydoc }
+  }
+
+  // A new document, given a file's text. Gives what separates a table's values.
+  _fill (app, ydoc, info, text) {
+    const delimiter = info.ext === 'tsv' ? '\t' : app.disk.delimiterOf?.(text)
+    ydoc.transact(() => {
+      app.initContent?.(ydoc)
+      ydoc.getMap(META).set('title', info.name)
+      this._write(app, ydoc, text, delimiter)
+    }, 'disk')
+    return delimiter
   }
 
   // A file that's more than text. (bytes and base: the file as it was when

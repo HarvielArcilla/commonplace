@@ -2,7 +2,8 @@
 // The sidebar of places is drive-nav.js.
 
 import { initLocal, drawLocal, renderLocalCrumbs, localNewMenu, copyPath } from './local-view.js'
-import { previewPage, isPageFile } from './page-frame.js'
+import { isPageFile } from './page-frame.js'
+import { look, initKeys, keepPlace } from './look.js'
 import { cover, canCover } from './covers.js'
 import { $, el, svg, ago, listNames, plural, toast, openMenu, dialog, promptText, confirmAction, cleanError } from './ui.js'
 import { icons, kindIcon } from './icons.js'
@@ -21,16 +22,26 @@ let handlers = { openDocument: async () => {}, openJoinDialog: () => {} }
 
 // A web page shows as a preview over the Drive first; everything else opens.
 function openFromDrive (f) {
-  if (!isPageFile(f)) return handlers.openDocument(f.docId)
-  previewPage(f, {
-    open: () => handlers.openDocument(f.docId),
-    edit: async () => {
-      try { const id = await cp.uploadToCode(f.docId); if (id) handlers.openDocument(id) } catch (err) { toast(cleanError(err)) }
-    }
-  })
+  // (A web page is something to see first; its code is a click away.)
+  if (isPageFile(f)) look([itemOf(f)], 0); else handlers.openDocument(f.docId)
 }
+
+// A file in the list, for look.js.
+const itemOf = (f) => ({
+  key: f.docId,
+  title: f.title || 'Untitled',
+  file: f,
+  source: { docId: f.docId },
+  open: () => handlers.openDocument(f.docId),
+  edit: f.kind === 'file' && isPageFile(f)
+    ? ['Edit a copy in commonCode', async () => {
+        try { const id = await cp.uploadToCode(f.docId); if (id) handlers.openDocument(id) } catch (err) { toast(cleanError(err)) }
+      }]
+    : null
+})
 export function initDrive (h) {
   handlers = h
+  initKeys({ remove: (item) => (item.remove ? item.remove() : item.file && !item.file.trashedAt ? trashFile(item.file) : null) })
   initNav({ goTo, folderStats, openDocument: (id) => handlers.openDocument(id) })
   initLocal({ openDocument: (id, opts) => handlers.openDocument(id, opts), render: () => { if (!state.open) renderDrive() }, shared: (spaceId) => { goTo(spaceId); setTimeout(() => shareDialog(spaceId), 300) } })
   $('[data-action="new"]').addEventListener('click', (e) => (state.local ? localNewMenu(e.currentTarget) : openNewMenu(e.currentTarget)))
@@ -144,6 +155,12 @@ function visibleItems () {
 // ---- rendering --------------------------------------------------------------
 
 export function renderDrive () {
+  const back = keepPlace()
+  drawDrive()
+  back()
+}
+
+function drawDrive () {
   if (state.folderId && !folderById(state.folderId)) state.folderId = null
   renderNav()
   $('#drive-view').classList.toggle('in-local', Boolean(state.local))
@@ -307,7 +324,7 @@ function renderList (list, files, folders, searching) {
       title: [stats.items ? plural(stats.items, 'item') : 'Empty', f.shared ? sharedNote(f).text : null].filter(Boolean).join('\n'),
       'aria-label': `Folder ${f.name}, ${plural(stats.items, 'item')}`,
       onclick: (e) => { if (!e.target.closest('.row-menu')) goTo(f.id) },
-      onkeydown: (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === row) { e.preventDefault(); goTo(f.id) } }
+      onkeydown: (e) => { if (e.key === 'Enter' && e.target === row) { e.preventDefault(); goTo(f.id) } }
     },
     el('div', { class: 'row-main' },
       el('p', { class: 'row-title' }, svg(folderIcon(f)), el('span', {}, f.name), el('span', { class: 'row-count' }, String(stats.items || '')), where ? el('span', { class: 'row-where' }, `in ${where}`) : null)),
@@ -316,6 +333,7 @@ function renderList (list, files, folders, searching) {
     el('div', { class: 'row-time' }, ago(stats.lastActivityAt || f.createdAt)),
     el('div', { class: 'row-menu' },
       el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `Options for folder ${f.name}`, onclick: (e) => folderMenu(e.currentTarget, f) }, svg(icons.more))))
+    row.item = { key: f.id, title: f.name, open: () => goTo(f.id) }
     draggable(row, { kind: 'folder', id: f.id })
     dropTarget(row, f.id)
     list.append(row)
@@ -333,7 +351,7 @@ function renderList (list, files, folders, searching) {
       title: statusNotes(f).map((n) => n.text).join('\n'),
       'aria-label': `${f.title}, ${f.appName || 'file'}. ${statusNotes(f).map((n) => n.text).join('. ')}`,
       onclick: (e) => { if (!e.target.closest('.row-menu, .status-warn') && openable) openFromDrive(f) },
-      onkeydown: (e) => { if ((e.key === 'Enter' || e.key === ' ') && openable && e.target === row) { e.preventDefault(); openFromDrive(f) } }
+      onkeydown: (e) => { if (e.key === 'Enter' && openable && e.target === row) { e.preventDefault(); openFromDrive(f) } }
     },
     el('div', { class: 'row-main' },
       el('p', { class: 'row-title' }, kindMark(f), el('span', {}, f.title || 'Untitled'), star(f), where ? el('span', { class: 'row-where' }, `in ${where}`) : null)),
@@ -343,6 +361,7 @@ function renderList (list, files, folders, searching) {
       ago(f.trashedAt || f.lastChangeAt || f.addedAt)),
     el('div', { class: 'row-menu' },
       el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `Options for ${f.title}`, onclick: (e) => fileMenu(e.currentTarget, f) }, svg(icons.more))))
+    if (openable) row.item = itemOf(f)
     draggable(row, { kind: 'file', id: f.docId })
     list.append(row)
   }
@@ -374,6 +393,7 @@ function renderGrid (list, files, folders, searching) {
       el('p', { class: 'tile-detail' }, el('span', {}, stats.items ? plural(stats.items, 'item') : 'Empty'), f.shared ? el('span', {}, sharedNote(f).text) : null,
         stats.live ? el('span', { class: 'status-mark status-live', title: `${stats.live} live now` }) : null)),
     el('button', { type: 'button', class: 'btn btn-quiet btn-icon tile-menu', 'aria-label': `Options for folder ${f.name}`, onclick: (e) => folderMenu(e.currentTarget, f) }, svg(icons.more)))
+    tile.item = { key: f.id, title: f.name, open: () => goTo(f.id) }
     draggable(tile, { kind: 'folder', id: f.id })
     dropTarget(tile, f.id)
     folderGrid.append(tile)
@@ -397,6 +417,7 @@ function renderGrid (list, files, folders, searching) {
         el('span', { class: 'tile-when' }, searching && f.folderId ? `in ${folderById(f.folderId)?.name}` : ago(f.trashedAt || f.lastChangeAt || f.addedAt)),
         statusCell(f, { cls: 'tile-status' }))),
     el('button', { type: 'button', class: 'btn btn-quiet btn-icon tile-menu', 'aria-label': `Options for ${f.title}`, onclick: (e) => fileMenu(e.currentTarget, f) }, svg(icons.more)))
+    if (openable) tile.item = itemOf(f)
     draggable(tile, { kind: 'file', id: f.docId })
     grid.append(tile)
   }

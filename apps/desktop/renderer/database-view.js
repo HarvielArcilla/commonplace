@@ -1,6 +1,6 @@
 // A SQLite database: its tables, a page at a time as you scroll, so a
 // million rows open at once. On this computer, rows are changed where they
-// are (src/databases.js); a copy from the Drive is only looked at. A
+// are (src/databases.js); a copy from the Drive is only looked at, and so is one in a quick look. A
 // question can be asked in SQL, which only ever reads.
 
 import { el, svg, toast, cleanError } from './ui.js'

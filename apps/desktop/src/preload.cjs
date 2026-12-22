@@ -175,6 +175,7 @@ contextBridge.exposeInMainWorld('commonplace', {
   removeDownloadedCopy: (docId) => ipcRenderer.invoke('files:removeCopy', docId),
   saveFileCopy: (docId) => ipcRenderer.invoke('files:save', docId),
   openFile: (docId) => ipcRenderer.invoke('files:open', docId),
+  peek: (source) => ipcRenderer.invoke('files:peek', source), // (look.js)
   previewFile: (docId) => ipcRenderer.invoke('files:preview', docId),
   uploadToCode: (docId) => ipcRenderer.invoke('files:toCode', docId),
   convertUpload: (docId) => ipcRenderer.invoke('files:convert', docId),

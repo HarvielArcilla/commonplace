@@ -43,27 +43,4 @@ export function pageFrame (docId, title = 'Page') {
   return { frame, reload: frame.reload }
 }
 
-// The Drive's quick look at a web page: the page, big, over the Drive,
-// with the way into commonCode. (Opening it there is the editor; this is
-// just to see it.)
-export function previewPage (f, { open, edit }) {
-  const upload = f.kind === 'file'
-  const ready = !upload || f.upload?.ready
-  const page = ready ? pageFrame(f.docId, f.title) : null
-  const close = () => d.close()
-  const d = el('dialog', { class: 'page-preview', 'aria-label': `Preview of ${f.title}` },
-    el('header', { class: 'page-preview-head' },
-      el('h2', {}, f.title || 'Untitled'),
-      el('span', { class: 'spacer' }),
-      upload
-        ? el('button', { type: 'button', class: 'btn', title: 'Makes a copy you edit together', onclick: () => { close(); edit() } }, 'Edit in commonCode')
-        : el('button', { type: 'button', class: 'btn btn-primary', onclick: () => { close(); open() } }, 'Open in commonCode'),
-      el('button', { type: 'button', class: 'btn btn-quiet', onclick: close }, 'Close')),
-    page ? page.frame : el('p', { class: 'page-preview-wait' }, 'This page isn’t on this computer yet. It downloads when someone who has it is online.'))
-  d.addEventListener('close', () => d.remove())
-  d.addEventListener('click', (e) => { if (e.target === d) close() }) // (a click outside it)
-  document.body.append(d)
-  d.showModal()
-}
-
 export const isPageFile = (f) => (f.kind === 'code' && isPageName(f.title)) || (f.kind === 'file' && isPageName(f.upload?.name || f.title))

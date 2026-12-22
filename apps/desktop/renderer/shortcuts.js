@@ -11,6 +11,13 @@ const SECTIONS = [
     ['Mod Shift Z', 'Redo'],
     ['Mod Alt M', 'Comment on what’s selected']
   ]],
+  ['commonDrive', [
+    ['Space', 'Look at a file without opening it (again to put it away)'],
+    ['Arrows', 'Move between files; while looking, on to the next'],
+    ['Letters', 'Go to a file by how its name starts'],
+    ['Enter', 'Open it'],
+    ['Delete', 'Move it to the trash']
+  ]],
   ['commonDocs', [
     ['Mod B', 'Bold'],
     ['Mod I', 'Italic'],
