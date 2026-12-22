@@ -56,6 +56,7 @@ function peer (root, name, bootstrap) {
 // One file made on `a`, shared with `b`; both edit it; both see both edits.
 async function roundTrip (a, b) {
   const { docId, invite } = await a.call('create', { title: `${a.name} to ${b.name}` })
+  a.docId = b.docId = docId
   await a.call('append', { docId, text: `From ${a.name}.` })
   await b.call('join', { invite })
   await until(async () => (await b.call('read', { docId })).text === `From ${a.name}.`, `${b.name} to get ${a.name}’s file`)
@@ -91,6 +92,7 @@ for (const tag of supported) {
         console.log(`✓ syncs both ways with ${tag}${attempt > 1 ? ` (on try ${attempt})` : ''}`)
         break
       } catch (err) {
+        for (const p of [now, then]) console.log(`  ${p.name}: ${JSON.stringify((await p.call('status', { docId: p.docId }).catch((e) => ({ status: e.message }))).status)}`)
         if (attempt >= 2 || !/timed out/.test(err.message)) throw err
         console.log(`… ${tag}: ${err.message}; trying again with fresh computers`)
       } finally {

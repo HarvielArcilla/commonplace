@@ -42,6 +42,12 @@ const commands = {
     const doc = drive.getDoc(docId)
     return { text: doc ? docsApp.preview(doc.ydoc) : null, role: drive.describe(docId)?.access?.role || null }
   },
+  // How it's connected, for when something doesn't arrive.
+  async status ({ docId }) {
+    const { swarm } = drive.transport
+    const { sync } = drive.describe(docId) || {}
+    return { status: { connections: swarm.connections.size, connecting: swarm.connecting, online: swarm.dht.online, firewalled: swarm.dht.firewalled, host: swarm.dht.host, seen: [...(swarm.peers?.values() || [])].map((p) => ({ attempts: p.attempts, proven: p.proven, waiting: p.waiting, queued: p.queued })), sync: sync && { active: sync.active, peers: sync.peers?.length } } }
+  },
   async stop () { await drive.stop(); setTimeout(() => process.exit(0), 50); return {} }
 }
 
