@@ -1,126 +1,65 @@
-# commonVideo: a design
+# commonVideo
 
-commonVideo is for cutting video together: a shared timeline that several
-people edit at once, over footage that never leaves their own computers
-except to reach the people they share it with. This is the design, written
-before any of it is built. Large files are the hard part, so most of it is
-about them.
+A video opens with a player. **Edit** puts a timeline under it. What you do
+there is kept beside the video, never in it: the upload stays as it came,
+everyone with the video sees the edits as they're made, and saving makes a
+new video.
 
-## What it does (the first version)
+(The first design had a timeline as a file of its own, pointing at footage.
+Editing a video where it is needs no new kind of file, and works the same
+for a video on this computer.)
 
-- A timeline of tracks: video tracks stacked over each other, and audio
-  tracks under them.
-- Clips cut from uploaded footage: trim the start and end, split, move,
-  ripple delete, and snap to other clips' edges and to the playhead.
-- Titles (text over the picture), fades and cross-dissolves, a clip's
-  volume and fade in and out, and a still image as a clip.
-- Playback in the window, and export to an .mp4 or .webm file.
-- Everyone's playhead and selection, as in the other apps, and comments
-  pinned to a moment on the timeline.
+## The edits (`packages/video/src/model.js`)
 
-Later, not first: colour (it can use commonPhotos' adjustments), speed
-changes, keyframed motion, more transitions, captions from a file, and
-audio meters and mixing.
+- `video.clips`: clips in order, one after another. The video itself is the
+  clip `first`, there without being written down. Others are cut from it, or
+  come from videos and pictures in the same folder.
+- `video.titles` and `video.sound`: placed by time. A title stays with the
+  picture it was put on when what's before it changes; a sound stays put.
+- `video.frame`: the finished shape and size.
+- A clip's color, curves and crop are commonPhotos' edits, under the clip's
+  id. Its panel and its shader are used as they are.
 
-## Where the footage is
+Every field is a value of its own (`<id>.<field>`), so two people changing
+different things about a clip never collide. Times are whole microseconds. A
+clip's order is a number between its neighbors'.
 
-A video file is just an upload, like any other (`docs/MODEL.md`): its
-bytes are in the space's store and reach the people in the space as files
-do now, in pieces, resumed after a break. A timeline never holds footage;
-it points at uploads by file id.
+## Playing (`renderer/video-play.js`)
 
-So the size of the footage is the files' problem, and it's already
-bounded: an upload is at most 100 MB today. For video that has to change.
-The plan is to raise the limit for video uploads (to a few GB) only after
-two things are true:
+Each clip near the playhead has a `<video>` of its own, ready before its cut.
+Frames go through the photo shader (a clip nobody graded skips it) onto one
+canvas, titles over them. Sound goes through Web Audio. The clip leads the
+clock, so a slow computer waits rather than losing step.
 
-1. **Pieces are fetched on demand.** Today a file comes down whole. For
-   video, a peer asks for the byte ranges it needs (the moov box, then the
-   part being played), the same ranges the `<video>` element asks the
-   local stream for. A clip's footage plays before the whole file is here.
-2. **Space is asked for.** Before a big file is fetched, the app says how
-   big it is and asks; Settings has a cap on how much video is kept for
-   others, and the least recently played footage that isn't the user's own
-   is let go first (it's fetched again when needed).
+## Saving (`renderer/video-media.js`, `src/video-save.js`)
 
-Neither changes the model: these are the files' own rules, and they help
-every big upload, not only video.
+Mediabunny (MPL) reads and writes the files; the browser's own decoders and
+encoders do the work, on the graphics card where there is one. No ffmpeg.
+Frames are drawn by the same function as on screen, at full size. The sound
+is mixed in pieces of a second: brought to 48 kHz, stretched without changing
+its pitch, faded and added (`packages/video/src/sound.js`).
 
-## Proxies: editing small, exporting big
+The file keeps its kind (.mp4, .mov, .webm, .mkv) where this computer can
+make it, and the bitrate follows the original's. It's written as it's made,
+under a hidden name beside where it's going, after checking there's room, and
+takes its own name once it's whole. Saved over a video on this computer, how
+that was is kept: as an earlier version, or in the Trash when it's over
+100 MB.
 
-Scrubbing and playing a timeline of 4K clips by seeking in full-size files
-is slow on most computers. Each computer makes its own small copy of each
-clip it uses (a proxy): 540p, keyframe every half second, made with the
-`VideoEncoder` and `VideoDecoder` in Chromium (WebCodecs), in a worker, in
-the background, and kept in the app's own cache folder. Proxies are never
-synced (each computer can make its own, and they'd cost everyone disk
-space for nothing) and can be deleted at any time.
+## Limits
 
-The timeline plays from proxies; export reads the originals. Until a
-clip's proxy is made, it plays from the original.
+- Making a video always encodes it again, even where nothing but the ends
+  was cut.
+- On Linux, sound is Opus: there's no free AAC encoder in Chromium there.
+- What the computer can't play it can't edit (ProRes, some HEVC).
+- Clips come from the same folder, so everyone who has the video has them.
+- An upload is at most 100 MB unless the limit is changed in Settings.
 
-## The timeline document
+## Later
 
-A Video file is a Y.Doc, like the other apps:
-
-- `tracks`: a Y.Array of tracks `{ id, kind: 'video' | 'audio', name,
-  muted, hidden }`, top track first.
-- `clips`: a Y.Map of clips, each a Y.Map:
-  `{ track, start, source: fileId, in, out, volume, fadeIn, fadeOut,
-  transitionIn }`, times in microseconds as integers (never floats, so two
-  edits can't disagree about a frame). A title is a clip with `text`,
-  `style` and no `source`.
-- `settings`: frame size and rate (picked from the first clip, changeable).
-
-Clips are keyed by id and say which track they're on, rather than living
-in an array per track, so two people moving clips at once never fight over
-array positions. A clip's place is its `start`: two people moving the same
-clip end with one of their moves, which is what they'd expect. Ripple edits
-(closing a gap) are one transaction that moves the clips after the cut;
-if someone else moved one of them at the same time, the later edit wins
-for that clip, and the timeline shows any overlap that results as a red
-band to fix, rather than resolving it silently.
-
-Conflict units (for review and history) are clips, as shapes are on a
-board.
-
-## Playing
-
-A `<canvas>` in the window, drawn from `VideoFrame`s decoded from the
-proxies, for the clips under the playhead on each visible track, top track
-on top; audio through Web Audio, scheduled ahead. Titles and dissolves are
-drawn on the canvas (WebGL2, as in commonPhotos). Decoders are kept per
-clip around the playhead and started ahead of a cut, so cuts play without a
-stall.
-
-## Exporting
-
-Export reads the original files, decodes them (`VideoDecoder`), draws each
-output frame the way playback does but at full size, encodes it
-(`VideoEncoder`, H.264 or VP9 as the computer supports, AAC or Opus for
-sound) and writes the file with a small muxer (mp4 or webm). It runs in a
-worker, frame by frame, so it never holds more than a few frames in memory
-and can be cancelled. No ffmpeg: the app stays small and doesn't ship a
-second media stack.
-
-If an original isn't on this computer yet, export asks for it first and
-says how big it is.
-
-## What isn't decided
-
-- The muxer: write one (mp4 is a few hundred lines for this subset) or
-  use a small MIT library.
-- Whether audio waveforms are drawn from proxies' audio (made with the
-  proxy) or computed on the fly.
-- How much of commonPhotos' rendering to share: probably the adjustment
-  shader, as a clip's colour.
-
-## Order of work
-
-1. Byte-range fetching for uploads, and the space prompt and cap. These
-   help every large file.
-2. The timeline document, editing (no playback): tracks, clips, trimming,
-   snapping, with tests.
-3. Proxies and playback.
-4. Export.
-5. Titles, transitions, audio fades.
+- Cutting without encoding again, where the cuts allow it.
+- Small copies (proxies) for footage too heavy to scrub.
+- Big uploads that play before they're all here, by the ranges asked for.
+- Motion over time (zooms and pans), more than one picture at once, and
+  captions from a file.
+- Comments pinned to a moment.

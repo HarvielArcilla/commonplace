@@ -21,6 +21,7 @@ import { createReader } from './mail-reader.js'
 import { pageFrame } from './page-frame.js'
 import { mountViewer, addSubtitles } from './viewers.js'
 import { mountPhoto } from './photo-view.js'
+import { mountVideo } from './video-view.js'
 
 export function mountFile (o) {
   const v = { o, writable: true, shownFor: null }
@@ -47,6 +48,8 @@ export function mountFile (o) {
       if (st && st.size != null) out.push({ text: `${formatBytes(st.size)}${st.versions > 1 ? ` · ${st.versions} versions` : ''}` })
       return out
     },
+    // (Following someone in a video goes by where it is, not by scrolling.)
+    get sight () { return v.previewKind === 'video' ? v.video?.sight : null },
     preview () { return { title: '', close () {} } },
     async exportPayload () { return { payload: {} } },
     exportFormats: {},
@@ -107,7 +110,7 @@ function render (v) {
     const top = [
       el('div', { class: 'file-bar' },
         el('span', { class: 'file-bar-meta' }, meta),
-        v.previewKind === 'pdf' ? pdfControls(v) : v.previewKind === 'book' ? bookBar(v) : v.previewKind === 'image' && v.photo ? photoControls(v) : null,
+        v.previewKind === 'pdf' ? pdfControls(v) : v.previewKind === 'book' ? bookBar(v) : v.previewKind === 'image' && v.photo ? photoControls(v) : v.previewKind === 'video' ? videoControls(v) : null,
         el('div', { class: 'file-bar-actions' }, ...actions)),
       st.risky ? el('p', { class: 'file-warn file-bar-warn' }, 'This kind of file can run code on your computer. commonplace only shows it; save a copy only if you trust the person who shared it.') : null
     ].filter(Boolean)
@@ -184,10 +187,23 @@ const PREVIEWS = {
       .catch((err) => reader.items.replaceChildren(el('li', { class: 'mail-none' }, cleanError(err))))
     return el('div', { class: 'file-stage-mail' }, reader.root)
   },
-  video (v, p) {
-    const video = el('video', { src: p.src, controls: true, preload: 'metadata' })
-    addSubtitles(video, { docId: v.o.docId })
-    return el('div', { class: 'file-stage-media' }, video)
+  // commonVideo: the player, and the editor around it.
+  video (v, p, st) {
+    const holder = el('div', { class: 'file-stage-photo' })
+    v.viewer?.destroy()
+    const beside = () => state.files.filter((f) => f.docId !== v.o.docId && f.upload?.ready && !f.trashed && (f.folderId || null) === (file(v)?.folderId || null))
+    v.video = v.viewer = mountVideo({
+      parent: holder,
+      src: p.src,
+      o: v.o,
+      name: st.name,
+      near: async () => beside().map((f) => ({ source: f.docId, name: f.upload.name, kind: { video: 'video', audio: 'sound', image: 'picture' }[f.upload.kind] })),
+      srcOf: async (source) => (await cp.previewFile(source))?.src || null,
+      writable: () => v.writable && can(file(v), 'edit'),
+      subtitles: (video) => addSubtitles(video, { docId: v.o.docId }),
+      onMode: () => { v.sig = null; render(v) }
+    })
+    return holder
   },
   audio: (v, p, st) => el('div', { class: 'file-stage-media audio' }, el('p', { class: 'file-audio-name' }, st.name), el('audio', { src: p.src, controls: true, preload: 'metadata' })),
   pdf (v, p) {
@@ -270,6 +286,13 @@ function photoControls (v) {
     el('button', { type: 'button', class: 'btn btn-quiet', 'aria-pressed': String(Boolean(v.photo?.editing)), onclick: (e) => { const on = v.photo?.toggleEditor(); e.currentTarget.setAttribute('aria-pressed', String(Boolean(on))) } }, 'Edit'),
     el('button', { type: 'button', class: 'btn btn-quiet', title: 'As a new painting, beside this photo', onclick: () => paintOn(v).catch((err) => toast(cleanError(err))) }, 'Paint on it'),
     v.photo?.edited ? el('span', { class: 'pdf-at' }, 'Edited (the original is kept)') : null)
+}
+
+// commonVideo: the timeline under the picture.
+function videoControls (v) {
+  return el('div', { class: 'file-bar-pdf' },
+    el('button', { type: 'button', class: 'btn btn-quiet', 'aria-pressed': String(Boolean(v.video?.editing)), onclick: () => v.video?.toggleEditor() }, 'Edit'),
+    v.video?.edited ? el('span', { class: 'pdf-at' }, 'Edited (the original is kept)') : null)
 }
 
 // A photo as a painting of its own, to paint on together (the photo stays).

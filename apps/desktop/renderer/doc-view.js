@@ -194,6 +194,7 @@ function appBrand (kind, title = '') {
   if (ext === 'eml' || ext === 'mbox' || ext === 'emlx' || ext === 'msg' || ext === 'pst' || ext === 'ost') return 'commonMail'
   if (ext === 'html' || ext === 'htm' || ext === 'xhtml') return 'commonCode'
   if (['jpg', 'jpeg', 'png', 'webp', 'avif', 'bmp', 'gif'].includes(ext)) return 'commonPhotos'
+  if (['mp4', 'm4v', 'mov', 'webm', 'mkv', 'ogv'].includes(ext)) return 'commonVideo'
   return 'commonDrive'
 }
 

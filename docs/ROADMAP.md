@@ -80,10 +80,9 @@ peer to peer, with no commonplace cloud.
   text in five faces, images kept small enough to sync; components whose
   copies change with them; a style panel; each frame out as .png or .svg,
   and every frame as a vector PDF, a page each.*
-- **commonVideo** (design first): a shared timeline of clips that point at
-  uploaded footage, with local low-resolution copies to edit with and
-  Chromium's own encoders to export. Large files are the hard part.
-  *Designed: see [VIDEO.md](VIDEO.md).*
+- **commonVideo**: any video, edited where it is: cutting, several clips,
+  titles, sound, dissolves, speed, and commonPhotos' color, with the
+  original kept. *Built: see [VIDEO.md](VIDEO.md), which says what's left.*
 
 ## 4. Reaching more people
 

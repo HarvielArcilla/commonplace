@@ -45,6 +45,9 @@ await build({
 // (The serif's license travels with it.)
 fs.copyFileSync('renderer/fonts/SourceSerif4-LICENSE.md', 'renderer/dist/fonts/SourceSerif4-LICENSE.md')
 
+// (So does Mediabunny's, MPL: it's used as it comes, from npm.)
+fs.copyFileSync('../../node_modules/mediabunny/LICENSE', 'renderer/dist/mediabunny-LICENSE.txt')
+
 // The CAD reader (OpenCascade, LGPL) stays as its own files, unchanged,
 // with its licenses beside it.
 fs.mkdirSync('renderer/dist/cad', { recursive: true })

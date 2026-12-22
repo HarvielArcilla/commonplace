@@ -14,6 +14,7 @@ import fsSync from 'node:fs'
 import { app, BrowserWindow, ipcMain, clipboard, shell, dialog, Notification, nativeImage, Menu, screen, nativeTheme, Tray, safeStorage, desktopCapturer, protocol } from 'electron'
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs/promises'
+import { statfsSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as Y from 'yjs'
@@ -58,6 +59,7 @@ import { listArchive, readEntry } from '@commonplace/formats/archive'
 import { readPlaces } from '@commonplace/formats/geo'
 import { parseSubtitles, subtitlesFor } from '@commonplace/formats/subtitles'
 import { viewerKind, viewTables, tableRows, readPicture, readComic, readApplePreview, MAX_VIEW_BYTES } from './viewers.js'
+import { VideoSaves } from './video-save.js'
 import { LocalFolders } from '@commonplace/drive/local-folders'
 import { formServices } from './forms.js'
 import { linkServices } from './links.js'
@@ -109,6 +111,13 @@ const databases = new Databases()
 const tex = new Typesetter()
 let runs = null // notebooks' code, running here when asked to (run/)
 let localDocs = null // ...and their files open to edit (local-docs.js)
+const videoSaves = new VideoSaves({
+  free (dir, bytes) {
+    let left = Infinity
+    try { const d = statfsSync(dir); left = d.bavail * d.bsize } catch {}
+    if (left - bytes < drive.policy.get('keepFreeBytes')) throw new Error('There isn’t enough free space on the disk for this video.')
+  }
+})
 let pendingInvite = null
 let pendingNotice = null // shown once the window has loaded
 let pickedScreen = null // the screen or window picked for the next screen share
@@ -1174,6 +1183,48 @@ function registerIpc () {
     }
     return viaFile(clean, buf, (file) => drive.upload(file, { folderId: drive.describe(String(docId))?.folderId || null }))
   })
+  // A video with its edits, made by the window and written as it comes:
+  // over the file on this computer, beside it, next to the upload in the
+  // Drive, or where the person picks.
+  ipcMain.handle('video:begin', async (_e, docId, name, where, bytes) => {
+    const at = onDisk(docId)
+    const size = Math.max(0, Number(bytes) || 0)
+    if (where === 'disk') {
+      const { canceled, filePath } = await dialog.showSaveDialog(win, { title: 'Save a copy', defaultPath: path.join(app.getPath('videos'), String(name).replace(/[/\\:*?"<>|]+/g, '-')), filters: [{ name: 'Video', extensions: [path.extname(String(name)).slice(1) || 'mp4'] }] })
+      if (canceled || !filePath) return null
+      return videoSaves.begin({ dir: path.dirname(filePath), name, bytes: size, done: async (file) => { await fs.rename(file, filePath); return { name: path.basename(filePath) } } })
+    }
+    if (at) {
+      const dir = path.dirname(localFolders.resolve(at.rootId, at.rel).abs)
+      return videoSaves.begin({
+        dir,
+        name,
+        bytes: size,
+        done: async (file, clean) => {
+          if (where === 'file') return { rel: at.rel, trashed: await localFolders.replaceWith(at.rootId, at.rel, file) }
+          const rel = localFolders.moveIn(at.rootId, at.dir, clean, file)
+          return { rel, name: path.posix.basename(rel) }
+        }
+      })
+    }
+    if (size > drive.policy.get('maxFileBytes') * 1.5) throw new Error('This would be bigger than your largest-file limit for the Drive. Choose a smaller size, or save a copy on this computer.')
+    const dir = await fs.mkdtemp(path.join(app.getPath('temp'), 'commonplace-video-'))
+    return videoSaves.begin({
+      dir,
+      name,
+      bytes: size,
+      done: async (file, clean) => {
+        try {
+          const named = path.join(dir, clean)
+          await fs.rename(file, named)
+          return { docId: await drive.upload(named, { folderId: drive.describe(String(docId))?.folderId || null }) }
+        } finally { await fs.rm(dir, { recursive: true, force: true }) }
+      }
+    })
+  })
+  ipcMain.handle('video:write', (_e, id, at, bytes) => videoSaves.write(String(id), at, bytes))
+  ipcMain.handle('video:finish', (_e, id) => videoSaves.finish(String(id)))
+  ipcMain.handle('video:cancel', (_e, id) => videoSaves.cancel(String(id)))
   // Highlights out of commonplace: written into a copy of the PDF, or as
   // Markdown or W3C Web Annotations (made by the window), saved where the
   // person picks.
@@ -1508,6 +1559,7 @@ app.on('before-quit', (event) => {
   if (stopping || !drive) return
   event.preventDefault()
   stopping = true
+  videoSaves.cancelAll()
   runs?.destroy()
   tex.destroy()
   Promise.all([databases.destroy(), localDocs?.destroy(), (mail?.destroy(), drive.stop()), localRelay?.stop()]).catch(() => {}).finally(() => {

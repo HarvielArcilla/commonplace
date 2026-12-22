@@ -199,13 +199,14 @@ export function createPhotoRenderer (canvas) {
     canvas,
     maxSize: gl.getParameter(gl.MAX_TEXTURE_SIZE),
     // The picture (an ImageBitmap, image or canvas).
-    setImage (image) {
+    // size: its own, for a video, whose element says something else.
+    setImage (image, { width, height } = image) {
       gl.activeTexture(gl.TEXTURE0)
       gl.bindTexture(gl.TEXTURE_2D, srcTex)
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image)
       gl.generateMipmap(gl.TEXTURE_2D)
-      size = { width: image.width, height: image.height }
+      size = { width, height }
     },
     // The masks of the layers (canvases the size of the picture, or smaller).
     setMasks (canvases) {

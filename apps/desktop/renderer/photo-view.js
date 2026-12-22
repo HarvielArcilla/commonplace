@@ -178,7 +178,7 @@ function setTab (v, tab) {
   draw(v)
 }
 
-function slider (label, value, min, max, step, onInput, disabled, fmt = (x) => x) {
+export function slider (label, value, min, max, step, onInput, disabled, fmt = (x) => x) {
   const out = el('output', {}, fmt(value))
   const input = el('input', { type: 'range', min: String(min), max: String(max), step: String(step), value: String(value), disabled: disabled ? '' : null })
   input.addEventListener('input', () => { out.textContent = fmt(Number(input.value)); onInput(Number(input.value)) })
@@ -186,7 +186,7 @@ function slider (label, value, min, max, step, onInput, disabled, fmt = (x) => x
   return el('label', { class: 'photo-slider', title: 'Double-click to put it back' }, el('span', {}, label), input, out)
 }
 
-function syncPanel (v, rebuild = false) {
+export function syncPanel (v, rebuild = false) {
   const body = v.panel.querySelector('.photo-tab-body')
   if (!body) return
   // (Don't rebuild under a slider being dragged; just its value.)
@@ -312,7 +312,7 @@ function curveEditor (v, points, ro, channel) {
 
 // ---- crop box and brush on the picture ------------------------------------------------------
 
-function drawOverlay (v, e) {
+export function drawOverlay (v, e) {
   v.overlay.replaceChildren()
   const cr = v.canvas.getBoundingClientRect()
   const fr = v.frame.getBoundingClientRect()

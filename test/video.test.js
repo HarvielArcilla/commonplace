@@ -1,0 +1,189 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import * as Y from 'yjs'
+import { VideoSaves } from '../apps/desktop/src/video-save.js'
+import { LocalFolders } from '@commonplace/drive/local-folders'
+import {
+  readClips, readTitles, readSounds, lengthOf, showingAt, loudnessAt, splitAt, trimClip, setClip, moveClip, removeClip, addClip,
+  addTitle, addSound, setTitle, frameSize, isEdited, resetAll, lookOf, SECOND, FIRST
+} from '@commonplace/video/model'
+import { setAdjust, readAdjust } from '@commonplace/photos/model'
+import { atRate, atSpeed, mix } from '@commonplace/video/sound'
+
+const S = SECOND
+const LONG = 20 * S
+const spans = (doc) => readClips(doc, LONG).map((c) => [c.in / S, c.out / S, c.start / S])
+
+test('a video is one clip until it is cut; cutting, trimming and moving', () => {
+  const doc = new Y.Doc()
+  assert.deepEqual(spans(doc), [[0, 20, 0]])
+  assert.equal(isEdited(doc), false)
+  setAdjust(lookOf(doc, FIRST), 'exposure', 1)
+  const b = splitAt(doc, LONG, 5 * S)
+  const c = splitAt(doc, LONG, 12 * S)
+  assert.deepEqual(spans(doc), [[0, 5, 0], [5, 12, 5], [12, 20, 12]])
+  assert.equal(readAdjust(lookOf(doc, c)).exposure, 1, 'a cut keeps the color on both sides')
+  assert.equal(splitAt(doc, LONG, 5 * S), null, 'nothing to cut at a cut')
+  trimClip(doc, LONG, b, { from: 6 * S, to: 10 * S }, LONG)
+  assert.deepEqual(spans(doc), [[0, 5, 0], [6, 10, 5], [12, 20, 9]])
+  moveClip(doc, LONG, c, FIRST)
+  assert.deepEqual(spans(doc), [[12, 20, 0], [0, 5, 8], [6, 10, 13]])
+  moveClip(doc, LONG, c, null)
+  setClip(doc, LONG, b, { speed: 2 })
+  assert.deepEqual(spans(doc), [[0, 5, 0], [6, 10, 5], [12, 20, 7]])
+  assert.ok(removeClip(doc, LONG, FIRST))
+  assert.deepEqual(spans(doc), [[6, 10, 0], [12, 20, 2]])
+  removeClip(doc, LONG, b)
+  assert.equal(removeClip(doc, LONG, c), false, 'the last one stays')
+  resetAll(doc, LONG)
+  assert.deepEqual(spans(doc), [[0, 20, 0]])
+  assert.equal(isEdited(doc), false)
+})
+
+test('many moves between the same two clips never run out of room', () => {
+  const doc = new Y.Doc()
+  const b = splitAt(doc, LONG, 5 * S)
+  const c = splitAt(doc, LONG, 12 * S)
+  for (let i = 0; i < 300; i++) { moveClip(doc, LONG, c, b); moveClip(doc, LONG, b, c) }
+  assert.deepEqual(readClips(doc, LONG).map((x) => x.id), [FIRST, b, c])
+})
+
+test('titles stay with their picture; sounds stay where they are', () => {
+  const doc = new Y.Doc()
+  const b = splitAt(doc, LONG, 5 * S)
+  const on = addTitle(doc, { text: 'Hello', start: 7 * S, end: 9 * S })
+  const off = addTitle(doc, { text: 'Gone', start: 1 * S, end: 2 * S })
+  addSound(doc, { source: 'x', start: 3 * S, in: 0, out: 4 * S })
+  removeClip(doc, LONG, FIRST)
+  assert.deepEqual(readTitles(doc).map((t) => [t.id, t.start / S, t.end / S]), [[on, 2, 4]])
+  setTitle(doc, off, { text: 'late' })
+  assert.equal(readTitles(doc).length, 1, 'changing what was taken out doesn’t bring it back')
+  setClip(doc, LONG, b, { speed: 2 })
+  assert.deepEqual(readTitles(doc).map((t) => t.start / S), [1])
+  assert.equal(readSounds(doc)[0].start, 3 * S)
+})
+
+test('two people editing at once: both changes stay', () => {
+  const [a, b] = [new Y.Doc(), new Y.Doc()]
+  trimClip(a, LONG, FIRST, { from: 2 * S })
+  setClip(b, LONG, FIRST, { volume: 0.5 })
+  const swap = () => { Y.applyUpdate(a, Y.encodeStateAsUpdate(b)); Y.applyUpdate(b, Y.encodeStateAsUpdate(a)) }
+  swap()
+  assert.deepEqual(readClips(a, LONG), readClips(b, LONG))
+  assert.deepEqual([readClips(a, LONG)[0].in, readClips(a, LONG)[0].volume], [2 * S, 0.5])
+  // One takes a clip out while the other trims it: it's out.
+  const id = splitAt(a, LONG, 8 * S)
+  swap()
+  removeClip(a, LONG, id)
+  trimClip(b, LONG, id, { to: 15 * S }, LONG)
+  swap()
+  assert.deepEqual(readClips(a, LONG), readClips(b, LONG))
+  assert.equal(readClips(a, LONG).length, 1)
+})
+
+test('dissolves overlap, fades go to black, and what is heard follows', () => {
+  const doc = new Y.Doc()
+  const b = splitAt(doc, LONG, 10 * S)
+  setClip(doc, LONG, b, { dissolve: 2 * S, fadeOut: S })
+  const clips = readClips(doc, LONG)
+  assert.equal(lengthOf(clips), 18 * S)
+  const mid = showingAt(clips, 9 * S)
+  assert.deepEqual(mid.map((x) => [x.from / S, x.over]), [[9, 1], [11, 0.5]])
+  assert.equal(loudnessAt(clips[0], 9 * S, clips[1]) + loudnessAt(clips[1], 9 * S), 1)
+  assert.equal(showingAt(clips, 17.5 * S)[0].light, 0.5)
+  assert.equal(showingAt(clips, 99 * S).length, 1, 'past the end, the last picture')
+  addClip(doc, LONG, { source: 'p', name: 'Photo', kind: 'picture', length: 4 * S }, FIRST)
+  assert.deepEqual(readClips(doc, LONG).map((c) => c.kind), ['video', 'picture', 'video'])
+})
+
+test('the finished size', () => {
+  assert.deepEqual(frameSize({ shape: 'own', size: 0 }, 1921, 1081), { width: 1922, height: 1082 })
+  assert.deepEqual(frameSize({ shape: '9:16', size: 0 }, 1920, 1080), { width: 1080, height: 1920 })
+  assert.deepEqual(frameSize({ shape: '1:1', size: 720 }, 3840, 2160), { width: 720, height: 720 })
+  assert.deepEqual(frameSize({ shape: 'own', size: 1080 }, 640, 480), { width: 640, height: 480 })
+})
+
+// A steady tone, in uneven pieces.
+const RATE = 48000
+async function * tone (hz, seconds, rate) {
+  const n = Math.round(seconds * rate)
+  for (let at = 0, k = 700; at < n; at += k, k = 300 + ((k * 7) % 1900)) {
+    const l = Float32Array.from({ length: Math.min(k, n - at) }, (_, i) => Math.sin((2 * Math.PI * hz * (at + i)) / rate) * 0.5)
+    yield [l, l.slice()]
+  }
+}
+async function whole (pieces) { const all = []; for await (const [l] of pieces) all.push(...l); return Float32Array.from(all) }
+// (By how often it crosses nothing.)
+const pitch = (x, rate) => { let n = 0; for (let i = 1; i < x.length; i++) if (x[i - 1] < 0 && x[i] >= 0) n++; return n / (x.length / rate) }
+const loud = (x) => Math.sqrt(x.reduce((s, y) => s + y * y, 0) / x.length)
+
+test('sound at another rate and speed keeps its length and pitch', async () => {
+  const up = await whole(atRate(tone(440, 2, 44100), 44100, RATE))
+  assert.ok(Math.abs(up.length - 2 * RATE) <= 3, `${up.length}`)
+  let off = 0
+  for (let i = 100; i < up.length - 100; i++) off = Math.max(off, Math.abs(up[i] - Math.sin((2 * Math.PI * 440 * i) / RATE) * 0.5))
+  assert.ok(off < 0.002, `${off}`)
+  for (const speed of [0.5, 1.5, 4]) {
+    const out = await whole(atSpeed(tone(440, 4, RATE), speed))
+    assert.ok(Math.abs(out.length / RATE - 4 / speed) < 0.05, `${speed}: ${out.length / RATE}s`)
+    const body = out.slice(4096, -8192)
+    assert.ok(Math.abs(pitch(body, RATE) - 440) < 8, `${speed}: ${pitch(body, RATE)} Hz`)
+    assert.ok(Math.abs(loud(body) - 0.3535) < 0.03, `${speed}: ${loud(body)}`)
+  }
+})
+
+test('the mix: each in its place, at its loudness', async () => {
+  const doc = new Y.Doc()
+  const b = splitAt(doc, 4 * S, 2 * S)
+  setClip(doc, 4 * S, b, { volume: 0 })
+  addSound(doc, { source: 'music', start: 3 * S, in: 0, out: S, volume: 0.5 })
+  const clips = readClips(doc, 4 * S)
+  const all = await whole(mix({ clips, sounds: readSounds(doc), length: lengthOf(clips), rate: RATE, open: (x) => tone(x.kind === 'sound' ? 880 : 440, (x.out - x.in) / S, RATE) }))
+  assert.equal(all.length, 4 * RATE)
+  const part = (a, z) => all.slice(a * RATE, z * RATE)
+  assert.ok(Math.abs(loud(part(0, 2)) - 0.3535) < 0.005)
+  assert.equal(loud(part(2.01, 2.99)), 0)
+  assert.ok(Math.abs(pitch(part(3, 4), RATE) - 880) < 5)
+  assert.ok(Math.abs(loud(part(3, 4)) - 0.177) < 0.005)
+})
+
+// ---- onto the disk ----
+
+const temp = (t) => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'video-test-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true })); return dir }
+
+test('a video being saved: whole or not at all', async (t) => {
+  const dir = temp(t)
+  const saves = new VideoSaves()
+  const begin = (name) => saves.begin({ dir, name, done: (file, clean) => { fs.renameSync(file, path.join(dir, clean)); return { name: clean } } })
+  const id = begin('a/b: film.mp4')
+  saves.write(id, 4, Buffer.from('5678'))
+  saves.write(id, 0, Buffer.from('1234'))
+  assert.deepEqual(await saves.finish(id), { size: 8, name: 'a-b- film.mp4' })
+  assert.equal(fs.readFileSync(path.join(dir, 'a-b- film.mp4'), 'utf8'), '12345678')
+  const stopped = begin('no.mp4')
+  saves.write(stopped, 0, Buffer.from('x'))
+  saves.cancel(stopped)
+  assert.throws(() => saves.write(stopped, 1, Buffer.from('y')))
+  assert.deepEqual(fs.readdirSync(dir), ['a-b- film.mp4'])
+  assert.throws(() => new VideoSaves({ free () { throw new Error('full') } }).begin({ dir, name: 'x.mp4', done () {} }), /full/)
+  assert.equal(fs.readdirSync(dir).length, 1)
+})
+
+test('saving over a file on this computer keeps how it was', async (t) => {
+  const dir = temp(t)
+  const films = path.join(dir, 'films')
+  fs.mkdirSync(films)
+  fs.mkdirSync(path.join(dir, 'data'))
+  fs.writeFileSync(path.join(films, 'a.mp4'), 'before')
+  const folders = new LocalFolders({ dataDir: path.join(dir, 'data'), trash: async () => assert.fail('small enough to keep') })
+  const { id } = folders.add(films)
+  fs.writeFileSync(path.join(films, '.new'), 'after')
+  assert.equal(await folders.replaceWith(id, 'a.mp4', path.join(films, '.new')), false)
+  assert.equal(fs.readFileSync(path.join(films, 'a.mp4'), 'utf8'), 'after')
+  assert.equal(folders.history(id, 'a.mp4').length, 1)
+  fs.writeFileSync(path.join(films, '.new'), 'another')
+  assert.equal(folders.moveIn(id, '', 'a.mp4', path.join(films, '.new')), 'a (2).mp4')
+})

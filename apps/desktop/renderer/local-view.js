@@ -12,6 +12,7 @@ import * as Y from 'yjs'
 import { mountPdf } from './pdf-view.js'
 import { mountLocalPdf } from './local-pdf.js'
 import { mountPhoto } from './photo-view.js'
+import { mountVideo } from './video-view.js'
 import { mountBook } from './books/book-view.js'
 import { createReader } from './mail-reader.js'
 import { pageFrame } from './page-frame.js'
@@ -317,11 +318,7 @@ async function drawFile (list, rootId, rel) {
   const target = `local:${rootId}:${rel}`
   if (v === 'image' && PHOTOS.has(info.ext)) localPhoto({ bar, stage, info, target, rootId, rel })
   else if (v === 'image') stage.append(el('div', { class: 'file-stage-media' }, el('img', { src: info.src, alt: info.name })))
-  else if (v === 'video') {
-    const video = el('video', { src: info.src, controls: true, preload: 'metadata' })
-    addSubtitles(video, { rootId, rel })
-    stage.append(el('div', { class: 'file-stage-media' }, video))
-  }
+  else if (v === 'video') localVideo({ bar, stage, info, target, rootId, rel })
   else if (v === 'audio') stage.append(el('div', { class: 'file-stage-media audio' }, el('p', { class: 'file-audio-name' }, info.name), el('audio', { src: info.src, controls: true, preload: 'metadata' })))
   else if (v === 'page') stage.append(el('div', { class: 'file-stage-page' }, pageFrame(info.id, info.name).frame))
   else if (v === 'pdf') {
@@ -407,6 +404,29 @@ function localPhoto ({ bar, stage, info, target, rootId, rel }) {
     ].filter(Boolean) })
     shown = { destroy: () => { paint.destroy(); ydoc.destroy(); URL.revokeObjectURL(src) } }
   }
+}
+
+// A video, with commonVideo around it when it's asked for; like a picture's,
+// its edits are only here until they're saved.
+const REELS = new Set(['mp4', 'm4v', 'mov', 'webm', 'mkv'])
+function localVideo ({ bar, stage, info, target, rootId, rel }) {
+  const holder = el('div', { class: 'file-stage-photo' })
+  stage.append(holder)
+  const video = mountVideo({
+    parent: holder,
+    src: info.src,
+    o: { docId: target, ydoc: new Y.Doc() },
+    name: info.name,
+    writable: () => true,
+    near: async () => (await cp.localList(rootId, parentOf(rel))).entries.filter((e) => !e.dir && e.rel !== rel).map((e) => ({ source: e.rel, name: e.name, kind: { video: 'video', audio: 'sound', image: 'picture' }[e.kind] })),
+    srcOf: async (source) => (await cp.localDescribe(rootId, source))?.src || null,
+    subtitles: (el) => addSubtitles(el, { rootId, rel }),
+    local: { inPlace: REELS.has(info.ext), saved: (where, at) => { delete $('#file-list').dataset.localFile; goLocal(rootId, parentOf(rel), where === 'file' ? rel : at) } },
+    onMode: () => edit.setAttribute('aria-pressed', String(video.editing))
+  })
+  const edit = el('button', { type: 'button', class: 'btn btn-primary', 'aria-pressed': 'false', onclick: () => video.toggleEditor() }, 'Edit')
+  bar.querySelector('.local-actions').prepend(edit)
+  shown = { destroy: () => video.destroy() }
 }
 
 async function pdfsNear (rootId, rel) {

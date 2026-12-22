@@ -60,7 +60,7 @@ const plain = {
   point (x, y) { const r = this.surface().getBoundingClientRect(); return [round((x - r.left) / (r.width || 1)), round((y - r.top) / (r.height || 1))] },
   at (u, v) { const r = this.surface().getBoundingClientRect(); return [r.left + u * r.width, r.top + v * r.height] }
 }
-const sightOf = (o) => (o.sight ||= { ...plain, ...(o.view?.sight || {}) })
+const sightOf = (o) => ({ ...plain, ...(o.view?.sight || {}) }) // (a file's can come once it's shown)
 
 // ---- following -----------------------------------------------------------------------------
 

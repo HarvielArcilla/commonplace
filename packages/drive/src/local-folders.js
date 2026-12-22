@@ -195,6 +195,28 @@ export class LocalFolders {
     return rel ? `${rel}/${n}` : n
   }
 
+  // The same with a file already on this disk, beside where it's going
+  // (a video, too big to hold in memory).
+  moveIn (id, rel, name, from) {
+    const { abs } = this.resolve(id, rel)
+    const n = this._free(abs, this._cleanName(name))
+    fs.renameSync(from, path.join(abs, n))
+    return rel ? `${rel}/${n}` : n
+  }
+
+  // Puts it in place of a file. How that was is kept: as an earlier version,
+  // or, too big for that, in the computer's Trash (returns true).
+  async replaceWith (id, rel, from) {
+    const { abs } = this.resolve(id, rel)
+    const before = fs.statSync(abs)
+    const big = before.size > HISTORY_MAX_BYTES
+    if (big) await this.trash(id, rel)
+    else this._keep(abs, fs.readFileSync(abs))
+    try { fs.chmodSync(from, before.mode) } catch {}
+    fs.renameSync(from, abs)
+    return big
+  }
+
   async trash (id, rel) {
     const { abs } = this.resolve(id, rel)
     if (!rel) throw new Error('Remove the folder from the sidebar instead.')
