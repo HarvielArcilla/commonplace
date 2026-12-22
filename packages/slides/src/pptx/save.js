@@ -11,6 +11,8 @@ import { slideIds, readSlide, theme as deckOf } from '../model.js'
 import { Deck } from './read.js'
 import { saveTable, tableXml, defineStyles } from './tables.js'
 import { saveChart, chartFrame } from './charts.js'
+import { timingXml } from './timing.js'
+import { sameEnters } from '../builds.js'
 import { readText, newText, keyOf } from '../text.js'
 
 const SPPR = 'a:xfrm a:custGeom a:prstGeom a:noFill a:solidFill a:gradFill a:blipFill a:pattFill a:grpFill a:ln a:effectLst a:effectDag a:scene3d a:sp3d a:extLst'.split(' ')
@@ -115,6 +117,7 @@ class Save {
     this.ids = Math.max(1, ...findAll(s.root, 'p:cNvPr').map((n) => Number(attr(n, 'id')) || 0).filter((n) => n < 1e9))
     this.k = this.d.geo
     this.path = path
+    this.numbered = new Map() // new boxes -> their number here
     const src = new Map(s.elements.map((e) => [e.id, e]))
     const old = new Map(was.elements.map((e) => [e.id, e]))
     const edits = []
@@ -170,7 +173,12 @@ class Save {
       all.push(n ? { from: n.start, to: n.end, text } : { from: map.end, to: map.end, text })
     }
     // Movements of a box that's gone.
-    if (gone.length) { const t = this.timing(s, new Set(gone.map((e) => e.node.raw))); if (t) all.push(t) }
+    if (!sameEnters(was, is)) {
+      const have = kid(s.root, 'p:timing')
+      const after = s.transitionNode || kid(s.root, 'p:clrMapOvr') || kid(s.root, 'p:cSld')
+      const text = timingXml(is, (id) => src.get(id)?.node.raw || this.numbered.get(id))
+      all.push(have ? { from: have.start, to: have.end, text } : { from: after.end, to: after.end, text })
+    } else if (gone.length) { const t = this.timing(s, new Set(gone.map((e) => e.node.raw))); if (t) all.push(t) }
     if (all.length || path !== s.path) this.pkg.set(path, splice(s.xml, all))
     if (was.notes !== is.notes) await this.notes(s, path, is.notes, path === s.path)
   }
@@ -397,6 +405,7 @@ class Save {
 
   async newBox (s, e) {
     const id = ++this.ids
+    this.numbered.set(e.id, id)
     const name = (n) => `<p:cNvPr id="${id}" name="${n} ${id}"`
     const at = this.xfrm(null, null, null, e).replace('<a:xfrm>', `<a:xfrm${e.rot ? ` rot="${Math.round(e.rot * 60000)}"` : ''}${e.flip?.includes('h') ? ' flipH="1"' : ''}${e.flip?.includes('v') ? ' flipV="1"' : ''}>`)
     if (e.words && !e.text) e = { ...e, text: newText(e.words.split('\n').map((w) => ({ level: 0, tokens: [...w].map((key) => ({ key, m: {} })) }))) }

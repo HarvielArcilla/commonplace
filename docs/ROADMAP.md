@@ -190,7 +190,11 @@ whatever this app doesn't show.
 - What a file was before a sitting's edits is always among its earlier
   versions (20 for a file, 3 for one over 5 MB, none over 100 MB).
 - OpenDocument (.odt, .ods, .odp and their templates). Charts in sheets,
-  tracked changes, comments and animations stay as they are.
+  tracked changes and comments stay as they are.
+- Boxes arriving on a slide (.pptx and .odp). Exits, emphasis, motion paths
+  and sounds stay as they are until a slide's arrivals are changed here,
+  which writes that slide's animations again. In an .odp a box arrives
+  whole, not line by line.
 - Calendars and contacts (.ics, .vcf): line by line, so guests, meeting
   links and photos other apps put there stay. Diagrams (.excalidraw,
   .drawio): the first page of a .drawio; its others stay in it.

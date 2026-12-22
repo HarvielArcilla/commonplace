@@ -6,7 +6,7 @@ import { SLIDES, SLIDE_DATA, DECK } from './model.js'
 import { makeGrid } from './grid.js'
 import { newText, changeText, readText, keyOf } from './text.js'
 
-const PROPS = ['type', 'role', 'x', 'y', 'w', 'h', 'z', 'rot', 'flip', 'shape', 'path', 'fill', 'stroke', 'strokeW', 'size', 'align', 'valign', 'color', 'bold', 'src', 'alt', 'crop', 'label', 'style', 'look', 'parts', 'kind', 'stack', 'title', 'legend', 'up', 'numbers', 'ink']
+const PROPS = ['type', 'role', 'x', 'y', 'w', 'h', 'z', 'rot', 'flip', 'shape', 'path', 'fill', 'stroke', 'strokeW', 'size', 'align', 'valign', 'color', 'bold', 'src', 'alt', 'crop', 'label', 'style', 'look', 'parts', 'kind', 'stack', 'title', 'legend', 'up', 'numbers', 'ink', 'enter']
 const same = (a, b) => (a ?? null) === (b ?? null) || JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
 // Makes a presentation say what a file says, changing only what's

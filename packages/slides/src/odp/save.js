@@ -5,11 +5,13 @@
 // the words that are different. Master slides, animations and the rest
 // stay as they are. (tables.js and charts.js do those.)
 
+import { timingXml, rootsOf } from './timing.js'
+import { readEnter, sameEnters } from '../builds.js'
 import { kids, kid, attr, xmlOf, openTag, withAttrs, splice, within, esc, parseXml, findAll, align, matchUp, writeText, fromPx, toPx } from '@commonplace/formats/odf'
 import { writeStacks, listStyle } from '@commonplace/formats/odf-words'
 import { slideIds, readSlide, theme as deckOf } from '../model.js'
 import { readText, newText, keyOf } from '../text.js'
-import { Odp, TRANSITIONS, transform, turned } from './read.js'
+import { Odp, ANIMATED, TRANSITIONS, transform, turned } from './read.js'
 import { TYPES } from './shape.js'
 import { saveTable, tableXml } from './tables.js'
 import { saveChart, newChart } from './charts.js'
@@ -101,7 +103,19 @@ class Save {
     const edits = []
     const gone = s.elements.filter((e) => !is.elements.some((x) => x.id === e.id))
     const fresh = []
-    for (const e of is.elements) { const f = src.get(e.id); if (f) edits.push(...await this.box(f, old.get(e.id), e)); else fresh.push(e) }
+    // Animations point at shapes by id: one without gets its own.
+    const timing = sameEnters(was, is) ? null : new Map()
+    const named = (e) => {
+      if (!timing || !readEnter(e)) return {}
+      const n = src.get(e.id)?.node.node
+      const have = n && (attr(n, 'draw:id') || attr(n, 'xml:id'))
+      this.animated ??= Math.max(0, ...[...this.d.odf.content.matchAll(/"cp-anim-(\d+)/g)].map((m) => Number(m[1])))
+      const id = have || `${ANIMATED}${++this.animated}`
+      timing.set(e.id, id)
+      return have ? {} : { 'xml:id': id, 'draw:id': id }
+    }
+    const heads = new Map(is.elements.map((e) => [e.id, named(e)]))
+    for (const e of is.elements) { const f = src.get(e.id); if (f) edits.push(...await this.box(f, old.get(e.id), e, heads.get(e.id))); else fresh.push(e) }
 
     // Boxes taken away, added, or put in front or behind.
     const order = (list) => [...new Set(list.map((e) => src.get(e.id)?.node.top || e.id))]
@@ -110,19 +124,21 @@ class Save {
     const cut = gone.map((e) => e.node.node)
     // (A group with nothing left in it goes too.)
     for (const top of new Set(gone.map((e) => e.node.top))) if (!isOrder.includes(top)) { for (let i = cut.length - 1; i >= 0; i--) if (cut[i].start >= top.start && cut[i].end <= top.end) cut.splice(i, 1); cut.push(top) }
-    if (gone.length) cut.push(...steps(node, new Set(gone.flatMap((e) => [attr(e.node.node, 'draw:id'), attr(e.node.node, 'xml:id')]).filter(Boolean))))
+    if (timing) cut.push(...rootsOf(node))
+    else if (gone.length) cut.push(...steps(node, new Set(gone.flatMap((e) => [attr(e.node.node, 'draw:id'), attr(e.node.node, 'xml:id')]).filter(Boolean))))
     const all = [...edits, ...cut.map((c) => ({ from: c.start, to: c.end, text: '' }))]
     const head = {}
     const page = {}
     if (was.bg !== is.bg) Object.assign(page, { 'draw:fill': 'solid', 'draw:fill-color': is.bg, 'presentation:background-visible': 'true' })
     if (was.transition !== is.transition) { const [type, sub] = TRANSITIONS[is.transition] || []; Object.assign(page, { 'smil:type': type || null, 'smil:subtype': sub || null, 'presentation:transition-type': null, 'presentation:transition-style': null }) }
     if (Object.keys(page).length) head['draw:style-name'] = this.st.like('drawing-page', s.style, { [PAGE]: page })
+    const moves = timing ? timingXml(is, (id) => timing.get(id)) : ''
     const notes = was.notes !== is.notes ? this.notes(s, is.notes) : null
     if (notes) all.push(notes)
 
     if (fresh.length || wasOrder.some((t, i) => t !== isOrder[i]) || (node.empty && (all.length || Object.keys(head).length))) {
       const made = new Map()
-      for (const e of fresh) made.set(e.id, await this.newBox(e))
+      for (const e of fresh) made.set(e.id, (await this.newBox(e)).replace(/^<[^>]*>/, (t) => withAttrs(t, heads.get(e.id))))
       const inside = (n) => splice(node.src, all.filter((x) => (x !== notes || x.from !== x.to) && x.from >= n.start && x.to <= n.end), n.start, n.end)
       const tops = new Set(isOrder.filter((t) => typeof t !== 'string'))
       let out = ''
@@ -137,8 +153,9 @@ class Save {
       }
       for (const t of isOrder) out += typeof t === 'string' ? made.get(t) : inside(t) + (after.get(t) || '')
       const added = notes && notes.from === notes.to ? notes.text : ''
-      return [{ from: node.start, to: node.end, text: `${withAttrs(openTag(node), head)}${out}${end}${added}</draw:page>` }]
+      return [{ from: node.start, to: node.end, text: `${withAttrs(openTag(node), head)}${out}${moves}${end}${added}</draw:page>` }]
     }
+    if (moves) { const at = kid(node, 'presentation:notes')?.start ?? node.to; all.unshift({ from: at, to: at, text: moves }) }
     if (Object.keys(head).length) all.push({ from: node.start, to: node.from, text: withAttrs(openTag(node), head) })
     return all
   }
@@ -158,11 +175,11 @@ class Save {
 
   // ---- a box ------------------------------------------------------------------------------
 
-  async box (f, was, is) {
+  async box (f, was, is, more = {}) {
     const { node, family, style, holder } = f.node
     const edits = []
     const changed = PROPS.filter((p) => (was[p] ?? null) !== (is[p] ?? null))
-    const head = {}
+    const head = { ...more }
     let tag = null
     if (['x', 'y', 'w', 'h'].some((p) => changed.includes(p))) Object.assign(head, this.place(node, was, is))
     const look = {}

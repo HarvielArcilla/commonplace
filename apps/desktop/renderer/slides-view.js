@@ -5,9 +5,11 @@
 
 import * as Y from 'yjs'
 import {
-  slideIds, readSlide, addSlide, addText, addShape, addImage, updateElement, deleteElement, restack,
+  slideIds, readSlide, addSlide, addText, addShape, addImage, updateElement, deleteElement, restack, copyElements, pasteElements,
   deleteSlide, moveSlide, duplicateSlide, theme, slideMap, applyTheme, setTransition, gridOf, LAYOUTS, THEMES, TRANSITIONS, WIDTH, HEIGHT, SLIDES, SLIDE_DATA, DECK
 } from '@commonplace/slides/model'
+import { ENTRANCES, readEnter, setEnter, moveEnter, turnsOf } from '@commonplace/slides/builds'
+import { boundsOf, lineUp, spaceOut, snapTo } from '@commonplace/slides/arrange'
 import { createTextEditor } from '@commonplace/slides/editor'
 import { $, el, toast, openMenu, cleanError } from './ui.js'
 import { icons } from './icons.js'
@@ -33,6 +35,7 @@ export function mountSlides (o) {
     writable: true,
     slideId: slideIds(o.ydoc)[0],
     selected: null, // element id
+    also: new Set(), // others selected with it
     editing: null, // element id whose text is being edited
     cell: null, // the table's cell being typed in: { id, r, c, td, editor }
     picked: null, // a table's cells picked together: { id, from, to }
@@ -203,6 +206,8 @@ function drawStage (v) {
     if (s.backdrop.length) v.canvas.prepend(renderBackdrop(s, t))
   }
   const seen = new Set()
+  for (const id of v.also) if (!s.elements.some((e) => e.id === id)) v.also.delete(id)
+  const turns = turnsOf(s)
   for (const e of s.elements) {
     seen.add(e.id)
     let box = v.boxes.get(e.id)
@@ -237,9 +242,10 @@ function drawStage (v) {
       const a = e.type === 'chart' ? chartNode(e, t) : boxArt(e)
       if (a) n.prepend(a)
     }
-    n.classList.toggle('selected', v.selected === e.id)
+    n.classList.toggle('selected', v.selected === e.id || v.also.has(e.id))
+    if (turns.has(e.id)) n.dataset.turn = turns.get(e.id); else delete n.dataset.turn
     n.querySelectorAll('.handle').forEach((h) => h.remove())
-    if (v.selected === e.id && v.writable) for (const h of HANDLES) n.append(el('span', { class: `handle handle-${h}`, 'data-handle': h }))
+    if (v.selected === e.id && !v.also.size && v.writable) for (const h of HANDLES) n.append(el('span', { class: `handle handle-${h}`, 'data-handle': h }))
   }
   for (const [id, box] of v.boxes) if (!seen.has(id)) { box.editor?.destroy(); box.node.remove(); v.boxes.delete(id) }
   if (v.selected && !seen.has(v.selected)) v.selected = null
@@ -280,6 +286,7 @@ function goTo (v, id) {
   v.picked = null
   v.slideId = id
   v.selected = null
+  v.also.clear()
   v.editing = null
   announce(v)
   render(v)
@@ -287,7 +294,8 @@ function goTo (v, id) {
 
 function select (v, id, { keepEditing = false } = {}) {
   if (!keepEditing && v.editing && v.editing !== id) { v.boxes.get(v.editing)?.editor?.commands.blur(); v.editing = null }
-  if (v.selected === id) { syncToolbar(v); return }
+  if (v.selected === id && !v.also.size) { syncToolbar(v); return }
+  v.also.clear()
   stopTyping(v)
   v.picked = null
   if (v.panel && v.panel.id !== id) closePanel(v)
@@ -296,6 +304,17 @@ function select (v, id, { keepEditing = false } = {}) {
   drawStage(v)
   syncToolbar(v)
 }
+
+// Everything selected: the box with the handles, and any others with it.
+const chosen = (v) => (v.selected ? [v.selected, ...v.also] : [])
+const chosenEls = (v) => { const ids = new Set(chosen(v)); return ids.size ? readSlide(v.ydoc, v.slideId)?.elements.filter((x) => ids.has(x.id)) || [] : [] }
+
+// Several at once (the last one is what the toolbar shows).
+function selectAll (v, ids) {
+  select(v, ids.at(-1) || null)
+  if (ids.length > 1) { closePanel(v); v.also = new Set(ids.slice(0, -1)); drawStage(v); syncToolbar(v) }
+}
+const toggleSelected = (v, id) => { const now = chosen(v); selectAll(v, now.includes(id) ? now.filter((x) => x !== id) : [...now, id]) }
 
 // Slide coordinates of a pointer event.
 const toSlide = (v, e) => {
@@ -306,8 +325,11 @@ const toSlide = (v, e) => {
 function wireStage (v) {
   v.stage.addEventListener('pointerdown', (e) => {
     const node = e.target.closest('.slide-el')
-    if (!node) { select(v, null); return }
+    if (!node) { if (e.button === 0) lasso(v, e); return }
     const id = node.dataset.id
+    if (e.button === 0 && (e.shiftKey || e.metaKey || e.ctrlKey) && v.editing !== id && !v.cell) { e.preventDefault(); toggleSelected(v, id); return }
+    // One of several: they all move; a click without moving picks just it.
+    if (e.button === 0 && v.also.size && chosen(v).includes(id) && v.writable) { e.preventDefault(); drag(v, e, id, null, () => select(v, id)); return }
     const handle = e.target.dataset.handle
     if (v.selected === id && !handle && v.writable && node.classList.contains('slide-table-box') && e.button === 0 && pressCell(v, e, id)) return
     if (e.button !== 0) { if (v.selected !== id) select(v, id); return }
@@ -342,40 +364,113 @@ function wireStage (v) {
   })
 }
 
-// Moves (no handle) or resizes a box; the result is saved once, on release.
-function drag (v, e, id, handle) {
+// Dragging over the empty slide selects what it touches.
+function lasso (v, e) {
+  const keep = e.shiftKey ? chosen(v) : []
+  if (!keep.length) select(v, null)
+  const from = toSlide(v, e)
+  const box = el('div', { class: 'slide-lasso', hidden: true })
+  v.canvas.append(box)
+  const move = (ev) => {
+    const to = toSlide(v, ev)
+    const r = { x: Math.min(from.x, to.x), y: Math.min(from.y, to.y), w: Math.abs(to.x - from.x), h: Math.abs(to.y - from.y) }
+    if (box.hidden && r.w + r.h < 4) return
+    box.hidden = false
+    Object.assign(box.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` })
+    const hit = readSlide(v.ydoc, v.slideId).elements.filter((x) => x.x < r.x + r.w && x.x + x.w > r.x && x.y < r.y + r.h && x.y + x.h > r.y).map((x) => x.id)
+    const ids = [...new Set([...keep, ...hit])]
+    if (ids.join() !== chosen(v).join()) { selectAll(v, ids); v.canvas.append(box) }
+  }
+  const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); box.remove() }
+  window.addEventListener('pointermove', move)
+  window.addEventListener('pointerup', up)
+}
+
+// Moves what's selected (no handle) or resizes a box; it's saved once, on
+// release. Edges and middles hold on to those nearby (not with Alt).
+// still: what a click without moving does.
+function drag (v, e, id, handle, still = null) {
   const s = readSlide(v.ydoc, v.slideId)
   const el0 = s.elements.find((x) => x.id === id)
   if (!el0) return
+  const moving = handle ? [el0] : s.elements.filter((x) => chosen(v).includes(x.id))
+  const others = s.elements.filter((x) => !moving.includes(x))
+  const all = boundsOf(moving)
   const start = toSlide(v, e)
-  const node = v.boxes.get(id).node
   const keepRatio = el0.type === 'image'
-  let next = { x: el0.x, y: el0.y, w: el0.w, h: el0.h }
+  const guides = el('div', { class: 'slide-guides', 'aria-hidden': 'true' })
+  v.canvas.append(guides)
+  let next = null
   const move = (ev) => {
     const p = toSlide(v, ev)
-    const dx = p.x - start.x
-    const dy = p.y - start.y
+    let dx = p.x - start.x
+    let dy = p.y - start.y
+    let lines = []
+    const near = ev.altKey ? 0 : 6 / v.scale
+    if (!next && Math.hypot(dx, dy) * v.scale < 3) return
     if (!handle) {
-      next = { ...next, x: Math.round(el0.x + dx), y: Math.round(el0.y + dy) }
+      if (ev.shiftKey) { if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0 }
+      const held = snapTo({ ...all, x: all.x + dx, y: all.y + dy }, others, near)
+      dx += held.dx
+      dy += held.dy
+      lines = held.lines
+      next = new Map(moving.map((m) => [m.id, { x: Math.round(m.x + dx), y: Math.round(m.y + dy), w: m.w, h: m.h }]))
     } else {
+      // (The edge being pulled holds on, as a box with no width.)
+      const edge = snapTo({ x: handle.includes('w') ? el0.x + dx : el0.x + el0.w + dx, y: handle.includes('n') ? el0.y + dy : el0.y + el0.h + dy, w: 0, h: 0 }, others, el0.rot ? 0 : near)
+      if (/[ew]/.test(handle)) dx += edge.dx
+      if (/[ns]/.test(handle)) dy += edge.dy
+      lines = edge.lines.filter((l) => (l.axis === 'x' ? /[ew]/ : /[ns]/).test(handle))
       let { x, y, w, h } = el0
       if (handle.includes('e')) w = el0.w + dx
       if (handle.includes('s')) h = el0.h + dy
       if (handle.includes('w')) { w = el0.w - dx; x = el0.x + dx }
       if (handle.includes('n')) { h = el0.h - dy; y = el0.y + dy }
-      if (keepRatio && handle.length === 2) { const k = el0.h / el0.w; h = w * k; if (handle.includes('n')) y = el0.y + el0.h - h }
-      next = { x: Math.round(x), y: Math.round(y), w: Math.round(Math.max(20, w)), h: Math.round(Math.max(20, h)) }
+      if (keepRatio && handle.length === 2) { const k = el0.h / el0.w; h = w * k; if (handle.includes('n')) y = el0.y + el0.h - h; lines = lines.filter((l) => l.axis === 'x') }
+      next = new Map([[id, { x: Math.round(x), y: Math.round(y), w: Math.round(Math.max(20, w)), h: Math.round(Math.max(20, h)) }]])
     }
-    Object.assign(node.style, { left: `${next.x}px`, top: `${next.y}px`, width: `${next.w}px`, height: `${next.h}px` })
+    for (const [mid, n] of next) Object.assign(v.boxes.get(mid)?.node.style || {}, { left: `${n.x}px`, top: `${n.y}px`, width: `${n.w}px`, height: `${n.h}px` })
+    guides.replaceChildren(...lines.map((l) => el('i', { style: l.axis === 'x' ? `left:${l.at}px;top:${l.from}px;height:${l.to - l.from}px;width:${1 / v.scale}px` : `top:${l.at}px;left:${l.from}px;width:${l.to - l.from}px;height:${1 / v.scale}px` })))
   }
   const up = () => {
     window.removeEventListener('pointermove', move)
     window.removeEventListener('pointerup', up)
-    if (next.x !== el0.x || next.y !== el0.y || next.w !== el0.w || next.h !== el0.h) updateElement(v.ydoc, v.slideId, id, next)
+    guides.remove()
+    if (!next) { still?.(); return }
+    v.ydoc.transact(() => {
+      for (const m of moving) { const n = next.get(m.id); if (['x', 'y', 'w', 'h'].some((k) => n[k] !== m[k])) updateElement(v.ydoc, v.slideId, m.id, n) }
+    })
   }
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', up)
 }
+
+// ---- copies ---------------------------------------------------------------------------------
+
+let held = null // { boxes, slide, times }: what was last copied, for any presentation
+
+function copyChosen (v, cut) {
+  if (!v.selected) return
+  held?.boxes.destroy()
+  held = { boxes: copyElements(v.ydoc, v.slideId, chosen(v)), slide: v.slideId, times: 0 }
+  if (cut && v.writable) removeChosen(v)
+}
+
+function pasteHeld (v) {
+  if (!held || !v.writable) return
+  // (On the slide it came from, a little to the side each time.)
+  const off = held.slide === v.slideId ? 16 * ++held.times : 0
+  selectAll(v, pasteElements(v.ydoc, v.slideId, held.boxes, { dx: off, dy: off }))
+}
+
+function duplicateChosen (v) {
+  if (!v.selected || !v.writable) return
+  const boxes = copyElements(v.ydoc, v.slideId, chosen(v))
+  selectAll(v, pasteElements(v.ydoc, v.slideId, boxes, { dx: 16, dy: 16 }))
+  boxes.destroy()
+}
+
+const removeChosen = (v) => { const ids = chosen(v); v.ydoc.transact(() => { for (const id of ids) deleteElement(v.ydoc, v.slideId, id) }) }
 
 function keydown (v, e) {
   if (state.open?.view == null || $('#doc-view').hidden || document.querySelector('dialog[open]') || v.presenting) return
@@ -391,6 +486,8 @@ function keydown (v, e) {
     return
   }
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? v.undo.redo() : v.undo.undo(); return }
+  const keys = mod && !e.altKey && { c: () => copyChosen(v), x: () => copyChosen(v, true), v: held && (() => pasteHeld(v)), d: () => duplicateChosen(v), a: () => selectAll(v, readSlide(v.ydoc, v.slideId).elements.map((x) => x.id)) }[e.key.toLowerCase()]
+  if (keys && !(e.key.toLowerCase() === 'c' && String(getSelection()))) { e.preventDefault(); keys(); return }
   if (!v.selected) {
     const ids = slideIds(v.ydoc)
     const i = ids.indexOf(v.slideId)
@@ -405,13 +502,13 @@ function keydown (v, e) {
   if (nudge) {
     e.preventDefault()
     const step = e.shiftKey ? 10 : 1
-    updateElement(v.ydoc, v.slideId, s.id, { x: s.x + nudge[0] * step, y: s.y + nudge[1] * step })
+    v.ydoc.transact(() => { for (const x of chosenEls(v)) updateElement(v.ydoc, v.slideId, x.id, { x: x.x + nudge[0] * step, y: x.y + nudge[1] * step }) })
   } else if ((e.key === 'Delete' || e.key === 'Backspace') && v.picked) {
     e.preventDefault()
     clearPicked(v, s)
   } else if (e.key === 'Delete' || e.key === 'Backspace') {
     e.preventDefault()
-    deleteElement(v.ydoc, v.slideId, s.id)
+    removeChosen(v)
   } else if (e.key === 'Escape') {
     select(v, null)
   } else if (e.key === 'Enter' && s.type === 'chart') {
@@ -502,7 +599,49 @@ function textCommand (v, run, boxPatch) {
   if (editor && run) { run(editor.chain().focus()).run(); return }
   const sel = selectedEl(v)
   if (sel?.type === 'table' && boxPatch) patchCells(v, sel, boxPatch(cellOf(v, sel)))
-  else if (sel && boxPatch) updateElement(v.ydoc, v.slideId, sel.id, boxPatch(sel))
+  else if (sel && boxPatch) { const patch = boxPatch(sel); v.ydoc.transact(() => { for (const x of chosenEls(v)) if (x.type !== 'table') updateElement(v.ydoc, v.slideId, x.id, patch) }) }
+}
+
+// ---- lining up, and arriving --------------------------------------------------------------------
+
+function arrangeMenu (v, anchor) {
+  const list = chosenEls(v)
+  if (!list.length) { toast('Select a box first, or several with Shift.'); return }
+  const place = (moves) => v.ydoc.transact(() => { for (const [id, patch] of moves) updateElement(v.ydoc, v.slideId, id, patch) })
+  openMenu(anchor, [
+    { heading: list.length > 1 ? 'Line up with each other' : 'Place on the slide' },
+    ...[['left', 'Left'], ['center', 'Center'], ['right', 'Right'], ['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom']].map(([side, label]) => ({ label, onSelect: () => place(lineUp(list, side)) })),
+    ...(list.length > 1 ? [
+      { sep: true },
+      { label: 'Space out across', disabled: list.length < 3, hint: list.length < 3 ? 'Takes three or more' : null, onSelect: () => place(spaceOut(list, 'x')) },
+      { label: 'Space out down', disabled: list.length < 3, onSelect: () => place(spaceOut(list, 'y')) },
+      { label: 'Same width', onSelect: () => place(new Map(list.map((x) => [x.id, { w: selectedEl(v).w }]))) },
+      { label: 'Same height', onSelect: () => place(new Map(list.map((x) => [x.id, { h: selectedEl(v).h }]))) }
+    ] : [])
+  ], { label: 'Line up' })
+}
+
+function animateMenu (v, anchor) {
+  const list = chosenEls(v)
+  if (!list.length) { toast('Select a box first, to say how it arrives.'); return }
+  const ids = list.map((x) => x.id)
+  const now = list.map(readEnter)
+  const same = now[0] && now.every((x) => x?.how === now[0].how) ? now[0] : null
+  const set = (patch) => setEnter(v.ydoc, v.slideId, ids, patch)
+  const slide = readSlide(v.ydoc, v.slideId)
+  const turn = turnsOf(slide).get(ids[0])
+  openMenu(anchor, [
+    { heading: turn ? `Arrives on click ${turn}` : 'Arrives when presenting' },
+    { label: 'With the slide', checked: !now.some(Boolean), onSelect: () => set({ how: null }) },
+    ...Object.entries(ENTRANCES).map(([how, label]) => ({ label, checked: same?.how === how, onSelect: () => set({ how }) })),
+    ...(now.some(Boolean) ? [
+      { sep: true },
+      { label: 'Together with the one before', checked: now.every((x) => !x || x.with), onSelect: () => set({ with: !now.every((x) => !x || x.with) }) },
+      list.some((x) => x.text) && !/\.(odp|otp)$/i.test(v.o.local?.rel || '') ? { label: 'Line by line', checked: now.some((x) => x?.lines), onSelect: () => set({ lines: !now.some((x) => x?.lines) }) } : null,
+      ids.length === 1 ? { label: 'Earlier', disabled: turn === 1 && !now[0].with, onSelect: () => moveEnter(v.ydoc, v.slideId, ids[0], -1) } : null,
+      ids.length === 1 ? { label: 'Later', onSelect: () => moveEnter(v.ydoc, v.slideId, ids[0], 1) } : null
+    ].filter(Boolean) : [])
+  ], { label: 'Animate' })
 }
 
 function renderToolbar (v) {
@@ -555,8 +694,9 @@ function renderToolbar (v) {
         swatchMenu(b, 'Fill color', FILL_COLORS.concat([['Ink', '#1f2430'], ['Accent', '#284b8c']]), set, () => set(null), s.type === 'table' ? 'As the table has it' : 'No fill')
       }),
       tool('background', 'Slide background', icons.pageSetup, (b) => swatchMenu(b, 'Slide background', BACKGROUNDS, (c) => slideMap(v.ydoc, v.slideId)?.set('bg', c))),
-      tool('front', 'Bring to front', icons.front, () => { const s = selectedEl(v); if (s) restack(v.ydoc, v.slideId, s.id, true) }),
-      tool('back', 'Send to back', icons.back, () => { const s = selectedEl(v); if (s) restack(v.ydoc, v.slideId, s.id, false) })
+      tool('arrange', 'Line up and space out', icons.alignBoxes, (b) => arrangeMenu(v, b), { menu: true }),
+      tool('front', 'Bring to front', icons.front, () => { for (const s of chosenEls(v)) restack(v.ydoc, v.slideId, s.id, true) }),
+      tool('back', 'Send to back', icons.back, () => { for (const s of chosenEls(v).reverse()) restack(v.ydoc, v.slideId, s.id, false) })
     ],
     [
       tool('undo', 'Undo', icons.undo, () => { const e = editorOf(v); if (e) e.commands.undo?.(); else v.undo.undo() }, { key: 'Mod-Z' }),
@@ -564,7 +704,8 @@ function renderToolbar (v) {
     ],
     [
       tool('theme', 'Theme', icons.theme, (b) => themeMenu(v, b)),
-      tool('transition', 'Transition', icons.transition, (b) => transitionMenu(v, b))
+      tool('transition', 'Transition', icons.transition, (b) => transitionMenu(v, b)),
+      tool('animate', 'Animate the selected box', icons.animate, (b) => animateMenu(v, b), { menu: true })
     ]
   ]), el('span', { class: 'tool-spacer' }),
   el('button', { type: 'button', class: 'btn tool-presenter', title: 'Show the slides in another window (on a second display, if there is one), with your notes and a timer here', onclick: () => startPresenting(v, true) }, 'Presenter view'),

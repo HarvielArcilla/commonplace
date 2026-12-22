@@ -139,11 +139,29 @@ export function renderSlide (ydoc, slideId) {
   const node = el('div', { class: 'slide-static', style: `background:${s?.bg || '#fff'};font-family:${t.font};color:${t.fg}` })
   if (s?.backdrop.length) node.append(renderBackdrop(s, t))
   for (const e of s?.elements || []) {
-    const box = el('div', { class: `slide-el slide-${e.type}`, 'data-valign': e.valign || 'top', 'data-shape': e.path ? '' : e.shape || '' }, boxArt(e) || gridNode(e, t))
+    const box = el('div', { class: `slide-el slide-${e.type}`, 'data-box': e.id, 'data-valign': e.valign || 'top', 'data-shape': e.path ? '' : e.shape || '' }, boxArt(e) || gridNode(e, t))
     Object.assign(box.style, boxStyle(e, t))
     if (e.text) box.append(el('div', { class: 'slide-el-text' }, el('div', { class: 'slide-text' }, ...fragmentToDom(e.text))))
     node.append(box)
   }
+  return node
+}
+
+// A slide partway through its animations: what the first `done` clicks bring
+// is there, the rest isn't yet. fresh: what the last of them brought arrives.
+export function showSteps (node, steps, done, fresh = false) {
+  steps.forEach((step, i) => {
+    for (const { id, how, line } of step) {
+      const box = node.querySelector(`[data-box="${CSS.escape(id)}"]`)
+      const p = line == null ? null : box?.querySelectorAll('.slide-text p')[line]
+      const part = p ? (p.parentNode.matches('li') && p.parentNode.firstChild === p ? p.parentNode : p) : box
+      if (!part || (line != null && !p)) continue
+      // (A line's own say, so one inside a line that isn't there yet can show.)
+      part.style.visibility = i < done ? 'visible' : 'hidden'
+      if (p) p.style.visibility = part.style.visibility
+      if (fresh && i === done - 1) part.classList.add(`arrive-${how}`)
+    }
+  })
   return node
 }
 

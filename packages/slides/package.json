@@ -6,6 +6,8 @@
     ".": "./src/index.js",
     "./model": "./src/model.js",
     "./grid": "./src/grid.js",
+    "./builds": "./src/builds.js",
+    "./arrange": "./src/arrange.js",
     "./editor": "./src/editor.js",
     "./deck-write": "./src/deck-write.js",
     "./pptx": "./src/pptx/index.js",

@@ -189,7 +189,7 @@ const ODPSTYLES = '<office:automatic-styles><style:page-layout style:name="PM"><
 test('.odp in place: a box moved, words changed, slides put in another order', async () => {
   const bytes = await blankOdf('odp', { content: ODP, styles: ODPSTYLES })
   const base = await opened(openOdp, bytes)
-  assert.deepEqual(base.left, ['animations'])
+  assert.deepEqual(base.left, [])
   assert.equal(await saveOdp(bytes, base, copy(base)), bytes)
   const [one] = slideIds(base)
   const boxes = readSlide(base, one).elements

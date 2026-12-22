@@ -2,11 +2,12 @@
 // the audience sees the slides in their own window (full screen on a second
 // display when there is one) while this window shows the current and next
 // slides, the speaker notes and a timer. Slides arrive with the transition
-// each one asks for.
+// each one asks for, and animated boxes click by click.
 
 import { slideIds, readSlide, WIDTH, HEIGHT } from '@commonplace/slides/model'
-import { el, toast } from './ui.js'
-import { scaled, renderSlide } from './slide-render.js'
+import { el, toast, plural } from './ui.js'
+import { stepsOf } from '@commonplace/slides/builds'
+import { scaled, renderSlide, showSteps } from './slide-render.js'
 
 const NEXT_KEYS = ['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter']
 const BACK_KEYS = ['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace']
@@ -17,19 +18,21 @@ export function present (v, { presenter = false, onEnd }) {
   if (!ids.length) return
   let i = Math.max(0, ids.indexOf(v.slideId))
   let last = i
+  let done = 0 // clicks into this slide's animations
+  const stepsAt = (n) => stepsOf(readSlide(v.ydoc, ids[n]))
   const audience = presenter ? openAudience() : null
   if (presenter && !audience) toast('Couldn’t open a window for the audience, so presenting here.')
   const doc = audience?.document || document
   const frame = el('div', { class: 'present-frame' })
   const counter = el('div', { class: 'present-counter', 'aria-live': 'polite' })
   const stage = el('div', { class: 'present', role: 'dialog', 'aria-label': 'Presenting', tabindex: '0' }, frame, counter)
-  const view = audience ? presenterView(v, ids, () => i, (d) => go(i + d), () => stop()) : null
+  const view = audience ? presenterView(v, ids, () => ({ i, done, steps: stepsAt(i) }), (d) => step(d), () => stop()) : null
 
   // The slide fills the audience's screen, arriving with its transition.
-  const show = () => {
+  const show = (fresh = false) => {
     const win = doc.defaultView
     const k = Math.min(win.innerWidth / WIDTH, win.innerHeight / HEIGHT)
-    const slide = scaled(renderSlide(v.ydoc, ids[i]), k)
+    const slide = scaled(showSteps(renderSlide(v.ydoc, ids[i]), stepsAt(i), done, fresh === true), k)
     const kind = readSlide(v.ydoc, ids[i])?.transition
     if (kind && kind !== 'none' && i !== last) {
       slide.classList.add(`enter-${kind}`)
@@ -40,9 +43,14 @@ export function present (v, { presenter = false, onEnd }) {
     last = i
     view?.draw()
   }
-  const go = (n) => { i = Math.max(0, Math.min(ids.length - 1, n)); show() }
+  const go = (n, at = 0) => { i = Math.max(0, Math.min(ids.length - 1, n)); done = at; show() }
+  // The next click: what's still to come on this slide, then the next slide
+  // (and back: the slide before, as it was left).
+  const step = (d) => {
+    if (d > 0 && done < stepsAt(i).length) { done++; show(true) } else if (d < 0 && done > 0) { done--; show() } else if (d > 0 ? i < ids.length - 1 : i > 0) go(i + d, d < 0 ? stepsAt(i + d).length : 0)
+  }
   const onKey = (e) => {
-    if (NEXT_KEYS.includes(e.key)) { e.preventDefault(); go(i + 1) } else if (BACK_KEYS.includes(e.key)) { e.preventDefault(); go(i - 1) } else if (e.key === 'Home') go(0)
+    if (NEXT_KEYS.includes(e.key)) { e.preventDefault(); step(1) } else if (BACK_KEYS.includes(e.key)) { e.preventDefault(); step(-1) } else if (e.key === 'Home') go(0)
     else if (e.key === 'End') go(ids.length - 1)
     else if (e.key === 'Escape') stop()
     else if (audience && e.key.toLowerCase() === 'f') { if (doc.fullscreenElement) doc.exitFullscreen().catch(() => {}); else stage.requestFullscreen?.().catch(() => {}) }
@@ -63,7 +71,7 @@ export function present (v, { presenter = false, onEnd }) {
     view?.remove()
     onEnd(ids[i])
   }
-  stage.addEventListener('click', (e) => go(i + (e.clientX < doc.defaultView.innerWidth / 3 ? -1 : 1)))
+  stage.addEventListener('click', (e) => step(e.clientX < doc.defaultView.innerWidth / 3 ? -1 : 1))
   document.addEventListener('keydown', onKey, true)
   audience?.addEventListener('keydown', onKey, true)
   doc.defaultView.addEventListener('resize', show)
@@ -126,19 +134,19 @@ function presenterView (v, ids, current, step, end) {
     clock.textContent = new Date().toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
   }
   const timerId = setInterval(tick, 1000)
-  const fit = (host, id) => {
+  const fit = (host, id, steps = [], done = 0) => {
     if (!id) { host.replaceChildren(el('p', { class: 'presenter-end' }, 'End of the presentation')); return }
     const box = host.getBoundingClientRect()
     const k = Math.max(0.1, Math.min(box.width / WIDTH, box.height / HEIGHT))
-    host.replaceChildren(scaled(renderSlide(v.ydoc, id), k))
+    host.replaceChildren(scaled(showSteps(renderSlide(v.ydoc, id), steps, done), k))
   }
   const draw = () => {
-    const i = current()
-    fit(now, ids[i])
+    const { i, done, steps } = current()
+    fit(now, ids[i], steps, done)
     fit(next, ids[i + 1])
     notes.textContent = readSlide(v.ydoc, ids[i])?.notes || 'No notes for this slide.'
     notes.classList.toggle('empty', !readSlide(v.ydoc, ids[i])?.notes)
-    count.textContent = `Slide ${i + 1} of ${ids.length}`
+    count.textContent = `Slide ${i + 1} of ${ids.length}${done < steps.length ? `, ${plural(steps.length - done, 'more click')} here` : ''}`
     tick()
   }
   const onResize = () => draw()

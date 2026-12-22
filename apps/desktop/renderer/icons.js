@@ -51,6 +51,8 @@ export const icons = {
   paint: s('M2.4 2v12', '<path d="M3.5 2.5H14v11H3.5"/><path d="M11.7 4.8 8.2 8.3M8.2 8.3c-.9-.4-1.7.1-1.8 1-.1.7-.4 1-1 1.3 1.5.5 3.5.2 3.5-1.3 0-.4-.2-.8-.7-1z"/>'),
   notebook: s('M2.4 2v12', '<path d="M3.5 2.5h10.5v11H3.5M6 5.5h5.5M6 10.5h3.5"/><path d="m6 7.2 1.3.9L6 9" /><path d="M9 8.1h2.5"/>'),
   play: i('<path d="M4.75 3v10l8-5z"/>'),
+  alignBoxes: i('<path d="M2.5 2v12"/><rect x="4.75" y="3.75" width="8.5" height="3" rx=".6"/><rect x="4.75" y="9.25" width="5" height="3" rx=".6"/>'),
+  animate: i('<path d="M9.5 2.6l1.55 3.3 3.45.45-2.55 2.4.65 3.5-3.1-1.75"/><path d="M1.5 5h4M2.5 8h3.5M1.5 11h4"/>'),
   pause: i('<path d="M5.75 3.5v9M10.25 3.5v9"/>'),
   playAll: i('<path d="M2.5 3.25v9.5l6-4.75zM8.5 3.25v9.5l6-4.75z"/>'),
   stop: i('<rect x="3.75" y="3.75" width="8.5" height="8.5" rx=".75"/>'),

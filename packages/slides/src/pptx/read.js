@@ -14,6 +14,7 @@ import { Package, parseXml, kids, kid, attr, textOf, xmlOf, openTag, find, findA
 import { WIDTH, HEIGHT } from '../model.js'
 import { readTable } from './tables.js'
 import { readChart } from './charts.js'
+import { readTiming } from './timing.js'
 import { readTheme, colorOf, fillOf, outline } from './look.js'
 
 export const MAX_PPTX_BYTES = 200 * 1024 * 1024
@@ -127,7 +128,9 @@ export class Deck {
     s.transitionNode = tr || null
     const kinds = tr ? (tr.name === 'p:transition' ? kids(tr) : findAll(tr, 'p:transition').flatMap((x) => kids(x))).map((x) => x.name.split(':')[1]) : []
     s.transition = ['fade', 'push', 'zoom'].find((x) => kinds.includes(x)) || 'none'
-    if (kid(root, 'p:timing') && find(kid(root, 'p:timing'), 'p:spTgt')) this.left.add('animations')
+    const moves = readTiming(root)
+    for (const e of s.elements) { const enter = moves.enters.get(e.node?.raw); if (enter) e.enter = { ...enter, lines: enter.lines && Boolean(e.paras) } }
+    if (!moves.all) this.left.add('some animations')
     return s
   }
 

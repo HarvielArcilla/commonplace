@@ -23,6 +23,7 @@
 //                                   look, parts, style: how a table is dressed (grid.js)
 //                                   kind, stack, title, legend, up, numbers, ink: how a
 //                                     chart is drawn (chartOf below)
+//                                   enter: how it arrives when presenting (builds.js)
 //                                   role: 'title' | 'body' | null (placeholder kind)
 //                                 }
 //                                 notes:    Y.Text (speaker notes)
@@ -181,6 +182,39 @@ export function updateElement (ydoc, slideId, elId, patch) {
 
 export function deleteElement (ydoc, slideId, elId) {
   slideMap(ydoc, slideId)?.get('elements').delete(elId)
+}
+
+// Copies of boxes, for another slide or another presentation: kept in a
+// document of their own, so they last as long as they're wanted.
+export function copyElements (ydoc, slideId, ids) {
+  const from = slideMap(ydoc, slideId)?.get('elements')
+  const held = new Y.Doc()
+  const list = held.getArray('boxes')
+  held.transact(() => { for (const id of ids) if (from?.has(id)) list.push([from.get(id).clone()]) })
+  return held
+}
+
+export function pasteElements (ydoc, slideId, held, { dx = 0, dy = 0 } = {}) {
+  const to = slideMap(ydoc, slideId)?.get('elements')
+  if (!to) return []
+  const made = []
+  ydoc.transact(() => {
+    let z = Math.max(0, ...[...to.values()].map((e) => e.get('z') || 0))
+    const turn = Math.max(0, ...[...to.values()].map((e) => e.get('enter')?.n || 0))
+    // (In the order they were stacked.)
+    for (const e of held.getArray('boxes').toArray().sort((a, b) => (a.get('z') || 0) - (b.get('z') || 0))) {
+      const id = newId()
+      to.set(id, e.clone())
+      const m = to.get(id)
+      m.set('z', ++z)
+      // (Its animation comes after the ones already there.)
+      if (m.get('enter')) m.set('enter', { ...m.get('enter'), n: turn + (m.get('enter').n || 0) })
+      if (dx) m.set('x', m.get('x') + dx)
+      if (dy) m.set('y', m.get('y') + dy)
+      made.push(id)
+    }
+  })
+  return made
 }
 
 // Front or back of the stack.

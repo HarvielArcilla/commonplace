@@ -5,7 +5,8 @@
 // as it was.
 
 import crypto from 'node:crypto'
-import { Odf, attr, kid, kids, findAll, textOf, readText, toPx } from '@commonplace/formats/odf'
+import { readTiming } from './timing.js'
+import { Odf, attr, kid, kids, textOf, readText, toPx } from '@commonplace/formats/odf'
 import { OdfTextStyles, readTokens, wrapper, listLevel } from '@commonplace/formats/odf-words'
 import { WIDTH, HEIGHT } from '../model.js'
 import { outline } from './shape.js'
@@ -15,6 +16,7 @@ import { readChart } from './charts.js'
 const MAX_SLIDES = 500
 const MAX_PICTURES = 60 * 1024 * 1024
 const GRAPHIC = 'style:graphic-properties'
+export const ANIMATED = 'cp-anim-'
 const PAGE = 'style:drawing-page-properties'
 const PARA = 'style:paragraph-properties'
 const SHAPES = new Set('draw:frame draw:custom-shape draw:rect draw:ellipse draw:circle draw:line draw:connector draw:polyline draw:polygon draw:path draw:regular-polygon draw:measure draw:caption draw:control dr3d:scene'.split(' '))
@@ -130,7 +132,9 @@ export class Odp {
     s.notes = lines.join('\n').replace(/\s+$/, '')
     const kind = v('smil:type')
     s.transition = Object.keys(TRANSITIONS).find((t) => TRANSITIONS[t][0] === kind) || 'none'
-    if (findAll(node, 'anim:par').some((a) => /\ssmil:targetElement=/.test(a.src.slice(a.from, a.to)))) this.left.add('animations')
+    const moves = readTiming(node)
+    for (const e of s.elements) { const enter = moves.enters.get(attr(e.node.node, 'draw:id') || attr(e.node.node, 'xml:id')); if (enter) e.enter = enter }
+    if (!moves.all) this.left.add('some animations')
     return s
   }
 
@@ -143,7 +147,8 @@ export class Odp {
       if (!SHAPES.has(node.name)) continue
       const e = await this.shape(node, ctx)
       if (!e) continue
-      const own = attr(node, 'draw:id') || attr(node, 'xml:id') || attr(node, 'draw:name')
+      // (Not by an id given it only to animate it: it had none before.)
+      const own = [attr(node, 'draw:id'), attr(node, 'xml:id')].find((x) => x && !x.startsWith(ANIMATED)) || attr(node, 'draw:name')
       ctx.count = (ctx.count || 0) + 1
       let raw = own && !ctx.seen.has(own) ? own : String(ctx.count)
       while (ctx.seen.has(raw)) raw += '_'
