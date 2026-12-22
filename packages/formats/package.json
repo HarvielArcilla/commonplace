@@ -1,0 +1,17 @@
+{
+  "name": "@commonplace/formats",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./raw": "./src/raw.js",
+    "./geo": "./src/geo.js",
+    "./archive": "./src/archive.js",
+    "./subtitles": "./src/subtitles.js"
+  },
+  "dependencies": {
+    "@xmldom/xmldom": "^0.9.12",
+    "jszip": "^3.10.2",
+    "topojson-client": "^3.1.0"
+  },
+  "license": "MIT"
+}

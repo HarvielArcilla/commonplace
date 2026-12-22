@@ -12,6 +12,7 @@ import { createRequire } from 'node:module'
 import { nativeImage } from 'electron'
 import JSZip from 'jszip'
 import UTIF from 'utif'
+import { rawPreview, orientationOf } from '@commonplace/formats/raw'
 
 const require = createRequire(import.meta.url)
 export const MAX_VIEW_BYTES = 200 * 1024 * 1024
@@ -21,7 +22,10 @@ const MAX_SIDE = 2400 // px: pictures are made no bigger than this to show
 // The kind of viewer a file needs here, by its extension (or null).
 const KINDS = {
   table: 'sqlite sqlite3 db parquet',
-  picture: 'tif tiff heic heif',
+  picture: 'tif tiff heic heif cr2 cr3 crw nef nrw arw srf sr2 dng raf rw2 orf pef srw 3fr erf kdc mrw iiq',
+  model: 'stl obj ply 3mf glb gltf fbx dae usdz',
+  map: 'gpx kml kmz geojson topojson',
+  archive: 'zip tar tgz gz',
   notebook: 'ipynb',
   comic: 'cbz',
   apple: 'pages numbers key',
@@ -83,6 +87,15 @@ function cell (v) {
 // HEIC (where the system reads them: macOS).
 export async function readPicture (bytes, ext) {
   let img
+  if (KIND_OF.get(ext) === 'picture' && !/^(tiff?|hei[cf])$/.test(ext)) {
+    // Camera RAW: the finished picture the camera put inside.
+    const raw = rawPreview(bytes)
+    if (!raw) throw new Error('This RAW file has no picture inside to show. Open it in a photo app.')
+    // (Which way up: the JPEG may say so itself, which the window follows.)
+    const says = raw.jpeg.subarray(0, 65536).indexOf('Exif\0\0', 0, 'latin1')
+    const own = says > 0 && orientationOf(raw.jpeg.subarray(says + 6)) > 1
+    return { src: `data:image/jpeg;base64,${raw.jpeg.toString('base64')}`, width: raw.width, height: raw.height, turn: own ? 1 : raw.orientation, raw: true }
+  }
   if (ext === 'tif' || ext === 'tiff') {
     const ifds = UTIF.decode(bytes)
     const page = ifds.find((i) => i.t256) || ifds[0]

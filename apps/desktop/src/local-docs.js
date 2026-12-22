@@ -35,7 +35,7 @@ const TYPES = {
   mobi: 'application/x-mobipocket-ebook', azw3: 'application/x-mobipocket-ebook', azw: 'application/x-mobipocket-ebook', prc: 'application/x-mobipocket-ebook', fb2: 'application/x-fictionbook+xml'
 }
 // How the window shows a file it doesn't edit.
-const VIEWER = (ext) => (ext === 'pdf' ? 'pdf' : ['epub', 'mobi', 'azw3', 'azw', 'prc', 'fb2'].includes(ext) ? 'book' : ['eml', 'mbox', 'emlx', 'msg'].includes(ext) ? 'mail' : ['html', 'htm', 'xhtml'].includes(ext) ? 'page' : viewerKind(ext) ? 'view' : TYPES[ext]?.split('/')[0] || null)
+const VIEWER = (ext) => (ext === 'pdf' ? 'pdf' : ['epub', 'mobi', 'azw3', 'azw', 'prc', 'fb2'].includes(ext) ? 'book' : ['eml', 'mbox', 'emlx', 'msg', 'pst', 'ost'].includes(ext) ? 'mail' : ['html', 'htm', 'xhtml'].includes(ext) ? 'page' : viewerKind(ext) ? 'view' : TYPES[ext]?.split('/')[0] || null)
 // (Shown first, with their code a click away.)
 const CODE_TOO = new Set(['html', 'htm', 'xhtml', 'ipynb'])
 

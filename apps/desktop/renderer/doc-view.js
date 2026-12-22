@@ -172,7 +172,7 @@ function appBrand (kind, title = '') {
   const ext = String(title).toLowerCase().split('.').pop()
   if (['epub', 'mobi', 'azw3', 'azw', 'prc', 'fb2'].includes(ext)) return 'commonBooks'
   if (ext === 'vcf' || ext === 'vcard') return 'commonContacts'
-  if (ext === 'eml' || ext === 'mbox' || ext === 'emlx' || ext === 'msg') return 'commonMail'
+  if (ext === 'eml' || ext === 'mbox' || ext === 'emlx' || ext === 'msg' || ext === 'pst' || ext === 'ost') return 'commonMail'
   if (ext === 'html' || ext === 'htm' || ext === 'xhtml') return 'commonCode'
   if (['jpg', 'jpeg', 'png', 'webp', 'avif', 'bmp', 'gif'].includes(ext)) return 'commonPhotos'
   return 'commonDrive'

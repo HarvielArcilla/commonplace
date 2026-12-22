@@ -135,14 +135,21 @@ peer to peer, with no commonplace cloud.
    commonMail; Jira CSV and Trello JSON into commonTasks; Pages, Numbers
    and Keynote shown by the preview they keep inside; Visio .vsdx (and
    its templates) onto a commonBoard, every page, connectors joined.
-   Still to come: RAW, .pst. (Visio's older .vsd stays out.)*
+   Camera RAW (.cr2, .cr3, .nef, .arw, .dng, .raf and more) shows the
+   picture the camera put inside; Outlook .pst and .ost open as mail,
+   read-only. (Visio's older .vsd stays out.)*
 7. **Everything else** in the file-format gaps: comics, Kindle books
    without DRM, notebooks, subtitles, fonts, 3D models, maps. *Built:
    .cbz comics, Jupyter notebooks (cells and saved outputs, nothing run;
    their code a click away), fonts; Kindle books without DRM (.mobi,
    .azw3) and FictionBook (.fb2), made into an ePub as they open so
-   highlights and notes work the same. Still to come: subtitles on video,
-   3D models, maps. (.cbr stays out: unrar's license isn't free.)*
+   highlights and notes work the same. Subtitles (.srt, .vtt, .ass)
+   saved beside a video show on it. 3D models (.stl, .obj, .ply, .3mf,
+   .glb, .gltf, .fbx, .dae, .usdz) turn and zoom; maps (.gpx, .kml, .kmz,
+   .geojson, .topojson) are drawn here with distance and climb, and nothing
+   is fetched; .zip, .tar and .tar.gz open like folders.
+   (.cbr stays out: unrar's license isn't free. CAD files, .step and
+   .iges, need a much larger reader, so they wait.)*
 8. **Text drawn beside its source**: in commonCode, a file written to be
    drawn opens side by side with what it looks like (or as the page, or
    as text), redrawn as you type: Graphviz (.dot, .gv), Mermaid (every
@@ -172,9 +179,10 @@ locked in.
 | commonWiki | a folder of Markdown pages with `[[links]]` and YAML front matter (the way Obsidian keeps one), databases as .csv |
 | commonBooks | .epub, .mobi, .azw3, .fb2; highlights as W3C Web Annotations or Markdown |
 | PDFs | annotations as standard PDF annotations |
-| commonPhotos | .jpg, .png, .webp; .heic and RAW later |
+| commonPhotos | .jpg, .png, .webp; .heic (on a Mac) and camera RAW shown |
+| Shown here | 3D models, maps and GPS tracks, .zip and .tar, databases, notebooks, comics, fonts |
 | commonDesign | .svg, .png, PDF |
-| commonMail | .eml, .emlx, .mbox and Outlook .msg read; .pst next |
+| commonMail | .eml, .emlx, .mbox and Outlook .msg, .pst and .ost read |
 
 There's no single standard for wikis. A folder of Markdown files with
 `[[wikilinks]]` is the closest: Obsidian, Foam, Logseq and others read it.

@@ -19,7 +19,7 @@ import { bookNotes } from './books/book-notes.js'
 import { bookBar } from './books/book-bar.js'
 import { createReader } from './mail-reader.js'
 import { pageFrame } from './page-frame.js'
-import { mountViewer } from './viewers.js'
+import { mountViewer, addSubtitles } from './viewers.js'
 import { mountPhoto } from './photo-view.js'
 
 export function mountFile (o) {
@@ -184,7 +184,11 @@ const PREVIEWS = {
       .catch((err) => reader.items.replaceChildren(el('li', { class: 'mail-none' }, cleanError(err))))
     return el('div', { class: 'file-stage-mail' }, reader.root)
   },
-  video: (v, p) => el('div', { class: 'file-stage-media' }, el('video', { src: p.src, controls: true, preload: 'metadata' })),
+  video (v, p) {
+    const video = el('video', { src: p.src, controls: true, preload: 'metadata' })
+    addSubtitles(video, { docId: v.o.docId })
+    return el('div', { class: 'file-stage-media' }, video)
+  },
   audio: (v, p, st) => el('div', { class: 'file-stage-media audio' }, el('p', { class: 'file-audio-name' }, st.name), el('audio', { src: p.src, controls: true, preload: 'metadata' })),
   pdf (v, p) {
     const holder = el('div', { class: 'file-stage-pdf' })

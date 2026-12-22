@@ -11,7 +11,7 @@ import { mountPdf } from './pdf-view.js'
 import { mountBook } from './books/book-view.js'
 import { createReader } from './mail-reader.js'
 import { pageFrame } from './page-frame.js'
-import { mountViewer } from './viewers.js'
+import { mountViewer, addSubtitles } from './viewers.js'
 
 let hooks = { openDocument: async () => {}, render: () => {} }
 let roots = []
@@ -299,7 +299,11 @@ async function drawFile (list, rootId, rel) {
   list.replaceChildren(bar, stage)
   const v = info.viewer
   if (v === 'image') stage.append(el('div', { class: 'file-stage-media' }, el('img', { src: info.src, alt: info.name })))
-  else if (v === 'video') stage.append(el('div', { class: 'file-stage-media' }, el('video', { src: info.src, controls: true, preload: 'metadata' })))
+  else if (v === 'video') {
+    const video = el('video', { src: info.src, controls: true, preload: 'metadata' })
+    addSubtitles(video, { rootId, rel })
+    stage.append(el('div', { class: 'file-stage-media' }, video))
+  }
   else if (v === 'audio') stage.append(el('div', { class: 'file-stage-media audio' }, el('p', { class: 'file-audio-name' }, info.name), el('audio', { src: info.src, controls: true, preload: 'metadata' })))
   else if (v === 'page') stage.append(el('div', { class: 'file-stage-page' }, pageFrame(info.id, info.name).frame))
   else if (v === 'pdf') {

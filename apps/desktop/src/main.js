@@ -41,10 +41,13 @@ import { exportIcs, importIcs } from '@commonplace/calendar/ics'
 import { importPptx, MAX_PPTX_BYTES } from '@commonplace/slides/pptx-import'
 import { whiteboardApp } from '@commonplace/whiteboard'
 import { designApp } from '@commonplace/design'
-import { codeApp, looksLikeText, decodeText, MAX_CODE_BYTES } from '@commonplace/code'
-import { FILE_SCHEME_DEF, serveFiles, viewerFor, fileUrl } from './file-stream.js'
+import { codeApp, readSource, looksLikeText, decodeText, MAX_CODE_BYTES } from '@commonplace/code'
+import { FILE_SCHEME_DEF, serveFiles, viewerFor, fileUrl, VIEWABLE } from './file-stream.js'
 import { PAGE_SCHEME_DEF, servePages, isPage, PAGE_SCHEME } from './page-scheme.js'
 import { LocalDocs, LOCAL_SCHEME_DEF, serveLocal } from './local-docs.js'
+import { listArchive, readEntry } from '@commonplace/formats/archive'
+import { readPlaces } from '@commonplace/formats/geo'
+import { parseSubtitles, subtitlesFor } from '@commonplace/formats/subtitles'
 import { viewerKind, readTables, readPicture, readNotebook, readComic, readApplePreview, MAX_VIEW_BYTES } from './viewers.js'
 import { LocalFolders } from '@commonplace/drive/local-folders'
 import { formServices } from './forms.js'
@@ -382,7 +385,8 @@ async function importBytes (bytes, name, folderId) {
       return { content: { type: 'markdown', value: body }, warnings: 0 }
     })
   }
-  if (bytes.length <= MAX_CODE_BYTES && looksLikeText(bytes)) {
+  // (A map or a 3D model can be text too, but it's for looking at: kept as it is.)
+  if (bytes.length <= MAX_CODE_BYTES && !viewerKind(ext.slice(1)) && looksLikeText(bytes)) {
     const docId = await drive.createFromText('code', name, decodeText(bytes), { folderId })
     return { docId, content: null, warnings: 0 }
   }
@@ -660,22 +664,73 @@ function registerIpc () {
     return true
   })
   // Files shown by viewers.js, an upload ({ docId }) or a file here ({ rootId, rel }).
-  const viewSource = (src) => {
+  // (src.entry: a file inside that archive.)
+  const viewSource = async (src) => {
+    const s = fileSource(src)
+    if (src?.entry == null) return s
+    const entry = String(src.entry)
+    return { bytes: await readEntry(s.bytes, s.ext, entry, MAX_VIEW_BYTES), ext: fileKind(entry).ext }
+  }
+  const fileSource = (src) => {
     if (src?.docId) {
       const st = drive.describe(String(src.docId))?.upload
       if (!st?.ready) throw new Error('This file isn’t on this computer yet.')
       if (st.size > MAX_VIEW_BYTES) throw new Error('This file is too big to show here. Open it in another app.')
-      return { bytes: drive.uploads.read(String(src.docId), MAX_VIEW_BYTES), ext: fileKind(st.name).ext }
+      return { bytes: drive.uploads.read(String(src.docId), MAX_VIEW_BYTES), ext: fileKind(st.name).ext, name: st.name }
     }
     const { bytes } = localFolders.read(String(src?.rootId), String(src?.rel), MAX_VIEW_BYTES)
-    return { bytes, ext: fileKind(String(src.rel)).ext }
+    return { bytes, ext: fileKind(String(src.rel)).ext, name: path.posix.basename(String(src.rel)) }
   }
-  ipcMain.handle('view:tables', (_e, src) => { const s = viewSource(src); return readTables(s.bytes, s.ext) })
-  ipcMain.handle('view:picture', (_e, src) => { const s = viewSource(src); return readPicture(s.bytes, s.ext) })
-  ipcMain.handle('view:notebook', (_e, src) => readNotebook(viewSource(src).bytes))
-  ipcMain.handle('view:comic', (_e, src, page) => readComic(viewSource(src).bytes, page))
-  ipcMain.handle('view:apple', (_e, src) => readApplePreview(viewSource(src).bytes))
-  ipcMain.handle('view:font', (_e, src) => { const s = viewSource(src); if (s.bytes.length > 30 * 1024 * 1024) throw new Error('This font is too big to show.'); return s.bytes })
+  ipcMain.handle('view:tables', async (_e, src) => { const s = await viewSource(src); return readTables(s.bytes, s.ext) })
+  ipcMain.handle('view:picture', async (_e, src) => { const s = await viewSource(src); return readPicture(s.bytes, s.ext) })
+  ipcMain.handle('view:notebook', async (_e, src) => readNotebook((await viewSource(src)).bytes))
+  ipcMain.handle('view:comic', async (_e, src, page) => readComic((await viewSource(src)).bytes, page))
+  ipcMain.handle('view:apple', async (_e, src) => readApplePreview((await viewSource(src)).bytes))
+  ipcMain.handle('view:font', async (_e, src) => { const s = await viewSource(src); if (s.bytes.length > 30 * 1024 * 1024) throw new Error('This font is too big to show.'); return s.bytes })
+
+  // A 3D model's bytes, for the window to draw.
+  ipcMain.handle('view:model', async (_e, src) => (await viewSource(src)).bytes)
+  ipcMain.handle('view:map', async (_e, src) => { const s = await viewSource(src); return readPlaces(s.bytes, s.ext) })
+  // Inside an archive: what's there, one file of it, and a copy of one.
+  ipcMain.handle('view:archive', (_e, src) => { const s = fileSource(src); return listArchive(s.bytes, s.ext === 'tgz' ? 'tar' : s.ext, s.name) })
+  ipcMain.handle('view:entry', async (_e, src) => {
+    const name = path.posix.basename(String(src?.entry))
+    const { ext, risky } = fileKind(name)
+    if (viewerKind(ext) && viewerKind(ext) !== 'archive') return { kind: 'view', view: viewerKind(ext) }
+    const { bytes } = await viewSource(src)
+    const kind = viewerFor(ext)
+    if (kind === 'image' || kind === 'pdf') return { kind, type: VIEWABLE[ext], bytes }
+    if (looksLikeText(bytes.subarray(0, 64 * 1024))) return { kind: 'text', text: decodeText(bytes.subarray(0, 2 * 1024 * 1024)), cut: bytes.length > 2 * 1024 * 1024 }
+    return { kind: null, risky }
+  })
+  ipcMain.handle('view:saveEntry', async (_e, src) => {
+    const { bytes } = await viewSource(src)
+    const { canceled, filePath } = await dialog.showSaveDialog(win, { title: 'Save a copy', defaultPath: path.join(app.getPath('downloads'), safeFileName(path.posix.basename(String(src.entry)))) })
+    if (canceled || !filePath) return null
+    await fs.writeFile(filePath, bytes)
+    return path.basename(filePath)
+  })
+  // The subtitles beside a video, by its name.
+  ipcMain.handle('view:subtitles', (_e, src) => {
+    const read = (name, bytes) => parseSubtitles(decodeText(bytes), fileKind(name).ext)
+    const max = 5 * 1024 * 1024
+    if (src?.docId) {
+      const me = drive.describe(String(src.docId))
+      if (!me?.upload) return []
+      // (Uploaded, or brought in as text to edit in commonCode.)
+      const near = new Map()
+      for (const f of drive.list()) {
+        if (f.trashed || (f.folderId || null) !== (me.folderId || null)) continue
+        if (f.upload?.ready && f.upload.size <= max) near.set(f.upload.name, () => read(f.upload.name, drive.uploads.read(f.docId, max)))
+        else if (f.kind === 'code' && drive.getDoc(f.docId)) near.set(f.title, () => parseSubtitles(readSource(drive.getDoc(f.docId).ydoc), fileKind(f.title).ext))
+      }
+      return subtitlesFor(me.upload.name, [...near.keys()]).map(({ name, label }) => ({ label, cues: near.get(name)() }))
+    }
+    const rel = String(src?.rel)
+    const dir = path.posix.dirname(rel) === '.' ? '' : path.posix.dirname(rel)
+    const near = localFolders.list(String(src?.rootId), dir).entries.filter((e) => !e.dir && e.size <= max)
+    return subtitlesFor(path.posix.basename(rel), near.map((e) => e.name)).map(({ name, label }) => ({ label, cues: read(name, localFolders.read(String(src.rootId), near.find((e) => e.name === name).rel, max).bytes) }))
+  })
 
   // On this computer: folders you add, shown as they are (local-docs.js).
   ipcMain.handle('local:roots', () => localFolders.roots())
@@ -716,7 +771,7 @@ function registerIpc () {
   ipcMain.handle('local:restore', (_e, id, rel, versionId) => localFolders.restore(String(id), String(rel), String(versionId)))
   ipcMain.handle('local:mail', (_e, id, rel) => {
     const { mtime, size } = localFolders.stat(String(id), String(rel))
-    return mail.readArchiveBytes(`local-${id}-${rel}`, `${mtime}-${size}`, rel, () => localFolders.read(String(id), String(rel), MAX_ARCHIVE_BYTES).bytes)
+    return mail.readArchiveBytes(`local-${id}-${rel}`, `${mtime}-${size}`, rel, () => localFolders.read(String(id), String(rel), MAX_ARCHIVE_BYTES).bytes, () => localFolders.resolve(String(id), String(rel)).abs)
   })
   ipcMain.handle('local:mailAttachment', async (_e, id, rel, messageId, index) => {
     const a = await mail.attachment(`local-${id}-${rel}`, String(messageId), Number(index))
@@ -778,7 +833,7 @@ function registerIpc () {
     const st = drive.describe(docId)?.upload
     if (!st?.ready) return null
     const { ext } = fileKind(st.name)
-    if (ext === 'eml' || ext === 'mbox' || ext === 'emlx' || ext === 'msg') return { kind: 'mail' } // (read with mail:archive)
+    if (ext === 'eml' || ext === 'mbox' || ext === 'emlx' || ext === 'msg' || ext === 'pst' || ext === 'ost') return { kind: 'mail' } // (read with mail:archive)
     if (viewerKind(ext)) return { kind: 'view', view: viewerKind(ext), name: st.name, codeEditable: ext === 'ipynb' && st.size <= MAX_CODE_BYTES } // (viewers.js)
     if (isPage(st.name)) return { kind: 'page', src: `${PAGE_SCHEME}://${docId}/`, editable: st.size <= MAX_CODE_BYTES }
     const viewer = viewerFor(ext)

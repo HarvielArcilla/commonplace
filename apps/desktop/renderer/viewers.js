@@ -1,13 +1,15 @@
 // Viewers for kinds of file the window reads through the app (its
 // viewers.js): databases and Parquet files as tables, TIFF and HEIC
 // pictures, notebooks (cells and saved outputs; nothing runs), comics,
-// the preview inside Apple's Pages, Numbers and Keynote files, and fonts.
+// the preview inside Apple's Pages, Numbers and Keynote files, fonts, 3D
+// models (model-view.js), maps (map-view.js), and what's in an archive.
 // source: { docId } for an upload, { rootId, rel } for a file on this
 // computer. Read-only.
 
 import { marked } from 'marked'
-import { el, cleanError } from './ui.js'
-import { cp } from './state.js'
+import { el, svg, toast, cleanError } from './ui.js'
+import { icons } from './icons.js'
+import { cp, formatBytes } from './state.js'
 import { createCodeViewer } from '@commonplace/code/editor'
 
 const failed = (box, err) => box.replaceChildren(el('div', { class: 'empty' }, el('h2', {}, 'This file couldn’t be shown'), el('p', {}, cleanError(err))))
@@ -15,7 +17,7 @@ const failed = (box, err) => box.replaceChildren(el('div', { class: 'empty' }, e
 // Fills box with the viewer for `view`; returns { destroy }.
 export function mountViewer (box, view, source, name) {
   box.replaceChildren(el('p', { class: 'file-note view-wait' }, 'Opening…'))
-  const go = { table: tables, picture, notebook, comic, apple, font }[view]
+  const go = { table: tables, picture, notebook, comic, apple, font, archive, model: async (...a) => (await import('./model-view.js')).model(...a), map: async (...a) => (await import('./map-view.js')).map(...a) }[view]
   if (!go) { failed(box, new Error('There’s no viewer for this kind of file.')); return { destroy () {} } }
   const done = []
   Promise.resolve(go(box, source, name, done)).catch((err) => failed(box, err))
@@ -47,7 +49,96 @@ async function tables (box, source) {
 
 async function picture (box, source, name) {
   const p = await cp.viewPicture(source)
-  box.replaceChildren(el('div', { class: 'file-stage-media' }, el('img', { src: p.src, alt: name || '' })))
+  const img = el('img', { src: p.src, alt: name || '' })
+  box.replaceChildren(el('div', { class: 'file-stage-media' }, p.turn > 1 ? await turned(img, p.turn) : img, p.raw ? el('p', { class: 'file-note' }, `Camera RAW, ${p.width.toLocaleString()} × ${p.height.toLocaleString()}: the picture your camera made. To develop the RAW itself, open it in a photo app.`) : null))
+}
+
+// A picture turned the way up its EXIF orientation (2-8) says.
+async function turned (img, turn) {
+  await img.decode()
+  const { naturalWidth: w, naturalHeight: h } = img
+  const side = turn >= 5
+  const c = el('canvas', { class: 'turned', width: side ? h : w, height: side ? w : h, role: 'img', 'aria-label': img.alt })
+  const g = c.getContext('2d')
+  g.transform(...{ 2: [-1, 0, 0, 1, w, 0], 3: [-1, 0, 0, -1, w, h], 4: [1, 0, 0, -1, 0, h], 5: [0, 1, 1, 0, 0, 0], 6: [0, 1, -1, 0, h, 0], 7: [0, -1, -1, 0, h, w], 8: [0, -1, 1, 0, 0, w] }[turn])
+  g.drawImage(img, 0, 0)
+  return c
+}
+
+// ---- archives -------------------------------------------------------------------
+
+// A .zip or .tar, browsed like a folder; a file in it shows here, and can
+// be saved on its own.
+async function archive (box, source, name, done) {
+  const files = await cp.viewArchive(source)
+  let dir = ''
+  let inner = null
+  const close = () => { inner?.destroy(); inner = null }
+  done.push(close)
+  const crumb = (label, to) => (to == null ? el('span', { class: 'zip-here' }, label) : el('button', { type: 'button', class: 'zip-up', onclick: () => list(to) }, label))
+  const path = (last) => {
+    const parts = dir ? dir.split('/') : []
+    const out = [crumb(name, parts.length || last ? '' : null)]
+    parts.forEach((p, i) => out.push(el('span', { class: 'zip-sep', 'aria-hidden': 'true' }, '/'), crumb(p, i < parts.length - 1 || last ? parts.slice(0, i + 1).join('/') : null)))
+    if (last) out.push(el('span', { class: 'zip-sep', 'aria-hidden': 'true' }, '/'), crumb(last))
+    return el('nav', { class: 'zip-path', 'aria-label': 'Where you are in this archive' }, ...out)
+  }
+  const list = (to) => {
+    close()
+    dir = to
+    const at = dir ? `${dir}/` : ''
+    const folders = new Map()
+    const here = []
+    for (const f of files) {
+      if (!f.path.startsWith(at)) continue
+      const rest = f.path.slice(at.length)
+      const cut = rest.indexOf('/')
+      if (cut < 0) here.push({ ...f, name: rest })
+      else folders.set(rest.slice(0, cut), (folders.get(rest.slice(0, cut)) || 0) + 1)
+    }
+    const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true })
+    const row = (label, side, icon, onclick) => el('li', {}, el('button', { type: 'button', class: 'zip-row', onclick }, icon, el('span', { class: 'zip-name' }, label), el('span', { class: 'zip-side' }, side)))
+    box.replaceChildren(el('div', { class: 'zip' }, path(), el('ul', { class: 'zip-list' },
+      ...[...folders.keys()].sort(byName).map((n) => row(n, `${folders.get(n).toLocaleString()} file${folders.get(n) === 1 ? '' : 's'}`, svg(icons.folder), () => list(at + n))),
+      ...here.sort((a, b) => byName(a.name, b.name)).map((f) => row(f.name, f.size == null ? '' : formatBytes(f.size), svg(icons.file), () => open(f)))),
+    files.length ? null : el('p', { class: 'file-note' }, 'This archive is empty.')))
+  }
+  const open = async (f) => {
+    close()
+    const src = { ...source, entry: f.path }
+    const stage = el('div', { class: 'zip-stage' }, el('p', { class: 'file-note view-wait' }, 'Opening…'))
+    const save = el('button', { type: 'button', class: 'btn btn-quiet', onclick: async () => { try { const n = await cp.saveEntry(src); if (n) toast(`Saved ${n}.`) } catch (err) { toast(cleanError(err)) } } }, 'Save a copy…')
+    box.replaceChildren(el('div', { class: 'zip' }, el('div', { class: 'zip-bar' }, path(f.name), save), stage))
+    try {
+      const p = await cp.viewEntry(src)
+      if (!stage.isConnected) return
+      if (p.kind === 'view') inner = mountViewer(stage, p.view, src, f.name)
+      else if (p.kind === 'image' || p.kind === 'pdf') {
+        const url = URL.createObjectURL(new Blob([p.bytes], { type: p.type }))
+        const holder = el('div', { class: p.kind === 'pdf' ? 'file-stage-pdf' : 'file-stage-media' }, p.kind === 'image' ? el('img', { src: url, alt: f.name }) : null)
+        stage.replaceChildren(holder)
+        const pdf = p.kind === 'pdf' ? (await import('./pdf-view.js')).mountPdf({ parent: holder, src: url, onError: () => failed(stage, new Error('This PDF couldn’t be shown.')) }) : null
+        inner = { destroy () { pdf?.destroy?.(); URL.revokeObjectURL(url) } }
+      } else if (p.kind === 'text') {
+        const holder = el('div', { class: 'file-text' })
+        stage.replaceChildren(holder, p.cut ? el('p', { class: 'file-note' }, 'Showing the first 2 MB.') : '')
+        inner = createCodeViewer({ parent: holder, text: p.text, fileName: f.name })
+      } else stage.replaceChildren(el('div', { class: 'empty' }, el('h2', {}, p.risky ? 'This file can run programs' : 'This can’t be shown from inside an archive'), el('p', {}, p.risky ? 'Save a copy only if you trust where the archive came from.' : 'Save a copy, then open that.')))
+    } catch (err) { failed(stage, err) }
+  }
+  list('')
+}
+
+// ---- subtitles ------------------------------------------------------------------
+
+// Puts the subtitles saved beside a video ("film.srt", "film.en.srt") on it.
+export async function addSubtitles (video, source) {
+  const found = await cp.viewSubtitles(source).catch(() => [])
+  found.filter((s) => s.cues.length).forEach((s, i) => {
+    const track = video.addTextTrack('subtitles', s.label)
+    for (const c of s.cues) track.addCue(new VTTCue(c.start, c.end, c.text))
+    track.mode = i ? 'disabled' : 'showing'
+  })
 }
 
 // ---- notebooks --------------------------------------------------------------------

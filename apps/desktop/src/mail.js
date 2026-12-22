@@ -10,6 +10,7 @@ import { tryAccount, syncMailbox, explain, client, secureFor } from '@commonplac
 import { readAccount, setAccount, messagesMap } from '@commonplace/mail/model'
 import { canEdit } from '@commonplace/core'
 import { createRequire } from 'node:module'
+import { PSTFile } from 'pst-extractor'
 
 const MsgReader = createRequire(import.meta.url)('@kenjiuno/msgreader').default
 
@@ -41,6 +42,70 @@ function fromMsg (bytes) {
       cut: String(m.body || '').length > MAX_TEXT
     }
   }
+}
+
+// An Outlook data file (.pst, .ost): every message in it, newest first, as
+// what parse.js makes of other mail, and the file kept open for attachments.
+// from: a path (read as needed, however big it is) or the bytes.
+const MAX_PST_MESSAGES = 10000
+const outlookName = (a) => a.longFilename || a.filename || 'attachment'
+function fromPst (from) {
+  let pst
+  try { pst = new PSTFile(from) } catch { throw new Error('This Outlook file couldn’t be read. It may be damaged, or protected with a password.') }
+  const list = []
+  const messages = []
+  const who = (name, address) => ({ name: name || '', address: /@/.test(address || '') ? address.toLowerCase() : '' })
+  const several = (names) => String(names || '').split(';').map((n) => n.trim()).filter(Boolean).map((n) => who(n, n))
+  const read = (m, folder) => {
+    const text = String(m.body || '').slice(0, MAX_TEXT)
+    const files = []
+    for (let i = 0; i < Math.min(m.numberOfAttachments, 200); i++) { try { const a = m.getAttachment(i); files.push({ name: outlookName(a), type: a.mimeTag || '', size: a.filesize || a.size || 0 }) } catch { files.push({ name: 'attachment', type: '', size: 0 }) } }
+    const id = String(messages.push(m) - 1)
+    const when = m.messageDeliveryTime || m.clientSubmitTime
+    list.push({
+      id,
+      folder,
+      messageId: m.internetMessageId || '',
+      inReplyTo: m.inReplyToId || '',
+      references: [],
+      subject: m.subject || '',
+      from: [who(m.senderName, m.senderEmailAddress)].filter((x) => x.name || x.address),
+      to: several(m.displayTo),
+      cc: several(m.displayCC),
+      date: when ? when.getTime() : null,
+      text,
+      html: quietHtml(m.bodyHTML || '').slice(0, MAX_HTML),
+      snippet: text.replace(/\s+/g, ' ').trim().slice(0, 160),
+      attachments: files,
+      cut: String(m.body || '').length > MAX_TEXT
+    })
+  }
+  // (One unreadable message or folder doesn't take the rest with it.)
+  const walk = (folder, depth) => {
+    if (depth > 30) return
+    try {
+      if (folder.contentCount > 0) {
+        for (let m = folder.getNextChild(); m && list.length < MAX_PST_MESSAGES; m = folder.getNextChild()) {
+          try { if (/^(IPM\.Note|REPORT)/i.test(m.messageClass || '')) read(m, folder.displayName) } catch {}
+        }
+      }
+    } catch {}
+    try { if (folder.hasSubfolders) for (const f of folder.getSubFolders()) walk(f, depth + 1) } catch {}
+  }
+  walk(pst.getRootFolder(), 0)
+  list.sort((a, b) => (b.date || 0) - (a.date || 0))
+  const attachment = (id, index) => {
+    const a = messages[Number(id)]?.getAttachment(index)
+    const stream = a?.fileInputStream
+    if (!stream) return null
+    const size = Math.min(a.filesize || 0, MAX_ARCHIVE_BYTES)
+    const content = Buffer.alloc(size)
+    const block = Buffer.alloc(8176)
+    let at = 0
+    while (at < size) { const n = stream.read(block); if (n <= 0) break; block.copy(content, at, 0, Math.min(n, size - at)); at += n }
+    return { name: outlookName(a), type: a.mimeTag || '', content: content.subarray(0, Math.min(at, size)) }
+  }
+  return { list, attachment, close: () => { try { pst.close() } catch {} } }
 }
 
 const EVERY = 5 * 60e3 // how often connected mailboxes are checked
@@ -148,14 +213,20 @@ export class Mail {
 
   // An archive's messages from its bytes (an upload, or a file on this
   // computer), kept while it's the one being read.
-  async readArchiveBytes (key, version, name, bytesOf) {
+  async readArchiveBytes (key, version, name, bytesOf, pathOf = null) {
     const cached = this.archives.get(key)
     if (cached?.version === version) return cached.list
+    if (/\.(pst|ost)$/i.test(name)) {
+      const pst = fromPst(pathOf ? pathOf() : bytesOf())
+      this._forgetArchives()
+      this.archives.set(key, { version, raw: [], pst, list: pst.list })
+      return pst.list
+    }
     const bytes = bytesOf()
     if (/\.msg$/i.test(name)) {
       const { reader, message } = fromMsg(bytes)
       const list = [{ ...message, id: '0' }]
-      this.archives.clear()
+      this._forgetArchives()
       this.archives.set(key, { version, raw: [], msg: reader, list })
       return list
     }
@@ -165,14 +236,21 @@ export class Mail {
       try { list.push({ ...(await parseMessage(raw[i])), id: String(i) }) } catch {}
     }
     list.sort((a, b) => (b.date || 0) - (a.date || 0))
-    this.archives.clear() // (one at a time: they can be big)
+    this._forgetArchives()
     this.archives.set(key, { version, raw, list })
     return list
+  }
+
+  // (One archive at a time: they can be big.)
+  _forgetArchives () {
+    for (const a of this.archives.values()) a.pst?.close()
+    this.archives.clear()
   }
 
   // An attachment's bytes: from an archive here, or fetched again from the
   // account (only this computer, which has the sign-in, can).
   async attachment (docId, messageId, index) {
+    if (this.archives.get(docId)?.pst) return this.archives.get(docId).pst.attachment(messageId, index)
     const msg = this.archives.get(docId)?.msg
     if (msg) {
       const att = (msg.getFileData().attachments || []).filter((a) => !a.attachmentHidden)[index]
@@ -186,7 +264,7 @@ export class Mail {
     const file = this.drive.describe(docId)
     if (file?.upload) {
       await this.readArchive(docId)
-      if (this.archives.get(docId)?.msg) return this.attachment(docId, messageId, index)
+      if (this.archives.get(docId)?.msg || this.archives.get(docId)?.pst) return this.attachment(docId, messageId, index)
       const raw = this.archives.get(docId)?.raw[Number(messageId)]
       return raw ? attachmentOf(raw, index) : null
     }
