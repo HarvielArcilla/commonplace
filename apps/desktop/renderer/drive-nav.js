@@ -132,7 +132,7 @@ export function renderNav () {
 
   if (shown('local')) {
     sections.push(section('local', 'On this computer',
-      ...localRoots().map((r) => item({
+      ...localRoots().filter((r) => !r.visiting).map((r) => item({
         key: `local:${r.id}`,
         label: r.name,
         icon: svg(icons.computer || icons.folder),

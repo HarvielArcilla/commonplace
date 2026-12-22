@@ -36,14 +36,31 @@ export class LocalFolders {
     this.historyDir = path.join(dataDir, 'local-history')
     this.trashItem = trash
     this.seq = 0
+    this.visits = [] // folders of files opened from outside, until the app closes
     this.autosaved = new Map() // path -> when it was last saved as someone typed
     try { this.state = JSON.parse(fs.readFileSync(this.file, 'utf8')) } catch { this.state = { roots: [] } }
   }
 
   _save () { fs.writeFileSync(this.file, JSON.stringify(this.state, null, 2)) }
 
+  // (visiting: not one that was added, only where an opened file is.)
   roots () {
-    return this.state.roots.map((r) => ({ ...r, missing: !fs.existsSync(r.path) }))
+    return [...this.state.roots, ...this.visits.filter((v) => !this.state.roots.some((r) => r.id === v.id))].map((r) => ({ ...r, missing: !fs.existsSync(r.path) }))
+  }
+
+  // Where a file opened from Finder, Explorer or a terminal is: { rootId,
+  // rel }, in the nearest folder that was added, else in its own.
+  place (file) {
+    const abs = path.resolve(String(file))
+    if (!fs.statSync(abs).isFile()) throw new Error('That isn’t a file.')
+    if (inside(abs, this.dataDir)) throw new Error('That’s one of commonplace’s own files.')
+    let root = this.state.roots.filter((r) => inside(abs, r.path)).sort((a, b) => b.path.length - a.path.length)[0]
+    if (!root) {
+      const dir = path.dirname(abs)
+      root = { id: idOf(dir), path: dir, name: path.basename(dir) || dir, visiting: true }
+      if (!this.visits.some((v) => v.id === root.id)) this.visits.push(root)
+    }
+    return { rootId: root.id, rel: path.relative(root.path, abs).split(path.sep).join('/') }
   }
 
   // Adds a folder. Not commonplace's own, not a whole disk.
@@ -70,7 +87,7 @@ export class LocalFolders {
   // The real path of rel inside the folder id, or an error. Links are
   // followed and must stay inside too.
   resolve (id, rel = '') {
-    const root = this.state.roots.find((r) => r.id === id)
+    const root = this.state.roots.find((r) => r.id === id) || this.visits.find((r) => r.id === id)
     if (!root) throw new Error('That folder isn’t one you added.')
     const parts = String(rel || '').split(/[\\/]+/).filter(Boolean)
     if (parts.some((p) => p === '..' || p === '.')) throw new Error('That isn’t in this folder.')

@@ -113,6 +113,8 @@ contextBridge.exposeInMainWorld('commonplace', {
   localAdd: (dir, name) => ipcRenderer.invoke('local:add', dir, name),
   localRemove: (id) => ipcRenderer.invoke('local:remove', id),
   localList: (id, rel) => ipcRenderer.invoke('local:list', id, rel),
+  localReady: () => ipcRenderer.invoke('local:ready'),
+  onLocalOpened: listen('local:opened'),
   localDescribe: (id, rel, asCode) => ipcRenderer.invoke('local:describe', id, rel, asCode),
   localOpen: (id, rel, asCode) => ipcRenderer.invoke('local:open', id, rel, asCode),
   localNewFolder: (id, rel, name) => ipcRenderer.invoke('local:newFolder', id, rel, name),

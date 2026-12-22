@@ -113,6 +113,29 @@ function findInvite (argv) {
   return argv.find((a) => typeof a === 'string' && a.startsWith('commonplace://')) || null
 }
 
+// A file to open, from Finder, Explorer or a terminal: "Open with
+// commonplace". The window asks for the first once it's ready.
+let toOpen = null
+let windowReady = false
+function openFromOutside (file) {
+  if (!localFolders || !windowReady) { toOpen = file; return }
+  try {
+    const at = localFolders.place(file)
+    send('local:roots', localFolders.roots())
+    send('local:opened', at)
+  } catch (err) { send('notice', `${path.basename(file)} couldn’t be opened. ${err.code === 'ENOENT' ? 'It isn’t there any more.' : err.message}`) }
+  if (win?.isMinimized()) win.restore()
+  win?.focus()
+}
+function findFile (argv, cwd = process.cwd()) {
+  for (const a of argv.slice(process.defaultApp ? 2 : 1)) {
+    if (a.startsWith('-') || a.startsWith('commonplace://')) continue
+    const file = path.resolve(cwd, a)
+    try { if (fsSync.statSync(file).isFile()) return file } catch {}
+  }
+  return null
+}
+
 function deliverInvite (url) {
   if (!url) return
   if (win && !win.webContents.isLoading()) {
@@ -131,8 +154,14 @@ if (process.defaultApp) {
   app.setAsDefaultProtocolClient('commonplace')
 }
 app.on('open-url', (event, url) => { event.preventDefault(); deliverInvite(url) }) // macOS
-app.on('second-instance', (_e, argv) => deliverInvite(findInvite(argv))) // Windows
+app.on('open-file', (event, file) => { event.preventDefault(); openFromOutside(file) }) // macOS
+app.on('second-instance', (_e, argv, cwd) => { // Windows and Linux
+  deliverInvite(findInvite(argv))
+  const file = findFile(argv, cwd)
+  if (file) openFromOutside(file)
+})
 pendingInvite = findInvite(process.argv)
+toOpen = findFile(process.argv)
 
 // Settings that belong to this computer's app rather than to a Drive.
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json')
@@ -235,7 +264,7 @@ function createWindow () {
     done(source ? { video: source } : {})
   })
   win.webContents.on('context-menu', (_e, p) => editMenu(p))
-  win.on('closed', () => { win = null; openDocs.clear() })
+  win.on('closed', () => { win = null; windowReady = false; openDocs.clear() })
 }
 
 // Full screen on another display when there is one, otherwise a window
@@ -807,8 +836,9 @@ function registerIpc () {
 
   // On this computer: folders you add, shown as they are (local-docs.js).
   ipcMain.handle('local:roots', () => localFolders.roots())
+  ipcMain.handle('local:ready', () => { windowReady = true; if (toOpen) openFromOutside(toOpen); toOpen = null })
   ipcMain.handle('local:suggest', () => {
-    const have = new Set(localFolders.roots().map((r) => r.path))
+    const have = new Set(localFolders.roots().filter((r) => !r.visiting).map((r) => r.path))
     return ['desktop', 'documents', 'downloads'].map((k) => { try { return { name: { desktop: 'Desktop', documents: 'Documents', downloads: 'Downloads' }[k], path: app.getPath(k) } } catch { return null } })
       .filter((x) => x && fsSync.existsSync(x.path) && !have.has(x.path))
   })

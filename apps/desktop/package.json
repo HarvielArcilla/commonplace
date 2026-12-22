@@ -140,7 +140,99 @@
       ],
       "category": "public.app-category.productivity",
       "identity": "-",
-      "artifactName": "commonplace-mac-${arch}.${ext}"
+      "artifactName": "commonplace-mac-${arch}.${ext}",
+      "fileAssociations": [
+        {
+          "name": "Document",
+          "ext": ["docx", "docm", "dotx", "doc", "odt", "ott", "rtf", "md", "markdown"],
+          "role": "Editor",
+          "rank": "Alternate"
+        },
+        {
+          "name": "Spreadsheet",
+          "ext": ["xlsx", "xlsm", "xltx", "xls", "ods", "ots", "csv", "tsv"],
+          "role": "Editor",
+          "rank": "Alternate"
+        },
+        {
+          "name": "Presentation",
+          "ext": ["pptx", "pptm", "potx", "ppsx", "ppt", "odp", "otp"],
+          "role": "Editor",
+          "rank": "Alternate"
+        },
+        {
+          "name": "PDF",
+          "ext": ["pdf"],
+          "role": "Editor",
+          "rank": "Alternate"
+        },
+        {
+          "name": "Calendar",
+          "ext": ["ics"],
+          "role": "Editor",
+          "rank": "Alternate"
+        },
+        {
+          "name": "Contacts",
+          "ext": ["vcf"],
+          "role": "Editor",
+          "rank": "Alternate"
+        },
+        {
+          "name": "Notebook",
+          "ext": ["ipynb", "rmd", "qmd"],
+          "role": "Editor",
+          "rank": "Alternate"
+        },
+        {
+          "name": "Diagram",
+          "ext": ["drawio", "dio", "excalidraw"],
+          "role": "Editor",
+          "rank": "Alternate"
+        },
+        {
+          "name": "Book",
+          "ext": ["epub", "mobi", "azw3", "fb2", "cbz"],
+          "role": "Editor",
+          "rank": "Alternate"
+        },
+        {
+          "name": "Picture",
+          "ext": ["jpg", "jpeg", "png", "webp", "gif", "heic", "tif", "tiff", "psd", "dng", "cr2", "cr3", "nef", "arw", "raf", "orf", "rw2"],
+          "role": "Editor",
+          "rank": "Alternate"
+        },
+        {
+          "name": "Mail",
+          "ext": ["eml", "emlx", "mbox", "msg"],
+          "role": "Editor",
+          "rank": "Alternate"
+        },
+        {
+          "name": "Data",
+          "ext": ["parquet", "arrow", "feather", "avro", "jsonl", "sqlite", "sqlite3", "sav", "dta", "sas7bdat", "rds", "h5", "npy", "npz"],
+          "role": "Editor",
+          "rank": "Alternate"
+        },
+        {
+          "name": "Model",
+          "ext": ["stl", "obj", "ply", "3mf", "glb", "gltf", "step", "stp", "iges", "igs", "dxf"],
+          "role": "Editor",
+          "rank": "Alternate"
+        },
+        {
+          "name": "Map",
+          "ext": ["gpx", "kml", "kmz", "geojson"],
+          "role": "Editor",
+          "rank": "Alternate"
+        },
+        {
+          "name": "Text",
+          "ext": ["txt", "log", "json", "yaml", "yml", "toml", "xml", "tex", "bib", "r", "jl", "sql", "css", "ts", "tsx", "jsx", "go", "rs", "java", "c", "h", "cpp", "hpp", "cs", "swift", "kt", "lua"],
+          "role": "Editor",
+          "rank": "Alternate"
+        }
+      ]
     },
     "win": {
       "target": [
@@ -157,7 +249,8 @@
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
-      "artifactName": "commonplace-windows-setup.${ext}"
+      "artifactName": "commonplace-windows-setup.${ext}",
+      "include": "build/installer.nsh"
     },
     "linux": {
       "target": [

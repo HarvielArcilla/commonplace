@@ -24,6 +24,8 @@ let shown = null // what the viewer shows: { destroy }
 export function initLocal (h) {
   hooks = h
   cp.onLocalRoots?.((list) => { roots = list; hooks.render() })
+  // "Open with commonplace": in its folder, so going back shows what's beside it.
+  cp.onLocalOpened(({ rootId, rel }) => { goLocal(rootId, parentOf(rel)); openLocal(rootId, rel) })
   cp.onLocalProblem?.((_docId, msg) => toast(`Couldn’t save: ${msg}`, null, { timeout: 8000 }))
   // Changed by another app (an AI, an editor) while open: it's in already;
   // what it said before is kept, to put back.
@@ -177,7 +179,7 @@ function folderMenu (anchor, rel) {
     { sep: true },
     { label: 'Show in its folder', onSelect: () => cp.localReveal(rootId, rel) },
     rel ? null : { label: 'Share this folder…', icon: icons.sharedFolder, hint: 'Its files stay here, and sync with the people you invite', onSelect: () => shareRoot(root) },
-    rel ? null : { label: 'Remove from the sidebar', onSelect: () => removeRoot(root) }
+    rel ? null : root.visiting ? { label: 'Keep in the sidebar', onSelect: () => pick(root.path) } : { label: 'Remove from the sidebar', onSelect: () => removeRoot(root) }
   ].filter(Boolean), { label: 'Folder' })
 }
 

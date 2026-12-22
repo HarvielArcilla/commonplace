@@ -298,4 +298,5 @@ setInterval(() => { if (state.open) renderDocMargin(); else renderDrive() }, 300
   ;[state.me, state.files, state.folders, state.apps] = await Promise.all([cp.me(), cp.listFiles(), cp.listFolders(), cp.listApps()])
   renderDrive()
   if (!state.me.hasChosenName) openProfileDialog()
+  cp.localReady() // (a file it was opened with, if any)
 })()
