@@ -1,0 +1,217 @@
+// A document as units: paragraph after paragraph, picture, table. A Word or
+// OpenDocument file is read as these (docx/read.js, odt/read.js); so is a
+// document in Yjs, each with the id of the Yjs item that made it, so a
+// paragraph is known to be the same one after it's edited.
+
+import * as Y from 'yjs'
+import { fromAttributes, markKey, sameMarks, toMarks } from './marks.js'
+
+const idOf = (el) => (el?._item ? `${el._item.id.client}:${el._item.id.clock}` : null)
+const num = (v) => Number(v) || 0
+
+export function flatten (frag) {
+  const out = []
+  blocks(frag.toArray(), out, { quote: false, list: null })
+  return out
+}
+
+function blocks (els, out, at) {
+  for (const el of els) if (el instanceof Y.XmlElement) block(el, out, at)
+}
+
+function block (el, out, at) {
+  const a = el.getAttributes()
+  const base = { id: idOf(el), quote: at.quote, list: at.list, align: null, indent: 0, first: 0, tokens: [] }
+  switch (el.nodeName) {
+    case 'paragraph':
+    case 'heading':
+      out.push({ ...base, k: el.nodeName === 'heading' ? `h${Math.min(3, num(a.level) || 1)}` : 'p', align: a.textAlign && a.textAlign !== 'left' ? a.textAlign : null, indent: num(a.indent), first: num(a.firstLine), tokens: inline(el) })
+      return
+    case 'blockquote': blocks(el.toArray(), out, { ...at, quote: true }); return
+    case 'bulletList':
+    case 'orderedList': {
+      const list = { kind: el.nodeName === 'bulletList' ? 'bullet' : 'number', key: idOf(el), depth: at.list ? at.list.depth + 1 : 0, up: at.list?.key || null, start: num(a.start) || 1 }
+      for (const item of el.toArray()) {
+        if (!(item instanceof Y.XmlElement)) continue
+        item.toArray().forEach((c, i) => block(c, out, { ...at, list: { ...list, item: i === 0 } }))
+      }
+      return
+    }
+    case 'codeBlock': {
+      const text = inline(el)
+      let line = []
+      const lines = [line]
+      for (const t of text) if (t.key === '\n') lines.push(line = []); else line.push({ ...t, m: {} })
+      lines.forEach((tokens, i) => out.push({ ...base, id: `${base.id}/${i}`, k: 'code', tokens }))
+      return
+    }
+    case 'image': out.push({ ...base, k: 'image', image: { src: a.src || '', alt: a.alt || '', width: num(a.width) || null, height: num(a.height) || null } }); return
+    case 'blockMath': out.push({ ...base, k: 'math', latex: a.latex || '' }); return
+    case 'horizontalRule': out.push({ ...base, k: 'hr' }); return
+    case 'pageBreak': out.push({ ...base, k: 'break' }); return
+    case 'tableOfContents': out.push({ ...base, k: 'toc' }); return
+    case 'keptBlock': out.push({ ...base, k: 'kept', attrs: a }); return
+    case 'table':
+      out.push({
+        ...base,
+        k: 'table',
+        rows: el.toArray().filter((r) => r instanceof Y.XmlElement).map((r) => {
+          const cells = r.toArray().filter((c) => c instanceof Y.XmlElement)
+          return { id: idOf(r), header: cells.length > 0 && cells.every((c) => c.nodeName === 'tableHeader'), cells: cells.map((c) => ({ id: idOf(c), colspan: num(c.getAttribute('colspan')) || 1, rowspan: num(c.getAttribute('rowspan')) || 1, units: flatten(c) })) }
+        })
+      })
+      return
+    default: blocks(el.toArray(), out, at)
+  }
+}
+
+function inline (el) {
+  const out = []
+  for (const n of el.toArray()) {
+    if (n instanceof Y.XmlText) {
+      for (const d of n.toDelta()) {
+        if (typeof d.insert !== 'string') continue
+        const m = fromAttributes(d.attributes)
+        for (const ch of d.insert.replace(/\u200b/g, '')) out.push({ key: ch, m })
+      }
+    } else if (n instanceof Y.XmlElement) {
+      const a = n.getAttributes()
+      const key = { hardBreak: '\n', kept: `§${a.ref}`, footnote: `fn:${a.text || ''}`, inlineMath: `$${a.latex || ''}`, chip: `@${a.label || ''}` }[n.nodeName]
+      if (key) out.push({ key, m: {}, ...(key === '\n' ? {} : { atom: { type: n.nodeName, attrs: a } }) })
+    }
+  }
+  return out
+}
+
+// All that's said in a unit, to tell whether it changed.
+export function keyOf (u) {
+  if (u.said) return u.said
+  const words = []
+  let last = null
+  for (const t of u.tokens) {
+    if (last && !t.atom && sameMarks(last, t.m)) words[words.length - 1] += t.key
+    else words.push(`${markKey(t.m)}\u0001${t.key}`)
+    last = t.atom ? null : t.m
+  }
+  return (u.said = JSON.stringify([u.k, u.fresh, u.align, u.indent, u.first, u.quote, u.list && [u.list.kind, u.list.depth, u.list.item], u.image, u.latex, u.attrs?.ref, words, u.rows?.map((r) => [r.header, r.cells.map((c) => [c.colspan, c.rowspan, c.units.map(keyOf)])])]))
+}
+
+export const seen = (t) => t.key !== undefined
+export const isPara = (u) => /^(p|h\d|code)$/.test(u.k)
+export const blank = () => ({ k: 'p', align: null, indent: 0, first: 0, quote: false, list: null, tokens: [], filler: true })
+// The empty last line the editor always has, which isn't the file's.
+export const blankEnd = (u, real) => u.k === 'p' && !u.tokens.length && !u.list && !u.quote && (!real.length || real.at(-1).k !== 'p' || Boolean(real.at(-1).list) || real.at(-1).quote)
+
+// The file's units with the ones the document was opened as: the same, in
+// the same order (and at most an empty line at the end, for the editor).
+export function pair (src, was) {
+  const real = was.length === src.length + 1 && was.at(-1).k === 'p' && !was.at(-1).tokens.length ? was.slice(0, -1) : was
+  if (real.length !== src.length || real.some((u, i) => u.k !== src[i].k)) throw new Error('This file isn’t what it was when it was opened, so it can’t be saved into.')
+  real.forEach((u, i) => {
+    const f = src[i]
+    if (f.filler) return
+    u.file = f
+    if (u.k !== 'table') return
+    if (u.rows.length !== f.rows.length) throw new Error('A table in this file couldn’t be matched, so it can’t be saved into.')
+    u.rows.forEach((r, j) => {
+      r.file = f.rows[j]
+      if (r.cells.length !== r.file.cells.length) throw new Error('A table in this file couldn’t be matched, so it can’t be saved into.')
+      r.cells.forEach((c, n) => { c.file = r.file.cells[n]; if (!c.file.filler) pair(c.file.units, c.units) })
+    })
+  })
+}
+
+// Where each cell of a table is, with merged ones in every place they cover.
+export function layout (u) {
+  const grid = u.rows.map(() => [])
+  u.rows.forEach((r, i) => {
+    let c = 0
+    for (const cell of r.cells) {
+      while (grid[i][c]) c++
+      for (let y = i; y < Math.min(u.rows.length, i + cell.rowspan); y++) for (let x = c; x < c + cell.colspan; x++) grid[y][x] = { cell, row: i, col: c }
+      c += cell.colspan
+    }
+  })
+  return { grid, width: Math.max(1, ...grid.map((r) => r.length)) }
+}
+
+// ---- units as the editor's nodes -------------------------------------------------------
+
+function inlineNodes (tokens) {
+  const out = []
+  let run = null
+  for (const t of tokens) {
+    if (t.key === undefined) continue
+    const marks = toMarks(t.m || {})
+    if (t.atom || t.key === '\n') { run = null; const { type, attrs } = t.atom || { type: 'hardBreak' }; out.push({ type, ...(attrs ? { attrs } : {}), ...(marks.length && t.atom?.type === 'kept' ? { marks } : {}) }); continue }
+    const key = markKey(t.m || {})
+    if (run && run.key === key) { run.node.text += t.key; continue }
+    run = { key, node: { type: 'text', text: t.key, ...(marks.length ? { marks } : {}) } }
+    out.push(run.node)
+  }
+  return out
+}
+
+const line = (u) => {
+  const attrs = { textAlign: u.align, indent: u.indent, firstLine: u.first }
+  const content = inlineNodes(u.tokens)
+  return u.k[0] === 'h' && u.k !== 'hr' ? { type: 'heading', attrs: { level: Number(u.k[1]), ...attrs }, content } : { type: 'paragraph', attrs, content }
+}
+
+// (Anything but a list or lines of code.)
+function nodeOf (u) {
+  return u.k === 'image' ? { type: 'image', attrs: u.image }
+    : u.k === 'math' ? { type: 'blockMath', attrs: { latex: u.latex } }
+    : u.k === 'hr' ? { type: 'horizontalRule' }
+    : u.k === 'break' ? { type: 'pageBreak' }
+    : u.k === 'kept' ? { type: 'keptBlock', attrs: u.attrs }
+    : u.k === 'table' ? tableNode(u)
+    : line(u)
+}
+
+export function toNodes (units) {
+  const out = []
+  let lists = [] // the lists still open: [{ ilvl, num, kind, node }]
+  let counts = new Map() // `num:level` -> how far it's counted
+  let quote = null
+  let code = null
+  for (const u of units) {
+    if (!u.list) lists = []
+    if (!u.quote) quote = null
+    if (u.k !== 'code') code = null
+    if (u.list) {
+      const { num, ilvl } = u.src
+      while (lists.length && lists.at(-1).ilvl > ilvl) lists.pop()
+      // (More of the item before: another paragraph, a picture.)
+      if (!u.list.item && lists.length) { lists.at(-1).node.content.at(-1).content.push(nodeOf(u)); continue }
+      if (lists.length && lists.at(-1).ilvl === ilvl && (lists.at(-1).num !== num || lists.at(-1).kind !== u.list.kind)) lists.pop()
+      const at = `${num}:${ilvl}`
+      const n = (counts.get(at) ?? u.list.start - 1) + 1
+      counts.set(at, n)
+      for (const k of [...counts.keys()]) if (k.startsWith(`${num}:`) && Number(k.split(':')[1]) > ilvl) counts.delete(k)
+      let top = lists.at(-1)
+      if (!top || top.ilvl < ilvl) {
+        const node = { type: u.list.kind === 'bullet' ? 'bulletList' : 'orderedList', ...(u.list.kind === 'bullet' ? {} : { attrs: { start: n } }), content: [] }
+        if (top) top.node.content.at(-1).content.push(node); else out.push(node)
+        top = { ilvl, num, kind: u.list.kind, node }
+        lists.push(top)
+      }
+      top.node.content.push({ type: 'listItem', content: [line(u)] })
+      continue
+    }
+    if (u.k === 'code') {
+      const text = u.tokens.filter((t) => t.key !== undefined).map((t) => t.key).join('')
+      if (!code) { code = { type: 'codeBlock', content: [{ type: 'text', text }] }; out.push(code); if (!text) code.content = [] } else {
+        const all = `${code.content[0]?.text || ''}\n${text}`
+        code.content = [{ type: 'text', text: all }]
+      }
+      continue
+    }
+    const node = nodeOf(u)
+    if (u.quote) { if (!quote) { quote = { type: 'blockquote', content: [] }; out.push(quote) } quote.content.push(node) } else out.push(node)
+  }
+  counts = null
+  return out
+}
+
+const tableNode = (u) => ({ type: 'table', content: u.rows.map((r) => ({ type: 'tableRow', content: r.cells.map((c) => ({ type: r.header ? 'tableHeader' : 'tableCell', attrs: { colspan: c.colspan, rowspan: c.rowspan }, content: toNodes(c.units) })) })) })

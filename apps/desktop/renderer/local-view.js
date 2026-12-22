@@ -81,9 +81,9 @@ const rootOf = (id) => roots.find((r) => r.id === id)
 const parentOf = (rel) => rel.split('/').slice(0, -1).join('/')
 const nameOf = (rel) => rel.split('/').pop()
 
-const WORD = new Set(['docx', 'docm', 'dotx', 'dotm'])
-const SLIDES = new Set(['pptx', 'pptm', 'potx', 'ppsx', 'ppsm'])
-const SHEETS = new Set(['csv', 'tsv', 'xlsx', 'xlsm', 'xltx', 'xltm'])
+const WORD = new Set(['docx', 'docm', 'dotx', 'dotm', 'odt', 'ott'])
+const SLIDES = new Set(['pptx', 'pptm', 'potx', 'ppsx', 'ppsm', 'odp', 'otp'])
+const SHEETS = new Set(['csv', 'tsv', 'xlsx', 'xlsm', 'xltx', 'xltm', 'ods', 'ots'])
 // What icon a file gets: the app it opens in.
 function markFor (e) {
   if (e.dir) return svg(icons.folder)

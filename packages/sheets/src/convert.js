@@ -3,7 +3,7 @@
 
 import { diffArrays } from 'diff'
 import {
-  addSheet, sheetList, readSheet, setCell, context, insertRows, insertCols, deleteRows, SHEETS, SHEET_DATA, CHARTS, NAMES, TABLES
+  addSheet, sheetList, readSheet, setCell, styleRange, setWidth, context, insertRows, insertCols, deleteRows, SHEETS, SHEET_DATA, CHARTS, NAMES, TABLES
 } from './model.js'
 import { RULES } from './rules.js'
 
@@ -82,6 +82,29 @@ export function clearSheets (ydoc) {
     const map = ydoc.getMap(name)
     for (const k of [...map.keys()]) map.delete(k)
   }
+}
+
+// Writes sheets read from a file into the spreadsheet, in place of what's
+// there: [{ name, cells: [{ r, c, input, style }], widths: [px] }].
+export function fillSheets (ydoc, sheets) {
+  ydoc.transact(() => {
+    clearSheets(ydoc)
+    const made = sheets.map((s) => {
+      const rows = s.cells.reduce((m, x) => Math.max(m, x.r + 20), 100)
+      const cols = s.cells.reduce((m, x) => Math.max(m, x.c + 4), 26)
+      return { s, id: addSheet(ydoc, { name: s.name, rows, cols }) }
+    })
+    if (!made.length) addSheet(ydoc, { name: 'Sheet 1' })
+    // Cells second, so formulas can point at any sheet.
+    for (const { s, id } of made) {
+      const ctx = context(ydoc, id)
+      s.widths.forEach((px, c) => { if (px) setWidth(ydoc, id, c, Math.round(px)) })
+      for (const x of s.cells) {
+        if (x.input !== '') setCell(ydoc, id, x.r, x.c, x.input, ctx)
+        if (x.style) styleRange(ydoc, id, { r0: x.r, c0: x.c, r1: x.r, c1: x.c }, x.style)
+      }
+    }
+  })
 }
 
 // The first sheet's CSV, edited outside commonplace (in an Open folder: by

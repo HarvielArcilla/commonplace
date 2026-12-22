@@ -59,3 +59,19 @@ export function fromAttributes (a = {}) {
 const KEYS = [...PLAIN, 'link', 'font', 'size', 'color', 'highlight']
 export const sameMarks = (a, b) => KEYS.every((k) => (a[k] || null) === (b[k] || null))
 export const markKey = (m) => KEYS.map((k) => (m[k] ? `${k}=${m[k]}` : '')).filter(Boolean).join(';')
+
+// How text in a file looks, as marks: only what differs from its kind of paragraph.
+export function marksOf (r, look, { link, linked, code }) {
+  if (code && !link) return { code: true }
+  const m = {}
+  if (link) m.link = link
+  if (r.bold && !look.bold) m.bold = true
+  if (r.italic && !look.italic) m.italic = true
+  if (r.underline && !linked) m.underline = true
+  for (const k of ['strike', 'superscript', 'subscript']) if (r[k]) m[k] = true
+  if (r.highlight) m.highlight = r.highlight
+  if (r.font && r.font.toLowerCase() !== (look.font || '').toLowerCase()) m.font = r.font
+  if (r.size && r.size !== look.size) m.size = r.size
+  if (r.color && r.color !== look.color && !linked) m.color = r.color
+  return m
+}

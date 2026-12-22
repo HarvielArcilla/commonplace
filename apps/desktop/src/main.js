@@ -23,12 +23,11 @@ import { Drive, sendDrive, receiveDrive, newMoveCode, Backups, readBackupFile, r
 import { docsApps } from '@commonplace/docs'
 import { sheetsApp } from '@commonplace/sheets'
 import { exportXlsx, openXlsx } from '@commonplace/sheets/xlsx'
-import { exportCsv, importCsv } from '@commonplace/sheets/convert'
-import { exportOds, importOds, fillSheets } from '@commonplace/sheets/ods'
+import { exportCsv, fillSheets, importCsv } from '@commonplace/sheets/convert'
+import { exportOds, openOds } from '@commonplace/sheets/ods'
 import { slidesApp } from '@commonplace/slides'
 import { exportPptx, openPptx, MAX_PPTX_BYTES } from '@commonplace/slides/pptx'
-import { exportOdp } from '@commonplace/slides/odp-export'
-import { importOdp } from '@commonplace/slides/odp-import'
+import { exportOdp, openOdp } from '@commonplace/slides/odp'
 import { formsApp } from '@commonplace/forms'
 import { tasksApp } from '@commonplace/tasks'
 import { exportCsv as tasksCsv, exportMarkdown as tasksMarkdown } from '@commonplace/tasks/convert'
@@ -62,7 +61,7 @@ import { Updates } from './updates.js'
 import { installedAs } from './self-update.js'
 import { LocalRelay, cleanQuota, QUOTA_GB } from './local-relay.js'
 import { readPage, readLook, PAGE_SIZES, DEFAULT_PAGE, pageLine } from '@commonplace/docs/page'
-import { exportDocx, openDocx, exportOdt, importOdt, importRtf } from '@commonplace/docs/convert'
+import { exportDocx, openDocx, exportOdt, openOdt, importRtf } from '@commonplace/docs/convert'
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }
@@ -336,8 +335,8 @@ async function importBytes (bytes, name, folderId) {
   }
   if (ext === '.xlsx' || ext === '.ods' || ext === '.csv' || ext === '.tsv') {
     return made('sheet', async (ydoc) => {
-      if (ext === '.xlsx') { const { left } = await openXlsx(ydoc, bytes); const said = leftOut(left); return { content: null, warnings: said ? 1 : 0, warningText: said && `${said} didn’t come over.` } }
-      const { warnings } = ext === '.ods' ? await importOds(ydoc, bytes) : importCsv(ydoc, bytes.toString('utf8'), { name: title.slice(0, 80) })
+      if (ext === '.xlsx' || ext === '.ods') { const { left } = await (ext === '.ods' ? openOds : openXlsx)(ydoc, bytes); const said = leftOut(left); return { content: null, warnings: said ? 1 : 0, warningText: said && `${said} didn’t come over.` } }
+      const { warnings } = importCsv(ydoc, bytes.toString('utf8'), { name: title.slice(0, 80) })
       return { content: null, warnings }
     })
   }
@@ -378,17 +377,10 @@ async function importBytes (bytes, name, folderId) {
       return { content: { type: 'html', value: html }, warnings: 1, warningText: 'An old .doc comes over as its words and tables. For its pictures and styles, save it as .docx first.' }
     })
   }
-  if (ext === '.pptx') {
+  if (ext === '.pptx' || ext === '.odp') {
     return made('slides', async (ydoc) => {
-      const { slides, left } = await openPptx(ydoc, bytes)
+      const { slides, left } = await (ext === '.odp' ? openOdp : openPptx)(ydoc, bytes)
       return { content: null, warnings: left.length, note: `${slides} slide${slides === 1 ? '' : 's'}`, warningText: left.length ? `It also has ${leftOut(left)}, which can’t be edited here.` : '' }
-    })
-  }
-  if (ext === '.odp') {
-    return made('slides', async (ydoc) => {
-      const { slides, warnings } = await importOdp(ydoc, bytes)
-      const lost = warnings ? `${warnings} item${warnings === 1 ? '' : 's'} (charts, video, tables or pictures in other formats) came over as text or were left out.` : ''
-      return { content: null, warnings, note: `${slides} slide${slides === 1 ? '' : 's'}`, warningText: lost }
     })
   }
   // Diagrams: draw.io files and Mermaid flowcharts become boards.
@@ -424,17 +416,10 @@ async function importBytes (bytes, name, folderId) {
       return { content: null, warnings: simplified, note: `${added} event${added === 1 ? '' : 's'}`, warningText: simplified ? `${simplified} repeating event${simplified === 1 ? '' : 's'} became one-off events.` : '' }
     })
   }
-  if (ext === '.docx') {
+  if (ext === '.docx' || ext === '.odt') {
     return made('paged', async (ydoc) => {
-      const { left } = await openDocx(ydoc, bytes)
+      const { left } = await (ext === '.odt' ? openOdt : openDocx)(ydoc, bytes)
       return { content: null, warnings: left.length, warningText: left.length ? `It also has ${leftOut(left)}, which can’t be edited here.` : '' }
-    })
-  }
-  if (ext === '.odt') {
-    const { html, page, warnings } = await importOdt(bytes)
-    return made('paged', (ydoc) => {
-      ydoc.transact(() => ydoc.getMap('page').set('setup', page), 'local')
-      return { content: { type: 'html', value: html }, warnings }
     })
   }
   if (ext === '.md' || ext === '.markdown') {
@@ -515,7 +500,7 @@ function registerIpc () {
     }
     if (format === 'odt') {
       const setup = file.kind === 'paged' ? readPage(doc.ydoc) : { ...DEFAULT_PAGE, footer: '' }
-      return saveAs(file.title, 'odt', await exportOdt(payload.json, setup, { title: file.title }), 'OpenDocument text')
+      return saveAs(file.title, 'odt', await exportOdt(payload.json, setup, { title: file.title, look: readLook(doc.ydoc) }), 'OpenDocument text')
     }
     if (format === 'ods') return saveAs(file.title, 'ods', await exportOds(doc.ydoc, { title: file.title }), 'OpenDocument spreadsheet')
     if (format === 'odp') return saveAs(file.title, 'odp', await exportOdp(doc.ydoc, { title: file.title }), 'OpenDocument presentation')

@@ -141,7 +141,7 @@ export async function fillFromBook (ydoc, book) {
 
 const KNOWN = new Set(FUNCTION_NAMES)
 // Whether every function and name a formula uses is one of ours.
-function workable (stored, ydoc) {
+export function workable (stored, ydoc) {
   // (Part of a table that isn't in this workbook, or another workbook's cells.)
   const bare = stored.replace(/"[^"]*"/g, '')
   for (const m of bare.matchAll(/([\w.\\]*)\[(?![^[]*\]!)/g)) if (m[1] && !ydoc.getMap(TABLES).has(m[1].toUpperCase())) return false

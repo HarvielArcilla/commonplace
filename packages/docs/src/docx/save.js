@@ -12,7 +12,7 @@ import { sameMarks, markKey } from '../marks.js'
 import { Word, INDENT, refOf } from './read.js'
 import { PENS } from './styles.js'
 import { toOmml } from './math.js'
-import { flatten, keyOf } from './flatten.js'
+import { flatten, keyOf, pair, layout, seen, isPara, blankEnd } from '../units.js'
 import { CONTENT_FIELD } from '../index.js'
 
 const PPR = 'pStyle keepNext keepLines pageBreakBefore framePr widowControl numPr suppressLineNumbers pBdr shd tabs suppressAutoHyphens kinsoku wordWrap overflowPunct topLinePunct autoSpaceDE autoSpaceDN bidi adjustRightInd snapToGrid spacing ind contextualSpacing mirrorIndents suppressOverlap jc textDirection textAlignment textboxTightWrap outlineLvl divId cnfStyle rPr sectPr pPrChange'.split(' ').map((x) => `w:${x}`)
@@ -25,7 +25,6 @@ const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 const TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.'
 const PENS_BY = new Map(Object.entries(PENS).map(([name, hex]) => [hex, name]))
 const JC = { left: 'left', center: 'center', right: 'right', justify: 'both' }
-const isPara = (u) => /^(p|h\d|code)$/.test(u.k)
 
 export async function saveDocx (bytes, base, now) {
   const w = await Word.open(bytes)
@@ -41,25 +40,6 @@ export async function saveDocx (bytes, base, now) {
   if (xml !== w.xml) w.pkg.setXml(w.pkg.main, xml)
   await s.finish()
   return w.pkg.changed.size ? w.pkg.toBuffer() : bytes
-}
-
-// The file's units with the ones the document was opened as: the same, in
-// the same order (and at most an empty line at the end, for the editor).
-function pair (src, was) {
-  const real = was.length === src.length + 1 && was.at(-1).k === 'p' && !was.at(-1).tokens.length ? was.slice(0, -1) : was
-  if (real.length !== src.length || real.some((u, i) => u.k !== src[i].k)) throw new Error('This file isn’t what it was when it was opened, so it can’t be saved into.')
-  real.forEach((u, i) => {
-    const f = src[i]
-    if (f.filler) return
-    u.file = f
-    if (u.k !== 'table') return
-    if (u.rows.length !== f.rows.length) throw new Error('A table in this file couldn’t be matched, so it can’t be saved into.')
-    u.rows.forEach((r, j) => {
-      r.file = f.rows[j]
-      if (r.cells.length !== r.file.cells.length) throw new Error('A table in this file couldn’t be matched, so it can’t be saved into.')
-      r.cells.forEach((c, n) => { c.file = r.file.cells[n]; if (!c.file.filler) pair(c.file.units, c.units) })
-    })
-  })
 }
 
 class Save {
@@ -686,26 +666,10 @@ class Save {
 
 // ---- helpers --------------------------------------------------------------------------------
 
-const seen = (t) => t.key !== undefined
 const para = (pPr, inner) => `<w:p>${pPr}${inner}</w:p>`
 const words = (text, rPr = '') => (text ? `<w:r>${rPr}<w:t xml:space="preserve">${esc(text)}</w:t></w:r>` : '')
 const relative = (from, to) => { const dir = from.split('/').slice(0, -1).join('/'); return to.startsWith(`${dir}/`) ? to.slice(dir.length + 1) : `/${to}` }
 const outer = (box) => { let b = box; for (let u = box.up; u && u.name !== 'w:body' && u.name !== 'w:tc'; u = u.up) if (u.name === 'w:sdt' || u.name === 'w:customXml') b = u; return b }
-const blankEnd = (u, real) => u.k === 'p' && !u.tokens.length && !u.list && !u.quote && (!real.length || real.at(-1).k !== 'p' || Boolean(real.at(-1).list) || real.at(-1).quote)
-
-// Where each cell of a table is, with merged ones in every place they cover.
-function layout (u) {
-  const grid = u.rows.map(() => [])
-  u.rows.forEach((r, i) => {
-    let c = 0
-    for (const cell of r.cells) {
-      while (grid[i][c]) c++
-      for (let y = i; y < Math.min(u.rows.length, i + cell.rowspan); y++) for (let x = c; x < c + cell.colspan; x++) grid[y][x] = { cell, row: i, col: c }
-      c += cell.colspan
-    }
-  })
-  return { grid, width: Math.max(1, ...grid.map((r) => r.length)) }
-}
 
 // Fields whose beginning or end was deleted become their words.
 function tidy (xml) {

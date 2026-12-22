@@ -189,8 +189,9 @@ whatever this app doesn't show.
   saved over when you say so, keeping what the camera wrote in them.
 - What a file was before a sitting's edits is always among its earlier
   versions (20 for a file, 3 for one over 5 MB, none over 100 MB).
-- Next: OpenDocument (.odt, .ods, .odp), calendars and contacts (.ics,
-  .vcf). The old .doc, .xls and .ppt can be read, not written.
+- OpenDocument (.odt, .ods, .odp and their templates). Charts, tracked
+  changes, comments and animations stay as they are.
+- Next: calendars and contacts (.ics, .vcf). The old .doc, .xls and .ppt can be read, not written.
 - Tables and charts on slides are shown and kept, not edited yet.
 - Word's comments and tracked changes stay in the file but aren't shown
   in the margin yet.
@@ -208,9 +209,9 @@ locked in.
 
 | App | Formats |
 |---|---|
-| commonDocs | .doc (its words), .docx (and .dotx, .docm; saved in place), .odt (and .ott), .rtf in, .md, PDF |
-| commonSheets | .xls (its values), .xlsx (and .xlsm, .xltx, .xltm; saved in place), .ods, .csv |
-| commonSlides | .ppt (its words), .pptx (and .pptm, .potx, .ppsx; saved in place), .odp, PDF |
+| commonDocs | .doc (its words), .docx (and .dotx, .docm; saved in place), .odt (and .ott; saved in place), .rtf in, .md, PDF |
+| commonSheets | .xls (its values), .xlsx (and .xlsm, .xltx, .xltm; saved in place), .ods (and .ots; saved in place), .csv |
+| commonSlides | .ppt (its words), .pptx (and .pptm, .potx, .ppsx; saved in place), .odp (and .otp; saved in place), PDF |
 | commonCalendar | .ics |
 | commonCode | any text file; highlighting by language, see [LANGUAGES.md](LANGUAGES.md); .html shown as the page, sealed off (no internet, nothing outside its folder), its code a click away |
 | commonBoard | .svg, .png; diagrams .drawio (and .drawio.svg / .drawio.png), Mermaid in |

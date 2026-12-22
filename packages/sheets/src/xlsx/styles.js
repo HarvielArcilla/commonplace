@@ -26,7 +26,7 @@ export const formatCode = (st) => {
 
 // How a number format shows here: one of ours where it's the same, and
 // otherwise the format itself, followed to the letter.
-function look (code, d1904) {
+export function look (code, d1904) {
   if (!code || /^general$/i.test(code)) return {}
   if (code === '@') return { nf: 'text' }
   const first = code.split(';')[0]

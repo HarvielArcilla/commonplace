@@ -11,7 +11,8 @@
 // new, one that's gone. When rows, columns or sheets move, every reference
 // in the workbook moves with them (refs.js).
 
-import { sheetList, sheetMap, context, evaluatorFor, cellKey, freezeOf, CHARTS, DEFAULT_WIDTH } from '../model.js'
+import { sheetMap, cellKey, freezeOf, CHARTS, DEFAULT_WIDTH } from '../model.js'
+import { same, sorted, whatChanged } from '../changes.js'
 import { a1, colName, isError, literal, quoteSheet, toDisplay, parses } from '../formula.js'
 import { resolveRange, RULES } from '../rules.js'
 import { chartData } from '../charts.js'
@@ -27,8 +28,6 @@ NEWER.delete('AGGREGATE'); NEWER.delete('NETWORKDAYS.INTL'); NEWER.delete('WORKD
 export const toFile = (f) => f.replace(/"(?:[^"]|"")*"|'(?:[^']|'')*'|(?<![\w.])([A-Za-z][A-Za-z0-9.]*)(?=\s*\()/g, (all, name) => (name && NEWER.has(name.toUpperCase()) ? `${NEWER.get(name.toUpperCase())}.${name.toUpperCase()}` : all))
 
 const ORDER = 'sheetPr dimension sheetViews sheetFormatPr cols sheetData sheetCalcPr sheetProtection protectedRanges scenarios autoFilter sortState dataConsolidate customSheetViews mergeCells phoneticPr conditionalFormatting dataValidations hyperlinks printOptions pageMargins pageSetup headerFooter rowBreaks colBreaks customProperties cellWatches ignoredErrors smartTags drawing legacyDrawing legacyDrawingHF picture oleObjects controls webPublishItems tableParts extLst'.split(' ')
-const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
-const sorted = (o) => (o ? Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1))) : null)
 
 // Puts an element among a sheet's own, in the place Excel expects it.
 function place (part, name, xml) {
@@ -46,66 +45,8 @@ function place (part, name, xml) {
 export async function saveXlsx (bytes, base, now) {
   const book = await Book.open(bytes)
   const styles = await Styles.of(book)
-  const was = sheetList(base)
-  const is = sheetList(now)
-  const wasBy = new Map(was.map((s) => [s.id, s]))
-  const isBy = new Map(is.map((s) => [s.id, s]))
+  const { was, is, wasBy, moves, moved, changes, ctx, evNow } = whatChanged(base, now, fileName)
   const parts = new Map(was.map((s) => [s.id, book.sheets.find((x) => x.grid && x.name === s.name)]))
-
-  // ---- what moved
-  const moves = new Map()
-  let moved = false
-  for (const s of was) {
-    const to = isBy.get(s.id)
-    if (!to) { moves.set(s.name.toLowerCase(), { name: null }); moved = true; continue }
-    const line = (a, b) => {
-      if (a.length === b.length && a.every((id, i) => id === b[i])) return undefined
-      const at = new Map(b.map((id, i) => [id, i]))
-      return (i) => (i < a.length ? at.get(a[i]) ?? -1 : i + b.length - a.length)
-    }
-    const m = { name: fileName(to, is), row: line(s.rows, to.rows), col: line(s.cols, to.cols) }
-    if (m.row || m.col || m.name !== s.name) moved = true
-    moves.set(s.name.toLowerCase(), m)
-  }
-
-  // ---- what changed in the cells
-  const evWas = evaluatorFor(base)
-  const evNow = evaluatorFor(now)
-  const ctx = context(now, null)
-  const changes = new Map() // sheet id -> Map(row -> Map(col -> { cell, content, style, value }))
-  for (const s of is) {
-    const map = new Map()
-    changes.set(s.id, map)
-    const old = wasBy.get(s.id)
-    const cells = sheetMap(now, s.id).get('cells')
-    const before = old ? sheetMap(base, s.id).get('cells') : new Map()
-    const rowAt = new Map(s.rows.map((id, i) => [id, i]))
-    const colAt = new Map(s.cols.map((id, i) => [id, i]))
-    const oldRow = new Map((old?.rows || []).map((id, i) => [id, i]))
-    const oldCol = new Map((old?.cols || []).map((id, i) => [id, i]))
-    const note = (key, change) => {
-      const [row, col] = key.split(':')
-      const r = rowAt.get(row)
-      const c = colAt.get(col)
-      if (r === undefined || c === undefined) return
-      if (!map.has(r)) map.set(r, new Map())
-      map.get(r).set(c, change)
-    }
-    for (const [key, cell] of cells) {
-      const b = before.get(key)
-      const content = (b?.v ?? '') !== (cell.v ?? '')
-      const style = !same(sorted(b?.s), sorted(cell.s))
-      if (content || style) { note(key, { cell, was: b, content, style }); continue }
-      // The same formula, with a new answer.
-      if (String(cell.v).startsWith('=') && old) {
-        const [row, col] = key.split(':')
-        const x = evWas(s.id, oldRow.get(row), oldCol.get(col))
-        const y = evNow(s.id, rowAt.get(row), colAt.get(col))
-        if (!same(x?.code ?? x, y?.code ?? y) && !evNow.borrowed(s.id, rowAt.get(row), colAt.get(col))) note(key, { cell, was: b, value: true })
-      }
-    }
-    for (const [key, b] of before) if (!cells.has(key)) note(key, { cell: null, was: b, content: true, style: Boolean(b.s) })
-  }
 
   // ---- tables have a name for each column, written in their top row
   const tables = new Map() // sheet id -> [{ path, ... }]

@@ -9,15 +9,12 @@
     "./threads": "./src/threads.js",
     "./container": "./src/container.js",
     "./ids": "./src/ids.js",
-    "./odf": "./src/odf.js",
     "./chat": "./src/chat.js"
   },
   "dependencies": {
     "@hyperswarm/secret-stream": "^6.9.2",
-    "@xmldom/xmldom": "^0.9.12",
     "b4a": "^1.9.0",
     "hyperswarm": "^4.17.2",
-    "jszip": "^3.10.2",
     "lib0": "^0.2.119",
     "y-protocols": "^1.0.7",
     "yjs": "^13.6.33"

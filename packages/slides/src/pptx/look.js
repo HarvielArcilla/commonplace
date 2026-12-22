@@ -72,7 +72,7 @@ export function fillOf (node, theme, own) {
 
 // ---- outlines, in a box 1000 wide and high ------------------------------------------
 
-const PATHS = {
+export const PATHS = {
   line: 'M0 0L1000 1000',
   straightConnector1: 'M0 0L1000 1000',
   bentConnector3: 'M0 0H500V1000H1000',

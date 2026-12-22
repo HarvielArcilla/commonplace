@@ -6,10 +6,9 @@
     ".": "./src/index.js",
     "./model": "./src/model.js",
     "./editor": "./src/editor.js",
-    "./odp-import": "./src/odp-import.js",
     "./deck-write": "./src/deck-write.js",
-    "./odp-export": "./src/odp-export.js",
-    "./pptx": "./src/pptx/index.js"
+    "./pptx": "./src/pptx/index.js",
+    "./odp": "./src/odp/index.js"
   },
   "dependencies": {
     "@commonplace/core": "0.1.0",

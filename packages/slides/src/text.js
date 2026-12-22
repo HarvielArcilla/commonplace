@@ -1,10 +1,10 @@
-// The words in a slide's box, as the paragraphs a PowerPoint file has them
-// in, to and from the rich text the slide editor edits (../editor.js).
+// The words in a slide's box, as the paragraphs a file has them
+// in, to and from the rich text the slide editor edits (editor.js).
 
 import * as Y from 'yjs'
 import { getSchema } from '@tiptap/core'
 import { prosemirrorJSONToYXmlFragment, updateYFragment } from '@tiptap/y-tiptap'
-import { TEXT } from '../editor.js'
+import { TEXT } from './editor.js'
 
 let made = null
 const schema = () => (made ||= getSchema(TEXT))

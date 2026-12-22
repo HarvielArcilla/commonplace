@@ -8,7 +8,7 @@
 import { kids, kid, attr, xmlOf, openTag, innerOf, withAttrs, withProps, splice, esc, parseXml, find, findAll, align, matchUp } from '@commonplace/formats/ooxml'
 import { slideIds, readSlide, theme as deckOf } from '../model.js'
 import { Deck } from './read.js'
-import { readText, newText, keyOf } from './text.js'
+import { readText, newText, keyOf } from '../text.js'
 
 const SPPR = 'a:xfrm a:custGeom a:prstGeom a:noFill a:solidFill a:gradFill a:blipFill a:pattFill a:grpFill a:ln a:effectLst a:effectDag a:scene3d a:sp3d a:extLst'.split(' ')
 const FILLS = ['a:noFill', 'a:solidFill', 'a:gradFill', 'a:blipFill', 'a:pattFill', 'a:grpFill']

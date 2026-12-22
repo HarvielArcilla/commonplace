@@ -1,5 +1,5 @@
-// Files that are more than text (an Excel workbook, a Word document, a PowerPoint
-// presentation), edited where they are:
+// Files that are more than text (Word, Excel, PowerPoint and OpenDocument),
+// edited where they are:
 // how to open one as a document, how to save the document's changes back
 // into the same file, leaving the rest of it as it was, and how to take in
 // a change made to the file by something else. Documents go in and out as
@@ -15,7 +15,12 @@
 
 import { Worker } from 'node:worker_threads'
 
-const PACKS = { pptx: 'slides', pptm: 'slides', potx: 'slides', ppsx: 'slides', ppsm: 'slides', docx: 'paged', docm: 'paged', dotx: 'paged', dotm: 'paged', xlsx: 'sheet', xlsm: 'sheet', xltx: 'sheet', xltm: 'sheet' }
+// Each format, what it's edited as, and the endings that are it.
+const PACKS = new Map([
+  ['docx', 'paged', 'docx docm dotx dotm'], ['odt', 'paged', 'odt ott'],
+  ['pptx', 'slides', 'pptx pptm potx ppsx ppsm'], ['odp', 'slides', 'odp otp'],
+  ['xlsx', 'sheet', 'xlsx xlsm xltx xltm'], ['ods', 'sheet', 'ods ots']
+].flatMap(([format, kind, endings]) => endings.split(' ').map((ext) => [ext, { format, kind }])))
 export const MAX_PACK_BYTES = 60 * 1024 * 1024
 const TIME_LIMIT = 120000
 
@@ -60,11 +65,11 @@ function ask (task) {
 }
 
 export function packFor (ext) {
-  const kind = Object.hasOwn(PACKS, ext) ? PACKS[ext] : null
-  return kind && {
+  const { format, kind } = PACKS.get(ext) || {}
+  return format && {
     kind,
-    open: (bytes, base) => ask({ what: 'open', kind, bytes, base }),
-    save: async (bytes, base, now) => { const out = await ask({ what: 'save', kind, bytes, base, now }); return Buffer.from(out.buffer, out.byteOffset, out.byteLength) },
-    update: (base, bytes) => ask({ what: 'update', kind, base, bytes })
+    open: (bytes, base) => ask({ what: 'open', format, bytes, base }),
+    save: async (bytes, base, now) => { const out = await ask({ what: 'save', format, bytes, base, now }); return Buffer.from(out.buffer, out.byteOffset, out.byteLength) },
+    update: (base, bytes) => ask({ what: 'update', format, base, bytes })
   }
 }

@@ -17,7 +17,8 @@ import { Package, parseXml, kids, kid, attr, textOf, xmlOf, openTag, find, findA
 import { normalizePage, PAGE_SIZES } from '../page.js'
 import { Styles } from './styles.js'
 import { toLatex } from './math.js'
-import { toMarks, markKey } from '../marks.js'
+import { marksOf } from '../marks.js'
+import { blank } from '../units.js'
 
 const MAX_PICTURE = 10 * 1024 * 1024
 const MAX_PICTURES = 80 * 1024 * 1024
@@ -373,29 +374,11 @@ export class Word {
   }
 }
 
-const blank = () => ({ k: 'p', align: null, indent: 0, first: 0, quote: false, list: null, tokens: [], filler: true })
-
 // A character style and what it's built on, without the paragraph's.
 function charChain (styles, id) {
   const chain = []
   for (let s = styles.byId.get(id); s && !chain.includes(s) && chain.length < 30; s = styles.byId.get(s.on)) chain.unshift(s)
   return Object.assign({}, ...chain.map((s) => s.r))
-}
-
-// How a run looks, as marks: only what differs from its kind of paragraph.
-function marksOf (r, look, { link, linked, code }) {
-  if (code && !link) return { code: true }
-  const m = {}
-  if (link) m.link = link
-  if (r.bold && !look.bold) m.bold = true
-  if (r.italic && !look.italic) m.italic = true
-  if (r.underline && !linked) m.underline = true
-  for (const k of ['strike', 'superscript', 'subscript']) if (r[k]) m[k] = true
-  if (r.highlight) m.highlight = r.highlight
-  if (r.font && r.font.toLowerCase() !== (look.font || '').toLowerCase()) m.font = r.font
-  if (r.size && r.size !== look.size) m.size = r.size
-  if (r.color && r.color !== look.color && !linked) m.color = r.color
-  return m
 }
 
 // A header or footer as one line, its page numbers as {page}.
@@ -422,78 +405,3 @@ function symbol (n) {
   const c = parseInt(code, 16)
   return known || (c && (c < 0xE000 || c > 0xF8FF) ? String.fromCodePoint(c) : '▪')
 }
-
-// ---- units as the editor's nodes -------------------------------------------------------
-
-
-export function inlineNodes (tokens) {
-  const out = []
-  let run = null
-  for (const t of tokens) {
-    if (t.key === undefined) continue
-    const marks = toMarks(t.m || {})
-    if (t.atom || t.key === '\n') { run = null; const { type, attrs } = t.atom || { type: 'hardBreak' }; out.push({ type, ...(attrs ? { attrs } : {}), ...(marks.length && t.atom?.type === 'kept' ? { marks } : {}) }); continue }
-    const key = markKey(t.m || {})
-    if (run && run.key === key) { run.node.text += t.key; continue }
-    run = { key, node: { type: 'text', text: t.key, ...(marks.length ? { marks } : {}) } }
-    out.push(run.node)
-  }
-  return out
-}
-
-const line = (u) => {
-  const attrs = { textAlign: u.align, indent: u.indent, firstLine: u.first }
-  const content = inlineNodes(u.tokens)
-  return u.k[0] === 'h' && u.k !== 'hr' ? { type: 'heading', attrs: { level: Number(u.k[1]), ...attrs }, content } : { type: 'paragraph', attrs, content }
-}
-
-export function toNodes (units) {
-  const out = []
-  let lists = [] // the lists still open: [{ ilvl, num, kind, node }]
-  let counts = new Map() // `num:level` -> how far it's counted
-  let quote = null
-  let code = null
-  for (const u of units) {
-    if (!u.list) lists = []
-    if (!u.quote) quote = null
-    if (u.k !== 'code') code = null
-    if (u.list) {
-      const { num, ilvl } = u.src
-      while (lists.length && lists.at(-1).ilvl > ilvl) lists.pop()
-      if (lists.length && lists.at(-1).ilvl === ilvl && (lists.at(-1).num !== num || lists.at(-1).kind !== u.list.kind)) lists.pop()
-      const at = `${num}:${ilvl}`
-      const n = (counts.get(at) ?? u.list.start - 1) + 1
-      counts.set(at, n)
-      for (const k of [...counts.keys()]) if (k.startsWith(`${num}:`) && Number(k.split(':')[1]) > ilvl) counts.delete(k)
-      let top = lists.at(-1)
-      if (!top || top.ilvl < ilvl) {
-        const node = { type: u.list.kind === 'bullet' ? 'bulletList' : 'orderedList', ...(u.list.kind === 'bullet' ? {} : { attrs: { start: n } }), content: [] }
-        if (top) top.node.content.at(-1).content.push(node); else out.push(node)
-        top = { ilvl, num, kind: u.list.kind, node }
-        lists.push(top)
-      }
-      top.node.content.push({ type: 'listItem', content: [line(u)] })
-      continue
-    }
-    if (u.k === 'code') {
-      const text = u.tokens.filter((t) => t.key !== undefined).map((t) => t.key).join('')
-      if (!code) { code = { type: 'codeBlock', content: [{ type: 'text', text }] }; out.push(code); if (!text) code.content = [] } else {
-        const all = `${code.content[0]?.text || ''}\n${text}`
-        code.content = [{ type: 'text', text: all }]
-      }
-      continue
-    }
-    const node = u.k === 'image' ? { type: 'image', attrs: u.image }
-      : u.k === 'math' ? { type: 'blockMath', attrs: { latex: u.latex } }
-        : u.k === 'hr' ? { type: 'horizontalRule' }
-          : u.k === 'break' ? { type: 'pageBreak' }
-            : u.k === 'kept' ? { type: 'keptBlock', attrs: u.attrs }
-              : u.k === 'table' ? tableNode(u)
-                : line(u)
-    if (u.quote) { if (!quote) { quote = { type: 'blockquote', content: [] }; out.push(quote) } quote.content.push(node) } else out.push(node)
-  }
-  counts = null
-  return out
-}
-
-const tableNode = (u) => ({ type: 'table', content: u.rows.map((r) => ({ type: 'tableRow', content: r.cells.map((c) => ({ type: r.header ? 'tableHeader' : 'tableCell', attrs: { colspan: c.colspan, rowspan: c.rowspan }, content: toNodes(c.units) })) })) })

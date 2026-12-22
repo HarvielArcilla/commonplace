@@ -6,26 +6,32 @@ import * as Y from 'yjs'
 import { openDocx, saveDocx, updateFromDocx } from '@commonplace/docs/docx'
 import { openPptx, savePptx, updateFromPptx } from '@commonplace/slides/pptx'
 import { openXlsx, saveXlsx, updateFromXlsx } from '@commonplace/sheets/xlsx'
+import { openOdt, saveOdt, updateFromOdt } from '@commonplace/docs/odt'
+import { openOdp, saveOdp, updateFromOdp } from '@commonplace/slides/odp'
+import { openOds, saveOds, updateFromOds } from '@commonplace/sheets/ods'
 
-const KINDS = {
-  slides: { open: async (ydoc, bytes) => (await openPptx(ydoc, bytes)).left, save: savePptx, update: updateFromPptx },
-  paged: { open: async (ydoc, bytes) => (await openDocx(ydoc, bytes)).left, save: saveDocx, update: updateFromDocx },
-  sheet: { open: async (ydoc, bytes) => (await openXlsx(ydoc, bytes)).left, save: saveXlsx, update: updateFromXlsx }
+const FORMATS = {
+  docx: { open: openDocx, save: saveDocx, update: updateFromDocx },
+  pptx: { open: openPptx, save: savePptx, update: updateFromPptx },
+  xlsx: { open: openXlsx, save: saveXlsx, update: updateFromXlsx },
+  odt: { open: openOdt, save: saveOdt, update: updateFromOdt },
+  odp: { open: openOdp, save: saveOdp, update: updateFromOdp },
+  ods: { open: openOds, save: saveOds, update: updateFromOds }
 }
 const docOf = (state) => { const d = new Y.Doc(); if (state) Y.applyUpdate(d, state); return d }
 const buffer = (b) => Buffer.from(b.buffer, b.byteOffset, b.byteLength)
 
-async function run ({ what, kind, bytes, base, now }) {
-  const k = KINDS[kind]
+async function run ({ what, format, bytes, base, now }) {
+  const f = FORMATS[format]
   if (what === 'open') {
     const d = docOf(base)
-    const left = await k.open(d, buffer(bytes))
+    const { left } = await f.open(d, buffer(bytes))
     return { state: Y.encodeStateAsUpdate(d), left }
   }
-  if (what === 'save') return k.save(buffer(bytes), docOf(base), docOf(now))
+  if (what === 'save') return f.save(buffer(bytes), docOf(base), docOf(now))
   const d = docOf(base)
   const sv = Y.encodeStateVector(d)
-  await k.update(d, buffer(bytes))
+  await f.update(d, buffer(bytes))
   return { state: Y.encodeStateAsUpdate(d), update: Y.encodeStateAsUpdate(d, sv) }
 }
 
