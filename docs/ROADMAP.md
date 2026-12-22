@@ -194,6 +194,8 @@ whatever this app doesn't show.
 - Calendars and contacts (.ics, .vcf): line by line, so guests, meeting
   links and photos other apps put there stay. Diagrams (.excalidraw,
   .drawio): the first page of a .drawio; its others stay in it.
+- Notebooks (.ipynb, .Rmd, .qmd): a changed cell at a time, run in the
+  person's own Python or R.
 - The old .doc, .xls and .ppt can be read, not written.
 - Tables and charts on slides are shown and kept, not edited yet.
 - Word's comments and tracked changes stay in the file but aren't shown
@@ -217,12 +219,13 @@ locked in.
 | commonSlides | .ppt (its words), .pptx (and .pptm, .potx, .ppsx; saved in place), .odp (and .otp; saved in place), PDF |
 | commonCalendar | .ics (saved in place) |
 | commonCode | any text file; highlighting by language, see [LANGUAGES.md](LANGUAGES.md); .html shown as the page, sealed off (no internet, nothing outside its folder), its code a click away |
+| commonNotebook | .ipynb, .Rmd and .qmd (saved in place); runs Python and R |
 | commonBoard | .svg, .png; .excalidraw and .drawio (saved in place), .vsdx and Mermaid in |
 | commonWiki | a folder of Markdown pages with `[[links]]` and YAML front matter (the way Obsidian keeps one), databases as .csv |
 | commonBooks | .epub, .mobi, .azw3, .fb2; highlights as W3C Web Annotations or Markdown |
 | PDFs | annotations as standard PDF annotations |
 | commonPhotos | .jpg, .png, .webp; .heic, .psd, .ai and camera RAW shown |
-| Shown here | 3D models, CAD (.step, .iges, .dxf), maps and GPS tracks, .zip and .tar (.gz, .bz2, .xz), databases, notebooks, comics, fonts; data: Parquet, Arrow, Avro, .jsonl, NumPy, Stata, SPSS, SAS, R, MATLAB, HDF5 |
+| Shown here | 3D models, CAD (.step, .iges, .dxf), maps and GPS tracks, .zip and .tar (.gz, .bz2, .xz), databases, comics, fonts; data: Parquet, Arrow, Avro, .jsonl, NumPy, Stata, SPSS, SAS, R, MATLAB, HDF5 |
 | commonDesign | .svg, .png, PDF |
 | commonMail | .eml, .emlx, .mbox and Outlook .msg, .pst and .ost read |
 

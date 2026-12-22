@@ -2,15 +2,15 @@
 // with everyone's cursors and selections, and the language worked out from
 // the file's name (over a hundred, each loaded when first needed).
 
-import { EditorView, keymap } from '@codemirror/view'
-import { EditorState, Compartment } from '@codemirror/state'
+import { EditorView, keymap, drawSelection, highlightSpecialChars, placeholder } from '@codemirror/view'
+import { EditorState, Compartment, Prec } from '@codemirror/state'
 import { basicSetup } from 'codemirror'
-import { indentWithTab } from '@codemirror/commands'
-import { LanguageDescription, indentUnit, HighlightStyle, syntaxHighlighting } from '@codemirror/language'
+import { indentWithTab, defaultKeymap } from '@codemirror/commands'
+import { closeBrackets, closeBracketsKeymap, autocompletion, completionKeymap } from '@codemirror/autocomplete'
+import { LanguageDescription, indentUnit, indentOnInput, bracketMatching, HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { languages } from '@codemirror/language-data'
 import { tags as t } from '@lezer/highlight'
 import { yCollab } from 'y-codemirror.next'
-import { SOURCE } from './index.js'
 
 // What language a file name is, or null (plain text).
 export function languageFor (fileName) {
@@ -55,10 +55,19 @@ const highlight = HighlightStyle.define([
   { tag: t.invalid, color: 'var(--danger)' }
 ])
 
-// Mounts an editor on `parent`. onState({ line, col, selected, lines })
-// whenever the cursor or text changes.
-export function createCodeEditor ({ parent, ydoc, awareness, undoManager, fileName, readOnly = false, onState = () => {} }) {
-  const ytext = ydoc.getText(SOURCE)
+// One of a notebook's cells: as tall as its text, with nothing down the
+// side, and no search or folding of its own.
+const cellSetup = [
+  highlightSpecialChars(), drawSelection(), indentOnInput(), bracketMatching(), closeBrackets(), autocompletion(),
+  EditorState.allowMultipleSelections.of(true),
+  keymap.of([...closeBracketsKeymap, ...completionKeymap, ...defaultKeymap]),
+  EditorView.theme({ '&': { height: 'auto', backgroundColor: 'transparent' }, '.cm-content': { padding: '9px 8px' }, '.cm-scroller': { overflow: 'visible' } })
+]
+
+// Mounts an editor of a Y.Text on `parent`. onState({ line, col, selected,
+// lines }) whenever the cursor or text changes. cell: { keys, empty } for a
+// notebook's cell: keys it answers itself, and what it says when empty.
+export function createCodeEditor ({ parent, ytext, awareness, undoManager, fileName, readOnly = false, cell = null, onState = () => {} }) {
   const lang = new Compartment()
   const editable = new Compartment()
   const tabs = new Compartment()
@@ -74,7 +83,7 @@ export function createCodeEditor ({ parent, ydoc, awareness, undoManager, fileNa
     state: EditorState.create({
       doc: ytext.toString(),
       extensions: [
-        basicSetup,
+        cell ? [Prec.highest(keymap.of(cell.keys)), cellSetup, placeholder(cell.empty || '')] : basicSetup,
         keymap.of([indentWithTab]),
         theme,
         syntaxHighlighting(highlight),

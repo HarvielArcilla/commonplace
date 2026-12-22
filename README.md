@@ -54,7 +54,9 @@ Work on the same file at the same time, see each other's cursors, leave comments
 
 ![commonForms: a summary of the answers to a sign-up form](docs/images/form.png)
 
-**commonCode** edits code and any other plain text together: Python, JavaScript, Rust, Go, C, HTML, CSS, SQL, YAML, Markdown, shell scripts and over a hundred more, highlighted, with everyone's cursors live. The file's name says its language (`main.py`, `Dockerfile`), and the folder it's in runs down the side. Nothing runs in the app. Import any text file (New → Import) and it opens here. Text written to be drawn opens beside what it looks like, redrawn as you type: web pages, Graphviz, Mermaid, AsciiDoc, reStructuredText, and LaTeX's words and maths.
+**commonCode** edits code and any other plain text together: Python, JavaScript, Rust, Go, C, HTML, CSS, SQL, YAML, Markdown, shell scripts and over a hundred more, highlighted, with everyone's cursors live. The file's name says its language (`main.py`, `Dockerfile`), and the folder it's in runs down the side. Nothing runs in commonCode. Import any text file (New → Import) and it opens here. Text written to be drawn opens beside what it looks like, redrawn as you type: web pages, Graphviz, Mermaid, AsciiDoc, reStructuredText, and LaTeX's words and maths.
+
+**commonNotebook** holds words, maths, code and what the code gives back, one cell after another. Jupyter notebooks (`.ipynb`), R Markdown and Quarto files (`.Rmd`, `.qmd`) open and are saved where they are, changing only the cells you changed. Press Shift+Enter and a cell runs in your own Python or R, on your own computer, in the notebook's folder and its `.venv` if there is one; tables, plots and errors appear under it, and what the cells have made is listed down the side. Nothing runs by itself: the first time you run a notebook, commonplace asks. In a shared notebook everyone sees what came back, but each person's code runs only on their own computer, when they press Run.
 
 **Any other file** can be uploaded too (New → Upload files, or drag files onto the Drive), up to 100 MB each, and shared like the rest. Images, video, audio and PDFs fill the window at any size, streamed from disk (PDFs as pages on the desk, with selectable text); any text, code included, shows highlighted, and can be copied into commonCode to edit together. An uploaded Word, Excel, PowerPoint or OpenDocument file can be copied into the app that edits it.
 
@@ -269,6 +271,7 @@ packages/design  commonDesign: frames, images, components, exports of frames
 packages/photos  commonPhotos: edits as a list, drawn on the graphics card
 packages/forms   commonForms: questions, sealed answers, .csv
 packages/code    commonCode: code and plain text, the CodeMirror editor
+packages/notebook commonNotebook: cells, .ipynb, .Rmd and .qmd in place
 packages/relay  the optional always-on relay
 packages/server  the optional server that hosts team drives
 apps/desktop     Electron shell (background process + window UI)

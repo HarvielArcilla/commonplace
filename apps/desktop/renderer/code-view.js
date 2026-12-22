@@ -28,7 +28,7 @@ export function mountCode (o) {
   v.undo = new Y.UndoManager(o.ydoc.getText(SOURCE))
   v.editor = createCodeEditor({
     parent: v.host,
-    ydoc: o.ydoc,
+    ytext: o.ydoc.getText(SOURCE),
     awareness: o.awareness,
     undoManager: v.undo,
     fileName: name(),

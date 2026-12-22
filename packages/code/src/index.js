@@ -66,7 +66,7 @@ export const codeApp = {
   type: 'code',
   kind: 'code',
   name: 'Code',
-  description: 'Code and plain text of any kind, edited together, with highlighting for over a hundred languages. Nothing runs in the app.',
+  description: 'Code and plain text of any kind, edited together, with highlighting for over a hundred languages. Nothing runs here.',
   schemaVersion: 1,
   exports: ['raw'],
   initContent () {},

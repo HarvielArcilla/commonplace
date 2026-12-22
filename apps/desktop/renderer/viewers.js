@@ -1,6 +1,6 @@
 // Viewers for kinds of file the window reads through the app (its
 // viewers.js): databases and data files as tables (data-view.js), TIFF
-// and HEIC pictures, notebooks (notebook-view.js; nothing runs), comics,
+// and HEIC pictures, notebooks (notebook-outputs.js; nothing runs), comics,
 // the preview inside Apple's Pages, Numbers and Keynote files, fonts, 3D
 // models (model-view.js), CAD drawings
 // (drawing-view.js), maps (map-view.js), and what's in an archive.
@@ -17,7 +17,7 @@ const failed = (box, err) => box.replaceChildren(el('div', { class: 'empty' }, e
 // Fills box with the viewer for `view`; returns { destroy }.
 export function mountViewer (box, view, source, name) {
   box.replaceChildren(el('p', { class: 'file-note view-wait' }, 'Opening…'))
-  const go = { table: async (...a) => (await import('./data-view.js')).tables(...a), notebook: async (...a) => (await import('./notebook-view.js')).notebook(...a), picture, comic, apple, font, archive, drawing: async (...a) => (await import('./drawing-view.js')).drawing(...a), model: async (...a) => (await import('./model-view.js')).model(...a), map: async (...a) => (await import('./map-view.js')).map(...a) }[view]
+  const go = { table: async (...a) => (await import('./data-view.js')).tables(...a), notebook: async (...a) => (await import('./notebook-outputs.js')).notebook(...a), picture, comic, apple, font, archive, drawing: async (...a) => (await import('./drawing-view.js')).drawing(...a), model: async (...a) => (await import('./model-view.js')).model(...a), map: async (...a) => (await import('./map-view.js')).map(...a) }[view]
   if (!go) { failed(box, new Error('There’s no viewer for this kind of file.')); return { destroy () {} } }
   const done = []
   Promise.resolve(go(box, source, name, done)).catch((err) => failed(box, err))

@@ -43,7 +43,7 @@ const TYPES = {
 // How the window shows a file it doesn't edit.
 const VIEWER = (ext) => (ext === 'pdf' || ext === 'ai' ? 'pdf' : ['epub', 'mobi', 'azw3', 'azw', 'prc', 'fb2'].includes(ext) ? 'book' : ['eml', 'mbox', 'emlx', 'msg', 'pst', 'ost'].includes(ext) ? 'mail' : ['html', 'htm', 'xhtml'].includes(ext) ? 'page' : viewerKind(ext) ? 'view' : TYPES[ext]?.split('/')[0] || null)
 // (Shown first, with their code a click away.)
-export const CODE_TOO = new Set(['html', 'htm', 'xhtml', 'ipynb', 'jsonl', 'ndjson'])
+export const CODE_TOO = new Set(['html', 'htm', 'xhtml', 'ipynb', 'rmd', 'qmd', 'jsonl', 'ndjson'])
 
 export class LocalDocs {
   // apps: type -> app descriptor; send(channel, ...args) to the window.
@@ -122,7 +122,7 @@ export class LocalDocs {
   _kindFor (ext, rootId, rel, st, { asCode = false } = {}) {
     // (A script is only text here: commonCode never runs anything. What
     // can run code is kept from being opened elsewhere, not from being read.)
-    if (packFor(ext)) return st.size <= MAX_PACK_BYTES ? packFor(ext).kind : null
+    if (packFor(ext) && !(asCode && CODE_TOO.has(ext)) && !this._oldNotebook(ext, rootId, rel, st)) return st.size <= MAX_PACK_BYTES ? packFor(ext).kind : null
     if (st.size > MAX_EDIT_BYTES) return null
     if (ext === 'md' || ext === 'markdown') return 'markdown'
     if (ext === 'csv' || ext === 'tsv') return 'sheet'
@@ -130,6 +130,11 @@ export class LocalDocs {
     if (st.risky && !TEXT_RISKY.has(ext)) return null
     const head = this.folders.read(rootId, rel, MAX_EDIT_BYTES).bytes.subarray(0, 64 * 1024)
     return looksLikeText(head) ? 'code' : null
+  }
+
+  // A notebook from before 2015, or too damaged to tell: shown, not edited.
+  _oldNotebook (ext, rootId, rel, st) {
+    return ext === 'ipynb' && st.size <= MAX_PACK_BYTES && !(Number(/"nbformat"\s*:\s*(\d+)/.exec(this.folders.read(rootId, rel, MAX_PACK_BYTES).bytes.toString('latin1'))?.[1]) >= 4)
   }
 
   // A file shown as a web page (page-scheme.js asks): where it is.
@@ -151,7 +156,7 @@ export class LocalDocs {
     if (!info.docId) throw new Error('This file can’t be edited here.')
     await this.busy.get(info.docId)
     let d = this.docs.get(info.docId)
-    if (!d && packFor(info.ext)) {
+    if (!d && packFor(info.ext) && info.kind === packFor(info.ext).kind) {
       const opening = this._openPack(info)
       this._during(info.docId, opening)
       d = await opening

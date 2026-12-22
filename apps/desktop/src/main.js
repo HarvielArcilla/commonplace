@@ -35,6 +35,9 @@ import { isJiraCsv, importJiraCsv, isTrelloJson, importTrelloJson } from '@commo
 import { calendarApp } from '@commonplace/calendar'
 import { mailApp } from '@commonplace/mail'
 import { contactsApp } from '@commonplace/contacts'
+import { notebookApp } from '@commonplace/notebook'
+import { readNotebook, editable, openIpynb, exportIpynb } from '@commonplace/notebook/ipynb'
+import { Runs, LANGUAGES } from './run/index.js'
 import { allContacts, mergeContacts } from '@commonplace/contacts/model'
 import { parseVcf, toVcf } from '@commonplace/contacts/vcard'
 import { Mail, MAX_ARCHIVE_BYTES } from './mail.js'
@@ -51,7 +54,7 @@ import { readDxf } from '@commonplace/formats/drawing'
 import { listArchive, readEntry } from '@commonplace/formats/archive'
 import { readPlaces } from '@commonplace/formats/geo'
 import { parseSubtitles, subtitlesFor } from '@commonplace/formats/subtitles'
-import { viewerKind, viewTables, tableRows, readPicture, readNotebook, readComic, readApplePreview, MAX_VIEW_BYTES } from './viewers.js'
+import { viewerKind, viewTables, tableRows, readPicture, readComic, readApplePreview, MAX_VIEW_BYTES } from './viewers.js'
 import { LocalFolders } from '@commonplace/drive/local-folders'
 import { formServices } from './forms.js'
 import { linkServices } from './links.js'
@@ -67,7 +70,7 @@ const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const APPS = [...docsApps, sheetsApp, slidesApp, tasksApp, calendarApp, whiteboardApp, designApp, formsApp, codeApp, mailApp, contactsApp]
+const APPS = [...docsApps, sheetsApp, slidesApp, tasksApp, calendarApp, whiteboardApp, designApp, formsApp, codeApp, notebookApp, mailApp, contactsApp]
 // (Every scheme of the app's own, in one go: before it's ready, and once.)
 protocol.registerSchemesAsPrivileged([FILE_SCHEME_DEF, PAGE_SCHEME_DEF, LOCAL_SCHEME_DEF])
 // The PDF viewer's pen (drawing on the page, with undo and redo) saves
@@ -99,6 +102,7 @@ let updates = null
 let drive = null
 let mail = null // commonMail's sign-ins and fetching, here (mail.js)
 let localFolders = null // On this computer: folders shown as they are
+let runs = null // notebooks' code, running here when asked to (run/)
 let localDocs = null // ...and their files open to edit (local-docs.js)
 let pendingInvite = null
 let pendingNotice = null // shown once the window has loaded
@@ -333,6 +337,7 @@ async function importBytes (bytes, name, folderId) {
       return { content: { type: 'html', value: html }, warnings, warningText: warnings ? `${warnings} picture${warnings === 1 ? '' : 's'} or table${warnings === 1 ? '' : 's'} came over as text or were left out.` : '' }
     })
   }
+  if (ext === '.ipynb' && editable(bytes)) return made('notebook', async (ydoc) => { await openIpynb(ydoc, bytes); return { content: null, warnings: 0 } })
   if (ext === '.xlsx' || ext === '.ods' || ext === '.csv' || ext === '.tsv') {
     return made('sheet', async (ydoc) => {
       if (ext === '.xlsx' || ext === '.ods') { const { left } = await (ext === '.ods' ? openOds : openXlsx)(ydoc, bytes); const said = leftOut(left); return { content: null, warnings: said ? 1 : 0, warningText: said && `${said} didn’t come over.` } }
@@ -473,7 +478,7 @@ function registerIpc () {
       properties: ['openFile'],
       filters: [
         { name: 'Any file', extensions: ['*'] },
-        { name: 'Documents, spreadsheets, presentations, boards, calendars and diagrams', extensions: ['docx', 'dotx', 'docm', 'odt', 'ott', 'rtf', 'md', 'markdown', 'xlsx', 'xltx', 'xlsm', 'ods', 'ots', 'csv', 'tsv', 'pptx', 'potx', 'pptm', 'odp', 'otp', 'json', 'ics', 'vcf', 'drawio', 'dio', 'vsdx', 'vsdm', 'excalidraw', 'mmd', 'mermaid'] }
+        { name: 'Documents, spreadsheets, presentations, boards, calendars and diagrams', extensions: ['docx', 'dotx', 'docm', 'odt', 'ott', 'rtf', 'md', 'markdown', 'xlsx', 'xltx', 'xlsm', 'ods', 'ots', 'csv', 'tsv', 'pptx', 'potx', 'pptm', 'odp', 'otp', 'json', 'ics', 'vcf', 'ipynb', 'drawio', 'dio', 'vsdx', 'vsdm', 'excalidraw', 'mmd', 'mermaid'] }
       ]
     })
     if (canceled || !filePaths[0]) return null
@@ -513,6 +518,7 @@ function registerIpc () {
     if (format === 'csv' && file.kind === 'tasks') return saveAs(file.title, 'csv', '\uFEFF' + tasksCsv(doc.ydoc, payload.names || {}), 'CSV')
     if (format === 'md' && file.kind === 'tasks') return saveAs(file.title, 'md', tasksMarkdown(doc.ydoc, file.title, payload.names || {}), 'Markdown')
     if (format === 'csv') return saveAs(file.title, 'csv', '\uFEFF' + exportCsv(doc.ydoc, payload.sheetId), 'CSV')
+    if (format === 'ipynb') return saveAs(file.title, 'ipynb', exportIpynb(doc.ydoc), 'Jupyter notebook')
     if (format === 'ics') return saveAs(file.title, 'ics', exportIcs(doc.ydoc, file.title), 'Calendar')
     if (format === 'vcf') return saveAs(file.title, 'vcf', toVcf(allContacts(doc.ydoc)), 'Contacts (vCard)')
     if (format === 'raw') {
@@ -617,7 +623,7 @@ function registerIpc () {
       file: drive.describe(docId)
     }
   })
-  ipcMain.handle('doc:close', (_e, docId) => { if (localDocs?.has(docId)) return localDocs.close(docId); openDocs.delete(docId); drive.setOpen(docId, false) })
+  ipcMain.handle('doc:close', (_e, docId) => { runs?.close(docId); if (localDocs?.has(docId)) return localDocs.close(docId); openDocs.delete(docId); drive.setOpen(docId, false) })
 
   // Sharing and access (owner actions are checked again in the engine).
   ipcMain.handle('member:role', (_e, docId, userId, role) => drive.setMemberRole(docId, userId, role))
@@ -855,6 +861,50 @@ function registerIpc () {
     const made = await importBytes(bytes, path.basename(abs), null).catch(() => null)
     if (made) return made
     return { docId: await drive.upload(abs, { folderId: null }), content: null }
+  })
+
+  // Notebooks: code runs only when it's asked to from this window, and only
+  // after a yes to this question, asked here so nothing shown in the window
+  // can answer it.
+  runs = new Runs({ tell: (docId, said) => send('run:said', docId, said), chosen: (lang) => readSettings().run?.[lang] || null })
+  const mayRun = new Set()
+  const folderOf = (docId) => { const p = localDocs?.has(docId) ? localDocs.pathOf(docId) : drive.diskPath(docId); return p ? path.dirname(p) : null }
+  const agreed = async (docId, lang) => {
+    if (mayRun.has(docId) || readSettings().runTrusted?.includes(docId)) return true
+    const file = localDocs?.has(docId) ? null : drive.describe(docId)
+    const shared = Boolean(file && (file.role !== 'owner' || file.members?.length > 1))
+    const { response, checkboxChecked } = await dialog.showMessageBox(win, {
+      type: 'question',
+      message: `Run this notebook’s ${LANGUAGES[lang]} on your computer?`,
+      detail: `It runs as you: it can read, change and delete your files, and use the internet. ${shared ? 'Other people can change this notebook, so read a cell before you run it. Nobody else can run it here.' : 'Only run code you wrote or trust.'}`,
+      buttons: ['Run', 'Don’t run'],
+      defaultId: 1,
+      cancelId: 1,
+      ...(shared ? {} : { checkboxLabel: 'Always run this notebook without asking' })
+    })
+    if (response !== 0) return false
+    mayRun.add(docId)
+    if (checkboxChecked && !shared) writeSettings({ runTrusted: [...(readSettings().runTrusted || []), docId].slice(-500) })
+    return true
+  }
+  let asking = null // (one question, however many cells wait on it)
+  ipcMain.handle('run:cell', async (_e, docId, cell) => {
+    const lang = String(cell?.lang || '').toLowerCase()
+    if (!LANGUAGES[lang]) throw new Error(`Python and R run here. ${cell?.lang || 'This'} doesn’t yet.`)
+    asking ||= agreed(String(docId), lang).finally(() => { asking = null })
+    if (!await asking) return false
+    await runs.run(String(docId), { lang, dir: folderOf(String(docId)), cellId: String(cell.cellId), code: String(cell.code) })
+    return true
+  })
+  ipcMain.handle('run:stop', (_e, docId) => runs.stop(String(docId)))
+  ipcMain.handle('run:restart', (_e, docId) => runs.restart(String(docId)))
+  ipcMain.handle('run:state', (_e, docId) => runs.state(String(docId)))
+  ipcMain.handle('run:programs', (_e, docId, lang) => (mayRun.has(String(docId)) || readSettings().runTrusted?.includes(String(docId)) ? runs.programs(String(lang), folderOf(String(docId))) : []))
+  ipcMain.handle('run:choose', async (_e, docId, lang, file) => {
+    const list = await runs.programs(String(lang), folderOf(String(docId)))
+    if (!LANGUAGES[lang] || !list.some((p) => p.file === file)) return
+    writeSettings({ run: { ...readSettings().run, [lang]: file } })
+    runs.restart(String(docId))
   })
 
   // commonMail: connecting a mailbox here, fetching, archives, attachments.
@@ -1356,6 +1406,7 @@ app.on('before-quit', (event) => {
   if (stopping || !drive) return
   event.preventDefault()
   stopping = true
+  runs?.destroy()
   Promise.all([localDocs?.destroy(), (mail?.destroy(), drive.stop()), localRelay?.stop()]).catch(() => {}).finally(() => {
     updates?.installOnQuit() // (a new version that's downloaded goes in now)
     app.quit()

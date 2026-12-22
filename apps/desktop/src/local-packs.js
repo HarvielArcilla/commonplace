@@ -1,5 +1,5 @@
 // Files that are more than text (Word, Excel, PowerPoint and OpenDocument),
-// or a list of things as text (calendars, contacts, diagrams), edited where
+// or a list of things as text (calendars, contacts, notebooks, diagrams), edited where
 // they are:
 // how to open one as a document, how to save the document's changes back
 // into the same file, leaving the rest of it as it was, and how to take in
@@ -22,6 +22,7 @@ const PACKS = new Map([
   ['pptx', 'slides', 'pptx pptm potx ppsx ppsm'], ['odp', 'slides', 'odp otp'],
   ['xlsx', 'sheet', 'xlsx xlsm xltx xltm'], ['ods', 'sheet', 'ods ots'],
   ['ics', 'calendar', 'ics ical ifb'], ['vcf', 'contacts', 'vcf vcard'],
+  ['ipynb', 'notebook', 'ipynb'], ['rmd', 'notebook', 'rmd qmd'],
   ['excalidraw', 'whiteboard', 'excalidraw'], ['drawio', 'whiteboard', 'drawio dio']
 ].flatMap(([format, kind, endings]) => endings.split(' ').map((ext) => [ext, { format, kind }])))
 export const MAX_PACK_BYTES = 60 * 1024 * 1024

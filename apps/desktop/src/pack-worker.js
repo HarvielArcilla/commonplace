@@ -12,6 +12,8 @@ import { openIcs, saveIcs, updateFromIcs } from '@commonplace/calendar/ics'
 import { openVcf, saveVcf, updateFromVcf } from '@commonplace/contacts/vcard'
 import { openExcalidraw, saveExcalidraw, updateFromExcalidraw } from '@commonplace/whiteboard/excalidraw'
 import { openDrawio, saveDrawio, updateFromDrawio } from '@commonplace/whiteboard/drawio'
+import { openIpynb, saveIpynb, updateFromIpynb } from '@commonplace/notebook/ipynb'
+import { openRmd, saveRmd, updateFromRmd } from '@commonplace/notebook/rmd'
 import { openOds, saveOds, updateFromOds } from '@commonplace/sheets/ods'
 
 const FORMATS = {
@@ -23,6 +25,8 @@ const FORMATS = {
   ods: { open: openOds, save: saveOds, update: updateFromOds },
   ics: { open: openIcs, save: saveIcs, update: updateFromIcs },
   vcf: { open: openVcf, save: saveVcf, update: updateFromVcf },
+  ipynb: { open: openIpynb, save: saveIpynb, update: updateFromIpynb },
+  rmd: { open: openRmd, save: saveRmd, update: updateFromRmd },
   excalidraw: { open: openExcalidraw, save: saveExcalidraw, update: updateFromExcalidraw },
   drawio: { open: openDrawio, save: saveDrawio, update: updateFromDrawio }
 }

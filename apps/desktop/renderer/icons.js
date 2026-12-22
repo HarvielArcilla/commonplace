@@ -48,6 +48,13 @@ export const icons = {
   design: s('M2.4 2v12', '<path d="M3.5 2.5H14v11H3.5"/><circle cx="7.7" cy="7" r="2"/><path d="M8.7 8.3h3v3h-3z"/>'),
   whiteboard: s('M2.4 2.500v9', '<path d="M3.5 3h10.5v8H3.5M5.7 13.8 6.7 11M11.3 13.8l-1-2.8M6 8.3l1.8-2.3 1.7 1.4L12 5"/>'),
   form: s('M3.4 1.500v13', '<path d="M4.5 2h8.5v12H4.5M9 5.5h2M9 9.5h2"/><circle cx="7" cy="5.5" r=".9"/><circle cx="7" cy="9.5" r=".9" fill="currentColor"/>'),
+  notebook: s('M2.4 2v12', '<path d="M3.5 2.5h10.5v11H3.5M6 5.5h5.5M6 10.5h3.5"/><path d="m6 7.2 1.3.9L6 9" /><path d="M9 8.1h2.5"/>'),
+  play: i('<path d="M4.75 3v10l8-5z"/>'),
+  playAll: i('<path d="M2.5 3.25v9.5l6-4.75zM8.5 3.25v9.5l6-4.75z"/>'),
+  stop: i('<rect x="3.75" y="3.75" width="8.5" height="8.5" rx=".75"/>'),
+  restart: i('<path d="M13 8a5 5 0 1 1-1.5-3.55L13 5.9"/><path d="M13 2.75V6H9.75"/>'),
+  up: i('<path d="M8 13V3M4 7l4-4 4 4"/>'),
+  down: i('<path d="M8 3v10M4 9l4 4 4-4"/>'),
   code: s('M2.4 2.500v11', '<path d="M7.7 5 5.2 8l2.5 3M11.5 5 14 8l-2.5 3"/>'),
   // A team drive: a drive kept by a server.
   drive: i('<rect x="1.75" y="3.25" width="12.5" height="4" rx="1"/><rect x="1.75" y="8.75" width="12.5" height="4" rx="1"/><path d="M4 5.25h.5M4 10.75h.5"/>'),
@@ -90,4 +97,4 @@ export const icons = {
 // The icon for a kind of file. For an upload, what it holds (fileKind)
 // says more than "a file".
 const HOLDS = { image: icons.picture, raw: icons.picture, video: icons.film, audio: icons.sound, book: icons.book, comic: icons.book, model: icons.model, drawing: icons.design, map: icons.map, archive: icons.archive, data: icons.data, font: icons.font, mail: icons.mail, contacts: icons.contacts, notebook: icons.code, webpage: icons.code, pdf: icons.paged, document: icons.paged, spreadsheet: icons.sheet, presentation: icons.slides }
-export const kindIcon = (kind, holds = null) => (kind === 'file' && HOLDS[holds]) || ({ design: icons.design, paged: icons.paged, sheet: icons.sheet, slides: icons.slides, tasks: icons.tasks, calendar: icons.calendar, mail: icons.mail, contacts: icons.contacts, whiteboard: icons.whiteboard, form: icons.form, code: icons.code, file: icons.file }[kind] || icons.markdown)
+export const kindIcon = (kind, holds = null) => (kind === 'file' && HOLDS[holds]) || ({ notebook: icons.notebook, design: icons.design, paged: icons.paged, sheet: icons.sheet, slides: icons.slides, tasks: icons.tasks, calendar: icons.calendar, mail: icons.mail, contacts: icons.contacts, whiteboard: icons.whiteboard, form: icons.form, code: icons.code, file: icons.file }[kind] || icons.markdown)

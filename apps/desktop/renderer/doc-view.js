@@ -10,13 +10,14 @@
 //   whiteboard-view.js whiteboards
 //   form-view.js    forms
 //   code-view.js    code and plain text
+//   notebook-view.js notebooks
 //   file-view.js    uploaded files
 //
 // A view is { focus, setEditable(bool), notes(), showConflicts(list),
 // preview(update) -> { title, close }, exportPayload(format), exportFormats,
 // exportHints, comments, destroy }.
 
-import { copyPath } from './local-view.js'
+import { copyPath, openLocal } from './local-view.js'
 import { joinCall, callIn, callLabel, onCallsChanged } from './calls.js'
 import * as Y from 'yjs'
 import * as awarenessProtocol from 'y-protocols/awareness'
@@ -41,9 +42,10 @@ import { mountDesign } from './design-view.js'
 import { mountForm } from './form-view.js'
 import { mountFile } from './file-view.js'
 import { mountCode } from './code-view.js'
+import { mountNotebook } from './notebook-view.js'
 import { META, AUTHORS } from '@commonplace/core/container'
 
-const VIEWS = { markdown: mountDocs, paged: mountDocs, sheet: mountSheet, slides: mountSlides, tasks: mountTasks, calendar: mountCalendar, mail: mountMail, contacts: mountContacts, whiteboard: mountWhiteboard, design: mountDesign, form: mountForm, file: mountFile, code: mountCode }
+const VIEWS = { markdown: mountDocs, paged: mountDocs, sheet: mountSheet, slides: mountSlides, tasks: mountTasks, calendar: mountCalendar, mail: mountMail, contacts: mountContacts, whiteboard: mountWhiteboard, design: mountDesign, form: mountForm, file: mountFile, code: mountCode, notebook: mountNotebook }
 
 let onClosed = () => {}
 export function initDocView ({ onBack }) {
@@ -61,6 +63,7 @@ export function initDocView ({ onBack }) {
     const press = (action, label, icon) => { const b = $(`[data-action="${action}"]`); return b.hidden ? null : { label: label || b.textContent, icon, onSelect: () => (action === 'export' ? exportMenu(more) : b.click()) } }
     openMenu(more, [
       press('history', 'History', icons.clock), press('call', null, icons.sound), press('page-setup', 'Page setup…', icons.pageSetup), press('export', 'Export…', icons.download),
+      state.open?.local && state.open.kind === 'notebook' ? { label: 'Open in commonCode', hint: 'As the text it is on disk', icon: icons.code, onSelect: () => { const { rootId, rel } = state.open.local; openLocal(rootId, rel, { asCode: true }) } } : null,
       state.open?.diskPath ? { label: 'Copy path', hint: 'To tell an AI or a terminal where it is', icon: icons.link, onSelect: () => copyPath(state.open.diskPath) } : null
     ].filter(Boolean), { align: 'end', label: 'More' })
   })
@@ -177,7 +180,7 @@ export function showPreview (update) {
 }
 
 // The family name of the app a kind of file opens in.
-const BRANDS = { markdown: 'commonDocs', paged: 'commonDocs', sheet: 'commonSheets', slides: 'commonSlides', tasks: 'commonTasks', calendar: 'commonCalendar', mail: 'commonMail', contacts: 'commonContacts', whiteboard: 'commonBoard', design: 'commonDesign', form: 'commonForms', code: 'commonCode' }
+const BRANDS = { markdown: 'commonDocs', paged: 'commonDocs', sheet: 'commonSheets', slides: 'commonSlides', tasks: 'commonTasks', calendar: 'commonCalendar', mail: 'commonMail', contacts: 'commonContacts', whiteboard: 'commonBoard', design: 'commonDesign', form: 'commonForms', code: 'commonCode', notebook: 'commonNotebook' }
 function appBrand (kind, title = '') {
   if (BRANDS[kind]) return BRANDS[kind]
   const ext = String(title).toLowerCase().split('.').pop()
