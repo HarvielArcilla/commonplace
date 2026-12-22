@@ -9,8 +9,11 @@
 //   ydoc.getMap('photo.adjust')  one value each, so people moving different
 //                                sliders never collide: exposure (EV),
 //                                contrast, highlights, shadows, warmth, tint,
-//                                saturation, vibrance, vignette (-100..100)
-//   ydoc.getMap('photo.curve')   rgb: [[x, y], ...] (0..1), a tone curve
+//                                saturation, vibrance, clarity, vignette
+//                                (-100..100), sharpen, grain, fade (0..100)
+//   ydoc.getMap('photo.curve')   rgb, r, g, b: [[x, y], ...] (0..1), a tone
+//                                curve for all of it, and one for each color
+//   ydoc.getMap('photo.grade')   see grade.js
 //   ydoc.getArray('photo.layers') Y.Map { id, name, visible, adjust: {...},
 //                                strokes: Y.Array of { points: [x, y, ...]
 //                                (0..1 of the picture), size (0..1 of its
@@ -19,24 +22,30 @@
 // together merges, and a layer can be changed or hidden later.
 
 import * as Y from 'yjs'
+import { GRADE, isGraded, readGrade } from './grade.js'
 
 export const CROP = 'photo.crop'
 export const ADJUST = 'photo.adjust'
 export const CURVE = 'photo.curve'
 export const LAYERS = 'photo.layers'
+export const CHANNELS = ['rgb', 'r', 'g', 'b']
 export const MAX_LAYERS = 4
 
-// What each adjustment does and its range (exposure in stops).
+// What each adjustment does, its range (exposure in stops) and where it's found.
 export const ADJUSTMENTS = [
-  ['exposure', 'Exposure', -3, 3, 0.05],
-  ['contrast', 'Contrast', -100, 100, 1],
-  ['highlights', 'Highlights', -100, 100, 1],
-  ['shadows', 'Shadows', -100, 100, 1],
-  ['warmth', 'Warmth', -100, 100, 1],
-  ['tint', 'Tint', -100, 100, 1],
-  ['saturation', 'Saturation', -100, 100, 1],
-  ['vibrance', 'Vibrance', -100, 100, 1],
-  ['vignette', 'Vignette', -100, 100, 1]
+  ['exposure', 'Exposure', -3, 3, 0.05, 'light'],
+  ['contrast', 'Contrast', -100, 100, 1, 'light'],
+  ['highlights', 'Highlights', -100, 100, 1, 'light'],
+  ['shadows', 'Shadows', -100, 100, 1, 'light'],
+  ['clarity', 'Clarity', -100, 100, 1, 'light'],
+  ['sharpen', 'Sharpen', 0, 100, 1, 'light'],
+  ['vignette', 'Vignette', -100, 100, 1, 'light'],
+  ['grain', 'Grain', 0, 100, 1, 'light'],
+  ['fade', 'Fade', 0, 100, 1, 'light'],
+  ['warmth', 'Warmth', -100, 100, 1, 'color'],
+  ['tint', 'Tint', -100, 100, 1, 'color'],
+  ['saturation', 'Saturation', -100, 100, 1, 'color'],
+  ['vibrance', 'Vibrance', -100, 100, 1, 'color']
 ]
 export const LAYER_ADJUSTMENTS = ['exposure', 'contrast', 'warmth', 'saturation']
 const RANGE = Object.fromEntries(ADJUSTMENTS.map(([k, , lo, hi]) => [k, [lo, hi]]))
@@ -63,8 +72,8 @@ export function readAdjust (ydoc) {
 }
 
 // The curve's points, sorted, always from x 0 to x 1.
-export function readCurve (ydoc) {
-  const pts = ydoc.getMap(CURVE).get('rgb')
+export function readCurve (ydoc, channel = 'rgb') {
+  const pts = ydoc.getMap(CURVE).get(channel)
   const list = Array.isArray(pts) ? pts.filter((p) => Array.isArray(p) && p.every(Number.isFinite)).map(([x, y]) => [clamp(x, 0, 1), clamp(y, 0, 1)]) : []
   const sorted = list.sort((a, b) => a[0] - b[0])
   if (!sorted.length || sorted[0][0] > 0) sorted.unshift([0, 0])
@@ -82,12 +91,16 @@ export function readLayers (ydoc) {
   }))
 }
 
+// All of it, for drawing.
+export const readEdits = (ydoc) => ({ crop: readCrop(ydoc), adjust: readAdjust(ydoc), curves: Object.fromEntries(CHANNELS.map((c) => [c, readCurve(ydoc, c)])), grade: readGrade(ydoc), layers: readLayers(ydoc) })
+
 // Whether anything's been changed.
 export function isEdited (ydoc) {
   const c = readCrop(ydoc)
   return c.rotate !== 0 || c.flip || c.straighten !== 0 || c.box.w < 1 || c.box.h < 1 ||
     Object.values(readAdjust(ydoc)).some((v) => v !== 0) ||
-    readCurve(ydoc).some(([x, y]) => Math.abs(x - y) > 0.001) ||
+    CHANNELS.some((c) => readCurve(ydoc, c).some(([x, y]) => Math.abs(x - y) > 0.001)) ||
+    isGraded(ydoc) ||
     readLayers(ydoc).some((l) => l.visible && l.strokes.length && Object.values(l.adjust).some((v) => v !== 0))
 }
 
@@ -113,14 +126,14 @@ export function setCrop (ydoc, patch) {
   })
 }
 
-export function setCurve (ydoc, points) {
-  ydoc.getMap(CURVE).set('rgb', points.slice(0, 16).map(([x, y]) => [Math.round(clamp(x, 0, 1) * 1000) / 1000, Math.round(clamp(y, 0, 1) * 1000) / 1000]))
+export function setCurve (ydoc, points, channel = 'rgb') {
+  if (CHANNELS.includes(channel)) ydoc.getMap(CURVE).set(channel, points.slice(0, 16).map(([x, y]) => [Math.round(clamp(x, 0, 1) * 1000) / 1000, Math.round(clamp(y, 0, 1) * 1000) / 1000]))
 }
 
 // Back to the picture as it came.
 export function resetAll (ydoc) {
   ydoc.transact(() => {
-    for (const name of [CROP, ADJUST, CURVE]) { const m = ydoc.getMap(name); for (const k of [...m.keys()]) m.delete(k) }
+    for (const name of [CROP, ADJUST, CURVE, GRADE]) { const m = ydoc.getMap(name); for (const k of [...m.keys()]) m.delete(k) }
     const layers = ydoc.getArray(LAYERS)
     if (layers.length) layers.delete(0, layers.length)
   })
@@ -216,5 +229,15 @@ export function curveTable (points) {
     const y = (2 * t3 - 3 * t2 + 1) * p[k][1] + (t3 - 2 * t2 + t) * h * m[k] + (-2 * t3 + 3 * t2) * p[k + 1][1] + (t3 - t2) * h * m[k + 1]
     out[j] = Math.round(clamp(y, 0, 1) * 255)
   }
+  return out
+}
+
+// All four curves as one table: 256 steps of [r, g, b, 255], each color
+// through the curve for everything and then its own.
+export function curveTables (curves) {
+  const all = curveTable(curves.rgb)
+  const own = ['r', 'g', 'b'].map((c) => curveTable(curves[c]))
+  const out = new Uint8Array(1024)
+  for (let i = 0; i < 256; i++) { own.forEach((t, j) => { out[i * 4 + j] = t[all[i]] }); out[i * 4 + 3] = 255 }
   return out
 }

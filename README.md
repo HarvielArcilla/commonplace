@@ -64,7 +64,9 @@ Work on the same file at the same time, see each other's cursors, leave comments
 
 **commonWiki.** Documents in a folder are a wiki: type `[[` to link to another page (or make a new one), give pages properties (written as YAML front matter in Markdown), see what links to each page, and list the pages whose properties match (`type = meeting`, sorted by date).
 
-**commonPhotos.** Photos are edited together without touching the original: crop, turn and straighten, light and colour, a tone curve, and layers you paint on with a brush to change just part of the picture, drawn on the graphics card. Saving makes a new picture.
+**commonPhotos.** Photos are edited together without touching the original: crop, turn and straighten, light, clarity and sharpening, and full color grading: each hue on its own, wheels for the shadows, midtones and highlights, a curve for each color, ready looks, and `.cube` looks from other apps. Layers you paint on with a brush change just part of the picture. A photo on your computer can be saved over (its earlier versions are kept); one in the Drive is saved as a new picture.
+
+**commonPaint.** Paint and doodle, together: brushes that feel a pen's pressure, pencil, marker, airbrush, fill, shapes, text and mirrored drawing, in layers with blending. It retouches photos too (**Paint on it**, beside any photo): heal a blemish, stamp from one place to another, soften, or cut out a piece and move it. Everything can be undone.
 
 **commonDesign** is for posters, social images and screen mockups: frames in set sizes (A4, a square post, a story, a phone) with shapes, text, images and components on them, styled from a panel at the side. Change a component and every copy of it changes. A frame exports as a .png or .svg, and every frame as a PDF, a page each.
 
@@ -268,6 +270,7 @@ packages/tasks   commonTasks: lists and cards, .csv and Markdown
 packages/calendar commonCalendar: events, repeats, .ics
 packages/whiteboard commonBoard: shapes, connectors and diagrams, drawing them as SVG
 packages/design  commonDesign: frames, images, components, exports of frames
+packages/paint   commonPaint: marks on layers, fills and healing
 packages/photos  commonPhotos: edits as a list, drawn on the graphics card
 packages/forms   commonForms: questions, sealed answers, .csv
 packages/code    commonCode: code and plain text, the CodeMirror editor

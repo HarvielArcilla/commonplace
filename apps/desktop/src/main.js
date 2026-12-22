@@ -36,6 +36,7 @@ import { calendarApp } from '@commonplace/calendar'
 import { mailApp } from '@commonplace/mail'
 import { contactsApp } from '@commonplace/contacts'
 import { notebookApp } from '@commonplace/notebook'
+import { paintApp } from '@commonplace/paint'
 import { readNotebook, editable, openIpynb, exportIpynb } from '@commonplace/notebook/ipynb'
 import { Runs, LANGUAGES } from './run/index.js'
 import { Databases } from './databases.js'
@@ -72,7 +73,7 @@ const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const APPS = [...docsApps, sheetsApp, slidesApp, tasksApp, calendarApp, whiteboardApp, designApp, formsApp, codeApp, notebookApp, mailApp, contactsApp]
+const APPS = [...docsApps, sheetsApp, slidesApp, tasksApp, calendarApp, whiteboardApp, designApp, paintApp, formsApp, codeApp, notebookApp, mailApp, contactsApp]
 // (Every scheme of the app's own, in one go: before it's ready, and once.)
 protocol.registerSchemesAsPrivileged([FILE_SCHEME_DEF, PAGE_SCHEME_DEF, LOCAL_SCHEME_DEF])
 // The PDF viewer's pen (drawing on the page, with undo and redo) saves
@@ -562,6 +563,7 @@ function registerIpc () {
     if (format === 'svg') return saveAs(file.title, 'svg', String(payload.svg || ''), 'SVG image')
     if (format === 'drawio') return saveAs(file.title, 'drawio', exportDrawio(doc.ydoc, { title: file.title }), 'draw.io diagram')
     if (format === 'excalidraw') return saveAs(file.title, 'excalidraw', exportExcalidraw(doc.ydoc), 'Excalidraw drawing')
+    if (file.kind === 'paint') return saveAs(file.title, format, Buffer.from(payload.bytes), format === 'jpg' ? 'JPEG image' : 'PNG image')
     if (format === 'png') return saveAs(file.title, 'png', Buffer.from(String(payload.png || ''), 'base64'), 'PNG image')
     if (format === 'pptx') return saveAs(file.title, 'pptx', await exportPptx(doc.ydoc, { title: file.title }), 'PowerPoint presentation')
     if (format === 'pdf' && file.kind === 'design') return saveAs(file.title, 'pdf', await designPdf(payload.frames), 'PDF')

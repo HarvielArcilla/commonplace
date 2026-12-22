@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./model": "./src/model.js",
+    "./grade": "./src/grade.js",
     "./render": "./src/render.js"
   },
   "dependencies": {

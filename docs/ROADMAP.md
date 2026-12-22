@@ -228,6 +228,7 @@ locked in.
 | commonWiki | a folder of Markdown pages with `[[links]]` and YAML front matter (the way Obsidian keeps one), databases as .csv |
 | commonBooks | .epub, .mobi, .azw3, .fb2; highlights as W3C Web Annotations or Markdown |
 | PDFs | annotations as standard PDF annotations |
+| commonPaint | .png, .jpg out; photos painted on where they are |
 | commonPhotos | .jpg, .png, .webp; .heic, .psd, .ai and camera RAW shown |
 | Databases | SQLite (changed in place, asked in SQL) |
 | Shown here | 3D models, CAD (.step, .iges, .dxf), maps and GPS tracks, .zip and .tar (.gz, .bz2, .xz), comics, fonts; data: Parquet, Arrow, Avro, .jsonl, NumPy, Stata, SPSS, SAS, R, MATLAB, HDF5 |

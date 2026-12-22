@@ -268,7 +268,16 @@ const PREVIEWS = {
 function photoControls (v) {
   return el('div', { class: 'file-bar-pdf' },
     el('button', { type: 'button', class: 'btn btn-quiet', 'aria-pressed': String(Boolean(v.photo?.editing)), onclick: (e) => { const on = v.photo?.toggleEditor(); e.currentTarget.setAttribute('aria-pressed', String(Boolean(on))) } }, 'Edit'),
+    el('button', { type: 'button', class: 'btn btn-quiet', title: 'As a new painting, beside this photo', onclick: () => paintOn(v).catch((err) => toast(cleanError(err))) }, 'Paint on it'),
     v.photo?.edited ? el('span', { class: 'pdf-at' }, 'Edited (the original is kept)') : null)
+}
+
+// A photo as a painting of its own, to paint on together (the photo stays).
+async function paintOn (v) {
+  const { pictureInside } = await import('./paint-view.js')
+  const from = await pictureInside(await v.photo.picture())
+  const f = file(v)
+  openFile(await cp.createFile('paint', `${(f?.title || 'Photo').replace(/\.\w+$/, '')} (painted)`, f?.folderId || null), { type: 'picture', ...from })
 }
 
 function pdfControls (v) {

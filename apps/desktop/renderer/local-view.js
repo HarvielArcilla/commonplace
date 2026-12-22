@@ -369,8 +369,40 @@ function localPhoto ({ bar, stage, info, target, rootId, rel }) {
     onError: still
   })
   const edit = el('button', { type: 'button', class: 'btn btn-primary', 'aria-pressed': 'false', onclick: () => edit.setAttribute('aria-pressed', String(Boolean(photo.toggleEditor()))) }, 'Edit')
-  bar.querySelector('.local-actions').prepend(edit)
+  const brush = el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => paintOn().catch((err) => toast(cleanError(err))) }, 'Paint on it')
+  bar.querySelector('.local-actions').prepend(edit, brush)
   shown = { destroy: () => photo.destroy() }
+
+  // Painted on (commonPaint), here until it's saved.
+  async function paintOn () {
+    // (With the edits made so far, saved or not.)
+    const blob = await photo.picture()
+    const src = URL.createObjectURL(blob)
+    const img = await createImageBitmap(blob)
+    const { easel, startFrom } = await import('./paint-view.js')
+    if (!holder.isConnected) return
+    const ydoc = new Y.Doc()
+    startFrom(ydoc, { src, w: img.width, h: img.height })
+    photo.destroy()
+    edit.remove()
+    brush.remove()
+    const type = info.ext === 'png' ? 'image/png' : info.ext === 'webp' ? 'image/webp' : 'image/jpeg'
+    const save = async (where) => {
+      try {
+        const base = info.name.replace(/\.[^.]+$/, '')
+        const at = await cp.savePhoto(target, `${base} (painted).${type === 'image/jpeg' ? 'jpg' : type.slice(6)}`, await paint.picture(type), where)
+        if (!at) return
+        toast(where === 'file' ? 'Saved. How it was is in its earlier versions.' : `Saved ${at.split('/').pop()}`)
+        delete $('#file-list').dataset.localFile
+        goLocal(rootId, parentOf(rel), where === 'file' ? rel : at)
+      } catch (err) { toast(cleanError(err)) }
+    }
+    const paint = easel({ parent: holder, ydoc, actions: [
+      WRITES.has(info.ext) ? el('button', { type: 'button', class: 'btn btn-primary', onclick: () => save('file') }, 'Save') : null,
+      el('button', { type: 'button', class: 'btn', onclick: () => save('beside') }, 'Save as a new picture')
+    ].filter(Boolean) })
+    shown = { destroy: () => { paint.destroy(); ydoc.destroy(); URL.revokeObjectURL(src) } }
+  }
 }
 
 async function pdfsNear (rootId, rel) {
