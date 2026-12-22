@@ -10,15 +10,18 @@ import {
 import { shiftFormula, a1, colName } from '@commonplace/sheets/formula'
 import { RULES, describeRule } from '@commonplace/sheets/rules'
 import { CHARTS } from '@commonplace/sheets/charts'
+import { typeCell, toType } from '@commonplace/sheets/typed'
 import { summaryOf, writeSummary, describeSummary } from '@commonplace/sheets/summary'
 import { $, el, toast, openMenu, promptText, confirmAction } from './ui.js'
 import { icons } from './icons.js'
 import { state } from './state.js'
 import { toolButton, toolbarGroups, setToolbar, press, swatchMenu, TEXT_COLORS, FILL_COLORS } from './toolbar.js'
-import { sortMenu, freezeMenu, filterDialog, hiddenRows, filterNote, formatRulesDialog, checksDialog, pickMenu, summaryDialog, tableRange, usedRange, selRange } from './sheet-tools.js'
+import { sortMenu, freezeMenu, filterDialog, hiddenRows, filterNote, formatRulesDialog, checksDialog, pickMenu, summaryDialog, goalDialog, tableRange, usedRange, selRange } from './sheet-tools.js'
 import { drawCharts, insertChart } from './sheet-charts.js'
 import { META } from '@commonplace/core/container'
 
+// Whether 5/1/2026 is in January here.
+const DAYS = { dayFirst: new Intl.DateTimeFormat().formatToParts(new Date(2000, 0, 2)).find((p) => p.type === 'day' || p.type === 'month').type === 'day' }
 const CLIP_TYPE = 'application/x-commonplace-cells'
 const FORMATS = [['', 'Automatic'], ['number', 'Number'], ['percent', 'Percent'], ['currency', 'Currency'], ['date', 'Date'], ['text', 'Plain text']]
 const ROW_H = 24
@@ -364,7 +367,7 @@ function drawNotice (v) {
   const parts = []
   if (summary) {
     parts.push(el('span', {}, describeSummary(v.ydoc, v.sheetId)))
-    if (v.writable) parts.push(el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: () => { if (!writeSummary(v.ydoc, v.sheetId)) toast('The cells this summary came from are gone.') } }, 'Update groups'))
+    if (v.writable) parts.push(el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: () => { if (!writeSummary(v.ydoc, v.sheetId)) toast('The cells this summary came from are gone.') } }, 'Update groups'), el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: () => summaryDialog(v, null, v.sheetId) }, 'Change…'))
   }
   if (filter) {
     parts.push(el('span', {}, filter))
@@ -401,7 +404,7 @@ function drawSelection (v, { quiet = false } = {}) {
   focus?.classList.add('focus')
   if (quiet) return // (the same selection, on rows that just came into view)
   v.nameBox.value = r0 === r1 && c0 === c1 ? a1(v.sel.r2, v.sel.c2) : `${a1(r0, c0)}:${a1(r1, c1)}`
-  if (document.activeElement !== v.formula) v.formula.value = v.sheet?.get(v.sel.r2, v.sel.c2)?.input ?? ''
+  if (document.activeElement !== v.formula) v.formula.value = toType(v.sheet?.get(v.sel.r2, v.sel.c2), DAYS)
   if (v.awareness && v.sheet) {
     v.awareness.setLocalStateField('sheet', { sheet: v.sheetId, row: v.sheet.rows[v.sel.r2], col: v.sheet.cols[v.sel.c2] })
   }
@@ -492,7 +495,7 @@ function startEdit (v, initial = null) {
   const { r2: r, c2: c } = v.sel
   const cell = td(v, r, c)
   if (!cell) return
-  const current = v.sheet.get(r, c)?.input ?? ''
+  const current = toType(v.sheet.get(r, c), DAYS)
   v.editing = { r, c, original: current }
   const box = cell.getBoundingClientRect()
   const outer = v.scroll.getBoundingClientRect()
@@ -515,7 +518,7 @@ function commitEdit (v, move = null) {
   v.editing = null
   const value = v.editor.value
   v.editor.hidden = true
-  if (value !== e.original) setCell(v.ydoc, v.sheetId, e.r, e.c, value, context(v.ydoc, v.sheetId))
+  if (value !== e.original) typeCell(v.ydoc, v.sheetId, e.r, e.c, value, DAYS)
   if (move) select(v, e.r + move[0], e.c + move[1], false, move[0])
   v.focus()
 }
@@ -585,7 +588,7 @@ function pasteRange (v, e) {
     const fresh = need > 0 ? context(v.ydoc, v.sheetId) : ctx
     grid.forEach((row, i) => row.forEach((x, j) => {
       if (c0 + j >= fresh.sheets.find((s) => s.id === v.sheetId).cols.length) return
-      setCell(v.ydoc, v.sheetId, r0 + i, c0 + j, x.input, fresh)
+      if (internal) setCell(v.ydoc, v.sheetId, r0 + i, c0 + j, x.input, fresh); else typeCell(v.ydoc, v.sheetId, r0 + i, c0 + j, x.input, { ctx: fresh, ...DAYS })
       if (x.style) styleRange(v.ydoc, v.sheetId, { r0: r0 + i, c0: c0 + j, r1: r0 + i, c1: c0 + j }, x.style)
     }))
   })
@@ -802,7 +805,12 @@ function renderToolbar (v) {
     ],
     [
       tool('lines', 'Insert or delete rows and columns', icons.table, (b) => linesMenu(v, b), { menu: true }),
-      tool('sum', 'Sum the selected cells', el('span', { class: 'tool-text' }, 'Σ'), () => autoSum(v))
+      tool('sum', 'Add up, and find the number for a goal', el('span', { class: 'tool-text' }, 'Σ'), (b) => openMenu(b, [
+        { heading: 'Below the selected cells' },
+        ...[['SUM', 'Sum'], ['AVERAGE', 'Average'], ['COUNT', 'Count'], ['MIN', 'Smallest'], ['MAX', 'Largest']].map(([fn, label]) => ({ label, onSelect: () => autoSum(v, fn) })),
+        { sep: true },
+        { label: 'Goal seek…', hint: 'What a number has to be for a formula to come out right', onSelect: () => goalDialog(v) }
+      ], { label: 'Work out' }), { menu: true })
     ],
     [
       tool('sort', 'Sort', icons.sort, (b) => sortMenu(v, b), { menu: true }),
@@ -815,7 +823,7 @@ function renderToolbar (v) {
     ],
     [
       tool('chart', 'Insert a chart', icons.chart, () => insertChart(v, chartRange(v), usedRange(v.sheet))),
-      tool('summary', 'Summarize by group (pivot table)', icons.summary, () => summaryDialog(v, (id) => switchTo(v, id)), { menu: true })
+      tool('summary', 'Summarize by group (pivot table)', icons.summary, () => summaryDialog(v, (id) => { switchTo(v, id); if (/\.[ct]sv$/i.test(v.o.local?.rel || '')) toast('A .csv holds one sheet, so this one won’t be in it. Export as Excel to keep it.') }), { menu: true })
     ]
   ])])
   syncToolbar(v)
@@ -827,13 +835,13 @@ function chartRange (v) {
   return sel.r0 !== sel.r1 || sel.c0 !== sel.c1 ? sel : tableRange(v.sheet)
 }
 
-// Puts =SUM(...) of the selection in the cell just below it.
-function autoSum (v) {
+// Puts =SUM(...) (or another) of the selection in the cell just below it.
+function autoSum (v, fn = 'SUM') {
   const { r0, c0, r1, c1 } = range(v.sel)
-  if (r0 === r1 && c0 === c1) { toast('Select the cells to add up, then choose Σ.'); return }
+  if (r0 === r1 && c0 === c1) { toast('Select the cells first, then choose Σ.'); return }
   const target = r1 + 1
   if (target >= v.sheet.rows.length) insertRows(v.ydoc, v.sheetId, v.sheet.rows.length, 1)
-  for (let c = c0; c <= c1; c++) setCell(v.ydoc, v.sheetId, target, c, `=SUM(${a1(r0, c)}:${a1(r1, c)})`)
+  for (let c = c0; c <= c1; c++) setCell(v.ydoc, v.sheetId, target, c, `=${fn}(${a1(r0, c)}:${a1(r1, c)})`)
 }
 
 function syncToolbar (v) {

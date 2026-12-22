@@ -198,7 +198,7 @@ test('freezing, the IFS functions and sheet names on both ends of a range', asyn
 test('summaries are formulas that keep up, and update their groups', async () => {
   const { summarize, writeSummary } = await import('@commonplace/sheets/summary')
   const { d, id } = book({ A1: 'Team', B1: 'Hours', A2: 'Red', B2: '4', A3: 'Blue', B3: '6', A4: 'Red', B4: '5' })
-  const sid = summarize(d, id, { r0: 0, c0: 0, r1: 9, c1: 1 }, { group: 0, value: 1, fn: 'sum' })
+  const sid = summarize(d, id, { r0: 0, c0: 0, r1: 9, c1: 1 }, { rows: [{ col: 0 }], values: [{ col: 1, fn: 'sum' }] })
   const rows = () => { const s = readSheet(d, sid); return [0, 1, 2, 3].map((r) => [s.get(r, 0)?.text, s.get(r, 1)?.text]) }
   assert.deepEqual(rows(), [['Team', 'Sum of Hours'], ['Blue', '6'], ['Red', '9'], ['Total', '15']])
   setCell(d, id, 1, 1, '10')
@@ -207,6 +207,86 @@ test('summaries are formulas that keep up, and update their groups', async () =>
   setCell(d, id, 4, 1, '1')
   assert.equal(writeSummary(d, sid), true)
   assert.deepEqual(rows(), [['Team', 'Sum of Hours'], ['Blue', '6'], ['Green', '1'], ['Red', '15']])
+})
+
+test('pivot tables: groups in groups, across, dates, shares and a filter', async () => {
+  const { deleteCols } = await import('@commonplace/sheets/model')
+  const { typeCell } = await import('@commonplace/sheets/typed')
+  const { summarize, changeSummary, writeSummary, describeSummary } = await import('@commonplace/sheets/summary')
+  const cells = { A1: 'Region', B1: 'Shop', C1: 'Date', D1: 'Sales', E1: 'Kind' }
+  const rows = [
+    ['North', 'Ayr', '2026-01-05', 10, 'Tea'], ['North', 'Ayr', '2026-02-07', 20, 'Tea'], ['North', '*Bute', '2026-02-09', 5, 'Jam'],
+    ['South', 'Deal', '2026-01-20', 40, 'Tea'], ['South', 'Deal', '2027-01-02', 25, 'Jam'], ['South', '', '2026-01-20', 1000, 'Jam']
+  ]
+  rows.forEach((r, i) => r.forEach((x, c) => { if (x !== '') cells[`${'ABCDE'[c]}${i + 2}`] = String(x) }))
+  const { d, id } = book(cells)
+  rows.forEach((r, i) => typeCell(d, id, i + 1, 2, r[2]))
+  const sel = { r0: 0, c0: 0, r1: 6, c1: 4 }
+  const grid = (sid, h, w) => { const s = readSheet(d, sid); return Array.from({ length: h }, (_, r) => Array.from({ length: w }, (_, c) => s.get(r, c)?.text ?? '')) }
+
+  const nested = summarize(d, id, sel, { rows: [{ col: 0 }, { col: 1 }], values: [{ col: 3, fn: 'sum' }, { col: 3, fn: 'share' }, { col: 3, fn: 'count' }] })
+  assert.deepEqual(grid(nested, 7, 5), [
+    ['Region', 'Shop', 'Sum of Sales', 'Share of Sales', 'Count'],
+    ['North', '*Bute', '5', '5.0%', '1'],
+    ['North', 'Ayr', '30', '30.0%', '2'],
+    ['North total', '', '35', '35.0%', '3'],
+    ['South', 'Deal', '65', '65.0%', '2'],
+    ['South total', '', '65', '65.0%', '2'],
+    ['Total', '', '100', '100.0%', '5']
+  ])
+  setCell(d, id, 1, 3, '110')
+  assert.equal(grid(nested, 7, 5)[6][2], '200', 'it keeps up')
+  setCell(d, id, 1, 3, '10')
+
+  // Months down, regions across, two values.
+  assert.ok(changeSummary(d, nested, { rows: [{ col: 2, by: 'month' }], across: { col: 0 }, values: [{ col: 3, fn: 'sum' }, { col: 3, fn: 'max' }] }))
+  assert.deepEqual(grid(nested, 6, 7), [
+    ['', 'North', 'North', 'South', 'South', 'Total', 'Total'],
+    ['Date', 'Sum of Sales', 'Largest of Sales', 'Sum of Sales', 'Largest of Sales', 'Sum of Sales', 'Largest of Sales'],
+    ['Jan 2026', '10', '10', '1040', '1000', '1050', '1000'],
+    ['Feb 2026', '25', '20', '0', '', '25', '20'],
+    ['Jan 2027', '0', '', '25', '25', '25', '25'],
+    ['Total', '35', '20', '1065', '1000', '1100', '1000']
+  ])
+  assert.ok(changeSummary(d, nested, { rows: [{ col: 2, by: 'year' }], values: [{ col: 3, fn: 'average' }], only: { col: 4, text: 'tea' } }))
+  assert.deepEqual(grid(nested, 3, 2), [['Date', 'Average of Sales'], ['2026', '23.3333333333'], ['Total', '23.3333333333']])
+  assert.ok(Math.abs(readSheet(d, nested).get(1, 1).value - 70 / 3) < 1e-9)
+  assert.match(describeSummary(d, nested), /^By Date, only where Kind is tea, from Sheet 1 A1:E7$/)
+  // Dates as words, as in a .csv.
+  setCell(d, id, 1, 2, '2026-01-05')
+  changeSummary(d, nested, { rows: [{ col: 2, by: 'month' }], values: [{ col: 3, fn: 'sum' }], only: { col: 0, text: 'North' } })
+  assert.deepEqual(grid(nested, 4, 2).slice(1), [['Feb 2026', '25'], ['2026-01', '10'], ['Total', '35']])
+  deleteCols(d, id, 3)
+  assert.equal(writeSummary(d, nested), false)
+})
+
+test('a date typed is a date, and is shown and edited as typed', async () => {
+  const { typeCell, toType, dateOf } = await import('@commonplace/sheets/typed')
+  const { d, id } = book({})
+  for (const text of ['2026-01-05', '1/5/2026', '01/05/2026', '5 Jan 2026', 'January 5, 2026']) {
+    typeCell(d, id, 0, 0, text)
+    styleRange(d, id, { r0: 0, c0: 0, r1: 0, c1: 0 }, {})
+    const cell = readSheet(d, id).get(0, 0)
+    assert.deepEqual([cell.value, toType(cell)], [46027, text === '2026-01-05' ? text : toType(cell)], text)
+    assert.equal(dateOf(toType(cell)).n, 46027)
+  }
+  typeCell(d, id, 0, 1, 'May 3, 2026')
+  assert.equal(toType(readSheet(d, id).get(0, 1)), 'May 3, 2026')
+  assert.equal(dateOf('5/1/2026', { dayFirst: true }).n, 46027)
+  for (const text of ['1/5', 'MAR2', '2026-02-30', '13/13/2026', 'Marsh 3, 2026', '2026']) assert.equal(dateOf(text), null, text)
+})
+
+test('goal seek finds the number, or says why not', async () => {
+  const { seek } = await import('@commonplace/sheets/goal')
+  const { d, id } = book({ A1: '200000', A2: '0.05', A3: '360', A4: '=PMT(A2/12,A3,-A1)', B1: '3', B2: '=B1^2+1', B3: '=ROUND(B1,0)', B4: '=A1*2' })
+  const at = (r, c) => ({ sheet: id, r, c })
+  const loan = seek(d, at(3, 0), at(0, 0), 1500)
+  setCell(d, id, 0, 0, String(loan.value))
+  assert.ok(Math.abs(readSheet(d, id).get(3, 0).value - 1500) < 1e-6)
+  assert.ok(Math.abs(seek(d, at(1, 1), at(0, 1), 26).value - 5) < 1e-6)
+  assert.throws(() => seek(d, at(1, 1), at(0, 1), 0), /no value/)
+  assert.throws(() => seek(d, at(3, 1), at(0, 1), 5), /doesn’t change/)
+  assert.throws(() => seek(d, at(2, 1), at(0, 1), 5.5), /jumps past/)
 })
 
 test('chart data reads headings and labels, and draws as SVG', async () => {

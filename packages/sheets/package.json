@@ -13,7 +13,9 @@
     "./charts": "./src/charts.js",
     "./chart-draw": "./src/chart-draw.js",
     "./chart-xml": "./src/xlsx/chart.js",
-    "./summary": "./src/summary.js"
+    "./summary": "./src/summary.js",
+    "./goal": "./src/goal.js",
+    "./typed": "./src/typed.js"
   },
   "dependencies": {
     "@commonplace/core": "0.1.0",

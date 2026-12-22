@@ -7,10 +7,12 @@
 // filters: hiding rows for everyone would surprise people working on
 // them, so a filter only changes your own view (like a "filter view").
 
-import { sortRange, setFreeze, readSheet, sheetList } from '@commonplace/sheets/model'
+import { sortRange, setFreeze, readSheet, setCell, sheetList } from '@commonplace/sheets/model'
 import { addRule, deleteRule, storeRange, CONDITIONS, CHECKS, describeRule } from '@commonplace/sheets/rules'
-import { summarize, SUMMARY_FUNCTIONS } from '@commonplace/sheets/summary'
-import { colName, a1 } from '@commonplace/sheets/formula'
+import { summarize, changeSummary, readSummary, SUMMARY_FUNCTIONS, MOST_ROWS, MOST_VALUES } from '@commonplace/sheets/summary'
+import { seek } from '@commonplace/sheets/goal'
+import { isDateStyle } from '@commonplace/sheets/typed'
+import { colName, a1, parseA1, literal, formatGeneral } from '@commonplace/sheets/formula'
 import { el, toast, openMenu, dialog, selectField, plural } from './ui.js'
 import { FILL_COLORS, TEXT_COLORS } from './toolbar.js'
 
@@ -289,30 +291,105 @@ export function pickMenu (v, anchor, r, c, rule, apply) {
 
 // ---- summaries -----------------------------------------------------------------------
 
-export async function summaryDialog (v, onMade) {
-  const at = workingRange(v, { withHeader: true })
+// sheetId: a summary to ask another way, rather than a new one.
+export async function summaryDialog (v, onMade, sheetId = null) {
+  const old = sheetId && readSummary(v.ydoc, sheetId)
+  const at = sheetId ? old?.at : workingRange(v, { withHeader: true })
+  if (sheetId && !at) { toast('The cells this was made from are gone.'); return }
   if (!at || at.r1 <= at.r0) { toast('Select a table with a heading row to summarize.'); return }
-  const sheet = readSheet(v.ydoc, v.sheetId)
-  const header = headerRows(sheet) > 0 || !at.whole
+  const sheet = old?.src || readSheet(v.ydoc, v.sheetId)
+  const header = old ? old.def.header : headerRows(sheet) > 0 || !at.whole
   const name = (c) => (header && sheet.get(at.r0, c)?.text) || `Column ${colName(c)}`
+  // What's in each column, from its first rows.
   const cols = []
-  for (let c = at.c0; c <= at.c1; c++) cols.push({ value: String(c), label: name(c) })
-  const numeric = cols.find((x) => { for (let r = at.r0 + 1; r <= at.r1; r++) if (typeof sheet.get(r, Number(x.value))?.value === 'number') return true; return false })
+  for (let c = at.c0; c <= at.c1; c++) {
+    let numbers = false
+    let dates = false
+    for (let r = at.r0 + 1; r <= Math.min(at.r1, at.r0 + 40); r++) {
+      const cell = sheet.get(r, c)
+      if (typeof cell?.value === 'number') { if (isDateStyle(cell.style)) dates = true; else numbers = true } else if (/^\d{4}-\d{2}-\d{2}$/.test(cell?.text || '')) dates = true
+    }
+    cols.push({ c, numbers, dates })
+  }
+  // (Dates can be gathered by the month or the year.)
+  const parts = cols.flatMap(({ c, dates }) => (dates
+    ? [[`${c}|month`, `${name(c)} (by month)`], [`${c}|year`, `${name(c)} (by year)`], [`${c}|`, `${name(c)} (each day)`]]
+    : [[`${c}|`, name(c)]])).map(([value, label]) => ({ value, label }))
+  const none = { value: '', label: '—' }
+  const key = (x) => (x ? `${x.col}|${x.by || ''}` : '')
+  const was = old?.def || { rows: [{ col: cols[0].c, by: cols[0].dates ? 'month' : null }], across: null, only: null, values: [{ col: (cols.find((x) => x.numbers) || cols.at(-1)).c, fn: cols.some((x) => x.numbers) ? 'sum' : 'count' }] }
+  const pick = (label, field, value, options) => el('select', { name: field, 'aria-label': label }, ...options.map((o) => el('option', { value: o.value, selected: o.value === value || null }, o.label)))
+  const fns = Object.entries(SUMMARY_FUNCTIONS).map(([value, label]) => ({ value, label }))
+  const each = (n, make) => Array.from({ length: n }, (_, i) => make(i))
+  const said = el('select', { name: 'onlyText', 'aria-label': 'What it says' })
+  const only = pick('Only rows where', 'only', was.only ? String(was.only.col) : '', [{ value: '', label: 'All rows' }, ...cols.map(({ c }) => ({ value: String(c), label: `Only where ${name(c)} is` }))])
+  const fill = () => {
+    said.hidden = only.value === ''
+    if (said.hidden) { said.replaceChildren(); return }
+    const found = new Set()
+    for (let r = at.r0 + (header ? 1 : 0); r <= at.r1 && found.size < MAX_FILTER_VALUES; r++) { const t = sheet.get(r, Number(only.value))?.text; if (t) found.add(t) }
+    said.replaceChildren(...[...found].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map((t) => el('option', { value: t, selected: t === was.only?.text || null }, t)))
+  }
+  only.addEventListener('change', fill)
+  fill()
   const res = await dialog({
-    title: `Summarize ${a1(at.r0, at.c0)}:${a1(at.r1, at.c1)}`,
+    title: `${old ? 'Change the summary of' : 'Summarize'} ${a1(at.r0, at.c0)}:${a1(at.r1, at.c1)}`,
     fields: [
-      selectField({ label: 'One row for each', name: 'group', value: cols[0].value, options: cols }),
-      selectField({ label: 'Work out', name: 'fn', value: 'sum', options: Object.entries(SUMMARY_FUNCTIONS).map(([value, label]) => ({ value, label })) }),
-      selectField({ label: 'Of', name: 'value', value: (numeric || cols[cols.length - 1]).value, options: cols }),
+      el('fieldset', { class: 'pivot-part' }, el('legend', {}, 'A row for each'), ...each(MOST_ROWS, (i) => pick(i ? `And in it, row ${i + 1}` : 'A row for each', `row${i}`, key(was.rows[i]), i ? [none, ...parts] : parts))),
+      el('fieldset', { class: 'pivot-part' }, el('legend', {}, 'A column for each'), pick('A column for each', 'across', key(was.across), [none, ...parts])),
+      el('fieldset', { class: 'pivot-part pivot-values' }, el('legend', {}, 'Work out'), ...each(MOST_VALUES - 1, (i) => el('div', {}, pick(`What ${i + 1}`, `fn${i}`, was.values[i]?.fn || '', i ? [none, ...fns] : fns), pick(`Of ${i + 1}`, `of${i}`, String((was.values[i] || was.values[0]).col), cols.map(({ c }) => ({ value: String(c), label: name(c) })))))),
+      el('fieldset', { class: 'pivot-part' }, el('legend', {}, 'From'), only, said),
       el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'header', checked: header || null }), 'The first row is headings'),
-      el('p', { class: 'fineprint-plain' }, 'The summary goes on a new sheet. Its numbers keep up with changes; choose Update there when new groups appear.')
+      el('p', { class: 'fineprint-plain' }, old ? 'What’s on this sheet is written again.' : 'It goes on a new sheet, as formulas that keep up with changes. Choose Update groups there when new ones appear.')
     ],
-    confirm: 'Summarize'
+    confirm: old ? 'Change' : 'Summarize'
   })
   if (res?.action !== 'confirm') return
   const d = res.data
-  const id = summarize(v.ydoc, v.sheetId, at, { group: Number(d.group), value: Number(d.value), fn: d.fn, header: d.header })
+  const part = (x) => { if (!x) return null; const [c, by] = x.split('|'); return { col: Number(c), by: by || null } }
+  const rows = each(MOST_ROWS, (i) => part(d[`row${i}`])).filter(Boolean)
+  const def = {
+    header: d.header,
+    rows: rows.filter((x, i) => rows.findIndex((y) => key(y) === key(x)) === i),
+    across: part(d.across),
+    values: each(MOST_VALUES - 1, (i) => d[`fn${i}`] && { col: Number(d[`of${i}`]), fn: d[`fn${i}`] }).filter(Boolean),
+    only: d.only === '' ? null : { col: Number(d.only), text: d.onlyText || '' }
+  }
+  if (old) { changeSummary(v.ydoc, sheetId, def); return }
+  const id = summarize(v.ydoc, v.sheetId, at, def)
   if (id) onMade(id)
+}
+
+// ---- goal seek -----------------------------------------------------------------------
+
+export async function goalDialog (v) {
+  const { r2: r, c2: c } = v.sel
+  const here = v.sheet.get(r, c)
+  const field = (label, name, value) => el('label', { class: 'field' }, label, el('input', { name, value, autocomplete: 'off', spellcheck: 'false' }))
+  const cell = (text) => { const p = parseA1(text.trim()); return p && p.r < v.sheet.rows.length && p.c < v.sheet.cols.length ? { sheet: v.sheetId, ...p } : null }
+  let found = null
+  const res = await dialog({
+    title: 'Goal seek',
+    body: 'What one number has to be for a formula to come to a value.',
+    fields: [
+      field('The cell with the formula', 'goal', here?.input?.startsWith?.('=') ? a1(r, c) : ''),
+      field('Should come to', 'target', ''),
+      field('By changing the cell', 'change', '')
+    ],
+    confirm: 'Find it',
+    validate: (d) => {
+      const [goal, change] = [cell(d.goal), cell(d.change)]
+      if (!goal || !change) return 'Name both cells, like B4.'
+      if (!v.sheet.get(goal.r, goal.c)?.input?.startsWith?.('=')) return `${d.goal.toUpperCase()} isn’t a formula.`
+      if (v.sheet.get(change.r, change.c)?.input?.startsWith?.('=')) return `${d.change.toUpperCase()} is a formula itself. Choose a cell with a number.`
+      const target = literal(d.target)
+      if (typeof target !== 'number') return 'What should it come to? Type a number.'
+      try { found = { change, ...seek(v.ydoc, goal, change, target) }; return null } catch (err) { return err.message }
+    }
+  })
+  if (res?.action !== 'confirm') return
+  setCell(v.ydoc, v.sheetId, found.change.r, found.change.c, String(found.value))
+  toast(`${a1(found.change.r, found.change.c)} is now ${formatGeneral(found.value)}. Undo puts it back.`)
 }
 
 export const filterNote = (v, hidden) => {
