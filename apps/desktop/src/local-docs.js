@@ -248,6 +248,9 @@ export class LocalDocs {
     return closing
   }
 
+  // Saved now, without waiting for a pause (something is about to read it).
+  flush (docId) { const d = this.docs.get(docId); if (d && !d.pack) { clearTimeout(d.saveTimer); this._save(docId) } }
+
   _why (err) { return IN_USE.has(err.code) ? 'it’s open in another app, or it can’t be changed. Your changes are kept, and saved as soon as it can be.' : err.message }
 
   _read (app, ydoc) {

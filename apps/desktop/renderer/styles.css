@@ -2175,6 +2175,16 @@ body.nav-folded .nav-item .status-mark { position: absolute; margin: -14px 0 0 1
 .code-app[data-mode="split"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .code-app[data-mode="split"] > .page-frame { grid-column: auto; border-left: 1px solid var(--rule); }
 
+/* LaTeX's pages, typeset. */
+.tex-pane { display: flex; flex-direction: column; background: var(--desk); }
+.tex-pages { flex: 1; min-height: 0; display: grid; } .tex-holder { grid-area: 1 / 1; min-height: 0; display: flex; flex-direction: column; } .tex-holder > .pdf-pages { flex: 1; min-height: 0; }
+.tex-says { flex: none; max-height: 32%; overflow: auto; margin: 0; padding: 4px 0; list-style: none; border-top: 1px solid var(--rule); background: var(--paper); }
+.tex-says[hidden] { display: none; }
+.tex-says button { display: flex; gap: 12px; width: 100%; padding: 5px 16px; border: 0; background: none; text-align: left; font: 14px/1.4 var(--serif); color: var(--ink); cursor: pointer; } .tex-says button:hover { background: var(--select); } .tex-says button:disabled { cursor: default; background: none; }
+.tex-line { flex: none; min-width: 58px; font: 12.5px/1.6 var(--ui); color: var(--danger); } .tex-warning .tex-line { color: var(--warn); }
+.tex-foot { flex: none; display: flex; align-items: center; justify-content: space-between; min-height: 38px; padding: 2px 8px 2px 16px; border-top: 1px solid var(--rule); background: var(--paper); font: 12.5px/1.4 var(--ui); color: var(--ink-soft); }
+.pdf-page { position: relative; } .pdf-point { position: absolute; background: color-mix(in srgb, var(--mark) 26%, transparent); border-radius: 3px; pointer-events: none; mix-blend-mode: multiply; }
+
 /* The Drive's quick look at a web page. */
 .page-preview { width: min(1200px, 92vw); height: 88vh; max-width: none; max-height: none; padding: 0; border: 0; border-radius: 14px; overflow: hidden; display: none; flex-direction: column; background: var(--paper); box-shadow: 0 24px 80px rgba(35, 33, 30, .22); }
 .page-preview[open] { display: flex; }

@@ -39,6 +39,7 @@ import { notebookApp } from '@commonplace/notebook'
 import { readNotebook, editable, openIpynb, exportIpynb } from '@commonplace/notebook/ipynb'
 import { Runs, LANGUAGES } from './run/index.js'
 import { Databases } from './databases.js'
+import { Typesetter } from './tex/index.js'
 import { allContacts, mergeContacts } from '@commonplace/contacts/model'
 import { parseVcf, toVcf } from '@commonplace/contacts/vcard'
 import { Mail, MAX_ARCHIVE_BYTES } from './mail.js'
@@ -104,6 +105,7 @@ let drive = null
 let mail = null // commonMail's sign-ins and fetching, here (mail.js)
 let localFolders = null // On this computer: folders shown as they are
 const databases = new Databases()
+const tex = new Typesetter()
 let runs = null // notebooks' code, running here when asked to (run/)
 let localDocs = null // ...and their files open to edit (local-docs.js)
 let pendingInvite = null
@@ -955,6 +957,24 @@ function registerIpc () {
     runs.restart(String(docId))
   })
 
+  // LaTeX (tex/): the file on disk where there is one, so what it's made of
+  // is found beside it; else its text on its own.
+  ipcMain.handle('tex:run', async (_e, docId, text, name) => {
+    localDocs?.flush(docId)
+    const file = localDocs?.has(docId) ? localDocs.pathOf(docId) : drive.diskPath(docId)
+    const same = file && fsSync.existsSync(file) && fsSync.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n') === String(text)
+    return tex.typeset(String(docId), { file: same ? file : null, text: String(text), name: String(name || 'document.tex') })
+  })
+  ipcMain.handle('tex:line', (_e, docId, at) => tex.lineAt(String(docId), Number(at?.page), Number(at?.x), Number(at?.y)))
+  ipcMain.handle('tex:place', (_e, docId, line) => tex.placeOf(String(docId), Number(line)))
+  ipcMain.handle('tex:close', (_e, docId) => tex.close(String(docId)))
+  ipcMain.handle('tex:save', (_e, docId) => {
+    const pdf = tex.pdfOf(String(docId))
+    if (!pdf) throw new Error('There are no pages yet.')
+    const file = localDocs?.has(docId) ? localDocs.pathOf(docId) : null
+    return saveAs(file ? file.replace(/\.[^.]+$/, '') : drive.describe(String(docId))?.title?.replace(/\.[^.]+$/, '') || 'Document', 'pdf', pdf, 'PDF')
+  })
+
   // commonMail: connecting a mailbox here, fetching, archives, attachments.
   ipcMain.handle('mail:status', (_e, docId) => mail.status(docId))
   ipcMain.handle('mail:connect', (_e, docId, details) => mail.connect(docId, details || {}))
@@ -1455,6 +1475,7 @@ app.on('before-quit', (event) => {
   event.preventDefault()
   stopping = true
   runs?.destroy()
+  tex.destroy()
   Promise.all([databases.destroy(), localDocs?.destroy(), (mail?.destroy(), drive.stop()), localRelay?.stop()]).catch(() => {}).finally(() => {
     updates?.installOnQuit() // (a new version that's downloaded goes in now)
     app.quit()

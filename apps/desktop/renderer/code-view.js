@@ -10,9 +10,11 @@ import { SOURCE } from '@commonplace/code'
 import { META } from '@commonplace/core/container'
 import { $, el, toast, cleanError, dialog } from './ui.js'
 import { state, cp, openFile } from './state.js'
-import { setToolbar } from './toolbar.js'
+import { setToolbar, labeledButton, toolButton, sep } from './toolbar.js'
 import { pageFrame, isPageName } from './page-frame.js'
 import { renderedPane, renderedAs } from './rendered.js'
+import { typesetPane } from './typeset-pane.js'
+import { icons } from './icons.js'
 
 export function mountCode (o) {
   const v = { o, writable: true, status: {} }
@@ -22,6 +24,10 @@ export function mountCode (o) {
   v.main = el('div', { class: 'code-main' }, v.host, v.bar)
   v.root = el('div', { class: 'code-app' }, v.main)
   $('#desk').replaceChildren(v.root)
+
+  // LaTeX: pages, made and kept up with, whichever way it's shown.
+  v.typeset = () => { if (v.pageKind !== 'latex') return; if (v.mode === 'code') { v.mode = 'split'; showMode(v, name()) } v.page.typeset() }
+  v.host.addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && renderedAs(name()) === 'latex') { e.preventDefault(); e.stopPropagation(); v.typeset() } }, true)
 
   const meta = o.ydoc.getMap(META)
   const name = () => meta.get('title') || 'untitled.txt'
@@ -61,6 +67,7 @@ export function mountCode (o) {
 
   return {
     focus: () => { if (v.mode !== 'page') v.editor.focus() },
+    goTo: (line) => v.editor.goTo(line),
     margin: { element: v.tree }, // (the folder's files are its navigator)
     setEditable (writable) { v.writable = writable; v.editor.setReadOnly(!writable); drawStatus(v, name()); drawTree(v) },
     notes: () => [],
@@ -84,6 +91,7 @@ export function mountCode (o) {
       o.ydoc.getText(SOURCE).unobserve(changed)
       meta.unobserve(renamed)
       window.removeEventListener('commonplace:files', draw)
+      v.page?.destroy?.()
       v.editor.destroy()
       v.undo.destroy()
     }
@@ -96,23 +104,37 @@ const shows = (fileName) => isPageName(fileName) || !!renderedAs(fileName)
 const paneKind = (fileName) => (isPageName(fileName) ? 'page' : renderedAs(fileName))
 
 function showMode (v, fileName) {
-  if (v.page && v.pageKind !== paneKind(fileName)) { v.page.frame.remove(); v.page = null } // (renamed to another kind)
+  if (v.page && v.pageKind !== paneKind(fileName)) { v.page.destroy?.(); v.page.frame.remove(); v.page = null } // (renamed to another kind)
   if (!shows(fileName)) {
     setToolbar([])
-    v.mode = 'code'
+    v.mode = v.shownMode = 'code'
     v.root.dataset.mode = 'code'
     v.root.replaceChildren(v.main)
     return
   }
   const pick = (mode) => { v.mode = mode; showMode(v, fileName); if (mode !== 'page') v.editor.focus() }
+  v.pageKind = paneKind(fileName)
+  const latex = v.pageKind === 'latex'
   setToolbar([el('div', { class: 'seg', role: 'group', 'aria-label': 'Show' },
-    ...MODES.map(([mode, label]) => el('button', { type: 'button', 'aria-pressed': String(v.mode === mode), onclick: () => pick(mode) }, label)))])
+    ...MODES.map(([mode, label]) => el('button', { type: 'button', 'aria-pressed': String(v.mode === mode), onclick: () => pick(mode) }, label))),
+  ...(latex ? [sep(), labeledButton('typeset', v.setting?.busy ? 'Typesetting…' : 'Typeset', icons.pageSetup, () => v.typeset()), v.setting?.on ? toolButton('to-page', 'Show this line on its page', icons.highlight, () => { if (v.mode === 'code') pick('split'); v.page.show(v.status.line || 1) }) : null] : [])])
   if (v.mode !== 'code' && !v.page) {
-    v.pageKind = paneKind(fileName)
-    v.page = v.pageKind === 'page' ? pageFrame(v.o.docId, fileName) : renderedPane(() => v.o.ydoc.getText(SOURCE).toString(), fileName, fileName)
-  } else if (v.mode !== 'code') v.page.reload()
+    v.page = latex ? typesetPane({ docId: v.o.docId, name: fileName, getText: () => v.o.ydoc.getText(SOURCE).toString(), goTo: (at) => goTo(v, fileName, at), onState: (s) => { v.setting = s; showMode(v, fileName) } }) : v.pageKind === 'page' ? pageFrame(v.o.docId, fileName) : renderedPane(() => v.o.ydoc.getText(SOURCE).toString(), fileName, fileName)
+  } else if (v.mode !== 'code' && v.shownMode !== v.mode) v.page.reload()
+  if (v.shownMode === v.mode) return
+  v.shownMode = v.mode
   v.root.dataset.mode = v.mode
   v.root.replaceChildren(...(v.mode === 'code' ? [v.main] : v.mode === 'page' ? [v.page.frame] : [v.main, v.page.frame]))
+}
+
+// A place in the text TeX named: here, or in another of its files.
+function goTo (v, fileName, { file, line }) {
+  if (!file) { if (v.mode === 'page') { v.mode = 'split'; showMode(v, fileName) } v.editor.goTo(line); return }
+  if (!v.o.local) { toast(`That’s in ${file}.`); return }
+  const { rootId, rel } = v.o.local
+  const at = []
+  for (const p of [...rel.split('/').slice(0, -1), ...file.split('/')]) if (p === '..') at.pop(); else if (p !== '.') at.push(p)
+  openLocal(rootId, at.join('/'), { asCode: true }).then(() => state.open?.view?.goTo?.(line))
 }
 
 function drawStatus (v, fileName) {

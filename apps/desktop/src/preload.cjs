@@ -113,6 +113,12 @@ contextBridge.exposeInMainWorld('commonplace', {
   localAdd: (dir, name) => ipcRenderer.invoke('local:add', dir, name),
   localRemove: (id) => ipcRenderer.invoke('local:remove', id),
   localList: (id, rel) => ipcRenderer.invoke('local:list', id, rel),
+  // LaTeX, typeset by the TeX on this computer.
+  texRun: (docId, text, name) => ipcRenderer.invoke('tex:run', docId, text, name),
+  texLine: (docId, at) => ipcRenderer.invoke('tex:line', docId, at),
+  texPlace: (docId, line) => ipcRenderer.invoke('tex:place', docId, line),
+  texSave: (docId) => ipcRenderer.invoke('tex:save', docId),
+  texClose: (docId) => ipcRenderer.invoke('tex:close', docId),
   // A SQLite database: opened, then asked for rows or to change them.
   dbOpen: (src) => ipcRenderer.invoke('db:open', src),
   dbAsk: (id, what, args) => ipcRenderer.invoke('db:ask', id, what, args),

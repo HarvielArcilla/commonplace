@@ -1,6 +1,6 @@
 // Text that's written to be drawn, drawn beside it: Graphviz and Mermaid
-// diagrams, R Markdown and Quarto (their words; the code isn't run), AsciiDoc, reStructuredText and LaTeX (its words and maths, not
-// a typeset PDF). It's drawn here, in the window, from the text as it is,
+// diagrams, R Markdown and Quarto (their words; the code isn't run), AsciiDoc, reStructuredText and LaTeX (its words and maths; typeset-pane.js has
+// its real pages). It's drawn here, in the window, from the text as it is,
 // and only as a picture: no scripts, nothing fetched. Each drawer loads
 // the first time a file needs it.
 

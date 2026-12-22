@@ -17,14 +17,14 @@ const GAP = 24
 // onState({ page, pages, zoom }) as you scroll and zoom; onMarkClick(id)
 // when a highlight is clicked.
 // at: where another view of it was (place()), to open at the same spot.
-export function mountPdf ({ parent, src, at = null, onState = () => {}, onError = () => {}, onMarkClick = () => {}, onReady = () => {} }) {
+export function mountPdf ({ parent, src, data = null, at = null, onPoint = null, onState = () => {}, onError = () => {}, onMarkClick = () => {}, onReady = () => {} }) {
   // Pages open at their own size (as a document's do), smaller if the
   // window is narrow; "fit" makes them as wide as the window.
   const v = { zoom: at?.fit === false ? at.zoom : null, fit: at ? at.fit : 'page', pages: [], doc: null, gone: false, marks: [], onMarkClick }
   v.scroller = el('div', { class: 'pdf-pages' })
   parent.replaceChildren(v.scroller)
 
-  const task = pdfjs.getDocument({ url: src, isEvalSupported: false, disableAutoFetch: true, rangeChunkSize: 256 * 1024, enableXfa: false })
+  const task = pdfjs.getDocument({ ...(data ? { data } : { url: src }), isEvalSupported: false, disableAutoFetch: true, rangeChunkSize: 256 * 1024, enableXfa: false })
   // Pages are drawn as they come near, and let go once they're far away,
   // so a long PDF holds only a few pages' pictures at once.
   const io = new IntersectionObserver((entries) => {
@@ -51,6 +51,14 @@ export function mountPdf ({ parent, src, at = null, onState = () => {}, onError 
       const r = d.getBoundingClientRect()
       if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) { v.onMarkClick(d.dataset.id, e); return }
     }
+  })
+  // A double click, as a place on its page: { page, x, y } in the PDF's own
+  // points, from the top left.
+  if (onPoint) v.scroller.addEventListener('dblclick', (e) => {
+    const box = e.target.closest?.('.pdf-page')
+    if (!box) return
+    const r = box.getBoundingClientRect()
+    onPoint({ page: box.pdfPage.n, x: (e.clientX - r.left) / v.zoom, y: (e.clientY - r.top) / v.zoom })
   })
   const resize = new ResizeObserver(() => { if (v.fit) layout(v, null) })
   resize.observe(v.scroller)
@@ -113,6 +121,15 @@ export function mountPdf ({ parent, src, at = null, onState = () => {}, onError 
       p.flash = place
       setTimeout(() => { p.flash = null; paint(v, p) }, 1600)
       paint(v, p)
+    },
+    // Points at a box ({ page, x, y, w, h }, from the page's top left).
+    point ({ page, x, y, w, h }) {
+      const p = v.pages[page - 1]
+      if (!p) return
+      v.scroller.scrollTo({ top: p.box.offsetTop + y * v.zoom - v.scroller.clientHeight / 3, behavior: 'smooth' })
+      const mark = el('div', { class: 'pdf-point', style: `left:${(x - 4) * v.zoom}px;top:${(y - 2) * v.zoom}px;width:${(w + 8) * v.zoom}px;height:${(h + 4) * v.zoom}px` })
+      p.box.append(mark)
+      setTimeout(() => mark.remove(), 1600)
     },
     // Where a place is on the page, in PDF points from the page's bottom
     // left (for writing highlights into a PDF): [[x1, y1, x2, y2], ...].
