@@ -202,8 +202,8 @@ whatever this app doesn't show.
 - Tables and charts on slides are shown and kept, not edited yet.
 - Word's comments and tracked changes stay in the file but aren't shown
   in the margin yet.
-- "Open with commonplace" from Finder, Explorer or a terminal
-  (`commonplace letter.docx`): the file opens where it is, and going back
+- "Open with commonplace" from Finder or Explorer, or a file given to the app
+  as it starts: the file opens where it is, and going back
   shows its folder. It never makes itself the default for any file.
 
 ## Later
