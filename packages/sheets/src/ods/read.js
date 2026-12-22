@@ -4,12 +4,15 @@
 
 import { Odf, OdfStyles, attr, kid, kids, findAll, readText, toPx } from '@commonplace/formats/odf'
 import { literal } from '../formula.js'
+import { MAX_CELLS } from '../convert.js'
 import { fromOpenFormula } from './formulas.js'
 import { codeOf, lookOfCode } from './formats.js'
 
-export const MAX_ROWS = 100000
-export const MAX_COLS = 1024
-const MAX_CELLS = 400000
+// (As many as LibreOffice has. What only has a color is read no further than
+// PAINTED rows and columns: whole ones are often colored.)
+export const MAX_ROWS = 1048576
+export const MAX_COLS = 16384
+const PAINTED = { rows: 20000, cols: 1024, run: 1000 }
 const DAY = 86400000
 export const EPOCH = Date.UTC(1899, 11, 30) // spreadsheets count days from here
 
@@ -53,9 +56,12 @@ export class Ods {
           if (kid(x.node, 'office:annotation')) o.left.add('comments')
           const read = o.cell(x, s)
           if (!read) continue
-          for (let k = 0; k < Math.min(row.count, 1000) && row.at + k < MAX_ROWS; k++) {
-            for (let j = 0; j < Math.min(x.count, MAX_COLS - x.at); j++) {
-              if (++total > MAX_CELLS) throw new Error('This spreadsheet has too much in it to open here.')
+          const only = read.input === '' // a color, and nothing in it
+          const rowsHere = Math.min(row.count, only ? PAINTED.run : Infinity, (only ? PAINTED.rows : MAX_ROWS) - row.at)
+          const colsHere = Math.min(x.count, (only ? PAINTED.cols : MAX_COLS) - x.at)
+          for (let k = 0; k < rowsHere; k++) {
+            for (let j = 0; j < colsHere; j++) {
+              if (++total > MAX_CELLS) throw new Error(`This has more than ${MAX_CELLS.toLocaleString('en-US')} filled cells, which is more than a spreadsheet here can hold.`)
               s.cells.push({ r: row.at + k, c: x.at + j, ...read })
             }
           }

@@ -62,9 +62,16 @@ export function parseCsv (text, { delimiter = ',', raw = false } = {}) {
   return rows
 }
 
+// The most filled cells a spreadsheet can come with, from any kind of file.
+// (That many take about 2 GB of memory.)
+export const MAX_CELLS = 600000
+
 export function importCsv (ydoc, text, { name = 'Sheet 1' } = {}) {
   const rows = parseCsv(text, { delimiter: delimiterOf(text) })
-  const width = Math.max(0, ...rows.map((r) => r.length))
+  let width = 0
+  let filled = 0
+  for (const r of rows) { if (r.length > width) width = r.length; for (const v of r) if (v !== '') filled++ }
+  if (filled > MAX_CELLS) throw new Error(`This has ${filled.toLocaleString('en-US')} filled cells, more than a spreadsheet here can hold (${MAX_CELLS.toLocaleString('en-US')}). A database or a notebook can work with it.`)
   ydoc.transact(() => {
     clearSheets(ydoc)
     const id = addSheet(ydoc, { name, rows: Math.max(100, rows.length + 20), cols: Math.max(26, width + 4) })
@@ -118,19 +125,24 @@ export function applyCsv (ydoc, text, sheetId = sheetList(ydoc)[0]?.id, { delimi
   const before = parseCsv(exportCsv(ydoc, sheetId))
   const after = parseCsv(String(text), { delimiter })
   const line = (row) => row.join('\u0001')
-  const parts = diffArrays(before.map(line), after.map(line))
+  const parts = linesChanged(before.map(line), after.map(line))
   let changed = false
   ydoc.transact(() => {
+    let widest = 0
+    for (const row of after) if (row.length > widest) widest = row.length
+    ensure(ydoc, sheetId, before.length, widest)
+    // (The rows and columns as they are, read again only when rows come or
+    // go: reading them for every cell takes minutes in a long sheet.)
+    let ctx = context(ydoc, sheetId)
     let r = 0 // row in the sheet as it's being changed
     let bi = 0
     let ai = 0
     const setRow = (oldRow, newRow) => {
       const width = Math.max(oldRow.length, newRow.length)
-      ensure(ydoc, sheetId, r + 1, width)
       for (let c = 0; c < width; c++) {
         if ((oldRow[c] ?? '') === (newRow[c] ?? '')) continue
         const v = newRow[c] ?? ''
-        setCell(ydoc, sheetId, r, c, asText && v.startsWith('=') ? `'${v}` : v)
+        setCell(ydoc, sheetId, r, c, asText && v.startsWith('=') ? `'${v}` : v, ctx)
         changed = true
       }
     }
@@ -144,15 +156,23 @@ export function applyCsv (ydoc, text, sheetId = sheetList(ydoc)[0]?.id, { delimi
       const added = next ? next.count : 0
       const paired = Math.min(removed, added)
       for (let k = 0; k < paired; k++) { setRow(before[bi], after[ai]); r++; bi++; ai++ }
-      if (removed > paired) { deleteRows(ydoc, sheetId, r, removed - paired); bi += removed - paired; changed = true }
+      if (removed > paired) { deleteRows(ydoc, sheetId, r, removed - paired); ctx = context(ydoc, sheetId); bi += removed - paired; changed = true }
       if (added > paired) {
         insertRows(ydoc, sheetId, r, added - paired)
+        ctx = context(ydoc, sheetId)
         for (let k = paired; k < added; k++) { setRow([], after[ai]); r++; ai++ }
         changed = true
       }
     }
   }, 'local')
   return changed
+}
+
+// Which lines went and came. A long file with nearly everything moved (sorted
+// another way, say) would take minutes to match up: after a second it counts
+// as all gone and all new, which comes to the same words.
+function linesChanged (a, b) {
+  return diffArrays(a, b, { timeout: 1000 }) || [{ removed: true, count: a.length }, { added: true, count: b.length }]
 }
 
 // Enough rows and columns for a cell at (rows - 1, cols - 1).
@@ -180,8 +200,9 @@ export function mendCsv (raw, base, now, delimiter = ',') {
   const out = []
   let i = 0
   let j = 0
-  const parts = diffArrays(was.map(key), next.map(key))
-  const usual = Math.max(0, ...own.map((r) => r.length))
+  const parts = linesChanged(was.map(key), next.map(key))
+  let usual = 0
+  for (const r of own) if (r.length > usual) usual = r.length
   for (let q = 0; q < parts.length; q++) {
     const p = parts[q]
     if (!p.added && !p.removed) { for (let k = 0; k < p.count; k++, i++, j++) out.push((own[i] || []).map((f) => f.raw).join(delimiter)); continue }

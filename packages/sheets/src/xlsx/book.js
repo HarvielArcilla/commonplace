@@ -3,11 +3,10 @@
 // touches and everything else (charts, pivot tables, macros, pictures,
 // names, print settings, whatever came later) stays byte for byte.
 
-import JSZip from 'jszip'
+import { openZip } from '@commonplace/formats/zip'
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom'
 
 const MAX_UNPACKED = 600 * 1024 * 1024
-export const MAX_CELLS = 400000
 
 export const unesc = (s) => String(s).replace(/&(?:lt|gt|quot|apos|amp|#(\d+)|#x([0-9a-f]+));/gi, (m, d, x) => (d ? String.fromCodePoint(Number(d)) : x ? String.fromCodePoint(parseInt(x, 16)) : { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&apos;': "'", '&amp;': '&' }[m.toLowerCase()]))
 // (XML has no way to write most control characters; Excel writes _x0007_.)
@@ -30,14 +29,12 @@ const resolve = (from, target) => {
 export class Book {
   static async open (bytes) {
     let zip
-    try { zip = await JSZip.loadAsync(bytes) } catch {
+    try { zip = await openZip(bytes, { max: MAX_UNPACKED, tooBig: 'This workbook is too big to open here.' }) } catch (err) {
+      if (err.said) throw err
       // (A workbook with a password is kept as an old-style file, encrypted.)
       if (Buffer.from(bytes.subarray(0, 4)).toString('hex') === 'd0cf11e0') throw new Error('This workbook has a password, so it can’t be opened here. Open it in Excel and save it without one.')
       throw new Error('This isn’t an Excel workbook, or it’s damaged.')
     }
-    let size = 0
-    for (const f of Object.values(zip.files)) size += f._data?.uncompressedSize || 0
-    if (size > MAX_UNPACKED) throw new Error('This workbook is too big to open here.')
     const b = new Book()
     b.zip = zip
     b.changed = new Set()

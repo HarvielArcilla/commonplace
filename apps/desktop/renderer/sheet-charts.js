@@ -2,6 +2,7 @@
 // moves with inserted rows and columns), redraws when its cells change,
 // and can be moved, resized, retitled, copied as a picture or removed.
 
+import { rowTop, rowAtPoint } from './sheet-rows.js'
 import { chartsOn, chartData, chartSvg, addChart, updateChart, deleteChart, CHART_TYPES, STACKS } from '@commonplace/sheets/charts'
 import { el, toast, openMenu, dialog, selectField } from './ui.js'
 import { icons } from './icons.js'
@@ -32,9 +33,8 @@ export function drawCharts (v) {
     const r = v.sheet.rows.indexOf(chart.at?.row)
     const c = v.sheet.cols.indexOf(chart.at?.col)
     // (The row says how far down, the column's letter how far along.)
-    const tr = table.tBodies[0]?.rows[Math.max(0, r)]
     const head = table.tHead?.rows[0].cells[Math.max(0, c) + 1]
-    if (!tr || !head) continue
+    if (!head) continue
     keep.add(chart.id)
     let box = v.chartLayer.querySelector(`[data-chart="${chart.id}"]`)
     if (!box) {
@@ -43,7 +43,7 @@ export function drawCharts (v) {
       wireBox(v, box, chart.id)
     }
     box.style.left = `${head.offsetLeft}px`
-    box.style.top = `${tr.offsetTop}px`
+    box.style.top = `${rowTop(v, Math.max(0, r))}px`
     box.style.width = `${chart.w}px`
     box.style.height = `${chart.h}px`
     box.classList.toggle('editable', v.writable)
@@ -103,13 +103,10 @@ function wireBox (v, box, id) {
 
 // The cell whose box holds a point in the table's coordinates.
 function cellAtPoint (v, x, y) {
-  const rows = v.table.tBodies[0]?.rows || []
-  let r = 0
-  while (r < rows.length - 1 && rows[r + 1].offsetTop <= y) r++
-  const cells = rows[r]?.cells || []
+  const heads = v.table.tHead?.rows[0]?.cells || []
   let c = 1
-  while (c < cells.length - 1 && cells[c + 1].offsetLeft <= x) c++
-  return rows[r] ? { r, c: c - 1 } : null
+  while (c < heads.length - 1 && heads[c + 1].offsetLeft <= x) c++
+  return heads.length > 1 ? { r: rowAtPoint(v, y), c: c - 1 } : null
 }
 
 async function editDialog (v, chart) {

@@ -7,6 +7,8 @@ import { formatCode, look } from '../xlsx/styles.js'
 const quote = (s) => (/^[ $€£¥%/:.,()-]*$/.test(s) ? s.replace(/([/:.,])/g, '$1') : `"${s.replace(/"/g, '')}"`)
 const long = (n) => attr(n, 'number:style') === 'long'
 
+// (No more than a number has: a damaged file can ask for a hundred million.)
+const zeros = (n) => '0'.repeat(Math.max(0, Math.min(30, Math.floor(n) || 0)))
 // A <number:...-style> as a code, or null if it's general.
 export function codeOf (node, all) {
   if (!node) return null
@@ -21,10 +23,10 @@ export function codeOf (node, all) {
         const least = Number(attr(n, 'number:min-decimal-places') ?? places) || 0
         const most = Math.max(least, Number(places) || 0)
         const whole = Math.max(0, Number(attr(n, 'number:min-integer-digits') ?? 1))
-        out += (attr(n, 'number:grouping') === 'true' ? `#,##${'0'.repeat(Math.max(1, whole))}` : '0'.repeat(whole) || '#') + (most ? `.${'0'.repeat(least)}${'#'.repeat(most - least)}` : '')
+        out += (attr(n, 'number:grouping') === 'true' ? `#,##${zeros(Math.max(1, whole))}` : zeros(whole) || '#') + (most ? `.${zeros(least)}${'#'.repeat(Math.max(0, Math.min(30, most) - Math.min(30, least)))}` : '')
         break
       }
-      case 'number:scientific-number': general = false; out += `0${Number(attr(n, 'number:decimal-places')) ? `.${'0'.repeat(Number(attr(n, 'number:decimal-places')))}` : ''}E+00`; break
+      case 'number:scientific-number': general = false; out += `0${Number(attr(n, 'number:decimal-places')) ? `.${zeros(Number(attr(n, 'number:decimal-places')))}` : ''}E+00`; break
       case 'number:fraction': general = false; out += '# ?/?'; break
       case 'number:text': out += quote(textOf(n)); general = general && !textOf(n).trim(); break
       case 'number:currency-symbol': general = false; out += `"${textOf(n) || '$'}"`; break
@@ -35,7 +37,7 @@ export function codeOf (node, all) {
       case 'number:year': general = false; out += long(n) ? 'yyyy' : 'yy'; break
       case 'number:hours': general = false; out += attr(node, 'number:truncate-on-overflow') === 'false' ? '[h]' : long(n) ? 'hh' : 'h'; break
       case 'number:minutes': general = false; out += long(n) ? 'mm' : 'm'; break
-      case 'number:seconds': general = false; out += long(n) ? 'ss' : 's'; if (Number(attr(n, 'number:decimal-places'))) out += `.${'0'.repeat(Number(attr(n, 'number:decimal-places')))}`; break
+      case 'number:seconds': general = false; out += long(n) ? 'ss' : 's'; if (Number(attr(n, 'number:decimal-places'))) out += `.${zeros(Number(attr(n, 'number:decimal-places')))}`; break
       case 'number:am-pm': out += 'AM/PM'; break
     }
   }

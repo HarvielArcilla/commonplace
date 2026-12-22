@@ -4,6 +4,7 @@
 // them, review: { threads, suggestions }, the comments in it and whose the
 // changes suggested in it are.
 
+import { orDamaged } from '@commonplace/formats/damaged'
 import { diffArrays } from 'diff'
 import * as Y from 'yjs'
 import { updateYFragment, yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap'
@@ -91,5 +92,5 @@ export function inAndOut (read) {
       if (review) putReview(ydoc, review)
     })
   }
-  return { open, update }
+  return { open: orDamaged(open), update }
 }

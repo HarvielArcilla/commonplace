@@ -2,6 +2,7 @@
 // into the same file (saveXlsx), and brought up to date when something else
 // changed the file (updateFromXlsx).
 
+import { orDamaged } from '@commonplace/formats/damaged'
 import JSZip from 'jszip'
 import * as Y from 'yjs'
 import { addSheet } from '../model.js'
@@ -34,10 +35,10 @@ export async function exportXlsx (ydoc) {
 
 // Fills a spreadsheet from a workbook. Returns { left }: how many charts,
 // pictures and pivot tables are in it but aren't shown.
-export async function openXlsx (ydoc, bytes) {
+export const openXlsx = orDamaged(async (ydoc, bytes) => {
   const book = await Book.open(bytes)
   clearSheets(ydoc)
   return fillFromBook(ydoc, book)
-}
+})
 
 export const updateFromXlsx = (ydoc, bytes) => bringUpToDate(ydoc, (fresh) => openXlsx(fresh, bytes))

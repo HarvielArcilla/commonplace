@@ -6,11 +6,16 @@
 import { addSheet, sheetMap, context, cellKey, CHARTS, NAMES, TABLES, DEFAULT_WIDTH } from '../model.js'
 import { FUNCTION_NAMES, literal, toStored } from '../formula.js'
 import { RULES, storeRange } from '../rules.js'
-import { attrOf, cellsOf, colNumber, kid, kids, MAX_CELLS, parseXml, readCell, rowsOf, splitSheet, unesc } from './book.js'
+import { attrOf, cellsOf, colNumber, kid, kids, parseXml, readCell, rowsOf, splitSheet, unesc } from './book.js'
+import { MAX_CELLS } from '../convert.js'
 import { shiftFormulaBy } from './refs.js'
 import { Styles } from './styles.js'
 
-const MAX_ROWS = 100000
+// (As many as Excel has. Past PAINTED, rows with only a color aren't read:
+// people color whole columns, and that's a million cells of nothing.)
+const MAX_ROWS = 1048576
+const PAINTED = 20000
+const TOO_MUCH = `This has more than ${MAX_CELLS.toLocaleString('en-US')} filled cells, which is more than a spreadsheet here can hold.`
 
 export const fromFile = (f) => f.replace(/_xlfn\.(?:_xlws\.)?|_xlws\./gi, '').replace(/_xlpm\./gi, '')
 
@@ -56,8 +61,8 @@ export async function fillFromBook (ydoc, book) {
         } else if (f?.kind === 'dataTable') f.text = null
         const v = inputFor(cell)
         const look = styles.look(cell.style)
-        if (v === '' && !(look?.bg)) continue
-        if (++count > MAX_CELLS) throw new Error('This workbook has too much in it to open here.')
+        if (v === '' && (!look?.bg || row.r >= PAINTED)) continue
+        if (++count > MAX_CELLS) throw new Error(TOO_MUCH)
         cells.push([row.r, x.c, v, look, f ? cell.value : undefined])
         r1 = Math.max(r1, row.r)
         c1 = Math.max(c1, x.c)

@@ -367,3 +367,21 @@ test('an Excel workbook is changed in place, and keeps what isn’t known here',
   assert.equal(sheetList(back)[0].name, 'Plan')
   assert.equal(readSheet(back, sheetList(back)[0].id).get(5, 1).text, '7')
 })
+
+test('long sheets: every row comes through Excel and OpenDocument, or it says why not', { timeout: 240000 }, async () => {
+  const { importCsv, exportCsv, MAX_CELLS } = await import('@commonplace/sheets/convert')
+  const { exportXlsx, openXlsx } = await import('@commonplace/sheets/xlsx')
+  const { exportOds, openOds } = await import('@commonplace/sheets/ods')
+  const n = 130000 // (past where rows used to be left out without a word)
+  const csv = Array.from({ length: n }, (_, i) => `row ${i},${i * 3}`).join('\r\n') + '\r\n'
+  const ydoc = new Y.Doc()
+  importCsv(ydoc, csv)
+  for (const [out, open] of [[exportXlsx, openXlsx], [exportOds, openOds]]) {
+    const back = new Y.Doc()
+    await open(back, await out(ydoc))
+    const said = exportCsv(back)
+    assert.equal(said.length, csv.length)
+    assert.ok(said === csv)
+  }
+  assert.throws(() => importCsv(new Y.Doc(), 'a,b\n'.repeat(MAX_CELLS / 2 + 1)), /more than a spreadsheet here can hold/)
+})

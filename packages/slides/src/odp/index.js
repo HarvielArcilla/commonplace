@@ -1,6 +1,7 @@
 // OpenDocument presentations (.odp, .otp), opened as a presentation and
 // saved back into the same file.
 
+import { orDamaged } from '@commonplace/formats/damaged'
 import * as Y from 'yjs'
 import { blankOdf, esc, fromPx } from '@commonplace/formats/odf'
 import { WIDTH, HEIGHT, theme } from '../model.js'
@@ -12,11 +13,11 @@ export { saveOdp }
 
 // Fills an empty presentation from a file. Returns { slides, left }: what
 // has been left out of sight, in words.
-export async function openOdp (ydoc, bytes) {
+export const openOdp = orDamaged(async (ydoc, bytes) => {
   const d = await Odp.open(bytes)
   fill(ydoc, d)
   return { slides: d.slides.length, left: [...d.left] }
-}
+})
 
 export async function updateFromOdp (ydoc, bytes) { fill(ydoc, await Odp.open(bytes)) }
 

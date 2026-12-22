@@ -2,7 +2,7 @@
 // shapes in a .safetensors model. Arrays of Python objects aren't read:
 // they're pickles, which can run code.
 
-import JSZip from 'jszip'
+import { openZip } from '../zip.js'
 import { Cursor, damaged, fromArray, single, ROWS } from './table.js'
 
 const MAX_ARRAYS = 200
@@ -87,7 +87,7 @@ export function readNpy (bytes, name = 'Array') {
 
 export async function readNpz (bytes) {
   let zip
-  try { zip = await JSZip.loadAsync(bytes) } catch { throw damaged() }
+  try { zip = await openZip(bytes) } catch { throw damaged() }
   const out = []
   for (const f of Object.values(zip.files).filter((f) => /\.npy$/.test(f.name)).slice(0, MAX_ARRAYS)) {
     const name = f.name.replace(/\.npy$/, '')

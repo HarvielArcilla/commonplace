@@ -804,6 +804,7 @@ kbd { font: 11px var(--mono); border: 1px solid var(--rule); border-bottom-width
 .grid-scroll { flex: 1; overflow: auto; position: relative; outline: none; background: var(--paper-raised); }
 .grid { border-collapse: separate; border-spacing: 0; table-layout: fixed; font: 13px/1 var(--ui); color: var(--ink); }
 .grid th, .grid td { height: 24px; padding: 0 6px; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); white-space: nowrap; overflow: hidden; text-overflow: clip; box-sizing: border-box; }
+.grid tr.grid-gap td { height: 0; padding: 0; border: 0; cursor: default; }
 .grid td { cursor: cell; background: var(--paper-raised); }
 .grid td.err { color: var(--danger); }
 .grid thead th { position: sticky; top: 0; z-index: 3; background: var(--paper); font-weight: 500; font-size: 12px; color: var(--ink-soft); text-align: center; user-select: none; }

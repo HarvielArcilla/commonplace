@@ -14,6 +14,10 @@ const DAY = 86400000
 const VALUE = ['office:value-type', 'calcext:value-type', 'office:value', 'office:date-value', 'office:time-value', 'office:boolean-value', 'office:string-value', 'office:currency', 'table:formula']
 const PLACES = /\b(table:(?:cell-range-address|target-range-address|base-cell-address|cell-address|table-background-cell-range|end-cell-address|source-cell-range-addresses|target-cell-address|content-validation-name-x|print-ranges)|calcext:(?:target-range-address|base-cell-address)|chart:(?:values-cell-range-address|label-cell-address)|loext:cell-range-address|draw:notify-on-update-of-ranges)="([^"]*)"/g
 
+// The last row there's anything in. (Not Math.max(...): a long sheet has more
+// rows than a call takes.)
+const lastOf = (map) => { let last = -1; for (const r of map.keys()) if (r > last) last = r; return last }
+
 export async function saveOds (bytes, base, now) {
   const o = await Ods.open(bytes)
   const nameOf = (s) => s.name
@@ -30,7 +34,7 @@ export async function saveOds (bytes, base, now) {
     tables.set(s.id, f ? c.table(s, old, f, changes.get(s.id), base, moved ? moves : null) : c.fresh(s))
   }
   const { content } = o.odf
-  const edits = []
+  let edits = []
   const same_ = is.length === o.sheets.length && is.every((s, i) => src.get(s.id) === o.sheets[i])
   if (same_) { for (const s of is) { const f = src.get(s.id); const x = tables.get(s.id); if (x !== null) edits.push({ from: f.node.start, to: f.node.end, text: x }) } } else {
     // Sheets added, taken away or put in another order.
@@ -83,16 +87,16 @@ class Cells {
     this.sheet = s
     const colsNow = this.order(old.cols, s.cols)
     const rowsNow = this.order(old.rows, s.rows)
-    const edits = []
+    let edits = []
     // Columns: how wide.
     const runsC = f.cols
-    if (move.col || wide.length) edits.push(...this.lines(runsC, colsNow, old.cols.length, 'columns', { changed: (n) => wide.includes(n) && 'width', piece: (run, n) => this.column(run, widthsNow.get(s.cols[n])), fresh: (n) => (wide.includes(n) ? this.column(null, widthsNow.get(s.cols[n])) : '<table:table-column/>'), gap: (n) => `<table:table-column table:number-columns-repeated="${n}"/>`, end: f.node.from }))
+    if (move.col || wide.length) edits = edits.concat(this.lines(runsC, colsNow, old.cols.length, 'columns', { changed: (n) => wide.includes(n) && 'width', piece: (run, n) => this.column(run, widthsNow.get(s.cols[n])), fresh: (n) => (wide.includes(n) ? this.column(null, widthsNow.get(s.cols[n])) : '<table:table-column/>'), gap: (n) => `<table:table-column table:number-columns-repeated="${n}"/>`, end: f.node.from }))
     // Rows. (One that's changed, or whose cells have moved along, is
     // written on its own; the rest stay in the runs they were in.)
-    const last = Math.max(-1, ...map.keys())
+    const last = lastOf(map)
     const used = rowsNow.slice(0, Math.max(last + 1, rowsNow.findLastIndex((b) => b >= 0 && b < f.height) + 1))
     if (move.row || move.col || map.size) {
-      edits.push(...this.lines(f.rows, used, old.rows.length, 'rows', {
+      edits = edits.concat(this.lines(f.rows, used, old.rows.length, 'rows', {
         changed: (n) => map.has(n) || (move.col ? 'cols' : false),
         piece: (run, n) => this.row(run, map.get(n) || new Map(), n, colsNow, old.cols.length, Boolean(move.col)),
         fresh: (n) => this.row(null, map.get(n) || new Map(), n, colsNow, old.cols.length, false),
@@ -143,7 +147,7 @@ class Cells {
       blank = 0
       tail.push(fresh(n))
     })
-    const edits = []
+    let edits = []
     let added = 0
     for (const list of pieces.values()) for (const p of list) added += p.kept || p.n || 1
     let more = 0
@@ -176,7 +180,7 @@ class Cells {
     const xml = this.o.odf.content
     const node = run?.node
     const runs = node ? cellRuns(node) : []
-    const last = Math.max(-1, ...map.keys())
+    const last = lastOf(map)
     const covered = runs.length ? runs.at(-1).at + runs.at(-1).count : 0
     const used = moved ? colsNow : colsNow.slice(0, Math.max(last + 1, colsNow.findLastIndex((b) => b >= 0 && b < covered) + 1))
     if (!node || !runs.length) {
@@ -278,7 +282,8 @@ class Cells {
     let out = ''
     for (let c = 0; c < Math.max(1, wide); c++) { const px = widths.get(s.cols[c]); out += px ? `<table:table-column table:style-name="${this.o.styles.like('table-column', null, { 'style:table-column-properties': { 'style:column-width': fromPx(px) } })}"/>` : '<table:table-column/>' }
     let gap = 0
-    for (let r = 0; r <= Math.max(-1, ...map.keys()); r++) {
+    const last = lastOf(map)
+    for (let r = 0; r <= last; r++) {
       if (!map.has(r)) { gap++; continue }
       if (gap) out += `<table:table-row${gap > 1 ? ` table:number-rows-repeated="${gap}"` : ''}><table:table-cell/></table:table-row>`
       gap = 0

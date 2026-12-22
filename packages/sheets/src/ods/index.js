@@ -2,6 +2,7 @@
 // opened, saved back into the same file, and brought up to date when
 // something else changes the file.
 
+import { orDamaged } from '@commonplace/formats/damaged'
 import * as Y from 'yjs'
 import { blankOdf } from '@commonplace/formats/odf'
 import { addSheet, cellKey, context, sheetMap, setWidth, DEFAULT_WIDTH, NAMES } from '../model.js'
@@ -18,7 +19,7 @@ export { saveOds, fromOpenFormula, toOpenFormula }
 
 // Fills a spreadsheet from a file. Returns { left }: what's in it and not
 // shown, in words.
-export async function openOds (ydoc, bytes) {
+export const openOds = orDamaged(async (ydoc, bytes) => {
   const o = await Ods.open(bytes)
   clearSheets(ydoc)
   ydoc.transact(() => {
@@ -59,7 +60,7 @@ export async function openOds (ydoc, bytes) {
     for (const [cells, key, last] of lasts) { const cur = cells.get(key); if (cur && !workable(cur.v, ydoc)) cells.set(key, { ...cur, last }) }
   })
   return { left: [...o.left] }
-}
+})
 
 export const updateFromOds = (ydoc, bytes) => bringUpToDate(ydoc, (fresh) => openOds(fresh, bytes))
 

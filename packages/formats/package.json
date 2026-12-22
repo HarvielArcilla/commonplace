@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "type": "module",
   "exports": {
+    "./damaged": "./src/damaged.js",
+    "./zip": "./src/zip.js",
     "./raw": "./src/raw.js",
     "./geo": "./src/geo.js",
     "./archive": "./src/archive.js",

@@ -2,6 +2,7 @@
 // that point at each other. Parts nobody changes go back as they were.
 
 import JSZip from 'jszip'
+import { openZip } from '../zip.js'
 import { esc, unesc } from './xml.js'
 
 const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
@@ -32,14 +33,12 @@ export class Package {
   // what: 'Word document', for when it isn't one.
   static async open (bytes, what = 'Office file') {
     const p = new this()
-    try { p.zip = await JSZip.loadAsync(bytes) } catch {
+    try { p.zip = await openZip(bytes, { max: MAX_UNPACKED }) } catch (err) {
+      if (err.said) throw err
       // (A file with a password is kept as an old-style file, encrypted.)
       if (Buffer.from(bytes.subarray(0, 4)).toString('hex') === 'd0cf11e0') throw new Error('This file has a password, so it can’t be opened here. Save it without one first.')
       throw new Error(`This isn’t a ${what}, or it’s damaged.`)
     }
-    let size = 0
-    for (const f of Object.values(p.zip.files)) size += f._data?.uncompressedSize || 0
-    if (size > MAX_UNPACKED) throw new Error('This file is too big to open here.')
     p.changed = new Set()
     p.strict = (await p.text('_rels/.rels') || '').includes(STRICT)
     p.main = [...(await p.rels('')).values()].find((r) => r.type === 'officeDocument')?.target

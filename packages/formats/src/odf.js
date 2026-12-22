@@ -2,6 +2,7 @@
 // to write back with only some of its parts changed.
 
 import JSZip from 'jszip'
+import { openZip } from './zip.js'
 import { esc, parseXml, attr, kid, kids, find, findAll, textOf, withAttrs, withProps, openTag, xmlOf } from './ooxml/xml.js'
 
 export const ODF_TYPES = {
@@ -18,10 +19,7 @@ export class Odf {
     const o = new Odf()
     o.kind = kind
     const not = `That file isn’t an ${NAMES[kind]} file, or it’s damaged.`
-    try { o.zip = await JSZip.loadAsync(bytes) } catch { throw new Error(not) }
-    let size = 0
-    for (const f of Object.values(o.zip.files)) size += f._data?.uncompressedSize || 0
-    if (size > MAX_UNPACKED) throw new Error('This file is too big to open here.')
+    try { o.zip = await openZip(bytes, { max: MAX_UNPACKED }) } catch (err) { throw err.said ? err : new Error(not) }
     const type = (await o.text('mimetype'))?.trim()
     // (Templates, web pages and master documents are -template, -web, -master.)
     if (type && !type.startsWith(ODF_TYPES[kind])) throw new Error(not)
@@ -222,13 +220,16 @@ export function writeText (text, { start = true, end = true } = {}) {
   return out
 }
 
+// How many spaces a <text:s> stands for (no more than anyone means).
+export const spacesIn = (n) => ' '.repeat(Math.max(1, Math.min(1000, Math.floor(Number(attr(n, 'text:c'))) || 1)))
+
 // The words in a paragraph: white space run together as ODF says, and its
 // tags for spaces, tabs and new lines.
 export function readText (node) {
   let out = ''
   const walk = (n) => {
     for (const k of n.kids) {
-      if (k.name === '#text') { const t = k.text.replace(/[ \t\r\n]+/g, ' '); out += /(^|[ \t\n])$/.test(out) ? t.replace(/^ /, '') : t } else if (k.name === 'text:s') out += ' '.repeat(Number(attr(k, 'text:c')) || 1)
+      if (k.name === '#text') { const t = k.text.replace(/[ \t\r\n]+/g, ' '); out += /(^|[ \t\n])$/.test(out) ? t.replace(/^ /, '') : t } else if (k.name === 'text:s') out += spacesIn(k)
       else if (k.name === 'text:tab') out += '\t'
       else if (k.name === 'text:line-break') out += '\n'
       else if (!['office:annotation', 'office:annotation-end', 'text:note'].includes(k.name) && !k.name.startsWith('draw:')) walk(k)

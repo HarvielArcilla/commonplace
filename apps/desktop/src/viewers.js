@@ -11,7 +11,7 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import { Worker } from 'node:worker_threads'
 import { nativeImage } from 'electron'
-import JSZip from 'jszip'
+import { openZip } from '@commonplace/formats/zip'
 import UTIF from 'utif'
 import { readPsd, initializeCanvas } from 'ag-psd'
 import { DATA_EXTS } from '@commonplace/formats/data'
@@ -132,7 +132,7 @@ const dataUrl = (name, bytes) => `data:${MIME[name.split('.').pop().toLowerCase(
 
 // A comic (.cbz): its pages, in order. page: which one to give.
 export async function readComic (bytes, page = null) {
-  const zip = await JSZip.loadAsync(bytes)
+  const zip = await openZip(bytes)
   const pages = Object.values(zip.files).filter((f) => !f.dir && PICTURE.test(f.name) && !/(^|\/)(__macosx|\.)/i.test(f.name)).map((f) => f.name).sort(naturally)
   if (page == null) return { pages: pages.length }
   const name = pages[Math.max(0, Math.min(pages.length - 1, Number(page) || 0))]
@@ -143,7 +143,7 @@ export async function readComic (bytes, page = null) {
 // what can be shown (they can't be read otherwise).
 export async function readApplePreview (bytes) {
   let zip
-  try { zip = await JSZip.loadAsync(bytes) } catch { return { src: null } }
+  try { zip = await openZip(bytes) } catch { return { src: null } }
   const names = Object.keys(zip.files)
   const want = ['preview.jpg', 'QuickLook/Preview.jpg', 'preview-web.jpg', 'previews/preview.png', 'QuickLook/Thumbnail.png', 'mergedimage.png', 'QuickLook/Thumbnail.jpg', 'preview-micro.jpg']
   const name = want.find((w) => names.includes(w)) || names.find((n) => /preview.*\.(jpe?g|png)$/i.test(n))

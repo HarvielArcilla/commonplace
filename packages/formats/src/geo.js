@@ -7,7 +7,7 @@
 // (An area with holes gives each hole as its own ring in `holes`.)
 
 import { DOMParser } from '@xmldom/xmldom'
-import JSZip from 'jszip'
+import { openZip } from './zip.js'
 import { feature } from 'topojson-client'
 
 const MAX_POINTS = 500000
@@ -115,7 +115,7 @@ export async function readPlaces (bytes, ext) {
   if (ext === 'gpx') got = fromGpx(text())
   else if (ext === 'kml') got = fromKml(text())
   else if (ext === 'kmz') {
-    const zip = await JSZip.loadAsync(bytes).catch(() => { throw new Error('This map couldn’t be read. It may be damaged.') })
+    const zip = await openZip(bytes, { max: 512 * 1024 * 1024 }).catch((err) => { throw err.said ? err : new Error('This map couldn’t be read. It may be damaged.') })
     const f = zip.file('doc.kml') || Object.values(zip.files).find((x) => /\.kml$/i.test(x.name))
     if (!f) throw new Error('There’s no map in this file.')
     got = fromKml(await f.async('string'))

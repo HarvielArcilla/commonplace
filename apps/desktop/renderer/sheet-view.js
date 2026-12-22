@@ -11,6 +11,7 @@ import { shiftFormula, a1, colName } from '@commonplace/sheets/formula'
 import { RULES, describeRule } from '@commonplace/sheets/rules'
 import { CHARTS } from '@commonplace/sheets/charts'
 import { typeCell, toType } from '@commonplace/sheets/typed'
+import { ROW_H, rowTop, rowAtPoint } from './sheet-rows.js'
 import { summaryOf, writeSummary, describeSummary } from '@commonplace/sheets/summary'
 import { $, el, toast, openMenu, promptText, confirmAction } from './ui.js'
 import { icons } from './icons.js'
@@ -24,7 +25,8 @@ import { META } from '@commonplace/core/container'
 const DAYS = { dayFirst: new Intl.DateTimeFormat().formatToParts(new Date(2000, 0, 2)).find((p) => p.type === 'day' || p.type === 'month').type === 'day' }
 const CLIP_TYPE = 'application/x-commonplace-cells'
 const FORMATS = [['', 'Automatic'], ['number', 'Number'], ['percent', 'Percent'], ['currency', 'Currency'], ['date', 'Date'], ['text', 'Plain text']]
-const ROW_H = 24
+// (As wide as the longest row number.)
+const headWidth = (sheet) => Math.max(46, 10 + 8 * String(sheet.rows.length).length)
 
 // ---- the view -------------------------------------------------------------------
 
@@ -40,14 +42,14 @@ export function mountSheet (o) {
       surface: () => v.table,
       // (Its first row and column on screen, whatever fits in the window.)
       place () {
-        const at = (kind) => { const s = v.scroll; const cells = kind === 'row' ? v.table.tBodies[0]?.rows || [] : v.table.tHead?.rows[0]?.cells || []; const first = [...cells].findIndex((n) => (kind === 'row' ? n.offsetTop + n.offsetHeight / 2 > s.scrollTop : n.offsetLeft + n.offsetWidth / 2 > s.scrollLeft)); return Math.max(0, first) }
-        return { sheet: v.sheetId, r: at('row'), c: at('col') }
+        const heads = [...v.table.tHead?.rows[0]?.cells || []]
+        const c = Math.max(0, heads.findIndex((n) => n.offsetLeft + n.offsetWidth / 2 > v.scroll.scrollLeft))
+        return { sheet: v.sheetId, r: rowAtPoint(v, v.scroll.scrollTop + ROW_H / 2), c }
       },
       go (p) {
         if (p.sheet !== v.sheetId && sheetList(v.ydoc).some((s) => s.id === p.sheet)) switchTo(v, p.sheet)
-        const row = v.table.tBodies[0]?.rows[p.r]
         const col = v.table.tHead?.rows[0]?.cells[p.c]
-        if (row) v.scroll.scrollTo({ top: p.r ? row.offsetTop : 0, left: p.c > 1 && col ? col.offsetLeft : 0, behavior: 'smooth' })
+        if (p.r < v.sheet.rows.length) v.scroll.scrollTo({ top: p.r ? rowTop(v, p.r) : 0, left: p.c > 1 && col ? col.offsetLeft : 0, behavior: 'smooth' })
       }
     },
     notes: () => [],
@@ -129,7 +131,7 @@ function createGrid ({ ydoc, awareness = null, host, readonly, sheetId = null, o
     sheet: null,
     shape: '',
     drawn: new Map(), // 'r:c' -> td that currently shows something
-    built: new Set(), // the rows that have their cells (those near the screen)
+    rows: new Map(), // row number -> its <tr>, for the rows near the screen (the others aren't there)
     marked: [],
     peers: [],
     filters: new Map(), // yours only: colId -> Set of hidden texts
@@ -198,7 +200,8 @@ function createGrid ({ ydoc, awareness = null, host, readonly, sheetId = null, o
 
 const inSel = (s, r, c) => r >= Math.min(s.r, s.r2) && r <= Math.max(s.r, s.r2) && c >= Math.min(s.c, s.c2) && c <= Math.max(s.c, s.c2)
 const range = selRange
-const td = (v, r, c) => v.table.tBodies[0]?.rows[r]?.cells[c + 1] || null
+const td = (v, r, c) => v.rows.get(r)?.cells[c + 1] || null
+const rowOf = (cell) => Number(cell.parentElement.dataset.r)
 
 function render (v) {
   if (!sheetList(v.ydoc).some((s) => s.id === v.sheetId)) { v.sheetId = sheetList(v.ydoc)[0]?.id; v.sel = { r: 0, c: 0, r2: 0, c2: 0 } }
@@ -206,10 +209,10 @@ function render (v) {
   if (!sheet) return
   v.sheet = sheet
   const shape = `${sheet.id}|${sheet.rows.length}|${sheet.cols.length}|${sheet.widths.join(',')}|${sheet.freeze.rows},${sheet.freeze.cols}`
-  if (shape !== v.shape) { buildTable(v, sheet); v.shape = shape; v.drawn.clear(); v.built.clear(); v.hidden = new Set() }
+  if (shape !== v.shape) { buildTable(v, sheet); v.shape = shape; v.hidden = new Set() }
   drawFilter(v)
   buildRows(v)
-  for (const r of v.built) paintRow(v, r)
+  for (const r of v.rows.keys()) paintRow(v, r)
   v.sel = clampSel(v.sel, sheet)
   drawSelection(v)
   drawTabs(v)
@@ -221,33 +224,80 @@ function render (v) {
   if (!v.more.isConnected) v.scroll.append(v.more)
 }
 
-// ---- rows, as they come into view: a sheet can have tens of thousands ----
+// ---- rows, as they come into view: a sheet can have hundreds of thousands ----
 
-const SPARE = 30 // rows built above and below what shows
+// Only the rows near the screen are in the table. A tall empty row stands in
+// for all those above, and another for those below (where a row is:
+// sheet-rows.js).
 
-// Gives the rows on screen their cells; true if there are new ones.
+const SPARE = 30 // rows kept above and below what shows
+
+// Puts the rows on screen in the table and takes the rest out; true if there
+// are new ones.
 function buildRows (v) {
   const n = v.sheet.rows.length
-  // (Rows are all one height, those hidden by a filter none.)
   if (v.flowOf !== v.hidden || v.flowFor !== n) { v.flowOf = v.hidden; v.flowFor = n; v.flow = v.hidden.size ? v.sheet.rows.flatMap((_, r) => (v.hidden.has(r) ? [] : [r])) : null }
   const at = (i) => (v.flow ? v.flow[i] : i)
   const count = v.flow ? v.flow.length : n
-  const first = Math.max(0, Math.floor(v.scroll.scrollTop / ROW_H) - SPARE)
+  // (Frozen rows are always there, before everything else.)
+  let frozen = 0
+  while (frozen < count && at(frozen) < v.sheet.freeze.rows) frozen++
+  const first = Math.max(frozen, Math.min(count, Math.floor(v.scroll.scrollTop / ROW_H) - SPARE))
   const last = Math.min(count - 1, Math.ceil((v.scroll.scrollTop + (v.scroll.clientHeight || 800)) / ROW_H) + SPARE)
+  const want = []
+  for (let i = 0; i < frozen; i++) want.push(at(i))
+  for (let i = first; i <= last; i++) want.push(at(i))
+  const keep = new Set(want)
+  for (const r of [...v.rows.keys()]) if (!keep.has(r)) dropRow(v, r)
   let fresh = false
-  for (let i = first; i <= last; i++) fresh = buildRow(v, at(i)) || fresh
-  for (let r = 0; r < v.sheet.freeze.rows; r++) fresh = buildRow(v, r) || fresh
+  let after = null
+  want.forEach((r, i) => {
+    if (i === frozen) after = v.above
+    let tr = v.rows.get(r)
+    if (!tr) { tr = buildRow(v, r); fresh = true }
+    if (after ? after.nextSibling !== tr : v.body.firstChild !== tr) after ? after.after(tr) : v.body.prepend(tr)
+    after = tr
+  })
+  const tall = (tr, rows) => { const h = `${Math.max(0, rows) * ROW_H}px`; tr.hidden = rows <= 0; if (tr.cells[0].style.height !== h) tr.cells[0].style.height = h }
+  tall(v.above, first - frozen)
+  tall(v.below, count - 1 - Math.max(last, first - 1))
   return fresh
 }
 
 function buildRow (v, r) {
-  const tr = v.table.tBodies[0]?.rows[r]
-  if (!tr || v.built.has(r)) return false
-  tr.insertAdjacentHTML('beforeend', v.blank)
-  v.built.add(r)
+  const tr = v.blank.cloneNode(true)
+  tr.dataset.r = r
+  tr.setAttribute('aria-rowindex', String(r + 2))
+  tr.cells[0].dataset.r = r
+  tr.cells[0].textContent = r + 1
+  v.rows.set(r, tr)
   freezeRow(v, tr, r)
   paintRow(v, r)
-  return true
+  return tr
+}
+
+function dropRow (v, r) {
+  v.rows.get(r).remove()
+  v.rows.delete(r)
+  for (let c = 0; c < v.sheet.cols.length; c++) v.drawn.delete(`${r}:${c}`)
+}
+
+// Scrolls no further than it takes to show a cell.
+function showCell (v, r, c) {
+  const { scroll: s, sheet } = v
+  const { rows: fr, cols: fc } = sheet.freeze
+  if (r >= fr) {
+    const top = rowTop(v, r)
+    if (top < s.scrollTop + ROW_H * (1 + fr)) s.scrollTop = top - ROW_H * (1 + fr)
+    else if (top + ROW_H > s.scrollTop + s.clientHeight) s.scrollTop = top + ROW_H - s.clientHeight
+  }
+  if (c >= fc) {
+    const left = sheet.widths.slice(0, c).reduce((a, w) => a + w, v.lefts[0])
+    const edge = v.lefts[fc]
+    if (left < s.scrollLeft + edge) s.scrollLeft = left - edge
+    else if (left + sheet.widths[c] > s.scrollLeft + s.clientWidth) s.scrollLeft = Math.min(left - edge, left + sheet.widths[c] - s.clientWidth)
+  }
+  buildRows(v)
 }
 
 // What's in a row's cells, and what no longer is.
@@ -281,14 +331,19 @@ function clampSel (s, sheet) {
 
 function buildTable (v, sheet) {
   v.chartCache?.clear()
-  const colgroup = el('colgroup', {}, el('col', { style: 'width:46px' }), ...sheet.widths.map((w) => el('col', { style: `width:${w}px` })))
+  const colgroup = el('colgroup', {}, el('col', { style: `width:${headWidth(sheet)}px` }), ...sheet.widths.map((w) => el('col', { style: `width:${w}px` })))
   const head = el('tr', {}, el('th', { class: 'corner', 'aria-hidden': 'true' }),
     ...sheet.cols.map((_, c) => el('th', { class: 'col-head', 'data-c': String(c), scope: 'col' }, colName(c), el('span', { class: 'col-resize', 'data-c': String(c), 'aria-hidden': 'true' }))))
-  const body = el('tbody')
-  v.blank = sheet.cols.map(() => '<td></td>').join('')
-  body.innerHTML = sheet.rows.map((_, r) => `<tr><th class="row-head" scope="row" data-r="${r}">${r + 1}</th></tr>`).join('')
-  v.table.replaceChildren(colgroup, el('thead', {}, head), body)
-  v.table.style.width = `${46 + sheet.widths.reduce((a, b) => a + b, 0)}px`
+  const gap = () => el('tr', { class: 'grid-gap', 'aria-hidden': 'true' }, el('td', { colspan: String(sheet.cols.length + 1) }))
+  v.above = gap()
+  v.below = gap()
+  v.body = el('tbody', {}, v.above, v.below)
+  v.blank = el('tr', {}, el('th', { class: 'row-head', scope: 'row' }), ...sheet.cols.map(() => el('td')))
+  v.rows.clear()
+  v.drawn.clear()
+  v.table.setAttribute('aria-rowcount', String(sheet.rows.length + 1))
+  v.table.replaceChildren(colgroup, el('thead', {}, head), v.body)
+  v.table.style.width = `${headWidth(sheet) + sheet.widths.reduce((a, b) => a + b, 0)}px`
   freezePanes(v, sheet)
 }
 
@@ -296,7 +351,7 @@ function buildTable (v, sheet) {
 // row numbers while the rest scrolls under them.
 function freezePanes (v, sheet) {
   const { cols: fc } = sheet.freeze
-  v.lefts = [46]
+  v.lefts = [headWidth(sheet)]
   for (let c = 0; c < fc; c++) v.lefts.push(v.lefts[c] + sheet.widths[c])
   for (let c = 0; c < fc; c++) {
     const head = v.table.tHead.rows[0].cells[c + 1]
@@ -347,11 +402,7 @@ function paintCell (cell, data, check = data?.check) {
 
 // Rows your filter hides, and the mark on filtered column letters.
 function drawFilter (v) {
-  const next = hiddenRows(v)
-  const body = v.table.tBodies[0]
-  for (const r of v.hidden) if (!next.has(r) && body.rows[r]) body.rows[r].hidden = false
-  for (const r of next) if (body.rows[r]) body.rows[r].hidden = true
-  v.hidden = next
+  v.hidden = hiddenRows(v)
   const heads = v.table.tHead?.rows[0].cells
   if (heads) for (let c = 0; c < v.sheet.cols.length; c++) heads[c + 1]?.classList.toggle('filtered', v.filters.has(v.sheet.cols[c]))
 }
@@ -382,19 +433,14 @@ function drawNotice (v) {
 }
 
 function drawSelection (v, { quiet = false } = {}) {
-  buildRow(v, v.sel.r2) // (it may have jumped out of sight)
   for (const x of v.marked) x.classList.remove('sel', 'focus', 'head-sel')
   v.marked = []
   const { r0, c0, r1, c1 } = range(v.sel)
-  for (let r = r0; r <= r1; r++) {
-    for (let c = c0; c <= c1; c++) {
-      const cell = td(v, r, c)
-      if (!cell) continue
-      cell.classList.add('sel')
-      v.marked.push(cell)
-    }
-    const rh = v.table.tBodies[0]?.rows[r]?.cells[0]
-    if (rh) { rh.classList.add('head-sel'); v.marked.push(rh) }
+  for (const [r, tr] of v.rows) {
+    if (r < r0 || r > r1) continue
+    for (let c = c0; c <= c1; c++) { tr.cells[c + 1].classList.add('sel'); v.marked.push(tr.cells[c + 1]) }
+    tr.cells[0].classList.add('head-sel')
+    v.marked.push(tr.cells[0])
   }
   for (let c = c0; c <= c1; c++) {
     const ch = v.table.tHead?.rows[0].cells[c + 1]
@@ -484,8 +530,9 @@ function select (v, r, c, extend = false, dr = 0) {
   if (dr) while (v.hidden.has(r) && inside(r + dr)) r += dr
   c = Math.max(0, Math.min(s.cols.length - 1, c))
   v.sel = extend ? { ...v.sel, r2: r, c2: c } : { r, c, r2: r, c2: c }
+  showCell(v, r, c)
   drawSelection(v)
-  td(v, r, c)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  drawPeers(v)
 }
 
 // ---- editing --------------------------------------------------------------------------
@@ -493,6 +540,7 @@ function select (v, r, c, extend = false, dr = 0) {
 function startEdit (v, initial = null) {
   if (!v.writable) return
   const { r2: r, c2: c } = v.sel
+  if (!td(v, r, c)) { showCell(v, r, c); paintMarks(v) } // (scrolled away from)
   const cell = td(v, r, c)
   if (!cell) return
   const current = toType(v.sheet.get(r, c), DAYS)
@@ -608,7 +656,7 @@ function wire (v) {
     if (e.target.classList.contains('col-resize')) { startResize(v, e, Number(e.target.dataset.c)); return }
     if (e.button !== 0) return
     if (cell) {
-      const r = cell.parentElement.rowIndex - 1
+      const r = rowOf(cell)
       const c = cell.cellIndex - 1
       const box = pointingAt(v)
       if (box) { e.preventDefault(); insertRef(box, a1(r, c)); return }
@@ -636,7 +684,7 @@ function wire (v) {
   table.addEventListener('mouseover', (e) => {
     if (!dragging) return
     const cell = e.target.closest('td')
-    if (cell) select(v, cell.parentElement.rowIndex - 1, cell.cellIndex - 1, true)
+    if (cell) select(v, rowOf(cell), cell.cellIndex - 1, true)
   })
   const stopDrag = () => { dragging = false }
   window.addEventListener('mouseup', stopDrag)
@@ -650,7 +698,7 @@ function wire (v) {
     const target = e.target.closest('td, .col-head, .row-head')
     if (!target || !v.writable) return
     e.preventDefault()
-    if (target.tagName === 'TD' && !inSel(v.sel, target.parentElement.rowIndex - 1, target.cellIndex - 1)) select(v, target.parentElement.rowIndex - 1, target.cellIndex - 1)
+    if (target.tagName === 'TD' && !inSel(v.sel, rowOf(target), target.cellIndex - 1)) select(v, rowOf(target), target.cellIndex - 1)
     linesMenu(v, target)
   })
 
@@ -692,6 +740,7 @@ function wire (v) {
     const p = pos(a)
     const q = b ? pos(b) : p
     v.sel = clampSel({ r: p.r, c: p.c, r2: q.r, c2: q.c }, v.sheet)
+    showCell(v, v.sel.r, v.sel.c)
     drawSelection(v)
     v.focus()
   })
