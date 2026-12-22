@@ -897,8 +897,43 @@ kbd { font: 11px var(--mono); border: 1px solid var(--rule); border-bottom-width
 .slide-backdrop { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
 .slide-outline { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .slide-picture { position: relative; width: 100%; height: 100%; overflow: hidden; }
-.slide-table { width: 100%; height: 100%; border-collapse: collapse; font-size: 14px; background: rgba(255, 255, 255, 0.6); color: #1f2430; }
-.slide-table td { border: 1px solid #c9cdd5; padding: 3px 7px; vertical-align: top; white-space: pre-wrap; }
+.slide-table { width: 100%; table-layout: fixed; border-collapse: collapse; line-height: 1.25; }
+.slide-table td { padding: 5px 9px; overflow-wrap: anywhere; }
+.slide-canvas .slide-table-box.selected td { cursor: text; }
+.slide-canvas .slide-table-box.selected td:not([style*="border"]) { outline: 1px dashed color-mix(in srgb, currentColor 22%, transparent); outline-offset: -1px; }
+.slide-canvas .slide-table td.picked { box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--accent) 22%, transparent); }
+.slide-canvas .slide-table td:has(.slide-cell) { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.table-grip { position: absolute; z-index: 1; }
+.table-grip:hover { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+.grip-cols { top: 0; bottom: 0; width: 6px; cursor: col-resize; }
+.grip-rows { left: 0; right: 0; height: 6px; cursor: row-resize; }
+.slide-chart, .slide-chart svg { display: block; width: 100%; height: 100%; }
+.grid-pick { display: grid; grid-template-columns: repeat(8, 20px); gap: 3px; padding: 8px 10px 4px; }
+.grid-pick button { width: 20px; height: 20px; padding: 0; border: 1px solid var(--rule); border-radius: 2px; background: var(--paper-raised); }
+.grid-pick button.on { background: color-mix(in srgb, var(--accent) 28%, var(--paper-raised)); border-color: var(--accent); }
+.grid-pick-said { margin: 0; padding: 0 10px 6px; font: 12px var(--ui); color: var(--ink-soft); }
+.slides-app.with-panel { position: relative; }
+.slides-app.with-panel .slide-main { margin-right: 340px; }
+.chart-panel { position: absolute; top: 0; right: 0; bottom: 0; width: 340px; box-sizing: border-box; padding: 14px 16px; overflow: auto; background: var(--paper); border-left: 1px solid var(--rule); display: flex; flex-direction: column; gap: 12px; }
+.chart-panel-head { display: flex; align-items: center; justify-content: space-between; }
+.chart-panel-head h2 { margin: 0; font: 500 17px var(--serif); }
+.chart-panel-fields { display: grid; gap: 10px; }
+.chart-panel-fields .field { margin: 0; }
+.chart-numbers { overflow-x: auto; }
+.chart-numbers table { border-collapse: collapse; }
+.chart-numbers th, .chart-numbers td { position: relative; padding: 0; border: 1px solid var(--rule); font-weight: 400; min-width: 72px; }
+.chart-numbers th { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.chart-numbers thead th:first-child { border-color: transparent; background: none; }
+.chart-numbers th:has(input) { white-space: nowrap; }
+.chart-numbers input { width: 74px; box-sizing: border-box; border: 0; background: none; padding: 5px 7px; font: 13px var(--ui); color: var(--ink); border-radius: 0; }
+.chart-numbers th input { width: 84px; }
+.chart-numbers th .chart-dot + input { width: 62px; }
+.chart-numbers td input { text-align: right; font-variant-numeric: tabular-nums; }
+.chart-numbers input:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
+.chart-dot { width: 12px; height: 12px; margin: 0 0 0 8px; padding: 0; border: 0; border-radius: 3px; background: var(--swatch); vertical-align: middle; }
+.chart-line-menu { position: absolute; right: 0; top: 50%; translate: 0 -50%; border: 0; background: none; padding: 2px 5px; color: var(--ink-soft); opacity: 0; }
+.chart-numbers th:hover .chart-line-menu, .chart-line-menu:focus-visible { opacity: 1; }
+.chart-more { display: flex; gap: 6px; padding-top: 8px; }
 .slide-kept { display: grid; place-items: center; width: 100%; height: 100%; box-sizing: border-box; border: 1px solid #c9cdd5; border-radius: 4px; background: rgba(250, 250, 250, 0.85); color: #6b7280; font: 14px var(--ui); }
 .slide-shape[data-shape="ellipse"] { border-radius: 50%; }
 .slide-shape[data-shape="round"] { border-radius: 18px; }

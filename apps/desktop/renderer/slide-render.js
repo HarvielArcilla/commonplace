@@ -2,7 +2,10 @@
 // thumbnails, presenting (on this screen or another), printing and history.
 
 import * as Y from 'yjs'
-import { readSlide, theme, WIDTH, HEIGHT } from '@commonplace/slides/model'
+import { readSlide, theme, chartOf, WIDTH, HEIGHT } from '@commonplace/slides/model'
+import { readGrid, spansOf, cellLook } from '@commonplace/slides/grid'
+import { chartSvg } from '@commonplace/sheets/chart-draw'
+import { formatValue } from '@commonplace/sheets/model'
 import { el } from './ui.js'
 
 // A slide drawn at `k` times its size.
@@ -57,16 +60,69 @@ export function boxArt (e) {
     svg.append(path)
     return svg
   }
-  if (e.type === 'image' || (e.type === 'kept' && e.src && !e.rows)) {
+  if (e.type === 'image' || (e.type === 'kept' && e.src)) {
     const [l, t, r, b] = e.crop || [0, 0, 0, 0]
     const img = el('img', { src: e.src, alt: e.alt || e.label || '', draggable: 'false' })
     if (e.crop) Object.assign(img.style, { position: 'absolute', width: `${100 / (1 - l - r)}%`, height: `${100 / (1 - t - b)}%`, left: `${-100 * l / (1 - l - r)}%`, top: `${-100 * t / (1 - t - b)}%` })
     return el('div', { class: 'slide-picture', style: mirror }, img)
   }
   if (e.type !== 'kept') return null
-  if (e.rows) return el('table', { class: 'slide-table' }, el('tbody', {}, ...e.rows.map((r) => el('tr', {}, ...r.map((c) => el('td', {}, c))))))
   return el('div', { class: 'slide-kept' }, e.label || '')
 }
+
+// How a table's cell looks, for its style attribute.
+export function cellStyle (cell, look) {
+  const x = cell || {}
+  const fill = x.fill || look.fill
+  const line = look.line ? `1px solid ${look.line}` : ''
+  const [l, t, r, b] = x.edges || []
+  return Object.entries({
+    'font-size': `${x.size || 18}px`,
+    color: x.color || look.color,
+    'font-weight': (x.bold ?? look.bold) ? '700' : '400',
+    'text-align': x.align,
+    'vertical-align': x.valign || 'top',
+    background: fill && fill !== 'none' ? fill : '',
+    'border-left': l || line,
+    'border-top': t || line,
+    'border-right': r || line,
+    'border-bottom': b || line
+  }).filter(([, v]) => v).map(([k, v]) => `${k}:${v}`).join(';')
+}
+
+// A table's columns and rows by their share of it.
+export function fitTable (table, e, g) {
+  const share = (kind, whole) => { const list = g[kind].map((id) => g.about(id).size || 20); const all = list.reduce((a, b) => a + b, 0); return list.map((x) => x / all * whole) }
+  share('cols', e.w).forEach((w, i) => { table.querySelectorAll('col')[i].style.width = `${w}px` })
+  share('rows', e.h).forEach((h, i) => { table.rows[i].style.height = `${h}px` })
+}
+
+export function tableNode (e) {
+  const g = readGrid(e.grid)
+  const spans = spansOf(g)
+  const table = el('table', { class: 'slide-table' }, el('colgroup', {}, ...g.cols.map(() => el('col'))), el('tbody', {}, ...g.rows.map((r, i) => el('tr', {}, ...g.cols.map((c, j) => {
+    const key = `${r}:${c}`
+    if (spans.covered.has(key)) return null
+    const span = spans.from.get(key)
+    const cell = g.cell(r, c)
+    return el('td', { 'data-cell': key, rowspan: span?.rows > 1 ? String(span.rows) : null, colspan: span?.cols > 1 ? String(span.cols) : null, style: cellStyle(cell, cellLook(e, i, j, g.rows.length, g.cols.length)) }, el('div', { class: 'slide-text' }, ...(cell?.text ? fragmentToDom(cell.text) : [])))
+  })))))
+  fitTable(table, e, g)
+  return table
+}
+
+export function chartNode (e, t) {
+  const data = chartOf(e)
+  const g = readGrid(e.grid)
+  data.series.forEach((s, i) => { const { fmt } = g.about(g.cols[i + 1]); if (fmt) s.format = (n) => formatValue(n, { fmt }) })
+  const node = el('div', { class: 'slide-chart' })
+  const percent = /%/.test(g.about(g.cols[1])?.fmt || '') && data.series[0].format
+  // (Everything said in it is set as text by chartSvg.)
+  node.innerHTML = chartSvg(data, { type: e.kind, stack: e.stack || '', title: e.title === true ? (data.series.length === 1 ? data.series[0].name : '') : e.title || '', width: e.w, height: e.h, scale: 1.3, ink: e.ink || t.fg, surface: e.fill || null, font: t.font, legend: Boolean(e.legend), up: e.up, numbers: e.numbers || false, axis: percent || null })
+  return node
+}
+
+const gridNode = (e, t) => (e.type === 'table' ? tableNode(e) : e.type === 'chart' ? chartNode(e, t) : null)
 
 // What a slide's layout puts behind it.
 export function renderBackdrop (s, t) {
@@ -83,7 +139,7 @@ export function renderSlide (ydoc, slideId) {
   const node = el('div', { class: 'slide-static', style: `background:${s?.bg || '#fff'};font-family:${t.font};color:${t.fg}` })
   if (s?.backdrop.length) node.append(renderBackdrop(s, t))
   for (const e of s?.elements || []) {
-    const box = el('div', { class: `slide-el slide-${e.type}`, 'data-valign': e.valign || 'top', 'data-shape': e.path ? '' : e.shape || '' }, boxArt(e))
+    const box = el('div', { class: `slide-el slide-${e.type}`, 'data-valign': e.valign || 'top', 'data-shape': e.path ? '' : e.shape || '' }, boxArt(e) || gridNode(e, t))
     Object.assign(box.style, boxStyle(e, t))
     if (e.text) box.append(el('div', { class: 'slide-el-text' }, el('div', { class: 'slide-text' }, ...fragmentToDom(e.text))))
     node.append(box)
@@ -92,7 +148,7 @@ export function renderSlide (ydoc, slideId) {
 }
 
 // Rich text from a fragment as DOM nodes (text is set as text, never HTML).
-function fragmentToDom (frag) {
+export function fragmentToDom (frag) {
   const tags = { paragraph: 'p', bulletList: 'ul', orderedList: 'ol', listItem: 'li', hardBreak: 'br' }
   const walk = (node) => {
     if (node instanceof Y.XmlText) {

@@ -2,7 +2,8 @@
 // merge and restore presentations. The editor lives in the desktop app.
 
 import * as Y from 'yjs'
-import { initSlides, preview, thumbnail, slideIds, readSlide, plainText, slideMap, SLIDES, SLIDE_DATA, DECK } from './model.js'
+import { initSlides, preview, thumbnail, slideIds, readSlide, wordsOf, gridOf, slideMap, SLIDES, SLIDE_DATA, DECK } from './model.js'
+import { makeGrid } from './grid.js'
 import { slideTemplates } from './templates.js'
 import { chosenVersions } from '@commonplace/core/container'
 
@@ -12,16 +13,17 @@ function units (ydoc) {
   const out = new Map()
   for (const slideId of slideIds(ydoc)) {
     for (const el of readSlide(ydoc, slideId).elements) {
-      const { text, id, ...props } = el
-      const words = text ? plainText(text) : ''
-      out.set(`${slideId}|${id}`, { kind: 'element', sig: JSON.stringify({ ...props, words }), text: words || describe(el), props, words, prev: null })
+      const { text, id, grid, ...props } = el
+      const words = wordsOf(el)
+      const cells = grid ? gridOf(el) : undefined
+      out.set(`${slideId}|${id}`, { kind: 'element', sig: JSON.stringify({ ...props, words, cells }), text: words || describe(el), props, words, cells, prev: null })
     }
   }
   return out
 }
 
-const describe = (el) => (el.type === 'image' ? `Image${el.alt ? `: ${el.alt}` : ''}` : el.type === 'shape' ? `${el.shape || 'rect'} shape` : 'Empty text box')
-const snapshotUnit = (u) => (u?.props ? JSON.stringify({ props: u.props, words: u.words }) : null)
+const describe = (el) => (el.type === 'image' ? `Image${el.alt ? `: ${el.alt}` : ''}` : ['table', 'chart', 'kept'].includes(el.type) ? el.label || `Empty ${el.type}` : el.type === 'shape' ? `${el.shape || 'rect'} shape` : 'Empty text box')
+const snapshotUnit = (u) => (u?.props ? JSON.stringify({ props: u.props, words: u.words, cells: u.cells }) : null)
 
 // The owner's decision: one version's element (position, look and text),
 // or 'both' (each version's text, one after the other, in one box).
@@ -32,11 +34,15 @@ function resolve (ydoc, rec, choice) {
   const elements = slideMap(ydoc, slideId)?.get('elements')
   if (!elements) return
   if (!present.length) { elements.delete(elId); return }
-  const { props, words } = JSON.parse(present[0].snapshot)
+  const { props, words, cells } = JSON.parse(present[0].snapshot)
   const el = new Y.Map()
   elements.set(elId, el)
   for (const [k, v] of Object.entries(props)) el.set(k, v)
-  if (props.type !== 'image') {
+  // (Two versions of a table can't be one after the other: the first stays.)
+  if (cells) {
+    const paras = (t) => String(t || '').split('\n').map((w) => ({ bullet: null, level: 0, tokens: [...w].map((key) => ({ key, m: {} })) }))
+    el.set('grid', makeGrid({ ...cells, cells: Object.fromEntries(Object.entries(cells.cells).map(([k, v]) => [k, typeof v === 'object' ? { ...v, text: undefined, paras: paras(v.text) } : v])) }))
+  } else if (!['image', 'kept'].includes(props.type)) {
     const frag = new Y.XmlFragment()
     el.set('text', frag)
     const text = choice === 'both' ? present.map((v) => JSON.parse(v.snapshot).words).join('\n') : words

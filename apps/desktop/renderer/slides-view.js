@@ -6,7 +6,7 @@
 import * as Y from 'yjs'
 import {
   slideIds, readSlide, addSlide, addText, addShape, addImage, updateElement, deleteElement, restack,
-  deleteSlide, moveSlide, duplicateSlide, theme, slideMap, applyTheme, setTransition, LAYOUTS, THEMES, TRANSITIONS, WIDTH, HEIGHT, SLIDES, SLIDE_DATA, DECK
+  deleteSlide, moveSlide, duplicateSlide, theme, slideMap, applyTheme, setTransition, gridOf, LAYOUTS, THEMES, TRANSITIONS, WIDTH, HEIGHT, SLIDES, SLIDE_DATA, DECK
 } from '@commonplace/slides/model'
 import { createTextEditor } from '@commonplace/slides/editor'
 import { $, el, toast, openMenu, cleanError } from './ui.js'
@@ -14,7 +14,8 @@ import { icons } from './icons.js'
 import { state, cp } from './state.js'
 import { toolButton, toolbarGroups, setToolbar, press, swatchMenu, showValue, TEXT_COLORS, FILL_COLORS } from './toolbar.js'
 import { countBy, badges } from './comment-marks.js'
-import { scaled, renderSlide, renderBackdrop, boxStyle, boxArt } from './slide-render.js'
+import { scaled, renderSlide, renderBackdrop, boxStyle, boxArt, chartNode } from './slide-render.js'
+import { drawTable, pressCell, typeIn, stopTyping, tabCell, patchCells, cellOf, clearPicked, tableMenu, insertTable, insertChart, chartPanel, closePanel, drawPanel } from './slide-grid.js'
 import { present } from './slides-present.js'
 import { META } from '@commonplace/core/container'
 
@@ -33,6 +34,12 @@ export function mountSlides (o) {
     slideId: slideIds(o.ydoc)[0],
     selected: null, // element id
     editing: null, // element id whose text is being edited
+    cell: null, // the table's cell being typed in: { id, r, c, td, editor }
+    picked: null, // a table's cells picked together: { id, from, to }
+    panel: null, // the panel of a chart's numbers
+    draw: () => drawStage(v),
+    sync: () => syncToolbar(v),
+    fit: () => fitStage(v),
     boxes: new Map(), // element id -> { node, editor }
     thumbs: new Map(), // slide id -> { node, sig }
     undo: new Y.UndoManager([o.ydoc.getArray(SLIDES), o.ydoc.getMap(SLIDE_DATA), o.ydoc.getMap(DECK)], { trackedOrigins: new Set([null]) })
@@ -63,6 +70,8 @@ export function mountSlides (o) {
     fit.disconnect()
     o.awareness.off('change', onAwareness)
     document.removeEventListener('keydown', onKey)
+    v.cell?.editor.destroy()
+    v.cell = null
     for (const b of v.boxes.values()) b.editor?.destroy()
     v.boxes.clear()
     v.undo.destroy()
@@ -76,6 +85,7 @@ export function mountSlides (o) {
       if (writable === v.writable) return
       v.writable = writable
       v.notes.readOnly = !writable
+      if (!writable) stopTyping(v)
       for (const b of v.boxes.values()) b.editor?.setEditable(writable)
       render(v)
     },
@@ -139,7 +149,7 @@ function drawStrip (v, ids) {
   for (const [id, t] of v.thumbs) if (!keep.has(id)) { t.node.remove(); v.thumbs.delete(id) }
   ids.forEach((id, i) => {
     const s = readSlide(v.ydoc, id)
-    const sig = JSON.stringify([s.bg, theme(v.ydoc), s.backdrop.length, s.elements.map((e) => ({ ...e, src: e.src?.length, text: e.text?.toString() }))])
+    const sig = JSON.stringify([s.bg, theme(v.ydoc), s.backdrop.length, s.elements.map((e) => ({ ...e, src: e.src?.length, text: e.text?.toString(), grid: e.grid && gridOf(e, (t) => t?.toString()) }))])
     let t = v.thumbs.get(id)
     if (!t) {
       const node = el('div', {
@@ -197,7 +207,7 @@ function drawStage (v) {
     let box = v.boxes.get(e.id)
     if (box && box.slide !== s.id) { box.editor?.destroy(); box.node.remove(); v.boxes.delete(e.id); box = null }
     if (!box) {
-      box = { slide: s.id, node: el('div', { class: `slide-el slide-${e.type}`, 'data-id': e.id }), editor: null }
+      box = { slide: s.id, node: el('div', { class: `slide-el slide-${e.type}${['table', 'chart'].includes(e.type) ? '-box' : ''}`, 'data-id': e.id }), editor: null }
       if (e.text) {
         const host = el('div', { class: 'slide-el-text' })
         box.node.append(host)
@@ -218,11 +228,12 @@ function drawStage (v) {
     Object.assign(n.style, boxStyle(e, t))
     n.dataset.valign = e.valign || 'top'
     n.dataset.shape = e.path ? '' : e.shape || ''
-    const art = JSON.stringify([e.src?.length, e.alt, e.crop, e.flip, e.rows, e.label, ...(e.path ? [e.path, e.w, e.h, e.fill, e.stroke] : [])])
+    if (e.type === 'table') drawTable(v, box, e)
+    const art = JSON.stringify([e.src?.length, e.alt, e.crop, e.flip, e.label, ...(e.type === 'chart' ? [e, gridOf(e), t] : []), ...(e.path ? [e.path, e.w, e.h, e.fill, e.stroke] : [])])
     if (box.art !== art) {
       box.art = art
-      n.querySelector(':scope > .slide-picture, :scope > .slide-outline, :scope > .slide-table, :scope > .slide-kept')?.remove()
-      const a = boxArt(e)
+      n.querySelector(':scope > .slide-picture, :scope > .slide-outline, :scope > .slide-chart, :scope > .slide-kept')?.remove()
+      const a = e.type === 'chart' ? chartNode(e, t) : boxArt(e)
       if (a) n.prepend(a)
     }
     n.classList.toggle('selected', v.selected === e.id)
@@ -231,6 +242,7 @@ function drawStage (v) {
   }
   for (const [id, box] of v.boxes) if (!seen.has(id)) { box.editor?.destroy(); box.node.remove(); v.boxes.delete(id) }
   if (v.selected && !seen.has(v.selected)) v.selected = null
+  drawPanel(v)
   fitStage(v)
 }
 
@@ -263,6 +275,8 @@ function announce (v) {
 
 function goTo (v, id) {
   if (v.slideId === id) return
+  stopTyping(v)
+  v.picked = null
   v.slideId = id
   v.selected = null
   v.editing = null
@@ -273,6 +287,9 @@ function goTo (v, id) {
 function select (v, id, { keepEditing = false } = {}) {
   if (!keepEditing && v.editing && v.editing !== id) { v.boxes.get(v.editing)?.editor?.commands.blur(); v.editing = null }
   if (v.selected === id) { syncToolbar(v); return }
+  stopTyping(v)
+  v.picked = null
+  if (v.panel && v.panel.id !== id) closePanel(v)
   v.selected = id
   announce(v)
   drawStage(v)
@@ -291,6 +308,8 @@ function wireStage (v) {
     if (!node) { select(v, null); return }
     const id = node.dataset.id
     const handle = e.target.dataset.handle
+    if (v.selected === id && !handle && v.writable && node.classList.contains('slide-table-box') && e.button === 0 && pressCell(v, e, id)) return
+    if (e.button !== 0) { if (v.selected !== id) select(v, id); return }
     const editingThis = v.editing === id && e.target.closest('.slide-text')
     if (editingThis) return // placing the cursor in the text
     if (!v.writable) return
@@ -305,7 +324,20 @@ function wireStage (v) {
   })
   v.stage.addEventListener('dblclick', (e) => {
     const node = e.target.closest('.slide-el')
-    if (node && v.writable) v.boxes.get(node.dataset.id)?.editor?.commands.focus('end')
+    if (!node || !v.writable) return
+    const id = node.dataset.id
+    v.boxes.get(id)?.editor?.commands.focus('end')
+    if (node.classList.contains('slide-chart-box')) chartPanel(v, id)
+    const td = e.target.closest('td[data-cell]')
+    if (td && !v.cell) typeIn(v, id, ...td.dataset.cell.split(':'))
+  })
+  v.stage.addEventListener('contextmenu', (e) => {
+    const s = v.writable && selectedEl(v)
+    if (s?.type !== 'table') return
+    e.preventDefault()
+    const td = e.target.closest('td[data-cell]')
+    if (td && !v.picked) typeIn(v, s.id, ...td.dataset.cell.split(':'))
+    tableMenu(v, td || v.boxes.get(s.id).node, s)
   })
 }
 
@@ -348,6 +380,11 @@ function keydown (v, e) {
   if (state.open?.view == null || $('#doc-view').hidden || document.querySelector('dialog[open]') || v.presenting) return
   const inText = e.target.closest?.('.slide-text, textarea, input, select')
   const mod = e.metaKey || e.ctrlKey
+  if (v.cell && inText && !e.target.closest('.chart-panel')) {
+    if (e.key === 'Tab') { e.preventDefault(); tabCell(v, e.shiftKey) }
+    if (e.key === 'Escape') { e.preventDefault(); stopTyping(v); syncToolbar(v) }
+    return
+  }
   if (inText) {
     if (e.key === 'Escape' && v.editing) { v.boxes.get(v.editing)?.editor?.commands.blur(); v.editing = null; e.preventDefault() }
     return
@@ -368,11 +405,20 @@ function keydown (v, e) {
     e.preventDefault()
     const step = e.shiftKey ? 10 : 1
     updateElement(v.ydoc, v.slideId, s.id, { x: s.x + nudge[0] * step, y: s.y + nudge[1] * step })
+  } else if ((e.key === 'Delete' || e.key === 'Backspace') && v.picked) {
+    e.preventDefault()
+    clearPicked(v, s)
   } else if (e.key === 'Delete' || e.key === 'Backspace') {
     e.preventDefault()
     deleteElement(v.ydoc, v.slideId, s.id)
   } else if (e.key === 'Escape') {
     select(v, null)
+  } else if (e.key === 'Enter' && s.type === 'chart') {
+    e.preventDefault()
+    chartPanel(v, s.id)
+  } else if (e.key === 'Enter' && s.type === 'table') {
+    e.preventDefault()
+    typeIn(v, s.id, s.grid.get('rows').get(0), s.grid.get('cols').get(0))
   } else if (e.key === 'Enter' && s.text) {
     e.preventDefault()
     v.boxes.get(s.id)?.editor?.commands.focus('end')
@@ -424,6 +470,8 @@ function slideMenu (v, anchor, id) {
 }
 
 function addAndSelect (v, id) {
+  stopTyping(v)
+  v.picked = null
   v.selected = id
   announce(v)
   render(v)
@@ -445,14 +493,15 @@ async function insertImage (v) {
 
 // Text formatting goes to the box being edited, or to the whole selected
 // box (its base size, color and alignment) when none is.
-const editorOf = (v) => (v.editing ? v.boxes.get(v.editing)?.editor : null)
+const editorOf = (v) => v.cell?.editor || (v.editing ? v.boxes.get(v.editing)?.editor : null)
 const selectedEl = (v) => (v.selected ? readSlide(v.ydoc, v.slideId)?.elements.find((x) => x.id === v.selected) : null)
 
 function textCommand (v, run, boxPatch) {
   const editor = editorOf(v)
   if (editor && run) { run(editor.chain().focus()).run(); return }
   const sel = selectedEl(v)
-  if (sel && boxPatch) updateElement(v.ydoc, v.slideId, sel.id, boxPatch(sel))
+  if (sel?.type === 'table' && boxPatch) patchCells(v, sel, boxPatch(cellOf(v, sel)))
+  else if (sel && boxPatch) updateElement(v.ydoc, v.slideId, sel.id, boxPatch(sel))
 }
 
 function renderToolbar (v) {
@@ -479,7 +528,9 @@ function renderToolbar (v) {
         { label: 'Rounded rectangle', onSelect: () => addAndSelect(v, addShape(v.ydoc, v.slideId, { shape: 'round' })) },
         { label: 'Ellipse', onSelect: () => addAndSelect(v, addShape(v.ydoc, v.slideId, { shape: 'ellipse' })) }
       ], { label: 'Shape' })),
-      tool('image', 'Image', icons.image, () => insertImage(v))
+      tool('image', 'Image', icons.image, () => insertImage(v)),
+      tool('table', 'Table', icons.table, (b) => { const s = selectedEl(v); if (s?.type === 'table') tableMenu(v, b, s); else insertTable(v, b, (id) => addAndSelect(v, id)) }),
+      tool('chart', 'Chart', icons.chart, (b) => { const s = selectedEl(v); if (s?.type === 'chart') chartPanel(v, s.id); else insertChart(v, b, (id) => { addAndSelect(v, id); chartPanel(v, id) }) })
     ],
     [
       font,
@@ -496,7 +547,12 @@ function renderToolbar (v) {
       tool('bullets', 'Bulleted list', icons.bullets, () => textCommand(v, (c) => c.toggleBulletList()))
     ],
     [
-      tool('fill', 'Shape color', icons.highlight, (b) => { const s = selectedEl(v); if (s?.type === 'shape') swatchMenu(b, 'Shape color', FILL_COLORS.concat([['Ink', '#1f2430'], ['Accent', '#284b8c']]), (c) => updateElement(v.ydoc, v.slideId, s.id, { fill: c }), () => updateElement(v.ydoc, v.slideId, s.id, { fill: null }), 'No fill'); else toast('Select a shape first.') }),
+      tool('fill', 'Fill color', icons.highlight, (b) => {
+        const s = selectedEl(v)
+        if (!['shape', 'table'].includes(s?.type)) { toast('Select a shape or a table first.'); return }
+        const set = (fill) => (s.type === 'table' ? patchCells(v, s, { fill }) : updateElement(v.ydoc, v.slideId, s.id, { fill }))
+        swatchMenu(b, 'Fill color', FILL_COLORS.concat([['Ink', '#1f2430'], ['Accent', '#284b8c']]), set, () => set(null), s.type === 'table' ? 'As the table has it' : 'No fill')
+      }),
       tool('background', 'Slide background', icons.pageSetup, (b) => swatchMenu(b, 'Slide background', BACKGROUNDS, (c) => slideMap(v.ydoc, v.slideId)?.set('bg', c))),
       tool('front', 'Bring to front', icons.front, () => { const s = selectedEl(v); if (s) restack(v.ydoc, v.slideId, s.id, true) }),
       tool('back', 'Send to back', icons.back, () => { const s = selectedEl(v); if (s) restack(v.ydoc, v.slideId, s.id, false) })
@@ -517,7 +573,8 @@ function renderToolbar (v) {
 
 function syncToolbar (v) {
   const editor = editorOf(v)
-  const s = selectedEl(v)
+  const sel = selectedEl(v)
+  const s = sel?.type === 'table' ? cellOf(v, sel) : sel
   press('bold', editor ? editor.isActive('bold') : s?.bold)
   press('italic', editor?.isActive('italic'))
   press('underline', editor?.isActive('underline'))

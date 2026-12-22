@@ -9,6 +9,8 @@ import { Odf, attr, kid, kids, findAll, textOf, readText, toPx } from '@commonpl
 import { OdfTextStyles, readTokens, wrapper, listLevel } from '@commonplace/formats/odf-words'
 import { WIDTH, HEIGHT } from '../model.js'
 import { outline } from './shape.js'
+import { readTable } from './tables.js'
+import { readChart } from './charts.js'
 
 const MAX_SLIDES = 500
 const MAX_PICTURES = 60 * 1024 * 1024
@@ -34,6 +36,7 @@ export class Odp {
     d.named = new Map() // gradients and pictures to fill with
     for (const n of kids(kid(d.odf.stylesRoot, 'office:styles'))) if (n.name === 'draw:gradient' || n.name === 'draw:fill-image') d.named.set(`${n.name}:${attr(n, 'draw:name')}`, n)
     d.masters = new Map(kids(kid(d.odf.stylesRoot, 'office:master-styles'), 'style:master-page').map((m) => [attr(m, 'style:name'), { node: m, name: attr(m, 'style:name') }]))
+    d.templates = new Map([kid(d.odf.stylesRoot, 'office:styles'), kid(d.odf.root, 'office:automatic-styles')].flatMap((h) => kids(h, 'table:table-template')).map((n) => [attr(n, 'table:name'), n]))
     const nodes = kids(d.body, 'draw:page')
     if (!nodes.length) throw new Error('This presentation has no slides commonplace can read.')
     if (nodes.length > MAX_SLIDES) throw new Error('This presentation has more than 500 slides, too many to open here.')
@@ -184,9 +187,14 @@ export class Odp {
       let src = null
       for (const i of images) src ||= await this.picture(attr(i, 'xlink:href'))
       const table = kid(node, 'table:table')
-      if (table) return kept('Table', 'tables', { rows: findAll(table, 'table:table-row').map((r) => kids(r).filter((c) => /-cell$/.test(c.name)).map((c) => (c.name === 'table:covered-table-cell' ? '' : kids(c).map(readText).join('\n')))) })
+      if (table && !ctx.behind) return readTable(this, node, table, at) || kept('Table', 'tables', { src })
       const object = kid(node, 'draw:object')
-      if (object) { const xml = await this.odf.text(`${(attr(object, 'xlink:href') || '').replace(/^\.\//, '')}/content.xml`); return /<office:chart\b/.test(xml || '') ? kept('Chart', 'charts', { src }) : kept('Embedded object', 'embedded objects', { src }) }
+      if (object) {
+        const name = decodeURIComponent(attr(object, 'xlink:href') || '').replace(/^\.\//, '')
+        const xml = await this.odf.text(`${name}/content.xml`)
+        if (!/<office:chart\b/.test(xml || '')) return kept('Embedded object', 'embedded objects', { src })
+        return (!ctx.behind && readChart(xml, at, name)) || kept('Chart', 'charts of a kind that can’t be edited', { src })
+      }
       if (kid(node, 'draw:object-ole')) return kept('Embedded object', 'embedded objects', { src })
       if (kid(node, 'draw:plugin')) return kept('Video or sound', 'videos and sounds', { src })
       if (!src) return images.length ? kept(label(node) || 'Picture', 'pictures of a kind that can’t be shown') : null
@@ -209,16 +217,7 @@ export class Odp {
     const role = ROLES[cls] || null
     if (!isShape && !words && !role) return null
     if (ctx.behind && !isShape && !words) return null
-    const runs = paras.flatMap((p) => p.tokens.filter((t) => t.key !== undefined))
-    const lead = runs[0]?.look || paras[0]?.look || this.para(src, null, role === 'body' ? 0 : -1).r
-    const size = Math.round((lead.size || 18) * this.geo.pt) || 1
-    const own = css(lead.color)
-    // The box says how its words look; words that differ say so themselves.
-    for (const t of runs) {
-      const px = (t.look.size || 18) * this.geo.pt
-      const c = css(t.look.color)
-      t.m = { ...(t.look.bold ? { bold: true } : {}), ...(t.look.italic ? { italic: true } : {}), ...(t.look.underline ? { underline: true } : {}), ...(t.look.strike ? { strike: true } : {}), ...(Math.abs(px - size) >= 0.75 ? { size: Math.round(px) } : {}), ...(c !== own ? { color: c || '#000000' } : {}) }
-    }
+    const { runs, lead, size, color: own } = this.words(paras, src, role)
     const valign = { middle: 'middle', bottom: 'bottom', justify: 'top', top: 'top' }[v('draw:textarea-vertical-align')] || (box ? 'top' : 'middle')
     const shape = isShape && !box ? outline(node, { w: toPx(attr(node, 'svg:width')) || 1, h: toPx(attr(node, 'svg:height')) || 1 }) : { shape: 'rect' }
     return {
@@ -234,6 +233,21 @@ export class Odp {
       paras,
       node: { family, style, holder, src, noText: line }
     }
+  }
+
+  // A box's words, and how most of them look. The box says that; words that
+  // differ say so themselves.
+  words (paras, src, role) {
+    const runs = paras.flatMap((p) => p.tokens.filter((t) => t.key !== undefined))
+    const lead = runs[0]?.look || paras[0]?.look || this.para(src, null, role === 'body' ? 0 : -1).r
+    const size = Math.round((lead.size || 18) * this.geo.pt) || 1
+    const own = css(lead.color)
+    for (const t of runs) {
+      const px = (t.look.size || 18) * this.geo.pt
+      const c = css(t.look.color)
+      t.m = { ...(t.look.bold ? { bold: true } : {}), ...(t.look.italic ? { italic: true } : {}), ...(t.look.underline ? { underline: true } : {}), ...(t.look.strike ? { strike: true } : {}), ...(Math.abs(px - size) >= 0.75 ? { size: Math.round(px) } : {}), ...(c !== own ? { color: c || '#000000' } : {}) }
+    }
+    return { paras, runs, lead, size, color: own }
   }
 
   // ---- words ---------------------------------------------------------------------------

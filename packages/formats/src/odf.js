@@ -183,7 +183,7 @@ export class OdfStyles {
     return { from: body.start, to: body.start, text: `<office:automatic-styles>${text}</office:automatic-styles>` }
   }
 }
-const ORDER = 'style:table-properties style:table-column-properties style:table-row-properties style:table-cell-properties style:section-properties style:graphic-properties style:drawing-page-properties style:chart-properties style:paragraph-properties style:text-properties style:ruby-properties style:map'.split(' ')
+const ORDER = 'style:table-properties style:table-column-properties style:table-row-properties style:table-cell-properties style:section-properties style:graphic-properties loext:graphic-properties style:drawing-page-properties style:chart-properties style:paragraph-properties style:text-properties style:ruby-properties style:map'.split(' ')
 
 // An edit (for splice): what's inside a tag, replaced.
 export const within = (node, text) => (node.empty ? { from: node.start, to: node.end, text: `${openTag(node)}${text}</${node.name}>` } : { from: node.from, to: node.to, text })
@@ -239,7 +239,7 @@ export function readText (node) {
 }
 
 // A new, empty file: { 'content.xml', 'styles.xml' } inside the root tags.
-export const ODF_NS = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:presentation="urn:oasis:names:tc:opendocument:xmlns:presentation:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:smil="urn:oasis:names:tc:opendocument:xmlns:smil-compatible:1.0" xmlns:math="http://www.w3.org/1998/Math/MathML"'
+export const ODF_NS = 'xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" xmlns:chart="urn:oasis:names:tc:opendocument:xmlns:chart:1.0" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:presentation="urn:oasis:names:tc:opendocument:xmlns:presentation:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:smil="urn:oasis:names:tc:opendocument:xmlns:smil-compatible:1.0" xmlns:math="http://www.w3.org/1998/Math/MathML"'
 export async function blankOdf (kind, { content, styles = '', title = '' }) {
   const zip = new JSZip()
   const head = '<?xml version="1.0" encoding="UTF-8"?>\n'

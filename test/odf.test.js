@@ -10,7 +10,7 @@ import { toMarkdown } from '@commonplace/docs/markdown-out'
 import { initSheets, readSheet, sheetList, setCell, styleRange, insertRows, deleteRows, setWidth, addSheet } from '@commonplace/sheets/model'
 import { exportOds, openOds, saveOds, updateFromOds, fromOpenFormula, toOpenFormula } from '@commonplace/sheets/ods'
 import { slidesApp } from '@commonplace/slides'
-import { slideIds, readSlide, updateElement, addSlide, duplicateSlide, moveSlide, deleteElement } from '@commonplace/slides/model'
+import { slideIds, gridText, readSlide, updateElement, addSlide, duplicateSlide, moveSlide, deleteElement } from '@commonplace/slides/model'
 import { exportOdp, openOdp, saveOdp } from '@commonplace/slides/odp'
 
 const t = (text, marks) => ({ type: 'text', text, ...(marks ? { marks } : {}) })
@@ -189,12 +189,12 @@ const ODPSTYLES = '<office:automatic-styles><style:page-layout style:name="PM"><
 test('.odp in place: a box moved, words changed, slides put in another order', async () => {
   const bytes = await blankOdf('odp', { content: ODP, styles: ODPSTYLES })
   const base = await opened(openOdp, bytes)
-  assert.deepEqual(base.left, ['tables', 'animations'])
+  assert.deepEqual(base.left, ['animations'])
   assert.equal(await saveOdp(bytes, base, copy(base)), bytes)
   const [one] = slideIds(base)
   const boxes = readSlide(base, one).elements
   assert.equal(boxes[1].path, 'M0 0L750 0L1000 500L0 1000Z', 'a shape’s formulas are worked out')
-  assert.equal(boxes[2].rows[0][0], 'Tea')
+  assert.match(gridText(boxes[2]), /^Tea/)
 
   const now = copy(base)
   updateElement(now, one, boxes[1].id, { x: boxes[1].x + 96, fill: '#ff0000' })

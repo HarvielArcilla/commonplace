@@ -122,7 +122,7 @@ export async function fillFromBook (ydoc, book) {
         const on = chart.on == null ? at : ctx.sheets.find((s) => s.name.toLowerCase() === chart.on.toLowerCase())
         const range = on && on.id === x.id && clip(chart.range, on)
         if (!range) { left.charts++; continue }
-        ydoc.getMap(CHARTS).set(id, { sheet: x.id, range: storeRange(on, range), type: chart.type, title: chart.title, at: { row: at.rows[Math.min(chart.r, at.rows.length - 1)], col: at.cols[Math.min(chart.c, at.cols.length - 1)] }, w: chart.w, h: chart.h, created: i })
+        ydoc.getMap(CHARTS).set(id, { sheet: x.id, range: storeRange(on, range), type: chart.type, ...(chart.stack ? { stack: chart.stack } : {}), title: chart.title, at: { row: at.rows[Math.min(chart.r, at.rows.length - 1)], col: at.cols[Math.min(chart.c, at.cols.length - 1)] }, w: chart.w, h: chart.h, created: i })
       }
     })
     // What can't be worked out here keeps the answer the file came with.
@@ -258,8 +258,9 @@ function readChart (xml) {
   const plots = kids(area).filter((n) => /Chart$/.test(n.localName))
   if (plots.length !== 1) return null
   const kind = plots[0].localName
-  const type = kind === 'barChart' ? (kid(plots[0], 'barDir')?.getAttribute('val') === 'bar' ? 'bar' : 'column') : { lineChart: 'line', pieChart: 'pie' }[kind]
-  if (!type || /stacked/i.test(kid(plots[0], 'grouping')?.getAttribute('val') || '')) return null
+  const type = kind === 'barChart' ? (kid(plots[0], 'barDir')?.getAttribute('val') === 'bar' ? 'bar' : 'column') : { lineChart: 'line', areaChart: 'area', pieChart: 'pie', doughnutChart: 'ring' }[kind]
+  if (!type) return null
+  const stack = { stacked: 'stack', percentStacked: 'full' }[kid(plots[0], 'grouping')?.getAttribute('val')]
   const refOf = (box) => { const f = kid(kid(box, 'numRef') || kid(box, 'strRef'), 'f')?.textContent; const m = f && /^(?:('(?:[^']|'')+'|[^!]+)!)?([^!]+)$/.exec(f); return m ? { on: m[1]?.replace(/^'|'$/g, '').replace(/''/g, "'") ?? null, ...placeOf(m[2]) } : null }
   const series = kids(plots[0], 'ser').map((s) => ({ name: refOf(kid(s, 'tx')), cat: refOf(kid(s, 'cat')), val: refOf(kid(s, 'val')) }))
   if (!series.length || series.some((s) => !s.val || s.val.c0 !== s.val.c1)) return null // (series down columns, as ours are)
@@ -269,5 +270,5 @@ function readChart (xml) {
   // (Side by side with nothing between, or it'd draw more than is there.)
   if (range.c1 - range.c0 + 1 !== new Set(all.map((p) => p.c0)).size) return null
   const words = kid(chart, 'title') ? Array.from(kid(chart, 'title').getElementsByTagName('*')).filter((n) => n.localName === 't').map((n) => n.textContent).join('') : ''
-  return { type, title: words.slice(0, 120), on: series[0].val.on, range }
+  return { type, ...(stack ? { stack } : {}), title: words.slice(0, 120), on: series[0].val.on, range }
 }

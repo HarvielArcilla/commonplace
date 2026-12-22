@@ -3,11 +3,14 @@
 // and what it is now. A slide nobody touched isn't written at all; on one
 // that was, only the boxes that changed are, and in those only what did:
 // where it is, its colors, the runs of words that are different. Masters,
-// layouts, charts, animations and the rest stay as they are.
+// layouts, animations and the rest stay as they are. (tables.js and
+// charts.js do those.)
 
 import { kids, kid, attr, xmlOf, openTag, innerOf, withAttrs, withProps, splice, esc, parseXml, find, findAll, align, matchUp } from '@commonplace/formats/ooxml'
 import { slideIds, readSlide, theme as deckOf } from '../model.js'
 import { Deck } from './read.js'
+import { saveTable, tableXml, defineStyles } from './tables.js'
+import { saveChart, chartFrame } from './charts.js'
 import { readText, newText, keyOf } from '../text.js'
 
 const SPPR = 'a:xfrm a:custGeom a:prstGeom a:noFill a:solidFill a:gradFill a:blipFill a:pattFill a:grpFill a:ln a:effectLst a:effectDag a:scene3d a:sp3d a:extLst'.split(' ')
@@ -28,6 +31,7 @@ export async function savePptx (bytes, base, now) {
   const s = new Save(d, base, now)
   await s.slides()
   await s.font()
+  await defineStyles(s)
   return d.pkg.changed.size ? d.pkg.toBuffer() : bytes
 }
 
@@ -35,6 +39,7 @@ class Save {
   constructor (d, base, now) {
     Object.assign(this, { d, pkg: d.pkg, base, now, wasDeck: deckOf(base), isDeck: deckOf(now) })
     this.media = new Map()
+    this.firsts = new Map() // parts of slides that were changed -> as they were
   }
 
   async slides () {
@@ -217,6 +222,8 @@ class Save {
       else for (const x of findAll(node, 'a:xfrm').concat(findAll(node, 'p:xfrm')).filter((n) => n.up && ['p:spPr', 'p:graphicFrame'].includes(n.up.name) && n.up.up?.up?.up === node.up)) edits.push({ from: x.start, to: x.end, text: xfrm(x) })
       if (node.name === 'mc:AlternateContent' && !edits.length) for (const x of findAll(node, 'a:xfrm').concat(findAll(node, 'p:xfrm')).slice(0, 2)) edits.push({ from: x.start, to: x.end, text: xfrm(x) })
     }
+    if (is.type === 'table') edits.push(...saveTable(this, s, f, was, is))
+    if (is.type === 'chart') await saveChart(this, f, was, is)
     if (changed.includes('alt')) { const n = find(node, 'p:cNvPr'); edits.push({ from: n.start, to: n.empty ? n.end : n.from, text: withAttrs(s.xml.slice(n.start, n.empty ? n.end : n.from), { descr: is.alt || null }) }) }
     if (changed.includes('src') && is.src && node.name === 'p:pic') { const b = kid(node, 'p:blipFill'); const rid = await this.image(is.src); if (rid) edits.push({ from: b.start, to: b.end, text: `<p:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>` }) }
     return edits
@@ -253,7 +260,7 @@ class Save {
   }
 
   text (s, f, was, is) {
-    const { body, levels } = f.node
+    const { body, levels, tag = 'p:txBody' } = f.node
     const real = readText(was.text)
     const next = readText(is.text)
     const src = f.paras
@@ -280,12 +287,26 @@ class Save {
     })
     const bodyPr = kid(body, 'a:bodyPr')
     const frame = bodyPr ? (anchored ? withAttrs(xmlOf(bodyPr).slice(0, bodyPr.empty ? undefined : bodyPr.from - bodyPr.start), { anchor: ANCHOR[is.valign || 'top'] }) + (bodyPr.empty ? '' : innerOf(bodyPr) + '</a:bodyPr>') : xmlOf(bodyPr)) : `<a:bodyPr anchor="${ANCHOR[is.valign || 'top']}"/>`
-    const xml = `${body ? openTag(body) : '<p:txBody>'}${frame}${kid(body, 'a:lstStyle') ? xmlOf(kid(body, 'a:lstStyle')) : '<a:lstStyle/>'}${out || '<a:p/>'}</p:txBody>`
+    const xml = `${body ? openTag(body) : `<${tag}>`}${frame}${kid(body, 'a:lstStyle') ? xmlOf(kid(body, 'a:lstStyle')) : '<a:lstStyle/>'}${out || '<a:p/>'}</${tag}>`
     if (body) return { from: body.start, to: body.end, text: xml }
     if (!words) return null
-    const after = kid(f.node.node, 'p:style') || f.node.spPr
+    const after = kid(f.node.node, 'p:style') || f.node.spPr || f.node.node
     return { from: after.end, to: after.end, text: xml }
   }
+
+  // The words of a table's cell: its own changed (null if they aren't), or
+  // new ones set like the cell nearest to it. from: that cell in the file.
+  cellText (s, from, own, was, is) {
+    const { body, levels = () => ({}), scale = 1 } = from || {}
+    if (own) return this.text(s, { paras: own.paras, node: { ...own, tag: 'a:txBody' } }, was, is)?.text ?? null
+    const real = from && readText(was.text)
+    if (real?.length === from?.paras.length) real?.forEach((p, i) => { p.file = from.paras[i] })
+    const near = real?.find((p) => p.file) || null
+    const out = readText(is.text).map((p) => this.para(p, null, near, [], { was: was || is, is, aligned: !near || (was.align || 'left') !== (is.align || 'left'), levels, scale }).xml).join('')
+    return `<a:txBody>${kid(body, 'a:bodyPr') ? xmlOf(kid(body, 'a:bodyPr')) : '<a:bodyPr/>'}<a:lstStyle/>${out || '<a:p/>'}</a:txBody>`
+  }
+
+  solid (c) { return solid(c) }
 
   // One paragraph. near: the one it's set like, if it's new.
   para (p, b, near, pool, { was, is, aligned, levels, scale }) {
@@ -336,9 +357,16 @@ class Save {
       items.push({ key: want.key, rPr: this.run(model?.run.rPr || '', model ? this.look(model.m || {}, was, this.wasDeck) : null, to, scale) })
     })
     until(null)
-    const end = kid(b?.file.node, 'a:endParaRPr')
+    let end = kid(b?.file.node, 'a:endParaRPr') ? xmlOf(kid(b.file.node, 'a:endParaRPr')) : ''
+    // (With no words left, how they'd look is still said.)
+    if (!p.tokens.length) {
+      const model = own.find((x) => x.run) || near?.file?.tokens.find((x) => x.run) || null
+      if (!end && kid(near?.file?.node, 'a:endParaRPr')) end = xmlOf(kid(near.file.node, 'a:endParaRPr'))
+      const rPr = this.run(model?.run.rPr || end.replace(/endParaRPr/g, 'rPr'), model ? this.look(model.m || {}, was, this.wasDeck) : file ? this.look({}, was, this.wasDeck) : null, this.look({}, is, this.isDeck), scale)
+      end = rPr.replace(/(<\/?a:)rPr/g, '$1endParaRPr')
+    }
     const lastSeen = Math.max(-1, ...from)
-    return { xml: `<a:p>${pPr}${write(items)}${end ? xmlOf(end) : ''}</a:p>`, rest: all.slice(lastSeen + 1) }
+    return { xml: `<a:p>${pPr}${write(items)}${end}</a:p>`, rest: all.slice(lastSeen + 1) }
   }
 
   // A run's properties, to look like `to`. from: how it looked; null says
@@ -372,7 +400,8 @@ class Save {
     const name = (n) => `<p:cNvPr id="${id}" name="${n} ${id}"`
     const at = this.xfrm(null, null, null, e).replace('<a:xfrm>', `<a:xfrm${e.rot ? ` rot="${Math.round(e.rot * 60000)}"` : ''}${e.flip?.includes('h') ? ' flipH="1"' : ''}${e.flip?.includes('v') ? ' flipV="1"' : ''}>`)
     if (e.words && !e.text) e = { ...e, text: newText(e.words.split('\n').map((w) => ({ level: 0, tokens: [...w].map((key) => ({ key, m: {} })) }))) }
-    if (e.type === 'kept' && e.rows) return this.table(id, e)
+    if (e.type === 'table') return tableXml(this, s, id, e, name('Table'))
+    if (e.type === 'chart') return chartFrame(this, e, name('Chart'))
     if (e.type === 'image' || (e.type === 'kept' && e.src)) {
       const rid = await this.image(e.src)
       if (!rid) return ''
@@ -388,15 +417,6 @@ class Save {
       ? `<a:prstGeom prst="${GEOMETRY[e.shape] || (e.path && /^[a-z][A-Za-z0-9]+$/.test(e.shape || '') && e.shape !== 'drawn' ? e.shape : 'rect')}"><a:avLst/></a:prstGeom>${e.fill ? solid(e.fill) : '<a:noFill/>'}${e.stroke ? `<a:ln w="${Math.round((e.strokeW || 1) / this.d.geo.k)}">${solid(e.stroke)}</a:ln>` : '<a:ln><a:noFill/></a:ln>'}`
       : place ? '' : '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/>'
     return `<p:sp><p:nvSpPr>${name(e.type === 'shape' ? 'Shape' : e.role === 'title' ? 'Title' : 'Text')}/><p:cNvSpPr${e.type === 'text' && !place ? ' txBox="1"' : ''}/><p:nvPr>${place ? xmlOf(place) : ''}</p:nvPr></p:nvSpPr><p:spPr>${at}${look}</p:spPr><p:txBody><a:bodyPr wrap="square" lIns="101600" tIns="76200" rIns="101600" bIns="76200" anchor="${ANCHOR[e.valign || 'top']}"><a:normAutofit/></a:bodyPr><a:lstStyle/>${words || '<a:p/>'}</p:txBody></p:sp>`
-  }
-
-  // A table shown from another file, as a plain one.
-  table (id, e) {
-    const cols = Math.max(1, ...e.rows.map((r) => r.length))
-    const { k, ox, oy } = this.k
-    const [w, h] = [Math.round(e.w / k / cols), Math.round(e.h / k / Math.max(1, e.rows.length))]
-    const cell = (t = '') => `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>${String(t).split('\n').map((l) => `<a:p>${l ? `<a:r><a:rPr sz="1400"/><a:t>${esc(l)}</a:t></a:r>` : ''}</a:p>`).join('')}</a:txBody><a:tcPr>${['L', 'R', 'T', 'B'].map((s) => `<a:ln${s} w="9525">${solid('#c9cdd5')}</a:ln${s}>`).join('')}</a:tcPr></a:tc>`
-    return `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${id}" name="Table ${id}"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${Math.round((e.x - ox) / k)}" y="${Math.round((e.y - oy) / k)}"/><a:ext cx="${w * cols}" cy="${h * e.rows.length}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr/><a:tblGrid>${`<a:gridCol w="${w}"/>`.repeat(cols)}</a:tblGrid>${e.rows.map((r) => `<a:tr h="${h}">${Array.from({ length: cols }, (_, i) => cell(r[i])).join('')}</a:tr>`).join('')}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`
   }
 
   async image (src) {
@@ -423,8 +443,15 @@ class Save {
     return path
   }
 
+  // Changes a part of a slide (a chart, its workbook). A copy of the slide
+  // starts from what it was.
+  async change (path, data) {
+    if (!this.firsts.has(path)) this.firsts.set(path, await this.pkg.bytes(path))
+    this.pkg.set(path, data)
+  }
+
   async copyPart (from, to, share, drop) {
-    const data = await this.pkg.bytes(from)
+    const data = this.firsts.get(from) || await this.pkg.bytes(from)
     this.pkg.set(to, data)
     const types = await this.pkg.text('[Content_Types].xml')
     const type = new RegExp(`<(?:\\w+:)?Override\\b[^>]*PartName="/${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"[^>]*>`).exec(types)?.[0]

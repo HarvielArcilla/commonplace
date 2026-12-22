@@ -189,8 +189,8 @@ whatever this app doesn't show.
   saved over when you say so, keeping what the camera wrote in them.
 - What a file was before a sitting's edits is always among its earlier
   versions (20 for a file, 3 for one over 5 MB, none over 100 MB).
-- OpenDocument (.odt, .ods, .odp and their templates). Charts, tracked
-  changes, comments and animations stay as they are.
+- OpenDocument (.odt, .ods, .odp and their templates). Charts in sheets,
+  tracked changes, comments and animations stay as they are.
 - Calendars and contacts (.ics, .vcf): line by line, so guests, meeting
   links and photos other apps put there stay. Diagrams (.excalidraw,
   .drawio): the first page of a .drawio; its others stay in it.
@@ -199,7 +199,10 @@ whatever this app doesn't show.
 - Notebooks (.ipynb, .Rmd, .qmd): a changed cell at a time, run in the
   person's own Python or R.
 - The old .doc, .xls and .ppt can be read, not written.
-- Tables and charts on slides are shown and kept, not edited yet.
+- Tables and charts on slides, in .pptx and .odp: cells, rows, columns and
+  merging; a chart's numbers, kind, title and colors, with the workbook
+  inside a .pptx kept in step. Scatter, radar, bubble and stock charts,
+  and diagrams, are shown and kept, not edited yet.
 - Word's comments and tracked changes stay in the file but aren't shown
   in the margin yet.
 - "Open with commonplace" from Finder or Explorer, or a file given to the app

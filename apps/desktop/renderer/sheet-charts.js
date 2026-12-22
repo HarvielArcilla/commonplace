@@ -2,7 +2,7 @@
 // moves with inserted rows and columns), redraws when its cells change,
 // and can be moved, resized, retitled, copied as a picture or removed.
 
-import { chartsOn, chartData, chartSvg, addChart, updateChart, deleteChart, CHART_TYPES } from '@commonplace/sheets/charts'
+import { chartsOn, chartData, chartSvg, addChart, updateChart, deleteChart, CHART_TYPES, STACKS } from '@commonplace/sheets/charts'
 import { el, toast, openMenu, dialog, selectField } from './ui.js'
 import { icons } from './icons.js'
 import { isDark as dark } from './theme.js'
@@ -48,7 +48,7 @@ export function drawCharts (v) {
     box.style.height = `${chart.h}px`
     box.classList.toggle('editable', v.writable)
     const data = chartData(v.ydoc, chart)
-    const svg = chartSvg(data, { type: chart.type, title: chart.title, width: chart.w, height: chart.h, dark: dark() })
+    const svg = chartSvg(data, { type: chart.type, stack: chart.stack, title: chart.title, width: chart.w, height: chart.h, dark: dark() })
     if (v.chartCache.get(chart.id) !== svg) {
       v.chartCache.set(chart.id, svg)
       box.querySelector('.chart-art').innerHTML = svg
@@ -119,17 +119,18 @@ async function editDialog (v, chart) {
     fields: [
       el('label', { class: 'field' }, 'Title', el('input', { name: 'title', value: chart.title || '', maxlength: '120', autocomplete: 'off' })),
       selectField({ label: 'Kind', name: 'type', value: chart.type, options: Object.entries(CHART_TYPES).map(([value, label]) => ({ value, label })) }),
-      el('p', { class: 'fineprint-plain' }, 'A first row of words names each series; a first column of words labels the points. Pie charts show the first series.')
+      selectField({ label: 'Several series', name: 'stack', value: chart.stack || '', options: Object.entries(STACKS).map(([value, label]) => ({ value, label })) }),
+      el('p', { class: 'fineprint-plain' }, 'A first row of words names each series; a first column of words labels the points. Pies and rings show the first series.')
     ],
     confirm: 'Save'
   })
-  if (res?.action === 'confirm') updateChart(v.ydoc, chart.id, { title: res.data.title.trim(), type: res.data.type })
+  if (res?.action === 'confirm') updateChart(v.ydoc, chart.id, { title: res.data.title.trim(), type: res.data.type, stack: res.data.stack })
 }
 
 // Copies the chart as a PNG, drawn in light colors so it suits a page.
 async function copyPicture (v, chart) {
   if (!chart) return
-  const svg = chartSvg(chartData(v.ydoc, chart), { type: chart.type, title: chart.title, width: chart.w, height: chart.h, dark: false })
+  const svg = chartSvg(chartData(v.ydoc, chart), { type: chart.type, stack: chart.stack, title: chart.title, width: chart.w, height: chart.h, dark: false })
   try {
     const blob = await svgToPng(svg, chart.w, chart.h)
     await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': blob })])

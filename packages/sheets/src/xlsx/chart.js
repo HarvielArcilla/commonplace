@@ -1,13 +1,74 @@
-// One of commonSheets' charts as an Excel chart, drawn from the same cells,
-// so it changes with them there too.
+// Charts as Office files have them (chartN.xml), in workbooks and on slides.
 
 import { a1 } from '../formula.js'
+import { PALETTE, isRound } from '../chart-draw.js'
 import { esc } from './book.js'
 
-const COLORS = ['2F5FA7', 'C2602A', '3A8A5A', '8A5BB8', 'B98A12', 'C34A72']
+const COLORS = PALETTE.light
 const abs = (r, c) => a1(r, c).replace(/^([A-Z]+)(\d+)$/, '$$$1$$$2')
+export const cellsRef = (sheet, r0, c0, r1 = r0, c1 = c0) => `${sheet}!${abs(r0, c0)}${r1 === r0 && c1 === c0 ? '' : `:${abs(r1, c1)}`}`
+export const solidFill = (hex) => `<a:solidFill><a:srgbClr val="${String(hex).replace('#', '').toUpperCase()}"/></a:solidFill>`
 
-export function chartXml ({ type, title, sheet, range, data }) {
+const words = (list) => `<c:ptCount val="${list.length}"/>${list.map((v, i) => `<c:pt idx="${i}"><c:v>${esc(v ?? '')}</c:v></c:pt>`).join('')}`
+const figures = (list) => `<c:ptCount val="${list.length}"/>${list.map((v, i) => (v == null ? '' : `<c:pt idx="${i}"><c:v>${v}</c:v></c:pt>`)).join('')}`
+// Words or numbers with the cells they're from (f), or on their own.
+export const textData = (list, f) => (f ? `<c:strRef><c:f>${esc(f)}</c:f><c:strCache>${words(list)}</c:strCache></c:strRef>` : `<c:strLit>${words(list)}</c:strLit>`)
+export const numberData = (list, f, format = 'General') => (f ? `<c:numRef><c:f>${esc(f)}</c:f><c:numCache><c:formatCode>${esc(format)}</c:formatCode>${figures(list)}</c:numCache></c:numRef>` : `<c:numLit><c:formatCode>${esc(format)}</c:formatCode>${figures(list)}</c:numLit>`)
+
+// A series drawn as a line, or filled.
+export const seriesLook = (line, color) => (line ? `<c:spPr><a:ln w="28575" cap="rnd">${solidFill(color)}<a:round/></a:ln></c:spPr>` : `<c:spPr>${solidFill(color)}</c:spPr>`)
+export const sliceLook = (i, color) => `<c:dPt><c:idx val="${i}"/><c:bubble3D val="0"/><c:spPr>${solidFill(color)}</c:spPr></c:dPt>`
+
+// One series: tx, cat and val are XML (or '').
+function seriesXml (s, i, { type, slices }) {
+  const line = type === 'line' || s.line
+  const color = s.color || COLORS[i % COLORS.length]
+  const look = isRound(type) ? slices.map((c, k) => sliceLook(k, c)).join('') : `${seriesLook(line, color)}${line ? '<c:marker><c:symbol val="none"/></c:marker>' : type === 'area' ? '' : '<c:invertIfNegative val="0"/>'}`
+  return `<c:ser><c:idx val="${i}"/><c:order val="${i}"/>${s.tx ? `<c:tx>${s.tx}</c:tx>` : ''}${look}${s.cat ? `<c:cat>${s.cat}</c:cat>` : ''}<c:val>${s.val}</c:val>${line ? '<c:smooth val="0"/>' : ''}</c:ser>`
+}
+
+const GROUPING = { '': 'standard', stack: 'stacked', full: 'percentStacked' }
+
+// What's inside a plot area: its series and their axes.
+export function plotXml ({ type, stack = '', series, slices = [], up = false }) {
+  const o = { type, slices }
+  if (isRound(type)) {
+    const ser = series.map((s, i) => seriesXml(s, i, o)).join('')
+    return type === 'pie' ? `<c:pieChart><c:varyColors val="1"/>${ser}<c:firstSliceAng val="0"/></c:pieChart>` : `<c:doughnutChart><c:varyColors val="1"/>${ser}<c:firstSliceAng val="0"/><c:holeSize val="58"/></c:doughnutChart>`
+  }
+  const flat = type === 'bar'
+  const ids = (n) => `<c:axId val="${n}11111111"/><c:axId val="${n}22222222"/>`
+  const list = series.map((s, i) => ({ ...s, i, line: type === 'line' || (type !== 'area' && !flat && s.line) }))
+  const group = (some, line, n) => {
+    if (!some.length) return ''
+    const inner = `<c:varyColors val="0"/>${some.map((s) => seriesXml(s, s.i, o)).join('')}`
+    const heap = line && type !== 'line' ? '' : stack
+    if (line) return `<c:lineChart><c:grouping val="${GROUPING[heap]}"/>${inner}<c:marker val="1"/>${ids(n)}</c:lineChart>`
+    if (type === 'area') return `<c:areaChart><c:grouping val="${GROUPING[heap]}"/>${inner}${ids(n)}</c:areaChart>`
+    return `<c:barChart><c:barDir val="${flat ? 'bar' : 'col'}"/><c:grouping val="${heap ? GROUPING[heap] : 'clustered'}"/>${inner}<c:gapWidth val="60"/>${heap ? '<c:overlap val="100"/>' : ''}${ids(n)}</c:barChart>`
+  }
+  const second = !flat && list.some((s) => s.second) && list.some((s) => !s.second)
+  const on = (n) => list.filter((s) => (second && s.second ? 2 : 1) === n)
+  const axes = (n) => {
+    const own = n === 1
+    const at = flat ? ['l', 'b'] : ['b', own ? 'l' : 'r']
+    return `<c:catAx><c:axId val="${n}11111111"/><c:scaling><c:orientation val="${flat && !up ? 'maxMin' : 'minMax'}"/></c:scaling><c:delete val="${own ? 0 : 1}"/><c:axPos val="${at[0]}"/><c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/><c:crossAx val="${n}22222222"/><c:crosses val="autoZero"/></c:catAx><c:valAx><c:axId val="${n}22222222"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="${at[1]}"/>${own ? `<c:majorGridlines><c:spPr><a:ln w="6350">${solidFill('E4E6EB')}</a:ln></c:spPr></c:majorGridlines>` : ''}<c:numFmt formatCode="${stack === 'full' && own ? '0%' : 'General'}" sourceLinked="${stack === 'full' && own ? 0 : 1}"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="${n}11111111"/><c:crosses val="${!own || (flat && !up) ? 'max' : 'autoZero'}"/></c:valAx>`
+  }
+  const groups = (n) => group(on(n).filter((s) => !s.line), false, n) + group(on(n).filter((s) => s.line), true, n)
+  return groups(1) + (second ? groups(2) : '') + axes(1) + (second ? axes(2) : '')
+}
+
+export const titleXml = (title) => `<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:pPr><a:defRPr sz="1300" b="0"/></a:pPr><a:r><a:rPr lang="en-US" sz="1300" b="0"/><a:t>${esc(title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`
+export const LEGEND = '<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>'
+
+// A whole chart. after: what else its file says at its end.
+export function chartSpace ({ title, legend = true, ...o }, after = '') {
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><c:roundedCorners val="0"/><c:chart>${title ? titleXml(title) : ''}<c:autoTitleDeleted val="${title ? 0 : 1}"/><c:plotArea><c:layout/>${plotXml(o)}</c:plotArea>${legend && (isRound(o.type) || o.series.length > 1) ? LEGEND : ''}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>${after}</c:chartSpace>`
+}
+
+// One of commonSheets' charts, drawn from the same cells, so it changes
+// with them there too.
+export function chartXml ({ type, stack, title, sheet, range, data }) {
   const count = data?.labels.length || 0
   const series = data?.series || []
   // (As chartData reads them: a heading row if there is one, a first column of labels.)
@@ -16,23 +77,18 @@ export function chartXml ({ type, title, sheet, range, data }) {
   const headed = series.some((s, i) => s.name !== `Series ${i + 1}`)
   const top = range.r0 + (headed ? 1 : 0)
   const end = top + count - 1
-  const ref = (r0, r1, c) => `${sheet}!${abs(r0, c)}${r1 === r0 ? '' : `:${abs(r1, c)}`}`
-  const text = (list) => `<c:strCache><c:ptCount val="${list.length}"/>${list.map((v, i) => `<c:pt idx="${i}"><c:v>${esc(v)}</c:v></c:pt>`).join('')}</c:strCache>`
-  const nums = (list) => `<c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="${list.length}"/>${list.map((v, i) => (v == null ? '' : `<c:pt idx="${i}"><c:v>${v}</c:v></c:pt>`)).join('')}</c:numCache>`
-  const fill = (hex) => `<a:solidFill><a:srgbClr val="${hex}"/></a:solidFill>`
-  const pie = type === 'pie'
-  const ser = (pie ? series.slice(0, 1) : series).map((s, i) => {
-    const c = range.c0 + (labelled ? 1 : 0) + i
-    const look = pie ? '' : type === 'line' ? `<c:spPr><a:ln w="28575" cap="rnd">${fill(COLORS[i % 6])}<a:round/></a:ln></c:spPr><c:marker><c:symbol val="none"/></c:marker>` : `<c:spPr>${fill(COLORS[i % 6])}</c:spPr><c:invertIfNegative val="0"/>`
-    const points = pie ? s.values.map((_, k) => `<c:dPt><c:idx val="${k}"/><c:bubble3D val="0"/><c:spPr>${fill(COLORS[k % 6])}</c:spPr></c:dPt>`).join('') : ''
-    return `<c:ser><c:idx val="${i}"/><c:order val="${i}"/>${headed ? `<c:tx><c:strRef><c:f>${esc(ref(range.r0, range.r0, c))}</c:f>${text([s.name])}</c:strRef></c:tx>` : ''}${look}${points}${labelled ? `<c:cat><c:strRef><c:f>${esc(ref(top, end, range.c0))}</c:f>${text(data.labels)}</c:strRef></c:cat>` : ''}<c:val><c:numRef><c:f>${esc(ref(top, end, c))}</c:f>${nums(s.values)}</c:numRef></c:val>${type === 'line' ? '<c:smooth val="0"/>' : ''}</c:ser>`
-  }).join('')
-  const axes = pie ? '' : `<c:catAx><c:axId val="111111111"/><c:scaling><c:orientation val="${type === 'bar' ? 'maxMin' : 'minMax'}"/></c:scaling><c:delete val="0"/><c:axPos val="${type === 'bar' ? 'l' : 'b'}"/><c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/><c:crossAx val="222222222"/><c:crosses val="autoZero"/></c:catAx><c:valAx><c:axId val="222222222"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="${type === 'bar' ? 'b' : 'l'}"/><c:majorGridlines><c:spPr><a:ln w="6350">${fill('E4E6EB')}</a:ln></c:spPr></c:majorGridlines><c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="111111111"/><c:crosses val="${type === 'bar' ? 'max' : 'autoZero'}"/></c:valAx>`
-  const ids = '<c:axId val="111111111"/><c:axId val="222222222"/>'
-  const plot = pie
-    ? `<c:pieChart><c:varyColors val="1"/>${ser}<c:firstSliceAng val="0"/></c:pieChart>`
-    : type === 'line'
-      ? `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${ser}<c:marker val="1"/>${ids}</c:lineChart>`
-      : `<c:barChart><c:barDir val="${type === 'bar' ? 'bar' : 'col'}"/><c:grouping val="clustered"/><c:varyColors val="0"/>${ser}<c:gapWidth val="60"/>${ids}</c:barChart>`
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><c:roundedCorners val="0"/><c:chart>${title ? `<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:rPr lang="en-US" sz="1300" b="0"/><a:t>${esc(title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>` : ''}<c:autoTitleDeleted val="${title ? 0 : 1}"/><c:plotArea><c:layout/>${plot}${axes}</c:plotArea>${pie || series.length > 1 ? '<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>' : ''}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`
+  return chartSpace({
+    type,
+    stack,
+    title,
+    slices: isRound(type) ? (data?.labels || []).map((_l, k) => COLORS[k % COLORS.length]) : [],
+    series: series.map((s, i) => {
+      const c = range.c0 + (labelled ? 1 : 0) + i
+      return {
+        tx: headed ? textData([s.name], cellsRef(sheet, range.r0, c)) : '',
+        cat: labelled ? textData(data.labels, cellsRef(sheet, top, range.c0, end)) : '',
+        val: numberData(s.values, cellsRef(sheet, top, c, end))
+      }
+    })
+  })
 }

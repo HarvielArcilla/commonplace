@@ -12,6 +12,8 @@
 import crypto from 'node:crypto'
 import { Package, parseXml, kids, kid, attr, textOf, xmlOf, openTag, find, findAll } from '@commonplace/formats/ooxml'
 import { WIDTH, HEIGHT } from '../model.js'
+import { readTable } from './tables.js'
+import { readChart } from './charts.js'
 import { readTheme, colorOf, fillOf, outline } from './look.js'
 
 export const MAX_PPTX_BYTES = 200 * 1024 * 1024
@@ -41,6 +43,8 @@ export class Deck {
     d.pictures = new Map()
     d.pictureBytes = 0
     d.parts = new Map()
+    const styles = await d.part([...d.rels.values()].find((r) => r.type === 'tableStyles')?.target)
+    d.tableStyles = new Map(kids(styles?.root, 'a:tblStyle').map((n) => [attr(n, 'styleId'), n]))
     d.slides = []
     const list = kids(kid(d.root, 'p:sldIdLst'), 'p:sldId')
     if (list.length > MAX_SLIDES) throw new Error('This presentation has more than 500 slides, too many to open here.')
@@ -53,6 +57,7 @@ export class Deck {
     const face = master?.theme.minor || ''
     d.font = /^[\w .-]+$/.test(face) ? `"${face}", Arial, Helvetica, sans-serif` : 'Arial, Helvetica, sans-serif'
     d.fg = d.slides[0].theme.colors[d.slides[0].theme.map?.tx1 || 'dk1'] || '#1f2430'
+    d.accent = d.slides[0].theme.colors.accent1 || null
     for (const s of d.slides) for (const e of s.elements) if (e.color === d.fg) e.color = null
     return d
   }
@@ -196,11 +201,12 @@ export class Deck {
       const at = this.place(kid(node, 'p:xfrm'), group)
       if (!at || ctx.behind) return null
       const data = kid(node, 'a:graphic', 'a:graphicData')
-      const table = kid(data, 'a:tbl')
-      if (table) { this.left.add('tables'); return { type: 'kept', label: 'Table', ...at, rows: kids(table, 'a:tr').map((r) => kids(r, 'a:tc').map((c) => (['1', 'true'].includes(attr(c, 'hMerge')) || ['1', 'true'].includes(attr(c, 'vMerge')) ? '' : kids(kid(c, 'a:txBody'), 'a:p').map(said).join('\n')))), node: {} } }
       const uri = attr(data, 'uri') || ''
-      const label = /chart/.test(uri) ? 'Chart' : /diagram/.test(uri) ? 'Diagram' : /ole/.test(uri) ? 'Embedded object' : 'Drawing'
-      this.left.add({ Chart: 'charts', Diagram: 'diagrams', 'Embedded object': 'embedded objects', Drawing: 'drawings' }[label])
+      const table = kid(data, 'a:tbl')
+      const e = table ? readTable(this, table, at, ctx, group) : /\/chart$/.test(uri) ? await readChart(this, kid(data, 'c:chart'), at, ctx) : null
+      if (e) return e
+      const label = table ? 'Table' : /chart/.test(uri) ? 'Chart' : /diagram/.test(uri) ? 'Diagram' : /ole/.test(uri) ? 'Embedded object' : 'Drawing'
+      this.left.add({ Table: 'tables', Chart: 'charts of a kind that can’t be edited', Diagram: 'diagrams', 'Embedded object': 'embedded objects', Drawing: 'drawings' }[label])
       const blip = findAll(data, 'a:blip')[0]
       return { type: 'kept', label, ...at, src: blip ? await this.picture(ctx.rels.get(attr(blip, 'r:embed'))?.target) : null, node: {} }
     }
@@ -237,22 +243,13 @@ export class Deck {
     const levels = this.levels(node, kind, parents, ctx, style)
     const bodyPr = kid(body, 'a:bodyPr')
     const scale = num(attr(kid(bodyPr, 'a:normAutofit'), 'fontScale'), 100000) / 100000 || 1
-    const paras = this.paragraphs(body, levels, theme, this.geo.pt * scale)
+    const { paras, runs, size, color } = this.words(body, levels, theme, scale)
     const words = paras.some((p) => p.tokens.some((t) => t.key?.trim()))
     const box = outline(spPr)
     const isShape = Boolean(fill || stroke) && (!ph || words || kid(spPr, 'a:solidFill') || kid(spPr, 'a:ln'))
     if (!isShape && !words && !ph) return null
     if (!isShape && !words && !ROLES[kind]) return null // (an empty date, footer or picture box)
     if (ctx.behind && !isShape && !words) return null
-    const runs = paras.flatMap((p) => p.tokens.filter((t) => t.key !== undefined && t.look))
-    const lead = runs[0]?.look || levels(0)
-    const size = Math.round((lead.size || 18) * this.geo.pt * scale) || 1
-    const color = lead.color || null
-    // The box says how its words look; words that differ say so themselves.
-    for (const t of runs) {
-      const px = (t.look.size || 18) * this.geo.pt * scale
-      t.m = { ...(t.look.bold ? { bold: true } : {}), ...(t.look.italic ? { italic: true } : {}), ...(t.look.underline ? { underline: true } : {}), ...(t.look.strike ? { strike: true } : {}), ...(Math.abs(px - size) >= 0.75 ? { size: Math.round(px) } : {}), ...(t.look.color && t.look.color !== color ? { color: t.look.color } : {}) }
-    }
     const anchor = attr(bodyPr, 'anchor') || parents.map((x) => attr(kid(x, 'p:txBody', 'a:bodyPr'), 'anchor')).find(Boolean)
     return {
       type: isShape ? 'shape' : 'text',
@@ -268,6 +265,24 @@ export class Deck {
       node: { spPr, body, scale, levels, kind, noText: node.name === 'p:cxnSp' }
     }
   }
+
+  // A box's words, and how most of them look. The box says that; words that
+  // differ say so themselves.
+  words (body, levels, theme, scale) {
+    const paras = this.paragraphs(body, levels, theme)
+    const runs = paras.flatMap((p) => p.tokens.filter((t) => t.key !== undefined && t.look))
+    const end = kid(paras[0]?.node, 'a:endParaRPr')
+    const lead = runs[0]?.look || { ...levels(0), ...runLook(end, theme) }
+    const size = Math.round((lead.size || 18) * this.geo.pt * scale) || 1
+    const color = lead.color || null
+    for (const t of runs) {
+      const px = (t.look.size || 18) * this.geo.pt * scale
+      t.m = { ...(t.look.bold ? { bold: true } : {}), ...(t.look.italic ? { italic: true } : {}), ...(t.look.underline ? { underline: true } : {}), ...(t.look.strike ? { strike: true } : {}), ...(Math.abs(px - size) >= 0.75 ? { size: Math.round(px) } : {}), ...(t.look.color && t.look.color !== color ? { color: t.look.color } : {}) }
+    }
+    return { paras, runs, lead, size, color }
+  }
+
+  usualColor ({ theme }) { return theme.colors[theme.map?.tx1 || 'dk1'] || '#1f2430' }
 
   // The layout's and master's boxes that a placeholder takes after.
   like (ph, s) {

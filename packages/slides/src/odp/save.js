@@ -2,8 +2,8 @@
 // The file is read again (read.js) and each slide set beside what it was
 // and what it is now. A slide nobody touched stays letter for letter; on
 // one that was, only what changed is written: where a box is, its colors,
-// the words that are different. Master slides, charts, tables, animations
-// and the rest stay as they are.
+// the words that are different. Master slides, animations and the rest
+// stay as they are. (tables.js and charts.js do those.)
 
 import { kids, kid, attr, xmlOf, openTag, withAttrs, splice, within, esc, parseXml, findAll, align, matchUp, writeText, fromPx, toPx } from '@commonplace/formats/odf'
 import { writeStacks, listStyle } from '@commonplace/formats/odf-words'
@@ -11,6 +11,8 @@ import { slideIds, readSlide, theme as deckOf } from '../model.js'
 import { readText, newText, keyOf } from '../text.js'
 import { Odp, TRANSITIONS, transform, turned } from './read.js'
 import { TYPES } from './shape.js'
+import { saveTable, tableXml } from './tables.js'
+import { saveChart, newChart } from './charts.js'
 
 const GRAPHIC = 'style:graphic-properties'
 const PAGE = 'style:drawing-page-properties'
@@ -67,7 +69,9 @@ class Save {
 
   async copy (s, slide) {
     const was = readSlide(this.base, s.id)
+    this.copying = true
     const xml = splice(this.d.odf.content, await this.slide(s, was, slide), s.node.start, s.node.end)
+    this.copying = false
     this.copies = (this.copies || 0) + 1
     // (Two things in a file can't have the same id.)
     return xml.replace(/^<[^>]*>/, (t) => withAttrs(t, { 'draw:name': this.name() })).replace(/\s(xml:id|draw:id|smil:targetElement|draw:start-shape|draw:end-shape)="([^"]*)"/g, (_all, k, v) => ` ${k}="${v}c${this.copies}"`)
@@ -177,6 +181,8 @@ class Save {
       else edits.push(within(node, node.src.slice(node.from, node.to) + geometry(is.shape)))
     }
     if (changed.includes('src') && is.src && f.node.image) { const path = await this.d.odf.addPicture(is.src); if (path) { const i = f.node.image; edits.push({ from: i.start, to: i.empty ? i.end : i.from, text: withAttrs(i.src.slice(i.start, i.empty ? i.end : i.from), { 'xlink:href': path, 'loext:mime-type': null, 'draw:mime-type': null }) }) } }
+    if (is.type === 'table') edits.push(...saveTable(this, f, was, is))
+    if (is.type === 'chart') edits.push(...await saveChart(this, f, was, is, this.copying))
     if (changed.includes('alt')) {
       for (const n of [kid(node, 'svg:title'), kid(node, 'svg:desc')].filter(Boolean)) edits.push({ from: n.start, to: n.end, text: '' })
       if (is.alt && !node.empty) edits.push({ from: node.to, to: node.to, text: `<svg:desc>${esc(is.alt)}</svg:desc>` })
@@ -338,7 +344,8 @@ class Save {
     const [cx, cy] = turned(e.w / 2, e.h / 2, a)
     const where = e.rot ? `draw:transform="rotate (${a}) translate (${at(e.x + e.w / 2 - cx, ox)} ${at(e.y + e.h / 2 - cy, oy)})" ${size}` : `svg:x="${at(e.x, ox)}" svg:y="${at(e.y, oy)}" ${size}`
     if (e.words && !e.text) e = { ...e, text: newText(e.words.split('\n').map((w) => ({ level: 0, tokens: [...w].map((key) => ({ key, m: {} })) }))) }
-    if (e.type === 'kept' && e.rows) return this.table(e, where)
+    if (e.type === 'table') return tableXml(this, e, where)
+    if (e.type === 'chart') return newChart(this, e, where)
     if (e.type === 'image' || (e.type === 'kept' && e.src)) {
       const path = await this.d.odf.addPicture(e.src)
       const style = this.st.like('graphic', null, { [GRAPHIC]: { 'draw:fill': 'none', 'draw:stroke': 'none' } })
@@ -358,16 +365,6 @@ class Save {
     const attrs = `${parent ? `presentation:style-name="${style}"` : `draw:style-name="${style}"`} draw:layer="layout" ${where}${place ? ` presentation:class="${roles[0]}"${words ? '' : ' presentation:placeholder="true"'}` : ''}`
     if (!shape) return `<draw:frame ${attrs}><draw:text-box>${words}</draw:text-box></draw:frame>`
     return `<draw:custom-shape ${attrs}>${words || '<text:p/>'}${geometry(e.shape, e.path, e.flip)}</draw:custom-shape>`
-  }
-
-  // A table shown from another file, as a plain one.
-  table (e, where) {
-    const cols = Math.max(1, ...e.rows.map((r) => r.length))
-    const { k } = this.d.geo
-    const col = this.st.like('table-column', null, { 'style:table-column-properties': { 'style:column-width': fromPx(e.w / k / cols, 'cm') } })
-    const row = this.st.like('table-row', null, { 'style:table-row-properties': { 'style:row-height': fromPx(e.h / k / Math.max(1, e.rows.length), 'cm') } })
-    const cell = this.st.like('table-cell', null, { 'style:graphic-properties': { 'draw:fill': 'none' }, [PARA]: { 'fo:border': '0.5pt solid #c9cdd5' }, 'style:text-properties': { 'fo:font-size': '14pt' } })
-    return `<draw:frame draw:layer="layout" ${where}><table:table><table:table-column table:style-name="${col}"${cols > 1 ? ` table:number-columns-repeated="${cols}"` : ''}/>${e.rows.map((r) => `<table:table-row table:style-name="${row}">${Array.from({ length: cols }, (_, c) => `<table:table-cell table:style-name="${cell}">${String(r[c] ?? '').split('\n').map((l) => `<text:p>${writeText(l)}</text:p>`).join('')}</table:table-cell>`).join('')}</table:table-row>`).join('')}</table:table></draw:frame>`
   }
 
   // ---- the deck -----------------------------------------------------------------------------
