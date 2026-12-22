@@ -6,7 +6,7 @@ import { Package } from '@commonplace/formats/ooxml'
 import { CONTENT_FIELD } from '../index.js'
 import { DEFAULT_PAGE, DEFAULT_LOOK } from '../page.js'
 import { toY } from '../schema.js'
-import { inAndOut } from '../in-and-out.js'
+import { inAndOut, putReview } from '../in-and-out.js'
 import { toNodes } from '../units.js'
 import { Word } from './read.js'
 import { saveDocx as save } from './save.js'
@@ -15,14 +15,14 @@ export { saveDocx } from './save.js'
 
 async function read (bytes) {
   const w = await Word.open(bytes)
-  return { nodes: toNodes(w.units), page: await w.page(), look: w.look, left: [...w.left] }
+  return { nodes: toNodes(w.units), page: await w.page(), look: w.look, left: [...w.left], review: { threads: w.comments.threads, suggestions: Object.fromEntries(w.changes) } }
 }
 
 export const { open: openDocx, update: updateFromDocx } = inAndOut(read)
 
 // A document (the editor's JSON) as a new Word file: its changes from an
-// empty one.
-export async function exportDocx (json, setup, { title = '', look = null } = {}) {
+// empty one. review: the comments and suggestions in it (see in-and-out.js).
+export async function exportDocx (json, setup, { title = '', look = null, review = null } = {}) {
   const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
   const pkg = await Package.make('word/document.xml', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml')
   pkg.setXml('word/document.xml', `<w:document ${W} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><w:body><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`)
@@ -45,6 +45,7 @@ export async function exportDocx (json, setup, { title = '', look = null } = {})
   now.transact(() => {
     now.getXmlFragment(CONTENT_FIELD).insert(0, toY(json?.content?.length ? json.content : [{ type: 'paragraph' }]))
     now.getMap('page').set('setup', { ...DEFAULT_PAGE, ...setup })
+    if (review) putReview(now, review)
   })
   return save(bytes, base, now)
 }

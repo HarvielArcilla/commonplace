@@ -30,8 +30,8 @@ const PLAIN = ['bold', 'italic', 'underline', 'strike', 'superscript', 'subscrip
 
 // { bold: true, font: 'Arial' } to the editor's marks.
 export function toMarks (m) {
-  if (m.code) return [{ type: 'code' }] // (code is only code)
-  const out = []
+  const out = [...(m.com || []).map((id) => ({ type: 'comment', attrs: { id } })), ...(m.ins ? [{ type: 'insertion', attrs: { id: m.ins } }] : []), ...(m.del ? [{ type: 'deletion', attrs: { id: m.del } }] : [])]
+  if (m.code) return [{ type: 'code' }, ...out] // (code is only code)
   if (m.link) out.push({ type: 'link', attrs: { href: m.link } })
   if (m.font || m.size || m.color) out.push({ type: 'textStyle', attrs: { color: m.color ? `#${m.color.toLowerCase()}` : null, fontFamily: m.font ? fontStack(m.font) : null, fontSize: m.size ? `${m.size}pt` : null } })
   for (const k of PLAIN) if (m[k]) out.push({ type: k })
@@ -46,6 +46,8 @@ export function fromAttributes (a = {}) {
     if (v == null) continue
     const k = key.split('--')[0]
     if (PLAIN.includes(k)) m[k] = true
+    else if (k === 'comment') { if (v.id) m.com = [...(m.com || []), v.id].sort() } else if (k === 'insertion') m.ins = v.id
+    else if (k === 'deletion') m.del = v.id
     else if (k === 'link') { if (v.href) m.link = v.href } else if (k === 'highlight') m.highlight = toHex(v.color) || 'FFF3A3'
     else if (k === 'textStyle') {
       if (v.fontFamily) m.font = firstFont(v.fontFamily)
@@ -57,8 +59,11 @@ export function fromAttributes (a = {}) {
 }
 
 const KEYS = [...PLAIN, 'link', 'font', 'size', 'color', 'highlight']
-export const sameMarks = (a, b) => KEYS.every((k) => (a[k] || null) === (b[k] || null))
-export const markKey = (m) => KEYS.map((k) => (m[k] ? `${k}=${m[k]}` : '')).filter(Boolean).join(';')
+// (And what's said about text: comments on it, and changes suggested.)
+const REVIEW = ['com', 'ins', 'del']
+export const sameLook = (a, b) => KEYS.every((k) => (a[k] || null) === (b[k] || null))
+export const sameMarks = (a, b) => sameLook(a, b) && REVIEW.every((k) => String(a[k] || '') === String(b[k] || ''))
+export const markKey = (m) => [...KEYS, ...REVIEW].map((k) => (m[k] ? `${k}=${m[k]}` : '')).filter(Boolean).join(';')
 
 // How text in a file looks, as marks: only what differs from its kind of paragraph.
 export function marksOf (r, look, { link, linked, code }) {

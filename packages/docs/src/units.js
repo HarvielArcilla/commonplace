@@ -12,6 +12,10 @@ const num = (v) => Number(v) || 0
 export function flatten (frag) {
   const out = []
   blocks(frag.toArray(), out, { quote: false, list: null })
+  // A break between paragraphs is a suggested change if what's on both
+  // sides of it is the same one (review.js says it with letters that take
+  // no room).
+  out.forEach((u, i) => { const [a, b] = [u.edges?.[1], out[i + 1]?.edges?.[0]]; for (const k of ['ins', 'del']) if (a?.[k] && a[k] === b?.[k]) u.mark = { [k]: a[k] } })
   return out
 }
 
@@ -25,7 +29,7 @@ function block (el, out, at) {
   switch (el.nodeName) {
     case 'paragraph':
     case 'heading':
-      out.push({ ...base, k: el.nodeName === 'heading' ? `h${Math.min(3, num(a.level) || 1)}` : 'p', align: a.textAlign && a.textAlign !== 'left' ? a.textAlign : null, indent: num(a.indent), first: num(a.firstLine), tokens: inline(el) })
+      out.push({ ...base, k: el.nodeName === 'heading' ? `h${Math.min(3, num(a.level) || 1)}` : 'p', align: a.textAlign && a.textAlign !== 'left' ? a.textAlign : null, indent: num(a.indent), first: num(a.firstLine), tokens: inline(el), edges: edges(el) })
       return
     case 'blockquote': blocks(el.toArray(), out, { ...at, quote: true }); return
     case 'bulletList':
@@ -65,6 +69,12 @@ function block (el, out, at) {
   }
 }
 
+// The marks on the first and last letters of a paragraph.
+function edges (el) {
+  const all = el.toArray().filter((n) => n instanceof Y.XmlText).flatMap((n) => n.toDelta()).filter((d) => typeof d.insert === 'string')
+  return all.length ? [fromAttributes(all[0].attributes), fromAttributes(all.at(-1).attributes)] : null
+}
+
 function inline (el) {
   const out = []
   for (const n of el.toArray()) {
@@ -93,7 +103,7 @@ export function keyOf (u) {
     else words.push(`${markKey(t.m)}\u0001${t.key}`)
     last = t.atom ? null : t.m
   }
-  return (u.said = JSON.stringify([u.k, u.fresh, u.align, u.indent, u.first, u.quote, u.list && [u.list.kind, u.list.depth, u.list.item], u.image, u.latex, u.attrs?.ref, words, u.rows?.map((r) => [r.header, r.cells.map((c) => [c.colspan, c.rowspan, c.units.map(keyOf)])])]))
+  return (u.said = JSON.stringify([u.k, u.fresh, u.align, u.indent, u.first, u.quote, u.mark, u.list && [u.list.kind, u.list.depth, u.list.item], u.image, u.latex, u.attrs?.ref, words, u.rows?.map((r) => [r.header, r.cells.map((c) => [c.colspan, c.rowspan, c.units.map(keyOf)])])]))
 }
 
 export const seen = (t) => t.key !== undefined
@@ -154,7 +164,7 @@ function inlineNodes (tokens) {
 
 const line = (u) => {
   const attrs = { textAlign: u.align, indent: u.indent, firstLine: u.first }
-  const content = inlineNodes(u.tokens)
+  const content = inlineNodes([u.before, ...u.tokens, u.after].filter(Boolean))
   return u.k[0] === 'h' && u.k !== 'hr' ? { type: 'heading', attrs: { level: Number(u.k[1]), ...attrs }, content } : { type: 'paragraph', attrs, content }
 }
 
@@ -170,6 +180,15 @@ function nodeOf (u) {
 }
 
 export function toNodes (units) {
+  // (A suggested break shows on both sides of it: see flatten.)
+  units.forEach((u, i) => {
+    const next = units[i + 1]
+    if (!u.mark || !isPara(u) || !next || !isPara(next) || u.k === 'code' || next.k === 'code') return
+    const [k] = Object.keys(u.mark)
+    const has = (t) => t && !t.atom && t.key !== '\n' && t.m?.[k] === u.mark[k]
+    if (!has(u.tokens.filter(seen).at(-1))) u.after = { key: '\u200b', m: { ...u.mark } }
+    if (!has(next.tokens.find(seen))) next.before = { key: '\u200b', m: { ...u.mark } }
+  })
   const out = []
   let lists = [] // the lists still open: [{ ilvl, num, kind, node }]
   let counts = new Map() // `num:level` -> how far it's counted

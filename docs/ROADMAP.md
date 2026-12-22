@@ -203,8 +203,10 @@ whatever this app doesn't show.
   merging; a chart's numbers, kind, title and colors, with the workbook
   inside a .pptx kept in step. Scatter, radar, bubble and stock charts,
   and diagrams, are shown and kept, not edited yet.
-- Word's comments and tracked changes stay in the file but aren't shown
-  in the margin yet.
+- Word's comments (with replies and what's resolved) and tracked changes,
+  as comments and suggestions, in both directions. Tracked changes to
+  formatting and to whole table rows stay in the file, not shown. An
+  .odt's comments and changes aren't shown yet.
 - "Open with commonplace" from Finder or Explorer, or a file given to the app
   as it starts: the file opens where it is, and going back
   shows its folder. It never makes itself the default for any file.

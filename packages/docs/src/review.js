@@ -146,9 +146,9 @@ const suggestionMark = (name, tag, excludes, extraAttrs = {}) => Mark.create({
   renderHTML ({ HTMLAttributes }) { return [tag, mergeAttributes(HTMLAttributes, { class: `cp-${name}` }), 0] }
 })
 
-const Insertion = suggestionMark('insertion', 'ins', 'deletion modification insertion')
-const Deletion = suggestionMark('deletion', 'del', 'insertion modification deletion')
-const Modification = suggestionMark('modification', 'span', 'deletion insertion', {
+export const Insertion = suggestionMark('insertion', 'ins', 'deletion modification insertion')
+export const Deletion = suggestionMark('deletion', 'del', 'insertion modification deletion')
+export const Modification = suggestionMark('modification', 'span', 'deletion insertion', {
   type: { default: null, rendered: false },
   attrName: { default: null, rendered: false },
   previousValue: { default: null, rendered: false },

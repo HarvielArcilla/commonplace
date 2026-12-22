@@ -1,9 +1,11 @@
 // Word files saved in place: what's edited changes, and nothing else does.
+import { readThreads, addThread, reply, setResolved } from '@commonplace/core/threads'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import JSZip from 'jszip'
 import * as Y from 'yjs'
-import { openDocx, saveDocx, updateFromDocx } from '@commonplace/docs/docx'
+import { flatten } from '../packages/docs/src/units.js'
+import { openDocx, saveDocx, updateFromDocx, exportDocx } from '@commonplace/docs/docx'
 
 const P = (inner, pPr = '') => `<w:p w:rsidR="00AB12CD">${pPr}${inner}</w:p>`
 const R = (text, rPr = '') => `<w:r>${rPr && `<w:rPr>${rPr}</w:rPr>`}<w:t xml:space="preserve">${text}</w:t></w:r>`
@@ -28,7 +30,7 @@ async function edited (body, change) {
   const now = new Y.Doc()
   Y.applyUpdate(now, Y.encodeStateAsUpdate(base))
   const frag = now.getXmlFragment('content')
-  now.transact(() => change(frag))
+  now.transact(() => change(frag, now))
   const out = await saveDocx(bytes, base, now)
   const zip = await JSZip.loadAsync(out)
   return { bytes, base, now, out, left, zip, xml: await zip.file('word/document.xml').async('string') }
@@ -74,12 +76,65 @@ test('tables keep their look when cells, rows and columns change', async () => {
   assert.match(col.xml, /<w:tblGrid><w:gridCol w:w="9000"\/><\/w:tblGrid>/)
 })
 
-test('what isn’t shown is said, and stays; tracked changes read as accepted', async () => {
-  const body = P(R('Kept ') + '<w:del w:id="5" w:author="Sam"><w:r><w:delText>gone</w:delText></w:r></w:del><w:ins w:id="6" w:author="Sam">' + R('new') + '</w:ins>')
-  const { left, xml, base } = await edited(body, (f) => text(f.get(0)).insert(0, 'I '))
-  assert.equal(base.getXmlFragment('content').get(0).get(0).toString(), 'Kept new')
-  assert.match(left.join(), /tracked changes/)
-  assert.ok(xml.includes('<w:delText>gone</w:delText>') && xml.includes('w:id="6"'))
+test('tracked changes show as suggestions, and are answered in the file', async () => {
+  const by = 'w:author="Sam" w:date="2026-01-05T10:00:00Z"'
+  const body = P(R('Kept ') + `<w:del w:id="5" ${by}><w:r><w:rPr><w:b/></w:rPr><w:delText>gone</w:delText></w:r></w:del><w:ins w:id="6" ${by}>` + R('new') + '</w:ins>') + P(R('Next'))
+  const same = await edited(body, () => {})
+  assert.deepEqual(same.base.getXmlFragment('content').get(0).get(0).toDelta().map((d) => [d.insert, Object.keys(d.attributes || {}).filter((k) => /ion$/.test(k)).join()]), [['Kept ', ''], ['gone', 'deletion'], ['new', 'insertion']])
+  assert.deepEqual([...same.base.getMap('suggestions').values()].map((s) => s.userId), ['name:Sam'])
+  assert.deepEqual(same.left, [])
+  // Accepted: the words that went are gone, and the new ones are just words.
+  const yes = await edited(body, (f) => { const t = text(f.get(0)); t.delete(5, 4); t.format(5, 3, { insertion: null }) })
+  assert.match(yes.xml, /<w:t[^>]*>Kept <\/w:t><\/w:r><w:r><w:t[^>]*>new<\/w:t>/)
+  assert.doesNotMatch(yes.xml, /<w:(ins|del)\b/)
+  // Refused: the other way round.
+  const no = await edited(body, (f) => { const t = text(f.get(0)); t.delete(9, 3); t.format(5, 4, { deletion: null }) })
+  assert.match(no.xml, /<w:r><w:rPr><w:b\/><\/w:rPr><w:t[^>]*>gone<\/w:t><\/w:r>/)
+  assert.doesNotMatch(no.xml, /<w:(ins|del)\b|delText/)
+})
+
+test('a suggestion made here is a tracked change there, line breaks too', async () => {
+  const { xml, out } = await edited(P(R('One two')) + P(R('Three')), (f, now) => {
+    now.getMap('suggestions').set('s1', { userId: 'name:Ana & Co', at: Date.parse('2026-02-03T04:05:06') })
+    text(f.get(0)).format(3, 4, { deletion: { id: 's1' } })
+    text(f.get(0)).insert(7, ' 2', { deletion: null, insertion: { id: 's1' } })
+    text(f.get(0)).insert(9, '\u200b', { insertion: { id: 's2' } })
+    text(f.get(1)).insert(0, '\u200b', { insertion: { id: 's2' } })
+  })
+  assert.match(xml, /<w:del w:id="\d+" w:author="Ana &amp; Co" w:date="2026-02-03T04:05:06Z"><w:r><w:delText xml:space="preserve"> two<\/w:delText><\/w:r><\/w:del><w:ins /)
+  assert.match(xml, /<w:p [^>]*><w:pPr><w:rPr><w:ins w:id="\d+" [^>]*\/><\/w:rPr><\/w:pPr>/)
+  assert.doesNotMatch(xml, /\u200b/)
+  const back = new Y.Doc()
+  await openDocx(back, out)
+  assert.deepEqual(flatten(back.getXmlFragment('content')).slice(0, 2).map((u) => [Object.keys(u.mark || {}).join(), u.tokens.map((t) => (t.m.ins ? '+' : t.m.del ? '-' : '') + t.key).join('')]), [['ins', 'One- -t-w-o+ +2'], ['', 'Three']])
+})
+
+test('comments in a Word file: replied to, resolved, taken away and new', async () => {
+  const bytes = await exportDocx({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'The ' }, { type: 'text', text: 'shared tap', marks: [{ type: 'comment', attrs: { id: 'a' } }] }, { type: 'text', text: ' and the ' }, { type: 'text', text: 'shed', marks: [{ type: 'comment', attrs: { id: 'b' } }] }] }] }, {}, {
+    review: { suggestions: {}, threads: ['a', 'b'].map((id, i) => ({ id, userId: 'name:Priya Shah', at: 1767600000000 + i * 60000, resolved: false, messages: [{ id: `${id}1`, userId: 'name:Priya Shah', text: `Which one?\nAbout ${id}`, at: 1767600000000 + i * 60000 }] })) }
+  })
+  const base = new Y.Doc()
+  await openDocx(base, bytes)
+  const threads = readThreads(base)
+  assert.deepEqual(threads.map((t) => [t.quote, t.userId, t.messages.map((m) => m.text)]), [['shared tap', 'name:Priya Shah', ['Which one?\nAbout a']], ['shed', 'name:Priya Shah', ['Which one?\nAbout b']]])
+  assert.equal(await saveDocx(bytes, base, base), bytes)
+  const now = new Y.Doc()
+  Y.applyUpdate(now, Y.encodeStateAsUpdate(base))
+  reply(now, threads[0].id, { userId: 'name:Tom Reed', text: 'By the gate' })
+  setResolved(now, threads[0].id, true, { userId: 'name:Tom Reed' })
+  now.getMap('comments').delete(threads[1].id)
+  const t = text(now.getXmlFragment('content').get(0))
+  const id = addThread(now, { userId: 'name:Tom Reed', text: 'Is it?' })
+  t.format(0, 3, { [`comment--${'x'.repeat(8)}`]: { id } })
+  const back = new Y.Doc()
+  const out = await saveDocx(bytes, base, now)
+  await openDocx(back, out)
+  assert.deepEqual(readThreads(back).map((x) => [x.quote, x.resolved, x.messages.map((m) => [m.userId, m.text])]), [
+    ['shared tap', true, [['name:Priya Shah', 'Which one?\nAbout a'], ['name:Tom Reed', 'By the gate']]],
+    ['The', false, [['name:Tom Reed', 'Is it?']]]
+  ])
+  const xml = await (await JSZip.loadAsync(out)).file('word/document.xml').async('string')
+  for (const kind of ['RangeStart', 'RangeEnd', 'Reference']) assert.equal(xml.match(new RegExp(`<w:comment${kind}\\b`, 'g')).length, 3, 'one for each comment, and none for the one that’s gone')
 })
 
 test('a change made to the file elsewhere comes in, around what’s being typed', async () => {

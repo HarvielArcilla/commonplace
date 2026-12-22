@@ -8,13 +8,13 @@ import { frontMatter, readProps } from '@commonplace/docs/wiki'
 import * as Y from 'yjs'
 import * as awarenessProtocol from 'y-protocols/awareness'
 import katex from 'katex'
-import { createDocsEditor, activeFormats, setBlock, pageGeometry, readPage, readLook, normalizePage, PAGE_SIZES, isSuggesting, withoutSuggestions, suggestionList, wordCount, footnotesOf, fillPageLine } from '@commonplace/docs/editor'
+import { createDocsEditor, activeFormats, setBlock, pageGeometry, readPage, readLook, normalizePage, PAGE_SIZES, isSuggesting, withoutSuggestions, suggestionList, commentAnchors, wordCount, footnotesOf, fillPageLine } from '@commonplace/docs/editor'
 import { fontStack } from '@commonplace/docs/marks'
 import { $, el, svg, toast, openMenu, dialog, selectField, cleanError } from './ui.js'
 import { icons } from './icons.js'
 import { state, cp } from './state.js'
 import { toolButton, sep, swatchMenu, showValue, setToolbar, TEXT_COLORS } from './toolbar.js'
-import { attachReview, recordMySuggestions, newComment } from './comments-view.js'
+import { attachReview, recordMySuggestions, newComment, reviewFor, reviewsText } from './comments-view.js'
 import { attachChipMenu, openChip, sendToTasks } from './doc-chips.js'
 import { META } from '@commonplace/core/container'
 
@@ -121,12 +121,19 @@ export function mountDocs (o, { initialContent } = {}) {
       if (o.conflictSig !== sig) { o.conflictSig = sig; o.editor.commands.setConflicts(keys) }
     },
     preview: (update) => previewDocs(o, update),
-    // Exports leave out suggestions nobody has accepted yet.
+    // Exports leave out suggestions nobody has accepted yet, but for Word,
+    // which has them (and comments) too.
     async exportPayload (format) {
+      if (format === 'docx') {
+        const { tr, schema } = o.editor.state
+        const review = reviewFor(o)
+        for (const [id, a] of commentAnchors(o.editor)) tr.addMark(a.from, a.to, schema.marks.comment.create({ id }))
+        return { payload: { json: tr.doc.toJSON(), review }, note: suggestionList(o.editor).length ? 'with suggestions as tracked changes' : null }
+      }
       const json = withoutSuggestions(o.editor)
       const note = suggestionList(o.editor).length ? 'without suggestions that haven\u2019t been accepted' : null
       if (format === 'md') return { payload: { markdown: frontMatter(readProps(o.ydoc)) + withContents(withNotes(o.editor.storage.markdown.manager.serialize(json), json), json) }, note }
-      if (format === 'docx' || format === 'odt') return { payload: { json }, note }
+      if (format === 'odt') return { payload: { json }, note }
       return { payload: {}, note, print: () => { document.body.classList.add('printing'); return () => document.body.classList.remove('printing') } }
     },
     exportFormats: { md: 'Markdown (.md)', docx: 'Word document (.docx)', odt: 'OpenDocument text (.odt)', pdf: 'PDF' },
@@ -303,14 +310,14 @@ function renderToolbar () {
     paged ? tool('pageBreak', 'Page break', icons.pageBreak, (e) => e.chain().focus().setPageBreak().run(), { key: 'Mod-Enter' }) : null
   ].filter(Boolean))
   groups.push([
-    tool('comment', 'Comment on the selection', icons.comment, () => newComment(), { key: 'Mod-Alt-M' }),
+    reviewsText(o) ? tool('comment', 'Comment on the selection', icons.comment, () => newComment(), { key: 'Mod-Alt-M' }) : null,
     tool('chip', 'Insert a person, file or date (or type @)', icons.at, (e) => e.chain().focus().insertContent('@').run()),
     tool('pageLink', 'Link to a page (or type [[)', el('span', { class: 'tool-text' }, '[[ ]]'), (e) => e.chain().focus().insertContent('[[').run()),
     tool('pageList', 'A list of pages, by their properties', el('span', { class: 'tool-text' }, '≣'), async (e) => { const attrs = await pageListDialog(); if (attrs) e.chain().focus().insertPageList(attrs).run() }),
     tool('props', 'Properties of this page', el('span', { class: 'tool-text' }, 'Aa:'), () => o.wiki?.show()),
     tool('sendTasks', 'Send the selected lines to a task board', icons.tasks, () => sendToTasks(o)),
     tool('find', 'Find and replace', icons.search, () => openFind(o, { replace: true }), { key: 'Mod-F' })
-  ])
+  ].filter(Boolean))
   groups.push([
     tool('undo', 'Undo your last change', icons.undo, (e) => e.chain().focus().undo().run(), { key: 'Mod-Z' }),
     tool('redo', 'Redo', icons.redo, (e) => e.chain().focus().redo().run(), { key: 'Mod-Shift-Z' })
@@ -318,7 +325,8 @@ function renderToolbar () {
 
   const children = []
   groups.forEach((g, i) => { if (i) children.push(sep()); children.push(...g) })
-  children.push(el('span', { class: 'tool-spacer' }),
+  children.push(el('span', { class: 'tool-spacer' }))
+  if (reviewsText(o)) children.push(
     el('select', {
       class: 'tool-select tool-mode',
       'data-cmd': 'mode',

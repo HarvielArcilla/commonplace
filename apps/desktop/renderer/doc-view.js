@@ -29,7 +29,7 @@ import { barStatus } from './status-marks.js'
 import { shareDialog } from './share.js'
 import { conflictsDialog } from './conflicts.js'
 import { toggleHistory, closePanel } from './history-view.js'
-import { toggleComments, newComment, attachThreads } from './comments-view.js'
+import { toggleComments, newComment, attachThreads, reviewable } from './comments-view.js'
 import { mountDocs, pageSetupDialog } from './docs-view.js'
 import { setToolbar, fitToolbar } from './toolbar.js'
 import { mountSheet } from './sheet-view.js'
@@ -73,7 +73,7 @@ export function initDocView ({ onBack }) {
   $('[data-action="history"]').addEventListener('click', () => toggleHistory())
   $('[data-action="comments"]').addEventListener('click', () => toggleComments())
   document.addEventListener('keydown', (e) => {
-    if (state.open?.view?.comments && (e.metaKey || e.ctrlKey) && e.altKey && e.code === 'KeyM') { e.preventDefault(); newComment() }
+    if (reviewable(state.open) && (e.metaKey || e.ctrlKey) && e.altKey && e.code === 'KeyM') { e.preventDefault(); newComment() }
   })
 }
 
@@ -151,7 +151,7 @@ export async function openDocument (docId, { focusTitle = false, initialContent 
   $('#doc-view').hidden = false
   $('#doc-view').dataset.kind = kind
   $('[data-action="page-setup"]').hidden = kind !== 'paged'
-  $('[data-action="comments"]').hidden = !o.view.comments || Boolean(o.local)
+  $('[data-action="comments"]').hidden = !reviewable(o)
   if (o.view.comments && o.view.comments !== true && !o.local) attachThreads(o)
   renderPresence()
   renderDocMargin()
@@ -261,7 +261,7 @@ function applyAccess () {
   const writable = o.local ? true : can(file, 'edit')
   o.view.setEditable(writable)
   $('#doc-title').readOnly = !writable || Boolean(o.closePreview) || Boolean(o.local)
-  $('[data-action="comments"]').hidden = !o.view.comments || file?.role === 'respondent' || Boolean(o.local)
+  $('[data-action="comments"]').hidden = !reviewable(o) || file?.role === 'respondent'
   const bar = writable && !o.view.noToolbar
   if ($('#toolbar').hidden === bar) { $('#toolbar').hidden = !bar; if (bar) fitToolbar() }
   $('#doc-view').classList.toggle('read-only', !writable)

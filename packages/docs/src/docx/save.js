@@ -2,21 +2,24 @@
 // read again (read.js) and set beside the document as it was then (base)
 // and as it is now. Paragraphs nobody touched go back letter for letter;
 // in one that was edited, only the runs that changed are written anew, and
-// they keep whatever else was set on them. Styles, headers, comments,
-// charts, fields and all the rest of the file stay as they are.
+// they keep whatever else was set on them. Styles, headers, charts,
+// fields and all the rest of the file stay as they are. A change suggested
+// here is a tracked change there, and a comment a comment (comments.js).
 
 import { kids, kid, attr, xmlOf, openTag, withAttrs, withProps, splice, esc, unesc, parseXml, findAll, align, rising, matchUp } from '@commonplace/formats/ooxml'
 import { normalizePage, pageInches, pageLine } from '../page.js'
 import { dataUrlToBuffer, imageType, imageSize } from '../convert/image-size.js'
-import { sameMarks, markKey } from '../marks.js'
+import { sameLook, markKey } from '../marks.js'
 import { Word, INDENT, refOf } from './read.js'
 import { PENS } from './styles.js'
+import { saveComments, markReplies, rangeStart, rangeEnd, authorOf, dateOf } from './comments.js'
+import { readThreads } from '@commonplace/core/threads'
 import { toOmml } from './math.js'
 import { flatten, keyOf, pair, layout, seen, isPara, blankEnd } from '../units.js'
 import { CONTENT_FIELD } from '../index.js'
 
 const PPR = 'pStyle keepNext keepLines pageBreakBefore framePr widowControl numPr suppressLineNumbers pBdr shd tabs suppressAutoHyphens kinsoku wordWrap overflowPunct topLinePunct autoSpaceDE autoSpaceDN bidi adjustRightInd snapToGrid spacing ind contextualSpacing mirrorIndents suppressOverlap jc textDirection textAlignment textboxTightWrap outlineLvl divId cnfStyle rPr sectPr pPrChange'.split(' ').map((x) => `w:${x}`)
-const RPR = 'rStyle rFonts b bCs i iCs caps smallCaps strike dstrike outline shadow emboss imprint noProof snapToGrid vanish webHidden color spacing w kern position sz szCs highlight u effect bdr shd fitText vertAlign rtl cs em lang eastAsianLayout specVanish oMath'.split(' ').map((x) => `w:${x}`)
+const RPR = 'ins del moveFrom moveTo rStyle rFonts b bCs i iCs caps smallCaps strike dstrike outline shadow emboss imprint noProof snapToGrid vanish webHidden color spacing w kern position sz szCs highlight u effect bdr shd fitText vertAlign rtl cs em lang eastAsianLayout specVanish oMath'.split(' ').map((x) => `w:${x}`)
 const TCPR = 'cnfStyle tcW gridSpan hMerge vMerge tcBorders shd noWrap tcMar textDirection tcFitText vAlign hideMark'.split(' ').map((x) => `w:${x}`)
 const TRPR = 'cnfStyle divId gridBefore gridAfter wBefore wAfter cantSplit trHeight tblHeader tblCellSpacing jc hidden'.split(' ').map((x) => `w:${x}`)
 const SECT = 'headerReference footerReference footnotePr endnotePr type pgSz pgMar paperSrc pgBorders lnNumType pgNumType cols formProt vAlign noEndnote titlePg textDirection bidi rtlGutter docGrid printerSettings sectPrChange'.split(' ').map((x) => `w:${x}`)
@@ -33,24 +36,83 @@ export async function saveDocx (bytes, base, now) {
   const is = flatten(now.getXmlFragment(CONTENT_FIELD))
   pair(w.units, was)
   s.lists(is, was)
+  s.suggestions = now.getMap('suggestions')
+  const threads = readThreads(now)
+  const words = every(is).flatMap((u) => u.tokens)
+  // (A comment on words that aren't there any more has nowhere to be.)
+  const about = new Set(words.flatMap((t) => t.m.com || []))
+  const before = readThreads(base)
+  const comments = await saveComments(w.pkg, w.comments, before, threads.filter((t) => about.has(t.id) || before.some((x) => x.id === t.id)))
+  s.mark(every(is), every(was), comments, before)
+  s.live = new Set([...words.map((t) => t.m), ...every(is).map((u) => u.mark || {})].flatMap((m) => [m.ins, m.del]).filter(Boolean))
+  s.lived = new Set(every(was).flatMap((u) => [...u.tokens.map((t) => t.m), u.mark || {}]).flatMap((m) => [m.ins, m.del]).filter(Boolean))
   s.headings = is.filter((u) => u.k[0] === 'h' && u.k !== 'hr')
   let xml = splice(w.xml, [{ from: w.body.from, to: w.body.to, text: await s.compose(is, was, w.body.from, w.body.to) }])
   if (s.removed) xml = tidy(xml)
+  if (comments.gone.length || comments.replies.length || s.moved.size) xml = markReplies(xml, { ...comments, moved: s.moved })
   xml = await s.page(xml, base, now)
   if (xml !== w.xml) w.pkg.setXml(w.pkg.main, xml)
   await s.finish()
   return w.pkg.changed.size ? w.pkg.toBuffer() : bytes
 }
 
+// Every unit, those in tables too.
+const every = (units) => units.flatMap((u) => [u, ...(u.rows || []).flatMap((r) => r.cells.flatMap((c) => every(c.units)))])
+
 class Save {
   constructor (w) {
     this.w = w
     this.links = new Map() // where to -> { open }
     this.runs = new Map()
+    this.tracks = new Map() // a suggestion -> what's around its words
+    this.starts = new Map() // a token -> the comments that start at it
+    this.ends = new Map()
+    this.change = Math.max(0, ...[...w.xml.matchAll(/<w:(?:ins|del|moveFrom|moveTo|rPrChange|pPrChange|bookmarkStart)\b[^>]*?w:id="(\d+)"/g)].map((m) => Number(m[1])))
     this.newStyles = []
     this.newLists = []
     this.used = new Set()
     this.rootHas = (prefix) => new RegExp(`\\sxmlns:${prefix}=`).test(w.root.attrs)
+  }
+
+  // ---- comments and suggested changes ---------------------------------------------------
+
+  // Where new comments start and end, and ones that are about something
+  // else than they were.
+  mark (is, was, { ids }, before) {
+    this.moved = new Set()
+    const covers = (units, thread) => JSON.stringify(units.map((u) => [u.id, u.tokens.filter((t) => t.m.com?.includes(thread)).map((t) => t.key).join('')]).filter(([, x]) => x))
+    const all = new Map(ids)
+    for (const { id: thread } of before) {
+      const now = covers(is, thread)
+      if (now !== '[]' && now !== covers(was, thread)) { all.set(thread, thread.slice(1)); this.moved.add(thread.slice(1)) } else all.delete(thread)
+    }
+    const words = is.flatMap((u) => u.tokens)
+    for (const [thread, id] of all) {
+      const own = words.filter((t) => t.m.com?.includes(thread))
+      if (!own.length) continue
+      const put = (map, t) => map.set(t, [...(map.get(t) || []), id])
+      put(this.starts, own[0])
+      put(this.ends, own.at(-1))
+    }
+  }
+
+  // What's around the words of a suggestion: a tracked change by whoever
+  // suggested it.
+  track (kind, id) {
+    const key = `${kind}:${id}`
+    if (!this.tracks.has(key)) {
+      const by = this.suggestions?.get(id)
+      this.tracks.set(key, { tracked: kind, id, about: `w:author="${esc(authorOf(by?.userId))}"${by?.at ? ` w:date="${dateOf(by.at)}"` : ''}`, close: `</w:${kind}>` })
+    }
+    return this.tracks.get(key)
+  }
+
+  // What should be around a token, for the suggestion it's part of now.
+  tracked (stack, was, now) {
+    const own = (k) => (was[k] || null) === (now[k] || null)
+    if (own('ins') && own('del')) return stack
+    const rest = stack.filter((s) => !s.tracked || (s.tracked === 'ins' && was.del && !now.del && !now.ins))
+    return now.del ? [...rest, this.track('del', now.del)] : now.ins ? [...rest, this.track('ins', now.ins)] : rest
   }
 
   // ---- a run of units: the body, or a cell ---------------------------------------------
@@ -124,7 +186,7 @@ class Save {
     if (u.k === 'break') return { xml: `${open}${pPr}<w:r><w:br w:type="page"/></w:r></w:p>` }
     if (u.k === 'math') { const m = toOmml(u.latex); return { xml: `${open}${pPr}${m ? `<m:oMathPara${this.ns('m')}>${m}</m:oMathPara>` : words(u.latex)}</w:p>` } }
     if (u.k === 'image') { const run = await this.picture(u.image); return { xml: `${open}${b ? pPr : withProps(pPr, 'w:pPr', PPR, { 'w:jc': '<w:jc w:val="center"/>' })}${run}</w:p>` } }
-    const own = b && isPara(b) ? b.file.tokens : []
+    const own = (b && isPara(b) ? b.file.tokens : []).filter((t) => t.key !== undefined || !this.moved.size || !this.moved.has(/<w:comment(?:RangeStart|RangeEnd|Reference)\b[^>]*?w:id="([^"]*)"/.exec(t.xml || '')?.[1]))
     const pool = near.next && isPara(near.next) ? near.next.file.tokens.filter(seen) : near.tail && !b ? near.tail : []
     const { xml, rest } = await this.inline(u, own, pool, { changed: b && b.k !== u.k, hint: !b && near.beforeWas && isPara(near.beforeWas) && near.before.k === u.k ? near.beforeWas.file.tokens.filter((t) => t.run).at(-1) : null })
     return { xml: `${open}${pPr}${xml}</w:p>`, rest }
@@ -138,12 +200,19 @@ class Save {
     const like = b || (alike(before) && beforeWas?.file && isPara(beforeWas) ? beforeWas : null) || (alike(after) && afterWas?.file && isPara(afterWas) ? afterWas : null)
     const f = like?.file.src
     let pPr = f?.pPr || ''
+    const [mark, had] = [u.mark || {}, b?.mark || {}]
     const was = like || { k: 'p', align: null, indent: 0, first: 0, quote: false, list: null }
     const set = {}
     if (!b && pPr) {
       Object.assign(set, { 'w:sectPr': null, 'w:pageBreakBefore': null, 'w:framePr': null })
-      const mark = kid(parseXml(pPr), 'w:rPr')
-      if (mark && (kid(mark, 'w:ins') || kid(mark, 'w:del'))) set['w:rPr'] = withProps(xmlOf(mark), 'w:rPr', RPR, { 'w:ins': null, 'w:del': null }) || null
+      const own = kid(parseXml(pPr), 'w:rPr')
+      if (own && (kid(own, 'w:ins') || kid(own, 'w:del'))) set['w:rPr'] = withProps(xmlOf(own), 'w:rPr', RPR, { 'w:ins': null, 'w:del': null }) || null
+    }
+    // (A break that's suggested is said on the paragraph it ends.)
+    if (mark.ins !== had.ins || mark.del !== had.del) {
+      const own = set['w:rPr'] ?? (pPr && kid(parseXml(pPr), 'w:rPr') ? xmlOf(kid(parseXml(pPr), 'w:rPr')) : '')
+      const [kind] = Object.keys(mark)
+      set['w:rPr'] = withProps(own, 'w:rPr', RPR, { 'w:ins': null, 'w:del': null, ...(kind ? { [`w:${kind}`]: `<w:${kind} w:id="${++this.change}" ${this.track(kind, mark[kind]).about}/>` } : {}) }) || null
     }
     const style = (id) => { set['w:pStyle'] = id ? `<w:pStyle w:val="${esc(id)}"/>` : null }
     if (u.k !== was.k || u.quote !== was.quote) {
@@ -207,9 +276,8 @@ class Save {
   lists (is, was) {
     this.numbers = new Map()
     const old = new Map()
-    const every = (units, fn) => { for (const u of units) { fn(u); for (const r of u.rows || []) for (const c of r.cells) every(c.units, fn) } }
-    every(was, (u) => { if (u.list?.item && u.file) old.set(u.id, { num: u.file.src.num, ilvl: u.file.src.ilvl, kind: u.list.kind, depth: u.list.depth }) })
-    every(is, (u) => { const o = u.list?.item && old.get(u.id); if (o && o.kind === u.list.kind && o.depth === u.list.depth && !this.numbers.has(u.list.key)) this.numbers.set(u.list.key, o) })
+    every(was).forEach((u) => { if (u.list?.item && u.file) old.set(u.id, { num: u.file.src.num, ilvl: u.file.src.ilvl, kind: u.list.kind, depth: u.list.depth }) })
+    every(is).forEach((u) => { const o = u.list?.item && old.get(u.id); if (o && o.kind === u.list.kind && o.depth === u.list.depth && !this.numbers.has(u.list.key)) this.numbers.set(u.list.key, o) })
   }
 
   numberOf (l) {
@@ -240,13 +308,16 @@ class Save {
     let i = 0 // how far through its own (with what's out of sight)
     let last = null // the token before
     const until = (t) => { while (i < own.length && own[i] !== t) { if (own[i].key === undefined) items.push(own[i]); i++ } if (own[i] === t) i++ }
+    const comments = (map, t, write) => { for (const id of map.get(t) || []) items.push({ raw: true, xml: write(id), stack: [] }) }
     let spare = shown.filter((t, n) => t.note && !from.includes(n)) // (footnotes reworded)
     for (let n = 0; n < u.tokens.length; n++) {
       const want = u.tokens[n]
       const t = from[n] >= 0 ? all[from[n]] : null
       if (t) {
         if (from[n] < shown.length) until(t)
+        comments(this.starts, want, rangeStart)
         items.push(this.dress(t, want, look, changed))
+        comments(this.ends, want, rangeEnd)
         last = t
         continue
       }
@@ -254,7 +325,9 @@ class Save {
       const nextOwn = from.slice(n + 1).find((x) => x >= 0)
       const model = last || (nextOwn !== undefined ? all[nextOwn] : null) || own.find((x) => x.run) || hint
       const note = want.atom?.type === 'footnote' ? spare.shift() : null
+      comments(this.starts, want, rangeStart)
       items.push(await this.fresh(want, note || model, look, changed, note))
+      comments(this.ends, want, rangeEnd)
     }
     until(null)
     spare = null
@@ -265,11 +338,15 @@ class Save {
 
   // One of the file's own tokens, as it should look now.
   dress (t, want, look, changed) {
-    if (t.raw || (t.atom && t.atom.type !== 'kept')) return { ...t, of: t, stack: this.wrap(t, want.m.link ?? t.m?.link) }
-    if (t.atom) return { ...t, of: t }
-    const stack = this.wrap(t, want.m.link)
-    if (!changed && sameMarks(t.m, want.m)) return { ...t, of: t, stack }
-    return { ...t, of: t, stack, rPr: this.look(t, want.m, look, changed) }
+    // (What isn't words can't show a suggestion here: it's part of one until
+    // that's been answered.)
+    const settled = (stack) => (stack.some((s) => s.tracked && this.lived.has(s.id) && !this.live.has(s.id)) ? stack.filter((s) => !s.tracked) : stack)
+    if (t.raw || (t.atom && t.atom.type !== 'kept')) return { ...t, of: t, stack: settled(this.wrap(t, want.m.link ?? t.m?.link)) }
+    if (t.atom) return { ...t, of: t, stack: settled(t.stack) }
+    const stack = t.key === '\n' ? settled(this.wrap(t, want.m.link)) : this.tracked(this.wrap(t, want.m.link), t.m, want.m)
+    const anew = Boolean(t.m.del) !== Boolean(t.key === '\n' ? t.m.del : want.m.del) // (deleted words are written another way)
+    if (!changed && sameLook(t.m, want.m)) return { ...t, of: t, stack, anew }
+    return { ...t, of: t, stack, anew, rPr: this.look(t, want.m, look, changed) }
   }
 
   async fresh (want, model, look, changed, note) {
@@ -277,7 +354,7 @@ class Save {
     const m = want.m
     const plain = run && !model.m.code && !m.code
     const rPr = this.look(run ? { run, m: model.m } : null, m, look, changed || !plain)
-    const stack = this.wrap(model ? { stack: model.stack.filter((s) => !s.tracked), m: model.m } : { stack: [], m: {} }, m.link)
+    const stack = this.tracked(this.wrap(model ? { stack: model.stack.filter((s) => !s.tracked), m: model.m } : { stack: [], m: {} }, m.link), {}, m)
     if (want.key === '\n') return { xml: '<w:br/>', rPr, stack }
     if (!want.atom) return want.key === '\t' ? { xml: '<w:tab/>', rPr, stack } : { key: want.key, rPr, stack }
     const a = want.atom.attrs
@@ -285,7 +362,7 @@ class Save {
     if (want.atom.type === 'inlineMath') { const x = toOmml(a.latex); return x ? { raw: true, xml: x.replace('<m:oMath', `<m:oMath${this.ns('m')}`), stack } : { words: a.latex, rPr, stack } }
     if (want.atom.type === 'kept') {
       const t = this.w.things.get(a.ref)
-      if (t && !t.block) return /^<(?:w:r|w:hyperlink|w:fldSimple|m:)/.test(t.xml) ? { raw: true, xml: t.xml, stack } : { xml: t.xml, rPr, stack }
+      if (t && !t.block) return /^<(?:w:r[ >]|w:hyperlink|w:fldSimple|m:)/.test(t.xml) ? { raw: true, xml: t.xml, stack } : { xml: t.xml, rPr, stack }
       if (a.kind === 'picture' && a.src) return { raw: true, xml: await this.picture({ src: a.src, alt: a.label, width: Number(a.width), height: Number(a.height) }), stack }
       return { words: a.kind === 'thing' || !a.label ? '' : a.label, rPr, stack }
     }
@@ -352,7 +429,7 @@ class Save {
       let k = 0
       while (k < open.length && k < stack.length && open[k] === stack[k]) k++
       while (open.length > k) { const s = open.pop(); out += s.to ? '</w:hyperlink>' : s.close }
-      for (; k < stack.length; k++) { open.push(stack[k]); out += stack[k].to ? `<w:hyperlink cp-to="${esc(stack[k].to)}">` : stack[k].open }
+      for (; k < stack.length; k++) { open.push(stack[k]); out += stack[k].to ? `<w:hyperlink cp-to="${esc(stack[k].to)}">` : stack[k].about ? `<w:${stack[k].tracked} w:id="${++this.change}" ${stack[k].about}>` : stack[k].open }
     }
     const sameStack = (a, b) => a.length === b.length && a.every((x, i) => x === b[i])
     for (let i = 0; i < items.length;) {
@@ -366,10 +443,11 @@ class Save {
       i = j
       // A run nobody touched: as it was.
       const run = t.run
-      if (run && group.length === run.tokens.length && group.every((x, n) => x.of ? x.of === run.tokens[n] && x.rPr === undefined : x === run.tokens[n])) { out += xmlOf(run.node); continue }
+      if (run && group.length === run.tokens.length && group.every((x, n) => !x.anew && (x.of ? x.of === run.tokens[n] && x.rPr === undefined : x === run.tokens[n]))) { out += xmlOf(run.node); continue }
       out += `${run?.open || '<w:r>'}${rPr}`
       let text = ''
-      const say = () => { if (text) out += `<w:t xml:space="preserve">${esc(text)}</w:t>`; text = '' }
+      const tag = t.stack.some((s) => s.tracked === 'del') ? 'w:delText' : 'w:t'
+      const say = () => { if (text) out += `<${tag} xml:space="preserve">${esc(text)}</${tag}>`; text = '' }
       for (const x of group) {
         if (x.words !== undefined) text += x.words
         else if (x.xml !== undefined) { say(); out += x.xml } else text += x.key

@@ -19,6 +19,7 @@ import { Styles } from './styles.js'
 import { toLatex } from './math.js'
 import { marksOf } from '../marks.js'
 import { blank } from '../units.js'
+import { readComments, personOf, timeOf } from './comments.js'
 
 const MAX_PICTURE = 10 * 1024 * 1024
 const MAX_PICTURES = 80 * 1024 * 1024
@@ -46,8 +47,14 @@ export class Word {
     if (notes) for (const n of kids(parseXml(await w.pkg.text(notes)), 'w:footnote')) w.notes.set(attr(n, 'w:id'), kids(n, 'w:p').map((p) => findAll(p, 'w:t').map(textOf).join('')).join('\n').trim())
     w.pictures = await w.loadPictures()
     w.setup = await w.page()
+    w.comments = await readComments(w.pkg, w.rels)
+    w.about = new Set() // the comments on what's being read
+    w.quotes = new Map() // thread -> the words it's about
+    w.changes = new Map() // suggested changes: id -> { userId, at }
     w.units = w.read(w.body)
-    if ([...w.rels.values()].some((r) => r.type === 'comments')) w.left.add('comments')
+    for (const t of w.comments.threads) t.quote = (w.quotes.get(t.id) || '').slice(0, 300)
+    if (/<w:(rPrChange|pPrChange|sectPrChange|tblPrChange|numberingChange)\b/.test(w.xml)) w.left.add('tracked changes to how things look')
+    if (/<w:trPr>(?:(?!<\/w:trPr>)[\s\S])*<w:(ins|del)\b/.test(w.xml)) w.left.add('tracked rows of tables')
     if ([...w.rels.values()].some((r) => r.type === 'endnotes') && w.xml.includes('<w:endnoteReference')) w.left.add('endnotes')
     return w
   }
@@ -71,6 +78,7 @@ export class Word {
   // The units inside something that holds paragraphs (the body, a cell).
   read (holder) {
     const units = []
+    this.group = null
     const walk = (node, box) => {
       const list = kids(node)
       const from = units.length
@@ -78,15 +86,39 @@ export class Word {
         if (n.name === 'w:p') units.push(this.paragraph(n))
         else if (n.name === 'w:tbl') units.push(this.table(n))
         else if (n.name === 'w:sdt') { const c = kid(n, 'w:sdtContent'); if (c) walk(c, n); continue } else if (n.name === 'w:customXml' || n.name === 'w:ins' || n.name === 'w:moveTo') { walk(n, n); continue } else if (n.name === 'w:altChunk' || n.name === 'm:oMathPara') units.push(this.keptBlock(n, n.name === 'w:altChunk' ? 'Another document' : 'Equation'))
-        else continue
+        else { this.range(n); continue }
+        if (n.name !== 'w:p') this.group = null
         units[units.length - 1].src.box = box
       }
       // (What's added after the last thing in a box goes after the box.)
       if (box && units.length > from) units[units.length - 1].src.after = box.end
     }
     walk(holder, null)
+    this.group = null
     for (const u of units) Object.assign(u.src, { start: u.src.node.start, end: u.src.node.end })
     return units
+  }
+
+  // The start or the end of what a comment is about.
+  range (n) {
+    if (n.name !== 'w:commentRangeStart' && n.name !== 'w:commentRangeEnd') return
+    const id = attr(n, 'w:id')
+    // (Replies are about what they answer.)
+    if (this.comments.root.get(id) !== `c${id}`) return
+    if (n.name === 'w:commentRangeStart') this.about.add(`c${id}`); else this.about.delete(`c${id}`)
+  }
+
+  // Which suggestion a tracked change is part of: one goes on for as long
+  // as it's the same person's, made in the same minute, with nothing
+  // between (Word has a change for every run).
+  change (n) {
+    const [who, date] = [attr(n, 'w:author'), attr(n, 'w:date')]
+    const key = `${who}|${String(date || '').slice(0, 16)}`
+    if (this.group?.key !== key) {
+      this.group = { key, id: `t${this.changes.size + 1}` }
+      this.changes.set(this.group.id, { userId: personOf(who), at: timeOf(date) })
+    }
+    return this.group.id
   }
 
   keptBlock (node, label, kind = 'thing') {
@@ -121,7 +153,11 @@ export class Word {
     // What text here looks like unless it says otherwise.
     src.look = this.look[u.k] || this.look.p
     src.runLook = style.r
+    src.code = u.k === 'code'
     u.tokens = this.tokens(p, src)
+    const mark = kid(pPr, 'w:rPr')
+    const [added, cut] = [kid(mark, 'w:ins'), kid(mark, 'w:del')]
+    if (added || cut) u.mark = { [cut ? 'del' : 'ins']: this.change(cut || added) }; else this.group = null
     const shown = u.tokens.filter((t) => t.key !== undefined)
     const solid = shown.filter((t) => t.atom || t.key.trim())
     if (u.k === 'code' && (shown.some((t) => t.atom || t.key === '\n'))) u.k = 'p'
@@ -140,7 +176,7 @@ export class Word {
   tokens (p, src) {
     const out = []
     const { look } = src
-    const add = (t) => { out.push(t); return t }
+    const add = (t) => { out.push(t); if (t.key !== undefined && !t.stack.some((s) => s.tracked)) this.group = null; return t }
     const hidden = (n, stack) => add({ raw: true, xml: xmlOf(n), stack })
     const kept = (attrs, xml) => { const ref = refOf(xml); this.things.set(ref, { xml, block: false }); return { type: 'kept', attrs: { ...attrs, ref } } }
 
@@ -150,7 +186,14 @@ export class Word {
     const whole = this.fieldsIn(p)
     let skip = 0
 
+    // What's said about words here: comments on them, a change they're part of.
+    const review = (stack) => {
+      if (src.code) return {}
+      const [del, ins] = ['del', 'ins'].map((k) => stack.findLast((s) => s.tracked === k)?.id)
+      return { ...(this.about.size ? { com: [...this.about].sort() } : {}), ...(del ? { del } : ins ? { ins } : {}) }
+    }
     const run = (r, stack) => {
+      const gone = stack.some((s) => s.tracked === 'del')
       const rPr = kid(r, 'w:rPr')
       const direct = this.styles.run(rPr)
       const char = direct.style ? this.styles.resolve(direct.style) : null
@@ -160,6 +203,7 @@ export class Word {
       if (all.hidden) { hidden(r, stack); return }
       const link = stack.find((s) => s.href)?.href || r.link || null
       const m = marksOf(all, look, { link, linked: /hyperlink/i.test(char?.style?.name || ''), code: /^(html code|verbatim char|code char|code)$/i.test(char?.style?.name || '') || (/courier/i.test(direct.font || '') && direct.highlight === 'F3F4F6') })
+      Object.assign(m, review(stack))
       const info = { node: r, open: openTag(r), rPr: rPr ? xmlOf(rPr) : '', inherit, look, tokens: [] }
       const put = (t) => { const x = add({ run: info, stack, m, ...t }); info.tokens.push(x); return x }
       const list = kids(r)
@@ -176,10 +220,12 @@ export class Word {
           continue
         }
         if (c.name === 'w:rPr') continue
-        if (c.name === 'w:t') {
+        // (What's deleted shows its words, and only those.)
+        if (gone && !['w:delText', 'w:tab', 'w:noBreakHyphen', 'w:softHyphen'].includes(c.name)) { put({ xml }); continue }
+        if (c.name === 'w:t' || c.name === 'w:delText') {
           let t = textOf(c)
           if (attr(c, 'xml:space') !== 'preserve') t = t.trim()
-          for (const ch of t.replace(/[\r\n\t]+/g, ' ')) put({ key: ch })
+          for (const ch of t.replace(/[\r\n\t]+/g, ' ')) { const x = put({ key: ch }); for (const id of x.m.com || []) this.quotes.set(id, (this.quotes.get(id) || '') + ch) }
         } else if (c.name === 'w:tab') put({ key: '\t', xml })
         else if (c.name === 'w:noBreakHyphen') put({ key: '\u2011', xml })
         else if (c.name === 'w:softHyphen') put({ key: '\u00ad', xml })
@@ -210,6 +256,7 @@ export class Word {
         }
         if (n.name === 'w:r') { run(n, stack); continue }
         if (n.name === 'w:pPr') continue
+        this.range(n)
         if (n.name === 'm:oMath' || n.name === 'm:oMathPara') {
           const maths = n.name === 'm:oMath' ? [n] : kids(n, 'm:oMath')
           const latex = maths.length === 1 ? toLatex(maths[0]) : null
@@ -222,11 +269,12 @@ export class Word {
           add({ key: `§${refOf(xml)}`, raw: true, xml, stack, m: {}, atom: kept({ kind: 'field', label: findAll(n, 'w:t').map(textOf).join('') || '…' }, xml) })
           continue
         }
-        if (n.name === 'w:del' || n.name === 'w:moveFrom') { this.left.add('tracked changes (shown as if accepted)'); hidden(n, stack); continue }
-        const inner = n.name === 'w:sdt' ? kid(n, 'w:sdtContent') : ['w:hyperlink', 'w:ins', 'w:moveTo', 'w:smartTag', 'w:customXml', 'w:dir', 'w:bdo'].includes(n.name) ? n : null
+        const cut = n.name === 'w:del' || n.name === 'w:moveFrom'
+        if (cut && src.code) { this.left.add('tracked changes in code (shown as if accepted)'); hidden(n, stack); continue }
+        const inner = n.name === 'w:sdt' ? kid(n, 'w:sdtContent') : ['w:hyperlink', 'w:ins', 'w:moveTo', 'w:del', 'w:moveFrom', 'w:smartTag', 'w:customXml', 'w:dir', 'w:bdo'].includes(n.name) ? n : null
         if (!inner || !kids(inner).length) { hidden(n, stack); continue }
-        if (n.name === 'w:ins') this.left.add('tracked changes (shown as if accepted)')
-        const wrap = { open: inner === n ? openTag(n) : n.src.slice(n.start, inner.from), close: n.src.slice(inner.to, n.end), tracked: n.name === 'w:ins' || n.name === 'w:moveTo' }
+        const wrap = { open: inner === n ? openTag(n) : n.src.slice(n.start, inner.from), close: n.src.slice(inner.to, n.end), tracked: cut ? 'del' : n.name === 'w:ins' || n.name === 'w:moveTo' ? 'ins' : null }
+        if (wrap.tracked) wrap.id = this.change(n)
         if (n.name === 'w:hyperlink') {
           const id = attr(n, 'r:id')
           const anchor = attr(n, 'w:anchor')

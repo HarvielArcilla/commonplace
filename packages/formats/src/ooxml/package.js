@@ -83,7 +83,7 @@ export class Package {
     const xml = await this.text(at) || `${HEAD}<Relationships xmlns="${PKG}/relationships"></Relationships>`
     let n = 1
     while (xml.includes(`"rId${n}"`)) n++
-    const tag = (ns) => `<${ns}Relationship Id="rId${n}" Type="${REL}/${type}" Target="${esc(target)}"${external ? ' TargetMode="External"' : ''}/>`
+    const tag = (ns) => `<${ns}Relationship Id="rId${n}" Type="${type.includes('://') ? type : `${REL}/${type}`}" Target="${esc(target)}"${external ? ' TargetMode="External"' : ''}/>`
     this.set(at, /<\/(?:\w+:)?Relationships>/.test(xml) ? xml.replace(/<\/((?:\w+:)?)Relationships>/, (end, ns) => tag(ns) + end) : xml.replace(/<((?:\w+:)?)Relationships\b([^>]*)\/>/, (_all, ns, attrs) => `<${ns}Relationships${attrs}>${tag(ns)}</${ns}Relationships>`))
     return `rId${n}`
   }
