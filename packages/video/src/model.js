@@ -14,12 +14,19 @@
 //     volume    0 to 2                    fill      fills the frame, cut off
 //     fadeIn, fadeOut   from and to black and silence
 //     dissolve  how long it overlaps the one before
+//     camera    '' or where it goes: 'in', 'out', 'left', 'right', 'up',
+//               'down'; reach (how close, 1.05 to 4); aimX, aimY (the place
+//               it closes on, 0..1); legFrom, legTo (which part of the move
+//               this clip is, for one that was cut)
 //   ydoc.getMap('video.titles')  '<id>.<field>': text, start, end, x, y (its
 //                                middle, 0..1), size (of the height), color,
 //                                font ('serif', 'sans'), plate
 //   ydoc.getMap('video.sound')   '<id>.<field>': source, name, start, in,
-//                                out, volume, fadeIn, fadeOut
-//   ydoc.getMap('video.frame')   shape ('own', '16:9', ...), size (0, 1080, 720)
+//                                out, volume, fadeIn, fadeOut, duck (how
+//                                much quieter while someone talks, 0..1)
+//   ydoc.getMap('video.captions') '<id>': { text, start, end }
+//   ydoc.getMap('video.frame')   shape ('own', '16:9', ...), size (0, 1080, 720),
+//                                captionSize, captionPlate, captionTop
 //
 // Each field stands alone, so two people changing different things about a
 // clip never collide, and nobody has to write a clip down first. A clip's
@@ -32,6 +39,8 @@ export const CLIPS = 'video.clips'
 export const TITLES = 'video.titles'
 export const SOUND = 'video.sound'
 export const FRAME = 'video.frame'
+export const CAPTIONS = 'video.captions'
+export const CAMERAS = ['', 'in', 'out', 'left', 'right', 'up', 'down']
 export const SECOND = 1e6
 export const FIRST = 'first'
 export const SHAPES = ['own', '16:9', '9:16', '1:1', '4:5', '4:3']
@@ -86,6 +95,12 @@ export function readClips (ydoc, duration) {
       volume: num(f.volume, 1, 0, 2),
       fill: Boolean(f.fill),
       dissolve: us(f.dissolve),
+      camera: CAMERAS.includes(f.camera) ? f.camera : '',
+      reach: num(f.reach, 1.3, 1.05, 4),
+      aimX: num(f.aimX, 0.5, 0, 1),
+      aimY: num(f.aimY, 0.5, 0, 1),
+      legFrom: num(f.legFrom, 0, 0, 1),
+      legTo: num(f.legTo, 1, 0, 1),
       fades: f
     }
   }
@@ -134,13 +149,26 @@ export function readSounds (ydoc) {
   return [...gather(ydoc.getMap(SOUND))].filter(([, f]) => Number.isFinite(f.start) && typeof f.source === 'string').map(([id, f]) => {
     const [start, from] = [us(f.start), us(f.in)]
     const out = Math.max(from + SHORTEST, us(f.out))
-    return { id, source: f.source, name: String(f.name || ''), kind: 'sound', start, in: from, out, end: start + out - from, speed: 1, dissolve: 0, volume: num(f.volume, 1, 0, 2), ...readFades(f, out - from) }
+    return { id, source: f.source, name: String(f.name || ''), kind: 'sound', start, in: from, out, end: start + out - from, speed: 1, dissolve: 0, volume: num(f.volume, 1, 0, 2), duck: num(f.duck, 0, 0, 1), ...readFades(f, out - from) }
   }).sort((a, b) => a.start - b.start || (a.id < b.id ? -1 : 1))
 }
 
 export function readFrame (ydoc) {
   const m = ydoc.getMap(FRAME)
   return { shape: SHAPES.includes(m.get('shape')) ? m.get('shape') : 'own', size: [1080, 720].includes(m.get('size')) ? m.get('size') : 0 }
+}
+
+// Words over the picture as they're said, in order.
+export function readCaptions (ydoc) {
+  return [...ydoc.getMap(CAPTIONS)].filter(([, c]) => c && Number.isFinite(c.start)).map(([id, c]) => {
+    const start = us(c.start)
+    return { id, text: String(c.text ?? ''), start, end: Math.max(start + SHORTEST, us(c.end)) }
+  }).sort((a, b) => a.start - b.start || (a.id < b.id ? -1 : 1))
+}
+
+export function readCaptionLook (ydoc) {
+  const m = ydoc.getMap(FRAME)
+  return { size: num(m.get('captionSize'), 0.05, 0.02, 0.15), plate: m.get('captionPlate') !== false, top: Boolean(m.get('captionTop')) }
 }
 
 // The finished picture's size, from the first clip's.
@@ -159,7 +187,7 @@ export function frameSize ({ shape, size }, width, height) {
 
 // Whether anything's been changed.
 export function isEdited (ydoc) {
-  if ([CLIPS, TITLES, SOUND].some((name) => ydoc.getMap(name).size)) return true
+  if ([CLIPS, TITLES, SOUND, CAPTIONS].some((name) => ydoc.getMap(name).size)) return true
   const { shape } = readFrame(ydoc)
   return shape !== 'own' || isGraded(lookOf(ydoc, FIRST))
 }
@@ -180,12 +208,30 @@ export function showingAt (clips, t) {
   }))
 }
 
+// The part of a clip's picture the camera has at t: { x, y, w } from its top
+// left, of its width (and as much of its height).
+export function viewAt (c, t) {
+  if (!c.camera) return { x: 0, y: 0, w: 1 }
+  const leg = c.legFrom + (c.legTo - c.legFrom) * clamp((t - c.start) / (c.end - c.start), 0, 1)
+  const p = leg * leg * (3 - 2 * leg)
+  if (c.camera === 'in' || c.camera === 'out') {
+    // (Each moment closer by the same share, which looks steady. The place
+    // it closes on stays where it is.)
+    const w = 1 / c.reach ** (c.camera === 'in' ? p : 1 - p)
+    return { x: c.aimX * (1 - w), y: c.aimY * (1 - w), w }
+  }
+  const w = 1 / c.reach
+  const along = (c.camera === 'right' || c.camera === 'down' ? p : 1 - p) * (1 - w)
+  return c.camera === 'left' || c.camera === 'right' ? { x: along, y: c.aimY * (1 - w), w } : { x: c.aimX * (1 - w), y: along, w }
+}
+
 // How loud a clip or a sound is at t. next: the clip after it, which it
-// gives way to while they dissolve.
-export function loudnessAt (item, t, next = null) {
+// gives way to while they dissolve. talk(t): how much someone's talking
+// (talk.js), for a sound that's quieter then.
+export function loudnessAt (item, t, next = null, talk = null) {
   if (t < item.start || t >= item.end) return 0
   const giving = next?.dissolve ? ramp(item.end - t, next.dissolve) : 1
-  return item.volume * Math.min(ramp(t - item.start, item.fadeIn), ramp(item.end - t, item.fadeOut)) * ramp(t - item.start, item.dissolve) * giving
+  return item.volume * Math.min(ramp(t - item.start, item.fadeIn), ramp(item.end - t, item.fadeOut)) * ramp(t - item.start, item.dissolve) * giving * (item.duck && talk ? 1 - item.duck * talk(t) : 1)
 }
 
 // ---- a clip's color and crop ------------------------------------------------------------------
@@ -215,19 +261,23 @@ const dropLook = (ydoc, id) => { for (const name of TINTS) { const m = lookOf(yd
 
 // ---- changing ----------------------------------------------------------------------------------
 
-// Titles stay with the picture they were put on when what's before them
-// gets longer, shorter or moves; one whose picture is taken out goes too.
+// Titles and captions stay with the picture they were put on when what's
+// before them gets longer, shorter or moves; one whose picture is taken out
+// goes too.
 function keepingTitles (ydoc, duration, change) {
   ydoc.transact(() => {
     const clips = readClips(ydoc, duration)
-    const held = readTitles(ydoc).map((t) => ({ t, on: showingAt(clips, t.start).at(-1) }))
+    const held = [...readTitles(ydoc).map((t) => ({ t })), ...readCaptions(ydoc).map((t) => ({ t, caption: true }))].map((h) => ({ ...h, on: showingAt(clips, h.t.start).at(-1) }))
     change(clips)
     const now = new Map(readClips(ydoc, duration).map((c) => [c.id, c]))
-    for (const { t, on } of held) {
+    const captions = ydoc.getMap(CAPTIONS)
+    for (const { t, on, caption } of held) {
       const c = now.get(on.clip.id)
-      if (!c) { drop(ydoc.getMap(TITLES), t.id); continue }
+      if (!c) { caption ? captions.delete(t.id) : drop(ydoc.getMap(TITLES), t.id); continue }
       const start = Math.max(0, clamp(c.start + Math.round((clamp(on.from, c.in, c.out) - c.in) / c.speed), c.start, c.end - 1))
-      if (start !== t.start) put(ydoc.getMap(TITLES), t.id, { start, end: start + t.end - t.start })
+      if (start === t.start) continue
+      const end = start + t.end - t.start
+      caption ? captions.set(t.id, { text: t.text, start, end }) : put(ydoc.getMap(TITLES), t.id, { start, end })
     }
   })
 }
@@ -251,6 +301,12 @@ const FIELDS = {
   fadeIn: us,
   fadeOut: us,
   dissolve: us,
+  camera: (x) => (CAMERAS.includes(x) ? x : ''),
+  reach: (x) => num(x, 1.3, 1.05, 4),
+  aimX: (x) => num(x, 0.5, 0, 1),
+  aimY: (x) => num(x, 0.5, 0, 1),
+  legFrom: (x) => num(x, 0, 0, 1),
+  legTo: (x) => num(x, 1, 0, 1),
   name: (x) => String(x).slice(0, 200)
 }
 
@@ -282,9 +338,11 @@ export function splitAt (ydoc, duration, t) {
   ydoc.transact(() => {
     const map = ydoc.getMap(CLIPS)
     const order = placeAfter(ydoc, clips, clips.indexOf(clip))
-    const { source, name, kind, speed, volume, fill, out, fadeOut } = clip
-    put(map, id, { order, source, name, kind, speed, volume, fill, in: on.from, out, fadeIn: 0, fadeOut, dissolve: 0 })
-    put(map, clip.id, { out: on.from, fadeOut: 0 })
+    const { source, name, kind, speed, volume, fill, out, fadeOut, camera, reach, aimX, aimY, legFrom, legTo } = clip
+    // (The camera goes on across the cut.)
+    const leg = legFrom + ((legTo - legFrom) * (on.from - clip.in)) / (out - clip.in)
+    put(map, id, { order, source, name, kind, speed, volume, fill, in: on.from, out, fadeIn: 0, fadeOut, dissolve: 0, ...(camera ? { camera, reach, aimX, aimY, legFrom: leg, legTo } : {}) })
+    put(map, clip.id, { out: on.from, fadeOut: 0, ...(camera ? { legTo: leg } : {}) })
     copyLook(ydoc, clip.id, id)
   })
   return id
@@ -335,6 +393,7 @@ const PARTS = {
   font: String,
   plate: Boolean,
   volume: FIELDS.volume,
+  duck: (x) => num(x, 0, 0, 1),
   fadeIn: us,
   fadeOut: us,
   source: String,
@@ -348,9 +407,55 @@ const remover = (where) => (ydoc, id) => ydoc.transact(() => drop(ydoc.getMap(wh
 export const [addTitle, setTitle, removeTitle] = [adder(TITLES), setter(TITLES), remover(TITLES)]
 export const [addSound, setSound, removeSound] = [adder(SOUND), setter(SOUND), remover(SOUND)]
 
+// ---- captions ----
+
+// Subtitles of the video as it was filmed ([{ start, end, text }], in
+// seconds) put where that is now, in place of any there are. Returns how
+// many.
+export function setCaptions (ydoc, duration, cues) {
+  const clips = readClips(ydoc, duration).filter((c) => !c.source)
+  const map = ydoc.getMap(CAPTIONS)
+  let n = 0
+  ydoc.transact(() => {
+    map.clear()
+    for (const cue of cues) {
+      for (const c of clips) {
+        const [a, b] = [Math.max(cue.start * SECOND, c.in), Math.min(cue.end * SECOND, c.out)]
+        if (b - a < SHORTEST) continue
+        const at = (x) => c.start + Math.round((x - c.in) / c.speed)
+        map.set(newId(), { text: String(cue.text).slice(0, 500), start: at(a), end: at(b) })
+        n++
+      }
+    }
+  })
+  return n
+}
+
+export function addCaption (ydoc, { text = '', start, end }) {
+  const id = newId()
+  ydoc.getMap(CAPTIONS).set(id, { text, start: us(start), end: us(end) })
+  return id
+}
+
+export function setCaption (ydoc, id, patch) {
+  const map = ydoc.getMap(CAPTIONS)
+  const c = map.get(id)
+  if (!c) return
+  const next = { ...c, ...patch }
+  next.text = String(next.text).slice(0, 500)
+  next.start = us(next.start)
+  next.end = Math.max(next.start + SHORTEST, us(next.end))
+  map.set(id, next)
+}
+
+// (null: all of them.)
+export function removeCaption (ydoc, id = null) {
+  id ? ydoc.getMap(CAPTIONS).delete(id) : ydoc.getMap(CAPTIONS).clear()
+}
+
 export function setFrame (ydoc, patch) {
   const m = ydoc.getMap(FRAME)
-  ydoc.transact(() => { for (const k of ['shape', 'size']) if (k in patch) m.set(k, patch[k]) })
+  ydoc.transact(() => { for (const k of ['shape', 'size', 'captionSize', 'captionPlate', 'captionTop']) if (k in patch) m.set(k, patch[k]) })
 }
 
 // Back to the video as it came.
@@ -358,6 +463,6 @@ export function resetAll (ydoc, duration) {
   ydoc.transact(() => {
     const ids = [FIRST, ...readClips(ydoc, duration).map((c) => c.id)]
     for (const id of ids) dropLook(ydoc, id)
-    for (const name of [CLIPS, TITLES, SOUND, FRAME]) { const m = ydoc.getMap(name); for (const k of [...m.keys()]) m.delete(k) }
+    for (const name of [CLIPS, TITLES, SOUND, FRAME, CAPTIONS]) { const m = ydoc.getMap(name); for (const k of [...m.keys()]) m.delete(k) }
   })
 }

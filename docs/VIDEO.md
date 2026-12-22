@@ -17,6 +17,14 @@ for a video on this computer.)
 - `video.titles` and `video.sound`: placed by time. A title stays with the
   picture it was put on when what's before it changes; a sound stays put.
 - `video.frame`: the finished shape and size.
+- `video.captions`: a value each, since there can be thousands. A subtitle
+  file is of the video as filmed, so each line is put where that moment is
+  now, and what was cut out has none. Like titles, they move with the picture.
+- A clip's camera is where it goes and how close. One that's cut goes on
+  across the cut: each half knows which part of the move it is.
+- A sound can dip under talk. Talk is where the clips stand out of what's
+  around them, from the loudness the timeline shows (`talk.js`): a voice, but
+  any loud thing in the clips counts.
 - A clip's color, curves and crop are commonPhotos' edits, under the clip's
   id. Its panel and its shader are used as they are.
 
@@ -54,12 +62,13 @@ that was is kept: as an earlier version, or in the Trash when it's over
 - What the computer can't play it can't edit (ProRes, some HEVC).
 - Clips come from the same folder, so everyone who has the video has them.
 - An upload is at most 100 MB unless the limit is changed in Settings.
+- Captions are drawn into the picture of a saved video, not kept as a track
+  that can be turned off. (**Save as .srt** gives them as a file.)
 
 ## Later
 
 - Cutting without encoding again, where the cuts allow it.
 - Small copies (proxies) for footage too heavy to scrub.
 - Big uploads that play before they're all here, by the ranges asked for.
-- Motion over time (zooms and pans), more than one picture at once, and
-  captions from a file.
+- More than one picture at once.
 - Comments pinned to a moment.

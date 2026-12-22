@@ -133,8 +133,8 @@ function reader (pieces) {
 
 // Everything heard, mixed, in pieces of a second. open(item): the sound of
 // a clip or a sound from its `in` to its `out`, as pieces at this rate
-// (null when it has none).
-export async function * mix ({ clips, sounds, length, rate, open }) {
+// (null when it has none). talk: as for loudnessAt.
+export async function * mix ({ clips, sounds, length, rate, open, talk = null }) {
   const items = [...clips.map((c, i) => ({ item: c, next: clips[i + 1] })), ...sounds.map((s) => ({ item: s, next: null }))]
     .map((x) => ({ ...x, from: Math.round((x.item.start / SECOND) * rate), to: Math.round((x.item.end / SECOND) * rate) }))
   const total = Math.round((length / SECOND) * rate)
@@ -151,7 +151,7 @@ export async function * mix ({ clips, sounds, length, rate, open }) {
         if (!r) continue
         const got = await r.take(b - a)
         for (let i = 0; i < b - a; i++) {
-          const g = i % 48 ? null : loudnessAt(x.item, ((a + i) / rate) * SECOND, x.next)
+          const g = i % 48 ? null : loudnessAt(x.item, ((a + i) / rate) * SECOND, x.next, talk)
           if (g != null) x.gain = g
           out[0][a - at + i] += got[0][i] * x.gain
           out[1][a - at + i] += got[1][i] * x.gain

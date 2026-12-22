@@ -4,7 +4,8 @@
   "type": "module",
   "exports": {
     "./model": "./src/model.js",
-    "./sound": "./src/sound.js"
+    "./sound": "./src/sound.js",
+    "./talk": "./src/talk.js"
   },
   "dependencies": {
     "@commonplace/photos": "0.1.0",

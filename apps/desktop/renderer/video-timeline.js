@@ -3,6 +3,7 @@
 // it, an end to trim it, a title or a sound along; click to pick one.
 
 import { trimClip, moveClip, setTitle, setSound, SECOND } from '@commonplace/video/model'
+import { PEAKS } from '@commonplace/video/talk'
 import { el } from './ui.js'
 
 const PAD = 14
@@ -19,6 +20,7 @@ export const clock = (t, exact = false) => {
 }
 
 // e: { ydoc, duration, player, media, writable, picked, pick(id | null) }.
+// loud: how loud the files are (video-loud.js).
 // media(): the module video-media.js, once it's here. lengthOfSource: how
 // long another file is, if it's known.
 export function createTimeline (e) {
@@ -26,7 +28,6 @@ export function createTimeline (e) {
   let fitted = true // all of it shows, until someone zooms
   let held = false // dragging
   const pictures = new Map() // `source|second` -> canvas, or null while it's being made
-  const peaks = new Map() // source -> { values }
   const sources = new Map() // source -> { thumbs, wanted: Set, busy }
   let gone = false
 
@@ -130,22 +131,20 @@ export function createTimeline (e) {
       drawPeaks(c, clip, a, b, W, ink)
       c.restore()
     }
-    for (const s of e.player.all.sounds) listen(s)
     // (The oldest not in view are let go.)
     if (pictures.size > KEEP) for (const key of pictures.keys()) { if (pictures.size <= KEEP * 0.8) break; if (!seen.has(key) && pictures.get(key)) pictures.delete(key) }
   }
 
   function drawPeaks (c, item, a, b, W, ink) {
     if (item.kind === 'picture') return
-    listen(item)
-    const { values } = peaks.get(item.source) || {}
+    const values = e.loud.of(item.source)
     if (!values) return
     const H = 18
     c.fillStyle = 'rgba(20, 19, 17, .42)'
     c.fillRect(a, CLIP_H - H, b - a, H)
     c.fillStyle = 'rgba(255, 255, 255, .85)'
     for (let px = Math.max(0, Math.floor(a)); px < Math.min(b, W); px += 2) {
-      const at = (sec) => Math.floor((item.in / SECOND + (sec / zoom) * item.speed) * e.PEAKS)
+      const at = (sec) => Math.floor((item.in / SECOND + (sec / zoom) * item.speed) * PEAKS)
       let top = 0
       for (let i = at(px - a); i <= at(px + 2 - a) && i < values.length; i++) if (values[i] > top) top = values[i]
       const h = Math.max(1, Math.min(1, top * item.volume) * (H - 3))
@@ -191,12 +190,6 @@ export function createTimeline (e) {
 
   let later = 0
   const soon = () => { if (!later) later = requestAnimationFrame(() => { later = 0; if (!gone) drawStrip() }) }
-
-  function listen (item) {
-    if (peaks.has(item.source)) return
-    peaks.set(item.source, {})
-    Promise.all([e.url(item.source), e.media()]).then(([src, m]) => src && m.loudness(src, (values) => { peaks.set(item.source, { values }); soon() }, () => gone)).catch(() => {})
-  }
 
   function moveHead () {
     const at = x(e.player.time)
@@ -316,6 +309,7 @@ export function createTimeline (e) {
     root,
     draw: () => { if (held) { drawHeld() } else draw() },
     moveHead,
+    soon,
     zoomBy: (k) => zoomTo(zoom * k),
     fit: () => { fitted = true; draw() },
     get held () { return held },

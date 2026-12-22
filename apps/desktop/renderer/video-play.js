@@ -4,9 +4,10 @@
 // Audio. Clips about to start are made ready ahead, so a cut plays without
 // a stall. Saving (video-save.js) draws each frame with the same `compose`.
 
-import { readClips, readTitles, readSounds, readFrame, frameSize, lengthOf, showingAt, loudnessAt, lookOf, SECOND } from '@commonplace/video/model'
+import { readClips, readTitles, readSounds, readFrame, readCaptions, readCaptionLook, frameSize, lengthOf, showingAt, viewAt, loudnessAt, lookOf, SECOND } from '@commonplace/video/model'
 import { readEdits, outputSize, isEdited as isGraded } from '@commonplace/photos/model'
 import { createPhotoRenderer } from '@commonplace/photos/render'
+import { talkIn } from '@commonplace/video/talk'
 import { el } from './ui.js'
 
 const AHEAD = 2.5 * SECOND
@@ -14,11 +15,20 @@ const AHEAD = 2.5 * SECOND
 // Everything there is to show, read once per change.
 export function readAll (ydoc, duration) {
   const clips = readClips(ydoc, duration)
-  return { clips, titles: readTitles(ydoc), sounds: readSounds(ydoc), frame: readFrame(ydoc), length: lengthOf(clips), looks: new Map(clips.map((c) => { const look = lookOf(ydoc, c.id); return [c.id, { ...readEdits(look), asFilmed: !isGraded(look) }] })) }
+  return { clips, titles: readTitles(ydoc), sounds: readSounds(ydoc), captions: readCaptions(ydoc), captionLook: readCaptionLook(ydoc), frame: readFrame(ydoc), length: lengthOf(clips), looks: new Map(clips.map((c) => { const look = lookOf(ydoc, c.id); return [c.id, { ...readEdits(look), asFilmed: !isGraded(look) }] })) }
 }
 
 // The size of the finished video. first: the first clip's own size.
 export const sizeOf = (all, first) => { const s = outputSize(first.width, first.height, all.looks.get(all.clips[0].id).crop); return frameSize(all.frame, s.width, s.height) }
+
+// Where a clip's picture goes on the finished one, before any camera:
+// { k (its scale), w, h, x, y }.
+export function placeOf ({ width: W, height: H }, clip, look, p) {
+  const own = outputSize(p.width, p.height, look.crop)
+  const k = Math[clip.fill ? 'max' : 'min'](W / own.width, H / own.height)
+  const [w, h] = [own.width * k, own.height * k]
+  return { k, w, h, x: (W - w) / 2, y: (H - h) / 2 }
+}
 
 // One finished frame. pictureOf(clip, from): { image, width, height } of a
 // clip at a moment in it, or null when there's none yet.
@@ -32,17 +42,24 @@ export function compose (ctx, gl, all, t, pictureOf) {
     const p = pictureOf(clip, from)
     if (!p) { whole = false; continue }
     const look = all.looks.get(clip.id)
-    const own = outputSize(p.width, p.height, look.crop)
-    const k = Math[clip.fill ? 'max' : 'min'](W / own.width, H / own.height)
-    if (!look.asFilmed) { gl.setImage(p.image, p); gl.draw(look, { scale: Math.min(1, k) }) }
-    const [w, h] = [own.width * k, own.height * k]
+    const { k, w, h, x, y } = placeOf(ctx.canvas, clip, look, p)
+    // (Drawn as large as the camera ever needs it: a size that changed with
+    // every frame would shimmer.)
+    if (!look.asFilmed) { gl.setImage(p.image, p); gl.draw(look, { scale: Math.min(1, k * (clip.camera ? clip.reach : 1)) }) }
     ctx.globalAlpha = over
     if (over < 1 && (w < W || h < H)) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H) }
-    ctx.drawImage(look.asFilmed ? p.image : gl.canvas, (W - w) / 2, (H - h) / 2, w, h)
+    const image = look.asFilmed ? p.image : gl.canvas
+    if (clip.camera) {
+      const [iw, ih] = look.asFilmed ? [p.width, p.height] : [image.width, image.height]
+      const view = viewAt(clip, t)
+      ctx.drawImage(image, view.x * iw, view.y * ih, view.w * iw, view.w * ih, x, y, w, h)
+    } else ctx.drawImage(image, x, y, w, h)
     if (light < 1) { ctx.globalAlpha = over * (1 - light); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H) }
   }
   ctx.globalAlpha = 1
   for (const title of all.titles) if (t >= title.start && t < title.end) drawTitle(ctx, title, t)
+  const caption = all.captions.findLast((c) => t >= c.start && t < c.end)
+  if (caption) drawCaption(ctx, caption.text, all.captionLook)
   return whole
 }
 
@@ -70,8 +87,35 @@ export function titleBox (ctx, title) {
 
 function drawTitle (ctx, title, t) {
   ctx.save()
-  const b = layTitle(ctx, title)
   ctx.globalAlpha = Math.min(1, (t - title.start + SECOND / 30) / TITLE_FADE, (title.end - t) / TITLE_FADE)
+  drawWords(ctx, title, layTitle(ctx, title))
+  ctx.restore()
+}
+
+// A caption along the bottom (or the top), its long lines broken to fit.
+function drawCaption (ctx, text, { size, plate, top }) {
+  if (!text.trim()) return
+  const { width: W, height: H } = ctx.canvas
+  // (On a tall picture its width is what's short.)
+  const title = { size: Math.min(size, (size * W * 1.2) / H), font: 'sans', color: '#ffffff', plate, x: 0.5, y: 0.5 }
+  ctx.save()
+  layTitle(ctx, { ...title, text })
+  const lines = []
+  for (const line of text.split('\n')) {
+    let now = ''
+    for (const word of line.split(/\s+/)) {
+      const more = now ? `${now} ${word}` : word
+      if (now && ctx.measureText(more).width > W * 0.84) { lines.push(now); now = word } else now = more
+    }
+    lines.push(now)
+  }
+  const b = layTitle(ctx, { ...title, text: lines.join('\n') })
+  b.y = top ? H * 0.05 + b.h / 2 : H * 0.95 - b.h / 2
+  drawWords(ctx, title, b)
+  ctx.restore()
+}
+
+function drawWords (ctx, title, b) {
   if (title.plate) {
     ctx.fillStyle = 'rgba(20, 19, 17, .72)'
     ctx.beginPath()
@@ -86,14 +130,14 @@ function drawTitle (ctx, title, t) {
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   b.lines.forEach((l, i) => ctx.fillText(l, b.x, b.y + (i - (b.lines.length - 1) / 2) * b.step + b.px * 0.03))
-  ctx.restore()
 }
 
 // ---- the player --------------------------------------------------------------------------------
 
 // url(source): the address of '' (this video) or another file, a promise.
+// loud: the files' loudness (video-loud.js), for music that dips under talk.
 // onFrame(t): after each frame is drawn. onState(): playing or not.
-export function createPlayer ({ ydoc, duration, url, canvas, onFrame = () => {}, onState = () => {}, onMissing = () => {} }) {
+export function createPlayer ({ ydoc, duration, url, canvas, loud, onFrame = () => {}, onState = () => {}, onMissing = () => {} }) {
   const gl = createPhotoRenderer(document.createElement('canvas'))
   const ctx = canvas.getContext('2d', { alpha: false })
   const reels = new Map() // clip or sound id -> { el, gain, image, missing }
@@ -107,6 +151,15 @@ export function createPlayer ({ ydoc, duration, url, canvas, onFrame = () => {},
   let room = { width: 960, height: 540 }
   let gone = false
   let only = null // (a clip shown whole, to crop it)
+
+  // How much someone's talking, worked out again when the clips change or
+  // more of their loudness is known.
+  let talk = null
+  function talking () {
+    if (!all.sounds.some((s) => s.duck)) return null
+    if (talk?.all !== all || talk.version !== loud.version) talk = { all, version: loud.version, at: talkIn(all.clips, (source) => loud.of(source)) }
+    return talk.at
+  }
 
   const wake = () => { if (!frame && !gone) frame = requestAnimationFrame(tick) }
 
@@ -191,7 +244,7 @@ export function createPlayer ({ ydoc, duration, url, canvas, onFrame = () => {},
     for (const id of [...reels.keys()]) if (!on.has(id)) letGo(id)
     if (audio) {
       all.clips.forEach((c, i) => { const g = reels.get(c.id)?.gain; if (g) g.gain.value = loudnessAt(c, t, all.clips[i + 1]) })
-      for (const s of all.sounds) { const g = reels.get(s.id)?.gain; if (g) g.gain.value = loudnessAt(s, t) }
+      for (const s of all.sounds) { const g = reels.get(s.id)?.gain; if (g) g.gain.value = loudnessAt(s, t, null, talking()) }
     }
     paint()
     onFrame(t)

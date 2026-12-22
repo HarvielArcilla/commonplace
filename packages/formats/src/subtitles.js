@@ -40,6 +40,13 @@ export function parseSubtitles (text, ext) {
   return cues.sort((a, b) => a.start - b.start)
 }
 
+// Cues as a .srt file, which nearly everything reads.
+export function writeSrt (cues) {
+  const time = (s) => { const ms = Math.round(s * 1000); const two = (n) => String(n).padStart(2, '0'); return `${two(Math.floor(ms / 3600000))}:${two(Math.floor(ms / 60000) % 60)}:${two(Math.floor(ms / 1000) % 60)},${String(ms % 1000).padStart(3, '0')}` }
+  // (An empty line would end the cue.)
+  return cues.map((c, i) => `${i + 1}\n${time(c.start)} --> ${time(c.end)}\n${c.text.replace(/\n\s*\n/g, '\n').trim()}\n`).join('\n')
+}
+
 // The subtitles that go with a video: files beside it with its name
 // ("film.srt", "film.en.srt"). -> [{ name, label }]
 export function subtitlesFor (video, names) {

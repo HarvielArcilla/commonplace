@@ -5,6 +5,7 @@
 import { Input, UrlSource, ALL_FORMATS, CanvasSink, AudioBufferSink, Output, StreamTarget, Mp4OutputFormat, MovOutputFormat, WebMOutputFormat, MkvOutputFormat, CanvasSource, AudioSampleSource, AudioSample, Quality, getFirstEncodableVideoCodec, getFirstEncodableAudioCodec } from 'mediabunny'
 import { SECOND, lengthOf, showingAt } from '@commonplace/video/model'
 import { mix, atRate } from '@commonplace/video/sound'
+import { talkIn, PEAKS } from '@commonplace/video/talk'
 import { createPhotoRenderer } from '@commonplace/photos/render'
 import { readAll, compose, sizeOf } from './video-play.js'
 
@@ -32,7 +33,6 @@ export function thumbnails (src, height) {
 
 // How loud a file is, over and over: PEAKS values (0..1) for each second,
 // told as they're found.
-export const PEAKS = 25
 export async function loudness (src, tell, stopped = () => false) {
   const input = openMedia(src)
   try {
@@ -185,8 +185,14 @@ export async function make (p, { write, tell = () => {}, signal }) {
     const sounds = (async () => {
       if (!sound) return
       let at = 0
+      let talk = null
+      if (all.sounds.some((s) => s.duck)) {
+        const loud = new Map()
+        for (const { source, kind } of all.clips) if (kind === 'video' && !loud.has(source)) { loud.set(source, null); await loudness(inputs.get(source).src, (values) => loud.set(source, values), () => signal?.aborted) }
+        talk = talkIn(all.clips, (source) => loud.get(source))
+      }
       const open = async (item) => { const { input } = inputs.get(item.source); return input ? soundOf(input, item) : null }
-      for await (const [l, r] of mix({ clips: all.clips, sounds: all.sounds, length: all.length, rate: RATE, open })) {
+      for await (const [l, r] of mix({ clips: all.clips, sounds: all.sounds, length: all.length, rate: RATE, open, talk })) {
         stopped()
         const data = new Float32Array(l.length * 2)
         data.set(l)

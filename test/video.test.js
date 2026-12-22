@@ -8,9 +8,11 @@ import { VideoSaves } from '../apps/desktop/src/video-save.js'
 import { LocalFolders } from '@commonplace/drive/local-folders'
 import {
   readClips, readTitles, readSounds, lengthOf, showingAt, loudnessAt, splitAt, trimClip, setClip, moveClip, removeClip, addClip,
-  addTitle, addSound, setTitle, frameSize, isEdited, resetAll, lookOf, SECOND, FIRST
+  addTitle, addSound, setSound, setTitle, setCaptions, readCaptions, setCaption, viewAt, frameSize, isEdited, resetAll, lookOf, SECOND, FIRST
 } from '@commonplace/video/model'
 import { setAdjust, readAdjust } from '@commonplace/photos/model'
+import { talkIn, PEAKS } from '@commonplace/video/talk'
+import { parseSubtitles, writeSrt } from '@commonplace/formats/subtitles'
 import { atRate, atSpeed, mix } from '@commonplace/video/sound'
 
 const S = SECOND
@@ -186,4 +188,65 @@ test('saving over a file on this computer keeps how it was', async (t) => {
   assert.equal(folders.history(id, 'a.mp4').length, 1)
   fs.writeFileSync(path.join(films, '.new'), 'another')
   assert.equal(folders.moveIn(id, '', 'a.mp4', path.join(films, '.new')), 'a (2).mp4')
+})
+
+// ---- captions, the camera, and music under talk ----
+
+test('subtitles of what was filmed go where it is now, and move with it', () => {
+  const doc = new Y.Doc()
+  const cues = [{ start: 1, end: 3, text: 'One' }, { start: 6, end: 8, text: 'Two' }, { start: 12, end: 14, text: 'Three' }]
+  const b = splitAt(doc, LONG, 7 * S)
+  const c = splitAt(doc, LONG, 10 * S)
+  removeClip(doc, LONG, b) // 7 to 10 is gone
+  setClip(doc, LONG, c, { speed: 2 })
+  assert.equal(setCaptions(doc, LONG, cues), 3)
+  const now = () => readCaptions(doc).map((x) => [x.text, x.start / S, x.end / S])
+  assert.deepEqual(now(), [['One', 1, 3], ['Two', 6, 7], ['Three', 8, 9]])
+  assert.ok(isEdited(doc))
+  trimClip(doc, LONG, FIRST, { from: 0.5 * S })
+  assert.deepEqual(now(), [['One', 0.5, 2.5], ['Two', 5.5, 6.5], ['Three', 7.5, 8.5]])
+  removeClip(doc, LONG, c)
+  assert.deepEqual(now().map((x) => x[0]), ['One', 'Two'])
+  const [one] = readCaptions(doc)
+  setCaption(doc, one.id, { text: 'Won', end: 0 })
+  assert.equal(readCaptions(doc)[0].text, 'Won')
+  assert.ok(readCaptions(doc)[0].end > one.start, 'never backwards')
+  assert.deepEqual(parseSubtitles(writeSrt([{ start: 3661.5, end: 3662.25, text: 'A\n\nB' }]), 'srt'), [{ start: 3661.5, end: 3662.25, text: 'A\nB' }])
+})
+
+test('the camera: steady, never past the edge, and on across a cut', () => {
+  const doc = new Y.Doc()
+  setClip(doc, LONG, FIRST, { camera: 'in', reach: 2, aimX: 0.8, aimY: 0.25 })
+  const view = (t) => viewAt(readClips(doc, LONG).find((c) => t >= c.start && t < c.end), t)
+  assert.deepEqual(view(0), { x: 0, y: 0, w: 1 })
+  const end = view(20 * S - 1)
+  assert.ok(Math.abs(end.w - 0.5) < 1e-3 && Math.abs(end.x - 0.4) < 1e-3 && Math.abs(end.y - 0.125) < 1e-3)
+  const before = [3, 7, 8, 15].map((s) => view(s * S))
+  splitAt(doc, LONG, 7.5 * S)
+  splitAt(doc, LONG, 12 * S)
+  ;[3, 7, 8, 15].forEach((s, i) => { const v = view(s * S); for (const k of ['x', 'y', 'w']) assert.ok(Math.abs(v[k] - before[i][k]) < 1e-6, `${s} s: ${k}`) })
+  for (const camera of ['in', 'out', 'left', 'right', 'up', 'down']) {
+    for (let t = 0; t < 100; t += 10) {
+      const v = viewAt({ start: 0, end: 100, camera, reach: 3, aimX: 1, aimY: 0, legFrom: 0, legTo: 1 }, t)
+      assert.ok(v.x >= 0 && v.y >= 0 && v.x + v.w <= 1 + 1e-9 && v.y + v.w <= 1 + 1e-9, camera)
+    }
+  }
+})
+
+test('music dips while someone talks, a little before and after, and comes back', async () => {
+  const doc = new Y.Doc()
+  const id = addSound(doc, { source: 'music', start: 0, in: 0, out: LONG, duck: 0.8 })
+  // Talk from 5 to 10 s, over a room's hum.
+  const values = Float32Array.from({ length: 20 * PEAKS }, (_, i) => (i >= 5 * PEAKS && i < 10 * PEAKS ? (i % 8 < 5 ? 0.5 : 0.02) : 0.04))
+  const clips = readClips(doc, LONG)
+  const talk = talkIn(clips, () => values)
+  const [music] = readSounds(doc)
+  const at = (s) => Math.round(loudnessAt(music, s * S, null, talk) * 100) / 100
+  assert.deepEqual([at(1), at(4.95), at(7), at(9.9), at(12), at(19)], [1, 0.2, 0.2, 0.2, 1, 1])
+  assert.equal(loudnessAt(music, 7 * S), 1, 'when nothing is known')
+  setSound(doc, id, { duck: 0 })
+  assert.equal(loudnessAt(readSounds(doc)[0], 7 * S, null, talk), 1)
+  assert.equal(talkIn(clips, () => null)(3 * S), 0)
+  const mixed = await whole(mix({ clips: [], sounds: [music], length: LONG, rate: RATE, talk, open: (x) => tone(880, (x.out - x.in) / S, RATE) }))
+  assert.ok(Math.abs(loud(mixed.slice(6 * RATE, 9 * RATE)) / loud(mixed.slice(RATE, 3 * RATE)) - 0.2) < 0.01)
 })

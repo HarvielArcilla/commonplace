@@ -6,12 +6,14 @@
 import * as Y from 'yjs'
 import {
   isEdited, splitAt, addClip, setClip, removeClip, copyLook, lookOf, lookParts, addTitle, setTitle, removeTitle, addSound, setSound, removeSound,
-  setFrame, resetAll, trimClip, CLIPS, TITLES, SOUND, FRAME, SHAPES, SPEEDS, SECOND
+  setFrame, resetAll, trimClip, CLIPS, TITLES, SOUND, FRAME, CAPTIONS, SHAPES, SPEEDS, SECOND
 } from '@commonplace/video/model'
 import { el, svg, toast, cleanError, openMenu } from './ui.js'
 import { icons } from './icons.js'
 import { cp, formatBytes, openFile } from './state.js'
-import { createPlayer, titleBox } from './video-play.js'
+import { createPlayer, titleBox, placeOf } from './video-play.js'
+import { createLoudness } from './video-loud.js'
+import { captionsTab } from './video-captions.js'
 import { createTimeline, clock } from './video-timeline.js'
 import { slider, syncPanel, drawOverlay } from './photo-view.js'
 import { countTones, drawTones } from './photo-grade.js'
@@ -39,6 +41,7 @@ export function mountVideo ({ parent, src, o, name, near, srcOf, writable = () =
     return v.urls.get(source)
   }
   v.near = near
+  v.redrawPanel = () => drawPanel(v, true)
 
   // As it came: the browser's own player.
   function plain () {
@@ -86,7 +89,7 @@ export function mountVideo ({ parent, src, o, name, near, srcOf, writable = () =
     queueMicrotask(() => { queued = false; show().catch((err) => toast(cleanError(err))) })
   }
   ydoc.on('update', changed)
-  v.undo = new Y.UndoManager([CLIPS, TITLES, SOUND, FRAME].map((n) => ydoc.getMap(n)), { trackedOrigins: new Set([null]), captureTimeout: 400 })
+  v.undo = new Y.UndoManager([CLIPS, TITLES, SOUND, FRAME, CAPTIONS].map((n) => ydoc.getMap(n)), { trackedOrigins: new Set([null]), captureTimeout: 400 })
   scope(v)
   const onKey = (e) => keys(v, e)
   document.addEventListener('keydown', onKey)
@@ -126,6 +129,7 @@ function scope (v) {
 function tearDown (v) {
   v.player?.destroy()
   v.timeline?.destroy()
+  v.loud?.destroy()
   v.room?.disconnect()
   v.player = v.timeline = null
 }
@@ -140,7 +144,9 @@ function build (v) {
   v.playButton = el('button', { type: 'button', class: 'btn btn-quiet btn-icon', onclick: () => (v.player.playing ? v.player.pause() : v.player.play()) })
   v.time = el('span', { class: 'video-time' })
   v.scrub = el('input', { type: 'range', min: '0', step: '1', class: 'video-scrub', 'aria-label': 'Where it is', oninput: () => { v.player.seek(Number(v.scrub.value)) } })
+  v.loud = createLoudness({ url: v.url, media, onMore: () => v.timeline?.soon() })
   v.player = createPlayer({
+    loud: v.loud,
     ydoc: v.ydoc,
     duration: v.duration,
     url: v.url,
@@ -157,7 +163,7 @@ function build (v) {
     get player () { return v.player },
     get duration () { return v.duration },
     get picked () { return v.picked },
-    get PEAKS () { return v.peaks || 25 },
+    loud: v.loud,
     ydoc: v.ydoc,
     url: v.url,
     media,
@@ -241,6 +247,7 @@ function drawTools (v) {
       v.player.seek(start + SECOND / 2) // (past its fade, to see it)
     }),
     tool('Add a sound…', 'Music or a recording from this folder, from the line on', (e) => adding(v, e.currentTarget, ['sound'])),
+    el('button', { type: 'button', class: 'btn btn-quiet', title: 'What’s said, over the picture', 'aria-pressed': String(v.picked === 'captions'), onclick: () => pick(v, v.picked === 'captions' ? null : 'captions') }, 'Captions'),
     el('span', { class: 'spacer' }),
     el('button', { type: 'button', class: 'btn btn-quiet btn-icon', title: 'Smaller', 'aria-label': 'Make the timeline smaller', onclick: () => v.timeline.zoomBy(1 / 1.6) }, '−'),
     el('button', { type: 'button', class: 'btn btn-quiet', title: 'Show all of it', onclick: () => v.timeline.fit() }, 'Fit'),
@@ -254,7 +261,7 @@ function cut (v) {
 
 function remove (v) {
   const it = pickedThing(v)
-  if (!it) return
+  if (!it || it.type === 'captions') return
   if (it.type === 'title') removeTitle(v.ydoc, it.id)
   else if (it.type === 'sound') removeSound(v.ydoc, it.id)
   else if (!removeClip(v.ydoc, v.duration, it.id)) toast('It’s the only clip left.')
@@ -284,6 +291,7 @@ async function adding (v, button, kinds) {
 // ---- what's picked, and the panel for it --------------------------------------------------------------
 
 function pickedThing (v) {
+  if (v.picked === 'captions') return { id: 'captions', type: 'captions' }
   const { clips, titles, sounds } = v.player.all
   for (const [type, list] of [['clip', clips], ['title', titles], ['sound', sounds]]) { const it = list.find((x) => x.id === v.picked); if (it) return { ...it, type } }
   return null
@@ -346,6 +354,7 @@ function drawPanel (v, fresh = false) {
   if (type === 'clip') body.replaceChildren(...clipTab(v, it, ro))
   else if (type === 'title') body.replaceChildren(...titleTab(v, it, ro))
   else if (type === 'sound') body.replaceChildren(...soundTab(v, it, ro))
+  else if (type === 'captions') body.replaceChildren(...captionsTab(v, ro))
   else body.replaceChildren(...videoTab(v, ro))
 }
 
@@ -372,6 +381,10 @@ function clipTab (v, c, ro) {
     fade('Fade out', 'fadeOut'),
     i ? fade('Dissolve', 'dissolve') : null,
     i ? el('p', { class: 'fineprint-plain' }, 'A dissolve melts the clip before into this one.') : null,
+    heading('Camera'),
+    choice('Moves', [['', 'Stays still'], ['in', 'Closer'], ['out', 'Back out'], ['left', 'Left'], ['right', 'Right'], ['up', 'Up'], ['down', 'Down']], c.camera, (x) => set({ camera: x }), ro),
+    c.camera ? slider('How close', c.reach * 100, 105, 400, 1, (x) => set({ reach: x / 100 }), ro, percent) : null,
+    c.camera ? el('p', { class: 'fineprint-plain' }, c.camera === 'in' || c.camera === 'out' ? 'Drag the ring on the picture to what it closes on.' : 'Drag the ring on the picture to choose the part it passes over.') : null,
     v.player.all.clips.length > 1 || v.player.all.frame.shape !== 'own' ? el('label', { class: 'video-check' }, el('input', { type: 'checkbox', checked: c.fill ? '' : null, disabled: ro || null, onchange: (e) => set({ fill: e.target.checked }) }), 'Fill the whole picture') : null
   ].filter(Boolean)
 }
@@ -397,7 +410,9 @@ function soundTab (v, s, ro) {
     el('p', { class: 'fineprint-plain' }, s.name),
     slider('Volume', s.volume * 100, 0, 200, 1, (x) => set({ volume: x / 100 }), ro, percent),
     slider('Fade in', s.fadeIn / SECOND, 0, most, 0.1, (x) => set({ fadeIn: Math.round(x * SECOND) }), ro, secs),
-    slider('Fade out', s.fadeOut / SECOND, 0, most, 0.1, (x) => set({ fadeOut: Math.round(x * SECOND) }), ro, secs)
+    slider('Fade out', s.fadeOut / SECOND, 0, most, 0.1, (x) => set({ fadeOut: Math.round(x * SECOND) }), ro, secs),
+    slider('Dips by', s.duck * 100, 0, 100, 1, (x) => set({ duck: x / 100 }), ro, percent),
+    el('p', { class: 'fineprint-plain' }, 'How much quieter it gets while someone’s talking in the video.')
   ]
 }
 
@@ -463,14 +478,50 @@ function overlay (v) {
   const it = pickedThing(v)
   if (v.cropping && v.clipView) { if (!v.overlay.querySelector('.photo-crop') || v.overlaySig !== cropSig(v)) { v.overlaySig = cropSig(v); drawOverlay(v.clipView, { crop: v.player.all.looks.get(v.cropping).crop }) } return }
   v.overlaySig = null
+  if (it?.type === 'clip' && it.camera && v.tab === 'clip' && v.player.time >= it.start && v.player.time < it.end) { aimOverlay(v, it); return }
   if (it?.type !== 'title' || v.player.time < it.start || v.player.time >= it.end) { if (v.overlay.firstChild) v.overlay.replaceChildren(); return }
-  const [cr, fr] = [v.canvas.getBoundingClientRect(), v.frame.getBoundingClientRect()]
-  Object.assign(v.overlay.style, { left: `${cr.left - fr.left}px`, top: `${cr.top - fr.top}px`, width: `${cr.width}px`, height: `${cr.height}px` })
+  laidOver(v)
   v.overlay.dataset.mode = 'title'
   let box = v.overlay.querySelector('.video-title-box')
   if (!box) { box = el('div', { class: 'video-title-box' }); v.overlay.replaceChildren(box); placeTitle(v, box) }
   const b = titleBox(v.player.ctx, it)
   Object.assign(box.style, { left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%` })
+}
+
+// The overlay, right over the picture.
+function laidOver (v) {
+  const [cr, fr] = [v.canvas.getBoundingClientRect(), v.frame.getBoundingClientRect()]
+  Object.assign(v.overlay.style, { left: `${cr.left - fr.left}px`, top: `${cr.top - fr.top}px`, width: `${cr.width}px`, height: `${cr.height}px` })
+}
+
+// What the camera goes to: a ring to drag.
+function aimOverlay (v, clip) {
+  const p = v.player.under.clip.id === clip.id && v.player.under.picture
+  if (!p) return
+  laidOver(v)
+  v.overlay.dataset.mode = 'aim'
+  const r = placeOf(v.canvas, clip, v.player.all.looks.get(clip.id), p)
+  let ring = v.overlay.querySelector('.video-aim')
+  if (!ring) {
+    ring = el('div', { class: 'video-aim', title: 'Drag to what the camera goes to' })
+    v.overlay.replaceChildren(ring)
+    ring.addEventListener('pointerdown', (ev) => {
+      if (!v.writable()) return
+      ev.preventDefault()
+      v.player.pause()
+      ring.setPointerCapture(ev.pointerId)
+      const move = (e) => {
+        const c = pickedThing(v)
+        const box = v.overlay.getBoundingClientRect()
+        const { x, y, w, h } = ring.over
+        if (c?.type === 'clip') setClip(v.ydoc, v.duration, c.id, { aimX: ((e.clientX - box.left) / box.width * v.canvas.width - x) / w, aimY: ((e.clientY - box.top) / box.height * v.canvas.height - y) / h })
+      }
+      ring.addEventListener('pointermove', move)
+      ring.addEventListener('lostpointercapture', () => ring.removeEventListener('pointermove', move), { once: true })
+    })
+  }
+  ring.over = r
+  Object.assign(ring.style, { left: `${(r.x + clip.aimX * r.w) / v.canvas.width * 100}%`, top: `${(r.y + clip.aimY * r.h) / v.canvas.height * 100}%` })
 }
 const cropSig = (v) => `${v.cropping}|${JSON.stringify(v.player.all.looks.get(v.cropping)?.crop)}|${v.canvas.width}x${v.canvas.height}|${v.frame.clientWidth}x${v.frame.clientHeight}`
 
