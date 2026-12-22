@@ -17,6 +17,7 @@ import DHT from 'hyperdht'
 import {
   MsgReader, encodeMsg, verifyBox, putProof, compactProof, dropProof, chunkProof, formatRelayAddress, MAX_RELAY_CHUNK, MAX_NAMES
 } from '@commonplace/core/relay-protocol'
+import { dropIfSilent } from '@commonplace/core/silent'
 
 const BOX = /^[0-9a-f]{64}$/
 const NAME = /^[0-9a-f]{64}$/
@@ -55,7 +56,7 @@ export class RelayServer extends EventEmitter {
     }
     this.chunkBytes = countBytes(path.join(this.dir, 'chunks'))
     this.swarm = new Hyperswarm({ ...this.swarmOpts, keyPair: this.swarmOpts.keyPair || loadKeyPair(this.dir) })
-    this.swarm.on('connection', (socket) => this.accept(socket))
+    this.swarm.on('connection', (socket) => { dropIfSilent(socket); this.accept(socket) })
     await this.swarm.listen()
     return this.address
   }

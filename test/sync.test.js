@@ -1,4 +1,6 @@
 // End-to-end sync tests on a private, local DHT (no internet needed).
+import { EventEmitter } from 'node:events'
+import { dropIfSilent } from '@commonplace/core/silent'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -158,4 +160,16 @@ test('renames reach collaborators, and remote edits update Drive without opening
   editorFor(alice, docId).type('New paragraph from Alice.')
   await until(() => (bob.describe(docId).lastChangeAt || 0) > before && bob.describe(docId).lastChangedBy === 'Alice Wong')
   assert.equal(bob.describe(docId).preview, 'New paragraph from Alice.')
+})
+
+test('a line that opened on one side only is dropped, and one that speaks is kept', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const line = () => Object.assign(new EventEmitter(), { rawBytesRead: 0, greeted: 0, dropped: false, sendKeepAlive () { this.greeted++ }, destroy () { this.dropped = true; this.emit('close') } })
+  const [dead, live] = [line(), line()]
+  dropIfSilent(dead)
+  dropIfSilent(live)
+  assert.deepEqual([dead.greeted, live.greeted], [1, 1])
+  live.rawBytesRead = 24
+  t.mock.timers.tick(5000)
+  assert.deepEqual([dead.dropped, live.dropped], [true, false])
 })

@@ -9,6 +9,7 @@
 // seen (nodesFile) and starts from them next time, so once a computer has
 // been online it can rejoin even if every bootstrap address is gone.
 
+import { dropIfSilent } from './silent.js'
 import fs from 'node:fs'
 import Hyperswarm from 'hyperswarm'
 
@@ -36,6 +37,7 @@ export class SwarmTransport {
     this._timer.unref?.()
     this.swarm.on('connection', (socket) => {
       socket.on('error', () => {})
+      dropIfSilent(socket)
       const remote = socket.remotePublicKey?.toString('hex')
       if (route(socket, remote)) return
       engine.addConnection(socket, { remoteId: remote, localId: socket.publicKey?.toString('hex') })

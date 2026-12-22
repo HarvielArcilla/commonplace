@@ -10,6 +10,7 @@
     "./container": "./src/container.js",
     "./ids": "./src/ids.js",
     "./chat": "./src/chat.js",
+    "./silent": "./src/silent.js",
     "./records": "./src/records.js"
   },
   "dependencies": {

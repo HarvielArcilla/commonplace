@@ -17,7 +17,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import Hyperswarm from 'hyperswarm'
 import * as Y from 'yjs'
-import { seal, open, installIdentity, newDeviceKeys, FileStore, isDocId } from '@commonplace/core'
+import { seal, open, installIdentity, newDeviceKeys, FileStore, isDocId, dropIfSilent } from '@commonplace/core'
 
 const PREFIX = 'cpmove1.'
 const EXPIRES_MS = 15 * 60 * 1000
@@ -79,6 +79,7 @@ export function sendDrive ({ code, drive, swarm = {}, onStatus = () => {}, signa
     const timer = setTimeout(() => finish(new Error('The move code expired. Start again to get a new one.')), EXPIRES_MS)
     signal?.addEventListener('abort', () => finish(new Error('Move cancelled.')))
     net.on('connection', (socket) => {
+      dropIfSilent(socket)
       socket.on('error', () => {})
       const send = channel(socket, key, (msg) => {
         if (msg.type === 'ready') {
@@ -126,6 +127,7 @@ export function receiveDrive ({ code, dataDir, isEmpty, swarm = {}, onStatus = (
     }
     const timer = setTimeout(() => finish(new Error('Couldn’t reach the other computer. Check that it is showing the code and is online.')), EXPIRES_MS)
     net.on('connection', (socket) => {
+      dropIfSilent(socket)
       socket.on('error', () => {})
       let identity = null
       let index = null
