@@ -1,10 +1,13 @@
-// 16px line icons, drawn to match the thin rules of the interface.
-const i = (body) => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`
+// 16px icons, drawn like the c in the logo and the letters around them:
+// heavy on the left, hairline everywhere else. Things (files, folders,
+// places) have the stem, like a book's spine; tools are hairline only.
+const s = (stem, hair) => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="${stem}" stroke-width="2.3" stroke-linecap="butt"/><g stroke-width="1">${hair}</g></svg>`
+const i = (body) => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`
 
 export const icons = {
-  folder: i('<path d="M1.75 4.25a1 1 0 0 1 1-1h3.1l1.5 1.5h5.9a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1z"/>'),
-  markdown: i('<rect x="2.25" y="1.75" width="11.5" height="12.5" rx="1"/><path d="M4.75 4.25v7.5"/><path d="M7 6.5h4.5M7 9h4.5M7 11.5h2.5"/>'),
-  paged: i('<path d="M3.25 1.75h6.5l3 3v9.5h-9.5z"/><path d="M9.75 1.75v3h3"/><path d="M5.5 8h5M5.5 10.25h5M5.5 12.5h3"/>'),
+  folder: s('M2.4 3v10', '<path d="M3.5 3.5h3l1.4 1.6h5.6v7.4h-10"/>'),
+  markdown: s('M3.4 1.5v13', '<path d="M4.5 2h8.5v12h-8.5"/><path d="M7 5.5h3.7M7 8h3.7M7 10.5h2"/>'),
+  paged: s('M3.4 1.5v13', '<path d="M4.5 2h5.5l3 3v9H4.5"/><path d="M10 2v3h3M7 8h3.5M7 10.5h3.5"/>'),
   list: i('<path d="M5.5 4h8.5M5.5 8h8.5M5.5 12h8.5"/><path d="M2 4h.5M2 8h.5M2 12h.5"/>'),
   grid: i('<rect x="2" y="2" width="5" height="5" rx=".75"/><rect x="9" y="2" width="5" height="5" rx=".75"/><rect x="2" y="9" width="5" height="5" rx=".75"/><rect x="9" y="9" width="5" height="5" rx=".75"/>'),
   more: i('<circle cx="3.5" cy="8" r=".6" fill="currentColor"/><circle cx="8" cy="8" r=".6" fill="currentColor"/><circle cx="12.5" cy="8" r=".6" fill="currentColor"/>'),
@@ -34,25 +37,25 @@ export const icons = {
   shape: i('<rect x="1.75" y="5.25" width="7.5" height="7.5" rx=".75"/><circle cx="10.75" cy="5.25" r="3.5"/>'),
   front: i('<rect x="5.25" y="5.25" width="8" height="8" rx=".75" fill="currentColor" fill-opacity=".18"/><path d="M2.75 10.25V3.75a1 1 0 0 1 1-1h6.5"/>'),
   back: i('<rect x="2.75" y="2.75" width="8" height="8" rx=".75"/><path d="M13.25 5.75v6.5a1 1 0 0 1-1 1h-6.5"/>'),
-  sheet: i('<rect x="1.75" y="2.25" width="12.5" height="11.5" rx="1"/><path d="M1.75 5.75h12.5M1.75 9.25h12.5M5.75 2.25v11.5M10 2.25v11.5"/>'),
-  slides: i('<rect x="1.75" y="2.75" width="12.5" height="8.5" rx="1"/><path d="M8 11.25v2M5.5 13.75h5"/><path d="M4.5 5.75h5M4.5 8h3"/>'),
+  sheet: s('M2.4 2.500v11', '<path d="M3.5 3h10.5v10H3.5M3.5 6.3h10.5M3.5 9.7h10.5M8.7 3v10"/>'),
+  slides: s('M2.4 2.500v9', '<path d="M3.5 3h10.5v8H3.5M8 11v2.5M5.5 13.5h5M6 6h4.5M6 8.3h2.5"/>'),
   comment: i('<path d="M2.25 3.25h11.5v7.5H7l-3.25 2.5v-2.5h-1.5z"/>'),
   suggest: i('<path d="m10.5 2.5 3 3-7.5 7.5H3v-3z"/><path d="M9 4l3 3"/>'),
   invite: i('<path d="M2 4.25h12v8.5H2z"/><path d="m2.25 4.5 5.75 4.5 5.75-4.5"/>'),
-  tasks: i('<rect x="1.75" y="2.25" width="3.5" height="11.5" rx=".75"/><rect x="6.25" y="2.25" width="3.5" height="7.5" rx=".75"/><rect x="10.75" y="2.25" width="3.5" height="9.5" rx=".75"/>'),
-  mail: i('<rect x="1.75" y="3.25" width="12.5" height="9.5" rx="1"/><path d="m2 4 6 5 6-5"/>'),
-  calendar: i('<rect x="1.75" y="2.75" width="12.5" height="11.5" rx="1"/><path d="M1.75 6.25h12.5M5 1.5v2.5M11 1.5v2.5"/><path d="M4.5 9h1M7.5 9h1M10.5 9h1M4.5 11.75h1M7.5 11.75h1"/>'),
-  design: i('<rect x="2" y="2" width="12" height="12" rx="1"/><path d="M2 5.5h12M5.5 5.5V14"/><circle cx="9.75" cy="9.75" r="2"/>'),
-  whiteboard: i('<path d="M2 2.75h12v8.5H2z"/><path d="M5 13.75 6.5 11.25M11 13.75l-1.5-2.5"/><path d="m4.5 8.5 2-2.25 2 1.5 3-3.25"/>'),
-  form: i('<rect x="2.25" y="1.75" width="11.5" height="12.5" rx="1"/><circle cx="5.25" cy="5.5" r="1"/><path d="M7.5 5.5h4"/><circle cx="5.25" cy="9" r="1"/><path d="M7.5 9h4"/><path d="M4.5 12h3.5"/>'),
-  code: i('<path d="M5.5 4.5 2 8l3.5 3.5"/><path d="M10.5 4.5 14 8l-3.5 3.5"/><path d="m9 3-2 10"/>'),
+  tasks: s('M2.4 2.500v11', '<path d="M5.7 3h3v6.5h-3zM11 3h3v8.5h-3z"/>'),
+  mail: s('M2.4 3v10', '<path d="M3.5 3.5h10.5v9H3.5M3.5 4.2l5.2 4.3L14 3.9"/>'),
+  calendar: s('M2.4 3v11', '<path d="M3.5 3.5h10.5v10H3.5M3.5 6.7h10.5M5.8 1.8v2.7M11 1.8v2.7"/><circle cx="10.8" cy="10.3" r=".9" fill="currentColor" stroke="none"/>'),
+  design: s('M2.4 2v12', '<path d="M3.5 2.5H14v11H3.5"/><circle cx="7.7" cy="7" r="2"/><path d="M8.7 8.3h3v3h-3z"/>'),
+  whiteboard: s('M2.4 2.500v9', '<path d="M3.5 3h10.5v8H3.5M5.7 13.8 6.7 11M11.3 13.8l-1-2.8M6 8.3l1.8-2.3 1.7 1.4L12 5"/>'),
+  form: s('M3.4 1.500v13', '<path d="M4.5 2h8.5v12H4.5M9 5.5h2M9 9.5h2"/><circle cx="7" cy="5.5" r=".9"/><circle cx="7" cy="9.5" r=".9" fill="currentColor"/>'),
+  code: s('M2.4 2.500v11', '<path d="M7.7 5 5.2 8l2.5 3M11.5 5 14 8l-2.5 3"/>'),
   // A team drive: a drive kept by a server.
   drive: i('<rect x="1.75" y="3.25" width="12.5" height="4" rx="1"/><rect x="1.75" y="8.75" width="12.5" height="4" rx="1"/><path d="M4 5.25h.5M4 10.75h.5"/>'),
-  sharedFolder: i('<path d="M1.75 4.25a1 1 0 0 1 1-1h3.1l1.5 1.5h5.9a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1z"/><circle cx="8" cy="8.25" r="1.25"/><path d="M5.75 11.5a2.25 2.25 0 0 1 4.5 0"/>'),
+  sharedFolder: s('M2.4 3v10', '<path d="M3.5 3.5h3l1.4 1.6h5.6v7.4h-10"/><circle cx="8.5" cy="7.9" r="1"/><path d="M6.7 10.9c.2-1 .9-1.5 1.8-1.5s1.6.5 1.8 1.5"/>'),
   footnote: i('<path d="M2.5 4.5h7M2.5 7.5h7M2.5 10.5h4"/><path d="M11.5 3.5h2v4"/><path d="M11.5 7.5h3"/>'),
   toc: i('<path d="M2.5 3.5h11M4.5 6.5h9M4.5 9.5h9M2.5 12.5h11"/>'),
   template: i('<rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M2 6h12M6 6v8"/>'),
-  file: i('<path d="M3.75 1.75h5.5l3 3v9.5h-8.5z"/><path d="M9.25 1.75v3h3"/>'),
+  file: s('M3.4 1.500v13', '<path d="M4.5 2h5.5l3 3v9H4.5M10 2v3h3"/>'),
   sort: i('<path d="M4.5 2.75v10.5M2.25 11l2.25 2.25L6.75 11"/><path d="M9 4h5M9 7.25h3.75M9 10.5h2.5"/>'),
   filter: i('<path d="M2 3h12l-4.75 5.5v4.25l-2.5 1.25V8.5z"/>'),
   freeze: i('<rect x="1.75" y="1.75" width="12.5" height="12.5" rx="1"/><path d="M1.75 5.5h12.5M5.5 5.5v8.75" stroke-width="2"/>'),
@@ -64,15 +67,27 @@ export const icons = {
   transition: i('<rect x="1.75" y="3.75" width="7" height="8.5" rx="1"/><path d="M11 3.75h2.25a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H11" stroke-dasharray="1.5 1.5"/><path d="m9.75 8h3.5M11.75 6.5 13.25 8l-1.5 1.5"/>'),
   at: i('<circle cx="8" cy="8" r="2.5"/><path d="M10.5 8v1a1.75 1.75 0 0 0 3.5 0V8a6 6 0 1 0-2.4 4.8"/>'),
   upload: i('<path d="M8 10.75v-8M4.75 6 8 2.75 11.25 6"/><path d="M2.5 10.5v3.25h11V10.5"/>'),
+  // Kinds of uploaded file.
+  picture: s('M2.4 2.5v11', '<path d="M3.5 3H14v10H3.5M3.5 11l3.200-3.400 2.300 2.400 1.700-1.700L14 11.300"/><circle cx="10.600" cy="5.900" r=".9"/>'),
+  film: s('M2.4 2.5v11', '<path d="M3.5 3H14v10H3.5M7.200 5.700v4.600l3.800-2.300z"/>'),
+  sound: s('M3 5.5v5M6 2.5v11', '<path d="M8.700 5v6M11.200 3.500v9M13.700 6v4"/>'),
+  book: s('M3.4 1.5v13', '<path d="M4.5 2H13v12H4.5M4.5 11.700H13M7 5h3.700"/>'),
+  model: s('M2.7 4.700v6.600', '<path d="M2.900 4.500 8.300 2l5.200 2.500v7L8.300 14l-5.400-2.500M2.900 4.600l5.400 2.500 5.200-2.500M8.300 7.100V14"/>'),
+  map: s('M2.4 3.200v10.300', '<path d="M3.500 3.400l3 .9 4-1.800 3.500 1v9.300l-3.500-1-4 1.800-3-.9M6.500 4.300v9.300M10.500 2.500v9.300"/>'),
+  archive: s('M2.4 2.500v11', '<path d="M3.5 3H14v10H3.5M8.700 3v1.500M8.700 6v1.500M7.700 9h2v2.200h-2z"/>'),
+  data: s('M2.9 3.800v8.400', '<path d="M3.200 3.700c0-1 2.300-1.700 5-1.700s5 .700 5 1.700-2.300 1.700-5 1.700-5-.700-5-1.700M13.200 3.700v8.600c0 1-2.300 1.700-5 1.700s-5-.700-5-1.700M3.200 8c0 1 2.300 1.700 5 1.700s5-.700 5-1.700"/>'),
+  font: s('M4.900 2.500v11', '<path d="M3 13.500h4M3 2.500h9.500v2.300M5.500 7.800h4.300"/>'),
   clock: i('<circle cx="8" cy="8" r="6"/><path d="M8 4.75V8l2.25 1.5"/>'),
   star: i('<path d="m8 2.25 1.7 3.6 3.9.45-2.9 2.7.8 3.85L8 10.9l-3.5 1.95.8-3.85-2.9-2.7 3.9-.45z"/>'),
-  contacts: i('<rect x="3.5" y="1.75" width="10.25" height="12.5" rx="1.25"/><circle cx="8.6" cy="6.4" r="1.9"/><path d="M5.6 11.6c.5-1.55 1.6-2.35 3-2.35s2.5.8 3 2.35M2.25 4.75h2.5M2.25 8h2.5M2.25 11.25h2.5"/>'),
+  contacts: s('M3.4 1.500v13', '<path d="M4.5 2h8.5v12H4.5"/><circle cx="8.8" cy="6.3" r="1.6"/><path d="M6.3 11c.3-1.5 1.2-2.2 2.5-2.2s2.2.7 2.5 2.2"/>'),
   person: i('<circle cx="8" cy="5.5" r="2.75"/><path d="M2.75 13.75c.6-2.6 2.7-4 5.25-4s4.65 1.4 5.25 4"/>'),
-  computer: i('<rect x="1.75" y="2.5" width="12.5" height="8.5" rx="1"/><path d="M5.5 13.5h5M8 11v2.5"/>'),
+  computer: s('M2.4 2.500v9', '<path d="M3.5 3h10.5v8H3.5M8 11v2.5M5.5 13.5h5"/>'),
   server: i('<rect x="2.25" y="2.5" width="11.5" height="4.5" rx="1"/><rect x="2.25" y="9" width="11.5" height="4.5" rx="1"/><path d="M4.75 4.75h.01M4.75 11.25h.01"/>'),
   trash: i('<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9"/>'),
   settings: i('<path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6"/><circle cx="10" cy="4.5" r="1.5"/><circle cx="6" cy="11.5" r="1.5"/>'),
 }
 
-// The icon for a kind of file.
-export const kindIcon = (kind) => ({ design: icons.design, paged: icons.paged, sheet: icons.sheet, slides: icons.slides, tasks: icons.tasks, calendar: icons.calendar, mail: icons.mail, contacts: icons.contacts, whiteboard: icons.whiteboard, form: icons.form, code: icons.code, file: icons.file }[kind] || icons.markdown)
+// The icon for a kind of file. For an upload, what it holds (fileKind)
+// says more than "a file".
+const HOLDS = { image: icons.picture, raw: icons.picture, video: icons.film, audio: icons.sound, book: icons.book, comic: icons.book, model: icons.model, drawing: icons.design, map: icons.map, archive: icons.archive, data: icons.data, font: icons.font, mail: icons.mail, contacts: icons.contacts, notebook: icons.code, webpage: icons.code, pdf: icons.paged, document: icons.paged, spreadsheet: icons.sheet, presentation: icons.slides }
+export const kindIcon = (kind, holds = null) => (kind === 'file' && HOLDS[holds]) || ({ design: icons.design, paged: icons.paged, sheet: icons.sheet, slides: icons.slides, tasks: icons.tasks, calendar: icons.calendar, mail: icons.mail, contacts: icons.contacts, whiteboard: icons.whiteboard, form: icons.form, code: icons.code, file: icons.file }[kind] || icons.markdown)

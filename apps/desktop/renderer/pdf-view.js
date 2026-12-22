@@ -279,3 +279,17 @@ function paint (v, p) {
   }
   p.marksLayer.replaceChildren(...divs)
 }
+
+// The first page, small, as a picture (for the Drive's covers).
+export async function firstPage (src, width) {
+  const task = pdfjs.getDocument({ url: src, isEvalSupported: false, disableAutoFetch: true, rangeChunkSize: 256 * 1024, enableXfa: false })
+  try {
+    const page = await (await task.promise).getPage(1)
+    const viewport = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width })
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(viewport.width)
+    canvas.height = Math.round(viewport.height)
+    await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport }).promise
+    return canvas.toDataURL('image/jpeg', 0.85)
+  } finally { task.destroy() }
+}

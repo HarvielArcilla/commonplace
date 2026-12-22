@@ -4,7 +4,8 @@
 // or importing one, out from Export.
 
 import { allContacts, readContact, addContact, updateContact, deleteContacts, displayName, CONTACTS } from '@commonplace/contacts/model'
-import { $, el, toast, confirmAction } from './ui.js'
+import { $, el, svg, toast, confirmAction } from './ui.js'
+import { icons } from './icons.js'
 import { cp } from './state.js'
 import { setToolbar } from './toolbar.js'
 
@@ -16,7 +17,8 @@ export function mountContacts (o) {
   v.search = el('input', { type: 'search', class: 'contacts-search', placeholder: 'Search people', 'aria-label': 'Search people', oninput: () => { v.query = v.search.value; drawList(v) } })
   v.list = el('ul', { class: 'contacts-list', role: 'listbox', 'aria-label': 'People' })
   v.detail = el('section', { class: 'contact-card', 'aria-live': 'polite' })
-  v.root = el('div', { class: 'contacts-app' }, el('div', { class: 'contacts-side' }, v.search, v.list), v.detail)
+  v.add = el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': 'New contact', title: 'New contact', onclick: () => newContact(v) }, svg(icons.plus))
+  v.root = el('div', { class: 'contacts-app' }, el('div', { class: 'contacts-side' }, el('div', { class: 'contacts-top' }, v.search, v.add), v.list), v.detail)
   v.margin = el('nav', { class: 'contacts-nav', 'aria-label': 'People' })
   $('#desk').replaceChildren(v.root)
   drawToolbar(v)
@@ -52,7 +54,8 @@ export function mountContacts (o) {
 }
 
 function drawToolbar (v) {
-  setToolbar(v.writable ? [el('button', { type: 'button', class: 'btn btn-primary', onclick: () => newContact(v) }, 'New contact')] : [])
+  setToolbar([])
+  v.add.hidden = !v.writable
 }
 
 function newContact (v) {

@@ -188,7 +188,7 @@ function pinItem (p, item) {
   } else {
     const f = state.files.find((x) => x.docId === p.id && !x.trashedAt)
     if (!f) return null
-    const icon = svg(kindIcon(f.kind))
+    const icon = svg(kindIcon(f.kind, f.thumb?.kind))
     icon.classList.add(`kind-${f.kind}`)
     b = item({ key: `file:${f.docId}`, label: f.title || 'Untitled', icon, onclick: () => hooks.openDocument(f.docId) })
   }

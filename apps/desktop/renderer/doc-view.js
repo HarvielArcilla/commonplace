@@ -53,6 +53,17 @@ export function initDocView ({ onBack }) {
   $('[data-action="call"]').addEventListener('click', () => { if (state.open && !callIn(state.open.docId)?.mine) joinCall(state.open.docId, $('#doc-title').value || 'Untitled') })
   onCallsChanged(() => { if (state.open) $('[data-action="call"]').textContent = callLabel(state.open.docId) })
   $('[data-action="export"]').addEventListener('click', (e) => exportMenu(e.currentTarget))
+  // Everything that isn't needed every minute, in one menu (each is still
+  // its own button, which the shortcuts press; styles.css hides them).
+  $('[data-action="more"]').append(svg(icons.more))
+  $('[data-action="more"]').addEventListener('click', (e) => {
+    const more = e.currentTarget
+    const press = (action, label, icon) => { const b = $(`[data-action="${action}"]`); return b.hidden ? null : { label: label || b.textContent, icon, onSelect: () => (action === 'export' ? exportMenu(more) : b.click()) } }
+    openMenu(more, [
+      press('history', 'History', icons.clock), press('call', null, icons.sound), press('page-setup', 'Page setup…', icons.pageSetup), press('export', 'Export…', icons.download),
+      state.open?.diskPath ? { label: 'Copy path', hint: 'To tell an AI or a terminal where it is', icon: icons.link, onSelect: () => copyPath(state.open.diskPath) } : null
+    ].filter(Boolean), { align: 'end', label: 'More' })
+  })
   $('[data-action="page-setup"]').addEventListener('click', () => pageSetupDialog())
   $('[data-action="history"]').addEventListener('click', () => toggleHistory())
   $('[data-action="comments"]').addEventListener('click', () => toggleComments())

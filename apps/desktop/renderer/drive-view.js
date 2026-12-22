@@ -3,6 +3,7 @@
 
 import { initLocal, drawLocal, renderLocalCrumbs, localNewMenu, copyPath } from './local-view.js'
 import { previewPage, isPageFile } from './page-frame.js'
+import { cover, canCover } from './covers.js'
 import { $, el, svg, ago, listNames, plural, toast, openMenu, dialog, promptText, confirmAction, cleanError } from './ui.js'
 import { icons, kindIcon } from './icons.js'
 import { newCodeFile } from './code-view.js'
@@ -288,7 +289,7 @@ function emptyState () {
 }
 
 // A file's kind, as its icon in the app's colour.
-const kindMark = (kind) => { const s = svg(kindIcon(kind)); s.classList.add(`kind-${kind}`); return s }
+const kindMark = (f) => { const s = svg(kindIcon(f.kind, f.thumb?.kind)); s.classList.add(`kind-${f.kind}`); return s }
 
 // ---- list view ----------------------------------------------------------------
 
@@ -335,7 +336,7 @@ function renderList (list, files, folders, searching) {
       onkeydown: (e) => { if ((e.key === 'Enter' || e.key === ' ') && openable && e.target === row) { e.preventDefault(); openFromDrive(f) } }
     },
     el('div', { class: 'row-main' },
-      el('p', { class: 'row-title' }, kindMark(f.kind), el('span', {}, f.title || 'Untitled'), star(f), where ? el('span', { class: 'row-where' }, `in ${where}`) : null)),
+      el('p', { class: 'row-title' }, kindMark(f), el('span', {}, f.title || 'Untitled'), star(f), where ? el('span', { class: 'row-where' }, `in ${where}`) : null)),
     statusCell(f),
     el('div', { class: 'row-owner' }, ownerName),
     el('div', { class: 'row-time', title: f.trashedAt ? `Moved to the trash ${ago(f.trashedAt)}` : f.lastChangedBy ? `Changed by ${f.lastChangedBy}` : null },
@@ -381,7 +382,7 @@ function renderGrid (list, files, folders, searching) {
   for (const f of files) {
     const openable = f.supported && !f.waitingForPeer
     const tile = el('div', {
-      class: `tile${openable ? '' : ' tile-disabled'}`,
+      class: `tile volume kind-${f.kind}${openable ? '' : ' tile-disabled'}`,
       role: 'listitem',
       tabindex: '0',
       'aria-label': `${f.title}, ${f.appName || 'file'}. ${statusNotes(f).map((n) => n.text).join('. ')}`,
@@ -390,8 +391,9 @@ function renderGrid (list, files, folders, searching) {
     },
     thumbnail(f),
     el('div', { class: 'tile-meta' },
-      el('p', { class: 'tile-title' }, kindMark(f.kind), el('span', {}, f.title || 'Untitled'), star(f)),
+      el('p', { class: 'tile-title' }, el('span', {}, f.title || 'Untitled'), star(f)),
       el('div', { class: 'tile-detail' },
+        kindMark(f),
         el('span', { class: 'tile-when' }, searching && f.folderId ? `in ${folderById(f.folderId)?.name}` : ago(f.trashedAt || f.lastChangeAt || f.addedAt)),
         statusCell(f, { cls: 'tile-status' }))),
     el('button', { type: 'button', class: 'btn btn-quiet btn-icon tile-menu', 'aria-label': `Options for ${f.title}`, onclick: (e) => fileMenu(e.currentTarget, f) }, svg(icons.more)))
@@ -442,7 +444,9 @@ function thumbnail (f) {
   if (f.kind === 'file') {
     const t = f.thumb
     if (t?.image) return el('div', { class: 'thumb thumb-image', 'aria-hidden': 'true' }, el('img', { src: t.image, alt: '' }))
-    return el('div', { class: `thumb thumb-file${t?.risky ? ' risky' : ''}`, 'aria-hidden': 'true' }, el('span', { class: 'tfile-ext' }, (t?.ext || 'file').toUpperCase().slice(0, 5)))
+    const box = el('div', { class: `thumb thumb-file${t?.risky ? ' risky' : ''}`, 'aria-hidden': 'true' }, svg(kindIcon('file', t?.kind)), el('span', { class: 'tfile-ext' }, (t?.ext || 'file').slice(0, 7)))
+    if (canCover(t?.ext) && f.upload?.ready) cover(box, f)
+    return box
   }
   if (f.kind === 'form') {
     const t = f.thumb || { questions: [] }
