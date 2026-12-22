@@ -194,6 +194,8 @@ whatever this app doesn't show.
 - Calendars and contacts (.ics, .vcf): line by line, so guests, meeting
   links and photos other apps put there stay. Diagrams (.excalidraw,
   .drawio): the first page of a .drawio; its others stay in it.
+- SQLite databases (.sqlite, .db): rows changed by SQLite itself, with
+  its locks, so another program can have the file open too.
 - Notebooks (.ipynb, .Rmd, .qmd): a changed cell at a time, run in the
   person's own Python or R.
 - The old .doc, .xls and .ppt can be read, not written.
@@ -227,7 +229,8 @@ locked in.
 | commonBooks | .epub, .mobi, .azw3, .fb2; highlights as W3C Web Annotations or Markdown |
 | PDFs | annotations as standard PDF annotations |
 | commonPhotos | .jpg, .png, .webp; .heic, .psd, .ai and camera RAW shown |
-| Shown here | 3D models, CAD (.step, .iges, .dxf), maps and GPS tracks, .zip and .tar (.gz, .bz2, .xz), databases, comics, fonts; data: Parquet, Arrow, Avro, .jsonl, NumPy, Stata, SPSS, SAS, R, MATLAB, HDF5 |
+| Databases | SQLite (changed in place, asked in SQL) |
+| Shown here | 3D models, CAD (.step, .iges, .dxf), maps and GPS tracks, .zip and .tar (.gz, .bz2, .xz), comics, fonts; data: Parquet, Arrow, Avro, .jsonl, NumPy, Stata, SPSS, SAS, R, MATLAB, HDF5 |
 | commonDesign | .svg, .png, PDF |
 | commonMail | .eml, .emlx, .mbox and Outlook .msg, .pst and .ost read |
 

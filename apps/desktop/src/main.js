@@ -38,6 +38,7 @@ import { contactsApp } from '@commonplace/contacts'
 import { notebookApp } from '@commonplace/notebook'
 import { readNotebook, editable, openIpynb, exportIpynb } from '@commonplace/notebook/ipynb'
 import { Runs, LANGUAGES } from './run/index.js'
+import { Databases } from './databases.js'
 import { allContacts, mergeContacts } from '@commonplace/contacts/model'
 import { parseVcf, toVcf } from '@commonplace/contacts/vcard'
 import { Mail, MAX_ARCHIVE_BYTES } from './mail.js'
@@ -102,6 +103,7 @@ let updates = null
 let drive = null
 let mail = null // commonMail's sign-ins and fetching, here (mail.js)
 let localFolders = null // On this computer: folders shown as they are
+const databases = new Databases()
 let runs = null // notebooks' code, running here when asked to (run/)
 let localDocs = null // ...and their files open to edit (local-docs.js)
 let pendingInvite = null
@@ -770,15 +772,31 @@ function registerIpc () {
     return { bytes, ext: fileKind(String(src.rel)).ext, name: path.posix.basename(String(src.rel)) }
   }
   ipcMain.handle('view:tables', async (_e, src) => { const s = await viewSource(src); return viewTables(s.bytes, s.ext) })
-  // One table of a data file, copied into a spreadsheet to work with.
+  // Rows copied into a spreadsheet to work with.
+  const rowsToSheet = (rows, { name, table, folderId = null }) => {
+    const csv = rows.map((r) => r.map((v) => (/[",\t\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)).join(',')).join('\n')
+    const title = String(name || 'Data').replace(/\.[^.]+$/, '')
+    return drive.create('sheet', table && !/^(Rows|Lines|Array|Value)$/.test(table) ? `${title}, ${table}`.slice(0, 120) : title, { folderId, build: (ydoc) => { importCsv(ydoc, csv, { name: String(table || 'Rows').slice(0, 80) }) } })
+  }
+  const folderFor = (src) => (src?.docId ? drive.describe(String(src.docId))?.folderId : null)
   ipcMain.handle('view:tableToSheet', async (_e, src, index, name) => {
     const s = await viewSource(src)
     const { name: table, rows, cut } = await tableRows(s.bytes, s.ext, Number(index) || 0, MAX_SHEET_ROWS, MAX_SHEET_CELLS)
-    const csv = rows.map((r) => r.map((v) => (/[",\t\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)).join(',')).join('\n')
-    const title = String(name || 'Data').replace(/\.[^.]+$/, '')
-    const folderId = src?.docId ? drive.describe(String(src.docId))?.folderId : null
-    const docId = await drive.create('sheet', table && !/^(Rows|Lines|Array|Value)$/.test(table) ? `${title}, ${table}`.slice(0, 120) : title, { folderId, build: (ydoc) => { importCsv(ydoc, csv, { name: String(table || 'Rows').slice(0, 80) }) } })
-    return { docId, cut }
+    return { docId: await rowsToSheet(rows, { name, table, folderId: folderFor(src) }), cut }
+  })
+  // Databases (databases.js): on this computer, edited where they are.
+  ipcMain.handle('db:open', async (_e, src) => {
+    if (src?.docId || src?.entry != null) return databases.open({ bytes: (await viewSource(src)).bytes })
+    const [rootId, rel] = [String(src?.rootId), String(src?.rel)]
+    return databases.open({ path: localFolders.resolve(rootId, rel).abs, write: true, keep: (bytes) => localFolders.keepVersion(rootId, rel, bytes) })
+  })
+  ipcMain.handle('db:ask', (_e, id, what, args) => databases.ask(String(id), String(what), args))
+  ipcMain.handle('db:close', (_e, id) => databases.close(String(id)))
+  ipcMain.handle('db:toSheet', async (_e, id, { table, sql }, name) => {
+    const said = (v) => (v == null ? '' : typeof v === 'object' ? (v.big ?? v.long ?? `(${v.bytes} bytes)`) : String(v))
+    const { columns, rows, more } = await databases.ask(String(id), 'ask', { sql: sql ? String(sql) : `SELECT * FROM "${String(table).replace(/"/g, '""')}"`, most: MAX_SHEET_ROWS, whole: true })
+    const n = Math.min(rows.length, Math.floor(MAX_SHEET_CELLS / columns.length))
+    return { docId: await rowsToSheet([columns, ...rows.slice(0, n).map((r) => r.map(said))], { name, table: table ? String(table) : null }), cut: more || n < rows.length ? n : 0 }
   })
   ipcMain.handle('view:picture', async (_e, src) => { const s = await viewSource(src); return readPicture(s.bytes, s.ext) })
   ipcMain.handle('view:notebook', async (_e, src) => readNotebook((await viewSource(src)).bytes))
@@ -1437,7 +1455,7 @@ app.on('before-quit', (event) => {
   event.preventDefault()
   stopping = true
   runs?.destroy()
-  Promise.all([localDocs?.destroy(), (mail?.destroy(), drive.stop()), localRelay?.stop()]).catch(() => {}).finally(() => {
+  Promise.all([databases.destroy(), localDocs?.destroy(), (mail?.destroy(), drive.stop()), localRelay?.stop()]).catch(() => {}).finally(() => {
     updates?.installOnQuit() // (a new version that's downloaded goes in now)
     app.quit()
   })

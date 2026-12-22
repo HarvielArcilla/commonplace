@@ -61,7 +61,7 @@ function grid (t) {
 }
 
 // A column's name, its kind, and the shape of what's in it.
-function head (c, read) {
+export function head (c, read) {
   const s = c.summary
   const gone = s.missing && read ? Math.max(1, Math.round(s.missing / read * 100)) : 0
   const about = [c.label, c.type || c.kind,

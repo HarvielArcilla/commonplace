@@ -113,6 +113,11 @@ contextBridge.exposeInMainWorld('commonplace', {
   localAdd: (dir, name) => ipcRenderer.invoke('local:add', dir, name),
   localRemove: (id) => ipcRenderer.invoke('local:remove', id),
   localList: (id, rel) => ipcRenderer.invoke('local:list', id, rel),
+  // A SQLite database: opened, then asked for rows or to change them.
+  dbOpen: (src) => ipcRenderer.invoke('db:open', src),
+  dbAsk: (id, what, args) => ipcRenderer.invoke('db:ask', id, what, args),
+  dbToSheet: (id, from, name) => ipcRenderer.invoke('db:toSheet', id, from, name),
+  dbClose: (id) => ipcRenderer.invoke('db:close', id),
   localReady: () => ipcRenderer.invoke('local:ready'),
   onLocalOpened: listen('local:opened'),
   localDescribe: (id, rel, asCode) => ipcRenderer.invoke('local:describe', id, rel, asCode),

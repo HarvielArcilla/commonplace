@@ -294,9 +294,11 @@ export async function openLocal (rootId, rel, { asCode = false } = {}) {
 async function drawFile (list, rootId, rel) {
   let info
   try { info = await cp.localDescribe(rootId, rel) } catch (err) { list.replaceChildren(el('div', { class: 'empty' }, el('h2', {}, 'This file isn’t there'), el('p', {}, cleanError(err)))); return }
-  if (list.dataset.localFile === `${rootId}/${rel}/${info.mtime}` && shown) return
+  // (A database is changed while it's shown, and keeps itself up to date.)
+  const same = `${rootId}/${rel}/${info.view === 'database' ? '' : info.mtime}`
+  if (list.dataset.localFile === same && shown) return
   closeShown()
-  list.dataset.localFile = `${rootId}/${rel}/${info.mtime}`
+  list.dataset.localFile = same
   list.dataset.localSig = ''
   list.className = 'ledger local-stage'
   const actions = el('div', { class: 'local-actions' },

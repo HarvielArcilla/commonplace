@@ -24,7 +24,6 @@
     "libheif-js": "^1.23.7",
     "sodium-native": "^5.1.0",
     "sodium-universal": "^5.0.1",
-    "sql.js": "^1.17.0",
     "udx-native": "^1.21.3"
   },
   "devDependencies": {
@@ -93,6 +92,7 @@
       "src/main.bundle.js",
       "src/data-worker.bundle.js",
       "src/pack-worker.bundle.js",
+      "src/db-worker.bundle.js",
       "src/run/python.py",
       "src/run/r.R",
       "src/preload.cjs",
@@ -101,8 +101,6 @@
       "renderer/dist/**",
       "!**/*.map",
       "package.json",
-      "!node_modules/sql.js/dist/!(sql-wasm.js|sql-wasm.wasm)",
-      "!node_modules/sql.js/{examples,documentation}/**",
       "!node_modules/libheif-js/libheif/**",
       "!node_modules/libheif-js/libheif-wasm/!(libheif-bundle.js|LICENSE)",
       "!node_modules/h5wasm/{src,test,dist/iife,dist/node}/**",

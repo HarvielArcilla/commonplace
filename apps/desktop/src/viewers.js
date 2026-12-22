@@ -23,7 +23,8 @@ const MAX_SIDE = 2400 // px: pictures are made no bigger than this to show
 
 // The kind of viewer a file needs here, by its extension (or null).
 const KINDS = {
-  table: ['sqlite sqlite3 db', ...DATA_EXTS].join(' '),
+  database: 'sqlite sqlite3 db db3 s3db gpkg',
+  table: DATA_EXTS.join(' '),
   picture: 'psd psb tif tiff heic heif cr2 cr3 crw nef nrw arw srf sr2 dng raf rw2 orf pef srw 3fr erf kdc mrw iiq',
   model: 'stl obj ply 3mf glb gltf fbx dae usdz step stp iges igs brep',
   drawing: 'dxf',
