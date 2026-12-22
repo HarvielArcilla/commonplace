@@ -16,8 +16,10 @@ const PREVIEW_MAX = 2048
 const MASK_MAX = 1024
 
 // parent: where it goes; src: the picture's address; o: the open file.
-export function mountPhoto ({ parent, src, o, name, writable = () => false, onError = () => {} }) {
-  const v = { o, ydoc: o.ydoc, name, mode: null, layer: null, brush: { size: 0.06, soft: 0.6, erase: false }, masks: new Map(), gone: false }
+// local: for a picture on this computer, whether it can be saved over
+// (inPlace), and what to do once it is (saved).
+export function mountPhoto ({ parent, src, o, name, writable = () => false, local = null, onError = () => {} }) {
+  const v = { o, ydoc: o.ydoc, name, local, mode: null, layer: null, brush: { size: 0.06, soft: 0.6, erase: false }, masks: new Map(), gone: false }
   v.canvas = el('canvas', { class: 'photo-canvas', 'aria-label': name })
   v.overlay = el('div', { class: 'photo-overlay' })
   v.frame = el('div', { class: 'photo-frame' }, v.canvas, v.overlay)
@@ -139,7 +141,9 @@ function openPanel (v) {
         el('button', { type: 'button', class: 'btn btn-quiet', title: 'Undo (Ctrl or ⌘ Z)', onclick: () => v.undo.undo() }, 'Undo'),
         el('button', { type: 'button', class: 'btn btn-quiet', title: 'Redo', onclick: () => v.undo.redo() }, 'Redo'),
         el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { if (v.writable()) resetAll(v.ydoc) } }, 'Back to the original')),
-      el('button', { type: 'button', class: 'btn', onclick: () => savePicture(v, 'drive') }, 'Save as a new picture'),
+      ...(v.local
+        ? [v.local.inPlace ? el('button', { type: 'button', class: 'btn btn-primary', onclick: () => savePicture(v, 'file') }, 'Save') : null, el('button', { type: 'button', class: 'btn', onclick: () => savePicture(v, 'beside') }, 'Save as a new picture')]
+        : [el('button', { type: 'button', class: 'btn', onclick: () => savePicture(v, 'drive') }, 'Save as a new picture')]),
       el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => savePicture(v, 'disk') }, 'Save a copy…')))
   setTab(v, v.tab || 'light')
   v.frame.dispatchEvent(new Event('resize'))
@@ -369,6 +373,7 @@ async function savePicture (v, where) {
     const ext = type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' : 'jpg'
     const res = await cp.savePhoto(v.o.docId, `${base} (edited).${ext}`, bytes, where)
     if (!res) return
+    if (v.local && where !== 'disk') { toast(where === 'file' ? 'Saved. How it was is in its earlier versions.' : `Saved ${res.split('/').pop()}`); v.local.saved(where, res); return }
     if (where === 'drive') { toast('Saved as a new picture next to this one'); openFile(res) } else toast(`Saved ${res}`)
   } catch (err) { toast(cleanError(err)) }
 }

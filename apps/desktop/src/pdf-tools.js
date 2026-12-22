@@ -7,7 +7,15 @@
 import { PDFDocument, PDFName, PDFString, PDFNumber, PDFArray, PDFHexString, degrees, PDFTextField, PDFCheckBox, PDFRadioGroup, PDFDropdown, PDFOptionList } from 'pdf-lib'
 
 const MAX_PAGES = 5000
-const load = (bytes) => PDFDocument.load(bytes, { ignoreEncryption: false, updateMetadata: false })
+async function load (bytes) {
+  try { return await PDFDocument.load(bytes, { ignoreEncryption: false, updateMetadata: false }) } catch (err) {
+    if (/encrypted/i.test(err.message)) throw new Error('This PDF is locked, so it can’t be changed here.')
+    throw err
+  }
+}
+
+// Whether it has a digital signature, which any change would break.
+export const isSigned = (bytes) => { const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength); return b.includes('/ByteRange') && /\/Type\s*\/Sig\b|\/SubFilter\s*\/(adbe|ETSI)/.test(b.toString('latin1')) }
 
 export async function pageCount (bytes) {
   return (await load(bytes)).getPageCount()
@@ -195,24 +203,41 @@ export async function addHighlights (bytes, highlights) {
   return Buffer.from(await doc.save())
 }
 
-// Highlights already in a PDF (made by other readers), for showing them:
-// [{ page, rects, color: [r, g, b], text, author }].
+const highlightsOn = (p) => {
+  const annots = p.node.lookupMaybe(PDFName.of('Annots'), PDFArray)
+  if (!annots) return []
+  return Array.from({ length: annots.size() }, (_, k) => ({ annots, k, a: annots.lookup(k) })).filter(({ a }) => a?.get?.(PDFName.of('Subtype'))?.toString() === '/Highlight')
+}
+
+// Highlights already in a PDF, whoever made them: [{ page, index (among
+// the page's), rects, color, text, author }].
 export async function readHighlights (bytes) {
   const doc = await load(bytes)
   const out = []
   doc.getPages().forEach((p, i) => {
-    const annots = p.node.lookupMaybe(PDFName.of('Annots'), PDFArray)
-    if (!annots) return
-    for (let k = 0; k < annots.size(); k++) {
-      const a = annots.lookup(k)
-      if (a?.get?.(PDFName.of('Subtype'))?.toString() !== '/Highlight') continue
+    highlightsOn(p).forEach(({ a }, index) => {
       const q = a.lookupMaybe(PDFName.of('QuadPoints'), PDFArray)?.asArray().map((n) => (n instanceof PDFNumber ? n.asNumber() : 0)) || []
       const rects = []
       for (let j = 0; j + 7 < q.length; j += 8) rects.push([q[j], q[j + 5], q[j + 2], q[j + 1]])
       const text = (x) => { const v = a.lookup(PDFName.of(x)); return v?.decodeText ? v.decodeText() : '' }
       const c = a.lookupMaybe(PDFName.of('C'), PDFArray)?.asArray().map((n) => n.asNumber?.() ?? 0)
-      out.push({ page: i + 1, rects, color: c || null, text: text('Contents'), author: text('T') })
-    }
+      out.push({ page: i + 1, index, rects, color: c?.length === 3 ? nearest(c) : 'yellow', text: text('Contents'), author: text('T') })
+    })
   })
   return out
+}
+const nearest = (c) => Object.entries(RGB).map(([name, v]) => [name, v.reduce((n, x, i) => n + (x - c[i]) ** 2, 0)]).sort((a, b) => a[1] - b[1])[0][0]
+
+// One of them changed ({ text, color }) or, with null, taken out.
+export async function changeHighlight (bytes, { page, index }, patch) {
+  const doc = await load(bytes)
+  const h = highlightsOn(doc.getPage(Number(page) - 1))[Number(index)]
+  if (!h) throw new Error('That highlight isn’t there any more.')
+  if (!patch) h.annots.remove(h.k)
+  else {
+    if ('text' in patch) h.a.set(PDFName.of('Contents'), PDFHexString.fromText(String(patch.text || '').slice(0, 4000)))
+    if (RGB[patch.color]) { h.a.set(PDFName.of('C'), doc.context.obj(RGB[patch.color])); h.a.delete(PDFName.of('AP')) }
+    h.a.set(PDFName.of('M'), PDFString.fromDate(new Date()))
+  }
+  return Buffer.from(await doc.save())
 }

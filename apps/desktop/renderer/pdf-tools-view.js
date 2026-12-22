@@ -1,7 +1,8 @@
 // The PDF bar's Tools: arrange pages (order, turn, take out, split), fill
 // in a form, sign, put PDFs together, and save highlights out. The work
 // itself happens in the app (src/pdf-tools.js); changes become a new
-// version of the file, or a copy of your own if you can't edit it.
+// version of the file, or a copy of your own if you can't edit it; a PDF on
+// this computer is changed where it is.
 
 import { readThreads } from '@commonplace/core/threads'
 import { el, toast, cleanError, openMenu, dialog } from './ui.js'
@@ -10,10 +11,12 @@ import { state, cp, can, openFile } from './state.js'
 const fileOf = (o) => state.files.find((f) => f.docId === o.docId)
 const said = (res, what) => {
   if (!res) return
+  if (res.local) { toast(`${what}: saved in the file`); return }
   if (res.copy) { toast(`${what}: saved as a copy in your Drive`); openFile(res.docId) } else toast(`${what}: saved as a new version`)
 }
-const run = async (fn, what) => {
-  try { said(await fn(), what) } catch (err) { toast(cleanError(err)) }
+// (v.after: what a PDF on this computer does once it's changed, or made.)
+const run = async (fn, what, v) => {
+  try { said(await fn(), what); v.after?.() } catch (err) { toast(cleanError(err)) }
 }
 
 export function pdfToolsButton (v) {
@@ -22,19 +25,19 @@ export function pdfToolsButton (v) {
 
 async function toolsMenu (v, anchor) {
   const o = v.o
-  const editable = can(fileOf(o), 'edit')
+  const editable = o.local || can(fileOf(o), 'edit')
   let info = { pages: v.viewer?.pages || 0, fields: [] }
   try { info = await cp.pdfInfo(o.docId) } catch {}
-  const others = state.files.filter((f) => f.docId !== o.docId && f.upload?.ext === 'pdf' && f.upload?.ready)
+  const others = o.local ? await v.near() : state.files.filter((f) => f.docId !== o.docId && f.upload?.ext === 'pdf' && f.upload?.ready)
   openMenu(anchor, [
     { label: 'Pages…', hint: editable ? 'Put in order, turn, take out or split' : 'Your copy: put in order, turn, take out or split', onSelect: () => pagesDialog(v, info.pages) },
     info.fields.length ? { label: 'Fill in the form…', hint: `${info.fields.length} field${info.fields.length === 1 ? '' : 's'}`, onSelect: () => fillDialog(v, info.fields) } : null,
     { label: 'Sign…', hint: 'Draw your signature and put it on a page', onSelect: () => signFlow(v) },
     { label: 'Put together with other PDFs…', disabled: !others.length, hint: others.length ? null : 'There are no other PDFs here', onSelect: () => mergeDialog(v, others) },
-    { sep: true },
+    ...(o.local ? [] : [{ sep: true },
     { label: 'Save highlights in a PDF…', hint: 'Shown by other PDF readers', onSelect: () => exportHighlights(v, 'pdf') },
     { label: 'Save highlights as Markdown…', onSelect: () => exportHighlights(v, 'md') },
-    { label: 'Save highlights as Web Annotations…', hint: 'W3C JSON-LD, for annotation tools', onSelect: () => exportHighlights(v, 'json') }
+    { label: 'Save highlights as Web Annotations…', hint: 'W3C JSON-LD, for annotation tools', onSelect: () => exportHighlights(v, 'json') }])
   ].filter(Boolean), { label: 'PDF tools' })
 }
 
@@ -97,10 +100,11 @@ async function pagesDialog (v, count) {
       if (arranged) await cp.pdfArrange(o.docId, kept.map(({ page, rotate }) => ({ page, rotate })))
       const made = await cp.pdfSplit(o.docId, cuts)
       toast(`Made ${made.length} files next to this one`)
+      if (arranged) v.after?.()
     } catch (err) { toast(cleanError(err)) }
     return
   }
-  run(() => cp.pdfArrange(o.docId, kept.map(({ page, rotate }) => ({ page, rotate }))), 'Pages')
+  run(() => cp.pdfArrange(o.docId, kept.map(({ page, rotate }) => ({ page, rotate }))), 'Pages', v)
 }
 
 // ---- forms -------------------------------------------------------------------------
@@ -125,7 +129,7 @@ async function fillDialog (v, fields) {
   const { __flatten: flatten, ...data } = res.data
   const values = {}
   for (const f of fields) if (!f.readOnly) values[f.name] = f.kind === 'check' ? Boolean(data[f.name]) : data[f.name] ?? ''
-  run(() => cp.pdfFill(v.o.docId, values, flatten), 'Form')
+  run(() => cp.pdfFill(v.o.docId, values, flatten), 'Form', v)
 }
 
 // ---- signatures --------------------------------------------------------------------
@@ -173,7 +177,7 @@ async function signFlow (v) {
     e.preventDefault()
     e.stopPropagation()
     stop()
-    run(() => cp.pdfSign(v.o.docId, { page: pt.page, x: pt.x, y: pt.y, width, png }), 'Signature')
+    run(() => cp.pdfSign(v.o.docId, { page: pt.page, x: pt.x, y: pt.y, width, png }), 'Signature', v)
   }
   scroller.addEventListener('mousemove', move)
   scroller.addEventListener('click', place, true)
@@ -202,7 +206,7 @@ function trimmed (canvas) {
 async function mergeDialog (v, others) {
   const order = []
   const list = el('ol', { class: 'pdf-merge-list' })
-  const me = fileOf(v.o)
+  const me = v.o.local ? { title: v.o.name } : fileOf(v.o)
   const draw = () => list.replaceChildren(
     el('li', {}, el('strong', {}, me?.title || 'This PDF'), ' (first)'),
     ...order.map((id, i) => el('li', {}, others.find((f) => f.docId === id)?.title || 'PDF', ' ',
@@ -221,7 +225,7 @@ async function mergeDialog (v, others) {
   try {
     const id = await cp.pdfMerge([v.o.docId, ...order])
     toast('Made a new PDF')
-    openFile(id)
+    if (v.o.local) v.made(id); else openFile(id)
   } catch (err) { toast(cleanError(err)) }
 }
 

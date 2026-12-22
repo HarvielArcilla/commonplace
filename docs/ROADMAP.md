@@ -183,7 +183,14 @@ whatever this app doesn't show.
 - Plain files keep their encoding, line ends and style: in a .csv or .tsv
   only the values that changed are written, and in Markdown only the
   blocks.
-- Next: notes on PDFs, photos, OpenDocument.
+- PDFs: highlights and notes are written into the file, and pages, forms
+  and a signature change it where it is (never one with a digital
+  signature, which that would break). Photos (.jpg, .png, .webp) are
+  saved over when you say so, keeping what the camera wrote in them.
+- What a file was before a sitting's edits is always among its earlier
+  versions (20 for a file, 3 for one over 5 MB, none over 100 MB).
+- Next: OpenDocument (.odt, .ods, .odp), calendars and contacts (.ics,
+  .vcf). The old .doc, .xls and .ppt can be read, not written.
 - Tables and charts on slides are shown and kept, not edited yet.
 - Word's comments and tracked changes stay in the file but aren't shown
   in the margin yet.

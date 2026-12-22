@@ -9,6 +9,7 @@ import { importVsdx } from '@commonplace/whiteboard/visio'
 import { addDiagram } from '@commonplace/whiteboard/model'
 import { parseFrontMatter, setProp } from '@commonplace/docs/wiki'
 import * as pdfTools from './pdf-tools.js'
+import { jpegLike } from './jpeg.js'
 import fsSync from 'node:fs'
 import { app, BrowserWindow, ipcMain, clipboard, shell, dialog, Notification, nativeImage, Menu, screen, nativeTheme, Tray, safeStorage, desktopCapturer, protocol } from 'electron'
 import { randomBytes } from 'node:crypto'
@@ -938,12 +939,17 @@ function registerIpc () {
   // Working on PDFs (pdf-tools.js). Changes become a new version of the
   // file (the old ones stay in its versions), or, for someone who can't
   // edit it, a copy in their My Drive. Splitting and merging make new files.
+  // (A file on this computer is "local:<folder>:<path>": changed where it
+  // is, with what it was before kept in its earlier versions.)
+  const onDisk = (target) => { const m = /^local:([0-9a-f]+):([\s\S]+)$/.exec(String(target)); return m && { rootId: m[1], rel: m[2], dir: path.posix.dirname(m[2]).replace(/^\.$/, '') } }
   const pdfBytes = (docId) => {
+    const at = onDisk(docId)
+    if (at) return localFolders.read(at.rootId, at.rel, 512 * 1024 * 1024).bytes
     const bytes = drive.uploads.read(String(docId), 512 * 1024 * 1024)
     if (!bytes) throw new Error('This PDF isn’t all on this computer yet.')
     return bytes
   }
-  const pdfName = (docId) => drive.describe(String(docId))?.upload?.name || `${drive.describe(String(docId))?.title || 'Document'}.pdf`
+  const pdfName = (docId) => onDisk(docId) ? path.posix.basename(onDisk(docId).rel) : drive.describe(String(docId))?.upload?.name || `${drive.describe(String(docId))?.title || 'Document'}.pdf`
   const viaFile = async (name, bytes, fn) => {
     const dir = await fs.mkdtemp(path.join(app.getPath('temp'), 'commonplace-pdf-'))
     try {
@@ -953,6 +959,12 @@ function registerIpc () {
     } finally { fs.rm(dir, { recursive: true, force: true }).catch(() => {}) }
   }
   const pdfResult = async (docId, bytes, { copyName } = {}) => {
+    const at = onDisk(docId)
+    if (at) {
+      if (pdfTools.isSigned(pdfBytes(docId))) throw new Error('This PDF has a digital signature, which any change would break. Make a copy in My Drive to change that instead.')
+      localFolders.write(at.rootId, at.rel, bytes)
+      return { docId, local: true }
+    }
     const d = drive.describe(String(docId))
     if (d && ['owner', 'manager', 'editor'].includes(d.role)) {
       await viaFile(pdfName(docId), bytes, (file) => drive.uploadVersion(String(docId), file))
@@ -976,10 +988,12 @@ function registerIpc () {
     const parts = await pdfTools.splitPages(pdfBytes(docId), ranges)
     const base = pdfName(docId).replace(/\.pdf$/i, '')
     const folderId = drive.describe(String(docId))?.folderId || null
+    const at = onDisk(docId)
     const made = []
     for (let i = 0; i < parts.length; i++) {
       const [from, to] = ranges[i]
-      made.push(await viaFile(`${base} (${from === to ? `page ${from}` : `pages ${from}–${to}`}).pdf`, parts[i], (file) => drive.upload(file, { folderId })))
+      const name = `${base} (${from === to ? `page ${from}` : `pages ${from}–${to}`}).pdf`
+      made.push(at ? localFolders.newFile(at.rootId, at.dir, name, parts[i]) : await viaFile(name, parts[i], (file) => drive.upload(file, { folderId })))
     }
     return made
   })
@@ -988,14 +1002,27 @@ function registerIpc () {
     const bytes = await pdfTools.mergePdfs(ids.map(pdfBytes))
     const names = ids.map((id) => pdfName(id).replace(/\.pdf$/i, ''))
     const name = `${names.length > 2 ? `${names[0]} and ${names.length - 1} more` : names.join(' + ')}.pdf`
+    const at = onDisk(ids[0])
+    if (at) return localFolders.newFile(at.rootId, at.dir, name, bytes)
     return viaFile(name, bytes, (file) => drive.upload(file, { folderId: drive.describe(ids[0])?.folderId || null }))
   })
+  // Highlights in the PDF itself (one on this computer keeps its own).
+  ipcMain.handle('pdf:highlights', (_e, docId) => pdfTools.readHighlights(pdfBytes(docId)))
+  ipcMain.handle('pdf:highlight', async (_e, docId, h) => pdfResult(docId, await pdfTools.addHighlights(pdfBytes(docId), [{ ...h, author: drive.me().name, at: Date.now() }])))
+  ipcMain.handle('pdf:change-highlight', async (_e, docId, which, patch) => pdfResult(docId, await pdfTools.changeHighlight(pdfBytes(docId), which, patch)))
   // commonPhotos: an edited picture, as a new file beside the photo or a
   // copy on disk (the photo itself never changes).
   ipcMain.handle('photos:save', async (_e, docId, name, bytes, where) => {
     const buf = Buffer.from(bytes)
     if (!buf.length || buf.length > 512 * 1024 * 1024) throw new Error('That picture couldn’t be made.')
     const clean = String(name || 'Photo.jpg').replace(/[/\\:*?"<>|]+/g, '-').slice(0, 200)
+    const at = onDisk(docId)
+    if (at && where !== 'disk') {
+      const out = jpegLike(localFolders.read(at.rootId, at.rel, 512 * 1024 * 1024).bytes, buf)
+      if (where !== 'file') return localFolders.newFile(at.rootId, at.dir, clean, out)
+      localFolders.write(at.rootId, at.rel, out)
+      return at.rel
+    }
     if (where === 'disk') {
       const ext = path.extname(clean).slice(1) || 'jpg'
       const { canceled, filePath } = await dialog.showSaveDialog(win, { title: 'Save a copy', defaultPath: clean, filters: [{ name: 'Picture', extensions: [ext] }] })

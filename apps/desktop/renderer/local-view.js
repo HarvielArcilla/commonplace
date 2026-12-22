@@ -7,7 +7,10 @@
 import { $, el, svg, ago, toast, openMenu, dialog, promptText, confirmAction, cleanError } from './ui.js'
 import { icons, kindIcon } from './icons.js'
 import { state, cp, formatBytes } from './state.js'
+import * as Y from 'yjs'
 import { mountPdf } from './pdf-view.js'
+import { mountLocalPdf } from './local-pdf.js'
+import { mountPhoto } from './photo-view.js'
 import { mountBook } from './books/book-view.js'
 import { createReader } from './mail-reader.js'
 import { pageFrame } from './page-frame.js'
@@ -302,7 +305,9 @@ async function drawFile (list, rootId, rel) {
   const stage = el('div', { class: 'file-stage local-file' })
   list.replaceChildren(bar, stage)
   const v = info.viewer
-  if (v === 'image') stage.append(el('div', { class: 'file-stage-media' }, el('img', { src: info.src, alt: info.name })))
+  const target = `local:${rootId}:${rel}`
+  if (v === 'image' && PHOTOS.has(info.ext)) localPhoto({ bar, stage, info, target, rootId, rel })
+  else if (v === 'image') stage.append(el('div', { class: 'file-stage-media' }, el('img', { src: info.src, alt: info.name })))
   else if (v === 'video') {
     const video = el('video', { src: info.src, controls: true, preload: 'metadata' })
     addSubtitles(video, { rootId, rel })
@@ -311,10 +316,14 @@ async function drawFile (list, rootId, rel) {
   else if (v === 'audio') stage.append(el('div', { class: 'file-stage-media audio' }, el('p', { class: 'file-audio-name' }, info.name), el('audio', { src: info.src, controls: true, preload: 'metadata' })))
   else if (v === 'page') stage.append(el('div', { class: 'file-stage-page' }, pageFrame(info.id, info.name).frame))
   else if (v === 'pdf') {
-    const holder = el('div', { class: 'file-stage-pdf' })
-    stage.append(holder)
-    const viewer = mountPdf({ parent: holder, src: info.src, onError: () => holder.replaceChildren(el('p', { class: 'file-note' }, 'This PDF couldn’t be shown. Open it in another app.')) })
-    shown = { destroy: () => viewer.destroy?.() }
+    // (An Illustrator file shows by the PDF in it; changing that would lose the rest.)
+    if (info.ext === 'pdf') shown = mountLocalPdf({ bar: actions, stage, info, target, near: () => pdfsNear(rootId, rel), made: (at) => goLocal(rootId, parentOf(at), at) })
+    else {
+      const holder = el('div', { class: 'file-stage-pdf' })
+      stage.append(holder)
+      const viewer = mountPdf({ parent: holder, src: info.src, onError: () => holder.replaceChildren(el('p', { class: 'file-note' }, 'This PDF couldn’t be shown. Open it in another app.')) })
+      shown = { destroy: () => viewer.destroy?.() }
+    }
   } else if (v === 'book') {
     const holder = el('div', { class: 'file-stage-book' })
     stage.append(holder)
@@ -334,4 +343,32 @@ async function drawFile (list, rootId, rel) {
       el('h2', {}, info.risky ? 'This file can run programs' : 'This kind of file opens in its own app'),
       el('p', {}, info.risky ? 'commonplace never opens these. Open it from its folder only if you trust where it came from.' : 'Open it in the app your computer uses for it, or make a copy in My Drive to share it.')))
   }
+}
+
+const PHOTOS = new Set(['jpg', 'jpeg', 'png', 'webp', 'avif', 'bmp'])
+const WRITES = new Set(['jpg', 'jpeg', 'png', 'webp'])
+
+// A picture, with commonPhotos beside it when it's asked for. The edits are
+// only here until they're saved, into the picture or as another.
+function localPhoto ({ bar, stage, info, target, rootId, rel }) {
+  const holder = el('div', { class: 'file-stage-photo' })
+  stage.append(holder)
+  const still = () => holder.replaceChildren(el('div', { class: 'file-stage-media' }, el('img', { src: info.src, alt: info.name })))
+  const photo = mountPhoto({
+    parent: holder,
+    src: info.src,
+    o: { docId: target, ydoc: new Y.Doc() },
+    name: info.name,
+    writable: () => true,
+    local: { inPlace: WRITES.has(info.ext), saved: (where, at) => { delete $('#file-list').dataset.localFile; goLocal(rootId, parentOf(rel), where === 'file' ? rel : at) } },
+    onError: still
+  })
+  const edit = el('button', { type: 'button', class: 'btn btn-primary', 'aria-pressed': 'false', onclick: () => edit.setAttribute('aria-pressed', String(Boolean(photo.toggleEditor()))) }, 'Edit')
+  bar.querySelector('.local-actions').prepend(edit)
+  shown = { destroy: () => photo.destroy() }
+}
+
+async function pdfsNear (rootId, rel) {
+  const { entries } = await cp.localList(rootId, parentOf(rel)).catch(() => ({ entries: [] }))
+  return entries.filter((e) => e.ext === 'pdf' && e.rel !== rel).map((e) => ({ docId: `local:${rootId}:${e.rel}`, title: e.name }))
 }

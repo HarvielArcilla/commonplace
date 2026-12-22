@@ -7,7 +7,7 @@
 //   - Deleting goes to the system's Trash (the desktop app passes that in).
 //   - Each save made here keeps the version before it (local history), so
 //     an edit, yours or an AI's, can be taken back. Kept in commonplace's
-//     own folder, a few per file, small files only.
+//     own folder: 20 for a file, 3 for a big one.
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -16,7 +16,10 @@ import { fileKind } from './files.js'
 
 export const MAX_LIST = 5000 // entries shown from one folder
 export const HISTORY_KEEP = 20 // earlier versions kept per file
-export const HISTORY_MAX_BYTES = 5 * 1024 * 1024 // files bigger than this have no history
+const SMALL = 5 * 1024 * 1024
+const KEEP_BIG = 3 // of a file bigger than that
+export const HISTORY_MAX_BYTES = 100 * 1024 * 1024 // files bigger than this have no history
+const SITTING_MS = 10 * 60 * 1000 // saves as you type keep one version in this long
 const HIDDEN = /^(\..*|desktop\.ini|thumbs\.db|icon\r|\$recycle\.bin|system volume information|node_modules|__pycache__)$/i
 
 const idOf = (p) => crypto.createHash('sha256').update(path.resolve(p)).digest('hex').slice(0, 16)
@@ -33,6 +36,7 @@ export class LocalFolders {
     this.historyDir = path.join(dataDir, 'local-history')
     this.trashItem = trash
     this.seq = 0
+    this.autosaved = new Map() // path -> when it was last saved as someone typed
     try { this.state = JSON.parse(fs.readFileSync(this.file, 'utf8')) } catch { this.state = { roots: [] } }
   }
 
@@ -111,7 +115,9 @@ export class LocalFolders {
 
   // Saves bytes over the file, keeping the version before in history. With
   // expectMtime, refuses if the file changed since (someone else saved).
-  write (id, rel, bytes, { expectMtime = null } = {}) {
+  // autosave: one of many as someone types, so what it was before they
+  // began isn't pushed out by every pause.
+  write (id, rel, bytes, { expectMtime = null, autosave = false } = {}) {
     const { abs } = this.resolve(id, rel)
     let before = null
     try { before = fs.statSync(abs) } catch {}
@@ -120,13 +126,16 @@ export class LocalFolders {
       err.code = 'CHANGED'
       throw err
     }
-    if (before?.isFile() && before.size <= HISTORY_MAX_BYTES) this._keep(abs, fs.readFileSync(abs))
+    const again = autosave && before && this.autosaved.get(abs) === before.mtimeMs && Date.now() - (this.history(id, rel)[0]?.at || 0) < SITTING_MS
+    if (before?.isFile() && before.size <= HISTORY_MAX_BYTES && !again) this._keep(abs, fs.readFileSync(abs))
     // Written beside it, then moved over it: never half a file.
     const tmp = path.join(path.dirname(abs), `.${path.basename(abs)}.commonplace-${process.pid}.tmp`)
     fs.writeFileSync(tmp, bytes)
     if (before) { try { fs.chmodSync(tmp, before.mode) } catch {} }
     fs.renameSync(tmp, abs)
-    return { mtime: fs.statSync(abs).mtimeMs }
+    const mtime = fs.statSync(abs).mtimeMs
+    if (autosave) this.autosaved.set(abs, mtime)
+    return { mtime }
   }
 
   // ---- changing what's in a folder ---------------------------------------------------
@@ -188,7 +197,7 @@ export class LocalFolders {
     if (list.length && fs.readFileSync(path.join(dir, list[list.length - 1])).equals(bytes)) return
     // (Named by when, then a count, so two in the same moment both stay.)
     fs.writeFileSync(path.join(dir, `${String(Date.now()).padStart(15, '0')}-${String(++this.seq % 10000).padStart(4, '0')}.v`), bytes)
-    for (const old of list.slice(0, Math.max(0, list.length + 1 - HISTORY_KEEP))) fs.rmSync(path.join(dir, old), { force: true })
+    for (const old of list.slice(0, Math.max(0, list.length + 1 - (bytes.length > SMALL ? KEEP_BIG : HISTORY_KEEP)))) fs.rmSync(path.join(dir, old), { force: true })
   }
 
   // Keeps bytes as an earlier version of a file (what it said before

@@ -16,10 +16,11 @@ const GAP = 24
 
 // onState({ page, pages, zoom }) as you scroll and zoom; onMarkClick(id)
 // when a highlight is clicked.
-export function mountPdf ({ parent, src, onState = () => {}, onError = () => {}, onMarkClick = () => {} }) {
+// at: where another view of it was (place()), to open at the same spot.
+export function mountPdf ({ parent, src, at = null, onState = () => {}, onError = () => {}, onMarkClick = () => {}, onReady = () => {} }) {
   // Pages open at their own size (as a document's do), smaller if the
   // window is narrow; "fit" makes them as wide as the window.
-  const v = { zoom: null, fit: 'page', pages: [], doc: null, gone: false, marks: [], onMarkClick }
+  const v = { zoom: at?.fit === false ? at.zoom : null, fit: at ? at.fit : 'page', pages: [], doc: null, gone: false, marks: [], onMarkClick }
   v.scroller = el('div', { class: 'pdf-pages' })
   parent.replaceChildren(v.scroller)
 
@@ -65,10 +66,12 @@ export function mountPdf ({ parent, src, onState = () => {}, onError = () => {},
       p.box.pdfPage = p
       v.pages.push(p)
       v.scroller.append(p.box)
-      if (i === 1) layout(v, null)
+      if (i === 1) layout(v, v.fit ? null : v.zoom)
       else size(v, p)
       io.observe(p.box)
     }
+    if (at) v.scroller.scrollTop = at.top
+    onReady()
     report()
   }).catch((err) => { if (!v.gone) onError(err) })
 
@@ -90,10 +93,12 @@ export function mountPdf ({ parent, src, onState = () => {}, onError = () => {},
     zoomIn () { v.fit = false; layout(v, Math.min(4, (v.zoom || 1) * 1.2)) },
     zoomOut () { v.fit = false; layout(v, Math.max(0.25, (v.zoom || 1) / 1.2)) },
     fitWidth () { v.fit = v.fit === 'width' ? 'page' : 'width'; layout(v, null) },
+    place: () => ({ fit: v.fit, zoom: v.zoom, top: v.scroller.scrollTop }),
     goTo (n) { v.pages[n - 1]?.box.scrollIntoView({ block: 'start' }) },
     // The selected text, as a place: { page, start, end, text } or null.
     selection: () => selectionPlace(v),
-    // Highlights to show: [{ id, page, start, end, color, mine?, active? }].
+    // Highlights to show: [{ id, page, start, end (or rects, in PDF points),
+    // color, mine?, active?, inFile? (drawn by the PDF itself) }].
     setMarks (marks) {
       v.marks = marks
       for (const p of v.pages) paint(v, p)
@@ -269,9 +274,11 @@ function paint (v, p) {
   for (const m of v.marks) {
     if (m.page !== p.n) continue
     const flash = p.flash && p.flash.start === m.start && p.flash.end === m.end
-    for (const [x, y, w, h] of rangeRects(v, p, m)) {
+    // (Some know their place in the PDF's own points.)
+    const boxes = m.rects ? m.rects.map((r) => { const vp = p.base.clone({ scale: v.zoom }); const [[a, b], [c, d]] = [vp.convertToViewportPoint(r[0], r[1]), vp.convertToViewportPoint(r[2], r[3])]; return [Math.min(a, c), Math.min(b, d), Math.abs(c - a), Math.abs(d - b)] }) : rangeRects(v, p, m)
+    for (const [x, y, w, h] of boxes) {
       divs.push(el('div', {
-        class: `pdf-mark${m.mine ? ' pdf-mark-mine' : ''}${m.active || flash ? ' pdf-mark-active' : ''}`,
+        class: `pdf-mark${m.mine ? ' pdf-mark-mine' : ''}${m.inFile ? ' pdf-mark-file' : ''}${m.active || flash ? ' pdf-mark-active' : ''}`,
         style: `left:${x - 1}px;top:${y}px;width:${w + 2}px;height:${h}px;--mark:${COLORS[m.color] || COLORS.yellow}`,
         'data-id': m.id
       }))

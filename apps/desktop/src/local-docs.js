@@ -297,7 +297,7 @@ export class LocalDocs {
         // (Nothing in it the file would say differently.)
         if (out.equals(d.disk)) { Object.assign(d, { synced: now, saved: edits }); return }
         try {
-          const { mtime } = this.folders.write(d.rootId, d.rel, out, { expectMtime: d.mtime })
+          const { mtime } = this.folders.write(d.rootId, d.rel, out, { expectMtime: d.mtime, autosave: true })
           Object.assign(d, { mtime, size: out.length, disk: out, synced: now, saved: edits })
           this.send('local:saved', docId, mtime)
           return
@@ -334,7 +334,7 @@ export class LocalDocs {
       // The file's own text, with what changed changed, in its own encoding.
       const out = d.app.disk.mend ? d.app.disk.mend(d.disk, d.text, text, d.delimiter) : text
       const bytes = encodeFile(out, d.like)
-      const { mtime } = this.folders.write(d.rootId, d.rel, bytes, { expectMtime: d.mtime })
+      const { mtime } = this.folders.write(d.rootId, d.rel, bytes, { expectMtime: d.mtime, autosave: true })
       Object.assign(d, { text, disk: out, like: decodeFile(bytes).like, mtime, size: bytes.length, base: Y.encodeStateAsUpdate(d.ydoc) })
       this.send('local:saved', docId, mtime)
     } catch (err) {

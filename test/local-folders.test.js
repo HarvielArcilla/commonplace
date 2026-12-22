@@ -77,3 +77,20 @@ test('new folder and file, rename, and the Trash', async () => {
   assert.equal(trashed.length, 1)
   await assert.rejects(lf.trash(root.id, ''), /sidebar/)
 })
+
+test('saves as someone types keep what the file was before they began', () => {
+  const root = lfRoot()
+  const { lf, id } = root
+  const said = () => lf.history(id, 'a.txt').map((v) => lf.historyBytes(id, 'a.txt', v.id).toString())
+  for (let i = 0; i < 50; i++) lf.write(id, 'a.txt', `draft ${i}`, { autosave: true })
+  assert.deepEqual(said(), ['before'])
+  lf.keepVersion(id, 'a.txt', Buffer.from('draft 49')) // (changed by something else)
+  assert.deepEqual(said(), ['draft 49', 'before'])
+})
+
+function lfRoot () {
+  const [dir, data] = ['cp-a-', 'cp-b-'].map((n) => fs.mkdtempSync(path.join(os.tmpdir(), n)))
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'before')
+  const lf = new LocalFolders({ dataDir: data })
+  return { lf, id: lf.add(dir).id }
+}

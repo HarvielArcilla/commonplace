@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import zlib from 'node:zlib'
 import { PDFDocument, PDFArray, PDFName, StandardFonts, degrees } from 'pdf-lib'
-import { arrangePages, splitPages, mergePdfs, formFields, fillForm, placeSignature, addHighlights, readHighlights, pageCount } from '../apps/desktop/src/pdf-tools.js'
+import { arrangePages, splitPages, mergePdfs, formFields, fillForm, placeSignature, addHighlights, readHighlights, changeHighlight, pageCount } from '../apps/desktop/src/pdf-tools.js'
 
 // A PDF whose pages say their number, at their own sizes.
 async function pdf (pages, { form = false } = {}) {
@@ -119,5 +119,10 @@ test('highlights written in, as other readers see them', async () => {
   assert.deepEqual(h.rects, [[50, 500, 140, 524], [50, 470, 90, 494]])
   assert.equal(h.text, 'Check this')
   assert.equal(h.author, 'Maya')
-  assert.deepEqual(h.color.map((c) => Math.round(c * 100)), [56, 86, 48])
+  assert.equal(h.color, 'green')
+  // Reworded, then taken out: the others stay.
+  const changed = await changeHighlight(out, h, { text: 'Checked', color: 'pink' })
+  const again = (await readHighlights(changed)).find((x) => x.page === 2)
+  assert.deepEqual([again.text, again.color, again.rects], ['Checked', 'pink', h.rects])
+  assert.equal((await readHighlights(await changeHighlight(changed, h, null))).length, 1)
 })
