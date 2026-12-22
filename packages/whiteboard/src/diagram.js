@@ -1,7 +1,7 @@
 // Diagrams on a commonBoard: shapes from libraries (flowcharts, org charts,
 // network and cloud), connectors that stay attached to what they join, a
 // tidy layered layout, and the diagram formats people already have:
-// draw.io files (in and out) and Mermaid flowcharts (in). No DOM code.
+// Mermaid flowcharts. (draw.io's are drawio.js.) No DOM code.
 //
 // A connector is a shape too (type 'connector'):
 //   from, to:  the ids of the shapes it joins, or null for a free end
@@ -263,97 +263,4 @@ export function parseMermaid (text) {
   }
   if (!nodes.size) throw new Error('That flowchart has nothing in it.')
   return { direction, nodes: [...nodes.values()], edges }
-}
-
-// ---- draw.io ------------------------------------------------------------------------
-
-const DRAWIO_SHAPES = [
-  [/shape=(rhombus)|rhombus/, 'diamond'],
-  [/ellipse|shape=doubleEllipse/, 'ellipse'],
-  [/shape=parallelogram/, 'parallelogram'],
-  [/shape=hexagon/, 'hexagon'],
-  [/shape=cylinder|shape=datastore/, 'cylinder'],
-  [/shape=document/, 'document'],
-  [/shape=cloud/, 'cloud'],
-  [/rounded=1.*arcSize=50|shape=terminator/, 'terminal'],
-  [/^text;|shape=text/, 'text'],
-  [/shape=note|sticky/, 'sticky']
-]
-const styleOf = (style) => Object.fromEntries(String(style || '').split(';').filter(Boolean).map((kv) => { const i = kv.indexOf('='); return i < 0 ? [kv, true] : [kv.slice(0, i), kv.slice(i + 1)] }))
-const unhtml = (s) => String(s || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(div|p)>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\n{2,}/g, '\n').trim()
-const attrsOf = (tag) => {
-  const out = {}
-  for (const m of tag.matchAll(/([\w:-]+)="([^"]*)"/g)) out[m[1]] = m[2].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#10;/g, '\n').replace(/&#xa;/gi, '\n').replace(/&amp;/g, '&')
-  return out
-}
-
-// A draw.io file's first page as { nodes: [{ id, label, type, x, y, w, h,
-// color }], edges: [{ from, to, label, head, route }] }. Compressed pages
-// are opened with inflate(base64) -> the page's XML (given by the caller,
-// which has zlib or the browser's DecompressionStream).
-export async function parseDrawio (xml, { inflate = null } = {}) {
-  let model = String(xml || '')
-  if (!/<mxGraphModel/.test(model)) {
-    const page = /<diagram[^>]*>([\s\S]*?)<\/diagram>/.exec(model)?.[1]?.trim()
-    if (!page) throw new Error('That isn’t a draw.io diagram.')
-    if (!inflate) throw new Error('This draw.io file is compressed.')
-    model = decodeURIComponent(await inflate(page))
-  }
-  const nodes = []
-  const edges = []
-  for (const m of model.matchAll(/<mxCell\b([^>]*?)(\/>|>([\s\S]*?)<\/mxCell>)/g)) {
-    const a = attrsOf(m[1])
-    const geo = m[3] ? attrsOf(/<mxGeometry\b([^>]*)/.exec(m[3])?.[1] || '') : {}
-    const st = styleOf(a.style)
-    if (a.vertex === '1') {
-      const type = DRAWIO_SHAPES.find(([re]) => re.test(a.style || ''))?.[1] || (st.rounded === '1' || st.rounded === true ? 'rect' : 'rect')
-      nodes.push({ id: a.id, label: unhtml(a.value), type, x: Number(geo.x) || 0, y: Number(geo.y) || 0, w: Number(geo.width) || 120, h: Number(geo.height) || 60, color: /^#[0-9a-f]{6}$/i.test(st.fillColor || '') ? st.fillColor : null })
-    } else if (a.edge === '1') {
-      edges.push({ from: a.source || null, to: a.target || null, label: unhtml(a.value), head: st.endArrow === 'none' ? 'none' : 'arrow', tail: st.startArrow && st.startArrow !== 'none' ? 'arrow' : 'none', route: /orthogonalEdgeStyle|elbowEdgeStyle/.test(a.style || '') ? 'elbow' : 'straight' })
-    }
-  }
-  // (Labels on edges are sometimes separate cells with the edge as parent.)
-  return { nodes, edges: edges.filter((e) => e.from || e.to) }
-}
-
-const xmlEscape = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/\n/g, '&#10;')
-// (draw.io's labels are HTML: words are escaped for HTML, then for XML.)
-const label = (text) => xmlEscape(String(text ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>'))
-const TO_DRAWIO = {
-  rect: 'rounded=1;whiteSpace=wrap;html=1;',
-  sticky: 'shape=note;whiteSpace=wrap;html=1;size=14;',
-  ellipse: 'ellipse;whiteSpace=wrap;html=1;',
-  text: 'text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;',
-  diamond: 'rhombus;whiteSpace=wrap;html=1;',
-  parallelogram: 'shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;',
-  terminal: 'rounded=1;whiteSpace=wrap;html=1;arcSize=50;',
-  document: 'shape=document;whiteSpace=wrap;html=1;boundedLbl=1;',
-  cylinder: 'shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;',
-  hexagon: 'shape=hexagon;perimeter=hexagonPerimeter2;whiteSpace=wrap;html=1;',
-  cloud: 'ellipse;shape=cloud;whiteSpace=wrap;html=1;',
-  card: 'rounded=1;whiteSpace=wrap;html=1;',
-  icon: 'rounded=1;whiteSpace=wrap;html=1;dashed=1;'
-}
-
-// A board's boxes and connectors as a draw.io file (uncompressed, so it
-// stays readable). Drawings and free lines don't go.
-export function toDrawio (shapes, { title = 'Board' } = {}) {
-  const cells = ['<mxCell id="0"/>', '<mxCell id="1" parent="0"/>']
-  const boxes = new Set()
-  for (const s of shapes) {
-    const style = TO_DRAWIO[s.type]
-    if (!style) continue
-    boxes.add(s.id)
-    const fill = /^#[0-9a-f]{6}$/i.test(s.color || '') && s.type !== 'text' ? `fillColor=${s.color};` : ''
-    cells.push(`<mxCell id="${xmlEscape(s.id)}" value="${label(s.text)}" style="${style}${fill}" vertex="1" parent="1"><mxGeometry x="${Math.round(s.x)}" y="${Math.round(s.y)}" width="${Math.round(s.w)}" height="${Math.round(s.h)}" as="geometry"/></mxCell>`)
-  }
-  for (const s of shapes) {
-    if (s.type !== 'connector' && s.type !== 'arrow' && s.type !== 'line') continue
-    const style = `${s.route === 'elbow' ? 'edgeStyle=orthogonalEdgeStyle;' : ''}html=1;endArrow=${s.type === 'line' || s.head === 'none' ? 'none' : 'classic'};${s.tail === 'arrow' ? 'startArrow=classic;' : ''}`
-    const src = s.from && boxes.has(s.from) ? ` source="${xmlEscape(s.from)}"` : ''
-    const tgt = s.to && boxes.has(s.to) ? ` target="${xmlEscape(s.to)}"` : ''
-    const free = `${src ? '' : `<mxPoint x="${Math.round(s.x)}" y="${Math.round(s.y)}" as="sourcePoint"/>`}${tgt ? '' : `<mxPoint x="${Math.round(s.x + s.w)}" y="${Math.round(s.y + s.h)}" as="targetPoint"/>`}`
-    cells.push(`<mxCell id="${xmlEscape(s.id)}" value="${label(s.text)}" style="${style}" edge="1" parent="1"${src}${tgt}><mxGeometry relative="1" as="geometry">${free}</mxGeometry></mxCell>`)
-  }
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<mxfile host="commonplace"><diagram name="${xmlEscape(title)}" id="page-1"><mxGraphModel grid="1" gridSize="10"><root>${cells.join('')}</root></mxGraphModel></diagram></mxfile>\n`
 }

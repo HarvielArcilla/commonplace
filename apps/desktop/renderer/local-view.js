@@ -83,11 +83,12 @@ const nameOf = (rel) => rel.split('/').pop()
 
 const WORD = new Set(['docx', 'docm', 'dotx', 'dotm', 'odt', 'ott'])
 const SLIDES = new Set(['pptx', 'pptm', 'potx', 'ppsx', 'ppsm', 'odp', 'otp'])
+const LISTS = { ics: 'calendar', ical: 'calendar', ifb: 'calendar', vcf: 'contacts', vcard: 'contacts', excalidraw: 'whiteboard', drawio: 'whiteboard', dio: 'whiteboard' }
 const SHEETS = new Set(['csv', 'tsv', 'xlsx', 'xlsm', 'xltx', 'xltm', 'ods', 'ots'])
 // What icon a file gets: the app it opens in.
 function markFor (e) {
   if (e.dir) return svg(icons.folder)
-  const kind = e.ext === 'md' || e.ext === 'markdown' ? 'markdown' : SHEETS.has(e.ext) ? 'sheet' : WORD.has(e.ext) ? 'paged' : SLIDES.has(e.ext) ? 'slides' : e.kind === 'text' ? 'code' : e.kind === 'mail' ? 'mail' : 'file'
+  const kind = e.ext === 'md' || e.ext === 'markdown' ? 'markdown' : SHEETS.has(e.ext) ? 'sheet' : WORD.has(e.ext) ? 'paged' : SLIDES.has(e.ext) ? 'slides' : LISTS[e.ext] ? LISTS[e.ext] : e.kind === 'text' ? 'code' : e.kind === 'mail' ? 'mail' : 'file'
   const s = svg(kindIcon(kind))
   s.classList.add(`kind-${kind}`)
   return s

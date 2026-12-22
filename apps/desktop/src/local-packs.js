@@ -1,5 +1,6 @@
 // Files that are more than text (Word, Excel, PowerPoint and OpenDocument),
-// edited where they are:
+// or a list of things as text (calendars, contacts, diagrams), edited where
+// they are:
 // how to open one as a document, how to save the document's changes back
 // into the same file, leaving the rest of it as it was, and how to take in
 // a change made to the file by something else. Documents go in and out as
@@ -19,7 +20,9 @@ import { Worker } from 'node:worker_threads'
 const PACKS = new Map([
   ['docx', 'paged', 'docx docm dotx dotm'], ['odt', 'paged', 'odt ott'],
   ['pptx', 'slides', 'pptx pptm potx ppsx ppsm'], ['odp', 'slides', 'odp otp'],
-  ['xlsx', 'sheet', 'xlsx xlsm xltx xltm'], ['ods', 'sheet', 'ods ots']
+  ['xlsx', 'sheet', 'xlsx xlsm xltx xltm'], ['ods', 'sheet', 'ods ots'],
+  ['ics', 'calendar', 'ics ical ifb'], ['vcf', 'contacts', 'vcf vcard'],
+  ['excalidraw', 'whiteboard', 'excalidraw'], ['drawio', 'whiteboard', 'drawio dio']
 ].flatMap(([format, kind, endings]) => endings.split(' ').map((ext) => [ext, { format, kind }])))
 export const MAX_PACK_BYTES = 60 * 1024 * 1024
 const TIME_LIMIT = 120000

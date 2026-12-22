@@ -8,6 +8,10 @@ import { openPptx, savePptx, updateFromPptx } from '@commonplace/slides/pptx'
 import { openXlsx, saveXlsx, updateFromXlsx } from '@commonplace/sheets/xlsx'
 import { openOdt, saveOdt, updateFromOdt } from '@commonplace/docs/odt'
 import { openOdp, saveOdp, updateFromOdp } from '@commonplace/slides/odp'
+import { openIcs, saveIcs, updateFromIcs } from '@commonplace/calendar/ics'
+import { openVcf, saveVcf, updateFromVcf } from '@commonplace/contacts/vcard'
+import { openExcalidraw, saveExcalidraw, updateFromExcalidraw } from '@commonplace/whiteboard/excalidraw'
+import { openDrawio, saveDrawio, updateFromDrawio } from '@commonplace/whiteboard/drawio'
 import { openOds, saveOds, updateFromOds } from '@commonplace/sheets/ods'
 
 const FORMATS = {
@@ -16,7 +20,11 @@ const FORMATS = {
   xlsx: { open: openXlsx, save: saveXlsx, update: updateFromXlsx },
   odt: { open: openOdt, save: saveOdt, update: updateFromOdt },
   odp: { open: openOdp, save: saveOdp, update: updateFromOdp },
-  ods: { open: openOds, save: saveOds, update: updateFromOds }
+  ods: { open: openOds, save: saveOds, update: updateFromOds },
+  ics: { open: openIcs, save: saveIcs, update: updateFromIcs },
+  vcf: { open: openVcf, save: saveVcf, update: updateFromVcf },
+  excalidraw: { open: openExcalidraw, save: saveExcalidraw, update: updateFromExcalidraw },
+  drawio: { open: openDrawio, save: saveDrawio, update: updateFromDrawio }
 }
 const docOf = (state) => { const d = new Y.Doc(); if (state) Y.applyUpdate(d, state); return d }
 const buffer = (b) => Buffer.from(b.buffer, b.byteOffset, b.byteLength)

@@ -191,7 +191,10 @@ whatever this app doesn't show.
   versions (20 for a file, 3 for one over 5 MB, none over 100 MB).
 - OpenDocument (.odt, .ods, .odp and their templates). Charts, tracked
   changes, comments and animations stay as they are.
-- Next: calendars and contacts (.ics, .vcf). The old .doc, .xls and .ppt can be read, not written.
+- Calendars and contacts (.ics, .vcf): line by line, so guests, meeting
+  links and photos other apps put there stay. Diagrams (.excalidraw,
+  .drawio): the first page of a .drawio; its others stay in it.
+- The old .doc, .xls and .ppt can be read, not written.
 - Tables and charts on slides are shown and kept, not edited yet.
 - Word's comments and tracked changes stay in the file but aren't shown
   in the margin yet.
@@ -212,9 +215,9 @@ locked in.
 | commonDocs | .doc (its words), .docx (and .dotx, .docm; saved in place), .odt (and .ott; saved in place), .rtf in, .md, PDF |
 | commonSheets | .xls (its values), .xlsx (and .xlsm, .xltx, .xltm; saved in place), .ods (and .ots; saved in place), .csv |
 | commonSlides | .ppt (its words), .pptx (and .pptm, .potx, .ppsx; saved in place), .odp (and .otp; saved in place), PDF |
-| commonCalendar | .ics |
+| commonCalendar | .ics (saved in place) |
 | commonCode | any text file; highlighting by language, see [LANGUAGES.md](LANGUAGES.md); .html shown as the page, sealed off (no internet, nothing outside its folder), its code a click away |
-| commonBoard | .svg, .png; diagrams .drawio (and .drawio.svg / .drawio.png), Mermaid in |
+| commonBoard | .svg, .png; .excalidraw and .drawio (saved in place), .vsdx and Mermaid in |
 | commonWiki | a folder of Markdown pages with `[[links]]` and YAML front matter (the way Obsidian keeps one), databases as .csv |
 | commonBooks | .epub, .mobi, .azw3, .fb2; highlights as W3C Web Annotations or Markdown |
 | PDFs | annotations as standard PDF annotations |

@@ -2,9 +2,9 @@
 // hosts the window. The window never touches the network or the disk; it
 // talks to this process over a narrow IPC surface defined in preload.cjs.
 
-import zlib from 'node:zlib'
-import { parseMermaid, parseDrawio } from '@commonplace/whiteboard/diagram'
-import { importExcalidraw } from '@commonplace/whiteboard/excalidraw'
+import { parseMermaid } from '@commonplace/whiteboard/diagram'
+import { importDrawio, exportDrawio } from '@commonplace/whiteboard/drawio'
+import { importExcalidraw, exportExcalidraw } from '@commonplace/whiteboard/excalidraw'
 import { importVsdx } from '@commonplace/whiteboard/visio'
 import { addDiagram } from '@commonplace/whiteboard/model'
 import { parseFrontMatter, setProp } from '@commonplace/docs/wiki'
@@ -384,11 +384,15 @@ async function importBytes (bytes, name, folderId) {
     })
   }
   // Diagrams: draw.io files and Mermaid flowcharts become boards.
-  if (ext === '.drawio' || ext === '.dio' || ext === '.mmd' || ext === '.mermaid') {
-    const graph = ext === '.mmd' || ext === '.mermaid'
-      ? parseMermaid(bytes.toString('utf8'))
-      : await parseDrawio(bytes.toString('utf8'), { inflate: async (b64) => zlib.inflateRawSync(Buffer.from(b64, 'base64')).toString('utf8') })
+  if (ext === '.mmd' || ext === '.mermaid') {
+    const graph = parseMermaid(bytes.toString('utf8'))
     return made('whiteboard', (ydoc) => { addDiagram(ydoc, graph); return { content: null, warnings: 0 } })
+  }
+  if (ext === '.drawio' || ext === '.dio') {
+    return made('whiteboard', (ydoc) => {
+      const { left } = importDrawio(ydoc, bytes.toString('utf8'))
+      return { content: null, warnings: left, warningText: left ? `${left} picture${left === 1 ? ' that’s' : 's that are'} kept somewhere else didn’t come over.` : '' }
+    })
   }
   if (ext === '.vcf' || ext === '.vcard') {
     return made('contacts', (ydoc) => {
@@ -517,7 +521,8 @@ function registerIpc () {
       return saveAs(dot > 0 ? name.slice(0, dot) : name, dot > 0 ? name.slice(dot + 1) : 'txt', String(payload.text ?? ''), 'File')
     }
     if (format === 'svg') return saveAs(file.title, 'svg', String(payload.svg || ''), 'SVG image')
-    if (format === 'drawio') return saveAs(file.title, 'drawio', String(payload.drawio || ''), 'draw.io diagram')
+    if (format === 'drawio') return saveAs(file.title, 'drawio', exportDrawio(doc.ydoc, { title: file.title }), 'draw.io diagram')
+    if (format === 'excalidraw') return saveAs(file.title, 'excalidraw', exportExcalidraw(doc.ydoc), 'Excalidraw drawing')
     if (format === 'png') return saveAs(file.title, 'png', Buffer.from(String(payload.png || ''), 'base64'), 'PNG image')
     if (format === 'pptx') return saveAs(file.title, 'pptx', await exportPptx(doc.ydoc, { title: file.title }), 'PowerPoint presentation')
     if (format === 'pdf' && file.kind === 'design') return saveAs(file.title, 'pdf', await designPdf(payload.frames), 'PDF')

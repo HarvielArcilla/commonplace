@@ -42,11 +42,11 @@ Work on the same file at the same time, see each other's cursors, leave comments
 
 **commonContacts** is an address book you share like any file. Mail shows who people are and adds a sender in one click, invites can be emailed to someone from it, and task boards can give work to contacts who are on commonplace. Imports and exports `.vcf`, so it moves to and from Apple Contacts, Google Contacts, Outlook and phones.
 
-**commonCalendar** has month and week views, all-day and repeating events, reminders, and dragging events to another day. Everyone sees times in their own time zone. Imports and exports `.ics`, so events move to and from Google Calendar, Apple Calendar and Outlook.
+**commonCalendar** has month and week views, all-day and repeating events, reminders, and dragging events to another day. Everyone sees times in their own time zone. Repeats can be as particular as “the last Friday of every other month”. Imports, exports and edits `.ics` files where they are, so events move to and from Google Calendar, Apple Calendar and Outlook.
 
 ![commonCalendar: a month with a weekly event](docs/images/calendar.png)
 
-**commonBoard** is an open whiteboard for thinking and explaining: sticky notes, shapes, text, arrows and drawing, with everyone's cursor and selection live. Exports `.svg` and `.png`. Visio (`.vsdx`), draw.io, Excalidraw and Mermaid flowcharts come in as boards.
+**commonBoard** is an open whiteboard for thinking and explaining: sticky notes, shapes, text, pictures, arrows and drawing, with everyone's cursor and selection live. Excalidraw and draw.io files are edited where they are; Visio (`.vsdx`) and Mermaid flowcharts come in as boards. Exports `.svg`, `.png`, `.excalidraw` and `.drawio`.
 
 ![commonBoard: sticky notes, with Sam's cursor and selection in green](docs/images/whiteboard.png)
 

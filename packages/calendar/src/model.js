@@ -7,7 +7,8 @@
 //                 so everyone sees the same moment in their own time zone;
 //                 all-day events: dates ('2026-10-16'), end not included
 //     color: one of COLORS
-//     repeat: 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly'
+//     repeat: 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly',
+//             or 'custom', said by `rule` (rules.js)
 //     until: last date it repeats on ('YYYY-MM-DD') or null
 //     skip: start keys of occurrences that were deleted on their own
 //     reminder: minutes before (timed) or null
@@ -18,10 +19,12 @@
 // different fields of one) never collide.
 
 import * as Y from 'yjs'
+import { eachStart, sayRule } from './rules.js'
 
 export const EVENTS = 'events'
 export const COLORS = ['#3b6fd8', '#2f8a5b', '#c2562f', '#8a4fb8', '#b88a1b', '#2d8aa3', '#c03a5b', '#5c6270']
-export const REPEATS = { none: 'Does not repeat', daily: 'Every day', weekdays: 'Every weekday', weekly: 'Every week', monthly: 'Every month', yearly: 'Every year' }
+export const REPEATS = { none: 'Does not repeat', daily: 'Every day', weekdays: 'Every weekday', weekly: 'Every week', monthly: 'Every month', yearly: 'Every year', custom: 'Custom…' }
+export const sayRepeat = (e) => (e.repeat === 'custom' ? sayRule(e.rule, e.allDay ? fromDayKey(e.start) : new Date(e.start)) : REPEATS[e.repeat])
 const DAY = 864e5
 
 const newId = () => Math.random().toString(36).slice(2, 8) + Math.random().toString(36).slice(2, 6)
@@ -124,6 +127,10 @@ export function occurrences (ydoc, from, to) {
       if (!skip.has(key)) out.push({ id: e.id, key, start: s, end: new Date(s.getTime() + length), event: e })
     }
     if (!repeat) { if (start < to && end > from) push(start); continue }
+    if (repeat === 'custom') {
+      eachStart(start, e.rule, new Date(from - length), (s) => { if (s >= to || (until && s >= until)) return false; if (s.getTime() + length > from.getTime()) push(s) })
+      continue
+    }
     if (repeat === 'weekdays') {
       // Start from the first week that could overlap, then day by day.
       let d = start

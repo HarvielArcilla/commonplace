@@ -5,11 +5,13 @@
   "exports": {
     ".": "./src/index.js",
     "./model": "./src/model.js",
-    "./ics": "./src/ics.js"
+    "./ics": "./src/ics.js",
+    "./rules": "./src/rules.js"
   },
   "dependencies": {
-    "yjs": "^13.6.33",
-    "@commonplace/core": "0.1.0"
+    "@commonplace/core": "0.1.0",
+    "@commonplace/formats": "0.1.0",
+    "yjs": "^13.6.33"
   },
   "license": "MIT"
 }

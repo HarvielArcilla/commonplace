@@ -8,10 +8,10 @@
 
 import { allShapes, readShape, addShape, updateShape, deleteShapes, bringToFront, duplicateShapes, addDiagram, tidy, STICKY_COLORS, INKS, BOXES, HAS_TEXT } from '@commonplace/whiteboard/model'
 import { shapeSvg, boardSvg } from '@commonplace/whiteboard/render'
-import { LIBRARY, DIAGRAM_BOXES, parseMermaid, toDrawio } from '@commonplace/whiteboard/diagram'
-import { META } from '@commonplace/core/container'
+import { LIBRARY, DIAGRAM_BOXES, parseMermaid } from '@commonplace/whiteboard/diagram'
 import { el, openMenu, dialog, toast } from './ui.js'
 import { toolButton, toolbarGroups, setToolbar, swatchMenu } from './toolbar.js'
+import { pickImage, wireImages } from './canvas-images.js'
 import { mountCanvas, render, setTool, shareSelf, freeSpot, viewCenter, fit, removeSelected, toPng, I, SELECT_TOOL, HAND_TOOL } from './canvas-view.js'
 
 const TOOLS = [
@@ -41,6 +41,7 @@ const boardApp = {
     if (type === 'text') return { color: v.ink || INKS[0], size: v.textSize || 24 }
     return {}
   },
+  setup: wireImages,
   remove: (v, ids) => deleteShapes(v.ydoc, ids),
   copy: (v, ids, offset) => duplicateShapes(v.ydoc, ids, offset),
   toolbar: renderToolbar,
@@ -51,10 +52,10 @@ const boardApp = {
   },
   shapeLabel,
   previewSvg: (shapes, measure) => boardSvg(shapes, { measure }),
-  exportFormats: { png: 'Image (.png)', svg: 'Vector image (.svg)', drawio: 'Diagram (.drawio)' },
-  exportHints: { png: 'The whole board, at twice its size', svg: 'Opens in browsers, Figma, Illustrator and Inkscape', drawio: 'Shapes and connectors, for draw.io (diagrams.net)' },
+  exportFormats: { png: 'Image (.png)', svg: 'Vector image (.svg)', drawio: 'draw.io diagram (.drawio)', excalidraw: 'Excalidraw drawing (.excalidraw)' },
+  exportHints: { png: 'The whole board, at twice its size', svg: 'Opens in browsers, Figma, Illustrator and Inkscape', drawio: 'Shapes and connectors, for draw.io (diagrams.net)', excalidraw: 'Everything on the board, for excalidraw.com and Obsidian' },
   async exportPayload (v, format) {
-    if (format === 'drawio') return { payload: { drawio: toDrawio(allShapes(v.ydoc), { title: v.ydoc.getMap(META).get('title') || 'Board' }) } }
+    if (format === 'drawio' || format === 'excalidraw') return { payload: {} }
     const svg = boardSvg(allShapes(v.ydoc), { measure: v.measure })
     if (format === 'svg') return { payload: { svg } }
     return { payload: { png: await toPng(svg) } }
@@ -66,7 +67,7 @@ export const mountWhiteboard = (o) => mountCanvas(o, boardApp)
 // How a comment names a shape: its words, or what kind of shape it is.
 function shapeLabel (s) {
   const words = s.text?.trim().replace(/\s+/g, ' ')
-  const kind = { sticky: 'sticky note', rect: 'rectangle', ellipse: 'ellipse', text: 'text', arrow: 'arrow', line: 'line', pen: 'drawing', connector: 'connector', diamond: 'decision', terminal: 'start or end', card: 'card', icon: 'icon' }[s.type] || 'shape'
+  const kind = { sticky: 'sticky note', rect: 'rectangle', ellipse: 'ellipse', text: 'text', arrow: 'arrow', line: 'line', pen: 'drawing', connector: 'connector', diamond: 'decision', terminal: 'start or end', card: 'card', icon: 'icon', image: 'picture', kept: 'thing' }[s.type] || 'shape'
   return words ? `the ${kind} “${words.slice(0, 40)}${words.length > 40 ? '…' : ''}”` : `a ${kind}`
 }
 
@@ -96,12 +97,13 @@ function renderToolbar (v) {
     }
   }, ...SIZES.map(([label, n]) => el('option', { value: String(n) }, label)))
   const shapesBtn = toolButton('shapes', 'Shapes: flowcharts, org charts, network and cloud', I('<rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1"/><circle cx="11.75" cy="4.25" r="2.75"/><path d="m4.25 9 3 3-3 3-3-3z"/><path d="M9.5 10h5v4.5h-5z"/>'), (b) => shapesMenu(v, b))
+  const imageBtn = toolButton('image', 'Add a picture', I('<rect x="1.5" y="2.5" width="13" height="11" rx="1"/><circle cx="5.5" cy="6" r="1.25"/><path d="m1.5 12 4-4 3 3 2-2 4 4"/>'), () => pickImage(v))
   const tidyBtn = toolButton('tidy', 'Tidy up the diagram', I('<rect x="6" y="1.5" width="4" height="3" rx=".5"/><rect x="1.5" y="11.5" width="4" height="3" rx=".5"/><rect x="10.5" y="11.5" width="4" height="3" rx=".5"/><path d="M8 4.5v3.5M3.5 11.5V8h9v3.5"/>'), (b) => tidyMenu(v, b))
   const lineBtn = toolButton('connector', 'Connector style', I('<path d="M2 12h5V4h7"/><path d="m11.5 1.5 2.5 2.5-2.5 2.5"/>'), (b) => connectorMenu(v, b))
   const moreBtn = toolButton('diagramMore', 'Diagram from text (Mermaid)', I('<path d="M3 3.5h10M3 8h6M3 12.5h8"/><path d="m12 10 2 2.5-2 2.5"/>'), () => mermaidDialog(v))
   setToolbar(toolbarGroups([
     tools,
-    [shapesBtn, lineBtn, tidyBtn, moreBtn],
+    [shapesBtn, imageBtn, lineBtn, tidyBtn, moreBtn],
     [colorBtn, sizeBtn],
     [toolButton('front', 'Bring to front', I('<rect x="2" y="2" width="7" height="7" rx="1"/><rect x="7" y="7" width="7" height="7" rx="1" fill="currentColor"/>'), () => bringToFront(v.ydoc, [...v.selected])),
       toolButton('delete', 'Delete', I('<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9"/>'), () => removeSelected(v))],

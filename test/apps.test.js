@@ -119,10 +119,10 @@ test('calendar: .ics export and import, including other apps’ files', () => {
     'END:VCALENDAR'
   ].join('\r\n').replace('SUMMARY:Thanks\r\ngiving', 'SUMMARY:Thanks\r\n giving')
   const g = new Y.Doc()
-  assert.deepEqual(importIcs(g, google), { added: 3, simplified: 1 })
+  assert.deepEqual(importIcs(g, google), { added: 3, simplified: 0 })
   const byTitle = Object.fromEntries(allEvents(g).map((e) => [e.title, e]))
   assert.equal(byTitle.Thanksgiving.allDay, true)
-  assert.equal(byTitle['Board meeting'].repeat, 'none') // every other week isn't kept
+  assert.deepEqual([byTitle['Board meeting'].repeat, byTitle['Board meeting'].rule], ['custom', 'FREQ=WEEKLY;INTERVAL=2'])
   assert.equal(byTitle['Board meeting'].notes, 'Agenda:\nbudget')
   assert.equal(new Date(byTitle.Call.end) - new Date(byTitle.Call.start), 45 * 60e3)
   assert.equal(byTitle.Call.reminder, 10)

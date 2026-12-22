@@ -12,9 +12,9 @@ import {
 import { shapeSvg, clipOf, frameClips, designSvg, frameSvg } from '@commonplace/design/render'
 import { hits } from '@commonplace/whiteboard/render'
 import { el, openMenu, toast } from './ui.js'
-import { cp } from './state.js'
 import { toolButton, toolbarGroups, setToolbar } from './toolbar.js'
-import { mountCanvas, render, finishCreate, setTool, shareSelf, freeSpot, viewCenter, showBox, removeSelected, toBoard, toPng, I, SELECT_TOOL, HAND_TOOL } from './canvas-view.js'
+import { pickImage, wireImages } from './canvas-images.js'
+import { mountCanvas, render, finishCreate, setTool, shareSelf, freeSpot, viewCenter, showBox, removeSelected, toPng, I, SELECT_TOOL, HAND_TOOL } from './canvas-view.js'
 
 const TOOLS = [
   SELECT_TOOL,
@@ -64,16 +64,7 @@ const designApp = {
     v.inspector = el('aside', { class: 'design-inspector', 'aria-label': 'Style' })
     v.root.append(v.inspector)
     v.margin = el('nav', { class: 'layers', 'aria-label': 'Frames and layers' })
-    // Images dropped on a design go where they're dropped.
-    v.svg.addEventListener('dragover', (e) => { if (v.writable && e.dataTransfer.types.includes('Files')) e.preventDefault() })
-    v.svg.addEventListener('drop', (e) => {
-      if (!v.writable) return
-      const files = [...e.dataTransfer.files].filter((f) => f.type.startsWith('image/'))
-      if (!files.length) return
-      e.preventDefault()
-      const p = toBoard(v, e.clientX, e.clientY)
-      files.forEach((f, i) => addImageFile(v, f, { x: p.x + i * 24, y: p.y + i * 24 }))
-    })
+    wireImages(v)
   },
   toolbar: designToolbar,
   sync: (v) => { designInspector(v); drawLayers(v) },
@@ -98,7 +89,6 @@ function shapeLabel (s) {
   return words ? `the ${kind} “${words.slice(0, 40)}${words.length > 40 ? '…' : ''}”` : `a ${kind}`
 }
 
-const MAX_SIDE = 2400 // px: big enough for print at A4, small enough to sync
 
 // How new shapes look: the last fill, color and type used.
 function designStyle (v, type) {
@@ -153,52 +143,6 @@ function addFrame (v, name, w, h) {
   const id = addShape(v.ydoc, { type: 'frame', x: at.x, y: at.y, w, h, name, color: '#ffffff' })
   finishCreate(v, id)
   showBox(v, { x: at.x, y: at.y, w, h })
-}
-
-// ---- images ----------------------------------------------------------------------
-
-async function pickImage (v) {
-  if (!v.writable) return
-  let picked
-  try { picked = await cp.pickImage() } catch (err) { toast(err.message); return }
-  if (!picked) return
-  await placeImage(v, picked.src, null)
-}
-
-async function addImageFile (v, file, at) {
-  const src = await new Promise((resolve, reject) => {
-    const r = new FileReader()
-    r.onload = () => resolve(r.result)
-    r.onerror = () => reject(r.error)
-    r.readAsDataURL(file)
-  })
-  await placeImage(v, src, at)
-}
-
-// Images are kept inside the file, so big ones are made smaller first.
-async function placeImage (v, src, at) {
-  const img = new Image()
-  img.src = src
-  try { await img.decode() } catch { toast('That image couldn’t be read.'); return }
-  let { naturalWidth: w, naturalHeight: h } = img
-  if (Math.max(w, h) > MAX_SIDE || src.length > 1.5e6) {
-    const k = Math.min(1, MAX_SIDE / Math.max(w, h))
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.round(w * k)
-    canvas.height = Math.round(h * k)
-    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height)
-    src = canvas.toDataURL('image/webp', 0.88)
-    w = canvas.width
-    h = canvas.height
-  }
-  // Shown at a size that fits the frame it lands on (or 480 wide).
-  const frame = at && allShapes(v.ydoc).find((s) => s.type === 'frame' && at.x >= s.x && at.x <= s.x + s.w && at.y >= s.y && at.y <= s.y + s.h)
-  const room = frame ? Math.min(frame.w, frame.h) * 0.8 : 480
-  const k = Math.min(1, room / Math.max(w, h))
-  const size = { w: Math.round(w * k), h: Math.round(h * k) }
-  const spot = at ? { x: at.x - size.w / 2, y: at.y - size.h / 2 } : freeSpot(v, size.w, size.h)
-  const id = addShape(v.ydoc, { type: 'image', src, ...spot, ...size })
-  finishCreate(v, id)
 }
 
 // ---- components -------------------------------------------------------------------

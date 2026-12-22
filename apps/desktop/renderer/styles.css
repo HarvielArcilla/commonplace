@@ -586,7 +586,7 @@ div.cp-kept-thing { display: block; padding: 8px 12px; }
 .dialog::backdrop { background: rgba(16, 19, 26, 0.35); }
 .dialog h2 { font: 500 20px/1.3 var(--serif); margin: 0 0 6px; }
 .dialog p { color: var(--ink-soft); margin: 0 0 14px; }
-.dialog textarea, .field input, .field select {
+.dialog textarea, .field input, .field select, .ev-custom input, .ev-custom select {
   width: 100%;
   border: 1px solid var(--rule); border-radius: 6px;
   background: var(--paper); padding: 8px 10px;
@@ -1125,8 +1125,16 @@ body.margin-folded .me-button { width: auto; }
 .ev-pair { display: flex; gap: 6px; }
 .ev-pair input { flex: 1.3; min-width: 0; width: 0; }
 .ev-pair input[type=time] { flex: 1; }
-.ev-colors { display: flex; gap: 6px; padding-top: 4px; }
+.ev-colors { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 4px; }
 .ev-colors .swatch-btn[aria-checked="true"] { box-shadow: 0 0 0 2px var(--paper-raised), 0 0 0 4px var(--swatch); }
+.ev-custom { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+.ev-custom input, .ev-custom select { width: auto; }
+.ev-custom .ev-every { width: 60px; }
+.ev-custom .ev-count { width: 104px; }
+.ev-times { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; color: var(--ink-soft); }
+.ev-days { display: flex; gap: 4px; }
+.ev-days button { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--rule); background: none; color: var(--ink); font: inherit; font-size: 12px; cursor: pointer; }
+.ev-days button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--paper-raised); }
 .ev-notes { white-space: pre-wrap; font-family: var(--serif); }
 
 /* ---- commonBoard ------------------------------------------------------------------ */

@@ -5,8 +5,9 @@
 import * as Y from 'yjs'
 import {
   occurrences, addEvent, updateEvent, deleteEvent, skipOccurrence, readEvent, dayKey, fromDayKey, addDays,
-  COLORS, REPEATS, EVENTS
+  COLORS, REPEATS, EVENTS, sayRepeat
 } from '@commonplace/calendar/model'
+import { readRule, writeRule } from '@commonplace/calendar/rules'
 import { $, el, svg, dialog, selectField, toast } from './ui.js'
 import { toolButton, labeledButton, toolbarGroups, setToolbar } from './toolbar.js'
 import { countBy, badges } from './comment-marks.js'
@@ -403,7 +404,8 @@ async function editDialog (v, occ, { day = new Date(), minutes = null } = {}) {
   const repeat = selectField({ label: 'Repeats', name: 'repeat', value: e?.repeat || 'none', options: Object.entries(REPEATS).map(([value, label]) => ({ value, label })) })
   const reminder = selectField({ label: 'Reminder', name: 'reminder', value: e?.reminder != null ? String(e.reminder) : '', options: REMINDERS.map(([value, label]) => ({ value, label })) })
   const untilField = el('label', { class: 'field' }, 'Repeats until (optional)', f.until)
-  const showUntil = () => { untilField.hidden = repeat.querySelector('select').value === 'none' }
+  const custom = customRepeat(e, start0)
+  const showUntil = () => { const r = repeat.querySelector('select').value; untilField.hidden = r === 'none'; custom.element.hidden = r !== 'custom' }
   repeat.querySelector('select').addEventListener('change', showUntil)
   showUntil()
   const res = await dialog({
@@ -416,6 +418,7 @@ async function editDialog (v, occ, { day = new Date(), minutes = null } = {}) {
         el('label', { class: 'field' }, 'Ends', el('span', { class: 'ev-pair' }, f.endDay, f.endTime))),
       el('label', { class: 'check' }, f.allDay, 'All day'),
       el('div', { class: 'ev-when' }, repeat, untilField),
+      custom.element,
       el('label', { class: 'field' }, 'Location', f.location),
       el('label', { class: 'field' }, 'Notes', f.notes),
       el('div', { class: 'ev-when' }, reminder, el('div', { class: 'field' }, 'Color', swatches)),
@@ -441,6 +444,7 @@ async function editDialog (v, occ, { day = new Date(), minutes = null } = {}) {
     notes: d.notes,
     color,
     repeat: d.repeat,
+    rule: d.repeat === 'custom' ? custom.rule(fromDayKey(d.startDay)) : null,
     until: d.repeat !== 'none' && d.until ? d.until : null,
     reminder: d.reminder === '' || d.allDay ? null : Number(d.reminder)
   }
@@ -453,6 +457,44 @@ async function editDialog (v, occ, { day = new Date(), minutes = null } = {}) {
   }
   if (e) updateEvent(v.ydoc, e.id, fields)
   else { addEvent(v.ydoc, fields); toast(`Added “${fields.title || 'Untitled event'}”`) }
+}
+
+// Every so many days, weeks, months or years, and on which: what "Custom…"
+// opens to. A rule from another calendar that says more than this can is
+// kept as it is, unless something here is changed.
+function customRepeat (e, start) {
+  const had = e?.repeat === 'custom' ? readRule(e.rule) : null
+  const units = { DAILY: 'days', WEEKLY: 'weeks', MONTHLY: 'months', YEARLY: 'years' }
+  let touched = false
+  const every = el('input', { type: 'number', min: '1', max: '99', value: String(had?.interval || 2), 'aria-label': 'How many', class: 'ev-every' })
+  const unit = el('select', { 'aria-label': 'Of what' }, ...Object.entries(units).map(([value, label]) => el('option', { value, selected: value === (had?.freq || 'WEEKLY') || null }, label)))
+  const count = el('input', { type: 'number', min: '1', max: '999', value: had?.count ? String(had.count) : '', placeholder: 'Any number', class: 'ev-count' })
+  const picked = new Set(had?.freq === 'WEEKLY' && had.byday.length ? had.byday.map((d) => d.day) : [start.getDay()])
+  const first = (new Date(2023, 0, 1).getDay())
+  const days = el('div', { class: 'ev-days', role: 'group', 'aria-label': 'On' }, ...Array.from({ length: 7 }, (_, i) => {
+    const d = (first + i) % 7
+    const name = new Date(2023, 0, 1 + d)
+    const b = el('button', { type: 'button', 'aria-pressed': String(picked.has(d)), 'aria-label': name.toLocaleDateString(undefined, { weekday: 'long' }), onclick: () => { touched = true; if (picked.has(d) && picked.size > 1) picked.delete(d); else picked.add(d); b.setAttribute('aria-pressed', String(picked.has(d))) } }, name.toLocaleDateString(undefined, { weekday: 'narrow' }))
+    return b
+  }))
+  const nth = Math.ceil(start.getDate() / 7)
+  const weekday = start.toLocaleDateString(undefined, { weekday: 'long' })
+  const by = el('select', { 'aria-label': 'On' },
+    el('option', { value: 'date' }, `On day ${start.getDate()}`),
+    el('option', { value: 'week', selected: (had?.freq === 'MONTHLY' && had.byday[0]?.n > 0) || null }, `On the ${['first', 'second', 'third', 'fourth', 'fifth'][nth - 1]} ${weekday}`),
+    el('option', { value: 'last', selected: (had?.freq === 'MONTHLY' && had.byday[0]?.n < 0) || null }, `On the last ${weekday}`))
+  const show = () => { days.hidden = unit.value !== 'WEEKLY'; by.hidden = unit.value !== 'MONTHLY' }
+  for (const n of [every, unit, count, by]) n.addEventListener('change', () => { touched = true; show() })
+  show()
+  return {
+    element: el('div', { class: 'ev-custom' }, el('span', {}, 'Every'), every, unit, days, by, el('label', { class: 'ev-times' }, 'Times', count)),
+    rule (day) {
+      if (had && !touched) return e.rule
+      const freq = unit.value
+      const byday = freq === 'WEEKLY' ? [...picked].sort((a, b) => (a || 7) - (b || 7)).map((d) => ({ n: 0, day: d })) : freq === 'MONTHLY' && by.value !== 'date' ? [{ n: by.value === 'last' ? -1 : Math.ceil(day.getDate() / 7), day: day.getDay() }] : []
+      return writeRule({ freq, interval: Math.max(1, Number(every.value) || 1), byday, count: Number(count.value) || null })
+    }
+  }
 }
 
 async function removeDialog (v, occ, e) {
@@ -475,7 +517,7 @@ function showDialog (v, occ) {
     title: e.title || 'Untitled event',
     fields: [
       el('p', {}, occ.event.allDay ? when(occ) : `${when(occ)} – ${time(occ.end)}`),
-      e.repeat !== 'none' ? el('p', { class: 'fineprint-plain' }, REPEATS[e.repeat]) : null,
+      e.repeat !== 'none' ? el('p', { class: 'fineprint-plain' }, sayRepeat(e)) : null,
       e.location ? el('p', {}, e.location) : null,
       e.notes ? el('p', { class: 'ev-notes' }, e.notes) : null
     ],

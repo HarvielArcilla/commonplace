@@ -3,7 +3,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import zlib from 'node:zlib'
 import * as Y from 'yjs'
-import { connectorPoints, edgePoint, layout, parseMermaid, parseDrawio, toDrawio } from '@commonplace/whiteboard/diagram'
+import { connectorPoints, edgePoint, layout, parseMermaid } from '@commonplace/whiteboard/diagram'
+import { importDrawio, exportDrawio } from '@commonplace/whiteboard/drawio'
 import { addShape, addDiagram, readShape, allShapes, deleteShapes, duplicateShapes, moveShapes, tidy } from '@commonplace/whiteboard/model'
 import { boardSvg } from '@commonplace/whiteboard/render'
 
@@ -86,19 +87,20 @@ test('draw.io in and out, compressed too', async () => {
   const b = addShape(d, { type: 'diamond', x: 10, y: 140, w: 120, h: 80, text: 'OK?', color: '#ffd6a5' })
   addShape(d, { type: 'connector', from: a, to: b, text: 'then', route: 'elbow' })
   addShape(d, { type: 'pen', x: 0, y: 0, points: [0, 0, 5, 5] })
-  const xml = toDrawio(allShapes(d), { title: 'Flow' })
+  const xml = exportDrawio(d, { title: 'Flow' })
   assert.match(xml, /<mxfile host="commonplace"><diagram name="Flow"/)
-  const back = await parseDrawio(xml)
-  assert.deepEqual(back.nodes.map((n) => `${n.type}:${n.label}:${n.x},${n.y}`), ['terminal:Start <here>:10,20', 'diamond:OK?:10,140'])
-  assert.equal(back.nodes[1].color, '#ffd6a5')
-  assert.deepEqual(back.edges.map((e) => `${e.label}:${e.route}`), ['then:elbow'])
+  const read = (text) => { const y = new Y.Doc(); importDrawio(y, text); return allShapes(y) }
+  const back = read(xml)
+  const boxes = back.filter((n) => !['connector', 'pen'].includes(n.type))
+  assert.deepEqual(boxes.map((n) => `${n.type}:${n.text}:${n.x},${n.y}`), ['terminal:Start <here>:0,0', 'diamond:OK?:0,120'])
+  assert.equal(boxes[1].color, '#ffd6a5')
+  const line = back.find((n) => n.type === 'connector')
+  assert.deepEqual([line.text, line.route, line.from, line.to], ['then', 'elbow', boxes[0].id, boxes[1].id])
   // The way draw.io saves by default: the page deflated and base64'd.
   const model = /<mxGraphModel[\s\S]*<\/mxGraphModel>/.exec(xml)[0]
   const packed = zlib.deflateRawSync(Buffer.from(encodeURIComponent(model))).toString('base64')
-  const compressed = `<mxfile><diagram id="x" name="P">${packed}</diagram></mxfile>`
-  const inflate = async (b64) => zlib.inflateRawSync(Buffer.from(b64, 'base64')).toString('utf8')
-  assert.equal((await parseDrawio(compressed, { inflate })).nodes.length, 2)
-  await assert.rejects(parseDrawio('<svg/>'), /isn’t a draw.io/)
+  assert.equal(read(`<mxfile><diagram id="x" name="P">${packed}</diagram></mxfile>`).length, back.length)
+  assert.throws(() => read('<svg/>'), /isn’t a draw.io/)
 })
 
 test('tidy lays out what’s selected', () => {

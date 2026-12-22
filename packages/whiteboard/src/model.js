@@ -3,13 +3,14 @@
 //   ydoc.getMap('shapes')   id -> Y.Map {
 //     type:  'sticky' | 'rect' | 'ellipse' | 'text' | 'arrow' | 'line' | 'pen',
 //            a diagram's boxes (diamond, terminal, cylinder, card, icon...)
-//            or 'connector' (see diagram.js)
+//            'image' (src: a data: URL), 'kept' (something from a file that
+//            isn't edited here: label), or 'connector' (see diagram.js)
 //     x, y:  top-left (boxes), or start point (arrow, line, pen)
 //     w, h:  size (boxes), or the end point relative to the start (arrow, line)
 //     points: [dx, dy, dx, dy, ...] relative to x, y (pen)
 //     color: fill (sticky, rect, ellipse) or ink (text, arrow, line, pen)
 //     text:  Y.Text (sticky, rect, ellipse, text), so people can type together
-//     size:  font size
+//     size:  font size; nowrap: its lines break only where they're broken
 //     z:     stacking order
 //   }
 //
@@ -23,8 +24,9 @@ import { DIAGRAM_BOXES, connectorPoints, layout } from './diagram.js'
 export const SHAPES = 'shapes'
 export const STICKY_COLORS = ['#fff1a8', '#ffd6a5', '#ffc8dd', '#cde7ff', '#c9f2d9', '#e4d7ff', '#ececec']
 export const INKS = ['#1f2430', '#3b6fd8', '#2f8a5b', '#c2562f', '#c03a5b', '#8a4fb8', '#8a8f9b']
-export const BOXES = new Set(['sticky', 'rect', 'ellipse', 'text', ...Object.keys(DIAGRAM_BOXES)])
-export const HAS_TEXT = new Set([...BOXES, 'connector'])
+const TEXT_BOXES = ['sticky', 'rect', 'ellipse', 'text', ...Object.keys(DIAGRAM_BOXES)]
+export const BOXES = new Set([...TEXT_BOXES, 'image', 'kept'])
+export const HAS_TEXT = new Set([...TEXT_BOXES, 'connector'])
 
 const newId = () => Math.random().toString(36).slice(2, 8) + Math.random().toString(36).slice(2, 6)
 

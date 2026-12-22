@@ -49,7 +49,8 @@ function textBlock (s, measure, { color = '#1f2430' } = {}) {
   const size = s.size || 18
   const box = textBox(s)
   const pad = box.pad
-  const lines = wrap(s.text, Math.max(10, box.w - pad * 2), size, measure)
+  // (Words written in another app break where they did there.)
+  const lines = s.nowrap ? s.text.split('\n') : wrap(s.text, Math.max(10, box.w - pad * 2), size, measure)
   const lh = size * 1.3
   const centered = s.type !== 'text' && s.type !== 'card'
   const total = lines.length * lh
@@ -131,6 +132,10 @@ export function shapeSvg (s, { measure, editing = false, shapeOf = null } = {}) 
       return `<ellipse cx="${s.x + s.w / 2}" cy="${s.y + s.h / 2}" rx="${Math.abs(s.w / 2)}" ry="${Math.abs(s.h / 2)}" fill="${esc(s.color)}" stroke="${ink}" stroke-width="2"/>${text}`
     case 'text':
       return text
+    case 'image':
+      return /^data:image\//.test(s.src || '') ? `<image href="${esc(s.src)}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="none"/>` : ''
+    case 'kept':
+      return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="#8a8f9b" fill-opacity="0.06" stroke="#8a8f9b" stroke-width="1.5" stroke-dasharray="5 5"/><text x="${x + 8}" y="${y + 20}" font-family="${esc(FONT)}" font-size="13" font-style="italic" fill="#8a8f9b">${esc(String(s.label || '').slice(0, 80))}</text>`
     case 'line':
     case 'arrow': {
       const x2 = s.x + s.w
