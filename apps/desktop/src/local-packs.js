@@ -1,4 +1,4 @@
-// Files that are more than text (an Excel workbook), edited where they are:
+// Files that are more than text (an Excel workbook, a Word document), edited where they are:
 // how to open one as a document, how to save the document's changes back
 // into the same file, leaving the rest of it as it was, and how to take in
 // a change made to the file by something else. Documents go in and out as
@@ -14,7 +14,7 @@
 
 import { Worker } from 'node:worker_threads'
 
-const PACKS = { xlsx: 'sheet', xlsm: 'sheet', xltx: 'sheet', xltm: 'sheet' }
+const PACKS = { docx: 'paged', docm: 'paged', dotx: 'paged', dotm: 'paged', xlsx: 'sheet', xlsm: 'sheet', xltx: 'sheet', xltm: 'sheet' }
 export const MAX_PACK_BYTES = 60 * 1024 * 1024
 const TIME_LIMIT = 120000
 

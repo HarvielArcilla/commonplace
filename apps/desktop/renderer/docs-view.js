@@ -8,7 +8,8 @@ import { frontMatter, readProps } from '@commonplace/docs/wiki'
 import * as Y from 'yjs'
 import * as awarenessProtocol from 'y-protocols/awareness'
 import katex from 'katex'
-import { createDocsEditor, activeFormats, setBlock, pageGeometry, readPage, normalizePage, PAGE_SIZES, isSuggesting, withoutSuggestions, suggestionList, wordCount, footnotesOf, fillPageLine } from '@commonplace/docs/editor'
+import { createDocsEditor, activeFormats, setBlock, pageGeometry, readPage, readLook, normalizePage, PAGE_SIZES, isSuggesting, withoutSuggestions, suggestionList, wordCount, footnotesOf, fillPageLine } from '@commonplace/docs/editor'
+import { fontStack } from '@commonplace/docs/marks'
 import { $, el, svg, toast, openMenu, dialog, selectField, cleanError } from './ui.js'
 import { icons } from './icons.js'
 import { state, cp } from './state.js'
@@ -67,6 +68,7 @@ export function mountDocs (o, { initialContent } = {}) {
     onOpenChip: (attrs, target) => { if (state.open === o) openChip(o, attrs, target) },
     renderPageList: renderPageList(o),
     getPageSetup: () => readPage(ydoc),
+    getLook: () => readLook(ydoc),
     getZoom: () => o.zoom || 1,
     getMaxImageWidth: () => (kind === 'paged' ? pageGeometry(readPage(ydoc)).contentWidth : 680),
     onLayout: ({ pages, geometry }) => { if (state.open !== o) return; o.pages = pages; drawSheets(o.paper, pages, geometry); o.refreshMargin() },
@@ -149,7 +151,7 @@ function previewDocs (o, update) {
   let paper = null
   if (o.kind === 'paged') {
     paper = el('div', { class: 'paper', style: `zoom:${o.zoom || 1}` }, el('div', { class: 'sheets', 'aria-hidden': 'true' }), host)
-    setPaperGeometry(paper, readPage(ydoc))
+    setPaperGeometry(paper, readPage(ydoc), readLook(ydoc))
   }
   live.hidden = true
   desk.append(paper || host)
@@ -162,6 +164,7 @@ function previewDocs (o, update) {
     editable: false,
     onOpenLink: (href) => cp.openLink(href),
     getPageSetup: () => readPage(ydoc),
+    getLook: () => readLook(ydoc),
     getZoom: () => o.zoom || 1,
     getMaxImageWidth: () => (o.kind === 'paged' ? pageGeometry(readPage(ydoc)).contentWidth : 680),
     onLayout: ({ pages, geometry }) => { if (paper) drawSheets(paper, pages, geometry) }
@@ -184,11 +187,11 @@ function previewDocs (o, update) {
 function applyPageGeometry () {
   const o = state.open
   if (!o?.paper) return
-  setPaperGeometry(o.paper, readPage(o.ydoc))
+  setPaperGeometry(o.paper, readPage(o.ydoc), readLook(o.ydoc))
   fitPaper()
 }
 
-function setPaperGeometry (paper, setup) {
+function setPaperGeometry (paper, setup, look) {
   const g = pageGeometry(setup)
   const s = paper.style
   s.setProperty('--page-w', `${g.width}px`)
@@ -198,6 +201,12 @@ function setPaperGeometry (paper, setup) {
   s.setProperty('--m-bottom', `${g.margins.bottom}px`)
   s.setProperty('--m-left', `${g.margins.left}px`)
   s.setProperty('--page-gap', `${g.gap}px`)
+  // A document from a Word file looks the way its styles say.
+  paper.classList.toggle('styled', Boolean(look))
+  for (const [k, l] of Object.entries(look || {})) {
+    const set = { font: fontStack(l.font || 'Georgia'), size: `${l.size}pt`, color: l.color ? `#${l.color}` : '#1f2430', weight: l.bold ? 700 : 400, slant: l.italic ? 'italic' : 'normal', before: `${l.before}pt`, after: `${l.after}pt`, line: Math.round(l.line * 120) / 100 }
+    for (const [name, v] of Object.entries(set)) s.setProperty(`--${k}-${name}`, v)
+  }
 }
 
 // Pages are drawn at real size: 96 pixels per inch and text in points, so

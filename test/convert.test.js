@@ -1,6 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { exportDocx, importDocx } from '@commonplace/docs/convert'
+import * as Y from 'yjs'
+import { exportDocx, openDocx } from '@commonplace/docs/convert'
+import { yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap'
+import { readPage } from '@commonplace/docs/page'
 import { computeBreaks } from '@commonplace/docs/pagination'
 import { pageGeometry, normalizePage } from '@commonplace/docs/page'
 
@@ -36,15 +39,18 @@ test('docx export then import keeps structure and page setup', async () => {
   const setup = normalizePage({ size: 'a4', orientation: 'landscape', margins: { top: 0.5, right: 0.75, bottom: 0.5, left: 0.75 }, pageNumbers: true })
   const buf = await exportDocx(sample, setup, { title: 'Quarterly notes' })
   assert.ok(buf.length > 1000)
-  const { html, page } = await importDocx(buf)
-  assert.match(html, /<h1>Quarterly notes<\/h1>/)
-  assert.match(html, /<strong>Bold<\/strong>/)
-  assert.match(html, /<a href="https:\/\/example.com">a link<\/a>/)
-  assert.match(html, /<ul><li>first point<\/li><\/ul>/)
-  assert.match(html, /<ol><li>step one<\/li><\/ol>/)
-  assert.match(html, /<table>/)
-  assert.match(html, /<img[^>]+src="data:image\/png;base64,/)
-  assert.match(html, /E = mc\^2/)
+  const ydoc = new Y.Doc()
+  await openDocx(ydoc, buf)
+  const page = readPage(ydoc)
+  const { content } = yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment('content'))
+  assert.deepEqual(content.map((n) => n.type), ['heading', 'paragraph', 'bulletList', 'orderedList', 'table', 'image', 'pageBreak', 'blockMath', 'paragraph'])
+  assert.equal(content[0].attrs.textAlign, 'center')
+  const words = content[1].content
+  assert.deepEqual(words[0].marks, [{ type: 'bold' }].map((m) => ({ ...m, ...(words[0].marks[0].attrs ? { attrs: words[0].marks[0].attrs } : {}) })))
+  assert.equal(words[2].marks.find((m) => m.type === 'link').attrs.href, 'https://example.com')
+  assert.deepEqual(words[4].marks.map((m) => [m.type, m.attrs.color, m.attrs.fontSize]), [['textStyle', '#b4532a', '14pt']])
+  assert.match(words.at(-1).attrs.latex, /mc\^\{2\}/)
+  assert.match(content[5].attrs.src, /^data:image\/png;base64,/)
   assert.equal(page.size, 'a4')
   assert.equal(page.orientation, 'landscape')
   assert.equal(page.margins.top, 0.5)
@@ -56,8 +62,8 @@ test('docx export keeps indents and uses the editor\'s default fonts', async () 
   const JSZip = (await import('jszip')).default
   const doc = { type: 'doc', content: [{ type: 'paragraph', attrs: { indent: 2, firstLine: 1 }, content: [{ type: 'text', text: 'Indented' }] }, { type: 'codeBlock', content: [{ type: 'text', text: 'x = 1' }] }] }
   const xml = await (await JSZip.loadAsync(await exportDocx(doc, normalizePage({})))).file('word/document.xml').async('string')
-  assert.match(xml, /<w:ind w:left="1440" w:firstLine="720"\/>/)
-  assert.match(xml, /Courier New/)
+  assert.match(xml, /<w:ind w:firstLine="720" w:left="1440"\/>/)
+  assert.match(xml, /<w:pStyle w:val="Code"\/>/)
 })
 
 test('pagination: blocks move whole, paragraphs split by line, with widow and orphan control', () => {

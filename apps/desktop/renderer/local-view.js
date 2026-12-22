@@ -78,11 +78,12 @@ const rootOf = (id) => roots.find((r) => r.id === id)
 const parentOf = (rel) => rel.split('/').slice(0, -1).join('/')
 const nameOf = (rel) => rel.split('/').pop()
 
+const WORD = new Set(['docx', 'docm', 'dotx', 'dotm'])
 const SHEETS = new Set(['csv', 'xlsx', 'xlsm', 'xltx', 'xltm'])
 // What icon a file gets: the app it opens in.
 function markFor (e) {
   if (e.dir) return svg(icons.folder)
-  const kind = e.ext === 'md' || e.ext === 'markdown' ? 'markdown' : SHEETS.has(e.ext) ? 'sheet' : e.kind === 'text' ? 'code' : e.kind === 'mail' ? 'mail' : 'file'
+  const kind = e.ext === 'md' || e.ext === 'markdown' ? 'markdown' : SHEETS.has(e.ext) ? 'sheet' : WORD.has(e.ext) ? 'paged' : e.kind === 'text' ? 'code' : e.kind === 'mail' ? 'mail' : 'file'
   const s = svg(kindIcon(kind))
   s.classList.add(`kind-${kind}`)
   return s

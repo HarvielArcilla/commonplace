@@ -471,6 +471,24 @@ body.margin-folded :is(.grid-margin, .margin-inner) { padding-left: 0; padding-r
 .cp-paged pre { background: #f5f6f8; border-color: #e4e6eb; font: 10pt/1.45 "Courier New", Courier, monospace; }
 .cp-paged code { font-family: "Courier New", Courier, monospace; }
 .cp-paged blockquote > * + * { margin-top: 0.6em; }
+/* From a Word file: as its styles say. */
+.styled .cp-paged { font: var(--p-size)/var(--p-line) var(--p-font); color: var(--p-color); font-weight: var(--p-weight); font-style: var(--p-slant); }
+.styled .cp-paged > * { margin: 0 0 var(--p-after); }
+.styled .cp-paged > p { margin-top: var(--p-before); }
+.styled .cp-paged > ul, .styled .cp-paged > ol { margin-top: 0; }
+.styled .cp-paged h1, .styled .cp-paged > h1:not(:first-child) { font: var(--h1-slant) var(--h1-weight) var(--h1-size)/var(--h1-line) var(--h1-font); color: var(--h1-color); margin: var(--h1-before) 0 var(--h1-after); }
+.styled .cp-paged h2, .styled .cp-paged > h2:not(:first-child) { font: var(--h2-slant) var(--h2-weight) var(--h2-size)/var(--h2-line) var(--h2-font); color: var(--h2-color); margin: var(--h2-before) 0 var(--h2-after); }
+.styled .cp-paged h3, .styled .cp-paged > h3:not(:first-child) { font: var(--h3-slant) var(--h3-weight) var(--h3-size)/var(--h3-line) var(--h3-font); color: var(--h3-color); margin: var(--h3-before) 0 var(--h3-after); }
+
+.styled .cp-paged :is(td, th) > p { margin: 0; }
+/* What a Word file has that isn't edited here: shown in its place, and kept. */
+.cp-kept { white-space: pre-wrap; border-radius: 2px; }
+.cp-kept-field, .cp-kept-symbol { cursor: default; }
+.cp-kept-field:hover { background: rgba(47, 107, 85, 0.1); }
+.cp-kept-thing, .cp-kept-break, .cp-kept-object:not(.cp-kept-picture) { display: inline-block; max-width: 100%; padding: 2px 8px; border: 1px solid #dfe1e6; border-radius: 4px; font: 12px/1.5 var(--ui); font-style: normal; color: #6b7280; background: #fafafa; }
+div.cp-kept-thing { display: block; padding: 8px 12px; }
+.cp-page .cp-kept-picture img { display: inline-block; margin: 0; vertical-align: bottom; }
+.cp-kept.ProseMirror-selectednode { outline: 2px solid #2f6b55; }
 
 /* Page-break spacers: invisible, exact height, never affect their neighbours. */
 .cp-pagebreak { display: block; margin: 0 !important; padding: 0; border: 0; pointer-events: none; user-select: none; }

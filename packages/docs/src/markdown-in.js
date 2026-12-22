@@ -20,45 +20,14 @@
 
 import * as Y from 'yjs'
 import { diffArrays, diffChars } from 'diff'
-import { getSchema } from '@tiptap/core'
-import StarterKit from '@tiptap/starter-kit'
-import { TableKit } from '@tiptap/extension-table'
-import Image from '@tiptap/extension-image'
-import TextAlign from '@tiptap/extension-text-align'
-import { TextStyleKit } from '@tiptap/extension-text-style'
-import Highlight from '@tiptap/extension-highlight'
-import { Mathematics } from '@tiptap/extension-mathematics'
 import { MarkdownManager } from '@tiptap/markdown'
-import { prosemirrorJSONToYXmlFragment, yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap'
-import { Chip } from './chips.js'
-import { Footnote, TableOfContents } from './extras.js'
-import { PageList } from './page-list.js'
-import { PageBreak } from './pagination.js'
-import { Indent } from './indent.js'
-import { CommentMark } from './review.js'
+import { yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap'
+import { EXTENSIONS, schemaOf, toY } from './schema.js'
 import { markdownBlocks } from './markdown-out.js'
 import { readProps, setProp, removeProp, parseFrontMatter } from './wiki.js'
 
-// The document's nodes and marks, as the editor has them (editor.js), so
-// content read here fits the documents it goes into.
-const EXTENSIONS = [
-  StarterKit.configure({ undoRedo: false, heading: { levels: [1, 2, 3] }, link: { openOnClick: false, HTMLAttributes: { rel: 'noopener noreferrer', target: null } } }),
-  Mathematics,
-  TableKit,
-  Image.configure({ allowBase64: true, inline: false }),
-  Indent,
-  CommentMark,
-  PageBreak,
-  Footnote,
-  TableOfContents,
-  Chip,
-  PageList,
-  TextAlign.configure({ types: ['heading', 'paragraph'] }),
-  TextStyleKit.configure({ backgroundColor: false, lineHeight: false }),
-  Highlight.configure({ multicolor: true })
-]
 let parser = null
-const tools = () => (parser ||= { schema: getSchema(EXTENSIONS), md: new MarkdownManager({ extensions: EXTENSIONS }) })
+const tools = () => (parser ||= { schema: schemaOf(), md: new MarkdownManager({ extensions: EXTENSIONS }) })
 
 // Marks Markdown can write; other marks on text (comments, colors) are
 // left as they are when words around them change.
@@ -245,14 +214,6 @@ function splitText (node, atoms, resolvePage) {
   }
   piece(node.text.slice(last))
   return out
-}
-
-function toY (nodes) {
-  const { schema } = tools()
-  const d = new Y.Doc()
-  const f = d.getXmlFragment('x')
-  prosemirrorJSONToYXmlFragment(schema, { type: 'doc', content: nodes }, f)
-  return f.toArray().map((el) => el.clone())
 }
 
 // ---- rewording in place ---------------------------------------------------------------

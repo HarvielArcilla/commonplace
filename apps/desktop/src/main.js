@@ -61,8 +61,8 @@ import { Reminders } from './reminders.js'
 import { Updates } from './updates.js'
 import { installedAs } from './self-update.js'
 import { LocalRelay, cleanQuota, QUOTA_GB } from './local-relay.js'
-import { readPage, PAGE_SIZES, DEFAULT_PAGE, pageLine } from '@commonplace/docs/page'
-import { exportDocx, importDocx, exportOdt, importOdt, importRtf } from '@commonplace/docs/convert'
+import { readPage, readLook, PAGE_SIZES, DEFAULT_PAGE, pageLine } from '@commonplace/docs/page'
+import { exportDocx, openDocx, exportOdt, importOdt, importRtf } from '@commonplace/docs/convert'
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }
@@ -305,9 +305,9 @@ function keychainKey (dir) {
 // (Templates and files with macros are read as the plain kind: macros are
 // left behind, never run.)
 const SAME_AS = { '.dotx': '.docx', '.docm': '.docx', '.dotm': '.docx', '.xltx': '.xlsx', '.xlsm': '.xlsx', '.xltm': '.xlsx', '.potx': '.pptx', '.pptm': '.pptx', '.potm': '.pptx', '.ott': '.odt', '.ots': '.ods', '.otp': '.odp', '.vsdm': '.vsdx', '.vstx': '.vsdx', '.vstm': '.vsdx', '.dot': '.doc', '.xlt': '.xls', '.pot': '.ppt', '.pps': '.ppt' }
-// What a workbook has that commonSheets can't show, in words.
+// What a file has that isn't shown, in words.
 function leftOut (left) {
-  const some = [['chart', left.charts], ['picture', left.pictures], ['pivot table', left.pivots]].filter(([, n]) => n).map(([w, n]) => `${n} ${w}${n === 1 ? '' : 's'}`)
+  const some = Array.isArray(left) ? left : [['chart', left.charts], ['picture', left.pictures], ['pivot table', left.pivots]].filter(([, n]) => n).map(([w, n]) => `${n} ${w}${n === 1 ? '' : 's'}`)
   return some.length > 1 ? `${some.slice(0, -1).join(', ')} and ${some.at(-1)}` : some[0] || ''
 }
 
@@ -418,8 +418,14 @@ async function importBytes (bytes, name, folderId) {
       return { content: null, warnings: simplified, note: `${added} event${added === 1 ? '' : 's'}`, warningText: simplified ? `${simplified} repeating event${simplified === 1 ? '' : 's'} became one-off events.` : '' }
     })
   }
-  if (ext === '.docx' || ext === '.odt') {
-    const { html, page, warnings } = ext === '.docx' ? await importDocx(bytes) : await importOdt(bytes)
+  if (ext === '.docx') {
+    return made('paged', async (ydoc) => {
+      const { left } = await openDocx(ydoc, bytes)
+      return { content: null, warnings: left.length, warningText: left.length ? `It also has ${leftOut(left)}, not shown here. The Word file itself hasn’t changed.` : '' }
+    })
+  }
+  if (ext === '.odt') {
+    const { html, page, warnings } = await importOdt(bytes)
     return made('paged', (ydoc) => {
       ydoc.transact(() => ydoc.getMap('page').set('setup', page), 'local')
       return { content: { type: 'html', value: html }, warnings }
@@ -499,7 +505,7 @@ function registerIpc () {
     if (format === 'md' && file.kind !== 'tasks') return saveAs(file.title, 'md', String(payload.markdown || ''), 'Markdown')
     if (format === 'docx') {
       const setup = file.kind === 'paged' ? readPage(doc.ydoc) : { ...DEFAULT_PAGE, footer: '' }
-      return saveAs(file.title, 'docx', await exportDocx(payload.json, setup, { title: file.title }), 'Word document')
+      return saveAs(file.title, 'docx', await exportDocx(payload.json, setup, { title: file.title, look: readLook(doc.ydoc) }), 'Word document')
     }
     if (format === 'odt') {
       const setup = file.kind === 'paged' ? readPage(doc.ydoc) : { ...DEFAULT_PAGE, footer: '' }

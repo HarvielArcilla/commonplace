@@ -1,0 +1,775 @@
+// Saves a document back into the Word file it was opened from. The file is
+// read again (read.js) and set beside the document as it was then (base)
+// and as it is now. Paragraphs nobody touched go back letter for letter;
+// in one that was edited, only the runs that changed are written anew, and
+// they keep whatever else was set on them. Styles, headers, comments,
+// charts, fields and all the rest of the file stay as they are.
+
+import { diffArrays } from 'diff'
+import { kids, kid, attr, xmlOf, openTag, withAttrs, withProps, splice, esc, unesc, parseXml, findAll } from '@commonplace/formats/ooxml'
+import { normalizePage, pageInches, pageLine } from '../page.js'
+import { dataUrlToBuffer, imageType, imageSize } from '../convert/image-size.js'
+import { sameMarks, markKey } from '../marks.js'
+import { Word, INDENT, refOf } from './read.js'
+import { PENS } from './styles.js'
+import { toOmml } from './math.js'
+import { flatten, keyOf } from './flatten.js'
+import { CONTENT_FIELD } from '../index.js'
+
+const PPR = 'pStyle keepNext keepLines pageBreakBefore framePr widowControl numPr suppressLineNumbers pBdr shd tabs suppressAutoHyphens kinsoku wordWrap overflowPunct topLinePunct autoSpaceDE autoSpaceDN bidi adjustRightInd snapToGrid spacing ind contextualSpacing mirrorIndents suppressOverlap jc textDirection textAlignment textboxTightWrap outlineLvl divId cnfStyle rPr sectPr pPrChange'.split(' ').map((x) => `w:${x}`)
+const RPR = 'rStyle rFonts b bCs i iCs caps smallCaps strike dstrike outline shadow emboss imprint noProof snapToGrid vanish webHidden color spacing w kern position sz szCs highlight u effect bdr shd fitText vertAlign rtl cs em lang eastAsianLayout specVanish oMath'.split(' ').map((x) => `w:${x}`)
+const TCPR = 'cnfStyle tcW gridSpan hMerge vMerge tcBorders shd noWrap tcMar textDirection tcFitText vAlign hideMark'.split(' ').map((x) => `w:${x}`)
+const TRPR = 'cnfStyle divId gridBefore gridAfter wBefore wAfter cantSplit trHeight tblHeader tblCellSpacing jc hidden'.split(' ').map((x) => `w:${x}`)
+const SECT = 'headerReference footerReference footnotePr endnotePr type pgSz pgMar paperSrc pgBorders lnNumType pgNumType cols formProt vAlign noEndnote titlePg textDirection bidi rtlGutter docGrid printerSettings sectPrChange'.split(' ').map((x) => `w:${x}`)
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+const TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.'
+const PENS_BY = new Map(Object.entries(PENS).map(([name, hex]) => [hex, name]))
+const JC = { left: 'left', center: 'center', right: 'right', justify: 'both' }
+const isPara = (u) => /^(p|h\d|code)$/.test(u.k)
+
+export async function saveDocx (bytes, base, now) {
+  const w = await Word.open(bytes)
+  const s = new Save(w)
+  const was = flatten(base.getXmlFragment(CONTENT_FIELD))
+  const is = flatten(now.getXmlFragment(CONTENT_FIELD))
+  pair(w.units, was)
+  s.lists(is, was)
+  s.headings = is.filter((u) => u.k[0] === 'h' && u.k !== 'hr')
+  let xml = splice(w.xml, [{ from: w.body.from, to: w.body.to, text: await s.compose(is, was, w.body.from, w.body.to) }])
+  if (s.removed) xml = tidy(xml)
+  xml = await s.page(xml, base, now)
+  if (xml !== w.xml) w.pkg.setXml(w.pkg.main, xml)
+  await s.finish()
+  return w.pkg.changed.size ? w.pkg.toBuffer() : bytes
+}
+
+// The file's units with the ones the document was opened as: the same, in
+// the same order (and at most an empty line at the end, for the editor).
+function pair (src, was) {
+  const real = was.length === src.length + 1 && was.at(-1).k === 'p' && !was.at(-1).tokens.length ? was.slice(0, -1) : was
+  if (real.length !== src.length || real.some((u, i) => u.k !== src[i].k)) throw new Error('This file isn’t what it was when it was opened, so it can’t be saved into.')
+  real.forEach((u, i) => {
+    const f = src[i]
+    if (f.filler) return
+    u.file = f
+    if (u.k !== 'table') return
+    if (u.rows.length !== f.rows.length) throw new Error('A table in this file couldn’t be matched, so it can’t be saved into.')
+    u.rows.forEach((r, j) => {
+      r.file = f.rows[j]
+      if (r.cells.length !== r.file.cells.length) throw new Error('A table in this file couldn’t be matched, so it can’t be saved into.')
+      r.cells.forEach((c, n) => { c.file = r.file.cells[n]; if (!c.file.filler) pair(c.file.units, c.units) })
+    })
+  })
+}
+
+class Save {
+  constructor (w) {
+    this.w = w
+    this.links = new Map() // where to -> { open }
+    this.runs = new Map()
+    this.newStyles = []
+    this.newLists = []
+    this.used = new Set()
+    this.rootHas = (prefix) => new RegExp(`\\sxmlns:${prefix}=`).test(w.root.attrs)
+  }
+
+  // ---- a run of units: the body, or a cell ---------------------------------------------
+
+  async compose (now, was, from, to) {
+    const src = this.w.xml
+    const real = was.filter((u) => u.file)
+    // Which one each was: the same Yjs item, or else the same words (as
+    // when a deletion is undone).
+    const at = new Map(real.map((u, i) => [u.id, i]))
+    const taken = new Set()
+    const match = now.map((u) => { const i = at.get(u.id); if (i === undefined || taken.has(i)) return -1; taken.add(i); return i })
+    const same = new Map()
+    real.forEach((u, i) => { if (!taken.has(i)) { const k = keyOf(u); same.set(k, [...(same.get(k) || []), i]) } })
+    now.forEach((u, n) => { if (match[n] < 0) { const i = same.get(keyOf(u))?.shift(); if (i !== undefined) { match[n] = i; taken.add(i) } } })
+    const stay = rising(match)
+
+    const edits = []
+    let place = null // where what's new goes: after the last one that stayed
+    let tail = [] // the words cut off the last one, which may be the next
+    const first = real[0]?.file.src
+    const start = first ? (first.box ? outer(first.box).start : first.start) : from
+    for (let n = 0; n < now.length; n++) {
+      const u = now[n]
+      const b = match[n] >= 0 ? real[match[n]] : null
+      if (n === now.length - 1 && !b && !real.some((x) => x.id === u.id) && to && blankEnd(u, real)) break // (the editor's empty last line)
+      const next = b && !taken.has(match[n] + 1) ? real[match[n] + 1] : null
+      const { xml, rest } = await this.unit(u, b, { next, tail, before: now[n - 1], beforeWas: match[n - 1] >= 0 ? real[match[n - 1]] : null, after: now[n + 1], afterWas: match[n + 1] >= 0 ? real[match[n + 1]] : null })
+      tail = rest || []
+      if (stay.has(n)) {
+        const f = b.file.src
+        if (xml !== null) edits.push({ from: f.start, to: f.end, text: xml })
+        place = f.after ?? f.end
+      } else {
+        const text = xml ?? src.slice(b.file.src.start, b.file.src.end)
+        edits.push({ from: place ?? start, to: place ?? start, text })
+      }
+    }
+    // What's gone from where it was (deleted, or moved).
+    const stayed = new Set([...stay].map((n) => match[n]))
+    real.forEach((u, i) => {
+      if (stayed.has(i)) return
+      this.removed = true
+      const f = u.file.src
+      edits.push({ from: f.start, to: f.end, text: taken.has(i) ? '' : this.remains(u) })
+    })
+    // (An end of a box can be past a later edit's start only if that edit
+    // is outside the box; the order they're made in settles ties.)
+    return splice(src, edits, from, to)
+  }
+
+  // What a deleted paragraph leaves: a section's page setup, and the ends
+  // of anything that began elsewhere.
+  remains (u) {
+    const f = u.file.src
+    const xml = this.w.xml.slice(f.start, f.end)
+    const ends = []
+    for (const m of xml.matchAll(/<w:(bookmark|commentRange|perm|moveFromRange|moveToRange)(Start|End)\b[^>]*?\/>/g)) {
+      const id = /w:id="([^"]*)"/.exec(m[0])?.[1]
+      const other = m[2] === 'Start' ? 'End' : 'Start'
+      if (!new RegExp(`<w:${m[1]}${other}\\b[^>]*w:id="${id}"`).test(xml)) ends.push(m[0])
+    }
+    const sect = f.sect && kid(f.node, 'w:pPr', 'w:sectPr')
+    return ends.join('') + (sect ? `<w:p><w:pPr>${xmlOf(sect)}</w:pPr></w:p>` : '')
+  }
+
+  // One unit's XML: null if it's as it was.
+  async unit (u, b, near) {
+    if (b && keyOf(u) === keyOf(b)) return { xml: null }
+    if (u.k === 'table') return { xml: b?.k === 'table' ? await this.table(u, b) : await this.newTable(u) }
+    if (u.k === 'kept') { const t = this.w.things.get(u.attrs.ref); return { xml: t?.block ? t.xml : t ? `<w:p><w:r>${t.xml}</w:r></w:p>` : para('', words(u.attrs.label || '')) } }
+    if (u.k === 'toc') return { xml: para('', words('Contents', '<w:rPr><w:b/><w:sz w:val="28"/></w:rPr>')) + this.headings.map((h) => para(Number(h.k[1]) > 1 ? `<w:pPr><w:ind w:left="${(Number(h.k[1]) - 1) * 360}"/></w:pPr>` : '', words(h.tokens.map((t) => (t.atom ? '' : t.key)).join('') || 'Untitled heading'))).join('') }
+    if (u.k === 'image' && b?.k === 'image' && u.image.src === b.image.src) return { xml: this.resized(b.file.src.node, u.image, b.image) }
+    const f = b?.file.src
+    const open = f ? openTag(f.node) : '<w:p>'
+    const pPr = this.props(u, b, near)
+    if (u.k === 'hr') return { xml: `${open}${withProps(pPr, 'w:pPr', PPR, { 'w:pBdr': '<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="C9CDD5"/></w:pBdr>' })}</w:p>` }
+    if (u.k === 'break') return { xml: `${open}${pPr}<w:r><w:br w:type="page"/></w:r></w:p>` }
+    if (u.k === 'math') { const m = toOmml(u.latex); return { xml: `${open}${pPr}${m ? `<m:oMathPara${this.ns('m')}>${m}</m:oMathPara>` : words(u.latex)}</w:p>` } }
+    if (u.k === 'image') { const run = await this.picture(u.image); return { xml: `${open}${b ? pPr : withProps(pPr, 'w:pPr', PPR, { 'w:jc': '<w:jc w:val="center"/>' })}${run}</w:p>` } }
+    const own = b && isPara(b) ? b.file.tokens : []
+    const pool = near.next && isPara(near.next) ? near.next.file.tokens.filter(seen) : near.tail && !b ? near.tail : []
+    const { xml, rest } = await this.inline(u, own, pool, { changed: b && b.k !== u.k, hint: !b && near.beforeWas && isPara(near.beforeWas) && near.before.k === u.k ? near.beforeWas.file.tokens.filter((t) => t.run).at(-1) : null })
+    return { xml: `${open}${pPr}${xml}</w:p>`, rest }
+  }
+
+  // ---- how a paragraph is set -------------------------------------------------------------
+
+  props (u, b, { before, beforeWas, after, afterWas }) {
+    // A new paragraph is set like the one it follows, if it's the same kind.
+    const alike = (x) => x && x.k === u.k && x.quote === u.quote && Boolean(x.list?.item) === Boolean(u.list?.item)
+    const like = b || (alike(before) && beforeWas?.file && isPara(beforeWas) ? beforeWas : null) || (alike(after) && afterWas?.file && isPara(afterWas) ? afterWas : null)
+    const f = like?.file.src
+    let pPr = f?.pPr || ''
+    const was = like || { k: 'p', align: null, indent: 0, first: 0, quote: false, list: null }
+    const set = {}
+    if (!b && pPr) {
+      Object.assign(set, { 'w:sectPr': null, 'w:pageBreakBefore': null, 'w:framePr': null })
+      const mark = kid(parseXml(pPr), 'w:rPr')
+      if (mark && (kid(mark, 'w:ins') || kid(mark, 'w:del'))) set['w:rPr'] = withProps(xmlOf(mark), 'w:rPr', RPR, { 'w:ins': null, 'w:del': null }) || null
+    }
+    const style = (id) => { set['w:pStyle'] = id ? `<w:pStyle w:val="${esc(id)}"/>` : null }
+    if (u.k !== was.k || u.quote !== was.quote) {
+      style(u.k[0] === 'h' && u.k !== 'hr' ? this.style(u.k) : u.k === 'code' ? this.style('code') : u.quote ? this.style('quote') : null)
+      set['w:outlineLvl'] = null
+      if (was.k === 'hr') set['w:pBdr'] = null
+    }
+    const l = u.list
+    const wl = was.list
+    if (l?.item) {
+      if (!wl?.item || wl.kind !== l.kind || wl.depth !== l.depth || (!b && l.key !== wl.key)) {
+        const { num, ilvl } = this.numberOf(l)
+        set['w:numPr'] = `<w:numPr><w:ilvl w:val="${ilvl}"/><w:numId w:val="${num}"/></w:numPr>`
+        set['w:ind'] = null
+      }
+    } else if (wl?.item) {
+      set['w:numPr'] = null
+      set['w:ind'] = null
+      if (u.k === 'p' && !u.quote && (f?.style.p.num || /^list/i.test(f?.style.style?.name || ''))) style(null)
+    }
+    if (l && !l.item) set['w:ind'] = `<w:ind w:left="${INDENT * (l.depth + 1)}"/>`
+    else if (!l?.item && (u.indent !== was.indent || u.first !== was.first)) {
+      const p = wl?.item ? {} : f?.props || {}
+      const patch = {}
+      if (u.indent !== was.indent) Object.assign(patch, { 'w:left': u.indent ? Math.max(0, (p.left || 0) + (u.indent - was.indent) * INDENT) : 0, 'w:start': null })
+      if (u.first !== was.first) Object.assign(patch, { 'w:firstLine': u.first ? INDENT : 0, 'w:hanging': null })
+      const ind = pPr && !wl?.item ? kid(parseXml(pPr), 'w:ind') : null
+      set['w:ind'] = withAttrs(ind ? xmlOf(ind) : '<w:ind/>', patch)
+    }
+    if (u.align !== was.align) set['w:jc'] = `<w:jc w:val="${JC[u.align || 'left']}"/>`
+    if (Object.keys(set).length) pPr = withProps(pPr, 'w:pPr', PPR, set)
+    return pPr
+  }
+
+  // The style for a kind of paragraph, added to the file if it has none.
+  style (k) {
+    const { styles } = this.w
+    const [type, name] = { h1: ['paragraph', 'heading 1'], h2: ['paragraph', 'heading 2'], h3: ['paragraph', 'heading 3'], quote: ['paragraph', 'Quote'], code: ['paragraph', 'Code'], link: ['character', 'Hyperlink'] }[k]
+    const have = styles.byName.get(`${type}:${name.toLowerCase()}`)
+    if (have) return have.id
+    let id = { h1: 'Heading1', h2: 'Heading2', h3: 'Heading3', quote: 'Quote', code: 'Code', link: 'Hyperlink' }[k]
+    while (styles.byId.has(id)) id += '1'
+    const normal = styles.normal ? `<w:basedOn w:val="${esc(styles.normal.id)}"/>` : ''
+    const look = this.w.look[k]
+    const level = Number(k[1]) - 1
+    const body = {
+      code: '<w:pPr><w:shd w:val="clear" w:color="auto" w:fill="F3F4F6"/><w:spacing w:before="0" w:after="0" w:line="260" w:lineRule="auto"/></w:pPr><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/><w:sz w:val="20"/></w:rPr>',
+      quote: '<w:pPr><w:pBdr><w:left w:val="single" w:sz="12" w:space="12" w:color="A9B8DA"/></w:pBdr><w:ind w:left="540"/></w:pPr>',
+      link: '<w:rPr><w:color w:val="284B8C"/><w:u w:val="single"/></w:rPr>'
+    }[k] || `<w:pPr><w:keepNext/><w:spacing w:before="${Math.round(look.before * 20)}" w:after="${Math.round(look.after * 20)}"/><w:outlineLvl w:val="${level}"/></w:pPr><w:rPr><w:b/><w:sz w:val="${Math.round(look.size * 2)}"/></w:rPr>`
+    this.newStyles.push(`<w:style w:type="${type}" w:styleId="${id}"><w:name w:val="${name}"/>${type === 'paragraph' ? normal + (k === 'code' ? '' : normal && `<w:next w:val="${esc(styles.normal.id)}"/>`) : ''}<w:qFormat/>${body}</w:style>`)
+    const made = { id, name, type, r: {}, p: {} }
+    styles.byId.set(id, made)
+    styles.byName.set(`${type}:${name.toLowerCase()}`, made)
+    return id
+  }
+
+  // ---- lists ------------------------------------------------------------------------------
+
+  // Each list's number in the file: that of an item it had already.
+  lists (is, was) {
+    this.numbers = new Map()
+    const old = new Map()
+    const every = (units, fn) => { for (const u of units) { fn(u); for (const r of u.rows || []) for (const c of r.cells) every(c.units, fn) } }
+    every(was, (u) => { if (u.list?.item && u.file) old.set(u.id, { num: u.file.src.num, ilvl: u.file.src.ilvl, kind: u.list.kind, depth: u.list.depth }) })
+    every(is, (u) => { const o = u.list?.item && old.get(u.id); if (o && o.kind === u.list.kind && o.depth === u.list.depth && !this.numbers.has(u.list.key)) this.numbers.set(u.list.key, o) })
+  }
+
+  numberOf (l) {
+    const have = this.numbers.get(l.key)
+    if (have) return have
+    const up = l.up && this.numbers.get(l.up)
+    let out = null
+    if (up && this.w.styles.levels.get(up.num)?.[up.ilvl + 1]?.kind === l.kind) out = { num: up.num, ilvl: up.ilvl + 1 }
+    else {
+      const num = String(Math.max(0, ...[...this.w.styles.levels.keys()].map(Number).filter(Number.isFinite), ...this.newLists.map((x) => Number(x.num))) + 1)
+      const ilvl = Math.min(8, l.depth)
+      this.newLists.push({ num, kind: l.kind, start: l.start, ilvl })
+      this.w.styles.levels.set(num, Array.from({ length: 9 }, () => ({ kind: l.kind })))
+      out = { num, ilvl }
+    }
+    this.numbers.set(l.key, out)
+    return out
+  }
+
+  // ---- words -------------------------------------------------------------------------------
+
+  async inline (u, own, pool, { changed, hint }) {
+    const look = this.w.look[u.k] || this.w.look.p
+    const shown = own.filter(seen)
+    const all = [...shown, ...pool]
+    const from = align(all.map((t) => t.key), u.tokens.map((t) => t.key))
+    const items = []
+    let i = 0 // how far through its own (with what's out of sight)
+    let last = null // the token before
+    const until = (t) => { while (i < own.length && own[i] !== t) { if (own[i].key === undefined) items.push(own[i]); i++ } if (own[i] === t) i++ }
+    let spare = shown.filter((t, n) => t.note && !from.includes(n)) // (footnotes reworded)
+    for (let n = 0; n < u.tokens.length; n++) {
+      const want = u.tokens[n]
+      const t = from[n] >= 0 ? all[from[n]] : null
+      if (t) {
+        if (from[n] < shown.length) until(t)
+        items.push(this.dress(t, want, look, changed))
+        last = t
+        continue
+      }
+      // New: like what's before it, or after.
+      const nextOwn = from.slice(n + 1).find((x) => x >= 0)
+      const model = last || (nextOwn !== undefined ? all[nextOwn] : null) || own.find((x) => x.run) || hint
+      const note = want.atom?.type === 'footnote' ? spare.shift() : null
+      items.push(await this.fresh(want, note || model, look, changed, note))
+    }
+    until(null)
+    spare = null
+    const lastSeen = Math.max(-1, ...from.filter((x) => x >= 0 && x < all.length))
+    const xml = this.write(items.filter((t) => !t.dropped))
+    return { xml, rest: all.slice(lastSeen + 1) }
+  }
+
+  // One of the file's own tokens, as it should look now.
+  dress (t, want, look, changed) {
+    if (t.raw || (t.atom && t.atom.type !== 'kept')) return { ...t, of: t, stack: this.wrap(t, want.m.link ?? t.m?.link) }
+    if (t.atom) return { ...t, of: t }
+    const stack = this.wrap(t, want.m.link)
+    if (!changed && sameMarks(t.m, want.m)) return { ...t, of: t, stack }
+    return { ...t, of: t, stack, rPr: this.look(t, want.m, look, changed) }
+  }
+
+  async fresh (want, model, look, changed, note) {
+    const run = model?.run || null
+    const m = want.m
+    const plain = run && !model.m.code && !m.code
+    const rPr = this.look(run ? { run, m: model.m } : null, m, look, changed || !plain)
+    const stack = this.wrap(model ? { stack: model.stack.filter((s) => !s.tracked), m: model.m } : { stack: [], m: {} }, m.link)
+    if (want.key === '\n') return { xml: '<w:br/>', rPr, stack }
+    if (!want.atom) return want.key === '\t' ? { xml: '<w:tab/>', rPr, stack } : { key: want.key, rPr, stack }
+    const a = want.atom.attrs
+    if (want.atom.type === 'footnote') return { xml: await this.footnote(a.text || '', note), rPr: note ? note.run.rPr : '<w:rPr><w:vertAlign w:val="superscript"/></w:rPr>', stack }
+    if (want.atom.type === 'inlineMath') { const x = toOmml(a.latex); return x ? { raw: true, xml: x.replace('<m:oMath', `<m:oMath${this.ns('m')}`), stack } : { words: a.latex, rPr, stack } }
+    if (want.atom.type === 'kept') {
+      const t = this.w.things.get(a.ref)
+      if (t && !t.block) return /^<(?:w:r|w:hyperlink|w:fldSimple|m:)/.test(t.xml) ? { raw: true, xml: t.xml, stack } : { xml: t.xml, rPr, stack }
+      if (a.kind === 'picture' && a.src) return { raw: true, xml: await this.picture({ src: a.src, alt: a.label, width: Number(a.width), height: Number(a.height) }), stack }
+      return { words: a.kind === 'thing' || !a.label ? '' : a.label, rPr, stack }
+    }
+    return { words: a.label || '', rPr, stack }
+  }
+
+  // What's around a token, with the link it should have.
+  wrap (t, link) {
+    const has = t.stack.find((s) => s.href)
+    if ((has?.href || null) === (link || null) || (!has && link && t.m?.link === link)) return t.stack
+    const rest = t.stack.filter((s) => !s.href)
+    if (!link) return rest
+    if (!this.links.has(link)) this.links.set(link, { href: link, to: link })
+    const at = rest.findIndex((s) => s.tracked)
+    return at < 0 ? [...rest, this.links.get(link)] : [...rest.slice(0, at), this.links.get(link), ...rest.slice(at)]
+  }
+
+  // A run's properties, changed to look as `to` says and otherwise as
+  // they were.
+  look (t, to, look, afresh) {
+    const run = t?.run
+    const from = afresh || !t ? {} : t.m
+    const inherit = afresh || !t ? look : run.inherit
+    const rPr = run?.rPr || ''
+    const key = `${rPr}\u0000${markKey(from)}\u0000${markKey(to)}\u0000${afresh}\u0000${inherit.font}${inherit.size}${inherit.color}${inherit.bold}${inherit.italic}\u0000${look.font}${look.size}${look.color}`
+    if (this.runs.has(key)) return this.runs.get(key)
+    const set = {}
+    if (afresh) for (const n of 'rStyle rFonts b bCs i iCs color sz szCs highlight u shd vertAlign strike dstrike'.split(' ')) set[`w:${n}`] = null
+    const flag = (k, tags, on, off) => { if (Boolean(to[k]) !== Boolean(from[k])) tags.forEach((tag, i) => { set[tag] = to[k] ? on(tag) : inherit[k] && !i ? off(tag) : null }) }
+    const yes = (tag) => `<${tag}/>`
+    const no = (tag) => `<${tag} w:val="0"/>`
+    flag('bold', ['w:b', 'w:bCs'], yes, no)
+    flag('italic', ['w:i', 'w:iCs'], yes, no)
+    flag('underline', ['w:u'], () => '<w:u w:val="single"/>', () => '<w:u w:val="none"/>')
+    if (Boolean(to.strike) !== Boolean(from.strike)) { set['w:strike'] = to.strike ? '<w:strike/>' : inherit.strike ? no('w:strike') : null; set['w:dstrike'] = null }
+    const v = (m) => (m.superscript ? 'superscript' : m.subscript ? 'subscript' : null)
+    if (v(to) !== v(from)) set['w:vertAlign'] = v(to) ? `<w:vertAlign w:val="${v(to)}"/>` : inherit.superscript || inherit.subscript ? '<w:vertAlign w:val="baseline"/>' : null
+    // (A mark that's gone means "as the paragraph is": said out loud only
+    // if the run's own style says otherwise.)
+    const value = (k, write) => { if ((to[k] || null) === (from[k] || null)) return; const x = to[k] || (inherit[k] !== look[k] ? look[k] : null); write(x || null) }
+    value('font', (f) => { set['w:rFonts'] = f ? `<w:rFonts w:ascii="${esc(f)}" w:hAnsi="${esc(f)}" w:cs="${esc(f)}"/>` : null })
+    value('size', (n) => { set['w:sz'] = n ? `<w:sz w:val="${Math.round(n * 2)}"/>` : null; set['w:szCs'] = n ? `<w:szCs w:val="${Math.round(n * 2)}"/>` : null })
+    value('color', (c) => { set['w:color'] = c ? `<w:color w:val="${c}"/>` : null })
+    if ((to.highlight || null) !== (from.highlight || null)) {
+      set['w:highlight'] = PENS_BY.has(to.highlight) ? `<w:highlight w:val="${PENS_BY.get(to.highlight)}"/>` : null
+      set['w:shd'] = to.highlight && !PENS_BY.has(to.highlight) ? `<w:shd w:val="clear" w:color="auto" w:fill="${to.highlight}"/>` : null
+    }
+    if (Boolean(to.link) !== Boolean(from.link)) set['w:rStyle'] = to.link ? `<w:rStyle w:val="${this.style('link')}"/>` : null
+    if (Boolean(to.code) !== Boolean(from.code)) {
+      set['w:rStyle'] = null
+      set['w:rFonts'] = to.code ? '<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/>' : null
+      set['w:shd'] = to.code ? '<w:shd w:val="clear" w:color="auto" w:fill="F3F4F6"/>' : null
+    }
+    const out = withProps(rPr, 'w:rPr', RPR, set)
+    this.runs.set(key, out)
+    return out
+  }
+
+  // Tokens as XML: runs put together again, inside what's around them.
+  write (items) {
+    let out = ''
+    const open = []
+    const around = (stack) => {
+      let k = 0
+      while (k < open.length && k < stack.length && open[k] === stack[k]) k++
+      while (open.length > k) { const s = open.pop(); out += s.to ? '</w:hyperlink>' : s.close }
+      for (; k < stack.length; k++) { open.push(stack[k]); out += stack[k].to ? `<w:hyperlink cp-to="${esc(stack[k].to)}">` : stack[k].open }
+    }
+    const sameStack = (a, b) => a.length === b.length && a.every((x, i) => x === b[i])
+    for (let i = 0; i < items.length;) {
+      const t = items[i]
+      around(t.stack)
+      if (t.raw) { out += t.xml; i++; continue }
+      const rPr = t.rPr ?? t.run.rPr
+      let j = i + 1
+      while (j < items.length && !items[j].raw && (items[j].rPr ?? items[j].run?.rPr) === rPr && sameStack(items[j].stack, t.stack) && (items[j].run && t.run ? items[j].run === t.run || (items[j].run.open === t.run.open && (items[j].rPr !== undefined || t.rPr !== undefined)) : true)) j++
+      const group = items.slice(i, j)
+      i = j
+      // A run nobody touched: as it was.
+      const run = t.run
+      if (run && group.length === run.tokens.length && group.every((x, n) => x.of ? x.of === run.tokens[n] && x.rPr === undefined : x === run.tokens[n])) { out += xmlOf(run.node); continue }
+      out += `${run?.open || '<w:r>'}${rPr}`
+      let text = ''
+      const say = () => { if (text) out += `<w:t xml:space="preserve">${esc(text)}</w:t>`; text = '' }
+      for (const x of group) {
+        if (x.words !== undefined) text += x.words
+        else if (x.xml !== undefined) { say(); out += x.xml } else text += x.key
+      }
+      say()
+      out += '</w:r>'
+    }
+    around([])
+    return out
+  }
+
+  // ---- pictures, notes, equations -----------------------------------------------------------
+
+  ns (prefix) { return this.rootHas(prefix) ? '' : ` xmlns:${prefix}="${{ m: 'http://schemas.openxmlformats.org/officeDocument/2006/math', r: R }[prefix]}"` }
+
+  async picture ({ src, alt, width, height }) {
+    const { pkg } = this.w
+    const file = dataUrlToBuffer(src)
+    const type = file && (imageType(file.data) || { 'image/webp': 'webp', 'image/svg+xml': 'svg' }[file.mime])
+    if (!type) return words(alt || '')
+    const natural = imageSize(file.data) || { width: 400, height: 300 }
+    const { width: page } = pageInches(this.w.setup)
+    const room = Math.round((page - this.w.setup.margins.left - this.w.setup.margins.right) * 96)
+    let w = width || natural.width
+    let h = height || Math.round(w * natural.height / natural.width)
+    if (w > room) { h = Math.round(h * room / w); w = room }
+    const key = refOf(src)
+    this.media ||= new Map()
+    if (!this.media.has(key)) {
+      const ext = type === 'jpg' ? 'jpeg' : type
+      const path = pkg.free('word/media/image', `.${ext}`)
+      pkg.set(path, file.data)
+      await pkg.declareEnding(ext, `image/${ext === 'svg' ? 'svg+xml' : ext}`)
+      this.media.set(key, await pkg.relate(pkg.main, 'image', relative(pkg.main, path)))
+    }
+    const id = this.nextId()
+    const name = esc(alt || 'Picture')
+    const size = `cx="${w * 9525}" cy="${h * 9525}"`
+    return `<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0"><wp:extent ${size}/><wp:docPr id="${id}" name="Picture ${id}" descr="${name}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="Picture ${id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${this.media.get(key)}" xmlns:r="${R}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext ${size}/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`
+  }
+
+  nextId () { this.ids ||= Math.max(0, ...[...this.w.xml.matchAll(/<wp:docPr\b[^>]*?\bid="(\d+)"/g)].map((m) => Number(m[1])).filter((n) => n < 1e9)); return ++this.ids }
+
+  // The same picture at another size, or with other words for it.
+  resized (node, now, was) {
+    const edits = []
+    const tag = (n, patch) => edits.push({ from: n.start, to: n.empty ? n.end : n.from, text: withAttrs(this.w.xml.slice(n.start, n.empty ? n.end : n.from), patch) })
+    const [sx, sy] = [now.width && was.width ? now.width / was.width : 1, now.height && was.height ? now.height / was.height : now.width && was.width ? now.width / was.width : 1]
+    if (sx !== 1 || sy !== 1) {
+      const scale = (n) => tag(n, { cx: Math.max(1, Math.round(Number(attr(n, 'cx')) * sx)), cy: Math.max(1, Math.round(Number(attr(n, 'cy')) * sy)) })
+      findAll(node, 'wp:extent').forEach(scale)
+      findAll(node, 'pic:spPr').forEach((p) => { const e = kid(p, 'a:xfrm', 'a:ext'); if (e) scale(e) })
+      for (const s of findAll(node, 'v:shape')) {
+        const style = attr(s, 'style')
+        if (style) tag(s, { style: style.replace(/((?:^|;)\s*width:)([\d.]+)/, (_a, k, v) => k + Math.round(v * sx * 100) / 100).replace(/((?:^|;)\s*height:)([\d.]+)/, (_a, k, v) => k + Math.round(v * sy * 100) / 100) })
+      }
+    }
+    if (now.alt !== was.alt) findAll(node, 'wp:docPr').forEach((n) => tag(n, { descr: now.alt || '' }))
+    return splice(this.w.xml, edits, node.start, node.end)
+  }
+
+  async footnote (text, was) {
+    const lines = text.split('\n')
+    const body = (first) => lines.map((t, i) => `<w:p>${first && i === 0 ? '' : ''}${i === 0 ? '<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteRef/></w:r><w:r><w:t xml:space="preserve"> </w:t></w:r>' : ''}<w:r><w:t xml:space="preserve">${esc(t)}</w:t></w:r></w:p>`).join('')
+    const { pkg } = this.w
+    if (!this.w.notesPart) {
+      this.w.notesPart = 'word/footnotes.xml'
+      pkg.setXml(this.w.notesPart, `<w:footnotes xmlns:w="${W}"><w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote><w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote></w:footnotes>`)
+      await pkg.declare(this.w.notesPart, `${TYPE}footnotes+xml`)
+      await pkg.relate(pkg.main, 'footnotes', relative(pkg.main, this.w.notesPart))
+    }
+    const xml = await pkg.text(this.w.notesPart)
+    const root = parseXml(xml)
+    const notes = kids(root, 'w:footnote')
+    if (was) {
+      // Reworded: its first words' run says how they look.
+      const n = notes.find((x) => attr(x, 'w:id') === was.note)
+      if (n) {
+        const p = kids(n, 'w:p')
+        const runs = findAll(n, 'w:r').filter((r) => kid(r, 'w:t') && kids(r, 'w:t').some((t) => xmlOf(t).replace(/<[^>]+>/g, '').trim()))
+        const rPr = runs[0] && kid(runs[0], 'w:rPr') ? xmlOf(kid(runs[0], 'w:rPr')) : ''
+        const mark = findAll(n, 'w:r').find((r) => kid(r, 'w:footnoteRef'))
+        const pPr = p[0] && kid(p[0], 'w:pPr') ? xmlOf(kid(p[0], 'w:pPr')) : ''
+        pkg.set(this.w.notesPart, splice(xml, [{ from: n.from, to: n.to, text: lines.map((t, i) => `<w:p>${pPr}${i === 0 && mark ? `${xmlOf(mark)}<w:r><w:t xml:space="preserve"> </w:t></w:r>` : ''}<w:r>${rPr}<w:t xml:space="preserve">${esc(t)}</w:t></w:r></w:p>`).join('') }]))
+      }
+      return was.xml
+    }
+    const id = Math.max(0, ...notes.map((n) => Number(attr(n, 'w:id')) || 0)) + 1
+    pkg.set(this.w.notesPart, xml.slice(0, root.to) + `<w:footnote w:id="${id}">${body(true)}</w:footnote>` + xml.slice(root.to))
+    return `<w:footnoteReference w:id="${id}"/>`
+  }
+
+  // ---- tables -------------------------------------------------------------------------------
+
+  async cell (c, b) {
+    const { node, tcPr } = b.file.src
+    const from = tcPr ? tcPr.end : node.from
+    const xml = await this.compose(c.units, b.units, from, node.to)
+    return c.units.at(-1)?.k === 'table' ? `${xml}<w:p/>` : xml
+  }
+
+  async table (u, b) {
+    const shape = (t) => JSON.stringify(t.rows.map((r) => [r.id, r.header, r.cells.map((c) => [c.id, c.colspan, c.rowspan])]))
+    const used = (c) => c.units.some((x) => x.k !== 'p' || x.tokens.length)
+    if (shape(u) === shape(b) && !u.rows.some((r, i) => r.cells.some((c, j) => b.rows[i].cells[j].file.filler && used(c)))) {
+      const edits = []
+      for (const [i, r] of u.rows.entries()) {
+        for (const [j, c] of r.cells.entries()) {
+          const o = b.rows[i].cells[j]
+          if (o.file.filler || c.units.map(keyOf).join() === o.units.map(keyOf).join()) continue
+          const { node, tcPr } = o.file.src
+          edits.push({ from: tcPr ? tcPr.end : node.from, to: node.to, text: await this.cell(c, o) })
+        }
+      }
+      return splice(this.w.xml, edits, b.file.src.start, b.file.src.end)
+    }
+    return this.reshaped(u, b)
+  }
+
+  // Rows, columns or merged cells are different: the table is put together
+  // again from the rows and cells it had.
+  async reshaped (u, b) {
+    this.removed = true
+    const node = b.file.src.node
+    const rows = new Map(b.rows.map((r) => [r.id, r]))
+    const cells = new Map(b.rows.flatMap((r) => r.cells.map((c) => [c.id, c])))
+    const { grid, width } = layout(u)
+    // How wide each column was; a new one is as wide as they are on average.
+    const old = kids(kid(node, 'w:tblGrid'), 'w:gridCol').map((g) => Number(attr(g, 'w:w')) || 0)
+    while (old.length < b.file.src.width) old.push(0)
+    const total = old.reduce((x, y) => x + y, 0) || 9360
+    const from = Array.from({ length: width }, (_, c) => {
+      for (const row of grid) { const at = row[c]; const was = at && cells.get(at.cell.id); if (was && was.colspan === at.cell.colspan) return was.file.col + (c - at.col) }
+      return -1
+    })
+    const same = width === old.length && from.every((f, c) => f === c)
+    let sizes = from.map((f) => (f >= 0 ? old[f] : 0) || Math.round(total / Math.max(1, width)))
+    const sum = sizes.reduce((x, y) => x + y, 0)
+    if (!same) sizes = sizes.map((x) => Math.round(x * total / sum))
+    const wide = (c, span) => sizes.slice(c, c + span).reduce((x, y) => x + y, 0)
+    const propsOf = (c) => (c?.file && !c.file.filler && c.file.src.tcPr ? xmlOf(c.file.src.tcPr) : '')
+    let out = openTag(node) + (kid(node, 'w:tblPr') ? xmlOf(kid(node, 'w:tblPr')) : '') + (same && kid(node, 'w:tblGrid') ? xmlOf(kid(node, 'w:tblGrid')) : `<w:tblGrid>${sizes.map((x) => `<w:gridCol w:w="${x}"/>`).join('')}</w:tblGrid>`)
+    let model = null // the row a new one is like
+    for (const [i, r] of u.rows.entries()) {
+      const was = rows.get(r.id)
+      model = was || model || b.rows[0]
+      const tr = model.file.src.node
+      const trPr = kid(tr, 'w:trPr')
+      out += (was ? openTag(tr) : '<w:tr>') + withProps(trPr ? xmlOf(trPr) : '', 'w:trPr', TRPR, { 'w:gridBefore': null, 'w:gridAfter': null, 'w:wBefore': null, 'w:wAfter': null, 'w:ins': null, 'w:del': null, ...(r.header !== model.header || !was ? { 'w:tblHeader': r.header ? '<w:tblHeader/>' : null } : {}) })
+      for (let c = 0; c < width; c++) {
+        const at = grid[i][c]
+        if (!at) { out += `<w:tc><w:tcPr><w:tcW w:w="${wide(c, 1)}" w:type="dxa"/></w:tcPr><w:p/></w:tc>`; continue }
+        if (at.col !== c) continue
+        const o = cells.get(at.cell.id)
+        const { colspan, rowspan } = at.cell
+        const goes = at.row !== i // (part of a cell from above)
+        const more = goes && o?.file.src?.more?.[i - at.row - 1]
+        const side = r.cells[r.cells.indexOf(at.cell) - 1]
+        // A new cell is like the one in its column, or beside it.
+        const column = from[c] >= 0 && model.cells.find((x) => x.file && !x.file.filler && x.file.col === from[c])
+        const props = more ? (kid(more, 'w:tcPr') ? xmlOf(kid(more, 'w:tcPr')) : '') : propsOf(o?.file && !o.file.filler ? o : column || (side && cells.get(side.id)) || model.cells.find((x) => x.file && !x.file.filler))
+        const set = { 'w:gridSpan': colspan > 1 ? `<w:gridSpan w:val="${colspan}"/>` : null, 'w:hMerge': null, 'w:vMerge': rowspan > 1 ? (goes ? '<w:vMerge/>' : '<w:vMerge w:val="restart"/>') : null }
+        if (!same || !o || o.colspan !== colspan) set['w:tcW'] = `<w:tcW w:w="${wide(c, colspan)}" w:type="dxa"/>`
+        const real = o?.file && !o.file.filler
+        const inner = goes ? (more ? this.w.xml.slice(kid(more, 'w:tcPr')?.end ?? more.from, more.to) : '<w:p/>') : real ? await this.cell(at.cell, o) : await this.compose(at.cell.units, [], 0, 0)
+        out += `${more ? openTag(more) : real && !goes ? openTag(o.file.src.node) : '<w:tc>'}${withProps(props, 'w:tcPr', TCPR, set)}${inner}</w:tc>`
+      }
+      out += '</w:tr>'
+    }
+    return `${out}</w:tbl>`
+  }
+
+  async newTable (u) {
+    const { grid, width } = layout(u)
+    const { width: page } = pageInches(this.w.setup)
+    const room = Math.round((page - this.w.setup.margins.left - this.w.setup.margins.right) * 1440)
+    const col = Math.floor(room / Math.max(1, width))
+    const line = (side) => `<w:${side} w:val="single" w:sz="4" w:space="0" w:color="A6A6A6"/>`
+    let out = `<w:tbl><w:tblPr><w:tblW w:w="${col * width}" w:type="dxa"/><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(line).join('')}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${`<w:gridCol w:w="${col}"/>`.repeat(width)}</w:tblGrid>`
+    for (const [i, r] of u.rows.entries()) {
+      out += `<w:tr>${r.header ? '<w:trPr><w:tblHeader/></w:trPr>' : ''}`
+      for (let c = 0; c < width; c++) {
+        const at = grid[i][c]
+        if (at && at.col !== c) continue
+        const { colspan = 1, rowspan = 1 } = at?.cell || {}
+        const goes = at && at.row !== i
+        out += `<w:tc><w:tcPr><w:tcW w:w="${col * colspan}" w:type="dxa"/>${colspan > 1 ? `<w:gridSpan w:val="${colspan}"/>` : ''}${rowspan > 1 ? (goes ? '<w:vMerge/>' : '<w:vMerge w:val="restart"/>') : ''}${r.header ? '<w:shd w:val="clear" w:color="auto" w:fill="F1F2F5"/>' : ''}</w:tcPr>${!at || goes ? '<w:p/>' : await this.compose(at.cell.units, [], 0, 0) + (at.cell.units.at(-1)?.k === 'table' ? '<w:p/>' : '')}</w:tc>`
+      }
+      out += '</w:tr>'
+    }
+    return `${out}</w:tbl>`
+  }
+
+  // ---- the page, and what goes in other parts -------------------------------------------------
+
+  async page (xml, base, now) {
+    const read = (d) => normalizePage(d.getMap('page').get('setup'))
+    const was = read(base)
+    const is = read(now)
+    if (JSON.stringify(was) === JSON.stringify(is)) return xml
+    const inches = (v) => Math.round(v * 1440)
+    const paper = was.size !== is.size || was.orientation !== is.orientation
+    const { width, height } = pageInches(is)
+    const refs = {}
+    for (const kind of ['header', 'footer']) if (was[kind] !== is[kind]) refs[kind] = await this.pageLine(kind, is[kind])
+    const set = (sect, main) => {
+      const node = parseXml(sect)
+      const one = (name) => (kid(node, name) ? xmlOf(kid(node, name)) : `<${name}/>`)
+      const patch = {}
+      if (paper) patch['w:pgSz'] = withAttrs(one('w:pgSz'), { 'w:w': inches(width), 'w:h': inches(height), 'w:orient': is.orientation === 'landscape' ? 'landscape' : null })
+      const sides = Object.fromEntries(['top', 'right', 'bottom', 'left'].filter((k) => is.margins[k] !== was.margins[k]).map((k) => [`w:${k}`, inches(is.margins[k])]))
+      if (Object.keys(sides).length) {
+        const have = kid(node, 'w:pgMar')
+        patch['w:pgMar'] = withAttrs(have ? xmlOf(have) : `<w:pgMar w:top="${inches(is.margins.top)}" w:right="${inches(is.margins.right)}" w:bottom="${inches(is.margins.bottom)}" w:left="${inches(is.margins.left)}" w:header="720" w:footer="720" w:gutter="0"/>`, sides)
+      }
+      let out = withProps(sect, 'w:sectPr', SECT, patch)
+      if (main) for (const [kind, id] of Object.entries(refs)) if (id) out = out.replace(/^<w:sectPr\b[^>]*>/, (open) => `${open}<w:${kind}Reference w:type="default" r:id="${id}"${this.ns('r')}/>`)
+      return out
+    }
+    // (The document's last section says how the page is; a file with none
+    // gets one.)
+    const root = parseXml(xml)
+    const body = kid(root, 'w:body')
+    const last = kids(body, 'w:sectPr').pop()
+    if (!last) { const fresh = `<w:sectPr><w:pgSz w:w="${inches(width)}" w:h="${inches(height)}"/></w:sectPr>`; return xml.slice(0, body.to) + set(fresh, true) + xml.slice(body.to) }
+    return splice(xml, findAll(body, 'w:sectPr').filter((s) => s.up?.name !== 'w:sectPrChange').map((s) => ({ from: s.start, to: s.end, text: set(xmlOf(s), s === last) })))
+  }
+
+  // A header or footer's words. Returns its link if it's new.
+  async pageLine (kind, text) {
+    const { pkg, rels, body } = this.w
+    const tag = kind === 'header' ? 'w:hdr' : 'w:ftr'
+    const sect = kids(body, 'w:sectPr').pop()
+    const ref = kids(sect, `w:${kind}Reference`).find((r) => (attr(r, 'w:type') || 'default') === 'default')
+    const part = ref && rels.get(attr(ref, 'r:id'))?.target
+    const old = part && await pkg.text(part)
+    const p = old && findAll(parseXml(old), 'w:p')[0]
+    const run = p && findAll(p, 'w:r')[0]
+    const pPr = p ? (kid(p, 'w:pPr') ? xmlOf(kid(p, 'w:pPr')) : '') : '<w:pPr><w:jc w:val="center"/></w:pPr>'
+    const rPr = run ? (kid(run, 'w:rPr') ? xmlOf(kid(run, 'w:rPr')) : '') : '<w:rPr><w:color w:val="8A8F9B"/><w:sz w:val="18"/></w:rPr>'
+    const field = (code) => ['begin', null, 'separate', '1', 'end'].map((x) => `<w:r>${rPr}${x === null ? `<w:instrText xml:space="preserve"> ${code} </w:instrText>` : x === '1' ? '<w:t>1</w:t>' : `<w:fldChar w:fldCharType="${x}"/>`}</w:r>`).join('')
+    const line = para(pPr, pageLine(text).map((x) => (typeof x === 'string' ? words(x, rPr) : field({ page: 'PAGE', pages: 'NUMPAGES', title: 'TITLE', date: 'DATE' }[x.field]))).join(''))
+    if (old) { const root = parseXml(old); pkg.set(part, old.slice(0, root.from) + line + old.slice(root.to)); return null }
+    const path = pkg.free(`word/${kind}`, '.xml')
+    pkg.setXml(path, `<${tag} xmlns:w="${W}">${line}</${tag}>`)
+    await pkg.declare(path, `${TYPE}${kind}+xml`)
+    return pkg.relate(pkg.main, kind, relative(pkg.main, path))
+  }
+
+  async finish () {
+    const { pkg, rels } = this.w
+    const part = async (type, path, kind, empty) => {
+      const have = [...rels.values()].find((r) => r.type === type)?.target
+      if (have && pkg.has(have)) return have
+      pkg.setXml(path, empty)
+      await pkg.declare(path, `${TYPE}${kind}+xml`)
+      await pkg.relate(pkg.main, type, relative(pkg.main, path))
+      return path
+    }
+    if (this.links.size && pkg.changed.has(pkg.main)) {
+      const ids = new Map()
+      const xml = await pkg.text(pkg.main)
+      const LINK = /<w:hyperlink cp-to="([^"]*)">/g
+      for (const [, to] of xml.matchAll(LINK)) if (!to.startsWith('#') && !ids.has(to)) ids.set(to, await pkg.relate(pkg.main, 'hyperlink', unesc(to), { external: true }))
+      pkg.set(pkg.main, xml.replace(LINK, (_all, to) => (to.startsWith('#') ? `<w:hyperlink w:anchor="${to.slice(1)}">` : `<w:hyperlink r:id="${ids.get(to)}"${this.ns('r')}>`)))
+    }
+    if (this.newStyles.length) {
+      const path = await part('styles', 'word/styles.xml', 'styles', `<w:styles xmlns:w="${W}"></w:styles>`)
+      const xml = await pkg.text(path)
+      pkg.set(path, xml.replace(/<\/w:styles>\s*$/, () => `${this.newStyles.join('')}</w:styles>`))
+    }
+    if (this.newLists.length) {
+      const path = await part('numbering', 'word/numbering.xml', 'numbering', `<w:numbering xmlns:w="${W}"></w:numbering>`)
+      let xml = await pkg.text(path)
+      const root = parseXml(xml)
+      let id = Math.max(-1, ...kids(root, 'w:abstractNum').map((a) => Number(attr(a, 'w:abstractNumId')) || 0)) + 1
+      const shared = {}
+      let abstract = ''
+      let nums = ''
+      for (const l of this.newLists) {
+        if (shared[l.kind] === undefined) { shared[l.kind] = id++; abstract += numbering(shared[l.kind], l.kind) }
+        nums += `<w:num w:numId="${l.num}"><w:abstractNumId w:val="${shared[l.kind]}"/>${l.kind === 'number' ? `<w:lvlOverride w:ilvl="${l.ilvl}"><w:startOverride w:val="${l.start}"/></w:lvlOverride>` : ''}</w:num>`
+      }
+      // (Kinds of list first, then the lists.)
+      const list = kids(root)
+      const firstNum = list.find((k) => k.name === 'w:num' || k.name === 'w:numIdMacAtCleanup')?.start ?? root.to
+      const afterNums = list.find((k) => k.name === 'w:numIdMacAtCleanup')?.start ?? root.to
+      if (root.empty) xml = `${xml.slice(0, root.start)}${openTag(root)}${abstract}${nums}</w:numbering>`
+      else xml = splice(xml, [{ from: firstNum, to: firstNum, text: abstract }, { from: afterNums, to: afterNums, text: nums }])
+      pkg.set(path, xml)
+    }
+  }
+}
+
+// ---- helpers --------------------------------------------------------------------------------
+
+const seen = (t) => t.key !== undefined
+const para = (pPr, inner) => `<w:p>${pPr}${inner}</w:p>`
+const words = (text, rPr = '') => (text ? `<w:r>${rPr}<w:t xml:space="preserve">${esc(text)}</w:t></w:r>` : '')
+const relative = (from, to) => { const dir = from.split('/').slice(0, -1).join('/'); return to.startsWith(`${dir}/`) ? to.slice(dir.length + 1) : `/${to}` }
+const outer = (box) => { let b = box; for (let u = box.up; u && u.name !== 'w:body' && u.name !== 'w:tc'; u = u.up) if (u.name === 'w:sdt' || u.name === 'w:customXml') b = u; return b }
+const blankEnd = (u, real) => u.k === 'p' && !u.tokens.length && !u.list && !u.quote && (!real.length || real.at(-1).k !== 'p' || Boolean(real.at(-1).list) || real.at(-1).quote)
+
+// The longest run of numbers that only go up: what stays where it is.
+function rising (list) {
+  const ends = []
+  const prev = []
+  list.forEach((v, i) => {
+    if (v < 0) return
+    let lo = 0
+    let hi = ends.length
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (list[ends[mid]] < v) lo = mid + 1; else hi = mid }
+    prev[i] = lo ? ends[lo - 1] : -1
+    ends[lo] = i
+  })
+  const out = new Set()
+  for (let i = ends.at(-1) ?? -1; i >= 0; i = prev[i]) out.add(i)
+  return out
+}
+
+// For each of b, which of a it is (-1: new).
+export function align (a, b) {
+  const out = new Array(b.length).fill(-1)
+  let s = 0
+  while (s < a.length && s < b.length && a[s] === b[s]) out[s] = s++
+  let e = 0
+  while (e < a.length - s && e < b.length - s && a[a.length - 1 - e] === b[b.length - 1 - e]) { e++; out[b.length - e] = a.length - e }
+  if (a.length - s - e > 0 && b.length - s - e > 0) {
+    let i = s
+    let j = s
+    const parts = diffArrays(a.slice(s, a.length - e), b.slice(s, b.length - e), { maxEditLength: 3000 }) || []
+    for (const p of parts) {
+      if (p.removed) i += p.count
+      else if (p.added) j += p.count
+      else for (let k = 0; k < p.count; k++) out[j++] = i++
+    }
+  }
+  return out
+}
+
+// Where each cell of a table is, with merged ones in every place they cover.
+function layout (u) {
+  const grid = u.rows.map(() => [])
+  u.rows.forEach((r, i) => {
+    let c = 0
+    for (const cell of r.cells) {
+      while (grid[i][c]) c++
+      for (let y = i; y < Math.min(u.rows.length, i + cell.rowspan); y++) for (let x = c; x < c + cell.colspan; x++) grid[y][x] = { cell, row: i, col: c }
+      c += cell.colspan
+    }
+  })
+  return { grid, width: Math.max(1, ...grid.map((r) => r.length)) }
+}
+
+// Fields whose beginning or end was deleted become their words.
+function tidy (xml) {
+  const open = []
+  const cut = []
+  for (const m of xml.matchAll(/<w:fldChar\b[^>]*?w:fldCharType="(\w+)"[^>]*?(?:\/>|>[\s\S]*?<\/w:fldChar>)|<w:instrText\b[^>]*?(?:\/>|>[^<]*<\/w:instrText>)/g)) {
+    const at = { from: m.index, to: m.index + m[0].length, text: '' }
+    if (m[1] === 'begin') open.push([at])
+    else if (!open.length) cut.push(at)
+    else { open.at(-1).push(at); if (m[1] === 'end') open.pop() }
+  }
+  cut.push(...open.flat())
+  return cut.length ? splice(xml, cut) : xml
+}
+
+function numbering (id, kind) {
+  const lvl = (i) => {
+    const fmt = kind === 'bullet' ? 'bullet' : ['decimal', 'lowerLetter', 'lowerRoman'][i % 3]
+    return `<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/><w:lvlText w:val="${kind === 'bullet' ? ['•', '◦', '▪'][i % 3] : `%${i + 1}.`}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="${INDENT * (i + 1)}" w:hanging="360"/></w:pPr></w:lvl>`
+  }
+  return `<w:abstractNum w:abstractNumId="${id}"><w:multiLevelType w:val="hybridMultilevel"/>${Array.from({ length: 9 }, (_, i) => lvl(i)).join('')}</w:abstractNum>`
+}

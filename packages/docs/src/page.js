@@ -83,3 +83,14 @@ export function pageGeometry (setup) {
 export function readPage (ydoc) {
   return normalizePage(ydoc.getMap('page').get('setup'))
 }
+
+// How text looks when nothing is said about it: what the editor shows, and
+// what a new Word file says. A document opened from a Word file has the
+// file's own (docx/read.js).
+export const DEFAULT_LOOK = (() => {
+  const p = { font: 'Georgia', size: 12, color: '', bold: false, italic: false, before: 0, after: 8, line: 1.25 }
+  const h = (size, before, after) => ({ ...p, size, bold: true, color: '1F2430', before, after, line: 1.2 })
+  return { p, h1: h(20, 18, 6), h2: h(16, 14, 5), h3: h(13, 12, 4) }
+})()
+
+export const readLook = (ydoc) => ydoc.getMap('page').get('look') || null

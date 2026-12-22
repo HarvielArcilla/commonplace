@@ -25,12 +25,14 @@ import { CommentMark, CommentAnchors, Suggestions, ReviewDocument } from './revi
 import { Search, Footnote, TableOfContents } from './extras.js'
 import { Chip } from './chips.js'
 import { PageList } from './page-list.js'
+import { Kept, KeptBlock } from './kept.js'
+import { Superscript, Subscript } from './schema.js'
 
 export { commentAnchors, textAnchor, suggestionList, isSuggesting, withoutSuggestions } from './review.js'
 export { wordCount, footnotesOf, headingsOf, countText } from './extras.js'
 export { actionItems, dayLabel } from './chips.js'
 
-export { pageGeometry, readPage, normalizePage, PAGE_SIZES, DEFAULT_PAGE, fillPageLine } from './page.js'
+export { pageGeometry, readPage, readLook, normalizePage, PAGE_SIZES, DEFAULT_PAGE, fillPageLine } from './page.js'
 
 // What paged documents use when no font or size is set on the text. These
 // match the .docx export, so a file looks the same in Word.
@@ -122,8 +124,22 @@ const ConflictHighlight = Extension.create({
   }
 })
 
+// The line after a heading starts plain, not in the heading's font.
+const PlainAfterHeading = Extension.create({
+  name: 'plainAfterHeading',
+  addKeyboardShortcuts () {
+    return {
+      Enter: () => {
+        const { empty, $from } = this.editor.state.selection
+        if (!empty || $from.parent.type.name !== 'heading' || $from.parentOffset !== $from.parent.content.size) return false
+        return this.editor.commands.splitBlock({ keepMarks: false })
+      }
+    }
+  }
+})
+
 // kind: 'markdown' | 'paged'
-export function createDocsEditor ({ kind, element, ydoc, awareness, user, editable = true, onUpdate = () => {}, onEditMath, onEditFootnote, onOpenLink, onOpenChip, renderPageList, getPageSetup, getZoom, getMaxImageWidth, onLayout, onNewSuggestion }) {
+export function createDocsEditor ({ kind, element, ydoc, awareness, user, editable = true, onUpdate = () => {}, onEditMath, onEditFootnote, onOpenLink, onOpenChip, renderPageList, getPageSetup, getLook, getZoom, getMaxImageWidth, onLayout, onNewSuggestion }) {
   const paged = kind === 'paged'
   const extensions = [
     // The CRDT keeps its own undo history (per user), so disable the default one.
@@ -160,8 +176,13 @@ export function createDocsEditor ({ kind, element, ydoc, awareness, user, editab
     TableKit.configure({ table: { resizable: false } }),
     resizableImage(getMaxImageWidth),
     Indent,
+    PlainAfterHeading,
     ConflictHighlight,
     CommentMark,
+    Superscript,
+    Subscript,
+    Kept,
+    KeptBlock,
     CommentAnchors,
     Suggestions.configure({ onNewSuggestion: onNewSuggestion || (() => {}) }),
     Markdown,
@@ -181,7 +202,7 @@ export function createDocsEditor ({ kind, element, ydoc, awareness, user, editab
     )
   }
 
-  return new Editor({
+  const editor = new Editor({
     element,
     editable,
     extensions,
@@ -200,7 +221,13 @@ export function createDocsEditor ({ kind, element, ydoc, awareness, user, editab
     onUpdate,
     onSelectionUpdate: onUpdate
   })
+  looks.set(editor, getLook || (() => null))
+  return editor
 }
+
+// How each editor's text looks when nothing is set on it, if the document
+// says (one opened from a Word file does).
+const looks = new WeakMap()
 
 // Formatting state the toolbar reflects.
 export function activeFormats (e) {
@@ -251,11 +278,13 @@ export function effectiveTextStyle (e, block) {
   const { from, to, empty, $from } = state.selection
   const fonts = new Set()
   const sizes = new Set()
+  const look = looks.get(e)?.()
   const add = (marks, b) => {
+    const base = look?.[b]
     const ts = marks.find((m) => m.type.name === 'textStyle')?.attrs || {}
     const code = b === 'code' || marks.some((m) => m.type.name === 'code')
-    fonts.add(ts.fontFamily ? firstFamily(ts.fontFamily) : (code ? PAGED_DEFAULTS.mono : PAGED_DEFAULTS.font))
-    sizes.add(toPt(ts.fontSize) ?? PAGED_DEFAULTS.size[b])
+    fonts.add(ts.fontFamily ? firstFamily(ts.fontFamily) : (code ? PAGED_DEFAULTS.mono : base?.font || PAGED_DEFAULTS.font))
+    sizes.add(toPt(ts.fontSize) ?? base?.size ?? PAGED_DEFAULTS.size[b])
   }
   if (empty) {
     add(state.storedMarks || $from.marks(), block)

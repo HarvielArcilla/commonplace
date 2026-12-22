@@ -10,7 +10,8 @@
     "./old-office": "./src/old-office.js",
     "./drawing": "./src/drawing.js",
     "./data": "./src/data.js",
-    "./data/table": "./src/data/table.js"
+    "./data/table": "./src/data/table.js",
+    "./ooxml": "./src/ooxml/index.js"
   },
   "dependencies": {
     "@uwdata/flechette": "^2.9.0",

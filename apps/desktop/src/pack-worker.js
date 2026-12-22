@@ -3,9 +3,11 @@
 
 import { parentPort } from 'node:worker_threads'
 import * as Y from 'yjs'
+import { openDocx, saveDocx, updateFromDocx } from '@commonplace/docs/docx'
 import { openXlsx, saveXlsx, updateFromXlsx } from '@commonplace/sheets/xlsx'
 
 const KINDS = {
+  paged: { open: async (ydoc, bytes) => (await openDocx(ydoc, bytes)).left, save: saveDocx, update: updateFromDocx },
   sheet: { open: async (ydoc, bytes) => (await openXlsx(ydoc, bytes)).left, save: saveXlsx, update: updateFromXlsx }
 }
 const docOf = (state) => { const d = new Y.Doc(); if (state) Y.applyUpdate(d, state); return d }

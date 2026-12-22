@@ -1,6 +1,6 @@
 // Files on this computer opened where they are (On this computer; see
 // @commonplace/drive/local-folders). A Markdown file opens in commonDocs, a
-// CSV or an Excel workbook in commonSheets, any other text in commonCode:
+// CSV or an Excel workbook in commonSheets, a Word file in commonDocs, any other text in commonCode:
 // each as a document
 // held here in memory, never stored or synced, that the window edits like
 // any other. Edits are saved back to the file a moment after they stop;
@@ -291,6 +291,8 @@ export class LocalDocs {
         const edits = d.edits
         const now = Y.encodeStateAsUpdate(d.ydoc) // (as it is this moment: typing goes on meanwhile)
         const out = await d.pack.save(d.bytes, d.base, now)
+        // (Nothing in it the file would say differently.)
+        if (out.equals(d.disk)) { Object.assign(d, { synced: now, saved: edits }); return }
         try {
           const { mtime } = this.folders.write(d.rootId, d.rel, out, { expectMtime: d.mtime })
           Object.assign(d, { mtime, size: out.length, disk: out, synced: now, saved: edits })
