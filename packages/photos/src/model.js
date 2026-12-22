@@ -14,11 +14,17 @@
 //   ydoc.getMap('photo.curve')   rgb, r, g, b: [[x, y], ...] (0..1), a tone
 //                                curve for all of it, and one for each color
 //   ydoc.getMap('photo.grade')   see grade.js
+//   ydoc.getArray('photo.spots') { id, x, y, r, fx, fy, exact }: circles
+//                                filled from another place (heal.js), before
+//                                anything else; r is of the picture's width
 //   ydoc.getArray('photo.layers') Y.Map { id, name, visible, adjust: {...},
 //                                strokes: Y.Array of { points: [x, y, ...]
 //                                (0..1 of the picture), size (0..1 of its
-//                                width), soft (0..1), erase } }
-// A layer changes only where it's painted: brushes are strokes, so painting
+//                                width), soft (0..1), erase },
+//                                area?: { kind: 'line', x1, y1, x2, y2 } (all
+//                                of it at one end, none at the other) or
+//                                { kind: 'round', x, y, rx, ry, soft, outside } }
+// A layer changes only its area and where it's painted: brushes are strokes, so painting
 // together merges, and a layer can be changed or hidden later.
 
 import * as Y from 'yjs'
@@ -28,8 +34,10 @@ export const CROP = 'photo.crop'
 export const ADJUST = 'photo.adjust'
 export const CURVE = 'photo.curve'
 export const LAYERS = 'photo.layers'
+export const SPOTS = 'photo.spots'
 export const CHANNELS = ['rgb', 'r', 'g', 'b']
 export const MAX_LAYERS = 4
+export const MAX_SPOTS = 300
 
 // What each adjustment does, its range (exposure in stops) and where it's found.
 export const ADJUSTMENTS = [
@@ -81,18 +89,29 @@ export function readCurve (ydoc, channel = 'rgb') {
   return sorted
 }
 
+const pos = (x) => clamp(Number(x) || 0, -0.5, 1.5)
+function cleanArea (a) {
+  if (a?.kind === 'line') return { kind: 'line', x1: pos(a.x1), y1: pos(a.y1), x2: pos(a.x2), y2: pos(a.y2) }
+  if (a?.kind === 'round') return { kind: 'round', x: pos(a.x), y: pos(a.y), rx: clamp(Number(a.rx) || 0, 0.005, 2), ry: clamp(Number(a.ry) || 0, 0.005, 2), soft: clamp(Number(a.soft ?? 0.5) || 0, 0, 1), outside: Boolean(a.outside) }
+  return null
+}
+
+const cleanSpot = (s) => ({ id: String(s.id), x: pos(s.x), y: pos(s.y), r: clamp(Number(s.r) || 0.01, 0.001, 0.15), fx: pos(s.fx), fy: pos(s.fy), exact: Boolean(s.exact) })
+export const readSpots = (ydoc) => ydoc.getArray(SPOTS).toArray().filter((s) => s && typeof s === 'object' && s.id).slice(0, MAX_SPOTS).map(cleanSpot)
+
 export function readLayers (ydoc) {
   return ydoc.getArray(LAYERS).toArray().filter((l) => l instanceof Y.Map).slice(0, MAX_LAYERS).map((l) => ({
     id: l.get('id'),
     name: l.get('name') || 'Layer',
     visible: l.get('visible') !== false,
     adjust: Object.fromEntries(LAYER_ADJUSTMENTS.map((k) => [k, clamp(Number(l.get('adjust')?.[k]) || 0, ...RANGE[k])])),
+    area: cleanArea(l.get('area')),
     strokes: (l.get('strokes')?.toArray() || []).filter((s) => s && Array.isArray(s.points))
   }))
 }
 
 // All of it, for drawing.
-export const readEdits = (ydoc) => ({ crop: readCrop(ydoc), adjust: readAdjust(ydoc), curves: Object.fromEntries(CHANNELS.map((c) => [c, readCurve(ydoc, c)])), grade: readGrade(ydoc), layers: readLayers(ydoc) })
+export const readEdits = (ydoc) => ({ crop: readCrop(ydoc), adjust: readAdjust(ydoc), curves: Object.fromEntries(CHANNELS.map((c) => [c, readCurve(ydoc, c)])), grade: readGrade(ydoc), spots: readSpots(ydoc), layers: readLayers(ydoc) })
 
 // Whether anything's been changed.
 export function isEdited (ydoc) {
@@ -100,8 +119,8 @@ export function isEdited (ydoc) {
   return c.rotate !== 0 || c.flip || c.straighten !== 0 || c.box.w < 1 || c.box.h < 1 ||
     Object.values(readAdjust(ydoc)).some((v) => v !== 0) ||
     CHANNELS.some((c) => readCurve(ydoc, c).some(([x, y]) => Math.abs(x - y) > 0.001)) ||
-    isGraded(ydoc) ||
-    readLayers(ydoc).some((l) => l.visible && l.strokes.length && Object.values(l.adjust).some((v) => v !== 0))
+    isGraded(ydoc) || readSpots(ydoc).length > 0 ||
+    readLayers(ydoc).some((l) => l.visible && (l.area || l.strokes.length) && Object.values(l.adjust).some((v) => v !== 0))
 }
 
 // ---- changing ---------------------------------------------------------------------
@@ -134,12 +153,58 @@ export function setCurve (ydoc, points, channel = 'rgb') {
 export function resetAll (ydoc) {
   ydoc.transact(() => {
     for (const name of [CROP, ADJUST, CURVE, GRADE]) { const m = ydoc.getMap(name); for (const k of [...m.keys()]) m.delete(k) }
-    const layers = ydoc.getArray(LAYERS)
-    if (layers.length) layers.delete(0, layers.length)
+    for (const name of [SPOTS, LAYERS]) { const list = ydoc.getArray(name); if (list.length) list.delete(0, list.length) }
   })
 }
 
-export function addLayer (ydoc, name = null) {
+// ---- the same edits on other photos ----------------------------------------------------
+
+// What can go from one photo to another: its light, color, curve and look,
+// and its crop when asked. (Layers and spots belong to the picture they
+// were made on.)
+export function copyEdits (ydoc, { crop = false } = {}) {
+  return Object.fromEntries([ADJUST, CURVE, GRADE, ...(crop ? [CROP] : [])].map((name) => [name, ydoc.getMap(name).toJSON()]))
+}
+
+// Puts them on, in place of what the photo had.
+export function pasteEdits (ydoc, edits) {
+  ydoc.transact(() => {
+    for (const name of [ADJUST, CURVE, GRADE, CROP]) {
+      if (!edits?.[name] || typeof edits[name] !== 'object') continue
+      const m = ydoc.getMap(name)
+      for (const k of [...m.keys()]) if (!(k in edits[name])) m.delete(k)
+      for (const [k, x] of Object.entries(edits[name])) m.set(k, x)
+    }
+  })
+}
+
+// ---- spots -------------------------------------------------------------------------------
+
+export function addSpot (ydoc, spot) {
+  const spots = ydoc.getArray(SPOTS)
+  if (spots.length >= MAX_SPOTS) throw new Error(`A photo can have ${MAX_SPOTS} spots.`)
+  const id = newId()
+  spots.push([cleanSpot({ ...spot, id })])
+  return id
+}
+
+export function updateSpot (ydoc, id, patch) {
+  const spots = ydoc.getArray(SPOTS)
+  const i = spots.toArray().findIndex((s) => s?.id === id)
+  if (i < 0) return
+  const next = cleanSpot({ ...spots.get(i), ...patch, id })
+  ydoc.transact(() => { spots.delete(i, 1); spots.insert(i, [next]) })
+}
+
+export function removeSpot (ydoc, id) {
+  const spots = ydoc.getArray(SPOTS)
+  const i = spots.toArray().findIndex((s) => s?.id === id)
+  if (i >= 0) spots.delete(i, 1)
+}
+
+// ---- layers --------------------------------------------------------------------------------
+
+export function addLayer (ydoc, { name = null, area = null } = {}) {
   const layers = ydoc.getArray(LAYERS)
   if (layers.length >= MAX_LAYERS) throw new Error(`A photo can have ${MAX_LAYERS} layers.`)
   const id = newId()
@@ -151,6 +216,7 @@ export function addLayer (ydoc, name = null) {
     l.set('visible', true)
     l.set('adjust', { exposure: 0.5, contrast: 0, warmth: 0, saturation: 0 })
     l.set('strokes', new Y.Array())
+    if (area) l.set('area', cleanArea(area))
   })
   return id
 }
@@ -163,6 +229,7 @@ export function updateLayer (ydoc, id, patch) {
   ydoc.transact(() => {
     if ('name' in patch) l.set('name', String(patch.name || '').slice(0, 60) || 'Layer')
     if ('visible' in patch) l.set('visible', Boolean(patch.visible))
+    if (patch.area) l.set('area', cleanArea({ ...l.get('area'), ...patch.area }))
     if (patch.adjust) {
       const next = { ...l.get('adjust') }
       for (const k of LAYER_ADJUSTMENTS) if (k in patch.adjust) next[k] = clamp(Number(patch.adjust[k]) || 0, ...RANGE[k])
@@ -188,6 +255,34 @@ export function addStroke (ydoc, id, { points, size = 0.05, soft = 0.6, erase = 
 export function clearStrokes (ydoc, id) {
   const s = layerMap(ydoc, id)?.get('strokes')
   if (s?.length) s.delete(0, s.length)
+}
+
+// ---- where a point is ------------------------------------------------------------------
+
+// The picture as taken (0..1) under a point of what's shown (0..1), the
+// same way the shader maps them; and back.
+export function toSource (crop, [u, w], imgW, imgH) {
+  let [x, y] = { 0: [u, w], 90: [w, 1 - u], 180: [1 - u, 1 - w], 270: [1 - w, u] }[crop.rotate]
+  if (crop.flip) x = 1 - x
+  return turned(crop, crop.box.x + x * crop.box.w, crop.box.y + y * crop.box.h, imgW, imgH, 1)
+}
+
+export function fromSource (crop, [sx, sy], imgW, imgH) {
+  const [ax, ay] = turned(crop, sx, sy, imgW, imgH, -1)
+  let x = (ax - crop.box.x) / crop.box.w
+  const y = (ay - crop.box.y) / crop.box.h
+  if (crop.flip) x = 1 - x
+  return { 0: [x, y], 90: [1 - y, x], 180: [1 - x, 1 - y], 270: [y, 1 - x] }[crop.rotate]
+}
+
+function turned (crop, x, y, imgW, imgH, way) {
+  if (!crop.straighten) return [x, y]
+  const a = (way * crop.straighten * Math.PI) / 180
+  const cx = (crop.box.x + crop.box.w / 2) * imgW
+  const cy = (crop.box.y + crop.box.h / 2) * imgH
+  const dx = x * imgW - cx
+  const dy = y * imgH - cy
+  return [(cx + Math.cos(a) * dx - Math.sin(a) * dy) / imgW, (cy + Math.sin(a) * dx + Math.cos(a) * dy) / imgH]
 }
 
 // ---- the size of what's shown ----------------------------------------------------------

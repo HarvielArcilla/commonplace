@@ -1,10 +1,12 @@
 // Drawing a photo with its edits, on the GPU (WebGL2): one pass that
 // crops, turns, flips and straightens, adjusts the light and color, runs
-// the tone curves, grades (grade.js), and blends up to four brushed layers through their masks.
+// the tone curves, grades (grade.js), and blends up to four layers through their
+// masks.
 // Used for what's on screen (a smaller copy of the picture) and for saving
 // (the picture at its own size).
 
 import { outputSize, curveTables, MAX_LAYERS } from './model.js'
+import { healed } from './heal.js'
 import { mixTable, toneTint, lutBytes, TONES } from './grade.js'
 
 const VERT = `#version 300 es
@@ -260,13 +262,50 @@ export function createPhotoRenderer (canvas) {
   }
 }
 
-// A layer's mask, painted from its strokes onto a canvas (w x h, the
+// The picture with its spots filled in, on a canvas. `done`: how many of
+// them the canvas already has (0: it's painted from the picture first).
+export function paintSpots (canvas, image, spots, done = 0) {
+  const c = canvas.getContext('2d', { willReadFrequently: true })
+  if (!done) {
+    canvas.width = image.width
+    canvas.height = image.height
+    c.drawImage(image, 0, 0)
+  }
+  const read = (x, y, w, h) => c.getImageData(x, y, w, h).data
+  for (const s of spots.slice(done)) {
+    const p = healed(read, canvas.width, canvas.height, s)
+    if (p) c.putImageData(new ImageData(p.data, p.width, p.height), p.x, p.y)
+  }
+  return canvas
+}
+
+// A layer's mask, its area and then its strokes, onto a canvas (w x h, the
 // picture's proportions). Soft brushes fade toward their edge.
-export function paintMask (canvas, strokes, w, h) {
+export function paintMask (canvas, { area, strokes }, w, h) {
   canvas.width = w
   canvas.height = h
   const c = canvas.getContext('2d')
   c.clearRect(0, 0, w, h)
+  if (area) {
+    c.save()
+    let g
+    if (area.kind === 'line') g = c.createLinearGradient(area.x1 * w, area.y1 * h, area.x2 * w, area.y2 * h)
+    else {
+      c.translate(area.x * w, area.y * h)
+      c.scale(area.rx * w, area.ry * h)
+      g = c.createRadialGradient(0, 0, Math.min(0.99, 1 - area.soft), 0, 0, 1)
+    }
+    // (In steps, so it eases in and out: a straight ramp shows its ends.)
+    for (let i = 0; i <= 8; i++) {
+      const t = i / 8
+      const a = 1 - t * t * (3 - 2 * t)
+      g.addColorStop(t, `rgba(0,0,0,${area.outside ? 1 - a : a})`)
+    }
+    c.fillStyle = g
+    if (area.kind === 'line') c.fillRect(0, 0, w, h)
+    else c.fillRect(-1000, -1000, 2000, 2000)
+    c.restore()
+  }
   for (const s of strokes) {
     const r = Math.max(1, s.size * w)
     c.globalCompositeOperation = s.erase ? 'destination-out' : 'source-over'

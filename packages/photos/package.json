@@ -5,6 +5,7 @@
   "exports": {
     "./model": "./src/model.js",
     "./grade": "./src/grade.js",
+    "./heal": "./src/heal.js",
     "./render": "./src/render.js"
   },
   "dependencies": {

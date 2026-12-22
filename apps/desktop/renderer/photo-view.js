@@ -4,15 +4,16 @@
 // upload itself never changes. Saving makes a new picture.
 
 import {
-  readCrop, readEdits, isEdited, setAdjust, setCrop, setCurve, resetAll,
-  addLayer, updateLayer, removeLayer, addStroke, clearStrokes, curveTable, ADJUSTMENTS, LAYER_ADJUSTMENTS, CHANNELS, CROP, ADJUST, CURVE, LAYERS
+  readCrop, readEdits, isEdited, setAdjust, setCrop, setCurve, resetAll, curveTable, ADJUSTMENTS, CHANNELS, CROP, ADJUST, CURVE, LAYERS, SPOTS
 } from '@commonplace/photos/model'
-import { createPhotoRenderer, paintMask } from '@commonplace/photos/render'
+import { createPhotoRenderer, paintMask, paintSpots } from '@commonplace/photos/render'
 import { GRADE, autoLight } from '@commonplace/photos/grade'
 import * as Y from 'yjs'
 import { el, toast, cleanError } from './ui.js'
 import { cp, openFile } from './state.js'
 import { countTones, drawTones, looksTab, gradeTools } from './photo-grade.js'
+import { modeOf, layersTab, spotsTab, drawPlaces, wirePlaces } from './photo-places.js'
+import { useOnOthers } from './photo-many.js'
 
 const PREVIEW_MAX = 2048
 const MASK_MAX = 1024
@@ -20,8 +21,10 @@ const MASK_MAX = 1024
 // parent: where it goes; src: the picture's address; o: the open file.
 // local: for a picture on this computer, whether it can be saved over
 // (inPlace), and what to do once it is (saved).
-export function mountPhoto ({ parent, src, o, name, writable = () => false, local = null, onError = () => {} }) {
-  const v = { o, ydoc: o.ydoc, name, local, mode: null, layer: null, brush: { size: 0.06, soft: 0.6, erase: false }, masks: new Map(), gone: false }
+// near: the files beside it ([{ source, name }]); srcOf(source): the
+// address of one.
+export function mountPhoto ({ parent, src, o, name, writable = () => false, local = null, near = async () => [], srcOf = async () => null, onError = () => {} }) {
+  const v = { o, ydoc: o.ydoc, name, local, near, srcOf, mode: null, layer: null, brush: { size: 0.06, soft: 0.6, tool: 'paint' }, spot: null, spotSize: 0.015, masks: new Map(), gone: false }
   v.canvas = el('canvas', { class: 'photo-canvas', 'aria-label': name })
   v.overlay = el('div', { class: 'photo-overlay' })
   v.frame = el('div', { class: 'photo-frame' }, v.canvas, v.overlay)
@@ -31,7 +34,7 @@ export function mountPhoto ({ parent, src, o, name, writable = () => false, loca
 
   let frame = 0
   const redraw = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; draw(v) }) }
-  const roots = [v.ydoc.getMap(CROP), v.ydoc.getMap(ADJUST), v.ydoc.getMap(CURVE), v.ydoc.getMap(GRADE), v.ydoc.getArray(LAYERS)]
+  const roots = [v.ydoc.getMap(CROP), v.ydoc.getMap(ADJUST), v.ydoc.getMap(CURVE), v.ydoc.getMap(GRADE), v.ydoc.getArray(LAYERS), v.ydoc.getArray(SPOTS)]
   const onChange = () => { v.masksDirty = true; redraw(); if (v.panel && !v.panel.hidden) syncPanel(v) }
   roots.forEach((r) => r.observeDeep(onChange))
   // Undo and redo your own edits (Cmd/Ctrl-Z, with Shift to redo).
@@ -62,7 +65,8 @@ export function mountPhoto ({ parent, src, o, name, writable = () => false, loca
   v.writable = writable
   v.slider = slider
   v.syncPanel = (rebuild) => syncPanel(v, rebuild)
-  wireBrush(v)
+  v.healedPicture = () => (showSpots(v, readEdits(v.ydoc).spots), v.healed?.canvas || paintSpots(document.createElement('canvas'), v.image, []))
+  wirePlaces(v, (strokes) => { if (strokes) v.masksDirty = true; draw(v) })
   return {
     // As it's seen: with its edits, or the file itself.
     async picture () { if (!v.blob) throw new Error('The photo is still opening.'); return isEdited(v.ydoc) ? makePicture(v, typeFor(name)) : v.blob },
@@ -85,9 +89,22 @@ export function mountPhoto ({ parent, src, o, name, writable = () => false, loca
 
 const edits = (v) => (v.before ? { ...readEdits(v.plain ||= new Y.Doc()), crop: readCrop(v.ydoc) } : readEdits(v.ydoc))
 
+// The picture given to the graphics card, with its spots filled in. (A new
+// one is put onto what's there; only a change to an old one starts over.)
+function showSpots (v, spots) {
+  const want = spots.map((s) => JSON.stringify(s))
+  const has = v.healed?.spots || []
+  if (want.length === has.length && want.every((s, i) => s === has[i])) return
+  const same = has.length && want.length > has.length && has.every((s, i) => s === want[i])
+  v.healed = want.length ? { spots: want, canvas: paintSpots(v.healed?.canvas || document.createElement('canvas'), v.image, spots, same ? has.length : 0) } : null
+  v.gl.setImage(v.healed?.canvas || v.image)
+}
+
 function draw (v) {
   if (!v.gl || v.gone) return
   const e = edits(v)
+  v.mode = v.panel.hidden || v.before ? null : modeOf(v)
+  showSpots(v, e.spots)
   if (v.masksDirty) {
     const k = Math.min(1, MASK_MAX / Math.max(v.image.width, v.image.height))
     const w = Math.max(1, Math.round(v.image.width * k))
@@ -95,7 +112,7 @@ function draw (v) {
     v.gl.setMasks(e.layers.filter((l) => l.visible).map((l) => {
       let c = v.masks.get(l.id)
       if (!c) v.masks.set(l.id, (c = document.createElement('canvas')))
-      return paintMask(c, l.strokes.concat(v.painting?.layer === l.id ? [v.painting] : []), w, h)
+      return paintMask(c, { area: l.area, strokes: l.strokes.concat(v.painting?.layer === l.id ? [v.painting] : []) }, w, h)
     }))
     v.masksDirty = false
   }
@@ -111,30 +128,6 @@ function draw (v) {
   if (v.tones && !v.panel.hidden && !v.before) { clearTimeout(v.counting); v.counting = setTimeout(() => { if (!v.gone) drawTones(v.tones, countTones(v.canvas)) }, 80) }
 }
 
-// ---- where a point on screen is in the picture ------------------------------------------
-
-// The picture as taken (0..1) under a point on the canvas (0..1), the
-// same way the shader maps them.
-function toSource (crop, u, w, h, imgW, imgH) {
-  let [x, y] = u
-  if (crop.rotate === 90) [x, y] = [y, 1 - x]
-  else if (crop.rotate === 180) [x, y] = [1 - x, 1 - y]
-  else if (crop.rotate === 270) [x, y] = [1 - y, x]
-  if (crop.flip) x = 1 - x
-  let sx = crop.box.x + x * crop.box.w
-  let sy = crop.box.y + y * crop.box.h
-  if (crop.straighten) {
-    const a = (crop.straighten * Math.PI) / 180
-    const cx = (crop.box.x + crop.box.w / 2) * imgW
-    const cy = (crop.box.y + crop.box.h / 2) * imgH
-    const dx = sx * imgW - cx
-    const dy = sy * imgH - cy
-    sx = (cx + Math.cos(a) * dx - Math.sin(a) * dy) / imgW
-    sy = (cy + Math.sin(a) * dx + Math.cos(a) * dy) / imgH
-  }
-  return [sx, sy]
-}
-
 // ---- the panel ------------------------------------------------------------------------------
 
 function openPanel (v) {
@@ -147,7 +140,7 @@ function openPanel (v) {
   before.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); show(true) } })
   v.panel.replaceChildren(
     el('div', { class: 'photo-top' }, v.tones, before),
-    el('div', { class: 'photo-tabs', role: 'tablist' }, ...[['looks', 'Looks'], ['light', 'Light'], ['color', 'Color'], ['curve', 'Curve'], ['crop', 'Crop'], ['layers', 'Layers']].map(([id, label]) =>
+    el('div', { class: 'photo-tabs', role: 'tablist' }, ...[['looks', 'Looks'], ['light', 'Light'], ['color', 'Color'], ['curve', 'Curve'], ['crop', 'Crop'], ['spots', 'Spots'], ['layers', 'Layers']].map(([id, label]) =>
       el('button', { type: 'button', role: 'tab', 'data-tab': id, 'aria-selected': 'false', onclick: () => setTab(v, id) }, label))),
     el('div', { class: 'photo-tab-body' }),
     el('div', { class: 'photo-actions' },
@@ -158,24 +151,22 @@ function openPanel (v) {
       ...(v.local
         ? [v.local.inPlace ? el('button', { type: 'button', class: 'btn btn-primary', onclick: () => savePicture(v, 'file') }, 'Save') : null, el('button', { type: 'button', class: 'btn', onclick: () => savePicture(v, 'beside') }, 'Save as a new picture')]
         : [el('button', { type: 'button', class: 'btn', onclick: () => savePicture(v, 'drive') }, 'Save as a new picture')]),
-      el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => savePicture(v, 'disk') }, 'Save a copy…')))
+      el('div', { class: 'photo-buttons' },
+        el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => savePicture(v, 'disk') }, 'Save a copy…'),
+        el('button', { type: 'button', class: 'btn btn-quiet', title: 'Put the same light, color and look on other photos in this folder', onclick: () => useOnOthers(v, pictureFrom) }, 'Use on other photos…'))))
   setTab(v, v.tab || 'light')
   v.frame.dispatchEvent(new Event('resize'))
 }
 
 function closePanel (v) {
   v.panel.hidden = true
-  v.mode = null
-  v.overlay.replaceChildren()
   draw(v)
 }
 
 function setTab (v, tab) {
   v.tab = tab
-  v.mode = tab === 'crop' ? 'crop' : tab === 'layers' && v.layer ? 'brush' : null
   for (const b of v.panel.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab))
   syncPanel(v, true)
-  draw(v)
 }
 
 export function slider (label, value, min, max, step, onInput, disabled, fmt = (x) => x) {
@@ -230,32 +221,13 @@ export function syncPanel (v, rebuild = false) {
       el('div', { class: 'photo-buttons' }, ...[['Whole picture', 0], ['Square', 1], ['4:3', 4 / 3], ['3:2', 3 / 2], ['16:9', 16 / 9], ['4:5', 4 / 5]].map(([label, r]) =>
         el('button', { type: 'button', class: 'btn btn-quiet', disabled: ro || null, onclick: () => ratio(r) }, label))),
       el('p', { class: 'fineprint-plain' }, 'Drag the box’s corners and edges to crop, or inside it to move it.'))
+  } else if (v.tab === 'spots') {
+    if (!e.spots.some((x) => x.id === v.spot)) v.spot = null
+    body.replaceChildren(...spotsTab(v, e, ro))
   } else if (v.tab === 'layers') {
-    const layers = e.layers
-    if (v.layer && !layers.some((l) => l.id === v.layer)) v.layer = null
-    if (!v.layer && layers.length) v.layer = layers[0].id
-    v.mode = v.layer ? 'brush' : null
-    const cur = layers.find((l) => l.id === v.layer)
-    body.replaceChildren(
-      el('ul', { class: 'photo-layers' }, ...layers.map((l) => el('li', { class: l.id === v.layer ? 'on' : '' },
-        el('input', { type: 'checkbox', checked: l.visible ? '' : null, disabled: ro || null, 'aria-label': `Show ${l.name}`, onchange: (ev) => updateLayer(v.ydoc, l.id, { visible: ev.target.checked }) }),
-        el('button', { type: 'button', class: 'link-button', onclick: () => { v.layer = l.id; syncPanel(v, true); draw(v) } }, l.name),
-        el('span', { class: 'fineprint-plain' }, `${l.strokes.length} stroke${l.strokes.length === 1 ? '' : 's'}`),
-        ro ? null : el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `Remove ${l.name}`, onclick: () => removeLayer(v.ydoc, l.id) }, '×')))),
-      ro ? null : el('button', { type: 'button', class: 'link-button', disabled: layers.length >= 4 || null, onclick: () => { try { v.layer = addLayer(v.ydoc) } catch (err) { toast(err.message) } } }, '+ A layer to paint on'),
-      cur ? el('div', { class: 'photo-layer' },
-        el('p', { class: 'fineprint-plain' }, `Paint on the photo where “${cur.name}” should change.`),
-        el('div', { class: 'photo-buttons' },
-          el('button', { type: 'button', class: 'btn btn-quiet', 'aria-pressed': String(!v.brush.erase), onclick: () => { v.brush.erase = false; syncPanel(v, true) } }, 'Paint'),
-          el('button', { type: 'button', class: 'btn btn-quiet', 'aria-pressed': String(v.brush.erase), onclick: () => { v.brush.erase = true; syncPanel(v, true) } }, 'Erase'),
-          ro ? null : el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => clearStrokes(v.ydoc, cur.id) }, 'Clear')),
-        slider('Brush size', Math.round(v.brush.size * 100), 1, 30, 1, (x) => { v.brush.size = x / 100 }, false, (x) => `${x}%`),
-        slider('Softness', Math.round(v.brush.soft * 100), 0, 100, 1, (x) => { v.brush.soft = x / 100 }, false, (x) => `${x}%`),
-        ...LAYER_ADJUSTMENTS.map((k) => {
-          const [, label, lo, hi, step] = ADJUSTMENTS.find((a) => a[0] === k)
-          return slider(label, cur.adjust[k], lo, hi, step, (x) => updateLayer(v.ydoc, cur.id, { adjust: { [k]: x } }), ro, fmt(k))
-        })) : el('p', { class: 'fineprint-plain' }, 'A layer changes part of the photo: paint where, then choose how.'))
+    body.replaceChildren(...layersTab(v, e, ro, fmt))
   }
+  if (rebuild) draw(v) // (what the pointer does may have changed)
 }
 
 // The tone curve, as a small graph to drag.
@@ -310,7 +282,7 @@ function curveEditor (v, points, ro, channel) {
   return c
 }
 
-// ---- crop box and brush on the picture ------------------------------------------------------
+// ---- the crop box on the picture ------------------------------------------------------
 
 export function drawOverlay (v, e) {
   v.overlay.replaceChildren()
@@ -324,7 +296,7 @@ export function drawOverlay (v, e) {
       ...['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map((h) => el('span', { class: `photo-crop-handle h-${h}`, 'data-h': h })))
     v.overlay.append(box)
     if (v.writable()) wireCrop(v, box)
-  }
+  } else drawPlaces(v, e)
 }
 
 function wireCrop (v, box) {
@@ -355,49 +327,38 @@ function wireCrop (v, box) {
   })
 }
 
-// Painting a layer: strokes follow the pointer, saved when it lifts.
-function wireBrush (v) {
-  v.overlay.addEventListener('pointerdown', (ev) => {
-    if (v.mode !== 'brush' || !v.layer || !v.writable() || !v.image) return
-    ev.preventDefault()
-    const crop = readCrop(v.ydoc)
-    const r = v.overlay.getBoundingClientRect()
-    const src = (e) => toSource(crop, [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height], r.width, r.height, v.image.width, v.image.height)
-    v.painting = { layer: v.layer, points: [...src(ev)], size: v.brush.size * crop.box.w, soft: v.brush.soft, erase: v.brush.erase }
-    v.overlay.setPointerCapture(ev.pointerId)
-    const move = (e) => { v.painting.points.push(...src(e)); v.masksDirty = true; draw(v) }
-    const up = () => {
-      v.overlay.removeEventListener('pointermove', move)
-      v.overlay.removeEventListener('pointerup', up)
-      const s = v.painting
-      v.painting = null
-      if (s.points.length === 2) s.points.push(s.points[0] + 0.0001, s.points[1])
-      addStroke(v.ydoc, s.layer, s)
-    }
-    v.overlay.addEventListener('pointermove', move)
-    v.overlay.addEventListener('pointerup', up)
-  })
-}
-
 // ---- saving ------------------------------------------------------------------------------------
 
 const typeFor = (name) => (/\.png$/i.test(name || '') ? 'image/png' : /\.webp$/i.test(name || '') ? 'image/webp' : 'image/jpeg')
 
-// The photo with its edits, as a picture file.
-async function makePicture (v, type) {
-  // The picture at its own size (as large as this computer's graphics allow).
+// A photo with edits (readEdits), as a picture file: at its own size, or as
+// large as this computer's graphics allow.
+async function rendered (file, e, type) {
   const canvas = document.createElement('canvas')
   const r = createPhotoRenderer(canvas)
-  const k = Math.min(1, r.maxSize / Math.max(v.full.width, v.full.height), 8192 / Math.max(v.full.width, v.full.height))
-  const image = k < 1 ? await createImageBitmap(v.blob, { resizeWidth: Math.round(v.full.width * k), resizeHeight: Math.round(v.full.height * k), resizeQuality: 'high' }) : await createImageBitmap(v.blob)
-  r.setImage(image)
-  const e = edits(v)
-  const mk = Math.min(1, 4096 / Math.max(image.width, image.height))
-  r.setMasks(e.layers.filter((l) => l.visible).map((l) => paintMask(document.createElement('canvas'), l.strokes, Math.round(image.width * mk), Math.round(image.height * mk))))
-  r.draw(e)
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, 0.92))
-  r.destroy()
-  return blob
+  try {
+    let image = await createImageBitmap(file)
+    const most = Math.min(r.maxSize, 8192)
+    const k = most / Math.max(image.width, image.height)
+    if (k < 1) image = await createImageBitmap(file, { resizeWidth: Math.round(image.width * k), resizeHeight: Math.round(image.height * k), resizeQuality: 'high' })
+    r.setImage(e.spots.length ? paintSpots(document.createElement('canvas'), image, e.spots) : image)
+    const mk = Math.min(1, 4096 / Math.max(image.width, image.height))
+    r.setMasks(e.layers.filter((l) => l.visible).map((l) => paintMask(document.createElement('canvas'), l, Math.round(image.width * mk), Math.round(image.height * mk))))
+    r.draw(e)
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, 0.92))
+    if (!blob) throw new Error('That picture couldn’t be made.')
+    return blob
+  } finally { r.destroy() }
+}
+const makePicture = (v, type) => rendered(v.blob, edits(v), type)
+
+const editedName = (name, type) => `${(name || 'Photo').replace(/\.[a-z0-9]+$/i, '')} (edited).${type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' : 'jpg'}`
+
+// Another photo with these edits.
+async function pictureFrom (src, name, ydoc) {
+  const type = typeFor(name)
+  const blob = await rendered(await (await fetch(src)).blob(), readEdits(ydoc), type)
+  return { name: editedName(name, type), bytes: new Uint8Array(await blob.arrayBuffer()) }
 }
 
 async function savePicture (v, where) {
@@ -407,9 +368,7 @@ async function savePicture (v, where) {
     const type = typeFor(v.name)
     const blob = await makePicture(v, type)
     const bytes = new Uint8Array(await blob.arrayBuffer())
-    const base = (v.name || 'Photo').replace(/\.[a-z0-9]+$/i, '')
-    const ext = type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' : 'jpg'
-    const res = await cp.savePhoto(v.o.docId, `${base} (edited).${ext}`, bytes, where)
+    const res = await cp.savePhoto(v.o.docId, editedName(v.name, type), bytes, where)
     if (!res) return
     if (v.local && where !== 'disk') { toast(where === 'file' ? 'Saved. How it was is in its earlier versions.' : `Saved ${res.split('/').pop()}`); v.local.saved(where, res); return }
     if (where === 'drive') { toast('Saved as a new picture next to this one'); openFile(res) } else toast(`Saved ${res}`)

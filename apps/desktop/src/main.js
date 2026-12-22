@@ -8,6 +8,7 @@ import { importExcalidraw, exportExcalidraw } from '@commonplace/whiteboard/exca
 import { importVsdx } from '@commonplace/whiteboard/visio'
 import { addDiagram } from '@commonplace/whiteboard/model'
 import { parseFrontMatter, setProp } from '@commonplace/docs/wiki'
+import { pasteEdits } from '@commonplace/photos/model'
 import * as pdfTools from './pdf-tools.js'
 import { jpegLike } from './jpeg.js'
 import fsSync from 'node:fs'
@@ -1192,6 +1193,14 @@ function registerIpc () {
       return path.basename(filePath)
     }
     return viaFile(clean, buf, (file) => drive.upload(file, { folderId: drive.describe(String(docId))?.folderId || null }))
+  })
+  // One photo's edits put on others that this person can edit.
+  ipcMain.handle('photos:edit', (_e, docIds, edits) => {
+    for (const id of (docIds || []).map(String)) {
+      const doc = drive.getDoc(id)
+      if (!doc || !['owner', 'manager', 'editor'].includes(drive.describe(id)?.role)) throw new Error('One of those photos can’t be edited by you.')
+      pasteEdits(doc.ydoc, edits)
+    }
   })
   // Another file this one is compared with, or filled from (other-files.js).
   ipcMain.handle('doc:state', (_e, docId) => {

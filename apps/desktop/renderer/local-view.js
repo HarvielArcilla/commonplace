@@ -366,6 +366,8 @@ function localPhoto ({ bar, stage, info, target, rootId, rel }) {
     o: { docId: target, ydoc: new Y.Doc() },
     name: info.name,
     writable: () => true,
+    near: async () => (await cp.localList(rootId, parentOf(rel))).entries.filter((e) => !e.dir && e.rel !== rel).map((e) => ({ source: e.rel, id: `local:${rootId}:${e.rel}`, name: e.name })),
+    srcOf: async (source) => (await cp.localDescribe(rootId, source))?.src || null,
     local: { inPlace: WRITES.has(info.ext), saved: (where, at) => { delete $('#file-list').dataset.localFile; goLocal(rootId, parentOf(rel), where === 'file' ? rel : at) } },
     onError: still
   })

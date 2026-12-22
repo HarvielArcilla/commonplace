@@ -150,6 +150,9 @@ function holdNote (st, pct) {
   return st.downloading ? `Downloading… ${pct}%` : 'Waiting for someone who has it to be online.'
 }
 
+// The other uploads in the same folder.
+const beside = (v) => state.files.filter((f) => f.docId !== v.o.docId && f.upload?.ready && !f.trashed && (f.folderId || null) === (file(v)?.folderId || null))
+
 // Each kind of file, shown: made once per version, and kept across
 // re-renders (a video keeps playing while the line above it changes).
 const PREVIEWS = {
@@ -163,6 +166,8 @@ const PREVIEWS = {
       src: p.src,
       o: v.o,
       name: st.name,
+      near: async () => beside(v).filter((f) => can(f, 'edit')).map((f) => ({ source: f.docId, name: f.upload.name })),
+      srcOf: async (source) => (await cp.previewFile(source))?.src || null,
       writable: () => v.writable && can(file(v), 'edit'),
       onError: () => holder.replaceChildren(el('div', { class: 'file-stage-media' }, el('img', { src: p.src, alt: st.name })))
     })
@@ -191,13 +196,12 @@ const PREVIEWS = {
   video (v, p, st) {
     const holder = el('div', { class: 'file-stage-photo' })
     v.viewer?.destroy()
-    const beside = () => state.files.filter((f) => f.docId !== v.o.docId && f.upload?.ready && !f.trashed && (f.folderId || null) === (file(v)?.folderId || null))
     v.video = v.viewer = mountVideo({
       parent: holder,
       src: p.src,
       o: v.o,
       name: st.name,
-      near: async () => beside().map((f) => ({ source: f.docId, name: f.upload.name, kind: { video: 'video', audio: 'sound', image: 'picture' }[f.upload.kind] })),
+      near: async () => beside(v).map((f) => ({ source: f.docId, name: f.upload.name, kind: { video: 'video', audio: 'sound', image: 'picture' }[f.upload.kind] })),
       srcOf: async (source) => (await cp.previewFile(source))?.src || null,
       writable: () => v.writable && can(file(v), 'edit'),
       subtitles: (video) => addSubtitles(video, { docId: v.o.docId }),

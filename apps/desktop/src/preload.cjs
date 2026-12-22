@@ -203,6 +203,7 @@ contextBridge.exposeInMainWorld('commonplace', {
   videoWrite: (id, at, bytes) => ipcRenderer.invoke('video:write', id, at, bytes),
   videoFinish: (id) => ipcRenderer.invoke('video:finish', id),
   videoCancel: (id) => ipcRenderer.invoke('video:cancel', id),
+  editPhotos: (docIds, edits) => ipcRenderer.invoke('photos:edit', docIds, edits),
   savePhoto: (docId, name, bytes, where) => ipcRenderer.invoke('photos:save', docId, name, bytes, where),
   saveText: (name, content) => ipcRenderer.invoke('files:save-text', name, content),
   myNotes: (fileId) => ipcRenderer.invoke('notes:mine', fileId),

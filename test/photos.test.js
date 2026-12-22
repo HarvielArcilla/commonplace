@@ -4,9 +4,11 @@ import assert from 'node:assert/strict'
 import * as Y from 'yjs'
 import {
   readCrop, readAdjust, readCurve, readLayers, isEdited, setAdjust, setCrop, setCurve, resetAll,
-  addLayer, updateLayer, removeLayer, addStroke, clearStrokes, outputSize, curveTable, curveTables, readEdits, MAX_LAYERS
+  addLayer, updateLayer, removeLayer, addStroke, clearStrokes, outputSize, curveTable, curveTables, readEdits, MAX_LAYERS,
+  toSource, fromSource, copyEdits, pasteEdits, addSpot, updateSpot, removeSpot, readSpots
 } from '@commonplace/photos/model'
 
+import { healed, placeFor } from '@commonplace/photos/heal'
 import { readGrade, setGrade, mixTable, toneTint, setLook, LOOKS, readCube, lutBytes, autoLight } from '@commonplace/photos/grade'
 
 const sync = (a, b) => { Y.applyUpdate(b, Y.encodeStateAsUpdate(a)); Y.applyUpdate(a, Y.encodeStateAsUpdate(b)) }
@@ -57,7 +59,7 @@ test('the tone curve', () => {
 
 test('layers: painted strokes, merged; at most four', () => {
   const a = new Y.Doc()
-  const id = addLayer(a, 'Sky')
+  const id = addLayer(a, { name: 'Sky' })
   const b = new Y.Doc()
   sync(a, b)
   addStroke(a, id, { points: [0.1, 0.1, 0.2, 0.15], size: 0.05 })
@@ -138,4 +140,59 @@ test('light set from the photo', () => {
   assert.ok(to.exposure > 0.5 && to.contrast > 0)
   const even = new Array(256).fill(1)
   assert.ok(Math.abs(autoLight(even).exposure) < 0.2)
+})
+
+test('a point goes to the picture and back, however it’s cropped, turned and straightened', () => {
+  for (const rotate of [0, 90, 180, 270]) {
+    for (const flip of [false, true]) {
+      const crop = { box: { x: 0.1, y: 0.2, w: 0.5, h: 0.6 }, rotate, flip, straighten: 12 }
+      const back = fromSource(crop, toSource(crop, [0.3, 0.8], 400, 300), 400, 300)
+      assert.ok(Math.hypot(back[0] - 0.3, back[1] - 0.8) < 1e-9, `${rotate} ${flip}`)
+    }
+  }
+})
+
+test('layers with an area, and edits taken to another photo', () => {
+  const d = new Y.Doc()
+  const id = addLayer(d, { name: 'Sky', area: { kind: 'line', x1: 0.5, y1: 0, x2: 0.5, y2: 9 } })
+  assert.deepEqual(readLayers(d)[0].area, { kind: 'line', x1: 0.5, y1: 0, x2: 0.5, y2: 1.5 })
+  assert.ok(isEdited(d), 'with nothing painted')
+  updateLayer(d, id, { area: { y2: 0.4 } })
+  assert.equal(readLayers(d)[0].area.y2, 0.4)
+  setAdjust(d, 'warmth', 20)
+  setCurve(d, [[0, 0.1], [1, 1]])
+  setCrop(d, { rotate: 90 })
+  setLook(d, LOOKS[0])
+  const other = new Y.Doc()
+  setAdjust(other, 'contrast', 50)
+  setCrop(other, { flip: true })
+  pasteEdits(other, structuredClone(copyEdits(d)))
+  assert.deepEqual([readAdjust(other), readCurve(other), readGrade(other)], [readAdjust(d), readCurve(d), readGrade(d)])
+  assert.deepEqual([readCrop(other).flip, readCrop(other).rotate, readLayers(other).length], [true, 0, 0], 'its own crop, and no layers')
+  pasteEdits(other, copyEdits(d, { crop: true }))
+  assert.deepEqual([readCrop(other).flip, readCrop(other).rotate], [false, 90])
+})
+
+test('a spot is filled to match what’s around it', () => {
+  // Light falling off to the right, fine stripes, and a dark blot.
+  const [W, H] = [200, 120]
+  const px = new Uint8ClampedArray(W * H * 4)
+  const clean = (x, y) => 220 - x * 0.6 + (y % 6 < 3 ? 8 : 0)
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = Math.hypot(x - 100, y - 60) < 7 ? 20 : clean(x, y); px.set([v, v - 10, v - 20, 255], (y * W + x) * 4) }
+  const read = (x, y, w, h) => { const out = new Uint8ClampedArray(w * h * 4); for (let j = 0; j < h; j++) out.set(px.subarray(((y + j) * W + x) * 4, ((y + j) * W + x + w) * 4), j * w * 4); return out }
+  const spot = { x: 0.5, y: 0.5, r: 10 / W }
+  const from = placeFor(read, W, H, spot)
+  assert.ok(Math.hypot(from.fx * W - 100, from.fy * H - 60) > 17, 'not from the blot itself')
+  const p = healed(read, W, H, { ...spot, ...from })
+  let most = 0
+  for (let y = 53; y < 67; y++) for (let x = 93; x < 107; x++) if (Math.hypot(x - 100, y - 60) < 7) most = Math.max(most, Math.abs(p.data[((y - p.y) * p.width + x - p.x) * 4] - clean(x, y)))
+  assert.ok(most <= 10, `off by ${most}`)
+  assert.equal(healed(read, W, H, { x: -0.5, y: 0.5, r: 0.01, fx: 0, fy: 0 }), null)
+  const d = new Y.Doc()
+  const id = addSpot(d, { ...spot, ...from })
+  assert.ok(isEdited(d))
+  updateSpot(d, id, { exact: true })
+  assert.equal(readSpots(d)[0].exact, true)
+  removeSpot(d, id)
+  assert.ok(!isEdited(d))
 })
