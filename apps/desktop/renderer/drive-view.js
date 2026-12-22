@@ -11,6 +11,7 @@ import { newCodeFile } from './code-view.js'
 import { chatButton, closeChat, chatOpenFor } from './chat-view.js'
 import { callButton } from './calls.js'
 import { state, cp, statusNotes, savePrefs, editorRole, ROLE_LABEL } from './state.js'
+import { checkPerson } from './access-view.js'
 import { shareDialog, setSyncMode, moveInDialog } from './share.js'
 import { restoreDialog } from './recovery-view.js'
 import { conflictsDialog } from './conflicts.js'
@@ -835,6 +836,7 @@ function fileMenu (anchor, f) {
   openMenu(anchor, [
     { label: 'Open', disabled: !openable, onSelect: () => handlers.openDocument(f.docId) },
     { label: 'Share\u2026', icon: icons.invite, disabled: f.waitingForPeer, onSelect: () => shareDialog(f.docId) },
+    f.waitingForPeer && f.owner?.userId && f.owner.userId !== state.me.userId ? { label: `Check it’s really ${f.owner.name || 'its owner'}…`, onSelect: () => checkPerson({ userId: f.owner.userId, name: f.owner.name || 'its owner' }, () => {}) } : null,
     { label: 'Sync in the background', hint: f.syncMode === 'open' ? 'Off: syncs only while the file is open' : 'On: syncs whenever commonplace is running', checked: f.syncMode !== 'open', onSelect: () => setSyncMode(f.docId, f.syncMode === 'open' ? 'always' : 'open') },
     { label: 'Move to…', icon: icons.folder, onSelect: () => moveDialog({ kind: 'file', id: f.docId, name: f.title, current: f.folderId }) },
     { label: 'Copy path', hint: 'Where it is on disk, to tell an AI or a terminal', onSelect: () => copyPath(cp.diskPath(f.docId)) },

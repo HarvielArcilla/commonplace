@@ -5,6 +5,8 @@ import { $, el, svg, ago, toast, dialog, confirmAction, cleanError, listNames, o
 import { icons } from './icons.js'
 import { state, cp, when, editorRole, manages, ROLE_LABEL } from './state.js'
 import { pickContact } from './people.js'
+import { waysFor, sameSet, keepWay, lastWay, rememberWay } from './share-ways.js'
+import { swapDialog, namesake } from './swap-view.js'
 import { linksSection, checkMark, checkPerson, accessHistory, loadChecked } from './access-view.js'
 
 // The roles someone can be given in a file: forms are answered, not viewed.
@@ -26,24 +28,26 @@ export function shareDialog (docId) {
   // Who has a file in a shared folder is who's in the folder.
   if (f.inSpace) return spaceNote(f)
   const live = el('div', { class: 'share-live' })
+  const more = el('details', { class: 'share-more' }, el('summary', {}, 'Links, history and safety'), el('div', {}))
   const title = el('h2', {})
   const d = el('dialog', { class: 'dialog dialog-wide share' }, el('form', { method: 'dialog' },
     title,
-    f.kind === 'folder' ? el('p', { class: 'share-folder-note' }, 'Everyone in this folder has every file in it: editors can edit them, commenters can comment on them, viewers can view them (and answer forms). Files belong to the folder: they stay when the person who added them leaves.') : null,
+    f.kind === 'folder' ? el('p', { class: 'share-folder-note' }, 'Everyone in this folder has every file in it.') : null,
     el('div', { class: 'share-body' },
       manages(f) ? inviteControls(docId, f.kind, f.role === 'owner') : el('p', {}, `Only ${f.owner?.name || 'the owner'} and people who can share can invite people or change access.`),
-      live),
+      live, more),
     el('div', { class: 'dialog-actions' }, el('button', { class: 'btn btn-primary', value: 'done' }, 'Done'))))
   const render = () => {
     const f = currentFile(docId)
     if (!f) { d.close(); return }
     title.textContent = `Share “${f.title || 'Untitled'}”`
     live.replaceChildren(...shareLists(docId, f))
+    more.lastChild.replaceChildren(...shareMore(docId, f))
   }
   render()
   loadChecked().then(render)
   document.body.append(d)
-  const off = cp.onDriveChanged(() => setTimeout(() => { if (d.open && !live.querySelector('select:focus, input:focus')) render() }, 0))
+  const off = cp.onDriveChanged(() => setTimeout(() => { if (d.open && !d.querySelector('.share-live :is(select, input):focus, .share-more :is(select, input):focus')) render() }, 0))
   window.addEventListener('commonplace:share-changed', render)
   d.addEventListener('close', () => { off(); window.removeEventListener('commonplace:share-changed', render); d.remove() })
   d.showModal()
@@ -64,7 +68,7 @@ function shareLists (docId, f) {
   const isOwner = f.role === 'owner'
   const manage = manages(f)
   const out = []
-  if (manage && f.requests?.length) out.push(el('h3', {}, 'Asking to join'), requestList(docId, f.requests, f.kind, isOwner))
+  if (manage && f.requests?.length) out.push(el('h3', {}, 'Asking to join'), requestList(docId, f, isOwner))
   const list = el('ul', { class: 'people', 'aria-label': 'People with access' })
   const members = f.members.length ? f.members : (f.owner ? [{ userId: f.owner.userId, name: f.owner.name, role: 'owner' }] : [])
   for (const m of members) {
@@ -83,6 +87,7 @@ function shareLists (docId, f) {
           m.via ? null : { label: m.until ? 'Change when access ends…' : 'Set when access ends…', onSelect: () => accessDialog(docId, m) },
           isOwner ? { label: 'Make owner…', onSelect: () => transfer(docId, m) } : null,
           checkItem(docId, m),
+          { label: 'They have a new identity…', onSelect: () => swapDialog(m, changed) },
           { sep: true },
           { label: 'Remove…', danger: true, onSelect: () => removePerson(docId, m) }
         ].filter(Boolean), { label: m.name })
@@ -96,11 +101,20 @@ function shareLists (docId, f) {
       el('span', { class: `presence-dot${m.online ? ' on' : ''}`, title: m.online ? 'Online' : 'Offline', 'aria-hidden': 'true' }),
       el('span', { class: 'person-name' }, el('span', {}, isMe ? `${m.name} (you)` : m.name, isMe ? null : checkMark(m)),
         m.pending ? el('span', { class: 'person-note' }, 'Joining with a link') : m.via ? el('span', { class: 'person-note' }, m.via.name ? `Through the shared folder “${m.via.name}”` : 'Through a shared folder') : null,
+        manage && !isMe && m.role !== 'owner' ? samePerson(f, m) : null,
         m.until ? el('span', { class: 'person-note' }, `Until ${when(m.until)}${m.after === 'hide' ? ', then their copy is removed' : ', then read-only'}`) : null),
       controls))
   }
   out.push(el('h3', {}, 'People with access'), list)
   if (isOwner && f.guests?.length) out.push(el('h3', {}, 'Guests, only while you’re online'), guestList(f.guests, f.kind))
+  return out
+}
+
+// What's wanted now and then: the links made so far, the relay, whether
+// viewers may copy, and the record of who had access.
+function shareMore (docId, f) {
+  const manage = manages(f)
+  const out = []
   if (manage) out.push(linksSection(docId, () => window.dispatchEvent(new Event('commonplace:share-changed'))))
   out.push(...relaySection(docId, f))
   if (f.access.managed) {
@@ -114,7 +128,19 @@ function shareLists (docId, f) {
   return out
 }
 
-const checkItem = (docId, m) => ({ label: 'Check it’s really them…', onSelect: () => checkPerson(m, () => window.dispatchEvent(new Event('commonplace:share-changed'))) })
+const changed = () => loadChecked().then(() => window.dispatchEvent(new Event('commonplace:share-changed')))
+const checkItem = (docId, m) => ({ label: 'Check it’s really them…', onSelect: () => checkPerson(m, changed) })
+
+// Two people here with one name: perhaps one person, who lost their
+// identity and came back. Said once, beside the one that looks new: whoever
+// is asking to join, or of two already in, the one who's here now.
+function samePerson (f, p) {
+  const other = namesake(f, p)
+  const asks = (x) => Boolean(f.requests?.some((r) => r.userId === x.userId))
+  if (!other || asks(other)) return null
+  if (!asks(p) && (p.online === other.online ? p.userId > other.userId : !p.online)) return null
+  return el('span', { class: 'person-note' }, 'Same name as someone else here. ', el('button', { type: 'button', class: 'link-button', onclick: () => swapDialog(other, changed, p) }, 'Is it their new identity?'))
+}
 
 // ---- always-on relays ---------------------------------------------------------
 
@@ -145,77 +171,106 @@ function relaySection (docId, f) {
 
 // ---- invite links ------------------------------------------------------------
 
-const INVITE_KEY = 'commonplace.invite.options'
-const EXPIRY = [
-  { value: '3600000', label: 'Works for 1 hour' },
-  { value: '86400000', label: 'Works for 1 day' },
-  { value: '604800000', label: 'Works for 7 days' },
-  { value: '2592000000', label: 'Works for 30 days' },
-  { value: '', label: 'Never expires' }
-]
-const INVITE_DEFAULTS = { role: 'editor', expiresIn: '604800000', once: false, ask: false, access: 'always', after: 'keep' }
-const loadInviteOptions = () => {
-  try { return { ...INVITE_DEFAULTS, ...JSON.parse(localStorage.getItem(INVITE_KEY) || '{}') } } catch { return { ...INVITE_DEFAULTS } }
-}
-const saveInviteOptions = (o) => { try { localStorage.setItem(INVITE_KEY, JSON.stringify(o)) } catch {} }
+const EXPIRY = [['3600000', '1 hour'], ['86400000', '1 day'], ['604800000', '7 days'], ['2592000000', '30 days'], ['', 'As long as I like']]
 
+// Choose a way to share, then copy the link. What the way stands for is
+// under More options, where changing anything makes it a way of your own.
 function inviteControls (docId, kind, owner) {
-  const o = loadInviteOptions()
-  if (kind === 'form' || !rolesFor(kind, owner).includes(o.role)) o.role = rolesFor(kind)[0] // a form's link is for answering
-  if (!owner && o.access === 'online') o.access = 'always'
-  const role = el('select', { class: 'tool-select', 'aria-label': 'Role for people who use this link' }, ...roleOptions(kind, o.role, owner))
-  const expiry = el('select', { class: 'tool-select', 'aria-label': 'How long the link works' },
-    ...EXPIRY.map((e) => el('option', { value: e.value, selected: e.value === String(o.expiresIn || '') || null }, e.label)))
-  const once = el('input', { type: 'checkbox', checked: o.once || null })
-  const ask = el('input', { type: 'checkbox', checked: o.ask || null })
-  const note = el('input', { class: 'relay-input plain-input', placeholder: 'Who it’s for, for you to know it by', 'aria-label': 'Who the link is for', maxlength: '80' })
+  let ways = waysFor(kind, owner)
+  const select = (label, options) => el('select', { class: 'tool-select', 'aria-label': label }, ...options.map(([value, text]) => el('option', { value }, text)))
+  const role = select('What they can do', rolesFor(kind, owner).map((r) => [r, ROLE_LABEL[r]]))
+  const expiry = select('How long the link works', EXPIRY)
+  // Guests are let in by the owner's computers, so only the owner makes guest links.
+  const access = select('How long they keep access', ACCESS.filter(([value]) => owner || value !== 'online'))
+  const until = el('input', { type: 'datetime-local', class: 'tool-select', 'aria-label': 'Access ends', value: localInput(Date.now() + 7 * 864e5) })
+  const after = select('When access ends', AFTER)
+  const once = el('input', { type: 'checkbox' })
+  const ask = el('input', { type: 'checkbox' })
   const lock = el('input', { type: 'checkbox' })
-  const password = el('input', { class: 'relay-input plain-input', placeholder: 'At least 8 characters', 'aria-label': 'The link’s password', hidden: true, autocomplete: 'off', spellcheck: 'false' })
-  lock.addEventListener('change', () => { password.hidden = !lock.checked; if (lock.checked) password.focus() })
-  // How long the access the link gives lasts, and what happens after.
-  const access = el('select', { class: 'tool-select', 'aria-label': 'How long their access lasts' },
-    // Guests are let in by the owner's computers, so only the owner makes guest links.
-    ...ACCESS.filter(([value]) => owner || value !== 'online').map(([value, label]) => el('option', { value, selected: value === o.access || null }, label)))
-  const untilInput = el('input', { type: 'datetime-local', class: 'tool-select', 'aria-label': 'Access ends', value: localInput(Date.now() + 7 * 864e5) })
-  const after = el('select', { class: 'tool-select', 'aria-label': 'When access ends' },
-    ...AFTER.map(([value, label]) => el('option', { value, selected: value === o.after || null }, label)))
-  const accessRow = el('div', { class: 'invite-row invite-access' }, el('span', { class: 'invite-label' }, 'Access'), access, untilInput, after)
-  const says = el('p', { class: 'fineprint-plain' })
-  const options = () => ({ role: role.value, expiresIn: expiry.value, once: once.checked, ask: ask.checked, access: access.value, until: access.value === 'until' ? new Date(untilInput.value).getTime() : null, after: after.value, note: note.value.trim(), password: lock.checked ? password.value : null })
-  const explain = () => {
-    const v = options()
-    untilInput.hidden = v.access !== 'until'
-    after.hidden = v.access === 'always'
-    // A guest link is for one person, admitted by your computer.
-    once.disabled = ask.disabled = v.access === 'online'
-    noteRow.hidden = v.access === 'online' // (guests are listed by themselves)
-    const ends = v.access === 'online'
-      ? ` They never get the file\u2019s keys: your computer passes changes to them while it\u2019s on, and ${v.after === 'hide' ? 'their copy is removed while you\u2019re away' : 'their copy is read-only while you\u2019re away'}.`
-      : v.access === 'until' ? ` Their access ends on its own; then ${v.after === 'hide' ? 'commonplace removes their copy' : 'they keep a read-only copy'}.` : ''
-    says.textContent = (v.access === 'online'
-      ? 'A guest link works for one person.'
-      : v.ask
-        ? 'Each person who opens the link shows up here, and gets nothing until you approve them. You need to be online to approve.'
-        : v.once
-          ? 'The first person you let in uses up the link. They get the file once you\u2019re online.'
-          : 'People who open the link join right away, from you or anyone else who has the file.') + ends
+  const password = el('input', { class: 'relay-input plain-input', placeholder: 'At least 8 characters', 'aria-label': 'The link’s password', autocomplete: 'off', spellcheck: 'false' })
+  const note = el('input', { class: 'relay-input plain-input', placeholder: 'A name, so you can tell your links apart', 'aria-label': 'Who the link is for', maxlength: '80' })
+
+  const options = () => ({ role: role.value, expiresIn: expiry.value, once: once.checked, ask: ask.checked, access: access.value, until: access.value === 'until' ? new Date(until.value).getTime() : null, after: after.value, note: note.value.trim(), password: lock.checked ? password.value : null })
+  // The choices as a way keeps them: an end date is so many days from now.
+  const set = () => ({ role: role.value, expiresIn: expiry.value, once: once.checked, ask: ask.checked, access: access.value, days: access.value === 'until' ? Math.max(1, Math.round((new Date(until.value).getTime() - Date.now()) / 864e5)) : null, after: after.value, lock: lock.checked })
+  const fill = (x) => {
+    role.value = x.role; expiry.value = x.expiresIn; once.checked = x.once; ask.checked = x.ask; access.value = x.access; after.value = x.after; lock.checked = x.lock
+    if (x.days) until.value = localInput(Date.now() + x.days * 864e5)
   }
-  // Remember the choices, but not a form's role as the default for other files.
-  for (const c of [role, expiry, once, ask, access, after, untilInput]) c.addEventListener('change', () => { const v = options(); saveInviteOptions({ role: kind === 'form' ? loadInviteOptions().role : v.role, expiresIn: v.expiresIn, once: v.once, ask: v.ask, access: v.access, after: v.after }); explain() })
-  const noteRow = el('div', { class: 'invite-row' }, el('span', { class: 'invite-label' }, 'For'), note)
-  explain()
-  // Choose, then copy: the button comes last.
-  return el('div', { class: 'invite-box' },
-    el('div', { class: 'invite-row' }, el('span', { class: 'invite-label' }, 'Invite link'), role, expiry),
+
+  const cards = el('div', { class: 'ways', role: 'radiogroup', 'aria-label': 'How to share it' })
+  const says = el('p', { class: 'way-says', role: 'status' })
+  const row = (label, hint, ...controls) => el('div', { class: 'option' }, el('div', { class: 'option-label' }, label, hint ? el('span', { class: 'person-note' }, hint) : null), el('div', { class: 'option-control' }, ...controls))
+  const accessRow = row('They keep access', 'A date ends it by itself, on every computer.', access, until, after)
+  const noteRow = row('Who it’s for', 'Only you see this.', note)
+  const keep = el('button', { type: 'button', class: 'btn btn-quiet', onclick: keepThis }, 'Keep these choices…')
+  const more = el('details', { class: 'way-options' }, el('summary', {}, 'More options'),
+    row('They can', null, role),
+    row('The link works for', 'People who used it stay in after that.', expiry),
     kind === 'folder' ? null : accessRow,
+    row('One person only', 'The first person you let in uses it up.', once),
+    row('I approve each person', 'Nobody gets anything until you say yes. You need to be online.', ask),
+    row('Password', 'The link is useless without it. Send it another way.', lock, password),
     noteRow,
-    el('div', { class: 'invite-options' },
-      el('label', { class: 'check' }, once, 'One person only'),
-      el('label', { class: 'check' }, ask, 'I approve each person'),
-      el('label', { class: 'check' }, lock, 'Password'), password,
-      el('button', { type: 'button', class: 'btn invite-mail', title: 'Pick someone from your contacts, and write them an email with the invite', onclick: () => mailLink(docId, options()) }, 'Email it to…'),
-      el('button', { type: 'button', class: 'btn btn-primary invite-copy', onclick: () => copyLink(docId, options()) }, 'Copy invite link')),
-    says)
+    kind === 'form' ? null : el('div', { class: 'computer-actions' }, keep))
+
+  const draw = () => {
+    const v = set()
+    const on = ways.find((w) => sameSet(w.set, v))
+    until.hidden = v.access !== 'until'
+    after.hidden = v.access === 'always'
+    password.hidden = !v.lock
+    noteRow.hidden = v.access === 'online' // (guests are listed by themselves)
+    once.disabled = ask.disabled = v.access === 'online' // a guest link is for one person, let in by your computer
+    keep.hidden = Boolean(on)
+    cards.replaceChildren(...ways.map((w) => el('button', { type: 'button', class: 'way', role: 'radio', 'aria-checked': String(w === on), tabindex: w === on || (!on && w === ways[0]) ? '0' : '-1', 'data-way': w.id, onclick: () => choose(w) }, w.name)))
+    says.textContent = on?.says ? `${on.says} ${linkSays(v)}` : `${roleSays(v.role)} ${accessSays(v)}${linkSays(v)}`
+    return on
+  }
+  const choose = (w, focus = true) => {
+    fill(w.set)
+    draw()
+    rememberWay(kind, w.id)
+    if (focus) cards.querySelector('[aria-checked="true"]')?.focus()
+    if (w.set.lock) { more.open = true; password.focus() }
+  }
+  cards.addEventListener('keydown', (e) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
+    if (!step) return
+    e.preventDefault()
+    const at = ways.findIndex((w) => w.id === e.target.dataset.way)
+    choose(ways[(at + step + ways.length) % ways.length])
+  })
+  for (const c of [role, expiry, access, until, after, once, ask, lock]) c.addEventListener('change', () => { draw(); if (c === lock && lock.checked) password.focus() })
+  async function keepThis () {
+    const res = await dialog({ title: 'Keep these choices', body: 'They’re offered beside the others whenever you share. Settings → Sharing lists yours.', fields: [el('label', { class: 'field' }, 'Name', el('input', { name: 'name', maxlength: '30', placeholder: 'Clients', required: true }))], confirm: 'Keep', validate: (d) => (d.name.trim() ? null : 'Give it a name.') })
+    if (res?.action !== 'confirm') return
+    const id = keepWay(res.data.name.trim(), set())
+    ways = waysFor(kind, owner)
+    rememberWay(kind, id)
+    draw()
+  }
+
+  const start = ways.find((w) => w.id === lastWay(kind)) || ways[0]
+  fill(start.set)
+  draw()
+  // (A password can't be typed while its field is out of sight.)
+  const ready = (fn) => () => { const o = options(); if (notYet(o)) { more.open = true; toast(notYet(o)); return } fn(docId, o) }
+  return el('div', { class: 'invite-box' }, cards, says,
+    el('div', { class: 'way-actions' },
+      el('button', { type: 'button', class: 'btn btn-primary invite-copy', onclick: ready(copyLink) }, 'Copy link'),
+      el('button', { type: 'button', class: 'btn invite-mail', title: 'Pick someone from your contacts, and write them an email with the link', onclick: ready(mailLink) }, 'Email it…')),
+    more)
+}
+
+const roleSays = (r) => ({ manager: 'They can change it, and let other people in.', editor: 'They can change it.', commenter: 'They can read it and comment.', viewer: 'They can read it, and nothing else.', respondent: 'They can fill it in.' })[r] || ''
+const accessSays = (v) => (v.access === 'online'
+  ? `Only while you’re online: ${v.after === 'hide' ? 'their copy is removed' : 'their copy is read-only'} while you’re away. `
+  : v.access === 'until' ? `For ${v.days} day${v.days === 1 ? '' : 's'}, and then ${v.after === 'hide' ? 'their copy is removed' : 'they keep a read-only copy'}. ` : '')
+const linkSays = (v) => {
+  const how = EXPIRY.find(([value]) => value === v.expiresIn)
+  const who = v.access === 'online' || v.once ? 'one person' : v.ask ? 'whoever you approve' : 'anyone who has it'
+  return `The link works for ${who}${v.lock ? ' and the password' : ''}${how?.[0] ? `, for ${how[1]}` : ', until you stop it'}.`
 }
 
 const ACCESS = [['always', 'Until I remove them'], ['until', 'Until a date'], ['online', 'Only while I’m online']]
@@ -229,7 +284,6 @@ const notYet = (o) => (o.access === 'until' && !(o.until > Date.now()) ? 'Choose
 async function copyLink (docId, options) {
   const { role, expiresIn, once, ask, access, until, after, note } = options
   const password = options.password || ''
-  if (notYet(options)) { toast(notYet(options)); return }
   try {
     await cp.copyInvite(docId, role, { expiresIn: Number(expiresIn) || null, once, ask, access, until, after, note, password })
     window.dispatchEvent(new Event('commonplace:share-changed'))
@@ -241,7 +295,6 @@ async function copyLink (docId, options) {
 // The invite, in an email to someone from your contacts: written in your
 // own mail app, sent by you (commonplace sends no mail).
 async function mailLink (docId, options) {
-  if (notYet(options)) { toast(notYet(options)); return }
   const f = state.files.find((x) => x.docId === docId)
   const to = await pickContact({ title: 'Email the invite to…', body: 'Your mail app opens with the invite written out. Nothing is sent until you send it.', confirm: 'Write the email' })
   if (!to) return
@@ -294,12 +347,13 @@ async function accessDialog (docId, m) {
   if (await act(() => cp.setMemberAccess(docId, m.userId, d.ends === 'at' ? { until: new Date(d.at).getTime(), after: d.after } : { until: null }))) toast('Saved')
 }
 
-function requestList (docId, requests, kind, owner) {
+function requestList (docId, f, owner) {
+  const { requests, kind } = f
   return el('ul', { class: 'people', 'aria-label': 'People asking to join' }, ...requests.map((r) => {
     const role = el('select', { class: 'tool-select', 'aria-label': `Role for ${r.name}` }, ...roleOptions(kind, r.role, owner))
     return el('li', { class: 'person' },
       el('span', { class: 'presence-dot on', 'aria-hidden': 'true' }),
-      el('span', { class: 'person-name' }, r.name, el('span', { class: 'person-note' }, 'Asking to join')),
+      el('span', { class: 'person-name' }, r.name, el('span', { class: 'person-note' }, 'Asking to join'), samePerson(f, r)),
       el('div', { class: 'person-controls' }, role,
         el('button', { type: 'button', class: 'btn btn-primary', onclick: () => act(async () => { await cp.approveRequest(docId, r.userId, role.value); toast(`${r.name} can now open the file`) }) }, 'Let in'),
         el('button', { type: 'button', class: 'btn btn-quiet btn-danger', onclick: () => act(() => cp.declineRequest(docId, r.userId)) }, 'Decline')))

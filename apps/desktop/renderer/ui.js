@@ -44,8 +44,8 @@ export function listNames (people) {
   return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`
 }
 
-export function plural (n, word) {
-  return `${n} ${word}${n === 1 ? '' : 's'}`
+export function plural (n, word, many = `${word}s`) {
+  return `${n} ${n === 1 ? word : many}`
 }
 
 export function cleanError (err) {

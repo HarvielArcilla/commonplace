@@ -41,7 +41,7 @@ import { HANDOVER_ID } from './move.js'
 export { sendDrive, receiveDrive, newMoveCode, parseMoveCode } from './move.js'
 export { Backups, readBackupFile, restoreBackup, newRecoveryKey, normalizeRecoveryKey } from './backup.js'
 export { MAX_FILE_BYTES, GUARD_BYTES, fileKind, safeFileName, formatBytes, filesApp } from './files.js'
-export { POLICY_FIELDS, POLICY_GROUPS, DEFAULT_POLICY, normalizePolicy } from './policy.js'
+export { Policy, POLICY_FIELDS, POLICY_GROUPS, POLICY_LEVELS, levelOf, DEFAULT_POLICY, normalizePolicy } from './policy.js'
 export { NetworkSettings, parseNodes } from './network.js'
 export { serverApp, readServerDoc, drivePolicy, DEFAULT_DRIVE_POLICY, REQUESTS, DRIVES, STATUS, POLICY } from './team-drives.js'
 
@@ -500,6 +500,15 @@ export class Drive extends EventEmitter {
     this.files.set(docId, { docId, secret: secret.toString('base64'), type, title, owner: { userId: this.identity.userId, name: this.identity.name }, folderId: null, addedAt: Date.now() })
     this._attach(this.files.get(docId))
     return docId
+  }
+
+  // Text with any number of invites in it (someone given back all they had
+  // gets several at once). Returns the last file joined.
+  async joinAll (text, options = {}) {
+    const codes = String(text || '').match(/cp[23]\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g) || [text]
+    let last = null
+    for (const code of [...new Set(codes)]) last = await this.join(code, options)
+    return last
   }
 
   async join (inviteText, { folderId = null, password = '' } = {}) {

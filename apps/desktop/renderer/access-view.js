@@ -2,7 +2,9 @@
 // you've made, checking someone is who they say, what's happened to who has
 // a file, everyone who has anything of yours, and Settings → Security.
 
-import { $, el, toast, dialog, confirmAction, cleanError, plural, selectField } from './ui.js'
+import { $, el, toast, dialog, confirmAction, cleanError, plural, selectField, openMenu, svg } from './ui.js'
+import { icons } from './icons.js'
+import { swapDialog } from './swap-view.js'
 import { state, cp, when, manages, ROLE_LABEL } from './state.js'
 
 const day = (ms) => new Date(ms).toLocaleDateString(undefined, { dateStyle: 'medium' })
@@ -141,7 +143,13 @@ function renderPeople () {
       el('span', { class: `presence-dot${p.online ? ' on' : ''}`, 'aria-hidden': 'true' }),
       el('details', { class: 'person-name' }, el('summary', {}, p.name, checkMark(p), el('span', { class: 'person-note' }, places(p))),
         el('ul', { class: 'person-places' }, ...p.places.map((x) => el('li', {}, x.title, ' ', el('span', { class: 'person-note' }, ROLE_LABEL[x.role] || x.role))))),
-      el('div', { class: 'person-controls' }, el('button', { type: 'button', class: 'btn btn-quiet btn-danger', onclick: () => removeEverywhere(p) }, 'Remove from all…'))))
+      el('div', { class: 'person-controls' }, 
+        el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `More for ${p.name}`, onclick: (e) => openMenu(e.currentTarget, [
+          { label: 'Check it’s really them…', onSelect: () => checkPerson(p, renderPeople) },
+          { label: 'They have a new identity…', onSelect: () => swapDialog(p, refresh) },
+          { sep: true },
+          { label: 'Remove from everything…', danger: true, onSelect: () => removeEverywhere(p) }
+        ], { label: p.name }) }, svg(icons.more)))))
     : [el('li', { class: 'fineprint-plain' }, 'Nobody else has anything you can share.')]))
 }
 const places = (p) => [[p.places.filter((x) => !x.folder).length, 'file'], [p.places.filter((x) => x.folder).length, 'shared folder']].filter(([n]) => n).map(([n, w]) => plural(n, w)).join(' and ')
@@ -159,9 +167,9 @@ async function removeEverywhere (p) {
   const failed = []
   for (const x of mine) try { await cp.removeMember(x.docId, p.userId, { after: res.data.after }) } catch { failed.push(x.title) }
   toast(failed.length ? `Couldn’t remove them from ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? ` and ${failed.length - 3} more` : ''}` : `${p.name} was removed from ${plural(mine.length, 'place')}`)
-  state.files = await cp.listFiles()
-  renderPeople()
+  refresh()
 }
+async function refresh () { state.files = await cp.listFiles(); await loadChecked(); renderPeople() }
 
 // ---- Settings → Security ------------------------------------------------------------------
 

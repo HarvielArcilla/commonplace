@@ -10,7 +10,7 @@ import createTestnet from 'hyperdht/testnet.js'
 import DHT from 'hyperdht'
 import * as Y from 'yjs'
 import { loadOrCreateIdentity, encodeInvite, parseInvite } from '@commonplace/core'
-import { Drive } from '@commonplace/drive'
+import { Drive, Policy, POLICY_LEVELS, levelOf } from '@commonplace/drive'
 import { docsApp, CONTENT_FIELD } from '@commonplace/docs'
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cp-links-'))
@@ -32,6 +32,48 @@ const read = (drive, docId) => {
   const doc = drive.getDoc(docId)
   return doc ? doc.ydoc.getXmlFragment(CONTENT_FIELD).toString() : ''
 }
+
+test('someone comes back with a new identity, and takes their old place', async (t) => {
+  const { drives } = await network(t, ['Maya', 'Sam', 'Sam again', 'Eve'])
+  const { Maya: maya, Sam: sam, 'Sam again': again, Eve: eve } = drives
+  const plan = await maya.create('docs', 'Plan')
+  const notes = await maya.create('docs', 'Notes')
+  const his = await sam.create('docs', 'His own')
+  for (const id of [plan, notes]) write(maya, id, 'first')
+  await sam.join(maya.invite(plan, 'editor'))
+  await sam.join(maya.invite(notes, 'commenter'))
+  await maya.join(sam.invite(his, 'editor'))
+  await until(() => read(sam, plan).includes('first') && read(sam, notes).includes('first') && maya.describe(his)?.members?.length === 2, 40000, 'Sam to have both')
+  const [was, now] = [sam.identity.userId, again.identity.userId]
+  assert.throws(() => maya.swapPerson(was, now), /in one of your files first/)
+
+  // He asks to come in with a link to one of them. The rest come with the swap.
+  await again.join(maya.invite(plan, 'viewer', { ask: true }))
+  await until(() => maya.describe(plan).requests?.length === 1, 40000, 'the new one to ask')
+  const r = maya.swapPerson(was, now, 'Sam')
+  assert.deepEqual([r.done.sort(), r.left, r.links.length], [['Notes', 'Plan'], ['His own'], 1])
+  assert.equal(maya.checked()[now].name, 'Sam')
+  await until(() => read(again, plan).includes('first'), 40000, 'the new one to be in where he asked')
+  assert.equal(again.describe(plan).role, 'editor', 'the role he had, not the link’s')
+  await eve.join(r.links[0])
+  await again.joinAll(`Here you are:\n${r.links.join('\n')}`)
+  await until(() => read(again, notes).includes('first'), 40000, 'the new one to have the other')
+  assert.equal(again.describe(notes).role, 'commenter')
+  write(maya, plan, 'second')
+  await until(() => read(again, plan).includes('second'), 40000, 'changes to reach the new one')
+  await sleep(1500)
+  assert.ok(!read(sam, plan).includes('second'), 'and not the old one')
+  assert.equal(read(eve, notes), '', 'the link lets nobody else in')
+  for (const id of [plan, notes]) assert.deepEqual(maya.describe(id).members.map((m) => m.userId).sort(), [maya.identity.userId, now].sort())
+})
+
+test('levels of safety set the limits and nothing else', () => {
+  const p = new Policy(tmp())
+  assert.equal(levelOf(p.all()), 'balanced')
+  for (const id of Object.keys(POLICY_LEVELS)) { p.set({ trashDays: 7, ...POLICY_LEVELS[id].values }); assert.equal(levelOf(p.all()), id); assert.equal(p.get('trashDays'), 7) }
+  p.set({ autoBytes: 12345 })
+  assert.equal(levelOf(p.all()), null)
+})
 
 async function network (t, names, opts = {}) {
   const testnet = await createTestnet(3)

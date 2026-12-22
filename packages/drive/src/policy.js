@@ -1,6 +1,6 @@
 // This computer's safety limits: how much the people you share with can
 // make it download and store, and who it ignores. Everything here is a
-// setting (Settings → Limits and safety), kept in policy.json, because
+// setting (Settings → What others can send), kept in policy.json, because
 // each computer protects itself: no server decides for it.
 //
 // The daily budgets are counted in ledger.json and start again each day.
@@ -44,6 +44,17 @@ export const POLICY_FIELDS = {
 export const POLICY_GROUPS = { files: 'Files others share', folders: 'Shared folders', docs: 'Shared documents', forms: 'Forms', drive: 'Your Drive', app: 'Updates' }
 
 export const DEFAULT_POLICY = Object.fromEntries(Object.entries(POLICY_FIELDS).map(([k, f]) => [k, f.default]))
+
+// Ready-made choices for how much others can make this computer take on.
+// Each sets the same limits; every other setting is left alone.
+export const POLICY_LEVELS = {
+  relaxed: { name: 'Relaxed', says: 'For people you work with every day. Their files arrive by themselves, big ones too.', values: { autoBytes: 500 * MB, maxFileBytes: 2 * GB, personDailyBytes: 10 * GB, dailyBytes: 20 * GB, folderFilesPerDay: 500, docGuardBytes: 500 * MB, othersDocsBytes: 50 * GB, answersPerPerson: 100 } },
+  balanced: { name: 'Balanced', says: 'Small files arrive by themselves. Big ones, and a lot at once, wait for your yes.', values: Object.fromEntries(['autoBytes', 'maxFileBytes', 'personDailyBytes', 'dailyBytes', 'folderFilesPerDay', 'docGuardBytes', 'othersDocsBytes', 'answersPerPerson'].map((k) => [k, POLICY_FIELDS[k].default])) },
+  careful: { name: 'Careful', says: 'For people you don’t know well. No uploaded file downloads until you ask for it.', values: { autoBytes: 0, maxFileBytes: 50 * MB, personDailyBytes: 50 * MB, dailyBytes: 200 * MB, folderFilesPerDay: 5, docGuardBytes: 25 * MB, othersDocsBytes: 1 * GB, answersPerPerson: 5 } }
+}
+
+// Which of them these values are, or null for a mix of your own.
+export const levelOf = (values) => Object.keys(POLICY_LEVELS).find((id) => Object.entries(POLICY_LEVELS[id].values).every(([k, v]) => values[k] === v)) || null
 
 // A policy with every value present and within its range.
 export function normalizePolicy (p = {}) {

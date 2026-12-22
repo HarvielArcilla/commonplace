@@ -48,6 +48,8 @@ contextBridge.exposeInMainWorld('commonplace', {
   accessLog: (docId) => ipcRenderer.invoke('access:log', docId),
   saveAccessLog: (docId, csv) => ipcRenderer.invoke('access:log-save', docId, csv),
   setTakeAllowed: (docId, allow) => ipcRenderer.invoke('access:take', docId, allow),
+  swapPlaces: (oldId, newId) => ipcRenderer.invoke('person:swap-places', oldId, newId),
+  swapPerson: (oldId, newId, name) => ipcRenderer.invoke('person:swap', oldId, newId, name),
   checkNumber: (userId) => ipcRenderer.invoke('person:number', userId),
   checkedPeople: () => ipcRenderer.invoke('person:checked'),
   setChecked: (userId, name) => ipcRenderer.invoke('person:check', userId, name),

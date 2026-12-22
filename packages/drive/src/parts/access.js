@@ -233,6 +233,70 @@ export class Access {
     return out.reverse()
   }
 
+  // ---- a new identity for someone ------------------------------------------------
+
+  // Someone lost their identity and came back with a new one. Everywhere I
+  // decide who has access and the old one has it, the new one takes its
+  // place: [{ docId, title, role, until, has (the new one is in there), blocked (why I can't) }].
+  swapPlaces (oldId, newId) {
+    const seen = new Set()
+    const out = []
+    for (const f of this.files.values()) {
+      if (['share', 'chat', 'notes'].includes(f.type) || this.shared.isFolder(f.space)) continue // (a folder speaks for what's in it)
+      const id = f.space && f.space !== this.indexId ? this.shared.accessId(f.docId) : f.docId
+      const members = this.engine.getDoc(id)?.members
+      const was = members?.exists && members.member(oldId)
+      if (!was || seen.has(id)) continue
+      seen.add(id)
+      const mine = members.owner === this.identity.userId
+      out.push({
+        docId: f.docId,
+        title: this.describe(f.docId)?.title || f.title || 'Untitled',
+        folder: f.type === 'folder',
+        role: was.role,
+        until: was.until || null,
+        after: was.after || 'keep',
+        has: Boolean(members.member(newId)),
+        asking: Boolean(this.engine.getDoc(id)?.requests.get(newId)), // holds a link already
+        blocked: !members.mayManage(this.identity.userId) ? 'not-mine' : was.role === 'owner' ? 'owner' : was.role === 'manager' && !mine ? 'manager' : null
+      })
+    }
+    return out
+  }
+
+  // Makes the swap. The new identity is let in with what the old one had,
+  // and the old one is taken out, which moves everyone to a new key. Where
+  // the new one hasn't been before, it needs a link to find the file: they
+  // come back as { links }, good only for someone already let in (anyone
+  // else who opens one has to be approved).
+  swapPerson (oldId, newId, name = '') {
+    if (oldId === newId || [oldId, newId].includes(this.identity.userId)) throw new Error('Choose two different people, other than you.')
+    const places = this.swapPlaces(oldId, newId)
+    const enc = this._encOf(newId)
+    if (!enc) throw new Error('Their new identity has to be in one of your files first. Send them a link, and try again once they’ve opened it.')
+    const done = []
+    const links = []
+    for (const p of places) {
+      if (p.blocked) continue
+      const id = this._peopleOf(p.docId)
+      if (p.has) { if (this.engine.membership(id).member(newId).role !== p.role) this.engine.setRole(id, newId, p.role) } else this.engine.addMember(id, { userId: newId, role: p.role, enc })
+      if (p.until) this.engine.setMemberAccess(id, newId, { until: p.until, after: p.after })
+      this.engine.removeMember(id, oldId, { after: 'keep' })
+      if (!p.has && !p.asking) links.push(this.invite(p.docId, p.role === 'manager' ? 'editor' : p.role, { ask: true, expiresIn: 30 * 864e5, note: name && `${name}, new identity` }))
+      done.push(p.title)
+    }
+    if (this.checked()[oldId]) this.setChecked(oldId, null)
+    if (name) this.setChecked(newId, name)
+    this._changed()
+    return { done, links: links.filter(Boolean), left: places.filter((p) => p.blocked).map((p) => p.title) }
+  }
+
+  // Someone's encryption key, from anywhere they've been let in or are asking to be.
+  _encOf (userId) {
+    for (const f of this.files.values()) { const doc = this.engine.getDoc(f.docId); const enc = doc?.members.member(userId)?.enc || doc?.requests.get(userId)?.enc; if (enc) return enc }
+    return null
+  }
+
   // ---- is it really them ---------------------------------------------------------
 
   // Names are chosen freely; the user ID is what can't be copied. Two people

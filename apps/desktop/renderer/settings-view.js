@@ -1,7 +1,7 @@
 // Storage, the people whose files take space here, blocking, and this
-// computer's limits (Settings → Limits and safety). The limits screen is
-// drawn from the policy's own list of fields, so a new limit added in
-// drive/policy.js shows up here by itself.
+// computer's limits. Those are drawn from the policy's own list of fields
+// into the page that shows their group, so a new limit added in
+// drive/policy.js shows up by itself.
 
 import { $, el, toast, confirmAction, cleanError } from './ui.js'
 import { cp, state, formatBytes } from './state.js'
@@ -120,14 +120,37 @@ $('#network-forget').addEventListener('click', async () => {
 export async function renderLimits () {
   const p = await cp.getPolicy()
   state.trashDays = p.values.trashDays
-  const form = $('#limits-form')
-  const groups = Object.entries(p.groups).map(([group, title]) => {
-    const fields = Object.entries(p.fields).filter(([, f]) => f.group === group)
-    return el('fieldset', { class: 'limits-group', id: `limits-${group}` },
-      el('legend', {}, title),
-      ...fields.map(([key, f]) => fieldRow(key, f, p.values[key], p.defaults[key])))
-  })
-  form.replaceChildren(...groups)
+  for (const box of document.querySelectorAll('[data-limits]')) {
+    const groups = box.dataset.limits.split(' ')
+    box.replaceChildren(...groups.map((group) => el('fieldset', { class: 'limits-group' },
+      groups.length > 1 ? el('legend', {}, p.groups[group]) : null,
+      ...Object.entries(p.fields).filter(([, f]) => f.group === group).map(([key, f]) => fieldRow(key, f, p.values[key], p.defaults[key])))))
+  }
+  renderLevels(p)
+}
+
+// Ready-made sets of limits. One's marked while the limits are still its.
+function renderLevels (p) {
+  const box = $('#safety-levels')
+  const had = box.contains(document.activeElement)
+  const ids = Object.keys(p.levels)
+  const choose = async (id) => {
+    if (!p.level && !await confirmAction({ title: `Change to ${p.levels[id].name}?`, body: 'It replaces the limits you set yourself. Everything else stays as it is.', confirm: 'Change', danger: false })) return
+    await cp.setPolicy(p.levels[id].values)
+    await renderLimits()
+    $('#safety-levels [aria-checked="true"]')?.focus()
+  }
+  box.replaceChildren(...ids.map((id, i) => el('button', { type: 'button', class: 'safety-level', role: 'radio', 'aria-checked': String(p.level === id), tabindex: p.level === id || (!p.level && !i) ? '0' : '-1', onclick: () => choose(id) },
+    el('strong', {}, p.levels[id].name), el('span', {}, p.levels[id].says))),
+  p.level ? '' : el('p', { class: 'fineprint-plain' }, 'You’ve set limits of your own, below.'))
+  box.onkeydown = (e) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
+    if (!step) return
+    e.preventDefault()
+    const all = [...box.querySelectorAll('.safety-level')]
+    all[(all.indexOf(document.activeElement) + step + all.length) % all.length].focus()
+  }
+  if (had && !box.contains(document.activeElement)) box.querySelector('[tabindex="0"]').focus()
 }
 
 function fieldRow (key, f, value, fallback) {

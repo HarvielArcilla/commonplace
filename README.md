@@ -85,7 +85,7 @@ Work on the same file at the same time, see each other's cursors, leave comments
 
 ### Your disk comes first
 
-Everything you share lives on the computers of the people you share it with, so each computer protects itself. Every limit below is a setting (your profile → **Limits and safety**), and these are the defaults:
+Everything you share lives on the computers of the people you share it with, so each computer protects itself. Every limit below is a setting (Settings → **What others can send**). Pick **Relaxed**, **Balanced** or **Careful**, or set each one yourself. Balanced is where you start:
 
 - Files others share download by themselves only when they're small (10 MB or less). Bigger ones wait until you click **Download**, and anything over your largest-file limit (100 MB) says so first.
 - Kinds of file that can run code (programs, scripts, installers, web pages, documents with macros) always wait for a yes, and are only ever saved, never opened from commonplace.
@@ -131,6 +131,10 @@ For the last two, you choose what happens to their copy when access ends (or, fo
 
 **For someone without commonplace.** Export → *Page to read in any browser* makes one web page of a document, spreadsheet, presentation, design, code file, picture or PDF. It opens on a computer or a phone, asks nothing of the internet, and can have a password, which encrypts it whole.
 
+**Sharing** starts from what you want: *Work together*, *Get comments*, *View only* or *Someone outside*. Each says in a sentence what the link does. **More options** has the rest (an end date, a password, one person only, approving each person), and you can keep a set of choices under a name of your own to use again.
+
+**Settings** opens on an overview of how things stand, and has a search box for finding any setting by name.
+
 **Settings → Security** shows everyone who has anything of yours, and removes someone from all of it at once. A **passphrase** locks commonplace on this computer: without it, what commonplace keeps can't be read, even with the disk in hand. (Folders you keep as real files are ordinary files, so it can't cover those.) There's no reset, so make a backup first.
 
 **Shared folders.** Make one with New → Shared folder, or share one of your folders (with its subfolders). Everyone in it gets everything inside: what you put there and what the others do. Folder editors can edit the files, commenters can comment on them, viewers can view them and answer forms. Moving a file in shares it; moving it out, or removing someone from the folder, takes away what they had only through it. Each file's owner does the granting from their own computer whenever it runs, so nobody needs to be online at the same time.
@@ -140,6 +144,8 @@ For the last two, you choose what happens to their copy when access ends (or, fo
 Use the same Drive on several computers: **Link another computer** in your profile keeps them in sync. Or move your Drive to a new computer.
 
 **If a computer is lost or stolen.** Make a backup (Settings → Recovery) and let its recovery key protect your account: the key that is you gets locked away, and each computer gets a key of its own. Removing the lost computer (Settings → Your computers) then cuts it off for real: nobody accepts what it signs any more, and your files move to new keys it never gets.
+
+**If someone loses who they were.** With no backup and no other computer, they start again as someone new, and their old self is left behind in everything you share. Send them a link to one file. When someone with the same name as a person who's already there turns up, Share asks whether it's them. Compare the numbers with them, on a call or in person, and the new identity takes the old one's place, with the same role, in every file and folder you decide on. The old one is taken out. Files that person owned are the exception: nobody else can change who has those.
 
 **Recovery.** Make a backup in your profile and you get a recovery key. If you lose your computer, a new one plus the backup file and the key becomes you again, with your files. The backup stays up to date once a day.
 
@@ -172,7 +178,7 @@ Every version is on the [releases page](https://github.com/HarvielArcilla/common
 - **Windows:** run the installer; if SmartScreen appears, choose **More info**, then **Run anyway**.
 - **Linux:** make the AppImage executable (`chmod +x`) and run it.
 
-When your computer asks whether commonplace may use the network, allow it (on Windows, for private networks too, for same-network sync), or other people's computers can't reach yours. After that, commonplace keeps itself up to date: a new version downloads in the background, is checked against the project's signature (see [Signed releases](#signed-releases)), and goes in when you quit, or straight away with **Restart now**. Turn that off under Settings → Limits and safety ("Install new versions by themselves"). On a Mac this needs commonplace in a folder you can write to, like Applications, not run from the disk image; where it can't replace itself, it opens the new installer for you instead.
+When your computer asks whether commonplace may use the network, allow it (on Windows, for private networks too, for same-network sync), or other people's computers can't reach yours. After that, commonplace keeps itself up to date: a new version downloads in the background, is checked against the project's signature (see [Signed releases](#signed-releases)), and goes in when you quit, or straight away with **Restart now**. Turn that off under Settings → Updates ("Install new versions by themselves"). On a Mac this needs commonplace in a folder you can write to, like Applications, not run from the disk image; where it can't replace itself, it opens the new installer for you instead.
 
 **Or install from source**, to always have the newest work on `main`. One command installs everything it needs (Git and Node.js too, if they're missing) into `commonplace` in your home folder, adds a launcher, and from then on **Update and restart** in the app updates it in place.
 
@@ -190,7 +196,7 @@ powershell -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.c
 
 The scripts are short and commented: read [install.sh](scripts/install.sh) or [install.ps1](scripts/install.ps1) before running them if you like. Settings: `COMMONPLACE_DIR` (install location), `COMMONPLACE_NO_SHORTCUT=1`.
 
-Either way, the update check only asks GitHub's public API about this project's releases or commits, and sends nothing about you or your files. Turn it off in Settings → Limits and safety. Closing the window quits commonplace, and files stop syncing until you open it again.
+Either way, the update check only asks GitHub's public API about this project's releases or commits, and sends nothing about you or your files. Turn it off in Settings → Updates. Closing the window quits commonplace, and files stop syncing until you open it again.
 
 ### By hand
 

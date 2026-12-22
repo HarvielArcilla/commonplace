@@ -103,35 +103,53 @@
     <form method="dialog" id="profile-form" novalidate>
       <nav class="settings-nav" id="settings-nav" aria-label="Settings">
         <p class="settings-title">Settings</p>
-        <button type="button" data-page="profile">Name and color</button>
-        <button type="button" data-page="computers">Your computers</button>
-        <button type="button" data-page="security">Security</button>
-        <button type="button" data-page="recovery">Recovery</button>
-        <button type="button" data-page="relays">Always-on relay</button>
-        <button type="button" data-page="servers">Servers and team drives</button>
-        <button type="button" data-page="network">Network</button>
-        <button type="button" data-page="writing">Appearance and writing</button>
-        <button type="button" data-page="storage">Storage and people</button>
-        <button type="button" data-page="limits">Limits and safety</button>
-        <button type="button" class="settings-sub-link" data-page="limits" data-anchor="files">Files others share</button>
-        <button type="button" class="settings-sub-link" data-page="limits" data-anchor="folders">Shared folders</button>
-        <button type="button" class="settings-sub-link" data-page="limits" data-anchor="docs">Shared documents</button>
-        <button type="button" class="settings-sub-link" data-page="limits" data-anchor="forms">Forms</button>
-        <button type="button" class="settings-sub-link" data-page="limits" data-anchor="drive">Your Drive</button>
-        <button type="button" class="settings-sub-link" data-page="limits" data-anchor="app">Updates</button>
+        <input type="search" id="settings-find" class="settings-find" placeholder="Find a setting" aria-label="Find a setting" autocomplete="off" spellcheck="false">
+        <div id="settings-found" class="settings-found" hidden></div>
+        <div id="settings-pages">
+          <button type="button" data-page="overview">Overview</button>
+          <p class="settings-group">You</p>
+          <button type="button" data-page="profile">Name and color</button>
+          <button type="button" data-page="computers">Your computers</button>
+          <button type="button" data-page="recovery">Recovery</button>
+          <p class="settings-group">Sharing and safety</p>
+          <button type="button" data-page="sharing">Sharing</button>
+          <button type="button" data-page="security">Security</button>
+          <button type="button" data-page="limits">What others can send</button>
+          <p class="settings-group">This computer</p>
+          <button type="button" data-page="writing">Appearance and writing</button>
+          <button type="button" data-page="storage">Storage and people</button>
+          <button type="button" data-page="updates">Updates</button>
+          <p class="settings-group">Connection</p>
+          <button type="button" data-page="relays">Always-on relay</button>
+          <button type="button" data-page="servers">Servers and team drives</button>
+          <button type="button" data-page="network">Network</button>
+        </div>
         <button type="button" class="settings-shortcuts" id="open-shortcuts">Keyboard shortcuts</button>
       </nav>
       <div class="settings-body">
-      <section class="settings-page" data-page="profile">
+      <section class="settings-page" data-page="overview" hidden>
+        <h2>Overview</h2>
+        <p class="fineprint-plain">How things stand. Choose a line to change it.</p>
+        <div id="overview-list" class="overview"></div>
+      </section>
+      <section class="settings-page" data-page="profile" data-words="name color colour cursor id identity">
         <h2 id="profile-heading">What should collaborators call you?</h2>
         <p>Your name and color appear next to your cursor. You can change them any time.</p>
-        <p class="first-run-restore" id="first-run-restore">Used commonplace before? <button type="button" class="link-button" id="move-first">Bring your Drive from your other computer</button> or <button type="button" class="link-button" id="restore-first">restore from a backup</button>.</p>
         <label class="field">Name<input id="profile-name" maxlength="40" required autocomplete="name" autofocus></label>
         <fieldset class="colors" id="profile-colors"><legend>Cursor color</legend></fieldset>
         <p class="fineprint" id="profile-id"></p>
+        <div class="first-run-restore" id="first-run-restore">
+          <h3>Used commonplace before?</h3>
+          <p class="fineprint-plain">Come back as yourself instead of starting again, so you keep your files and your place in what others share with you.</p>
+          <div class="computer-actions">
+            <button type="button" class="btn" id="move-first">I have my other computer</button>
+            <button type="button" class="btn" id="restore-first">I have a backup</button>
+          </div>
+        </div>
       </section>
-      <section id="profile-computers" class="settings-page" data-page="computers" hidden>
+      <section id="profile-computers" class="settings-page" data-page="computers" data-words="link move another laptop device lost stolen" hidden>
         <h2>Your computers</h2>
+        <p class="fineprint-plain">Every computer here is you, with the same files on each.</p>
         <div id="protection"></div>
         <ul class="people" id="profile-devices" aria-label="Your computers"></ul>
         <div class="computer-actions">
@@ -139,18 +157,18 @@
           <button type="button" class="btn btn-quiet" id="move-out">Move to another computer…</button>
         </div>
       </section>
-      <section id="profile-security" class="settings-page" data-page="security" hidden>
+      <section id="profile-security" class="settings-page" data-page="security" data-words="passphrase password lock encryption access people remove identity" hidden>
         <h2>Security</h2>
         <h4 class="settings-sub">Passphrase</h4>
         <div id="security-lock"></div>
         <h4 class="settings-sub">Who has access to your files</h4>
         <ul class="people" id="security-people" aria-label="Who has access to your files"></ul>
       </section>
-      <section id="profile-recovery" class="settings-page" data-page="recovery" hidden>
+      <section id="profile-recovery" class="settings-page" data-page="recovery" data-words="backup restore recovery key lost" hidden>
         <h2>Recovery</h2>
         <div id="profile-recovery-body"></div>
       </section>
-      <section id="profile-relays" class="settings-page" data-page="relays" hidden>
+      <section id="profile-relays" class="settings-page" data-page="relays" data-words="offline sync always on" hidden>
         <h2>Always-on relay</h2>
         <p class="fineprint-plain">A computer you leave on keeps encrypted copies it can’t read, of documents and uploaded files alike, so your files and your computers sync even when nothing else is online. New files you make use it.</p>
         <h4 class="settings-sub">This computer</h4>
@@ -165,7 +183,7 @@
         </div>
         <label class="check"><input type="checkbox" id="profile-relay-all"> Also use it for every file I own now</label>
       </section>
-      <section id="profile-servers" class="settings-page" data-page="servers" hidden>
+      <section id="profile-servers" class="settings-page" data-page="servers" data-words="team company admin" hidden>
         <h2>Servers and team drives</h2>
         <p class="fineprint-plain">A server is commonplace with no window, left running on a computer that stays on. It hosts team drives: files in one stay owned by whoever added them, and the server keeps them and gives everyone in the drive access, so nobody has to be online at the same time. Unlike a relay, a server can read what it hosts.</p>
         <div id="servers-list" class="servers"></div>
@@ -173,7 +191,7 @@
         <h4 class="settings-sub">Connect a server</h4>
         <p class="fineprint-plain">Run <code>commonplace-server</code> on the computer that will host your drives. The first time, it prints a link: open it here with <b>Join with invite</b> to become the server’s first admin. The link works once.</p>
       </section>
-      <section id="profile-network" class="settings-page" data-page="network" hidden>
+      <section id="profile-network" class="settings-page" data-page="network" data-words="bootstrap stun calls firewall" hidden>
         <h2>Network</h2>
         <p class="fineprint-plain" id="network-summary"></p>
         <h4 class="settings-sub">Bootstrap addresses</h4>
@@ -190,7 +208,7 @@
         <textarea id="network-stun" class="network-bootstrap" rows="2" spellcheck="false" placeholder="stun:stun.example.org:3478" aria-label="STUN servers"></textarea>
         <div class="computer-actions"><button type="button" class="btn" id="network-stun-save">Save</button></div>
       </section>
-      <section id="profile-writing" class="settings-page" data-page="writing" hidden>
+      <section id="profile-writing" class="settings-page" data-page="writing" data-words="theme dark light spelling dictionary" hidden>
         <h2>Appearance and writing</h2>
         <fieldset class="theme-choice" id="setting-theme">
           <legend>Theme</legend>
@@ -202,21 +220,40 @@
         <label class="check"><input type="checkbox" id="setting-spellcheck"> Check spelling as you type</label>
         <p class="fineprint-plain">Right-click a word underlined in red for suggestions. On Windows and Linux the dictionary for your language is downloaded once; nothing you write is sent anywhere.</p>
       </section>
-      <section id="profile-storage" class="settings-page" data-page="storage" hidden>
+      <section id="profile-storage" class="settings-page" data-page="storage" data-words="disk space trash blocked people" hidden>
         <h2>Storage and people</h2>
         <p class="fineprint-plain" id="storage-summary"></p>
         <ul class="people" id="storage-list" aria-label="What takes the most space"></ul>
+        <h4 class="settings-sub">Trash</h4>
+        <div class="limits" data-limits="drive"></div>
         <h4 class="settings-sub" id="storage-people-title" hidden>Whose files take the most space</h4>
         <ul class="people" id="storage-people" aria-label="People whose files take the most space"></ul>
         <h4 class="settings-sub" id="storage-blocked-title" hidden>Blocked</h4>
         <p class="fineprint-plain" id="storage-blocked-note" hidden>This computer ignores them: their files pause, their uploads never download, and nothing is exchanged with them.</p>
         <ul class="people" id="storage-blocked" aria-label="People you’ve blocked"></ul>
       </section>
-      <section id="profile-limits" class="settings-page" data-page="limits" hidden>
-        <h2>Limits and safety</h2>
-        <p class="fineprint-plain">How much the people you share with can make this computer download and keep. Each computer sets its own limits.</p>
-        <div id="limits-form" class="limits"></div>
-        <button type="button" class="btn btn-quiet" id="limits-reset">Restore the defaults</button>
+      <section class="settings-page" data-page="sharing" data-words="link invite template ways view only expire" hidden>
+        <h2>Sharing</h2>
+        <p class="fineprint-plain">The choices offered when you share something. Each stands for a set of options, so you don’t have to think about them every time.</p>
+        <h4 class="settings-sub">Ready made</h4>
+        <ul class="people" id="sharing-ready" aria-label="Ready-made ways to share"></ul>
+        <h4 class="settings-sub">Your own</h4>
+        <ul class="people" id="sharing-own" aria-label="Your own ways to share"></ul>
+      </section>
+      <section class="settings-page" data-page="updates" data-words="version upgrade install" hidden>
+        <h2>Updates</h2>
+        <p class="fineprint-plain">New versions come from the project’s page on GitHub, and go in only if they’re signed by the project.</p>
+        <div class="limits" data-limits="app"></div>
+      </section>
+      <section id="profile-limits" class="settings-page" data-page="limits" data-words="limits safety download relaxed balanced careful flood" hidden>
+        <h2>What others can send</h2>
+        <p class="fineprint-plain">How much the people you share with can put on this computer without asking. Each of your computers has its own.</p>
+        <div id="safety-levels" class="safety-levels" role="radiogroup" aria-label="How careful to be"></div>
+        <details class="settings-fine" id="limits-fine">
+          <summary>Set each limit yourself</summary>
+          <div class="limits" data-limits="files folders docs forms"></div>
+          <button type="button" class="btn btn-quiet" id="limits-reset">Restore the defaults</button>
+        </details>
       </section>
       <p class="error" id="profile-error" role="alert"></p>
       </div>

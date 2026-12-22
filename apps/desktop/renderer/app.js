@@ -8,6 +8,7 @@ import { renderServers } from './teams-view.js'
 import { loadLayout } from './drive-nav.js'
 import { initDocView, openDocument, renderDocMargin, closeDocument } from './doc-view.js'
 import { renderStorage, renderLimits, renderNetwork, renderLocalRelay } from './settings-view.js'
+import { renderOverview, renderSharing, clearFind } from './settings-home.js'
 import { moveOutDialog, moveInDialog, relayStatus } from './share.js'
 import { renderRecovery, restoreDialog } from './recovery-view.js'
 import { openActivity, showActivityCount } from './activity-view.js'
@@ -132,46 +133,43 @@ function openProfileDialog (page = null) {
   $('#profile-id').textContent = firstRun ? '' : `Your ID: ${state.me.userId}`
   d.classList.toggle('first-run', firstRun)
   $('#settings-nav').hidden = firstRun
+  clearFind()
   $('#profile-heading').textContent = firstRun ? 'What should collaborators call you?' : 'Name and color'
   $('#first-run-restore').hidden = !firstRun
   $('#profile-save').textContent = firstRun ? 'Start' : 'Done'
   let saved = null
   try { saved = localStorage.getItem(PAGE_KEY) } catch {}
-  showSettingsPage(firstRun ? 'profile' : page || saved || 'profile')
+  showSettingsPage(firstRun ? 'profile' : page || saved || 'overview')
   cp.getSettings().then((x) => {
     $('#setting-spellcheck').checked = x.spellcheck
     for (const r of document.querySelectorAll('#setting-theme input')) r.checked = r.value === x.theme
     setTheme(x.theme)
   }).catch(() => {})
-  if (!firstRun) { renderSecurity(); renderComputers(); renderMyRelays(); renderRecovery(); renderStorage(); renderLimits(); renderNetwork(); renderLocalRelay() }
+  if (!firstRun) for (const draw of Object.values(PAGE_RENDER)) draw() // (all of them, so any setting can be found)
   if (!d.open) d.showModal()
 }
 
 function showSettingsPage (key) {
   const pages = [...document.querySelectorAll('#profile-dialog .settings-page')]
-  if (!pages.some((p) => p.dataset.page === key)) key = 'profile'
+  if (!pages.some((p) => p.dataset.page === key)) key = 'overview'
   for (const p of pages) p.hidden = p.dataset.page !== key
-  for (const b of document.querySelectorAll('#settings-nav button:not([data-anchor])')) b.setAttribute('aria-current', String(b.dataset.page === key))
+  for (const b of document.querySelectorAll('#settings-nav button[data-page]')) b.setAttribute('aria-current', String(b.dataset.page === key))
   $('#profile-dialog .settings-body').scrollTop = 0
   try { localStorage.setItem(PAGE_KEY, key) } catch {}
 }
 
-// Anything can open a settings page: dispatch 'commonplace:settings' { page }.
-window.addEventListener('commonplace:settings', (e) => openProfileDialog(e.detail?.page || null))
-
-const PAGE_RENDER = { security: renderSecurity, computers: renderComputers, recovery: renderRecovery, relays: () => { renderMyRelays(); renderLocalRelay() }, servers: renderServers, network: renderNetwork, storage: renderStorage, limits: renderLimits }
+const PAGE_RENDER = { overview: renderOverview, sharing: renderSharing, updates: renderLimits, security: renderSecurity, computers: renderComputers, recovery: renderRecovery, relays: () => { renderMyRelays(); renderLocalRelay() }, servers: renderServers, network: renderNetwork, storage: renderStorage, limits: renderLimits }
 $('#open-shortcuts').addEventListener('click', () => showShortcuts())
 $('#settings-nav').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-page]')
   if (!b) return
   showSettingsPage(b.dataset.page)
   PAGE_RENDER[b.dataset.page]?.() // each page shows what's true now
-  if (b.dataset.anchor) document.getElementById(`limits-${b.dataset.anchor}`)?.scrollIntoView({ block: 'start' })
 })
 
 window.addEventListener('commonplace:relays', () => renderMyRelays())
 // From anywhere: open a settings page, or a folder (a team drive) in the Drive.
-window.addEventListener('commonplace:settings', (e) => { openProfileDialog(e.detail?.page); PAGE_RENDER[e.detail?.page]?.() })
+window.addEventListener('commonplace:settings', (e) => openProfileDialog(e.detail?.page || null))
 window.addEventListener('commonplace:goto', async (e) => {
   if ($('#profile-dialog').open) $('#profile-dialog').close()
   state.folders = await cp.listFolders()

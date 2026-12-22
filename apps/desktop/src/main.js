@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url'
 import * as Y from 'yjs'
 import * as awarenessProtocol from 'y-protocols/awareness'
 import DHT from 'hyperdht'
-import { Drive, sendDrive, receiveDrive, newMoveCode, Backups, readBackupFile, restoreBackup, normalizeRecoveryKey, fileKind, safeFileName, storageKeyFile, NO_TAKING, POLICY_FIELDS, POLICY_GROUPS, NetworkSettings } from '@commonplace/drive'
+import { Drive, sendDrive, receiveDrive, newMoveCode, Backups, readBackupFile, restoreBackup, normalizeRecoveryKey, fileKind, safeFileName, storageKeyFile, NO_TAKING, POLICY_FIELDS, POLICY_GROUPS, POLICY_LEVELS, NetworkSettings } from '@commonplace/drive'
 import { docsApps } from '@commonplace/docs'
 import { sheetsApp } from '@commonplace/sheets'
 import { exportXlsx, openXlsx } from '@commonplace/sheets/xlsx'
@@ -732,7 +732,7 @@ function registerIpc () {
   handle('profile:set', (_e, patch) => { drive.setProfile(patch); return drive.me() })
   handle('drive:list', () => drive.list())
   handle('drive:create', (_e, type, title, folderId) => drive.create(type, title, { folderId }))
-  handle('drive:join', (_e, invite, folderId, password) => drive.join(invite, { folderId, password }))
+  handle('drive:join', (_e, invite, folderId, password) => drive.joinAll(invite, { folderId, password }))
   handle('drive:remove', (_e, docId) => { openDocs.delete(docId); return drive.remove(docId) })
   handle('drive:trash', (_e, docId) => drive.trash(docId))
   handle('drive:untrash', (_e, docId) => drive.untrash(docId))
@@ -751,6 +751,12 @@ function registerIpc () {
   handle('access:log', (_e, docId) => drive.accessLog(docId))
   handle('access:log-save', (_e, docId, csv) => saveAs(`${drive.describe(docId)?.title || 'File'} access`, 'csv', '\uFEFF' + String(csv), 'CSV'))
   handle('access:take', (_e, docId, allow) => drive.setTakeAllowed(docId, Boolean(allow)))
+  handle('person:swap-places', (_e, oldId, newId) => drive.swapPlaces(String(oldId), String(newId)))
+  handle('person:swap', (_e, oldId, newId, name) => {
+    const r = drive.swapPerson(String(oldId), String(newId), String(name || '').slice(0, 80))
+    if (r.links.length) clipboard.writeText(r.links.join('\n'))
+    return { done: r.done, left: r.left, links: r.links.length }
+  })
   handle('person:number', (_e, userId) => drive.checkNumber(userId))
   handle('person:checked', () => drive.checked())
   handle('person:check', (_e, userId, name) => drive.setChecked(userId, name))
@@ -1463,7 +1469,7 @@ function registerIpc () {
   handle('storage:settings', (_e, patch) => drive.setStorageSettings(patch || {}))
   handle('drive:keepSyncing', (_e, docId) => drive.keepSyncing(docId))
   handle('drive:keepSyncingFolder', (_e, folderId) => drive.keepSyncingFolder(folderId))
-  handle('policy:get', () => ({ ...drive.policySettings(), fields: POLICY_FIELDS, groups: POLICY_GROUPS }))
+  handle('policy:get', () => ({ ...drive.policySettings(), fields: POLICY_FIELDS, groups: POLICY_GROUPS, levels: POLICY_LEVELS }))
   handle('policy:set', (_e, patch) => drive.setPolicy(patch))
   handle('policy:reset', () => drive.resetPolicy())
   handle('people:block', (_e, userId, name) => drive.block(userId, name))

@@ -1,6 +1,8 @@
 // Protecting this computer: pausing files that grow past this computer's
 // limits, the policy settings themselves, and blocking people.
 
+import { levelOf } from '../policy.js'
+
 export class Limits {
   // A file stops syncing (until I say to keep going) when changes from
   // others would hurt this computer:
@@ -64,7 +66,7 @@ export class Limits {
     for (const entry of [...this.files.values()]) if (entry.held && entry.heldReason === 'many' && entry.space === folderId) this.keepSyncing(entry.docId)
   }
 
-  policySettings () { return { values: this.policy.all(), defaults: this.policy.defaults, blocked: this.policy.blocked } }
+  policySettings () { return { values: this.policy.all(), defaults: this.policy.defaults, level: levelOf(this.policy.all()), blocked: this.policy.blocked } }
 
   setPolicy (patch) {
     this.policy.set(patch || {})
