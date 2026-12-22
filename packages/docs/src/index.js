@@ -10,6 +10,7 @@
 import { frontMatter, readProps } from './wiki.js'
 import { toMarkdown } from './markdown-out.js'
 import { applyMarkdown } from './markdown-in.js'
+import { mendMarkdown } from './markdown-mend.js'
 import * as Y from 'yjs'
 import { DEFAULT_PAGE } from './page.js'
 import { reviewCounts } from './comments.js'
@@ -101,7 +102,9 @@ const DISK = {
   ext: 'md',
   editable: true,
   read: (ydoc) => frontMatter(readProps(ydoc)) + toMarkdown(ydoc.getXmlFragment(CONTENT_FIELD)),
-  write: (ydoc, text, { resolvePage } = {}) => applyMarkdown(ydoc, text, { field: CONTENT_FIELD, resolvePage })
+  write: (ydoc, text, { resolvePage } = {}) => applyMarkdown(ydoc, text, { field: CONTENT_FIELD, resolvePage }),
+  // A file of someone's own, saved back in its own style.
+  mend: (raw, base, now) => mendMarkdown(raw, base, now, (md) => { const d = new Y.Doc(); applyMarkdown(d, md, { field: CONTENT_FIELD }); return toMarkdown(d.getXmlFragment(CONTENT_FIELD)) })
 }
 
 export const markdownApp = {

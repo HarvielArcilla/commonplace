@@ -11,7 +11,8 @@
     "./drawing": "./src/drawing.js",
     "./data": "./src/data.js",
     "./data/table": "./src/data/table.js",
-    "./ooxml": "./src/ooxml/index.js"
+    "./ooxml": "./src/ooxml/index.js",
+    "./text-file": "./src/text-file.js"
   },
   "dependencies": {
     "@uwdata/flechette": "^2.9.0",

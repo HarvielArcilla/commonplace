@@ -27,29 +27,43 @@ export function exportCsv (ydoc, sheetId = sheetList(ydoc)[0]?.id) {
   return lines.join('\r\n') + (lines.length ? '\r\n' : '')
 }
 
-export function parseCsv (text) {
+// What a file puts between its values: a comma, a tab or a semicolon,
+// whichever is in its lines most evenly.
+export function delimiterOf (text) {
+  const lines = String(text).replace(/"(?:[^"]|"")*"/g, '').split(/\r\n?|\n/).filter(Boolean).slice(0, 30)
+  const score = (d) => { const n = lines.map((l) => l.split(d).length - 1); const least = Math.min(...n); return lines.length && least > 0 ? least + (n.every((x) => x === least) ? 1000 : 0) : 0 }
+  return [',', '\t', ';'].map((d) => [d, score(d)]).sort((a, b) => b[1] - a[1]).find(([, n]) => n > 0)?.[0] || ','
+}
+
+// rows of values; or, with `raw`, of { value, raw } (as written).
+export function parseCsv (text, { delimiter = ',', raw = false } = {}) {
   const rows = []
   let row = []
   let field = ''
   let quoted = false
+  let from = 0
   const src = String(text).replace(/^\uFEFF/, '')
+  const end = (i) => { row.push(raw ? { value: field, raw: src.slice(from, i) } : field); field = ''; from = i + 1 }
   for (let i = 0; i < src.length; i++) {
     const ch = src[i]
     if (quoted) {
       if (ch === '"' && src[i + 1] === '"') { field += '"'; i++ } else if (ch === '"') quoted = false
       else field += ch
     } else if (ch === '"' && field === '') quoted = true
-    else if (ch === ',' || ch === '\t') { row.push(field); field = '' } else if (ch === '\n' || ch === '\r') {
-      if (ch === '\r' && src[i + 1] === '\n') i++
-      row.push(field); rows.push(row); row = []; field = ''
+    else if (ch === delimiter) end(i)
+    else if (ch === '\n' || ch === '\r') {
+      end(i)
+      if (ch === '\r' && src[i + 1] === '\n') { i++; from++ }
+      rows.push(row)
+      row = []
     } else field += ch
   }
-  if (field !== '' || row.length) { row.push(field); rows.push(row) }
+  if (from < src.length || row.length) { end(src.length); rows.push(row) }
   return rows
 }
 
 export function importCsv (ydoc, text, { name = 'Sheet 1' } = {}) {
-  const rows = parseCsv(text)
+  const rows = parseCsv(text, { delimiter: delimiterOf(text) })
   const width = Math.max(0, ...rows.map((r) => r.length))
   ydoc.transact(() => {
     clearSheets(ydoc)
@@ -75,10 +89,11 @@ export function clearSheets (ydoc) {
 // are set, as if typed (so "=SUM(B2:B9)" is a formula); a cell nobody
 // changed keeps its formula and style. Rows added or removed in the file
 // are added or removed in the sheet, so the rows below keep their cells.
-export function applyCsv (ydoc, text, sheetId = sheetList(ydoc)[0]?.id) {
+// (asText: what starts with "=" is only words, in someone's own file.)
+export function applyCsv (ydoc, text, sheetId = sheetList(ydoc)[0]?.id, { delimiter = ',', asText = false } = {}) {
   if (!sheetId) return false
   const before = parseCsv(exportCsv(ydoc, sheetId))
-  const after = parseCsv(String(text))
+  const after = parseCsv(String(text), { delimiter })
   const line = (row) => row.join('\u0001')
   const parts = diffArrays(before.map(line), after.map(line))
   let changed = false
@@ -91,7 +106,8 @@ export function applyCsv (ydoc, text, sheetId = sheetList(ydoc)[0]?.id) {
       ensure(ydoc, sheetId, r + 1, width)
       for (let c = 0; c < width; c++) {
         if ((oldRow[c] ?? '') === (newRow[c] ?? '')) continue
-        setCell(ydoc, sheetId, r, c, newRow[c] ?? '')
+        const v = newRow[c] ?? ''
+        setCell(ydoc, sheetId, r, c, asText && v.startsWith('=') ? `'${v}` : v)
         changed = true
       }
     }
@@ -122,4 +138,37 @@ function ensure (ydoc, sheetId, rows, cols) {
   if (!s) return
   if (s.rows.length < rows) insertRows(ydoc, sheetId, s.rows.length, rows - s.rows.length)
   if (s.cols.length < cols) insertCols(ydoc, sheetId, s.cols.length, cols - s.cols.length)
+}
+
+// Someone's own .csv or .tsv, saved back with only the values that changed
+// changed: "007" stays 007 and "1.50" stays 1.50, with the quotes and the
+// separators it had. raw: the file's text; base and now: the sheet as CSV
+// when it was read, and as it is.
+export function mendCsv (raw, base, now, delimiter = ',') {
+  if (base === now) return raw
+  const own = parseCsv(raw, { delimiter, raw: true })
+  const was = parseCsv(base)
+  const next = parseCsv(now)
+  const quoted = own.length > 0 && own.flat().filter((f) => f.value).every((f) => f.raw.startsWith('"'))
+  const write = (v) => (quoted || v.includes(delimiter) || /["\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)
+  const key = (r) => r.join('\u0001')
+  const width = (r) => { let n = r.length; while (n && r[n - 1] === '') n--; return n }
+  const rowOf = (mine, old, r) => Array.from({ length: Math.max(width(r), Math.min(mine.length, r.length) || 0, mine.length && width(r) <= mine.length && !old.slice(r.length).some(Boolean) ? mine.length : 0) }, (_, c) => ((r[c] ?? '') === (old[c] ?? '') && mine[c] ? mine[c].raw : write(r[c] ?? ''))).join(delimiter)
+  const out = []
+  let i = 0
+  let j = 0
+  const parts = diffArrays(was.map(key), next.map(key))
+  const usual = Math.max(0, ...own.map((r) => r.length))
+  for (let q = 0; q < parts.length; q++) {
+    const p = parts[q]
+    if (!p.added && !p.removed) { for (let k = 0; k < p.count; k++, i++, j++) out.push((own[i] || []).map((f) => f.raw).join(delimiter)); continue }
+    const gone = p.removed ? p.count : 0
+    const come = p.added ? p.count : parts[q + 1]?.added ? parts[++q].count : 0
+    for (let k = 0; k < come; k++) out.push(k < gone ? rowOf(own[i + k] || [], was[i + k], next[j + k]) : Array.from({ length: Math.max(usual, width(next[j + k])) }, (_, c) => write(next[j + k][c] ?? '')).join(delimiter))
+    i += gone
+    j += come
+  }
+  // (Empty lines at the end of the file.)
+  for (; i < own.length; i++) out.push(own[i].map((f) => f.raw).join(delimiter))
+  return out.join('\n') + (/\n$/.test(raw) || !raw ? '\n' : '')
 }

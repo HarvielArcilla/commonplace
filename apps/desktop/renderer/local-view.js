@@ -80,7 +80,7 @@ const nameOf = (rel) => rel.split('/').pop()
 
 const WORD = new Set(['docx', 'docm', 'dotx', 'dotm'])
 const SLIDES = new Set(['pptx', 'pptm', 'potx', 'ppsx', 'ppsm'])
-const SHEETS = new Set(['csv', 'xlsx', 'xlsm', 'xltx', 'xltm'])
+const SHEETS = new Set(['csv', 'tsv', 'xlsx', 'xlsm', 'xltx', 'xltm'])
 // What icon a file gets: the app it opens in.
 function markFor (e) {
   if (e.dir) return svg(icons.folder)

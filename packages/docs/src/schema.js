@@ -4,6 +4,7 @@
 import * as Y from 'yjs'
 import { getSchema, Mark } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
+import Code from '@tiptap/extension-code'
 import { TableKit } from '@tiptap/extension-table'
 import Image from '@tiptap/extension-image'
 import TextAlign from '@tiptap/extension-text-align'
@@ -29,8 +30,12 @@ const raised = (name, tag, excludes) => Mark.create({
 export const Superscript = raised('superscript', 'sup', 'subscript superscript')
 export const Subscript = raised('subscript', 'sub', 'superscript subscript')
 
+// Code among words can be a link, or bold, as in Markdown it often is.
+export const InlineCode = Code.extend({ excludes: 'code' })
+
 export const EXTENSIONS = [
-  StarterKit.configure({ undoRedo: false, heading: { levels: [1, 2, 3] }, link: { openOnClick: false, HTMLAttributes: { rel: 'noopener noreferrer', target: null } } }),
+  InlineCode,
+  StarterKit.configure({ undoRedo: false, code: false, heading: { levels: [1, 2, 3] }, link: { openOnClick: false, HTMLAttributes: { rel: 'noopener noreferrer', target: null } } }),
   Mathematics,
   TableKit,
   Image.configure({ allowBase64: true, inline: false }),

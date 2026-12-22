@@ -1,7 +1,7 @@
 // commonSheets app descriptor: what commonDrive needs to create, preview,
 // merge and restore spreadsheets. The grid UI lives in the desktop app.
 
-import { exportCsv, applyCsv } from './convert.js'
+import { exportCsv, applyCsv, mendCsv, delimiterOf } from './convert.js'
 import { initSheets, preview, previewGrid, sheetList, sheetMap, context, SHEETS, SHEET_DATA, CHARTS, NAMES, TABLES } from './model.js'
 import { RULES } from './rules.js'
 import { sheetTemplates } from './templates.js'
@@ -44,7 +44,7 @@ export const sheetsApp = {
   exports: ['xlsx', 'ods', 'csv'],
   // In an Open folder: the first sheet as CSV. Edited there, the cells
   // that changed come back in (applyCsv).
-  disk: { ext: 'csv', editable: true, read: (ydoc) => exportCsv(ydoc), write: (ydoc, text) => applyCsv(ydoc, text) },
+  disk: { ext: 'csv', editable: true, read: (ydoc) => exportCsv(ydoc), write: (ydoc, text) => applyCsv(ydoc, text), take: (ydoc, text, delimiter) => applyCsv(ydoc, text, undefined, { delimiter, asText: true }), mend: mendCsv, delimiterOf },
   initContent (ydoc) { initSheets(ydoc) },
   preview,
   thumbnail: (ydoc) => ({ grid: previewGrid(ydoc) }),

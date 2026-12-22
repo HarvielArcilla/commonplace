@@ -26,7 +26,7 @@ import { Search, Footnote, TableOfContents } from './extras.js'
 import { Chip } from './chips.js'
 import { PageList } from './page-list.js'
 import { Kept, KeptBlock } from './kept.js'
-import { Superscript, Subscript } from './schema.js'
+import { Superscript, Subscript, InlineCode } from './schema.js'
 
 export { commentAnchors, textAnchor, suggestionList, isSuggesting, withoutSuggestions } from './review.js'
 export { wordCount, footnotesOf, headingsOf, countText } from './extras.js'
@@ -143,8 +143,10 @@ export function createDocsEditor ({ kind, element, ydoc, awareness, user, editab
   const paged = kind === 'paged'
   const extensions = [
     // The CRDT keeps its own undo history (per user), so disable the default one.
+    InlineCode,
     StarterKit.configure({
       undoRedo: false,
+      code: false,
       document: false,
       heading: { levels: [1, 2, 3] },
       link: { openOnClick: false, autolink: true, linkOnPaste: true, defaultProtocol: 'https', HTMLAttributes: { rel: 'noopener noreferrer', target: null } }

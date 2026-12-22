@@ -180,7 +180,10 @@ whatever this app doesn't show.
 - *Built:* text and code, Markdown, .csv, Excel (.xlsx, .xlsm, .xltx,
   .xltm), Word (.docx, .docm, .dotx, .dotm) and PowerPoint (.pptx,
   .pptm, .potx, .ppsx, .ppsm).
-- Next: .tsv, notes on PDFs, photos, OpenDocument.
+- Plain files keep their encoding, line ends and style: in a .csv or .tsv
+  only the values that changed are written, and in Markdown only the
+  blocks.
+- Next: notes on PDFs, photos, OpenDocument.
 - Tables and charts on slides are shown and kept, not edited yet.
 - Word's comments and tracked changes stay in the file but aren't shown
   in the margin yet.

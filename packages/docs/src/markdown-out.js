@@ -5,6 +5,7 @@
 // ^[footnotes]. Edits to it come back through markdown-in.js.
 
 import * as Y from 'yjs'
+import { imageMarkdown } from './kept.js'
 
 export function toMarkdown (fragment) {
   return markdownBlocks(fragment).map((b) => b.md).join('\n\n') + '\n'
@@ -87,6 +88,8 @@ function inline (n) {
       else if (c.nodeName === 'inlineMath') out += `$${c.getAttribute('latex') || ''}$`
       else if (c.nodeName === 'chip') out += c.getAttribute('kind') === 'page' ? `[[${c.getAttribute('label') || ''}]]` : c.getAttribute('label') || ''
       else if (c.nodeName === 'footnote') out += `^[${String(c.getAttribute('text') || '').replace(/([\]\\])/g, '\\$1')}]`
+      else if (c.nodeName === 'kept' && c.getAttribute('kind') === 'image') out += imageMarkdown(c.getAttributes())
+      else if (c.nodeName === 'kept') out += ['field', 'symbol'].includes(c.getAttribute('kind')) ? c.getAttribute('label') || '' : ''
       else out += inline(c)
     }
   }

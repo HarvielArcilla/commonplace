@@ -17,7 +17,8 @@ import * as Y from 'yjs'
 import * as awarenessProtocol from 'y-protocols/awareness'
 import { diffChars } from 'diff'
 import { META } from '@commonplace/core/container'
-import { looksLikeText, decodeText, MAX_CODE_BYTES } from '@commonplace/code'
+import { looksLikeText, MAX_CODE_BYTES } from '@commonplace/code'
+import { decodeFile, encodeFile } from '@commonplace/formats/text-file'
 import { viewerKind } from './viewers.js'
 import { packFor, MAX_PACK_BYTES } from './local-packs.js'
 
@@ -124,7 +125,7 @@ export class LocalDocs {
     if (packFor(ext)) return st.size <= MAX_PACK_BYTES ? packFor(ext).kind : null
     if (st.size > MAX_EDIT_BYTES) return null
     if (ext === 'md' || ext === 'markdown') return 'markdown'
-    if (ext === 'csv') return 'sheet'
+    if (ext === 'csv' || ext === 'tsv') return 'sheet'
     if (VIEWER(ext) && !(asCode && CODE_TOO.has(ext))) return null
     if (st.risky && !TEXT_RISKY.has(ext)) return null
     const head = this.folders.read(rootId, rel, MAX_EDIT_BYTES).bytes.subarray(0, 64 * 1024)
@@ -158,18 +159,19 @@ export class LocalDocs {
     if (d) d.closing = null
     if (!d) {
       const { bytes, mtime, size } = this.folders.read(rootId, rel, MAX_EDIT_BYTES)
-      const text = decodeText(bytes)
+      const { text, like } = decodeFile(bytes)
       const ydoc = new Y.Doc()
       const app = this.apps.get(info.kind)
+      const delimiter = info.ext === 'tsv' ? '\t' : app.disk.delimiterOf?.(text)
       ydoc.transact(() => {
         app.initContent?.(ydoc)
         ydoc.getMap(META).set('title', info.name)
-        this._write(app, ydoc, text)
+        this._write(app, ydoc, text, delimiter)
       }, 'disk')
       // (text: the document as it reads back now, so a file whose Markdown
       // we'd write a little differently isn't rewritten until someone
       // actually edits it.)
-      d = { rootId, rel, kind: info.kind, app, ydoc, awareness: new awarenessProtocol.Awareness(ydoc), text: this._read(app, ydoc), disk: text, mtime, size, base: Y.encodeStateAsUpdate(ydoc), saveTimer: null }
+      d = { rootId, rel, kind: info.kind, app, ydoc, awareness: new awarenessProtocol.Awareness(ydoc), text: this._read(app, ydoc), disk: text, like, delimiter, mtime, size, base: Y.encodeStateAsUpdate(ydoc), saveTimer: null }
       ydoc.on('update', (_u, origin) => { if (origin !== 'disk') this._schedule(info.docId) })
       this.docs.set(info.docId, d)
     }
@@ -249,7 +251,8 @@ export class LocalDocs {
 
   // Text into a document: the app's own way in (Markdown block by block,
   // CSV cell by cell), or, for plain text, the characters that differ.
-  _write (app, ydoc, next) {
+  _write (app, ydoc, next, delimiter) {
+    if (app.disk.take) { app.disk.take(ydoc, next, delimiter); return }
     if (app.disk.write) { app.disk.write(ydoc, next); return }
     const text = ydoc.getText(app.disk.text)
     let at = 0
@@ -328,8 +331,11 @@ export class LocalDocs {
     const text = this._read(d.app, d.ydoc)
     if (text === d.text) return
     try {
-      const { mtime } = this.folders.write(d.rootId, d.rel, Buffer.from(text, 'utf8'), { expectMtime: d.mtime })
-      Object.assign(d, { text, disk: text, mtime, base: Y.encodeStateAsUpdate(d.ydoc) })
+      // The file's own text, with what changed changed, in its own encoding.
+      const out = d.app.disk.mend ? d.app.disk.mend(d.disk, d.text, text, d.delimiter) : text
+      const bytes = encodeFile(out, d.like)
+      const { mtime } = this.folders.write(d.rootId, d.rel, bytes, { expectMtime: d.mtime })
+      Object.assign(d, { text, disk: out, like: decodeFile(bytes).like, mtime, size: bytes.length, base: Y.encodeStateAsUpdate(d.ydoc) })
       this.send('local:saved', docId, mtime)
     } catch (err) {
       // Changed on disk meanwhile: take that in first, then save the two together.
@@ -349,16 +355,18 @@ export class LocalDocs {
     try { st = this.folders.stat(d.rootId, d.rel) } catch { this.send('local:gone', docId); return }
     if (!force && st.mtime === d.mtime && st.size === d.size) return
     if (d.pack) { if (!d.taking) { d.taking = true; this._turn(d, () => this._takeIn(docId, d)).catch(() => {}).finally(() => { d.taking = false }) } return }
-    const next = decodeText(this.folders.read(d.rootId, d.rel, MAX_EDIT_BYTES).bytes)
+    const said = encodeFile(d.disk, d.like)
+    const { text: next, like } = decodeFile(this.folders.read(d.rootId, d.rel, MAX_EDIT_BYTES).bytes)
+    d.like = like
     Object.assign(d, { mtime: st.mtime, size: st.size })
     if (next === d.disk) return
     // What it said before, kept: the change can be taken back (Earlier
     // versions), whatever made it.
-    const was = this.folders.keepVersion(d.rootId, d.rel, Buffer.from(d.disk, 'utf8'))
+    const was = this.folders.keepVersion(d.rootId, d.rel, said)
     const base = new Y.Doc()
     Y.applyUpdate(base, d.base)
     const sv = Y.encodeStateVector(base)
-    base.transact(() => this._write(d.app, base, next))
+    base.transact(() => this._write(d.app, base, next, d.delimiter))
     const update = Y.encodeStateAsUpdate(base, sv)
     Y.applyUpdate(d.ydoc, update, 'disk')
     this.send('doc:update', docId, update)

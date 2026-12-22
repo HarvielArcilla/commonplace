@@ -485,7 +485,7 @@ body.margin-folded :is(.grid-margin, .margin-inner) { padding-left: 0; padding-r
 .cp-kept { white-space: pre-wrap; border-radius: 2px; }
 .cp-kept-field, .cp-kept-symbol { cursor: default; }
 .cp-kept-field:hover { background: rgba(47, 107, 85, 0.1); }
-.cp-kept-thing, .cp-kept-break, .cp-kept-object:not(.cp-kept-picture) { display: inline-block; max-width: 100%; padding: 2px 8px; border: 1px solid #dfe1e6; border-radius: 4px; font: 12px/1.5 var(--ui); font-style: normal; color: #6b7280; background: #fafafa; }
+.cp-kept-thing, .cp-kept-image, .cp-kept-break, .cp-kept-object:not(.cp-kept-picture) { display: inline-block; max-width: 100%; padding: 2px 8px; border: 1px solid #dfe1e6; border-radius: 4px; font: 12px/1.5 var(--ui); font-style: normal; color: #6b7280; background: #fafafa; }
 div.cp-kept-thing { display: block; padding: 8px 12px; }
 .cp-page .cp-kept-picture img { display: inline-block; margin: 0; vertical-align: bottom; }
 .cp-kept.ProseMirror-selectednode { outline: 2px solid #2f6b55; }

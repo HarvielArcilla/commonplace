@@ -153,27 +153,54 @@ function parse (md, atoms, resolvePage) {
     from = at + TOKEN(i).length
     used.push(i)
   }
+  ;[text, atoms] = badges(text, atoms)
   const { schema, md: manager } = tools()
-  let doc
-  try {
-    doc = manager.parse(text)
-    schema.nodeFromJSON(fixLists(doc)).check()
-  } catch {
-    // (Markdown that doesn't make a valid document is kept as plain
-    // paragraphs rather than lost.)
-    doc = { type: 'doc', content: splitBlocks(text).map((p) => ({ type: 'paragraph', content: p ? [{ type: 'text', text: p }] : [] })) }
+  const read = (md) => {
+    const doc = fit(manager.parse(md))
+    if (doc.content?.length) schema.nodeFromJSON(doc).check()
+    return doc.content || []
   }
-  return (doc.content || []).flatMap((n) => restore(n, atoms, resolvePage))
+  let content
+  try { content = read(text) } catch {
+    // A block that can't be held is kept as its own words, rather than
+    // lost; the rest are read as they should be.
+    content = splitBlocks(text).flatMap((p) => { try { return read(p) } catch { return [{ type: 'paragraph', content: p ? [{ type: 'text', text: p }] : [] }] } })
+  }
+  return content.flatMap((n) => restore(n, atoms, resolvePage))
 }
 
-// A list item whose words aren't in a paragraph (as "- [ ] task" comes out
-// without task lists) gets one.
-function fixLists (doc) {
-  const walk = (n) => {
+// Pictures that are links (a README's badges), which the parser would take
+// apart: held as they are.
+function badges (text, atoms) {
+  const refs = new Map([...text.matchAll(/^ {0,3}\[([^\]]+)\]:\s*<?([^\s>]+)/gm)].map((m) => [m[1].toLowerCase(), m[2]]))
+  const out = [...atoms]
+  const at = (url, ref, label) => url ?? refs.get((ref || label).toLowerCase())
+  const next = text.replace(/`[^`\n]*`|\[!\[([^\]\n]*)\](?:\(([^()\s]+)(?:\s+"[^"\n]*")?\)|\[([^\]\n]*)\])\](?:\(([^()\s]+)(?:\s+"[^"\n]*")?\)|\[([^\]\n]*)\])/g, (all, label, src, srcRef, href, hrefRef) => {
+    if (all[0] === '`') return all
+    const [s, h] = [at(src, srcRef, label), at(href, hrefRef, label)]
+    if (!s || !h) return all
+    out.push({ md: all, node: { type: 'kept', attrs: { kind: 'image', label, src: s, href: h } } })
+    return TOKEN(out.length - 1)
+  })
+  return [next, out]
+}
+
+// What the parser gives, made to fit a document: a list item's words go in
+// a paragraph (as "- [ ] task" comes out without task lists), pictures among
+// words become things among words, and no mark is on twice.
+function fit (doc) {
+  const block = (n) => {
     if (n.type === 'listItem' && n.content?.length && n.content[0].type === 'text') n.content = [{ type: 'paragraph', content: n.content }]
-    for (const c of n.content || []) walk(c)
+    if (n.marks) n.marks = n.marks.filter((m, i) => n.marks.findIndex((x) => x.type === m.type) === i)
+    if ((n.type === 'paragraph' || n.type === 'heading') && n.content?.some((c) => c.type === 'image')) {
+      const only = n.content.filter((c) => c.type !== 'text' || c.text.trim())
+      if (n.type === 'paragraph' && only.length === 1 && !only[0].marks?.length) return [only[0]]
+      n.content = n.content.map((c) => (c.type !== 'image' ? c : { type: 'kept', attrs: { kind: 'image', label: c.attrs?.alt || '', src: c.attrs?.src || '', href: c.marks?.find((m) => m.type === 'link')?.attrs?.href || null } }))
+    }
+    if (n.content) n.content = n.content.flatMap(block)
+    return [n]
   }
-  walk(doc)
+  if (doc.content) doc.content = doc.content.flatMap(block)
   return doc
 }
 
@@ -186,7 +213,7 @@ function restore (node, atoms, resolvePage) {
   if (node.type === 'paragraph' && node.content?.length === 1 && node.content[0].type === 'text') {
     const m = /^\uE000(\d+)\uE001$/.exec(node.content[0].text.trim())
     const atom = m && atoms[Number(m[1])]
-    if (atom && atom.node.type !== 'chip' && atom.node.type !== 'inlineMath') return [atom.node]
+    if (atom && !['chip', 'kept'].includes(atom.node.type) && atom.node.type !== 'inlineMath') return [atom.node]
   }
   if (node.content) node.content = node.content.flatMap((c) => restore(c, atoms, resolvePage))
   return [node]
