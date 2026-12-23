@@ -93,6 +93,7 @@ export const icons = {
   contacts: s('M3.4 1.500v13', '<path d="M4.5 2h8.5v12H4.5"/><circle cx="8.8" cy="6.3" r="1.6"/><path d="M6.3 11c.3-1.5 1.2-2.2 2.5-2.2s2.2.7 2.5 2.2"/>'),
   project: s('M2.900 2v12.500', '<path d="M3.200 2.700h9.600l-2.200 3.200 2.200 3.200H3.200"/>'),
   tag: i('<path d="M2.250 2.750h5.250l6.250 6.250-5 5-6.500-6.250z"/><circle cx="5.250" cy="5.500" r=".9"/>'),
+  inbox: i('<path d="M2.500 9.500 4.200 3.500h7.600l1.700 6v3.500h-11z"/><path d="M2.500 9.500h3.200l.900 1.600h2.800l.900-1.600h3.200"/>'),
   work: i('<circle cx="8" cy="8" r="6"/><path d="m5.250 8.250 1.900 1.900 3.600-4"/>'),
   person: i('<circle cx="8" cy="5.5" r="2.75"/><path d="M2.75 13.75c.6-2.6 2.7-4 5.25-4s4.65 1.4 5.25 4"/>'),
   computer: s('M2.4 2.500v9', '<path d="M3.5 3h10.5v8H3.5M8 11v2.5M5.5 13.5h5"/>'),
@@ -104,4 +105,4 @@ export const icons = {
 // The icon for a kind of file. For an upload, what it holds (fileKind)
 // says more than "a file".
 const HOLDS = { image: icons.picture, raw: icons.picture, video: icons.film, audio: icons.sound, book: icons.book, comic: icons.book, model: icons.model, drawing: icons.design, map: icons.map, archive: icons.archive, data: icons.data, font: icons.font, mail: icons.mail, contacts: icons.contacts, notebook: icons.code, webpage: icons.code, pdf: icons.paged, document: icons.paged, spreadsheet: icons.sheet, presentation: icons.slides }
-export const kindIcon = (kind, holds = null) => (kind === 'file' && HOLDS[holds]) || ({ project: icons.project, paint: icons.paint, notebook: icons.notebook, design: icons.design, paged: icons.paged, sheet: icons.sheet, slides: icons.slides, tasks: icons.tasks, calendar: icons.calendar, mail: icons.mail, contacts: icons.contacts, whiteboard: icons.whiteboard, form: icons.form, code: icons.code, file: icons.file }[kind] || icons.markdown)
+export const kindIcon = (kind, holds = null) => (kind === 'file' && HOLDS[holds]) || ({ project: icons.project, requests: icons.inbox, paint: icons.paint, notebook: icons.notebook, design: icons.design, paged: icons.paged, sheet: icons.sheet, slides: icons.slides, tasks: icons.tasks, calendar: icons.calendar, mail: icons.mail, contacts: icons.contacts, whiteboard: icons.whiteboard, form: icons.form, code: icons.code, file: icons.file }[kind] || icons.markdown)

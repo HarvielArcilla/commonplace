@@ -1,10 +1,11 @@
-// Boards from elsewhere, into a task board: Jira's CSV export (issues with
+// Boards from elsewhere, into a task list: Jira's CSV export (issues with
 // their keys, types, statuses, priorities, points, sprints and epics) and
 // Trello's JSON export (lists and cards). People aren't matched to anyone
 // here, so who something was assigned to goes in its notes.
 
-import { readLists, addList, addCard, updateCard, deleteList, moveList } from './model.js'
+import { readCard, readLists, addList, addCard, updateCard, deleteList, moveList } from './model.js'
 import { addSprint } from './issues.js'
+import { addSteps, cleanLabels, setStep, stepsOf } from './parts.js'
 
 // CSV rows, quoted fields and all.
 function rows (text) {
@@ -84,15 +85,15 @@ export function importJiraCsv (ydoc, text) {
       const notes = [
         get(r, 'Description'),
         key ? `Jira: ${key}` : '',
-        assignee ? `Assigned in Jira to ${assignee}.` : '',
-        labels.length ? `Labels: ${labels.join(', ')}` : ''
+        assignee ? `Assigned in Jira to ${assignee}.` : ''
       ].filter(Boolean).join('\n\n')
       const id = addCard(ydoc, listFor(ydoc, status), title, {
         fields: {
           type: type === 'epic' ? 'epic' : type === 'bug' ? 'bug' : type === 'story' ? 'story' : 'task',
           priority: PRIORITY[get(r, 'Priority').toLowerCase()] || null,
           estimate: Number.isFinite(points) && points >= 0 ? points : null,
-          sprint
+          sprint,
+          labels: cleanLabels(labels)
         }
       })
       updateCard(ydoc, id, { notes, due: day(get(r, 'Due Date') || get(r, 'Due date')), done: DONE.test(status) })
@@ -125,12 +126,13 @@ export function importTrelloJson (ydoc, data) {
       const lists = (c.idChecklists || []).map((id) => checklists.get(id)).filter(Boolean)
       const notes = [
         c.desc || '',
-        ...lists.map((cl) => `${cl.name}\n${(cl.checkItems || []).sort((a, b) => (a.pos || 0) - (b.pos || 0)).map((i) => `- [${i.state === 'complete' ? 'x' : ' '}] ${i.name}`).join('\n')}`),
-        people.length ? `On it in Trello: ${people.join(', ')}.` : '',
-        (c.labels || []).length ? `Labels: ${c.labels.map((l) => l.name || l.color).join(', ')}` : ''
+        people.length ? `On it in Trello: ${people.join(', ')}.` : ''
       ].filter(Boolean).join('\n\n')
       const id = addCard(ydoc, map.get(c.idList), c.name || 'Untitled')
-      updateCard(ydoc, id, { notes, due: c.due ? day(c.due) : null, done: Boolean(c.dueComplete) })
+      updateCard(ydoc, id, { notes, due: c.due ? day(c.due) : null, done: Boolean(c.dueComplete), labels: cleanLabels((c.labels || []).map((l) => l.name || l.color)) })
+      const items = lists.flatMap((cl) => (cl.checkItems || []).filter((i) => String(i.name || '').trim()).sort((a, b) => (a.pos || 0) - (b.pos || 0)))
+      addSteps(ydoc, id, items.map((i) => i.name))
+      stepsOf(readCard(ydoc, id)).forEach((s, n) => { if (items[n]?.state === 'complete') setStep(ydoc, id, s.id, { done: true }) })
       added++
     }
     // The starting lists Trello didn't have, if nothing's in them, go.

@@ -1,0 +1,103 @@
+// What every view of tasks (board, backlog, table, timeline, panel) shares:
+// how types, priorities and people look, and moving a task along.
+
+import { readLists, cardsIn, readCard, moveCard } from '@commonplace/tasks/model'
+import { projectKey, issueKey, blockedBy, canMove, nextStates, isWork } from '@commonplace/tasks/issues'
+import { readTypes } from '@commonplace/tasks/fields'
+import { labelsOf, partsOf, stepsOf } from '@commonplace/tasks/parts'
+import { dayOf } from '@commonplace/tasks/days'
+import { el, toast } from './ui.js'
+import { state } from './state.js'
+import { knownPerson } from './people.js'
+import { dayName } from './work-view.js'
+
+// Marks have a shape as well as a colour.
+const TYPE_MARK = { task: ['✓', 'Task'], bug: ['●', 'Bug'], story: ['▮', 'Story'], epic: ['◆', 'Epic'], milestone: ['⚑', 'Milestone'] }
+export const PRIORITY_MARK = { highest: ['⇈', 'Highest'], high: ['↑', 'High'], medium: ['=', 'Medium'], low: ['↓', 'Low'], lowest: ['⇊', 'Lowest'] }
+
+// The types a task can be: [{ id, name, mark, color }].
+export const typesOf = (ydoc) => [
+  ...Object.entries(TYPE_MARK).map(([id, [mark, name]]) => ({ id, name, mark, color: null })),
+  ...readTypes(ydoc).map((t) => ({ ...t, mark: t.name[0].toUpperCase() }))
+]
+export const typeOf = (ydoc, c) => { const all = typesOf(ydoc); return all.find((t) => t.id === c.type) || all[0] }
+export function typeMark (ydoc, c) {
+  const t = typeOf(ydoc, c)
+  return el('span', { class: `issue-type type-${t.color ? 'own' : t.id}`, style: t.color ? `background:${t.color}` : null, title: t.name, 'aria-label': t.name }, t.mark)
+}
+
+export const initials = (name) => String(name || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()
+export const allCardsOf = (v) => readLists(v.ydoc).flatMap((l) => cardsIn(v.ydoc, l.id))
+export const listOf = (v, c) => { const lists = readLists(v.ydoc); return lists.find((l) => l.id === c.list) || lists[0] }
+// A board that plans: tasks have keys, sprints and epics.
+export const planned = (v) => Boolean(projectKey(v.ydoc)) || v.ydoc.getMap('sprints').size > 0
+
+export function members (v) {
+  const f = state.files.find((x) => x.docId === v.o.docId)
+  const list = f?.members?.length ? f.members : [{ userId: state.me.userId, name: state.me.name }]
+  return list.filter((m) => m.role !== 'respondent')
+}
+
+// Everyone on the board, and anyone given a task here from your contacts
+// before they joined (named as your contacts have them).
+export function memberNames (v) {
+  const out = Object.fromEntries(members(v).map((m) => [m.userId, m.userId === state.me.userId ? state.me.name : m.name]))
+  for (const c of allCardsOf(v)) {
+    if (c.assignee && !out[c.assignee]) { const k = knownPerson(c.assignee); if (k) out[c.assignee] = k.name || k.person.name || 'Someone' }
+  }
+  return out
+}
+
+// Whether a task is among those the margin and the filter narrowed to.
+export function picked (v, c) {
+  const { epic, person, label, text } = v.only
+  if (epic && c.epic !== epic && c.id !== epic) return false
+  if (person && (person === 'nobody' ? c.assignee : c.assignee !== person)) return false
+  if (label && !labelsOf(c).some((l) => l.toLowerCase() === label)) return false
+  return !text || `${issueKey(v.ydoc, c) || ''} ${c.title} ${c.notes || ''} ${labelsOf(c).map((l) => `#${l}`).join(' ')}`.toLowerCase().includes(text.toLowerCase())
+}
+export const NOTHING = { epic: null, person: null, label: null, text: '' }
+
+// Moves a task to a list if the workflow lets it go there.
+export function moveChecked (v, id, listId, before = null) {
+  const c = readCard(v.ydoc, id)
+  if (c && !canMove(v.ydoc, c.list, listId)) {
+    const lists = readLists(v.ydoc)
+    const name = (lid) => lists.find((l) => l.id === lid)?.name || 'that list'
+    const next = nextStates(v.ydoc, c.list) || []
+    toast(next.length ? `From “${name(c.list)}” it can go to ${next.map((n) => `“${name(n)}”`).join(' or ')}.` : `Nothing can follow “${name(c.list)}”.`)
+    return false
+  }
+  moveCard(v.ydoc, id, listId, before)
+  return true
+}
+
+const chip = (cls, title, ...body) => el('span', { class: `chip ${cls}`, title }, ...body)
+export const priorityChip = (c) => (PRIORITY_MARK[c.priority] ? chip(`priority p-${c.priority}`, `${PRIORITY_MARK[c.priority][1]} priority`, PRIORITY_MARK[c.priority][0]) : null)
+export const dueChip = (c) => (c.due ? chip(`due${!c.done && c.due < dayOf() ? ' late' : c.due === dayOf() ? ' today' : ''}`, 'Due', dayName(c.due)) : null)
+export const whoChip = (v, c) => { const name = c.assignee && (memberNames(v)[c.assignee] || 'Someone'); return name ? chip('who', `Assigned to ${name}`, initials(name)) : null }
+export const epicChip = (v, c) => { const e = c.epic && readCard(v.ydoc, c.epic); return e ? chip('epic', `Epic: ${e.title}`, e.title.length > 18 ? `${e.title.slice(0, 17)}…` : e.title) : null }
+
+// Everything worth seeing on a card without opening it.
+export function chips (v, c, cards) {
+  const steps = stepsOf(c)
+  const parts = partsOf(cards, c.id)
+  const parent = c.parent && readCard(v.ydoc, c.parent)
+  const out = [
+    dueChip(c),
+    priorityChip(c),
+    c.estimate != null ? chip('points', `${c.estimate} point${c.estimate === 1 ? '' : 's'}`, String(c.estimate)) : null,
+    epicChip(v, c),
+    parent ? chip('part', `Part of ${parent.title}`, `↳ ${parent.title.slice(0, 18)}`) : null,
+    ...labelsOf(c).map((l) => chip('label', 'Label', l)),
+    steps.length ? chip('steps', 'Checklist', `☑ ${steps.filter((s) => s.done).length}/${steps.length}`) : null,
+    parts.length ? chip('steps', 'Tasks in it', `↳ ${parts.filter((p) => p.done).length}/${parts.length}`) : null,
+    c.repeat ? chip('', 'Comes round again', '↻') : null,
+    c.notes ? chip('', 'Has notes', '≡') : null,
+    blockedBy(v.ydoc, c.id).length ? chip('blocked', 'Waiting on another task', 'Blocked') : null,
+    whoChip(v, c)
+  ].filter(Boolean)
+  return out.length ? el('div', { class: 'task-meta' }, ...out) : null
+}
+
+export { isWork, dayName }

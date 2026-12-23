@@ -1,26 +1,56 @@
-// commonProjects window: what a piece of work is for, how it's going, what
-// there is to do, and what belongs to it. The plan and the links are in the
-// file's Y.Doc (@commonplace/projects/model); everything about the linked
-// files comes from the Drive (drive/parts/projects.js).
+// A project's window: its rooms (project-rooms.js). Home says what it's for,
+// how it's going, what's next and what's in it; Work is its tasks
+// (tasks-view.js); Requests, what other people asked of it. Files is its
+// folder, in the Drive. The plan and the tasks are in the file's Y.Doc
+// (@commonplace/projects/model); everything about other files comes from the
+// Drive (drive/parts/projects.js).
 
 import { readProject, setPlan, PLAN, STATUSES } from '@commonplace/projects/model'
-import { $, el, svg, toast, openMenu, dialog, promptText, selectField, cleanError, listNames, plural } from './ui.js'
+import { $, el, svg, ago, toast, openMenu, dialog, selectField, cleanError, listNames, plural } from './ui.js'
 import { icons, kindIcon } from './icons.js'
 import { state, cp, openFile, can } from './state.js'
 import { setToolbar } from './toolbar.js'
 import { taskList, progress, dayName, day } from './work-view.js'
+import { mountTasks } from './tasks-view.js'
+import { requestsPanel } from './requests-view.js'
+import { addLine } from './task-entry.js'
+import { roomTabs, openFiles } from './project-rooms.js'
 
 const FEW = 8
 
-export function mountProject (o) {
-  const v = { o, writable: true, all: false, info: null }
+export function mountProject (o, { initialContent = null } = {}) {
+  const v = { o, writable: true, all: false, info: null, room: 'home' }
   const plan = o.ydoc.getMap(PLAN)
   v.goal = el('textarea', { class: 'project-goal', rows: '1', maxlength: '4000', placeholder: 'What is this for, and when is it done?', 'aria-label': 'What this project is for', oninput: () => { setPlan(o.ydoc, { goal: v.goal.value }); grow() } })
   const grow = () => { v.goal.style.height = 'auto'; v.goal.style.height = `${v.goal.scrollHeight}px` }
   v.head = el('div', { class: 'project-head' })
   v.body = el('div', { class: 'project-body' })
-  $('#desk').replaceChildren(el('div', { class: 'project-page' }, v.goal, v.head, v.body))
+  const tabs = $('#doc-rooms')
+  tabs.hidden = false
+  const boxes = { home: el('div', { class: 'project-room' }, el('div', { class: 'project-page' }, v.goal, v.head, v.body)), work: el('div', { class: 'project-room project-work', hidden: true }), requests: el('div', { class: 'project-room queue-page', hidden: true }) }
+  $('#desk').replaceChildren(el('div', { class: 'project' }, ...Object.values(boxes)))
   setToolbar([])
+
+  const tasks = mountTasks(o, { into: boxes.work })
+  tasks.show(false)
+  let stopRequests = null
+  const drawTabs = () => tabs.replaceChildren(roomTabs(o.docId, v.room, { go: v.go }))
+  // Moves to a room; what: a task or a request to open there.
+  v.go = (room, what = null) => {
+    if (room === 'requests') {
+      const queue = state.files.find((f) => f.docId === o.docId)?.project?.queue
+      if (!queue) return
+      stopRequests?.()
+      stopRequests = requestsPanel(boxes.requests, queue.id, { request: what })
+    }
+    v.room = room
+    for (const [name, box] of Object.entries(boxes)) box.hidden = name !== room
+    if (room !== 'work') setToolbar([])
+    tasks.show(room === 'work', what)
+    if (room === 'home') { grow(); refresh() }
+    drawTabs()
+    o.refreshMargin()
+  }
 
   const showPlan = () => {
     const p = readProject(o.ydoc)
@@ -28,10 +58,11 @@ export function mountProject (o) {
     v.goal.readOnly = !v.writable
     grow()
     drawHead(v, p)
+    drawTabs()
   }
   const refresh = async () => {
     v.info = await cp.work('project', o.docId).catch(() => null)
-    if (state.open !== o) return
+    if (state.open !== o || v.room !== 'home') { drawTabs(); return }
     showPlan()
     if (v.body.contains(document.activeElement) && document.activeElement.matches('input:not([type=checkbox])')) return // (typing a task)
     drawBody(v)
@@ -44,15 +75,22 @@ export function mountProject (o) {
   showPlan()
   refresh()
 
+  if (initialContent?.card) v.go('work', initialContent.card)
+  else if (initialContent?.request) v.go('requests', initialContent.request)
+  else if (['work', 'requests'].includes(initialContent?.room)) v.go(initialContent.room)
+
   return {
     focus: () => {},
-    margin: false,
-    noToolbar: true,
-    setEditable (writable) { if (writable !== v.writable) { v.writable = writable; showPlan(); if (v.info) drawBody(v) } },
-    notes: () => [],
-    exportFormats: {},
-    comments: false,
-    destroy () { clearTimeout(timer); plan.unobserve(showPlan); window.removeEventListener('commonplace:files', soon) }
+    get margin () { return v.room === 'work' ? tasks.margin : false },
+    get noToolbar () { return v.room !== 'work' },
+    setEditable (writable) { tasks.setEditable(writable); if (writable !== v.writable) { v.writable = writable; showPlan(); if (v.info) drawBody(v) } },
+    notes: () => (v.room === 'work' ? tasks.notes() : []),
+    preview (update) { if (v.room !== 'work') v.go('work'); return tasks.preview(update) },
+    exportPayload: tasks.exportPayload,
+    exportFormats: tasks.exportFormats,
+    exportHints: tasks.exportHints,
+    comments: { ...tasks.comments, reveal: (a) => { if (v.room === 'work') tasks.comments.reveal(a); else v.go('work', a.id) } },
+    destroy () { clearTimeout(timer); tabs.hidden = true; tabs.replaceChildren(); stopRequests?.(); plan.unobserve(showPlan); window.removeEventListener('commonplace:files', soon); tasks.destroy() }
   }
 }
 
@@ -75,11 +113,21 @@ function drawBody (v) {
   const { info, writable } = v
   if (!info) return
   const { tasks } = info
-  const boards = info.links.filter((l) => l.type === 'tasks' && !l.trashed)
-  const rest = info.links.filter((l) => l.here && !boards.includes(l))
+  const own = tasks.boards.find((b) => b.own)
+  const lists = tasks.boards.filter((b) => !b.own)
+  const rest = info.links.filter((l) => l.here)
   const given = info.links.filter((l) => !l.here && l.given)
   const without = info.links.filter((l) => !l.here && !l.given)
   const sections = []
+
+  // Two of us made this folder a project at once.
+  for (const t of writable ? info.twins : []) {
+    sections.push(el('p', { class: 'project-apart' }, `This folder has another project file, “${t.title || 'Untitled'}”. Only this one counts. `,
+      el('button', { type: 'button', class: 'link-button', onclick: () => act(async () => { const n = await cp.work('mergeWork', v.o.docId, t.docId); toast(`Brought in ${plural(n, 'task')}`) }, v) }, 'Bring its tasks in here')))
+  }
+  if (writable && !info.folder && !info.twins.length && !state.files.find((f) => f.docId === v.o.docId)?.folderId) {
+    sections.push(el('p', { class: 'project-apart' }, 'This project only links to things. ', el('button', { type: 'button', class: 'link-button', onclick: () => act(() => cp.work('giveFolder', v.o.docId), v) }, 'Give it a folder'), ', and whatever’s in the folder is in the project.'))
+  }
 
   // What I've been given here and haven't taken.
   if (given.length) {
@@ -95,30 +143,48 @@ function drawBody (v) {
     sections.push(el('p', { class: 'project-apart' }, `${listNames(who)} can’t open ${apart.length === 1 ? `“${apart[0].title}”` : `${apart.length} of the things linked here`}. `, el('button', { type: 'button', class: 'link-button', onclick: () => giveDialog(v, apart, who) }, 'Give access…')))
   }
 
-  // What there is to do, across its boards.
-  const addTo = tasks.boards.filter((b) => b.edit)
+  // What there is to do, in the project and the task lists in it.
   const shown = v.all ? tasks.open : tasks.open.slice(0, FEW)
-  if (boards.length) {
-    sections.push(section('To do', tasks.open.length || null, null,
-      tasks.open.length ? taskList(shown, { where: boards.length > 1, who: true, changed: v.refresh }) : el('p', { class: 'page-hint' }, tasks.total ? 'Everything’s done.' : 'No tasks yet.'),
-      tasks.open.length > shown.length ? el('button', { type: 'button', class: 'link-button', onclick: () => { v.all = true; drawBody(v) } }, `Show all ${tasks.open.length}`) : null,
-      addTo.length ? addTask(v, addTo) : null))
+  const sprint = tasks.sprint
+  sections.push(section('Next', tasks.open.length || null, [action('Open Work', () => v.go('work'))],
+    sprint ? el('p', { class: 'page-note' }, `${sprint.name}: ${sprint.done} of ${plural(sprint.cards, 'task')} done${sprint.end ? `, ${sprint.end < day() ? 'ended' : 'ends'} ${dayName(sprint.end)}` : ''}`) : null,
+    tasks.open.length ? taskList(shown, { where: lists.length > 0, who: true, changed: v.refresh, open: (t) => (t.board === v.o.docId ? v.go('work', t.id) : openFile(t.board, { card: t.id })) }) : el('p', { class: 'page-hint' }, tasks.total ? 'Everything’s done.' : 'What needs doing first?'),
+    tasks.open.length > shown.length ? el('button', { type: 'button', class: 'link-button', onclick: () => { v.all = true; drawBody(v) } }, `Show all ${tasks.open.length}`) : null,
+    own?.edit ? addTask(v) : null))
+  const plans = [...tasks.milestones.map((m) => ({ ...m, icon: '⚑' })), ...tasks.epics.map((e) => ({ ...e, icon: '◆' }))].sort((a, b) => (a.due || '9').localeCompare(b.due || '9'))
+  if (plans.length) {
+    sections.push(section('Milestones and epics', null, null, el('ul', { class: 'project-links' }, ...plans.map((p) => el('li', { class: 'project-link' },
+      el('span', { class: 'plan-mark', 'aria-hidden': 'true' }, p.icon), el('button', { type: 'button', class: 'work-title', onclick: () => v.go('work', p.id) }, p.title),
+      p.due ? el('span', { class: `work-due${p.due < day() ? ' late' : ''}` }, dayName(p.due)) : null, p.total ? progress(p.done, p.total) : null)))))
   }
-  sections.push(section('Task boards', null, writable ? [action('New board', () => newBoard(v)), action('Link a board…', () => pickAndLink(v, 'tasks'))] : null,
-    boards.length
-      ? el('ul', { class: 'project-links' }, ...boards.map((l) => { const b = tasks.boards.find((x) => x.docId === l.id); return linkRow(v, l, b ? [b.sprint ? el('span', { class: 'work-where' }, b.sprint.name) : null, b.total ? progress(b.done, b.total) : null] : []) }))
-      : el('p', { class: 'page-hint' }, 'What there is to do lives on task boards. Start one here, or link one you have.')))
-  sections.push(section('Files and folders', null, writable ? [action('Link files…', () => pickAndLink(v))] : null,
-    rest.length || without.length
-      ? el('ul', { class: 'project-links' }, ...rest.map((l) => linkRow(v, l)), without.length ? el('li', { class: 'project-link away' }, svg(icons.file), el('span', { class: 'work-title' }, notMine(v, without))) : null)
-      : el('p', { class: 'page-hint' }, 'Link whatever belongs to this work. Files stay where they are, and only people who have them can open them.')))
-  if (tasks.finished.length) sections.push(section('Finished lately', null, null, taskList(tasks.finished.slice(0, 5), { where: boards.length > 1, who: true, done: true, changed: v.refresh })))
+  if (info.projects.length) {
+    sections.push(section('Projects in it', null, null, el('ul', { class: 'project-links' }, ...info.projects.map((p) => { const icon = svg(icons.project); icon.classList.add('kind-project'); return el('li', { class: 'project-link' }, icon, el('button', { type: 'button', class: 'work-title', onclick: () => openFile(p.docId) }, p.title || 'Untitled project'), p.due ? el('span', { class: 'work-due' }, dayName(p.due)) : null, p.status === 'active' ? null : el('span', { class: 'work-where' }, STATUSES[p.status]), p.total ? progress(p.done, p.total) : null) }))))
+  }
+  if (info.folder) {
+    sections.push(section('Files', info.files.count || null, [action('Open Files', () => openFiles(info.folder.id))],
+      info.files.count
+        ? el('ul', { class: 'project-links' }, ...info.files.latest.map((id) => state.files.find((f) => f.docId === id)).filter(Boolean).map((f) => {
+          const list = lists.find((b) => b.docId === f.docId)
+          return fileRow(f, list?.total ? progress(list.done, list.total) : el('span', { class: 'work-where' }, `${f.lastChangedBy ? `${f.lastChangedBy}, ` : ''}${ago(f.lastChangeAt || f.addedAt)}`),
+            list?.edit && writable ? el('button', { type: 'button', class: 'btn btn-quiet btn-small', title: 'Its tasks move into this project, and the list goes to the trash', onclick: () => act(async () => { const n = await cp.work('mergeWork', v.o.docId, f.docId); toast(`Moved ${plural(n, 'task')} into the project`) }, v) }, 'Bring in') : null)
+        }))
+        : el('p', { class: 'page-hint' }, 'Whatever you put in this project’s folder is part of it, for everyone who has the folder.')))
+  }
+  if (rest.length || without.length || !info.folder) {
+    sections.push(section('Kept elsewhere', null, writable ? [action('Link files…', () => pickAndLink(v))] : null,
+      rest.length || without.length
+        ? el('ul', { class: 'project-links' }, ...rest.map((l) => { const b = lists.find((x) => x.docId === l.id); return linkRow(v, l, b?.total ? [progress(b.done, b.total)] : []) }), without.length ? el('li', { class: 'project-link away' }, svg(icons.file), el('span', { class: 'work-title' }, notMine(v, without))) : null)
+        : el('p', { class: 'page-hint' }, 'Link whatever belongs to this work. Files stay where they are, and only people who have them can open them.')))
+  } else if (writable) sections.push(el('p', { class: 'page-hint page-section' }, el('button', { type: 'button', class: 'link-button', onclick: () => pickAndLink(v) }, 'Link something kept elsewhere…')))
+  if (tasks.finished.length) sections.push(section('Finished lately', null, null, taskList(tasks.finished.slice(0, 5), { where: lists.length > 0, who: true, done: true, changed: v.refresh })))
   v.body.replaceChildren(...sections)
 }
 
 const section = (title, count, actions, ...content) => el('section', { class: 'page-section' },
   el('h2', {}, title, count ? el('span', { class: 'page-count' }, String(count)) : null, actions ? el('span', { class: 'page-actions' }, ...actions) : null), ...content)
 const action = (label, onclick) => el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick }, label)
+
+const fileRow = (f, ...rest) => { const icon = svg(kindIcon(f.kind, f.thumb?.kind)); icon.classList.add(`kind-${f.kind}`); return el('li', { class: 'project-link' }, icon, el('button', { type: 'button', class: 'work-title', onclick: () => openFile(f.docId) }, f.title || 'Untitled'), ...rest) }
 
 // Something the project links that I have.
 function linkRow (v, l, extra = []) {
@@ -127,13 +193,11 @@ function linkRow (v, l, extra = []) {
   const icon = svg(l.type === 'folder' ? icons.sharedFolder : kindIcon(f?.kind, f?.thumb?.kind))
   if (l.type !== 'folder' && f) icon.classList.add(`kind-${f.kind}`)
   return el('li', { class: 'project-link' }, icon,
-    el('button', { type: 'button', class: 'work-title', onclick: () => (l.type === 'folder' ? leaveTo(l.id) : openFile(l.id)) }, l.title || 'Untitled'),
+    el('button', { type: 'button', class: 'work-title', onclick: () => (l.type === 'folder' ? openFiles(l.id) : openFile(l.id)) }, l.title || 'Untitled'),
     l.trashed ? el('span', { class: 'work-where' }, 'in the trash') : null,
     ...extra,
     off)
 }
-
-const leaveTo = (id) => window.dispatchEvent(new CustomEvent('commonplace:folder', { detail: id }))
 
 // What's linked that I don't have: how much, and who to ask.
 function notMine (v, links) {
@@ -163,33 +227,24 @@ async function giveDialog (v, links, who) {
   }, v)
 }
 
-function addTask (v, boards) {
-  const which = boards.length > 1 ? el('select', { class: 'tool-select', 'aria-label': 'On which board' }, ...boards.map((b) => el('option', { value: b.docId }, b.title))) : null
-  const input = el('input', { class: 'project-add', placeholder: 'Add a task', 'aria-label': 'Add a task', maxlength: '500' })
-  return el('form', { class: 'project-add-row', onsubmit: async (e) => { e.preventDefault(); const title = input.value.trim(); if (!title) return; input.value = ''; input.blur(); await act(() => cp.work('addTask', which?.value || boards[0].docId, title), v); v.body.querySelector('.project-add')?.focus() } }, input, which)
+function addTask (v) {
+  const input = el('input', { class: 'project-add', placeholder: 'Add a task', 'aria-label': 'Add a task', maxlength: '500', title: 'You can write #label, @person, !high or a day in it' })
+  return el('form', { class: 'project-add-row', onsubmit: (e) => { e.preventDefault(); if (!addLine({ o: v.o, ydoc: v.o.ydoc }, input.value)) return; input.value = ''; input.blur(); setTimeout(async () => { await v.refresh(); v.body.querySelector('.project-add')?.focus() }, 120) } }, input)
 }
 
-// A new board beside the project, so the same people have it if it's in a
-// shared folder.
-async function newBoard (v) {
-  const here = state.files.find((f) => f.docId === v.o.docId)
-  const name = await promptText({ title: 'New task board', label: 'Name', value: `${here?.title || 'Project'} tasks`, confirm: 'Create', body: here?.inSpace ? 'It goes in the same folder as this project, so the same people have it.' : 'It’s yours until you share it.' })
-  if (name) act(async () => { const id = await cp.createFile('tasks', name, here?.folderId || null); await cp.work('linkToProject', v.o.docId, [id]) }, v)
-}
-
-async function pickAndLink (v, kind = null) {
+async function pickAndLink (v) {
   const taken = new Set([v.o.docId, ...v.info.links.map((l) => l.id)])
-  const ids = await pickFiles({ title: kind ? 'Link a task board' : 'Link files and folders', confirm: 'Link', kind, taken })
+  const ids = await pickFiles({ title: 'Link files and folders', confirm: 'Link', taken })
   if (ids?.length) act(() => cp.work('linkToProject', v.o.docId, ids), v)
 }
 
 // ---- used elsewhere too -------------------------------------------------------------
 
 // Choose files (and shared folders) by name. Resolves to their ids, or null.
-export async function pickFiles ({ title, confirm, kind = null, taken = new Set() }) {
+export async function pickFiles ({ title, confirm, taken = new Set() }) {
   const all = [
-    ...(kind ? [] : state.folders.filter((f) => f.shared).map((f) => ({ id: f.id, title: f.name, icon: svg(icons.sharedFolder) }))),
-    ...state.files.filter((f) => f.kind !== 'folder' && !f.trashedAt && f.supported && !f.waitingForPeer && (!kind || f.kind === kind)).map((f) => { const icon = svg(kindIcon(f.kind, f.thumb?.kind)); icon.classList.add(`kind-${f.kind}`); return { id: f.docId, title: f.title || 'Untitled', icon } })
+    ...state.folders.filter((f) => f.shared).map((f) => ({ id: f.id, title: f.name, icon: svg(icons.sharedFolder) })),
+    ...state.files.filter((f) => f.kind !== 'folder' && !f.trashedAt && f.supported && !f.waitingForPeer).map((f) => { const icon = svg(kindIcon(f.kind, f.thumb?.kind)); icon.classList.add(`kind-${f.kind}`); return { id: f.docId, title: f.title || 'Untitled', icon } })
   ].filter((x) => !taken.has(x.id))
   const chosen = new Set()
   const search = el('input', { type: 'search', placeholder: 'Search by name', 'aria-label': 'Search by name', autocomplete: 'off', oninput: () => draw() })
@@ -207,18 +262,18 @@ export async function pickFiles ({ title, confirm, kind = null, taken = new Set(
 // From a file's menu: which of your projects it's part of.
 export async function projectsDialog (docId, title) {
   const projects = state.files.filter((f) => f.kind === 'project' && !f.trashedAt && f.docId !== docId && can(f, 'edit'))
-  const now = new Set((state.files.find((f) => f.docId === docId)?.projects || []).map((p) => p.id))
+  const now = new Set((state.files.find((f) => f.docId === docId)?.projects || []).filter((p) => p.linked).map((p) => p.id))
   const other = el('input', { name: '__new', maxlength: '200', autocomplete: 'off', placeholder: 'A new project’s name' })
   const res = await dialog({
-    title: `Projects “${title || 'Untitled'}” is part of`,
-    body: 'It stays where it is, and nobody gets access to it by this.',
+    title: `Link “${title || 'Untitled'}” to a project`,
+    body: 'It stays where it is, and nobody gets access to it by this. (To put it in a project for everyone there, move it to the project’s folder.)',
     fields: [...projects.map((p) => el('label', { class: 'check' }, el('input', { type: 'checkbox', name: p.docId, checked: now.has(p.docId) || null }), p.title || 'Untitled project')), el('label', { class: 'field' }, projects.length ? 'Or start one' : 'Start a project', other)],
     confirm: 'Done'
   })
   if (!res) return
   try {
     const { __new: name, ...on } = res.data
-    if (name.trim()) { const id = await cp.createFile('project', name.trim(), null); await cp.work('linkToProject', id, [docId]) }
+    if (name.trim()) { const id = await cp.work('createProject', name.trim(), null); await cp.work('linkToProject', id, [docId]) }
     for (const p of projects) if (on[p.docId] !== now.has(p.docId)) await cp.work(on[p.docId] ? 'linkToProject' : 'unlinkFromProject', p.docId, on[p.docId] ? [docId] : docId)
   } catch (err) { toast(cleanError(err)) }
 }

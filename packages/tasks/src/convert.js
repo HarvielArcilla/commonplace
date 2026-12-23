@@ -1,7 +1,9 @@
-// Exporting a task board as CSV or as a Markdown checklist.
+// Exporting tasks as CSV or as a Markdown checklist.
 
 import { readLists, cardsIn } from './model.js'
 import { issueKey, projectKey, readSprints } from './issues.js'
+import { fieldKey, readFields, readTypes, showValue } from './fields.js'
+import { labelsOf, stepsOf } from './parts.js'
 
 const cell = (v) => {
   const s = v == null ? '' : String(v)
@@ -13,9 +15,11 @@ export function exportCsv (ydoc, names = {}) {
   // (A project's issues also get their key, type, priority, points and sprint.)
   const issues = Boolean(projectKey(ydoc))
   const sprints = Object.fromEntries(readSprints(ydoc).map((s) => [s.id, s.name]))
-  const rows = [[...(issues ? ['Key', 'Type', 'Priority', 'Points', 'Sprint'] : []), 'List', 'Task', 'Done', 'Due', 'Assigned to', 'Notes']]
+  const types = Object.fromEntries(readTypes(ydoc).map((t) => [t.id, t.name]))
+  const own = readFields(ydoc)
+  const rows = [[...(issues ? ['Key', 'Type', 'Priority', 'Points', 'Sprint'] : []), 'List', 'Task', 'Done', 'Start', 'Due', 'Assigned to', 'Labels', ...own.map((f) => f.name), 'Notes']]
   for (const list of readLists(ydoc)) {
-    for (const c of cardsIn(ydoc, list.id)) rows.push([...(issues ? [issueKey(ydoc, c), c.type || 'task', c.priority || '', c.estimate ?? '', sprints[c.sprint] || ''] : []), list.name, c.title, c.done ? 'yes' : 'no', c.due || '', c.assignee ? names[c.assignee] || '' : '', c.notes])
+    for (const c of cardsIn(ydoc, list.id)) rows.push([...(issues ? [issueKey(ydoc, c), types[c.type] || c.type || 'task', c.priority || '', c.estimate ?? '', sprints[c.sprint] || ''] : []), list.name, c.title, c.done ? 'yes' : 'no', c.start || '', c.due || '', c.assignee ? names[c.assignee] || '' : '', labelsOf(c).join(', '), ...own.map((f) => showValue(f, c[fieldKey(f.id)])), c.notes])
   }
   return rows.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n'
 }
@@ -29,6 +33,7 @@ export function exportMarkdown (ydoc, title = 'Tasks', names = {}) {
     for (const c of cards) {
       const extra = [c.due ? `due ${c.due}` : '', c.assignee && names[c.assignee] ? `@${names[c.assignee]}` : ''].filter(Boolean).join(', ')
       out.push(`- [${c.done ? 'x' : ' '}] ${c.title || 'Untitled task'}${extra ? ` (${extra})` : ''}`)
+      for (const s of stepsOf(c)) out.push(`  - [${s.done ? 'x' : ' '}] ${s.text}`)
       if (c.notes) for (const line of c.notes.split('\n')) out.push(`  ${line}`)
     }
     out.push('')

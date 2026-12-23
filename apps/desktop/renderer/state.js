@@ -171,7 +171,7 @@ export function statusNotes (file, { detailed = false } = {}) {
   }
   if (file.role === 'viewer') notes.push({ text: 'You can view this file' })
   if (file.role === 'commenter') notes.push({ text: 'You can view and comment on this file' })
-  if (file.role === 'respondent') notes.push({ text: 'You can answer this form' })
+  if (file.role === 'respondent') notes.push({ text: file.kind === 'requests' ? 'You can ask for things here' : 'You can answer this form' })
   // In a team drive its server, not the owner, is the one that matters.
   if (file.drive?.in) {
     if (!file.drive.online) notes.push({ text: `${file.drive.hostName} is offline. Edits reach the drive when it’s back`, cls: detailed ? 'warn' : '' })

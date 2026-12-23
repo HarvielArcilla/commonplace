@@ -87,6 +87,8 @@ export class Folders {
   }
 
   renameFolder (id, name) {
+    const project = cleanName(name) && this.projectIn(id)
+    if (project && project.title !== cleanName(name) && canEdit(this.engine.access(project.docId)?.role)) this.rename(project.docId, cleanName(name))
     if (this.shared.isFolder(id)) { if (cleanName(name)) this.rename(id, cleanName(name)); return }
     const f = this.folders.get(id)
     if (f && cleanName(name)) { this.folders.set(id, { ...f, name: cleanName(name) }); this._changed() }

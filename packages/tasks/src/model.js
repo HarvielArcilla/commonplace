@@ -1,18 +1,21 @@
-// commonTasks data model, on top of the file's Y.Doc. No DOM code.
+// Tasks, on top of a file's Y.Doc: a task list's, or a project's own
+// (@commonplace/projects). No DOM code.
 //
 //   ydoc.getArray('lists')     list (column) ids, in order
-//   ydoc.getMap('listData')    id -> Y.Map { name }
+//   ydoc.getMap('listData')    id -> Y.Map { name, limit: most cards at once, or null }
 //   ydoc.getMap('cards')       id -> Y.Map {
 //                                title, notes: text
 //                                list:  the list it's in
 //                                pos:   a number that orders cards within a list
 //                                done:  bool
-//                                due:   'YYYY-MM-DD' or null
+//                                start, due: 'YYYY-MM-DD' or null
 //                                assignee: userId or null
 //                                created: ms
 //                                finishedAt: ms or null (kept by updateCard)
 //                                and issue fields (issues.js): num, type,
-//                                priority, estimate, epic, sprint, rank
+//                                priority, estimate, epic, sprint, rank;
+//                                labels, steps and more (parts.js), and the
+//                                board's own fields (fields.js)
 //                              }
 //
 // Cards are a map rather than arrays per list, so moving a card is setting
@@ -21,7 +24,8 @@
 // a list is a number between its neighbors'.
 
 import * as Y from 'yjs'
-import { newCardFields, isFinished } from './issues.js'
+import { newCardFields, isFinished, isWork } from './issues.js'
+import { comeRound, comeBack } from './parts.js'
 
 export const LISTS = 'lists'
 export const LIST_DATA = 'listData'
@@ -52,6 +56,12 @@ export function renameList (ydoc, id, name) {
   ydoc.getMap(LIST_DATA).get(id)?.set('name', name)
 }
 
+// The most cards a list should hold at once (null: as many as you like).
+export function limitList (ydoc, id, limit) {
+  const n = Math.round(Number(limit))
+  ydoc.getMap(LIST_DATA).get(id)?.set('limit', n > 0 ? n : null)
+}
+
 // Removes a list; its cards move to the first other list (or go, if none).
 export function deleteList (ydoc, id) {
   ydoc.transact(() => {
@@ -80,7 +90,7 @@ export function moveList (ydoc, id, by) {
 export function readLists (ydoc) {
   const data = ydoc.getMap(LIST_DATA)
   const seen = new Set()
-  return ydoc.getArray(LISTS).toArray().filter((id) => data.has(id) && !seen.has(id) && seen.add(id)).map((id) => ({ id, name: data.get(id).get('name') || '' }))
+  return ydoc.getArray(LISTS).toArray().filter((id) => data.has(id) && !seen.has(id) && seen.add(id)).map((id) => ({ id, name: data.get(id).get('name') || '', limit: data.get(id).get('limit') || null }))
 }
 
 export function readCard (ydoc, id) {
@@ -130,7 +140,9 @@ export function updateCard (ydoc, id, patch) {
     for (const [k, v] of Object.entries(patch)) c.set(k, v)
     // When it got finished (ticked, or into the last list), for summaries.
     const now = moves && isFinished(ydoc, c.toJSON())
-    if (was !== now) c.set('finishedAt', now ? Date.now() : null)
+    if (was === now) return
+    c.set('finishedAt', now ? Date.now() : null)
+    if (now) comeRound(ydoc, id); else comeBack(ydoc, id)
   })
 }
 
@@ -151,14 +163,14 @@ export function moveCard (ydoc, id, listId, beforeId = null) {
 }
 
 export function counts (ydoc) {
-  const cards = allCards(ydoc)
-  return { total: cards.length, done: cards.filter((c) => c.done).length }
+  const cards = allCards(ydoc).filter(isWork)
+  return { total: cards.length, done: cards.filter((c) => isFinished(ydoc, c)).length }
 }
 
 export function preview (ydoc) {
   const { total, done } = counts(ydoc)
   if (!total) return 'No tasks yet'
-  const open = allCards(ydoc).filter((c) => !c.done).slice(0, 3).map((c) => c.title || 'Untitled task')
+  const open = allCards(ydoc).filter((c) => isWork(c) && !isFinished(ydoc, c)).slice(0, 3).map((c) => c.title || 'Untitled task')
   return `${done} of ${total} done${open.length ? ` · ${open.join(' · ')}` : ''}`
 }
 

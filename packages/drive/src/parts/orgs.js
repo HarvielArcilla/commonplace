@@ -45,7 +45,7 @@ export class Orgs {
     const seen = new Set()
     for (let id = docId; id && !seen.has(id); id = this.shared.spaceOf(id)) {
       seen.add(id)
-      const org = orgs.find((o) => this.engine.getDoc(o.docId) && readOrg(this.engine.getDoc(o.docId).ydoc).folders.has(id))
+      const org = orgs.find((o) => { const said = this.engine.getDoc(o.docId) && readOrg(this.engine.getDoc(o.docId).ydoc); return said && (said.folders.has(id) || said.queues.has(id)) })
       if (org) return org.docId
     }
     return null
@@ -69,7 +69,7 @@ export class Orgs {
     return this._orgEntries().map((e) => {
       const doc = this.engine.getDoc(e.docId)
       const me = this.identity.userId
-      const org = doc ? readOrg(doc.ydoc) : { groups: new Map(), folders: new Map(), rules: {} }
+      const org = doc ? readOrg(doc.ydoc) : { groups: new Map(), folders: new Map(), queues: new Map(), rules: {} }
       const online = new Set((this.engine.status(e.docId)?.peers || []).map((p) => p.userId))
       const people = this.engine.membersDetailed(e.docId).map((m) => ({
         userId: m.userId,
@@ -98,6 +98,7 @@ export class Orgs {
           people: whoGets(org, f, ids, admins).size,
           outside: this.engine.membersDetailed(f.id).filter((m) => !ids.includes(m.userId)).map((m) => ({ userId: m.userId, name: this._nameIn(f.id, m.userId), role: m.role, until: m.until }))
         })).filter((f) => f.here).sort((a, b) => a.name.localeCompare(b.name)),
+        queues: [...org.queues.values()].filter((q) => this.files.has(q.id)).map((q) => ({ id: q.id, group: q.group, name: this.files.get(q.id).title })).sort((a, b) => a.name.localeCompare(b.name)),
         rules: org.rules,
         level: orgLevelOf(org.rules)
       }
@@ -179,14 +180,28 @@ export class Orgs {
     this._run(orgId, (set) => set('folders', folderId, true))
   }
 
+  // Gives a group a queue: everyone in the organization can ask it for
+  // things, and the group handles them. Returns its id.
+  async createOrgQueue (orgId, groupId) {
+    const org = this._org(orgId)
+    if (!org.members.owns(this.identity.userId)) throw new Error('Only the organization’s admins can do that.')
+    const { groups, queues } = readOrg(org.ydoc)
+    if (!groups.has(groupId)) throw new Error('No such group.')
+    if ([...queues.values()].some((q) => q.group === groupId)) throw new Error('This group takes requests already.')
+    const id = await this.createQueue(`${groups.get(groupId).name} requests`)
+    this._run(orgId, (set) => set('queues', id, groupId))
+    return id
+  }
+
   // It goes back to being an ordinary shared folder of mine: the people who
-  // had it through the organization don't any more.
+  // had it through the organization don't any more. (A queue, too.)
   removeOrgFolder (orgId, folderId) {
     const log = this.engine.membership(folderId)
     const people = new Set(this._org(orgId).members.detailed().map((m) => m.userId))
     this._run(orgId, (set, { ydoc }) => {
       for (const subject of readOrg(ydoc).folders.get(folderId)?.access.keys() || []) set('access', `${folderId}/${subject}`, null)
       set('folders', folderId, null)
+      set('queues', folderId, null)
       const sent = ydoc.getMap('sent')
       for (const key of [...sent.keys()]) if (key.startsWith(`${folderId}/`)) sent.delete(key)
     })
@@ -273,6 +288,7 @@ export class Orgs {
       groups: (id) => `the group ${org.groups.get(id)?.name || ''}`.trim(),
       in: (key) => { const [g, u] = key.split('/'); return `whether ${person(u)} is in ${org.groups.get(g)?.name || 'a group'}` },
       folders: (id) => `whether ${folder(id)} is the organization’s`,
+      queues: (id) => `who handles ${folder(id)}`,
       access: (key) => { const [id, s] = key.split('/'); return `what ${subject(s)} may do in ${folder(id)}` },
       rules: (key) => ORG_RULES[key]?.about || 'the rules'
     }
@@ -324,7 +340,7 @@ export class Orgs {
     const names = doc.ydoc.getMap('names')
     const known = [...people.keys()].map((u) => [u, u === me ? this.identity.name : doc.ydoc.getMap(PEOPLE).get(u)?.name || this.files.get(orgId)?.names?.[u]]).filter(([u, n]) => n && names.get(u) !== n)
     if (known.length) doc.ydoc.transact(() => { for (const [u, n] of known) names.set(u, String(n).slice(0, 40)) }, 'local')
-    const wants = new Map([...org.folders.values()].map((f) => [f.id, whoGets(org, f, people.keys(), admins)]))
+    const wants = new Map([...org.folders.values(), ...org.queues.values()].map((f) => [f.id, whoGets(org, f, people.keys(), admins)]))
     for (const [id, want] of wants) this._tendFolder(orgId, id, want, { people, admins, rules: org.rules, sent: doc.ydoc.getMap('sent') })
     // Shared folders inside those have their people from them: only who
     // co-owns them, and anyone who's left, is seen to.
@@ -373,7 +389,7 @@ export class Orgs {
       }
     }
     if (give.length || roles.length || out.length || owner) this.engine.changeMembers(id, { give, owner, roles: roles.filter((r) => !out.includes(r.userId)), out, after: 'hide' })
-    if (!top) return
+    if (!top || !this.shared.isFolder(id)) return
     if (!rules.copying && log.take) this.engine.setTake(id, false)
     if (!rules.asFiles && log.open !== 'sealed') this.setFolderOpen(id, false)
   }
@@ -408,7 +424,7 @@ export class Orgs {
   // newest first (from their signed logs; see accessLog).
   orgLog (orgId) {
     const org = readOrg(this._org(orgId).ydoc)
-    const ids = [orgId, ...[...org.folders.keys()].filter((id) => this.files.has(id))]
+    const ids = [orgId, ...[...org.folders.keys(), ...org.queues.keys()].filter((id) => this.files.has(id))]
     return ids.flatMap((id) => this.accessLog(id).map((e) => ({ ...e, place: this.files.get(id).title, org: id === orgId }))).sort((a, b) => b.at - a.at)
   }
 }

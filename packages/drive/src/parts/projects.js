@@ -1,18 +1,69 @@
-// The Drive's side of projects (@commonplace/projects): what a file is part
-// of, how a project's going, and everything there is to do across task
-// boards.
+// The Drive's side of projects (@commonplace/projects): which folder is
+// which project, what a file is part of, how a project's going, and
+// everything there is to do across projects and task lists.
 //
-// A project never gives access. For each thing it links, what's shown is
-// what I have; for something I don't have, only who linked it. And whoever
-// can share something is told which of the project's people can't open it.
+// The folder a project's file is in is the project, as with Git: what's in
+// it is in the project, down to a folder that's a project itself. If two
+// people make a folder a project at once there are two files; the older
+// counts, and the other can be merged into it. A project's file outside any
+// folder just links things.
+//
+// A project never gives access: its folder does, like any folder. For each
+// thing it links from elsewhere, what's shown is what I have; for something
+// I don't have, only who linked it. And whoever can share something is told
+// which of the project's people can't open it.
 
 import { canEdit, sealTo, parseInvite, deriveDocKeys } from '@commonplace/core'
-import { link, unlink, GIVEN } from '@commonplace/projects/model'
+import { link, unlink, bringIn, GIVEN } from '@commonplace/projects/model'
 import { bySoonest } from '@commonplace/tasks/work'
 
+const NAME_MS = 700
+const NOT_FILES = new Set(['folder', 'share', 'chat', 'notes', 'org', 'server'])
+
 export class Projects {
-  // docId -> the projects of mine that link it. Worked out once per change,
-  // since it's asked for each file shown.
+  // ---- which folder is which project ---------------------------------------------
+
+  // folderId -> the project files in it, the one that counts first. Worked
+  // out once per change, since it's asked for each file shown.
+  _projectFiles () {
+    if (!this._inFolders) {
+      this._inFolders = new Map()
+      for (const e of this.ofType('project')) {
+        const folder = this.shared.placeOf(e.docId)
+        // (One taken out of a shared folder stays with whoever had it open.)
+        if (e.trashedAt || !folder || (this.shared.isFolder(e.space) && !this.shared.items(e.space).has(e.docId))) continue
+        this._inFolders.set(folder, [...(this._inFolders.get(folder) || []), e])
+      }
+      const since = (e) => this.glance(e.docId).work?.since || Infinity
+      for (const files of this._inFolders.values()) files.sort((a, b) => since(a) - since(b) || (a.docId < b.docId ? -1 : 1))
+    }
+    return this._inFolders
+  }
+
+  // The project a folder is, or null.
+  projectIn (folderId) { return this._projectFiles().get(folderId)?.[0] || null }
+
+  // The folder a project is, or null (it's in none, or another counts there).
+  folderOfProject (projectId) {
+    const folder = this.shared.placeOf(projectId)
+    return folder && this.projectIn(folder)?.docId === projectId ? folder : null
+  }
+
+  _above (id) { return this.shared.isFolder(id) || this.files.has(id) ? this.shared.placeOf(id) : this.folders.get(id)?.parentId || null }
+
+  // The project something is in: the nearest folder above it that's one.
+  projectAround (id) {
+    let at = this._above(id)
+    if (at && at === this.folderOfProject(id)) at = this._above(at)
+    for (const seen = new Set(); at && !seen.has(at); at = this._above(at)) {
+      seen.add(at)
+      const p = this.projectIn(at)
+      if (p && p.docId !== id) return p
+    }
+    return null
+  }
+
+  // docId -> the projects of mine that link it.
   _linkedIn () {
     if (!this._projectsOf) {
       this._projectsOf = new Map()
@@ -24,7 +75,81 @@ export class Projects {
     return this._projectsOf
   }
 
-  projectsOf (docId) { return this._linkedIn().get(docId) || [] }
+  // What something is part of: the project it's in, then those linking it
+  // ({ id, title, linked }).
+  projectsOf (docId) {
+    const around = this.projectAround(docId)
+    return [...(around ? [{ id: around.docId, title: around.title, linked: false }] : []), ...(this._linkedIn().get(docId) || []).filter((p) => p.id !== around?.docId).map((p) => ({ ...p, linked: true }))]
+  }
+
+  _forgetProjects () { this._projectsOf = null; this._inFolders = null }
+
+  // A new project: a folder, with the project's file in it. In a shared
+  // folder it's one too, with the same people.
+  async createProject (name, parentId = null) {
+    const title = String(name || '').trim() || 'Untitled project'
+    const folderId = parentId && this.shared.isFolder(parentId) ? await this.createSharedFolder(title, parentId) : this.createFolder(title, parentId)
+    return this.makeProject(folderId)
+  }
+
+  // Makes a folder a project. Returns the project's id.
+  async makeProject (folderId) {
+    const name = this.shared.isFolder(folderId) ? this.files.get(folderId).title : this.folders.get(folderId)?.name
+    if (!name) throw new Error('That folder isn’t in your Drive any more.')
+    if (this.projectIn(folderId)) throw new Error('This folder is a project already.')
+    return this.create('project', name, { folderId })
+  }
+
+  // It's an ordinary folder again: the project's file, with its goal and
+  // tasks, goes to my trash. What's in the folder stays.
+  stopProject (folderId) {
+    for (const { docId } of [...(this._projectFiles().get(folderId) || [])]) {
+      this._projectToChange(docId)
+      this.moveFile(docId, null)
+      this.trash(docId)
+    }
+    this._changed()
+  }
+
+  // A project's file that's in no folder gets one, beside where it was.
+  giveFolder (projectId) {
+    if (this.shared.placeOf(projectId)) throw new Error('This project is in a folder already.')
+    this._projectToChange(projectId)
+    const folderId = this.createFolder(this.files.get(projectId).title || 'Untitled project')
+    this.moveFile(projectId, folderId)
+    return folderId
+  }
+
+  // Everything another project here (or a task list) has to do comes into
+  // this one, and its file goes to the trash. Returns how many tasks came.
+  mergeWork (projectId, fromId) {
+    const ydoc = this._projectToChange(projectId)
+    const from = this.files.get(fromId)
+    if (!['project', 'tasks'].includes(from?.type) || fromId === projectId) throw new Error('Only a project or a task list can be brought into a project.')
+    if (!canEdit(this.engine.access(fromId)?.role)) throw new Error('You can only view that one, so you can’t move what’s in it.')
+    const n = ydoc.transact(() => bringIn(ydoc, this.getDoc(fromId).ydoc), 'local')
+    ydoc.transact(() => unlink(ydoc, fromId), 'local')
+    if (this.shared.isFolder(from.space)) this.moveFile(fromId, null)
+    this.trash(fromId)
+    this.countEdit(projectId)
+    return n
+  }
+
+  // A project and its folder have one name, whichever is renamed.
+  _nameFolderSoon (projectId) {
+    clearTimeout(this._naming?.get(projectId))
+    this._naming ||= new Map()
+    const timer = setTimeout(() => {
+      this._naming.delete(projectId)
+      const folder = !this.stopped && this.folderOfProject(projectId)
+      const title = this.files.get(projectId)?.title
+      if (folder && title && title !== (this.folders.get(folder)?.name || this.files.get(folder)?.title)) this.renameFolder(folder, title)
+    }, NAME_MS)
+    timer.unref?.()
+    this._naming.set(projectId, timer)
+  }
+
+  // ---- what it links from elsewhere -------------------------------------------------
 
   _projectToChange (projectId) {
     if (this.files.get(projectId)?.type !== 'project') throw new Error('That project is no longer in your Drive.')
@@ -81,19 +206,39 @@ export class Projects {
     return this.join(invite)
   }
 
-  // Boards, with what's to do on them: [{ docId, title, work, projects }].
+  // ---- what there is to do -----------------------------------------------------------
+
+  // Projects and task lists, with what's to do in them.
   _boards () {
-    return this.ofType('tasks').filter((e) => !e.trashedAt).map((e) => ({ docId: e.docId, title: e.title || 'Untitled tasks', work: this.glance(e.docId).work, edit: canEdit(this.engine.access(e.docId)?.role) })).filter((b) => b.work)
+    return [...this.ofType('project'), ...this.ofType('tasks')].filter((e) => !e.trashedAt).map((e) => {
+      const seen = this.glance(e.docId).work
+      return { docId: e.docId, type: e.type, title: e.title || (e.type === 'project' ? 'Untitled project' : 'Untitled tasks'), work: e.type === 'project' ? seen?.tasks : seen, edit: canEdit(this.engine.access(e.docId)?.role) }
+    }).filter((b) => b.work)
   }
 
   _taskOn (b, t) { return { ...t, board: b.docId, boardTitle: b.title, edit: b.edit, assigneeName: t.assignee ? (t.assignee === this.identity.userId ? 'You' : this._nameIn(b.docId, t.assignee)) : null } }
 
-  // How a project's going: { goal, status, due, doneAt, links, tasks }.
+  // The files in a project's folder, but not those of a project inside it.
+  _filesIn (projectId) {
+    const folder = this.folderOfProject(projectId)
+    if (!folder) return []
+    const whose = new Map() // folder -> the project around what's in it
+    const around = (f) => {
+      if (!f) return null
+      if (!whose.has(f)) { whose.set(f, null); whose.set(f, this.projectIn(f)?.docId || around(this._above(f))) }
+      return whose.get(f)
+    }
+    return [...this.files.values()].filter((e) => !e.trashedAt && e.docId !== projectId && !NOT_FILES.has(e.type) && around(this.shared.placeOf(e.docId)) === projectId)
+  }
+
+  // Everything about a project: its goal and status, its folder, what it's
+  // in and what's in it, its links, and its tasks (its own, and those of the
+  // task lists in it).
   project (projectId) {
     const entry = this.files.get(projectId)
     const plan = entry?.type === 'project' && this.glance(projectId).work
     if (!plan) return null
-    const { linked, ...rest } = plan
+    const { linked, tasks: own, ...rest } = plan
     const me = this.identity.userId
     const given = this.getDoc(projectId).ydoc.getMap(GIVEN)
     const team = (this.describe(projectId)?.members || []).filter((m) => m.userId !== me && !m.pending)
@@ -104,22 +249,35 @@ export class Projects {
       const access = this.engine.access(id) || {}
       return { id, by, byName: by ? this._nameIn(projectId, by) : null, at, here: true, type: here.type, title: here.title, trashed: Boolean(here.trashedAt), cannot: team.filter((m) => !has.has(m.userId)).map((m) => ({ userId: m.userId, name: m.name, given: given.has(`${id}/${m.userId}`) })), manage: Boolean(access.manage) }
     })
-    const boards = this._boards().filter((b) => linked.some((l) => l.id === b.docId))
+    const folderId = this.folderOfProject(projectId)
+    const files = this._filesIn(projectId)
+    const inside = files.filter((e) => e.type !== 'project').sort((a, b) => Math.max(b.lastChangedAt || 0, b.lastEditedAt || 0, b.addedAt || 0) - Math.max(a.lastChangedAt || 0, a.lastEditedAt || 0, a.addedAt || 0))
+    const lists = new Set([projectId, ...files.filter((e) => e.type === 'tasks').map((e) => e.docId), ...linked.map((l) => l.id)])
+    const boards = this._boards().filter((b) => lists.has(b.docId) && (b.docId === projectId || b.type === 'tasks'))
     const sum = (k) => boards.reduce((n, b) => n + b.work[k], 0)
     return {
       ...rest,
+      folder: folderId ? { id: folderId, shared: this.shared.isFolder(folderId) } : null,
+      // Another project's file in this folder: this one's twin.
+      twins: folderId ? this._projectFiles().get(folderId).slice(1).map((e) => ({ docId: e.docId, title: e.title })) : [],
+      around: (() => { const p = this.projectAround(projectId); return p ? { docId: p.docId, title: p.title } : null })(),
+      projects: this.ofType('project').filter((e) => !e.trashedAt && e.docId !== projectId && this.projectAround(e.docId)?.docId === projectId && this.folderOfProject(e.docId)).map((e) => { const w = this.glance(e.docId).work; return { docId: e.docId, title: e.title, status: w?.status, due: w?.due, total: w?.tasks.total || 0, done: w?.tasks.done || 0 } }),
+      files: { count: inside.length, latest: inside.slice(0, 6).map((e) => e.docId) },
       links,
       tasks: {
         total: sum('total'),
         done: sum('done'),
-        boards: boards.map((b) => ({ docId: b.docId, title: b.title, total: b.work.total, done: b.work.done, sprint: b.work.sprint, edit: b.edit })),
+        sprint: own.sprint,
+        epics: own.epics,
+        milestones: own.milestones,
+        boards: boards.map((b) => ({ docId: b.docId, own: b.docId === projectId, title: b.title, total: b.work.total, done: b.work.done, edit: b.edit })),
         open: boards.flatMap((b) => b.work.open.map((t) => this._taskOn(b, t))).sort(bySoonest),
         finished: boards.flatMap((b) => b.work.finished.map((t) => this._taskOn(b, t))).sort((a, b) => b.at - a.at)
       }
     }
   }
 
-  // Everything that's mine to do, on every board, and what I finished lately.
+  // Everything that's mine to do, everywhere, and what I finished lately.
   myWork () {
     const mine = (list) => (b) => b.work[list].filter((t) => t.assignee === this.identity.userId).map((t) => ({ ...this._taskOn(b, t), projects: this.projectsOf(b.docId) }))
     const boards = this._boards()

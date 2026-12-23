@@ -1,9 +1,10 @@
-// Issues and sprints, on top of a task board (model.js). No DOM code.
+// Issues and sprints, on top of tasks (model.js). No DOM code.
 //
 //   ydoc.getMap('project')   { key: 'WEB' }   (no key: a plain board)
 //   cards (model.js) also carry:
 //     num       the number in the issue's key (WEB-142)
-//     type      'task' | 'bug' | 'story' | 'epic'
+//     type      'task' | 'bug' | 'story' | 'epic' | 'milestone', or one of
+//               the board's own (fields.js)
 //     priority  'highest' | 'high' | 'medium' | 'low' | 'lowest' | null
 //     estimate  story points, a number, or null
 //     epic      the id of the epic it belongs to, or null
@@ -26,12 +27,17 @@
 
 import * as Y from 'yjs'
 import { allCards, readCard, readLists, updateCard, CARDS } from './model.js'
+import { readTypes } from './fields.js'
+import { addDays, dayOf, DAY } from './days.js'
 
 export const PROJECT = 'project'
 export const SPRINTS = 'sprints'
 export const LINKS = 'links'
 export const WORKFLOW = 'workflow'
-export const TYPES = ['task', 'bug', 'story', 'epic']
+export const TYPES = ['task', 'bug', 'story', 'epic', 'milestone']
+// Something to do, rather than an epic (what a set of tasks adds up to) or a
+// milestone (a day by which): those two are planned around, not worked on.
+export const isWork = (c) => c.type !== 'epic' && c.type !== 'milestone'
 export const PRIORITIES = ['highest', 'high', 'medium', 'low', 'lowest']
 export const LINK_TYPES = {
   blocks: ['blocks', 'is blocked by'],
@@ -39,7 +45,6 @@ export const LINK_TYPES = {
   duplicates: ['duplicates', 'is duplicated by']
 }
 const KEY = /^[A-Z][A-Z0-9]{0,9}$/
-const DAY = /^\d{4}-\d{2}-\d{2}$/
 const newId = () => Math.random().toString(36).slice(2, 8) + Math.random().toString(36).slice(2, 6)
 
 // ---- the project and its keys ----------------------------------------------------
@@ -92,7 +97,7 @@ export function newCardFields (ydoc) {
 
 export function setIssueFields (ydoc, id, patch) {
   const clean = {}
-  if ('type' in patch) clean.type = TYPES.includes(patch.type) ? patch.type : 'task'
+  if ('type' in patch) clean.type = TYPES.includes(patch.type) || readTypes(ydoc).some((t) => t.id === patch.type) ? patch.type : 'task'
   if ('priority' in patch) clean.priority = PRIORITIES.includes(patch.priority) ? patch.priority : null
   if ('estimate' in patch) {
     const n = patch.estimate === '' || patch.estimate == null ? null : Number(patch.estimate)
@@ -166,9 +171,8 @@ export function startSprint (ydoc, id, { start, end } = {}) {
   if (!s) return
   const other = activeSprint(ydoc)
   if (other && other.id !== id) throw new Error(`“${other.name}” is still going. Complete it first.`)
-  const today = new Date().toISOString().slice(0, 10)
-  const from = start || s.get('start') || today
-  const to = end || s.get('end') || new Date(Date.parse(`${from}T12:00:00Z`) + 13 * 864e5).toISOString().slice(0, 10)
+  const from = start || s.get('start') || dayOf()
+  const to = end || s.get('end') || addDays(from, 13)
   if (to < from) throw new Error('A sprint ends after it starts.')
   ydoc.transact(() => { s.set('start', from); s.set('end', to); s.set('state', 'active') })
 }
@@ -184,6 +188,8 @@ export function completeSprint (ydoc, id, { moveTo = null } = {}) {
   ydoc.transact(() => {
     s.set('state', 'closed')
     s.set('completed', Date.now())
+    s.set('planned', cards.length)
+    s.set('plannedPoints', cards.reduce((n, c) => n + (Number(c.estimate) || 0), 0))
     s.set('finished', cards.length - open.length)
     s.set('points', cards.filter((c) => isFinished(ydoc, c)).reduce((n, c) => n + (Number(c.estimate) || 0), 0))
     for (const c of open) updateCard(ydoc, c.id, { sprint: target })
@@ -204,7 +210,7 @@ export function deleteSprint (ydoc, id) {
 export function sprintCards (ydoc, sprintId) {
   const sprints = ydoc.getMap(SPRINTS)
   const home = (c) => (c.sprint && sprints.has(c.sprint) ? c.sprint : null)
-  return allCards(ydoc).filter((c) => home(c) === sprintId && c.type !== 'epic').sort(byRank)
+  return allCards(ydoc).filter((c) => home(c) === sprintId && isWork(c)).sort(byRank)
 }
 
 // Moves a card to a sprint (or the backlog), before `beforeId` or last.

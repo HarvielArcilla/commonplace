@@ -43,7 +43,7 @@ peer to peer, with no commonplace cloud.
 
 ## 3. New apps
 
-- **commonTasks, issues and sprints**: issue keys (`WEB-142`), types,
+- **Tasks, issues and sprints**: issue keys (`WEB-142`), types,
   priorities, assignees, estimates, a backlog, sprints with dates, epics,
   links between issues, workflows (which state can follow which), and
   sprint and due dates on commonCalendar. Builds on the boards there now.
@@ -119,8 +119,8 @@ peer to peer, with no commonplace cloud.
    app; contacts linked to people on commonplace can be given tasks
    before they join a board.*
 3. **Notes**: quick capture, for what doesn't need a document.
-4. **Timelines**: a Gantt view of commonTasks (dates, lengths, what waits
-   on what).
+4. **Timelines**: a Gantt view of tasks (dates, lengths, what waits on
+   what). *Built, in commonProjects.*
 5. **Data files and databases**: tables with typed columns and views;
    reading XML, JSON, Parquet and SQLite files as tables. *Built: SQLite,
    Parquet, Arrow and Feather, Avro, JSON Lines, NumPy (.npy, .npz),
@@ -135,11 +135,11 @@ peer to peer, with no commonplace cloud.
    own.*
 6. **Formats from other apps**: HEIC, TIFF and RAW pictures; .rtf, Office
    templates, macro-free Office files; Outlook .msg and .pst; Visio .vsdx;
-   Jira and Trello exports into commonTasks; Pages, Numbers and Keynote.
+   Jira and Trello exports into a task list; Pages, Numbers and Keynote.
    *Built: TIFF anywhere and HEIC on a Mac, shown; .rtf into commonDocs;
    Word, Excel and PowerPoint templates and files with macros (macros
    left behind), and OpenDocument templates; Outlook .msg read in
-   commonMail; Jira CSV and Trello JSON into commonTasks; Pages, Numbers
+   commonMail; Jira CSV and Trello JSON into a task list; Pages, Numbers
    and Keynote shown by the preview they keep inside; Visio .vsdx (and
    its templates) onto a commonBoard, every page, connectors joined.
    Camera RAW (.cr2, .cr3, .nef, .arw, .dng, .raf and more) shows the

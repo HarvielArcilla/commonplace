@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { stepsOf } from '@commonplace/tasks/parts'
 import * as Y from 'yjs'
 import { initTasks, readLists, allCards } from '@commonplace/tasks/model'
 import { readSprints } from '@commonplace/tasks/issues'
@@ -27,7 +28,7 @@ test('a Jira export comes in with statuses, types, points, sprints and epics', (
   assert.equal(home.estimate, 5)
   assert.equal(home.epic, epic.id)
   assert.match(home.notes, /Assigned in Jira to Ana Ruiz/)
-  assert.match(home.notes, /Labels: web, copy/)
+  assert.deepEqual(home.labels, ['web', 'copy'])
   assert.equal(cards.find((c) => c.title === 'Fix the menu').priority, 'highest')
   assert.equal(cards.find((c) => c.title === 'Fix the menu').done, true)
   assert.deepEqual(readSprints(doc).map((s) => s.name), ['WEB Sprint 3'])
@@ -52,6 +53,7 @@ test('a Trello board comes in with its lists, cards and checklists', () => {
   assert.deepEqual(readLists(doc).map((l) => l.name), ['Ideas', 'Doing'])
   const herb = allCards(doc).find((c) => c.title === 'Herb bed')
   assert.equal(herb.due, '2027-03-01')
-  assert.match(herb.notes, /- \[x\] Dig\n- \[ \] Plant/)
+  assert.deepEqual(stepsOf(herb).map((x) => [x.text, x.done]), [['Dig', true], ['Plant', false]])
+  assert.deepEqual(herb.labels, ['spring'])
   assert.match(herb.notes, /Sam Lee/)
 })

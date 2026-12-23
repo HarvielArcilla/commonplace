@@ -1,9 +1,9 @@
-// Smart chips in commonDocs, and sending action items to commonTasks.
+// Smart chips in commonDocs, and sending action items to commonProjects.
 //
 // Typing @ offers people with access, files in your Drive and dates;
 // picking one places a chip. Clicking a chip opens its file, puts its date
 // on one of your calendars, or says whether its person can open this file.
-// "Send to a task board" turns the selected lines into cards, with person
+// "Send to a project" turns the selected lines into cards, with person
 // chips as who it's assigned to and date chips as due dates.
 
 import { actionItems, dayLabel } from '@commonplace/docs/editor'
@@ -13,7 +13,7 @@ import { state, cp, openFile, roleVerb } from './state.js'
 import { pageSuggestions, makePage } from './wiki-view.js'
 
 const MAX_FILES = 6
-const KIND_WORDS = { markdown: 'Document', paged: 'Document', sheet: 'Spreadsheet', slides: 'Presentation', tasks: 'Task board', calendar: 'Calendar', whiteboard: 'Whiteboard', design: 'Design', form: 'Form', file: 'File' }
+const KIND_WORDS = { markdown: 'Document', paged: 'Document', sheet: 'Spreadsheet', slides: 'Presentation', tasks: 'Task list', project: 'Project', calendar: 'Calendar', whiteboard: 'Whiteboard', design: 'Design', form: 'Form', file: 'File' }
 
 const fileOf = (docId) => state.files.find((f) => f.docId === docId)
 
@@ -211,7 +211,7 @@ function lineAround (o, attrs) {
   return found
 }
 
-// ---- action items to a task board ---------------------------------------------------------
+// ---- action items to a project ---------------------------------------------------------
 
 export async function sendToTasks (o) {
   const { state: s } = o.editor
@@ -220,7 +220,7 @@ export async function sendToTasks (o) {
   if (!items.length) { toast('Select the lines to send. Each line becomes a task.'); return }
   let boards
   try { boards = await cp.taskBoards() } catch (err) { toast(cleanError(err)); return }
-  if (!boards.length) { toast('Make a task board first (New → Task board), then send tasks to it.'); return }
+  if (!boards.length) { toast('Start a project or a task list first (New), then send tasks to it.'); return }
   const board = selectField({ label: 'Board', name: 'board', value: boards[0].docId, options: boards.map((b) => ({ value: b.docId, label: b.title })) })
   const list = selectField({ label: 'List', name: 'list', value: boards[0].lists[0]?.id, options: boards[0].lists.map((l) => ({ value: l.id, label: l.name })) })
   board.querySelector('select').addEventListener('change', (e) => {
@@ -234,7 +234,7 @@ export async function sendToTasks (o) {
     x.assignee || x.due ? el('span', { class: 'send-meta' }, [x.assignee ? `for ${names.get(x.assignee) || 'someone'}` : '', x.due ? `due ${dayLabel(x.due)}` : ''].filter(Boolean).join(', ')) : null)),
   items.length > 8 ? el('li', { class: 'send-more' }, `and ${items.length - 8} more`) : null)
   const res = await dialog({
-    title: `Send ${plural(items.length, 'task')} to a board`,
+    title: `Send ${plural(items.length, 'task')} to a project`,
     wide: true,
     fields: [preview, el('div', { class: 'ev-when' }, board, list), el('p', { class: 'fineprint-plain' }, 'People in a line become who it’s assigned to, and dates become due dates. Everyone the board is shared with will see the tasks.')],
     confirm: 'Send'

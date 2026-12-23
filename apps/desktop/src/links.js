@@ -1,6 +1,6 @@
 // Links between the apps, done in the background process because they
 // reach into other files in your Drive: action items from a document
-// become cards on a task board, a date in a document becomes a calendar
+// become tasks in a project or a task list, a date in a document becomes a calendar
 // event, cards with due dates show on your calendars, and documents link
 // to each other as a wiki's pages (backlinks, lists of pages).
 //
@@ -19,12 +19,14 @@ const MAX_ITEMS = 200
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 export function linkServices (drive) {
-  const files = (kind, { editable = false } = {}) => drive.list()
-    .filter((f) => f.kind === kind && drive.getDoc(f.docId) && (!editable || canEdit(f.role)))
-  const editableDoc = (docId, kind) => {
+  // Whatever keeps tasks: projects, and task lists.
+  const TASKS = ['project', 'tasks']
+  const files = (kinds, { editable = false } = {}) => drive.list()
+    .filter((f) => kinds.includes(f.kind) && drive.getDoc(f.docId) && (!editable || canEdit(f.role)))
+  const editableDoc = (docId, kinds) => {
     const f = drive.describe(docId)
     const doc = drive.getDoc(docId)
-    if (!f || !doc || f.kind !== kind) throw new Error('That file is no longer in your Drive.')
+    if (!f || !doc || !kinds.includes(f.kind)) throw new Error('That file is no longer in your Drive.')
     if (!canEdit(f.role)) throw new Error('You can only view that file, so you can’t add to it.')
     return doc
   }
@@ -57,17 +59,17 @@ export function linkServices (drive) {
       return drive.create(here?.kind === 'paged' ? 'paged' : 'markdown', name, { folderId: here?.folderId || null })
     },
 
-    // Task boards you can add to, with their lists.
-    boards: () => files('tasks', { editable: true }).map((f) => ({ docId: f.docId, title: f.title || 'Untitled board', lists: readLists(drive.getDoc(f.docId).ydoc) })),
+    // Projects and task lists you can add to, with their lists.
+    boards: () => files(TASKS, { editable: true }).map((f) => ({ docId: f.docId, title: f.title || 'Untitled', lists: readLists(drive.getDoc(f.docId).ydoc) })),
 
-    calendars: () => files('calendar', { editable: true }).map((f) => ({ docId: f.docId, title: f.title || 'Untitled calendar' })),
+    calendars: () => files(['calendar'], { editable: true }).map((f) => ({ docId: f.docId, title: f.title || 'Untitled calendar' })),
 
     // items: [{ title, due?: 'YYYY-MM-DD', assignee?: userId }], from a document.
     addCards (boardId, listId, items, from = null) {
-      const { ydoc } = editableDoc(boardId, 'tasks')
+      const { ydoc } = editableDoc(boardId, TASKS)
       const lists = readLists(ydoc)
       const list = lists.find((l) => l.id === listId) || lists[0]
-      if (!list) throw new Error('That board has no lists.')
+      if (!list) throw new Error('That has no lists to put a task in.')
       const clean = (items || []).slice(0, MAX_ITEMS)
         .map((x) => ({ title: String(x.title || '').trim().slice(0, 500), due: DAY.test(x.due || '') ? x.due : null, assignee: typeof x.assignee === 'string' ? x.assignee : null }))
         .filter((x) => x.title)
@@ -83,9 +85,9 @@ export function linkServices (drive) {
     // From outside the board (My work, a project): ticks a task, or not
     // after all; one that's in the last list goes back to the first.
     setTaskDone (boardId, cardId, done) {
-      const { ydoc } = editableDoc(boardId, 'tasks')
+      const { ydoc } = editableDoc(boardId, TASKS)
       const c = readCard(ydoc, cardId)
-      if (!c) throw new Error('That task isn’t on its board any more.')
+      if (!c) throw new Error('That task isn’t there any more.')
       ydoc.transact(() => {
         updateCard(ydoc, cardId, { done })
         if (!done && isFinished(ydoc, readCard(ydoc, cardId))) moveCard(ydoc, cardId, readLists(ydoc)[0].id)
@@ -93,19 +95,10 @@ export function linkServices (drive) {
       drive.countEdit(boardId)
     },
 
-    addTask (boardId, title) {
-      const { ydoc } = editableDoc(boardId, 'tasks')
-      const list = readLists(ydoc)[0]
-      const clean = String(title || '').trim().slice(0, 500)
-      if (!list) throw new Error('That board has no lists.')
-      if (clean) ydoc.transact(() => addCard(ydoc, list.id, clean), 'local')
-      drive.countEdit(boardId)
-    },
-
     // An all-day event on a day.
     addEvent (calendarId, { title, day }) {
       if (!DAY.test(day || '')) throw new Error('That isn’t a date.')
-      const { ydoc } = editableDoc(calendarId, 'calendar')
+      const { ydoc } = editableDoc(calendarId, ['calendar'])
       ydoc.transact(() => addEvent(ydoc, { title: String(title || '').trim().slice(0, 500) || 'Untitled event', allDay: true, start: day, end: dayKey(addDays(fromDayKey(day), 1)) }), 'local')
       return true
     },
@@ -114,13 +107,13 @@ export function linkServices (drive) {
     // and end, for your calendars.
     dueTasks () {
       const out = []
-      for (const f of files('tasks')) {
+      for (const f of files(TASKS)) {
         const ydoc = drive.getDoc(f.docId).ydoc
         for (const c of allCards(ydoc)) {
           const key = issueKey(ydoc, c)
-          if (c.due && DAY.test(c.due)) out.push({ docId: f.docId, board: f.title || 'Untitled board', cardId: c.id, title: `${key ? `${key} ` : ''}${c.title || 'Untitled task'}`, due: c.due, done: Boolean(c.done) })
+          if (c.due && DAY.test(c.due)) out.push({ docId: f.docId, board: f.title || 'Untitled', cardId: c.id, title: `${key ? `${key} ` : ''}${c.title || 'Untitled task'}`, due: c.due, done: Boolean(c.done) })
         }
-        for (const s of sprintDays(ydoc)) out.push({ docId: f.docId, board: f.title || 'Untitled board', title: s.title, due: s.day, done: false, kind: 'sprint' })
+        for (const s of sprintDays(ydoc)) out.push({ docId: f.docId, board: f.title || 'Untitled', title: s.title, due: s.day, done: false, kind: 'sprint' })
       }
       return out
     }

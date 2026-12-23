@@ -43,13 +43,12 @@ try { setFolded(localStorage.getItem(FOLD_KEY) === '1', false) } catch { setFold
 document.querySelectorAll('[data-action="fold"]').forEach((b) => b.addEventListener('click', () => setFolded(!document.body.classList.contains('margin-folded'))))
 
 const placeRule = (view) => {
-  const bar = view.querySelector('.bar')
-  const tools = view.querySelector('.toolbar')
-  view.style.setProperty('--rule-top', `${bar.offsetHeight + (tools?.offsetParent ? tools.offsetHeight : 0)}px`)
+  const heads = [...view.querySelectorAll(':scope > :is(.bar, .rooms-bar, .toolbar)')]
+  view.style.setProperty('--rule-top', `${heads.reduce((n, x) => n + (x.offsetParent ? x.offsetHeight : 0), 0)}px`)
 }
 for (const view of document.querySelectorAll('.view')) {
   const watch = new ResizeObserver(() => placeRule(view))
-  view.querySelectorAll('.bar, .toolbar').forEach((n) => watch.observe(n))
+  view.querySelectorAll('.bar, .rooms-bar, .toolbar').forEach((n) => watch.observe(n))
 }
 
 function showDrive () {

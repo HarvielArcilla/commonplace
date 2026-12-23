@@ -1,4 +1,4 @@
-// commonTasks, commonCalendar and commonBoard: their models, concurrent
+// Tasks, commonCalendar and commonBoard: their models, concurrent
 // edits, conflicts, exports and imports, and calendar reminders.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -20,7 +20,7 @@ import { Reminders } from '../apps/desktop/src/reminders.js'
 const sync = (a, b) => { Y.applyUpdate(b, Y.encodeStateAsUpdate(a, Y.encodeStateVector(b))); Y.applyUpdate(a, Y.encodeStateAsUpdate(b, Y.encodeStateVector(a))) }
 const copy = (d) => { const c = new Y.Doc(); Y.applyUpdate(c, Y.encodeStateAsUpdate(d)); return c }
 
-// ---- commonTasks ------------------------------------------------------------------
+// ---- tasks ------------------------------------------------------------------
 
 test('tasks: cards keep their order, move between lists, and merge', () => {
   const a = new Y.Doc()
@@ -46,8 +46,8 @@ test('tasks: cards keep their order, move between lists, and merge', () => {
   assert.equal(readCard(a, x).list, todo)
   updateCard(a, x, { done: true, due: '2026-11-02', notes: 'Tomatoes\nBeans' })
   const csv = tasksCsv(a)
-  assert.match(csv, /^List,Task,Done,Due,Assigned to,Notes\r\n/)
-  assert.match(csv, /To do,Order seedlings,yes,2026-11-02,,"Tomatoes\nBeans"/)
+  assert.match(csv, /^List,Task,Done,Start,Due,Assigned to,Labels,Notes\r\n/)
+  assert.match(csv, /To do,Order seedlings,yes,,2026-11-02,,,"Tomatoes\nBeans"/)
   assert.match(exportMarkdown(a, 'Garden'), /- \[x\] Order seedlings \(due 2026-11-02\)\n {2}Tomatoes/)
 })
 

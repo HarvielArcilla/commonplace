@@ -1,7 +1,8 @@
 // The Drive's sidebar: where you are, and the places you go.
 //
 //   Views          My Drive, Recent, Starred, Shared with me (and Owned by
-//                  me, if you turn it on), My work and Summary
+//                  me, if you turn it on), My work, Requests (once there
+//                  are any) and Summary
 //   Pinned         folders and files you pin, in the order you drag them to
 //   Projects       the ones that are going
 //   Tags           each tag in use (tags-view.js)
@@ -112,6 +113,7 @@ export function renderNav () {
       view('shared', 'Shared with me', icons.sharedFolder),
       shown('mine') ? view('mine', 'Owned by me', icons.person) : null,
       view('work', 'My work', icons.work),
+      state.files.some((f) => f.kind === 'requests' && !f.trashedAt) ? view('requests', 'Requests', icons.inbox) : null,
       view('summary', 'Summary', icons.chart),
       // Mail: your mailboxes, or (with none yet) the way to connect one.
       item({ key: 'app:mail', label: 'Mail', icon: svg(icons.mail), onclick: () => goApp('mail') }),
@@ -123,12 +125,12 @@ export function renderNav () {
     sections.push(section('pinned', 'Pinned', ...(pins.length ? pins : [el('p', { class: 'nav-hint' }, 'Pin a folder or file from its menu to keep it here.')])))
   }
 
-  const projects = state.files.filter((f) => f.project && f.project.status !== 'done' && !f.trashedAt).sort((a, b) => byTitle(a, b))
+  const projects = state.files.filter((f) => f.project && f.project.status !== 'done' && !f.trashedAt && !f.projects?.some((p) => !p.linked)).sort((a, b) => byTitle(a, b))
   if (shown('projects') && projects.length) {
     sections.push(section('projects', 'Projects', ...projects.map((f) => { const icon = svg(icons.project); icon.classList.add('kind-project'); return item({ key: `file:${f.docId}`, label: f.title || 'Untitled project', icon, onclick: () => hooks.openDocument(f.docId) }) })))
   }
 
-  const shared = state.folders.filter((f) => f.shared && !f.teamDrive && !f.org && !state.folders.find((p) => p.id === f.parentId)?.shared).sort(byName)
+  const shared = state.folders.filter((f) => f.shared && !f.teamDrive && !f.org && !f.project && !state.folders.find((p) => p.id === f.parentId)?.shared).sort(byName)
   if (shown('shared') && shared.length) {
     sections.push(section('shared', 'Shared folders', ...shared.map((f) => folderItem(f, item))))
   }
@@ -136,7 +138,7 @@ export function renderNav () {
   if (shown('orgs')) {
     for (const o of state.orgs.filter((x) => !x.waiting)) {
       sections.push(section('orgs', o.name,
-        ...state.folders.filter((f) => f.org?.id === o.id && !state.folders.find((p) => p.id === f.parentId)?.shared).sort(byName).map((f) => folderItem(f, item)),
+        ...state.folders.filter((f) => f.org?.id === o.id && !f.project && !state.folders.find((p) => p.id === f.parentId)?.shared).sort(byName).map((f) => folderItem(f, item)),
         item({ key: `org:${o.id}`, label: 'People and groups', icon: svg(icons.person), onclick: () => openOrg(o.id), extra: o.requests.length ? el('span', { class: 'nav-extra', title: 'Asking to join' }, String(o.requests.length)) : null })))
     }
   }
@@ -195,13 +197,20 @@ function section (key, title, ...items) {
 const byTitle = (a, b) => (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base', numeric: true })
 const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true })
 
+// (A folder that's a project looks like one, and opens on its home.)
+export function folderIcon (f) {
+  const icon = svg(f?.project ? icons.project : f?.shared ? icons.sharedFolder : icons.folder)
+  if (f?.project) icon.classList.add('kind-project')
+  return icon
+}
+
 function folderItem (f, item) {
   const live = hooks.folderStats(f.id)?.live
   return item({
     key: `folder:${f.id}`,
     label: f.name,
-    icon: svg(f.shared ? icons.sharedFolder : icons.folder),
-    onclick: () => goFolder(f.id),
+    icon: folderIcon(f),
+    onclick: () => (f.project ? hooks.openDocument(f.project) : goFolder(f.id)),
     extra: live ? el('span', { class: 'status-mark status-live', title: `${plural(live, 'file')} open now` }) : null
   })
 }

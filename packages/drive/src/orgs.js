@@ -18,6 +18,8 @@
 //   groups  id -> its name
 //   in      "<group>/<userId>" -> true
 //   folders docId -> true
+//   queues  docId -> the group that handles the requests in it; everyone in
+//           the organization can ask there (parts/requests.js)
 //   access  "<folder>/all", "<folder>/g:<group>", "<folder>/p:<userId>" -> role
 //   rules   see ORG_RULES
 // And what their computers note, as plain maps:
@@ -27,7 +29,7 @@
 import { isDocId, isHex64, GIVEN_ROLES, higher } from '@commonplace/core'
 import { choices, nextAt } from './choices.js'
 
-export const DECIDED = ['groups', 'in', 'folders', 'access', 'rules']
+export const DECIDED = ['groups', 'in', 'folders', 'access', 'rules', 'queues']
 
 export const orgApp = {
   type: 'org',
@@ -98,7 +100,7 @@ export function readOrg (ydoc) {
 }
 
 function parse (ydoc) {
-  const [named, within, listed, given, set] = DECIDED.map((name) => choices(ydoc.getMap(name)))
+  const [named, within, listed, given, set, asked] = DECIDED.map((name) => choices(ydoc.getMap(name)))
   const groups = new Map()
   for (const [id, { v }] of named) if (isGroupId(id)) groups.set(id, { id, name: cleanOrgName(v) || 'Group', people: new Set() })
   for (const key of within.keys()) {
@@ -112,7 +114,10 @@ function parse (ydoc) {
     if (ORG_ROLES.includes(role) && isSubject(subject) && (!subject.startsWith('g:') || groups.has(subject.slice(2)))) folders.get(id)?.access.set(subject, role)
   }
   const rules = Object.fromEntries(Object.keys(ORG_RULES).map((k) => [k, cleanRule(k, set.get(k)?.v)]))
-  return { groups, folders, rules }
+  // (A queue's access follows from whose it is, so nobody sets it.)
+  const queues = new Map()
+  for (const [id, { v: group }] of asked) if (isDocId(id) && isGroupId(group)) queues.set(id, { id, group, access: new Map([['all', 'respondent'], [`g:${group}`, 'editor']]) })
+  return { groups, folders, queues, rules }
 }
 
 // Who should have a folder, and as what: userId -> role. people: those in

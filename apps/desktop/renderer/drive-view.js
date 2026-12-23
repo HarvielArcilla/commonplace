@@ -17,15 +17,17 @@ import { shareDialog, setSyncMode, moveInDialog } from './share.js'
 import { restoreDialog } from './recovery-view.js'
 import { conflictsDialog } from './conflicts.js'
 import { teamDrives, driveOfFolder, driveCrumb, driveBar, driveEmpty, moveNote, driveSettings } from './teams-view.js'
-import { initNav, renderNav, isPinned, togglePin } from './drive-nav.js'
+import { initNav, renderNav, isPinned, togglePin, folderIcon } from './drive-nav.js'
 import { statusCell } from './status-marks.js'
 import { drawWork } from './work-view.js'
 import { drawSummary } from './summary-view.js'
 import { allTags, tagMarks, tagMenu, tagsDialog } from './tags-view.js'
 import { projectsDialog } from './project-view.js'
+import { roomTabs } from './project-rooms.js'
+import { drawRequests } from './requests-view.js'
 
 // Pages of the Drive that aren't lists of files.
-const PAGES = { work: drawWork, summary: drawSummary }
+const PAGES = { work: drawWork, requests: drawRequests, summary: drawSummary }
 
 let handlers = { openDocument: async () => {}, openJoinDialog: () => {} }
 
@@ -95,7 +97,8 @@ const folderById = (id) => state.folders.find((f) => f.id === id) || null
 const docs = () => state.files.filter((f) => f.kind !== 'folder' && !f.trashedAt)
 const trashed = () => state.files.filter((f) => f.kind !== 'folder' && f.trashedAt)
 const inTrash = () => state.prefs.filter === 'trash'
-const folderIcon = (f) => (f?.shared ? icons.sharedFolder : icons.folder)
+// (A folder that's a project opens on its home.)
+const openFolder = (f) => (f.project ? handlers.openDocument(f.project) : goTo(f.id))
 const canChange = (f) => !f?.shared || editorRole(f.role)
 
 function folderPath (id) {
@@ -116,7 +119,7 @@ function descendantIds (id) {
 
 function folderStats (id) {
   const ids = descendantIds(id)
-  const files = docs().filter((f) => ids.has(f.folderId))
+  const files = docs().filter((f) => ids.has(f.folderId) && !f.project?.folderId)
   return {
     items: files.length + state.folders.filter((f) => f.parentId === id).length,
     lastActivityAt: files.reduce((m, f) => Math.max(m, f.lastActivityAt || 0), 0),
@@ -149,7 +152,10 @@ function visibleItems () {
   // Starred files and the trash are gathered from every folder.
   const everywhere = searching || ['starred', 'trash', 'recent', 'shared', 'mine'].includes(state.prefs.filter) || Boolean(tagHere()) || state.prefs.type !== 'all'
   const inFolder = (f) => (f.folderId || null) === (state.folderId || null)
-  let files = (inTrash() ? trashed() : docs()).filter((f) => (everywhere || inFolder(f)) && matchesFilters(f))
+  // (A project is its folder here, and an organization's queues are under
+  // Requests, so neither is a file in the list as well.)
+  const elsewhere = (f) => Boolean(f.project?.folderId) || (f.kind === 'requests' && f.org)
+  let files = (inTrash() ? trashed() : docs()).filter((f) => (everywhere || (inFolder(f) && !elsewhere(f))) && matchesFilters(f))
   // (#word finds a tag.)
   if (searching) files = files.filter((f) => (q.startsWith('#') ? (f.tags || []).some((t) => t.name.toLowerCase().startsWith(q.slice(1))) : `${f.title} ${f.preview} ${(f.tags || []).map((t) => t.name).join(' ')}`.toLowerCase().includes(q)))
   let folders = everywhere || state.prefs.filter !== 'all' || state.prefs.type !== 'all'
@@ -183,6 +189,7 @@ function drawDrive () {
   $('#drive-view').classList.toggle('in-local', Boolean(state.local))
   $('#drive-view').classList.toggle('in-local-file', Boolean(state.local?.file))
   if (state.local) {
+    $('#folder-rooms').hidden = true
     renderLocalCrumbs()
     renderControls()
     drawLocal()
@@ -191,6 +198,9 @@ function drawDrive () {
   delete $('#file-list').dataset.localSig
   delete $('#file-list').dataset.localFile
   renderCrumbs()
+  const project = state.prefs.filter === 'all' && state.prefs.type === 'all' && !state.query.trim() ? folderById(state.folderId)?.project : null
+  $('#folder-rooms').hidden = !project
+  if (project) $('#folder-rooms').replaceChildren(roomTabs(project, 'files'))
   renderControls()
   $('#me-name').textContent = state.me?.name || ''
   // True for My Drive; a team drive's files are also kept on its server.
@@ -271,7 +281,7 @@ function renderCrumbs () {
   // The first crumb is the drive: My Drive, or the team drive it's in.
   const team = path[0]?.teamDrive ? path[0] : null
   if (team) path = path.slice(1)
-  const VIEW_NAMES = { recent: 'Recent', starred: 'Starred', shared: 'Shared with me', mine: 'Owned by me', trash: 'Trash', work: 'My work', summary: 'Summary', ...(tagHere() ? { [state.prefs.filter]: `#${tagName()}` } : {}) }
+  const VIEW_NAMES = { recent: 'Recent', starred: 'Starred', shared: 'Shared with me', mine: 'Owned by me', trash: 'Trash', work: 'My work', requests: 'Requests', summary: 'Summary', ...(tagHere() ? { [state.prefs.filter]: `#${tagName()}` } : {}) }
   const app = state.prefs.type !== 'all' ? state.apps.find((a) => a.kind === state.prefs.type) : null
   const root = app ? (app.kind === 'mail' ? 'Mail' : app.kind === 'contacts' ? 'Contacts' : app.name) : VIEW_NAMES[state.prefs.filter] || team?.name || 'My Drive'
   const crumbs = [{ id: team?.id || null, name: root, drive: !app && !VIEW_NAMES[state.prefs.filter] }, ...(app || VIEW_NAMES[state.prefs.filter] ? [] : path)]
@@ -293,7 +303,7 @@ function renderCrumbs () {
       else if (tagHere()) nav.append(title, el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `Options for the tag ${tagName()}`, onclick: (e) => tagMenu(e.currentTarget, tagName(), (to) => { state.prefs.filter = to ? `tag:${to.toLowerCase()}` : 'all'; savePrefs(); renderDrive() }) }, svg(icons.more)))
       else nav.append(title, ...(app?.kind === 'mail' ? [el('button', { type: 'button', class: 'btn btn-quiet crumb-share', onclick: () => connectMail() }, '+ Connect an account')] : [])) // (a view: Recent, Starred, an app...)
     } else {
-      const b = el('button', { type: 'button', class: 'crumb', onclick: () => goTo(c.id) }, c.name)
+      const b = el('button', { type: 'button', class: 'crumb', onclick: () => (c.project ? openFolder(c) : goTo(c.id)) }, c.name)
       dropTarget(b, c.id)
       nav.append(b)
     }
@@ -353,17 +363,17 @@ function renderList (list, files, folders, searching) {
       tabindex: '0',
       title: [stats.items ? plural(stats.items, 'item') : 'Empty', f.shared ? sharedNote(f).text : null].filter(Boolean).join('\n'),
       'aria-label': `Folder ${f.name}, ${plural(stats.items, 'item')}`,
-      onclick: (e) => { if (!e.target.closest('.row-menu')) goTo(f.id) },
-      onkeydown: (e) => { if (e.key === 'Enter' && e.target === row) { e.preventDefault(); goTo(f.id) } }
+      onclick: (e) => { if (!e.target.closest('.row-menu')) openFolder(f) },
+      onkeydown: (e) => { if (e.key === 'Enter' && e.target === row) { e.preventDefault(); openFolder(f) } }
     },
     el('div', { class: 'row-main' },
-      el('p', { class: 'row-title' }, svg(folderIcon(f)), el('span', {}, f.name), el('span', { class: 'row-count' }, String(stats.items || '')), where ? el('span', { class: 'row-where' }, `in ${where}`) : null)),
+      el('p', { class: 'row-title' }, folderIcon(f), el('span', {}, f.name), el('span', { class: 'row-count' }, String(stats.items || '')), where ? el('span', { class: 'row-where' }, `in ${where}`) : null)),
     el('div', { class: 'row-status' }, stats.live ? el('span', { class: 'status-mark status-live', title: `${stats.live} live now` }) : null),
     el('div', { class: 'row-owner' }, f.shared && f.role !== 'owner' ? f.owner?.name || 'Someone' : 'You'),
     el('div', { class: 'row-time' }, ago(stats.lastActivityAt || f.createdAt)),
     el('div', { class: 'row-menu' },
       el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `Options for folder ${f.name}`, onclick: (e) => folderMenu(e.currentTarget, f) }, svg(icons.more))))
-    row.item = { key: f.id, title: f.name, open: () => goTo(f.id) }
+    row.item = { key: f.id, title: f.name, open: () => openFolder(f) }
     draggable(row, { kind: 'folder', id: f.id })
     dropTarget(row, f.id)
     list.append(row)
@@ -414,15 +424,15 @@ function renderGrid (list, files, folders, searching) {
       role: 'listitem',
       tabindex: '0',
       'aria-label': `Folder ${f.name}, ${plural(stats.items, 'item')}`,
-      onclick: (e) => { if (!e.target.closest('.tile-menu')) goTo(f.id) },
-      onkeydown: (e) => { if (e.key === 'Enter' && e.target === tile) goTo(f.id) }
+      onclick: (e) => { if (!e.target.closest('.tile-menu')) openFolder(f) },
+      onkeydown: (e) => { if (e.key === 'Enter' && e.target === tile) openFolder(f) }
     },
     el('div', { class: 'tile-meta' },
-      el('p', { class: 'tile-title' }, svg(folderIcon(f)), el('span', {}, f.name)),
+      el('p', { class: 'tile-title' }, folderIcon(f), el('span', {}, f.name)),
       el('p', { class: 'tile-detail' }, el('span', {}, stats.items ? plural(stats.items, 'item') : 'Empty'), f.shared ? el('span', {}, sharedNote(f).text) : null,
         stats.live ? el('span', { class: 'status-mark status-live', title: `${stats.live} live now` }) : null)),
     el('button', { type: 'button', class: 'btn btn-quiet btn-icon tile-menu', 'aria-label': `Options for folder ${f.name}`, onclick: (e) => folderMenu(e.currentTarget, f) }, svg(icons.more)))
-    tile.item = { key: f.id, title: f.name, open: () => goTo(f.id) }
+    tile.item = { key: f.id, title: f.name, open: () => openFolder(f) }
     draggable(tile, { kind: 'folder', id: f.id })
     dropTarget(tile, f.id)
     folderGrid.append(tile)
@@ -594,7 +604,7 @@ function mailWelcome () {
 function contactsWelcome () {
   return el('div', { class: 'empty mail-welcome' },
     el('h2', {}, 'Your contacts'),
-    el('p', {}, 'An address book you share like any file: with your team, your family, or no one. Mail shows who people are, invites go to them, and task boards can give them work.'),
+    el('p', {}, 'An address book you share like any file: with your team, your family, or no one. Mail shows who people are, invites go to them, and projects can give them work.'),
     el('div', { class: 'welcome-actions' },
       el('button', { type: 'button', class: 'btn btn-primary', onclick: () => newDocument('contacts') }, 'Start an address book'),
       el('button', { type: 'button', class: 'btn', onclick: importFile }, 'Import a .vcf file')),
@@ -613,10 +623,27 @@ async function newDocument (type) {
   const app = state.apps.find((a) => a.type === type)
   if (app?.kind === 'code') return newCodeFile(state.folderId) // named first: the name says the language
   if (app?.kind === 'mail') return connectMail()
-  const title = { paged: 'Untitled document', sheet: 'Untitled spreadsheet', slides: 'Untitled presentation', tasks: 'Untitled tasks', calendar: 'Untitled calendar', mail: 'Untitled mailbox', contacts: 'Contacts', whiteboard: 'Untitled whiteboard', design: 'Untitled design', form: 'Untitled form', notebook: 'Untitled notebook', paint: 'Untitled painting', project: 'Untitled project' }[app?.kind] || 'Untitled notes'
+  if (app?.kind === 'project') return newProject()
+  const title = { paged: 'Untitled document', sheet: 'Untitled spreadsheet', slides: 'Untitled presentation', tasks: 'Untitled list', requests: 'Requests', calendar: 'Untitled calendar', mail: 'Untitled mailbox', contacts: 'Contacts', whiteboard: 'Untitled whiteboard', design: 'Untitled design', form: 'Untitled form', notebook: 'Untitled notebook', paint: 'Untitled painting' }[app?.kind] || 'Untitled notes'
   const docId = await cp.createFile(type, title, app?.kind === 'contacts' && state.prefs.type === 'contacts' ? null : state.folderId)
   await handlers.openDocument(docId, { focusTitle: app?.kind !== 'contacts' })
 }
+
+async function newProject () {
+  const here = folderById(state.folderId)
+  const name = await promptText({ title: 'New project', label: 'Name', placeholder: 'Spring launch', confirm: 'Create project', body: here?.shared ? `It’s a folder in “${here.name}”, so the same people have it.` : 'It’s a folder: whatever you put in it is part of the project. Share it when you’re ready.' })
+  if (!name) return
+  try { await handlers.openDocument(await cp.work('createProject', name, state.folderId)) } catch (err) { toast(cleanError(err)) }
+}
+
+// In a folder's menu: making it a project, or an ordinary folder again.
+const projectEntry = (f) => (f.project
+  ? { label: 'Stop being a project…', disabled: !canChange(f), onSelect: async () => {
+      const p = await cp.work('project', f.project)
+      const n = p?.tasks.boards.find((b) => b.own)?.total || 0
+      if (await confirmAction({ title: `Make “${f.name}” an ordinary folder?`, body: `Everything in the folder stays. Its goal${n ? ` and its ${plural(n, 'task')} go` : ' goes'} to your trash${f.shared ? ', for everyone in it' : ''}.`, confirm: 'Make it a folder' })) { try { await cp.work('stopProject', f.id) } catch (err) { toast(cleanError(err)) } }
+    } }
+  : { label: 'Make this a project', hint: 'With a goal, tasks and a timeline beside its files', icon: icons.project, disabled: !canChange(f), onSelect: async () => { try { await handlers.openDocument(await cp.work('makeProject', f.id)) } catch (err) { toast(cleanError(err)) } } })
 
 // ---- templates and copies ----------------------------------------------------------
 
@@ -693,6 +720,7 @@ function folderMenu (anchor, f) {
     { label: 'Share…', icon: icons.share, onSelect: () => shareFolder(f) },
     { label: 'Rename…', onSelect: async () => { const name = await promptText({ title: 'Rename folder', label: 'Name', value: f.name, confirm: 'Rename' }); if (name) cp.renameFolder(f.id, name) } },
     { label: 'Move to…', onSelect: () => moveDialog({ kind: 'folder', id: f.id, name: f.name, current: f.parentId }) },
+    projectEntry(f),
     pinEntry('folder', f.id),
     { sep: true },
     {
@@ -757,7 +785,8 @@ const pinEntry = (type, id) => ({ label: isPinned(type, id) ? 'Remove from the s
 function sharedFolderMenu (anchor, f) {
   openMenu(anchor, [
     { label: 'Open', onSelect: () => goTo(f.id) },
-    { label: 'Projects…', icon: icons.project, onSelect: () => projectsDialog(f.id, f.name) },
+    projectEntry(f),
+    { label: 'Link to a project…', onSelect: () => projectsDialog(f.id, f.name) },
     pinEntry('folder', f.id),
     { label: 'Share…', icon: icons.share, onSelect: () => shareDialog(f.id) },
     canChange(f) ? { label: 'Rename…', onSelect: async () => { const name = await promptText({ title: 'Rename shared folder', label: 'Name', value: f.name, confirm: 'Rename', body: 'Everyone in the folder sees the new name.' }); if (name) cp.renameFolder(f.id, name) } } : null,
@@ -819,20 +848,23 @@ async function newSharedFolder () {
   } catch (err) { toast(cleanError(err)) }
 }
 
-async function shareFolder (f) {
+// before(): what to do first, once it's agreed. Returns whether it was.
+export async function shareFolder (f, { before = null } = {}) {
   const ok = await confirmAction({
     title: `Share “${f.name}”?`,
     body: 'It becomes a shared folder, with its subfolders. Everyone you invite gets every file you own inside it. Files other people own stay in it for you only.',
     confirm: 'Make it shared',
     danger: false
   })
-  if (!ok) return
+  if (!ok) return false
   try {
+    await before?.()
     const id = await cp.shareFolder(f.id)
     if (state.folderId === f.id) state.folderId = id
     await refreshLists()
-    shareDialog(id)
+    setTimeout(() => shareDialog(id), 50)
   } catch (err) { toast(cleanError(err)) }
+  return true
 }
 
 async function refreshLists () {

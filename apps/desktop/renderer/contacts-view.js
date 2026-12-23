@@ -201,7 +201,7 @@ function drawDetail (v) {
     row('Address', field('address', { rows: '3', placeholder: 'Street, city, country', 'aria-label': 'Address' }, 'textarea')),
     row('Birthday', field('birthday', { type: 'text', placeholder: 'YYYY-MM-DD', 'aria-label': 'Birthday', pattern: '(\\d{4}|-)-\\d{2}-\\d{2}', maxlength: '10' })),
     row('Website', field('website', { type: 'url', placeholder: 'https://', 'aria-label': 'Website' })),
-    row('On commonplace', here, 'Link them to someone you share files with, and task boards can give them work.'),
+    row('On commonplace', here, 'Link them to someone you share files with, and projects can give them work.'),
     row('Notes', field('notes', { rows: '4', 'aria-label': 'Notes' }, 'textarea')),
     ro ? null : el('footer', { class: 'contact-foot' },
       el('button', {

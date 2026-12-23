@@ -2,7 +2,7 @@
 
 # commonplace
 
-**A free, open-source office suite you collaborate in like Google Workspace, without a server or an account.** Documents, spreadsheets, presentations, task boards, calendars, whiteboards, forms and a shared drive, synced directly between the people using them.
+**A free, open-source office suite you collaborate in like Google Workspace, without a server or an account.** Documents, spreadsheets, presentations, projects, calendars, whiteboards, forms and a shared drive, synced directly between the people using them.
 
 ![Two people working on the same document: Sam's suggested edit and reply in the margin, his cursor in the text](docs/images/doc.png)
 
@@ -35,13 +35,13 @@ Work on the same file at the same time, see each other's cursors, leave comments
 
 ![Presenter view: the current slide, the next one, speaker notes and a timer](docs/images/presenter.png)
 
-**commonTasks** is a task board: lists of cards you drag between, with due dates, notes and the person it's assigned to, as a board or a checklist. Exports `.csv` and Markdown.
+**commonProjects** turns a folder into a project: what's in the folder is in the project, and whoever has the folder has all of it. **Home** says what it's for, how it's going and what's next; **Work** has its tasks; **Files** is the folder. A small list that doesn't need a project around it is a task list, a file of its own.
 
-![commonTasks: three lists of tasks, one open in the side panel](docs/images/tasks.png)
+![commonProjects: a project's tasks on a board, one open in the side panel](docs/images/tasks.png)
 
 **commonMail** reads the email account you already have (any that offers IMAP), shared with whoever you choose, like a team inbox. Your password stays on your computer. Old mail saved as `.eml`, `.mbox` or Outlook `.msg` opens read-only.
 
-**commonContacts** is an address book you share like any file. Mail shows who people are and adds a sender in one click, invites can be emailed to someone from it, and task boards can give work to contacts who are on commonplace. Imports and exports `.vcf`, so it moves to and from Apple Contacts, Google Contacts, Outlook and phones.
+**commonContacts** is an address book you share like any file. Mail shows who people are and adds a sender in one click, invites can be emailed to someone from it, and projects can give work to contacts who are on commonplace. Imports and exports `.vcf`, so it moves to and from Apple Contacts, Google Contacts, Outlook and phones.
 
 **commonCalendar** has month and week views, all-day and repeating events, reminders, and dragging events to another day. Everyone sees times in their own time zone. Repeats can be as particular as “the last Friday of every other month”. Imports, exports and edits `.ics` files where they are, so events move to and from Google Calendar, Apple Calendar and Outlook.
 
@@ -77,9 +77,11 @@ Work on the same file at the same time, see each other's cursors, leave comments
 
 **PDFs** can be highlighted and noted, for everyone (as comments, with replies) or just for you (kept in your My Drive, on each of your computers). Their Tools put pages in order, turn, take out and split them, put PDFs together, fill in forms, and place a drawn signature; changes become a new version, or your own copy if you can't edit the file. Highlights can be saved into the PDF (shown by other readers), or as Markdown or W3C Web Annotations. Redacting makes a copy where the pages with something hidden are pictures, so what was under the black isn’t in the file at all; page numbers, case numbers and a watermark go on any PDF.
 
-**Issues and sprints in commonTasks.** A board can use issue keys: each task gets one (`WEB-142`), a type, a priority, points, an epic and links to other issues; a Backlog plans sprints with dates and goals; lists can say what may follow them (a workflow); sprint dates and due dates show on commonCalendar.
+**Tasks** have people, start and due dates, a priority, points, labels, a checklist, tasks inside them, links to files, web addresses and other tasks, and whatever fields and types you add. They can repeat, belong to an epic, and move through a workflow you choose. Write one in a line, `Fix the sign-in page /bug #web @tom !high friday`, or paste a list to make one of each. See them as a board (grouped by person, epic or priority, with limits), a backlog with sprints, a checklist, a table to change many at once, a timeline you drag, or reports. Exports `.csv` and Markdown; Jira and Trello exports come in; due dates and sprints show on commonCalendar.
 
-**commonProjects** says what a piece of work is for and gathers what belongs to it: task boards, files and shared folders, linked where they are. It shows what's left to do across its boards, soonest first, and how far along it is; every file says which project it's part of. A project gives nobody access by itself: it tells you which of its people can't open something, and you can give it to them there. **My work** lists what's yours to do on every board you have.
+**Requests** are how people ask a group for work without being in its project. In an organization, a group can take requests from everyone; outside one, share a queue like a form. Each person sees only what they asked for and how it's going. The group answers, says no, or takes it on, which makes it a task; the task's progress goes back to whoever asked.
+
+**Projects also link** files and shared folders kept elsewhere. A link gives nobody access: the project tells you which of its people can't open something, and you can give it to them there. **My work** lists what's yours to do everywhere.
 
 **Tags** go on any file, just for you or for everyone who has it; each one is a place in the sidebar, and `#draft` finds it in search. **Summary** shows the days you changed things, what takes up the space and how near your limits it is, and the tasks and projects you've finished. It's worked out on your computer and nobody else sees it.
 
@@ -111,7 +113,7 @@ Everything you share lives on the computers of the people you share it with, so 
 
 ![A comment on a spreadsheet cell, mentioning Maya](docs/images/comments.png)
 
-**The apps work together.** Type @ in a document to place a person, a file or a date as a chip; clicking a file opens it, and a date can go straight onto one of your calendars. Select some lines and **Send to a task board**: each line becomes a card, people in it become who it's assigned to and dates become due dates. Calendars can show the due dates from your task boards (for you only; nothing is copied). Copy a chart from commonSheets as a picture and paste it into a document or slide. Each file still keeps its own people: linking to a file never shares it.
+**The apps work together.** Type @ in a document to place a person, a file or a date as a chip; clicking a file opens it, and a date can go straight onto one of your calendars. Select some lines and **Send to a project**: each line becomes a card, people in it become who it's assigned to and dates become due dates. Calendars can show the due dates from your projects (for you only; nothing is copied). Copy a chart from commonSheets as a picture and paste it into a document or slide. Each file still keeps its own people: linking to a file never shares it.
 
 ![Lines with chips for a date, a person and a file, about to become tasks](docs/images/links.png)
 
@@ -289,8 +291,9 @@ packages/drive   commonDrive: the file index, background syncing, history, linke
 packages/docs    commonDocs: the app descriptor, rich-text editor, comments and suggestions
 packages/sheets  commonSheets: workbook model, formula engine, .xlsx, .ods and .csv
 packages/slides  commonSlides: deck model, text-box editor, .pptx and .odp import and export
-packages/tasks   commonTasks: lists and cards, .csv and Markdown
-packages/projects commonProjects: what a piece of work is for, and what belongs to it
+packages/projects commonProjects: a folder with a goal and its work
+packages/tasks   tasks, sprints and plans, for projects and task lists
+packages/requests asking a group for work, sealed to the group
 packages/calendar commonCalendar: events, repeats, .ics
 packages/whiteboard commonBoard: shapes, connectors and diagrams, drawing them as SVG
 packages/design  commonDesign: frames, images, components, exports of frames

@@ -321,7 +321,7 @@ function renderToolbar () {
     tool('pageLink', 'Link to a page (or type [[)', el('span', { class: 'tool-text' }, '[[ ]]'), (e) => e.chain().focus().insertContent('[[').run()),
     tool('pageList', 'A list of pages, by their properties', el('span', { class: 'tool-text' }, '≣'), async (e) => { const attrs = await pageListDialog(); if (attrs) e.chain().focus().insertPageList(attrs).run() }),
     tool('props', 'Properties of this page', el('span', { class: 'tool-text' }, 'Aa:'), () => o.wiki?.show()),
-    tool('sendTasks', 'Send the selected lines to a task board', icons.tasks, () => sendToTasks(o)),
+    tool('sendTasks', 'Send the selected lines to a project', icons.tasks, () => sendToTasks(o)),
     tool('find', 'Find and replace', icons.search, () => openFind(o, { replace: true }), { key: 'Mod-F' })
   ].filter(Boolean))
   groups.push([

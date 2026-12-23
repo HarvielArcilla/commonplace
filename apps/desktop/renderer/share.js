@@ -10,9 +10,10 @@ import { swapDialog, namesake } from './swap-view.js'
 import { openOrg } from './orgs-view.js'
 import { linksSection, checkMark, checkPerson, accessHistory, loadChecked } from './access-view.js'
 
-// The roles someone can be given in a file: forms are answered, not viewed.
+// The roles someone can be given in a file: forms are answered, and queues
+// asked, not viewed.
 // Only its owners let people share. A link never makes a co-owner.
-const rolesFor = (kind, owner = false, member = false) => [...(owner && member ? ['coowner'] : []), ...(owner ? ['manager'] : []), ...(kind === 'form' ? ['respondent', 'editor'] : ['editor', 'commenter', 'viewer'])]
+const rolesFor = (kind, owner = false, member = false) => [...(owner && member ? ['coowner'] : []), ...(owner ? ['manager'] : []), ...(['form', 'requests'].includes(kind) ? ['respondent', 'editor'] : ['editor', 'commenter', 'viewer'])]
 const roleOptions = (kind, selected, owner) => rolesFor(kind, owner, true).map((r) => el('option', { value: r, selected: r === selected || null }, ROLE_LABEL[r]))
 
 function currentFile (docId) {
@@ -122,7 +123,7 @@ function shareMore (docId, f) {
   if (manage) out.push(linksSection(docId, () => window.dispatchEvent(new Event('commonplace:share-changed'))))
   out.push(...relaySection(docId, f))
   if (f.access.managed) {
-    const others = manage && !['form', 'tasks'].includes(f.kind)
+    const others = manage && !['form', 'requests', 'tasks'].includes(f.kind)
     out.push(el('div', { class: 'share-footer' },
       others ? el('label', { class: 'check', title: 'commonplace holds them to it. It can’t stop someone taking a picture of their screen.' }, el('input', { type: 'checkbox', checked: f.takeAllowed ? null : '', onchange: (e) => act(() => cp.setTakeAllowed(docId, !e.target.checked)) }), 'People who can only view or comment can’t copy, print or export') : null,
       el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => accessHistory(docId) }, 'Who’s had access…'),
@@ -216,7 +217,7 @@ function inviteControls (docId, kind, owner) {
     row('I approve each person', 'Nobody gets anything until you say yes. You need to be online.', ask),
     row('Password', 'The link is useless without it. Send it another way.', lock, password),
     noteRow,
-    kind === 'form' ? null : el('div', { class: 'computer-actions' }, keep))
+    ['form', 'requests'].includes(kind) ? null : el('div', { class: 'computer-actions' }, keep))
 
   const draw = () => {
     const v = set()
@@ -291,7 +292,7 @@ async function copyLink (docId, options) {
   try {
     await cp.copyInvite(docId, role, { expiresIn: Number(expiresIn) || null, once, ask, access, until, after, note, password })
     window.dispatchEvent(new Event('commonplace:share-changed'))
-    const what = access === 'online' ? 'Guest link copied. It works for one person, while you’re online.' : role === 'viewer' ? 'View-only invite link copied.' : role === 'commenter' ? 'Invite link to comment copied.' : role === 'respondent' ? 'Link to answer the form copied.' : 'Invite link copied.'
+    const what = access === 'online' ? 'Guest link copied. It works for one person, while you’re online.' : role === 'viewer' ? 'View-only invite link copied.' : role === 'commenter' ? 'Invite link to comment copied.' : role === 'respondent' ? 'Link copied.' : 'Invite link copied.'
     toast(password ? `${what} Send the password another way.` : ask && access !== 'online' ? `${what} You\u2019ll approve each person.` : what)
   } catch (err) { toast(cleanError(err)) }
 }

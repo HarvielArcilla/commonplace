@@ -7,7 +7,7 @@ export const contactsApp = {
   type: 'contacts',
   kind: 'contacts',
   name: 'Address book',
-  description: 'People and how to reach them, shared with whoever you choose. Mail, invites and task boards use it.',
+  description: 'People and how to reach them, shared with whoever you choose. Mail, invites and projects use it.',
   schemaVersion: 1,
   exports: ['vcf'],
   initContent (ydoc) { initContacts(ydoc) },

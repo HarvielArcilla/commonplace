@@ -1,4 +1,4 @@
-// My work: what's mine to do on every task board I have, soonest first.
+// My work: what's mine to do in every project and task list I have, soonest first.
 // And how a task looks anywhere outside its board (a project uses it too).
 
 import { el, plural, toast, cleanError } from './ui.js'
@@ -19,7 +19,7 @@ const openTask = (t) => window.dispatchEvent(new CustomEvent('commonplace:open',
 
 // t: a task as drive.project() and drive.myWork() give it. where: say which
 // board it's on; who: say whose it is.
-export function taskRow (t, { where = true, who = false, done = false, changed = () => {} } = {}) {
+export function taskRow (t, { where = true, who = false, done = false, changed = () => {}, open = openTask } = {}) {
   const late = !done && t.due && t.due < day()
   return el('li', { class: `work-task${done ? ' done' : ''}` },
     el('input', {
@@ -33,7 +33,7 @@ export function taskRow (t, { where = true, who = false, done = false, changed =
         if (!done) toast(`Done: ${t.title}`, { label: 'Undo', run: async () => { await cp.work('setTaskDone', t.board, t.id, false); changed() } })
       }
     }),
-    el('button', { type: 'button', class: 'work-open', onclick: () => openTask(t) },
+    el('button', { type: 'button', class: 'work-open', onclick: () => open(t) },
       el('span', { class: 'work-title' }, t.key ? el('span', { class: 'issue-key' }, `${t.key} `) : null, t.title),
       t.waits ? el('span', { class: 'chip blocked', title: 'Waiting on another task' }, 'Blocked') : null,
       where ? el('span', { class: 'work-where' }, [t.projects?.[0]?.title, t.boardTitle].filter(Boolean).join(' / ')) : null),
@@ -48,8 +48,8 @@ export function drawWork (list) {
     const w = await cp.work('myWork')
     if (!w.open.length && !w.finished.length) {
       page.replaceChildren(el('div', { class: 'empty' }, el('h2', {}, 'Nothing for you to do'),
-        el('p', {}, w.boards ? 'Tasks given to you on any of your task boards gather here, soonest first.' : 'Tasks given to you gather here, from every task board you have. There are none yet.'),
-        w.boards ? null : el('button', { type: 'button', class: 'btn btn-primary', onclick: async () => window.dispatchEvent(new CustomEvent('commonplace:open', { detail: { docId: await cp.createFile('tasks', 'Untitled tasks', state.folderId) } })) }, 'Start a task board')))
+        el('p', {}, w.boards ? 'Tasks given to you in any of your projects and task lists gather here, soonest first.' : 'Tasks given to you gather here, from every project and task list you have. There are none yet.'),
+        w.boards ? null : el('button', { type: 'button', class: 'btn btn-primary', onclick: async () => window.dispatchEvent(new CustomEvent('commonplace:open', { detail: { docId: await cp.createFile('tasks', 'Untitled list', state.folderId) } })) }, 'Start a task list')))
       return
     }
     const [today, week] = [day(), day(7)]

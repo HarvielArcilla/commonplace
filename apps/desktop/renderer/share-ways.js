@@ -15,6 +15,10 @@ const FORM_WAYS = [
   { id: 'answers', name: 'Get answers', says: 'They can fill it in, and see only their own answers.', set: { role: 'respondent', expiresIn: String(30 * DAY) } },
   { id: 'build', name: 'Build it together', says: 'They can change the questions and see every answer.', set: { role: 'editor' } }
 ]
+const QUEUE_WAYS = [
+  { id: 'ask', name: 'Let them ask', says: 'They can ask for things, and see only what they asked for.', set: { role: 'respondent', expiresIn: '' } },
+  { id: 'handle', name: 'Handle it together', says: 'They see every request, answer it and take it on.', set: { role: 'editor' } }
+]
 // A shared folder's people have no end date from a link (see share.js).
 const FOLDER_OUTSIDE = { id: 'outside', name: 'Someone outside', says: 'View only, and you approve each person.', set: { role: 'viewer', ask: true, expiresIn: String(DAY) } }
 
@@ -27,6 +31,7 @@ export const ownWays = readOwn
 
 export function waysFor (kind, owner = true) {
   if (kind === 'form') return FORM_WAYS.map(full)
+  if (kind === 'requests') return QUEUE_WAYS.map(full)
   const own = readOwn().filter((w) => (owner || (w.set.role !== 'manager' && w.set.access !== 'online')) && (kind !== 'folder' || (w.set.access || 'always') === 'always'))
   return [...WAYS.map((w) => (w.id === 'outside' && kind === 'folder' ? FOLDER_OUTSIDE : w)), ...own.map((w) => ({ ...w, own: true }))].map(full)
 }
@@ -43,7 +48,7 @@ export function keepWay (name, set) {
 export const dropWay = (id) => writeOwn(readOwn().filter((w) => w.id !== id))
 
 // The one to start from, by kind of thing shared.
-const lastKey = (kind) => (kind === 'form' ? 'form' : 'file')
+const lastKey = (kind) => (['form', 'requests'].includes(kind) ? kind : 'file')
 const readLast = () => { try { return JSON.parse(localStorage.getItem(LAST_KEY) || '{}') || {} } catch { return {} } }
 export const lastWay = (kind) => readLast()[lastKey(kind)] || null
 export const rememberWay = (kind, id) => { try { localStorage.setItem(LAST_KEY, JSON.stringify({ ...readLast(), [lastKey(kind)]: id })) } catch {} }

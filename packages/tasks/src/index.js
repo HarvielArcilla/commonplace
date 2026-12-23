@@ -1,9 +1,10 @@
-// commonTasks app descriptor: what commonDrive needs to create, preview,
-// merge and restore task boards. The board lives in the desktop app.
+// A task list (part of commonProjects): what commonDrive needs to create,
+// preview, merge and restore one. Its views live in the desktop app.
 
 import * as Y from 'yjs'
 import { initTasks, preview, thumbnail, allCards, readLists, LISTS, LIST_DATA, CARDS } from './model.js'
 import { PROJECT, SPRINTS, LINKS, WORKFLOW } from './issues.js'
+import { FIELDS, TYPES_MAP } from './fields.js'
 import { work } from './work.js'
 import { taskTemplates } from './templates.js'
 import { chosenVersions } from '@commonplace/core/container'
@@ -13,7 +14,7 @@ import { chosenVersions } from '@commonplace/core/container'
 function units (ydoc) {
   const out = new Map()
   for (const c of allCards(ydoc)) {
-    const { id, pos, finishedAt, ...props } = c
+    const { id, pos, finishedAt, next, ...props } = c
     out.set(`card|${id}`, { kind: 'card', sig: JSON.stringify(props), text: [c.title || 'Untitled task', c.notes].filter(Boolean).join('\n'), props: c, prev: null })
   }
   for (const l of readLists(ydoc)) out.set(`list|${l.id}`, { kind: 'list', sig: l.name, text: l.name, prev: null })
@@ -39,11 +40,13 @@ function resolve (ydoc, rec, choice) {
   })
 }
 
+export const TASK_ROOTS = [{ name: LISTS, type: 'array' }, ...[LIST_DATA, CARDS, PROJECT, SPRINTS, LINKS, WORKFLOW, FIELDS, TYPES_MAP].map((name) => ({ name, type: 'map' }))]
+
 export const tasksApp = {
   type: 'tasks',
   kind: 'tasks',
-  name: 'Task board',
-  description: 'Lists of tasks with due dates and people, as a board or a checklist; or issues, with keys, sprints and a backlog. Exports .csv and Markdown.',
+  name: 'Task list',
+  description: 'Things to do, on their own: a small list that doesn’t need a project around it. Exports .csv and Markdown.',
   schemaVersion: 1,
   exports: ['csv', 'md'],
   initContent (ydoc) { initTasks(ydoc) },
@@ -54,7 +57,7 @@ export const tasksApp = {
   resolve,
   snapshotUnit,
   templates: taskTemplates,
-  history: { roots: [{ name: LISTS, type: 'array' }, { name: LIST_DATA, type: 'map' }, { name: CARDS, type: 'map' }, { name: PROJECT, type: 'map' }, { name: SPRINTS, type: 'map' }, { name: LINKS, type: 'map' }, { name: WORKFLOW, type: 'map' }] }
+  history: { roots: TASK_ROOTS }
 }
 
 export default tasksApp

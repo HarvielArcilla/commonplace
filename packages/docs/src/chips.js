@@ -5,7 +5,7 @@
 // the same for someone who doesn't have that file.
 //
 // Lines with chips are also action items: "Order compost @Sam @Tue, Oct 20"
-// becomes a card for Sam due on the 20th when sent to a task board.
+// becomes a card for Sam due on the 20th when sent to a project.
 
 import { Node, mergeAttributes } from '@tiptap/core'
 import { Plugin } from '@tiptap/pm/state'

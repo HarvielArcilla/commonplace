@@ -10,6 +10,7 @@
   "dependencies": {
     "@commonplace/core": "0.1.0",
     "@commonplace/projects": "0.1.0",
+    "@commonplace/requests": "0.1.0",
     "@commonplace/tasks": "0.1.0",
     "diff": "^9.0.0",
     "hyperswarm": "^4.17.2",

@@ -34,14 +34,14 @@ export function mountCalendar (o) {
     writable: true,
     layout: (() => { try { return localStorage.getItem(VIEW_KEY) === 'week' ? 'week' : 'month' } catch { return 'month' } })(),
     cursor: new Date(), // a day in the period shown
-    // Cards with due dates from your task boards: yours to show or hide,
-    // read from boards you already have, never copied into the calendar.
+    // Cards with due dates from your projects and task lists: yours to show or hide,
+    // read from ones you already have, never copied into the calendar.
     showTasks: (() => { try { return localStorage.getItem(TASKS_KEY) !== 'off' } catch { return true } })(),
     tasks: [],
     undo: new Y.UndoManager([o.ydoc.getMap(EVENTS)], { trackedOrigins: new Set([null]) })
   }
   v.root = el('div', { class: 'cal-app' })
-  v.margin = el('nav', { class: 'cal-nav', 'aria-label': 'Month, coming up and task boards' })
+  v.margin = el('nav', { class: 'cal-nav', 'aria-label': 'Month, coming up, and tasks' })
   $('#desk').replaceChildren(v.root)
   let frame = 0
   const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; render(v); o.refreshMargin() }) }
@@ -120,7 +120,7 @@ function render (v) {
   drawMargin(v)
 }
 
-// ---- the margin: a small month, what's coming up, your task boards ---------------
+// ---- the margin: a small month, what's coming up, your tasks ---------------
 
 function goTo (v, day) {
   v.cursor = v.layout === 'month' ? new Date(day.getFullYear(), day.getMonth(), 1) : day
@@ -170,14 +170,14 @@ function drawMargin (v) {
   const boards = new Map()
   for (const t of v.tasks) if (!t.done) boards.set(t.docId, { name: t.board, n: (boards.get(t.docId)?.n || 0) + 1 })
   const tasks = el('section', { class: 'nav-group' },
-    el('p', { class: 'margin-heading' }, 'Task boards'),
+    el('p', { class: 'margin-heading' }, 'Tasks'),
     el('label', { class: 'nav-check', title: 'Only you see these' },
       el('input', { type: 'checkbox', checked: v.showTasks || null, onchange: (e) => { v.showTasks = e.target.checked; try { localStorage.setItem(TASKS_KEY, v.showTasks ? 'on' : 'off') } catch {} render(v) } }),
       'Show due dates'),
     boards.size
       ? el('ul', {}, ...[...boards].map(([docId, b]) => el('li', {}, el('button', { type: 'button', class: 'nav-row', title: `Open “${b.name}”`, onclick: () => openFile(docId) },
         el('span', { class: 'nav-row-label' }, b.name), el('span', { class: 'nav-row-count' }, String(b.n))))))
-      : el('p', { class: 'nav-empty' }, 'Tasks with due dates on your boards show here.'))
+      : el('p', { class: 'nav-empty' }, 'Tasks with due dates in your projects and lists show here.'))
 
   v.margin.replaceChildren(mini, upcoming, tasks)
 }

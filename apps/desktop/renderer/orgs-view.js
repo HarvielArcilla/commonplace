@@ -161,17 +161,27 @@ function groups (org) {
       ? org.groups.map((g) => el('li', { class: 'person' },
         el('span', { class: 'person-name' }, g.name,
           el('span', { class: 'person-note' }, g.people.length ? g.people.map(name).join(', ') : 'Nobody yet'),
-          gets(g).length ? el('span', { class: 'person-note' }, `Gets ${gets(g).join(', ')}`) : null),
+          gets(g).length ? el('span', { class: 'person-note' }, `Gets ${gets(g).join(', ')}`) : null,
+          org.queues.some((q) => q.group === g.id) ? el('span', { class: 'person-note' }, 'Takes requests from everyone here') : null),
         org.admin
           ? el('div', { class: 'person-controls' }, button('People…', () => groupPeople(org, g)),
             el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `More for ${g.name}`, onclick: (e) => openMenu(e.currentTarget, [
               { label: 'Rename…', onSelect: async () => { const n = await promptText({ title: 'Rename the group', label: 'Name', value: g.name, confirm: 'Rename' }); if (n) { await act('setOrgGroup', org.id, n, g.id); refresh() } } },
+              queueItem(org, g),
               { sep: true },
               { label: 'Delete group…', danger: true, onSelect: async () => { if (await confirmAction({ title: `Delete “${g.name}”?`, body: 'People lose the folders they only had through it. Nobody leaves the organization.', confirm: 'Delete group' })) { await act('removeOrgGroup', org.id, g.id); refresh() } } }
             ], { label: g.name }) }, svg(icons.more)))
           : null))
       : [el('li', { class: 'fineprint-plain' }, 'No groups yet.')]))
   ]
+}
+
+// Whether a group takes requests: a queue everyone in the organization can
+// ask, and the group handles.
+function queueItem (org, g) {
+  const q = org.queues.find((x) => x.group === g.id)
+  if (!q) return { label: 'Take requests', hint: `Everyone in ${org.name} can ask ${g.name} for things`, onSelect: async () => { await act('createOrgQueue', org.id, g.id); toast(`Everyone in ${org.name} can now ask ${g.name}, under Requests`); refresh() } }
+  return { label: 'Stop taking requests…', onSelect: async () => { if (await confirmAction({ title: `Stop taking requests for ${g.name}?`, body: 'Nobody can ask any more, and people lose what they asked. You keep the queue and everything in it.', confirm: 'Stop taking requests' })) { await act('removeOrgFolder', org.id, q.id); refresh() } } }
 }
 
 async function newGroup (org) {

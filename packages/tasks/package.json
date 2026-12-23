@@ -8,7 +8,12 @@
     "./convert": "./src/convert.js",
     "./issues": "./src/issues.js",
     "./import": "./src/import.js",
-    "./work": "./src/work.js"
+    "./work": "./src/work.js",
+    "./days": "./src/days.js",
+    "./fields": "./src/fields.js",
+    "./parts": "./src/parts.js",
+    "./plan": "./src/plan.js",
+    "./quick": "./src/quick.js"
   },
   "dependencies": {
     "yjs": "^13.6.33",

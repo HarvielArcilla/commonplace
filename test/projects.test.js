@@ -11,8 +11,8 @@ import { Drive } from '@commonplace/drive'
 import { docsApp, CONTENT_FIELD } from '@commonplace/docs'
 import { tasksApp } from '@commonplace/tasks'
 import { projectsApp } from '@commonplace/projects'
-import { setPlan, readProject, link } from '@commonplace/projects/model'
-import { addCard, updateCard, moveCard, readLists, readCard } from '@commonplace/tasks/model'
+import { setPlan, readProject, link, keyFor, initProject } from '@commonplace/projects/model'
+import { addCard, updateCard, moveCard, readLists, readCard, allCards } from '@commonplace/tasks/model'
 import { dayOf } from '../packages/drive/src/parts/summary.js'
 
 const APPS = [docsApp, tasksApp, projectsApp]
@@ -41,7 +41,7 @@ test('a project gathers its boards and files, and a file knows what it’s part 
   const brief = await d.create('docs', 'Brief')
   d.linkToProject(project, [one, two, brief, project, 'f'.repeat(32)])
   assert.equal(d.project(project).links.length, 3, 'not itself, nor something I don’t have')
-  assert.deepEqual(d.describe(brief).projects, [{ id: project, title: 'Launch' }])
+  assert.deepEqual(d.describe(brief).projects, [{ id: project, title: 'Launch', linked: true }])
 
   const late = card(d, one, 'Write copy', { due: '2027-01-05', assignee: uid(d) })
   card(d, two, 'Call the paper', { due: '2027-01-02' })
@@ -67,6 +67,68 @@ test('a project gathers its boards and files, and a file knows what it’s part 
   assert.deepEqual(d.describe(brief).projects, [])
   d.trash(project)
   assert.deepEqual(d.describe(one).projects, [], 'nothing is part of a project in the trash')
+})
+
+test('a folder with a project’s file in it is the project, down to the next one', async (t) => {
+  const d = await alone(t)
+  const project = await d.createProject('Spring launch')
+  const folder = d.folderOfProject(project)
+  assert.deepEqual([d.folders.get(folder).name, d.listFolders()[0].project, d.describe(project).project.folderId], ['Spring launch', project, folder])
+  const sub = d.createFolder('Drafts', folder)
+  const brief = await d.create('docs', 'Brief', { folderId: sub })
+  const list = await d.create('tasks', 'Press', { folderId: folder })
+  const out = await d.create('docs', 'Elsewhere')
+  assert.deepEqual(d.describe(brief).projects, [{ id: project, title: 'Spring launch', linked: false }], 'in it, folders inside and all')
+  assert.deepEqual([d.describe(out).projects, d.describe(project).projects], [[], []])
+
+  // Its own tasks and its lists' are one amount of work.
+  card(d, project, 'Write copy', { assignee: uid(d) })
+  updateCard(ydoc(d, list), card(d, list, 'Call the paper'), { done: true })
+  const p = d.project(project)
+  assert.deepEqual([p.tasks.total, p.tasks.done, p.files.count, p.tasks.open[0].key, p.tasks.boards.map((b) => b.own)], [2, 1, 2, 'SL-1', [true, false]])
+  assert.deepEqual(d.myWork().open.map((x) => [x.title, x.boardTitle]), [['Write copy', 'Spring launch']])
+
+  // A project inside it keeps what's its own.
+  const inner = await d.makeProject(sub)
+  assert.deepEqual(d.describe(brief).projects.map((x) => x.title), ['Drafts'])
+  assert.deepEqual([d.project(project).projects.map((x) => x.title), d.project(project).files.count, d.project(inner).around.title], [['Drafts'], 1, 'Spring launch'])
+  await assert.rejects(d.makeProject(sub), /already/)
+
+  // One name for both, whichever's renamed.
+  d.renameFolder(folder, 'Summer launch')
+  assert.equal(d.files.get(project).title, 'Summer launch')
+  ydoc(d, project).transact(() => ydoc(d, project).getMap('meta').set('title', 'Autumn launch'), 'renderer')
+  await until(() => d.folders.get(folder).name === 'Autumn launch', 'the folder to be renamed')
+
+  d.stopProject(sub)
+  assert.deepEqual([d.describe(brief).projects.map((x) => x.title), Boolean(d.files.get(inner).trashedAt), d.folders.has(sub)], [['Autumn launch'], true, true])
+})
+
+test('two project files in one folder: the older counts, and the other’s work can come into it', async (t) => {
+  const d = await alone(t)
+  const first = await d.createProject('Launch')
+  const folder = d.folderOfProject(first)
+  await sleep(5)
+  const second = await d.create('project', 'Launch too', { folderId: folder })
+  assert.deepEqual([d.projectIn(folder).docId, d.folderOfProject(second), d.project(first).twins.map((x) => x.docId)], [first, null, [second]])
+  card(d, first, 'One')
+  const epic = card(d, second, 'Big', { type: 'epic' })
+  card(d, second, 'Two', { epic })
+  setPlan(ydoc(d, second), { goal: 'Sell out' })
+  assert.equal(d.mergeWork(first, second), 2)
+  const cards = allCards(ydoc(d, first))
+  assert.equal(cards.find((c) => c.title === 'One').num, 1)
+  assert.deepEqual(cards.map((c) => c.num).sort(), [1, 2, 3], 'the ones that came are numbered after')
+  assert.equal(cards.find((c) => c.title === 'Two').epic, epic)
+  assert.equal(readLists(ydoc(d, first)).length, 3, 'lists of the same name are one')
+  assert.deepEqual([d.project(first).goal, d.project(first).twins, Boolean(d.files.get(second).trashedAt)], ['Sell out', [], true])
+
+  // A file in no folder is given one.
+  const loose = await d.create('project', 'Loose')
+  assert.equal(d.folderOfProject(loose), null)
+  assert.equal(d.folderOfProject(loose), null)
+  assert.equal(d.folderOfProject(loose) || d.giveFolder(loose), d.folderOfProject(loose))
+  assert.deepEqual(['Spring launch', 'Website', '2027 plan', 'Émile'].map(keyFor), ['SL', 'WEB', 'P', 'EMI'])
 })
 
 test('when a task was finished: ticked, or moved into the last list', async (t) => {
@@ -173,8 +235,30 @@ test('the summary: days I changed things, what takes the space, what got finishe
 
 test('two people link things at once, and both stay', () => {
   const [a, b] = [new Y.Doc(), new Y.Doc()]
+  initProject(a, 'Launch', 1)
   link(a, ['a'.repeat(32), 'nonsense'], 'maya', 1)
   link(b, ['b'.repeat(32)], 'lee', 2)
   Y.applyUpdate(a, Y.encodeStateAsUpdate(b))
   assert.deepEqual(readProject(a).linked.map((l) => l.by), ['maya', 'lee'])
+})
+
+test('a project in a shared folder: everyone in it has it all, and stopping it is for everyone', async (t) => {
+  const testnet = await createTestnet(3)
+  const open = async (name) => { const d = new Drive({ dataDir: tmp(), apps: APPS, lan: false, swarm: { dht: new DHT({ bootstrap: testnet.bootstrap, host: '127.0.0.1' }), refreshMs: 500 } }); d.setProfile({ name }); await d.start(); return d }
+  const maya = await open('Maya')
+  const lee = await open('Lee')
+  t.after(async () => { await maya.stop(); await lee.stop(); await testnet.destroy() })
+  const folder = await maya.createSharedFolder('Launch')
+  const project = await maya.makeProject(folder)
+  card(maya, project, 'Write copy')
+  await lee.join(maya.invite(folder, 'editor'))
+  await until(() => lee.project(project)?.tasks.total === 1, 'Lee to have the project')
+  lee.markOpened(project)
+  assert.equal(lee.folderOfProject(project), folder)
+  const inner = await lee.createProject('Press', folder)
+  await until(() => maya.project(project).projects[0]?.docId === inner, 'the project inside to arrive')
+  assert.ok(maya.shared.isFolder(maya.folderOfProject(inner)), 'a shared folder too')
+  maya.stopProject(folder)
+  await until(() => lee.projectIn(folder) === null, 'it to stop being one for Lee')
+  assert.ok(lee.shared.isFolder(folder))
 })

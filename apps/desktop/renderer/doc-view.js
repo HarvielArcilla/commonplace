@@ -5,7 +5,7 @@
 //   docs-view.js    markdown and paged documents
 //   sheet-view.js   spreadsheets
 //   slides-view.js  presentations
-//   tasks-view.js   task boards
+//   tasks-view.js   task lists and a project's work
 //   calendar-view.js calendars
 //   whiteboard-view.js whiteboards
 //   form-view.js    forms
@@ -50,15 +50,17 @@ import { mountCode } from './code-view.js'
 import { mountNotebook } from './notebook-view.js'
 import { mountPaint } from './paint-view.js'
 import { mountProject, partOf } from './project-view.js'
+import { mountRequests } from './requests-view.js'
+import { shareFolder } from './drive-view.js'
 import { META, AUTHORS } from '@commonplace/core/container'
 
-const VIEWS = { markdown: mountDocs, paged: mountDocs, sheet: mountSheet, slides: mountSlides, tasks: mountTasks, calendar: mountCalendar, mail: mountMail, contacts: mountContacts, whiteboard: mountWhiteboard, design: mountDesign, form: mountForm, file: mountFile, code: mountCode, notebook: mountNotebook, paint: mountPaint, project: mountProject }
+const VIEWS = { markdown: mountDocs, paged: mountDocs, sheet: mountSheet, slides: mountSlides, tasks: mountTasks, calendar: mountCalendar, mail: mountMail, contacts: mountContacts, whiteboard: mountWhiteboard, design: mountDesign, form: mountForm, file: mountFile, code: mountCode, notebook: mountNotebook, paint: mountPaint, project: mountProject, requests: mountRequests }
 
 let onClosed = () => {}
 export function initDocView ({ onBack }) {
   onClosed = onBack
   $('[data-action="back"]').addEventListener('click', async () => { await closeDocument(); onClosed() })
-  $('[data-action="share"]').addEventListener('click', () => { if (state.open) shareDialog(state.open.docId) })
+  $('[data-action="share"]').addEventListener('click', () => shareOpen())
   $('[data-action="call"]').addEventListener('click', () => { if (state.open && !callIn(state.open.docId)?.mine) joinCall(state.open.docId, $('#doc-title').value || 'Untitled') })
   onCallsChanged(() => { if (state.open) $('[data-action="call"]').textContent = callLabel(state.open.docId) })
   $('[data-action="export"]').addEventListener('click', (e) => exportMenu(e.currentTarget))
@@ -81,6 +83,19 @@ export function initDocView ({ onBack }) {
   document.addEventListener('keydown', (e) => {
     if (reviewable(state.open) && (e.metaKey || e.ctrlKey) && e.altKey && e.code === 'KeyM') { e.preventDefault(); newComment() }
   })
+}
+
+// Shares what's open. A project is shared as its folder, with everything in
+// it: one that isn't a shared folder yet becomes one, which moves its files,
+// so the project closes first.
+async function shareOpen () {
+  if (!state.open) return
+  const { docId } = state.open
+  const folder = state.folders.find((f) => f.id === state.files.find((x) => x.docId === docId)?.project?.folderId)
+  if (!folder) return shareDialog(docId)
+  if (folder.shared) return shareDialog(folder.id)
+  if (await shareFolder(folder, { before: closeDocument })) await openDocument(docId)
+  else if (!state.open) onClosed()
 }
 
 // ---- open / close ---------------------------------------------------------------
@@ -190,7 +205,7 @@ export function showPreview (update) {
 }
 
 // The family name of the app a kind of file opens in.
-const BRANDS = { markdown: 'commonDocs', paged: 'commonDocs', sheet: 'commonSheets', slides: 'commonSlides', tasks: 'commonTasks', calendar: 'commonCalendar', mail: 'commonMail', contacts: 'commonContacts', whiteboard: 'commonBoard', design: 'commonDesign', form: 'commonForms', code: 'commonCode', notebook: 'commonNotebook', paint: 'commonPaint', project: 'commonProjects' }
+const BRANDS = { markdown: 'commonDocs', paged: 'commonDocs', sheet: 'commonSheets', slides: 'commonSlides', tasks: 'commonProjects', requests: 'commonProjects', calendar: 'commonCalendar', mail: 'commonMail', contacts: 'commonContacts', whiteboard: 'commonBoard', design: 'commonDesign', form: 'commonForms', code: 'commonCode', notebook: 'commonNotebook', paint: 'commonPaint', project: 'commonProjects' }
 function appBrand (kind, title = '') {
   if (BRANDS[kind]) return BRANDS[kind]
   const ext = String(title).toLowerCase().split('.').pop()

@@ -1,6 +1,7 @@
 // What happened that's for me: someone @-mentioned me, replied in a thread
 // I'm part of, commented on a file I own, a shared folder brought me a file,
-// or a change of mine lost to a newer one made at the same time. Kept on
+// a request arrived or moved on, or a change of mine lost to a newer one
+// made at the same time. Kept on
 // this computer only (activity.json), newest first, at most MAX_ITEMS. Old
 // comments that arrive when a file first syncs aren't news.
 
@@ -112,6 +113,13 @@ export class Activity extends EventEmitter {
   // and the newer one, not mine, is what counts.
   overruled (docId, { by, byName, at, about }) {
     this._add([{ id: `${docId}:overruled:${about}:${at}`, kind: 'overruled', docId, by, byName, about, at: Math.min(at, Date.now()), read: false }])
+  }
+
+  // News worked out from what files say (requests): each told once.
+  once (news) {
+    const told = new Set(this.items.map((i) => i.id))
+    const fresh = news.filter((n) => !told.has(n.id)).map((n) => ({ ...n, at: Math.min(n.at, Date.now()), read: false }))
+    if (fresh.length) this._add(fresh)
   }
 
   _tellArrived () {

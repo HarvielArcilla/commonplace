@@ -34,6 +34,7 @@ import { Chat, chatApp } from './parts/chat.js'
 import { Notes, notesApp } from './parts/notes.js'
 import { Orgs } from './parts/orgs.js'
 import { Projects } from './parts/projects.js'
+import { Requests } from './parts/requests.js'
 import { Summary } from './parts/summary.js'
 import { Tags, sharedTags } from './parts/tags.js'
 import { serverApp } from './team-drives.js'
@@ -166,7 +167,8 @@ export class Drive extends EventEmitter {
     this.engine.isOpen = (docId) => this._open.has(docId)
     this.engine.mayUnload = (docId) => !HOT.has(this.files.get(docId)?.type) && !this._checkpoints.has(docId) && !this.guests.watches(docId)
     this.engine.describeCard = (docId) => ({ glance: this._look(docId) })
-    this.files.observe(() => { this._byType = null; this._projectsOf = null })
+    this.files.observe(() => { this._byType = null; this._forgetProjects() })
+    this.folders.observe(() => this._forgetProjects())
     // Files added or removed on my other computers.
     this.files.observe((event, tr) => {
       if (!(tr.origin && typeof tr.origin === 'object')) return // only changes that came from my other computers
@@ -195,6 +197,7 @@ export class Drive extends EventEmitter {
     this._watchComputers()
     this._watchTeamDrives()
     this._watchOrgs()
+    this._watchRequests()
 
     this.engine.on('status', (status) => { this._rememberNames(status); this._changed() })
     this.engine.on('members', () => { this.shared.soon(); this._changed() })
@@ -205,7 +208,7 @@ export class Drive extends EventEmitter {
     this._persistTimers = new Map()
     this.engine.on('update', (docId, update, origin) => {
       this._glances.delete(docId)
-      if (this.files.get(docId)?.type === 'project') this._projectsOf = null
+      if (this.files.get(docId)?.type === 'project') { this._forgetProjects(); if (origin === 'renderer') this._nameFolderSoon(docId) }
       if (docId === this.indexId) { if (origin !== 'disk') this._changed(); return }
       if (origin === 'renderer') { this._patch(docId, { contributed: true, lastEditedAt: Date.now() }); this.countEdit(docId) }
       else if (origin !== 'disk' && origin !== 'local' && origin !== 'local-meta') { this._remoteChange(docId, update); this._guardSoon(docId) }
@@ -309,7 +312,7 @@ export class Drive extends EventEmitter {
   // folder's docId).
   listFolders () {
     const mine = [...this.folders.values()]
-      .map((f) => ({ ...f, parentId: this.folders.has(f.parentId) ? f.parentId : null }))
+      .map((f) => ({ ...f, project: this.projectIn(f.id)?.docId || null, parentId: this.folders.has(f.parentId) ? f.parentId : null }))
     const teams = new Map(this.teamDrives().map((d) => [d.id, d]))
     const shared = this.shared.folders().map((e) => {
       const access = this.engine.access(e.docId) || {}
@@ -321,6 +324,7 @@ export class Drive extends EventEmitter {
         name: e.title || 'Shared folder',
         parentId: team ? null : this.shared.placeOf(e.docId),
         shared: true,
+        project: this.projectIn(e.docId)?.docId || null,
         org: this._orgSummary(e.docId),
         role: access.role || null,
         owner: e.owner || null,
@@ -417,8 +421,9 @@ export class Drive extends EventEmitter {
       requests: access.manage ? this.engine.requests(accessId).map((r) => ({ ...r, name: nameOf(r.userId, r.name) })) : [],
       tags: this.tagsOf(docId),
       projects: this.projectsOf(docId),
-      // A project: how it stands, without its links ({ status, due, doneAt }).
-      project: entry.type === 'project' && seen.work ? { status: seen.work.status, due: seen.work.due, doneAt: seen.work.doneAt } : null,
+      // A project: how it stands, and the folder it is ({ status, due, doneAt,
+      // folderId, queue }), queue being where it takes requests.
+      project: entry.type === 'project' && seen.work ? { status: seen.work.status, due: seen.work.due, doneAt: seen.work.doneAt, folderId: this.folderOfProject(docId), queue: this.queueOf(docId) } : null,
       contributed: Boolean(entry.contributed),
       contributors: entry.contributors || [],
       starred: Boolean(entry.starred),
@@ -506,7 +511,7 @@ export class Drive extends EventEmitter {
       conflicts: openConflicts(ydoc).map((c) => ({ id: c.id, kind: c.kind, unit: c.unit, names: c.versions.map((v) => [v.userId, v.name]) })),
       relays: [...ydoc.getMap(RELAYS_MAP).keys()],
       tags: sharedTags(ydoc),
-      // What there is to do in it, or how it stands (task boards, projects).
+      // What there is to do in it, or how it stands (task lists, projects).
       work: app?.work ? safeCall(() => app.work(ydoc), null) : undefined,
       typed: Boolean(readMeta(ydoc))
     }
@@ -522,8 +527,9 @@ export class Drive extends EventEmitter {
     const app = this.appsByType.get(type)
     if (!app) throw new Error(`no app installed for type "${type}"`)
     // A file starts in a shared folder's space, or in My Drive's. (Shared
-    // folders, and the documents servers keep, are spaces themselves.)
-    const space = ['folder', 'server', 'org'].includes(type) ? null : folderId && this.shared.isFolder(folderId) ? folderId : this.indexId
+    // folders, and the documents servers keep, are spaces themselves; a
+    // queue's people are never those of a folder it's in.)
+    const space = ['folder', 'server', 'org', 'requests'].includes(type) ? null : folderId && this.shared.isFolder(folderId) ? folderId : this.indexId
     if (space && !canEdit(this.engine.access(space)?.role)) throw new Error('You can only view this folder, so you can’t add to it.')
     const secret = space ? null : newDocSecret()
     const docId = space ? randomBytes(16).toString('hex') : deriveDocKeys(secret).docId
@@ -965,7 +971,7 @@ export class Drive extends EventEmitter {
     const watchItems = () => {
       if (watching || readMeta(ydoc)?.type !== 'folder') return
       watching = true
-      ydoc.getMap(ITEMS).observe(() => { this.shared.soon(); this._changed() })
+      ydoc.getMap(ITEMS).observe(() => { this._forgetProjects(); this.shared.soon(); this._changed() })
       this.shared.soon()
     }
     ydoc.getMap(META).observe(watchItems)
@@ -1069,10 +1075,10 @@ export class Drive extends EventEmitter {
 export const NO_TAKING = 'Its owner has turned off copying, printing and exporting for people who can only view or comment.'
 
 // Kept in memory: they decide who has what, or are read all the time.
-const HOT = new Set(['folder', 'share', 'server', 'org', 'chat', 'notes', 'mail', 'file', undefined, null])
+const HOT = new Set(['folder', 'share', 'server', 'org', 'requests', 'chat', 'notes', 'mail', 'file', undefined, null])
 const NO_GLANCE = { people: {}, preview: '', thumb: null, review: { comments: 0, suggestions: 0 }, conflicts: [], relays: [] }
 
-mixParts(Drive, [Access, Chat, Computers, Conflicts, Notes, Folders, Limits, Orgs, Projects, Relays, Summary, Tags, TeamDrives, VersionHistory])
+mixParts(Drive, [Access, Chat, Computers, Conflicts, Notes, Folders, Limits, Orgs, Projects, Relays, Requests, Summary, Tags, TeamDrives, VersionHistory])
 
 // A stable id for this computer, kept outside the identity so linking or
 // moving a Drive never copies it.

@@ -42,6 +42,7 @@ import { calendarApp } from '@commonplace/calendar'
 import { mailApp } from '@commonplace/mail'
 import { contactsApp } from '@commonplace/contacts'
 import { projectsApp } from '@commonplace/projects'
+import { requestsApp } from '@commonplace/requests'
 import { notebookApp } from '@commonplace/notebook'
 import { paintApp } from '@commonplace/paint'
 import { readNotebook, editable, openIpynb, exportIpynb } from '@commonplace/notebook/ipynb'
@@ -83,7 +84,7 @@ const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const APPS = [...docsApps, sheetsApp, slidesApp, tasksApp, projectsApp, calendarApp, whiteboardApp, designApp, paintApp, formsApp, codeApp, notebookApp, mailApp, contactsApp]
+const APPS = [...docsApps, sheetsApp, slidesApp, projectsApp, tasksApp, requestsApp, calendarApp, whiteboardApp, designApp, paintApp, formsApp, codeApp, notebookApp, mailApp, contactsApp]
 // (Every scheme of the app's own, in one go: before it's ready, and once.)
 protocol.registerSchemesAsPrivileged([FILE_SCHEME_DEF, PAGE_SCHEME_DEF, LOCAL_SCHEME_DEF])
 // The PDF viewer's pen (drawing on the page, with undo and redo) saves
@@ -633,7 +634,7 @@ function registerIpc () {
     const file = drive.describe(docId)
     const doc = drive.getDoc(docId)
     if (!file || !doc) throw new Error('This file is no longer in your Drive.')
-    if (format === 'md' && file.kind !== 'tasks') return saveAs(file.title, 'md', String(payload.markdown || ''), 'Markdown')
+    if (format === 'md' && !['tasks', 'project'].includes(file.kind)) return saveAs(file.title, 'md', String(payload.markdown || ''), 'Markdown')
     if (format === 'docx') {
       const setup = file.kind === 'paged' ? readPage(doc.ydoc) : { ...DEFAULT_PAGE, footer: '' }
       return saveAs(file.title, 'docx', await exportDocx(payload.json, setup, { title: file.title, look: readLook(doc.ydoc), review: payload.review || null }), 'Word document')
@@ -646,8 +647,8 @@ function registerIpc () {
     if (format === 'odp') return saveAs(file.title, 'odp', await exportOdp(doc.ydoc, { title: file.title }), 'OpenDocument presentation')
     if (format === 'xlsx') return saveAs(file.title, 'xlsx', await exportXlsx(doc.ydoc), 'Excel workbook')
     if (format === 'csv' && file.kind === 'form') return saveAs(`${file.title} answers`, 'csv', '\uFEFF' + forms.csv(docId), 'CSV')
-    if (format === 'csv' && file.kind === 'tasks') return saveAs(file.title, 'csv', '\uFEFF' + tasksCsv(doc.ydoc, payload.names || {}), 'CSV')
-    if (format === 'md' && file.kind === 'tasks') return saveAs(file.title, 'md', tasksMarkdown(doc.ydoc, file.title, payload.names || {}), 'Markdown')
+    if (format === 'csv' && ['tasks', 'project'].includes(file.kind)) return saveAs(file.title, 'csv', '\uFEFF' + tasksCsv(doc.ydoc, payload.names || {}), 'CSV')
+    if (format === 'md' && ['tasks', 'project'].includes(file.kind)) return saveAs(file.title, 'md', tasksMarkdown(doc.ydoc, file.title, payload.names || {}), 'Markdown')
     if (format === 'csv') return saveAs(file.title, 'csv', '\uFEFF' + exportCsv(doc.ydoc, payload.sheetId), 'CSV')
     if (format === 'ipynb') return saveAs(file.title, 'ipynb', exportIpynb(doc.ydoc), 'Jupyter notebook')
     if (format === 'ics') return saveAs(file.title, 'ics', exportIcs(doc.ydoc, file.title), 'Calendar')
@@ -750,10 +751,22 @@ function registerIpc () {
     giveLinked: (id, ids, role) => drive.giveLinked(id, Array.isArray(ids) ? ids.map(String) : [], role),
     takeGiven: (id, docId) => drive.takeGiven(id, String(docId)),
     unlinkFromProject: (id, docId) => drive.unlinkFromProject(id, docId),
+    createProject: (name, parentId) => drive.createProject(name, parentId || null),
+    makeProject: (folderId) => drive.makeProject(folderId),
+    stopProject: (folderId) => drive.stopProject(folderId),
+    giveFolder: (id) => drive.giveFolder(id),
+    mergeWork: (id, fromId) => drive.mergeWork(id, String(fromId)),
+    queues: (only) => drive.queues(only || null),
+    createQueue: (name, options) => drive.createQueue(name, options || {}),
+    setUpQueue: (id, patch) => drive.setUpQueue(id, patch || {}),
+    ask: (id, request) => drive.ask(id, request || {}),
+    sayOn: (id, requestId, text, options) => drive.sayOn(id, requestId, text, options || {}),
+    takeBack: (id, requestId) => drive.takeBack(id, requestId),
+    handleRequest: (id, requestId, patch) => drive.handleRequest(id, requestId, patch || {}),
+    acceptRequest: (id, requestId, into) => drive.acceptRequest(id, requestId, into || {}),
     myWork: () => drive.myWork(),
     summary: () => drive.summary(),
-    setTaskDone: (boardId, cardId, done) => links.setTaskDone(boardId, cardId, Boolean(done)),
-    addTask: (boardId, title) => links.addTask(boardId, title)
+    setTaskDone: (boardId, cardId, done) => links.setTaskDone(boardId, cardId, Boolean(done))
   }
   handle('work', (_e, call, ...args) => {
     if (!Object.hasOwn(WORK_CALLS, call)) throw new Error('No such thing to do.')
@@ -774,7 +787,7 @@ function registerIpc () {
   handle('access:log-save', (_e, docId, csv) => saveAs(`${drive.describe(docId)?.title || 'File'} access`, 'csv', '\uFEFF' + String(csv), 'CSV'))
   handle('access:take', (_e, docId, allow) => drive.setTakeAllowed(docId, Boolean(allow)))
   // Organizations (Settings → Organization).
-  const ORG_CALLS = new Set(['orgs', 'createOrg', 'renameOrg', 'setOrgAdmin', 'setOrgGroup', 'removeOrgGroup', 'setInGroup', 'createOrgFolder', 'addOrgFolder', 'removeOrgFolder', 'setOrgAccess', 'setOrgRules', 'removeFromOrg', 'orgLog', 'approveRequest', 'declineRequest'])
+  const ORG_CALLS = new Set(['orgs', 'createOrg', 'renameOrg', 'setOrgAdmin', 'setOrgGroup', 'removeOrgGroup', 'setInGroup', 'createOrgFolder', 'createOrgQueue', 'addOrgFolder', 'removeOrgFolder', 'setOrgAccess', 'setOrgRules', 'removeFromOrg', 'orgLog', 'approveRequest', 'declineRequest'])
   handle('org', (_e, call, ...args) => {
     if (call === 'levels') return ORG_LEVELS
     if (call === 'orgInvite') { const link = drive.orgInvite(...args); clipboard.writeText(link); return link }
@@ -1671,7 +1684,7 @@ async function startDrive () {
       if (['shared', 'overruled'].includes(item.kind) || !Notification.isSupported()) continue
       if (win?.isFocused() && openDocs.has(item.docId)) continue
       const title = drive.files.get(item.docId)?.title || 'Untitled'
-      const head = { mention: `${item.byName} mentioned you in “${title}”`, reply: `${item.byName} replied in “${title}”`, comment: `${item.byName} commented on “${title}”` }[item.kind]
+      const head = { mention: `${item.byName} mentioned you in “${title}”`, reply: `${item.byName} replied in “${title}”`, comment: `${item.byName} commented on “${title}”`, request: `${item.byName} asked for something in “${title}”`, requestReply: `${item.byName} wrote on a request in “${title}”`, requestState: `Your request: ${String(item.about).toLowerCase()}` }[item.kind]
       // (Locked: that something happened, not what.)
       const n = new Notification(unlocking ? { title: 'Something new in commonplace', body: '', icon: ICON } : { title: head, body: item.text, icon: ICON })
       n.on('click', () => { showWindow(); drive.activity.markRead([item.id]); send('activity:open', item.docId, item.threadId) })
