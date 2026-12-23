@@ -11,6 +11,7 @@
     "./work": "./src/work.js",
     "./file": "./src/file.js",
     "./where": "./src/where.js",
+    "./views": "./src/views.js",
     "./days": "./src/days.js",
     "./fields": "./src/fields.js",
     "./parts": "./src/parts.js",

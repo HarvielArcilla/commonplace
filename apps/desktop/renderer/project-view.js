@@ -147,9 +147,8 @@ function drawBody (v) {
 
   // What there is to do, in the project and the task lists in it.
   const shown = v.all ? tasks.open : tasks.open.slice(0, FEW)
-  const sprint = tasks.sprint
   sections.push(section('Next', tasks.open.length || null, [action('Open Work', () => v.go('work'))],
-    sprint ? el('p', { class: 'page-note' }, `${sprint.name}: ${sprint.done} of ${plural(sprint.cards, 'task')} done${sprint.end ? `, ${sprint.end < day() ? 'ended' : 'ends'} ${dayName(sprint.end)}` : ''}`) : null,
+    ...tasks.sprints.map((s) => el('p', { class: 'page-note' }, `${s.name}: ${s.done} of ${plural(s.cards, 'task')} done${s.end ? `, ${s.end < day() ? 'ended' : 'ends'} ${dayName(s.end)}` : ''}`)),
     tasks.open.length ? taskList(shown, { where: lists.length > 0, who: true, changed: v.refresh, open: (t) => (t.board === v.o.docId ? v.go('work', t.id) : openFile(t.board, { card: t.id })) }) : el('p', { class: 'page-hint' }, tasks.total ? 'Everything’s done.' : 'What needs doing first?'),
     tasks.open.length > shown.length ? el('button', { type: 'button', class: 'link-button', onclick: () => { v.all = true; drawBody(v) } }, `Show all ${tasks.open.length}`) : null,
     own?.edit ? addTask(v) : null))

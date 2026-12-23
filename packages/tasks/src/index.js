@@ -6,6 +6,7 @@ import { initTasks, preview, thumbnail, allCards, readLists, LISTS, LIST_DATA, C
 import { cardMap } from './where.js'
 import { PROJECT, SPRINTS, LINKS, WORKFLOW } from './issues.js'
 import { FIELDS, TYPES_MAP } from './fields.js'
+import { VIEWS } from './views.js'
 import { work } from './work.js'
 import { taskTemplates } from './templates.js'
 import { chosenVersions } from '@commonplace/core/container'
@@ -41,7 +42,7 @@ function resolve (ydoc, rec, choice) {
   })
 }
 
-export const TASK_ROOTS = [{ name: LISTS, type: 'array' }, ...[LIST_DATA, CARDS, PROJECT, SPRINTS, LINKS, WORKFLOW, FIELDS, TYPES_MAP].map((name) => ({ name, type: 'map' }))]
+export const TASK_ROOTS = [{ name: LISTS, type: 'array' }, ...[LIST_DATA, CARDS, PROJECT, SPRINTS, LINKS, WORKFLOW, FIELDS, TYPES_MAP, VIEWS].map((name) => ({ name, type: 'map' }))]
 
 export { taskApp } from './file.js'
 

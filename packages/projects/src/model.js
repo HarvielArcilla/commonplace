@@ -20,6 +20,7 @@ import * as Y from 'yjs'
 import { addList, initTasks, readLists, allCards, updateCard, LISTS } from '@commonplace/tasks/model'
 import { cardMap, change } from '@commonplace/tasks/where'
 import { numberAll, setProjectKey, SPRINTS, LINKS } from '@commonplace/tasks/issues'
+import { VIEWS } from '@commonplace/tasks/views'
 import { FIELDS, TYPES_MAP } from '@commonplace/tasks/fields'
 import { isDay } from '@commonplace/tasks/days'
 
@@ -100,7 +101,7 @@ export function bringIn (ydoc, from) {
   change(ydoc, () => {
     const lists = new Map()
     for (const l of readLists(from)) lists.set(l.id, readLists(ydoc).find((x) => x.name.toLowerCase() === l.name.toLowerCase())?.id || addBeforeLast(ydoc, l.name))
-    for (const root of [SPRINTS, LINKS, FIELDS, TYPES_MAP, LINKED]) for (const [k, v] of from.getMap(root)) if (!ydoc.getMap(root).has(k)) ydoc.getMap(root).set(k, cloned(v))
+    for (const root of [SPRINTS, LINKS, FIELDS, TYPES_MAP, VIEWS, LINKED]) for (const [k, v] of from.getMap(root)) if (!ydoc.getMap(root).has(k)) ydoc.getMap(root).set(k, cloned(v))
     const cards = cardMap(ydoc)
     for (const [id, c] of cardMap(from)) {
       if (cards.has(id)) continue

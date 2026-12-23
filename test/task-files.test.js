@@ -12,7 +12,8 @@ import { Drive } from '@commonplace/drive'
 import { tasksApp, taskApp } from '@commonplace/tasks'
 import { projectsApp } from '@commonplace/projects'
 import { addCard, updateCard, readCard, readLists, allCards, deleteCard } from '@commonplace/tasks/model'
-import { addSprint, moveToSprint } from '@commonplace/tasks/issues'
+import { NOTHING, matches } from '@commonplace/tasks/views'
+import { addSprint, moveToSprint, startSprint } from '@commonplace/tasks/issues'
 import { addSteps, stepsOf } from '@commonplace/tasks/parts'
 import { readTask, readText, writeText } from '@commonplace/tasks/file'
 import { cardsDoc, idFrom } from '@commonplace/tasks/where'
@@ -33,6 +34,7 @@ const alone = async (t, dataDir = tmp()) => {
   t.after(() => d.stop())
   return d
 }
+const uid = (d) => d.identity.userId
 const add = (d, board, title, patch = {}) => { const y = d.workOf(board); const id = addCard(y, readLists(y)[0].id, title); updateCard(y, id, patch); return id }
 const titles = (d, board) => allCards(d.workOf(board)).map((c) => c.title).sort()
 
@@ -129,6 +131,44 @@ test('two people on one board: tasks, changes and words reach each other, and a 
   const own = await maya.createProject('Private')
   maya.moveTask(ids[3], own)
   await until(() => !titles(lee, p).includes('Task 3'), 'it to leave Lee’s board')
+})
+
+test('an epic moves with its tasks', async (t) => {
+  const d = await alone(t)
+  const [site, print] = [await d.createProject('New site'), await d.createProject('Print')]
+  const epic = add(d, site, 'Signs', { type: 'epic' })
+  const one = add(d, site, 'Draw', { epic })
+  add(d, site, 'Something else')
+  d.moveTask(epic, print)
+  assert.deepEqual([titles(d, site), titles(d, print), readCard(d.workOf(print), one).epic], [['Something else'], ['Draw', 'Signs'], epic])
+  d.moveTask(one, site)
+  assert.equal(readCard(d.workOf(site), one).epic, null, 'one on its own leaves its epic')
+})
+
+test('views: across every project, and what changes from there', async (t) => {
+  const d = await alone(t)
+  const [site, print, list] = [await d.createProject('New site'), await d.createProject('Print'), await d.create('tasks', 'List')]
+  const late = add(d, site, 'Copy', { due: '2026-01-05', priority: 'highest', assignee: uid(d) })
+  add(d, print, 'Paper', { due: '2099-01-05', priority: 'high', labels: ['Ink'] })
+  add(d, list, 'Milk')
+  d.jot('Stamps')
+  const s = addSprint(d.workOf(site))
+  startSprint(d.workOf(site), s)
+  moveToSprint(d.workOf(site), late, s)
+  const see = (only) => { const { cards } = d.everything(); return cards.filter((c) => matches(c, { ...NOTHING, ...only }, { me: uid(d), key: (x) => x.key, finished: (x) => x.finished, running: (x) => x.running })).map((c) => c.title).sort() }
+  assert.deepEqual(see({}), ['Copy', 'Milk', 'Paper', 'Stamps'])
+  assert.deepEqual([see({ priority: 'urgent' }), see({ due: 'late' }), see({ due: 'none' }), see({ person: 'me' }), see({ person: 'nobody' }), see({ sprint: 'now' }), see({ label: 'ink' }), see({ place: print }), see({ text: 'ns-1' })], [['Copy', 'Paper'], ['Copy'], ['Milk', 'Stamps'], ['Copy', 'Stamps'], ['Milk', 'Paper'], ['Copy'], ['Paper'], ['Paper'], ['Copy']])
+  d.changeTask(site, late, { listName: 'done' })
+  assert.deepEqual([see({ state: 'done' }), see({ due: 'late' })], [['Copy'], []])
+  assert.throws(() => d.changeTask(site, late, { listName: 'Review' }), /New site has no list called/)
+
+  const id = d.setMyView({ name: ' Urgent  ones ', only: { priority: 'urgent', nonsense: 'x', text: 3 }, layout: 'table' })
+  assert.deepEqual(d.myViews().map((v) => [v.name, v.only.priority, v.only.text, v.only.nonsense, v.layout]), [['Urgent ones', 'urgent', '', undefined, 'table']])
+  assert.throws(() => d.setMyView({ name: ' ' }), /name/)
+  d.setMyView({ id, name: 'Now', only: {} })
+  assert.equal(d.myViews().length, 1)
+  d.dropMyView(id)
+  assert.equal(d.myViews().length, 0)
 })
 
 test('the window’s board: its changes are written into the files', async (t) => {

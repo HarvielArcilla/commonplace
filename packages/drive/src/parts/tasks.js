@@ -17,7 +17,8 @@ import { readThreads, addThread, reply, mentionsIn } from '@commonplace/core/thr
 import { writeTask } from '@commonplace/tasks/file'
 import { keepCards, cardMap, change, CARDS } from '@commonplace/tasks/where'
 import { initTasks, addCard, readCard, readLists, updateCard, allCards } from '@commonplace/tasks/model'
-import { issueKey, numberAll } from '@commonplace/tasks/issues'
+import { blockedBy, canMove, isFinished, issueKey, numberAll, readSprints } from '@commonplace/tasks/issues'
+import { VIEWS, readViews, setView } from '@commonplace/tasks/views'
 import { work } from '@commonplace/tasks/work'
 
 const GATHERED = 'gathered' // where a change to a board's document came from: its files
@@ -188,8 +189,8 @@ export class Tasks {
 
   // ---- moving ----------------------------------------------------------------------------
 
-  // Moves a task into a project or the inbox, with the tasks in it, their
-  // comments and everything else. from: the task list it's in, if it isn't
+  // Moves a task into a project or the inbox, with the tasks in it (an
+  // epic's too), their comments and everything else. from: the task list it's in, if it isn't
   // a file. It takes a number where it arrives and remembers the old one.
   // Returns the task's id.
   moveTask (id, to = INBOX, { from = null } = {}) {
@@ -203,12 +204,12 @@ export class Tasks {
     if (home && !canEdit(this.engine.access(home)?.role)) throw new Error('You can only view the project it’s in, so you can’t take it out.')
     const all = allCards(board)
     const moving = [id]
-    for (const x of moving) for (const c of all) if (c.parent === x && !moving.includes(c.id)) moving.push(c.id)
+    for (const x of moving) for (const c of all) if ((c.parent === x || c.epic === x) && !moving.includes(c.id)) moving.push(c.id)
     const listName = new Map(readLists(board).map((l) => [l.id, l.name.toLowerCase()]))
     const lists = to ? readLists(this.workOf(to)) : []
     const arrive = (c) => {
       const key = issueKey(board, c)
-      return { list: lists.find((l) => l.name.toLowerCase() === listName.get(c.list))?.id || lists[0]?.id || null, num: null, sprint: null, epic: null, parent: moving.includes(c.parent) ? c.parent : null, ...(key ? { was: [...new Set([...(c.was || []), key])] } : {}) }
+      return { list: lists.find((l) => l.name.toLowerCase() === listName.get(c.list))?.id || lists[0]?.id || null, num: null, sprint: null, epic: moving.includes(c.epic) ? c.epic : null, parent: moving.includes(c.parent) ? c.parent : null, ...(key ? { was: [...new Set([...(c.was || []), key])] } : {}) }
     }
     const cards = moving.map((x) => all.find((c) => c.id === x))
     if (this.files.get(id)?.type === 'task') {
@@ -224,6 +225,49 @@ export class Tasks {
     this._changed()
     return id
   }
+
+  // ---- across projects ---------------------------------------------------------------------
+
+  // Every task I have, wherever it is, with what a view across projects says
+  // of each: { places: [{ id, title, edit, lists }], people, cards }.
+  everything () {
+    const people = { [this.identity.userId]: this.identity.name }
+    const boards = [...this._boards(), { docId: INBOX, title: 'Inbox', edit: true }]
+    const places = []
+    const cards = boards.flatMap(({ docId, title, edit }) => {
+      const ydoc = this.workOf(docId)
+      const lists = readLists(ydoc)
+      places.push({ id: docId, title, edit, lists: lists.length ? lists.map((l) => l.name) : ['To do'] })
+      const sprints = new Map(readSprints(ydoc).map((s) => [s.id, s]))
+      return allCards(ydoc).map(({ notes, ...c }) => {
+        if (c.assignee && !people[c.assignee]) people[c.assignee] = docId ? this._nameIn(docId, c.assignee) : 'Someone'
+        const s = sprints.get(c.sprint)
+        return { ...c, notes: notes ? String(notes).slice(0, 300) : '', place: docId, placeTitle: title, edit, key: issueKey(ydoc, c), finished: isFinished(ydoc, c), listName: lists.find((l) => l.id === c.list)?.name || lists[0]?.name || 'To do', sprintName: s && s.state !== 'closed' ? s.name : null, running: s?.state === 'active', waits: blockedBy(ydoc, c.id).length > 0 }
+      })
+    })
+    return { places, people, cards }
+  }
+
+  // Changes a task from outside its board. listName: moves it to the list
+  // of that name there.
+  changeTask (board, id, { listName, ...patch }) {
+    const ydoc = this.workOf(board)
+    if (board && !canEdit(this.engine.access(board)?.role)) throw new Error('You can only view the project that’s in.')
+    const c = readCard(ydoc, id)
+    if (!c) throw new Error('That task isn’t there any more.')
+    if (listName !== undefined) {
+      const list = readLists(ydoc).find((l) => l.name.toLowerCase() === String(listName).toLowerCase())
+      if (!list) throw new Error(`${board ? this.files.get(board).title : 'Your inbox'} has no list called “${listName}”.`)
+      if (!canMove(ydoc, c.list, list.id)) throw new Error(`From where it is, it can’t go straight to “${list.name}” there.`)
+      patch.list = list.id
+    }
+    change(ydoc, () => updateCard(ydoc, id, patch), 'local')
+  }
+
+  // My own views, across projects (kept in my Drive's index).
+  myViews () { return readViews(this.index.getMap(VIEWS)) }
+  setMyView (view) { const id = setView(this.index.getMap(VIEWS), view); this._changed(); return id }
+  dropMyView (id) { this.index.getMap(VIEWS).delete(id); this._changed() }
 
   // ---- what people say on it -------------------------------------------------------------
 

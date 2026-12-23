@@ -5,7 +5,7 @@ import * as Y from 'yjs'
 import { initTasks, readLists, addCard, readCard, allCards, moveCard } from '@commonplace/tasks/model'
 import {
   setProjectKey, projectKey, issueKey, findByKey, numberAll, setIssueFields, epicProgress, isFinished,
-  addSprint, startSprint, completeSprint, readSprints, activeSprint, sprintCards, moveToSprint, sprintTotals, deleteSprint,
+  addSprint, startSprint, completeSprint, readSprints, activeSprints, sprintCards, moveToSprint, sprintTotals, deleteSprint,
   addLink, linksOf, blockedBy, removeLink, setNextStates, canMove, nextStates, sprintDays
 } from '@commonplace/tasks/issues'
 import { exportCsv } from '@commonplace/tasks/convert'
@@ -76,8 +76,7 @@ test('sprints: plan, start, complete', () => {
   assert.deepEqual(sprintCards(d, null).map((c) => c.title), ['d'], 'the backlog')
 
   startSprint(d, s1, { start: '2027-01-04' })
-  assert.equal(activeSprint(d).end, '2027-01-17', 'two weeks')
-  assert.throws(() => startSprint(d, s2), /still going/)
+  assert.equal(activeSprints(d)[0].end, '2027-01-17', 'two weeks')
   assert.deepEqual(sprintDays(d).map((x) => `${x.day} ${x.title}`), ['2027-01-04 APP Sprint 1 starts', '2027-01-17 APP Sprint 1 ends'])
 
   moveCard(d, ids[0], done.id)
@@ -85,7 +84,10 @@ test('sprints: plan, start, complete', () => {
   assert.deepEqual(completeSprint(d, s1, { moveTo: s2 }), { finished: 1, moved: 2 })
   assert.deepEqual(sprintCards(d, s2).map((c) => c.title), ['b', 'c'])
   assert.equal(readSprints(d).find((s) => s.id === s1).state, 'closed')
-  assert.equal(activeSprint(d), null)
+  assert.deepEqual(activeSprints(d), [])
+  startSprint(d, s2, { start: '2027-01-18' })
+  startSprint(d, addSprint(d, { name: 'Print' }), { start: '2027-01-20' })
+  assert.equal(activeSprints(d).length, 2, 'two teams, a sprint each')
   deleteSprint(d, s2)
   assert.deepEqual(sprintCards(d, null).map((c) => c.title).sort(), ['b', 'c', 'd'])
 })

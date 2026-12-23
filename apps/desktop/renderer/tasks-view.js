@@ -10,11 +10,12 @@ import {
 } from '@commonplace/tasks/model'
 import {
   projectKey, issueKey, numberAll, setIssueFields, epics, epicProgress, isFinished, PRIORITIES,
-  readSprints, activeSprint, sprintCards, moveToSprint, addSprint, updateSprint, startSprint, completeSprint, deleteSprint, sprintTotals,
+  readSprints, activeSprints, sprintCards, moveToSprint, addSprint, updateSprint, startSprint, completeSprint, deleteSprint, sprintTotals,
   PROJECT, SPRINTS, LINKS, WORKFLOW
 } from '@commonplace/tasks/issues'
 import { cardMap, cardsDoc, change, keepCards } from '@commonplace/tasks/where'
 import { FIELDS, TYPES_MAP } from '@commonplace/tasks/fields'
+import { VIEWS, NOTHING, isNarrowed, readViews } from '@commonplace/tasks/views'
 import { allLabels } from '@commonplace/tasks/parts'
 import { addDays, dayOf, daysBetween } from '@commonplace/tasks/days'
 import { META } from '@commonplace/core/container'
@@ -23,12 +24,13 @@ import { state } from './state.js'
 import { toolButton, toolbarGroups, setToolbar, press } from './toolbar.js'
 import { countBy, badges } from './comment-marks.js'
 import { contacts } from './people.js'
-import { allCardsOf, cardsOf, chips, dueChip, epicChip, isWork, memberNames, moveChecked, NOTHING, picked, planned, priorityChip, PRIORITY_MARK, some, typeMark, whoChip } from './task-common.js'
+import { allCardsOf, cardsOf, chips, dueChip, epicChip, isWork, memberNames, moveChecked, picked, planned, priorityChip, PRIORITY_MARK, some, typeMark, whoChip } from './task-common.js'
 import { BoardUndo } from './task-cards.js'
 import { writeTask } from './task-entry.js'
 import { drawPanel } from './task-panel.js'
 import { table } from './task-table.js'
 import { timelineView, reports } from './task-plans.js'
+import { filterLabel, openView, projectFilter, saveView, viewRows } from './task-views.js'
 import { setupDialog, workflowDialog } from './task-setup.js'
 
 const ICON = {
@@ -54,6 +56,7 @@ export function mountTasks (o, { initialContent = null, into = null } = {}) {
     group: 'none',
     only: { ...NOTHING }, // what the margin and the filter narrow the tasks to
     shown: true,
+    view: null, // the saved view it began as
     open: null, // card id in the panel
     undo: new BoardUndo(o.ydoc)
   }
@@ -69,7 +72,7 @@ export function mountTasks (o, { initialContent = null, into = null } = {}) {
 
   let frame = 0
   const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; if (!v.shown) return; render(v); o.refreshMargin() }) }
-  const roots = [o.ydoc.getArray(LISTS), o.ydoc.getMap(LIST_DATA), cardMap(o.ydoc), o.ydoc.getMap(PROJECT), o.ydoc.getMap(SPRINTS), o.ydoc.getMap(LINKS), o.ydoc.getMap(WORKFLOW), o.ydoc.getMap(FIELDS), o.ydoc.getMap(TYPES_MAP)]
+  const roots = [o.ydoc.getArray(LISTS), o.ydoc.getMap(LIST_DATA), cardMap(o.ydoc), o.ydoc.getMap(PROJECT), o.ydoc.getMap(SPRINTS), o.ydoc.getMap(LINKS), o.ydoc.getMap(WORKFLOW), o.ydoc.getMap(FIELDS), o.ydoc.getMap(TYPES_MAP), o.ydoc.getMap(VIEWS)]
   roots.forEach((r) => r.observeDeep(schedule))
   contacts().then(schedule) // (names for anyone given a task before they joined)
   // Issue numbers two people took at once: settled by whoever edits next.
@@ -96,6 +99,8 @@ export function mountTasks (o, { initialContent = null, into = null } = {}) {
   }
   v.shown = !into // (a room is drawn when it's shown)
   if (v.shown) { renderToolbar(v); render(v) }
+  const view = initialContent?.view && readViews(o.ydoc.getMap(VIEWS)).find((x) => x.id === initialContent.view)
+  if (view) openView(v, view)
   if (initialContent?.card && readCard(o.ydoc, initialContent.card)) openCard(v, initialContent.card)
 
   return {
@@ -173,20 +178,23 @@ function drawMargin (v) {
     return row(e.title || 'Untitled epic', `${p.done}/${p.total}`, { on: v.only.epic === e.id, run: () => pick('epic', e.id), title: `Show only “${e.title || 'Untitled epic'}”`, extra: bar(p.done, p.total) })
   })
 
+  const who = (id) => (id === state.me.userId ? 'me' : id)
   const names = memberNames(v)
   const assigned = {}
   for (const c of allCardsOf(v)) if (isWork(c) && !isFinished(ydoc, c)) assigned[c.assignee || 'nobody'] = (assigned[c.assignee || 'nobody'] || 0) + 1
   const people = Object.entries(names).sort(([a], [b]) => (a === state.me.userId ? -1 : b === state.me.userId ? 1 : 0))
-  const peopleRows = people.map(([id, name]) => row(id === state.me.userId ? `${name} (you)` : name, String(assigned[id] || 0), { on: v.only.person === id, run: () => pick('person', id), title: `Show only what ${id === state.me.userId ? 'you have' : `${name} has`}` }))
+  const peopleRows = people.map(([id, name]) => row(id === state.me.userId ? `${name} (you)` : name, String(assigned[id] || 0), { on: v.only.person === who(id), run: () => pick('person', who(id)), title: `Show only what ${id === state.me.userId ? 'you have' : `${name} has`}` }))
   if (assigned.nobody) peopleRows.push(row('Nobody yet', String(assigned.nobody), { on: v.only.person === 'nobody', run: () => pick('person', 'nobody'), title: 'Show only unassigned tasks' }))
 
   const labelRows = allLabels(allCardsOf(v)).slice(0, 20).map((l) => row(l.name, String(l.n), { on: v.only.label === l.name.toLowerCase(), run: () => pick('label', l.name.toLowerCase()), title: `Show only what’s labelled ${l.name}` }))
 
-  const narrowed = v.only.epic || v.only.person || v.only.label || v.only.text
+  const views = viewRows(v)
   v.margin.replaceChildren(...[
-    narrowed ? el('div', { class: 'nav-clear' },
-      el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { v.only = { ...NOTHING }; const f = $('#toolbar .tasks-filter'); if (f) f.value = ''; render(v) } }, 'Show every task'),
+    isNarrowed(v.only) ? el('div', { class: 'nav-clear' },
+      el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { v.only = { ...NOTHING }; v.view = null; render(v) } }, 'Show every task'),
+      v.writable && !v.view ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => saveView(v) }, 'Save as a view…') : null,
       v.only.epic && readCard(ydoc, v.only.epic) ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => openCard(v, v.only.epic) }, 'Open the epic') : null) : null,
+    views.length ? group('Views', views) : null,
     sprints.length ? group('Sprints', sprintRows) : null,
     planned(v) ? group('Epics', epicRows, 'Epics group tasks toward something bigger. Make one by choosing Epic as a task’s type.') : null,
     group('People', peopleRows),
@@ -228,9 +236,12 @@ function board (v) {
   const peers = v.preview ? new Map() : peersOn(v)
   const lists = readLists(v.ydoc)
   const all = allCardsOf(v)
-  // With a sprint going, the board is that sprint's; epics live in the backlog.
-  const sprint = activeSprint(v.ydoc)
-  const inPlay = (c) => (!sprint || c.sprint === sprint.id) && isWork(c)
+  // With sprints going, the board is theirs (or the one chosen's); epics
+  // live in the backlog.
+  const going = activeSprints(v.ydoc)
+  const chosen = readSprints(v.ydoc).find((s) => s.id === v.only.sprint)
+  const sprint = chosen || (v.only.sprint !== 'none' && going[0]) || null
+  const inPlay = (c) => isWork(c) && (v.only.sprint ? true : !going.length || going.some((s) => s.id === c.sprint))
   const shown = (c) => (!v.hideDone || !c.done) && inPlay(c) && picked(v, c)
   const columns = (lane = null) => lists.map((l) => {
     const held = cardsOf(v, l.id)
@@ -253,14 +264,18 @@ function board (v) {
     : el('div', { class: 'board' }, ...columns(),
       v.writable ? el('button', { type: 'button', class: 'add-list', onclick: () => { const id = addList(v.ydoc, 'New list'); requestAnimationFrame(() => renameInline(v, { id, name: 'New list' })) } }, '+ Add a list') : null)
   if (!sprint) return boardEl
+  const pick = going.length > 1 && !v.preview
+    ? el('div', { class: 'segments', role: 'group', 'aria-label': 'Sprint' }, ...[[null, 'All running'], ...going.map((s) => [s.id, s.name])].map(([id, name]) => el('button', { type: 'button', 'aria-pressed': String((v.only.sprint || null) === id), onclick: () => { v.only.sprint = id; render(v) } }, name)))
+    : null
+  if (pick && !chosen) return el('div', { class: 'sprint-board' }, el('header', { class: 'sprint-bar' }, pick), boardEl)
   const t = sprintTotals(v.ydoc, sprint.id)
   return el('div', { class: 'sprint-board' },
     el('header', { class: 'sprint-bar' },
-      el('strong', {}, sprint.name),
+      pick || el('strong', {}, sprint.name),
       el('span', {}, `${sprint.start ? dateLabel(sprint.start) : ''} – ${sprint.end ? dateLabel(sprint.end) : ''}${sprint.end ? ` · ${daysLeft(sprint.end)}` : ''}`),
       el('span', {}, `${t.done} of ${t.cards} done${t.points ? ` · ${t.donePoints} of ${t.points} points` : ''}`),
       sprint.goal ? el('em', {}, sprint.goal) : null,
-      v.writable ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => completeDialog(v, sprint) }, 'Complete sprint') : null),
+      v.writable && sprint.state === 'active' ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => completeDialog(v, sprint) }, 'Complete sprint') : null),
     boardEl)
 }
 
@@ -507,6 +522,7 @@ async function completeDialog (v, sprint) {
   let to = res.data.to || null
   if (to === '__new') to = addSprint(v.ydoc)
   completeSprint(v.ydoc, sprint.id, { moveTo: to })
+  if (v.only.sprint === sprint.id) v.only.sprint = null
   toast(open ? `${sprint.name} completed; ${open} moved on` : `${sprint.name} completed`)
 }
 
@@ -529,10 +545,10 @@ function setLayout (v, layout) {
 
 function renderToolbar (v) {
   const segments = el('div', { class: 'segments tasks-layouts', role: 'group', 'aria-label': 'View' }, ...Object.entries(LAYOUTS).map(([k, name]) => el('button', { type: 'button', 'data-layout': k, onclick: () => setLayout(v, k) }, name)))
-  const filter = el('input', { type: 'search', class: 'tasks-filter', placeholder: 'Filter', 'aria-label': 'Show only tasks with these words', value: v.only.text, oninput: (e) => { v.only.text = e.target.value.trim(); render(v) }, onkeydown: (e) => { if (e.key === 'Escape') { e.target.value = ''; v.only.text = ''; render(v) } } })
+  const filter = el('input', { type: 'search', class: 'tasks-filter', placeholder: 'Find', 'aria-label': 'Show only tasks with these words', value: v.only.text, oninput: (e) => { v.only.text = e.target.value.trim(); render(v) }, onkeydown: (e) => { if (e.key === 'Escape') { e.target.value = ''; v.only.text = ''; render(v) } } })
   const group = el('select', { class: 'tool-select tasks-group', 'aria-label': 'Group the board', onchange: (e) => { v.group = e.target.value; render(v) } }, ...Object.entries(GROUPS).map(([k, name]) => el('option', { value: k, selected: k === v.group || null }, name)))
   setToolbar(toolbarGroups([
-    [segments], [filter, group],
+    [segments], [el('button', { type: 'button', class: 'btn btn-quiet tasks-narrow', onclick: (e) => projectFilter(v, e.currentTarget) }, 'Filter'), filter, group],
     [toolButton('hideDone', 'Hide done tasks', ICON.hideDone, () => { v.hideDone = !v.hideDone; render(v) }),
       toolButton('addList', 'Add a list', ICON.addList, () => { setLayout(v, 'board'); const id = addList(v.ydoc, 'New list'); requestAnimationFrame(() => renameInline(v, { id, name: 'New list' })) }),
       toolButton('project', 'Numbers, fields and types', ICON.project, () => setupDialog(v))],
@@ -543,7 +559,11 @@ function renderToolbar (v) {
 function syncToolbar (v) {
   for (const b of document.querySelectorAll('.tasks-layouts [data-layout]')) b.setAttribute('aria-pressed', String(b.dataset.layout === v.layout))
   const group = $('.tasks-group')
-  if (group) group.hidden = v.layout !== 'board'
+  if (group) { group.hidden = v.layout !== 'board'; group.value = v.group }
+  const narrow = $('.tasks-narrow')
+  if (narrow) narrow.textContent = filterLabel(v.only)
+  const words = $('#toolbar .tasks-filter')
+  if (words && words !== document.activeElement) words.value = v.only.text
   press('project', Boolean(projectKey(v.ydoc)))
   press('hideDone', v.hideDone)
 }

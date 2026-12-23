@@ -110,8 +110,7 @@ export function cardsIn (ydoc, listId) {
   return allCards(ydoc).filter((c) => home(c) === listId).sort((a, b) => (a.pos - b.pos) || (a.id < b.id ? -1 : 1))
 }
 
-export function addCard (ydoc, listId, title = '', { top = false, fields = {} } = {}) {
-  const id = newTaskId()
+export function addCard (ydoc, listId, title = '', { top = false, fields = {}, id = newTaskId() } = {}) {
   const cards = cardsIn(ydoc, listId)
   const pos = !cards.length ? 1 : top ? cards[0].pos - 1 : cards[cards.length - 1].pos + 1
   const issue = { ...newCardFields(ydoc), ...fields }

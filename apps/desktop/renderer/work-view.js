@@ -5,6 +5,7 @@ import { el, plural, toast, cleanError } from './ui.js'
 import { readQuick } from '@commonplace/tasks/quick'
 import { cp, state } from './state.js'
 import { drawnPage } from './drive-page.js'
+import { viewTabs, drawMyView } from './my-views.js'
 
 // A day by this computer's clock, as 'YYYY-MM-DD', n days from now.
 export const day = (n = 0) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
@@ -16,7 +17,7 @@ export const dayName = (iso, opts = {}) => {
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}), ...opts })
 }
 
-const openTask = (t) => window.dispatchEvent(new CustomEvent('commonplace:open', { detail: t.board ? { docId: t.board, initialContent: { card: t.id } } : { docId: t.id } }))
+export const openTask = (t) => window.dispatchEvent(new CustomEvent('commonplace:open', { detail: t.board ? { docId: t.board, initialContent: { card: t.id } } : { docId: t.id } }))
 
 // t: a task as drive.project() and drive.myWork() give it. where: say which
 // board it's on; who: say whose it is.
@@ -65,28 +66,37 @@ function inboxSection ({ open, finished }, again) {
 
 export function drawWork (list) {
   drawnPage(list, 'work', async (page, again) => {
-    const w = await cp.work('myWork')
-    if (page.contains(document.activeElement) && document.activeElement.matches('.project-add')) return // (writing one)
-    const inbox = inboxSection(w.inbox, again)
-    if (!w.open.length && !w.finished.length) {
-      page.replaceChildren(inbox, el('div', { class: 'empty' }, el('h2', {}, 'Nothing for you to do'),
-        el('p', {}, w.boards ? 'Tasks given to you in any of your projects and task lists gather here, soonest first.' : 'Tasks given to you gather here, from every project and task list you have. There are none yet.'),
-        w.boards ? null : el('button', { type: 'button', class: 'btn btn-primary', onclick: async () => window.dispatchEvent(new CustomEvent('commonplace:open', { detail: { docId: await cp.createFile('tasks', 'Untitled list', state.folderId) } })) }, 'Start a task list')))
-      return
-    }
-    const [today, week] = [day(), day(7)]
-    const groups = [
-      ['Late', w.open.filter((t) => t.due && t.due < today)],
-      ['Today', w.open.filter((t) => t.due === today)],
-      ['The next 7 days', w.open.filter((t) => t.due > today && t.due <= week)],
-      ['Later', w.open.filter((t) => t.due > week)],
-      ['No date', w.open.filter((t) => !t.due)],
-      ['Finished this week', w.finished.filter((t) => t.at > Date.now() - 7 * 864e5), true]
-    ].filter(([, tasks]) => tasks.length)
-    page.replaceChildren(inbox, ...groups.map(([name, tasks, done]) => el('section', { class: 'page-section' },
-      el('h2', {}, name, el('span', { class: 'page-count' }, String(tasks.length))),
-      taskList(tasks, { done, changed: again }))))
+    const [tabs, view] = await viewTabs(again)
+    const rest = view ? await drawMyView(view, again) : await forYou(again)
+    if (page.contains(document.activeElement) && document.activeElement.matches('input:not([type=checkbox]), select')) return // (writing one)
+    page.classList.toggle('wide', Boolean(view) && view.layout !== 'list')
+    const across = page.querySelector('.my-board')?.scrollLeft || 0
+    page.replaceChildren(tabs, ...rest)
+    if (across && page.querySelector('.my-board')) page.querySelector('.my-board').scrollLeft = across
   })
+}
+
+// What's mine to do, soonest first.
+async function forYou (again) {
+  const w = await cp.work('myWork')
+  const inbox = inboxSection(w.inbox, again)
+  if (!w.open.length && !w.finished.length) {
+    return [inbox, el('div', { class: 'empty' }, el('h2', {}, 'Nothing for you to do'),
+      el('p', {}, w.boards ? 'Tasks given to you in any of your projects and task lists gather here, soonest first.' : 'Tasks given to you gather here, from every project and task list you have. There are none yet.'),
+      w.boards ? null : el('button', { type: 'button', class: 'btn btn-primary', onclick: async () => window.dispatchEvent(new CustomEvent('commonplace:open', { detail: { docId: await cp.createFile('tasks', 'Untitled list', state.folderId) } })) }, 'Start a task list'))]
+  }
+  const [today, week] = [day(), day(7)]
+  const groups = [
+    ['Late', w.open.filter((t) => t.due && t.due < today)],
+    ['Today', w.open.filter((t) => t.due === today)],
+    ['The next 7 days', w.open.filter((t) => t.due > today && t.due <= week)],
+    ['Later', w.open.filter((t) => t.due > week)],
+    ['No date', w.open.filter((t) => !t.due)],
+    ['Finished this week', w.finished.filter((t) => t.at > Date.now() - 7 * 864e5), true]
+  ].filter(([, tasks]) => tasks.length)
+  return [inbox, ...groups.map(([name, tasks, done]) => el('section', { class: 'page-section' },
+    el('h2', {}, name, el('span', { class: 'page-count' }, String(tasks.length))),
+    taskList(tasks, { done, changed: again })))]
 }
 
 // How far along: a thin bar and the count, in words for whoever can't see it.

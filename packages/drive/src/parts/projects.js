@@ -269,7 +269,7 @@ export class Projects {
       tasks: {
         total: sum('total'),
         done: sum('done'),
-        sprint: own.sprint,
+        sprints: own.sprints,
         epics: own.epics,
         milestones: own.milestones,
         boards: boards.map((b) => ({ docId: b.docId, own: b.docId === projectId, title: b.title, total: b.work.total, done: b.work.done, edit: b.edit })),

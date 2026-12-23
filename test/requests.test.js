@@ -9,12 +9,13 @@ import DHT from 'hyperdht'
 import { Drive } from '@commonplace/drive'
 import { tasksApp, taskApp } from '@commonplace/tasks'
 import { projectsApp } from '@commonplace/projects'
+import { docsApp } from '@commonplace/docs'
 import { requestsApp } from '@commonplace/requests'
 import { readRequests } from '@commonplace/requests/read'
 import { readCard, readLists, moveCard, updateCard } from '@commonplace/tasks/model'
 import { readFields } from '@commonplace/tasks/fields'
 
-const APPS = [tasksApp, taskApp, projectsApp, requestsApp]
+const APPS = [docsApp, tasksApp, taskApp, projectsApp, requestsApp]
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cp-req-'))
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 async function until (fn, what, ms = 40000) {
@@ -119,4 +120,54 @@ test('a queue shared on its own, taken back, and closed', async (t) => {
   assert.throws(() => tom.ask(id, { title: 'More' }), /isn’t taking/)
   assert.deepEqual(queue(tom).kinds.map((k) => k.name), ['Only this'])
   assert.deepEqual(readFields(maya.getDoc(id).ydoc), [])
+})
+
+test('a queue’s ends: files put in a folder come in, what’s taken on goes out by itself, and one can be passed on', async (t) => {
+  const { maya, tom, lee } = await network(t, ['Maya', 'Tom', 'Lee'])
+  const design = await maya.createQueue('Design')
+  const print = await lee.createQueue('Print')
+  await tom.join(maya.invite(design, 'respondent'))
+  await maya.join(lee.invite(print, 'respondent'))
+  const [box, out] = [await maya.createSharedFolder('Drop it here'), await maya.createSharedFolder('Work')]
+  await tom.join(maya.invite(box, 'editor'))
+  await maya.create('docs', 'Before it was chosen', { folderId: box })
+  await sleep(20)
+  maya.setUpQueue(design, { intake: box })
+  const ready = (d, q) => d.queues(q)[0]?.asks && d.getDoc(q).ydoc.getMap('keyGrants').has('_public')
+  await until(() => ready(tom, design) && ready(maya, print) && tom.queues(design)[0].intake === box && tom.engine.access(box)?.role === 'editor' && tom.shared.isFolder(box), 'everyone to be ready')
+
+  // Tom's file asks for him; one from someone without the queue is asked for them.
+  const file = await tom.create('docs', 'Poster for March', { folderId: box })
+  const got = (d, q, title) => d.queues(q)[0].requests.find((r) => r.title === title)
+  await until(() => got(maya, design, 'Poster for March'), 'the file to be a request')
+  assert.deepEqual([got(maya, design, 'Poster for March').name, got(maya, design, 'Poster for March').file, got(tom, design, 'Poster for March').mine], ['Tom', file, true])
+  await lee.join(maya.invite(box, 'editor'))
+  await until(() => lee.engine.access(box)?.role === 'editor' && lee.shared.isFolder(box), 'Lee to have the folder')
+  await lee.create('docs', 'From Lee', { folderId: box })
+  await until(() => got(maya, design, 'From Lee'), 'Lee’s file')
+  assert.deepEqual([got(maya, design, 'From Lee').name, got(maya, design, 'From Lee').through], ['Lee', 'Maya'])
+  await sleep(1200)
+  assert.equal(maya.queues(design)[0].requests.length, 2, 'once each, and not what was there before')
+
+  // Passed on to a group Tom can't see, and followed from here.
+  maya.passOn(design, got(maya, design, 'Poster for March').id, print)
+  assert.throws(() => maya.passOn(design, got(maya, design, 'Poster for March').id, print), /already/)
+  await until(() => got(lee, print, 'Poster for March'), 'Print to have it')
+  assert.deepEqual([got(lee, print, 'Poster for March').name, got(lee, print, 'Poster for March').through], ['Tom', 'Maya'])
+  await until(() => got(tom, design, 'Poster for March').state === 'passed', 'Tom to hear')
+  lee.sayOn(print, got(lee, print, 'Poster for March').id, 'What size?', { needsAnswer: true })
+  await until(() => got(tom, design, 'Poster for March').state === 'waiting' && got(tom, design, 'Poster for March').messages[0]?.text === 'What size?', 'the question to reach Tom')
+  assert.equal(got(tom, design, 'Poster for March').messages[0].name, 'Lee')
+  tom.sayOn(design, got(tom, design, 'Poster for March').id, 'A2')
+  await until(() => got(lee, print, 'Poster for March').messages.some((m) => m.text === 'A2'), 'the answer to reach Lee')
+  lee.handleRequest(print, got(lee, print, 'Poster for March').id, { state: 'done' })
+  await until(() => got(tom, design, 'Poster for March').state === 'done', 'done')
+  assert.equal(got(tom, design, 'Poster for March').messages.length, 2, 'nothing said twice')
+
+  // Taken on by itself, into a folder that isn't a project.
+  maya.setUpQueue(design, { goesTo: out, auto: true, intake: null })
+  tom.ask(design, { title: 'A badge' })
+  await until(() => got(tom, design, 'A badge')?.state === 'accepted', 'it to be taken on')
+  const { task } = got(maya, design, 'A badge')
+  assert.deepEqual([maya.files.get(task.card).type, maya.files.get(task.card).space, task.where], ['task', out, 'Work'])
 })

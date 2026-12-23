@@ -138,7 +138,8 @@ export function readSprints (ydoc) {
     .sort((a, b) => order[a.state] - order[b.state] || (a.start || '').localeCompare(b.start || '') || (a.created || 0) - (b.created || 0))
 }
 
-export const activeSprint = (ydoc) => readSprints(ydoc).find((s) => s.state === 'active') || null
+// The ones going now: two teams in one project can each have theirs.
+export const activeSprints = (ydoc) => readSprints(ydoc).filter((s) => s.state === 'active')
 
 export function addSprint (ydoc, { name = null, goal = '', start = null, end = null } = {}) {
   const id = newId()
@@ -166,12 +167,10 @@ export function updateSprint (ydoc, id, patch) {
   })
 }
 
-// Starts a sprint (one at a time), from today for two weeks unless it has dates.
+// Starts a sprint, from today for two weeks unless it has dates.
 export function startSprint (ydoc, id, { start, end } = {}) {
   const s = ydoc.getMap(SPRINTS).get(id)
   if (!s) return
-  const other = activeSprint(ydoc)
-  if (other && other.id !== id) throw new Error(`“${other.name}” is still going. Complete it first.`)
   const from = start || s.get('start') || dayOf()
   const to = end || s.get('end') || addDays(from, 13)
   if (to < from) throw new Error('A sprint ends after it starts.')

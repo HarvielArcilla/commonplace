@@ -2,7 +2,7 @@
 // sprints and weeks have gone.
 
 import { updateCard } from '@commonplace/tasks/model'
-import { linksOf, readSprints, activeSprint } from '@commonplace/tasks/issues'
+import { linksOf, readSprints, activeSprints } from '@commonplace/tasks/issues'
 import { timeline, burndown, velocity, pace } from '@commonplace/tasks/plan'
 import { addDays, dayOf, daysBetween, weekday } from '@commonplace/tasks/days'
 import { el, plural } from './ui.js'
@@ -161,7 +161,7 @@ function bars (groups, [aName, bName]) {
 export function reports (v) {
   const { ydoc } = v
   const sprints = readSprints(ydoc).filter((s) => s.state !== 'future' && s.start)
-  const shown = sprints.find((s) => s.id === v.report) || activeSprint(ydoc) || sprints.at(-1)
+  const shown = sprints.find((s) => s.id === (v.report || v.only.sprint)) || activeSprints(ydoc)[0] || sprints.at(-1)
   const b = shown && burndown(ydoc, shown)
   const vel = velocity(ydoc)
   const p = pace(ydoc)

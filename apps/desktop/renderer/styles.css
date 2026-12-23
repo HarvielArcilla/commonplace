@@ -2199,6 +2199,24 @@ body.nav-folded .nav-item .status-mark { position: absolute; margin: -14px 0 0 1
 .nav-empty { padding: 2px 6px; font: italic 13.5px/1.4 var(--serif); color: var(--ink-faint); margin: 0; }
 .nav-clear { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 12px; }
 
+/* Views: rows in a project's margin, and tabs over My work. */
+.view-row { display: flex; align-items: center; }
+.view-row .nav-row { flex: 1; min-width: 0; }
+.filter-rows { display: grid; gap: 6px; padding: 6px 8px; min-width: 270px; }
+.filter-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 10px; font: 14px var(--ui); color: var(--ink-soft); }
+.filter-row .tool-select { width: 100%; max-width: none; }
+.my-views { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0 0 24px; border-bottom: 1px solid var(--rule); }
+.my-views button { border: 0; background: none; padding: 6px 0 8px; margin-bottom: -1px; font: 16px/1.3 var(--serif); color: var(--ink-soft); cursor: pointer; }
+.my-views button:hover { color: var(--ink); }
+.my-views button[aria-pressed="true"] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--mark); }
+.my-views .view-add { font: 13.5px var(--ui); color: var(--ink-faint); }
+.view-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 20px; }
+.view-bar .page-count { margin-left: auto; }
+.drive-page.wide { max-width: none; }
+.board.my-board { padding: 0 0 24px; min-height: 0; overflow-x: auto; }
+.task-table.my-table { padding: 0 0 40px; min-width: 0; overflow-x: auto; }
+.sprint-bar .segments { align-self: center; }
+
 /* The calendar's margin: a small month to jump around in. */
 .mini-month { margin-bottom: 18px; }
 .mini-month header { display: flex; align-items: center; gap: 2px; margin-bottom: 6px; padding-right: 20px; }

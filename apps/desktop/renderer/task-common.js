@@ -2,9 +2,10 @@
 // how types, priorities and people look, and moving a task along.
 
 import { readLists, allCards, readCard, moveCard } from '@commonplace/tasks/model'
-import { projectKey, issueKey, blockedBy, canMove, nextStates, isWork } from '@commonplace/tasks/issues'
+import { projectKey, issueKey, blockedBy, canMove, nextStates, isWork, isFinished, activeSprints } from '@commonplace/tasks/issues'
 import { readTypes } from '@commonplace/tasks/fields'
 import { labelsOf, stepsOf } from '@commonplace/tasks/parts'
+import { matches } from '@commonplace/tasks/views'
 import { dayOf } from '@commonplace/tasks/days'
 import { el, toast } from './ui.js'
 import { state } from './state.js'
@@ -75,14 +76,10 @@ export const memberNames = (v) => once(v, 'names', () => {
 })
 
 // Whether a task is among those the margin and the filter narrowed to.
-export function picked (v, c) {
-  const { epic, person, label, text } = v.only
-  if (epic && c.epic !== epic && c.id !== epic) return false
-  if (person && (person === 'nobody' ? c.assignee : c.assignee !== person)) return false
-  if (label && !labelsOf(c).some((l) => l.toLowerCase() === label)) return false
-  return !text || `${issueKey(v.ydoc, c) || ''} ${c.title} ${c.notes || ''} ${labelsOf(c).map((l) => `#${l}`).join(' ')}`.toLowerCase().includes(text.toLowerCase())
-}
-export const NOTHING = { epic: null, person: null, label: null, text: '' }
+export const picked = (v, c) => matches(c, v.only, once(v, 'narrowing', () => {
+  const running = new Set(activeSprints(v.ydoc).map((s) => s.id))
+  return { me: state.me.userId, today: dayOf(), key: (x) => issueKey(v.ydoc, x), finished: (x) => isFinished(v.ydoc, x), running: (x) => running.has(x.sprint) }
+}))
 
 // Moves a task to a list if the workflow lets it go there.
 export function moveChecked (v, id, listId, before = null) {
