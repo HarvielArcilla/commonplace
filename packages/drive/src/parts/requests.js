@@ -16,6 +16,7 @@ import { readRequests, sendUpdate, addReply, addOwn } from '@commonplace/request
 import { readFields, cleanValue, setField, deleteField } from '@commonplace/tasks/fields'
 import { readCard, readLists, addCard, updateCard } from '@commonplace/tasks/model'
 import { isFinished, issueKey } from '@commonplace/tasks/issues'
+import { change } from '@commonplace/tasks/where'
 import { isDay } from '@commonplace/tasks/days'
 
 const TEND_MS = 400
@@ -25,7 +26,7 @@ export class Requests {
   _watchRequests () {
     this._fresh = new Map() // queue -> how many requests there are to look at
     this.engine.on('members', (docId) => { if (this.files.get(docId)?.type === 'requests') this._requestsSoon() })
-    this.engine.on('update', (docId, _u, origin) => { if (origin !== 'disk' && ['requests', 'project', 'tasks'].includes(this.files.get(docId)?.type)) this._requestsSoon() })
+    this.engine.on('update', (docId, _u, origin) => { if (origin !== 'disk' && ['requests', 'project', 'tasks', 'task'].includes(this.files.get(docId)?.type)) this._requestsSoon() })
   }
 
   _requestsSoon () {
@@ -79,9 +80,15 @@ export class Requests {
     this._requestNews(id, ydoc)
   }
 
+  // A request's task, wherever it's been moved since: [its board, the card].
+  _findTask ({ doc, card }) {
+    const at = this.files.get(card)?.type === 'task' && !this.files.get(card).trashedAt ? this.projectAround(card)?.docId || null : doc
+    const ydoc = at === null || this.files.has(at) ? this.workOf(at) : null
+    return [ydoc, ydoc && readCard(ydoc, card), at]
+  }
+
   _stateOfTask ({ doc, card }) {
-    const ydoc = this.files.has(doc) && this.engine.getDoc(doc)?.ydoc
-    const c = ydoc && readCard(ydoc, card)
+    const [ydoc, c] = this._findTask({ doc, card })
     if (!c) return null // (not here, or deleted: it stays as it was)
     if (isFinished(ydoc, c)) return 'done'
     return c.list === readLists(ydoc)[0]?.id ? 'accepted' : 'doing'
@@ -135,9 +142,8 @@ export class Requests {
 
   // The task a request became, if I have it.
   _taskOf (task) {
-    const ydoc = this.files.has(task.doc) && this.engine.getDoc(task.doc)?.ydoc
-    const c = ydoc && readCard(ydoc, task.card)
-    return c ? { ...task, key: issueKey(ydoc, c), title: c.title, where: this.files.get(task.doc).title } : { ...task, away: true }
+    const [ydoc, c, at] = this._findTask(task)
+    return c ? { ...task, doc: at, key: issueKey(ydoc, c), title: c.title, where: at ? this.files.get(at).title : 'your inbox' } : { ...task, away: true }
   }
 
   // ---- asking ---------------------------------------------------------------------
@@ -197,10 +203,10 @@ export class Requests {
     if (r.state === 'withdrawn') throw new Error(`${r.name} took this back.`)
     if (!['project', 'tasks'].includes(this.files.get(into)?.type)) throw new Error('Choose the project it goes in.')
     if (!canEdit(this.engine.access(into)?.role)) throw new Error('You can only view that project, so you can’t add to it.')
-    const { ydoc } = this.getDoc(into)
+    const ydoc = this.workOf(into)
     const notes = [r.details, ...r.answers.map((a) => `${a.name}: ${a.value === true ? 'Yes' : a.value}`), `Asked for by ${r.name}, in ${this.files.get(id).title}`].filter(Boolean).join('\n\n')
     let card
-    ydoc.transact(() => {
+    change(ydoc, () => {
       card = addCard(ydoc, readLists(ydoc)[0]?.id, title?.trim() || r.title)
       updateCard(ydoc, card, { notes, due: r.need, assignee, asked: { queue: id, request: requestId, name: r.name } })
     }, 'local')

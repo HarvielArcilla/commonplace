@@ -18,7 +18,7 @@ import { link, unlink, bringIn, GIVEN } from '@commonplace/projects/model'
 import { bySoonest } from '@commonplace/tasks/work'
 
 const NAME_MS = 700
-const NOT_FILES = new Set(['folder', 'share', 'chat', 'notes', 'org', 'server'])
+const NOT_FILES = new Set(['folder', 'share', 'chat', 'notes', 'org', 'server', 'task'])
 
 export class Projects {
   // ---- which folder is which project ---------------------------------------------
@@ -82,7 +82,7 @@ export class Projects {
     return [...(around ? [{ id: around.docId, title: around.title, linked: false }] : []), ...(this._linkedIn().get(docId) || []).filter((p) => p.id !== around?.docId).map((p) => ({ ...p, linked: true }))]
   }
 
-  _forgetProjects () { this._projectsOf = null; this._inFolders = null }
+  _forgetProjects () { this._projectsOf = null; this._inFolders = null; this._tasksChanged() }
 
   // A new project: a folder, with the project's file in it. In a shared
   // folder it's one too, with the same people.
@@ -100,8 +100,8 @@ export class Projects {
     return this.create('project', name, { folderId })
   }
 
-  // It's an ordinary folder again: the project's file, with its goal and
-  // tasks, goes to my trash. What's in the folder stays.
+  // It's an ordinary folder again: the project's file, with its goal, lists
+  // and sprints, goes to my trash. What's in the folder stays, tasks too.
   stopProject (folderId) {
     for (const { docId } of [...(this._projectFiles().get(folderId) || [])]) {
       this._projectToChange(docId)
@@ -127,7 +127,8 @@ export class Projects {
     const from = this.files.get(fromId)
     if (!['project', 'tasks'].includes(from?.type) || fromId === projectId) throw new Error('Only a project or a task list can be brought into a project.')
     if (!canEdit(this.engine.access(fromId)?.role)) throw new Error('You can only view that one, so you can’t move what’s in it.')
-    const n = ydoc.transact(() => bringIn(ydoc, this.getDoc(fromId).ydoc), 'local')
+    this.workOf(projectId)
+    const n = bringIn(ydoc, this.workOf(fromId))
     ydoc.transact(() => unlink(ydoc, fromId), 'local')
     if (this.shared.isFolder(from.space)) this.moveFile(fromId, null)
     this.trash(fromId)
@@ -211,8 +212,8 @@ export class Projects {
   // Projects and task lists, with what's to do in them.
   _boards () {
     return [...this.ofType('project'), ...this.ofType('tasks')].filter((e) => !e.trashedAt).map((e) => {
-      const seen = this.glance(e.docId).work
-      return { docId: e.docId, type: e.type, title: e.title || (e.type === 'project' ? 'Untitled project' : 'Untitled tasks'), work: e.type === 'project' ? seen?.tasks : seen, edit: canEdit(this.engine.access(e.docId)?.role) }
+      const seen = e.type === 'project' ? null : this.glance(e.docId).work
+      return { docId: e.docId, type: e.type, title: e.title || (e.type === 'project' ? 'Untitled project' : 'Untitled tasks'), work: e.type === 'project' ? this._workIn(e.docId) : seen, edit: canEdit(this.engine.access(e.docId)?.role) }
     }).filter((b) => b.work)
   }
 
@@ -238,7 +239,8 @@ export class Projects {
     const entry = this.files.get(projectId)
     const plan = entry?.type === 'project' && this.glance(projectId).work
     if (!plan) return null
-    const { linked, tasks: own, ...rest } = plan
+    const { linked, ...rest } = plan
+    const own = this._workIn(projectId)
     const me = this.identity.userId
     const given = this.getDoc(projectId).ydoc.getMap(GIVEN)
     const team = (this.describe(projectId)?.members || []).filter((m) => m.userId !== me && !m.pending)
@@ -261,7 +263,7 @@ export class Projects {
       // Another project's file in this folder: this one's twin.
       twins: folderId ? this._projectFiles().get(folderId).slice(1).map((e) => ({ docId: e.docId, title: e.title })) : [],
       around: (() => { const p = this.projectAround(projectId); return p ? { docId: p.docId, title: p.title } : null })(),
-      projects: this.ofType('project').filter((e) => !e.trashedAt && e.docId !== projectId && this.projectAround(e.docId)?.docId === projectId && this.folderOfProject(e.docId)).map((e) => { const w = this.glance(e.docId).work; return { docId: e.docId, title: e.title, status: w?.status, due: w?.due, total: w?.tasks.total || 0, done: w?.tasks.done || 0 } }),
+      projects: this.ofType('project').filter((e) => !e.trashedAt && e.docId !== projectId && this.projectAround(e.docId)?.docId === projectId && this.folderOfProject(e.docId)).map((e) => { const plan = this.glance(e.docId).work; const w = this._workIn(e.docId); return { docId: e.docId, title: e.title, status: plan?.status, due: plan?.due, total: w.total, done: w.done } }),
       files: { count: inside.length, latest: inside.slice(0, 6).map((e) => e.docId) },
       links,
       tasks: {
@@ -277,12 +279,16 @@ export class Projects {
     }
   }
 
-  // Everything that's mine to do, everywhere, and what I finished lately.
+  // Everything that's mine to do, everywhere, and what I finished lately;
+  // and my inbox: tasks in no project.
   myWork () {
     const mine = (list) => (b) => b.work[list].filter((t) => t.assignee === this.identity.userId).map((t) => ({ ...this._taskOn(b, t), projects: this.projectsOf(b.docId) }))
     const boards = this._boards()
+    const inbox = this._workIn(null)
+    const loose = (t) => ({ ...t, board: null, boardTitle: null, edit: true, projects: [], assigneeName: null })
     return {
       boards: boards.length,
+      inbox: { open: inbox.open.map(loose), finished: inbox.finished.map(loose) },
       open: boards.flatMap(mine('open')).sort(bySoonest),
       finished: boards.flatMap(mine('finished')).sort((a, b) => b.at - a.at)
     }

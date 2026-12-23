@@ -2,6 +2,7 @@
 // what can follow what. Also used for what a queue of requests asks.
 
 import { readLists } from '@commonplace/tasks/model'
+import { change } from '@commonplace/tasks/where'
 import { projectKey, setProjectKey, nextStates, setNextStates } from '@commonplace/tasks/issues'
 import { readFields, setField, deleteField, readTypes, setType, deleteType, FIELD_TYPES, TYPE_COLORS } from '@commonplace/tasks/fields'
 import { el, dialog, toast } from './ui.js'
@@ -54,7 +55,7 @@ export async function setupDialog (v) {
   })
   if (!res) return
   try {
-    ydoc.transact(() => {
+    change(ydoc, () => {
       if ((res.data.key.trim().toUpperCase() || null) !== key) setProjectKey(ydoc, res.data.key)
       const kept = fields.read().map((f) => setField(ydoc, f))
       for (const f of readFields(ydoc)) if (!kept.includes(f.id)) deleteField(ydoc, f.id)

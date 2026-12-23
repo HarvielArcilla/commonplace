@@ -35,7 +35,7 @@ import { slidesApp } from '@commonplace/slides'
 import { exportPptx, openPptx, MAX_PPTX_BYTES } from '@commonplace/slides/pptx'
 import { exportOdp, openOdp } from '@commonplace/slides/odp'
 import { formsApp } from '@commonplace/forms'
-import { tasksApp } from '@commonplace/tasks'
+import { tasksApp, taskApp } from '@commonplace/tasks'
 import { exportCsv as tasksCsv, exportMarkdown as tasksMarkdown } from '@commonplace/tasks/convert'
 import { isJiraCsv, importJiraCsv, isTrelloJson, importTrelloJson } from '@commonplace/tasks/import'
 import { calendarApp } from '@commonplace/calendar'
@@ -84,7 +84,7 @@ const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const APPS = [...docsApps, sheetsApp, slidesApp, projectsApp, tasksApp, requestsApp, calendarApp, whiteboardApp, designApp, paintApp, formsApp, codeApp, notebookApp, mailApp, contactsApp]
+const APPS = [...docsApps, sheetsApp, slidesApp, projectsApp, tasksApp, taskApp, requestsApp, calendarApp, whiteboardApp, designApp, paintApp, formsApp, codeApp, notebookApp, mailApp, contactsApp]
 // (Every scheme of the app's own, in one go: before it's ready, and once.)
 protocol.registerSchemesAsPrivileged([FILE_SCHEME_DEF, PAGE_SCHEME_DEF, LOCAL_SCHEME_DEF])
 // The PDF viewer's pen (drawing on the page, with undo and redo) saves
@@ -647,8 +647,8 @@ function registerIpc () {
     if (format === 'odp') return saveAs(file.title, 'odp', await exportOdp(doc.ydoc, { title: file.title }), 'OpenDocument presentation')
     if (format === 'xlsx') return saveAs(file.title, 'xlsx', await exportXlsx(doc.ydoc), 'Excel workbook')
     if (format === 'csv' && file.kind === 'form') return saveAs(`${file.title} answers`, 'csv', '\uFEFF' + forms.csv(docId), 'CSV')
-    if (format === 'csv' && ['tasks', 'project'].includes(file.kind)) return saveAs(file.title, 'csv', '\uFEFF' + tasksCsv(doc.ydoc, payload.names || {}), 'CSV')
-    if (format === 'md' && ['tasks', 'project'].includes(file.kind)) return saveAs(file.title, 'md', tasksMarkdown(doc.ydoc, file.title, payload.names || {}), 'Markdown')
+    if (format === 'csv' && ['tasks', 'project'].includes(file.kind)) return saveAs(file.title, 'csv', '\uFEFF' + tasksCsv(drive.workOf(docId), payload.names || {}), 'CSV')
+    if (format === 'md' && ['tasks', 'project'].includes(file.kind)) return saveAs(file.title, 'md', tasksMarkdown(drive.workOf(docId), file.title, payload.names || {}), 'Markdown')
     if (format === 'csv') return saveAs(file.title, 'csv', '\uFEFF' + exportCsv(doc.ydoc, payload.sheetId), 'CSV')
     if (format === 'ipynb') return saveAs(file.title, 'ipynb', exportIpynb(doc.ydoc), 'Jupyter notebook')
     if (format === 'ics') return saveAs(file.title, 'ics', exportIcs(doc.ydoc, file.title), 'Calendar')
@@ -764,6 +764,12 @@ function registerIpc () {
     takeBack: (id, requestId) => drive.takeBack(id, requestId),
     handleRequest: (id, requestId, patch) => drive.handleRequest(id, requestId, patch || {}),
     acceptRequest: (id, requestId, into) => drive.acceptRequest(id, requestId, into || {}),
+    cards: (id) => drive.cardsState(id || null),
+    jot: (title, fields) => drive.jot(title, fields || {}),
+    moveTask: (id, to, options) => drive.moveTask(id, to || null, options || {}),
+    projectOfTask: (id) => (drive.inProject(id) ? drive.projectAround(id).docId : null),
+    taskTalk: (id) => drive.taskTalk(id),
+    sayOnTask: (id, text) => drive.sayOnTask(id, String(text || '')),
     myWork: () => drive.myWork(),
     summary: () => drive.summary(),
     setTaskDone: (boardId, cardId, done) => links.setTaskDone(boardId, cardId, Boolean(done))
@@ -1585,6 +1591,7 @@ function registerIpc () {
     return result
   })
   ipcMain.on('doc:update', (_e, docId, update) => localDocs?.has(docId) ? localDocs.apply(docId, update) : drive.engine.applyLocalUpdate(docId, update, 'renderer'))
+  ipcMain.on('cards:update', (_e, id, update) => drive.applyCards(id || null, update))
   ipcMain.on('doc:awareness', (_e, docId, update) => localDocs?.has(docId) ? localDocs.awareness(docId, update) : drive.engine.applyLocalAwareness(docId, update, 'renderer'))
 }
 
@@ -1672,6 +1679,7 @@ async function startDrive () {
   // let the person choose; never wipe on someone else's word.
   drive.on('removed', () => send('drive:removed'))
   drive.on('chat', (spaceId) => send('chat:changed', spaceId))
+  drive.on('cards', (projectId, update, origin) => { if (origin !== 'renderer') send('cards:update', projectId, update) })
   drive.on('notes', (fileId) => send('notes:changed', fileId))
   drive.engine.on('signal', (docId, from, data) => send('call:signal', docId, from, data))
   tell?.stop()

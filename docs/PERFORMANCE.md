@@ -45,12 +45,24 @@ machine. Compare runs from the same machine only.
 In the window, with 5,000 files: opening the folder takes 0.05 s, and it's
 idle when nothing changes.
 
+### Tasks in one project
+
+`node bench/tasks.mjs 1000 5000` (each task is a file; `inside` compares a task list, which keeps them in one).
+
+| Tasks | Open | Gather the board | One change | 50 at once, seen by the other | First copy | After being away | Memory |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1,000 | 0.2 s | 0.1 s | 8 ms | 76 ms | 1.8 s | 1.1 s | 173 MB |
+| 5,000 | 1.1 s | 0.3 s | 31 ms | 0.14 s | 18 s | 3.5 s | 378 MB |
+
+In the window, with 2,000 tasks: the board draws in 0.08 s, the slowest view (the timeline) in 0.3 s.
+
 ## What's checked on every commit
 
 Tests count work, not seconds, so they say the same on any computer:
 
 - `test/many-files.test.js`: 600 files arrive without the disk being measured over and over; afterwards one change makes a computer read fewer than 20 files.
 - `test/passing-on.test.js`: what a reader keeps to pass on stays in proportion to the file.
+- `test/task-files.test.js`: one change in a project of 300 tasks looks at fewer than 10 files.
 - `test/tell-window.test.js`: the window hears only of files that changed.
 
 **When something here gets fixed, add the count that would have caught it.**
@@ -65,6 +77,7 @@ Tests count work, not seconds, so they say the same on any computer:
 | 184 files opened for one change | | Every file queued a question at start, sent if someone connected meanwhile | It asks only if someone's there |
 | The window | Frozen 5.5 s opening 5,000 files; 100% busy while files were added | Every change sent and redrew every file | It hears only what changed (`tell-window.js`) and draws as far as you've scrolled (`long-list.js`) |
 | Listing files | 1.6 s for 5,000, on every change | For each file, a search through all of them for its organization | An index by type (`Drive.ofType`) |
+| A board with 2,000 tasks | 12 s to draw | Each card worked out the whole board again (who's on it, what's in what) | Worked out once per drawing, and long lists drawn in parts (`task-common.js`) |
 | Shared folders over 1,000 items | Never finished | A fixed limit nobody was told about | 20,000 |
 
 The pattern each time: something done once per file that itself looked at

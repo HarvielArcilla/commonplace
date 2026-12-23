@@ -7,14 +7,14 @@ import path from 'node:path'
 import createTestnet from 'hyperdht/testnet.js'
 import DHT from 'hyperdht'
 import { Drive } from '@commonplace/drive'
-import { tasksApp } from '@commonplace/tasks'
+import { tasksApp, taskApp } from '@commonplace/tasks'
 import { projectsApp } from '@commonplace/projects'
 import { requestsApp } from '@commonplace/requests'
 import { readRequests } from '@commonplace/requests/read'
 import { readCard, readLists, moveCard, updateCard } from '@commonplace/tasks/model'
 import { readFields } from '@commonplace/tasks/fields'
 
-const APPS = [tasksApp, projectsApp, requestsApp]
+const APPS = [tasksApp, taskApp, projectsApp, requestsApp]
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cp-req-'))
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 async function until (fn, what, ms = 40000) {
@@ -80,7 +80,7 @@ test('a group in an organization takes requests: asked, accepted, done, and priv
   // Accepted into a project Ana isn't in: a task, which says how it stands.
   const project = await lee.createProject('Van')
   const task = lee.acceptRequest(id, only(lee).id, { into: project, assignee: uid(lee) })
-  const ydoc = lee.getDoc(project).ydoc
+  const ydoc = lee.workOf(project)
   assert.match(readCard(ydoc, task.card).notes, /For the van\n\nSize: Large\n\nAsked for by Ana/)
   assert.deepEqual([readCard(ydoc, task.card).due, queue(lee).goesTo, only(lee).task.key], ['2027-02-01', project, 'VAN-1'])
   assert.throws(() => lee.acceptRequest(id, only(lee).id, { into: project }), /already/)

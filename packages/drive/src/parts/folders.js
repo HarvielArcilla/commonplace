@@ -41,7 +41,8 @@ export class Folders {
     // but nothing syncs until you say so.
     const mine = item.by === this.identity.userId
     const blocked = !mine && item.by && this.policy.isBlocked(item.by)
-    const many = !mine && !blocked && !this.policy.allowJoin(folderId)
+    // (A project's tasks come by the hundred, and are small.)
+    const many = !mine && !blocked && item.type !== 'task' && !this.policy.allowJoin(folderId)
     const by = item.by ? { userId: item.by, name: item.byName } : null
     this.files.set(docId, {
       ...(blocked || many ? { held: true, heldReason: blocked ? 'blocked' : 'many', heldBytes: 0 } : {}),
@@ -54,7 +55,7 @@ export class Folders {
       addedAt: Date.now()
     })
     this._attach(this.files.get(docId))
-    if (by && !mine) this.activity.shared(docId, folderId, by)
+    if (by && !mine && item.type !== 'task') this.activity.shared(docId, folderId, by)
   }
 
   // Moves a file of mine into a space, here (others' computers follow

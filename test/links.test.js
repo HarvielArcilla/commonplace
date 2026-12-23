@@ -41,11 +41,13 @@ function fakeDrive () {
   add('board', 'tasks', 'editor', (d) => tasksApp.initContent(d))
   add('theirs', 'tasks', 'viewer', (d) => tasksApp.initContent(d))
   add('cal', 'calendar', 'owner')
+  const inbox = new Y.Doc()
   return {
     docs,
     list: () => [...docs.values()].map(({ ydoc, ...f }) => f),
     describe: (id) => { const d = docs.get(id); if (!d) return null; const { ydoc, ...f } = d; return f },
-    getDoc: (id) => (docs.get(id) ? { ydoc: docs.get(id).ydoc } : null)
+    getDoc: (id) => (docs.get(id) ? { ydoc: docs.get(id).ydoc } : null),
+    workOf: (id) => (id ? docs.get(id).ydoc : inbox)
   }
 }
 

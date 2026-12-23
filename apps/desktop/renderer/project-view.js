@@ -12,6 +12,7 @@ import { state, cp, openFile, can } from './state.js'
 import { setToolbar } from './toolbar.js'
 import { taskList, progress, dayName, day } from './work-view.js'
 import { mountTasks } from './tasks-view.js'
+import { projectCards } from './task-cards.js'
 import { requestsPanel } from './requests-view.js'
 import { addLine } from './task-entry.js'
 import { roomTabs, openFiles } from './project-rooms.js'
@@ -31,6 +32,7 @@ export function mountProject (o, { initialContent = null } = {}) {
   $('#desk').replaceChildren(el('div', { class: 'project' }, ...Object.values(boxes)))
   setToolbar([])
 
+  const kept = projectCards(o.docId, o.ydoc)
   const tasks = mountTasks(o, { into: boxes.work })
   tasks.show(false)
   let stopRequests = null
@@ -75,7 +77,7 @@ export function mountProject (o, { initialContent = null } = {}) {
   showPlan()
   refresh()
 
-  if (initialContent?.card) v.go('work', initialContent.card)
+  if (initialContent?.card) kept.ready.then(() => { if (state.open === o) v.go('work', initialContent.card) })
   else if (initialContent?.request) v.go('requests', initialContent.request)
   else if (['work', 'requests'].includes(initialContent?.room)) v.go(initialContent.room)
 
@@ -89,8 +91,8 @@ export function mountProject (o, { initialContent = null } = {}) {
     exportPayload: tasks.exportPayload,
     exportFormats: tasks.exportFormats,
     exportHints: tasks.exportHints,
-    comments: { ...tasks.comments, reveal: (a) => { if (v.room === 'work') tasks.comments.reveal(a); else v.go('work', a.id) } },
-    destroy () { clearTimeout(timer); tabs.hidden = true; tabs.replaceChildren(); stopRequests?.(); plan.unobserve(showPlan); window.removeEventListener('commonplace:files', soon); tasks.destroy() }
+    comments: false, // (each task has its own, in its file)
+    destroy () { clearTimeout(timer); tabs.hidden = true; tabs.replaceChildren(); stopRequests?.(); plan.unobserve(showPlan); window.removeEventListener('commonplace:files', soon); tasks.destroy(); kept.stop() }
   }
 }
 
@@ -123,7 +125,7 @@ function drawBody (v) {
   // Two of us made this folder a project at once.
   for (const t of writable ? info.twins : []) {
     sections.push(el('p', { class: 'project-apart' }, `This folder has another project file, “${t.title || 'Untitled'}”. Only this one counts. `,
-      el('button', { type: 'button', class: 'link-button', onclick: () => act(async () => { const n = await cp.work('mergeWork', v.o.docId, t.docId); toast(`Brought in ${plural(n, 'task')}`) }, v) }, 'Bring its tasks in here')))
+      el('button', { type: 'button', class: 'link-button', onclick: () => act(async () => { await cp.work('mergeWork', v.o.docId, t.docId); toast('Its lists and sprints are here now') }, v) }, 'Bring its lists and sprints in here')))
   }
   if (writable && !info.folder && !info.twins.length && !state.files.find((f) => f.docId === v.o.docId)?.folderId) {
     sections.push(el('p', { class: 'project-apart' }, 'This project only links to things. ', el('button', { type: 'button', class: 'link-button', onclick: () => act(() => cp.work('giveFolder', v.o.docId), v) }, 'Give it a folder'), ', and whatever’s in the folder is in the project.'))

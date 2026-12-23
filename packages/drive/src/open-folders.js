@@ -270,9 +270,9 @@ export class OpenFolders {
       // A Markdown file is a document, a CSV a spreadsheet, kept as the
       // same file. (As the document writes it, it may read a little
       // differently: the file stays as it is until the document changes.)
-      const own = this._ownApp(path.extname(file))
+      const own = this._ownApp(path.basename(file))
       if (own && bytes.length <= 8 * 1024 * 1024) {
-        const ext = path.extname(file)
+        const ext = own.disk.ext.includes('.') ? `.${own.disk.ext}` : path.extname(file)
         const docId = await this.drive.create(own.type, path.basename(file, ext), { folderId, build: (ydoc) => own.disk.write(ydoc, bytes.toString('utf8')) })
         s.files[docId] = { rel: c.rel, hash: hash(bytes), mtime: st.mtimeMs, size: st.size, docHash: this._docHash(docId) }
         this._saveBase(docId)
@@ -308,9 +308,10 @@ export class OpenFolders {
     Object.assign(s.files[c.docId], { hash: hash(bytes), mtime: st.mtimeMs, size: st.size })
   }
 
-  // The app whose own file this is on disk: .md documents, .csv sheets.
-  _ownApp (ext) {
-    const want = String(ext).slice(1).toLowerCase()
+  // The app whose own file this is on disk: .md documents, .csv sheets,
+  // .task.md tasks.
+  _ownApp (name) {
+    const want = /\.task\.md$/i.test(name) ? 'task.md' : path.extname(name).slice(1).toLowerCase()
     return [...this.drive.appsByType.values()].find((a) => a.disk?.editable && a.disk.write && a.disk.ext === (want === 'markdown' ? 'md' : want) && a.type !== 'paged') || null
   }
 

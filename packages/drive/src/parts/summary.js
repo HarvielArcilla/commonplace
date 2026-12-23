@@ -91,7 +91,7 @@ export class Summary {
       kinds.set(key, k)
     }
     const boards = this._boards()
-    const finished = boards.flatMap((b) => b.work.finished.map((t) => ({ at: t.at, mine: t.assignee === this.identity.userId })))
+    const finished = [...boards, { work: this._workIn(null) }].flatMap((b) => b.work.finished.map((t) => ({ at: t.at, mine: t.assignee === this.identity.userId })))
     // (Weeks as the last 7 days, the 7 before those, and so on.)
     const weeks = Array.from({ length: WEEKS }, (_, i) => {
       const to = now - (WEEKS - 1 - i) * 7 * 864e5

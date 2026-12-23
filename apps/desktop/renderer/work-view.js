@@ -2,6 +2,7 @@
 // And how a task looks anywhere outside its board (a project uses it too).
 
 import { el, plural, toast, cleanError } from './ui.js'
+import { readQuick } from '@commonplace/tasks/quick'
 import { cp, state } from './state.js'
 import { drawnPage } from './drive-page.js'
 
@@ -15,7 +16,7 @@ export const dayName = (iso, opts = {}) => {
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}), ...opts })
 }
 
-const openTask = (t) => window.dispatchEvent(new CustomEvent('commonplace:open', { detail: { docId: t.board, initialContent: { card: t.id } } }))
+const openTask = (t) => window.dispatchEvent(new CustomEvent('commonplace:open', { detail: t.board ? { docId: t.board, initialContent: { card: t.id } } : { docId: t.id } }))
 
 // t: a task as drive.project() and drive.myWork() give it. where: say which
 // board it's on; who: say whose it is.
@@ -43,11 +44,32 @@ export function taskRow (t, { where = true, who = false, done = false, changed =
 
 export const taskList = (tasks, opts) => el('ul', { class: 'work-list' }, ...tasks.map((t) => taskRow(t, opts)))
 
+// Written down without saying where it goes; it can move to a project later.
+function inboxSection ({ open, finished }, again) {
+  const input = el('input', { class: 'project-add', placeholder: 'Write something down', 'aria-label': 'Write something down', maxlength: '500', title: 'It goes in your inbox. You can write #label, !high or a day in it' })
+  const add = async (e) => {
+    e.preventDefault()
+    const { title, fields } = readQuick(input.value, {})
+    if (!title) return
+    input.value = ''
+    input.blur()
+    try { await cp.work('jot', title, fields) } catch (err) { toast(cleanError(err)) }
+    await again()
+    document.querySelector('.page-work .project-add')?.focus()
+  }
+  const lately = finished.filter((t) => t.at > Date.now() - 864e5)
+  return el('section', { class: 'page-section' }, el('h2', {}, 'Inbox', open.length ? el('span', { class: 'page-count' }, String(open.length)) : null),
+    taskList(open, { where: false, changed: again }), taskList(lately, { where: false, done: true, changed: again }),
+    el('form', { class: 'project-add-row', onsubmit: add }, input))
+}
+
 export function drawWork (list) {
   drawnPage(list, 'work', async (page, again) => {
     const w = await cp.work('myWork')
+    if (page.contains(document.activeElement) && document.activeElement.matches('.project-add')) return // (writing one)
+    const inbox = inboxSection(w.inbox, again)
     if (!w.open.length && !w.finished.length) {
-      page.replaceChildren(el('div', { class: 'empty' }, el('h2', {}, 'Nothing for you to do'),
+      page.replaceChildren(inbox, el('div', { class: 'empty' }, el('h2', {}, 'Nothing for you to do'),
         el('p', {}, w.boards ? 'Tasks given to you in any of your projects and task lists gather here, soonest first.' : 'Tasks given to you gather here, from every project and task list you have. There are none yet.'),
         w.boards ? null : el('button', { type: 'button', class: 'btn btn-primary', onclick: async () => window.dispatchEvent(new CustomEvent('commonplace:open', { detail: { docId: await cp.createFile('tasks', 'Untitled list', state.folderId) } })) }, 'Start a task list')))
       return
@@ -61,7 +83,7 @@ export function drawWork (list) {
       ['No date', w.open.filter((t) => !t.due)],
       ['Finished this week', w.finished.filter((t) => t.at > Date.now() - 7 * 864e5), true]
     ].filter(([, tasks]) => tasks.length)
-    page.replaceChildren(...groups.map(([name, tasks, done]) => el('section', { class: 'page-section' },
+    page.replaceChildren(inbox, ...groups.map(([name, tasks, done]) => el('section', { class: 'page-section' },
       el('h2', {}, name, el('span', { class: 'page-count' }, String(tasks.length))),
       taskList(tasks, { done, changed: again }))))
   })

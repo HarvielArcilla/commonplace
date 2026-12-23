@@ -3167,3 +3167,8 @@ li:hover > .row-off, .row-off:focus-visible, p:hover > .row-off { opacity: 1; }
 .setup-rows :is(input:not([type=color], [type=checkbox]), select) { font: 14px var(--ui); border: 1px solid var(--rule); border-radius: 8px; padding: 7px 10px; background: var(--paper); color: var(--ink); }
 .link-target { flex: 2 !important; } .link-target input { width: 100%; }
 .panel-links a, .request-answers a { color: var(--accent); }
+.task-window { flex: 1; height: 100%; overflow: auto; }
+.card-panel.task-alone { width: min(620px, 100%); margin: 28px auto 60px; border: 0; background: none; overflow: visible; }
+.icon.kind-task { color: #6f5f9a !important; }
+.panel-talk .request-messages { gap: 9px; }
+.panel-talk .request-messages p { font-size: 14px; }

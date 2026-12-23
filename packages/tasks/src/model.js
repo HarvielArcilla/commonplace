@@ -3,7 +3,7 @@
 //
 //   ydoc.getArray('lists')     list (column) ids, in order
 //   ydoc.getMap('listData')    id -> Y.Map { name, limit: most cards at once, or null }
-//   ydoc.getMap('cards')       id -> Y.Map {
+//   ydoc.getMap('cards')       (or beside it: where.js) id -> Y.Map {
 //                                title, notes: text
 //                                list:  the list it's in
 //                                pos:   a number that orders cards within a list
@@ -24,24 +24,24 @@
 // a list is a number between its neighbors'.
 
 import * as Y from 'yjs'
+import { cardMap, change, newTaskId, CARDS } from './where.js'
 import { newCardFields, isFinished, isWork } from './issues.js'
 import { comeRound, comeBack } from './parts.js'
 
 export const LISTS = 'lists'
 export const LIST_DATA = 'listData'
-export const CARDS = 'cards'
 
 const newId = () => Math.random().toString(36).slice(2, 8) + Math.random().toString(36).slice(2, 6)
 
 export function initTasks (ydoc) {
-  ydoc.transact(() => {
+  change(ydoc, () => {
     for (const name of ['To do', 'Doing', 'Done']) addList(ydoc, name)
   })
 }
 
 export function addList (ydoc, name = 'New list', { after = null } = {}) {
   const id = newId()
-  ydoc.transact(() => {
+  change(ydoc, () => {
     const l = new Y.Map()
     ydoc.getMap(LIST_DATA).set(id, l)
     l.set('name', name)
@@ -64,7 +64,7 @@ export function limitList (ydoc, id, limit) {
 
 // Removes a list; its cards move to the first other list (or go, if none).
 export function deleteList (ydoc, id) {
-  ydoc.transact(() => {
+  change(ydoc, () => {
     const moving = allCards(ydoc).filter((c) => c.list === id)
     const order = ydoc.getArray(LISTS)
     const i = order.toArray().indexOf(id)
@@ -73,7 +73,7 @@ export function deleteList (ydoc, id) {
     const target = readLists(ydoc)[0]?.id
     for (const c of moving) {
       if (target) moveCard(ydoc, c.id, target, null)
-      else ydoc.getMap(CARDS).delete(c.id)
+      else cardMap(ydoc).delete(c.id)
     }
   })
 }
@@ -84,7 +84,7 @@ export function moveList (ydoc, id, by) {
   const i = ids.indexOf(id)
   const j = i + by
   if (i < 0 || j < 0 || j >= ids.length) return
-  ydoc.transact(() => { order.delete(i, 1); order.insert(j, [id]) })
+  change(ydoc, () => { order.delete(i, 1); order.insert(j, [id]) })
 }
 
 export function readLists (ydoc) {
@@ -94,12 +94,12 @@ export function readLists (ydoc) {
 }
 
 export function readCard (ydoc, id) {
-  const c = ydoc.getMap(CARDS).get(id)
+  const c = cardMap(ydoc).get(id)
   return c ? { id, ...c.toJSON() } : null
 }
 
 export function allCards (ydoc) {
-  return [...ydoc.getMap(CARDS).keys()].map((id) => readCard(ydoc, id))
+  return [...cardMap(ydoc).keys()].map((id) => readCard(ydoc, id))
 }
 
 // Cards in a list, in order. Cards whose list is gone show in the first list.
@@ -111,13 +111,13 @@ export function cardsIn (ydoc, listId) {
 }
 
 export function addCard (ydoc, listId, title = '', { top = false, fields = {} } = {}) {
-  const id = newId()
+  const id = newTaskId()
   const cards = cardsIn(ydoc, listId)
   const pos = !cards.length ? 1 : top ? cards[0].pos - 1 : cards[cards.length - 1].pos + 1
   const issue = { ...newCardFields(ydoc), ...fields }
-  ydoc.transact(() => {
+  change(ydoc, () => {
     const c = new Y.Map()
-    ydoc.getMap(CARDS).set(id, c)
+    cardMap(ydoc).set(id, c)
     c.set('title', title)
     c.set('notes', '')
     c.set('list', listId)
@@ -132,9 +132,9 @@ export function addCard (ydoc, listId, title = '', { top = false, fields = {} } 
 }
 
 export function updateCard (ydoc, id, patch) {
-  const c = ydoc.getMap(CARDS).get(id)
+  const c = cardMap(ydoc).get(id)
   if (!c) return
-  ydoc.transact(() => {
+  change(ydoc, () => {
     const moves = 'done' in patch || 'list' in patch
     const was = moves && isFinished(ydoc, c.toJSON())
     for (const [k, v] of Object.entries(patch)) c.set(k, v)
@@ -147,7 +147,7 @@ export function updateCard (ydoc, id, patch) {
 }
 
 export function deleteCard (ydoc, id) {
-  ydoc.getMap(CARDS).delete(id)
+  cardMap(ydoc).delete(id)
 }
 
 // Moves a card into a list, before `beforeId` (or to the end).
@@ -179,3 +179,5 @@ export function thumbnail (ydoc) {
     lists: readLists(ydoc).slice(0, 4).map((l) => ({ name: l.name, cards: cardsIn(ydoc, l.id).slice(0, 4).map((c) => ({ title: c.title, done: c.done })), count: cardsIn(ydoc, l.id).length }))
   }
 }
+
+export { CARDS }

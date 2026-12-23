@@ -6,13 +6,14 @@
 import * as Y from 'yjs'
 import {
   readLists, cardsIn, readCard, addList, renameList, limitList, deleteList, moveList, updateCard,
-  counts, LISTS, LIST_DATA, CARDS
+  counts, LISTS, LIST_DATA
 } from '@commonplace/tasks/model'
 import {
   projectKey, issueKey, numberAll, setIssueFields, epics, epicProgress, isFinished, PRIORITIES,
   readSprints, activeSprint, sprintCards, moveToSprint, addSprint, updateSprint, startSprint, completeSprint, deleteSprint, sprintTotals,
   PROJECT, SPRINTS, LINKS, WORKFLOW
 } from '@commonplace/tasks/issues'
+import { cardMap, cardsDoc, change, keepCards } from '@commonplace/tasks/where'
 import { FIELDS, TYPES_MAP } from '@commonplace/tasks/fields'
 import { allLabels } from '@commonplace/tasks/parts'
 import { addDays, dayOf, daysBetween } from '@commonplace/tasks/days'
@@ -22,7 +23,8 @@ import { state } from './state.js'
 import { toolButton, toolbarGroups, setToolbar, press } from './toolbar.js'
 import { countBy, badges } from './comment-marks.js'
 import { contacts } from './people.js'
-import { allCardsOf, chips, dueChip, epicChip, isWork, memberNames, moveChecked, NOTHING, picked, planned, priorityChip, PRIORITY_MARK, typeMark, whoChip } from './task-common.js'
+import { allCardsOf, cardsOf, chips, dueChip, epicChip, isWork, memberNames, moveChecked, NOTHING, picked, planned, priorityChip, PRIORITY_MARK, some, typeMark, whoChip } from './task-common.js'
+import { BoardUndo } from './task-cards.js'
 import { writeTask } from './task-entry.js'
 import { drawPanel } from './task-panel.js'
 import { table } from './task-table.js'
@@ -53,7 +55,7 @@ export function mountTasks (o, { initialContent = null, into = null } = {}) {
     only: { ...NOTHING }, // what the margin and the filter narrow the tasks to
     shown: true,
     open: null, // card id in the panel
-    undo: new Y.UndoManager([o.ydoc.getArray(LISTS), o.ydoc.getMap(LIST_DATA), o.ydoc.getMap(CARDS), o.ydoc.getMap(SPRINTS), o.ydoc.getMap(LINKS), o.ydoc.getMap(FIELDS), o.ydoc.getMap(TYPES_MAP)], { trackedOrigins: new Set([null]) })
+    undo: new BoardUndo(o.ydoc)
   }
   v.main = el('div', { class: 'tasks-main' })
   v.panel = el('aside', { class: 'card-panel', hidden: true, 'aria-label': 'Task' })
@@ -67,13 +69,13 @@ export function mountTasks (o, { initialContent = null, into = null } = {}) {
 
   let frame = 0
   const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; if (!v.shown) return; render(v); o.refreshMargin() }) }
-  const roots = [o.ydoc.getArray(LISTS), o.ydoc.getMap(LIST_DATA), o.ydoc.getMap(CARDS), o.ydoc.getMap(PROJECT), o.ydoc.getMap(SPRINTS), o.ydoc.getMap(LINKS), o.ydoc.getMap(WORKFLOW), o.ydoc.getMap(FIELDS), o.ydoc.getMap(TYPES_MAP)]
+  const roots = [o.ydoc.getArray(LISTS), o.ydoc.getMap(LIST_DATA), cardMap(o.ydoc), o.ydoc.getMap(PROJECT), o.ydoc.getMap(SPRINTS), o.ydoc.getMap(LINKS), o.ydoc.getMap(WORKFLOW), o.ydoc.getMap(FIELDS), o.ydoc.getMap(TYPES_MAP)]
   roots.forEach((r) => r.observeDeep(schedule))
   contacts().then(schedule) // (names for anyone given a task before they joined)
   // Issue numbers two people took at once: settled by whoever edits next.
   let numbering = 0
   const renumber = () => { clearTimeout(numbering); numbering = setTimeout(() => { if (v.writable && projectKey(o.ydoc)) numberAll(o.ydoc) }, 800) }
-  o.ydoc.getMap(CARDS).observe(renumber)
+  cardMap(o.ydoc).observe(renumber)
   renumber()
   o.awareness.on('change', schedule)
   const onKey = (e) => {
@@ -86,14 +88,14 @@ export function mountTasks (o, { initialContent = null, into = null } = {}) {
   v.destroy = () => {
     cancelAnimationFrame(frame)
     roots.forEach((r) => r.unobserveDeep(schedule))
-    o.ydoc.getMap(CARDS).unobserve(renumber)
+    cardMap(o.ydoc).unobserve(renumber)
     clearTimeout(numbering)
     o.awareness.off('change', schedule)
     document.removeEventListener('keydown', onKey)
     v.undo.destroy()
   }
-  if (!into) renderToolbar(v)
-  render(v)
+  v.shown = !into // (a room is drawn when it's shown)
+  if (v.shown) { renderToolbar(v); render(v) }
   if (initialContent?.card && readCard(o.ydoc, initialContent.card)) openCard(v, initialContent.card)
 
   return {
@@ -102,7 +104,7 @@ export function mountTasks (o, { initialContent = null, into = null } = {}) {
     show (on, card = null) { v.shown = on; if (!on) return; renderToolbar(v); render(v); if (card && readCard(o.ydoc, card)) openCard(v, card) },
     see (layout) { v.layout = layout; render(v) },
     margin: { element: v.margin },
-    setEditable (writable) { if (writable !== v.writable) { v.writable = writable; render(v) } },
+    setEditable (writable) { if (writable !== v.writable) { v.writable = writable; if (v.shown) render(v) } },
     notes () {
       const { total, done } = counts(v.ydoc)
       return [{ text: total ? `${done} of ${total} done` : 'No tasks yet' }]
@@ -110,8 +112,9 @@ export function mountTasks (o, { initialContent = null, into = null } = {}) {
     preview (update) {
       const ydoc = new Y.Doc()
       Y.applyUpdate(ydoc, update)
+      if (cardsDoc(v.ydoc) !== v.ydoc) keepCards(ydoc, cardsDoc(v.ydoc)) // (a project's tasks have histories of their own)
       v.root.hidden = true
-      const shown = el('div', { class: 'tasks-app' }, el('div', { class: 'tasks-main' }, board({ ...v, ydoc, writable: false, open: null, group: 'none', only: { ...NOTHING }, preview: true })))
+      const shown = el('div', { class: 'tasks-app' }, el('div', { class: 'tasks-main' }, board({ ...v, known: {}, ydoc, writable: false, open: null, group: 'none', only: { ...NOTHING }, preview: true })))
       desk.append(shown)
       return { title: ydoc.getMap(META).get('title') || '', close () { shown.remove(); ydoc.destroy(); v.root.hidden = false } }
     },
@@ -194,6 +197,7 @@ function drawMargin (v) {
 // ---- drawing ---------------------------------------------------------------------
 
 function render (v) {
+  v.known = {}
   if (v.open && !readCard(v.ydoc, v.open)) openCard(v, null)
   const scroll = v.main.firstChild?.scrollLeft || 0
   const top = v.main.scrollTop
@@ -229,7 +233,7 @@ function board (v) {
   const inPlay = (c) => (!sprint || c.sprint === sprint.id) && isWork(c)
   const shown = (c) => (!v.hideDone || !c.done) && inPlay(c) && picked(v, c)
   const columns = (lane = null) => lists.map((l) => {
-    const held = cardsIn(v.ydoc, l.id)
+    const held = cardsOf(v, l.id)
     const cards = held.filter((c) => shown(c) && (!lane || lane.has(c)))
     const now = held.filter(inPlay).length
     const column = el('section', { class: 'board-list', 'aria-label': `${l.name || 'Untitled list'}${lane ? `, ${lane.name}` : ''}` },
@@ -237,7 +241,7 @@ function board (v) {
         el('h2', { class: 'list-name', ondblclick: () => v.writable && renameInline(v, l) }, l.name || 'Untitled list'),
         el('span', { class: `list-count${l.limit && now > l.limit ? ' over' : ''}`, title: l.limit ? `${now} of ${l.limit} at most` : null }, l.limit ? `${now}/${l.limit}` : String(lane ? now : cards.length)),
         v.writable ? el('button', { type: 'button', class: 'btn btn-quiet btn-icon', title: 'List options', 'aria-label': `Options for ${l.name}`, onclick: (e) => listMenu(v, e.currentTarget, l) }, '⋯') : null),
-      el('div', { class: 'list-cards' }, ...cards.map((c) => cardNode(v, c, peers.get(c.id), all))),
+      el('div', { class: 'list-cards' }, ...some(v, `${l.id} ${lane?.name || ''}`, cards, (c) => cardNode(v, c, peers.get(c.id)))),
       v.writable ? el('button', { type: 'button', class: 'add-card', onclick: (e) => newTask(v, e.currentTarget, l.id, () => ({ ...(sprint ? { sprint: sprint.id } : {}), ...lane?.gives })) }, lane ? '+' : '+ Add a task') : null)
     if (v.writable) wireDrop(v, column, l.id, lane?.gives)
     return column
@@ -275,7 +279,7 @@ function daysLeft (iso) {
   return days > 1 ? `${days} days left` : days === 1 ? '1 day left' : days === 0 ? 'ends today' : `ended ${-days} day${days === -1 ? '' : 's'} ago`
 }
 
-function cardNode (v, c, peer, all) {
+function cardNode (v, c, peer) {
   const node = el('article', {
     class: `task-card${c.done ? ' done' : ''}${v.open === c.id ? ' open' : ''}${peer ? ' peer' : ''}`,
     style: peer ? `--peer:${peer.color}` : null,
@@ -292,7 +296,7 @@ function cardNode (v, c, peer, all) {
   el('div', { class: 'task-body' },
     issueLine(v, c),
     el('p', { class: 'task-title' }, c.title || 'Untitled task'),
-    chips(v, c, all)))
+    chips(v, c)))
   return node
 }
 
@@ -307,10 +311,9 @@ function issueLine (v, c) {
 
 function checklist (v) {
   const peers = peersOn(v)
-  const all = allCardsOf(v)
   return el('div', { class: 'checklist' }, ...readLists(v.ydoc).map((l) => el('section', { class: 'check-group', 'aria-label': l.name || 'Untitled list' },
-    el('h2', { class: 'list-name' }, l.name || 'Untitled list', el('span', { class: 'list-count' }, String(cardsIn(v.ydoc, l.id).length))),
-    ...cardsIn(v.ydoc, l.id).filter((c) => (!v.hideDone || !c.done) && picked(v, c)).map((c) => cardNode(v, c, peers.get(c.id), all)),
+    el('h2', { class: 'list-name' }, l.name || 'Untitled list', el('span', { class: 'list-count' }, String(cardsOf(v, l.id).length))),
+    ...some(v, l.id, cardsOf(v, l.id).filter((c) => (!v.hideDone || !c.done) && picked(v, c)), (c) => cardNode(v, c, peers.get(c.id))),
     v.writable ? el('button', { type: 'button', class: 'add-card', onclick: (e) => newTask(v, e.currentTarget, l.id) }, '+ Add a task') : null)))
 }
 
@@ -332,7 +335,7 @@ function wireDrop (v, column, listId, gives = null) {
     e.preventDefault()
     const before = cardUnder(column, e.clientY)?.dataset.card || null
     if (before === id) return
-    v.ydoc.transact(() => { if (moveChecked(v, id, listId, before) && gives) ('assignee' in gives ? updateCard : setIssueFields)(v.ydoc, id, gives) })
+    change(v.ydoc, () => { if (moveChecked(v, id, listId, before) && gives) ('assignee' in gives ? updateCard : setIssueFields)(v.ydoc, id, gives) })
   })
 }
 
@@ -400,7 +403,7 @@ function backlog (v) {
     const box = el('section', { class: `sprint-section${sprint?.state === 'active' ? ' active' : ''}`, 'aria-label': sprint?.name || 'Backlog' },
       head,
       sprint?.goal ? el('p', { class: 'sprint-goal' }, sprint.goal) : null,
-      el('ol', { class: 'backlog-rows' }, ...cards.map((c) => backlogRow(v, c))),
+      el('ol', { class: 'backlog-rows' }, ...some(v, `sprint ${id}`, cards, (c) => backlogRow(v, c))),
       !cards.length ? el('p', { class: 'fineprint-plain backlog-empty' }, sprint ? 'Drag tasks here to plan this sprint.' : 'Nothing waiting.') : null,
       v.writable ? el('button', { type: 'button', class: 'add-card', onclick: (e) => newTask(v, e.currentTarget, null, () => ({ sprint: id })) }, '+ Add a task') : null)
     if (v.writable) wireSprintDrop(v, box, id)

@@ -1,9 +1,8 @@
-// commonProjects app descriptor: what a piece of work is for, and its tasks,
-// epics and sprints. The folder it's in is the project.
+// commonProjects app descriptor: what a piece of work is for, and how it's
+// arranged. The folder it's in is the project, its tasks files in there.
 
 import { initProject, readProject, PLAN, LINKED, STATUSES } from './model.js'
 import { tasksApp, TASK_ROOTS } from '@commonplace/tasks'
-import { work } from '@commonplace/tasks/work'
 
 export const projectsApp = {
   type: 'project',
@@ -18,7 +17,7 @@ export const projectsApp = {
     return [STATUSES[p.status], p.goal.replace(/\s+/g, ' ').trim()].filter(Boolean).join(' · ')
   },
   // What the Drive knows of it without opening it (drive/parts/projects.js).
-  work: (ydoc) => ({ ...readProject(ydoc), tasks: work(ydoc) }),
+  work: readProject,
   units: tasksApp.units,
   resolve: tasksApp.resolve,
   snapshotUnit: tasksApp.snapshotUnit,

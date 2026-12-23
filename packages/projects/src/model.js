@@ -5,8 +5,9 @@
 //   ydoc.getMap('linked')  docId -> { by: userId, at: ms }
 //   ydoc.getMap('given')   "<docId>/<userId>" -> an invite to that file,
 //                          sealed so only that person can read it
-//   and its work: tasks, epics, sprints... as a task list keeps them
-//   (@commonplace/tasks/model).
+//   and how its work is arranged: lists, sprints, fields and types, as a
+//   task list keeps them (@commonplace/tasks/model). Its tasks are files of
+//   their own, in its folder (@commonplace/tasks/file).
 //
 // The folder a project's file is in is the project (drive/parts/projects.js):
 // what's in the folder is in the project, and who has the folder has it all.
@@ -16,7 +17,8 @@
 // project's people from here; they choose to take it.
 
 import * as Y from 'yjs'
-import { addList, initTasks, readLists, allCards, CARDS, LISTS } from '@commonplace/tasks/model'
+import { addList, initTasks, readLists, allCards, updateCard, LISTS } from '@commonplace/tasks/model'
+import { cardMap, change } from '@commonplace/tasks/where'
 import { numberAll, setProjectKey, SPRINTS, LINKS } from '@commonplace/tasks/issues'
 import { FIELDS, TYPES_MAP } from '@commonplace/tasks/fields'
 import { isDay } from '@commonplace/tasks/days'
@@ -95,17 +97,19 @@ const cloned = (v) => (v instanceof Y.AbstractType ? v.clone() : v)
 // Returns how many tasks came.
 export function bringIn (ydoc, from) {
   const before = allCards(ydoc).length
-  ydoc.transact(() => {
+  change(ydoc, () => {
     const lists = new Map()
     for (const l of readLists(from)) lists.set(l.id, readLists(ydoc).find((x) => x.name.toLowerCase() === l.name.toLowerCase())?.id || addBeforeLast(ydoc, l.name))
     for (const root of [SPRINTS, LINKS, FIELDS, TYPES_MAP, LINKED]) for (const [k, v] of from.getMap(root)) if (!ydoc.getMap(root).has(k)) ydoc.getMap(root).set(k, cloned(v))
-    const cards = ydoc.getMap(CARDS)
-    for (const [id, c] of from.getMap(CARDS)) {
+    const cards = cardMap(ydoc)
+    for (const [id, c] of cardMap(from)) {
       if (cards.has(id)) continue
       cards.set(id, cloned(c))
       cards.get(id).set('list', lists.get(c.get('list')) || readLists(ydoc)[0]?.id)
       cards.get(id).set('num', null)
     }
+    // (Tasks that were files here already keep their lists, by name.)
+    for (const c of allCards(ydoc)) if (lists.has(c.list) && lists.get(c.list) !== c.list) updateCard(ydoc, c.id, { list: lists.get(c.list) })
     if (!ydoc.getMap(PLAN).get('goal') && from.getMap(PLAN).get('goal')) ydoc.getMap(PLAN).set('goal', from.getMap(PLAN).get('goal'))
     numberAll(ydoc)
   })

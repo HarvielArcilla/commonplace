@@ -50,11 +50,12 @@ import { mountCode } from './code-view.js'
 import { mountNotebook } from './notebook-view.js'
 import { mountPaint } from './paint-view.js'
 import { mountProject, partOf } from './project-view.js'
+import { mountTask } from './task-window.js'
 import { mountRequests } from './requests-view.js'
 import { shareFolder } from './drive-view.js'
 import { META, AUTHORS } from '@commonplace/core/container'
 
-const VIEWS = { markdown: mountDocs, paged: mountDocs, sheet: mountSheet, slides: mountSlides, tasks: mountTasks, calendar: mountCalendar, mail: mountMail, contacts: mountContacts, whiteboard: mountWhiteboard, design: mountDesign, form: mountForm, file: mountFile, code: mountCode, notebook: mountNotebook, paint: mountPaint, project: mountProject, requests: mountRequests }
+const VIEWS = { markdown: mountDocs, paged: mountDocs, sheet: mountSheet, slides: mountSlides, tasks: mountTasks, calendar: mountCalendar, mail: mountMail, contacts: mountContacts, whiteboard: mountWhiteboard, design: mountDesign, form: mountForm, file: mountFile, code: mountCode, notebook: mountNotebook, paint: mountPaint, project: mountProject, requests: mountRequests, task: mountTask }
 
 let onClosed = () => {}
 export function initDocView ({ onBack }) {
@@ -205,7 +206,7 @@ export function showPreview (update) {
 }
 
 // The family name of the app a kind of file opens in.
-const BRANDS = { markdown: 'commonDocs', paged: 'commonDocs', sheet: 'commonSheets', slides: 'commonSlides', tasks: 'commonProjects', requests: 'commonProjects', calendar: 'commonCalendar', mail: 'commonMail', contacts: 'commonContacts', whiteboard: 'commonBoard', design: 'commonDesign', form: 'commonForms', code: 'commonCode', notebook: 'commonNotebook', paint: 'commonPaint', project: 'commonProjects' }
+const BRANDS = { markdown: 'commonDocs', paged: 'commonDocs', sheet: 'commonSheets', slides: 'commonSlides', tasks: 'commonProjects', requests: 'commonProjects', task: 'commonProjects', calendar: 'commonCalendar', mail: 'commonMail', contacts: 'commonContacts', whiteboard: 'commonBoard', design: 'commonDesign', form: 'commonForms', code: 'commonCode', notebook: 'commonNotebook', paint: 'commonPaint', project: 'commonProjects' }
 function appBrand (kind, title = '') {
   if (BRANDS[kind]) return BRANDS[kind]
   const ext = String(title).toLowerCase().split('.').pop()

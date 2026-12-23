@@ -1,10 +1,10 @@
 // What every view of tasks (board, backlog, table, timeline, panel) shares:
 // how types, priorities and people look, and moving a task along.
 
-import { readLists, cardsIn, readCard, moveCard } from '@commonplace/tasks/model'
+import { readLists, allCards, readCard, moveCard } from '@commonplace/tasks/model'
 import { projectKey, issueKey, blockedBy, canMove, nextStates, isWork } from '@commonplace/tasks/issues'
 import { readTypes } from '@commonplace/tasks/fields'
-import { labelsOf, partsOf, stepsOf } from '@commonplace/tasks/parts'
+import { labelsOf, stepsOf } from '@commonplace/tasks/parts'
 import { dayOf } from '@commonplace/tasks/days'
 import { el, toast } from './ui.js'
 import { state } from './state.js'
@@ -27,7 +27,33 @@ export function typeMark (ydoc, c) {
 }
 
 export const initials = (name) => String(name || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()
-export const allCardsOf = (v) => readLists(v.ydoc).flatMap((l) => cardsIn(v.ydoc, l.id))
+// What a drawing asks for again and again (once per card), worked out once
+// for it: v.known starts afresh with each (tasks-view.js, render).
+const once = (v, name, fn) => { const known = v.known ||= {}; if (!(name in known)) known[name] = fn(); return known[name] }
+
+// Every task, by list and then in order.
+export const allCardsOf = (v) => once(v, 'cards', () => {
+  const lists = readLists(v.ydoc)
+  const place = new Map(lists.map((l, i) => [l.id, i]))
+  return allCards(v.ydoc).sort((a, b) => (place.get(a.list) ?? 0) - (place.get(b.list) ?? 0) || a.pos - b.pos || (a.id < b.id ? -1 : 1))
+})
+export const cardsOf = (v, listId) => (once(v, 'byList', () => {
+  const lists = readLists(v.ydoc)
+  const by = new Map(lists.map((l) => [l.id, []]))
+  for (const c of allCardsOf(v)) (by.get(c.list) || by.get(lists[0]?.id))?.push(c)
+  return by
+}).get(listId) || [])
+const partsIn = (v, id) => once(v, 'parts', () => { const by = new Map(); for (const c of allCardsOf(v)) if (c.parent) by.set(c.parent, [...(by.get(c.parent) || []), c]); return by }).get(id) || []
+
+// A long list, as far as anyone's likely to look: the first MANY, and a
+// button for more. key: what tells this list from the others on screen.
+const MANY = 100
+export function some (v, key, cards, draw) {
+  const more = (v.further ||= {})[key] || 0
+  const shown = cards.slice(0, MANY + more)
+  const left = cards.length - shown.length
+  return [...shown.map(draw), left > 0 ? el('button', { type: 'button', class: 'add-card show-more', onclick: () => { v.further[key] = more + MANY * 3; v.render() } }, `Show more (${left.toLocaleString()} left)`) : null].filter(Boolean)
+}
 export const listOf = (v, c) => { const lists = readLists(v.ydoc); return lists.find((l) => l.id === c.list) || lists[0] }
 // A board that plans: tasks have keys, sprints and epics.
 export const planned = (v) => Boolean(projectKey(v.ydoc)) || v.ydoc.getMap('sprints').size > 0
@@ -40,13 +66,13 @@ export function members (v) {
 
 // Everyone on the board, and anyone given a task here from your contacts
 // before they joined (named as your contacts have them).
-export function memberNames (v) {
+export const memberNames = (v) => once(v, 'names', () => {
   const out = Object.fromEntries(members(v).map((m) => [m.userId, m.userId === state.me.userId ? state.me.name : m.name]))
   for (const c of allCardsOf(v)) {
     if (c.assignee && !out[c.assignee]) { const k = knownPerson(c.assignee); if (k) out[c.assignee] = k.name || k.person.name || 'Someone' }
   }
   return out
-}
+})
 
 // Whether a task is among those the margin and the filter narrowed to.
 export function picked (v, c) {
@@ -79,9 +105,9 @@ export const whoChip = (v, c) => { const name = c.assignee && (memberNames(v)[c.
 export const epicChip = (v, c) => { const e = c.epic && readCard(v.ydoc, c.epic); return e ? chip('epic', `Epic: ${e.title}`, e.title.length > 18 ? `${e.title.slice(0, 17)}…` : e.title) : null }
 
 // Everything worth seeing on a card without opening it.
-export function chips (v, c, cards) {
+export function chips (v, c) {
   const steps = stepsOf(c)
-  const parts = partsOf(cards, c.id)
+  const parts = partsIn(v, c.id)
   const parent = c.parent && readCard(v.ydoc, c.parent)
   const out = [
     dueChip(c),
@@ -94,6 +120,7 @@ export function chips (v, c, cards) {
     parts.length ? chip('steps', 'Tasks in it', `↳ ${parts.filter((p) => p.done).length}/${parts.length}`) : null,
     c.repeat ? chip('', 'Comes round again', '↻') : null,
     c.notes ? chip('', 'Has notes', '≡') : null,
+    c.talk ? chip('steps', `${c.talk} comment${c.talk === 1 ? '' : 's'}`, `❝ ${c.talk}`) : null,
     blockedBy(v.ydoc, c.id).length ? chip('blocked', 'Waiting on another task', 'Blocked') : null,
     whoChip(v, c)
   ].filter(Boolean)

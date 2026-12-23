@@ -278,5 +278,8 @@ contextBridge.exposeInMainWorld('commonplace', {
   sendUpdate: (docId, update) => ipcRenderer.send('doc:update', docId, update),
   sendAwareness: (docId, update) => ipcRenderer.send('doc:awareness', docId, update),
   onDocUpdate: listen('doc:update'),
+  // A project's tasks (or the inbox's, for null): drive/parts/tasks.js.
+  sendCards: (projectId, update) => ipcRenderer.send('cards:update', projectId, update),
+  onCards: listen('cards:update'),
   onDocAwareness: listen('doc:awareness')
 })

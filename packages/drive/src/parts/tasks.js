@@ -1,0 +1,254 @@
+// Tasks as files (@commonplace/tasks/file): gathering a project's into one
+// board, the inbox, moving one anywhere, and what people say on it.
+//
+// For each project that's looked at, its tasks are kept in a document of
+// this computer's own (never synced), in the shape a board has: `cards`. The
+// window edits that, the Drive writes each change into the task's file, and
+// a change arriving in a file goes into the board. The files are what's
+// kept and synced; a board can always be gathered again. It's filled from
+// what's known of closed files (glance), so it opens none of them.
+//
+// Tasks outside any project are the inbox's (board null): they're mine, in
+// no folder. In a folder that isn't a project they're files like any other.
+
+import * as Y from 'yjs'
+import { canEdit, canComment } from '@commonplace/core'
+import { readThreads, addThread, reply, mentionsIn } from '@commonplace/core/threads'
+import { writeTask } from '@commonplace/tasks/file'
+import { keepCards, cardMap, change, CARDS } from '@commonplace/tasks/where'
+import { initTasks, addCard, readCard, readLists, updateCard, allCards } from '@commonplace/tasks/model'
+import { issueKey, numberAll } from '@commonplace/tasks/issues'
+import { work } from '@commonplace/tasks/work'
+
+const GATHERED = 'gathered' // where a change to a board's document came from: its files
+const SOON_MS = 30
+export const INBOX = null
+
+export class Tasks {
+  // project (or INBOX) -> its tasks' entries. Sorted out once per change to
+  // what's where.
+  _taskPlaces () {
+    if (!this._places) {
+      this._places = new Map()
+      const near = new Map() // folder -> the project it's in
+      const project = (folder) => {
+        if (!folder) return null
+        if (!near.has(folder)) { near.set(folder, null); near.set(folder, this.projectIn(folder)?.docId || project(this._above(folder))) }
+        return near.get(folder)
+      }
+      for (const e of this.ofType('task')) {
+        if (e.trashedAt || e.ended) continue
+        // (One moved out of a shared folder stays with whoever had it open.)
+        if (this.shared.isFolder(e.space) && !this.shared.items(e.space).has(e.docId)) continue
+        const folder = this.shared.placeOf(e.docId)
+        const p = project(folder)
+        if (!p && folder) continue
+        this._places.set(p, [...(this._places.get(p) || []), e])
+      }
+    }
+    return this._places
+  }
+
+  inProject (taskId) { return this.files.get(taskId)?.type === 'task' && Boolean(this.projectAround(taskId)) }
+
+  // ---- gathering ----------------------------------------------------------------------
+
+  // (A second project file in one folder shows the tasks of the one that
+  // counts there.)
+  _gather (id) {
+    const projectId = id && (this.projectIn(this.shared.placeOf(id))?.docId || id)
+    this._gathered ||= new Map()
+    let g = this._gathered.get(projectId)
+    if (!g) {
+      const cards = new Y.Doc()
+      g = { cards, said: new Map(), stale: true, changed: new Set(), version: 0 }
+      this._gathered.set(projectId, g)
+      cards.getMap(CARDS).observeDeep((events, tr) => {
+        g.version++
+        if (tr.origin === GATHERED) return
+        const ids = new Set(events.flatMap((e) => (e.path.length ? [e.path[0]] : [...e.keysChanged])))
+        for (const id of ids) this._writeCard(projectId, g, id)
+      })
+      cards.on('update', (update, origin) => { this.emit('cards', projectId, update, origin) })
+    }
+    if (g.stale || g.changed.size) this._refill(projectId, g)
+    return g
+  }
+
+  _refill (projectId, g) {
+    const ids = g.stale ? null : g.changed
+    const mine = this._taskPlaces().get(projectId) || []
+    const here = new Set(mine.map((e) => e.docId))
+    const cards = g.cards.getMap(CARDS)
+    g.stale = false
+    g.changed = new Set()
+    g.cards.transact(() => {
+      if (!ids) for (const id of [...cards.keys()]) if (!here.has(id)) { cards.delete(id); g.said.delete(id) }
+      for (const id of ids || here) {
+        const seen = here.has(id) && this.glance(id)
+        if (!seen?.work) continue
+        const task = seen.talk ? { ...seen.work, talk: seen.talk } : seen.work
+        const said = JSON.stringify(task)
+        if (g.said.get(id) === said) continue
+        g.said.set(id, said)
+        let c = cards.get(id)
+        if (!c) cards.set(id, c = new Y.Map())
+        for (const [k, v] of Object.entries(task)) if (JSON.stringify(c.get(k)) !== JSON.stringify(v)) c.set(k, v)
+        for (const k of [...c.keys()]) if (!(k in task)) c.delete(k)
+      }
+    }, GATHERED)
+  }
+
+  // A task's file changed, or (no id) what's where did: the boards someone
+  // is looking at hear of it soon, the others when they're next asked for.
+  _tasksChanged (taskId = null) {
+    if (!taskId) this._places = null
+    if (!this._gathered?.size) return
+    const home = taskId && (this.projectAround(taskId)?.docId || INBOX)
+    for (const [p, g] of this._gathered) if (!taskId) g.stale = true; else if (p === home) g.changed.add(taskId)
+    this._gatherTimer ||= setTimeout(() => {
+      this._gatherTimer = null
+      if (this.stopped) return
+      for (const [p, g] of [...this._gathered]) {
+        if (p && this.files.get(p)?.type !== 'project') { this._gathered.delete(p); g.cards.destroy() } else if (g.stale || g.changed.size) this._refill(p, g)
+      }
+    }, SOON_MS)
+    this._gatherTimer.unref?.()
+  }
+
+  // A board's document, with its tasks where the task functions look for
+  // them: a project, a task list, or the inbox.
+  workOf (id) {
+    if (id === INBOX) return keepCards(this._inboxBoard ||= (() => { const y = new Y.Doc(); initTasks(y); return y })(), this._gather(INBOX).cards)
+    const ydoc = this.getDoc(id)?.ydoc
+    if (!ydoc || !['project', 'tasks'].includes(this.files.get(id)?.type)) throw new Error('That is no longer in your Drive.')
+    return this.files.get(id).type === 'project' ? keepCards(ydoc, this._gather(id).cards) : ydoc
+  }
+
+  // What there is to do in a project or the inbox, worked out again only
+  // when something in it changed.
+  _workIn (id) {
+    const g = this._gather(id)
+    const from = id ? this.glance(id) : null
+    if (g.work?.version !== g.version || g.work.from !== from) g.work = { version: g.version, from, says: work(this.workOf(id)) }
+    return g.work.says
+  }
+
+  // ---- writing -------------------------------------------------------------------------
+
+  // (A project's file in no folder gets one with its first task.)
+  _folderForTasks (projectId) { return this.shared.placeOf(projectId) || this.giveFolder(projectId) }
+
+  // A card on a board changed here: so does its file. A new card is a new
+  // file in the project's folder; a card that's gone is taken out of the
+  // folder, into my trash (and back, if that's undone).
+  _writeCard (projectId, g, id) {
+    const c = g.cards.getMap(CARDS).get(id)
+    g.said.delete(id)
+    if (!c) {
+      if (!this.files.has(id)) return
+      if (this.shared.placeOf(id)) this.moveFile(id, null)
+      this.trash(id)
+      return
+    }
+    const card = c.toJSON()
+    const folderId = projectId ? this._folderForTasks(projectId) : null
+    const entry = this.files.get(id)
+    if (!entry) {
+      this.create('task', card.title || '', { docId: id, folderId, build: (ydoc) => { writeTask(ydoc, card) } }).catch((err) => this.emit('error', err))
+      if (projectId) this.countEdit(projectId)
+      return
+    }
+    if (entry.trashedAt) { this.untrash(id); if (folderId) this.moveFile(id, folderId) }
+    if (!canEdit(this.engine.access(id)?.role)) { g.changed.add(id); this._tasksChanged(id); return }
+    if (writeTask(this.getDoc(id).ydoc, card)) {
+      this._patch(id, { contributed: true, lastEditedAt: Date.now() })
+      if (projectId) this.countEdit(projectId)
+    }
+  }
+
+  // From the window: a change to a board's tasks.
+  applyCards (projectId, update) {
+    if (projectId && !canEdit(this.engine.access(projectId)?.role)) return
+    Y.applyUpdate(this._gather(projectId).cards, update, 'renderer')
+  }
+
+  cardsState (projectId) { return Y.encodeStateAsUpdate(this._gather(projectId).cards) }
+
+  // Writes something down without saying where it goes.
+  jot (title, fields = {}) {
+    const ydoc = this.workOf(INBOX)
+    let id
+    change(ydoc, () => {
+      id = addCard(ydoc, null, String(title || '').trim().slice(0, 500))
+      updateCard(ydoc, id, { assignee: this.identity.userId, ...fields })
+    }, 'local')
+    return id
+  }
+
+  // ---- moving ----------------------------------------------------------------------------
+
+  // Moves a task into a project or the inbox, with the tasks in it, their
+  // comments and everything else. from: the task list it's in, if it isn't
+  // a file. It takes a number where it arrives and remembers the old one.
+  // Returns the task's id.
+  moveTask (id, to = INBOX, { from = null } = {}) {
+    const target = to && this.files.get(to)
+    if (to && target?.type !== 'project') throw new Error('Choose a project to move it to.')
+    if (to && !canEdit(this.engine.access(to)?.role)) throw new Error('You can only view that project, so you can’t add to it.')
+    const home = from || this.projectAround(id)?.docId || INBOX
+    if (home === to) return id
+    const board = this.workOf(home)
+    if (!readCard(board, id)) throw new Error('That task isn’t there any more.')
+    if (home && !canEdit(this.engine.access(home)?.role)) throw new Error('You can only view the project it’s in, so you can’t take it out.')
+    const all = allCards(board)
+    const moving = [id]
+    for (const x of moving) for (const c of all) if (c.parent === x && !moving.includes(c.id)) moving.push(c.id)
+    const listName = new Map(readLists(board).map((l) => [l.id, l.name.toLowerCase()]))
+    const lists = to ? readLists(this.workOf(to)) : []
+    const arrive = (c) => {
+      const key = issueKey(board, c)
+      return { list: lists.find((l) => l.name.toLowerCase() === listName.get(c.list))?.id || lists[0]?.id || null, num: null, sprint: null, epic: null, parent: moving.includes(c.parent) ? c.parent : null, ...(key ? { was: [...new Set([...(c.was || []), key])] } : {}) }
+    }
+    const cards = moving.map((x) => all.find((c) => c.id === x))
+    if (this.files.get(id)?.type === 'task') {
+      const folderId = to ? this._folderForTasks(to) : null
+      for (const c of cards) { writeTask(this.getDoc(c.id).ydoc, { ...c, ...arrive(c) }); this.moveFile(c.id, folderId) }
+    } else {
+      const there = this.workOf(to)
+      change(there, () => { for (const { id: x, title, talk, ...c } of cards) { const n = new Y.Map(); const full = { title, ...c, ...arrive({ id: x, ...c }) }; cardMap(there).set(x, n); for (const [k, v] of Object.entries(full)) if (v !== undefined) n.set(k, v) } }, 'local')
+      change(board, () => { for (const c of cards) cardMap(board).delete(c.id) }, 'local')
+    }
+    this._forgetProjects()
+    if (to) { numberAll(this.workOf(to)); this.countEdit(to) }
+    this._changed()
+    return id
+  }
+
+  // ---- what people say on it -------------------------------------------------------------
+
+  taskTalk (id) {
+    if (this.files.get(id)?.type !== 'task') return null
+    return readThreads(this.getDoc(id).ydoc).flatMap((t) => t.messages.map((m) => ({ id: m.id, by: m.userId, name: this._nameIn(id, m.userId), at: m.at, text: m.text, mine: m.userId === this.identity.userId }))).sort((a, b) => a.at - b.at)
+  }
+
+  sayOnTask (id, text) {
+    if (this.files.get(id)?.type !== 'task') throw new Error('That task isn’t in your Drive any more.')
+    const role = this.engine.access(id)?.role
+    if (!canEdit(role) && !canComment(role)) throw new Error('You can only view this task.')
+    const { ydoc } = this.getDoc(id)
+    // (Written on a copy, so that a commenter's goes the way comments do.)
+    const copy = new Y.Doc()
+    Y.applyUpdate(copy, Y.encodeStateAsUpdate(ydoc))
+    const had = Y.encodeStateVector(copy)
+    const people = this.engine.membersDetailed(id).map((m) => ({ userId: m.userId, name: this._nameIn(id, m.userId) }))
+    const said = { userId: this.identity.userId, text, mentions: mentionsIn(text, people) }
+    const [thread] = readThreads(copy)
+    if (thread) reply(copy, thread.id, said); else addThread(copy, { ...said, anchor: { kind: 'task' } })
+    this.engine.applyLocalUpdate(id, Y.encodeStateAsUpdate(copy, had), 'local')
+    copy.destroy()
+    this.touchPerson(id)
+    this._tasksChanged(id)
+  }
+}
+

@@ -27,6 +27,7 @@
 
 import * as Y from 'yjs'
 import { allCards, readCard, readLists, updateCard, CARDS } from './model.js'
+import { change } from './where.js'
 import { readTypes } from './fields.js'
 import { addDays, dayOf, DAY } from './days.js'
 
@@ -54,7 +55,7 @@ export const projectKey = (ydoc) => ydoc.getMap(PROJECT).get('key') || null
 export function setProjectKey (ydoc, key) {
   const k = String(key || '').trim().toUpperCase()
   if (k && !KEY.test(k)) throw new Error('A key is a letter, then up to nine letters or digits (WEB, APP2).')
-  ydoc.transact(() => {
+  change(ydoc, () => {
     if (k) ydoc.getMap(PROJECT).set('key', k)
     else ydoc.getMap(PROJECT).delete('key')
     numberAll(ydoc)
@@ -78,7 +79,7 @@ export function numberAll (ydoc) {
   let next = maxNum(cards)
   const seen = new Set()
   let changed = 0
-  ydoc.transact(() => {
+  change(ydoc, () => {
     for (const c of cards) {
       if (c.num && !seen.has(c.num)) { seen.add(c.num); continue }
       updateCard(ydoc, c.id, { num: ++next })
@@ -142,7 +143,7 @@ export const activeSprint = (ydoc) => readSprints(ydoc).find((s) => s.state === 
 export function addSprint (ydoc, { name = null, goal = '', start = null, end = null } = {}) {
   const id = newId()
   const n = readSprints(ydoc).length + 1
-  ydoc.transact(() => {
+  change(ydoc, () => {
     const s = new Y.Map()
     ydoc.getMap(SPRINTS).set(id, s)
     s.set('name', name || `${projectKey(ydoc) || 'Sprint'}${projectKey(ydoc) ? ' Sprint' : ''} ${n}`)
@@ -158,7 +159,7 @@ export function addSprint (ydoc, { name = null, goal = '', start = null, end = n
 export function updateSprint (ydoc, id, patch) {
   const s = ydoc.getMap(SPRINTS).get(id)
   if (!s) return
-  ydoc.transact(() => {
+  change(ydoc, () => {
     if ('name' in patch) s.set('name', String(patch.name || '').slice(0, 120) || s.get('name'))
     if ('goal' in patch) s.set('goal', String(patch.goal || '').slice(0, 1000))
     for (const k of ['start', 'end']) if (k in patch) s.set(k, DAY.test(patch[k] || '') ? patch[k] : null)
@@ -174,7 +175,7 @@ export function startSprint (ydoc, id, { start, end } = {}) {
   const from = start || s.get('start') || dayOf()
   const to = end || s.get('end') || addDays(from, 13)
   if (to < from) throw new Error('A sprint ends after it starts.')
-  ydoc.transact(() => { s.set('start', from); s.set('end', to); s.set('state', 'active') })
+  change(ydoc, () => { s.set('start', from); s.set('end', to); s.set('state', 'active') })
 }
 
 // Completes a sprint. What isn't finished moves to `moveTo` (another sprint)
@@ -185,7 +186,7 @@ export function completeSprint (ydoc, id, { moveTo = null } = {}) {
   const cards = sprintCards(ydoc, id)
   const open = cards.filter((c) => !isFinished(ydoc, c))
   const target = moveTo && ydoc.getMap(SPRINTS).get(moveTo)?.get('state') !== 'closed' ? moveTo : null
-  ydoc.transact(() => {
+  change(ydoc, () => {
     s.set('state', 'closed')
     s.set('completed', Date.now())
     s.set('planned', cards.length)
@@ -199,7 +200,7 @@ export function completeSprint (ydoc, id, { moveTo = null } = {}) {
 
 // Deleting a sprint puts its cards back in the backlog.
 export function deleteSprint (ydoc, id) {
-  ydoc.transact(() => {
+  change(ydoc, () => {
     for (const c of sprintCards(ydoc, id)) updateCard(ydoc, c.id, { sprint: null })
     ydoc.getMap(SPRINTS).delete(id)
   })

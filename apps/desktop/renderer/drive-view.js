@@ -152,9 +152,9 @@ function visibleItems () {
   // Starred files and the trash are gathered from every folder.
   const everywhere = searching || ['starred', 'trash', 'recent', 'shared', 'mine'].includes(state.prefs.filter) || Boolean(tagHere()) || state.prefs.type !== 'all'
   const inFolder = (f) => (f.folderId || null) === (state.folderId || null)
-  // (A project is its folder here, and an organization's queues are under
-  // Requests, so neither is a file in the list as well.)
-  const elsewhere = (f) => Boolean(f.project?.folderId) || (f.kind === 'requests' && f.org)
+  // (A project is its folder here, an organization's queues are under
+  // Requests and the inbox under My work, so none is a file here as well.)
+  const elsewhere = (f) => Boolean(f.project?.folderId) || (f.kind === 'requests' && f.org) || (f.kind === 'task' && !f.folderId)
   let files = (inTrash() ? trashed() : docs()).filter((f) => (everywhere || (inFolder(f) && !elsewhere(f))) && matchesFilters(f))
   // (#word finds a tag.)
   if (searching) files = files.filter((f) => (q.startsWith('#') ? (f.tags || []).some((t) => t.name.toLowerCase().startsWith(q.slice(1))) : `${f.title} ${f.preview} ${(f.tags || []).map((t) => t.name).join(' ')}`.toLowerCase().includes(q)))
@@ -639,9 +639,7 @@ async function newProject () {
 // In a folder's menu: making it a project, or an ordinary folder again.
 const projectEntry = (f) => (f.project
   ? { label: 'Stop being a project…', disabled: !canChange(f), onSelect: async () => {
-      const p = await cp.work('project', f.project)
-      const n = p?.tasks.boards.find((b) => b.own)?.total || 0
-      if (await confirmAction({ title: `Make “${f.name}” an ordinary folder?`, body: `Everything in the folder stays. Its goal${n ? ` and its ${plural(n, 'task')} go` : ' goes'} to your trash${f.shared ? ', for everyone in it' : ''}.`, confirm: 'Make it a folder' })) { try { await cp.work('stopProject', f.id) } catch (err) { toast(cleanError(err)) } }
+      if (await confirmAction({ title: `Make “${f.name}” an ordinary folder?`, body: `Everything in the folder stays, and its tasks become files in it. Its goal, lists and sprints go to your trash${f.shared ? ', for everyone in it' : ''}.`, confirm: 'Make it a folder' })) { try { await cp.work('stopProject', f.id) } catch (err) { toast(cleanError(err)) } }
     } }
   : { label: 'Make this a project', hint: 'With a goal, tasks and a timeline beside its files', icon: icons.project, disabled: !canChange(f), onSelect: async () => { try { await handlers.openDocument(await cp.work('makeProject', f.id)) } catch (err) { toast(cleanError(err)) } } })
 

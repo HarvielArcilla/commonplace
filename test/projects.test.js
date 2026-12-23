@@ -9,13 +9,13 @@ import createTestnet from 'hyperdht/testnet.js'
 import DHT from 'hyperdht'
 import { Drive } from '@commonplace/drive'
 import { docsApp, CONTENT_FIELD } from '@commonplace/docs'
-import { tasksApp } from '@commonplace/tasks'
+import { tasksApp, taskApp } from '@commonplace/tasks'
 import { projectsApp } from '@commonplace/projects'
 import { setPlan, readProject, link, keyFor, initProject } from '@commonplace/projects/model'
 import { addCard, updateCard, moveCard, readLists, readCard, allCards } from '@commonplace/tasks/model'
 import { dayOf } from '../packages/drive/src/parts/summary.js'
 
-const APPS = [docsApp, tasksApp, projectsApp]
+const APPS = [docsApp, tasksApp, taskApp, projectsApp]
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cp-proj-'))
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 async function until (fn, what, ms = 40000) {
@@ -31,7 +31,8 @@ const alone = async (t, dataDir = tmp()) => {
   return d
 }
 const uid = (d) => d.identity.userId
-const ydoc = (d, id) => d.getDoc(id).ydoc
+// (A project's or a list's, with its tasks where they're looked for.)
+const ydoc = (d, id) => (['project', 'tasks'].includes(d.files.get(id)?.type) ? d.workOf(id) : d.getDoc(id).ydoc)
 const card = (d, board, title, patch = {}) => { const id = addCard(ydoc(d, board), readLists(ydoc(d, board))[0].id, title); updateCard(ydoc(d, board), id, patch); return id }
 
 test('a project gathers its boards and files, and a file knows what it’s part of', async (t) => {
@@ -115,12 +116,14 @@ test('two project files in one folder: the older counts, and the other’s work 
   const epic = card(d, second, 'Big', { type: 'epic' })
   card(d, second, 'Two', { epic })
   setPlan(ydoc(d, second), { goal: 'Sell out' })
-  assert.equal(d.mergeWork(first, second), 2)
+  assert.equal(d.project(first).tasks.total, 2, 'its tasks are in the folder, so they’re the project’s already')
+  d.mergeWork(first, second)
   const cards = allCards(ydoc(d, first))
   assert.equal(cards.find((c) => c.title === 'One').num, 1)
   assert.deepEqual(cards.map((c) => c.num).sort(), [1, 2, 3], 'the ones that came are numbered after')
   assert.equal(cards.find((c) => c.title === 'Two').epic, epic)
   assert.equal(readLists(ydoc(d, first)).length, 3, 'lists of the same name are one')
+  assert.ok(cards.every((c) => readLists(ydoc(d, first)).some((l) => l.id === c.list)), 'and its tasks are in them')
   assert.deepEqual([d.project(first).goal, d.project(first).twins, Boolean(d.files.get(second).trashedAt)], ['Sell out', [], true])
 
   // A file in no folder is given one.

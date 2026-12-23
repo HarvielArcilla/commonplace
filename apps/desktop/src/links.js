@@ -12,6 +12,7 @@
 import { canEdit } from '@commonplace/core'
 import { readLists, readCard, allCards, addCard, updateCard, moveCard } from '@commonplace/tasks/model'
 import { issueKey, isFinished, sprintDays } from '@commonplace/tasks/issues'
+import { change } from '@commonplace/tasks/where'
 import { addEvent, dayKey, fromDayKey, addDays } from '@commonplace/calendar/model'
 import { readProps, linksIn, linkContext, queryPages } from '@commonplace/docs/wiki'
 
@@ -29,6 +30,12 @@ export function linkServices (drive) {
     if (!f || !doc || !kinds.includes(f.kind)) throw new Error('That file is no longer in your Drive.')
     if (!canEdit(f.role)) throw new Error('You can only view that file, so you can’t add to it.')
     return doc
+  }
+  // Somewhere tasks are kept that I can change: a project, a task list, or
+  // (no id) my inbox.
+  const board = (id) => {
+    if (id) editableDoc(id, TASKS)
+    return { ydoc: drive.workOf(id || null) }
   }
 
   const PAGE_KINDS = new Set(['markdown', 'paged'])
@@ -66,14 +73,14 @@ export function linkServices (drive) {
 
     // items: [{ title, due?: 'YYYY-MM-DD', assignee?: userId }], from a document.
     addCards (boardId, listId, items, from = null) {
-      const { ydoc } = editableDoc(boardId, TASKS)
+      const { ydoc } = board(boardId)
       const lists = readLists(ydoc)
       const list = lists.find((l) => l.id === listId) || lists[0]
       if (!list) throw new Error('That has no lists to put a task in.')
       const clean = (items || []).slice(0, MAX_ITEMS)
         .map((x) => ({ title: String(x.title || '').trim().slice(0, 500), due: DAY.test(x.due || '') ? x.due : null, assignee: typeof x.assignee === 'string' ? x.assignee : null }))
         .filter((x) => x.title)
-      ydoc.transact(() => {
+      change(ydoc, () => {
         for (const x of clean) {
           const id = addCard(ydoc, list.id, x.title)
           updateCard(ydoc, id, { due: x.due, assignee: x.assignee, notes: from?.title ? `From “${String(from.title).slice(0, 200)}”` : '' })
@@ -85,14 +92,14 @@ export function linkServices (drive) {
     // From outside the board (My work, a project): ticks a task, or not
     // after all; one that's in the last list goes back to the first.
     setTaskDone (boardId, cardId, done) {
-      const { ydoc } = editableDoc(boardId, TASKS)
+      const { ydoc } = board(boardId)
       const c = readCard(ydoc, cardId)
       if (!c) throw new Error('That task isn’t there any more.')
-      ydoc.transact(() => {
+      change(ydoc, () => {
         updateCard(ydoc, cardId, { done })
         if (!done && isFinished(ydoc, readCard(ydoc, cardId))) moveCard(ydoc, cardId, readLists(ydoc)[0].id)
       }, 'local')
-      drive.countEdit(boardId)
+      if (boardId) drive.countEdit(boardId)
     },
 
     // An all-day event on a day.
@@ -108,13 +115,14 @@ export function linkServices (drive) {
     dueTasks () {
       const out = []
       for (const f of files(TASKS)) {
-        const ydoc = drive.getDoc(f.docId).ydoc
+        const ydoc = drive.workOf(f.docId)
         for (const c of allCards(ydoc)) {
           const key = issueKey(ydoc, c)
           if (c.due && DAY.test(c.due)) out.push({ docId: f.docId, board: f.title || 'Untitled', cardId: c.id, title: `${key ? `${key} ` : ''}${c.title || 'Untitled task'}`, due: c.due, done: Boolean(c.done) })
         }
         for (const s of sprintDays(ydoc)) out.push({ docId: f.docId, board: f.title || 'Untitled', title: s.title, due: s.day, done: false, kind: 'sprint' })
       }
+      for (const c of allCards(drive.workOf(null))) if (c.due && DAY.test(c.due)) out.push({ docId: c.id, board: 'Inbox', cardId: c.id, title: c.title || 'Untitled task', due: c.due, done: Boolean(c.done) })
       return out
     }
   }

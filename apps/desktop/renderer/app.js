@@ -59,6 +59,9 @@ function showDrive () {
 
 async function open (docId, opts) {
   try {
+    // A project's task opens on its board.
+    const project = state.files.some((f) => f.docId === docId) ? null : await cp.work('projectOfTask', docId)
+    if (project) { await openDocument(project, { initialContent: { card: docId } }); return }
     await openDocument(docId, opts)
   } catch (err) {
     toast(cleanError(err))
@@ -76,7 +79,7 @@ window.addEventListener('commonplace:folder', async (e) => { await closeDocument
 async function openThread (docId, threadId) {
   if (state.orgs?.some((o) => o.id === docId)) { openOrg(docId); return }
   const file = state.files.find((f) => f.docId === docId)
-  if (!file) return
+  if (!file) { if (await cp.work('projectOfTask', docId)) await open(docId); return }
   if (file.kind === 'folder') { showDrive(); goFolder(docId); return }
   if (state.open?.docId !== docId) await open(docId)
   if (threadId && state.open?.docId === docId) showThread(threadId)

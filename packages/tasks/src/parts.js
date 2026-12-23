@@ -10,7 +10,8 @@
 //   next         the id of the copy made when this one was finished
 
 import * as Y from 'yjs'
-import { readCard, readLists, updateCard, CARDS } from './model.js'
+import { readCard, readLists, updateCard } from './model.js'
+import { cardMap, idFrom } from './where.js'
 import { newCardFields } from './issues.js'
 import { addDays, addMonths, dayOf, isDay } from './days.js'
 
@@ -19,7 +20,7 @@ const MAX_STEPS = 200
 const MAX_REFS = 50
 const REF = /^([0-9a-f]{32}|https?:\/\/\S{1,2000})$/i
 const newId = () => Math.random().toString(36).slice(2, 10)
-const cardOf = (ydoc, id) => ydoc.getMap(CARDS).get(id)
+const cardOf = (ydoc, id) => cardMap(ydoc).get(id)
 
 // ---- labels ----------------------------------------------------------------------
 
@@ -105,18 +106,20 @@ export function nextDue (repeat, due, today = dayOf()) {
 
 // A repeating task was finished: the next one is made. Its id says which
 // one it is, so two computers finishing the same task make the same copy.
+// (`series`: the first one's id.)
 export function comeRound (ydoc, id, today = dayOf()) {
   const c = readCard(ydoc, id)
   const repeat = cleanRepeat(c?.repeat)
   if (!repeat) return
   const due = nextDue(repeat, c.due, today)
-  const nextId = `${id.split('~')[0]}~${due}`
+  const series = c.series || id
+  const nextId = idFrom(`${series} ${due}`)
   if (!readCard(ydoc, nextId)) {
-    const { finishedAt, done, num, next, ...same } = c
+    const { finishedAt, done, num, next, talk, ...same } = c
     const steps = Object.fromEntries(stepsOf(c).map((s) => [`step:${s.id}`, { text: s.text, done: false, pos: s.pos }]))
     const copy = new Y.Map()
-    ydoc.getMap(CARDS).set(nextId, copy)
-    const fields = { ...same, ...steps, id: undefined, num: newCardFields(ydoc).num, list: readLists(ydoc)[0]?.id, sprint: null, start: null, due, done: false, created: Date.now() }
+    cardMap(ydoc).set(nextId, copy)
+    const fields = { ...same, ...steps, id: undefined, series, num: newCardFields(ydoc).num, list: readLists(ydoc)[0]?.id, sprint: null, start: null, due, done: false, created: Date.now() }
     for (const [k, v] of Object.entries(fields)) if (v !== undefined) copy.set(k, v)
   }
   cardOf(ydoc, id).set('next', nextId)
@@ -126,6 +129,6 @@ export function comeRound (ydoc, id, today = dayOf()) {
 export function comeBack (ydoc, id) {
   const card = cardOf(ydoc, id)
   const made = card?.get('next') && readCard(ydoc, card.get('next'))
-  if (made && !made.done && made.list === readLists(ydoc)[0]?.id) ydoc.getMap(CARDS).delete(made.id)
+  if (made && !made.done && made.list === readLists(ydoc)[0]?.id) cardMap(ydoc).delete(made.id)
   card?.delete('next')
 }

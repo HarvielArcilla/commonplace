@@ -48,16 +48,26 @@ A file's contents are read when something needs them and let go of a minute afte
 
 **Decisions by several people (`drive/src/choices.js`).** An organization's groups, folders and rules are decided by its admins, sometimes without having seen each other's changes. Each admin's choice is kept in a place of its own with its time, and every computer counts the newest; the older one's maker is told once, in Activity. Choosing after seeing another always comes later, whatever the clocks say. A time still to come waits until it has come. The times are each admin's word (nothing can prove a clock without a server), which is why removing someone never depends on them: that's in the signed logs, where who has been an admin longest decides.
 
-**Projects (`packages/projects`, `drive/src/parts/projects.js`).** The folder a project's file is in is the project, as with Git. The file holds the goal, the links and the work (tasks, epics and sprints, stored as `packages/tasks` does); the folder holds everything else, and gives access like any folder.
+**Projects (`packages/projects`, `drive/src/parts/projects.js`).** The folder a project's file is in is the project, as with Git. The file holds the goal, the links and how work is arranged (lists, sprints, fields); the folder holds everything else, tasks too, and gives access like any folder.
 
 - What a file is part of is worked out, not stored: the nearest folder above it with a project's file. A project inside a project keeps what's its own.
 - Two people can make a folder a project at once. The older file (its `plan.since`, then its ID) counts, on every computer; the other is offered to be merged into it.
 - A project and its folder have one name; whoever renames either renames both.
-- Taking the file out of the folder makes it an ordinary folder for everyone. The file goes to the trash of whoever did it, with its tasks.
+- Taking the file out of the folder makes it an ordinary folder for everyone. The project's file goes to the trash of whoever did it; its tasks stay in the folder, as files.
 - Links are for what's kept elsewhere, and give no access.
 - Someone in a project who lacks a linked file sees only who linked it: the link holds an ID and no title.
 - Whoever may share a linked file is told which of the project's people can't open it, and can give it to them there: a one-person invite, sealed to them, in the project's `given` map. Nothing arrives until they take it. Taking someone out of a project doesn't take back files they were given.
 - What's to do in a project or a list (`tasks/src/work.js`) is part of the glance the Drive keeps beside a closed file, so a project, My work and the summary gather from all of them without opening any.
+
+**Tasks as files (`tasks/src/file.js`, `drive/src/parts/tasks.js`).** Each task in a project is a file of type `task` in its folder, so it can move to another project, or someone's inbox, with its comments, history and links.
+
+- **A board is gathered, not stored.** For each project looked at, the Drive keeps its tasks in a document of this computer's own, shaped like the `cards` a task list has. The window edits that; the Drive writes each change into the task's file, and puts changes that arrive in files into the board. `tasks/src/where.js` is how everything that works on tasks finds them in either place.
+- It's filled from what's known of closed files, so a project with thousands of tasks opens none of them. One change is one task's work (`test/task-files.test.js` counts).
+- Tasks in no folder are the inbox's. A project's tasks aren't listed among its files, don't count toward how many files a shared folder may bring in a day, and aren't each news.
+- Moving takes the tasks inside a task along. It gets a number where it arrives and keeps the old one in `was`. Sprints, epics and links to tasks left behind belong to the project it left, and don't come.
+- A request follows its task by the task's ID, wherever it's moved.
+- Kept as real files, a task is `Title.task.md`: Markdown, with its fields at the top. Its list, sprint and person aren't in the text.
+- A task list (type `tasks`) keeps its tasks inside it. Moving one out makes it a file.
 
 **Requests (`packages/requests`, `drive/src/parts/requests.js`).** A queue has people of its own, since who may ask is rarely who's in the project that does the work: whoever handles it can edit it, everyone else is a respondent, as with a form.
 
@@ -268,7 +278,7 @@ Both have links (Ctrl/Cmd+click opens them in the browser), LaTeX math rendered 
 - commonCalendar: reminders only appear while commonplace is running. Imported times with a named time zone are read in this computer's time zone. No invitations or RSVPs, and no "edit only this occurrence" (only "delete only this one").
 - commonBoard: no grouping. A .drawio file's first page is the one shown.
 - Open folders: a spreadsheet on disk is its first sheet only. A document's Markdown can't show everything (colors, comments); a block changed on disk is read again from its Markdown, so what Markdown can't hold on that block is lost (a paragraph only reworded keeps it). A new `.md` file made on disk becomes a text file (commonCode), not a document.
-- commonProjects: one person per task. A sprint's chart counts what's in it now, not what was added along the way. A task's list tells whoever asked for it how it's going only while someone who handles requests is online. Sprints and epics are one project's; they don't span projects.
+- commonProjects: one person per task. Finishing a sprint changes one file per task left over, so a computer that goes offline midway shows part of it until it's back. A repeating task ticked in its file on disk doesn't come round. A request's progress is passed on only by someone who handles requests and has the project its task is in. A sprint's chart counts what's in it now, not what was added along the way. A task's list tells whoever asked for it how it's going only while someone who handles requests is online. Sprints and epics are one project's; they don't span projects.
 - commonSheets: merged cells, pictures, pivot tables and some kinds of chart aren't shown, though an .xlsx or .ods edited in place keeps them. Checked against the published schemas, LibreOffice and openpyxl, not yet in Excel itself.
 - commonSlides: no animations within a slide; transitions aren't written to .pptx; .pptx import leaves out SmartArt, video and pictures in other formats (EMF, SVG); images are stored inside the file.
 - A single table, image or code block taller than a page isn't split across pages on screen (PDF export does split it). Paragraphs do split.

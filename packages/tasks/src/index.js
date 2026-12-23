@@ -3,6 +3,7 @@
 
 import * as Y from 'yjs'
 import { initTasks, preview, thumbnail, allCards, readLists, LISTS, LIST_DATA, CARDS } from './model.js'
+import { cardMap } from './where.js'
 import { PROJECT, SPRINTS, LINKS, WORKFLOW } from './issues.js'
 import { FIELDS, TYPES_MAP } from './fields.js'
 import { work } from './work.js'
@@ -30,7 +31,7 @@ function resolve (ydoc, rec, choice) {
   const present = chosenVersions(rec, choice)
   const [kind, id] = rec.unit.split('|')
   if (kind === 'list') { if (present.length) ydoc.getMap(LIST_DATA).get(id)?.set('name', present.map((v) => v.text).join(' / ')); return }
-  const cards = ydoc.getMap(CARDS)
+  const cards = cardMap(ydoc)
   if (!present.length) { cards.delete(id); return }
   present.forEach((v, n) => {
     const { id: _old, ...props } = JSON.parse(v.snapshot)
@@ -41,6 +42,8 @@ function resolve (ydoc, rec, choice) {
 }
 
 export const TASK_ROOTS = [{ name: LISTS, type: 'array' }, ...[LIST_DATA, CARDS, PROJECT, SPRINTS, LINKS, WORKFLOW, FIELDS, TYPES_MAP].map((name) => ({ name, type: 'map' }))]
+
+export { taskApp } from './file.js'
 
 export const tasksApp = {
   type: 'tasks',

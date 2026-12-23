@@ -7,11 +7,12 @@ import {
   addLink, linksOf, removeLink, findByKey
 } from '@commonplace/tasks/issues'
 import { cleanLabels, labelsOf, allLabels, addSteps, setStep, deleteStep, stepsOf, partsOf, canBePartOf, addRef, removeRef, refsOf, cleanRepeat, repeatName, UNITS } from '@commonplace/tasks/parts'
+import { cardsDoc } from '@commonplace/tasks/where'
 import { readFields, fieldKey, cleanValue } from '@commonplace/tasks/fields'
 import { linesOf } from '@commonplace/tasks/quick'
-import { el, svg, openMenu, dialog, toast, promptText, cleanError, plural } from './ui.js'
+import { el, svg, ago, openMenu, dialog, toast, promptText, cleanError, plural } from './ui.js'
 import { icons, kindIcon } from './icons.js'
-import { state, openFile } from './state.js'
+import { state, cp, openFile, can } from './state.js'
 import { contacts, knownPerson } from './people.js'
 import { PRIORITY_MARK, typesOf, typeOf, typeMark, memberNames, members, allCardsOf, moveChecked, planned } from './task-common.js'
 
@@ -19,6 +20,7 @@ const option = (value, label, on = false) => el('option', { value, selected: on 
 const field = (label, control, cls = '') => el('label', { class: `field ${cls}`.trim() }, label, control)
 
 export function drawPanel (v, force = false) {
+  if (v.alone || force) v.known = {}
   const c = v.open && readCard(v.ydoc, v.open)
   v.panel.hidden = !c
   if (!c) { v.panel.replaceChildren(); v.panelFor = null; return }
@@ -38,7 +40,7 @@ function build (v, c) {
       el('button', { type: 'button', class: 'btn btn-quiet btn-icon', title: 'Close', 'aria-label': 'Close', onclick: () => v.openCard(null) }, '×')),
     el('div', { class: 'card-fields' },
       el('textarea', { class: 'panel-title', rows: '2', placeholder: 'Task', 'aria-label': 'Task', readOnly: ro, oninput: (e) => patch({ title: e.target.value.replace(/\n/g, ' ') }) }),
-      part('asked'),
+      part('was'), part('asked'),
       el('div', { class: 'panel-pair' },
         field('List', el('select', { class: 'panel-list', disabled: ro, onchange: (e) => { if (!moveChecked(v, c.id, e.target.value, null)) drawPanel(v, true) } })),
         el('label', { class: 'check panel-ticked' }, el('input', { type: 'checkbox', class: 'panel-done', disabled: ro, onchange: (e) => patch({ done: e.target.checked }) }), 'Done')),
@@ -56,7 +58,7 @@ function build (v, c) {
       part('own'),
       part('labels'),
       field('Notes', el('textarea', { class: 'panel-notes', rows: '5', readOnly: ro, placeholder: 'Details…', oninput: (e) => patch({ notes: e.target.value }) })),
-      part('steps'), part('parts'), part('links'), part('refs'),
+      part('steps'), part('parts'), part('links'), part('refs'), part('talk'),
       v.writable ? part('add') : null,
       el('p', { class: 'fineprint-plain' }, `Added ${new Date(c.created || Date.now()).toLocaleDateString()}`)))
 }
@@ -78,6 +80,7 @@ function fill (v, c) {
   const key = issueKey(v.ydoc, c)
   at('.panel-key').replaceChildren(...(key ? [typeMark(v.ydoc, c), ` ${typeOf(v.ydoc, c).name} ${key}`] : [typeOf(v.ydoc, c).name]))
   at('.issue-fields').hidden = !planned(v)
+  if (v.alone) for (const n of ['.panel-list', '.panel-who']) at(n).closest('label').hidden = true
   at('.panel-starts').hidden = c.type === 'milestone'
   for (const n of v.panel.querySelectorAll('.for-work')) n.hidden = c.type === 'epic' || c.type === 'milestone'
   at('.panel-type').replaceChildren(...typesOf(v.ydoc).map((t) => option(t.id, t.name, t.id === (c.type || 'task'))))
@@ -85,6 +88,7 @@ function fill (v, c) {
   at('.panel-epic').replaceChildren(option('', 'None'), ...epics(v.ydoc).filter((e) => e.id !== c.id).map((e) => option(e.id, e.title || 'Untitled epic', e.id === c.epic)))
   fillPeople(v, c)
 
+  part('was', c.was?.length ? el('p', { class: 'fineprint-plain' }, `Was ${c.was.join(', then ')}`) : null)
   part('asked', c.asked ? el('p', { class: 'fineprint-plain' }, `Asked for by ${c.asked.name}. `, state.files.some((f) => f.docId === c.asked.queue) ? el('button', { type: 'button', class: 'link-button', onclick: () => openFile(c.asked.queue, { request: c.asked.request }) }, 'See the request') : null) : null)
   part('own', ...readFields(v.ydoc).map((f) => ownField(v, c, f)))
   part('labels', ...labels(v, c, cards))
@@ -93,7 +97,11 @@ function fill (v, c) {
   part('links', ...links(v, c))
   part('refs', ...refs(v, c))
   part('add', addMenu(v, c))
+  if (isFile(v)) drawTalk(v, c)
 }
+
+// Its tasks are files (a project's, or one on its own), not a list's.
+const isFile = (v) => cardsDoc(v.ydoc) !== v.ydoc
 
 // ---- its parts --------------------------------------------------------------------
 
@@ -179,10 +187,10 @@ function addMenu (v, c) {
   return el('div', { class: 'panel-adds' },
     labelsOf(c).length || v.started.has('labels') ? null : add('Label', start('labels')),
     stepsOf(c).length || v.started.has('steps') ? null : add('Checklist', start('steps')),
-    c.type === 'epic' || v.started.has('parts') || partsOf(allCardsOf(v), c.id).length ? null : add('Tasks in it', start('parts')),
+    v.alone || c.type === 'epic' || v.started.has('parts') || partsOf(allCardsOf(v), c.id).length ? null : add('Tasks in it', start('parts')),
     add('File…', () => fileRef(v, c.id)),
     add('Web address…', () => webRef(v, c.id)),
-    add('Link to a task…', () => linkDialog(v, c.id)),
+    v.alone ? null : add('Link to a task…', () => linkDialog(v, c.id)),
     add(c.repeat ? repeatName(c.repeat) : 'Repeat…', () => repeatDialog(v, c), c.repeat ? '↻' : '+'))
 }
 
@@ -191,22 +199,57 @@ function moreMenu (v, anchor, id) {
   if (!c) return
   const key = issueKey(v.ydoc, c)
   openMenu(anchor, [
-    { label: 'Make a copy', onSelect: () => v.openCard(copyCard(v, c)) },
-    { label: 'Make it part of another task…', disabled: c.type === 'epic' || c.type === 'milestone', onSelect: () => partOfDialog(v, id) },
+    { label: v.alone ? 'Move to a project…' : 'Move to…', hint: 'With its comments, checklist and links', icon: icons.project, onSelect: () => moveDialog(v, id) },
+    { label: 'Make a copy', disabled: v.alone, onSelect: () => v.openCard(copyCard(v, c)) },
+    { label: 'Make it part of another task…', disabled: v.alone || c.type === 'epic' || c.type === 'milestone', onSelect: () => partOfDialog(v, id) },
     key ? { label: `Copy “${key}”`, onSelect: () => navigator.clipboard.writeText(key) } : null,
     { sep: true },
-    { label: 'Delete', danger: true, onSelect: () => { const n = partsOf(allCardsOf(v), id).length; deleteCard(v.ydoc, id); v.openCard(null); toast(n ? `Deleted. The ${plural(n, 'task')} in it stayed.` : 'Task deleted', { label: 'Undo', run: () => v.undo.undo() }) } }
+    { label: 'Delete', danger: true, onSelect: () => { if (v.alone) { cp.trashFile(id); v.openCard(null); return } const n = partsOf(allCardsOf(v), id).length; deleteCard(v.ydoc, id); v.openCard(null); toast(n ? `Deleted. The ${plural(n, 'task')} in it stayed.` : 'Task deleted', { label: 'Undo', run: () => v.undo.undo() }) } }
   ].filter(Boolean), { align: 'end', label: 'Task' })
 }
 
 function copyCard (v, c) {
-  const { id, num, created, finishedAt, done, pos, rank, next, asked, title, list, ...rest } = c
+  const { id, num, created, finishedAt, done, pos, rank, next, asked, title, list, was, series, talk, ...rest } = c
   const copy = addCard(v.ydoc, list, `${title} (copy)`, { fields: rest })
   for (const s of stepsOf(c)) setStep(v.ydoc, copy, s.id, { done: false })
   return copy
 }
 
+// What people have said on a task: in its own file, so it goes where the
+// task goes (drive/parts/tasks.js).
+async function drawTalk (v, c) {
+  const box = v.panel.querySelector('.panel-talk')
+  const file = state.files.find((f) => f.docId === v.o.docId)
+  if (!box || box.contains(document.activeElement) || (box.dataset.said === `${c.id} ${c.talk || 0}` && box.childElementCount)) return
+  const said = await cp.work('taskTalk', c.id).catch(() => null)
+  if (!box.isConnected || v.panelFor !== c.id || !said) return
+  box.dataset.said = `${c.id} ${c.talk || 0}`
+  box.hidden = !said.length && !can(file, 'comment')
+  const say = async (t) => { try { await cp.work('sayOnTask', c.id, t); document.activeElement?.blur(); box.dataset.said = ''; await drawTalk(v, { ...c, talk: said.length + 1 }); box.querySelector('.panel-adder')?.focus() } catch (err) { toast(cleanError(err)) } }
+  box.replaceChildren(heading('Comments', said.length || null),
+    said.length ? el('ol', { class: 'request-messages' }, ...said.map((m) => el('li', {}, el('p', { class: 'request-by' }, `${m.mine ? 'You' : m.name}, ${ago(m.at)}`), el('p', {}, m.text)))) : '',
+    can(file, 'comment') ? adder('Write a comment; @ a name tells them', say) : '')
+}
+
 // ---- dialogs ------------------------------------------------------------------------
+
+async function moveDialog (v, id) {
+  const places = state.files.filter((f) => f.kind === 'project' && !f.trashedAt && f.docId !== v.o.docId && can(f, 'edit')).sort((a, b) => (a.title || '').localeCompare(b.title || ''))
+  if (!places.length && v.alone) { toast('There’s no project to move it to yet.'); return }
+  const c = v.card(id)
+  const res = await dialog({
+    title: `Move “${c.title || 'Untitled task'}”`,
+    body: 'Everything on it goes too, and the tasks in it. Whoever has the place it goes to has it from then on; whoever only had it here doesn’t.',
+    fields: [field('To', el('select', { name: 'to' }, ...places.map((f) => option(f.docId, f.title || 'Untitled project')), v.alone ? null : option('', 'My inbox (just me)')))],
+    confirm: 'Move'
+  })
+  if (!res) return
+  try {
+    await cp.work('moveTask', id, res.data.to || null, isFile(v) ? {} : { from: v.o.docId })
+    v.openCard(null)
+    toast(`Moved to ${res.data.to ? places.find((f) => f.docId === res.data.to).title : 'your inbox'}`, { label: 'Open', run: () => openFile(id) })
+  } catch (err) { toast(cleanError(err)) }
+}
 
 async function fileRef (v, id) {
   const { pickFiles } = await import('./project-view.js')

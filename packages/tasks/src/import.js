@@ -4,6 +4,7 @@
 // here, so who something was assigned to goes in its notes.
 
 import { readCard, readLists, addList, addCard, updateCard, deleteList, moveList } from './model.js'
+import { change } from './where.js'
 import { addSprint } from './issues.js'
 import { addSteps, cleanLabels, setStep, stepsOf } from './parts.js'
 
@@ -69,7 +70,7 @@ export function importJiraCsv (ydoc, text) {
   const byKey = new Map()
   const parents = []
   let added = 0
-  ydoc.transact(() => {
+  change(ydoc, () => {
     for (const r of body) {
       const title = get(r, 'Summary')
       if (!title) continue
@@ -116,7 +117,7 @@ export function importTrelloJson (ydoc, data) {
   const members = new Map((data.members || []).map((m) => [m.id, m.fullName || m.username]))
   const checklists = new Map((data.checklists || []).map((c) => [c.id, c]))
   let added = 0
-  ydoc.transact(() => {
+  change(ydoc, () => {
     // Trello's lists replace the starting ones.
     const start = readLists(ydoc)
     const map = new Map()

@@ -4,6 +4,7 @@
 
 import { readQuick, linesOf } from '@commonplace/tasks/quick'
 import { addCard, updateCard, readLists, deleteCard } from '@commonplace/tasks/model'
+import { change } from '@commonplace/tasks/where'
 import { repeatName } from '@commonplace/tasks/parts'
 import { el, toast, plural } from './ui.js'
 import { state } from './state.js'
@@ -11,9 +12,9 @@ import { members, typesOf, PRIORITY_MARK, dayName } from './task-common.js'
 
 const HINT = '#label  @person  !high  /bug  *3  friday  every week'
 
-const context = (v) => ({ people: members(v), types: typesOf(v.ydoc) })
+export const context = (v) => ({ people: members(v), types: typesOf(v.ydoc) })
 
-function said (v, { fields }) {
+export function said (v, { fields }) {
   const who = fields.assignee && members(v).find((m) => m.userId === fields.assignee)
   return [
     fields.due && `Due ${dayName(fields.due)}`,
@@ -32,7 +33,7 @@ export function addLine (v, line, { list = null, more = {} } = {}) {
   if (!title) return null
   const { due = null, assignee = null, ...rest } = { ...more, ...fields, ...(more.labels || fields.labels ? { labels: [...(more.labels || []), ...(fields.labels || [])] } : {}) }
   let id
-  v.ydoc.transact(() => {
+  change(v.ydoc, () => {
     id = addCard(v.ydoc, list || readLists(v.ydoc)[0]?.id, title, { fields: rest })
     if (due || assignee) updateCard(v.ydoc, id, { due, assignee })
   })
@@ -68,10 +69,10 @@ export function writeTask (v, button, { list = null, more = () => ({}), after })
     e.preventDefault()
     over = true
     let ids = []
-    v.ydoc.transact(() => { ids = lines.map((l) => addLine(v, l, { list, more: more() })).filter(Boolean) })
+    change(v.ydoc, () => { ids = lines.map((l) => addLine(v, l, { list, more: more() })).filter(Boolean) })
     input.blur()
     after(false)
-    toast(`Added ${plural(ids.length, 'task')}`, { label: 'Undo', run: () => v.ydoc.transact(() => { for (const id of ids) deleteCard(v.ydoc, id) }) })
+    toast(`Added ${plural(ids.length, 'task')}`, { label: 'Undo', run: () => change(v.ydoc, () => { for (const id of ids) deleteCard(v.ydoc, id) }) })
   })
   input.addEventListener('blur', () => { if (input.isConnected) commit(false) }, { once: true })
 }

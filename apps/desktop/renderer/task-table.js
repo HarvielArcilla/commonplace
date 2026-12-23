@@ -1,6 +1,7 @@
 // Tasks as a table: sorted by any column, changed in place, or many at once.
 
 import { readLists, updateCard, deleteCard } from '@commonplace/tasks/model'
+import { change } from '@commonplace/tasks/where'
 import { issueKey, readSprints, setIssueFields, moveToSprint, epics, isFinished, PRIORITIES } from '@commonplace/tasks/issues'
 import { readFields, fieldKey, showValue } from '@commonplace/tasks/fields'
 import { labelsOf, cleanLabels } from '@commonplace/tasks/parts'
@@ -46,21 +47,23 @@ export function table (v) {
   for (const id of v.chosen) if (!cards.some((c) => c.id === id)) v.chosen.delete(id)
   const choose = (id, on) => { if (on) v.chosen.add(id); else v.chosen.delete(id); v.render() }
 
+  const left = cards.length - 200 - (v.further?.table || 0)
   return el('div', { class: 'task-table' },
     v.chosen.size ? bulk(v, { lists, people, sprints: plan ? sprints : [], epicNames }) : null,
     cards.length
       ? el('table', {},
         el('thead', {}, el('tr', {}, v.writable ? el('th', { class: 'cell-tick' }, el('input', { type: 'checkbox', 'aria-label': 'Choose all', checked: v.chosen.size === cards.length || null, onchange: (e) => { v.chosen = new Set(e.target.checked ? cards.map((c) => c.id) : []); v.render() } })) : null,
           ...columns.map((c) => el('th', { 'aria-sort': c === by ? (sort.down ? 'descending' : 'ascending') : null }, el('button', { type: 'button', onclick: () => { v.sort = { id: c.id, down: c === by && !sort.down }; v.render() } }, c.name, c === by ? (sort.down ? ' ↓' : ' ↑') : ''))))),
-        el('tbody', {}, ...cards.map((c) => el('tr', { class: [isFinished(ydoc, c) ? 'done' : '', v.open === c.id ? 'open' : '', v.chosen.has(c.id) ? 'chosen' : ''].join(' ').trim() || null, 'data-card': c.id },
+        el('tbody', {}, ...cards.slice(0, 200 + (v.further?.table || 0)).map((c) => el('tr', { class: [isFinished(ydoc, c) ? 'done' : '', v.open === c.id ? 'open' : '', v.chosen.has(c.id) ? 'chosen' : ''].join(' ').trim() || null, 'data-card': c.id },
           v.writable ? el('td', { class: 'cell-tick' }, el('input', { type: 'checkbox', 'aria-label': `Choose ${c.title}`, checked: v.chosen.has(c.id) || null, onchange: (e) => choose(c.id, e.target.checked) })) : null,
           ...columns.map((col) => el('td', { class: `col-${col.id}` }, ...[col.cell(c)].flat()))))))
-      : el('p', { class: 'page-hint' }, 'No tasks match.'))
+      : el('p', { class: 'page-hint' }, 'No tasks match.'),
+    left > 0 ? el('button', { type: 'button', class: 'add-card', onclick: () => { (v.further ||= {}).table = (v.further.table || 0) + 500; v.render() } }, `Show more (${left.toLocaleString()} left)`) : null)
 }
 
 // Changing every chosen task at once.
 function bulk (v, { lists, people, sprints, epicNames }) {
-  const each = (fn) => { v.ydoc.transact(() => { for (const id of v.chosen) fn(id) }); v.render() }
+  const each = (fn) => { change(v.ydoc, () => { for (const id of v.chosen) fn(id) }); v.render() }
   const pick = (label, options, run) => el('select', { class: 'tool-select', 'aria-label': label, onchange: (e) => run(e.target.value) }, el('option', { value: '__', selected: '' }, label), ...options)
   return el('div', { class: 'bulk-bar', role: 'group', 'aria-label': 'Change the chosen tasks' },
     el('strong', {}, `${plural(v.chosen.size, 'task')} chosen`),
