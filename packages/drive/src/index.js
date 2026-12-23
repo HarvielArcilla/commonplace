@@ -940,7 +940,11 @@ export class Drive extends EventEmitter {
     const doc = this.engine.getDoc(docId)
     let by = null
     try {
-      const client = Y.decodeUpdate(update).structs[0]?.id.client
+      const { structs } = Y.decodeUpdate(update)
+      // (Someone opening it leaves their name in it, which changes nothing in it.)
+      const names = [PEOPLE, AUTHORS].map((m) => doc.ydoc.getMap(m))
+      if (structs.length && structs.every((s) => names.includes(Y.getItem(doc.ydoc.store, s.id)?.parent))) { this._changed(); return }
+      const client = structs[0]?.id.client
       const userId = doc?.ydoc.getMap(AUTHORS).get(String(client))?.userId
       if (userId && userId !== this.identity.userId) by = doc.ydoc.getMap(PEOPLE).get(userId)?.name || null
     } catch {}

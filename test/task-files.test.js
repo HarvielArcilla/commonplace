@@ -120,6 +120,10 @@ test('two people on one board: tasks, changes and words reach each other, and a 
   updateCard(lee.workOf(p), ids[4], { done: true })
   await until(() => maya.changedSince(p, 1).find((x) => x.docId === ids[4])?.by === 'Lee' && maya.describe(ids[4]).lastChangedBy === 'Lee', 'Maya to see who did')
   assert.ok(seen.includes(p))
+  // Only opening one isn't a change to it.
+  lee.touchPerson(ids[7])
+  await until(() => maya.getDoc(ids[7]).ydoc.getMap('people').has(uid(lee)), 'Maya to have Lee’s name')
+  assert.ok(!maya.changedSince(p, 1).some((x) => x.docId === ids[7]))
 
   ana.sayOnTask(ids[1], 'Is this right, @Maya?')
   await until(() => maya.taskTalk(ids[1]).length === 1 && readCard(maya.workOf(p), ids[1]).talk === 1, 'a commenter’s words')
