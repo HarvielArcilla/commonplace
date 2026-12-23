@@ -6,7 +6,7 @@ import { state, cp } from './state.js'
 import { initDrive, renderDrive, goTo } from './drive-view.js'
 import { renderServers } from './teams-view.js'
 import { renderOrgs } from './orgs-view.js'
-import { loadLayout } from './drive-nav.js'
+import { goFolder, loadLayout } from './drive-nav.js'
 import { initDocView, openDocument, renderDocMargin, closeDocument } from './doc-view.js'
 import { renderStorage, renderLimits, renderNetwork, renderLocalRelay } from './settings-view.js'
 import { renderOverview, renderSharing, clearFind } from './settings-home.js'
@@ -74,7 +74,7 @@ window.addEventListener('commonplace:open', (e) => { if (e.detail?.docId) open(e
 async function openThread (docId, threadId) {
   const file = state.files.find((f) => f.docId === docId)
   if (!file) return
-  if (file.kind === 'folder') { showDrive(); return }
+  if (file.kind === 'folder') { showDrive(); goFolder(docId); return }
   if (state.open?.docId !== docId) await open(docId)
   if (threadId && state.open?.docId === docId) showThread(threadId)
 }
@@ -282,8 +282,16 @@ watchRemoval()
 
 // ---- boot ----------------------------------------------------------------------
 
-cp.onDriveChanged((files, me, folders, unread, orgs) => {
-  state.files = files
+let loaded = false
+let missed = false // something changed before the first list was here
+
+// (Only the files that changed come: src/tell-window.js.)
+cp.onDriveChanged(({ changed, gone }, me, folders, unread, orgs) => {
+  if (!loaded) { missed = true; return }
+  const files = new Map(state.files.map((f) => [f.docId, f]))
+  for (const f of changed) files.set(f.docId, f)
+  for (const id of gone) files.delete(id)
+  state.files = [...files.values()]
   state.me = me
   if (folders) state.folders = folders
   if (orgs) state.orgs = orgs
@@ -303,7 +311,11 @@ cp.onInvite((url) => {
 setInterval(() => { if (state.open) renderDocMargin(); else renderDrive() }, 30000)
 
 ;(async () => {
-  ;[state.me, state.files, state.folders, state.apps, state.orgs] = await Promise.all([cp.me(), cp.listFiles(), cp.listFolders(), cp.listApps(), cp.org('orgs')])
+  do {
+    missed = false
+    ;[state.me, state.files, state.folders, state.apps, state.orgs] = await Promise.all([cp.me(), cp.listFiles(), cp.listFolders(), cp.listApps(), cp.org('orgs')])
+  } while (missed)
+  loaded = true
   renderDrive()
   if (!state.me.hasChosenName) openProfileDialog()
   cp.localReady() // (a file it was opened with, if any)

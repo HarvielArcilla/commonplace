@@ -155,6 +155,14 @@ export class Drive extends EventEmitter {
     this.myRelaysMap = this.index.getMap(RELAYS_MAP)
     this.myRelaysMap.observe(() => { this._applyRelays(this.indexId); this._changed() })
     this._attached = new Set()
+    this._wired = new Map() // docId -> the contents being followed
+    this._glances = new Map() // docId -> what's shown of a file (glance)
+    this.engine.on('unloaded', (docId) => { this._wired.delete(docId); this.uploads.rest(docId); this.activity.rest(docId) })
+    this.engine.on('loaded', (docId) => { if (this._attached.has(docId)) this._wire(docId) })
+    this.engine.isOpen = (docId) => this._open.has(docId)
+    this.engine.mayUnload = (docId) => !HOT.has(this.files.get(docId)?.type) && !this._checkpoints.has(docId) && !this.guests.watches(docId)
+    this.engine.describeCard = (docId) => ({ glance: this._look(docId) })
+    this.files.observe(() => { this._byType = null })
     // Files added or removed on my other computers.
     this.files.observe((event, tr) => {
       if (!(tr.origin && typeof tr.origin === 'object')) return // only changes that came from my other computers
@@ -191,6 +199,7 @@ export class Drive extends EventEmitter {
     this._recent = new Map() // docId -> { at, by } for changes made by others
     this._persistTimers = new Map()
     this.engine.on('update', (docId, update, origin) => {
+      this._glances.delete(docId)
       if (docId === this.indexId) { if (origin !== 'disk') this._changed(); return }
       if (origin === 'renderer') this._patch(docId, { contributed: true, lastEditedAt: Date.now() })
       else if (origin !== 'disk' && origin !== 'local' && origin !== 'local-meta') { this._remoteChange(docId, update); this._guardSoon(docId) }
@@ -280,6 +289,16 @@ export class Drive extends EventEmitter {
       .sort((a, b) => (b.lastActivityAt || 0) - (a.lastActivityAt || 0))
   }
 
+  // Every entry of a type. Sorted out once per change to the list, since
+  // it's asked for each file shown.
+  ofType (type) {
+    if (!this._byType) {
+      this._byType = new Map()
+      for (const e of this.files.values()) this._byType.has(e.type) ? this._byType.get(e.type).push(e) : this._byType.set(e.type, [e])
+    }
+    return this._byType.get(type) || []
+  }
+
   // My own folders, and the shared folders I'm in (shared: true, id = the
   // folder's docId).
   listFolders () {
@@ -327,10 +346,10 @@ export class Drive extends EventEmitter {
     const status = this.engine.status(docId) || { peers: [], here: [], pending: 0, active: false }
     const app = this.appsByType.get(entry.type)
     const doc = this.engine.getDoc(docId)
-    const people = doc?.ydoc.getMap(PEOPLE)
+    const seen = this.glance(docId)
     // Names: what people wrote in the file, else what they told us when they
     // connected (remembered for when they're offline), else a placeholder.
-    const nameOf = (userId, fallback) => people?.get(userId)?.name || fallback || entry.names?.[userId] || this._orgName(userId) || 'Someone'
+    const nameOf = (userId, fallback) => seen.people[userId] || fallback || entry.names?.[userId] || this._orgName(userId) || 'Someone'
     const access = this.engine.access(docId) || {}
     // A file shared on its own: whether I'm waiting, removed, or used up a
     // link is up to its small space.
@@ -414,11 +433,11 @@ export class Drive extends EventEmitter {
       localOnly: this.shared.localOnly(docId),
       // Who has it is decided by the shared folder it's in, not by the file.
       inSpace: this.shared.isFolder(entry.space),
-      preview: app && doc ? safePreview(app, doc.ydoc) : '',
+      preview: seen.preview,
       // A small picture of the start of the file, for the icon view.
-      thumb: app?.thumbnail && doc ? safeCall(() => app.thumbnail(doc.ydoc), null) : null,
+      thumb: seen.thumb,
       // Open comments and pending suggestions.
-      review: !doc ? { comments: 0, suggestions: 0 } : app?.review ? safeCall(() => app.review(doc.ydoc), { comments: 0, suggestions: 0 }) : { comments: safeCall(() => openThreadCount(doc.ydoc), 0), suggestions: 0 },
+      review: seen.review,
       syncMode: entry.syncMode === 'open' ? 'open' : 'always',
       // My access ended ({ at, after }), or ends at `until`.
       ended: entry.ended || null,
@@ -429,7 +448,7 @@ export class Drive extends EventEmitter {
       held: entry.held ? { bytes: entry.heldBytes || 0, reason: entry.heldReason || 'size', folderId: entry.space && entry.space !== this.indexId ? entry.space : null } : null,
       // Uploaded files: whether the contents are here, and why not.
       upload: entry.type === 'file' ? this.uploads.status(docId) : null,
-      conflicts: doc ? openConflicts(doc.ydoc).map((c) => ({ id: c.id, kind: c.kind, unit: c.unit, names: c.versions.map((v) => nameOf(v.userId, v.name)) })) : [],
+      conflicts: seen.conflicts.map((c) => ({ ...c, names: c.names.map(([userId, name]) => nameOf(userId, name)) })),
       sync: {
         active: Boolean(status.active),
         // Show peers by the name they currently use in this document.
@@ -449,6 +468,32 @@ export class Drive extends EventEmitter {
         // (Someone joining a file shared on its own meets it in its space first.)
         outdated: [...new Map([...(status.outdated || []), ...(accessId === docId ? [] : this.engine.status(accessId)?.outdated || [])].map((p) => [p.userId, p])).values()].map((p) => ({ ...p, name: nameOf(p.userId, p.name) }))
       }
+    }
+  }
+
+  // What's shown of a file without opening it: kept until it changes, and
+  // for a file that isn't in memory, from its card on disk.
+  glance (docId) {
+    let g = this._glances.get(docId)
+    if (g) return g
+    const doc = this.engine.getDoc(docId)
+    if (!doc) return NO_GLANCE
+    g = (!doc._ydoc && this.engine.card(doc)?.glance) || this._look(docId)
+    this._glances.set(docId, g)
+    return g
+  }
+
+  _look (docId) {
+    const { ydoc } = this.engine.getDoc(docId)
+    const app = this.appsByType.get(this.files.get(docId)?.type)
+    return {
+      people: Object.fromEntries([...ydoc.getMap(PEOPLE)].map(([u, p]) => [u, p?.name]).filter(([, n]) => typeof n === 'string' && n)),
+      preview: app ? safePreview(app, ydoc) : '',
+      thumb: app?.thumbnail ? safeCall(() => app.thumbnail(ydoc), null) : null,
+      review: app?.review ? safeCall(() => app.review(ydoc), { comments: 0, suggestions: 0 }) : { comments: safeCall(() => openThreadCount(ydoc), 0), suggestions: 0 },
+      conflicts: openConflicts(ydoc).map((c) => ({ id: c.id, kind: c.kind, unit: c.unit, names: c.versions.map((v) => [v.userId, v.name]) })),
+      relays: [...ydoc.getMap(RELAYS_MAP).keys()],
+      typed: Boolean(readMeta(ydoc))
     }
   }
 
@@ -816,7 +861,10 @@ export class Drive extends EventEmitter {
     clearTimeout(this._checkpoints.get(docId)?.timer)
     this._checkpoints.delete(docId)
     this._attached.delete(docId)
+    this._glances.delete(docId)
+    this._wired.delete(docId)
     this._open.delete(docId)
+    this._countOthers(docId, 0)
     this.uploads.unwatch(docId)
     this.activity.unwatch(docId)
     this.engine.closeDoc(docId, { deleteLocalData: true })
@@ -870,10 +918,21 @@ export class Drive extends EventEmitter {
     const doc = entry.space
       ? this.engine.openSpaceFile(entry.space, entry.docId, { active: this._shouldSync(entry) })
       : this.engine.openDoc(Buffer.from(entry.secret, 'base64'), { invite: entry.invite || null, active: this._shouldSync(entry) })
+    // (A file whose card is on disk needn't be read to be listed.)
+    if (doc._ydoc || !this.engine.card(doc)?.glance?.typed || HOT.has(entry.type)) this._wire(entry.docId)
+    this._syncTopics(entry.docId)
+    this._applyRelays(entry.docId)
+  }
+
+  // A file's contents are in memory: follow what matters in them.
+  _wire (docId) {
+    const { ydoc } = this.engine.getDoc(docId)
+    if (this._wired.get(docId) === ydoc) return
+    this._wired.set(docId, ydoc)
     const refresh = () => {
-      const meta = readMeta(doc.ydoc)
+      const meta = readMeta(ydoc)
       if (!meta) return
-      this._patch(entry.docId, {
+      this._patch(docId, {
         type: meta.type,
         title: meta.title,
         owner: meta.owner,
@@ -881,25 +940,23 @@ export class Drive extends EventEmitter {
         contributors: meta.contributors
       })
     }
-    doc.meta.observe(refresh)
-    doc.ydoc.getMap(AUTHORS).observe(refresh)
-    doc.ydoc.getMap(PEOPLE).observe(refresh)
-    doc.ydoc.getMap(RELAYS_MAP).observe(() => this._applyRelays(entry.docId))
+    ydoc.getMap(META).observe(refresh)
+    ydoc.getMap(AUTHORS).observe(refresh)
+    ydoc.getMap(PEOPLE).observe(refresh)
+    ydoc.getMap(RELAYS_MAP).observe(() => { this._glances.delete(docId); this._applyRelays(docId) })
     // A shared folder's contents decide who gets what.
     let watching = false
     const watchItems = () => {
-      if (watching || readMeta(doc.ydoc)?.type !== 'folder') return
+      if (watching || readMeta(ydoc)?.type !== 'folder') return
       watching = true
-      doc.ydoc.getMap(ITEMS).observe(() => { this.shared.soon(); this._changed() })
+      ydoc.getMap(ITEMS).observe(() => { this.shared.soon(); this._changed() })
       this.shared.soon()
     }
-    doc.meta.observe(watchItems)
+    ydoc.getMap(META).observe(watchItems)
     watchItems()
-    this.uploads.watch(entry.docId)
-    this.activity.watch(entry.docId)
+    this.uploads.watch(docId)
+    this.activity.watch(docId)
     refresh()
-    this._syncTopics(entry.docId)
-    this._applyRelays(entry.docId)
   }
 
   _shouldSync (entry) {
@@ -994,6 +1051,10 @@ export class Drive extends EventEmitter {
 // whose methods become the Drive's own, so callers see one object.
 // Said when someone who may only look tries to keep the contents.
 export const NO_TAKING = 'Its owner has turned off copying, printing and exporting for people who can only view or comment.'
+
+// Kept in memory: they decide who has what, or are read all the time.
+const HOT = new Set(['folder', 'share', 'server', 'org', 'chat', 'notes', 'mail', 'file', undefined, null])
+const NO_GLANCE = { people: {}, preview: '', thumb: null, review: { comments: 0, suggestions: 0 }, conflicts: [], relays: [] }
 
 mixParts(Drive, [Access, Chat, Computers, Conflicts, Notes, Folders, Limits, Orgs, Relays, TeamDrives, VersionHistory])
 

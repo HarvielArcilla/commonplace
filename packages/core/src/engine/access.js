@@ -128,7 +128,7 @@ export class Access {
   // access to a file ends.
   checkEnds (now = Date.now()) {
     for (const doc of this.docs.values()) {
-      if (!doc.members.exists) continue
+      if (doc.space || !doc.members.exists) continue // (a file's access ends with its space's)
       if (doc.members.mayManage(this.identity.userId)) {
         const lapsed = doc.members.lapsed(now).filter((x) => !canManage(doc.members.member(x.userId)?.role) || doc.members.owns(this.identity.userId))
         if (lapsed.length) {
@@ -144,6 +144,7 @@ export class Access {
         this._checkAccess(doc, link)
         if (!this._mayExchange(doc, link) || link.contentEpoch !== doc.contentEpoch) this._stopContent(doc, conn, link)
       }
+      this._linksChanged(doc)
     }
   }
 
@@ -263,12 +264,21 @@ export class Access {
 
   // Re-checks what each peer may do now (starting or stopping content), and
   // greets everyone again on keys just gained.
+  // (For a file in a space the space does all that; see fileLinks.)
   _recheck (doc, newKeys = false) {
+    if (doc.space) {
+      this.fileLinks(doc)
+      if (newKeys) this.emit('topics', doc.docId)
+      this.emit('members', doc.docId)
+      this._scheduleStatus(doc)
+      return
+    }
     for (const [conn, link] of doc.links) {
       this._checkAccess(doc, link)
       if (!this._mayExchange(doc, link) || link.contentEpoch !== doc.contentEpoch) this._stopContent(doc, conn, link)
       if (this._mayExchange(doc, link)) this._startContent(doc, conn, link)
     }
+    this._linksChanged(doc)
     if (newKeys) {
       this.emit('topics', doc.docId)
       if (doc.active) for (const conn of this.connections) this._sendHellos(doc, conn)

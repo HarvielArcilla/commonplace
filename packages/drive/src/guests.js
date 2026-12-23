@@ -113,6 +113,11 @@ export class Guests {
     for (const mirrorId of [...this.bridges.keys()]) this._close(mirrorId, { keepData: true })
   }
 
+  // Whether a file is being passed on to guests as it changes.
+  watches (docId) {
+    return [...this.bridges.keys()].some((id) => id === docId || this.map.get(id)?.source === docId)
+  }
+
   // ---- the bridge ------------------------------------------------------------------
 
   _open (mirrorId) {

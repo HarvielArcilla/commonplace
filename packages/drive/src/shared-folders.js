@@ -27,7 +27,7 @@
 import { deriveDocKeys, canEdit, isOwnerRole, META, isHex64, isDocId } from '@commonplace/core'
 
 export const ITEMS = 'items'
-export const MAX_ITEMS = 1000
+export const MAX_ITEMS = 20000
 
 export const folderApp = {
   type: 'folder',
@@ -91,6 +91,7 @@ export class SharedFolders {
   constructor (drive) {
     this.drive = drive
     this.timer = null
+    this._items = new WeakMap() // a folder’s list -> it read (items)
   }
 
   get engine () { return this.drive.engine }
@@ -99,10 +100,10 @@ export class SharedFolders {
   isFolder (docId) { return this.drive.files.get(docId)?.type === 'folder' }
   isShare (docId) { return this.drive.files.get(docId)?.type === 'share' }
 
-  folders () { return [...this.drive.files.values()].filter((e) => e.type === 'folder') }
+  folders () { return this.drive.ofType('folder') }
 
   // Every space with a catalog: shared folders, and files shared on their own.
-  spaces () { return [...this.drive.files.values()].filter((e) => e.type === 'folder' || e.type === 'share') }
+  spaces () { return [...this.drive.ofType('folder'), ...this.drive.ofType('share')] }
 
   // Where a file's people are decided: its own small space if it's shared
   // on its own, else the file (a shared folder decides for itself).
@@ -111,9 +112,18 @@ export class SharedFolders {
     return space && this.isShare(space) ? space : docId
   }
 
+  // (Read once for each change to it: it's asked for all the time.)
   items (folderId) {
     const doc = this.engine.getDoc(folderId)
-    return doc ? folderItems(doc.ydoc) : new Map()
+    if (!doc) return new Map()
+    const map = doc.ydoc.getMap(ITEMS)
+    let had = this._items.get(map)
+    if (!had) {
+      had = { items: null }
+      this._items.set(map, had)
+      map.observe(() => { had.items = null })
+    }
+    return (had.items ||= folderItems(doc.ydoc))
   }
 
   roleIn (folderId) { return this.engine.access(folderId)?.role || null }

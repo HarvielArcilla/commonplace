@@ -118,6 +118,12 @@ export class FileStore {
     fs.writeFileSync(path.join(dir, 'updates.log'), Buffer.alloc(0))
   }
 
+  // What's on disk of a document's contents, to tell whether they changed.
+  stampOf (id) {
+    const size = (name) => { try { return fs.statSync(path.join(this._docDir(id), name)).size } catch { return 0 } }
+    return `${size('snapshot.bin')}+${size('updates.log')}`
+  }
+
   readState (id) { return this.readJSON(id, 'state') }
 
   writeState (id, state) { this.writeJSON(id, 'state', state) }

@@ -8,7 +8,7 @@
   "exports": { ".": "./src/server.js" },
   "dependencies": {
     "@commonplace/core": "0.1.0",
-    "hyperdht": "^6.34.1",
+    "hyperdht": "^6.37.0",
     "hyperswarm": "^4.17.2"
   },
   "license": "MIT"

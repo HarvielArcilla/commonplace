@@ -24,6 +24,7 @@ export class Limits {
     const p = this.policy
     const mine = this._ownerOf(docId) === this.identity.userId
     const bytes = this.store.sizeOf(docId)
+    this._countOthers(docId, mine ? 0 : bytes)
     const allowed = entry.allowBytes || 0
     let reason = null
     if (this.uploads.freeBytes() < p.get('keepFreeBytes')) reason = 'space'
@@ -42,11 +43,21 @@ export class Limits {
     return this.engine.access(docId)?.owner || this.files.get(docId)?.owner?.userId || null
   }
 
-  // Bytes of every document others made, together.
+  // Bytes of every document others made, together: measured once, then kept
+  // up as each one changes.
   _othersBytes () {
-    let n = 0
-    for (const entry of this.files.values()) if (this._ownerOf(entry.docId) !== this.identity.userId) n += this.store.sizeOf(entry.docId)
-    return n
+    if (!this._others) {
+      this._others = { sizes: new Map(), total: 0 }
+      for (const { docId } of this.files.values()) if (this._ownerOf(docId) !== this.identity.userId) this._countOthers(docId, this.store.sizeOf(docId))
+    }
+    return this._others.total
+  }
+
+  _countOthers (docId, bytes) {
+    if (!this._others) return
+    const { sizes } = this._others
+    this._others.total += bytes - (sizes.get(docId) || 0)
+    sizes.set(docId, bytes)
   }
 
   // Keep syncing a paused file. A size limit then lets it double before

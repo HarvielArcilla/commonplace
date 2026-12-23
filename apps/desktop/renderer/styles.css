@@ -2887,3 +2887,6 @@ details.person-name summary { cursor: pointer; }
 .org-give { max-height: 52vh; overflow-y: auto; padding-right: 5px; }
 .org-log { max-height: none; margin-top: 4px; }
 .org-log .person-note { display: block; }
+
+/* Room for the files of a long list that aren't drawn yet (long-list.js). */
+.long-rest { grid-column: 1 / -1; }

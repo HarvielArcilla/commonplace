@@ -76,6 +76,7 @@ import { installedAs } from './self-update.js'
 import { LocalRelay, cleanQuota, QUOTA_GB } from './local-relay.js'
 import { readPage, readLook, PAGE_SIZES, DEFAULT_PAGE, pageLine } from '@commonplace/docs/page'
 import { exportDocx, openDocx, exportOdt, openOdt, importRtf } from '@commonplace/docs/convert'
+import { TellWindow } from './tell-window.js'
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }
@@ -111,6 +112,7 @@ app.setAboutPanelOptions?.({ applicationName: 'commonplace', applicationVersion:
 let win = null
 let updates = null
 let drive = null
+let tell = null // tells the window what changed (tell-window.js)
 let mail = null // commonMail's sign-ins and fetching, here (mail.js)
 let localFolders = null // On this computer: folders shown as they are
 const databases = new Databases()
@@ -731,7 +733,7 @@ function registerIpc () {
   })
 
   handle('profile:set', (_e, patch) => { drive.setProfile(patch); return drive.me() })
-  handle('drive:list', () => drive.list())
+  handle('drive:list', () => tell.all(drive.list()))
   handle('drive:create', (_e, type, title, folderId) => drive.create(type, title, { folderId }))
   handle('drive:join', (_e, invite, folderId, password) => drive.joinAll(invite, { folderId, password }))
   handle('drive:remove', (_e, docId) => { openDocs.delete(docId); return drive.remove(docId) })
@@ -1640,7 +1642,9 @@ async function startDrive () {
   drive.on('chat', (spaceId) => send('chat:changed', spaceId))
   drive.on('notes', (fileId) => send('notes:changed', fileId))
   drive.engine.on('signal', (docId, from, data) => send('call:signal', docId, from, data))
-  drive.on('changed', () => send('drive:changed', drive.list(), drive.me(), drive.listFolders(), drive.activity.unread(), drive.orgs()))
+  tell?.stop()
+  tell = new TellWindow(() => ({ files: drive.list(), rest: [drive.me(), drive.listFolders(), drive.activity.unread(), drive.orgs()] }), (...args) => send('drive:changed', ...args))
+  drive.on('changed', () => tell.soon())
   // Mentions, replies and comments on my files: a notification, unless I'm
   // looking at that very file.
   drive.activity.on('new', (items) => {

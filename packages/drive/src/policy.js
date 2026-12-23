@@ -157,7 +157,12 @@ export class Policy {
     for (const fn of this.listeners) { try { fn(this.all()) } catch {} }
   }
 
-  _saveLedger () { writeJson(this.ledgerFile, this.ledger) }
+  // (Once, however many files were counted in one go.)
+  _saveLedger () {
+    if (this._saving) return
+    this._saving = true
+    queueMicrotask(() => { this._saving = false; writeJson(this.ledgerFile, this.ledger) })
+  }
 }
 
 function readJson (file) {

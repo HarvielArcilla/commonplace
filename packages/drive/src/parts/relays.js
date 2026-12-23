@@ -52,7 +52,7 @@ export class Relays {
     const entry = this.files.get(docId)
     const doc = this.engine.getDoc(docId)
     if (!entry || !doc) return
-    const keys = new Set([...doc.ydoc.getMap(RELAYS_MAP).keys(), ...(entry.inviteRelays || [])])
+    const keys = new Set([...(doc._ydoc ? doc.ydoc.getMap(RELAYS_MAP).keys() : this.glance(docId).relays), ...(entry.inviteRelays || [])])
     this.relays.setRelays(docId, this._shouldSync(entry) ? [...keys] : [])
   }
 

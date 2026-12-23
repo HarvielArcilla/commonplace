@@ -23,7 +23,7 @@
     "yjs": "^13.6.33"
   },
   "devDependencies": {
-    "hyperdht": "^6.34.1"
+    "hyperdht": "^6.37.0"
   },
   "license": "MIT"
 }

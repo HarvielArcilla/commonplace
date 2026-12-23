@@ -43,7 +43,7 @@ const cleanAnchor = (a) => {
 export class Notes {
   // My notes file: the first one in My Drive (made when first needed).
   async _notesDoc (make = true) {
-    const mine = [...this.files.values()].filter((e) => e.type === 'notes' && e.space === this.indexId && !e.trashedAt).sort((a, b) => (a.docId < b.docId ? -1 : 1))
+    const mine = this.ofType('notes').filter((e) => e.space === this.indexId && !e.trashedAt).sort((a, b) => (a.docId < b.docId ? -1 : 1))
     for (const e of mine) {
       const doc = this.engine.getDoc(e.docId)
       if (doc) return doc

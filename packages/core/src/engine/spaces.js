@@ -5,8 +5,8 @@
 
 import crypto from 'node:crypto'
 import { Membership, RANK, canEdit, isOwnerRole } from '../members.js'
-import { fileSecret, openUnderParent, sealUnderParent } from '../spaces.js'
-import { epochKeys } from '../crypto.js'
+import { openUnderParent, sealUnderParent } from '../spaces.js'
+import { FileKeys } from './drives.js'
 
 // What the engine asks a document's log, answered from its space's. Files
 // sign nothing: every change to who has access is made to the space.
@@ -93,20 +93,23 @@ export class SpaceFiles {
     if (!arriving && !this.docs.get(spaceId)?.members.exists) throw new Error('That space isn’t here yet.')
     // The same document (anyone editing it keeps going), with new keys and
     // a new authority. Peers on the old keys hear nothing more.
-    doc.links.clear()
-    doc.space = spaceId
+    for (const [conn, link] of doc._links) this._stopContent(doc, conn, link)
+    doc._links.clear()
+    if (doc._ydoc) this.loaded.add(doc)
+    this._setSpace(doc, spaceId)
     doc.secret = null
-    doc.epochs = new Map()
+    doc.epochs = new FileKeys(this, spaceId, fileId)
     doc.members = new FileAuthority(this, spaceId, fileId)
     doc.invite = null
     doc.requests.clear()
     doc.declined.clear()
-    doc.state = { ...doc.state, acked: {} }
+    doc.base = null
+    doc.state = { ...doc.state, acked: {}, unsent: true, unbased: true }
     for (const name of ['keys.json', 'members.json', 'declined.json', 'outbox.json', 'base.bin']) this.store.removeFile(fileId, name)
     this.store.writeState(fileId, doc.state)
     this._deriveFileKeys(doc)
     this.emit('topics', fileId)
-    if (doc.active) for (const conn of this.connections) this._sendHellos(doc, conn, { again: true })
+    if (doc.active) this._greetAll(doc)
     this.emit('members', fileId)
     return doc
   }
@@ -180,18 +183,13 @@ export class SpaceFiles {
     return direct
   }
 
-  // A file's keys, one for each of its space's epochs I hold.
+  // Whether a file has a key now that it didn't when last asked. (The keys
+  // themselves come from its space's: FileKeys.)
   _deriveFileKeys (doc) {
-    const space = this.docs.get(doc.space)
-    let added = false
-    for (const [epoch, k] of space?.epochs || []) {
-      const secret = fileSecret(k.secret, doc.docId)
-      // (Also when the space's key for an epoch changed: a fork resolved.)
-      if (doc.epochs.get(epoch)?.secret.equals(secret)) continue
-      doc.epochs.set(epoch, { secret, ...epochKeys(secret) })
-      added = true
-    }
-    return added
+    const now = [...(this.docs.get(doc.space)?.epochs || [])].map(([e, k]) => `${e}:${k.secret.toString('base64')}`).join()
+    const changed = now !== (doc._keysWere || '')
+    doc._keysWere = now
+    return changed
   }
 
   // A nested space's keys under its parent's (unless it's limited).
@@ -215,9 +213,10 @@ export class SpaceFiles {
   _spaceChanged (space, seen = new Set()) {
     if (seen.has(space.docId)) return
     seen.add(space.docId)
+    this._linksChanged(space)
+    for (const doc of this.filesIn(space.docId)) this._recheck(doc, this._deriveFileKeys(doc))
     for (const doc of this.docs.values()) {
-      if (doc.space === space.docId) this._recheck(doc, this._deriveFileKeys(doc))
-      else if (!doc.space && doc.members.parent === space.docId) {
+      if (!doc.space && doc.members.parent === space.docId) {
         this._recheck(doc, this._collectParentKeys(doc))
         this._followParent(doc)
         this._spaceChanged(doc, seen)

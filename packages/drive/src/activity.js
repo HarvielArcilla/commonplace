@@ -10,6 +10,8 @@ import { PEOPLE } from '@commonplace/core'
 
 const MAX_ITEMS = 300
 const GRACE_MS = 60e3
+const TOGETHER_MS = 1000 // files that arrive this close together are one piece of news
+const ONE_BY_ONE = 3 // unless there are only a few
 
 export class Activity extends EventEmitter {
   constructor (drive) {
@@ -22,6 +24,7 @@ export class Activity extends EventEmitter {
     this.known = new Map() // docId -> Set(message id) already seen
     this.watching = new Map() // docId -> stop()
     this.timers = new Map()
+    this.arrived = new Map() // folderId + who -> { folderId, by, docIds }
   }
 
   get me () { return this.drive.identity.userId }
@@ -38,6 +41,14 @@ export class Activity extends EventEmitter {
     }
     map.observeDeep(onChange)
     this.watching.set(docId, () => map.unobserveDeep(onChange))
+  }
+
+  // Its contents left memory (they're read again when they're back).
+  rest (docId) {
+    this.watching.delete(docId)
+    clearTimeout(this.timers.get(docId))
+    this.timers.delete(docId)
+    this.known.delete(docId)
   }
 
   unwatch (docId) {
@@ -87,9 +98,26 @@ export class Activity extends EventEmitter {
     if (fresh.length) this._add(fresh)
   }
 
-  // A shared folder brought me a file.
+  // A shared folder brought me a file. Many at once are one item about the
+  // folder ({ count }).
   shared (docId, folderId, by) {
-    this._add([{ id: `${docId}:shared`, kind: 'shared', docId, folderId, by: by?.userId || null, byName: by?.name || null, at: Date.now(), read: false }])
+    const key = `${folderId}:${by.userId}`
+    if (!this.arrived.has(key)) this.arrived.set(key, { folderId, by, docIds: [] })
+    this.arrived.get(key).docIds.push(docId)
+    this.arrivedTimer ??= setTimeout(() => this._tellArrived(), TOGETHER_MS)
+  }
+
+  _tellArrived () {
+    this.arrivedTimer = null
+    const at = Date.now()
+    const news = []
+    for (const [key, { folderId, by, docIds }] of this.arrived) {
+      const item = { kind: 'shared', folderId, by: by.userId, byName: by.name || null, at, read: false }
+      if (docIds.length > ONE_BY_ONE) news.push({ ...item, id: `${key}:${at}`, docId: folderId, count: docIds.length })
+      else for (const docId of docIds) news.push({ ...item, id: `${docId}:shared`, docId })
+    }
+    this.arrived.clear()
+    this._add(news)
   }
 
   _add (fresh) {
@@ -120,6 +148,7 @@ export class Activity extends EventEmitter {
   }
 
   destroy () {
+    if (this.arrivedTimer) { clearTimeout(this.arrivedTimer); this._tellArrived() }
     for (const stop of this.watching.values()) stop()
     for (const t of this.timers.values()) clearTimeout(t)
     this.watching.clear()

@@ -13,9 +13,10 @@
 // for any change; raise MIN_PROTOCOL_VERSION only when older apps would
 // misread what newer ones send.
 //
-// v5: files in spaces (docs/MODEL.md). Nothing older is supported.
-export const PROTOCOL_VERSION = 5
-export const MIN_PROTOCOL_VERSION = 5
+// v6: whole spaces compared at once (engine/drives.js). Nothing older is
+// supported.
+export const PROTOCOL_VERSION = 6
+export const MIN_PROTOCOL_VERSION = 6
 
 export function compatible (info) {
   const v = Number(info?.v) || 0
@@ -36,7 +37,11 @@ export const MSG = {
   CHUNK: 8, // sealed(32-byte hash | data) - one chunk
   NOCHUNK: 9, // sealed(json { h: [hash] }) - chunks I don't have
   USERS: 10, // sealed(json { userId: statements }) - people's lists of computers (devices.js)
-  SIGNAL: 11 // sealed(json { to?, data }) - setting up a call (calls.js in the desktop app)
+  SIGNAL: 11, // sealed(json { to?, data }) - setting up a call (calls.js in the desktop app)
+  // Files in a space (engine/drives.js):
+  SUM: 12, // sealed(256 hashes) - the state of every file in the space, by bucket
+  LIST: 13, // sealed((docId | hash)*) - the state of each file in some buckets
+  STATE: 14 // sealed(u8 ask | stateVector) - what I have of one file (ask: tell me yours)
 }
 
 const HEADER = 4 + 1 + 16 + 4

@@ -24,7 +24,7 @@ export class TeamDrives {
 
   // The servers I'm an admin of.
   servers () {
-    return [...this.files.values()].filter((e) => e.type === 'server' && !e.trashedAt).map((e) => {
+    return this.ofType('server').filter((e) => !e.trashedAt).map((e) => {
       const doc = this.engine.getDoc(e.docId)
       const host = doc?.members.owner || e.owner?.userId || null
       const info = doc ? readServerDoc(doc.ydoc) : { status: {}, drives: [] }
@@ -41,7 +41,7 @@ export class TeamDrives {
 
   // The team drives I'm in.
   teamDrives () {
-    return [...this.files.values()].filter((e) => e.type === 'folder' && this.shared.driveInfo(e.docId)).map((e) => {
+    return this.ofType('folder').filter((e) => this.shared.driveInfo(e.docId)).map((e) => {
       const doc = this.engine.getDoc(e.docId)
       const { host } = this.shared.driveInfo(e.docId)
       const role = this.engine.access(e.docId)?.role || null
@@ -54,7 +54,7 @@ export class TeamDrives {
         role,
         admin: role === 'manager',
         policy: doc ? drivePolicy(doc.ydoc) : { ...DEFAULT_DRIVE_POLICY },
-        server: [...this.files.values()].find((s) => s.type === 'server' && this.engine.getDoc(s.docId)?.members.owner === host)?.docId || null
+        server: this.ofType('server').find((s) => this.engine.getDoc(s.docId)?.members.owner === host)?.docId || null
       }
     })
   }

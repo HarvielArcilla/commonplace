@@ -34,6 +34,7 @@ import { Access } from './engine/access.js'
 import { Computers } from './engine/computers.js'
 import { Outbox } from './engine/outbox.js'
 import { SpaceFiles, FileAuthority } from './engine/spaces.js'
+import { Drives, FileKeys } from './engine/drives.js'
 import { Spaces } from './spaces.js'
 import { META } from './container.js'
 import { isHex64 } from './ids.js'
@@ -87,26 +88,33 @@ class DocHandle {
     if (space) {
       this.secret = null
       this.docId = fileId
-      this.epochs = new Map()
+      this.epochs = new FileKeys(engine, space, fileId)
     } else {
       this.secret = Buffer.from(secret)
       this.docId = deriveDocKeys(this.secret).docId
       this.epochs = new Map([[0, { secret: this.secret, ...epochKeys(this.secret) }]])
     }
-    this.ydoc = new Y.Doc({ gc: true })
-    this.awareness = new awarenessProtocol.Awareness(this.ydoc)
-    this.awareness.setLocalState(null) // the engine itself is not a cursor
+    this._ydoc = null // the contents, once something needs them (engine/drives.js)
+    this._awareness = null
     this.members = space ? new FileAuthority(engine, space, fileId) : new Membership(this.docId)
     this.invite = null // the signed invite I joined with, if any
     this.requests = new Map() // userId -> people asking the owner to let them in
     this.declined = new Set() // userIds whose request the owner turned down
     this.active = true // false = not syncing right now (per-file setting)
     // Connection -> { user, role, pending, gated, epochs: Set, contentEpoch, awarenessIds, sv }
-    this.links = new Map()
+    this._links = new Map()
     this.state = { clientIds: [], acked: {}, lastSyncedAt: null, lastSyncedWith: null }
     this._statusTimer = null
   }
 
+  get ydoc () {
+    if (!this._ydoc) this.engine._load(this)
+    this.usedAt = Date.now()
+    return this._ydoc
+  }
+
+  get awareness () { return this.ydoc && this._awareness }
+  get links () { return this.space ? this.engine.fileLinks(this) : this._links }
   get meta () { return this.ydoc.getMap(META) }
 
   // The current epoch: the membership log's, or for a document without
@@ -133,8 +141,9 @@ class DocHandle {
     return this.engine._accessOf(this, this.engine.identity.userId, this.invite)
   }
 
+  // (People with a file in a space meet on the space's.)
   get topics () {
-    return [...this.epochs.values()].map((e) => e.topic)
+    return this.space ? [] : [...this.epochs.values()].map((e) => e.topic)
   }
 
   keyFor (epoch) {
@@ -156,6 +165,7 @@ export class SyncEngine extends EventEmitter {
     this.device = device
     this.docs = new Map()
     this.connections = new Set()
+    this._initDrives()
     // Set by the Drive from this computer's policy: people to ignore, and
     // how many answers to a form to take from one person.
     // Someone's list of computers changed (see devices.js).
@@ -208,11 +218,9 @@ export class SyncEngine extends EventEmitter {
     doc.invite = invite
     doc.active = active
     this.docs.set(docId, doc)
-
-    this.store.load(docId, doc.ydoc)
+    if (doc.space) this._setSpace(doc, doc.space)
+    else this._load(doc)
     doc.state = { ...doc.state, ...(this.store.readState(docId) || {}) }
-    // The last state I had in common with another computer (for conflicts).
-    doc.base = this.store.readBinary?.(docId, 'base') || null
     if (doc.space) this._deriveFileKeys(doc)
     else {
       const savedKeys = this.store.readJSON(docId, 'keys') || {}
@@ -224,34 +232,56 @@ export class SyncEngine extends EventEmitter {
       this._spaceChanged(doc) // files of it opened before it
     }
 
-    doc.ydoc.on('update', (update, origin) => {
-      if (origin !== 'disk') this.store.append(docId, update)
-      // Relay what peers sent us; send my own edits only if I may edit.
-      const fromPeer = origin instanceof Connection
-      if (fromPeer || canEdit(doc.myAccess?.role)) this._broadcast(doc, MSG.UPDATE, update, origin)
-      this.emit('update', docId, update, origin)
-      this._scheduleStatus(doc)
-    })
-
-    doc.awareness.on('update', ({ added, updated, removed }, origin) => {
-      const changed = added.concat(updated, removed)
-      if (origin instanceof Connection) {
-        const link = doc.links.get(origin)
-        if (link) {
-          for (const id of added.concat(updated)) link.awarenessIds.add(id)
-          for (const id of removed) link.awarenessIds.delete(id)
-        }
-      }
-      const msg = awarenessProtocol.encodeAwarenessUpdate(doc.awareness, changed)
-      this._broadcast(doc, MSG.AWARENESS, msg, origin)
-      this.emit('awareness', docId, msg, origin)
-      this._scheduleStatus(doc)
-    })
-
     // A peer already connected may remember this file from before I closed
     // it (a copy deleted and opened again): ask them to start over.
-    if (doc.active) for (const conn of this.connections) this._sendHellos(doc, conn, { again: true })
+    if (doc.active) this._greetAll(doc, { again: true })
     return doc
+  }
+
+  // Meets everyone connected about this document: a hello, or for a file in
+  // a space, a question to those who have met there. (Whoever comes later
+  // compares the whole space; _startSpace.)
+  _greetAll (doc, opts) {
+    if (doc.space) { if (this._metIn(doc.space)) this._ask(doc) } else for (const conn of this.connections) this._sendHellos(doc, conn, opts)
+  }
+
+  _onUpdate (doc, update, origin) {
+    const { docId } = doc
+    const fromPeer = origin instanceof Connection
+    if (origin !== 'disk') {
+      this.store.append(docId, update)
+      doc._digest = null
+      doc._changed = true
+      const was = doc.state.unbased && (fromPeer || doc.state.unsent)
+      doc.state.unbased = true
+      if (!fromPeer) doc.state.unsent = true
+      if (!was) this.store.writeState(docId, doc.state)
+    }
+    // Relay what peers sent us; send my own edits only if I may edit.
+    if (fromPeer || canEdit(doc.myAccess?.role)) this._broadcast(doc, MSG.UPDATE, update, origin)
+    this.emit('update', docId, update, origin)
+    this._scheduleStatus(doc)
+  }
+
+  _onAwareness (doc, { added, updated, removed }, origin) {
+    const changed = added.concat(updated, removed)
+    if (origin instanceof Connection) {
+      const link = doc.links.get(origin)
+      if (link) {
+        for (const id of added.concat(updated)) link.awarenessIds.add(id)
+        for (const id of removed) link.awarenessIds.delete(id)
+      }
+    }
+    const msg = awarenessProtocol.encodeAwarenessUpdate(doc._awareness, changed)
+    this._broadcast(doc, MSG.AWARENESS, msg, origin)
+    this.emit('awareness', doc.docId, msg, origin)
+    this._scheduleStatus(doc)
+  }
+
+  // The last state I had in common with another computer (for conflicts).
+  _baseOf (doc) {
+    if (doc.base === undefined) doc.base = this.store.readBinary?.(doc.docId, 'base') || null
+    return doc.base
   }
 
   getDoc (docId) {
@@ -263,8 +293,13 @@ export class SyncEngine extends EventEmitter {
     if (!doc) return
     this.docs.delete(docId)
     clearTimeout(doc._baseTimer)
-    doc.awareness.destroy()
-    doc.ydoc.destroy()
+    if (doc._ydoc && doc.space && !deleteLocalData) this.writeCard(doc)
+    this.loaded.delete(doc)
+    this._setSpace(doc, null)
+    if (doc._ydoc) {
+      doc._awareness.destroy()
+      doc._ydoc.destroy()
+    }
     if (deleteLocalData) this.store.remove(docId)
   }
 
@@ -286,12 +321,13 @@ export class SyncEngine extends EventEmitter {
   // unblocked (isBlocked already says which), on every file.
   recheckUser (userId) {
     for (const doc of this.docs.values()) {
+      if (doc.space) continue
       for (const [conn, link] of doc.links) {
         if (link.user?.userId !== userId) continue
         if (this._mayExchange(doc, link)) {
           this._startContent(doc, conn, link)
           this._sendHello(doc, conn, doc.contentEpoch, { again: true }) // what they sent while ignored
-        } else this._stopContent(doc, conn, link)
+        } else { this._stopContent(doc, conn, link); this._linksChanged(doc) }
       }
     }
   }
@@ -302,7 +338,10 @@ export class SyncEngine extends EventEmitter {
     if (!doc || doc.active === active) return
     doc.active = active
     if (active) {
-      for (const conn of this.connections) this._sendHellos(doc, conn)
+      doc._linksAt = null
+      this._greetAll(doc)
+    } else if (doc.space) {
+      for (const [conn, link] of doc._links) { this._sendIn(doc, conn, MSG.LEAVE, Buffer.alloc(0)); this._stopContent(doc, conn, link) }
     } else {
       // Tell peers, so they stop counting me as connected to this file.
       for (const [conn, link] of doc.links) {
@@ -370,9 +409,9 @@ export class SyncEngine extends EventEmitter {
   status (docId) {
     const doc = this.docs.get(docId)
     if (!doc) return null
-    const local = Y.decodeStateVector(Y.encodeStateVector(doc.ydoc))
     let pending = 0
-    if (canEdit(doc.myAccess?.role)) {
+    if (doc.state.unsent && doc.state.clientIds.length && canEdit(doc.myAccess?.role)) {
+      const local = Y.decodeStateVector(Y.encodeStateVector(doc.ydoc))
       for (const id of doc.state.clientIds) pending += Math.max(0, (local.get(id) || 0) - (doc.state.acked[id] || 0))
     }
     const peers = new Map()
@@ -389,10 +428,13 @@ export class SyncEngine extends EventEmitter {
     }
     // People with the document open right now (their editor publishes presence).
     const here = new Map()
-    for (const [clientId, s] of doc.awareness.getStates()) {
-      if (clientId === doc.ydoc.clientID || !s?.user?.userId || s.user.userId === this.identity.userId) continue
+    for (const [clientId, s] of doc._awareness?.getStates() || []) {
+      if (clientId === doc._ydoc.clientID || !s?.user?.userId || s.user.userId === this.identity.userId) continue
       here.set(s.user.userId, { userId: s.user.userId, name: s.user.name, color: s.user.color })
     }
+    // (A file in a space that matched as a whole is as fresh as that.)
+    const space = doc.space && !doc.state.unsent ? this.docs.get(doc.space)?.state : null
+    const whole = (space?.matchedAt || 0) > (doc.state.lastSyncedAt || 0)
     return {
       docId,
       active: doc.active,
@@ -401,8 +443,8 @@ export class SyncEngine extends EventEmitter {
       here: [...here.values()],
       outdated: [...outdated.values()],
       needsNewer: doc.members.needsNewer,
-      lastSyncedAt: doc.state.lastSyncedAt,
-      lastSyncedWith: doc.state.lastSyncedWith,
+      lastSyncedAt: whole ? space.matchedAt : doc.state.lastSyncedAt,
+      lastSyncedWith: whole ? space.matchedWith : doc.state.lastSyncedWith,
       lastSyncedDevice: doc.state.lastSyncedDevice || null,
       pending,
       requests: this.requests(docId).length
@@ -413,7 +455,7 @@ export class SyncEngine extends EventEmitter {
   addConnection (stream, { remoteId = null, localId = null } = {}) {
     const conn = new Connection(this, stream, { remoteId, localId })
     this.connections.add(conn)
-    for (const doc of this.docs.values()) if (doc.active) this._sendHellos(doc, conn)
+    for (const doc of this.docs.values()) if (doc.active && !doc.space) this._sendHellos(doc, conn)
     return conn
   }
 
@@ -421,6 +463,7 @@ export class SyncEngine extends EventEmitter {
     directory.off('change', this._onDirectory)
     clearInterval(this._endsTimer)
     this.chunks.destroy()
+    this._stopDrives()
     for (const conn of this.connections) conn.destroy()
     for (const docId of [...this.docs.keys()]) this.closeDoc(docId)
   }
@@ -439,7 +482,7 @@ export class SyncEngine extends EventEmitter {
   }
 
   _sendHellos (doc, conn, opts) {
-    if (!doc.active) return
+    if (!doc.active || doc.space) return
     for (const epoch of doc.epochs.keys()) this._sendHello(doc, conn, epoch, opts)
   }
 
@@ -457,7 +500,7 @@ export class SyncEngine extends EventEmitter {
       // fingerprint of it so peers who know more can send it.
       ul: this.identity.isProtected ? directory.statements(this.identity.userId) : undefined,
       uld: directory.digest(this.identity.userId) || undefined,
-      invite: doc.space ? this.docs.get(doc.space)?.invite || null : doc.invite, // (a space file: the link to its space)
+      invite: doc.invite,
       head: doc.members.head,
       device: this.device,
       app: this.appVersion || undefined
@@ -482,10 +525,12 @@ export class SyncEngine extends EventEmitter {
     const plain = open(key, payload)
     if (!plain) return // wrong key or tampered; ignore
 
-    if (type === MSG.HELLO) return this._onHello(doc, conn, epoch, plain)
+    if (type === MSG.HELLO) return doc.space ? undefined : this._onHello(doc, conn, epoch, plain)
+    if (type === MSG.STATE) return doc.space && epoch === doc.contentEpoch ? this._onState(doc, conn, plain) : undefined
     if (type === MSG.LEAVE) {
+      if (doc.space) return this._onAway(doc, conn)
       const left = doc.links.get(conn)
-      if (left) { this._dropLink(doc, conn, left); doc.links.delete(conn); this._scheduleStatus(doc) }
+      if (left) { this._dropLink(doc, conn, left); doc.links.delete(conn); this._linksChanged(doc); this._scheduleStatus(doc) }
       return
     }
     if (type === MSG.MEMBERS) {
@@ -503,6 +548,8 @@ export class SyncEngine extends EventEmitter {
 
     const link = doc.links.get(conn)
     if (!link || link.contentEpoch !== epoch) return
+    if (type === MSG.SUM) return this._onSum(doc, conn, plain)
+    if (type === MSG.LIST) return this._onList(doc, conn, plain)
     if (type === MSG.SIGNAL) {
       if (!link.role || !link.user || !doc.myAccess?.role || plain.length > MAX_SIGNAL) return
       let msg
@@ -583,6 +630,7 @@ export class SyncEngine extends EventEmitter {
     link.enc = typeof info.enc === 'string' && isHex64(info.enc) ? info.enc : null
     link.invite = info.invite && typeof info.invite === 'object' ? info.invite : null
     link.epochs.add(epoch)
+    this._linksChanged(doc)
     link.lastSV = stateVectorMap(hello.stateVector)
     // A version we can't talk to: answer, so each side can say who should
     // update, and share nothing else.
@@ -631,6 +679,14 @@ export class SyncEngine extends EventEmitter {
     const contentEpoch = doc.contentEpoch
     if (link.contentEpoch === contentEpoch || !link.sv) return
     link.contentEpoch = contentEpoch
+    link.asked = false
+    this._sendMissing(doc, conn, link)
+    this._startSpace(doc, conn)
+  }
+
+  // Sends a peer what they're missing of a document (by link.sv).
+  _sendMissing (doc, conn, link) {
+    const contentEpoch = doc.contentEpoch
     this._prepareMergeCheck(doc, link, link.sv)
     // (If I'm a viewer they'll ignore it; they get edits from editors.)
     const diff = Y.encodeStateAsUpdate(doc.ydoc, link.sv)
@@ -644,18 +700,18 @@ export class SyncEngine extends EventEmitter {
       for (const update of this.outbox(doc.docId)) conn.send(MSG.UPDATE, doc.docId, contentEpoch, seal(doc.keyFor(contentEpoch), update))
     }
     this.chunks.pump(doc.docId) // someone new who may have chunks I'm waiting for
-    const states = [...doc.awareness.getStates().keys()]
-    if (states.length) {
-      const msg = awarenessProtocol.encodeAwarenessUpdate(doc.awareness, states)
-      conn.send(MSG.AWARENESS, doc.docId, contentEpoch, seal(doc.keyFor(contentEpoch), msg))
-    }
+    if (doc._awareness.getStates().size) this._sendPresence(doc, conn)
+  }
+
+  _sendPresence (doc, conn) {
+    this._sendIn(doc, conn, MSG.AWARENESS, awarenessProtocol.encodeAwarenessUpdate(doc._awareness, [...doc._awareness.getStates().keys()]))
   }
 
   // Decides whether the catch-up update this peer is about to send could
   // conflict with my own changes: true only if we both changed the file
   // since the last state we had in common.
   _prepareMergeCheck (doc, link, theirSVBytes) {
-    if (!canEdit(doc.myAccess?.role) || !doc.base) return
+    if (!canEdit(doc.myAccess?.role) || !this._baseOf(doc)) return
     const base = stateVectorMap(Y.encodeStateVectorFromUpdate(doc.base))
     const mine = Y.decodeStateVector(Y.encodeStateVector(doc.ydoc))
     const theirs = stateVectorMap(theirSVBytes)
@@ -672,6 +728,8 @@ export class SyncEngine extends EventEmitter {
       if (this.docs.get(doc.docId) !== doc) return
       doc.base = Y.encodeStateAsUpdate(doc.ydoc)
       this.store.writeBinary?.(doc.docId, 'base', doc.base)
+      doc.state.unbased = false
+      this.store.writeState(doc.docId, doc.state)
     }
     if (now) { clearTimeout(doc._baseTimer); write(); return }
     if (!doc._baseTimer) doc._baseTimer = setTimeout(write, 2000)
@@ -680,7 +738,7 @@ export class SyncEngine extends EventEmitter {
   _stopContent (doc, conn, link) {
     if (link.contentEpoch == null) return
     link.contentEpoch = null
-    if (link.awarenessIds.size) awarenessProtocol.removeAwarenessStates(doc.awareness, [...link.awarenessIds], 'peer-left')
+    if (link.awarenessIds.size && doc._awareness) awarenessProtocol.removeAwarenessStates(doc._awareness, [...link.awarenessIds], 'peer-left')
     link.awarenessIds.clear()
   }
 
@@ -706,6 +764,10 @@ export class SyncEngine extends EventEmitter {
       const theirs = sv.get(id) || 0
       if (theirs > (doc.state.acked[id] || 0)) doc.state.acked[id] = theirs
     }
+    if (doc.state.unsent) {
+      const local = Y.decodeStateVector(Y.encodeStateVector(doc.ydoc))
+      doc.state.unsent = doc.state.clientIds.some((id) => (local.get(id) || 0) > (doc.state.acked[id] || 0))
+    }
     doc.state.lastSyncedAt = Date.now()
     doc.state.lastSyncedWith = user?.userId === this.identity.userId ? null : (user?.name || null)
     doc.state.lastSyncedDevice = user?.userId === this.identity.userId ? (link?.device?.name || 'your other computer') : null
@@ -717,11 +779,12 @@ export class SyncEngine extends EventEmitter {
     this.connections.delete(conn)
     this.chunks.dropConnection(conn)
     for (const doc of this.docs.values()) {
-      const link = doc.links.get(conn)
+      const link = doc._links.get(conn)
       if (!link) continue
-      if (link.lastSV && sameState(link.lastSV, Y.decodeStateVector(Y.encodeStateVector(doc.ydoc)))) this._saveBase(doc, { now: true })
+      if (link.lastSV && doc.state.unbased && sameState(link.lastSV, Y.decodeStateVector(Y.encodeStateVector(doc.ydoc)))) this._saveBase(doc, { now: true })
       this._dropLink(doc, conn, link)
-      doc.links.delete(conn)
+      doc._links.delete(conn)
+      this._linksChanged(doc)
       this._scheduleStatus(doc)
     }
   }
@@ -735,9 +798,9 @@ export class SyncEngine extends EventEmitter {
   }
 }
 
-// Membership, my computers, answers and comments in an outbox, and files in
-// spaces live in engine/, as parts of the same class.
-mixParts(SyncEngine, [Access, Computers, Outbox, SpaceFiles])
+// Membership, my computers, answers and comments in an outbox, files in
+// spaces, and comparing whole drives live in engine/, as parts of the same class.
+mixParts(SyncEngine, [Access, Computers, Outbox, SpaceFiles, Drives])
 
 function sanitizeUser (u) {
   return {

@@ -4,6 +4,7 @@
 import { initLocal, drawLocal, renderLocalCrumbs, localNewMenu, copyPath } from './local-view.js'
 import { isPageFile } from './page-frame.js'
 import { look, initKeys, keepPlace } from './look.js'
+import { drawLong } from './long-list.js'
 import { cover, canCover } from './covers.js'
 import { $, el, svg, ago, listNames, plural, toast, openMenu, dialog, promptText, confirmAction, cleanError } from './ui.js'
 import { icons, kindIcon } from './icons.js'
@@ -128,6 +129,8 @@ function matchesFilters (f) {
   return true
 }
 
+const byName = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
+
 function visibleItems () {
   const q = state.query.trim().toLowerCase()
   const searching = q.length > 0
@@ -142,7 +145,7 @@ function visibleItems () {
   if (searching) folders = state.folders.filter((f) => f.name.toLowerCase().includes(q))
 
   const by = state.prefs.sort
-  const name = (a, b) => (a.title || a.name).localeCompare(b.title || b.name, undefined, { sensitivity: 'base', numeric: true })
+  const name = (a, b) => byName.compare(a.title || a.name, b.title || b.name)
   const ownerName = (f) => (f.role === 'owner' ? '' : (f.owner?.name || '￿'))
   if (state.prefs.filter === 'recent') files.sort((a, b) => (b.lastActivityAt || 0) - (a.lastActivityAt || 0))
   else if (by === 'name') files.sort(name)
@@ -309,6 +312,14 @@ function emptyState () {
 // A file's kind, as its icon in the app's colour.
 const kindMark = (f) => { const s = svg(kindIcon(f.kind, f.thumb?.kind)); s.classList.add(`kind-${f.kind}`); return s }
 
+// The files of a view, as many as fit (long-list.js).
+function drawFiles (parent, files, make) {
+  const { mode, filter, type, sort } = state.prefs
+  drawLong(parent, files, { place: JSON.stringify([mode, filter, type, sort, state.query, state.folderId]), make, item: (f) => (openable(f) ? itemOf(f) : null) })
+}
+
+const openable = (f) => f.supported && !f.waitingForPeer
+
 // ---- list view ----------------------------------------------------------------
 
 function renderList (list, files, folders, searching) {
@@ -340,19 +351,18 @@ function renderList (list, files, folders, searching) {
     list.append(row)
   }
 
-  for (const f of files) {
-    const openable = f.supported && !f.waitingForPeer
+  drawFiles(list, files, (f) => {
     const ownerName = f.role === 'owner' ? 'You' : (f.owner?.name || '—')
     const where = searching && f.folderId ? folderPath(f.folderId).map((p) => p.name).join(' / ') : null
     const row = el('div', {
       class: `row${f.trashedAt ? ' row-trashed' : ''}`,
       role: 'button',
       tabindex: '0',
-      'aria-disabled': openable ? null : 'true',
+      'aria-disabled': openable(f) ? null : 'true',
       title: statusNotes(f).map((n) => n.text).join('\n'),
       'aria-label': `${f.title}, ${f.appName || 'file'}. ${statusNotes(f).map((n) => n.text).join('. ')}`,
-      onclick: (e) => { if (!e.target.closest('.row-menu, .status-warn') && openable) openFromDrive(f) },
-      onkeydown: (e) => { if (e.key === 'Enter' && openable && e.target === row) { e.preventDefault(); openFromDrive(f) } }
+      onclick: (e) => { if (!e.target.closest('.row-menu, .status-warn') && openable(f)) openFromDrive(f) },
+      onkeydown: (e) => { if (e.key === 'Enter' && openable(f) && e.target === row) { e.preventDefault(); openFromDrive(f) } }
     },
     el('div', { class: 'row-main' },
       el('p', { class: 'row-title' }, kindMark(f), el('span', {}, f.title || 'Untitled'), star(f), where ? el('span', { class: 'row-where' }, `in ${where}`) : null)),
@@ -362,10 +372,10 @@ function renderList (list, files, folders, searching) {
       ago(f.trashedAt || f.lastChangeAt || f.addedAt)),
     el('div', { class: 'row-menu' },
       el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `Options for ${f.title}`, onclick: (e) => fileMenu(e.currentTarget, f) }, svg(icons.more))))
-    if (openable) row.item = itemOf(f)
+    if (openable(f)) row.item = itemOf(f)
     draggable(row, { kind: 'file', id: f.docId })
-    list.append(row)
-  }
+    return row
+  })
 }
 
 // ---- icon view ------------------------------------------------------------------
@@ -400,15 +410,14 @@ function renderGrid (list, files, folders, searching) {
     folderGrid.append(tile)
   }
 
-  for (const f of files) {
-    const openable = f.supported && !f.waitingForPeer
+  drawFiles(grid, files, (f) => {
     const tile = el('div', {
-      class: `tile volume kind-${f.kind}${openable ? '' : ' tile-disabled'}`,
+      class: `tile volume kind-${f.kind}${openable(f) ? '' : ' tile-disabled'}`,
       role: 'listitem',
       tabindex: '0',
       'aria-label': `${f.title}, ${f.appName || 'file'}. ${statusNotes(f).map((n) => n.text).join('. ')}`,
-      onclick: (e) => { if (!e.target.closest('.tile-menu, .status-warn') && openable) openFromDrive(f) },
-      onkeydown: (e) => { if (e.key === 'Enter' && openable && e.target === tile) openFromDrive(f) }
+      onclick: (e) => { if (!e.target.closest('.tile-menu, .status-warn') && openable(f)) openFromDrive(f) },
+      onkeydown: (e) => { if (e.key === 'Enter' && openable(f) && e.target === tile) openFromDrive(f) }
     },
     thumbnail(f),
     el('div', { class: 'tile-meta' },
@@ -418,10 +427,10 @@ function renderGrid (list, files, folders, searching) {
         el('span', { class: 'tile-when' }, searching && f.folderId ? `in ${folderById(f.folderId)?.name}` : ago(f.trashedAt || f.lastChangeAt || f.addedAt)),
         statusCell(f, { cls: 'tile-status' }))),
     el('button', { type: 'button', class: 'btn btn-quiet btn-icon tile-menu', 'aria-label': `Options for ${f.title}`, onclick: (e) => fileMenu(e.currentTarget, f) }, svg(icons.more)))
-    if (openable) tile.item = itemOf(f)
+    if (openable(f)) tile.item = itemOf(f)
     draggable(tile, { kind: 'file', id: f.docId })
-    grid.append(tile)
-  }
+    return tile
+  })
 }
 
 // Miniature of the first page. Paged docs show as a sheet; markdown as a ruled card.

@@ -165,6 +165,8 @@ export class Files extends EventEmitter {
     this._decide(docId)
   }
 
+  rest (docId) { this.watched.delete(docId) }
+
   unwatch (docId) {
     this.watched.delete(docId)
     this.engine.chunks.cancel(docId)

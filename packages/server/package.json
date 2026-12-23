@@ -18,7 +18,7 @@
     "@commonplace/design": "0.1.0",
     "@commonplace/forms": "0.1.0",
     "@commonplace/code": "0.1.0",
-    "hyperdht": "^6.34.1"
+    "hyperdht": "^6.37.0"
   },
   "license": "MIT"
 }

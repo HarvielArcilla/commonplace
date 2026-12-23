@@ -12,7 +12,7 @@ export class Computers {
   // Hellos again to everyone, for every file (after my list of computers
   // changed, so they all hear about it).
   announce () {
-    for (const doc of this.docs.values()) if (doc.active) for (const conn of this.connections) this._sendHellos(doc, conn)
+    for (const doc of this.docs.values()) for (const conn of this.connections) this._sendHellos(doc, conn)
   }
 
   // A new key for a document with no members (the Drive index, shared only
@@ -41,11 +41,12 @@ export class Computers {
     const st = directory.state(userId)
     for (const conn of [...this.connections]) {
       for (const doc of this.docs.values()) {
-        const link = doc.links.get(conn)
+        const link = doc._links.get(conn)
         if (link?.user?.userId === userId && link.signedBy && st?.revoked.has(link.signedBy)) { conn.destroy(); break }
       }
     }
     for (const doc of this.docs.values()) {
+      if (doc.space) continue
       if (doc.pendingMembers) { const p = doc.pendingMembers; doc.pendingMembers = null; this.mergeMembers(doc.docId, p) }
       if (doc.members.exists && doc.members.signers().includes(userId) && doc.members.revalidate()) this._membersChanged(doc)
       this._refreshEncKey(doc, userId)

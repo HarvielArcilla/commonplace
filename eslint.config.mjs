@@ -10,6 +10,7 @@ export default [
     linterOptions: { reportUnusedDisableDirectives: 'error' },
     rules: {
       'no-undef': 'error',
+      'no-dupe-class-members': 'error',
       'no-unused-vars': ['error', { args: 'none', ignoreRestSiblings: true }]
     }
   }

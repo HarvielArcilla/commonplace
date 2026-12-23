@@ -6,6 +6,7 @@
 // ({ docId } or { rootId, rel }; none for a folder), file (the Drive's
 // record), edit (another way in: [label, fn]) }.
 
+import { undrawn, drawTo } from './long-list.js'
 import * as Y from 'yjs'
 import { $, el, cleanError } from './ui.js'
 import { cp } from './state.js'
@@ -187,7 +188,7 @@ export function initKeys ({ remove }) {
       e.preventDefault()
       e.stopPropagation()
       if (!n.item.source) { n.item.open(); return }
-      const items = list.map((x) => x.item).filter((x) => x.source)
+      const items = [...list.map((x) => x.item), ...undrawn()].filter((x) => x.source)
       look(items, items.indexOf(n.item))
       return
     }
@@ -204,7 +205,10 @@ export function initKeys ({ remove }) {
       typedAt = Date.now()
       const q = typed.toLowerCase()
       const from = on ? list.indexOf(on) + (typed.length === 1 ? 1 : 0) : 0
-      const to = [...list.slice(from), ...list.slice(0, from)].find((n) => (n.item.title || '').toLowerCase().startsWith(q))
+      const fits = (x) => (x.title || '').toLowerCase().startsWith(q)
+      let to = list.slice(from).find((n) => fits(n.item))
+      if (!to && drawTo(fits)) to = all().slice(from).find((n) => fits(n.item))
+      to ||= list.slice(0, from).find((n) => fits(n.item))
       if (to) { e.preventDefault(); to.focus(); to.scrollIntoView({ block: 'nearest' }) }
     }
   }, true)

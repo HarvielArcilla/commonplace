@@ -30,7 +30,7 @@ export class Orgs {
 
   _stopOrgs () { for (const t of this._tending.values()) clearTimeout(t); this._tending.clear() }
 
-  _orgEntries () { return [...this.files.values()].filter((e) => e.type === 'org' && !e.ended) }
+  _orgEntries () { return this.ofType('org').filter((e) => !e.ended) }
   _org (orgId) {
     const doc = this.files.get(orgId)?.type === 'org' && this.engine.getDoc(orgId)
     if (!doc) throw new Error('No such organization.')

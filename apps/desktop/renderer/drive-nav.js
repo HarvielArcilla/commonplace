@@ -233,7 +233,7 @@ function goView (filter) {
   hooks.goTo(null)
 }
 
-function goFolder (id) {
+export function goFolder (id) {
   state.local = null
   state.prefs.filter = 'all'
   state.prefs.type = 'all'
