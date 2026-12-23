@@ -13,7 +13,7 @@ import { chatButton, closeChat, chatOpenFor } from './chat-view.js'
 import { callButton } from './calls.js'
 import { state, cp, statusNotes, savePrefs, editorRole, ROLE_LABEL } from './state.js'
 import { checkPerson } from './access-view.js'
-import { shareDialog, setSyncMode, moveInDialog } from './share.js'
+import { shareDialog, shareFolder, refreshLists, setSyncMode, moveInDialog } from './share.js'
 import { restoreDialog } from './recovery-view.js'
 import { conflictsDialog } from './conflicts.js'
 import { teamDrives, driveOfFolder, driveCrumb, driveBar, driveEmpty, moveNote, driveSettings } from './teams-view.js'
@@ -29,7 +29,7 @@ import { drawRequests } from './requests-view.js'
 // Pages of the Drive that aren't lists of files.
 const PAGES = { work: drawWork, requests: drawRequests, summary: drawSummary }
 
-let handlers = { openDocument: async () => {}, openJoinDialog: () => {} }
+let handlers = { openDocument: async () => {}, openJoinDialog: () => {}, localOf: () => null, driveShown: () => true, showDrive: () => {} }
 
 // A web page shows as a preview over the Drive first; everything else opens.
 function openFromDrive (f) {
@@ -54,7 +54,7 @@ export function initDrive (h) {
   handlers = h
   initKeys({ remove: (item) => (item.remove ? item.remove() : item.file && !item.file.trashedAt ? trashFile(item.file) : null) })
   initNav({ goTo, folderStats, openDocument: (id) => handlers.openDocument(id) })
-  initLocal({ openDocument: (id, opts) => handlers.openDocument(id, opts), render: () => { if (!state.open) renderDrive() }, shared: (spaceId) => { goTo(spaceId); setTimeout(() => shareDialog(spaceId), 300) } })
+  initLocal({ openDocument: (id, opts) => handlers.openDocument(id, opts), render: renderDrive, localOf: (id) => handlers.localOf(id), seen: () => handlers.driveShown(), show: () => handlers.showDrive(), shared: (spaceId) => { goTo(spaceId); setTimeout(() => shareDialog(spaceId), 300) } })
   $('[data-action="new"]').addEventListener('click', (e) => (state.local ? localNewMenu(e.currentTarget) : openNewMenu(e.currentTarget)))
   $('[data-action="join"]').addEventListener('click', () => handlers.openJoinDialog())
   for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => { state.prefs.mode = b.dataset.view; savePrefs(); renderDrive() })
@@ -876,31 +876,6 @@ async function newSharedFolder () {
     await refreshLists()
     shareDialog(id)
   } catch (err) { toast(cleanError(err)) }
-}
-
-// before(): what to do first, once it's agreed. Returns whether it was.
-export async function shareFolder (f, { before = null } = {}) {
-  const ok = await confirmAction({
-    title: `Share “${f.name}”?`,
-    body: 'It becomes a shared folder, with its subfolders. Everyone you invite gets every file you own inside it. Files other people own stay in it for you only.',
-    confirm: 'Make it shared',
-    danger: false
-  })
-  if (!ok) return false
-  try {
-    await before?.()
-    const id = await cp.shareFolder(f.id)
-    if (state.folderId === f.id) state.folderId = id
-    await refreshLists()
-    setTimeout(() => shareDialog(id), 50)
-  } catch (err) { toast(cleanError(err)) }
-  return true
-}
-
-async function refreshLists () {
-  state.files = await cp.listFiles()
-  state.folders = await cp.listFolders()
-  renderDrive()
 }
 
 function fileMenu (anchor, f) {

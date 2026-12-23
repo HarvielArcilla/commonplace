@@ -87,12 +87,16 @@ export function mountProject (o, { initialContent = null } = {}) {
   showPlan()
   refresh()
 
-  if (initialContent?.card) kept.ready.then(() => { if (state.open === o) v.go('tasks', initialContent.card) })
-  else if (initialContent?.request) v.go('requests', initialContent.request)
-  else if (Object.hasOwn(boxes, initialContent?.room) || initialContent?.room === 'sprints') v.go(initialContent.room, initialContent.day)
-
-  return {
+  const view = {
     focus: () => {},
+    // Goes to a task, a request or a room; false for anything else.
+    show (to) {
+      if (to.card) v.go('tasks', to.card)
+      else if (to.request) v.go('requests', to.request)
+      else if (to.room) v.go(to.room, to.day)
+      else return false
+      return true
+    },
     get margin () { return inTasks() ? tasks.margin : false },
     get noToolbar () { return !inTasks() },
     setEditable (writable) { tasks.setEditable(writable); calendar.setEditable(writable); if (writable !== v.writable) { v.writable = writable; showPlan(); if (v.info) drawBody(v) } },
@@ -104,6 +108,8 @@ export function mountProject (o, { initialContent = null } = {}) {
     comments: false, // (each task has its own, in its file)
     destroy () { clearTimeout(timer); tabs.hidden = true; tabs.replaceChildren(); stopRequests?.(); plan.unobserve(showPlan); window.removeEventListener('commonplace:files', soon); tasks.destroy(); calendar.destroy(); kept.stop() }
   }
+  if (initialContent) kept.ready.then(() => { if (state.open === o) view.show(initialContent) })
+  return view
 }
 
 // Status, and when it's due.

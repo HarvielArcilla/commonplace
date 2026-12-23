@@ -316,7 +316,7 @@ async function log (org) {
 // Keeps the page current while it's on screen (not under someone's hands).
 window.addEventListener('commonplace:files', () => {
   const page = $('#org-page')
-  if (!$('#profile-dialog').open || page.hidden || page.contains(document.activeElement) && document.activeElement.matches('select, input')) return
+  if (!$('#profile-dialog')?.open || page.hidden || page.contains(document.activeElement) && document.activeElement.matches('select, input')) return
   renderOrgs()
 })
 

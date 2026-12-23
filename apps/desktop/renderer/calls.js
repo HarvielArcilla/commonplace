@@ -19,7 +19,7 @@
 
 import { el, toast } from './ui.js'
 import { cp, state } from './state.js'
-import { followed, follow, followTo, onFollowChanged, setPen, drawing } from './follow.js'
+import { followed, follow, followTo, onFollowChanged, setPen, drawing } from './tabs.js'
 
 const BEAT_MS = 10e3
 const GONE_MS = 30e3

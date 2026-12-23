@@ -11,7 +11,7 @@ const release = process.argv.includes('--release') || process.env.NODE_ENV === '
 fs.rmSync('renderer/dist', { recursive: true, force: true })
 
 await build({
-  entryPoints: { app: 'renderer/app.js', vendor: 'renderer/vendor.css' },
+  entryPoints: { app: 'renderer/app.js', tab: 'renderer/tab.js', vendor: 'renderer/vendor.css' },
   outdir: 'renderer/dist',
   bundle: true,
   // (Modules, split: what only some files need, such as the diagram and

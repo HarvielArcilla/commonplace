@@ -45,6 +45,16 @@ export const Chip = Node.create({
           if (node.type.name !== name) return false
           onOpen()?.(node.attrs, event.target)
           return true
+        },
+        // (With Shift the editor would select up to it, and not say it was clicked.)
+        handleDOMEvents: {
+          mousedown (view, event) {
+            const chip = event.shiftKey && event.button === 0 && event.target.closest?.('[data-type="chip"]')
+            if (!chip) return false
+            event.preventDefault()
+            onOpen()?.(view.state.doc.nodeAt(view.posAtDOM(chip, 0))?.attrs || {}, chip)
+            return true
+          }
         }
       }
     })]

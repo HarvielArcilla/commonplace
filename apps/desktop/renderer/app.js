@@ -3,92 +3,80 @@
 
 import { $, el, toast, confirmAction, cleanError } from './ui.js'
 import { state, cp } from './state.js'
-import { initDrive, renderDrive, goTo } from './drive-view.js'
+import { initDrive, renderDrive } from './drive-view.js'
+import { howClicked } from './shell.js'
+import { initTabs, openTab, show as showTab, showDrive, driveShown, localOf, restoreTabs, filesChanged, eachTab, tellFollowers } from './tabs.js'
+import { openLocal, localRoots } from './local-view.js'
+import { joinCall, callIn, callLabel, onCallsChanged, movedTo } from './calls.js'
+import { watchHeads } from './view-heads.js'
 import { renderServers } from './teams-view.js'
 import { renderOrgs } from './orgs-view.js'
 import { goFolder, loadLayout } from './drive-nav.js'
-import { initDocView, openDocument, renderDocMargin, closeDocument } from './doc-view.js'
 import { renderStorage, renderLimits, renderNetwork, renderLocalRelay } from './settings-view.js'
 import { renderOverview, renderSharing, clearFind } from './settings-home.js'
 import { moveOutDialog, moveInDialog, relayStatus } from './share.js'
 import { renderRecovery, restoreDialog } from './recovery-view.js'
 import { openActivity, showActivityCount } from './activity-view.js'
-import { showThread } from './comments-view.js'
 import { openOrg } from './orgs-view.js'
 import { showShortcuts } from './shortcuts.js'
 import { renderComputers, watchRemoval } from './computers-view.js'
 import { setTheme } from './theme.js'
-import { renderSecurity, holdToLooking } from './access-view.js'
+import { renderSecurity } from './access-view.js'
 
 const COLORS = ['#b4532a', '#2f6f5e', '#4a5aa8', '#8a4f8c', '#a2741b', '#2d6f8f', '#9b3d4f', '#55703a']
 
 document.body.classList.toggle('mac', cp.platform === 'darwin')
 
-// ---- the margin ------------------------------------------------------------------
-// It's each file's navigator (see renderDocMargin); files that use the width
-// have none. It folds to a narrow rail, one choice for every view, remembered.
+watchHeads()
 
-const FOLD_KEY = 'commonplace.marginFolded'
-function setFolded (folded, save = true) {
-  document.body.classList.toggle('margin-folded', folded)
-  for (const b of document.querySelectorAll('[data-action="fold"]')) {
-    b.textContent = folded ? '›' : '‹'
-    b.title = folded ? 'Show notes' : 'Hide notes'
-    b.setAttribute('aria-label', b.title)
-    b.setAttribute('aria-expanded', String(!folded))
-  }
-  if (save) try { localStorage.setItem(FOLD_KEY, folded ? '1' : '0') } catch {}
-}
-try { setFolded(localStorage.getItem(FOLD_KEY) === '1', false) } catch { setFolded(false, false) }
-document.querySelectorAll('[data-action="fold"]').forEach((b) => b.addEventListener('click', () => setFolded(!document.body.classList.contains('margin-folded'))))
-
-const placeRule = (view) => {
-  const heads = [...view.querySelectorAll(':scope > :is(.bar, .rooms-bar, .toolbar)')]
-  view.style.setProperty('--rule-top', `${heads.reduce((n, x) => n + (x.offsetParent ? x.offsetHeight : 0), 0)}px`)
-}
-for (const view of document.querySelectorAll('.view')) {
-  const watch = new ResizeObserver(() => placeRule(view))
-  view.querySelectorAll('.bar, .rooms-bar, .toolbar').forEach((n) => watch.observe(n))
+// Opens a file in its tab. how: see tabs.js.
+async function open (docId, { how = howClicked(), ...options } = {}) {
+  // A project's task opens on its board.
+  const project = state.files.find((f) => f.docId === docId)?.kind === 'task' ? await cp.work('projectOfTask', docId) : null
+  return openTab(project || docId, { how, ...(project ? { initialContent: { card: docId } } : options) })
 }
 
-function showDrive () {
-  $('#doc-view').hidden = true
-  $('#drive-view').hidden = false
-  renderDrive()
+async function goToFolder (folderId, how = null) {
+  if ($('#profile-dialog').open) $('#profile-dialog').close()
+  state.folders = await cp.listFolders()
+  showTab('drive', how)
+  goFolder(folderId || null)
 }
 
-async function open (docId, opts) {
-  try {
-    // A project's task opens on its board.
-    const project = state.files.find((f) => f.docId === docId)?.kind === 'task' ? await cp.work('projectOfTask', docId) : null
-    if (project) { await openDocument(project, { initialContent: { card: docId } }); return }
-    await openDocument(docId, opts)
-  } catch (err) {
-    toast(cleanError(err))
-    showDrive()
-  }
+// From anywhere, a file's tab too: a file (a chip, a link, a task on a
+// calendar), a folder, a page of the settings.
+const ASKED = {
+  open: (d, how) => { if (d?.docId) open(d.docId, { how, ...(d.initialContent ? { initialContent: d.initialContent } : {}) }) },
+  folder: (id, how) => goToFolder(id, how),
+  goto: (d) => goToFolder(d?.folderId),
+  settings: (d) => openProfileDialog(d?.page || null),
+  relays: () => renderMyRelays()
 }
+for (const [name, fn] of Object.entries(ASKED)) window.addEventListener(`commonplace:${name}`, (e) => fn(e.detail, howClicked()))
 
-initDrive({ openDocument: open, openJoinDialog })
-// A file chip, or anything else that links to a file in the Drive.
-window.addEventListener('commonplace:open', (e) => { if (e.detail?.docId) open(e.detail.docId, e.detail.initialContent ? { initialContent: e.detail.initialContent } : undefined) })
-
-window.addEventListener('commonplace:folder', async (e) => { await closeDocument(); showDrive(); goFolder(e.detail) })
+initTabs({
+  drawDrive: () => { renderDrive(); loadLayout() },
+  moved: movedTo,
+  followChanged: tellFollowers,
+  calls: { joinCall, callIn, callLabel, onCallsChanged },
+  asked: (name, detail, how) => ASKED[name](detail, how),
+  openLocal: (rootId, rel, options, how) => openLocal(rootId, rel, options, how),
+  localRoots
+})
+initDrive({ openDocument: open, openJoinDialog, localOf, driveShown, showDrive })
 
 // From the activity list or a notification: the file, and the thread in it.
 async function openThread (docId, threadId) {
   if (state.orgs?.some((o) => o.id === docId)) { openOrg(docId); return }
   const file = state.files.find((f) => f.docId === docId)
-  if (!file) { if (await cp.work('projectOfTask', docId)) await open(docId); return }
-  if (file.kind === 'folder') { showDrive(); goFolder(docId); return }
-  if (state.open?.docId !== docId) await open(docId)
-  if (threadId && state.open?.docId === docId) showThread(threadId)
+  if (!file) return
+  if (file.kind === 'folder') { goToFolder(docId); return }
+  const tab = await open(docId, { how: null })
+  if (threadId) tab?.showThread(threadId)
 }
 $('[data-action="activity"]').addEventListener('click', () => openActivity({ openThread }))
 cp.onActivityOpen((docId, threadId) => openThread(docId, threadId))
 cp.listActivity().then((items) => showActivityCount(items.filter((i) => !i.read).length)).catch(() => {})
-initDocView({ onBack: showDrive })
-holdToLooking()
 
 // ---- join with invite ------------------------------------------------------
 
@@ -174,17 +162,6 @@ $('#settings-nav').addEventListener('click', (e) => {
   PAGE_RENDER[b.dataset.page]?.() // each page shows what's true now
 })
 
-window.addEventListener('commonplace:relays', () => renderMyRelays())
-// From anywhere: open a settings page, or a folder (a team drive) in the Drive.
-window.addEventListener('commonplace:settings', (e) => openProfileDialog(e.detail?.page || null))
-window.addEventListener('commonplace:goto', async (e) => {
-  if ($('#profile-dialog').open) $('#profile-dialog').close()
-  state.folders = await cp.listFolders()
-  if (state.open) await closeDocument()
-  showDrive()
-  goTo(e.detail?.folderId || null)
-})
-
 async function renderMyRelays () {
   const relays = await cp.myRelays()
   $('#profile-relay-list').hidden = !relays.length
@@ -215,7 +192,7 @@ $('#profile-form').addEventListener('submit', async (e) => {
 $('#profile-name').addEventListener('input', () => { $('#profile-error').textContent = '' })
 // These take effect as soon as they change.
 $('#setting-spellcheck').addEventListener('change', (e) => cp.setSettings({ spellcheck: e.target.checked }))
-$('#setting-theme').addEventListener('change', (e) => { setTheme(e.target.value); cp.setSettings({ theme: e.target.value }) })
+$('#setting-theme').addEventListener('change', (e) => { setTheme(e.target.value); eachTab((tab) => tab.setTheme(e.target.value)); cp.setSettings({ theme: e.target.value }) })
 $('#profile-dialog').addEventListener('cancel', (e) => { if (!state.me?.hasChosenName) e.preventDefault() })
 $('[data-action="profile"]').addEventListener('click', () => openProfileDialog())
 $('#move-out').addEventListener('click', () => {
@@ -303,18 +280,18 @@ cp.onDriveChanged(({ changed, gone }, me, folders, unread, orgs) => {
   if (orgs) state.orgs = orgs
   if (unread != null) showActivityCount(unread)
   if ($('#profile-dialog').open && !$('#profile-computers').hidden) { renderComputers(); renderMyRelays() }
-  if (state.open) renderDocMargin()
-  else { renderDrive(); loadLayout() } // (the sidebar may have changed on another computer)
   window.dispatchEvent(new CustomEvent('commonplace:files'))
 })
 
-cp.onInvite((url) => {
-  if (state.open) toast('Got an invite. Go back to Drive to join it.')
-  openJoinDialog(url)
+window.addEventListener('commonplace:files', () => {
+  if (driveShown()) { renderDrive(); loadLayout() } // (the sidebar may have changed on another computer)
+  filesChanged()
 })
 
+cp.onInvite((url) => openJoinDialog(url))
+
 // Keep "5 min ago" labels honest without a reload.
-setInterval(() => { if (state.open) renderDocMargin(); else renderDrive() }, 30000)
+setInterval(() => { if (driveShown()) renderDrive(); filesChanged() }, 30000)
 
 ;(async () => {
   do {
@@ -323,6 +300,7 @@ setInterval(() => { if (state.open) renderDocMargin(); else renderDrive() }, 300
   } while (missed)
   loaded = true
   renderDrive()
+  restoreTabs()
   if (!state.me.hasChosenName) openProfileDialog()
   cp.localReady() // (a file it was opened with, if any)
 })()

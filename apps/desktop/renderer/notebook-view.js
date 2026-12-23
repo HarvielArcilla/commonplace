@@ -358,6 +358,7 @@ function drawToolbar (v) {
   const lang = language(v.ydoc)
   const s = v.sessions.get(lang)
   const busy = Boolean(v.running?.size || v.waiting?.size)
+  v.root.toggleAttribute('data-busy', v.sessions.size > 0) // (its variables would go if its tab slept)
   const key = `${lang} ${busy} ${s?.program?.version} ${v.sessions.size}`
   if (v.toolbar === key) return
   v.toolbar = key

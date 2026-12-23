@@ -1,8 +1,9 @@
 // Shared window state and the sync-status vocabulary used everywhere.
 
 import { el, ago, listNames } from './ui.js'
+import { cp, shareState } from './shell.js'
 
-export const cp = window.commonplace
+export { cp }
 
 // Opens a file in the Drive from anywhere (a chip, a task on a calendar).
 export const openFile = (docId, initialContent = null) => window.dispatchEvent(new CustomEvent('commonplace:open', { detail: { docId, initialContent } }))
@@ -39,7 +40,7 @@ export function can (file, what) {
   return false
 }
 
-export const state = {
+export const state = shareState({
   me: null,
   files: [],
   folders: [],
@@ -49,8 +50,9 @@ export const state = {
   local: null, // On this computer: { rootId, rel, file } (local-view.js)
   query: '',
   prefs: loadPrefs(),
-  open: null
-}
+  trashDays: null,
+  open: null // the file in front: { docId, local }; in its own tab, all of it (doc-view.js)
+})
 
 // Status notes shown in the margin, for the list and for an open document.
 // "Here" means someone has the file open; "syncing" means our computers are

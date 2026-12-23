@@ -65,7 +65,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 [hidden] { display: none !important; }
-body.mac { --bar-left: 84px; } /* the window's close, minimize and zoom buttons */
+body.mac.one-tab { --bar-left: 84px; } /* the window's close, minimize and zoom buttons */
 button, input, textarea, select { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--mark); outline-offset: 2px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -75,7 +75,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .view {
   display: grid;
   grid-template-rows: var(--bar-h) auto 1fr auto;
-  height: 100vh;
+  height: 100%;
   position: relative;
 }
 /* The margin rule runs down the body of every view, below its toolbars
@@ -653,7 +653,7 @@ kbd { font: 11px var(--mono); border: 1px solid var(--rule); border-bottom-width
 .trash-bar .btn { font-style: normal; }
 
 @media (max-width: 980px) {
-  body:not(.margin-folded) { --margin-w: 132px; }
+  body:not(.margin-folded, .in-tab) { --margin-w: 132px; }
   .row, .ledger-head { grid-template-columns: var(--margin-w) minmax(0, 1fr) 0 90px 44px; }
   .row-owner, .ledger-head span:nth-child(3) { visibility: hidden; padding: 0; }
   .me-note, .search { display: none; }
@@ -2091,7 +2091,7 @@ button.crumb { font-size: 20px; }
 #drive-view > #file-list { grid-row: 4; }
 #drive-view > .me { grid-row: 5; border-top: 0; padding: 0 20px; min-height: 0; }
 #drive-view > .me:not(:has(.update-note:not([hidden]))) { display: none; }
-body.nav-folded #drive-view { --nav-w: 60px !important; }
+body:is(.nav-folded, .nav-narrow) #drive-view { --nav-w: 60px !important; }
 
 .drive-nav {
   position: relative; display: flex; flex-direction: column; min-height: 0;
@@ -2124,13 +2124,13 @@ body.nav-folded #drive-view { --nav-w: 60px !important; }
 .nav-resize:hover, .nav-resize:focus-visible { background: color-mix(in srgb, var(--mark) 30%, transparent); outline: none; }
 
 /* Folded to icons. */
-body.nav-folded .nav-label, body.nav-folded .nav-heading, body.nav-folded .nav-hint, body.nav-folded .nav-extra,
-body.nav-folded #me-name, body.nav-folded .nav-resize { display: none; }
-body.nav-folded .nav-item { justify-content: center; padding: 8px 0; }
-body.nav-folded .nav-section + .nav-section:not(:last-child) { border-top: 1px solid var(--rule); padding-top: 10px; }
-body.nav-folded .nav-foot { flex-direction: column; padding: 10px 0; }
-body.nav-folded .nav-fold { transform: rotate(180deg); }
-body.nav-folded .nav-item .status-mark { position: absolute; margin: -14px 0 0 18px; }
+body:is(.nav-folded, .nav-narrow) .nav-label, body:is(.nav-folded, .nav-narrow) .nav-heading, body:is(.nav-folded, .nav-narrow) .nav-hint, body:is(.nav-folded, .nav-narrow) .nav-extra,
+body:is(.nav-folded, .nav-narrow) #me-name, body:is(.nav-folded, .nav-narrow) .nav-resize { display: none; }
+body:is(.nav-folded, .nav-narrow) .nav-item { justify-content: center; padding: 8px 0; }
+body:is(.nav-folded, .nav-narrow) .nav-section + .nav-section:not(:last-child) { border-top: 1px solid var(--rule); padding-top: 10px; }
+body:is(.nav-folded, .nav-narrow) .nav-foot { flex-direction: column; padding: 10px 0; }
+body:is(.nav-folded, .nav-narrow) .nav-fold { transform: rotate(180deg); }
+body:is(.nav-folded, .nav-narrow) .nav-item .status-mark { position: absolute; margin: -14px 0 0 18px; }
 
 /* With the sidebar, the list starts at the page's edge. */
 #drive-view .row, #drive-view .ledger-head { padding-left: 24px; }
@@ -3211,3 +3211,52 @@ li:hover > .row-off, .row-off:focus-visible, p:hover > .row-off { opacity: 1; }
 .panel-talk .request-messages { gap: 9px; }
 .panel-talk .request-messages p { font-size: 14px; }
 :is(.row-title, .tile-title) .finished { text-decoration: line-through; color: var(--ink-faint); }
+
+/* ---- tabs ------------------------------------------------------------------------ */
+/* The window: the strip, and under it the stage, where the Drive and each
+   file's frame lie on top of each other, one or two of them in sight. */
+body:not(.in-tab, .audience) { display: flex; flex-direction: column; overflow: hidden; }
+body.in-tab .bar { -webkit-app-region: no-drag; }
+.tab-strip { flex: none; display: flex; align-items: flex-end; gap: 6px; height: 44px; padding: 0 10px 0 12px; background: var(--desk); -webkit-app-region: drag; }
+body.mac .tab-strip { padding-left: 84px; }
+body.one-tab .tab-strip { display: none; }
+.tabs { flex: 1; min-width: 0; display: flex; align-items: flex-end; overflow-x: auto; scrollbar-width: none; }
+.tab { -webkit-app-region: no-drag; position: relative; flex: 0 1 200px; min-width: 84px; display: flex; align-items: center; gap: 8px; height: 35px; padding: 0 8px 0 13px; border-radius: 9px 9px 0 0; font: 14px/1 var(--serif); color: var(--ink-soft); cursor: default; }
+.tab-icon { flex: none; display: flex; }
+.tab .icon { opacity: 0.75; }
+.tab.tab-drive { flex: none; min-width: 0; padding-right: 15px; }
+.tab-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; line-height: 1.5; mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent); }
+.tab-drive .tab-name { mask-image: none; }
+.tab:hover { color: var(--ink); background: color-mix(in srgb, var(--paper) 55%, transparent); }
+.tab:not(.tab-drive).shown { flex-shrink: 0.35; }
+.tab.shown { background: var(--paper); color: var(--ink); }
+.tab.shown .icon { opacity: 1; }
+.tab[aria-selected="true"]::after { content: ""; position: absolute; left: 13px; right: 13px; top: 0; height: 2px; border-radius: 0 0 2px 2px; background: var(--mark); }
+.tab:focus-visible { outline-offset: -3px; }
+.tab-close { flex: none; width: 20px; height: 20px; border: 0; border-radius: 5px; background: none; padding: 0; font: 15px/1 var(--ui); color: var(--ink-faint); opacity: 0; cursor: pointer; }
+.tab:hover .tab-close, .tab.shown .tab-close { opacity: 1; }
+.tab:not(:hover, .shown) .tab-close { position: absolute; right: 8px; }
+.tab-close:hover { background: var(--select); color: var(--ink); }
+.tab.drop-before::before { content: ""; position: absolute; left: -1px; top: 7px; bottom: 5px; width: 2px; background: var(--mark); }
+.split-button { -webkit-app-region: no-drag; flex: none; align-self: center; display: inline-flex; padding: 6px; border: 0; border-radius: 6px; background: none; color: var(--ink-faint); cursor: pointer; }
+.split-button:hover { color: var(--ink); background: var(--select); }
+.split-button[aria-pressed="true"] { color: var(--mark); }
+
+.stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.stage > :is(.view, .tab-frame) { position: absolute; top: 0; bottom: 0; left: 0; width: 100%; height: 100%; border: 0; background: var(--paper); }
+/* (Out of sight but laid out, so it's where it was when it's back.) */
+.stage > .off { visibility: hidden; pointer-events: none; }
+.stage.split > [data-side="left"] { width: calc(var(--split) * 100%); }
+.stage.split > [data-side="right"] { left: calc(var(--split) * 100%); width: calc(100% - var(--split) * 100%); }
+.divider { display: none; }
+.stage.split > .divider { display: block; position: absolute; z-index: 5; top: 0; bottom: 0; left: calc(var(--split) * 100% - 4px); width: 9px; cursor: col-resize; touch-action: none; }
+.divider::after { content: ""; position: absolute; left: 4px; top: 0; bottom: 0; width: 1px; background: var(--rule-firm); transition: background 0.12s, width 0.12s; }
+.divider:is(:hover, :focus-visible)::after, .splitting .divider::after { width: 2px; background: var(--mark); }
+:is(.tab-dragging, .splitting) .tab-frame { pointer-events: none; }
+.stage[data-drop]::after { content: ""; position: absolute; z-index: 6; top: 0; bottom: 0; width: 50%; background: color-mix(in srgb, var(--mark) 12%, transparent); pointer-events: none; }
+.stage[data-drop="right"]::after { left: 50%; }
+.nav-narrow :is(.nav-fold, .nav-resize) { display: none; }
+.stage > .view-drive { container: drive / inline-size; }
+@container drive (max-width: 900px) { #drive-view :is(.row, .ledger-head) { grid-template-columns: minmax(0, 1fr) 40px 0 96px 40px; } #drive-view :is(.row-owner, .ledger-head span:nth-child(3)) { visibility: hidden; padding: 0; } .bar [data-action="join"] { display: none; } #drive-view .ledger-head span { white-space: nowrap; } }
+@container drive (max-width: 620px) { #drive-view :is(#type-filter, #sort, .crumb-local) { display: none; } #drive-view .row-title > span:not(.icon, .row-count) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #drive-view .search { flex: 1 1 auto; min-width: 0; } #drive-view .search input { width: 100%; } }
+@media (max-width: 760px) { body.in-tab :is(.doc-app, .doc-part-of) { display: none; } }

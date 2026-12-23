@@ -134,7 +134,7 @@ function goTo (v, fileName, { file, line }) {
   const { rootId, rel } = v.o.local
   const at = []
   for (const p of [...rel.split('/').slice(0, -1), ...file.split('/')]) if (p === '..') at.pop(); else if (p !== '.') at.push(p)
-  openLocal(rootId, at.join('/'), { asCode: true }).then(() => state.open?.view?.goTo?.(line))
+  openLocal(rootId, at.join('/'), { asCode: true, line })
 }
 
 function drawStatus (v, fileName) {

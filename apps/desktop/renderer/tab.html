@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: cpfile: cplocal:; media-src cpfile: cplocal:; worker-src 'self'; font-src 'self' data: blob:; connect-src cpfile: cplocal: blob:; frame-src cppage:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>commonplace</title>
+  <link rel="stylesheet" href="dist/vendor.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="in-tab">
+  <!-- One file, open in a tab (tab.js). -->
+  <section id="doc-view" class="view view-doc">
+    <header class="bar">
+      <button type="button" data-action="back" hidden></button>
+      <span id="doc-app" class="doc-app"></span>
+      <input id="doc-title" class="title-input" aria-label="Document title" maxlength="200" spellcheck="false">
+      <span id="doc-part-of" class="doc-part-of"></span>
+      <span id="doc-status" class="doc-status" aria-live="polite"></span>
+      <div class="bar-actions">
+        <div id="presence" class="presence" aria-label="People in this document"></div>
+        <button type="button" class="btn btn-quiet" data-action="page-setup" hidden>Page setup</button>
+        <button type="button" class="btn btn-quiet" data-action="comments" data-panel="comments" aria-pressed="false">Comments<span class="count-badge" id="comment-count" hidden></span></button>
+        <button type="button" class="btn btn-quiet" data-action="history" data-panel="history" aria-pressed="false">History</button>
+        <button type="button" class="btn btn-quiet" data-action="call">Call</button>
+        <button type="button" class="btn btn-quiet btn-icon" data-action="more" aria-label="More" title="History, call, export and more" aria-haspopup="menu" aria-expanded="false"></button>
+        <button type="button" class="btn" data-action="share">Share</button>
+        <button type="button" class="btn" data-action="export" aria-haspopup="menu" aria-expanded="false">Export</button>
+      </div>
+    </header>
+    <div id="doc-rooms" class="rooms-bar" hidden></div>
+    <div id="toolbar" class="toolbar" role="toolbar" aria-label="Formatting"></div>
+    <button type="button" class="margin-fold" data-action="fold" aria-label="Hide notes" title="Hide notes" aria-expanded="true">‹</button>
+    <div class="doc-body">
+      <div class="sheet">
+        <aside class="margin" id="doc-margin" aria-live="polite"></aside>
+        <div id="desk" class="desk"></div>
+      </div>
+      <aside id="side-panel" class="side-panel" hidden></aside>
+    </div>
+  </section>
+
+  <div id="toast" class="toast" role="status" popover="manual"></div>
+  <script type="module" src="dist/tab.js"></script>
+</body>
+</html>

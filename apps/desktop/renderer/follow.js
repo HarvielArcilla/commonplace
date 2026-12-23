@@ -3,7 +3,7 @@
 // Following: each person's presence says who they follow (`following`), and
 // someone who's followed says where they are in the file (`place`) as they
 // move around it. In a call, one person can lead (calls.js): the others can
-// follow them from file to file.
+// follow them from file to file (tabs.js).
 //
 // Drawing: strokes go out with my presence (`ink`) too, so they're never in
 // the file. Each fades a few seconds after it's done.
@@ -20,7 +20,6 @@
 
 import { $, el, toast } from './ui.js'
 import { state } from './state.js'
-import { openDocument } from './doc-view.js'
 
 const INK_MS = 4000 // how long a stroke stays
 const FADE_MS = 900
@@ -269,14 +268,4 @@ export function attachFollow (o) {
     if (pen) setPen(false)
     if (following && !following.lead) follow(null)
   })
-}
-
-// Follows someone who's leading a call, to the file they're in.
-export async function followTo (who, docId) {
-  if (docId && state.open?.docId !== docId) {
-    if (!state.files.some((f) => f.docId === docId)) { toast(`${who.name} is in a file you don’t have.`); return }
-    following = { ...who, lead: true }
-    await openDocument(docId)
-  }
-  follow({ ...who, lead: true })
 }

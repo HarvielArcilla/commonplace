@@ -20,7 +20,7 @@
 // exportHints, comments, destroy }.
 
 import { copyPath, openLocal } from './local-view.js'
-import { joinCall, callIn, callLabel, onCallsChanged, movedTo } from './calls.js'
+import { shell } from './shell.js'
 import * as Y from 'yjs'
 import * as awarenessProtocol from 'y-protocols/awareness'
 import { $, el, svg, toast, openMenu, cleanError } from './ui.js'
@@ -28,7 +28,7 @@ import { icons } from './icons.js'
 import { mayOpenHere } from './orgs-view.js'
 import { state, cp, statusNotes, renderNotes, can, editorRole } from './state.js'
 import { barStatus } from './status-marks.js'
-import { shareDialog } from './share.js'
+import { shareDialog, shareFolder } from './share.js'
 import { conflictsDialog } from './conflicts.js'
 import { toggleHistory, closePanel } from './history-view.js'
 import { readable, readingPageDialog } from './reading-view.js'
@@ -51,8 +51,10 @@ import { mountPaint } from './paint-view.js'
 import { mountProject, partOf } from './project-view.js'
 import { mountTask } from './task-window.js'
 import { mountRequests } from './requests-view.js'
-import { shareFolder } from './drive-view.js'
+import { printable } from './printable.js'
 import { META, AUTHORS } from '@commonplace/core/container'
+
+const { joinCall, callIn, callLabel, onCallsChanged } = shell.calls
 
 const VIEWS = { markdown: mountDocs, paged: mountDocs, sheet: mountSheet, slides: mountSlides, calendar: mountCalendar, mail: mountMail, contacts: mountContacts, whiteboard: mountWhiteboard, design: mountDesign, form: mountForm, file: mountFile, code: mountCode, notebook: mountNotebook, paint: mountPaint, project: mountProject, requests: mountRequests, task: mountTask }
 
@@ -62,7 +64,7 @@ export function initDocView ({ onBack }) {
   $('[data-action="back"]').addEventListener('click', async () => { await closeDocument(); onClosed() })
   $('[data-action="share"]').addEventListener('click', () => shareOpen())
   $('[data-action="call"]').addEventListener('click', () => { if (state.open && !callIn(state.open.docId)?.mine) joinCall(state.open.docId, $('#doc-title').value || 'Untitled') })
-  onCallsChanged(() => { if (state.open) $('[data-action="call"]').textContent = callLabel(state.open.docId) })
+  window.addEventListener('pagehide', onCallsChanged(() => { if (state.open) $('[data-action="call"]').textContent = callLabel(state.open.docId) }))
   $('[data-action="export"]').addEventListener('click', (e) => exportMenu(e.currentTarget))
   // Everything that isn't needed every minute, in one menu (each is still
   // its own button, which the shortcuts press; styles.css hides them).
@@ -101,7 +103,7 @@ async function shareOpen () {
 // ---- open / close ---------------------------------------------------------------
 
 export async function openDocument (docId, { focusTitle = false, initialContent = null, connect = false } = {}) {
-  if (!await mayOpenHere(docId)) return
+  if (!await mayOpenHere(docId)) return false
   await closeDocument()
   const ydoc = new Y.Doc()
   const awareness = new awarenessProtocol.Awareness(ydoc)
@@ -158,7 +160,6 @@ export async function openDocument (docId, { focusTitle = false, initialContent 
   $('#doc-app').textContent = brand
   const showTitle = () => {
     if (document.activeElement !== title && !o.closePreview) title.value = meta.get('title') || ''
-    document.title = `${meta.get('title') || 'Untitled'} · ${brand}`
   }
   meta.observe(showTitle)
   cleanup.push(() => meta.unobserve(showTitle))
@@ -168,8 +169,6 @@ export async function openDocument (docId, { focusTitle = false, initialContent 
 
   awareness.on('change', renderPresence)
 
-  $('#drive-view').hidden = true
-  $('#doc-view').hidden = false
   $('#doc-view').dataset.kind = kind
   $('[data-action="page-setup"]').hidden = kind !== 'paged'
   $('[data-action="comments"]').hidden = !reviewable(o)
@@ -177,8 +176,8 @@ export async function openDocument (docId, { focusTitle = false, initialContent 
   attachFollow(o)
   renderPresence()
   renderDocMargin()
-  movedTo()
   if (focusTitle) { title.focus(); title.select() } else o.view.focus()
+  return true
 }
 
 // Shows another state of this file (an old version) read-only in place of
@@ -221,7 +220,6 @@ function appBrand (kind, title = '') {
 export async function closeDocument () {
   const o = state.open
   if (!o) return
-  document.title = 'commonplace'
   o.closePreview?.()
   closePanel()
   state.open = null
@@ -233,7 +231,6 @@ export async function closeDocument () {
   await cp.closeDoc(o.docId)
   $('#desk').replaceChildren()
   setToolbar([])
-  movedTo()
 }
 
 // ---- export ----------------------------------------------------------------------
@@ -255,7 +252,7 @@ async function exportAs (format) {
   try {
     const { payload, note, print } = await o.view.exportPayload(format)
     if (print) unprint = print()
-    const saved = await cp.exportFile(o.docId, format, payload)
+    const saved = await cp.exportFile(o.docId, format, print ? { ...payload, page: await printable() } : payload)
     if (saved) toast(note ? `Saved ${saved}, ${note}` : `Saved ${saved}`)
   } catch (err) {
     toast(`Couldn’t export: ${cleanError(err)}`)

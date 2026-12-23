@@ -483,3 +483,31 @@ export function accessSummary (f) {
 }
 
 export { $ }
+
+// ---- making a folder a shared one ----------------------------------------------------
+
+// before(): what to do first, once it's agreed. Returns whether it was.
+export async function shareFolder (f, { before = null } = {}) {
+  const ok = await confirmAction({
+    title: `Share “${f.name}”?`,
+    body: 'It becomes a shared folder, with its subfolders. Everyone you invite gets every file you own inside it. Files other people own stay in it for you only.',
+    confirm: 'Make it shared',
+    danger: false
+  })
+  if (!ok) return false
+  try {
+    await before?.()
+    const id = await cp.shareFolder(f.id)
+    if (state.folderId === f.id) state.folderId = id
+    await refreshLists()
+    setTimeout(() => shareDialog(id), 50)
+  } catch (err) { toast(cleanError(err)) }
+  return true
+}
+
+// What's in the Drive now, without waiting to be told.
+export async function refreshLists () {
+  state.files = await cp.listFiles()
+  state.folders = await cp.listFolders()
+  window.dispatchEvent(new CustomEvent('commonplace:files'))
+}

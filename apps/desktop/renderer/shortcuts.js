@@ -11,6 +11,15 @@ const SECTIONS = [
     ['Mod Shift Z', 'Redo'],
     ['Mod Alt M', 'Comment on what’s selected']
   ]],
+  ['Tabs', [
+    ['Mod W', 'Close this one'],
+    ['Mod Shift T', 'Open the last one closed'],
+    ['Ctrl Tab', 'The next one (Ctrl Shift Tab: the one before)'],
+    ['Mod 1 to 8', 'Go to a file by its place (Mod 9: the last one)'],
+    ['Mod \\', 'Two side by side, or one again'],
+    ['Mod click', 'Open a link behind what you’re looking at'],
+    ['Shift click', 'Open a link beside it']
+  ]],
   ['commonDrive', [
     ['Space', 'Look at a file without opening it (again to put it away)'],
     ['Arrows', 'Move between files; while looking, on to the next'],

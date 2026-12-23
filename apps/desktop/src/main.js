@@ -19,7 +19,7 @@ import { randomBytes } from 'node:crypto'
 import fs from 'node:fs/promises'
 import { statfsSync } from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import * as Y from 'yjs'
 import * as awarenessProtocol from 'y-protocols/awareness'
 import DHT from 'hyperdht'
@@ -134,6 +134,7 @@ let pendingInvite = null
 let pendingNotice = null // shown once the window has loaded
 let pickedScreen = null // the screen or window picked for the next screen share
 const openDocs = new Set()
+let shownDocs = new Set() // those on screen (a tab can be open behind another)
 
 function findInvite (argv) {
   return argv.find((a) => typeof a === 'string' && a.startsWith('commonplace://')) || null
@@ -201,6 +202,19 @@ function writeSettings (patch) {
 // Light, dark, or whatever the system uses. Setting Electron's theme source
 // switches prefers-color-scheme in every window, so the styles need nothing else.
 const THEMES = ['system', 'light', 'dark']
+
+// Close, next, the one before, back again, side by side, and the first to
+// the last: [what, which], or null for any other key.
+function tabKey ({ type, key, code, control, meta, alt, shift }) {
+  if (type !== 'keyDown' || alt) return null
+  if (control && key === 'Tab') return [shift ? 'before' : 'next']
+  if (!(process.platform === 'darwin' ? meta && !control : control && !meta)) return null
+  if (code === 'KeyW' && !shift) return ['close']
+  if (code === 'KeyT' && shift) return ['reopen']
+  if (code === 'Backslash' && !shift) return ['split']
+  const nth = !shift && /^Digit([1-9])$/.exec(code)
+  return nth ? ['nth', Number(nth[1])] : null
+}
 
 // Right-click in text: spelling suggestions first, then cut, copy and paste.
 function editMenu (p) {
@@ -296,8 +310,8 @@ function createWindow () {
     backgroundColor: '#fbfbf9',
     icon: ICON,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
-    // Centered in the 52px top bar; the bar leaves 84px for them (body.mac).
-    trafficLightPosition: { x: 20, y: 20 },
+    // In the strip of tabs, which leaves 84px for them (body.mac).
+    trafficLightPosition: { x: 20, y: 16 },
     webPreferences: {
       preload: path.join(here, 'preload.cjs'),
       contextIsolation: true,
@@ -323,8 +337,9 @@ function createWindow () {
   win.webContents.on('will-navigate', (e) => e.preventDefault())
   // A web page shown in the app (page-scheme.js) stays where it is: no
   // following links or sending forms out of it.
+  const tabPage = pathToFileURL(path.join(here, '..', 'renderer', 'tab.html')).href // (a file's tab: renderer/tabs.js)
   win.webContents.on('will-frame-navigate', (e) => {
-    if (!e.isMainFrame && !String(e.url).startsWith(`${PAGE_SCHEME}://`) && !String(e.url).startsWith('about:')) e.preventDefault()
+    if (!e.isMainFrame && e.url !== tabPage && !String(e.url).startsWith(`${PAGE_SCHEME}://`) && !String(e.url).startsWith('about:')) e.preventDefault()
   })
   // ...and, whatever starts it, no frame in the window loads from the web.
   // The window's own rules (frame-src) stop it first; this is the second
@@ -347,6 +362,13 @@ function createWindow () {
     done(source ? { video: source } : {})
   })
   win.webContents.on('context-menu', (_e, p) => editMenu(p))
+  // The tabs' keys, wherever the cursor is (each file is in a frame).
+  win.webContents.on('before-input-event', (e, key) => {
+    const does = tabKey(key)
+    if (!does) return
+    e.preventDefault()
+    send('tab:key', ...does)
+  })
   win.on('closed', () => { win = null; windowReady = false; openDocs.clear() })
 }
 
@@ -671,13 +693,29 @@ function registerIpc () {
     throw new Error(`Can't export as ${format}.`)
   })
 
-  // A file as a PDF. (Documents and slides are printed from the window,
-  // which has laid them out.)
+  // Prints a page the window laid out (renderer/printable.js), from a hidden
+  // window that runs nothing.
+  async function printPage (html, options) {
+    if (typeof html !== 'string' || !html) throw new Error('There’s nothing to print.')
+    const dir = await fs.mkdtemp(path.join(app.getPath('temp'), 'commonplace-print-'))
+    const page = new BrowserWindow({ show: false, width: 1180, height: 820, webPreferences: { sandbox: true, javascript: false } })
+    try {
+      const at = path.join(dir, 'page.html')
+      await fs.writeFile(at, html.replace('<head>', `<head><base href="${pathToFileURL(path.join(here, '..', 'renderer')).href}/">`))
+      await page.loadFile(at)
+      return await page.webContents.printToPDF(options)
+    } finally {
+      page.destroy()
+      await fs.rm(dir, { recursive: true, force: true })
+    }
+  }
+
+  // A file as a PDF. (Documents and slides come laid out by the window.)
   async function pdfOf (doc, file, payload) {
     if (file.kind === 'design') return designPdf(payload.frames)
-    if (file.kind === 'slides') return win.webContents.printToPDF({ pageSize: { width: 13.333, height: 7.5 }, margins: { top: 0, right: 0, bottom: 0, left: 0 }, printBackground: true })
+    if (file.kind === 'slides') return printPage(payload.page, { pageSize: { width: 13.333, height: 7.5 }, margins: { top: 0, right: 0, bottom: 0, left: 0 }, printBackground: true })
     const setup = readPage(doc.ydoc)
-    return win.webContents.printToPDF({
+    return printPage(payload.page, {
       pageSize: PAGE_SIZES[setup.size].pdf,
       landscape: setup.orientation === 'landscape',
       margins: setup.margins,
@@ -1606,6 +1644,7 @@ function registerIpc () {
     win?.webContents.reload()
     return result
   })
+  ipcMain.on('docs:shown', (_e, ids) => { shownDocs = new Set(Array.isArray(ids) ? ids.map(String) : []) })
   ipcMain.on('doc:update', (_e, docId, update) => localDocs?.has(docId) ? localDocs.apply(docId, update) : drive.engine.applyLocalUpdate(docId, update, 'renderer'))
   ipcMain.on('cards:update', (_e, id, update) => drive.applyCards(id || null, update))
   ipcMain.on('doc:awareness', (_e, docId, update) => localDocs?.has(docId) ? localDocs.awareness(docId, update) : drive.engine.applyLocalAwareness(docId, update, 'renderer'))
@@ -1706,7 +1745,7 @@ async function startDrive () {
   drive.activity.on('new', (items) => {
     for (const item of items) {
       if (['shared', 'overruled'].includes(item.kind) || !Notification.isSupported()) continue
-      if (win?.isFocused() && openDocs.has(item.docId)) continue
+      if (win?.isFocused() && shownDocs.has(item.docId)) continue
       const title = drive.files.get(item.docId)?.title || 'Untitled'
       const head = { mention: `${item.byName} mentioned you in “${title}”`, reply: `${item.byName} replied in “${title}”`, comment: `${item.byName} commented on “${title}”`, request: `${item.byName} asked for something in “${title}”`, requestReply: `${item.byName} wrote on a request in “${title}”`, requestState: `Your request: ${String(item.about).toLowerCase()}` }[item.kind]
       // (Locked: that something happened, not what.)

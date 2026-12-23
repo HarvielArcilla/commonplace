@@ -5,6 +5,7 @@
 
 import { el, toast } from './ui.js'
 import { cp } from './state.js'
+import { shell } from './shell.js'
 
 export const isPageName = (name) => /\.(html?|xhtml)$/i.test(String(name || ''))
 
@@ -24,6 +25,7 @@ window.addEventListener('message', (e) => {
 
 // The window stopped a page leaving (main.js): bring the page back, and offer the link.
 cp.onPageLink?.((url) => {
+  if (shell && !shell.shows(window)) return // (another tab's)
   for (const f of shown()) f.reload?.()
   offer(url)
 })

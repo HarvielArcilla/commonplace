@@ -4,6 +4,7 @@
 import * as pdfjs from 'pdfjs-dist'
 import { el, toast, dialog, cleanError } from './ui.js'
 import { state, cp } from './state.js'
+import { printable } from './printable.js'
 
 const MOST_PAGES = 300
 
@@ -42,7 +43,7 @@ async function contents (o) {
   if (['paged', 'slides', 'design'].includes(o.kind)) {
     const { payload, print } = await o.view.exportPayload('pdf')
     const unprint = print?.()
-    try { return { pages: await pagesOf(new Uint8Array(await cp.pagePdf(o.docId, payload))) } } finally { unprint?.() }
+    try { return { pages: await pagesOf(new Uint8Array(await cp.pagePdf(o.docId, { ...payload, page: await printable() }))) } } finally { unprint?.() }
   }
   return {}
 }

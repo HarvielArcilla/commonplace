@@ -27,6 +27,8 @@ contextBridge.exposeInMainWorld('commonplace', {
   deleteFolder: (id) => ipcRenderer.invoke('folder:delete', id),
   restoreRemoved: (folderId) => ipcRenderer.invoke('folder:restoreRemoved', folderId),
   moveFolder: (id, parentId) => ipcRenderer.invoke('folder:move', id, parentId),
+  docsShown: (docIds) => ipcRenderer.send('docs:shown', docIds),
+  onTabKey: listen('tab:key'),
   moveFile: (docId, folderId) => ipcRenderer.invoke('file:move', docId, folderId),
   servers: () => ipcRenderer.invoke('servers:list'),
   createTeamDrive: (serverId, name) => ipcRenderer.invoke('servers:createDrive', serverId, name),

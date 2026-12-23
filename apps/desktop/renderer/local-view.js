@@ -8,6 +8,7 @@ import { keepPlace } from './look.js'
 import { $, el, svg, ago, toast, openMenu, dialog, promptText, confirmAction, cleanError } from './ui.js'
 import { icons, kindIcon } from './icons.js'
 import { state, cp, formatBytes } from './state.js'
+import { shell, howClicked } from './shell.js'
 import * as Y from 'yjs'
 import { mountPdf } from './pdf-view.js'
 import { mountLocalPdf } from './local-pdf.js'
@@ -18,7 +19,7 @@ import { createReader } from './mail-reader.js'
 import { pageFrame } from './page-frame.js'
 import { mountViewer, addSubtitles } from './viewers.js'
 
-let hooks = { openDocument: async () => {}, render: () => {} }
+let hooks = { openDocument: async () => {}, render: () => {}, localOf: () => null, seen: () => false, show: () => {} }
 let roots = []
 let refresh = 0
 let shown = null // what the viewer shows: { destroy }
@@ -32,14 +33,14 @@ export function initLocal (h) {
   // Changed by another app (an AI, an editor) while open: it's in already;
   // what it said before is kept, to put back.
   cp.onLocalChanged?.((docId, was) => {
-    const at = state.open?.docId === docId ? state.open.local : null
+    const at = hooks.localOf(docId)
     if (!at || !was) return
     toast('Changed outside commonplace.', { label: 'Put back what it said', run: () => run(() => cp.localRestore(at.rootId, at.rel, was)) }, { timeout: 10000 })
   })
-  cp.onLocalGone?.((docId) => { if (state.open?.docId === docId) toast('This file was moved or deleted outside commonplace. Your changes since are only here until you close it.', null, { timeout: 10000 }) })
+  cp.onLocalGone?.((docId) => { if (hooks.localOf(docId)) toast('This file was moved or deleted outside commonplace. Your changes since are only here until you close it.', null, { timeout: 10000 }) })
   loadRoots()
   // A folder you're looking at can change on disk at any time.
-  setInterval(() => { if (state.local && !state.local.file && !document.hidden && !state.open) drawLocal({ quiet: true }) }, 3000)
+  setInterval(() => { if (state.local && !state.local.file && !document.hidden && hooks.seen()) drawLocal({ quiet: true }) }, 3000)
 }
 
 export async function loadRoots () {
@@ -47,7 +48,7 @@ export async function loadRoots () {
   hooks.render()
 }
 
-export const localRoots = () => roots
+export const localRoots = () => (shell ? shell.localRoots() : roots)
 
 export function goLocal (rootId, rel = '', file = null) {
   closeShown()
@@ -279,19 +280,23 @@ async function historyDialog (rootId, rel) {
 
 // ---- opening a file ---------------------------------------------------------------
 
-export async function openLocal (rootId, rel, { asCode = false } = {}) {
+// (From inside a file's tab too: the shell opens it. line: where in it.)
+export async function openLocal (rootId, rel, { asCode = false, line = null } = {}) {
+  if (shell) return shell.openLocal(rootId, rel, { asCode, line }, howClicked())
   let info
   try { info = await cp.localDescribe(rootId, rel, asCode) } catch (err) { return toast(cleanError(err)) }
   if (info.docId) {
     try {
       const { left } = await cp.localOpen(rootId, rel, asCode)
-      await hooks.openDocument(info.docId)
+      const tab = await hooks.openDocument(info.docId, { local: { rootId, rel, asCode } })
+      if (line) tab?.goToLine(line)
       if (left) toast(`This file also has ${left}, which can’t be edited here. They stay in it as they are.`, null, { timeout: 7000 })
     } catch (err) { toast(cleanError(err)) }
     return
   }
   closeShown()
   state.local = { rootId, rel: parentOf(rel), file: rel }
+  hooks.show()
   hooks.render()
 }
 

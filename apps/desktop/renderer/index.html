@@ -2,13 +2,19 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: cpfile: cplocal:; media-src cpfile: cplocal:; worker-src 'self'; font-src 'self' data: blob:; connect-src cpfile: cplocal: blob:; frame-src cppage:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: cpfile: cplocal:; media-src cpfile: cplocal:; worker-src 'self'; font-src 'self' data: blob:; connect-src cpfile: cplocal: blob:; frame-src 'self' cppage:">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>commonplace</title>
   <link rel="stylesheet" href="dist/vendor.css">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <!-- The tabs: the Drive, and each open file (tabs.js). -->
+  <header class="tab-strip">
+    <div id="tabs" class="tabs" role="tablist" aria-label="Open files"></div>
+    <button type="button" id="split" class="split-button" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><rect x="2" y="2.500" width="12" height="11" rx="1.500"/><path d="M8 2.500v11"/></svg></button>
+  </header>
+  <main id="stage" class="stage">
   <!-- commonDrive -->
   <section id="drive-view" class="view view-drive" aria-label="commonDrive">
     <header class="bar">
@@ -48,7 +54,7 @@
       </div>
     </div>
     <div id="folder-rooms" class="rooms-bar" hidden></div>
-    <main id="file-list" class="ledger" aria-live="polite"></main>
+    <div id="file-list" class="ledger" role="region" aria-label="Files" aria-live="polite"></div>
     <aside id="chat-panel" class="chat-panel" aria-label="Chat" hidden></aside>
     <button type="button" class="margin-fold" data-action="fold" aria-label="Hide notes" title="Hide notes" aria-expanded="true">‹</button>
     <footer class="me">
@@ -58,35 +64,8 @@
   </section>
 
   <!-- commonDocs -->
-  <section id="doc-view" class="view view-doc" hidden>
-    <header class="bar">
-      <button type="button" class="btn btn-quiet" data-action="back" title="Back to the Drive"><span class="back-arrow" aria-hidden="true">‹</span>Drive</button>
-      <span id="doc-app" class="doc-app"></span>
-      <input id="doc-title" class="title-input" aria-label="Document title" maxlength="200" spellcheck="false">
-      <span id="doc-part-of" class="doc-part-of"></span>
-      <span id="doc-status" class="doc-status" aria-live="polite"></span>
-      <div class="bar-actions">
-        <div id="presence" class="presence" aria-label="People in this document"></div>
-        <button type="button" class="btn btn-quiet" data-action="page-setup" hidden>Page setup</button>
-        <button type="button" class="btn btn-quiet" data-action="comments" data-panel="comments" aria-pressed="false">Comments<span class="count-badge" id="comment-count" hidden></span></button>
-        <button type="button" class="btn btn-quiet" data-action="history" data-panel="history" aria-pressed="false">History</button>
-        <button type="button" class="btn btn-quiet" data-action="call">Call</button>
-        <button type="button" class="btn btn-quiet btn-icon" data-action="more" aria-label="More" title="History, call, export and more" aria-haspopup="menu" aria-expanded="false"></button>
-        <button type="button" class="btn" data-action="share">Share</button>
-        <button type="button" class="btn" data-action="export" aria-haspopup="menu" aria-expanded="false">Export</button>
-      </div>
-    </header>
-    <div id="doc-rooms" class="rooms-bar" hidden></div>
-    <div id="toolbar" class="toolbar" role="toolbar" aria-label="Formatting"></div>
-    <button type="button" class="margin-fold" data-action="fold" aria-label="Hide notes" title="Hide notes" aria-expanded="true">‹</button>
-    <div class="doc-body">
-      <div class="sheet">
-        <aside class="margin" id="doc-margin" aria-live="polite"></aside>
-        <div id="desk" class="desk"></div>
-      </div>
-      <aside id="side-panel" class="side-panel" hidden></aside>
-    </div>
-  </section>
+  <div id="divider" class="divider" role="separator" aria-orientation="vertical" aria-label="How much each side has" tabindex="0"></div>
+  </main>
 
   <dialog id="join-dialog" class="dialog">
     <form method="dialog" id="join-form">
