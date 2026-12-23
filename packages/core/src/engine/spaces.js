@@ -4,7 +4,7 @@
 // derived from its space's. Mixed into SyncEngine.
 
 import crypto from 'node:crypto'
-import { Membership, RANK, canEdit } from '../members.js'
+import { Membership, RANK, canEdit, isOwnerRole } from '../members.js'
 import { fileSecret, openUnderParent, sealUnderParent } from '../spaces.js'
 import { epochKeys } from '../crypto.js'
 
@@ -41,6 +41,7 @@ export class FileAuthority {
   }
 
   mayManage (userId) { return this.engine.spaces.manages(this.spaceId, userId) }
+  owns (userId) { return isOwnerRole(this.engine.spaces.roleOf(this.spaceId, userId)) }
   isRemoved (userId) { return this.log.isRemoved(userId) && !this.member(userId) }
   removal () { return null }
   hasEnded () { return false }

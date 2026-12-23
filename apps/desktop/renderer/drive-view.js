@@ -736,8 +736,8 @@ function sharedFolderMenu (anchor, f) {
     { label: 'Move to…', onSelect: () => moveDialog({ kind: 'folder', id: f.id, name: f.name, current: f.parentId }) },
     f.removed ? { label: `Bring back ${plural(f.removed, 'file')} you removed`, onSelect: async () => { await cp.restoreRemoved(f.id); toast('They’ll come back from the folder') } } : null,
     ...openItems(f.id, f.open),
-    { sep: true },
-    {
+    // (An organization's folder stays with whoever it's given to.)
+    ...(f.org ? [] : [{ sep: true }, {
       label: 'Remove from my Drive…',
       danger: true,
       onSelect: async () => {
@@ -752,7 +752,7 @@ function sharedFolderMenu (anchor, f) {
           await cp.removeFile(f.id)
         }
       }
-    }
+    }])
   ].filter(Boolean), { label: `Shared folder ${f.name}` })
 }
 

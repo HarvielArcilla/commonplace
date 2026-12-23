@@ -95,6 +95,9 @@ const WHAT = {
   'take-on': (e) => `${e.by} turned copying and exporting back on for viewers`
 }
 
+// One change in words, or null for one that isn't worth a line.
+export const logLine = (e) => WHAT[e.what]?.(e) || null
+
 export async function accessHistory (docId) {
   let log
   try { log = await cp.accessLog(docId) } catch (err) { toast(cleanError(err)); return }
@@ -109,10 +112,14 @@ export async function accessHistory (docId) {
     cancel: null,
     extraActions: [{ label: 'Save as .csv…', value: 'save' }]
   })
-  if (res?.action !== 'save') return
+  if (res?.action === 'save') saveLog(docId, rows)
+}
+
+// rows: [{ at, text, place }] (places: with a column for where).
+export async function saveLog (docId, rows, places = false) {
   // (A cell that starts like a formula stays text.)
   const cell = (t) => { const s = String(t); return `"${(/^[=+\-@\t]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"` }
-  try { const saved = await cp.saveAccessLog(docId, ['When,What', ...rows.map((r) => [new Date(r.at).toISOString(), r.text].map(cell).join(','))].join('\r\n')); if (saved) toast(`Saved ${saved}`) } catch (err) { toast(cleanError(err)) }
+  try { const saved = await cp.saveAccessLog(docId, [places ? 'When,What,Where' : 'When,What', ...rows.map((r) => [new Date(r.at).toISOString(), r.text, ...(places ? [r.place] : [])].map(cell).join(','))].join('\r\n')); if (saved) toast(`Saved ${saved}`) } catch (err) { toast(cleanError(err)) }
 }
 
 // ---- everyone who has anything of yours -------------------------------------------------
@@ -130,7 +137,7 @@ function everyone () {
       const p = out.get(m.userId)
       p.online ||= m.online
       // (A manager can't take out another one.)
-      p.places.push({ docId: f.docId, title: f.title || 'Untitled', role: m.role, folder: f.kind === 'folder', mayRemove: f.role === 'owner' || m.role !== 'manager' })
+      p.places.push({ docId: f.docId, title: f.title || 'Untitled', role: m.role, folder: f.kind === 'folder', mayRemove: !m.org && (f.access.owns || !['manager', 'coowner'].includes(m.role)) })
     }
   }
   return [...out.values()].sort((a, b) => a.name.localeCompare(b.name))
@@ -158,7 +165,7 @@ async function removeEverywhere (p) {
   const mine = p.places.filter((x) => x.mayRemove)
   const res = await dialog({
     title: `Remove ${p.name} from everything?`,
-    body: `${p.name} loses ${places({ places: mine })}, and everything in those folders. Each moves to a new key, and every invite link to it stops working.${mine.length < p.places.length ? ` In ${plural(p.places.length - mine.length, 'place')} they can share too, so only its owner can remove them.` : ''}`,
+    body: `${p.name} loses ${places({ places: mine })}, and everything in those folders. Each moves to a new key, and every invite link to it stops working.${mine.length < p.places.length ? ` ${plural(p.places.length - mine.length, 'place')} can’t be changed here: they share it too, or have it through an organization.` : ''}`,
     fields: [selectField({ label: 'Their copies', name: 'after', value: 'hide', options: [{ value: 'hide', label: 'Are removed by commonplace' }, { value: 'keep', label: 'Stay, read-only' }] })],
     confirm: 'Remove from all',
     danger: true

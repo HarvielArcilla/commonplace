@@ -24,7 +24,7 @@
 // the download rules for uploaded files (drive/files.js). A file you never
 // opened that leaves the folder leaves your Drive too.
 
-import { deriveDocKeys, canEdit, META, isHex64, isDocId } from '@commonplace/core'
+import { deriveDocKeys, canEdit, isOwnerRole, META, isHex64, isDocId } from '@commonplace/core'
 
 export const ITEMS = 'items'
 export const MAX_ITEMS = 1000
@@ -223,6 +223,7 @@ export class SharedFolders {
   _nest (folderId, docId) {
     const from = this.spaceOf(docId)
     this.engine.moveSpace(docId, folderId)
+    this.shareOwners(folderId, docId)
     this.listFolder(folderId, docId)
     if (from && from !== folderId) this._unlist(from, docId)
     this.drive._patch(docId, { folderId: null })
@@ -235,6 +236,16 @@ export class SharedFolders {
     if (!from) return
     this.engine.moveSpace(docId, null)
     this._unlist(from, docId)
+  }
+
+  // Whoever owns the outer folder co-owns one inside it, so it can always be
+  // looked after, whoever made it.
+  shareOwners (parentId, folderId) {
+    const outer = this.engine.membership(parentId)
+    const log = this.engine.membership(folderId)
+    if (!outer || !log?.owns(this.me)) return
+    const give = outer.detailed().filter((m) => isOwnerRole(m.role) && m.enc && !log.owns(m.userId)).map((m) => ({ userId: m.userId, role: 'coowner', enc: m.enc }))
+    if (give.length) this.engine.changeMembers(folderId, { give })
   }
 
   // Lists a shared folder made inside another, so the outer folder's people

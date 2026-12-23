@@ -16,8 +16,7 @@ peer to peer, with no commonplace cloud.
   drives retired into it.
 - **Agents**: the `commonplace` command with `--json`, an MCP server, scoped
   agent tokens for Sealed files.
-- **Limits** sized to each computer and set by its owner; clouds (people
-  and groups) managed in the app.
+- **Limits** sized to each computer and set by its owner.
 - **An app kit.** One way for an app to get its document model, sharing,
   history, comments, export, import and its place in the window, so each
   new app below is its own logic and little else.

@@ -52,7 +52,7 @@ test('the log: managers sign changes to everyone but the owner and other manager
   assert.throws(() => m.setRole(mia, vi.userId, 'manager'), /not signed/)
   assert.throws(() => m.transfer(mia, mia.userId), /not signed/)
   assert.throws(() => m.append(ed, { type: 'remove', userId: vi.userId }), /Only the owner/)
-  assert.throws(() => m.createInvite(mia, 'manager'), /Only the owner can let people share/)
+  assert.throws(() => m.createInvite(mia, 'manager'), /co-owners can let people share/)
 
   // Their invites work while they can share, and stop when they can't.
   const token = m.createInvite(mia, 'editor')

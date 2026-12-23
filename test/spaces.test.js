@@ -12,17 +12,12 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cp-spaces-'))
 const person = () => loadOrCreateIdentity(tmp())
 const id = () => crypto.randomBytes(16).toString('hex')
 const secret = () => crypto.randomBytes(32)
-const ROSTER = 'a'.repeat(64)
-const DESIGN = `${ROSTER}/design`
-const ENG = `${ROSTER}/engineers`
-
 // A little world: Ann owns everything; Bob is in the parent; Cy only in the
-// child; Dee only through the Design group.
+// child; Dee in none of it.
 function world () {
   const [ann, bob, cy, dee] = [person(), person(), person(), person()]
   const logs = new Map()
-  const groups = new Map([[dee.userId, [DESIGN, ENG]]])
-  const spaces = new Spaces({ log: (s) => logs.get(s) || null, groupsOf: (u) => groups.get(u) || [] })
+  const spaces = new Spaces({ log: (s) => logs.get(s) || null })
   const P = id()
   const pRoot = secret()
   logs.set(P, Membership.create(ann, P))
@@ -33,7 +28,7 @@ function world () {
   logs.get(C).admit(ann, { userId: cy.userId, role: 'viewer', enc: cy.encPublic })
   const L = id()
   logs.set(L, Membership.create(ann, L, { parent: P, limited: true }))
-  return { ann, bob, cy, dee, logs, groups, spaces, P, C, L, pRoot, cRoot }
+  return { ann, bob, cy, dee, logs, spaces, P, C, L, pRoot, cRoot }
 }
 
 test('roles: the highest along the path, until a limited space', () => {
@@ -53,18 +48,25 @@ test('roles: the highest along the path, until a limited space', () => {
   assert.equal(spaces.roleOf(P, bob.userId), 'viewer')
 })
 
-test('groups from a cloud are members too, never managers', () => {
-  const { ann, bob, dee, spaces, logs, P, C } = world()
-  logs.get(P).addGroup(ann, DESIGN, 'editor')
-  assert.equal(spaces.roleOf(P, dee.userId), 'editor')
-  assert.equal(spaces.roleOf(C, dee.userId), 'editor', 'groups are inherited like people')
-  assert.throws(() => logs.get(P).addGroup(ann, DESIGN, 'manager'))
-  // A manager may add groups too, but not as managers.
-  logs.get(P).setRole(ann, bob.userId, 'manager')
-  logs.get(P).addGroup(bob, ENG, 'commenter')
-  assert.throws(() => logs.get(P).setGroupRole(bob, ENG, 'manager'))
-  logs.get(P).removeGroup(ann, DESIGN)
-  assert.equal(spaces.roleOf(P, dee.userId), 'commenter')
+test('co-owners have the owner’s powers, managers don’t', () => {
+  const { ann, bob, cy, dee, logs, P } = world()
+  const log = logs.get(P)
+  log.admit(ann, { userId: cy.userId, role: 'manager', enc: cy.encPublic })
+  assert.throws(() => log.setRole(cy, bob.userId, 'coowner'), /not signed/)
+  assert.throws(() => log.createInvite(ann, 'coowner'), /with a link/)
+  log.setRole(ann, bob.userId, 'coowner')
+  assert.ok(log.owns(bob.userId) && !log.owns(cy.userId))
+  assert.throws(() => log.remove(cy, bob.userId, secret()), /not signed/, 'a manager can’t take a co-owner out')
+  assert.throws(() => log.remove(bob, ann.userId, secret()), /cannot be removed/, 'the owner first hands it on')
+  // The owner is gone: Bob takes over, and takes them out.
+  log.transfer(bob, bob.userId)
+  log.remove(bob, [ann.userId, cy.userId], secret())
+  log.admit(bob, { userId: dee.userId, role: 'editor', enc: dee.encPublic, org: P })
+  assert.deepEqual(log.detailed().map((m) => [m.userId, m.role, m.org]), [[bob.userId, 'owner', null], [dee.userId, 'editor', P]])
+  assert.equal(log.epoch, 1, 'one new key for both')
+  assert.throws(() => log.setRole(ann, dee.userId, 'viewer'), /Only the owner/)
+  // Another copy checks out the same.
+  assert.deepEqual(new Membership(P, log.entries).detailed(), log.detailed())
 })
 
 test('keys: a nested space opens with its parent’s key, until the parent moves on', () => {
@@ -107,14 +109,14 @@ test('file keys come from the space’s, one per file and epoch', () => {
 test('rules by path narrow what roles allow', () => {
   const { ann, bob, cy, dee, spaces, logs, P, C } = world()
   const log = logs.get(P)
-  log.addGroup(ann, ENG, 'editor')
-  log.setRule(ann, 'src/**', { edit: { groups: [ENG] } })
+  log.admit(ann, { userId: dee.userId, role: 'manager', enc: dee.encPublic })
+  log.setRule(ann, 'src/**', { edit: { min: 'manager' } })
   log.setRule(ann, '*.lock', { edit: 'nobody' })
   log.setRule(ann, '.github/**', { edit: { min: 'manager' } })
   assert.equal(spaces.may(P, bob.userId, 'README.md'), true)
-  assert.equal(spaces.may(P, bob.userId, 'src/app/main.js'), false, 'Bob isn’t an engineer')
+  assert.equal(spaces.may(P, bob.userId, 'src/app/main.js'), false, 'Bob is only an editor')
   assert.equal(spaces.may(P, dee.userId, 'src/app/main.js'), true)
-  assert.equal(spaces.may(P, ann.userId, 'src/app/main.js'), true, 'managers pass group rules')
+  assert.equal(spaces.may(P, ann.userId, 'src/app/main.js'), true, 'and so may the owner')
   assert.equal(spaces.may(P, ann.userId, 'pkg/package.lock'), false, 'nobody means nobody')
   assert.equal(spaces.may(P, bob.userId, '.github/ci.yml'), false)
   assert.equal(spaces.may(P, bob.userId, 'src/app/main.js', 'comment'), true, 'rules for editing leave comments alone')

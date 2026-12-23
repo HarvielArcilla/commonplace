@@ -33,7 +33,9 @@ export class Access {
       hasMembership: doc.members.exists,
       owner: doc.members.owner,
       // May change who has access (the owner, or a manager).
-      manage: doc.members.exists && doc.members.mayManage(this.identity.userId)
+      manage: doc.members.exists && doc.members.mayManage(this.identity.userId),
+      // Has the owner's powers over that (the owner, or a co-owner).
+      owns: doc.members.exists && doc.members.owns(this.identity.userId)
     }
   }
 
@@ -88,6 +90,19 @@ export class Access {
     this._ownerAction(docId, (doc) => this._admit(doc, { userId, role, enc }))
   }
 
+  // Many changes to one space's people, told to everyone once:
+  // owner: who becomes the owner; give: [{ userId, role, enc, org }];
+  // roles: [{ userId, role }]; out: [userId], all with one new key (after:
+  // as for removeMember).
+  changeMembers (docId, { owner = null, give = [], roles = [], out = [], after = 'keep' }) {
+    this._ownerAction(docId, (doc) => {
+      for (const g of give) this._admit(doc, g)
+      if (owner) doc.members.transfer(this.identity, owner)
+      for (const r of roles) doc.members.setRole(this.identity, r.userId, r.role)
+      if (out.length) { const k = crypto.randomBytes(32); doc.members.remove(this.identity, out, k, { after, ...this._rotateOpts(doc, k) }) }
+    })
+  }
+
   membersDetailed (docId) {
     return this.docs.get(docId)?.members.detailed() || []
   }
@@ -111,7 +126,7 @@ export class Access {
     for (const doc of this.docs.values()) {
       if (!doc.members.exists) continue
       if (doc.members.mayManage(this.identity.userId)) {
-        const lapsed = doc.members.lapsed(now).filter((x) => doc.members.member(x.userId)?.role !== 'manager' || doc.members.owner === this.identity.userId)
+        const lapsed = doc.members.lapsed(now).filter((x) => !canManage(doc.members.member(x.userId)?.role) || doc.members.owns(this.identity.userId))
         if (lapsed.length) {
           this._ownerAction(doc.docId, (d) => { for (const x of lapsed) { const k = crypto.randomBytes(32); d.members.remove(this.identity, x.userId, k, { after: x.after, ...this._rotateOpts(d, k) }) } })
           continue
@@ -174,7 +189,7 @@ export class Access {
       try {
         // (Not someone the other branch took out meanwhile: that removal
         // stands, or a link I'd let them in with would undo it.)
-        if (e.type === 'add' && !m.member(e.userId) && !(m.removal(e.userId)?.seq >= dropped[0].seq)) this._admit(doc, { userId: e.userId, role: e.role, enc: e.enc, invite: e.via ? { i: e.via } : null, ...('until' in e ? { until: e.until, after: e.after } : {}) })
+        if (e.type === 'add' && !m.member(e.userId) && !(m.removal(e.userId)?.seq >= dropped[0].seq)) this._admit(doc, { userId: e.userId, role: e.role, enc: e.enc, invite: e.via ? { i: e.via } : null, ...('until' in e ? { until: e.until, after: e.after } : {}), ...('org' in e ? { org: e.org } : {}) })
         else if (e.type === 'access' && m.member(e.userId)) m.setAccess(this.identity, e.userId, { until: e.until, after: e.after })
         else if (e.type === 'role' && m.member(e.userId) && m.member(e.userId).role !== e.role) m.setRole(this.identity, e.userId, e.role)
         else if (e.type === 'remove' && m.member(e.userId)) { const k = crypto.randomBytes(32); m.remove(this.identity, e.userId, k, { after: e.after, ...this._rotateOpts(doc, k) }) }
@@ -268,9 +283,9 @@ export class Access {
     }
     const m = doc.members.member(userId)
     if (!m) return // their access comes from a space this one is nested in, with its keys
-    // (Managers can't change the owner or other managers, so they leave
-    // those to the owner, who seals every key to them anyway.)
-    if (canManage(m?.role) && doc.members.owner !== this.identity.userId) return
+    // (Managers can't change those at their level or above, so they leave
+    // them to the owner and co-owners. Every new key is sealed to them.)
+    if (canManage(m.role) && !doc.members.owns(this.identity.userId)) return
     const needsKey = doc.members.epoch > 0 && !doc.members.sealedKeyFor(userId, doc.members.epoch)
     if (!m?.enc || needsKey) {
       this._admit(doc, { userId, role: access.role, enc: link.enc })
@@ -278,7 +293,7 @@ export class Access {
     }
   }
 
-  _admit (doc, { userId, role, enc, invite = null, until = undefined, after = undefined }) {
+  _admit (doc, { userId, role, enc, invite = null, until = undefined, after = undefined, org = undefined }) {
     doc.members.admit(this.identity, {
       userId,
       role,
@@ -286,7 +301,8 @@ export class Access {
       epochSecret: doc.epochs.get(doc.members.epoch)?.secret,
       via: invite?.i,
       until,
-      after
+      after,
+      org
     })
   }
 }

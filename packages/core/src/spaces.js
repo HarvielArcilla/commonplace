@@ -1,8 +1,8 @@
 // Access and keys across nested spaces (docs/MODEL.md). Each space has its
 // own log (members.js); this works out what the logs add up to:
 //
-//   - someone's role in a space: the highest of their own, their groups',
-//     and their parent's role, walking up until a limited space (or the top)
+//   - someone's role in a space: the highest of their own and
+//     their parent's role, walking up until a limited space (or the top)
 //   - a space's key for an epoch: sealed to me, or under its parent's key
 //   - a file's key: derived from its space's key for the same epoch
 //   - rules by path: who may edit or comment on a file at a path
@@ -44,10 +44,8 @@ export function globMatch (pattern, path) {
 
 export class Spaces {
   // log(spaceId): that space's log (a Membership) or null if unknown.
-  // groupsOf(userId): the cloud groups someone is in ("<roster>/<group>").
-  constructor ({ log, groupsOf = () => [] }) {
+  constructor ({ log }) {
     this.log = log
-    this.groupsOf = groupsOf
   }
 
   // The space and the ones above it whose people it includes: it stops after
@@ -64,14 +62,10 @@ export class Spaces {
     return out
   }
 
-  // Someone's own role in one space: theirs, or their groups' (never manager).
+  // Someone's own role in one space.
   ownRole (log, userId, now = Date.now()) {
-    let role = null
     const m = log.member(userId)
-    if (m && !log.hasEnded(userId, now)) role = m.role
-    const mine = new Set(this.groupsOf(userId))
-    for (const g of log.groups()) if (mine.has(g.group)) role = higher(role, g.role)
-    return role
+    return m && !log.hasEnded(userId, now) ? m.role : null
   }
 
   // The highest role along the path, or null.
@@ -128,12 +122,6 @@ export class Spaces {
     const who = path ? this.ruleFor(spaceId, path)?.[what] : null
     if (!who) return true
     if (who === 'nobody') return false
-    if (canManage(role)) return true
-    if (who.min) return GIVEN_ROLES.includes(who.min) && RANK[role] >= RANK[who.min]
-    if (who.groups) {
-      const mine = new Set(this.groupsOf(userId))
-      return who.groups.some((g) => mine.has(g))
-    }
-    return true
+    return canManage(role) || (GIVEN_ROLES.includes(who.min) && RANK[role] >= RANK[who.min])
   }
 }

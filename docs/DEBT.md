@@ -11,7 +11,7 @@ Each change should leave this list shorter or say why it grew.
 | A file shared on its own gets a small space of its own, every time | "One space per audience" would reuse one when the people match. | Reuse when sharing with exactly the people of an existing small space. |
 | Sharing a file on its own moves it to new keys, so a relay re-uploads it | One more round of uploads per first share. | Fine at document sizes; revisit for large uploads. |
 | Server requests are trusted because they're in the server's document, not because an admin signed them | Any member of that document could write one as someone else. | Rosters: admins sign what they ask. |
-| Relays are listed per file | A group's relays are set file by file. | Relays per roster. |
+| Relays are listed per file | A group's relays are set file by file. | Relays per organization. |
 | One network topic per file | Load on the network grows with the number of files. | One per drive (phase 4). |
 | `drive/src/index.js` is still about 850 lines | Creating, joining, listing and describing files live together. | Split listing and describing into a part when drives land. |
 | `describe()` and `listFolders()` recompute per file | Fine at hundreds of files, slow at many thousands. | Cache per change once drives raise the item limit. |
@@ -27,6 +27,7 @@ Each change should leave this list shorter or say why it grew.
 | Dec 2026 | Shared folders are spaces: files in them have no log of their own and take their keys from the folder, so nobody adds people file by file. Gone with it: `add.folder`, `handover`, a team drive's server managing each file, `meta.drive` on files. |
 | Nov 2026 | The envelope (`meta`, `people`, `authors`, `conflicts`) is named once, in core `container.js`, which also owns the title and conflicts over it. Seven apps had the same title code. |
 | Nov 2026 | `isHex64` and `isDocId` (core `ids.js`) replace the same regular expressions in sixteen files. |
-| Nov 2026 | Signed logs share one chain (core `chain.js`); membership and the roster are two kinds of it. |
+| Nov 2026 | Signed logs share one chain (core `chain.js`); membership is one kind of it. |
+| Dec 2026 | The unused roster and group entries are gone: organizations are documents, and folders' own logs decide. |
 | Nov 2026 | The sync engine is split into parts (`core/src/engine/`): membership, computers, outbox. Drive and engine share `mixParts`. |
 | Oct 2026 | The Drive split into parts (`drive/src/parts/`). |

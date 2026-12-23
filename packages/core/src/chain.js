@@ -1,5 +1,5 @@
 // Signed chains: the shape every log of who-may-do-what shares (a file's
-// membership, a cloud's roster). See docs/MODEL.md.
+// membership). See docs/MODEL.md.
 //
 //   { seq, prev, doc, type, by, at, ...fields, sig }
 //
@@ -83,7 +83,13 @@ export class Chain {
   append (identity, body) {
     const full = { ...body, seq: this.entries.length, prev: this.state.head.hash, doc: this.docId, by: identity.userId, at: Date.now() }
     const entry = { ...full, sig: this.sign(identity, full) }
-    const next = Chain.replay(this.kind, this.docId, [...this.entries, entry])
+    // (The chain so far is checked already, so only this entry needs it: a
+    // computer that's been removed can't sign, its own copy included.)
+    if (!this.kind.maySign(this.state, entry, entry.seq)) throw new Error(`entry ${entry.seq}: not signed by someone who may`)
+    if (!this.verify(entry.by, full, entry.sig)) throw new Error(`entry ${entry.seq}: signed by a removed computer`)
+    const next = structuredClone(this.state)
+    this.kind.apply(next, entry, entry.seq)
+    next.head = { seq: entry.seq, hash: hashOf(entry) }
     this.entries.push(entry)
     this.state = next
     return entry

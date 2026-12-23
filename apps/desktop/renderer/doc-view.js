@@ -24,6 +24,7 @@ import * as Y from 'yjs'
 import * as awarenessProtocol from 'y-protocols/awareness'
 import { $, el, svg, toast, openMenu, cleanError } from './ui.js'
 import { icons } from './icons.js'
+import { mayOpenHere } from './orgs-view.js'
 import { state, cp, statusNotes, renderNotes, can, editorRole } from './state.js'
 import { barStatus } from './status-marks.js'
 import { shareDialog } from './share.js'
@@ -83,6 +84,7 @@ export function initDocView ({ onBack }) {
 // ---- open / close ---------------------------------------------------------------
 
 export async function openDocument (docId, { focusTitle = false, initialContent = null, connect = false } = {}) {
+  if (!await mayOpenHere(docId)) return
   await closeDocument()
   const ydoc = new Y.Doc()
   const awareness = new awarenessProtocol.Awareness(ydoc)

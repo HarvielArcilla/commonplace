@@ -17,8 +17,8 @@ does for someone. They can differ, and the app's can change freely.
 | In the code | In the app | What it is |
 | --- | --- | --- |
 | `node` | computer | One running copy of commonplace: a key, storage, a network connection. |
-| `identity` | you, Ana, Acme | Whoever people share with: a key, and the signed list of its computers. A person, or a cloud. |
-| `roster` | cloud | A group's identity: its members, groups, admins, computers and rules. |
+| `identity` | you, Ana | Whoever people share with: a key, and the signed list of its computers. |
+| `org` | an organization | A document listing people, groups and the folders that are theirs. |
 | `space` | My Drive, a shared drive, a shared folder, "shared with Ana" | A signed membership log and a key. Every file is in exactly one. |
 | `file` | a file | Content: a document, sheet, deck, text or code file, upload… It has no log of its own. |
 
@@ -27,8 +27,8 @@ does for someone. They can differ, and the app's can change freely.
 | Layer | What it is | Used for |
 | --- | --- | --- |
 | **Node** | A computer | How data moves and where it's kept |
-| **Identity** | A signed list of nodes (a person's computers, a cloud's computers) | Who you share with |
-| **Space** | A membership log whose members are identities, groups and computers | Who may do what |
+| **Identity** | A signed list of nodes (a person's computers) | Who you share with |
+| **Space** | A membership log whose members are identities and computers | Who may do what |
 
 People share with identities, never with computers: share with Ana, and
 every computer of Ana's has it, including next year's. A node on its own is
@@ -47,7 +47,7 @@ How what people see maps onto spaces:
 | In the app | The space |
 | --- | --- |
 | My Drive | Your personal space: you and your computers |
-| A shared drive | A space owned by a cloud |
+| An organization's folder | A space its admins co-own |
 | A shared folder | A space nested in someone's My Drive |
 | A folder inside a drive | Structure in the drive's catalog, or a nested space if it has its own people |
 | Sharing one file with someone | A small space around that file. One space per distinct audience, not per file. |
@@ -63,21 +63,15 @@ catalog drops it.
 
 ### Roles
 
-Viewer · Commenter · Respondent (forms) · Editor · Manager · Owner, as
-today, checked by every computer on every change (core/gate.js).
+Viewer · Commenter · Respondent (forms) · Editor · Manager · Co-owner ·
+Owner, checked by every computer on every change (core/gate.js). A co-owner
+may sign everything the owner may, taking over as owner included.
 
 - **A person's role in a space is the highest along its path**: their own, or their parent's (unless the space is limited).
 - **Removing someone from a nested space while the parent still includes them** changes nothing, and the app says so ("Ana still has access through Acme design").
 - **Removing someone from a parent** removes what they had through it everywhere below; spaces where they were added directly keep them.
-- **Managers of a parent manage its children**, except limited ones. A cloud's admins manage all of its spaces.
+- **Managers of a parent manage its children**, except limited ones, and its owners co-own them.
 - Nesting is capped at 8 levels.
-
-### Groups
-
-A cloud's groups (from its roster) can be members of its spaces: "Design:
-Editor". A person's role is the highest of their own and their groups'.
-When someone joins a group, any manager's computer that's online seals the
-space's key to them (see "Carrying out changes").
 
 ### Rules by path
 
@@ -87,17 +81,17 @@ everything unless a rule says otherwise, a viewer never edits.
 
 | Path | Edit | Comment |
 | --- | --- | --- |
-| `src/**` | the Engineers group | (anyone who may comment) |
+| `src/**` | at least manager | (anyone who may comment) |
 | `.github/**` | at least manager | — |
 | `*.lock`, `dist/**` | nobody | — |
 
 The most specific (longest) matching pattern applies; a pattern without
-`/` matches a file's name anywhere. Managers pass group rules, but not
+`/` matches a file's name anywhere. Managers pass every rule but
 "nobody". Rules apply within the space that sets them.
 
 - Rules are entries in the space's log, never a file in the space, so nobody can edit their own permissions.
 - **Edit and comment rules are enforced** by every computer: the gate checks a change against the file's path as well as the sender's role. Moving a file is a change to both its old and new path.
-- **Read rules can't be per path** inside one space, since the space has one key. "Only Engineers can see `secrets/`" is a limited nested space; the rules editor makes one.
+- **Read rules can't be per path** inside one space, since the space has one key. "Only some can see `secrets/`" is a limited nested space; the rules editor makes one.
 
 ### Keys
 
@@ -118,38 +112,54 @@ additions:
 
 | Entry | Fields | Signed by |
 | --- | --- | --- |
-| `create` | `owner` (a person, or a cloud's roster ID), `parent?`, `limited?` | the owner (an admin, for a cloud) |
-| `add` / `role` / `remove` | `userId` or `group` (roster ID + group ID) or a computer, `role` | a manager |
+| `create` | `owner`, `parent?`, `limited?` | the owner |
+| `add` / `role` / `remove` | `userId` or a computer, `role`, `org?` (given by being in an organization) | a manager |
 | `limit` | `limited: bool` | a manager |
 | `parent` | `parent` (a space, or null), then a `rotate` sealed under it | a manager |
-| `rule` | `path` (glob), `edit`, `comment` (roles or groups) | a manager |
+| `rule` | `path` (glob), `edit`, `comment` (roles) | a manager |
 | `host` | a computer, `keep: 'opened' \| 'all'`, `keys: bool` | a manager, with the computer's own agreement |
 | `share` | `open: 'sealed' \| 'allowed'` | a manager |
 | `session` | `live: bool`, who may start and join (commonCode) | a manager |
 
-Entries signed by a cloud's admin carry the roster position that made them
-an admin, and readers check it against the roster.
-
-Status: the chain (core/chain.js), the roster (core/roster.js) and the
-space log (core/members.js, with core/spaces.js for nesting, rules and
+Status: the chain (core/chain.js) and the space log (core/members.js, with core/spaces.js for nesting, rules and
 keys) exist. The sync engine opens files in spaces (core/engine/spaces.js).
 In the Drive, every new file is in a space: My Drive's, a shared folder's
 (team drives too), or, shared on its own, a small space of its own (type
 `share`, never shown; its links name the file). Shared folders move into
 one another.
 
-## Clouds
+## Organizations
 
-A cloud is a roster (core/roster.js): its members, admins, groups, its
-computers and its rules. Its first entry is signed by the cloud's own key,
-which is then sealed with the cloud's recovery key; admins sign everything
-after. Recovery starts a new generation from the cloud's key.
+An organization (drive/orgs.js) is a document of its own type that syncs
+between its people. Its log says who's in it: admins are its owner and
+co-owners, everyone else a viewer, so only admins can change what it says.
+Its content lists groups, the folders that are the organization's, who gets
+each one (everyone, a group, a person), and its rules.
 
-A cloud's computers are listed in its roster the same way a person's
-computers are listed in theirs: one format for "an identity's nodes"
-(core/devices.js today; the roster's hosts move to it).
-
-Status: the roster exists; syncing it and its UI are next.
+- **Each folder is an ordinary space with its own log.** Admins co-own it, and
+  their computers add and remove people there to match what the organization
+  says (drive/parts/orgs.js, "tending"). So who may read a folder is still
+  answered by the folder's log alone. No computer has to have the
+  organization's newest version to check a change, and nobody can get into a
+  folder by faking a group.
+- **One admin's computer has to be on** for a change to be carried out. The
+  first one online does it, the others a few seconds later if it still
+  needs doing. A computer left on, signed in as an admin, does it at any hour.
+- **Being given a folder brings it.** Its address is put in the organization,
+  sealed to each person who has it, so members can't read about folders they
+  aren't given.
+- **Leaving is one removal.** Someone taken out of the organization is taken
+  out of every folder and of folders nested in them. What they owned there
+  passes to the admin who carries it out, and each folder gets a new key.
+  Their copies go, files kept on their disk too, except ones they've changed.
+- **People from outside** are added to a folder like to any other, and stay
+  out of the organization's way.
+- **Rules.** "Only admins bring in people from outside" is enforced by every
+  computer: nobody else is given the role that can sign an invite. Copying and
+  keeping as files are entries in each folder's log. How long links work, and
+  the passphrase, are kept to by the app.
+- **Limits.** An organization can't see or touch anyone's own Drive. Admins
+  are trusted with everything: any of them can remove the others.
 
 ## Computers
 
@@ -172,10 +182,10 @@ later:
 
 An everyday computer can also "act as a relay while it's on".
 
-- **Both sides agree.** A space's manager (or a cloud's admin) adds the computer; the computer's own settings accept. Nobody can make your laptop someone's server.
+- **Both sides agree.** A space's manager adds the computer; the computer's own settings accept. Nobody can make your laptop someone's server.
 - **A computer that keeps a space keeps everything nested in it**: readable where it has the keys, sealed where it doesn't (limited spaces). Each space records which computers keep it, including inherited ones, so even someone shared on one file knows where to fetch.
 - **One connection per pair of computers** carries every space they share. A computer that keeps a whole tree announces only its top space on the network.
-- **Going from "can read" to "storage only"** deletes its readable copies, and its spaces change keys, since it has seen them. Going the other way needs a manager's (or admin's) approval.
+- **Going from "can read" to "storage only"** deletes its readable copies, and its spaces change keys, since it has seen them. Going the other way needs a manager's approval.
 - **Several computers can keep the same space**: more copies, not more room. More room comes from keeping different drives on different computers, or from bucket storage (later).
 - **Core never asks what kind of computer it's on.** It asks: do I have the keys for this space, and what do my settings say? A CI check fails if core mentions the platform or a kind of computer.
 
@@ -196,7 +206,7 @@ person; the relay is a separate program. Both move to this design.
 Decisions are signed by people (managers, admins). Their consequences are
 carried out by whichever manager's computer is online, a server included:
 
-- someone joins a group, so their spaces' keys are sealed to them;
+- someone joins a group, so an admin's computer adds them to its folders;
 - someone is removed, so keys change down the tree;
 - an access with an end date ends.
 
@@ -306,7 +316,7 @@ Status: built for PDFs and books.
 ## Limits
 
 Every computer protects itself, with limits sized to its hardware and set
-by its owner (a cloud's computers by its admins):
+by its owner:
 
 - free disk kept free, documents loaded at once, background work at low priority, upload and download rates, a metered-connection mode;
 - per-peer request rates, message and document sizes, quotas per person and per space, daily downloads per person;
@@ -339,8 +349,8 @@ Status: not built.
 | --- | --- |
 | One membership log per file | One per space |
 | Shared folders adding every member to every file | The folder is a space |
-| Team drives, `meta.drive`, the server document's requests, handovers | Clouds and spaces; removed |
+| Team drives, `meta.drive`, the server document's requests, handovers | Organizations and spaces; removed |
 | The relay program and its own addresses | A storage-only computer |
-| The server package presenting itself as a person | A computer the cloud owns |
+| The server package presenting itself as a person | A computer that's a member (see Computers) |
 | Relays listed per file | Computers that keep a space |
 | One network topic per file | One per space tree |

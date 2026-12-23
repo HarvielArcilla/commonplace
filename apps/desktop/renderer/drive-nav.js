@@ -17,13 +17,14 @@
 import { $, el, svg, plural, openMenu, dialog } from './ui.js'
 import { icons, kindIcon } from './icons.js'
 import { state, cp, savePrefs } from './state.js'
+import { openOrg } from './orgs-view.js'
 import { localRoots, goLocal, addLocalFolder } from './local-view.js'
 
 // (Everything shown to start with; v says which defaults a saved layout
 // was made under, so a new default reaches layouts saved before it.)
 const DEFAULT = { v: 2, hidden: [], pinned: [], width: 232 }
 const FOLD_KEY = 'commonplace.nav.folded'
-const SECTIONS = [['views', 'Views'], ['mine', 'Owned by me'], ['pinned', 'Pinned'], ['shared', 'Shared folders'], ['teams', 'Team drives'], ['local', 'On this computer'], ['apps', 'Apps']]
+const SECTIONS = [['views', 'Views'], ['mine', 'Owned by me'], ['pinned', 'Pinned'], ['shared', 'Shared folders'], ['orgs', 'Organizations'], ['teams', 'Team drives'], ['local', 'On this computer'], ['apps', 'Apps']]
 
 let layout = { ...DEFAULT }
 let hooks = { render: () => {}, goTo: () => {}, folderStats: () => ({}) }
@@ -117,9 +118,17 @@ export function renderNav () {
     sections.push(section('pinned', 'Pinned', ...(pins.length ? pins : [el('p', { class: 'nav-hint' }, 'Pin a folder or file from its menu to keep it here.')])))
   }
 
-  const shared = state.folders.filter((f) => f.shared && !f.teamDrive && !state.folders.find((p) => p.id === f.parentId)?.shared).sort(byName)
+  const shared = state.folders.filter((f) => f.shared && !f.teamDrive && !f.org && !state.folders.find((p) => p.id === f.parentId)?.shared).sort(byName)
   if (shown('shared') && shared.length) {
     sections.push(section('shared', 'Shared folders', ...shared.map((f) => folderItem(f, item))))
+  }
+
+  if (shown('orgs')) {
+    for (const o of state.orgs.filter((x) => !x.waiting)) {
+      sections.push(section('orgs', o.name,
+        ...state.folders.filter((f) => f.org?.id === o.id && !state.folders.find((p) => p.id === f.parentId)?.shared).sort(byName).map((f) => folderItem(f, item)),
+        item({ key: `org:${o.id}`, label: 'People and groups', icon: svg(icons.person), onclick: () => openOrg(o.id), extra: o.requests.length ? el('span', { class: 'nav-extra', title: 'Asking to join' }, String(o.requests.length)) : null })))
+    }
   }
 
   const teams = state.folders.filter((f) => f.teamDrive).sort(byName)

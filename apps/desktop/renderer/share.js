@@ -7,12 +7,13 @@ import { state, cp, when, editorRole, manages, ROLE_LABEL } from './state.js'
 import { pickContact } from './people.js'
 import { waysFor, sameSet, keepWay, lastWay, rememberWay } from './share-ways.js'
 import { swapDialog, namesake } from './swap-view.js'
+import { openOrg } from './orgs-view.js'
 import { linksSection, checkMark, checkPerson, accessHistory, loadChecked } from './access-view.js'
 
 // The roles someone can be given in a file: forms are answered, not viewed.
-// Only the owner lets people share.
-const rolesFor = (kind, owner = false) => [...(owner ? ['manager'] : []), ...(kind === 'form' ? ['respondent', 'editor'] : ['editor', 'commenter', 'viewer'])]
-const roleOptions = (kind, selected, owner) => rolesFor(kind, owner).map((r) => el('option', { value: r, selected: r === selected || null }, ROLE_LABEL[r]))
+// Only its owners let people share. A link never makes a co-owner.
+const rolesFor = (kind, owner = false, member = false) => [...(owner && member ? ['coowner'] : []), ...(owner ? ['manager'] : []), ...(kind === 'form' ? ['respondent', 'editor'] : ['editor', 'commenter', 'viewer'])]
+const roleOptions = (kind, selected, owner) => rolesFor(kind, owner, true).map((r) => el('option', { value: r, selected: r === selected || null }, ROLE_LABEL[r]))
 
 function currentFile (docId) {
   return state.files.find((f) => f.docId === docId)
@@ -34,7 +35,7 @@ export function shareDialog (docId) {
     title,
     f.kind === 'folder' ? el('p', { class: 'share-folder-note' }, 'Everyone in this folder has every file in it.') : null,
     el('div', { class: 'share-body' },
-      manages(f) ? inviteControls(docId, f.kind, f.role === 'owner') : el('p', {}, `Only ${f.owner?.name || 'the owner'} and people who can share can invite people or change access.`),
+      manages(f) ? inviteControls(docId, f.kind, f.access.owns) : el('p', {}, `Only ${f.owner?.name || 'the owner'} and people who can share can invite people or change access.`),
       live, more),
     el('div', { class: 'dialog-actions' }, el('button', { class: 'btn btn-primary', value: 'done' }, 'Done'))))
   const render = () => {
@@ -65,7 +66,7 @@ async function spaceNote (f) {
 }
 
 function shareLists (docId, f) {
-  const isOwner = f.role === 'owner'
+  const isOwner = f.access.owns
   const manage = manages(f)
   const out = []
   if (manage && f.requests?.length) out.push(el('h3', {}, 'Asking to join'), requestList(docId, f, isOwner))
@@ -74,9 +75,10 @@ function shareLists (docId, f) {
   for (const m of members) {
     const isMe = m.userId === state.me.userId
     const controls = el('div', { class: 'person-controls' })
-    // Managers change everyone but the owner and other managers.
-    if (manage && m.role !== 'owner' && (isOwner || m.role !== 'manager')) {
-      const select = el('select', { class: 'tool-select', 'aria-label': `Role for ${m.name}`, onchange: (e) => act(() => cp.setMemberRole(docId, m.userId, e.target.value)) },
+    // Managers change everyone below them, owners and co-owners everyone.
+    // Who has it through an organization is changed there.
+    if (manage && !m.org && m.role !== 'owner' && (isOwner || !['manager', 'coowner'].includes(m.role))) {
+      const select = el('select', { class: 'tool-select', 'aria-label': `Role for ${m.name}`, onchange: (e) => setRole(docId, m, e.target) },
         ...roleOptions(f.kind, m.role, isOwner))
       // The role is the one thing changed often; the rest is in a menu.
       const more = el('button', {
@@ -100,13 +102,15 @@ function shareLists (docId, f) {
     list.append(el('li', { class: 'person' },
       el('span', { class: `presence-dot${m.online ? ' on' : ''}`, title: m.online ? 'Online' : 'Offline', 'aria-hidden': 'true' }),
       el('span', { class: 'person-name' }, el('span', {}, isMe ? `${m.name} (you)` : m.name, isMe ? null : checkMark(m)),
+        m.org && f.org && !isMe ? el('span', { class: 'person-note' }, `Through ${f.org.name}`) : null,
         m.pending ? el('span', { class: 'person-note' }, 'Joining with a link') : m.via ? el('span', { class: 'person-note' }, m.via.name ? `Through the shared folder “${m.via.name}”` : 'Through a shared folder') : null,
         manage && !isMe && m.role !== 'owner' ? samePerson(f, m) : null,
         m.until ? el('span', { class: 'person-note' }, `Until ${when(m.until)}${m.after === 'hide' ? ', then their copy is removed' : ', then read-only'}`) : null),
       controls))
   }
   out.push(el('h3', {}, 'People with access'), list)
-  if (isOwner && f.guests?.length) out.push(el('h3', {}, 'Guests, only while you’re online'), guestList(f.guests, f.kind))
+  if (f.org && manage) out.push(el('p', { class: 'fineprint-plain' }, `This folder belongs to ${f.org.name}. `, state.orgs.find((o) => o.id === f.org.id)?.admin ? el('button', { type: 'button', class: 'link-button', onclick: (e) => { e.target.closest('dialog').close(); openOrg(f.org.id, 'folders') } }, 'Change what its people get') : 'Its admins decide what its people get.'))
+  if (f.role === 'owner' && f.guests?.length) out.push(el('h3', {}, 'Guests, only while you’re online'), guestList(f.guests, f.kind))
   return out
 }
 
@@ -374,6 +378,13 @@ async function removePerson (docId, m) {
     danger: true
   })
   if (res?.action === 'confirm' && await act(() => cp.removeMember(docId, m.userId, { after: res.data.after }))) toast(`${m.name} was removed`)
+}
+
+// A co-owner is the one thing worth asking about: they can't be held to less.
+async function setRole (docId, m, select) {
+  const role = select.value
+  if (role === 'coowner' && !await confirmAction({ title: `Make ${m.name} a co-owner?`, body: `${m.name} will be able to do everything you can, including making themselves the owner and removing you. It keeps the file going if you ever lose your computer and your recovery key. Choose someone you’d trust with it.`, confirm: 'Make co-owner', danger: false })) { select.value = m.role; return }
+  if (!await act(() => cp.setMemberRole(docId, m.userId, role))) select.value = m.role
 }
 
 async function transfer (docId, m) {

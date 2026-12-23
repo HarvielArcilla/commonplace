@@ -49,10 +49,12 @@ export class Access {
     if (!entry || entry.ended) return
     if (this._ownerOf(docId) === this.identity.userId) return
     this._patch(docId, { ended: { at: Date.now(), after: after === 'hide' ? 'hide' : 'keep' } })
-    if (after === 'hide') this._wipe(docId)
+    if (after === 'hide') { this.openFolders.takeAway(docId).catch(() => {}); this._wipe(docId) }
     this.emit('access-ended', docId, after)
     // Out of a shared folder: out of what's in it too.
     if (entry.type === 'folder' || entry.type === 'share') for (const e of [...this.files.values()]) if ((e.space === docId || (e.type === 'folder' && this.shared.spaceOf(e.docId) === docId)) && !this.engine.access(e.docId)?.role) this._accessEnded(e.docId, after)
+    // (What an organization gave goes altogether when it's taken back.)
+    if (entry.org && after === 'hide') this.remove(docId, { dismiss: false }).catch((err) => this.emit('error', err))
     this._changed()
   }
 
@@ -202,7 +204,7 @@ export class Access {
     const entry = this.files.get(docId)
     // (Someone who's only been let in is known to the file's small space.)
     const near = [docId, this.shared.accessId(docId)]
-    return this.engine.getDoc(docId)?.ydoc.getMap('people').get(userId)?.name || near.map((id) => this.files.get(id)?.names?.[userId] || this.engine.status(id)?.peers.find((p) => p.userId === userId)?.name).find(Boolean) || (entry?.owner?.userId === userId && entry.owner.name) || `Someone (${userId.slice(0, 8)})`
+    return this.engine.getDoc(docId)?.ydoc.getMap('people').get(userId)?.name || near.map((id) => this.files.get(id)?.names?.[userId] || this.engine.status(id)?.peers.find((p) => p.userId === userId)?.name).find(Boolean) || (entry?.owner?.userId === userId && entry.owner.name) || this._orgName(userId) || `Someone (${userId.slice(0, 8)})`
   }
 
   // Every change to who has a file, from its signed log, newest first:
@@ -242,13 +244,14 @@ export class Access {
     const seen = new Set()
     const out = []
     for (const f of this.files.values()) {
-      if (['share', 'chat', 'notes'].includes(f.type) || this.shared.isFolder(f.space)) continue // (a folder speaks for what's in it)
+      // (A folder speaks for what's in it, an organization for its folders.)
+      if (['share', 'chat', 'notes'].includes(f.type) || this.shared.isFolder(f.space) || (f.type === 'folder' && this.orgOf(f.docId))) continue
       const id = f.space && f.space !== this.indexId ? this.shared.accessId(f.docId) : f.docId
       const members = this.engine.getDoc(id)?.members
       const was = members?.exists && members.member(oldId)
       if (!was || seen.has(id)) continue
       seen.add(id)
-      const mine = members.owner === this.identity.userId
+      const mine = members.owns(this.identity.userId)
       out.push({
         docId: f.docId,
         title: this.describe(f.docId)?.title || f.title || 'Untitled',
@@ -258,7 +261,7 @@ export class Access {
         after: was.after || 'keep',
         has: Boolean(members.member(newId)),
         asking: Boolean(this.engine.getDoc(id)?.requests.get(newId)), // holds a link already
-        blocked: !members.mayManage(this.identity.userId) ? 'not-mine' : was.role === 'owner' ? 'owner' : was.role === 'manager' && !mine ? 'manager' : null
+        blocked: !members.mayManage(this.identity.userId) ? 'not-mine' : !mine && ['manager', 'coowner', 'owner'].includes(was.role) ? (was.role === 'manager' ? 'manager' : 'owner') : null
       })
     }
     return out
@@ -279,12 +282,14 @@ export class Access {
     for (const p of places) {
       if (p.blocked) continue
       const id = this._peopleOf(p.docId)
-      if (p.has) { if (this.engine.membership(id).member(newId).role !== p.role) this.engine.setRole(id, newId, p.role) } else this.engine.addMember(id, { userId: newId, role: p.role, enc })
+      const owned = p.role === 'owner'
+      this.engine.changeMembers(id, { give: [{ userId: newId, role: owned ? 'coowner' : p.role, enc }], owner: owned ? newId : null })
       if (p.until) this.engine.setMemberAccess(id, newId, { until: p.until, after: p.after })
       this.engine.removeMember(id, oldId, { after: 'keep' })
-      if (!p.has && !p.asking) links.push(this.invite(p.docId, p.role === 'manager' ? 'editor' : p.role, { ask: true, expiresIn: 30 * 864e5, note: name && `${name}, new identity` }))
+      if (!p.has && !p.asking) links.push(this.invite(p.docId, ['editor', 'commenter', 'viewer', 'respondent'].includes(p.role) ? p.role : 'editor', { ask: true, expiresIn: 30 * 864e5, note: name && `${name}, new identity` }))
       done.push(p.title)
     }
+    this._swapInOrgs(oldId, newId)
     if (this.checked()[oldId]) this.setChecked(oldId, null)
     if (name) this.setChecked(newId, name)
     this._changed()

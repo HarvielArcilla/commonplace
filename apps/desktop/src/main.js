@@ -23,7 +23,8 @@ import { fileURLToPath } from 'node:url'
 import * as Y from 'yjs'
 import * as awarenessProtocol from 'y-protocols/awareness'
 import DHT from 'hyperdht'
-import { Drive, sendDrive, receiveDrive, newMoveCode, Backups, readBackupFile, restoreBackup, normalizeRecoveryKey, fileKind, safeFileName, storageKeyFile, NO_TAKING, POLICY_FIELDS, POLICY_GROUPS, POLICY_LEVELS, NetworkSettings } from '@commonplace/drive'
+import { canEdit } from '@commonplace/core'
+import { Drive, sendDrive, receiveDrive, newMoveCode, Backups, readBackupFile, restoreBackup, normalizeRecoveryKey, fileKind, safeFileName, storageKeyFile, NO_TAKING, POLICY_FIELDS, POLICY_GROUPS, POLICY_LEVELS, ORG_LEVELS, NetworkSettings } from '@commonplace/drive'
 import { docsApps } from '@commonplace/docs'
 import { sheetsApp } from '@commonplace/sheets'
 import { exportXlsx, openXlsx } from '@commonplace/sheets/xlsx'
@@ -751,6 +752,14 @@ function registerIpc () {
   handle('access:log', (_e, docId) => drive.accessLog(docId))
   handle('access:log-save', (_e, docId, csv) => saveAs(`${drive.describe(docId)?.title || 'File'} access`, 'csv', '\uFEFF' + String(csv), 'CSV'))
   handle('access:take', (_e, docId, allow) => drive.setTakeAllowed(docId, Boolean(allow)))
+  // Organizations (Settings → Organization).
+  const ORG_CALLS = new Set(['orgs', 'createOrg', 'renameOrg', 'setOrgAdmin', 'setOrgGroup', 'removeOrgGroup', 'setInGroup', 'createOrgFolder', 'addOrgFolder', 'removeOrgFolder', 'setOrgAccess', 'setOrgRules', 'removeFromOrg', 'orgLog', 'approveRequest', 'declineRequest'])
+  handle('org', (_e, call, ...args) => {
+    if (call === 'levels') return ORG_LEVELS
+    if (call === 'orgInvite') { const link = drive.orgInvite(...args); clipboard.writeText(link); return link }
+    if (!ORG_CALLS.has(call)) throw new Error('No such thing to do.')
+    return drive[call](...args)
+  })
   handle('person:swap-places', (_e, oldId, newId) => drive.swapPlaces(String(oldId), String(newId)))
   handle('person:swap', (_e, oldId, newId, name) => {
     const r = drive.swapPerson(String(oldId), String(newId), String(name || '').slice(0, 80))
@@ -786,6 +795,8 @@ function registerIpc () {
     const doc = drive.getDoc(docId)
     if (!doc && drive.describe(docId)?.ended) throw new Error('Your access to this file ended, and its owner asked for your copy to be removed. You can remove it from your Drive.')
     if (!doc) throw new Error('This file is no longer in your Drive.')
+    const org = drive.orgOf(docId)
+    if (org && !lock.on && drive.orgRules(org).passphrase) throw new Error('The organization this file belongs to asks for a passphrase on this computer. Set one in Settings → Security.')
     openDocs.add(docId)
     drive.setOpen(docId, true)
     drive.engine.registerLocalClient(docId, clientId)
@@ -1249,7 +1260,7 @@ function registerIpc () {
       return { docId, local: true }
     }
     const d = drive.describe(String(docId))
-    if (d && ['owner', 'manager', 'editor'].includes(d.role)) {
+    if (d && canEdit(d.role)) {
       await viaFile(pdfName(docId), bytes, (file) => drive.uploadVersion(String(docId), file))
       return { docId: String(docId), version: true }
     }
@@ -1328,7 +1339,7 @@ function registerIpc () {
   handle('photos:edit', (_e, docIds, edits) => {
     for (const id of (docIds || []).map(String)) {
       const doc = drive.getDoc(id)
-      if (!doc || !['owner', 'manager', 'editor'].includes(drive.describe(id)?.role)) throw new Error('One of those photos can’t be edited by you.')
+      if (!doc || !canEdit(drive.describe(id)?.role)) throw new Error('One of those photos can’t be edited by you.')
       pasteEdits(doc.ydoc, edits)
     }
   })
@@ -1629,7 +1640,7 @@ async function startDrive () {
   drive.on('chat', (spaceId) => send('chat:changed', spaceId))
   drive.on('notes', (fileId) => send('notes:changed', fileId))
   drive.engine.on('signal', (docId, from, data) => send('call:signal', docId, from, data))
-  drive.on('changed', () => send('drive:changed', drive.list(), drive.me(), drive.listFolders(), drive.activity.unread()))
+  drive.on('changed', () => send('drive:changed', drive.list(), drive.me(), drive.listFolders(), drive.activity.unread(), drive.orgs()))
   // Mentions, replies and comments on my files: a notification, unless I'm
   // looking at that very file.
   drive.activity.on('new', (items) => {

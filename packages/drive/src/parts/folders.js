@@ -134,7 +134,7 @@ export class Folders {
     const nested = parentId && this.shared.isFolder(parentId)
     if (nested && !canEdit(this.engine.access(parentId)?.role)) throw new Error('You can only view this folder, so you can’t add to it.')
     const docId = await this.create('folder', cleanName(name) || 'Shared folder', { folderId: nested ? null : parentId, parent: nested ? parentId : null })
-    if (nested) this.shared.listFolder(parentId, docId)
+    if (nested) { this.shared.shareOwners(parentId, docId); this.shared.listFolder(parentId, docId) }
     return docId
   }
 

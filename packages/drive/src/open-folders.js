@@ -84,8 +84,15 @@ export class OpenFolders {
     if (!this.drive.shared.isFolder(spaceId)) return false
     const log = this.drive.engine.getDoc(spaceId)?.members
     if (!log?.exists) return false
+    if (this._orgSaysNo(spaceId)) return false
     // (Kept as files, anyone could take them.)
-    return log.owner === this.me || (log.open !== 'sealed' && this.drive.mayTake(spaceId))
+    return log.owns(this.me) || (log.open !== 'sealed' && this.drive.mayTake(spaceId))
+  }
+
+  // Its organization keeps its folders inside commonplace, admins' too.
+  _orgSaysNo (spaceId) {
+    const org = this.drive.orgOf(spaceId)
+    return Boolean(org) && !this.drive.orgRules(org).asFiles
   }
 
   list () {
@@ -139,6 +146,28 @@ export class OpenFolders {
     this.drive._changed()
   }
 
+  // Someone's access ended and their copy goes with it, or an organization
+  // wants its files kept inside: the ones written here are deleted, but not
+  // one changed since (that's their own work).
+  takeAway (spaceId) {
+    const s = this.state[spaceId]
+    if (!s) return Promise.resolve()
+    this.close(spaceId)
+    return this._serial(async () => this._clear(s)) // (after a round of writing that's under way)
+  }
+
+  _clear (s) {
+    for (const f of Object.values(s.files)) {
+      const file = path.join(s.root, f.rel)
+      try {
+        if (hash(fs.readFileSync(file)) !== f.hash) continue
+        fs.rmSync(file)
+        // (And the folders it was in, once they're empty.)
+        for (let dir = path.dirname(file); inside(dir, s.root); dir = path.dirname(dir)) { fs.rmdirSync(dir); if (path.resolve(dir) === path.resolve(s.root)) break }
+      } catch {}
+    }
+  }
+
   // Every space that may be, kept as files in filesRoot (My Drive in
   // "My Drive", each shared folder by its name), unless you stopped it.
   // A folder there already (from before) has its files brought in.
@@ -172,7 +201,13 @@ export class OpenFolders {
       await this._keepByDefault()
       for (const spaceId of Object.keys(this.state)) {
         // (Shared back to Sealed only: stop, and say so.)
-        if (!this.allowed(spaceId)) { this.close(spaceId); this.drive.emit('open-closed', spaceId); continue }
+        if (!this.allowed(spaceId)) {
+          const s = this.state[spaceId]
+          this.close(spaceId)
+          if (this._orgSaysNo(spaceId)) this._clear(s)
+          this.drive.emit('open-closed', spaceId)
+          continue
+        }
         await this._sync(spaceId)
       }
     })
@@ -443,7 +478,7 @@ export class OpenFolders {
     const walkSpace = (id, dir, depth) => {
       if (depth > 8) return
       for (const e of files.values()) {
-        if (e.trashedAt || e.type === 'folder' || e.type === 'share' || e.type === 'server' || e.type === 'chat' || e.type === 'notes') continue
+        if (e.trashedAt || e.type === 'folder' || e.type === 'share' || e.type === 'server' || e.type === 'org' || e.type === 'chat' || e.type === 'notes') continue
         const mine = id === indexId && (e.space === indexId || shared.isShare(e.space))
         if (e.space === id || mine) out.set(e.docId, { entry: e, dir: id === indexId ? myDir(e.folderId) : dir })
       }

@@ -5,6 +5,7 @@ import { $, el, toast, confirmAction, cleanError } from './ui.js'
 import { state, cp } from './state.js'
 import { initDrive, renderDrive, goTo } from './drive-view.js'
 import { renderServers } from './teams-view.js'
+import { renderOrgs } from './orgs-view.js'
 import { loadLayout } from './drive-nav.js'
 import { initDocView, openDocument, renderDocMargin, closeDocument } from './doc-view.js'
 import { renderStorage, renderLimits, renderNetwork, renderLocalRelay } from './settings-view.js'
@@ -158,7 +159,7 @@ function showSettingsPage (key) {
   try { localStorage.setItem(PAGE_KEY, key) } catch {}
 }
 
-const PAGE_RENDER = { overview: renderOverview, sharing: renderSharing, updates: renderLimits, security: renderSecurity, computers: renderComputers, recovery: renderRecovery, relays: () => { renderMyRelays(); renderLocalRelay() }, servers: renderServers, network: renderNetwork, storage: renderStorage, limits: renderLimits }
+const PAGE_RENDER = { overview: renderOverview, sharing: renderSharing, updates: renderLimits, security: renderSecurity, computers: renderComputers, recovery: renderRecovery, relays: () => { renderMyRelays(); renderLocalRelay() }, servers: renderServers, organization: renderOrgs, network: renderNetwork, storage: renderStorage, limits: renderLimits }
 $('#open-shortcuts').addEventListener('click', () => showShortcuts())
 $('#settings-nav').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-page]')
@@ -281,10 +282,11 @@ watchRemoval()
 
 // ---- boot ----------------------------------------------------------------------
 
-cp.onDriveChanged((files, me, folders, unread) => {
+cp.onDriveChanged((files, me, folders, unread, orgs) => {
   state.files = files
   state.me = me
   if (folders) state.folders = folders
+  if (orgs) state.orgs = orgs
   if (unread != null) showActivityCount(unread)
   if ($('#profile-dialog').open && !$('#profile-computers').hidden) { renderComputers(); renderMyRelays() }
   if (state.open) renderDocMargin()
@@ -301,7 +303,7 @@ cp.onInvite((url) => {
 setInterval(() => { if (state.open) renderDocMargin(); else renderDrive() }, 30000)
 
 ;(async () => {
-  ;[state.me, state.files, state.folders, state.apps] = await Promise.all([cp.me(), cp.listFiles(), cp.listFolders(), cp.listApps()])
+  ;[state.me, state.files, state.folders, state.apps, state.orgs] = await Promise.all([cp.me(), cp.listFiles(), cp.listFolders(), cp.listApps(), cp.org('orgs')])
   renderDrive()
   if (!state.me.hasChosenName) openProfileDialog()
   cp.localReady() // (a file it was opened with, if any)

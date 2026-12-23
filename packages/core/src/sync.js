@@ -163,12 +163,10 @@ export class SyncEngine extends EventEmitter {
     directory.on('change', this._onDirectory)
     this.isBlocked = () => false
     this.answerLimit = () => Infinity
-    // Set by the Drive: the cloud groups someone is in, and a file's path
-    // in its space (for rules by path).
-    this.groupsOf = () => []
+    // Set by the Drive: a file's path in its space (for rules by path).
     this.pathOf = () => null
     // Access and keys across nested spaces, from the logs of the spaces I have.
-    this.spaces = new Spaces({ log: (id) => { const d = this.docs.get(id); return d && !d.space ? d.members : null }, groupsOf: (u) => this.groupsOf(u) })
+    this.spaces = new Spaces({ log: (id) => { const d = this.docs.get(id); return d && !d.space ? d.members : null } })
     this._endsTimer = setInterval(() => { try { this.checkEnds() } catch {} }, 15e3)
     this._endsTimer.unref?.()
     this.chunks = new ChunkExchange({

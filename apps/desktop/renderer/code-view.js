@@ -9,7 +9,7 @@ import { createCodeEditor, createCodeViewer, languageName } from '@commonplace/c
 import { SOURCE } from '@commonplace/code'
 import { META } from '@commonplace/core/container'
 import { $, el, toast, cleanError, dialog } from './ui.js'
-import { state, cp, openFile } from './state.js'
+import { state, cp, openFile, editorRole } from './state.js'
 import { setToolbar, labeledButton, toolButton, sep } from './toolbar.js'
 import { pageFrame, isPageName } from './page-frame.js'
 import { renderedPane, renderedAs } from './rendered.js'
@@ -156,7 +156,7 @@ function drawTree (v) {
   const folder = folderId ? state.folders.find((f) => f.id === folderId) : null
   const subfolders = state.folders.filter((f) => (f.parentId || null) === folderId)
   const files = state.files.filter((f) => (f.folderId || null) === folderId && !f.trashedAt && f.kind !== 'folder').sort((a, b) => (a.title || '').localeCompare(b.title || '', undefined, { numeric: true }))
-  const canAdd = !folder?.shared || ['owner', 'manager', 'editor'].includes(folder?.role)
+  const canAdd = !folder?.shared || editorRole(folder?.role)
   v.tree.replaceChildren(
     el('div', { class: 'code-tree-head' },
       el('span', {}, folder?.name || 'My Drive'),

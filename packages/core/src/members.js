@@ -1,6 +1,6 @@
 // Membership: who may read and edit a space (docs/MODEL.md), as an
-// append-only log that only the owner, and the people the owner lets share
-// it (managers), can sign. A space is a document whose log this is; the
+// append-only log that only the owner, co-owners, and the people they let
+// share it (managers), can sign. A space is a document whose log this is; the
 // files in it have no log of their own (spaces.js works out access and keys
 // across nested spaces).
 //
@@ -11,19 +11,18 @@
 //             membership existed, everyone already working on it); for a
 //             space, its parent space and whether it's limited (only its own
 //             members, not its parent's)
-//   add     - give someone (or a cloud's group: `group`) a role; may carry
-//             the current key, sealed to them, and when their access
-//             ends (until) and what happens to their copy then (after)
+//   add     - give someone a role; may carry the current key, sealed to
+//             them, when their access ends (until), what happens to their
+//             copy then (after), and that an organization gave it (org: its
+//             document, see drive/orgs.js)
 //   role    - change someone's role (viewer, commenter, respondent, editor,
-//             manager)
+//             manager, coowner)
 //   access  - change when someone's access ends, and what happens then
 //   remove  - take someone out (after: what happens to their copy)
 //   rotate  - start a new key epoch; the new key is sealed to each remaining
 //             member (and, unless the space is limited, under its parent's
 //             key: parentKey), and every invite link issued before it stops
 //             working
-//   grant   - seal a key to someone who gets it through a group, carrying
-//             out a change to the cloud's roster
 //   limit   - make the space limited, or not
 //   rule    - roles for a path (`path`: a glob; `edit`, `comment`: who may)
 //   host    - a computer that keeps the space: keep 'opened' or 'all', and
@@ -40,10 +39,12 @@
 //             see something can always keep it some other way.
 //
 // Managers (shown as "Can edit and share") edit, and do what the owner does
-// for everyone but the owner and other managers: invite, admit, change roles
-// and when access ends, remove people, and change the key. So the file
-// doesn't wait on one person's computer. Only the owner makes or removes
-// managers, and transfers ownership. If two of them change access at once,
+// for everyone below them: invite, admit, change roles and when access ends,
+// remove people, and change the key. So the file doesn't wait on one
+// person's computer. Only the owner and co-owners make or remove managers. A
+// co-owner may sign everything the owner may, handing ownership to someone
+// else included, so a file outlives any one person. Only someone already in
+// it can be made one, never a link. If two of them change access at once,
 // the same fork rule as two of the owner's computers applies.
 //
 // Invite links carry a token signed by the owner or a manager: the role, and optionally an
@@ -67,16 +68,17 @@
 import crypto from 'node:crypto'
 import { Chain } from './chain.js'
 import { sealTo } from './seal.js'
-import { isHex64 } from './ids.js'
+import { isHex64, isDocId } from './ids.js'
 
-export const ROLES = ['viewer', 'commenter', 'respondent', 'editor', 'manager', 'owner']
-// Roles the owner can give someone. A respondent reads the file and may add
+export const ROLES = ['viewer', 'commenter', 'respondent', 'editor', 'manager', 'coowner', 'owner']
+// Roles that can be given to someone. A respondent reads the file and may add
 // only their own sealed answers to a form (see respond.js).
-export const GIVEN_ROLES = ['viewer', 'commenter', 'respondent', 'editor', 'manager']
-export const canEdit = (role) => role === 'editor' || role === 'manager' || role === 'owner'
-export const canManage = (role) => role === 'manager' || role === 'owner'
-// What a manager may sign: changes to anyone but the owner and managers.
-const MANAGER_TYPES = new Set(['add', 'role', 'access', 'remove', 'rotate', 'revoke-invites', 'stop-invite', 'take', 'grant', 'limit', 'parent', 'rule', 'host', 'share', 'session'])
+export const GIVEN_ROLES = ['viewer', 'commenter', 'respondent', 'editor', 'manager', 'coowner']
+export const isOwnerRole = (role) => role === 'coowner' || role === 'owner'
+export const canManage = (role) => role === 'manager' || isOwnerRole(role)
+export const canEdit = (role) => role === 'editor' || canManage(role)
+// What a manager may sign: changes to anyone below a manager.
+const MANAGER_TYPES = new Set(['add', 'role', 'access', 'remove', 'rotate', 'revoke-invites', 'stop-invite', 'take', 'limit', 'parent', 'rule', 'host', 'share', 'session'])
 export const canRespond = (role) => role === 'respondent'
 export const canComment = (role) => role === 'commenter'
 // A role a newer app gave (one this app doesn't know) counts as view-only
@@ -85,19 +87,17 @@ const roleHere = (role) => (GIVEN_ROLES.includes(role) ? role : 'viewer')
 const isRole = (role) => typeof role === 'string' && /^[a-z-]{1,24}$/.test(role)
 export const AFTER = ['keep', 'hide']
 const cleanUntil = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : null)
+const cleanOrg = (v) => (isDocId(v) ? v : null)
 const cleanAfter = (v) => (AFTER.includes(v) ? v : 'keep')
 
-// A cloud's group as a member: "<roster ID>/<group ID>".
-export const GROUP_KEY = /^[0-9a-f]{64}\/[a-z0-9-]{1,32}$/
-export const RANK = { viewer: 0, commenter: 1, respondent: 1, editor: 2, manager: 3, owner: 4 }
+export const RANK = { viewer: 0, commenter: 1, respondent: 1, editor: 2, manager: 3, coowner: 4, owner: 5 }
 export const higher = (a, b) => (a == null ? b : b == null ? a : RANK[b] > RANK[a] ? b : a)
 const OPEN = ['sealed', 'allowed']
 const KEEP = ['opened', 'all']
-// Who a rule lets do something: nobody, at least a role, or some groups.
+// Who a rule lets do something: nobody, or at least a role.
 const cleanWho = (w) => {
   if (w === 'nobody') return 'nobody'
   if (w && typeof w === 'object' && GIVEN_ROLES.includes(w.min)) return { min: w.min }
-  if (w && typeof w === 'object' && Array.isArray(w.groups)) return { groups: w.groups.filter((g) => GROUP_KEY.test(String(g))).slice(0, 16) }
   return null
 }
 const cleanPath = (p) => (typeof p === 'string' && p.length > 0 && p.length <= 200 && !p.includes('\0') ? p : null)
@@ -107,7 +107,6 @@ function emptyState (docId) {
     docId,
     parent: null, // the space this one is nested in
     limited: false, // only its own members, not its parent's
-    groups: new Map(), // group key -> { role }
     parentKeys: new Map(), // epoch -> { parentEpoch, sealed }: this epoch's key under the parent's
     rules: new Map(), // path glob -> { edit, comment }
     hosts: new Map(), // userId -> { keep, keys }: computers that keep the space
@@ -115,7 +114,7 @@ function emptyState (docId) {
     session: { live: false, start: 'editor', join: 'editor' },
     owner: null,
     owners: new Set(), // everyone who has ever been owner (their invites stay valid)
-    members: new Map(), // userId -> { role, enc, until, after }
+    members: new Map(), // userId -> { role, enc, until, after, org }
     removed: new Map(), // userId -> { after, at }
     epoch: 0,
     grants: new Map(), // userId -> Map(epoch -> sealed key)
@@ -127,15 +126,14 @@ function emptyState (docId) {
 }
 
 function maySign (s, e) {
-  if (e.by === s.owner) return e.type !== 'owner' || e.userId !== e.by
+  if (e.by === s.owner || s.members.get(e.by)?.role === 'coowner') return e.type !== 'owner' || e.userId !== s.owner
   if (s.members.get(e.by)?.role !== 'manager' || !MANAGER_TYPES.has(e.type)) return false
-  if (e.group !== undefined) return e.role !== 'manager' && e.role !== 'owner'
   if (e.type === 'add' || e.type === 'role') {
-    if (e.role === 'manager' || e.role === 'owner') return false
+    if (canManage(e.role)) return false
   }
   if (e.userId !== undefined) {
     const target = s.members.get(e.userId)
-    if (e.userId === s.owner || (target?.role === 'manager' && e.userId !== e.by)) return false
+    if (canManage(target?.role) && e.userId !== e.by) return false
   }
   return true
 }
@@ -166,11 +164,6 @@ function apply (s, e, i) {
       }
       break
     case 'add': {
-      if (e.group !== undefined) {
-        if (!GROUP_KEY.test(String(e.group)) || !GIVEN_ROLES.includes(e.role) || e.role === 'manager') throw new Error('bad group')
-        s.groups.set(e.group, { role: e.role })
-        break
-      }
       if (!isRole(e.role) || (e.role === 'owner' && e.userId !== s.owner)) throw new Error('bad role')
       // Adding someone again (to hand them a new key) keeps when their
       // access ends unless the entry says otherwise.
@@ -180,7 +173,8 @@ function apply (s, e, i) {
         role: owner ? 'owner' : roleHere(e.role),
         enc: e.enc || prev?.enc || null,
         until: owner ? null : 'until' in e ? cleanUntil(e.until) : prev?.until ?? null,
-        after: 'after' in e ? cleanAfter(e.after) : prev?.after || 'keep'
+        after: 'after' in e ? cleanAfter(e.after) : prev?.after || 'keep',
+        org: 'org' in e ? cleanOrg(e.org) : prev?.org || null
       })
       s.removed.delete(e.userId)
       if (e.key) grant(s, e.userId, e.key.epoch, e.key.sealed)
@@ -195,19 +189,10 @@ function apply (s, e, i) {
       break
     }
     case 'role':
-      if (e.group !== undefined) {
-        if (!s.groups.has(e.group) || !GIVEN_ROLES.includes(e.role) || e.role === 'manager') throw new Error('bad group role')
-        s.groups.get(e.group).role = e.role
-        break
-      }
       if (!s.members.has(e.userId) || e.userId === s.owner || !isRole(e.role) || e.role === 'owner') throw new Error('bad role change')
       s.members.get(e.userId).role = roleHere(e.role)
       break
     case 'remove':
-      if (e.group !== undefined) {
-        if (!s.groups.delete(e.group)) throw new Error('no such group')
-        break
-      }
       s.hosts.delete(e.userId)
       if (e.userId === s.owner) throw new Error('the owner cannot be removed')
       s.removed.set(e.userId, { after: cleanAfter(e.after || s.members.get(e.userId)?.after), at: e.at || 0, seq: i })
@@ -228,10 +213,6 @@ function apply (s, e, i) {
       s.owner = e.userId
       s.owners.add(e.userId)
       Object.assign(s.members.get(e.userId), { role: 'owner', until: null })
-      break
-    case 'grant':
-      if (!isHex64(e.userId) || !Number.isInteger(e.epoch) || e.epoch > s.epoch || typeof e.sealed !== 'string') throw new Error('bad grant')
-      grant(s, e.userId, e.epoch, e.sealed)
       break
     case 'parent':
       // Moved into another space (or out to the top: null). A rotation
@@ -308,7 +289,6 @@ export class Membership extends Chain {
   get open () { return this.state.open }
   get take () { return this.state.take }
   get session () { return { ...this.state.session } }
-  groups () { return [...this.state.groups].map(([group, g]) => ({ group, role: g.role })) }
   hosts () { return [...this.state.hosts].map(([userId, h]) => ({ userId, ...h })) }
   rules () { return [...this.state.rules].map(([path, r]) => ({ path, ...r })) }
   // { parentEpoch, sealed }: this epoch's key sealed under the parent's.
@@ -324,7 +304,12 @@ export class Membership extends Chain {
     return m
   }
 
-  // Whether this person may change who has access (owner or manager).
+  // Whether this person has the owner's powers here (owner or co-owner).
+  owns (userId) {
+    return isOwnerRole(this.member(userId)?.role) && !this.hasEnded(userId)
+  }
+
+  // Whether this person may change who has access (one of them, or a manager).
   mayManage (userId) {
     return canManage(this.member(userId)?.role) && !this.hasEnded(userId)
   }
@@ -392,7 +377,9 @@ export class Membership extends Chain {
     if (!token || typeof token !== 'object') return 'invalid'
     const { sig, ...body } = token
     if (body.d !== this.docId || !GIVEN_ROLES.includes(body.r)) return 'invalid'
-    const signer = this.state.owners.has(body.by) || (this.member(body.by)?.role === 'manager' && body.r !== 'manager')
+    if (body.r === 'coowner') return 'invalid'
+    const role = this.member(body.by)?.role
+    const signer = this.state.owners.has(body.by) || role === 'coowner' || (role === 'manager' && body.r !== 'manager')
     if (!signer || !this.verify(body.by, body, sig)) return 'invalid'
     if (!(body.q >= this.state.invitesValidFrom) || this.state.stoppedInvites.has(body.i)) return 'revoked'
     if (body.x != null && !(now < body.x)) return 'expired'
@@ -417,9 +404,12 @@ export class Membership extends Chain {
   // the owner is online.
   // file: the one file in this space the link is for, so the person joining
   // knows what they're getting before anything arrives.
-  createInvite (identity, role, { expiresAt = null, once = false, ask = false, relays = [], until = null, after = 'keep', guest = false, file = null } = {}) {
+  // org: the space is an organization (drive/orgs.js), so the person joining
+  // isn't shown a file.
+  createInvite (identity, role, { expiresAt = null, once = false, ask = false, relays = [], until = null, after = 'keep', guest = false, file = null, org = false } = {}) {
     if (!this.mayManage(identity.userId)) throw new Error('Only the owner and people who can share can invite people.')
-    if (role === 'manager' && identity.userId !== this.state.owner) throw new Error('Only the owner can let people share.')
+    if (role === 'coowner') throw new Error('Nobody becomes a co-owner with a link. Invite them first, then change their role.')
+    if (role === 'manager' && !this.owns(identity.userId)) throw new Error('Only the owner and co-owners can let people share.')
     const body = {
       d: this.docId,
       r: GIVEN_ROLES.includes(role) ? role : 'editor',
@@ -434,7 +424,8 @@ export class Membership extends Chain {
       u: cleanUntil(until) || undefined,
       a: (until || guest) && after === 'hide' ? 'hide' : undefined,
       g: guest ? 1 : undefined,
-      f: file || undefined
+      f: file || undefined,
+      o: org ? 1 : undefined
     }
     return { ...body, sig: this.sign(identity, body) }
   }
@@ -445,13 +436,14 @@ export class Membership extends Chain {
   // `via` is the id of the invite they came with, if any (single use: used up).
   // `until`, `after`: when their access ends and what happens then
   // (leave both out to keep what they had).
-  admit (identity, { userId, role, enc, epochSecret, via, until, after }) {
+  // `org`: the organization giving it, null for none (left out: unchanged).
+  admit (identity, { userId, role, enc, epochSecret, via, until, after, org }) {
     if (userId !== this.state.owner && !GIVEN_ROLES.includes(role)) throw new Error('Unknown role.')
     const key = this.state.epoch > 0 && enc && epochSecret
       ? { epoch: this.state.epoch, sealed: sealTo(enc, epochSecret) }
       : undefined
     const ends = until !== undefined ? { until: cleanUntil(until), after: cleanAfter(after) } : {}
-    return [this.append(identity, { type: 'add', userId, role: userId === this.state.owner ? 'owner' : role, enc, key, via, ...ends })]
+    return [this.append(identity, { type: 'add', userId, role: userId === this.state.owner ? 'owner' : role, enc, key, via, org, ...ends })]
   }
 
   // Changes when someone's access ends (null: never) and what happens then.
@@ -466,34 +458,24 @@ export class Membership extends Chain {
 
   // Removes someone and moves everyone else to a fresh key.
   // after: what their computer does with its copy ('keep' or 'hide').
-  // (extra, parentKey: as for rotate.)
+  // (parentKey: as for rotate.)
+  // userId: one person, or several at once with one new key.
   remove (identity, userId, newEpochSecret, { after, ...rotation } = {}) {
-    const out = [this.append(identity, { type: 'remove', userId, after: after ? cleanAfter(after) : undefined })]
+    const out = [userId].flat().map((u) => this.append(identity, { type: 'remove', userId: u, after: after ? cleanAfter(after) : undefined }))
     out.push(this.rotate(identity, newEpochSecret, rotation))
     return out
   }
 
-  // Members whose access has ended don't get the new key. extra: people who
-  // get it through a group (userId -> enc). parentKey: { epoch, sealed },
-  // the new key under the parent's current one (a nested, unlimited space).
-  rotate (identity, newEpochSecret, { extra = {}, parentKey = null, keepInvites = false } = {}) {
+  // Members whose access has ended don't get the new key. parentKey:
+  // { epoch, sealed }, the new key under the parent's current one (a nested, unlimited space).
+  rotate (identity, newEpochSecret, { parentKey = null, keepInvites = false } = {}) {
     const keys = {}
     for (const [id, m] of this.state.members) if (m.enc && !this.hasEnded(id) && this.state.hosts.get(id)?.keys !== false) keys[id] = sealTo(m.enc, newEpochSecret)
-    for (const [id, enc] of Object.entries(extra)) if (!keys[id] && isHex64(enc)) keys[id] = sealTo(enc, newEpochSecret)
     const nested = this.state.parent && !this.state.limited && parentKey ? { parentKey } : {}
     return this.append(identity, { type: 'rotate', epoch: this.state.epoch + 1, keys, ...nested, ...(keepInvites ? { keepInvites } : {}) })
   }
 
   // ---- space actions (each returns the entries appended) ----------------------
-
-  addGroup (identity, group, role) { return [this.append(identity, { type: 'add', group, role })] }
-  setGroupRole (identity, group, role) { return [this.append(identity, { type: 'role', group, role })] }
-  removeGroup (identity, group) { return [this.append(identity, { type: 'remove', group })] }
-
-  // A key for someone who joined one of the space's groups.
-  grantKey (identity, userId, enc, epoch, epochSecret) {
-    return [this.append(identity, { type: 'grant', userId, epoch, sealed: sealTo(enc, epochSecret) })]
-  }
 
   // Limiting a space shuts its parent's people out, who know its key: so
   // it moves to a new key too.
@@ -512,7 +494,7 @@ export class Membership extends Chain {
     return out
   }
 
-  // who: 'nobody', { min: role } or { groups: [...] }; both null clears it.
+  // who: 'nobody' or { min: role }; both null clears it.
   setRule (identity, path, { edit = null, comment = null } = {}) {
     return [this.append(identity, { type: 'rule', path, edit, comment })]
   }
@@ -549,6 +531,6 @@ export class Membership extends Chain {
 
   // With each member's encryption key.
   detailed () {
-    return [...this.state.members].map(([userId, m]) => ({ userId, role: m.role, enc: m.enc, until: m.until || null, after: m.after || 'keep' }))
+    return [...this.state.members].map(([userId, m]) => ({ userId, role: m.role, enc: m.enc, until: m.until || null, after: m.after || 'keep', org: m.org || null }))
   }
 }

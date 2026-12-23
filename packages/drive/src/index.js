@@ -31,7 +31,9 @@ import { Computers } from './parts/computers.js'
 import { TeamDrives } from './parts/drives.js'
 import { Chat, chatApp } from './parts/chat.js'
 import { Notes, notesApp } from './parts/notes.js'
+import { Orgs } from './parts/orgs.js'
 import { serverApp } from './team-drives.js'
+import { orgApp } from './orgs.js'
 
 // How long a guest waits for the owner before treating them as offline.
 const GUEST_GRACE_MS = 60e3
@@ -43,6 +45,7 @@ export { Backups, readBackupFile, restoreBackup, newRecoveryKey, normalizeRecove
 export { MAX_FILE_BYTES, GUARD_BYTES, fileKind, safeFileName, formatBytes, filesApp } from './files.js'
 export { Policy, POLICY_FIELDS, POLICY_GROUPS, POLICY_LEVELS, levelOf, DEFAULT_POLICY, normalizePolicy } from './policy.js'
 export { NetworkSettings, parseNodes } from './network.js'
+export { orgApp, ORG_RULES, ORG_LEVELS } from './orgs.js'
 export { serverApp, readServerDoc, drivePolicy, DEFAULT_DRIVE_POLICY, REQUESTS, DRIVES, STATUS, POLICY } from './team-drives.js'
 
 
@@ -70,7 +73,7 @@ export class Drive extends EventEmitter {
     // Options passed in (tests, or COMMONPLACE_BOOTSTRAP) win over the settings.
     this.swarmOpts = { ...this.network.swarmOptions(), ...swarm }
     this.networkOverridden = Boolean(swarm.dht || swarm.bootstrap)
-    this.appsByType = new Map([...apps, filesApp, folderApp, shareApp, serverApp, chatApp, notesApp].map((a) => [a.type, a]))
+    this.appsByType = new Map([...apps, filesApp, folderApp, shareApp, serverApp, orgApp, chatApp, notesApp].map((a) => [a.type, a]))
     // What I know of people's lists of computers (public, signed; see
     // core/devices.js), kept across runs.
     this._usersFile = path.join(dataDir, 'users.json')
@@ -178,6 +181,7 @@ export class Drive extends EventEmitter {
     this.devicesMap.observe(() => { this._checkUnlinked(); this._changed() })
     this._watchComputers()
     this._watchTeamDrives()
+    this._watchOrgs()
 
     this.engine.on('status', (status) => { this._rememberNames(status); this._changed() })
     this.engine.on('members', () => { this.shared.soon(); this._changed() })
@@ -209,6 +213,7 @@ export class Drive extends EventEmitter {
     this._checkUnlinked()
     this._seenTimer = setInterval(() => { this._seen(); this._emptyOldTrash() }, 3600e3)
     this._emptyOldTrash()
+    for (const e of this._orgEntries()) this._tendSoon(e.docId)
     this._seenTimer.unref?.()
     this.openFolders.start().catch((err) => this.emit('error', err))
     this._changed()
@@ -233,6 +238,7 @@ export class Drive extends EventEmitter {
 
   async stop () {
     this.stopped = true
+    this._stopOrgs()
     this.openFolders.stop()
     this._stopWatchingComputers()
     clearInterval(this._seenTimer)
@@ -266,10 +272,10 @@ export class Drive extends EventEmitter {
 
   // Everything in my Drive, shared folders included (kind 'folder').
   list () {
-    // Server documents show in Settings → Servers, not as files; a file's
-    // own small space is part of the file.
+    // Servers and organizations show in Settings, not as files; a file's own
+    // small space is part of the file.
     return [...this.files.values()]
-      .filter((e) => e.type !== 'server' && e.type !== 'share' && e.type !== 'chat' && e.type !== 'notes')
+      .filter((e) => !['server', 'org', 'share', 'chat', 'notes'].includes(e.type))
       .map((e) => this.describe(e.docId))
       .sort((a, b) => (b.lastActivityAt || 0) - (a.lastActivityAt || 0))
   }
@@ -290,6 +296,7 @@ export class Drive extends EventEmitter {
         name: e.title || 'Shared folder',
         parentId: team ? null : this.shared.placeOf(e.docId),
         shared: true,
+        org: this._orgSummary(e.docId),
         role: access.role || null,
         owner: e.owner || null,
         people: this.engine.membersDetailed(e.docId).length,
@@ -323,7 +330,7 @@ export class Drive extends EventEmitter {
     const people = doc?.ydoc.getMap(PEOPLE)
     // Names: what people wrote in the file, else what they told us when they
     // connected (remembered for when they're offline), else a placeholder.
-    const nameOf = (userId, fallback) => people?.get(userId)?.name || fallback || entry.names?.[userId] || 'Someone'
+    const nameOf = (userId, fallback) => people?.get(userId)?.name || fallback || entry.names?.[userId] || this._orgName(userId) || 'Someone'
     const access = this.engine.access(docId) || {}
     // A file shared on its own: whether I'm waiting, removed, or used up a
     // link is up to its small space.
@@ -338,8 +345,9 @@ export class Drive extends EventEmitter {
     const changeBy = (recent?.at || 0) >= (entry.lastChangedAt || 0) ? (recent?.by || entry.lastChangedBy) : entry.lastChangedBy
     const changeAt = Math.max(remoteAt, entry.lastEditedAt || 0)
     const members = doc?.members.exists
-      ? doc.members.detailed().map(({ userId, role, until, after }) => ({
+      ? doc.members.detailed().map(({ userId, role, until, after, org }) => ({
         userId,
+        org: Boolean(org), // has it by being in the organization
         role,
         until,
         after,
@@ -366,8 +374,11 @@ export class Drive extends EventEmitter {
         waitingForApproval: Boolean(spaceAccess.waitingForApproval),
         inviteProblem: spaceAccess.inviteProblem || null,
         managed: Boolean(access.hasMembership),
-        manage: Boolean(access.manage)
+        manage: Boolean(access.manage),
+        owns: Boolean(access.owns)
       },
+      // The organization it belongs to: { id, name }, or null.
+      org: this._orgSummary(docId),
       members: [...members, ...waiting],
       // Viewers and commenters may copy, print and export; and whether I may.
       takeAllowed: safeCall(() => this.takeAllowed(docId), true),
@@ -452,7 +463,7 @@ export class Drive extends EventEmitter {
     if (!app) throw new Error(`no app installed for type "${type}"`)
     // A file starts in a shared folder's space, or in My Drive's. (Shared
     // folders, and the documents servers keep, are spaces themselves.)
-    const space = type === 'folder' || type === 'server' ? null : folderId && this.shared.isFolder(folderId) ? folderId : this.indexId
+    const space = ['folder', 'server', 'org'].includes(type) ? null : folderId && this.shared.isFolder(folderId) ? folderId : this.indexId
     if (space && !canEdit(this.engine.access(space)?.role)) throw new Error('You can only view this folder, so you can’t add to it.')
     const secret = space ? null : newDocSecret()
     const docId = space ? randomBytes(16).toString('hex') : deriveDocKeys(secret).docId
@@ -552,8 +563,8 @@ export class Drive extends EventEmitter {
       secret: parsed.secret.toString('base64'),
       invite: parsed.token,
       inviteRelays: Array.isArray(parsed.token.h) ? parsed.token.h.filter((k) => isHex64(k)).slice(0, 4) : [],
-      type: null,
-      title: 'Waiting for a peer…',
+      type: parsed.token.o ? 'org' : null,
+      title: parsed.token.o ? 'Organization' : 'Waiting for a peer…',
       owner: { userId: parsed.token.by, name: typeof parsed.token.n === 'string' ? parsed.token.n.slice(0, 40) : null },
       folderId: this.folders.has(folderId) ? folderId : null,
       guest: guestOf(parsed.token),
@@ -580,6 +591,11 @@ export class Drive extends EventEmitter {
     if (this.shared.isFolder(entry.space)) throw new Error('This file is shared with everyone in its folder. To invite someone, invite them to the folder.')
     if (!doc.members.mayManage(this.identity.userId)) throw new Error('Only the owner and people who can share can invite people to this file.')
     if (access === 'online') return this.guests.createInvite(docId, role, { after, expiresIn, password })
+    // An organization can limit links to its folders.
+    const org = this.orgOf(docId)
+    const rules = org && entry.type !== 'org' ? this.orgRules(org) : null
+    if (rules?.linkDays) expiresIn = Math.min(expiresIn || Infinity, rules.linkDays * 864e5)
+    if (rules?.outsideDays) { access = 'until'; until = Math.min(until || Infinity, Date.now() + rules.outsideDays * 864e5); after = 'hide' }
     // A file in My Drive is shared from a small space of its own.
     const spaceId = entry.space ? this.shared.shareAlone(docId) : docId
     const space = this.files.get(spaceId)
@@ -587,7 +603,7 @@ export class Drive extends EventEmitter {
     const expiresAt = expiresIn ? Date.now() + expiresIn : null
     const relays = [...doc.ydoc.getMap(RELAYS_MAP).keys()]
     const ends = access === 'until' ? { until, after } : {}
-    const token = this.engine.createInvite(spaceId, role, { expiresAt, once, ask, relays, ...ends, ...(spaceId !== docId ? { file: docId } : {}) })
+    const token = this.engine.createInvite(spaceId, role, { expiresAt, once, ask, relays, ...ends, ...(spaceId !== docId ? { file: docId } : {}), org: entry.type === 'org' })
     const link = encodeInvite(Buffer.from(space.secret, 'base64'), token, { password })
     this._rememberLink(spaceId, token, { link, note, locked: Boolean(password) })
     return link
@@ -979,7 +995,7 @@ export class Drive extends EventEmitter {
 // Said when someone who may only look tries to keep the contents.
 export const NO_TAKING = 'Its owner has turned off copying, printing and exporting for people who can only view or comment.'
 
-mixParts(Drive, [Access, Chat, Computers, Conflicts, Notes, Folders, Limits, Relays, TeamDrives, VersionHistory])
+mixParts(Drive, [Access, Chat, Computers, Conflicts, Notes, Folders, Limits, Orgs, Relays, TeamDrives, VersionHistory])
 
 // A stable id for this computer, kept outside the identity so linking or
 // moving a Drive never copies it.

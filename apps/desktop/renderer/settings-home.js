@@ -20,6 +20,7 @@ export async function renderOverview () {
     ['recovery', 'If you lose this computer', backup.on ? (backup.error ? 'Your backup has a problem' : 'You can come back with your backup and recovery key') : more ? 'You still have your other computer' : 'You’d lose who you are, and what’s only here', backup.error || (!backup.on && !more)],
     ['computers', 'Your computers', more ? `${devices.length}, in sync` : 'Only this one'],
     ['security', 'Who has your files', people ? plural(people, 'other person', 'other people') : 'Only you'],
+    ...state.orgs.map((o) => ['organization', o.name, o.waiting ? 'Waiting for an admin to let you in' : o.requests.length ? `${plural(o.requests.length, 'person', 'people')} asking to join` : `${plural(o.people.length, 'person', 'people')}${o.admin ? `, and you’re ${o.people.filter((p) => p.admin).length > 1 ? 'an' : 'the only'} admin` : ''}`, o.requests.length > 0]),
     ['security', 'Opening commonplace', lock.on ? 'Asks for your passphrase' : 'Anyone signed in to this computer can'],
     ['limits', 'What others can send you', policy.level ? policy.levels[policy.level].name : 'Limits of your own'],
     ['relays', 'When everyone’s offline', relays.length || local.on ? 'Your relay keeps files moving' : 'Files wait until someone who has them is back'],
