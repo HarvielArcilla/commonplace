@@ -10,9 +10,15 @@
 // checking, appending, and merging copies.
 //
 // Copies merge by extension. If two entries were signed at the same seq (two
-// computers at once), every peer keeps the branch whose first differing
-// entry hashes lower; the entries a copy loses are left in `dropped` so
-// their signer can make them again. An entry signed by a computer since
+// computers at once), every peer keeps the same branch: the one signed, past
+// where they part, by whoever has the best standing (for a membership log,
+// has been an admin longest). So someone taken out can't undo it by signing
+// another entry from before, wherever they start: the branch that took them
+// out has better standing in it. The same signer on both (two of someone's
+// computers): the first differing entry that hashes lower. Every pair of
+// copies agrees this way whatever order they meet in. The entries a copy
+// loses are left in `dropped` so their signer can make them again, unless
+// something newer replaced them (engine/access.js). An entry signed by a computer since
 // removed (devices.js) stands only if a good entry follows it.
 
 import crypto from 'node:crypto'
@@ -23,13 +29,15 @@ const unsigned = (entry) => { const { sig, ...rest } = entry; return rest }
 export const hashOf = (entry) => crypto.createHash('sha256').update(canonical(entry)).digest('hex')
 
 export class Chain {
-  // kind: { prefix, empty(docId), maySign(state, entry, i), apply(state, entry, i) }
+  // kind: { prefix, empty(docId), maySign(state, entry, i), apply(state, entry, i),
+  //   standing(state, userId): a number, lower for better }
   constructor (kind, docId, entries = []) {
     this.kind = kind
     this.docId = docId
     this.entries = []
     this.state = { ...kind.empty(docId), head: { seq: -1, hash: null } }
     this.dropped = []
+    this.instead = [] // what took the place of `dropped`
     if (entries.length) this.merge(entries)
   }
 
@@ -98,6 +106,7 @@ export class Chain {
   // Adopts another copy if it is valid and newer. True if anything changed.
   merge (entries) {
     this.dropped = []
+    this.instead = []
     if (!Array.isArray(entries) || !entries.length) return false
     let next
     try { next = Chain.replay(this.kind, this.docId, entries) } catch { return false }
@@ -106,12 +115,21 @@ export class Chain {
     while (i < mine.length && i < entries.length && hashOf(mine[i]) === hashOf(entries[i])) i++
     if (i === entries.length) return false // nothing new
     if (i < mine.length) {
-      if (hashOf(entries[i]) > hashOf(mine[i])) return false // a fork, and mine wins
+      if (!this._losesTo(mine, entries, i)) return false // a fork, and mine wins
       this.dropped = mine.slice(i)
+      this.instead = entries.slice(i)
     }
     this.entries = entries.map((e) => ({ ...e }))
     this.state = next
     return true
+  }
+
+  // Whether, of two branches parting at i, the other is the one to keep.
+  _losesTo (mine, theirs, i) {
+    const base = Chain.replay(this.kind, this.docId, mine.slice(0, i))
+    const best = (branch) => Math.min(...branch.slice(i).map((e) => this.kind.standing(base, e.by)))
+    const [a, b] = [best(mine), best(theirs)]
+    return a === b ? hashOf(theirs[i]) < hashOf(mine[i]) : b < a
   }
 
   // After learning that a computer was removed: drop what it signed at the

@@ -116,6 +116,7 @@ function emptyState (docId) {
     owners: new Set(), // everyone who has ever been owner (their invites stay valid)
     members: new Map(), // userId -> { role, enc, until, after, org }
     removed: new Map(), // userId -> { after, at }
+    admins: new Map(), // userId -> the entry that made them an owner or co-owner
     epoch: 0,
     grants: new Map(), // userId -> Map(epoch -> sealed key)
     invitesValidFrom: 0,
@@ -150,6 +151,20 @@ function grant (s, userId, epoch, sealed) {
 }
 
 function apply (s, e, i) {
+  change(s, e, i)
+  // Since when each of them has had the owner's powers without a break.
+  for (const u of [e.userId, e.owner]) {
+    if (u === undefined) continue
+    if (!isOwnerRole(s.members.get(u)?.role)) s.admins.delete(u)
+    else if (!s.admins.has(u)) s.admins.set(u, i)
+  }
+}
+
+// How good a signer's standing is, for two branches of a log (chain.js):
+// owners and co-owners by how long they've been one, then managers.
+const standing = (s, userId) => s.admins.get(userId) ?? (canManage(s.members.get(userId)?.role) ? 1e9 : 2e9)
+
+function change (s, e, i) {
   switch (e.type) {
     case 'create':
       if (i !== 0) throw new Error('create must come first')
@@ -210,6 +225,7 @@ function apply (s, e, i) {
     case 'owner':
       if (!s.members.has(e.userId) || e.userId === s.owner) throw new Error('new owner must be a member')
       s.members.get(s.owner).role = 'editor'
+      s.admins.delete(s.owner)
       s.owner = e.userId
       s.owners.add(e.userId)
       Object.assign(s.members.get(e.userId), { role: 'owner', until: null })
@@ -269,7 +285,8 @@ const MEMBERS = {
   prefix: 'commonplace/members/v1',
   empty: emptyState,
   maySign: (s, e, i) => (i === 0 ? e.type === 'create' && e.by === e.owner : maySign(s, e)),
-  apply
+  apply,
+  standing
 }
 
 export class Membership extends Chain {

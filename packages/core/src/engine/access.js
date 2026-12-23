@@ -10,6 +10,10 @@ import { seal } from '../crypto.js'
 // The end of access an invite link gives (u) and what happens then (a).
 const accessFromInvite = (invite) => (invite?.u ? { until: invite.u, after: invite.a === 'hide' ? 'hide' : 'keep' } : {})
 
+// What an entry changes, for telling which of two is about the same thing.
+const about = (e) => (['add', 'role'].includes(e.type) ? `role ${e.userId}` : e.type === 'access' ? `access ${e.userId}` : ['owner', 'take', 'share'].includes(e.type) ? e.type : null)
+const CLOCK_SLACK = 5 * 60e3 // how far ahead a clock may be
+
 export class Access {
   membership (docId) {
     return this.docs.get(docId)?.members || null
@@ -179,13 +183,21 @@ export class Access {
     return true
   }
 
-  // Two of my computers changed who has access at the same moment and the
-  // other one's change won: make mine again on top of it, if it still applies.
+  // Two computers changed who has access without having seen each other's
+  // change, and the other one's was kept: make mine again on top of it, if
+  // it still applies. Of two changes to the same thing the newer stands, by
+  // the times they carry. A time still to come counts for nothing, and a
+  // removal is made again whatever the times.
   _redoDropped (doc, dropped = []) {
+    const instead = doc.members.instead
+    const soon = Date.now() + CLOCK_SLACK
+    const newer = (e) => instead.find((x) => about(x) === about(e) && x.at > e.at && x.at <= soon)
     const mineNow = () => doc.members.mayManage(this.identity.userId)
     for (const e of dropped) {
       if (e.by !== this.identity.userId || !mineNow()) continue
       const m = doc.members
+      const over = e.type !== 'remove' && about(e) && newer(e)
+      if (over) { this.emit('overruled', doc.docId, { mine: e, theirs: over }); continue }
       try {
         // (Not someone the other branch took out meanwhile: that removal
         // stands, or a link I'd let them in with would undo it.)
@@ -197,6 +209,7 @@ export class Access {
         else if (e.type === 'owner' && m.member(e.userId)) m.transfer(this.identity, e.userId)
         else if (e.type === 'revoke-invites') m.revokeInvites(this.identity)
         else if (e.type === 'stop-invite') { const k = crypto.randomBytes(32); m.stopInvite(this.identity, e.id, k, this._rotateOpts(doc, k)) } else if (e.type === 'take') m.setTake(this.identity, e.allow)
+        else if (e.type === 'share') m.setOpen(this.identity, e.open)
         else continue
       } catch { continue }
       this._membersChanged(doc)
