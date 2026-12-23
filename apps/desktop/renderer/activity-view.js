@@ -8,6 +8,7 @@ const WHAT = {
   mention: (i) => [el('strong', {}, i.byName), ' mentioned you in ', el('em', {}, i.title)],
   reply: (i) => [el('strong', {}, i.byName), ' replied in ', el('em', {}, i.title)],
   comment: (i) => [el('strong', {}, i.byName), ' commented on ', el('em', {}, i.title)],
+  overruled: (i) => [el('strong', {}, i.byName), ` changed ${i.about} after you did, without having seen yours. Theirs counts; change it again if it should be yours.`],
   shared: (i) => i.count
     ? [el('strong', {}, i.byName || 'Someone'), ` added ${i.count.toLocaleString()} files to `, el('em', {}, i.title)]
     : [el('strong', {}, i.byName || 'Someone'), ' shared ', el('em', {}, i.title), i.folderName ? ` in “${i.folderName}”` : '']

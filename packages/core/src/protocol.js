@@ -41,7 +41,10 @@ export const MSG = {
   // Files in a space (engine/drives.js):
   SUM: 12, // sealed(256 hashes) - the state of every file in the space, by bucket
   LIST: 13, // sealed((docId | hash)*) - the state of each file in some buckets
-  STATE: 14 // sealed(u8 ask | stateVector) - what I have of one file (ask: tell me yours)
+  STATE: 14, // sealed(u8 ask | stateVector) - what I have of one file (ask: tell me yours)
+  // Changes readers can pass on (engine/signed.js):
+  SIGNED: 15, // sealed((u32 length | record)*) - changes signed by whoever made or vouches for them
+  WHOLE: 16 // sealed(empty) - please send me one record of everything
 }
 
 const HEADER = 4 + 1 + 16 + 4

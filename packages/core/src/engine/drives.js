@@ -128,14 +128,16 @@ export class Drives {
   }
 
   // A hash of everything in a file: what was written and what was deleted.
+  // (Another one while there's something in it I couldn't pass on, so that
+  // an editor sends me it signed; signed.js.)
   digest (doc) {
     if (doc._digest) return doc._digest
     const card = doc._ydoc ? null : this.card(doc)
-    if (card?.digest) return (doc._digest = Buffer.from(card.digest, 'base64'))
-    return (doc._digest = hash(Y.encodeSnapshot(Y.snapshot(doc.ydoc))))
+    if (card?.digest && card.editor === canEdit(doc.myAccess?.role)) return (doc._digest = Buffer.from(card.digest, 'base64'))
+    return (doc._digest = hash(Y.encodeSnapshot(Y.snapshot(doc.ydoc)), ...(this._unproven(doc) ? ['unproven'] : [])))
   }
 
-  // What's known of a closed file ({ digest, stamp, ...what the Drive put
+  // What's known of a closed file ({ digest, editor: whether I could edit it then, stamp, ...what the Drive put
   // there }), or null if its contents on disk have changed since.
   card (doc) {
     if (doc._card === undefined) {
@@ -147,7 +149,7 @@ export class Drives {
 
   writeCard (doc) {
     if (doc._card && !doc._changed) return
-    doc._card = { ...this.describeCard?.(doc.docId), digest: this.digest(doc).toString('base64'), stamp: this.store.stampOf(doc.docId) }
+    doc._card = { ...this.describeCard?.(doc.docId), digest: this.digest(doc).toString('base64'), editor: canEdit(doc.myAccess?.role), stamp: this.store.stampOf(doc.docId) }
     doc._changed = false
     this.store.writeJSON(doc.docId, 'card', doc._card)
   }
@@ -280,7 +282,7 @@ export class Drives {
     if (!link) return
     // (They stopped syncing it for a while; by now they may be back.)
     if (link.contentEpoch == null && !(link.away && this._mayExchange(doc, link))) { link.missed = true; return }
-    this._sendIn(doc, conn, MSG.STATE, Buffer.concat([Buffer.from([ask ? 1 : 0]), Y.encodeStateVector(doc.ydoc)]))
+    this._sendIn(doc, conn, MSG.STATE, Buffer.concat([Buffer.from([ask ? 1 : 0]), this._stateVector(doc)]))
   }
 
   _onState (doc, conn, plain) {

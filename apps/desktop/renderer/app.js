@@ -14,6 +14,7 @@ import { moveOutDialog, moveInDialog, relayStatus } from './share.js'
 import { renderRecovery, restoreDialog } from './recovery-view.js'
 import { openActivity, showActivityCount } from './activity-view.js'
 import { showThread } from './comments-view.js'
+import { openOrg } from './orgs-view.js'
 import { showShortcuts } from './shortcuts.js'
 import { renderComputers, watchRemoval } from './computers-view.js'
 import { setTheme } from './theme.js'
@@ -72,6 +73,7 @@ window.addEventListener('commonplace:open', (e) => { if (e.detail?.docId) open(e
 
 // From the activity list or a notification: the file, and the thread in it.
 async function openThread (docId, threadId) {
+  if (state.orgs?.some((o) => o.id === docId)) { openOrg(docId); return }
   const file = state.files.find((f) => f.docId === docId)
   if (!file) return
   if (file.kind === 'folder') { showDrive(); goFolder(docId); return }

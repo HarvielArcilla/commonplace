@@ -171,3 +171,44 @@ test('files kept on disk go when an organization takes its folder back, but not 
   assert.ok(!fs.existsSync(again) && !maya.diskPath(gone))
   await assert.rejects(maya.openFolder(id, path.join(tmp(), 'No')), /Sealed/)
 })
+
+test('two admins decide apart: the newer counts, and it reaches the other through a member', async (t) => {
+  const { drives, make } = await network(t, ['Maya', 'Sam', 'Lee'])
+  const { Maya: maya, Sam: sam, Lee: lee } = drives
+  const id = await maya.createOrg('Acme')
+  await sam.join(maya.orgInvite(id, { ask: false }))
+  await lee.join(maya.orgInvite(id, { ask: false }))
+  await until(() => org(maya).people.length === 3, 40000, 'everyone to be in')
+  maya.setOrgAdmin(id, uid(sam), true)
+  const group = maya.setOrgGroup(id, 'Design')
+  await until(() => org(sam).admin && org(sam).groups.length === 1 && org(lee).groups.length === 1, 40000, 'Sam to be an admin')
+
+  // Each on their own: Sam first, Maya a moment later.
+  await lee.stop()
+  await maya.stop()
+  sam.setOrgRules(id, { linkDays: 7 })
+  sam.setInGroup(id, group, uid(lee), true)
+  await sam.stop()
+  const maya2 = await make('Maya')
+  assert.equal(org(maya2).rules.linkDays, 30)
+  maya2.setOrgRules(id, { linkDays: 90 })
+
+  // Lee meets only Maya, and then only Sam.
+  const lee2 = await make('Lee')
+  await until(() => org(lee2).rules.linkDays === 90, 40000, 'Lee to hear from Maya')
+  await sleep(500)
+  await maya2.stop()
+  const sam2 = await make('Sam')
+  await until(() => org(sam2).rules.linkDays === 90, 40000, 'Sam to hear it from Lee')
+  await until(() => sam2.activity.list().some((i) => i.kind === 'overruled'), 20000, 'Sam to be told')
+  const [told] = sam2.activity.list().filter((i) => i.kind === 'overruled')
+  assert.deepEqual([told.byName, told.about, told.docId], ['Maya', 'how long links work', id])
+  await until(() => org(lee2).groups[0].people.includes(uid(lee)), 40000, 'what only Sam decided to stand')
+  // Told once, and it’s his to decide again.
+  sam2.setOrgRules(id, { linkDays: 14 })
+  const maya3 = await make('Maya')
+  await until(() => org(maya3).rules.linkDays === 14, 40000, 'Maya to have Sam’s')
+  await sleep(1500)
+  assert.equal(maya3.activity.list().filter((i) => i.kind === 'overruled').length, 0, 'he knew of hers')
+  assert.equal(sam2.activity.list().filter((i) => i.kind === 'overruled').length, 1)
+})

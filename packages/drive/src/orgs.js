@@ -13,16 +13,21 @@
 //     depends on having read the organization first, and nothing here is a
 //     second way of deciding who may do what.
 //
-// The maps, all keyed flat so two admins' changes merge:
-//   groups  id -> { name }
-//   in      "<group>/<userId>" -> 1
-//   folders docId -> { at, by }
+// What admins decide, each thing on its own, the newest decision counting
+// (choices.js):
+//   groups  id -> its name
+//   in      "<group>/<userId>" -> true
+//   folders docId -> true
 //   access  "<folder>/all", "<folder>/g:<group>", "<folder>/p:<userId>" -> role
+//   rules   see ORG_RULES
+// And what their computers note, as plain maps:
 //   sent    "<folder>/<userId>" -> the folder's invite, sealed to that person
 //   names   userId -> name (what admins' computers know them by)
-//   rules   see ORG_RULES
 
 import { isDocId, isHex64, GIVEN_ROLES, higher } from '@commonplace/core'
+import { choices, nextAt } from './choices.js'
+
+export const DECIDED = ['groups', 'in', 'folders', 'access', 'rules']
 
 export const orgApp = {
   type: 'org',
@@ -52,12 +57,12 @@ export const ORG_ROLES = ['manager', 'editor', 'commenter', 'viewer']
 //   asFiles     whether people's computers may keep the folders as real files
 //   passphrase  people are asked to lock commonplace before opening its files
 export const ORG_RULES = {
-  outside: { default: 'managers', options: ['managers', 'admins'] },
-  linkDays: { default: 30, max: 365 },
-  outsideDays: { default: 0, max: 3650 },
-  copying: { default: true },
-  asFiles: { default: true },
-  passphrase: { default: false }
+  outside: { about: 'who may bring in people from outside', default: 'managers', options: ['managers', 'admins'] },
+  linkDays: { about: 'how long links work', default: 30, max: 365 },
+  outsideDays: { about: 'when access from a link ends', default: 0, max: 3650 },
+  copying: { about: 'copying, printing and exporting', default: true },
+  asFiles: { about: 'keeping folders as real files', default: true },
+  passphrase: { about: 'asking for a passphrase', default: false }
 }
 export const ORG_LEVELS = {
   open: { name: 'Open', says: 'People who can share a folder can bring in anyone. For small groups who know each other.', values: { outside: 'managers', linkDays: 0, outsideDays: 0, copying: true, asFiles: true, passphrase: false } },
@@ -79,22 +84,34 @@ export const isGroupId = (v) => /^[0-9a-f]{8}$/.test(String(v))
 // "all", "g:<group>" or "p:<userId>".
 export const isSubject = (s) => s === 'all' || (String(s).startsWith('g:') && isGroupId(s.slice(2))) || (String(s).startsWith('p:') && isHex64(s.slice(2)))
 
-// What an organization's document says, checked.
+// What an organization's document says, checked. (It's asked for each file
+// shown, so it's read again only when the document has changed, or when a
+// time in it has come. Look, don't change.)
+const read = new WeakMap() // ydoc -> { org, until }
 export function readOrg (ydoc) {
+  const known = read.get(ydoc)
+  if (known && Date.now() < known.until) return known.org
+  if (!known) ydoc.on('update', () => { read.get(ydoc).until = 0 })
+  const org = parse(ydoc)
+  read.set(ydoc, { org, until: Math.min(...DECIDED.map((name) => nextAt(ydoc.getMap(name)))) })
+  return org
+}
+
+function parse (ydoc) {
+  const [named, within, listed, given, set] = DECIDED.map((name) => choices(ydoc.getMap(name)))
   const groups = new Map()
-  for (const [id, g] of ydoc.getMap('groups')) if (isGroupId(id)) groups.set(id, { id, name: cleanOrgName(g?.name) || 'Group', people: new Set() })
-  for (const key of ydoc.getMap('in').keys()) {
+  for (const [id, { v }] of named) if (isGroupId(id)) groups.set(id, { id, name: cleanOrgName(v) || 'Group', people: new Set() })
+  for (const key of within.keys()) {
     const [g, userId] = key.split('/')
     if (isHex64(userId)) groups.get(g)?.people.add(userId)
   }
   const folders = new Map()
-  for (const id of ydoc.getMap('folders').keys()) if (isDocId(id)) folders.set(id, { id, access: new Map() })
-  for (const [key, role] of ydoc.getMap('access')) {
+  for (const id of listed.keys()) if (isDocId(id)) folders.set(id, { id, access: new Map() })
+  for (const [key, { v: role }] of given) {
     const [id, subject] = key.split('/')
-    if (ORG_ROLES.includes(role) && isSubject(subject)) folders.get(id)?.access.set(subject, role)
+    if (ORG_ROLES.includes(role) && isSubject(subject) && (!subject.startsWith('g:') || groups.has(subject.slice(2)))) folders.get(id)?.access.set(subject, role)
   }
-  const set = ydoc.getMap('rules')
-  const rules = Object.fromEntries(Object.keys(ORG_RULES).map((k) => [k, cleanRule(k, set.get(k))]))
+  const rules = Object.fromEntries(Object.keys(ORG_RULES).map((k) => [k, cleanRule(k, set.get(k)?.v)]))
   return { groups, folders, rules }
 }
 

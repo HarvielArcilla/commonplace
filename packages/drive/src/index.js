@@ -179,6 +179,7 @@ export class Drive extends EventEmitter {
     // Guests (people who can open a file only while I'm online), and what
     // happens here when my own access to something ends.
     this.guests = new Guests(this)
+    this.engine.on('overruled', (docId, clash) => this._tellOverruled(docId, clash))
     this.engine.on('access-ended', (docId, { after }) => this._accessEnded(docId, after))
     this.engine.on('members', (docId) => this._checkMyAccess(docId))
     this.engine.on('status', (status) => this._watchGuestHost(status))

@@ -1,7 +1,8 @@
 // What happened that's for me: someone @-mentioned me, replied in a thread
-// I'm part of, commented on a file I own, or a shared folder brought me a
-// file. Kept on this computer only (activity.json), newest first, at most
-// MAX_ITEMS. Old comments that arrive when a file first syncs aren't news.
+// I'm part of, commented on a file I own, a shared folder brought me a file,
+// or a change of mine lost to a newer one made at the same time. Kept on
+// this computer only (activity.json), newest first, at most MAX_ITEMS. Old
+// comments that arrive when a file first syncs aren't news.
 
 import path from 'node:path'
 import { EventEmitter } from 'node:events'
@@ -105,6 +106,12 @@ export class Activity extends EventEmitter {
     if (!this.arrived.has(key)) this.arrived.set(key, { folderId, by, docIds: [] })
     this.arrived.get(key).docIds.push(docId)
     this.arrivedTimer ??= setTimeout(() => this._tellArrived(), TOGETHER_MS)
+  }
+
+  // Two of us changed the same thing without knowing of each other's change,
+  // and the newer one, not mine, is what counts.
+  overruled (docId, { by, byName, at, about }) {
+    this._add([{ id: `${docId}:overruled:${about}:${at}`, kind: 'overruled', docId, by, byName, about, at: Math.min(at, Date.now()), read: false }])
   }
 
   _tellArrived () {

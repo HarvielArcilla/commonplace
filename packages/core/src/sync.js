@@ -28,13 +28,14 @@ import { mayApply, usesOutbox } from './gate.js'
 import { isChatDoc } from './chat.js'
 import { directory, signatureDevice } from './devices.js'
 import { ChunkExchange, BlobStore } from './chunks.js'
-import { stateVectorMap, hasOpsBeyond, sameState, docFrom } from './conflicts.js'
+import { stateVectorMap, hasOpsBeyond, sameState } from './conflicts.js'
 import { mixParts } from './parts.js'
 import { Access } from './engine/access.js'
 import { Computers } from './engine/computers.js'
 import { Outbox } from './engine/outbox.js'
 import { SpaceFiles, FileAuthority } from './engine/spaces.js'
 import { Drives, FileKeys } from './engine/drives.js'
+import { Signed } from './engine/signed.js'
 import { Spaces } from './spaces.js'
 import { META } from './container.js'
 import { isHex64 } from './ids.js'
@@ -257,8 +258,9 @@ export class SyncEngine extends EventEmitter {
       if (!fromPeer) doc.state.unsent = true
       if (!was) this.store.writeState(docId, doc.state)
     }
-    // Relay what peers sent us; send my own edits only if I may edit.
-    if (fromPeer || canEdit(doc.myAccess?.role)) this._broadcast(doc, MSG.UPDATE, update, origin)
+    // My edits, and what others sent me: as they are to those who can edit,
+    // signed to the rest. (A reader passes on what's signed; signed.js.)
+    if (canEdit(doc.myAccess?.role)) { this._broadcast(doc, MSG.UPDATE, update, origin, (link) => canEdit(link.role)); this._signSoon(doc, update) }
     this.emit('update', docId, update, origin)
     this._scheduleStatus(doc)
   }
@@ -503,17 +505,18 @@ export class SyncEngine extends EventEmitter {
       invite: doc.invite,
       head: doc.members.head,
       device: this.device,
-      app: this.appVersion || undefined
+      app: this.appVersion || undefined,
+      digest: this.digest(doc).toString('base64')
     }
-    conn.send(MSG.HELLO, doc.docId, epoch, seal(doc.keyFor(epoch), encodeHello(info, Y.encodeStateVector(doc.ydoc))))
+    conn.send(MSG.HELLO, doc.docId, epoch, seal(doc.keyFor(epoch), encodeHello(info, this._stateVector(doc))))
   }
 
-  _broadcast (doc, type, payload, except) {
+  _broadcast (doc, type, payload, except, to = () => true) {
     const epoch = doc.contentEpoch
     if (epoch == null) return
     const sealed = seal(doc.keyFor(epoch), payload)
     for (const [conn, link] of doc.links) {
-      if (conn !== except && link.contentEpoch === epoch) conn.send(type, doc.docId, epoch, sealed)
+      if (conn !== except && link.contentEpoch === epoch && to(link)) conn.send(type, doc.docId, epoch, sealed)
     }
   }
 
@@ -550,6 +553,8 @@ export class SyncEngine extends EventEmitter {
     if (!link || link.contentEpoch !== epoch) return
     if (type === MSG.SUM) return this._onSum(doc, conn, plain)
     if (type === MSG.LIST) return this._onList(doc, conn, plain)
+    if (type === MSG.SIGNED) return this._onSigned(doc, conn, link, plain)
+    if (type === MSG.WHOLE) return this._onWhole(doc, conn)
     if (type === MSG.SIGNAL) {
       if (!link.role || !link.user || !doc.myAccess?.role || plain.length > MAX_SIGNAL) return
       let msg
@@ -569,17 +574,7 @@ export class SyncEngine extends EventEmitter {
         link.mergeCheck = null
         try { Y.applyUpdate(doc.ydoc, plain, conn) } catch { return }
         if (!check && link.lastSV && sameState(link.lastSV, Y.decodeStateVector(Y.encodeStateVector(doc.ydoc)))) this._saveBase(doc)
-        if (check) {
-          // Both of us changed the file while apart: let the app look for
-          // edits to the same paragraph.
-          this.emit('diverged', {
-            docId: doc.docId,
-            peer: link.user,
-            base: check.base,
-            mine: check.mine,
-            theirs: Y.encodeStateAsUpdate(docFrom(check.base, plain))
-          })
-        }
+        if (check) this._diverged(doc, check, link.user, [plain])
         this._scheduleAck(conn, doc)
         break
       }
@@ -632,6 +627,7 @@ export class SyncEngine extends EventEmitter {
     link.epochs.add(epoch)
     this._linksChanged(doc)
     link.lastSV = stateVectorMap(hello.stateVector)
+    link.digest = typeof info.digest === 'string' ? Buffer.from(info.digest, 'base64') : null
     // A version we can't talk to: answer, so each side can say who should
     // update, and share nothing else.
     if (link.incompatible) {
@@ -688,9 +684,12 @@ export class SyncEngine extends EventEmitter {
   _sendMissing (doc, conn, link) {
     const contentEpoch = doc.contentEpoch
     this._prepareMergeCheck(doc, link, link.sv)
-    // (If I'm a viewer they'll ignore it; they get edits from editors.)
-    const diff = Y.encodeStateAsUpdate(doc.ydoc, link.sv)
-    if (diff.length > EMPTY_UPDATE_BYTES) conn.send(MSG.UPDATE, doc.docId, contentEpoch, seal(doc.keyFor(contentEpoch), diff))
+    if (!link.digest?.equals(this.digest(doc))) {
+      if (canEdit(doc.myAccess?.role)) {
+        const diff = Y.encodeStateAsUpdate(doc.ydoc, link.sv)
+        if (diff.length > EMPTY_UPDATE_BYTES) canEdit(link.role) ? conn.send(MSG.UPDATE, doc.docId, contentEpoch, seal(doc.keyFor(contentEpoch), diff)) : this._sendRecords(doc, [conn], [this._record(doc, diff)])
+      } else this._passOn(doc, conn, link)
+    }
     if (canEdit(link.role)) this._markAcked(doc, link.sv, link.user, link)
     // As a respondent or commenter, hand my answers or comments to everyone
     // who can edit: they keep them and pass them on. (Already there: nothing
@@ -799,8 +798,8 @@ export class SyncEngine extends EventEmitter {
 }
 
 // Membership, my computers, answers and comments in an outbox, files in
-// spaces, and comparing whole drives live in engine/, as parts of the same class.
-mixParts(SyncEngine, [Access, Computers, Outbox, SpaceFiles, Drives])
+// spaces, comparing whole drives, and changes readers pass on live in engine/, as parts of the same class.
+mixParts(SyncEngine, [Access, Computers, Outbox, SpaceFiles, Drives, Signed])
 
 function sanitizeUser (u) {
   return {

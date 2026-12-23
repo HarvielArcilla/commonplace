@@ -10,6 +10,16 @@ const CHECKED = 'checked' // in my index: userId -> { name, at }
 const KEEP_LINKS_MS = 30 * 864e5 // how long one that stopped working is listed
 
 export class Access {
+  // Another admin changed the same thing as I did, without knowing, and a
+  // little later: theirs counts (engine/access.js), and I'm told once.
+  _tellOverruled (docId, { mine, theirs }) {
+    const place = `“${this.files.get(docId)?.title || 'Untitled'}”`
+    const about = mine.userId && mine.type !== 'owner'
+      ? `what ${this._nameIn(docId, mine.userId)} may do in ${place}`
+      : { owner: `who owns ${place}`, take: `copying from ${place}`, share: `who can share ${place}` }[mine.type] || `who has ${place}`
+    this.activity.overruled(docId, { by: theirs.by, byName: this._nameIn(docId, theirs.by), at: theirs.at, about })
+  }
+
   // A file shared on its own keeps its people in a small space of its own
   // (see shared-folders.js): these act there.
   setMemberRole (docId, userId, role) {

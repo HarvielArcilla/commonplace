@@ -9,7 +9,8 @@
 
 import crypto from 'node:crypto'
 import { encodeInvite, sealTo, isOwnerRole, RANK, isDocId, isHex64, PEOPLE } from '@commonplace/core'
-import { readOrg, whoGets, cleanRule, cleanOrgName, isGroupId, isSubject, orgLevelOf, ORG_ROLES, ORG_RULES } from '../orgs.js'
+import { choose, outdated, forget } from '../choices.js'
+import { readOrg, whoGets, DECIDED, cleanRule, cleanOrgName, isGroupId, isSubject, orgLevelOf, ORG_ROLES, ORG_RULES } from '../orgs.js'
 import { RELAYS_MAP } from './relays.js'
 
 const TEND_MS = 400
@@ -44,7 +45,7 @@ export class Orgs {
     const seen = new Set()
     for (let id = docId; id && !seen.has(id); id = this.shared.spaceOf(id)) {
       seen.add(id)
-      const org = orgs.find((o) => this.engine.getDoc(o.docId)?.ydoc.getMap('folders').has(id))
+      const org = orgs.find((o) => this.engine.getDoc(o.docId) && readOrg(this.engine.getDoc(o.docId).ydoc).folders.has(id))
       if (org) return org.docId
     }
     return null
@@ -107,10 +108,11 @@ export class Orgs {
 
   async createOrg (name) { return this.create('org', cleanOrgName(name) || 'Organization') }
 
+  // fn(set, doc): set(map, key, value) decides something; null takes it back.
   _run (orgId, fn) {
     const doc = this._org(orgId)
     if (!doc.members.owns(this.identity.userId)) throw new Error('Only the organization’s admins can change that.')
-    doc.ydoc.transact(() => fn(doc.ydoc, doc), 'local')
+    doc.ydoc.transact(() => fn((map, key, value) => choose(doc.ydoc.getMap(map), key, value, this.identity.userId), doc), 'local')
     this._tend(orgId)
     this._changed()
   }
@@ -118,7 +120,7 @@ export class Orgs {
   // A link to join it. Nobody comes in as an admin with a link.
   orgInvite (orgId, { ask = true, expiresIn = 7 * DAY, note = '' } = {}) { return this.invite(orgId, 'viewer', { ask, expiresIn, note }) }
 
-  renameOrg (orgId, name) { this._run(orgId, (y, doc) => doc.meta.set('title', cleanOrgName(name) || 'Organization')) }
+  renameOrg (orgId, name) { this._run(orgId, (set, doc) => doc.meta.set('title', cleanOrgName(name) || 'Organization')) }
 
   // One more admin, or one fewer. It always keeps its owner, who is one.
   setOrgAdmin (orgId, userId, admin) {
@@ -143,24 +145,19 @@ export class Orgs {
   setOrgGroup (orgId, name, id = crypto.randomBytes(4).toString('hex')) {
     if (!isGroupId(id)) throw new Error('No such group.')
     if (!cleanOrgName(name)) throw new Error('Give the group a name.')
-    this._run(orgId, (y) => y.getMap('groups').set(id, { name: cleanOrgName(name) }))
+    this._run(orgId, (set) => set('groups', id, cleanOrgName(name)))
     return id
   }
 
   removeOrgGroup (orgId, id) {
-    this._run(orgId, (y) => {
-      y.getMap('groups').delete(id)
-      for (const key of [...y.getMap('in').keys()]) if (key.startsWith(`${id}/`)) y.getMap('in').delete(key)
-      for (const key of [...y.getMap('access').keys()]) if (key.endsWith(`/g:${id}`)) y.getMap('access').delete(key)
-    })
+    this._run(orgId, (set) => set('groups', id, null)) // (who was in it and what it was given go unread)
   }
 
   setInGroup (orgId, groupId, userId, on) {
-    this._run(orgId, (y, doc) => {
-      if (!y.getMap('groups').has(groupId) || !isHex64(userId)) throw new Error('No such group.')
+    this._run(orgId, (set, doc) => {
+      if (!readOrg(doc.ydoc).groups.has(groupId) || !isHex64(userId)) throw new Error('No such group.')
       if (on && !doc.members.member(userId)) throw new Error('They aren’t in this organization.')
-      if (on) y.getMap('in').set(`${groupId}/${userId}`, 1)
-      else y.getMap('in').delete(`${groupId}/${userId}`)
+      set('in', `${groupId}/${userId}`, on ? true : null)
     })
   }
 
@@ -179,7 +176,7 @@ export class Orgs {
     if (this.shared.spaceOf(folderId)) throw new Error('Move this folder out of the folder it’s in first.')
     if (this.orgOf(folderId)) throw new Error('This folder belongs to an organization already.')
     if (!this.engine.access(folderId)?.owns) throw new Error('Only the folder’s owner can hand it to an organization.')
-    this._run(orgId, (y) => y.getMap('folders').set(folderId, { at: Date.now(), by: this.identity.userId }))
+    this._run(orgId, (set) => set('folders', folderId, true))
   }
 
   // It goes back to being an ordinary shared folder of mine: the people who
@@ -187,9 +184,11 @@ export class Orgs {
   removeOrgFolder (orgId, folderId) {
     const log = this.engine.membership(folderId)
     const people = new Set(this._org(orgId).members.detailed().map((m) => m.userId))
-    this._run(orgId, (y) => {
-      y.getMap('folders').delete(folderId)
-      for (const map of ['access', 'sent']) for (const key of [...y.getMap(map).keys()]) if (key.startsWith(`${folderId}/`)) y.getMap(map).delete(key)
+    this._run(orgId, (set, { ydoc }) => {
+      for (const subject of readOrg(ydoc).folders.get(folderId)?.access.keys() || []) set('access', `${folderId}/${subject}`, null)
+      set('folders', folderId, null)
+      const sent = ydoc.getMap('sent')
+      for (const key of [...sent.keys()]) if (key.startsWith(`${folderId}/`)) sent.delete(key)
     })
     const out = (log?.detailed() || []).filter((m) => m.org === orgId && people.has(m.userId) && m.userId !== this.identity.userId).map((m) => m.userId)
     const mine = log?.owner !== this.identity.userId ? this.identity.userId : null
@@ -200,16 +199,15 @@ export class Orgs {
   setOrgAccess (orgId, folderId, subject, role) {
     if (!isSubject(subject)) throw new Error('No such group.')
     if (role && !ORG_ROLES.includes(role)) throw new Error('Unknown role.')
-    this._run(orgId, (y) => {
-      if (!y.getMap('folders').has(folderId)) throw new Error('No such folder.')
-      if (role) y.getMap('access').set(`${folderId}/${subject}`, role)
-      else y.getMap('access').delete(`${folderId}/${subject}`)
+    this._run(orgId, (set, { ydoc }) => {
+      if (!readOrg(ydoc).folders.has(folderId)) throw new Error('No such folder.')
+      set('access', `${folderId}/${subject}`, role || null)
     })
   }
 
   setOrgRules (orgId, patch) {
     const before = this.orgRules(orgId)
-    this._run(orgId, (y) => { for (const k of Object.keys(patch)) if (k in ORG_RULES) y.getMap('rules').set(k, cleanRule(k, patch[k])) })
+    this._run(orgId, (set) => { for (const k of Object.keys(patch)) if (k in ORG_RULES) set('rules', k, cleanRule(k, patch[k])) })
     // (A rule that's on is kept to by tending; one just turned off is undone here.)
     const now = this.orgRules(orgId)
     for (const id of readOrg(this._org(orgId).ydoc).folders.keys()) {
@@ -228,10 +226,10 @@ export class Orgs {
     const doc = this._org(orgId)
     const m = doc.members.member(userId)
     if (!m) return
-    this._run(orgId, (y) => {
-      for (const key of [...y.getMap('in').keys()]) if (key.endsWith(`/${userId}`)) y.getMap('in').delete(key)
-      for (const key of [...y.getMap('access').keys()]) if (key.endsWith(`/p:${userId}`)) y.getMap('access').delete(key)
-      if (!y.getMap('names').has(userId)) y.getMap('names').set(userId, this._nameIn(orgId, userId))
+    this._run(orgId, (set, { ydoc }) => {
+      for (const [map, key] of this._givenTo(ydoc, userId)) set(map, key, null)
+      const names = ydoc.getMap('names')
+      if (!names.has(userId)) names.set(userId, this._nameIn(orgId, userId))
     })
     this.engine.changeMembers(orgId, { owner: m.role === 'owner' ? this.identity.userId : null, out: [userId], after: 'hide' })
     this._tend(orgId)
@@ -244,12 +242,50 @@ export class Orgs {
     for (const e of this._orgEntries()) {
       const doc = this.engine.getDoc(e.docId)
       if (!doc?.members.owns(this.identity.userId) || !doc.members.member(newId)) continue
-      this._run(e.docId, (y) => {
-        for (const map of ['in', 'access']) {
-          for (const [key, v] of [...y.getMap(map)]) if (key.endsWith(oldId)) { y.getMap(map).set(key.slice(0, -64) + newId, v); y.getMap(map).delete(key) }
-        }
+      this._run(e.docId, (set) => {
+        for (const [map, key, v] of this._givenTo(doc.ydoc, oldId)) { set(map, key.slice(0, -64) + newId, v); set(map, key, null) }
       })
     }
+  }
+
+  // The groups someone's in and what they've been given by name, as
+  // [map, key, value].
+  _givenTo (ydoc, userId) {
+    const { groups, folders } = readOrg(ydoc)
+    return [
+      ...[...groups.values()].filter((g) => g.people.has(userId)).map((g) => ['in', `${g.id}/${userId}`, true]),
+      ...[...folders.values()].filter((f) => f.access.has(`p:${userId}`)).map((f) => ['access', `${f.id}/p:${userId}`, f.access.get(`p:${userId}`)])
+    ]
+  }
+
+  // Something I decided while another admin, without knowing, decided
+  // otherwise a little later: theirs counts, and I'm told once.
+  _tellOutdated (orgId) {
+    const doc = this.engine.getDoc(orgId)
+    const me = this.identity.userId
+    if (!doc?.members.owns(me)) return
+    const org = readOrg(doc.ydoc)
+    const names = doc.ydoc.getMap('names')
+    const person = (u) => (u === me ? this.identity.name : names.get(u) || 'Someone')
+    const folder = (id) => `“${this.files.get(id)?.title || 'a folder'}”`
+    const subject = (s) => (s === 'all' ? 'everyone' : s.startsWith('g:') ? org.groups.get(s.slice(2))?.name || 'a group' : person(s.slice(2)))
+    const about = {
+      groups: (id) => `the group ${org.groups.get(id)?.name || ''}`.trim(),
+      in: (key) => { const [g, u] = key.split('/'); return `whether ${person(u)} is in ${org.groups.get(g)?.name || 'a group'}` },
+      folders: (id) => `whether ${folder(id)} is the organization’s`,
+      access: (key) => { const [id, s] = key.split('/'); return `what ${subject(s)} may do in ${folder(id)}` },
+      rules: (key) => ORG_RULES[key]?.about || 'the rules'
+    }
+    const news = []
+    doc.ydoc.transact(() => {
+      for (const map of DECIDED) {
+        for (const { what, mine, theirs } of outdated(doc.ydoc.getMap(map), me)) {
+          forget(doc.ydoc.getMap(map), what, me)
+          if (mine.v !== theirs.v) news.push({ by: theirs.by, byName: person(theirs.by), at: theirs.at, about: about[map](what) })
+        }
+      }
+    }, 'local')
+    for (const n of news) this.activity.overruled(orgId, n)
   }
 
   // ---- keeping its folders in step ------------------------------------------------
@@ -263,6 +299,7 @@ export class Orgs {
       if (this.stopped || !this.files.has(orgId)) return
       try {
         this._takeFromOrg(orgId)
+        this._tellOutdated(orgId)
         if (wait === TEND_MS && !this._firstAdmin(orgId)) this._tendSoon(orgId, WAIT_MS)
         else this._tend(orgId)
       } catch (err) { this.emit('error', err) }

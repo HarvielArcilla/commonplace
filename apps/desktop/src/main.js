@@ -1649,7 +1649,7 @@ async function startDrive () {
   // looking at that very file.
   drive.activity.on('new', (items) => {
     for (const item of items) {
-      if (item.kind === 'shared' || !Notification.isSupported()) continue
+      if (['shared', 'overruled'].includes(item.kind) || !Notification.isSupported()) continue
       if (win?.isFocused() && openDocs.has(item.docId)) continue
       const title = drive.files.get(item.docId)?.title || 'Untitled'
       const head = { mention: `${item.byName} mentioned you in “${title}”`, reply: `${item.byName} replied in “${title}”`, comment: `${item.byName} commented on “${title}”` }[item.kind]

@@ -22,6 +22,22 @@ import { seal, open } from './crypto.js'
 const COMPACT_AFTER = 500
 const MAGIC = Buffer.from('CPE1') // an encrypted file or log record starts with this
 
+// A log is one block after another: a length, then that many bytes. (A
+// torn final write is ignored.)
+function block (bytes) {
+  const len = Buffer.alloc(4)
+  len.writeUInt32BE(bytes.length)
+  return Buffer.concat([len, bytes])
+}
+function * blocks (buf) {
+  for (let at = 0; at + 4 <= buf.length;) {
+    const end = at + 4 + buf.readUInt32BE(at)
+    if (end > buf.length) return
+    yield buf.subarray(at + 4, end)
+    at = end
+  }
+}
+
 export class FileStore {
   constructor (dir, { key = null } = {}) {
     this.dir = dir
@@ -78,15 +94,9 @@ export class FileStore {
     let count = 0
     let plain = false
     if (fs.existsSync(log)) {
-      const buf = fs.readFileSync(log)
-      let off = 0
-      while (off + 4 <= buf.length) {
-        const len = buf.readUInt32BE(off)
-        if (off + 4 + len > buf.length) break // torn final write; ignore it
-        const record = buf.subarray(off + 4, off + 4 + len)
+      for (const record of blocks(fs.readFileSync(log))) {
         if (!record.subarray(0, 4).equals(MAGIC)) plain = true
         Y.applyUpdate(ydoc, this._open(record), 'disk')
-        off += 4 + len
         count++
       }
     }
@@ -105,11 +115,21 @@ export class FileStore {
     } catch { return false }
   }
 
-  append (id, update) {
-    const record = this._seal(update)
-    const header = Buffer.alloc(4)
-    header.writeUInt32BE(record.length)
-    fs.appendFileSync(path.join(this._docDir(id), 'updates.log'), Buffer.concat([header, record]))
+  append (id, bytes, log = 'updates.log') {
+    fs.appendFileSync(path.join(this._docDir(id), log), block(this._seal(bytes)))
+  }
+
+  // Everything in one of a document's logs, oldest first; and a log written
+  // anew.
+  * records (id, log) {
+    const file = path.join(this._docDir(id), log)
+    if (fs.existsSync(file)) for (const record of blocks(fs.readFileSync(file))) yield this._open(record)
+  }
+
+  writeRecords (id, log, records) {
+    const file = path.join(this._docDir(id), log)
+    fs.writeFileSync(`${file}.tmp`, Buffer.concat(records.map((r) => block(this._seal(r)))))
+    fs.renameSync(`${file}.tmp`, file)
   }
 
   compact (id, ydoc) {
@@ -167,25 +187,18 @@ export class FileStore {
     for (const f of fs.readdirSync(dir)) {
       if (f.endsWith('.tmp')) continue
       const file = path.join(dir, f)
-      if (f === 'updates.log') { out[f] = this._plainLog(file).toString('base64'); continue }
+      if (f.endsWith('.log')) { out[f] = this._plainLog(file).toString('base64'); continue }
       out[f] = this._read(file).toString('base64')
     }
     return out
   }
 
   _plainLog (file) {
-    const buf = fs.readFileSync(file)
-    const parts = []
-    for (let off = 0; off + 4 <= buf.length;) {
-      const len = buf.readUInt32BE(off)
-      if (off + 4 + len > buf.length) break
-      const record = this._open(buf.subarray(off + 4, off + 4 + len))
-      const header = Buffer.alloc(4)
-      header.writeUInt32BE(record.length)
-      parts.push(header, record)
-      off += 4 + len
-    }
-    return Buffer.concat(parts)
+    return Buffer.concat([...blocks(fs.readFileSync(file))].map((r) => block(this._open(r))))
+  }
+
+  _sealedLog (plain) {
+    return Buffer.concat([...blocks(plain)].map((r) => block(this._seal(this._open(r)))))
   }
 
   // Plain files from exportDoc, encrypted under this computer's key.
@@ -195,18 +208,8 @@ export class FileStore {
     for (const [f, b64] of Object.entries(files)) {
       if (!/^[a-z0-9._-]+$/i.test(f) || f.endsWith('.tmp')) continue
       const bytes = Buffer.from(b64, 'base64')
-      if (f !== 'updates.log') { this._write(path.join(dir, f), bytes); continue }
-      const parts = []
-      for (let off = 0; off + 4 <= bytes.length;) {
-        const len = bytes.readUInt32BE(off)
-        if (off + 4 + len > bytes.length) break
-        const record = this._seal(this._open(bytes.subarray(off + 4, off + 4 + len)))
-        const header = Buffer.alloc(4)
-        header.writeUInt32BE(record.length)
-        parts.push(header, record)
-        off += 4 + len
-      }
-      fs.writeFileSync(path.join(dir, f), Buffer.concat(parts))
+      if (f.endsWith('.log')) fs.writeFileSync(path.join(dir, f), this._sealedLog(bytes))
+      else this._write(path.join(dir, f), bytes)
     }
   }
 
@@ -227,19 +230,8 @@ export class FileStore {
       for (const f of files) {
         const file = path.join(dir, f)
         if (f.endsWith('.tmp') || !this._plainFile(file) || !fs.statSync(file).size) continue
-        if (f === 'updates.log') {
-          const bytes = this._plainLog(file)
-          const parts = []
-          for (let off = 0; off + 4 <= bytes.length;) {
-            const len = bytes.readUInt32BE(off)
-            const record = this._seal(bytes.subarray(off + 4, off + 4 + len))
-            const header = Buffer.alloc(4)
-            header.writeUInt32BE(record.length)
-            parts.push(header, record)
-            off += 4 + len
-          }
-          fs.writeFileSync(file, Buffer.concat(parts))
-        } else this._write(file, fs.readFileSync(file))
+        if (f.endsWith('.log')) fs.writeFileSync(file, this._sealedLog(this._plainLog(file)))
+        else this._write(file, fs.readFileSync(file))
         n++
       }
     }
