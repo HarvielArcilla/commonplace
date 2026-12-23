@@ -87,12 +87,12 @@ export const taskApp = {
   type: 'task',
   kind: 'task',
   name: 'Task',
-  description: 'Something to do. It starts in your inbox and can move into any project, with everything on it.',
-  hidden: true, // (made from a project or My work, not from New)
+  description: 'Something to do, on its own or in a project. It can move anywhere, with everything on it.',
   schemaVersion: 1,
   exports: [],
   initContent (ydoc) { ydoc.getMap(TASK).set('created', Date.now()) },
   preview: (ydoc) => String(ydoc.getMap(TASK).get('notes') || '').replace(/\s+/g, ' ').slice(0, 300),
+  thumbnail: (ydoc) => ({ done: Boolean(ydoc.getMap(TASK).get('done')) }),
   work: readTask,
   // Two versions of a task are settled whole; "both" keeps the first, with
   // the other's words in its notes.

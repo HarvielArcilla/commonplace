@@ -5,6 +5,7 @@ import { readLists, allCards, readCard, moveCard } from '@commonplace/tasks/mode
 import { projectKey, issueKey, blockedBy, canMove, nextStates, isWork, isFinished, activeSprints } from '@commonplace/tasks/issues'
 import { readTypes } from '@commonplace/tasks/fields'
 import { labelsOf, stepsOf } from '@commonplace/tasks/parts'
+import { roomsOf } from '@commonplace/projects/model'
 import { matches } from '@commonplace/tasks/views'
 import { dayOf } from '@commonplace/tasks/days'
 import { el, toast } from './ui.js'
@@ -56,8 +57,11 @@ export function some (v, key, cards, draw) {
   return [...shown.map(draw), left > 0 ? el('button', { type: 'button', class: 'add-card show-more', onclick: () => { v.further[key] = more + MANY * 3; v.render() } }, `Show more (${left.toLocaleString()} left)`) : null].filter(Boolean)
 }
 export const listOf = (v, c) => { const lists = readLists(v.ydoc); return lists.find((l) => l.id === c.list) || lists[0] }
-// A board that plans: tasks have keys, sprints and epics.
-export const planned = (v) => Boolean(projectKey(v.ydoc)) || v.ydoc.getMap('sprints').size > 0
+// A board that plans: tasks have numbers, types, points and epics.
+export const planned = (v) => Boolean(projectKey(v.ydoc))
+
+// Whether the project plans in sprints (its Sprints room, project-rooms.js).
+export const sprintsOn = (v) => roomsOf(v.ydoc).sprints
 
 export function members (v) {
   const f = state.files.find((x) => x.docId === v.o.docId)

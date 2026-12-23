@@ -135,11 +135,11 @@ peer to peer, with no commonplace cloud.
    own.*
 6. **Formats from other apps**: HEIC, TIFF and RAW pictures; .rtf, Office
    templates, macro-free Office files; Outlook .msg and .pst; Visio .vsdx;
-   Jira and Trello exports into a task list; Pages, Numbers and Keynote.
+   Jira and Trello exports into a project; Pages, Numbers and Keynote.
    *Built: TIFF anywhere and HEIC on a Mac, shown; .rtf into commonDocs;
    Word, Excel and PowerPoint templates and files with macros (macros
    left behind), and OpenDocument templates; Outlook .msg read in
-   commonMail; Jira CSV and Trello JSON into a task list; Pages, Numbers
+   commonMail; Jira CSV and Trello JSON into a project; Pages, Numbers
    and Keynote shown by the preview they keep inside; Visio .vsdx (and
    its templates) onto a commonBoard, every page, connectors joined.
    Camera RAW (.cr2, .cr3, .nef, .arw, .dng, .raf and more) shows the

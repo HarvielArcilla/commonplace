@@ -1,4 +1,4 @@
-// Views of my own in My work: tasks from every project and list I have,
+// Views of my own in My work: tasks from every project I have,
 // narrowed and laid out how I like. Each change to one is kept as it's made.
 // (Tasks come from the background process, and changes go back to it:
 // drive/parts/tasks.js, everything and changeTask.)

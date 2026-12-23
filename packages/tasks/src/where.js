@@ -1,7 +1,7 @@
-// Where a board's tasks are. A task list keeps them in its own file. A
-// project's are files of their own, in its folder, so that they can move:
-// they're gathered in a document beside the project's (drive/parts/tasks.js)
-// that has the same `cards` map a list has. Everything that works on tasks
+// Where a board's tasks are. Each is a file of its own, so that it can move;
+// a project's are gathered in a document beside the project's own
+// (drive/parts/tasks.js), in a `cards` map. A board on its own (one being
+// imported, a template) has that map itself. Everything that works on tasks
 // takes the board's document and asks here, so it needn't know which.
 
 export const CARDS = 'cards'

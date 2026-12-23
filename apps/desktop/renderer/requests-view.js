@@ -166,7 +166,7 @@ const EDITS = ['owner', 'coowner', 'manager', 'editor']
 const folders = () => state.folders.filter((f) => f.shared && !f.project && EDITS.includes(f.role)).map((f) => ({ docId: f.id, title: f.name }))
 const choice = (f, chosen) => el('option', { value: f.docId, selected: f.docId === chosen || null }, f.title || 'Untitled')
 // Where what's taken on can go.
-const canHold = () => state.files.filter((f) => ['project', 'tasks'].includes(f.kind) && !f.trashedAt && EDITS.includes(f.role)).sort((a, b) => (a.kind === 'project' ? 0 : 1) - (b.kind === 'project' ? 0 : 1) || a.title.localeCompare(b.title))
+const canHold = () => state.files.filter((f) => f.kind === 'project' && !f.trashedAt && EDITS.includes(f.role)).sort((a, b) => (a.title || '').localeCompare(b.title || ''))
 
 async function accept (v, r) {
   const [places, loose] = [canHold(), folders()]

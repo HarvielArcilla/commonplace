@@ -7,7 +7,7 @@ import path from 'node:path'
 import createTestnet from 'hyperdht/testnet.js'
 import DHT from 'hyperdht'
 import { Drive } from '@commonplace/drive'
-import { tasksApp, taskApp } from '@commonplace/tasks'
+import { taskApp } from '@commonplace/tasks'
 import { projectsApp } from '@commonplace/projects'
 import { docsApp } from '@commonplace/docs'
 import { requestsApp } from '@commonplace/requests'
@@ -15,7 +15,7 @@ import { readRequests } from '@commonplace/requests/read'
 import { readCard, readLists, moveCard, updateCard } from '@commonplace/tasks/model'
 import { readFields } from '@commonplace/tasks/fields'
 
-const APPS = [docsApp, tasksApp, taskApp, projectsApp, requestsApp]
+const APPS = [docsApp, taskApp, projectsApp, requestsApp]
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cp-req-'))
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 async function until (fn, what, ms = 40000) {
@@ -113,7 +113,7 @@ test('a queue shared on its own, taken back, and closed', async (t) => {
   assert.deepEqual(queue(tom).requests.map((r) => r.title), ['A poster'])
   tom.takeBack(id, only(tom).id)
   await until(() => queue(maya).requests.find((r) => r.name === 'Tom').state === 'withdrawn', 'it to be taken back')
-  const list = await maya.create('tasks', 'List')
+  const list = await maya.createProject('List')
   assert.throws(() => maya.acceptRequest(id, queue(maya).requests.find((r) => r.name === 'Tom').id, { into: list }), /took this back/)
   maya.setUpQueue(id, { open: false, kinds: [{ name: 'Only this' }] })
   await until(() => !queue(tom).open, 'it to close')

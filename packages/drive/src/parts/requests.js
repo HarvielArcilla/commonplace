@@ -6,7 +6,7 @@
 // admins give a group one (parts/orgs.js) and everyone in the organization
 // can ask; outside an organization, it's shared like a form.
 //
-// Accepting a request makes a task in a project or task list of the group's.
+// Accepting a request makes a task in a project of the group's.
 // From then on the task says how the request stands, and the computers of
 // the people who handle it pass that on, whichever is on.
 //
@@ -37,7 +37,7 @@ export class Requests {
   _watchRequests () {
     this._fresh = new Map() // queue -> how many requests there are to look at
     this.engine.on('members', (docId) => { if (this.files.get(docId)?.type === 'requests') this._requestsSoon() })
-    this.engine.on('update', (docId, _u, origin) => { if (origin !== 'disk' && ['requests', 'project', 'tasks', 'task', 'folder'].includes(this.files.get(docId)?.type)) this._requestsSoon() })
+    this.engine.on('update', (docId, _u, origin) => { if (origin !== 'disk' && ['requests', 'project', 'task', 'folder'].includes(this.files.get(docId)?.type)) this._requestsSoon() })
   }
 
   _requestsSoon () {
@@ -284,11 +284,11 @@ export class Requests {
     this._setHandled(ydoc, r, patch)
   }
 
-  // Somewhere a request can go: a project, a task list or a shared folder I
+  // Somewhere a request can go: a project or a shared folder I
   // can add to.
-  _canHold (into) { return ['project', 'tasks', 'folder'].includes(this.files.get(into)?.type) && canEdit(this.engine.access(into)?.role) }
+  _canHold (into) { return ['project', 'folder'].includes(this.files.get(into)?.type) && canEdit(this.engine.access(into)?.role) }
 
-  // Takes a request on: it becomes a task in a project, a task list or a
+  // Takes a request on: it becomes a task in a project or a
   // folder, with what was asked in its notes. by: who's looking after it, if
   // the task isn't anyone's yet. Returns the task's { doc, card }.
   acceptRequest (id, requestId, { into, title = null, assignee = null, by = this.identity.userId }) {

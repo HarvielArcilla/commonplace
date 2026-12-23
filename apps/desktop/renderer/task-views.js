@@ -7,7 +7,7 @@ import { readSprints, epics, PRIORITIES } from '@commonplace/tasks/issues'
 import { allLabels } from '@commonplace/tasks/parts'
 import { el, openMenu, promptText, toast } from './ui.js'
 import { state } from './state.js'
-import { allCardsOf, memberNames, planned, typesOf, PRIORITY_MARK } from './task-common.js'
+import { allCardsOf, memberNames, planned, typesOf, sprintsOn, PRIORITY_MARK } from './task-common.js'
 
 const DUE = [['late', 'Late'], ['today', 'Today'], ['week', 'The next 7 days'], ['none', 'No date']]
 const URGENT = [['urgent', 'High or highest'], ...PRIORITIES.map((p) => [p, PRIORITY_MARK[p][1]])]
@@ -39,7 +39,7 @@ export const projectFilter = (v, anchor) => filterMenu(anchor, v.only, [
   ['label', 'Label', allLabels(allCardsOf(v)).map((l) => [l.name.toLowerCase(), l.name])],
   ['type', 'Type', planned(v) ? typesOf(v.ydoc).map((t) => [t.id, t.name]) : []],
   ['epic', 'Epic', epics(v.ydoc).map((e) => [e.id, e.title || 'Untitled epic'])],
-  ['sprint', 'Sprint', readSprints(v.ydoc).length ? [['now', 'Any that’s running'], ['none', 'In no sprint'], ...readSprints(v.ydoc).filter((s) => s.state !== 'closed').map((s) => [s.id, s.name])] : []]
+  ['sprint', 'Sprint', sprintsOn(v) && readSprints(v.ydoc).length ? [['now', 'Any that’s running'], ['none', 'In no sprint'], ...readSprints(v.ydoc).filter((s) => s.state !== 'closed').map((s) => [s.id, s.name])] : []]
 ], v.render, { save: v.writable ? () => saveView(v) : null })
 
 // ---- a project's views ----------------------------------------------------------------
@@ -56,8 +56,8 @@ export async function saveView (v, view = null) {
 
 // Shows one, as it was saved.
 export function openView (v, view) {
-  Object.assign(v, { view: view.id, only: { ...view.only }, layout: view.layout, group: view.group, hideDone: view.hideDone })
-  v.render()
+  Object.assign(v, { view: view.id, only: { ...view.only }, group: view.group, hideDone: view.hideDone })
+  v.see(view.layout)
 }
 
 // Rows for the margin: [li].

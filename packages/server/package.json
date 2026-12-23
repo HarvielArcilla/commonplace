@@ -12,6 +12,7 @@
     "@commonplace/docs": "0.1.0",
     "@commonplace/sheets": "0.1.0",
     "@commonplace/slides": "0.1.0",
+    "@commonplace/projects": "0.1.0",
     "@commonplace/tasks": "0.1.0",
     "@commonplace/calendar": "0.1.0",
     "@commonplace/whiteboard": "0.1.0",

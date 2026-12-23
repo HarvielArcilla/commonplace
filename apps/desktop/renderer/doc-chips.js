@@ -220,8 +220,8 @@ export async function sendToTasks (o) {
   if (!items.length) { toast('Select the lines to send. Each line becomes a task.'); return }
   let boards
   try { boards = await cp.taskBoards() } catch (err) { toast(cleanError(err)); return }
-  if (!boards.length) { toast('Start a project or a task list first (New), then send tasks to it.'); return }
-  const board = selectField({ label: 'Board', name: 'board', value: boards[0].docId, options: boards.map((b) => ({ value: b.docId, label: b.title })) })
+  if (!boards.length) { toast('Start a project first (New), then send tasks to it.'); return }
+  const board = selectField({ label: 'Project', name: 'board', value: boards[0].docId, options: boards.map((b) => ({ value: b.docId, label: b.title })) })
   const list = selectField({ label: 'List', name: 'list', value: boards[0].lists[0]?.id, options: boards[0].lists.map((l) => ({ value: l.id, label: l.name })) })
   board.querySelector('select').addEventListener('change', (e) => {
     const b = boards.find((x) => x.docId === e.target.value)
@@ -236,7 +236,7 @@ export async function sendToTasks (o) {
   const res = await dialog({
     title: `Send ${plural(items.length, 'task')} to a project`,
     wide: true,
-    fields: [preview, el('div', { class: 'ev-when' }, board, list), el('p', { class: 'fineprint-plain' }, 'People in a line become who it’s assigned to, and dates become due dates. Everyone the board is shared with will see the tasks.')],
+    fields: [preview, el('div', { class: 'ev-when' }, board, list), el('p', { class: 'fineprint-plain' }, 'People in a line become who it’s assigned to, and dates become due dates. Everyone in the project will see the tasks.')],
     confirm: 'Send'
   })
   if (res?.action !== 'confirm') return

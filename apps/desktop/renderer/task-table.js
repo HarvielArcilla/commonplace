@@ -7,7 +7,7 @@ import { readFields, fieldKey, showValue } from '@commonplace/tasks/fields'
 import { labelsOf, cleanLabels } from '@commonplace/tasks/parts'
 import { el, plural, promptText, toast } from './ui.js'
 import { dayOf } from '@commonplace/tasks/days'
-import { allCardsOf, typeMark, typeOf, memberNames, picked, moveChecked, planned, PRIORITY_MARK, dayName } from './task-common.js'
+import { allCardsOf, typeMark, typeOf, memberNames, picked, moveChecked, planned, sprintsOn, PRIORITY_MARK, dayName } from './task-common.js'
 
 const option = (value, label, on = false) => el('option', { value, selected: on || null }, label)
 
@@ -31,7 +31,7 @@ export function table (v) {
     { id: 'priority', name: 'Priority', by: (c) => (PRIORITIES.indexOf(c.priority) + 1) || 9, cell: (c) => quiet({ 'aria-label': 'Priority', onchange: (e) => setIssueFields(ydoc, c.id, { priority: e.target.value }) }, option('', '–'), ...PRIORITIES.map((p) => option(p, PRIORITY_MARK[p][1], p === c.priority))) },
     { id: 'due', name: 'Due', by: (c) => c.due || '9', cell: (c) => el('span', { class: !isFinished(ydoc, c) && c.due && c.due < dayOf() ? 'late' : null }, c.due ? dayName(c.due) : '') },
     plan ? { id: 'points', name: 'Points', by: (c) => c.estimate ?? -1, cell: (c) => c.estimate ?? '' } : null,
-    plan ? { id: 'sprint', name: 'Sprint', by: (c) => sprints.findIndex((s) => s.id === c.sprint), cell: (c) => sprints.find((s) => s.id === c.sprint)?.name || '' } : null,
+    plan && sprintsOn(v) ? { id: 'sprint', name: 'Sprint', by: (c) => sprints.findIndex((s) => s.id === c.sprint), cell: (c) => sprints.find((s) => s.id === c.sprint)?.name || '' } : null,
     plan ? { id: 'epic', name: 'Epic', by: (c) => epicNames.get(c.epic) || '￿', cell: (c) => epicNames.get(c.epic) || '' } : null,
     { id: 'labels', name: 'Labels', by: (c) => labelsOf(c).join(), cell: (c) => labelsOf(c).map((l) => el('span', { class: 'chip label' }, l)) },
     ...readFields(ydoc).map((f) => ({ id: f.id, name: f.name, by: (c) => c[fieldKey(f.id)] ?? '￿', cell: (c) => showValue(f, c[fieldKey(f.id)]) }))
@@ -49,7 +49,7 @@ export function table (v) {
 
   const left = cards.length - 200 - (v.further?.table || 0)
   return el('div', { class: 'task-table' },
-    v.chosen.size ? bulk(v, { lists, people, sprints: plan ? sprints : [], epicNames }) : null,
+    v.chosen.size ? bulk(v, { lists, people, sprints: plan && sprintsOn(v) ? sprints : [], epicNames }) : null,
     cards.length
       ? el('table', {},
         el('thead', {}, el('tr', {}, v.writable ? el('th', { class: 'cell-tick' }, el('input', { type: 'checkbox', 'aria-label': 'Choose all', checked: v.chosen.size === cards.length || null, onchange: (e) => { v.chosen = new Set(e.target.checked ? cards.map((c) => c.id) : []); v.render() } })) : null,

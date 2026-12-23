@@ -1,14 +1,17 @@
 // commonProjects app descriptor: what a piece of work is for, and how it's
 // arranged. The folder it's in is the project, its tasks files in there.
 
+import { CARDS } from '@commonplace/tasks/where'
 import { initProject, readProject, PLAN, LINKED, STATUSES } from './model.js'
-import { tasksApp, TASK_ROOTS } from '@commonplace/tasks'
+import { board, TASK_ROOTS } from '@commonplace/tasks'
+import { thumbnail } from '@commonplace/tasks/model'
+import { projectTemplates } from './templates.js'
 
 export const projectsApp = {
   type: 'project',
   kind: 'project',
   name: 'Project',
-  description: 'A folder with a goal, and everything to do for it: tasks, epics, sprints and a timeline, beside its files.',
+  description: 'A folder with a goal, and everything to do for it. Add a calendar, sprints or requests when you want them.',
   schemaVersion: 1,
   exports: ['csv', 'md'],
   initContent (ydoc) { initProject(ydoc, ydoc.getMap('meta').get('title')) },
@@ -18,9 +21,10 @@ export const projectsApp = {
   },
   // What the Drive knows of it without opening it (drive/parts/projects.js).
   work: readProject,
-  units: tasksApp.units,
-  resolve: tasksApp.resolve,
-  snapshotUnit: tasksApp.snapshotUnit,
+  // (Its lists and tasks in miniature, for a template.)
+  thumbnail: (ydoc) => (ydoc.getMap(CARDS).size ? thumbnail(ydoc) : null),
+  templates: projectTemplates,
+  ...board,
   history: { roots: [{ name: PLAN, type: 'map' }, { name: LINKED, type: 'map' }, ...TASK_ROOTS] }
 }
 

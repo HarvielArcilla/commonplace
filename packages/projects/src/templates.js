@@ -1,7 +1,8 @@
-// Ready-made boards for "New from a template".
+// Ready-made projects for "New from a template": their lists and first tasks.
 
-import { addList, addCard, updateCard } from './model.js'
-import { setProjectKey, addSprint, setNextStates, addLink } from './issues.js'
+import { addList, addCard, updateCard } from '@commonplace/tasks/model'
+import { addSprint, setNextStates, addLink } from '@commonplace/tasks/issues'
+import { setRoom } from './model.js'
 
 function boardOf (ydoc, lists) {
   ydoc.transact(() => {
@@ -16,13 +17,13 @@ function boardOf (ydoc, lists) {
   })
 }
 
-export const taskTemplates = [
+export const projectTemplates = [
   {
-    id: 'tasks.software',
+    id: 'project.software',
     name: 'Software project',
     description: 'Issues with keys, a backlog and a first sprint',
     build: (ydoc) => ydoc.transact(() => {
-      setProjectKey(ydoc, 'PROJ')
+      setRoom(ydoc, 'sprints', true)
       const [todo, doing, review, done] = ['To do', 'In progress', 'In review', 'Done'].map((name) => addList(ydoc, name))
       // To do → In progress → In review → Done, and back when needed.
       setNextStates(ydoc, todo, [doing])
@@ -39,7 +40,7 @@ export const taskTemplates = [
     })
   },
   {
-    id: 'tasks.project',
+    id: 'project.plan',
     name: 'Project plan',
     description: 'From ideas to done, with the first steps written down',
     build: (ydoc) => boardOf(ydoc, [
@@ -50,7 +51,7 @@ export const taskTemplates = [
     ])
   },
   {
-    id: 'tasks.move',
+    id: 'project.move',
     name: 'Moving house',
     description: 'Before, on the day and after',
     build: (ydoc) => boardOf(ydoc, [
@@ -61,7 +62,7 @@ export const taskTemplates = [
     ])
   },
   {
-    id: 'tasks.week',
+    id: 'project.week',
     name: 'Week',
     description: 'One list per day',
     build: (ydoc) => boardOf(ydoc, ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Weekend'].map((d) => [d, []]))

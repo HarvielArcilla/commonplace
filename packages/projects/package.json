@@ -4,7 +4,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.js",
-    "./model": "./src/model.js"
+    "./model": "./src/model.js",
+    "./templates": "./src/templates.js"
   },
   "dependencies": {
     "@commonplace/core": "0.1.0",

@@ -285,15 +285,4 @@ export function canMove (ydoc, fromList, toList) {
 
 // ---- for commonCalendar ------------------------------------------------------------
 
-// Sprint starts and ends, as days: [{ day, title, kind: 'sprint' }].
-export function sprintDays (ydoc) {
-  const out = []
-  for (const s of readSprints(ydoc)) {
-    if (s.state === 'closed') continue
-    if (s.start) out.push({ day: s.start, title: `${s.name} starts`, kind: 'sprint' })
-    if (s.end) out.push({ day: s.end, title: `${s.name} ends`, kind: 'sprint' })
-  }
-  return out
-}
-
 export { CARDS }

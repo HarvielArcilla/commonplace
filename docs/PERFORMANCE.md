@@ -47,7 +47,7 @@ idle when nothing changes.
 
 ### Tasks in one project
 
-`node bench/tasks.mjs 1000 5000` (each task is a file; `inside` compares a task list, which keeps them in one).
+`node bench/tasks.mjs 1000 5000`.
 
 | Tasks | Open | Gather the board | One change | 50 at once, seen by the other | First copy | After being away | Memory |
 | --- | --- | --- | --- | --- | --- | --- | --- |

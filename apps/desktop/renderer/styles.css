@@ -1393,7 +1393,6 @@ textarea.a-text { resize: vertical; }
 .limit .check { margin: 0; font-size: 13px; }
 
 /* task due dates on calendars */
-.cal-tasks-toggle[aria-pressed="true"] { color: var(--ink); }
 .cal-task { display: flex; align-items: center; gap: 5px; width: 100%; padding: 1px 6px; border: 1px dashed color-mix(in srgb, var(--ink-faint) 70%, transparent); border-radius: 4px; background: transparent; font: 12px/1.5 var(--serif); color: var(--ink-soft); text-align: left; cursor: pointer; overflow: hidden; }
 .cal-task .ev-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cal-task-box { width: 9px; height: 9px; border: 1.3px solid currentColor; border-radius: 2px; flex: none; }
@@ -1648,6 +1647,10 @@ body:has(.call-dock) .board-zoom { right: 392px; }
 .workflow-boxes { display: grid; gap: 4px; margin: 6px 0 0 24px; }
 .field-row { display: flex; gap: 12px; }
 .field-row > .field { flex: 1; }
+.cal-task.due { border-style: solid; border-color: var(--mark); color: var(--ink); }
+.cal-task.due .cal-task-box { border-radius: 50%; background: var(--mark); border-color: var(--mark); }
+.cal-task.milestone { color: var(--ink); }
+.cal-task.milestone .cal-task-box { border-radius: 1px; transform: rotate(45deg) scale(0.85); }
 .cal-task.sprint .cal-task-box { border-radius: 1px; transform: rotate(45deg) scale(0.8); background: #7a4fb0; border-color: #7a4fb0; }
 .panel-links-box .link-button { justify-self: start; }
 
@@ -2042,7 +2045,6 @@ button.crumb { font-size: 20px; }
 .icon.kind-markdown, .icon.kind-paged { color: #4f6a8c !important; }
 .icon.kind-sheet { color: #3f7a56 !important; }
 .icon.kind-slides { color: #b0772f !important; }
-.icon.kind-tasks { color: #6f5f9a !important; }
 .icon.kind-calendar { color: #2f7d80 !important; }
 .icon.kind-mail { color: #8c5a3c !important; }
 .icon.kind-contacts { color: #486f8f !important; }
@@ -2711,7 +2713,7 @@ body.nav-folded .nav-item .status-mark { position: absolute; margin: -14px 0 0 1
    spine in its app's color, its cover what's really inside. */
 :root { --shade: 35 33 30; } :root[data-theme="dark"] { --shade: 0 0 0; }
 .kind-markdown, .kind-paged { --bind: #4f6a8c; } .kind-sheet { --bind: #3f7a56; } .kind-slides { --bind: #b0772f; }
-.kind-tasks { --bind: #6f5f9a; } .kind-calendar { --bind: #2f7d80; } .kind-mail { --bind: #8c5a3c; } .kind-contacts { --bind: #486f8f; }
+.kind-task { --bind: #6f5f9a; } .kind-calendar { --bind: #2f7d80; } .kind-mail { --bind: #8c5a3c; } .kind-contacts { --bind: #486f8f; }
 .kind-whiteboard { --bind: #a3852b; } .kind-design { --bind: #a4566b; } .kind-form { --bind: #8a5c8f; } .kind-code { --bind: #5c6470; } .kind-notebook { --bind: #a8603a; } .kind-paint { --bind: #b0587d; } .kind-project { --bind: #2f6b55; } .kind-file { --bind: #a9a294; }
 .tiles { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 18px 18px; padding: 20px 28px 40px; }
 .tiles-folders { padding-bottom: 0; }
@@ -3015,6 +3017,24 @@ button.day { cursor: pointer; }
 .weeks-ends { display: flex; justify-content: space-between; max-width: 520px; margin-top: 6px; font: 11.5px var(--ui); color: var(--ink-faint); }
 @media (max-width: 900px) { .drive-page, .project-page { padding: 24px 20px 48px; } .limit-row { grid-template-columns: 1fr; gap: 4px; } }
 
+/* How a project's going: a row of figures. */
+.figures { display: flex; flex-wrap: wrap; gap: 14px 44px; margin: 6px 0 14px; }
+.figure { display: grid; gap: 3px; border: 0; background: none; padding: 0; text-align: left; color: var(--ink); }
+button.figure { cursor: pointer; }
+button.figure:hover .figure-value { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.figure-name { font: italic 14px var(--serif); color: var(--ink-faint); }
+.figure-value { font: 17px/1.35 var(--serif); }
+.figure.late .figure-value { color: var(--danger); }
+.change-by { color: var(--ink-soft); }
+
+/* A project's calendar: a month, and a day with more on it than fits. */
+.cal-with-day { flex: 1; display: flex; min-height: 0; }
+.cal-with-day > .month { min-width: 0; }
+.day-box { flex: none; width: 260px; overflow: auto; display: flex; flex-direction: column; gap: 5px; padding: 14px 16px; border-left: 1px solid var(--rule); background: var(--paper); }
+.day-box header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.day-box h2 { font: 500 17px/1.3 var(--serif); margin: 0; }
+.day-box :is(.cal-task, .cal-event) { flex: none; padding-block: 4px; white-space: normal; }
+
 /* A project's rooms */
 .project { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; height: 100%; width: 100%; }
 .project-room { flex: 1; min-height: 0; overflow: auto; }
@@ -3190,3 +3210,4 @@ li:hover > .row-off, .row-off:focus-visible, p:hover > .row-off { opacity: 1; }
 .icon.kind-task { color: #6f5f9a !important; }
 .panel-talk .request-messages { gap: 9px; }
 .panel-talk .request-messages p { font-size: 14px; }
+:is(.row-title, .tile-title) .finished { text-decoration: line-through; color: var(--ink-faint); }

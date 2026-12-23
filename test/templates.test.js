@@ -10,7 +10,8 @@ import { docsApps } from '@commonplace/docs'
 import { sheetsApp } from '@commonplace/sheets'
 import { readSheet, sheetList } from '@commonplace/sheets/model'
 import { slidesApp } from '@commonplace/slides'
-import { tasksApp } from '@commonplace/tasks'
+import { taskApp } from '@commonplace/tasks'
+import { projectsApp } from '@commonplace/projects'
 import { readLists, cardsIn } from '@commonplace/tasks/model'
 import { whiteboardApp } from '@commonplace/whiteboard'
 import { formsApp } from '@commonplace/forms'
@@ -21,7 +22,7 @@ import { addThread, readThreads } from '@commonplace/core/threads'
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cp-templates-'))
 
 test('templates: built-in ones build, mine come back, copies leave people out', async (t) => {
-  const drive = new Drive({ dataDir: tmp(), apps: [...docsApps, sheetsApp, slidesApp, tasksApp, whiteboardApp, formsApp, calendarApp], transport: false, lan: false })
+  const drive = new Drive({ dataDir: tmp(), apps: [...docsApps, sheetsApp, slidesApp, projectsApp, taskApp, whiteboardApp, formsApp, calendarApp], transport: false, lan: false })
   t.after(() => drive.stop())
   await drive.start()
 
@@ -37,15 +38,15 @@ test('templates: built-in ones build, mine come back, copies leave people out', 
   assert.equal(sheet.get(0, 0).text, 'Category')
   assert.equal(sheet.get(9, 1).input, '=SUM(B2:B9)')
 
-  // A board, then my own template from it.
-  const boardId = await drive.templates.create('tasks.move', { title: 'Our move' })
-  const boardDoc = drive.getDoc(boardId).ydoc
+  // A project, then my own template from it.
+  const boardId = await drive.templates.create('project.move', { title: 'Our move' })
+  const boardDoc = drive.workOf(boardId)
   assert.equal(readLists(boardDoc).length, 4)
   addThread(boardDoc, { anchor: { kind: 'file' }, userId: drive.identity.userId, text: 'Not in templates' })
   const mine = drive.templates.save(boardId, { name: 'Our moving plan' })
   assert.ok(drive.templates.list().some((x) => x.id === mine && x.mine))
   const again = await drive.templates.create(mine)
-  const againDoc = drive.getDoc(again).ydoc
+  const againDoc = drive.workOf(again)
   assert.equal(drive.describe(again).title, 'Our moving plan')
   assert.deepEqual(readLists(againDoc).map((l) => l.name), readLists(boardDoc).map((l) => l.name))
   assert.equal(cardsIn(againDoc, readLists(againDoc)[0].id).length, 3)

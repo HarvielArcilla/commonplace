@@ -1,7 +1,6 @@
-// Tasks: a task list's window, and the Work room of a project
-// (project-view.js). A board, a backlog with sprints, a checklist, a table,
-// a timeline and reports, of the same tasks; and a panel for the one that's
-// open. Everything edits the file's Y.Doc through @commonplace/tasks.
+// A project's Tasks and Sprints rooms (project-view.js): a board, a
+// checklist, a table and a timeline in the one, a backlog and reports in
+// the other, all of the same tasks; and a panel for the one that's open. Everything edits the file's Y.Doc through @commonplace/tasks.
 
 import * as Y from 'yjs'
 import {
@@ -15,7 +14,7 @@ import {
 } from '@commonplace/tasks/issues'
 import { cardMap, cardsDoc, change, keepCards } from '@commonplace/tasks/where'
 import { FIELDS, TYPES_MAP } from '@commonplace/tasks/fields'
-import { VIEWS, NOTHING, isNarrowed, readViews } from '@commonplace/tasks/views'
+import { VIEWS, NOTHING, isNarrowed } from '@commonplace/tasks/views'
 import { allLabels } from '@commonplace/tasks/parts'
 import { addDays, dayOf, daysBetween } from '@commonplace/tasks/days'
 import { META } from '@commonplace/core/container'
@@ -24,13 +23,13 @@ import { state } from './state.js'
 import { toolButton, toolbarGroups, setToolbar, press } from './toolbar.js'
 import { countBy, badges } from './comment-marks.js'
 import { contacts } from './people.js'
-import { allCardsOf, cardsOf, chips, dueChip, epicChip, isWork, memberNames, moveChecked, picked, planned, priorityChip, PRIORITY_MARK, some, typeMark, whoChip } from './task-common.js'
+import { allCardsOf, cardsOf, chips, dueChip, epicChip, isWork, memberNames, moveChecked, picked, planned, priorityChip, PRIORITY_MARK, some, sprintsOn, typeMark, whoChip } from './task-common.js'
 import { BoardUndo } from './task-cards.js'
 import { writeTask } from './task-entry.js'
 import { drawPanel } from './task-panel.js'
 import { table } from './task-table.js'
 import { timelineView, reports } from './task-plans.js'
-import { filterLabel, openView, projectFilter, saveView, viewRows } from './task-views.js'
+import { filterLabel, projectFilter, saveView, viewRows } from './task-views.js'
 import { setupDialog, workflowDialog } from './task-setup.js'
 
 const ICON = {
@@ -41,21 +40,26 @@ const ICON = {
   redo: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="m11 4 3 3-3 3"/><path d="M13.5 7H6a3.5 3.5 0 0 0 0 7h3"/></svg>'
 }
 const VIEW_KEY = 'commonplace.tasksView'
-const LAYOUTS = { board: 'Board', backlog: 'Backlog', list: 'Checklist', table: 'Table', timeline: 'Timeline', reports: 'Reports' }
+const LAYOUTS = {
+  tasks: { board: 'Board', list: 'Checklist', table: 'Table', timeline: 'Timeline' },
+  sprints: { backlog: 'Backlog', reports: 'Reports' }
+}
 const GROUPS = { none: 'No groups', person: 'By person', epic: 'By epic', priority: 'By priority' }
 const DRAG = 'application/x-commonplace-card'
 
-// into: where it's drawn (a project's room), if not the whole window.
-export function mountTasks (o, { initialContent = null, into = null } = {}) {
+// into: the room it's drawn in; go(room): moves to another.
+export function mountTasks (o, { into, go }) {
   const v = {
     o,
     ydoc: o.ydoc,
     writable: true,
+    room: 'tasks',
     layout: loadLayout(),
+    last: { sprints: 'backlog' }, // room -> the layout it was left in
     hideDone: false,
     group: 'none',
     only: { ...NOTHING }, // what the margin and the filter narrow the tasks to
-    shown: true,
+    shown: false, // (drawn when its room is shown)
     view: null, // the saved view it began as
     open: null, // card id in the panel
     undo: new BoardUndo(o.ydoc)
@@ -66,9 +70,10 @@ export function mountTasks (o, { initialContent = null, into = null } = {}) {
   v.margin = el('nav', { class: 'tasks-nav', 'aria-label': 'Sprints, epics and people' })
   v.openCard = (id) => openCard(v, id)
   v.render = () => render(v)
+  // Shows a layout, in whichever room has it.
+  v.see = (layout) => { const room = layout in LAYOUTS.sprints && sprintsOn(v) ? 'sprints' : 'tasks'; v.last[room] = layout in LAYOUTS[room] ? layout : 'board'; if (room === v.room) { v.layout = v.last[room]; render(v) } else go(room) }
   v.card = (id) => readCard(o.ydoc, id)
-  const desk = into || $('#desk')
-  desk.replaceChildren(v.root)
+  into.replaceChildren(v.root)
 
   let frame = 0
   const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; if (!v.shown) return; render(v); o.refreshMargin() }) }
@@ -97,17 +102,20 @@ export function mountTasks (o, { initialContent = null, into = null } = {}) {
     document.removeEventListener('keydown', onKey)
     v.undo.destroy()
   }
-  v.shown = !into // (a room is drawn when it's shown)
-  if (v.shown) { renderToolbar(v); render(v) }
-  const view = initialContent?.view && readViews(o.ydoc.getMap(VIEWS)).find((x) => x.id === initialContent.view)
-  if (view) openView(v, view)
-  if (initialContent?.card && readCard(o.ydoc, initialContent.card)) openCard(v, initialContent.card)
 
   return {
     focus: () => {},
-    // (In a project's room: shown or not, and showing one task.)
-    show (on, card = null) { v.shown = on; if (!on) return; renderToolbar(v); render(v); if (card && readCard(o.ydoc, card)) openCard(v, card) },
-    see (layout) { v.layout = layout; render(v) },
+    // room: 'tasks', 'sprints', or null when neither's shown. card: one to
+    // open; only: what to narrow the tasks to.
+    show (room, { card = null, only = null } = {}) {
+      v.shown = Boolean(room)
+      if (!room) return
+      if (room !== v.room) { v.last[v.room] = v.layout; v.room = room; v.layout = v.last[room] }
+      if (only) { v.only = { ...NOTHING, ...only }; v.view = null; v.layout = 'list' }
+      renderToolbar(v)
+      render(v)
+      if (card && readCard(o.ydoc, card)) openCard(v, card)
+    },
     margin: { element: v.margin },
     setEditable (writable) { if (writable !== v.writable) { v.writable = writable; if (v.shown) render(v) } },
     notes () {
@@ -120,7 +128,7 @@ export function mountTasks (o, { initialContent = null, into = null } = {}) {
       if (cardsDoc(v.ydoc) !== v.ydoc) keepCards(ydoc, cardsDoc(v.ydoc)) // (a project's tasks have histories of their own)
       v.root.hidden = true
       const shown = el('div', { class: 'tasks-app' }, el('div', { class: 'tasks-main' }, board({ ...v, known: {}, ydoc, writable: false, open: null, group: 'none', only: { ...NOTHING }, preview: true })))
-      desk.append(shown)
+      into.append(shown)
       return { title: ydoc.getMap(META).get('title') || '', close () { shown.remove(); ydoc.destroy(); v.root.hidden = false } }
     },
     async exportPayload () { return { payload: { names: memberNames(v) } } },
@@ -136,7 +144,7 @@ export function mountTasks (o, { initialContent = null, into = null } = {}) {
   }
 }
 
-const loadLayout = () => { try { const l = localStorage.getItem(VIEW_KEY); return Object.hasOwn(LAYOUTS, l) ? l : 'board' } catch { return 'board' } }
+const loadLayout = () => { try { const l = localStorage.getItem(VIEW_KEY); return Object.hasOwn(LAYOUTS.tasks, l) ? l : 'board' } catch { return 'board' } }
 
 // Who else has which card open (for a colored outline and their name).
 function peersOn (v) {
@@ -161,17 +169,19 @@ function drawMargin (v) {
     el('p', { class: 'margin-heading' }, title),
     items.length ? el('ul', {}, ...items) : el('p', { class: 'nav-empty' }, empty))
 
-  const sprints = readSprints(ydoc).filter((s) => s.state !== 'closed')
+  const sprints = sprintsOn(v) ? readSprints(ydoc).filter((s) => s.state !== 'closed') : []
+  // (In the backlog, to where it is; on a board, only what's in it.)
   const toSprint = (id) => {
+    if (v.room === 'tasks') { pick('sprint', id || 'none'); return }
     setLayout(v, 'backlog')
     v.main.querySelector(id ? `[data-sprint="${id}"]` : '.backlog-main > :last-child')?.scrollIntoView({ block: 'start', behavior: 'smooth' })
   }
   const sprintRows = sprints.map((s) => {
     const t = sprintTotals(ydoc, s.id)
-    return row(s.name, `${t.done}/${t.cards}`, { run: () => toSprint(s.id), title: `${s.name}${s.state === 'active' ? ' (going now)' : ''}`, extra: s.state === 'active' ? el('span', { class: 'sprint-now' }, 'now') : null })
+    return row(s.name, `${t.done}/${t.cards}`, { on: v.room === 'tasks' && v.only.sprint === s.id, run: () => toSprint(s.id), title: `${s.name}${s.state === 'active' ? ' (going now)' : ''}`, extra: s.state === 'active' ? el('span', { class: 'sprint-now' }, 'now') : null })
   })
   const backlogCount = sprintCards(ydoc, null).length
-  if (sprints.length) sprintRows.push(row('Backlog', String(backlogCount), { run: () => toSprint(null) }))
+  if (sprints.length) sprintRows.push(row('Backlog', String(backlogCount), { on: v.room === 'tasks' && v.only.sprint === 'none', run: () => toSprint(null) }))
 
   const epicRows = epics(ydoc).map((e) => {
     const p = epicProgress(ydoc, e.id)
@@ -238,8 +248,8 @@ function board (v) {
   const all = allCardsOf(v)
   // With sprints going, the board is theirs (or the one chosen's); epics
   // live in the backlog.
-  const going = activeSprints(v.ydoc)
-  const chosen = readSprints(v.ydoc).find((s) => s.id === v.only.sprint)
+  const going = sprintsOn(v) ? activeSprints(v.ydoc) : []
+  const chosen = sprintsOn(v) && readSprints(v.ydoc).find((s) => s.id === v.only.sprint)
   const sprint = chosen || (v.only.sprint !== 'none' && going[0]) || null
   const inPlay = (c) => isWork(c) && (v.only.sprint ? true : !going.length || going.some((s) => s.id === c.sprint))
   const shown = (c) => (!v.hideDone || !c.done) && inPlay(c) && picked(v, c)
@@ -539,19 +549,19 @@ function openCard (v, id) {
 
 function setLayout (v, layout) {
   v.layout = layout
-  try { localStorage.setItem(VIEW_KEY, layout) } catch {}
+  if (v.room === 'tasks') try { localStorage.setItem(VIEW_KEY, layout) } catch {}
   render(v)
 }
 
 function renderToolbar (v) {
-  const segments = el('div', { class: 'segments tasks-layouts', role: 'group', 'aria-label': 'View' }, ...Object.entries(LAYOUTS).map(([k, name]) => el('button', { type: 'button', 'data-layout': k, onclick: () => setLayout(v, k) }, name)))
+  const segments = el('div', { class: 'segments tasks-layouts', role: 'group', 'aria-label': 'View' }, ...Object.entries(LAYOUTS[v.room]).map(([k, name]) => el('button', { type: 'button', 'data-layout': k, onclick: () => setLayout(v, k) }, name)))
   const filter = el('input', { type: 'search', class: 'tasks-filter', placeholder: 'Find', 'aria-label': 'Show only tasks with these words', value: v.only.text, oninput: (e) => { v.only.text = e.target.value.trim(); render(v) }, onkeydown: (e) => { if (e.key === 'Escape') { e.target.value = ''; v.only.text = ''; render(v) } } })
   const group = el('select', { class: 'tool-select tasks-group', 'aria-label': 'Group the board', onchange: (e) => { v.group = e.target.value; render(v) } }, ...Object.entries(GROUPS).map(([k, name]) => el('option', { value: k, selected: k === v.group || null }, name)))
   setToolbar(toolbarGroups([
     [segments], [el('button', { type: 'button', class: 'btn btn-quiet tasks-narrow', onclick: (e) => projectFilter(v, e.currentTarget) }, 'Filter'), filter, group],
     [toolButton('hideDone', 'Hide done tasks', ICON.hideDone, () => { v.hideDone = !v.hideDone; render(v) }),
-      toolButton('addList', 'Add a list', ICON.addList, () => { setLayout(v, 'board'); const id = addList(v.ydoc, 'New list'); requestAnimationFrame(() => renameInline(v, { id, name: 'New list' })) }),
-      toolButton('project', 'Numbers, fields and types', ICON.project, () => setupDialog(v))],
+      v.room !== 'tasks' ? null : toolButton('addList', 'Add a list', ICON.addList, () => { setLayout(v, 'board'); const id = addList(v.ydoc, 'New list'); requestAnimationFrame(() => renameInline(v, { id, name: 'New list' })) }),
+      toolButton('project', 'Numbers, fields and types', ICON.project, () => setupDialog(v))].filter(Boolean),
     [toolButton('undo', 'Undo', ICON.undo, () => v.undo.undo(), { key: 'Mod-Z' }), toolButton('redo', 'Redo', ICON.redo, () => v.undo.redo(), { key: 'Mod-Shift-Z' })]
   ]))
 }

@@ -36,6 +36,8 @@ import { Orgs } from './parts/orgs.js'
 import { Projects } from './parts/projects.js'
 import { Requests } from './parts/requests.js'
 import { Tasks } from './parts/tasks.js'
+import { Dates } from './parts/dates.js'
+import { copyWork } from '@commonplace/projects/model'
 import { Summary } from './parts/summary.js'
 import { Tags, sharedTags } from './parts/tags.js'
 import { serverApp } from './team-drives.js'
@@ -301,9 +303,9 @@ export class Drive extends EventEmitter {
   // Everything in my Drive, shared folders included (kind 'folder').
   list () {
     // Servers and organizations show in Settings, not as files; a file's own
-    // small space is part of the file; a project's tasks are on its board.
+    // small space is part of the file.
     return [...this.files.values()]
-      .filter((e) => !['server', 'org', 'share', 'chat', 'notes'].includes(e.type) && !(e.type === 'task' && this.inProject(e.docId)))
+      .filter((e) => !['server', 'org', 'share', 'chat', 'notes'].includes(e.type))
       .map((e) => this.describe(e.docId))
       .sort((a, b) => (b.lastActivityAt || 0) - (a.lastActivityAt || 0))
   }
@@ -360,6 +362,13 @@ export class Drive extends EventEmitter {
       .map((a) => ({ type: a.type, kind: a.kind, name: a.name, description: a.description, exports: a.exports || [] }))
   }
 
+  // When someone else last changed it and who, and when I did.
+  _lastChange (entry) {
+    const recent = this._recent.get(entry.docId)
+    const [now, kept] = [recent?.at || 0, entry.lastChangedAt || 0]
+    return { at: Math.max(now, kept), by: now >= kept ? recent?.by || entry.lastChangedBy || null : entry.lastChangedBy, mine: entry.lastEditedAt || 0 }
+  }
+
   describe (docId) {
     const entry = this.files.get(docId)
     if (!entry) return null
@@ -379,10 +388,8 @@ export class Drive extends EventEmitter {
     const owner = ownerId ? { userId: ownerId, name: ownerId === this.identity.userId ? this.identity.name : nameOf(ownerId, entry.owner?.name) } : null
     const isOwner = ownerId === this.identity.userId
     const ownerOnline = isOwner || status.peers.some((p) => p.userId === ownerId)
-    const recent = this._recent.get(docId)
-    const remoteAt = Math.max(recent?.at || 0, entry.lastChangedAt || 0)
-    const changeBy = (recent?.at || 0) >= (entry.lastChangedAt || 0) ? (recent?.by || entry.lastChangedBy) : entry.lastChangedBy
-    const changeAt = Math.max(remoteAt, entry.lastEditedAt || 0)
+    const { at: remoteAt, by: changeBy, mine } = this._lastChange(entry)
+    const changeAt = Math.max(remoteAt, mine)
     const members = doc?.members.exists
       ? doc.members.detailed().map(({ userId, role, until, after, org }) => ({
         userId,
@@ -432,8 +439,8 @@ export class Drive extends EventEmitter {
       tags: this.tagsOf(docId),
       projects: this.projectsOf(docId),
       // A project: how it stands, and the folder it is ({ status, due, doneAt,
-      // folderId, queue }), queue being where it takes requests.
-      project: entry.type === 'project' && seen.work ? { status: seen.work.status, due: seen.work.due, doneAt: seen.work.doneAt, folderId: this.folderOfProject(docId), queue: this.queueOf(docId) } : null,
+      // folderId, rooms, queue }), queue being where it takes requests.
+      project: entry.type === 'project' && seen.work ? { status: seen.work.status, due: seen.work.due, doneAt: seen.work.doneAt, folderId: this.folderOfProject(docId), rooms: seen.work.rooms, queue: this.queueOf(docId) } : null,
       contributed: Boolean(entry.contributed),
       contributors: entry.contributors || [],
       starred: Boolean(entry.starred),
@@ -504,8 +511,8 @@ export class Drive extends EventEmitter {
     const doc = this.engine.getDoc(docId)
     if (!doc) return NO_GLANCE
     g = (!doc._ydoc && this.engine.card(doc)?.glance) || this._look(docId)
-    // (A card from before the Drive kept this.)
-    if (g.work === undefined && this.appsByType.get(this.files.get(docId)?.type)?.work) g = this._look(docId)
+    // (A card from before the Drive kept what it does now.)
+    if (g.looks !== LOOKS) g = this._look(docId)
     this._glances.set(docId, g)
     return g
   }
@@ -514,6 +521,7 @@ export class Drive extends EventEmitter {
     const { ydoc } = this.engine.getDoc(docId)
     const app = this.appsByType.get(this.files.get(docId)?.type)
     return {
+      looks: LOOKS,
       people: Object.fromEntries([...ydoc.getMap(PEOPLE)].map(([u, p]) => [u, p?.name]).filter(([, n]) => typeof n === 'string' && n)),
       preview: app ? safePreview(app, ydoc) : '',
       thumb: app?.thumbnail ? safeCall(() => app.thumbnail(ydoc), null) : null,
@@ -521,7 +529,7 @@ export class Drive extends EventEmitter {
       conflicts: openConflicts(ydoc).map((c) => ({ id: c.id, kind: c.kind, unit: c.unit, names: c.versions.map((v) => [v.userId, v.name]) })),
       relays: [...ydoc.getMap(RELAYS_MAP).keys()],
       tags: sharedTags(ydoc),
-      // What there is to do in it, or how it stands (task lists, projects).
+      // What there is to do in it, or how it stands (tasks, projects).
       work: app?.work ? safeCall(() => app.work(ydoc), null) : undefined,
       // How many comments it has, resolved or not (a task's show on its card).
       talk: this.files.get(docId)?.type === 'task' ? readThreads(ydoc).reduce((n, t) => n + t.messages.length, 0) : 0,
@@ -742,6 +750,10 @@ export class Drive extends EventEmitter {
     if (!this.mayTake(docId)) throw new Error(NO_TAKING)
     const roots = app.history.roots.filter((r) => r.name !== 'responses')
     const where = this.shared.placeOf(docId)
+    if (entry.type === 'project') {
+      const beside = where && this._above(where)
+      return this.createProject(`Copy of ${entry.title || 'Untitled'}`.slice(0, 200), beside, { fill: (ydoc) => copyWork(ydoc, this.workOf(docId)) })
+    }
     const copyId = await this.create(entry.type, `Copy of ${entry.title || 'Untitled'}`.slice(0, 200), {
       folderId: where && this.shared.isFolder(where) && canEdit(this.engine.access(where)?.role) ? where : this.folders.has(entry.folderId) ? entry.folderId : null,
       build: (ydoc) => { restoreContent(ydoc, doc.ydoc, roots); ydoc.getMap(META).set('title', `Copy of ${entry.title || 'Untitled'}`.slice(0, 200)) }
@@ -1090,9 +1102,10 @@ export const NO_TAKING = 'Its owner has turned off copying, printing and exporti
 
 // Kept in memory: they decide who has what, or are read all the time.
 const HOT = new Set(['folder', 'share', 'server', 'org', 'requests', 'chat', 'notes', 'mail', 'file', undefined, null])
+const LOOKS = 2 // raised when what a glance holds changes (glance, _look)
 const NO_GLANCE = { people: {}, preview: '', thumb: null, review: { comments: 0, suggestions: 0 }, conflicts: [], relays: [] }
 
-mixParts(Drive, [Access, Chat, Computers, Conflicts, Notes, Folders, Limits, Orgs, Projects, Relays, Requests, Summary, Tags, Tasks, TeamDrives, VersionHistory])
+mixParts(Drive, [Access, Chat, Computers, Conflicts, Dates, Notes, Folders, Limits, Orgs, Projects, Relays, Requests, Summary, Tags, Tasks, TeamDrives, VersionHistory])
 
 // A stable id for this computer, kept outside the identity so linking or
 // moving a Drive never copies it.

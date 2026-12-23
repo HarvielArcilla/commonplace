@@ -9,17 +9,17 @@ import * as Y from 'yjs'
 import createTestnet from 'hyperdht/testnet.js'
 import DHT from 'hyperdht'
 import { Drive } from '@commonplace/drive'
-import { tasksApp, taskApp } from '@commonplace/tasks'
+import { taskApp } from '@commonplace/tasks'
 import { projectsApp } from '@commonplace/projects'
 import { addCard, updateCard, readCard, readLists, allCards, deleteCard } from '@commonplace/tasks/model'
 import { NOTHING, matches } from '@commonplace/tasks/views'
 import { addSprint, moveToSprint, startSprint } from '@commonplace/tasks/issues'
 import { addSteps, stepsOf } from '@commonplace/tasks/parts'
-import { readTask, readText, writeText } from '@commonplace/tasks/file'
+import { readTask, writeTask, readText, writeText } from '@commonplace/tasks/file'
 import { cardsDoc, idFrom } from '@commonplace/tasks/where'
 import { initContainer } from '@commonplace/core/container'
 
-const APPS = [tasksApp, taskApp, projectsApp]
+const APPS = [taskApp, projectsApp]
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cp-task-'))
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 async function until (fn, what, ms = 40000) {
@@ -47,7 +47,7 @@ test('a project’s tasks are files in its folder, gathered again when the app s
   const e = d.files.get(id)
   assert.deepEqual([e.type, e.title, e.folderId, d.projectAround(id).docId], ['task', 'Write copy', d.folderOfProject(p), p])
   assert.ok(!d.getDoc(p).ydoc.getMap('cards').size, 'none in the project’s own file')
-  assert.deepEqual([d.list().map((f) => f.type), d.project(p).files.count], [['project'], 0], 'nor among its files')
+  assert.deepEqual([d.list().map((f) => f.type).sort(), d.list().find((f) => f.type === 'task').folderId], [['project', 'task'], d.folderOfProject(p)], 'and it’s in the Drive like any file')
   // Taken off, and back.
   deleteCard(d.workOf(p), id)
   assert.ok(d.files.get(id).trashedAt && !d.projectAround(id))
@@ -59,9 +59,9 @@ test('a project’s tasks are files in its folder, gathered again when the app s
   assert.deepEqual([again.project(p).tasks.total, readCard(again.workOf(p), id).due], [1, '2027-01-05'])
 })
 
-test('moving a task: to another project, the inbox and out of a list, with what’s on it', async (t) => {
+test('moving a task: to another project, the inbox and out of a folder, with what’s on it', async (t) => {
   const d = await alone(t)
-  const [site, print, list] = [await d.createProject('New site'), await d.createProject('Print'), await d.create('tasks', 'List')]
+  const [site, print, folder] = [await d.createProject('New site'), await d.createProject('Print'), d.createFolder('Odds and ends')]
   const y = d.workOf(site)
   const id = add(d, site, 'A sign', { notes: 'A metre wide' })
   const part = add(d, site, 'Measure the window', { parent: id })
@@ -78,17 +78,23 @@ test('moving a task: to another project, the inbox and out of a list, with what�
   assert.deepEqual([titles(d, site), titles(d, print)], [[], ['A sign', 'Measure the window', 'Order paper']])
   d.moveTask(id, null)
   assert.deepEqual([d.myWork().inbox.open.map((x) => x.title).sort(), titles(d, print), readCard(d.workOf(null), id).was], [['A sign', 'Measure the window'], ['Order paper'], ['NS-1', 'PRI-2']])
-  const inList = add(d, list, 'Ring Ana', { due: '2027-02-01' })
-  d.moveTask(inList, site, { from: list })
-  assert.deepEqual([titles(d, list), titles(d, site), readCard(d.workOf(site), inList).due, d.files.get(inList).type], [[], ['Ring Ana'], '2027-02-01', 'task'])
-  assert.throws(() => d.moveTask(id, list), /Choose a project/)
+  // In a folder it's a file like any other; dragged into a project's, or a
+  // folder in one, it's one of the project's tasks.
+  const loose = await d.create('task', 'Ring Ana', { folderId: folder, build: (doc) => writeTask(doc, { title: 'Ring Ana', due: '2027-02-01', created: 1 }) })
+  const sub = d.createFolder('Calls', d.folderOfProject(site))
+  d.moveFile(loose, sub)
+  assert.deepEqual([titles(d, site), readCard(d.workOf(site), loose).due, readCard(d.workOf(site), loose).num, d.files.get(loose).folderId], [['Ring Ana'], '2027-02-01', 1, sub])
+  d.moveFile(loose, d.folderOfProject(print))
+  assert.deepEqual([titles(d, site), titles(d, print), readCard(d.workOf(print), loose).was], [[], ['Order paper', 'Ring Ana'], ['NS-1']])
+  d.moveFile(loose, d.folderOfProject(site))
+  assert.throws(() => d.moveTask(id, folder), /Choose a project/)
   const jotted = d.jot('Buy stamps', { due: '2027-01-02' })
   assert.deepEqual(d.myWork().inbox.open.find((x) => x.id === jotted).due, '2027-01-02')
 
   // An ordinary folder again: its tasks stay in it, as files.
-  const folder = d.folderOfProject(site)
-  d.stopProject(folder)
-  assert.deepEqual(d.list().filter((f) => f.folderId === folder).map((f) => [f.type, f.title]), [['task', 'Ring Ana']])
+  const was = d.folderOfProject(site)
+  d.stopProject(was)
+  assert.deepEqual(d.list().filter((f) => f.folderId === was).map((f) => [f.type, f.title]), [['task', 'Ring Ana']])
 })
 
 test('two people on one board: tasks, changes and words reach each other, and a viewer changes nothing', async (t) => {
@@ -111,6 +117,8 @@ test('two people on one board: tasks, changes and words reach each other, and a 
   updateCard(maya.workOf(p), ids[0], { title: 'Renamed' })
   updateCard(lee.workOf(p), ids[0], { due: '2027-03-01' })
   await until(() => [maya, lee].every((d) => { const c = readCard(d.workOf(p), ids[0]); return c.title === 'Renamed' && c.due === '2027-03-01' }), 'both changes to one task')
+  updateCard(lee.workOf(p), ids[4], { done: true })
+  await until(() => maya.changedSince(p, 1).find((x) => x.docId === ids[4])?.by === 'Lee' && maya.describe(ids[4]).lastChangedBy === 'Lee', 'Maya to see who did')
   assert.ok(seen.includes(p))
 
   ana.sayOnTask(ids[1], 'Is this right, @Maya?')
@@ -147,7 +155,7 @@ test('an epic moves with its tasks', async (t) => {
 
 test('views: across every project, and what changes from there', async (t) => {
   const d = await alone(t)
-  const [site, print, list] = [await d.createProject('New site'), await d.createProject('Print'), await d.create('tasks', 'List')]
+  const [site, print, list] = [await d.createProject('New site'), await d.createProject('Print'), await d.createProject('List')]
   const late = add(d, site, 'Copy', { due: '2026-01-05', priority: 'highest', assignee: uid(d) })
   add(d, print, 'Paper', { due: '2099-01-05', priority: 'high', labels: ['Ink'] })
   add(d, list, 'Milk')

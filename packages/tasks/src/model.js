@@ -1,4 +1,4 @@
-// Tasks, on top of a file's Y.Doc: a task list's, or a project's own
+// Tasks, on top of a board's Y.Doc: a project's own
 // (@commonplace/projects). No DOM code.
 //
 //   ydoc.getArray('lists')     list (column) ids, in order

@@ -131,6 +131,11 @@ function folderStats (id) {
 const tagHere = () => (state.prefs.filter.startsWith('tag:') ? state.prefs.filter.slice(4) : null)
 const tagName = () => allTags().find((t) => t.name.toLowerCase() === tagHere())?.name || tagHere()
 
+// Whether the tasks here are open (see visibleItems), and where "here" is.
+const placeKey = () => `${state.prefs.filter} ${state.folderId || ''}`
+const inTasks = () => state.tasksOf === placeKey()
+const openTasks = () => { state.tasksOf = placeKey(); renderDrive() }
+
 const RECENT_MS = 30 * 864e5 // Recent: changed in the last 30 days
 
 function matchesFilters (f) {
@@ -152,13 +157,19 @@ function visibleItems () {
   // Starred files and the trash are gathered from every folder.
   const everywhere = searching || ['starred', 'trash', 'recent', 'shared', 'mine'].includes(state.prefs.filter) || Boolean(tagHere()) || state.prefs.type !== 'all'
   const inFolder = (f) => (f.folderId || null) === (state.folderId || null)
-  // (A project is its folder here, an organization's queues are under
-  // Requests and the inbox under My work, so none is a file here as well.)
-  const elsewhere = (f) => Boolean(f.project?.folderId) || (f.kind === 'requests' && f.org) || (f.kind === 'task' && !f.folderId)
+  // (A project is its folder here, and an organization's queues are under
+  // Requests, so neither is a file here as well.)
+  const elsewhere = (f) => Boolean(f.project?.folderId) || (f.kind === 'requests' && f.org)
   let files = (inTrash() ? trashed() : docs()).filter((f) => (everywhere || (inFolder(f) && !elsewhere(f))) && matchesFilters(f))
   // (#word finds a tag.)
   if (searching) files = files.filter((f) => (q.startsWith('#') ? (f.tags || []).some((t) => t.name.toLowerCase().startsWith(q.slice(1))) : `${f.title} ${f.preview} ${(f.tags || []).map((t) => t.name).join(' ')}`.toLowerCase().includes(q)))
-  let folders = everywhere || state.prefs.filter !== 'all' || state.prefs.type !== 'all'
+  // Tasks are files like any other, but there can be hundreds: they're one
+  // row, which opens to them all. What's looked for or chosen shows each.
+  const together = !searching && state.prefs.type === 'all' && !['starred', 'trash'].includes(state.prefs.filter) && !tagHere()
+  const tasks = together ? files.filter((f) => f.kind === 'task') : []
+  if (inTasks() && !tasks.length) state.tasksOf = null
+  if (together) files = inTasks() ? tasks : files.filter((f) => f.kind !== 'task')
+  let folders = inTasks() || everywhere || state.prefs.filter !== 'all' || state.prefs.type !== 'all'
     ? []
     : state.folders.filter((f) => (f.parentId || null) === (state.folderId || null) && !f.teamDrive)
   if (searching) folders = state.folders.filter((f) => f.name.toLowerCase().includes(q))
@@ -172,7 +183,7 @@ function visibleItems () {
   else files.sort((a, b) => (b.lastActivityAt || 0) - (a.lastActivityAt || 0))
   if (inTrash()) files.sort((a, b) => b.trashedAt - a.trashedAt)
   folders.sort(name)
-  return { files, folders, searching: everywhere }
+  return { files, folders, tasks: inTasks() ? [] : tasks, searching: everywhere }
 }
 
 // ---- rendering --------------------------------------------------------------
@@ -216,7 +227,7 @@ function drawDrive () {
   if (page) { page(list); return }
   list.replaceChildren()
   list.className = `ledger ledger-${state.prefs.mode}`
-  const { files, folders, searching } = visibleItems()
+  const { files, folders, tasks, searching } = visibleItems()
 
   if (inTrash()) list.append(trashBar(files))
   const team = !inTrash() && state.prefs.filter === 'all' && !state.query.trim() ? driveOfFolder(state.folderId) : null
@@ -229,7 +240,7 @@ function drawDrive () {
     list.append(emptyState())
     return
   }
-  if (!files.length && !folders.length) {
+  if (!files.length && !folders.length && !tasks.length) {
     const [title, hint] = (state.query.trim()
       ? ['No matches', 'Try a different word, or clear the search.']
       : inTrash() ? ['The trash is empty', 'Files you remove from your Drive wait here, so you can bring them back.']
@@ -244,8 +255,8 @@ function drawDrive () {
     list.append(el('div', { class: 'empty' }, el('h2', {}, title), el('p', {}, hint)))
     return
   }
-  if (state.prefs.mode === 'grid') renderGrid(list, files, folders, searching)
-  else renderList(list, files, folders, searching)
+  if (state.prefs.mode === 'grid') renderGrid(list, files, folders, tasks, searching)
+  else renderList(list, files, folders, tasks, searching)
 }
 
 function trashBar (files) {
@@ -284,7 +295,7 @@ function renderCrumbs () {
   const VIEW_NAMES = { recent: 'Recent', starred: 'Starred', shared: 'Shared with me', mine: 'Owned by me', trash: 'Trash', work: 'My work', requests: 'Requests', summary: 'Summary', ...(tagHere() ? { [state.prefs.filter]: `#${tagName()}` } : {}) }
   const app = state.prefs.type !== 'all' ? state.apps.find((a) => a.kind === state.prefs.type) : null
   const root = app ? (app.kind === 'mail' ? 'Mail' : app.kind === 'contacts' ? 'Contacts' : app.name) : VIEW_NAMES[state.prefs.filter] || team?.name || 'My Drive'
-  const crumbs = [{ id: team?.id || null, name: root, drive: !app && !VIEW_NAMES[state.prefs.filter] }, ...(app || VIEW_NAMES[state.prefs.filter] ? [] : path)]
+  const crumbs = [{ id: team?.id || null, name: root, drive: !app && !VIEW_NAMES[state.prefs.filter] }, ...(app || VIEW_NAMES[state.prefs.filter] ? [] : path), ...(inTasks() ? [{ name: 'Tasks', tasks: true }] : [])]
   crumbs.forEach((c, i) => {
     const last = i === crumbs.length - 1
     if (i > 0) nav.append(el('span', { class: 'crumb-sep', 'aria-hidden': 'true' }, '/'))
@@ -295,7 +306,8 @@ function renderCrumbs () {
       if (last && team) nav.append(el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `Options for ${c.name}`, onclick: (e) => folderMenu(e.currentTarget, team) }, svg(icons.more)))
     } else if (last) {
       const title = el('h1', { class: 'crumb current' }, c.name)
-      if (c.id) {
+      if (c.tasks) nav.append(title)
+      else if (c.id) {
         const more = el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `Options for folder ${c.name}`, onclick: (e) => folderMenu(e.currentTarget, folderById(c.id)) }, svg(icons.more))
         nav.append(title, more)
         if (c.shared) nav.append(el('button', { type: 'button', class: 'btn btn-quiet crumb-share', onclick: () => shareDialog(c.id) }, svg(icons.sharedFolder), el('span', {}, sharedNote(c).text)), chatButton(c), callButton(c.id, c.name))
@@ -303,7 +315,7 @@ function renderCrumbs () {
       else if (tagHere()) nav.append(title, el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `Options for the tag ${tagName()}`, onclick: (e) => tagMenu(e.currentTarget, tagName(), (to) => { state.prefs.filter = to ? `tag:${to.toLowerCase()}` : 'all'; savePrefs(); renderDrive() }) }, svg(icons.more)))
       else nav.append(title, ...(app?.kind === 'mail' ? [el('button', { type: 'button', class: 'btn btn-quiet crumb-share', onclick: () => connectMail() }, '+ Connect an account')] : [])) // (a view: Recent, Starred, an app...)
     } else {
-      const b = el('button', { type: 'button', class: 'crumb', onclick: () => (c.project ? openFolder(c) : goTo(c.id)) }, c.name)
+      const b = el('button', { type: 'button', class: 'crumb', onclick: () => (c.project && !inTasks() ? openFolder(c) : goTo(c.id)) }, c.name)
       dropTarget(b, c.id)
       nav.append(b)
     }
@@ -340,6 +352,10 @@ function emptyState () {
 // A file's kind, as its icon in the app's colour.
 const kindMark = (f) => { const s = svg(kindIcon(f.kind, f.thumb?.kind)); s.classList.add(`kind-${f.kind}`); return s }
 
+const titleOf = (f) => el('span', { class: f.kind === 'task' && f.thumb?.done ? 'finished' : null }, f.title || 'Untitled')
+const tasksIcon = () => kindMark({ kind: 'task' })
+const lastOf = (files) => files.reduce((m, f) => Math.max(m, f.lastActivityAt || 0), 0)
+
 // The files of a view, as many as fit (long-list.js).
 function drawFiles (parent, files, make) {
   const { mode, filter, type, sort } = state.prefs
@@ -350,7 +366,7 @@ const openable = (f) => f.supported && !f.waitingForPeer
 
 // ---- list view ----------------------------------------------------------------
 
-function renderList (list, files, folders, searching) {
+function renderList (list, files, folders, tasks, searching) {
   list.append(el('div', { class: 'ledger-head', 'aria-hidden': 'true' },
     el('span', {}, 'Name'), el('span'), el('span', {}, 'Owner'), el('span', {}, 'Last change'), el('span')))
 
@@ -379,6 +395,14 @@ function renderList (list, files, folders, searching) {
     list.append(row)
   }
 
+  if (tasks.length) {
+    const row = el('div', { class: 'row row-folder', role: 'button', tabindex: '0', 'aria-label': plural(tasks.length, 'task'), onclick: openTasks, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); openTasks() } } },
+      el('div', { class: 'row-main' }, el('p', { class: 'row-title' }, tasksIcon(), el('span', {}, 'Tasks'), el('span', { class: 'row-count' }, tasks.length.toLocaleString()))),
+      el('div', { class: 'row-status' }), el('div', { class: 'row-owner' }), el('div', { class: 'row-time' }, ago(lastOf(tasks))), el('div', { class: 'row-menu' }))
+    row.item = { key: 'tasks', title: 'Tasks', open: openTasks }
+    list.append(row)
+  }
+
   drawFiles(list, files, (f) => {
     const ownerName = f.role === 'owner' ? 'You' : (f.owner?.name || '—')
     const where = searching && f.folderId ? folderPath(f.folderId).map((p) => p.name).join(' / ') : null
@@ -393,7 +417,7 @@ function renderList (list, files, folders, searching) {
       onkeydown: (e) => { if (e.key === 'Enter' && openable(f) && e.target === row) { e.preventDefault(); openFromDrive(f) } }
     },
     el('div', { class: 'row-main' },
-      el('p', { class: 'row-title' }, kindMark(f), el('span', {}, f.title || 'Untitled'), tagMarks(f), star(f), where ? el('span', { class: 'row-where' }, `in ${where}`) : null)),
+      el('p', { class: 'row-title' }, kindMark(f), titleOf(f), tagMarks(f), star(f), where ? el('span', { class: 'row-where' }, `in ${where}`) : null)),
     statusCell(f),
     el('div', { class: 'row-owner' }, ownerName),
     el('div', { class: 'row-time', title: f.trashedAt ? `Moved to the trash ${ago(f.trashedAt)}` : f.lastChangedBy ? `Changed by ${f.lastChangedBy}` : null },
@@ -410,11 +434,11 @@ function renderList (list, files, folders, searching) {
 
 // Each file a card: its picture, then its name and a line of detail, all
 // inside the card.
-function renderGrid (list, files, folders, searching) {
+function renderGrid (list, files, folders, tasks, searching) {
   // Folders first, as a short row of their own; then the files.
   const folderGrid = el('div', { class: 'tiles tiles-folders', role: 'list', 'aria-label': 'Folders' })
   const grid = el('div', { class: 'tiles', role: 'list', 'aria-label': 'Files' })
-  if (folders.length) list.append(folderGrid)
+  if (folders.length || tasks.length) list.append(folderGrid)
   list.append(grid)
 
   for (const f of folders) {
@@ -438,6 +462,13 @@ function renderGrid (list, files, folders, searching) {
     folderGrid.append(tile)
   }
 
+  if (tasks.length) {
+    const tile = el('div', { class: 'tile tile-folder', role: 'listitem', tabindex: '0', 'aria-label': plural(tasks.length, 'task'), onclick: openTasks, onkeydown: (e) => { if (e.key === 'Enter') openTasks() } },
+      el('div', { class: 'tile-meta' }, el('p', { class: 'tile-title' }, tasksIcon(), el('span', {}, 'Tasks')), el('p', { class: 'tile-detail' }, el('span', {}, plural(tasks.length, 'file')))))
+    tile.item = { key: 'tasks', title: 'Tasks', open: openTasks }
+    folderGrid.append(tile)
+  }
+
   drawFiles(grid, files, (f) => {
     const tile = el('div', {
       class: `tile volume kind-${f.kind}${openable(f) ? '' : ' tile-disabled'}`,
@@ -449,7 +480,7 @@ function renderGrid (list, files, folders, searching) {
     },
     thumbnail(f),
     el('div', { class: 'tile-meta' },
-      el('p', { class: 'tile-title' }, el('span', {}, f.title || 'Untitled'), star(f)),
+      el('p', { class: 'tile-title' }, titleOf(f), star(f)),
       el('div', { class: 'tile-detail' },
         kindMark(f),
         el('span', { class: 'tile-when' }, searching && f.folderId ? `in ${folderById(f.folderId)?.name}` : ago(f.trashedAt || f.lastChangeAt || f.addedAt)),
@@ -485,7 +516,7 @@ function thumbnail (f) {
         }, b.text))),
       t?.count > 1 ? el('span', { class: 'thumb-count-badge' }, `${t.count} slides`) : null)
   }
-  if (f.kind === 'tasks') {
+  if (f.kind === 'project') {
     const lists = f.thumb?.lists || []
     return el('div', { class: 'thumb thumb-tasks', 'aria-hidden': 'true' }, ...lists.slice(0, 3).map((l) => el('div', { class: 'tt-list' },
       el('span', { class: 'tt-name' }, l.name),
@@ -572,6 +603,7 @@ function dropTarget (node, folderId) {
 
 export function goTo (folderId) {
   state.local = null
+  state.tasksOf = null
   state.folderId = folderId || null
   state.query = ''
   $('#search').value = ''
@@ -624,7 +656,7 @@ async function newDocument (type) {
   if (app?.kind === 'code') return newCodeFile(state.folderId) // named first: the name says the language
   if (app?.kind === 'mail') return connectMail()
   if (app?.kind === 'project') return newProject()
-  const title = { paged: 'Untitled document', sheet: 'Untitled spreadsheet', slides: 'Untitled presentation', tasks: 'Untitled list', requests: 'Requests', calendar: 'Untitled calendar', mail: 'Untitled mailbox', contacts: 'Contacts', whiteboard: 'Untitled whiteboard', design: 'Untitled design', form: 'Untitled form', notebook: 'Untitled notebook', paint: 'Untitled painting' }[app?.kind] || 'Untitled notes'
+  const title = { paged: 'Untitled document', sheet: 'Untitled spreadsheet', slides: 'Untitled presentation', task: '', requests: 'Requests', calendar: 'Untitled calendar', mail: 'Untitled mailbox', contacts: 'Contacts', whiteboard: 'Untitled whiteboard', design: 'Untitled design', form: 'Untitled form', notebook: 'Untitled notebook', paint: 'Untitled painting' }[app?.kind] || 'Untitled notes'
   const docId = await cp.createFile(type, title, app?.kind === 'contacts' && state.prefs.type === 'contacts' ? null : state.folderId)
   await handlers.openDocument(docId, { focusTitle: app?.kind !== 'contacts' })
 }
@@ -912,8 +944,11 @@ function fileMenu (anchor, f) {
 }
 
 export async function trashFile (f) {
+  // (A task goes from its project, for everyone, as it does on the board.)
+  const from = f.kind === 'task' && f.projects?.some((p) => !p.linked) ? f.folderId : null
+  if (from) await cp.moveFile(f.docId, null)
   await cp.trashFile(f.docId)
-  toast(`Moved “${f.title || 'Untitled'}” to the trash`, { label: 'Undo', run: () => cp.untrashFile(f.docId) })
+  toast(`Moved “${f.title || 'Untitled'}” to the trash`, { label: 'Undo', run: async () => { await cp.untrashFile(f.docId); if (from) await cp.moveFile(f.docId, from) } })
 }
 
 function detailsDialog (f) {

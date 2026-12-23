@@ -8,6 +8,7 @@ import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 import * as Y from 'yjs'
 import { restoreContent, META } from '@commonplace/core'
+import { copyWork } from '@commonplace/projects/model'
 
 const MAX_MINE = 200
 const MAX_BYTES = 20 * 1024 * 1024
@@ -80,6 +81,7 @@ export class Templates {
   async create (id, { title = null, folderId = null } = {}) {
     const t = this._find(id)
     if (!t) throw new Error('That template is gone.')
+    if (t.app.type === 'project') return this.drive.createProject(title || t.name, folderId, { fill: t.build })
     return this.drive.create(t.app.type, title || t.name, { folderId, build: t.build })
   }
 
@@ -92,7 +94,7 @@ export class Templates {
     const mine = this._mine()
     if (mine.length >= MAX_MINE) throw new Error(`You can keep up to ${MAX_MINE} templates. Delete one first.`)
     const snap = new Y.Doc()
-    restoreContent(snap, doc.ydoc, app.history.roots)
+    if (entry.type === 'project') copyWork(snap, this.drive.workOf(docId)); else restoreContent(snap, doc.ydoc, app.history.roots)
     snap.getMap(META).delete('title')
     const bytes = Y.encodeStateAsUpdate(snap)
     snap.destroy()

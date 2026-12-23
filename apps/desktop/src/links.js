@@ -1,17 +1,16 @@
 // Links between the apps, done in the background process because they
 // reach into other files in your Drive: action items from a document
-// become tasks in a project or a task list, a date in a document becomes a calendar
-// event, cards with due dates show on your calendars, and documents link
-// to each other as a wiki's pages (backlinks, lists of pages).
+// become tasks in a project, a date in a document becomes a calendar event,
+// and documents link to each other as a wiki's pages (backlinks, lists of
+// pages).
 //
 // Each file keeps its own people and keys, so nothing here shares a file
-// with anyone: a card added to a board is seen by the board's people, and
-// due dates are read only from boards you already have. You can only add
-// to files you can edit.
+// with anyone: a task added to a project is seen by the project's people.
+// You can only add to files you can edit.
 
 import { canEdit } from '@commonplace/core'
-import { readLists, readCard, allCards, addCard, updateCard, moveCard } from '@commonplace/tasks/model'
-import { issueKey, isFinished, sprintDays } from '@commonplace/tasks/issues'
+import { readLists, readCard, addCard, updateCard, moveCard } from '@commonplace/tasks/model'
+import { isFinished } from '@commonplace/tasks/issues'
 import { change } from '@commonplace/tasks/where'
 import { addEvent, dayKey, fromDayKey, addDays } from '@commonplace/calendar/model'
 import { readProps, linksIn, linkContext, queryPages } from '@commonplace/docs/wiki'
@@ -20,8 +19,6 @@ const MAX_ITEMS = 200
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 export function linkServices (drive) {
-  // Whatever keeps tasks: projects, and task lists.
-  const TASKS = ['project', 'tasks']
   const files = (kinds, { editable = false } = {}) => drive.list()
     .filter((f) => kinds.includes(f.kind) && drive.getDoc(f.docId) && (!editable || canEdit(f.role)))
   const editableDoc = (docId, kinds) => {
@@ -31,10 +28,10 @@ export function linkServices (drive) {
     if (!canEdit(f.role)) throw new Error('You can only view that file, so you can’t add to it.')
     return doc
   }
-  // Somewhere tasks are kept that I can change: a project, a task list, or
-  // (no id) my inbox.
+  // Somewhere tasks are kept that I can change: a project, or (no id)
+  // my inbox.
   const board = (id) => {
-    if (id) editableDoc(id, TASKS)
+    if (id) editableDoc(id, ['project'])
     return { ydoc: drive.workOf(id || null) }
   }
 
@@ -66,8 +63,8 @@ export function linkServices (drive) {
       return drive.create(here?.kind === 'paged' ? 'paged' : 'markdown', name, { folderId: here?.folderId || null })
     },
 
-    // Projects and task lists you can add to, with their lists.
-    boards: () => files(TASKS, { editable: true }).map((f) => ({ docId: f.docId, title: f.title || 'Untitled', lists: readLists(drive.getDoc(f.docId).ydoc) })),
+    // Projects you can add to, with their lists.
+    boards: () => files(['project'], { editable: true }).map((f) => ({ docId: f.docId, title: f.title || 'Untitled', lists: readLists(drive.getDoc(f.docId).ydoc) })),
 
     calendars: () => files(['calendar'], { editable: true }).map((f) => ({ docId: f.docId, title: f.title || 'Untitled calendar' })),
 
@@ -108,22 +105,6 @@ export function linkServices (drive) {
       const { ydoc } = editableDoc(calendarId, ['calendar'])
       ydoc.transact(() => addEvent(ydoc, { title: String(title || '').trim().slice(0, 500) || 'Untitled event', allDay: true, start: day, end: dayKey(addDays(fromDayKey(day), 1)) }), 'local')
       return true
-    },
-
-    // Cards with due dates on every board you have, and when sprints start
-    // and end, for your calendars.
-    dueTasks () {
-      const out = []
-      for (const f of files(TASKS)) {
-        const ydoc = drive.workOf(f.docId)
-        for (const c of allCards(ydoc)) {
-          const key = issueKey(ydoc, c)
-          if (c.due && DAY.test(c.due)) out.push({ docId: f.docId, board: f.title || 'Untitled', cardId: c.id, title: `${key ? `${key} ` : ''}${c.title || 'Untitled task'}`, due: c.due, done: Boolean(c.done) })
-        }
-        for (const s of sprintDays(ydoc)) out.push({ docId: f.docId, board: f.title || 'Untitled', title: s.title, due: s.day, done: false, kind: 'sprint' })
-      }
-      for (const c of allCards(drive.workOf(null))) if (c.due && DAY.test(c.due)) out.push({ docId: c.id, board: 'Inbox', cardId: c.id, title: c.title || 'Untitled task', due: c.due, done: Boolean(c.done) })
-      return out
     }
   }
 }

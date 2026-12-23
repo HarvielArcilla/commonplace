@@ -13,14 +13,15 @@ import { docsApps } from '@commonplace/docs'
 import { sheetsApp } from '@commonplace/sheets'
 import { codeApp } from '@commonplace/code'
 import { slidesApp } from '@commonplace/slides'
-import { tasksApp } from '@commonplace/tasks'
+import { taskApp } from '@commonplace/tasks'
+import { projectsApp } from '@commonplace/projects'
 import { calendarApp } from '@commonplace/calendar'
 import { whiteboardApp } from '@commonplace/whiteboard'
 import { designApp } from '@commonplace/design'
 import { formsApp } from '@commonplace/forms'
 import { META } from '@commonplace/core'
 
-const APPS = [...docsApps, sheetsApp, slidesApp, tasksApp, calendarApp, whiteboardApp, designApp, formsApp, codeApp]
+const APPS = [...docsApps, sheetsApp, slidesApp, projectsApp, taskApp, calendarApp, whiteboardApp, designApp, formsApp, codeApp]
 const GB = 1024 ** 3
 const DAY = 24 * 3600e3
 const STATUS_EVERY_MS = 60e3

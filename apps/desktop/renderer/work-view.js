@@ -1,9 +1,9 @@
-// My work: what's mine to do in every project and task list I have, soonest first.
+// My work: what's mine to do in every project I have, soonest first.
 // And how a task looks anywhere outside its board (a project uses it too).
 
 import { el, plural, toast, cleanError } from './ui.js'
 import { readQuick } from '@commonplace/tasks/quick'
-import { cp, state } from './state.js'
+import { cp } from './state.js'
 import { drawnPage } from './drive-page.js'
 import { viewTabs, drawMyView } from './my-views.js'
 
@@ -82,8 +82,8 @@ async function forYou (again) {
   const inbox = inboxSection(w.inbox, again)
   if (!w.open.length && !w.finished.length) {
     return [inbox, el('div', { class: 'empty' }, el('h2', {}, 'Nothing for you to do'),
-      el('p', {}, w.boards ? 'Tasks given to you in any of your projects and task lists gather here, soonest first.' : 'Tasks given to you gather here, from every project and task list you have. There are none yet.'),
-      w.boards ? null : el('button', { type: 'button', class: 'btn btn-primary', onclick: async () => window.dispatchEvent(new CustomEvent('commonplace:open', { detail: { docId: await cp.createFile('tasks', 'Untitled list', state.folderId) } })) }, 'Start a task list'))]
+      el('p', {}, w.boards ? 'Tasks given to you in any of your projects gather here, soonest first.' : 'Tasks given to you gather here, from every project you have. There are none yet.'),
+      w.boards ? null : el('button', { type: 'button', class: 'btn btn-primary', onclick: async () => window.dispatchEvent(new CustomEvent('commonplace:open', { detail: { docId: await cp.work('createProject', 'Untitled project', null) } })) }, 'Start a project'))]
   }
   const [today, week] = [day(), day(7)]
   const groups = [

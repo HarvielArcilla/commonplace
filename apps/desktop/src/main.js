@@ -35,7 +35,9 @@ import { slidesApp } from '@commonplace/slides'
 import { exportPptx, openPptx, MAX_PPTX_BYTES } from '@commonplace/slides/pptx'
 import { exportOdp, openOdp } from '@commonplace/slides/odp'
 import { formsApp } from '@commonplace/forms'
-import { tasksApp, taskApp } from '@commonplace/tasks'
+import { readSprints } from '@commonplace/tasks/issues'
+import { setRoom } from '@commonplace/projects/model'
+import { taskApp } from '@commonplace/tasks'
 import { exportCsv as tasksCsv, exportMarkdown as tasksMarkdown } from '@commonplace/tasks/convert'
 import { isJiraCsv, importJiraCsv, isTrelloJson, importTrelloJson } from '@commonplace/tasks/import'
 import { calendarApp } from '@commonplace/calendar'
@@ -84,7 +86,7 @@ const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const APPS = [...docsApps, sheetsApp, slidesApp, projectsApp, tasksApp, taskApp, requestsApp, calendarApp, whiteboardApp, designApp, paintApp, formsApp, codeApp, notebookApp, mailApp, contactsApp]
+const APPS = [...docsApps, sheetsApp, slidesApp, projectsApp, taskApp, requestsApp, calendarApp, whiteboardApp, designApp, paintApp, formsApp, codeApp, notebookApp, mailApp, contactsApp]
 // (Every scheme of the app's own, in one go: before it's ready, and once.)
 protocol.registerSchemesAsPrivileged([FILE_SCHEME_DEF, PAGE_SCHEME_DEF, LOCAL_SCHEME_DEF])
 // The PDF viewer's pen (drawing on the page, with undo and redo) saves
@@ -440,14 +442,15 @@ async function importBytes (bytes, name, folderId) {
     const docId = await drive.create(type, title, { folderId })
     try { return { docId, ...(await fill(drive.getDoc(docId).ydoc)) } } catch (err) { await drive.remove(docId); throw err }
   }
+  const project = async (fill) => { let says; const docId = await drive.createProject(title, folderId, { fill: (ydoc) => { says = fill(ydoc) } }); return { docId, ...says } }
   // Boards from Jira (its CSV export) and Trello (its JSON export).
   if (ext === '.csv' && isJiraCsv(bytes.toString('utf8'))) {
-    return made('tasks', (ydoc) => { const { added } = importJiraCsv(ydoc, bytes.toString('utf8')); return { content: null, warnings: 0, note: `${added} issue${added === 1 ? '' : 's'} from Jira` } })
+    return project((ydoc) => { const { added } = importJiraCsv(ydoc, bytes.toString('utf8')); if (readSprints(ydoc).length) setRoom(ydoc, 'sprints', true); return { content: null, warnings: 0, note: `${added} issue${added === 1 ? '' : 's'} from Jira` } })
   }
   if (ext === '.json') {
     let data = null
     try { data = JSON.parse(bytes.toString('utf8')) } catch {}
-    if (isTrelloJson(data)) return made('tasks', (ydoc) => { const { added } = importTrelloJson(ydoc, data); return { content: null, warnings: 0, note: `${added} card${added === 1 ? '' : 's'} from Trello` } })
+    if (isTrelloJson(data)) return project((ydoc) => { const { added } = importTrelloJson(ydoc, data); return { content: null, warnings: 0, note: `${added} card${added === 1 ? '' : 's'} from Trello` } })
   }
   if (ext === '.rtf' || (ext === '.doc' && bytes.toString('latin1', 0, 5) === '{\\rtf')) {
     const { html, warnings } = importRtf(bytes)
@@ -634,7 +637,7 @@ function registerIpc () {
     const file = drive.describe(docId)
     const doc = drive.getDoc(docId)
     if (!file || !doc) throw new Error('This file is no longer in your Drive.')
-    if (format === 'md' && !['tasks', 'project'].includes(file.kind)) return saveAs(file.title, 'md', String(payload.markdown || ''), 'Markdown')
+    if (format === 'md' && file.kind !== 'project') return saveAs(file.title, 'md', String(payload.markdown || ''), 'Markdown')
     if (format === 'docx') {
       const setup = file.kind === 'paged' ? readPage(doc.ydoc) : { ...DEFAULT_PAGE, footer: '' }
       return saveAs(file.title, 'docx', await exportDocx(payload.json, setup, { title: file.title, look: readLook(doc.ydoc), review: payload.review || null }), 'Word document')
@@ -647,8 +650,8 @@ function registerIpc () {
     if (format === 'odp') return saveAs(file.title, 'odp', await exportOdp(doc.ydoc, { title: file.title }), 'OpenDocument presentation')
     if (format === 'xlsx') return saveAs(file.title, 'xlsx', await exportXlsx(doc.ydoc), 'Excel workbook')
     if (format === 'csv' && file.kind === 'form') return saveAs(`${file.title} answers`, 'csv', '\uFEFF' + forms.csv(docId), 'CSV')
-    if (format === 'csv' && ['tasks', 'project'].includes(file.kind)) return saveAs(file.title, 'csv', '\uFEFF' + tasksCsv(drive.workOf(docId), payload.names || {}), 'CSV')
-    if (format === 'md' && ['tasks', 'project'].includes(file.kind)) return saveAs(file.title, 'md', tasksMarkdown(drive.workOf(docId), file.title, payload.names || {}), 'Markdown')
+    if (format === 'csv' && file.kind === 'project') return saveAs(file.title, 'csv', '\uFEFF' + tasksCsv(drive.workOf(docId), payload.names || {}), 'CSV')
+    if (format === 'md' && file.kind === 'project') return saveAs(file.title, 'md', tasksMarkdown(drive.workOf(docId), file.title, payload.names || {}), 'Markdown')
     if (format === 'csv') return saveAs(file.title, 'csv', '\uFEFF' + exportCsv(doc.ydoc, payload.sheetId), 'CSV')
     if (format === 'ipynb') return saveAs(file.title, 'ipynb', exportIpynb(doc.ydoc), 'Jupyter notebook')
     if (format === 'ics') return saveAs(file.title, 'ics', exportIcs(doc.ydoc, file.title), 'Calendar')
@@ -756,6 +759,14 @@ function registerIpc () {
     stopProject: (folderId) => drive.stopProject(folderId),
     giveFolder: (id) => drive.giveFolder(id),
     mergeWork: (id, fromId) => drive.mergeWork(id, String(fromId)),
+    setRoom: (id, room, on) => drive.setRoom(id, String(room), Boolean(on)),
+    look: (id) => drive.look(id),
+    changedSince: (id, since) => drive.changedSince(id, Number(since) || null),
+    dates: (from, to, options) => drive.dates(from, to, options || {}),
+    moveDate: (date, to) => drive.moveDate(date || {}, to),
+    addProjectEvent: (id, fields) => drive.addProjectEvent(id, fields || {}),
+    event: (calendar, id) => drive.event(calendar, String(id)),
+    setEvent: (calendar, id, fields) => drive.setEvent(calendar, String(id), fields || null),
     queues: (only) => drive.queues(only || null),
     createQueue: (name, options) => drive.createQueue(name, options || {}),
     setUpQueue: (id, patch) => drive.setUpQueue(id, patch || {}),
@@ -772,7 +783,7 @@ function registerIpc () {
     dropMyView: (id) => drive.dropMyView(String(id)),
     cards: (id) => drive.cardsState(id || null),
     jot: (title, fields) => drive.jot(title, fields || {}),
-    moveTask: (id, to, options) => drive.moveTask(id, to || null, options || {}),
+    moveTask: (id, to) => drive.moveTask(id, to || null),
     projectOfTask: (id) => (drive.inProject(id) ? drive.projectAround(id).docId : null),
     taskTalk: (id) => drive.taskTalk(id),
     sayOnTask: (id, text) => drive.sayOnTask(id, String(text || '')),
@@ -1557,7 +1568,6 @@ function registerIpc () {
   handle('links:calendars', () => links.calendars())
   handle('links:addCards', (_e, boardId, listId, items, from) => links.addCards(boardId, listId, items, from))
   handle('links:addEvent', (_e, calendarId, event) => links.addEvent(calendarId, event))
-  handle('links:dueTasks', () => links.dueTasks())
   handle('contacts:all', () => contacts.all())
   handle('contacts:people', () => contacts.people())
   handle('contacts:add', (_e, fields, docId) => contacts.add(fields && typeof fields === 'object' ? fields : {}, docId ? String(docId) : null))

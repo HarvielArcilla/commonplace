@@ -123,7 +123,7 @@ function shareMore (docId, f) {
   if (manage) out.push(linksSection(docId, () => window.dispatchEvent(new Event('commonplace:share-changed'))))
   out.push(...relaySection(docId, f))
   if (f.access.managed) {
-    const others = manage && !['form', 'requests', 'tasks'].includes(f.kind)
+    const others = manage && !['form', 'requests'].includes(f.kind)
     out.push(el('div', { class: 'share-footer' },
       others ? el('label', { class: 'check', title: 'commonplace holds them to it. It can’t stop someone taking a picture of their screen.' }, el('input', { type: 'checkbox', checked: f.takeAllowed ? null : '', onchange: (e) => act(() => cp.setTakeAllowed(docId, !e.target.checked)) }), 'People who can only view or comment can’t copy, print or export') : null,
       el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => accessHistory(docId) }, 'Who’s had access…'),

@@ -6,8 +6,7 @@ import assert from 'node:assert/strict'
 import * as Y from 'yjs'
 import { getSchema } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
-import { tasksApp } from '@commonplace/tasks'
-import { readLists, cardsIn } from '@commonplace/tasks/model'
+import { initTasks, readLists, cardsIn } from '@commonplace/tasks/model'
 import { allEvents } from '@commonplace/calendar/model'
 import { actionItems } from '@commonplace/docs/editor'
 import { Chip } from '../packages/docs/src/chips.js'
@@ -38,8 +37,8 @@ test('action items: chips assign and date, the rest is the title', () => {
 function fakeDrive () {
   const docs = new Map()
   const add = (docId, kind, role, init) => { const ydoc = new Y.Doc(); init?.(ydoc); docs.set(docId, { docId, kind, role, title: docId, ydoc }) }
-  add('board', 'tasks', 'editor', (d) => tasksApp.initContent(d))
-  add('theirs', 'tasks', 'viewer', (d) => tasksApp.initContent(d))
+  add('board', 'project', 'editor', (d) => initTasks(d))
+  add('theirs', 'project', 'viewer', (d) => initTasks(d))
   add('cal', 'calendar', 'owner')
   const inbox = new Y.Doc()
   return {
@@ -51,7 +50,7 @@ function fakeDrive () {
   }
 }
 
-test('links: cards on boards you can edit, events on calendars, due dates back', () => {
+test('links: cards on boards you can edit, events on calendars', () => {
   const drive = fakeDrive()
   const links = linkServices(drive)
   assert.deepEqual(links.boards().map((b) => b.docId), ['board'])
@@ -75,6 +74,4 @@ test('links: cards on boards you can edit, events on calendars, due dates back',
   links.addEvent('cal', { title: 'Order compost', day: '2026-10-20' })
   assert.deepEqual(allEvents(drive.docs.get('cal').ydoc).map((e) => [e.title, e.allDay, e.start, e.end]), [['Order compost', true, '2026-10-20', '2026-10-21']])
   assert.throws(() => links.addEvent('cal', { title: 'x', day: 'soon' }), /isn’t a date/)
-
-  assert.deepEqual(links.dueTasks().map((t) => [t.docId, t.title, t.due, t.done]), [['board', 'Order compost', '2026-10-20', false]])
 })

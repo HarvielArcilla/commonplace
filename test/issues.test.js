@@ -6,10 +6,10 @@ import { initTasks, readLists, addCard, readCard, allCards, moveCard } from '@co
 import {
   setProjectKey, projectKey, issueKey, findByKey, numberAll, setIssueFields, epicProgress, isFinished,
   addSprint, startSprint, completeSprint, readSprints, activeSprints, sprintCards, moveToSprint, sprintTotals, deleteSprint,
-  addLink, linksOf, blockedBy, removeLink, setNextStates, canMove, nextStates, sprintDays
+  addLink, linksOf, blockedBy, removeLink, setNextStates, canMove, nextStates
 } from '@commonplace/tasks/issues'
 import { exportCsv } from '@commonplace/tasks/convert'
-import { tasksApp } from '@commonplace/tasks'
+import { projectTemplates } from '@commonplace/projects/templates'
 
 const board = () => { const d = new Y.Doc(); initTasks(d); return d }
 const sync = (a, b) => { Y.applyUpdate(b, Y.encodeStateAsUpdate(a)); Y.applyUpdate(a, Y.encodeStateAsUpdate(b)) }
@@ -77,7 +77,6 @@ test('sprints: plan, start, complete', () => {
 
   startSprint(d, s1, { start: '2027-01-04' })
   assert.equal(activeSprints(d)[0].end, '2027-01-17', 'two weeks')
-  assert.deepEqual(sprintDays(d).map((x) => `${x.day} ${x.title}`), ['2027-01-04 APP Sprint 1 starts', '2027-01-17 APP Sprint 1 ends'])
 
   moveCard(d, ids[0], done.id)
   assert.deepEqual(sprintTotals(d, s1), { cards: 3, done: 1, points: 6, donePoints: 2 })
@@ -119,8 +118,8 @@ test('links and workflows', () => {
 
 test('the software template, and a project’s CSV', () => {
   const d = new Y.Doc()
-  tasksApp.templates.find((t) => t.id === 'tasks.software').build(d)
-  assert.equal(projectKey(d), 'PROJ')
+  setProjectKey(d, 'PROJ')
+  projectTemplates.find((t) => t.id === 'project.software').build(d)
   assert.equal(readSprints(d).length, 1)
   const csv = exportCsv(d)
   assert.match(csv.split('\r\n')[0], /^Key,Type,Priority,Points,Sprint,List,Task/)

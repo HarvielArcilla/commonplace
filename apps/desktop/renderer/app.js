@@ -60,7 +60,7 @@ function showDrive () {
 async function open (docId, opts) {
   try {
     // A project's task opens on its board.
-    const project = state.files.some((f) => f.docId === docId) ? null : await cp.work('projectOfTask', docId)
+    const project = state.files.find((f) => f.docId === docId)?.kind === 'task' ? await cp.work('projectOfTask', docId) : null
     if (project) { await openDocument(project, { initialContent: { card: docId } }); return }
     await openDocument(docId, opts)
   } catch (err) {

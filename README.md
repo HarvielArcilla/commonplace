@@ -35,7 +35,7 @@ Work on the same file at the same time, see each other's cursors, leave comments
 
 ![Presenter view: the current slide, the next one, speaker notes and a timer](docs/images/presenter.png)
 
-**commonProjects** turns a folder into a project: what's in the folder is in the project, and whoever has the folder has all of it. **Home** says what it's for, how it's going and what's next; **Work** has its tasks; **Files** is the folder. A small list that doesn't need a project around it is a task list, a file of its own.
+**commonProjects** turns a folder into a project: what's in the folder is in the project, and whoever has the folder has all of it. **Home** says what's next, what others did since you last looked, how it's going and where things are; **Tasks** has what there is to do; **Files** is the folder. That's all a project starts with. Add a **Calendar**, **Sprints** or **Requests** when you want them; hiding one deletes nothing.
 
 ![commonProjects: a project's tasks on a board, one open in the side panel](docs/images/tasks.png)
 
@@ -77,7 +77,9 @@ Work on the same file at the same time, see each other's cursors, leave comments
 
 **PDFs** can be highlighted and noted, for everyone (as comments, with replies) or just for you (kept in your My Drive, on each of your computers). Their Tools put pages in order, turn, take out and split them, put PDFs together, fill in forms, and place a drawn signature; changes become a new version, or your own copy if you can't edit the file. Highlights can be saved into the PDF (shown by other readers), or as Markdown or W3C Web Annotations. Redacting makes a copy where the pages with something hidden are pictures, so what was under the black isn’t in the file at all; page numbers, case numbers and a watermark go on any PDF.
 
-**Tasks** have people, start and due dates, a priority, points, labels, a checklist, tasks inside them, links to files, web addresses and other tasks, and whatever fields and types you add. They can repeat, belong to an epic, move to another project with everything on them, and move through a workflow you choose. Write one in a line, `Fix the sign-in page /bug #web @tom !high friday`, or paste a list to make one of each. See them as a board (grouped by person, epic or priority, with limits), a backlog with sprints, a checklist, a table to change many at once, a timeline you drag, or reports. Several sprints can run at once. Narrow tasks by person, day, label, sprint and more, and save that as a view for everyone in the project. Exports `.csv` and Markdown; Jira and Trello exports come in; due dates and sprints show on commonCalendar.
+**Tasks** are files, in a project, any other folder or your inbox: open, move, tag and search them like the rest. (A folder shows them as one row, so hundreds don't bury its documents.) They have people, start and due dates, a priority, points, labels, a checklist, tasks inside them, links to files, web addresses and other tasks, and whatever fields and types you add. They can repeat, belong to an epic, move to another project with everything on them, and move through a workflow you choose. Write one in a line, `Fix the sign-in page /bug #web @tom !high friday`, or paste a list to make one of each. See them as a board (grouped by person, epic or priority, with limits), a checklist, a table to change many at once or a timeline you drag. With Sprints there's a backlog and reports, and several can run at once. Narrow tasks by person, day, label, sprint and more, and save that as a view for everyone in the project. Exports `.csv` and Markdown; Jira and Trello exports come in, as a project.
+
+**A project's calendar** has its deadline, milestones, sprints, due dates and the events of any calendar in its folder. Drag one to another day and it changes where it's kept. Your own calendars show each project's dates beside your events, or don't: that's yours to choose.
 
 **Requests** are how people ask a group for work without being in its project. In an organization, a group can take requests from everyone; outside one, share a queue like a form. Each person sees only what they asked for and how it's going. The group answers, says no, or takes it on, which makes it a task; the task's progress goes back to whoever asked. A queue can take in whatever's put in a folder, take requests on by itself into a project or folder, and pass one on to another group; none of that has to be set up.
 
@@ -292,7 +294,7 @@ packages/docs    commonDocs: the app descriptor, rich-text editor, comments and 
 packages/sheets  commonSheets: workbook model, formula engine, .xlsx, .ods and .csv
 packages/slides  commonSlides: deck model, text-box editor, .pptx and .odp import and export
 packages/projects commonProjects: a folder with a goal and its work
-packages/tasks   tasks, sprints and plans, for projects and task lists
+packages/tasks   tasks, sprints and plans
 packages/requests asking a group for work, sealed to the group
 packages/calendar commonCalendar: events, repeats, .ics
 packages/whiteboard commonBoard: shapes, connectors and diagrams, drawing them as SVG

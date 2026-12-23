@@ -49,6 +49,14 @@ export function updateEvent (ydoc, id, patch) {
   ydoc.transact(() => { for (const [k, v] of Object.entries(patch)) e.set(k, v) })
 }
 
+// Moves an event some days on, all of it if it repeats.
+export function moveEvent (ydoc, id, days) {
+  const e = readEvent(ydoc, id)
+  if (!e || !days) return
+  const on = (at) => (!at ? null : e.allDay ? dayKey(addDays(fromDayKey(at), days)) : addDays(new Date(at), days).toISOString())
+  updateEvent(ydoc, id, { start: on(e.start), end: on(e.end) })
+}
+
 export function deleteEvent (ydoc, id) {
   ydoc.getMap(EVENTS).delete(id)
 }

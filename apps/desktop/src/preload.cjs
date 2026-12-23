@@ -112,7 +112,6 @@ contextBridge.exposeInMainWorld('commonplace', {
   calendars: () => ipcRenderer.invoke('links:calendars'),
   addCards: (boardId, listId, items, from) => ipcRenderer.invoke('links:addCards', boardId, listId, items, from),
   addEvent: (calendarId, event) => ipcRenderer.invoke('links:addEvent', calendarId, event),
-  dueTasks: () => ipcRenderer.invoke('links:dueTasks'),
   // Notebooks: their code runs here, when asked to (after a yes in main.js).
   runCell: (docId, cell) => ipcRenderer.invoke('run:cell', docId, cell),
   runStop: (docId) => ipcRenderer.invoke('run:stop', docId),

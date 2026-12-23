@@ -114,10 +114,19 @@ export class Folders {
   // means into my Drive: they don't any more. A shared folder moves between
   // my own folders only.
   // Returns { localOnly, message } when it's in a shared folder for me only.
+  // A task moved into another project becomes one of its tasks (moveTask).
   moveFile (docId, folderId) {
+    const target = folderId && (this.shared.isFolder(folderId) || this.folders.has(folderId)) ? folderId : null
+    if (target && this.files.get(docId)?.type === 'task') {
+      const project = this.projectIn(target) || this.projectAround(target)
+      if (project && project.docId !== this.projectAround(docId)?.docId) { this.moveTask(docId, project.docId, { folderId: target }); return {} }
+    }
+    return this._place(docId, target)
+  }
+
+  _place (docId, target) {
     const entry = this.files.get(docId)
     if (!entry) return {}
-    const target = folderId && (this.shared.isFolder(folderId) || this.folders.has(folderId)) ? folderId : null
     if (this.shared.placeOf(docId) === target && !this.shared.localOnly(docId)) return {}
     if (target && this.shared.isFolder(target)) {
       const res = this.shared.add(target, docId)
@@ -149,7 +158,7 @@ export class Folders {
     const docId = await this.createSharedFolder(f.name, parentId || (this.folders.has(f.parentId) ? f.parentId : null))
     for (const sub of [...this.folders.values()].filter((x) => x.parentId === id)) await this.shareFolder(sub.id, docId)
     for (const entry of [...this.files.values()].filter((e) => e.folderId === id)) {
-      try { this.moveFile(entry.docId, docId) } catch (err) { this._patch(entry.docId, { folderId: docId }); this.emit('error', err) }
+      try { this._place(entry.docId, docId) } catch (err) { this._patch(entry.docId, { folderId: docId }); this.emit('error', err) }
     }
     this.folders.delete(id)
     this._changed()

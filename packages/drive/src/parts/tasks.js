@@ -14,8 +14,8 @@
 import * as Y from 'yjs'
 import { canEdit, canComment } from '@commonplace/core'
 import { readThreads, addThread, reply, mentionsIn } from '@commonplace/core/threads'
-import { writeTask } from '@commonplace/tasks/file'
-import { keepCards, cardMap, change, CARDS } from '@commonplace/tasks/where'
+import { readTask, writeTask } from '@commonplace/tasks/file'
+import { keepCards, change, CARDS } from '@commonplace/tasks/where'
 import { initTasks, addCard, readCard, readLists, updateCard, allCards } from '@commonplace/tasks/model'
 import { blockedBy, canMove, isFinished, issueKey, numberAll, readSprints } from '@commonplace/tasks/issues'
 import { VIEWS, readViews, setView } from '@commonplace/tasks/views'
@@ -118,12 +118,12 @@ export class Tasks {
   }
 
   // A board's document, with its tasks where the task functions look for
-  // them: a project, a task list, or the inbox.
+  // them: a project, or the inbox.
   workOf (id) {
     if (id === INBOX) return keepCards(this._inboxBoard ||= (() => { const y = new Y.Doc(); initTasks(y); return y })(), this._gather(INBOX).cards)
     const ydoc = this.getDoc(id)?.ydoc
-    if (!ydoc || !['project', 'tasks'].includes(this.files.get(id)?.type)) throw new Error('That is no longer in your Drive.')
-    return this.files.get(id).type === 'project' ? keepCards(ydoc, this._gather(id).cards) : ydoc
+    if (!ydoc || this.files.get(id)?.type !== 'project') throw new Error('That is no longer in your Drive.')
+    return keepCards(ydoc, this._gather(id).cards)
   }
 
   // What there is to do in a project or the inbox, worked out again only
@@ -160,12 +160,20 @@ export class Tasks {
       if (projectId) this.countEdit(projectId)
       return
     }
-    if (entry.trashedAt) { this.untrash(id); if (folderId) this.moveFile(id, folderId) }
+    if (entry.trashedAt) { this.untrash(id); if (folderId) this._place(id, folderId) }
     if (!canEdit(this.engine.access(id)?.role)) { g.changed.add(id); this._tasksChanged(id); return }
-    if (writeTask(this.getDoc(id).ydoc, card)) {
+    if (this._writeTask(id, card)) {
       this._patch(id, { contributed: true, lastEditedAt: Date.now() })
       if (projectId) this.countEdit(projectId)
     }
+  }
+
+  // (Signed, so that others see who changed it.)
+  _writeTask (id, card) {
+    const doc = this.getDoc(id)
+    doc.ydoc.transact(() => this._signLocalEdits(doc), 'local-meta')
+    this.touchPerson(id)
+    return writeTask(doc.ydoc, card)
   }
 
   // From the window: a change to a board's tasks.
@@ -190,19 +198,19 @@ export class Tasks {
   // ---- moving ----------------------------------------------------------------------------
 
   // Moves a task into a project or the inbox, with the tasks in it (an
-  // epic's too), their comments and everything else. from: the task list it's in, if it isn't
-  // a file. It takes a number where it arrives and remembers the old one.
-  // Returns the task's id.
-  moveTask (id, to = INBOX, { from = null } = {}) {
+  // epic's too), their comments and everything else. It takes a number where it arrives and remembers the old one.
+  // Returns the task's id. folderId: where in the project, if not at its top.
+  moveTask (id, to = INBOX, { folderId = null } = {}) {
+    if (this.files.get(id)?.type !== 'task') throw new Error('That task isn’t there any more.')
     const target = to && this.files.get(to)
     if (to && target?.type !== 'project') throw new Error('Choose a project to move it to.')
     if (to && !canEdit(this.engine.access(to)?.role)) throw new Error('You can only view that project, so you can’t add to it.')
-    const home = from || this.projectAround(id)?.docId || INBOX
-    if (home === to) return id
+    const home = this.projectAround(id)?.docId || INBOX
+    const loose = !home && Boolean(this.shared.placeOf(id)) // (in a folder that's no project)
+    if (home === to && !loose) return id
     const board = this.workOf(home)
-    if (!readCard(board, id)) throw new Error('That task isn’t there any more.')
     if (home && !canEdit(this.engine.access(home)?.role)) throw new Error('You can only view the project it’s in, so you can’t take it out.')
-    const all = allCards(board)
+    const all = loose ? [{ id, ...readTask(this.getDoc(id).ydoc) }] : allCards(board)
     const moving = [id]
     for (const x of moving) for (const c of all) if ((c.parent === x || c.epic === x) && !moving.includes(c.id)) moving.push(c.id)
     const listName = new Map(readLists(board).map((l) => [l.id, l.name.toLowerCase()]))
@@ -211,15 +219,9 @@ export class Tasks {
       const key = issueKey(board, c)
       return { list: lists.find((l) => l.name.toLowerCase() === listName.get(c.list))?.id || lists[0]?.id || null, num: null, sprint: null, epic: moving.includes(c.epic) ? c.epic : null, parent: moving.includes(c.parent) ? c.parent : null, ...(key ? { was: [...new Set([...(c.was || []), key])] } : {}) }
     }
+    folderId ||= to && this._folderForTasks(to)
     const cards = moving.map((x) => all.find((c) => c.id === x))
-    if (this.files.get(id)?.type === 'task') {
-      const folderId = to ? this._folderForTasks(to) : null
-      for (const c of cards) { writeTask(this.getDoc(c.id).ydoc, { ...c, ...arrive(c) }); this.moveFile(c.id, folderId) }
-    } else {
-      const there = this.workOf(to)
-      change(there, () => { for (const { id: x, title, talk, ...c } of cards) { const n = new Y.Map(); const full = { title, ...c, ...arrive({ id: x, ...c }) }; cardMap(there).set(x, n); for (const [k, v] of Object.entries(full)) if (v !== undefined) n.set(k, v) } }, 'local')
-      change(board, () => { for (const c of cards) cardMap(board).delete(c.id) }, 'local')
-    }
+    for (const c of cards) { this._writeTask(c.id, { ...c, ...arrive(c) }); this._place(c.id, folderId) }
     this._forgetProjects()
     if (to) { numberAll(this.workOf(to)); this.countEdit(to) }
     this._changed()

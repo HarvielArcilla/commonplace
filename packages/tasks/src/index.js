@@ -1,14 +1,13 @@
-// A task list (part of commonProjects): what commonDrive needs to create,
-// preview, merge and restore one. Its views live in the desktop app.
+// A board: the lists, sprints and fields a project arranges its tasks with
+// (packages/projects), and what the Drive needs to merge and restore one.
+// Its views live in the desktop app.
 
 import * as Y from 'yjs'
-import { initTasks, preview, thumbnail, allCards, readLists, LISTS, LIST_DATA, CARDS } from './model.js'
+import { allCards, readLists, LISTS, LIST_DATA, CARDS } from './model.js'
 import { cardMap } from './where.js'
 import { PROJECT, SPRINTS, LINKS, WORKFLOW } from './issues.js'
 import { FIELDS, TYPES_MAP } from './fields.js'
 import { VIEWS } from './views.js'
-import { work } from './work.js'
-import { taskTemplates } from './templates.js'
 import { chosenVersions } from '@commonplace/core/container'
 
 // Conflict units: each card (everything but its exact place in the list and when it was finished),
@@ -46,22 +45,4 @@ export const TASK_ROOTS = [{ name: LISTS, type: 'array' }, ...[LIST_DATA, CARDS,
 
 export { taskApp } from './file.js'
 
-export const tasksApp = {
-  type: 'tasks',
-  kind: 'tasks',
-  name: 'Task list',
-  description: 'Things to do, on their own: a small list that doesn’t need a project around it. Exports .csv and Markdown.',
-  schemaVersion: 1,
-  exports: ['csv', 'md'],
-  initContent (ydoc) { initTasks(ydoc) },
-  preview,
-  thumbnail,
-  work,
-  units,
-  resolve,
-  snapshotUnit,
-  templates: taskTemplates,
-  history: { roots: TASK_ROOTS }
-}
-
-export default tasksApp
+export const board = { units, resolve, snapshotUnit }

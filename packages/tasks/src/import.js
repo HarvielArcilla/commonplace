@@ -1,4 +1,4 @@
-// Boards from elsewhere, into a task list: Jira's CSV export (issues with
+// Boards from elsewhere, into a project: Jira's CSV export (issues with
 // their keys, types, statuses, priorities, points, sprints and epics) and
 // Trello's JSON export (lists and cards). People aren't matched to anyone
 // here, so who something was assigned to goes in its notes.

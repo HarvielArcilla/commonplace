@@ -46,7 +46,7 @@ export async function setupDialog (v) {
     wide: true,
     fields: [
       el('h3', {}, 'Numbers'),
-      el('label', { class: 'field' }, 'Each task gets one, like WEB-142. With them come types, points, epics, sprints and a backlog. Leave it empty for a plain list.', el('input', { name: 'key', value: key || '', placeholder: 'WEB', maxlength: '10', autocapitalize: 'characters', spellcheck: 'false' })),
+      el('label', { class: 'field' }, 'Each task gets one, like WEB-142. With them come types, points and epics. Leave it empty for a plain list.', el('input', { name: 'key', value: key || '', placeholder: 'WEB', maxlength: '10', autocapitalize: 'characters', spellcheck: 'false' })),
       el('h3', {}, 'Your own fields'), el('p', { class: 'fineprint-plain' }, 'Every task here can then have them: a budget, a room, a customer.'), ...fields.nodes,
       el('h3', {}, 'Your own types'), el('p', { class: 'fineprint-plain' }, 'Beside Task, Bug, Story, Epic and Milestone.'), types, el('button', { type: 'button', class: 'link-button', onclick: () => { const r = typeRow(); types.append(r); r.children[1].focus() } }, '+ Add a type')
     ],

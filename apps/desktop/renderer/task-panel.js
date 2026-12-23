@@ -7,14 +7,13 @@ import {
   addLink, linksOf, removeLink, findByKey
 } from '@commonplace/tasks/issues'
 import { cleanLabels, labelsOf, allLabels, addSteps, setStep, deleteStep, stepsOf, partsOf, canBePartOf, addRef, removeRef, refsOf, cleanRepeat, repeatName, UNITS } from '@commonplace/tasks/parts'
-import { cardsDoc } from '@commonplace/tasks/where'
 import { readFields, fieldKey, cleanValue } from '@commonplace/tasks/fields'
 import { linesOf } from '@commonplace/tasks/quick'
 import { el, svg, ago, openMenu, dialog, toast, promptText, cleanError, plural } from './ui.js'
 import { icons, kindIcon } from './icons.js'
 import { state, cp, openFile, can } from './state.js'
 import { contacts, knownPerson } from './people.js'
-import { PRIORITY_MARK, typesOf, typeOf, typeMark, memberNames, members, allCardsOf, moveChecked, planned } from './task-common.js'
+import { PRIORITY_MARK, typesOf, typeOf, typeMark, memberNames, members, allCardsOf, moveChecked, planned, sprintsOn } from './task-common.js'
 
 const option = (value, label, on = false) => el('option', { value, selected: on || null }, label)
 const field = (label, control, cls = '') => el('label', { class: `field ${cls}`.trim() }, label, control)
@@ -84,6 +83,7 @@ function fill (v, c) {
   at('.panel-starts').hidden = c.type === 'milestone'
   for (const n of v.panel.querySelectorAll('.for-work')) n.hidden = c.type === 'epic' || c.type === 'milestone'
   at('.panel-type').replaceChildren(...typesOf(v.ydoc).map((t) => option(t.id, t.name, t.id === (c.type || 'task'))))
+  if (!sprintsOn(v)) at('.panel-sprint').closest('label').hidden = true
   at('.panel-sprint').replaceChildren(option('', 'Backlog'), ...readSprints(v.ydoc).filter((s) => s.state !== 'closed' || s.id === c.sprint).map((s) => option(s.id, s.state === 'active' ? `${s.name} (now)` : s.name, s.id === c.sprint)))
   at('.panel-epic').replaceChildren(option('', 'None'), ...epics(v.ydoc).filter((e) => e.id !== c.id).map((e) => option(e.id, e.title || 'Untitled epic', e.id === c.epic)))
   fillPeople(v, c)
@@ -97,11 +97,8 @@ function fill (v, c) {
   part('links', ...links(v, c))
   part('refs', ...refs(v, c))
   part('add', addMenu(v, c))
-  if (isFile(v)) drawTalk(v, c)
+  drawTalk(v, c)
 }
-
-// Its tasks are files (a project's, or one on its own), not a list's.
-const isFile = (v) => cardsDoc(v.ydoc) !== v.ydoc
 
 // ---- its parts --------------------------------------------------------------------
 
@@ -245,7 +242,7 @@ async function moveDialog (v, id) {
   })
   if (!res) return
   try {
-    await cp.work('moveTask', id, res.data.to || null, isFile(v) ? {} : { from: v.o.docId })
+    await cp.work('moveTask', id, res.data.to || null)
     v.openCard(null)
     toast(`Moved to ${res.data.to ? places.find((f) => f.docId === res.data.to).title : 'your inbox'}`, { label: 'Open', run: () => openFile(id) })
   } catch (err) { toast(cleanError(err)) }

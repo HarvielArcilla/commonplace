@@ -7,8 +7,8 @@ import os from 'node:os'
 import path from 'node:path'
 import * as Y from 'yjs'
 import { findConflicts } from '@commonplace/core'
-import { tasksApp } from '@commonplace/tasks'
-import { readLists, cardsIn, addCard, moveCard, updateCard, deleteList, readCard } from '@commonplace/tasks/model'
+import { board } from '@commonplace/tasks'
+import { initTasks, readLists, cardsIn, addCard, moveCard, updateCard, deleteList, readCard } from '@commonplace/tasks/model'
 import { exportCsv as tasksCsv, exportMarkdown } from '@commonplace/tasks/convert'
 import { addEvent, occurrences, skipOccurrence, readEvent, allEvents } from '@commonplace/calendar/model'
 import { exportIcs, importIcs } from '@commonplace/calendar/ics'
@@ -24,7 +24,7 @@ const copy = (d) => { const c = new Y.Doc(); Y.applyUpdate(c, Y.encodeStateAsUpd
 
 test('tasks: cards keep their order, move between lists, and merge', () => {
   const a = new Y.Doc()
-  tasksApp.initContent(a)
+  initTasks(a)
   const [todo, doing, done] = readLists(a).map((l) => l.id)
   assert.deepEqual(readLists(a).map((l) => l.name), ['To do', 'Doing', 'Done'])
   const x = addCard(a, todo, 'Order seedlings')
@@ -53,20 +53,20 @@ test('tasks: cards keep their order, move between lists, and merge', () => {
 
 test('tasks: the same card changed on both sides is a conflict the owner resolves', () => {
   const base = new Y.Doc()
-  tasksApp.initContent(base)
+  initTasks(base)
   const todo = readLists(base)[0].id
   const id = addCard(base, todo, 'Buy soil')
   const mine = copy(base)
   const theirs = copy(base)
   updateCard(mine, id, { title: 'Buy 30 bags of soil' })
   updateCard(theirs, id, { title: 'Buy compost' })
-  const found = findConflicts({ base, mine, theirs, units: tasksApp.units })
+  const found = findConflicts({ base, mine, theirs, units: board.units })
   assert.equal(found.length, 1)
   const { key } = found[0]
-  const rec = { kind: found[0].mine.kind, unit: key, versions: [found[0].mine, found[0].theirs].map((u) => ({ exists: true, text: u.text, snapshot: tasksApp.snapshotUnit(u) })) }
+  const rec = { kind: found[0].mine.kind, unit: key, versions: [found[0].mine, found[0].theirs].map((u) => ({ exists: true, text: u.text, snapshot: board.snapshotUnit(u) })) }
   const merged = copy(mine)
   Y.applyUpdate(merged, Y.encodeStateAsUpdate(theirs))
-  tasksApp.resolve(merged, rec, 'both')
+  board.resolve(merged, rec, 'both')
   assert.deepEqual(cardsIn(merged, todo).map((c) => c.title).sort(), ['Buy 30 bags of soil', 'Buy compost'])
 })
 
