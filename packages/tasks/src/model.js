@@ -136,7 +136,7 @@ export function updateCard (ydoc, id, patch) {
   change(ydoc, () => {
     const moves = 'done' in patch || 'list' in patch
     const was = moves && isFinished(ydoc, c.toJSON())
-    for (const [k, v] of Object.entries(patch)) c.set(k, v)
+    for (const [k, v] of Object.entries(patch)) if (v === undefined) c.delete(k); else c.set(k, v)
     // When it got finished (ticked, or into the last list), for summaries.
     const now = moves && isFinished(ydoc, c.toJSON())
     if (was === now) return
@@ -145,8 +145,12 @@ export function updateCard (ydoc, id, patch) {
   })
 }
 
+// (And what linked to it doesn't any more.)
 export function deleteCard (ydoc, id) {
-  cardMap(ydoc).delete(id)
+  change(ydoc, () => {
+    cardMap(ydoc).delete(id)
+    for (const c of cardMap(ydoc).values()) if (c.has(`link:${id}`)) c.delete(`link:${id}`)
+  })
 }
 
 // Moves a card into a list, before `beforeId` (or to the end).

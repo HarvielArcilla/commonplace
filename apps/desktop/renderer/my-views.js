@@ -133,7 +133,7 @@ function cardNode (v, c) {
   el('div', { class: 'task-body' },
     el('p', { class: 'issue-line' }, el('span', { class: 'issue-key' }, [c.placeTitle, c.key].filter(Boolean).join(', '))),
     el('p', { class: 'task-title' }, c.title || 'Untitled task'),
-    el('div', { class: 'task-meta' }, ...[dueChip(c), priorityChip(c), ...labelsOf(c).map((l) => el('span', { class: 'chip label' }, l)), c.waits ? el('span', { class: 'chip blocked', title: 'Waiting on another task' }, 'Blocked') : null, who ? el('span', { class: 'chip who' }, who) : null].filter(Boolean))))
+    el('div', { class: 'task-meta' }, ...[dueChip(c), priorityChip(c), ...labelsOf(c).map((l) => el('span', { class: 'chip label' }, l)), c.waits ? el('span', { class: 'chip waiting', title: 'Waits for another task' }, 'Waiting') : null, who ? el('span', { class: 'chip who' }, who) : null].filter(Boolean))))
   return node
 }
 

@@ -10,7 +10,8 @@
 //   next         the id of the copy made when this one was finished
 
 import * as Y from 'yjs'
-import { readCard, readLists, updateCard } from './model.js'
+import { allCards, readCard, readLists, updateCard } from './model.js'
+import { comesBefore, needs } from './links.js'
 import { cardMap, idFrom } from './where.js'
 import { newCardFields } from './issues.js'
 import { addDays, addMonths, dayOf, isDay } from './days.js'
@@ -66,11 +67,9 @@ export const deleteStep = (ydoc, cardId, id) => cardOf(ydoc, cardId)?.delete(`st
 
 export const partsOf = (cards, id) => cards.filter((c) => c.parent === id)
 
-// Whether `id` may be a part of `parent`: not itself, nor in a circle.
-export function canBePartOf (ydoc, id, parent) {
-  for (let p = parent, n = 0; p; p = readCard(ydoc, p)?.parent, n++) if (p === id || n > 50) return false
-  return Boolean(readCard(ydoc, parent))
-}
+// Whether `id` may be a part of `parent`: not itself, nor in a circle (it
+// has to be done before `parent` is, so it can't be waiting for it).
+export const canBePartOf = (ydoc, id, parent, needed = needs(allCards(ydoc))) => id !== parent && Boolean(readCard(ydoc, parent)) && !comesBefore(needed, parent, id)
 
 // ---- what it links to ------------------------------------------------------------------
 
@@ -120,7 +119,7 @@ export function comeRound (ydoc, id, today = dayOf()) {
     const copy = new Y.Map()
     cardMap(ydoc).set(nextId, copy)
     const fields = { ...same, ...steps, id: undefined, series, num: newCardFields(ydoc).num, list: readLists(ydoc)[0]?.id, sprint: null, start: null, due, done: false, created: Date.now() }
-    for (const [k, v] of Object.entries(fields)) if (v !== undefined) copy.set(k, v)
+    for (const [k, v] of Object.entries(fields)) if (v !== undefined && !k.startsWith('link:')) copy.set(k, v) // (what this one waited for is done)
   }
   cardOf(ydoc, id).set('next', nextId)
 }

@@ -291,6 +291,7 @@ function wireStrip () {
   const line = $('#divider')
   const to = (ratio) => { at = { ...at, ratio: sizeOfSplit(ratio) }; stage.style.setProperty('--split', String(at.ratio)) }
   line.addEventListener('pointerdown', (e) => {
+    e.preventDefault() // (or it selects text on the way)
     line.setPointerCapture(e.pointerId)
     document.body.classList.add('splitting')
     const move = (m) => { const r = stage.getBoundingClientRect(); to((m.clientX - r.left) / r.width) }

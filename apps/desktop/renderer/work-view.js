@@ -37,7 +37,7 @@ export function taskRow (t, { where = true, who = false, done = false, changed =
     }),
     el('button', { type: 'button', class: 'work-open', onclick: () => open(t) },
       el('span', { class: 'work-title' }, t.key ? el('span', { class: 'issue-key' }, `${t.key} `) : null, t.title),
-      t.waits ? el('span', { class: 'chip blocked', title: 'Waiting on another task' }, 'Blocked') : null,
+      t.waits ? el('span', { class: 'chip waiting', title: 'Waits for another task' }, 'Waiting') : null,
       where ? el('span', { class: 'work-where' }, [t.projects?.[0]?.title, t.boardTitle].filter(Boolean).join(' / ')) : null),
     who ? el('span', { class: 'work-who' }, t.assigneeName || '') : null,
     el('span', { class: `work-due${late ? ' late' : ''}` }, done && t.at ? dayName(new Date(t.at).toLocaleDateString('sv')) : t.due ? dayName(t.due) : ''))

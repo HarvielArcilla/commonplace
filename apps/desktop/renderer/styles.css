@@ -38,6 +38,7 @@
 
 /* Dark: the window sets data-theme from the setting or the system (theme.js). */
 :root[data-theme="dark"] {
+  color-scheme: dark; /* (checkboxes, date pickers and scrollbars) */
   --paper: #1a1917;
   --paper-raised: #211f1d;
   --desk: #151412;
@@ -1607,7 +1608,7 @@ body:has(.call-dock) .board-zoom { right: 392px; }
 .chip.p-low, .chip.p-lowest { color: #3d6fb6; }
 .chip.points { font-variant-numeric: tabular-nums; min-width: 1.6em; text-align: center; }
 .chip.epic { color: #6a3fa0; background: color-mix(in srgb, #7a4fb0 12%, transparent); }
-.chip.blocked { color: #b3372d; background: color-mix(in srgb, #b3372d 10%, transparent); }
+.chip.clash { color: #b3372d; background: color-mix(in srgb, #b3372d 10%, transparent); }
 .chip.state { color: var(--ink-soft); }
 .sprint-board { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .sprint-board > .board { flex: 1; min-height: 0; }
@@ -1619,7 +1620,6 @@ body:has(.call-dock) .board-zoom { right: 392px; }
 .issue-fields[hidden] { display: none; }
 .panel-links { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
 .panel-links li { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-.link-label { color: var(--ink-soft); font-style: italic; font-family: var(--serif); }
 .panel-links-box { display: grid; }
 .backlog { display: grid; padding: 18px 24px 40px; align-items: start; }
 .backlog-main { display: grid; gap: 18px; min-width: 0; }
@@ -3224,11 +3224,12 @@ body.one-tab .tab-strip { display: none; }
 .tab { -webkit-app-region: no-drag; position: relative; flex: 0 1 200px; min-width: 84px; display: flex; align-items: center; gap: 8px; height: 35px; padding: 0 8px 0 13px; border-radius: 9px 9px 0 0; font: 14px/1 var(--serif); color: var(--ink-soft); cursor: default; }
 .tab-icon { flex: none; display: flex; }
 .tab .icon { opacity: 0.75; }
-.tab.tab-drive { flex: none; min-width: 0; padding-right: 15px; }
+.tab.tab-drive { position: sticky; left: 0; z-index: 1; flex: none; min-width: 0; padding-right: 15px; }
 .tab-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; line-height: 1.5; mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent); }
 .tab-drive .tab-name { mask-image: none; }
+.tab-drive:not(.shown) { background: var(--desk); }
 .tab:hover { color: var(--ink); background: color-mix(in srgb, var(--paper) 55%, transparent); }
-.tab:not(.tab-drive).shown { flex-shrink: 0.35; }
+.tab:not(.tab-drive).shown { flex-shrink: 0.35; min-width: 140px; }
 .tab.shown { background: var(--paper); color: var(--ink); }
 .tab.shown .icon { opacity: 1; }
 .tab[aria-selected="true"]::after { content: ""; position: absolute; left: 13px; right: 13px; top: 0; height: 2px; border-radius: 0 0 2px 2px; background: var(--mark); }
@@ -3258,5 +3259,59 @@ body.one-tab .tab-strip { display: none; }
 .nav-narrow :is(.nav-fold, .nav-resize) { display: none; }
 .stage > .view-drive { container: drive / inline-size; }
 @container drive (max-width: 900px) { #drive-view :is(.row, .ledger-head) { grid-template-columns: minmax(0, 1fr) 40px 0 96px 40px; } #drive-view :is(.row-owner, .ledger-head span:nth-child(3)) { visibility: hidden; padding: 0; } .bar [data-action="join"] { display: none; } #drive-view .ledger-head span { white-space: nowrap; } }
-@container drive (max-width: 620px) { #drive-view :is(#type-filter, #sort, .crumb-local) { display: none; } #drive-view .row-title > span:not(.icon, .row-count) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #drive-view .search { flex: 1 1 auto; min-width: 0; } #drive-view .search input { width: 100%; } }
+@container drive (max-width: 620px) { #drive-view :is(#type-filter, #sort, .crumb-local, .work-where) { display: none; } #drive-view .row-title > span:not(.icon, .row-count) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #drive-view .search { flex: 1 1 auto; min-width: 0; } #drive-view .search input { width: 100%; } }
 @media (max-width: 760px) { body.in-tab :is(.doc-app, .doc-part-of) { display: none; } }
+
+/* ---- how tasks relate -------------------------------------------------------------- */
+.link-place { font: italic 13px var(--serif); color: var(--ink-faint); margin: 0; white-space: nowrap; }
+.link-day { font: 13px var(--serif); color: var(--ink-soft); white-space: nowrap; }
+.link-day.clash, .panel-clash { color: var(--danger); }
+.panel-links li { position: relative; gap: 2px 8px; padding-right: 26px; font: 14.5px/1.35 var(--serif); }
+.panel-links .row-off { position: absolute; right: 0; top: -4px; }
+.panel-links .link-button { text-align: left; }
+.panel-links li.done .link-button { color: var(--ink-faint); text-decoration: line-through; }
+.panel-clash { margin: 4px 0 0; font: 13.5px/1.4 var(--serif); }
+.panel-clash .link-button { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.find-task { display: grid; gap: 8px; }
+.find-list { list-style: none; margin: 0; padding: 0; height: 232px; overflow-y: auto; border: 1px solid var(--rule); border-radius: 8px; }
+.find-list li { display: flex; align-items: center; gap: 9px; padding: 6px 11px; font: 15px/1.35 var(--serif); cursor: default; }
+.find-list li:hover { background: var(--select); }
+.find-list li[aria-selected="true"] { background: var(--select); box-shadow: inset 2px 0 var(--accent); }
+.find-list .icon { flex: none; color: var(--ink-faint); }
+.find-list .done .find-name { color: var(--ink-faint); text-decoration: line-through; }
+.find-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.find-list .find-none { color: var(--ink-faint); font-style: italic; }
+
+/* The tree: what comes first on the left, joined to what waits for it. */
+.tasks-main[data-layout="tree"] { overflow: auto; }
+.tree { padding: 22px 26px 60px; width: max-content; min-width: 100%; }
+.tree-group { position: relative; display: flex; align-items: center; gap: 74px; width: max-content; margin-bottom: 34px; }
+.tree-column { position: relative; display: grid; gap: 16px; width: 268px; }
+.tree-box { background: var(--paper-raised); border: 1px solid var(--rule); border-radius: 9px; padding: 3px 0; }
+.tree-box.elsewhere { border: 1px dashed var(--ink-faint); background: var(--desk); }
+.tree-box > .link-place { padding: 5px 12px 0; }
+.tree-task { position: relative; display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 3px 12px; transition: opacity 0.12s; }
+.tree-task input { flex: none; margin: 0; accent-color: var(--accent); }
+.tree-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; border: 0; background: none; padding: 0; font: 15px/1.3 var(--serif); color: var(--ink); text-align: left; cursor: pointer; }
+.tree-name > span:last-child { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.tree-name .issue-key { flex: none; }
+.tree-inside { margin: 0 0 4px; padding-top: 3px; border-top: 1px solid var(--rule); }
+.tree-inside .tree-task { min-height: 27px; padding-left: calc(12px + var(--in, 0) * 16px); }
+.tree-inside .tree-name { font-size: 14px; }
+.tree-task.done .tree-name { color: var(--ink-faint); text-decoration: line-through; }
+.tree-task.open .tree-name { color: var(--accent); }
+.tree-task.dim { opacity: 0.42; }
+.tree-task.drop { background: var(--select); }
+.tree-dot { position: absolute; right: -7px; top: 50%; width: 13px; height: 13px; margin-top: -6.5px; border-radius: 50%; border: 1.5px solid var(--accent); background: var(--paper); opacity: 0; cursor: crosshair; touch-action: none; }
+.tree-task:hover .tree-dot { opacity: 1; }
+.tree-lines { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.tree-lines path, .tree-drag path { fill: none; stroke: var(--ink-faint); stroke-width: 1.3; }
+.tree-lines path.done { opacity: 0.45; }
+.tree-lines path.dim { opacity: 0.25; }
+.tree-lines path.lit { stroke: var(--accent); stroke-width: 1.7; }
+.tree-lines path.clash { stroke: var(--danger); }
+.tree-lines path.hit { stroke: transparent; stroke-width: 13; pointer-events: stroke; cursor: pointer; }
+.tree-drag { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 50; }
+.tree-drag path { stroke: var(--accent); stroke-dasharray: 4 4; }
+.tree-rest { margin-top: 4px; }
+.tl-bar.short .tl-end { cursor: inherit; }

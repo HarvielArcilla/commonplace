@@ -35,6 +35,7 @@ import { Notes, notesApp } from './parts/notes.js'
 import { Orgs } from './parts/orgs.js'
 import { Projects } from './parts/projects.js'
 import { Requests } from './parts/requests.js'
+import { TaskLinks } from './parts/task-links.js'
 import { Tasks } from './parts/tasks.js'
 import { Dates } from './parts/dates.js'
 import { copyWork } from '@commonplace/projects/model'
@@ -1105,7 +1106,7 @@ const HOT = new Set(['folder', 'share', 'server', 'org', 'requests', 'chat', 'no
 const LOOKS = 2 // raised when what a glance holds changes (glance, _look)
 const NO_GLANCE = { people: {}, preview: '', thumb: null, review: { comments: 0, suggestions: 0 }, conflicts: [], relays: [] }
 
-mixParts(Drive, [Access, Chat, Computers, Conflicts, Dates, Notes, Folders, Limits, Orgs, Projects, Relays, Requests, Summary, Tags, Tasks, TeamDrives, VersionHistory])
+mixParts(Drive, [Access, Chat, Computers, Conflicts, Dates, Notes, Folders, Limits, Orgs, Projects, Relays, Requests, Summary, Tags, TaskLinks, Tasks, TeamDrives, VersionHistory])
 
 // A stable id for this computer, kept outside the identity so linking or
 // moving a Drive never copies it.

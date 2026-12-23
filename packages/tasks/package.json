@@ -14,6 +14,7 @@
     "./views": "./src/views.js",
     "./days": "./src/days.js",
     "./fields": "./src/fields.js",
+    "./links": "./src/links.js",
     "./parts": "./src/parts.js",
     "./plan": "./src/plan.js",
     "./quick": "./src/quick.js"

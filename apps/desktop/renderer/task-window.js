@@ -3,10 +3,11 @@
 // board shows beside it, over a board with just this task.
 
 import * as Y from 'yjs'
-import { keepCards, cardMap } from '@commonplace/tasks/where'
+import { keepCards, cardMap, ELSEWHERE } from '@commonplace/tasks/where'
 import { initTasks, readCard } from '@commonplace/tasks/model'
 import { readTask, writeTask } from '@commonplace/tasks/file'
 import { $, el } from './ui.js'
+import { cp } from './state.js'
 import { setToolbar } from './toolbar.js'
 import { drawPanel } from './task-panel.js'
 import { BoardUndo } from './task-cards.js'
@@ -33,7 +34,17 @@ export function mountTask (o) {
   v.render = () => drawPanel(v)
   $('#desk').replaceChildren(el('div', { class: 'task-window' }, v.panel))
   setToolbar([])
-  const wrote = (_u, origin) => { if (origin !== 'file') { const c = readCard(board, id); if (c) writeTask(o.ydoc, c, null) } v.render() }
+  // (What it links to, wherever that is.)
+  const around = async () => {
+    const all = await cp.work('tasksAround', id).catch(() => null)
+    if (!all || cards.isDestroyed) return
+    const map = cards.getMap(ELSEWHERE)
+    if (JSON.stringify(map.toJSON()) === JSON.stringify(all)) return
+    cards.transact(() => { for (const x of [...map.keys()]) if (!all[x]) map.delete(x); for (const [x, t] of Object.entries(all)) map.set(x, t) }, 'file')
+  }
+  around()
+  window.addEventListener('commonplace:files', around)
+  const wrote = (_u, origin) => { if (origin !== 'file') { const c = readCard(board, id); if (c) writeTask(o.ydoc, c, null); setTimeout(around, 200) } v.render() }
   cards.on('update', wrote)
   const heard = (_u, origin) => { if (origin === 'main') read() }
   o.ydoc.on('update', heard)
@@ -47,6 +58,6 @@ export function mountTask (o) {
     exportFormats: {},
     comments: false,
     noHistory: true,
-    destroy () { cards.off('update', wrote); o.ydoc.off('update', heard); v.undo.destroy(); cards.destroy(); board.destroy() }
+    destroy () { window.removeEventListener('commonplace:files', around); cards.off('update', wrote); o.ydoc.off('update', heard); v.undo.destroy(); cards.destroy(); board.destroy() }
   }
 }

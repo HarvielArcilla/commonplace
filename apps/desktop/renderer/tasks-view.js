@@ -10,9 +10,9 @@ import {
 import {
   projectKey, issueKey, numberAll, setIssueFields, epics, epicProgress, isFinished, PRIORITIES,
   readSprints, activeSprints, sprintCards, moveToSprint, addSprint, updateSprint, startSprint, completeSprint, deleteSprint, sprintTotals,
-  PROJECT, SPRINTS, LINKS, WORKFLOW
+  PROJECT, SPRINTS, WORKFLOW
 } from '@commonplace/tasks/issues'
-import { cardMap, cardsDoc, change, keepCards } from '@commonplace/tasks/where'
+import { cardMap, cardsDoc, change, keepCards, ELSEWHERE } from '@commonplace/tasks/where'
 import { FIELDS, TYPES_MAP } from '@commonplace/tasks/fields'
 import { VIEWS, NOTHING, isNarrowed } from '@commonplace/tasks/views'
 import { allLabels } from '@commonplace/tasks/parts'
@@ -29,6 +29,7 @@ import { writeTask } from './task-entry.js'
 import { drawPanel } from './task-panel.js'
 import { table } from './task-table.js'
 import { timelineView, reports } from './task-plans.js'
+import { treeView } from './task-tree.js'
 import { filterLabel, projectFilter, saveView, viewRows } from './task-views.js'
 import { setupDialog, workflowDialog } from './task-setup.js'
 
@@ -41,7 +42,7 @@ const ICON = {
 }
 const VIEW_KEY = 'commonplace.tasksView'
 const LAYOUTS = {
-  tasks: { board: 'Board', list: 'Checklist', table: 'Table', timeline: 'Timeline' },
+  tasks: { board: 'Board', list: 'Checklist', table: 'Table', timeline: 'Timeline', tree: 'Tree' },
   sprints: { backlog: 'Backlog', reports: 'Reports' }
 }
 const GROUPS = { none: 'No groups', person: 'By person', epic: 'By epic', priority: 'By priority' }
@@ -77,7 +78,7 @@ export function mountTasks (o, { into, go }) {
 
   let frame = 0
   const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; if (!v.shown) return; render(v); o.refreshMargin() }) }
-  const roots = [o.ydoc.getArray(LISTS), o.ydoc.getMap(LIST_DATA), cardMap(o.ydoc), o.ydoc.getMap(PROJECT), o.ydoc.getMap(SPRINTS), o.ydoc.getMap(LINKS), o.ydoc.getMap(WORKFLOW), o.ydoc.getMap(FIELDS), o.ydoc.getMap(TYPES_MAP), o.ydoc.getMap(VIEWS)]
+  const roots = [o.ydoc.getArray(LISTS), o.ydoc.getMap(LIST_DATA), cardMap(o.ydoc), o.ydoc.getMap(PROJECT), o.ydoc.getMap(SPRINTS), cardsDoc(o.ydoc).getMap(ELSEWHERE), o.ydoc.getMap(WORKFLOW), o.ydoc.getMap(FIELDS), o.ydoc.getMap(TYPES_MAP), o.ydoc.getMap(VIEWS)]
   roots.forEach((r) => r.observeDeep(schedule))
   contacts().then(schedule) // (names for anyone given a task before they joined)
   // Issue numbers two people took at once: settled by whoever edits next.
@@ -221,7 +222,7 @@ function render (v) {
   const top = v.main.scrollTop
   // Don't redraw under someone typing a new card's title or a list name.
   if (v.main.contains(document.activeElement) && document.activeElement.matches('input:not([type=checkbox])')) return
-  const draw = { list: checklist, backlog, table, timeline: timelineView, reports }[v.layout] || board
+  const draw = { list: checklist, backlog, table, timeline: timelineView, tree: treeView, reports }[v.layout] || board
   v.main.dataset.layout = v.layout
   v.main.replaceChildren(draw(v))
   if (v.main.firstChild && v.layout !== 'timeline') v.main.firstChild.scrollLeft = scroll

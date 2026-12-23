@@ -2,7 +2,7 @@
 // how types, priorities and people look, and moving a task along.
 
 import { readLists, allCards, readCard, moveCard } from '@commonplace/tasks/model'
-import { projectKey, issueKey, blockedBy, canMove, nextStates, isWork, isFinished, activeSprints } from '@commonplace/tasks/issues'
+import { projectKey, issueKey, canMove, nextStates, isWork, isFinished, activeSprints } from '@commonplace/tasks/issues'
 import { readTypes } from '@commonplace/tasks/fields'
 import { labelsOf, stepsOf } from '@commonplace/tasks/parts'
 import { roomsOf } from '@commonplace/projects/model'
@@ -12,6 +12,7 @@ import { el, toast } from './ui.js'
 import { state } from './state.js'
 import { knownPerson } from './people.js'
 import { dayName } from './work-view.js'
+import { waitMark } from './task-links.js'
 
 // Marks have a shape as well as a colour.
 const TYPE_MARK = { task: ['✓', 'Task'], bug: ['●', 'Bug'], story: ['▮', 'Story'], epic: ['◆', 'Epic'], milestone: ['⚑', 'Milestone'] }
@@ -110,6 +111,7 @@ export function chips (v, c) {
   const steps = stepsOf(c)
   const parts = partsIn(v, c.id)
   const parent = c.parent && readCard(v.ydoc, c.parent)
+  const mark = waitMark(v.ydoc, c)
   const out = [
     dueChip(c),
     priorityChip(c),
@@ -122,7 +124,7 @@ export function chips (v, c) {
     c.repeat ? chip('', 'Comes round again', '↻') : null,
     c.notes ? chip('', 'Has notes', '≡') : null,
     c.talk ? chip('steps', `${c.talk} comment${c.talk === 1 ? '' : 's'}`, `❝ ${c.talk}`) : null,
-    blockedBy(v.ydoc, c.id).length ? chip('blocked', 'Waiting on another task', 'Blocked') : null,
+    mark ? chip(...mark) : null,
     whoChip(v, c)
   ].filter(Boolean)
   return out.length ? el('div', { class: 'task-meta' }, ...out) : null

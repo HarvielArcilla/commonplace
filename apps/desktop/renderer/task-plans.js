@@ -1,11 +1,12 @@
 // The timeline (drag a bar to move it, its ends to make it longer) and how
 // sprints and weeks have gone.
 
-import { updateCard } from '@commonplace/tasks/model'
-import { linksOf, readSprints, activeSprints } from '@commonplace/tasks/issues'
+import { readSprints, activeSprints } from '@commonplace/tasks/issues'
+import { clash, linksOn } from '@commonplace/tasks/links'
 import { timeline, burndown, velocity, pace } from '@commonplace/tasks/plan'
 import { addDays, dayOf, daysBetween, weekday } from '@commonplace/tasks/days'
 import { el, plural } from './ui.js'
+import { setDates } from './task-links.js'
 import { picked, allCardsOf, typeMark, isWork, dayName } from './task-common.js'
 
 const ZOOM = { week: ['Weeks', 26], month: ['Months', 9], quarter: ['Quarters', 3.4] } // px a day
@@ -40,7 +41,7 @@ export function timelineView (v) {
   const bar = (t, i) => {
     const wide = Math.max(px, (daysBetween(t.start, t.end) + 1) * px)
     const label = `${t.card.title || 'Untitled'}: ${t.start === t.end ? dayName(t.start) : `${dayName(t.start)} to ${dayName(t.end)}`}${t.parts ? `, ${t.partsDone} of ${t.parts} done` : ''}`
-    const node = el('button', { type: 'button', class: `tl-bar tl-${t.kind}${t.done ? ' done' : ''}${!t.done && t.end < today ? ' late' : ''}`, style: `top:${i * ROW + 7}px;left:${x(t.start)}px;width:${t.kind === 'milestone' ? 20 : wide}px;--part:${t.parts ? t.partsDone / t.parts : 0}`, title: label, 'aria-label': label }, t.kind === 'milestone' ? '' : el('span', { class: 'tl-end tl-from' }), t.kind === 'milestone' ? '' : el('span', { class: 'tl-end tl-to' }))
+    const node = el('button', { type: 'button', class: `tl-bar tl-${t.kind}${wide < 26 ? ' short' : ''}${t.done ? ' done' : ''}${!t.done && t.end < today ? ' late' : ''}`, style: `top:${i * ROW + 7}px;left:${x(t.start)}px;width:${t.kind === 'milestone' ? 20 : wide}px;--part:${t.parts ? t.partsDone / t.parts : 0}`, title: label, 'aria-label': label }, t.kind === 'milestone' ? '' : el('span', { class: 'tl-end tl-from' }), t.kind === 'milestone' ? '' : el('span', { class: 'tl-end tl-to' }))
     if (v.writable && t.given) draggable(v, node, t, px)
     node.addEventListener('click', () => { if (!node.dataset.moved) v.openCard(t.card.id) })
     // (Without a mouse: arrows move it, with Shift its end.)
@@ -79,14 +80,14 @@ function waits (v, rows, rowOf, x, px) {
   const box = document.createElementNS(NS, 'svg')
   box.setAttribute('class', 'tl-waits')
   for (const t of rows) {
-    for (const l of linksOf(v.ydoc, t.card.id)) {
-      if (l.label !== 'blocks' || !rowOf.has(l.other)) continue
-      const o = rows[rowOf.get(l.other)]
-      const [x1, y1, x2, y2] = [x(t.end) + px, rowOf.get(t.card.id) * ROW + 17, x(o.start), rowOf.get(l.other) * ROW + 17]
+    for (const l of linksOn(t.card)) {
+      if (l.type !== 'waits' || !rowOf.has(l.to)) continue
+      const from = rows[rowOf.get(l.to)]
+      const [x1, y1, x2, y2] = [x(from.end) + px, rowOf.get(l.to) * ROW + 17, x(t.start), rowOf.get(t.card.id) * ROW + 17]
       const p = document.createElementNS(NS, 'path')
       const mid = x2 > x1 + 14 ? x1 + 7 : x1 + 8
       p.setAttribute('d', x2 > x1 + 14 ? `M${x1} ${y1}H${mid}V${y2}H${x2 - 1}` : `M${x1} ${y1}H${mid}V${(y1 + y2) / 2}H${x2 - 8}V${y2}H${x2 - 1}`)
-      if (x2 <= x1 - px) p.setAttribute('class', 'clash') // (it starts before what it waits for is done)
+      if (!from.done && !t.done && clash(from.card, t.card)) p.setAttribute('class', 'clash')
       box.append(p)
     }
   }
@@ -98,16 +99,17 @@ function shift (v, t, a, b) {
   if (end < start) return
   // (A task with one date keeps to one, unless it's made longer.)
   const one = !t.card.start || !t.card.due
-  if (one && start === end) updateCard(v.ydoc, t.card.id, t.card.due ? { due: end } : { start })
-  else updateCard(v.ydoc, t.card.id, t.kind === 'milestone' ? { due: end } : { start, due: end })
+  if (one && start === end) setDates(v, t.card.id, t.card.due ? { due: end } : { start })
+  else setDates(v, t.card.id, t.kind === 'milestone' ? { due: end } : { start, due: end })
 }
 
 function draggable (v, node, t, px) {
   node.addEventListener('pointerdown', (e) => {
     if (e.button) return
-    const edge = e.target.classList.contains('tl-from') ? 'from' : e.target.classList.contains('tl-to') ? 'to' : null
     const from = e.clientX
     const { left, width } = { left: parseFloat(node.style.left), width: parseFloat(node.style.width) }
+    // (A short one has no room for ends: it moves, and is made longer in its panel or with Shift and an arrow.)
+    const edge = width < 26 ? null : e.target.classList.contains('tl-from') ? 'from' : e.target.classList.contains('tl-to') ? 'to' : null
     let n = 0
     delete node.dataset.moved
     node.setPointerCapture(e.pointerId)

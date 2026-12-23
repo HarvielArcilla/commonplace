@@ -6,7 +6,7 @@ import { initTasks, readLists, addCard, readCard, allCards, moveCard } from '@co
 import {
   setProjectKey, projectKey, issueKey, findByKey, numberAll, setIssueFields, epicProgress, isFinished,
   addSprint, startSprint, completeSprint, readSprints, activeSprints, sprintCards, moveToSprint, sprintTotals, deleteSprint,
-  addLink, linksOf, blockedBy, removeLink, setNextStates, canMove, nextStates
+  setNextStates, canMove, nextStates
 } from '@commonplace/tasks/issues'
 import { exportCsv } from '@commonplace/tasks/convert'
 import { projectTemplates } from '@commonplace/projects/templates'
@@ -91,22 +91,9 @@ test('sprints: plan, start, complete', () => {
   assert.deepEqual(sprintCards(d, null).map((c) => c.title).sort(), ['b', 'c', 'd'])
 })
 
-test('links and workflows', () => {
+test('workflows', () => {
   const d = board()
   const [todo, doing, done] = readLists(d)
-  const a = addCard(d, todo.id, 'Crash')
-  const b = addCard(d, todo.id, 'Login')
-  const id = addLink(d, a, b, 'blocks')
-  assert.equal(addLink(d, a, b, 'blocks'), null, 'once')
-  assert.throws(() => addLink(d, a, a), /itself/)
-  assert.deepEqual(linksOf(d, a).map((l) => l.label), ['blocks'])
-  assert.deepEqual(linksOf(d, b).map((l) => l.label), ['is blocked by'])
-  assert.deepEqual(blockedBy(d, b), [a])
-  moveCard(d, a, done.id)
-  assert.deepEqual(blockedBy(d, b), [], 'not once it’s done')
-  removeLink(d, id)
-  assert.deepEqual(linksOf(d, b), [])
-
   assert.ok(canMove(d, todo.id, done.id), 'anywhere, by default')
   setNextStates(d, todo.id, [doing.id, todo.id])
   assert.deepEqual(nextStates(d, todo.id), [doing.id])

@@ -3,16 +3,17 @@
 
 import { readLists, readCard, addCard, updateCard, deleteCard } from '@commonplace/tasks/model'
 import {
-  issueKey, setIssueFields, epics, epicProgress, isFinished, PRIORITIES, LINK_TYPES, readSprints, moveToSprint,
-  addLink, linksOf, removeLink, findByKey
+  issueKey, setIssueFields, epics, epicProgress, isFinished, PRIORITIES, readSprints, moveToSprint
 } from '@commonplace/tasks/issues'
-import { cleanLabels, labelsOf, allLabels, addSteps, setStep, deleteStep, stepsOf, partsOf, canBePartOf, addRef, removeRef, refsOf, cleanRepeat, repeatName, UNITS } from '@commonplace/tasks/parts'
+import { cleanLabels, labelsOf, allLabels, addSteps, setStep, deleteStep, stepsOf, partsOf, addRef, removeRef, refsOf, cleanRepeat, repeatName, UNITS } from '@commonplace/tasks/parts'
 import { readFields, fieldKey, cleanValue } from '@commonplace/tasks/fields'
 import { linesOf } from '@commonplace/tasks/quick'
 import { el, svg, ago, openMenu, dialog, toast, promptText, cleanError, plural } from './ui.js'
 import { icons, kindIcon } from './icons.js'
 import { state, cp, openFile, can } from './state.js'
 import { contacts, knownPerson } from './people.js'
+import { linksOf } from '@commonplace/tasks/links'
+import { linkDialog, linkParts, partOfDialog, setDates } from './task-links.js'
 import { PRIORITY_MARK, typesOf, typeOf, typeMark, memberNames, members, allCardsOf, moveChecked, planned, sprintsOn } from './task-common.js'
 
 const option = (value, label, on = false) => el('option', { value, selected: on || null }, label)
@@ -48,7 +49,7 @@ function build (v, c) {
         field('Priority', el('select', { class: 'panel-priority', disabled: ro, onchange: (e) => set({ priority: e.target.value || null }) }, option('', 'None'), ...PRIORITIES.map((p) => option(p, `${PRIORITY_MARK[p][0]} ${PRIORITY_MARK[p][1]}`))))),
       el('div', { class: 'panel-pair' },
         field('Starts', el('input', { type: 'date', class: 'panel-start', readOnly: ro, onchange: (e) => patch({ start: e.target.value || null }) }), 'panel-starts'),
-        field('Due', el('input', { type: 'date', class: 'panel-due', readOnly: ro, onchange: (e) => patch({ due: e.target.value || null }) }))),
+        field('Due', el('input', { type: 'date', class: 'panel-due', readOnly: ro, onchange: (e) => setDates(v, c.id, { due: e.target.value || null }) }))),
       el('div', { class: 'issue-fields' },
         field('Type', el('select', { class: 'panel-type', disabled: ro, onchange: (e) => set({ type: e.target.value }) })),
         field('Points', el('input', { type: 'number', min: '0', step: '0.5', class: 'panel-points', readOnly: ro, onchange: (e) => set({ estimate: e.target.value }) }), 'for-work'),
@@ -94,7 +95,7 @@ function fill (v, c) {
   part('labels', ...labels(v, c, cards))
   part('steps', ...steps(v, c))
   part('parts', ...parts(v, c, cards))
-  part('links', ...links(v, c))
+  part('links', ...linkParts(v, c, { heading, off }))
   part('refs', ...refs(v, c))
   part('add', addMenu(v, c))
   drawTalk(v, c)
@@ -157,15 +158,6 @@ function parts (v, c, cards) {
     v.writable && (inside.length || epic || v.started.has('parts')) ? adder('Add a task', add) : null]
 }
 
-function links (v, c) {
-  const all = linksOf(v.ydoc, c.id)
-  if (!all.length) return []
-  return [heading('Links'), el('ul', { class: 'panel-links' }, ...all.map((l) => {
-    const other = readCard(v.ydoc, l.other)
-    return el('li', {}, el('span', { class: 'link-label' }, l.label), ' ', taskLink(v, other), isFinished(v.ydoc, other) ? el('span', { class: 'fineprint-plain' }, ' (done)') : null, v.writable ? off('Remove link', () => removeLink(v.ydoc, l.id)) : null)
-  }))]
-}
-
 function refs (v, c) {
   const all = refsOf(c)
   if (!all.length) return []
@@ -181,13 +173,15 @@ function refs (v, c) {
 function addMenu (v, c) {
   const start = (name) => () => { v.started.add(name); drawPanel(v); v.panel.querySelector(`.panel-${name} .panel-adder`)?.focus() }
   const add = (label, run, mark = '+') => el('button', { type: 'button', class: 'link-button', onclick: run }, `${mark} ${label}`)
+  const linked = linksOf(v.ydoc, c.id).some((l) => l.type === 'waits')
   return el('div', { class: 'panel-adds' },
     labelsOf(c).length || v.started.has('labels') ? null : add('Label', start('labels')),
     stepsOf(c).length || v.started.has('steps') ? null : add('Checklist', start('steps')),
     v.alone || c.type === 'epic' || v.started.has('parts') || partsOf(allCardsOf(v), c.id).length ? null : add('Tasks in it', start('parts')),
     add('File…', () => fileRef(v, c.id)),
     add('Web address…', () => webRef(v, c.id)),
-    v.alone ? null : add('Link to a task…', () => linkDialog(v, c.id)),
+    add('Link to a task…', () => linkDialog(v, c.id)),
+    v.see && linked && v.layout !== 'tree' ? add('See it in the tree', () => v.see('tree'), '→') : null,
     add(c.repeat ? repeatName(c.repeat) : 'Repeat…', () => repeatDialog(v, c), c.repeat ? '↻' : '+'))
 }
 
@@ -271,39 +265,6 @@ async function repeatDialog (v, c) {
     validate: (d) => (cleanRepeat(d) ? null : 'Choose a number from 1 to 365.')
   })
   if (res) updateCard(v.ydoc, c.id, { repeat: res.action === 'off' ? null : cleanRepeat(res.data) })
-}
-
-function findTarget (v, others, text) {
-  const t = String(text || '').trim()
-  if (!t) return null
-  const byKey = findByKey(v.ydoc, t.split(/\s+/)[0])
-  if (byKey && others.some((c) => c.id === byKey.id)) return byKey
-  return others.find((c) => (c.title || '').toLowerCase() === t.toLowerCase()) || others.find((c) => (c.title || '').toLowerCase().includes(t.toLowerCase())) || null
-}
-
-// A task on this board, found by its key or title.
-function pickTask (v, others) {
-  const input = el('input', { name: 'to', list: 'link-targets', placeholder: 'A key or title', autocomplete: 'off' })
-  return [input, el('datalist', { id: 'link-targets' }, ...others.map((c) => el('option', { value: issueKey(v.ydoc, c) ? `${issueKey(v.ydoc, c)} ${c.title}` : c.title })))]
-}
-
-async function linkDialog (v, id) {
-  const others = allCardsOf(v).filter((c) => c.id !== id)
-  const type = el('select', { name: 'type' }, ...Object.entries(LINK_TYPES).map(([k, [label]]) => option(k, label)))
-  const res = await dialog({
-    title: 'Link to another task',
-    fields: [el('div', { class: 'field-row' }, field('This task', type), el('label', { class: 'field link-target' }, 'Task', ...pickTask(v, others)))],
-    confirm: 'Link',
-    validate: (d) => (findTarget(v, others, d.to) ? null : 'There’s no task like that here.')
-  })
-  if (!res) return
-  try { addLink(v.ydoc, id, findTarget(v, others, res.data.to).id, res.data.type) } catch (err) { toast(err.message) }
-}
-
-async function partOfDialog (v, id) {
-  const others = allCardsOf(v).filter((c) => c.type !== 'epic' && c.type !== 'milestone' && canBePartOf(v.ydoc, id, c.id))
-  const res = await dialog({ title: 'Part of which task?', fields: [el('label', { class: 'field' }, 'Task', ...pickTask(v, others))], confirm: 'Put it there', validate: (d) => (findTarget(v, others, d.to) ? null : 'There’s no task like that here.') })
-  if (res) updateCard(v.ydoc, id, { parent: findTarget(v, others, res.data.to).id })
 }
 
 // ---- who it's for ----------------------------------------------------------------------

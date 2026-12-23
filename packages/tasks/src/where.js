@@ -5,6 +5,7 @@
 // takes the board's document and asks here, so it needn't know which.
 
 export const CARDS = 'cards'
+export const ELSEWHERE = 'elsewhere' // beside a project's tasks: those in other places they link to (links.js)
 const beside = new WeakMap() // a board's Y.Doc -> the one with its tasks
 
 export const keepCards = (ydoc, cards) => { beside.set(ydoc, cards); return ydoc }

@@ -5,7 +5,7 @@
 import * as Y from 'yjs'
 import { keepCards, cardMap, cardsDoc } from '@commonplace/tasks/where'
 import { LISTS, LIST_DATA } from '@commonplace/tasks/model'
-import { SPRINTS, LINKS } from '@commonplace/tasks/issues'
+import { SPRINTS } from '@commonplace/tasks/issues'
 import { FIELDS, TYPES_MAP } from '@commonplace/tasks/fields'
 import { VIEWS } from '@commonplace/tasks/views'
 import { cp } from './state.js'
@@ -25,7 +25,7 @@ export function projectCards (projectId, ydoc) {
 // change to both at once is one step in each, undone together.)
 export class BoardUndo {
   constructor (ydoc) {
-    const board = [ydoc.getArray(LISTS), ...[LIST_DATA, SPRINTS, LINKS, FIELDS, TYPES_MAP, VIEWS].map((n) => ydoc.getMap(n))]
+    const board = [ydoc.getArray(LISTS), ...[LIST_DATA, SPRINTS, FIELDS, TYPES_MAP, VIEWS].map((n) => ydoc.getMap(n))]
     const options = { trackedOrigins: new Set([null]) }
     this.parts = cardsDoc(ydoc) === ydoc ? [new Y.UndoManager([...board, cardMap(ydoc)], options)] : [new Y.UndoManager(board, options), new Y.UndoManager(cardMap(ydoc), options)]
     this.order = { undo: [], redo: [] }

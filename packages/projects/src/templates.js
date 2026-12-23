@@ -1,7 +1,8 @@
 // Ready-made projects for "New from a template": their lists and first tasks.
 
 import { addList, addCard, updateCard } from '@commonplace/tasks/model'
-import { addSprint, setNextStates, addLink } from '@commonplace/tasks/issues'
+import { addSprint, setNextStates } from '@commonplace/tasks/issues'
+import { link } from '@commonplace/tasks/links'
 import { setRoom } from './model.js'
 
 function boardOf (ydoc, lists) {
@@ -36,7 +37,7 @@ export const projectTemplates = [
       const bug = addCard(ydoc, todo, 'Fix the crash on an empty profile', { fields: { type: 'bug', priority: 'highest', estimate: 2, epic, sprint } })
       addCard(ydoc, todo, 'Write the release notes', { fields: { estimate: 1, epic } })
       updateCard(ydoc, bug, { notes: 'Steps: open Settings with no name set.' })
-      addLink(ydoc, bug, login, 'blocks')
+      link(ydoc, login, bug, 'waits')
     })
   },
   {

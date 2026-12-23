@@ -20,7 +20,7 @@
 import * as Y from 'yjs'
 import { addList, initTasks, readLists, allCards, updateCard, LISTS, LIST_DATA } from '@commonplace/tasks/model'
 import { cardMap, change, newTaskId } from '@commonplace/tasks/where'
-import { numberAll, setProjectKey, SPRINTS, LINKS, WORKFLOW } from '@commonplace/tasks/issues'
+import { numberAll, setProjectKey, SPRINTS, WORKFLOW } from '@commonplace/tasks/issues'
 import { VIEWS } from '@commonplace/tasks/views'
 import { FIELDS, TYPES_MAP } from '@commonplace/tasks/fields'
 import { isDay } from '@commonplace/tasks/days'
@@ -117,7 +117,7 @@ export function bringIn (ydoc, from) {
   change(ydoc, () => {
     const lists = new Map()
     for (const l of readLists(from)) lists.set(l.id, readLists(ydoc).find((x) => x.name.toLowerCase() === l.name.toLowerCase())?.id || addBeforeLast(ydoc, l.name))
-    for (const root of [SPRINTS, LINKS, FIELDS, TYPES_MAP, VIEWS, LINKED]) for (const [k, v] of from.getMap(root)) if (!ydoc.getMap(root).has(k)) ydoc.getMap(root).set(k, cloned(v))
+    for (const root of [SPRINTS, FIELDS, TYPES_MAP, VIEWS, LINKED]) for (const [k, v] of from.getMap(root)) if (!ydoc.getMap(root).has(k)) ydoc.getMap(root).set(k, cloned(v))
     for (const room of ROOMS) if (from.getMap(PLAN).get(`room:${room}`) && !roomsOf(ydoc)[room]) setRoom(ydoc, room, true)
     const cards = cardMap(ydoc)
     for (const [id, c] of cardMap(from)) {
@@ -146,10 +146,9 @@ export function copyWork (ydoc, from) {
       const copy = cloned(c)
       cardMap(ydoc).set(now(id), copy)
       for (const k of ['epic', 'parent']) if (c.get(k)) copy.set(k, now(c.get(k)))
-      for (const k of [...c.keys()]) if (k.startsWith('ref:') && ids.has(k.slice(4))) { copy.set(`ref:${now(k.slice(4))}`, c.get(k)); copy.delete(k) }
+      for (const k of [...c.keys()]) { const [, kind, to] = /^(ref|link):(.*)$/.exec(k) || []; if (ids.has(to)) { copy.set(`${kind}:${now(to)}`, c.get(k)); copy.delete(k) } }
       copy.delete('talk')
     }
-    for (const [k, l] of from.getMap(LINKS)) ydoc.getMap(LINKS).set(k, { ...l, from: now(l.from), to: now(l.to) })
     for (const room of ROOMS) if (room !== 'requests' && roomsOf(from)[room]) setRoom(ydoc, room, true)
     if (from.getMap(PLAN).get('goal')) ydoc.getMap(PLAN).set('goal', from.getMap(PLAN).get('goal'))
   }, 'local')

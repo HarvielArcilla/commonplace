@@ -13,12 +13,10 @@
 //   ydoc.getMap('sprints')   id -> Y.Map { name, goal, start, end
 //                              ('YYYY-MM-DD'), state: future|active|closed,
 //                              created }
-//   ydoc.getMap('links')     id -> { from, to, type: blocks|relates|duplicates }
 //   ydoc.getMap('workflow')  listId -> [listIds a card may move to], or
 //                            nothing (anywhere)
 //
-// Lists are the issue's states (To do, In progress, Done...). Links are a
-// map of their own so two people linking at once both land.
+// Lists are the issue's states (To do, In progress, Done...).
 //
 // Issue numbers: a new card takes the next number. Two people adding cards
 // apart can take the same one; whoever's editing next renumbers the later
@@ -33,18 +31,12 @@ import { addDays, dayOf, DAY } from './days.js'
 
 export const PROJECT = 'project'
 export const SPRINTS = 'sprints'
-export const LINKS = 'links'
 export const WORKFLOW = 'workflow'
 export const TYPES = ['task', 'bug', 'story', 'epic', 'milestone']
 // Something to do, rather than an epic (what a set of tasks adds up to) or a
 // milestone (a day by which): those two are planned around, not worked on.
 export const isWork = (c) => c.type !== 'epic' && c.type !== 'milestone'
 export const PRIORITIES = ['highest', 'high', 'medium', 'low', 'lowest']
-export const LINK_TYPES = {
-  blocks: ['blocks', 'is blocked by'],
-  relates: ['relates to', 'relates to'],
-  duplicates: ['duplicates', 'is duplicated by']
-}
 const KEY = /^[A-Z][A-Z0-9]{0,9}$/
 const newId = () => Math.random().toString(36).slice(2, 8) + Math.random().toString(36).slice(2, 6)
 
@@ -230,38 +222,6 @@ export function sprintTotals (ydoc, sprintId) {
   const done = cards.filter((c) => isFinished(ydoc, c))
   const points = (list) => list.reduce((n, c) => n + (Number(c.estimate) || 0), 0)
   return { cards: cards.length, done: done.length, points: points(cards), donePoints: points(done) }
-}
-
-// ---- links ----------------------------------------------------------------------
-
-export function addLink (ydoc, from, to, type = 'relates') {
-  if (from === to) throw new Error('An issue can’t link to itself.')
-  if (!LINK_TYPES[type]) throw new Error('Unknown link.')
-  if (!readCard(ydoc, from) || !readCard(ydoc, to)) throw new Error('That issue isn’t on this board.')
-  const links = ydoc.getMap(LINKS)
-  for (const l of links.values()) if (l.type === type && ((l.from === from && l.to === to) || (type === 'relates' && l.from === to && l.to === from))) return null
-  const id = newId()
-  links.set(id, { from, to, type })
-  return id
-}
-
-export const removeLink = (ydoc, id) => ydoc.getMap(LINKS).delete(id)
-
-// The links of an issue, from its side: [{ id, type, label, other }].
-export function linksOf (ydoc, cardId) {
-  const out = []
-  for (const [id, l] of ydoc.getMap(LINKS).entries()) {
-    if (!LINK_TYPES[l?.type]) continue
-    const other = l.from === cardId ? l.to : l.to === cardId ? l.from : null
-    if (!other || !readCard(ydoc, other)) continue
-    out.push({ id, type: l.type, label: LINK_TYPES[l.type][l.from === cardId ? 0 : 1], other })
-  }
-  return out
-}
-
-// Whether an issue is waiting on another that isn't finished.
-export function blockedBy (ydoc, cardId) {
-  return linksOf(ydoc, cardId).filter((l) => l.label === 'is blocked by' && !isFinished(ydoc, readCard(ydoc, l.other))).map((l) => l.other)
 }
 
 // ---- workflow -------------------------------------------------------------------

@@ -3,9 +3,10 @@
 // own calendars both draw with these.
 
 import { dayKey, addDays, COLORS } from '@commonplace/calendar/model'
-import { el, toast, cleanError } from './ui.js'
+import { el, toast, cleanError, listNames } from './ui.js'
 import { cp, openFile } from './state.js'
 import { openTask, dayName } from './work-view.js'
+import { moveAfter } from './task-links.js'
 
 const DRAG = 'application/x-commonplace-date'
 const SAYS = { due: 'Deadline', milestone: 'Milestone', sprint: 'Sprint', task: 'Due', event: 'Event' }
@@ -80,7 +81,9 @@ export function takesDates (node, day, moved) {
 async function moveDate (x, to, moved) {
   try {
     await cp.work('moveDate', x, to)
-    toast(`${x.title}: ${dayName(to)}`, { label: 'Undo', run: async () => { await cp.work('moveDate', { ...x, day: to }, x.day); moved() } })
+    const early = x.kind === 'task' || x.kind === 'milestone' ? await cp.work('clashesOf', x.id) : []
+    if (early.length) toast(`${listNames(early.map((name) => ({ name })))} ${early.length === 1 ? 'starts' : 'start'} before “${x.title}” is due.`, { label: early.length === 1 ? 'Move it' : 'Move them', run: async () => { await moveAfter(x.id); moved() } }, { timeout: 9000 })
+    else toast(`${x.title}: ${dayName(to)}`, { label: 'Undo', run: async () => { await cp.work('moveDate', { ...x, day: to }, x.day); moved() } })
   } catch (err) { toast(cleanError(err)) }
   moved()
 }

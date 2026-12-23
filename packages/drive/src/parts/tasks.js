@@ -15,9 +15,10 @@ import * as Y from 'yjs'
 import { canEdit, canComment } from '@commonplace/core'
 import { readThreads, addThread, reply, mentionsIn } from '@commonplace/core/threads'
 import { readTask, writeTask } from '@commonplace/tasks/file'
-import { keepCards, change, CARDS } from '@commonplace/tasks/where'
+import { keepCards, change, CARDS, ELSEWHERE } from '@commonplace/tasks/where'
 import { initTasks, addCard, readCard, readLists, updateCard, allCards } from '@commonplace/tasks/model'
-import { blockedBy, canMove, isFinished, issueKey, numberAll, readSprints } from '@commonplace/tasks/issues'
+import { canMove, isFinished, issueKey, numberAll, readSprints } from '@commonplace/tasks/issues'
+import { waitingFor } from '@commonplace/tasks/links'
 import { VIEWS, readViews, setView } from '@commonplace/tasks/views'
 import { work } from '@commonplace/tasks/work'
 
@@ -70,9 +71,10 @@ export class Tasks {
         const ids = new Set(events.flatMap((e) => (e.path.length ? [e.path[0]] : [...e.keysChanged])))
         for (const id of ids) this._writeCard(projectId, g, id)
       })
+      cards.getMap(ELSEWHERE).observe(() => { g.version++ })
       cards.on('update', (update, origin) => { this.emit('cards', projectId, update, origin) })
     }
-    if (g.stale || g.changed.size) this._refill(projectId, g)
+    if (g.stale || g.changed.size || g.around) this._refill(projectId, g)
     return g
   }
 
@@ -97,6 +99,7 @@ export class Tasks {
         for (const [k, v] of Object.entries(task)) if (JSON.stringify(c.get(k)) !== JSON.stringify(v)) c.set(k, v)
         for (const k of [...c.keys()]) if (!(k in task)) c.delete(k)
       }
+      this._fillElsewhere(g, here)
     }, GATHERED)
   }
 
@@ -104,15 +107,16 @@ export class Tasks {
   // is looking at hear of it soon, the others when they're next asked for.
   _tasksChanged (taskId = null) {
     if (!taskId) this._places = null
-    if (!this._gathered?.size) return
+    this._linksChanged(taskId)
     const home = taskId && (this.projectAround(taskId)?.docId || INBOX)
-    for (const [p, g] of this._gathered) if (!taskId) g.stale = true; else if (p === home) g.changed.add(taskId)
+    for (const [p, g] of this._gathered || []) if (!taskId) g.stale = true; else if (p === home) g.changed.add(taskId)
     this._gatherTimer ||= setTimeout(() => {
       this._gatherTimer = null
       if (this.stopped) return
-      for (const [p, g] of [...this._gathered]) {
-        if (p && this.files.get(p)?.type !== 'project') { this._gathered.delete(p); g.cards.destroy() } else if (g.stale || g.changed.size) this._refill(p, g)
+      for (const [p, g] of [...(this._gathered || [])]) {
+        if (p && this.files.get(p)?.type !== 'project') { this._gathered.delete(p); g.cards.destroy() } else if (g.stale || g.changed.size || g.around) this._refill(p, g)
       }
+      this._tellWaiting()
     }, SOON_MS)
     this._gatherTimer.unref?.()
   }
@@ -244,7 +248,7 @@ export class Tasks {
       return allCards(ydoc).map(({ notes, ...c }) => {
         if (c.assignee && !people[c.assignee]) people[c.assignee] = docId ? this._nameIn(docId, c.assignee) : 'Someone'
         const s = sprints.get(c.sprint)
-        return { ...c, notes: notes ? String(notes).slice(0, 300) : '', place: docId, placeTitle: title, edit, key: issueKey(ydoc, c), finished: isFinished(ydoc, c), listName: lists.find((l) => l.id === c.list)?.name || lists[0]?.name || 'To do', sprintName: s && s.state !== 'closed' ? s.name : null, running: s?.state === 'active', waits: blockedBy(ydoc, c.id).length > 0 }
+        return { ...c, notes: notes ? String(notes).slice(0, 300) : '', place: docId, placeTitle: title, edit, key: issueKey(ydoc, c), finished: isFinished(ydoc, c), listName: lists.find((l) => l.id === c.list)?.name || lists[0]?.name || 'To do', sprintName: s && s.state !== 'closed' ? s.name : null, running: s?.state === 'active', waits: waitingFor(ydoc, c.id).length > 0 }
       })
     })
     return { places, people, cards }
