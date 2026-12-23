@@ -10,8 +10,8 @@
 // to files you can edit.
 
 import { canEdit } from '@commonplace/core'
-import { readLists, allCards, addCard, updateCard } from '@commonplace/tasks/model'
-import { issueKey, sprintDays } from '@commonplace/tasks/issues'
+import { readLists, readCard, allCards, addCard, updateCard, moveCard } from '@commonplace/tasks/model'
+import { issueKey, isFinished, sprintDays } from '@commonplace/tasks/issues'
 import { addEvent, dayKey, fromDayKey, addDays } from '@commonplace/calendar/model'
 import { readProps, linksIn, linkContext, queryPages } from '@commonplace/docs/wiki'
 
@@ -78,6 +78,28 @@ export function linkServices (drive) {
         }
       }, 'local')
       return { added: clean.length, list: list.name }
+    },
+
+    // From outside the board (My work, a project): ticks a task, or not
+    // after all; one that's in the last list goes back to the first.
+    setTaskDone (boardId, cardId, done) {
+      const { ydoc } = editableDoc(boardId, 'tasks')
+      const c = readCard(ydoc, cardId)
+      if (!c) throw new Error('That task isn’t on its board any more.')
+      ydoc.transact(() => {
+        updateCard(ydoc, cardId, { done })
+        if (!done && isFinished(ydoc, readCard(ydoc, cardId))) moveCard(ydoc, cardId, readLists(ydoc)[0].id)
+      }, 'local')
+      drive.countEdit(boardId)
+    },
+
+    addTask (boardId, title) {
+      const { ydoc } = editableDoc(boardId, 'tasks')
+      const list = readLists(ydoc)[0]
+      const clean = String(title || '').trim().slice(0, 500)
+      if (!list) throw new Error('That board has no lists.')
+      if (clean) ydoc.transact(() => addCard(ydoc, list.id, clean), 'local')
+      drive.countEdit(boardId)
     },
 
     // An all-day event on a day.

@@ -4,15 +4,16 @@
 import * as Y from 'yjs'
 import { initTasks, preview, thumbnail, allCards, readLists, LISTS, LIST_DATA, CARDS } from './model.js'
 import { PROJECT, SPRINTS, LINKS, WORKFLOW } from './issues.js'
+import { work } from './work.js'
 import { taskTemplates } from './templates.js'
 import { chosenVersions } from '@commonplace/core/container'
 
-// Conflict units: each card (everything but its exact place in the list),
+// Conflict units: each card (everything but its exact place in the list and when it was finished),
 // each list's name.
 function units (ydoc) {
   const out = new Map()
   for (const c of allCards(ydoc)) {
-    const { id, pos, ...props } = c
+    const { id, pos, finishedAt, ...props } = c
     out.set(`card|${id}`, { kind: 'card', sig: JSON.stringify(props), text: [c.title || 'Untitled task', c.notes].filter(Boolean).join('\n'), props: c, prev: null })
   }
   for (const l of readLists(ydoc)) out.set(`list|${l.id}`, { kind: 'list', sig: l.name, text: l.name, prev: null })
@@ -42,12 +43,13 @@ export const tasksApp = {
   type: 'tasks',
   kind: 'tasks',
   name: 'Task board',
-  description: 'Lists of tasks with due dates and people, as a board or a checklist; or a project’s issues, with keys, sprints and a backlog. Exports .csv and Markdown.',
+  description: 'Lists of tasks with due dates and people, as a board or a checklist; or issues, with keys, sprints and a backlog. Exports .csv and Markdown.',
   schemaVersion: 1,
   exports: ['csv', 'md'],
   initContent (ydoc) { initTasks(ydoc) },
   preview,
   thumbnail,
+  work,
   units,
   resolve,
   snapshotUnit,

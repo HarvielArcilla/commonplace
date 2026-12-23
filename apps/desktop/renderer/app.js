@@ -71,6 +71,8 @@ initDrive({ openDocument: open, openJoinDialog })
 // A file chip, or anything else that links to a file in the Drive.
 window.addEventListener('commonplace:open', (e) => { if (e.detail?.docId) open(e.detail.docId, e.detail.initialContent ? { initialContent: e.detail.initialContent } : undefined) })
 
+window.addEventListener('commonplace:folder', async (e) => { await closeDocument(); showDrive(); goFolder(e.detail) })
+
 // From the activity list or a notification: the file, and the thread in it.
 async function openThread (docId, threadId) {
   if (state.orgs?.some((o) => o.id === docId)) { openOrg(docId); return }

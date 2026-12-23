@@ -41,6 +41,7 @@
     "@commonplace/notebook": "0.1.0",
     "@commonplace/paint": "0.1.0",
     "@commonplace/photos": "0.1.0",
+    "@commonplace/projects": "0.1.0",
     "@commonplace/relay": "0.1.0",
     "@commonplace/sheets": "0.1.0",
     "@commonplace/slides": "0.1.0",

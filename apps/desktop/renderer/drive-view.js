@@ -19,6 +19,13 @@ import { conflictsDialog } from './conflicts.js'
 import { teamDrives, driveOfFolder, driveCrumb, driveBar, driveEmpty, moveNote, driveSettings } from './teams-view.js'
 import { initNav, renderNav, isPinned, togglePin } from './drive-nav.js'
 import { statusCell } from './status-marks.js'
+import { drawWork } from './work-view.js'
+import { drawSummary } from './summary-view.js'
+import { allTags, tagMarks, tagMenu, tagsDialog } from './tags-view.js'
+import { projectsDialog } from './project-view.js'
+
+// Pages of the Drive that aren't lists of files.
+const PAGES = { work: drawWork, summary: drawSummary }
 
 let handlers = { openDocument: async () => {}, openJoinDialog: () => {} }
 
@@ -117,6 +124,10 @@ function folderStats (id) {
   }
 }
 
+// The tag whose files are showing, in lowercase.
+const tagHere = () => (state.prefs.filter.startsWith('tag:') ? state.prefs.filter.slice(4) : null)
+const tagName = () => allTags().find((t) => t.name.toLowerCase() === tagHere())?.name || tagHere()
+
 const RECENT_MS = 30 * 864e5 // Recent: changed in the last 30 days
 
 function matchesFilters (f) {
@@ -125,6 +136,7 @@ function matchesFilters (f) {
   if (filter === 'shared' && f.role === 'owner') return false
   if (filter === 'starred' && !f.starred) return false
   if (filter === 'recent' && !(f.lastActivityAt > Date.now() - RECENT_MS)) return false
+  if (tagHere() && !(f.tags || []).some((t) => t.name.toLowerCase() === tagHere())) return false
   if (type !== 'all' && f.kind !== type) return false
   return true
 }
@@ -135,10 +147,11 @@ function visibleItems () {
   const q = state.query.trim().toLowerCase()
   const searching = q.length > 0
   // Starred files and the trash are gathered from every folder.
-  const everywhere = searching || ['starred', 'trash', 'recent', 'shared', 'mine'].includes(state.prefs.filter) || state.prefs.type !== 'all'
+  const everywhere = searching || ['starred', 'trash', 'recent', 'shared', 'mine'].includes(state.prefs.filter) || Boolean(tagHere()) || state.prefs.type !== 'all'
   const inFolder = (f) => (f.folderId || null) === (state.folderId || null)
   let files = (inTrash() ? trashed() : docs()).filter((f) => (everywhere || inFolder(f)) && matchesFilters(f))
-  if (searching) files = files.filter((f) => `${f.title} ${f.preview}`.toLowerCase().includes(q))
+  // (#word finds a tag.)
+  if (searching) files = files.filter((f) => (q.startsWith('#') ? (f.tags || []).some((t) => t.name.toLowerCase().startsWith(q.slice(1))) : `${f.title} ${f.preview} ${(f.tags || []).map((t) => t.name).join(' ')}`.toLowerCase().includes(q)))
   let folders = everywhere || state.prefs.filter !== 'all' || state.prefs.type !== 'all'
     ? []
     : state.folders.filter((f) => (f.parentId || null) === (state.folderId || null) && !f.teamDrive)
@@ -188,6 +201,9 @@ function drawDrive () {
   $('#me-swatch').style.setProperty('--swatch', state.me?.color)
 
   const list = $('#file-list')
+  const page = !state.query.trim() && state.prefs.type === 'all' ? PAGES[state.prefs.filter] : null
+  $('#drive-view').classList.toggle('in-page', Boolean(page))
+  if (page) { page(list); return }
   list.replaceChildren()
   list.className = `ledger ledger-${state.prefs.mode}`
   const { files, folders, searching } = visibleItems()
@@ -208,6 +224,7 @@ function drawDrive () {
       ? ['No matches', 'Try a different word, or clear the search.']
       : inTrash() ? ['The trash is empty', 'Files you remove from your Drive wait here, so you can bring them back.']
         : state.prefs.filter === 'starred' ? ['No starred files', 'Star a file from its menu to find it here, whatever folder it’s in.']
+          : tagHere() ? ['No files with this tag', 'Tag a file from its menu to find it here.']
           : state.folderId ? ['This folder is empty', 'Drag files here from another folder, or start a new document while you’re in it.']
             : teamDrives().length && state.prefs.filter === 'all' && state.prefs.type === 'all' ? ['My Drive is empty', 'Your team drives are in the menu at the top left. What you make here is yours alone until you share it.']
             : state.prefs.type === 'mail' || state.prefs.type === 'contacts' ? null
@@ -254,7 +271,7 @@ function renderCrumbs () {
   // The first crumb is the drive: My Drive, or the team drive it's in.
   const team = path[0]?.teamDrive ? path[0] : null
   if (team) path = path.slice(1)
-  const VIEW_NAMES = { recent: 'Recent', starred: 'Starred', shared: 'Shared with me', mine: 'Owned by me', trash: 'Trash' }
+  const VIEW_NAMES = { recent: 'Recent', starred: 'Starred', shared: 'Shared with me', mine: 'Owned by me', trash: 'Trash', work: 'My work', summary: 'Summary', ...(tagHere() ? { [state.prefs.filter]: `#${tagName()}` } : {}) }
   const app = state.prefs.type !== 'all' ? state.apps.find((a) => a.kind === state.prefs.type) : null
   const root = app ? (app.kind === 'mail' ? 'Mail' : app.kind === 'contacts' ? 'Contacts' : app.name) : VIEW_NAMES[state.prefs.filter] || team?.name || 'My Drive'
   const crumbs = [{ id: team?.id || null, name: root, drive: !app && !VIEW_NAMES[state.prefs.filter] }, ...(app || VIEW_NAMES[state.prefs.filter] ? [] : path)]
@@ -273,6 +290,7 @@ function renderCrumbs () {
         nav.append(title, more)
         if (c.shared) nav.append(el('button', { type: 'button', class: 'btn btn-quiet crumb-share', onclick: () => shareDialog(c.id) }, svg(icons.sharedFolder), el('span', {}, sharedNote(c).text)), chatButton(c), callButton(c.id, c.name))
       } else if (c.drive) nav.append(title, el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `Options for ${c.name}`, onclick: (e) => myDriveMenu(e.currentTarget, c.name) }, svg(icons.more)))
+      else if (tagHere()) nav.append(title, el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `Options for the tag ${tagName()}`, onclick: (e) => tagMenu(e.currentTarget, tagName(), (to) => { state.prefs.filter = to ? `tag:${to.toLowerCase()}` : 'all'; savePrefs(); renderDrive() }) }, svg(icons.more)))
       else nav.append(title, ...(app?.kind === 'mail' ? [el('button', { type: 'button', class: 'btn btn-quiet crumb-share', onclick: () => connectMail() }, '+ Connect an account')] : [])) // (a view: Recent, Starred, an app...)
     } else {
       const b = el('button', { type: 'button', class: 'crumb', onclick: () => goTo(c.id) }, c.name)
@@ -365,7 +383,7 @@ function renderList (list, files, folders, searching) {
       onkeydown: (e) => { if (e.key === 'Enter' && openable(f) && e.target === row) { e.preventDefault(); openFromDrive(f) } }
     },
     el('div', { class: 'row-main' },
-      el('p', { class: 'row-title' }, kindMark(f), el('span', {}, f.title || 'Untitled'), star(f), where ? el('span', { class: 'row-where' }, `in ${where}`) : null)),
+      el('p', { class: 'row-title' }, kindMark(f), el('span', {}, f.title || 'Untitled'), tagMarks(f), star(f), where ? el('span', { class: 'row-where' }, `in ${where}`) : null)),
     statusCell(f),
     el('div', { class: 'row-owner' }, ownerName),
     el('div', { class: 'row-time', title: f.trashedAt ? `Moved to the trash ${ago(f.trashedAt)}` : f.lastChangedBy ? `Changed by ${f.lastChangedBy}` : null },
@@ -595,7 +613,7 @@ async function newDocument (type) {
   const app = state.apps.find((a) => a.type === type)
   if (app?.kind === 'code') return newCodeFile(state.folderId) // named first: the name says the language
   if (app?.kind === 'mail') return connectMail()
-  const title = { paged: 'Untitled document', sheet: 'Untitled spreadsheet', slides: 'Untitled presentation', tasks: 'Untitled tasks', calendar: 'Untitled calendar', mail: 'Untitled mailbox', contacts: 'Contacts', whiteboard: 'Untitled whiteboard', design: 'Untitled design', form: 'Untitled form', notebook: 'Untitled notebook', paint: 'Untitled painting' }[app?.kind] || 'Untitled notes'
+  const title = { paged: 'Untitled document', sheet: 'Untitled spreadsheet', slides: 'Untitled presentation', tasks: 'Untitled tasks', calendar: 'Untitled calendar', mail: 'Untitled mailbox', contacts: 'Contacts', whiteboard: 'Untitled whiteboard', design: 'Untitled design', form: 'Untitled form', notebook: 'Untitled notebook', paint: 'Untitled painting', project: 'Untitled project' }[app?.kind] || 'Untitled notes'
   const docId = await cp.createFile(type, title, app?.kind === 'contacts' && state.prefs.type === 'contacts' ? null : state.folderId)
   await handlers.openDocument(docId, { focusTitle: app?.kind !== 'contacts' })
 }
@@ -739,6 +757,7 @@ const pinEntry = (type, id) => ({ label: isPinned(type, id) ? 'Remove from the s
 function sharedFolderMenu (anchor, f) {
   openMenu(anchor, [
     { label: 'Open', onSelect: () => goTo(f.id) },
+    { label: 'Projects…', icon: icons.project, onSelect: () => projectsDialog(f.id, f.name) },
     pinEntry('folder', f.id),
     { label: 'Share…', icon: icons.share, onSelect: () => shareDialog(f.id) },
     canChange(f) ? { label: 'Rename…', onSelect: async () => { const name = await promptText({ title: 'Rename shared folder', label: 'Name', value: f.name, confirm: 'Rename', body: 'Everyone in the folder sees the new name.' }); if (name) cp.renameFolder(f.id, name) } } : null,
@@ -853,6 +872,8 @@ function fileMenu (anchor, f) {
     { label: 'Make a copy', disabled: !openable || f.kind === 'file', onSelect: () => copyFile(f) },
     { label: 'Save as template…', disabled: !openable || f.kind === 'file', onSelect: () => saveTemplate(f) },
     { label: f.starred ? 'Remove star' : 'Add star', onSelect: () => cp.starFile(f.docId, !f.starred) },
+    { label: 'Tags…', icon: icons.tag, disabled: !openable, onSelect: () => tagsDialog(f.docId) },
+    { label: 'Projects…', icon: icons.project, hint: f.projects?.length ? `Part of ${listNames(f.projects.map((p) => ({ name: p.title })))}` : null, disabled: !openable, onSelect: () => projectsDialog(f.docId, f.title) },
     pinEntry('file', f.docId),
     { label: 'Details', onSelect: () => detailsDialog(f) },
     { sep: true },

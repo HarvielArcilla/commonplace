@@ -141,6 +141,9 @@ export class Policy {
     this._saveLedger()
   }
 
+  // Bytes downloaded by themselves today.
+  spentToday () { return this._day().total }
+
   alreadyCounted (key) { return Boolean(this._day().counted[key]) }
 
   // Files a shared folder has brought today; true while under the limit.

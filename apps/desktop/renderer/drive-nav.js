@@ -1,8 +1,10 @@
 // The Drive's sidebar: where you are, and the places you go.
 //
 //   Views          My Drive, Recent, Starred, Shared with me (and Owned by
-//                  me, if you turn it on)
+//                  me, if you turn it on), My work and Summary
 //   Pinned         folders and files you pin, in the order you drag them to
+//   Projects       the ones that are going
+//   Tags           each tag in use (tags-view.js)
 //   Shared folders the shared folders you're in, a dot when someone's there
 //   Team drives    the drives your groups' servers keep
 //   Apps           one per kind of file, in its colour: shows only that kind
@@ -18,13 +20,14 @@ import { $, el, svg, plural, openMenu, dialog } from './ui.js'
 import { icons, kindIcon } from './icons.js'
 import { state, cp, savePrefs } from './state.js'
 import { openOrg } from './orgs-view.js'
+import { allTags, tagMenu } from './tags-view.js'
 import { localRoots, goLocal, addLocalFolder } from './local-view.js'
 
 // (Everything shown to start with; v says which defaults a saved layout
 // was made under, so a new default reaches layouts saved before it.)
 const DEFAULT = { v: 2, hidden: [], pinned: [], width: 232 }
 const FOLD_KEY = 'commonplace.nav.folded'
-const SECTIONS = [['views', 'Views'], ['mine', 'Owned by me'], ['pinned', 'Pinned'], ['shared', 'Shared folders'], ['orgs', 'Organizations'], ['teams', 'Team drives'], ['local', 'On this computer'], ['apps', 'Apps']]
+const SECTIONS = [['views', 'Views'], ['mine', 'Owned by me'], ['pinned', 'Pinned'], ['projects', 'Projects'], ['shared', 'Shared folders'], ['orgs', 'Organizations'], ['teams', 'Team drives'], ['tags', 'Tags'], ['local', 'On this computer'], ['apps', 'Apps']]
 
 let layout = { ...DEFAULT }
 let hooks = { render: () => {}, goTo: () => {}, folderStats: () => ({}) }
@@ -108,6 +111,8 @@ export function renderNav () {
       view('starred', 'Starred', icons.star),
       view('shared', 'Shared with me', icons.sharedFolder),
       shown('mine') ? view('mine', 'Owned by me', icons.person) : null,
+      view('work', 'My work', icons.work),
+      view('summary', 'Summary', icons.chart),
       // Mail: your mailboxes, or (with none yet) the way to connect one.
       item({ key: 'app:mail', label: 'Mail', icon: svg(icons.mail), onclick: () => goApp('mail') }),
       item({ key: 'app:contacts', label: 'Contacts', icon: svg(icons.contacts), onclick: () => goApp('contacts') })))
@@ -116,6 +121,11 @@ export function renderNav () {
   if (shown('pinned')) {
     const pins = layout.pinned.map((p) => pinItem(p, item)).filter(Boolean)
     sections.push(section('pinned', 'Pinned', ...(pins.length ? pins : [el('p', { class: 'nav-hint' }, 'Pin a folder or file from its menu to keep it here.')])))
+  }
+
+  const projects = state.files.filter((f) => f.project && f.project.status !== 'done' && !f.trashedAt).sort((a, b) => byTitle(a, b))
+  if (shown('projects') && projects.length) {
+    sections.push(section('projects', 'Projects', ...projects.map((f) => { const icon = svg(icons.project); icon.classList.add('kind-project'); return item({ key: `file:${f.docId}`, label: f.title || 'Untitled project', icon, onclick: () => hooks.openDocument(f.docId) }) })))
   }
 
   const shared = state.folders.filter((f) => f.shared && !f.teamDrive && !f.org && !state.folders.find((p) => p.id === f.parentId)?.shared).sort(byName)
@@ -137,6 +147,15 @@ export function renderNav () {
       key: `folder:${f.id}`, label: f.name, icon: svg(icons.server), onclick: () => goFolder(f.id),
       extra: f.teamDrive.online ? null : el('span', { class: 'nav-extra', title: `${f.teamDrive.hostName} is offline` }, 'offline')
     }))))
+  }
+
+  const tags = shown('tags') ? allTags() : []
+  if (tags.length) {
+    sections.push(section('tags', 'Tags', ...tags.map((t) => {
+      const b = view(`tag:${t.name.toLowerCase()}`, t.name, icons.tag)
+      b.addEventListener('contextmenu', (e) => { e.preventDefault(); tagMenu(b, t.name, (to) => { if (state.prefs.filter === `tag:${t.name.toLowerCase()}`) goView(to ? `tag:${to.toLowerCase()}` : 'all') }) })
+      return b
+    })))
   }
 
   if (shown('local')) {
@@ -173,6 +192,7 @@ function section (key, title, ...items) {
     ...items.filter(Boolean))
 }
 
+const byTitle = (a, b) => (a.title || '').localeCompare(b.title || '', undefined, { sensitivity: 'base', numeric: true })
 const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true })
 
 function folderItem (f, item) {

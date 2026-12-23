@@ -7,7 +7,8 @@
     "./model": "./src/model.js",
     "./convert": "./src/convert.js",
     "./issues": "./src/issues.js",
-    "./import": "./src/import.js"
+    "./import": "./src/import.js",
+    "./work": "./src/work.js"
   },
   "dependencies": {
     "yjs": "^13.6.33",

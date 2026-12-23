@@ -1,0 +1,73 @@
+// My work: what's mine to do on every task board I have, soonest first.
+// And how a task looks anywhere outside its board (a project uses it too).
+
+import { el, plural, toast, cleanError } from './ui.js'
+import { cp, state } from './state.js'
+import { drawnPage } from './drive-page.js'
+
+// A day by this computer's clock, as 'YYYY-MM-DD', n days from now.
+export const day = (n = 0) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+export const dayName = (iso, opts = {}) => {
+  if (iso === day()) return 'Today'
+  if (iso === day(1)) return 'Tomorrow'
+  if (iso === day(-1)) return 'Yesterday'
+  const d = new Date(`${iso}T12:00:00`)
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}), ...opts })
+}
+
+const openTask = (t) => window.dispatchEvent(new CustomEvent('commonplace:open', { detail: { docId: t.board, initialContent: { card: t.id } } }))
+
+// t: a task as drive.project() and drive.myWork() give it. where: say which
+// board it's on; who: say whose it is.
+export function taskRow (t, { where = true, who = false, done = false, changed = () => {} } = {}) {
+  const late = !done && t.due && t.due < day()
+  return el('li', { class: `work-task${done ? ' done' : ''}` },
+    el('input', {
+      type: 'checkbox',
+      class: 'task-check',
+      checked: done || null,
+      disabled: !t.edit || null,
+      'aria-label': `${done ? 'Not done after all' : 'Done'}: ${t.title}`,
+      onchange: async (e) => {
+        try { await cp.work('setTaskDone', t.board, t.id, !done); changed() } catch (err) { e.target.checked = done; toast(cleanError(err)) }
+        if (!done) toast(`Done: ${t.title}`, { label: 'Undo', run: async () => { await cp.work('setTaskDone', t.board, t.id, false); changed() } })
+      }
+    }),
+    el('button', { type: 'button', class: 'work-open', onclick: () => openTask(t) },
+      el('span', { class: 'work-title' }, t.key ? el('span', { class: 'issue-key' }, `${t.key} `) : null, t.title),
+      t.waits ? el('span', { class: 'chip blocked', title: 'Waiting on another task' }, 'Blocked') : null,
+      where ? el('span', { class: 'work-where' }, [t.projects?.[0]?.title, t.boardTitle].filter(Boolean).join(' / ')) : null),
+    who ? el('span', { class: 'work-who' }, t.assigneeName || '') : null,
+    el('span', { class: `work-due${late ? ' late' : ''}` }, done && t.at ? dayName(new Date(t.at).toLocaleDateString('sv')) : t.due ? dayName(t.due) : ''))
+}
+
+export const taskList = (tasks, opts) => el('ul', { class: 'work-list' }, ...tasks.map((t) => taskRow(t, opts)))
+
+export function drawWork (list) {
+  drawnPage(list, 'work', async (page, again) => {
+    const w = await cp.work('myWork')
+    if (!w.open.length && !w.finished.length) {
+      page.replaceChildren(el('div', { class: 'empty' }, el('h2', {}, 'Nothing for you to do'),
+        el('p', {}, w.boards ? 'Tasks given to you on any of your task boards gather here, soonest first.' : 'Tasks given to you gather here, from every task board you have. There are none yet.'),
+        w.boards ? null : el('button', { type: 'button', class: 'btn btn-primary', onclick: async () => window.dispatchEvent(new CustomEvent('commonplace:open', { detail: { docId: await cp.createFile('tasks', 'Untitled tasks', state.folderId) } })) }, 'Start a task board')))
+      return
+    }
+    const [today, week] = [day(), day(7)]
+    const groups = [
+      ['Late', w.open.filter((t) => t.due && t.due < today)],
+      ['Today', w.open.filter((t) => t.due === today)],
+      ['The next 7 days', w.open.filter((t) => t.due > today && t.due <= week)],
+      ['Later', w.open.filter((t) => t.due > week)],
+      ['No date', w.open.filter((t) => !t.due)],
+      ['Finished this week', w.finished.filter((t) => t.at > Date.now() - 7 * 864e5), true]
+    ].filter(([, tasks]) => tasks.length)
+    page.replaceChildren(...groups.map(([name, tasks, done]) => el('section', { class: 'page-section' },
+      el('h2', {}, name, el('span', { class: 'page-count' }, String(tasks.length))),
+      taskList(tasks, { done, changed: again }))))
+  })
+}
+
+// How far along: a thin bar and the count, in words for whoever can't see it.
+export const progress = (done, total) => el('span', { class: 'work-progress', title: `${done} of ${plural(total, 'task')} done` },
+  el('span', { class: 'meter', 'aria-hidden': 'true' }, el('i', { style: `width:${total ? done / total * 100 : 0}%` })), `${done} of ${total}`)
+

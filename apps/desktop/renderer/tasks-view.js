@@ -37,7 +37,7 @@ const TYPE_MARK = { task: ['✓', 'Task'], bug: ['●', 'Bug'], story: ['▮', '
 const PRIORITY_MARK = { highest: ['⇈', 'Highest'], high: ['↑', 'High'], medium: ['=', 'Medium'], low: ['↓', 'Low'], lowest: ['⇊', 'Lowest'] }
 const DRAG = 'application/x-commonplace-card'
 
-export function mountTasks (o) {
+export function mountTasks (o, { initialContent = null } = {}) {
   const v = {
     o,
     ydoc: o.ydoc,
@@ -83,6 +83,7 @@ export function mountTasks (o) {
   }
   renderToolbar(v)
   render(v)
+  if (initialContent?.card && readCard(o.ydoc, initialContent.card)) openCard(v, initialContent.card)
 
   return {
     focus: () => {},
@@ -270,7 +271,7 @@ function cardNode (v, c, peer) {
   return node
 }
 
-// An issue's key and type, above its title (only on a project's board).
+// An issue's key and type, above its title (only on a board with issue keys).
 function issueLine (v, c) {
   const key = issueKey(v.ydoc, c)
   if (!key) return null
@@ -575,7 +576,7 @@ async function workflowDialog (v, l) {
   const boxes = lists.map((x) => el('label', { class: 'check' }, el('input', { type: 'checkbox', name: x.id, checked: !now || now.includes(x.id) ? '' : null }), ` ${x.name}`))
   const res = await dialog({
     title: `What can follow “${l.name}”`,
-    body: 'A task in this list can be moved to the lists you tick. This is the project’s workflow: it keeps issues going through review, say, before they’re done.',
+    body: 'A task in this list can be moved to the lists you tick. This is the board’s workflow: it keeps issues going through review, say, before they’re done.',
     fields: [el('label', { class: 'check' }, any, ' Any list'), el('div', { class: 'workflow-boxes' }, ...boxes)],
     confirm: 'Save'
   })
@@ -583,15 +584,16 @@ async function workflowDialog (v, l) {
   setNextStates(v.ydoc, l.id, res.data.__any ? null : lists.filter((x) => res.data[x.id]).map((x) => x.id))
 }
 
-// Turns a board into a project (a key for its issues), or changes the key.
-async function projectDialog (v) {
+// Gives a board issue keys (and with them sprints and a backlog), or changes
+// the key.
+async function keysDialog (v) {
   const key = projectKey(v.ydoc)
   const res = await dialog({
-    title: key ? 'Project' : 'Make this board a project',
+    title: key ? 'Issue keys and sprints' : 'Use issue keys and sprints',
     body: key ? null : 'Each task gets a key, like WEB-142, and can have a type, a priority, points, an epic and links to other issues; a Backlog plans sprints. Nothing on the board changes.',
     fields: [el('label', { class: 'field' }, el('span', {}, 'Key'), el('input', { name: 'key', value: key || '', placeholder: 'WEB', maxlength: '10', autocapitalize: 'characters', spellcheck: 'false' }))],
-    confirm: key ? 'Save' : 'Make it a project',
-    extraActions: key ? [{ label: 'Stop being a project', value: 'off', danger: true }] : [],
+    confirm: key ? 'Save' : 'Use them',
+    extraActions: key ? [{ label: 'Stop using them', value: 'off', danger: true }] : [],
     validate: (d) => (/^[A-Za-z][A-Za-z0-9]{0,9}$/.test(d.key.trim()) ? null : 'A key is a letter, then up to nine letters or digits.')
   })
   if (!res) return
@@ -726,7 +728,7 @@ function renderToolbar (v) {
     [toolButton('board', 'Board', ICON.board, () => setLayout('board')), toolButton('backlog', 'Backlog and sprints', ICON.backlog, () => setLayout('backlog')), toolButton('list', 'Checklist', ICON.list, () => setLayout('list'))],
     [toolButton('addList', 'Add a list', ICON.addList, () => { setLayout('board'); const id = addList(v.ydoc, 'New list'); requestAnimationFrame(() => renameInline(v, { id, name: 'New list' })) }),
       toolButton('hideDone', 'Hide done tasks', ICON.hideDone, () => { v.hideDone = !v.hideDone; render(v) }),
-      toolButton('project', 'Project: issue keys and workflow', ICON.project, () => projectDialog(v))],
+      toolButton('project', 'Issue keys, sprints and workflow', ICON.project, () => keysDialog(v))],
     [toolButton('undo', 'Undo', ICON.undo, () => v.undo.undo(), { key: 'Mod-Z' }), toolButton('redo', 'Redo', ICON.redo, () => v.undo.redo(), { key: 'Mod-Shift-Z' })]
   ]))
 }

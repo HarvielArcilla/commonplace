@@ -48,6 +48,16 @@ A file's contents are read when something needs them and let go of a minute afte
 
 **Decisions by several people (`drive/src/choices.js`).** An organization's groups, folders and rules are decided by its admins, sometimes without having seen each other's changes. Each admin's choice is kept in a place of its own with its time, and every computer counts the newest; the older one's maker is told once, in Activity. Choosing after seeing another always comes later, whatever the clocks say. A time still to come waits until it has come. The times are each admin's word (nothing can prove a clock without a server), which is why removing someone never depends on them: that's in the signed logs, where who has been an admin longest decides.
 
+**Projects (`packages/projects`, `drive/src/parts/projects.js`).** A project is a file like any other: shared like one, syncing like one. It says what a piece of work is for, its status and due date, and links files, task boards and shared folders where they are. It keeps no tasks (boards do) and gives no access.
+
+- Someone in a project who lacks a linked file sees only who linked it: the link holds an ID and no title.
+- Whoever may share a linked file is told which of the project's people can't open it, and can give it to them there: a one-person invite, sealed to them, in the project's `given` map. Nothing arrives until they take it. Taking someone out of a project doesn't take back files they were given.
+- What's to do on a board (`tasks/src/work.js`) is part of the glance the Drive keeps beside a closed file, so a project, My work and the summary gather from every board without opening any.
+
+**Tags (`drive/src/parts/tags.js`).** Just mine by default, in my Drive's index; or for everyone who has the file, in the file.
+
+**Summary (`drive/src/parts/summary.js`).** The days I changed things, what takes up the space against this computer's limits, and what got finished. It's worked out here and seen by nobody else. A "change" is a stretch of work on one file until it rests for 5 minutes, counted per day and computer in my Drive's index. Days from before that are filled in once, from when files were made and their version history.
+
 **Who may change what (`core/src/gate.js`).** One function decides whether to take an update from someone with a given role, used for peers and relay boxes alike: editors and the owner anything, respondents only new answers of their own, commenters only the comments, everyone else nothing. The window asks the same question through `can(file, 'edit' | 'comment')` in `renderer/state.js`.
 
 **The Drive (`drive/src/index.js`, `drive/src/parts/`).** One object that the app and the tests talk to. Its core (the file list, joining, creating, syncing topics) is in `index.js`; the rest is grouped by subject in `parts/` (access, conflicts, folders, limits, relays, version history), each a class whose methods become the Drive's own.

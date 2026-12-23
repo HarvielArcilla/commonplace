@@ -41,6 +41,7 @@ import { isJiraCsv, importJiraCsv, isTrelloJson, importTrelloJson } from '@commo
 import { calendarApp } from '@commonplace/calendar'
 import { mailApp } from '@commonplace/mail'
 import { contactsApp } from '@commonplace/contacts'
+import { projectsApp } from '@commonplace/projects'
 import { notebookApp } from '@commonplace/notebook'
 import { paintApp } from '@commonplace/paint'
 import { readNotebook, editable, openIpynb, exportIpynb } from '@commonplace/notebook/ipynb'
@@ -82,7 +83,7 @@ const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const APPS = [...docsApps, sheetsApp, slidesApp, tasksApp, calendarApp, whiteboardApp, designApp, paintApp, formsApp, codeApp, notebookApp, mailApp, contactsApp]
+const APPS = [...docsApps, sheetsApp, slidesApp, tasksApp, projectsApp, calendarApp, whiteboardApp, designApp, paintApp, formsApp, codeApp, notebookApp, mailApp, contactsApp]
 // (Every scheme of the app's own, in one go: before it's ready, and once.)
 protocol.registerSchemesAsPrivileged([FILE_SCHEME_DEF, PAGE_SCHEME_DEF, LOCAL_SCHEME_DEF])
 // The PDF viewer's pen (drawing on the page, with undo and redo) saves
@@ -740,6 +741,24 @@ function registerIpc () {
   handle('drive:trash', (_e, docId) => drive.trash(docId))
   handle('drive:untrash', (_e, docId) => drive.untrash(docId))
   handle('drive:emptyTrash', () => drive.emptyTrash())
+  handle('drive:tag', (_e, docId, name, on, { mine = true } = {}) => drive.setTag(docId, String(name || ''), Boolean(on), { mine: Boolean(mine) }))
+  handle('drive:rename-tag', (_e, from, to) => drive.renameTag(String(from || ''), String(to || '')))
+  // Projects, My work and the summary (drive/parts/projects.js, summary.js).
+  const WORK_CALLS = {
+    project: (id) => drive.project(id),
+    linkToProject: (id, ids) => drive.linkToProject(id, Array.isArray(ids) ? ids.map(String) : []),
+    giveLinked: (id, ids, role) => drive.giveLinked(id, Array.isArray(ids) ? ids.map(String) : [], role),
+    takeGiven: (id, docId) => drive.takeGiven(id, String(docId)),
+    unlinkFromProject: (id, docId) => drive.unlinkFromProject(id, docId),
+    myWork: () => drive.myWork(),
+    summary: () => drive.summary(),
+    setTaskDone: (boardId, cardId, done) => links.setTaskDone(boardId, cardId, Boolean(done)),
+    addTask: (boardId, title) => links.addTask(boardId, title)
+  }
+  handle('work', (_e, call, ...args) => {
+    if (!Object.hasOwn(WORK_CALLS, call)) throw new Error('No such thing to do.')
+    return WORK_CALLS[call](...args)
+  })
   handle('drive:star', (_e, docId, on) => drive.star(docId, on))
   handle('drive:layout', () => drive.layout())
   handle('drive:setLayout', (_e, value) => drive.setLayout(value))

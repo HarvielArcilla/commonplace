@@ -77,7 +77,11 @@ Work on the same file at the same time, see each other's cursors, leave comments
 
 **PDFs** can be highlighted and noted, for everyone (as comments, with replies) or just for you (kept in your My Drive, on each of your computers). Their Tools put pages in order, turn, take out and split them, put PDFs together, fill in forms, and place a drawn signature; changes become a new version, or your own copy if you can't edit the file. Highlights can be saved into the PDF (shown by other readers), or as Markdown or W3C Web Annotations. Redacting makes a copy where the pages with something hidden are pictures, so what was under the black isn’t in the file at all; page numbers, case numbers and a watermark go on any PDF.
 
-**Projects in commonTasks.** A board can be a project: each task gets a key (`WEB-142`), a type, a priority, points, an epic and links to other issues; a Backlog plans sprints with dates and goals; lists can say what may follow them (a workflow); sprint dates and due dates show on commonCalendar.
+**Issues and sprints in commonTasks.** A board can use issue keys: each task gets one (`WEB-142`), a type, a priority, points, an epic and links to other issues; a Backlog plans sprints with dates and goals; lists can say what may follow them (a workflow); sprint dates and due dates show on commonCalendar.
+
+**commonProjects** says what a piece of work is for and gathers what belongs to it: task boards, files and shared folders, linked where they are. It shows what's left to do across its boards, soonest first, and how far along it is; every file says which project it's part of. A project gives nobody access by itself: it tells you which of its people can't open something, and you can give it to them there. **My work** lists what's yours to do on every board you have.
+
+**Tags** go on any file, just for you or for everyone who has it; each one is a place in the sidebar, and `#draft` finds it in search. **Summary** shows the days you changed things, what takes up the space and how near your limits it is, and the tasks and projects you've finished. It's worked out on your computer and nobody else sees it.
 
 **Chat and calls.** Each shared folder has a chat, for everyone in it. Any file or shared folder can have a call, with voice, camera and screen sharing, straight between computers and encrypted end to end. **Follow me** takes everyone along: they see the file you're in, the place you're at and where you point, from one file to the next, until they scroll away. **Draw** puts strokes over any file for everyone looking at it; they fade after a few seconds and are never part of the file. Outside a call, click someone's face at the top of a file to follow them.
 
@@ -286,6 +290,7 @@ packages/docs    commonDocs: the app descriptor, rich-text editor, comments and 
 packages/sheets  commonSheets: workbook model, formula engine, .xlsx, .ods and .csv
 packages/slides  commonSlides: deck model, text-box editor, .pptx and .odp import and export
 packages/tasks   commonTasks: lists and cards, .csv and Markdown
+packages/projects commonProjects: what a piece of work is for, and what belongs to it
 packages/calendar commonCalendar: events, repeats, .ics
 packages/whiteboard commonBoard: shapes, connectors and diagrams, drawing them as SVG
 packages/design  commonDesign: frames, images, components, exports of frames

@@ -12,6 +12,7 @@
 //   code-view.js    code and plain text
 //   notebook-view.js notebooks
 //   paint-view.js   paintings
+//   project-view.js projects
 //   file-view.js    uploaded files
 //
 // A view is { focus, setEditable(bool), notes(), showConflicts(list),
@@ -48,9 +49,10 @@ import { mountFile } from './file-view.js'
 import { mountCode } from './code-view.js'
 import { mountNotebook } from './notebook-view.js'
 import { mountPaint } from './paint-view.js'
+import { mountProject, partOf } from './project-view.js'
 import { META, AUTHORS } from '@commonplace/core/container'
 
-const VIEWS = { markdown: mountDocs, paged: mountDocs, sheet: mountSheet, slides: mountSlides, tasks: mountTasks, calendar: mountCalendar, mail: mountMail, contacts: mountContacts, whiteboard: mountWhiteboard, design: mountDesign, form: mountForm, file: mountFile, code: mountCode, notebook: mountNotebook, paint: mountPaint }
+const VIEWS = { markdown: mountDocs, paged: mountDocs, sheet: mountSheet, slides: mountSlides, tasks: mountTasks, calendar: mountCalendar, mail: mountMail, contacts: mountContacts, whiteboard: mountWhiteboard, design: mountDesign, form: mountForm, file: mountFile, code: mountCode, notebook: mountNotebook, paint: mountPaint, project: mountProject }
 
 let onClosed = () => {}
 export function initDocView ({ onBack }) {
@@ -188,7 +190,7 @@ export function showPreview (update) {
 }
 
 // The family name of the app a kind of file opens in.
-const BRANDS = { markdown: 'commonDocs', paged: 'commonDocs', sheet: 'commonSheets', slides: 'commonSlides', tasks: 'commonTasks', calendar: 'commonCalendar', mail: 'commonMail', contacts: 'commonContacts', whiteboard: 'commonBoard', design: 'commonDesign', form: 'commonForms', code: 'commonCode', notebook: 'commonNotebook', paint: 'commonPaint' }
+const BRANDS = { markdown: 'commonDocs', paged: 'commonDocs', sheet: 'commonSheets', slides: 'commonSlides', tasks: 'commonTasks', calendar: 'commonCalendar', mail: 'commonMail', contacts: 'commonContacts', whiteboard: 'commonBoard', design: 'commonDesign', form: 'commonForms', code: 'commonCode', notebook: 'commonNotebook', paint: 'commonPaint', project: 'commonProjects' }
 function appBrand (kind, title = '') {
   if (BRANDS[kind]) return BRANDS[kind]
   const ext = String(title).toLowerCase().split('.').pop()
@@ -298,6 +300,7 @@ export function renderDocMargin () {
   if (o.closePreview) notes.unshift({ text: 'Showing an earlier version. Nothing here changes unless you restore it.', cls: 'warn' })
   if (conflicts.length) notes.push({ text: file.role === 'owner' ? 'Conflicts to review' : 'Conflicts waiting', cls: 'warn', action: { label: file.role === 'owner' ? 'Review conflicts' : 'See conflicts', run: () => conflictsDialog(o.docId) } })
   if (file?.requests?.length) notes.push({ text: 'Asking to join', cls: 'warn', action: { label: 'Review requests', run: () => shareDialog(o.docId) } })
+  $('#doc-part-of').replaceChildren(...[partOf(file)].filter(Boolean))
   $('#doc-status').replaceChildren(...(o.local
     ? [el('span', { class: 'local-status', title: 'Saved where it is, a moment after each change' }, svg(icons.computer), 'On this computer')]
     : file ? [barStatus(file, notes)] : []),

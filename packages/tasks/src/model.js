@@ -10,6 +10,7 @@
 //                                due:   'YYYY-MM-DD' or null
 //                                assignee: userId or null
 //                                created: ms
+//                                finishedAt: ms or null (kept by updateCard)
 //                                and issue fields (issues.js): num, type,
 //                                priority, estimate, epic, sprint, rank
 //                              }
@@ -20,7 +21,7 @@
 // a list is a number between its neighbors'.
 
 import * as Y from 'yjs'
-import { newCardFields } from './issues.js'
+import { newCardFields, isFinished } from './issues.js'
 
 export const LISTS = 'lists'
 export const LIST_DATA = 'listData'
@@ -123,7 +124,14 @@ export function addCard (ydoc, listId, title = '', { top = false, fields = {} } 
 export function updateCard (ydoc, id, patch) {
   const c = ydoc.getMap(CARDS).get(id)
   if (!c) return
-  ydoc.transact(() => { for (const [k, v] of Object.entries(patch)) c.set(k, v) })
+  ydoc.transact(() => {
+    const moves = 'done' in patch || 'list' in patch
+    const was = moves && isFinished(ydoc, c.toJSON())
+    for (const [k, v] of Object.entries(patch)) c.set(k, v)
+    // When it got finished (ticked, or into the last list), for summaries.
+    const now = moves && isFinished(ydoc, c.toJSON())
+    if (was !== now) c.set('finishedAt', now ? Date.now() : null)
+  })
 }
 
 export function deleteCard (ydoc, id) {
