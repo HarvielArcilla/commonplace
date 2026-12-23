@@ -1,0 +1,85 @@
+# How it holds up with a lot in it
+
+What we've measured, how to measure it again, what turned out to be slow
+and why. Measure before and after any change to syncing, storage, the
+connection code or the file list.
+
+## Running it
+
+```
+npm run bench                     a folder of 100, 1,000 and 3,000 files
+npm run bench -- 10000            as many as you say
+npm run bench -- 1000 --profile   and what each side spent its time on
+npm run bench -- --keep           adds the results to bench/results.jsonl
+node bench/window.mjs 9222 "…"    the app's window, while something happens
+node bench/busiest.mjs a.cpuprofile
+```
+
+Two people, each a real Drive in a process of its own, on a small network
+of their own. Maya has a shared folder of short documents (3 KB of text
+each); Tom joins it, then goes away and comes back.
+
+| Column | What it is |
+| --- | --- |
+| `openMs` | Opening a Drive that has the folder |
+| `metMs` | From joining to the first word from the other computer |
+| `copyMs` | From then until every file's contents are there |
+| `liveMs` | A change reaching someone who's connected |
+| `awayMs` | From starting the app to having a change made while it was off |
+| `listMs` | Describing every file for the window |
+| `idlePercent` | How busy Tom's computer is 5 s after everything arrived (it's still putting files out of memory then) |
+| `memoryMB` | What Tom's process takes then |
+
+`bench/results.jsonl` has one line per run we kept, with its commit and
+machine. Compare runs from the same machine only.
+
+## Where it stands (Dec 23, 2026; 2 slow cloud cores)
+
+| Files | Open | Met | Copied | Live | After being away | Listed | Memory |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 100 | 0.03 s | 0.4 s | 0.3 s | 5 ms | 0.4 s | 13 ms | 123 MB |
+| 1,000 | 0.2 s | 1.0 s | 2.2 s | 5 ms | 1.0 s | 40 ms | 189 MB |
+| 3,000 | 0.7 s | 2.1 s | 7.4 s | 5 ms | 2.0 s | 0.1 s | 292 MB |
+| 10,000 | 1.8 s | 5.6 s | 39 s | 3 ms | 5.2 s | 0.2 s | 530 MB |
+
+In the window, with 5,000 files: opening the folder takes 0.05 s, and it's
+idle when nothing changes.
+
+## What's checked on every commit
+
+Tests count work, not seconds, so they say the same on any computer:
+
+- `test/many-files.test.js`: 600 files arrive without the disk being measured over and over; afterwards one change makes a computer read fewer than 20 files.
+- `test/passing-on.test.js`: what a reader keeps to pass on stays in proportion to the file.
+- `test/tell-window.test.js`: the window hears only of files that changed.
+
+**When something here gets fixed, add the count that would have caught it.**
+
+## What was slow, and why
+
+| Found | What it did | What it was | Now |
+| --- | --- | --- | --- |
+| A change made while you were away | Not there after 40 s with 1,000 files | Every file greeted every computer, one network topic per file | A space is compared whole by hash; only files that differ are asked about (`engine/drives.js`) |
+| Finding each other | 0.5 to 35 s, at random, on the same network | hyperdht 6.34 tried a shortcut and the long way at once, and giving up on the long way closed the shortcut: a line that opened and stayed silent | Fixed in hyperdht 6.37 |
+| First copy | 136 s for 3,000 files, and worse for more | For each file that arrived, the disk guard measured all of them again, and Activity was rewritten | Sizes are kept up, news is told once per batch |
+| 184 files opened for one change | | Every file queued a question at start, sent if someone connected meanwhile | It asks only if someone's there |
+| The window | Frozen 5.5 s opening 5,000 files; 100% busy while files were added | Every change sent and redrew every file | It hears only what changed (`tell-window.js`) and draws as far as you've scrolled (`long-list.js`) |
+| Listing files | 1.6 s for 5,000, on every change | For each file, a search through all of them for its organization | An index by type (`Drive.ofType`) |
+| Shared folders over 1,000 items | Never finished | A fixed limit nobody was told about | 20,000 |
+
+The pattern each time: something done once per file that itself looked at
+every file. That's what to look for first.
+
+## Ways we fooled ourselves
+
+- **Two people in one process** share its one thread, so each is held up by the other, and lines between them can go silent for good. Hence a process each.
+- **A test network of three** is too small for a computer to work out how it's reached after it was busy. Use eight.
+- **A flood waits for a yes.** A shared folder that brings more than 25 files in a day is paused until you accept it. The bench accepts, as a person would; a script that doesn't will wait forever and look like a sync bug.
+- **A wait that times out** returned 0 and looked instant. It returns `null` now.
+
+## Not measured yet
+
+- Real computers on real home networks, Mac and Windows in particular.
+- Many people at once: everything here is two.
+- Large folders through an always-on relay, which keeps a box per file. Expect it to be slow.
+- Very large single files (a 500-page document, a million-row sheet) being edited by several people.

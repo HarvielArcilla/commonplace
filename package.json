@@ -14,10 +14,11 @@
     "dist": "npm run dist -w @commonplace/desktop",
     "test": "node --test --test-concurrency=1 test/*.test.js",
     "compat": "node scripts/compat.mjs",
+    "bench": "node bench/sync.mjs",
     "start": "npm run dev -w @commonplace/desktop",
     "relay": "node packages/relay/bin/commonplace-relay.js",
     "server": "node packages/server/bin/commonplace-server.js",
-    "lint": "eslint apps packages scripts test"
+    "lint": "eslint apps packages scripts test bench"
   },
   "engines": {
     "node": ">=20"
