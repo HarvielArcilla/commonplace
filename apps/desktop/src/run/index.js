@@ -1,4 +1,4 @@
-// Running a notebook's code, with the person's own Python or R, on their own
+// Running a notebook's code, with the person's own Python, R or Octave, on their own
 // computer. Each open notebook has a session for each language it uses: a
 // program that keeps what earlier cells made, asked to run one cell after
 // another. What a cell gives back is put together here the way Jupyter
@@ -13,11 +13,20 @@ import crypto from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { findLanguage } from './find.js'
 
-export const LANGUAGES = { python: 'Python', r: 'R' }
+export const LANGUAGES = { python: 'Python', r: 'R', octave: 'Octave' }
+// How each is started: its script here, what it's given besides, and where
+// it's from. Those told to run a file get each cell as one (`cell`). Octave
+// looks one letter past the end of a line before it acts on it (`more`).
+const HOW = {
+  python: { script: 'python.py', args: (file, mark) => ['-u', file, mark], from: 'python.org' },
+  r: { script: 'r.R', args: (file, mark, dir) => ['--no-save', '--no-restore', file, mark, dir], cell: 'cell.R', from: 'r-project.org' },
+  octave: { script: 'octave.m', args: (file, mark, dir) => ['--quiet', '--no-init-file', '--no-history', file, mark, dir], cell: 'cell.m', more: '\n', from: 'octave.org' }
+}
 const TELL_MS = 100
 const MAX_TEXT = 1024 * 1024 // of what one cell prints
 const MAX_CELL = 16 * 1024 * 1024 // of all it gives back
 const STOP_MS = 5000
+const STOPPED = 'Stopped. What the cells had made is gone; run them again.'
 
 const script = (name) => fs.readFileSync(new URL(import.meta.url.endsWith('.bundle.js') ? `./run/${name}` : `./${name}`, import.meta.url), 'utf8')
 
@@ -47,7 +56,7 @@ export class Runs {
   }
 
   async run (docId, { lang, dir, cellId, code }) {
-    if (!LANGUAGES[lang]) throw new Error(`Only Python and R run here, not ${lang}.`)
+    if (!LANGUAGES[lang]) throw new Error(`Python, R and Octave run here, not ${lang}.`)
     const key = `${docId} ${lang}`
     let s = this.sessions.get(key)
     if (!s || s.over) {
@@ -57,7 +66,7 @@ export class Runs {
       try {
         const list = await this.programs(lang, dir)
         const program = list.find((p) => p.file === this.chosen(lang)) || list[0]
-        if (!program) throw Object.assign(new Error(`There’s no ${LANGUAGES[lang]} on this computer yet. Install it from ${lang === 'r' ? 'r-project.org' : 'python.org'}, then run this again.`), { code: 'NONE' })
+        if (!program) throw Object.assign(new Error(`There’s no ${LANGUAGES[lang]} on this computer yet. Install it from ${HOW[lang].from}, then run this again.`), { code: 'NONE' })
         if (!s.over) s.start(program)
       } catch (err) { s.end(err.message); throw err }
       return
@@ -97,9 +106,10 @@ class Session {
 
   start (program) {
     this.program = { file: program.file, version: program.version }
-    const file = path.join(this.folder, this.lang === 'r' ? 'r.R' : 'python.py')
+    const how = HOW[this.lang]
+    const file = path.join(this.folder, how.script)
     fs.writeFileSync(file, script(path.basename(file)))
-    const args = this.lang === 'r' ? ['--no-save', '--no-restore', file, this.mark, this.folder] : ['-u', file, this.mark]
+    const args = how.args(file, this.mark, this.folder)
     const cwd = this.dir && fs.existsSync(this.dir) ? this.dir : os.homedir()
     // (What's installed beside the program, git or a compiler say, is found too.)
     const env = { ...process.env, PATH: [path.dirname(program.file), process.env.PATH || '', ...(process.platform === 'darwin' ? ['/opt/homebrew/bin', '/usr/local/bin'] : [])].filter(Boolean).join(path.delimiter), PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' }
@@ -114,7 +124,7 @@ class Session {
     child.stderr.setEncoding('utf8')
     child.stderr.on('data', (text) => this._print('stderr', text))
     child.on('error', (err) => this.end(`${LANGUAGES[this.lang]} couldn’t be started: ${err.message}`))
-    child.on('close', () => { if (held) this._print('stdout', held); held = ''; this.end(this.over ? null : `${LANGUAGES[this.lang]} stopped by itself. What the cells had made is gone; run them again.`) })
+    child.on('close', () => { if (held) this._print('stdout', held); held = ''; this.end(this.over ? null : this.stopping ? STOPPED : `${LANGUAGES[this.lang]} stopped by itself. What the cells had made is gone; run them again.`) })
   }
 
   // What it says, and, around that, what other programs print.
@@ -219,10 +229,10 @@ class Session {
     if (!c) { this._tell(); return }
     this.current = c
     c.at = Date.now()
-    if (this.lang === 'r') {
-      const file = path.join(this.folder, 'cell.R')
+    if (HOW[this.lang].cell) {
+      const file = path.join(this.folder, HOW[this.lang].cell)
       fs.writeFileSync(file, c.code)
-      this.child.stdin.write(`run ${c.id.replace(/\s/g, '-')} ${file.replace(/\\/g, '/')}\n`)
+      this.child.stdin.write(`run ${c.id.replace(/\s/g, '-')} ${file.replace(/\\/g, '/')}\n${HOW[this.lang].more || ''}`)
     } else this.child.stdin.write(`${JSON.stringify({ what: 'run', id: c.id, code: c.code })}\n`)
     this._tell()
   }
@@ -230,8 +240,8 @@ class Session {
   stop () {
     this.queue = []
     if (!this.child || !this.current) { this._tell(); return }
-    if (this.stopping) { this.end('Stopped. What the cells had made is gone; run them again.'); return }
-    // (Windows has no way to interrupt R from outside.)
+    if (this.stopping) { this.end(STOPPED); return }
+    // (Windows has no way to interrupt R or Octave from outside.)
     if (process.platform !== 'win32') this.child.kill('SIGINT')
     else if (this.lang === 'python') this.child.stdin.write(`${JSON.stringify({ what: 'stop' })}\n`)
     this.stopping = setTimeout(() => this.end('It didn’t stop when asked, so it was ended. What the cells had made is gone; run them again.'), STOP_MS)

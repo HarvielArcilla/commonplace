@@ -14,18 +14,24 @@ import { taskApp } from '@commonplace/tasks'
 import { allCards, readLists, updateCard, addCard } from '@commonplace/tasks/model'
 import { change } from '@commonplace/tasks/where'
 import { projectsApp } from '@commonplace/projects'
+import { formsApp } from '@commonplace/forms'
+import { addQuestion, readQuestions, updateQuestion } from '@commonplace/forms/model'
+import { reader, text } from '@commonplace/tables/values'
+import { formServices } from '../apps/desktop/src/forms.js'
+import { formTable } from '../apps/desktop/src/form-table.js'
 import { Automations, lastDue } from '../apps/desktop/src/automations.js'
 import { linkServices } from '../apps/desktop/src/links.js'
 
 async function setUp (t) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-auto-'))
-  const drive = new Drive({ dataDir, apps: [...docsApps, sheetsApp, tablesApp, taskApp, projectsApp], transport: false, lan: false })
+  const drive = new Drive({ dataDir, apps: [...docsApps, sheetsApp, tablesApp, taskApp, projectsApp, formsApp], transport: false, lan: false })
   drive.setProfile({ name: 'Ada' })
   await drive.start()
   t.after(() => drive.stop())
   const clock = { at: new Date(2027, 3, 14, 10, 0).getTime() } // a Wednesday
   const told = []
-  const open = () => new Automations({ drive, links: linkServices(drive), tell: (x) => told.push(x), now: () => clock.at })
+  const forms = formServices(drive)
+  const open = () => new Automations({ drive, answers: (id) => forms.responses(id), links: linkServices(drive), tell: (x) => told.push(x), now: () => clock.at })
   const auto = open()
   t.after(() => auto.destroy())
   // Time passes, and they look twice: once to see it, once when it's been still.
@@ -45,7 +51,7 @@ async function setUp (t) {
   const project = await drive.createProject('Sales')
   const tasks = () => allCards(drive.workOf(project)).map((c) => c.title)
   const whenWon = { type: 'record', docId: deals, tableId: table, test: { field: stage, op: 'is', value: won.id } }
-  return { drive, auto, open, clock, told, later, deals, ydoc, table, name, stage, owner, talks, won, add, set, project, tasks, whenWon, dataDir }
+  return { drive, forms, auto, open, clock, told, later, deals, ydoc, table, name, stage, owner, talks, won, add, set, project, tasks, whenWon, dataDir }
 }
 
 test('a record that comes to match does it once, with its own words', async (t) => {
@@ -170,4 +176,36 @@ test('when the clock ones are due', () => {
   assert.equal(lastDue({ every: 'weekday', at: '09:00' }, at(18, 12)), at(16, 9).getTime())
   assert.equal(lastDue({ every: 'week', on: 1, at: '09:00' }, at(14, 8)), at(12, 9).getTime())
   assert.equal(lastDue({ every: 'month', on: 28, at: '09:00' }, at(14, 8)), new Date(2027, 2, 28, 9).getTime())
+})
+
+test('a form’s answers fill a table: those there are, and new ones as they come', async (t) => {
+  const { drive, forms, auto, later } = await setUp(t)
+  const form = await drive.create('form', 'Lunch')
+  const { ydoc } = drive.getDoc(form)
+  const [name] = readQuestions(ydoc)
+  const dish = addQuestion(ydoc, { type: 'choice', title: 'What would {you} like?' })
+  updateQuestion(ydoc, dish, { options: ['Soup', 'Pie'] })
+  const sides = addQuestion(ydoc, { type: 'checkboxes', title: 'And with it' })
+  updateQuestion(ydoc, sides, { options: ['Bread', 'Salad'] })
+  const many = addQuestion(ydoc, { type: 'scale', title: 'How hungry?' })
+  forms.setup(form)
+  forms.submit(form, { [name.id]: 'Ada', [dish]: 'Pie', [sides]: ['Bread', 'Salad'], [many]: 4 })
+
+  const { docId, made, mine } = await formTable(drive, auto, form)
+  assert.ok(made && !mine)
+  await later()
+  const rows = () => { const r = reader(drive.getDoc(docId).ydoc); const [tb] = r.tables; return r.records(tb.id).map((rec) => tb.fields.map((f) => text(f, r.value(tb.id, rec, f), { plain: true }))) }
+  assert.deepEqual(reader(drive.getDoc(docId).ydoc).tables[0].fields.map((f) => [f.name, f.type]), [['Who', 'text'], ['Answered', 'date'], ['Your name', 'text'], ['What would you like?', 'choice'], ['And with it', 'choices'], ['How hungry?', 'number']])
+  assert.equal(rows().length, 1)
+  assert.deepEqual(rows()[0].slice(2), ['Ada', 'Pie', 'Bread, Salad', '4'])
+  await later()
+  assert.equal(rows().length, 1, 'once each')
+  assert.deepEqual(await formTable(drive, auto, form), { docId, made: false }, 'the same table, asked again')
+
+  // In a folder others can see, the answers aren't put where they'd be read.
+  const folder = await drive.createSharedFolder('Team')
+  const open = await drive.create('form', 'Reviews', { folderId: folder })
+  const theirs = await formTable(drive, auto, open)
+  assert.ok(theirs.mine)
+  assert.equal(drive.describe(theirs.docId).folderId || null, null)
 })

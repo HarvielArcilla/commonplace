@@ -3,6 +3,7 @@
 
 import { parseCsv, delimiterOf } from '@commonplace/sheets/convert'
 import { addTable, addField, addRecord, readFields, readTables, optionsFrom, fromText, dayFrom, deleteTable } from './model.js'
+import { isPlaced, placeFrom } from './places.js'
 import { reader, text } from './values.js'
 import { look } from './views.js'
 
@@ -29,6 +30,7 @@ export function guessField (name, values) {
   if (all.every((v) => v.length < 40 && dayFrom(v))) return { name, type: 'date', ...(all.some((v) => dayFrom(v).length > 10) ? { time: true } : {}) }
   if (every(/^https?:\/\/\S+$/i)) return { name, type: 'url' }
   if (every(/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/)) return { name, type: 'email' }
+  if (all.every((v) => isPlaced(placeFrom(v)))) return { name, type: 'place' }
   if (all.some((v) => v.length > 120 || v.includes('\n'))) return { name, type: 'note' }
   // A few answers used again and again are a list.
   const different = new Set(all)

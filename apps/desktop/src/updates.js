@@ -25,6 +25,7 @@ import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { spawn, execFile } from 'node:child_process'
+import { newerVersion } from '@commonplace/core/ids'
 import { verifyManifest } from './release-sign.js'
 import { RELEASE_PUBLIC_KEYS } from './release-key.js'
 import { updateAssetName, installAfterQuit } from './self-update.js'
@@ -115,7 +116,7 @@ export class Updates {
     const manifest = await this._manifest(rel)
     if (this.keys.length && !manifest) {
       // Something is published that the release key didn't sign: say so, offer nothing.
-      return newer(latest, this.version) ? { ...none, problem: `Version ${latest} is on GitHub but isn’t signed with the project’s release key, so commonplace won’t install it.` } : none
+      return newerVersion(latest, this.version) ? { ...none, problem: `Version ${latest} is on GitHub but isn’t signed with the project’s release key, so commonplace won’t install it.` } : none
     }
     const changes = [rel.name || `Version ${latest}`]
     if (head) {
@@ -125,7 +126,7 @@ export class Updates {
       if (cmp.status !== 'ahead') return none // already past it, or on another branch
       return { ...none, available: true, behind: cmp.ahead_by || 0, changes, verified: Boolean(manifest), canInstall: Boolean(manifest) && await this._clean(), channel: 'release', target, manifest }
     }
-    if (!newer(latest, this.version)) return none
+    if (!newerVersion(latest, this.version)) return none
     // What replaces this copy in place, or else the installer to open.
     const own = this.installed && updateAssetName(this.installed.kind)
     const pick = (name) => {
@@ -271,13 +272,6 @@ export function gitHead (root) {
     const line = fs.readFileSync(path.join(dir, 'packed-refs'), 'utf8').split('\n').find((l) => l.endsWith(` ${ref[1]}`))
     return line ? { sha: line.split(' ')[0], branch: ref[2] } : null
   } catch { return null }
-}
-
-function newer (a, b) {
-  const pa = a.split('.').map(Number)
-  const pb = String(b).split('.').map(Number)
-  for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0)
-  return false
 }
 
 function readResult (logDir) {

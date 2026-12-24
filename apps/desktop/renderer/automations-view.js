@@ -23,6 +23,7 @@ export async function renderAutomations () {
 
 const IDEAS = [
   { says: 'When a record in a table changes to something, add a task', make: () => ({ when: { type: 'record', test: {} }, then: [{ do: 'task', title: '{{Name}}' }] }) },
+  { says: 'When a form is answered, add it to a table', make: () => ({ when: { type: 'answer' }, then: [{ do: 'record' }] }) },
   { says: 'Every Monday, make a team update', make: () => ({ when: { type: 'time', every: 'week', on: 1, at: '09:00' }, then: [{ do: 'page', template: 'markdown.update', title: 'Update, {{Date}}' }] }) },
   { says: 'When a file is approved, say so in the folder’s chat', make: () => ({ when: { type: 'approved' }, then: [{ do: 'chat', text: '“{{File}}” is approved.' }] }) },
   { says: 'When a file is added to a folder, tell me', make: () => ({ when: { type: 'file' }, then: [{ do: 'tell', text: '{{Who}} added it' }] }) }
@@ -44,7 +45,7 @@ function row (r, open) {
 // ---- putting one together --------------------------------------------------------------------
 
 const pick = (label, options, value, set) => el('select', { class: 'tl-select', 'aria-label': label, onchange: (e) => set(e.target.value) }, ...options.map(([id, name]) => el('option', { value: id, selected: String(id) === String(value ?? '') || null }, name)))
-const WHENS = [['record', 'a record in a table'], ['task', 'a task'], ['file', 'a file is added'], ['approved', 'a file is approved'], ['time', 'it’s time']]
+const WHENS = [['record', 'a record in a table'], ['task', 'a task'], ['answer', 'a form is answered'], ['file', 'a file is added'], ['approved', 'a file is approved'], ['time', 'it’s time']]
 const DOES = [['task', 'add a task'], ['record', 'add a record to a table'], ['set', 'set a column of it'], ['page', 'make a page'], ['chat', 'say in a folder’s chat'], ['tell', 'tell me']]
 
 // start: an automation to change (with its id), or some of a new one.
@@ -68,7 +69,7 @@ export async function edit (start = {}) {
   let typing = null
 
   // The words that can be put in: what's being watched, by its columns.
-  const names = () => [...(when.type === 'record' ? tableAt(when)?.fields.map((f) => f.name) || [] : when.type === 'task' ? ['Task', 'Notes', 'Due', 'List', 'Who'] : when.type === 'time' ? [] : ['File', 'Who']), 'Date', 'Weekday']
+  const names = () => [...(when.type === 'record' ? tableAt(when)?.fields.map((f) => f.name) || [] : when.type === 'task' ? ['Task', 'Notes', 'Due', 'List', 'Who'] : when.type === 'time' ? [] : when.type === 'answer' ? ['Who', 'Answered', ...(choices.forms.find((f) => f.docId === when.docId)?.questions || [])] : ['File', 'Who']), 'Date', 'Weekday']
 
   // ---- when
   const drawWhen = () => {
@@ -98,6 +99,10 @@ export async function edit (start = {}) {
       if (when.docId === undefined) when.docId = choices.projects[0]?.docId || null
       const lists = choices.projects.find((p) => p.docId === when.docId)?.lists || []
       out.push(el('span', {}, 'in'), pick('Project', places, when.docId || '', (id) => { when.docId = id || null; when.is = 'done'; draw() }), pick('What about it', [['done', 'is done'], ['new', 'is added'], ...lists.map((l) => [l.id, `is in ${l.name}`])], when.is, (is) => { when.is = is; look() }))
+    } else if (when.type === 'answer') {
+      if (!choices.forms.length) return [...out, none('forms')]
+      if (!choices.forms.some((f) => f.docId === when.docId)) when.docId = choices.forms[0].docId
+      out.push(el('span', {}, ':'), pick('Form', choices.forms.map((f) => [f.docId, f.title]), when.docId, (id) => { when.docId = id; draw() }))
     } else if (when.type === 'time') {
       out.push(pick('How often', [['day', 'every day'], ['weekday', 'every weekday'], ['week', 'every week'], ['month', 'every month']], when.every, (every) => { Object.assign(when, { every, on: 1 }); draw() }))
       if (when.every === 'week') out.push(el('span', {}, 'on'), pick('Day', DAYS.map((d, i) => [i, d]), when.on, (d) => { when.on = Number(d); look() }))
@@ -178,7 +183,7 @@ export async function edit (start = {}) {
       const changed = !start.id || JSON.stringify(when) !== JSON.stringify(start.when)
       shown.replaceChildren(
         p.next ? el('p', {}, `First on ${soonOf(p.next)}.`) : '',
-        p.n && changed ? el('p', {}, `${plural(p.n, { record: 'record', task: 'task' }[when.type] || 'file')} already ${p.n === 1 ? 'matches' : 'match'}, and ${p.n === 1 ? 'is' : 'are'} left alone.`, ' ', el('label', {}, el('input', { type: 'checkbox', checked: past || null, onchange: (e) => { past = e.target.checked } }), p.n === 1 ? ' Do it for that too' : ' Do it for those too')) : '',
+        p.n && changed ? el('p', {}, `${plural(p.n, { record: 'record', task: 'task', answer: 'answer' }[when.type] || 'file')} already ${p.n === 1 ? 'matches' : 'match'}, and ${p.n === 1 ? 'is' : 'are'} left alone.`, ' ', el('label', {}, el('input', { type: 'checkbox', checked: past || null, onchange: (e) => { past = e.target.checked } }), p.n === 1 ? ' Do it for that too' : ' Do it for those too')) : '',
         p.example && (p.n || p.next) ? el('p', { class: 'au-example' }, p.n ? 'For the first, it would: ' : 'It would: ', p.example.map((s) => s[0].toLowerCase() + s.slice(1)).join('; ')) : '')
     }, 250)
   }
@@ -201,7 +206,7 @@ export async function edit (start = {}) {
 // ---- from a file's or a folder's menu ----------------------------------------------------------
 
 // when: what the menu's thing can set off.
-const FROM = { table: (f) => ({ type: 'record', docId: f.docId, tableId: null, test: {} }), project: (f) => ({ type: 'task', docId: f.docId, is: 'done' }), folder: (f) => ({ type: 'file', folderId: f.id }), other: (f) => ({ type: 'approved', docId: f.docId }) }
+const FROM = { table: (f) => ({ type: 'record', docId: f.docId, tableId: null, test: {} }), form: (f) => ({ type: 'answer', docId: f.docId }), project: (f) => ({ type: 'task', docId: f.docId, is: 'done' }), folder: (f) => ({ type: 'file', folderId: f.id }), other: (f) => ({ type: 'approved', docId: f.docId }) }
 export const automateEntry = (kind, f) => ({ label: 'Automate…', icon: icons.clock, onSelect: () => edit({ when: (FROM[kind] || FROM.other)(f) }) })
 
 export function initAutomations () {

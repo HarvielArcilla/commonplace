@@ -282,6 +282,7 @@ contextBridge.exposeInMainWorld('commonplace', {
   resetPolicy: () => ipcRenderer.invoke('policy:reset'),
   blockPerson: (userId, name) => ipcRenderer.invoke('people:block', userId, name),
   unblockPerson: (userId) => ipcRenderer.invoke('people:unblock', userId),
+  formTable: (docId) => ipcRenderer.invoke('forms:table', docId),
   formResponses: (docId) => ipcRenderer.invoke('forms:responses', docId),
   copyText: (text) => ipcRenderer.invoke('clipboard:write', text),
   onDriveChanged: listen('drive:changed'),

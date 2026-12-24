@@ -52,6 +52,7 @@ import { viewerKind } from './viewers.js'
 import { VideoSaves } from './video-save.js'
 import { KINDS, readOther, letters, letterFiles } from './other-files.js'
 import { LocalFolders } from '@commonplace/drive/local-folders'
+import { formTable } from './form-table.js'
 import { formServices } from './forms.js'
 import { linkServices } from './links.js'
 import { contactServices } from './contacts.js'
@@ -1096,6 +1097,7 @@ function registerIpc () {
 
   // commonForms: the keys live here, so answers are sealed and opened here.
   handle('forms:submit', (_e, docId, answers) => forms.submit(docId, answers))
+  handle('forms:table', (_e, docId) => formTable(drive, automations, docId))
   handle('forms:responses', (_e, docId) => forms.responses(docId))
   handle('links:boards', () => links.boards())
   handle('links:calendars', () => links.calendars())
@@ -1260,6 +1262,7 @@ async function startDrive () {
   automations = new Automations({
     drive,
     links,
+    answers: (docId) => forms.responses(docId),
     changed: () => send('automations:changed'),
     // (As news, so it's there to find later too.)
     tell: ({ text, docId }) => drive.activity.once([{ id: `automation:${Date.now()}:${Math.random()}`, kind: 'automation', docId, by: drive.identity.userId, text, at: Date.now() }])

@@ -105,7 +105,7 @@ export async function saveIpynb (bytes, base, now) {
 }
 
 // What says a notebook's language.
-const KERNELS = { python: { display_name: 'Python 3', language: 'python', name: 'python3' }, r: { display_name: 'R', language: 'R', name: 'ir' } }
+const KERNELS = { python: { display_name: 'Python 3', language: 'python', name: 'python3' }, r: { display_name: 'R', language: 'R', name: 'ir' }, octave: { display_name: 'Octave', language: 'octave', name: 'octave' } }
 const speaks = (lang) => ({ ...(KERNELS[lang] ? { kernelspec: KERNELS[lang] } : {}), language_info: { name: lang === 'r' ? 'R' : lang } })
 // A notebook as a new file.
 export function exportIpynb (ydoc) {

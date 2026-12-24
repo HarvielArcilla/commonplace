@@ -8,7 +8,8 @@
     "./values": "./src/values.js",
     "./views": "./src/views.js",
     "./csv": "./src/csv.js",
-    "./notion": "./src/notion.js"
+    "./notion": "./src/notion.js",
+    "./places": "./src/places.js"
   },
   "dependencies": {
     "@commonplace/core": "0.1.0",

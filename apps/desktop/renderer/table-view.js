@@ -18,14 +18,15 @@ import { labeledButton, toolButton, toolbarGroups, setToolbar } from './toolbar.
 import { countBy, badges } from './comment-marks.js'
 import { drawGrid } from './table-grid.js'
 import { drawBoard, drawCalendar, drawGallery } from './table-cards.js'
+import { drawMap } from './table-map.js'
 import { drawRecord } from './table-record.js'
 import { nameTable, removeTable } from './table-fields.js'
-import { filterMenu, sortMenu, groupMenu, columnsMenu, dateMenu, addViewMenu, viewMenu, VIEW_ICON } from './table-tools.js'
+import { filterMenu, sortMenu, groupMenu, columnsMenu, dateMenu, placeMenu, addViewMenu, viewMenu, VIEW_ICON } from './table-tools.js'
 import { closePick } from './pick-list.js'
 import { edit as automate } from './automations-view.js'
 import { me } from './table-cells.js'
 
-const DRAW = { grid: drawGrid, board: drawBoard, calendar: drawCalendar, gallery: drawGallery }
+const DRAW = { grid: drawGrid, board: drawBoard, calendar: drawCalendar, gallery: drawGallery, map: drawMap }
 
 export function mountTable (o) {
   const { ydoc } = o
@@ -58,7 +59,7 @@ export function mountTable (o) {
     v.main.dataset.view = v.view.type
     const at = [v.main.firstChild?.scrollLeft || 0, v.main.firstChild?.scrollTop || 0]
     if (v.view.type !== 'grid') v.grid = null
-    v.main.replaceChildren(node)
+    if (node !== v.main.firstChild) v.main.replaceChildren(node) // (a map stays as it is)
     if (v.grid) v.grid.start(); else { node.scrollLeft = at[0]; node.scrollTop = at[1] }
     if (had) v.grid?.box.focus({ preventScroll: true })
     drawRecord(v)
@@ -120,6 +121,7 @@ export function mountTable (o) {
   v.filterBy = (f) => filterMenu(v, document.querySelector('.tool[data-cmd="filter"]') || v.main, f)
   v.pickGroup = (a) => groupMenu(v, a)
   v.pickDate = (a) => dateMenu(v, a)
+  v.pickPlace = (a) => placeMenu(v, a)
 
   // ---- who else is here -------------------------------------------------------------------
   v.tellPeers = () => o.awareness.setLocalStateField('table', v.at ? { table: v.table.id, rec: v.at.rec, field: v.at.field } : null)
@@ -173,6 +175,7 @@ export function mountTable (o) {
     destroy () {
       cancelAnimationFrame(frame)
       closePick()
+      v.map?.plate.stop()
       map.unobserveDeep(changed)
       o.awareness.off('change', peersMoved)
       document.removeEventListener('keydown', onKey)
@@ -189,7 +192,8 @@ function drawToolbar (v) {
   const group = view.group && v.reader().field(v.table.id, view.group)
   const sort = view.sorts?.[0] && v.reader().field(v.table.id, view.sorts[0].field)
   const date = view.date && v.reader().field(v.table.id, view.date)
-  const now = JSON.stringify([v.writable, view.type, n, group?.name, sort?.name, view.sorts?.length, date?.name, view.hidden?.length])
+  const place = view.place && v.reader().field(v.table.id, view.place)
+  const now = JSON.stringify([v.writable, view.type, n, group?.name, sort?.name, view.sorts?.length, date?.name, place?.name, view.hidden?.length])
   if (now === v.toolbar) return
   v.toolbar = now
   const tool = (id, label, icon, run, on = false) => { const b = labeledButton(id, label, icon, run); b.setAttribute('aria-pressed', String(on)); return b }
@@ -198,8 +202,8 @@ function drawToolbar (v) {
     v.writable ? [labeledButton('add', 'Record', icons.plus, () => v.addRecord({}, undefined, { open: view.type !== 'grid' }))] : [],
     [
       tool('filter', n ? plural(n, 'filter') : 'Filter', icons.filter, (b) => filterMenu(v, b), n > 0),
-      tool('sort', sort ? `By ${sort.name}` : 'Sort', icons.sort, (b) => sortMenu(v, b), Boolean(sort)),
-      ...(view.type === 'calendar' ? [tool('date', date ? date.name : 'Date', icons.calendar, (b) => dateMenu(v, b), Boolean(date))] : view.type === 'gallery' ? [] : [tool('group', group ? `In ${group.name}` : 'Group', icons.list, (b) => groupMenu(v, b), Boolean(group))]),
+      ...(view.type === 'map' ? [] : [tool('sort', sort ? `By ${sort.name}` : 'Sort', icons.sort, (b) => sortMenu(v, b), Boolean(sort))]),
+      ...(view.type === 'map' ? [tool('place', place ? place.name : 'Place', icons.pin, (b) => placeMenu(v, b), Boolean(place)), tool('group', group ? `Coloured by ${group.name}` : 'Colour', icons.list, (b) => groupMenu(v, b), Boolean(group))] : view.type === 'calendar' ? [tool('date', date ? date.name : 'Date', icons.calendar, (b) => dateMenu(v, b), Boolean(date))] : view.type === 'gallery' ? [] : [tool('group', group ? `In ${group.name}` : 'Group', icons.list, (b) => groupMenu(v, b), Boolean(group))]),
       tool('columns', view.hidden?.length ? `${view.hidden.length} hidden` : 'Columns', icons.dropdown, (b) => columnsMenu(v, b), Boolean(view.hidden?.length))
     ],
     [labeledButton('automate', 'Automate', icons.clock, () => automate({ when: { type: 'record', docId: v.o.docId, tableId: v.table.id, test: {} } }))],

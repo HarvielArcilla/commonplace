@@ -8,7 +8,7 @@ import { el, svg, promptText, confirmAction, toast, cleanError } from './ui.js'
 import { icons } from './icons.js'
 
 export const TYPE_ICON = {
-  text: icons.text, note: icons.alignLeft, number: icons.number, check: icons.tick, choice: icons.dropdown, choices: icons.bullets, date: icons.calendar, person: icons.person, link: icons.link, file: icons.file,
+  text: icons.text, note: icons.alignLeft, number: icons.number, check: icons.tick, choice: icons.dropdown, choices: icons.bullets, date: icons.calendar, person: icons.person, place: icons.pin, link: icons.link, file: icons.file,
   url: icons.link, email: icons.at, phone: icons.phone, rating: icons.star, formula: icons.math, lookup: icons.search, rollup: icons.summary, back: icons.link, created: icons.clock, edited: icons.clock, by: icons.person
 }
 const HINTS = {
@@ -18,6 +18,7 @@ const HINTS = {
   formula: 'Worked out from the other columns.',
   back: 'The other side of a link: the records that point here.',
   choices: 'Tags, say.',
+  place: 'A town or city, coordinates, or a link copied from a map. Shown on a map view.',
   file: 'Files in your Drive, opened with a click.'
 }
 const MONEY = ['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'JPY', 'CNY', 'INR', 'CHF', 'SEK', 'NOK', 'DKK', 'BRL', 'MXN', 'ZAR', 'KRW', 'SGD', 'NZD']
@@ -35,7 +36,7 @@ export function fieldDialog (v, field = null, after = undefined) {
   const links = fields.filter((f) => ['link', 'back'].includes(f.type) && f.id !== field?.id)
   // Links to this table that don't show here yet.
   const pointing = others.flatMap((o) => readFields(ydoc, o.id).filter((f) => f.type === 'link' && f.table === t.id && !fields.some((x) => x.type === 'back' && x.field === f.id)).map((f) => ({ table: o.id, field: f.id, name: `${o.name}, ${f.name}` })))
-  const kinds = Object.keys(TYPES).filter((k) => k === field?.type || !(main && ['check', 'choices', 'person', 'link', 'file', 'back', 'lookup', 'rollup', 'created', 'edited', 'by', 'rating', 'note'].includes(k)))
+  const kinds = Object.keys(TYPES).filter((k) => k === field?.type || !(main && ['check', 'choices', 'person', 'place', 'link', 'file', 'back', 'lookup', 'rollup', 'created', 'edited', 'by', 'rating', 'note'].includes(k)))
     .filter((k) => k === field?.type || ((k !== 'lookup' && k !== 'rollup') || links.length) && (k !== 'back' || pointing.length))
   let source = d.type === 'formula' ? showFormula(d.code, fields) : ''
   let back = ''

@@ -1,4 +1,4 @@
-export { isHex64, isDocId } from './ids.js'
+export { isHex64, isDocId, newerVersion } from './ids.js'
 export { newDocSecret, deriveDocKeys, epochKeys, seal, open } from './crypto.js'
 export { loadOrCreateIdentity, installIdentity, verifySignature, newDeviceKeys, bundleForNewComputer, newSigningKey } from './identity.js'
 export { directory, userState, signatureDevice, signatureStatus } from './devices.js'

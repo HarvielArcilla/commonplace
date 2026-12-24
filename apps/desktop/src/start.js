@@ -8,8 +8,13 @@ import { fileURLToPath } from 'node:url'
 
 const at = process.argv.indexOf('--server')
 if (at >= 0) {
-  const program = path.join(path.dirname(fileURLToPath(import.meta.url)), 'server.bundle.js')
-  const child = spawn(process.execPath, [program, ...process.argv.slice(at + 1)], { stdio: 'inherit', env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } })
+  const args = [path.join(path.dirname(fileURLToPath(import.meta.url)), 'server.bundle.js'), ...process.argv.slice(at + 1)]
+  const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
+  // It takes this process's place, so nothing idle stays behind in memory.
+  // (Windows can't do that, and an AppImage's files are there only as long as
+  // the process it started: those wait here instead.)
+  if (process.platform !== 'win32' && !process.env.APPIMAGE) process.execve(process.execPath, [process.execPath, ...args], env)
+  const child = spawn(process.execPath, args, { stdio: 'inherit', env })
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => child.kill(signal))
   child.on('exit', (code) => process.exit(code ?? 0))
   await new Promise(() => {}) // (the app never starts)

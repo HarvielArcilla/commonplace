@@ -10,7 +10,7 @@ export const notebookApp = {
   type: 'notebook',
   kind: 'notebook',
   name: 'Notebook',
-  description: 'Words, code and what it gives back, together. Runs your own Python or R, on your computer. Opens and saves .ipynb.',
+  description: 'Words, code and what it gives back, together. Runs your own Python, R or Octave, on your computer. Opens and saves .ipynb.',
   schemaVersion: 1,
   exports: ['ipynb'],
   initContent (ydoc) { initNotebook(ydoc) },
@@ -30,6 +30,13 @@ export const notebookApp = {
       ['code', 'summary(cars)'],
       ['code', 'fit <- lm(dist ~ speed, data = cars)\nsummary(fit)'],
       ['code', 'plot(cars, pch = 19)\nabline(fit, lwd = 2)']
+    ]),
+    template('notebook-octave', 'An Octave notebook', 'Matrices and a signal, for code written for MATLAB or Octave', 'octave', [
+      ['markdown', '# Two notes at once\n\nMATLAB’s language, run by Octave, which is free.'],
+      ['code', 't = linspace(0, 1, 500);\ns = sin(2*pi*5*t) + 0.5*sin(2*pi*12*t);'],
+      ['code', 'plot(t, s, "linewidth", 1.5)\nxlabel("Seconds")'],
+      ['markdown', 'Which notes are in it:'],
+      ['code', 'f = abs(fft(s))(1:20);\nbar(0:19, f)\nxlabel("Times a second")']
     ])
   ],
   history: { roots: [{ name: CELLS, type: 'map' }, { name: NOTEBOOK, type: 'map' }] }

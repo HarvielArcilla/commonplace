@@ -87,7 +87,7 @@ function groupsOf (r, tableId, rows, f, all) {
   const none = { key: '', name: f.type === 'check' ? 'Not checked' : `No ${f.name.toLowerCase()}`, rows: [] }
   for (const rec of rows) {
     const v = r.value(tableId, rec, f)
-    const keys = isEmpty(v) ? [] : Array.isArray(v) ? v.map((x) => [x.id || x.name || text(x.field, x.value), x.name || text(x.field, x.value)]) : v.id ? [[v.id, v.name]] : f.type === 'check' ? [['true', 'Checked']] : [[String(v), text(f, v)]]
+    const keys = isEmpty(v) ? [] : Array.isArray(v) ? v.map((x) => [x.id || x.name || text(x.field, x.value), x.name || text(x.field, x.value)]) : v.id ? [[v.id, v.name]] : f.type === 'check' ? [['true', 'Checked']] : f.type === 'place' ? [[text(f, v), text(f, v)]] : [[String(v), text(f, v)]]
     if (!keys.length) none.rows.push(rec)
     for (const [key, name] of keys) { if (!out.has(key)) out.set(key, { key, name, rows: [], value: v }); out.get(key).rows.push(rec) }
   }

@@ -104,6 +104,7 @@
       "src/words-worker.bundle.js",
       "src/run/python.py",
       "src/run/r.R",
+      "src/run/octave.m",
       "src/preload.cjs",
       "src/ai-bridge.cjs",
       "src/unlock-preload.cjs",

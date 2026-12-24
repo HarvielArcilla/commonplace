@@ -14,6 +14,7 @@
 
 import * as Y from 'yjs'
 import { isDay } from '@commonplace/tasks/days'
+import { placeFrom, placeText } from './places.js'
 
 export const TABLES = 'tables'
 export const MAX_RECORDS = 50000
@@ -28,6 +29,7 @@ export const TYPES = {
   choices: { name: 'Several of a list' },
   date: { name: 'Date' },
   person: { name: 'Person' },
+  place: { name: 'Place' },
   link: { name: 'Link to records' },
   file: { name: 'File' },
   url: { name: 'Web address' },
@@ -43,7 +45,7 @@ export const TYPES = {
   by: { name: 'Added by', made: true }
 }
 export const COLORS = ['sand', 'green', 'blue', 'plum', 'rust', 'ochre', 'teal', 'slate']
-export const VIEW_TYPES = { grid: 'Grid', board: 'Board', calendar: 'Calendar', gallery: 'Gallery' }
+export const VIEW_TYPES = { grid: 'Grid', board: 'Board', calendar: 'Calendar', gallery: 'Gallery', map: 'Map' }
 
 export const newId = () => { let s = ''; const b = crypto.getRandomValues(new Uint8Array(8)); for (const x of b) s += (x % 36).toString(36); return `${String.fromCharCode(97 + (b[0] % 26))}${s}` }
 
@@ -210,6 +212,7 @@ export function asText (field, v, nameOf = () => null) {
     case 'choices': return v.map((id) => field.options?.find((o) => o.id === id)?.name).filter(Boolean).join(', ')
     case 'person': return v.map?.((p) => p.name).join(', ') || ''
     case 'file': return v.map?.((x) => x.name).join(', ') || ''
+    case 'place': return placeText(v)
     case 'link': return v.map?.((id) => nameOf(id)).filter(Boolean).join(', ') || ''
     default: return String(v)
   }
@@ -252,6 +255,7 @@ export function fromText (field, text, idOf = () => null) {
     case 'choice': return field.options?.find((o) => o.name.toLowerCase() === s.toLowerCase())?.id || null
     case 'choices': { const ids = several().map((n) => field.options?.find((o) => o.name.toLowerCase() === n.toLowerCase())?.id).filter(Boolean); return ids.length ? [...new Set(ids)] : null }
     case 'date': { const d = dayFrom(s); return d && !field.time ? d.slice(0, 10) : d }
+    case 'place': return placeFrom(s)
     case 'person': case 'file': { const all = several().map((n) => idOf(n) || (field.type === 'person' ? { id: null, name: n } : null)).filter(Boolean); return all.length ? all : null }
     case 'link': { const ids = several().map(idOf).filter(Boolean); return ids.length ? (field.one ? ids.slice(0, 1) : [...new Set(ids)]) : null }
     default: return TYPES[field.type]?.made ? null : String(text).slice(0, field.type === 'note' ? 100000 : 2000)
@@ -328,7 +332,7 @@ export function duplicateRecord (ydoc, tableId, id, by = null) {
 
 // filters: { any: bool, list: [{ field, op, value }] }, sorts: [{ field,
 // down }], group: field, hidden: [field], widths: { field: px }, totals:
-// { field: how }, and for a board `group`, a calendar `date`.
+// { field: how }, and for a board `group`, a calendar `date`, a map `place`.
 export function addView (ydoc, tableId, { name, type = 'grid', ...settings } = {}) {
   const map = viewsMap(ydoc, tableId)
   if (!map) return null

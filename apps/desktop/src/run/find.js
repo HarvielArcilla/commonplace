@@ -1,4 +1,4 @@
-// Which Pythons and Rs this computer has, for running notebooks: the one
+// Which Pythons, Rs and Octaves this computer has, for running notebooks: the one
 // kept beside the notebook (.venv) first, then the usual places. An app
 // opened from the Dock or the Start menu isn't told what a terminal is, so
 // the places are looked in by name.
@@ -22,7 +22,10 @@ const PLACES = {
     : [process.env.VIRTUAL_ENV, process.env.CONDA_PREFIX].filter(Boolean).map((d) => path.join(d, 'bin/python')).concat(onPath(['python3']), CONDA.map((d) => path.join(d, 'bin/python')), ['/opt/homebrew/bin/python3', '/usr/local/bin/python3', path.join(home, '.pyenv/shims/python3')], inFolder('/Library/Frameworks/Python.framework/Versions').map((d) => path.join(d, 'bin/python3')), ['/usr/bin/python3'])),
   r: () => (windows
     ? [...inFolder('C:\\Program Files\\R').map((d) => path.join(d, 'bin', 'Rscript.exe')), ...onPath(['Rscript.exe'])]
-    : [...onPath(['Rscript']), '/opt/homebrew/bin/Rscript', '/usr/local/bin/Rscript', '/Library/Frameworks/R.framework/Resources/bin/Rscript', '/usr/bin/Rscript'])
+    : [...onPath(['Rscript']), '/opt/homebrew/bin/Rscript', '/usr/local/bin/Rscript', '/Library/Frameworks/R.framework/Resources/bin/Rscript', '/usr/bin/Rscript']),
+  octave: () => (windows
+    ? [...inFolder('C:\\Program Files\\GNU Octave').map((d) => path.join(d, 'mingw64', 'bin', 'octave-cli.exe')), ...inFolder(path.join(process.env.LOCALAPPDATA || '', 'Programs', 'GNU Octave')).map((d) => path.join(d, 'mingw64', 'bin', 'octave-cli.exe')), ...onPath(['octave-cli.exe'])]
+    : [...onPath(['octave-cli']), '/opt/homebrew/bin/octave-cli', '/usr/local/bin/octave-cli', '/Applications/Octave.app/Contents/Resources/usr/bin/octave-cli', '/usr/bin/octave-cli'])
 }
 
 function there (file) {
@@ -37,7 +40,8 @@ function there (file) {
 
 const ASK = {
   python: ['-c', 'import sys, importlib.util as u; print("%d.%d.%d" % sys.version_info[:3]); print(" ".join(m for m in ("IPython", "numpy", "pandas", "matplotlib", "scipy", "sklearn") if u.find_spec(m)))'],
-  r: ['--vanilla', '-e', 'cat(as.character(getRversion()), "\\n", sep = "")']
+  r: ['--vanilla', '-e', 'cat(as.character(getRversion()), "\\n", sep = "")'],
+  octave: ['--no-init-file', '--no-history', '--quiet', '--eval', 'disp (version ())']
 }
 
 // [{ file, version, has, own }], the likeliest first. own: kept beside the

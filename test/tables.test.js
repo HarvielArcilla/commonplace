@@ -5,6 +5,7 @@ import { tablesApp } from '@commonplace/tables'
 import * as M from '@commonplace/tables/model'
 import { reader, text, storeFormula, showFormula } from '@commonplace/tables/values'
 import { look, passes, totalOf } from '@commonplace/tables/views'
+import { placeFrom, placeText, isPlaced } from '@commonplace/tables/places'
 import { importTableCsv, tableCsv, guessField } from '@commonplace/tables/csv'
 
 const both = (a, b) => { const [x, y] = [Y.encodeStateAsUpdate(a), Y.encodeStateAsUpdate(b)]; Y.applyUpdate(a, y); Y.applyUpdate(b, x) }
@@ -120,4 +121,35 @@ test('templates build, and ten thousand records are quick enough', () => {
   const took = performance.now() - at
   assert.ok(took < 4000, `${Math.round(took)} ms`)
   console.log('ten thousand:', Math.round(took), 'ms')
+})
+
+test('a place is read from what people have to hand, and written so it reads back', () => {
+  const at = (s) => { const p = placeFrom(s); return p && [p.name || '', p.lat, p.lon] }
+  assert.deepEqual(at('47.6062, -122.3321'), ['', 47.6062, -122.3321])
+  assert.deepEqual(at('Pike Place (47.6097, -122.3425)'), ['Pike Place', 47.6097, -122.3425])
+  assert.deepEqual(at('51.5074° N, 0.1278° W'), ['', 51.5074, -0.1278])
+  assert.deepEqual(at('51°30′26″N 0°7′39″W').map((x) => (typeof x === 'number' ? x.toFixed(3) : x)), ['', '51.507', '-0.128'])
+  assert.deepEqual(at('https://www.google.com/maps/place/Space+Needle/@47.62,-122.36,17z/data=!3d47.6205!4d-122.3493'), ['Space Needle', 47.6205, -122.3493])
+  assert.deepEqual(at('https://maps.apple.com/?ll=48.8584,2.2945&q=Eiffel%20Tower'), ['Eiffel Tower', 48.8584, 2.2945])
+  assert.deepEqual(at('https://www.openstreetmap.org/?mlat=35.6586&mlon=139.7454#map=17/35.6/139.7'), ['', 35.6586, 139.7454])
+  assert.deepEqual(at('geo:59.33,18.06'), ['', 59.33, 18.06])
+  assert.deepEqual(at('Lisbon'), ['Lisbon', undefined, undefined])
+  assert.deepEqual(at('99.1, 200'), ['99.1, 200', undefined, undefined], 'nowhere on Earth')
+  assert.deepEqual(at('https://evil.example/@1.5,2.5'), ['https://evil.example/@1.5,2.5', undefined, undefined])
+  assert.equal(at('  '), null)
+  for (const s of ['Pike Place (47.6097, -122.3425)', '47.6062, -122.3321', 'Lisbon']) assert.equal(placeText(placeFrom(s)), s)
+
+  // In a table: words become places, group by name, and go out and in as CSV.
+  const { d, goods, rope } = shop()
+  const f = M.addField(d, goods, { name: 'Shelf', type: 'text' })
+  M.setCell(d, goods, rope, f, 'Quay (47.6, -122.3)')
+  M.updateField(d, goods, f, { type: 'place' })
+  assert.equal(show(d, goods, rope, f), 'Quay')
+  const groups = look(reader(d), goods, { type: 'grid', group: f }).groups
+  assert.deepEqual(groups.map((g) => g.name), ['Quay', 'No shelf'])
+  assert.match(tableCsv(d, goods), /Quay \(47\.6, -122\.3\)/)
+  assert.equal(guessField('Where', ['Quay (47.6, -122.3)', '1.5, 2.5']).type, 'place')
+  M.updateField(d, goods, f, { type: 'text' })
+  assert.equal(M.readRecord(d, goods, rope)[f], 'Quay (47.6, -122.3)')
+  assert.ok(isPlaced({ lat: 0, lon: 0 }))
 })

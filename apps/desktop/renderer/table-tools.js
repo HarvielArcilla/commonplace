@@ -63,8 +63,8 @@ export function sortMenu (v, anchor) {
 export function groupMenu (v, anchor) {
   const { view, table: t } = v
   openMenu(anchor, [
-    view.type === 'board' ? null : { label: 'No groups', checked: !view.group, onSelect: () => v.patchView({ group: null }) },
-    ...t.fields.filter((f) => view.type === 'board' ? ['choice', 'person', 'check', 'link', 'rating'].includes(f.type) : f.type !== 'note').map((f) => ({ label: f.name, checked: view.group === f.id, onSelect: () => v.patchView({ group: f.id }) }))
+    view.type === 'board' ? null : { label: view.type === 'map' ? 'All one colour' : 'No groups', checked: !view.group, onSelect: () => v.patchView({ group: null }) },
+    ...t.fields.filter((f) => view.type === 'map' ? ['choice', 'choices'].includes(f.type) : view.type === 'board' ? ['choice', 'person', 'check', 'link', 'rating'].includes(f.type) : f.type !== 'note').map((f) => ({ label: f.name, checked: view.group === f.id, onSelect: () => v.patchView({ group: f.id }) }))
   ].filter(Boolean), { label: 'Group' })
 }
 
@@ -78,9 +78,13 @@ export function dateMenu (v, anchor) {
   openMenu(anchor, v.table.fields.filter((f) => ['date', 'created', 'edited'].includes(f.type)).map((f) => ({ label: f.name, checked: v.view.date === f.id, onSelect: () => v.patchView({ date: f.id }) })), { label: 'By which date' })
 }
 
+export function placeMenu (v, anchor) {
+  openMenu(anchor, v.table.fields.filter((f) => f.type === 'place').map((f) => ({ label: f.name, checked: v.view.place === f.id, onSelect: () => v.patchView({ place: f.id }) })), { label: 'By which place' })
+}
+
 // ---- views -------------------------------------------------------------------------
 
-export const VIEW_ICON = { grid: icons.table, board: icons.tasks, calendar: icons.calendar, gallery: icons.grid }
+export const VIEW_ICON = { grid: icons.table, board: icons.tasks, calendar: icons.calendar, gallery: icons.grid, map: icons.pin }
 
 // What a new view needs to begin with: a board something to go by, a
 // calendar a date. Says so when the table hasn't got one.
@@ -88,12 +92,14 @@ export function addViewMenu (v, anchor) {
   const { ydoc, table: t } = v
   const by = t.fields.find((f) => f.type === 'choice') || t.fields.find((f) => ['person', 'check', 'rating'].includes(f.type))
   const day = t.fields.find((f) => f.type === 'date') || t.fields.find((f) => f.type === 'created')
+  const place = t.fields.find((f) => f.type === 'place')
   const add = (type, more = {}) => () => { v.goView(addView(ydoc, t.id, { type, ...more })) }
   openMenu(anchor, [
     { label: 'Grid', hint: 'Rows and columns', icon: VIEW_ICON.grid, onSelect: add('grid') },
     { label: 'Board', hint: by ? `In columns by ${by.name.toLowerCase()}` : 'Needs a column that’s one of a list', icon: VIEW_ICON.board, disabled: !by, onSelect: add('board', { group: by?.id }) },
     { label: 'Calendar', hint: day ? `By ${day.name.toLowerCase()}` : 'Needs a column of dates', icon: VIEW_ICON.calendar, disabled: !day, onSelect: add('calendar', { date: day?.id }) },
-    { label: 'Gallery', hint: 'A card for each', icon: VIEW_ICON.gallery, onSelect: add('gallery') }
+    { label: 'Gallery', hint: 'A card for each', icon: VIEW_ICON.gallery, onSelect: add('gallery') },
+    { label: 'Map', hint: place ? `By ${place.name.toLowerCase()}` : 'Needs a column of places', icon: VIEW_ICON.map, disabled: !place, onSelect: add('map', { place: place?.id, group: by?.type === 'choice' ? by.id : undefined }) }
   ], { label: 'New view' })
 }
 

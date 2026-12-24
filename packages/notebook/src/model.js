@@ -30,6 +30,8 @@ export const cellIds = (ydoc) => [...cellsMap(ydoc).entries()].map(([id, c]) => 
 export function readCell (ydoc, id) { const c = cellsMap(ydoc).get(id); return c ? { id, type: c.get('type'), text: c.get('text').toString(), outputs: c.get('outputs') || [], count: c.get('count') ?? null, lang: c.get('lang') || null, head: c.get('head') || null, pictures: c.get('pictures') || null } : null }
 export const allCells = (ydoc) => cellIds(ydoc).map((id) => readCell(ydoc, id))
 export const cellText = (ydoc, id) => cellsMap(ydoc).get(id)?.get('text') || null
+// What runs a language: Octave runs what's written for MATLAB.
+export const runsAs = (lang) => (lang === 'matlab' ? 'octave' : lang)
 export const language = (ydoc) => ydoc.getMap(NOTEBOOK).get('lang') || 'python'
 
 export function initNotebook (ydoc) {

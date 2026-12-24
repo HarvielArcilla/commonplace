@@ -4,6 +4,7 @@
 import { dialog } from 'electron'
 import fsSync from 'node:fs'
 import path from 'node:path'
+import { runsAs } from '@commonplace/notebook/model'
 import { Runs, LANGUAGES } from '../run/index.js'
 
 export function registerRunning (handle, main) {
@@ -33,8 +34,8 @@ export function registerRunning (handle, main) {
   }
   let asking = null // (one question, however many cells wait on it)
   handle('run:cell', async (_e, docId, cell) => {
-    const lang = String(cell?.lang || '').toLowerCase()
-    if (!LANGUAGES[lang]) throw new Error(`Python and R run here. ${cell?.lang || 'This'} doesn’t yet.`)
+    const lang = runsAs(String(cell?.lang || '').toLowerCase())
+    if (!LANGUAGES[lang]) throw new Error(`Python, R and Octave run here. ${cell?.lang || 'This'} doesn’t yet.`)
     asking ||= agreed(String(docId), lang).finally(() => { asking = null })
     if (!await asking) return false
     await main.runs.run(String(docId), { lang, dir: folderOf(String(docId)), cellId: String(cell.cellId), code: String(cell.code) })

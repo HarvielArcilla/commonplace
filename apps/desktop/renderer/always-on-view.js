@@ -49,7 +49,8 @@ function card (c) {
     s?.problem || (c.online ? null : s ? `Last heard from ${ago(s.at)}` : 'Not reached yet'),
     s?.usedBytes != null ? `${formatBytes(s.usedBytes)} of ${formatBytes(s.quotaBytes)} in sealed copies` : null,
     c.keeps ? `Keeping ${plural(c.keeps, 'shared folder or file', 'shared folders and files')}` : null,
-    s?.freeBytes != null ? `${formatBytes(s.freeBytes)} free on its disk` : null
+    s?.freeBytes != null ? `${formatBytes(s.freeBytes)} free on its disk` : null,
+    c.older ? `It has an older commonplace, ${s.version}: update it there when you can` : null
   ].filter(Boolean)
   return el('div', { class: 'box-card' },
     el('div', { class: 'box-head' },

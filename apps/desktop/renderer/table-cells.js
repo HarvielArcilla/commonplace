@@ -2,11 +2,13 @@
 
 import { TYPES, fromText, setCell, updateField, addNamed, optionsFrom, COLORS } from '@commonplace/tables/model'
 import { text } from '@commonplace/tables/values'
+import { coordinates, isPlaced, placeFrom, placeName } from '@commonplace/tables/places'
 import { el, svg } from './ui.js'
 import { kindIcon } from './icons.js'
 import { state, cp, openFile } from './state.js'
 import { knownPerson } from './people.js'
 import { pickList } from './pick-list.js'
+import { cityOf, findCities, loadCities } from './cities.js'
 
 export const me = () => ({ id: state.me.userId, name: state.me.name })
 export const optionChip = (o) => el('span', { class: `opt opt-${o.color || 'slate'}` }, o.name)
@@ -27,6 +29,7 @@ export function showCell (v, f, value, { full = false } = {}) {
     case 'person': case 'by': return several(value, personChip, full)
     case 'link': case 'back': return several(value, (x) => el('button', { type: 'button', class: 'cell-link', title: x.name, tabindex: '-1', onclick: (e) => { e.stopPropagation(); v.openRecord(x.table, x.id) } }, x.name), full)
     case 'file': return several(value, (x) => { const file = state.files.find((y) => y.docId === x.id); const icon = svg(kindIcon(file?.kind || 'file', file?.thumb?.kind)); icon.classList.add(`kind-${file?.kind || 'file'}`); return el('button', { type: 'button', class: 'cell-link', 'data-peek': x.id, tabindex: '-1', onclick: (e) => { e.stopPropagation(); openFile(x.id) } }, icon, file?.title || x.name) }, full)
+    case 'place': return value ? el('span', { class: `cell-place${isPlaced(value) ? '' : ' off'}`, title: isPlaced(value) ? coordinates(value) : 'Not on the map yet' }, placeName(value)) : ''
     case 'lookup': return several(value, (x) => showCell(v, x.field, x.value), full)
     case 'url': return value ? el('a', { href: '#', class: 'cell-url', title: value, onclick: (e) => { e.preventDefault(); e.stopPropagation(); cp.openLink(/^[a-z]+:/i.test(value) ? value : `https://${value}`) } }, String(value).replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')) : ''
     case 'rating': return value ? el('span', { class: 'cell-rating', 'aria-label': `${value} of ${f.max || 5}` }, '★'.repeat(value), el('span', {}, '★'.repeat(Math.max(0, (f.max || 5) - value)))) : ''
@@ -61,6 +64,18 @@ export function editCell (v, node, tableId, rec, f, { start = null, done = () =>
     case 'person': {
       const people = v.people()
       pickList(node, { items: people, chosen: ids, many: true, placeholder: 'Find someone…', onPick: (id, on) => toggle(id, on, () => ({ id, name: people.find((p) => p.id === id)?.name || 'Someone' })), onClose: done })
+      return
+    }
+    case 'place': {
+      loadCities().then(() => pickList(node, {
+        items: (q) => findCities(q).map((c) => ({ id: c.id, name: c.name, note: c.where, })),
+        none: now ? 'Nowhere' : null,
+        placeholder: 'A town, coordinates, or a map link…',
+        createLabel: (n) => { const p = placeFrom(n); return isPlaced(p) ? `Put it at ${coordinates(p)}` : `Just write “${n}”` },
+        create: (n) => placeFrom(n),
+        onPick: (id) => { if (id && typeof id === 'string') { const c = cityOf(id); set({ name: `${c.name}, ${c.where}`, lat: c.lat, lon: c.lon }) } else set(id) },
+        onClose: done
+      }))
       return
     }
     case 'file': {

@@ -13,10 +13,11 @@ import DHT from 'hyperdht'
 import { NetworkSettings } from '@commonplace/drive'
 import { AlwaysOn, LIMIT_GB } from './index.js'
 import { APPS } from './apps.js'
+import { update } from './update.js'
 
-const HELP = `Keeps commonplace files for people who aren’t online at the same time.
+const help = (name, home) => `Keeps commonplace files for people who aren’t online at the same time.
 
-  commonplace --server [options]
+  ${name} [options]
 
   --relay         only ever keep sealed copies, which this computer can’t read
   --name <name>   what people see it called (this computer’s name)
@@ -24,7 +25,8 @@ const HELP = `Keeps commonplace files for people who aren’t online at the same
   --dir <folder>  where it keeps everything (~/.commonplace-server)
   --code          show a code for one more person to set it up with
   --install       run from now on, and whenever this computer starts (Linux)
-  --uninstall     stop doing that (what it keeps stays)
+  --uninstall     stop doing that (what it keeps stays)${home ? '\n  --update        get the newest version, and carry on with it' : ''}
+  --version       which version this is
 `
 
 // For a private network: a group's own bootstrap node, as for the app.
@@ -34,37 +36,54 @@ export function privateNetwork (env = process.env) {
   return !list.length ? null : env.COMMONPLACE_DHT_HOST ? () => ({ dht: new DHT({ bootstrap, host: env.COMMONPLACE_DHT_HOST }) }) : () => ({ bootstrap })
 }
 
-const SERVICE = path.join(os.homedir(), '.config/systemd/user/commonplace-server.service')
+// As root it's a service of the computer's, otherwise of whoever installs it.
+const NAME = 'commonplace-server'
+const asRoot = () => process.getuid?.() === 0
+const serviceFile = () => (asRoot() ? `/etc/systemd/system/${NAME}.service` : path.join(os.homedir(), `.config/systemd/user/${NAME}.service`))
+const systemd = (...args) => spawnSync('systemctl', [...(asRoot() ? [] : ['--user']), ...args], { encoding: 'utf8' })
+const ctl = (...args) => { const r = systemd(...args); if (r.error || r.status) throw new Error(`systemd couldn’t do it: ${(r.stderr || r.error?.message || '').trim()}`) }
 const quote = (s) => `"${String(s).replace(/(["\\$%])/g, (c) => (c === '%' ? '%%' : `\\${c}`))}"`
 
 // command: how to start this again ([program, ...arguments], and env).
 function install ({ command, env, args }) {
   if (process.platform !== 'linux') throw new Error('--install is for Linux. On a Mac or Windows, open commonplace instead and turn on Settings → Always-on computers → Keep files for others.')
-  fs.mkdirSync(path.dirname(SERVICE), { recursive: true })
-  fs.writeFileSync(SERVICE, [
+  if (!fs.existsSync('/run/systemd/system')) throw new Error('--install needs systemd, which this computer doesn’t have. Have it start this at boot some other way.')
+  const file = serviceFile()
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, [
     '[Unit]', 'Description=commonplace, keeping files', 'Wants=network-online.target', 'After=network-online.target', '',
-    '[Service]', `ExecStart=${[...command, ...args].map(quote).join(' ')}`, ...Object.entries(env).map(([k, v]) => `Environment=${quote(`${k}=${v}`)}`), 'Restart=always', 'RestartSec=5', '',
-    '[Install]', 'WantedBy=default.target', ''].join('\n'))
-  const ctl = (...a) => { const r = spawnSync('systemctl', ['--user', ...a], { encoding: 'utf8' }); if (r.error || r.status) throw new Error(`systemd couldn’t start it: ${(r.stderr || r.error?.message || '').trim()}`) }
+    '[Service]', `ExecStart=${[...command, ...args].map(quote).join(' ')}`, ...Object.entries({ HOME: os.homedir(), ...env }).map(([k, v]) => `Environment=${quote(`${k}=${v}`)}`), 'Restart=always', 'RestartSec=5', '',
+    '[Install]', `WantedBy=${asRoot() ? 'multi-user' : 'default'}.target`, ''].join('\n'))
   ctl('daemon-reload')
-  ctl('enable', '--now', 'commonplace-server')
-  // (So it goes on with nobody signed in.)
-  const linger = spawnSync('loginctl', ['enable-linger'], { encoding: 'utf8' })
+  ctl('enable', NAME)
+  ctl('restart', NAME) // (starts it, or starts it again the new way)
   console.log('It’s running, and starts whenever this computer does.')
-  if (linger.error || linger.status) console.log('It stops when you sign out. To change that: sudo loginctl enable-linger $USER')
-  console.log('See the code to set it up with: journalctl --user -u commonplace-server -n 30')
+  if (!asRoot()) {
+    // (So it goes on with nobody signed in.)
+    const linger = spawnSync('loginctl', ['enable-linger'], { encoding: 'utf8' })
+    if (linger.error || linger.status) console.log('It stops when you sign out. To change that: sudo loginctl enable-linger $USER')
+  }
+  console.log(`See the code to set it up with: journalctl ${asRoot() ? '' : '--user '}-u ${NAME} -n 30`)
 }
 
 function uninstall () {
-  spawnSync('systemctl', ['--user', 'disable', '--now', 'commonplace-server'])
-  fs.rmSync(SERVICE, { force: true })
+  systemd('disable', '--now', NAME)
+  fs.rmSync(serviceFile(), { force: true })
+  systemd('daemon-reload')
   console.log('It won’t run by itself any more. What it kept is still here.')
 }
 
-export async function run (argv, { version = null, command = [process.execPath, process.argv[1]], env = {} } = {}) {
+// home: the folder it came in, when it's the program on its own.
+export async function run (argv, { version = null, name = 'commonplace --server', home = null, command = [process.execPath, process.argv[1]], env = {} } = {}) {
   const has = (name) => argv.includes(`--${name}`)
   const opt = (name, fallback) => { const i = argv.indexOf(`--${name}`); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : fallback }
-  if (has('help') || argv.includes('-h')) { console.log(HELP); return }
+  if (has('help') || argv.includes('-h')) { console.log(help(name, home)); return }
+  if (has('version')) { console.log(version || 'unknown'); return }
+  if (has('update') && home) {
+    const got = await update({ version, home })
+    if (got && fs.existsSync(serviceFile())) { ctl('restart', NAME); console.log('It’s running the new version now.') }
+    return
+  }
   if (has('install')) return install({ command, env, args: argv.filter((a) => !['--install', '--code'].includes(a)) })
   if (has('uninstall')) return uninstall()
 

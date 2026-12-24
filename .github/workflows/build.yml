@@ -68,6 +68,10 @@ jobs:
       # it, open a file, and start it as an always-on computer.
       - name: try it
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}node scripts/try-packaged.mjs
+      # The always-on computer's program on its own, for servers and Raspberry Pis.
+      - name: server (Linux)
+        if: runner.os == 'Linux'
+        run: node scripts/build-server.mjs && node scripts/try-server.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: commonplace-${{ runner.os }}
@@ -76,6 +80,7 @@ jobs:
             apps/desktop/release/*.zip
             apps/desktop/release/*.exe
             apps/desktop/release/*.AppImage
+            apps/desktop/release/*.tar.gz
           if-no-files-found: error
 
   # A new version number on main (apps/desktop/package.json) publishes the

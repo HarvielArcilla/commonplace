@@ -27,6 +27,8 @@ import { canEdit } from '@commonplace/core'
 import { reader, text } from '@commonplace/tables/values'
 import { opsFor, needsValue, passes } from '@commonplace/tables/views'
 import { TYPES, addRecord, setCell, readRecord } from '@commonplace/tables/model'
+import { readQuestions } from '@commonplace/forms/model'
+import { answerText } from '@commonplace/forms/convert'
 import { readLists, allCards } from '@commonplace/tasks/model'
 import { isFinished } from '@commonplace/tasks/issues'
 import { valuesFrom } from './table-words.js'
@@ -35,6 +37,7 @@ const STILL_MS = 10e3 // how long a thing is left alone before it counts
 const SOON_MS = 500
 const TICK_MS = 30e3
 const MOST = 60 // times in an hour
+const MOST_ANSWERS = 2000 // (nothing an automation does can answer a form, so they can't go round and round)
 const MOST_RULES = 100
 const MOST_LOG = 40
 const DAY_MS = 864e5
@@ -47,6 +50,8 @@ const pad = (n) => String(n).padStart(2, '0')
 const dayOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 const said = (d) => d.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
 const fill = (words, names) => String(words ?? '').replace(FIELD, (as, name) => names.get(name.toLowerCase()) ?? as)
+// What a question's answer goes by in {{ }}.
+export const wordFor = (title) => String(title || 'Untitled question').replace(/[{}\s]+/g, ' ').trim().slice(0, 80)
 const wants = (cond, message) => { if (!cond) throw new Error(message) }
 
 // The last time one that runs by the clock was due: at or before now.
@@ -60,8 +65,9 @@ export function lastDue ({ every, on = 1, at = '09:00' }, now = new Date()) {
 
 export class Automations {
   // tell({ rule, text, docId }): something for the person here to see.
-  constructor ({ drive, links, tell = () => {}, changed = () => {}, now = Date.now }) {
-    Object.assign(this, { drive, links, tell, changed, now })
+  // answers(docId): a form's, opened (forms.js).
+  constructor ({ drive, links, answers = () => null, tell = () => {}, changed = () => {}, now = Date.now }) {
+    Object.assign(this, { drive, links, answers, tell, changed, now })
     this.file = path.join(drive.dataDir, 'automations.json')
     try { this.rules = JSON.parse(drive.store.readBeside(this.file).toString('utf8')).rules || [] } catch { this.rules = [] }
     this.seen = new Map(this.rules.map((r) => [r.id, new Set(r.seen)]))
@@ -122,6 +128,7 @@ export class Automations {
     const files = (kind) => this.drive.list().filter((f) => f.kind === kind && !f.trashedAt && this.drive.getDoc(f.docId))
     return {
       tables: files('table').map((f) => ({ docId: f.docId, title: f.title || 'Untitled', edit: canEdit(f.role), people: people(f.docId), tables: reader(this.drive.getDoc(f.docId).ydoc).tables.map((t) => ({ id: t.id, name: t.name, fields: t.fields.map((x) => ({ ...x, set: !TYPES[x.type].made && x.type !== 'file' })) })) })),
+      forms: files('form').filter((f) => canEdit(f.role)).map((f) => ({ docId: f.docId, title: f.title || 'Untitled', questions: readQuestions(this.drive.getDoc(f.docId).ydoc).map((q) => wordFor(q.title)) })),
       projects: files('project').map((f) => ({ docId: f.docId, title: f.title || 'Untitled', edit: canEdit(f.role), people: people(f.docId), lists: readLists(this.drive.getDoc(f.docId).ydoc).map((l) => ({ id: l.id, name: l.name })) }))
     }
   }
@@ -192,6 +199,7 @@ export class Automations {
   _saysWhen (w) {
     if (w.type === 'time') return `${{ day: 'Every day', weekday: 'Every weekday', week: `Every ${DAYS[w.on]}`, month: `On day ${w.on} of each month` }[w.every]} at ${w.at}`
     if (w.type === 'file') return `When a file is added to ${this._folder(w.folderId)}`
+    if (w.type === 'answer') return `When “${this._title(w.docId)}” is answered`
     if (w.type === 'approved') return w.docId ? `When “${this._title(w.docId)}” is approved` : `When a file in ${this._folder(w.folderId)} is approved`
     if (w.type === 'task') {
       const list = w.is !== 'new' && w.is !== 'done' && readLists(this.drive.getDoc(w.docId)?.ydoc || this.drive.workOf(INBOX)).find((l) => l.id === w.is)
@@ -233,6 +241,7 @@ export class Automations {
       return { type: 'time', every: w.every, on: ['week', 'month'].includes(w.every) ? on : null, at: w.at }
     }
     if (w.type === 'file') { wants(id(w.folderId), 'Choose a folder.'); return { type: 'file', folderId: w.folderId } }
+    if (w.type === 'answer') { wants(id(w.docId), 'Choose a form.'); return { type: 'answer', docId: w.docId } }
     if (w.type === 'approved') { wants(id(w.docId) || id(w.folderId), 'Choose a file or a folder.'); return id(w.docId) ? { type: 'approved', docId: w.docId } : { type: 'approved', folderId: w.folderId } }
     if (w.type === 'task') { wants(w.docId === null || id(w.docId), 'Choose a project.'); wants(id(w.is), 'Say what should have happened to the task.'); return { type: 'task', docId: w.docId, is: w.is } }
     wants(w.type === 'record' && id(w.docId) && id(w.tableId), 'Choose a table.')
@@ -312,6 +321,18 @@ export class Automations {
       }
       return out
     }
+    if (w.type === 'answer') {
+      if (!drive.getDoc(w.docId) || drive.describe(w.docId)?.trashedAt) return null
+      const all = this.answers(w.docId)
+      if (!all) return null // (the key to them hasn't arrived)
+      const questions = readQuestions(drive.getDoc(w.docId).ydoc)
+      for (const a of all) {
+        // (By the question's words now, or as they were when it was answered.)
+        const titles = new Map([...Object.entries(a.questions), ...questions.map((q) => [q.id, q.title])])
+        out.set(a.id, { look: () => String(a.at), docId: w.docId, named: () => true, names: () => [['Who', a.name], ['Name', a.name], ['Answered', dayOf(new Date(a.at))], ...[...titles].map(([qid, title]) => [wordFor(title), answerText(a.answers[qid])])] })
+      }
+      return out
+    }
     const inFolder = (f) => f.folderId === w.folderId
     const files = drive.list().filter((f) => !NOT_FILES.has(f.kind) && !f.trashedAt && (w.docId ? f.docId === w.docId : inFolder(f)))
     if (w.folderId && !drive.listFolders().some((f) => f.id === w.folderId)) return null
@@ -387,7 +408,8 @@ export class Automations {
   async _run (r, key, thing) {
     const now = this.now()
     r.runs = r.runs.filter((t) => now - t < 3600e3)
-    if (r.runs.length >= MOST) { this._stop(r, `It ran ${MOST} times in an hour, so it was turned off in case something’s wrong. Turn it on to go on.`); return false }
+    const most = r.when.type === 'answer' ? MOST_ANSWERS : MOST
+    if (r.runs.length >= most) { this._stop(r, `It ran ${most} times in an hour, so it was turned off in case something’s wrong. Turn it on to go on.`); return false }
     r.runs.push(now)
     const names = this._names(thing)
     // (What it had done for this thing before something went wrong isn't done again.)

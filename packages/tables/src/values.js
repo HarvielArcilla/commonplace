@@ -9,6 +9,7 @@
 // as a sheet of one row.
 
 import { evaluator, isError, serialDate, dateFromSerial, parses } from '@commonplace/sheets/formula'
+import { placeName, placeText } from './places.js'
 import { readTables, readFields, readRecords, asText } from './model.js'
 
 export const HOW = { count: 'How many', filled: 'How many filled in', sum: 'Sum', average: 'Average', min: 'Lowest', max: 'Highest', list: 'All of them', done: 'Share checked' }
@@ -70,6 +71,7 @@ export function reader (ydoc) {
   //   text, note, url, email, phone  a string     number, rating  a number
   //   check  true or null     choice  an option    choices  options
   //   date, created, edited  '2027-04-16' or with 'T09:30'
+  //   place  { name, lat, lon }, or { name } when it isn't on the map
   //   person, by, file  [{ id, name }]     link, back  [{ id, name, table }]
   //   lookup  [{ field, value }]   rollup, formula  a number, string, true/false or { error }
   function value (tableId, r, f) {
@@ -180,7 +182,7 @@ export function text (f, v, { plain = false } = {}) {
   if (v === true) return 'yes'
   if (typeof v === 'number') return plain ? String(v) : f.type === 'rollup' && ['count', 'filled'].includes(f.how) ? v.toLocaleString() : showNumber(v, f.type === 'rollup' && f.how === 'done' ? { format: 'percent' } : f)
   if (Array.isArray(v)) return v.map((x) => (x.field ? text(x.field, x.value, { plain }) : x.name)).filter(Boolean).join(', ')
-  if (typeof v === 'object') return v.name || ''
+  if (typeof v === 'object') return f.type === 'place' ? (plain ? placeText(v) : placeName(v)) : v.name || ''
   if (!plain && /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(v) && ['date', 'created', 'edited', 'rollup', 'formula'].includes(f.type)) return showDay(v)
   return String(v)
 }

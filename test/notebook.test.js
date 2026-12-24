@@ -111,9 +111,12 @@ test('outputs are sorted into what can be shown', () => {
 
 const CODE = {
   python: { say: 'print("é")\n6 * 7', keep: 'x = 5', use: 'x + 1', wrong: '1 / 0', slow: 'import time\ntime.sleep(30)', quit: 'import os\nos._exit(1)' },
-  r: { say: 'cat("é\\n")\n6 * 7', keep: 'x <- 5', use: 'x + 1', wrong: 'stop("no")', slow: 'Sys.sleep(30)', quit: 'quit("no")' }
+  r: { say: 'cat("é\\n")\n6 * 7', keep: 'x <- 5', use: 'x + 1', wrong: 'stop("no")', slow: 'Sys.sleep(30)', quit: 'quit("no")' },
+  octave: { say: 'disp("é")\n6 * 7', keep: 'x = 5;', use: 'x + 1', wrong: 'error("no")', slow: 'pause(30)', quit: 'exit(1)' }
 }
-for (const lang of ['python', 'r']) {
+// (Octave can't be interrupted without a terminal, so stopping one ends it.)
+const ENDS = new Set(['octave'])
+for (const lang of ['python', 'r', 'octave']) {
   const here = (await findLanguage(lang)).length > 0
   test(`${lang} runs a cell at a time, stops, and starts again`, { skip: !here && `no ${lang} here` }, async () => {
     const done = new Map()
@@ -132,9 +135,26 @@ for (const lang of ['python', 'r']) {
       const slow = run('slow')
       setTimeout(() => runs.stop('doc'), 500)
       assert.equal((await slow).ok, false)
-      if (process.platform !== 'win32') assert.match(text(await run('use')), /6/) // (still there)
+      if (process.platform !== 'win32' && !ENDS.has(lang)) assert.match(text(await run('use')), /6/) // (still there)
       assert.match((await run('quit')).outputs.at(-1).evalue, /stopped by itself/)
       assert.equal((await run('use')).ok, false) // (started again, without x)
     } finally { runs.destroy() }
   })
 }
+
+test('Octave draws, keeps what cells made through “clear all” in its own workspace only, and says what’s wrong', { skip: !(await findLanguage('octave')).length && 'no octave here' }, async () => {
+  const done = new Map()
+  const runs = new Runs({ tell: (_doc, { cells }) => { for (const [id, c] of Object.entries(cells)) if (!c.running) done.get(id)?.(c) } })
+  const run = (id, code) => new Promise((resolve) => { done.set(id, resolve); runs.run('doc', { lang: 'octave', dir: null, cellId: id, code }) })
+  const said = (c) => c.outputs.flatMap((o) => o.text || []).join('')
+  try {
+    const plot = await run('a', 'function r = twice (a)\n  r = 2 * a;\nend\nplot (1:twice (5)); title ("Up")')
+    assert.ok(plot.ok, JSON.stringify(plot.outputs).slice(0, 500))
+    assert.ok(plot.outputs.some((o) => o.data?.['image/png']?.startsWith('iVBOR')), 'a picture')
+    assert.match(said(await run('b', 'clear all\nq = 3')), /q = 3/)
+    assert.deepEqual(runs.state('doc')[0].variables, [['q', 'double', '3']])
+    const wrong = await run('c', 'x = (3\n y')
+    assert.match(wrong.outputs.at(-1).evalue, /syntax error/)
+    assert.equal((await run('d', 'nothere (3)')).outputs.at(-1).evalue, '\'nothere\' undefined')
+  } finally { runs.destroy() }
+})

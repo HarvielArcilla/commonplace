@@ -9,7 +9,7 @@ import {
   TYPES, FORM, QUESTIONS, QUESTION_DATA
 } from '@commonplace/forms/model'
 import { $, el, toast, openMenu, cleanError, ago } from './ui.js'
-import { state, cp, editorRole } from './state.js'
+import { state, cp, editorRole, openFile } from './state.js'
 import { toolButton, labeledButton, toolbarGroups, setToolbar } from './toolbar.js'
 import { countBy, badges } from './comment-marks.js'
 import { META } from '@commonplace/core/container'
@@ -396,11 +396,22 @@ function answersView (v) {
   return el('div', { class: 'form-page' },
     el('div', { class: 'form-card form-head' },
       el('p', { class: 'q-title' }, `${all.length} answer${all.length === 1 ? '' : 's'}`),
-      el('p', { class: 'q-help' }, `Latest ${ago(all[all.length - 1].at)}. Export them as .csv from Export.`)),
+      el('p', { class: 'q-help' }, `Latest ${ago(all[all.length - 1].at)}. Export them as .csv from Export.`),
+      el('p', {}, el('button', { type: 'button', class: 'btn', onclick: (e) => toTable(v, e.currentTarget) }, 'Keep them in a table'))),
     ...questions.map((q) => summaryCard(q, all)),
     el('div', { class: 'form-card' }, el('p', { class: 'q-title' }, 'Each answer'), ...all.slice().reverse().map((r) => el('details', { class: 'a-one' },
       el('summary', {}, r.name || 'Someone', el('span', { class: 'q-help' }, ` · ${new Date(r.at).toLocaleString()}`)),
       el('dl', {}, ...questions.flatMap((q) => [el('dt', {}, q.title || 'Untitled question'), el('dd', {}, show(r.answers[q.id]))]))))))
+}
+
+// A table with a column for each question, filled in now and as answers come.
+async function toTable (v, button) {
+  button.disabled = true
+  try {
+    const { docId, made, mine } = await cp.formTable(v.docId)
+    if (made) toast(`New answers go in this table too, while commonplace is open here.${mine ? ' It’s in My Drive, for only you to see.' : ''}`)
+    openFile(docId)
+  } catch (err) { toast(cleanError(err)) } finally { button.disabled = false }
 }
 
 const show = (value) => (isBlank(value) ? '—' : Array.isArray(value) ? value.join(', ') : String(value))

@@ -1,12 +1,12 @@
 // commonNotebook window: words, code and what the code gave back, one cell
-// after another. A cell of code runs in the person's own Python or R, on
+// after another. A cell of code runs in the person's own Python, R or Octave, on
 // their own computer (src/run), when they ask it to and never otherwise;
 // what it gives back becomes part of the notebook. Jupyter's own keys work:
 // Shift+Enter runs and goes on, Escape steps out of a cell.
 
 import * as Y from 'yjs'
 import { createCodeEditor } from '@commonplace/code/editor'
-import { cellsMap, cellIds, readCell, allCells, cellText, language, addCell, deleteCell, moveCell, setType, splitCell, setOutputs, clearOutputs, NOTEBOOK } from '@commonplace/notebook/model'
+import { cellsMap, cellIds, readCell, allCells, cellText, language, runsAs, addCell, deleteCell, moveCell, setType, splitCell, setOutputs, clearOutputs, NOTEBOOK } from '@commonplace/notebook/model'
 import { outputsOf } from '@commonplace/notebook/outputs'
 import { META } from '@commonplace/core/container'
 import { $, el, svg, toast, openMenu, promptText, confirmAction, cleanError } from './ui.js'
@@ -15,7 +15,7 @@ import { cp } from './state.js'
 import { setToolbar, toolbarGroups, toolButton, labeledButton } from './toolbar.js'
 import { asTheyComeNear, outputDrawer, words, still, cellName } from './notebook-outputs.js'
 
-const NAMES = { python: 'Python', r: 'R' }
+const NAMES = { python: 'Python', r: 'R', octave: 'Octave' }
 const MAX_SHARED = 4 * 1024 * 1024 // of one cell's outputs, kept for everyone
 
 export function mountNotebook (o) {
@@ -313,7 +313,7 @@ async function runCell (v, id) {
   if (!c) return true
   if (c.type !== 'code') { settle(v, id); return true }
   if (!c.text.trim()) return true
-  try { return await cp.runCell(v.o.docId, { cellId: id, lang: c.lang || language(v.ydoc), code: c.text }) } catch (err) { toast(cleanError(err)); return false }
+  try { return await cp.runCell(v.o.docId, { cellId: id, lang: runsAs(c.lang || language(v.ydoc)), code: c.text }) } catch (err) { toast(cleanError(err)); return false }
 }
 
 // (Cells that say they aren't to be run, aren't.)
@@ -355,7 +355,7 @@ function heard (v, { lang, cells = {}, running, waiting = [], variables = [], pr
 // ---- around it ---------------------------------------------------------------------------
 
 function drawToolbar (v) {
-  const lang = language(v.ydoc)
+  const lang = runsAs(language(v.ydoc))
   const s = v.sessions.get(lang)
   const busy = Boolean(v.running?.size || v.waiting?.size)
   v.root.toggleAttribute('data-busy', v.sessions.size > 0) // (its variables would go if its tab slept)
@@ -378,12 +378,12 @@ function drawToolbar (v) {
 }
 
 async function programMenu (v, anchor) {
-  const lang = language(v.ydoc)
+  const lang = runsAs(language(v.ydoc))
   const speak = (l) => ({ label: NAMES[l], checked: lang === l, onSelect: () => v.ydoc.getMap(NOTEBOOK).set('lang', l) })
   const s = v.sessions.get(lang)
   const list = s ? await cp.runPrograms(v.o.docId, lang).catch(() => []) : []
   openMenu(anchor, [
-    speak('python'), speak('r'),
+    ...Object.keys(NAMES).map(speak),
     ...(list.length ? [{ sep: true }, ...list.map((p) => ({ label: `${NAMES[lang]} ${p.version}`, hint: p.own ? `${p.file} (beside this notebook)` : p.file, checked: p.file === s.program?.file, onSelect: async () => { await cp.runChoose(v.o.docId, lang, p.file); toast(`The next cell runs in ${NAMES[lang]} ${p.version}, starting over.`) } }))] : []),
     { sep: true },
     { label: 'Clear everything given back', icon: icons.rule, onSelect: () => { v.live.clear(); clearOutputs(v.ydoc) } }

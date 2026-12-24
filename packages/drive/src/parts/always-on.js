@@ -18,7 +18,7 @@
 // talks to it in memory rather than over the network.
 
 import { duplexPair } from 'node:stream'
-import { canEdit, deriveDocKeys, isHex64, joinMeeting } from '@commonplace/core'
+import { canEdit, deriveDocKeys, isHex64, joinMeeting, newerVersion } from '@commonplace/core'
 
 export const KEPT = 'kept' // in a file: relay key -> { how, still, name, by, at, server, peer }
 export const MINE = 'alwaysOn' // in my index: relay key -> { name, token, reads, server, forNew, addedAt }
@@ -68,6 +68,7 @@ export class AlwaysOnComputers {
         forNew: m.forNew !== false,
         online: Boolean(this.relays?.isConnected(key)),
         self: this.localRelay?.key === key,
+        older: Boolean(said?.version && newerVersion(this.engine.appVersion, said.version)), // than this copy
         said: said ? { version: said.version, startedAt: said.startedAt, usedBytes: said.usedBytes, quotaBytes: said.quotaBytes, freeBytes: said.freeBytes, full: said.full, people: said.people, at: said.at, problem: said.problem || null } : null,
         keeps: this._keptSpaces().filter((s) => s.kept.some((k) => k.key === key)).length
       }

@@ -5,6 +5,9 @@ const cell = (v) => {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
+// One answer as words.
+export const answerText = (v) => (Array.isArray(v) ? v.join(', ') : v == null ? '' : String(v))
+
 // questions: the form's current questions; responses: from readResponses.
 // Questions that were removed since someone answered still get a column.
 export function responsesCsv (questions, responses) {
