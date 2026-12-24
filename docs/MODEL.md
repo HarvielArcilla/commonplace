@@ -263,7 +263,7 @@ cursors, find across files, comments on lines. Files that aren't text
 read-only.
 
 - A workspace is a folder. Opening a file opens its folder; "Open a different folder…" changes the root.
-- A **terminal** is a local shell in the folder's real location, so only for Open folders. commonCode never runs code itself; commonNotebook runs a person's own Python or R when they ask it to (see ARCHITECTURE.md).
+- A **terminal** is a local shell in the folder's real location, so only for Open folders. commonCode never runs code itself; commonNotebook runs a person's own Python, R or Octave when they ask it to (see ARCHITECTURE.md).
 - **Git repositories** (folders with `.git`) default to **your own copy**: ordinary Git, nothing live. A **live session** is opt-in where the space allows it: someone starts one on their branch, others join.
   - Joining switches your folder to that branch; uncommitted changes are first moved to a branch of yours, and you're told where.
   - While your folder is on a different branch, or mid-rebase, or set to "work separately", sync pauses for it on that computer.

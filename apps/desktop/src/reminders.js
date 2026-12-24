@@ -32,7 +32,7 @@ export class Reminders {
         const r = o.event.reminder
         if (r == null || o.event.allDay) continue
         const at = o.start.getTime() - r * 60e3
-        const key = `${f.docId}|${o.id}|${o.key}|${r}`
+        const key = `${f.docId}|${o.id}|${at}` // (moved to another time, it reminds again)
         if (at <= now && at > now - LOOK_BACK_MS && !this.sent.has(key)) due.push({ key, o, calendar: f.title })
       }
     }

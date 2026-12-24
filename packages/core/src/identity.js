@@ -23,6 +23,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { newEncryptionKeyPair, openSealed, sealTo } from './seal.js'
 import { seal, open } from './crypto.js'
+import { writeWhole } from './whole.js'
 import { directory, signatureStatus, signStatement, deviceSignature } from './devices.js'
 
 const COLORS = ['#b4532a', '#2f6f5e', '#4a5aa8', '#8a4f8c', '#a2741b', '#2d6f8f', '#9b3d4f', '#55703a']
@@ -92,8 +93,7 @@ const SEALED = 'commonplace identity, sealed\n'
 function write (file, saved, key = null) {
   const json = JSON.stringify(saved, null, 2)
   // (Whole or not at all: losing this file is losing the identity.)
-  fs.writeFileSync(`${file}.new`, key ? SEALED + seal(key, Buffer.from(json)).toString('base64') : json, { mode: 0o600 })
-  fs.renameSync(`${file}.new`, file)
+  writeWhole(file, key ? SEALED + seal(key, Buffer.from(json)).toString('base64') : json, { mode: 0o600 })
 }
 
 function read (file, key) {

@@ -12,7 +12,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 import * as Y from 'yjs'
-import { FileStore, SyncEngine, SwarmTransport, LanTransport, RelayClient, loadOrCreateIdentity, canEdit, newDocSecret, deriveDocKeys, encodeInvite, parseInvite, initContainer, readMeta, updatePerson, History, restoreContent, BlobStore, directory, META, PEOPLE, AUTHORS, isHex64, isDocId, mixParts, signatureStatus } from '@commonplace/core'
+import { FileStore, SyncEngine, SwarmTransport, LanTransport, RelayClient, loadOrCreateIdentity, canEdit, newDocSecret, deriveDocKeys, encodeInvite, parseInvite, initContainer, readMeta, updatePerson, History, restoreContent, BlobStore, directory, META, PEOPLE, AUTHORS, isHex64, isDocId, mixParts, signatureStatus, readSaved, writeSaved, writeWhole } from '@commonplace/core'
 import { Words } from './words.js'
 import { Files, filesApp } from './files.js'
 import { Policy } from './policy.js'
@@ -1128,9 +1128,10 @@ mixParts(Drive, [Access, AlwaysOnComputers, Chat, Computers, Conflicts, Dates, N
 // moving a Drive never copies it.
 function loadDeviceId (dataDir) {
   const file = path.join(dataDir, 'device.json')
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')).id } catch {}
+  const saved = readSaved(file)
+  if (saved?.id) return saved.id
   const id = randomBytes(8).toString('hex')
-  fs.writeFileSync(file, JSON.stringify({ id }))
+  writeSaved(file, { id })
   return id
 }
 
@@ -1155,12 +1156,14 @@ function safePreview (app, ydoc) {
 // made once, readable only by this user.
 export function storageKeyFile (dataDir) {
   const file = path.join(dataDir, 'storage.key')
-  try {
+  if (fs.existsSync(file)) {
     const key = Buffer.from(fs.readFileSync(file, 'utf8').trim(), 'base64')
-    if (key.length === 32) return key
-  } catch {}
+    // (Never a new one over it: nothing on this computer could be opened again.)
+    if (key.length !== 32) throw new Error(`This computer’s storage key (${file}) is damaged. Put it back from a backup of this folder, or restore your Drive from its own backup.`)
+    return key
+  }
   const key = randomBytes(32)
   fs.mkdirSync(dataDir, { recursive: true })
-  fs.writeFileSync(file, key.toString('base64'), { mode: 0o600 })
+  writeWhole(file, key.toString('base64'), { mode: 0o600 })
   return key
 }

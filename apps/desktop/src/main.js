@@ -73,6 +73,7 @@ import { registerLocal } from './ipc/local.js'
 import { registerHelpers } from './ipc/helpers.js'
 import { registerRunning } from './ipc/running.js'
 import { registerMedia } from './ipc/media.js'
+import { readSaved, writeSaved } from '@commonplace/core/whole'
 import { TellWindow } from './tell-window.js'
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
@@ -194,11 +195,11 @@ toOpen = findFile(process.argv)
 // Settings that belong to this computer's app rather than to a Drive.
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json')
 function readSettings () {
-  try { return JSON.parse(fsSync.readFileSync(settingsFile(), 'utf8')) } catch { return {} }
+  return readSaved(settingsFile(), {})
 }
 function writeSettings (patch) {
   const next = { ...readSettings(), ...patch }
-  try { fsSync.writeFileSync(settingsFile(), JSON.stringify(next, null, 2)) } catch {}
+  try { writeSaved(settingsFile(), next) } catch (err) { console.error('settings:', err) }
   return next
 }
 

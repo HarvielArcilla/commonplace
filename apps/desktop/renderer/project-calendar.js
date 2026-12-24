@@ -6,7 +6,7 @@ import { dayKey, addDays, fromDayKey } from '@commonplace/calendar/model'
 import { readLists, addCard } from '@commonplace/tasks/model'
 import { el, svg, openMenu, dialog, confirmAction, toast, cleanError } from './ui.js'
 import { cp } from './state.js'
-import { eventDialog, openNotes, showEvent, ICON } from './calendar-view.js'
+import { eventDialog, notesDay, openNotes, showEvent, ICON } from './calendar-view.js'
 import { month, monthName, monthSpan, dateChip, takesDates } from './dates.js'
 import { dayName } from './work-view.js'
 
@@ -39,9 +39,10 @@ export function mountProjectCalendar (o, { into }) {
     if (!e) return load()
     if (!x.edit || !v.writable) { showEvent({ event: e, start: e.allDay ? fromDayKey(x.day) : new Date(e.start), end: e.allDay ? fromDayKey(x.day) : new Date(e.end || e.start) }); return }
     const res = await eventDialog(e, { notes: true })
-    if (res?.notes) return openNotes(x.in, x.id, x.day)
-    if (res?.fields) act(() => cp.work('setEvent', x.in, x.id, res.fields))
-    else if (res?.remove && await confirmAction({ title: `Delete “${e.title || 'Untitled event'}”?`, body: x.repeats ? 'Every time it repeats is deleted, for everyone in the project.' : 'It’s deleted for everyone in the project.', confirm: 'Delete' })) act(() => cp.work('setEvent', x.in, x.id, null))
+    if (res?.fields) {
+      await act(() => cp.work('setEvent', x.in, x.id, res.fields))
+      if (res.notes) openNotes(x.in, x.id, notesDay(res.fields, x.day))
+    } else if (res?.remove && await confirmAction({ title: `Delete “${e.title || 'Untitled event'}”?`, body: x.repeats ? 'Every time it repeats is deleted, for everyone in the project.' : 'It’s deleted for everyone in the project.', confirm: 'Delete' })) act(() => cp.work('setEvent', x.in, x.id, null))
   }
   const addTask = async (type, day) => {
     const milestone = type === 'milestone'

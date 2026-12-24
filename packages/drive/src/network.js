@@ -15,9 +15,8 @@
 // commonplace also remembers the DHT nodes it has seen (dht-nodes.json, see
 // core/swarm.js), so the bootstrap nodes are only needed the first time.
 
-import fs from 'node:fs'
 import path from 'node:path'
-import { PUBLIC_BOOTSTRAP } from '@commonplace/core'
+import { PUBLIC_BOOTSTRAP, readSaved, writeSaved } from '@commonplace/core'
 
 const MAX_NODES = 20
 export const DEFAULT_STUN = ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302']
@@ -42,13 +41,13 @@ export class NetworkSettings {
     this.file = path.join(dataDir, 'network.json')
     this.nodesFile = path.join(dataDir, 'dht-nodes.json')
     this.values = { bootstrap: [], publicBootstrap: true, stun: [...DEFAULT_STUN], relaysOnly: false }
-    try {
-      const saved = JSON.parse(fs.readFileSync(this.file, 'utf8'))
+    const saved = readSaved(this.file)
+    if (saved) {
       this.values.bootstrap = parseNodes((saved.bootstrap || []).join('\n')).nodes
       this.values.publicBootstrap = saved.publicBootstrap !== false || !this.values.bootstrap.length
       this.values.relaysOnly = saved.relaysOnly === true
       if (Array.isArray(saved.stun)) this.values.stun = saved.stun.filter((s) => STUN.test(s)).slice(0, MAX_NODES)
-    } catch {}
+    }
   }
 
   get () { return { ...this.values, bootstrap: [...this.values.bootstrap], stun: [...this.values.stun] } }
@@ -71,7 +70,7 @@ export class NetworkSettings {
     // Without the public nodes there must be some other way in.
     if (!next.publicBootstrap && !next.bootstrap.length) throw new Error('Add a bootstrap address before turning off the public ones.')
     this.values = next
-    fs.writeFileSync(this.file, JSON.stringify(this.values, null, 2))
+    writeSaved(this.file, this.values)
     return this.get()
   }
 

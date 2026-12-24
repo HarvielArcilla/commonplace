@@ -11,6 +11,7 @@
 
 import { dropIfSilent } from './silent.js'
 import fs from 'node:fs'
+import { writeWhole } from './whole.js'
 import Hyperswarm from 'hyperswarm'
 
 const REMEMBER = 100 // nodes kept
@@ -102,8 +103,7 @@ export class SwarmTransport {
     nodes = nodes.filter(validNode)
     if (!nodes.length) return
     try {
-      fs.writeFileSync(`${this.nodesFile}.tmp`, JSON.stringify({ savedAt: Date.now(), nodes }))
-      fs.renameSync(`${this.nodesFile}.tmp`, this.nodesFile)
+      writeWhole(this.nodesFile, JSON.stringify({ savedAt: Date.now(), nodes }), { sync: false })
       this.remembered = nodes.length
     } catch {}
   }

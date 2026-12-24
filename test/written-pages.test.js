@@ -42,6 +42,9 @@ test('a meeting has one page of notes each time, linked to the last', async (t) 
   // (Thrown away: another is made.)
   drive.trash(first)
   assert.notEqual(await pages.meeting(cal, id, '2027-04-05'), first)
+  // One that happens once keeps its page when it's moved to another day.
+  const once = addEvent(drive.getDoc(cal).ydoc, { title: 'Interview', start: '2027-04-06T09:00:00Z', end: '2027-04-06T10:00:00Z' })
+  assert.equal(await pages.meeting(cal, once, '2027-04-06'), await pages.meeting(cal, once, '2027-04-08'))
   await assert.rejects(pages.meeting(cal, 'gone', '2027-04-05'), /isn’t there/)
 })
 

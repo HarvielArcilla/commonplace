@@ -20,7 +20,7 @@
 | **commonDrive** | Files, folders, projects, tags, links and search, with each file in a tab of its own |
 | **commonDocs** | Pages and Markdown: comments, suggestions, checklists, maths, mail merge, and a wiki and home page for any folder |
 | **commonSheets** | Formulas, charts, pivot tables, conditional formatting, goal seek |
-| **commonTables** | Records with typed columns, linked to each other, as a grid, a board, a calendar or cards |
+| **commonTables** | Records with typed columns, linked to each other, as a grid, a board, a calendar, cards or a map |
 | **commonSlides** | Decks with charts, tables, builds and a presenter view |
 | **commonProjects** | A folder with a goal: boards, sprints, epics, timelines, dependencies, requests from other teams |
 | **commonCalendar** | Shared calendars, with your projects' dates in them |
@@ -28,9 +28,9 @@
 | **commonBoard** | Sticky notes, whiteboards, flowcharts and diagrams |
 | **commonDesign** and **commonPaint** | Posters and screens with components; brushes, layers and retouching |
 | **commonPhotos** and **commonVideo** | Light, color grading and layers; a timeline with titles, sound and captions |
-| **commonNotebook** | Jupyter, R Markdown and Quarto, run with your own Python or R |
+| **commonNotebook** | Jupyter, R Markdown and Quarto, run with your own Python, R or Octave |
 | **commonCode** | Over a hundred languages, live previews, Git, and LaTeX typeset into pages |
-| **commonForms** | Forms whose answers only their editors can read |
+| **commonForms** | Forms whose answers only their editors can read, kept in a table if you like |
 | **commonBooks** and PDFs | A reader with shared highlights; PDF forms, signatures and redaction |
 
 [The guide](docs/GUIDE.md) says what each one does in full.
@@ -47,7 +47,7 @@
 
 ![Searching for "rope": it's found in a document, notes, a calendar, a PDF, a web page and a book](docs/images/search.png)
 
-Type `@` in a document, a comment or a task to link a file; each file lists what links to it. When you come back to a file others have changed, commonplace shows you what's different. Keep the tabs you use together as a set, and put any two side by side.
+Type `@` in a document, a comment or a task to link a file; each file lists what links to it. When you come back to a file others have changed, commonplace shows you what's different. A file opens where you left off in it. Keep the tabs you use together as a set, and put any two side by side.
 
 ![A budget and a project side by side](docs/images/beside.png)
 
@@ -63,11 +63,13 @@ Each task opens as a page of its own: what's needed, written together; how it's 
 
 ## Tables
 
-Customers, stock, a content plan: anything that's a list of things with something to say about each. Columns know what they hold (dates, people, choices, files, links to other tables), formulas and rollups work across links, and each view can filter, sort and group its own way.
+Customers, stock, a content plan: anything that's a list of things with something to say about each. Columns know what they hold (dates, people, choices, files, links to other tables), formulas and rollups work across links, and each view can filter, sort and group its own way. Records with a place show on a map, drawn on your computer: nothing about them is looked up online. A form's answers can become records as they arrive, and a view can be put in a document and kept up to date there.
 
 ![Deals on a board in commonTables, by how far along they are](docs/images/tables.png)
 
 ## Pages for a team
+
+**Jot something down** (Ctrl+J or ⌘J, anywhere) without opening anything: it goes under today's date, or becomes a task. An event on a calendar has a page for its notes, already filled in with who, when and what's on the list, and a project writes the first draft of its own update from what's been done, what's late and what's next.
 
 Give a folder a home page, with its latest updates and decisions kept up by themselves. Ask people to approve any file, or to say they've read it: answers are signed, everyone sees who's still to answer, and it says when the file has changed since.
 
@@ -209,7 +211,7 @@ You don't need one. Files go straight between the people who have them, and chan
 
 **Setting one up**
 
-1. Install commonplace on it. Turn on **Settings → Always-on computers → Keep files for others on this computer**, then **Show a code**. On a computer with no screen, run `commonplace --server` instead (from a clone: `npm run server`).
+1. Install commonplace on it. Turn on **Settings → Always-on computers → Keep files for others on this computer**, then **Show a code**. For a computer with no screen there's [a small download](#on-a-computer-with-no-screen) with only this in it.
 2. In your own commonplace: **Settings → Always-on computers → Add a computer**, and type the code.
 3. Both show the same three words. Say yes if they match.
 
@@ -225,14 +227,22 @@ The code works once, for an hour, and there's nothing of yours in it. Someone wh
 
 Change your mind any time. The old way goes on until the new one has everything, so nothing goes missing in between. An organization can have one as an admin, so people are let in and given their folders at any hour.
 
+### On a computer with no screen
+
+For Linux, a 45 MB download with nothing to install first (Node is inside). Use `arm64` for a Raspberry Pi (a 64-bit system) or an ARM cloud machine, `x64` for the rest:
+
 ```sh
-commonplace --server --name "Office"     # shows a code, then keeps files until it's stopped
-commonplace --server --relay             # sealed copies only, ever
-commonplace --server --install           # Linux: from now on, and after every restart
-commonplace --server --help
+curl -L https://github.com/HarvielArcilla/commonplace/releases/latest/download/commonplace-server-linux-x64.tar.gz | tar xz
+cd commonplace-server
+./commonplace-server --name "Office"     # shows a code, then keeps files until it's stopped
+./commonplace-server --install           # from now on, and after every restart (as root: for the whole computer)
+./commonplace-server --update            # the newest version, checked against GitHub's checksum
+./commonplace-server --help
 ```
 
-As root (many rented machines start you there), add `--no-sandbox` before `--server`: Electron asks for it, and no web page runs in this mode.
+Add `--relay` for sealed copies only, ever. Settings → Always-on computers says when one has an older version than yours.
+
+The app has the same thing in it: `commonplace --server`, on any system (from a clone, `npm run server`). As root, add `--no-sandbox` before `--server`: Electron asks for it, and no web page runs in this mode.
 
 **Your own bootstrap node.** commonplace first finds the network through Hyperswarm's public bootstrap nodes, then remembers the computers it meets and starts from those. A group that would rather not depend on the public nodes can run its own (`npx hyperdht --bootstrap --host <its public IP> --port 49737`) and list it under Settings → Network.
 
@@ -288,4 +298,4 @@ test/            end-to-end sync, access, conflict, history, relay, recovery and
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The places on the map come from [GeoNames](https://www.geonames.org) (CC BY 4.0).

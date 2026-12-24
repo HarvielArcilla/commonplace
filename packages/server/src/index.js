@@ -24,7 +24,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { EventEmitter } from 'node:events'
-import { deriveDocKeys, newMeetingCode, offerMeeting } from '@commonplace/core'
+import { deriveDocKeys, newMeetingCode, offerMeeting, readSaved, writeSaved } from '@commonplace/core'
 import { Drive } from '@commonplace/drive'
 import { RelayServer, loadKeyPair } from './relay.js'
 
@@ -66,7 +66,7 @@ export class AlwaysOn extends EventEmitter {
     this.log = log
     this.file = path.join(dir, 'always-on.json')
     this.saved = { name: cleanName(name, 'Always-on computer'), reads: Boolean(reads), limitGB: cleanGB(limitGB), people: [], keeps: {} }
-    try { Object.assign(this.saved, JSON.parse(fs.readFileSync(this.file, 'utf8'))) } catch {}
+    Object.assign(this.saved, readSaved(this.file, {}))
     this.code = null // { code, expiresAt, met: { name, words } | null } while one's shown
     this.drive = null
   }
@@ -107,8 +107,7 @@ export class AlwaysOn extends EventEmitter {
   }
 
   _save () {
-    fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(this.saved, null, 2), { mode: 0o600 })
-    fs.renameSync(`${this.file}.tmp`, this.file)
+    writeSaved(this.file, this.saved, { mode: 0o600 })
     this.emit('changed')
   }
 

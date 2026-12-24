@@ -11,13 +11,15 @@ Each change should leave this list shorter or say why it grew.
 | A file shared on its own gets a small space of its own, every time | "One space per audience" would reuse one when the people match. | Reuse when sharing with exactly the people of an existing small space. |
 | Sharing a file on its own moves it to new keys, so a relay re-uploads it | One more round of uploads per first share. | Fine at document sizes; revisit for large uploads. |
 | A relay has a box for each file | A big folder means as many boxes, each caught up on its own. | One box per space, once it's worth it. |
+| Anyone who is, or was, in a file a relay keeps can add to its box | They could fill the relay up to its limit (512 MB of the disk always stays free). | A share of the space for each person. |
 | Every file is described again when any changes | About 0.1 s in the background at 5,000 files. | Describe only what changed, if drives get much bigger. |
-| `drive/src/index.js` is still about 850 lines | Creating, joining, listing and describing files live together. | Split listing and describing into a part when drives land. |
+| `drive/src/index.js` is still about 1,150 lines | Creating, joining, listing and describing files live together. | Split listing and describing into a part when drives land. |
 
 ## Done
 
 | When | What |
 | --- | --- |
+| Dec 2026 | Files are written whole or not at all, by one helper (`core/whole.js`). A power cut could leave a document that wouldn't open, reset settings to nothing, or make a relay forget who it was. |
 | Dec 2026 | What the window can ask is in `desktop/src/ipc/`, by subject; `main.js` had it all in one function of 1,150 lines. Exports, styles and icons nothing used are gone. CI starts the packaged app on each system and opens files in it (`scripts/try-packaged.mjs`): v0.5.0 went out without the page files open in. |
 | Dec 2026 | Always-on computers replace two programs and an unreleased feature: the relay and server packages are one, team drives and the server's own document are gone, relay addresses gave way to codes, and linking a computer uses the same handshake. The relay counts what it holds instead of adding it up at every write, and the client keeps track of who uses which relay instead of going through every file. |
 | Dec 2026 | Large folders: one network topic per space, whole folders compared by hash, contents in memory only while they're used, and nothing measured or written once per file. The window is told only what changed and draws a long list as it's scrolled. Two computers on one machine: 10,000 files arrive in about a minute. hyperdht 6.37 fixes lines between computers on the same network that opened and stayed silent. |

@@ -42,7 +42,9 @@ export function writtenPages (drive) {
       const e = ydoc && readEvent(ydoc, eventId)
       if (!e) throw new Error('That event isn’t there any more.')
       const pages = Object.fromEntries(Object.entries(e).filter(([k]) => k.startsWith('page:')).map(([k, id]) => [k.slice(5), id]))
-      if (there(pages[day])) return pages[day]
+      // (Moved to another day, one that happens once keeps its page.)
+      const made = there(pages[day]) ? pages[day] : e.repeat === 'none' ? Object.values(pages).find(there) : null
+      if (made) return made
       if (!canEdit(calendar.role)) throw new Error('Nobody has made notes for this yet, and you can only view this calendar.')
       const title = `${words(e.title) || 'Meeting'}, ${short(day)}`
       const start = new Date(e.start)

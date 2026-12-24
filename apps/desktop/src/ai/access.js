@@ -4,10 +4,9 @@
 // written down, with the version from before each change, so it can be put
 // back. All of this is this computer's own (ai.json, never synced).
 
-import fs from 'node:fs'
 import path from 'node:path'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import { canEdit } from '@commonplace/core'
+import { canEdit, readSaved, writeSaved } from '@commonplace/core'
 import { Refused } from '../table-words.js'
 import { TOOLS, toolList } from './tools.js'
 
@@ -32,13 +31,13 @@ export class AiAccess {
     this.setTaskDone = setTaskDone
     this.changed = changed
     this.did = did
-    try { this.saved = JSON.parse(fs.readFileSync(this.file, 'utf8')) } catch { this.saved = {} }
+    this.saved = readSaved(this.file, {})
     this.saved.clients ||= []
     this.saved.log ||= []
     this.connected = new Map() // client -> how many connections
   }
 
-  _save () { fs.writeFileSync(this.file, JSON.stringify(this.saved), { mode: 0o600 }); this.changed() }
+  _save () { writeSaved(this.file, this.saved, { mode: 0o600 }); this.changed() }
   _client (id) { const c = this.saved.clients.find((x) => x.id === id); if (!c) throw new Error('That AI tool was removed.'); return c }
 
   // ---- for Settings ----------------------------------------------------------------------

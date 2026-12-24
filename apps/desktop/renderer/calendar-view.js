@@ -345,15 +345,18 @@ const atTime = (key, t) => { const d = fromDayKey(key); const [h, m] = String(t 
 async function editDialog (v, occ, { day = new Date(), minutes = null } = {}) {
   const e = occ ? readEvent(v.ydoc, occ.id) : null
   if (occ && !e) return
-  const notes = occ && !v.o.local ? () => openNotes(v.o.docId, e.id, dayKey(occ.start)) : null
-  if (occ && !v.writable) return showEvent(occ, { notes: e[`page:${dayKey(occ.start)}`] ? notes : null })
+  const notes = occ && !v.o.local ? (day = dayKey(occ.start)) => openNotes(v.o.docId, e.id, day) : null
+  if (occ && !v.writable) return showEvent(occ, { notes: Object.keys(e).some((k) => k === `page:${dayKey(occ.start)}` || (e.repeat === 'none' && k.startsWith('page:'))) ? notes : null })
   const res = await eventDialog(e, { day, minutes, allDay: minutes == null && v.layout === 'month', notes: Boolean(notes) })
-  if (res?.notes) return notes()
   if (res?.remove) return removeDialog(v, occ, e)
   if (!res) return
   if (e) updateEvent(v.ydoc, e.id, res.fields)
   else { addEvent(v.ydoc, res.fields); toast(`Added “${res.fields.title || 'Untitled event'}”`) }
+  if (res.notes) notes(notesDay(res.fields, dayKey(occ.start)))
 }
+
+// (One that happens once may just have been moved.)
+export const notesDay = (fields, day) => (fields.repeat !== 'none' ? day : fields.allDay ? fields.start : dayKey(new Date(fields.start)))
 
 // The page of notes for one meeting, made if there isn't one yet.
 export async function openNotes (calendarId, eventId, day) {
@@ -409,7 +412,7 @@ export async function eventDialog (e, { day = new Date(), minutes = null, allDay
       el('p', { class: 'fineprint-plain' }, 'Times are shown in each person’s own time zone. Reminders appear while commonplace is running.')
     ],
     confirm: e ? 'Save' : 'Add event',
-    extraActions: e ? [{ label: 'Delete', value: 'delete', danger: true }, ...(notes ? [{ label: 'Meeting notes', value: 'notes' }] : [])] : [],
+    extraActions: e ? [{ label: 'Delete', value: 'delete', danger: true }, ...(notes ? [{ label: 'Meeting notes', value: 'notes', saves: true }] : [])] : [],
     validate: (d) => {
       if (!d.startDay) return 'Choose a day.'
       const s = d.allDay ? fromDayKey(d.startDay) : atTime(d.startDay, d.startTime)
@@ -418,8 +421,7 @@ export async function eventDialog (e, { day = new Date(), minutes = null, allDay
     }
   })
   if (res?.action === 'delete') return { remove: true }
-  if (res?.action === 'notes') return { notes: true }
-  if (res?.action !== 'confirm') return null
+  if (!res?.data) return null
   const d = res.data
   const fields = {
     title: d.title.trim(),
@@ -439,7 +441,7 @@ export async function eventDialog (e, { day = new Date(), minutes = null, allDay
     fields.start = atTime(d.startDay, d.startTime).toISOString()
     fields.end = atTime(d.endDay || d.startDay, d.endTime).toISOString()
   }
-  return { fields }
+  return { fields, notes: res.action === 'notes' }
 }
 
 // Every so many days, weeks, months or years, and on which: what "Custom…"

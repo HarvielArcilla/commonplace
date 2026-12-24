@@ -32,7 +32,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import * as Y from 'yjs'
 import { diffChars } from 'diff'
-import { canEdit } from '@commonplace/core'
+import { canEdit, readSaved, writeSaved, writeWhole } from '@commonplace/core'
 import { safeFileName } from './files.js'
 
 const SCAN_MS = 2000
@@ -48,9 +48,9 @@ export class OpenFolders {
     this.filesRoot = filesRoot
     this.file = path.join(drive.dataDir, 'open-folders.json')
     this.choicesFile = path.join(drive.dataDir, 'open-folders-choices.json')
-    try { this.state = JSON.parse(fs.readFileSync(this.file, 'utf8')) } catch { this.state = {} }
+    this.state = readSaved(this.file, {})
     // Spaces you stopped keeping as files here: left as you chose.
-    try { this.choices = JSON.parse(fs.readFileSync(this.choicesFile, 'utf8')) } catch { this.choices = { stopped: [] } }
+    this.choices = readSaved(this.choicesFile, { stopped: [] })
     this.queue = Promise.resolve()
   }
 
@@ -72,8 +72,7 @@ export class OpenFolders {
   stop () { clearInterval(this.timer) }
 
   _save () {
-    fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(this.state), { mode: 0o600 })
-    fs.renameSync(`${this.file}.tmp`, this.file)
+    writeWhole(this.file, JSON.stringify(this.state), { mode: 0o600, sync: false })
   }
 
   // Whether this space may be Open on a computer: My Drive, spaces I own,
@@ -119,7 +118,7 @@ export class OpenFolders {
     // (Asked for: whatever was chosen before, it's kept again.)
     if (this.choices.stopped.includes(spaceId)) {
       this.choices.stopped = this.choices.stopped.filter((x) => x !== spaceId)
-      fs.writeFileSync(this.choicesFile, JSON.stringify(this.choices))
+      writeSaved(this.choicesFile, this.choices)
     }
     const full = fs.readdirSync(root).some((n) => !IGNORE.test(n))
     if (full && !adopt && !this.state[spaceId]) {
@@ -141,7 +140,7 @@ export class OpenFolders {
     this._save()
     if (byChoice && !this.choices.stopped.includes(spaceId)) {
       this.choices.stopped.push(spaceId)
-      fs.writeFileSync(this.choicesFile, JSON.stringify(this.choices))
+      writeSaved(this.choicesFile, this.choices)
     }
     this.drive._changed()
   }

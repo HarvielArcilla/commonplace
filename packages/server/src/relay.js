@@ -16,6 +16,7 @@ import DHT from 'hyperdht'
 import {
   MsgReader, encodeMsg, verifyBox, putProof, compactProof, dropProof, chunkProof, MAX_RELAY_CHUNK, MAX_NAMES
 } from '@commonplace/core/relay-protocol'
+import { writeSaved } from '@commonplace/core/whole'
 import { dropIfSilent } from '@commonplace/core/silent'
 
 const BOX = /^[0-9a-f]{64}$/
@@ -219,7 +220,12 @@ export class RelayServer extends EventEmitter {
     let last = 0
     let count = 0
     let fd
-    try { fd = fs.openSync(file, 'r+') } catch { fs.rmSync(path.dirname(file), { recursive: true, force: true }); return null }
+    try { fd = fs.openSync(file, 'r+') } catch (err) {
+      // (Only when there's truly nothing: one that can't be opened just now is kept.)
+      if (err.code !== 'ENOENT') throw new Error(`Something it keeps can’t be opened (${err.code}): ${file}`)
+      fs.rmSync(path.dirname(file), { recursive: true, force: true })
+      return null
+    }
     try {
       const { size } = fs.fstatSync(fd)
       const head = Buffer.alloc(8)
@@ -277,11 +283,13 @@ function frame (seq, blob) {
 // An address is a public key, so it must stay the same.
 export function loadKeyPair (dir) {
   const file = path.join(dir, 'key.json')
-  try {
-    const saved = JSON.parse(fs.readFileSync(file, 'utf8'))
+  if (fs.existsSync(file)) {
+    let saved = null
+    try { saved = JSON.parse(fs.readFileSync(file, 'utf8')) } catch (err) { if (err.code) throw err }
+    if (!/^[0-9a-f]{64}$/.test(saved?.publicKey) || !/^[0-9a-f]{128}$/.test(saved?.secretKey)) throw new Error(`Its address (${file}) is damaged. Put key.json back from a backup, or delete it to start again as a new computer, which people then have to add again.`)
     return { publicKey: Buffer.from(saved.publicKey, 'hex'), secretKey: Buffer.from(saved.secretKey, 'hex') }
-  } catch {}
+  }
   const kp = DHT.keyPair()
-  fs.writeFileSync(file, JSON.stringify({ publicKey: kp.publicKey.toString('hex'), secretKey: kp.secretKey.toString('hex') }), { mode: 0o600 })
+  writeSaved(file, { publicKey: kp.publicKey.toString('hex'), secretKey: kp.secretKey.toString('hex') }, { mode: 0o600 })
   return kp
 }

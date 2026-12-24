@@ -24,9 +24,9 @@ commonSheets has formulas (SUM, AVERAGE, IF, VLOOKUP, SUMIFS and more), several 
 
 ### commonTables
 
-Tables of records, like Airtable or a Notion database. A file has one or more tables down its side, each with views. A column is text, a number (money, percent), a date, a checkbox, one or several of a list, a person, a file, a rating, a web or email address, or a link to records in another table; linked records show on both sides. A lookup shows a column of what's linked, a rollup counts or adds it up, and a formula uses the other columns by name, `{Price} * {How many}`, with commonSheets' functions.
+Tables of records, like Airtable or a Notion database. A file has one or more tables down its side, each with views. A column is text, a number (money, percent), a date, a checkbox, one or several of a list, a person, a file, a rating, a web or email address, a place, or a link to records in another table; linked records show on both sides. A lookup shows a column of what's linked, a rollup counts or adds it up, and a formula uses the other columns by name, `{Price} * {How many}`, with commonSheets' functions.
 
-Views are a grid, a board (drag a card to change its column), a calendar or a gallery, each with its own filters, order, groups and hidden columns, the same for everyone. Click a cell and type; Enter goes down, Tab goes right, Space opens the whole record. Paste a block from a spreadsheet: links and choices are matched by name. CSV comes in as a new table and goes out as a view shows it. Tables hold up to 50,000 records.
+Views are a grid, a board (drag a card to change its column), a calendar, a gallery or a map, each with its own filters, order, groups and hidden columns, the same for everyone. Click a cell and type; Enter goes down, Tab goes right, Space opens the whole record. Paste a block from a spreadsheet: links and choices are matched by name. For a place, type a town and pick it, or paste coordinates or a link from a map app; the map and its 23,000 towns are in the app, so nobody is told what you look up. **Insert → From a spreadsheet or a table** puts a view in a document or slide. CSV comes in as a new table and goes out as a view shows it. Tables hold up to 50,000 records.
 
 ### commonSlides
 
@@ -34,7 +34,7 @@ commonSlides has layouts, themes, text boxes, shapes, images, tables, charts, sp
 
 ### commonProjects
 
-commonProjects turns a folder into a project: what's in the folder is in the project, and whoever has the folder has all of it. **Home** says what's next, what others did since you last looked, how it's going and where things are; **Tasks** has what there is to do; **Files** is the folder. Paste a whole plan where you'd add a task and it's all there: lines with others indented under them become epics, `*3` is points, `!high` a priority, and `(after Book the hall)` what it waits for. That's all a project starts with. Add a **Calendar**, **Sprints** or **Requests** when you want them; hiding one deletes nothing.
+commonProjects turns a folder into a project: what's in the folder is in the project, and whoever has the folder has all of it. **Home** says what's next, what others did since you last looked, how it's going and where things are; **Tasks** has what there is to do; **Files** is the folder. Paste a whole plan where you'd add a task and it's all there: lines with others indented under them become epics, `*3` is points, `!high` a priority, and `(after Book the hall)` what it waits for. That's all a project starts with. Add a **Calendar**, **Sprints** or **Requests** when you want them; hiding one deletes nothing. **Write an update** drafts how it's going from the tasks themselves: what's done since the last update, what's late or stuck, and what's next. It's a page, so change it before anyone reads it.
 
 ### commonMail
 
@@ -48,13 +48,15 @@ commonContacts is an address book you share like any file. Mail shows who people
 
 commonCalendar has month and week views, all-day and repeating events, reminders, and dragging events to another day. Everyone sees times in their own time zone. Repeats can be as particular as “the last Friday of every other month”. Imports, exports and edits `.ics` files where they are, so events move to and from Google Calendar, Apple Calendar and Outlook.
 
+**Meeting notes**, on an event, opens a page for that meeting: when, where, who, what's to talk about (from the event's own notes), and a link to the last one if it repeats. The first person to open it makes it; everyone else gets the same page.
+
 ### commonBoard
 
 commonBoard is an open whiteboard for thinking and explaining: sticky notes, shapes, text, pictures, arrows and drawing, with everyone's cursor and selection live. Excalidraw and draw.io files are edited where they are; Visio (`.vsdx`) and Mermaid flowcharts come in as boards. Exports `.svg`, `.png`, `.excalidraw` and `.drawio`.
 
 ### commonForms
 
-commonForms collects answers. Share a form with "Can answer", and each person's answers are sealed so only people who can edit the form can read them, not the other people answering. See the answers summarized or one by one, and export them as `.csv`.
+commonForms collects answers. Share a form with "Can answer", and each person's answers are sealed so only people who can edit the form can read them, not the other people answering. See the answers summarized or one by one, and export them as `.csv`. **Keep them in a table** makes a commonTables file with a record for each answer, and adds new ones as they come in while commonplace is open. If the form is in a shared folder, the table goes in My Drive, since others in the folder couldn't read the answers before.
 
 ### commonCode
 
@@ -68,7 +70,7 @@ A folder's own commit checks (hooks) run only if you say so, and a repository wh
 
 ### commonNotebook
 
-commonNotebook holds words, maths, code and what the code gives back, one cell after another. Jupyter notebooks (`.ipynb`), R Markdown and Quarto files (`.Rmd`, `.qmd`) open and are saved where they are, changing only the cells you changed. Press Shift+Enter and a cell runs in your own Python or R, on your own computer, in the notebook's folder and its `.venv` if there is one; tables, plots and errors appear under it, and what the cells have made is listed down the side. Nothing runs by itself: the first time you run a notebook, commonplace asks. In a shared notebook everyone sees what came back, but each person's code runs only on their own computer, when they press Run.
+commonNotebook holds words, maths, code and what the code gives back, one cell after another. Jupyter notebooks (`.ipynb`), R Markdown and Quarto files (`.Rmd`, `.qmd`) open and are saved where they are, changing only the cells you changed. Press Shift+Enter and a cell runs in your own Python, R or Octave (which runs most MATLAB code), on your own computer, in the notebook's folder and its `.venv` if there is one; tables, plots and errors appear under it, and what the cells have made is listed down the side. Nothing runs by itself: the first time you run a notebook, commonplace asks. In a shared notebook everyone sees what came back, but each person's code runs only on their own computer, when they press Run.
 
 ### Any other file
 
@@ -208,6 +210,8 @@ They're yours alone and run on this computer, in your name, while commonplace is
 
 ### Finding your way around
 
+**Jot something down** with Ctrl+J (⌘J): it's added under today's date in your Jottings page, or as a task in a project you pick. Files open where you left off in them.
+
 Star the files you use most and find them under **Starred**, whatever folder they're in. Removing a file moves it to the **Trash**, where it keeps syncing and can be put back; the trash empties itself after 30 days (a setting). Light or dark theme, or the same as your computer's. Press Ctrl+/ (⌘/ on a Mac) for every keyboard shortcut.
 
 ## Sharing
@@ -251,6 +255,8 @@ Files go straight between the people who have them, so a change waits until some
 - **Sealed copy**: it can't read it, only pass it on.
 - **Full copy**: it's in the folder like a person. It can read everything there, and lets people in while you're away.
 - **Not kept**: straight between people, as before.
+
+A computer with no screen has [a small download of its own](../README.md#on-a-computer-with-no-screen), which updates itself when you ask.
 
 Switch whenever you like; nothing goes missing while you do. What you make from now on gets a sealed copy by itself, unless you turn that off.
 

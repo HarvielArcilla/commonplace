@@ -11,6 +11,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { readSaved, writeSaved } from '@commonplace/core'
 import crypto from 'node:crypto'
 import { fileKind } from './files.js'
 
@@ -38,10 +39,10 @@ export class LocalFolders {
     this.seq = 0
     this.visits = [] // folders of files opened from outside, until the app closes
     this.autosaved = new Map() // path -> when it was last saved as someone typed
-    try { this.state = JSON.parse(fs.readFileSync(this.file, 'utf8')) } catch { this.state = { roots: [] } }
+    this.state = readSaved(this.file, { roots: [] })
   }
 
-  _save () { fs.writeFileSync(this.file, JSON.stringify(this.state, null, 2)) }
+  _save () { writeSaved(this.file, this.state) }
 
   // (visiting: not one that was added, only where an opened file is.)
   roots () {

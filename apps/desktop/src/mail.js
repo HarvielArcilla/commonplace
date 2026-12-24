@@ -2,13 +2,12 @@
 // keychain, never synced), fetching mail into shared mailboxes, and reading
 // mail archives (.eml, .mbox) people upload.
 
-import fs from 'node:fs'
 import path from 'node:path'
 import { safeStorage } from 'electron'
 import { parseMessage, splitMbox, fromEmlx, attachmentOf, quietHtml, MAX_MESSAGES, MAX_TEXT, MAX_HTML } from '@commonplace/mail/parse'
 import { tryAccount, syncMailbox, explain, client, secureFor } from '@commonplace/mail/imap'
 import { readAccount, setAccount, messagesMap } from '@commonplace/mail/model'
-import { canEdit } from '@commonplace/core'
+import { canEdit, readSaved, writeSaved } from '@commonplace/core'
 import { createRequire } from 'node:module'
 import { PSTFile } from 'pst-extractor'
 
@@ -126,7 +125,7 @@ export class Mail {
 
   // ---- sign-ins --------------------------------------------------------------------
 
-  _signIns () { try { return JSON.parse(fs.readFileSync(this.file, 'utf8')) } catch { return {} } }
+  _signIns () { return readSaved(this.file, {}) }
 
   _password (docId) {
     const sealed = this._signIns()[docId]
@@ -138,7 +137,7 @@ export class Mail {
     const all = this._signIns()
     if (password == null) delete all[docId]
     else all[docId] = safeStorage.encryptString(password).toString('base64')
-    fs.writeFileSync(this.file, JSON.stringify(all), { mode: 0o600 })
+    writeSaved(this.file, all, { mode: 0o600 })
   }
 
   status (docId) {

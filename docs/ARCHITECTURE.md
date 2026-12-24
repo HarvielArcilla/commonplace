@@ -270,6 +270,15 @@ Both have links (Ctrl/Cmd+click opens them in the browser), LaTeX math rendered 
 
 **Always-on computers (`packages/server`, `drive/src/parts/always-on.js`).** The same program runs in the app (`desktop/src/always-on.js`) and with no window (`commonplace --server`, `desktop/src/start.js` handing over to Electron's own Node; `server/src/run.js`). It's a relay, and, where that's turned on, also a Drive with an identity of its own. Pairing gives the app the relay's key, that identity and a random token (kept hashed on the computer, and in the Drive index on the app's side); after that the app asks things of it over its relay connection (`ask`: status, set, keep, drop, code, forget).
 
+- **The small download** (`server/src/standalone.js`, `scripts/build-server.mjs`) is the same program without Electron: one bundle, the few native modules it needs, and Node, whose download is checked against its published checksums. `update.js` fetches the newest release, checks its SHA-256 with what GitHub says, and starts it once before putting it in place.
+- **In the app**, `--server` replaces Electron's first process with the server (`process.execve`), so nothing waits beside it. An AppImage and Windows can't, and keep both.
+
+**Pages written from other files (`desktop/src/written-pages.js`).** A meeting's notes, a project's update and jottings are ordinary Markdown pages, written once from what's in the calendar or the tasks. An event remembers its pages by day (`page:2027-04-05`), so everyone opens the same one.
+
+**Maps (`renderer/map-plate.js`).** One map sheet draws both map files and commonTables' map view, from outlines and a list of towns in the app. A place is `{ name, lat, lon }`.
+
+**What's written down (`core/whole.js`).** Settings, keys and lists are written beside the old ones, flushed to the disk and then put in their place. A damaged one is put aside as `.damaged`, never written over; a key that can't be read is an error, never a reason to make a new one. Logs of edits are cut back to their last whole edit before anything is added.
+
 - *Who keeps what* is in the file or folder itself (`kept`: relay key to `{ how, still, name, server, peer }`), so everyone who has it uses the same ones; a shared folder's keep everything in it.
 - *Sealed* lists the relay. *Full* makes the computer's identity a member (a manager, if whoever adds it may give that; a co-owner in an organization) and hands it the space's secret.
 - *Moving between them* keeps the old way (`still`) until the computer reports that everything has arrived the new way. Any of the keeper's computers finishes the move (`_tendAlwaysOn`), and repeats are harmless. Going from full to sealed also moves the folder to a new key.

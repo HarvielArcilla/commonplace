@@ -12,9 +12,9 @@ peer to peer, with no commonplace cloud.
   (Markdown) and spreadsheets (CSV) edited on disk and merged back, so an
   AI can work on them as plain files.*
 - **Always-on computers** ([README](../README.md#always-on-computers)): one
-  program that keeps sealed or full copies, set up by a code. *Built. Next:
-  finding a new one on the same network without a code, updating one from
-  the app, and showing what one has kept of a folder over time (backups).*
+  program that keeps sealed or full copies, set up by a code. *Built, with a small download for computers with no
+  screen that updates itself. Next: finding a new one on the same network
+  without a code, updating one from the app, and showing what one has kept of a folder over time (backups).*
 - **Agents**: the `commonplace` command with `--json`, an MCP server, scoped
   agent tokens for Sealed files.
 - **Limits** sized to each computer and set by its owner.
@@ -115,7 +115,9 @@ peer to peer, with no commonplace cloud.
    contacts have them; invites emailed to a contact from your own mail
    app; contacts linked to people on commonplace can be given tasks
    before they join a board.*
-3. **Notes**: quick capture, for what doesn't need a document.
+3. **Notes**: quick capture, for what doesn't need a document. *Built:
+   Ctrl+J, into a page of jottings or a project. Still to come: from
+   outside the app, with a shortcut that works anywhere.*
 4. **Timelines**: a Gantt view of tasks (dates, lengths, what waits on
    what). *Built, in commonProjects.*
 5. **Data files and databases**: tables with typed columns and views;
@@ -177,9 +179,9 @@ peer to peer, with no commonplace cloud.
    different files.
 
 10. **Things that happen by themselves.** *Built: AI edits as suggestions,
-    and automations.* Still to come: tables, round two (links between files,
-    forms that fill a table, live tables in documents), notes from calls, and
-    searching the words in pictures and scans.
+    automations, forms that fill a table, tables in documents, a map of
+    records, meeting notes and project updates.* Still to come: links
+    between tables in different files, notes from calls, and searching the words in pictures and scans.
 
 ## Saving in place
 
@@ -210,7 +212,7 @@ whatever this app doesn't show.
 - SQLite databases (.sqlite, .db): rows changed by SQLite itself, with
   its locks, so another program can have the file open too.
 - Notebooks (.ipynb, .Rmd, .qmd): a changed cell at a time, run in the
-  person's own Python or R.
+  person's own Python, R or Octave.
 - The old .doc, .xls and .ppt can be read, not written.
 - Tables and charts on slides, in .pptx and .odp: cells, rows, columns and
   merging; a chart's numbers, kind, title and colors, with the workbook
@@ -241,7 +243,7 @@ locked in.
 | commonSlides | .ppt (its words), .pptx (and .pptm, .potx, .ppsx; saved in place), .odp (and .otp; saved in place), PDF |
 | commonCalendar | .ics (saved in place) |
 | commonCode | any text file; highlighting by language, see [LANGUAGES.md](LANGUAGES.md); .html shown as the page, sealed off (no internet, nothing outside its folder), its code a click away |
-| commonNotebook | .ipynb, .Rmd and .qmd (saved in place); runs Python and R |
+| commonNotebook | .ipynb, .Rmd and .qmd (saved in place); runs Python, R and Octave |
 | commonBoard | .svg, .png; .excalidraw and .drawio (saved in place), .vsdx and Mermaid in |
 | commonWiki | a folder of Markdown pages with `[[links]]` and YAML front matter (the way Obsidian keeps one), databases as .csv |
 | commonBooks | .epub, .mobi, .azw3, .fb2; highlights as W3C Web Annotations or Markdown |

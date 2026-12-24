@@ -23,7 +23,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { CHUNK_SIZE, canEdit, isHex64 } from '@commonplace/core'
+import { CHUNK_SIZE, canEdit, isHex64, readSaved, writeSaved } from '@commonplace/core'
 import { HARD_MAX_FILE_BYTES, DEFAULT_POLICY } from './policy.js'
 
 export const MAX_FILE_BYTES = DEFAULT_POLICY.maxFileBytes
@@ -125,7 +125,7 @@ export class Files extends EventEmitter {
     this.makeThumb = makeThumb
     this.policy = drive.policy
     this.file = path.join(drive.dataDir, 'storage.json')
-    this.state = { approved: {}, removed: {}, ...readJson(this.file) }
+    this.state = { approved: {}, removed: {}, ...readSaved(this.file, {}) }
     // Settings from before limits moved to the policy.
     if (this.state.settings) {
       if (this.policy.fresh && this.state.settings.autoBytes != null) this.policy.set({ autoBytes: this.state.settings.autoBytes })
@@ -435,10 +435,6 @@ export class Files extends EventEmitter {
   }
 
   _save () {
-    try { fs.writeFileSync(this.file, JSON.stringify(this.state, null, 2)) } catch {}
+    try { writeSaved(this.file, this.state, { sync: false }) } catch {}
   }
-}
-
-function readJson (file) {
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return {} }
 }

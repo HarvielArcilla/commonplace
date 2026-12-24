@@ -5,9 +5,8 @@
 //
 // The daily budgets are counted in ledger.json and start again each day.
 
-import fs from 'node:fs'
 import path from 'node:path'
-import { isHex64 } from '@commonplace/core'
+import { isHex64, readSaved, writeSaved } from '@commonplace/core'
 
 const KB = 1024
 const MB = 1024 * KB
@@ -169,9 +168,9 @@ export class Policy {
 }
 
 function readJson (file) {
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')) || {} } catch { return {} }
+  return readSaved(file, {})
 }
 
 function writeJson (file, value) {
-  try { fs.writeFileSync(file, JSON.stringify(value, null, 2)) } catch {}
+  try { writeSaved(file, value, { sync: false }) } catch {}
 }

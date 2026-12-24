@@ -18,24 +18,23 @@ import fs from 'node:fs'
 import path from 'node:path'
 import * as Y from 'yjs'
 import { seal, open } from './crypto.js'
+import { writeWhole } from './whole.js'
 
 const COMPACT_AFTER = 500
+const SPARE = /\.(new|damaged)$/ // half written, or put aside
 const MAGIC = Buffer.from('CPE1') // an encrypted file or log record starts with this
 
-// A log is one block after another: a length, then that many bytes. (A
-// torn final write is ignored.)
+// A log is one block after another: a length, then that many bytes.
 function block (bytes) {
   const len = Buffer.alloc(4)
   len.writeUInt32BE(bytes.length)
   return Buffer.concat([len, bytes])
 }
-function * blocks (buf) {
-  for (let at = 0; at + 4 <= buf.length;) {
-    const end = at + 4 + buf.readUInt32BE(at)
-    if (end > buf.length) return
-    yield buf.subarray(at + 4, end)
-    at = end
-  }
+// The one at `at`, or null if there isn't a whole one there.
+function blockAt (buf, at) {
+  if (at + 4 > buf.length) return null
+  const end = at + 4 + buf.readUInt32BE(at)
+  return end > buf.length ? null : { bytes: buf.subarray(at + 4, end), end }
 }
 
 export class FileStore {
@@ -65,14 +64,12 @@ export class FileStore {
   // and encrypted when it's next written.)
   readBeside (file) { return this._read(file) }
   writeBeside (file, bytes) {
-    fs.writeFileSync(`${file}.new`, this._seal(Buffer.from(bytes)), { mode: 0o600 })
-    fs.renameSync(`${file}.new`, file)
+    writeWhole(file, this._seal(Buffer.from(bytes)), { mode: 0o600 })
   }
 
   _write (file, bytes, mode) {
-    const tmp = `${file}.tmp`
-    fs.writeFileSync(tmp, this._seal(bytes), mode ? { mode } : undefined)
-    fs.renameSync(tmp, file)
+    // (Many small files at once, which can all be made again.)
+    writeWhole(file, this._seal(bytes), { mode, sync: false })
   }
 
   _docDir (id) {
@@ -93,12 +90,10 @@ export class FileStore {
     if (fs.existsSync(snapshot)) Y.applyUpdate(ydoc, this._read(snapshot), 'disk')
     let count = 0
     let plain = false
-    if (fs.existsSync(log)) {
-      for (const record of blocks(fs.readFileSync(log))) {
-        if (!record.subarray(0, 4).equals(MAGIC)) plain = true
-        Y.applyUpdate(ydoc, this._open(record), 'disk')
-        count++
-      }
+    for (const { bytes, sealed } of this._readLog(log, Y.decodeUpdate)) {
+      if (!sealed) plain = true
+      Y.applyUpdate(ydoc, bytes, 'disk')
+      count++
     }
     // (Compacting also encrypts what was written before there was a key.)
     if (count > COMPACT_AFTER || (this.key && (plain || this._plainFile(snapshot)))) this.compact(id, ydoc)
@@ -121,21 +116,59 @@ export class FileStore {
 
   // Everything in one of a document's logs, oldest first; and a log written
   // anew.
-  * records (id, log) {
-    const file = path.join(this._docDir(id), log)
-    if (fs.existsSync(file)) for (const record of blocks(fs.readFileSync(file))) yield this._open(record)
+  records (id, log) { return this._readLog(path.join(this._docDir(id), log)).map((r) => r.bytes) }
+
+  // A log's blocks, opened: [{ bytes, sealed }]. The power can go in the
+  // middle of the last one, and what's added after half a block is read as
+  // part of it. So half a block at the end is cut off, before anything's
+  // added; and where later ones did follow it, they're found again by how
+  // each begins, and the log is written anew without the half (the old one
+  // is kept beside it, .damaged). check: throws if a plain block isn't
+  // what it should be. (A sealed one that opens is.)
+  _readLog (file, check = () => {}) {
+    if (!fs.existsSync(file)) return []
+    const buf = fs.readFileSync(file)
+    const found = []
+    const raw = []
+    let last = 0 // where the last good one ends
+    let hurt = false
+    let failed = null
+    for (let at = 0; at < buf.length;) {
+      const b = blockAt(buf, at)
+      let bytes = null
+      if (b) try { bytes = this._open(b.bytes); if (bytes === b.bytes) check(bytes) } catch (err) { bytes = null; failed ||= err }
+      if (bytes) {
+        if (at !== last) hurt = true
+        found.push({ bytes, sealed: bytes !== b.bytes })
+        raw.push(b.bytes)
+        last = at = b.end
+        continue
+      }
+      const next = this.key ? buf.indexOf(MAGIC, at + 5) : -1
+      if (next < 0) break
+      at = Math.max(at + 1, next - 4)
+    }
+    // (Nothing in it opens: that isn't a cut, it's the wrong key.)
+    if (!found.length && failed) throw failed
+    if (hurt || (failed && last < buf.length)) {
+      fs.copyFileSync(file, `${file}.damaged`)
+      writeWhole(file, Buffer.concat(raw.map(block)))
+    } else if (last < buf.length) fs.truncateSync(file, last)
+    return found
   }
 
   writeRecords (id, log, records) {
     const file = path.join(this._docDir(id), log)
-    fs.writeFileSync(`${file}.tmp`, Buffer.concat(records.map((r) => block(this._seal(r)))))
-    fs.renameSync(`${file}.tmp`, file)
+    writeWhole(file, Buffer.concat(records.map((r) => block(this._seal(r)))), { sync: false })
   }
 
   compact (id, ydoc) {
     const dir = this._docDir(id)
-    this._write(path.join(dir, 'snapshot.bin'), Y.encodeStateAsUpdate(ydoc))
-    fs.writeFileSync(path.join(dir, 'updates.log'), Buffer.alloc(0))
+    // (The snapshot is on the disk before the edits in it leave the log.)
+    const log = path.join(dir, 'updates.log')
+    const had = fs.existsSync(log) && fs.statSync(log).size > 0
+    writeWhole(path.join(dir, 'snapshot.bin'), this._seal(Y.encodeStateAsUpdate(ydoc)), { sync: had })
+    fs.writeFileSync(log, Buffer.alloc(0))
   }
 
   // What's on disk of a document's contents, to tell whether they changed.
@@ -185,7 +218,7 @@ export class FileStore {
     const out = {}
     if (!fs.existsSync(dir)) return out
     for (const f of fs.readdirSync(dir)) {
-      if (f.endsWith('.tmp')) continue
+      if (SPARE.test(f)) continue
       const file = path.join(dir, f)
       if (f.endsWith('.log')) { out[f] = this._plainLog(file).toString('base64'); continue }
       out[f] = this._read(file).toString('base64')
@@ -193,12 +226,12 @@ export class FileStore {
     return out
   }
 
-  _plainLog (file) {
-    return Buffer.concat([...blocks(fs.readFileSync(file))].map((r) => block(this._open(r))))
-  }
+  _plainLog (file) { return Buffer.concat(this._readLog(file).map((r) => block(r.bytes))) }
 
   _sealedLog (plain) {
-    return Buffer.concat([...blocks(plain)].map((r) => block(this._seal(this._open(r)))))
+    const out = []
+    for (let b = blockAt(plain, 0); b; b = blockAt(plain, b.end)) out.push(block(this._seal(b.bytes)))
+    return Buffer.concat(out)
   }
 
   // Plain files from exportDoc, encrypted under this computer's key.
@@ -206,7 +239,7 @@ export class FileStore {
     const dir = this._docDir(id)
     fs.mkdirSync(dir, { recursive: true })
     for (const [f, b64] of Object.entries(files)) {
-      if (!/^[a-z0-9._-]+$/i.test(f) || f.endsWith('.tmp')) continue
+      if (!/^[a-z0-9._-]+$/i.test(f) || SPARE.test(f)) continue
       const bytes = Buffer.from(b64, 'base64')
       if (f.endsWith('.log')) fs.writeFileSync(path.join(dir, f), this._sealedLog(bytes))
       else this._write(path.join(dir, f), bytes)
@@ -229,7 +262,7 @@ export class FileStore {
       try { files = fs.readdirSync(dir) } catch { continue }
       for (const f of files) {
         const file = path.join(dir, f)
-        if (f.endsWith('.tmp') || !this._plainFile(file) || !fs.statSync(file).size) continue
+        if (SPARE.test(f) || !this._plainFile(file) || !fs.statSync(file).size) continue
         if (f.endsWith('.log')) fs.writeFileSync(file, this._sealedLog(this._plainLog(file)))
         else this._write(file, fs.readFileSync(file))
         n++

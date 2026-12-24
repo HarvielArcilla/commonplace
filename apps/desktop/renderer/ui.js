@@ -142,6 +142,8 @@ export function openMenu (anchor, items, { align = 'start', label } = {}) {
 // ---- dialogs ----------------------------------------------------------------
 // Each returns a promise that resolves when the dialog closes.
 
+// extraActions: [{ label, value, danger, saves }]; one that `saves` checks and
+// returns what was filled in, as confirm does.
 // confirm: null for one that only closes (its buttons are in its body).
 // required: Escape doesn't close it (for something that must be read).
 export function dialog ({ title, body, fields = [], confirm = 'Save', cancel = 'Cancel', danger = false, extraActions = [], validate, wide = false, required = false }) {
@@ -153,21 +155,21 @@ export function dialog ({ title, body, fields = [], confirm = 'Save', cancel = '
       ...fields,
       error,
       el('div', { class: 'dialog-actions' },
-        ...extraActions.map((a) => el('button', { type: 'button', class: `btn btn-quiet${a.danger ? ' btn-danger' : ''}`, onclick: () => { result = { action: a.value }; d.close() } }, a.label)),
+        ...extraActions.map((a) => el('button', { type: 'button', class: `btn btn-quiet${a.danger ? ' btn-danger' : ''}`, onclick: a.saves ? () => fill(a.value) : () => { result = { action: a.value }; d.close() } }, a.label)),
         el('span', { class: 'spacer' }),
         cancel ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => d.close() }, cancel) : null,
         confirm ? el('button', { type: 'submit', class: `btn ${danger ? 'btn-danger-solid' : 'btn-primary'}` }, confirm) : null))
     const d = el('dialog', { class: `dialog${wide ? ' dialog-wide' : ''}` }, form)
     let result = null
-    form.addEventListener('submit', (e) => {
-      e.preventDefault()
+    const fill = (action) => {
       const data = Object.fromEntries(new FormData(form))
       for (const box of form.querySelectorAll('input[type=checkbox][name]')) data[box.name] = box.checked
       const problem = validate?.(data)
       if (problem) { error.textContent = problem; return }
-      result = { action: 'confirm', data }
+      result = { action, data }
       d.close()
-    })
+    }
+    form.addEventListener('submit', (e) => { e.preventDefault(); fill('confirm') })
     form.addEventListener('input', () => { error.textContent = '' })
     if (required) d.addEventListener('cancel', (e) => e.preventDefault())
     d.addEventListener('close', () => {

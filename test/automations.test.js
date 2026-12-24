@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import * as Y from 'yjs'
 import { Drive } from '@commonplace/drive'
 import { docsApps } from '@commonplace/docs'
 import { sheetsApp } from '@commonplace/sheets'
@@ -16,6 +17,7 @@ import { change } from '@commonplace/tasks/where'
 import { projectsApp } from '@commonplace/projects'
 import { formsApp } from '@commonplace/forms'
 import { addQuestion, readQuestions, updateQuestion } from '@commonplace/forms/model'
+import { answerUpdate } from '@commonplace/forms/responses'
 import { reader, text } from '@commonplace/tables/values'
 import { formServices } from '../apps/desktop/src/forms.js'
 import { formTable } from '../apps/desktop/src/form-table.js'
@@ -189,7 +191,8 @@ test('a form’s answers fill a table: those there are, and new ones as they com
   updateQuestion(ydoc, sides, { options: ['Bread', 'Salad'] })
   const many = addQuestion(ydoc, { type: 'scale', title: 'How hungry?' })
   forms.setup(form)
-  forms.submit(form, { [name.id]: 'Ada', [dish]: 'Pie', [sides]: ['Bread', 'Salad'], [many]: 4 })
+  // (As one arrives from someone who can only answer.)
+  Y.applyUpdate(ydoc, answerUpdate(ydoc, drive.identity, { [name.id]: 'Ada', [dish]: 'Pie', [sides]: ['Bread', 'Salad'], [many]: 4 }), 'response')
 
   const { docId, made, mine } = await formTable(drive, auto, form)
   assert.ok(made && !mine)
