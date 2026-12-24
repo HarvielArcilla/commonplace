@@ -72,6 +72,7 @@
     <form method="dialog" id="join-form">
       <h2>Join with an invite</h2>
       <p>Paste the invite link someone sent you. The file fills in when someone who has it is online.</p>
+      <p class="fineprint-plain" id="join-address"></p>
       <textarea id="join-input" rows="3" placeholder="commonplace://join/cp2.…" required></textarea>
       <label class="field" id="join-password-field" hidden>This link has a password<input id="join-password" autocomplete="off" spellcheck="false"></label>
       <p class="error" id="join-error" role="alert"></p>
@@ -179,7 +180,7 @@
         <h2>Network</h2>
         <p class="fineprint-plain" id="network-summary"></p>
         <h4 class="settings-sub">Who can see your address</h4>
-        <p class="fineprint-plain">Computers that share a file connect straight to each other, so anyone who has a file with you can see this computer’s network address (its IP address), and from that roughly where you are. That includes people you’ve since removed from it. With this on, files travel only through their relays, and nobody who has one with you sees it. The relay does, and the public network that computers find each other on sees that this one is there, not whose it is or what it has. To hide it from those too, use a VPN.</p>
+        <p class="fineprint-plain">Computers that share a file connect straight to each other, so anyone who has a file with you can see this computer’s network address (its IP address), and from that roughly where you are. That includes people you’ve since removed from it. With this on, files travel only through their relays, and nobody who has one with you sees it. A relay is another computer, one that stays on: an old laptop, a Raspberry Pi or a small cloud machine, yours or a friend’s. The relay does see your address, and the public network that computers find each other on sees that this one is there, not whose it is or what it has. To hide it from those too, use a VPN.</p>
         <label class="check"><input type="checkbox" id="network-relays-only"> Only connect through relays</label>
         <p class="fineprint-plain" id="network-without-relay"></p>
         <h4 class="settings-sub">Bootstrap addresses</h4>

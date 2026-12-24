@@ -699,7 +699,7 @@ export class Drive extends EventEmitter {
     const space = this.files.get(spaceId)
     if (access === 'until' && !(until > Date.now())) throw new Error('Choose when their access ends, later than now.')
     const expiresAt = expiresIn ? Date.now() + expiresIn : null
-    const relays = [...doc.ydoc.getMap(RELAYS_MAP).keys()]
+    const relays = this._relaysFor(docId)
     const ends = access === 'until' ? { until, after } : {}
     const token = this.engine.createInvite(spaceId, role, { expiresAt, once, ask, relays, ...ends, ...(spaceId !== docId ? { file: docId } : {}), org: entry.type === 'org' })
     const link = encodeInvite(Buffer.from(space.secret, 'base64'), token, { password })
@@ -1004,7 +1004,7 @@ export class Drive extends EventEmitter {
     ydoc.getMap(META).observe(refresh)
     ydoc.getMap(AUTHORS).observe(refresh)
     ydoc.getMap(PEOPLE).observe(refresh)
-    ydoc.getMap(RELAYS_MAP).observe(() => { this._glances.delete(docId); this._applyRelays(docId) })
+    ydoc.getMap(RELAYS_MAP).observe(() => { this._glances.delete(docId); this._relaysChanged(docId) })
     // A shared folder's contents decide who gets what.
     let watching = false
     const watchItems = () => {

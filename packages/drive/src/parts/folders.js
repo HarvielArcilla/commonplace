@@ -76,7 +76,7 @@ export class Folders {
     this._leaveTopics(docId)
     this.engine.moveToSpace(docId, spaceId, { arriving })
     this._syncTopics(docId)
-    this._applyRelays(docId)
+    this._relaysChanged(docId)
     this._changed()
   }
 

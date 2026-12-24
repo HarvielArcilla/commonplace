@@ -12,7 +12,7 @@ Each change should leave this list shorter or say why it grew.
 | A file shared on its own gets a small space of its own, every time | "One space per audience" would reuse one when the people match. | Reuse when sharing with exactly the people of an existing small space. |
 | Sharing a file on its own moves it to new keys, so a relay re-uploads it | One more round of uploads per first share. | Fine at document sizes; revisit for large uploads. |
 | Server requests are trusted because they're in the server's document, not because an admin signed them | Any member of that document could write one as someone else. | Rosters: admins sign what they ask. |
-| Relays are listed per file, with a box for each | A group's relays are set file by file, and a big folder means as many boxes. | Relays per organization. |
+| Relays are listed per file, with a box for each | A folder's relays carry what's in it, but a big folder means as many boxes, and an organization's relays are set folder by folder. | Relays per organization. |
 | Every file is described again when any changes | About 0.1 s in the background at 5,000 files. | Describe only what changed, if drives get much bigger. |
 | `drive/src/index.js` is still about 850 lines | Creating, joining, listing and describing files live together. | Split listing and describing into a part when drives land. |
 

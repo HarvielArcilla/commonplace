@@ -110,6 +110,8 @@ function openJoinDialog (prefill = '') {
   $('#join-error').textContent = ''
   $('#join-password').value = ''
   $('#join-password-field').hidden = !/cp3\./.test($('#join-input').value)
+  // (The same as sharing says: share.js.)
+  cp.getNetwork().then((n) => { $('#join-address').textContent = n.relaysOnly ? 'You only connect through relays, so this works if the file has one, or if you’re on the same network. Your IP address stays hidden from its people.' : 'You’ll connect directly to the people who have it, so you’ll each be able to see the other’s IP address. Settings → Network can hide yours.' })
   d.showModal()
   $('#join-input').focus()
 }

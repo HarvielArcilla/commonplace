@@ -28,7 +28,7 @@ export class Relays {
   }
 
   // Relays for one file are part of the file, so everyone working on it
-  // uses them.
+  // uses them; a folder's carry everything in it.
   addRelay (docId, address) {
     const key = parseRelayAddress(address)
     if (!key) throw new Error('That isn\u2019t a relay address. It starts with cpr1.')
@@ -41,7 +41,8 @@ export class Relays {
   removeRelay (docId, key) {
     const doc = this.engine.getDoc(docId)
     if (!doc || !canEdit(this.engine.access(docId)?.role)) throw new Error('Only people who can edit can remove a relay.')
-    doc.ydoc.transact(() => doc.ydoc.getMap(RELAYS_MAP).delete(key), 'local')
+    // (Shared on its own, a file is in a small space, which has them too.)
+    for (const id of new Set([docId, this.shared.accessId(docId)])) { const { ydoc } = this.engine.getDoc(id); ydoc.transact(() => ydoc.getMap(RELAYS_MAP).delete(key), 'local') }
   }
 
   // Tells the relay client which relays a file (or my index) uses.
@@ -52,8 +53,35 @@ export class Relays {
     const entry = this.files.get(docId)
     const doc = this.engine.getDoc(docId)
     if (!entry || !doc) return
-    const keys = new Set([...(doc._ydoc ? doc.ydoc.getMap(RELAYS_MAP).keys() : this.glance(docId).relays), ...(entry.inviteRelays || [])])
-    this.relays.setRelays(docId, this._shouldSync(entry) ? [...keys] : [])
+    this.relays.setRelays(docId, this._shouldSync(entry) ? this._relaysFor(docId) : [])
+  }
+
+  // Its own, those of the folders it's in, and, for the small space of a
+  // file shared alone, the file's.
+  _relaysFor (docId) {
+    const inIt = this.shared.isShare(docId) ? [...this.files.values()].filter((e) => e.space === docId).map((e) => e.docId) : []
+    return [...new Set([docId, ...this._spacesOf(docId), ...inIt].flatMap((id) => this._listedRelays(id)))]
+  }
+
+  _listedRelays (docId) {
+    const doc = this.engine.getDoc(docId)
+    return [...(doc?._ydoc ? doc.ydoc.getMap(RELAYS_MAP).keys() : doc ? this.glance(docId).relays : []), ...(this.files.get(docId)?.inviteRelays || [])]
+  }
+
+  // The spaces something is in, from the nearest out. (Not my Drive's own.)
+  _spacesOf (docId) {
+    const out = []
+    let up = this.files.get(docId)?.space || this.shared.spaceOf(docId)
+    while (up && up !== this.indexId && !out.includes(up)) { out.push(up); up = this.shared.spaceOf(up) }
+    return out
+  }
+
+  // The relays listed in something changed, or where it is did.
+  _relaysChanged (docId) {
+    const [space] = this._spacesOf(docId)
+    if (space && this.shared.isShare(space)) this._applyRelays(space)
+    this._applyRelays(docId)
+    if (this.shared.isFolder(docId) || this.shared.isShare(docId)) for (const id of [...this.files.keys()]) if (this._spacesOf(id).includes(docId)) this._applyRelays(id)
   }
 
   // The relay running in this process (a RelayServer), or null to go back

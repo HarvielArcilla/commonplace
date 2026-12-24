@@ -237,6 +237,7 @@ export class SharedFolders {
     this.listFolder(folderId, docId)
     if (from && from !== folderId) this._unlist(from, docId)
     this.drive._patch(docId, { folderId: null })
+    this.drive._relaysChanged(docId)
     return {}
   }
 
@@ -246,6 +247,7 @@ export class SharedFolders {
     if (!from) return
     this.engine.moveSpace(docId, null)
     this._unlist(from, docId)
+    this.drive._relaysChanged(docId)
   }
 
   // Whoever owns the outer folder co-owns one inside it, so it can always be

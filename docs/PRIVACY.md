@@ -29,7 +29,7 @@ Nothing you open in commonplace (a web page, an email, a document) can load anyt
 
 ### Keeping it from the people you share with
 
-**Settings → Network → Only connect through relays.** Your computer then neither announces your files nor takes connections from anyone but the [relays](../README.md#relays-and-servers) those files use. Edits still arrive as they're made. Some things to know:
+**Settings → Network → Only connect through relays.** Your computer then neither announces your files nor takes connections from anyone but the [relays](../README.md#relays-and-servers) those files use. Edits still arrive as they're made. This needs a third computer, one that stays on and runs a relay: an old laptop, a Raspberry Pi or a small cloud machine, yours or someone's you trust. commonplace doesn't run any. The Share and Join dialogs say which way it is before anything is shared. Some things to know:
 
 - A file without a relay syncs only on your own network while this is on. The setting says how many of yours that is.
 - Guests (people with access only while you're online) and new invites to files without a relay need a direct connection.

@@ -30,6 +30,7 @@ export function shareDialog (docId) {
   // Who has a file in a shared folder is who's in the folder.
   if (f.inSpace) return spaceNote(f)
   const live = el('div', { class: 'share-live' })
+  const address = el('p', { class: 'fineprint-plain share-address' })
   const more = el('details', { class: 'share-more' }, el('summary', {}, 'Links, history and safety'), el('div', {}))
   const title = el('h2', {})
   const d = el('dialog', { class: 'dialog dialog-wide share' }, el('form', { method: 'dialog' },
@@ -37,13 +38,14 @@ export function shareDialog (docId) {
     f.kind === 'folder' ? el('p', { class: 'share-folder-note' }, 'Everyone in this folder has every file in it.') : null,
     el('div', { class: 'share-body' },
       manages(f) ? inviteControls(docId, f.kind, f.access.owns) : el('p', {}, `Only ${f.owner?.name || 'the owner'} and people who can share can invite people or change access.`),
-      live, more),
+      address, live, more),
     el('div', { class: 'dialog-actions' }, el('button', { class: 'btn btn-primary', value: 'done' }, 'Done'))))
   const render = () => {
     const f = currentFile(docId)
     if (!f) { d.close(); return }
     title.textContent = `Share “${f.title || 'Untitled'}”`
     live.replaceChildren(...shareLists(docId, f))
+    cp.getNetwork().then((n) => address.replaceChildren(...sayAddress(d, f, n.relaysOnly)))
     more.lastChild.replaceChildren(...shareMore(docId, f))
   }
   render()
@@ -53,6 +55,16 @@ export function shareDialog (docId) {
   window.addEventListener('commonplace:share-changed', render)
   d.addEventListener('close', () => { off(); window.removeEventListener('commonplace:share-changed', render); d.remove() })
   d.showModal()
+}
+
+// Sharing something shows its people each other's network addresses, unless
+// it goes through a relay: said here, before there's a link to send.
+function sayAddress (d, f, relaysOnly) {
+  const go = (words, run) => el('button', { type: 'button', class: 'link-button', onclick: run }, words)
+  const relay = () => { const more = d.querySelector('.share-more'); more.open = true; more.querySelector('.relay-input[aria-label="Relay address"]')?.focus() }
+  if (!relaysOnly) return ['You connect to each other directly, so you’ll each be able to see the other’s IP address, which says roughly where you are. ', go('Hide mine…', () => { d.close(); window.dispatchEvent(new CustomEvent('commonplace:settings', { detail: { page: 'network' } })) })]
+  if (f.sync.relays?.length) return ['This goes through a relay, so the people you share it with won’t see your IP address.']
+  return ['You only connect through relays, and this has none, so nobody gets it unless they’re on your own network. ', go('Add a relay…', relay)]
 }
 
 async function spaceNote (f) {
