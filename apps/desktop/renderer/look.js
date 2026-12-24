@@ -194,6 +194,8 @@ export function initKeys ({ remove }) {
     }
     if (on && (e.key === 'Backspace' || e.key === 'Delete') && (mod || e.key === 'Delete')) { e.preventDefault(); remove(on.item); return }
     if (mod) return
+    // A folder in the list opens in place with →, and closes with ←.
+    if (on?.item.spread && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && on.item.spread(e.key === 'ArrowRight')) { e.preventDefault(); return }
     if (/^Arrow/.test(e.key) && (on || e.target === document.body)) {
       const to = on ? beside(list, on, e.key) : list[0]
       if (to) { e.preventDefault(); to.focus(); to.scrollIntoView({ block: 'nearest' }) }

@@ -3229,7 +3229,7 @@ body.one-tab .tab-strip { display: none; }
 .tab-icon { flex: none; display: flex; }
 .tab-icon .icon { width: 14px; height: 14px; opacity: 0.62; }
 .tab-icon svg { width: 14px; height: 14px; }
-.tab-name { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; line-height: 1.5; padding-right: 2px; }
+.tab-name { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; line-height: 1.5; padding-right: 2px; }
 .tab.cut .tab-name { mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent); }
 .tab-close { flex: none; width: 18px; height: 18px; margin: 0 -7px 0 -3px; border: 0; border-radius: 4px; background: none; padding: 0; font: 15px/1 var(--ui); color: var(--ink-faint); opacity: 0; cursor: pointer; }
 .tab:not(.shown) .tab-close { position: absolute; right: 9px; margin: 0; background: var(--paper); }
@@ -3393,3 +3393,37 @@ body.one-tab .tab-strip { display: none; }
 .choice input { margin: 4px 0 0; }
 .choice > span > span { display: block; }
 .choice .hint { color: var(--ink-soft); font-size: 13px; }
+
+/* ---- projects, on a shelf above the folders and files ---------------------------- */
+.shelf { padding: 18px 24px 26px; }
+.shelf-head { display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 12px; }
+.shelf-head h2 { margin: 0; font: italic 400 20px/1.2 var(--display); color: var(--ink-soft); }
+.shelf-head .link-button { font-size: 13px; }
+.shelf-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(212px, 1fr)); gap: 14px; }
+.tile.project-card { position: relative; display: flex; flex-direction: column; gap: 0; margin: 0; padding: 15px 16px 14px; border: 0; border-top: 2px solid var(--accent); border-radius: 0 0 3px 3px; background: var(--paper-raised); box-shadow: 0 0 0 1px var(--rule); overflow: hidden; }
+.tile.project-card:hover { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 15%, transparent), var(--lift); }
+.tile.project-card.drop-over { background: var(--select); }
+.project-name { display: flex; align-items: center; gap: 8px; margin: 0; font: 400 22px/1.2 var(--display); min-width: 0; }
+.project-name > span:not(.status-mark) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-card:is(:hover, :focus-within) .project-name { padding-right: 24px; }
+.project-name .icon { flex: none; width: 15px; height: 15px; }
+.project-says { margin: 3px 0 0; font: italic 14px/19px var(--serif); color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-foot { display: flex; justify-content: space-between; gap: 10px; margin-top: auto; padding-top: 12px; font: 12.5px var(--ui); color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+.project-foot .late { color: var(--danger); }
+.project-meter { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.project-meter i { display: block; height: 100%; background: var(--accent); }
+.project-card.over { border-top-color: var(--ink-faint); }
+.project-card.over .project-name { color: var(--ink-soft); }
+.project-card.over .project-meter { visibility: hidden; }
+.shelf + .ledger-head { border-top: 1px solid var(--rule); }
+
+/* Folders in the list open in place, a step further in each time. */
+.view-drive .row { --step: calc(var(--in, 0) * 24px); }
+.view-drive .row-main { padding-left: var(--step); }
+.row-twist { flex: none; width: 18px; height: 22px; margin: 0 -5px 0 -8px; padding: 0; border: 0; border-radius: 4px; background: none; cursor: pointer; }
+.flat .row-twist { display: none; }
+button.row-twist::before { content: ""; display: block; width: 5px; height: 5px; margin: 0 auto; border: solid var(--ink-faint); border-width: 1.4px 1.4px 0 0; transform: translateX(-1px) rotate(45deg); transition: transform 0.12s; }
+button.row-twist:hover { background: var(--desk); }
+button.row-twist:hover::before { border-color: var(--ink); }
+.row[aria-expanded="true"] button.row-twist::before { transform: translateY(-1px) rotate(135deg); }
+.row-more { padding: 10px 24px 12px calc(24px + var(--in, 0) * 24px + 40px); border-bottom: 1px solid var(--rule); font-size: 13px; }

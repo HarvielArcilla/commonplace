@@ -1107,7 +1107,7 @@ export const NO_TAKING = 'Its owner has turned off copying, printing and exporti
 
 // Kept in memory: they decide who has what, or are read all the time.
 const HOT = new Set(['folder', 'share', 'server', 'org', 'requests', 'chat', 'notes', 'mail', 'file', undefined, null])
-const LOOKS = 2 // raised when what a glance holds changes (glance, _look)
+const LOOKS = 3 // raised when what a glance holds changes (glance, _look)
 const NO_GLANCE = { people: {}, preview: '', thumb: null, review: { comments: 0, suggestions: 0 }, conflicts: [], relays: [] }
 
 mixParts(Drive, [Access, Chat, Computers, Conflicts, Dates, Notes, Folders, Limits, Orgs, Projects, Relays, Requests, Summary, Tags, TaskLinks, Tasks, TeamDrives, VersionHistory])

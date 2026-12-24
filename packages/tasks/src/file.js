@@ -92,7 +92,7 @@ export const taskApp = {
   exports: [],
   initContent (ydoc) { ydoc.getMap(TASK).set('created', Date.now()) },
   preview: (ydoc) => String(ydoc.getMap(TASK).get('notes') || '').replace(/\s+/g, ' ').slice(0, 300),
-  thumbnail: (ydoc) => ({ done: Boolean(ydoc.getMap(TASK).get('done')) }),
+  thumbnail: (ydoc) => ({ done: Boolean(ydoc.getMap(TASK).get('done')), epic: ydoc.getMap(TASK).get('type') === 'epic' }),
   work: readTask,
   // Two versions of a task are settled whole; "both" keeps the first, with
   // the other's words in its notes.

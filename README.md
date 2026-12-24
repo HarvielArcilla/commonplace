@@ -21,7 +21,7 @@ Work on the same file at the same time, see each other's cursors, leave comments
 
 ## The apps
 
-**commonDrive** keeps your files: list or icons, folders, filters, search, and a history of every version.
+**commonDrive** keeps your files: list or icons, folders, filters, search, and a history of every version. Projects have a shelf of their own at the top, each with what it's for, how much is done and when it's due. In the list, a folder opens in place with its arrow (or → and ← on the keyboard).
 
 ![commonDrive in icon view: a document, a presentation and a spreadsheet](docs/images/drive.png)
 
