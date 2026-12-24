@@ -4,19 +4,22 @@
 // upload itself never changes. Saving makes a new picture.
 
 import {
-  readCrop, readEdits, isEdited, setAdjust, setCrop, setCurve, resetAll, curveTable, ADJUSTMENTS, CHANNELS, CROP, ADJUST, CURVE, LAYERS, SPOTS
+  readCrop, readEdits, isEdited, setAdjust, setCrop, setCurve, resetAll, curveTable, outputSize, insideBox, setEffects, ADJUSTMENTS, CHANNELS, CROP, ADJUST, CURVE, EFFECTS, LAYERS, STROKES, SPOTS
 } from '@commonplace/photos/model'
-import { createPhotoRenderer, paintMask, paintSpots } from '@commonplace/photos/render'
-import { GRADE, autoLight } from '@commonplace/photos/grade'
+import { createPhotoRenderer } from '@commonplace/photos/render'
+import { paintSpots } from '@commonplace/photos/heal'
+import { GRADE, autoLight, grayFrom } from '@commonplace/photos/grade'
+import { SCOPES, drawScope } from '@commonplace/photos/scopes'
 import * as Y from 'yjs'
-import { el, toast, cleanError } from './ui.js'
+import { el, toast, cleanError, dialog } from './ui.js'
 import { cp, openFile } from './state.js'
 import { countTones, drawTones, looksTab, gradeTools } from './photo-grade.js'
-import { modeOf, layersTab, spotsTab, drawPlaces, wirePlaces } from './photo-places.js'
+import { modeOf, spotsTab, drawPlaces, wirePlaces, pickColor, toHex } from './photo-places.js'
+import { layersTab } from './photo-layers.js'
 import { useOnOthers } from './photo-many.js'
 
 const PREVIEW_MAX = 2048
-const MASK_MAX = 1024
+const CLOSEST = 8 // times its own size
 
 // parent: where it goes; src: the picture's address; o: the open file.
 // local: for a picture on this computer, whether it can be saved over
@@ -24,7 +27,7 @@ const MASK_MAX = 1024
 // near: the files beside it ([{ source, name }]); srcOf(source): the
 // address of one.
 export function mountPhoto ({ parent, src, o, name, writable = () => false, local = null, near = async () => [], srcOf = async () => null, onError = () => {} }) {
-  const v = { o, ydoc: o.ydoc, name, local, near, srcOf, mode: null, layer: null, brush: { size: 0.06, soft: 0.6, tool: 'paint' }, spot: null, spotSize: 0.015, masks: new Map(), gone: false }
+  const v = { o, ydoc: o.ydoc, name, local, near, srcOf, mode: null, layer: null, brush: { size: 0.06, soft: 0.6, tool: null, keep: false }, spot: null, spotSize: 0.015, zoom: 0, pan: [0, 0], gone: false }
   v.canvas = el('canvas', { class: 'photo-canvas', 'aria-label': name })
   v.overlay = el('div', { class: 'photo-overlay' })
   v.frame = el('div', { class: 'photo-frame' }, v.canvas, v.overlay)
@@ -34,17 +37,23 @@ export function mountPhoto ({ parent, src, o, name, writable = () => false, loca
 
   let frame = 0
   const redraw = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; draw(v) }) }
-  const roots = [v.ydoc.getMap(CROP), v.ydoc.getMap(ADJUST), v.ydoc.getMap(CURVE), v.ydoc.getMap(GRADE), v.ydoc.getArray(LAYERS), v.ydoc.getArray(SPOTS)]
-  const onChange = () => { v.masksDirty = true; redraw(); if (v.panel && !v.panel.hidden) syncPanel(v) }
+  const roots = [...[CROP, ADJUST, CURVE, GRADE, EFFECTS, LAYERS].map((n) => v.ydoc.getMap(n)), v.ydoc.getArray(STROKES), v.ydoc.getArray(SPOTS)]
+  const onChange = () => { redraw(); if (v.panel && !v.panel.hidden) syncPanel(v) }
   roots.forEach((r) => r.observeDeep(onChange))
   // Undo and redo your own edits (Cmd/Ctrl-Z, with Shift to redo).
   v.undo = new Y.UndoManager(roots, { trackedOrigins: new Set([null]), captureTimeout: 400 })
   const onKey = (e) => {
+    if (e.key === ' ' && !e.target.closest?.('input, textarea, select, button')) { v.space = e.type === 'keydown'; v.frame.classList.toggle('photo-moving', v.space); if (v.zoom) e.preventDefault(); return }
+    if (e.type === 'keyup') return
+    if (e.key === 'Escape' && v.picking) { v.picking = null; syncPanel(v, true); return }
+    if ((e.metaKey || e.ctrlKey) && '01'.includes(e.key) && v.image && v.root.isConnected) { e.preventDefault(); zoomTo(v, e.key === '0' ? 0 : 1); return }
     if (v.panel.hidden || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z' || e.target.closest?.('input[type=text], textarea')) return
     e.preventDefault()
     e.shiftKey ? v.undo.redo() : v.undo.undo()
   }
   document.addEventListener('keydown', onKey)
+  document.addEventListener('keyup', onKey)
+  wireZoom(v)
   const resize = new ResizeObserver(redraw)
   resize.observe(v.frame)
 
@@ -56,17 +65,17 @@ export function mountPhoto ({ parent, src, o, name, writable = () => false, loca
     const k = Math.min(1, PREVIEW_MAX / Math.max(full.width, full.height))
     v.image = k < 1 ? await createImageBitmap(blob, { resizeWidth: Math.round(full.width * k), resizeHeight: Math.round(full.height * k), resizeQuality: 'high' }) : full
     v.blob = blob
-    v.gl = createPhotoRenderer(v.canvas)
+    v.gl = createPhotoRenderer(v.canvas, { onReady: redraw })
     v.gl.setImage(v.image)
-    v.masksDirty = true
     draw(v)
   })().catch((err) => { if (!v.gone) onError(err) })
 
   v.writable = writable
   v.slider = slider
+  v.redraw = redraw
   v.syncPanel = (rebuild) => syncPanel(v, rebuild)
   v.healedPicture = () => (showSpots(v, readEdits(v.ydoc).spots), v.healed?.canvas || paintSpots(document.createElement('canvas'), v.image, []))
-  wirePlaces(v, (strokes) => { if (strokes) v.masksDirty = true; draw(v) })
+  wirePlaces(v.overlay, () => v, redraw)
   return {
     // As it's seen: with its edits, or the file itself.
     async picture () { if (!v.blob) throw new Error('The photo is still opening.'); return isEdited(v.ydoc) ? makePicture(v, typeFor(name)) : v.blob },
@@ -79,6 +88,7 @@ export function mountPhoto ({ parent, src, o, name, writable = () => false, loca
       resize.disconnect()
       roots.forEach((r) => r.unobserveDeep(onChange))
       document.removeEventListener('keydown', onKey)
+      document.removeEventListener('keyup', onKey)
       v.undo.destroy()
       v.gl?.destroy()
     }
@@ -105,27 +115,72 @@ function draw (v) {
   const e = edits(v)
   v.mode = v.panel.hidden || v.before ? null : modeOf(v)
   showSpots(v, e.spots)
-  if (v.masksDirty) {
-    const k = Math.min(1, MASK_MAX / Math.max(v.image.width, v.image.height))
-    const w = Math.max(1, Math.round(v.image.width * k))
-    const h = Math.max(1, Math.round(v.image.height * k))
-    v.gl.setMasks(e.layers.filter((l) => l.visible).map((l) => {
-      let c = v.masks.get(l.id)
-      if (!c) v.masks.set(l.id, (c = document.createElement('canvas')))
-      return paintMask(c, { area: l.area, strokes: l.strokes.concat(v.painting?.layer === l.id ? [v.painting] : []) }, w, h)
-    }))
-    v.masksDirty = false
-  }
   // While cropping, the whole picture shows, with the crop over it.
-  const shown = v.mode === 'crop' ? { ...e, crop: { box: { x: 0, y: 0, w: 1, h: 1 }, rotate: 0, flip: false, straighten: e.crop.straighten } } : e
+  const shown = v.mode === 'crop' ? { ...e, crop: { ...e.crop, box: { x: 0, y: 0, w: 1, h: 1 }, rotate: 0, flip: false } } : e
   const box = v.frame.getBoundingClientRect()
-  const out = v.gl.draw(shown, { scale: 1 })
-  // Fit in the frame, keeping the shape.
-  const fit = Math.min((box.width - 32) / out.width, (box.height - 32) / out.height, 1 / (window.devicePixelRatio || 1) * 2)
-  v.canvas.style.width = `${Math.max(1, out.width * fit)}px`
-  v.canvas.style.height = `${Math.max(1, out.height * fit)}px`
+  const dpr = window.devicePixelRatio || 1
+  const out = outputSize(v.image.width, v.image.height, shown.crop)
+  // Zoomed: so many screen pixels to one of the picture's own. If not, it
+  // fits the frame, keeping its shape.
+  const own = outputSize(v.full.width, v.full.height, shown.crop).width / dpr
+  v.fitted = Math.min((box.width - 32) / out.width, (box.height - 32) / out.height, 2 / dpr) * out.width / own
+  const width = Math.max(1, own * (v.zoom || v.fitted))
+  const height = (width * out.height) / out.width
+  // (No more pixels than show.)
+  v.gl.draw(shown, { scale: Math.min(1, (width * dpr) / out.width), painting: v.painting, reveal: v.tab === 'layers' && !v.panel.hidden && v.reveal ? v.layer : null })
+  const [mx, my] = [Math.max(0, (width - box.width) / 2 + 60), Math.max(0, (height - box.height) / 2 + 60)]
+  v.pan = v.zoom ? [Math.max(-mx, Math.min(mx, v.pan[0])), Math.max(-my, Math.min(my, v.pan[1]))] : [0, 0]
+  Object.assign(v.canvas.style, { width: `${width}px`, height: `${height}px`, transform: v.zoom ? `translate(${v.pan[0]}px, ${v.pan[1]}px)` : '', imageRendering: v.zoom >= 3 ? 'pixelated' : '' })
+  v.zoomed.textContent = `${Math.round((v.zoom || v.fitted) * 100)}%`
   drawOverlay(v, e)
-  if (v.tones && !v.panel.hidden && !v.before) { clearTimeout(v.counting); v.counting = setTimeout(() => { if (!v.gone) drawTones(v.tones, countTones(v.canvas)) }, 80) }
+  if (v.tones && !v.panel.hidden && !v.before) { clearTimeout(v.counting); v.counting = setTimeout(() => { if (!v.gone) showScope(v, v.canvas) }, 80) }
+}
+
+// ---- zooming ----------------------------------------------------------------------------
+
+// k: 0 to fit, else how many screen pixels to one of the picture's. (x, y):
+// a place on screen that stays where it is.
+function zoomTo (v, k, x = null, y = null) {
+  if (!v.fitted) return
+  const was = v.zoom || v.fitted
+  const next = k && Math.min(CLOSEST, Math.max(Math.min(v.fitted, 1) * 0.5, k))
+  const r = v.frame.getBoundingClientRect()
+  const [px, py] = [(x ?? r.left + r.width / 2) - r.left - r.width / 2, (y ?? r.top + r.height / 2) - r.top - r.height / 2]
+  if (next) v.pan = [px - ((px - v.pan[0]) * next) / was, py - ((py - v.pan[1]) * next) / was]
+  v.zoom = next
+  // (The small copy is fine until it's looked at closely.)
+  if (v.zoom * v.full.width > v.image.width * 1.1 && v.image.width < v.full.width && !v.sharper) {
+    v.sharper = createImageBitmap(v.blob).then((full) => {
+      if (v.gone || Math.max(full.width, full.height) > v.gl.maxSize) return
+      v.image = full
+      v.healed = null
+      v.gl.setImage(full)
+      draw(v)
+    }).catch(() => {})
+  }
+  v.redraw()
+}
+
+function wireZoom (v) {
+  const step = (by) => zoomTo(v, (v.zoom || v.fitted) * by)
+  v.zoomed = el('button', { type: 'button', class: 'board-zoom-label', title: 'Show all of it (Ctrl or ⌘ 0)', onclick: () => zoomTo(v, v.zoom ? 0 : 1) }, '')
+  v.root.append(el('div', { class: 'board-zoom photo-zoom' },
+    el('button', { type: 'button', class: 'tool', title: 'Zoom out', 'aria-label': 'Zoom out', onclick: () => step(1 / 1.5) }, '−'), v.zoomed,
+    el('button', { type: 'button', class: 'tool', title: 'Zoom in', 'aria-label': 'Zoom in', onclick: () => step(1.5) }, '+')))
+  v.frame.addEventListener('wheel', (e) => {
+    if (!v.image) return
+    if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomTo(v, (v.zoom || v.fitted) * Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY) } else if (v.zoom) { e.preventDefault(); v.pan = [v.pan[0] - e.deltaX, v.pan[1] - e.deltaY]; v.redraw() }
+  }, { passive: false })
+  // Dragged about: with the space bar, the middle button, or when nothing else would come of it.
+  v.frame.addEventListener('pointerdown', (e) => {
+    if (!v.zoom || !(v.space || e.button === 1 || (e.button === 0 && !v.mode))) return
+    e.preventDefault()
+    const from = [e.clientX - v.pan[0], e.clientY - v.pan[1]]
+    v.frame.setPointerCapture(e.pointerId)
+    const move = (m) => { v.pan = [m.clientX - from[0], m.clientY - from[1]]; v.redraw() }
+    v.frame.addEventListener('pointermove', move)
+    v.frame.addEventListener('lostpointercapture', () => v.frame.removeEventListener('pointermove', move), { once: true })
+  })
 }
 
 // ---- the panel ------------------------------------------------------------------------------
@@ -134,13 +189,13 @@ function openPanel (v) {
   v.panel.hidden = false
   v.tones = el('canvas', { class: 'photo-tones', width: '560', height: '110', role: 'img', 'aria-label': 'How dark to light the photo is, from left to right' })
   const before = el('button', { type: 'button', class: 'btn btn-quiet photo-before', title: 'Hold to see the photo as it was taken' }, 'Before')
-  const show = (on) => { if (Boolean(v.before) !== on) { v.before = on; v.masksDirty = true; draw(v) } }
+  const show = (on) => { if (Boolean(v.before) !== on) { v.before = on; draw(v) } }
   before.addEventListener('pointerdown', (e) => { before.setPointerCapture(e.pointerId); show(true) })
   for (const done of ['pointerup', 'pointercancel', 'blur', 'keyup']) before.addEventListener(done, () => show(false))
   before.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); show(true) } })
   v.panel.replaceChildren(
-    el('div', { class: 'photo-top' }, v.tones, before),
-    el('div', { class: 'photo-tabs', role: 'tablist' }, ...[['looks', 'Looks'], ['light', 'Light'], ['color', 'Color'], ['curve', 'Curve'], ['crop', 'Crop'], ['spots', 'Spots'], ['layers', 'Layers']].map(([id, label]) =>
+    el('div', { class: 'photo-top' }, v.tones, scopeChooser(v), before),
+    el('div', { class: 'photo-tabs', role: 'tablist' }, ...[['looks', 'Looks'], ['light', 'Light'], ['color', 'Color'], ['curve', 'Curve'], ['effects', 'Effects'], ['crop', 'Crop'], ['spots', 'Spots'], ['layers', 'Layers']].map(([id, label]) =>
       el('button', { type: 'button', role: 'tab', 'data-tab': id, 'aria-selected': 'false', onclick: () => setTab(v, id) }, label))),
     el('div', { class: 'photo-tab-body' }),
     el('div', { class: 'photo-actions' },
@@ -165,15 +220,33 @@ function closePanel (v) {
 
 function setTab (v, tab) {
   v.tab = tab
+  v.picking = null
   for (const b of v.panel.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab))
   syncPanel(v, true)
 }
 
-export function slider (label, value, min, max, step, onInput, disabled, fmt = (x) => x) {
+// How the light falls, or another of the scopes, from what's drawn.
+export function showScope (v, source) {
+  // (As many points as it has room for, so a circle is one.)
+  const [w, h] = [Math.round(v.tones.clientWidth * 2), Math.round(v.tones.clientHeight * 2)]
+  if (w && h && (v.tones.width !== w || v.tones.height !== h)) { v.tones.width = w; v.tones.height = h }
+  if (!v.scope || v.scope === 'tones') { drawTones(v.tones, countTones(source)); return }
+  const k = Math.min(1, 240 / Math.max(source.width, source.height))
+  const c = v.scoped ||= document.createElement('canvas')
+  c.width = Math.max(1, Math.round(source.width * k))
+  c.height = Math.max(1, Math.round(source.height * k))
+  const g = c.getContext('2d', { willReadFrequently: true })
+  g.drawImage(source, 0, 0, c.width, c.height)
+  drawScope(v.tones, v.scope, { data: g.getImageData(0, 0, c.width, c.height).data, width: c.width, height: c.height })
+}
+export const scopeChooser = (v) => el('select', { class: 'photo-scope', 'aria-label': 'What this shows', onchange: (e) => { v.scope = e.target.value; e.target.parentNode.classList.toggle('tall', v.scope === 'vector'); (v.redraw || v.player.redraw)() } }, ...SCOPES.map(([id, label]) => el('option', { value: id, selected: id === (v.scope || 'tones') ? '' : null }, label)))
+
+// home: what a double-click puts it back to.
+export function slider (label, value, min, max, step, onInput, disabled, fmt = (x) => x, home = 0) {
   const out = el('output', {}, fmt(value))
   const input = el('input', { type: 'range', min: String(min), max: String(max), step: String(step), value: String(value), disabled: disabled ? '' : null })
   input.addEventListener('input', () => { out.textContent = fmt(Number(input.value)); onInput(Number(input.value)) })
-  input.addEventListener('dblclick', () => { input.value = '0'; out.textContent = fmt(0); onInput(0) })
+  input.addEventListener('dblclick', () => { input.value = String(home); out.textContent = fmt(home); onInput(home) })
   return el('label', { class: 'photo-slider', title: 'Double-click to put it back' }, el('span', {}, label), input, out)
 }
 
@@ -194,13 +267,16 @@ export function syncPanel (v, rebuild = false) {
   } else if (v.tab === 'light') {
     body.replaceChildren(el('div', { class: 'photo-buttons' }, el('button', { type: 'button', class: 'btn btn-quiet', disabled: ro || null, title: 'Set the light from the photo itself', onclick: () => { const to = autoLight(countTones(v.image).l); v.ydoc.transact(() => { for (const [k, x] of Object.entries(to)) setAdjust(v.ydoc, k, x) }); syncPanel(v, true) } }, 'Set by itself')), ...adjusters('light'))
   } else if (v.tab === 'color') {
-    body.replaceChildren(...adjusters('color'), ...gradeTools(v, ro))
+    const gray = ro ? null : el('div', { class: 'photo-buttons' }, el('button', { type: 'button', class: 'btn btn-quiet', 'aria-pressed': String(Boolean(v.picking)), onclick: () => pickColor(v, 'Click something that should be gray or white.', (rgb) => { const to = grayFrom(rgb); v.ydoc.transact(() => { for (const [k, x] of Object.entries(to)) setAdjust(v.ydoc, k, x) }) }) }, 'Pick a gray'), v.picking ? el('p', { class: 'fineprint-plain' }, v.picking.say) : null)
+    body.replaceChildren(...[gray, ...adjusters('color'), ...gradeTools(v, ro)].filter(Boolean))
   } else if (v.tab === 'curve') {
     const at = v.channel ||= 'rgb'
     body.replaceChildren(
       el('div', { class: 'seg photo-channels', role: 'group', 'aria-label': 'Curve of' }, ...CHANNELS.map((c) => el('button', { type: 'button', 'aria-pressed': String(c === at), onclick: () => { v.channel = c; syncPanel(v, true) } }, { rgb: 'All', r: 'Red', g: 'Green', b: 'Blue' }[c]))),
       curveEditor(v, e.curves[at], ro, at),
       el('p', { class: 'fineprint-plain' }, 'Drag the line to brighten or darken tones. Click to add a point; drag a point off the side to take it away.'))
+  } else if (v.tab === 'effects') {
+    body.replaceChildren(...effectsTab(v, e, ro))
   } else if (v.tab === 'crop') {
     const turn = (by) => setCrop(v.ydoc, { rotate: e.crop.rotate + by })
     const ratio = (r) => {
@@ -218,6 +294,8 @@ export function syncPanel (v, rebuild = false) {
         el('button', { type: 'button', class: 'btn btn-quiet', disabled: ro || null, onclick: () => turn(90) }, '⟳ Turn right'),
         el('button', { type: 'button', class: 'btn btn-quiet', 'aria-pressed': String(e.crop.flip), disabled: ro || null, onclick: () => setCrop(v.ydoc, { flip: !e.crop.flip }) }, '⇋ Flip')),
       slider('Straighten', e.crop.straighten, -45, 45, 0.1, (x) => setCrop(v.ydoc, { straighten: x }), ro, (x) => `${Number(x).toFixed(1)}°`),
+      ...[['leanY', 'Lean back'], ['leanX', 'Lean sideways'], ['bow', 'Bulge']].map(([k, label]) => slider(label, e.crop[k], -100, 100, 1, (x) => setCrop(v.ydoc, { [k]: x }), ro, (x) => Math.round(x))),
+      el('div', { class: 'photo-buttons' }, el('button', { type: 'button', class: 'btn btn-quiet', disabled: ro || null, title: 'After straightening or leaning it, crop to where there’s picture', onclick: () => setCrop(v.ydoc, { box: insideBox(e.crop, v.image.width, v.image.height) }) }, 'Cut off empty corners')),
       el('div', { class: 'photo-buttons' }, ...[['Whole picture', 0], ['Square', 1], ['4:3', 4 / 3], ['3:2', 3 / 2], ['16:9', 16 / 9], ['4:5', 4 / 5]].map(([label, r]) =>
         el('button', { type: 'button', class: 'btn btn-quiet', disabled: ro || null, onclick: () => ratio(r) }, label))),
       el('p', { class: 'fineprint-plain' }, 'Drag the box’s corners and edges to crop, or inside it to move it.'))
@@ -228,6 +306,22 @@ export function syncPanel (v, rebuild = false) {
     body.replaceChildren(...layersTab(v, e, ro, fmt))
   }
   if (rebuild) draw(v) // (what the pointer does may have changed)
+}
+
+function effectsTab (v, e, ro) {
+  const fx = e.effects
+  const set = (k) => (x) => setEffects(v.ydoc, { [k]: x })
+  const line = (label, k, lo = 0, home = 0) => slider(label, fx[k], lo, 100, 1, set(k), ro, (x) => Math.round(x), home)
+  return [
+    line('Less noise', 'denoise'), line('Less haze', 'dehaze', -100),
+    line('Glow', 'glow'), fx.glow ? line('Its reach', 'glowSize', 1, 30) : null,
+    el('p', { class: 'margin-heading photo-part' }, 'See through a color'),
+    el('p', { class: 'fineprint-plain' }, v.picking?.say || (v.moving ? 'For a green screen: what’s under this clip shows instead.' : 'A plain background, taken out. Save as a .png to keep it clear.')),
+    el('div', { class: 'photo-buttons' },
+      el('button', { type: 'button', class: 'btn btn-quiet', disabled: ro || null, 'aria-pressed': String(Boolean(v.picking)), onclick: () => pickColor(v, 'Click the color to see through.', (rgb) => setEffects(v.ydoc, { keyColor: toHex(rgb) })) }, 'Pick the color'),
+      fx.keyColor ? el('button', { type: 'button', class: 'btn btn-quiet', disabled: ro || null, onclick: () => setEffects(v.ydoc, { keyColor: null }) }, 'Show it again') : null),
+    ...(fx.keyColor ? [line('How near', 'keyReach', 0, 30), line('Softly', 'keySoft', 0, 20), line('Clean the edges', 'keySpill', 0, 50)] : [])
+  ].filter(Boolean)
 }
 
 // The tone curve, as a small graph to drag.
@@ -333,24 +427,34 @@ const typeFor = (name) => (/\.png$/i.test(name || '') ? 'image/png' : /\.webp$/i
 
 // A photo with edits (readEdits), as a picture file: at its own size, or as
 // large as this computer's graphics allow.
-export async function rendered (file, e, type) {
+// longest: of its sides, in pixels, at most.
+export async function rendered (file, e, type, { quality = 0.92, longest = Infinity } = {}) {
   const canvas = document.createElement('canvas')
-  const r = createPhotoRenderer(canvas)
+  const r = createPhotoRenderer(canvas, { maskMax: 4096 })
   try {
     let image = await createImageBitmap(file)
     const most = Math.min(r.maxSize, 8192)
     const k = most / Math.max(image.width, image.height)
     if (k < 1) image = await createImageBitmap(file, { resizeWidth: Math.round(image.width * k), resizeHeight: Math.round(image.height * k), resizeQuality: 'high' })
     r.setImage(e.spots.length ? paintSpots(document.createElement('canvas'), image, e.spots) : image)
-    const mk = Math.min(1, 4096 / Math.max(image.width, image.height))
-    r.setMasks(e.layers.filter((l) => l.visible).map((l) => paintMask(document.createElement('canvas'), l, Math.round(image.width * mk), Math.round(image.height * mk))))
-    r.draw(e)
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, 0.92))
+    await r.ready(e)
+    const out = outputSize(image.width, image.height, e.crop)
+    r.draw(e, { scale: Math.min(1, longest / Math.max(out.width, out.height)) })
+    let made = canvas
+    // (A .jpg has no see-through: white there, not black.)
+    if (type === 'image/jpeg') {
+      made = Object.assign(document.createElement('canvas'), { width: canvas.width, height: canvas.height })
+      const c = made.getContext('2d')
+      c.fillStyle = '#fff'
+      c.fillRect(0, 0, made.width, made.height)
+      c.drawImage(canvas, 0, 0)
+    }
+    const blob = await new Promise((resolve) => made.toBlob(resolve, type, quality))
     if (!blob) throw new Error('That picture couldn’t be made.')
     return blob
   } finally { r.destroy() }
 }
-const makePicture = (v, type) => rendered(v.blob, edits(v), type)
+const makePicture = (v, type, options) => rendered(v.blob, edits(v), type, options)
 
 const editedName = (name, type) => `${(name || 'Photo').replace(/\.[a-z0-9]+$/i, '')} (edited).${type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' : 'jpg'}`
 
@@ -361,12 +465,35 @@ async function pictureFrom (src, name, ydoc) {
   return { name: editedName(name, type), bytes: new Uint8Array(await blob.arrayBuffer()) }
 }
 
+// What kind of picture, how good and how big, for a copy to send somewhere.
+const KINDS = [['image/jpeg', 'JPEG', 'For photos, everywhere'], ['image/png', 'PNG', 'Exact, and keeps what’s see-through'], ['image/webp', 'WebP', 'Smaller, for the web']]
+async function askHow (v) {
+  const now = typeFor(v.name)
+  const quality = el('input', { type: 'range', name: 'quality', min: '40', max: '100', value: '92' })
+  const said = el('output', {}, '92')
+  quality.addEventListener('input', () => { said.textContent = quality.value })
+  const row = el('label', { class: 'photo-slider' }, el('span', {}, 'Quality'), quality, said)
+  const kind = el('select', { name: 'type', onchange: () => { row.hidden = kind.value === 'image/png' } }, ...KINDS.map(([type, label, hint]) => el('option', { value: type, selected: type === now ? '' : null }, `${label}: ${hint}`)))
+  row.hidden = now === 'image/png'
+  const res = await dialog({
+    title: 'Save a copy',
+    fields: [
+      el('label', { class: 'field' }, 'Kind', kind),
+      el('label', { class: 'field' }, 'Longest side', el('select', { name: 'longest' }, ...[['', 'As large as it is'], ['4096', '4096 pixels'], ['2048', '2048 pixels'], ['1080', '1080 pixels'], ['640', '640 pixels']].map(([value, label]) => el('option', { value }, label)))),
+      row
+    ]
+  })
+  return res && { type: res.data.type, quality: Number(res.data.quality) / 100, longest: Number(res.data.longest) || Infinity }
+}
+
 async function savePicture (v, where) {
   if (!v.blob) return
   try {
+    const how = where === 'disk' ? await askHow(v) : { type: edits(v).effects.keyColor && where !== 'file' ? 'image/png' : typeFor(v.name) }
+    if (!how) return
     toast('Making the picture…')
-    const type = typeFor(v.name)
-    const blob = await makePicture(v, type)
+    const { type } = how
+    const blob = await makePicture(v, type, how)
     const bytes = new Uint8Array(await blob.arrayBuffer())
     const res = await cp.savePhoto(v.o.docId, editedName(v.name, type), bytes, where)
     if (!res) return

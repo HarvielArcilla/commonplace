@@ -5,8 +5,8 @@
 
 import * as Y from 'yjs'
 import {
-  isEdited, splitAt, addClip, setClip, removeClip, copyLook, lookOf, lookParts, addTitle, setTitle, removeTitle, addSound, setSound, removeSound,
-  setFrame, resetAll, trimClip, CLIPS, TITLES, SOUND, FRAME, CAPTIONS, SHAPES, SPEEDS, SECOND
+  isEdited, splitAt, freezeAt, addClip, setClip, removeClip, copyLook, lookOf, lookParts, addTitle, removeTitle, addSound, removeSound,
+  addOver, removeOver, nowOf, resetAll, CLIPS, OVER, TITLES, SOUND, FRAME, CAPTIONS, KEYS, SECOND
 } from '@commonplace/video/model'
 import { el, svg, toast, cleanError, openMenu } from './ui.js'
 import { icons } from './icons.js'
@@ -15,13 +15,12 @@ import { createPlayer, titleBox, placeOf } from './video-play.js'
 import { createLoudness } from './video-loud.js'
 import { captionsTab } from './video-captions.js'
 import { createTimeline, clock } from './video-timeline.js'
-import { slider, syncPanel, drawOverlay } from './photo-view.js'
-import { countTones, drawTones } from './photo-grade.js'
+import { clipTab, titleTab, soundTab, videoTab, setterOf, setMoving } from './video-panels.js'
+import { slider, syncPanel, drawOverlay, showScope, scopeChooser } from './photo-view.js'
+import { modeOf, wirePlaces } from './photo-places.js'
 
 let mediaModule = null
 const media = () => (mediaModule ||= import('./video-media.js'))
-
-const secs = (x) => `${Number(x).toFixed(1)} s`
 
 // parent, src, name, writable: as for a photo. o: the open file. near(): the
 // videos, pictures and sounds beside it, [{ source, name, kind }];
@@ -89,7 +88,7 @@ export function mountVideo ({ parent, src, o, name, near, srcOf, writable = () =
     queueMicrotask(() => { queued = false; show().catch((err) => toast(cleanError(err))) })
   }
   ydoc.on('update', changed)
-  v.undo = new Y.UndoManager([CLIPS, TITLES, SOUND, FRAME, CAPTIONS].map((n) => ydoc.getMap(n)), { trackedOrigins: new Set([null]), captureTimeout: 400 })
+  v.undo = new Y.UndoManager([CLIPS, OVER, KEYS, TITLES, SOUND, FRAME, CAPTIONS].map((n) => ydoc.getMap(n)), { trackedOrigins: new Set([null]), captureTimeout: 400 })
   scope(v)
   const onKey = (e) => keys(v, e)
   document.addEventListener('keydown', onKey)
@@ -121,7 +120,7 @@ export function mountVideo ({ parent, src, o, name, near, srcOf, writable = () =
 
 // Undo covers the color of every clip there is.
 function scope (v) {
-  const ids = new Set([...v.ydoc.getMap(CLIPS).keys()].map((k) => k.slice(0, k.indexOf('.'))))
+  const ids = new Set([...v.ydoc.getMap(CLIPS).keys(), ...v.ydoc.getMap(OVER).keys()].map((k) => k.slice(0, k.indexOf('.'))))
   v.scoped ||= new Set()
   for (const id of ['first', ...ids]) if (!v.scoped.has(id)) { v.scoped.add(id); v.undo.addToScope(lookParts(v.ydoc, id)) }
 }
@@ -141,6 +140,8 @@ function build (v) {
   v.overlay = el('div', { class: 'photo-overlay' })
   v.frame = el('div', { class: 'photo-frame' }, v.canvas, v.overlay)
   v.panel = el('aside', { class: 'photo-panel', hidden: true, 'aria-label': 'Edit the video' })
+  // (The photo editor's tools on the picture, for whichever clip is picked.)
+  wirePlaces(v.overlay, () => v.tab !== 'clip' && v.clipView, () => v.player.redraw())
   v.playButton = el('button', { type: 'button', class: 'btn btn-quiet btn-icon', onclick: () => (v.player.playing ? v.player.pause() : v.player.play()) })
   v.time = el('span', { class: 'video-time' })
   v.scrub = el('input', { type: 'range', min: '0', step: '1', class: 'video-scrub', 'aria-label': 'Where it is', oninput: () => { v.player.seek(Number(v.scrub.value)) } })
@@ -219,15 +220,17 @@ function drawAll (v) {
 function atFrame (v) {
   const { time, all, playing } = v.player
   const dpr = window.devicePixelRatio || 1
-  v.canvas.style.width = `${v.canvas.width / dpr}px`
-  v.canvas.style.height = `${v.canvas.height / dpr}px`
+  v.canvas.style.width = `${v.player.shown.width / dpr}px`
+  v.canvas.style.height = `${v.player.shown.height / dpr}px`
   const text = `${clock(time, v.editing)} / ${clock(all.length, v.editing)}`
   if (v.time.textContent !== text) v.time.textContent = text
   if (document.activeElement !== v.scrub || playing) v.scrub.value = String(time)
   if (!v.editing) return
   v.timeline.moveHead()
   overlay(v)
-  if (v.tones && !playing) { clearTimeout(v.counting); v.counting = setTimeout(() => { if (!v.gone && v.tones?.isConnected && v.canvas.width) drawTones(v.tones, countTones(v.canvas)) }, 120) }
+  // (What's changing over time shows where it's got to.)
+  if (!playing && v.told !== time && pickedThing(v)?.keys) { v.told = time; drawPanel(v) }
+  if (v.tones && !playing) { clearTimeout(v.counting); v.counting = setTimeout(() => { if (!v.gone && v.tones?.isConnected && v.canvas.width) showScope(v, v.canvas) }, 120) }
 }
 
 // ---- the tools over the timeline ------------------------------------------------------------------
@@ -237,9 +240,11 @@ function drawTools (v) {
   const tool = (label, title, onclick) => el('button', { type: 'button', class: 'btn btn-quiet', title, disabled: ro, onclick }, label)
   v.tools.replaceChildren(v.playButton, v.time,
     tool('Split', 'Cut in two at the line (S)', () => cut(v)),
+    tool('Freeze', 'The picture at the line stands still for two seconds', () => { const id = freezeAt(v.ydoc, v.duration, v.player.time); pick(v, id) }),
     tool('Delete', 'Take out what’s picked (Delete)', () => remove(v)),
     el('span', { class: 'video-gap' }),
     tool('Add a clip…', 'A video or a picture from this folder, after the picked clip', (e) => adding(v, e.currentTarget, ['video', 'picture'])),
+    tool('Add on top…', 'Something over the clips: a video or a picture, or color for all of it', (e) => adding(v, e.currentTarget, ['video', 'picture'], true)),
     tool('Add a title', 'Text over the picture, from the line on', () => {
       const { time, all } = v.player
       const start = Math.min(time, Math.max(0, all.length - SECOND))
@@ -264,14 +269,18 @@ function remove (v) {
   if (!it || it.type === 'captions') return
   if (it.type === 'title') removeTitle(v.ydoc, it.id)
   else if (it.type === 'sound') removeSound(v.ydoc, it.id)
+  else if (it.type === 'over') removeOver(v.ydoc, it.id)
   else if (!removeClip(v.ydoc, v.duration, it.id)) toast('It’s the only clip left.')
 }
 
-async function adding (v, button, kinds) {
+// top: over the clips, rather than among them.
+async function adding (v, button, kinds, top = false) {
   const list = (await v.near()).filter((n) => kinds.includes(n.kind))
   const what = kinds.includes('sound') ? 'sounds' : 'videos or pictures'
-  if (!list.length) { toast(`There are no other ${what} in this folder. Put one next to this video and it’s here to add.`); return }
-  openMenu(button, list.slice(0, 40).map((n) => ({
+  const start = Math.min(v.player.time, Math.max(0, v.player.all.length - SECOND))
+  const grade = top ? [{ label: 'An adjustment', hint: 'Light and color for all that’s under it', onSelect: () => pick(v, addOver(v.ydoc, { kind: 'grade', source: '', start, in: 0, out: Math.min(5 * SECOND, v.player.all.length - start) })) }, list.length ? { sep: true } : null].filter(Boolean) : []
+  if (!list.length && !top) { toast(`There are no other ${what} in this folder. Put one next to this video and it’s here to add.`); return }
+  openMenu(button, [...grade, ...list.slice(0, 40).map((n) => ({
     label: n.name,
     onSelect: async () => {
       try {
@@ -279,21 +288,23 @@ async function adding (v, button, kinds) {
         if (!length) throw new Error('This file has nothing to play.')
         v.lengths.set(n.source, n.kind === 'picture' ? Infinity : length)
         if (n.kind === 'sound') { pick(v, addSound(v.ydoc, { source: n.source, name: n.name, start: v.player.time, in: 0, out: length })); return }
+        // (A smaller picture in the corner, to begin with.)
+        if (top) { pick(v, addOver(v.ydoc, { kind: n.kind, source: n.source, name: n.name, start, in: 0, out: length, x: 0.74, y: 0.74, size: 0.4 })); return }
         const after = pickedThing(v)
         const id = addClip(v.ydoc, v.duration, { source: n.source, name: n.name, kind: n.kind, length }, after?.type === 'clip' ? after.id : null)
         pick(v, id)
         v.player.seek(v.player.all.clips.find((c) => c.id === id).start)
       } catch (err) { toast(cleanError(err)) }
     }
-  })))
+  }))])
 }
 
 // ---- what's picked, and the panel for it --------------------------------------------------------------
 
 function pickedThing (v) {
   if (v.picked === 'captions') return { id: 'captions', type: 'captions' }
-  const { clips, titles, sounds } = v.player.all
-  for (const [type, list] of [['clip', clips], ['title', titles], ['sound', sounds]]) { const it = list.find((x) => x.id === v.picked); if (it) return { ...it, type } }
+  const { clips, overs, titles, sounds } = v.player.all
+  for (const [type, list] of [['clip', clips], ['over', overs], ['title', titles], ['sound', sounds]]) { const it = list.find((x) => x.id === v.picked); if (it) return { ...it, type } }
   return null
 }
 
@@ -302,7 +313,7 @@ function pick (v, id, write = false) {
   v.picked = id
   const it = pickedThing(v)
   if (it?.source) knowLength(v, it)
-  if (it?.type === 'clip' && (v.player.time < it.start || v.player.time >= it.end) && !v.player.playing) v.player.seek(it.start + it.dissolve)
+  if ((it?.type === 'clip' || it?.type === 'over') && (v.player.time < it.start || v.player.time >= it.end) && !v.player.playing) v.player.seek(it.start + it.dissolve)
   drawAll(v)
   for (const b of v.timeline.root.querySelectorAll('.vt-block')) b.setAttribute('aria-pressed', 'false')
   v.timeline.draw()
@@ -311,8 +322,8 @@ function pick (v, id, write = false) {
 }
 
 function markPicked (v) {
-  const { clips, titles, sounds } = v.player.all
-  for (const [cls, list] of [['.vt-clips', clips], ['.vt-titles', titles], ['.vt-sounds', sounds]]) v.timeline.root.querySelectorAll(`${cls} .vt-block`).forEach((b, i) => b.setAttribute('aria-pressed', String(list[i]?.id === v.picked)))
+  const { clips, overs, titles, sounds } = v.player.all
+  for (const [cls, list] of [['.vt-clips', clips], ['.vt-overs', overs], ['.vt-titles', titles], ['.vt-sounds', sounds]]) v.timeline.root.querySelectorAll(`${cls} .vt-block`).forEach((b, i) => b.setAttribute('aria-pressed', String(list[i]?.id === v.picked)))
 }
 
 // How long another file is, so trimming stops at its end.
@@ -322,20 +333,23 @@ function knowLength (v, it) {
   if (it.kind !== 'picture') Promise.all([media(), v.url(it.source)]).then(([m, src]) => src && m.durationOf(src)).then((n) => { if (n) v.lengths.set(it.source, n) }).catch(() => {})
 }
 
-const TABS = [['clip', 'Clip'], ['looks', 'Looks'], ['light', 'Light'], ['color', 'Color'], ['curve', 'Curve'], ['crop', 'Crop']]
+const TABS = [['clip', 'Clip'], ['looks', 'Looks'], ['light', 'Light'], ['color', 'Color'], ['curve', 'Curve'], ['effects', 'Effects'], ['crop', 'Crop'], ['layers', 'Parts']]
 
 function drawPanel (v, fresh = false) {
   const it = pickedThing(v)
   const type = it?.type || 'video'
+  const pictured = type === 'clip' || type === 'over' // (has a look of its own)
+  const tabs = it?.kind === 'grade' ? TABS.filter(([id]) => id !== 'crop') : TABS
+  if (pictured && !tabs.some(([id]) => id === v.tab)) v.tab = 'clip'
   const sig = `${type}|${it?.id}|${v.tab}`
   const rebuild = fresh || v.panelFor !== sig
   if (rebuild) {
     v.panelFor = sig
     const body = el('div', { class: 'photo-tab-body' })
-    v.tones = type === 'clip' && v.tab !== 'clip' ? el('canvas', { class: 'photo-tones', width: '560', height: '110', role: 'img', 'aria-label': 'How dark to light the picture is, from left to right' }) : null
+    v.tones = pictured && v.tab !== 'clip' ? el('canvas', { class: 'photo-tones', width: '560', height: '110', role: 'img', 'aria-label': 'How dark to light the picture is, from left to right' }) : null
     v.panel.replaceChildren(...[
-      type === 'clip' ? el('div', { class: 'photo-tabs', role: 'tablist' }, ...TABS.map(([id, label]) => el('button', { type: 'button', role: 'tab', 'aria-selected': String(v.tab === id), onclick: () => { v.tab = id; v.clipView = null; drawPanel(v) } }, label))) : null,
-      v.tones ? el('div', { class: 'photo-top' }, v.tones) : null,
+      pictured ? el('div', { class: 'photo-tabs', role: 'tablist' }, ...tabs.map(([id, label]) => el('button', { type: 'button', role: 'tab', 'aria-selected': String(v.tab === id), onclick: () => { v.tab = id; v.clipView = null; drawPanel(v) } }, label))) : null,
+      v.tones ? el('div', { class: `photo-top${v.scope === 'vector' ? ' tall' : ''}` }, v.tones, scopeChooser(v)) : null,
       body,
       v.actions ||= el('div', { class: 'photo-actions' })
     ].filter(Boolean))
@@ -343,118 +357,59 @@ function drawPanel (v, fresh = false) {
   }
   const untouched = !isEdited(v.ydoc)
   for (const b of v.actions.querySelectorAll('.video-save')) b.disabled = untouched
-  const cropping = type === 'clip' && v.tab === 'crop' ? it.id : null
-  if (v.cropping !== cropping) { v.cropping = cropping; v.player.showWhole(cropping); if (cropping && v.player.under.clip.id !== cropping) v.player.seek(it.start + it.dissolve) }
+  // To crop a clip, or say which part of it to change, it shows by itself.
+  const alone = pictured && it.kind !== 'grade' && (v.tab === 'crop' || v.tab === 'layers') ? `${it.id}|${v.tab}` : null
+  if (v.alone !== alone) {
+    v.alone = alone
+    if (alone && (v.player.time < it.start || v.player.time >= it.end)) v.player.seek(it.start + it.dissolve)
+    v.player.showAlone(alone && { id: it.id, uncropped: v.tab === 'crop', more: () => ({ painting: v.clipView?.painting, reveal: v.clipView?.reveal ? v.clipView.layer : null }) })
+  }
   const body = v.panel.querySelector('.photo-tab-body')
   // (Not under a slider being dragged, or words being written.)
   const busy = !rebuild && body.contains(document.activeElement) && (document.activeElement.type === 'range' || typing(document.activeElement))
-  if (type === 'clip' && v.tab !== 'clip') { colorTab(v, it, rebuild); v.player.redraw(); return }
+  if (pictured && v.tab !== 'clip') { colorTab(v, it, rebuild); v.player.redraw(); return }
   if (busy) return
   const ro = !v.writable()
-  if (type === 'clip') body.replaceChildren(...clipTab(v, it, ro))
+  if (pictured) body.replaceChildren(...clipTab(v, it, ro))
   else if (type === 'title') body.replaceChildren(...titleTab(v, it, ro))
   else if (type === 'sound') body.replaceChildren(...soundTab(v, it, ro))
   else if (type === 'captions') body.replaceChildren(...captionsTab(v, ro))
   else body.replaceChildren(...videoTab(v, ro))
 }
 
-const heading = (text) => el('p', { class: 'margin-heading photo-part' }, text)
-const percent = (x) => `${Math.round(x)}%`
-
-function choice (label, options, now, onPick, ro) {
-  return el('label', { class: 'photo-slider video-choice' }, el('span', {}, label), el('select', { class: 'tool-select', disabled: ro || null, onchange: (e) => onPick(e.target.value) }, ...options.map(([value, text]) => el('option', { value: String(value), selected: String(value) === String(now) ? '' : null }, text))))
-}
-
-function clipTab (v, c, ro) {
-  const set = (patch) => setClip(v.ydoc, v.duration, c.id, patch)
-  const i = v.player.all.clips.findIndex((x) => x.id === c.id)
-  const long = (c.end - c.start) / SECOND
-  const most = Math.max(0.1, Math.min(5, Math.floor(long * 5) / 10))
-  const fade = (label, key, max = most) => slider(label, c[key] / SECOND, 0, max, 0.1, (x) => set({ [key]: Math.round(x * SECOND) }), ro, secs)
-  const still = c.kind === 'picture'
-  return [
-    c.name ? el('p', { class: 'fineprint-plain' }, c.name) : null,
-    still ? slider('How long', long, 0.5, 30, 0.1, (x) => trimClip(v.ydoc, v.duration, c.id, { to: c.in + Math.round(x * SECOND) }), ro, secs) : choice('Speed', [...new Set([...SPEEDS, c.speed])].sort((a, b) => a - b).map((s) => [s, s === 1 ? 'As filmed' : `${s}×`]), c.speed, (x) => set({ speed: Number(x) }), ro),
-    still ? null : slider('Volume', c.volume * 100, 0, 200, 1, (x) => set({ volume: x / 100 }), ro, percent),
-    heading('In and out'),
-    fade('Fade in', 'fadeIn'),
-    fade('Fade out', 'fadeOut'),
-    i ? fade('Dissolve', 'dissolve') : null,
-    i ? el('p', { class: 'fineprint-plain' }, 'A dissolve melts the clip before into this one.') : null,
-    heading('Camera'),
-    choice('Moves', [['', 'Stays still'], ['in', 'Closer'], ['out', 'Back out'], ['left', 'Left'], ['right', 'Right'], ['up', 'Up'], ['down', 'Down']], c.camera, (x) => set({ camera: x }), ro),
-    c.camera ? slider('How close', c.reach * 100, 105, 400, 1, (x) => set({ reach: x / 100 }), ro, percent) : null,
-    c.camera ? el('p', { class: 'fineprint-plain' }, c.camera === 'in' || c.camera === 'out' ? 'Drag the ring on the picture to what it closes on.' : 'Drag the ring on the picture to choose the part it passes over.') : null,
-    v.player.all.clips.length > 1 || v.player.all.frame.shape !== 'own' ? el('label', { class: 'video-check' }, el('input', { type: 'checkbox', checked: c.fill ? '' : null, disabled: ro || null, onchange: (e) => set({ fill: e.target.checked }) }), 'Fill the whole picture') : null
-  ].filter(Boolean)
-}
-
-function titleTab (v, t, ro) {
-  const set = (patch) => setTitle(v.ydoc, t.id, patch)
-  const text = el('textarea', { rows: '3', disabled: ro || null, 'aria-label': 'What it says', oninput: () => set({ text: text.value }) })
-  text.value = t.text
-  return [
-    text,
-    slider('Size', t.size * 100, 2, 40, 0.5, (x) => set({ size: x / 100 }), ro, (x) => Math.round(x)),
-    choice('Letters', [['serif', 'Serif'], ['sans', 'Plain']], t.font, (x) => set({ font: x }), ro),
-    el('label', { class: 'photo-slider video-choice' }, el('span', {}, 'Color'), el('input', { type: 'color', value: t.color, disabled: ro || null, oninput: (e) => set({ color: e.target.value }) })),
-    el('label', { class: 'video-check' }, el('input', { type: 'checkbox', checked: t.plate ? '' : null, disabled: ro || null, onchange: (e) => set({ plate: e.target.checked }) }), 'On a dark plate'),
-    el('p', { class: 'fineprint-plain' }, 'Drag it on the picture to place it.')
-  ]
-}
-
-function soundTab (v, s, ro) {
-  const set = (patch) => setSound(v.ydoc, s.id, patch)
-  const most = Math.max(0.1, Math.min(10, Math.floor((s.end - s.start) / SECOND * 5) / 10))
-  return [
-    el('p', { class: 'fineprint-plain' }, s.name),
-    slider('Volume', s.volume * 100, 0, 200, 1, (x) => set({ volume: x / 100 }), ro, percent),
-    slider('Fade in', s.fadeIn / SECOND, 0, most, 0.1, (x) => set({ fadeIn: Math.round(x * SECOND) }), ro, secs),
-    slider('Fade out', s.fadeOut / SECOND, 0, most, 0.1, (x) => set({ fadeOut: Math.round(x * SECOND) }), ro, secs),
-    slider('Dips by', s.duck * 100, 0, 100, 1, (x) => set({ duck: x / 100 }), ro, percent),
-    el('p', { class: 'fineprint-plain' }, 'How much quieter it gets while someone’s talking in the video.')
-  ]
-}
-
-const SHAPE_NAMES = { own: 'As filmed', '16:9': 'Wide (16:9)', '9:16': 'Tall (9:16)', '1:1': 'Square', '4:5': '4:5', '4:3': '4:3' }
-
-function videoTab (v, ro) {
-  const f = v.player.all.frame
-  return [
-    choice('Shape', SHAPES.map((s) => [s, SHAPE_NAMES[s]]), f.shape, (x) => setFrame(v.ydoc, { shape: x }), ro),
-    choice('Size', [[0, 'Full size'], [1080, '1080p at most'], [720, '720p at most']], f.size, (x) => setFrame(v.ydoc, { size: Number(x) }), ro),
-    el('p', { class: 'fineprint-plain' }, 'Click a clip below for its color, speed and sound. Drag its ends to trim it, or drag it to another place.')
-  ]
-}
-
 // Looks, light, color, curve and crop: commonPhotos' own, on this clip.
 function colorTab (v, clip, rebuild) {
-  if (!v.clipView || v.clipView.id !== clip.id || rebuild) {
-    const under = v.player.under
-    const p = under.clip.id === clip.id ? under.picture : null
-    v.clipView = {
+  if (!v.clipView || v.clipView.id !== clip.id) {
+    const cv = {
       id: clip.id,
+      moving: true, // (a video: what's painted stays put while it plays)
       name: v.name,
       ydoc: lookOf(v.ydoc, clip.id),
       writable: v.writable,
-      tab: v.tab,
-      mode: v.tab === 'crop' ? 'crop' : null,
-      masks: new Map(),
       canvas: v.canvas,
       overlay: v.overlay,
       frame: v.frame,
       panel: v.panel,
       slider,
-      full: p && { width: p.width, height: p.height },
-      image: p && still(p),
-      channel: v.clipView?.channel,
-      hue: v.clipView?.hue,
-      syncPanel: (again) => { syncPanel(v.clipView, again); extras(v, clip) }
+      brush: { size: 0.08, soft: 0.6, tool: null, keep: false },
+      redraw: () => v.player.redraw(),
+      syncPanel: (again) => { syncPanel(cv, again); extras(v, clip) }
     }
+    v.clipView = cv
   }
-  // (Its picture isn't here yet: again once it is.)
-  if (!v.clipView.image) { v.waitingFor = clip.id; if (v.tab !== 'looks') v.clipView.image = Object.assign(document.createElement('canvas'), { width: 16, height: 9 }); else { v.panel.querySelector('.photo-tab-body').replaceChildren(); return } } else if (rebuild) v.waitingFor = null
-  v.clipView.syncPanel(rebuild)
+  const cv = v.clipView
+  cv.tab = v.tab
+  if (rebuild) {
+    // (Text and pictures go on as titles and overlays, which have a time.)
+    const p = clip.kind === 'grade' ? { image: v.canvas, width: v.canvas.width, height: v.canvas.height } : v.player.pictureOf(clip)
+    cv.image = p && still(p)
+    cv.full = p && { width: p.width, height: p.height }
+  }
+  cv.mode = modeOf(cv)
+  // Its picture isn't here yet: again once it is.
+  v.waitingFor = cv.image ? null : clip.id
+  if (!cv.image) { v.panel.querySelector('.photo-tab-body').replaceChildren(); return }
+  cv.syncPanel(rebuild)
 }
 
 // The frame showing, small, to try looks on.
@@ -467,25 +422,47 @@ function still (p) {
 
 function extras (v, clip) {
   const body = v.panel.querySelector('.photo-tab-body')
-  if (body.querySelector('.video-same') || v.player.all.clips.length < 2 || !v.writable() || v.tab === 'crop') return
+  if (body.querySelector('.video-same') || v.player.all.clips.length < 2 || !v.writable() || ['crop', 'layers'].includes(v.tab) || clip.type === 'over') return
   body.append(el('button', { type: 'button', class: 'btn btn-quiet video-same', onclick: () => { v.ydoc.transact(() => { for (const c of v.player.all.clips) if (c.id !== clip.id) copyLook(v.ydoc, clip.id, c.id, { crop: false }) }); toast('Every clip has this color now') } }, 'Use this color on every clip'))
 }
 
 // ---- on the picture: the crop, or the picked title ------------------------------------------------------
 
 function overlay (v) {
-  if (v.waitingFor && v.player.under.clip.id === v.waitingFor && v.player.under.picture) { v.waitingFor = null; v.clipView = null; drawPanel(v, true) }
   const it = pickedThing(v)
-  if (v.cropping && v.clipView) { if (!v.overlay.querySelector('.photo-crop') || v.overlaySig !== cropSig(v)) { v.overlaySig = cropSig(v); drawOverlay(v.clipView, { crop: v.player.all.looks.get(v.cropping).crop }) } return }
+  if (v.waitingFor && it?.id === v.waitingFor && v.player.pictureOf(it)) { v.waitingFor = null; drawPanel(v, true) }
+  const cv = v.clipView
+  // The photo editor's own: the crop, an area, a brush, or picking a color.
+  if (it && cv?.id === it.id && v.tab !== 'clip' && cv.image && modeOf(cv)) {
+    cv.mode = modeOf(cv)
+    const look = v.player.all.looks.get(it.id)
+    const sig = JSON.stringify([it.id, cv.mode, cv.layer, look?.crop, look?.layers.map((l) => l.area), cv.looping?.length, v.player.shown, v.frame.clientWidth, v.frame.clientHeight])
+    if (look && v.overlaySig !== sig) { v.overlaySig = sig; drawOverlay(cv, look) }
+    return
+  }
   v.overlaySig = null
-  if (it?.type === 'clip' && it.camera && v.tab === 'clip' && v.player.time >= it.start && v.player.time < it.end) { aimOverlay(v, it); return }
-  if (it?.type !== 'title' || v.player.time < it.start || v.player.time >= it.end) { if (v.overlay.firstChild) v.overlay.replaceChildren(); return }
+  const on = it && v.player.time >= it.start && v.player.time < it.end && v.tab === 'clip'
+  if (it?.type === 'clip' && it.camera && on) { aimOverlay(v, it); return }
+  const placed = on && it.kind !== 'grade' && (it.type === 'title' || it.type === 'over' || (it.type === 'clip' && (it.size !== 1 || it.x !== 0.5 || it.y !== 0.5 || it.turn || it.keys)))
+  if (!placed) { if (v.overlay.firstChild) v.overlay.replaceChildren(); v.overlay.dataset.mode = ''; return }
   laidOver(v)
   v.overlay.dataset.mode = 'title'
-  let box = v.overlay.querySelector('.video-title-box')
-  if (!box) { box = el('div', { class: 'video-title-box' }); v.overlay.replaceChildren(box); placeTitle(v, box) }
-  const b = titleBox(v.player.ctx, it)
-  Object.assign(box.style, { left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%` })
+  let box = v.overlay.querySelector('.photo-placed')
+  if (!box) { box = el('div', { class: 'photo-placed' }, el('span', { class: 'photo-crop-handle h-se', 'data-h': 'size' }), el('span', { class: 'photo-turn', 'data-h': 'turn' })); v.overlay.replaceChildren(box); placeThing(v, box) }
+  const b = boxOf(v, it)
+  if (b) Object.assign(box.style, { left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%`, transform: `translate(-50%, -50%) rotate(${nowOf(it, 'turn', v.player.time)}deg)` })
+}
+
+// Where a title or a picture is, in the frame: its middle and size, 0..1.
+function boxOf (v, it) {
+  const t = v.player.time
+  const [x, y] = [nowOf(it, 'x', t), nowOf(it, 'y', t)]
+  if (it.type === 'title') { const b = titleBox(v.player.ctx, it); return { x, y, w: b.w, h: b.h } }
+  const p = v.player.pictureOf(it)
+  if (!p) return null
+  const r = placeOf(v.canvas, it, v.player.all.looks.get(it.id), p)
+  const k = nowOf(it, 'size', t)
+  return { x, y, w: r.w * k / v.canvas.width, h: r.h * k / v.canvas.height }
 }
 
 // The overlay, right over the picture.
@@ -496,7 +473,7 @@ function laidOver (v) {
 
 // What the camera goes to: a ring to drag.
 function aimOverlay (v, clip) {
-  const p = v.player.under.clip.id === clip.id && v.player.under.picture
+  const p = v.player.pictureOf(clip)
   if (!p) return
   laidOver(v)
   v.overlay.dataset.mode = 'aim'
@@ -523,19 +500,29 @@ function aimOverlay (v, clip) {
   ring.over = r
   Object.assign(ring.style, { left: `${(r.x + clip.aimX * r.w) / v.canvas.width * 100}%`, top: `${(r.y + clip.aimY * r.h) / v.canvas.height * 100}%` })
 }
-const cropSig = (v) => `${v.cropping}|${JSON.stringify(v.player.all.looks.get(v.cropping)?.crop)}|${v.canvas.width}x${v.canvas.height}|${v.frame.clientWidth}x${v.frame.clientHeight}`
 
-function placeTitle (v, box) {
+// Dragged, turned, or made larger by its corner.
+function placeThing (v, box) {
   box.addEventListener('pointerdown', (ev) => {
     const it = pickedThing(v)
-    if (!v.writable() || it?.type !== 'title') return
+    if (!v.writable() || !it) return
     ev.preventDefault()
     v.player.pause()
     box.setPointerCapture(ev.pointerId)
+    const t = v.player.time
     const r = v.overlay.getBoundingClientRect()
+    const was = { x: nowOf(it, 'x', t), y: nowOf(it, 'y', t), size: nowOf(it, 'size', t) }
+    const mid = [r.left + was.x * r.width, r.top + was.y * r.height]
+    const far = (e) => Math.hypot(e.clientX - mid[0], e.clientY - mid[1])
     // (The middle, both ways, holds on a little.)
     const near = (x) => (Math.abs(x - 0.5) < 0.012 ? 0.5 : x)
-    const move = (e) => setTitle(v.ydoc, it.id, { x: near(it.x + (e.clientX - ev.clientX) / r.width), y: near(it.y + (e.clientY - ev.clientY) / r.height) })
+    const how = ev.target.dataset.h
+    const move = (e) => {
+      if (how === 'size') { const size = was.size * far(e) / far(ev); it.type === 'title' ? setterOf(v, it)({ size }) : setMoving(v, it, { size }) } else if (how === 'turn') {
+        const a = Math.round(Math.atan2(e.clientX - mid[0], mid[1] - e.clientY) * 180 / Math.PI)
+        setMoving(v, it, { turn: [0, 90, -90, 180, 45, -45].find((k) => Math.abs(k - a) < 4) ?? a })
+      } else setMoving(v, it, { x: near(was.x + (e.clientX - ev.clientX) / r.width), y: near(was.y + (e.clientY - ev.clientY) / r.height) })
+    }
     box.addEventListener('pointermove', move)
     box.addEventListener('lostpointercapture', () => box.removeEventListener('pointermove', move), { once: true })
   })

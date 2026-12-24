@@ -4,18 +4,19 @@ import assert from 'node:assert/strict'
 import * as Y from 'yjs'
 import {
   readCrop, readAdjust, readCurve, readLayers, isEdited, setAdjust, setCrop, setCurve, resetAll,
-  addLayer, updateLayer, removeLayer, addStroke, clearStrokes, outputSize, curveTable, curveTables, readEdits, MAX_LAYERS,
+  addLayer, updateLayer, removeLayer, moveLayer, copyLayer, LAYERS, setEffects, readEffects, insideBox, addStroke, clearStrokes, outputSize, curveTable, curveTables, readEdits, MAX_LAYERS,
   toSource, fromSource, copyEdits, pasteEdits, addSpot, updateSpot, removeSpot, readSpots
 } from '@commonplace/photos/model'
 
+import { waveform, vectorscope, wheelPlace } from '@commonplace/photos/scopes'
 import { healed, placeFor } from '@commonplace/photos/heal'
-import { readGrade, setGrade, mixTable, toneTint, setLook, LOOKS, readCube, lutBytes, autoLight } from '@commonplace/photos/grade'
+import { readGrade, setGrade, mixTable, toneTint, setLook, LOOKS, readCube, lutBytes, autoLight, grayFrom } from '@commonplace/photos/grade'
 
 const sync = (a, b) => { Y.applyUpdate(b, Y.encodeStateAsUpdate(a)); Y.applyUpdate(a, Y.encodeStateAsUpdate(b)) }
 
 test('crop, turns and sizes', () => {
   const d = new Y.Doc()
-  assert.deepEqual(readCrop(d), { box: { x: 0, y: 0, w: 1, h: 1 }, rotate: 0, flip: false, straighten: 0 })
+  assert.deepEqual(readCrop(d), { box: { x: 0, y: 0, w: 1, h: 1 }, rotate: 0, flip: false, straighten: 0, leanY: 0, leanX: 0, bow: 0 })
   assert.ok(!isEdited(d))
   setCrop(d, { box: { x: 0.9, y: -1, w: 0.5, h: 0.5 }, rotate: 450, straighten: 80 })
   const c = readCrop(d)
@@ -57,7 +58,7 @@ test('the tone curve', () => {
   assert.ok(isEdited(d))
 })
 
-test('layers: painted strokes, merged; at most four', () => {
+test('layers: two people on one layer, painting and moving its sliders', () => {
   const a = new Y.Doc()
   const id = addLayer(a, { name: 'Sky' })
   const b = new Y.Doc()
@@ -65,22 +66,94 @@ test('layers: painted strokes, merged; at most four', () => {
   addStroke(a, id, { points: [0.1, 0.1, 0.2, 0.15], size: 0.05 })
   addStroke(b, id, { points: [0.8, 0.1, 0.9, 0.2], erase: true })
   addStroke(b, id, { points: [0.5] })
+  updateLayer(a, id, { exposure: -1.5 })
+  updateLayer(b, id, { saturation: 300, name: 'Darker sky' })
   sync(a, b)
   const [layer] = readLayers(a)
-  assert.equal(layer.name, 'Sky')
+  assert.deepEqual([layer.name, layer.exposure, layer.saturation, layer.warmth], ['Darker sky', -1.5, 100, 0], 'all of what both did')
   assert.equal(layer.strokes.length, 2, 'both people’s strokes')
   assert.ok(layer.strokes.some((s) => s.erase))
-  updateLayer(a, id, { adjust: { exposure: -1.5, saturation: 300 }, name: 'Darker sky' })
-  assert.deepEqual(readLayers(a)[0].adjust, { exposure: -1.5, contrast: 0, warmth: 0, saturation: 100 })
+  assert.deepEqual(readLayers(b), readLayers(a))
   clearStrokes(a, id)
   assert.equal(readLayers(a)[0].strokes.length, 0)
-  for (let i = 1; i < MAX_LAYERS; i++) addLayer(a)
-  assert.throws(() => addLayer(a), /4 layers/)
+  // One taking a layer out while another changes it: it's out.
+  sync(a, b)
   removeLayer(a, id)
-  assert.equal(readLayers(a).length, MAX_LAYERS - 1)
+  updateLayer(b, id, { warmth: 20 })
+  sync(a, b)
+  assert.deepEqual([readLayers(a).length, readLayers(b).length], [0, 0])
+  for (let i = 0; i < MAX_LAYERS; i++) addLayer(a)
+  assert.throws(() => addLayer(a), /24 layers/)
   resetAll(a)
   assert.ok(!isEdited(a))
   assert.equal(readLayers(a).length, 0)
+})
+
+test('layers: their order, copies, and what isn’t what it should be', () => {
+  const d = new Y.Doc()
+  const [one, two, three] = ['one', 'two', 'three'].map((name) => addLayer(d, { name, kind: 'text', text: name }))
+  const names = () => readLayers(d).map((l) => l.name)
+  moveLayer(d, three, one)
+  assert.deepEqual(names(), ['three', 'one', 'two'])
+  moveLayer(d, three)
+  assert.deepEqual(names(), ['one', 'two', 'three'])
+  // (Fifty-odd moves into one gap run out of numbers between: numbered again.)
+  for (let i = 0; i < 80; i++) moveLayer(d, i % 2 ? one : three, two)
+  assert.deepEqual(names(), ['three', 'one', 'two'])
+  addStroke(d, one, { points: [0, 0, 1, 1] })
+  const copy = copyLayer(d, one)
+  assert.deepEqual(names(), ['three', 'one', 'one copy', 'two'])
+  assert.deepEqual([readLayers(d).find((l) => l.id === copy).text, readLayers(d).find((l) => l.id === copy).strokes.length], ['one', 1])
+  // A picture's address is never fetched: only pictures kept in the file show.
+  const odd = addLayer(d, { kind: 'picture', src: 'https://example.com/seen.png', blend: 'nope', opacity: 900 })
+  d.getMap(LAYERS).set(`${odd}.color`, 'url(x)')
+  const l = readLayers(d).at(-1)
+  assert.deepEqual([l.src, l.blend, l.opacity, l.color], ['', 'normal', 100, '#ffffff'])
+  assert.throws(() => addLayer(new Y.Doc(), null), TypeError)
+})
+
+test('effects, and a color to see through', () => {
+  const d = new Y.Doc()
+  assert.equal(readEffects(d).keyColor, null)
+  setEffects(d, { keyColor: '#00FF00', denoise: 400 })
+  assert.deepEqual([readEffects(d).keyColor, readEffects(d).denoise, readEffects(d).keyReach], ['#00FF00', 100, 30])
+  assert.ok(isEdited(d))
+  setEffects(d, { keyColor: null, denoise: 0 })
+  assert.ok(!isEdited(d))
+})
+
+test('leaning and bowing: there and back, and a crop with no empty corners', () => {
+  for (const lean of [{ leanX: 60, leanY: -40, bow: 0 }, { leanX: 0, leanY: 0, bow: 80 }, { leanX: -100, leanY: 100, bow: -60 }]) {
+    const crop = { box: { x: 0.1, y: 0.2, w: 0.5, h: 0.6 }, rotate: 90, flip: true, straighten: -8, ...lean }
+    const back = fromSource(crop, toSource(crop, [0.3, 0.8], 400, 300), 400, 300)
+    assert.ok(Math.hypot(back[0] - 0.3, back[1] - 0.8) < 1e-5, JSON.stringify(lean))
+  }
+  const d = new Y.Doc()
+  setCrop(d, { straighten: 10, leanY: 50 })
+  const box = insideBox(readCrop(d), 400, 300)
+  assert.ok(box.w < 0.95 && box.w > 0.4)
+  setCrop(d, { box })
+  for (const p of [[0, 0], [1, 0], [0, 1], [1, 1]]) for (const n of toSource(readCrop(d), p, 400, 300)) assert.ok(n > -0.001 && n < 1.001)
+  assert.deepEqual(insideBox(readCrop(new Y.Doc()), 400, 300), { x: 0, y: 0, w: 1, h: 1 })
+})
+
+test('a gray picked from the picture comes out gray', () => {
+  for (const rgb of [[200, 180, 160], [120, 130, 150], [90, 100, 85]]) {
+    const { warmth: w, tint: t } = grayFrom(rgb)
+    const out = [1 + 0.0026 * w, 1 + 0.0002 * w, 1 - 0.003 * w].map((k, i) => ((rgb[i] / 255) ** 2.2 * k) ** (1 / 2.2) * (i === 1 ? 1 - 0.002 * t : 1))
+    assert.ok(Math.max(...out) - Math.min(...out) < 0.02, `${rgb}: ${out}`)
+  }
+})
+
+test('scopes: each column’s levels, and a color’s place on the wheel', () => {
+  const px = new Uint8ClampedArray([0, 0, 0, 255, 255, 255, 255, 255, 255, 0, 0, 255, 0, 0, 255, 255])
+  const wave = waveform(px, 4, 1, 4)
+  assert.equal(wave[0], 1)
+  assert.equal(wave[128 + 127], 1)
+  assert.deepEqual(wheelPlace(255, 0, 0).map(Math.round), [1, 0])
+  assert.deepEqual(wheelPlace(90, 90, 90), [0, 0])
+  const v = vectorscope(px, 65)
+  assert.equal(v[32 * 65 + 32], 2, 'black and white are both in the middle')
 })
 
 test('grading: each hue on its own, tones, looks', () => {
@@ -145,7 +218,7 @@ test('light set from the photo', () => {
 test('a point goes to the picture and back, however it’s cropped, turned and straightened', () => {
   for (const rotate of [0, 90, 180, 270]) {
     for (const flip of [false, true]) {
-      const crop = { box: { x: 0.1, y: 0.2, w: 0.5, h: 0.6 }, rotate, flip, straighten: 12 }
+      const crop = { box: { x: 0.1, y: 0.2, w: 0.5, h: 0.6 }, rotate, flip, straighten: 12, leanX: 0, leanY: 0, bow: 0 }
       const back = fromSource(crop, toSource(crop, [0.3, 0.8], 400, 300), 400, 300)
       assert.ok(Math.hypot(back[0] - 0.3, back[1] - 0.8) < 1e-9, `${rotate} ${flip}`)
     }
@@ -154,7 +227,7 @@ test('a point goes to the picture and back, however it’s cropped, turned and s
 
 test('layers with an area, and edits taken to another photo', () => {
   const d = new Y.Doc()
-  const id = addLayer(d, { name: 'Sky', area: { kind: 'line', x1: 0.5, y1: 0, x2: 0.5, y2: 9 } })
+  const id = addLayer(d, { name: 'Sky', exposure: -1, area: { kind: 'line', x1: 0.5, y1: 0, x2: 0.5, y2: 9 } })
   assert.deepEqual(readLayers(d)[0].area, { kind: 'line', x1: 0.5, y1: 0, x2: 0.5, y2: 1.5 })
   assert.ok(isEdited(d), 'with nothing painted')
   updateLayer(d, id, { area: { y2: 0.4 } })

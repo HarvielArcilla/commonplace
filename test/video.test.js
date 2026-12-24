@@ -8,12 +8,12 @@ import { VideoSaves } from '../apps/desktop/src/video-save.js'
 import { LocalFolders } from '@commonplace/drive/local-folders'
 import {
   readClips, readTitles, readSounds, lengthOf, showingAt, loudnessAt, splitAt, trimClip, setClip, moveClip, removeClip, addClip,
-  addTitle, addSound, setSound, setTitle, setCaptions, readCaptions, setCaption, viewAt, frameSize, isEdited, resetAll, lookOf, SECOND, FIRST
+  addTitle, addSound, setSound, setTitle, readOvers, addOver, setOver, freezeAt, setKey, removeKey, readKeys, nowOf, movedAt, KEYS, TRANSITIONS, setCaptions, readCaptions, setCaption, viewAt, frameSize, isEdited, resetAll, lookOf, SECOND, FIRST
 } from '@commonplace/video/model'
 import { setAdjust, readAdjust } from '@commonplace/photos/model'
 import { talkIn, PEAKS } from '@commonplace/video/talk'
 import { parseSubtitles, writeSrt } from '@commonplace/formats/subtitles'
-import { atRate, atSpeed, mix } from '@commonplace/video/sound'
+import { atRate, atSpeed, mix, toned } from '@commonplace/video/sound'
 
 const S = SECOND
 const LONG = 20 * S
@@ -249,4 +249,92 @@ test('music dips while someone talks, a little before and after, and comes back'
   assert.equal(talkIn(clips, () => null)(3 * S), 0)
   const mixed = await whole(mix({ clips: [], sounds: [music], length: LONG, rate: RATE, talk, open: (x) => tone(880, (x.out - x.in) / S, RATE) }))
   assert.ok(Math.abs(loud(mixed.slice(6 * RATE, 9 * RATE)) / loud(mixed.slice(RATE, 3 * RATE)) - 0.2) < 0.01)
+})
+
+test('values that change over time: pinned to the picture, through trims and cuts', () => {
+  const doc = new Y.Doc()
+  const clip = () => readClips(doc, LONG)[0]
+  setKey(doc, clip(), 'size', 2 * S, 1)
+  setKey(doc, clip(), 'size', 6 * S, 2)
+  assert.deepEqual([1, 2, 4, 6, 9].map((t) => nowOf(clip(), 'size', t * S)), [1, 1, 1.5, 2, 2])
+  assert.equal(nowOf(clip(), 'turn', 3 * S), 0)
+  setKey(doc, clip(), 'size', 2 * S, 1, 'hold')
+  assert.equal(nowOf(clip(), 'size', 5.9 * S), 1)
+  setKey(doc, clip(), 'size', 2 * S, 1.2)
+  assert.equal(readKeys(doc).get(FIRST).size[0].ease, 'hold', 'changing a value keeps how it goes')
+  // Trimmed from the front, each stays on the frame it was put on.
+  trimClip(doc, LONG, FIRST, { from: S })
+  assert.equal(nowOf(clip(), 'size', 5 * S), 2)
+  // Cut in two, both halves go on as they were.
+  setKey(doc, clip(), 'size', S, 1, 'even')
+  const second = splitAt(doc, LONG, 3 * S)
+  const [a, b] = readClips(doc, LONG)
+  assert.equal(b.id, second)
+  assert.equal(nowOf(a, 'size', 3 * S - 1).toFixed(4), nowOf(b, 'size', 3 * S).toFixed(4))
+  assert.equal(movedAt(b, 5 * S).size, 2)
+  removeClip(doc, LONG, second)
+  assert.equal(readKeys(doc).has(second), false)
+  // Two people pinning the same moment make one pin.
+  const [x, y] = [new Y.Doc(), new Y.Doc()]
+  setKey(x, readClips(x, LONG)[0], 'opacity', S, 0.2)
+  setKey(y, readClips(y, LONG)[0], 'opacity', S, 0.8)
+  Y.applyUpdate(x, Y.encodeStateAsUpdate(y)); Y.applyUpdate(y, Y.encodeStateAsUpdate(x))
+  assert.equal(readKeys(x).get(FIRST).opacity.length, 1)
+  assert.deepEqual(readKeys(x), readKeys(y))
+  removeKey(x, FIRST, 'opacity', S)
+  assert.equal(isEdited(x), false)
+  // What isn't a pin isn't one.
+  for (const [k, val] of [['first.size.nope', [1]], ['first.what.5', [1]], ['first.size.5', 'x'], ['first.size.6', [NaN]]]) x.getMap(KEYS).set(k, val)
+  assert.equal(readKeys(x).size, 0)
+})
+
+test('over the clips: in order, staying with their picture, and gone with it', () => {
+  const doc = new Y.Doc()
+  const cut = splitAt(doc, LONG, 10 * S)
+  const one = addOver(doc, { kind: 'video', source: 'v', name: 'Face', start: 2 * S, in: 0, out: 4 * S, x: 0.8, y: 0.8, size: 0.3 })
+  const two = addOver(doc, { kind: 'grade', source: '', start: 12 * S, in: 0, out: 3 * S })
+  assert.deepEqual(readOvers(doc).map((o) => [o.id, o.lane, o.size]), [[one, 0, 0.3], [two, 1, 1]])
+  setOver(doc, one, { speed: 2 })
+  assert.equal(readOvers(doc)[0].end, 4 * S)
+  trimClip(doc, LONG, FIRST, { from: S })
+  assert.deepEqual(readOvers(doc).map((o) => o.start / S), [1, 11])
+  setAdjust(lookOf(doc, two), 'exposure', 1)
+  removeClip(doc, LONG, cut)
+  assert.deepEqual(readOvers(doc).map((o) => o.id), [one])
+  assert.equal(readAdjust(lookOf(doc, two)).exposure, 0)
+  assert.equal(isEdited(doc), true)
+})
+
+test('a picture that stands still, and what comes after goes on', () => {
+  const doc = new Y.Doc()
+  const title = addTitle(doc, { text: 'Later', start: 8 * S, end: 9 * S })
+  const id = freezeAt(doc, LONG, 5 * S, 2 * S)
+  const clips = readClips(doc, LONG)
+  assert.deepEqual(clips.map((c) => [c.start / S, c.end / S, c.hold == null ? null : c.hold / S]), [[0, 5, null], [5, 7, 5], [7, 22, null]])
+  assert.equal(clips[1].id, id)
+  assert.deepEqual([5, 6, 6.9, 7, 8].map((t) => showingAt(clips, t * S)[0].from / S), [5, 5, 5, 5, 6])
+  assert.equal(readTitles(doc).find((t) => t.id === title).start, 10 * S)
+  // A still made from a still stands on the same moment.
+  const half = splitAt(doc, LONG, 6 * S)
+  assert.equal(readClips(doc, LONG).find((c) => c.id === half).hold, 5 * S)
+})
+
+test('how one clip becomes the next is one of those there are', () => {
+  const doc = new Y.Doc()
+  const b = splitAt(doc, LONG, 10 * S)
+  for (const [how] of TRANSITIONS) { setClip(doc, LONG, b, { how, dissolve: S }); assert.equal(readClips(doc, LONG)[1].how, how) }
+  setClip(doc, LONG, b, { how: 'explode' })
+  assert.equal(readClips(doc, LONG)[1].how, 'dissolve')
+})
+
+test('bass, treble and rumble do what they say, and nothing else', async () => {
+  const heard = async (hz, tone) => loud((await whole(toned(tone_(hz), tone, RATE))).slice(RATE / 4)) / 0.3535
+  const tone_ = (hz) => tone(hz, 1, RATE)
+  const db = (x) => 20 * Math.log10(x)
+  assert.ok(Math.abs(db(await heard(1000, {}))) < 0.01)
+  assert.ok(Math.abs(db(await heard(50, { bass: 1 })) - 15) < 1)
+  assert.ok(Math.abs(db(await heard(9000, { treble: -1 })) + 15) < 1.5)
+  assert.ok(Math.abs(db(await heard(1000, { bass: 1 }))) < 1.5)
+  assert.ok(db(await heard(25, { rumble: true })) < -18)
+  assert.ok(Math.abs(db(await heard(1000, { rumble: true }))) < 0.3)
 })

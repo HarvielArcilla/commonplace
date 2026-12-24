@@ -1,340 +1,364 @@
-// Drawing a photo with its edits, on the GPU (WebGL2): one pass that
-// crops, turns, flips and straightens, adjusts the light and color, runs
-// the tone curves, grades (grade.js), and blends up to four layers through their
-// masks.
-// Used for what's on screen (a smaller copy of the picture) and for saving
-// (the picture at its own size).
+// Drawing a picture with its edits, on the graphics card (WebGL2): it's
+// developed (crop, light, color), each layer goes over it in turn, and glow,
+// vignette and grain go over it all. shaders.js has the programs.
+//
+// Used for what's on screen (a smaller copy of the picture), for each frame
+// of a video, and for saving (the picture at its own size). Between steps the
+// picture is kept in 16 bits a color, so many layers don't show as bands. A
+// picture with no layers and no glow is drawn in one go.
 
-import { outputSize, curveTables, MAX_LAYERS } from './model.js'
-import { healed } from './heal.js'
+import { outputSize, curveTables } from './model.js'
 import { mixTable, toneTint, lutBytes, TONES } from './grade.js'
+import { BLENDS, BLURS, isPartial, changesAnything } from './layers.js'
+import { LEAN, BOW } from './warp.js'
+import { createMask } from './masks.js'
+import { drawContent } from './content.js'
+import { VERT, DEVELOP, LAYER, BLUR, FINISH } from './shaders.js'
 
-const VERT = `#version 300 es
-in vec2 pos;
-out vec2 uv;
-void main () { uv = pos * 0.5 + 0.5; uv.y = 1.0 - uv.y; gl_Position = vec4(pos, 0.0, 1.0); }`
+const MASK_MAX = 1024
+const BIG = 24e6 // pixels, over which 8 bits a color have to do (memory)
 
-const FRAG = `#version 300 es
-precision highp float;
-precision highp sampler3D;
-in vec2 uv;
-out vec4 color;
-uniform sampler2D src;
-uniform sampler2D curve;
-uniform sampler2D masks[${MAX_LAYERS}];
-uniform vec4 box;          // crop: x, y, w, h (0..1 of the picture)
-uniform int turn;          // quarter turns
-uniform bool flip;
-uniform float straighten;  // radians
-uniform vec2 srcSize;      // the picture's size in pixels
-uniform float exposure, contrast, highlights, shadows, warmth, tint, saturation, vibrance, vignette, clarity, sharpen, grain, fade;
-uniform sampler2D mixer;     // what's done to each hue
-uniform bool mixed;
-uniform vec4 tones[3];     // shadows, midtones, highlights: color, lightness
-uniform sampler3D lut;
-uniform float lutAmount, lutSize;
-uniform int layerCount;
-uniform vec4 layerA[${MAX_LAYERS}]; // exposure, contrast, warmth, saturation
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
 
-float luma (vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
-
-vec3 toHsv (vec3 c) {
-  vec4 p = mix(vec4(c.bg, -1.0, 2.0 / 3.0), vec4(c.gb, 0.0, -1.0 / 3.0), step(c.b, c.g));
-  vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
-  float d = q.x - min(q.w, q.y);
-  return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + 1e-6)), d / (q.x + 1e-6), q.x);
-}
-vec3 toRgb (vec3 c) {
-  vec3 p = abs(fract(c.xxx + vec3(1.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0);
-  return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y);
-}
-// The picture's brightness around a place, smoothed over r of its longer side.
-float around (vec2 s, float r) {
-  float px = r * max(srcSize.x, srcSize.y);
-  float lod = max(0.0, log2(px));
-  vec2 o = vec2(px * 0.6) / srcSize;
-  return 0.25 * (luma(textureLod(src, s + o, lod).rgb) + luma(textureLod(src, s - o, lod).rgb) + luma(textureLod(src, s + vec2(o.x, -o.y), lod).rgb) + luma(textureLod(src, s + vec2(-o.x, o.y), lod).rgb));
-}
-float noise (vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-
-vec3 adjustBasic (vec3 c, float ev, float k, float warm, float sat) {
-  vec3 lin = pow(max(c, 0.0), vec3(2.2)) * exp2(ev);
-  lin *= vec3(1.0 + 0.14 * warm, 1.0 + 0.02 * warm, 1.0 - 0.16 * warm);
-  c = pow(max(lin, 0.0), vec3(1.0 / 2.2));
-  c = (c - 0.5) * (1.0 + k * (k > 0.0 ? 0.9 : 0.7)) + 0.5;
-  float g = luma(c);
-  return mix(vec3(g), c, 1.0 + sat);
-}
-
-void main () {
-  // Where this pixel comes from in the picture as taken.
-  vec2 p = uv;
-  if (turn == 1) p = vec2(p.y, 1.0 - p.x);
-  else if (turn == 2) p = vec2(1.0 - p.x, 1.0 - p.y);
-  else if (turn == 3) p = vec2(1.0 - p.y, p.x);
-  if (flip) p.x = 1.0 - p.x;
-  vec2 s = box.xy + p * box.zw;
-  if (straighten != 0.0) {
-    vec2 c = (box.xy + box.zw * 0.5) * srcSize;
-    vec2 d = s * srcSize - c;
-    float cs = cos(straighten), sn = sin(straighten);
-    s = (c + vec2(cs * d.x - sn * d.y, sn * d.x + cs * d.y)) / srcSize;
+// One program, and set(name, value) for what it's told: a number, a list of
+// them, or { int } where it counts.
+function program (gl, fragment, units) {
+  const compile = (type, source) => {
+    const sh = gl.createShader(type)
+    gl.shaderSource(sh, source)
+    gl.compileShader(sh)
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh) || 'shader')
+    return sh
   }
-  if (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0) { color = vec4(0.0); return; }
-  vec4 from = textureLod(src, s, 0.0);
-  vec3 c = from.rgb;
-  // Detail: small (sharpen) and broad (clarity), added back stronger.
-  if (sharpen != 0.0 || clarity != 0.0) {
-    float l = luma(c);
-    float more = sharpen * 1.6 * (l - around(s, max(0.0006, 0.9 / max(srcSize.x, srcSize.y)))) + clarity * 0.7 * (l - around(s, 0.018)) * (1.0 - abs(2.0 * l - 1.0) * 0.5);
-    c *= max(0.0, l + more) / max(l, 0.004);
+  const p = gl.createProgram()
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, VERT))
+  gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fragment))
+  gl.bindAttribLocation(p, 0, 'pos')
+  gl.linkProgram(p)
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || 'program')
+  gl.useProgram(p)
+  const at = new Map()
+  const place = (name) => { if (!at.has(name)) at.set(name, gl.getUniformLocation(p, name)); return at.get(name) }
+  for (const [name, unit] of Object.entries(units)) if (place(name)) gl.uniform1i(place(name), unit)
+  return {
+    use: () => gl.useProgram(p),
+    set (values) {
+      for (const [name, x] of Object.entries(values)) {
+        const u = place(name)
+        if (typeof x === 'number') gl.uniform1f(u, x)
+        else if (typeof x === 'boolean') gl.uniform1i(u, x ? 1 : 0)
+        else if (Array.isArray(x)) gl[`uniform${x.length}f`](u, ...x)
+        else gl.uniform1i(u, x.int)
+      }
+    },
+    tell: (name, list) => gl.uniform4fv(place(name), list)
   }
-
-  c = adjustBasic(c, exposure, contrast, warmth, 0.0);
-  // (Contrast can take the darkest below nothing, which would come back bright.)
-  c = max(c, 0.0);
-  c.g *= 1.0 - 0.12 * tint;
-  // Highlights and shadows: lift or lower the bright or dark parts.
-  float L = luma(c);
-  float lift = shadows * 0.45 * (1.0 - smoothstep(0.0, 0.55, L)) + highlights * 0.45 * smoothstep(0.45, 1.0, L);
-  c *= (L + lift) / max(L, 0.001);
-  // The tone curve (a 256-wide lookup).
-  c = clamp(c, 0.0, 1.0);
-  c = vec3(texture(curve, vec2(c.r, 0.5)).r, texture(curve, vec2(c.g, 0.5)).g, texture(curve, vec2(c.b, 0.5)).b);
-  // Saturation everywhere; vibrance mostly where colour is weak.
-  float g = luma(c);
-  float sat = max(max(c.r, c.g), c.b) - min(min(c.r, c.g), c.b);
-  c = mix(vec3(g), c, 1.0 + saturation + vibrance * (1.0 - sat) * 1.2 * step(-0.999, saturation));
-  c = clamp(c, 0.0, 1.0);
-  // Each hue on its own (less where there's hardly any color).
-  if (mixed) {
-    vec3 h = toHsv(c);
-    vec3 d = (texture(mixer, vec2(h.x, 0.5)).rgb * 255.0 - 128.0) / 127.0;
-    float some = smoothstep(0.02, 0.2, h.y);
-    h.x = fract(h.x + d.x * some / 6.0);
-    h.y = clamp(h.y * (1.0 + d.y), 0.0, 1.0);
-    h.z = clamp(h.z * (1.0 + d.z * 0.6 * some), 0.0, 1.0);
-    c = toRgb(h);
-  }
-  // A color laid into the shadows, the midtones and the highlights.
-  float t = luma(c);
-  float low = 1.0 - smoothstep(0.0, 0.55, t), high = smoothstep(0.45, 1.0, t);
-  vec4 add = tones[0] * low + tones[1] * (1.0 - low) * (1.0 - high) + tones[2] * high;
-  c = clamp(c + add.rgb + add.a, 0.0, 1.0);
-  if (lutAmount > 0.0) c = mix(c, texture(lut, (c * (lutSize - 1.0) + 0.5) / lutSize).rgb, lutAmount);
-  c = mix(c, c * 0.8 + vec3(0.115, 0.11, 0.115), fade);
-  // Layers, where they're painted.
-  for (int i = 0; i < ${MAX_LAYERS}; i++) {
-    if (i >= layerCount) break;
-    float m = 0.0;
-    if (i == 0) m = texture(masks[0], s).a;
-    ${Array.from({ length: MAX_LAYERS - 1 }, (_, i) => `else if (i == ${i + 1}) m = texture(masks[${i + 1}], s).a;`).join('\n    ')}
-    if (m > 0.0) c = mix(c, adjustBasic(c, layerA[i].x, layerA[i].y, layerA[i].z, layerA[i].w), m);
-  }
-  // Vignette: darker (or lighter) toward the corners of what's shown.
-  vec2 q = uv - 0.5;
-  float v = smoothstep(0.25, 0.75, length(q) * 1.15);
-  c *= 1.0 - vignette * 0.75 * v;
-  if (grain > 0.0) c += (noise(floor(s * srcSize / max(srcSize.x, srcSize.y) * 1700.0)) - 0.5) * grain * 0.28 * (1.0 - 0.6 * abs(2.0 * luma(c) - 1.0));
-  color = vec4(clamp(c, 0.0, 1.0), from.a);
-}`
-
-function compile (gl, type, source) {
-  const sh = gl.createShader(type)
-  gl.shaderSource(sh, source)
-  gl.compileShader(sh)
-  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh) || 'shader')
-  return sh
 }
 
-export function createPhotoRenderer (canvas) {
+const UNITS = { src: 0, curve: 1, mixer: 2, lut: 3, under: 4, mask: 5, blurred: 6, content: 7, from: 8 }
+
+// onReady: called when a picture on a layer has been read, and it should be
+// drawn again.
+export function createPhotoRenderer (canvas, { onReady = () => {}, maskMax = MASK_MAX } = {}) {
   const gl = canvas.getContext('webgl2', { premultipliedAlpha: false, preserveDrawingBuffer: true, antialias: false })
   if (!gl) throw new Error('This computer can’t draw photos with its graphics card.')
-  const prog = gl.createProgram()
-  gl.attachShader(prog, compile(gl, gl.VERTEX_SHADER, VERT))
-  gl.attachShader(prog, compile(gl, gl.FRAGMENT_SHADER, FRAG))
-  gl.linkProgram(prog)
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) || 'program')
-  gl.useProgram(prog)
-  const buf = gl.createBuffer()
-  gl.bindBuffer(gl.ARRAY_BUFFER, buf)
+  const deep = Boolean(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'))
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
-  const loc = gl.getAttribLocation(prog, 'pos')
-  gl.enableVertexAttribArray(loc)
-  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
-  const u = (name) => gl.getUniformLocation(prog, name)
+  gl.enableVertexAttribArray(0)
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
+  // (Made when first needed: a clip nobody layered never compiles the rest.)
+  const programs = new Map()
+  const run = (fragment) => { let p = programs.get(fragment); if (!p) programs.set(fragment, (p = program(gl, fragment, UNITS))); else p.use(); return p }
 
-  const texture = (unit) => {
+  const texture = ({ mips = false, repeat = false } = {}) => {
     const t = gl.createTexture()
-    gl.activeTexture(gl.TEXTURE0 + unit)
     gl.bindTexture(gl.TEXTURE_2D, t)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
     return t
   }
-  const srcTex = texture(0)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
-  const curveTex = texture(1)
-  const maskTex = Array.from({ length: MAX_LAYERS }, (_, i) => texture(2 + i))
-  const LUT = 2 + MAX_LAYERS
-  const mixTex = texture(LUT + 1)
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT)
-  gl.uniform1i(u('mixer'), LUT + 1)
-  const lutTex = gl.createTexture()
-  gl.activeTexture(gl.TEXTURE0 + LUT)
-  gl.bindTexture(gl.TEXTURE_3D, lutTex)
+  const show = (name, t, kind = gl.TEXTURE_2D) => { gl.activeTexture(gl.TEXTURE0 + UNITS[name]); gl.bindTexture(kind, t) }
+  const fill = (name, t, source) => { show(name, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source) }
+  const table = (name, t, bytes) => { show(name, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes) }
+
+  const src = texture({ mips: true })
+  const curve = texture()
+  const mixer = texture({ repeat: true })
+  const lut = gl.createTexture()
+  show('lut', lut, gl.TEXTURE_3D)
   for (const k of ['MIN_FILTER', 'MAG_FILTER']) gl.texParameteri(gl.TEXTURE_3D, gl[`TEXTURE_${k}`], gl.LINEAR)
   for (const k of ['S', 'T', 'R']) gl.texParameteri(gl.TEXTURE_3D, gl[`TEXTURE_WRAP_${k}`], gl.CLAMP_TO_EDGE)
   gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA, 1, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4))
-  gl.uniform1i(u('lut'), LUT)
   let lutNow = null
-  gl.uniform1i(u('src'), 0)
-  gl.uniform1i(u('curve'), 1)
-  for (let i = 0; i < MAX_LAYERS; i++) gl.uniform1i(u(`masks[${i}]`), 2 + i)
-  const empty = new Uint8Array(4)
-  for (let i = 0; i < MAX_LAYERS; i++) { gl.activeTexture(gl.TEXTURE2 + i); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, empty) }
   let size = { width: 1, height: 1 }
+  let image = null
+  let pictureNow = 0 // (counts up with each picture given)
+
+  // ---- where the steps are drawn to ----
+
+  const spots = new Map() // name -> { t, fb, w, h }: made again when the size changes
+  function target (name, w, h) {
+    let s = spots.get(name)
+    if (!s) { s = { t: texture({ mips: true }), fb: gl.createFramebuffer(), w: 0, h: 0 }; spots.set(name, s) }
+    if (s.w !== w || s.h !== h) {
+      show('from', s.t)
+      const fine = deep && w * h < BIG
+      gl.texImage2D(gl.TEXTURE_2D, 0, fine ? gl.RGBA16F : gl.RGBA8, w, h, 0, gl.RGBA, fine ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null)
+      // (No smaller copies until something asks for them.)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 0)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, s.fb)
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, s.t, 0)
+      Object.assign(s, { w, h })
+    }
+    return s
+  }
+  function draw (to) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, to?.fb || null)
+    gl.viewport(0, 0, to?.w || canvas.width, to?.h || canvas.height)
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+  }
+  function keepCopy (from, to) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, from.fb)
+    show('from', to.t)
+    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, from.w, from.h)
+  }
+  function smaller (t) {
+    show('from', t)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 1000)
+    gl.generateMipmap(gl.TEXTURE_2D)
+  }
+
+  // Something drawn, blurred: from a smaller copy, since nobody can see the
+  // difference and it's many times less work. Returns where it is.
+  function blur (from, amount, kind = 'even', turn = 0) {
+    const long = Math.max(from.w, from.h)
+    const reach = (amount / 100) ** 1.6 * long * (kind === 'even' ? 0.045 : kind === 'lens' ? 0.06 : 0.3)
+    const down = Math.max(0, Math.floor(Math.log2(Math.max(1, reach / (kind === 'even' ? 4 : kind === 'lens' ? 9 : 16)))))
+    const [w, h] = [Math.max(1, from.w >> down), Math.max(1, from.h >> down)]
+    const across = target('across', w, h) // (before `from` is shown: making one takes its place)
+    smaller(from.t)
+    const p = run(BLUR)
+    if (kind === 'even') {
+      p.set({ how: { int: 0 }, sigma: Math.max(0.3, reach / 2 ** down), lod: down, step1: [1 / w, 0] })
+      draw(across)
+      const downward = target('downward', w, h)
+      p.set({ lod: 0, step1: [0, 1 / h] })
+      show('from', across.t)
+      draw(downward)
+      return downward
+    }
+    const a = (turn * Math.PI) / 180
+    const lod = Math.max(0, Math.log2(Math.max(1, reach / (kind === 'lens' ? 7 : 40))))
+    p.set({ how: { int: BLURS.findIndex(([k]) => k === kind) }, lod, step1: kind === 'lens' ? [reach / from.w, reach / from.h] : kind === 'motion' ? [(Math.cos(a) * reach) / from.w, (-Math.sin(a) * reach) / from.h] : [(amount / 100) * 0.5, 0] })
+    draw(across)
+    return across
+  }
+
+  // ---- what's kept for each layer ----
+
+  const kept = new Map() // layer id -> { mask, maskT, version, canvas, contentT, sig }
+  const keep = (id) => { let k = kept.get(id); if (!k) kept.set(id, (k = {})); return k }
+  const pictures = new Map() // src -> a decoded picture, or null while it's read
+  function pictureOf (address) {
+    if (!address) return null
+    if (!pictures.has(address)) {
+      pictures.set(address, null)
+      const img = new Image()
+      img.src = address
+      img.decode().then(() => { pictures.set(address, img); onReady() }).catch(() => {})
+    }
+    return pictures.get(address)
+  }
+  let pixels = null // { w, h, data, of }
+  const pixelsAt = (w, h) => {
+    if (!image || pixels?.of === image && pixels.w === w && pixels.h === h) return pixels?.data || null
+    const c = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true })
+    c.drawImage(image, 0, 0, w, h)
+    pixels = { w, h, of: image, data: c.getImageData(0, 0, w, h).data }
+    return pixels.data
+  }
+
+  function maskFor (l, live) {
+    const k = keep(l.id)
+    k.mask ||= createMask()
+    const small = Math.min(1, maskMax / Math.max(size.width, size.height))
+    const { canvas: painted, version } = k.mask(l, Math.max(1, Math.round(size.width * small)), Math.max(1, Math.round(size.height * small)), { pixelsAt, live })
+    if (!k.maskT) k.maskT = texture()
+    if (k.version !== version) { fill('mask', k.maskT, painted); k.version = version }
+    return k.maskT
+  }
+
+  function contentFor (l, edits, w, h) {
+    const k = keep(l.id)
+    const { id, order, name, visible, opacity, blend, strokes, area, ...drawn } = l
+    const sig = JSON.stringify([drawn, edits.crop, w, h, size, l.kind === 'picture' && Boolean(pictureOf(l.src))])
+    if (k.sig !== sig) {
+      k.canvas ||= new OffscreenCanvas(1, 1)
+      if (k.canvas.width !== w || k.canvas.height !== h) { k.canvas.width = w; k.canvas.height = h }
+      drawContent(k.canvas.getContext('2d'), l, edits, w, h, size, pictureOf)
+      k.contentT ||= texture()
+      fill('content', k.contentT, k.canvas)
+      k.sig = sig
+    }
+    return k.contentT
+  }
+
+  function layer (l, edits, from, to, { live, reveal }) {
+    const { kind } = l
+    const blurs = kind === 'adjust' && l.blur > 0
+    const blurred = blurs && blur(from, l.blur, l.blurKind, l.blurTurn)
+    if (kind === 'adjust' && l.detail) smaller(from.t)
+    const masked = Boolean(l.area || l.strokes.length || live)
+    const mask = masked && maskFor(l, live)
+    const content = (kind === 'text' || kind === 'picture') && contentFor(l, edits, to.w, to.h)
+    const p = run(LAYER)
+    if (blurred) show('blurred', blurred.t)
+    if (mask) show('mask', mask)
+    if (content) show('content', content)
+    show('under', from.t)
+    place(p, edits.crop)
+    const a = (l.turn * Math.PI) / 180
+    const one = kind === 'fill' ? rgb(l.color) : [0, 0, 0]
+    p.set({
+      kind: { int: kind === 'adjust' ? 0 : kind === 'fill' ? 1 : 2 },
+      blend: { int: BLENDS.findIndex(([k]) => k === l.blend) },
+      opacity: reveal ? 1 : l.opacity / 100,
+      reveal,
+      masked,
+      flipped: l.flipped && (masked || isPartial(l)),
+      blurs,
+      like: l.like ? [...rgb(l.like), l.likeReach / 100] : [0, 0, 0, -1],
+      likeSoft: l.likeSoft / 100,
+      between: [l.darkest / 100, l.lightest / 100],
+      exposure: l.exposure,
+      hue: l.hue / 360,
+      ...Object.fromEntries(['contrast', 'highlights', 'shadows', 'warmth', 'tint', 'saturation', 'detail'].map((k) => [k, l[k] / 100])),
+      colorA: [...one, 1],
+      colorB: [...(l.color2 ? rgb(l.color2) : one), 1],
+      style: { int: l.style === 'round' ? 2 : 1 },
+      across: [Math.cos(a), Math.sin(a), to.w / to.h]
+    })
+    draw(to)
+  }
+
+  let before = [] // each step's, last time
+  let held = [] // those of the picture put by
+  function sigOf (l, painting, reveal) {
+    const { strokes, src: address, ...rest } = l
+    const live = painting?.layer === l.id ? painting.points.length : 0
+    return JSON.stringify([rest, strokes.length, strokes.at(-1)?.points.length, address.length, Boolean(l.kind === 'picture' && pictureOf(address)), live, reveal === l.id])
+  }
+
+  function place (p, crop) {
+    p.set({
+      box: [crop.box.x, crop.box.y, crop.box.w, crop.box.h],
+      turn: { int: crop.rotate / 90 },
+      flip: crop.flip,
+      straighten: (crop.straighten * Math.PI) / 180,
+      srcSize: [size.width, size.height],
+      lean: [(crop.leanX / 100) * LEAN * 0.5, (crop.leanY / 100) * LEAN * 0.5, (crop.bow / 100) * BOW]
+    })
+  }
+
+  function develop ({ crop, adjust, curves, grade, effects }, to) {
+    const p = run(DEVELOP)
+    table('curve', curve, curveTables(curves))
+    const mix = mixTable(grade)
+    table('mixer', mixer, mix)
+    p.tell('tones[0]', new Float32Array(TONES.flatMap(([t]) => toneTint(grade, t))))
+    if (grade.lut && grade.lut.data !== lutNow) {
+      lutNow = grade.lut.data
+      show('lut', lut, gl.TEXTURE_3D)
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+      gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGB, grade.lut.size, grade.lut.size, grade.lut.size, 0, gl.RGB, gl.UNSIGNED_BYTE, lutBytes(grade.lut))
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+    }
+    place(p, crop)
+    p.set({
+      exposure: adjust.exposure,
+      ...Object.fromEntries(['contrast', 'highlights', 'shadows', 'warmth', 'tint', 'saturation', 'vibrance', 'clarity', 'sharpen', 'fade'].map((k) => [k, adjust[k] / 100])),
+      denoise: effects.denoise / 100,
+      dehaze: effects.dehaze / 100,
+      key: effects.keyColor ? [...rgb(effects.keyColor), Math.max(0.01, effects.keyReach / 100)] : [0, 0, 0, 0],
+      keyEdge: [effects.keySoft / 100, effects.keySpill / 100],
+      balance: grade.balance / 100,
+      mixed: mix.some((x, i) => i % 4 < 3 && x !== 128),
+      lutAmount: grade.lut ? grade.lutAmount / 100 : 0,
+      lutSize: grade.lut?.size || 1
+    })
+    show('src', src)
+    draw(to)
+  }
 
   return {
     canvas,
     maxSize: gl.getParameter(gl.MAX_TEXTURE_SIZE),
     // The picture (an ImageBitmap, image or canvas).
     // size: its own, for a video, whose element says something else.
-    setImage (image, { width, height } = image) {
-      gl.activeTexture(gl.TEXTURE0)
-      gl.bindTexture(gl.TEXTURE_2D, srcTex)
+    setImage (from, { width, height } = from) {
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image)
+      fill('src', src, from)
       gl.generateMipmap(gl.TEXTURE_2D)
       size = { width, height }
+      image = from
+      pictureNow++
+      pixels = null
     },
-    // The masks of the layers (canvases the size of the picture, or smaller).
-    setMasks (canvases) {
-      canvases.slice(0, MAX_LAYERS).forEach((c, i) => {
-        gl.activeTexture(gl.TEXTURE2 + i)
-        gl.bindTexture(gl.TEXTURE_2D, maskTex[i])
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c)
-      })
-    },
-    // Draws with the edits (readEdits in model.js); `scale` makes
-    // the output smaller (for the screen). Returns the size drawn.
-    draw ({ crop, adjust, curves, grade, layers }, { scale = 1 } = {}) {
-      const out = outputSize(size.width, size.height, crop)
-      canvas.width = Math.max(1, Math.round(out.width * scale))
-      canvas.height = Math.max(1, Math.round(out.height * scale))
-      gl.viewport(0, 0, canvas.width, canvas.height)
-      gl.activeTexture(gl.TEXTURE1)
-      gl.bindTexture(gl.TEXTURE_2D, curveTex)
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, curveTables(curves))
-      const table = mixTable(grade)
-      gl.activeTexture(gl.TEXTURE0 + LUT + 1)
-      gl.bindTexture(gl.TEXTURE_2D, mixTex)
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, table)
-      gl.uniform1i(u('mixed'), table.some((x, i) => i % 4 < 3 && x !== 128) ? 1 : 0)
-      gl.uniform4fv(u('tones'), new Float32Array(TONES.flatMap(([t]) => toneTint(grade, t))))
-      if (grade.lut && grade.lut.data !== lutNow) {
-        lutNow = grade.lut.data
-        gl.activeTexture(gl.TEXTURE0 + LUT)
-        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
-        gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGB, grade.lut.size, grade.lut.size, grade.lut.size, 0, gl.RGB, gl.UNSIGNED_BYTE, lutBytes(grade.lut))
-        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+    // Draws with the edits (readEdits in model.js); scale makes the output
+    // smaller (for the screen). painting: a stroke still being painted.
+    // reveal: a layer to show the reach of, in red.
+    // Returns the size drawn.
+    draw (edits, { scale = 1, painting = null, reveal = null } = {}) {
+      const out = outputSize(size.width, size.height, edits.crop)
+      const [w, h] = [Math.max(1, Math.round(out.width * scale)), Math.max(1, Math.round(out.height * scale))]
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h }
+      const { adjust, effects } = edits
+      const layers = edits.layers.filter((l) => changesAnything(l) || ((painting?.layer === l.id || reveal === l.id) && l.visible))
+      // (A video goes back and forth between clips, so not at once.)
+      if (kept.size > 48) for (const id of [...kept.keys()]) if (!edits.layers.some((l) => l.id === id)) { const k = kept.get(id); gl.deleteTexture(k.maskT || null); gl.deleteTexture(k.contentT || null); kept.delete(id) }
+      const finishes = Boolean(effects.glow || adjust.vignette || adjust.grain)
+      if (!layers.length && !finishes) { develop(edits, null); return { width: w, height: h } }
+      // What each step depends on. Changing one layer starts again from the
+      // picture as it was under it, which is kept from the time before.
+      const { lut: look, ...grading } = edits.grade
+      const steps = [JSON.stringify([pictureNow, w, h, edits.crop, adjust, edits.curves, grading, look && [look.name, look.data.length, lutNow === look.data], effects]), ...layers.map((l) => sigOf(l, painting, reveal))]
+      const differs = steps.findIndex((x, i) => x !== before[i])
+      const start = held.length < steps.length && held.every((x, i) => x === steps[i]) ? held.length : 0
+      const turns = [target('one', w, h), target('two', w, h)]
+      let from = start && target('held', w, h)
+      for (let i = start; i < steps.length; i++) {
+        if (i > start && i === differs) { keepCopy(from, target('held', w, h)); held = steps.slice(0, i) }
+        const to = !finishes && i === steps.length - 1 ? null : turns[i % 2]
+        const l = layers[i - 1]
+        if (l) layer(l, edits, from, to || { fb: null, w, h }, { live: painting?.layer === l.id ? painting : null, reveal: reveal === l.id })
+        else develop(edits, to)
+        from = to
       }
-      gl.uniform1f(u('lutAmount'), grade.lut ? grade.lutAmount / 100 : 0)
-      gl.uniform1f(u('lutSize'), grade.lut?.size || 1)
-      gl.uniform4f(u('box'), crop.box.x, crop.box.y, crop.box.w, crop.box.h)
-      gl.uniform1i(u('turn'), crop.rotate / 90)
-      gl.uniform1i(u('flip'), crop.flip ? 1 : 0)
-      gl.uniform1f(u('straighten'), (crop.straighten * Math.PI) / 180)
-      gl.uniform2f(u('srcSize'), size.width, size.height)
-      gl.uniform1f(u('exposure'), adjust.exposure)
-      for (const k of ['contrast', 'highlights', 'shadows', 'warmth', 'tint', 'saturation', 'vibrance', 'vignette', 'clarity', 'sharpen', 'grain', 'fade']) gl.uniform1f(u(k), adjust[k] / 100)
-      const shown = layers.filter((l) => l.visible)
-      gl.uniform1i(u('layerCount'), shown.length)
-      const la = new Float32Array(MAX_LAYERS * 4)
-      shown.forEach((l, i) => la.set([l.adjust.exposure, l.adjust.contrast / 100, l.adjust.warmth / 100, l.adjust.saturation / 100], i * 4))
-      gl.uniform4fv(u('layerA'), la)
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
-      return { width: canvas.width, height: canvas.height }
+      before = steps
+      if (finishes) {
+        const lit = effects.glow && blur(from, 30 + effects.glowSize * 0.7)
+        const p = run(FINISH)
+        if (lit) show('blurred', lit.t)
+        show('under', from.t)
+        place(p, edits.crop)
+        p.set({ vignette: adjust.vignette / 100, grain: adjust.grain / 100, glow: effects.glow / 100 })
+        draw(null)
+      }
+      return { width: w, height: h }
+    },
+    // Once everything the layers put on it has been read.
+    async ready (edits) {
+      await Promise.all(edits.layers.filter((l) => l.kind === 'picture' && l.src).map(async ({ src: address }) => {
+        if (pictures.get(address)) return
+        const img = new Image()
+        img.src = address
+        await img.decode().then(() => pictures.set(address, img), () => {})
+      }))
+      await document.fonts?.ready
     },
     destroy () { gl.getExtension('WEBGL_lose_context')?.loseContext() }
   }
-}
-
-// The picture with its spots filled in, on a canvas. `done`: how many of
-// them the canvas already has (0: it's painted from the picture first).
-export function paintSpots (canvas, image, spots, done = 0) {
-  const c = canvas.getContext('2d', { willReadFrequently: true })
-  if (!done) {
-    canvas.width = image.width
-    canvas.height = image.height
-    c.drawImage(image, 0, 0)
-  }
-  const read = (x, y, w, h) => c.getImageData(x, y, w, h).data
-  for (const s of spots.slice(done)) {
-    const p = healed(read, canvas.width, canvas.height, s)
-    if (p) c.putImageData(new ImageData(p.data, p.width, p.height), p.x, p.y)
-  }
-  return canvas
-}
-
-// A layer's mask, its area and then its strokes, onto a canvas (w x h, the
-// picture's proportions). Soft brushes fade toward their edge.
-export function paintMask (canvas, { area, strokes }, w, h) {
-  canvas.width = w
-  canvas.height = h
-  const c = canvas.getContext('2d')
-  c.clearRect(0, 0, w, h)
-  if (area) {
-    c.save()
-    let g
-    if (area.kind === 'line') g = c.createLinearGradient(area.x1 * w, area.y1 * h, area.x2 * w, area.y2 * h)
-    else {
-      c.translate(area.x * w, area.y * h)
-      c.scale(area.rx * w, area.ry * h)
-      g = c.createRadialGradient(0, 0, Math.min(0.99, 1 - area.soft), 0, 0, 1)
-    }
-    // (In steps, so it eases in and out: a straight ramp shows its ends.)
-    for (let i = 0; i <= 8; i++) {
-      const t = i / 8
-      const a = 1 - t * t * (3 - 2 * t)
-      g.addColorStop(t, `rgba(0,0,0,${area.outside ? 1 - a : a})`)
-    }
-    c.fillStyle = g
-    if (area.kind === 'line') c.fillRect(0, 0, w, h)
-    else c.fillRect(-1000, -1000, 2000, 2000)
-    c.restore()
-  }
-  for (const s of strokes) {
-    const r = Math.max(1, s.size * w)
-    c.globalCompositeOperation = s.erase ? 'destination-out' : 'source-over'
-    const pts = s.points
-    // Dabs along the stroke, a fraction of the brush apart.
-    const step = Math.max(1, r * 0.25)
-    const dab = (x, y) => {
-      const g = c.createRadialGradient(x, y, 0, x, y, r)
-      const hard = Math.max(0, 1 - s.soft)
-      g.addColorStop(0, 'rgba(0,0,0,1)')
-      g.addColorStop(Math.min(0.99, hard), 'rgba(0,0,0,1)')
-      g.addColorStop(1, 'rgba(0,0,0,0)')
-      c.fillStyle = g
-      c.beginPath()
-      c.arc(x, y, r, 0, Math.PI * 2)
-      c.fill()
-    }
-    let px = pts[0] * w
-    let py = pts[1] * h
-    dab(px, py)
-    for (let i = 2; i + 1 < pts.length; i += 2) {
-      const x = pts[i] * w
-      const y = pts[i + 1] * h
-      const d = Math.hypot(x - px, y - py)
-      for (let t = step; t <= d; t += step) dab(px + ((x - px) * t) / d, py + ((y - py) * t) / d)
-      px = x
-      py = y
-    }
-  }
-  c.globalCompositeOperation = 'source-over'
-  return canvas
 }

@@ -7,7 +7,10 @@
 //                                     or weaker, lighter or darker (-100..100)
 //     'shadows.h' (0..360), 'shadows.s' (0..100), 'shadows.l' (-100..100)
 //                                     a color laid into the shadows, the
-//                                     midtones ('mids') and the highlights
+//                                     midtones ('mids'), the highlights ('highs')
+//                                     and all of it ('all')
+//     'balance'                       -100..100: more of it shadows, or
+//                                     highlights, to those
 //     'lut'                           { name, size, data }: a look from a
 //                                     .cube file, as bytes in base64
 //     'lutAmount'                     0..100
@@ -17,13 +20,14 @@ import { ADJUST, ADJUSTMENTS, CURVE } from './model.js'
 export const GRADE = 'photo.grade'
 // Each hue, where it is on the wheel, and a color to show it by.
 export const HUES = [['red', 'Reds', 0], ['orange', 'Oranges', 30], ['yellow', 'Yellows', 60], ['green', 'Greens', 120], ['aqua', 'Aquas', 180], ['blue', 'Blues', 225], ['purple', 'Purples', 270], ['pink', 'Pinks', 320]]
-export const TONES = [['shadows', 'Shadows'], ['mids', 'Midtones'], ['highs', 'Highlights']]
+export const TONES = [['shadows', 'Shadows'], ['mids', 'Midtones'], ['highs', 'Highlights'], ['all', 'All of it']]
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, Number(n) || 0))
 
 const RANGE = {}
 for (const [h] of HUES) for (const k of 'hsl') RANGE[`${h}.${k}`] = [-100, 100]
 for (const [t] of TONES) Object.assign(RANGE, { [`${t}.h`]: [0, 360], [`${t}.s`]: [0, 100], [`${t}.l`]: [-100, 100] })
 RANGE.lutAmount = [0, 100]
+RANGE.balance = [-100, 100]
 
 export function readGrade (ydoc) {
   const m = ydoc.getMap(GRADE)
@@ -42,7 +46,7 @@ export function setGrade (ydoc, patch) {
   })
 }
 
-export const isGraded = (ydoc) => { const g = readGrade(ydoc); return Boolean(g.lut && g.lutAmount) || Object.keys(RANGE).some((k) => !/\.h$|lutAmount/.test(k) && g[k]) || HUES.some(([h]) => g[`${h}.h`]) }
+export const isGraded = (ydoc) => { const g = readGrade(ydoc); return Boolean(g.lut && g.lutAmount) || Object.keys(RANGE).some((k) => !/\.h$|lutAmount|balance/.test(k) && g[k]) || HUES.some(([h]) => g[`${h}.h`]) }
 
 // What the hue mix does to every hue, as 256 steps round the wheel of
 // [turn, strength, lightness, 255], 128 being no change: a texture for the
@@ -77,8 +81,8 @@ export function toneTint (grade, tone) {
 
 const S = (points) => ({ rgb: points })
 export const LOOKS = [
-  { name: 'Warm print', adjust: { warmth: 22, contrast: 8, vibrance: 12, fade: 18 }, grade: { 'highs.h': 42, 'highs.s': 22, 'shadows.h': 20, 'shadows.s': 12 } },
-  { name: 'Morning', adjust: { exposure: 0.2, shadows: 24, highlights: -20, warmth: -10, vibrance: 14 }, grade: { 'shadows.h': 215, 'shadows.s': 18, 'highs.h': 48, 'highs.s': 14 } },
+  { name: 'Warm print', adjust: { warmth: 12, contrast: 8, vibrance: 12, fade: 18 }, grade: { 'highs.h': 42, 'highs.s': 22, 'shadows.h': 20, 'shadows.s': 12 } },
+  { name: 'Morning', adjust: { exposure: 0.2, shadows: 24, highlights: -20, warmth: -6, vibrance: 14 }, grade: { 'shadows.h': 215, 'shadows.s': 18, 'highs.h': 48, 'highs.s': 14 } },
   { name: 'Dusk', adjust: { contrast: 14, vibrance: 8 }, grade: { 'shadows.h': 195, 'shadows.s': 38, 'highs.h': 28, 'highs.s': 34, 'blue.h': -18, 'orange.s': 12 } },
   { name: 'Faded', adjust: { contrast: -12, saturation: -22, fade: 48, grain: 18 }, grade: { 'shadows.h': 230, 'shadows.s': 12 } },
   { name: 'Garden', adjust: { shadows: 14, vibrance: 22, clarity: 14 }, grade: { 'green.h': -14, 'green.s': 10, 'green.l': -10, 'yellow.h': 8 } },
@@ -160,4 +164,15 @@ export function autoLight (counts) {
     shadows: dark < 0.04 ? 18 : 0,
     vibrance: 12
   }
+}
+
+// The warmth and tint that make a color ([r, g, b], 0..255, as it was taken)
+// gray: what an eyedropper on a white wall wants. The same sums as the
+// shader's, the other way.
+export function grayFrom (rgb) {
+  const [r, g, b] = rgb.map((x) => Math.max(0.004, x / 255) ** 2.2)
+  const w = clamp((b - r) / (0.26 * r + 0.3 * b), -1, 1)
+  const out = [r * (1 + 0.26 * w), g * (1 + 0.02 * w), b * (1 - 0.3 * w)].map((x) => x ** (1 / 2.2))
+  const t = clamp((1 - (out[0] + out[2]) / 2 / out[1]) / 0.2, -1, 1)
+  return { warmth: Math.round(w * 100), tint: Math.round(t * 100) }
 }

@@ -1,73 +1,53 @@
-// The parts of the photo editor that work on a place in the picture: layers
-// (a gradient, a circle or what's painted) and spots taken out. photo-view.js
-// draws; these are their tabs and what the pointer does on the picture.
+// What the pointer does on a picture being edited: saying where a layer shows
+// (a gradient, a circle, a brush, a loop), placing text and pictures, taking
+// spots out, and picking up a color. photo-view.js draws, photo-layers.js has
+// the layers' panel; the spots' is here.
 
-import {
-  readCrop, readLayers, readSpots, addLayer, updateLayer, removeLayer, addStroke, clearStrokes,
-  addSpot, updateSpot, removeSpot, toSource, fromSource, ADJUSTMENTS, LAYER_ADJUSTMENTS, MAX_LAYERS
-} from '@commonplace/photos/model'
+import { readCrop, readLayers, readSpots, updateLayer, addStroke, addSpot, updateSpot, removeSpot, toSource, fromSource } from '@commonplace/photos/model'
 import { placeFor } from '@commonplace/photos/heal'
+import { contentBox } from '@commonplace/photos/content'
 import { el, toast, plural } from './ui.js'
 
 const press = (label, on, onclick, more = {}) => el('button', { type: 'button', class: 'btn btn-quiet', 'aria-pressed': on == null ? null : String(on), onclick, ...more }, label)
-const percent = (x) => `${Math.round(x)}%`
 
-// What the pointer does on the picture, from the tab that's open.
+const layerOf = (v) => readLayers(v.ydoc).find((l) => l.id === v.layer)
+
+// What the pointer does, from the tab that's open.
 export function modeOf (v) {
+  if (v.picking) return 'pick'
   if (v.tab === 'crop') return 'crop'
   if (v.tab === 'spots') return 'spots'
-  const cur = v.tab === 'layers' && readLayers(v.ydoc).find((l) => l.id === v.layer)
+  const cur = v.tab === 'layers' && layerOf(v)
   if (!cur) return null
-  return cur.area && v.brush.tool === 'area' ? 'area' : 'brush'
+  const { tool } = v.brush
+  if (tool === 'place') return cur.kind === 'text' || cur.kind === 'picture' ? 'place' : null
+  if (tool === 'area') return cur.area ? 'area' : null
+  return tool === 'loop' ? 'loop' : tool ? 'brush' : null
 }
 
-// ---- layers ---------------------------------------------------------------------------
-
-const AREAS = {
-  line: { name: 'Gradient', area: { kind: 'line', x1: 0.5, y1: 0, x2: 0.5, y2: 0.5 }, hint: 'Drag on the photo from where it should be strongest to where it should end.' },
-  round: { name: 'Circle', area: { kind: 'round', x: 0.5, y: 0.5, rx: 0.25, ry: 0.25, soft: 0.6 }, hint: 'Drag on the photo from the middle outward.' }
-}
-
-export function layersTab (v, e, ro, fmt) {
-  const { layers } = e
-  const again = () => v.syncPanel(true)
-  if (!layers.some((l) => l.id === v.layer)) { v.layer = layers[0]?.id || null; v.brush.tool = layers[0]?.area ? 'area' : 'paint' }
-  const cur = layers.find((l) => l.id === v.layer)
-  if (cur && !cur.area && v.brush.tool === 'area') v.brush.tool = 'paint'
-  const pick = (l) => { v.layer = l.id; v.brush.tool = l.area ? 'area' : 'paint'; again() }
-  const add = (kind) => {
-    try {
-      const a = AREAS[kind]
-      const n = layers.filter((l) => (l.area?.kind || 'paint') === kind).length
-      v.brush.tool = a ? 'area' : 'paint'
-      v.layer = addLayer(v.ydoc, { name: `${a?.name || 'Painted'}${n ? ` ${n + 1}` : ''}`, area: a && { ...a.area, ...(kind === 'round' ? { ry: Math.min(0.5, (0.25 * v.image.width) / v.image.height) } : {}) } })
-      again()
-    } catch (err) { toast(err.message) }
+// The picture as it was taken, to read colors from: [r, g, b] at a place in
+// it (0..1), the middle of a few points so a speck of noise isn't picked.
+export function colorAt (v, [x, y]) {
+  if (v.sample?.of !== v.image) {
+    const c = document.createElement('canvas')
+    const k = Math.min(1, 1600 / Math.max(v.image.width, v.image.height))
+    c.width = Math.max(1, Math.round(v.image.width * k))
+    c.height = Math.max(1, Math.round(v.image.height * k))
+    const g = c.getContext('2d', { willReadFrequently: true })
+    g.drawImage(v.image, 0, 0, c.width, c.height)
+    v.sample = { of: v.image, g }
   }
-  const tool = (id, label) => press(label, v.brush.tool === id, () => { v.brush.tool = id; again() })
-  return [
-    el('ul', { class: 'photo-layers' }, ...layers.map((l) => el('li', { class: l.id === v.layer ? 'on' : '' },
-      el('input', { type: 'checkbox', checked: l.visible ? '' : null, disabled: ro || null, 'aria-label': `Show ${l.name}`, onchange: (ev) => updateLayer(v.ydoc, l.id, { visible: ev.target.checked }) }),
-      el('button', { type: 'button', class: 'link-button', onclick: () => pick(l) }, l.name),
-      ro ? null : el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `Remove ${l.name}`, onclick: () => removeLayer(v.ydoc, l.id) }, '×')))),
-    ro || layers.length >= MAX_LAYERS ? null : el('div', { class: 'photo-buttons' }, press('+ Paint', null, () => add('paint')), press('+ Gradient', null, () => add('line')), press('+ Circle', null, () => add('round'))),
-    cur
-      ? el('div', { class: 'photo-layer' },
-        ro ? null : el('div', { class: 'photo-buttons' }, cur.area ? tool('area', AREAS[cur.area.kind].name) : null, tool('paint', 'Paint'), tool('erase', 'Erase'), cur.strokes.length ? press('Clear the paint', null, () => clearStrokes(v.ydoc, cur.id)) : null),
-        el('p', { class: 'fineprint-plain' }, v.brush.tool === 'area' ? AREAS[cur.area.kind].hint : v.brush.tool === 'erase' ? 'Paint where this layer shouldn’t change the photo.' : 'Paint on the photo where it should change.'),
-        ...(v.brush.tool === 'area'
-          ? cur.area.kind === 'round'
-              ? [v.slider('Softness', Math.round(cur.area.soft * 100), 0, 100, 1, (x) => updateLayer(v.ydoc, cur.id, { area: { soft: x / 100 } }), ro, percent),
-                  el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: cur.area.outside ? '' : null, disabled: ro || null, onchange: (ev) => updateLayer(v.ydoc, cur.id, { area: { outside: ev.target.checked } }) }), 'Everything outside it instead')]
-              : []
-          : [v.slider('Brush size', Math.round(v.brush.size * 100), 1, 30, 1, (x) => { v.brush.size = x / 100 }, false, percent),
-              v.slider('Softness', Math.round(v.brush.soft * 100), 0, 100, 1, (x) => { v.brush.soft = x / 100 }, false, percent)]),
-        ...LAYER_ADJUSTMENTS.map((k) => {
-          const [, label, lo, hi, step] = ADJUSTMENTS.find((a) => a[0] === k)
-          return v.slider(label, cur.adjust[k], lo, hi, step, (x) => updateLayer(v.ydoc, cur.id, { adjust: { [k]: x } }), ro, fmt(k))
-        }))
-      : el('p', { class: 'fineprint-plain' }, 'A layer changes part of the photo: say where, then choose how.')
-  ].filter(Boolean)
+  const { g } = v.sample
+  const [px, py] = [Math.floor(x * g.canvas.width) - 1, Math.floor(y * g.canvas.height) - 1]
+  const d = g.getImageData(px, py, 3, 3).data
+  return [0, 1, 2].map((k) => { let sum = 0; let n = 0; for (let i = k; i < d.length; i += 4) if (d[i - k + 3]) { sum += d[i]; n++ } return Math.round(sum / (n || 1)) })
+}
+export const toHex = (rgb) => `#${rgb.map((n) => n.toString(16).padStart(2, '0')).join('')}`
+
+// Asks for a color from the picture: the next click on it gives one.
+export function pickColor (v, say, done) {
+  v.picking = v.picking?.say === say ? null : { say, done }
+  v.syncPanel(true)
 }
 
 // ---- spots ------------------------------------------------------------------------------
@@ -96,6 +76,7 @@ export function drawPlaces (v, e) {
   const loop = (x, y, rx, ry) => Array.from({ length: 49 }, (_, i) => at(x + Math.cos(i / 24 * Math.PI) * rx, y + Math.sin(i / 24 * Math.PI) * ry).map((n) => n.toFixed(1)).join(' ')).join('L')
   const shapes = []
   const line = (d, dotted = false) => shapes.push(`<path class="under" d="M${d}"/><path d="M${d}"${dotted ? ' class="dotted"' : ''}/>`)
+  if (v.mode === 'place') { drawPlaced(v, e, W, H); return }
   const dot = ([x, y], full = false) => shapes.push(`<circle class="${full ? 'full' : ''}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6"/>`)
   if (v.mode === 'area') {
     const a = e.layers.find((l) => l.id === v.layer)?.area
@@ -109,6 +90,8 @@ export function drawPlaces (v, e) {
       dot(at(a.x + a.rx, a.y))
       dot(at(a.x, a.y + a.ry))
     }
+  } else if (v.mode === 'loop' && v.looping) {
+    line(Array.from({ length: v.looping.length / 2 }, (_, i) => at(v.looping[i * 2], v.looping[i * 2 + 1]).map((n) => n.toFixed(1)).join(' ')).join('L') || '0 0')
   } else if (v.mode === 'spots') {
     const k = image.width / image.height
     for (const s of e.spots) {
@@ -121,8 +104,23 @@ export function drawPlaces (v, e) {
   if (shapes.length) v.overlay.insertAdjacentHTML('beforeend', `<svg class="photo-places" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${shapes.join('')}</svg>`)
 }
 
-// v: photo-view.js's; redraw draws again (strokes: while one is painted).
-export function wirePlaces (v, redraw) {
+// Text or a picture on the picture: a box to drag, turn and make larger.
+let ruler = null
+function drawPlaced (v, e, W, H) {
+  const l = e.layers.find((x) => x.id === v.layer)
+  if (!l) return
+  ruler ||= document.createElement('canvas').getContext('2d')
+  const b = contentBox(ruler, l, e, W, H, v.image)
+  v.overlay.append(el('div', { class: 'photo-placed', style: `left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px;transform:translate(-50%,-50%) rotate(${b.turn}deg)` },
+    el('span', { class: 'photo-crop-handle h-se', 'data-h': 'size' }), el('span', { class: 'photo-turn', 'data-h': 'turn' })))
+}
+
+// overlay: what lies over the picture. view(): the photo editor's state (in a
+// video, the picked clip's; nothing when there's none). redraw draws again
+// (after what's being painted grew).
+export function wirePlaces (overlay, view, redraw) {
+  let v = null
+
   // Follows the pointer until it lifts: move and up get where it is, as a
   // place in the picture as taken, 0..1.
   const follow = (ev, begin) => {
@@ -132,12 +130,12 @@ export function wirePlaces (v, redraw) {
     const src = (e) => toSource(crop, [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height], width, height)
     // How far apart two places are on screen, near enough.
     const apart = ([ax, ay], [bx, by]) => { const [p, q] = [[ax, ay], [bx, by]].map((s) => fromSource(crop, s, width, height)); return Math.hypot((p[0] - q[0]) * r.width, (p[1] - q[1]) * r.height) }
-    const does = begin(src(ev), { crop, apart, ratio: width / height })
+    const does = begin(src(ev), { crop, apart, ratio: width / height, on: ev })
     if (!does) return
     ev.preventDefault()
     v.overlay.setPointerCapture(ev.pointerId)
     v.held = true
-    const move = (e) => does.move?.(src(e))
+    const move = (e) => does.move?.(src(e), e)
     const up = () => {
       v.overlay.removeEventListener('pointermove', move)
       v.overlay.removeEventListener('pointerup', up)
@@ -151,10 +149,11 @@ export function wirePlaces (v, redraw) {
     v.overlay.addEventListener('pointercancel', up)
   }
 
-  const brush = (at, { crop }) => {
-    v.painting = { layer: v.layer, points: [...at], size: v.brush.size * crop.box.w, soft: v.brush.soft, erase: v.brush.tool === 'erase' }
+  const brush = (at, { crop, on }) => {
+    // (Alt or Option: the other way, for as long as it's held as it starts.)
+    v.painting = { layer: v.layer, points: [...at], size: v.brush.size * crop.box.w, soft: v.brush.soft, erase: (v.brush.tool === 'erase') !== on.altKey, keep: v.brush.keep ? colorAt(v, at) : null }
     return {
-      move (p) { v.painting.points.push(...p); redraw(true) },
+      move (p) { v.painting.points.push(...p); redraw() },
       up () {
         const s = v.painting
         v.painting = null
@@ -164,8 +163,39 @@ export function wirePlaces (v, redraw) {
     }
   }
 
+  const loop = (at, { crop, on }) => {
+    v.looping = [...at]
+    return {
+      move (p) { v.looping.push(...p); redraw() },
+      up () {
+        addStroke(v.ydoc, v.layer, { points: v.looping, lasso: true, size: 0.05 * crop.box.w, soft: v.brush.soft, erase: on.altKey })
+        v.looping = null
+      }
+    }
+  }
+
+  const place = (at, { on }) => {
+    const l = layerOf(v)
+    const h = on.target.dataset?.h
+    if (!l) return null
+    if (!h) return { move: ([x, y]) => updateLayer(v.ydoc, l.id, { x: l.x + x - at[0], y: l.y + y - at[1] }) }
+    const box = on.target.parentNode.getBoundingClientRect()
+    const mid = [box.left + box.width / 2, box.top + box.height / 2]
+    const far = (e) => Math.hypot(e.clientX - mid[0], e.clientY - mid[1])
+    const from = far(on)
+    if (h === 'turn') return { move: (_, e) => { const a = Math.round(Math.atan2(e.clientX - mid[0], mid[1] - e.clientY) * 180 / Math.PI); updateLayer(v.ydoc, l.id, { turn: [0, 90, -90, 180, -180, 45, -45].find((k) => Math.abs(k - a) < 4) ?? a }) } }
+    return { move: (_, e) => { const k = far(e) / from; updateLayer(v.ydoc, l.id, l.kind === 'text' ? { size: l.size * k } : { w: l.w * k }) } }
+  }
+
+  const pick = (at) => {
+    const { done } = v.picking
+    v.picking = null
+    done(colorAt(v, at))
+    return {}
+  }
+
   const area = (at, { apart, ratio }) => {
-    const a = readLayers(v.ydoc).find((l) => l.id === v.layer)?.area
+    const a = layerOf(v)?.area
     if (!a) return null
     const set = (patch) => updateLayer(v.ydoc, v.layer, { area: patch })
     const near = (x, y) => apart(at, [x, y]) < 14
@@ -194,8 +224,10 @@ export function wirePlaces (v, redraw) {
     return {}
   }
 
-  v.overlay.addEventListener('pointerdown', (ev) => {
-    const begin = { brush, area, spots }[v.mode]
-    if (begin && v.writable() && v.image && ev.button === 0) follow(ev, begin)
+  overlay.addEventListener('pointerdown', (ev) => {
+    v = view()
+    if (!v) return
+    const begin = { brush, loop, area, spots, place, pick }[v.mode]
+    if (begin && v.writable() && v.image && ev.button === 0 && !v.space) follow(ev, begin)
   })
 }

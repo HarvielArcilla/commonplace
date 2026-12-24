@@ -101,6 +101,61 @@ export async function * atSpeed (pieces, speed) {
   while (turn * HOP * speed < end) yield window(held)
 }
 
+// ---- bass, treble and rumble -------------------------------------------------------------
+
+// What a clip's tone is made of, as the player's Web Audio filters have it:
+// [{ type, frequency, gain (dB) }].
+export const toneOf = ({ bass = 0, treble = 0, rumble = false }) => [
+  rumble ? { type: 'highpass', frequency: 90, gain: 0 } : null,
+  bass ? { type: 'lowshelf', frequency: 200, gain: bass * 15 } : null,
+  treble ? { type: 'highshelf', frequency: 3500, gain: treble * 15 } : null
+].filter(Boolean)
+
+// The same filters, worked out here (the Audio EQ Cookbook's sums, which are
+// what Web Audio uses), so a saved video sounds like it did playing.
+function biquad ({ type, frequency, gain }, rate) {
+  const w = (2 * Math.PI * frequency) / rate
+  const [sin, cos] = [Math.sin(w), Math.cos(w)]
+  if (type === 'highpass') {
+    const alpha = sin / (2 * 10 ** (1 / 20))
+    const a0 = 1 + alpha
+    return [(1 + cos) / 2 / a0, -(1 + cos) / a0, (1 + cos) / 2 / a0, (-2 * cos) / a0, (1 - alpha) / a0]
+  }
+  const A = 10 ** (gain / 40)
+  const up = type === 'highshelf' ? 1 : -1
+  const beta = 2 * Math.sqrt(A) * (sin / 2) * Math.SQRT2
+  const a0 = A + 1 - up * (A - 1) * cos + beta
+  return [
+    (A * (A + 1 + up * (A - 1) * cos + beta)) / a0,
+    (-2 * up * A * (A - 1 + up * (A + 1) * cos)) / a0,
+    (A * (A + 1 + up * (A - 1) * cos - beta)) / a0,
+    (2 * up * (A - 1 - up * (A + 1) * cos)) / a0,
+    (A + 1 - up * (A - 1) * cos - beta) / a0
+  ]
+}
+
+export async function * toned (pieces, item, rate) {
+  const filters = toneOf(item).map((f) => ({ k: biquad(f, rate), z: [[0, 0], [0, 0]] }))
+  if (!filters.length) { yield * pieces; return }
+  for await (const piece of pieces) {
+    yield piece.map((h, c) => {
+      const out = Float32Array.from(h)
+      for (const { k: [b0, b1, b2, a1, a2], z } of filters) {
+        let [z1, z2] = z[c]
+        for (let i = 0; i < out.length; i++) {
+          const x = out[i]
+          const y = b0 * x + z1
+          z1 = b1 * x - a1 * y + z2
+          z2 = b2 * x - a2 * y
+          out[i] = y
+        }
+        z[c] = [z1, z2]
+      }
+      return out
+    })
+  }
+}
+
 // Pieces of any length, taken a number of samples at a time (silence once
 // they run out).
 function reader (pieces) {
@@ -146,7 +201,7 @@ export async function * mix ({ clips, sounds, length, rate, open, talk = null })
       for (const x of items) {
         const [a, b] = [Math.max(at, x.from), Math.min(at + n, x.to)]
         if (b <= a) continue
-        if (!reading.has(x)) { const pieces = await open(x.item); reading.set(x, pieces && reader(atSpeed(pieces, x.item.speed))) }
+        if (!reading.has(x)) { const pieces = await open(x.item); reading.set(x, pieces && reader(toned(atSpeed(pieces, x.item.speed), x.item, rate))) }
         const r = reading.get(x)
         if (!r) continue
         const got = await r.take(b - a)

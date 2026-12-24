@@ -1,13 +1,14 @@
-// The timeline under a video being edited: titles, the clips with small
-// pictures and how loud they are, and sounds, over time. Drag a clip to move
+// The timeline under a video being edited: titles, what's over the clips, the
+// clips with small pictures and how loud they are, and sounds, over time. Drag a clip to move
 // it, an end to trim it, a title or a sound along; click to pick one.
 
-import { trimClip, moveClip, setTitle, setSound, SECOND } from '@commonplace/video/model'
+import { trimClip, moveClip, setTitle, setSound, setOver, SECOND } from '@commonplace/video/model'
 import { PEAKS } from '@commonplace/video/talk'
 import { el } from './ui.js'
 
 const PAD = 14
 const CLIP_H = 58
+const ROW = 26 // of a lane where things can lie over each other
 const KEEP = 500 // small pictures kept
 
 export const clock = (t, exact = false) => {
@@ -33,12 +34,13 @@ export function createTimeline (e) {
 
   const ruler = el('div', { class: 'vt-ruler' })
   const titles = el('div', { class: 'vt-lane vt-titles' })
+  const overs = el('div', { class: 'vt-lane vt-overs' })
   const strip = el('canvas', { class: 'vt-strip', 'aria-hidden': 'true' })
   const clips = el('div', { class: 'vt-lane vt-clips' })
   const sounds = el('div', { class: 'vt-lane vt-sounds' })
   const head = el('div', { class: 'vt-head', 'aria-hidden': 'true' })
   const mark = el('div', { class: 'vt-mark', hidden: true })
-  const inner = el('div', { class: 'vt-inner' }, ruler, titles, clips, sounds, mark, head)
+  const inner = el('div', { class: 'vt-inner' }, ruler, titles, overs, clips, sounds, mark, head)
   const root = el('div', { class: 'vt', tabindex: '0', role: 'group', 'aria-label': 'Timeline' }, inner)
 
   const x = (t) => PAD + (t / SECOND) * zoom
@@ -54,13 +56,31 @@ export function createTimeline (e) {
     const { all } = e.player
     inner.style.width = `${Math.max(root.clientWidth, x(all.length) + PAD)}px`
     drawRuler()
-    titles.replaceChildren(...all.titles.map((t) => block(t, 'title', t.text.split('\n')[0] || 'Title')))
-    titles.hidden = !all.titles.length
+    rows(titles, all.titles, (t) => block(t, 'title', t.text.split('\n')[0] || 'Title'))
+    rows(overs, all.overs, (o) => block(o, 'over', o.kind === 'grade' ? 'Adjustment' : o.name))
     clips.replaceChildren(strip, ...all.clips.map((c) => block(c, 'clip', [c.name, c.speed !== 1 ? `${c.speed}×` : ''].filter(Boolean).join(' '))))
-    sounds.replaceChildren(...all.sounds.map((s) => block(s, 'sound', s.name)))
-    sounds.hidden = !all.sounds.length
+    rows(sounds, all.sounds, (s) => block(s, 'sound', s.name))
     drawStrip()
     moveHead()
+  }
+
+  // A lane of things that can be on at the same time: each in the first row
+  // with room for it. (What's over what, the higher row is on top.)
+  function rows (lane, list, make) {
+    lane.hidden = !list.length
+    const place = rowsOf(list)
+    const many = Math.max(0, ...place.values()) + 1
+    lane.style.height = `${many * ROW}px`
+    lane.replaceChildren(...list.map((item) => { const b = make(item); b.style.top = `${(lane === overs ? many - 1 - place.get(item.id) : place.get(item.id)) * ROW}px`; return b }))
+  }
+  function rowsOf (list) {
+    const ends = []
+    return new Map([...list].map((item) => {
+      let r = ends.findIndex((end) => end <= item.start)
+      if (r < 0) r = ends.length
+      ends[r] = item.end
+      return [item.id, r]
+    }))
   }
 
   function block (item, kind, label) {
@@ -77,6 +97,7 @@ export function createTimeline (e) {
     if (item.dissolve) b.append(el('i', { class: 'vt-dissolve', style: `width:${x(item.dissolve) - PAD}px` }))
     if (item.fadeIn) b.append(el('i', { class: 'vt-fade in', style: `width:${x(item.fadeIn) - PAD}px` }))
     if (item.fadeOut) b.append(el('i', { class: 'vt-fade out', style: `width:${x(item.fadeOut) - PAD}px` }))
+    if (e.picked === item.id && item.keys) for (const at of new Set(Object.values(item.keys).flat().map((k) => k.at))) b.append(el('i', { class: 'vt-key', style: `left:${x((at - (item.in || 0)) / (item.speed || 1)) - PAD}px` }))
     if (e.writable()) b.append(el('i', { class: 'vt-end in' }), el('i', { class: 'vt-end out' }))
     b.addEventListener('pointerdown', (ev) => grab(ev, item, kind, b))
     return b
@@ -205,7 +226,7 @@ export function createTimeline (e) {
     const { all, time } = e.player
     let best = t
     let by = (7 / zoom) * SECOND
-    for (const at of [0, time, ...all.clips.flatMap((c) => [c.start, c.end])]) {
+    for (const at of [0, time, ...[...all.clips, ...all.overs, ...all.titles].flatMap((c) => [c.start, c.end])]) {
       if (skip.includes(at)) continue
       if (Math.abs(at - t) < by) { by = Math.abs(at - t); best = at }
     }
@@ -272,17 +293,20 @@ export function createTimeline (e) {
         draw()
       })
     } else {
-      const set = kind === 'title' ? setTitle : setSound
+      const set = { title: setTitle, sound: setSound, over: setOver }[kind]
+      const speed = item.speed || 1
+      const longest = kind === 'sound' || (kind === 'over' && item.kind === 'video' && item.hold == null) ? e.longest(item.source) : Infinity
       const long = item.end - item.start
       follow(ev, (e2) => {
         const d = by(e2)
-        if (!end) { const start = Math.max(0, snap(item.start + d)); set(e.ydoc, item.id, kind === 'title' ? { start, end: start + long } : { start }) } else if (kind === 'title') {
+        if (!end) { const start = Math.max(0, snap(item.start + d, item.start, item.end)); set(e.ydoc, item.id, kind === 'title' ? { start, end: start + long } : { start }) } else if (kind === 'title') {
           if (end === 'in') set(e.ydoc, item.id, { start: Math.max(0, Math.min(snap(item.start + d), item.end - SECOND / 5)) })
           else set(e.ydoc, item.id, { end: Math.max(item.start + SECOND / 5, snap(item.end + d)) })
         } else if (end === 'in') {
-          const k = Math.max(-item.in, -item.start, Math.min(d, long - SECOND / 5))
-          set(e.ydoc, item.id, { start: item.start + k, in: item.in + k })
-        } else set(e.ydoc, item.id, { out: Math.min(e.longest(item.source), Math.max(item.in + SECOND / 5, item.in + snap(item.end + d) - item.start)) })
+          // (A picture has no beginning to run out of.)
+          const k = Math.max(longest === Infinity ? -Infinity : -item.in / speed, -item.start, Math.min(d, long - SECOND / 5))
+          set(e.ydoc, item.id, longest === Infinity ? { start: item.start + k, out: item.out - k } : { start: item.start + k, in: item.in + k * speed })
+        } else set(e.ydoc, item.id, { out: Math.min(longest, Math.max(item.in + SECOND / 5, item.in + (snap(item.end + d, item.start, item.end) - item.start) * speed)) })
       }, draw)
     }
   }
@@ -320,7 +344,7 @@ export function createTimeline (e) {
   function drawHeld () {
     const { all } = e.player
     inner.style.width = `${Math.max(parseFloat(inner.style.width) || 0, x(all.length) + PAD)}px`
-    for (const [lane, list] of [[titles, all.titles], [clips, all.clips], [sounds, all.sounds]]) {
+    for (const [lane, list] of [[titles, all.titles], [overs, all.overs], [clips, all.clips], [sounds, all.sounds]]) {
       const blocks = [...lane.querySelectorAll('.vt-block')]
       if (blocks.length !== list.length) continue
       list.forEach((item, i) => { blocks[i].style.left = `${x(item.start)}px`; blocks[i].style.width = `${Math.max(3, x(item.end) - x(item.start))}px` })

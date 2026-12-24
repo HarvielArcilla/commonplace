@@ -18,9 +18,21 @@
 //               'down'; reach (how close, 1.05 to 4); aimX, aimY (the place
 //               it closes on, 0..1); legFrom, legTo (which part of the move
 //               this clip is, for one that was cut)
+//     how       what the overlap looks like: one of TRANSITIONS
+//     x, y, size, turn, opacity   where it is in the frame, when it doesn't
+//               just fill it: its middle (0..1), times its usual size, degrees
+//     hold      a moment of its source that stands still for all of it
+//     bass, treble (-1..1), rumble (true: the lowest rumble is cut)
+//   ydoc.getMap('video.over')    '<id>.<field>': what's over the clips, placed
+//                                by time: start, kind ('video', 'picture' or
+//                                'grade', which changes all that's under it),
+//                                blend, lane (which is over which), and a
+//                                clip's fields but its order and dissolve
+//   ydoc.getMap('video.keys')    values that change over time: keys.js
 //   ydoc.getMap('video.titles')  '<id>.<field>': text, start, end, x, y (its
 //                                middle, 0..1), size (of the height), color,
-//                                font ('serif', 'sans'), plate
+//                                font, weight, align, plate, outline, shadow,
+//                                turn, opacity, comes (how it comes and goes)
 //   ydoc.getMap('video.sound')   '<id>.<field>': source, name, start, in,
 //                                out, volume, fadeIn, fadeOut, duck (how
 //                                much quieter while someone talks, 0..1)
@@ -32,11 +44,17 @@
 // clip never collide, and nobody has to write a clip down first. A clip's
 // color, curve and crop are commonPhotos' edits, under its id (lookOf).
 
-import { CROP, ADJUST, CURVE, LAYERS, isEdited as isGraded } from '@commonplace/photos/model'
+import { newId, gather, put, drop, between } from '@commonplace/core/fields'
+import { CROP, ADJUST, CURVE, EFFECTS, LAYERS, STROKES, BLENDS, isEdited as isGraded } from '@commonplace/photos/model'
 import { GRADE } from '@commonplace/photos/grade'
+import { FAMILY } from '@commonplace/photos/content'
+import { KEYS, readKeys, copyKeys, removeKeys, nowOf, MOVES } from './keys.js'
+
+export * from './keys.js'
 
 export const CLIPS = 'video.clips'
 export const TITLES = 'video.titles'
+export const OVER = 'video.over'
 export const SOUND = 'video.sound'
 export const FRAME = 'video.frame'
 export const CAPTIONS = 'video.captions'
@@ -44,29 +62,15 @@ export const CAMERAS = ['', 'in', 'out', 'left', 'right', 'up', 'down']
 export const SECOND = 1e6
 export const FIRST = 'first'
 export const SHAPES = ['own', '16:9', '9:16', '1:1', '4:5', '4:3']
+export const TRANSITIONS = [['dissolve', 'Dissolve'], ['black', 'Through black'], ['white', 'Through white'], ['wipe-left', 'Wipe to the left'], ['wipe-right', 'Wipe to the right'], ['wipe-down', 'Wipe down'], ['slide', 'Slide over'], ['push', 'Push along'], ['zoom', 'Zoom in'], ['blur', 'Blur']]
+export const COMINGS = [['fade', 'Fade'], ['rise', 'Rise'], ['slide', 'Slide in'], ['type', 'Letter by letter'], ['none', 'At once']]
 export const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 4]
 const SHORTEST = SECOND / 10
-const TINTS = [CROP, ADJUST, CURVE, GRADE]
+const TINTS = [CROP, ADJUST, CURVE, GRADE, EFFECTS, LAYERS]
 
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n))
 const num = (x, or, lo = -Infinity, hi = Infinity) => clamp(Number.isFinite(x) ? x : or, lo, hi)
 const us = (x, or = 0) => Math.round(num(x, or, 0))
-const newId = () => Math.random().toString(36).slice(2, 10)
-
-// '<id>.<field>' values, gathered by id.
-function gather (map) {
-  const out = new Map()
-  for (const [key, value] of map.entries()) {
-    const dot = key.indexOf('.')
-    if (dot < 1) continue
-    const id = key.slice(0, dot)
-    if (!out.has(id)) out.set(id, {})
-    out.get(id)[key.slice(dot + 1)] = value
-  }
-  return out
-}
-const put = (map, id, fields) => { for (const [k, x] of Object.entries(fields)) if (map.get(`${id}.${k}`) !== x) map.set(`${id}.${k}`, x) }
-const drop = (map, id) => { for (const k of [...map.keys()]) if (k.startsWith(`${id}.`)) map.delete(k) }
 
 // ---- reading ------------------------------------------------------------------------------
 
@@ -75,10 +79,24 @@ const readFades = (f, length) => {
   return { fadeIn, fadeOut: Math.min(us(f.fadeOut), length - fadeIn) }
 }
 
+// What a clip and an overlay have alike. f: its fields.
+const pictureOf = (f) => ({
+  source: typeof f.source === 'string' ? f.source : '',
+  name: String(f.name || ''),
+  speed: num(f.speed, 1, 0.1, 8),
+  fill: Boolean(f.fill),
+  hold: Number.isFinite(f.hold) ? us(f.hold) : null,
+  bass: num(f.bass, 0, -1, 1),
+  treble: num(f.treble, 0, -1, 1),
+  rumble: Boolean(f.rumble),
+  ...Object.fromEntries(Object.entries(MOVES).map(([k, [lo, hi, or]]) => [k, num(f[k], or, lo, hi)]))
+})
+
 // The clips in order, each with where it is: start and end. duration: how
 // long the video itself is.
 export function readClips (ydoc, duration) {
   const all = gather(ydoc.getMap(CLIPS))
+  const keys = readKeys(ydoc)
   if (!all.has(FIRST)) all.set(FIRST, {})
   const one = ([id, f]) => {
     const start = us(f.in)
@@ -86,15 +104,13 @@ export function readClips (ydoc, duration) {
     return {
       id,
       order: num(f.order, 0),
-      source: typeof f.source === 'string' ? f.source : '',
-      name: String(f.name || ''),
+      ...pictureOf(f),
       kind: f.kind === 'picture' ? 'picture' : 'video',
       in: start,
-      out: id === FIRST || !f.source ? Math.max(1, Math.min(end, duration)) : end,
-      speed: num(f.speed, 1, 0.1, 8),
-      volume: num(f.volume, 1, 0, 2),
-      fill: Boolean(f.fill),
+      out: (id === FIRST || !f.source) && !Number.isFinite(f.hold) ? Math.max(1, Math.min(end, duration)) : end,
+      keys: keys.get(id) || null,
       dissolve: us(f.dissolve),
+      how: TRANSITIONS.some(([t]) => t === f.how) ? f.how : 'dissolve',
       camera: CAMERAS.includes(f.camera) ? f.camera : '',
       reach: num(f.reach, 1.3, 1.05, 4),
       aimX: num(f.aimX, 0.5, 0, 1),
@@ -127,7 +143,35 @@ export function readClips (ydoc, duration) {
 
 export const lengthOf = (clips) => clips.at(-1).end
 
+// What's over the clips, the lowest first.
+export function readOvers (ydoc) {
+  const keys = readKeys(ydoc)
+  return [...gather(ydoc.getMap(OVER), 'start')].filter(([, f]) => Number.isFinite(f.start) && (f.kind === 'grade' || typeof f.source === 'string')).map(([id, f]) => {
+    const p = pictureOf(f)
+    const [start, from] = [us(f.start), us(f.in)]
+    const out = Math.max(from + SHORTEST, us(f.out))
+    const length = Math.max(1, Math.round((out - from) / p.speed))
+    return {
+      ...p,
+      id,
+      over: true,
+      kind: ['picture', 'grade'].includes(f.kind) ? f.kind : 'video',
+      lane: num(f.lane, 0),
+      blend: BLENDS.some(([b]) => b === f.blend) ? f.blend : 'normal',
+      start,
+      in: from,
+      out,
+      end: start + length,
+      dissolve: 0,
+      camera: '',
+      keys: keys.get(id) || null,
+      ...readFades(f, length)
+    }
+  }).sort((a, b) => a.lane - b.lane || a.start - b.start || (a.id < b.id ? -1 : 1))
+}
+
 export function readTitles (ydoc) {
+  const keys = readKeys(ydoc)
   return [...gather(ydoc.getMap(TITLES))].filter(([, f]) => Number.isFinite(f.start)).map(([id, f]) => {
     const start = us(f.start)
     return {
@@ -135,12 +179,20 @@ export function readTitles (ydoc) {
       text: String(f.text ?? ''),
       start,
       end: Math.max(start + SHORTEST, us(f.end)),
-      x: num(f.x, 0.5, 0, 1),
-      y: num(f.y, 0.5, 0, 1),
+      x: num(f.x, 0.5, -0.5, 1.5),
+      y: num(f.y, 0.5, -0.5, 1.5),
       size: num(f.size, 0.09, 0.02, 0.5),
       color: /^#[0-9a-f]{6}$/i.test(f.color) ? f.color : '#ffffff',
-      font: f.font === 'sans' ? 'sans' : 'serif',
-      plate: Boolean(f.plate)
+      font: f.font in FAMILY ? f.font : 'serif',
+      weight: [300, 400, 600, 700, 900].includes(f.weight) ? f.weight : 600,
+      align: ['left', 'right'].includes(f.align) ? f.align : 'center',
+      plate: Boolean(f.plate),
+      outline: num(f.outline, 0, 0, 1),
+      shadow: num(f.shadow, 0.6, 0, 1),
+      turn: num(f.turn, 0, -180, 180),
+      opacity: num(f.opacity, 1, 0, 1),
+      comes: COMINGS.some(([c]) => c === f.comes) ? f.comes : 'fade',
+      keys: keys.get(id) || null
     }
   }).sort((a, b) => a.start - b.start || (a.id < b.id ? -1 : 1))
 }
@@ -149,7 +201,7 @@ export function readSounds (ydoc) {
   return [...gather(ydoc.getMap(SOUND))].filter(([, f]) => Number.isFinite(f.start) && typeof f.source === 'string').map(([id, f]) => {
     const [start, from] = [us(f.start), us(f.in)]
     const out = Math.max(from + SHORTEST, us(f.out))
-    return { id, source: f.source, name: String(f.name || ''), kind: 'sound', start, in: from, out, end: start + out - from, speed: 1, dissolve: 0, volume: num(f.volume, 1, 0, 2), duck: num(f.duck, 0, 0, 1), ...readFades(f, out - from) }
+    return { id, source: f.source, name: String(f.name || ''), kind: 'sound', start, in: from, out, end: start + out - from, speed: 1, dissolve: 0, volume: num(f.volume, 1, 0, 2), duck: num(f.duck, 0, 0, 1), bass: num(f.bass, 0, -1, 1), treble: num(f.treble, 0, -1, 1), rumble: Boolean(f.rumble), ...readFades(f, out - from) }
   }).sort((a, b) => a.start - b.start || (a.id < b.id ? -1 : 1))
 }
 
@@ -187,7 +239,7 @@ export function frameSize ({ shape, size }, width, height) {
 
 // Whether anything's been changed.
 export function isEdited (ydoc) {
-  if ([CLIPS, TITLES, SOUND, CAPTIONS].some((name) => ydoc.getMap(name).size)) return true
+  if ([CLIPS, OVER, TITLES, SOUND, CAPTIONS, KEYS].some((name) => ydoc.getMap(name).size)) return true
   const { shape } = readFrame(ydoc)
   return shape !== 'own' || isGraded(lookOf(ydoc, FIRST))
 }
@@ -196,13 +248,15 @@ export function isEdited (ydoc) {
 
 const ramp = (x, length) => (length > 0 ? clamp(x / length, 0, 1) : 1)
 
-// The clips showing at t, bottom first: where in each (from), how much of
+// The clips showing at t, bottom first: where in what it's from (from), where
+// in the clip itself (into, which goes on while it stands still), how much of
 // it shows over the one below, and how far it is from black.
 export function showingAt (clips, t) {
   const at = clamp(t, 0, lengthOf(clips) - 1)
   return clips.filter((c) => at >= c.start && at < c.end).map((c) => ({
     clip: c,
-    from: c.in + Math.round((at - c.start) * c.speed),
+    from: c.hold ?? c.in + Math.round((at - c.start) * c.speed),
+    into: c.in + Math.round((at - c.start) * c.speed),
     over: ramp(at - c.start, c.dissolve),
     light: Math.min(ramp(at - c.start, c.fadeIn), ramp(c.end - at, c.fadeOut))
   }))
@@ -231,7 +285,7 @@ export function viewAt (c, t) {
 export function loudnessAt (item, t, next = null, talk = null) {
   if (t < item.start || t >= item.end) return 0
   const giving = next?.dissolve ? ramp(item.end - t, next.dissolve) : 1
-  return item.volume * Math.min(ramp(t - item.start, item.fadeIn), ramp(item.end - t, item.fadeOut)) * ramp(t - item.start, item.dissolve) * giving * (item.duck && talk ? 1 - item.duck * talk(t) : 1)
+  return nowOf(item, 'volume', t) * Math.min(ramp(t - item.start, item.fadeIn), ramp(item.end - t, item.fadeOut)) * ramp(t - item.start, item.dissolve) * giving * (item.duck && talk ? 1 - item.duck * talk(t) : 1)
 }
 
 // ---- a clip's color and crop ------------------------------------------------------------------
@@ -244,7 +298,7 @@ export const lookOf = (ydoc, id) => ({
 })
 
 // (Everything of a clip's look that can change, for undoing.)
-export const lookParts = (ydoc, id) => [...TINTS.map((name) => lookOf(ydoc, id).getMap(name)), lookOf(ydoc, id).getArray(LAYERS)]
+export const lookParts = (ydoc, id) => [...TINTS.map((name) => lookOf(ydoc, id).getMap(name)), lookOf(ydoc, id).getArray(STROKES)]
 
 export function copyLook (ydoc, from, to, { crop = true } = {}) {
   ydoc.transact(() => {
@@ -254,30 +308,34 @@ export function copyLook (ydoc, from, to, { crop = true } = {}) {
       for (const k of [...b.keys()]) if (!a.has(k)) b.delete(k)
       for (const [k, x] of a.entries()) b.set(k, x)
     }
+    const [a, b] = [lookOf(ydoc, from).getArray(STROKES), lookOf(ydoc, to).getArray(STROKES)]
+    if (b.length) b.delete(0, b.length)
+    if (a.length) b.push(a.toArray())
   })
 }
 
-const dropLook = (ydoc, id) => { for (const name of TINTS) { const m = lookOf(ydoc, id).getMap(name); for (const k of [...m.keys()]) m.delete(k) } }
+const dropLook = (ydoc, id) => { for (const name of TINTS) { const m = lookOf(ydoc, id).getMap(name); for (const k of [...m.keys()]) m.delete(k) } const s = lookOf(ydoc, id).getArray(STROKES); if (s.length) s.delete(0, s.length) }
 
 // ---- changing ----------------------------------------------------------------------------------
 
-// Titles and captions stay with the picture they were put on when what's
+// Titles, captions and overlays stay with the picture they were put on when what's
 // before them gets longer, shorter or moves; one whose picture is taken out
 // goes too.
 function keepingTitles (ydoc, duration, change) {
   ydoc.transact(() => {
     const clips = readClips(ydoc, duration)
-    const held = [...readTitles(ydoc).map((t) => ({ t })), ...readCaptions(ydoc).map((t) => ({ t, caption: true }))].map((h) => ({ ...h, on: showingAt(clips, h.t.start).at(-1) }))
+    const held = [...readTitles(ydoc).map((t) => ({ t })), ...readCaptions(ydoc).map((t) => ({ t, caption: true })), ...readOvers(ydoc).map((t) => ({ t, over: true }))].map((h) => ({ ...h, on: showingAt(clips, h.t.start).at(-1) }))
     change(clips)
     const now = new Map(readClips(ydoc, duration).map((c) => [c.id, c]))
     const captions = ydoc.getMap(CAPTIONS)
-    for (const { t, on, caption } of held) {
+    for (const { t, on, caption, over } of held) {
       const c = now.get(on.clip.id)
-      if (!c) { caption ? captions.delete(t.id) : drop(ydoc.getMap(TITLES), t.id); continue }
-      const start = Math.max(0, clamp(c.start + Math.round((clamp(on.from, c.in, c.out) - c.in) / c.speed), c.start, c.end - 1))
+      if (!c) { caption ? captions.delete(t.id) : over ? removeOver(ydoc, t.id) : removeTitle(ydoc, t.id); continue }
+      const start = Math.max(0, clamp(c.start + Math.round((clamp(on.into, c.in, c.out) - c.in) / c.speed), c.start, c.end - 1))
       if (start === t.start) continue
       const end = start + t.end - t.start
-      caption ? captions.set(t.id, { text: t.text, start, end }) : put(ydoc.getMap(TITLES), t.id, { start, end })
+      if (over) put(ydoc.getMap(OVER), t.id, { start })
+      else caption ? captions.set(t.id, { text: t.text, start, end }) : put(ydoc.getMap(TITLES), t.id, { start, end })
     }
   })
 }
@@ -286,10 +344,8 @@ function keepingTitles (ydoc, duration, change) {
 // moves: everything is numbered again.)
 function placeAfter (ydoc, clips, i) {
   const map = ydoc.getMap(CLIPS)
-  const a = clips[i]?.order ?? clips[0].order - 2
-  const b = clips[i + 1]?.order ?? clips.at(-1).order + 2
-  const mid = (a + b) / 2
-  if (mid > a && mid < b) return mid
+  const mid = between(clips[i]?.order, clips[i + 1]?.order)
+  if (mid != null) return mid
   clips.forEach((c, j) => { c.order = j; put(map, c.id, { order: j }) })
   return i + 0.5
 }
@@ -301,6 +357,11 @@ const FIELDS = {
   fadeIn: us,
   fadeOut: us,
   dissolve: us,
+  how: (x) => (TRANSITIONS.some(([t]) => t === x) ? x : 'dissolve'),
+  ...Object.fromEntries(Object.entries(MOVES).map(([k, [lo, hi, or]]) => [k, (x) => num(x, or, lo, hi)])),
+  bass: (x) => num(x, 0, -1, 1),
+  treble: (x) => num(x, 0, -1, 1),
+  rumble: Boolean,
   camera: (x) => (CAMERAS.includes(x) ? x : ''),
   reach: (x) => num(x, 1.3, 1.05, 4),
   aimX: (x) => num(x, 0.5, 0, 1),
@@ -328,22 +389,45 @@ export function trimClip (ydoc, duration, id, { from, to }, longest = Infinity) 
   })
 }
 
+// What both halves of a cut keep.
+const ALIKE = ['source', 'name', 'kind', 'speed', 'volume', 'fill', 'hold', 'x', 'y', 'size', 'turn', 'opacity', 'bass', 'treble', 'rumble']
+
 // Cuts the clip at t in two. Returns the second one's id.
 export function splitAt (ydoc, duration, t) {
   const clips = readClips(ydoc, duration)
   const on = showingAt(clips, t).at(-1)
   const { clip } = on
-  if (on.from - clip.in < SHORTEST || clip.out - on.from < SHORTEST) return null
+  if (on.into - clip.in < SHORTEST || clip.out - on.into < SHORTEST) return null
   const id = newId()
   ydoc.transact(() => {
     const map = ydoc.getMap(CLIPS)
     const order = placeAfter(ydoc, clips, clips.indexOf(clip))
-    const { source, name, kind, speed, volume, fill, out, fadeOut, camera, reach, aimX, aimY, legFrom, legTo } = clip
+    const { out, fadeOut, camera, legFrom, legTo } = clip
+    const alike = Object.fromEntries(ALIKE.map((k) => [k, clip[k]]))
     // (The camera goes on across the cut.)
-    const leg = legFrom + ((legTo - legFrom) * (on.from - clip.in)) / (out - clip.in)
-    put(map, id, { order, source, name, kind, speed, volume, fill, in: on.from, out, fadeIn: 0, fadeOut, dissolve: 0, ...(camera ? { camera, reach, aimX, aimY, legFrom: leg, legTo } : {}) })
-    put(map, clip.id, { out: on.from, fadeOut: 0, ...(camera ? { legTo: leg } : {}) })
+    const leg = legFrom + ((legTo - legFrom) * (on.into - clip.in)) / (out - clip.in)
+    put(map, id, { order, ...alike, in: on.into, out, fadeIn: 0, fadeOut, dissolve: 0, ...(camera ? { camera, reach: clip.reach, aimX: clip.aimX, aimY: clip.aimY, legFrom: leg, legTo } : {}) })
+    put(map, clip.id, { out: on.into, fadeOut: 0, ...(camera ? { legTo: leg } : {}) })
     copyLook(ydoc, clip.id, id)
+    copyKeys(ydoc, clip.id, id)
+  })
+  return id
+}
+
+// The picture at t stands still for a while, and then goes on. Returns the
+// still clip's id.
+export function freezeAt (ydoc, duration, t, length = 2 * SECOND) {
+  const id = newId()
+  ydoc.transact(() => {
+    const { clip, from } = showingAt(readClips(ydoc, duration), t).at(-1)
+    const cut = splitAt(ydoc, duration, t)
+    keepingTitles(ydoc, duration, (clips) => {
+      const i = clips.findIndex((c) => c.id === clip.id)
+      const after = cut || t > (clip.start + clip.end) / 2 ? i : i - 1
+      const alike = Object.fromEntries(ALIKE.map((k) => [k, clip[k]]))
+      put(ydoc.getMap(CLIPS), id, { ...alike, order: placeAfter(ydoc, clips, after), hold: from, speed: 1, volume: 0, in: 0, out: us(length) })
+      copyLook(ydoc, clip.id, id)
+    })
   })
   return id
 }
@@ -376,6 +460,7 @@ export function removeClip (ydoc, duration, id) {
     drop(map, id)
     if (id === FIRST) map.set(`${FIRST}.gone`, true)
     dropLook(ydoc, id)
+    removeKeys(ydoc, id)
   })
   return true
 }
@@ -386,12 +471,22 @@ const PARTS = {
   end: us,
   in: us,
   out: us,
-  x: (x) => num(x, 0.5, 0, 1),
-  y: (x) => num(x, 0.5, 0, 1),
+  x: (x) => num(x, 0.5, -0.5, 1.5),
+  y: (x) => num(x, 0.5, -0.5, 1.5),
   size: (x) => num(x, 0.09, 0.02, 0.5),
   color: String,
   font: String,
+  weight: Number,
+  align: String,
   plate: Boolean,
+  outline: (x) => num(x, 0, 0, 1),
+  shadow: (x) => num(x, 0.6, 0, 1),
+  turn: (x) => num(x, 0, -180, 180),
+  opacity: (x) => num(x, 1, 0, 1),
+  comes: String,
+  bass: FIELDS.bass,
+  treble: FIELDS.treble,
+  rumble: Boolean,
   volume: FIELDS.volume,
   duck: (x) => num(x, 0, 0, 1),
   fadeIn: us,
@@ -399,13 +494,22 @@ const PARTS = {
   source: String,
   name: FIELDS.name
 }
-const clean = (patch) => Object.fromEntries(Object.entries(patch).filter(([k]) => k in PARTS).map(([k, x]) => [k, PARTS[k](x)]))
+const OVERS = { ...FIELDS, start: us, in: us, out: us, lane: Number, blend: String, source: String, kind: String, hold: us }
+const cleaner = (fields) => (patch) => Object.fromEntries(Object.entries(patch).filter(([k]) => k in fields).map(([k, x]) => [k, fields[k](x)]))
 
-const adder = (where) => (ydoc, fields) => { const id = newId(); ydoc.transact(() => put(ydoc.getMap(where), id, clean(fields))); return id }
-const setter = (where) => (ydoc, id, patch) => ydoc.transact(() => { if (ydoc.getMap(where).has(`${id}.start`)) put(ydoc.getMap(where), id, clean(patch)) })
-const remover = (where) => (ydoc, id) => ydoc.transact(() => drop(ydoc.getMap(where), id))
-export const [addTitle, setTitle, removeTitle] = [adder(TITLES), setter(TITLES), remover(TITLES)]
-export const [addSound, setSound, removeSound] = [adder(SOUND), setter(SOUND), remover(SOUND)]
+const adder = (where, clean) => (ydoc, fields) => { const id = newId(); ydoc.transact(() => put(ydoc.getMap(where), id, clean(fields))); return id }
+const setter = (where, clean) => (ydoc, id, patch) => ydoc.transact(() => { if (ydoc.getMap(where).has(`${id}.start`)) put(ydoc.getMap(where), id, clean(patch)) })
+const remover = (where) => (ydoc, id) => ydoc.transact(() => { drop(ydoc.getMap(where), id); removeKeys(ydoc, id) })
+const [title, over] = [cleaner(PARTS), cleaner(OVERS)]
+export const [addTitle, setTitle, removeTitle] = [adder(TITLES, title), setter(TITLES, title), remover(TITLES)]
+export const [addSound, setSound, removeSound] = [adder(SOUND, title), setter(SOUND, title), remover(SOUND)]
+export const setOver = setter(OVER, over)
+// (On top of what's there.)
+export const addOver = (ydoc, fields) => adder(OVER, over)(ydoc, { lane: (readOvers(ydoc).at(-1)?.lane ?? -1) + 1, ...fields })
+export const removeOver = (ydoc, id) => ydoc.transact(() => { remover(OVER)(ydoc, id); dropLook(ydoc, id) })
+
+// What's shown at t of a clip, an overlay or a title, with its keys.
+export const movedAt = (item, t) => (item.keys ? { ...item, ...Object.fromEntries(Object.keys(item.keys).filter((k) => k in item).map((k) => [k, nowOf(item, k, t)])) } : item)
 
 // ---- captions ----
 
@@ -461,8 +565,8 @@ export function setFrame (ydoc, patch) {
 // Back to the video as it came.
 export function resetAll (ydoc, duration) {
   ydoc.transact(() => {
-    const ids = [FIRST, ...readClips(ydoc, duration).map((c) => c.id)]
+    const ids = [FIRST, ...readClips(ydoc, duration).map((c) => c.id), ...readOvers(ydoc).map((o) => o.id)]
     for (const id of ids) dropLook(ydoc, id)
-    for (const name of [CLIPS, TITLES, SOUND, FRAME, CAPTIONS]) { const m = ydoc.getMap(name); for (const k of [...m.keys()]) m.delete(k) }
+    for (const name of [CLIPS, OVER, TITLES, SOUND, FRAME, CAPTIONS, KEYS]) { const m = ydoc.getMap(name); for (const k of [...m.keys()]) m.delete(k) }
   })
 }

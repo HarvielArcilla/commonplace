@@ -10,6 +10,7 @@
     "./container": "./src/container.js",
     "./ids": "./src/ids.js",
     "./whole": "./src/whole.js",
+    "./fields": "./src/fields.js",
     "./chat": "./src/chat.js",
     "./embed": "./src/embed.js",
     "./silent": "./src/silent.js",

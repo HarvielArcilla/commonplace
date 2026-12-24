@@ -85,3 +85,20 @@ export function placeFor (read, width, height, { x, y, r }) {
   }
   return best ? { fx: best.fx, fy: best.fy } : { fx: clamp(x + 2.2 * r, 0, 1), fy: y }
 }
+
+// The picture with its spots filled in, on a canvas. `done`: how many of
+// them the canvas already has (0: it's painted from the picture first).
+export function paintSpots (canvas, image, spots, done = 0) {
+  const c = canvas.getContext('2d', { willReadFrequently: true })
+  if (!done) {
+    canvas.width = image.width
+    canvas.height = image.height
+    c.drawImage(image, 0, 0)
+  }
+  const read = (x, y, w, h) => c.getImageData(x, y, w, h).data
+  for (const s of spots.slice(done)) {
+    const p = healed(read, canvas.width, canvas.height, s)
+    if (p) c.putImageData(new ImageData(p.data, p.width, p.height), p.x, p.y)
+  }
+  return canvas
+}

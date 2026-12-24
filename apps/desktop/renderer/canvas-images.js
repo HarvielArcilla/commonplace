@@ -8,6 +8,22 @@ import { finishCreate, freeSpot, toBoard } from './canvas-view.js'
 
 const MAX_SIDE = 2400
 
+// Pictures are kept inside the file, so a big one is made smaller first:
+// { src, w, h }, or null (and it's said) when it can't be read.
+export async function toKeep (src) {
+  const img = new Image()
+  img.src = src
+  try { await img.decode() } catch { toast('That image couldn’t be read.'); return null }
+  const { naturalWidth: w, naturalHeight: h } = img
+  if (Math.max(w, h) <= MAX_SIDE && src.length <= 1.5e6) return { src, w, h }
+  const k = Math.min(1, MAX_SIDE / Math.max(w, h))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(w * k)
+  canvas.height = Math.round(h * k)
+  canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height)
+  return { src: canvas.toDataURL('image/webp', 0.88), w: canvas.width, h: canvas.height }
+}
+
 // Dropped, they go where they're dropped; pasted, in the middle.
 export function wireImages (v) {
   const pictures = (data) => [...(data?.files || [])].filter((f) => f.type.startsWith('image/'))
@@ -47,28 +63,16 @@ async function addImageFile (v, file, at) {
   await placeImage(v, src, at)
 }
 
-// Images are kept inside the file, so big ones are made smaller first.
 async function placeImage (v, src, at) {
-  const img = new Image()
-  img.src = src
-  try { await img.decode() } catch { toast('That image couldn’t be read.'); return }
-  let { naturalWidth: w, naturalHeight: h } = img
-  if (Math.max(w, h) > MAX_SIDE || src.length > 1.5e6) {
-    const k = Math.min(1, MAX_SIDE / Math.max(w, h))
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.round(w * k)
-    canvas.height = Math.round(h * k)
-    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height)
-    src = canvas.toDataURL('image/webp', 0.88)
-    w = canvas.width
-    h = canvas.height
-  }
+  const kept = await toKeep(src)
+  if (!kept) return
+  const { w, h } = kept
   // Shown at a size that fits the frame it lands on (or 480 wide).
   const frame = at && allShapes(v.ydoc).find((s) => s.type === 'frame' && at.x >= s.x && at.x <= s.x + s.w && at.y >= s.y && at.y <= s.y + s.h)
   const room = frame ? Math.min(frame.w, frame.h) * 0.8 : 480
   const k = Math.min(1, room / Math.max(w, h))
   const size = { w: Math.round(w * k), h: Math.round(h * k) }
   const spot = at ? { x: at.x - size.w / 2, y: at.y - size.h / 2 } : freeSpot(v, size.w, size.h)
-  const id = addShape(v.ydoc, { type: 'image', src, ...spot, ...size })
+  const id = addShape(v.ydoc, { type: 'image', src: kept.src, ...spot, ...size })
   finishCreate(v, id)
 }

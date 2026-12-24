@@ -4,11 +4,16 @@
   "type": "module",
   "exports": {
     "./model": "./src/model.js",
+    "./layers": "./src/layers.js",
     "./grade": "./src/grade.js",
     "./heal": "./src/heal.js",
-    "./render": "./src/render.js"
+    "./render": "./src/render.js",
+    "./masks": "./src/masks.js",
+    "./content": "./src/content.js",
+    "./scopes": "./src/scopes.js"
   },
   "dependencies": {
+    "@commonplace/core": "*",
     "yjs": "^13.6.33"
   }
 }

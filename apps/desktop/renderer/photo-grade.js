@@ -105,12 +105,13 @@ export function gradeTools (v, ro) {
     }))),
     ...[['h', `${name}: turn`], ['s', 'Strength'], ['l', 'Lightness']].map(([c, label]) => v.slider(label, g[`${hue}.${c}`], -100, 100, 1, (x) => setGrade(v.ydoc, { [`${hue}.${c}`]: x }), ro, signed)),
     el('p', { class: 'margin-heading photo-part' }, 'Tone by tone'),
-    el('div', { class: 'photo-wheels' }, ...TONES.map(([t, label]) => wheel(v, g, t, label, ro)))
+    el('div', { class: 'photo-wheels' }, ...TONES.map(([t, label]) => wheel(v, g, t, label, ro))),
+    v.slider('Balance', g.balance, -100, 100, 1, (x) => setGrade(v.ydoc, { balance: x }), ro, signed)
   ]
 }
 
 function wheel (v, g, tone, label, ro) {
-  const S = 80
+  const S = 104
   let [h, s] = [g[`${tone}.h`], g[`${tone}.s`]]
   const puck = el('i', {})
   const place = () => { const a = h * Math.PI / 180; puck.style.left = `${50 + Math.cos(a) * s / 2}%`; puck.style.top = `${50 - Math.sin(a) * s / 2}%` }

@@ -3,7 +3,7 @@
 // the finished video. Loaded when a video is edited.
 
 import { Input, UrlSource, ALL_FORMATS, CanvasSink, AudioBufferSink, Output, StreamTarget, Mp4OutputFormat, MovOutputFormat, WebMOutputFormat, MkvOutputFormat, CanvasSource, AudioSampleSource, AudioSample, Quality, getFirstEncodableVideoCodec, getFirstEncodableAudioCodec } from 'mediabunny'
-import { SECOND, lengthOf, showingAt } from '@commonplace/video/model'
+import { SECOND, lengthOf, showingAt, ownTime } from '@commonplace/video/model'
 import { mix, atRate } from '@commonplace/video/sound'
 import { talkIn, PEAKS } from '@commonplace/video/talk'
 import { createPhotoRenderer } from '@commonplace/photos/render'
@@ -77,8 +77,8 @@ async function choose (ext, size) {
 export async function plan ({ ydoc, duration, url, ext = 'mp4' }) {
   const all = readAll(ydoc, duration)
   const inputs = new Map()
-  for (const item of [...all.clips, ...all.sounds]) {
-    if (inputs.has(item.source)) continue
+  for (const item of [...all.clips, ...all.overs, ...all.sounds]) {
+    if (inputs.has(item.source) || item.kind === 'grade') continue
     const src = await url(item.source)
     if (!src) throw new Error(`“${item.name || 'A clip'}” isn’t on this computer, so the video can’t be made yet.`)
     inputs.set(item.source, item.kind === 'picture' ? { image: await createImageBitmap(await (await fetch(src)).blob()) } : { src, input: openMedia(src) })
@@ -135,7 +135,7 @@ export async function make (p, { write, tell = () => {}, signal }) {
   const canvas = new OffscreenCanvas(size.width, size.height)
   const ctx = canvas.getContext('2d', { alpha: false })
   ctx.imageSmoothingQuality = 'high'
-  const gl = createPhotoRenderer(document.createElement('canvas'))
+  const gl = createPhotoRenderer(document.createElement('canvas'), { maskMax: 2048 })
   const output = new Output({ format: p.format, target: new StreamTarget(new WritableStream({ write: (c) => write(c.position, c.data) }), { chunked: true, chunkSize: 4 * 1024 * 1024 }) })
   const picture = new CanvasSource(canvas, { codec: p.video, quality: new Quality({ bitrate: bits }), keyFrameInterval: 2 })
   output.addVideoTrack(picture, { frameRate: fps })
@@ -145,13 +145,17 @@ export async function make (p, { write, tell = () => {}, signal }) {
   const frames = Math.max(1, Math.round((all.length / SECOND) * fps))
   const timeOf = (n) => Math.min(all.length - 1, Math.round((n / fps) * SECOND))
 
+  // The clips and overlays with a picture at t, and where in each.
+  const onAt = (t) => [...showingAt(all.clips, t), ...all.overs.filter((o) => o.kind !== 'grade' && t >= o.start && t < o.end).map((o) => ({ clip: o, from: o.hold ?? ownTime(o, t) }))]
+  for (const look of all.looks.values()) await gl.ready(look)
+
   // Each clip's frames, asked for in order, so nothing's decoded twice.
   const reels = new Map()
   async function frameOf (clip) {
     let r = reels.get(clip.id)
     if (!r) {
       const moments = function * () {
-        for (let n = 0; n < frames; n++) for (const x of showingAt(all.clips, timeOf(n))) if (x.clip === clip) yield x.from / SECOND
+        for (let n = 0; n < frames; n++) for (const x of onAt(timeOf(n))) if (x.clip === clip) yield x.from / SECOND
       }
       const track = await inputs.get(clip.source).input.getPrimaryVideoTrack()
       r = { from: new CanvasSink(track, { poolSize: 2 }).canvasesAtTimestamps(moments()), last: null }
@@ -171,11 +175,11 @@ export async function make (p, { write, tell = () => {}, signal }) {
         stopped()
         const t = timeOf(n)
         const now = new Map()
-        for (const { clip } of showingAt(all.clips, t)) {
+        for (const { clip } of onAt(t)) {
           const { image } = inputs.get(clip.source)
           now.set(clip, image ? { image, width: image.width, height: image.height } : await frameOf(clip))
         }
-        for (const [id, r] of reels) if (all.clips.find((c) => c.id === id).end <= t) { await r.from.return(); reels.delete(id) }
+        for (const [id, r] of reels) if ([...all.clips, ...all.overs].find((c) => c.id === id).end <= t) { await r.from.return(); reels.delete(id) }
         compose(ctx, gl, all, t, (clip) => now.get(clip))
         await picture.add(n / fps, 1 / fps)
         if (n % 5 === 0) tell(n / frames)
@@ -191,8 +195,8 @@ export async function make (p, { write, tell = () => {}, signal }) {
         for (const { source, kind } of all.clips) if (kind === 'video' && !loud.has(source)) { loud.set(source, null); await loudness(inputs.get(source).src, (values) => loud.set(source, values), () => signal?.aborted) }
         talk = talkIn(all.clips, (source) => loud.get(source))
       }
-      const open = async (item) => { const { input } = inputs.get(item.source); return input ? soundOf(input, item) : null }
-      for await (const [l, r] of mix({ clips: all.clips, sounds: all.sounds, length: all.length, rate: RATE, open, talk })) {
+      const open = async (item) => { const { input } = inputs.get(item.source); return input && item.hold == null ? soundOf(input, item) : null }
+      for await (const [l, r] of mix({ clips: all.clips, sounds: [...all.sounds, ...all.overs.filter((o) => o.kind === 'video')], length: all.length, rate: RATE, open, talk })) {
         stopped()
         const data = new Float32Array(l.length * 2)
         data.set(l)

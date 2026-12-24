@@ -5,7 +5,8 @@
 //
 //   ydoc.getMap('photo.crop')    { x, y, w, h } (0..1 of the picture as
 //                                taken), rotate (0, 90, 180, 270), flip
-//                                (bool), straighten (degrees, -45..45)
+//                                (bool), straighten (degrees, -45..45),
+//                                leanX, leanY, bow (warp.js)
 //   ydoc.getMap('photo.adjust')  one value each, so people moving different
 //                                sliders never collide: exposure (EV),
 //                                contrast, highlights, shadows, warmth, tint,
@@ -17,26 +18,24 @@
 //   ydoc.getArray('photo.spots') { id, x, y, r, fx, fy, exact }: circles
 //                                filled from another place (heal.js), before
 //                                anything else; r is of the picture's width
-//   ydoc.getArray('photo.layers') Y.Map { id, name, visible, adjust: {...},
-//                                strokes: Y.Array of { points: [x, y, ...]
-//                                (0..1 of the picture), size (0..1 of its
-//                                width), soft (0..1), erase },
-//                                area?: { kind: 'line', x1, y1, x2, y2 } (all
-//                                of it at one end, none at the other) or
-//                                { kind: 'round', x, y, rx, ry, soft, outside } }
-// A layer changes only its area and where it's painted: brushes are strokes, so painting
-// together merges, and a layer can be changed or hidden later.
+//   ydoc.getMap('photo.effects') see EFFECTS: noise, haze, glow, and a color
+//                                to see through (a green screen)
+//   ydoc.getMap('photo.layers')  layers over the picture: layers.js
+//   ydoc.getArray('photo.strokes') what's painted on each: layers.js
 
-import * as Y from 'yjs'
+import { newId } from '@commonplace/core/fields'
 import { GRADE, isGraded, readGrade } from './grade.js'
+import { LAYERS, STROKES, readLayers, changesAnything } from './layers.js'
+import { warped, unwarped } from './warp.js'
+
+export * from './layers.js'
 
 export const CROP = 'photo.crop'
 export const ADJUST = 'photo.adjust'
 export const CURVE = 'photo.curve'
-export const LAYERS = 'photo.layers'
+export const EFFECTS = 'photo.effects'
 export const SPOTS = 'photo.spots'
 export const CHANNELS = ['rgb', 'r', 'g', 'b']
-export const MAX_LAYERS = 4
 export const MAX_SPOTS = 300
 
 // What each adjustment does, its range (exposure in stops) and where it's found.
@@ -55,10 +54,27 @@ export const ADJUSTMENTS = [
   ['saturation', 'Saturation', -100, 100, 1, 'color'],
   ['vibrance', 'Vibrance', -100, 100, 1, 'color']
 ]
-export const LAYER_ADJUSTMENTS = ['exposure', 'contrast', 'warmth', 'saturation']
 const RANGE = Object.fromEntries(ADJUSTMENTS.map(([k, , lo, hi]) => [k, [lo, hi]]))
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n))
-const newId = () => Math.random().toString(36).slice(2, 10)
+
+// Done to all of the picture beyond its light and color. key: a color that
+// becomes see-through (keyColor), how much around it goes too (keyReach),
+// how gently (keySoft), and its reflection taken off what stays (keySpill).
+export const EFFECT_RANGES = { denoise: [0, 100, 0], dehaze: [-100, 100, 0], glow: [0, 100, 0], glowSize: [1, 100, 30], keyReach: [0, 100, 30], keySoft: [0, 100, 20], keySpill: [0, 100, 50] }
+export function readEffects (ydoc) {
+  const m = ydoc.getMap(EFFECTS)
+  const out = Object.fromEntries(Object.entries(EFFECT_RANGES).map(([k, [lo, hi, or]]) => [k, clamp(Number(m.get(k) ?? or) || 0, lo, hi)]))
+  out.keyColor = /^#[0-9a-f]{6}$/i.test(m.get('keyColor')) ? m.get('keyColor') : null
+  return out
+}
+export function setEffects (ydoc, patch) {
+  const m = ydoc.getMap(EFFECTS)
+  ydoc.transact(() => {
+    for (const [k, x] of Object.entries(patch)) {
+      if (k === 'keyColor') { if (x) m.set(k, String(x)); else m.delete(k) } else if (EFFECT_RANGES[k]) m.set(k, clamp(Number(x) || 0, EFFECT_RANGES[k][0], EFFECT_RANGES[k][1]))
+    }
+  })
+}
 
 // ---- reading ------------------------------------------------------------------------
 
@@ -70,7 +86,11 @@ export function readCrop (ydoc) {
     box: ok ? { x: clamp(box.x, 0, 1), y: clamp(box.y, 0, 1), w: clamp(box.w, 0.01, 1), h: clamp(box.h, 0.01, 1) } : { x: 0, y: 0, w: 1, h: 1 },
     rotate: [0, 90, 180, 270].includes(m.get('rotate')) ? m.get('rotate') : 0,
     flip: Boolean(m.get('flip')),
-    straighten: clamp(Number(m.get('straighten')) || 0, -45, 45)
+    straighten: clamp(Number(m.get('straighten')) || 0, -45, 45),
+    // Leaning back or sideways, and lines that bow out or in (-100..100).
+    leanY: clamp(Number(m.get('leanY')) || 0, -100, 100),
+    leanX: clamp(Number(m.get('leanX')) || 0, -100, 100),
+    bow: clamp(Number(m.get('bow')) || 0, -100, 100)
   }
 }
 
@@ -90,37 +110,21 @@ export function readCurve (ydoc, channel = 'rgb') {
 }
 
 const pos = (x) => clamp(Number(x) || 0, -0.5, 1.5)
-function cleanArea (a) {
-  if (a?.kind === 'line') return { kind: 'line', x1: pos(a.x1), y1: pos(a.y1), x2: pos(a.x2), y2: pos(a.y2) }
-  if (a?.kind === 'round') return { kind: 'round', x: pos(a.x), y: pos(a.y), rx: clamp(Number(a.rx) || 0, 0.005, 2), ry: clamp(Number(a.ry) || 0, 0.005, 2), soft: clamp(Number(a.soft ?? 0.5) || 0, 0, 1), outside: Boolean(a.outside) }
-  return null
-}
 
 const cleanSpot = (s) => ({ id: String(s.id), x: pos(s.x), y: pos(s.y), r: clamp(Number(s.r) || 0.01, 0.001, 0.15), fx: pos(s.fx), fy: pos(s.fy), exact: Boolean(s.exact) })
 export const readSpots = (ydoc) => ydoc.getArray(SPOTS).toArray().filter((s) => s && typeof s === 'object' && s.id).slice(0, MAX_SPOTS).map(cleanSpot)
 
-export function readLayers (ydoc) {
-  return ydoc.getArray(LAYERS).toArray().filter((l) => l instanceof Y.Map).slice(0, MAX_LAYERS).map((l) => ({
-    id: l.get('id'),
-    name: l.get('name') || 'Layer',
-    visible: l.get('visible') !== false,
-    adjust: Object.fromEntries(LAYER_ADJUSTMENTS.map((k) => [k, clamp(Number(l.get('adjust')?.[k]) || 0, ...RANGE[k])])),
-    area: cleanArea(l.get('area')),
-    strokes: (l.get('strokes')?.toArray() || []).filter((s) => s && Array.isArray(s.points))
-  }))
-}
-
 // All of it, for drawing.
-export const readEdits = (ydoc) => ({ crop: readCrop(ydoc), adjust: readAdjust(ydoc), curves: Object.fromEntries(CHANNELS.map((c) => [c, readCurve(ydoc, c)])), grade: readGrade(ydoc), spots: readSpots(ydoc), layers: readLayers(ydoc) })
+export const readEdits = (ydoc) => ({ crop: readCrop(ydoc), adjust: readAdjust(ydoc), curves: Object.fromEntries(CHANNELS.map((c) => [c, readCurve(ydoc, c)])), grade: readGrade(ydoc), effects: readEffects(ydoc), spots: readSpots(ydoc), layers: readLayers(ydoc) })
 
 // Whether anything's been changed.
 export function isEdited (ydoc) {
   const c = readCrop(ydoc)
-  return c.rotate !== 0 || c.flip || c.straighten !== 0 || c.box.w < 1 || c.box.h < 1 ||
+  const fx = readEffects(ydoc)
+  return c.rotate !== 0 || c.flip || c.straighten !== 0 || c.leanX !== 0 || c.leanY !== 0 || c.bow !== 0 || c.box.w < 1 || c.box.h < 1 ||
     Object.values(readAdjust(ydoc)).some((v) => v !== 0) ||
     CHANNELS.some((c) => readCurve(ydoc, c).some(([x, y]) => Math.abs(x - y) > 0.001)) ||
-    isGraded(ydoc) || readSpots(ydoc).length > 0 ||
-    readLayers(ydoc).some((l) => l.visible && (l.area || l.strokes.length) && Object.values(l.adjust).some((v) => v !== 0))
+    isGraded(ydoc) || Boolean(fx.denoise || fx.dehaze || fx.glow || fx.keyColor) || readSpots(ydoc).length > 0 || readLayers(ydoc).some(changesAnything)
 }
 
 // ---- changing ---------------------------------------------------------------------
@@ -142,6 +146,7 @@ export function setCrop (ydoc, patch) {
     if ('rotate' in patch) m.set('rotate', (((Math.round(patch.rotate / 90) * 90) % 360) + 360) % 360)
     if ('flip' in patch) m.set('flip', Boolean(patch.flip))
     if ('straighten' in patch) m.set('straighten', clamp(Number(patch.straighten) || 0, -45, 45))
+    for (const k of ['leanX', 'leanY', 'bow']) if (k in patch) m.set(k, clamp(Number(patch[k]) || 0, -100, 100))
   })
 }
 
@@ -152,8 +157,8 @@ export function setCurve (ydoc, points, channel = 'rgb') {
 // Back to the picture as it came.
 export function resetAll (ydoc) {
   ydoc.transact(() => {
-    for (const name of [CROP, ADJUST, CURVE, GRADE]) { const m = ydoc.getMap(name); for (const k of [...m.keys()]) m.delete(k) }
-    for (const name of [SPOTS, LAYERS]) { const list = ydoc.getArray(name); if (list.length) list.delete(0, list.length) }
+    for (const name of [CROP, ADJUST, CURVE, GRADE, EFFECTS, LAYERS]) { const m = ydoc.getMap(name); for (const k of [...m.keys()]) m.delete(k) }
+    for (const name of [SPOTS, STROKES]) { const list = ydoc.getArray(name); if (list.length) list.delete(0, list.length) }
   })
 }
 
@@ -163,13 +168,13 @@ export function resetAll (ydoc) {
 // and its crop when asked. (Layers and spots belong to the picture they
 // were made on.)
 export function copyEdits (ydoc, { crop = false } = {}) {
-  return Object.fromEntries([ADJUST, CURVE, GRADE, ...(crop ? [CROP] : [])].map((name) => [name, ydoc.getMap(name).toJSON()]))
+  return Object.fromEntries([ADJUST, CURVE, GRADE, EFFECTS, ...(crop ? [CROP] : [])].map((name) => [name, ydoc.getMap(name).toJSON()]))
 }
 
 // Puts them on, in place of what the photo had.
 export function pasteEdits (ydoc, edits) {
   ydoc.transact(() => {
-    for (const name of [ADJUST, CURVE, GRADE, CROP]) {
+    for (const name of [ADJUST, CURVE, GRADE, EFFECTS, CROP]) {
       if (!edits?.[name] || typeof edits[name] !== 'object') continue
       const m = ydoc.getMap(name)
       for (const k of [...m.keys()]) if (!(k in edits[name])) m.delete(k)
@@ -202,61 +207,6 @@ export function removeSpot (ydoc, id) {
   if (i >= 0) spots.delete(i, 1)
 }
 
-// ---- layers --------------------------------------------------------------------------------
-
-export function addLayer (ydoc, { name = null, area = null } = {}) {
-  const layers = ydoc.getArray(LAYERS)
-  if (layers.length >= MAX_LAYERS) throw new Error(`A photo can have ${MAX_LAYERS} layers.`)
-  const id = newId()
-  ydoc.transact(() => {
-    const l = new Y.Map()
-    layers.push([l])
-    l.set('id', id)
-    l.set('name', name || `Layer ${layers.length}`)
-    l.set('visible', true)
-    l.set('adjust', { exposure: 0.5, contrast: 0, warmth: 0, saturation: 0 })
-    l.set('strokes', new Y.Array())
-    if (area) l.set('area', cleanArea(area))
-  })
-  return id
-}
-
-const layerMap = (ydoc, id) => ydoc.getArray(LAYERS).toArray().find((l) => l.get?.('id') === id) || null
-
-export function updateLayer (ydoc, id, patch) {
-  const l = layerMap(ydoc, id)
-  if (!l) return
-  ydoc.transact(() => {
-    if ('name' in patch) l.set('name', String(patch.name || '').slice(0, 60) || 'Layer')
-    if ('visible' in patch) l.set('visible', Boolean(patch.visible))
-    if (patch.area) l.set('area', cleanArea({ ...l.get('area'), ...patch.area }))
-    if (patch.adjust) {
-      const next = { ...l.get('adjust') }
-      for (const k of LAYER_ADJUSTMENTS) if (k in patch.adjust) next[k] = clamp(Number(patch.adjust[k]) || 0, ...RANGE[k])
-      l.set('adjust', next)
-    }
-  })
-}
-
-export function removeLayer (ydoc, id) {
-  const layers = ydoc.getArray(LAYERS)
-  const i = layers.toArray().findIndex((l) => l.get?.('id') === id)
-  if (i >= 0) layers.delete(i, 1)
-}
-
-// A brush stroke on a layer: points in 0..1 of the picture as taken.
-export function addStroke (ydoc, id, { points, size = 0.05, soft = 0.6, erase = false }) {
-  const l = layerMap(ydoc, id)
-  if (!l || !Array.isArray(points) || points.length < 2) return
-  const pts = points.slice(0, 4000).map((n) => Math.round(clamp(n, -0.5, 1.5) * 10000) / 10000)
-  l.get('strokes').push([{ points: pts, size: clamp(size, 0.002, 0.5), soft: clamp(soft, 0, 1), erase: Boolean(erase) }])
-}
-
-export function clearStrokes (ydoc, id) {
-  const s = layerMap(ydoc, id)?.get('strokes')
-  if (s?.length) s.delete(0, s.length)
-}
-
 // ---- where a point is ------------------------------------------------------------------
 
 // The picture as taken (0..1) under a point of what's shown (0..1), the
@@ -264,11 +214,11 @@ export function clearStrokes (ydoc, id) {
 export function toSource (crop, [u, w], imgW, imgH) {
   let [x, y] = { 0: [u, w], 90: [w, 1 - u], 180: [1 - u, 1 - w], 270: [1 - w, u] }[crop.rotate]
   if (crop.flip) x = 1 - x
-  return turned(crop, crop.box.x + x * crop.box.w, crop.box.y + y * crop.box.h, imgW, imgH, 1)
+  return warped(crop, turned(crop, crop.box.x + x * crop.box.w, crop.box.y + y * crop.box.h, imgW, imgH, 1))
 }
 
 export function fromSource (crop, [sx, sy], imgW, imgH) {
-  const [ax, ay] = turned(crop, sx, sy, imgW, imgH, -1)
+  const [ax, ay] = turned(crop, ...unwarped(crop, [sx, sy]), imgW, imgH, -1)
   let x = (ax - crop.box.x) / crop.box.w
   const y = (ay - crop.box.y) / crop.box.h
   if (crop.flip) x = 1 - x
@@ -283,6 +233,23 @@ function turned (crop, x, y, imgW, imgH, way) {
   const dx = x * imgW - cx
   const dy = y * imgH - cy
   return [(cx + Math.cos(a) * dx - Math.sin(a) * dy) / imgW, (cy + Math.sin(a) * dx + Math.cos(a) * dy) / imgH]
+}
+
+// The crop's box made smaller, about its middle, until nothing outside the
+// picture is in it (after straightening or leaning it).
+export function insideBox (crop, imgW, imgH) {
+  const { box } = crop
+  const at = (k) => ({ x: box.x + box.w * (1 - k) / 2, y: box.y + box.h * (1 - k) / 2, w: box.w * k, h: box.h * k })
+  const inside = (k) => {
+    // (Turned about the middle the box has now, which stays where it is.)
+    const c = { ...crop, box: at(k) }
+    for (let i = 0; i <= 16; i++) for (const p of [[i / 16, 0], [i / 16, 1], [0, i / 16], [1, i / 16]]) if (toSource(c, p, imgW, imgH).some((n) => n < -1e-4 || n > 1 + 1e-4)) return false
+    return true
+  }
+  if (inside(1)) return box
+  let [lo, hi] = [0.05, 1]
+  for (let i = 0; i < 18; i++) { const mid = (lo + hi) / 2; if (inside(mid)) lo = mid; else hi = mid }
+  return at(lo)
 }
 
 // ---- the size of what's shown ----------------------------------------------------------
