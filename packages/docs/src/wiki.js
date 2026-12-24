@@ -79,6 +79,17 @@ export function linksIn (ydoc) {
   return out
 }
 
+// How a page opens: its words before the first heading.
+export function opening (ydoc) {
+  const words = (node) => node.toArray().map((c) => (c instanceof Y.XmlText ? c.toDelta().map((d) => (typeof d.insert === 'string' ? d.insert : '')).join('') : c.nodeName === 'chip' ? c.getAttribute('label') || '' : words(c))).join('')
+  const out = []
+  for (const c of ydoc.getXmlFragment(CONTENT_FIELD).toArray()) {
+    if (c.nodeName === 'heading') break
+    if (['paragraph', 'blockquote'].includes(c.nodeName)) out.push(words(c))
+  }
+  return out.join(' ').replace(/\s+/g, ' ').trim().slice(0, 400)
+}
+
 // The words around a link to `ref`, to show with a backlink.
 export function linkContext (ydoc, ref) {
   let found = ''

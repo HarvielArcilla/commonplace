@@ -3,7 +3,7 @@
 // lists of pages by their properties (see @commonplace/docs/wiki).
 
 import { readProps, setProp, removeProp, PROPS } from '@commonplace/docs/wiki'
-import { el, toast, cleanError, dialog } from './ui.js'
+import { el, toast, cleanError, dialog, promptText } from './ui.js'
 import { state, cp, openFile, can } from './state.js'
 
 const fileOf = (docId) => state.files.find((f) => f.docId === docId)
@@ -112,7 +112,9 @@ export function renderPageList (o) {
     const columns = String(attrs.columns || '').split(',').map((c) => c.trim()).filter(Boolean).slice(0, 6)
     const head = el('div', { class: 'cp-page-list-head' },
       el('span', {}, attrs.where ? `Pages where ${attrs.where}` : 'Pages in this folder'),
-      editable ? el('button', { type: 'button', class: 'link-button', onclick: async () => { const next = await pageListDialog(attrs); if (next) update(next) } }, 'Change') : null)
+      editable ? el('span', { class: 'cp-page-list-do' },
+        el('button', { type: 'button', class: 'link-button', title: 'A new page that belongs in this list', onclick: () => addTo(o, attrs.where) }, 'New'),
+        el('button', { type: 'button', class: 'link-button', onclick: async () => { const next = await pageListDialog(attrs); if (next) update(next) } }, 'Change')) : null)
     if (!dom.firstChild) dom.replaceChildren(head, el('p', { class: 'fineprint-plain' }, 'Looking…'))
     // (Pages change elsewhere: look again while the list is on screen.)
     const mine = (dom.cpRun = (dom.cpRun || 0) + 1)
@@ -128,6 +130,14 @@ export function renderPageList (o) {
           ...columns.map((c) => el('td', {}, Object.entries(p.props).find(([k]) => k.toLowerCase() === c.toLowerCase())?.[1] || '')))))))
     }).catch(() => dom.replaceChildren(head, el('p', { class: 'fineprint-plain' }, 'This list couldn’t be read.')))
   }
+}
+
+// One more page in a list: made with the properties the list asks for.
+async function addTo (o, where) {
+  const props = Object.fromEntries(String(where || '').split(/\s+and\s+/i).map((c) => /^([\p{L}\p{N}_ -]+?)\s*=\s*["']?(.+?)["']?$/u.exec(c.trim())).filter((m) => m && m[1].toLowerCase() !== 'title').map((m) => [m[1].trim(), m[2]]))
+  const title = await promptText({ title: `New ${props.kind || 'page'}`, label: 'Title', confirm: 'Create' })
+  if (!title) return
+  try { openFile(await cp.newPage(o.docId, title, { props })) } catch (err) { toast(cleanError(err)) }
 }
 
 // What a list shows: { where, sort, columns }, or null.

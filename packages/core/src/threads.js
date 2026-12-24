@@ -15,6 +15,7 @@
 
 import * as Y from 'yjs'
 import { isDocId, isHex64 } from './ids.js'
+import { SIGNOFF } from './signoff.js'
 
 export const COMMENTS = 'comments'
 const MAX_TEXT = 4000
@@ -149,21 +150,24 @@ function namedIn (text, named) {
 
 // ---- commenters ----------------------------------------------------------------
 
-// People with the commenter role may change the comment threads and nothing
-// else. Every computer checks each update from one by applying it to a copy
+// People with the commenter role may change the comment threads, and answer
+// when they're asked about the file (signoff.js), and nothing else. Every computer checks each update from one by applying it to a copy
 // of the file and looking at what changed: every changed type must sit
-// under the 'comments' root, and nothing may be left waiting for parts it
+// under the 'comments' root (or be an answer), and nothing may be left waiting for parts it
 // depends on (which could land somewhere else later).
 export const MAX_COMMENT_UPDATE = 512 * 1024
 
-export function isCommentUpdate (ydoc, update) {
+export function isCommentUpdate (ydoc, update, userId = null) {
   if (!update || update.length > MAX_COMMENT_UPDATE) return false
   const copy = new Y.Doc({ gc: false })
   try {
     Y.applyUpdate(copy, Y.encodeStateAsUpdate(ydoc))
     let ok = true
     copy.on('afterTransaction', (tr) => {
-      for (const type of tr.changed.keys()) if (rootName(copy, type) !== COMMENTS) ok = false
+      for (const [type, keys] of tr.changed) {
+        const root = rootName(copy, type)
+        if (root !== COMMENTS && !(root === SIGNOFF && userId && [...keys].every((k) => String(k).startsWith('answer:') && k.endsWith(`:${userId}`)))) ok = false
+      }
     })
     Y.applyUpdate(copy, update)
     return ok && !copy.store.pendingStructs && !copy.store.pendingDs

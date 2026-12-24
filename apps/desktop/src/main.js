@@ -829,6 +829,16 @@ function registerIpc () {
   handle('drive:rename-tag', (_e, from, to) => drive.renameTag(String(from || ''), String(to || '')))
   // Projects, My work and the summary (drive/parts/projects.js, summary.js).
   const WORK_CALLS = {
+    // Sign-off, and folders' home pages.
+    signoff: (id) => drive.signoff(String(id)),
+    askSignoff: (id, what) => drive.askSignoff(String(id), what || {}),
+    answerSignoff: (id, askId, answer) => drive.answerSignoff(String(id), String(askId), answer || {}),
+    askAgain: (id, askId) => drive.askAgain(String(id), String(askId)),
+    endSignoff: (id, askId) => drive.endSignoff(String(id), String(askId)),
+    waitingForMe: () => drive.waitingForMe(),
+    front: (folderId) => links.front(String(folderId)),
+    makeHome: (folderId) => drive.makeHome(String(folderId)),
+    setHome: (folderId, docId) => drive.setHome(String(folderId), docId ? String(docId) : null),
     project: (id) => drive.project(id),
     linkToProject: (id, ids) => drive.linkToProject(id, Array.isArray(ids) ? ids.map(String) : []),
     giveLinked: (id, ids, role) => drive.giveLinked(id, Array.isArray(ids) ? ids.map(String) : [], role),
@@ -1652,7 +1662,7 @@ function registerIpc () {
   handle('wiki:query', (_e, docId, rule) => links.wikiQuery(String(docId), rule && typeof rule === 'object' ? rule : {}))
   handle('wiki:backlinks', (_e, docId) => links.backlinks(String(docId)))
   handle('words:find', (_e, q) => drive.words.find(String(q || '').slice(0, 200)))
-  handle('wiki:new-page', (_e, docId, title) => links.newPage(String(docId), String(title || '')))
+  handle('wiki:new-page', (_e, docId, title, options) => links.newPage(String(docId), String(title || ''), options || {}))
 
   // Recovery: one backup file, kept up to date, opened by a recovery key.
   handle('backup:status', () => backups.status())
@@ -1787,7 +1797,7 @@ async function startDrive () {
       if (['shared', 'overruled'].includes(item.kind) || !Notification.isSupported()) continue
       if (win?.isFocused() && shownDocs.has(item.docId)) continue
       const title = drive.files.get(item.docId)?.title || 'Untitled'
-      const head = { mention: `${item.byName} mentioned you in “${title}”`, reply: `${item.byName} replied in “${title}”`, comment: `${item.byName} commented on “${title}”`, request: `${item.byName} asked for something in “${title}”`, requestReply: `${item.byName} wrote on a request in “${title}”`, requestState: `Your request: ${String(item.about).toLowerCase()}` }[item.kind]
+      const head = { mention: `${item.byName} mentioned you in “${title}”`, reply: `${item.byName} replied in “${title}”`, comment: `${item.byName} commented on “${title}”`, request: `${item.byName} asked for something in “${title}”`, requestReply: `${item.byName} wrote on a request in “${title}”`, requestState: `Your request: ${String(item.about).toLowerCase()}`, askApprove: `${item.byName} asks you to approve “${title}”`, askRead: `${item.byName} asks you to read “${title}”`, approved: `${item.byName} approved “${title}”`, notYet: `${item.byName} said not yet to “${title}”` }[item.kind]
       // (Locked: that something happened, not what.)
       const n = new Notification(unlocking ? { title: 'Something new in commonplace', body: '', icon: ICON } : { title: head, body: item.text, icon: ICON })
       n.on('click', () => { showWindow(); drive.activity.markRead([item.id]); send('activity:open', item.docId, item.threadId) })

@@ -12,7 +12,8 @@
     "./chat": "./src/chat.js",
     "./embed": "./src/embed.js",
     "./silent": "./src/silent.js",
-    "./records": "./src/records.js"
+    "./records": "./src/records.js",
+    "./signoff": "./src/signoff.js"
   },
   "dependencies": {
     "@hyperswarm/secret-stream": "^6.9.2",

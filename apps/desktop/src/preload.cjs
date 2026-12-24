@@ -133,7 +133,7 @@ contextBridge.exposeInMainWorld('commonplace', {
   wikiQuery: (docId, rule) => ipcRenderer.invoke('wiki:query', docId, rule),
   findWords: (q) => ipcRenderer.invoke('words:find', q),
   backlinks: (docId) => ipcRenderer.invoke('wiki:backlinks', docId),
-  newPage: (docId, title) => ipcRenderer.invoke('wiki:new-page', docId, title),
+  newPage: (docId, title, options) => ipcRenderer.invoke('wiki:new-page', docId, title, options),
   pickToAdd: (what) => ipcRenderer.invoke('add:pick', what),
   droppedPaths: (files) => files.map((f) => webUtils.getPathForFile(f)).filter(Boolean),
   lookAtFiles: (paths) => ipcRenderer.invoke('add:look', paths),

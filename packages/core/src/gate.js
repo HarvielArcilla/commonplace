@@ -4,7 +4,8 @@
 //   editors and the owner   anything
 //   respondents             only new answers of their own (respond.js),
 //                           up to this computer's limit per person
-//   commenters              only the comment threads (threads.js)
+//   commenters              only the comment threads, and their own answers
+//                           when they're asked about it (threads.js)
 //   viewers                 nothing, except
 //   anyone in a chat        new messages of their own (chat.js)
 //
@@ -22,7 +23,7 @@ export function mayApply (ydoc, { role, userId, update, answerAllowed = () => tr
   if (canEdit(role)) return true
   if (role && isChatDoc(ydoc) && isChatUpdate(update, userId)) return true
   if (canRespond(role)) return isResponseUpdate(update, userId) && answerAllowed()
-  if (canComment(role)) return isCommentUpdate(ydoc, update)
+  if (canComment(role)) return isCommentUpdate(ydoc, update, userId)
   return false
 }
 

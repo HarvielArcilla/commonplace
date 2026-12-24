@@ -2,7 +2,7 @@
 // everything in one go, and what came (../src/move-in.js does the work).
 
 import { el, dialog, toast, plural, cleanError } from './ui.js'
-import { cp } from './state.js'
+import { cp, state } from './state.js'
 import { refreshLists } from './share.js'
 
 const APPS = {
@@ -73,6 +73,7 @@ function said (r) {
   return dialog({
     title: `Moved in from ${APPS[r.from]?.name || 'another app'}`,
     body: el('div', {}, el('p', {}, `${came.join(', ')}.${r.links ? ` ${n(r.links, 'link')} between them ${r.links === 1 ? 'works' : 'work'}.` : ''}`),
+      state.folders.find((f) => f.id === r.folder)?.shared && r.pages + r.tables + r.boards + r.files > 25 ? el('p', {}, 'It’s in a shared folder, so the others are asked before this many files arrive on their computers. They choose “Sync all” on any of them.') : null,
       part(`${n(r.broken.length, 'link')} went nowhere already`, r.broken.map((b) => `${b.to}, on ${b.on}`)),
       part(`${n(r.left.length, 'file')} left behind`, r.left.map((l) => `${l.name}: ${l.why}`)),
       part(`${n(r.failed.length, 'file')} couldn’t be read`, r.failed)),

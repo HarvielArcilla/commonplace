@@ -12,7 +12,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 import * as Y from 'yjs'
-import { FileStore, SyncEngine, SwarmTransport, LanTransport, RelayClient, formatRelayAddress, loadOrCreateIdentity, canEdit, newDocSecret, deriveDocKeys, encodeInvite, parseInvite, initContainer, readMeta, updatePerson, History, restoreContent, BlobStore, directory, META, PEOPLE, AUTHORS, isHex64, isDocId, mixParts } from '@commonplace/core'
+import { FileStore, SyncEngine, SwarmTransport, LanTransport, RelayClient, formatRelayAddress, loadOrCreateIdentity, canEdit, newDocSecret, deriveDocKeys, encodeInvite, parseInvite, initContainer, readMeta, updatePerson, History, restoreContent, BlobStore, directory, META, PEOPLE, AUTHORS, isHex64, isDocId, mixParts, signatureStatus } from '@commonplace/core'
 import { Words } from './words.js'
 import { Files, filesApp } from './files.js'
 import { Policy } from './policy.js'
@@ -20,6 +20,7 @@ import { Guests } from './guests.js'
 import { OpenFolders } from './open-folders.js'
 import { SharedFolders, folderApp, shareApp, ITEMS } from './shared-folders.js'
 import { openThreadCount, readThreads } from '@commonplace/core/threads'
+import { readSignoff, SIGNOFF } from '@commonplace/core/signoff'
 import { Activity } from './activity.js'
 import { Templates } from './templates.js'
 import { NetworkSettings } from './network.js'
@@ -37,6 +38,7 @@ import { Notes, notesApp } from './parts/notes.js'
 import { Orgs } from './parts/orgs.js'
 import { Projects } from './parts/projects.js'
 import { Requests } from './parts/requests.js'
+import { Signoffs } from './parts/signoff.js'
 import { TaskLinks } from './parts/task-links.js'
 import { Tasks } from './parts/tasks.js'
 import { Dates } from './parts/dates.js'
@@ -216,6 +218,7 @@ export class Drive extends EventEmitter {
     this._watchTeamDrives()
     this._watchOrgs()
     this._watchRequests()
+    this._watchSignoffs()
 
     this.engine.on('status', (status) => { this._rememberNames(status); this._changed() })
     this.engine.on('members', () => { this.shared.soon(); this._changed() })
@@ -332,7 +335,7 @@ export class Drive extends EventEmitter {
   // folder's docId).
   listFolders () {
     const mine = [...this.folders.values()]
-      .map((f) => ({ ...f, project: this.projectIn(f.id)?.docId || null, parentId: this.folders.has(f.parentId) ? f.parentId : null }))
+      .map((f) => ({ ...f, home: this.homeOf(f.id), project: this.projectIn(f.id)?.docId || null, parentId: this.folders.has(f.parentId) ? f.parentId : null }))
     const teams = new Map(this.teamDrives().map((d) => [d.id, d]))
     const shared = this.shared.folders().map((e) => {
       const access = this.engine.access(e.docId) || {}
@@ -344,6 +347,7 @@ export class Drive extends EventEmitter {
         name: e.title || 'Shared folder',
         parentId: team ? null : this.shared.placeOf(e.docId),
         shared: true,
+        home: this.homeOf(e.docId),
         project: this.projectIn(e.docId)?.docId || null,
         org: this._orgSummary(e.docId),
         role: access.role || null,
@@ -431,6 +435,8 @@ export class Drive extends EventEmitter {
         manage: Boolean(access.manage),
         owns: Boolean(access.owns)
       },
+      // Who's been asked to approve it or read it, and how that stands.
+      signoff: safeCall(() => this.signoffSummary(docId), undefined),
       // The organization it belongs to: { id, name }, or null.
       org: this._orgSummary(docId),
       members: [...members, ...waiting],
@@ -538,6 +544,7 @@ export class Drive extends EventEmitter {
       conflicts: openConflicts(ydoc).map((c) => ({ id: c.id, kind: c.kind, unit: c.unit, names: c.versions.map((v) => [v.userId, v.name]) })),
       relays: [...ydoc.getMap(RELAYS_MAP).keys()],
       tags: sharedTags(ydoc),
+      signoff: ydoc.getMap(SIGNOFF).size ? readSignoff(ydoc, docId, (userId, proof, sig) => signatureStatus(userId, proof, Buffer.from(String(sig || ''), 'base64')) === 'ok') : undefined,
       // What there is to do in it, or how it stands (tasks, projects).
       work: app?.work ? safeCall(() => app.work(ydoc), null) : undefined,
       // How many comments it has, resolved or not (a task's show on its card).
@@ -1123,10 +1130,10 @@ export const NO_TAKING = 'Its owner has turned off copying, printing and exporti
 
 // Kept in memory: they decide who has what, or are read all the time.
 const HOT = new Set(['folder', 'share', 'server', 'org', 'requests', 'chat', 'notes', 'mail', 'file', undefined, null])
-const LOOKS = 3 // raised when what a glance holds changes (glance, _look)
+const LOOKS = 4 // raised when what a glance holds changes (glance, _look)
 const NO_GLANCE = { people: {}, preview: '', thumb: null, review: { comments: 0, suggestions: 0 }, conflicts: [], relays: [] }
 
-mixParts(Drive, [Access, Chat, Computers, Conflicts, Dates, Notes, Folders, Limits, Orgs, Projects, Relays, Requests, Summary, Tags, TaskLinks, SinceLast, Tasks, TeamDrives, VersionHistory])
+mixParts(Drive, [Access, Chat, Computers, Conflicts, Dates, Notes, Folders, Limits, Orgs, Projects, Relays, Requests, Summary, Tags, TaskLinks, SinceLast, Signoffs, Tasks, TeamDrives, VersionHistory])
 
 // A stable id for this computer, kept outside the identity so linking or
 // moving a Drive never copies it.

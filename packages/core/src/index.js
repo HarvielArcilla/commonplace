@@ -1,7 +1,7 @@
 export { isHex64, isDocId } from './ids.js'
 export { newDocSecret, deriveDocKeys, epochKeys, seal, open } from './crypto.js'
 export { loadOrCreateIdentity, installIdentity, verifySignature, newDeviceKeys, bundleForNewComputer, newSigningKey, keySigner } from './identity.js'
-export { directory, userState, signatureDevice } from './devices.js'
+export { directory, userState, signatureDevice, signatureStatus } from './devices.js'
 export { Chain } from './chain.js'
 export { mixParts } from './parts.js'
 export { Spaces, fileSecret, sealUnderParent, openUnderParent, globMatch, MAX_DEPTH } from './spaces.js'

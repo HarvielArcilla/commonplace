@@ -4,6 +4,7 @@
 import * as Y from 'yjs'
 import { DEFAULT_PAGE } from './page.js'
 import { CONTENT_FIELD } from './index.js'
+import { setProp } from './wiki.js'
 
 // Inline content: 'plain', or ['text', { bold: {} }] for marks.
 const run = (part) => {
@@ -26,11 +27,16 @@ const table = (head, rows) => node('table', {}, [
   node('tableRow', {}, head.map((c) => node('tableHeader', { colspan: 1, rowspan: 1 }, [p(c)]))),
   ...rows.map((r) => node('tableRow', {}, r.map((c) => node('tableCell', { colspan: 1, rowspan: 1 }, [p(c)]))))
 ])
+const quote = (s) => node('blockquote', {}, [p([s, I])])
+// The pages of a kind that are in the same folder (wiki.js).
+const pages = (where, sort, columns) => node('pageList', { where, sort, columns })
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const B = { bold: {} }
 const I = { italic: {} }
 
-function fill (ydoc, blocks, { paged = false } = {}) {
+function fill (ydoc, blocks, { paged = false, props = {} } = {}) {
   ydoc.transact(() => {
+    for (const [k, v] of Object.entries(props)) setProp(ydoc, k, v)
     if (paged) ydoc.getMap('page').set('setup', { ...DEFAULT_PAGE, margins: { ...DEFAULT_PAGE.margins } })
     ydoc.getXmlFragment(CONTENT_FIELD).insert(0, blocks)
   })
@@ -95,6 +101,68 @@ export const pagedTemplates = [
 ]
 
 export const markdownTemplates = [
+  {
+    id: 'markdown.home',
+    name: 'Team home page',
+    description: 'What a folder is for, its latest updates and its decisions',
+    build: (ydoc) => fill(ydoc, [
+      p(['What this team or folder is for, in a sentence or two.', I]),
+      h(2, 'Latest'),
+      pages('kind = update', '-date', 'date'),
+      h(2, 'Decisions'),
+      pages('kind = decision', '-date', 'status, approval, date'),
+      h(2, 'How we work'),
+      pages('kind = how-to', 'title', 'owner'),
+      h(2, 'Who to ask'),
+      ul([''])
+    ])
+  },
+  {
+    id: 'markdown.update',
+    kind: 'update',
+    name: 'Team update',
+    description: 'What happened, what’s next, and what you need from people',
+    build: (ydoc) => fill(ydoc, [
+      p(['The one thing people should take away.', I]),
+      h(2, 'What happened'),
+      ul(['']),
+      h(2, 'What’s next'),
+      ul(['']),
+      h(2, 'What I need from you'),
+      ul([''])
+    ], { props: { kind: 'update', date: today() } })
+  },
+  {
+    id: 'markdown.decision',
+    kind: 'decision',
+    name: 'Decision',
+    description: 'What was decided, why, and what else was considered',
+    build: (ydoc) => fill(ydoc, [
+      h(2, 'What we’re deciding'),
+      p(''),
+      h(2, 'What we propose'),
+      p(''),
+      h(2, 'Why'),
+      ul(['']),
+      h(2, 'What else we considered'),
+      table(['Option', 'For', 'Against'], [['', '', ''], ['', '', '']]),
+      quote('When it’s ready, choose Ask for approval from the ••• menu. Everyone’s answer is kept here.')
+    ], { props: { kind: 'decision', status: 'proposed', date: today() } })
+  },
+  {
+    id: 'markdown.howto',
+    kind: 'how-to',
+    name: 'How-to',
+    description: 'How something is done here, step by step, and who looks after it',
+    build: (ydoc) => fill(ydoc, [
+      h(2, 'When to use this'),
+      p(''),
+      h(2, 'Steps'),
+      ol(['', '', '']),
+      h(2, 'If something goes wrong'),
+      p('')
+    ], { props: { kind: 'how-to', owner: '' } })
+  },
   {
     id: 'markdown.weekly',
     name: 'Weekly notes',

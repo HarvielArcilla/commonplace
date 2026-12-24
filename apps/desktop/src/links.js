@@ -13,7 +13,7 @@ import { readLists, readCard, addCard, updateCard, moveCard } from '@commonplace
 import { isFinished } from '@commonplace/tasks/issues'
 import { change } from '@commonplace/tasks/where'
 import { addEvent, dayKey, fromDayKey, addDays } from '@commonplace/calendar/model'
-import { readProps, linkContext, queryPages } from '@commonplace/docs/wiki'
+import { readProps, setProp, linkContext, queryPages, opening } from '@commonplace/docs/wiki'
 
 const MAX_ITEMS = 200
 const DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -37,11 +37,14 @@ export function linkServices (drive) {
 
   const PAGE_KINDS = new Set(['markdown', 'paged'])
   const pages = () => drive.list().filter((f) => PAGE_KINDS.has(f.kind) && drive.getDoc(f.docId))
+  // (Whether it's approved is a property too, for lists of pages.)
+  const SAYS = { done: 'approved', changes: 'not yet', waiting: 'waiting' }
+  const propsOf = (f) => ({ ...(f.signoff?.approve ? { approval: SAYS[f.signoff.approve.state] } : {}), ...readProps(drive.getDoc(f.docId).ydoc) })
   // The pages in the same folder as a page (a wiki is a folder of pages).
   const pagesNear = (docId) => {
     const here = drive.describe(docId)
     if (!here) return []
-    return pages().filter((f) => (f.folderId || null) === (here.folderId || null)).map((f) => ({ docId: f.docId, title: f.title || 'Untitled', props: readProps(drive.getDoc(f.docId).ydoc), at: f.lastChangeAt || f.addedAt || 0 }))
+    return pages().filter((f) => (f.folderId || null) === (here.folderId || null)).map((f) => ({ docId: f.docId, title: f.title || 'Untitled', props: propsOf(f), at: f.lastChangeAt || f.addedAt || 0 }))
   }
 
   return {
@@ -56,11 +59,26 @@ export function linkServices (drive) {
       .map((f) => ({ docId: f.docId, title: f.title || 'Untitled', kind: f.kind, context: PAGE_KINDS.has(f.kind) ? linkContext(drive.getDoc(f.docId).ydoc, docId) : '' }))
       .sort((a, b) => a.title.localeCompare(b.title)),
 
-    // A new page beside this one, for a [[link]] to a page that isn't there yet.
-    async newPage (docId, title) {
+    // The page at the top of a folder, and the folder's latest updates.
+    front (folderId) {
+      const home = drive.homeOf(folderId)
+      if (!home) return null
+      const { title, kind } = drive.describe(home)
+      const updates = queryPages(pagesNear(home), { where: 'kind = update', sort: '-date' }).slice(0, 3).map((p) => ({ docId: p.docId, title: p.title, date: p.props.date || null, by: drive.describe(p.docId).owner?.name || null, asked: Boolean(drive.describe(p.docId).signoff?.mine.length) }))
+      return { docId: home, title: title || 'Untitled', preview: PAGE_KINDS.has(kind) ? opening(drive.getDoc(home).ydoc) : '', updates }
+    },
+
+    // A new page beside this one, for a [[link]] to a page that isn't there yet,
+    // or one more in a list of pages (props: what puts it in the list).
+    async newPage (docId, title, { props = {} } = {}) {
       const here = drive.describe(docId)
       const name = String(title || '').trim().slice(0, 200) || 'Untitled'
-      return drive.create(here?.kind === 'paged' ? 'paged' : 'markdown', name, { folderId: here?.folderId || null })
+      const template = props.kind && drive.templates.forKind(props.kind)
+      const id = template
+        ? await drive.templates.create(template, { title: name, folderId: here?.folderId || null })
+        : await drive.create(here?.kind === 'paged' ? 'paged' : 'markdown', name, { folderId: here?.folderId || null })
+      for (const [k, v] of Object.entries(props)) if (k !== 'approval') setProp(drive.getDoc(id).ydoc, k, v)
+      return id
     },
 
     // Projects you can add to, with their lists.

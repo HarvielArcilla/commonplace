@@ -5,6 +5,7 @@ import { el, plural, toast, cleanError } from './ui.js'
 import { readQuick } from '@commonplace/tasks/quick'
 import { cp } from './state.js'
 import { drawnPage } from './drive-page.js'
+import { waitingSection } from './signoff-view.js'
 import { viewTabs, drawMyView } from './my-views.js'
 
 // A day by this computer's clock, as 'YYYY-MM-DD', n days from now.
@@ -81,9 +82,9 @@ export function drawWork (list) {
 
 // What's mine to do, soonest first.
 async function forYou (again) {
-  const w = await cp.work('myWork')
+  const [w, waiting] = await Promise.all([cp.work('myWork'), waitingSection(again)])
   const inbox = inboxSection(w.inbox, again)
-  if (!w.open.length && !w.finished.length) {
+  if (!w.open.length && !w.finished.length && !waiting) {
     return [inbox, el('div', { class: 'empty' }, el('h2', {}, 'Nothing for you to do'),
       el('p', {}, w.boards ? 'Tasks given to you in any of your projects gather here, soonest first.' : 'Tasks given to you gather here, from every project you have. There are none yet.'),
       w.boards ? null : el('button', { type: 'button', class: 'btn btn-primary', onclick: async () => window.dispatchEvent(new CustomEvent('commonplace:open', { detail: { docId: await cp.work('createProject', 'Untitled project', null) } })) }, 'Start a project'))]
@@ -97,7 +98,7 @@ async function forYou (again) {
     ['No date', w.open.filter((t) => !t.due)],
     ['Finished this week', w.finished.filter((t) => t.at > Date.now() - 7 * 864e5), true]
   ].filter(([, tasks]) => tasks.length)
-  return [inbox, ...groups.map(([name, tasks, done]) => el('section', { class: 'page-section' },
+  return [...(waiting ? [waiting] : []), inbox, ...groups.map(([name, tasks, done]) => el('section', { class: 'page-section' },
     el('h2', {}, name, el('span', { class: 'page-count' }, String(tasks.length))),
     taskList(tasks, { done, changed: again })))]
 }

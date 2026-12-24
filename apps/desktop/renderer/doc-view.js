@@ -55,6 +55,7 @@ import { mountRequests } from './requests-view.js'
 import { printable } from './printable.js'
 import { offerCatchUp, sinceMenu } from './since-view.js'
 import { linkedFrom } from './linked-from.js'
+import { drawAsk, signoffMark, signoffItems } from './signoff-view.js'
 import { META, AUTHORS } from '@commonplace/core/container'
 
 const { joinCall, callIn, callLabel, onCallsChanged } = shell.calls
@@ -79,6 +80,7 @@ export function initDocView ({ onBack }) {
       press('history', 'History', icons.clock), press('call', null, icons.sound), press('page-setup', 'Page setup…', icons.pageSetup), press('export', 'Export…', icons.download),
       state.open && sinceMenu(state.open),
       state.open && !state.open.local ? { label: 'What links here', icon: icons.link, onSelect: () => linkedFrom(state.open.docId) } : null,
+      ...(state.open ? signoffItems(state.open) : []),
       ...(state.open?.view?.more?.() || []),
       state.open?.local && state.open.kind === 'notebook' ? { label: 'Open in commonCode', hint: 'As the text it is on disk', icon: icons.code, onSelect: () => { const { rootId, rel } = state.open.local; openLocal(rootId, rel, { asCode: true }) } } : null,
       state.open?.diskPath ? { label: 'Copy path', hint: 'To tell an AI or a terminal where it is', icon: icons.link, onSelect: () => copyPath(state.open.diskPath) } : null
@@ -173,6 +175,7 @@ export async function openDocument (docId, { focusTitle = false, initialContent 
   title.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); o.view.focus() } }
 
   awareness.on('change', renderPresence)
+  cleanup.push(() => o.askCard?.remove())
 
   $('#doc-view').dataset.kind = kind
   $('[data-action="page-setup"]').hidden = kind !== 'paged'
@@ -319,9 +322,10 @@ export function renderDocMargin () {
   if (conflicts.length) notes.push({ text: file.role === 'owner' ? 'Conflicts to review' : 'Conflicts waiting', cls: 'warn', action: { label: file.role === 'owner' ? 'Review conflicts' : 'See conflicts', run: () => conflictsDialog(o.docId) } })
   if (file?.requests?.length) notes.push({ text: 'Asking to join', cls: 'warn', action: { label: 'Review requests', run: () => shareDialog(o.docId) } })
   $('#doc-part-of').replaceChildren(...[partOf(file)].filter(Boolean))
+  if (!o.local) drawAsk(o)
   $('#doc-status').replaceChildren(...(o.local
     ? [el('span', { class: 'local-status', title: 'Saved where it is, a moment after each change' }, svg(icons.computer), 'On this computer')]
-    : file ? [barStatus(file, notes)] : []),
+    : file ? [signoffMark(file), barStatus(file, notes)].filter(Boolean) : []),
   // On disk (here, or in a space kept as files): its path, a click away.
   ...(o.diskPath ? [el('button', { type: 'button', class: 'btn btn-quiet copy-path', title: `${o.diskPath}\nCopy it, to tell an AI or a terminal where this is`, onclick: () => copyPath(o.diskPath) }, 'Copy path')] : []))
 

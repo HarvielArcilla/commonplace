@@ -8,6 +8,7 @@ import { drawLong } from './long-list.js'
 import { thumbnail } from './thumbs.js'
 import { $, el, svg, ago, listNames, plural, toast, openMenu, dialog, promptText, confirmAction, cleanError } from './ui.js'
 import { icons, kindIcon } from './icons.js'
+import { folderFront, homeEntry, asHomeEntry } from './folder-front.js'
 import { fromAppDialog, moveInFrom } from './move-in-view.js'
 import { newCodeFile } from './code-view.js'
 import { chatButton, closeChat, chatOpenFor } from './chat-view.js'
@@ -279,6 +280,8 @@ function drawDrive () {
   const { files, folders, projects, tasks, searching } = visibleItems()
 
   if (inTrash()) list.append(trashBar(files))
+  const front = !searching && state.prefs.filter === 'all' && state.prefs.type === 'all' ? folderFront(folderById(state.folderId)) : null
+  if (front) list.append(front)
   const team = !inTrash() && state.prefs.filter === 'all' && !state.query.trim() ? driveOfFolder(state.folderId) : null
   if (team) list.append(driveBar(team))
   if (team && state.folderId === team.id && !files.length && !folders.length) {
@@ -852,6 +855,7 @@ function folderMenu (anchor, f) {
     { label: 'Rename…', onSelect: async () => { const name = await promptText({ title: 'Rename folder', label: 'Name', value: f.name, confirm: 'Rename' }); if (name) cp.renameFolder(f.id, name) } },
     { label: 'Move to…', onSelect: () => moveDialog({ kind: 'folder', id: f.id, name: f.name, current: f.parentId }) },
     projectEntry(f),
+    homeEntry(f),
     pinEntry('folder', f.id),
     { sep: true },
     {
@@ -917,6 +921,7 @@ function sharedFolderMenu (anchor, f) {
   openMenu(anchor, [
     { label: 'Open', onSelect: () => goTo(f.id) },
     projectEntry(f),
+    homeEntry(f),
     { label: 'Link to a project…', onSelect: () => projectsDialog(f.id, f.name) },
     pinEntry('folder', f.id),
     { label: 'Share…', icon: icons.share, onSelect: () => shareDialog(f.id) },
@@ -1012,6 +1017,7 @@ function fileMenu (anchor, f) {
     { label: f.starred ? 'Remove star' : 'Add star', onSelect: () => cp.starFile(f.docId, !f.starred) },
     { label: 'Tags…', icon: icons.tag, disabled: !openable, onSelect: () => tagsDialog(f.docId) },
     { label: 'Projects…', icon: icons.project, hint: f.projects?.length ? `Part of ${listNames(f.projects.map((p) => ({ name: p.title })))}` : null, disabled: !openable, onSelect: () => projectsDialog(f.docId, f.title) },
+    asHomeEntry(f),
     pinEntry('file', f.docId),
     { label: 'Details', onSelect: () => detailsDialog(f) },
     { sep: true },

@@ -85,6 +85,12 @@ export class Templates {
     return this.drive.create(t.app.type, title || t.name, { folderId, build: t.build })
   }
 
+  // The template for a kind of page (a decision, an update), if there is one.
+  forKind (kind) {
+    for (const app of this.drive.appsByType.values()) for (const t of app.templates || []) if (t.kind && t.kind === kind) return t.id
+    return null
+  }
+
   // Saves a file's content as one of my templates.
   save (docId, { name, description = '' }) {
     const entry = this.drive.files.get(docId)

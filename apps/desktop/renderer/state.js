@@ -98,6 +98,7 @@ export function statusNotes (file, { detailed = false } = {}) {
     notes.push({ text: 'You no longer have access. This copy stays as it was.', cls: 'warn' })
     return notes
   }
+  for (const a of file.signoff?.mine || []) notes.push({ text: `${a.byName} asks you to ${a.kind === 'read' ? 'read' : 'approve'} this`, ask: true, ...(detailed ? {} : { action: { label: 'Open it', run: () => openFile(file.docId) } }) })
   if (file.requests?.length) {
     notes.push({ text: `${listNames(file.requests)} ${file.requests.length === 1 ? 'is' : 'are'} asking to join`, cls: 'warn', request: true })
   }

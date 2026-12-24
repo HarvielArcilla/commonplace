@@ -4,6 +4,7 @@
 import { randomBytes } from 'node:crypto'
 import { canEdit } from '@commonplace/core'
 
+const FRONT = 'front' // in a shared folder: { page }
 const cleanName = (name) => String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 120)
 
 export class Folders {
@@ -93,6 +94,35 @@ export class Folders {
     if (this.shared.isFolder(id)) { if (cleanName(name)) this.rename(id, cleanName(name)); return }
     const f = this.folders.get(id)
     if (f && cleanName(name)) { this.folders.set(id, { ...f, name: cleanName(name) }); this._changed() }
+  }
+
+  // A folder's home page: the page that says what it's for, shown at its top.
+  // A shared folder's is everyone's, so it's kept in the folder itself.
+  homeOf (id) {
+    const docId = this.shared.isFolder(id) ? this.engine.getDoc(id)?.ydoc.getMap(FRONT).get('page') : this.folders.get(id)?.home
+    const f = docId && this.files.get(docId)
+    return f && !f.trashedAt && this.shared.placeOf(docId) === id ? docId : null
+  }
+
+  setHome (id, docId) {
+    if (docId && this.shared.placeOf(docId) !== id) throw new Error('A folder’s home page is one of the pages in it. Move it there first.')
+    if (this.shared.isFolder(id)) {
+      if (!canEdit(this.engine.access(id)?.role)) throw new Error('You can only view this folder.')
+      const { ydoc } = this.engine.getDoc(id)
+      ydoc.transact(() => { if (docId) ydoc.getMap(FRONT).set('page', docId); else ydoc.getMap(FRONT).delete('page') }, 'local-meta')
+    } else {
+      const f = this.folders.get(id)
+      if (f) this.folders.set(id, { ...f, home: docId || null })
+    }
+    this._changed()
+  }
+
+  // A home page to start from, with the folder's updates and decisions on it.
+  async makeHome (id) {
+    const name = this.shared.isFolder(id) ? this.files.get(id)?.title : this.folders.get(id)?.name
+    const docId = await this.templates.create('markdown.home', { title: name || 'Home', folderId: id })
+    this.setHome(id, docId)
+    return docId
   }
 
   // Deleting a folder never deletes files: its contents move up one level.
