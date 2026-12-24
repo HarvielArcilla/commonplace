@@ -1,0 +1,188 @@
+// What a table's cells come to: links with the names of what they point at,
+// the other side of links, lookups, rollups and formulas, none of which are
+// stored. `reader(ydoc)` is a view of the file as it is now; what it works
+// out is kept until something changes.
+//
+// A formula is a spreadsheet's, about one record: {Price} * {How many}. It's
+// stored with the columns' ids in place of their names, so renaming one
+// breaks nothing, and worked out by commonSheets' own engine with the record
+// as a sheet of one row.
+
+import { evaluator, isError, serialDate, dateFromSerial, parses } from '@commonplace/sheets/formula'
+import { readTables, readFields, readRecords, asText } from './model.js'
+
+export const HOW = { count: 'How many', filled: 'How many filled in', sum: 'Sum', average: 'Average', min: 'Lowest', max: 'Highest', list: 'All of them', done: 'Share checked' }
+
+// ---- formulas ---------------------------------------------------------------------
+
+const REF = /\{([^{}]+)\}/g
+
+// "{Price} * 2" -> "={r:abc} * 2" to store. Names no column has are left, and
+// show as an error.
+export function storeFormula (text, fields) {
+  const byName = new Map(fields.map((f) => [f.name.toLowerCase(), f.id]))
+  return `=${String(text || '').trim().replace(/^=/, '').replace(/"(?:[^"]|"")*"|\{([^{}]+)\}/g, (all, name) => (name == null ? all : byName.has(name.trim().toLowerCase()) ? `{r:${byName.get(name.trim().toLowerCase())}}` : '#REF!'))}`
+}
+export const showFormula = (stored, fields) => String(stored || '').replace(/^=/, '').replace(REF, (all, ref) => { const f = ref.startsWith('r:') && fields.find((x) => x.id === ref.slice(2)); return f ? `{${f.name}}` : '#REF!' })
+export const formulaReads = (stored) => stored !== '=' && parses(stored)
+
+// A day (and time) as a spreadsheet counts them, and back.
+const toSerial = (day) => { const d = new Date(day.length > 10 ? day : `${day}T00:00`); return Number.isNaN(d.getTime()) ? null : serialDate(d) }
+const two = (n) => String(n).padStart(2, '0')
+export function fromSerial (n, time = false) {
+  const d = dateFromSerial(n)
+  if (Number.isNaN(d.getTime())) return ''
+  const day = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
+  return time || Math.abs(n % 1) > 1e-6 ? `${day}T${two(d.getHours())}:${two(d.getMinutes())}` : day
+}
+
+// ---- reading ----------------------------------------------------------------------
+
+export function reader (ydoc) {
+  const tables = readTables(ydoc).map((t) => ({ ...t, fields: readFields(ydoc, t.id) }))
+  const byId = new Map(tables.map((t) => [t.id, t]))
+  const fieldOf = new Map(tables.map((t) => [t.id, new Map(t.fields.map((f) => [f.id, f]))]))
+  const rows = new Map() // table -> { list, by }
+  const memo = new Map()
+  const busy = new Set()
+  const backs = new Map()
+
+  const recordsOf = (tableId) => {
+    let r = rows.get(tableId)
+    if (!r) { const list = readRecords(ydoc, tableId); rows.set(tableId, r = { list, by: new Map(list.map((x) => [x.id, x])) }) }
+    return r
+  }
+  const record = (tableId, id) => recordsOf(tableId).by.get(id) || null
+  const nameOf = (tableId, id) => { const r = record(tableId, id); const f = byId.get(tableId)?.fields[0]; return r && f ? text(f, value(tableId, r, f)) || 'Untitled' : null }
+
+  // Who links here through a column: record -> [ids].
+  const linkedFrom = (tableId, fieldId) => {
+    const key = `${tableId}|${fieldId}`
+    if (!backs.has(key)) {
+      const m = new Map()
+      if (fieldOf.get(tableId)?.get(fieldId)) for (const r of recordsOf(tableId).list) for (const id of r[fieldId] || []) { if (!m.has(id)) m.set(id, []); m.get(id).push(r.id) }
+      backs.set(key, m)
+    }
+    return backs.get(key)
+  }
+
+  // What a cell comes to:
+  //   text, note, url, email, phone  a string     number, rating  a number
+  //   check  true or null     choice  an option    choices  options
+  //   date, created, edited  '2027-04-16' or with 'T09:30'
+  //   person, by, file  [{ id, name }]     link, back  [{ id, name, table }]
+  //   lookup  [{ field, value }]   rollup, formula  a number, string, true/false or { error }
+  function value (tableId, r, f) {
+    const v = r[f.id]
+    switch (f.type) {
+      case 'choice': return f.options?.find((o) => o.id === v) || null
+      case 'choices': return (v || []).map((id) => f.options?.find((o) => o.id === id)).filter(Boolean)
+      case 'person': case 'file': return Array.isArray(v) ? v : []
+      case 'created': return fromSerial(serialDate(new Date(r['~at'] || 0)), true)
+      case 'edited': return fromSerial(serialDate(new Date(r['~edited'] || r['~at'] || 0)), true)
+      case 'by': return r['~by'] ? [r['~by']] : []
+      case 'link': return named(f.table, v || [])
+      case 'back': return named(f.table, linkedFrom(f.table, f.field).get(r.id) || [])
+      case 'lookup': case 'rollup': case 'formula': {
+        const key = `${r.id}|${f.id}`
+        if (memo.has(key)) return memo.get(key)
+        if (busy.has(key)) return { error: 'This goes round in a circle.' }
+        busy.add(key)
+        try { const x = f.type === 'formula' ? formula(tableId, r, f) : f.type === 'rollup' ? rollup(tableId, r, f) : through(tableId, r, f); memo.set(key, x); return x } finally { busy.delete(key) }
+      }
+      default: return v ?? null
+    }
+  }
+  const named = (tableId, ids) => (byId.has(tableId) ? ids.filter((id) => record(tableId, id)).map((id) => ({ id, table: tableId, name: nameOf(tableId, id) })) : [])
+
+  // The values of a column of the records linked to.
+  function through (tableId, r, f) {
+    const link = fieldOf.get(tableId)?.get(f.link)
+    const there = link && fieldOf.get(link.table)?.get(f.of)
+    if (!there) return []
+    return value(tableId, r, link).map(({ id }) => ({ field: there, value: value(link.table, record(link.table, id), there) })).filter((x) => !isEmpty(x.value))
+  }
+
+  function rollup (tableId, r, f) {
+    const link = fieldOf.get(tableId)?.get(f.link)
+    if (!link) return { error: 'The link this counts through is gone.' }
+    if (f.how === 'count') return value(tableId, r, link).length
+    const all = through(tableId, r, f)
+    if (f.how === 'filled') return all.length
+    if (f.how === 'list') return [...new Set(all.map((x) => text(x.field, x.value)))].join(', ')
+    if (f.how === 'done') { const n = value(tableId, r, link).length; return n ? all.filter((x) => x.value).length / n : null }
+    const dates = all.length && all.every((x) => typeof x.value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(x.value))
+    const nums = all.map((x) => (dates ? toSerial(x.value) : numberOf(x.value))).filter((n) => n != null)
+    if (!nums.length) return f.how === 'sum' ? 0 : null
+    const n = total(nums, f.how)
+    return dates && ['min', 'max'].includes(f.how) ? fromSerial(n) : n
+  }
+
+  function formula (tableId, r, f) {
+    const t = byId.get(tableId)
+    const cols = t.fields.map((x) => x.id)
+    const run = evaluator({
+      ctx: { sheetId: 't', sheets: [{ id: 't', name: 't', rows: ['r', 'f'], cols }] },
+      getCell: (_s, row, c) => {
+        if (row === 1) return f.code || ''
+        const x = t.fields[c]
+        const v = value(tableId, r, x)
+        if (v?.error) return '#VALUE!'
+        if (v == null || v === '') return null
+        if (typeof v === 'number') return String(v)
+        if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE'
+        if (typeof v === 'string' && ['date', 'created', 'edited', 'rollup', 'formula'].includes(x.type) && /^\d{4}-\d{2}-\d{2}(T|$)/.test(v)) return String(toSerial(v))
+        return `'${text(x, v)}`
+      }
+    })
+    const v = run('t', 1, 0)
+    if (isError(v)) return { error: SAYS[v.code] || v.code }
+    return typeof v === 'number' && f.format === 'date' ? fromSerial(v) : v ?? null
+  }
+
+  return { tables, table: (id) => byId.get(id) || null, field: (t, id) => fieldOf.get(t)?.get(id) || null, records: (id) => recordsOf(id).list, record, value, nameOf, name: (t, r) => nameOf(t, r.id) }
+}
+
+const SAYS = { '#REF!': 'A column this uses is gone, or its name isn’t right.', '#NAME?': 'There’s a word in this formula that isn’t a function.', '#DIV/0!': 'This divides by zero.', '#VALUE!': 'One of the values isn’t the kind this needs.' }
+
+export const isEmpty = (v) => v == null || v === '' || v === false || (Array.isArray(v) && !v.length)
+export const numberOf = (v) => (typeof v === 'number' ? v : v === true ? 1 : typeof v === 'string' && v.trim() && Number.isFinite(Number(v)) ? Number(v) : null)
+
+export function total (nums, how) {
+  if (!nums.length) return null
+  if (how === 'sum') return nums.reduce((a, b) => a + b, 0)
+  if (how === 'average') return nums.reduce((a, b) => a + b, 0) / nums.length
+  return nums.reduce((a, b) => (how === 'min' ? Math.min(a, b) : Math.max(a, b)))
+}
+
+// ---- as words -----------------------------------------------------------------------
+
+export function showNumber (n, f = {}) {
+  const digits = f.decimals ?? null
+  const o = digits == null ? { maximumFractionDigits: 6 } : { minimumFractionDigits: digits, maximumFractionDigits: digits }
+  if (f.format === 'percent') return n.toLocaleString(undefined, { ...(digits == null ? { maximumFractionDigits: 1 } : o), style: 'percent' })
+  if (f.format === 'money') return n.toLocaleString(undefined, { ...(digits == null ? {} : o), style: 'currency', currency: f.currency || 'USD', ...(digits == null && Number.isInteger(n) ? { minimumFractionDigits: 0 } : {}) })
+  return n.toLocaleString(undefined, o)
+}
+
+export function showDay (v) {
+  const d = new Date(v.length > 10 ? v : `${v}T12:00`)
+  if (Number.isNaN(d.getTime())) return ''
+  const day = d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+  return v.length > 10 ? `${day}, ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}` : day
+}
+
+// A value from `value()` in words, as it's shown. plain: as it's written in
+// a CSV (2027-04-16, 1234.5).
+export function text (f, v, { plain = false } = {}) {
+  if (v == null || v === '' || v === false) return ''
+  if (v.error) return plain ? '' : 'Error'
+  if (v === true) return 'yes'
+  if (typeof v === 'number') return plain ? String(v) : f.type === 'rollup' && ['count', 'filled'].includes(f.how) ? v.toLocaleString() : showNumber(v, f.type === 'rollup' && f.how === 'done' ? { format: 'percent' } : f)
+  if (Array.isArray(v)) return v.map((x) => (x.field ? text(x.field, x.value, { plain }) : x.name)).filter(Boolean).join(', ')
+  if (typeof v === 'object') return v.name || ''
+  if (!plain && /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(v) && ['date', 'created', 'edited', 'rollup', 'formula'].includes(f.type)) return showDay(v)
+  return String(v)
+}
+
+export { asText }

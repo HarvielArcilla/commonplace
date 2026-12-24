@@ -1,0 +1,352 @@
+// commonTables: tables of records whose columns know what they hold. A file
+// has one or more tables; a record in one can link to records in another.
+//
+//   ydoc.getMap('tables'): id -> Y.Map {
+//     name, order,
+//     fields:  Y.Map id -> Y.Map { name, type, order, ...its settings },
+//     records: Y.Map id -> Y.Map { [fieldId]: value, '~order', '~at', '~by', '~edited', '~editor' },
+//     views:   Y.Map id -> Y.Map { name, type, order, ...its settings } }
+//
+// Everything has an id that never changes, so two people can rename a column,
+// add records and change different cells of one record at the same time.
+// What's worked out (formulas, lookups, the other side of a link) isn't
+// stored: values.js works it out. No DOM code.
+
+import * as Y from 'yjs'
+import { isDay } from '@commonplace/tasks/days'
+
+export const TABLES = 'tables'
+export const MAX_RECORDS = 50000
+
+// The kinds of column: what they're called, and whether they're typed in.
+export const TYPES = {
+  text: { name: 'Text' },
+  note: { name: 'Long text' },
+  number: { name: 'Number' },
+  check: { name: 'Checkbox' },
+  choice: { name: 'One of a list' },
+  choices: { name: 'Several of a list' },
+  date: { name: 'Date' },
+  person: { name: 'Person' },
+  link: { name: 'Link to records' },
+  file: { name: 'File' },
+  url: { name: 'Web address' },
+  email: { name: 'Email' },
+  phone: { name: 'Phone' },
+  rating: { name: 'Rating' },
+  formula: { name: 'Formula', made: true },
+  lookup: { name: 'Lookup', made: true },
+  rollup: { name: 'Rollup', made: true },
+  back: { name: 'Linked from' },
+  created: { name: 'Date added', made: true },
+  edited: { name: 'Date changed', made: true },
+  by: { name: 'Added by', made: true }
+}
+export const COLORS = ['sand', 'green', 'blue', 'plum', 'rust', 'ochre', 'teal', 'slate']
+export const VIEW_TYPES = { grid: 'Grid', board: 'Board', calendar: 'Calendar', gallery: 'Gallery' }
+
+export const newId = () => { let s = ''; const b = crypto.getRandomValues(new Uint8Array(8)); for (const x of b) s += (x % 36).toString(36); return `${String.fromCharCode(97 + (b[0] % 26))}${s}` }
+
+const byOrder = (a, b) => (a.order || 0) - (b.order || 0) || (a.id < b.id ? -1 : 1)
+const listOf = (map) => (map ? [...map.entries()].map(([id, m]) => ({ id, ...m.toJSON() })).sort(byOrder) : [])
+const lastOrder = (map) => { let n = 0; for (const m of map.values()) n = Math.max(n, m.get('order') ?? m.get('~order') ?? 0); return n + 1 }
+// A place after `afterId` (null: first) among things in order.
+function placeAfter (list, afterId, at = 'order') {
+  const i = afterId == null ? -1 : list.findIndex((x) => x.id === afterId)
+  const [a, b] = [list[i], list[i + 1]]
+  if (!a) return b ? (b[at] || 0) - 1 : 1
+  return b ? ((a[at] || 0) + (b[at] || 0)) / 2 : (a[at] || 0) + 1
+}
+
+const tablesMap = (ydoc) => ydoc.getMap(TABLES)
+export const tableMap = (ydoc, id) => tablesMap(ydoc).get(id)
+const fieldsMap = (ydoc, id) => tableMap(ydoc, id)?.get('fields')
+export const recordsMap = (ydoc, id) => tableMap(ydoc, id)?.get('records')
+const viewsMap = (ydoc, id) => tableMap(ydoc, id)?.get('views')
+
+export const readTables = (ydoc) => [...tablesMap(ydoc).entries()].map(([id, t]) => ({ id, name: t.get('name') || 'Table', order: t.get('order') || 0 })).sort(byOrder)
+export const readFields = (ydoc, tableId) => listOf(fieldsMap(ydoc, tableId))
+export const readViews = (ydoc, tableId) => listOf(viewsMap(ydoc, tableId))
+export const readRecord = (ydoc, tableId, id) => { const r = recordsMap(ydoc, tableId)?.get(id); return r ? { id, ...r.toJSON() } : null }
+export function readRecords (ydoc, tableId) {
+  const map = recordsMap(ydoc, tableId)
+  return map ? [...map.entries()].map(([id, r]) => ({ id, ...r.toJSON() })).sort((a, b) => (a['~order'] || 0) - (b['~order'] || 0) || (a.id < b.id ? -1 : 1)) : []
+}
+
+const change = (ydoc, fn) => ydoc.transact(fn, 'local')
+const fill = (map, obj) => { for (const [k, v] of Object.entries(obj)) if (v !== undefined) map.set(k, v); return map }
+
+// ---- tables ---------------------------------------------------------------------
+
+// fields: [{ name, type, ... }], the first being what records go by.
+export function addTable (ydoc, { name = 'Table', fields = null, records = 0, views = null } = {}) {
+  const id = newId()
+  change(ydoc, () => {
+    const t = new Y.Map()
+    tablesMap(ydoc).set(id, t)
+    fill(t, { name: String(name).slice(0, 80), order: lastOrder(tablesMap(ydoc)) })
+    for (const k of ['fields', 'records', 'views']) t.set(k, new Y.Map())
+    for (const f of fields || [{ name: 'Name', type: 'text' }, { name: 'Notes', type: 'note' }, { name: 'Status', type: 'choice', options: optionsFrom(['To do', 'Doing', 'Done']) }]) addField(ydoc, id, f)
+    for (const v of views || [{ name: 'Everything', type: 'grid' }]) addView(ydoc, id, v)
+    for (let i = 0; i < records; i++) addRecord(ydoc, id)
+  })
+  return id
+}
+
+export const renameTable = (ydoc, id, name) => change(ydoc, () => { if (String(name).trim()) tableMap(ydoc, id)?.set('name', String(name).trim().slice(0, 80)) })
+
+// Its links in other tables go with it.
+export function deleteTable (ydoc, id) {
+  change(ydoc, () => {
+    if (tablesMap(ydoc).size < 2) throw new Error('A file has at least one table.')
+    for (const t of readTables(ydoc)) if (t.id !== id) for (const f of readFields(ydoc, t.id)) if (f.table === id) deleteField(ydoc, t.id, f.id)
+    tablesMap(ydoc).delete(id)
+  })
+}
+
+export const optionsFrom = (names) => names.map((name, i) => ({ id: newId(), name: String(name).slice(0, 80), color: COLORS[i % COLORS.length] }))
+
+// ---- fields ---------------------------------------------------------------------
+
+export const mainField = (ydoc, tableId) => readFields(ydoc, tableId)[0] || null
+
+export function addField (ydoc, tableId, { name, type = 'text', after, back = null, ...settings } = {}) {
+  const map = fieldsMap(ydoc, tableId)
+  if (!map) return null
+  if (!TYPES[type]) throw new Error(`There’s no “${type}” kind of column.`)
+  const id = settings.id || newId()
+  delete settings.id
+  change(ydoc, () => {
+    map.set(id, fill(new Y.Map(), { name: freeName(ydoc, tableId, name || TYPES[type].name), type, ...settings, order: after === undefined ? lastOrder(map) : placeAfter(readFields(ydoc, tableId), after) }))
+    // A link can show on the other side too.
+    if (type === 'link' && back) addField(ydoc, settings.table, { name: back, type: 'back', table: tableId, field: id })
+  })
+  return id
+}
+
+function freeName (ydoc, tableId, name, but = null) {
+  const taken = new Set(readFields(ydoc, tableId).filter((f) => f.id !== but).map((f) => f.name.toLowerCase()))
+  const base = String(name).replace(/[{}]/g, '').trim().slice(0, 80) || 'Column'
+  let n = base
+  for (let i = 2; taken.has(n.toLowerCase()); i++) n = `${base} ${i}`
+  return n
+}
+
+export function updateField (ydoc, tableId, id, patch) {
+  const f = fieldsMap(ydoc, tableId)?.get(id)
+  if (!f) return
+  change(ydoc, () => {
+    if (patch.type && patch.type !== f.get('type')) convertField(ydoc, tableId, id, patch.type, patch)
+    for (const [k, v] of Object.entries(patch)) {
+      if (k === 'type') continue
+      if (k === 'name') f.set('name', freeName(ydoc, tableId, v, id))
+      else if (v === null || v === undefined) f.delete(k)
+      else f.set(k, v)
+    }
+  })
+}
+
+export const moveField = (ydoc, tableId, id, afterId) => change(ydoc, () => {
+  const all = readFields(ydoc, tableId)
+  if (all[0]?.id === id || afterId === id) return // (what records go by stays first)
+  fieldsMap(ydoc, tableId).get(id)?.set('order', placeAfter(all.filter((f) => f.id !== id), afterId ?? all[0].id))
+})
+
+export function deleteField (ydoc, tableId, id) {
+  change(ydoc, () => {
+    if (mainField(ydoc, tableId)?.id === id) throw new Error('The first column is what records go by, so it stays.')
+    fieldsMap(ydoc, tableId)?.delete(id)
+    for (const r of recordsMap(ydoc, tableId)?.values() || []) if (r.has(id)) r.delete(id)
+    // (The other side of a link, and what looked through it.)
+    for (const t of readTables(ydoc)) for (const f of readFields(ydoc, t.id)) if (f.type === 'back' && f.table === tableId && f.field === id) fieldsMap(ydoc, t.id).delete(f.id)
+  })
+}
+
+// A column that becomes another kind keeps what makes sense as that kind.
+function convertField (ydoc, tableId, id, type, patch) {
+  const f = fieldsMap(ydoc, tableId).get(id)
+  const was = { id, ...f.toJSON() }
+  const to = { ...was, ...patch, type }
+  if (type === 'choice' || type === 'choices') {
+    const names = new Map((to.options || []).map((o) => [o.name.toLowerCase(), o]))
+    if (!['choice', 'choices'].includes(was.type)) {
+      for (const r of readRecords(ydoc, tableId)) {
+        const v = asText(was, r[id])
+        for (const n of type === 'choices' ? v.split(/\s*,\s*/) : [v]) if (n && names.size < 100 && !names.has(n.toLowerCase())) names.set(n.toLowerCase(), { ...optionsFrom([n])[0], color: COLORS[names.size % COLORS.length] })
+      }
+    }
+    to.options = patch.options = [...names.values()]
+  }
+  // Words that become links: to the records of those names, made if need be.
+  const names = type === 'link' ? namesOf(ydoc, to.table) : null
+  const found = (n) => { const key = n.toLowerCase(); if (names && !names.has(key)) names.set(key, addNamed(ydoc, to.table, n)); return names?.get(key) || null }
+  f.set('type', type)
+  for (const r of recordsMap(ydoc, tableId).values()) {
+    if (!r.has(id)) continue
+    const v = TYPES[type].made || type === 'back' ? null : fromText(to, asText(was, r.get(id)), found)
+    if (v == null) r.delete(id)
+    else r.set(id, v)
+  }
+}
+
+// What the records of a table are called -> their ids; and one more by name
+// (null when the name is worked out, so can't be given).
+export const namesOf = (ydoc, tableId) => { const f = mainField(ydoc, tableId); return new Map(f ? readRecords(ydoc, tableId).map((r) => [asText(f, r[f.id]).toLowerCase(), r.id]) : []) }
+export function addNamed (ydoc, tableId, name, by = null) {
+  const f = mainField(ydoc, tableId)
+  const v = f && fromText(f, name)
+  return v == null ? null : addRecord(ydoc, tableId, { [f.id]: v }, { by })
+}
+
+// ---- what a cell holds -------------------------------------------------------------
+
+// A stored value as words, for copying, CSV and changing a column's kind.
+// (Links, people and files are ids: nameOf says who they are.)
+export function asText (field, v, nameOf = () => null) {
+  if (v == null || v === '') return ''
+  switch (field.type) {
+    case 'check': return v ? 'yes' : ''
+    case 'choice': return field.options?.find((o) => o.id === v)?.name || ''
+    case 'choices': return v.map((id) => field.options?.find((o) => o.id === id)?.name).filter(Boolean).join(', ')
+    case 'person': return v.map?.((p) => p.name).join(', ') || ''
+    case 'file': return v.map?.((x) => x.name).join(', ') || ''
+    case 'link': return v.map?.((id) => nameOf(id)).filter(Boolean).join(', ') || ''
+    default: return String(v)
+  }
+}
+
+const MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ')
+const two = (n) => String(n).padStart(2, '0')
+// "2027-04-16", "16 April 2027", "April 16, 2027 9:00 AM", "4/16/2027" as a
+// day, with the time when there is one.
+export function dayFrom (text) {
+  const s = String(text || '').trim()
+  const t = /(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?\s*(am|pm)?/i.exec(s)
+  const time = t ? `T${two((Number(t[1]) % (t[3] ? 12 : 24)) + (/pm/i.test(t[3] || '') ? 12 : 0))}:${t[2]}` : ''
+  let m, d
+  if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s)) || (m = /^(\d{4})\/(\d{1,2})\/(\d{1,2})/.exec(s))) d = [m[1], m[2], m[3]]
+  else if ((m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s))) d = Number(m[1]) > 12 ? [m[3], m[2], m[1]] : [m[3], m[1], m[2]]
+  else if ((m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(s))) d = [m[3], m[2], m[1]]
+  else if ((m = /^([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/i.exec(s))) d = [m[3], MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()) + 1, m[2]]
+  else if ((m = /^(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})\.?,?\s+(\d{4})/i.exec(s))) d = [m[3], MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()) + 1, m[1]]
+  const day = d && `${d[0]}-${two(Number(d[1]))}-${two(Number(d[2]))}`
+  return day && isDay(day) ? day + time : null
+}
+
+// Words typed or pasted into a cell, as what its column holds; null for
+// nothing (or for what doesn't fit). idOf finds a record, person or file by name.
+export function fromText (field, text, idOf = () => null) {
+  const s = String(text ?? '').trim()
+  if (!s) return null
+  const several = () => s.split(/\s*,\s*/).filter(Boolean)
+  switch (field.type) {
+    case 'number': case 'rating': {
+      const clean = s.replace(/[\s,]|^[^\d.()+-]+|[^\d.)%]+$/g, '')
+      const minus = /^\(.*\)$/.test(clean)
+      const n = Number(clean.replace(/[()%]/g, ''))
+      if (!/\d/.test(clean) || !Number.isFinite(n)) return null
+      const v = (minus ? -n : n) / (s.endsWith('%') ? 100 : 1)
+      return field.type === 'rating' ? Math.max(0, Math.min(field.max || 5, Math.round(v))) || null : v
+    }
+    case 'check': return /^(yes|y|true|x|1|checked|done|✓|✔|☑)$/i.test(s) || null
+    case 'choice': return field.options?.find((o) => o.name.toLowerCase() === s.toLowerCase())?.id || null
+    case 'choices': { const ids = several().map((n) => field.options?.find((o) => o.name.toLowerCase() === n.toLowerCase())?.id).filter(Boolean); return ids.length ? [...new Set(ids)] : null }
+    case 'date': { const d = dayFrom(s); return d && !field.time ? d.slice(0, 10) : d }
+    case 'person': case 'file': { const all = several().map((n) => idOf(n) || (field.type === 'person' ? { id: null, name: n } : null)).filter(Boolean); return all.length ? all : null }
+    case 'link': { const ids = several().map(idOf).filter(Boolean); return ids.length ? (field.one ? ids.slice(0, 1) : [...new Set(ids)]) : null }
+    default: return TYPES[field.type]?.made ? null : String(text).slice(0, field.type === 'note' ? 100000 : 2000)
+  }
+}
+
+// ---- records ----------------------------------------------------------------------
+
+// The place at the end. (Remembered, for adding thousands one after another.)
+const ends = new WeakMap() // records -> { size, order } as of the last one added
+const atEnd = (map) => (ends.get(map)?.size === map.size ? ends.get(map).order + 1 : lastOrder(map))
+
+export function addRecord (ydoc, tableId, values = {}, { after, by = null, id = newId() } = {}) {
+  const map = recordsMap(ydoc, tableId)
+  if (!map) return null
+  if (map.size >= MAX_RECORDS) throw new Error(`A table holds up to ${MAX_RECORDS.toLocaleString('en')} records.`)
+  change(ydoc, () => {
+    const now = Date.now()
+    const order = after === undefined ? atEnd(map) : placeAfter(readRecords(ydoc, tableId), after, '~order')
+    map.set(id, fill(new Y.Map(), { ...values, '~order': order, '~at': now, ...(by ? { '~by': by } : {}) }))
+    if (after === undefined) ends.set(map, { size: map.size, order })
+  })
+  return id
+}
+
+export function setCell (ydoc, tableId, recordId, fieldId, value, by = null) {
+  const r = recordsMap(ydoc, tableId)?.get(recordId)
+  const f = fieldsMap(ydoc, tableId)?.get(fieldId)
+  if (!r || !f) return
+  change(ydoc, () => {
+    const type = f.get('type')
+    if (type === 'back') return setBack(ydoc, f.toJSON(), recordId, value || [], by)
+    if (TYPES[type].made) return
+    const empty = value == null || value === '' || value === false || (Array.isArray(value) && !value.length)
+    if (JSON.stringify(empty ? null : value) === JSON.stringify(r.get(fieldId) ?? null)) return
+    if (empty) r.delete(fieldId)
+    else r.set(fieldId, value)
+    r.set('~edited', Date.now())
+    if (by) r.set('~editor', by)
+  })
+}
+
+// The other side of a link: changed where the link is kept.
+function setBack (ydoc, f, recordId, ids, by) {
+  const one = fieldsMap(ydoc, f.table)?.get(f.field)?.get('one')
+  for (const [id, r] of recordsMap(ydoc, f.table) || []) {
+    const has = (r.get(f.field) || []).includes(recordId)
+    const want = ids.includes(id)
+    if (has !== want) setCell(ydoc, f.table, id, f.field, want ? (one ? [recordId] : [...(r.get(f.field) || []), recordId]) : r.get(f.field).filter((x) => x !== recordId), by)
+  }
+}
+
+export const deleteRecords = (ydoc, tableId, ids) => change(ydoc, () => {
+  const gone = new Set(ids)
+  for (const id of gone) recordsMap(ydoc, tableId)?.delete(id)
+  for (const t of readTables(ydoc)) {
+    for (const f of readFields(ydoc, t.id)) {
+      if (f.type !== 'link' || f.table !== tableId) continue
+      for (const r of recordsMap(ydoc, t.id).values()) { const v = r.get(f.id); if (v?.some((x) => gone.has(x))) r.set(f.id, v.filter((x) => !gone.has(x))) }
+    }
+  }
+})
+
+export const moveRecord = (ydoc, tableId, id, afterId) => change(ydoc, () => {
+  if (id !== afterId) recordsMap(ydoc, tableId)?.get(id)?.set('~order', placeAfter(readRecords(ydoc, tableId).filter((r) => r.id !== id), afterId, '~order'))
+})
+
+export function duplicateRecord (ydoc, tableId, id, by = null) {
+  const { id: _, ...values } = readRecord(ydoc, tableId, id) || {}
+  return addRecord(ydoc, tableId, Object.fromEntries(Object.entries(values).filter(([k]) => k[0] !== '~')), { after: id, by })
+}
+
+// ---- views -----------------------------------------------------------------------
+
+// filters: { any: bool, list: [{ field, op, value }] }, sorts: [{ field,
+// down }], group: field, hidden: [field], widths: { field: px }, totals:
+// { field: how }, and for a board `group`, a calendar `date`.
+export function addView (ydoc, tableId, { name, type = 'grid', ...settings } = {}) {
+  const map = viewsMap(ydoc, tableId)
+  if (!map) return null
+  const id = newId()
+  change(ydoc, () => map.set(id, fill(new Y.Map(), { name: String(name || VIEW_TYPES[type]).slice(0, 80), type, ...settings, order: lastOrder(map) })))
+  return id
+}
+
+export const updateView = (ydoc, tableId, id, patch) => change(ydoc, () => {
+  const v = viewsMap(ydoc, tableId)?.get(id)
+  for (const [k, x] of Object.entries(v ? patch : {})) { if (x === null || x === undefined) v.delete(k); else v.set(k, x) }
+})
+
+export const deleteView = (ydoc, tableId, id) => change(ydoc, () => {
+  if (viewsMap(ydoc, tableId).size < 2) throw new Error('A table has at least one view.')
+  viewsMap(ydoc, tableId).delete(id)
+})
+
+export function initTables (ydoc) {
+  if (!tablesMap(ydoc).size) addTable(ydoc, { name: 'Table 1', records: 3 })
+}

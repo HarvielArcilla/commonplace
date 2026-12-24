@@ -46,6 +46,7 @@
     "@commonplace/sheets": "0.1.0",
     "@commonplace/slides": "0.1.0",
     "@commonplace/requests": "0.1.0",
+    "@commonplace/tables": "0.1.0",
     "@commonplace/tasks": "0.1.0",
     "@commonplace/video": "0.1.0",
     "@commonplace/whiteboard": "0.1.0",

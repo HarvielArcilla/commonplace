@@ -18,6 +18,12 @@ export function thumbnail (f) {
     return el('div', { class: 'thumb thumb-grid', 'aria-hidden': 'true' },
       el('table', {}, el('tbody', {}, ...Array.from({ length: 6 }, (_, r) => el('tr', {}, ...Array.from({ length: 4 }, (_, c) => el('td', {}, grid[r]?.[c] || '')))))))
   }
+  if (f.kind === 'table') {
+    const t = f.thumb || { head: [], rows: [] }
+    return el('div', { class: 'thumb thumb-table', 'aria-hidden': 'true' },
+      el('table', {}, el('thead', {}, el('tr', {}, ...t.head.map((h) => el('th', {}, h)))),
+        el('tbody', {}, ...t.rows.map((r) => el('tr', {}, ...r.map((c) => el('td', {}, c.c ? el('span', { class: `opt opt-${c.c}` }, c.t) : c.t)))))))
+  }
   if (f.kind === 'slides') {
     const t = f.thumb
     const k = 168 / 960

@@ -29,6 +29,8 @@ import { docsApps } from '@commonplace/docs'
 import { sheetsApp } from '@commonplace/sheets'
 import { exportXlsx, openXlsx } from '@commonplace/sheets/xlsx'
 import { exportCsv, fillSheets, importCsv, parseCsv } from '@commonplace/sheets/convert'
+import { tablesApp } from '@commonplace/tables'
+import { tableCsv } from '@commonplace/tables/csv'
 import { sheetList } from '@commonplace/sheets/model'
 import { exportOds, openOds } from '@commonplace/sheets/ods'
 import { slidesApp } from '@commonplace/slides'
@@ -89,7 +91,7 @@ const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const APPS = [...docsApps, sheetsApp, slidesApp, projectsApp, taskApp, requestsApp, calendarApp, whiteboardApp, designApp, paintApp, formsApp, codeApp, notebookApp, mailApp, contactsApp]
+const APPS = [...docsApps, sheetsApp, slidesApp, tablesApp, projectsApp, taskApp, requestsApp, calendarApp, whiteboardApp, designApp, paintApp, formsApp, codeApp, notebookApp, mailApp, contactsApp]
 // (Every scheme of the app's own, in one go: before it's ready, and once.)
 protocol.registerSchemesAsPrivileged([FILE_SCHEME_DEF, PAGE_SCHEME_DEF, LOCAL_SCHEME_DEF])
 // The PDF viewer's pen (drawing on the page, with undo and redo) saves
@@ -681,6 +683,7 @@ function registerIpc () {
     if (format === 'csv' && file.kind === 'form') return saveAs(`${file.title} answers`, 'csv', '\uFEFF' + forms.csv(docId), 'CSV')
     if (format === 'csv' && file.kind === 'project') return saveAs(file.title, 'csv', '\uFEFF' + tasksCsv(drive.workOf(docId), payload.names || {}), 'CSV')
     if (format === 'md' && file.kind === 'project') return saveAs(file.title, 'md', tasksMarkdown(drive.workOf(docId), file.title, payload.names || {}), 'Markdown')
+    if (format === 'csv' && file.kind === 'table') return saveAs(file.title, 'csv', '\uFEFF' + tableCsv(doc.ydoc, payload.tableId, payload.view), 'CSV')
     if (format === 'csv') return saveAs(file.title, 'csv', '\uFEFF' + exportCsv(doc.ydoc, payload.sheetId), 'CSV')
     if (format === 'ipynb') return saveAs(file.title, 'ipynb', exportIpynb(doc.ydoc), 'Jupyter notebook')
     if (format === 'ics') return saveAs(file.title, 'ics', exportIcs(doc.ydoc, file.title), 'Calendar')
