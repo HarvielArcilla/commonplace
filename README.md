@@ -18,8 +18,9 @@
 | | |
 |---|---|
 | **commonDrive** | Files, folders, projects, tags, links and search, with each file in a tab of its own |
-| **commonDocs** | Pages and Markdown: comments, suggestions, checklists, maths, mail merge, and a wiki for any folder |
+| **commonDocs** | Pages and Markdown: comments, suggestions, checklists, maths, mail merge, and a wiki and home page for any folder |
 | **commonSheets** | Formulas, charts, pivot tables, conditional formatting, goal seek |
+| **commonTables** | Records with typed columns, linked to each other, as a grid, a board, a calendar or cards |
 | **commonSlides** | Decks with charts, tables, builds and a presenter view |
 | **commonProjects** | A folder with a goal: boards, sprints, epics, timelines, dependencies, requests from other teams |
 | **commonCalendar** | Shared calendars, with your projects' dates in them |
@@ -28,13 +29,17 @@
 | **commonDesign** and **commonPaint** | Posters and screens with components; brushes, layers and retouching |
 | **commonPhotos** and **commonVideo** | Light, color grading and layers; a timeline with titles, sound and captions |
 | **commonNotebook** | Jupyter, R Markdown and Quarto, run with your own Python or R |
-| **commonCode** | Over a hundred languages, live previews, and LaTeX typeset into pages |
+| **commonCode** | Over a hundred languages, live previews, Git, and LaTeX typeset into pages |
 | **commonForms** | Forms whose answers only their editors can read |
 | **commonBooks** and PDFs | A reader with shared highlights; PDF forms, signatures and redaction |
 
 [The guide](docs/GUIDE.md) says what each one does in full.
 
 ![commonDrive: a shared folder as tiles, each showing what's in the file](docs/images/drive.png)
+
+## Moving in
+
+**New → Move in from another app** brings over a Notion export, an Obsidian vault or a Google Takeout: pages keep their links and pictures, Notion's databases become tables, and canvases become whiteboards. It says what came, and anything it left behind.
 
 ## Finding things
 
@@ -52,6 +57,18 @@ A project is a folder with something to finish. Add tasks one at a time, paste i
 
 ![commonProjects: a festival's tasks on a board](docs/images/project.png)
 
+## Tables
+
+Customers, stock, a content plan: anything that's a list of things with something to say about each. Columns know what they hold (dates, people, choices, files, links to other tables), formulas and rollups work across links, and each view can filter, sort and group its own way.
+
+![Deals on a board in commonTables, by how far along they are](docs/images/tables.png)
+
+## Pages for a team
+
+Give a folder a home page, with its latest updates and decisions kept up by themselves. Ask people to approve any file, or to say they've read it: answers are signed, everyone sees who's still to answer, and it says when the file has changed since.
+
+![Tom asks Maya to approve a decision](docs/images/approve.png)
+
 ## Sheets, slides and notebooks
 
 | | |
@@ -60,6 +77,12 @@ A project is a folder with something to finish. Add tasks one at a time, paste i
 | ![Python and its plot in commonNotebook](docs/images/notebook.png) | ![A flowchart in commonBoard](docs/images/board.png) |
 
 A chart, a table, a slide or a drawing from one file can go in another, and says when there's a newer one.
+
+## Code
+
+A folder on your computer that's kept with Git shows its changes, branches and history beside its files: read the lines, commit, pull and push, with the Git you already have.
+
+![The changes in a folder, line by line, ready to commit](docs/images/git.png)
 
 ## Photos and video
 
@@ -76,6 +99,10 @@ Everything else opens here too, or at least keeps safe: camera RAW, Photoshop, 3
 Files others send don't fill your disk: big ones, and kinds that can run code, wait for you to say yes, and each person has a daily limit. All of it can be changed in Settings.
 
 Keep a shared folder as ordinary files on your computer if you like (Markdown, CSV, code), and edit it with any program, a script or an AI. The changes merge with everyone else's.
+
+## With an AI
+
+**Settings → AI tools** lets Claude, Cursor or anything else that speaks MCP work in files here. It starts with nothing: you choose the files and folders, and whether it can change them. What it does is listed, its edits can be put back in one click, and it can't share, delete or approve anything.
 
 ## Sharing
 
@@ -228,6 +255,7 @@ packages/docs    commonDocs: the app descriptor, rich-text editor, comments and 
 packages/sheets  commonSheets: workbook model, formula engine, .xlsx, .ods and .csv
 packages/slides  commonSlides: deck model, text-box editor, .pptx and .odp import and export
 packages/projects commonProjects: a folder with a goal and its work
+packages/tables  commonTables: typed columns, links, views, formulas, and Notion databases
 packages/tasks   tasks, sprints and plans
 packages/requests asking a group for work, sealed to the group
 packages/calendar commonCalendar: events, repeats, .ics

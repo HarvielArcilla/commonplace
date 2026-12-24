@@ -22,6 +22,12 @@ commonDocs has markdown documents for writing that flows, and paged documents wi
 
 commonSheets has formulas (SUM, AVERAGE, IF, VLOOKUP, SUMIFS and more), several sheets per file, number formats and styles, sorting, frozen rows and columns, conditional formatting and color scales, dropdowns and checkboxes, charts (columns, bars, lines, areas, pies and rings, side by side or stacked) and summaries by group, like pivot tables. Filters change only your own view, so nobody's rows vanish under them. Pivot tables gather rows by up to three columns (dates by month or year), spread them across another, and stay live formulas. Goal seek finds what a number has to be for a formula to come out right.
 
+### commonTables
+
+Tables of records, like Airtable or a Notion database. A file has one or more tables down its side, each with views. A column is text, a number (money, percent), a date, a checkbox, one or several of a list, a person, a file, a rating, a web or email address, or a link to records in another table; linked records show on both sides. A lookup shows a column of what's linked, a rollup counts or adds it up, and a formula uses the other columns by name, `{Price} * {How many}`, with commonSheets' functions.
+
+Views are a grid, a board (drag a card to change its column), a calendar or a gallery, each with its own filters, order, groups and hidden columns, the same for everyone. Click a cell and type; Enter goes down, Tab goes right, Space opens the whole record. Paste a block from a spreadsheet: links and choices are matched by name. CSV comes in as a new table and goes out as a view shows it. Tables hold up to 50,000 records.
+
 ### commonSlides
 
 commonSlides has layouts, themes, text boxes, shapes, images, tables, charts, speaker notes, transitions and full-screen presenting. Presenter view puts the slides on a second display and keeps your notes, the next slide and a timer on yours. Tables are typed in where they are: Tab goes on to the next cell and makes a new row at the end; rows, columns and merged cells are a right-click away. Double-click a chart for its numbers, its kind and its colors; cells copied from a spreadsheet paste straight in. PowerPoint and OpenDocument decks are edited in place, a chart's own workbook included. Select several boxes to line them up or space them out; edges and gaps hold on as you drag. Boxes can arrive click by click, whole or line by line, and that's saved in .pptx and .odp files too.
@@ -54,6 +60,12 @@ commonForms collects answers. Share a form with "Can answer", and each person's 
 
 commonCode edits code and any other plain text together: Python, JavaScript, Rust, Go, C, HTML, CSS, SQL, YAML, Markdown, shell scripts and over a hundred more, highlighted, with everyone's cursors live. The file's name says its language (`main.py`, `Dockerfile`), and the folder it's in runs down the side. Nothing runs in commonCode. Add any text file (New → Add files) and it opens here. Text written to be drawn opens beside what it looks like, redrawn as you type: web pages, Graphviz, Mermaid, AsciiDoc, reStructuredText, and LaTeX's words and maths. **Typeset** (⌘Return or Ctrl+Enter) turns LaTeX into its real pages with the TeX on your computer (Tectonic, MacTeX, TeX Live or MiKTeX), and keeps them up to date as you write: mistakes are said in plain words with their lines, double-clicking a page goes to its place in the text, and documents in several files work from any of them.
 
+### Git
+
+A folder under On this computer that's kept with Git has tabs for its Files, Changes and History. Under Changes, read what's different line by line, tick what goes in, say what changed and commit; whatever a terminal had staged stays as it was. Putting a file back sends what's there now to the Trash first. The branch, and pulling and pushing, are at the end of the tabs, and use your own Git and however it signs in. In commonCode, marks beside the line numbers show what's new or changed since the last commit. **Go to → Get a repository** clones one.
+
+A folder's own commit checks (hooks) run only if you say so, and a repository whose settings name programs to run is left to a terminal.
+
 ### commonNotebook
 
 commonNotebook holds words, maths, code and what the code gives back, one cell after another. Jupyter notebooks (`.ipynb`), R Markdown and Quarto files (`.Rmd`, `.qmd`) open and are saved where they are, changing only the cells you changed. Press Shift+Enter and a cell runs in your own Python or R, on your own computer, in the notebook's folder and its `.venv` if there is one; tables, plots and errors appear under it, and what the cells have made is listed down the side. Nothing runs by itself: the first time you run a notebook, commonplace asks. In a shared notebook everyone sees what came back, but each person's code runs only on their own computer, when they press Run.
@@ -69,6 +81,14 @@ Connectors stay joined to the shapes they connect as you move them; shapes for f
 ### commonWiki
 
 Documents in a folder are a wiki: type `[[` to link to another page (or make a new one), give pages properties (written as YAML front matter in Markdown), see what links to each page, and list the pages whose properties match (`type = meeting`, sorted by date).
+
+### Home pages, updates and decisions
+
+From a folder's menu, **Give it a home page**: it shows at the top of the folder with the latest updates. It starts with lists of the folder's updates, decisions and how-tos that keep themselves up; **New** on a list makes a page that belongs in it. Those are templates too.
+
+### Approvals, and who has read it
+
+**••• → Ask for approval, or to read it** asks everyone who can comment, or the people you pick, with a date and a note if you like. They see it when they open the file, in My work and in Activity. Approving is yes, or not yet and why. Each answer is signed by the person who gave it, and shows when the file has changed since. Reading is for each person to say; nobody is tracked.
 
 ### commonPhotos
 
@@ -147,6 +167,20 @@ Comment on a passage, a cell, a slide, a task, an event, a shape, a question or 
 ### The apps work together
 
 Type @ in a document to place a person, a file or a date as a chip; clicking a file opens it, and a date can go straight onto one of your calendars. Select some lines and **Send to a project**: each line becomes a card, people in it become who it's assigned to and dates become due dates. Calendars can show the due dates from your projects (for you only; nothing is copied). Copy a chart from commonSheets as a picture and paste it into a document or slide. Each file still keeps its own people: linking to a file never shares it.
+
+### Moving in from another app
+
+**New → Move in from another app** says how to get your things out of Notion, Obsidian or Google Drive, and takes the .zip or folder (dropping one on the Drive works too). It makes a folder like the one you had, up to 5,000 files at a time.
+
+- **Notion** (Markdown & CSV): links, pictures and callouts are kept. A database is a table, with a page for each record that has more than its columns. Comments aren't in the export.
+- **Obsidian**: `[[links]]`, embedded pictures, properties and callouts are kept; canvases are whiteboards. The vault isn't changed.
+- **Google Drive** (Takeout): Word, Excel and PowerPoint files open to edit, and a link to another file is kept where its words are that file's name. Shortcuts to files that are only online are listed, to download.
+
+### AI tools
+
+**Settings → AI tools → Let an AI in** sets up Claude, Claude Code, Cursor or anything that takes MCP servers. It then has no files until you choose some, each as *can read* or *can read and change*; a folder covers what's in it. It can list, search and read them, edit documents and code, set cells, change records and tasks, comment, and make files in folders it may change. The version from before it changed a file is kept, and **Put back** goes back to it (tasks and comments aren't covered by that). It can't see that anything else exists, share, delete files, answer an approval, or run code. Pause or remove it whenever you like.
+
+What it reads goes to whoever makes that AI, so think of the people who shared a file with you before you let one in.
 
 ### Finding your way around
 

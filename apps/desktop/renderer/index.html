@@ -103,6 +103,7 @@
           <p class="settings-group">This computer</p>
           <button type="button" data-page="writing">Appearance and writing</button>
           <button type="button" data-page="storage">Storage and people</button>
+          <button type="button" data-page="ai">AI tools</button>
           <button type="button" data-page="updates">Updates</button>
           <p class="settings-group">Connection</p>
           <button type="button" data-page="relays">Always-on relay</button>
@@ -230,6 +231,11 @@
         <ul class="people" id="sharing-own" aria-label="Your own ways to share"></ul>
       </section>
       <section class="settings-page" data-page="organization" data-words="company team group admin rules members offboard activity audit" id="org-page" hidden></section>
+      <section class="settings-page" data-page="ai" data-words="ai claude mcp cursor chatgpt assistant agent access" hidden>
+        <h2>AI tools</h2>
+        <p class="fineprint-plain">Let an AI on this computer work in files you choose. It can’t see anything you haven’t given it, share or delete files, or approve anything for you, and its changes to files can be put back in one click.</p>
+        <div id="ai-tools"></div>
+      </section>
       <section class="settings-page" data-page="updates" data-words="version upgrade install" hidden>
         <h2>Updates</h2>
         <p class="fineprint-plain">New versions come from the project’s page on GitHub, and go in only if they’re signed by the project.</p>

@@ -9,6 +9,7 @@ import { initGo, openGo } from './go.js'
 import { VIEWS, manyOf } from './more.js'
 import { icons, kindIcon } from './icons.js'
 import { initTabs, openFiles, openTab, show as showTab, showDrive, driveShown, localOf, restoreTabs, filesChanged, eachTab, tellFollowers } from './tabs.js'
+import { initAi, renderAi } from './ai-view.js'
 import { openLocal, goLocal, localRoots } from './local-view.js'
 import { joinCall, callIn, callLabel, onCallsChanged, movedTo } from './calls.js'
 import { watchHeads } from './view-heads.js'
@@ -72,6 +73,7 @@ initTabs({
 })
 window.addEventListener('keydown', (e) => { if (isGoKey(e)) { e.preventDefault(); openGo() } })
 initGo({ open, folder: (id) => goToFolder(id), all: (q) => { showDrive(); findHere(q) }, commands })
+initAi()
 initDrive({ openDocument: open, openJoinDialog, localOf, driveShown, showDrive })
 
 // What the box (go.js) can do besides finding a file.
@@ -180,7 +182,7 @@ function showSettingsPage (key) {
   try { localStorage.setItem(PAGE_KEY, key) } catch {}
 }
 
-const PAGE_RENDER = { overview: renderOverview, sharing: renderSharing, updates: renderLimits, security: renderSecurity, computers: renderComputers, recovery: renderRecovery, relays: () => { renderMyRelays(); renderLocalRelay() }, servers: renderServers, organization: renderOrgs, network: renderNetwork, storage: renderStorage, limits: renderLimits }
+const PAGE_RENDER = { overview: renderOverview, sharing: renderSharing, updates: renderLimits, security: renderSecurity, computers: renderComputers, recovery: renderRecovery, relays: () => { renderMyRelays(); renderLocalRelay() }, servers: renderServers, organization: renderOrgs, network: renderNetwork, ai: renderAi, storage: renderStorage, limits: renderLimits }
 $('#open-shortcuts').addEventListener('click', () => showShortcuts())
 $('#settings-nav').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-page]')

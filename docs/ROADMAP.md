@@ -127,8 +127,8 @@ peer to peer, with no commonplace cloud.
    commonSheets. A .safetensors model lists its tensors. They're read in a
    thread with a time and memory limit, so a damaged file can't hang the
    app. Python's pickles (.pkl, .joblib, .pt) stay shut: reading one can
-   run code. JSON and XML open as code. Still to come: databases of our
-   own.*
+   run code. JSON and XML open as code. Databases of our own are commonTables.
+   Built.*
 6. **Formats from other apps**: HEIC, TIFF and RAW pictures; .rtf, Office
    templates, macro-free Office files; Outlook .msg and .pst; Visio .vsdx;
    Jira and Trello exports into a project; Pages, Numbers and Keynote.
@@ -166,6 +166,14 @@ peer to peer, with no commonplace cloud.
    maths (not a typeset PDF). Only a picture is shown: no scripts, nothing
    fetched. Excalidraw drawings come onto a commonBoard. *Built. PlantUML
    stays out: drawing it needs Java or a server.*
+
+9. **Moving in, and working as a team.** *Built: commonTables; moving in
+   from Notion, Obsidian and Google Drive; folder home pages with updates
+   and decisions; approvals and read confirmations on any file; Git for
+   folders on this computer; and AI tools, over MCP, in files you choose.*
+   Still to come: hiding who's in a file from people who've left it,
+   relays for a whole organization, phones, links between tables in
+   different files, and AI edits as suggestions.
 
 ## Saving in place
 

@@ -48,6 +48,7 @@ export function mountMail (o, { connect: startConnect = false } = {}) {
       return n ? [{ text: `${n} message${n === 1 ? '' : 's'}` }] : []
     },
     exportFormats: {},
+    noHistory: true, // (it's a copy of what the mail server has)
     comments: false,
     destroy () {
       clearInterval(v.timer)

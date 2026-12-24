@@ -109,7 +109,7 @@ function diffNode (d) {
   return el('div', { class: 'git-diff' }, el('table', {}, el('tbody', {}, ...rows)), d.big ? el('p', { class: 'git-says' }, 'There’s more. Open the file to see all of it.') : null)
 }
 
-const fileName = (c) => { const parts = c.path.split('/'); return [el('span', { class: 'git-name' }, parts.pop()), parts.length ? el('span', { class: 'git-dir' }, parts.join('/')) : null] }
+const fileName = (c) => { const parts = c.path.split('/'); return [el('span', { class: 'git-name' }, parts.pop()), ...(parts.length ? [el('span', { class: 'git-dir' }, parts.join('/'))] : [])] }
 const kindMark = (what) => el('span', { class: `git-kind ${what}`, title: SAYS[what][1] }, SAYS[what][0])
 
 // ---- changes -------------------------------------------------------------------------

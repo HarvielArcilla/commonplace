@@ -296,6 +296,16 @@ Both have links (Ctrl/Cmd+click opens them in the browser), LaTeX math rendered 
 
 **Window boundary.** The window is sandboxed, with no Node and no network. It keeps its own Y.Doc mirror and exchanges binary updates with the background process through `preload.cjs`.
 
+**Tables (`packages/tables`).** A file is a map of tables, each with maps of fields, records and views, all under ids that never change, so people can rename a column, add records and edit cells of one record at once. Only what's typed is stored: the other side of a link, lookups, rollups and formulas are worked out by `reader(ydoc)`, a view of the file as it is now that remembers what it's worked out until the next change. Formulas are commonSheets' own, run on the record as a sheet of one row.
+
+**Moving in (`desktop/src/move-in.js`).** Two passes: everything is made empty, so it has an id, and then written, so a page can link to one that comes after it. The text rewriting is in `docs/src/from-apps.js`, with no files in it. Zips are unpacked from disk to disk (`formats/src/unzip.js`), and only when there's room for twice what they hold.
+
+**Sign-off (`core/src/signoff.js`).** Asks and answers are a map in the file, so they work for any kind and sync like the rest. An answer is signed over the file, the ask, and a hash of what was in the file, which is how it can't be given for someone else and how "changed since" is known. Commenters may write their own answers and nothing else there (`threads.js` checks each update).
+
+**Git (`desktop/src/git.js`).** Runs the person's own Git; nothing about a repository is kept here. Looking never takes locks or runs hooks, and the repository's own settings are read first: one that names a program (a filter, an ssh command) is refused.
+
+**AI tools (`desktop/src/ai/`).** An MCP server on a local socket. `ai-bridge.cjs` is what the AI's app starts; it passes lines between that app and the socket, and answers by itself when commonplace is closed. Everything goes through `Work` in `access.js`, which finds files only among what was given, so a tool can't reach past it by mistake.
+
 ## Known limits
 
 - Computers that share a file connect directly, so they learn each other's IP address ([PRIVACY.md](PRIVACY.md)). People removed from a file can still look it up: everyone stays announced under each of its old keys, since that's how invite links, and people who were away when the key changed, find it.

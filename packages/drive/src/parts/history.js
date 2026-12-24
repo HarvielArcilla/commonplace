@@ -32,6 +32,23 @@ export class VersionHistory {
     return this.history.record(docId, doc.ydoc, { ...opts, authorOf: (client) => authors.get(String(client))?.userId || null })
   }
 
+  // Something here is about to change a file on my behalf (an AI I let in):
+  // keeps how it was, and returns that version's id.
+  beforeChange (docId, label) {
+    this.checkpoint(docId)
+    const was = this.versions(docId)[0]
+    if (was && !was.label) this.nameVersion(docId, was.id, label)
+    return was?.id || null
+  }
+
+  // And has: it's an edit of mine.
+  changedFor (docId) {
+    const doc = this.engine.getDoc(docId)
+    doc.ydoc.transact(() => this._signLocalEdits(doc), 'local-meta')
+    this._patch(docId, { contributed: true, lastEditedAt: Date.now() })
+    this._changed()
+  }
+
   // Puts the file back to an earlier version. That is an ordinary edit, so it
   // reaches everyone, and the version it replaced stays in the history.
   restoreVersion (docId, id) {

@@ -4,6 +4,8 @@
 // or importing one, out from Export.
 
 import { allContacts, readContact, addContact, updateContact, deleteContacts, displayName, CONTACTS } from '@commonplace/contacts/model'
+import * as Y from 'yjs'
+import { META } from '@commonplace/core/container'
 import { $, el, svg, toast, confirmAction } from './ui.js'
 import { icons } from './icons.js'
 import { cp } from './state.js'
@@ -30,6 +32,8 @@ export function mountContacts (o) {
     // (Someone else's edit to the open contact: shown, unless you're typing in it.)
     if (!tr.local && !v.detail.contains(document.activeElement)) drawDetail(v)
     else if (v.picked && !map.has(v.picked)) drawDetail(v)
+    const face = v.detail.querySelector('.contact-initials.big')
+    if (face && map.has(v.picked)) face.textContent = initials(displayName(readContact(o.ydoc, v.picked)))
   }
   map.observeDeep(changed)
   v.picked = allContacts(o.ydoc)[0]?.id || null
@@ -44,6 +48,17 @@ export function mountContacts (o) {
     notes () {
       const n = map.size
       return n ? [{ text: `${n.toLocaleString()} ${n === 1 ? 'person' : 'people'}` }] : []
+    },
+    // An old version: the same list and card, of the people as they were.
+    preview (update) {
+      const ydoc = new Y.Doc()
+      Y.applyUpdate(ydoc, update)
+      const old = { ...v, o: { ...o, ydoc }, writable: false, only: 'all', query: '', picked: allContacts(ydoc)[0]?.id || null, list: el('ul', { class: 'contacts-list', role: 'listbox', 'aria-label': 'People' }), detail: el('section', { class: 'contact-card' }) }
+      const root = el('div', { class: 'contacts-app' }, el('div', { class: 'contacts-side' }, old.list), old.detail)
+      v.root.replaceWith(root)
+      drawList(old)
+      drawDetail(old)
+      return { title: ydoc.getMap(META).get('title') || '', close () { root.replaceWith(v.root); ydoc.destroy() } }
     },
     async exportPayload () { return { payload: {} } },
     exportFormats: { vcf: 'Contacts (.vcf)' },
@@ -169,7 +184,7 @@ function drawDetail (v) {
         el('input', { type: key === 'emails' ? 'email' : 'tel', value: x.value, placeholder, 'aria-label': kind, disabled: ro || null, onchange: (e) => { x.value = e.target.value.trim(); commit() } }),
         key === 'emails' && x.value ? el('button', { type: 'button', class: 'btn btn-quiet btn-small', title: `Write to ${x.value}`, onclick: () => cp.openLink(`mailto:${x.value}`) }, 'Write') : null,
         ro ? null : el('button', { type: 'button', class: 'btn btn-quiet btn-small', 'aria-label': `Remove this ${kind.toLowerCase()}`, onclick: () => { items.splice(i, 1); commit(); draw() } }, 'Remove'))),
-      ro ? null : el('button', { type: 'button', class: 'btn btn-quiet btn-small contact-add', onclick: () => { items.push({ label: '', value: '' }); draw(); box.querySelectorAll('input')[items.length - 1]?.focus() } }, `Add ${kind.toLowerCase()}`))
+      ro ? '' : el('button', { type: 'button', class: 'btn btn-quiet btn-small contact-add', onclick: () => { items.push({ label: '', value: '' }); draw(); box.querySelectorAll('input')[items.length - 1]?.focus() } }, `Add ${kind.toLowerCase()}`))
     }
     draw()
     return box

@@ -25,6 +25,8 @@ Any file can be added, shared and kept, up to 100 MB each (a setting). This is w
 | Photos | `.jpg` `.png` `.webp` | yes, earlier versions kept | a new picture |
 | Video | `.mp4` `.mov` `.webm` `.mkv` | yes, earlier versions kept | a new video |
 | PDF | `.pdf` | pages, forms, notes, signatures, redaction | `.pdf`, highlights as Markdown |
+| Tables | Notion databases, and any `.csv` as a new table | | `.csv` |
+| Notes and pages from elsewhere | Notion exports (`.zip`), Obsidian vaults with `.canvas`, Google Takeout | come in with their links | |
 | Projects | Jira and Trello exports (`.csv`, `.json`) come in | | `.csv` `.md` |
 
 Text written to be drawn (web pages, Markdown, LaTeX, Graphviz, Mermaid, AsciiDoc, reStructuredText) shows beside what it looks like as you type.

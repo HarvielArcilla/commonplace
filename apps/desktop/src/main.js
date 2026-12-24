@@ -55,6 +55,9 @@ import { notebookApp } from '@commonplace/notebook'
 import { paintApp } from '@commonplace/paint'
 import { readNotebook, editable, openIpynb, exportIpynb } from '@commonplace/notebook/ipynb'
 import { Runs, LANGUAGES } from './run/index.js'
+import { AiAccess } from './ai/access.js'
+import { AiServer } from './ai/server.js'
+import { setupFor, placeBridge, addTo } from './ai/setup.js'
 import { Git } from './git.js'
 import { Databases } from './databases.js'
 import { Typesetter } from './tex/index.js'
@@ -128,6 +131,7 @@ let mail = null // commonMail's sign-ins and fetching, here (mail.js)
 let localFolders = null // On this computer: folders shown as they are
 const databases = new Databases()
 const git = new Git()
+let ai = null // { access, server, bridge }: AI tools let in here (ai/)
 const tex = new Typesetter()
 let runs = null // notebooks' code, running here when asked to (run/)
 let localDocs = null // ...and their files open to edit (local-docs.js)
@@ -1190,6 +1194,24 @@ function registerIpc () {
   // Where a file is on disk (on this computer, or in a space kept as files), to tell an AI or a terminal.
   handle('files:diskPath', (_e, docId) => (localDocs?.has(String(docId)) ? localDocs.pathOf(String(docId)) : drive.diskPath(String(docId))))
   handle('local:path', (_e, id, rel) => localFolders.resolve(String(id), String(rel || '')).abs)
+  // AI tools (Settings, ai/access.js).
+  const AI_CALLS = {
+    list: () => ai.access.list(),
+    add: (name) => setUp(ai.access.add(name)),
+    rekey: (id) => setUp(ai.access.rekey(String(id))),
+    remove: (id) => ai.access.remove(String(id)),
+    pause: (id, on) => ai.access.pause(String(id), on),
+    give: (id, what, level) => ai.access.give(String(id), what || {}, level),
+    putBack: (id) => ai.access.putBack(String(id)),
+    install: (which) => { if (!ai.fresh) throw new Error('Set it up again first.'); addTo(String(which), ai.fresh); ai.fresh = null }
+  }
+  const setUp = ({ id, key }) => { const { server, ...shown } = setupFor({ bridge: ai.bridge, socket: ai.server.at, key }); ai.fresh = server; return { id, ...shown } }
+  handle('ai', async (_e, call, ...args) => {
+    if (!Object.hasOwn(AI_CALLS, call)) throw new Error('No such thing to do.')
+    const res = await AI_CALLS[call](...args)
+    await ai.server.keep(ai.access.saved.clients.length > 0)
+    return res
+  })
   // Git, in a folder on this computer (git.js). What went wrong comes back
   // as an answer, so the window can tell which kind it was.
   const inFolder = (id, rel) => localFolders.resolve(String(id), String(rel || '')).abs
@@ -1854,6 +1876,7 @@ async function startDrive () {
   links = linkServices(drive)
   contacts = contactServices(drive)
   forms.watch()
+  await startAi()
   reminders?.destroy()
   reminders = new Reminders({
     drive,
@@ -1863,6 +1886,15 @@ async function startDrive () {
   backups.on('changed', (status) => send('backup:changed', status))
 }
 
+// What AI tools reach (ai/): open only once one's been let in.
+async function startAi () {
+  const dataDir = app.getPath('userData')
+  await ai?.server.keep(false)
+  const access = new AiAccess({ dataDir, drive: () => (unlocking ? null : drive), setTaskDone: (...args) => links.setTaskDone(...args), changed: () => send('ai:changed'), did: (entry) => send('ai:did', entry) })
+  ai = { access, server: new AiServer({ access, dataDir, version: app.getVersion() }), bridge: placeBridge(path.join(here, 'ai-bridge.cjs'), dataDir) }
+  try { await ai.server.keep(access.saved.clients.length > 0) } catch (err) { console.error('ai:', err) }
+}
+
 // After a move: this computer no longer holds the identity or any files.
 async function signOutAndWipe () {
   const dir = app.getPath('userData')
@@ -1870,6 +1902,7 @@ async function signOutAndWipe () {
   await (mail?.destroy(), drive.stop())
   await fs.rm(path.join(dir, 'files'), { recursive: true, force: true })
   await fs.rm(path.join(dir, 'identity.json'), { force: true })
+  await fs.rm(path.join(dir, 'ai.json'), { force: true }) // (what AI tools were let in to goes with it)
   backups?.stop() // the backup belongs to the identity that left
   await startDrive() // a fresh, empty Drive with a new identity
   win?.webContents.reload()

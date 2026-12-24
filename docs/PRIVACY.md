@@ -40,6 +40,10 @@ Nothing you open in commonplace (a web page, an email, a document) can load anyt
 
 Use a VPN, or a similar service. That covers the public network, relays, calls and update checks too, and commonplace needs no settings for it.
 
+## AI tools
+
+None can see anything unless you let one in, under Settings → AI tools, and choose files for it. It connects through a socket only programs you run on this computer can open, with a key of its own, never over the network. What it reads, it sends to whoever makes it, under their terms; that includes what other people wrote in files they shared with you. Files their owner doesn't let people copy can't be given to one.
+
 ## What stays on your computer
 
 What you search for, the index of words in your files, your Summary, which files you've read, and your mail password never leave it.
