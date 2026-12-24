@@ -73,7 +73,7 @@ import { registerLocal } from './ipc/local.js'
 import { registerHelpers } from './ipc/helpers.js'
 import { registerRunning } from './ipc/running.js'
 import { registerMedia } from './ipc/media.js'
-import { readSaved, writeSaved } from '@commonplace/core/whole'
+import { readSaved, writeSaved, writeWhole } from '@commonplace/core/whole'
 import { TellWindow } from './tell-window.js'
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
@@ -428,9 +428,7 @@ function keychainKey (dir) {
   }
   // The first time (or the key was in a file until now): into the keychain.
   const plainFile = path.join(dir, 'storage.key')
-  let key = null
-  try { key = Buffer.from(fsSync.readFileSync(plainFile, 'utf8').trim(), 'base64') } catch {}
-  if (key?.length !== 32) key = randomBytes(32)
+  const key = fsSync.existsSync(plainFile) ? storageKeyFile(dir) : randomBytes(32)
   keepKey(dir, key)
   return key
 }
@@ -440,8 +438,8 @@ function keychainKey (dir) {
 function keepKey (dir, key) {
   const [sealedFile, plainFile] = [path.join(dir, 'storage.key.sealed'), path.join(dir, 'storage.key')]
   fsSync.mkdirSync(dir, { recursive: true })
-  if (!hasKeychain()) { fsSync.writeFileSync(plainFile, key.toString('base64'), { mode: 0o600 }); return }
-  fsSync.writeFileSync(sealedFile, safeStorage.encryptString(key.toString('base64')), { mode: 0o600 })
+  if (!hasKeychain()) { writeWhole(plainFile, key.toString('base64'), { mode: 0o600 }); return }
+  writeWhole(sealedFile, safeStorage.encryptString(key.toString('base64')), { mode: 0o600 }) // (on the disk before the other goes)
   fsSync.rmSync(plainFile, { force: true })
 }
 

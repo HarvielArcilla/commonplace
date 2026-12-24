@@ -10,7 +10,7 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { seal, open } from '@commonplace/core'
+import { seal, open, writeSaved } from '@commonplace/core'
 
 const KDF = { N: 1 << 17, r: 8, p: 1, maxmem: 1 << 28 }
 export const MIN_PASSPHRASE = 8
@@ -26,8 +26,7 @@ export class Lock {
 
   _read () { try { return JSON.parse(fs.readFileSync(this.file, 'utf8')) } catch (err) { if (err.code === 'ENOENT') return null; throw err } }
   _write (data) {
-    fs.writeFileSync(`${this.file}.new`, JSON.stringify(data), { mode: 0o600 })
-    fs.renameSync(`${this.file}.new`, this.file)
+    writeSaved(this.file, data, { mode: 0o600 })
   }
 
   get on () { return fs.existsSync(this.file) }

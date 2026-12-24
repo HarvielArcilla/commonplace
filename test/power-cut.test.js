@@ -8,7 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import * as Y from 'yjs'
 import { FileStore } from '../packages/core/src/store.js'
-import { readSaved, writeSaved } from '../packages/core/src/whole.js'
+import { readSaved, writeSaved, writeWhole } from '../packages/core/src/whole.js'
 import { storageKeyFile } from '@commonplace/drive'
 import { loadKeyPair } from '../packages/server/src/relay.js'
 
@@ -93,6 +93,16 @@ test('settings are written whole, and damaged ones are put aside, not written ov
   assert.deepEqual(readSaved(file, { fresh: true }), { fresh: true })
   assert.equal(fs.readFileSync(`${file}.damaged`, 'utf8'), '{"a": 1, "b')
   assert.equal(fs.existsSync(file), false)
+  // What it was allowed to be stays; and one that can't be finished leaves
+  // the old one, and nothing beside it.
+  if (process.platform !== 'win32') {
+    writeWhole(file, 'run me', { mode: 0o775 })
+    assert.equal(fs.statSync(file).mode & 0o777, 0o775)
+  } else writeWhole(file, 'run me')
+  assert.throws(() => writeWhole(file, { toString () { throw new Error('full') } }))
+  assert.equal(fs.readFileSync(file, 'utf8'), 'run me')
+  assert.equal(fs.existsSync(`${file}.new`), false)
+  fs.unlinkSync(file)
   fs.mkdirSync(file) // (something that can't be read at all)
   assert.throws(() => readSaved(file, {}))
 })

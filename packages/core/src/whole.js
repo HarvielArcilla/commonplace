@@ -6,15 +6,21 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 // sync: false for what can be made again (many small files at once), where
-// waiting for the disk each time would cost more than it saves.
-export function writeWhole (file, contents, { mode, sync = true } = {}) {
-  const next = `${file}.new`
-  const fd = fs.openSync(next, 'w', mode ?? 0o666)
+// waiting for the disk each time would cost more than it saves. next: what
+// it's called until it's done.
+export function writeWhole (file, contents, { mode, sync = true, next = `${file}.new` } = {}) {
   try {
-    fs.writeFileSync(fd, contents)
-    if (sync) fs.fsyncSync(fd)
-  } finally { fs.closeSync(fd) }
-  fs.renameSync(next, file)
+    const fd = fs.openSync(next, 'w', mode ?? 0o666)
+    try {
+      fs.writeFileSync(fd, contents)
+      if (mode !== undefined) try { fs.fchmodSync(fd, mode & 0o7777) } catch {}
+      if (sync) fs.fsyncSync(fd)
+    } finally { fs.closeSync(fd) }
+    fs.renameSync(next, file)
+  } catch (err) {
+    fs.rmSync(next, { force: true }) // (a full disk, say: the old one stays)
+    throw err
+  }
   if (sync && process.platform !== 'win32') {
     // (The new name itself, too.)
     try { const dir = fs.openSync(path.dirname(file), 'r'); try { fs.fsyncSync(dir) } finally { fs.closeSync(dir) } } catch {}

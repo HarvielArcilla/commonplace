@@ -11,7 +11,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { readSaved, writeSaved } from '@commonplace/core'
+import { readSaved, writeSaved, writeWhole } from '@commonplace/core'
 import crypto from 'node:crypto'
 import { fileKind } from './files.js'
 
@@ -147,10 +147,8 @@ export class LocalFolders {
     const again = autosave && before && this.autosaved.get(abs) === before.mtimeMs && Date.now() - (this.history(id, rel)[0]?.at || 0) < SITTING_MS
     if (before?.isFile() && before.size <= HISTORY_MAX_BYTES && !again) this._keep(abs, fs.readFileSync(abs))
     // Written beside it, then moved over it: never half a file.
-    const tmp = path.join(path.dirname(abs), `.${path.basename(abs)}.commonplace-${process.pid}.tmp`)
-    fs.writeFileSync(tmp, bytes)
-    if (before) { try { fs.chmodSync(tmp, before.mode) } catch {} }
-    fs.renameSync(tmp, abs)
+    const next = path.join(path.dirname(abs), `.${path.basename(abs)}.commonplace-${process.pid}.tmp`)
+    writeWhole(abs, bytes, { next, mode: before?.mode })
     const mtime = fs.statSync(abs).mtimeMs
     if (autosave) this.autosaved.set(abs, mtime)
     return { mtime }

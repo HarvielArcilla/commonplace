@@ -434,8 +434,7 @@ export class OpenFolders {
       }
       fs.mkdirSync(path.dirname(file), { recursive: true })
       if (fs.existsSync(file)) fs.chmodSync(file, 0o644)
-      fs.writeFileSync(`${file}.tmp`, bytes)
-      fs.renameSync(`${file}.tmp`, file)
+      writeWhole(file, bytes, { sync: false, next: `${file}.tmp` })
       if (readOnly) fs.chmodSync(file, 0o444)
       const stat = fs.statSync(file)
       s.files[docId] = { rel, hash: h, mtime: stat.mtimeMs, size: stat.size, readOnly: readOnly || undefined, docHash: h }
