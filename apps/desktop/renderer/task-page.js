@@ -76,8 +76,9 @@ export function fillPage (v, c) {
   const at = (sel) => v.panel.querySelector(sel)
   const set = (sel, value) => { const n = at(sel); if (n && document.activeElement !== n) n.value = value ?? '' }
   const show = (sel, on) => { at(sel).closest('label').hidden = !on }
-  // (A part someone's typing in is left alone until they're done.)
-  const part = (name, ...nodes) => { const box = at(`.panel-${name}`); if (box && !(box.contains(document.activeElement) && document.activeElement.matches('input:not([type=checkbox]), select'))) { box.replaceChildren(...nodes.filter(Boolean)); box.hidden = !nodes.some(Boolean) } }
+  // (A part someone's typing in is left alone until they're done; a line to
+  // add with that's still empty is only waiting, and keeps its place.)
+  const part = (name, ...nodes) => { const box = at(`.panel-${name}`); const waiting = box?.contains(document.activeElement) && document.activeElement.matches('.panel-adder') && !document.activeElement.value; if (box && (waiting || !(box.contains(document.activeElement) && document.activeElement.matches('input:not([type=checkbox]), select')))) { box.replaceChildren(...nodes.filter(Boolean)); box.hidden = !nodes.some(Boolean); if (waiting) box.querySelector('.panel-adder')?.focus() } }
   const cards = allCardsOf(v)
   const work = isWork(c)
   set('.task-name', c.title)
