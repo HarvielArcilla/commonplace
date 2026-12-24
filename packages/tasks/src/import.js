@@ -3,9 +3,10 @@
 // Trello's JSON export (lists and cards). People aren't matched to anyone
 // here, so who something was assigned to goes in its notes.
 
-import { readCard, readLists, addList, addCard, updateCard, deleteList, moveList } from './model.js'
+import { allCards, cardsIn, initTasks, readCard, readLists, addList, addCard, updateCard, deleteList, moveList } from './model.js'
 import { change } from './where.js'
 import { addSprint } from './issues.js'
+import { link } from './links.js'
 import { addSteps, cleanLabels, setStep, stepsOf } from './parts.js'
 
 // CSV rows, quoted fields and all.
@@ -66,10 +67,15 @@ export function importJiraCsv (ydoc, text) {
   const sprintCols = all(/^Sprint$/)
   const pointCol = head.findIndex((h) => /story point/i.test(h))
   const labelCols = all(/^Labels$/)
+  // (Jira says "A blocks B" on both: outward on A, inward on B.)
+  const linkCols = head.map((h, i) => { const m = /^(Inward|Outward) issue link \((Blocks|Relates|Duplicate|Cloners)\)$/i.exec(h); return m && [i, m[2].toLowerCase() !== 'blocks' ? (m[2].toLowerCase() === 'relates' ? 'relates' : 'copies') : m[1].toLowerCase()] }).filter(Boolean)
+  const links = []
   const sprints = new Map()
   const byKey = new Map()
   const parents = []
   let added = 0
+  if (!readLists(ydoc).length) initTasks(ydoc)
+  const start = allCards(ydoc).length ? [] : readLists(ydoc)
   change(ydoc, () => {
     for (const r of body) {
       const title = get(r, 'Summary')
@@ -99,14 +105,23 @@ export function importJiraCsv (ydoc, text) {
       })
       updateCard(ydoc, id, { notes, due: day(get(r, 'Due Date') || get(r, 'Due date')), done: DONE.test(status) })
       if (key) byKey.set(key, id)
+      for (const [i, way] of linkCols) if (r[i]?.trim()) links.push([id, r[i].trim(), way])
       const parent = get(r, 'Epic Link') || get(r, 'Parent') || get(r, 'Parent id')
       if (parent) parents.push([id, parent])
       added++
     }
+    // A new project's own "Doing" goes, if Jira called that something else.
+    for (const l of start.slice(1, -1)) if (!cardsIn(ydoc, l.id).length && readLists(ydoc).length > start.length) deleteList(ydoc, l.id)
     // Epics, once every issue is in.
     for (const [id, parent] of parents) {
       const epic = byKey.get(parent)
       if (epic && epic !== id) updateCard(ydoc, id, { epic })
+    }
+    for (const [id, key, way] of links) {
+      const other = byKey.get(key)
+      if (!other || other === id) continue
+      // (Jira allows circles; the link that would close one is left out.)
+      try { if (way === 'inward') link(ydoc, id, other, 'waits'); else if (way === 'outward') link(ydoc, other, id, 'waits'); else link(ydoc, id, other, way) } catch {}
     }
   })
   return { added, warnings: 0 }

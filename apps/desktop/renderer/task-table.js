@@ -48,7 +48,7 @@ export function table (v) {
   const choose = (id, on) => { if (on) v.chosen.add(id); else v.chosen.delete(id); v.render() }
 
   const left = cards.length - 200 - (v.further?.table || 0)
-  return el('div', { class: 'task-table' },
+  return el('section', { class: 'task-table', 'aria-label': 'Table' },
     v.chosen.size ? bulk(v, { lists, people, sprints: plan && sprintsOn(v) ? sprints : [], epicNames }) : null,
     cards.length
       ? el('table', {},
@@ -57,8 +57,9 @@ export function table (v) {
         el('tbody', {}, ...cards.slice(0, 200 + (v.further?.table || 0)).map((c) => el('tr', { class: [isFinished(ydoc, c) ? 'done' : '', v.open === c.id ? 'open' : '', v.chosen.has(c.id) ? 'chosen' : ''].join(' ').trim() || null, 'data-card': c.id },
           v.writable ? el('td', { class: 'cell-tick' }, el('input', { type: 'checkbox', 'aria-label': `Choose ${c.title}`, checked: v.chosen.has(c.id) || null, onchange: (e) => choose(c.id, e.target.checked) })) : null,
           ...columns.map((col) => el('td', { class: `col-${col.id}` }, ...[col.cell(c)].flat()))))))
-      : el('p', { class: 'page-hint' }, 'No tasks match.'),
-    left > 0 ? el('button', { type: 'button', class: 'add-card', onclick: () => { (v.further ||= {}).table = (v.further.table || 0) + 500; v.render() } }, `Show more (${left.toLocaleString()} left)`) : null)
+      : el('p', { class: 'page-hint' }, allCardsOf(v).length ? 'No tasks match.' : 'No tasks yet.'),
+    left > 0 ? el('button', { type: 'button', class: 'add-card', onclick: () => { (v.further ||= {}).table = (v.further.table || 0) + 500; v.render() } }, `Show more (${left.toLocaleString()} left)`) : null,
+    v.writable ? el('button', { type: 'button', class: 'add-card', onclick: (e) => v.newTask(e.currentTarget, null) }, '+ Add a task') : null)
 }
 
 // Changing every chosen task at once.

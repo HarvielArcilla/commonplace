@@ -17,7 +17,8 @@
     "./links": "./src/links.js",
     "./parts": "./src/parts.js",
     "./plan": "./src/plan.js",
-    "./quick": "./src/quick.js"
+    "./quick": "./src/quick.js",
+    "./outline": "./src/outline.js"
   },
   "dependencies": {
     "yjs": "^13.6.33",

@@ -148,8 +148,10 @@ function descendantIds (id) {
 function folderStats (id) {
   const ids = descendantIds(id)
   const files = docs().filter((f) => ids.has(f.folderId) && !f.project?.folderId)
+  // (A project's tasks are in the project; loose ones show here as one thing.)
+  const loose = files.some((f) => f.kind === 'task' && !f.projects?.some((p) => !p.linked))
   return {
-    items: files.filter((f) => f.kind !== 'task').length + (files.some((f) => f.kind === 'task') ? 1 : 0) + state.folders.filter((f) => f.parentId === id).length,
+    items: files.filter((f) => f.kind !== 'task').length + (loose ? 1 : 0) + state.folders.filter((f) => f.parentId === id).length,
     lastActivityAt: files.reduce((m, f) => Math.max(m, f.lastActivityAt || 0), 0),
     live: files.filter((f) => f.sync.live).length
   }
@@ -640,15 +642,15 @@ export function goTo (folderId) {
 
 function openNewMenu (anchor) {
   openMenu(anchor, [
-    ...state.apps.map((a) => ({ label: a.name, hint: a.description, icon: kindIcon(a.kind), onSelect: () => newDocument(a.type) })),
+    ...state.apps.map((a) => ({ label: a.name, title: a.description, icon: kindIcon(a.kind), onSelect: () => newDocument(a.type) })),
     { sep: true },
     { label: 'From a template…', icon: icons.template, onSelect: () => templateGallery() },
     { sep: true },
-    { label: 'Folder', hint: 'Just for organizing your Drive', icon: icons.folder, onSelect: newFolder },
-    { label: 'Shared folder', hint: 'Everyone in it gets what’s inside', icon: icons.sharedFolder, onSelect: newSharedFolder },
+    { label: 'Folder', title: 'Just for organizing your Drive', icon: icons.folder, onSelect: newFolder },
+    { label: 'Shared folder', title: 'Everyone in it gets what’s inside', icon: icons.sharedFolder, onSelect: newSharedFolder },
     { sep: true },
-    { label: 'Add files…', hint: 'Word, Excel, PowerPoint, PDFs, pictures, Jira and Trello exports, anything', icon: icons.import, onSelect: () => addFiles('files') },
-    { label: 'Add a folder…', hint: 'Copies of everything in it. To work on the files where they are, use On this computer', icon: icons.upload, onSelect: () => addFiles('folder') }
+    { label: 'Add files…', title: 'Word, Excel, PowerPoint, PDFs, pictures, Jira and Trello exports, anything', icon: icons.import, onSelect: () => addFiles('files') },
+    { label: 'Add a folder…', title: 'Copies of everything in it. To work on the files where they are, use On this computer', icon: icons.upload, onSelect: () => addFiles('folder') }
   ], { align: 'end', label: 'Create' })
 }
 
@@ -658,7 +660,7 @@ function mailWelcome () {
     el('h2', {}, 'Connect your email'),
     el('p', {}, 'commonplace reads the email account you already have (Gmail, iCloud, Fastmail and any other that offers IMAP), and shares it with whoever you choose, like a team inbox. Your password stays on this computer.'),
     el('button', { type: 'button', class: 'btn btn-primary', onclick: () => connectMail() }, 'Connect an account'),
-    el('p', { class: 'file-note' }, 'Have old mail saved as .eml, .mbox or Outlook .msg files? Upload them: they open here, read-only.'))
+    el('p', { class: 'file-note' }, 'Have old mail saved as .eml, .mbox or Outlook .msg files? Add them: they open here, read-only.'))
 }
 
 // Contacts, before any address book: one to start, or one from a .vcf.

@@ -1,9 +1,10 @@
 // Writing a task in one line (@commonplace/tasks/quick): what's understood
 // shows under the line as it's typed. Several lines pasted at once are a
-// task each.
+// plan: tasks, with epics over them and steps in them.
 
-import { readQuick, linesOf } from '@commonplace/tasks/quick'
-import { addCard, updateCard, readLists, deleteCard } from '@commonplace/tasks/model'
+import { readQuick } from '@commonplace/tasks/quick'
+import { addLine as addLineTo, addOutline, readOutline } from '@commonplace/tasks/outline'
+import { deleteCard } from '@commonplace/tasks/model'
 import { change } from '@commonplace/tasks/where'
 import { repeatName } from '@commonplace/tasks/parts'
 import { el, toast, plural } from './ui.js'
@@ -28,16 +29,18 @@ export function said (v, { fields }) {
 }
 
 // Adds a task from a line. more: fields it has whatever the line says.
-export function addLine (v, line, { list = null, more = {} } = {}) {
-  const { title, fields } = readQuick(line, context(v))
-  if (!title) return null
-  const { due = null, assignee = null, ...rest } = { ...more, ...fields, ...(more.labels || fields.labels ? { labels: [...(more.labels || []), ...(fields.labels || [])] } : {}) }
-  let id
-  change(v.ydoc, () => {
-    id = addCard(v.ydoc, list || readLists(v.ydoc)[0]?.id, title, { fields: rest })
-    if (due || assignee) updateCard(v.ydoc, id, { due, assignee })
-  })
-  return id
+export const addLine = (v, line, { list = null, more = {} } = {}) => addLineTo(v.ydoc, line, { list, more, context: context(v) })
+
+// Several lines pasted where one goes: a list, or a whole plan (outline.js).
+// Answers whether it was.
+export function pastePlan (v, e, { list = null, more = {} } = {}) {
+  const text = e.clipboardData.getData('text/plain')
+  if (readOutline(text).length < 2) return false
+  e.preventDefault()
+  const { ids, epics, links, missed } = addOutline(v.ydoc, text, { list, more, context: context(v) })
+  const tasks = ids.length - epics
+  toast(`Added ${[tasks && plural(tasks, 'task'), epics && plural(epics, 'epic'), links && plural(links, 'link')].filter(Boolean).join(', ')}${missed.length ? `. There’s no “${missed[0]}” to wait for${missed.length > 1 ? `, nor ${missed.length - 1} more` : ''}` : ''}`, { label: 'Undo', run: () => change(v.ydoc, () => { for (const id of ids) deleteCard(v.ydoc, id) }) })
+  return true
 }
 
 // A line to write tasks in, in place of `button`. more: a function giving
@@ -45,7 +48,7 @@ export function addLine (v, line, { list = null, more = {} } = {}) {
 // another line is wanted.
 export function writeTask (v, button, { list = null, more = () => ({}), after }) {
   const hint = el('p', { class: 'entry-hint', 'aria-live': 'polite' }, HINT)
-  const input = el('input', { class: 'new-card-input', placeholder: 'What needs doing?', 'aria-label': 'New task', maxlength: '600', oninput: () => { const s = said(v, readQuick(input.value, context(v))); hint.replaceChildren(...(s.length ? s.map((x) => el('span', { class: 'chip' }, x)) : [HINT])) } })
+  const input = el('input', { class: 'new-card-input', placeholder: 'What needs doing? Or paste a list', 'aria-label': 'New task', maxlength: '600', oninput: () => { const s = said(v, readQuick(input.value, context(v))); hint.replaceChildren(...(s.length ? s.map((x) => el('span', { class: 'chip' }, x)) : [HINT])) } })
   const box = el('div', { class: 'task-entry' }, input, hint)
   button.replaceWith(box)
   input.focus()
@@ -64,15 +67,10 @@ export function writeTask (v, button, { list = null, more = () => ({}), after })
     if (e.key === 'Escape') { e.stopPropagation(); input.value = ''; commit(false) }
   })
   input.addEventListener('paste', (e) => {
-    const lines = linesOf(e.clipboardData.getData('text/plain'))
-    if (lines.length < 2) return
-    e.preventDefault()
+    if (!pastePlan(v, e, { list, more: more() })) return
     over = true
-    let ids = []
-    change(v.ydoc, () => { ids = lines.map((l) => addLine(v, l, { list, more: more() })).filter(Boolean) })
     input.blur()
     after(false)
-    toast(`Added ${plural(ids.length, 'task')}`, { label: 'Undo', run: () => change(v.ydoc, () => { for (const id of ids) deleteCard(v.ydoc, id) }) })
   })
   input.addEventListener('blur', () => { if (input.isConnected) commit(false) }, { once: true })
 }

@@ -67,7 +67,7 @@ export function toast (msg, action = null, { timeout = null } = {}) {
 }
 
 // ---- popover menus --------------------------------------------------------
-// items: [{ label, hint, icon, onSelect, danger, disabled, checked } | { sep: true } | { heading }]
+// items: [{ label, hint, title, icon, onSelect, danger, disabled, checked } | { sep: true } | { heading }]
 
 let openMenuState = null
 
@@ -95,6 +95,7 @@ export function openMenu (anchor, items, { align = 'start', label } = {}) {
       class: `menu-item${item.danger ? ' danger' : ''}`,
       role: item.checked != null ? 'menuitemradio' : 'menuitem',
       'aria-checked': item.checked != null ? String(Boolean(item.checked)) : null,
+      title: item.title || null,
       disabled: item.disabled || null,
       onclick: () => { closeMenu(); item.onSelect?.() }
     },

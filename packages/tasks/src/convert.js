@@ -1,8 +1,9 @@
 // Exporting tasks as CSV or as a Markdown checklist.
 
-import { readLists, cardsIn } from './model.js'
+import { readCard, readLists, cardsIn } from './model.js'
 import { issueKey, projectKey, readSprints } from './issues.js'
 import { fieldKey, readFields, readTypes, showValue } from './fields.js'
+import { linksOn } from './links.js'
 import { labelsOf, stepsOf } from './parts.js'
 
 const cell = (v) => {
@@ -17,9 +18,10 @@ export function exportCsv (ydoc, names = {}) {
   const sprints = Object.fromEntries(readSprints(ydoc).map((s) => [s.id, s.name]))
   const types = Object.fromEntries(readTypes(ydoc).map((t) => [t.id, t.name]))
   const own = readFields(ydoc)
-  const rows = [[...(issues ? ['Key', 'Type', 'Priority', 'Points', 'Sprint'] : []), 'List', 'Task', 'Done', 'Start', 'Due', 'Assigned to', 'Labels', ...own.map((f) => f.name), 'Notes']]
+  const name = (id) => { const c = id && readCard(ydoc, id); return c ? issueKey(ydoc, c) || c.title : '' }
+  const rows = [[...(issues ? ['Key', 'Type', 'Priority', 'Points', 'Sprint'] : []), 'List', 'Task', 'Done', 'Start', 'Due', 'Assigned to', 'Epic', 'Waits for', 'Labels', ...own.map((f) => f.name), 'Notes']]
   for (const list of readLists(ydoc)) {
-    for (const c of cardsIn(ydoc, list.id)) rows.push([...(issues ? [issueKey(ydoc, c), types[c.type] || c.type || 'task', c.priority || '', c.estimate ?? '', sprints[c.sprint] || ''] : []), list.name, c.title, c.done ? 'yes' : 'no', c.start || '', c.due || '', c.assignee ? names[c.assignee] || '' : '', labelsOf(c).join(', '), ...own.map((f) => showValue(f, c[fieldKey(f.id)])), c.notes])
+    for (const c of cardsIn(ydoc, list.id)) rows.push([...(issues ? [issueKey(ydoc, c), types[c.type] || c.type || 'task', c.priority || '', c.estimate ?? '', sprints[c.sprint] || ''] : []), list.name, c.title, c.done ? 'yes' : 'no', c.start || '', c.due || '', c.assignee ? names[c.assignee] || '' : '', name(c.epic), linksOn(c).filter((l) => l.type === 'waits').map((l) => name(l.to)).filter(Boolean).join('; '), labelsOf(c).join(', '), ...own.map((f) => showValue(f, c[fieldKey(f.id)])), c.notes])
   }
   return rows.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n'
 }

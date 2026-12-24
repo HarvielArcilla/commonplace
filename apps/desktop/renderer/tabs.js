@@ -376,6 +376,8 @@ export function initTabs (h) {
   }
   wireStrip()
   new ResizeObserver(fitNames).observe($('#tabs'))
+  // (An ordinary wheel goes along the strip when there are more than fit.)
+  $('#tabs').addEventListener('wheel', (e) => { if (!e.deltaX && !e.ctrlKey) e.currentTarget.scrollLeft += e.deltaY }, { passive: true })
   draw()
   place()
   cp.onTabKey((what, n) => ({ close: () => closeTab(), next: () => step(1), before: () => step(-1), reopen, split: toggleSplit, nth: () => showNth(n) })[what]?.())

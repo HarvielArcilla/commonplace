@@ -1,6 +1,9 @@
 // The only bridge between the window and the background process.
 const { contextBridge, ipcRenderer, webUtils } = require('electron')
 
+// (Every open tab listens for itself, and stops when it closes.)
+ipcRenderer.setMaxListeners(0)
+
 const listen = (channel) => (fn) => {
   const handler = (_e, ...args) => fn(...args)
   ipcRenderer.on(channel, handler)
@@ -132,7 +135,7 @@ contextBridge.exposeInMainWorld('commonplace', {
   droppedPaths: (files) => files.map((f) => webUtils.getPathForFile(f)).filter(Boolean),
   lookAtFiles: (paths) => ipcRenderer.invoke('add:look', paths),
   addFiles: (paths, folderId, together) => ipcRenderer.invoke('add:go', paths, folderId, together),
-  onAddProgress: (cb) => { ipcRenderer.on('add:progress', (_e, n, of) => cb(n, of)) },
+  onAddProgress: listen('add:progress'),
   localRoots: () => ipcRenderer.invoke('local:roots'),
   localSuggest: () => ipcRenderer.invoke('local:suggest'),
   localAdd: (dir, name) => ipcRenderer.invoke('local:add', dir, name),

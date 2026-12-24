@@ -37,7 +37,7 @@ Work on the same file at the same time, see each other's cursors, leave comments
 
 ![Presenter view: the current slide, the next one, speaker notes and a timer](docs/images/presenter.png)
 
-**commonProjects** turns a folder into a project: what's in the folder is in the project, and whoever has the folder has all of it. **Home** says what's next, what others did since you last looked, how it's going and where things are; **Tasks** has what there is to do; **Files** is the folder. That's all a project starts with. Add a **Calendar**, **Sprints** or **Requests** when you want them; hiding one deletes nothing.
+**commonProjects** turns a folder into a project: what's in the folder is in the project, and whoever has the folder has all of it. **Home** says what's next, what others did since you last looked, how it's going and where things are; **Tasks** has what there is to do; **Files** is the folder. Paste a whole plan where you'd add a task and it's all there: lines with others indented under them become epics, `*3` is points, `!high` a priority, and `(after Book the hall)` what it waits for. That's all a project starts with. Add a **Calendar**, **Sprints** or **Requests** when you want them; hiding one deletes nothing.
 
 ![commonProjects: a project's tasks on a board, one open in the side panel](docs/images/tasks.png)
 

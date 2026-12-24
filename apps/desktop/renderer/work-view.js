@@ -9,12 +9,15 @@ import { viewTabs, drawMyView } from './my-views.js'
 
 // A day by this computer's clock, as 'YYYY-MM-DD', n days from now.
 export const day = (n = 0) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+// (The year is said when it isn't this one and isn't plain: in January,
+// "Dec 20" is last month, and in December "Feb 8" is the next one.)
+const near = (iso) => iso.slice(0, 4) === day().slice(0, 4) || (iso > day(-150) && iso < day(210))
 export const dayName = (iso, opts = {}) => {
   if (iso === day()) return 'Today'
   if (iso === day(1)) return 'Tomorrow'
   if (iso === day(-1)) return 'Yesterday'
   const d = new Date(`${iso}T12:00:00`)
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}), ...opts })
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(near(iso) ? {} : { year: 'numeric' }), ...opts })
 }
 
 export const openTask = (t) => window.dispatchEvent(new CustomEvent('commonplace:open', { detail: t.board ? { docId: t.board, initialContent: { card: t.id } } : { docId: t.id } }))

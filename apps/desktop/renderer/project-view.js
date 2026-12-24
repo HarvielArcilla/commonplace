@@ -17,7 +17,7 @@ import { mountTasks } from './tasks-view.js'
 import { projectCards } from './task-cards.js'
 import { mountProjectCalendar } from './project-calendar.js'
 import { requestsPanel } from './requests-view.js'
-import { addLine } from './task-entry.js'
+import { addLine, pastePlan } from './task-entry.js'
 import { roomTabs, openFiles } from './project-rooms.js'
 
 const FEW = 8
@@ -159,7 +159,9 @@ function drawBody (v) {
 
   // 1. What's next, mine first.
   const isMine = (t) => t.assignee === state.me.userId
-  const open = [...tasks.open.filter(isMine), ...tasks.open.filter((t) => !isMine(t))]
+  // (What can be started before what still waits.)
+  const order = (t) => (t.waits ? 2 : 0) + (isMine(t) ? 0 : 1)
+  const open = [...tasks.open].sort((a, b) => order(a) - order(b))
   const shown = v.all ? open : open.slice(0, FEW)
   sections.push(section('Next', open.length || null, [action('Open tasks', () => v.go('tasks'))],
     open.length ? taskList(shown, { where: false, who: true, changed: v.refresh, open: (t) => v.go('tasks', t.id) }) : el('p', { class: 'page-hint' }, tasks.total ? 'Everything’s done.' : 'What needs doing first?'),
@@ -182,7 +184,7 @@ function drawBody (v) {
     sections.push(section('Projects in it', null, null, el('ul', { class: 'project-links' }, ...info.projects.map((p) => { const icon = svg(icons.project); icon.classList.add('kind-project'); return el('li', { class: 'project-link' }, icon, el('button', { type: 'button', class: 'work-title', onclick: () => openFile(p.docId) }, p.title || 'Untitled project'), p.due ? el('span', { class: 'work-due' }, dayName(p.due)) : null, p.status === 'active' ? null : el('span', { class: 'work-where' }, STATUSES[p.status]), p.total ? progress(p.done, p.total) : null) }))))
   }
   if (info.folder) {
-    sections.push(section('Files', info.files.count || null, [action('Open Files', () => openFiles(info.folder.id))],
+    sections.push(section('Files', info.files.count || null, [action('Open files', () => openFiles(info.folder.id))],
       info.files.count
         ? el('ul', { class: 'project-links' }, ...info.files.latest.map((id) => state.files.find((f) => f.docId === id)).filter(Boolean).map((f) => fileRow(f, el('span', { class: 'work-where' }, `${f.lastChangedBy ? `${f.lastChangedBy}, ` : ''}${ago(f.lastChangeAt || f.addedAt)}`))))
         : el('p', { class: 'page-hint' }, 'Whatever you put in this project’s folder is part of it, for everyone who has the folder.')))
@@ -282,7 +284,7 @@ async function giveDialog (v, links, who) {
 }
 
 function addTask (v) {
-  const input = el('input', { class: 'project-add', placeholder: 'Add a task', 'aria-label': 'Add a task', maxlength: '500', title: 'You can write #label, @person, !high or a day in it' })
+  const input = el('input', { class: 'project-add', placeholder: 'Add a task', 'aria-label': 'Add a task', maxlength: '500', title: 'You can write #label, @person, !high or a day in it, or paste a whole list', onpaste: (e) => pastePlan({ o: v.o, ydoc: v.o.ydoc }, e) && setTimeout(() => v.refresh(), 120) })
   return el('form', { class: 'project-add-row', onsubmit: (e) => { e.preventDefault(); if (!addLine({ o: v.o, ydoc: v.o.ydoc }, input.value)) return; input.value = ''; input.blur(); setTimeout(async () => { await v.refresh(); v.body.querySelector('.project-add')?.focus() }, 120) } }, input)
 }
 

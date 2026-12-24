@@ -24,8 +24,10 @@ export const typesOf = (ydoc) => [
   ...readTypes(ydoc).map((t) => ({ ...t, mark: t.name[0].toUpperCase() }))
 ]
 export const typeOf = (ydoc, c) => { const all = typesOf(ydoc); return all.find((t) => t.id === c.type) || all[0] }
+// (Only on what isn't an ordinary task, or every one of them has it.)
 export function typeMark (ydoc, c) {
   const t = typeOf(ydoc, c)
+  if (t.id === 'task') return ''
   return el('span', { class: `issue-type type-${t.color ? 'own' : t.id}`, style: t.color ? `background:${t.color}` : null, title: t.name, 'aria-label': t.name }, t.mark)
 }
 

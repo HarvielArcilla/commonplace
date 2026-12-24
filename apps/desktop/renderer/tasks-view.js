@@ -5,7 +5,7 @@
 import * as Y from 'yjs'
 import {
   readLists, cardsIn, readCard, addList, renameList, limitList, deleteList, moveList, updateCard,
-  counts, LISTS, LIST_DATA
+  allCards, counts, LISTS, LIST_DATA
 } from '@commonplace/tasks/model'
 import {
   projectKey, issueKey, numberAll, setIssueFields, epics, epicProgress, isFinished, PRIORITIES,
@@ -55,7 +55,7 @@ export function mountTasks (o, { into, go }) {
     ydoc: o.ydoc,
     writable: true,
     room: 'tasks',
-    layout: loadLayout(),
+    layout: allCards(o.ydoc).length ? loadLayout() : 'board', // (somewhere to add the first ones)
     last: { sprints: 'backlog' }, // room -> the layout it was left in
     hideDone: false,
     group: 'none',
@@ -70,6 +70,7 @@ export function mountTasks (o, { into, go }) {
   v.root = el('div', { class: 'tasks-app' }, v.main, v.panel)
   v.margin = el('nav', { class: 'tasks-nav', 'aria-label': 'Sprints, epics and people' })
   v.openCard = (id) => openCard(v, id)
+  v.newTask = (button, list, more = () => ({})) => newTask(v, button, list, more)
   v.render = () => render(v)
   // Shows a layout, in whichever room has it.
   v.see = (layout) => { const room = layout in LAYOUTS.sprints && sprintsOn(v) ? 'sprints' : 'tasks'; v.last[room] = layout in LAYOUTS[room] ? layout : 'board'; if (room === v.room) { v.layout = v.last[room]; render(v) } else go(room) }
@@ -207,7 +208,7 @@ function drawMargin (v) {
       v.only.epic && readCard(ydoc, v.only.epic) ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => openCard(v, v.only.epic) }, 'Open the epic') : null) : null,
     views.length ? group('Views', views) : null,
     sprints.length ? group('Sprints', sprintRows) : null,
-    planned(v) ? group('Epics', epicRows, 'Epics group tasks toward something bigger. Make one by choosing Epic as a task’s type.') : null,
+    planned(v) ? group('Epics', epicRows, 'Epics group tasks toward something bigger. Paste a list with tasks indented under a line, or choose Epic as a task’s type.') : null,
     group('People', peopleRows),
     labelRows.length ? group('Labels', labelRows) : null
   ].filter(Boolean))
@@ -457,7 +458,7 @@ function backlogRow (v, c) {
     ondragstart: (e) => { e.dataTransfer.setData(SPRINT_DRAG, c.id); e.dataTransfer.effectAllowed = 'move'; row.classList.add('dragging') },
     ondragend: () => row.classList.remove('dragging')
   },
-  typeMark(v.ydoc, c),
+  typeMark(v.ydoc, c) || el('span', { class: 'issue-type' }), // (in line with those that have one)
   el('span', { class: 'issue-key' }, issueKey(v.ydoc, c) || ''),
   el('span', { class: 'backlog-title' }, c.title || 'Untitled task'),
   epicChip(v, c),
@@ -552,6 +553,7 @@ function setLayout (v, layout) {
   v.layout = layout
   if (v.room === 'tasks') try { localStorage.setItem(VIEW_KEY, layout) } catch {}
   render(v)
+  for (let n = v.main; n; n = n.parentElement) if (n.scrollTop || n.scrollLeft) n.scrollTo(0, 0) // (each starts at its start)
 }
 
 function renderToolbar (v) {
@@ -575,6 +577,5 @@ function syncToolbar (v) {
   if (narrow) narrow.textContent = filterLabel(v.only)
   const words = $('#toolbar .tasks-filter')
   if (words && words !== document.activeElement) words.value = v.only.text
-  press('project', Boolean(projectKey(v.ydoc)))
   press('hideDone', v.hideDone)
 }
