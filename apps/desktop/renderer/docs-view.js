@@ -320,6 +320,7 @@ function renderToolbar () {
   groups.push([
     tool('bulletList', 'Bulleted list', icons.bullets, (e) => e.chain().focus().toggleBulletList().run()),
     tool('orderedList', 'Numbered list', icons.numbers, (e) => e.chain().focus().toggleOrderedList().run()),
+    tool('taskList', 'Checklist', icons.checks, (e) => e.chain().focus().toggleTaskList().run()),
     tool('blockquote', 'Quote', icons.quote, (e) => e.chain().focus().toggleBlockquote().run())
   ])
   groups.push([
@@ -377,7 +378,7 @@ function syncToolbar () {
   if (!o?.editor || o.editor.isDestroyed) return
   const f = activeFormats(o.editor)
   const press = (id, on) => { const b = $(`.tool[data-cmd="${id}"]`); if (b) b.setAttribute('aria-pressed', String(Boolean(on))) }
-  for (const k of ['bold', 'italic', 'underline', 'strike', 'code', 'link', 'bulletList', 'orderedList', 'blockquote', 'table']) press(k, f[k])
+  for (const k of ['bold', 'italic', 'underline', 'strike', 'code', 'link', 'bulletList', 'orderedList', 'taskList', 'blockquote', 'table']) press(k, f[k])
   press('color', f.color)
   press('highlight', f.highlight)
   const align = $('.tool[data-cmd="align"]')

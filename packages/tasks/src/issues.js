@@ -27,7 +27,7 @@ import * as Y from 'yjs'
 import { allCards, readCard, readLists, updateCard, CARDS } from './model.js'
 import { change } from './where.js'
 import { readTypes } from './fields.js'
-import { addDays, dayOf, DAY } from './days.js'
+import { addDays, dayOf, daysBetween, DAY } from './days.js'
 
 export const PROJECT = 'project'
 export const SPRINTS = 'sprints'
@@ -187,6 +187,33 @@ export function completeSprint (ydoc, id, { moveTo = null } = {}) {
     for (const c of open) updateCard(ydoc, c.id, { sprint: target })
   })
   return { finished: cards.length - open.length, moved: open.length }
+}
+
+// Ends a sprint and goes on to the next, as teams mostly do: what isn't
+// finished moves to `to` (a planned sprint, 'new' for one made now, or null
+// for the backlog), and with `start` that one begins today, as long as the
+// last. Returns { finished, moved, next }.
+export function nextSprint (ydoc, id, { to = 'new', start = true } = {}) {
+  const last = readSprints(ydoc).find((s) => s.id === id)
+  if (!last) return { finished: 0, moved: 0, next: null }
+  const next = to === 'new' ? addSprint(ydoc, { name: nameAfter(last.name, readSprints(ydoc).map((s) => s.name)) }) : to
+  const done = completeSprint(ydoc, id, { moveTo: next })
+  const planned = next && readSprints(ydoc).find((s) => s.id === next)
+  if (start && planned) {
+    const days = last.start && last.end ? daysBetween(last.start, last.end) : 13
+    const from = dayOf()
+    startSprint(ydoc, next, { start: from, end: planned.end && planned.end > from ? planned.end : addDays(from, days) })
+  }
+  return { ...done, next: next || null }
+}
+
+// "Sprint 4" -> "Sprint 5"; a name without a number gets the usual one.
+function nameAfter (name, taken) {
+  const m = /^(.*?)(\d+)$/.exec(name || '')
+  if (!m) return null
+  let n = Number(m[2]) + 1
+  while (taken.includes(m[1] + n)) n++
+  return m[1] + n
 }
 
 // Deleting a sprint puts its cards back in the backlog.

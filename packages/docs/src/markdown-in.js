@@ -77,9 +77,12 @@ export function applyMarkdown (ydoc, next, { field = 'content', resolvePage = ()
   return changed
 }
 
+const bulletOf = (line) => { const m = /^[-*+]\s+(\[[ xX]\](?:\s|$))?/.exec(line || ''); return m && (m[1] ? 'box' : 'dot') }
+
 // The Markdown body as top-level blocks, the way markdownBlocks writes
 // them: separated by a blank line, except inside a fenced code block or
-// $$ math. (A list or table is one block: its lines are next to each other.)
+// $$ math. (A list or table is one block: its lines are next to each other.
+// Bullets and checkboxes after one another are two lists, as in a document.)
 export function splitBlocks (body) {
   const out = []
   let cur = []
@@ -91,6 +94,8 @@ export function splitBlocks (body) {
       if (t.startsWith(fence)) fence = null
       continue
     }
+    const [was, is] = [bulletOf(cur[0]), bulletOf(line)]
+    if (was && is && was !== is) { out.push(cur.join('\n')); cur = [] }
     if (/^(```|~~~)/.test(t)) fence = t.slice(0, 3)
     else if (t === '$$') fence = '$$'
     if (t === '' && !fence) {
@@ -186,11 +191,10 @@ function badges (text, atoms) {
 }
 
 // What the parser gives, made to fit a document: a list item's words go in
-// a paragraph (as "- [ ] task" comes out without task lists), pictures among
-// words become things among words, and no mark is on twice.
+// a paragraph, pictures among words become things among words, and no mark is on twice.
 function fit (doc) {
   const block = (n) => {
-    if (n.type === 'listItem' && n.content?.length && n.content[0].type === 'text') n.content = [{ type: 'paragraph', content: n.content }]
+    if ((n.type === 'listItem' || n.type === 'taskItem') && n.content?.length && n.content[0].type === 'text') n.content = [{ type: 'paragraph', content: n.content }]
     if (n.marks) n.marks = n.marks.filter((m, i) => n.marks.findIndex((x) => x.type === m.type) === i)
     if ((n.type === 'paragraph' || n.type === 'heading') && n.content?.some((c) => c.type === 'image')) {
       const only = n.content.filter((c) => c.type !== 'text' || c.text.trim())

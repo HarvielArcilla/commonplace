@@ -7,6 +7,7 @@ Each change should leave this list shorter or say why it grew.
 
 | What | Why it's debt | Plan |
 | --- | --- | --- |
+| Files stay announced under all their old keys, the first one included | Someone removed can still look up who's online with the file, and their addresses (not its contents). | Invites that carry the current key's topic, and a sealed note of the new topic for members who were away; then leave the old ones. |
 | Team drives: `drive/src/team-drives.js`, `drive/src/parts/drives.js`, the server document's `requests`, `renderer/teams-view.js` | Superseded by rosters and drives ([MODEL.md](MODEL.md)); never released. | Remove when drives work. |
 | A file shared on its own gets a small space of its own, every time | "One space per audience" would reuse one when the people match. | Reuse when sharing with exactly the people of an existing small space. |
 | Sharing a file on its own moves it to new keys, so a relay re-uploads it | One more round of uploads per first share. | Fine at document sizes; revisit for large uploads. |

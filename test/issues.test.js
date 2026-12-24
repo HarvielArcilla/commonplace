@@ -5,9 +5,10 @@ import * as Y from 'yjs'
 import { initTasks, readLists, addCard, readCard, allCards, moveCard } from '@commonplace/tasks/model'
 import {
   setProjectKey, projectKey, issueKey, findByKey, numberAll, setIssueFields, epicProgress, isFinished,
-  addSprint, startSprint, completeSprint, readSprints, activeSprints, sprintCards, moveToSprint, sprintTotals, deleteSprint,
+  addSprint, startSprint, completeSprint, nextSprint, readSprints, activeSprints, sprintCards, moveToSprint, sprintTotals, deleteSprint,
   setNextStates, canMove, nextStates
 } from '@commonplace/tasks/issues'
+import { daysBetween } from '@commonplace/tasks/days'
 import { exportCsv } from '@commonplace/tasks/convert'
 import { projectTemplates } from '@commonplace/projects/templates'
 
@@ -111,4 +112,22 @@ test('the software template, and a project’s CSV', () => {
   const csv = exportCsv(d)
   assert.match(csv.split('\r\n')[0], /^Key,Type,Priority,Points,Sprint,List,Task/)
   assert.match(csv, /PROJ-3,bug,highest,2,PROJ Sprint 1,To do,Fix the crash/)
+})
+
+test('a sprint ends into the next one, made there and then', () => {
+  const d = board()
+  const a = { id: addCard(d, readLists(d)[0].id, 'a') }
+  const s = addSprint(d, { name: 'Sprint 4' })
+  startSprint(d, s, { start: '2027-01-04', end: '2027-01-10' })
+  moveToSprint(d, a.id, s)
+  const r = nextSprint(d, s)
+  const next = readSprints(d).find((x) => x.id === r.next)
+  assert.equal(next.name, 'Sprint 5')
+  assert.equal(next.state, 'active')
+  assert.equal(daysBetween(next.start, next.end), 6, 'as long as the last')
+  assert.deepEqual(sprintCards(d, r.next).map((c) => c.id), [a.id])
+  // Or back to the backlog, with nothing started.
+  assert.equal(nextSprint(d, r.next, { to: null }).next, null)
+  assert.deepEqual(activeSprints(d), [])
+  assert.ok(sprintCards(d, null).some((c) => c.id === a.id))
 })

@@ -9,6 +9,7 @@ import { TableKit } from '@tiptap/extension-table'
 import Image from '@tiptap/extension-image'
 import TextAlign from '@tiptap/extension-text-align'
 import { TextStyleKit } from '@tiptap/extension-text-style'
+import { TaskList, TaskItem } from '@tiptap/extension-list'
 import Highlight from '@tiptap/extension-highlight'
 import { Mathematics } from '@tiptap/extension-mathematics'
 import { prosemirrorJSONToYXmlFragment } from '@tiptap/y-tiptap'
@@ -34,9 +35,12 @@ export const Subscript = raised('subscript', 'sub', 'superscript subscript')
 // Code among words can be a link, or bold, as in Markdown it often is.
 export const InlineCode = Code.extend({ excludes: 'code' })
 
+export const Checklist = [TaskList, TaskItem.configure({ nested: true })]
+
 export const EXTENSIONS = [
   InlineCode,
   StarterKit.configure({ undoRedo: false, code: false, heading: { levels: [1, 2, 3] }, link: { openOnClick: false, HTMLAttributes: { rel: 'noopener noreferrer', target: null } } }),
+  ...Checklist,
   Mathematics,
   TableKit,
   Image.configure({ allowBase64: true, inline: false }),

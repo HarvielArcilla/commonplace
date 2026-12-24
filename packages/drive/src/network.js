@@ -8,6 +8,9 @@
 //                    ('stun:host:port'). They learn your network address
 //                    and nothing else; calls between computers on the same
 //                    network need none.
+//   relaysOnly       connect to nobody but relays, so the people I share
+//                    files with don't see this computer's network address.
+//                    (This one applies at once.)
 //
 // commonplace also remembers the DHT nodes it has seen (dht-nodes.json, see
 // core/swarm.js), so the bootstrap nodes are only needed the first time.
@@ -38,18 +41,19 @@ export class NetworkSettings {
   constructor (dataDir) {
     this.file = path.join(dataDir, 'network.json')
     this.nodesFile = path.join(dataDir, 'dht-nodes.json')
-    this.values = { bootstrap: [], publicBootstrap: true, stun: [...DEFAULT_STUN] }
+    this.values = { bootstrap: [], publicBootstrap: true, stun: [...DEFAULT_STUN], relaysOnly: false }
     try {
       const saved = JSON.parse(fs.readFileSync(this.file, 'utf8'))
       this.values.bootstrap = parseNodes((saved.bootstrap || []).join('\n')).nodes
       this.values.publicBootstrap = saved.publicBootstrap !== false || !this.values.bootstrap.length
+      this.values.relaysOnly = saved.relaysOnly === true
       if (Array.isArray(saved.stun)) this.values.stun = saved.stun.filter((s) => STUN.test(s)).slice(0, MAX_NODES)
     } catch {}
   }
 
   get () { return { ...this.values, bootstrap: [...this.values.bootstrap], stun: [...this.values.stun] } }
 
-  set ({ bootstrap, publicBootstrap, stun } = {}) {
+  set ({ bootstrap, publicBootstrap, stun, relaysOnly } = {}) {
     const next = { ...this.values }
     if (bootstrap !== undefined) {
       const { nodes, bad } = parseNodes(Array.isArray(bootstrap) ? bootstrap.join('\n') : bootstrap)
@@ -57,6 +61,7 @@ export class NetworkSettings {
       next.bootstrap = nodes
     }
     if (publicBootstrap !== undefined) next.publicBootstrap = Boolean(publicBootstrap)
+    if (relaysOnly !== undefined) next.relaysOnly = Boolean(relaysOnly)
     if (stun !== undefined) {
       const list = (Array.isArray(stun) ? stun : String(stun || '').split(/[\s,]+/)).map((s) => s.trim()).filter(Boolean)
       const bad = list.find((s) => !STUN.test(s))

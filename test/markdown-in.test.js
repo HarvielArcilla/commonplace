@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import * as Y from 'yjs'
 import { markdownApp, CONTENT_FIELD } from '@commonplace/docs'
 import { readProps } from '@commonplace/docs/wiki'
-import { splitBlocks } from '@commonplace/docs/markdown-in'
+import { applyMarkdown, splitBlocks } from '@commonplace/docs/markdown-in'
 
 const disk = markdownApp.disk
 const frag = (d) => d.getXmlFragment(CONTENT_FIELD)
@@ -104,4 +104,20 @@ test('front matter changes the page’s properties', () => {
 
 test('blocks split where Markdown splits them', () => {
   assert.deepEqual(splitBlocks('a\nb\n\n\n```\nx\n\ny\n```\n\n$$\n1\n\n2\n$$\nc'), ['a\nb', '```\nx\n\ny\n```', '$$\n1\n\n2\n$$\nc'])
+})
+
+test('checklists come in, go out and are ticked outside', async () => {
+  const { exportDocx } = await import('@commonplace/docs/convert')
+  const JSZip = (await import('jszip')).default
+  const y = new Y.Doc()
+  applyMarkdown(y, '- [ ] Ask about a **second** stall\n- [x] Done\n')
+  const items = () => y.getXmlFragment('content').get(0).toArray().map((i) => [i.nodeName, i.getAttribute('checked')])
+  assert.deepEqual(items(), [['taskItem', false], ['taskItem', true]])
+  assert.equal(markdownApp.disk.read(y), '- [ ] Ask about a **second** stall\n- [x] Done\n')
+  applyMarkdown(y, '- [x] Ask about a **second** stall\n- [x] Done\n')
+  assert.deepEqual(items()[0], ['taskItem', true])
+  // (Word has no such list: a box, as a word.)
+  const { yXmlFragmentToProsemirrorJSON } = await import('@tiptap/y-tiptap')
+  const xml = await (await JSZip.loadAsync(await exportDocx(yXmlFragmentToProsemirrorJSON(y.getXmlFragment('content')), null, { title: 'x' }))).file('word/document.xml').async('string')
+  assert.match(xml.replace(/<[^>]+>/g, ''), /☑ Ask about a second stall.*☑ Done/)
 })

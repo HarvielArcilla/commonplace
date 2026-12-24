@@ -3,7 +3,7 @@
 // into the page that shows their group, so a new limit added in
 // drive/policy.js shows up by itself.
 
-import { $, el, toast, confirmAction, cleanError } from './ui.js'
+import { $, el, toast, confirmAction, cleanError, plural } from './ui.js'
 import { cp, state, formatBytes } from './state.js'
 
 const MB = 1024 * 1024
@@ -88,10 +88,21 @@ export async function renderNetwork () {
     n.remembered ? `Remembers ${n.remembered} computer${n.remembered === 1 ? '' : 's'} on the network to start from next time.` : null,
     n.overridden ? 'This copy was started with its own bootstrap list (COMMONPLACE_BOOTSTRAP), which overrides these settings.' : null
   ].filter(Boolean).join(' ')
+  $('#network-relays-only').checked = n.relaysOnly
+  $('#network-without-relay').textContent = !n.withoutRelay ? 'Computers on your own network still find each other directly.'
+    : `${plural(n.withoutRelay, 'file')} you share ${n.withoutRelay === 1 ? 'has' : 'have'} no relay: ${n.relaysOnly ? 'only computers on your own network get changes to' : 'with this on, only computers on your own network would get changes to'} ${n.withoutRelay === 1 ? 'it' : 'them'}. Add one under Always-on relay.`
   $('#network-bootstrap').value = n.bootstrap.join('\n')
   $('#network-public').checked = n.publicBootstrap
   $('#network-stun').value = (n.stun || []).join('\n')
 }
+
+$('#network-relays-only').addEventListener('change', async (e) => {
+  try {
+    await cp.setNetwork({ relaysOnly: e.target.checked })
+    toast(e.target.checked ? 'People you share with can’t see this computer’s address now' : 'Connecting straight to other computers again')
+  } catch (err) { toast(cleanError(err)) }
+  renderNetwork()
+})
 
 $('#network-stun-save').addEventListener('click', async () => {
   try {

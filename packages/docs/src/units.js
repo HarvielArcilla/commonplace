@@ -33,11 +33,14 @@ function block (el, out, at) {
       return
     case 'blockquote': blocks(el.toArray(), out, { ...at, quote: true }); return
     case 'bulletList':
+    case 'taskList': // (in Word and OpenDocument, bullets that start with a box)
     case 'orderedList': {
-      const list = { kind: el.nodeName === 'bulletList' ? 'bullet' : 'number', key: idOf(el), depth: at.list ? at.list.depth + 1 : 0, up: at.list?.key || null, start: num(a.start) || 1 }
+      const list = { kind: el.nodeName === 'orderedList' ? 'number' : 'bullet', key: idOf(el), depth: at.list ? at.list.depth + 1 : 0, up: at.list?.key || null, start: num(a.start) || 1 }
       for (const item of el.toArray()) {
         if (!(item instanceof Y.XmlElement)) continue
+        const from = out.length
         item.toArray().forEach((c, i) => block(c, out, { ...at, list: { ...list, item: i === 0 } }))
+        if (item.nodeName === 'taskItem') out[from]?.tokens.unshift(...[item.getAttribute('checked') ? '☑' : '☐', ' '].map((key) => ({ key, m: {} })))
       }
       return
     }

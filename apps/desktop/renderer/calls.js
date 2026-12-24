@@ -17,7 +17,7 @@
 //   { t: 'lead', on, doc }  follow me: I'm in this file (follow.js); again
 //                          when that changes, and with every 'join'
 
-import { el, toast } from './ui.js'
+import { el, toast, confirmAction } from './ui.js'
 import { cp, state } from './state.js'
 import { followed, follow, followTo, onFollowChanged, setPen, drawing } from './tabs.js'
 
@@ -61,8 +61,9 @@ const changed = () => { for (const fn of listeners) { try { fn() } catch {} } }
 
 export async function joinCall (docId, title) {
   if (call?.docId === docId) return
+  config = await cp.callConfig()
+  if (config.relaysOnly && !(await confirmAction({ danger: false, title: 'Show your address to this call?', body: 'Calls go straight between computers, not through a relay, so the people in it can see this computer’s network address. Everything else stays behind your relays.', confirm: 'Join the call' }))) return
   if (call) await leaveCall()
-  config ||= await cp.callConfig()
   let local
   try {
     local = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false })

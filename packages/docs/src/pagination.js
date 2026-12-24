@@ -233,7 +233,7 @@ export const Pagination = Extension.create({
             const dom = view.nodeDOM(offset)
             if (!(dom instanceof HTMLElement)) return
             // Lists move item by item, so long lists can span pages.
-            if ((node.type.name === 'bulletList' || node.type.name === 'orderedList') && node.childCount > 1) {
+            if (['bulletList', 'orderedList', 'taskList'].includes(node.type.name) && node.childCount > 1) {
               node.forEach((child, childOffset, index) => {
                 const pos = offset + 1 + childOffset
                 const li = view.nodeDOM(pos)

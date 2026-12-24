@@ -86,6 +86,45 @@ test('people who are never online together sync through a relay that can’t rea
   for (const secret of ['heron', 'Field journal', 'Alice', 'Bob saw']) assert.ok(!stored.includes(secret), `relay storage contains "${secret}"`)
 })
 
+test('only through relays: files still sync, and nobody but the relay is met', async (t) => {
+  const testnet = await createTestnet(3)
+  const swarm = () => ({ dht: new DHT({ bootstrap: testnet.bootstrap, host: '127.0.0.1' }), refreshMs: 500 })
+  const relay = new RelayServer({ dir: tmp(), swarm: { dht: new DHT({ bootstrap: testnet.bootstrap, host: '127.0.0.1' }) } })
+  const address = await relay.start()
+  const opts = { apps: [docsApp], lan: false }
+  const alice = new Drive({ dataDir: tmp(), swarm: swarm(), ...opts })
+  const bob = new Drive({ dataDir: tmp(), swarm: swarm(), ...opts })
+  t.after(async () => { await alice.stop(); await bob.stop(); await relay.stop(); await testnet.destroy() })
+  await alice.start()
+  await bob.start()
+  alice.addMyRelay(address)
+  const docId = await alice.create('docs', 'Field journal')
+  write(alice, docId, 'One.')
+  await bob.join(await share(alice, docId, 'editor'))
+  const met = (drive) => [...drive.transport.swarm.connections].map((s) => s.remotePublicKey.toString('hex'))
+  const keyOf = (drive) => drive.transport.swarm.keyPair.publicKey.toString('hex')
+  await until(() => met(bob).includes(keyOf(alice)), 30000, 'them to meet, as usual')
+
+  // Alice hides: Bob (who looks for her all the time) can't reach her.
+  await alice.setNetwork({ relaysOnly: true })
+  await until(() => !met(bob).includes(keyOf(alice)), 10000, 'her to leave')
+  await until(() => alice.describe(docId).sync.relays[0]?.online && bob.describe(docId).sync.relays[0]?.online, 20000, 'both to reach the relay')
+  write(bob, docId, ' Two.')
+  await until(() => text(alice, docId) === 'One. Two.', 20000, 'bob’s words, through the relay')
+  write(alice, docId, ' Three.')
+  await until(() => text(bob, docId) === 'One. Two. Three.', 20000, 'alice’s words, through the relay')
+  await sleep(3000)
+  assert.deepEqual(met(alice), [relay.key])
+  assert.ok(!met(bob).includes(keyOf(alice)))
+  // (Nothing of hers is announced any more.)
+  assert.ok([...alice.transport.topics.values()].every((d) => d === null))
+  assert.equal(alice.networkInfo().withoutRelay, 0)
+
+  // And back.
+  await alice.setNetwork({ relaysOnly: false })
+  await until(() => met(bob).includes(keyOf(alice)), 30000, 'them to meet again')
+})
+
 test('an uploaded file downloads from the relay while whoever uploaded it is off', async (t) => {
   const testnet = await createTestnet(3)
   const swarm = () => ({ dht: new DHT({ bootstrap: testnet.bootstrap, host: '127.0.0.1' }), refreshMs: 500 })

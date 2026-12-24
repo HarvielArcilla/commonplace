@@ -1325,7 +1325,7 @@ function registerIpc () {
   })
   // Calls (renderer/calls.js): WebRTC between the people in a file or a
   // shared folder, set up through the file's own connections.
-  handle('call:config', () => ({ iceServers: drive.network.get().stun.map((urls) => ({ urls })), me: { userId: drive.identity.userId, deviceId: drive.device.id } }))
+  handle('call:config', () => ({ iceServers: drive.network.get().stun.map((urls) => ({ urls })), relaysOnly: drive.network.get().relaysOnly, me: { userId: drive.identity.userId, deviceId: drive.device.id } }))
   handle('call:signal', (_e, docId, data, to) => drive.engine.signal(String(docId), data, to && typeof to === 'object' ? { userId: String(to.userId), deviceId: to.deviceId ? String(to.deviceId) : null } : null))
   handle('call:screens', async () => (await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 200 } })).map((s) => ({ id: s.id, name: s.name, thumb: s.thumbnail.toDataURL() })))
   handle('call:pick-screen', (_e, id) => { pickedScreen = typeof id === 'string' ? id : null })

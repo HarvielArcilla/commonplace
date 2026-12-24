@@ -55,8 +55,8 @@ test('a Markdown file keeps its own style where it wasn’t edited', () => {
   assert.equal(doc(raw, () => {}), raw)
   const words = (el) => { const t = []; const walk = (n) => (n instanceof Y.XmlText ? t.push(n) : n.toArray().forEach(walk)); walk(el); return t }
   assert.equal(doc(raw, (f) => words(f.get(0))[0].insert(2, ' there')), raw.replace('# Hi', '# Hi there'))
-  assert.equal(doc(raw, (f) => words(f.get(1))[2].insert(5, '!')), raw.replace('three', 'three!'))
-  assert.equal(doc(raw, (f) => f.delete(2, 1)), raw.replace('A line\nwrapped, with __bold__.\n\n', ''))
+  assert.equal(doc(raw, (f) => words(f.get(2))[0].insert(5, '!')), raw.replace('three', 'three!'))
+  assert.equal(doc(raw, (f) => f.delete(3, 1)), raw.replace('A line\nwrapped, with __bold__.\n\n', ''))
   const added = doc(raw, (f) => { const li = f.get(1).get(0).clone(); f.get(1).insert(1, [li]) })
   assert.equal(added, raw.replace('* one\n', '* one\n* one\n'))
 })

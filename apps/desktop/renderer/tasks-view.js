@@ -9,7 +9,7 @@ import {
 } from '@commonplace/tasks/model'
 import {
   projectKey, issueKey, numberAll, setIssueFields, epics, epicProgress, isFinished, PRIORITIES,
-  readSprints, activeSprints, sprintCards, moveToSprint, addSprint, updateSprint, startSprint, completeSprint, deleteSprint, sprintTotals,
+  readSprints, activeSprints, sprintCards, moveToSprint, addSprint, updateSprint, startSprint, nextSprint, deleteSprint, sprintTotals,
   PROJECT, SPRINTS, WORKFLOW
 } from '@commonplace/tasks/issues'
 import { cardMap, cardsDoc, change, keepCards, ELSEWHERE } from '@commonplace/tasks/where'
@@ -439,7 +439,7 @@ function backlog (v) {
   return el('div', { class: 'backlog' },
     el('div', { class: 'backlog-main' },
       ...sprints.map(section),
-      v.writable ? el('button', { type: 'button', class: 'btn btn-quiet backlog-add-sprint', onclick: () => sprintDialog(v, null) }, '+ Plan a sprint') : null,
+      v.writable ? el('button', { type: 'button', class: 'btn btn-quiet backlog-add-sprint', onclick: () => sprintDialog(v, null) }, sprints.length ? '+ Plan another' : '+ Plan a sprint') : null,
       section(null),
       closed.length ? el('details', { class: 'sprints-closed' }, el('summary', {}, `${closed.length} completed sprint${closed.length === 1 ? '' : 's'}`),
         el('ul', {}, ...closed.map((s) => el('li', {}, el('strong', {}, s.name), ` · ${s.start ? dateLabel(s.start) : ''} – ${s.end ? dateLabel(s.end) : ''} · ${s.finished ?? 0} done${s.points ? `, ${s.points} points` : ''}`)))) : null))
@@ -519,23 +519,28 @@ async function sprintDialog (v, sprint, { starting = false } = {}) {
   } catch (err) { toast(err.message) }
 }
 
+// Ending a sprint starts the next one with what's left, unless it's told
+// otherwise: nobody has to have planned it.
 async function completeDialog (v, sprint) {
   const t = sprintTotals(v.ydoc, sprint.id)
   const open = t.cards - t.done
-  const next = readSprints(v.ydoc).filter((s) => s.state === 'future')
-  const select = el('select', { name: 'to' }, el('option', { value: '' }, 'The backlog'), ...next.map((s) => el('option', { value: s.id }, s.name)), el('option', { value: '__new' }, 'A new sprint'))
+  const planned = readSprints(v.ydoc).filter((s) => s.state === 'future')
+  const others = activeSprints(v.ydoc).filter((s) => s.id !== sprint.id)
+  const select = el('select', { name: 'to' }, ...planned.map((s) => el('option', { value: s.id }, s.name)), el('option', { value: 'new' }, 'A new sprint'), ...others.map((s) => el('option', { value: s.id }, `${s.name} (going now)`)), el('option', { value: '' }, 'The backlog'))
+  const start = el('input', { type: 'checkbox', name: 'start', checked: true })
+  const startRow = el('label', { class: 'check' }, start, 'Start it today')
+  select.addEventListener('change', () => { startRow.hidden = !select.value || others.some((s) => s.id === select.value) })
   const res = await dialog({
     title: `Complete ${sprint.name}`,
     body: `${t.done} of ${t.cards} task${t.cards === 1 ? '' : 's'} done${t.points ? ` (${t.donePoints} of ${t.points} points)` : ''}.`,
-    fields: open ? [el('label', { class: 'field' }, el('span', {}, `The ${open} that aren’t done move to`), select)] : [],
+    fields: [el('label', { class: 'field' }, el('span', {}, open ? `The ${open} that ${open === 1 ? 'isn’t' : 'aren’t'} done ${open === 1 ? 'moves' : 'move'} to` : 'Next'), select), startRow],
     confirm: 'Complete sprint'
   })
   if (!res) return
-  let to = res.data.to || null
-  if (to === '__new') to = addSprint(v.ydoc)
-  completeSprint(v.ydoc, sprint.id, { moveTo: to })
+  const { next } = nextSprint(v.ydoc, sprint.id, { to: select.value || null, start: start.checked && !startRow.hidden })
   if (v.only.sprint === sprint.id) v.only.sprint = null
-  toast(open ? `${sprint.name} completed; ${open} moved on` : `${sprint.name} completed`)
+  const name = readSprints(v.ydoc).find((s) => s.id === next)?.name
+  toast(open ? `${sprint.name} completed; ${open} moved to ${name || 'the backlog'}` : `${sprint.name} completed`)
 }
 
 // ---- the card panel ---------------------------------------------------------------

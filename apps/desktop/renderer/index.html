@@ -175,9 +175,13 @@
         <h4 class="settings-sub">Connect a server</h4>
         <p class="fineprint-plain">Run <code>commonplace-server</code> on the computer that will host your drives. The first time, it prints a link: open it here with <b>Join with invite</b> to become the server’s first admin. The link works once.</p>
       </section>
-      <section id="profile-network" class="settings-page" data-page="network" data-words="bootstrap stun calls firewall" hidden>
+      <section id="profile-network" class="settings-page" data-page="network" data-words="bootstrap stun calls firewall ip address privacy hide location relay" hidden>
         <h2>Network</h2>
         <p class="fineprint-plain" id="network-summary"></p>
+        <h4 class="settings-sub">Who can see your address</h4>
+        <p class="fineprint-plain">Computers that share a file connect straight to each other, so anyone who has a file with you can see this computer’s network address (its IP address), and from that roughly where you are. That includes people you’ve since removed from it. With this on, files travel only through their relays, and nobody who has one with you sees it. The relay does, and the public network that computers find each other on sees that this one is there, not whose it is or what it has. To hide it from those too, use a VPN.</p>
+        <label class="check"><input type="checkbox" id="network-relays-only"> Only connect through relays</label>
+        <p class="fineprint-plain" id="network-without-relay"></p>
         <h4 class="settings-sub">Bootstrap addresses</h4>
         <p class="fineprint-plain">The first time it goes online, commonplace finds the network through a few public bootstrap addresses. After that it starts from computers it has already met. A group can also run its own bootstrap node and list it here, one <code>host:port</code> per line.</p>
         <textarea id="network-bootstrap" class="network-bootstrap" rows="3" spellcheck="false" placeholder="bootstrap.example.org:49737" aria-label="Bootstrap addresses"></textarea>

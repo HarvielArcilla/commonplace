@@ -161,7 +161,7 @@ export const SuggestedBlock = Extension.create({
   name: 'suggestedBlock',
   addGlobalAttributes () {
     return [{
-      types: ['paragraph', 'heading', 'bulletList', 'orderedList', 'blockquote', 'codeBlock', 'table', 'image', 'horizontalRule', 'blockMath', 'pageBreak', 'keptBlock', 'tableOfContents', 'pageList'],
+      types: ['paragraph', 'heading', 'bulletList', 'orderedList', 'taskList', 'blockquote', 'codeBlock', 'table', 'image', 'horizontalRule', 'blockMath', 'pageBreak', 'keptBlock', 'tableOfContents', 'pageList'],
       attributes: { suggested: { default: null, keepOnSplit: false, parseHTML: () => null, renderHTML: (a) => (a.suggested ? { 'data-suggested': a.suggested.split(':')[0] } : {}) } }
     }]
   }

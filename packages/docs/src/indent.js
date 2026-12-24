@@ -75,7 +75,7 @@ export const Indent = Extension.create({
   },
 
   addKeyboardShortcuts () {
-    const inList = () => this.editor.isActive('listItem')
+    const inList = () => this.editor.isActive('listItem') || this.editor.isActive('taskItem')
     return {
       Tab: () => {
         const e = this.editor

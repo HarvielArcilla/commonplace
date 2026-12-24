@@ -16,6 +16,7 @@ export const icons = {
   math: i('<path d="M12 3H4.5l4 5-4 5H12"/>'),
   image: i('<rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1"/><circle cx="5.5" cy="6.25" r="1.1"/><path d="m2 12 3.75-3.75 2.75 2.75 2-2L14 12.5"/>'),
   table: i('<rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1"/><path d="M1.75 6.25h12.5M1.75 9.75h12.5M6 6.25v7M10 6.25v7"/>'),
+  checks: i('<path d="M8 4.5h6M8 11.5h6"/><rect x="1.75" y="2.25" width="4" height="4" rx=".75"/><path d="m1.75 11.5 1.5 1.5 2.5-3"/>'),
   bullets: i('<path d="M6 4h8M6 8h8M6 12h8"/><circle cx="2.75" cy="4" r=".9" fill="currentColor" stroke="none"/><circle cx="2.75" cy="8" r=".9" fill="currentColor" stroke="none"/><circle cx="2.75" cy="12" r=".9" fill="currentColor" stroke="none"/>'),
   numbers: i('<path d="M6.5 4h7.5M6.5 8h7.5M6.5 12h7.5"/><path d="M2 2.75h1v3M1.75 5.75h1.75M1.75 9.5a1 1 0 1 1 1.6.8L1.75 11.75h1.9"/>'),
   quote: i('<path d="M3 3.5v9"/><path d="M6 5h7M6 8h7M6 11h4.5"/>'),

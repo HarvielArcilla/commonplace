@@ -28,7 +28,7 @@ import { Search, Footnote, TableOfContents } from './extras.js'
 import { Chip } from './chips.js'
 import { PageList } from './page-list.js'
 import { Kept, KeptBlock } from './kept.js'
-import { Superscript, Subscript, InlineCode } from './schema.js'
+import { Superscript, Subscript, InlineCode, Checklist } from './schema.js'
 
 export { commentAnchors, textAnchor, suggestionList, isSuggesting, withoutSuggestions } from './review.js'
 export { wordCount, footnotesOf, headingsOf, countText } from './extras.js'
@@ -191,6 +191,7 @@ export function createDocsEditor ({ kind, element, ydoc, awareness, user, editab
       inlineOptions: { onClick: (node, pos) => onEditMath?.({ display: false, latex: node.attrs.latex, pos }) },
       blockOptions: { onClick: (node, pos) => onEditMath?.({ display: true, latex: node.attrs.latex, pos }) }
     }),
+    ...Checklist,
     TableKit.configure({ table: { resizable: false, View: Table } }),
     resizableImage(getMaxImageWidth),
     EmbedFrom,
@@ -271,6 +272,7 @@ export function activeFormats (e) {
     code: e.isActive('code'),
     link: e.isActive('link'),
     bulletList: e.isActive('bulletList'),
+    taskList: e.isActive('taskList'),
     orderedList: e.isActive('orderedList'),
     blockquote: e.isActive('blockquote'),
     table: e.isActive('table'),

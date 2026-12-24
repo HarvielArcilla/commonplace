@@ -69,7 +69,7 @@ const plainText = (node) => {
   if (node instanceof Y.XmlElement && (node.nodeName === 'inlineMath' || node.nodeName === 'blockMath')) return `$${node.getAttribute('latex') || ''}$`
   if (node instanceof Y.XmlElement || node instanceof Y.XmlFragment) {
     const parts = node.toArray().map(plainText)
-    return node instanceof Y.XmlElement && ['paragraph', 'heading', 'listItem', 'tableCell', 'tableHeader'].includes(node.nodeName) ? parts.join('') : parts.join('\n')
+    return node instanceof Y.XmlElement && ['paragraph', 'heading', 'listItem', 'taskItem', 'tableCell', 'tableHeader'].includes(node.nodeName) ? parts.join('') : parts.join('\n')
   }
   return ''
 }

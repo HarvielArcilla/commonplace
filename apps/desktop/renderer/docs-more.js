@@ -78,7 +78,7 @@ function rowsOf (ydoc) {
   return { heads: [...new Set(heads.map(([, h]) => h))], rows }
 }
 
-const words = (json) => (json.type === 'text' ? json.text : (json.content || []).map(words).join(['doc', 'bulletList', 'orderedList'].includes(json.type) ? '\n' : ''))
+const words = (json) => (json.type === 'text' ? json.text : (json.content || []).map(words).join(['doc', 'bulletList', 'orderedList', 'taskList'].includes(json.type) ? '\n' : ''))
 
 export async function mailMerge (o) {
   try {

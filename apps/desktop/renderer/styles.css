@@ -2562,7 +2562,12 @@ body:is(.nav-folded, .nav-narrow) .nav-item .status-mark { position: absolute; m
 /* Lists: a quiet dash, not a dot. */
 .cp-page ul > li { list-style: none; position: relative; }
 .cp-page ul > li::before { content: '–'; position: absolute; left: -1.1em; color: var(--ink-faint); }
+.cp-page ul[data-type="taskList"] { padding-left: 0; }
 .cp-page ul[data-type="taskList"] > li::before { content: none; }
+.cp-page ul[data-type="taskList"] > li { display: flex; gap: 0.6em; }
+.cp-page ul[data-type="taskList"] > li > label { flex: none; user-select: none; }
+.cp-page ul[data-type="taskList"] > li > div { flex: 1; min-width: 0; }
+.cp-page ul[data-type="taskList"] > li[data-checked="true"] > div > p:first-child { color: var(--ink-faint); text-decoration: line-through; text-decoration-color: var(--ink-faint); }
 .cp-page ol > li::marker { font-style: italic; color: var(--ink-faint); }
 
 /* A page's properties: a colophon between rules, not a card. */

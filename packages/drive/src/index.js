@@ -126,6 +126,8 @@ export class Drive extends EventEmitter {
           const status = this.engine.status(this._topicToDoc.get(topicHex))
           return !status || (status.peers.length === 0 && status.devices.length === 0)
         },
+        relaysOnly: this.network.get().relaysOnly,
+        isRelay: (remote) => Boolean(this.relays?.isRelay(remote)),
         // Connections to always-on relays go to the relay client.
         route: (socket, remote) => {
           if (!this.relays?.isRelay(remote)) return false
@@ -1042,11 +1044,19 @@ export class Drive extends EventEmitter {
       overridden: this.networkOverridden,
       remembered: t?.remembered || 0,
       connections: t?.peerCount || 0,
-      lan: this.lan ? true : false
+      lan: this.lan ? true : false,
+      // Files others have that no relay carries: with relaysOnly on, they
+      // sync only on this network.
+      withoutRelay: this.list().filter((f) => f.members?.length > 1 && !this.relays?.relaysOf(f.docId).length).length
     }
   }
 
-  setNetwork (patch) { return this.network.set(patch) }
+  async setNetwork (patch) {
+    const now = this.network.set(patch)
+    await this.transport?.setRelaysOnly(now.relaysOnly)
+    this._changed()
+    return now
+  }
 
   forgetNetworkNodes () { this.transport?.forgetNodes() }
   setStorageSettings (patch) { this.uploads.setSettings(patch); this._changed() }

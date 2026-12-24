@@ -536,11 +536,16 @@ function inside (folder, depth) {
   const folders = state.folders.filter((f) => f.parentId === folder.id && !f.teamDrive)
   const here = docs().filter((f) => f.folderId === folder.id && !f.project?.folderId && !(f.kind === 'requests' && f.org))
   const tasks = here.filter((f) => f.kind === 'task')
-  const files = here.filter((f) => f.kind !== 'task')
+  const files = here.filter((f) => f.kind !== 'task' && f.kind !== 'project')
+  const projects = here.filter((f) => f.kind === 'project')
   inOrder(files, folders)
+  // (Projects come first here too, in or out of a folder of their own.)
+  const [first, others] = [folders.filter((f) => f.project), folders.filter((f) => !f.project)]
   const left = files.length - MOST_INSIDE
   return [
-    ...folders.flatMap((f) => folderRows(f, depth)),
+    ...first.flatMap((f) => folderRows(f, depth)),
+    ...projects.map((f) => fileRow(f, depth)),
+    ...others.flatMap((f) => folderRows(f, depth)),
     ...(tasks.length ? [tasksRow(tasks, depth, () => (folder.project ? openFolder(folder) : (goTo(folder.id), openTasks())))] : []),
     ...files.slice(0, MOST_INSIDE).map((f) => fileRow(f, depth)),
     ...(left > 0 ? [el('div', { class: 'row-more', style: `--in:${depth}` }, el('button', { type: 'button', class: 'link-button', onclick: () => goTo(folder.id) }, `${left.toLocaleString()} more in ${folder.name}`))] : [])
