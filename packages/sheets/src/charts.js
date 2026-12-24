@@ -56,7 +56,7 @@ export function chartsOn (ydoc, sheetId) {
 
 // ---- data -------------------------------------------------------------------------
 
-// What a chart shows: { labels: [text], series: [{ name, values: [number|null] }] }.
+// What a chart shows: { labels: [text], series: [{ name, values: [number|null], col }] }.
 // A first row with text in it names the series; a first column of text
 // labels the points. Each other column is one series.
 export function chartData (ydoc, chart) {
@@ -80,6 +80,7 @@ export function chartData (ydoc, chart) {
   const series = []
   for (let j = first; j < grid[0].length && series.length < MAX_SERIES; j++) {
     series.push({
+      col: at.c0 + j,
       name: header ? grid[0][j]?.text || `Series ${series.length + 1}` : `Series ${series.length + 1}`,
       values: rows.map((row) => (isNum(row[j]) ? row[j].value : null)),
       format: (n) => formatValue(n, rows.find((row) => isNum(row[j]))?.[j]?.style)

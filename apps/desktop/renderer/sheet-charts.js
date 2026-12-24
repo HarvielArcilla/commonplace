@@ -7,6 +7,7 @@ import { chartsOn, chartData, chartSvg, addChart, updateChart, deleteChart, CHAR
 import { el, toast, openMenu, dialog, selectField } from './ui.js'
 import { icons } from './icons.js'
 import { isDark as dark } from './theme.js'
+import { chartHtml } from './sheet-copy.js'
 
 // The new chart goes beside everything already on the sheet.
 export function insertChart (v, range, used) {
@@ -67,7 +68,7 @@ function wireBox (v, box, id) {
     e.stopPropagation()
     openMenu(menuButton, [
       v.writable ? { label: 'Edit chart…', onSelect: () => editDialog(v, chart()) } : null,
-      { label: 'Copy as picture', hint: 'Paste it into a document or slide', onSelect: () => copyPicture(v, chart()) },
+      { label: 'Copy chart', hint: 'For a document, a slide or another app', onSelect: () => copyPicture(v, chart()) },
       v.writable ? { sep: true } : null,
       v.writable ? { label: 'Delete chart', danger: true, onSelect: () => deleteChart(v.ydoc, id) } : null
     ], { label: 'Chart', align: 'end' })
@@ -124,15 +125,17 @@ async function editDialog (v, chart) {
   if (res?.action === 'confirm') updateChart(v.ydoc, chart.id, { title: res.data.title.trim(), type: res.data.type, stack: res.data.stack })
 }
 
-// Copies the chart as a PNG, drawn in light colors so it suits a page.
+// Copies the chart as a PNG, drawn in light colors so it suits a page, and
+// as a chart that knows where it's from, for documents and slides here.
 async function copyPicture (v, chart) {
   if (!chart) return
   const svg = chartSvg(chartData(v.ydoc, chart), { type: chart.type, stack: chart.stack, title: chart.title, width: chart.w, height: chart.h, dark: false })
   try {
     const blob = await svgToPng(svg, chart.w, chart.h)
-    await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': blob })])
+    await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': blob, 'text/html': new Blob([await chartHtml(v, chart, blob)], { type: 'text/html' }) })])
     toast('Chart copied. Paste it into a document or slide.')
-  } catch {
+  } catch (err) {
+    console.warn('copying a chart:', err)
     toast('Couldn’t copy the chart.')
   }
 }

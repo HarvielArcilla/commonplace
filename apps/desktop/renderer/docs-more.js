@@ -20,7 +20,7 @@ const near = (a, b) => { const [x, y] = [a, b].map((t) => new Set((t || '').toLo
 // Asks which file: one in the Drive, or one on this computer. Returns
 // { name, ydoc } or null.
 async function otherFile (o, { title, body, what, kinds, confirm }) {
-  const files = state.files.filter((f) => f.docId !== o.docId && kinds.includes(f.kind) && !f.trashed && !f.upload).map((f) => [what === 'document' ? near(f.title, document.querySelector('#doc-title').value) : 0, f]).sort(([x, a], [y, b]) => y - x || (b.modifiedAt || 0) - (a.modifiedAt || 0)).map(([, f]) => f).slice(0, 200)
+  const files = state.files.filter((f) => f.docId !== o.docId && kinds.includes(f.kind) && !f.trashedAt).map((f) => [what === 'document' ? near(f.title, document.querySelector('#doc-title').value) : 0, f]).sort(([x, a], [y, b]) => y - x || (b.lastChangeAt || 0) - (a.lastChangeAt || 0)).map(([, f]) => f).slice(0, 200)
   let docId = THERE
   if (files.length) {
     const res = await dialog({

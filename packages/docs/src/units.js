@@ -61,7 +61,7 @@ function block (el, out, at) {
         k: 'table',
         rows: el.toArray().filter((r) => r instanceof Y.XmlElement).map((r) => {
           const cells = r.toArray().filter((c) => c instanceof Y.XmlElement)
-          return { id: idOf(r), header: cells.length > 0 && cells.every((c) => c.nodeName === 'tableHeader'), cells: cells.map((c) => ({ id: idOf(c), colspan: num(c.getAttribute('colspan')) || 1, rowspan: num(c.getAttribute('rowspan')) || 1, units: flatten(c) })) }
+          return { id: idOf(r), header: cells.length > 0 && cells.every((c) => c.nodeName === 'tableHeader'), cells: cells.map((c) => ({ id: idOf(c), colspan: num(c.getAttribute('colspan')) || 1, rowspan: num(c.getAttribute('rowspan')) || 1, wide: c.getAttribute('colwidth') || null, units: flatten(c) })) }
         })
       })
       return
@@ -131,7 +131,8 @@ export function pair (src, was) {
   })
 }
 
-// Where each cell of a table is, with merged ones in every place they cover.
+// Where each cell of a table is, with merged ones in every place they cover,
+// and how much of its width each column has.
 export function layout (u) {
   const grid = u.rows.map(() => [])
   u.rows.forEach((r, i) => {
@@ -142,7 +143,10 @@ export function layout (u) {
       c += cell.colspan
     }
   })
-  return { grid, width: Math.max(1, ...grid.map((r) => r.length)) }
+  const width = Math.max(1, ...grid.map((r) => r.length))
+  const px = Array.from({ length: width }, (_, c) => { for (const row of grid) { const w = row[c]?.cell.wide?.[c - row[c].col]; if (w > 0) return w } return 0 })
+  const all = px.every(Boolean) ? px.reduce((x, y) => x + y, 0) : 0
+  return { grid, width, shares: px.map((w) => (all ? w / all : 1 / width)) }
 }
 
 // ---- units as the editor's nodes -------------------------------------------------------
@@ -233,4 +237,4 @@ export function toNodes (units) {
   return out
 }
 
-const tableNode = (u) => ({ type: 'table', content: u.rows.map((r) => ({ type: 'tableRow', content: r.cells.map((c) => ({ type: r.header ? 'tableHeader' : 'tableCell', attrs: { colspan: c.colspan, rowspan: c.rowspan }, content: toNodes(c.units) })) })) })
+const tableNode = (u) => ({ type: 'table', content: u.rows.map((r) => ({ type: 'tableRow', content: r.cells.map((c) => ({ type: r.header ? 'tableHeader' : 'tableCell', attrs: { colspan: c.colspan, rowspan: c.rowspan, ...(c.wide ? { colwidth: c.wide } : {}) }, content: toNodes(c.units) })) })) })

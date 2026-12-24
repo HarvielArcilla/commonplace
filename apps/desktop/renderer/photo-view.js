@@ -333,7 +333,7 @@ const typeFor = (name) => (/\.png$/i.test(name || '') ? 'image/png' : /\.webp$/i
 
 // A photo with edits (readEdits), as a picture file: at its own size, or as
 // large as this computer's graphics allow.
-async function rendered (file, e, type) {
+export async function rendered (file, e, type) {
   const canvas = document.createElement('canvas')
   const r = createPhotoRenderer(canvas)
   try {

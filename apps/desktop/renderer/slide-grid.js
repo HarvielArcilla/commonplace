@@ -236,7 +236,7 @@ export function tableMenu (v, anchor, e) {
 }
 
 // How many rows and columns: a grid to point at.
-export function insertTable (v, anchor, done) {
+export function insertTable (v, anchor, done, fromSheet) {
   const said = el('p', { class: 'grid-pick-said' }, 'Choose a size')
   const cells = []
   const pick = el('div', { class: 'grid-pick', role: 'group', 'aria-label': 'Rows and columns' })
@@ -249,13 +249,13 @@ export function insertTable (v, anchor, done) {
       pick.append(n)
     }
   }
-  openMenu(anchor, [{ custom: pick }, { custom: said }], { label: 'Table' })
+  openMenu(anchor, [{ custom: pick }, { custom: said }, { sep: true }, { label: 'Cells from a spreadsheet…', onSelect: fromSheet }], { label: 'Table' })
 }
 
 // ---- charts ---------------------------------------------------------------------------------
 
-export function insertChart (v, anchor, done) {
-  openMenu(anchor, Object.entries(CHART_TYPES).map(([kind, label]) => ({ label, onSelect: () => done(addChart(v.ydoc, v.slideId, { kind, numbers: isRound(kind) ? FIRST_NUMBERS.map((r) => r.slice(0, 2)) : undefined })) })), { label: 'Chart' })
+export function insertChart (v, anchor, done, fromSheet) {
+  openMenu(anchor, [...Object.entries(CHART_TYPES).map(([kind, label]) => ({ label, onSelect: () => done(addChart(v.ydoc, v.slideId, { kind, numbers: isRound(kind) ? FIRST_NUMBERS.map((r) => r.slice(0, 2)) : undefined })) })), { sep: true }, { label: 'From a spreadsheet…', hint: 'One that’s there already', onSelect: fromSheet }], { label: 'Chart' })
 }
 
 // The panel beside a chart: what it's called, how it's drawn and its

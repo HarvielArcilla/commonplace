@@ -13,6 +13,10 @@ import { fontStack } from '@commonplace/docs/marks'
 import { $, el, svg, toast, openMenu, dialog, selectField, cleanError } from './ui.js'
 import { icons } from './icons.js'
 import { compareWith, mailMerge } from './docs-more.js'
+import { embedsIn, refreshEmbeds, replaceEmbed, detachEmbed, tableOf } from '@commonplace/docs/embeds'
+import { embedBar, embedsMenu, pickEmbed, watchEmbeds } from './embed.js'
+import { chartPicture, imageOf } from './embed-sources.js'
+import { onlyPicture, picturesIn, readPicture } from './clip.js'
 import { state, cp } from './state.js'
 import { toolButton, sep, swatchMenu, showValue, setToolbar, TEXT_COLORS } from './toolbar.js'
 import { attachReview, recordMySuggestions, newComment, reviewFor, reviewsText } from './comments-view.js'
@@ -56,6 +60,7 @@ export function mountDocs (o, { initialContent } = {}) {
   } else {
     desk.replaceChildren(host)
   }
+  o.embeds = embedsOf(o)
   o.editor = createDocsEditor({
     kind,
     element: host,
@@ -68,6 +73,8 @@ export function mountDocs (o, { initialContent } = {}) {
     onOpenLink: (href) => cp.openLink(href),
     onOpenChip: (attrs, target) => { if (state.open === o) openChip(o, attrs, target) },
     renderPageList: renderPageList(o),
+    renderEmbed: (from) => embedBar(o, from),
+    onPicture: (data, pos) => takePictures(o, data, pos),
     getPageSetup: () => readPage(ydoc),
     getLook: () => readLook(ydoc),
     getZoom: () => o.zoom || 1,
@@ -75,6 +82,7 @@ export function mountDocs (o, { initialContent } = {}) {
     onLayout: ({ pages, geometry }) => { if (state.open !== o) return; o.pages = pages; drawSheets(o.paper, pages, geometry); o.refreshMargin() },
     onNewSuggestion: (ids) => { if (state.open === o) recordMySuggestions(o, ids) }
   })
+  watchEmbeds(o)
   attachReview(o)
   attachChipMenu(o)
   attachWiki(o)
@@ -106,13 +114,14 @@ export function mountDocs (o, { initialContent } = {}) {
   return {
     comments: true,
     more: () => [
+      embedsMenu(o),
       reviewsText(o) && o.editor.isEditable ? { label: 'Compare with…', hint: 'What’s different in another version, as suggestions', onSelect: () => compareWith(o) } : null,
       { label: 'Mail merge…', hint: 'A letter for each row of a spreadsheet', onSelect: () => mailMerge(o) }
     ],
     sight: { surface: () => o.paper || o.editor.view.dom },
     margin: outline, // (its outline is the navigator)
     focus: () => o.editor.commands.focus('start'),
-    setEditable (writable) { if (o.editor.isEditable !== writable) o.editor.setEditable(writable) },
+    setEditable (writable) { if (o.editor.isEditable === writable) return; o.editor.setEditable(writable); o.embeds.refresh() },
     notes () {
       if (isSuggesting(o.editor)) return [{ text: 'Suggesting: your edits show as suggestions for others to accept.', cls: 'live' }]
       const words = wordCount(o.editor.state).words
@@ -309,7 +318,10 @@ function renderToolbar () {
   ])
   groups.push([
     tool('table', 'Table', icons.table, (e, b) => tableMenu(b)),
-    tool('image', 'Image', icons.image, () => insertImage()),
+    tool('image', 'Picture, or something from another file', icons.image, (e, b) => openMenu(b, [
+      { label: 'Picture from this computer…', onSelect: () => insertImage() },
+      { label: 'From another file…', hint: 'A chart or cells, a slide, a drawing, a photo, tasks', onSelect: () => insertEmbed() }
+    ], { label: 'Insert' })),
     tool('rule', 'Divider', icons.rule, (e) => e.chain().focus().setHorizontalRule().run()),
     tool('footnote', 'Footnote', icons.footnote, () => footnoteDialog({ text: '', pos: null }), { key: 'Mod-Alt-F' }),
     tool('toc', 'Table of contents', icons.toc, (e) => e.chain().focus().insertTableOfContents().run()),
@@ -411,7 +423,10 @@ function highlightMenu (anchor) {
 function tableMenu (anchor) {
   const e = state.open.editor
   if (!e.isActive('table')) {
-    e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
+    openMenu(anchor, [
+      { label: 'Table', hint: 'Three by three, to add to', onSelect: () => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
+      { label: 'Cells from a spreadsheet…', onSelect: () => insertEmbed(['sheet']) }
+    ], { label: 'Table' })
     return
   }
   const run = (fn) => () => fn(e.chain().focus()).run()
@@ -430,23 +445,74 @@ function tableMenu (anchor) {
   ], { label: 'Table' })
 }
 
+// ---- pictures, and things from other files ----------------------------------------
+
+const roomFor = (o) => (o.kind === 'paged' ? pageGeometry(readPage(o.ydoc)).contentWidth : 680)
+
+// Fit wide pictures to the text column; docx export uses these sizes.
+function fitted (o, w, h) {
+  const max = roomFor(o)
+  return w > max ? { width: max, height: Math.round(h * max / w) } : { width: Math.round(w), height: Math.round(h) }
+}
+
+async function putPicture (o, src, alt, pos = null) {
+  const img = await imageOf(src).catch(() => null)
+  const node = { type: 'image', attrs: { src, alt, ...(img ? fitted(o, img.naturalWidth, img.naturalHeight) : {}) } }
+  const chain = o.editor.chain().focus()
+  ;(pos == null ? chain.insertContent(node) : chain.insertContentAt(pos, node)).run()
+}
+
 async function insertImage () {
+  const o = state.open
   try {
     const img = await cp.pickImage()
-    if (!img) return
-    const size = await new Promise((resolve) => {
-      const probe = new Image()
-      probe.onload = () => resolve({ width: probe.naturalWidth, height: probe.naturalHeight })
-      probe.onerror = () => resolve({})
-      probe.src = img.src
-    })
-    // Fit wide images to the text column; docx export uses these sizes.
-    const max = state.open.kind === 'paged' ? pageGeometry(readPage(state.open.ydoc)).contentWidth : 680
-    let { width, height } = size
-    if (width > max) { height = Math.round(height * max / width); width = max }
-    state.open.editor.chain().focus().setImage({ src: img.src, alt: img.alt, width, height }).run()
+    if (img) await putPicture(o, img.src, img.alt)
   } catch (err) {
     toast(cleanError(err))
+  }
+}
+
+// Pictures pasted or dropped into the text.
+function takePictures (o, data, pos) {
+  const files = picturesIn(data)
+  if (!files.length || !o.editor.isEditable || !onlyPicture(data.getData('text/html'))) return false
+  ;(async () => {
+    try { for (const f of files) await putPicture(o, await readPicture(f), f.name === 'image.png' ? '' : f.name.replace(/\.\w+$/, ''), pos) } catch (err) { toast(cleanError(err)) }
+  })()
+  return true
+}
+
+// What was taken, as this document has it: a chart is a picture here, and
+// cells are a table.
+async function asNode (o, it, heading) {
+  if (it.form === 'table') return tableOf(it, { heading, paged: o.kind === 'paged' })
+  const { src, w, h, alt } = it.form === 'chart' ? await chartPicture(it) : it
+  return { src, w, h, alt }
+}
+
+async function insertEmbed (only = null) {
+  const o = state.open
+  const got = await pickEmbed(o.docId, { only })
+  if (!got || state.open !== o) return
+  try {
+    const node = await asNode(o, got.it, got.heading)
+    const { w, h, ...picture } = node
+    o.editor.chain().focus().insertContent(got.it.form === 'table' ? { ...node, attrs: { from: got.from } } : { type: 'image', attrs: { ...picture, ...fitted(o, w, h), from: got.from } }).run()
+    o.lookAtEmbeds()
+  } catch (err) { toast(cleanError(err)) }
+}
+
+function embedsOf (o) {
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+  // (From the last, so the places of the others stay right.)
+  const each = (from, fn) => { for (const { pos } of embedsIn(o.editor.state.doc).filter((e) => same(e.from, from)).reverse()) fn(pos) }
+  return {
+    editable: () => Boolean(o.editor?.isEditable),
+    list: () => (o.editor ? embedsIn(o.editor.state.doc) : []),
+    async replace (from, it, next, heading) { const node = await asNode(o, it, heading); each(from, (pos) => replaceEmbed(o.editor, pos, node, next)) },
+    detach: (from) => each(from, (pos) => detachEmbed(o.editor, pos)),
+    show (from) { const at = embedsIn(o.editor.state.doc).find((e) => same(e.from, from)); if (at) o.editor.view.nodeDOM(at.pos)?.scrollIntoView({ block: 'center', behavior: 'smooth' }) },
+    refresh: () => { if (o.editor) refreshEmbeds(o.editor) }
   }
 }
 

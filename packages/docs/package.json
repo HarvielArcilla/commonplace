@@ -10,6 +10,7 @@
     "./pagination": "./src/pagination.js",
     "./compare": "./src/compare.js",
     "./merge": "./src/merge.js",
+    "./embeds": "./src/embeds.js",
     "./comments": "./src/comments.js",
     "./wiki": "./src/wiki.js",
     "./markdown-out": "./src/markdown-out.js",

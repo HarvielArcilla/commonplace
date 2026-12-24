@@ -18,6 +18,7 @@ import { icons } from './icons.js'
 import { state } from './state.js'
 import { toolButton, toolbarGroups, setToolbar, press, swatchMenu, TEXT_COLORS, FILL_COLORS } from './toolbar.js'
 import { sortMenu, freezeMenu, filterDialog, hiddenRows, filterNote, formatRulesDialog, checksDialog, pickMenu, summaryDialog, goalDialog, tableRange, usedRange, selRange } from './sheet-tools.js'
+import { cellsHtml } from './sheet-copy.js'
 import { drawCharts, insertChart } from './sheet-charts.js'
 import { META } from '@commonplace/core/container'
 
@@ -32,6 +33,7 @@ const headWidth = (sheet) => Math.max(46, 10 + 8 * String(sheet.rows.length).len
 
 export function mountSheet (o) {
   const v = createGrid({ ydoc: o.ydoc, awareness: o.awareness, host: $('#desk'), readonly: false, onChange: () => o.refreshMargin() })
+  v.o = o
   renderToolbar(v)
   v.onSelect = () => syncToolbar(v)
   return {
@@ -611,6 +613,8 @@ function copyRange (v, e, cut) {
   }
   e.clipboardData.setData('text/plain', rows.join('\n'))
   e.clipboardData.setData(CLIP_TYPE, JSON.stringify({ r0, c0, inputs }))
+  const html = cellsHtml(v, { r0, c0, r1, c1 })
+  if (html) e.clipboardData.setData('text/html', html)
   e.preventDefault()
   if (cut && v.writable) clearRange(v.ydoc, v.sheetId, { r0, c0, r1, c1 })
 }

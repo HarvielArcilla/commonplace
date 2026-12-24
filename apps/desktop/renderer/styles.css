@@ -669,7 +669,7 @@ kbd { font: 11px var(--mono); border: 1px solid var(--rule); border-bottom-width
   :root { --paper: #fff; --desk: #fff; }
   html, body { height: auto; background: #fff !important; }
   .view::before, #drive-view, .bar, .toolbar, .margin, .toast, .menu, dialog, .sheets, .cp-caret, .cp-selection { display: none !important; }
-  .view, .sheet, .desk, .desk-paged { display: block !important; height: auto !important; overflow: visible !important; padding: 0 !important; background: #fff !important; }
+  .view, .sheet, .desk, .desk-paged { display: block !important; height: auto !important; overflow: visible !important; width: auto !important; min-width: 0 !important; padding: 0 !important; background: #fff !important; }
   .paper { width: auto !important; min-height: 0 !important; }
   .cp-paged { width: auto !important; padding: 0 !important; }
   .cp-pagebreak { height: 0 !important; break-before: page; }
@@ -3217,31 +3217,53 @@ li:hover > .row-off, .row-off:focus-visible, p:hover > .row-off { opacity: 1; }
    file's frame lie on top of each other, one or two of them in sight. */
 body:not(.in-tab, .audience) { display: flex; flex-direction: column; overflow: hidden; }
 body.in-tab .bar { -webkit-app-region: no-drag; }
-.tab-strip { flex: none; display: flex; align-items: flex-end; gap: 6px; height: 44px; padding: 0 10px 0 12px; background: var(--desk); -webkit-app-region: drag; }
+/* The strip is set like a running head: names in the display serif on the
+   page's own paper, the ones put away in italic. A hairline runs under them
+   and up around the one that's open, as on a divider in a card index. */
+:root { --strip-rule: color-mix(in srgb, var(--ink) 26%, transparent); }
+.tab-strip { flex: none; display: flex; align-items: flex-end; gap: 8px; height: 45px; padding: 0 12px 0 14px; background: var(--paper); box-shadow: inset 0 -1px var(--strip-rule); -webkit-app-region: drag; }
 body.mac .tab-strip { padding-left: 84px; }
 body.one-tab .tab-strip { display: none; }
 .tabs { flex: 1; min-width: 0; display: flex; align-items: flex-end; overflow-x: auto; scrollbar-width: none; }
-.tab { -webkit-app-region: no-drag; position: relative; flex: 0 1 200px; min-width: 84px; display: flex; align-items: center; gap: 8px; height: 35px; padding: 0 8px 0 13px; border-radius: 9px 9px 0 0; font: 14px/1 var(--serif); color: var(--ink-soft); cursor: default; }
+.tab { -webkit-app-region: no-drag; position: relative; flex: 0 1 auto; min-width: 62px; max-width: 230px; display: flex; align-items: center; gap: 8px; height: 37px; padding: 0 14px; border: solid transparent; border-width: 1px 1px 0; font: italic 18px/1 var(--display); color: var(--ink-soft); cursor: default; overflow: hidden; }
 .tab-icon { flex: none; display: flex; }
-.tab .icon { opacity: 0.75; }
-.tab.tab-drive { position: sticky; left: 0; z-index: 1; flex: none; min-width: 0; padding-right: 15px; }
-.tab-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; line-height: 1.5; mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent); }
-.tab-drive .tab-name { mask-image: none; }
-.tab-drive:not(.shown) { background: var(--desk); }
-.tab:hover { color: var(--ink); background: color-mix(in srgb, var(--paper) 55%, transparent); }
-.tab:not(.tab-drive).shown { flex-shrink: 0.35; min-width: 140px; }
-.tab.shown { background: var(--paper); color: var(--ink); }
+.tab-icon .icon { width: 14px; height: 14px; opacity: 0.62; }
+.tab-icon svg { width: 14px; height: 14px; }
+.tab-name { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; line-height: 1.5; padding-right: 2px; }
+.tab.cut .tab-name { mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent); }
+.tab-close { flex: none; width: 18px; height: 18px; margin: 0 -7px 0 -3px; border: 0; border-radius: 4px; background: none; padding: 0; font: 15px/1 var(--ui); color: var(--ink-faint); opacity: 0; cursor: pointer; }
+.tab:not(.shown) .tab-close { position: absolute; right: 9px; margin: 0; background: var(--paper); }
+.tab:is(:hover, .shown) .tab-close { opacity: 1; }
+.tab-close:hover { color: var(--ink); background: var(--desk); }
+.tab:hover { color: var(--ink); }
+.tab.shown { flex-shrink: 0.3; background: var(--paper); border-color: var(--strip-rule); font-style: normal; color: var(--ink); }
 .tab.shown .icon { opacity: 1; }
-.tab[aria-selected="true"]::after { content: ""; position: absolute; left: 13px; right: 13px; top: 0; height: 2px; border-radius: 0 0 2px 2px; background: var(--mark); }
+.tab-drive:not(.shown) { box-shadow: inset 0 -1px var(--strip-rule); }
+.tab.shown + .tab.shown { margin-left: -1px; }
+.tab::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--mark); transform: scaleX(0); transform-origin: left; transition: transform 0.18s cubic-bezier(.2, .7, .2, 1); }
+.tab[aria-selected="true"]::after { transform: none; }
+.tab.tab-drive { position: sticky; left: 0; z-index: 1; flex: none; min-width: 0; background: var(--paper); }
 .tab:focus-visible { outline-offset: -3px; }
-.tab-close { flex: none; width: 20px; height: 20px; border: 0; border-radius: 5px; background: none; padding: 0; font: 15px/1 var(--ui); color: var(--ink-faint); opacity: 0; cursor: pointer; }
-.tab:hover .tab-close, .tab.shown .tab-close { opacity: 1; }
-.tab:not(:hover, .shown) .tab-close { position: absolute; right: 8px; }
-.tab-close:hover { background: var(--select); color: var(--ink); }
-.tab.drop-before::before { content: ""; position: absolute; left: -1px; top: 7px; bottom: 5px; width: 2px; background: var(--mark); }
+.tab.drop-before::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 7px; width: 2px; background: var(--mark); }
 .split-button { -webkit-app-region: no-drag; flex: none; align-self: center; display: inline-flex; padding: 6px; border: 0; border-radius: 6px; background: none; color: var(--ink-faint); cursor: pointer; }
 .split-button:hover { color: var(--ink); background: var(--select); }
 .split-button[aria-pressed="true"] { color: var(--mark); }
+/* One opens out of the strip, and closes back into it. The strip itself
+   comes down with the first; what's under it slides, rather than being laid
+   out again at every step. */
+.tab.enter { animation: tab-in 0.19s cubic-bezier(.2, .7, .2, 1); }
+.tab.leave { animation: tab-out 0.13s ease-in forwards; pointer-events: none; }
+@keyframes tab-in { from { max-width: 0; min-width: 0; padding-inline: 0; opacity: 0; } }
+@keyframes tab-out { to { max-width: 0; min-width: 0; padding-inline: 0; opacity: 0; } }
+.strip-in .tab-strip { animation: strip-in 0.2s cubic-bezier(.2, .7, .2, 1); }
+.strip-in .stage { animation: stage-in 0.2s cubic-bezier(.2, .7, .2, 1); }
+.strip-out .stage { animation: stage-out 0.16s cubic-bezier(.2, .7, .2, 1); }
+@keyframes strip-in { from { opacity: 0; transform: translateY(-100%); } }
+@keyframes stage-in { from { transform: translateY(-45px); } }
+@keyframes stage-out { from { transform: translateY(45px); } }
+/* A file fades in once it's ready to be read. */
+.tab-frame { transition: opacity 0.14s ease-out; }
+.tab-frame.loading { opacity: 0; }
 
 .stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .stage > :is(.view, .tab-frame) { position: absolute; top: 0; bottom: 0; left: 0; width: 100%; height: 100%; border: 0; background: var(--paper); }
@@ -3315,3 +3337,58 @@ body.one-tab .tab-strip { display: none; }
 .tree-drag path { stroke: var(--accent); stroke-dasharray: 4 4; }
 .tree-rest { margin-top: 4px; }
 .tl-bar.short .tl-end { cursor: inherit; }
+
+/* ---- things from other files (embed.js) --------------------------------------------- */
+.embed-pick { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 18px; height: min(420px, 56vh); }
+.embed-side { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.embed-side input { width: 100%; }
+.embed-files { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0; }
+.embed-files button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 9px; border: 0; background: none; font: 15px/1.35 var(--serif); text-align: left; cursor: pointer; }
+.embed-files button span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.embed-files button:hover { background: var(--select); }
+.embed-files button[aria-selected="true"] { background: var(--select); box-shadow: inset 2px 0 var(--mark); }
+.embed-parts { overflow-y: auto; padding: 0 2px 8px; }
+.embed-parts .panel-heading:not(:first-child) { margin-top: 16px; }
+.embed-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 12px; }
+.embed-part { display: grid; grid-template-rows: 1fr auto; gap: 7px; padding: 0; border: 0; background: none; font: 14px/1.35 var(--serif); color: var(--ink); text-align: left; cursor: pointer; }
+.embed-thumb { display: grid; place-items: center; height: 124px; overflow: hidden; background: #fff; border: 1px solid var(--rule); }
+.embed-part:hover .embed-thumb { border-color: var(--ink-faint); }
+.embed-part[aria-pressed="true"] .embed-thumb { border-color: var(--mark); box-shadow: 0 0 0 1px var(--mark); }
+.embed-thumb > img, .embed-chart > svg { display: block; max-width: 100%; max-height: 122px; }
+.embed-thumb > .embed-page { width: 100%; max-height: none; align-self: start; }
+.embed-chart svg { width: 190px; height: auto; }
+.embed-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.embed-table { border-collapse: collapse; font: 11.5px/1.3 var(--serif); color: #23211e; align-self: start; justify-self: start; }
+.embed-table :is(td, th) { border: 1px solid #e7e3da; padding: 2px 6px; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+.embed-table th { font-weight: 600; text-align: left; background: #f6f4ef; }
+.embed-row { display: flex; gap: 8px; margin-bottom: 8px; }
+.embed-row .field { margin: 0; }
+.embed-range { width: 130px; font: 14px var(--mono) !important; }
+.embed-range[aria-invalid] { border-color: var(--danger) !important; }
+.embed-cells { width: 100%; }
+.embed-cells .embed-thumb { height: auto; min-height: 60px; max-height: 190px; place-items: start; }
+.embed-list { list-style: none; margin: 0; padding: 0; }
+.embed-list li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--rule); font: 15px/1.35 var(--serif); }
+.embed-says { margin-left: auto; color: var(--ink-faint); font-size: 14px; }
+.embed-says.changed { color: var(--mark); }
+
+/* What's over one: its file, on pointing at it; Update, once it's changed. */
+.cp-markdown .cp-embed-at + .cp-embed { margin-top: 34px; }
+.cp-embed-at { position: relative; height: 0; z-index: 3; user-select: none; }
+.embed-bar { position: absolute; top: -28px; left: 0; z-index: 4; display: flex; align-items: center; max-width: 330px; background: var(--paper-raised); border: 1px solid var(--rule); box-shadow: var(--lift); font: 13.5px/1 var(--serif); color: var(--ink-soft); opacity: 0; pointer-events: none; transition: opacity 0.12s; }
+.embed-bar button { display: flex; align-items: center; gap: 6px; height: 27px; padding: 0 9px; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
+.embed-bar button:hover { color: var(--ink); background: var(--select); }
+.embed-bar .embed-from span:last-child { max-width: 190px; overflow: hidden; text-overflow: ellipsis; line-height: 1.4; }
+.embed-bar .embed-from :is(.icon, svg) { width: 13px; height: 13px; }
+.embed-bar .embed-update { color: var(--mark); border-left: 1px solid var(--rule); font-weight: 600; }
+.embed-bar .embed-more { padding: 0 8px; border-left: 1px solid var(--rule); }
+.embed-bar.changed, .embed-bar:hover, .embed-bar:focus-within, .cp-embed-at:has(+ .cp-embed:hover) .embed-bar, .cp-embed-at:has(+ .ProseMirror-selectednode) .embed-bar, .slide-el:is(:hover, .selected) > .embed-bar { opacity: 1; pointer-events: auto; }
+.slide-el > .embed-bar { top: -34px; }
+@media print { .cp-embed-at, .embed-bar { display: none !important; } }
+
+/* One of a few ways to do something, each with what it means. */
+.choices { border: 0; margin: 4px 0 0; padding: 0; display: grid; }
+.choice { display: grid; grid-template-columns: auto 1fr; gap: 12px; padding: 12px 2px; border-top: 1px solid var(--rule); cursor: pointer; }
+.choice input { margin: 4px 0 0; }
+.choice > span > span { display: block; }
+.choice .hint { color: var(--ink-soft); font-size: 13px; }

@@ -148,3 +148,13 @@ test('a change made to the file elsewhere comes in, around what’s being typed'
   assert.deepEqual(live.getXmlFragment('content').toArray().slice(0, 3).map((p) => p.get(0).toString()), ['One more', 'Two', 'Three!'])
   now.destroy()
 })
+
+test('a table’s columns keep their widths, to Word and back', async () => {
+  const cell = (text, wide) => ({ type: 'tableCell', attrs: { colspan: 1, rowspan: 1, colwidth: [wide] }, content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
+  const json = { type: 'doc', content: [{ type: 'table', content: [{ type: 'tableRow', content: [cell('Wide', 300), cell('Narrow', 100)] }] }] }
+  const bytes = await exportDocx(json, {}, { title: 'T' })
+  const ydoc = new Y.Doc()
+  await openDocx(ydoc, bytes)
+  const [a, b] = ydoc.getXmlFragment('content').toArray().find((n) => n.nodeName === 'table').get(0).toArray().map((c) => c.getAttribute('colwidth')[0])
+  assert.ok(Math.abs(a / b - 3) < 0.05, `${a} and ${b}`)
+})

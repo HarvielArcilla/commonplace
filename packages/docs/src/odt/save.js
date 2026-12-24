@@ -414,7 +414,7 @@ class Save {
   }
 
   async newTable (u) {
-    const { grid, width } = layout(u)
+    const { grid, width, shares } = layout(u)
     const names = new Set([...this.w.odf.content.matchAll(/table:name="([^"]*)"/g)].map((m) => m[1]))
     let n = this.tables || 1
     while (names.has(`Table${n}`)) n++
@@ -423,7 +423,7 @@ class Save {
     const line = '0.5pt solid #a6a6a6'
     const cell = this.st.like('table-cell', null, { 'style:table-cell-properties': { 'fo:padding': '0.05in', 'fo:border': line } })
     const top = this.st.like('table-cell', null, { 'style:table-cell-properties': { 'fo:padding': '0.05in', 'fo:border': line, 'fo:background-color': '#f1f2f5' } })
-    let out = `<table:table table:name="Table${n}" table:style-name="${this.st.like('table', null, { 'style:table-properties': { 'style:width': fromPx(room), 'table:align': 'margins' } })}"><table:table-column table:style-name="${this.st.like('table-column', null, { 'style:table-column-properties': { 'style:column-width': fromPx(room / width) } })}"${width > 1 ? ` table:number-columns-repeated="${width}"` : ''}/>`
+    let out = `<table:table table:name="Table${n}" table:style-name="${this.st.like('table', null, { 'style:table-properties': { 'style:width': fromPx(room), 'table:align': 'margins' } })}">${shares.map((x) => `<table:table-column table:style-name="${this.st.like('table-column', null, { 'style:table-column-properties': { 'style:column-width': fromPx(room * x) } })}"/>`).join('')}`
     let header = false
     for (const [i, r] of u.rows.entries()) {
       if (r.header !== header && (header || i === 0)) { out += r.header ? '<table:table-header-rows>' : '</table:table-header-rows>'; header = r.header }

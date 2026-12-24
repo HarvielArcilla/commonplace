@@ -398,6 +398,12 @@ export class Word {
     for (const row of rows) for (let c = row.width; c < width; c++) row.cells.push({ filler: true, col: c, colspan: 1, rowspan: 1, units: [blank()] })
     // (Every row of its own, somewhere: or it isn't a table the editor can hold.)
     if (!rows.length || rows.some((r) => !r.cells.length)) return this.keptBlock(tbl, `Table: ${findAll(tbl, 'w:t').map(textOf).join(' ').slice(0, 200)}`)
+    // Columns of different widths stay so, within the page.
+    const sizes = kids(kid(tbl, 'w:tblGrid'), 'w:gridCol').map((g) => (Number(attr(g, 'w:w')) || 0) / 15)
+    if (sizes.length === width && Math.min(...sizes) > 8 && Math.max(...sizes) > Math.min(...sizes) * 1.1) {
+      const k = Math.min(1, 620 / sizes.reduce((x, y) => x + y, 0))
+      for (const row of rows) for (const c of row.cells) c.wide = sizes.slice(c.col, c.col + c.colspan).map((x) => Math.round(x * k))
+    }
     return { k: 'table', rows, src: { node: tbl, width } }
   }
 

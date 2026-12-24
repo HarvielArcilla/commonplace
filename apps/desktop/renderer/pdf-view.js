@@ -335,15 +335,23 @@ function paint (v, p) {
 }
 
 // The first page, small, as a picture (for the Drive's covers).
-export async function firstPage (src, width) {
+export const firstPage = async (src, width) => (await pageCanvas(src, 1, width)).toDataURL('image/jpeg', 0.85)
+
+// A page (from 1) as a canvas this wide.
+export async function pageCanvas (src, n, width) {
   const task = pdfjs.getDocument({ url: src, isEvalSupported: false, disableAutoFetch: true, rangeChunkSize: 256 * 1024, enableXfa: false })
   try {
-    const page = await (await task.promise).getPage(1)
+    const page = await (await task.promise).getPage(n)
     const viewport = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width })
     const canvas = document.createElement('canvas')
     canvas.width = Math.round(viewport.width)
     canvas.height = Math.round(viewport.height)
     await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport }).promise
-    return canvas.toDataURL('image/jpeg', 0.85)
+    return canvas
   } finally { task.destroy() }
+}
+
+export async function pageCount (src) {
+  const task = pdfjs.getDocument({ url: src, isEvalSupported: false, disableAutoFetch: true, rangeChunkSize: 256 * 1024, enableXfa: false })
+  try { return (await task.promise).numPages } finally { task.destroy() }
 }

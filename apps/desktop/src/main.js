@@ -39,6 +39,8 @@ import { readSprints } from '@commonplace/tasks/issues'
 import { setRoom } from '@commonplace/projects/model'
 import { taskApp } from '@commonplace/tasks'
 import { exportCsv as tasksCsv, exportMarkdown as tasksMarkdown } from '@commonplace/tasks/convert'
+import { applyMarkdown } from '@commonplace/docs/markdown-in'
+import { bring, lookAt } from './bring.js'
 import { isJiraCsv, importJiraCsv, isTrelloJson, importTrelloJson } from '@commonplace/tasks/import'
 import { calendarApp } from '@commonplace/calendar'
 import { mailApp } from '@commonplace/mail'
@@ -457,6 +459,10 @@ function leftOut (left) {
   return some.length > 1 ? `${some.slice(0, -1).join(', ')} and ${some.at(-1)}` : some[0] || ''
 }
 
+// These are filled in by the window once they're open (the editor reads
+// their HTML), so they come in one at a time.
+const OPENED_TO_FILL = /\.(rtf|doc|dot)$/i
+
 async function importBytes (bytes, name, folderId) {
   const ext = SAME_AS[path.extname(name).toLowerCase()] || path.extname(name).toLowerCase()
   const title = path.basename(name, path.extname(name))
@@ -580,7 +586,8 @@ async function importBytes (bytes, name, folderId) {
     return made('markdown', (ydoc) => {
       const { props, body } = parseFrontMatter(bytes.toString('utf8'))
       ydoc.transact(() => { for (const [k, v] of Object.entries(props)) setProp(ydoc, k, v) }, 'local')
-      return { content: { type: 'markdown', value: body }, warnings: 0 }
+      applyMarkdown(ydoc, body)
+      return { content: null, warnings: 0 }
     })
   }
   // (A map or a 3D model can be text too, but it's for looking at: kept as it is.)
@@ -625,27 +632,23 @@ function registerIpc () {
   handle('link:open', (_e, url) => openExternal(url))
   handle('clipboard:write', (_e, text) => clipboard.writeText(String(text)))
 
-  // Import a file as something to work on together: Word, OpenDocument,
-  // Markdown, spreadsheets, PowerPoint and calendars become those; any other
-  // text (code, config, notes) becomes a commonCode file; anything else is
-  // uploaded as it is. The window fills in docs right after opening them
-  // (the editor owns their content schema).
-  handle('file:import', async (_e, folderId) => {
-    const { canceled, filePaths } = await dialog.showOpenDialog(win, {
-      properties: ['openFile'],
-      filters: [
-        { name: 'Any file', extensions: ['*'] },
-        { name: 'Documents, spreadsheets, presentations, boards, calendars and diagrams', extensions: ['docx', 'dotx', 'docm', 'odt', 'ott', 'rtf', 'md', 'markdown', 'xlsx', 'xltx', 'xlsm', 'ods', 'ots', 'csv', 'tsv', 'pptx', 'potx', 'pptm', 'odp', 'otp', 'json', 'ics', 'vcf', 'ipynb', 'drawio', 'dio', 'vsdx', 'vsdm', 'excalidraw', 'mmd', 'mermaid'] }
-      ]
-    })
-    if (canceled || !filePaths[0]) return null
-    const file = filePaths[0]
-    if ((await fs.stat(file)).size > MAX_PPTX_BYTES) throw new Error('That file is over 200 MB, too large to import.')
-    const res = await importBytes(await fs.readFile(file), path.basename(file), folderId)
-    if (res) return res
-    // Not something to edit: kept as it is, as an uploaded file.
-    return { docId: await drive.upload(file, { folderId }), content: null, warnings: 0, note: 'as an uploaded file' }
+  // Files and folders copied into the Drive (bring.js): each as something to
+  // work on together where one of the apps here edits it, or all just as
+  // they are.
+  handle('add:pick', async (_e, what) => {
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, what === 'folder' ? { title: 'Add a folder', properties: ['openDirectory', 'multiSelections'] } : { title: 'Add files', properties: ['openFile', 'multiSelections'] })
+    return canceled ? null : filePaths
   })
+  handle('add:look', (_e, paths) => lookAt(paths))
+  handle('add:go', (_e, paths, folderId, together) => bring(drive, paths, {
+    folderId,
+    together: Boolean(together),
+    progress: (n, of) => send('add:progress', n, of),
+    convert: async (file, name, at, alone) => {
+      if ((await fs.stat(file)).size > MAX_PPTX_BYTES || (!alone && OPENED_TO_FILL.test(name))) return null
+      return importBytes(await fs.readFile(file), name, at)
+    }
+  }))
   // An uploaded file as a file to work on together (the upload stays).
   handle('files:convert', async (_e, docId) => {
     const st = drive.describe(docId)?.upload
@@ -990,19 +993,6 @@ function registerIpc () {
   })
   // Uploaded files. Size limits, approval and free-space checks are in
   // drive/files.js; here are the dialogs and opening them.
-  const uploadAll = async (paths, folderId) => {
-    const done = []
-    const failed = []
-    for (const p of paths.slice(0, 50)) {
-      try { done.push(await drive.upload(p, { folderId })) } catch (err) { failed.push(`${path.basename(p)}: ${err.message}`) }
-    }
-    return { done, failed }
-  }
-  handle('files:upload', async (_e, folderId) => {
-    const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: 'Upload files', properties: ['openFile', 'multiSelections'] })
-    return canceled ? null : uploadAll(filePaths, folderId)
-  })
-  handle('files:uploadPaths', (_e, paths, folderId) => uploadAll((paths || []).filter((p) => typeof p === 'string' && path.isAbsolute(p)), folderId))
   handle('files:uploadVersion', async (_e, docId) => {
     const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: 'Upload a new version', properties: ['openFile'] })
     if (canceled || !filePaths[0]) return false

@@ -62,7 +62,8 @@ export function initDrive (h) {
   $('#sort').addEventListener('change', (e) => { state.prefs.sort = e.target.value; savePrefs(); renderDrive() })
   $('#search').addEventListener('input', (e) => { state.query = e.target.value; renderDrive() })
   $('#search').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.target.value = ''; state.query = ''; renderDrive() } })
-  // Files dragged in from the computer are uploaded into the folder on screen.
+  cp.onAddProgress((n, of) => { if (adding) toast(`Adding ${n + 1} of ${of}…`, null, { timeout: 60000 }) })
+  // Files dragged in from the computer are copied into the folder on screen.
   const drive = $('#drive-view')
   drive.addEventListener('dragover', (e) => {
     if (!e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes(DRAG_TYPE)) return
@@ -75,18 +76,45 @@ export function initDrive (h) {
     drive.classList.remove('drop-files')
     if (!e.dataTransfer.files.length || e.dataTransfer.types.includes(DRAG_TYPE)) return
     e.preventDefault()
-    uploadFiles(e.dataTransfer.files)
+    addFiles(e.dataTransfer.files)
   })
 }
 
-// From the picker, or files dropped onto the Drive.
-async function uploadFiles (dropped) {
+// Files from this computer, into the folder on screen: dropped here, or
+// picked ('files' or 'folder'). Asked once how they should come in, when any
+// of them is something an app here edits.
+let adding = false
+async function addFiles (from, { together = null } = {}) {
+  const folderId = state.folderId
   try {
-    const res = dropped ? await cp.uploadDropped(dropped, state.folderId) : await cp.uploadFiles(state.folderId)
-    if (!res) return
-    if (res.done.length) toast(res.done.length === 1 ? 'Uploaded 1 file' : `Uploaded ${res.done.length} files`)
-    if (res.failed.length) toast(`Couldn’t upload ${res.failed.join('; ')}`)
-  } catch (err) { toast(cleanError(err)) }
+    const paths = typeof from === 'string' ? await cp.pickToAdd(from) : cp.droppedPaths([...from])
+    if (!paths?.length) return
+    const { files, own, name } = await cp.lookAtFiles(paths)
+    if (!files) { toast('There are no files in there.'); return }
+    const as = !own ? false : together ?? await howToAdd(files, own, name)
+    if (as === null) return
+    adding = files > 5
+    const res = await cp.addFiles(paths, folderId, as)
+    adding = false
+    if (res.failed.length) { toast(`${res.done ? `Added ${plural(res.done, 'file')}. ` : ''}Couldn’t add ${res.failed.slice(0, 3).join('; ')}${res.failed.length > 3 ? ` and ${res.failed.length - 3} more` : ''}`, null, { timeout: 9000 }); if (!res.done) return }
+    const one = files === 1 ? res.first : null
+    if (one && !one.whole) {
+      await handlers.openDocument(one.docId, { initialContent: one.content })
+      toast(`Added${one.note ? ` ${one.note}` : ''}${one.warningText ? `. ${one.warningText}` : one.warnings ? '. Some formatting couldn’t be carried over.' : ''}`)
+    } else if (!res.failed.length) toast(`Added ${plural(res.done, 'file')}`)
+  } catch (err) { toast(cleanError(err)) } finally { adding = false }
+}
+
+async function howToAdd (files, own, name) {
+  const choice = (value, label, hint) => el('label', { class: 'choice' }, el('input', { type: 'radio', name: 'as', value, checked: value === 'own' || null }), el('span', {}, el('span', {}, label), el('span', { class: 'hint' }, hint)))
+  const res = await dialog({
+    title: name ? `Add ${name}` : `Add ${plural(files, 'file')}`,
+    fields: [el('fieldset', { class: 'choices', 'aria-label': 'How they come in' },
+      choice('own', 'To work on together', `${name ? 'It opens' : own === files ? 'They open' : `${own} of them open`} in commonplace’s own apps, to edit with other people.${own < files ? ' The rest stay as they are.' : ''}`),
+      choice('whole', name ? 'As it is' : 'As they are', `The ${name ? 'file itself' : 'files themselves'}, to look at, share and download. You can still make a copy to edit together later.`))],
+    confirm: 'Add'
+  })
+  return res?.action === 'confirm' ? res.data.as === 'own' : null
 }
 
 // ---- data relays ------------------------------------------------------------
@@ -121,7 +149,7 @@ function folderStats (id) {
   const ids = descendantIds(id)
   const files = docs().filter((f) => ids.has(f.folderId) && !f.project?.folderId)
   return {
-    items: files.length + state.folders.filter((f) => f.parentId === id).length,
+    items: files.filter((f) => f.kind !== 'task').length + (files.some((f) => f.kind === 'task') ? 1 : 0) + state.folders.filter((f) => f.parentId === id).length,
     lastActivityAt: files.reduce((m, f) => Math.max(m, f.lastActivityAt || 0), 0),
     live: files.filter((f) => f.sync.live).length
   }
@@ -339,8 +367,8 @@ function emptyState () {
     el('div', { class: 'app-tiles' }, ...state.apps.map((a) => el('button', { type: 'button', class: 'app-tile', onclick: () => newDocument(a.type) },
       svg(kindIcon(a.kind)), el('span', { class: 'app-tile-name' }, a.name), el('span', { class: 'app-tile-hint' }, a.description)))),
     el('div', { class: 'bar-actions' },
-      el('button', { class: 'btn', onclick: importFile }, 'Import a file'),
-      el('button', { class: 'btn', onclick: () => uploadFiles() }, 'Upload files'),
+      el('button', { class: 'btn', onclick: () => addFiles('files') }, 'Add files'),
+      el('button', { class: 'btn', onclick: () => addFiles('folder') }, 'Add a folder'),
       el('button', { class: 'btn', onclick: () => templateGallery() }, 'Start from a template'),
       el('button', { class: 'btn btn-quiet', onclick: () => handlers.openJoinDialog() }, 'Join with invite')),
     el('p', { class: 'empty-move' }, 'Moving from another computer? ',
@@ -618,8 +646,9 @@ function openNewMenu (anchor) {
     { sep: true },
     { label: 'Folder', hint: 'Just for organizing your Drive', icon: icons.folder, onSelect: newFolder },
     { label: 'Shared folder', hint: 'Everyone in it gets what’s inside', icon: icons.sharedFolder, onSelect: newSharedFolder },
-    { label: 'Import a file…', hint: 'Word, RTF, OpenDocument, Excel, PowerPoint, Visio, Markdown, .csv, .ics, .vcf, Jira and Trello exports, or any text', icon: icons.import, onSelect: importFile },
-    { label: 'Upload files…', hint: 'Any kind, up to 100 MB each', icon: icons.upload, onSelect: () => uploadFiles() }
+    { sep: true },
+    { label: 'Add files…', hint: 'Word, Excel, PowerPoint, PDFs, pictures, Jira and Trello exports, anything', icon: icons.import, onSelect: () => addFiles('files') },
+    { label: 'Add a folder…', hint: 'Copies of everything in it. To work on the files where they are, use On this computer', icon: icons.upload, onSelect: () => addFiles('folder') }
   ], { align: 'end', label: 'Create' })
 }
 
@@ -639,7 +668,7 @@ function contactsWelcome () {
     el('p', {}, 'An address book you share like any file: with your team, your family, or no one. Mail shows who people are, invites go to them, and projects can give them work.'),
     el('div', { class: 'welcome-actions' },
       el('button', { type: 'button', class: 'btn btn-primary', onclick: () => newDocument('contacts') }, 'Start an address book'),
-      el('button', { type: 'button', class: 'btn', onclick: importFile }, 'Import a .vcf file')),
+      el('button', { type: 'button', class: 'btn', onclick: () => addFiles('files', { together: true }) }, 'Add a .vcf file')),
     el('p', { class: 'file-note' }, 'Export your contacts as a .vcf from Apple Contacts, Google Contacts, Outlook or your phone, then import it here.'))
 }
 
@@ -729,17 +758,6 @@ async function saveTemplate (f) {
 async function newFolder () {
   const name = await promptText({ title: 'New folder', label: 'Name', confirm: 'Create folder', body: 'Folders organize your own Drive. They aren’t shared with anyone.' })
   if (name) await cp.createFolder(name, state.folderId)
-}
-
-async function importFile () {
-  try {
-    const res = await cp.importFile(state.folderId)
-    if (!res) return
-    await handlers.openDocument(res.docId, { initialContent: res.content })
-    toast(`Imported${res.note ? ` ${res.note}` : ''}${res.warningText ? `. ${res.warningText}` : res.warnings ? '. Some formatting couldn’t be carried over.' : ''}`)
-  } catch (err) {
-    toast(`Couldn’t import that file: ${cleanError(err)}`)
-  }
 }
 
 function folderMenu (anchor, f) {

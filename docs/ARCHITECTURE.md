@@ -124,6 +124,16 @@ Both have links (Ctrl/Cmd+click opens them in the browser), LaTeX math rendered 
 - **`tab-layout.js` decides** which tabs there are, their order, and what's shown where; it has no DOM in it and is tested alone. Frames are placed with CSS and never moved in the page, since moving one loads it again.
 - **Twelve files stay loaded.** Past that, the ones not seen longest sleep: closed, but still in the strip. One that's playing, or holds a notebook's variables, isn't put to sleep. An empty frame waits ready, so opening a file doesn't wait for the scripts to load.
 - **Printing goes through a hidden window.** A frame can't be printed alone, so the page is laid out in the frame, and its finished HTML is printed by a window with scripts turned off.
+- **Nothing is shared between frames but the shell.** Memory in one isn't there in another, so anything copied from one file to paste in the next goes through the clipboard (`clip.js`).
+
+**One file in another (`core/embed.js`, `renderer/embed.js`, `embed-sources.js`).** What's put in is a copy, with where it's from beside it: `{ file, name, part, what, sig, at, by }`.
+
+- **A copy, so everyone sees the same thing**, with or without the file it's from, offline, exported or printed. It can't change under a reader, and it can't show them more of a file than was put there.
+- **`sig` is a hash of the values taken**, not of the file. When the source changes, a computer that has both takes it again and compares: a new note in a sheet doesn't say its chart changed, a new number does. Nothing is written by looking.
+- **Updating is one person's edit**, like any other: it's in the history, it can be undone, and everyone gets it. A chart keeps its place, size and colors on its slide.
+- **`embed-sources.js` has one entry for each kind of file**: what's in it to take, how that is now, and a copy of it as a chart, a table or a picture. A new kind of file is a new entry; documents and slides don't know the kinds.
+- A file whose owner doesn't let people copy it can't be taken from.
+- Copied in a sheet, a chart or cells go on the clipboard as ordinary HTML and a picture, so they paste anywhere; `data-from` on them is how they paste here as something that can be updated.
 
 **Following and drawing (`renderer/follow.js`).** Both live in presence (Yjs awareness), so nothing reaches the file or its history. Someone following says so (`following`), and only then does the one they follow say where they are (`place`, at most ten times a second). A view can offer a `sight`: its own way to say a place, go to one, and turn a point on screen into a point in the file and back (a cell, a place on the board, a slide). Without one, the largest scrolling part and fractions of it do. Strokes (`ink`) are kept as points in the file, so they land in the same place in windows of different sizes. In a call, whoever leads sends which file they're in over the call's own signals.
 

@@ -31,7 +31,7 @@ const nameOf = (t) => fileOf(t)?.title || t.local?.rel.split('/').pop() || t.tit
 // ---- frames ------------------------------------------------------------------------
 
 function makeFrame () {
-  const frame = el('iframe', { class: 'tab-frame off', src: 'tab.html', allow: ALLOWED, title: 'File' })
+  const frame = el('iframe', { class: 'tab-frame off loading', src: 'tab.html', allow: ALLOWED, title: 'File' })
   const loaded = new Promise((resolve) => { frame.told = resolve })
   $('#stage').append(frame)
   waiting.set(frame.contentWindow, frame.told)
@@ -52,6 +52,7 @@ function wake (t, options = {}) {
       const tab = await loaded
       t.tab = tab
       if (!await tab.open(t.docId, options)) { drop(t); return null }
+      frame.classList.remove('loading')
       setTimeout(readySpare, 800)
       rest()
       return tab
@@ -177,19 +178,37 @@ function place () {
   document.body.classList.toggle('nav-narrow', Boolean(right)) // (the Drive's sidebar, as icons)
 }
 
+// A class for as long as its animation takes.
+let settled = false // (nothing moves while last time's tabs are put back)
+async function briefly (node, name) {
+  node.classList.add(name)
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  if (name !== 'leave') node.classList.remove(name)
+}
+// Names too long for their tab fade out at the end.
+function fitNames () { for (const n of drawn.values()) { const name = n.querySelector('.tab-name'); n.classList.toggle('cut', name.scrollWidth > name.clientWidth + 1) } }
+
 const drawn = new Map() // key -> its place in the strip, kept while it's there: one may be being dragged
 function draw () {
   // (With only the Drive there's nothing to switch between.)
-  document.body.classList.toggle('one-tab', !tabs.size)
+  const alone = !tabs.size
+  if (alone !== document.body.classList.contains('one-tab')) {
+    document.body.classList.toggle('one-tab', alone)
+    if (settled) briefly(document.body, alone ? 'strip-out' : 'strip-in')
+  }
   const strip = $('#tabs')
   const here = layout.shown(at)
   const focused = layout.focused(at)
   const keys = [DRIVE, ...at.order]
-  for (const [key, node] of drawn) if (!keys.includes(key)) { node.remove(); drawn.delete(key) }
+  for (const [key, node] of drawn) if (!keys.includes(key)) { drawn.delete(key); if (settled) briefly(node, 'leave').then(() => node.remove()); else node.remove() }
+  const staying = () => [...strip.children].filter((n) => !n.classList.contains('leave'))
   keys.forEach((key, i) => {
-    if (!drawn.has(key)) drawn.set(key, makeTab(key))
+    const isNew = !drawn.has(key)
+    if (isNew) drawn.set(key, makeTab(key))
     const node = drawn.get(key)
-    if (strip.children[i] !== node) strip.insertBefore(node, strip.children[i] || null)
+    const there = staying()[i]
+    if (there !== node) strip.insertBefore(node, there || null)
+    if (isNew && settled && tabs.size > 1) briefly(node, 'enter')
     const t = tabs.get(key)
     if (t) nameTab(node, t)
     node.classList.toggle('shown', here.includes(key))
@@ -197,6 +216,7 @@ function draw () {
     node.setAttribute('aria-selected', String(key === focused))
   })
   drawn.get(focused)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  requestAnimationFrame(fitNames)
   const both = $('#split')
   both.setAttribute('aria-pressed', String(Boolean(at.right)))
   both.title = at.right ? 'Show one at a time' : 'Show two side by side'
@@ -332,6 +352,7 @@ export function restoreTabs () {
     at = layout.from(was, [...tabs.keys()])
   }
   arranged()
+  setTimeout(() => { settled = true }, 400)
   setTimeout(readySpare, 1200)
 }
 
@@ -354,6 +375,7 @@ export function initTabs (h) {
     followChanged: (win) => { if (byWindow(win)?.key === layout.focused(at)) hooks.followChanged() }
   }
   wireStrip()
+  new ResizeObserver(fitNames).observe($('#tabs'))
   draw()
   place()
   cp.onTabKey((what, n) => ({ close: () => closeTab(), next: () => step(1), before: () => step(-1), reopen, split: toggleSplit, nth: () => showNth(n) })[what]?.())

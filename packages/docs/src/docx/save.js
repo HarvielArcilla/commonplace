@@ -621,12 +621,13 @@ class Save {
   }
 
   async newTable (u) {
-    const { grid, width } = layout(u)
+    const { grid, width, shares } = layout(u)
     const { width: page } = pageInches(this.w.setup)
     const room = Math.round((page - this.w.setup.margins.left - this.w.setup.margins.right) * 1440)
-    const col = Math.floor(room / Math.max(1, width))
+    const sizes = shares.map((x) => Math.floor(room * x))
+    const wide = (c, n) => sizes.slice(c, c + n).reduce((x, y) => x + y, 0)
     const line = (side) => `<w:${side} w:val="single" w:sz="4" w:space="0" w:color="A6A6A6"/>`
-    let out = `<w:tbl><w:tblPr><w:tblW w:w="${col * width}" w:type="dxa"/><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(line).join('')}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${`<w:gridCol w:w="${col}"/>`.repeat(width)}</w:tblGrid>`
+    let out = `<w:tbl><w:tblPr><w:tblW w:w="${wide(0, width)}" w:type="dxa"/><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(line).join('')}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${sizes.map((x) => `<w:gridCol w:w="${x}"/>`).join('')}</w:tblGrid>`
     for (const [i, r] of u.rows.entries()) {
       out += `<w:tr>${r.header ? '<w:trPr><w:tblHeader/></w:trPr>' : ''}`
       for (let c = 0; c < width; c++) {
@@ -634,7 +635,7 @@ class Save {
         if (at && at.col !== c) continue
         const { colspan = 1, rowspan = 1 } = at?.cell || {}
         const goes = at && at.row !== i
-        out += `<w:tc><w:tcPr><w:tcW w:w="${col * colspan}" w:type="dxa"/>${colspan > 1 ? `<w:gridSpan w:val="${colspan}"/>` : ''}${rowspan > 1 ? (goes ? '<w:vMerge/>' : '<w:vMerge w:val="restart"/>') : ''}${r.header ? '<w:shd w:val="clear" w:color="auto" w:fill="F1F2F5"/>' : ''}</w:tcPr>${!at || goes ? '<w:p/>' : await this.compose(at.cell.units, [], 0, 0) + (at.cell.units.at(-1)?.k === 'table' ? '<w:p/>' : '')}</w:tc>`
+        out += `<w:tc><w:tcPr><w:tcW w:w="${wide(c, colspan)}" w:type="dxa"/>${colspan > 1 ? `<w:gridSpan w:val="${colspan}"/>` : ''}${rowspan > 1 ? (goes ? '<w:vMerge/>' : '<w:vMerge w:val="restart"/>') : ''}${r.header ? '<w:shd w:val="clear" w:color="auto" w:fill="F1F2F5"/>' : ''}</w:tcPr>${!at || goes ? '<w:p/>' : await this.compose(at.cell.units, [], 0, 0) + (at.cell.units.at(-1)?.k === 'table' ? '<w:p/>' : '')}</w:tc>`
       }
       out += '</w:tr>'
     }

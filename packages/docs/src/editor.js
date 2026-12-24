@@ -7,7 +7,7 @@ import StarterKit from '@tiptap/starter-kit'
 import Collaboration from '@tiptap/extension-collaboration'
 import CollaborationCaret from '@tiptap/extension-collaboration-caret'
 import { Mathematics } from '@tiptap/extension-mathematics'
-import { TableKit } from '@tiptap/extension-table'
+import { TableKit, TableView } from '@tiptap/extension-table'
 import Image from '@tiptap/extension-image'
 import TextAlign from '@tiptap/extension-text-align'
 import { TextStyleKit } from '@tiptap/extension-text-style'
@@ -20,6 +20,7 @@ import { Extension } from '@tiptap/core'
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import { Pagination, PageBreak } from './pagination.js'
 import { blockKey } from './index.js'
+import { EmbedFrom, EmbedMarks } from './embeds.js'
 import { Indent } from './indent.js'
 import { CommentMark, CommentAnchors, Suggestions, ReviewDocument } from './review.js'
 import { Search, Footnote, TableOfContents } from './extras.js'
@@ -55,6 +56,20 @@ function applyImageSize (view, node) {
 
 // Images can be resized by dragging their corners. The width never exceeds
 // the text column (getMaxWidth), and the aspect ratio is kept.
+// A table across the page, on any page: its columns have shares of it, not
+// widths of their own.
+class Table extends TableView {
+  constructor (...args) { super(...args); this.share() }
+  update (node) { const same = super.update(node); if (same) this.share(); return same }
+  share () {
+    const cols = [...this.colgroup.children]
+    const px = cols.map((c) => parseFloat(c.style.width) || 0)
+    const all = px.every(Boolean) ? px.reduce((a, b) => a + b, 0) : 0
+    cols.forEach((c, i) => { c.style.cssText = all ? `width: ${(px[i] / all * 100).toFixed(2)}%` : '' })
+    this.table.style.width = this.table.style.minWidth = ''
+  }
+}
+
 function resizableImage (getMaxWidth) {
   return Image.extend({
     addNodeView () {
@@ -139,7 +154,7 @@ const PlainAfterHeading = Extension.create({
 })
 
 // kind: 'markdown' | 'paged'
-export function createDocsEditor ({ kind, element, ydoc, awareness, user, editable = true, onUpdate = () => {}, onEditMath, onEditFootnote, onOpenLink, onOpenChip, renderPageList, getPageSetup, getLook, getZoom, getMaxImageWidth, onLayout, onNewSuggestion }) {
+export function createDocsEditor ({ kind, element, ydoc, awareness, user, editable = true, onUpdate = () => {}, onEditMath, onEditFootnote, onOpenLink, onOpenChip, renderPageList, renderEmbed, getPageSetup, getLook, getZoom, getMaxImageWidth, onPicture, onLayout, onNewSuggestion }) {
   const paged = kind === 'paged'
   const extensions = [
     // The CRDT keeps its own undo history (per user), so disable the default one.
@@ -175,8 +190,10 @@ export function createDocsEditor ({ kind, element, ydoc, awareness, user, editab
       inlineOptions: { onClick: (node, pos) => onEditMath?.({ display: false, latex: node.attrs.latex, pos }) },
       blockOptions: { onClick: (node, pos) => onEditMath?.({ display: true, latex: node.attrs.latex, pos }) }
     }),
-    TableKit.configure({ table: { resizable: false } }),
+    TableKit.configure({ table: { resizable: false, View: Table } }),
     resizableImage(getMaxImageWidth),
+    EmbedFrom,
+    EmbedMarks.configure({ render: renderEmbed || null }),
     Indent,
     PlainAfterHeading,
     ConflictHighlight,
@@ -210,6 +227,9 @@ export function createDocsEditor ({ kind, element, ydoc, awareness, user, editab
     extensions,
     editorProps: {
       attributes: { class: `cp-page cp-${kind}`, spellcheck: 'true' },
+      // Pictures pasted or dropped in: onPicture(data, pos) takes them if it wants them.
+      handlePaste: (view, event) => Boolean(onPicture?.(event.clipboardData, null)),
+      handleDrop: (view, event, _slice, moved) => !moved && Boolean(onPicture?.(event.dataTransfer, view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? null)),
       handleClick (view, pos, event) {
         // Links open with Ctrl/Cmd+click, so a plain click can still edit them.
         const a = event.target.closest?.('a[href]')

@@ -1,0 +1,240 @@
+// Putting part of one file in another (@commonplace/core/embed): choosing
+// it, seeing that it's changed since, and bringing it up to date. A document
+// or a presentation gives `o.embeds`:
+//
+//   { slides: whether it has charts of its own,
+//     list(): [{ from }],
+//     replace(from, it, next): every one that says `from`,
+//     detach(from), show(from), refresh() }
+//
+// Nothing here happens by itself but looking whether it's changed.
+
+import { markOf, placeOf } from '@commonplace/core/embed'
+import { cellsPart, headed, parseRange, rangeName, take as takeCells } from '@commonplace/sheets/embed'
+import { sheetList } from '@commonplace/sheets/model'
+import { el, svg, ago, cleanError, dialog, openMenu, plural, toast } from './ui.js'
+import { kindIcon } from './icons.js'
+import { state, openFile } from './state.js'
+import { canTakeFrom, openSource, tableThumb } from './embed-sources.js'
+
+const fileOf = (from) => state.files.find((f) => f.docId === from.file && !f.trashedAt)
+
+// ---- choosing ------------------------------------------------------------------------------
+
+// Those beside the open file first, then the latest changed.
+function choices (docId) {
+  const mine = state.files.find((f) => f.docId === docId)
+  const near = (f) => (mine?.folderId && f.folderId === mine.folderId ? 2 : 0) + ((mine?.projects || []).some((p) => (f.projects || []).some((x) => x.id === p.id)) ? 1 : 0)
+  return state.files.filter((f) => f.docId !== docId && canTakeFrom(f)).map((f) => [near(f), f]).sort(([a, x], [b, y]) => b - a || (y.lastChangeAt || 0) - (x.lastChangeAt || 0)).map(([, f]) => f)
+}
+
+// Resolves to { it, from, heading }, or null. only: the kinds of file to
+// show first (a table's button starts at spreadsheets).
+export async function pickEmbed (docId, { only = null } = {}) {
+  const all = choices(docId).filter((f) => !only || only.includes(f.kind))
+  if (!all.length) { toast(only ? 'There’s no spreadsheet in your Drive yet.' : 'There’s nothing in your Drive to take from yet: a spreadsheet, slides, a drawing or a picture.'); return null }
+  let source = null
+  let file = null
+  let chosen = null // { part, what }
+  let asked = 0
+  const search = el('input', { type: 'search', placeholder: 'Search your files', 'aria-label': 'Search your files', autocomplete: 'off', oninput: () => drawFiles() })
+  const files = el('ul', { class: 'embed-files', role: 'listbox', 'aria-label': 'Files' })
+  const parts = el('div', { class: 'embed-parts' })
+  const pick = (p) => { chosen = p; for (const n of parts.querySelectorAll('.embed-part')) n.setAttribute('aria-pressed', String(n.took === p)) }
+
+  function drawFiles () {
+    const words = search.value.toLowerCase().split(/\s+/).filter(Boolean)
+    const some = all.filter((f) => words.every((w) => (f.title || '').toLowerCase().includes(w))).slice(0, 80)
+    files.replaceChildren(...(some.length ? some.map((f) => {
+      const icon = svg(kindIcon(f.kind, f.thumb?.kind))
+      icon.classList.add(`kind-${f.kind}`)
+      return el('li', {}, el('button', { type: 'button', role: 'option', 'aria-selected': String(f === file), onclick: () => open(f) }, icon, el('span', {}, f.title || 'Untitled')))
+    }) : [el('li', { class: 'fineprint-plain' }, 'No file like that.')]))
+  }
+
+  async function open (f) {
+    const n = ++asked
+    file = f
+    pick(null)
+    drawFiles()
+    parts.replaceChildren(el('p', { class: 'fineprint-plain' }, 'Opening…'))
+    try {
+      const next = await openSource(f)
+      if (n !== asked) { next.close(); return }
+      source?.close()
+      source = next
+      const groups = await source.groups()
+      if (n !== asked) return
+      const nodes = groups.flatMap((g) => [g.name ? el('p', { class: 'panel-heading' }, g.name) : null, el('div', { class: 'embed-grid' }, ...g.parts.map(partButton))])
+      if (source.sheets?.length) nodes.push(...cells())
+      parts.replaceChildren(...(nodes.length ? nodes.filter(Boolean) : [el('p', { class: 'fineprint-plain' }, f.kind === 'notebook' ? 'It has no plots yet. Run it first.' : 'There’s nothing in it yet.')]))
+      const only = groups.flatMap((g) => g.parts)
+      if (only.length === 1 && !source.sheets?.length) pick(only[0])
+    } catch (err) { if (n === asked) parts.replaceChildren(el('p', { class: 'fineprint-plain' }, cleanError(err))) }
+  }
+
+  function partButton (p) {
+    const b = el('button', { type: 'button', class: 'embed-part', 'aria-pressed': 'false', title: p.what, onclick: () => pick(p), ondblclick: () => b.closest('form').requestSubmit() }, el('span', { class: 'embed-thumb' }, p.thumb), el('span', { class: 'embed-name' }, p.what))
+    b.took = p
+    return b
+  }
+
+  // A range of a sheet, typed, and what's in it.
+  function cells () {
+    const { ydoc, sheets } = source
+    const sheet = el('select', { class: 'tool-select', 'aria-label': 'Sheet' }, ...sheets.map((s) => el('option', { value: s.id }, s.name)))
+    const range = el('input', { class: 'embed-range', 'aria-label': 'Cells', spellcheck: 'false', autocomplete: 'off' })
+    const shown = el('button', { type: 'button', class: 'embed-part embed-cells', 'aria-pressed': 'false', onclick: () => pick(shown.took) })
+    const say = (again) => {
+      const at = parseRange(range.value, sheetList(ydoc).find((s) => s.id === sheet.value))
+      range.toggleAttribute('aria-invalid', !at)
+      if (!at) { shown.took = null; shown.replaceChildren(el('span', { class: 'fineprint-plain' }, 'A range is like A1:D8.')); if (again) pick(null); return }
+      shown.took = cellsPart(ydoc, sheet.value, at)
+      const { rows } = takeCells(ydoc, shown.took.part)
+      shown.replaceChildren(el('span', { class: 'embed-thumb' }, tableThumb(rows, 8)), el('span', { class: 'embed-name' }, `${plural(rows.length, 'row')}, ${plural(rows[0]?.length || 0, 'column')}`))
+      if (again) pick(shown.took)
+    }
+    const whole = () => { range.value = rangeName(sheets.find((s) => s.id === sheet.value).range) }
+    sheet.addEventListener('change', () => { whole(); say(true) })
+    range.addEventListener('input', () => say(true))
+    whole()
+    say(false)
+    return [el('p', { class: 'panel-heading' }, 'Cells'), el('div', { class: 'embed-row' }, sheets.length > 1 ? sheet : null, el('div', { class: 'field' }, range)), shown]
+  }
+
+  drawFiles()
+  open(all[0])
+  const res = await dialog({
+    title: 'From another file',
+    body: 'It goes in as it is now, for everyone who can see this. When it changes there, someone who has both can update it here.',
+    wide: true,
+    fields: [el('div', { class: 'embed-pick' }, el('div', { class: 'embed-side' }, el('div', { class: 'field' }, search), files), parts)],
+    confirm: 'Insert',
+    validate: () => (chosen ? null : 'Choose what to insert first.')
+  })
+  asked++
+  try { return res && chosen ? await copyOf(source, file, chosen.part, chosen.what) : null } catch (err) { toast(cleanError(err)); return null } finally { source?.close() }
+}
+
+async function copyOf (source, f, part, what) {
+  const now = source.state(part)
+  if (now == null) return null
+  const it = await source.take(part)
+  if (it.more) toast('That’s more than fits, so only the first of it is here.')
+  return { it, heading: it.form === 'table' && headed(it.rows), from: { file: f.docId, name: f.title || 'Untitled', part, what: source.nameOf(part) || what || '', sig: markOf(now), at: Date.now(), by: state.me.name } }
+}
+
+// The same for something named rather than chosen (pasted here from its
+// file), or null when that's not to be had.
+export async function takeAgain (from) {
+  const f = fileOf(from)
+  if (!f || !canTakeFrom(f)) return null
+  const source = await openSource(f)
+  try { return await copyOf(source, f, from.part, from.what) } finally { source.close() }
+}
+
+// ---- whether it's changed ----------------------------------------------------------------------
+
+const seen = new Map() // place -> { changeAt, sig } as last looked at, sig null when it's gone from its file
+
+// 'away' (I haven't its file), 'gone' (from its file), 'changed', 'same', or
+// null until it's been looked at.
+export function statusOf (from) {
+  const f = fileOf(from)
+  if (!f || !canTakeFrom(f)) return 'away'
+  const at = seen.get(placeOf(from))
+  return !at ? null : at.sig == null ? 'gone' : at.sig === from.sig ? 'same' : 'changed'
+}
+
+async function look (list) {
+  const by = new Map()
+  for (const { from } of list) {
+    const f = fileOf(from)
+    if (f && canTakeFrom(f) && seen.get(placeOf(from))?.changeAt !== (f.lastChangeAt || 0)) by.set(f, [...(by.get(f) || []), from])
+  }
+  for (const [f, froms] of by) {
+    let source = null
+    try {
+      source = await openSource(f)
+      for (const from of froms) { const now = source.state(from.part); seen.set(placeOf(from), { changeAt: f.lastChangeAt || 0, sig: now == null ? null : markOf(now) }) }
+    } catch (err) { console.warn('embed:', err) } finally { source?.close() }
+  }
+  return by.size > 0
+}
+
+// Keeps looking for as long as the file's open: once it's settled, and
+// after any file changes.
+export function watchEmbeds (o) {
+  let timer = 0
+  let over = false
+  let last = ''
+  const run = async () => {
+    if (over || !o.embeds) return
+    const list = o.embeds.list()
+    if (list.length) await look(list)
+    if (over) return
+    const now = JSON.stringify(list.map(({ from }) => [placeOf(from), statusOf(from)]))
+    if (now !== last) { last = now; o.embeds.refresh() }
+  }
+  const soon = (ms) => { clearTimeout(timer); timer = setTimeout(run, ms) }
+  const heard = () => soon(700)
+  window.addEventListener('commonplace:files', heard)
+  soon(400)
+  o.lookAtEmbeds = () => soon(0)
+  o.cleanup.push(() => { over = true; clearTimeout(timer); window.removeEventListener('commonplace:files', heard) })
+}
+
+// ---- bringing it up to date -----------------------------------------------------------------------
+
+export async function updateEmbed (o, from, { quiet = false } = {}) {
+  try {
+    const next = await takeAgain(from)
+    if (!next) { if (!quiet) toast(`${from.what || 'That'} isn’t in ${from.name} any more.`); return false }
+    o.embeds.replace(from, next.it, next.from, next.heading)
+    seen.set(placeOf(from), { changeAt: fileOf(from)?.lastChangeAt || 0, sig: next.from.sig })
+    o.embeds.refresh()
+    return true
+  } catch (err) { toast(cleanError(err)); return false }
+}
+
+const when = (from) => `As it was ${ago(from.at)}${from.by ? `, put here by ${from.by === state.me.name ? 'you' : from.by}` : ''}`
+
+// What's shown over one: its file, and Update once it's changed.
+export function embedBar (o, from) {
+  const status = statusOf(from)
+  const can = o.embeds.editable()
+  const bar = el('div', { class: `embed-bar${status === 'changed' && can ? ' changed' : ''}` },
+    el('button', { type: 'button', class: 'embed-from', title: `${from.what ? `${from.what}, from ` : 'From '}${from.name}. ${when(from)}`, onclick: () => (status === 'away' ? toast(`It’s from “${from.name}”, which you don’t have. ${when(from)}.`) : openFile(from.file)) }, svg(kindIcon(fileOf(from)?.kind, fileOf(from)?.thumb?.kind)), el('span', {}, fileOf(from)?.title || from.name)),
+    status === 'changed' && can ? el('button', { type: 'button', class: 'embed-update', title: `${from.what || 'It'} has changed in ${from.name}`, onclick: (e) => { e.currentTarget.disabled = true; updateEmbed(o, from) } }, 'Update') : null,
+    el('button', { type: 'button', class: 'embed-more', 'aria-label': 'More about where this is from', onclick: (e) => openMenu(e.currentTarget, [
+      { heading: `${from.what || from.name}. ${when(from)}.` },
+      status === 'away' ? { label: 'You don’t have the file it’s from', disabled: true } : status === 'gone' ? { label: `It isn’t in ${from.name} any more`, disabled: true } : { label: `Open ${fileOf(from)?.title || from.name}`, onSelect: () => openFile(from.file) },
+      can && ['changed', 'same', null].includes(status) ? { label: 'Update', hint: status === 'changed' ? 'It’s changed there since' : 'It’s the same there now', disabled: status === 'same', onSelect: () => updateEmbed(o, from) } : null,
+      can ? { label: 'Keep it as it is', hint: 'It’s this file’s own from now on', onSelect: () => o.embeds.detach(from) } : null
+    ], { label: 'Where this is from', align: 'end' }) }, '⋯'))
+  for (const on of ['mousedown', 'pointerdown', 'dblclick']) bar.addEventListener(on, (e) => e.stopPropagation())
+  return bar
+}
+
+// For the file's menu: everything in it that's from elsewhere.
+export const embedsMenu = (o) => (o.embeds?.list().length ? { label: 'From other files…', hint: `${plural(new Set(o.embeds.list().map((e) => placeOf(e.from))).size, 'thing')}, to update or open`, onSelect: () => embedsDialog(o) } : null)
+
+async function embedsDialog (o) {
+  const list = el('ul', { class: 'embed-list' })
+  const places = () => [...new Map(o.embeds.list().map((e) => [`${placeOf(e.from)} ${e.from.sig}`, e.from])).values()]
+  const draw = () => {
+    list.replaceChildren(...places().map((from) => {
+      const status = statusOf(from)
+      const says = { away: 'You don’t have this file', gone: 'Not in its file any more', changed: 'Changed since', same: 'Up to date' }[status] || 'Looking…'
+      return el('li', {}, svg(kindIcon(fileOf(from)?.kind, fileOf(from)?.thumb?.kind)), el('button', { type: 'button', class: 'link-button', onclick: () => { list.closest('dialog').close(); o.embeds.show(from) } }, from.what || from.name), el('span', { class: 'link-place' }, from.name), el('span', { class: `embed-says ${status || ''}` }, says),
+        status === 'changed' && o.embeds.editable() ? el('button', { type: 'button', class: 'btn btn-small', onclick: async () => { await updateEmbed(o, from); draw() } }, 'Update') : null)
+    }))
+  }
+  draw()
+  look(o.embeds.list()).then(draw)
+  const res = await dialog({ title: 'From other files', body: 'Each is a copy, as it was when it was put here or last updated.', wide: true, fields: [list], confirm: o.embeds.editable() ? 'Update all' : 'Done', cancel: o.embeds.editable() ? 'Done' : null })
+  if (res?.action !== 'confirm' || !o.embeds.editable()) return
+  let n = 0
+  for (const from of places()) if (statusOf(from) === 'changed' && await updateEmbed(o, from, { quiet: true })) n++
+  toast(n ? `Updated ${plural(n, 'thing')}` : 'Everything’s up to date already')
+}

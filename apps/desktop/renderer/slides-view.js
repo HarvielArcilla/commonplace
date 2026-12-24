@@ -6,13 +6,17 @@
 import * as Y from 'yjs'
 import {
   slideIds, readSlide, addSlide, addText, addShape, addImage, updateElement, deleteElement, restack, copyElements, pasteElements,
-  deleteSlide, moveSlide, duplicateSlide, theme, slideMap, applyTheme, setTransition, gridOf, LAYOUTS, THEMES, TRANSITIONS, WIDTH, HEIGHT, SLIDES, SLIDE_DATA, DECK
+  deleteSlide, moveSlide, duplicateSlide, theme, slideMap, applyTheme, setTransition, gridOf, wordsOf, LAYOUTS, THEMES, TRANSITIONS, WIDTH, HEIGHT, SLIDES, SLIDE_DATA, DECK
 } from '@commonplace/slides/model'
 import { ENTRANCES, readEnter, setEnter, moveEnter, turnsOf } from '@commonplace/slides/builds'
 import { boundsOf, lineUp, spaceOut, snapTo } from '@commonplace/slides/arrange'
 import { createTextEditor } from '@commonplace/slides/editor'
 import { $, el, toast, openMenu, cleanError } from './ui.js'
 import { icons } from './icons.js'
+import { addEmbed, detachEmbed, embedsIn, replaceEmbed, MOST_COLS, MOST_ROWS } from '@commonplace/slides/embeds'
+import { embedBar, embedsMenu, pickEmbed, takeAgain, watchEmbeds } from './embed.js'
+import { imageOf } from './embed-sources.js'
+import { BOXES, embedsInHtml, picturesIn, readPicture, toBytes, toText } from './clip.js'
 import { state, cp } from './state.js'
 import { toolButton, toolbarGroups, setToolbar, press, swatchMenu, showValue, TEXT_COLORS, FILL_COLORS } from './toolbar.js'
 import { countBy, badges } from './comment-marks.js'
@@ -67,7 +71,12 @@ export function mountSlides (o) {
   document.addEventListener('keydown', onKey)
   wireNotes(v)
   wireStage(v)
+  const unwire = wireClipboard(v)
+  o.embeds = embedsOf(v)
+  watchEmbeds(o)
   v.destroy = () => {
+    v.gone = true
+    unwire()
     cancelAnimationFrame(frame)
     roots.forEach((r) => r.unobserveDeep(schedule))
     fit.disconnect()
@@ -84,6 +93,7 @@ export function mountSlides (o) {
 
   return {
     focus: () => {},
+    more: () => [embedsMenu(o)],
     setEditable (writable) {
       if (writable === v.writable) return
       v.writable = writable
@@ -243,6 +253,8 @@ function drawStage (v) {
       if (a) n.prepend(a)
     }
     n.classList.toggle('selected', v.selected === e.id || v.also.has(e.id))
+    const from = e.from && JSON.stringify([e.from, v.writable])
+    if (box.bar !== from) { box.bar = from; n.querySelector(':scope > .embed-bar')?.remove(); if (from) n.append(embedBar(v.o, e.from)) }
     if (turns.has(e.id)) n.dataset.turn = turns.get(e.id); else delete n.dataset.turn
     n.querySelectorAll('.handle').forEach((h) => h.remove())
     if (v.selected === e.id && !v.also.size && v.writable) for (const h of HANDLES) n.append(el('span', { class: `handle handle-${h}`, 'data-handle': h }))
@@ -447,20 +459,64 @@ function drag (v, e, id, handle, still = null) {
 
 // ---- copies ---------------------------------------------------------------------------------
 
-let held = null // { boxes, slide, times }: what was last copied, for any presentation
+// Copied boxes go on the clipboard whole, so they can be pasted in another
+// presentation, in its own tab.
+let pasted = { text: null, slide: null, times: 0 } // what was copied here last, and how often it's been pasted beside itself
 
-function copyChosen (v, cut) {
-  if (!v.selected) return
-  held?.boxes.destroy()
-  held = { boxes: copyElements(v.ydoc, v.slideId, chosen(v)), slide: v.slideId, times: 0 }
-  if (cut && v.writable) removeChosen(v)
+function copyChosen (v, data) {
+  const boxes = copyElements(v.ydoc, v.slideId, chosen(v))
+  const held = toText(Y.encodeStateAsUpdate(boxes))
+  boxes.destroy()
+  data.setData(BOXES, held)
+  data.setData('text/plain', chosenEls(v).map(wordsOf).filter(Boolean).join('\n'))
+  pasted = { text: held, slide: v.slideId, times: 0 }
 }
 
-function pasteHeld (v) {
-  if (!held || !v.writable) return
+function pasteBoxes (v, text) {
+  const boxes = new Y.Doc()
+  Y.applyUpdate(boxes, toBytes(text))
   // (On the slide it came from, a little to the side each time.)
-  const off = held.slide === v.slideId ? 16 * ++held.times : 0
-  selectAll(v, pasteElements(v.ydoc, v.slideId, held.boxes, { dx: off, dy: off }))
+  const off = pasted.text === text && pasted.slide === v.slideId ? 16 * ++pasted.times : 0
+  selectAll(v, pasteElements(v.ydoc, v.slideId, boxes, { dx: off, dy: off }))
+  boxes.destroy()
+}
+
+function wireClipboard (v) {
+  const mine = (e) => state.open?.view && !document.querySelector('dialog[open]') && !v.presenting && !e.target.closest?.('.slide-text, textarea, input, select, .chart-panel')
+  const copy = (e) => {
+    if (!mine(e) || !v.selected || String(getSelection())) return
+    e.preventDefault()
+    copyChosen(v, e.clipboardData)
+    if (e.type === 'cut' && v.writable) removeChosen(v)
+  }
+  const paste = async (e) => {
+    if (!mine(e) || !v.writable) return
+    const data = e.clipboardData
+    const [boxes, html, files] = [data.getData(BOXES), data.getData('text/html'), picturesIn(data)]
+    const parts = embedsInHtml(html)
+    if (!boxes && !parts.length && !files.length) return
+    e.preventDefault()
+    try {
+      if (boxes) { pasteBoxes(v, boxes); return }
+      for (const { from, src } of parts) {
+        const got = await takeAgain(from)
+        if (got) placeEmbed(v, got); else if (src) await placePicture(v, src, from.what)
+      }
+      if (!parts.length) for (const f of files) await placePicture(v, await readPicture(f), f.name === 'image.png' ? '' : f.name.replace(/\.\w+$/, ''))
+    } catch (err) { toast(cleanError(err)) }
+  }
+  const drop = async (e) => {
+    const files = v.writable ? picturesIn(e.dataTransfer) : []
+    if (!files.length) return
+    e.preventDefault()
+    try { for (const f of files) await placePicture(v, await readPicture(f), f.name.replace(/\.\w+$/, '')) } catch (err) { toast(cleanError(err)) }
+  }
+  document.addEventListener('copy', copy)
+  document.addEventListener('cut', copy)
+  document.addEventListener('paste', paste)
+  v.stage.addEventListener('dragover', (e) => { if (v.writable && e.dataTransfer.types.includes('Files')) e.preventDefault() })
+  v.stage.addEventListener('drop', drop)
+  return () => { document.removeEventListener('copy', copy); document.removeEventListener('cut', copy); document.removeEventListener('paste', paste) }
 }
 
 function duplicateChosen (v) {
@@ -486,8 +542,8 @@ function keydown (v, e) {
     return
   }
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? v.undo.redo() : v.undo.undo(); return }
-  const keys = mod && !e.altKey && { c: () => copyChosen(v), x: () => copyChosen(v, true), v: held && (() => pasteHeld(v)), d: () => duplicateChosen(v), a: () => selectAll(v, readSlide(v.ydoc, v.slideId).elements.map((x) => x.id)) }[e.key.toLowerCase()]
-  if (keys && !(e.key.toLowerCase() === 'c' && String(getSelection()))) { e.preventDefault(); keys(); return }
+  const keys = mod && !e.altKey && { d: () => duplicateChosen(v), a: () => selectAll(v, readSlide(v.ydoc, v.slideId).elements.map((x) => x.id)) }[e.key.toLowerCase()]
+  if (keys) { e.preventDefault(); keys(); return }
   if (!v.selected) {
     const ids = slideIds(v.ydoc)
     const i = ids.indexOf(v.slideId)
@@ -575,18 +631,41 @@ function addAndSelect (v, id) {
   render(v)
 }
 
+async function placePicture (v, src, alt) {
+  const img = await imageOf(src)
+  addAndSelect(v, addImage(v.ydoc, v.slideId, { src, alt, w: img.naturalWidth || 400, h: img.naturalHeight || 300 }))
+}
+
 async function insertImage (v) {
   try {
     const img = await cp.pickImage()
-    if (!img) return
-    const size = await new Promise((resolve) => {
-      const probe = new Image()
-      probe.onload = () => resolve({ w: probe.naturalWidth, h: probe.naturalHeight })
-      probe.onerror = () => resolve({ w: 400, h: 300 })
-      probe.src = img.src
-    })
-    addAndSelect(v, addImage(v.ydoc, v.slideId, { src: img.src, alt: img.alt, ...size }))
+    if (img) await placePicture(v, img.src, img.alt)
   } catch (err) { toast(cleanError(err)) }
+}
+
+// ---- things from other files (embed.js) ----------------------------------------------------------
+
+function placeEmbed (v, { it, from, heading }) {
+  if (it.form === 'table' && (it.rows.length > MOST_ROWS || it.rows[0]?.length > MOST_COLS)) toast(`A slide holds ${MOST_ROWS} rows and ${MOST_COLS} columns, so only the first of them are here.`)
+  addAndSelect(v, addEmbed(v.ydoc, v.slideId, it, from, { heading }))
+  v.o.lookAtEmbeds()
+}
+
+async function insertEmbed (v, only = null) {
+  const got = await pickEmbed(v.o.docId, { only })
+  if (got && !v.gone) placeEmbed(v, got)
+}
+
+function embedsOf (v) {
+  const each = (from, fn) => v.ydoc.transact(() => { for (const e of embedsIn(v.ydoc)) if (JSON.stringify(e.from) === JSON.stringify(from)) fn(e) })
+  return {
+    editable: () => v.writable,
+    list: () => embedsIn(v.ydoc),
+    replace: (from, it, next, heading) => each(from, (e) => replaceEmbed(v.ydoc, e.slide, e.id, it, next, { heading })),
+    detach: (from) => each(from, (e) => detachEmbed(v.ydoc, e.slide, e.id)),
+    show (from) { const e = embedsIn(v.ydoc).find((x) => JSON.stringify(x.from) === JSON.stringify(from)); if (e) { goTo(v, e.slide); select(v, e.id) } },
+    refresh: () => { for (const b of v.boxes.values()) b.bar = null; if (!v.gone) drawStage(v) }
+  }
 }
 
 // Text formatting goes to the box being edited, or to the whole selected
@@ -668,9 +747,12 @@ function renderToolbar (v) {
         { label: 'Rounded rectangle', onSelect: () => addAndSelect(v, addShape(v.ydoc, v.slideId, { shape: 'round' })) },
         { label: 'Ellipse', onSelect: () => addAndSelect(v, addShape(v.ydoc, v.slideId, { shape: 'ellipse' })) }
       ], { label: 'Shape' })),
-      tool('image', 'Image', icons.image, () => insertImage(v)),
-      tool('table', 'Table', icons.table, (b) => { const s = selectedEl(v); if (s?.type === 'table') tableMenu(v, b, s); else insertTable(v, b, (id) => addAndSelect(v, id)) }),
-      tool('chart', 'Chart', icons.chart, (b) => { const s = selectedEl(v); if (s?.type === 'chart') chartPanel(v, s.id); else insertChart(v, b, (id) => { addAndSelect(v, id); chartPanel(v, id) }) })
+      tool('image', 'Picture, or something from another file', icons.image, (b) => openMenu(b, [
+        { label: 'Picture from this computer…', onSelect: () => insertImage(v) },
+        { label: 'From another file…', hint: 'A chart or cells, a slide, a drawing, a photo, tasks', onSelect: () => insertEmbed(v) }
+      ], { label: 'Insert' })),
+      tool('table', 'Table', icons.table, (b) => { const s = selectedEl(v); if (s?.type === 'table') tableMenu(v, b, s); else insertTable(v, b, (id) => addAndSelect(v, id), () => insertEmbed(v, ['sheet'])) }),
+      tool('chart', 'Chart', icons.chart, (b) => { const s = selectedEl(v); if (s?.type === 'chart') chartPanel(v, s.id); else insertChart(v, b, (id) => { addAndSelect(v, id); chartPanel(v, id) }, () => insertEmbed(v, ['sheet'])) })
     ],
     [
       font,

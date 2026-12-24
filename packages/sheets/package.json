@@ -11,6 +11,7 @@
     "./ods": "./src/ods/index.js",
     "./rules": "./src/rules.js",
     "./charts": "./src/charts.js",
+    "./embed": "./src/embed.js",
     "./chart-draw": "./src/chart-draw.js",
     "./chart-xml": "./src/xlsx/chart.js",
     "./summary": "./src/summary.js",

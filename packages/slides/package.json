@@ -8,6 +8,7 @@
     "./grid": "./src/grid.js",
     "./builds": "./src/builds.js",
     "./arrange": "./src/arrange.js",
+    "./embeds": "./src/embeds.js",
     "./editor": "./src/editor.js",
     "./deck-write": "./src/deck-write.js",
     "./pptx": "./src/pptx/index.js",
