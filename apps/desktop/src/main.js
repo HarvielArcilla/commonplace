@@ -55,6 +55,7 @@ import { notebookApp } from '@commonplace/notebook'
 import { paintApp } from '@commonplace/paint'
 import { readNotebook, editable, openIpynb, exportIpynb } from '@commonplace/notebook/ipynb'
 import { Runs, LANGUAGES } from './run/index.js'
+import { Git } from './git.js'
 import { Databases } from './databases.js'
 import { Typesetter } from './tex/index.js'
 import { allContacts, mergeContacts } from '@commonplace/contacts/model'
@@ -126,6 +127,7 @@ let tell = null // tells the window what changed (tell-window.js)
 let mail = null // commonMail's sign-ins and fetching, here (mail.js)
 let localFolders = null // On this computer: folders shown as they are
 const databases = new Databases()
+const git = new Git()
 const tex = new Typesetter()
 let runs = null // notebooks' code, running here when asked to (run/)
 let localDocs = null // ...and their files open to edit (local-docs.js)
@@ -1188,6 +1190,40 @@ function registerIpc () {
   // Where a file is on disk (on this computer, or in a space kept as files), to tell an AI or a terminal.
   handle('files:diskPath', (_e, docId) => (localDocs?.has(String(docId)) ? localDocs.pathOf(String(docId)) : drive.diskPath(String(docId))))
   handle('local:path', (_e, id, rel) => localFolders.resolve(String(id), String(rel || '')).abs)
+  // Git, in a folder on this computer (git.js). What went wrong comes back
+  // as an answer, so the window can tell which kind it was.
+  const inFolder = (id, rel) => localFolders.resolve(String(id), String(rel || '')).abs
+  const GIT_CALLS = {
+    state: (dir) => git.state(dir),
+    diff: (dir, file, options) => git.diff(dir, String(file), options || {}),
+    history: (dir, options) => git.history(dir, options || {}),
+    commitFiles: (dir, id) => git.commitFiles(dir, id),
+    lastCommitted: (dir, rel) => git.lastCommitted(dir, String(rel)),
+    branches: (dir) => git.branches(dir),
+    hooks: (dir) => git.hooks(dir),
+    commit: (dir, files, message, options) => git.commit(dir, files.map(String), message, options || {}),
+    setWho: (dir, name, email) => git.setWho(dir, name, email),
+    putBack: (dir, changes) => git.putBack(dir, changes, (at) => shell.trashItem(at)),
+    switchTo: (dir, name, options) => git.switchTo(dir, name, options || {}),
+    merge: (dir, name) => git.merge(dir, name),
+    stopMerging: (dir) => git.stopMerging(dir),
+    fetch: (dir) => git.fetch(dir),
+    pull: (dir) => git.pull(dir),
+    push: (dir) => git.push(dir),
+    start: (dir) => git.start(dir)
+  }
+  handle('git', async (_e, call, id, rel, ...args) => {
+    if (!Object.hasOwn(GIT_CALLS, call)) throw new Error('No such thing to do.')
+    try { return { ok: await GIT_CALLS[call](inFolder(id, rel), ...args) } } catch (err) { return { error: err.message, code: err.code || null, detail: err.detail || null } }
+  })
+  // A repository from elsewhere, into a folder they choose, and shown here.
+  handle('git:clone', async (_e, url) => {
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: 'Where should it go?', buttonLabel: 'Put it here', properties: ['openDirectory', 'createDirectory'] })
+    if (canceled || !filePaths[0]) return null
+    const root = localFolders.add(await git.clone(url, filePaths[0]))
+    send('local:roots', localFolders.roots())
+    return root
+  })
   handle('local:history', (_e, id, rel) => localFolders.history(String(id), String(rel)))
   handle('local:restore', (_e, id, rel, versionId) => localFolders.restore(String(id), String(rel), String(versionId)))
   handle('local:mail', (_e, id, rel) => {

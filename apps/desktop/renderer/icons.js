@@ -103,6 +103,7 @@ export const icons = {
   computer: s('M2.4 2.500v9', '<path d="M3.5 3h10.5v8H3.5M8 11v2.5M5.5 13.5h5"/>'),
   server: i('<rect x="2.25" y="2.5" width="11.5" height="4.5" rx="1"/><rect x="2.25" y="9" width="11.5" height="4.5" rx="1"/><path d="M4.75 4.75h.01M4.75 11.25h.01"/>'),
   trash: i('<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9"/>'),
+  branch: i('<circle cx="4.500" cy="3.500" r="1.500"/><circle cx="4.500" cy="12.500" r="1.500"/><circle cx="11.500" cy="5.500" r="1.500"/><path d="M4.500 5v6M11.500 7c0 2.500-7 1.500-7 4"/>'),
   panelRight: i('<rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1"/><path d="M9.5 2.75v10.500"/>'),
   records: s('M2.9 2v12', '<path d="M4 2.5h9.500v11H4M4 6h9.500M4 9.750h9.500M8 6v7.500"/>'),
   text: i('<path d="M3 4V3h10v1M8 3v10M6.500 13h3"/>'),

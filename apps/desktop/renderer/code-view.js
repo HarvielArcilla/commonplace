@@ -4,6 +4,8 @@
 // here.
 
 import { openLocal, localRoots } from './local-view.js'
+import { git } from './git-view.js'
+import { shell } from './shell.js'
 import * as Y from 'yjs'
 import { createCodeEditor, createCodeViewer, languageName } from '@commonplace/code/editor'
 import { SOURCE } from '@commonplace/code'
@@ -61,6 +63,25 @@ export function mountCode (o) {
   }
   meta.observe(renamed)
 
+  // In a folder kept with Git: marks beside the lines changed since the last
+  // commit, and the branch along the bottom.
+  const lookAtGit = async () => {
+    const at = dirOf(o.local.rel)
+    const s = await git('state', o.local.rootId, at).catch(() => null)
+    if (state.open !== o) return
+    v.git = s
+    if (s) v.editor.since(await git('lastCommitted', o.local.rootId, at, o.local.rel.split('/').pop()).catch(() => null))
+    drawStatus(v, name())
+    drawTree(v)
+  }
+  if (o.local) {
+    lookAtGit()
+    const soon = () => { if (!document.hidden) lookAtGit() }
+    window.addEventListener('focus', soon)
+    const off = cp.onLocalSaved?.((docId) => { if (docId === o.docId) soon() })
+    o.cleanup.push(() => { window.removeEventListener('focus', soon); off?.() })
+  }
+
   const draw = () => drawTree(v)
   window.addEventListener('commonplace:files', draw)
   draw()
@@ -98,6 +119,8 @@ export function mountCode (o) {
     }
   }
 }
+
+const dirOf = (rel) => rel.split('/').slice(0, -1).join('/')
 
 // What a file looks like shows beside its text, or alone, or not at all.
 const MODES = [['code', 'Code'], ['split', 'Side by side'], ['page', 'Page']]
@@ -142,6 +165,7 @@ function drawStatus (v, fileName) {
   const s = v.status
   v.bar.replaceChildren(...[
     v.writable ? null : el('span', { class: 'code-ro' }, 'Read-only'),
+    v.git ? el('button', { type: 'button', class: 'code-branch', title: 'See what’s changed in this folder', onclick: () => shell?.goLocal(v.o.local.rootId, dirOf(v.o.local.rel), null, { room: 'changes', pick: v.git.within ? `${v.git.within}/${v.o.local.rel.split('/').pop()}` : v.o.local.rel.split('/').pop() }) }, `${v.git.branch || 'No branch'}${v.git.changes.length ? `, ${v.git.changes.length} changed` : ''}`) : null,
     el('span', {}, `Ln ${s.line || 1}, Col ${s.col || 1}${s.selected ? ` (${s.selected} selected)` : ''}`),
     el('span', {}, v.editor ? v.editor.indent() : ''),
     el('span', {}, 'UTF-8'),
@@ -180,6 +204,8 @@ async function drawLocalTree (v) {
   const dir = rel.split('/').slice(0, -1).join('/')
   let entries = []
   try { entries = (await cp.localList(rootId, dir)).entries } catch {}
+  const changed = new Map((v.git?.changes || []).map((c) => [c.path, c.what]))
+  const markOf = (e) => { const what = changed.get([v.git?.within, e.name].filter(Boolean).join('/')); return what ? el('span', { class: `git-kind ${what}` }, { new: 'A', changed: 'M', renamed: 'R', conflict: '!' }[what] || '') : null }
   v.tree.replaceChildren(
     el('div', { class: 'code-tree-head' }, el('span', {}, dir.split('/').pop() || localRoots().find((r) => r.id === rootId)?.name || 'Folder')),
     el('ul', {},
@@ -190,7 +216,7 @@ async function drawLocalTree (v) {
           class: `code-tree-file${e.rel === rel ? ' current' : ''}`,
           title: e.name,
           onclick: () => { if (e.rel !== rel) openLocal(rootId, e.rel, { asCode: true }) }
-        }, el('span', { class: 'code-tree-ext' }, (/\.([^.]+)$/.exec(e.name)?.[1] || 'txt').slice(0, 4)), el('span', { class: 'code-tree-name' }, e.name))))))
+        }, el('span', { class: 'code-tree-ext' }, (/\.([^.]+)$/.exec(e.name)?.[1] || 'txt').slice(0, 4)), el('span', { class: 'code-tree-name' }, e.name), markOf(e))))))
 }
 
 function badge (f) {

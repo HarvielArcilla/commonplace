@@ -11,6 +11,7 @@ import { LanguageDescription, indentUnit, indentOnInput, bracketMatching, Highli
 import { languages } from '@codemirror/language-data'
 import { tags as t } from '@lezer/highlight'
 import { yCollab } from 'y-codemirror.next'
+import { changeGutter, watchChanges } from './changed-lines.js'
 
 // What language a file name is, or null (plain text).
 export function languageFor (fileName) {
@@ -27,6 +28,11 @@ const theme = EditorView.theme({
   '.cm-scroller': { fontFamily: 'var(--mono)', lineHeight: '1.55' },
   '.cm-content': { caretColor: 'var(--ink)', padding: '10px 0' },
   '.cm-gutters': { backgroundColor: 'var(--paper)', color: 'var(--ink-faint)', borderRight: '1px solid var(--rule)' },
+  '.cm-changed-lines .cm-gutterElement': { width: '4px', padding: 0 },
+  '.cm-changed-lines .cm-gutterElement span': { display: 'block', height: '100%', width: '4px' },
+  '.cm-was-new span': { backgroundColor: 'light-dark(#7fb396, #4d7d62)' },
+  '.cm-was-changed span': { backgroundColor: 'light-dark(#d6b26a, #8f7335)' },
+  '.cm-was-gone': { boxShadow: 'inset 0 -2px 0 light-dark(#c4574a, #b05a4e)' },
   '.cm-activeLine': { backgroundColor: 'var(--select)' },
   '.cm-activeLineGutter': { backgroundColor: 'var(--select)', color: 'var(--ink-soft)' },
   '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': { backgroundColor: 'color-mix(in srgb, var(--accent) 22%, transparent) !important' },
@@ -73,6 +79,7 @@ export function createCodeEditor ({ parent, ytext, awareness, undoManager, fileN
   const tabs = new Compartment()
   let current = null
   let gone = false
+  let lines = null
   const report = (state) => {
     const head = state.selection.main.head
     const line = state.doc.lineAt(head)
@@ -83,7 +90,7 @@ export function createCodeEditor ({ parent, ytext, awareness, undoManager, fileN
     state: EditorState.create({
       doc: ytext.toString(),
       extensions: [
-        cell ? [Prec.highest(keymap.of(cell.keys)), cellSetup, placeholder(cell.empty || '')] : basicSetup,
+        cell ? [Prec.highest(keymap.of(cell.keys)), cellSetup, placeholder(cell.empty || '')] : [basicSetup, changeGutter],
         keymap.of([indentWithTab]),
         theme,
         syntaxHighlighting(highlight),
@@ -92,10 +99,11 @@ export function createCodeEditor ({ parent, ytext, awareness, undoManager, fileN
         tabs.of(indentUnit.of('  ')),
         editable.of([EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]),
         yCollab(ytext, awareness, { undoManager }),
-        EditorView.updateListener.of((u) => { if (u.docChanged || u.selectionSet) report(u.state) })
+        EditorView.updateListener.of((u) => { if (u.docChanged || u.selectionSet) report(u.state); if (u.docChanged) lines?.changed() })
       ]
     })
   })
+  if (!cell) lines = watchChanges(view)
   report(view.state)
 
   // Indentation as the file already does it: tabs, or the most common
@@ -137,7 +145,9 @@ export function createCodeEditor ({ parent, ytext, awareness, undoManager, fileN
       view.focus()
     },
     find: (text) => find(view, text),
-    destroy () { gone = true; view.destroy() }
+    // What the file was at its last commit, to mark what's changed since.
+    since: (text) => lines?.base(text),
+    destroy () { gone = true; lines?.stop(); view.destroy() }
   }
 }
 

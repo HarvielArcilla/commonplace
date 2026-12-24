@@ -5,6 +5,7 @@
 // and web pages are shown here; anything else opens in its own app.
 
 import { keepPlace } from './look.js'
+import { gitBar, drawChanges, drawHistory, startEntry, historyEntry } from './git-view.js'
 import { $, el, svg, ago, toast, openMenu, dialog, promptText, confirmAction, cleanError } from './ui.js'
 import { icons, kindIcon } from './icons.js'
 import { state, cp, formatBytes } from './state.js'
@@ -50,9 +51,9 @@ export async function loadRoots () {
 
 export const localRoots = () => (shell ? shell.localRoots() : roots)
 
-export function goLocal (rootId, rel = '', file = null) {
+export function goLocal (rootId, rel = '', file = null, more = {}) {
   closeShown()
-  state.local = rootId ? { rootId, rel, file } : null
+  state.local = rootId ? { rootId, rel, file, ...more } : null
   hooks.render()
 }
 
@@ -125,7 +126,11 @@ export async function drawLocal ({ quiet = false } = {}) {
   const { rootId, rel, file } = state.local
   const root = rootOf(rootId)
   if (!root) { goLocal(null); return }
+  $('#drive-view').classList.toggle('in-local-file', Boolean(file || state.local.room)) // (nothing to sort or find)
+  gitBar($('#folder-rooms'), () => drawLocal())
   if (file) return drawFile(list, rootId, file)
+  if (state.local.room === 'changes') return drawChanges(list, () => drawLocal(), (path) => openLocal(rootId, path, { asCode: true }))
+  if (state.local.room === 'history') return drawHistory(list)
   const my = ++refresh
   let res
   try { res = await cp.localList(rootId, rel) } catch (err) {
@@ -136,7 +141,7 @@ export async function drawLocal ({ quiet = false } = {}) {
       el('button', { type: 'button', class: 'btn', onclick: () => removeRoot(root) }, 'Remove from the sidebar')))
     return
   }
-  if (my !== refresh || state.local?.rootId !== rootId || state.local?.rel !== rel || state.local?.file) return
+  if (my !== refresh || state.local?.rootId !== rootId || state.local?.rel !== rel || state.local?.file || state.local?.room) return
   const sig = JSON.stringify([res.entries, state.query])
   if (quiet && sig === list.dataset.localSig) return
   list.dataset.localSig = sig
@@ -183,6 +188,7 @@ function folderMenu (anchor, rel) {
     { label: 'New document (.md)…', icon: kindIcon('markdown'), onSelect: () => newFile(rootId, rel, 'Untitled.md') },
     { label: 'New text file…', icon: kindIcon('code'), onSelect: () => newFile(rootId, rel, 'untitled.txt') },
     { sep: true },
+    startEntry(state.local, () => drawLocal()),
     { label: 'Show in its folder', onSelect: () => cp.localReveal(rootId, rel) },
     rel ? null : { label: 'Share this folder…', icon: icons.sharedFolder, hint: 'Its files stay here, and sync with the people you invite', onSelect: () => shareRoot(root) },
     rel ? null : root.visiting ? { label: 'Keep in the sidebar', onSelect: () => pick(root.path) } : { label: 'Remove from the sidebar', onSelect: () => removeRoot(root) }
@@ -199,6 +205,7 @@ function itemMenu (anchor, rootId, e) {
     { label: 'Copy path', hint: 'To tell an AI or a terminal where it is', onSelect: () => copyPath(cp.localPath(rootId, e.rel)) },
     e.dir ? null : { label: 'Make a copy in My Drive', hint: 'To share it and work on it together', onSelect: () => toDrive(rootId, e.rel) },
     { sep: true },
+    e.dir ? null : historyEntry(state.local, e.rel, () => drawLocal()),
     { label: 'Rename…', onSelect: () => rename(rootId, e) },
     e.dir ? null : { label: 'Earlier versions…', hint: 'Saved here before each change made in commonplace', onSelect: () => historyDialog(rootId, e.rel) },
     { label: 'Move to the Trash', danger: true, onSelect: () => trash(rootId, e) }

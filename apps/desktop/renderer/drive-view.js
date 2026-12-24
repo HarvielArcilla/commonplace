@@ -1,7 +1,7 @@
 // commonDrive: list and icon views, personal folders, filters and sorting.
 // The sidebar of places is drive-nav.js.
 
-import { initLocal, drawLocal, renderLocalCrumbs, localNewMenu, copyPath } from './local-view.js'
+import { initLocal, drawLocal, renderLocalCrumbs, localNewMenu, copyPath, goLocal } from './local-view.js'
 import { isPageFile } from './page-frame.js'
 import { look, initKeys, keepPlace } from './look.js'
 import { drawLong } from './long-list.js'
@@ -9,6 +9,7 @@ import { thumbnail } from './thumbs.js'
 import { $, el, svg, ago, listNames, plural, toast, openMenu, dialog, promptText, confirmAction, cleanError } from './ui.js'
 import { icons, kindIcon } from './icons.js'
 import { folderFront, homeEntry, asHomeEntry } from './folder-front.js'
+import { cloneDialog } from './git-view.js'
 import { fromAppDialog, moveInFrom } from './move-in-view.js'
 import { newCodeFile } from './code-view.js'
 import { chatButton, closeChat, chatOpenFor } from './chat-view.js'
@@ -248,9 +249,8 @@ function drawDrive () {
   if (state.folderId && !folderById(state.folderId)) state.folderId = null
   renderNav()
   $('#drive-view').classList.toggle('in-local', Boolean(state.local))
-  $('#drive-view').classList.toggle('in-local-file', Boolean(state.local?.file))
+  $('#drive-view').classList.toggle('in-local-file', Boolean(state.local?.file || state.local?.room))
   if (state.local) {
-    $('#folder-rooms').hidden = true
     renderLocalCrumbs()
     renderControls()
     drawLocal()
@@ -715,6 +715,7 @@ export const doings = () => [
   { name: 'Start from a template', icon: icons.template, run: () => templateGallery() },
   { name: 'Add files', icon: icons.import, words: 'upload import open', run: () => addFiles('files') },
   { name: 'Add a folder', icon: icons.upload, words: 'upload import', run: () => addFiles('folder') },
+  { name: 'Get a repository with Git', icon: icons.branch, words: 'clone github gitlab code', run: () => cloneDialog((id) => goLocal(id)) },
   { name: 'Move in from another app', icon: icons.inbox, words: 'import notion obsidian google drive takeout vault migrate', run: () => fromAppDialog(state.folderId, goTo) },
   { name: 'Join with an invite', icon: icons.link, words: 'paste link', run: () => handlers.openJoinDialog() }
 ]

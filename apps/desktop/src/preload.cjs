@@ -167,6 +167,8 @@ contextBridge.exposeInMainWorld('commonplace', {
   localTrash: (id, rel) => ipcRenderer.invoke('local:trash', id, rel),
   localReveal: (id, rel) => ipcRenderer.invoke('local:reveal', id, rel),
   localOpenElsewhere: (id, rel) => ipcRenderer.invoke('local:openElsewhere', id, rel),
+  git: (call, id, rel, ...args) => ipcRenderer.invoke('git', call, id, rel, ...args),
+  gitClone: (url) => ipcRenderer.invoke('git:clone', url),
   localHistory: (id, rel) => ipcRenderer.invoke('local:history', id, rel),
   localRestore: (id, rel, versionId) => ipcRenderer.invoke('local:restore', id, rel, versionId),
   localMail: (id, rel) => ipcRenderer.invoke('local:mail', id, rel),

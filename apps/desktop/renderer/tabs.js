@@ -378,6 +378,7 @@ export function initTabs (h) {
     asked: h.asked,
     openLocal: h.openLocal,
     localRoots: h.localRoots,
+    goLocal: h.goLocal,
     go: () => openGo(),
     ready: (win) => { waiting.get(win)?.(win.tab); waiting.delete(win) },
     focused: (win) => { const t = byWindow(win); if (t) focus(t.key) },

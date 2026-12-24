@@ -9,7 +9,7 @@ import { initGo, openGo } from './go.js'
 import { VIEWS, manyOf } from './more.js'
 import { icons, kindIcon } from './icons.js'
 import { initTabs, openFiles, openTab, show as showTab, showDrive, driveShown, localOf, restoreTabs, filesChanged, eachTab, tellFollowers } from './tabs.js'
-import { openLocal, localRoots } from './local-view.js'
+import { openLocal, goLocal, localRoots } from './local-view.js'
 import { joinCall, callIn, callLabel, onCallsChanged, movedTo } from './calls.js'
 import { watchHeads } from './view-heads.js'
 import { renderServers } from './teams-view.js'
@@ -67,7 +67,8 @@ initTabs({
   calls: { joinCall, callIn, callLabel, onCallsChanged },
   asked: (name, detail, how) => ASKED[name](detail, how),
   openLocal: (rootId, rel, options, how) => openLocal(rootId, rel, options, how),
-  localRoots
+  localRoots,
+  goLocal: (...args) => { showDrive(); goLocal(...args) }
 })
 window.addEventListener('keydown', (e) => { if (isGoKey(e)) { e.preventDefault(); openGo() } })
 initGo({ open, folder: (id) => goToFolder(id), all: (q) => { showDrive(); findHere(q) }, commands })
