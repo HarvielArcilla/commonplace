@@ -8,6 +8,7 @@ import { drawLong } from './long-list.js'
 import { thumbnail } from './thumbs.js'
 import { $, el, svg, ago, listNames, plural, toast, openMenu, dialog, promptText, confirmAction, cleanError } from './ui.js'
 import { icons, kindIcon } from './icons.js'
+import { fromAppDialog, moveInFrom } from './move-in-view.js'
 import { newCodeFile } from './code-view.js'
 import { chatButton, closeChat, chatOpenFor } from './chat-view.js'
 import { callButton } from './calls.js'
@@ -90,7 +91,8 @@ async function addFiles (from, { together = null } = {}) {
   try {
     const paths = typeof from === 'string' ? await cp.pickToAdd(from) : cp.droppedPaths([...from])
     if (!paths?.length) return
-    const { files, own, name } = await cp.lookAtFiles(paths)
+    const { files, own, name, from: app } = await cp.lookAtFiles(paths)
+    if (app) { await moveInFrom(app, paths, folderId, goTo); return }
     if (!files) { toast('There are no files in there.'); return }
     const as = !own ? false : together ?? await howToAdd(files, own, name)
     if (as === null) return
@@ -710,6 +712,7 @@ export const doings = () => [
   { name: 'Start from a template', icon: icons.template, run: () => templateGallery() },
   { name: 'Add files', icon: icons.import, words: 'upload import open', run: () => addFiles('files') },
   { name: 'Add a folder', icon: icons.upload, words: 'upload import', run: () => addFiles('folder') },
+  { name: 'Move in from another app', icon: icons.inbox, words: 'import notion obsidian google drive takeout vault migrate', run: () => fromAppDialog(state.folderId, goTo) },
   { name: 'Join with an invite', icon: icons.link, words: 'paste link', run: () => handlers.openJoinDialog() }
 ]
 
@@ -727,6 +730,7 @@ function openNewMenu (anchor) {
     { sep: true },
     { label: 'Add files…', title: 'Word, Excel, PowerPoint, PDFs, pictures, Jira and Trello exports, anything', icon: icons.import, onSelect: () => addFiles('files') },
     { label: 'Add a folder…', title: 'Copies of everything in it. To work on the files where they are, use On this computer', icon: icons.upload, onSelect: () => addFiles('folder') },
+    { label: 'Move in from another app…', title: 'Notion, Obsidian and Google Drive, with the links between things kept', icon: icons.inbox, onSelect: () => fromAppDialog(state.folderId, goTo) },
     { label: 'Join with an invite…', title: 'Paste the link someone sent you', icon: icons.link, onSelect: () => handlers.openJoinDialog() }
   ], { align: 'end', label: 'Create' })
 }

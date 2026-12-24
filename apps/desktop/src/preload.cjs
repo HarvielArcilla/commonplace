@@ -138,6 +138,8 @@ contextBridge.exposeInMainWorld('commonplace', {
   droppedPaths: (files) => files.map((f) => webUtils.getPathForFile(f)).filter(Boolean),
   lookAtFiles: (paths) => ipcRenderer.invoke('add:look', paths),
   addFiles: (paths, folderId, together) => ipcRenderer.invoke('add:go', paths, folderId, together),
+  moveIn: (paths, from, folderId) => ipcRenderer.invoke('move:go', paths, from, folderId),
+  onMoveProgress: listen('move:progress'),
   onAddProgress: listen('add:progress'),
   localRoots: () => ipcRenderer.invoke('local:roots'),
   localSuggest: () => ipcRenderer.invoke('local:suggest'),

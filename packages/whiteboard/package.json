@@ -9,7 +9,8 @@
     "./diagram": "./src/diagram.js",
     "./excalidraw": "./src/excalidraw.js",
     "./visio": "./src/visio.js",
-    "./drawio": "./src/drawio.js"
+    "./drawio": "./src/drawio.js",
+    "./canvas": "./src/canvas-in.js"
   },
   "dependencies": {
     "@commonplace/core": "0.1.0",

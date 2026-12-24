@@ -18,7 +18,8 @@
     "./markdown-in": "./src/markdown-in.js",
     "./docx": "./src/docx/index.js",
     "./marks": "./src/marks.js",
-    "./odt": "./src/odt/index.js"
+    "./odt": "./src/odt/index.js",
+    "./from-apps": "./src/from-apps.js"
   },
   "dependencies": {
     "@commonplace/core": "0.1.0",

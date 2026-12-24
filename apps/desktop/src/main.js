@@ -43,6 +43,7 @@ import { taskApp } from '@commonplace/tasks'
 import { exportCsv as tasksCsv, exportMarkdown as tasksMarkdown } from '@commonplace/tasks/convert'
 import { applyMarkdown } from '@commonplace/docs/markdown-in'
 import { bring, lookAt } from './bring.js'
+import { moveIn, movesFrom } from './move-in.js'
 import { wordsOf } from './words-of.js'
 import { isJiraCsv, importJiraCsv, isTrelloJson, importTrelloJson } from '@commonplace/tasks/import'
 import { calendarApp } from '@commonplace/calendar'
@@ -469,6 +470,20 @@ function leftOut (left) {
 // their HTML), so they come in one at a time.
 const OPENED_TO_FILL = /\.(rtf|doc|dot)$/i
 
+// A picture as it's kept in a page: itself, or smaller when it's huge.
+const MIMES = { ...IMAGE_TYPES, '.svg': 'image/svg+xml', '.avif': 'image/avif', '.bmp': 'image/bmp' }
+async function pictureForPage (file) {
+  const ext = path.extname(file).toLowerCase()
+  const { size } = await fs.stat(file)
+  if (size > 1.5 * 1024 * 1024 && ['.png', '.jpg', '.jpeg', '.bmp'].includes(ext)) {
+    const img = nativeImage.createFromPath(file)
+    const { width } = img.getSize()
+    if (width) return `data:image/jpeg;base64,${(width > 2000 ? img.resize({ width: 2000, quality: 'best' }) : img).toJPEG(85).toString('base64')}`
+  }
+  if (size > MAX_IMAGE_BYTES) throw new Error('This picture is too big for a page.')
+  return `data:${MIMES[ext]};base64,${(await fs.readFile(file)).toString('base64')}`
+}
+
 async function importBytes (bytes, name, folderId) {
   const ext = SAME_AS[path.extname(name).toLowerCase()] || path.extname(name).toLowerCase()
   const title = path.basename(name, path.extname(name))
@@ -642,10 +657,27 @@ function registerIpc () {
   // work on together where one of the apps here edits it, or all just as
   // they are.
   handle('add:pick', async (_e, what) => {
-    const { canceled, filePaths } = await dialog.showOpenDialog(win, what === 'folder' ? { title: 'Add a folder', properties: ['openDirectory', 'multiSelections'] } : { title: 'Add files', properties: ['openFile', 'multiSelections'] })
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, what === 'folder' ? { title: 'Add a folder', properties: ['openDirectory', 'multiSelections'] } : { title: 'Add files', properties: ['openFile', 'multiSelections'], ...(what === 'zip' ? { filters: [{ name: 'Zip', extensions: ['zip'] }] } : {}) })
     return canceled ? null : filePaths
   })
-  handle('add:look', (_e, paths) => lookAt(paths))
+  handle('add:look', (_e, paths) => { const from = movesFrom(paths); return from ? { from } : lookAt(paths) })
+  // Moving in from another app, links and all (move-in.js).
+  handle('move:go', async (_e, paths, from, folderId) => {
+    const tmp = await fs.mkdtemp(path.join(app.getPath('temp'), 'commonplace-move-'))
+    let told = 0
+    try {
+      return await moveIn({
+        drive,
+        folderId,
+        paths,
+        from: movesFrom(paths) || from,
+        tmp,
+        progress: (says, n, of) => { if (Date.now() - told > 200) { told = Date.now(); send('move:progress', says, n, of) } },
+        convert: async (file, name, at) => ((await fs.stat(file)).size > MAX_PPTX_BYTES || OPENED_TO_FILL.test(name) ? null : importBytes(await fs.readFile(file), name, at)),
+        picture: pictureForPage
+      })
+    } finally { await fs.rm(tmp, { recursive: true, force: true }) }
+  })
   handle('add:go', (_e, paths, folderId, together) => bring(drive, paths, {
     folderId,
     together: Boolean(together),

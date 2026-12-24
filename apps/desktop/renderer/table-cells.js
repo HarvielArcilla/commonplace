@@ -14,17 +14,20 @@ const initials = (name) => String(name || '?').split(/\s+/).filter(Boolean).slic
 const personName = (p) => (p.id === state.me.userId ? state.me.name : knownPerson(p.id)?.name || p.name || 'Someone')
 export const personChip = (p) => el('span', { class: 'cell-person' }, el('span', { class: 'cell-face', 'aria-hidden': 'true' }, initials(personName(p))), personName(p))
 
+// Several things in a cell: the first few, and how many more.
+const several = (all, draw, full) => { const n = full ? 60 : 6; return el('span', { class: 'cell-many' }, ...all.slice(0, n).map(draw), all.length > n ? el('span', { class: 'cell-more' }, `+${(all.length - n).toLocaleString()}`) : null) }
+
 // A value as it's seen. full: in the record's own panel, with room.
 export function showCell (v, f, value, { full = false } = {}) {
   if (value?.error) return el('span', { class: 'cell-error', title: value.error }, full ? value.error : 'Error')
   switch (f.type) {
     case 'check': return el('span', { class: `cell-check${value ? ' on' : ''}`, 'aria-label': value ? 'Checked' : 'Not checked' }, value ? '✓' : '')
     case 'choice': return value ? optionChip(value) : ''
-    case 'choices': return el('span', { class: 'cell-many' }, ...value.map(optionChip))
-    case 'person': case 'by': return el('span', { class: 'cell-many' }, ...value.map(personChip))
-    case 'link': case 'back': return el('span', { class: 'cell-many' }, ...value.map((x) => el('button', { type: 'button', class: 'cell-link', title: x.name, tabindex: '-1', onclick: (e) => { e.stopPropagation(); v.openRecord(x.table, x.id) } }, x.name)))
-    case 'file': return el('span', { class: 'cell-many' }, ...value.map((x) => { const file = state.files.find((y) => y.docId === x.id); const icon = svg(kindIcon(file?.kind || 'file', file?.thumb?.kind)); icon.classList.add(`kind-${file?.kind || 'file'}`); return el('button', { type: 'button', class: 'cell-link', 'data-peek': x.id, tabindex: '-1', onclick: (e) => { e.stopPropagation(); openFile(x.id) } }, icon, file?.title || x.name) }))
-    case 'lookup': return el('span', { class: 'cell-many' }, ...value.map((x) => showCell(v, x.field, x.value)))
+    case 'choices': return several(value, optionChip, full)
+    case 'person': case 'by': return several(value, personChip, full)
+    case 'link': case 'back': return several(value, (x) => el('button', { type: 'button', class: 'cell-link', title: x.name, tabindex: '-1', onclick: (e) => { e.stopPropagation(); v.openRecord(x.table, x.id) } }, x.name), full)
+    case 'file': return several(value, (x) => { const file = state.files.find((y) => y.docId === x.id); const icon = svg(kindIcon(file?.kind || 'file', file?.thumb?.kind)); icon.classList.add(`kind-${file?.kind || 'file'}`); return el('button', { type: 'button', class: 'cell-link', 'data-peek': x.id, tabindex: '-1', onclick: (e) => { e.stopPropagation(); openFile(x.id) } }, icon, file?.title || x.name) }, full)
+    case 'lookup': return several(value, (x) => showCell(v, x.field, x.value), full)
     case 'url': return value ? el('a', { href: '#', class: 'cell-url', title: value, onclick: (e) => { e.preventDefault(); e.stopPropagation(); cp.openLink(/^[a-z]+:/i.test(value) ? value : `https://${value}`) } }, String(value).replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')) : ''
     case 'rating': return value ? el('span', { class: 'cell-rating', 'aria-label': `${value} of ${f.max || 5}` }, '★'.repeat(value), el('span', {}, '★'.repeat(Math.max(0, (f.max || 5) - value)))) : ''
     case 'number': case 'rollup': return el('span', { class: typeof value === 'number' ? 'cell-number' : '' }, text(f, value))

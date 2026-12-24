@@ -211,7 +211,10 @@ function fit (doc) {
 // Tokens back into what they stood for; [[Page]] and ^[note] into links
 // and footnotes.
 function restore (node, atoms, resolvePage) {
-  if (node.type === 'text') return splitText(node, atoms, resolvePage)
+  // (In code, everything is as it's written.)
+  const asWritten = (n) => ({ ...n, text: n.text.replace(/\uE000(\d+)\uE001/g, (_t, i) => atoms[Number(i)]?.md || '') })
+  if (node.type === 'codeBlock') return [{ ...node, ...(node.content ? { content: node.content.map(asWritten) } : {}) }]
+  if (node.type === 'text') return node.marks?.some((m) => m.type === 'code') ? [asWritten(node)] : splitText(node, atoms, resolvePage)
   // A paragraph holding only a block (math, an image kept in the file) is
   // that block.
   if (node.type === 'paragraph' && node.content?.length === 1 && node.content[0].type === 'text') {
@@ -238,7 +241,7 @@ function splitText (node, atoms, resolvePage) {
     } else if (m[2] != null) {
       const label = m[2].trim()
       const page = resolvePage(label)
-      out.push({ type: 'chip', attrs: { kind: 'page', ref: page?.ref || '', label: page?.label || label } })
+      out.push({ type: 'chip', attrs: { kind: page?.kind || 'page', ref: page?.ref || '', label: page?.label || label } })
     } else {
       out.push({ type: 'footnote', attrs: { text: m[3].replace(/\\(.)/g, '$1') } })
     }

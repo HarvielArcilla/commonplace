@@ -142,6 +142,7 @@ export function openMenu (anchor, items, { align = 'start', label } = {}) {
 // ---- dialogs ----------------------------------------------------------------
 // Each returns a promise that resolves when the dialog closes.
 
+// confirm: null for one that only closes (its buttons are in its body).
 // required: Escape doesn't close it (for something that must be read).
 export function dialog ({ title, body, fields = [], confirm = 'Save', cancel = 'Cancel', danger = false, extraActions = [], validate, wide = false, required = false }) {
   return new Promise((resolve) => {
@@ -155,7 +156,7 @@ export function dialog ({ title, body, fields = [], confirm = 'Save', cancel = '
         ...extraActions.map((a) => el('button', { type: 'button', class: `btn btn-quiet${a.danger ? ' btn-danger' : ''}`, onclick: () => { result = { action: a.value }; d.close() } }, a.label)),
         el('span', { class: 'spacer' }),
         cancel ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => d.close() }, cancel) : null,
-        el('button', { type: 'submit', class: `btn ${danger ? 'btn-danger-solid' : 'btn-primary'}` }, confirm)))
+        confirm ? el('button', { type: 'submit', class: `btn ${danger ? 'btn-danger-solid' : 'btn-primary'}` }, confirm) : null))
     const d = el('dialog', { class: `dialog${wide ? ' dialog-wide' : ''}` }, form)
     let result = null
     form.addEventListener('submit', (e) => {
