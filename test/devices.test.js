@@ -133,3 +133,25 @@ test('owner changes made on two computers at once are both kept', async (t) => {
   assert.equal(b.getDoc(sid).members.isRemoved(carol.userId), true)
   assert.equal(b.describe(docId).members.find((m) => m.userId === bob.userId)?.role, 'viewer')
 })
+
+test('linking stops at the words: said not to match, nothing of the Drive leaves', async (t) => {
+  const testnet = await createTestnet(3)
+  const swarm = () => ({ dht: new DHT({ bootstrap: testnet.bootstrap, host: '127.0.0.1' }), refreshMs: 500 })
+  const laptop = new Drive({ dataDir: tmp(), apps: [docsApp], swarm: swarm(), deviceName: 'Laptop' })
+  t.after(async () => { await laptop.stop(); await testnet.destroy() })
+  await laptop.start()
+  await laptop.create('docs', 'Private')
+  const code = newMeetingCode()
+  const elsewhere = tmp()
+  const phases = []
+  const shown = []
+  const [sent, got] = await Promise.allSettled([
+    sendDrive({ code, drive: laptop, swarm, lan: false, confirm: async (_who, words) => { shown.push(words); return false }, onStatus: (s) => phases.push(s.phase) }),
+    receiveDrive({ code, dataDir: elsewhere, isEmpty: () => true, swarm, lan: false })
+  ])
+  assert.equal(sent.status, 'rejected')
+  assert.equal(got.status, 'rejected')
+  assert.equal(shown.length, 1, 'the person was asked')
+  assert.ok(!phases.includes('sending'))
+  assert.deepEqual(fs.readdirSync(elsewhere), [], 'nothing was written there')
+})

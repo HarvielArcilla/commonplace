@@ -232,6 +232,8 @@ commonplace --server --install           # Linux: from now on, and after every r
 commonplace --server --help
 ```
 
+As root (many rented machines start you there), add `--no-sandbox` before `--server`: Electron asks for it, and no web page runs in this mode.
+
 **Your own bootstrap node.** commonplace first finds the network through Hyperswarm's public bootstrap nodes, then remembers the computers it meets and starts from those. A group that would rather not depend on the public nodes can run its own (`npx hyperdht --bootstrap --host <its public IP> --port 49737`) and list it under Settings → Network.
 
 ## Signed releases

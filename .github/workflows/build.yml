@@ -64,6 +64,10 @@ jobs:
       - name: signature (macOS)
         if: runner.os == 'macOS'
         run: for app in apps/desktop/release/mac*/commonplace.app; do codesign --verify --deep --strict "$app"; done
+      # What was packed has to work, not only what's in the repository: start
+      # it, open a file, and start it as an always-on computer.
+      - name: try it
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}node scripts/try-packaged.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: commonplace-${{ runner.os }}

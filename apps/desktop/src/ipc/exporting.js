@@ -1,0 +1,151 @@
+// Files made into other formats: Office and OpenDocument, PDF, and a page to
+// read anywhere (reading-page.js).
+
+import { app, BrowserWindow } from 'electron'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { exportIcs } from '@commonplace/calendar/ics'
+import { allContacts } from '@commonplace/contacts/model'
+import { toVcf } from '@commonplace/contacts/vcard'
+import { exportDocx, exportOdt } from '@commonplace/docs/convert'
+import { pageLine, readPage, DEFAULT_PAGE, readLook, PAGE_SIZES } from '@commonplace/docs/page'
+import { exportIpynb } from '@commonplace/notebook/ipynb'
+import { exportCsv, parseCsv } from '@commonplace/sheets/convert'
+import { sheetList } from '@commonplace/sheets/model'
+import { exportOds } from '@commonplace/sheets/ods'
+import { exportXlsx } from '@commonplace/sheets/xlsx'
+import { exportOdp } from '@commonplace/slides/odp'
+import { MAX_PPTX_BYTES, exportPptx } from '@commonplace/slides/pptx'
+import { tableCsv } from '@commonplace/tables/csv'
+import { exportCsv as tasksCsv, exportMarkdown as tasksMarkdown } from '@commonplace/tasks/convert'
+import { exportDrawio } from '@commonplace/whiteboard/drawio'
+import { exportExcalidraw } from '@commonplace/whiteboard/excalidraw'
+import * as pdfTools from '../pdf-tools.js'
+import { plainText, readingPage, picturePages, sheetTables } from '../reading-page.js'
+
+// A header or footer for Chromium's PDF printer, which fills in the page numbers.
+function pdfPageLine (text, title) {
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+  const parts = pageLine(text).map((p) => typeof p === 'string' ? esc(p) : p.field === 'page' ? '<span class="pageNumber"></span>' : p.field === 'pages' ? '<span class="totalPages"></span>' : esc(p.field === 'title' ? title : new Date().toLocaleDateString()))
+  return `<div style="width:100%;text-align:center;font-size:9px;color:#8a8f9b;font-family:Georgia,serif">${parts.join('')}</div>`
+}
+
+export function registerExporting (handle, main) {
+  // An uploaded file as a file to work on together (the upload stays).
+  handle('files:convert', async (_e, docId) => {
+    const st = main.drive.describe(docId)?.upload
+    if (!st?.ready) throw new Error('This file isn’t on this computer yet.')
+    if (st.size > MAX_PPTX_BYTES) throw new Error('That file is over 200 MB, too large to edit here.')
+    const res = await main.importBytes(main.drive.uploads.read(docId, MAX_PPTX_BYTES), st.name, main.drive.describe(docId).folderId)
+    if (!res) throw new Error('This kind of file can’t be edited here.')
+    return res
+  })
+  handle('file:export', async (_e, docId, format, payload) => {
+    const file = main.drive.describe(docId)
+    const doc = main.drive.getDoc(docId)
+    if (!file || !doc) throw new Error('This file is no longer in your Drive.')
+    if (format === 'md' && file.kind !== 'project') return main.saveAs(file.title, 'md', String(payload.markdown || ''), 'Markdown')
+    if (format === 'docx') {
+      const setup = file.kind === 'paged' ? readPage(doc.ydoc) : { ...DEFAULT_PAGE, footer: '' }
+      return main.saveAs(file.title, 'docx', await exportDocx(payload.json, setup, { title: file.title, look: readLook(doc.ydoc), review: payload.review || null }), 'Word document')
+    }
+    if (format === 'odt') {
+      const setup = file.kind === 'paged' ? readPage(doc.ydoc) : { ...DEFAULT_PAGE, footer: '' }
+      return main.saveAs(file.title, 'odt', await exportOdt(payload.json, setup, { title: file.title, look: readLook(doc.ydoc) }), 'OpenDocument text')
+    }
+    if (format === 'ods') return main.saveAs(file.title, 'ods', await exportOds(doc.ydoc, { title: file.title }), 'OpenDocument spreadsheet')
+    if (format === 'odp') return main.saveAs(file.title, 'odp', await exportOdp(doc.ydoc, { title: file.title }), 'OpenDocument presentation')
+    if (format === 'xlsx') return main.saveAs(file.title, 'xlsx', await exportXlsx(doc.ydoc), 'Excel workbook')
+    if (format === 'csv' && file.kind === 'form') return main.saveAs(`${file.title} answers`, 'csv', '\uFEFF' + main.forms.csv(docId), 'CSV')
+    if (format === 'csv' && file.kind === 'project') return main.saveAs(file.title, 'csv', '\uFEFF' + tasksCsv(main.drive.workOf(docId), payload.names || {}), 'CSV')
+    if (format === 'md' && file.kind === 'project') return main.saveAs(file.title, 'md', tasksMarkdown(main.drive.workOf(docId), file.title, payload.names || {}), 'Markdown')
+    if (format === 'csv' && file.kind === 'table') return main.saveAs(file.title, 'csv', '\uFEFF' + tableCsv(doc.ydoc, payload.tableId, payload.view), 'CSV')
+    if (format === 'csv') return main.saveAs(file.title, 'csv', '\uFEFF' + exportCsv(doc.ydoc, payload.sheetId), 'CSV')
+    if (format === 'ipynb') return main.saveAs(file.title, 'ipynb', exportIpynb(doc.ydoc), 'Jupyter notebook')
+    if (format === 'ics') return main.saveAs(file.title, 'ics', exportIcs(doc.ydoc, file.title), 'Calendar')
+    if (format === 'vcf') return main.saveAs(file.title, 'vcf', toVcf(allContacts(doc.ydoc)), 'Contacts (vCard)')
+    if (format === 'raw') {
+      const name = String(payload.name || file.title || 'untitled.txt')
+      const dot = name.lastIndexOf('.')
+      return main.saveAs(dot > 0 ? name.slice(0, dot) : name, dot > 0 ? name.slice(dot + 1) : 'txt', String(payload.text ?? ''), 'File')
+    }
+    if (format === 'svg') return main.saveAs(file.title, 'svg', String(payload.svg || ''), 'SVG image')
+    if (format === 'drawio') return main.saveAs(file.title, 'drawio', exportDrawio(doc.ydoc, { title: file.title }), 'draw.io diagram')
+    if (format === 'excalidraw') return main.saveAs(file.title, 'excalidraw', exportExcalidraw(doc.ydoc), 'Excalidraw drawing')
+    if (file.kind === 'paint') return main.saveAs(file.title, format, Buffer.from(payload.bytes), format === 'jpg' ? 'JPEG image' : 'PNG image')
+    if (format === 'png') return main.saveAs(file.title, 'png', Buffer.from(String(payload.png || ''), 'base64'), 'PNG image')
+    if (format === 'pptx') return main.saveAs(file.title, 'pptx', await exportPptx(doc.ydoc, { title: file.title }), 'PowerPoint presentation')
+    if (format === 'pdf') return main.saveAs(file.title, 'pdf', await pdfOf(doc, file, payload), 'PDF')
+    throw new Error(`Can't export as ${format}.`)
+  })
+
+  // Prints a page the window laid out (renderer/printable.js), from a hidden
+  // window that runs nothing.
+  async function printPage (html, options) {
+    if (typeof html !== 'string' || !html) throw new Error('There’s nothing to print.')
+    const dir = await fs.mkdtemp(path.join(app.getPath('temp'), 'commonplace-print-'))
+    const page = new BrowserWindow({ show: false, width: 1180, height: 820, webPreferences: { sandbox: true, javascript: false } })
+    try {
+      const at = path.join(dir, 'page.html')
+      await fs.writeFile(at, html.replace('<head>', `<head><base href="${pathToFileURL(path.join(main.here, '..', 'renderer')).href}/">`))
+      await page.loadFile(at)
+      return await page.webContents.printToPDF(options)
+    } finally {
+      page.destroy()
+      await fs.rm(dir, { recursive: true, force: true })
+    }
+  }
+
+  // A file as a PDF. (Documents and slides come laid out by the window.)
+  async function pdfOf (doc, file, payload) {
+    if (file.kind === 'design') return designPdf(payload.frames)
+    if (file.kind === 'slides') return printPage(payload.page, { pageSize: { width: 13.333, height: 7.5 }, margins: { top: 0, right: 0, bottom: 0, left: 0 }, printBackground: true })
+    const setup = readPage(doc.ydoc)
+    return printPage(payload.page, {
+      pageSize: PAGE_SIZES[setup.size].pdf,
+      landscape: setup.orientation === 'landscape',
+      margins: setup.margins,
+      printBackground: true,
+      displayHeaderFooter: Boolean(setup.header || setup.footer),
+      headerTemplate: pdfPageLine(setup.header, file.title),
+      footerTemplate: pdfPageLine(setup.footer, file.title)
+    })
+  }
+
+  // A web page to read the file anywhere (reading-page.js). `payload`: what
+  // the window made of it: { html }, { pages: [{ src, text }] }, or nothing
+  // for a spreadsheet or plain text, which are read here.
+  handle('page:pdf', async (_e, docId, payload) => pdfOf(main.drive.getDoc(docId), main.drive.describe(docId), payload || {}))
+  handle('page:save', async (_e, docId, payload, password) => {
+    const file = main.drive.describe(docId)
+    const doc = main.drive.getDoc(docId)
+    if (!file || !doc) throw new Error('This file is no longer in your Drive.')
+    let html = payload?.html
+    let wide = false
+    if (payload?.pages) { html = picturePages(payload.pages); wide = true } else if (file.kind === 'sheet') {
+      html = sheetTables(sheetList(doc.ydoc).map((s) => ({ name: s.name, rows: parseCsv(exportCsv(doc.ydoc, s.id)) })).filter((s) => s.rows.some((r) => r.some(Boolean))))
+      wide = true
+    } else if (file.kind === 'code') html = plainText(doc.ydoc.getText('source').toString())
+    if (!html) throw new Error('There’s nothing in it to read yet.')
+    return main.saveAs(file.title, 'html', readingPage({ title: file.title || 'Untitled', by: main.drive.me().name, html, wide }, { password: String(password || '') }), 'Web page')
+  })
+
+  // A design's frames as a PDF, a page each at the frame's size: each is
+  // printed (as vector) in a hidden window, then the pages are put together.
+  async function designPdf (frames) {
+    if (!Array.isArray(frames) || !frames.length) throw new Error('There’s no frame to export.')
+    const pages = []
+    const page = new BrowserWindow({ show: false, webPreferences: { sandbox: true, javascript: false } })
+    try {
+      for (const f of frames.slice(0, 200)) {
+        const w = Math.max(1, Number(f.w) || 1)
+        const h = Math.max(1, Number(f.h) || 1)
+        const html = `<!doctype html><meta charset="utf-8"><style>@page{size:${w}px ${h}px;margin:0}html,body{margin:0}svg{display:block}</style>${String(f.svg || '')}`
+        await page.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
+        pages.push(await page.webContents.printToPDF({ pageSize: { width: w / 96, height: h / 96 }, margins: { top: 0, right: 0, bottom: 0, left: 0 }, printBackground: true, preferCSSPageSize: true }))
+      }
+    } finally { page.destroy() }
+    return pages.length === 1 ? pages[0] : pdfTools.mergePdfs(pages)
+  }
+}

@@ -3,16 +3,12 @@
 // talks to this process over a narrow IPC surface defined in preload.cjs.
 
 import { parseMermaid } from '@commonplace/whiteboard/diagram'
-import { importDrawio, exportDrawio } from '@commonplace/whiteboard/drawio'
-import { importExcalidraw, exportExcalidraw } from '@commonplace/whiteboard/excalidraw'
+import { importDrawio } from '@commonplace/whiteboard/drawio'
+import { importExcalidraw } from '@commonplace/whiteboard/excalidraw'
 import { importVsdx } from '@commonplace/whiteboard/visio'
 import { addDiagram } from '@commonplace/whiteboard/model'
 import { parseFrontMatter, setProp } from '@commonplace/docs/wiki'
-import { pasteEdits } from '@commonplace/photos/model'
-import * as pdfTools from './pdf-tools.js'
 import { Lock, IDLE_MINUTES, MIN_PASSPHRASE } from './lock.js'
-import { readingPage, sheetTables, picturePages, plainText } from './reading-page.js'
-import { jpegLike } from './jpeg.js'
 import fsSync from 'node:fs'
 import { app, BrowserWindow, ipcMain, clipboard, shell, dialog, Notification, nativeImage, Menu, screen, nativeTheme, Tray, safeStorage, powerMonitor, desktopCapturer, protocol } from 'electron'
 import { randomBytes } from 'node:crypto'
@@ -22,46 +18,37 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import * as Y from 'yjs'
 import * as awarenessProtocol from 'y-protocols/awareness'
-import { canEdit, newMeetingCode } from '@commonplace/core'
-import { Drive, sendDrive, receiveDrive, Backups, readBackupFile, restoreBackup, normalizeRecoveryKey, fileKind, safeFileName, storageKeyFile, NO_TAKING, POLICY_FIELDS, POLICY_GROUPS, POLICY_LEVELS, ORG_LEVELS, NetworkSettings } from '@commonplace/drive'
-import { exportXlsx, openXlsx } from '@commonplace/sheets/xlsx'
-import { exportCsv, fillSheets, importCsv, parseCsv } from '@commonplace/sheets/convert'
-import { tableCsv } from '@commonplace/tables/csv'
-import { sheetList } from '@commonplace/sheets/model'
-import { exportOds, openOds } from '@commonplace/sheets/ods'
-import { exportPptx, openPptx, MAX_PPTX_BYTES } from '@commonplace/slides/pptx'
-import { exportOdp, openOdp } from '@commonplace/slides/odp'
+import { Drive, Backups, readBackupFile, restoreBackup, fileKind, safeFileName, storageKeyFile, NO_TAKING, POLICY_FIELDS, POLICY_GROUPS, POLICY_LEVELS, ORG_LEVELS, NetworkSettings } from '@commonplace/drive'
+import { openXlsx } from '@commonplace/sheets/xlsx'
+import { fillSheets, importCsv, parseCsv } from '@commonplace/sheets/convert'
+import { openOds } from '@commonplace/sheets/ods'
+import { openPptx, MAX_PPTX_BYTES } from '@commonplace/slides/pptx'
+import { openOdp } from '@commonplace/slides/odp'
 import { readSprints } from '@commonplace/tasks/issues'
 import { setRoom } from '@commonplace/projects/model'
-import { exportCsv as tasksCsv, exportMarkdown as tasksMarkdown } from '@commonplace/tasks/convert'
 import { applyMarkdown } from '@commonplace/docs/markdown-in'
 import { bring, lookAt } from './bring.js'
 import { moveIn, movesFrom } from './move-in.js'
 import { wordsOf } from './words-of.js'
 import { isJiraCsv, importJiraCsv, isTrelloJson, importTrelloJson } from '@commonplace/tasks/import'
-import { readNotebook, editable, openIpynb, exportIpynb } from '@commonplace/notebook/ipynb'
-import { Runs, LANGUAGES } from './run/index.js'
+import { editable, openIpynb } from '@commonplace/notebook/ipynb'
 import { AiAccess } from './ai/access.js'
 import { AiServer } from './ai/server.js'
-import { setupFor, placeBridge, addTo } from './ai/setup.js'
+import { placeBridge } from './ai/setup.js'
 import { Git } from './git.js'
 import { Databases } from './databases.js'
 import { Typesetter } from './tex/index.js'
-import { allContacts, mergeContacts } from '@commonplace/contacts/model'
-import { parseVcf, toVcf } from '@commonplace/contacts/vcard'
-import { Mail, MAX_ARCHIVE_BYTES } from './mail.js'
-import { exportIcs, importIcs } from '@commonplace/calendar/ics'
-import { readSource, looksLikeText, decodeText, MAX_CODE_BYTES } from '@commonplace/code'
-import { FILE_SCHEME_DEF, serveFiles, viewerFor, fileUrl, VIEWABLE } from './file-stream.js'
+import { mergeContacts } from '@commonplace/contacts/model'
+import { parseVcf } from '@commonplace/contacts/vcard'
+import { Mail } from './mail.js'
+import { importIcs } from '@commonplace/calendar/ics'
+import { looksLikeText, decodeText, MAX_CODE_BYTES } from '@commonplace/code'
+import { FILE_SCHEME_DEF, serveFiles, viewerFor, fileUrl } from './file-stream.js'
 import { PAGE_SCHEME_DEF, servePages, isPage, PAGE_SCHEME } from './page-scheme.js'
 import { LocalDocs, CODE_TOO, LOCAL_SCHEME_DEF, serveLocal } from './local-docs.js'
 import { writeDeck } from '@commonplace/slides/deck-write'
 import { readXls, readPpt, readDoc } from '@commonplace/formats/old-office'
-import { readDxf } from '@commonplace/formats/drawing'
-import { listArchive, readEntry } from '@commonplace/formats/archive'
-import { readPlaces } from '@commonplace/formats/geo'
-import { parseSubtitles, subtitlesFor } from '@commonplace/formats/subtitles'
-import { viewerKind, viewTables, tableRows, readPicture, readComic, readApplePreview, MAX_VIEW_BYTES } from './viewers.js'
+import { viewerKind } from './viewers.js'
 import { VideoSaves } from './video-save.js'
 import { KINDS, readOther, letters, letterFiles } from './other-files.js'
 import { LocalFolders } from '@commonplace/drive/local-folders'
@@ -75,8 +62,15 @@ import { installedAs } from './self-update.js'
 import { APPS } from '@commonplace/server/apps'
 import { privateNetwork } from '@commonplace/server/run'
 import { HereAlwaysOn, WordsAsker, startedHidden } from './always-on.js'
-import { readPage, readLook, PAGE_SIZES, DEFAULT_PAGE, pageLine } from '@commonplace/docs/page'
-import { exportDocx, openDocx, exportOdt, openOdt, importRtf } from '@commonplace/docs/convert'
+import { readLook, DEFAULT_PAGE } from '@commonplace/docs/page'
+import { openDocx, openOdt, importRtf } from '@commonplace/docs/convert'
+import { registerComputers } from './ipc/computers.js'
+import { registerExporting } from './ipc/exporting.js'
+import { registerViewing } from './ipc/viewing.js'
+import { registerLocal } from './ipc/local.js'
+import { registerHelpers } from './ipc/helpers.js'
+import { registerRunning } from './ipc/running.js'
+import { registerMedia } from './ipc/media.js'
 import { TellWindow } from './tell-window.js'
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
@@ -138,6 +132,13 @@ let shownDocs = new Set() // those on screen (a tab can be open behind another)
 
 function findInvite (argv) {
   return argv.find((a) => typeof a === 'string' && a.startsWith('commonplace://')) || null
+}
+
+// The window can show things now, such as the file commonplace was opened with.
+function windowIsReady () {
+  windowReady = true
+  if (toOpen) openFromOutside(toOpen)
+  toOpen = null
 }
 
 // A file to open, from Finder, Explorer or a terminal: "Open with
@@ -231,12 +232,6 @@ function editMenu (p) {
   if (items.length) Menu.buildFromTemplate(items).popup({ window: win })
 }
 
-// A header or footer for Chromium's PDF printer, which fills in the page numbers.
-function pdfPageLine (text, title) {
-  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
-  const parts = pageLine(text).map((p) => typeof p === 'string' ? esc(p) : p.field === 'page' ? '<span class="pageNumber"></span>' : p.field === 'pages' ? '<span class="totalPages"></span>' : esc(p.field === 'title' ? title : new Date().toLocaleDateString()))
-  return `<div style="width:100%;text-align:center;font-size:9px;color:#8a8f9b;font-family:Georgia,serif">${parts.join('')}</div>`
-}
 
 function send (channel, ...args) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, ...args)
@@ -624,6 +619,25 @@ function handle (channel, fn) {
   })
 }
 
+// What the parts in ipc/ share with this file. (Getters where it changes:
+// signing out makes another Drive, say.)
+const main = {
+  get forms () { return forms },
+  get drive () { return drive },
+  get hereOn () { return hereOn },
+  get words () { return words },
+  get backups () { return backups },
+  get win () { return win },
+  get mail () { return mail },
+  get localFolders () { return localFolders },
+  get localDocs () { return localDocs },
+  get ai () { return ai },
+  get automations () { return automations },
+  get runs () { return runs },
+  set runs (made) { runs = made },
+  ownSwarm, askWords, send, signOutAndWipe, startDrive, databases, here, leftOut, git, importBytes, readSettings, writeSettings, tex, saveAs, videoSaves, windowIsReady
+}
+
 function registerIpc () {
   handle('me', () => drive.me())
   handle('drive:apps', () => drive.apps())
@@ -673,122 +687,7 @@ function registerIpc () {
       return importBytes(await fs.readFile(file), name, at)
     }
   }))
-  // An uploaded file as a file to work on together (the upload stays).
-  handle('files:convert', async (_e, docId) => {
-    const st = drive.describe(docId)?.upload
-    if (!st?.ready) throw new Error('This file isn’t on this computer yet.')
-    if (st.size > MAX_PPTX_BYTES) throw new Error('That file is over 200 MB, too large to edit here.')
-    const res = await importBytes(drive.uploads.read(docId, MAX_PPTX_BYTES), st.name, drive.describe(docId).folderId)
-    if (!res) throw new Error('This kind of file can’t be edited here.')
-    return res
-  })
-  handle('file:export', async (_e, docId, format, payload) => {
-    const file = drive.describe(docId)
-    const doc = drive.getDoc(docId)
-    if (!file || !doc) throw new Error('This file is no longer in your Drive.')
-    if (format === 'md' && file.kind !== 'project') return saveAs(file.title, 'md', String(payload.markdown || ''), 'Markdown')
-    if (format === 'docx') {
-      const setup = file.kind === 'paged' ? readPage(doc.ydoc) : { ...DEFAULT_PAGE, footer: '' }
-      return saveAs(file.title, 'docx', await exportDocx(payload.json, setup, { title: file.title, look: readLook(doc.ydoc), review: payload.review || null }), 'Word document')
-    }
-    if (format === 'odt') {
-      const setup = file.kind === 'paged' ? readPage(doc.ydoc) : { ...DEFAULT_PAGE, footer: '' }
-      return saveAs(file.title, 'odt', await exportOdt(payload.json, setup, { title: file.title, look: readLook(doc.ydoc) }), 'OpenDocument text')
-    }
-    if (format === 'ods') return saveAs(file.title, 'ods', await exportOds(doc.ydoc, { title: file.title }), 'OpenDocument spreadsheet')
-    if (format === 'odp') return saveAs(file.title, 'odp', await exportOdp(doc.ydoc, { title: file.title }), 'OpenDocument presentation')
-    if (format === 'xlsx') return saveAs(file.title, 'xlsx', await exportXlsx(doc.ydoc), 'Excel workbook')
-    if (format === 'csv' && file.kind === 'form') return saveAs(`${file.title} answers`, 'csv', '\uFEFF' + forms.csv(docId), 'CSV')
-    if (format === 'csv' && file.kind === 'project') return saveAs(file.title, 'csv', '\uFEFF' + tasksCsv(drive.workOf(docId), payload.names || {}), 'CSV')
-    if (format === 'md' && file.kind === 'project') return saveAs(file.title, 'md', tasksMarkdown(drive.workOf(docId), file.title, payload.names || {}), 'Markdown')
-    if (format === 'csv' && file.kind === 'table') return saveAs(file.title, 'csv', '\uFEFF' + tableCsv(doc.ydoc, payload.tableId, payload.view), 'CSV')
-    if (format === 'csv') return saveAs(file.title, 'csv', '\uFEFF' + exportCsv(doc.ydoc, payload.sheetId), 'CSV')
-    if (format === 'ipynb') return saveAs(file.title, 'ipynb', exportIpynb(doc.ydoc), 'Jupyter notebook')
-    if (format === 'ics') return saveAs(file.title, 'ics', exportIcs(doc.ydoc, file.title), 'Calendar')
-    if (format === 'vcf') return saveAs(file.title, 'vcf', toVcf(allContacts(doc.ydoc)), 'Contacts (vCard)')
-    if (format === 'raw') {
-      const name = String(payload.name || file.title || 'untitled.txt')
-      const dot = name.lastIndexOf('.')
-      return saveAs(dot > 0 ? name.slice(0, dot) : name, dot > 0 ? name.slice(dot + 1) : 'txt', String(payload.text ?? ''), 'File')
-    }
-    if (format === 'svg') return saveAs(file.title, 'svg', String(payload.svg || ''), 'SVG image')
-    if (format === 'drawio') return saveAs(file.title, 'drawio', exportDrawio(doc.ydoc, { title: file.title }), 'draw.io diagram')
-    if (format === 'excalidraw') return saveAs(file.title, 'excalidraw', exportExcalidraw(doc.ydoc), 'Excalidraw drawing')
-    if (file.kind === 'paint') return saveAs(file.title, format, Buffer.from(payload.bytes), format === 'jpg' ? 'JPEG image' : 'PNG image')
-    if (format === 'png') return saveAs(file.title, 'png', Buffer.from(String(payload.png || ''), 'base64'), 'PNG image')
-    if (format === 'pptx') return saveAs(file.title, 'pptx', await exportPptx(doc.ydoc, { title: file.title }), 'PowerPoint presentation')
-    if (format === 'pdf') return saveAs(file.title, 'pdf', await pdfOf(doc, file, payload), 'PDF')
-    throw new Error(`Can't export as ${format}.`)
-  })
-
-  // Prints a page the window laid out (renderer/printable.js), from a hidden
-  // window that runs nothing.
-  async function printPage (html, options) {
-    if (typeof html !== 'string' || !html) throw new Error('There’s nothing to print.')
-    const dir = await fs.mkdtemp(path.join(app.getPath('temp'), 'commonplace-print-'))
-    const page = new BrowserWindow({ show: false, width: 1180, height: 820, webPreferences: { sandbox: true, javascript: false } })
-    try {
-      const at = path.join(dir, 'page.html')
-      await fs.writeFile(at, html.replace('<head>', `<head><base href="${pathToFileURL(path.join(here, '..', 'renderer')).href}/">`))
-      await page.loadFile(at)
-      return await page.webContents.printToPDF(options)
-    } finally {
-      page.destroy()
-      await fs.rm(dir, { recursive: true, force: true })
-    }
-  }
-
-  // A file as a PDF. (Documents and slides come laid out by the window.)
-  async function pdfOf (doc, file, payload) {
-    if (file.kind === 'design') return designPdf(payload.frames)
-    if (file.kind === 'slides') return printPage(payload.page, { pageSize: { width: 13.333, height: 7.5 }, margins: { top: 0, right: 0, bottom: 0, left: 0 }, printBackground: true })
-    const setup = readPage(doc.ydoc)
-    return printPage(payload.page, {
-      pageSize: PAGE_SIZES[setup.size].pdf,
-      landscape: setup.orientation === 'landscape',
-      margins: setup.margins,
-      printBackground: true,
-      displayHeaderFooter: Boolean(setup.header || setup.footer),
-      headerTemplate: pdfPageLine(setup.header, file.title),
-      footerTemplate: pdfPageLine(setup.footer, file.title)
-    })
-  }
-
-  // A web page to read the file anywhere (reading-page.js). `payload`: what
-  // the window made of it: { html }, { pages: [{ src, text }] }, or nothing
-  // for a spreadsheet or plain text, which are read here.
-  handle('page:pdf', async (_e, docId, payload) => pdfOf(drive.getDoc(docId), drive.describe(docId), payload || {}))
-  handle('page:save', async (_e, docId, payload, password) => {
-    const file = drive.describe(docId)
-    const doc = drive.getDoc(docId)
-    if (!file || !doc) throw new Error('This file is no longer in your Drive.')
-    let html = payload?.html
-    let wide = false
-    if (payload?.pages) { html = picturePages(payload.pages); wide = true } else if (file.kind === 'sheet') {
-      html = sheetTables(sheetList(doc.ydoc).map((s) => ({ name: s.name, rows: parseCsv(exportCsv(doc.ydoc, s.id)) })).filter((s) => s.rows.some((r) => r.some(Boolean))))
-      wide = true
-    } else if (file.kind === 'code') html = plainText(doc.ydoc.getText('source').toString())
-    if (!html) throw new Error('There’s nothing in it to read yet.')
-    return saveAs(file.title, 'html', readingPage({ title: file.title || 'Untitled', by: drive.me().name, html, wide }, { password: String(password || '') }), 'Web page')
-  })
-
-  // A design's frames as a PDF, a page each at the frame's size: each is
-  // printed (as vector) in a hidden window, then the pages are put together.
-  async function designPdf (frames) {
-    if (!Array.isArray(frames) || !frames.length) throw new Error('There’s no frame to export.')
-    const pages = []
-    const page = new BrowserWindow({ show: false, webPreferences: { sandbox: true, javascript: false } })
-    try {
-      for (const f of frames.slice(0, 200)) {
-        const w = Math.max(1, Number(f.w) || 1)
-        const h = Math.max(1, Number(f.h) || 1)
-        const html = `<!doctype html><meta charset="utf-8"><style>@page{size:${w}px ${h}px;margin:0}html,body{margin:0}svg{display:block}</style>${String(f.svg || '')}`
-        await page.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
-        pages.push(await page.webContents.printToPDF({ pageSize: { width: w / 96, height: h / 96 }, margins: { top: 0, right: 0, bottom: 0, left: 0 }, printBackground: true, preferCSSPageSize: true }))
-      }
-    } finally { page.destroy() }
-    return pages.length === 1 ? pages[0] : pdfTools.mergePdfs(pages)
-  }
+  registerExporting(handle, main)
 
   handle('file:pickImage', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog(win, {
@@ -972,82 +871,16 @@ function registerIpc () {
   handle('conflicts:list', (_e, docId) => drive.conflicts(docId))
   handle('conflicts:resolve', (_e, docId, id, choice) => drive.resolveConflict(docId, id, choice))
 
-  // Linking another computer (both keep the Drive) or moving to it (this
-  // one signs out once the other has everything).
-  handle('move:start', (_e, { keep = false } = {}) => {
-    if (move) move.abort()
-    const code = newMeetingCode()
-    const controller = new AbortController()
-    move = controller
-    const confirm = ({ name }, words) => askWords({ about: 'move', name, words, leaving: !keep }, controller.signal)
-    sendDrive({ code, drive, swarm: ownSwarm, confirm, signal: controller.signal, leaving: !keep, onStatus: (s) => send('move:status', s) })
-      .then(async ({ count }) => {
-        move = null
-        if (keep) { send('move:status', { phase: 'linked', count }); return }
-        await signOutAndWipe()
-        send('move:status', { phase: 'signed-out', count })
-      })
-      .catch((err) => { if (move === controller) move = null; send('move:status', { phase: 'error', message: err.message }) })
-    return code
-  })
-  handle('move:cancel', () => { move?.abort(); move = null })
+  registerComputers(handle, main)
+  registerViewing(handle, main)
+  registerLocal(handle, main)
+  registerHelpers(handle, main)
+  registerRunning(handle, main)
+  registerMedia(handle, main)
+
   handle('updates:state', () => updates?.state || null)
   handle('updates:install', () => updates?.install(() => app.quit()))
   handle('updates:open', () => { if (updates) shell.openExternal(updates.state.url) })
-  handle('devices:list', () => drive.devices())
-  // Always-on computers (always-on.js): the ones I look after…
-  handle('alwaysOn:list', () => drive.alwaysOn())
-  handle('alwaysOn:pair', async (_e, code) => {
-    pairing?.abort()
-    const stop = pairing = new AbortController()
-    try {
-      return await drive.pairAlwaysOn(String(code), { swarm: ownSwarm, signal: stop.signal, confirm: ({ name, reads }, words) => askWords({ about: 'pair', name, words, reads }, stop.signal) })
-    } finally { if (pairing === stop) pairing = null }
-  })
-  handle('alwaysOn:cancel', () => { pairing?.abort() })
-  handle('alwaysOn:ask', (_e, key, op, args) => drive.askAlwaysOn(String(key), String(op), args || {}))
-  handle('alwaysOn:forNew', (_e, key, on) => drive.setForNew(String(key), Boolean(on)))
-  handle('alwaysOn:everything', (_e, key) => drive.keepEverything(String(key)))
-  handle('alwaysOn:remove', (_e, key) => drive.removeAlwaysOn(String(key)))
-  handle('kept:set', (_e, docId, key, how) => drive.setKept(String(docId), String(key), how || null))
-  // …and this one, as one.
-  handle('here:state', () => hereOn.state())
-  handle('here:set', (_e, patch) => hereOn.set(patch || {}))
-  handle('here:code', (_e, on) => (on ? hereOn.showCode() : hereOn.hideCode()))
-  handle('here:forget', (_e, id) => hereOn.forgetPerson(id))
-  handle('words:answer', (_e, id, yes) => words.answer(id, yes))
-  handle('words:waiting', () => words.waiting())
-  handle('devices:unlink', (_e, id) => drive.removeComputer(id))
-  // Protection (per-computer keys): see drive/parts/computers.js.
-  handle('protection:get', () => ({ ...drive.protection(), backup: backups.status().on }))
-  handle('protection:on', (_e, recoveryKey) => {
-    const key = normalizeRecoveryKey(recoveryKey)
-    if (!key || !backups.matches(key)) throw new Error('That isn’t the recovery key of your backup. Check it and try again.')
-    const r = drive.protect(key)
-    backups.refresh() // the backup now carries the sealed account key
-    return r
-  })
-  handle('protection:recover', (_e, recoveryKey) => {
-    const key = normalizeRecoveryKey(recoveryKey)
-    if (!key) throw new Error('A recovery key is 25 letters and numbers.')
-    return drive.recover(key)
-  })
-  handle('drive:signOut', async () => { await signOutAndWipe(); return true })
-  handle('move:receive', async (_e, code) => {
-    if (!drive.isEmpty) throw new Error('This computer already has files. A Drive can only be moved to a computer with an empty Drive.')
-    const result = await receiveDrive({
-      code,
-      dataDir: app.getPath('userData'),
-      isEmpty: () => drive.isEmpty,
-      swarm: ownSwarm,
-      deviceName: drive.device.name,
-      onStatus: (s) => send('move:status', s),
-      beforeInstall: () => (mail?.destroy(), drive.stop())
-    })
-    await startDrive()
-    win?.webContents.reload()
-    return result
-  })
   // Uploaded files. Size limits, approval and free-space checks are in
   // drive/files.js; here are the dialogs and opening them.
   handle('files:uploadVersion', async (_e, docId) => {
@@ -1056,287 +889,6 @@ function registerIpc () {
     await drive.uploadVersion(docId, filePaths[0])
     return true
   })
-  const MAX_SHEET_ROWS = 10000
-  const MAX_SHEET_CELLS = 200000
-  // Files shown by viewers.js, an upload ({ docId }) or a file here ({ rootId, rel }).
-  const ARCHIVE_AS = { tgz: 'tar', tbz2: 'tar', tbz: 'tar', txz: 'tar' }
-  // (src.entry: a file inside that archive.)
-  const viewSource = async (src) => {
-    const s = fileSource(src)
-    if (src?.entry == null) return s
-    const entry = String(src.entry)
-    return { bytes: await readEntry(s.bytes, ARCHIVE_AS[s.ext] || s.ext, entry, MAX_VIEW_BYTES), ext: fileKind(entry).ext }
-  }
-  const fileSource = (src) => {
-    if (src?.docId) {
-      const st = drive.describe(String(src.docId))?.upload
-      if (!st?.ready) throw new Error('This file isn’t on this computer yet.')
-      if (st.size > MAX_VIEW_BYTES) throw new Error('This file is too big to show here. Open it in another app.')
-      return { bytes: drive.uploads.read(String(src.docId), MAX_VIEW_BYTES), ext: fileKind(st.name).ext, name: st.name }
-    }
-    const { bytes } = localFolders.read(String(src?.rootId), String(src?.rel), MAX_VIEW_BYTES)
-    return { bytes, ext: fileKind(String(src.rel)).ext, name: path.posix.basename(String(src.rel)) }
-  }
-  handle('view:tables', async (_e, src) => { const s = await viewSource(src); return viewTables(s.bytes, s.ext) })
-  // Rows copied into a spreadsheet to work with.
-  const rowsToSheet = (rows, { name, table, folderId = null }) => {
-    const csv = rows.map((r) => r.map((v) => (/[",\t\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)).join(',')).join('\n')
-    const title = String(name || 'Data').replace(/\.[^.]+$/, '')
-    return drive.create('sheet', table && !/^(Rows|Lines|Array|Value)$/.test(table) ? `${title}, ${table}`.slice(0, 120) : title, { folderId, build: (ydoc) => { importCsv(ydoc, csv, { name: String(table || 'Rows').slice(0, 80) }) } })
-  }
-  const folderFor = (src) => (src?.docId ? drive.describe(String(src.docId))?.folderId : null)
-  handle('view:tableToSheet', async (_e, src, index, name) => {
-    const s = await viewSource(src)
-    const { name: table, rows, cut } = await tableRows(s.bytes, s.ext, Number(index) || 0, MAX_SHEET_ROWS, MAX_SHEET_CELLS)
-    return { docId: await rowsToSheet(rows, { name, table, folderId: folderFor(src) }), cut }
-  })
-  // Databases (databases.js): on this computer, edited where they are.
-  handle('db:open', async (_e, src) => {
-    if (src?.docId || src?.entry != null) return databases.open({ bytes: (await viewSource(src)).bytes })
-    const [rootId, rel] = [String(src?.rootId), String(src?.rel)]
-    return databases.open({ path: localFolders.resolve(rootId, rel).abs, write: !src.look, keep: (bytes) => localFolders.keepVersion(rootId, rel, bytes) })
-  })
-  handle('db:ask', (_e, id, what, args) => databases.ask(String(id), String(what), args))
-  handle('db:close', (_e, id) => databases.close(String(id)))
-  handle('db:toSheet', async (_e, id, { table, sql }, name) => {
-    const said = (v) => (v == null ? '' : typeof v === 'object' ? (v.big ?? v.long ?? `(${v.bytes} bytes)`) : String(v))
-    const { columns, rows, more } = await databases.ask(String(id), 'ask', { sql: sql ? String(sql) : `SELECT * FROM "${String(table).replace(/"/g, '""')}"`, most: MAX_SHEET_ROWS, whole: true })
-    const n = Math.min(rows.length, Math.floor(MAX_SHEET_CELLS / columns.length))
-    return { docId: await rowsToSheet([columns, ...rows.slice(0, n).map((r) => r.map(said))], { name, table: table ? String(table) : null }), cut: more || n < rows.length ? n : 0 }
-  })
-  handle('view:picture', async (_e, src) => { const s = await viewSource(src); return readPicture(s.bytes, s.ext) })
-  handle('view:notebook', async (_e, src) => readNotebook((await viewSource(src)).bytes))
-  handle('view:comic', async (_e, src, page) => readComic((await viewSource(src)).bytes, page))
-  handle('view:apple', async (_e, src) => readApplePreview((await viewSource(src)).bytes))
-  handle('view:font', async (_e, src) => { const s = await viewSource(src); if (s.bytes.length > 30 * 1024 * 1024) throw new Error('This font is too big to show.'); return s.bytes })
-
-  // A 3D model's bytes, for the window to draw.
-  handle('view:model', async (_e, src) => (await viewSource(src)).bytes)
-  // CAD: a drawing's lines, and the reader for solid models (its own file,
-  // which the window runs in a worker).
-  handle('view:drawing', async (_e, src) => readDxf(decodeText((await viewSource(src)).bytes)))
-  handle('view:cadReader', () => fs.readFile(path.join(here, '../renderer/dist/cad/occt-import-js.wasm')))
-  handle('view:map', async (_e, src) => { const s = await viewSource(src); return readPlaces(s.bytes, s.ext) })
-  // Inside an archive: what's there, one file of it, and a copy of one.
-  handle('view:archive', (_e, src) => { const s = fileSource(src); return listArchive(s.bytes, ARCHIVE_AS[s.ext] || s.ext, s.name) })
-  handle('view:entry', async (_e, src) => {
-    const name = path.posix.basename(String(src?.entry))
-    const { ext, risky } = fileKind(name)
-    if (viewerKind(ext) && viewerKind(ext) !== 'archive') return { kind: 'view', view: viewerKind(ext) }
-    const { bytes } = await viewSource(src)
-    const kind = viewerFor(ext)
-    if (kind === 'image' || kind === 'pdf') return { kind, type: VIEWABLE[ext], bytes }
-    if (looksLikeText(bytes.subarray(0, 64 * 1024))) return { kind: 'text', text: decodeText(bytes.subarray(0, 2 * 1024 * 1024)), cut: bytes.length > 2 * 1024 * 1024 }
-    return { kind: null, risky }
-  })
-  handle('view:saveEntry', async (_e, src) => {
-    const { bytes } = await viewSource(src)
-    const { canceled, filePath } = await dialog.showSaveDialog(win, { title: 'Save a copy', defaultPath: path.join(app.getPath('downloads'), safeFileName(path.posix.basename(String(src.entry)))) })
-    if (canceled || !filePath) return null
-    await fs.writeFile(filePath, bytes)
-    return path.basename(filePath)
-  })
-  // The subtitles beside a video, by its name.
-  handle('view:subtitles', (_e, src) => {
-    const read = (name, bytes) => parseSubtitles(decodeText(bytes), fileKind(name).ext)
-    const max = 5 * 1024 * 1024
-    if (src?.docId) {
-      const me = drive.describe(String(src.docId))
-      if (!me?.upload) return []
-      // (Uploaded, or brought in as text to edit in commonCode.)
-      const near = new Map()
-      for (const f of drive.list()) {
-        if (f.trashed || (f.folderId || null) !== (me.folderId || null)) continue
-        if (f.upload?.ready && f.upload.size <= max) near.set(f.upload.name, () => read(f.upload.name, drive.uploads.read(f.docId, max)))
-        else if (f.kind === 'code' && drive.getDoc(f.docId)) near.set(f.title, () => parseSubtitles(readSource(drive.getDoc(f.docId).ydoc), fileKind(f.title).ext))
-      }
-      return subtitlesFor(me.upload.name, [...near.keys()]).map(({ name, label }) => ({ label, cues: near.get(name)() }))
-    }
-    const rel = String(src?.rel)
-    const dir = path.posix.dirname(rel) === '.' ? '' : path.posix.dirname(rel)
-    const near = localFolders.list(String(src?.rootId), dir).entries.filter((e) => !e.dir && e.size <= max)
-    return subtitlesFor(path.posix.basename(rel), near.map((e) => e.name)).map(({ name, label }) => ({ label, cues: read(name, localFolders.read(String(src.rootId), near.find((e) => e.name === name).rel, max).bytes) }))
-  })
-
-  // On this computer: folders you add, shown as they are (local-docs.js).
-  handle('local:roots', () => localFolders.roots())
-  handle('local:ready', () => { windowReady = true; if (toOpen) openFromOutside(toOpen); toOpen = null })
-  handle('local:suggest', () => {
-    const have = new Set(localFolders.roots().filter((r) => !r.visiting).map((r) => r.path))
-    return ['desktop', 'documents', 'downloads'].map((k) => { try { return { name: { desktop: 'Desktop', documents: 'Documents', downloads: 'Downloads' }[k], path: app.getPath(k) } } catch { return null } })
-      .filter((x) => x && fsSync.existsSync(x.path) && !have.has(x.path))
-  })
-  handle('local:add', async (_e, dir, name) => {
-    if (!dir) {
-      const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: 'Add a folder from this computer', buttonLabel: 'Add folder', properties: ['openDirectory', 'createDirectory'] })
-      if (canceled || !filePaths[0]) return null
-      dir = filePaths[0]
-    }
-    const root = localFolders.add(String(dir), name ? String(name) : null)
-    send('local:roots', localFolders.roots())
-    return root
-  })
-  handle('local:remove', (_e, id) => { localFolders.remove(String(id)); send('local:roots', localFolders.roots()) })
-  handle('local:list', (_e, id, rel) => localFolders.list(String(id), String(rel || '')))
-  handle('local:describe', (_e, id, rel, asCode) => localDocs.describe(String(id), String(rel), { asCode: Boolean(asCode) }))
-  handle('local:open', (_e, id, rel, asCode) => localDocs.open(String(id), String(rel), { asCode: Boolean(asCode) }).then((r) => ({ ...r, left: r.left ? leftOut(r.left) : '' })))
-  handle('local:newFolder', (_e, id, rel, name) => localFolders.newFolder(String(id), String(rel || ''), name ? String(name) : undefined))
-  handle('local:newFile', (_e, id, rel, name) => localFolders.newFile(String(id), String(rel || ''), String(name)))
-  handle('local:rename', (_e, id, rel, name) => localFolders.rename(String(id), String(rel), String(name)))
-  handle('local:trash', (_e, id, rel) => localFolders.trash(String(id), String(rel)))
-  handle('local:reveal', (_e, id, rel) => shell.showItemInFolder(localFolders.resolve(String(id), String(rel || '')).abs))
-  handle('local:openElsewhere', async (_e, id, rel) => {
-    const { abs } = localFolders.resolve(String(id), String(rel))
-    if (fileKind(abs).risky) throw new Error('This kind of file can run programs, so commonplace won’t open it. Open it from its folder only if you trust it.')
-    const problem = await shell.openPath(abs)
-    if (problem) throw new Error(problem)
-  })
-  // Where a file is on disk (on this computer, or in a space kept as files), to tell an AI or a terminal.
-  handle('files:diskPath', (_e, docId) => (localDocs?.has(String(docId)) ? localDocs.pathOf(String(docId)) : drive.diskPath(String(docId))))
-  handle('local:path', (_e, id, rel) => localFolders.resolve(String(id), String(rel || '')).abs)
-  // AI tools (Settings, ai/access.js).
-  const AI_CALLS = {
-    list: () => ai.access.list(),
-    add: (name) => setUp(ai.access.add(name)),
-    rekey: (id) => setUp(ai.access.rekey(String(id))),
-    remove: (id) => ai.access.remove(String(id)),
-    pause: (id, on) => ai.access.pause(String(id), on),
-    give: (id, what, level) => ai.access.give(String(id), what || {}, level),
-    putBack: (id) => ai.access.putBack(String(id)),
-    install: (which) => { if (!ai.fresh) throw new Error('Set it up again first.'); addTo(String(which), ai.fresh); ai.fresh = null }
-  }
-  const setUp = ({ id, key }) => { const { server, ...shown } = setupFor({ bridge: ai.bridge, socket: ai.server.at, key }); ai.fresh = server; return { id, ...shown } }
-  // Automations (automations.js): only these can be asked for by name.
-  const AUTOMATION_CALLS = ['list', 'choices', 'save', 'preview', 'turn', 'remove']
-  handle('automations', (_e, call, ...args) => {
-    if (!AUTOMATION_CALLS.includes(call)) throw new Error('No such thing to do.')
-    return automations[call](...args)
-  })
-  handle('ai', async (_e, call, ...args) => {
-    if (!Object.hasOwn(AI_CALLS, call)) throw new Error('No such thing to do.')
-    const res = await AI_CALLS[call](...args)
-    await ai.server.keep(ai.access.saved.clients.length > 0)
-    return res
-  })
-  // Git, in a folder on this computer (git.js). What went wrong comes back
-  // as an answer, so the window can tell which kind it was.
-  const inFolder = (id, rel) => localFolders.resolve(String(id), String(rel || '')).abs
-  const GIT_CALLS = {
-    state: (dir) => git.state(dir),
-    diff: (dir, file, options) => git.diff(dir, String(file), options || {}),
-    history: (dir, options) => git.history(dir, options || {}),
-    commitFiles: (dir, id) => git.commitFiles(dir, id),
-    lastCommitted: (dir, rel) => git.lastCommitted(dir, String(rel)),
-    branches: (dir) => git.branches(dir),
-    hooks: (dir) => git.hooks(dir),
-    commit: (dir, files, message, options) => git.commit(dir, files.map(String), message, options || {}),
-    setWho: (dir, name, email) => git.setWho(dir, name, email),
-    putBack: (dir, changes) => git.putBack(dir, changes, (at) => shell.trashItem(at)),
-    switchTo: (dir, name, options) => git.switchTo(dir, name, options || {}),
-    merge: (dir, name) => git.merge(dir, name),
-    stopMerging: (dir) => git.stopMerging(dir),
-    fetch: (dir) => git.fetch(dir),
-    pull: (dir) => git.pull(dir),
-    push: (dir) => git.push(dir),
-    start: (dir) => git.start(dir)
-  }
-  handle('git', async (_e, call, id, rel, ...args) => {
-    if (!Object.hasOwn(GIT_CALLS, call)) throw new Error('No such thing to do.')
-    try { return { ok: await GIT_CALLS[call](inFolder(id, rel), ...args) } } catch (err) { return { error: err.message, code: err.code || null, detail: err.detail || null } }
-  })
-  // A repository from elsewhere, into a folder they choose, and shown here.
-  handle('git:clone', async (_e, url) => {
-    const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: 'Where should it go?', buttonLabel: 'Put it here', properties: ['openDirectory', 'createDirectory'] })
-    if (canceled || !filePaths[0]) return null
-    const root = localFolders.add(await git.clone(url, filePaths[0]))
-    send('local:roots', localFolders.roots())
-    return root
-  })
-  handle('local:history', (_e, id, rel) => localFolders.history(String(id), String(rel)))
-  handle('local:restore', (_e, id, rel, versionId) => localFolders.restore(String(id), String(rel), String(versionId)))
-  handle('local:mail', (_e, id, rel) => {
-    const { mtime, size } = localFolders.stat(String(id), String(rel))
-    return mail.readArchiveBytes(`local-${id}-${rel}`, `${mtime}-${size}`, rel, () => localFolders.read(String(id), String(rel), MAX_ARCHIVE_BYTES).bytes, () => localFolders.resolve(String(id), String(rel)).abs)
-  })
-  handle('local:mailAttachment', async (_e, id, rel, messageId, index) => {
-    const a = await mail.attachment(`local-${id}-${rel}`, String(messageId), Number(index))
-    if (!a) throw new Error('That attachment couldn’t be found.')
-    const { canceled, filePath } = await dialog.showSaveDialog(win, { title: 'Save attachment', defaultPath: path.join(app.getPath('downloads'), safeFileName(a.name)) })
-    if (canceled || !filePath) return null
-    await fs.writeFile(filePath, a.content)
-    return path.basename(filePath)
-  })
-  // A copy in My Drive, to work on together (the file here stays as it is).
-  handle('local:toDrive', async (_e, id, rel) => {
-    const { abs } = localFolders.resolve(String(id), String(rel))
-    const bytes = fsSync.readFileSync(abs)
-    const made = await importBytes(bytes, path.basename(abs), null).catch(() => null)
-    if (made) return made
-    return { docId: await drive.upload(abs, { folderId: null }), content: null }
-  })
-
-  // Notebooks: code runs only when it's asked to from this window, and only
-  // after a yes to this question, asked here so nothing shown in the window
-  // can answer it.
-  runs = new Runs({ tell: (docId, said) => send('run:said', docId, said), chosen: (lang) => readSettings().run?.[lang] || null })
-  const mayRun = new Set()
-  const folderOf = (docId) => { const p = localDocs?.has(docId) ? localDocs.pathOf(docId) : drive.diskPath(docId); return p ? path.dirname(p) : null }
-  const agreed = async (docId, lang) => {
-    if (mayRun.has(docId) || readSettings().runTrusted?.includes(docId)) return true
-    const file = localDocs?.has(docId) ? null : drive.describe(docId)
-    const shared = Boolean(file && (file.role !== 'owner' || file.members?.length > 1))
-    const { response, checkboxChecked } = await dialog.showMessageBox(win, {
-      type: 'question',
-      message: `Run this notebook’s ${LANGUAGES[lang]} on your computer?`,
-      detail: `It runs as you: it can read, change and delete your files, and use the internet. ${shared ? 'Other people can change this notebook, so read a cell before you run it. Nobody else can run it here.' : 'Only run code you wrote or trust.'}`,
-      buttons: ['Run', 'Don’t run'],
-      defaultId: 1,
-      cancelId: 1,
-      ...(shared ? {} : { checkboxLabel: 'Always run this notebook without asking' })
-    })
-    if (response !== 0) return false
-    mayRun.add(docId)
-    if (checkboxChecked && !shared) writeSettings({ runTrusted: [...(readSettings().runTrusted || []), docId].slice(-500) })
-    return true
-  }
-  let asking = null // (one question, however many cells wait on it)
-  handle('run:cell', async (_e, docId, cell) => {
-    const lang = String(cell?.lang || '').toLowerCase()
-    if (!LANGUAGES[lang]) throw new Error(`Python and R run here. ${cell?.lang || 'This'} doesn’t yet.`)
-    asking ||= agreed(String(docId), lang).finally(() => { asking = null })
-    if (!await asking) return false
-    await runs.run(String(docId), { lang, dir: folderOf(String(docId)), cellId: String(cell.cellId), code: String(cell.code) })
-    return true
-  })
-  handle('run:stop', (_e, docId) => runs.stop(String(docId)))
-  handle('run:restart', (_e, docId) => runs.restart(String(docId)))
-  handle('run:state', (_e, docId) => runs.state(String(docId)))
-  handle('run:programs', (_e, docId, lang) => (mayRun.has(String(docId)) || readSettings().runTrusted?.includes(String(docId)) ? runs.programs(String(lang), folderOf(String(docId))) : []))
-  handle('run:choose', async (_e, docId, lang, file) => {
-    const list = await runs.programs(String(lang), folderOf(String(docId)))
-    if (!LANGUAGES[lang] || !list.some((p) => p.file === file)) return
-    writeSettings({ run: { ...readSettings().run, [lang]: file } })
-    runs.restart(String(docId))
-  })
-
-  // LaTeX (tex/): the file on disk where there is one, so what it's made of
-  // is found beside it; else its text on its own.
-  handle('tex:run', async (_e, docId, text, name) => {
-    localDocs?.flush(docId)
-    const file = localDocs?.has(docId) ? localDocs.pathOf(docId) : drive.diskPath(docId)
-    const same = file && fsSync.existsSync(file) && fsSync.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n') === String(text)
-    return tex.typeset(String(docId), { file: same ? file : null, text: String(text), name: String(name || 'document.tex') })
-  })
-  handle('tex:line', (_e, docId, at) => tex.lineAt(String(docId), Number(at?.page), Number(at?.x), Number(at?.y)))
-  handle('tex:place', (_e, docId, line) => tex.placeOf(String(docId), Number(line)))
-  handle('tex:close', (_e, docId) => tex.close(String(docId)))
-  handle('tex:save', (_e, docId) => {
-    const pdf = tex.pdfOf(String(docId))
-    if (!pdf) throw new Error('There are no pages yet.')
-    const file = localDocs?.has(docId) ? localDocs.pathOf(docId) : null
-    return saveAs(file ? file.replace(/\.[^.]+$/, '') : drive.describe(String(docId))?.title?.replace(/\.[^.]+$/, '') || 'Document', 'pdf', pdf, 'PDF')
-  })
-
   // commonMail: connecting a mailbox here, fetching, archives, attachments.
   handle('mail:status', (_e, docId) => mail.status(docId))
   handle('mail:connect', (_e, docId, details) => mail.connect(docId, details || {}))
@@ -1438,119 +990,6 @@ function registerIpc () {
   handle('call:signal', (_e, docId, data, to) => drive.engine.signal(String(docId), data, to && typeof to === 'object' ? { userId: String(to.userId), deviceId: to.deviceId ? String(to.deviceId) : null } : null))
   handle('call:screens', async () => (await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 200 } })).map((s) => ({ id: s.id, name: s.name, thumb: s.thumbnail.toDataURL() })))
   handle('call:pick-screen', (_e, id) => { pickedScreen = typeof id === 'string' ? id : null })
-  // Working on PDFs (pdf-tools.js). Changes become a new version of the
-  // file (the old ones stay in its versions), or, for someone who can't
-  // edit it, a copy in their My Drive. Splitting and merging make new files.
-  // (A file on this computer is "local:<folder>:<path>": changed where it
-  // is, with what it was before kept in its earlier versions.)
-  const onDisk = (target) => { const m = /^local:([0-9a-f]+):([\s\S]+)$/.exec(String(target)); return m && { rootId: m[1], rel: m[2], dir: path.posix.dirname(m[2]).replace(/^\.$/, '') } }
-  const pdfBytes = (docId) => {
-    const at = onDisk(docId)
-    if (at) return localFolders.read(at.rootId, at.rel, 512 * 1024 * 1024).bytes
-    const bytes = drive.uploads.read(String(docId), 512 * 1024 * 1024)
-    if (!bytes) throw new Error('This PDF isn’t all on this computer yet.')
-    return bytes
-  }
-  const pdfName = (docId) => onDisk(docId) ? path.posix.basename(onDisk(docId).rel) : drive.describe(String(docId))?.upload?.name || `${drive.describe(String(docId))?.title || 'Document'}.pdf`
-  const viaFile = async (name, bytes, fn) => {
-    const dir = await fs.mkdtemp(path.join(app.getPath('temp'), 'commonplace-pdf-'))
-    try {
-      const file = path.join(dir, name.replace(/[/\\]/g, '-'))
-      await fs.writeFile(file, bytes)
-      return await fn(file)
-    } finally { fs.rm(dir, { recursive: true, force: true }).catch(() => {}) }
-  }
-  const pdfResult = async (docId, bytes, { copyName } = {}) => {
-    const at = onDisk(docId)
-    if (at) {
-      if (pdfTools.isSigned(pdfBytes(docId))) throw new Error('This PDF has a digital signature, which any change would break. Make a copy in My Drive to change that instead.')
-      localFolders.write(at.rootId, at.rel, bytes)
-      return { docId, local: true }
-    }
-    const d = drive.describe(String(docId))
-    if (d && canEdit(d.role)) {
-      await viaFile(pdfName(docId), bytes, (file) => drive.uploadVersion(String(docId), file))
-      return { docId: String(docId), version: true }
-    }
-    const name = copyName || pdfName(docId).replace(/\.pdf$/i, ' (your copy).pdf')
-    return { docId: await viaFile(name, bytes, (file) => drive.upload(file, {})), copy: true }
-  }
-  handle('pdf:info', async (_e, docId) => {
-    const bytes = pdfBytes(docId)
-    return { pages: await pdfTools.pageCount(bytes), fields: await pdfTools.formFields(bytes).catch(() => []) }
-  })
-  handle('pdf:arrange', async (_e, docId, order) => pdfResult(docId, await pdfTools.arrangePages(pdfBytes(docId), order)))
-  handle('pdf:fill', async (_e, docId, values, flatten) => pdfResult(docId, await pdfTools.fillForm(pdfBytes(docId), values, { flatten: Boolean(flatten) }), { copyName: pdfName(docId).replace(/\.pdf$/i, ' (filled in).pdf') }))
-  handle('pdf:sign', async (_e, docId, place) => {
-    const png = Buffer.from(String(place?.png || '').replace(/^data:image\/png;base64,/, ''), 'base64')
-    if (!png.length || png.length > 2 * 1024 * 1024) throw new Error('Draw your signature first.')
-    return pdfResult(docId, await pdfTools.placeSignature(pdfBytes(docId), { ...place, png }), { copyName: pdfName(docId).replace(/\.pdf$/i, ' (signed).pdf') })
-  })
-  // (Always a new file: a version of this one would keep the original beside it.)
-  handle('pdf:redact', async (_e, docId, pages) => {
-    const bytes = await pdfTools.redactPages(pdfBytes(docId), pages)
-    const name = pdfName(docId).replace(/(\.pdf)?$/i, ' (redacted).pdf')
-    const at = onDisk(docId)
-    if (at) return localFolders.newFile(at.rootId, at.dir, name, bytes)
-    return viaFile(name, bytes, (file) => drive.upload(file, { folderId: drive.describe(String(docId))?.folderId || null }))
-  })
-  handle('pdf:stamp', async (_e, docId, what) => pdfResult(docId, await pdfTools.stampPages(pdfBytes(docId), what || {})))
-  handle('pdf:split', async (_e, docId, ranges) => {
-    const parts = await pdfTools.splitPages(pdfBytes(docId), ranges)
-    const base = pdfName(docId).replace(/\.pdf$/i, '')
-    const folderId = drive.describe(String(docId))?.folderId || null
-    const at = onDisk(docId)
-    const made = []
-    for (let i = 0; i < parts.length; i++) {
-      const [from, to] = ranges[i]
-      const name = `${base} (${from === to ? `page ${from}` : `pages ${from}–${to}`}).pdf`
-      made.push(at ? localFolders.newFile(at.rootId, at.dir, name, parts[i]) : await viaFile(name, parts[i], (file) => drive.upload(file, { folderId })))
-    }
-    return made
-  })
-  handle('pdf:merge', async (_e, docIds) => {
-    const ids = (docIds || []).map(String)
-    const bytes = await pdfTools.mergePdfs(ids.map(pdfBytes))
-    const names = ids.map((id) => pdfName(id).replace(/\.pdf$/i, ''))
-    const name = `${names.length > 2 ? `${names[0]} and ${names.length - 1} more` : names.join(' + ')}.pdf`
-    const at = onDisk(ids[0])
-    if (at) return localFolders.newFile(at.rootId, at.dir, name, bytes)
-    return viaFile(name, bytes, (file) => drive.upload(file, { folderId: drive.describe(ids[0])?.folderId || null }))
-  })
-  // Highlights in the PDF itself (one on this computer keeps its own).
-  handle('pdf:highlights', (_e, docId) => pdfTools.readHighlights(pdfBytes(docId)))
-  handle('pdf:highlight', async (_e, docId, h) => pdfResult(docId, await pdfTools.addHighlights(pdfBytes(docId), [{ ...h, author: drive.me().name, at: Date.now() }])))
-  handle('pdf:change-highlight', async (_e, docId, which, patch) => pdfResult(docId, await pdfTools.changeHighlight(pdfBytes(docId), which, patch)))
-  // commonPhotos: an edited picture, as a new file beside the photo or a
-  // copy on disk (the photo itself never changes).
-  handle('photos:save', async (_e, docId, name, bytes, where) => {
-    const buf = Buffer.from(bytes)
-    if (!buf.length || buf.length > 512 * 1024 * 1024) throw new Error('That picture couldn’t be made.')
-    const clean = String(name || 'Photo.jpg').replace(/[/\\:*?"<>|]+/g, '-').slice(0, 200)
-    const at = onDisk(docId)
-    if (at && where !== 'disk') {
-      const out = jpegLike(localFolders.read(at.rootId, at.rel, 512 * 1024 * 1024).bytes, buf)
-      if (where !== 'file') return localFolders.newFile(at.rootId, at.dir, clean, out)
-      localFolders.write(at.rootId, at.rel, out)
-      return at.rel
-    }
-    if (where === 'disk') {
-      const ext = path.extname(clean).slice(1) || 'jpg'
-      const { canceled, filePath } = await dialog.showSaveDialog(win, { title: 'Save a copy', defaultPath: clean, filters: [{ name: 'Picture', extensions: [ext] }] })
-      if (canceled || !filePath) return null
-      await fs.writeFile(filePath, buf)
-      return path.basename(filePath)
-    }
-    return viaFile(clean, buf, (file) => drive.upload(file, { folderId: drive.describe(String(docId))?.folderId || null }))
-  })
-  // One photo's edits put on others that this person can edit.
-  handle('photos:edit', (_e, docIds, edits) => {
-    for (const id of (docIds || []).map(String)) {
-      const doc = drive.getDoc(id)
-      if (!doc || !canEdit(drive.describe(id)?.role)) throw new Error('One of those photos can’t be edited by you.')
-      pasteEdits(doc.ydoc, edits)
-    }
-  })
   // Another file this one is compared with, or filled from (other-files.js).
   handle('doc:state', (_e, docId) => {
     const doc = drive.getDoc(String(docId))
@@ -1571,61 +1010,6 @@ function registerIpc () {
     if (canceled || !filePaths[0]) return null
     const n = await letterFiles(work, filePaths[0])
     return `Made ${n} file${n === 1 ? '' : 's'} in ${path.basename(filePaths[0])}`
-  })
-  // A video with its edits, made by the window and written as it comes:
-  // over the file on this computer, beside it, next to the upload in the
-  // Drive, or where the person picks.
-  handle('video:begin', async (_e, docId, name, where, bytes) => {
-    const at = onDisk(docId)
-    const size = Math.max(0, Number(bytes) || 0)
-    if (where === 'disk') {
-      const { canceled, filePath } = await dialog.showSaveDialog(win, { title: 'Save a copy', defaultPath: path.join(app.getPath('videos'), String(name).replace(/[/\\:*?"<>|]+/g, '-')), filters: [{ name: 'Video', extensions: [path.extname(String(name)).slice(1) || 'mp4'] }] })
-      if (canceled || !filePath) return null
-      return videoSaves.begin({ dir: path.dirname(filePath), name, bytes: size, done: async (file) => { await fs.rename(file, filePath); return { name: path.basename(filePath) } } })
-    }
-    if (at) {
-      const dir = path.dirname(localFolders.resolve(at.rootId, at.rel).abs)
-      return videoSaves.begin({
-        dir,
-        name,
-        bytes: size,
-        done: async (file, clean) => {
-          if (where === 'file') return { rel: at.rel, trashed: await localFolders.replaceWith(at.rootId, at.rel, file) }
-          const rel = localFolders.moveIn(at.rootId, at.dir, clean, file)
-          return { rel, name: path.posix.basename(rel) }
-        }
-      })
-    }
-    if (size > drive.policy.get('maxFileBytes') * 1.5) throw new Error('This would be bigger than your largest-file limit for the Drive. Choose a smaller size, or save a copy on this computer.')
-    const dir = await fs.mkdtemp(path.join(app.getPath('temp'), 'commonplace-video-'))
-    return videoSaves.begin({
-      dir,
-      name,
-      bytes: size,
-      done: async (file, clean) => {
-        try {
-          const named = path.join(dir, clean)
-          await fs.rename(file, named)
-          return { docId: await drive.upload(named, { folderId: drive.describe(String(docId))?.folderId || null }) }
-        } finally { await fs.rm(dir, { recursive: true, force: true }) }
-      }
-    })
-  })
-  handle('video:write', (_e, id, at, bytes) => videoSaves.write(String(id), at, bytes))
-  handle('video:finish', (_e, id) => videoSaves.finish(String(id)))
-  handle('video:cancel', (_e, id) => videoSaves.cancel(String(id)))
-  // Highlights out of commonplace: written into a copy of the PDF, or as
-  // Markdown or W3C Web Annotations (made by the window), saved where the
-  // person picks.
-  handle('pdf:export-highlights', async (_e, docId, format, payload) => {
-    const base = pdfName(docId).replace(/\.pdf$/i, '')
-    const kinds = { pdf: ['PDF', 'pdf', ' (highlighted)'], md: ['Markdown', 'md', ' highlights'], json: ['Web Annotations', 'jsonld', ' highlights'] }
-    const [label, ext, suffix] = kinds[format] || kinds.md
-    const { canceled, filePath } = await dialog.showSaveDialog(win, { title: 'Save highlights', defaultPath: `${base}${suffix}.${ext}`, filters: [{ name: label, extensions: [ext] }] })
-    if (canceled || !filePath) return null
-    const bytes = format === 'pdf' ? await pdfTools.addHighlights(pdfBytes(docId), payload) : Buffer.from(String(payload ?? ''), 'utf8')
-    await fs.writeFile(filePath, bytes)
-    return path.basename(filePath)
   })
   // Text the window made (highlights, say), saved where the person picks.
   handle('files:save-text', async (_e, name, content) => {
@@ -1762,7 +1146,6 @@ function registerIpc () {
   ipcMain.on('doc:awareness', (_e, docId, update) => localDocs?.has(docId) ? localDocs.awareness(docId, update) : drive.engine.applyLocalAwareness(docId, update, 'renderer'))
 }
 
-let move = null
 let backups = null
 let forms = null
 let links = null
@@ -1787,7 +1170,6 @@ function ownSwarm () {
 
 let hereOn = null // this computer as one
 let words = null // asks whether two screens show the same words
-let pairing = null // with one of mine, going on now
 let tray = null
 
 // Resolves to whether the person said they match; no longer waits once
