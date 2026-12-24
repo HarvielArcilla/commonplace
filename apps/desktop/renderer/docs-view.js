@@ -2,6 +2,7 @@
 // links, math, tables, images and page setup. The document window
 // (doc-view.js) hosts it through the view interface returned by mountDocs.
 
+import { markChanges } from '@commonplace/docs/change-marks'
 import { createOutline } from './doc-outline.js'
 import { attachWiki, renderPageList, pageListDialog } from './wiki-view.js'
 import { frontMatter, readProps } from '@commonplace/docs/wiki'
@@ -90,6 +91,8 @@ export function mountDocs (o, { initialContent } = {}) {
   const onFindKey = (e) => {
     if (state.open !== o || !(e.metaKey || e.ctrlKey) || e.altKey) return
     const k = e.key.toLowerCase()
+    // (With nothing selected, it goes to another file instead: tab.js.)
+    if (k === 'k' && !e.shiftKey && o.editor.isEditable && (!o.editor.state.selection.empty || o.editor.isActive('link'))) { e.preventDefault(); linkDialog(); return }
     if (k === 'f' && !e.shiftKey) { e.preventDefault(); openFind(o) } else if (k === 'h' || (k === 'f' && e.shiftKey)) { e.preventDefault(); openFind(o, { replace: true }) } else if (k === 'g') { e.preventDefault(); e.shiftKey ? o.editor.commands.findPrevious() : o.editor.commands.findNext(); syncFind(o) }
   }
   document.addEventListener('keydown', onFindKey, true)
@@ -120,6 +123,9 @@ export function mountDocs (o, { initialContent } = {}) {
     ],
     sight: { surface: () => o.paper || o.editor.view.dom },
     margin: outline, // (its outline is the navigator)
+    find: (text) => openFind(o, { text }),
+    markChanges: (changes) => markChanges(o.editor, new Map(changes.filter((c) => c.index != null).map((c) => [c.index, c.what]))),
+    goToChange: (c) => o.editor.view.dom.querySelectorAll('.cp-since')[o.since.changes.filter((x) => x.index != null).sort((a, b) => a.index - b.index).indexOf(c)]?.scrollIntoView({ block: 'center', behavior: 'smooth' }),
     focus: () => o.editor.commands.focus('start'),
     setEditable (writable) { if (o.editor.isEditable === writable) return; o.editor.setEditable(writable); o.embeds.refresh() },
     notes () {
@@ -611,7 +617,7 @@ function wordCountDialog (o) {
 }
 
 // The find bar: matches highlight as you type; Enter goes to the next.
-function openFind (o, { replace = false } = {}) {
+function openFind (o, { replace = false, text = null } = {}) {
   if (!o.find) {
     const query = el('input', { class: 'find-input', type: 'search', placeholder: 'Find', 'aria-label': 'Find', spellcheck: 'false' })
     const repl = el('input', { class: 'find-input', placeholder: 'Replace with', 'aria-label': 'Replace with', spellcheck: 'false' })
@@ -647,7 +653,7 @@ function openFind (o, { replace = false } = {}) {
   }
   o.find.replaceRow.hidden = !(replace && o.editor.isEditable)
   const { from, to, empty } = o.editor.state.selection
-  if (!empty && !o.find.query.value) { o.find.query.value = o.editor.state.doc.textBetween(from, to, ' ').slice(0, 200); o.find.query.dispatchEvent(new Event('input')) }
+  if (text) { o.find.query.value = text; o.find.query.dispatchEvent(new Event('input')); o.editor.commands.findNext(); syncFind(o) } else if (!empty && !o.find.query.value) { o.find.query.value = o.editor.state.doc.textBetween(from, to, ' ').slice(0, 200); o.find.query.dispatchEvent(new Event('input')) }
   o.find.query.focus()
   o.find.query.select()
 }

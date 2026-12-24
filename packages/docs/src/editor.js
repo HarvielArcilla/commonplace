@@ -21,6 +21,7 @@ import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import { Pagination, PageBreak } from './pagination.js'
 import { blockKey } from './index.js'
 import { EmbedFrom, EmbedMarks } from './embeds.js'
+import { ChangeMarks } from './change-marks.js'
 import { Indent } from './indent.js'
 import { CommentMark, CommentAnchors, Suggestions, ReviewDocument } from './review.js'
 import { Search, Footnote, TableOfContents } from './extras.js'
@@ -193,6 +194,7 @@ export function createDocsEditor ({ kind, element, ydoc, awareness, user, editab
     TableKit.configure({ table: { resizable: false, View: Table } }),
     resizableImage(getMaxImageWidth),
     EmbedFrom,
+    ChangeMarks,
     EmbedMarks.configure({ render: renderEmbed || null }),
     Indent,
     PlainAfterHeading,

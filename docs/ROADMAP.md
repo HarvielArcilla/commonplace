@@ -23,10 +23,6 @@ peer to peer, with no commonplace cloud.
 
 ## 2. Everyone's daily work
 
-- **Search inside files**: a full-text index on each computer of docs,
-  sheets, slides, notes, code, PDF text and book text, kept up to date as
-  files change. Nothing leaves the computer. *Later, once more kinds of
-  file are in.*
 - **Calls and screen sharing** from any file or shared folder (WebRTC,
   peer to peer; a small group connects directly, a larger one through a
   Server computer that forwards streams). *Built for small groups; larger

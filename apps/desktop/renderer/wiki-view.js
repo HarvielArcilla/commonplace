@@ -72,9 +72,9 @@ export function attachWiki (o) {
     lastBack = sig
     back.hidden = !links.length
     back.replaceChildren(
-      el('h2', {}, `Linked from ${links.length === 1 ? '1 page' : `${links.length} pages`}`),
+      el('h2', {}, `Linked from ${links.length === 1 ? '1 file' : `${links.length} files`}`),
       el('ul', {}, ...links.map((l) => el('li', {},
-        el('button', { type: 'button', class: 'link-button', onclick: () => openFile(l.docId) }, l.title),
+        el('button', { type: 'button', class: 'link-button', 'data-peek': l.docId, onclick: () => openFile(l.docId) }, l.title),
         l.context ? el('p', { class: 'wiki-context' }, l.context) : null))))
   }
 

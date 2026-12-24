@@ -11,6 +11,7 @@ import { linesOf } from '@commonplace/tasks/quick'
 import { el, svg, ago, openMenu, dialog, toast, promptText, cleanError, plural } from './ui.js'
 import { icons, kindIcon } from './icons.js'
 import { state, cp, openFile, can } from './state.js'
+import { atMenu } from './at-menu.js'
 import { contacts, knownPerson } from './people.js'
 import { linksOf } from '@commonplace/tasks/links'
 import { linkDialog, linkParts, partOfDialog, setDates } from './task-links.js'
@@ -57,10 +58,12 @@ function build (v, c) {
         field('Epic', el('select', { class: 'panel-epic', disabled: ro, onchange: (e) => set({ epic: e.target.value || null }) }), 'for-work')),
       part('own'),
       part('labels'),
-      field('Notes', el('textarea', { class: 'panel-notes', rows: '5', readOnly: ro, placeholder: 'Details…', oninput: (e) => patch({ notes: e.target.value }) })),
+      field('Notes', el('textarea', { class: 'panel-notes', rows: '5', readOnly: ro, placeholder: 'Details. Type @ to add a file.', oninput: (e) => patch({ notes: e.target.value }) })),
       part('steps'), part('parts'), part('links'), part('refs'), part('talk'),
       v.writable ? part('add') : null,
       el('p', { class: 'fineprint-plain' }, `Added ${new Date(c.created || Date.now()).toLocaleDateString()}`)))
+  // (The file goes on the task's list, and its name in the notes.)
+  if (v.writable) atMenu(v.panel.querySelector('.panel-notes'), { onFile: (f) => { addRef(v.ydoc, c.id, f.docId, state.me.userId); return f.title } })
 }
 
 function fill (v, c) {
@@ -165,7 +168,7 @@ function refs (v, c) {
     const f = state.files.find((x) => x.docId === to)
     const web = /^https?:/i.test(to)
     return el('li', {}, svg(web ? icons.link : kindIcon(f?.kind, f?.thumb?.kind)),
-      web ? el('a', { href: to, target: '_blank', rel: 'noreferrer', title: to }, to.replace(/^https?:\/\/(www\.)?/, '').slice(0, 40)) : f ? el('button', { type: 'button', class: 'link-button', onclick: () => openFile(to) }, f.title || 'Untitled') : el('span', { class: 'fineprint-plain' }, 'A file you don’t have'),
+      web ? el('a', { href: to, target: '_blank', rel: 'noreferrer', title: to }, to.replace(/^https?:\/\/(www\.)?/, '').slice(0, 40)) : f ? el('button', { type: 'button', class: 'link-button', 'data-peek': to, onclick: () => openFile(to) }, f.title || 'Untitled') : el('span', { class: 'fineprint-plain' }, 'A file you don’t have'),
       v.writable ? off('Take it off this task', () => removeRef(v.ydoc, c.id, to)) : null)
   }))]
 }

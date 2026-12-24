@@ -81,6 +81,7 @@ export const codeApp = {
   preview (ydoc) {
     return readSource(ydoc).split('\n').slice(0, 6).join('\n').slice(0, 300)
   },
+  words: readSource,
   thumbnail () { return null },
   history: { roots: [{ name: SOURCE, type: 'text' }] }
 }

@@ -6,7 +6,8 @@ import { cp, shareState } from './shell.js'
 export { cp }
 
 // Opens a file in the Drive from anywhere (a chip, a task on a calendar).
-export const openFile = (docId, initialContent = null) => window.dispatchEvent(new CustomEvent('commonplace:open', { detail: { docId, initialContent } }))
+// how: 'front', 'beside' or 'behind', when it isn't for the click to say.
+export const openFile = (docId, initialContent = null, how = null) => window.dispatchEvent(new CustomEvent('commonplace:open', { detail: { docId, initialContent, how } }))
 
 const PREFS_KEY = 'commonplace.drive.prefs'
 const DEFAULT_PREFS = { mode: 'list', filter: 'all', type: 'all', sort: 'recent' }

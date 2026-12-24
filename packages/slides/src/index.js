@@ -2,6 +2,7 @@
 // merge and restore presentations. The editor lives in the desktop app.
 
 import * as Y from 'yjs'
+import { embedsIn } from './embeds.js'
 import { initSlides, preview, thumbnail, slideIds, readSlide, wordsOf, gridOf, slideMap, SLIDES, SLIDE_DATA, DECK } from './model.js'
 import { makeGrid } from './grid.js'
 import { slideTemplates } from './templates.js'
@@ -23,6 +24,7 @@ function units (ydoc) {
 }
 
 const describe = (el) => (el.type === 'image' ? `Image${el.alt ? `: ${el.alt}` : ''}` : ['table', 'chart', 'kept'].includes(el.type) ? el.label || `Empty ${el.type}` : el.type === 'shape' ? `${el.shape || 'rect'} shape` : 'Empty text box')
+const placeOf = (ydoc, key) => { const n = slideIds(ydoc).indexOf(key.split('|')[0]); return n < 0 ? '' : `slide ${n + 1}` }
 const snapshotUnit = (u) => (u?.props ? JSON.stringify({ props: u.props, words: u.words, cells: u.cells }) : null)
 
 // The owner's decision: one version's element (position, look and text),
@@ -63,10 +65,13 @@ export const slidesApp = {
   exports: ['pptx', 'odp', 'pdf'],
   initContent (ydoc) { initSlides(ydoc) },
   preview,
+  words: (ydoc) => slideIds(ydoc).flatMap((id) => { const s = readSlide(ydoc, id); return [...s.elements.map(wordsOf), s.notes || ''] }).filter(Boolean).join('\n'),
+  linksTo: (ydoc) => embedsIn(ydoc).map((e) => e.from.file),
   thumbnail,
   units,
   resolve,
   snapshotUnit,
+  placeOf,
   templates: slideTemplates,
   history: { roots: [{ name: SLIDES, type: 'array' }, { name: SLIDE_DATA, type: 'map' }, { name: DECK, type: 'map' }] }
 }

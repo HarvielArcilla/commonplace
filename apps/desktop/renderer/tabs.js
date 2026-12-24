@@ -6,6 +6,8 @@
 // Kept for next time (on this computer): which files, their order, and
 // what was shown. A tab from last time loads when it's first shown.
 
+import { openGo } from './go.js'
+import { keepTabs } from './drive-nav.js'
 import { $, el, svg, openMenu, toast, cleanError } from './ui.js'
 import { icons, kindIcon } from './icons.js'
 import { state, cp } from './state.js'
@@ -170,7 +172,14 @@ function place () {
     node.inert = !side
   }
   box($('#drive-view'), DRIVE)
-  for (const t of tabs.values()) box(t.frame, t.key)
+  for (const t of tabs.values()) {
+    box(t.frame, t.key)
+    const shown = Boolean(t.frame) && (t.key === left || t.key === right)
+    if (t.local || shown === Boolean(t.shown)) continue
+    t.shown = shown
+    cp.seeing(t.docId, shown) // (what I've seen of it: drive/parts/since.js)
+    if (shown) t.tab?.backAgain()
+  }
   if (spare) box(spare.frame, null)
   const stage = $('#stage')
   stage.classList.toggle('split', Boolean(right))
@@ -268,6 +277,7 @@ function tabMenu (anchor, key) {
     layout.shown(at).includes(key) && at.right
       ? { label: 'Show one at a time', onSelect: toggleSplit }
       : { label: 'Show beside', hint: 'Next to what you’re looking at', disabled: key === layout.focused(at), onSelect: () => show(key, 'beside') },
+    openFiles().length > 1 ? { label: 'Keep these tabs as a set…', hint: 'In the sidebar, to open together again', onSelect: () => keepTabs() } : null,
     t ? { sep: true } : null,
     t ? { label: 'Close', onSelect: () => drop(t) } : null,
     others.length ? { label: t ? 'Close the others' : 'Close every file', onSelect: all(others) } : null,
@@ -368,6 +378,7 @@ export function initTabs (h) {
     asked: h.asked,
     openLocal: h.openLocal,
     localRoots: h.localRoots,
+    go: () => openGo(),
     ready: (win) => { waiting.get(win)?.(win.tab); waiting.delete(win) },
     focused: (win) => { const t = byWindow(win); if (t) focus(t.key) },
     closed: (win) => { const t = byWindow(win); if (t) drop(t) },
@@ -380,7 +391,7 @@ export function initTabs (h) {
   $('#tabs').addEventListener('wheel', (e) => { if (!e.deltaX && !e.ctrlKey) e.currentTarget.scrollLeft += e.deltaY }, { passive: true })
   draw()
   place()
-  cp.onTabKey((what, n) => ({ close: () => closeTab(), next: () => step(1), before: () => step(-1), reopen, split: toggleSplit, nth: () => showNth(n) })[what]?.())
+  cp.onTabKey((what, n) => ({ close: () => closeTab(), next: () => step(1), before: () => step(-1), reopen, split: toggleSplit, go: () => openGo(), nth: () => showNth(n) })[what]?.())
 }
 
 // The files changed: the names here, and the tabs on screen. The others
@@ -393,6 +404,26 @@ export function filesChanged () {
   }
   draw()
 }
+// ---- sets of tabs -------------------------------------------------------------------------
+// The files open now can be kept as a set in the sidebar, and come back
+// together. (Files on this computer only stay out: a set follows you.)
+
+export const openFiles = () => at.order.filter((k) => tabs.get(k) && !tabs.get(k).local)
+
+// These in place of what's open. Returns how to put that back.
+export function openSet (ids) {
+  const here = ids.filter((id) => tabs.has(id) || state.files.some((f) => f.docId === id && !f.trashedAt))
+  if (!here.length) return null
+  const before = openFiles()
+  const [was, closed] = [layout.focused(at), at.closed]
+  for (const t of [...tabs.values()]) if (!t.local && !here.includes(t.key)) drop(t)
+  at.closed = closed // (put away, not closed one by one)
+  for (const id of here) if (!tabs.has(id)) tabs.set(id, { key: id, docId: id, local: null, title: null, frame: null, tab: null, opened: null, seen: 0 })
+  at = { ...at, order: [...here, ...at.order.filter((k) => !here.includes(k))] }
+  show(here[0])
+  return () => { openSet(before); if (tabs.has(was)) show(was) }
+}
+
 export const eachTab = (fn) => { for (const t of tabs.values()) if (t.tab) fn(t.tab) }
 
 // The file in front, for calls (follow.js).

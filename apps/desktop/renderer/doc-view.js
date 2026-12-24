@@ -52,6 +52,8 @@ import { mountProject, partOf } from './project-view.js'
 import { mountTask } from './task-window.js'
 import { mountRequests } from './requests-view.js'
 import { printable } from './printable.js'
+import { offerCatchUp, sinceMenu } from './since-view.js'
+import { linkedFrom } from './linked-from.js'
 import { META, AUTHORS } from '@commonplace/core/container'
 
 const { joinCall, callIn, callLabel, onCallsChanged } = shell.calls
@@ -74,6 +76,8 @@ export function initDocView ({ onBack }) {
     const press = (action, label, icon) => { const b = $(`[data-action="${action}"]`); return b.hidden ? null : { label: label || b.textContent, icon, onSelect: () => (action === 'export' ? exportMenu(more) : b.click()) } }
     openMenu(more, [
       press('history', 'History', icons.clock), press('call', null, icons.sound), press('page-setup', 'Page setup…', icons.pageSetup), press('export', 'Export…', icons.download),
+      state.open && sinceMenu(state.open),
+      state.open && !state.open.local ? { label: 'What links here', icon: icons.link, onSelect: () => linkedFrom(state.open.docId) } : null,
       ...(state.open?.view?.more?.() || []),
       state.open?.local && state.open.kind === 'notebook' ? { label: 'Open in commonCode', hint: 'As the text it is on disk', icon: icons.code, onSelect: () => { const { rootId, rel } = state.open.local; openLocal(rootId, rel, { asCode: true }) } } : null,
       state.open?.diskPath ? { label: 'Copy path', hint: 'To tell an AI or a terminal where it is', icon: icons.link, onSelect: () => copyPath(state.open.diskPath) } : null
@@ -173,6 +177,7 @@ export async function openDocument (docId, { focusTitle = false, initialContent 
   $('[data-action="page-setup"]').hidden = kind !== 'paged'
   $('[data-action="comments"]').hidden = !reviewable(o)
   if (o.view.comments && o.view.comments !== true && !o.local) attachThreads(o)
+  offerCatchUp(o)
   attachFollow(o)
   renderPresence()
   renderDocMargin()

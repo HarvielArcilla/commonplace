@@ -136,8 +136,17 @@ export function createCodeEditor ({ parent, ytext, awareness, undoManager, fileN
       view.dispatch({ selection: { anchor: l.from }, scrollIntoView: true })
       view.focus()
     },
+    find: (text) => find(view, text),
     destroy () { gone = true; view.destroy() }
   }
+}
+
+// Selects the first of these words, in the middle of the window.
+function find (view, text) {
+  const at = view.state.doc.toString().toLowerCase().indexOf(text.toLowerCase())
+  if (at < 0) return
+  view.dispatch({ selection: { anchor: at, head: at + text.length }, effects: EditorView.scrollIntoView(at, { y: 'center' }) })
+  view.focus()
 }
 
 // A read-only, highlighted view of some text (an old version, or an
@@ -150,5 +159,5 @@ export function createCodeViewer ({ parent, text, fileName }) {
   })
   let gone = false
   languageFor(fileName)?.load().then((support) => { if (!gone) view.dispatch({ effects: lang.reconfigure(support) }) }).catch(() => {})
-  return { view, destroy () { gone = true; view.destroy() } }
+  return { view, find: (text) => find(view, text), destroy () { gone = true; view.destroy() } }
 }

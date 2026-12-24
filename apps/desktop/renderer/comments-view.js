@@ -9,11 +9,12 @@
 //   reveal(anchor) show and select it
 //   mark(threads)  optional: draw markers on what has open threads
 
-import { addThread, reply, editMessage, deleteMessage, setResolved, readThreads, mentionsIn } from '@commonplace/core/threads'
+import { addThread, reply, editMessage, deleteMessage, setResolved, readThreads, mentionsIn, filesIn } from '@commonplace/core/threads'
 import { recordSuggestions, suggestionAuthor } from '@commonplace/docs/comments'
 import { commentAnchors, textAnchor, suggestionList } from '@commonplace/docs/editor'
 import { el, ago, toast } from './ui.js'
-import { state, can } from './state.js'
+import { state, can, openFile } from './state.js'
+import { atMenu } from './at-menu.js'
 import { openPanel, closePanel, openPanelName } from './panel.js'
 import { PEOPLE } from '@commonplace/core/container'
 
@@ -24,7 +25,7 @@ const fileOf = (o) => state.files.find((x) => x.docId === o?.docId)
 // People who can be @-mentioned: everyone with access but me.
 const people = (o) => (fileOf(o)?.members || []).filter((m) => m.userId !== state.me.userId && m.name)
 
-const openFile = () => state.files.find((x) => x.docId === state.open?.docId)
+const thisFile = () => state.files.find((x) => x.docId === state.open?.docId)
 // A Word file on this computer keeps its comments and suggested changes as
 // Word's own, where people are only names ('name:Maya Lin').
 export const reviewsText = (o) => !o.local || /\.(docx|docm|dotx|dotm)$/i.test(o.local.rel)
@@ -32,11 +33,11 @@ export const reviewable = (o) => Boolean(o?.view?.comments) && (!o.local || (o.v
 const onDisk = () => Boolean(state.open?.local)
 const myId = () => (onDisk() ? `name:${state.me.name}` : state.me.userId)
 const named = (userId) => (String(userId || '').startsWith('name:') ? userId.slice(5) : null)
-const canEdit = () => onDisk() || can(openFile(), 'edit')
+const canEdit = () => onDisk() || can(thisFile(), 'edit')
 // Commenters can comment and reply, but not change the text (so their
 // threads in documents are anchored without a mark, and they don't accept
 // or reject suggestions).
-const canComment = () => onDisk() || can(openFile(), 'comment')
+const canComment = () => onDisk() || can(thisFile(), 'comment')
 
 // People who can't edit (viewers, commenters) aren't in the file's people
 // map; their names come from the members list.
@@ -227,7 +228,7 @@ function renderThreads (v, writable, focused) {
   const open = threads.filter((t) => !t.resolved)
   if (!open.length && !v.composing) {
     out.push(el('p', { class: 'panel-note' }, writable
-      ? 'Select something and comment on it, or comment on the whole file. Type @ to mention someone; they’ll be told.'
+      ? 'Select something and comment on it, or comment on the whole file. Type @ for someone, who’ll be told, or a file.'
       : 'No comments yet.'))
   }
   for (const t of open) out.push(threadCard(v, t, null, writable))
@@ -250,73 +251,34 @@ function anchorLabel (o, t) {
 
 // ---- @mentions ------------------------------------------------------------------
 
-// Typing @ in a comment box offers the people with access.
-function mentionable (box) {
-  if (box.dataset.mentions) return
-  box.dataset.mentions = '1'
-  let menu = null
-  const close = () => { menu?.remove(); menu = null }
-  const query = () => {
-    const before = box.value.slice(0, box.selectionStart)
-    const m = /(?:^|\s)@([^\s@]{0,30})$/u.exec(before)
-    return m ? { text: m[1], start: before.length - m[1].length - 1 } : null
-  }
-  const pick = (p, q) => {
-    box.value = `${box.value.slice(0, q.start)}@${p.name} ${box.value.slice(box.selectionStart)}`
-    const at = q.start + p.name.length + 2
-    box.setSelectionRange(at, at)
-    close()
-    box.focus()
-  }
-  box.addEventListener('input', () => {
-    const q = query()
-    const list = q && view ? people(view.o).filter((p) => p.name.toLowerCase().startsWith(q.text.toLowerCase())).slice(0, 6) : []
-    close()
-    if (!list.length) return
-    menu = el('div', { class: 'mention-menu', role: 'listbox' }, ...list.map((p, i) => el('button', {
-      type: 'button',
-      role: 'option',
-      class: `mention-option${i === 0 ? ' active' : ''}`,
-      onmousedown: (e) => { e.preventDefault(); pick(p, q) }
-    }, p.name)))
-    box.after(menu)
-  })
-  box.addEventListener('keydown', (e) => {
-    if (!menu) return
-    const opts = [...menu.querySelectorAll('.mention-option')]
-    const i = opts.findIndex((b) => b.classList.contains('active'))
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault()
-      e.stopImmediatePropagation()
-      opts[i]?.classList.remove('active')
-      opts[(i + (e.key === 'ArrowDown' ? 1 : opts.length - 1)) % opts.length].classList.add('active')
-    } else if (e.key === 'Enter' || e.key === 'Tab') {
-      e.preventDefault()
-      e.stopImmediatePropagation()
-      opts[Math.max(0, i)].dispatchEvent(new MouseEvent('mousedown'))
-    } else if (e.key === 'Escape') { e.stopImmediatePropagation(); close() }
-  }, { capture: true })
-  box.addEventListener('blur', () => setTimeout(close, 150))
-}
+// Typing @ in a comment box offers the people with access, and my files.
+const mentionable = (box) => !onDisk() && atMenu(box, { people: () => (view ? people(view.o) : []), onFile: (f) => { picked.set(f.title, f.docId) } })
+const picked = new Map() // name -> file, of those put in a comment here
 
-// A message's text with the people it mentions picked out.
+// Who and what a comment names, as it's saved.
+const namesIn = (o, text, before = []) => ({ mentions: mentionsIn(text, people(o)), files: filesIn(text, [...before.filter((f) => !picked.has(f.name)), ...[...picked].map(([name, id]) => ({ id, name }))]) })
+
+// A message's text with the people and files it mentions picked out.
 function messageText (o, m) {
-  const names = (m.mentions || []).map((id) => (id === state.me.userId ? state.me.name : people(o).find((p) => p.userId === id)?.name)).filter(Boolean)
   if (!m.text) return el('p', { class: 'message-text message-quiet' }, 'Highlighted') // (a highlight without a note)
+  const files = new Map((m.files || []).map((f) => [`@${f.name}`, f.id]))
+  const names = [...(m.mentions || []).map((id) => (id === state.me.userId ? state.me.name : people(o).find((p) => p.userId === id)?.name)).filter(Boolean).map((n) => `@${n}`), ...files.keys()].sort((a, b) => b.length - a.length)
   if (!names.length) return el('p', { class: 'message-text' }, m.text)
-  const pattern = new RegExp(`(@(?:${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}))`, 'g')
-  return el('p', { class: 'message-text' }, ...m.text.split(pattern).map((part, i) => (i % 2 ? el('span', { class: `mention${part === `@${state.me.name}` ? ' mention-me' : ''}` }, part) : part)))
+  const pattern = new RegExp(`(${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'g')
+  const named = (part) => (files.has(part)
+    ? el('button', { type: 'button', class: 'mention mention-file', 'data-peek': files.get(part), onclick: () => (state.files.some((f) => f.docId === files.get(part)) ? openFile(files.get(part)) : toast(`${part.slice(1)} isn’t in your Drive.`)) }, part.slice(1))
+    : el('span', { class: `mention${part === `@${state.me.name}` ? ' mention-me' : ''}` }, part))
+  return el('p', { class: 'message-text' }, ...m.text.split(pattern).map((part, i) => (i % 2 ? named(part) : part)))
 }
 
 function composer (v) {
-  const box = el('textarea', { rows: '3', 'data-draft': 'new', placeholder: onDisk() ? 'Add a comment' : 'Add a comment. Type @ to mention someone.', 'aria-label': 'New comment' })
+  const box = el('textarea', { rows: '3', 'data-draft': 'new', placeholder: onDisk() ? 'Add a comment' : 'Add a comment. Type @ for a person or a file.', 'aria-label': 'New comment' })
   const submit = () => {
     const text = box.value.trim()
     if (!text) return
     const { o } = v
     const { from, to, quote, anchor } = v.composing
-    const mentions = mentionsIn(text, people(o))
-    const id = addThread(o.ydoc, { quote, anchor, userId: myId(), text, mentions })
+    const id = addThread(o.ydoc, { quote, anchor, userId: myId(), text, ...namesIn(o, text) })
     if (textMode(o) && !anchor) o.editor.chain().setTextSelection({ from, to }).addComment(id).run()
     v.composing = null
     v.drafts.delete('new')
@@ -360,7 +322,7 @@ function threadCard (v, t, anchor, writable) {
   const sendReply = () => {
     const text = replyBox.value.trim()
     if (!text) return
-    reply(o.ydoc, t.id, { userId: myId(), text, mentions: mentionsIn(text, people(o)) })
+    reply(o.ydoc, t.id, { userId: myId(), text, ...namesIn(o, text) })
     v.drafts.delete(`reply:${t.id}`)
     replyBox.value = ''
   }
@@ -387,7 +349,7 @@ function editInPlace (v, t, m) {
   const msg = [...card.querySelectorAll('.message')][t.messages.findIndex((x) => x.id === m.id)]
   const box = el('textarea', { rows: '3', 'data-draft': `edit:${m.id}`, 'aria-label': 'Edit comment' })
   box.value = m.text
-  const save = () => { editMessage(v.o.ydoc, t.id, m.id, { userId: myId(), text: box.value, mentions: mentionsIn(box.value, people(v.o)) }); v.drafts.delete(`edit:${m.id}`) }
+  const save = () => { editMessage(v.o.ydoc, t.id, m.id, { userId: myId(), text: box.value, ...namesIn(v.o, box.value, m.files) }); v.drafts.delete(`edit:${m.id}`) }
   box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); save() } else if (e.key === 'Escape') render() })
   msg.querySelector('.message-text').replaceWith(box)
   msg.querySelector('.message-tools')?.remove()

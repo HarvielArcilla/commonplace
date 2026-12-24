@@ -36,6 +36,7 @@ export function mountFile (o) {
   return {
     focus: () => v.root.querySelector('button')?.focus({ preventScroll: true }),
     setEditable (writable) { v.writable = writable; draw() },
+    async find (text) { for (let i = 0; i < 30 && !v.viewer; i++) await new Promise((resolve) => setTimeout(resolve, 100)); v.viewer?.find?.(text) },
     // PDFs and books have a way around them (pages, contents, highlights);
     // everything else uses the width.
     get margin () { return v.previewKind === 'pdf' || v.previewKind === 'book' ? { element: fileMargin(v) } : false },

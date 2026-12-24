@@ -3,15 +3,18 @@
 
 import { $, el, toast, confirmAction, cleanError } from './ui.js'
 import { state, cp } from './state.js'
-import { initDrive, renderDrive } from './drive-view.js'
-import { howClicked } from './shell.js'
-import { initTabs, openTab, show as showTab, showDrive, driveShown, localOf, restoreTabs, filesChanged, eachTab, tellFollowers } from './tabs.js'
+import { initDrive, renderDrive, findHere, doings } from './drive-view.js'
+import { howClicked, isGoKey } from './shell.js'
+import { initGo, openGo } from './go.js'
+import { VIEWS, manyOf } from './more.js'
+import { icons, kindIcon } from './icons.js'
+import { initTabs, openFiles, openTab, show as showTab, showDrive, driveShown, localOf, restoreTabs, filesChanged, eachTab, tellFollowers } from './tabs.js'
 import { openLocal, localRoots } from './local-view.js'
 import { joinCall, callIn, callLabel, onCallsChanged, movedTo } from './calls.js'
 import { watchHeads } from './view-heads.js'
 import { renderServers } from './teams-view.js'
 import { renderOrgs } from './orgs-view.js'
-import { goFolder, loadLayout } from './drive-nav.js'
+import { goFolder, goApp, goView, loadLayout, tabSets, openKept, keepTabs } from './drive-nav.js'
 import { renderStorage, renderLimits, renderNetwork, renderLocalRelay } from './settings-view.js'
 import { renderOverview, renderSharing, clearFind } from './settings-home.js'
 import { moveOutDialog, moveInDialog, relayStatus } from './share.js'
@@ -30,10 +33,13 @@ document.body.classList.toggle('mac', cp.platform === 'darwin')
 watchHeads()
 
 // Opens a file in its tab. how: see tabs.js.
-async function open (docId, { how = howClicked(), ...options } = {}) {
+// find: words to go to in it.
+async function open (docId, { how = howClicked(), find = null, ...options } = {}) {
   // A project's task opens on its board.
   const project = state.files.find((f) => f.docId === docId)?.kind === 'task' ? await cp.work('projectOfTask', docId) : null
-  return openTab(project || docId, { how, ...(project ? { initialContent: { card: docId } } : options) })
+  const tab = await openTab(project || docId, { how, ...(project ? { initialContent: { card: docId } } : options) })
+  if (find && !project) tab?.find(find)
+  return tab
 }
 
 async function goToFolder (folderId, how = null) {
@@ -46,7 +52,7 @@ async function goToFolder (folderId, how = null) {
 // From anywhere, a file's tab too: a file (a chip, a link, a task on a
 // calendar), a folder, a page of the settings.
 const ASKED = {
-  open: (d, how) => { if (d?.docId) open(d.docId, { how, ...(d.initialContent ? { initialContent: d.initialContent } : {}) }) },
+  open: (d, how) => { if (d?.docId) open(d.docId, { how: d.how === 'front' ? null : d.how || how, ...(d.initialContent ? { initialContent: d.initialContent } : {}) }) },
   folder: (id, how) => goToFolder(id, how),
   goto: (d) => goToFolder(d?.folderId),
   settings: (d) => openProfileDialog(d?.page || null),
@@ -63,7 +69,25 @@ initTabs({
   openLocal: (rootId, rel, options, how) => openLocal(rootId, rel, options, how),
   localRoots
 })
+window.addEventListener('keydown', (e) => { if (isGoKey(e)) { e.preventDefault(); openGo() } })
+initGo({ open, folder: (id) => goToFolder(id), all: (q) => { showDrive(); findHere(q) }, commands })
 initDrive({ openDocument: open, openJoinDialog, localOf, driveShown, showDrive })
+
+// What the box (go.js) can do besides finding a file.
+function commands () {
+  const place = (go) => () => { if ($('#profile-dialog').open) $('#profile-dialog').close(); showDrive(); go() }
+  const pages = [...document.querySelectorAll('#settings-nav [data-page]')]
+  return [
+    ...doings().map((x) => ({ ...x, run: place(x.run) })),
+    ...Object.entries(VIEWS).map(([id, v]) => ({ name: v.name, icon: v.icon, note: 'Go to', run: place(() => goView(id)) })),
+    ...state.apps.map((a) => ({ name: manyOf(a), icon: kindIcon(a.kind), note: 'Go to', run: place(() => goApp(a.kind)) })),
+    ...tabSets().map((p) => ({ name: p.name, icon: icons.tabs, note: 'Open these tabs', words: 'tabs set', run: () => openKept(p) })),
+    ...(openFiles().length > 1 ? [{ name: 'Keep these tabs as a set', icon: icons.tabs, words: 'save group workspace', run: () => keepTabs() }] : []),
+    { name: 'Activity', icon: icons.clock, note: 'Go to', words: 'notifications news comments', run: () => openActivity({ openThread }) },
+    ...pages.map((b) => ({ name: b.textContent, icon: icons.settings, note: 'Settings', words: document.querySelector(`.settings-page[data-page="${b.dataset.page}"]`)?.dataset.words || '', run: () => openProfileDialog(b.dataset.page) })),
+    { name: 'Keyboard shortcuts', icon: icons.settings, words: 'keys help', run: () => showShortcuts() }
+  ]
+}
 
 // From the activity list or a notification: the file, and the thread in it.
 async function openThread (docId, threadId) {

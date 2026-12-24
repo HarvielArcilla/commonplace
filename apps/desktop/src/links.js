@@ -13,7 +13,7 @@ import { readLists, readCard, addCard, updateCard, moveCard } from '@commonplace
 import { isFinished } from '@commonplace/tasks/issues'
 import { change } from '@commonplace/tasks/where'
 import { addEvent, dayKey, fromDayKey, addDays } from '@commonplace/calendar/model'
-import { readProps, linksIn, linkContext, queryPages } from '@commonplace/docs/wiki'
+import { readProps, linkContext, queryPages } from '@commonplace/docs/wiki'
 
 const MAX_ITEMS = 200
 const DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -51,9 +51,9 @@ export function linkServices (drive) {
     // The pages beside this one that match a list's rule ({ where, sort }).
     wikiQuery: (docId, rule = {}) => queryPages(pagesNear(docId).filter((p) => p.docId !== docId), { where: String(rule.where || '').slice(0, 500), sort: String(rule.sort || 'title').slice(0, 60) }).slice(0, MAX_ITEMS),
 
-    // Pages that link to this one: [{ docId, title, context }].
-    backlinks: (docId) => pages().filter((f) => f.docId !== docId && linksIn(drive.getDoc(f.docId).ydoc).has(docId))
-      .map((f) => ({ docId: f.docId, title: f.title || 'Untitled', context: linkContext(drive.getDoc(f.docId).ydoc, docId) }))
+    // The files that point to this one: [{ docId, title, kind, context }].
+    backlinks: async (docId) => (await drive.words.linking(docId)).map((id) => drive.describe(id)).filter(Boolean)
+      .map((f) => ({ docId: f.docId, title: f.title || 'Untitled', kind: f.kind, context: PAGE_KINDS.has(f.kind) ? linkContext(drive.getDoc(f.docId).ydoc, docId) : '' }))
       .sort((a, b) => a.title.localeCompare(b.title)),
 
     // A new page beside this one, for a [[link]] to a page that isn't there yet.

@@ -41,6 +41,7 @@ import { taskApp } from '@commonplace/tasks'
 import { exportCsv as tasksCsv, exportMarkdown as tasksMarkdown } from '@commonplace/tasks/convert'
 import { applyMarkdown } from '@commonplace/docs/markdown-in'
 import { bring, lookAt } from './bring.js'
+import { wordsOf } from './words-of.js'
 import { isJiraCsv, importJiraCsv, isTrelloJson, importTrelloJson } from '@commonplace/tasks/import'
 import { calendarApp } from '@commonplace/calendar'
 import { mailApp } from '@commonplace/mail'
@@ -136,6 +137,8 @@ let pendingInvite = null
 let pendingNotice = null // shown once the window has loaded
 let pickedScreen = null // the screen or window picked for the next screen share
 const openDocs = new Set()
+const seeing = new Set() // on screen now
+const seen = (docId) => { if (seeing.delete(docId)) drive?.sawAll(docId) }
 let shownDocs = new Set() // those on screen (a tab can be open behind another)
 
 function findInvite (argv) {
@@ -214,6 +217,7 @@ function tabKey ({ type, key, code, control, meta, alt, shift }) {
   if (code === 'KeyW' && !shift) return ['close']
   if (code === 'KeyT' && shift) return ['reopen']
   if (code === 'Backslash' && !shift) return ['split']
+  if (code === 'KeyO' && !shift) return ['go'] // (as well as K, which makes a link of words that are selected)
   const nth = !shift && /^Digit([1-9])$/.exec(code)
   return nth ? ['nth', Number(nth[1])] : null
 }
@@ -371,7 +375,7 @@ function createWindow () {
     e.preventDefault()
     send('tab:key', ...does)
   })
-  win.on('closed', () => { win = null; windowReady = false; openDocs.clear() })
+  win.on('closed', () => { win = null; windowReady = false; for (const id of seeing) seen(id); openDocs.clear() })
 }
 
 // Full screen on another display when there is one, otherwise a window
@@ -916,7 +920,9 @@ function registerIpc () {
       file: drive.describe(docId)
     }
   })
-  handle('doc:close', (_e, docId) => { runs?.close(docId); if (localDocs?.has(docId)) return localDocs.close(docId); openDocs.delete(docId); drive.setOpen(docId, false) })
+  handle('doc:close', (_e, docId) => { runs?.close(docId); if (localDocs?.has(docId)) return localDocs.close(docId); openDocs.delete(docId); drive.setOpen(docId, false); seen(docId) })
+  handle('doc:seeing', (_e, docId, on) => { if (on) seeing.add(String(docId)); else seen(String(docId)) })
+  handle('doc:since', (_e, docId, at) => drive.sinceLast(String(docId), Number(at) || null))
 
   // Sharing and access (owner actions are checked again in the engine).
   handle('member:role', (_e, docId, userId, role) => drive.setMemberRole(docId, userId, role))
@@ -1610,6 +1616,7 @@ function registerIpc () {
   handle('wiki:pages', (_e, docId) => links.wikiPages(String(docId)))
   handle('wiki:query', (_e, docId, rule) => links.wikiQuery(String(docId), rule && typeof rule === 'object' ? rule : {}))
   handle('wiki:backlinks', (_e, docId) => links.backlinks(String(docId)))
+  handle('words:find', (_e, q) => drive.words.find(String(q || '').slice(0, 200)))
   handle('wiki:new-page', (_e, docId, title) => links.newPage(String(docId), String(title || '')))
 
   // Recovery: one backup file, kept up to date, opened by a recovery key.
@@ -1716,7 +1723,7 @@ async function startDrive () {
   // COMMONPLACE_CHECKPOINT_SECONDS shortens the pause before a version is saved (for testing).
   const pause = Number(process.env.COMMONPLACE_CHECKPOINT_SECONDS) * 1000
   // (Spaces are kept as real files in ~/commonplace unless Sealed or stopped.)
-  drive = new Drive({ dataDir: app.getPath('userData'), storageKey, filesRoot: process.env.COMMONPLACE_FILES_ROOT || path.join(app.getPath('home'), 'commonplace'), apps: APPS, swarm: swarmOptions(), history: pause ? { idleMs: pause } : {}, makeThumb, appVersion: app.getVersion() })
+  drive = new Drive({ dataDir: app.getPath('userData'), storageKey, filesRoot: process.env.COMMONPLACE_FILES_ROOT || path.join(app.getPath('home'), 'commonplace'), apps: APPS, swarm: swarmOptions(), history: pause ? { idleMs: pause } : {}, makeThumb, readWords: wordsOf, appVersion: app.getVersion() })
   if (localRelay?.server) drive.useLocalRelay(localRelay.server)
   drive.on('error', (err) => console.error('[commonplace]', err))
   mail = new Mail(drive)
@@ -1759,6 +1766,7 @@ async function startDrive () {
     if (origin !== 'renderer' && openDocs.has(docId)) send('doc:awareness', docId, update)
   })
   await drive.start()
+  drive.words.start()
   backups?.destroy()
   backups = new Backups({ drive, dataDir: app.getPath('userData') })
   forms = formServices(drive)
@@ -1841,6 +1849,7 @@ app.on('before-quit', (event) => {
   if (stopping || !drive) return
   event.preventDefault()
   stopping = true
+  for (const id of seeing) seen(id)
   videoSaves.cancelAll()
   runs?.destroy()
   tex.destroy()

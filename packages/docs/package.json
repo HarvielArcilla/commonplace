@@ -11,6 +11,7 @@
     "./compare": "./src/compare.js",
     "./merge": "./src/merge.js",
     "./embeds": "./src/embeds.js",
+    "./change-marks": "./src/change-marks.js",
     "./comments": "./src/comments.js",
     "./wiki": "./src/wiki.js",
     "./markdown-out": "./src/markdown-out.js",

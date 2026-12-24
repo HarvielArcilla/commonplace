@@ -40,6 +40,14 @@ export function mountSheet (o) {
     focus: () => v.focus(),
     setEditable (writable) { v.setWritable(writable) },
     margin: false, // (the grid uses the width)
+    find (text) {
+      const want = text.toLowerCase()
+      for (const { id } of sheetList(o.ydoc)) {
+        const s = readSheet(o.ydoc, id)
+        const at = [...s.filled()].find(([r, c]) => s.get(r, c)?.text?.toLowerCase().includes(want))
+        if (at) { if (id !== v.sheetId) switchTo(v, id); select(v, at[0], at[1]); return }
+      }
+    },
     sight: {
       surface: () => v.table,
       // (Its first row and column on screen, whatever fits in the window.)

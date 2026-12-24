@@ -2,7 +2,7 @@
 // merge and restore spreadsheets. The grid UI lives in the desktop app.
 
 import { exportCsv, applyCsv, mendCsv, delimiterOf } from './convert.js'
-import { initSheets, preview, previewGrid, sheetList, sheetMap, context, SHEETS, SHEET_DATA, CHARTS, NAMES, TABLES } from './model.js'
+import { colName, initSheets, preview, words, previewGrid, sheetList, sheetMap, context, SHEETS, SHEET_DATA, CHARTS, NAMES, TABLES } from './model.js'
 import { RULES } from './rules.js'
 import { sheetTemplates } from './templates.js'
 import { toDisplay } from './formula.js'
@@ -18,6 +18,16 @@ function units (ydoc) {
     }
   }
   return out
+}
+
+// Where a unit is, in words: "B3", with its sheet when there are more.
+function placeOf (ydoc, key) {
+  const [id, cell] = key.split('|')
+  const all = sheetList(ydoc)
+  const s = all.find((x) => x.id === id)
+  const [row, col] = cell.split(':')
+  const [r, c] = [s?.rows.indexOf(row) ?? -1, s?.cols.indexOf(col) ?? -1]
+  return r < 0 || c < 0 ? '' : `${all.length > 1 ? `${s.name} ` : ''}${colName(c)}${r + 1}`
 }
 
 const snapshotUnit = (u) => (u?.cell ? JSON.stringify(u.cell) : null)
@@ -47,10 +57,12 @@ export const sheetsApp = {
   disk: { ext: 'csv', editable: true, read: (ydoc) => exportCsv(ydoc), write: (ydoc, text) => applyCsv(ydoc, text), take: (ydoc, text, delimiter) => applyCsv(ydoc, text, undefined, { delimiter, asText: true }), mend: mendCsv, delimiterOf },
   initContent (ydoc) { initSheets(ydoc) },
   preview,
+  words,
   thumbnail: (ydoc) => ({ grid: previewGrid(ydoc) }),
   units,
   resolve,
   snapshotUnit,
+  placeOf,
   templates: sheetTemplates,
   history: { roots: [{ name: SHEETS, type: 'array' }, { name: SHEET_DATA, type: 'map' }, { name: RULES, type: 'map' }, { name: CHARTS, type: 'map' }, { name: NAMES, type: 'map' }, { name: TABLES, type: 'map' }] }
 }

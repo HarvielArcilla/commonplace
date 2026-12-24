@@ -49,6 +49,9 @@ export function shareState (state) {
 let mine = [null, null]
 const me = (x) => { if (mine[0] !== x) mine = [x, own(x)]; return mine[1] }
 
+// Ctrl+K or ⌘K: go to anything (go.js).
+export const isGoKey = (e) => !e.defaultPrevented && e.key?.toLowerCase() === 'k' && !e.shiftKey && !e.altKey && (e.metaKey || e.ctrlKey)
+
 // ---- how a click asks for something to open ----------------------------------------
 
 // With Ctrl or ⌘ it opens behind, with Shift beside what's here.

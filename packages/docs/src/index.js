@@ -7,7 +7,7 @@
 //   markdown - flowing text, Notion-like, round-trips with .md files
 //   paged    - real pages with page setup, round-trips with .docx files
 
-import { frontMatter, readProps } from './wiki.js'
+import { frontMatter, linksIn, readProps } from './wiki.js'
 import { toMarkdown } from './markdown-out.js'
 import { applyMarkdown } from './markdown-in.js'
 import { mendMarkdown } from './markdown-mend.js'
@@ -37,6 +37,27 @@ function preview (ydoc) {
   }
   walk(ydoc.getXmlFragment(CONTENT_FIELD))
   return parts.join(' ').replace(/\s+/g, ' ').trim()
+}
+
+// Its words, a line for each paragraph, heading or cell.
+const LINES = new Set(['paragraph', 'heading', 'codeBlock'])
+function words (ydoc) {
+  const out = []
+  let line = ''
+  const walk = (node) => {
+    if (node instanceof Y.XmlText) { line += node.toDelta().map((d) => (typeof d.insert === 'string' ? d.insert : '')).join(''); return }
+    if (node instanceof Y.XmlElement) {
+      if (node.nodeName === 'chip') { line += node.getAttribute('label') || ''; return }
+      if (node.nodeName === 'footnote') { line += ` ${node.getAttribute('text') || ''} `; return }
+      if (node.nodeName === 'inlineMath' || node.nodeName === 'blockMath') { line += node.getAttribute('latex') || ''; return }
+      if (node.nodeName === 'hardBreak') { line += ' '; return }
+    }
+    node.toArray().forEach(walk)
+    if (node instanceof Y.XmlElement && LINES.has(node.nodeName) && line.trim()) { out.push(line.trim()); line = '' }
+  }
+  walk(ydoc.getXmlFragment(CONTENT_FIELD))
+  if (line.trim()) out.push(line.trim())
+  return [...Object.values(readProps(ydoc)), ...out].join('\n')
 }
 
 // Conflict units: each top-level block of the content (paragraph, heading,
@@ -116,6 +137,8 @@ export const markdownApp = {
   exports: ['md', 'docx', 'odt'],
   initContent (ydoc) { ydoc.getXmlFragment(CONTENT_FIELD) },
   preview,
+  words,
+  linksTo: linksIn,
   units,
   resolve,
   snapshotBlock,
@@ -138,6 +161,8 @@ export const pagedApp = {
     ydoc.getMap('page').set('setup', { ...DEFAULT_PAGE, margins: { ...DEFAULT_PAGE.margins } })
   },
   preview,
+  words,
+  linksTo: linksIn,
   units,
   resolve,
   snapshotBlock,

@@ -102,6 +102,15 @@ export function mountPdf ({ parent, src, data = null, at = null, onPoint = null,
     zoomOut () { v.fit = false; layout(v, Math.max(0.25, (v.zoom || 1) / 1.2)) },
     fitWidth () { v.fit = v.fit === 'width' ? 'page' : 'width'; layout(v, null) },
     place: () => ({ fit: v.fit, zoom: v.zoom, top: v.scroller.scrollTop }),
+    // To the first page with these words, once it's open.
+    async find (words) {
+      const want = words.toLowerCase().replace(/\s+/g, ' ')
+      for (let i = 0; i < 50 && !v.pages.length; i++) await new Promise((resolve) => setTimeout(resolve, 100))
+      for (const [i, p] of v.pages.entries()) {
+        const { items } = await p.page.getTextContent()
+        if (items.map((x) => x.str + (x.hasEOL ? ' ' : '')).join('').replace(/\s+/g, ' ').toLowerCase().includes(want)) { this.goTo(i + 1); return }
+      }
+    },
     goTo (n) { v.pages[n - 1]?.box.scrollIntoView({ block: 'start' }) },
     // The selected text, as a place: { page, start, end, text } or null.
     selection: () => selectionPlace(v),

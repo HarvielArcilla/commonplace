@@ -2,7 +2,7 @@
 // and restore notebooks. The notebook itself, and what runs its code, live
 // in the desktop app.
 
-import { initNotebook, preview, addCell, CELLS, NOTEBOOK } from './model.js'
+import { allCells, initNotebook, preview, addCell, CELLS, NOTEBOOK } from './model.js'
 
 const template = (id, name, description, lang, cells) => ({ id, name, description, build (ydoc) { ydoc.transact(() => { ydoc.getMap(NOTEBOOK).set('lang', lang); for (const [type, text] of cells) addCell(ydoc, { type, text }) }) } })
 
@@ -15,6 +15,7 @@ export const notebookApp = {
   exports: ['ipynb'],
   initContent (ydoc) { initNotebook(ydoc) },
   preview,
+  words: (ydoc) => allCells(ydoc).map((c) => c.text).join('\n'),
   templates: [
     template('notebook-data', 'Look at some data', 'A table read from a file, summed up and drawn, in Python', 'python', [
       ['markdown', '# What the data says\n\nPut the name of a file next to this notebook below, then press **Shift+Enter** in each cell.'],

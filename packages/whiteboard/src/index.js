@@ -48,6 +48,7 @@ export const whiteboardApp = {
   exports: ['svg', 'png'],
   initContent (ydoc) { initBoard(ydoc) },
   preview,
+  words: (ydoc) => allShapes(ydoc).map((s) => s.text || s.name).filter(Boolean).join('\n'),
   thumbnail,
   units,
   resolve,

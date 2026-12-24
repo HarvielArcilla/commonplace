@@ -63,13 +63,15 @@ export function parseFrontMatter (markdown) {
 
 // ---- links between pages -----------------------------------------------------------
 
-// The pages (and files) a document links to with chips: Set of ids.
+// The files a document points to, with chips or by showing something from
+// them (embeds.js): Set of ids.
 export function linksIn (ydoc) {
   const out = new Set()
   const walk = (node) => {
     for (const c of node.toArray()) {
       if (!(c instanceof Y.XmlElement)) continue
       if (c.nodeName === 'chip' && (c.getAttribute('kind') === 'page' || c.getAttribute('kind') === 'file') && c.getAttribute('ref')) out.add(c.getAttribute('ref'))
+      if (c.getAttribute('from')?.file) out.add(c.getAttribute('from').file)
       walk(c)
     }
   }

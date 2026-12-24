@@ -98,6 +98,7 @@
       "src/data-worker.bundle.js",
       "src/pack-worker.bundle.js",
       "src/db-worker.bundle.js",
+      "src/words-worker.bundle.js",
       "src/run/python.py",
       "src/run/r.R",
       "src/preload.cjs",

@@ -126,6 +126,11 @@ Both have links (Ctrl/Cmd+click opens them in the browser), LaTeX math rendered 
 - **Printing goes through a hidden window.** A frame can't be printed alone, so the page is laid out in the frame, and its finished HTML is printed by a window with scripts turned off.
 - **Nothing is shared between frames but the shell.** Memory in one isn't there in another, so anything copied from one file to paste in the next goes through the clipboard (`clip.js`).
 
+- **What's been seen** is told by the shell as tabs are shown and put away, since a tab can be open for days without being looked at. When one's put away a version is kept (`drive/parts/since.js`), and the next time it's compared, a paragraph, cell or shape at a time (each app's `units`), with how the file is now. It's only worked out when someone else has written something since.
+- **A set of tabs** is a pin in the sidebar's layout: a name and the files' ids.
+
+**Finding words, and links (`drive/src/words.js`).** Each app says what words its files have (`words(ydoc)`) and what they point to (`linksTo(ydoc)`); files named in comments are added for every app. Uploaded files are read by a worker with nothing else to do (`src/words-worker.js`). What's found is kept beside each file, encrypted like the rest of it, with a stamp that says when it's out of date. Looking is reading through all of it: milliseconds for thousands of files, and there's no index to go wrong. "What links here" is the same thing the other way round. None of it leaves the computer.
+
 **One file in another (`core/embed.js`, `renderer/embed.js`, `embed-sources.js`).** What's put in is a copy, with where it's from beside it: `{ file, name, part, what, sig, at, by }`.
 
 - **A copy, so everyone sees the same thing**, with or without the file it's from, offline, exported or printed. It can't change under a reader, and it can't show them more of a file than was put there.

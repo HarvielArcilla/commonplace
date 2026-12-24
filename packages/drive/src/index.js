@@ -13,6 +13,7 @@ import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 import * as Y from 'yjs'
 import { FileStore, SyncEngine, SwarmTransport, LanTransport, RelayClient, formatRelayAddress, loadOrCreateIdentity, canEdit, newDocSecret, deriveDocKeys, encodeInvite, parseInvite, initContainer, readMeta, updatePerson, History, restoreContent, BlobStore, directory, META, PEOPLE, AUTHORS, isHex64, isDocId, mixParts } from '@commonplace/core'
+import { Words } from './words.js'
 import { Files, filesApp } from './files.js'
 import { Policy } from './policy.js'
 import { Guests } from './guests.js'
@@ -28,6 +29,7 @@ import { Folders } from './parts/folders.js'
 import { Limits } from './parts/limits.js'
 import { Relays, RELAYS_MAP } from './parts/relays.js'
 import { VersionHistory } from './parts/history.js'
+import { SinceLast } from './parts/since.js'
 import { Computers } from './parts/computers.js'
 import { TeamDrives } from './parts/drives.js'
 import { Chat, chatApp } from './parts/chat.js'
@@ -72,6 +74,7 @@ const movesAnything = (event) => [...event.changes.keys].some(([id, { action, ol
 export class Drive extends EventEmitter {
   // transport: sync over the internet (Hyperswarm). lan: also find computers
   // on the same network directly, with or without internet (options for tests).
+  // readWords(bytes, name): the words in an uploaded file (words.js; optional).
   // makeThumb(path): a small JPEG data URL for an uploaded image (optional).
   // policy: values that replace the default limits (see policy.js);
   // appVersion: this app's version, shown to the people you sync with.
@@ -80,7 +83,7 @@ export class Drive extends EventEmitter {
   // a file next to the Drive.
   // keepEverything: a server's Drive, which keeps files that leave its
   // folders (see docs/TEAM-DRIVES.md) instead of letting them go.
-  constructor ({ dataDir, apps = [], swarm = {}, transport = true, lan = true, history = {}, deviceName = defaultDeviceName(), makeThumb = null, policy = {}, guestGraceMs = GUEST_GRACE_MS, appVersion = null, keepEverything = false, storageKey = null, filesRoot = null }) {
+  constructor ({ dataDir, apps = [], swarm = {}, transport = true, lan = true, history = {}, deviceName = defaultDeviceName(), makeThumb = null, policy = {}, guestGraceMs = GUEST_GRACE_MS, appVersion = null, keepEverything = false, storageKey = null, filesRoot = null, readWords = null }) {
     super()
     this.dataDir = dataDir
     this.keepEverything = keepEverything
@@ -105,6 +108,7 @@ export class Drive extends EventEmitter {
     this.engine.isBlocked = (userId) => this.policy.isBlocked(userId)
     this.engine.answerLimit = () => this.policy.get('answersPerPerson')
     this.uploads = new Files(this, { makeThumb })
+    this.words = new Words(this, { readFile: readWords })
     this.openFolders = new OpenFolders(this, { filesRoot })
     this.shared = new SharedFolders(this)
     this.activity = new Activity(this)
@@ -268,6 +272,7 @@ export class Drive extends EventEmitter {
   }
 
   async stop () {
+    this.words.stop()
     this.stopped = true
     this._stopOrgs()
     this.openFolders.stop()
@@ -448,6 +453,7 @@ export class Drive extends EventEmitter {
       trashedAt: entry.trashedAt || null,
       addedAt: entry.addedAt,
       lastOpenedAt: entry.lastOpenedAt || null,
+      lastSeenAt: entry.lastSeenAt || null, // (put away; parts/since.js)
       lastEditedAt: entry.lastEditedAt || null,
       // Most recent change by anyone, and who made it if it wasn't me.
       lastChangeAt: changeAt || null,
@@ -1110,7 +1116,7 @@ const HOT = new Set(['folder', 'share', 'server', 'org', 'requests', 'chat', 'no
 const LOOKS = 3 // raised when what a glance holds changes (glance, _look)
 const NO_GLANCE = { people: {}, preview: '', thumb: null, review: { comments: 0, suggestions: 0 }, conflicts: [], relays: [] }
 
-mixParts(Drive, [Access, Chat, Computers, Conflicts, Dates, Notes, Folders, Limits, Orgs, Projects, Relays, Requests, Summary, Tags, TaskLinks, Tasks, TeamDrives, VersionHistory])
+mixParts(Drive, [Access, Chat, Computers, Conflicts, Dates, Notes, Folders, Limits, Orgs, Projects, Relays, Requests, Summary, Tags, TaskLinks, SinceLast, Tasks, TeamDrives, VersionHistory])
 
 // A stable id for this computer, kept outside the identity so linking or
 // moving a Drive never copies it.

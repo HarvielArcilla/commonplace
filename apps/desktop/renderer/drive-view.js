@@ -5,7 +5,7 @@ import { initLocal, drawLocal, renderLocalCrumbs, localNewMenu, copyPath } from 
 import { isPageFile } from './page-frame.js'
 import { look, initKeys, keepPlace } from './look.js'
 import { drawLong } from './long-list.js'
-import { cover, canCover } from './covers.js'
+import { thumbnail } from './thumbs.js'
 import { $, el, svg, ago, listNames, plural, toast, openMenu, dialog, promptText, confirmAction, cleanError } from './ui.js'
 import { icons, kindIcon } from './icons.js'
 import { newCodeFile } from './code-view.js'
@@ -17,7 +17,8 @@ import { shareDialog, shareFolder, refreshLists, setSyncMode, moveInDialog } fro
 import { restoreDialog } from './recovery-view.js'
 import { conflictsDialog } from './conflicts.js'
 import { teamDrives, driveOfFolder, driveCrumb, driveBar, driveEmpty, moveNote, driveSettings } from './teams-view.js'
-import { initNav, renderNav, isPinned, togglePin, folderIcon } from './drive-nav.js'
+import { initNav, renderNav, isPinned, togglePin, folderIcon, goView, viewName } from './drive-nav.js'
+import { VIEWS, manyOf } from './more.js'
 import { statusCell } from './status-marks.js'
 import { drawWork, day, dayName } from './work-view.js'
 import { drawSummary } from './summary-view.js'
@@ -56,12 +57,12 @@ export function initDrive (h) {
   initNav({ goTo, folderStats, openDocument: (id) => handlers.openDocument(id) })
   initLocal({ openDocument: (id, opts) => handlers.openDocument(id, opts), render: renderDrive, localOf: (id) => handlers.localOf(id), seen: () => handlers.driveShown(), show: () => handlers.showDrive(), shared: (spaceId) => { goTo(spaceId); setTimeout(() => shareDialog(spaceId), 300) } })
   $('[data-action="new"]').addEventListener('click', (e) => (state.local ? localNewMenu(e.currentTarget) : openNewMenu(e.currentTarget)))
-  $('[data-action="join"]').addEventListener('click', () => handlers.openJoinDialog())
   for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => { state.prefs.mode = b.dataset.view; savePrefs(); renderDrive() })
   $('#type-filter').addEventListener('change', (e) => { state.prefs.type = e.target.value; savePrefs(); renderDrive() })
   $('#sort').addEventListener('change', (e) => { state.prefs.sort = e.target.value; savePrefs(); renderDrive() })
   $('#search').addEventListener('input', (e) => { state.query = e.target.value; renderDrive() })
   $('#search').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.target.value = ''; state.query = ''; renderDrive() } })
+  $('#search').addEventListener('blur', () => renderControls())
   cp.onAddProgress((n, of) => { if (adding) toast(`Adding ${n + 1} of ${of}…`, null, { timeout: 60000 }) })
   // Files dragged in from the computer are copied into the folder on screen.
   const drive = $('#drive-view')
@@ -389,10 +390,11 @@ function renderCrumbs () {
   // The first crumb is the drive: My Drive, or the team drive it's in.
   const team = path[0]?.teamDrive ? path[0] : null
   if (team) path = path.slice(1)
-  const VIEW_NAMES = { recent: 'Recent', starred: 'Starred', shared: 'Shared with me', mine: 'Owned by me', trash: 'Trash', work: 'My work', requests: 'Requests', summary: 'Summary', ...(tagHere() ? { [state.prefs.filter]: `#${tagName()}` } : {}) }
   const app = state.prefs.type !== 'all' ? state.apps.find((a) => a.kind === state.prefs.type) : null
-  const root = app ? (app.kind === 'mail' ? 'Mail' : app.kind === 'contacts' ? 'Contacts' : app.name) : VIEW_NAMES[state.prefs.filter] || team?.name || 'My Drive'
-  const crumbs = [{ id: team?.id || null, name: root, drive: !app && !VIEW_NAMES[state.prefs.filter] }, ...(app || VIEW_NAMES[state.prefs.filter] ? [] : path), ...(inTasks() ? [{ name: 'Tasks', tasks: true }] : [])]
+  // (The chips say which part of My Drive this is.)
+  const inDrive = !app && CHIPS.some(([id]) => id === state.prefs.filter)
+  const root = app ? manyOf(app) : inDrive ? team?.name || 'My Drive' : tagHere() ? `#${tagName()}` : VIEWS[state.prefs.filter]?.name
+  const crumbs = [{ id: team?.id || null, name: root, drive: inDrive }, ...(inDrive ? path : []), ...(inTasks() ? [{ name: 'Tasks', tasks: true }] : [])]
   crumbs.forEach((c, i) => {
     const last = i === crumbs.length - 1
     if (i > 0) nav.append(el('span', { class: 'crumb-sep', 'aria-hidden': 'true' }, '/'))
@@ -419,11 +421,29 @@ function renderCrumbs () {
   })
 }
 
+// Over My Drive: all of it, or part. (Other views are under Everything else.)
+const CHIPS = [['all', 'All'], ['recent', 'Recent'], ['starred', 'Starred'], ['shared', 'Shared with me']]
+
 function renderControls () {
+  const { filter, type: only } = state.prefs
+  const chips = !state.local && !state.folderId && !state.query && CHIPS.some(([id]) => id === filter)
+  $('#view-chips').hidden = !chips
+  if (chips) $('#view-chips').replaceChildren(...CHIPS.map(([id, name]) => el('button', { type: 'button', class: 'view-chip', 'aria-pressed': String(id === filter), onclick: () => goView(id, only) }, name)))
+  // (A kind of file, or a tag, can be kept in the sidebar as it's shown.)
+  const pin = only !== 'all' || filter.startsWith('tag:') ? (filter === 'all' ? ['app', only] : ['view', only === 'all' ? filter : `${filter} ${only}`]) : null
+  $('#keep-view').hidden = !pin || Boolean(state.local)
+  if (pin) {
+    const on = isPinned(...pin)
+    $('#keep-view').textContent = on ? 'In your sidebar' : 'Keep in sidebar'
+    $('#keep-view').title = on ? 'Remove it from the sidebar' : `Keep “${viewName(filter, only)}” in the sidebar`
+    $('#keep-view').setAttribute('aria-pressed', String(on))
+    $('#keep-view').onclick = () => { togglePin(...pin); renderControls() }
+  }
+  $('.drive-tools .search').hidden = !state.local && !state.query
   for (const b of document.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', String(b.dataset.view === state.prefs.mode))
   const type = $('#type-filter')
   if (type.options.length !== state.apps.length + 1) {
-    type.replaceChildren(el('option', { value: 'all' }, 'All types'), ...state.apps.map((a) => el('option', { value: a.kind }, a.name)))
+    type.replaceChildren(el('option', { value: 'all' }, 'All types'), ...state.apps.map((a) => el('option', { value: a.kind }, manyOf(a))))
   }
   type.value = state.prefs.type
   $('#sort').value = state.prefs.sort
@@ -626,81 +646,6 @@ function renderGrid (list, files, folders, tasks, searching) {
   })
 }
 
-// Miniature of the first page. Paged docs show as a sheet; markdown as a ruled card.
-function thumbnail (f) {
-  const text = f.preview || ''
-  if (f.waitingForPeer) return el('div', { class: 'thumb thumb-waiting', 'aria-hidden': 'true' }, el('span', {}, 'Not here yet'))
-  if (f.kind === 'paged') {
-    return el('div', { class: 'thumb thumb-paged', 'aria-hidden': 'true' },
-      el('div', { class: 'thumb-sheet' }, el('p', {}, text.slice(0, 380) || ' ')))
-  }
-  if (f.kind === 'sheet') {
-    const grid = f.thumb?.grid || []
-    return el('div', { class: 'thumb thumb-grid', 'aria-hidden': 'true' },
-      el('table', {}, el('tbody', {}, ...Array.from({ length: 6 }, (_, r) => el('tr', {}, ...Array.from({ length: 4 }, (_, c) => el('td', {}, grid[r]?.[c] || '')))))))
-  }
-  if (f.kind === 'slides') {
-    const t = f.thumb
-    const k = 168 / 960
-    return el('div', { class: 'thumb thumb-slides', 'aria-hidden': 'true' },
-      el('div', { class: 'thumb-slide', style: `background:${t?.bg || '#fff'};font-family:${t?.font || 'inherit'}` },
-        ...(t?.boxes || []).map((b) => el('div', {
-          class: `thumb-box thumb-box-${b.type}`,
-          style: `left:${b.x * k}px;top:${b.y * k}px;width:${b.w * k}px;height:${b.h * k}px;font-size:${Math.max(4, b.size * k)}px;text-align:${b.align};${b.bold ? 'font-weight:700;' : ''}${b.fill ? `background:${b.fill};` : ''}`
-        }, b.text))),
-      t?.count > 1 ? el('span', { class: 'thumb-count-badge' }, `${t.count} slides`) : null)
-  }
-  if (f.kind === 'project') {
-    const lists = f.thumb?.lists || []
-    return el('div', { class: 'thumb thumb-tasks', 'aria-hidden': 'true' }, ...lists.slice(0, 3).map((l) => el('div', { class: 'tt-list' },
-      el('span', { class: 'tt-name' }, l.name),
-      ...l.cards.slice(0, 3).map((c) => el('span', { class: `tt-card${c.done ? ' done' : ''}` }, c.title || ' ')))))
-  }
-  if (f.kind === 'calendar') {
-    const t = f.thumb
-    if (!t) return el('div', { class: 'thumb thumb-cal', 'aria-hidden': 'true' })
-    const cells = [...Array(t.startsOn).fill(null), ...Array.from({ length: t.days }, (_, i) => i + 1)]
-    return el('div', { class: 'thumb thumb-cal', 'aria-hidden': 'true' },
-      el('span', { class: 'tc-month' }, new Date(t.year, t.month, 1).toLocaleDateString(undefined, { month: 'long' })),
-      el('div', { class: 'tc-grid' }, ...cells.map((d) => el('span', { class: `tc-day${d === t.today ? ' today' : ''}${d && t.busy[d] ? ' busy' : ''}`, style: d && t.busy[d] ? `--ev:${t.busy[d]}` : null }, d ? String(d) : ''))))
-  }
-  if (f.kind === 'whiteboard' || f.kind === 'design') return boardThumb(f.thumb?.shapes || [])
-  if (f.kind === 'paint' && f.thumb?.image) return el('div', { class: 'thumb thumb-image', 'aria-hidden': 'true' }, el('img', { src: f.thumb.image, alt: '' }))
-  if (f.kind === 'file') {
-    const t = f.thumb
-    if (t?.image) return el('div', { class: 'thumb thumb-image', 'aria-hidden': 'true' }, el('img', { src: t.image, alt: '' }))
-    const box = el('div', { class: `thumb thumb-file${t?.risky ? ' risky' : ''}`, 'aria-hidden': 'true' }, svg(kindIcon('file', t?.kind)), el('span', { class: 'tfile-ext' }, (t?.ext || 'file').slice(0, 7)))
-    if (canCover(t?.ext) && f.upload?.ready) cover(box, f)
-    return box
-  }
-  if (f.kind === 'form') {
-    const t = f.thumb || { questions: [] }
-    return el('div', { class: 'thumb thumb-form', 'aria-hidden': 'true' },
-      el('div', { class: 'tf-sheet' }, ...t.questions.slice(0, 3).map((q) => el('div', { class: 'tf-q' },
-        el('span', { class: 'tf-title' }, q.title),
-        ...(q.options.length ? q.options.slice(0, 2).map((o) => el('span', { class: 'tf-opt' }, o)) : [el('span', { class: 'tf-line' })])))),
-      t.responses ? el('span', { class: 'thumb-count-badge' }, `${t.responses} answer${t.responses === 1 ? '' : 's'}`) : null)
-  }
-  return el('div', { class: 'thumb thumb-markdown', 'aria-hidden': 'true' }, el('p', {}, text.slice(0, 300) || ' '))
-}
-
-// A whiteboard in miniature (the model has already scaled it to 160 x 100).
-function boardThumb (shapes) {
-  const ns = 'http://www.w3.org/2000/svg'
-  const svgNode = document.createElementNS(ns, 'svg')
-  svgNode.setAttribute('viewBox', '-6 -6 172 112')
-  const add = (tag, attrs) => { const n = document.createElementNS(ns, tag); for (const [k, val] of Object.entries(attrs)) n.setAttribute(k, val); svgNode.append(n) }
-  for (const s of shapes) {
-    const color = s.color || '#8a8f9b'
-    if (s.type === 'pen' && s.points?.length > 2) add('polyline', { points: s.points.map((n, i) => n + (i % 2 ? s.y : s.x)).join(' '), fill: 'none', stroke: color, 'stroke-width': 1.2 })
-    else if (s.type === 'arrow' || s.type === 'line') add('line', { x1: s.x, y1: s.y, x2: s.x + s.w, y2: s.y + s.h, stroke: color, 'stroke-width': 1.2 })
-    else if (s.type === 'ellipse') add('ellipse', { cx: s.x + s.w / 2, cy: s.y + s.h / 2, rx: Math.abs(s.w / 2), ry: Math.abs(s.h / 2), fill: color, stroke: '#1f2430', 'stroke-width': 0.6 })
-    else if (s.type === 'text') add('rect', { x: s.x, y: s.y + s.h * 0.3, width: s.w * 0.7, height: Math.max(1.5, s.h * 0.25), fill: color, opacity: 0.5 })
-    else add('rect', { x: s.x, y: s.y, width: s.w, height: s.h, rx: 1, fill: color, ...(s.type === 'rect' ? { stroke: '#1f2430', 'stroke-width': 0.6 } : {}) })
-  }
-  return el('div', { class: 'thumb thumb-board', 'aria-hidden': 'true' }, svgNode)
-}
-
 // ---- drag and drop -----------------------------------------------------------
 
 const DRAG_TYPE = 'application/x-commonplace-item'
@@ -744,17 +689,40 @@ export function goTo (folderId) {
   renderDrive()
 }
 
+// Everything with these words in its name, from every folder.
+export function findHere (q) {
+  state.local = null
+  Object.assign(state.prefs, { filter: 'all', type: 'all' })
+  state.query = $('#search').value = q
+  renderDrive()
+}
+
+// What can be done here, by name (go.js).
+export const doings = () => [
+  ...state.apps.map((a) => ({ name: `New ${a.name.toLowerCase()}`, icon: kindIcon(a.kind), words: 'create make start', run: () => newDocument(a.type) })),
+  { name: 'New folder', icon: icons.folder, words: 'create make', run: newFolder },
+  { name: 'New shared folder', icon: icons.sharedFolder, words: 'create make team', run: newSharedFolder },
+  { name: 'Start from a template', icon: icons.template, run: () => templateGallery() },
+  { name: 'Add files', icon: icons.import, words: 'upload import open', run: () => addFiles('files') },
+  { name: 'Add a folder', icon: icons.upload, words: 'upload import', run: () => addFiles('folder') },
+  { name: 'Join with an invite', icon: icons.link, words: 'paste link', run: () => handlers.openJoinDialog() }
+]
+
+const OFTEN = new Set(['markdown', 'paged', 'sheet', 'slides', 'project', 'task', 'whiteboard'])
+const kindEntry = (a) => ({ label: a.name, title: a.description, icon: kindIcon(a.kind), onSelect: () => newDocument(a.type) })
+
 function openNewMenu (anchor) {
   openMenu(anchor, [
-    ...state.apps.map((a) => ({ label: a.name, title: a.description, icon: kindIcon(a.kind), onSelect: () => newDocument(a.type) })),
-    { sep: true },
+    ...state.apps.filter((a) => OFTEN.has(a.kind)).map(kindEntry),
+    { label: 'Another kind…', icon: icons.more, onSelect: () => openMenu(anchor, state.apps.filter((a) => !OFTEN.has(a.kind)).map(kindEntry), { align: 'end', label: 'Create' }) },
     { label: 'From a template…', icon: icons.template, onSelect: () => templateGallery() },
     { sep: true },
     { label: 'Folder', title: 'Just for organizing your Drive', icon: icons.folder, onSelect: newFolder },
     { label: 'Shared folder', title: 'Everyone in it gets what’s inside', icon: icons.sharedFolder, onSelect: newSharedFolder },
     { sep: true },
     { label: 'Add files…', title: 'Word, Excel, PowerPoint, PDFs, pictures, Jira and Trello exports, anything', icon: icons.import, onSelect: () => addFiles('files') },
-    { label: 'Add a folder…', title: 'Copies of everything in it. To work on the files where they are, use On this computer', icon: icons.upload, onSelect: () => addFiles('folder') }
+    { label: 'Add a folder…', title: 'Copies of everything in it. To work on the files where they are, use On this computer', icon: icons.upload, onSelect: () => addFiles('folder') },
+    { label: 'Join with an invite…', title: 'Paste the link someone sent you', icon: icons.link, onSelect: () => handlers.openJoinDialog() }
   ], { align: 'end', label: 'Create' })
 }
 

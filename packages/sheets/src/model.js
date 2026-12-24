@@ -458,6 +458,18 @@ export function preview (ydoc) {
 }
 
 // A grid of displayed text (for the Drive thumbnail): top-left corner.
+// Every cell's words (not its bare numbers), a line for each row.
+export function words (ydoc) {
+  const out = []
+  for (const { id, name } of sheetList(ydoc)) {
+    const s = readSheet(ydoc, id)
+    const rows = new Map()
+    for (const [r, c] of s.filled()) { const t = s.get(r, c)?.text; if (t) rows.set(r, [...(rows.get(r) || []), [c, t]]) }
+    out.push(name, ...[...rows].sort((a, b) => a[0] - b[0]).map(([, cells]) => cells.sort((a, b) => a[0] - b[0]).map(([, t]) => String(t).replace(/\s+/g, ' ')).join('  ')).filter((l) => /\p{L}/u.test(l)))
+  }
+  return out.join('\n')
+}
+
 export function previewGrid (ydoc, rows = 6, cols = 4) {
   const first = sheetList(ydoc)[0]
   if (!first) return []

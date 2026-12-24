@@ -14,7 +14,7 @@
 
 import { META, chosenVersions } from '@commonplace/core/container'
 import { PRIORITIES } from './issues.js'
-import { cleanLabels, stepsOf } from './parts.js'
+import { cleanLabels, refsOf, stepsOf } from './parts.js'
 import { isDay } from './days.js'
 import { idFrom } from './where.js'
 
@@ -92,6 +92,8 @@ export const taskApp = {
   exports: [],
   initContent (ydoc) { ydoc.getMap(TASK).set('created', Date.now()) },
   preview: (ydoc) => String(ydoc.getMap(TASK).get('notes') || '').replace(/\s+/g, ' ').slice(0, 300),
+  linksTo: (ydoc) => refsOf(readTask(ydoc)).map((r) => r.to),
+  words: (ydoc) => { const t = readTask(ydoc); return [t.notes, ...stepsOf(t).map((s) => s.text), (t.labels || []).join(' ')].filter(Boolean).join('\n') },
   thumbnail: (ydoc) => ({ done: Boolean(ydoc.getMap(TASK).get('done')), epic: ydoc.getMap(TASK).get('type') === 'epic' }),
   work: readTask,
   // Two versions of a task are settled whole; "both" keeps the first, with

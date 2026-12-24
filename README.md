@@ -21,7 +21,11 @@ Work on the same file at the same time, see each other's cursors, leave comments
 
 ## The apps
 
-**commonDrive** keeps your files: list or icons, folders, filters, search, and a history of every version. Projects have a shelf of their own at the top, each with what it's for, how much is done and when it's due. In the list, a folder opens in place with its arrow (or → and ← on the keyboard).
+**commonDrive** keeps your files: list or icons, folders, filters, and a history of every version. Projects have a shelf of their own at the top, each with what it's for, how much is done and when it's due. In the list, a folder opens in place with its arrow (or → and ← on the keyboard).
+
+The sidebar holds a few places, and whatever you pin there: a folder, a file, an app, a view, or a set of tabs to open together again. The rest is one click away under **Everything else**. **Go to…** (Ctrl+K, or ⌘K, anywhere) finds a file by its name or by the words in it, documents, spreadsheets, PDFs, Word files and books included, and opens it at that place. It also starts new files and goes to settings.
+
+**Links** go both ways. Type `@` in a document, in the comments of any file, or in a task's notes to point to a file; that file's ⋯ menu shows what links to it. Rest the mouse on a link to see what it is, and open it there or beside your work. When you come back to a file that others have changed, it says so, and shows you what's different.
 
 ![commonDrive in icon view: a document, a presentation and a spreadsheet](docs/images/drive.png)
 

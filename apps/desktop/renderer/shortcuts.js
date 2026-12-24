@@ -6,6 +6,7 @@ import { el, dialog } from './ui.js'
 
 const SECTIONS = [
   ['Everywhere', [
+    ['Mod K', 'Go to anything: a file, a word in one, something to do (Mod O too)'],
     ['Mod /', 'Show these shortcuts'],
     ['Mod Z', 'Undo your last change'],
     ['Mod Shift Z', 'Redo'],
@@ -32,7 +33,7 @@ const SECTIONS = [
     ['Mod I', 'Italic'],
     ['Mod U', 'Underline'],
     ['Mod E', 'Inline code (notes)'],
-    ['Mod K', 'Link'],
+    ['Mod K', 'Link the words you’ve selected'],
     ['Mod F', 'Find and replace'],
     ['Mod Alt F', 'Footnote'],
     ['Mod Enter', 'Page break (paged documents)'],

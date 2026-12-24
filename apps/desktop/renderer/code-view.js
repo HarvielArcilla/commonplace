@@ -68,6 +68,7 @@ export function mountCode (o) {
   return {
     focus: () => { if (v.mode !== 'page') v.editor.focus() },
     goTo: (line) => v.editor.goTo(line),
+    find: (text) => v.editor.find(text),
     margin: { element: v.tree }, // (the folder's files are its navigator)
     setEditable (writable) { v.writable = writable; v.editor.setReadOnly(!writable); drawStatus(v, name()); drawTree(v) },
     notes: () => [],

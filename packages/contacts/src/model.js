@@ -111,6 +111,8 @@ export function mergeContacts (ydoc, incoming) {
   return [added, updated]
 }
 
+export const words = (ydoc) => allContacts(ydoc).map((c) => [displayName(c), c.org, c.title, ...(c.emails || []).map((e) => e.value || e), ...(c.phones || []).map((p) => p.value || p), c.notes].filter((x) => typeof x === 'string' && x).join('  ').replace(/\s+/g, ' ')).join('\n')
+
 export function preview (ydoc) {
   const all = allContacts(ydoc)
   if (!all.length) return 'No one yet'

@@ -2,7 +2,7 @@
 // together. Mail archives (.eml, .mbox) open as files, read-only; see the
 // desktop app's file view.
 
-import { initMail, preview, MESSAGES, ACCOUNT } from './model.js'
+import { initMail, preview, readMessages, MESSAGES, ACCOUNT } from './model.js'
 
 export const mailApp = {
   type: 'mail',
@@ -13,6 +13,7 @@ export const mailApp = {
   exports: [],
   initContent (ydoc) { initMail(ydoc) },
   preview,
+  words: (ydoc) => readMessages(ydoc).slice(0, 2000).map((m) => [m.subject, m.from?.name || m.from?.address, m.text].filter(Boolean).join('  ').replace(/\s+/g, ' ').slice(0, 2000)).join('\n'),
   history: { roots: [{ name: MESSAGES, type: 'map' }, { name: ACCOUNT, type: 'map' }] }
 }
 

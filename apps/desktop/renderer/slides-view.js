@@ -103,6 +103,7 @@ export function mountSlides (o) {
       render(v)
     },
     margin: { element: v.strip },
+    find (text) { const id = slideIds(v.ydoc).find((x) => { const s = readSlide(v.ydoc, x); return [...s.elements.map(wordsOf), s.notes || ''].some((w) => w.toLowerCase().includes(text.toLowerCase())) }); if (id) goTo(v, id) },
     sight: { surface: () => v.canvas, place: () => ({ slide: v.slideId }), go: (p) => { if (slideIds(v.ydoc).includes(p.slide)) goTo(v, p.slide) } },
     notes: () => [{ text: `${slideIds(v.ydoc).length} slide${slideIds(v.ydoc).length === 1 ? '' : 's'}` }],
     preview (update) {

@@ -2,7 +2,7 @@
 // and told which file to open. Bundled into renderer/dist/tab.js.
 
 import { $ } from './ui.js'
-import { shell } from './shell.js'
+import { shell, isGoKey } from './shell.js'
 import { state, cp } from './state.js'
 import { initDocView, openDocument, closeDocument, renderDocMargin } from './doc-view.js'
 import { showThread } from './comments-view.js'
@@ -10,6 +10,8 @@ import { followed, follow, setPen, drawing, onFollowChanged } from './follow.js'
 import { holdToLooking } from './access-view.js'
 import { setTheme } from './theme.js'
 import { watchHeads } from './view-heads.js'
+import { watchPeeks } from './peek.js'
+import { offerCatchUp } from './since-view.js'
 
 // ---- the margin ------------------------------------------------------------------
 // It's each file's navigator (see renderDocMargin); files that use the width
@@ -34,7 +36,11 @@ narrow.addEventListener('change', asRoom)
 fold.addEventListener('click', () => setFolded(!document.body.classList.contains('margin-folded'), !narrow.matches))
 window.addEventListener('storage', (e) => { if (e.key === FOLD_KEY) asRoom() })
 
+// (What the file does with it comes first.)
+window.addEventListener('keydown', (e) => { if (isGoKey(e)) { e.preventDefault(); shell.go() } })
+
 watchHeads()
+watchPeeks()
 initDocView({ onBack: () => shell.closed(window) })
 holdToLooking()
 cp.getSettings().then((x) => setTheme(x.theme)).catch(() => {})
@@ -52,9 +58,11 @@ window.tab = {
     await openDocument(state.open.docId, { initialContent: copy(content) })
   },
   showThread,
+  find: (text) => state.open?.view?.find?.(text),
   goToLine: (line) => state.open?.view?.goTo?.(line),
   focus: () => state.open?.view?.focus?.(),
   changed () { renderDocMargin(); window.dispatchEvent(new CustomEvent('commonplace:files')) },
+  backAgain: () => state.open && offerCatchUp(state.open, { after: 5 * 60e3 }),
   setTheme,
   followed, follow, setPen, drawing
 }

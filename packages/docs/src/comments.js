@@ -9,7 +9,7 @@ import { readThreads } from '@commonplace/core/threads'
 import { CONTENT_FIELD } from './index.js'
 
 // Threads are shared by every app now; documents anchor them with a mark.
-export { addThread, reply, editMessage, deleteMessage, setResolved, readThreads, mentionsIn } from '@commonplace/core/threads'
+export { addThread, reply, editMessage, deleteMessage, setResolved, readThreads, mentionsIn, filesIn } from '@commonplace/core/threads'
 
 export function recordSuggestions (ydoc, ids, userId) {
   const map = ydoc.getMap('suggestions')

@@ -57,6 +57,7 @@ export const formsApp = {
   exports: ['csv'],
   initContent (ydoc) { initForm(ydoc) },
   preview,
+  words: (ydoc) => readQuestions(ydoc).flatMap((q) => [q.title, q.help, ...(q.options || [])]).filter(Boolean).join('\n'),
   thumbnail,
   units,
   resolve,

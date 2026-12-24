@@ -8,12 +8,13 @@
 // `anchor` says what the thread is about, in the app's own terms (a cell, a
 // card, a slide...): { kind, ...ids }. Documents anchor threads to text with
 // a mark instead, and leave it out. Each message is { id, userId, text, at,
-// editedAt?, mentions? } where mentions lists the userIds @-mentioned in it.
+// editedAt?, mentions?, files? } where mentions lists the userIds @-mentioned
+// in it, and files the files ([{ id, name }]).
 // Threads and their messages are separate CRDT types, so two people
 // replying at once both land.
 
 import * as Y from 'yjs'
-import { isHex64 } from './ids.js'
+import { isDocId, isHex64 } from './ids.js'
 
 export const COMMENTS = 'comments'
 const MAX_TEXT = 4000
@@ -21,6 +22,7 @@ const MAX_MENTIONS = 20
 const newId = () => Array.from(globalThis.crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('')
 const clean = (text) => String(text ?? '').trim().slice(0, MAX_TEXT)
 const cleanMentions = (list) => [...new Set((Array.isArray(list) ? list : []).filter((u) => typeof u === 'string' && isHex64(u)))].slice(0, MAX_MENTIONS)
+const cleanFiles = (list) => (Array.isArray(list) ? list : []).filter((f) => f && isDocId(f.id) && f.name).slice(0, MAX_MENTIONS).map((f) => ({ id: f.id, name: String(f.name).slice(0, 200) }))
 const cleanAnchor = (a) => {
   if (!a || typeof a !== 'object') return null
   const out = {}
@@ -29,14 +31,16 @@ const cleanAnchor = (a) => {
   return typeof out.kind === 'string' ? out : null
 }
 
-function message (userId, text, mentions) {
+function message (userId, text, mentions, files) {
   const m = { id: newId(), userId, text: clean(text), at: Date.now() }
   const list = cleanMentions(mentions)
   if (list.length) m.mentions = list
+  const linked = cleanFiles(files)
+  if (linked.length) m.files = linked
   return m
 }
 
-export function addThread (ydoc, { id = newId(), quote = '', anchor = null, userId, text, mentions = [] }) {
+export function addThread (ydoc, { id = newId(), quote = '', anchor = null, userId, text, mentions = [], files = [] }) {
   const thread = new Y.Map()
   ydoc.transact(() => {
     ydoc.getMap(COMMENTS).set(id, thread)
@@ -48,22 +52,22 @@ export function addThread (ydoc, { id = newId(), quote = '', anchor = null, user
     thread.set('resolved', false)
     const messages = new Y.Array()
     thread.set('messages', messages)
-    messages.push([message(userId, text, mentions)])
+    messages.push([message(userId, text, mentions, files)])
   })
   return id
 }
 
-export function reply (ydoc, threadId, { userId, text, mentions = [] }) {
+export function reply (ydoc, threadId, { userId, text, mentions = [], files = [] }) {
   const thread = ydoc.getMap(COMMENTS).get(threadId)
   if (!thread) return
   ydoc.transact(() => {
-    thread.get('messages').push([message(userId, text, mentions)])
+    thread.get('messages').push([message(userId, text, mentions, files)])
     if (thread.get('resolved')) thread.set('resolved', false) // a reply reopens it
   })
 }
 
 // Only the author of a message can change or delete it.
-export function editMessage (ydoc, threadId, messageId, { userId, text, mentions }) {
+export function editMessage (ydoc, threadId, messageId, { userId, text, mentions, files }) {
   const messages = ydoc.getMap(COMMENTS).get(threadId)?.get('messages')
   const i = messages ? messages.toArray().findIndex((m) => m.id === messageId) : -1
   if (i < 0 || messages.get(i).userId !== userId) return
@@ -71,6 +75,7 @@ export function editMessage (ydoc, threadId, messageId, { userId, text, mentions
     const m = messages.get(i)
     const next = { ...m, text: clean(text), editedAt: Date.now() }
     if (mentions) { const list = cleanMentions(mentions); if (list.length) next.mentions = list; else delete next.mentions }
+    if (files) { const list = cleanFiles(files); if (list.length) next.files = list; else delete next.files }
     messages.delete(i, 1)
     messages.insert(i, [next])
   })
@@ -123,17 +128,23 @@ export const openThreadCount = (ydoc) => readThreads(ydoc).filter((t) => !t.reso
 // Mentions are written "@Name" in the text; this finds who of `people`
 // ([{ userId, name }]) is still mentioned, longest names first.
 // "@Maya Lin" mentions Maya Lin, not Maya.
-export function mentionsIn (text, people) {
+export const mentionsIn = (text, people) => cleanMentions(namedIn(text, people).map((p) => p.userId))
+// The same for files ([{ id, name }]).
+export const filesIn = (text, files) => cleanFiles(namedIn(text, files))
+// The files any comment in a file points to.
+export const commentLinks = (ydoc) => readThreads(ydoc).flatMap((t) => t.messages).flatMap((m) => cleanFiles(m.files)).map((f) => f.id)
+
+function namedIn (text, named) {
   const out = []
   let rest = String(text)
-  const sorted = [...people].filter((p) => p.name).sort((a, b) => b.name.length - a.name.length)
+  const sorted = [...named].filter((p) => p.name).sort((a, b) => b.name.length - a.name.length)
   for (const p of sorted) {
     const re = new RegExp(`@${p.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'gu')
     if (!re.test(rest)) continue
-    out.push(p.userId)
+    out.push(p)
     rest = rest.replace(re, ' ')
   }
-  return cleanMentions(out)
+  return out
 }
 
 // ---- commenters ----------------------------------------------------------------
