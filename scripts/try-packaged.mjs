@@ -67,8 +67,15 @@ try {
   const ask = await until(page, 'The app’s window never came', app)
   for (const type of ['markdown', 'sheet']) {
     const docId = await until(() => ask(`commonplace.createFile('${type}', 'Try ${type}', null)`), `A new ${type} couldn’t be made`, app)
+    // (On screen: the window has caught up, and is listening.)
+    await until(() => ask(`document.body.textContent.includes('Try ${type}')`), `The new ${type} isn’t in the Drive`, app)
     await ask(`window.dispatchEvent(new CustomEvent('commonplace:open', { detail: { docId: '${docId}' } }))`)
-    await until(() => ask('!!document.querySelector(\'.tab-frame:not(.off)\')?.contentDocument?.querySelector(\'.ProseMirror, .sheet-tabs\')'), `A ${type} didn’t open`, app)
+    try {
+      await until(() => ask('!!document.querySelector(\'.tab-frame:not(.off)\')?.contentDocument?.querySelector(\'.ProseMirror, .sheet-tabs\')'), `A ${type} didn’t open`, app)
+    } catch (err) {
+      console.log(await ask(`JSON.stringify({ says: [...document.querySelectorAll('[role=status], [role=alert], dialog[open]')].map((e) => e.textContent.slice(0, 300)), frames: [...document.querySelectorAll('.tab-frame')].map((f) => ({ is: f.className, at: (() => { try { return f.contentWindow.location.href } catch (e) { return e.message } })(), has: f.contentDocument?.body?.innerText?.slice(0, 300) })) }, null, 1)`))
+      throw err
+    }
     console.log(`✓ a ${type} opens`)
   }
 } finally { app.child.kill() }
