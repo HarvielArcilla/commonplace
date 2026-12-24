@@ -225,7 +225,8 @@ function howItsGoing (v) {
   ].filter(Boolean)
   const plans = [...tasks.milestones.map((m) => ({ ...m, icon: '⚑' })), ...tasks.epics.map((e) => ({ ...e, icon: '◆' }))].sort((a, b) => (a.due || '9').localeCompare(b.due || '9'))
   if (!figures.length && !plans.length) return null
-  return section('How it’s going', null, null,
+  const write = async (e) => { e.currentTarget.disabled = true; try { openFile(await cp.projectUpdate(v.o.docId)) } catch (err) { toast(cleanError(err)) } finally { v.refresh() } }
+  return section('How it’s going', null, v.writable ? [action('Write an update', write)] : null,
     figures.length ? el('div', { class: 'figures' }, ...figures) : null,
     tasks.sprints.length || plans.length ? el('ul', { class: 'project-links' },
       ...tasks.sprints.map((s) => el('li', { class: 'project-link' }, el('span', { class: 'plan-mark', 'aria-hidden': 'true' }, '↻'), el('button', { type: 'button', class: 'work-title', onclick: () => v.go('sprints') }, s.name),

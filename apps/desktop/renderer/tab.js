@@ -48,6 +48,8 @@ for (const on of ['pointerdown', 'focusin']) window.addEventListener(on, () => s
 
 // What the shell asks of a tab.
 const copy = (x) => (x == null ? x : structuredClone(x))
+// (Brought to something in it, not back to where I was: left-off.js.)
+const placed = () => { if (state.open) state.open.placed = true }
 window.tab = {
   // Resolves once it's open; to false if it can't be here.
   open: (docId, options) => openDocument(docId, copy(options) || {}),
@@ -57,9 +59,9 @@ window.tab = {
     if (state.open?.view?.show?.(copy(content))) return
     await openDocument(state.open.docId, { initialContent: copy(content) })
   },
-  showThread,
-  find: (text) => state.open?.view?.find?.(text),
-  goToLine: (line) => state.open?.view?.goTo?.(line),
+  showThread: (id) => { placed(); return showThread(id) },
+  find: (text) => { placed(); return state.open?.view?.find?.(text) },
+  goToLine: (line) => { placed(); return state.open?.view?.goTo?.(line) },
   focus: () => state.open?.view?.focus?.(),
   changed () { renderDocMargin(); window.dispatchEvent(new CustomEvent('commonplace:files')) },
   backAgain: () => state.open && offerCatchUp(state.open, { after: 5 * 60e3 }),

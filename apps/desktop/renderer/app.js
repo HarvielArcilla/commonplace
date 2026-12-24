@@ -6,6 +6,7 @@ import { state, cp } from './state.js'
 import { initDrive, renderDrive, findHere, doings } from './drive-view.js'
 import { howClicked, isGoKey } from './shell.js'
 import { initGo, openGo } from './go.js'
+import { JOT_KEY, openJot } from './jot.js'
 import { VIEWS, manyOf } from './more.js'
 import { icons, kindIcon } from './icons.js'
 import { initTabs, openFiles, openTab, show as showTab, showDrive, driveShown, localOf, restoreTabs, filesChanged, eachTab, tellFollowers } from './tabs.js'
@@ -83,6 +84,7 @@ function commands () {
   const place = (go) => () => { if ($('#profile-dialog').open) $('#profile-dialog').close(); showDrive(); go() }
   const pages = [...document.querySelectorAll('#settings-nav [data-page]')]
   return [
+    { name: 'Jot something down', icon: icons.plus, note: JOT_KEY, words: 'capture note task inbox quick write', run: () => openJot({ open }) },
     ...doings().map((x) => ({ ...x, run: place(x.run) })),
     ...Object.entries(VIEWS).map(([id, v]) => ({ name: v.name, icon: v.icon, note: 'Go to', run: place(() => goView(id)) })),
     ...state.apps.map((a) => ({ name: manyOf(a), icon: kindIcon(a.kind), note: 'Go to', run: place(() => goApp(a.kind)) })),

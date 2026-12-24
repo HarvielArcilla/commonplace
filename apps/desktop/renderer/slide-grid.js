@@ -249,7 +249,7 @@ export function insertTable (v, anchor, done, fromSheet) {
       pick.append(n)
     }
   }
-  openMenu(anchor, [{ custom: pick }, { custom: said }, { sep: true }, { label: 'Cells from a spreadsheet…', onSelect: fromSheet }], { label: 'Table' })
+  openMenu(anchor, [{ custom: pick }, { custom: said }, { sep: true }, { label: 'From a spreadsheet or a table…', onSelect: fromSheet }], { label: 'Table' })
 }
 
 // ---- charts ---------------------------------------------------------------------------------

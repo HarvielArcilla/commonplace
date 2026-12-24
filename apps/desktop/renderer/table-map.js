@@ -1,4 +1,4 @@
-// A table as a map: a dot for each record with a place, in the colour of a
+// A table as a map: a dot for each record with a place, in the color of a
 // list if it has one. Close together, they're one dot with a number until
 // you're nearer. Drawn on the same sheet as routes (map-plate.js).
 
@@ -45,13 +45,13 @@ function build (v, key) {
       const with_ = seen.find((s) => Math.hypot(s.at[0] - a, s.at[1] - b) < NEAR)
       if (with_) with_.dots.push(d); else seen.push({ at: [a, b], dots: [d] })
     }
-    const named = namer(g, c)
+    for (const s of seen) s.reach = s.dots.length > 1 ? 9 + Math.min(7, Math.log2(s.dots.length) * 2) : DOT
+    const named = namer(g, c, seen.map((s) => [...s.at, s.reach]))
     for (const s of seen) {
       const [a, b] = s.at
       const many = s.dots.length > 1
       const open = s.dots.some((d) => d.rec.id === v.open)
       const color = new Set(s.dots.map((d) => d.color)).size === 1 && s.dots[0].color ? shade(s.dots[0].color) : c('--mark')
-      s.reach = many ? 9 + Math.min(7, Math.log2(s.dots.length) * 2) : DOT
       if (open || s === over) { g.beginPath(); g.arc(a, b, s.reach + 4, 0, 7); g.strokeStyle = open ? c('--ink') : c('--ink-faint'); g.lineWidth = 1.5; g.stroke() }
       g.beginPath(); g.arc(a, b, s.reach, 0, 7); g.fillStyle = color; g.fill(); g.strokeStyle = c('--paper'); g.lineWidth = 1.5; g.stroke()
       if (many) {
@@ -141,6 +141,6 @@ function build (v, key) {
   }
 }
 
-// The list's colours (styles.css .opt-*), for drawing with.
+// The list's colors (styles.css .opt-*), for drawing with.
 const shade = (color) => { shades[color] ||= (() => { const n = el('span', { class: `opt-dot opt-${color}`, hidden: true }); document.body.append(n); const o = getComputedStyle(n).getPropertyValue('--o').trim(); n.remove(); return `rgb(${o})` })(); return shades[color] }
 const shades = {}

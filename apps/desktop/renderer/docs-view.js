@@ -432,7 +432,7 @@ function tableMenu (anchor) {
   if (!e.isActive('table')) {
     openMenu(anchor, [
       { label: 'Table', hint: 'Three by three, to add to', onSelect: () => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
-      { label: 'Cells from a spreadsheet…', onSelect: () => insertEmbed(['sheet']) }
+      { label: 'From a spreadsheet or a table…', onSelect: () => insertEmbed(['sheet', 'table']) }
     ], { label: 'Table' })
     return
   }

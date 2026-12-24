@@ -50,16 +50,20 @@ const plain = {
     const s = scroller()
     return s ? { y: round((s.scrollTop + s.clientHeight / 2) / s.scrollHeight), x: s.scrollWidth > s.clientWidth + 4 ? round((s.scrollLeft + s.clientWidth / 2) / s.scrollWidth) : null } : {}
   },
-  go (p) {
+  go (p, { still = false } = {}) {
     const s = scroller()
     if (!s || p.y == null) return
-    s.scrollTo({ top: p.y * s.scrollHeight - s.clientHeight / 2, ...(p.x == null ? {} : { left: p.x * s.scrollWidth - s.clientWidth / 2 }), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    s.scrollTo({ top: p.y * s.scrollHeight - s.clientHeight / 2, ...(p.x == null ? {} : { left: p.x * s.scrollWidth - s.clientWidth / 2 }), behavior: still || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   },
   surface: () => $('#desk').firstElementChild || $('#desk'),
   point (x, y) { const r = this.surface().getBoundingClientRect(); return [round((x - r.left) / (r.width || 1)), round((y - r.top) / (r.height || 1))] },
   at (u, v) { const r = this.surface().getBoundingClientRect(); return [r.left + u * r.width, r.top + v * r.height] }
 }
 const sightOf = (o) => ({ ...plain, ...(o.view?.sight || {}) }) // (a file's can come once it's shown)
+
+// For coming back to where I was (left-off.js).
+export const placeIn = (o) => sightOf(o).place()
+export const goIn = (o, place) => sightOf(o).go(place, { still: true })
 
 // ---- following -----------------------------------------------------------------------------
 

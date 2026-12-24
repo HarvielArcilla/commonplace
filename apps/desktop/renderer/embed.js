@@ -32,7 +32,7 @@ function choices (docId) {
 // show first (a table's button starts at spreadsheets).
 export async function pickEmbed (docId, { only = null } = {}) {
   const all = choices(docId).filter((f) => !only || only.includes(f.kind))
-  if (!all.length) { toast(only ? 'There’s no spreadsheet in your Drive yet.' : 'There’s nothing in your Drive to take from yet: a spreadsheet, slides, a drawing or a picture.'); return null }
+  if (!all.length) { toast(only ? 'There’s no spreadsheet or table in your Drive yet.' : 'There’s nothing in your Drive to take from yet: a spreadsheet, slides, a drawing or a picture.'); return null }
   let source = null
   let file = null
   let chosen = null // { part, what }

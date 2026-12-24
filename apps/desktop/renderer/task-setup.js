@@ -34,7 +34,7 @@ export async function setupDialog (v) {
   const fields = fieldRows(readFields(ydoc))
   const types = el('ul', { class: 'setup-rows' })
   const typeRow = (t = { name: '', color: TYPE_COLORS[types.childElementCount % TYPE_COLORS.length] }) => {
-    const color = el('input', { type: 'color', value: t.color, 'aria-label': 'Colour' })
+    const color = el('input', { type: 'color', value: t.color, 'aria-label': 'Color' })
     const name = el('input', { value: t.name, placeholder: 'Visit, Order, Idea…', 'aria-label': 'Kind’s name', maxlength: '30' })
     const li = el('li', {}, color, name, el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': 'Remove this kind', onclick: () => li.remove() }, '×'))
     li.read = () => ({ ...(t.id ? { id: t.id } : {}), name: name.value.trim(), color: color.value })

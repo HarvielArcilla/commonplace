@@ -7,6 +7,7 @@
 // what was shown. A tab from last time loads when it's first shown.
 
 import { openGo } from './go.js'
+import { openJot } from './jot.js'
 import { keepTabs } from './drive-nav.js'
 import { $, el, svg, openMenu, toast, cleanError } from './ui.js'
 import { icons, kindIcon } from './icons.js'
@@ -397,7 +398,7 @@ export function initTabs (h) {
   $('#tabs').addEventListener('wheel', (e) => { if (!e.deltaX && !e.ctrlKey) e.currentTarget.scrollLeft += e.deltaY }, { passive: true })
   draw()
   place()
-  cp.onTabKey((what, n) => ({ close: () => closeTab(), next: () => step(1), before: () => step(-1), reopen, split: toggleSplit, go: () => openGo(), nth: () => showNth(n) })[what]?.())
+  cp.onTabKey((what, n) => ({ close: () => closeTab(), next: () => step(1), before: () => step(-1), reopen, split: toggleSplit, go: () => openGo(), jot: () => openJot({ open: openTab }), nth: () => showNth(n) })[what]?.())
 }
 
 // The files changed: the names here, and the tabs on screen. The others

@@ -752,7 +752,7 @@ function renderToolbar (v) {
         { label: 'Picture from this computer…', onSelect: () => insertImage(v) },
         { label: 'From another file…', hint: 'A chart or cells, a slide, a drawing, a photo, tasks', onSelect: () => insertEmbed(v) }
       ], { label: 'Insert' })),
-      tool('table', 'Table', icons.table, (b) => { const s = selectedEl(v); if (s?.type === 'table') tableMenu(v, b, s); else insertTable(v, b, (id) => addAndSelect(v, id), () => insertEmbed(v, ['sheet'])) }),
+      tool('table', 'Table', icons.table, (b) => { const s = selectedEl(v); if (s?.type === 'table') tableMenu(v, b, s); else insertTable(v, b, (id) => addAndSelect(v, id), () => insertEmbed(v, ['sheet', 'table'])) }),
       tool('chart', 'Chart', icons.chart, (b) => { const s = selectedEl(v); if (s?.type === 'chart') chartPanel(v, s.id); else insertChart(v, b, (id) => { addAndSelect(v, id); chartPanel(v, id) }, () => insertEmbed(v, ['sheet'])) })
     ],
     [

@@ -8,10 +8,10 @@ import {
   COLORS, REPEATS, EVENTS, sayRepeat
 } from '@commonplace/calendar/model'
 import { readRule, writeRule } from '@commonplace/calendar/rules'
-import { $, el, svg, dialog, selectField, toast } from './ui.js'
+import { $, el, svg, dialog, selectField, toast, cleanError } from './ui.js'
 import { toolButton, labeledButton, toolbarGroups, setToolbar } from './toolbar.js'
 import { countBy, badges } from './comment-marks.js'
-import { cp, state } from './state.js'
+import { cp, state, openFile } from './state.js'
 import { dateChip, month, monthName, monthSpan, takesDates, weekStart } from './dates.js'
 import { META } from '@commonplace/core/container'
 
@@ -345,17 +345,24 @@ const atTime = (key, t) => { const d = fromDayKey(key); const [h, m] = String(t 
 async function editDialog (v, occ, { day = new Date(), minutes = null } = {}) {
   const e = occ ? readEvent(v.ydoc, occ.id) : null
   if (occ && !e) return
-  if (occ && !v.writable) return showEvent(occ)
-  const res = await eventDialog(e, { day, minutes, allDay: minutes == null && v.layout === 'month' })
+  const notes = occ && !v.o.local ? () => openNotes(v.o.docId, e.id, dayKey(occ.start)) : null
+  if (occ && !v.writable) return showEvent(occ, { notes: e[`page:${dayKey(occ.start)}`] ? notes : null })
+  const res = await eventDialog(e, { day, minutes, allDay: minutes == null && v.layout === 'month', notes: Boolean(notes) })
+  if (res?.notes) return notes()
   if (res?.remove) return removeDialog(v, occ, e)
   if (!res) return
   if (e) updateEvent(v.ydoc, e.id, res.fields)
   else { addEvent(v.ydoc, res.fields); toast(`Added “${res.fields.title || 'Untitled event'}”`) }
 }
 
+// The page of notes for one meeting, made if there isn't one yet.
+export async function openNotes (calendarId, eventId, day) {
+  try { openFile(await cp.meetingNotes(calendarId, eventId, day)) } catch (err) { toast(cleanError(err)) }
+}
+
 // An event's form (null for a new one). Resolves to { fields }, { remove:
-// true }, or null.
-export async function eventDialog (e, { day = new Date(), minutes = null, allDay = false } = {}) {
+// true }, { notes: true } or null. notes: whether it can have a page of them.
+export async function eventDialog (e, { day = new Date(), minutes = null, allDay = false, notes = false } = {}) {
   const base = new Date(day.getFullYear(), day.getMonth(), day.getDate())
   const start0 = e ? (e.allDay ? fromDayKey(e.start) : new Date(e.start)) : minutes != null ? new Date(base.getTime() + minutes * 60e3) : new Date(base.getFullYear(), base.getMonth(), base.getDate(), Math.min(23, new Date().getHours() + 1))
   const end0 = e ? (e.allDay ? addDays(fromDayKey(e.end || e.start), e.end ? -1 : 0) : new Date(e.end || start0.getTime() + 3600e3)) : new Date(start0.getTime() + 3600e3)
@@ -402,7 +409,7 @@ export async function eventDialog (e, { day = new Date(), minutes = null, allDay
       el('p', { class: 'fineprint-plain' }, 'Times are shown in each person’s own time zone. Reminders appear while commonplace is running.')
     ],
     confirm: e ? 'Save' : 'Add event',
-    extraActions: e ? [{ label: 'Delete', value: 'delete', danger: true }] : [],
+    extraActions: e ? [{ label: 'Delete', value: 'delete', danger: true }, ...(notes ? [{ label: 'Meeting notes', value: 'notes' }] : [])] : [],
     validate: (d) => {
       if (!d.startDay) return 'Choose a day.'
       const s = d.allDay ? fromDayKey(d.startDay) : atTime(d.startDay, d.startTime)
@@ -411,6 +418,7 @@ export async function eventDialog (e, { day = new Date(), minutes = null, allDay
     }
   })
   if (res?.action === 'delete') return { remove: true }
+  if (res?.action === 'notes') return { notes: true }
   if (res?.action !== 'confirm') return null
   const d = res.data
   const fields = {
@@ -486,9 +494,9 @@ async function removeDialog (v, occ, e) {
 }
 
 // For people who can only view.
-export function showEvent (occ) {
+export async function showEvent (occ, { notes = null } = {}) {
   const e = occ.event
-  dialog({
+  const res = await dialog({
     title: e.title || 'Untitled event',
     fields: [
       el('p', {}, occ.event.allDay ? when(occ) : `${when(occ)} – ${time(occ.end)}`),
@@ -497,8 +505,10 @@ export function showEvent (occ) {
       e.notes ? el('p', { class: 'ev-notes' }, e.notes) : null
     ],
     confirm: 'Close',
-    cancel: null
+    cancel: null,
+    extraActions: notes ? [{ label: 'Meeting notes', value: 'notes' }] : []
   })
+  if (res?.action === 'notes') notes()
 }
 
 // ---- toolbar ---------------------------------------------------------------------

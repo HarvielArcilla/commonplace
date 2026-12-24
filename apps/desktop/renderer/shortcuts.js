@@ -7,6 +7,7 @@ import { el, dialog } from './ui.js'
 const SECTIONS = [
   ['Everywhere', [
     ['Mod K', 'Go to anything: a file, a word in one, something to do (Mod O too)'],
+    ['Mod J', 'Jot something down: a task for your inbox, or a note'],
     ['Mod /', 'Show these shortcuts'],
     ['Mod Z', 'Undo your last change'],
     ['Mod Shift Z', 'Redo'],

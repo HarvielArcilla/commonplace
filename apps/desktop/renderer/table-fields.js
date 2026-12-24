@@ -130,7 +130,7 @@ export function fieldDialog (v, field = null, after = undefined) {
     const box = el('div', { class: 'fd-options' })
     const add = () => { d.options.push({ id: newId(), name: '', color: COLORS[d.options.length % COLORS.length] }); drawOptions(); box.querySelectorAll('input')[d.options.length - 1].focus() }
     const drawOptions = () => box.replaceChildren(...d.options.map((o, i) => el('div', { class: 'fd-option' },
-      el('button', { type: 'button', class: `opt-dot opt-${o.color}`, title: 'Change the colour', 'aria-label': `Colour: ${o.color}`, onclick: () => { o.color = COLORS[(COLORS.indexOf(o.color) + 1) % COLORS.length]; drawOptions() } }),
+      el('button', { type: 'button', class: `opt-dot opt-${o.color}`, title: 'Change the color', 'aria-label': `Color: ${o.color}`, onclick: () => { o.color = COLORS[(COLORS.indexOf(o.color) + 1) % COLORS.length]; drawOptions() } }),
       el('input', { type: 'text', value: o.name, 'aria-label': `Choice ${i + 1}`, maxlength: '80', oninput: (e) => { o.name = e.target.value }, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); add() } } }),
       el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': 'Move up', disabled: i === 0 || null, onclick: () => { d.options.splice(i - 1, 0, ...d.options.splice(i, 1)); drawOptions() } }, svg(icons.up)),
       el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `Remove ${o.name}`, onclick: () => { d.options.splice(i, 1); drawOptions() } }, svg(icons.trash)))),

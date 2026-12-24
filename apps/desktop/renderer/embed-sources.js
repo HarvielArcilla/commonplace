@@ -1,6 +1,7 @@
 // What can be taken out of a file, to show in another (@commonplace/core/
 // embed): a spreadsheet's charts and cells, a slide, a drawing, a photo as
-// it's been edited, a page, a notebook's plots, a project's tasks. Each kind
+// it's been edited, a page, a notebook's plots, a project's tasks, a
+// table as one of its views shows it. Each kind
 // of file says what it has, how that is now, and makes a copy of it.
 //
 //   { groups(): [{ name, parts: [{ part, what, thumb: node }] }],
@@ -26,6 +27,9 @@ import { isFinished, isWork, issueKey, activeSprints } from '@commonplace/tasks/
 import { bySoonest } from '@commonplace/tasks/work'
 import { matches, readViews, VIEWS } from '@commonplace/tasks/views'
 import { dayOf } from '@commonplace/tasks/days'
+import { reader, text as inWords } from '@commonplace/tables/values'
+import { look } from '@commonplace/tables/views'
+import { readViews as tableViews } from '@commonplace/tables/model'
 import { el } from './ui.js'
 import { state, cp } from './state.js'
 import { renderSlide, scaled } from './slide-render.js'
@@ -235,6 +239,34 @@ const SOURCES = {
         const shown = p.width || w
         return { ...(k === 1 && p.src.length < HEAVY ? { form: 'picture', src: p.src } : picture(canvasOf(img, w * k, h * k), w, h)), w: shown, h: Math.round(shown * h / w), alt: p.what }
       },
+      close: () => ydoc.destroy()
+    }
+  },
+
+  // Records as a view of them shows: which ones, in what order, which columns.
+  table (ydoc) {
+    const r = reader(ydoc)
+    const all = r.tables.flatMap((t) => tableViews(ydoc, t.id).map((view) => ({ part: { type: 'records', table: t.id, view: view.id }, what: r.tables.length > 1 ? `${t.name}: ${view.name}` : view.name, view })))
+    const at = (part) => all.find((p) => p.part.table === part.table && p.part.view === part.view)
+    const it = (part, plain = false) => {
+      const found = at(part)
+      if (!found) return null
+      const { fields, rows } = look(r, part.table, found.view)
+      const cols = fields.filter((f, i) => i === 0 || rows.some((rec) => inWords(f, r.value(part.table, rec, f)))).slice(0, 12) // (not a column no one filled in)
+      const right = (f) => ['number', 'rating'].includes(f.type) || (f.type === 'rollup' && f.how !== 'list')
+      const cell = (f, words, more = {}) => ({ text: words, ...(right(f) ? { al: 'right' } : {}), ...more })
+      return {
+        form: 'table',
+        widths: cols.map((f, i) => found.view.widths?.[f.id] || (i === 0 ? 220 : right(f) ? 90 : f.type === 'note' ? 260 : 140)),
+        rows: [cols.map((f) => cell(f, f.name, { b: true })), ...rows.slice(0, 199).map((rec) => cols.map((f) => cell(f, inWords(f, r.value(part.table, rec, f), { plain }))))],
+        more: rows.length > 199
+      }
+    }
+    return {
+      groups: () => [{ name: null, parts: all.map(({ part, what }) => ({ part, what, thumb: tableThumb(it(part).rows) })) }],
+      nameOf: (part) => at(part)?.what,
+      state: (part) => it(part, true),
+      take: async (part) => it(part),
       close: () => ydoc.destroy()
     }
   },

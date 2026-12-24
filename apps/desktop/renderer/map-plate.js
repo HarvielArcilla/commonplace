@@ -43,7 +43,7 @@ const deg = (v, pos, neg) => `${Math.abs(v).toLocaleString(undefined, { maximumF
 const step = (about) => { const p = 10 ** Math.floor(Math.log10(about)); return [1, 2, 5, 10].map((k) => k * p).find((s) => s >= about) }
 
 // bounds(): [west, south, east, north] to begin with. paint(g, c, px): draws
-// what's on it, with the page's colours (c('--ink')) and px([x, y]) to say
+// what's on it, with the page's colors (c('--ink')) and px([x, y]) to say
 // where. plain: a small one, with no degrees or scale. land: whether there's
 // any point in coastlines. closest: how far in "show it all" goes, in pixels
 // across the world.
@@ -170,9 +170,10 @@ export function mapPlate ({ label, bounds, paint, plain = false, land: wantsLand
   return p
 }
 
-// Names beside points: one that would sit on another waits until you're closer.
-export function namer (g, c) {
-  const taken = []
+// Names beside points: one that would sit on another, or on a dot (dots:
+// [[x, y, how far it reaches]]), waits until you're closer.
+export function namer (g, c, dots = []) {
+  const taken = dots.map(([a, b, r]) => [a - r, b, r * 2])
   g.font = `15px ${c('--serif')}`
   return (name, a, b) => {
     const wide = g.measureText(name).width

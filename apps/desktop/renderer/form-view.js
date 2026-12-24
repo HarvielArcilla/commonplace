@@ -390,14 +390,15 @@ function renderToolbar (v) {
 
 function answersView (v) {
   const all = v.responses
+  const keep = () => el('p', {}, el('button', { type: 'button', class: 'btn', onclick: (e) => toTable(v, e.currentTarget) }, 'Keep them in a table'))
   if (all == null) return el('div', { class: 'form-page' }, el('p', { class: 'form-banner' }, 'You can’t open the answers on this computer yet. Someone who can already read them needs to be online once.'))
-  if (!all.length) return el('div', { class: 'form-page' }, el('div', { class: 'form-card' }, el('p', { class: 'q-title' }, 'No answers yet'), el('p', { class: 'q-help' }, 'Share the form with “Can answer”. Answers arrive when the person who answered and anyone who can edit are online at the same time, or through an always-on computer that keeps the form.')))
+  if (!all.length) return el('div', { class: 'form-page' }, el('div', { class: 'form-card' }, el('p', { class: 'q-title' }, 'No answers yet'), el('p', { class: 'q-help' }, 'Share the form with “Can answer”. Answers arrive when the person who answered and anyone who can edit are online at the same time, or through an always-on computer that keeps the form.'), keep()))
   const questions = readQuestions(v.ydoc)
   return el('div', { class: 'form-page' },
     el('div', { class: 'form-card form-head' },
       el('p', { class: 'q-title' }, `${all.length} answer${all.length === 1 ? '' : 's'}`),
       el('p', { class: 'q-help' }, `Latest ${ago(all[all.length - 1].at)}. Export them as .csv from Export.`),
-      el('p', {}, el('button', { type: 'button', class: 'btn', onclick: (e) => toTable(v, e.currentTarget) }, 'Keep them in a table'))),
+      keep()),
     ...questions.map((q) => summaryCard(q, all)),
     el('div', { class: 'form-card' }, el('p', { class: 'q-title' }, 'Each answer'), ...all.slice().reverse().map((r) => el('details', { class: 'a-one' },
       el('summary', {}, r.name || 'Someone', el('span', { class: 'q-help' }, ` · ${new Date(r.at).toLocaleString()}`)),
@@ -408,7 +409,7 @@ function answersView (v) {
 async function toTable (v, button) {
   button.disabled = true
   try {
-    const { docId, made, mine } = await cp.formTable(v.docId)
+    const { docId, made, mine } = await cp.formTable(v.o.docId)
     if (made) toast(`New answers go in this table too, while commonplace is open here.${mine ? ' It’s in My Drive, for only you to see.' : ''}`)
     openFile(docId)
   } catch (err) { toast(cleanError(err)) } finally { button.disabled = false }

@@ -24,7 +24,7 @@ export async function renderAutomations () {
 const IDEAS = [
   { says: 'When a record in a table changes to something, add a task', make: () => ({ when: { type: 'record', test: {} }, then: [{ do: 'task', title: '{{Name}}' }] }) },
   { says: 'When a form is answered, add it to a table', make: () => ({ when: { type: 'answer' }, then: [{ do: 'record' }] }) },
-  { says: 'Every Monday, make a team update', make: () => ({ when: { type: 'time', every: 'week', on: 1, at: '09:00' }, then: [{ do: 'page', template: 'markdown.update', title: 'Update, {{Date}}' }] }) },
+  { says: 'Every Friday, write how a project is going', make: () => ({ when: { type: 'time', every: 'week', on: 5, at: '16:00' }, then: [{ do: 'report' }] }) },
   { says: 'When a file is approved, say so in the folder’s chat', make: () => ({ when: { type: 'approved' }, then: [{ do: 'chat', text: '“{{File}}” is approved.' }] }) },
   { says: 'When a file is added to a folder, tell me', make: () => ({ when: { type: 'file' }, then: [{ do: 'tell', text: '{{Who}} added it' }] }) }
 ]
@@ -46,7 +46,7 @@ function row (r, open) {
 
 const pick = (label, options, value, set) => el('select', { class: 'tl-select', 'aria-label': label, onchange: (e) => set(e.target.value) }, ...options.map(([id, name]) => el('option', { value: id, selected: String(id) === String(value ?? '') || null }, name)))
 const WHENS = [['record', 'a record in a table'], ['task', 'a task'], ['answer', 'a form is answered'], ['file', 'a file is added'], ['approved', 'a file is approved'], ['time', 'it’s time']]
-const DOES = [['task', 'add a task'], ['record', 'add a record to a table'], ['set', 'set a column of it'], ['page', 'make a page'], ['chat', 'say in a folder’s chat'], ['tell', 'tell me']]
+const DOES = [['task', 'add a task'], ['record', 'add a record to a table'], ['set', 'set a column of it'], ['page', 'make a page'], ['report', 'write a project’s update'], ['chat', 'say in a folder’s chat'], ['tell', 'tell me']]
 
 // start: an automation to change (with its id), or some of a new one.
 export async function edit (start = {}) {
@@ -146,6 +146,11 @@ export async function edit (start = {}) {
       if (a.folderId === undefined) a.folderId = when.folderId || folders[0]?.[0] || null
       out.push(el('span', {}, 'from'), pick('Template', [['', 'an empty page'], ...pages], a.template, (id) => { a.template = id || null; look() }), el('span', {}, 'in'), pick('Folder', [['', 'My Drive'], ...folders], a.folderId || '', (id) => { a.folderId = id || null; look() }))
       more.push(text('Its name', a, 'title'))
+    } else if (a.do === 'report') {
+      const places = choices.projects.filter((p) => p.edit)
+      if (!places.length) return [el('div', { class: 'au-line' }, ...out, none('projects'))]
+      if (!places.some((p) => p.docId === a.docId)) a.docId = places[0].docId
+      out.push(el('span', {}, 'for'), pick('Project', places.map((p) => [p.docId, p.title]), a.docId, (id) => { a.docId = id; look() }))
     } else if (a.do === 'chat') {
       const shared = state.folders.filter((f) => f.shared).map((f) => [f.id, f.name])
       if (!shared.length) return [el('div', { class: 'au-line' }, ...out, none('shared folders'))]

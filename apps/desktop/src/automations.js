@@ -65,9 +65,10 @@ export function lastDue ({ every, on = 1, at = '09:00' }, now = new Date()) {
 
 export class Automations {
   // tell({ rule, text, docId }): something for the person here to see.
-  // answers(docId): a form's, opened (forms.js).
-  constructor ({ drive, links, answers = () => null, tell = () => {}, changed = () => {}, now = Date.now }) {
-    Object.assign(this, { drive, links, answers, tell, changed, now })
+  // answers(docId): a form's, opened (forms.js). report(docId): writes a
+  // project's update (written-pages.js).
+  constructor ({ drive, links, answers = () => null, report = null, tell = () => {}, changed = () => {}, now = Date.now }) {
+    Object.assign(this, { drive, links, answers, report, tell, changed, now })
     this.file = path.join(drive.dataDir, 'automations.json')
     try { this.rules = JSON.parse(drive.store.readBeside(this.file).toString('utf8')).rules || [] } catch { this.rules = [] }
     this.seen = new Map(this.rules.map((r) => [r.id, new Set(r.seen)]))
@@ -224,6 +225,7 @@ export class Automations {
     if (a.do === 'record') return `${add} a record to ${this._table(a.docId, a.tableId)?.name || 'a table that’s gone'}`
     if (a.do === 'set') return `${set} ${this._table(rule.when.docId, rule.when.tableId)?.fields.find((x) => x.id === a.field)?.name || 'a column that’s gone'} to ${f(a.value) || 'nothing'}`
     if (a.do === 'page') return `${make} “${f(a.title)}”${a.folderId ? ` in ${this._folder(a.folderId)}` : ''}`
+    if (a.do === 'report') return `${done ? 'Wrote' : 'Write'} an update on ${this._title(a.docId)}`
     if (a.do === 'chat') return `${say} “${f(a.text)}” in ${this._folder(a.folderId)}’s chat`
     return `${tell} “${f(a.text)}”`
   }
@@ -278,6 +280,7 @@ export class Automations {
         return { do: 'set', field: a.field, value: words(a.value) }
       }
       if (a.do === 'page') { wants(words(a.title), 'Give the page a name.'); return { do: 'page', template: a.template || null, folderId: a.folderId || null, title: words(a.title, 200) } }
+      if (a.do === 'report') { wants(a.docId, 'Choose a project.'); return { do: 'report', docId: a.docId } }
       if (a.do === 'chat') { wants(a.folderId, 'Choose a shared folder.'); wants(words(a.text), 'Say what to write in the chat.'); return { do: 'chat', folderId: a.folderId, text: words(a.text, 2000) } }
       wants(a.do === 'tell', 'Choose what it should do.')
       wants(words(a.text), 'Say what it should tell you.')
@@ -475,6 +478,12 @@ export class Automations {
     if (a.do === 'page') {
       wants(!a.folderId || drive.listFolders().some((x) => x.id === a.folderId), 'The folder it makes pages in isn’t there any more.')
       const docId = a.template ? await drive.templates.create(a.template, { title: f(a.title), folderId: a.folderId }) : await drive.create('markdown', f(a.title), { folderId: a.folderId })
+      this.made.set(docId, this.now())
+      return docId
+    }
+    if (a.do === 'report') {
+      wants(drive.describe(a.docId)?.kind === 'project' && !drive.describe(a.docId).trashedAt, 'The project it writes about isn’t in your Drive any more.')
+      const docId = await this.report(a.docId)
       this.made.set(docId, this.now())
       return docId
     }

@@ -63,7 +63,7 @@ export function sortMenu (v, anchor) {
 export function groupMenu (v, anchor) {
   const { view, table: t } = v
   openMenu(anchor, [
-    view.type === 'board' ? null : { label: view.type === 'map' ? 'All one colour' : 'No groups', checked: !view.group, onSelect: () => v.patchView({ group: null }) },
+    view.type === 'board' ? null : { label: view.type === 'map' ? 'All one color' : 'No groups', checked: !view.group, onSelect: () => v.patchView({ group: null }) },
     ...t.fields.filter((f) => view.type === 'map' ? ['choice', 'choices'].includes(f.type) : view.type === 'board' ? ['choice', 'person', 'check', 'link', 'rating'].includes(f.type) : f.type !== 'note').map((f) => ({ label: f.name, checked: view.group === f.id, onSelect: () => v.patchView({ group: f.id }) }))
   ].filter(Boolean), { label: 'Group' })
 }

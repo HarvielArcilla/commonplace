@@ -53,6 +53,7 @@ import { mountProject, partOf } from './project-view.js'
 import { mountTask } from './task-window.js'
 import { mountRequests } from './requests-view.js'
 import { printable } from './printable.js'
+import { comeBack, keepPlace } from './left-off.js'
 import { offerCatchUp, sinceMenu } from './since-view.js'
 import { linkedFrom } from './linked-from.js'
 import { drawAsk, signoffMark, signoffItems } from './signoff-view.js'
@@ -183,6 +184,8 @@ export async function openDocument (docId, { focusTitle = false, initialContent 
   if (o.view.comments && o.view.comments !== true && !o.local) attachThreads(o)
   offerCatchUp(o)
   attachFollow(o)
+  if (!initialContent && !focusTitle) comeBack(o)
+  cleanup.push(keepPlace(o))
   renderPresence()
   renderDocMargin()
   if (focusTitle) { title.focus(); title.select() } else o.view.focus()
