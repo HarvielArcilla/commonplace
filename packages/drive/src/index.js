@@ -12,7 +12,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 import * as Y from 'yjs'
-import { FileStore, SyncEngine, SwarmTransport, LanTransport, RelayClient, formatRelayAddress, loadOrCreateIdentity, canEdit, newDocSecret, deriveDocKeys, encodeInvite, parseInvite, initContainer, readMeta, updatePerson, History, restoreContent, BlobStore, directory, META, PEOPLE, AUTHORS, isHex64, isDocId, mixParts, signatureStatus } from '@commonplace/core'
+import { FileStore, SyncEngine, SwarmTransport, LanTransport, RelayClient, loadOrCreateIdentity, canEdit, newDocSecret, deriveDocKeys, encodeInvite, parseInvite, initContainer, readMeta, updatePerson, History, restoreContent, BlobStore, directory, META, PEOPLE, AUTHORS, isHex64, isDocId, mixParts, signatureStatus } from '@commonplace/core'
 import { Words } from './words.js'
 import { Files, filesApp } from './files.js'
 import { Policy } from './policy.js'
@@ -28,11 +28,10 @@ import { Access } from './parts/access.js'
 import { Conflicts, openConflicts } from './parts/conflicts.js'
 import { Folders } from './parts/folders.js'
 import { Limits } from './parts/limits.js'
-import { Relays, RELAYS_MAP } from './parts/relays.js'
+import { AlwaysOnComputers, KEPT, MINE, readKept } from './parts/always-on.js'
 import { VersionHistory } from './parts/history.js'
 import { SinceLast } from './parts/since.js'
 import { Computers } from './parts/computers.js'
-import { TeamDrives } from './parts/drives.js'
 import { Chat, chatApp } from './parts/chat.js'
 import { Notes, notesApp } from './parts/notes.js'
 import { Orgs } from './parts/orgs.js'
@@ -45,7 +44,6 @@ import { Dates } from './parts/dates.js'
 import { copyWork } from '@commonplace/projects/model'
 import { Summary } from './parts/summary.js'
 import { Tags, sharedTags } from './parts/tags.js'
-import { serverApp } from './team-drives.js'
 import { orgApp } from './orgs.js'
 
 // How long a guest waits for the owner before treating them as offline.
@@ -53,13 +51,12 @@ const GUEST_GRACE_MS = 60e3
 const guestOf = (token) => (token?.g ? { after: token.a === 'hide' ? 'hide' : 'keep' } : null)
 
 import { HANDOVER_ID } from './move.js'
-export { sendDrive, receiveDrive, newMoveCode, parseMoveCode } from './move.js'
+export { sendDrive, receiveDrive } from './move.js'
 export { Backups, readBackupFile, restoreBackup, newRecoveryKey, normalizeRecoveryKey } from './backup.js'
-export { MAX_FILE_BYTES, GUARD_BYTES, fileKind, safeFileName, formatBytes, filesApp } from './files.js'
+export { MAX_FILE_BYTES, fileKind, safeFileName, formatBytes, filesApp } from './files.js'
 export { Policy, POLICY_FIELDS, POLICY_GROUPS, POLICY_LEVELS, levelOf, DEFAULT_POLICY, normalizePolicy } from './policy.js'
 export { NetworkSettings, parseNodes } from './network.js'
 export { orgApp, ORG_RULES, ORG_LEVELS } from './orgs.js'
-export { serverApp, readServerDoc, drivePolicy, DEFAULT_DRIVE_POLICY, REQUESTS, DRIVES, STATUS, POLICY } from './team-drives.js'
 
 
 // A checkpoint is saved once edits pause for a minute, and at least every
@@ -83,18 +80,15 @@ export class Drive extends EventEmitter {
   // storageKey: this computer's key for what's on its disk (Sealed; the
   // desktop app keeps it in the system keychain). Without one, it's kept in
   // a file next to the Drive.
-  // keepEverything: a server's Drive, which keeps files that leave its
-  // folders (see docs/TEAM-DRIVES.md) instead of letting them go.
-  constructor ({ dataDir, apps = [], swarm = {}, transport = true, lan = true, history = {}, deviceName = defaultDeviceName(), makeThumb = null, policy = {}, guestGraceMs = GUEST_GRACE_MS, appVersion = null, keepEverything = false, storageKey = null, filesRoot = null, readWords = null }) {
+  constructor ({ dataDir, apps = [], swarm = {}, transport = true, lan = true, history = {}, deviceName = defaultDeviceName(), makeThumb = null, policy = {}, guestGraceMs = GUEST_GRACE_MS, appVersion = null, storageKey = null, filesRoot = null, readWords = null }) {
     super()
     this.dataDir = dataDir
-    this.keepEverything = keepEverything
     this.policy = new Policy(dataDir, policy)
     this.network = new NetworkSettings(dataDir)
     // Options passed in (tests, or COMMONPLACE_BOOTSTRAP) win over the settings.
     this.swarmOpts = { ...this.network.swarmOptions(), ...swarm }
     this.networkOverridden = Boolean(swarm.dht || swarm.bootstrap)
-    this.appsByType = new Map([...apps, filesApp, folderApp, shareApp, serverApp, orgApp, chatApp, notesApp].map((a) => [a.type, a]))
+    this.appsByType = new Map([...apps, filesApp, folderApp, shareApp, orgApp, chatApp, notesApp].map((a) => [a.type, a]))
     // What I know of people's lists of computers (public, signed; see
     // core/devices.js), kept across runs.
     this._usersFile = path.join(dataDir, 'users.json')
@@ -129,7 +123,7 @@ export class Drive extends EventEmitter {
           return !status || (status.peers.length === 0 && status.devices.length === 0)
         },
         relaysOnly: this.network.get().relaysOnly,
-        isRelay: (remote) => Boolean(this.relays?.isRelay(remote)),
+        isRelay: (remote) => Boolean(this.relays && this._met && this._isAlwaysOn(remote)),
         // Connections to always-on relays go to the relay client.
         route: (socket, remote) => {
           if (!this.relays?.isRelay(remote)) return false
@@ -174,10 +168,9 @@ export class Drive extends EventEmitter {
     this.dismissed = this.index.getMap('dismissed')
     // My computers: deviceId -> { name, platform, linkedAt, lastSeenAt, unlinked }
     this.devicesMap = this.index.getMap('devices')
-    // My always-on relays: key -> { addedAt }. They keep my Drive index (so
-    // my computers sync through them) and new files I make.
-    this.myRelaysMap = this.index.getMap(RELAYS_MAP)
-    this.myRelaysMap.observe(() => { this._applyRelays(this.indexId); this._changed() })
+    // The always-on computers I look after (parts/always-on.js).
+    this.mineMap = this.index.getMap(MINE)
+    this._watchAlwaysOn()
     this._attached = new Set()
     this._wired = new Map() // docId -> the contents being followed
     this._glances = new Map() // docId -> what's shown of a file (glance)
@@ -215,7 +208,6 @@ export class Drive extends EventEmitter {
     this._guestTimer.unref?.()
     this.devicesMap.observe(() => { this._checkUnlinked(); this._changed() })
     this._watchComputers()
-    this._watchTeamDrives()
     this._watchOrgs()
     this._watchRequests()
     this._watchSignoffs()
@@ -280,6 +272,7 @@ export class Drive extends EventEmitter {
     this.words.stop()
     this.stopped = true
     this._stopOrgs()
+    this._stopAlwaysOn()
     this.openFolders.stop()
     this._stopWatchingComputers()
     clearInterval(this._seenTimer)
@@ -313,10 +306,10 @@ export class Drive extends EventEmitter {
 
   // Everything in my Drive, shared folders included (kind 'folder').
   list () {
-    // Servers and organizations show in Settings, not as files; a file's own
+    // Organizations show in Settings, not as files; a file's own
     // small space is part of the file.
     return [...this.files.values()]
-      .filter((e) => !['server', 'org', 'share', 'chat', 'notes'].includes(e.type))
+      .filter((e) => !['org', 'share', 'chat', 'notes'].includes(e.type))
       .map((e) => this.describe(e.docId))
       .sort((a, b) => (b.lastActivityAt || 0) - (a.lastActivityAt || 0))
   }
@@ -336,23 +329,19 @@ export class Drive extends EventEmitter {
   listFolders () {
     const mine = [...this.folders.values()]
       .map((f) => ({ ...f, home: this.homeOf(f.id), project: this.projectIn(f.id)?.docId || null, parentId: this.folders.has(f.parentId) ? f.parentId : null }))
-    const teams = new Map(this.teamDrives().map((d) => [d.id, d]))
     const shared = this.shared.folders().map((e) => {
       const access = this.engine.access(e.docId) || {}
-      const team = teams.get(e.docId)
       return {
-        // A team drive: shown as a drive of its own, not a folder.
-        teamDrive: team ? { host: team.host, hostName: team.hostName, online: team.online, admin: team.admin, policy: team.policy, server: team.server } : null,
         id: e.docId,
         name: e.title || 'Shared folder',
-        parentId: team ? null : this.shared.placeOf(e.docId),
+        parentId: this.shared.placeOf(e.docId),
         shared: true,
         home: this.homeOf(e.docId),
         project: this.projectIn(e.docId)?.docId || null,
         org: this._orgSummary(e.docId),
         role: access.role || null,
         owner: e.owner || null,
-        people: this.engine.membersDetailed(e.docId).length,
+        people: this.engine.membersDetailed(e.docId).filter((m) => !this._listed(e.docId).some((k) => k.server === m.userId)).length, // (not computers that keep it)
         removed: this.removedFrom(e.docId).length,
         createdAt: e.addedAt,
         // Kept as real files on this computer (where), whether that's
@@ -443,9 +432,8 @@ export class Drive extends EventEmitter {
       // Viewers and commenters may copy, print and export; and whether I may.
       takeAllowed: safeCall(() => this.takeAllowed(docId), true),
       mayTake: safeCall(() => this.mayTake(docId), true),
-      // The team drive it belongs to ({ id, name, host, hostName, online }),
-      // or null for My Drive. Owner · Drive · Hosted by.
-      drive: this._driveSummary(docId, nameOf),
+      // The always-on computers that keep it, and how (parts/always-on.js).
+      kept: safeCall(() => this.keptBy(docId), []),
       // People who can open it only while I'm online (I own it).
       guests: isOwner ? this.guests.list(docId) : [],
       // People with an approval link asking the owner to let them in.
@@ -508,8 +496,6 @@ export class Drive extends EventEmitter {
         lastSyncedDevice: status.lastSyncedDevice || null,
         // My own other computers connected for this file.
         devices: status.devices || [],
-        // Always-on relays keeping a copy: [{ key, online, lastSyncedAt }].
-        relays: (this.relays?.status(docId) || []).map((h) => ({ ...h, address: formatRelayAddress(h.key) })),
         pending: status.pending,
         // People who can't sync with me until one of us updates.
         // (Someone joining a file shared on its own meets it in its space first.)
@@ -542,7 +528,7 @@ export class Drive extends EventEmitter {
       thumb: app?.thumbnail ? safeCall(() => app.thumbnail(ydoc), null) : null,
       review: app?.review ? safeCall(() => app.review(ydoc), { comments: 0, suggestions: 0 }) : { comments: safeCall(() => openThreadCount(ydoc), 0), suggestions: 0 },
       conflicts: openConflicts(ydoc).map((c) => ({ id: c.id, kind: c.kind, unit: c.unit, names: c.versions.map((v) => [v.userId, v.name]) })),
-      relays: [...ydoc.getMap(RELAYS_MAP).keys()],
+      kept: readKept(ydoc),
       tags: sharedTags(ydoc),
       signoff: ydoc.getMap(SIGNOFF).size ? readSignoff(ydoc, docId, (userId, proof, sig) => signatureStatus(userId, proof, Buffer.from(String(sig || ''), 'base64')) === 'ok') : undefined,
       // What there is to do in it, or how it stands (tasks, projects).
@@ -565,9 +551,9 @@ export class Drive extends EventEmitter {
     const app = this.appsByType.get(type)
     if (!app) throw new Error(`no app installed for type "${type}"`)
     // A file starts in a shared folder's space, or in My Drive's. (Shared
-    // folders, and the documents servers keep, are spaces themselves; a
+    // folders and organizations are spaces themselves; a
     // queue's people are never those of a folder it's in.)
-    const space = ['folder', 'server', 'org', 'requests'].includes(type) ? null : folderId && this.shared.isFolder(folderId) ? folderId : this.indexId
+    const space = ['folder', 'org', 'requests'].includes(type) ? null : folderId && this.shared.isFolder(folderId) ? folderId : this.indexId
     if (space && !canEdit(this.engine.access(space)?.role)) throw new Error('You can only view this folder, so you can’t add to it.')
     const secret = space ? null : newDocSecret()
     const docId = space ? known || randomBytes(16).toString('hex') : deriveDocKeys(secret).docId
@@ -575,7 +561,8 @@ export class Drive extends EventEmitter {
     initContainer(doc.ydoc, { type, title, owner: this.identity, schemaVersion: app.schemaVersion })
     if (build) doc.ydoc.transact(() => build(doc.ydoc), 'local')
     else app.initContent?.(doc.ydoc)
-    doc.ydoc.transact(() => { for (const key of this.myRelaysMap.keys()) doc.ydoc.getMap(RELAYS_MAP).set(key, { addedBy: this.identity.userId, at: Date.now() }) }, 'local')
+    // (In a shared folder, it's kept as the folder is.)
+    if (!this.shared.isFolder(space || parent) && type !== 'org') this._keepNew(doc.ydoc)
     if (parent) this.engine.ensureSpace(docId, { parent })
     else if (!space) this.engine.ensureMembership(docId)
     this.files.set(docId, {
@@ -611,7 +598,6 @@ export class Drive extends EventEmitter {
     const { docId } = deriveDocKeys(secret)
     const doc = this.engine.openDoc(secret)
     initContainer(doc.ydoc, { type, title, owner: this.identity, schemaVersion: this.appsByType.get(type).schemaVersion })
-    doc.ydoc.transact(() => { for (const key of this.myRelaysMap.keys()) doc.ydoc.getMap(RELAYS_MAP).set(key, { addedBy: this.identity.userId, at: Date.now() }) }, 'local')
     this.engine.ensureMembership(docId)
     this.files.set(docId, { docId, secret: secret.toString('base64'), type, title, owner: { userId: this.identity.userId, name: this.identity.name }, folderId: null, addedAt: Date.now() })
     this._attach(this.files.get(docId))
@@ -785,6 +771,8 @@ export class Drive extends EventEmitter {
   // dismiss: false when the Drive itself takes a file out (it left the
   // folder that brought it), so it can come back if it's put back.
   async remove (docId, { dismiss = true } = {}) {
+    // (Mine alone: nobody else needs what's kept of it.)
+    if (this.files.get(docId)?.space === this.indexId) for (const key of this.relays?.relaysOf(docId) || []) this.relays.forget(docId, key)
     if (this.shared.isFolder(docId)) this._leaveFolder(docId)
     this.guests.endAllFor(docId)
     const from = this._inMyFolders(docId)
@@ -922,6 +910,7 @@ export class Drive extends EventEmitter {
   // A file was removed on another of my computers: remove it here too.
   async _forget (docId) {
     this.relays?.setRelays(docId, [])
+    if (this.relays) this._meet(docId, [])
     clearTimeout(this._checkpoints.get(docId)?.timer)
     this._checkpoints.delete(docId)
     this._attached.delete(docId)
@@ -1011,7 +1000,7 @@ export class Drive extends EventEmitter {
     ydoc.getMap(META).observe(refresh)
     ydoc.getMap(AUTHORS).observe(refresh)
     ydoc.getMap(PEOPLE).observe(refresh)
-    ydoc.getMap(RELAYS_MAP).observe(() => { this._glances.delete(docId); this._relaysChanged(docId) })
+    ydoc.getMap(KEPT).observe(() => { this._glances.delete(docId); this._keptChanged(docId) })
     // A shared folder's contents decide who gets what.
     let watching = false
     const watchItems = () => {
@@ -1052,9 +1041,9 @@ export class Drive extends EventEmitter {
       remembered: t?.remembered || 0,
       connections: t?.peerCount || 0,
       lan: this.lan ? true : false,
-      // Files others have that no relay carries: with relaysOnly on, they
-      // sync only on this network.
-      withoutRelay: this.list().filter((f) => f.members?.length > 1 && !this.relays?.relaysOf(f.docId).length).length
+      // Files others have that no always-on computer keeps: with relaysOnly
+      // on, they sync only on this network.
+      withoutRelay: this.list().filter((f) => f.members?.length > 1 && !f.kept.length).length
     }
   }
 
@@ -1129,11 +1118,11 @@ export class Drive extends EventEmitter {
 export const NO_TAKING = 'Its owner has turned off copying, printing and exporting for people who can only view or comment.'
 
 // Kept in memory: they decide who has what, or are read all the time.
-const HOT = new Set(['folder', 'share', 'server', 'org', 'requests', 'chat', 'notes', 'mail', 'file', undefined, null])
-const LOOKS = 4 // raised when what a glance holds changes (glance, _look)
-const NO_GLANCE = { people: {}, preview: '', thumb: null, review: { comments: 0, suggestions: 0 }, conflicts: [], relays: [] }
+const HOT = new Set(['folder', 'share', 'org', 'requests', 'chat', 'notes', 'mail', 'file', undefined, null])
+const LOOKS = 5 // raised when what a glance holds changes (glance, _look)
+const NO_GLANCE = { people: {}, preview: '', thumb: null, review: { comments: 0, suggestions: 0 }, conflicts: [], kept: [] }
 
-mixParts(Drive, [Access, Chat, Computers, Conflicts, Dates, Notes, Folders, Limits, Orgs, Projects, Relays, Requests, Summary, Tags, TaskLinks, SinceLast, Signoffs, Tasks, TeamDrives, VersionHistory])
+mixParts(Drive, [Access, AlwaysOnComputers, Chat, Computers, Conflicts, Dates, Notes, Folders, Limits, Orgs, Projects, Requests, Summary, Tags, TaskLinks, SinceLast, Signoffs, Tasks, VersionHistory])
 
 // A stable id for this computer, kept outside the identity so linking or
 // moving a Drive never copies it.

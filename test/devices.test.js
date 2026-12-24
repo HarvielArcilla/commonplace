@@ -9,9 +9,9 @@ import { duplexPair } from 'node:stream'
 import createTestnet from 'hyperdht/testnet.js'
 import DHT from 'hyperdht'
 import * as Y from 'yjs'
-import { Drive, sendDrive, receiveDrive, newMoveCode } from '@commonplace/drive'
+import { Drive, sendDrive, receiveDrive } from '@commonplace/drive'
 import { docsApp, CONTENT_FIELD } from '@commonplace/docs'
-import { loadOrCreateIdentity } from '@commonplace/core'
+import { loadOrCreateIdentity, newMeetingCode } from '@commonplace/core'
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cp-devices-'))
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -58,10 +58,10 @@ test('a linked computer shares the Drive: new files, edits, removals and unlinki
   const before = await laptop.create('docs', 'Before linking')
   write(laptop, before, 'Written on the laptop.')
 
-  const code = newMoveCode()
+  const code = newMeetingCode()
   await Promise.all([
-    sendDrive({ code, drive: laptop, swarm: { dht: new DHT({ bootstrap: testnet.bootstrap, host: '127.0.0.1' }) } }),
-    receiveDrive({ code, dataDir: desktopDir, isEmpty: () => true, swarm: { dht: new DHT({ bootstrap: testnet.bootstrap, host: '127.0.0.1' }) } })
+    sendDrive({ code, drive: laptop, swarm: () => ({ dht: new DHT({ bootstrap: testnet.bootstrap, host: '127.0.0.1' }) }), lan: false, confirm: async () => true }),
+    receiveDrive({ code, dataDir: desktopDir, isEmpty: () => true, swarm: () => ({ dht: new DHT({ bootstrap: testnet.bootstrap, host: '127.0.0.1' }) }), lan: false, confirm: async () => true })
   ])
   const desktop = new Drive({ dataDir: desktopDir, apps: [docsApp], swarm: swarm(), deviceName: 'Desktop' })
   t.after(async () => { await laptop.stop(); await desktop.stop(); await testnet.destroy() })

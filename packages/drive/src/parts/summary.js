@@ -12,7 +12,7 @@ import { fileKind } from '../files.js'
 
 const REST_MS = 5 * 60e3
 const MOST_FILES = 100 // remembered per day and computer
-const HIDDEN = new Set(['share', 'server', 'chat', 'notes', 'org', 'folder'])
+const HIDDEN = new Set(['share', 'chat', 'notes', 'org', 'folder'])
 const WEEKS = 12
 
 // A day as people mean it: by this computer's clock and time zone.

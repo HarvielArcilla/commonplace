@@ -61,7 +61,6 @@ export const icons = {
   up: i('<path d="M8 13V3M4 7l4-4 4 4"/>'),
   down: i('<path d="M8 3v10M4 9l4 4 4-4"/>'),
   code: s('M2.4 2.500v11', '<path d="M7.7 5 5.2 8l2.5 3M11.5 5 14 8l-2.5 3"/>'),
-  // A team drive: a drive kept by a server.
   drive: i('<rect x="1.75" y="3.25" width="12.5" height="4" rx="1"/><rect x="1.75" y="8.75" width="12.5" height="4" rx="1"/><path d="M4 5.25h.5M4 10.75h.5"/>'),
   sharedFolder: s('M2.4 3v10', '<path d="M3.5 3.5h3l1.4 1.6h5.6v7.4h-10"/><circle cx="8.5" cy="7.9" r="1"/><path d="M6.7 10.9c.2-1 .9-1.5 1.8-1.5s1.6.5 1.8 1.5"/>'),
   footnote: i('<path d="M2.5 4.5h7M2.5 7.5h7M2.5 10.5h4"/><path d="M11.5 3.5h2v4"/><path d="M11.5 7.5h3"/>'),
@@ -101,7 +100,6 @@ export const icons = {
   work: i('<circle cx="8" cy="8" r="6"/><path d="m5.250 8.250 1.900 1.900 3.600-4"/>'),
   person: i('<circle cx="8" cy="5.5" r="2.75"/><path d="M2.75 13.75c.6-2.6 2.7-4 5.25-4s4.65 1.4 5.25 4"/>'),
   computer: s('M2.4 2.500v9', '<path d="M3.5 3h10.5v8H3.5M8 11v2.5M5.5 13.5h5"/>'),
-  server: i('<rect x="2.25" y="2.5" width="11.5" height="4.5" rx="1"/><rect x="2.25" y="9" width="11.5" height="4.5" rx="1"/><path d="M4.75 4.75h.01M4.75 11.25h.01"/>'),
   trash: i('<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9"/>'),
   branch: i('<circle cx="4.500" cy="3.500" r="1.500"/><circle cx="4.500" cy="12.500" r="1.500"/><circle cx="11.500" cy="5.500" r="1.500"/><path d="M4.500 5v6M11.500 7c0 2.500-7 1.500-7 4"/>'),
   spark: i('<path d="M8 2v3.500M8 10.500V14M2 8h3.500M10.500 8H14M8 5.500 9 7l1.500 1L9 9l-1 1.500L7 9 5.500 8 7 7Z"/>'),

@@ -3,7 +3,7 @@
 // people in when they arrive with an invite. Mixed into SyncEngine.
 
 import crypto from 'node:crypto'
-import { Membership, canManage } from '../members.js'
+import { canEdit, Membership, canManage } from '../members.js'
 import { MSG } from '../protocol.js'
 import { seal } from '../crypto.js'
 
@@ -273,9 +273,18 @@ export class Access {
       this._scheduleStatus(doc)
       return
     }
+    // Someone (or I) began or stopped editing: changes go to editors another
+    // way than to readers, so what was on its way then may have reached
+    // neither. Start over with them.
+    const iEdit = canEdit(doc.myAccess?.role)
+    const iChanged = doc.iEdited !== undefined && doc.iEdited !== iEdit
+    doc.iEdited = iEdit
+    if (iChanged) for (const d of [doc, ...this.filesIn(doc.docId)]) d._digest = null
     for (const [conn, link] of doc.links) {
+      const theyEdited = canEdit(link.role)
       this._checkAccess(doc, link)
       if (!this._mayExchange(doc, link) || link.contentEpoch !== doc.contentEpoch) this._stopContent(doc, conn, link)
+      else if (iChanged || theyEdited !== canEdit(link.role)) link.contentEpoch = null
       if (this._mayExchange(doc, link)) this._startContent(doc, conn, link)
     }
     this._linksChanged(doc)

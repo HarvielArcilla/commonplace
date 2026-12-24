@@ -164,8 +164,8 @@ function sentNote (v) {
   const file = state.files.find((f) => f.docId === v.o.docId)
   const owner = file?.owner?.name || 'the form’s owner'
   if ((file?.sync?.peers || []).some((p) => editorRole(p.role))) return `${owner} has it.`
-  return (file?.sync?.relays || []).length
-    ? `It reaches ${owner} through the relay, even if they’re offline now.`
+  return (file?.kept || []).length
+    ? `It reaches ${owner} through an always-on computer, even if they’re offline now.`
     : `It reaches ${owner} the next time you’re both online. Keep commonplace open until then, or come back later.`
 }
 
@@ -391,7 +391,7 @@ function renderToolbar (v) {
 function answersView (v) {
   const all = v.responses
   if (all == null) return el('div', { class: 'form-page' }, el('p', { class: 'form-banner' }, 'You can’t open the answers on this computer yet. Someone who can already read them needs to be online once.'))
-  if (!all.length) return el('div', { class: 'form-page' }, el('div', { class: 'form-card' }, el('p', { class: 'q-title' }, 'No answers yet'), el('p', { class: 'q-help' }, 'Share the form with “Can answer”. Answers arrive when the person who answered and anyone who can edit are online at the same time, or through a relay.')))
+  if (!all.length) return el('div', { class: 'form-page' }, el('div', { class: 'form-card' }, el('p', { class: 'q-title' }, 'No answers yet'), el('p', { class: 'q-help' }, 'Share the form with “Can answer”. Answers arrive when the person who answered and anyone who can edit are online at the same time, or through an always-on computer that keeps the form.')))
   const questions = readQuestions(v.ydoc)
   return el('div', { class: 'form-page' },
     el('div', { class: 'form-card form-head' },

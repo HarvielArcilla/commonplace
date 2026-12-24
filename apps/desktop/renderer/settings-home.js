@@ -13,7 +13,7 @@ const open = (page) => window.dispatchEvent(new CustomEvent('commonplace:setting
 // How things stand, a line each, with the page that changes it. A line that
 // deserves a look says what would be better.
 export async function renderOverview () {
-  const [backup, lock, devices, relays, local, policy, settings, usage] = await Promise.all([cp.backupStatus(), cp.lockState(), cp.listDevices(), cp.myRelays(), cp.getLocalRelay(), cp.getPolicy(), cp.getSettings(), cp.storageUsage()])
+  const [backup, lock, devices, always, here, policy, settings, usage] = await Promise.all([cp.backupStatus(), cp.lockState(), cp.listDevices(), cp.alwaysOn(), cp.here(), cp.getPolicy(), cp.getSettings(), cp.storageUsage()])
   const people = new Set(state.files.flatMap((f) => f.members.map((m) => m.userId)).filter((id) => id !== state.me.userId)).size
   const more = devices.length > 1
   const rows = [
@@ -23,7 +23,7 @@ export async function renderOverview () {
     ...state.orgs.map((o) => ['organization', o.name, o.waiting ? 'Waiting for an admin to let you in' : o.requests.length ? `${plural(o.requests.length, 'person', 'people')} asking to join` : `${plural(o.people.length, 'person', 'people')}${o.admin ? `, and you’re ${o.people.filter((p) => p.admin).length > 1 ? 'an' : 'the only'} admin` : ''}`, o.requests.length > 0]),
     ['security', 'Opening commonplace', lock.on ? 'Asks for your passphrase' : 'Anyone signed in to this computer can'],
     ['limits', 'What others can send you', policy.level ? policy.levels[policy.level].name : 'Limits of your own'],
-    ['relays', 'When everyone’s offline', relays.length || local.on ? 'Your relay keeps files moving' : 'Files wait until someone who has them is back'],
+    ['relays', 'When everyone’s offline', always.length ? (always.some((c) => c.said?.full) ? `${always.find((c) => c.said?.full).name} is nearly full` : always.length === 1 && here.on ? 'This computer keeps files moving' : `${always.map((c) => c.name).join(', ')} keep${always.length === 1 ? 's' : ''} files moving`) : 'Files wait until someone who has them is back', always.some((c) => c.said?.full || c.said?.problem)],
     ['storage', 'Space used here', `${formatBytes(usage.docs + usage.uploads)}${usage.free != null ? `, with ${formatBytes(usage.free)} free` : ''}`],
     ['writing', 'Appearance', { system: 'Same as this computer', light: 'Light', dark: 'Dark' }[settings.theme] || 'Same as this computer'],
     ['updates', 'New versions', policy.values.autoUpdate && policy.values.updateCheck ? 'Go in by themselves' : policy.values.updateCheck ? 'You’re told about them' : 'Not looked for']

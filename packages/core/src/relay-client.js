@@ -17,6 +17,11 @@
 // vectors of what's there. While connected, every change goes up live and
 // the relay passes it on to everyone else connected.
 //
+// When a file's key changes, its box does too. The last thing left in the old
+// one is the membership log (in place of all that was there), so someone who
+// was away finds the new key in it, and the space is freed. A relay that a
+// file stops using is asked to forget it.
+//
 // Uploaded files: each relay also keeps the chunks of the files that list
 // it (see relay-protocol.js), so a file downloads even when nobody who has
 // it is online. Every relay connection is a chunk source for the engine's
@@ -31,12 +36,14 @@ import { canEdit } from './members.js'
 import { usesOutbox } from './gate.js'
 import { directory } from './devices.js'
 import { verifySignature } from './identity.js'
-import { MsgReader, encodeMsg, boxKeys, putProof, compactProof, chunkProof, sha256hex, MAX_NAMES } from './relay-protocol.js'
+import { MsgReader, encodeMsg, boxKeys, putProof, compactProof, dropProof, chunkProof, sha256hex, MAX_NAMES } from './relay-protocol.js'
 import { isHex64 } from './ids.js'
 import { fileSecret } from './spaces.js'
 
 const PUTS_IN_FLIGHT = 4 // chunks being sent to one relay at once
+const ANSWER_MS = 30e3 // how long an always-on computer may take to answer
 
+const AWAY = 'That computer isn’t reachable right now. Check that it’s on and online.'
 const blobProof = (docId, box, data) => `commonplace/relay/v1/blob|${docId}|${box}|${sha256hex(data)}`
 
 export class RelayClient extends EventEmitter {
@@ -50,6 +57,7 @@ export class RelayClient extends EventEmitter {
     this.connect = connect
     this.disconnect = disconnect
     this.docRelays = new Map() // docId -> Set(relayKey)
+    this.uses = new Map() // relayKey -> how many files use it
     this.links = new Map() // relayKey -> { send, boxes: Map(box -> state) }
     this.boxCache = new Map() // epoch secret (hex) -> boxKeys
     this.stores = new Map() // docId -> the file's chunk store keys
@@ -66,19 +74,31 @@ export class RelayClient extends EventEmitter {
   }
 
   isRelay (keyHex) {
-    for (const set of this.docRelays.values()) if (set.has(keyHex)) return true
-    return false
+    return this.uses.has(keyHex)
   }
 
   // Which relays a file uses (from the file itself, or the invite).
   setRelays (docId, keys) {
     const next = new Set(keys.filter((k) => isHex64(k)))
-    const before = new Set([...this.docRelays.values()].flatMap((s) => [...s]))
+    const before = this.docRelays.get(docId) || new Set()
     if (next.size) this.docRelays.set(docId, next)
     else this.docRelays.delete(docId)
-    const after = new Set([...this.docRelays.values()].flatMap((s) => [...s]))
-    for (const k of after) if (!before.has(k)) this.connect(Buffer.from(k, 'hex'))
-    for (const k of before) if (!after.has(k)) { this.disconnect(Buffer.from(k, 'hex')); this.links.get(k)?.socket.destroy() }
+    for (const k of next) {
+      if (before.has(k)) continue
+      this.uses.set(k, (this.uses.get(k) || 0) + 1)
+      if (this.uses.get(k) === 1) this.connect(Buffer.from(k, 'hex'))
+    }
+    for (const k of before) {
+      if (next.has(k)) continue
+      const link = this.links.get(k)
+      const state = link?.of.get(docId)
+      if (state) { link.of.delete(docId); link.boxes.delete(state.keys.box) }
+      this.uses.set(k, this.uses.get(k) - 1)
+      if (this.uses.get(k)) continue
+      this.uses.delete(k)
+      this.disconnect(Buffer.from(k, 'hex'))
+      link?.socket.destroy()
+    }
     this._refreshDoc(docId)
   }
 
@@ -90,16 +110,15 @@ export class RelayClient extends EventEmitter {
   status (docId) {
     return this.relaysOf(docId).map((key) => {
       const link = this.links.get(key)
-      const state = link && [...link.boxes.values()].find((s) => s.docId === docId)
       const saved = this._saved(docId)[key]
-      return { key, online: Boolean(state?.caughtUp), lastSyncedAt: saved?.at || null }
+      return { key, online: Boolean(link?.of.get(docId)?.caughtUp), full: Boolean(link?.full), lastSyncedAt: saved?.at || null }
     })
   }
 
   addConnection (socket, keyHex) {
     const old = this.links.get(keyHex)
     if (old) old.socket.destroy()
-    const link = { socket, send: (head, payload) => socket.write(encodeMsg(head, payload)), boxes: new Map(), pending: new Map(), calls: new Map(), puts: [], putting: 0, known: new Set(), files: true }
+    const link = { socket, send: (head, payload) => socket.write(encodeMsg(head, payload)), boxes: new Map(), of: new Map(), pending: new Map(), calls: new Map(), puts: [], putting: 0, known: new Set(), full: false }
     link.chunkConn = { relay: keyHex, chunkSend: (type, docId, plain) => this._ask(link, docId, type, plain) }
     this.links.set(keyHex, link)
     const reader = new MsgReader((head, payload) => this._onMessage(keyHex, link, head, payload))
@@ -108,9 +127,51 @@ export class RelayClient extends EventEmitter {
     socket.on('close', () => {
       if (this.links.get(keyHex) === link) this.links.delete(keyHex)
       this.engine.chunks.dropConnection(link.chunkConn)
+      for (const call of link.calls.values()) if (call.kind === 'ask') call.fail(new Error(AWAY))
       for (const s of link.boxes.values()) this._status(s.docId)
+      this.emit('closed', keyHex)
     })
     for (const [docId, keys] of this.docRelays) if (keys.has(keyHex)) this._refreshDoc(docId)
+    this.emit('connected', keyHex)
+  }
+
+  isConnected (keyHex) { return this.links.has(keyHex) }
+
+  // Asks something of an always-on computer I look after (packages/server):
+  // token is what it gave me when we were paired.
+  ask (keyHex, token, op, args = {}) {
+    const link = this.links.get(keyHex)
+    if (!link) return Promise.reject(new Error(AWAY))
+    return new Promise((resolve, reject) => {
+      const id = crypto.randomBytes(6).toString('hex')
+      const end = (fn) => (x) => { clearTimeout(timer); link.calls.delete(id); fn(x) }
+      const timer = setTimeout(() => link.calls.get(id)?.fail(new Error('That computer didn’t answer. Try again in a moment.')), ANSWER_MS)
+      timer.unref?.()
+      link.calls.set(id, { kind: 'ask', done: end(resolve), fail: end(reject) })
+      link.send({ t: 'ask', token, op, args, id })
+    })
+  }
+
+  // Whether a relay has everything of a file that this computer does.
+  hasAll (docId, keyHex) {
+    const link = this.links.get(keyHex)
+    const doc = this.engine.getDoc(docId)
+    const state = link?.of.get(docId)
+    if (!doc || !state?.caughtUp || link.full || link.pending.size || state.epoch !== doc.contentEpoch) return false
+    const store = this._store(doc)
+    return !store || [...new Set(this.chunksOf(docId))].every((h) => link.known.has(this._chunkName(store, h)))
+  }
+
+  // Asks a relay to forget a file: its box, and its uploaded contents.
+  forget (docId, keyHex) {
+    const link = this.links.get(keyHex)
+    const doc = this.engine.getDoc(docId)
+    if (!link || !doc || !this._mayWrite(doc)) return
+    const box = this._box(doc)
+    if (box) link.send({ t: 'drop', box: box.box, sig: box.sign(dropProof(box.box)) })
+    const store = this._store(doc)
+    if (store) link.send({ t: 'cdrop', box: store.box, sig: store.sign(dropProof(store.box)) })
+    link.known.clear()
   }
 
   // ---- per file ------------------------------------------------------------------
@@ -133,7 +194,8 @@ export class RelayClient extends EventEmitter {
     for (const key of this.relaysOf(docId)) {
       const link = this.links.get(key)
       if (!link) continue
-      for (const [b, s] of link.boxes) if (s.docId === docId && b !== box?.box) link.boxes.delete(b)
+      const old = link.of.get(docId)
+      if (old && old.keys.box !== box?.box) { this._leaveBox(link, doc, old, box); link.boxes.delete(old.keys.box); link.of.delete(docId) }
       if (!box || link.boxes.has(box.box)) continue
       const saved = this._saved(docId)[key]
       const resume = saved?.box === box.box
@@ -148,21 +210,48 @@ export class RelayClient extends EventEmitter {
         caughtUp: false
       }
       link.boxes.set(box.box, state)
+      link.of.set(docId, state)
       link.send({ t: 'get', box: box.box, after: state.after })
     }
   }
 
+  // The key changed: what's left in the old box is how to get the new one.
+  _leaveBox (link, doc, state, now) {
+    if (!now || !state.caughtUp || !state.after || !doc.members.exists || !this._mayWrite(doc)) return
+    const nothing = this._seal(doc, state, 'k', Buffer.from('{}'))
+    link.send({ t: 'compact', box: state.keys.box, upTo: state.after, sig: state.keys.sign(compactProof(state.keys.box, state.after, nothing)) }, nothing)
+    if (doc.space) return // (its space's box says it)
+    // (After what was there, so whoever had read it all sees something new.)
+    const users = this._users([this.engine.identity.userId, ...doc.members.signers()])
+    if (users) this._put(link, doc, state, 'k', users)
+    this._put(link, doc, state, 'm', Buffer.from(JSON.stringify(doc.members.entries)))
+  }
+
   _onMessage (key, link, head, payload) {
-    if (head.id && link.calls.has(head.id)) return this._onChunkReply(link, head, payload)
+    const call = head.id && link.calls.get(head.id)
+    if (call?.kind === 'ask') return head.t === 'said' && !head.error ? call.done(head.ok) : call.fail(new Error(head.error || 'That computer couldn’t do that.'))
+    if (call) return this._onChunkReply(link, head, payload)
+    if (head.t === 'error' && link.pending.has(head.id)) {
+      // (Not kept: it's sent again when we next connect.)
+      link.pending.delete(head.id)
+      if (head.reason === 'full' && !link.full) { link.full = true; for (const s of link.boxes.values()) this._status(s.docId) }
+      return
+    }
     const state = link.boxes.get(head.box)
-    if (!state) return
-    const doc = this.engine.getDoc(state.docId)
-    if (!doc) return
+    const doc = state && this.engine.getDoc(state.docId)
+    if (!doc) { link.pending.delete(head.id); return } // (a box we've left)
     if (head.t === 'blob') {
       this._receive(doc, state, payload)
       if (head.seq > state.after) state.after = head.seq
       if (state.caughtUp) this._save(key, state) // while catching up, saved once at the end
     } else if (head.t === 'end') {
+      if (head.last < state.after) {
+        // It has less than it told me before: it was cleared, or put back
+        // from an older copy. Start over, so it gets everything again.
+        Object.assign(state, { after: 0, sv: new Map(), lastHash: null, answers: undefined })
+        link.known.clear()
+        if (head.last) { link.send({ t: 'get', box: head.box, after: 0 }); return }
+      }
       state.caughtUp = true
       this._catchUp(key, link, doc, state, head)
       this._save(key, state)
@@ -171,7 +260,11 @@ export class RelayClient extends EventEmitter {
     } else if (head.t === 'ok') {
       const sent = link.pending.get(head.id)
       link.pending.delete(head.id)
-      if (sent?.sv) { mergeSV(state.sv, sent.sv); state.lastHash = sent.hash || state.lastHash; this._save(key, state) }
+      link.full = false
+      // (What others left before mine has come already, in order.)
+      if (state.caughtUp && head.seq > state.after) state.after = head.seq
+      if (sent?.sv) { mergeSV(state.sv, sent.sv); state.lastHash = sent.hash || state.lastHash }
+      this._save(key, state)
     }
   }
 
@@ -234,8 +327,8 @@ export class RelayClient extends EventEmitter {
     if (!doc || !this._mayWrite(doc)) return
     for (const key of this.relaysOf(docId)) {
       const link = this.links.get(key)
-      const state = link && [...link.boxes.values()].find((s) => s.docId === docId && s.caughtUp)
-      if (!state) continue
+      const state = link?.of.get(docId)
+      if (!state?.caughtUp) continue
       let sv = null
       try { sv = Y.decodeStateVector(Y.encodeStateVectorFromUpdate(update)) } catch {}
       this._put(link, doc, state, 'u', Buffer.from(update), { sv })
@@ -261,8 +354,8 @@ export class RelayClient extends EventEmitter {
     if (!doc) return
     for (const key of this.relaysOf(docId)) {
       const link = this.links.get(key)
-      const state = link && [...link.boxes.values()].find((s) => s.docId === docId && s.caughtUp)
-      if (state) this._putOwn(key, link, doc, state)
+      const state = link?.of.get(docId)
+      if (state?.caughtUp) this._putOwn(key, link, doc, state)
     }
   }
 
@@ -272,8 +365,8 @@ export class RelayClient extends EventEmitter {
     this._refreshDoc(docId) // the key may have changed
     for (const key of this.relaysOf(docId)) {
       const link = this.links.get(key)
-      const state = link && [...link.boxes.values()].find((s) => s.docId === docId && s.caughtUp)
-      if (!state || !this._mayWrite(doc)) continue
+      const state = link?.of.get(docId)
+      if (!state?.caughtUp || !this._mayWrite(doc)) continue
       const users = this._users([this.engine.identity.userId, ...doc.members.signers()])
       if (users) this._put(link, doc, state, 'k', users)
       this._put(link, doc, state, 'm', Buffer.from(JSON.stringify(doc.members.entries)))
@@ -331,7 +424,7 @@ export class RelayClient extends EventEmitter {
 
   // Relays that can hand out a file's chunks right now (for the engine).
   chunkSources (docId) {
-    return this.relaysOf(docId).map((k) => this.links.get(k)).filter((l) => l?.files).map((l) => l.chunkConn)
+    return this.relaysOf(docId).map((k) => this.links.get(k)).filter(Boolean).map((l) => l.chunkConn)
   }
 
   // The chunk exchange asking a relay for chunks, as it would a peer.
@@ -353,10 +446,7 @@ export class RelayClient extends EventEmitter {
     const call = link.calls.get(head.id)
     link.calls.delete(head.id)
     const T = this.engine.chunks.T
-    if (head.t === 'error') {
-      if (head.reason === 'full') link.full = true
-      else if (head.reason === 'unknown message') link.files = false // a relay from before files
-    }
+    if (head.t === 'error' && head.reason === 'full') link.full = true
     if (call.kind === 'get') {
       const doc = this.engine.getDoc(call.docId)
       const store = doc && this._store(doc)
@@ -397,7 +487,7 @@ export class RelayClient extends EventEmitter {
     if (!store) return
     for (const key of this.relaysOf(docId)) {
       const link = this.links.get(key)
-      if (!link?.files || link.full) continue
+      if (!link || link.full) continue
       const unknown = hashes.map((h) => [this._chunkName(store, h), h]).filter(([name]) => !link.known.has(name) && !link.puts.some((p) => p.name === name))
       for (let i = 0; i < unknown.length; i += MAX_NAMES) {
         const names = unknown.slice(i, i + MAX_NAMES)

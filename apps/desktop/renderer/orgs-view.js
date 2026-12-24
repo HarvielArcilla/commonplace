@@ -78,7 +78,7 @@ const button = (label, onclick, cls = 'btn') => el('button', { type: 'button', c
 
 // ---- people ---------------------------------------------------------------------
 
-function people (org) {
+async function people (org) {
   const groupName = (id) => org.groups.find((g) => g.id === id)?.name
   const row = (p) => el('li', { class: 'person' },
     el('span', { class: `presence-dot${p.online ? ' on' : ''}`, title: p.online ? 'Online' : 'Offline', 'aria-hidden': 'true' }),
@@ -95,8 +95,30 @@ function people (org) {
             button('Let in', async () => { await act('approveRequest', org.id, r.userId); refresh() }, 'btn btn-primary'),
             button('Decline', async () => { await act('declineRequest', org.id, r.userId); refresh() }, 'btn btn-quiet btn-danger'))))), el('h4', { class: 'settings-sub' }, 'Members')]
       : []),
-    el('ul', { class: 'people', 'aria-label': 'People' }, ...org.people.map(row))
+    el('ul', { class: 'people', 'aria-label': 'People' }, ...org.people.filter((p) => !org.kept.some((k) => k.server === p.userId)).map(row)),
+    ...(org.admin || org.kept.length ? await keptRunning(org) : [])
   ]
+}
+
+// An always-on computer as one of its admins: it lets people in, and gives
+// and takes back folders, whoever's away.
+async function keptRunning (org) {
+  const mine = org.admin ? (await cp.alwaysOn()).filter((c) => !c.self) : []
+  const row = (name, k, control) => el('li', { class: 'person' },
+    el('span', { class: `presence-dot${k?.online ? ' on' : ''}`, 'aria-hidden': 'true' }),
+    el('span', { class: 'person-name' }, name, el('span', { class: 'person-note' }, !k ? 'Not doing it' : k.still ? 'Getting ready…' : k.online ? 'Doing it' : 'Offline now')), control)
+  const turn = (c, k) => button(k ? 'Stop' : 'Have it do this', async () => {
+    if (!k && !await confirmAction({ title: `Have ${c.name} run ${org.name}?`, body: `It becomes an admin: it has every folder of ${org.name}, can read them, and carries out what the people who are admins decide. Whoever runs that computer could read them too.`, confirm: 'Make it an admin', danger: false })) return
+    await act('setKept', org.id, c.key, k ? null : 'full')
+    refresh()
+  }, 'btn btn-quiet')
+  const able = mine.filter((c) => c.reads)
+  const rows = [...able.map((c) => { const k = org.kept.find((x) => x.key === c.key); return row(c.name, k, turn(c, k)) }), ...org.kept.filter((k) => !able.some((c) => c.key === k.key)).map((k) => row(k.name, k, null))]
+  return [
+    el('h4', { class: 'settings-sub' }, 'While the admins are away'),
+    el('p', { class: 'fineprint-plain' }, rows.length ? 'Letting people in and giving them folders needs an admin’s computer on. An always-on one can do it at any hour.' : 'Letting people in and giving them folders needs an admin’s computer on. An always-on computer that keeps full copies can do it at any hour: add one under Always-on computers.'),
+    rows.length ? el('ul', { class: 'people', 'aria-label': 'Always-on computers' }, ...rows) : null
+  ].filter(Boolean)
 }
 
 function personMenu (anchor, org, p) {
@@ -204,7 +226,7 @@ const subjectName = (org, s) => (s === 'all' ? 'Everyone' : s.startsWith('g:') ?
 const givenTo = (org, f) => Object.entries(f.access).map(([s, r]) => [subjectName(org, s), r]).filter(([n]) => n).map(([n, r]) => `${n} ${ROLE_LABEL[r].toLowerCase()}`)
 
 function folders (org) {
-  const mine = state.folders.filter((f) => f.shared && !f.teamDrive && !f.org && f.role === 'owner' && !state.folders.find((p) => p.id === f.parentId)?.shared)
+  const mine = state.folders.filter((f) => f.shared && !f.org && f.role === 'owner' && !state.folders.find((p) => p.id === f.parentId)?.shared)
   return [
     head(org.admin ? 'Admins have all of them. Everyone else has what they’re given here.' : 'The ones you have.',
       org.admin ? button('Add a folder…', (e) => (mine.length ? openMenu(e.currentTarget, [{ label: 'New folder…', onSelect: () => newFolder(org) }, { sep: true }, { heading: 'One you share already' }, ...mine.map((f) => ({ label: f.name, onSelect: () => handOver(org, f) }))], { label: 'Add a folder' }) : newFolder(org)), 'btn btn-primary') : null),

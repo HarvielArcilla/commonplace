@@ -142,7 +142,7 @@ export async function edit (start = {}) {
       out.push(el('span', {}, 'from'), pick('Template', [['', 'an empty page'], ...pages], a.template, (id) => { a.template = id || null; look() }), el('span', {}, 'in'), pick('Folder', [['', 'My Drive'], ...folders], a.folderId || '', (id) => { a.folderId = id || null; look() }))
       more.push(text('Its name', a, 'title'))
     } else if (a.do === 'chat') {
-      const shared = state.folders.filter((f) => f.shared && !f.teamDrive).map((f) => [f.id, f.name])
+      const shared = state.folders.filter((f) => f.shared).map((f) => [f.id, f.name])
       if (!shared.length) return [el('div', { class: 'au-line' }, ...out, none('shared folders'))]
       a.folderId ||= when.folderId
       folderOf(a, shared)

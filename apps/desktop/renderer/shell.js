@@ -62,7 +62,7 @@ export const howClicked = () => (Date.now() - last.at < 1500 ? last.how : null)
 
 // What's asked of the shell from inside a frame goes up to it.
 if (shell) {
-  for (const name of ['open', 'folder', 'settings', 'goto', 'relays']) {
+  for (const name of ['open', 'folder', 'settings', 'goto']) {
     window.addEventListener(`commonplace:${name}`, (e) => shell.asked(name, own(e.detail), howClicked()))
   }
 }

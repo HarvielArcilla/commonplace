@@ -10,7 +10,7 @@ import createTestnet from 'hyperdht/testnet.js'
 import DHT from 'hyperdht'
 import * as Y from 'yjs'
 import { Drive } from '@commonplace/drive'
-import { RelayServer } from '@commonplace/relay'
+import { RelayServer } from '@commonplace/server/relay'
 import { formsApp } from '@commonplace/forms'
 import { readQuestions, addQuestion, updateQuestion, missingAnswers, KEY_GRANTS, PUBLIC_KEY } from '@commonplace/forms/model'
 import { responsesCsv } from '@commonplace/forms/convert'
@@ -106,7 +106,7 @@ test('answers wait on a relay until someone who can edit comes online', async (t
   const testnet = await createTestnet(3)
   const swarm = () => ({ dht: new DHT({ bootstrap: testnet.bootstrap, host: '127.0.0.1' }), refreshMs: 500 })
   const relay = new RelayServer({ dir: tmp(), swarm: { dht: new DHT({ bootstrap: testnet.bootstrap, host: '127.0.0.1' }) } })
-  const address = await relay.start()
+  await relay.start()
   const ownerDir = tmp()
   const opts = { apps: [formsApp], lan: false }
   let owner = new Drive({ dataDir: ownerDir, swarm: swarm(), ...opts })
@@ -116,13 +116,13 @@ test('answers wait on a relay until someone who can edit comes online', async (t
   sam.setProfile({ name: 'Sam' })
   await owner.start()
   await sam.start()
-  owner.addMyRelay(address)
+  owner.addAlwaysOn({ key: relay.key, token: 'none', name: 'Relay' })
   const docId = await owner.create('form', 'Survey')
   formServices(owner).setup(docId)
   const link = owner.invite(docId, 'respondent')
   await sam.join(link)
   await until(() => sam.describe(docId)?.role === 'respondent' && readQuestions(sam.getDoc(docId).ydoc).length, 30000, 'sam admitted with the questions')
-  await until(() => owner.describe(docId).sync.relays[0]?.online && sam.describe(docId).sync.relays[0]?.online, 30000, 'both on the relay')
+  await until(() => owner.describe(docId).kept[0]?.online && sam.describe(docId).kept[0]?.online, 30000, 'both on the relay')
   await owner.stop()
 
   // Sam answers while Maya is offline; the answer waits on the relay.

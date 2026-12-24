@@ -16,7 +16,6 @@
     "compat": "node scripts/compat.mjs",
     "bench": "node bench/sync.mjs",
     "start": "npm run dev -w @commonplace/desktop",
-    "relay": "node packages/relay/bin/commonplace-relay.js",
     "server": "node packages/server/bin/commonplace-server.js",
     "lint": "eslint apps packages scripts test bench"
   },

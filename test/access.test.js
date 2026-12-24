@@ -8,9 +8,9 @@ import path from 'node:path'
 import createTestnet from 'hyperdht/testnet.js'
 import DHT from 'hyperdht'
 import * as Y from 'yjs'
-import { Drive, sendDrive, receiveDrive, newMoveCode } from '@commonplace/drive'
+import { Drive, sendDrive, receiveDrive } from '@commonplace/drive'
 import { docsApp, CONTENT_FIELD } from '@commonplace/docs'
-import { Membership, loadOrCreateIdentity } from '@commonplace/core'
+import { Membership, loadOrCreateIdentity, newMeetingCode } from '@commonplace/core'
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cp-access-'))
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -172,10 +172,10 @@ test('a Drive moves to another computer and keeps ownership', async (t) => {
   const userId = alice.identity.userId
 
   const newDir = tmp()
-  const code = newMoveCode()
+  const code = newMeetingCode()
   const [sent, received] = await Promise.all([
-    sendDrive({ code, drive: alice, swarm: { dht: new DHT({ bootstrap: testnet.bootstrap, host: '127.0.0.1' }) } }),
-    receiveDrive({ code, dataDir: newDir, isEmpty: () => true, swarm: { dht: new DHT({ bootstrap: testnet.bootstrap, host: '127.0.0.1' }) } })
+    sendDrive({ code, drive: alice, swarm: () => ({ dht: new DHT({ bootstrap: testnet.bootstrap, host: '127.0.0.1' }) }), lan: false, confirm: async () => true }),
+    receiveDrive({ code, dataDir: newDir, isEmpty: () => true, swarm: () => ({ dht: new DHT({ bootstrap: testnet.bootstrap, host: '127.0.0.1' }) }), lan: false, confirm: async () => true })
   ])
   assert.equal(sent.count, 2) // the file, and the small space it's shared from
   assert.equal(received.userId, userId)

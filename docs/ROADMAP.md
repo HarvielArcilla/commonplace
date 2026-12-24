@@ -11,9 +11,10 @@ peer to peer, with no commonplace cloud.
   need Open folders. *Built: Sealed at rest; Open folders, with documents
   (Markdown) and spreadsheets (CSV) edited on disk and merged back, so an
   AI can work on them as plain files.*
-- **Computers as members** ([MODEL.md](MODEL.md#computers)): "I'll use it ·
-  Relay · Server", the relay folded in as a storage-only computer, team
-  drives retired into it.
+- **Always-on computers** ([README](../README.md#always-on-computers)): one
+  program that keeps sealed or full copies, set up by a code. *Built. Next:
+  finding a new one on the same network without a code, updating one from
+  the app, and showing what one has kept of a folder over time (backups).*
 - **Agents**: the `commonplace` command with `--json`, an MCP server, scoped
   agent tokens for Sealed files.
 - **Limits** sized to each computer and set by its owner.

@@ -50,7 +50,6 @@ const signRaw = (privateKeyB64, data) => crypto.sign(null, Buffer.from(data), cr
 
 // Something that signs as a bare key (a cloud's key, see roster.js), shaped
 // like an identity for the chains: { userId, sign(data) }.
-export const keySigner = (key) => ({ userId: key.id, sign: (data) => signRaw(key.privateKey, data) })
 const indexSecretFrom = (secretB64, n = 0) => crypto.createHash('sha256').update(n ? `commonplace/v1/drive-index/${n}` : 'commonplace/v1/drive-index').update(Buffer.from(secretB64, 'base64')).digest()
 
 function newIdentityRecord () {

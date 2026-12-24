@@ -23,7 +23,7 @@ import { bySoonest } from '@commonplace/tasks/work'
 const NAME_MS = 700
 const LOOK_MS = 30 * 60e3
 const MOST_CHANGES = 100
-const NOT_FILES = new Set(['folder', 'share', 'chat', 'notes', 'org', 'server', 'task'])
+const NOT_FILES = new Set(['folder', 'share', 'chat', 'notes', 'org', 'task'])
 
 export class Projects {
   // ---- which folder is which project ---------------------------------------------

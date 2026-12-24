@@ -244,11 +244,21 @@ Settings opens on an overview of how things stand, and has a search box for find
 
 Settings → Security shows everyone who has anything of yours, and removes someone from all of it at once. A **passphrase** locks commonplace on this computer: without it, what commonplace keeps can't be read, even with the disk in hand. (Folders you keep as real files are ordinary files, so it can't cover those.) There's no reset, so make a backup first.
 
+### Always-on computers
+
+Files go straight between the people who have them, so a change waits until someone else is online. A computer you leave on takes away the wait. **Settings → Always-on computers** walks you through it: the other computer shows a code, you type it here, and both show the same three words. After that, **Share → Kept online** has one choice for each:
+
+- **Sealed copy**: it can't read it, only pass it on.
+- **Full copy**: it's in the folder like a person. It can read everything there, and lets people in while you're away.
+- **Not kept**: straight between people, as before.
+
+Switch whenever you like; nothing goes missing while you do. What you make from now on gets a sealed copy by itself, unless you turn that off.
+
 ### Shared folders
 
 Make one with New → Shared folder, or share one of your folders (with its subfolders). Everyone in it gets everything inside: what you put there and what the others do. Folder editors can edit the files, commenters can comment on them, viewers can view them and answer forms. Moving a file in shares it; moving it out, or removing someone from the folder, takes away what they had only through it. Each file's owner does the granting from their own computer whenever it runs, so nobody needs to be online at the same time.
 
-Use the same Drive on several computers: **Link another computer** in your profile keeps them in sync. Or move your Drive to a new computer.
+Use the same Drive on several computers: **Settings → Your computers → Link another computer** shows a code to type on the other one, and keeps them in sync. Or move your Drive to a new computer.
 
 ### If a computer is lost or stolen
 

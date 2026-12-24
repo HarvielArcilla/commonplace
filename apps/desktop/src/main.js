@@ -22,37 +22,23 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import * as Y from 'yjs'
 import * as awarenessProtocol from 'y-protocols/awareness'
-import DHT from 'hyperdht'
-import { canEdit } from '@commonplace/core'
-import { Drive, sendDrive, receiveDrive, newMoveCode, Backups, readBackupFile, restoreBackup, normalizeRecoveryKey, fileKind, safeFileName, storageKeyFile, NO_TAKING, POLICY_FIELDS, POLICY_GROUPS, POLICY_LEVELS, ORG_LEVELS, NetworkSettings } from '@commonplace/drive'
-import { docsApps } from '@commonplace/docs'
-import { sheetsApp } from '@commonplace/sheets'
+import { canEdit, newMeetingCode } from '@commonplace/core'
+import { Drive, sendDrive, receiveDrive, Backups, readBackupFile, restoreBackup, normalizeRecoveryKey, fileKind, safeFileName, storageKeyFile, NO_TAKING, POLICY_FIELDS, POLICY_GROUPS, POLICY_LEVELS, ORG_LEVELS, NetworkSettings } from '@commonplace/drive'
 import { exportXlsx, openXlsx } from '@commonplace/sheets/xlsx'
 import { exportCsv, fillSheets, importCsv, parseCsv } from '@commonplace/sheets/convert'
-import { tablesApp } from '@commonplace/tables'
 import { tableCsv } from '@commonplace/tables/csv'
 import { sheetList } from '@commonplace/sheets/model'
 import { exportOds, openOds } from '@commonplace/sheets/ods'
-import { slidesApp } from '@commonplace/slides'
 import { exportPptx, openPptx, MAX_PPTX_BYTES } from '@commonplace/slides/pptx'
 import { exportOdp, openOdp } from '@commonplace/slides/odp'
-import { formsApp } from '@commonplace/forms'
 import { readSprints } from '@commonplace/tasks/issues'
 import { setRoom } from '@commonplace/projects/model'
-import { taskApp } from '@commonplace/tasks'
 import { exportCsv as tasksCsv, exportMarkdown as tasksMarkdown } from '@commonplace/tasks/convert'
 import { applyMarkdown } from '@commonplace/docs/markdown-in'
 import { bring, lookAt } from './bring.js'
 import { moveIn, movesFrom } from './move-in.js'
 import { wordsOf } from './words-of.js'
 import { isJiraCsv, importJiraCsv, isTrelloJson, importTrelloJson } from '@commonplace/tasks/import'
-import { calendarApp } from '@commonplace/calendar'
-import { mailApp } from '@commonplace/mail'
-import { contactsApp } from '@commonplace/contacts'
-import { projectsApp } from '@commonplace/projects'
-import { requestsApp } from '@commonplace/requests'
-import { notebookApp } from '@commonplace/notebook'
-import { paintApp } from '@commonplace/paint'
 import { readNotebook, editable, openIpynb, exportIpynb } from '@commonplace/notebook/ipynb'
 import { Runs, LANGUAGES } from './run/index.js'
 import { AiAccess } from './ai/access.js'
@@ -65,9 +51,7 @@ import { allContacts, mergeContacts } from '@commonplace/contacts/model'
 import { parseVcf, toVcf } from '@commonplace/contacts/vcard'
 import { Mail, MAX_ARCHIVE_BYTES } from './mail.js'
 import { exportIcs, importIcs } from '@commonplace/calendar/ics'
-import { whiteboardApp } from '@commonplace/whiteboard'
-import { designApp } from '@commonplace/design'
-import { codeApp, readSource, looksLikeText, decodeText, MAX_CODE_BYTES } from '@commonplace/code'
+import { readSource, looksLikeText, decodeText, MAX_CODE_BYTES } from '@commonplace/code'
 import { FILE_SCHEME_DEF, serveFiles, viewerFor, fileUrl, VIEWABLE } from './file-stream.js'
 import { PAGE_SCHEME_DEF, servePages, isPage, PAGE_SCHEME } from './page-scheme.js'
 import { LocalDocs, CODE_TOO, LOCAL_SCHEME_DEF, serveLocal } from './local-docs.js'
@@ -88,7 +72,9 @@ import { Reminders } from './reminders.js'
 import { Automations } from './automations.js'
 import { Updates } from './updates.js'
 import { installedAs } from './self-update.js'
-import { LocalRelay, cleanQuota, QUOTA_GB } from './local-relay.js'
+import { APPS } from '@commonplace/server/apps'
+import { privateNetwork } from '@commonplace/server/run'
+import { HereAlwaysOn, WordsAsker, startedHidden } from './always-on.js'
 import { readPage, readLook, PAGE_SIZES, DEFAULT_PAGE, pageLine } from '@commonplace/docs/page'
 import { exportDocx, openDocx, exportOdt, openOdt, importRtf } from '@commonplace/docs/convert'
 import { TellWindow } from './tell-window.js'
@@ -97,7 +83,6 @@ const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const APPS = [...docsApps, sheetsApp, slidesApp, tablesApp, projectsApp, taskApp, requestsApp, calendarApp, whiteboardApp, designApp, paintApp, formsApp, codeApp, notebookApp, mailApp, contactsApp]
 // (Every scheme of the app's own, in one go: before it's ready, and once.)
 protocol.registerSchemesAsPrivileged([FILE_SCHEME_DEF, PAGE_SCHEME_DEF, LOCAL_SCHEME_DEF])
 // The PDF viewer's pen (drawing on the page, with undo and redo) saves
@@ -651,12 +636,6 @@ function registerIpc () {
   handle('folder:restoreRemoved', (_e, id) => drive.restoreRemoved(id))
   handle('folder:move', (_e, id, parentId) => drive.moveFolder(id, parentId))
   handle('file:move', (_e, docId, folderId) => drive.moveFile(docId, folderId))
-  // Servers I help run, and their team drives (docs/TEAM-DRIVES.md).
-  handle('servers:list', () => drive.servers())
-  handle('servers:createDrive', (_e, serverId, name) => drive.createTeamDrive(serverId, name))
-  handle('servers:adminLink', (_e, serverId) => drive.serverAdminLink(serverId))
-  handle('teamDrive:policy', (_e, driveId, patch) => drive.setDrivePolicy(driveId, patch || {}))
-  handle('teamDrive:makeAdmin', (_e, driveId, userId) => drive.makeDriveAdmin(driveId, userId))
   handle('link:open', (_e, url) => openExternal(url))
   handle('clipboard:write', (_e, text) => clipboard.writeText(String(text)))
 
@@ -997,10 +976,11 @@ function registerIpc () {
   // one signs out once the other has everything).
   handle('move:start', (_e, { keep = false } = {}) => {
     if (move) move.abort()
-    const code = newMoveCode()
+    const code = newMeetingCode()
     const controller = new AbortController()
     move = controller
-    sendDrive({ code, drive, swarm: ownSwarm(), signal: controller.signal, leaving: !keep, onStatus: (s) => send('move:status', s) })
+    const confirm = ({ name }, words) => askWords({ about: 'move', name, words, leaving: !keep }, controller.signal)
+    sendDrive({ code, drive, swarm: ownSwarm, confirm, signal: controller.signal, leaving: !keep, onStatus: (s) => send('move:status', s) })
       .then(async ({ count }) => {
         move = null
         if (keep) { send('move:status', { phase: 'linked', count }); return }
@@ -1015,11 +995,28 @@ function registerIpc () {
   handle('updates:install', () => updates?.install(() => app.quit()))
   handle('updates:open', () => { if (updates) shell.openExternal(updates.state.url) })
   handle('devices:list', () => drive.devices())
-  handle('relays:mine', () => drive.myRelays())
-  handle('relays:addMine', (_e, address, options) => drive.addMyRelay(address, options || {}))
-  handle('relays:removeMine', (_e, key) => drive.removeMyRelay(key))
-  handle('relays:add', (_e, docId, address) => drive.addRelay(docId, address))
-  handle('relays:remove', (_e, docId, key) => drive.removeRelay(docId, key))
+  // Always-on computers (always-on.js): the ones I look after…
+  handle('alwaysOn:list', () => drive.alwaysOn())
+  handle('alwaysOn:pair', async (_e, code) => {
+    pairing?.abort()
+    const stop = pairing = new AbortController()
+    try {
+      return await drive.pairAlwaysOn(String(code), { swarm: ownSwarm, signal: stop.signal, confirm: ({ name, reads }, words) => askWords({ about: 'pair', name, words, reads }, stop.signal) })
+    } finally { if (pairing === stop) pairing = null }
+  })
+  handle('alwaysOn:cancel', () => { pairing?.abort() })
+  handle('alwaysOn:ask', (_e, key, op, args) => drive.askAlwaysOn(String(key), String(op), args || {}))
+  handle('alwaysOn:forNew', (_e, key, on) => drive.setForNew(String(key), Boolean(on)))
+  handle('alwaysOn:everything', (_e, key) => drive.keepEverything(String(key)))
+  handle('alwaysOn:remove', (_e, key) => drive.removeAlwaysOn(String(key)))
+  handle('kept:set', (_e, docId, key, how) => drive.setKept(String(docId), String(key), how || null))
+  // …and this one, as one.
+  handle('here:state', () => hereOn.state())
+  handle('here:set', (_e, patch) => hereOn.set(patch || {}))
+  handle('here:code', (_e, on) => (on ? hereOn.showCode() : hereOn.hideCode()))
+  handle('here:forget', (_e, id) => hereOn.forgetPerson(id))
+  handle('words:answer', (_e, id, yes) => words.answer(id, yes))
+  handle('words:waiting', () => words.waiting())
   handle('devices:unlink', (_e, id) => drive.removeComputer(id))
   // Protection (per-computer keys): see drive/parts/computers.js.
   handle('protection:get', () => ({ ...drive.protection(), backup: backups.status().on }))
@@ -1042,7 +1039,7 @@ function registerIpc () {
       code,
       dataDir: app.getPath('userData'),
       isEmpty: () => drive.isEmpty,
-      swarm: ownSwarm(),
+      swarm: ownSwarm,
       deviceName: drive.device.name,
       onStatus: (s) => send('move:status', s),
       beforeInstall: () => (mail?.destroy(), drive.stop())
@@ -1684,8 +1681,6 @@ function registerIpc () {
   handle('open:allow', (_e, spaceId, allowed) => drive.setFolderOpen(spaceId, Boolean(allowed)))
   handle('storage:usage', () => drive.storageUsage())
   handle('network:get', () => drive.networkInfo())
-  handle('relay:local', () => relayState())
-  handle('relay:local:set', (_e, patch) => setLocalRelay(patch || {}))
   handle('network:set', (e, patch) => drive.setNetwork(patch))
   handle('network:forget', () => drive.forgetNetworkNodes())
   handle('storage:settings', (_e, patch) => drive.setStorageSettings(patch || {}))
@@ -1777,16 +1772,9 @@ let automations = null
 
 // COMMONPLACE_BOOTSTRAP=host:port[,host:port] joins a private DHT instead of
 // the public one (for testing, or a group running its own bootstrap node).
-function swarmOptions () {
-  const list = (process.env.COMMONPLACE_BOOTSTRAP || '').split(',').map((s) => s.trim()).filter(Boolean)
-  if (!list.length) return {}
-  const bootstrap = list.map((hp) => { const [host, port] = hp.split(':'); return { host, port: Number(port) } })
-  // COMMONPLACE_DHT_HOST binds this computer's DHT node to one address (e.g. 127.0.0.1).
-  if (process.env.COMMONPLACE_DHT_HOST) return { dht: new DHT({ bootstrap, host: process.env.COMMONPLACE_DHT_HOST }) }
-  return { bootstrap }
-}
+const swarmOptions = () => privateNetwork()?.() || {}
 
-// Moving or linking computers, and this computer's own relay, use network
+// Linking computers, and this one as an always-on computer, use network
 // connections of their own, with the same bootstrap addresses as the rest.
 function ownSwarm () {
   const env = swarmOptions()
@@ -1795,39 +1783,32 @@ function ownSwarm () {
   return bootstrap ? { bootstrap } : {}
 }
 
-// ---- this computer as a relay ----------------------------------------------------
+// ---- always-on computers -----------------------------------------------------------
 
-let localRelay = null
+let hereOn = null // this computer as one
+let words = null // asks whether two screens show the same words
+let pairing = null // with one of mine, going on now
 let tray = null
 
-const relaySettings = () => ({ on: Boolean(readSettings().relay?.on), quotaGB: cleanQuota(readSettings().relay?.quotaGB) })
-
-async function setLocalRelay ({ on, quotaGB, useForMine = false }) {
-  const next = { ...relaySettings(), ...(on !== undefined ? { on: Boolean(on) } : {}), ...(quotaGB !== undefined ? { quotaGB: cleanQuota(quotaGB) } : {}) }
-  writeSettings({ relay: next })
-  if (next.on) {
-    const server = await localRelay.start({ quotaGB: next.quotaGB })
-    drive.useLocalRelay(server)
-    if (useForMine && !drive.myRelays().some((r) => r.key === server.key)) drive.addMyRelay(server.address)
-  } else if (localRelay.on) {
-    drive.useLocalRelay(null)
-    await localRelay.stop()
-  }
-  return relayState()
+// Resolves to whether the person said they match; no longer waits once
+// signal says it's over.
+function askWords (question, signal) {
+  const asked = words.ask(question)
+  signal?.addEventListener('abort', () => asked.over())
+  return asked.answer
 }
 
-const relayState = () => ({ ...localRelay.status(), quotaGB: relaySettings().quotaGB, limits: QUOTA_GB })
-
-// While the relay runs, commonplace lives on in the tray when its window closes.
+// While this computer is an always-on one, commonplace lives on in the tray
+// when its window closes.
 function updateTray () {
-  if (!localRelay?.on) { tray?.destroy(); tray = null; return }
+  if (!hereOn?.on) { tray?.destroy(); tray = null; return }
   if (tray) return
   tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }))
-  tray.setToolTip('commonplace is keeping files as a relay')
+  tray.setToolTip('commonplace is keeping files for others')
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Open commonplace', click: showWindow },
     { type: 'separator' },
-    { label: 'Quit (stops the relay)', click: () => app.quit() }
+    { label: 'Quit (stops keeping files)', click: () => app.quit() }
   ]))
   tray.on('click', showWindow)
 }
@@ -1837,7 +1818,6 @@ async function startDrive () {
   const pause = Number(process.env.COMMONPLACE_CHECKPOINT_SECONDS) * 1000
   // (Spaces are kept as real files in ~/commonplace unless Sealed or stopped.)
   drive = new Drive({ dataDir: app.getPath('userData'), storageKey, filesRoot: process.env.COMMONPLACE_FILES_ROOT || path.join(app.getPath('home'), 'commonplace'), apps: APPS, swarm: swarmOptions(), history: pause ? { idleMs: pause } : {}, makeThumb, readWords: wordsOf, appVersion: app.getVersion() })
-  if (localRelay?.server) drive.useLocalRelay(localRelay.server)
   drive.on('error', (err) => console.error('[commonplace]', err))
   mail = new Mail(drive)
   await localDocs?.destroy()
@@ -1878,6 +1858,7 @@ async function startDrive () {
   drive.engine.on('awareness', (docId, update, origin) => {
     if (origin !== 'renderer' && openDocs.has(docId)) send('doc:awareness', docId, update)
   })
+  hereOn?.meetDrive()
   await drive.start()
   drive.words.start()
   backups?.destroy()
@@ -1959,12 +1940,14 @@ app.whenReady().then(async () => {
   serveFiles(() => drive)
   servePages(() => drive, () => localDocs)
   serveLocal(() => localFolders)
-  localRelay = new LocalRelay({ dataDir: app.getPath('userData'), swarm: ownSwarm, onChange: () => { send('relay:changed', relayState()); updateTray() } })
-  if (relaySettings().on) await localRelay.start({ quotaGB: relaySettings().quotaGB }).catch((err) => console.error('[commonplace] relay', err))
+  words = new WordsAsker({ send, show: () => showWindow() })
+  hereOn = new HereAlwaysOn({ dir: path.join(app.getPath('userData'), 'always-on'), read: readSettings, write: writeSettings, swarm: ownSwarm, apps: APPS, version: app.getVersion(), storageKey: () => storageKey, drive: () => drive, ask: (question) => words.ask(question), changed: () => { send('here:changed', hereOn.state()); updateTray() } })
   lock = new Lock(app.getPath('userData'))
   storageKey = lock.on ? await askToUnlock() : keychainKey(app.getPath('userData'))
   await startDrive()
-  createWindow()
+  await hereOn.resume().catch((err) => console.error('[commonplace] always-on', err))
+  updateTray()
+  if (!hereOn.on || !startedHidden()) createWindow()
   watchIdle()
   updates.start()
   drive.policy.onChange(() => updates.check()) // checking turned on, or following main
@@ -1973,9 +1956,9 @@ app.whenReady().then(async () => {
 })
 
 // Closing the window quits, on every platform, and files stop syncing until
-// commonplace is opened again; unless this computer is a relay, which keeps
-// running in the tray.
-app.on('window-all-closed', () => { if (!localRelay?.on && drive && !unlocking) app.quit() })
+// commonplace is opened again; unless this computer is an always-on one,
+// which keeps running in the tray.
+app.on('window-all-closed', () => { if (!hereOn?.on && drive && !unlocking) app.quit() })
 
 let stopping = false
 app.on('before-quit', (event) => {
@@ -1986,7 +1969,7 @@ app.on('before-quit', (event) => {
   videoSaves.cancelAll()
   runs?.destroy()
   tex.destroy()
-  Promise.all([databases.destroy(), localDocs?.destroy(), (mail?.destroy(), drive.stop()), localRelay?.stop()]).catch(() => {}).finally(() => {
+  Promise.all([databases.destroy(), localDocs?.destroy(), (mail?.destroy(), drive.stop()), hereOn?.stop()]).catch(() => {}).finally(() => {
     updates?.installOnQuit() // (a new version that's downloaded goes in now)
     app.quit()
   })

@@ -5,7 +5,6 @@
 //
 // Storage, one folder per box:
 //   boxes/<box>/log.bin    u32 seq | u32 length | blob, appended
-//   boxes/<box>/meta.json  { last, count, bytes }
 // and one per file whose uploads it keeps:
 //   chunks/<store>/<name>  one sealed chunk
 
@@ -15,50 +14,45 @@ import path from 'node:path'
 import Hyperswarm from 'hyperswarm'
 import DHT from 'hyperdht'
 import {
-  MsgReader, encodeMsg, verifyBox, putProof, compactProof, dropProof, chunkProof, formatRelayAddress, MAX_RELAY_CHUNK, MAX_NAMES
+  MsgReader, encodeMsg, verifyBox, putProof, compactProof, dropProof, chunkProof, MAX_RELAY_CHUNK, MAX_NAMES
 } from '@commonplace/core/relay-protocol'
 import { dropIfSilent } from '@commonplace/core/silent'
 
 const BOX = /^[0-9a-f]{64}$/
 const NAME = /^[0-9a-f]{64}$/
+const KEEP_FREE = 512 * 1024 ** 2 // of its disk, whatever its quota
+const MAX_LISTENING = 50000 // boxes one connection hears about
 
 export class RelayServer extends EventEmitter {
-  // quotaBytes: the most this relay stores in total, across every box.
-  // files: whether it also keeps uploaded files' chunks (they count toward
-  // the same quota).
-  constructor ({ dir, swarm = {}, quotaBytes = 4 * 1024 ** 3, files = true } = {}) {
+  // quotaBytes: the most this relay stores in total, documents and uploaded
+  // files' chunks together.
+  // answer(token, op, args): what someone who looks after this computer asks
+  // of it (packages/server); resolves to the answer, or throws.
+  // free(): bytes free on its disk (it keeps some, whatever its quota).
+  constructor ({ dir, swarm = {}, quotaBytes = 4 * 1024 ** 3, answer = null, free = () => freeBytes(dir) } = {}) {
     super()
     this.dir = dir
     this.quotaBytes = quotaBytes
-    this.files = files
-    this.chunkBytes = 0
+    this.answer = answer
+    this.free = free
+    this.usedBytes = 0
     this.swarmOpts = swarm
-    this.boxes = new Map() // box -> { last, count, bytes, subs: Set(conn) }
+    this.boxes = new Map() // box -> { last, count, bytes }
+    this.listeners = new Map() // box -> Set(conn): who's told of what arrives
     this.connections = new Set()
-  }
-
-  get address () { return formatRelayAddress(this.swarm.keyPair.publicKey.toString('hex')) }
-
-  get usedBytes () {
-    let n = this.chunkBytes
-    for (const b of this.boxes.values()) n += b.bytes
-    return n
   }
 
   async start () {
     fs.mkdirSync(path.join(this.dir, 'boxes'), { recursive: true })
+    this.usedBytes = countBytes(path.join(this.dir, 'chunks'))
     for (const name of fs.readdirSync(path.join(this.dir, 'boxes'))) {
       if (!BOX.test(name)) continue
-      try {
-        const meta = JSON.parse(fs.readFileSync(path.join(this.dir, 'boxes', name, 'meta.json'), 'utf8'))
-        this.boxes.set(name, { last: meta.last, count: meta.count, bytes: meta.bytes, subs: new Set() })
-      } catch {}
+      const b = this._mend(name)
+      if (b) { this.boxes.set(name, b); this.usedBytes += b.bytes }
     }
-    this.chunkBytes = countBytes(path.join(this.dir, 'chunks'))
     this.swarm = new Hyperswarm({ ...this.swarmOpts, keyPair: this.swarmOpts.keyPair || loadKeyPair(this.dir) })
     this.swarm.on('connection', (socket) => { dropIfSilent(socket); this.accept(socket) })
     await this.swarm.listen()
-    return this.address
   }
 
   async stop () {
@@ -69,14 +63,14 @@ export class RelayServer extends EventEmitter {
 
   // How full it is, for the app's settings.
   stats () {
-    return { boxes: this.boxes.size, usedBytes: this.usedBytes, quotaBytes: this.quotaBytes, connections: this.connections.size }
+    return { boxes: this.boxes.size, usedBytes: this.usedBytes, quotaBytes: this.quotaBytes, full: this.usedBytes > this.quotaBytes * 0.95 || this.free() < KEEP_FREE * 1.5, connections: this.connections.size }
   }
 
   // Takes a connection: from the network, or in memory from a Drive running
   // in the same process.
   accept (socket) {
     socket.on('error', () => {})
-    const conn = { socket, send: (head, payload) => socket.write(encodeMsg(head, payload)) }
+    const conn = { socket, boxes: new Set(), send: (head, payload) => socket.write(encodeMsg(head, payload)) }
     this.connections.add(conn)
     const reader = new MsgReader((head, payload) => {
       try { this._onMessage(conn, head, payload) } catch (err) { conn.send({ t: 'error', box: head.box, id: head.id, reason: err.message }) }
@@ -84,43 +78,65 @@ export class RelayServer extends EventEmitter {
     socket.on('data', (chunk) => { try { reader.push(chunk) } catch { socket.destroy() } })
     socket.on('close', () => {
       this.connections.delete(conn)
-      for (const b of this.boxes.values()) b.subs.delete(conn)
+      for (const box of conn.boxes) this._unlisten(box, conn)
     })
     this.emit('connection')
   }
 
   _onMessage (conn, head, payload) {
+    if (head.t === 'ask') return this._ask(conn, head)
     const box = String(head.box || '')
     if (!BOX.test(box)) throw new Error('bad box')
     if (head.t === 'get') return this._get(conn, box, Number(head.after) || 0)
     if (head.t === 'put') return this._put(conn, box, head, payload)
     if (head.t === 'compact') return this._compact(conn, box, head, payload)
     if (head.t === 'drop') return this._drop(conn, box, head)
-    if (this.files && head.t === 'chas') return this._chunksHas(conn, box, head)
-    if (this.files && head.t === 'cput') return this._chunkPut(conn, box, head, payload)
-    if (this.files && head.t === 'cget') return this._chunkGet(conn, box, head)
+    if (head.t === 'chas') return this._chunksHas(conn, box, head)
+    if (head.t === 'cput') return this._chunkPut(conn, box, head, payload)
+    if (head.t === 'cget') return this._chunkGet(conn, box, head)
+    if (head.t === 'cdrop') return this._chunksDrop(conn, box, head)
     throw new Error('unknown message')
   }
 
+  // What someone who looks after this computer asks of it.
+  async _ask (conn, head) {
+    const reply = (more) => { if (this.connections.has(conn)) conn.send({ t: 'said', id: head.id, ...more }) }
+    if (!this.answer) return reply({ error: 'This relay doesn’t take requests.' })
+    try { reply({ ok: await this.answer(String(head.token || ''), String(head.op || ''), head.args && typeof head.args === 'object' ? head.args : {}) }) } catch (err) { reply({ error: String(err.message || err).slice(0, 300) }) }
+  }
+
   _get (conn, box, after) {
-    const b = this.boxes.get(box) || this._newBox(box, false)
-    for (const { seq, blob } of this._read(box)) if (seq > after) conn.send({ t: 'blob', box, seq }, blob)
-    conn.send({ t: 'end', box, last: b.last, count: b.count })
-    b.subs.add(conn)
+    const b = this.boxes.get(box)
+    if (b && b.last > after) for (const { seq, blob } of this._read(box)) if (seq > after) conn.send({ t: 'blob', box, seq }, blob)
+    conn.send({ t: 'end', box, last: b?.last || 0, count: b?.count || 0 })
+    if (conn.boxes.size >= MAX_LISTENING && !conn.boxes.has(box)) return
+    conn.boxes.add(box)
+    if (!this.listeners.has(box)) this.listeners.set(box, new Set())
+    this.listeners.get(box).add(conn)
+  }
+
+  _unlisten (box, conn) {
+    const all = this.listeners.get(box)
+    all?.delete(conn)
+    if (all && !all.size) this.listeners.delete(box)
+  }
+
+  // Room for this many bytes more, within the quota and the disk's.
+  _makeRoom (bytes) {
+    if (this.usedBytes + bytes > this.quotaBytes || this.free() - bytes < KEEP_FREE) throw new Error('full')
   }
 
   _put (conn, box, head, payload) {
     if (!verifyBox(box, putProof(box, payload), head.sig)) throw new Error('bad signature')
-    if (this.usedBytes + payload.length > this.quotaBytes) throw new Error('full')
-    const b = this.boxes.get(box) || this._newBox(box, true)
+    this._makeRoom(payload.length)
+    const b = this.boxes.get(box) || { last: 0, count: 0, bytes: 0 }
     const seq = b.last + 1
-    this._append(box, seq, payload)
-    b.last = seq
-    b.count++
-    b.bytes += payload.length + 8
-    this._saveMeta(box)
+    fs.mkdirSync(path.join(this.dir, 'boxes', box), { recursive: true })
+    fs.appendFileSync(path.join(this.dir, 'boxes', box, 'log.bin'), frame(seq, payload))
+    this.boxes.set(box, { last: seq, count: b.count + 1, bytes: b.bytes + payload.length + 8 })
+    this.usedBytes += payload.length + 8
     conn.send({ t: 'ok', box, seq, id: head.id })
-    for (const other of b.subs) if (other !== conn) other.send({ t: 'blob', box, seq }, payload)
+    for (const other of this.listeners.get(box) || []) if (other !== conn) other.send({ t: 'blob', box, seq }, payload)
   }
 
   // Replaces every blob up to `upTo` with one (the whole file, re-sealed by
@@ -135,14 +151,15 @@ export class RelayServer extends EventEmitter {
     const tmp = path.join(dir, 'log.bin.tmp')
     fs.writeFileSync(tmp, Buffer.concat([frame(upTo, payload), ...keep.map((x) => frame(x.seq, x.blob))]))
     fs.renameSync(tmp, path.join(dir, 'log.bin'))
-    b.count = 1 + keep.length
-    b.bytes = payload.length + 8 + keep.reduce((n, x) => n + x.blob.length + 8, 0)
-    this._saveMeta(box)
+    const bytes = payload.length + 8 + keep.reduce((n, x) => n + x.blob.length + 8, 0)
+    this.usedBytes += bytes - b.bytes
+    this.boxes.set(box, { last: b.last, count: 1 + keep.length, bytes })
     conn.send({ t: 'ok', box, seq: upTo, id: head.id })
   }
 
   _drop (conn, box, head) {
     if (!verifyBox(box, dropProof(box), head.sig)) throw new Error('bad signature')
+    this.usedBytes -= this.boxes.get(box)?.bytes || 0
     this.boxes.delete(box)
     fs.rmSync(path.join(this.dir, 'boxes', box), { recursive: true, force: true })
     conn.send({ t: 'ok', box, id: head.id })
@@ -165,12 +182,22 @@ export class RelayServer extends EventEmitter {
     if (payload.length > MAX_RELAY_CHUNK) throw new Error('too big')
     if (!verifyBox(box, chunkProof(box, head.name, payload), head.sig)) throw new Error('bad signature')
     if (!fs.existsSync(file)) {
-      if (this.usedBytes + payload.length > this.quotaBytes) throw new Error('full')
+      this._makeRoom(payload.length)
       fs.mkdirSync(path.dirname(file), { recursive: true })
       fs.writeFileSync(`${file}.tmp`, payload)
       fs.renameSync(`${file}.tmp`, file)
-      this.chunkBytes += payload.length
+      this.usedBytes += payload.length
     }
+    conn.send({ t: 'ok', box, id: head.id })
+  }
+
+  _chunksDrop (conn, box, head) {
+    if (!verifyBox(box, dropProof(box), head.sig)) throw new Error('bad signature')
+    const dir = path.join(this.dir, 'chunks', box)
+    let names = []
+    try { names = fs.readdirSync(dir) } catch {}
+    for (const n of names) try { this.usedBytes -= fs.statSync(path.join(dir, n)).size } catch {}
+    fs.rmSync(dir, { recursive: true, force: true })
     conn.send({ t: 'ok', box, id: head.id })
   }
 
@@ -182,16 +209,31 @@ export class RelayServer extends EventEmitter {
     else conn.send({ t: 'nochunk', box, name: head.name, id: head.id })
   }
 
-  _newBox (box, persist) {
-    const b = { last: 0, count: 0, bytes: 0, subs: new Set() }
-    this.boxes.set(box, b)
-    if (persist) { fs.mkdirSync(path.join(this.dir, 'boxes', box), { recursive: true }); this._saveMeta(box) }
-    return b
-  }
-
-  _append (box, seq, blob) {
-    fs.mkdirSync(path.join(this.dir, 'boxes', box), { recursive: true })
-    fs.appendFileSync(path.join(this.dir, 'boxes', box, 'log.bin'), frame(seq, blob))
+  // A box as it is on disk, its log cut back to the last whole blob (the
+  // power can go in the middle of one, and what's appended after half a blob
+  // could never be read). Null if there's nothing in it.
+  _mend (box) {
+    const file = path.join(this.dir, 'boxes', box, 'log.bin')
+    fs.rmSync(`${file}.tmp`, { force: true })
+    let bytes = 0
+    let last = 0
+    let count = 0
+    let fd
+    try { fd = fs.openSync(file, 'r+') } catch { fs.rmSync(path.dirname(file), { recursive: true, force: true }); return null }
+    try {
+      const { size } = fs.fstatSync(fd)
+      const head = Buffer.alloc(8)
+      while (bytes + 8 <= size) {
+        fs.readSync(fd, head, 0, 8, bytes)
+        const end = bytes + 8 + head.readUInt32BE(4)
+        if (end > size) break
+        last = head.readUInt32BE(0)
+        count++
+        bytes = end
+      }
+      if (bytes < size) fs.ftruncateSync(fd, bytes)
+    } finally { fs.closeSync(fd) }
+    return { last, count, bytes }
   }
 
   _read (box) {
@@ -207,11 +249,10 @@ export class RelayServer extends EventEmitter {
     }
     return out
   }
+}
 
-  _saveMeta (box) {
-    const { last, count, bytes } = this.boxes.get(box)
-    fs.writeFileSync(path.join(this.dir, 'boxes', box, 'meta.json'), JSON.stringify({ last, count, bytes }))
-  }
+function freeBytes (dir) {
+  try { const s = fs.statfsSync(dir); return s.bavail * s.bsize } catch { return Infinity }
 }
 
 function countBytes (dir) {
@@ -219,7 +260,8 @@ function countBytes (dir) {
   for (const store of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
     if (!BOX.test(store)) continue
     for (const name of fs.readdirSync(path.join(dir, store))) {
-      if (NAME.test(name)) { try { n += fs.statSync(path.join(dir, store, name)).size } catch {} }
+      if (name.endsWith('.tmp')) fs.rmSync(path.join(dir, store, name), { force: true }) // (stopped halfway)
+      else if (NAME.test(name)) { try { n += fs.statSync(path.join(dir, store, name)).size } catch {} }
     }
   }
   return n
@@ -232,8 +274,8 @@ function frame (seq, blob) {
   return Buffer.concat([head, blob])
 }
 
-// The relay's address is its public key, so it must stay the same.
-function loadKeyPair (dir) {
+// An address is a public key, so it must stay the same.
+export function loadKeyPair (dir) {
   const file = path.join(dir, 'key.json')
   try {
     const saved = JSON.parse(fs.readFileSync(file, 'utf8'))

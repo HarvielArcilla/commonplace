@@ -4,7 +4,7 @@
 //   My Drive, My work, and Requests and Mail once you have any
 //   Pinned           folders, files, apps and views you keep here, in the
 //                    order you drag them to
-//   Shared           organizations, team drives and shared folders, a dot
+//   Shared           organizations and shared folders, a dot
 //                    when someone's there
 //   On this computer folders you add from this computer (local-view.js)
 //   Everything else  a panel with the rest: every app, tag and view (more.js)
@@ -113,14 +113,7 @@ export function renderNav () {
       item({ key: `org:${o.id}`, label: o.name, icon: svg(icons.org), onclick: () => openOrg(o.id), extra: o.requests.length ? el('span', { class: 'nav-extra', title: 'Asking to join' }, String(o.requests.length)) : null }),
       ...state.folders.filter((f) => f.org?.id === o.id && !f.project && top(f)).sort(byName).map((f) => { const b = folderItem(f, item); b.classList.add('nav-in'); return b })
     ]),
-    ...state.folders.filter((f) => f.teamDrive).sort(byName).map((f) => item({
-      key: `folder:${f.id}`,
-      label: f.name,
-      icon: svg(icons.server),
-      onclick: () => goFolder(f.id),
-      extra: f.teamDrive.online ? null : el('span', { class: 'nav-extra', title: `${f.teamDrive.hostName} is offline` }, 'offline')
-    })),
-    ...state.folders.filter((f) => f.shared && !f.teamDrive && !f.org && !f.project && top(f)).sort(byName).map((f) => folderItem(f, item))
+    ...state.folders.filter((f) => f.shared && !f.org && !f.project && top(f)).sort(byName).map((f) => folderItem(f, item))
   ]
   if (shared.length) {
     const some = allShared || shared.length <= FEW_SHARED + 1 ? shared : shared.slice(0, FEW_SHARED)

@@ -9,8 +9,6 @@ import { inflate } from 'pako'
 import { MOBI } from 'foliate-js/mobi.js'
 import { makeFB2 } from 'foliate-js/fb2.js'
 
-export const CONVERTS = new Set(['mobi', 'azw3', 'azw', 'prc', 'fb2'])
-
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/svg+xml': 'svg', 'image/webp': 'webp', 'text/css': 'css', 'font/ttf': 'ttf', 'font/otf': 'otf', 'application/font-sfnt': 'ttf', 'application/vnd.ms-opentype': 'otf', 'font/woff': 'woff', 'font/woff2': 'woff2' }
 const BLOB = /blob:[^"')\s]+/g

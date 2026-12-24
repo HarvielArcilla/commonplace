@@ -27,7 +27,6 @@ import { CHUNK_SIZE, canEdit, isHex64 } from '@commonplace/core'
 import { HARD_MAX_FILE_BYTES, DEFAULT_POLICY } from './policy.js'
 
 export const MAX_FILE_BYTES = DEFAULT_POLICY.maxFileBytes
-export const GUARD_BYTES = DEFAULT_POLICY.docGuardBytes
 const VERSIONS = 'versions'
 const HOUR = 3600e3
 

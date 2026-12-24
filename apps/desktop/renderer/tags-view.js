@@ -1,8 +1,7 @@
 // Tags in the window: the ones a file has, choosing them, and every tag in
 // use. (drive/parts/tags.js says what they are.)
 
-import { el, svg, toast, dialog, promptText, confirmAction, cleanError, openMenu, plural } from './ui.js'
-import { icons } from './icons.js'
+import { el, toast, dialog, promptText, confirmAction, cleanError, openMenu, plural } from './ui.js'
 import { state, cp, can } from './state.js'
 
 const EVERYONE = 'commonplace.tags.everyone' // which kind was made last
@@ -75,4 +74,3 @@ export function tagMenu (anchor, name, gone) {
 }
 const left = (n) => { if (n) toast(`${plural(n, 'file')} kept it: you can only view ${n === 1 ? 'it' : 'them'}`) }
 
-export const tagIcon = () => svg(icons.tag)

@@ -66,12 +66,6 @@ export function addRule (ydoc, rule) {
   return id
 }
 
-export function updateRule (ydoc, id, patch) {
-  const map = ydoc.getMap(RULES)
-  const cur = map.get(id)
-  if (cur) map.set(id, clean({ ...cur, ...patch }))
-}
-
 export const deleteRule = (ydoc, id) => ydoc.getMap(RULES).delete(id)
 
 function clean (rule) {

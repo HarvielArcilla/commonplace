@@ -550,7 +550,10 @@ export class SyncEngine extends EventEmitter {
     }
 
     const link = doc.links.get(conn)
-    if (!link || link.contentEpoch !== epoch) return
+    if (!link || link.contentEpoch !== epoch) {
+      if (link && doc.space) link.missed = true // (asked for once we're exchanging it; fileLinks)
+      return
+    }
     if (type === MSG.SUM) return this._onSum(doc, conn, plain)
     if (type === MSG.LIST) return this._onList(doc, conn, plain)
     if (type === MSG.SIGNED) return this._onSigned(doc, conn, link, plain)
@@ -674,6 +677,7 @@ export class SyncEngine extends EventEmitter {
   _startContent (doc, conn, link) {
     const contentEpoch = doc.contentEpoch
     if (link.contentEpoch === contentEpoch || !link.sv) return
+    doc.iEdited ??= canEdit(doc.myAccess?.role)
     link.contentEpoch = contentEpoch
     link.asked = false
     this._sendMissing(doc, conn, link)

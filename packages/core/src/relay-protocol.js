@@ -1,5 +1,5 @@
 // The always-on relay's wire format and keys, shared by the relay itself
-// (packages/relay) and the computers that use one (relay-client.js).
+// (packages/server) and the computers that use one (relay-client.js).
 //
 // A relay is a dumb, blind mailbox store. Each mailbox ("box") is named by
 // an Ed25519 public key derived from one key epoch of one file, so:
@@ -18,12 +18,18 @@
 //                     { t: 'chas', box, names, id }     which of these chunks do you have?
 //                     { t: 'cput', box, name, sig, id } payload = one sealed chunk
 //                     { t: 'cget', box, name, id }      send me this chunk
+//                     { t: 'cdrop', box, sig }          delete all of a file's chunks
 //   relay -> client  { t: 'blob', box, seq }           payload = blob
 //                     { t: 'end', box, last, count }    caught up
 //                     { t: 'ok', box, seq, id }  /  { t: 'error', box, id, reason }
 //                     { t: 'have', box, id, names }     the ones it has
 //                     { t: 'chunk', box, name, id }     payload = the sealed chunk
 //                     { t: 'nochunk', box, name, id }
+//
+// and, from someone who looks after the computer it's on (they were given a
+// token when they were paired; packages/server):
+//   client -> relay  { t: 'ask', token, op, args, id }
+//   relay -> client  { t: 'said', id, ok }  /  { t: 'said', id, error }
 //
 // Uploaded files' chunks live in a separate store per file, also named by a
 // key (derived from the file's root secret, so it outlasts key changes).
@@ -110,12 +116,3 @@ export const chunkProof = (box, name, payload) => `commonplace/relay/v1/cput|${b
 
 export const MAX_RELAY_CHUNK = 512 * 1024 // a 256 KB chunk, sealed, with room to spare
 export const MAX_NAMES = 256 // per 'chas'
-
-// Relay addresses are the relay's public key: cpr1.<base64url>.
-const PREFIX = 'cpr1.'
-export const formatRelayAddress = (keyHex) => PREFIX + Buffer.from(keyHex, 'hex').toString('base64url')
-export function parseRelayAddress (text) {
-  const m = String(text || '').trim().match(/cpr1\.([A-Za-z0-9_-]{43})/)
-  if (m) return Buffer.from(m[1], 'base64url').toString('hex')
-  return /^[0-9a-f]{64}$/i.test(String(text || '').trim()) ? String(text).trim().toLowerCase() : null
-}

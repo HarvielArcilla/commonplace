@@ -4,7 +4,7 @@ commonplace has no company behind it and no server of its own. This page says wh
 
 ## Your files
 
-Everything sent is encrypted with the file's own key, which only the people with access have. Nobody in between can read it: not your internet provider, not a relay, not the network commonplace finds other computers on. The exception is a [server](../README.md#relays-and-servers) your group chooses to run, which can read the team drives it hosts.
+Everything sent is encrypted with the file's own key, which only the people with access have. Nobody in between can read it: not your internet provider, not a relay, not the network commonplace finds other computers on. The exception is an [always-on computer](../README.md#always-on-computers) that someone chooses to have keep a full copy of a folder: it's one of the folder's members, listed under Share, and whoever runs it could read what's in it.
 
 ## Your network address
 
@@ -15,7 +15,7 @@ A network (IP) address says roughly where you are and who your internet provider
 | People who have a file with you | while you're both online | that it's you |
 | People you've removed from a file | while you're online, if they go looking | nothing new from the file |
 | The public network computers find each other on (a distributed hash table) | while commonplace runs | scrambled numbers that stand for files; not names, contents or people |
-| A relay you use | while commonplace runs | how much is stored, and when it changes |
+| An always-on computer that keeps your files | while commonplace runs | with sealed copies, how much there is and when it changes; with full copies, what's in them |
 | STUN servers (Cloudflare and Google, unless you change them) | when you join a call | nothing |
 | GitHub | when checking for a new version | nothing |
 | Google, on Windows and Linux | when the spelling checker fetches its dictionary | which language |
@@ -29,16 +29,20 @@ Nothing you open in commonplace (a web page, an email, a document) can load anyt
 
 ### Keeping it from the people you share with
 
-**Settings → Network → Only connect through relays.** Your computer then neither announces your files nor takes connections from anyone but the [relays](../README.md#relays-and-servers) those files use. Edits still arrive as they're made. This needs a third computer, one that stays on and runs a relay: an old laptop, a Raspberry Pi or a small cloud machine, yours or someone's you trust. commonplace doesn't run any. The Share and Join dialogs say which way it is before anything is shared. Some things to know:
+**Settings → Network → Only connect through always-on computers.** Your computer then neither announces your files nor takes connections from anyone but the [always-on computers](../README.md#always-on-computers) that keep those files. Edits still arrive as they're made. This needs a third computer, one that stays on: an old laptop, a Raspberry Pi or a small cloud machine, yours or someone's you trust. commonplace doesn't run any. The Share and Join dialogs say which way it is before anything is shared. Some things to know:
 
-- A file without a relay syncs only on your own network while this is on. The setting says how many of yours that is.
-- Guests (people with access only while you're online) and new invites to files without a relay need a direct connection.
+- A file that no always-on computer keeps syncs only on your own network while this is on. The setting says how many of yours that is.
+- Guests (people with access only while you're online) and new invites to files that none keeps need a direct connection.
 - Calls always go directly. commonplace asks before you join one.
-- If the relay runs on your own computer, others reach that computer, and see its address. Use one that runs somewhere else.
+- If the always-on computer is at your home, others reach it there, and see that address. Use one that's somewhere else.
 
 ### Keeping it from everyone
 
-Use a VPN, or a similar service. That covers the public network, relays, calls and update checks too, and commonplace needs no settings for it.
+Use a VPN, or a similar service. That covers the public network, always-on computers, calls and update checks too, and commonplace needs no settings for it.
+
+### Codes for adding a computer
+
+Adding an always-on computer, or linking another computer of yours, takes a short code from one screen to the other. The code only helps them find each other. Before anything is sent, both show three words made from the connection itself, and you say whether they're the same. Someone who read the code can't match them: they get one blind try in sixteen million, with you looking. A code works once, for an hour (15 minutes for your Drive).
 
 ## AI tools
 

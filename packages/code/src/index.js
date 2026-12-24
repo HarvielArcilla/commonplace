@@ -47,14 +47,6 @@ export function decodeText (bytes) {
 
 export const readSource = (ydoc) => ydoc.getText(SOURCE).toString()
 
-export function setSource (ydoc, text) {
-  const t = ydoc.getText(SOURCE)
-  ydoc.transact(() => {
-    if (t.length) t.delete(0, t.length)
-    if (text) t.insert(0, text)
-  }, 'local')
-}
-
 // The end of a file name that says what it is ("py", "Dockerfile").
 export function extensionOf (name) {
   const n = String(name || '').trim()

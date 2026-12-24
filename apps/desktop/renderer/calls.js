@@ -62,7 +62,7 @@ const changed = () => { for (const fn of listeners) { try { fn() } catch {} } }
 export async function joinCall (docId, title) {
   if (call?.docId === docId) return
   config = await cp.callConfig()
-  if (config.relaysOnly && !(await confirmAction({ danger: false, title: 'Show your address to this call?', body: 'Calls go straight between computers, not through a relay, so the people in it can see this computer’s network address. Everything else stays behind your relays.', confirm: 'Join the call' }))) return
+  if (config.relaysOnly && !(await confirmAction({ danger: false, title: 'Show your address to this call?', body: 'Calls go straight between computers, so the people in it can see this computer’s network address. Everything else still goes through always-on computers only.', confirm: 'Join the call' }))) return
   if (call) await leaveCall()
   let local
   try {

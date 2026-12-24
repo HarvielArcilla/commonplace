@@ -62,7 +62,7 @@ export const RUNTIME = ['electron', 'hyperswarm', 'hyperdht', 'sodium-native', '
 
 await build({
   // (Data files are read, and workbooks saved, in threads of their own.)
-  entryPoints: { 'main.bundle': 'src/main.js', 'data-worker.bundle': 'src/data-worker.js', 'pack-worker.bundle': 'src/pack-worker.js', 'db-worker.bundle': 'src/db-worker.js', 'words-worker.bundle': 'src/words-worker.js' },
+  entryPoints: { 'main.bundle': 'src/main.js', 'data-worker.bundle': 'src/data-worker.js', 'pack-worker.bundle': 'src/pack-worker.js', 'db-worker.bundle': 'src/db-worker.js', 'words-worker.bundle': 'src/words-worker.js', 'server.bundle': 'src/server.js' },
   outdir: 'src',
   bundle: true,
   format: 'esm',

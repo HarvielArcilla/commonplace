@@ -7,9 +7,9 @@ import path from 'node:path'
 import createTestnet from 'hyperdht/testnet.js'
 import DHT from 'hyperdht'
 import * as Y from 'yjs'
-import { Drive, sendDrive, receiveDrive, newMoveCode, Backups, readBackupFile, restoreBackup, newRecoveryKey } from '@commonplace/drive'
+import { Drive, sendDrive, receiveDrive, Backups, readBackupFile, restoreBackup, newRecoveryKey } from '@commonplace/drive'
 import { docsApp, CONTENT_FIELD } from '@commonplace/docs'
-import { loadOrCreateIdentity, installIdentity, directory, Membership } from '@commonplace/core'
+import { loadOrCreateIdentity, installIdentity, directory, Membership, newMeetingCode } from '@commonplace/core'
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cp-computers-'))
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -98,10 +98,10 @@ test('removing a lost computer: everyone stops trusting it, and files move to ke
 
   // A desktop of Alice's, linked from the laptop.
   const deskDir = tmp()
-  const code = newMoveCode()
+  const code = newMeetingCode()
   await Promise.all([
-    sendDrive({ code, drive: laptop, swarm: swarm(), leaving: false }),
-    receiveDrive({ code, dataDir: deskDir, isEmpty: () => true, swarm: swarm(), deviceName: 'Desktop' })
+    sendDrive({ code, drive: laptop, swarm, lan: false, leaving: false, confirm: async () => true }),
+    receiveDrive({ code, dataDir: deskDir, isEmpty: () => true, swarm, lan: false, deviceName: 'Desktop' })
   ])
   const desk = new Drive({ dataDir: deskDir, swarm: swarm(), ...opts, deviceName: 'Desktop' })
   drives.push(desk)

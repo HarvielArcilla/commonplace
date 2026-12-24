@@ -11,7 +11,6 @@ import crypto from 'node:crypto'
 import { encodeInvite, sealTo, isOwnerRole, RANK, isDocId, isHex64, PEOPLE } from '@commonplace/core'
 import { choose, outdated, forget } from '../choices.js'
 import { readOrg, whoGets, DECIDED, cleanRule, cleanOrgName, isGroupId, isSubject, orgLevelOf, ORG_ROLES, ORG_RULES } from '../orgs.js'
-import { RELAYS_MAP } from './relays.js'
 
 const TEND_MS = 400
 const WAIT_MS = 8000 // how long an admin's computer leaves it to the first one
@@ -99,6 +98,7 @@ export class Orgs {
           outside: this.engine.membersDetailed(f.id).filter((m) => !ids.includes(m.userId)).map((m) => ({ userId: m.userId, name: this._nameIn(f.id, m.userId), role: m.role, until: m.until }))
         })).filter((f) => f.here).sort((a, b) => a.name.localeCompare(b.name)),
         queues: [...org.queues.values()].filter((q) => this.files.has(q.id)).map((q) => ({ id: q.id, group: q.group, name: this.files.get(q.id).title })).sort((a, b) => a.name.localeCompare(b.name)),
+        kept: this.keptBy(e.docId),
         rules: org.rules,
         level: orgLevelOf(org.rules)
       }
@@ -397,8 +397,7 @@ export class Orgs {
   // A link that finds the folder and lets nobody in by itself: whoever it's
   // for is in the folder's log already.
   _folderAddress (id) {
-    const doc = this.engine.getDoc(id)
-    const token = this.engine.createInvite(id, 'viewer', { ask: true, relays: [...doc.ydoc.getMap(RELAYS_MAP).keys()] })
+    const token = this.engine.createInvite(id, 'viewer', { ask: true, relays: this._relaysFor(id) })
     return encodeInvite(Buffer.from(this.files.get(id).secret, 'base64'), token)
   }
 

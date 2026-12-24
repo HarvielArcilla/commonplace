@@ -21,7 +21,6 @@ import { checkPerson } from './access-view.js'
 import { shareDialog, shareFolder, refreshLists, setSyncMode, moveInDialog } from './share.js'
 import { restoreDialog } from './recovery-view.js'
 import { conflictsDialog } from './conflicts.js'
-import { teamDrives, driveOfFolder, driveCrumb, driveBar, driveEmpty, moveNote, driveSettings } from './teams-view.js'
 import { initNav, renderNav, isPinned, togglePin, folderIcon, goView, viewName } from './drive-nav.js'
 import { VIEWS, manyOf } from './more.js'
 import { statusCell } from './status-marks.js'
@@ -208,7 +207,7 @@ function visibleItems () {
   if (together) files = inTasks() ? tasks : files.filter((f) => f.kind !== 'task')
   let folders = inTasks() || everywhere || state.prefs.filter !== 'all' || state.prefs.type !== 'all'
     ? []
-    : state.folders.filter((f) => (f.parentId || null) === (state.folderId || null) && !f.teamDrive)
+    : state.folders.filter((f) => (f.parentId || null) === (state.folderId || null))
   if (searching) folders = state.folders.filter((f) => f.name.toLowerCase().includes(q))
 
   inOrder(files, folders)
@@ -266,11 +265,6 @@ function drawDrive () {
   if (project) $('#folder-rooms').replaceChildren(roomTabs(project, 'files'))
   renderControls()
   $('#me-name').textContent = state.me?.name || ''
-  // True for My Drive; a team drive's files are also kept on its server.
-  const onTeam = driveOfFolder(state.folderId)
-  $('#me-note').textContent = onTeam
-    ? `Files here are kept by ${onTeam.teamDrive.hostName}, a server your group runs, and sync with everyone in ${onTeam.name}.`
-    : 'Files sync directly between computers. Nothing is stored on a server.'
   $('#me-swatch').style.setProperty('--swatch', state.me?.color)
 
   const list = $('#file-list')
@@ -284,13 +278,7 @@ function drawDrive () {
   if (inTrash()) list.append(trashBar(files))
   const front = !searching && state.prefs.filter === 'all' && state.prefs.type === 'all' ? folderFront(folderById(state.folderId)) : null
   if (front) list.append(front)
-  const team = !inTrash() && state.prefs.filter === 'all' && !state.query.trim() ? driveOfFolder(state.folderId) : null
-  if (team) list.append(driveBar(team))
-  if (team && state.folderId === team.id && !files.length && !folders.length) {
-    list.append(driveEmpty(team))
-    return
-  }
-  if (!team && !docs().length && !state.folders.some((f) => !f.teamDrive) && !inTrash()) {
+  if (!docs().length && !state.folders.length && !inTrash()) {
     list.append(emptyState())
     return
   }
@@ -301,7 +289,6 @@ function drawDrive () {
         : state.prefs.filter === 'starred' ? ['No starred files', 'Star a file from its menu to find it here, whatever folder it’s in.']
           : tagHere() ? ['No files with this tag', 'Tag a file from its menu to find it here.']
           : state.folderId ? ['This folder is empty', 'Drag files here from another folder, or start a new document while you’re in it.']
-            : teamDrives().length && state.prefs.filter === 'all' && state.prefs.type === 'all' ? ['My Drive is empty', 'Your team drives are in the menu at the top left. What you make here is yours alone until you share it.']
             : state.prefs.type === 'mail' || state.prefs.type === 'contacts' ? null
             : state.prefs.filter === 'recent' ? ['Nothing changed lately', 'Files changed in the last 30 days show here, from every folder.']
               : ['Nothing matches these filters', 'Change the filters above to see more.']) || []
@@ -393,24 +380,16 @@ function renderCrumbs () {
   if (chatOpenFor() && chatOpenFor() !== state.folderId) closeChat()
   const nav = $('#crumbs')
   nav.replaceChildren()
-  let path = folderPath(state.folderId)
-  // The first crumb is the drive: My Drive, or the team drive it's in.
-  const team = path[0]?.teamDrive ? path[0] : null
-  if (team) path = path.slice(1)
+  const path = folderPath(state.folderId)
   const app = state.prefs.type !== 'all' ? state.apps.find((a) => a.kind === state.prefs.type) : null
   // (The chips say which part of My Drive this is.)
   const inDrive = !app && CHIPS.some(([id]) => id === state.prefs.filter)
-  const root = app ? manyOf(app) : inDrive ? team?.name || 'My Drive' : tagHere() ? `#${tagName()}` : VIEWS[state.prefs.filter]?.name
-  const crumbs = [{ id: team?.id || null, name: root, drive: inDrive }, ...(inDrive ? path : []), ...(inTasks() ? [{ name: 'Tasks', tasks: true }] : [])]
+  const root = app ? manyOf(app) : inDrive ? 'My Drive' : tagHere() ? `#${tagName()}` : VIEWS[state.prefs.filter]?.name
+  const crumbs = [{ id: null, name: root, drive: inDrive }, ...(inDrive ? path : []), ...(inTasks() ? [{ name: 'Tasks', tasks: true }] : [])]
   crumbs.forEach((c, i) => {
     const last = i === crumbs.length - 1
     if (i > 0) nav.append(el('span', { class: 'crumb-sep', 'aria-hidden': 'true' }, '/'))
-    const switcher = c.drive ? driveCrumb(team, { last }) : null
-    if (switcher) {
-      if (!last) dropTarget(switcher, c.id)
-      nav.append(switcher)
-      if (last && team) nav.append(el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `Options for ${c.name}`, onclick: (e) => folderMenu(e.currentTarget, team) }, svg(icons.more)))
-    } else if (last) {
+    if (last) {
       const title = el('h1', { class: 'crumb current' }, c.name)
       if (c.tasks) nav.append(title)
       else if (c.id) {
@@ -540,7 +519,7 @@ function folderRows (f, depth, searching = false) {
 }
 
 function inside (folder, depth) {
-  const folders = state.folders.filter((f) => f.parentId === folder.id && !f.teamDrive)
+  const folders = state.folders.filter((f) => f.parentId === folder.id)
   const here = docs().filter((f) => f.folderId === folder.id && !f.project?.folderId && !(f.kind === 'requests' && f.org))
   const tasks = here.filter((f) => f.kind === 'task')
   const files = here.filter((f) => f.kind !== 'task' && f.kind !== 'project')
@@ -850,7 +829,6 @@ async function newFolder () {
 }
 
 function folderMenu (anchor, f) {
-  if (f.teamDrive) return teamDriveMenu(anchor, f)
   if (f.shared) return sharedFolderMenu(anchor, f)
   openMenu(anchor, [
     { label: 'Open', onSelect: () => goTo(f.id) },
@@ -956,25 +934,6 @@ function sharedFolderMenu (anchor, f) {
   ].filter(Boolean), { label: `Shared folder ${f.name}` })
 }
 
-function teamDriveMenu (anchor, d) {
-  openMenu(anchor, [
-    { label: 'People…', icon: icons.share, onSelect: () => shareDialog(d.id) },
-    d.teamDrive.admin ? { label: 'Drive settings…', onSelect: () => driveSettings(d) } : null,
-    { sep: true },
-    {
-      label: 'Hide from this computer…',
-      danger: true,
-      onSelect: async () => {
-        const body = `${d.name} leaves your Drive here; you stay in it, and your files in it stay there for everyone. To leave the drive for good, ask one of its admins to remove you.`
-        if (await confirmAction({ title: `Hide “${d.name}”?`, body, confirm: 'Hide' })) {
-          if (driveOfFolder(state.folderId)?.id === d.id) state.folderId = null
-          await cp.removeFile(d.id)
-        }
-      }
-    }
-  ].filter(Boolean), { label: `Team drive ${d.name}` })
-}
-
 function sharedNote (f) {
   if (!f.shared) return null
   const others = (f.people || 1) - 1
@@ -1046,11 +1005,10 @@ function detailsDialog (f) {
   const rows = [
     ['Type', f.appName || 'Unknown'],
     ['Owner', f.role === 'owner' ? 'You' : (f.owner?.name || 'Unknown')],
-    ['Drive', f.drive ? f.drive.name : 'My Drive'],
-    ['Hosted by', f.drive ? `${f.drive.hostName}${f.drive.online ? '' : ' (offline now)'}` : f.role === 'owner' ? 'You, and the people you share it with' : 'The people who have it'],
+    ['Kept by', [f.role === 'owner' ? 'You, and the people you share it with' : 'The people who have it', ...f.kept.map((k) => `${k.name} (${k.how === 'full' ? 'a full copy' : 'a sealed copy'}${k.online ? '' : ', offline now'})`)].join('; ')],
     ['Your access', ROLE_LABEL[f.role] || (f.access.removed ? 'Removed' : 'Not yet confirmed')],
     ['Written by', f.contributors.length ? listNames(f.contributors) : 'Nobody yet'],
-    ['Folder', folderPath(f.folderId).filter((p) => !p.teamDrive).map((p) => p.name).join(' / ') || 'Top level'],
+    ['Folder', folderPath(f.folderId).map((p) => p.name).join(' / ') || 'Top level'],
     ['Last change', [ago(f.lastChangeAt || f.addedAt), f.lastChangedBy ? `by ${f.lastChangedBy}` : null].filter(Boolean).join(' ') || '—'],
     ['Sync', statusNotes(f).map((n) => n.text).join('. ')]
   ]
@@ -1059,25 +1017,19 @@ function detailsDialog (f) {
 
 async function moveDialog ({ kind, id, name, current }) {
   const blocked = kind === 'folder' ? descendantIds(id) : new Set()
-  const options = [{ id: '', label: teamDrives().length ? 'My Drive' : 'commonDrive', depth: 0 }]
+  const options = [{ id: '', label: 'My Drive', depth: 0 }]
   const walk = (parentId, depth) => {
-    for (const f of state.folders.filter((x) => (x.parentId || null) === parentId && !x.teamDrive).sort((a, b) => a.name.localeCompare(b.name))) {
+    for (const f of state.folders.filter((x) => (x.parentId || null) === parentId).sort((a, b) => a.name.localeCompare(b.name))) {
       if (blocked.has(f.id)) continue
       options.push({ id: f.id, label: f.name, depth })
       walk(f.id, depth + 1)
     }
   }
   walk(null, 1)
-  // Each team drive, with its folders.
-  for (const d of teamDrives()) {
-    if (blocked.has(d.id)) continue
-    options.push({ id: d.id, label: d.name, depth: 0, drive: true })
-    walk(d.id, 1)
-  }
   const list = el('fieldset', { class: 'folder-picker' }, el('legend', { class: 'sr-only' }, 'Destination'),
     ...options.map((o) => el('label', { class: 'folder-option', style: `padding-left:${8 + o.depth * 18}px` },
       el('input', { type: 'radio', name: 'target', value: o.id, checked: (o.id || null) === (current || null) || null }),
-      svg(o.drive ? icons.drive : folderIcon(folderById(o.id))), el('span', {}, o.label))))
+      svg(folderIcon(folderById(o.id))), el('span', {}, o.label))))
   const res = await dialog({ title: `Move “${name}”`, fields: [list], confirm: 'Move here' })
   if (res?.action !== 'confirm') return
   moveTo({ kind, id }, res.data.target || null)
@@ -1092,11 +1044,7 @@ async function moveTo ({ kind, id }, target) {
   // (A file already in a shared folder belongs to it: anyone who can edit
   // there moves it.)
   const mine = kind === 'folder' || item?.role === 'owner' || Boolean(item?.inSpace)
-  const across = moveNote(item, driveOfFolder(from?.id || null), driveOfFolder(target))
-  if (across?.refuse) { toast(across.refuse); return }
-  if (across) {
-    if (!await confirmAction({ title: across.title, body: across.body, confirm: across.confirm, danger: false })) return
-  } else if (dest?.shared && mine) {
+  if (dest?.shared && mine) {
     const ok = await confirmAction({ title: `Share with everyone in “${dest.name}”?`, body: `Everyone in the folder gets “${item?.title || item?.name}”, with their role there, and it belongs to the folder from now on: it stays if you leave.${from?.shared ? ` People in “${from.name}” who aren’t in “${dest.name}” stop getting it.` : ''}`, confirm: 'Move and share', danger: false })
     if (!ok) return
   } else if (from?.shared && mine && !dest?.shared) {
@@ -1106,6 +1054,6 @@ async function moveTo ({ kind, id }, target) {
   try {
     const res = kind === 'file' ? await cp.moveFile(id, target) : await cp.moveFolder(id, target)
     if (res === false) toast('A folder can’t go inside itself.')
-    else toast(res?.localOnly ? res.message : `Moved to ${dest?.name || (teamDrives().length ? 'My Drive' : 'commonDrive')}`)
+    else toast(res?.localOnly ? res.message : `Moved to ${dest?.name || 'My Drive'}`)
   } catch (err) { toast(cleanError(err)) }
 }

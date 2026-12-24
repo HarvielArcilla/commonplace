@@ -127,3 +127,29 @@ test('what a reader keeps stays in proportion to the file', async (t) => {
   await sleep(1000)
   assert.ok(log(on.Vic, id) < 700e3, `kept ${log(on.Vic, id)} bytes`)
 })
+
+test('what is on its way while someone is made an editor, or a reader, still arrives', async (t) => {
+  const { open, on } = await group(t)
+  await open('Maya'); await open('Vic')
+  const folder = await on.Maya.createSharedFolder('News')
+  const id = await on.Maya.create('docs', 'Notice', { folderId: folder })
+  await on.Vic.join(on.Maya.invite(folder, 'viewer'))
+  const link = () => [...on.Maya.engine.getDoc(id).links.values()][0]
+  await until(() => on.Vic.describe(id)?.role === 'viewer' && link()?.contentEpoch != null, 'them to meet')
+  // Readers get changes signed a few times a second: 'two' waits for the
+  // next round, and by then she edits.
+  const turn = async (role, first, second) => {
+    await sleep(300)
+    write(on.Maya, id, first)
+    write(on.Maya, id, second)
+    on.Maya.setMemberRole(folder, on.Vic.me().userId, role)
+    await until(() => on.Vic.describe(id)?.role === role, `Vic to be made ${role}`)
+    await until(() => read(on.Vic, id) === read(on.Maya, id), `“${second}” to arrive`, 15000)
+  }
+  await turn('editor', 'one', 'two')
+  await turn('viewer', 'three', 'four')
+  await turn('editor', 'five', 'six')
+  // Both ways again from here.
+  write(on.Vic, id, 'seven')
+  await until(() => read(on.Maya, id).includes('seven'), 'Maya to see it')
+})

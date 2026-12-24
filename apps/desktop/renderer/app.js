@@ -14,12 +14,12 @@ import { initAutomations, renderAutomations } from './automations-view.js'
 import { openLocal, goLocal, localRoots } from './local-view.js'
 import { joinCall, callIn, callLabel, onCallsChanged, movedTo } from './calls.js'
 import { watchHeads } from './view-heads.js'
-import { renderServers } from './teams-view.js'
+import { renderAlwaysOn, initWords } from './always-on-view.js'
 import { renderOrgs } from './orgs-view.js'
 import { goFolder, goApp, goView, loadLayout, tabSets, openKept, keepTabs } from './drive-nav.js'
-import { renderStorage, renderLimits, renderNetwork, renderLocalRelay } from './settings-view.js'
+import { renderStorage, renderLimits, renderNetwork } from './settings-view.js'
 import { renderOverview, renderSharing, clearFind } from './settings-home.js'
-import { moveOutDialog, moveInDialog, relayStatus } from './share.js'
+import { moveOutDialog, moveInDialog } from './share.js'
 import { renderRecovery, restoreDialog } from './recovery-view.js'
 import { openActivity, showActivityCount } from './activity-view.js'
 import { openOrg } from './orgs-view.js'
@@ -57,8 +57,7 @@ const ASKED = {
   open: (d, how) => { if (d?.docId) open(d.docId, { how: d.how === 'front' ? null : d.how || how, ...(d.initialContent ? { initialContent: d.initialContent } : {}) }) },
   folder: (id, how) => goToFolder(id, how),
   goto: (d) => goToFolder(d?.folderId),
-  settings: (d) => openProfileDialog(d?.page || null),
-  relays: () => renderMyRelays()
+  settings: (d) => openProfileDialog(d?.page || null)
 }
 for (const [name, fn] of Object.entries(ASKED)) window.addEventListener(`commonplace:${name}`, (e) => fn(e.detail, howClicked()))
 
@@ -75,6 +74,7 @@ initTabs({
 window.addEventListener('keydown', (e) => { if (isGoKey(e)) { e.preventDefault(); openGo() } })
 initGo({ open, folder: (id) => goToFolder(id), all: (q) => { showDrive(); findHere(q) }, commands })
 initAi()
+initWords()
 initAutomations()
 initDrive({ openDocument: open, openJoinDialog, localOf, driveShown, showDrive })
 
@@ -116,7 +116,7 @@ function openJoinDialog (prefill = '') {
   $('#join-password').value = ''
   $('#join-password-field').hidden = !/cp3\./.test($('#join-input').value)
   // (The same as sharing says: share.js.)
-  cp.getNetwork().then((n) => { $('#join-address').textContent = n.relaysOnly ? 'You only connect through relays, so this works if the file has one, or if you’re on the same network. Your IP address stays hidden from its people.' : 'You’ll connect directly to the people who have it, so you’ll each be able to see the other’s IP address. Settings → Network can hide yours.' })
+  cp.getNetwork().then((n) => { $('#join-address').textContent = n.relaysOnly ? 'You only connect through always-on computers, so this works if one keeps the file, or if you’re on the same network. Your IP address stays hidden from its people.' : 'You’ll connect directly to the people who have it, so you’ll each be able to see the other’s IP address. Settings → Network can hide yours.' })
   d.showModal()
   $('#join-input').focus()
 }
@@ -184,31 +184,13 @@ function showSettingsPage (key) {
   try { localStorage.setItem(PAGE_KEY, key) } catch {}
 }
 
-const PAGE_RENDER = { overview: renderOverview, sharing: renderSharing, updates: renderLimits, security: renderSecurity, computers: renderComputers, recovery: renderRecovery, relays: () => { renderMyRelays(); renderLocalRelay() }, servers: renderServers, organization: renderOrgs, network: renderNetwork, automations: renderAutomations, ai: renderAi, storage: renderStorage, limits: renderLimits }
+const PAGE_RENDER = { overview: renderOverview, sharing: renderSharing, updates: renderLimits, security: renderSecurity, computers: renderComputers, recovery: renderRecovery, relays: renderAlwaysOn, organization: renderOrgs, network: renderNetwork, automations: renderAutomations, ai: renderAi, storage: renderStorage, limits: renderLimits }
 $('#open-shortcuts').addEventListener('click', () => showShortcuts())
 $('#settings-nav').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-page]')
   if (!b) return
   showSettingsPage(b.dataset.page)
   PAGE_RENDER[b.dataset.page]?.() // each page shows what's true now
-})
-
-async function renderMyRelays () {
-  const relays = await cp.myRelays()
-  $('#profile-relay-list').hidden = !relays.length
-  $('#profile-relay-list').replaceChildren(...relays.map((h) => el('li', { class: 'person' },
-    el('span', { class: `presence-dot${h.online ? ' on' : ''}`, 'aria-hidden': 'true' }),
-    el('span', { class: 'person-name' }, el('code', { class: 'relay-key', title: h.address }, `${h.address.slice(0, 18)}…`), el('span', { class: 'person-note' }, relayStatus(h))),
-    el('button', { type: 'button', class: 'btn btn-quiet btn-danger', onclick: async () => { await cp.removeMyRelay(h.key); renderMyRelays() } }, 'Remove'))))
-}
-
-$('#profile-relay-add').addEventListener('click', async () => {
-  try {
-    await cp.addMyRelay($('#profile-relay-input').value, { everywhere: $('#profile-relay-all').checked })
-    $('#profile-relay-input').value = ''
-    toast('Relay added')
-    renderMyRelays()
-  } catch (err) { toast(cleanError(err)) }
 })
 
 $('#profile-form').addEventListener('submit', async (e) => {
@@ -310,7 +292,8 @@ cp.onDriveChanged(({ changed, gone }, me, folders, unread, orgs) => {
   if (folders) state.folders = folders
   if (orgs) state.orgs = orgs
   if (unread != null) showActivityCount(unread)
-  if ($('#profile-dialog').open && !$('#profile-computers').hidden) { renderComputers(); renderMyRelays() }
+  if ($('#profile-dialog').open && !$('#profile-computers').hidden) renderComputers()
+  if ($('#profile-dialog').open && !$('#profile-relays').hidden && !document.activeElement?.closest('#always-on :is(select, input)')) renderAlwaysOn()
   window.dispatchEvent(new CustomEvent('commonplace:files'))
 })
 

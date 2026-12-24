@@ -129,7 +129,7 @@ Share a file or a whole folder by link. People can edit, comment, only look, or 
 - Each file has its own key. Everything sent is encrypted with it, and every change is signed by who made it.
 - You're a key made on your computer. Make a backup, and its recovery key brings you back if the computer is lost.
 - A passphrase can lock everything commonplace keeps on this computer.
-- **Your network address:** computers that share a file connect directly, so the people in it can see each other's IP address. **Settings → Network → Only connect through relays** hides yours from them.
+- **Your network address:** computers that share a file connect directly, so the people in it can see each other's IP address. **Settings → Network → Only connect through always-on computers** hides yours from them.
 
 [Who can see what, in full](docs/PRIVACY.md).
 
@@ -137,7 +137,7 @@ Share a file or a whole folder by link. People can edit, comment, only look, or 
 
 Every file is a CRDT ([Yjs](https://yjs.dev)): copies that have seen the same edits are identical, whatever order they came in. Computers find each other on a peer-to-peer network ([Hyperswarm](https://github.com/holepunchto/hyperswarm)), or on the same Wi-Fi without internet, connect, and send what each is missing.
 
-The tradeoff, chosen on purpose: changes travel only while someone else who has the file is online. If you'd rather not wait for that, use a [relay](#relays-and-servers).
+The tradeoff, chosen on purpose: changes travel only while someone else who has the file is online. If you'd rather not wait for that, leave [a computer on](#always-on-computers) to keep them.
 
 More in [ARCHITECTURE.md](docs/ARCHITECTURE.md), [MODEL.md](docs/MODEL.md) and [PERFORMANCE.md](docs/PERFORMANCE.md). What's next is in [ROADMAP.md](docs/ROADMAP.md), and what needs cleaning up in [DEBT.md](docs/DEBT.md).
 
@@ -203,37 +203,34 @@ Create a document in one window, open **Share**, copy an invite link, and paste 
 
 To run on a private network instead of the public DHT, set `COMMONPLACE_BOOTSTRAP=host:port` (and optionally `COMMONPLACE_DHT_HOST`).
 
-## Relays and servers
+## Always-on computers
 
-Both are optional.
+You don't need one. Files go straight between the people who have them, and changes wait until someone is online. When you'd rather nobody waited, leave a computer on: an old laptop, a Raspberry Pi, a cloud machine you rent. It's yours; commonplace runs none.
 
-### An always-on relay
+**Setting one up**
 
-A relay is a small program you leave running on any computer that stays on: an old laptop, a Raspberry Pi, a free cloud VM. It keeps encrypted copies of files it can't read, so people who are never online at the same time still sync, and it passes changes along live when two computers can't reach each other directly (or [don't want to](docs/PRIVACY.md)). It can't forge edits either: every change is signed by the person who made it and checked against the file's members.
+1. Install commonplace on it. Turn on **Settings → Always-on computers → Keep files for others on this computer**, then **Show a code**. On a computer with no screen, run `commonplace --server` instead (from a clone: `npm run server`).
+2. In your own commonplace: **Settings → Always-on computers → Add a computer**, and type the code.
+3. Both show the same three words. Say yes if they match.
 
-The easiest way: on the computer you leave on, open commonplace and turn on **Settings → Always-on relay → Keep files for others on this computer**. Your new files use it straight away, and **Copy address** gives the address for others. It runs while commonplace does; closing the window leaves commonplace in the tray.
+The code works once, for an hour, and there's nothing of yours in it. Someone who gets hold of it can't reach your files: they'd show up as the wrong words, or as a computer that says its code has been used.
 
-Or run it on its own, without the app (a server or a Raspberry Pi, say):
+**What it keeps** is up to you, folder by folder, under **Share → Kept online**:
 
-```sh
-npm run relay                     # from a clone of this repo, or:
-node packages/relay/bin/commonplace-relay.js --dir ~/relay-data --quota 4
-```
+| | Can it read them? | What it does | Also called |
+|---|---|---|---|
+| **Not kept** | | Changes travel while someone who has them is online | peer to peer |
+| **Sealed copy** | No | Keeps encrypted copies and passes changes on. It can't forge them either: every change is signed | a relay |
+| **Full copy** | Yes | Is one of the folder's members: keeps every file ready, lets people in and hands out keys while you're away | a server |
 
-It prints an address starting with `cpr1.`. Paste it under **Settings → Always-on relay** in commonplace (used for new files and to sync your own computers), or into a file's **Share** dialog. Everyone working on that file then uses it.
-
-A relay also keeps uploaded files (encrypted, under names it can't link to their contents), so they download while whoever uploaded them is away. `--no-files` keeps documents only. Everything counts toward `--quota`.
-
-### A server for your group
-
-When a group outgrows waiting for each other, it can run a **server**: commonplace with no window, on a computer that stays on. It hosts **team drives**. Files in a team drive stay owned by whoever added them, but the server keeps them and lets everyone in the drive in, so nobody has to be online at the same time and nobody's laptop is the bottleneck. Unlike a relay, a server can read what it hosts; files that shouldn't be read by it stay in My Drive.
+Change your mind any time. The old way goes on until the new one has everything, so nothing goes missing in between. An organization can have one as an admin, so people are let in and given their folders at any hour.
 
 ```sh
-npm run server                    # from a clone of this repo, or:
-node packages/server/bin/commonplace-server.js --dir ~/server-data --name "Acme server"
+commonplace --server --name "Office"     # shows a code, then keeps files until it's stopped
+commonplace --server --relay             # sealed copies only, ever
+commonplace --server --install           # Linux: from now on, and after every restart
+commonplace --server --help
 ```
-
-The first time, it prints a link. Open it in commonplace (**Join with invite**) to become the server's admin, then make team drives from **Settings → Servers and team drives**. Team drives are being replaced by clouds and shared drives ([docs/MODEL.md](docs/MODEL.md)).
 
 **Your own bootstrap node.** commonplace first finds the network through Hyperswarm's public bootstrap nodes, then remembers the computers it meets and starts from those. A group that would rather not depend on the public nodes can run its own (`npx hyperdht --bootstrap --host <its public IP> --port 49737`) and list it under Settings → Network.
 
@@ -281,8 +278,7 @@ packages/photos  commonPhotos: edits as a list, drawn on the graphics card
 packages/forms   commonForms: questions, sealed answers, .csv
 packages/code    commonCode: code and plain text, the CodeMirror editor
 packages/notebook commonNotebook: cells, .ipynb, .Rmd and .qmd in place
-packages/relay  the optional always-on relay
-packages/server  the optional server that hosts team drives
+packages/server  always-on computers: sealed copies (a relay) and full ones (a server)
 apps/desktop     Electron shell (background process + window UI)
 scripts/         one-step installers and launchers
 test/            end-to-end sync, access, conflict, history, relay, recovery and app tests

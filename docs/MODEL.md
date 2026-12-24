@@ -2,7 +2,7 @@
 
 How commonplace decides who can read and change what, where files are
 kept, and how computers take part. It replaces the per-file model of
-v0.3.0 and the team drives that followed it.
+v0.3.0.
 
 Status: **design, being built.** Each section says what exists; the
 order things come in is in [ROADMAP.md](ROADMAP.md). This is
@@ -123,8 +123,7 @@ additions:
 
 Status: the chain (core/chain.js) and the space log (core/members.js, with core/spaces.js for nesting, rules and
 keys) exist. The sync engine opens files in spaces (core/engine/spaces.js).
-In the Drive, every new file is in a space: My Drive's, a shared folder's
-(team drives too), or, shared on its own, a small space of its own (type
+In the Drive, every new file is in a space: My Drive's, a shared folder's, or, shared on its own, a small space of its own (type
 `share`, never shown; its links name the file). Shared folders move into
 one another.
 
@@ -193,13 +192,16 @@ An everyday computer can also "act as a relay while it's on".
 `commonplace` command (no window) for a Pi, a NAS, Docker or a VM. A
 storage-only computer never loads the sync engine or the apps.
 
-**Setup.** On a computer with a screen, the first run asks what it's for.
-On one without, the desktop app finds it on the local network ("Found a new
-computer: office-pi"), both show the same three words to confirm, and the
-same questions follow; a computer elsewhere prints a one-time link instead.
+**Setup.** The computer shows a short code, which is typed in the app of
+whoever will look after it; both show the same three words to confirm
+(core/meeting.js). What it keeps is chosen in the app, folder by folder.
 
-Status: the server is today a separate package that presents itself as a
-person; the relay is a separate program. Both move to this design.
+Status: built (packages/server, drive/parts/always-on.js), with two
+differences. "Relay" or "server" isn't what a computer is but how it keeps
+each folder: one computer can keep one sealed and another in full. And a
+computer that keeps full copies is a member under an identity of its own,
+like a person, rather than a new kind of member. Still to come: finding a
+new one on the local network without a code.
 
 ## Carrying out changes
 
@@ -349,8 +351,6 @@ Status: not built.
 | --- | --- |
 | One membership log per file | One per space |
 | Shared folders adding every member to every file | The folder is a space |
-| Team drives, `meta.drive`, the server document's requests, handovers | Organizations and spaces; removed |
-| The relay program and its own addresses | A storage-only computer |
-| The server package presenting itself as a person | A computer that's a member (see Computers) |
-| Relays listed per file | Computers that keep a space |
+| Team drives, `meta.drive`, the server document's requests, handovers | Gone: a full copy on an always-on computer |
+| The relay program and its own addresses | Gone: a sealed copy on an always-on computer |
 | One network topic per file | One per space tree |

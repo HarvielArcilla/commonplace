@@ -18,7 +18,6 @@ export const DEFAULT_PAGE = {
   footer: '{page}'
 }
 
-export const PAGE_FIELDS = ['page', 'pages', 'title', 'date']
 
 // Splits header or footer text into text and fields:
 // 'Page {page} of {pages}' -> ['Page ', { field: 'page' }, ' of ', { field: 'pages' }]

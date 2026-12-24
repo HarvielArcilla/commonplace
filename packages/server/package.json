@@ -1,25 +1,37 @@
 {
   "name": "@commonplace/server",
   "version": "0.1.0",
-  "description": "A commonplace server: a commonplace with no window, left running, that hosts team drives for a group.",
+  "description": "An always-on computer for commonplace: it keeps files for people who aren't online at the same time, sealed (a relay) or in full (a server).",
   "type": "module",
-  "main": "src/server.js",
+  "main": "src/index.js",
   "bin": { "commonplace-server": "bin/commonplace-server.js" },
-  "exports": { ".": "./src/server.js" },
+  "exports": {
+    ".": "./src/index.js",
+    "./relay": "./src/relay.js",
+    "./apps": "./src/apps.js",
+    "./run": "./src/run.js"
+  },
   "dependencies": {
+    "@commonplace/calendar": "0.1.0",
+    "@commonplace/code": "0.1.0",
+    "@commonplace/contacts": "0.1.0",
     "@commonplace/core": "0.1.0",
-    "@commonplace/drive": "0.1.0",
+    "@commonplace/design": "0.1.0",
     "@commonplace/docs": "0.1.0",
+    "@commonplace/drive": "0.1.0",
+    "@commonplace/forms": "0.1.0",
+    "@commonplace/mail": "0.1.0",
+    "@commonplace/notebook": "0.1.0",
+    "@commonplace/paint": "0.1.0",
+    "@commonplace/projects": "0.1.0",
+    "@commonplace/requests": "0.1.0",
     "@commonplace/sheets": "0.1.0",
     "@commonplace/slides": "0.1.0",
-    "@commonplace/projects": "0.1.0",
+    "@commonplace/tables": "0.1.0",
     "@commonplace/tasks": "0.1.0",
-    "@commonplace/calendar": "0.1.0",
     "@commonplace/whiteboard": "0.1.0",
-    "@commonplace/design": "0.1.0",
-    "@commonplace/forms": "0.1.0",
-    "@commonplace/code": "0.1.0",
-    "hyperdht": "^6.37.0"
+    "hyperdht": "^6.37.0",
+    "hyperswarm": "^4.17.2"
   },
   "license": "MIT"
 }

@@ -1,13 +1,14 @@
 // Sharing (who has access, with which role) and moving your Drive to
 // another computer.
 
-import { $, el, svg, ago, toast, dialog, confirmAction, cleanError, listNames, openMenu } from './ui.js'
+import { $, el, svg, toast, dialog, confirmAction, cleanError, openMenu, plural } from './ui.js'
 import { icons } from './icons.js'
-import { state, cp, when, editorRole, manages, ROLE_LABEL } from './state.js'
+import { state, cp, when, manages, ROLE_LABEL } from './state.js'
 import { pickContact } from './people.js'
 import { waysFor, sameSet, keepWay, lastWay, rememberWay } from './share-ways.js'
 import { swapDialog, namesake } from './swap-view.js'
 import { openOrg } from './orgs-view.js'
+import { keptSection, codeInput, codeProblem, codeRow, wordsRow } from './always-on-view.js'
 import { linksSection, checkMark, checkPerson, accessHistory, loadChecked } from './access-view.js'
 
 // The roles someone can be given in a file: forms are answered, and queues
@@ -31,6 +32,7 @@ export function shareDialog (docId) {
   if (f.inSpace) return spaceNote(f)
   const live = el('div', { class: 'share-live' })
   const address = el('p', { class: 'fineprint-plain share-address' })
+  const kept = el('div', {})
   const more = el('details', { class: 'share-more' }, el('summary', {}, 'Links, history and safety'), el('div', {}))
   const title = el('h2', {})
   const d = el('dialog', { class: 'dialog dialog-wide share' }, el('form', { method: 'dialog' },
@@ -38,7 +40,7 @@ export function shareDialog (docId) {
     f.kind === 'folder' ? el('p', { class: 'share-folder-note' }, 'Everyone in this folder has every file in it.') : null,
     el('div', { class: 'share-body' },
       manages(f) ? inviteControls(docId, f.kind, f.access.owns) : el('p', {}, `Only ${f.owner?.name || 'the owner'} and people who can share can invite people or change access.`),
-      address, live, more),
+      address, live, kept, more),
     el('div', { class: 'dialog-actions' }, el('button', { class: 'btn btn-primary', value: 'done' }, 'Done'))))
   const render = () => {
     const f = currentFile(docId)
@@ -46,25 +48,25 @@ export function shareDialog (docId) {
     title.textContent = `Share “${f.title || 'Untitled'}”`
     live.replaceChildren(...shareLists(docId, f))
     cp.getNetwork().then((n) => address.replaceChildren(...sayAddress(d, f, n.relaysOnly)))
+    kept.replaceChildren(keptSection(f))
     more.lastChild.replaceChildren(...shareMore(docId, f))
   }
   render()
   loadChecked().then(render)
   document.body.append(d)
-  const off = cp.onDriveChanged(() => setTimeout(() => { if (d.open && !d.querySelector('.share-live :is(select, input):focus, .share-more :is(select, input):focus')) render() }, 0))
+  const off = cp.onDriveChanged(() => setTimeout(() => { if (d.open && !d.querySelector('.share-live :is(select, input):focus, .kept select:focus, .share-more :is(select, input):focus')) render() }, 0))
   window.addEventListener('commonplace:share-changed', render)
   d.addEventListener('close', () => { off(); window.removeEventListener('commonplace:share-changed', render); d.remove() })
   d.showModal()
 }
 
 // Sharing something shows its people each other's network addresses, unless
-// it goes through a relay: said here, before there's a link to send.
+// it goes through an always-on computer: said here, before there's a link to send.
 function sayAddress (d, f, relaysOnly) {
   const go = (words, run) => el('button', { type: 'button', class: 'link-button', onclick: run }, words)
-  const relay = () => { const more = d.querySelector('.share-more'); more.open = true; more.querySelector('.relay-input[aria-label="Relay address"]')?.focus() }
   if (!relaysOnly) return ['You connect to each other directly, so you’ll each be able to see the other’s IP address, which says roughly where you are. ', go('Hide mine…', () => { d.close(); window.dispatchEvent(new CustomEvent('commonplace:settings', { detail: { page: 'network' } })) })]
-  if (f.sync.relays?.length) return ['This goes through a relay, so the people you share it with won’t see your IP address.']
-  return ['You only connect through relays, and this has none, so nobody gets it unless they’re on your own network. ', go('Add a relay…', relay)]
+  if (f.kept?.length) return ['This goes through an always-on computer, so the people you share it with won’t see your IP address.']
+  return ['You only connect through always-on computers, and none keeps this, so nobody gets it unless they’re on your own network.']
 }
 
 async function spaceNote (f) {
@@ -84,7 +86,9 @@ function shareLists (docId, f) {
   const out = []
   if (manage && f.requests?.length) out.push(el('h3', {}, 'Asking to join'), requestList(docId, f, isOwner))
   const list = el('ul', { class: 'people', 'aria-label': 'People with access' })
-  const members = f.members.length ? f.members : (f.owner ? [{ userId: f.owner.userId, name: f.owner.name, role: 'owner' }] : [])
+  // (An always-on computer that's in it is under Kept online.)
+  const boxes = new Set((f.kept || []).map((k) => k.server))
+  const members = f.members.length ? f.members.filter((m) => !boxes.has(m.userId)) : (f.owner ? [{ userId: f.owner.userId, name: f.owner.name, role: 'owner' }] : [])
   for (const m of members) {
     const isMe = m.userId === state.me.userId
     const controls = el('div', { class: 'person-controls' })
@@ -127,13 +131,12 @@ function shareLists (docId, f) {
   return out
 }
 
-// What's wanted now and then: the links made so far, the relay, whether
+// What's wanted now and then: the links made so far, whether
 // viewers may copy, and the record of who had access.
 function shareMore (docId, f) {
   const manage = manages(f)
   const out = []
   if (manage) out.push(linksSection(docId, () => window.dispatchEvent(new Event('commonplace:share-changed'))))
-  out.push(...relaySection(docId, f))
   if (f.access.managed) {
     const others = manage && !['form', 'requests'].includes(f.kind)
     out.push(el('div', { class: 'share-footer' },
@@ -157,33 +160,6 @@ function samePerson (f, p) {
   if (!other || asks(other)) return null
   if (!asks(p) && (p.online === other.online ? p.userId > other.userId : !p.online)) return null
   return el('span', { class: 'person-note' }, 'Same name as someone else here. ', el('button', { type: 'button', class: 'link-button', onclick: () => swapDialog(other, changed, p) }, 'Is it their new identity?'))
-}
-
-// ---- always-on relays ---------------------------------------------------------
-
-export function relayStatus (h) {
-  return h.online ? 'Connected' : h.lastSyncedAt ? `Last reached ${ago(h.lastSyncedAt)}` : 'Not reached yet'
-}
-
-function relaySection (docId, f) {
-  const writable = editorRole(f.role)
-  const relays = f.sync.relays || []
-  if (!writable && !relays.length) return []
-  const list = el('ul', { class: 'people', 'aria-label': 'Always-on relays' }, ...relays.map((h) => el('li', { class: 'person' },
-    el('span', { class: `presence-dot${h.online ? ' on' : ''}`, 'aria-hidden': 'true' }),
-    el('span', { class: 'person-name' }, el('code', { class: 'relay-key', title: h.address }, `${h.address.slice(0, 18)}…`), el('span', { class: 'person-note' }, relayStatus(h))),
-    writable ? el('button', { type: 'button', class: 'btn btn-quiet btn-danger', onclick: () => act(() => cp.removeRelay(docId, h.key)) }, 'Remove') : null)))
-  const input = el('input', { class: 'relay-input', placeholder: 'Paste a relay address (cpr1.…)', 'aria-label': 'Relay address', spellcheck: 'false' })
-  const add = async () => {
-    try { await cp.addRelay(docId, input.value); input.value = ''; toast('Relay added. It keeps an encrypted copy from now on.') } catch (err) { toast(cleanError(err)) }
-  }
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); add() } })
-  return [
-    el('h3', {}, 'Always-on relay'),
-    el('p', { class: 'fineprint-plain' }, 'A computer that stays on and keeps an encrypted copy it can\u2019t read, so this file syncs even when nobody else who has it is online. Anyone can run one; see the README.'),
-    relays.length ? list : null,
-    writable ? el('div', { class: 'invite-row' }, input, el('button', { type: 'button', class: 'btn', onclick: add }, 'Add relay')) : null
-  ].filter(Boolean)
 }
 
 // ---- invite links ------------------------------------------------------------
@@ -429,8 +405,7 @@ export async function setSyncMode (docId, mode) {
 // Otherwise move to it: this computer signs out once it has everything.
 export async function moveOutDialog ({ keep = false } = {}) {
   const status = el('p', { class: 'move-status', role: 'status' }, 'Getting a code…')
-  const codeBox = el('code', { class: 'move-code' }, '…')
-  const copy = el('button', { type: 'button', class: 'btn', disabled: true }, 'Copy code')
+  const codeBox = el('div', {})
   const d = el('dialog', { class: 'dialog dialog-wide' }, el('form', { method: 'dialog' },
     el('h2', {}, keep ? 'Link another computer' : 'Move your Drive to another computer'),
     el('p', {}, keep
@@ -438,16 +413,18 @@ export async function moveOutDialog ({ keep = false } = {}) {
       : 'Your identity, folders and every file move to the other computer. When it confirms it has everything, this computer signs out and deletes its copies. Both computers need to be online.'),
     el('ol', { class: 'move-steps' },
       el('li', {}, 'On the other computer, install commonplace and open it.'),
-      el('li', {}, 'Choose “Bring my Drive here” and paste this code.')),
-    el('div', { class: 'move-code-row' }, codeBox, copy),
-    el('p', { class: 'fineprint-plain' }, 'Anyone with this code can take your Drive while this window is open. Only paste it on your own computer. It expires in 15 minutes.'),
+      el('li', {}, 'Choose “I have my other computer” and type this code.'),
+      el('li', {}, 'Check that both show the same three words.')),
+    codeBox,
+    el('p', { class: 'fineprint-plain' }, 'It works once, for 15 minutes. Nothing is sent until you’ve said the words match.'),
     status,
     el('div', { class: 'dialog-actions' }, el('button', { type: 'button', class: 'btn btn-quiet', 'data-role': 'close', onclick: () => d.close() }, 'Cancel'))))
   document.body.append(d)
   let finished = false
   const done = (text) => { finished = true; status.textContent = text; const b = d.querySelector('[data-role="close"]'); b.textContent = 'Done'; b.className = 'btn btn-primary' }
   const off = cp.onMoveStatus((s) => {
-    if (s.phase === 'connected') status.textContent = 'Connected to the other computer.'
+    if (s.phase === 'met') status.textContent = 'Found it. Check the words.'
+    else if (s.phase === 'gone') status.textContent = 'Waiting for the other computer…'
     else if (s.phase === 'sending') status.textContent = 'Sending your Drive…'
     else if (s.phase === 'confirmed') status.textContent = keep ? 'The other computer has everything.' : 'The other computer has everything. Signing out here…'
     else if (s.phase === 'linked') done('Done. Both computers now share your Drive.')
@@ -456,42 +433,36 @@ export async function moveOutDialog ({ keep = false } = {}) {
   })
   d.addEventListener('close', () => { off(); if (!finished) cp.cancelMove(); d.remove() })
   d.showModal()
-  const code = await cp.startMove({ keep })
-  codeBox.textContent = code
-  copy.disabled = false
-  copy.onclick = async () => { await cp.copyText(code); toast('Code copied') }
+  codeBox.replaceChildren(codeRow(await cp.startMove({ keep })))
   status.textContent = 'Waiting for the other computer…'
 }
 
 export async function moveInDialog () {
-  const input = el('textarea', { name: 'code', rows: '2', placeholder: 'cpmove1.…', spellcheck: 'false' })
-  const status = el('p', { class: 'move-status', role: 'status' })
-  const off = cp.onMoveStatus((s) => {
-    if (s.phase === 'connected') status.textContent = 'Connected. Receiving your Drive…'
-    else if (s.phase === 'receiving') status.textContent = `Received ${s.count} file${s.count === 1 ? '' : 's'}…`
-    else if (s.phase === 'done') status.textContent = 'All here. Opening your Drive…'
-  })
   const res = await dialog({
     title: 'Bring my Drive here',
-    body: 'On your other computer, open your name at the bottom left, choose “Link another computer” or “Move to another computer”, and paste the code it shows here. This computer must not have any files of its own yet.',
-    fields: [el('label', { class: 'field' }, 'Code', input), status],
+    body: 'On your other computer, open Settings → Your computers, choose “Link another computer” or “Move to another computer”, and type the code it shows here. This computer must not have any files of its own yet.',
+    fields: [codeInput()],
     confirm: 'Bring it here',
-    validate: (data) => (/cpmove1\.[A-Za-z0-9_-]{32}/.test(data.code) ? null : 'Paste the code from your other computer.')
+    validate: codeProblem
   })
-  if (res?.action !== 'confirm') { off(); return }
-  toast('Connecting to your other computer…')
+  if (res?.action !== 'confirm') return
+  const status = el('div', { role: 'status' }, el('p', {}, 'Looking for your other computer…'))
+  const d = el('dialog', { class: 'dialog' }, el('form', {}, el('h2', {}, 'Bringing your Drive here'), status))
+  d.addEventListener('cancel', (e) => e.preventDefault())
+  const say = (text) => status.replaceChildren(el('p', {}, text))
+  const off = cp.onMoveStatus((s) => {
+    if (s.phase === 'met') status.replaceChildren(el('p', {}, `${s.name || 'Your other computer'} should be showing these words. If it is, say so there.`), wordsRow(s.words))
+    else if (s.phase === 'receiving') say(`Received ${plural(s.count, 'file')}…`)
+    else if (s.phase === 'done') say('All here. Opening your Drive…')
+  })
+  document.body.append(d)
+  d.showModal()
   try {
     const result = await cp.receiveMove(res.data.code)
-    toast(`Moved ${result.count} file${result.count === 1 ? '' : 's'} here`)
+    toast(`Brought ${plural(result.count, 'file')} here`)
   } catch (err) {
     toast(cleanError(err))
-  } finally { off() }
-}
-
-export function accessSummary (f) {
-  if (!f.members.length) return ''
-  const others = f.members.filter((m) => m.userId !== state.me.userId && !m.pending)
-  return others.length ? `Shared with ${listNames(others)}` : 'Only you'
+  } finally { off(); d.close(); d.remove() }
 }
 
 export { $ }

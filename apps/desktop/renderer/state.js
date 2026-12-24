@@ -156,14 +156,16 @@ export function statusNotes (file, { detailed = false } = {}) {
     file.review?.suggestions ? `${file.review.suggestions} suggestion${file.review.suggestions === 1 ? '' : 's'}` : null
   ].filter(Boolean)
   if (review.length && !detailed) notes.push({ text: review.join(', ') })
+  // (An always-on computer that keeps it, one that's on if any is.)
+  const keeper = (file.kept || []).find((k) => k.online) || file.kept?.[0] || null
   if (here.length) notes.push({ text: `${listNames(here)} ${here.length === 1 ? 'is' : 'are'} here`, cls: 'live', dot: true })
   const devices = file.sync.devices || []
   if (syncing.length) {
     notes.push({ text: `Syncing with ${listNames(syncing)}`, cls: here.length ? '' : 'live' })
   } else if (devices.length && !here.length) {
     notes.push({ text: `Syncing with your computer ${devices.map((d) => `“${d.name}”`).join(' and ')}`, cls: 'live' })
-  } else if (!here.length && (file.sync.relays || []).some((h) => h.online)) {
-    notes.push({ text: 'Syncing through an always-on relay', cls: 'live' })
+  } else if (!here.length && keeper?.online) {
+    notes.push({ text: `Kept up to date by ${keeper.name}`, cls: 'live' })
   } else if (!here.length) {
     if (file.syncMode === 'open' && !file.sync.active) notes.push({ text: 'Syncs only while open' })
     else if (file.sync.lastSyncedAt) {
@@ -176,9 +178,9 @@ export function statusNotes (file, { detailed = false } = {}) {
   if (file.role === 'viewer') notes.push({ text: 'You can view this file' })
   if (file.role === 'commenter') notes.push({ text: 'You can view and comment on this file' })
   if (file.role === 'respondent') notes.push({ text: file.kind === 'requests' ? 'You can ask for things here' : 'You can answer this form' })
-  // In a team drive its server, not the owner, is the one that matters.
-  if (file.drive?.in) {
-    if (!file.drive.online) notes.push({ text: `${file.drive.hostName} is offline. Edits reach the drive when it’s back`, cls: detailed ? 'warn' : '' })
+  // (With an always-on computer keeping it, whether the owner's on matters less.)
+  if (keeper) {
+    if (!keeper.online && !syncing.length) notes.push({ text: `${keeper.name}, which keeps this, is offline`, cls: detailed ? 'warn' : '' })
   } else if (file.role !== 'owner' && !file.sync.ownerOnline && file.owner?.name) {
     notes.push({ text: `${file.owner.name} (owner) is offline` })
   }
@@ -186,10 +188,9 @@ export function statusNotes (file, { detailed = false } = {}) {
     notes.push({ text: 'Some of your edits are only on this computer', cls: 'warn' })
   }
   if (detailed && file.kind !== 'file' && !here.length && !syncing.length && editorRole(file.role)) {
-    const reach = file.drive?.in
-      ? `through ${file.drive.hostName} when it’s online`
-      : (file.sync.relays || []).length ? 'through the relay, even when nobody else is online' : 'when anyone with this file is online at the same time as you'
-    notes.push({ text: `You can keep writing. Edits are saved here and reach the others ${reach}.` })
+    notes.push(keeper
+      ? { text: `You can keep writing. Edits are saved here and reach the others through ${keeper.name}${keeper.online ? ', even when nobody else is online' : ' once it’s back'}.` }
+      : { text: 'You can keep writing. Edits are saved here and reach the others when someone who has this is online too.', action: { label: 'Don’t make them wait…', run: () => window.dispatchEvent(new CustomEvent('commonplace:settings', { detail: { page: 'relays' } })) } })
     if (file.sync.lastSyncedAt) notes.push({ text: 'Newer edits may exist on a computer that is offline right now.' })
   }
   return notes
@@ -201,11 +202,3 @@ export function renderNotes (notes) {
     n.action ? el('button', { type: 'button', class: 'link-button note-action', onclick: (e) => { e.stopPropagation(); n.action.run() } }, n.action.label) : null))
 }
 
-// What a folded margin shows instead of its notes: one dot for the note
-// that matters most, with all of them in its tooltip. `urgent` marks it
-// even without a warning note (conflicts or requests waiting).
-export function marginMark (notes, { urgent = false } = {}) {
-  const kind = urgent || notes.some((n) => n.cls === 'warn') ? 'warn' : notes.some((n) => n.cls === 'live') ? 'live' : ''
-  const summary = notes.map((n) => n.text).join('\n')
-  return el('span', { class: `margin-mark ${kind}`, title: summary, role: 'img', 'aria-label': summary })
-}

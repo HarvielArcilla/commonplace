@@ -166,7 +166,7 @@ test('someone without the other project sees that there’s something, and when 
   const menus = add(maya, launch, 'Fold the menus')
   maya.linkTasks(menus, proofs, 'waits')
   await tom.join(maya.invite(folder, 'editor'))
-  await until(() => tom.files.has(launch) && readCard(tom.workOf(launch), menus), 'Tom to have it')
+  await until(() => tom.files.get(launch)?.type === 'project' && readCard(tom.workOf(launch), menus), 'Tom to have it')
   const his = () => linksOf(tom.workOf(launch), menus)
   assert.deepEqual(his().map((l) => [l.name, l.task, l.done]), [['Waits for', null, false]])
   assert.ok(!JSON.stringify(readCard(tom.workOf(launch), menus)).includes('secret'))
