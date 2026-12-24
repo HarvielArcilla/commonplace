@@ -8,6 +8,15 @@
 //                         `sprint` and `epic` are ids in the project it's in,
 //                         and mean nothing outside it.
 //     was        [the numbers it had in places it's been, "SL-14"]
+//     how        { is, at, by, text }: the last update that said how it's
+//                going (story.js)
+//     noted      which notes the page has (below)
+//   ydoc.getXmlFragment('content')   what's needed, as a document people
+//                         write together on the task's page. `notes` is the
+//                         same as Markdown, for everywhere else; when they've
+//                         been changed elsewhere, they don't fit `noted` and
+//                         the page takes them in.
+//   ydoc.getArray('log')  what's been done to it (story.js)
 //
 // On disk it's Markdown with its fields at the top (readText, writeText), so
 // other apps and an AI can read and change it.
@@ -98,7 +107,7 @@ export const taskApp = {
   work: readTask,
   // Two versions of a task are settled whole; "both" keeps the first, with
   // the other's words in its notes.
-  units (ydoc) { const t = readTask(ydoc); const { pos, finishedAt, ...props } = t; return new Map([['task', { kind: 'card', sig: JSON.stringify(props), text: [t.title, t.notes].filter(Boolean).join('\n'), props: t, prev: null }]]) },
+  units (ydoc) { const t = readTask(ydoc); const { pos, finishedAt, noted, how, ...props } = t; return new Map([['task', { kind: 'card', sig: JSON.stringify(props), text: [t.title, t.notes].filter(Boolean).join('\n'), props: t, prev: null }]]) },
   snapshotUnit: (u) => (u?.props ? JSON.stringify(u.props) : null),
   resolve (ydoc, rec, choice) {
     if (choice === 'current') return
@@ -109,5 +118,5 @@ export const taskApp = {
     writeTask(ydoc, t)
   },
   disk: { ext: 'task.md', editable: true, read: readText, write: writeText },
-  history: { roots: [{ name: TASK, type: 'map' }] }
+  history: { roots: [{ name: TASK, type: 'map' }, { name: 'content', type: 'xml' }] }
 }

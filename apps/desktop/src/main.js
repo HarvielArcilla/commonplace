@@ -881,7 +881,9 @@ function registerIpc () {
     cards: (id) => drive.cardsState(id || null),
     jot: (title, fields) => drive.jot(title, fields || {}),
     moveTask: (id, to) => drive.moveTask(id, to || null),
-    projectOfTask: (id) => (drive.inProject(id) ? drive.projectAround(id).docId : null),
+    whereIsTask: (id) => drive.whereIsTask(id),
+    // (A project's lists, sprints and epics, for a task's own page.)
+    boardOf: (id) => Y.encodeStateAsUpdate(drive.getDoc(id).ydoc),
     findTasks: (text, options) => drive.findTasks(text, options || {}),
     linkTasks: (id, to, type) => drive.linkTasks(id, to, String(type)),
     unlinkTasks: (id, to) => drive.unlinkTasks(id, to),
@@ -890,8 +892,8 @@ function registerIpc () {
     moveAfter: (id) => drive.moveAfter(id),
     clashesOf: (id) => drive.clashesOf(id),
     putDates: (list) => drive.putDates(list || []),
-    taskTalk: (id) => drive.taskTalk(id),
-    sayOnTask: (id, text) => drive.sayOnTask(id, String(text || '')),
+    taskStory: (id) => drive.taskStory(id),
+    sayOnTask: (id, text, how) => drive.sayOnTask(id, String(text || ''), how || null),
     myWork: () => drive.myWork(),
     summary: () => drive.summary(),
     setTaskDone: (boardId, cardId, done) => links.setTaskDone(boardId, cardId, Boolean(done))

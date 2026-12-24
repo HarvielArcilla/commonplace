@@ -47,7 +47,7 @@ export async function drawMyView (view, again) {
     ['person', 'Assigned to', peopleChoices(people)],
     ['place', 'Project', places.filter((p) => p.id).map((p) => [p.id, p.title])],
     ['label', 'Label', allLabels(cards).map((l) => [l.name.toLowerCase(), l.name])],
-    ['type', 'Type', TYPES],
+    ['type', 'Kind', TYPES],
     ['sprint', 'Sprint', [['now', 'Any that’s running'], ['none', 'In no sprint']]]
   ], () => keep({}))
   const more = (e) => openMenu(e.currentTarget, [

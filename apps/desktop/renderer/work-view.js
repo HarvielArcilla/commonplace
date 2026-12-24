@@ -21,7 +21,7 @@ export const dayName = (iso, opts = {}) => {
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(near(iso) ? {} : { year: 'numeric' }), ...opts })
 }
 
-export const openTask = (t) => window.dispatchEvent(new CustomEvent('commonplace:open', { detail: t.board ? { docId: t.board, initialContent: { card: t.id } } : { docId: t.id } }))
+export const openTask = (t) => window.dispatchEvent(new CustomEvent('commonplace:open', { detail: { docId: t.id } }))
 
 // t: a task as drive.project() and drive.myWork() give it. where: say which
 // board it's on; who: say whose it is.

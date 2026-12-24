@@ -88,11 +88,16 @@ export const driveShown = () => layout.shown(at).includes(DRIVE)
 
 // how: 'behind' leaves what's shown, 'beside' puts it next to it. Resolves
 // to the frame's `tab`, or null.
-export async function openTab (docId, { local = null, how = null, title = null, ...options } = {}) {
+// passing: it's being looked at in passing, so the next one that is takes its
+// place, unless something was done in it or it's in front when that's opened.
+export async function openTab (docId, { local = null, how = null, title = null, passing = false, ...options } = {}) {
   let t = tabs.get(docId)
   const isNew = !t
+  const passed = isNew && passing && !how && [...tabs.values()].find((x) => x.passing && x.key !== layout.focused(at) && !x.tab?.touched())
   if (isNew) tabs.set(docId, t = { key: docId, docId, local, title, frame: null, tab: null, opened: null, seen: Date.now() })
   at = layout.open(at, docId, how)
+  t.passing = isNew && passing && !how
+  if (passed) drop(passed)
   const was = t.opened
   const opened = how === 'behind' && isNew && !options.initialContent ? null : wake(t, options)
   arranged()

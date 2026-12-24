@@ -57,6 +57,10 @@ A project is a folder with something to finish. Add tasks one at a time, paste i
 
 ![commonProjects: a festival's tasks on a board](docs/images/project.png)
 
+Each task opens as a page of its own: what's needed, written together; how it's going; and everything that's been said about it and done to it.
+
+![A task's page, with an update that says it's at risk](docs/images/task.png)
+
 ## Tables
 
 Customers, stock, a content plan: anything that's a list of things with something to say about each. Columns know what they hold (dates, people, choices, files, links to other tables), formulas and rollups work across links, and each view can filter, sort and group its own way.

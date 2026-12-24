@@ -21,6 +21,7 @@ import { canMove, isFinished, issueKey, numberAll, readSprints } from '@commonpl
 import { waitingFor } from '@commonplace/tasks/links'
 import { VIEWS, readViews, setView } from '@commonplace/tasks/views'
 import { work } from '@commonplace/tasks/work'
+import { add as tellThat, readLog, tell, HOW } from '@commonplace/tasks/story'
 
 const GATHERED = 'gathered' // where a change to a board's document came from: its files
 const SOON_MS = 30
@@ -51,7 +52,12 @@ export class Tasks {
     return this._places
   }
 
-  inProject (taskId) { return this.files.get(taskId)?.type === 'task' && Boolean(this.projectAround(taskId)) }
+  // Where a task is: { project: its id, or null, loose: it's in a folder
+  // that isn't a project's } (neither: my inbox).
+  whereIsTask (id) {
+    const project = this.projectAround(id)?.docId || null
+    return { project, loose: !project && Boolean(this.shared.placeOf(id)) }
+  }
 
   // ---- gathering ----------------------------------------------------------------------
 
@@ -166,15 +172,17 @@ export class Tasks {
     }
     if (entry.trashedAt) { this.untrash(id); if (folderId) this._place(id, folderId) }
     if (!canEdit(this.engine.access(id)?.role)) { g.changed.add(id); this._tasksChanged(id); return }
-    if (this._writeTask(id, card)) {
+    if (this._writeTask(id, card, projectId && keepCards(this.getDoc(projectId).ydoc, g.cards))) {
       this._patch(id, { contributed: true, lastEditedAt: Date.now() })
       if (projectId) this.countEdit(projectId)
     }
   }
 
-  // (Signed, so that others see who changed it.)
-  _writeTask (id, card) {
+  // (Signed, so that others see who changed it, and with what changed in its
+  // story. board: the project it's in, as workOf gives it.)
+  _writeTask (id, card, board = null) {
     const doc = this.getDoc(id)
+    tell(doc.ydoc, readTask(doc.ydoc), card, { by: this.identity.userId, board })
     doc.ydoc.transact(() => this._signLocalEdits(doc), 'local-meta')
     this.touchPerson(id)
     return writeTask(doc.ydoc, card)
@@ -225,7 +233,16 @@ export class Tasks {
     }
     folderId ||= to && this._folderForTasks(to)
     const cards = moving.map((x) => all.find((c) => c.id === x))
-    for (const c of cards) { this._writeTask(c.id, { ...c, ...arrive(c) }); this._place(c.id, folderId) }
+    const [from, went] = [home, to].map((p) => (p ? this.files.get(p).title : null))
+    for (const c of cards) {
+      const doc = this.getDoc(c.id)
+      const next = { ...c, ...arrive(c) }
+      doc.ydoc.transact(() => this._signLocalEdits(doc), 'local-meta')
+      this.touchPerson(c.id)
+      writeTask(doc.ydoc, next)
+      tellThat(doc.ydoc, [{ at: Date.now(), by: this.identity.userId, what: 'place', from, to: went }])
+      this._place(c.id, folderId)
+    }
     this._forgetProjects()
     if (to) { numberAll(this.workOf(to)); this.countEdit(to) }
     this._changed()
@@ -277,27 +294,39 @@ export class Tasks {
 
   // ---- what people say on it -------------------------------------------------------------
 
-  taskTalk (id) {
+  // Everything that's been said on a task and done to it, oldest first:
+  // [{ id, at, by, name, mine, text, how }] said, [{ at, by, name, mine,
+  // what, from, to }] done.
+  taskStory (id) {
     if (this.files.get(id)?.type !== 'task') return null
-    return readThreads(this.getDoc(id).ydoc).flatMap((t) => t.messages.map((m) => ({ id: m.id, by: m.userId, name: this._nameIn(id, m.userId), at: m.at, text: m.text, mine: m.userId === this.identity.userId }))).sort((a, b) => a.at - b.at)
+    const { ydoc } = this.getDoc(id)
+    const who = (userId) => ({ by: userId, name: this._nameIn(id, userId), mine: userId === this.identity.userId })
+    const person = (x) => (x ? (x === this.identity.userId ? 'you' : this._nameIn(id, x)) : null)
+    return [
+      ...readThreads(ydoc).flatMap((t) => t.messages.map((m) => ({ id: m.id, at: m.at, text: m.text, how: HOW[m.how] ? m.how : null, ...who(m.userId) }))),
+      ...readLog(ydoc).map((x) => ({ at: x.at, what: x.what, from: x.what === 'assignee' ? person(x.from) : x.from, to: x.what === 'assignee' ? person(x.to) : x.to, ...who(x.by) }))
+    ].sort((a, b) => a.at - b.at)
   }
 
-  sayOnTask (id, text) {
+  // how: with an update, how it's going (story.js), which shows on the task.
+  sayOnTask (id, text, how = null) {
     if (this.files.get(id)?.type !== 'task') throw new Error('That task isn’t in your Drive any more.')
     const role = this.engine.access(id)?.role
     if (!canEdit(role) && !canComment(role)) throw new Error('You can only view this task.')
+    if (how && (!HOW[how] || !canEdit(role))) throw new Error('Only people who can edit a task can say how it’s going.')
     const { ydoc } = this.getDoc(id)
     // (Written on a copy, so that a commenter's goes the way comments do.)
     const copy = new Y.Doc()
     Y.applyUpdate(copy, Y.encodeStateAsUpdate(ydoc))
     const had = Y.encodeStateVector(copy)
     const people = this.engine.membersDetailed(id).map((m) => ({ userId: m.userId, name: this._nameIn(id, m.userId) }))
-    const said = { userId: this.identity.userId, text, mentions: mentionsIn(text, people) }
+    const said = { userId: this.identity.userId, text, mentions: mentionsIn(text, people), how }
     const [thread] = readThreads(copy)
     if (thread) reply(copy, thread.id, said); else addThread(copy, { ...said, anchor: { kind: 'task' } })
     this.engine.applyLocalUpdate(id, Y.encodeStateAsUpdate(copy, had), 'local')
     copy.destroy()
     this.touchPerson(id)
+    if (how) writeTask(ydoc, { ...readTask(ydoc), how: { is: how, at: Date.now(), by: this.identity.userId, text: String(text).slice(0, 300) } })
     this._tasksChanged(id)
   }
 }

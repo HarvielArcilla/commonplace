@@ -118,6 +118,22 @@ PDFs can be highlighted and noted, for everyone (as comments, with replies) or j
 
 Tasks are files, in a project, any other folder or your inbox: open, move, tag and search them like the rest. (A folder shows them as one row, so hundreds don't bury its documents.) They have people, start and due dates, a priority, points, labels, a checklist, tasks inside them, links to files, web addresses and other tasks, and whatever fields and types you add. They can repeat, belong to an epic, move to another project with everything on them, and move through a workflow you choose. Write one in a line, `Fix the sign-in page /bug #web @tom !high friday`, or paste a list to make one of each. See them as a board (grouped by person, epic or priority, with limits), a checklist, a table to change many at once, a timeline you drag, or a tree. With Sprints there's a backlog and reports, and several can run at once. Completing a sprint starts the next one there and then, with what wasn't finished in it, unless you'd rather it went back to the backlog or to a sprint you've planned. Narrow tasks by person, day, label, sprint and more, and save that as a view for everyone in the project. Exports `.csv` and Markdown; Jira and Trello exports come in, as a project.
 
+### A task's page
+
+Open a task and it's a page of its own, in its own tab, like any other file. At the top is what it's called and how it's going: how much is done, what it's waiting for, and what the last update said. Below is what's needed, written as a document you can all type in at once, then its checklist, the tasks in it, what it waits for and its files. **Updates** is its whole story, newest first: comments, updates marked *Going well*, *At risk* or *Stuck*, and every change of hands, dates or place, with who made it. The facts are at the side. An update that says something's at risk or stuck shows on the board and the project's home too.
+
+Looking through tasks one after another uses one tab, until you do something in one.
+
+### Bugs, stories, epics and milestones
+
+Three different things go by names like these:
+
+- **Kinds** say what sort of work something is: *Task*, *Bug*, *Story* (something someone wants, told from their side), or your own. They're labels: all of them work the same way.
+- **An epic** is a bigger thing with tasks in it. It's as done as they are. Make one with the + beside Epics.
+- **A milestone** is a day by which something is true. It's on the calendar and the timeline, and there's nothing to do in it.
+
+A task can have tasks in it as well, so there are three levels at most: an epic, a task, and what's in the task. Start with plain tasks; add the rest when they help. Any one can be turned into another from its ⋯ menu.
+
 ### What waits for what
 
 A task can wait for another, in the same project or a different one. The tree shows what comes first on the left and what's after it to the right, with the tasks inside each; drag from one to another to join them. When something is due later than what waits for it starts, both say so, and one click moves everything after it just far enough. Someone who doesn't have the other project sees only that something's waited for, and when it's done.

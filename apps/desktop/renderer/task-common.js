@@ -4,8 +4,9 @@
 import { readLists, allCards, readCard, moveCard } from '@commonplace/tasks/model'
 import { projectKey, issueKey, canMove, nextStates, isWork, isFinished, activeSprints } from '@commonplace/tasks/issues'
 import { readTypes } from '@commonplace/tasks/fields'
-import { labelsOf, stepsOf } from '@commonplace/tasks/parts'
+import { stepsOf } from '@commonplace/tasks/parts'
 import { roomsOf } from '@commonplace/projects/model'
+import { HOW } from '@commonplace/tasks/story'
 import { matches } from '@commonplace/tasks/views'
 import { dayOf } from '@commonplace/tasks/days'
 import { el, toast } from './ui.js'
@@ -23,11 +24,16 @@ export const typesOf = (ydoc) => [
   ...Object.entries(TYPE_MARK).map(([id, [mark, name]]) => ({ id, name, mark, color: null })),
   ...readTypes(ydoc).map((t) => ({ ...t, mark: t.name[0].toUpperCase() }))
 ]
+// The kinds of thing to do: labels, more than anything, all worked on the
+// same way. An epic holds tasks and a milestone is a day, so those are made
+// for themselves, not chosen among these.
+export const kindsOf = (ydoc) => typesOf(ydoc).filter(isWorkType)
+const isWorkType = (t) => isWork({ type: t.id })
 export const typeOf = (ydoc, c) => { const all = typesOf(ydoc); return all.find((t) => t.id === c.type) || all[0] }
-// (Only on what isn't an ordinary task, or every one of them has it.)
+// (Only on what's not simply something to do, or every one of them has it.)
 export function typeMark (ydoc, c) {
   const t = typeOf(ydoc, c)
-  if (t.id === 'task') return ''
+  if (t.id === 'task' || t.id === 'story') return ''
   return el('span', { class: `issue-type type-${t.color ? 'own' : t.id}`, style: t.color ? `background:${t.color}` : null, title: t.name, 'aria-label': t.name }, t.mark)
 }
 
@@ -108,28 +114,27 @@ export const dueChip = (c) => (c.due ? chip(`due${!c.done && c.due < dayOf() ? '
 export const whoChip = (v, c) => { const name = c.assignee && (memberNames(v)[c.assignee] || 'Someone'); return name ? chip('who', `Assigned to ${name}`, initials(name)) : null }
 export const epicChip = (v, c) => { const e = c.epic && readCard(v.ydoc, c.epic); return e ? chip('epic', `Epic: ${e.title}`, e.title.length > 18 ? `${e.title.slice(0, 17)}…` : e.title) : null }
 
-// Everything worth seeing on a card without opening it.
-export function chips (v, c) {
-  const steps = stepsOf(c)
-  const parts = partsIn(v, c.id)
-  const parent = c.parent && readCard(v.ydoc, c.parent)
+// One line about a task, for its card: its number and when it's due, whose
+// it is, and only what someone should notice (that it's a bug, late, waiting).
+export function briefly (v, c) {
+  const inside = partsIn(v, c.id)
+  const steps = [...stepsOf(c), ...inside]
+  const kind = typeOf(v.ydoc, c)
   const mark = waitMark(v.ydoc, c)
-  const out = [
-    dueChip(c),
-    priorityChip(c),
-    c.estimate != null ? chip('points', `${c.estimate} point${c.estimate === 1 ? '' : 's'}`, String(c.estimate)) : null,
-    epicChip(v, c),
-    parent ? chip('part', `Part of ${parent.title}`, `↳ ${parent.title.slice(0, 18)}`) : null,
-    ...labelsOf(c).map((l) => chip('label', 'Label', l)),
-    steps.length ? chip('steps', 'Checklist', `☑ ${steps.filter((s) => s.done).length}/${steps.length}`) : null,
-    parts.length ? chip('steps', 'Tasks in it', `↳ ${parts.filter((p) => p.done).length}/${parts.length}`) : null,
-    c.repeat ? chip('', 'Comes round again', '↻') : null,
-    c.notes ? chip('', 'Has notes', '≡') : null,
-    c.talk ? chip('steps', `${c.talk} comment${c.talk === 1 ? '' : 's'}`, `❝ ${c.talk}`) : null,
-    mark ? chip(...mark) : null,
-    whoChip(v, c)
+  const words = [
+    ['task', 'story'].includes(kind.id) ? null : el('span', { class: `brief-kind${kind.id === 'bug' ? ' bug' : ''}`, style: kind.color ? `color:${kind.color}` : null }, kind.name),
+    issueKey(v.ydoc, c) && el('span', {}, issueKey(v.ydoc, c)),
+    c.due ? el('span', { class: !c.done && c.due < dayOf() ? 'late' : null, title: 'Due' }, dayName(c.due)) : null,
+    steps.length ? el('span', { title: 'Done, of what’s in it' }, `${steps.filter((s) => s.done).length} of ${steps.length}`) : null
   ].filter(Boolean)
-  return out.length ? el('div', { class: 'task-meta' }, ...out) : null
+  const notice = isFinished(v.ydoc, c) ? [] : [
+    ['highest', 'high'].includes(c.priority) ? el('span', { class: 'brief-flag', title: 'Priority' }, PRIORITY_MARK[c.priority].join(' ')) : null,
+    c.how && c.how.is !== 'good' ? el('span', { class: `how how-${c.how.is}`, title: c.how.text }, HOW[c.how.is]) : null,
+    mark ? el('span', { class: `brief-flag ${mark[0]}`, title: mark[1] }, mark[2]) : null
+  ].filter(Boolean)
+  const who = whoChip(v, c)
+  if (!words.length && !notice.length && !who) return null
+  return el('div', { class: 'brief' }, el('p', { class: 'brief-words' }, ...words), ...notice, who)
 }
 
 export { isWork, dayName }

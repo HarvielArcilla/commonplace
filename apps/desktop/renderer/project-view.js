@@ -15,6 +15,7 @@ import { setToolbar } from './toolbar.js'
 import { taskList, progress, dayName, day } from './work-view.js'
 import { mountTasks } from './tasks-view.js'
 import { projectCards } from './task-cards.js'
+import { howMark } from './task-page.js'
 import { mountProjectCalendar } from './project-calendar.js'
 import { requestsPanel } from './requests-view.js'
 import { addLine, pastePlan } from './task-entry.js'
@@ -42,7 +43,7 @@ export function mountProject (o, { initialContent = null } = {}) {
   const since = cp.work('look', o.docId).catch(() => null)
   let stopRequests = null
   const drawTabs = () => tabs.replaceChildren(roomTabs(o.docId, v.room, { go: v.go }))
-  // Moves to a room; what: a task, a request or a day to open there; only:
+  // Moves to a room; what: a request or a day to open there; only:
   // what to narrow its tasks to.
   v.go = (room, what = null, only = null) => {
     if (room === 'requests') {
@@ -55,7 +56,7 @@ export function mountProject (o, { initialContent = null } = {}) {
     const box = room === 'sprints' ? 'tasks' : room
     for (const [name, node] of Object.entries(boxes)) node.hidden = name !== box
     if (box !== 'tasks') setToolbar([])
-    tasks.show(box === 'tasks' ? room : null, { card: what, only })
+    tasks.show(box === 'tasks' ? room : null, { only })
     calendar.show(room === 'calendar', v.go, room === 'calendar' ? what : null)
     if (room === 'home') { grow(); refresh() }
     drawTabs()
@@ -89,10 +90,9 @@ export function mountProject (o, { initialContent = null } = {}) {
 
   const view = {
     focus: () => {},
-    // Goes to a task, a request or a room; false for anything else.
+    // Goes to a request or a room; false for anything else.
     show (to) {
-      if (to.card) v.go('tasks', to.card)
-      else if (to.request) v.go('requests', to.request)
+      if (to.request) v.go('requests', to.request)
       else if (to.room) v.go(to.room, to.day)
       else return false
       return true
@@ -164,7 +164,7 @@ function drawBody (v) {
   const open = [...tasks.open].sort((a, b) => order(a) - order(b))
   const shown = v.all ? open : open.slice(0, FEW)
   sections.push(section('Next', open.length || null, [action('Open tasks', () => v.go('tasks'))],
-    open.length ? taskList(shown, { where: false, who: true, changed: v.refresh, open: (t) => v.go('tasks', t.id) }) : el('p', { class: 'page-hint' }, tasks.total ? 'Everything’s done.' : 'What needs doing first?'),
+    open.length ? taskList(shown, { where: false, who: true, changed: v.refresh, open: (t) => openFile(t.id) }) : el('p', { class: 'page-hint' }, tasks.total ? 'Everything’s done.' : 'What needs doing first?'),
     open.length > shown.length ? el('button', { type: 'button', class: 'link-button', onclick: () => { v.all = true; drawBody(v) } }, `Show all ${open.length}`) : null,
     tasks.edit ? addTask(v) : null))
 
@@ -201,12 +201,11 @@ function drawBody (v) {
 // Something somebody did: "Tom finished SL-5 Pick the photographs".
 const DID = { new: 'added', done: 'finished', changed: 'changed' }
 function changeRow (v, c) {
-  const task = c.type === 'task'
   const kind = state.files.find((f) => f.docId === c.docId)?.kind
   const icon = svg(kindIcon(kind))
   icon.classList.add(`kind-${kind}`)
   return el('li', { class: 'project-link' }, icon,
-    el('button', { type: 'button', class: 'work-title', onclick: () => (task ? v.go('tasks', c.docId) : openFile(c.docId)) }, el('span', { class: 'change-by' }, `${c.by || 'Someone'} ${DID[c.what]} `), c.key ? el('span', { class: 'issue-key' }, `${c.key} `) : null, c.title),
+    el('button', { type: 'button', class: 'work-title', onclick: () => openFile(c.docId) }, el('span', { class: 'change-by' }, `${c.by || 'Someone'} ${DID[c.what]} `), c.key ? el('span', { class: 'issue-key' }, `${c.key} `) : null, c.title),
     el('span', { class: 'work-where' }, ago(c.at)))
 }
 
@@ -221,7 +220,7 @@ function howItsGoing (v) {
   const figures = [
     tasks.total ? figure('Done', `${tasks.done} of ${tasks.total}`) : null,
     tasks.total ? figure('Late', late ? plural(late, 'task') : 'Nothing', late ? { bad: true, run: () => v.go('tasks', null, { due: 'late' }) } : {}) : null,
-    next ? figure('Next milestone', `${next.title}, ${dayName(next.due)}`, { run: () => v.go('tasks', next.id) }) : null,
+    next ? figure('Next milestone', `${next.title}, ${dayName(next.due)}`, { run: () => openFile(next.id) }) : null,
     left == null ? null : figure('Deadline', left > 0 ? `${plural(left, 'day')} left` : left ? `${plural(-left, 'day')} ago` : 'Today', { bad: left < 0 })
   ].filter(Boolean)
   const plans = [...tasks.milestones.map((m) => ({ ...m, icon: '⚑' })), ...tasks.epics.map((e) => ({ ...e, icon: '◆' }))].sort((a, b) => (a.due || '9').localeCompare(b.due || '9'))
@@ -232,7 +231,8 @@ function howItsGoing (v) {
       ...tasks.sprints.map((s) => el('li', { class: 'project-link' }, el('span', { class: 'plan-mark', 'aria-hidden': 'true' }, '↻'), el('button', { type: 'button', class: 'work-title', onclick: () => v.go('sprints') }, s.name),
         s.end ? el('span', { class: `work-due${s.end < day() ? ' late' : ''}` }, dayName(s.end)) : null, progress(s.done, s.cards))),
       ...plans.map((p) => el('li', { class: 'project-link' },
-        el('span', { class: 'plan-mark', 'aria-hidden': 'true' }, p.icon), el('button', { type: 'button', class: 'work-title', onclick: () => v.go('tasks', p.id) }, p.title),
+        el('span', { class: 'plan-mark', 'aria-hidden': 'true' }, p.icon), el('button', { type: 'button', class: 'work-title', onclick: () => openFile(p.id) }, p.title),
+        p.how ? howMark(p.how) : null,
         p.due ? el('span', { class: `work-due${p.due < day() ? ' late' : ''}` }, dayName(p.due)) : null, p.total ? progress(p.done, p.total) : null))) : null)
 }
 

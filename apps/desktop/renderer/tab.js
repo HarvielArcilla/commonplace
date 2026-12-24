@@ -64,7 +64,8 @@ window.tab = {
   changed () { renderDocMargin(); window.dispatchEvent(new CustomEvent('commonplace:files')) },
   backAgain: () => state.open && offerCatchUp(state.open, { after: 5 * 60e3 }),
   setTheme,
-  followed, follow, setPen, drawing
+  followed, follow, setPen, drawing,
+  touched: () => Boolean(state.open?.touched) // (something was done here: tabs.js)
 }
 onFollowChanged(() => shell.followChanged(window))
 shell.ready(window)

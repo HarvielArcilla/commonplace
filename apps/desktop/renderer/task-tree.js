@@ -19,14 +19,11 @@ export function treeView (v) {
   const drawn = groups.reduce((n, g) => n + g.columns.flat().reduce((m, b) => m + (b.task.elsewhere ? 0 : 1 + b.inside.length), 0), 0)
   const alone = allCardsOf(v).filter((c) => isWork(c) && only(c)).length - drawn
   if (!groups.length) return el('div', { class: 'empty' }, el('h2', {}, 'Nothing waits for anything yet'), el('p', {}, 'Open a task and choose “Link to a task…” to say what it waits for, here or in another project. What comes first shows on the left, and what’s after it to the right.'))
-  // The one that's open, and everything before and after it, stand out.
-  const lit = v.open && lines.some((l) => l.from === v.open || l.to === v.open) ? along(lines, v.open) : null
-
   const task = (x, inBox) => {
     const t = x.task
     const done = t.elsewhere ? Boolean(t.finished) : isFinished(ydoc, t)
     const key = t.elsewhere ? t.key : issueKey(ydoc, t)
-    return el('div', { class: `tree-task${done ? ' done' : ''}${v.open === x.id ? ' open' : ''}${lit && !lit.has(x.id) ? ' dim' : ''}`, 'data-node': x.id, style: inBox ? `--in:${x.depth}` : null },
+    return el('div', { class: `tree-task${done ? ' done' : ''}`, 'data-node': x.id, style: inBox ? `--in:${x.depth}` : null },
       t.elsewhere ? null : el('input', { type: 'checkbox', checked: done || null, disabled: !v.writable || null, 'aria-label': `${nameOf(t)}: done`, onchange: (e) => updateCard(ydoc, x.id, { done: e.target.checked }) }),
       t.unknown
         ? el('span', { class: 'tree-name fineprint-plain' }, 'Something in a project you don’t have')
@@ -43,16 +40,27 @@ export function treeView (v) {
     const mine = new Set(g.columns.flat().flatMap((b) => [b.id, ...b.inside.map((x) => x.id)]))
     const node = el('div', { class: 'tree-group' }, ...g.columns.map((c) => el('div', { class: 'tree-column' }, ...c.map(box))))
     const own = lines.filter((l) => mine.has(l.from))
-    requestAnimationFrame(() => { if (node.isConnected) node.prepend(drawLines(v, node, own, lit)) })
+    requestAnimationFrame(() => { if (node.isConnected) node.prepend(drawLines(v, node, own)) })
     return node
   }
-  return el('div', { class: 'tree' }, ...some(v, 'tree', groups, drawGroup),
+  // The one that's pointed at, and everything before and after it, stand out.
+  let on = null
+  const point = (e) => {
+    const id = e.type === 'pointerleave' ? null : e.target.closest?.('[data-node]')?.dataset.node || null
+    if (id === on) return
+    on = id
+    const lit = id && lines.some((l) => l.from === id || l.to === id) ? along(lines, id) : null
+    for (const n of root.querySelectorAll('[data-node]')) n.classList.toggle('dim', Boolean(lit) && !lit.has(n.dataset.node))
+    for (const p of root.querySelectorAll('.tree-lines [data-from]')) { const has = lit && lit.has(p.dataset.from) && lit.has(p.dataset.to); p.classList.toggle('lit', Boolean(has)); p.classList.toggle('dim', Boolean(lit) && !has) }
+  }
+  const root = el('div', { class: 'tree', onpointerover: point, onpointerleave: point }, ...some(v, 'tree', groups, drawGroup),
     alone > 0 ? el('p', { class: 'fineprint-plain tree-rest' }, `${plural(alone, 'task')} that ${alone === 1 ? 'waits' : 'wait'} for nothing and ${alone === 1 ? 'has' : 'have'} nothing in ${alone === 1 ? 'it isn’t' : 'them aren’t'} here.`) : null)
+  return root
 }
 
 const curve = (x1, y1, x2, y2) => { const by = Math.max(24, Math.abs(x2 - x1) / 2); return `M${x1} ${y1}C${x1 + by} ${y1} ${x2 - by} ${y2} ${x2} ${y2}` }
 
-function drawLines (v, group, lines, lit) {
+function drawLines (v, group, lines) {
   const all = group.getBoundingClientRect()
   const picture = shape('svg', { class: 'tree-lines', width: group.scrollWidth, height: group.scrollHeight })
   const at = (id) => {
@@ -68,8 +76,8 @@ function drawLines (v, group, lines, lit) {
     const over = before ? (before.elsewhere ? before.finished : isFinished(v.ydoc, before)) : l.done
     const early = !over && clash(before, after)
     const d = curve(a.right, a.y, b.left - 5, b.y)
-    const line = shape('path', { d, class: `${over ? 'done' : ''} ${early ? 'clash' : ''} ${lit ? (lit.has(l.from) && lit.has(l.to) ? 'lit' : 'dim') : ''}` })
-    const tip = shape('path', { d: `M${b.left - 6} ${b.y - 4}L${b.left - 1} ${b.y}L${b.left - 6} ${b.y + 4}`, class: line.getAttribute('class') })
+    const line = shape('path', { d, class: `${over ? 'done' : ''} ${early ? 'clash' : ''}`, 'data-from': l.from, 'data-to': l.to })
+    const tip = shape('path', { d: `M${b.left - 6} ${b.y - 4}L${b.left - 1} ${b.y}L${b.left - 6} ${b.y + 4}`, class: line.getAttribute('class'), 'data-from': l.from, 'data-to': l.to })
     const hit = shape('path', { d, class: 'hit' })
     const says = shape('title', {})
     says.textContent = `${nameOf(after)} waits for ${before ? nameOf(before) : 'something in a project you don’t have'}${early ? `, and is set to start before that’s due (${dayName(before.due)})` : ''}`

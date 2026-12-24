@@ -17,6 +17,7 @@
     "./links": "./src/links.js",
     "./parts": "./src/parts.js",
     "./plan": "./src/plan.js",
+    "./story": "./src/story.js",
     "./quick": "./src/quick.js",
     "./outline": "./src/outline.js"
   },

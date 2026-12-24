@@ -72,7 +72,7 @@ test('moving a task: to another project, the inbox and out of a folder, with wha
   add(d, print, 'Order paper')
   assert.equal(d.moveTask(id, print), id)
   const c = readCard(d.workOf(print), id)
-  assert.deepEqual([c.notes, stepsOf(c)[0].text, c.was, c.num, c.sprint, d.taskTalk(id)[0].text], ['A metre wide', 'Draw it', ['NS-1'], 2, null, 'Blue, please'])
+  assert.deepEqual([c.notes, stepsOf(c)[0].text, c.was, c.num, c.sprint, d.taskStory(id).find((x) => x.text).text], ['A metre wide', 'Draw it', ['NS-1'], 2, null, 'Blue, please'])
   assert.equal(readLists(d.workOf(print)).find((l) => l.id === c.list).name, 'Doing', 'the list of the same name')
   assert.equal(readCard(d.workOf(print), part).parent, id, 'the tasks in it come too')
   assert.deepEqual([titles(d, site), titles(d, print)], [[], ['A sign', 'Measure the window', 'Order paper']])
@@ -126,7 +126,7 @@ test('two people on one board: tasks, changes and words reach each other, and a 
   assert.ok(!maya.changedSince(p, 1).some((x) => x.docId === ids[7]))
 
   ana.sayOnTask(ids[1], 'Is this right, @Maya?')
-  await until(() => maya.taskTalk(ids[1]).length === 1 && readCard(maya.workOf(p), ids[1]).talk === 1, 'a commenter’s words')
+  await until(() => maya.taskStory(ids[1]).filter((x) => x.text).length === 1 && readCard(maya.workOf(p), ids[1]).talk === 1, 'a commenter’s words')
   await until(() => maya.activity.list().some((i) => i.kind === 'mention'), 'Maya to be told')
   updateCard(ana.workOf(p), ids[1], { title: 'Mine now' })
   await until(() => readCard(ana.workOf(p), ids[1]).title === 'Task 1', 'her change to be undone here')

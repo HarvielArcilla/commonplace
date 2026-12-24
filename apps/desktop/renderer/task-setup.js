@@ -1,4 +1,4 @@
-// How a board is set up: its key, its own fields and types of task, and
+// How a board is set up: its key, its own fields and kinds of task, and
 // what can follow what. Also used for what a queue of requests asks.
 
 import { readLists } from '@commonplace/tasks/model'
@@ -35,8 +35,8 @@ export async function setupDialog (v) {
   const types = el('ul', { class: 'setup-rows' })
   const typeRow = (t = { name: '', color: TYPE_COLORS[types.childElementCount % TYPE_COLORS.length] }) => {
     const color = el('input', { type: 'color', value: t.color, 'aria-label': 'Colour' })
-    const name = el('input', { value: t.name, placeholder: 'Visit, Order, Idea…', 'aria-label': 'Type’s name', maxlength: '30' })
-    const li = el('li', {}, color, name, el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': 'Remove this type', onclick: () => li.remove() }, '×'))
+    const name = el('input', { value: t.name, placeholder: 'Visit, Order, Idea…', 'aria-label': 'Kind’s name', maxlength: '30' })
+    const li = el('li', {}, color, name, el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': 'Remove this kind', onclick: () => li.remove() }, '×'))
     li.read = () => ({ ...(t.id ? { id: t.id } : {}), name: name.value.trim(), color: color.value })
     return li
   }
@@ -46,9 +46,9 @@ export async function setupDialog (v) {
     wide: true,
     fields: [
       el('h3', {}, 'Numbers'),
-      el('label', { class: 'field' }, 'Each task gets one, like WEB-142. With them come types, points and epics. Leave it empty for a plain list.', el('input', { name: 'key', value: key || '', placeholder: 'WEB', maxlength: '10', autocapitalize: 'characters', spellcheck: 'false' })),
+      el('label', { class: 'field' }, 'Each task gets one, like WEB-142. Leave it empty for a plain list.', el('input', { name: 'key', value: key || '', placeholder: 'WEB', maxlength: '10', autocapitalize: 'characters', spellcheck: 'false' })),
       el('h3', {}, 'Your own fields'), el('p', { class: 'fineprint-plain' }, 'Every task here can then have them: a budget, a room, a customer.'), ...fields.nodes,
-      el('h3', {}, 'Your own types'), el('p', { class: 'fineprint-plain' }, 'Beside Task, Bug, Story, Epic and Milestone.'), types, el('button', { type: 'button', class: 'link-button', onclick: () => { const r = typeRow(); types.append(r); r.children[1].focus() } }, '+ Add a type')
+      el('h3', {}, 'Your own kinds'), el('p', { class: 'fineprint-plain' }, 'Beside Task, Bug and Story. A kind says what sort of work something is; they all work the same way.'), types, el('button', { type: 'button', class: 'link-button', onclick: () => { const r = typeRow(); types.append(r); r.children[1].focus() } }, '+ Add a kind')
     ],
     confirm: 'Save',
     validate: (d) => (d.key.trim() && !/^[A-Za-z][A-Za-z0-9]{0,9}$/.test(d.key.trim()) ? 'A key is a letter, then up to nine letters or digits.' : fields.problem())

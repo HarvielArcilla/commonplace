@@ -37,10 +37,10 @@ watchHeads()
 // Opens a file in its tab. how: see tabs.js.
 // find: words to go to in it.
 async function open (docId, { how = howClicked(), find = null, ...options } = {}) {
-  // A project's task opens on its board.
-  const project = state.files.find((f) => f.docId === docId)?.kind === 'task' ? await cp.work('projectOfTask', docId) : null
-  const tab = await openTab(project || docId, { how, ...(project ? { initialContent: { card: docId } } : options) })
-  if (find && !project) tab?.find(find)
+  // (Looking through tasks doesn't leave a tab for each: tabs.js.)
+  const passing = state.files.find((f) => f.docId === docId)?.kind === 'task'
+  const tab = await openTab(docId, { how, passing, ...options })
+  if (find) tab?.find(find)
   return tab
 }
 

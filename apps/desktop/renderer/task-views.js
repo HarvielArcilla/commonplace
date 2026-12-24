@@ -37,7 +37,7 @@ export const filterLabel = (only) => { const n = howMany(only); return n ? `Filt
 export const projectFilter = (v, anchor) => filterMenu(anchor, v.only, [
   ['person', 'Assigned to', peopleChoices(memberNames(v))],
   ['label', 'Label', allLabels(allCardsOf(v)).map((l) => [l.name.toLowerCase(), l.name])],
-  ['type', 'Type', planned(v) ? typesOf(v.ydoc).map((t) => [t.id, t.name]) : []],
+  ['type', 'Kind', planned(v) ? typesOf(v.ydoc).map((t) => [t.id, t.name]) : []],
   ['epic', 'Epic', epics(v.ydoc).map((e) => [e.id, e.title || 'Untitled epic'])],
   ['sprint', 'Sprint', sprintsOn(v) && readSprints(v.ydoc).length ? [['now', 'Any that’s running'], ['none', 'In no sprint'], ...readSprints(v.ydoc).filter((s) => s.state !== 'closed').map((s) => [s.id, s.name])] : []]
 ], v.render, { save: v.writable ? () => saveView(v) : null })

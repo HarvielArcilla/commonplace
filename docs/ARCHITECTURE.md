@@ -310,6 +310,8 @@ An AI that may only suggest works on a copy: `packages/docs/src/suggest.js` give
 
 **Automations (`desktop/src/automations.js`).** Each is `{ when, then }`, kept on this computer in `automations.json`. They aren't kept in the files they watch, where someone else who can edit could change what yours does in your name; and they run on one computer, so two never do the same work twice. They look at what matches now rather than at events, and remember which records, tasks and files they've dealt with, which is how they catch up after being closed. See the top of the file for what keeps them from running away.
 
+**A task's page (`renderer/task-window.js`, `task-page.js`).** The task's file has three parts: `task`, the fields a board shows; `content`, what's needed, as a document; and `log`, what's been done to it (`packages/tasks/src/story.js`). `notes` in `task` is the document as Markdown, for the board, search, the file on disk and imports; the page keeps it up to date, and `noted` tells it when they were changed somewhere else and need bringing in (`packages/docs/src/notes.js`). The Drive writes the log as it writes a task (`parts/tasks.js`), so a change made on a board, on the page, by an automation or by an AI is told the same way.
+
 ## Known limits
 
 - Computers that share a file connect directly, so they learn each other's IP address ([PRIVACY.md](PRIVACY.md)). People removed from a file can still look it up: everyone stays announced under each of its old keys, since that's how invite links, and people who were away when the key changed, find it.

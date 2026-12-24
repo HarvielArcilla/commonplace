@@ -25,7 +25,7 @@ export function table (v) {
   const columns = [
     plan ? { id: 'key', name: 'Key', by: (c) => c.num || 0, cell: (c) => el('span', { class: 'issue-key' }, issueKey(ydoc, c) || '') } : null,
     { id: 'title', name: 'Task', by: (c) => (c.title || '').toLowerCase(), cell: (c) => el('button', { type: 'button', class: 'cell-title', onclick: () => v.openCard(c.id) }, plan ? typeMark(ydoc, c) : null, el('span', {}, c.title || 'Untitled task')) },
-    plan ? { id: 'type', name: 'Type', by: (c) => typeOf(ydoc, c).name, cell: (c) => typeOf(ydoc, c).name } : null,
+    plan ? { id: 'type', name: 'Kind', by: (c) => typeOf(ydoc, c).name, cell: (c) => typeOf(ydoc, c).name } : null,
     { id: 'list', name: 'List', by: (c) => lists.findIndex((l) => l.id === c.list), cell: (c) => quiet({ 'aria-label': 'List', onchange: (e) => { if (!moveChecked(v, c.id, e.target.value)) v.render() } }, ...lists.map((l) => option(l.id, l.name, l.id === c.list))) },
     { id: 'who', name: 'Assigned to', by: (c) => names[c.assignee] || '￿', cell: (c) => quiet({ 'aria-label': 'Assigned to', onchange: (e) => updateCard(ydoc, c.id, { assignee: e.target.value || null }) }, option('', '–'), ...people.map(([id, n]) => option(id, n, id === c.assignee))) },
     { id: 'priority', name: 'Priority', by: (c) => (PRIORITIES.indexOf(c.priority) + 1) || 9, cell: (c) => quiet({ 'aria-label': 'Priority', onchange: (e) => setIssueFields(ydoc, c.id, { priority: e.target.value }) }, option('', '–'), ...PRIORITIES.map((p) => option(p, PRIORITY_MARK[p][1], p === c.priority))) },
@@ -54,7 +54,7 @@ export function table (v) {
       ? el('table', {},
         el('thead', {}, el('tr', {}, v.writable ? el('th', { class: 'cell-tick' }, el('input', { type: 'checkbox', 'aria-label': 'Choose all', checked: v.chosen.size === cards.length || null, onchange: (e) => { v.chosen = new Set(e.target.checked ? cards.map((c) => c.id) : []); v.render() } })) : null,
           ...columns.map((c) => el('th', { 'aria-sort': c === by ? (sort.down ? 'descending' : 'ascending') : null }, el('button', { type: 'button', onclick: () => { v.sort = { id: c.id, down: c === by && !sort.down }; v.render() } }, c.name, c === by ? (sort.down ? ' ↓' : ' ↑') : ''))))),
-        el('tbody', {}, ...cards.slice(0, 200 + (v.further?.table || 0)).map((c) => el('tr', { class: [isFinished(ydoc, c) ? 'done' : '', v.open === c.id ? 'open' : '', v.chosen.has(c.id) ? 'chosen' : ''].join(' ').trim() || null, 'data-card': c.id },
+        el('tbody', {}, ...cards.slice(0, 200 + (v.further?.table || 0)).map((c) => el('tr', { class: [isFinished(ydoc, c) ? 'done' : '', v.chosen.has(c.id) ? 'chosen' : ''].join(' ').trim() || null, 'data-card': c.id },
           v.writable ? el('td', { class: 'cell-tick' }, el('input', { type: 'checkbox', 'aria-label': `Choose ${c.title}`, checked: v.chosen.has(c.id) || null, onchange: (e) => choose(c.id, e.target.checked) })) : null,
           ...columns.map((col) => el('td', { class: `col-${col.id}` }, ...[col.cell(c)].flat()))))))
       : el('p', { class: 'page-hint' }, allCardsOf(v).length ? 'No tasks match.' : 'No tasks yet.'),

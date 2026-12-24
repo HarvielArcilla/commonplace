@@ -32,16 +32,18 @@ const cleanAnchor = (a) => {
   return typeof out.kind === 'string' ? out : null
 }
 
-function message (userId, text, mentions, files) {
+// (how: with an update, how it's going; a word, and only on a task.)
+function message (userId, text, mentions, files, how) {
   const m = { id: newId(), userId, text: clean(text), at: Date.now() }
   const list = cleanMentions(mentions)
   if (list.length) m.mentions = list
   const linked = cleanFiles(files)
   if (linked.length) m.files = linked
+  if (typeof how === 'string' && how) m.how = how.slice(0, 20)
   return m
 }
 
-export function addThread (ydoc, { id = newId(), quote = '', anchor = null, userId, text, mentions = [], files = [] }) {
+export function addThread (ydoc, { id = newId(), quote = '', anchor = null, userId, text, mentions = [], files = [], how = null }) {
   const thread = new Y.Map()
   ydoc.transact(() => {
     ydoc.getMap(COMMENTS).set(id, thread)
@@ -53,16 +55,16 @@ export function addThread (ydoc, { id = newId(), quote = '', anchor = null, user
     thread.set('resolved', false)
     const messages = new Y.Array()
     thread.set('messages', messages)
-    messages.push([message(userId, text, mentions, files)])
+    messages.push([message(userId, text, mentions, files, how)])
   })
   return id
 }
 
-export function reply (ydoc, threadId, { userId, text, mentions = [], files = [] }) {
+export function reply (ydoc, threadId, { userId, text, mentions = [], files = [], how = null }) {
   const thread = ydoc.getMap(COMMENTS).get(threadId)
   if (!thread) return
   ydoc.transact(() => {
-    thread.get('messages').push([message(userId, text, mentions, files)])
+    thread.get('messages').push([message(userId, text, mentions, files, how)])
     if (thread.get('resolved')) thread.set('resolved', false) // a reply reopens it
   })
 }
