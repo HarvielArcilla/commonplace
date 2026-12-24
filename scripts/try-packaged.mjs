@@ -65,11 +65,13 @@ async function page () {
 const app = start([...flags, `--user-data-dir=${path.join(tmp, 'data')}`, `--remote-debugging-port=${PORT}`])
 try {
   const ask = await until(page, 'The app’s window never came', app)
-  for (const type of ['markdown', 'sheet']) {
-    const docId = await until(() => ask(`commonplace.createFile('${type}', 'Try ${type}', null)`), `A new ${type} couldn’t be made`, app)
-    // (On screen: the window has caught up, and is listening.)
-    await until(() => ask(`document.body.textContent.includes('Try ${type}')`), `The new ${type} isn’t in the Drive`, app)
-    await ask(`window.dispatchEvent(new CustomEvent('commonplace:open', { detail: { docId: '${docId}' } }))`)
+  const types = ['markdown', 'sheet']
+  const made = {}
+  for (const type of types) made[type] = await until(() => ask(`commonplace.createFile('${type}', 'Try ${type}', null)`), `A new ${type} couldn’t be made`, app)
+  // (On screen: the window has caught up, and is listening.)
+  await until(() => ask(`${JSON.stringify(types)}.every((type) => document.body.textContent.includes('Try ' + type))`), 'The new files aren’t in the Drive', app)
+  for (const type of types) {
+    await ask(`window.dispatchEvent(new CustomEvent('commonplace:open', { detail: { docId: '${made[type]}' } }))`)
     try {
       await until(() => ask('!!document.querySelector(\'.tab-frame:not(.off)\')?.contentDocument?.querySelector(\'.ProseMirror, .sheet-tabs\')'), `A ${type} didn’t open`, app)
     } catch (err) {
