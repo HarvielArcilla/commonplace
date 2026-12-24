@@ -4,6 +4,7 @@
 // that any program can open.
 
 import { bounds, extent, BOXES } from './model.js'
+import { unturned } from './transform.js'
 import { connectorPoints, midpoint, ICONS } from './diagram.js'
 
 export const FONT = '"Iowan Old Style", Charter, "Sitka Text", Cambria, Georgia, serif'
@@ -86,7 +87,11 @@ function connectorSvg (s, shapeOf, measure, editing) {
   return out
 }
 
-export function shapeSvg (s, { measure, editing = false, shapeOf = null } = {}) {
+// A shape's SVG, turned as it is.
+export const turned = (s, svg) => (s.turn && svg ? `<g transform="rotate(${s.turn} ${s.x + s.w / 2} ${s.y + s.h / 2})">${svg}</g>` : svg)
+
+export const shapeSvg = (s, how) => turned(s, plainSvg(s, how))
+function plainSvg (s, { measure, editing = false, shapeOf = null } = {}) {
   const ink = '#1f2430'
   const text = editing ? '' : textBlock(s, measure, { color: s.type === 'text' ? s.color : ink })
   const box = `fill="${esc(s.color)}" stroke="${ink}" stroke-width="2" stroke-linejoin="round"`
@@ -177,6 +182,7 @@ export function boardSvg (shapes, { measure, padding = 40, background = '#fbfbf9
 
 // Whether a point (board units) is on a shape, for clicking.
 export function hits (s, px, py, slop = 6, shapeOf = null) {
+  if (s.turn) { const p = unturned(s, { x: px, y: py }); return hits({ ...s, turn: 0 }, p.x, p.y, slop, shapeOf) }
   if (s.type === 'connector') {
     const p = connectorPoints(s, shapeOf || (() => null))
     for (let i = 1; i < p.length; i++) if (nearSegment(px, py, p[i - 1].x, p[i - 1].y, p[i].x, p[i].y) <= slop + 3) return true

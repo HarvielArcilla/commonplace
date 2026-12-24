@@ -12,6 +12,9 @@
 //     text:  Y.Text (sticky, rect, ellipse, text), so people can type together
 //     size:  font size; nowrap: its lines break only where they're broken
 //     z:     stacking order
+//     turn:  degrees, about its middle
+//     group: shapes with the same one are picked and moved together
+//     locked, hidden: left alone, or not shown
 //   }
 //
 // The board has no edges: coordinates are board units, any size. Each
@@ -19,6 +22,7 @@
 // collide.
 
 import * as Y from 'yjs'
+import { turnedBox } from './transform.js'
 import { DIAGRAM_BOXES, connectorPoints, layout } from './diagram.js'
 
 export const SHAPES = 'shapes'
@@ -100,21 +104,49 @@ export function moveShapes (ydoc, ids, dx, dy, from) {
   })
 }
 
+// (In the order they were in, over or under everything else.)
 export function bringToFront (ydoc, ids) {
   let z = topZ(ydoc)
-  ydoc.transact(() => { for (const id of ids) ydoc.getMap(SHAPES).get(id)?.set('z', ++z) })
+  const list = allShapes(ydoc).filter((s) => ids.includes(s.id))
+  ydoc.transact(() => { for (const s of list) ydoc.getMap(SHAPES).get(s.id).set('z', ++z) })
 }
+export function sendToBack (ydoc, ids) {
+  const all = allShapes(ydoc)
+  let z = Math.min(0, ...all.map((s) => s.z || 0))
+  ydoc.transact(() => { for (const s of all.filter((x) => ids.includes(x.id)).reverse()) ydoc.getMap(SHAPES).get(s.id).set('z', --z) })
+}
+
+// ---- groups ---------------------------------------------------------------------
+
+export function makeGroup (ydoc, ids) {
+  if (ids.length < 2) return null
+  const group = newId()
+  ydoc.transact(() => { for (const id of ids) ydoc.getMap(SHAPES).get(id)?.set('group', group) })
+  return group
+}
+export function ungroup (ydoc, ids) {
+  ydoc.transact(() => { for (const id of ids) { const s = ydoc.getMap(SHAPES).get(id); s?.delete('group'); s?.delete('mask') } })
+}
+// Those picked, and everything grouped with them.
+export function withGroups (shapes, ids) {
+  const picked = new Set(ids)
+  const groups = new Set(shapes.filter((s) => s.group && picked.has(s.id)).map((s) => s.group))
+  return shapes.filter((s) => picked.has(s.id) || groups.has(s.group)).map((s) => s.id)
+}
+// Copies are a group of their own. groups: a Map to use for all of them.
+export const regrouped = (group, groups) => { if (!group) return {}; if (!groups.has(group)) groups.set(group, newId()); return { group: groups.get(group) } }
 
 // Copies, a little offset. Connectors between copied shapes join the copies.
 export function duplicateShapes (ydoc, ids, offset = 24) {
   const out = []
   const map = new Map()
+  const groups = new Map()
   ydoc.transact(() => {
     const list = ids.map((id) => readShape(ydoc, id)).filter(Boolean).sort((a, b) => (a.type === 'connector') - (b.type === 'connector'))
     for (const s of list) {
       const { id, text, z, ...rest } = s
       if (s.type === 'connector') { rest.from = map.get(s.from) || null; rest.to = map.get(s.to) || null }
-      const copy = addShape(ydoc, { ...rest, x: s.x + offset, y: s.y + offset, text: text || '' })
+      const copy = addShape(ydoc, { ...rest, ...regrouped(s.group, groups), x: s.x + offset, y: s.y + offset, text: text || '' })
       map.set(id, copy)
       out.push(copy)
     }
@@ -197,7 +229,7 @@ export function bounds (s, shapeOf = null) {
     return { x: s.x + minX, y: s.y + minY, w: Math.max(...xs) - minX, h: Math.max(...ys) - minY }
   }
   if (s.type === 'arrow' || s.type === 'line' || s.type === 'connector') return { x: Math.min(s.x, s.x + s.w), y: Math.min(s.y, s.y + s.h), w: Math.abs(s.w), h: Math.abs(s.h) }
-  return { x: s.x, y: s.y, w: s.w, h: s.h }
+  return turnedBox(s)
 }
 
 export function extent (shapes) {

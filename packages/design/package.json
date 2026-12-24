@@ -5,12 +5,17 @@
   "exports": {
     ".": "./src/index.js",
     "./model": "./src/model.js",
-    "./render": "./src/render.js"
+    "./render": "./src/render.js",
+    "./path": "./src/path.js",
+    "./combine": "./src/combine.js",
+    "./flow": "./src/flow.js",
+    "./colors": "./src/colors.js"
   },
   "dependencies": {
-    "yjs": "^13.6.33",
     "@commonplace/core": "0.1.0",
-    "@commonplace/whiteboard": "0.1.0"
+    "@commonplace/whiteboard": "0.1.0",
+    "path-bool": "^1.0.5",
+    "yjs": "^13.6.33"
   },
   "license": "MIT"
 }

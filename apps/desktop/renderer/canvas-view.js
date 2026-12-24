@@ -8,7 +8,8 @@
 // @commonplace/whiteboard/model.
 
 import * as Y from 'yjs'
-import { allShapes, readShape, addShape, updateShape, moveShapes, shapeText, bounds, extent, INKS, SHAPES } from '@commonplace/whiteboard/model'
+import { allShapes, readShape, addShape, updateShape, moveShapes, shapeText, bounds, extent, withGroups, makeGroup, ungroup, bringToFront, sendToBack, INKS, SHAPES } from '@commonplace/whiteboard/model'
+import { resized, turnTo, lineUp, scaled } from '@commonplace/whiteboard/transform'
 import { hits, textBox, FONT, DEFS } from '@commonplace/whiteboard/render'
 import { connectorPoints, midpoint } from '@commonplace/whiteboard/diagram'
 import { $, el } from './ui.js'
@@ -19,8 +20,15 @@ const NS = 'http://www.w3.org/2000/svg'
 export const I = (d) => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`
 export const SELECT_TOOL = ['select', 'Select', 'V', I('<path d="m3 2 9.5 6-4.5 1 2.5 4.5-1.5.8-2.5-4.5L3 12.5z"/>')]
 export const HAND_TOOL = ['hand', 'Move around', 'H', I('<path d="M5.5 8V3.5a1 1 0 0 1 2 0V7m0-3.5V3a1 1 0 0 1 2 0v4m0-3a1 1 0 0 1 2 0v4.5m0-2a1 1 0 0 1 2 0V10a4.5 4.5 0 0 1-4.5 4.5h-.5A4.5 4.5 0 0 1 4.2 12L2.6 9.3a1 1 0 0 1 1.7-1l1.2 1.4"/>')]
-const MIN_K = 0.1
-const MAX_K = 4
+const MIN_K = 0.05
+const MAX_K = 16
+const HANDLES = { nw: [0, 0], n: [0.5, 0], ne: [1, 0], e: [1, 0.5], se: [1, 1], s: [0.5, 1], sw: [0, 1], w: [0, 0.5] }
+const LEAST = [8, 8] // a box can't be dragged smaller
+
+// The shapes as they're drawn: an app can put some elsewhere than they're
+// written down (a frame that lays out what's on it).
+const shapesOf = (v) => (v.app.shapes ? v.app.shapes(v) : allShapes(v.ydoc).filter((s) => !s.hidden))
+export const shapeNow = (v, id) => (v.app.shapes ? shapesOf(v).find((s) => s.id === id) || null : readShape(v.ydoc, id))
 
 export function mountCanvas (o, app) {
   const v = {
@@ -39,6 +47,9 @@ export function mountCanvas (o, app) {
   v.tools = app.tools
   v.svg = svgEl('svg', { class: 'board-svg', tabindex: '0', 'aria-label': app.label })
   v.svg.innerHTML = DEFS
+  v.moving = new Set() // what's being dragged
+  v.lines = [] // where it lines up with something
+  v.entered = null // a group whose shapes are picked one by one
   v.defs = svgEl('defs')
   v.svg.append(v.defs)
   v.world = svgEl('g')
@@ -101,7 +112,7 @@ export function mountCanvas (o, app) {
       Y.applyUpdate(ydoc, update)
       v.root.hidden = true
       const shown = el('div', { class: 'board-app board-preview' })
-      shown.innerHTML = app.previewSvg(allShapes(ydoc), v.measure)
+      shown.innerHTML = app.previewSvg(allShapes(ydoc), v.measure, ydoc)
       $('#desk').append(shown)
       return { title: ydoc.getMap(META).get('title') || '', close () { shown.remove(); ydoc.destroy(); v.root.hidden = false } }
     },
@@ -212,7 +223,7 @@ export function fit (v, { maxK = 2 } = {}) {
 
 export function render (v) {
   const { app } = v
-  const shapes = app.order ? app.order(allShapes(v.ydoc)) : allShapes(v.ydoc)
+  const shapes = app.order ? app.order(shapesOf(v)) : shapesOf(v)
   const byId = new Map(shapes.map((s) => [s.id, s]))
   v.shapes = shapes
   v.shapeOf = (id) => byId.get(id) || null
@@ -233,6 +244,7 @@ export function render (v) {
       const clip = app.clip?.(v, s)
       if (clip) n.g.setAttribute('clip-path', clip)
       else n.g.removeAttribute('clip-path')
+      n.g.style.mixBlendMode = app.blend?.(s) || ''
       n.sig = sig
     }
     if (v.shapesLayer.children[i] !== n.g) v.shapesLayer.insertBefore(n.g, v.shapesLayer.children[i] || null)
@@ -253,28 +265,45 @@ function drawSelection (v) {
     v.overlay.append(svgEl('rect', { x: b.x - 6, y: b.y - 6, width: b.w + 12, height: b.h + 12, rx: 6, class: 'peer-outline', style: `stroke:${user.color}` }))
   }
   if (v.marquee) v.overlay.append(svgEl('rect', { ...rectOf(v.marquee), class: 'marquee' }))
+  if (v.app.overlay?.(v)) return
   if (!v.selected.size || !v.writable) return
-  const shapes = [...v.selected].map((id) => readShape(v.ydoc, id)).filter(Boolean)
+  for (const l of v.lines) v.overlay.append(svgEl('line', { ...l, class: 'line-up', 'stroke-width': 1 / v.cam.k }))
+  const shapes = [...v.selected].map((id) => v.shapeOf?.(id) || readShape(v.ydoc, id)).filter(Boolean)
   const pad = 6 / v.cam.k
+  const turnBy = (s) => (s.turn ? `rotate(${s.turn} ${s.x + s.w / 2} ${s.y + s.h / 2})` : null)
+  const isLine = (s) => s.type === 'line' || s.type === 'arrow'
   for (const s of shapes) {
     if (s.type === 'connector') {
       const pts = connectorPoints(s, v.shapeOf)
       v.overlay.append(svgEl('path', { d: pts.map((p, i) => `${i ? 'L' : 'M'}${p.x} ${p.y}`).join(' '), class: 'sel-outline sel-path', 'stroke-width': 6 / v.cam.k }))
       continue
     }
-    const b = bounds(s)
-    v.overlay.append(svgEl('rect', { x: b.x - pad, y: b.y - pad, width: b.w + pad * 2, height: b.h + pad * 2, class: 'sel-outline', 'stroke-width': 1.5 / v.cam.k }))
+    const b = s.turn && !isLine(s) ? s : bounds(s)
+    v.overlay.append(svgEl('rect', { x: b.x - pad, y: b.y - pad, width: b.w + pad * 2, height: b.h + pad * 2, transform: turnBy(s), class: 'sel-outline', 'stroke-width': 1.5 / v.cam.k }))
   }
   if (v.target) {
-    const t = readShape(v.ydoc, v.target)
+    const t = v.shapeOf(v.target)
     if (t) { const b = bounds(t); v.overlay.append(svgEl('rect', { x: b.x - pad * 1.5, y: b.y - pad * 1.5, width: b.w + pad * 3, height: b.h + pad * 3, rx: 8 / v.cam.k, class: 'connect-target', 'stroke-width': 2.5 / v.cam.k })) }
   }
-  if (shapes.length !== 1) return
-  const s = shapes[0]
   const hs = 9 / v.cam.k
-  const handle = (x, y, kind) => v.overlay.append(svgEl('rect', { x: x - hs / 2, y: y - hs / 2, width: hs, height: hs, class: `handle handle-${kind}`, 'data-handle': kind, 'stroke-width': 1.5 / v.cam.k }))
-  if (v.app.boxes.has(s.type)) handle(s.x + s.w, s.y + s.h, 'se')
-  else if (s.type === 'line' || s.type === 'arrow') { handle(s.x, s.y, 'start'); handle(s.x + s.w, s.y + s.h, 'end') } else if (s.type === 'connector') {
+  const handle = (x, y, kind, turn = null) => v.overlay.append(svgEl('rect', { x: x - hs / 2, y: y - hs / 2, width: hs, height: hs, transform: turn, class: `handle handle-${kind}`, 'data-handle': kind, 'stroke-width': 1.5 / v.cam.k }))
+  if (shapes.length > 1) {
+    // (Several: one box around them all, made larger or smaller together.)
+    const b = extent(shapes)
+    if (shapes.every((s) => !s.locked)) handle(b.x + b.w, b.y + b.h, 'all')
+    return
+  }
+  const [s] = shapes
+  if (!s || s.locked) return
+  if (v.app.boxes.has(s.type)) {
+    const at = turnBy(s)
+    // (No room for the ones in the middle of a small box's sides.)
+    for (const [kind, [kx, ky]] of Object.entries(HANDLES)) if (kind.length === 2 || (kx === 0.5 ? s.w : s.h) * v.cam.k > 44) handle(s.x + s.w * kx, s.y + s.h * ky, kind, at)
+    if (!v.app.container?.(s)) {
+      const y = s.y - 26 / v.cam.k
+      v.overlay.append(svgEl('circle', { cx: s.x + s.w / 2, cy: y, r: hs / 2, transform: at, class: 'handle handle-turn', 'data-handle': 'turn', 'stroke-width': 1.5 / v.cam.k }))
+    }
+  } else if (isLine(s)) { handle(s.x, s.y, 'start'); handle(s.x + s.w, s.y + s.h, 'end') } else if (s.type === 'connector') {
     const pts = connectorPoints(s, v.shapeOf)
     handle(pts[0].x, pts[0].y, 'start')
     handle(pts[pts.length - 1].x, pts[pts.length - 1].y, 'end')
@@ -322,9 +351,10 @@ export function shareSelf (v, at) {
 // The topmost shape under a point. An app can decide for a shape first
 // (true: this one; false: not this one), or leave it to its outline.
 export function shapeAt (v, p) {
-  const shapes = v.app.order ? v.app.order(allShapes(v.ydoc)) : allShapes(v.ydoc)
+  const shapes = v.app.order ? v.app.order(shapesOf(v)) : shapesOf(v)
   for (let i = shapes.length - 1; i >= 0; i--) {
     const s = shapes[i]
+    if (s.locked) continue
     const own = v.app.pick?.(v, s, p, shapes)
     if (own === true) return s
     if (own === false) continue
@@ -343,6 +373,14 @@ function boxAt (v, p, except = null) {
   return null
 }
 
+// Picked: a shape, with its group unless that's been gone into.
+const pickedWith = (v, s) => (s.group && s.group !== v.entered ? withGroups(shapesOf(v), [s.id]) : [s.id])
+
+// What a box being dragged can line up with: everything else near it, and
+// the frame it's on.
+const lineUpWith = (v, ids) => shapesOf(v).filter((s) => !ids.has(s.id) && s.type !== 'connector').slice(-400).map((s) => bounds(s))
+const REACH = 6 // on screen
+
 function wirePointer (v) {
   let drag = null
   v.svg.addEventListener('pointerdown', (e) => {
@@ -351,22 +389,29 @@ function wirePointer (v) {
     const p = toBoard(v, e.clientX, e.clientY)
     if (v.editing) stopEditing(v)
     const panning = v.tool === 'hand' || v.space || e.button === 1 || !v.writable
+    const own = !panning && v.app.begin?.(v, e, p)
     if (panning) {
       drag = { kind: 'pan', cx: e.clientX, cy: e.clientY, cam: { ...v.cam } }
-    } else if (v.tool === 'select') {
+    } else if (own) drag = { kind: 'own', ...own }
+    else if (v.tool === 'select') {
       const handle = e.target.closest?.('[data-handle]')?.dataset.handle
       const id = [...v.selected][0]
-      if (handle && id) {
-        const start = readShape(v.ydoc, id)
-        drag = { kind: start.type === 'connector' ? 'connector-end' : 'handle', handle, id, start }
+      if (handle === 'all') {
+        const list = shapesOf(v).filter((s) => together(v, [...v.selected]).includes(s.id))
+        drag = { kind: 'scale', list, from: extent(list.filter((s) => v.selected.has(s.id))) }
+      } else if (handle && id) {
+        const start = shapeNow(v, id)
+        drag = { kind: start.type === 'connector' ? 'connector-end' : 'handle', handle, id, start, kids: v.app.inside?.(v, start), others: lineUpWith(v, new Set(together(v, [id]))) }
+        if (HANDLES[handle]) v.moving = new Set([id])
       } else {
         const hit = shapeAt(v, p)
         if (hit) {
-          if (e.shiftKey) { v.selected.has(hit.id) ? v.selected.delete(hit.id) : v.selected.add(hit.id) } else if (!v.selected.has(hit.id)) { v.selected = new Set([hit.id]) }
-          const from = new Map(together(v, [...v.selected]).map((sid) => { const s = readShape(v.ydoc, sid); return [sid, { x: s.x, y: s.y }] }))
-          drag = { kind: 'move', p0: p, from, moved: false }
+          const all = pickedWith(v, hit)
+          if (hit.group !== v.entered) v.entered = null
+          if (e.shiftKey) { const off = v.selected.has(hit.id); for (const x of all) off ? v.selected.delete(x) : v.selected.add(x) } else if (!v.selected.has(hit.id)) v.selected = new Set(all)
+          drag = { kind: 'move', p0: p, copies: e.altKey, moved: false }
         } else {
-          if (!e.shiftKey) v.selected.clear()
+          if (!e.shiftKey) { v.selected.clear(); v.entered = null }
           v.marquee = { x0: p.x, y0: p.y, x1: p.x, y1: p.y }
           drag = { kind: 'marquee', base: new Set(v.selected) }
         }
@@ -401,22 +446,60 @@ function wirePointer (v) {
       const dx = p.x - drag.p0.x
       const dy = p.y - drag.p0.y
       if (!drag.moved && Math.hypot(dx, dy) * v.cam.k < 3) return
-      if (!drag.moved) { drag.moved = true; v.undo.stopCapturing() }
-      moveShapes(v.ydoc, [...drag.from.keys()], dx, dy, drag.from)
+      if (!drag.moved) {
+        drag.moved = true
+        v.undo.stopCapturing()
+        if (drag.copies) v.selected = new Set(v.app.copy(v, [...v.selected], 0))
+        const ids = together(v, [...v.selected]).filter((id) => !readShape(v.ydoc, id)?.locked)
+        drag.from = new Map(shapesOf(v).filter((s) => ids.includes(s.id)).map((s) => [s.id, { x: s.x, y: s.y }]))
+        drag.box = extent(shapesOf(v).filter((s) => v.selected.has(s.id)))
+        drag.others = lineUpWith(v, new Set(ids))
+        v.moving = new Set(ids)
+      }
+      if (!drag.box) return
+      // (Shift: straight along. Ctrl or ⌘: without holding on to anything.)
+      let [x, y] = e.shiftKey ? (Math.abs(dx) > Math.abs(dy) ? [dx, 0] : [0, dy]) : [dx, dy]
+      const held = e.ctrlKey || e.metaKey ? { dx: 0, dy: 0, lines: [] } : lineUp({ ...drag.box, x: drag.box.x + x, y: drag.box.y + y }, drag.others, REACH / v.cam.k)
+      if (!(e.shiftKey && x === 0)) x += held.dx
+      if (!(e.shiftKey && y === 0)) y += held.dy
+      v.lines = held.lines
+      moveShapes(v.ydoc, [...drag.from.keys()], x, y, drag.from)
+    } else if (drag.kind === 'own') {
+      drag.move?.(p, e)
+    } else if (drag.kind === 'scale') {
+      const { from } = drag
+      let [kx, ky] = [Math.max(0.02, (p.x - from.x) / (from.w || 1)), Math.max(0.02, (p.y - from.y) / (from.h || 1))]
+      if (!e.shiftKey) kx = ky = Math.max(kx, ky)
+      v.ydoc.transact(() => { for (const s of drag.list) if (s.type !== 'connector') updateShape(v.ydoc, s.id, scaled(s, from, { ...from, w: from.w * kx, h: from.h * ky })) })
     } else if (drag.kind === 'marquee') {
       v.marquee.x1 = p.x
       v.marquee.y1 = p.y
       const box = rectOf(v.marquee)
       v.selected = new Set(drag.base)
-      for (const s of allShapes(v.ydoc)) {
+      for (const s of shapesOf(v)) {
+        if (s.locked) continue
         const b = bounds(s, v.shapeOf)
-        if (b.x >= box.x && b.y >= box.y && b.x + b.w <= box.x + box.width && b.y + b.h <= box.y + box.height) v.selected.add(s.id)
+        if (b.x >= box.x && b.y >= box.y && b.x + b.w <= box.x + box.width && b.y + b.h <= box.y + box.height) for (const id of pickedWith(v, s)) v.selected.add(id)
       }
       drawSelection(v)
     } else if (drag.kind === 'handle') {
       const s = drag.start
-      if (drag.handle === 'se') updateShape(v.ydoc, drag.id, { w: Math.max(30, p.x - s.x), h: Math.max(24, p.y - s.y) })
-      else if (drag.handle === 'end') updateShape(v.ydoc, drag.id, { w: p.x - s.x, h: p.y - s.y })
+      if (drag.handle === 'turn') updateShape(v.ydoc, drag.id, { turn: turnTo(s, p) })
+      else if (HANDLES[drag.handle]) {
+        // (Pictures keep their shape by the corners unless Shift says not to.)
+        const keep = drag.handle.length === 2 && (s.type === 'image' || s.type === 'instance') !== e.shiftKey
+        let to = p
+        v.lines = []
+        if (!s.turn && !keep && !e.ctrlKey && !e.metaKey) {
+          const [kx, ky] = HANDLES[drag.handle]
+          const now = resized(s, drag.handle, p, { least: LEAST })
+          const held = lineUp(now, drag.others, REACH / v.cam.k, { x: kx === 0.5 ? [] : [kx], y: ky === 0.5 ? [] : [ky] })
+          to = { x: p.x + held.dx, y: p.y + held.dy }
+          v.lines = held.lines
+        }
+        updateShape(v.ydoc, drag.id, resized(s, drag.handle, to, { keep, least: LEAST }))
+        if (drag.kids?.length) v.app.keep(v, drag.id, s, drag.kids)
+      } else if (drag.handle === 'end') updateShape(v.ydoc, drag.id, { w: p.x - s.x, h: p.y - s.y })
       else updateShape(v.ydoc, drag.id, { x: p.x, y: p.y, w: s.x + s.w - p.x, h: s.y + s.h - p.y })
     } else if (drag.kind === 'pen') {
       const dx = p.x - drag.p0.x
@@ -444,7 +527,8 @@ function wirePointer (v) {
       const w = Math.abs(p.x - drag.p0.x)
       const h = Math.abs(p.y - drag.p0.y)
       if (!drag.id && Math.hypot(w, h) * v.cam.k < 6) return
-      const box = { x: Math.min(p.x, drag.p0.x), y: Math.min(p.y, drag.p0.y), w: Math.max(30, w), h: Math.max(24, h) }
+      const [bw, bh] = e.shiftKey ? [Math.max(w, h), Math.max(w, h)] : [w, h]
+      const box = { x: p.x < drag.p0.x ? drag.p0.x - bw : drag.p0.x, y: p.y < drag.p0.y ? drag.p0.y - bh : drag.p0.y, w: Math.max(LEAST[0], bw), h: Math.max(LEAST[1], bh) }
       if (!drag.id) drag.id = addShape(v.ydoc, { type: drag.type, ...box, ...v.app.styleFor(v, drag.type) })
       else updateShape(v.ydoc, drag.id, box)
     }
@@ -454,6 +538,8 @@ function wirePointer (v) {
     const d = drag
     drag = null
     v.svg.classList.remove('panning')
+    v.moving = new Set()
+    v.lines = []
     try { v.svg.releasePointerCapture(e.pointerId) } catch {}
     if (d.kind === 'marquee') { v.marquee = null; shareSelf(v); render(v) }
     if (d.kind === 'connect' || d.kind === 'connector-end') {
@@ -486,8 +572,9 @@ function wirePointer (v) {
       finishCreate(v, id)
       if (v.app.hasText.has(d.type) && (v.app.typesOnCreate?.(d.type) ?? true)) startEditing(v, id)
     }
-    if (d.kind === 'move' && d.moved) v.app.placed?.(v, [...v.selected])
-    if (d.kind === 'move' || d.kind === 'handle') v.undo.stopCapturing()
+    if (d.kind === 'own') { d.up?.(toBoard(v, e.clientX, e.clientY), e); return }
+    if ((d.kind === 'move' && d.moved) || d.kind === 'handle') v.app.placed?.(v, [...v.selected])
+    if (['move', 'handle', 'scale'].includes(d.kind)) { v.undo.stopCapturing(); render(v) }
   }
   v.svg.addEventListener('pointerup', end)
   v.svg.addEventListener('pointercancel', end)
@@ -496,6 +583,9 @@ function wirePointer (v) {
     if (!v.writable) return
     const p = toBoard(v, e.clientX, e.clientY)
     const hit = shapeAt(v, p)
+    // (Into a group: its shapes one by one from here.)
+    if (hit?.group && v.entered !== hit.group) { v.entered = hit.group; v.selected = new Set([hit.id]); shareSelf(v); render(v); return }
+    if (v.app.open?.(v, hit, p)) return
     if (hit && v.app.hasText.has(hit.type)) { v.selected = new Set([hit.id]); startEditing(v, hit.id); return }
     if (!hit) {
       const id = addShape(v.ydoc, { type: 'text', x: p.x - 8, y: p.y - 20, ...v.app.styleFor(v, 'text') })
@@ -634,18 +724,27 @@ function keydown (v, e) {
   if (e.key === ' ') { v.space = true; e.preventDefault(); return }
   if (!v.writable) return
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? v.undo.redo() : v.undo.undo(); return }
-  if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); v.selected = new Set(allShapes(v.ydoc).map((s) => s.id)); shareSelf(v); render(v); return }
+  if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); v.selected = new Set(shapesOf(v).filter((s) => !s.locked).map((s) => s.id)); shareSelf(v); render(v); return }
   if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); v.selected = new Set(v.app.copy(v, [...v.selected])); render(v); return }
   if (mod && e.key.toLowerCase() === 'c' && v.selected.size) { v.clip = [...v.selected]; return }
   if (mod && e.key.toLowerCase() === 'v' && v.clip?.length) { e.preventDefault(); v.selected = new Set(v.app.copy(v, v.clip, 32)); render(v); return }
+  if (mod && e.key.toLowerCase() === 'g' && v.selected.size) {
+    e.preventDefault()
+    if (e.shiftKey) ungroup(v.ydoc, [...v.selected])
+    else makeGroup(v.ydoc, [...v.selected])
+    return
+  }
+  if (v.selected.size && !mod && (e.key === ']' || e.key === '[')) { (e.key === ']' ? bringToFront : sendToBack)(v.ydoc, [...v.selected]); return }
+  if (v.app.keys?.(v, e)) return
   if ((e.key === 'Delete' || e.key === 'Backspace') && v.selected.size) { e.preventDefault(); removeSelected(v); return }
   if (e.key === 'Enter' && v.selected.size === 1) { const id = [...v.selected][0]; if (v.app.hasText.has(readShape(v.ydoc, id)?.type)) { e.preventDefault(); startEditing(v, id) } return }
-  if (e.key === 'Escape') { v.selected.clear(); setTool(v, 'select'); shareSelf(v); render(v); return }
+  if (e.key === 'Escape') { v.selected.clear(); v.entered = null; setTool(v, 'select'); shareSelf(v); render(v); return }
   const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
   if (arrows[e.key] && v.selected.size) {
     e.preventDefault()
-    const step = e.shiftKey ? 20 : 2
-    const from = new Map(together(v, [...v.selected]).map((id) => { const s = readShape(v.ydoc, id); return [id, { x: s.x, y: s.y }] }))
+    const step = e.shiftKey ? 10 : 1
+    const ids = together(v, [...v.selected])
+    const from = new Map(shapesOf(v).filter((s) => ids.includes(s.id) && !s.locked).map((s) => [s.id, { x: s.x, y: s.y }]))
     moveShapes(v.ydoc, [...from.keys()], arrows[e.key][0] * step, arrows[e.key][1] * step, from)
     v.app.placed?.(v, [...v.selected])
     return

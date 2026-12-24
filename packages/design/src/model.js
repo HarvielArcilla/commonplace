@@ -2,7 +2,9 @@
 // ydoc.getMap('shapes'); see @commonplace/whiteboard/model). No DOM code.
 //
 // A design has commonBoard's shapes (rectangles, ellipses, text, lines,
-// drawing) and four of its own:
+// drawing) and these of its own:
+//   path       drawn with the pen, or made by joining others (path.js)
+//   polygon    { sides, star: how deep its notches are, 0 for none }
 //   frame      a page of a set size (a poster, a post, a phone screen):
 //              { x, y, w, h, name, color (its background) }
 //   image      { x, y, w, h, src: a data: URL, kept in the file, fit, radius }
@@ -10,10 +12,16 @@
 //   instance   a copy of a component ({ ref: componentId }), drawn from it,
 //              so changing the component changes every copy
 // A shape on a frame or in a component has parent: its id. Style is plain
-// fields: color (fill), stroke, strokeWidth, radius, opacity, and for
-// words font, weight, align, ink.
+// fields, each merging on its own (every one is in STYLE below): a frame can
+// lay out what's on it (flow.js), a color can be one of the design's own
+// (colors.js), and the lowest shape of a group can cut the rest to its
+// outline (mask). In a copy of a component, 'say.<id>' is what the text with
+// that id says instead.
 
-import { addShape, readShape, allShapes, bounds, deleteShapes, SHAPES, BOXES, HAS_TEXT } from '@commonplace/whiteboard/model'
+import { addShape, readShape, allShapes, bounds, deleteShapes, regrouped, updateShape, SHAPES, BOXES, HAS_TEXT } from '@commonplace/whiteboard/model'
+import { arranged, isFlow, keptIn } from './flow.js'
+import { colored, readColors } from './colors.js'
+import { combined } from './combine.js'
 
 export const FRAME_SIZES = [
   ['Poster', [['A4', 794, 1123], ['US Letter', 816, 1056], ['A3', 1123, 1587]]],
@@ -33,8 +41,18 @@ export const FONT_NAMES = { serif: 'Serif', sans: 'Sans serif', display: 'Displa
 // Frames and components hold other shapes. Boxes are resized from a
 // corner; some shapes hold words (as on a board).
 export const CONTAINERS = new Set(['frame', 'component'])
-export const BOX_TYPES = new Set([...BOXES, 'frame', 'image', 'component', 'instance'])
+export const BOX_TYPES = new Set([...BOXES, 'frame', 'image', 'component', 'instance', 'path', 'polygon'])
+export const FILLED = new Set(['rect', 'ellipse', 'polygon', 'path'])
+
+// How a shape can look, beyond where it is: what's copied from one to
+// another with Copy style.
+export const STYLE = ['color', 'color2', 'fillStyle', 'fillTurn', 'stroke', 'strokeWidth', 'dash', 'radius', 'opacity', 'blend', 'shadow', 'shadowX', 'shadowY', 'shadowColor', 'shadowStrength', 'blur', 'font', 'weight', 'size', 'align', 'ink', 'leading', 'track', 'caps', 'italic', 'under']
+export const BLENDS = [['normal', 'Normal'], ['multiply', 'Multiply'], ['screen', 'Screen'], ['overlay', 'Overlay'], ['soft-light', 'Soft light'], ['hard-light', 'Hard light'], ['darken', 'Darken'], ['lighten', 'Lighten'], ['difference', 'Difference'], ['color', 'Color'], ['luminosity', 'Lightness']]
 export const TEXT_TYPES = HAS_TEXT
+
+// Everything as it's drawn: what's in a flow where it goes, colors looked
+// up, and what's hidden left out. moving: ids being dragged now.
+export const readyShapes = (ydoc, moving) => colored(arranged(allShapes(ydoc), moving), readColors(ydoc)).filter((s) => !s.hidden)
 
 // ---- structure (plain shapes, as from allShapes) -----------------------------
 
@@ -105,7 +123,56 @@ export function adopt (ydoc, ids) {
       if (parent) m.set('parent', parent)
       else m.delete('parent')
     }
+    settle(ydoc)
   })
+}
+
+// Writes down where the flows put things, once something's been let go of, so
+// the next drag begins from what everyone sees.
+export function settle (ydoc) {
+  const was = allShapes(ydoc)
+  const now = arranged(was)
+  was.forEach((s, i) => {
+    const n = now[i]
+    if (n === s) return
+    updateShape(ydoc, s.id, Object.fromEntries(['x', 'y', 'w', 'h'].filter((k) => Math.abs(n[k] - s[k]) > 0.01).map((k) => [k, n[k]])))
+  })
+}
+
+// A frame made larger or smaller takes along what's on it. from: its box
+// before; kids: those on it, as they were then.
+export function keepInside (ydoc, id, from, kids) {
+  const to = readShape(ydoc, id)
+  if (!to || isFlow(to)) return
+  const boxes = new Map([[id, [from, to]]])
+  ydoc.transact(() => {
+    for (const k of kids) {
+      const held = boxes.get(k.parent)
+      if (!held) continue
+      const box = keptIn(k, ...held)
+      boxes.set(k.id, [k, { ...k, ...box }])
+      updateShape(ydoc, k.id, box)
+    }
+  })
+}
+
+// Shapes joined, cut or overlapped into one path, which takes the place and
+// the look of the lowest.
+export function combine (ydoc, ids, how) {
+  const list = allShapes(ydoc).filter((s) => ids.includes(s.id) && FILLED.has(s.type))
+  if (list.length < 2) return null
+  const fields = combined(list, how)
+  if (!fields) return null
+  const [low] = list
+  let id
+  ydoc.transact(() => {
+    id = addShape(ydoc, { ...Object.fromEntries(STYLE.filter((k) => k in low && k !== 'radius').map((k) => [k, low[k]])), ...fields })
+    const m = ydoc.getMap(SHAPES).get(id)
+    if (low.parent) m.set('parent', low.parent)
+    m.set('z', low.z || 0)
+    deleteShapes(ydoc, list.map((s) => s.id))
+  })
+  return id
 }
 
 // Deleting a frame or component deletes what's on it, and a component's
@@ -120,11 +187,12 @@ export function removeShapes (ydoc, ids) {
 export function copyShapes (ydoc, ids, offset = 24) {
   const out = []
   const map = new Map()
+  const groups = new Map()
   ydoc.transact(() => {
     const list = withChildren(ydoc, ids).map((id) => readShape(ydoc, id)).filter(Boolean)
     for (const s of paintOrder(list)) {
       const { id, parent, ...rest } = s
-      const copy = addShape(ydoc, { ...rest, x: s.x + offset, y: s.y + offset, text: s.text || '' })
+      const copy = addShape(ydoc, { ...rest, ...regrouped(s.group, groups), x: s.x + offset, y: s.y + offset, text: s.text || '' })
       const home = map.get(parent) || parent
       if (home) ydoc.getMap(SHAPES).get(copy).set('parent', home)
       map.set(id, copy)
@@ -172,7 +240,8 @@ export function detachInstance (ydoc, id) {
     const map = new Map([[c.id, s.parent || null]])
     for (const p of paintOrder(childrenOf(allShapes(ydoc), c.id))) {
       const { id: pid, parent, ...rest } = p
-      const fields = { ...rest, x: s.x + (p.x - c.x) * kx, y: s.y + (p.y - c.y) * ky, w: p.w * kx, h: p.h * ky }
+      const said = s[`say.${pid}`]
+      const fields = { ...rest, ...(said != null ? { text: said } : {}), x: s.x + (p.x - c.x) * kx, y: s.y + (p.y - c.y) * ky, w: p.w * kx, h: p.h * ky }
       if (p.points) fields.points = p.points.map((n, i) => n * (i % 2 ? ky : kx))
       const nid = addShape(ydoc, fields)
       const home = map.get(parent)
