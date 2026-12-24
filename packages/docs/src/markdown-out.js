@@ -2,10 +2,12 @@
 // needed): for the readable copy an Open folder keeps on disk. Headings,
 // paragraphs, lists (with tasks), quotes, code, tables, rules, links,
 // bold, italic, strikethrough, inline code, math, [[page links]] and
-// ^[footnotes]. Edits to it come back through markdown-in.js.
+// ^[footnotes]. Edits to it come back through markdown-in.js. Changes only
+// suggested so far aren't in it.
 
 import * as Y from 'yjs'
 import { imageMarkdown } from './kept.js'
+import { suggestedIn } from './settle.js'
 
 export function toMarkdown (fragment) {
   return markdownBlocks(fragment).map((b) => b.md).join('\n\n') + '\n'
@@ -31,6 +33,7 @@ function blocks (nodes, indent) {
 function block (n, indent) {
   if (!(n instanceof Y.XmlElement)) return null
   const a = n.getAttributes()
+  if (onlySuggested(n)) return null
   switch (n.nodeName) {
     case 'paragraph': return indent + inline(n)
     case 'heading': return `${indent}${'#'.repeat(Math.min(6, Number(a.level) || 1))} ${inline(n)}`
@@ -40,7 +43,7 @@ function block (n, indent) {
     case 'bulletList':
     case 'orderedList':
     case 'taskList':
-      return n.toArray().map((item, i) => {
+      return n.toArray().filter((item) => !onlySuggested(item)).map((item, i) => {
         const mark = n.nodeName === 'orderedList' ? `${(Number(a.start) || 1) + i}.` : '-'
         const task = item.nodeName === 'taskItem' ? (item.getAttribute('checked') ? '[x] ' : '[ ] ') : ''
         const [first, ...rest] = item.toArray()
@@ -66,6 +69,17 @@ function block (n, indent) {
   }
 }
 
+// Whether there'd be nothing of this if what's suggested were rejected: it
+// says so itself, or every word in it is suggested.
+function onlySuggested (n) {
+  if (suggestedIn(n.getAttributes())) return true
+  let some = false
+  const all = (x) => x.toArray().every((c) => (c instanceof Y.XmlText
+    ? c.toDelta().every((d) => { if (d.insert === '\u200B' && !d.attributes?.insertion) return true; some = true; return Boolean(d.attributes?.insertion) })
+    : c instanceof Y.XmlElement && (suggestedIn(c.getAttributes()) ? (some = true) : c.length > 0 && all(c))))
+  return all(n) && some
+}
+
 const text = (n) => n.toArray().map((c) => (c instanceof Y.XmlText ? c.toString().replace(/<[^>]*>/g, '') : c instanceof Y.XmlElement ? text(c) : '')).join('')
 
 function inline (n) {
@@ -75,8 +89,10 @@ function inline (n) {
       for (const d of c.toDelta()) {
         if (typeof d.insert !== 'string') continue
         const at = d.attributes || {}
-        let s = d.insert.replace(/([*_`[\]\\])/g, '\\$1')
-        if (at.code) s = `\`${d.insert}\``
+        const said = at.insertion ? '' : d.insert.replace(/\u200B/g, '')
+        if (!said) continue
+        let s = said.replace(/([*_`[\]\\])/g, '\\$1')
+        if (at.code) s = `\`${said}\``
         if (at.bold) s = `**${s}**`
         if (at.italic) s = `*${s}*`
         if (at.strike) s = `~~${s}~~`

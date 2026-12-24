@@ -103,6 +103,7 @@
           <p class="settings-group">This computer</p>
           <button type="button" data-page="writing">Appearance and writing</button>
           <button type="button" data-page="storage">Storage and people</button>
+          <button type="button" data-page="automations">Automations</button>
           <button type="button" data-page="ai">AI tools</button>
           <button type="button" data-page="updates">Updates</button>
           <p class="settings-group">Connection</p>
@@ -231,6 +232,11 @@
         <ul class="people" id="sharing-own" aria-label="Your own ways to share"></ul>
       </section>
       <section class="settings-page" data-page="organization" data-words="company team group admin rules members offboard activity audit" id="org-page" hidden></section>
+      <section class="settings-page" data-page="automations" data-words="automation rule trigger when then schedule recurring repeat every" hidden>
+        <h2>Automations</h2>
+        <p class="fineprint-plain">When something happens in your files, or at a time you choose, something else gets done. They’re yours alone and run on this computer, in your name, while commonplace is open.</p>
+        <div id="automations"></div>
+      </section>
       <section class="settings-page" data-page="ai" data-words="ai claude mcp cursor chatgpt assistant agent access" hidden>
         <h2>AI tools</h2>
         <p class="fineprint-plain">Let an AI on this computer work in files you choose. It can’t see anything you haven’t given it, share or delete files, or approve anything for you, and its changes to files can be put back in one click.</p>

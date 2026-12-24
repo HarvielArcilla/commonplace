@@ -7,7 +7,16 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import * as Y from 'yjs'
+import { EditorState } from '@tiptap/pm/state'
+import { updateYFragment, yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap'
 import { Drive } from '@commonplace/drive'
+import { suggest } from '@commonplace/docs/suggest'
+import { reviewCounts } from '@commonplace/docs/comments'
+import { applyMarkdown } from '@commonplace/docs/markdown-in'
+import { toMarkdown } from '@commonplace/docs/markdown-out'
+import { settle } from '../packages/docs/src/settle.js'
+import { schemaOf } from '../packages/docs/src/schema.js'
 import { docsApps } from '@commonplace/docs'
 import { codeApp } from '@commonplace/code'
 import { sheetsApp } from '@commonplace/sheets'
@@ -162,4 +171,84 @@ test('through the bridge, whether or not commonplace is open', async (t) => {
   assert.match((await wrong.ask('tools/call', { name: 'list_files' })).result.content[0].text, /key doesn’t work/)
   access.remove(id)
   assert.match((await c.ask('tools/call', { name: 'list_files' })).error.message, /closed before/)
+})
+
+const shown = (drive, docId, accept) => {
+  const copy = new Y.Doc()
+  Y.applyUpdate(copy, Y.encodeStateAsUpdate(drive.getDoc(docId).ydoc))
+  const f = copy.getXmlFragment('content')
+  const tr = settle(EditorState.create({ doc: yXmlFragmentToProseMirrorRootNode(f, schemaOf()) }).tr, { accept })
+  updateYFragment(copy, f, tr.doc, { mapping: new Map(), isOMark: new Map() })
+  return toMarkdown(f)
+}
+
+test('an AI that may only suggest: what it writes waits, and it goes on from its own suggestions', async (t) => {
+  const { drive, access, id, ok, no } = await setUp(t)
+  const plan = await drive.create('markdown', 'Plan')
+  const was = '# Plan\n\nLaunch on Monday at the old mill.\n\n- Tickets\n- Posters\n\n| Who | What |\n| --- | --- |\n| Ada | Tea |\n\nThe end.\n'
+  type(drive, plan, was)
+  access.give(id, { docId: plan }, 'suggest')
+  assert.match(await ok('list_files'), /you may suggest changes/)
+  const { ydoc } = drive.getDoc(plan)
+
+  assert.match(await ok('edit_file', { file: plan, edits: [{ find: 'Monday', replace: 'Friday' }, { find: '- Posters', replace: '- Posters\n- Tea urn' }, { find: 'The end.', replace: 'The end.\n\nSee you there.' }] }), /^Suggested\. 3 changes/)
+  assert.equal(shown(drive, plan, false), was, 'rejecting it all leaves it as it was')
+  const now = was.replace('Monday', 'Friday').replace('- Posters', '- Posters\n- Tea urn').replace('The end.', 'The end.\n\nSee you there.')
+  assert.equal(shown(drive, plan, true), now)
+  assert.equal(reviewCounts(ydoc).suggestions, 3)
+  assert.equal([...ydoc.getMap('suggestions').values()][0].by, 'Claude')
+  // Its Markdown copy, and what others read, don't have it yet.
+  assert.equal(drive.appsByType.get('markdown').disk.read(ydoc), was)
+
+  // It reads its own work, and goes on from there.
+  assert.match(await ok('read_file', { file: plan }), /Launch on Friday/)
+  await ok('edit_file', { file: plan, edits: [{ find: 'Friday', replace: 'Saturday' }] })
+  assert.equal(shown(drive, plan, false), was)
+  assert.equal(shown(drive, plan, true), now.replace('Friday', 'Saturday'))
+  assert.equal(reviewCounts(ydoc).suggestions, 3, 'not a change to a change')
+  await ok('edit_file', { file: plan, edits: [{ find: 'Saturday', replace: 'Monday' }] })
+  assert.equal(reviewCounts(ydoc).suggestions, 2)
+
+  // Someone edits the file's copy meanwhile: the suggestions stay.
+  type(drive, plan, was.replace('the old mill', 'the new mill').replace('The end.', 'Fin.'))
+  assert.match(shown(drive, plan, false), /at the new mill[^]*Fin\.\n$/)
+  assert.match(shown(drive, plan, true), /Tea urn[^]*Fin\.\n\nSee you there/)
+
+  assert.match(await ok('comment', { file: plan, text: 'Is the mill free?' }), /Left/)
+  await no('edit_file', { file: plan, edits: [{ find: '# Plan', replace: '---\nstatus: Done\n---\n\n# Plan' }] }, /properties/)
+  assert.equal(access.list()[0].log.at(-1).before, null)
+
+  const sum = await drive.create('markdown', 'Sum')
+  type(drive, sum, 'We expect 1,500 people at 9:30.\n')
+  access.give(id, { docId: sum }, 'suggest')
+  assert.match(await ok('edit_file', { file: sum, edits: [{ find: '1,500', replace: '2,000' }] }), /1 change of yours is waiting/)
+})
+
+test('suggesting around other people’s suggestions, and in what can’t hold any', async (t) => {
+  const { drive, access, id, ok, no } = await setUp(t)
+  const plan = await drive.create('markdown', 'Plan')
+  type(drive, plan, 'One two three.\n\nFour five six.\n')
+  const { ydoc } = drive.getDoc(plan)
+  suggest(ydoc, (copy) => drive.appsByType.get('markdown').disk.write(copy, 'One two hundred three.\n\nFour five seven.\n'), { by: null, userId: 'tom' })
+  access.give(id, { all: true }, 'suggest')
+  assert.match(await ok('read_file', { file: plan }), /One two three\.\n\nFour five six\./)
+  await no('edit_file', { file: plan, edits: [{ find: 'five six', replace: 'five' }] }, /Someone else has suggested/)
+  await ok('edit_file', { file: plan, edits: [{ find: 'One', replace: 'First' }] })
+  assert.equal(shown(drive, plan, false), 'One two three.\n\nFour five six.\n')
+  assert.equal(shown(drive, plan, true), 'First two hundred three.\n\nFour five seven.\n')
+
+  const sheet = await drive.create('sheet', 'Budget')
+  await no('set_cells', { file: sheet, cells: { A1: '1' } }, /can’t hold suggestions/)
+  await no('edit_file', { file: await drive.createFromText('code', 'a.js', '1\n'), edits: [{ find: '1', replace: '2' }] }, /can’t hold suggestions/)
+  await no('create_file', { folder: drive.createFolder('Team'), title: 'x', kind: 'document', text: 'x' }, /can’t add/)
+})
+
+test('suggestions in an empty document, and before a checklist, can be rejected', () => {
+  for (const [was, next] of [['', '| a | b |\n| --- | --- |\n| c | d |\n\n---\n'], ['- [ ] Green\n\n## End\n', '- [x] Tea\n\n- [ ] Green\n']]) {
+    const drive = { ydoc: new Y.Doc(), getDoc () { return this } }
+    applyMarkdown(drive.ydoc, was)
+    assert.equal(suggest(drive.ydoc, (copy) => applyMarkdown(copy, next), { by: 'Claude', userId: 'ada' }) > 0, true)
+    assert.equal(shown(drive, 'x', false).trim(), was.trim())
+    assert.equal(shown(drive, 'x', true).trim(), next.trim())
+  }
 })

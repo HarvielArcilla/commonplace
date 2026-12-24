@@ -85,6 +85,7 @@ import { formServices } from './forms.js'
 import { linkServices } from './links.js'
 import { contactServices } from './contacts.js'
 import { Reminders } from './reminders.js'
+import { Automations } from './automations.js'
 import { Updates } from './updates.js'
 import { installedAs } from './self-update.js'
 import { LocalRelay, cleanQuota, QUOTA_GB } from './local-relay.js'
@@ -1206,6 +1207,12 @@ function registerIpc () {
     install: (which) => { if (!ai.fresh) throw new Error('Set it up again first.'); addTo(String(which), ai.fresh); ai.fresh = null }
   }
   const setUp = ({ id, key }) => { const { server, ...shown } = setupFor({ bridge: ai.bridge, socket: ai.server.at, key }); ai.fresh = server; return { id, ...shown } }
+  // Automations (automations.js): only these can be asked for by name.
+  const AUTOMATION_CALLS = ['list', 'choices', 'save', 'preview', 'turn', 'remove']
+  handle('automations', (_e, call, ...args) => {
+    if (!AUTOMATION_CALLS.includes(call)) throw new Error('No such thing to do.')
+    return automations[call](...args)
+  })
   handle('ai', async (_e, call, ...args) => {
     if (!Object.hasOwn(AI_CALLS, call)) throw new Error('No such thing to do.')
     const res = await AI_CALLS[call](...args)
@@ -1764,6 +1771,7 @@ let forms = null
 let links = null
 let contacts = null
 let reminders = null
+let automations = null
 
 // COMMONPLACE_BOOTSTRAP=host:port[,host:port] joins a private DHT instead of
 // the public one (for testing, or a group running its own bootstrap node).
@@ -1855,10 +1863,10 @@ async function startDrive () {
       if (['shared', 'overruled'].includes(item.kind) || !Notification.isSupported()) continue
       if (win?.isFocused() && shownDocs.has(item.docId)) continue
       const title = drive.files.get(item.docId)?.title || 'Untitled'
-      const head = { mention: `${item.byName} mentioned you in “${title}”`, reply: `${item.byName} replied in “${title}”`, comment: `${item.byName} commented on “${title}”`, request: `${item.byName} asked for something in “${title}”`, requestReply: `${item.byName} wrote on a request in “${title}”`, requestState: `Your request: ${String(item.about).toLowerCase()}`, askApprove: `${item.byName} asks you to approve “${title}”`, askRead: `${item.byName} asks you to read “${title}”`, approved: `${item.byName} approved “${title}”`, notYet: `${item.byName} said not yet to “${title}”` }[item.kind]
+      const head = { automation: item.docId ? `“${title}”` : 'Automations', mention: `${item.byName} mentioned you in “${title}”`, reply: `${item.byName} replied in “${title}”`, comment: `${item.byName} commented on “${title}”`, request: `${item.byName} asked for something in “${title}”`, requestReply: `${item.byName} wrote on a request in “${title}”`, requestState: `Your request: ${String(item.about).toLowerCase()}`, askApprove: `${item.byName} asks you to approve “${title}”`, askRead: `${item.byName} asks you to read “${title}”`, approved: `${item.byName} approved “${title}”`, notYet: `${item.byName} said not yet to “${title}”` }[item.kind]
       // (Locked: that something happened, not what.)
       const n = new Notification(unlocking ? { title: 'Something new in commonplace', body: '', icon: ICON } : { title: head, body: item.text, icon: ICON })
-      n.on('click', () => { showWindow(); drive.activity.markRead([item.id]); send('activity:open', item.docId, item.threadId) })
+      n.on('click', () => { showWindow(); drive.activity.markRead([item.id]); if (item.docId) send('activity:open', item.docId, item.threadId); else send('automations:open') })
       n.show()
     }
   })
@@ -1883,6 +1891,14 @@ async function startDrive () {
     dataDir: app.getPath('userData'),
     notify: ({ title, body }) => { if (Notification.isSupported() && !unlocking) new Notification({ title, body, icon: ICON }).show() }
   })
+  automations?.destroy()
+  automations = new Automations({
+    drive,
+    links,
+    changed: () => send('automations:changed'),
+    // (As news, so it's there to find later too.)
+    tell: ({ text, docId }) => drive.activity.once([{ id: `automation:${Date.now()}:${Math.random()}`, kind: 'automation', docId, by: drive.identity.userId, text, at: Date.now() }])
+  })
   backups.on('changed', (status) => send('backup:changed', status))
 }
 
@@ -1902,7 +1918,8 @@ async function signOutAndWipe () {
   await (mail?.destroy(), drive.stop())
   await fs.rm(path.join(dir, 'files'), { recursive: true, force: true })
   await fs.rm(path.join(dir, 'identity.json'), { force: true })
-  await fs.rm(path.join(dir, 'ai.json'), { force: true }) // (what AI tools were let in to goes with it)
+  // (What AI tools were let in to, and automations, go with it.)
+  for (const file of ['ai.json', 'automations.json']) await fs.rm(path.join(dir, file), { force: true })
   backups?.stop() // the backup belongs to the identity that left
   await startDrive() // a fresh, empty Drive with a new identity
   win?.webContents.reload()

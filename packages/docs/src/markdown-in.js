@@ -271,40 +271,54 @@ function rewordInPlace (el, json, md, resolvePage) {
     for (let i = 0; i < t.text.length; i++) chars.push(marks) // (per UTF-16 unit, as the diff counts)
   }
   const nextText = (node.content || []).map((t) => t.text).join('')
-  const old = text.toDelta().map((d) => (typeof d.insert === 'string' ? d.insert : '')).join('')
-  let at = 0
+  // (Words only suggested aren't in the file, so they stay where they are.)
+  const real = [] // where each letter the file has is in the paragraph
+  let old = ''
+  let place = 0
+  for (const d of text.toDelta()) {
+    const len = typeof d.insert === 'string' ? d.insert.length : 1
+    if (typeof d.insert === 'string' && !d.attributes?.insertion) for (let i = 0; i < len; i++) if (d.insert[i] !== '\u200B') { old += d.insert[i]; real.push(place + i) }
+    place += len
+  }
+  const steps = []
+  let oi = 0
   let ni = 0
   for (const p of diffChars(old, nextText)) {
-    if (p.removed) { text.delete(at, p.value.length); continue }
+    const [o, n, len] = [oi, ni, p.value.length]
+    if (p.removed) { steps.push(() => { for (let i = len - 1; i >= 0; i--) text.delete(real[o + i], 1) }); oi += len; continue }
     if (p.added) {
       // Inserted with the new marks; runs of equal marks go in together.
-      let i = 0
-      while (i < p.value.length) {
-        let j = i + 1
-        while (j < p.value.length && sameMarks(chars[ni + j], chars[ni + i])) j++
-        text.insert(at, p.value.slice(i, j), { ...chars[ni + i] })
-        at += j - i
-        i = j
-      }
-      ni += p.value.length
+      steps.push(() => {
+        let at = o > 0 ? real[o - 1] + 1 : 0
+        for (let i = 0; i < len;) {
+          let j = i + 1
+          while (j < len && sameMarks(chars[n + j], chars[n + i])) j++
+          text.insert(at, p.value.slice(i, j), { ...chars[n + i] })
+          at += j - i
+          i = j
+        }
+      })
+      ni += len
       continue
     }
     // Unchanged words: their Markdown marks follow the file (bolded or
     // unbolded there); other marks stay.
-    for (let i = 0; i < p.value.length; i++) {
-      const want = chars[ni + i]
-      const have = attrsAt(text, at + i)
+    for (let i = 0; i < len; i++) {
+      const want = chars[n + i]
+      const have = attrsAt(text, real[o + i])
       const patch = {}
       for (const k of MD_MARKS) {
         const w = want[k] ? JSON.stringify(want[k]) : null
         const h = have[k] ? JSON.stringify(stripLink(k, have[k])) : null
         if (w !== h) patch[k] = want[k] || null
       }
-      if (Object.keys(patch).length) text.format(at + i, 1, patch)
+      if (Object.keys(patch).length) steps.push(() => text.format(real[o + i], 1, patch))
     }
-    at += p.value.length
-    ni += p.value.length
+    oi += len
+    ni += len
   }
+  // From the end, so places before stay where they are.
+  for (const step of steps.reverse()) step()
   return true
 }
 

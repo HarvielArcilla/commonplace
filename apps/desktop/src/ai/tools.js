@@ -9,22 +9,23 @@
 
 import { createHash } from 'node:crypto'
 import { SOURCE } from '@commonplace/code'
+import { readSuggested, suggest, Taken } from '@commonplace/docs/suggest'
 import { sheetList, readSheet, setCell, insertRows, insertCols, sheetMap } from '@commonplace/sheets/model'
 import { parseA1 } from '@commonplace/sheets/formula'
 import { reader, text } from '@commonplace/tables/values'
 import { look } from '@commonplace/tables/views'
-import { TYPES, readViews, readRecord, addRecord, setCell as setValue, deleteRecords, fromText, namesOf } from '@commonplace/tables/model'
+import { TYPES, readViews, readRecord, addRecord, setCell as setValue, deleteRecords } from '@commonplace/tables/model'
 import { readLists, readCard, cardsIn, addCard, updateCard } from '@commonplace/tasks/model'
 import { change } from '@commonplace/tasks/where'
 import { issueKey } from '@commonplace/tasks/issues'
 import { addThread } from '@commonplace/core/threads'
+import { Refused, valuesFrom } from '../table-words.js'
 
 const PAGE = 60000 // letters in one answer
 const MOST_TEXT = 2 * 1024 * 1024
 const MOST_ROWS = 500
 const FILE = { type: 'string', description: 'The file’s id, from list_files or search' }
 
-export class Refused extends Error {}
 const revision = (s) => createHash('sha256').update(s).digest('hex').slice(0, 12)
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 
@@ -54,10 +55,21 @@ function tableText (ydoc) {
   return r.tables.map((t) => `## ${t.name} (${count(r.records(t.id).length, 'record')})\nColumns: ${t.fields.map((f) => `${f.name} [${TYPES[f.type].name}${f.options ? `: ${f.options.map((o) => o.name).join(' | ')}` : ''}${f.table ? `, to ${r.table(f.table)?.name}` : ''}]`).join(', ')}\nViews: ${readViews(ydoc, t.id).map((v) => v.name).join(', ')}`).join('\n\n') + '\n\nUse query_table for the records.'
 }
 
+// A document as this AI sees it: with what it's suggested, if it suggests.
+const DOCS = ['markdown', 'paged']
+const WRITTEN = [...DOCS, 'code']
+const suggests = (ctx, f) => DOCS.includes(f.kind) && ctx.level(f) === 'suggest'
+const its = (ctx) => ({ by: ctx.client.name, userId: ctx.drive.identity.userId })
+function written (ctx, f) {
+  const { ydoc } = ctx.doc(f.docId)
+  const { read } = ctx.app(f).disk
+  return suggests(ctx, f) ? readSuggested(ydoc, read, its(ctx)) : read(ydoc)
+}
+
 // The text of a file, and whether edit_file can change it as that text.
 async function textOf (ctx, f, options = {}) {
   const { ydoc } = ctx.doc(f.docId)
-  if (['markdown', 'paged', 'code'].includes(f.kind)) return { text: ctx.app(f).disk.read(ydoc), editable: true }
+  if (WRITTEN.includes(f.kind)) return { text: written(ctx, f), editable: true }
   if (f.kind === 'sheet') return { text: sheetText(ydoc, options), editable: false }
   if (f.kind === 'table') return { text: tableText(ydoc), editable: false }
   if (f.kind === 'project') return { text: tasksText(ctx, f.docId), editable: false }
@@ -70,6 +82,23 @@ async function textOf (ctx, f, options = {}) {
   const words = ctx.app(f)?.words?.(ydoc)
   if (words == null) throw new Refused(`A ${f.appName || f.kind} can’t be read as text.`)
   return { text: words, editable: false }
+}
+
+// Puts what it would change in as suggestions.
+function suggestText (ctx, f, was, next) {
+  const { ydoc } = ctx.doc(f.docId)
+  const { disk } = ctx.app(f)
+  const top = (md) => /^---\n[\s\S]*?\n---\n/.exec(md)?.[0] || ''
+  if (top(was) !== top(next)) throw new Refused('You may only suggest changes to this document, and its properties (the lines between --- at the top) can’t be suggested. Nothing was changed.')
+  let n
+  const says = () => (n ? `Suggested ${count(n, 'change')}` : 'Took back what it suggested')
+  try {
+    ctx.changing(f, says, () => { n = suggest(ydoc, (copy) => disk.write(copy, next, { resolvePage: (title) => ctx.page(title) }), its(ctx)) }, { keep: false, tell: true })
+  } catch (err) {
+    if (err instanceof Taken) throw new Refused(`Someone else has suggested a change there${err.message ? ` (“${err.message}”)` : ''}, and it hasn’t been answered yet. Nothing was changed.`)
+    throw err
+  }
+  return n ? `Suggested. ${count(n, 'change')} of yours ${n === 1 ? 'is' : 'are'} waiting for someone to accept or reject. You see the document with ${n === 1 ? 'it' : 'them'} in. It’s at revision ${revision(written(ctx, f))} now.` : 'Done. Nothing of yours is suggested there any more.'
 }
 
 // Text made into `next`, changing only what's between the first and last
@@ -92,27 +121,6 @@ function tableIn (ydoc, name) {
   return { r, t }
 }
 
-function valuesFrom (ctx, ydoc, docId, t, given) {
-  const out = []
-  for (const [name, v] of Object.entries(given || {})) {
-    const f = t.fields.find((x) => x.name.toLowerCase() === name.toLowerCase())
-    if (!f) throw new Refused(`${t.name} has no column called “${name}”. It has: ${t.fields.map((x) => x.name).join(', ')}.`)
-    if (TYPES[f.type].made) throw new Refused(`“${f.name}” is worked out, so it can’t be set.`)
-    if (f.type === 'file') throw new Refused(`“${f.name}” holds files, which can’t be set from here.`)
-    if (v == null || v === '' || v === false) { out.push([f, null]); continue }
-    const s = Array.isArray(v) ? v.join(', ') : v === true ? 'yes' : String(v)
-    const names = ['link', 'back'].includes(f.type) ? namesOf(ydoc, f.table) : null
-    const people = f.type === 'person' ? new Map(Object.entries(ctx.names(docId)).map(([id, n]) => [n.toLowerCase(), { id, name: n }])) : null
-    const missing = []
-    const find = (n) => { const x = names?.get(n.toLowerCase()) || people?.get(n.toLowerCase()) || null; if (!x) missing.push(n); return x }
-    const value = fromText(f.type === 'back' ? { ...f, type: 'link' } : f, s, find)
-    if (missing.length) throw new Refused(`“${missing[0]}” isn’t ${people ? 'someone with this file' : 'a record there'}, so “${f.name}” can’t be set to it.`)
-    if (value == null) throw new Refused(`“${s}” doesn’t fit “${f.name}”, which is ${TYPES[f.type].name.toLowerCase()}${f.options ? ` (${f.options.map((o) => o.name).join(', ')})` : ''}.`)
-    out.push([f, value])
-  }
-  return out
-}
-
 // ---- the tools -----------------------------------------------------------------------------
 
 const read = { readOnlyHint: true, openWorldHint: false }
@@ -131,7 +139,7 @@ export const TOOLS = [
       if (!files.length && !folders.length) return ctx.files().length ? 'Nothing matches.' : 'You haven’t been given any files. In commonplace, whoever set this up can choose some in Settings, under AI tools.'
       return [
         ...folders.map((f) => `folder  ${f.name}  id ${f.id}${ctx.level({ folderId: f.id }) === 'change' ? '  (you may add files)' : ''}`),
-        ...files.slice(0, 500).map((f) => `${f.kind}  ${f.title || 'Untitled'}  id ${f.docId}${f.where ? `  in ${f.where}` : ''}  ${ctx.level(f) === 'change' ? 'you may change it' : 'read only'}${f.lastChangeAt ? `  changed ${new Date(f.lastChangeAt).toISOString().slice(0, 10)}` : ''}`),
+        ...files.slice(0, 500).map((f) => `${f.kind}  ${f.title || 'Untitled'}  id ${f.docId}${f.where ? `  in ${f.where}` : ''}  ${ctx.level(f) === 'change' ? 'you may change it' : suggests(ctx, f) ? 'you may suggest changes to it' : 'read only'}${f.lastChangeAt ? `  changed ${new Date(f.lastChangeAt).toISOString().slice(0, 10)}` : ''}`),
         files.length > 500 ? `and ${files.length - 500} more: narrow it with name or folder` : ''
       ].filter(Boolean).join('\n')
     }
@@ -164,7 +172,7 @@ export const TOOLS = [
   },
   {
     name: 'edit_file',
-    description: 'Changes a document or a code file. Give edits (each `find` must be in it exactly once; change as little as you can, so comments and other people’s edits stay), or all of its `text` with the `revision` you read.',
+    description: 'Changes a document or a code file. Give edits (each `find` must be in it exactly once; change as little as you can, so comments and other people’s edits stay), or all of its `text` with the `revision` you read. In some documents what you change is only suggested: it waits for someone to accept it, you go on seeing the document with your suggestions in it, and the answer says so.',
     input: {
       file: FILE,
       edits: { type: 'array', items: { type: 'object', properties: { find: { type: 'string' }, replace: { type: 'string' } }, required: ['find', 'replace'] } },
@@ -174,11 +182,13 @@ export const TOOLS = [
     needs: ['file'],
     hints: write,
     run (ctx, { file, edits, text: whole, revision: based }) {
-      const f = ctx.file(file, 'change')
-      if (!['markdown', 'paged', 'code'].includes(f.kind)) throw new Refused(f.kind === 'sheet' ? 'Use set_cells for a spreadsheet.' : f.kind === 'table' ? 'Use change_records for a table.' : f.kind === 'project' ? 'Use change_tasks for a project.' : 'This kind of file can’t be changed as text.')
+      const f = ctx.file(file, 'suggest')
+      if (!WRITTEN.includes(f.kind)) throw new Refused(f.kind === 'sheet' ? 'Use set_cells for a spreadsheet.' : f.kind === 'table' ? 'Use change_records for a table.' : f.kind === 'project' ? 'Use change_tasks for a project.' : 'This kind of file can’t be changed as text.')
+      const suggesting = suggests(ctx, f)
+      if (!suggesting) ctx.file(file, 'change')
       const { ydoc } = ctx.doc(f.docId)
       const { disk } = ctx.app(f)
-      const was = disk.read(ydoc)
+      const was = written(ctx, f)
       let next = was
       if (typeof whole === 'string') {
         if (based !== revision(was)) throw new Refused(`It’s changed since you read it (it’s at revision ${revision(was)} now). Read it again, or use edits.`)
@@ -194,6 +204,7 @@ export const TOOLS = [
       }
       if (next.length > MOST_TEXT) throw new Refused('That’s too long for one file.')
       if (next === was) return 'It already says that.'
+      if (suggesting) return suggestText(ctx, f, was, next)
       ctx.changing(f, edits ? count(edits.length, 'edit') : 'Rewrote it', () => { if (disk.write) disk.write(ydoc, next, { resolvePage: (title) => ctx.page(title) }); else writeText(ydoc.getText(SOURCE), next) })
       return `Done. It’s at revision ${revision(disk.read(ydoc))} now.`
     }
@@ -282,8 +293,8 @@ export const TOOLS = [
       if (add.length + update.length + gone.length > 1000) throw new Refused('Up to 1,000 records at a time.')
       for (const id of [...update.map((u) => u.id), ...gone]) if (!readRecord(ydoc, t.id, id)) throw new Refused(`There’s no record ${id} in ${t.name}. Nothing was changed.`)
       // (All of it checked before any of it's done.)
-      const adding = add.map((x) => valuesFrom(ctx, ydoc, f.docId, t, x))
-      const updating = update.map((u) => [u.id, valuesFrom(ctx, ydoc, f.docId, t, u.values)])
+      const adding = add.map((x) => valuesFrom(ydoc, t, x, ctx.names(f.docId)))
+      const updating = update.map((u) => [u.id, valuesFrom(ydoc, t, u.values, ctx.names(f.docId))])
       const by = ctx.me()
       const says = [add.length && `added ${add.length}`, update.length && `changed ${update.length}`, gone.length && `deleted ${gone.length}`].filter(Boolean).join(', ')
       if (!says) throw new Refused('Say what to add, update or delete.')
@@ -336,7 +347,7 @@ export const TOOLS = [
     needs: ['file', 'text'],
     hints: write,
     run (ctx, { file, text: words }) {
-      const f = ctx.file(file, 'change')
+      const f = ctx.file(file, 'suggest')
       const { ydoc } = ctx.doc(f.docId)
       ctx.changing(f, 'Left a comment', () => addThread(ydoc, { userId: ctx.drive.identity.userId, text: `${String(words).trim().slice(0, 4000)}\n\n(written by ${ctx.client.name})`, anchor: { kind: 'file' } }), { keep: false })
       return 'Left a comment.'

@@ -22,6 +22,7 @@ import { drawRecord } from './table-record.js'
 import { nameTable, removeTable } from './table-fields.js'
 import { filterMenu, sortMenu, groupMenu, columnsMenu, dateMenu, addViewMenu, viewMenu, VIEW_ICON } from './table-tools.js'
 import { closePick } from './pick-list.js'
+import { edit as automate } from './automations-view.js'
 import { me } from './table-cells.js'
 
 const DRAW = { grid: drawGrid, board: drawBoard, calendar: drawCalendar, gallery: drawGallery }
@@ -201,6 +202,7 @@ function drawToolbar (v) {
       ...(view.type === 'calendar' ? [tool('date', date ? date.name : 'Date', icons.calendar, (b) => dateMenu(v, b), Boolean(date))] : view.type === 'gallery' ? [] : [tool('group', group ? `In ${group.name}` : 'Group', icons.list, (b) => groupMenu(v, b), Boolean(group))]),
       tool('columns', view.hidden?.length ? `${view.hidden.length} hidden` : 'Columns', icons.dropdown, (b) => columnsMenu(v, b), Boolean(view.hidden?.length))
     ],
+    [labeledButton('automate', 'Automate', icons.clock, () => automate({ when: { type: 'record', docId: v.o.docId, tableId: v.table.id, test: {} } }))],
     v.writable ? [toolButton('undo', 'Undo', icons.undo, () => v.undo.undo(), { key: 'Mod-Z' }), toolButton('redo', 'Redo', icons.redo, () => v.undo.redo(), { key: 'Mod-Shift-Z' })] : []
   ]), el('span', { class: 'tool-spacer' }), v.search])
 }

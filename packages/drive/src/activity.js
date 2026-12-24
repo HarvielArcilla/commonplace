@@ -145,7 +145,7 @@ export class Activity extends EventEmitter {
 
   list () {
     return this.items
-      .filter((i) => this.drive.files.has(i.docId))
+      .filter((i) => i.docId === null || this.drive.files.has(i.docId))
       .map((i) => ({ ...i, title: this.drive.files.get(i.docId)?.title || 'Untitled', folderName: i.folderId ? this.drive.files.get(i.folderId)?.title || null : null }))
   }
 

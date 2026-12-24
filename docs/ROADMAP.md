@@ -172,8 +172,13 @@ peer to peer, with no commonplace cloud.
    and decisions; approvals and read confirmations on any file; Git for
    folders on this computer; and AI tools, over MCP, in files you choose.*
    Still to come: hiding who's in a file from people who've left it,
-   relays for a whole organization, phones, links between tables in
-   different files, and AI edits as suggestions.
+   relays for a whole organization, phones, and links between tables in
+   different files.
+
+10. **Things that happen by themselves.** *Built: AI edits as suggestions,
+    and automations.* Still to come: tables, round two (links between files,
+    forms that fill a table, live tables in documents), notes from calls, and
+    searching the words in pictures and scans.
 
 ## Saving in place
 

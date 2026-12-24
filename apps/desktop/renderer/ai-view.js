@@ -7,7 +7,7 @@ import { icons, kindIcon } from './icons.js'
 import { state, cp, openFile } from './state.js'
 import { pickList } from './pick-list.js'
 
-const LEVELS = [['read', 'Can read'], ['change', 'Can read and change']]
+const LEVELS = [['read', 'Can read'], ['suggest', 'Can read and suggest'], ['change', 'Can read and change']]
 const run = async (work) => { try { return await work() } catch (err) { toast(cleanError(err)); return null } }
 const levelPick = (label, level, onchange, none = false) => el('select', { class: 'ai-level', 'aria-label': label, onchange: (e) => onchange(e.target.value || null) }, ...[...(none ? [['', 'Nothing']] : []), ...LEVELS].map(([id, name]) => el('option', { value: id, selected: id === (level || '') || null }, name)))
 
@@ -72,7 +72,7 @@ async function letIn () {
   const pick = (value, label, hint) => el('label', { class: 'choice' }, el('input', { type: 'radio', name: 'which', value, checked: value === 'claude' || null }), el('span', {}, el('span', {}, label), el('span', { class: 'hint' }, hint)))
   const res = await dialog({
     title: 'Let an AI in',
-    body: 'It starts with nothing. You choose which files and folders it can read, and which it can change. What it reads goes to whoever makes that AI, so think of the people who share those files with you.',
+    body: 'It starts with nothing. You choose which files and folders it can read, which it can change, and which documents it can only suggest changes to, for you to accept or reject. What it reads goes to whoever makes that AI, so think of the people who share those files with you.',
     fields: [el('fieldset', { class: 'choices', 'aria-label': 'Which one' }, pick('claude', 'Claude', 'The app on this computer'), pick('code', 'Claude Code', 'In a terminal'), pick('cursor', 'Cursor', 'The editor'), pick('other', 'Another', 'Anything that takes MCP servers'))],
     confirm: 'Next'
   })
@@ -122,5 +122,9 @@ async function accessDialog (what, name) {
 export function initAi () {
   cp.onAiChanged(() => { if ($('#profile-dialog').open) renderAi().catch(() => {}) })
   // Once for each file it starts on, however much it does there.
-  cp.onAiDid(({ name, docId, title, id }) => toast(`${name} changed ${title || 'a file'}`, { label: 'Put it back', run: () => putBack({ name }, { id, docId, title, at: Date.now() }) }, { timeout: 8000 }))
+  cp.onAiDid(({ name, docId, title, id, before, says }) => {
+    const file = title || 'a file'
+    if (before) toast(`${name} changed ${file}`, { label: 'Put it back', run: () => putBack({ name }, { id, docId, title, at: Date.now() }) }, { timeout: 8000 })
+    else toast(`${name} ${says[0].toLowerCase()}${says.slice(1)} in ${file}`, { label: 'Open', run: () => openFile(docId) }, { timeout: 8000 })
+  })
 }

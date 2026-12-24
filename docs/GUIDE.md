@@ -178,9 +178,17 @@ Type @ in a document to place a person, a file or a date as a chip; clicking a f
 
 ### AI tools
 
-**Settings → AI tools → Let an AI in** sets up Claude, Claude Code, Cursor or anything that takes MCP servers. It then has no files until you choose some, each as *can read* or *can read and change*; a folder covers what's in it. It can list, search and read them, edit documents and code, set cells, change records and tasks, comment, and make files in folders it may change. The version from before it changed a file is kept, and **Put back** goes back to it (tasks and comments aren't covered by that). It can't see that anything else exists, share, delete files, answer an approval, or run code. Pause or remove it whenever you like.
+**Settings → AI tools → Let an AI in** sets up Claude, Claude Code, Cursor or anything that takes MCP servers. It then has no files until you choose some, each as *can read*, *can read and suggest* or *can read and change*; a folder covers what's in it. It can list, search and read them, edit documents and code, set cells, change records and tasks, comment, and make files in folders it may change. The version from before it changed a file is kept, and **Put back** goes back to it (tasks and comments aren't covered by that). It can't see that anything else exists, share, delete files, answer an approval, or run code. Pause or remove it whenever you like.
 
 What it reads goes to whoever makes that AI, so think of the people who shared a file with you before you let one in.
+
+With *can read and suggest*, what it writes in a document shows as suggestions, marked with its name, for anyone who can edit to accept or reject one by one or all at once. It sees the document with its own suggestions in it, so it can go over its work, and it can't touch a passage where someone else's suggestion is still waiting. Only documents can hold suggestions: everything else it can read and comment on.
+
+### Automations
+
+**Settings → Automations**, or **Automate** in a table or a file's or folder's menu, puts together a sentence: *when* a record changes to something, a task is done or added, a file is added or approved, or it's a time you choose, *then* add a task, add or change a record, make a page from a template, write in a folder's chat, or tell you. Up to five things can follow. `{{Name}}`, or any column in double braces, is filled in with what set it off.
+
+They're yours alone and run on this computer, in your name, while commonplace is open; there's no server to run them. What happened while it was closed is caught up on when you're back, and a time that was missed runs once. Each does its work once for each thing, ten seconds after it was last touched. What was there before is left alone unless you say otherwise. What an automation makes doesn't set off another, and one that runs 60 times in an hour, or can't do its work, turns itself off and tells you why.
 
 ### Finding your way around
 

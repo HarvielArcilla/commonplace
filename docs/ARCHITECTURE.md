@@ -306,6 +306,10 @@ Both have links (Ctrl/Cmd+click opens them in the browser), LaTeX math rendered 
 
 **AI tools (`desktop/src/ai/`).** An MCP server on a local socket. `ai-bridge.cjs` is what the AI's app starts; it passes lines between that app and the socket, and answers by itself when commonplace is closed. Everything goes through `Work` in `access.js`, which finds files only among what was given, so a tool can't reach past it by mistake.
 
+An AI that may only suggest works on a copy: `packages/docs/src/suggest.js` gives it the document with its own suggestions accepted, compares what it writes with the document as it stands (`compare.js`, which also compares two versions), and puts the differences in as suggestions in place of its earlier ones. Positions are mapped around other people's pending suggestions, and it's refused where one is in the way. Markdown copies, and what AI tools read, leave out anything only suggested.
+
+**Automations (`desktop/src/automations.js`).** Each is `{ when, then }`, kept on this computer in `automations.json`. They aren't kept in the files they watch, where someone else who can edit could change what yours does in your name; and they run on one computer, so two never do the same work twice. They look at what matches now rather than at events, and remember which records, tasks and files they've dealt with, which is how they catch up after being closed. See the top of the file for what keeps them from running away.
+
 ## Known limits
 
 - Computers that share a file connect directly, so they learn each other's IP address ([PRIVACY.md](PRIVACY.md)). People removed from a file can still look it up: everyone stays announced under each of its old keys, since that's how invite links, and people who were away when the key changed, find it.
@@ -319,6 +323,7 @@ Both have links (Ctrl/Cmd+click opens them in the browser), LaTeX math rendered 
 - Shared folders: access is granted and taken away by each file's owner's computer, so it changes when that computer next runs. Who is in a folder, and which files it holds, is visible to everyone in it.
 - Uploaded files: up to 100 MB each by default (a setting, at most 2 GB). Backups and moves to another computer carry the file's details but not its contents, which download again from whoever has them. Without an always-on relay, a file downloads only while someone who has it is online. A relay never deletes chunks it holds (its operator can clear them), and anyone who was ever in a file could add chunks to that file's store, within the relay's quota. Uploading a new version replaces the old one; old versions aren't kept.
 - commonForms: who answered is visible to the other members of the form (respondents are members, and answers are filed under their id); what they answered is not. Answers aren't anonymous to the people who can read them. Someone who stops being an editor keeps whatever answers they already opened.
+- Automations run only while commonplace is open on the computer they were made on, and don't move to another one.
 - commonCalendar: reminders only appear while commonplace is running. Imported times with a named time zone are read in this computer's time zone. No invitations or RSVPs, and no "edit only this occurrence" (only "delete only this one").
 - commonBoard: no grouping. A .drawio file's first page is the one shown.
 - Open folders: a spreadsheet on disk is its first sheet only. A document's Markdown can't show everything (colors, comments); a block changed on disk is read again from its Markdown, so what Markdown can't hold on that block is lost (a paragraph only reworded keeps it). A new `.md` file made on disk becomes a text file (commonCode), not a document.

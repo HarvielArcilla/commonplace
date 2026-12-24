@@ -9,6 +9,7 @@
     "./convert": "./src/convert/index.js",
     "./pagination": "./src/pagination.js",
     "./compare": "./src/compare.js",
+    "./suggest": "./src/suggest.js",
     "./merge": "./src/merge.js",
     "./embeds": "./src/embeds.js",
     "./change-marks": "./src/change-marks.js",

@@ -19,6 +19,9 @@ export function suggestionOn (node) {
   return kind ? { kind, id } : null
 }
 
+// Whether a block with these attributes is only suggested, and not there yet.
+export const suggestedIn = (attrs) => String(attrs?.suggested || '').startsWith('insertion:')
+
 // Marks a whole block as suggested, with the words in it.
 export function suggestBlock (tr, pos, kind, id) {
   const node = tr.doc.nodeAt(pos)
@@ -26,12 +29,14 @@ export function suggestBlock (tr, pos, kind, id) {
   return tr.setNodeAttribute(pos, 'suggested', `${kind}:${id}`)
 }
 
-// Settles one suggestion, or all of them (no id), in a transaction.
+// Settles one suggestion, several (a Set), or all of them (no id), in a
+// transaction.
 export function settle (tr, { id = null, accept }) {
+  const wanted = (x) => id == null || (id instanceof Set ? id.has(x) : x === id)
   const { doc } = tr
   const { insertion, deletion, modification } = doc.type.schema.marks
   const [stays, goes] = accept ? [insertion, deletion] : [deletion, insertion]
-  const mine = (node, type) => node.marks.find((m) => m.type === type && (id == null || m.attrs.id === id))
+  const mine = (node, type) => node.marks.find((m) => m.type === type && wanted(m.attrs.id))
   const cuts = [] // what's taken out: { from, to, block } or { from, to, id, end, n }
   const keeps = [] // what's no longer a suggestion
   const looks = []
@@ -39,7 +44,7 @@ export function settle (tr, { id = null, accept }) {
   doc.descendants((node, pos, parent) => {
     if (node.isTextblock) n++
     const whole = suggestionOn(node)
-    if (whole && (id == null || whole.id === id)) {
+    if (whole && wanted(whole.id)) {
       if (whole.kind === goes.name) {
         node.descendants((x) => { if (x.isTextblock) n++ })
         cuts.push({ from: pos, to: pos + node.nodeSize, block: true })
@@ -59,7 +64,7 @@ export function settle (tr, { id = null, accept }) {
     }
     const kept = node.isInline && mine(node, stays)
     if (kept) keeps.push({ pos, node, mark: kept })
-    for (const m of node.marks) if (m.type === modification && (id == null || m.attrs.id === id)) looks.push({ pos, node, mark: m })
+    for (const m of node.marks) if (m.type === modification && wanted(m.attrs.id)) looks.push({ pos, node, mark: m })
     return true
   })
 
@@ -85,9 +90,11 @@ export function settle (tr, { id = null, accept }) {
   takes.sort((a, b) => b.from - a.from)
   for (const c of takes) {
     if (!c.block) { tr.delete(c.from, c.to); continue }
-    // (The last thing in something that can't be empty takes that with it.)
+    // (The last thing in something that can't be empty takes that with it; a
+    // document is left with an empty paragraph.)
     const $from = tr.doc.resolve(c.from)
-    if ($from.parent.childCount > 1 || $from.depth === 0) tr.delete(c.from, c.to); else tr.deleteRange(c.from, c.to)
+    if ($from.depth === 0 && $from.parent.childCount === 1) tr.replaceWith(c.from, c.to, doc.type.schema.nodes.paragraph.create())
+    else if ($from.parent.childCount > 1) tr.delete(c.from, c.to); else tr.deleteRange(c.from, c.to)
   }
   return tr
 }

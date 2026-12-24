@@ -10,6 +10,7 @@ import { $, el, svg, ago, listNames, plural, toast, openMenu, dialog, promptText
 import { icons, kindIcon } from './icons.js'
 import { folderFront, homeEntry, asHomeEntry } from './folder-front.js'
 import { aiEntry } from './ai-view.js'
+import { automateEntry } from './automations-view.js'
 import { cloneDialog } from './git-view.js'
 import { fromAppDialog, moveInFrom } from './move-in-view.js'
 import { newCodeFile } from './code-view.js'
@@ -859,6 +860,7 @@ function folderMenu (anchor, f) {
     projectEntry(f),
     homeEntry(f),
     aiEntry({ folderId: f.id }, f.name),
+    automateEntry('folder', f),
     pinEntry('folder', f.id),
     { sep: true },
     {
@@ -926,6 +928,7 @@ function sharedFolderMenu (anchor, f) {
     projectEntry(f),
     homeEntry(f),
     aiEntry({ folderId: f.id }, f.name),
+    automateEntry('folder', f),
     { label: 'Link to a project…', onSelect: () => projectsDialog(f.id, f.name) },
     pinEntry('folder', f.id),
     { label: 'Share…', icon: icons.share, onSelect: () => shareDialog(f.id) },
@@ -1016,6 +1019,7 @@ function fileMenu (anchor, f) {
     { label: 'Move to…', icon: icons.folder, onSelect: () => moveDialog({ kind: 'file', id: f.docId, name: f.title, current: f.folderId }) },
     { label: 'Copy path', hint: 'Where it is on disk, to tell an AI or a terminal', onSelect: () => copyPath(cp.diskPath(f.docId)) },
     f.kind === 'mail' ? null : aiEntry({ docId: f.docId }, f.title),
+    f.kind === 'mail' || !openable ? null : automateEntry(f.kind, f),
     f.conflicts?.length ? { label: f.role === 'owner' ? 'Review conflicts\u2026' : 'See conflicts\u2026', onSelect: () => conflictsDialog(f.docId) } : null,
     { label: 'Make a copy', disabled: !openable || f.kind === 'file', onSelect: () => copyFile(f) },
     { label: 'Save as template…', disabled: !openable || f.kind === 'file', onSelect: () => saveTemplate(f) },

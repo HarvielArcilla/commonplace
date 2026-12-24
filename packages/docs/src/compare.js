@@ -41,12 +41,13 @@ function keyOf (node) {
 }
 
 // A paragraph's words, spaces and other things in it, each with its place.
+// (1,500 and 9:30 are each one word.)
 function piecesOf (block) {
   const out = []
   block.forEach((node, offset) => {
     if (!node.isText) { out.push({ key: keyOf(node), text: '', from: offset, to: offset + node.nodeSize }); return }
     const look = marksKey(node)
-    for (const m of node.text.matchAll(/[\p{L}\p{N}'’]+|\s+|[^\p{L}\p{N}\s]/gu)) out.push({ key: `${m[0]}|${look}`, text: m[0], from: offset + m.index, to: offset + m.index + m[0].length })
+    for (const m of node.text.matchAll(/\p{N}+(?:[.,:]\p{N}+)+|[\p{L}\p{N}'’]+|\s+|[^\p{L}\p{N}\s]/gu)) out.push({ key: `${m[0]}|${look}`, text: m[0], from: offset + m.index, to: offset + m.index + m[0].length })
   })
   return out
 }
@@ -104,8 +105,8 @@ function edgeOf (node, pos, last) {
 }
 
 // Whether a block's words could run on from another's without changing
-// what kind of paragraph they're in.
-const runsOn = (a, b) => a.type === b.type && (a.isTextblock ? attrsKey(a) === attrsKey(b) : a.childCount > 0 && b.childCount > 0 && runsOn(a.firstChild, b.firstChild))
+// what kind of paragraph they're in (or whether a checklist's box is ticked).
+const runsOn = (a, b) => a.type === b.type && attrsKey(a) === attrsKey(b) && (a.isTextblock || (a.childCount > 0 && b.childCount > 0 && runsOn(a.firstChild, b.firstChild)))
 
 // The changes, in order: [{ id, pos, insert }], [{ id, from, to }] taken
 // out, and [{ id, block }] for a whole block that can't be marked inside.

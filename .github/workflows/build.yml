@@ -41,7 +41,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          # Builds for both kinds of Mac. (On Intel: GitHub often has no Apple
+          # Silicon machine free, and gives up on a build after 15 minutes.)
+          - os: macos-26-intel
             script: dist:mac
           - os: windows-latest
             script: dist:win

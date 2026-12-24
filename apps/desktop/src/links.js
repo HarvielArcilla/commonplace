@@ -104,6 +104,19 @@ export function linkServices (drive) {
       return { added: clean.length, list: list.name }
     },
 
+    // One task, with whatever's known of it. Returns its id.
+    addTask (boardId, listId, title, fields = {}) {
+      const { ydoc } = board(boardId)
+      const lists = readLists(ydoc)
+      let id
+      change(ydoc, () => {
+        id = addCard(ydoc, (lists.find((l) => l.id === listId) || lists[0]).id, title.slice(0, 500))
+        updateCard(ydoc, id, fields)
+      }, 'local')
+      drive.countEdit(boardId)
+      return id
+    },
+
     // From outside the board (My work, a project): ticks a task, or not
     // after all; one that's in the last list goes back to the first.
     setTaskDone (boardId, cardId, done) {

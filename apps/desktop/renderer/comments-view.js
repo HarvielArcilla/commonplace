@@ -372,7 +372,7 @@ function suggestionCard (v, s, writable) {
   },
   el('p', { class: 'message-head' },
     el('span', { class: 'message-dot', style: `--c:${colorOf(o.ydoc, who?.userId)}`, 'aria-hidden': 'true' }),
-    el('strong', {}, who ? nameOf(o.ydoc, who.userId) : 'Someone'),
+    el('strong', {}, who ? (who.by ? `${who.by}, for ${who.userId === myId() ? 'you' : nameOf(o.ydoc, who.userId)}` : nameOf(o.ydoc, who.userId)) : 'Someone'),
     el('span', { class: 'message-time' }, who?.at ? `suggested ${ago(who.at)}` : 'suggested')),
   ...parts,
   writable ? el('div', { class: 'review-actions' },

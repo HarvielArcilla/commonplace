@@ -44,6 +44,10 @@ Use a VPN, or a similar service. That covers the public network, relays, calls a
 
 None can see anything unless you let one in, under Settings → AI tools, and choose files for it. It connects through a socket only programs you run on this computer can open, with a key of its own, never over the network. What it reads, it sends to whoever makes it, under their terms; that includes what other people wrote in files they shared with you. Files their owner doesn't let people copy can't be given to one.
 
+## Automations
+
+They run on your computer and are kept there, encrypted as your files are. What they do in a file is done in your name, and seen by the people in that file like anything else you do there. The automation itself isn't: nobody else can see it or change what it does as you.
+
 ## What stays on your computer
 
 What you search for, the index of words in your files, your Summary, which files you've read, and your mail password never leave it.

@@ -102,7 +102,15 @@ Keep a shared folder as ordinary files on your computer if you like (Markdown, C
 
 ## With an AI
 
-**Settings → AI tools** lets Claude, Cursor or anything else that speaks MCP work in files here. It starts with nothing: you choose the files and folders, and whether it can change them. What it does is listed, its edits can be put back in one click, and it can't share, delete or approve anything.
+**Settings → AI tools** lets Claude, Cursor or anything else that speaks MCP work in files here. It starts with nothing: you choose the files and folders, and whether it can change them, or only suggest changes for you to accept or reject. What it does is listed, its edits can be put back in one click, and it can't share, delete or approve anything.
+
+## Automations
+
+When a deal is won, add a task. Every Monday, make a team update. When a file is approved, say so in the folder's chat. You put one together as a sentence, from any table, project or folder, and it shows what it would do before you turn it on.
+
+![An automation that adds a task when a deal is won](docs/images/automate.png)
+
+They run on your computer, in your name, while commonplace is open, and catch up on what they missed.
 
 ## Sharing
 
