@@ -64,3 +64,9 @@ export function stackOf (name, kind = 'serif') {
   const ours = byName.get(name)
   return ours ? `"${ours.name}", ${BEHIND[ours.kind]}` : `"${plainName(name)}", ${BEHIND[kind] || BEHIND.serif}`
 }
+
+// The face for letters on a picture, a video or a painting. (They had a few
+// of their own at first, by these names.)
+export const LETTERS = 'Source Serif 4'
+const WAS = { serif: LETTERS, sans: 'Inter', display: 'Playfair Display', mono: 'JetBrains Mono', hand: 'Fraunces' }
+export const lettersIn = (font) => (Object.hasOwn(WAS, font) ? WAS[font] : plainName(font) || LETTERS)

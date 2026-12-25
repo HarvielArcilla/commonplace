@@ -33,6 +33,15 @@ export async function facesReady (names, styles = ['', 'italic ', '700 ']) {
   await Promise.all(names.filter(faceNamed).flatMap((n) => styles.map((s) => document.fonts.load(`${s}20px "${n}"`).catch(() => {}))))
 }
 
+// For what draws again when it can: true, or a promise of when it's loaded.
+const loaded = new Map() // 'name weight' -> true, or the promise
+export function faceFor (name, weight = 400) {
+  if (!faceNamed(name)) return true
+  const key = `${name} ${weight}`
+  if (!loaded.has(key)) loaded.set(key, facesReady([name], [`${weight} `]).then(() => { loaded.set(key, true) }))
+  return loaded.get(key)
+}
+
 // The same inside a picture: an SVG drawn as an image can't load anything, so
 // the faces go in with it. Only the plain letters (the first range).
 const kept = new Map()

@@ -4,11 +4,11 @@
 // from before that and draws on from there.
 
 import { middle, readLayers, readPage, unpackPoints } from './model.js'
+import { lettersIn, stackOf } from '@commonplace/type'
 import { eachRun, heal, push } from './pixels.js'
 
 const KEEP_EVERY = 25
-const FONTS = { sans: 'Inter, system-ui, sans-serif', serif: '"Source Serif 4", Georgia, serif', display: '"Instrument Serif", Georgia, serif', mono: 'ui-monospace, Menlo, Consolas, monospace' }
-export const fontOf = (m) => `${m.bold ? '700 ' : ''}${m.size}px ${FONTS[m.font] || FONTS.sans}`
+export const fontOf = (m) => `${m.bold ? '700 ' : ''}${m.size}px ${stackOf(lettersIn(m.font || 'sans'))}`
 export const LINE = 1.25 // of a text's size
 
 const make = (w, h) => new OffscreenCanvas(Math.max(1, Math.ceil(w)), Math.max(1, Math.ceil(h)))
@@ -272,9 +272,10 @@ function retouch (g, m, at) {
 // ---- a whole painting ------------------------------------------------------------------
 
 export class Painting {
-  // load(src): a promise of a picture; changed(): something is ready to be seen.
-  constructor (ydoc, { load, changed = () => {} }) {
-    Object.assign(this, { ydoc, load, changed, images: new Map(), layers: new Map(), page: null })
+  // load(src): a promise of a picture; face(font, weight): whether a typeface
+  // is ready, or a promise of when; changed(): something is ready to be seen.
+  constructor (ydoc, { load, face = () => true, changed = () => {} }) {
+    Object.assign(this, { ydoc, load, face, changed, faces: new Map(), images: new Map(), layers: new Map(), page: null })
   }
 
   // Brings every layer up to date.
@@ -306,6 +307,7 @@ export class Painting {
     for (let i = c.marks.length; i < l.marks.length; i++) {
       const m = l.marks[i]
       if (m?.t === 'image') this._picture(m.src)
+      if (m?.t === 'text') this._letters(m)
       if (i && i % KEEP_EVERY === 0) {
         const canvas = make(this.page.w, this.page.h)
         canvas.getContext('2d').drawImage(c.g.canvas, 0, 0)
@@ -328,7 +330,22 @@ export class Painting {
     }).catch(() => {})
   }
 
-  get waiting () { return [...this.images.values()].some((x) => x === null) }
+  // The same for a typeface.
+  _letters (m) {
+    const [font, weight] = [lettersIn(m.font || 'sans'), m.bold ? 700 : 400]
+    const key = `${font} ${weight}`
+    if (this.faces.has(key)) return
+    const ready = this.face(font, weight)
+    this.faces.set(key, ready === true)
+    if (ready === true) return
+    ready.then(() => {
+      this.faces.set(key, true)
+      for (const [id, c] of this.layers) if (c.marks.some((x) => x?.t === 'text')) this.layers.delete(id)
+      this.changed()
+    })
+  }
+
+  get waiting () { return [...this.images.values()].some((x) => x === null) || [...this.faces.values()].includes(false) }
   canvasOf (id) { return this.layers.get(id)?.g.canvas || null }
 
   // All of it, onto a canvas (its own size). extra(g, id): something more

@@ -27,6 +27,7 @@
 //
 // Strokes are only ever added, so painting together merges, whoever paints.
 
+import { LETTERS, lettersIn } from '@commonplace/type'
 import { newId } from '@commonplace/core/ids'
 import { gather, put, drop, inOrder, reorder } from '@commonplace/core/fields'
 
@@ -35,7 +36,6 @@ export const STROKES = 'photo.strokes'
 export const MAX_LAYERS = 24
 export const BLENDS = [['normal', 'Normal'], ['multiply', 'Multiply'], ['screen', 'Screen'], ['overlay', 'Overlay'], ['soft', 'Soft light'], ['hard', 'Hard light'], ['darken', 'Darken'], ['lighten', 'Lighten'], ['add', 'Add'], ['difference', 'Difference'], ['color', 'Color'], ['light', 'Lightness']]
 export const BLURS = [['even', 'Even'], ['lens', 'Lens'], ['motion', 'Motion'], ['zoom', 'Zoom']]
-export const FACES = ['serif', 'sans', 'display', 'mono', 'hand']
 
 // [least, most, step, what it's called]
 export const LAYER_RANGES = {
@@ -88,7 +88,7 @@ const FIELDS = {
   style: oneOf(['line', 'round'], 'line'),
   turn: num(0, -180, 180),
   text: text(2000),
-  font: oneOf(FACES, 'serif'),
+  font: (x) => (x == null ? LETTERS : lettersIn(x)),
   weight: oneOf([300, 400, 600, 700, 900], 400),
   size: num(0.08, 0.005, 1),
   align: oneOf(['left', 'center', 'right'], 'center'),

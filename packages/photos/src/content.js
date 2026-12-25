@@ -2,21 +2,13 @@
 // the picture as it was taken, so cropping doesn't move it, but stays the
 // right way up however the picture is turned.
 
+import { stackOf } from '@commonplace/type'
 import { fromSource } from './model.js'
-
-export const FAMILY = {
-  serif: '"Source Serif 4 Variable", Charter, Georgia, serif',
-  sans: '"Inter Variable", system-ui, sans-serif',
-  display: '"Instrument Serif", "Didot", "Bodoni 72", Georgia, serif',
-  mono: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace',
-  hand: '"Bradley Hand", "Segoe Print", "Comic Sans MS", cursive'
-}
-export const FAMILY_NAMES = { serif: 'Serif', sans: 'Plain', display: 'Display', mono: 'Monospace', hand: 'Handwriting' }
 
 // How large one width of the picture is in what's shown, in its pixels.
 const widthOf = (crop, W, H) => (crop.rotate % 180 ? H : W) / crop.box.w
 
-function setFont (c, l, px) { c.font = `${l.weight} ${px}px ${FAMILY[l.font]}` }
+function setFont (c, l, px) { c.font = `${l.weight} ${px}px ${stackOf(l.font)}` }
 
 // Where it is in what's shown (W by H): its middle, size and turn.
 export function contentBox (c, l, { crop }, W, H, image) {

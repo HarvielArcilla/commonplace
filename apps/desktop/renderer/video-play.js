@@ -8,13 +8,12 @@ import { readClips, readOvers, readTitles, readSounds, readFrame, readCaptions, 
 import { toneOf } from '@commonplace/video/sound'
 import { readEdits, outputSize, isEdited as isGraded } from '@commonplace/photos/model'
 import { createPhotoRenderer } from '@commonplace/photos/render'
-import { FAMILY } from '@commonplace/photos/content'
 import { talkIn } from '@commonplace/video/talk'
 import { readShape } from '@commonplace/whiteboard/model'
 import { facesIn, readyShapes } from '@commonplace/design/model'
 import { readMotion } from '@commonplace/design/motion'
 import { openFrame } from '@commonplace/design/still'
-import { facesReady } from './typefaces.js'
+import { faceFor, facesReady, stackOf } from './typefaces.js'
 import { el } from './ui.js'
 
 const AHEAD = 2.5 * SECOND
@@ -152,7 +151,7 @@ const TITLE_FADE = SECOND / 4
 function layTitle (ctx, title) {
   const { width: W, height: H } = ctx.canvas
   const px = title.size * H
-  ctx.font = `${title.weight} ${px}px ${FAMILY[title.font]}`
+  ctx.font = `${title.weight} ${px}px ${stackOf(title.font)}`
   const lines = (title.text || ' ').split('\n')
   const w = Math.max(...lines.map((l) => ctx.measureText(l).width))
   const step = px * 1.2
@@ -191,12 +190,14 @@ function drawTitle (ctx, still, t) {
   ctx.restore()
 }
 
+const CAPTION = ['Inter', 600]
+export const captionFace = () => faceFor(...CAPTION)
 // A caption along the bottom (or the top), its long lines broken to fit.
 function drawCaption (ctx, text, { size, plate, top }) {
   if (!text.trim()) return
   const { width: W, height: H } = ctx.canvas
   // (On a tall picture its width is what's short.)
-  const title = { size: Math.min(size, (size * W * 1.2) / H), font: 'sans', weight: 600, align: 'center', outline: 0, shadow: 0.6, color: '#ffffff', plate, x: 0.5, y: 0.5 }
+  const title = { size: Math.min(size, (size * W * 1.2) / H), font: CAPTION[0], weight: CAPTION[1], align: 'center', outline: 0, shadow: 0.6, color: '#ffffff', plate, x: 0.5, y: 0.5 }
   ctx.save()
   layTitle(ctx, { ...title, text })
   const lines = []
@@ -270,7 +271,7 @@ export async function openDrawing (ydoc, item) {
 }
 
 export function createPlayer ({ ydoc, duration, url, sizeOf: realSize = () => null, canvas, loud, onFrame = () => {}, onState = () => {}, onSize = () => {}, onMissing = () => {} }) {
-  const gl = createPhotoRenderer(document.createElement('canvas'), { onReady: () => wake() })
+  const gl = createPhotoRenderer(document.createElement('canvas'), { onReady: () => wake(), face: faceFor })
   const ctx = canvas.getContext('2d', { alpha: false })
   const reels = new Map() // clip or sound id -> { el, gain, image, missing }
   let all = readAll(ydoc, duration)
@@ -298,6 +299,8 @@ export function createPlayer ({ ydoc, duration, url, sizeOf: realSize = () => nu
     return talk.at
   }
 
+  // Its words are drawn again once their typefaces are here.
+  const letters = () => { for (const f of [...all.titles.map((t) => faceFor(t.font, t.weight)), all.captions.length ? captionFace() : true]) if (f !== true) f.then(() => wake()) }
   const wake = () => { if (!frame && !gone) frame = requestAnimationFrame(tick) }
 
   const drawnAt = (item) => readDrawing(ydoc, item.source)?.at // (another when it's brought in again)
@@ -486,6 +489,7 @@ export function createPlayer ({ ydoc, duration, url, sizeOf: realSize = () => nu
     wake()
   }
 
+  letters()
   return {
     ctx,
     get all () { return all },
@@ -501,7 +505,7 @@ export function createPlayer ({ ydoc, duration, url, sizeOf: realSize = () => nu
     seek (to) { t = Math.max(0, Math.min(to, all.length)); clock = performance.now(); wake() },
     play () { setPlaying(true) },
     pause () { setPlaying(false) },
-    changed () { all = readAll(ydoc, duration); t = Math.min(t, all.length); wake() },
+    changed () { all = readAll(ydoc, duration); letters(); t = Math.min(t, all.length); wake() },
     setRoom (width, height) { room = { width: Math.max(80, width), height: Math.max(60, height) }; wake() },
     // One clip by itself: { id, uncropped, more(): what else to tell the
     // renderer }. null: everything.

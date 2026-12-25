@@ -57,9 +57,11 @@ function program (gl, fragment, units) {
 
 const UNITS = { src: 0, curve: 1, mixer: 2, lut: 3, under: 4, mask: 5, blurred: 6, content: 7, from: 8 }
 
-// onReady: called when a picture on a layer has been read, and it should be
+// face(font, weight): whether that typeface can be written with; if not, a
+// promise of when. onReady: called when that, or a picture on a layer, has
+// been read, and it should be
 // drawn again.
-export function createPhotoRenderer (canvas, { onReady = () => {}, maskMax = MASK_MAX } = {}) {
+export function createPhotoRenderer (canvas, { onReady = () => {}, face = () => true, maskMax = MASK_MAX } = {}) {
   const gl = canvas.getContext('webgl2', { premultipliedAlpha: false, preserveDrawingBuffer: true, antialias: false })
   if (!gl) throw new Error('This computer can’t draw photos with its graphics card.')
   const deep = Boolean(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'))
@@ -193,8 +195,10 @@ export function createPhotoRenderer (canvas, { onReady = () => {}, maskMax = MAS
 
   function contentFor (l, edits, w, h) {
     const k = keep(l.id)
+    const letters = l.kind === 'text' && l.font ? face(l.font, l.weight) : true
+    if (letters !== true) letters.then(onReady)
     const { id, order, name, visible, opacity, blend, strokes, area, ...drawn } = l
-    const sig = JSON.stringify([drawn, edits.crop, w, h, size, l.kind === 'picture' && Boolean(pictureOf(l.src))])
+    const sig = JSON.stringify([drawn, edits.crop, w, h, size, l.kind === 'picture' && Boolean(pictureOf(l.src)), letters === true])
     if (k.sig !== sig) {
       k.canvas ||= new OffscreenCanvas(1, 1)
       if (k.canvas.width !== w || k.canvas.height !== h) { k.canvas.width = w; k.canvas.height = h }
@@ -357,7 +361,7 @@ export function createPhotoRenderer (canvas, { onReady = () => {}, maskMax = MAS
         img.src = address
         await img.decode().then(() => pictures.set(address, img), () => {})
       }))
-      await document.fonts?.ready
+      await Promise.all(edits.layers.filter((l) => l.kind === 'text').map((l) => face(l.font, l.weight)))
     },
     destroy () { gl.getExtension('WEBGL_lose_context')?.loseContext() }
   }

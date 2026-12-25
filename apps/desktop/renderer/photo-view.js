@@ -5,6 +5,7 @@
 
 import { readEdits, isEdited, resetAll, outputSize, CROP, ADJUST, CURVE, EFFECTS, LAYERS, STROKES, SPOTS } from '@commonplace/photos/model'
 import { createPhotoRenderer } from '@commonplace/photos/render'
+import { faceFor } from './typefaces.js'
 import { paintSpots } from '@commonplace/photos/heal'
 import { GRADE } from '@commonplace/photos/grade'
 import * as Y from 'yjs'
@@ -79,7 +80,7 @@ export function mountPhoto ({ parent, src, o, name, writable = () => false, loca
     const k = Math.min(1, PREVIEW_MAX / Math.max(full.width, full.height))
     v.image = k < 1 ? await createImageBitmap(blob, { resizeWidth: Math.round(full.width * k), resizeHeight: Math.round(full.height * k), resizeQuality: 'high' }) : full
     v.blob = blob
-    v.gl = createPhotoRenderer(v.canvas, { onReady: redraw })
+    v.gl = createPhotoRenderer(v.canvas, { onReady: redraw, face: faceFor })
     v.gl.setImage(v.image)
     draw(v)
   })().catch((err) => { if (!v.gone) onError(err) })
@@ -279,7 +280,7 @@ const typeFor = (name) => (/\.png$/i.test(name || '') ? 'image/png' : /\.webp$/i
 // longest: of its sides, in pixels, at most.
 export async function rendered (file, e, type, { quality = 0.92, longest = Infinity } = {}) {
   const canvas = document.createElement('canvas')
-  const r = createPhotoRenderer(canvas, { maskMax: 4096 })
+  const r = createPhotoRenderer(canvas, { maskMax: 4096, face: faceFor })
   try {
     let image = await createImageBitmap(file)
     const most = Math.min(r.maxSize, 8192)

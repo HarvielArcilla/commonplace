@@ -10,6 +10,8 @@ import { flood, toRuns } from '@commonplace/paint/pixels'
 import { META } from '@commonplace/core/container'
 import { $, el, svg, toast, openMenu, dialog, promptText, cleanError } from './ui.js'
 import { icons } from './icons.js'
+import { facePicker } from './face-picker.js'
+import { faceFor, useFaces } from './typefaces.js'
 import { cp } from './state.js'
 
 const I = (d) => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`
@@ -83,7 +85,7 @@ export function startFrom (ydoc, { src, w, h }) {
 // actions: buttons at the foot of the panel (saving a picture on this
 // computer). footless: whoever shows it puts its foot somewhere else.
 export function easel ({ parent, ydoc, awareness = null, writable = true, actions = [], footless = false }) {
-  const v = { ydoc, awareness, writable, tool: 'brush', color: COLORS[0], sizes: { ...SIZE }, alpha: { marker: 0.6, push: 0.8 }, filled: false, mirror: '', font: 'sans', bold: false, tol: 32, layer: null, zoom: 1, x: 0, y: 0, area: null, floating: null, changed: false, painting: null }
+  const v = { ydoc, awareness, writable, tool: 'brush', color: COLORS[0], sizes: { ...SIZE }, alpha: { marker: 0.6, push: 0.8 }, filled: false, mirror: '', font: 'Inter', bold: false, tol: 32, layer: null, zoom: 1, x: 0, y: 0, area: null, floating: null, changed: false, painting: null }
   v.canvas = el('canvas', { class: 'paint-canvas', role: 'img', 'aria-label': 'The painting' })
   v.above = el('canvas', { class: 'paint-above', 'aria-hidden': 'true' })
   v.sheet = el('div', { class: 'paint-sheet' }, v.canvas)
@@ -94,7 +96,7 @@ export function easel ({ parent, ydoc, awareness = null, writable = true, action
   v.inPanel = !footless // (nowhere else for it)
   v.root = el('div', { class: 'paint-app studio', tabindex: '-1' }, v.rail, v.stage, v.panel)
   parent.replaceChildren(v.root)
-  v.p = new Painting(ydoc, { load: loadPicture, changed: () => redraw() })
+  v.p = new Painting(ydoc, { load: loadPicture, face: faceFor, changed: () => redraw() })
   v.undo = new Y.UndoManager([ydoc.getMap(LAYERS), ydoc.getMap(PAINT)], { captureTimeout: 0 })
 
   let frame = 0
@@ -647,7 +649,7 @@ function drawPanel (v, actions) {
         BRUSH.has(t) || SHAPE.has(t) || t === 'fill' || t === 'text' || t === 'push' ? slide('Strength', alphaOf(v), 0.02, 1, pct, (x) => { v.alpha[t] = Math.round(x * 100) / 100 }) : null,
         t === 'fill' ? slide('How alike', v.tol, 0, 160, (x) => String(Math.round(x)), (x) => { v.tol = Math.round(x) }) : null,
         t === 'rect' || t === 'ellipse' ? el('label', { class: 'paint-check' }, el('input', { type: 'checkbox', checked: v.filled ? '' : null, onchange: (e) => { v.filled = e.target.checked } }), 'Filled in') : null,
-        t === 'text' ? el('div', { class: 'paint-row' }, el('select', { class: 'tool-select', 'aria-label': 'Font', onchange: (e) => { v.font = e.target.value; v.writing?.style() } }, ...[['sans', 'Plain'], ['serif', 'Serif'], ['display', 'Display'], ['mono', 'Typewriter']].map(([id, label]) => el('option', { value: id, selected: v.font === id || null }, label))), el('label', { class: 'paint-check' }, el('input', { type: 'checkbox', checked: v.bold ? '' : null, onchange: (e) => { v.bold = e.target.checked; v.writing?.style() } }), 'Bold')) : null,
+        t === 'text' ? el('div', { class: 'paint-row' }, facePicker(v.font, (x) => { v.font = x; useFaces([x]); v.writing?.style() }, { class: 'tool-select' }), el('label', { class: 'paint-check' }, el('input', { type: 'checkbox', checked: v.bold ? '' : null, onchange: (e) => { v.bold = e.target.checked; v.writing?.style() } }), 'Bold')) : null,
         BRUSH.has(t) || SHAPE.has(t) ? el('div', { class: 'paint-row' }, el('span', {}, 'Mirror'), el('div', { class: 'seg', role: 'group', 'aria-label': 'Mirror' }, ...[['', 'Off'], ['x', 'Sides'], ['both', 'All four']].map(([id, label]) => el('button', { type: 'button', 'aria-pressed': String(v.mirror === id), onclick: () => { v.mirror = id; drawPanelSoon(v); drawAbove(v) } }, label)))) : null,
         t === 'stamp' ? el('p', { class: 'fineprint-plain' }, 'Click where to copy from, then brush where it should go. Alt-click picks another place.') : null,
         t === 'heal' ? el('p', { class: 'fineprint-plain' }, 'Brush over a spot and let go: it’s filled in to match what’s around it, on this layer.') : null,

@@ -76,6 +76,7 @@ test('a manager lets people in and takes them out while the owner is away', asyn
   write(owner, docId, 'Draft.')
   await mia.join(owner.invite(docId, 'manager'))
   await until(() => mia.describe(docId)?.access?.manage, 20000, 'Mia to be able to share')
+  await until(() => text(mia, docId) === 'Draft.', 20000, 'Mia to have it')
   await owner.stop()
 
   // The owner is away: Mia invites Sam, who gets in.

@@ -7,7 +7,8 @@ import { SECOND, lengthOf, showingAt, ownTime } from '@commonplace/video/model'
 import { mix, atRate } from '@commonplace/video/sound'
 import { talkIn, PEAKS } from '@commonplace/video/talk'
 import { createPhotoRenderer } from '@commonplace/photos/render'
-import { readAll, compose, openDrawing, sizeOf } from './video-play.js'
+import { faceFor } from './typefaces.js'
+import { readAll, captionFace, compose, openDrawing, sizeOf } from './video-play.js'
 
 const RATE = 48000
 
@@ -183,7 +184,7 @@ export async function make (p, { write, tell = () => {}, signal }) {
   const canvas = new OffscreenCanvas(size.width, size.height)
   const ctx = canvas.getContext('2d', { alpha: false })
   ctx.imageSmoothingQuality = 'high'
-  const gl = createPhotoRenderer(document.createElement('canvas'), { maskMax: 2048 })
+  const gl = createPhotoRenderer(document.createElement('canvas'), { maskMax: 2048, face: faceFor })
   const output = new Output({ format: p.format, target: new StreamTarget(new WritableStream({ write: (c) => write(c.position, c.data) }), { chunked: true, chunkSize: 4 * 1024 * 1024 }) })
   const picture = new CanvasSource(canvas, { codec: p.video, quality: new Quality({ bitrate: bits }), keyFrameInterval: 2 })
   output.addVideoTrack(picture, { frameRate: fps })
@@ -196,6 +197,7 @@ export async function make (p, { write, tell = () => {}, signal }) {
   // The clips and overlays with a picture at t, and where in each.
   const onAt = (t) => [...showingAt(all.clips, t), ...all.overs.filter((o) => o.kind !== 'grade' && t >= o.start && t < o.end).map((o) => ({ clip: o, from: o.hold ?? ownTime(o, t) }))]
   for (const look of all.looks.values()) await gl.ready(look)
+  await Promise.all([...all.titles.map((t) => faceFor(t.font, t.weight)), all.captions.length ? captionFace() : null])
 
   // Each clip's frames, asked for in order, so nothing's decoded twice.
   const reels = new Map()

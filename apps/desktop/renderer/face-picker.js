@@ -19,3 +19,6 @@ export function facePicker (now, onPick, attrs = {}) {
   pick.value = now
   return pick
 }
+
+// The same as a row of an editor's panel.
+export const faceChoice = (now, onPick, ro) => el('label', { class: 'photo-slider photo-choice' }, el('span', {}, 'Typeface'), facePicker(now, onPick, { disabled: ro || null, class: 'tool-select' }))

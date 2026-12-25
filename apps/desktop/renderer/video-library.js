@@ -7,6 +7,7 @@ import {
 } from '@commonplace/video/model'
 import { el, svg, toast, cleanError, openMenu } from './ui.js'
 import { icons } from './icons.js'
+import { useFaces } from './typefaces.js'
 import { note, press } from './studio.js'
 import { pickList } from './pick-list.js'
 
@@ -14,14 +15,15 @@ const DRAG = 'text/x-commonplace-clip'
 // Titles to start from: [name, how it looks here, what it's made with].
 const TITLES = [
   ['Title', 'font:600 17px var(--serif)', { size: 0.1 }],
-  ['Large', 'font:800 24px var(--ui)', { size: 0.2, font: 'sans', weight: 900 }],
-  ['Lower third', 'font:600 11px var(--ui);align-self:end;justify-self:start;background:rgba(0,0,0,.6);padding:2px 6px', { x: 0.24, y: 0.85, size: 0.05, font: 'sans', plate: true, align: 'left', comes: 'slide' }],
-  ['Rising', 'font:400 21px var(--display)', { size: 0.13, font: 'display', weight: 400, comes: 'rise' }],
-  ['Typed', 'font:13px var(--mono)', { size: 0.06, font: 'mono', weight: 400, comes: 'type' }],
-  ['Handwritten', 'font:italic 18px cursive', { size: 0.12, font: 'hand', weight: 400 }]
+  ['Large', 'font:800 24px var(--ui)', { size: 0.2, font: 'Inter', weight: 900 }],
+  ['Lower third', 'font:600 11px var(--ui);align-self:end;justify-self:start;background:rgba(0,0,0,.6);padding:2px 6px', { x: 0.24, y: 0.85, size: 0.05, font: 'Inter', plate: true, align: 'left', comes: 'slide' }],
+  ['Rising', 'font:400 21px "Playfair Display",serif', { size: 0.13, font: 'Playfair Display', weight: 400, comes: 'rise' }],
+  ['Typed', 'font:13px var(--mono)', { size: 0.06, font: 'JetBrains Mono', weight: 400, comes: 'type' }],
+  ['Soft', 'font:500 19px Fraunces,serif', { size: 0.12, font: 'Fraunces', weight: 600 }]
 ]
 
 export function createLibrary (v, { media, pick }) {
+  useFaces(TITLES.map(([, , t]) => t.font).filter(Boolean))
   const body = el('div', { class: 'video-shelf' })
   const tabs = el('div', { class: 'studio-tabs', role: 'tablist' }, ...[['media', 'Media'], ['titles', 'Titles'], ['effects', 'Effects']].map(([id, name]) =>
     el('button', { type: 'button', role: 'tab', 'data-shelf': id, onclick: () => show(id) }, name)))

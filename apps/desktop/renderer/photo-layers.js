@@ -2,7 +2,7 @@
 // editor): what's in the pile, where the picked one shows, and what it does.
 
 import { addLayer, updateLayer, removeLayer, moveLayer, copyLayer, clearStrokes, isPartial, LAYER_RANGES, BLENDS, BLURS, MAX_LAYERS } from '@commonplace/photos/model'
-import { FAMILY_NAMES } from '@commonplace/photos/content'
+import { faceChoice } from './face-picker.js'
 import { el, toast, openMenu } from './ui.js'
 import { slider, choice, section } from './studio.js'
 import { cp } from './state.js'
@@ -93,7 +93,7 @@ function layerPanel (v, l, ro, fmt, again) {
 
   const own = l.kind === 'text'
     ? [textBox(l, ro, set),
-        chooser('Letters', Object.entries(FAMILY_NAMES), 'font'),
+        faceChoice(l.font, (x) => set({ font: x }), ro),
         choice('Weight', [[300, 'Light'], [400, 'Regular'], [600, 'Semibold'], [700, 'Bold'], [900, 'Black']], l.weight, (x) => set({ weight: Number(x) }), ro),
         chooser('Lines', [['left', 'To the left'], ['center', 'In the middle'], ['right', 'To the right']], 'align'),
         swatch('Color', 'color'),

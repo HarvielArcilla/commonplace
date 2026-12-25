@@ -55,7 +55,7 @@ import { gather, put, drop, between } from '@commonplace/core/fields'
 import { CROP, ADJUST, CURVE, EFFECTS, LAYERS, STROKES, BLENDS, isEdited as isGraded } from '@commonplace/photos/model'
 import { ratioOf } from '@commonplace/photos/crop'
 import { GRADE } from '@commonplace/photos/grade'
-import { FAMILY } from '@commonplace/photos/content'
+import { lettersIn } from '@commonplace/type'
 import { KEYS, readKeys, copyKeys, removeKeys, nowOf, MOVES } from './keys.js'
 
 export * from './keys.js'
@@ -194,7 +194,7 @@ export function readTitles (ydoc) {
       y: num(f.y, 0.5, -0.5, 1.5),
       size: num(f.size, 0.09, 0.02, 0.5),
       color: /^#[0-9a-f]{6}$/i.test(f.color) ? f.color : '#ffffff',
-      font: f.font in FAMILY ? f.font : 'serif',
+      font: lettersIn(f.font || 'serif'),
       weight: [300, 400, 600, 700, 900].includes(f.weight) ? f.weight : 600,
       align: ['left', 'right'].includes(f.align) ? f.align : 'center',
       plate: Boolean(f.plate),

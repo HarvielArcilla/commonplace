@@ -12,7 +12,7 @@ import {
 } from '@commonplace/video/model'
 import { PEAKS } from '@commonplace/video/talk'
 import { BLENDS } from '@commonplace/photos/model'
-import { FAMILY_NAMES } from '@commonplace/photos/content'
+import { faceChoice } from './face-picker.js'
 import { el, toast, cleanError } from './ui.js'
 import { state, openFile } from './state.js'
 import { slider, choice, section, note, press } from './studio.js'
@@ -160,7 +160,7 @@ export function titleTab (v, t, ro) {
     text,
     section('words', 'Letters', () => [
     slider('Size', t.size * 100, 2, 40, 0.5, (x) => set({ size: x / 100 }), ro, (x) => Math.round(x), 9),
-    choice('Letters', Object.entries(FAMILY_NAMES), t.font, (x) => set({ font: x }), ro),
+    faceChoice(t.font, (x) => set({ font: x }), ro),
     choice('Weight', [[300, 'Light'], [400, 'Regular'], [600, 'Semibold'], [700, 'Bold'], [900, 'Black']], t.weight, (x) => set({ weight: Number(x) }), ro),
     choice('Lines', [['left', 'To the left'], ['center', 'In the middle'], ['right', 'To the right']], t.align, (x) => set({ align: x }), ro),
     el('label', { class: 'photo-slider photo-choice' }, el('span', {}, 'Color'), el('input', { type: 'color', value: t.color, disabled: ro || null, oninput: (e) => set({ color: e.target.value }) })),
