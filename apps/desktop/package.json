@@ -1,7 +1,7 @@
 {
   "name": "@commonplace/desktop",
   "productName": "commonplace",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "A free office suite with no servers and no accounts: documents, spreadsheets, presentations, tasks, calendars, whiteboards, forms and a shared drive.",
   "author": "Harviel Arcilla",
   "license": "MIT",
@@ -58,7 +58,7 @@
     "cfb": "^1.2.2",
     "dompurify": "^3.5.2",
     "dxf-parser": "^1.1.2",
-    "electron": "44.7.2",
+    "electron": "44.13.3",
     "electron-builder": "^26.15.3",
     "epubjs": "^0.3.93",
     "esbuild": "^0.28.2",
@@ -126,6 +126,12 @@
       "**/prebuilds/**"
     ],
     "npmRebuild": false,
+    "electronFuses": {
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "onlyLoadAppFromAsar": true,
+      "resetAdHocDarwinSignature": true
+    },
     "protocols": [
       {
         "name": "commonplace invite",

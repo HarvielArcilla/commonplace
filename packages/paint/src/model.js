@@ -23,6 +23,7 @@
 // each after the first pair as its difference from the one before.
 // area: [x, y, x, y, ...], a closed outline.
 
+import { mapAt, mapsIn, listIn } from '@commonplace/core/maps'
 import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 
@@ -54,12 +55,12 @@ export function setPage (ydoc, patch) {
   ydoc.transact(() => { for (const [k, v] of Object.entries(patch)) if (m.get(k) !== v) m.set(k, v) })
 }
 
-export const layerIds = (ydoc) => [...ydoc.getMap(LAYERS).entries()].map(([id, l]) => [l.get('z') || 0, id]).sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : 1)).map((x) => x[1])
+export const layerIds = (ydoc) => mapsIn(ydoc.getMap(LAYERS)).map(([id, l]) => [l.get('z') || 0, id]).sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : 1)).map((x) => x[1])
 export function readLayer (ydoc, id) {
-  const l = ydoc.getMap(LAYERS).get(id)
+  const l = mapAt(ydoc.getMap(LAYERS), id)
   if (!l) return null
   const blend = l.get('blend')
-  return { id, name: l.get('name') || 'Layer', visible: l.get('visible') !== false, opacity: l.has('opacity') ? clamp(l.get('opacity'), 0, 1) : 1, blend: BLENDS.some(([b]) => b === blend) ? blend : 'normal', marks: l.get('marks')?.toArray() || [] }
+  return { id, name: String(l.get('name') || 'Layer'), visible: l.get('visible') !== false, opacity: l.has('opacity') ? clamp(l.get('opacity'), 0, 1) : 1, blend: BLENDS.some(([b]) => b === blend) ? blend : 'normal', marks: listIn(l, 'marks').filter((m) => m && typeof m === 'object') }
 }
 // Bottom first.
 export const readLayers = (ydoc) => layerIds(ydoc).map((id) => readLayer(ydoc, id))

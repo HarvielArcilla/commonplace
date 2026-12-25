@@ -5,6 +5,7 @@
 import DxfParser from 'dxf-parser'
 
 const MAX_POINTS = 2000000
+const MAX_THINGS = 1000000 // (a block can be made of blocks made of blocks...)
 const UNITS = { 1: 'in', 2: 'ft', 4: 'mm', 5: 'cm', 6: 'm', 7: 'km' }
 const RAD = Math.PI / 180
 
@@ -98,8 +99,10 @@ export function readDxf (text) {
     points += run.length
     if (run.length && points <= MAX_POINTS) lines.push(run)
   }
+  let things = 0
   const walk = (entities, place, turn, scale, depth) => {
     for (const e of entities || []) {
+      if (++things > MAX_THINGS) return
       if (e.visible === false || hidden.has(e.layer) || points > MAX_POINTS) continue
       // (Drawn from below: x runs the other way.)
       const at = e.extrusionDirectionZ === -1 || e.extrusionDirection?.z === -1 ? chain(place, ([x, y]) => [-x, y]) : place

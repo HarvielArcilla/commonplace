@@ -18,8 +18,10 @@ import { normalizePage, PAGE_SIZES } from '../page.js'
 import { Styles } from './styles.js'
 import { toLatex } from './math.js'
 import { marksOf } from '../marks.js'
-import { blank } from '../units.js'
+import { blank, spanned } from '../units.js'
 import { readComments, personOf, timeOf } from './comments.js'
+
+const spanOf = (n, d) => (n && Number(attr(n, 'w:val')) > 0 ? spanned(attr(n, 'w:val')) : d)
 
 const MAX_PICTURE = 10 * 1024 * 1024
 const MAX_PICTURES = 80 * 1024 * 1024
@@ -368,11 +370,11 @@ export class Word {
       const row = { src: { node: tr }, header: Boolean(kid(trPr, 'w:tblHeader')) && !['0', 'false'].includes(attr(kid(trPr, 'w:tblHeader'), 'w:val')), cells: [] }
       let c = 0
       const gap = (n) => { for (let i = 0; i < n; i++) row.cells.push({ filler: true, col: c++, colspan: 1, rowspan: 1, units: [blank()] }) }
-      gap(Number(attr(kid(trPr, 'w:gridBefore'), 'w:val')) || 0)
+      gap(spanOf(kid(trPr, 'w:gridBefore'), 0))
       const next = new Map()
       for (const tc of under(tr, 'w:tc')) {
         const tcPr = kid(tc, 'w:tcPr')
-        const span = Math.max(1, Number(attr(kid(tcPr, 'w:gridSpan'), 'w:val')) || 1)
+        const span = spanOf(kid(tcPr, 'w:gridSpan'), 1)
         const merge = kid(tcPr, 'w:vMerge')
         const above = open.get(c)
         if (merge && (attr(merge, 'w:val') || 'continue') === 'continue' && above && above.colspan === span) {
@@ -387,7 +389,7 @@ export class Word {
         }
         c += span
       }
-      gap(Number(attr(kid(trPr, 'w:gridAfter'), 'w:val')) || 0)
+      gap(spanOf(kid(trPr, 'w:gridAfter'), 0))
       open.clear()
       for (const [k, v] of next) open.set(k, v)
       row.width = c

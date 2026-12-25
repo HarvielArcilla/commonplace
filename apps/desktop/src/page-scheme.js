@@ -1,11 +1,16 @@
 // Web pages shown as pages: an .html file (an upload, or a commonCode file)
-// served at cppage://<docId>/, its own origin, with rules of its own. Its
-// scripts run, but it can't reach the internet, other files' origins, the
-// app or your computer, and it can't navigate away (main.js stops that).
+// served at cppage://<docId>/, with rules of its own. Its scripts run, but
+// it can't reach the internet, other files, the app or your computer, and it
+// can't navigate away (main.js stops that), or make connections for calls,
+// which rules don't cover (preload.cjs). The window shows it in a sandbox
+// that has no origin, so even an empty frame inside it is a stranger to it:
+// otherwise that would be a way round. What it keeps in localStorage is kept
+// for it here, a file for each page.
 // Other files in the same folder are served beside it by name, so a page's
 // own style.css, script.js and pictures work.
 
 import { protocol } from 'electron'
+import fs from 'node:fs'
 import path from 'node:path'
 import { SOURCE } from '@commonplace/code'
 
@@ -37,15 +42,38 @@ const RULES = [
   "base-uri 'self'"
 ].join('; ')
 
+// Storage for a page with no origin to have any: what it kept last time, and
+// a word to the window when it changes (renderer/page-frame.js).
+const MOST_KEPT = 1024 * 1024
+const storage = (kept) => `<script>(()=>{const make=(data,tell)=>{const t={};const api={getItem:k=>Object.hasOwn(data,k)?data[k]:null,setItem:(k,v)=>{data[String(k)]=String(v);tell()},removeItem:k=>{delete data[k];tell()},clear:()=>{for(const k in data)delete data[k];tell()},key:i=>Object.keys(data)[i]??null};return new Proxy(t,{get:(_,k)=>k==='length'?Object.keys(data).length:Object.hasOwn(api,k)?api[k]:Object.hasOwn(data,k)?data[k]:undefined,set:(_,k,v)=>(api.setItem(k,v),true),deleteProperty:(_,k)=>(api.removeItem(k),true),has:(_,k)=>Object.hasOwn(data,k)||k in api,ownKeys:()=>Object.keys(data),getOwnPropertyDescriptor:(_,k)=>Object.hasOwn(data,k)?{value:data[k],writable:true,enumerable:true,configurable:true}:undefined})};let timer=0;const kept=${kept};const tell=()=>{clearTimeout(timer);timer=setTimeout(()=>parent.postMessage({commonplaceKeep:kept},'*'),200)};Object.defineProperty(window,'localStorage',{value:make(kept,tell)});Object.defineProperty(window,'sessionStorage',{value:make({},()=>{})})})()</script>`
+let keepIn = null
+const keptFile = (id) => (/^[a-z0-9]{8,80}$/i.test(id) ? path.join(keepIn, `${id}.json`) : null)
+function keptOf (id) {
+  try {
+    const data = JSON.parse(fs.readFileSync(keptFile(id), 'utf8'))
+    // (Inside a <script>: nothing in it may end it.)
+    return JSON.stringify(Object.fromEntries(Object.entries(data).filter(([, v]) => typeof v === 'string'))).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, '')
+  } catch { return '{}' }
+}
+export function keepForPage (id, data) {
+  const file = keptFile(String(id))
+  const text = JSON.stringify(Object.fromEntries(Object.entries(data && typeof data === 'object' ? data : {}).filter(([, v]) => typeof v === 'string')))
+  if (!file || text.length > MOST_KEPT) return false
+  fs.mkdirSync(keepIn, { recursive: true })
+  fs.writeFileSync(file, text)
+  return true
+}
+
 const LINKS = '<script>addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(!a||e.defaultPrevented)return;var u=a.href;if(/^(https?:|mailto:)/i.test(u)){e.preventDefault();parent.postMessage({commonplaceLink:u},"*")}},true)</script>'
 
 export const isPage = (name) => PAGE_EXTS.has(path.extname(String(name || '')).slice(1).toLowerCase())
 
-export const PAGE_SCHEME_DEF = { scheme: PAGE_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }
+export const PAGE_SCHEME_DEF = { scheme: PAGE_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }
 
 // drive() and local() give the Drive and the files open from this
 // computer (local-docs.js) running now.
-export function servePages (drive, local) {
+export function servePages (drive, local, dir) {
+  keepIn = dir
   protocol.handle(PAGE_SCHEME, (req) => {
     try {
       const host = new URL(req.url).hostname
@@ -85,7 +113,7 @@ function serve (drive, req) {
   if (!type) return new Response('Not shown here', { status: 415 })
   let body = bytesOf(drive, file)
   if (!body) return new Response('Not here yet', { status: 404 })
-  if (file === page && ext !== 'xhtml') body = withLinks(body)
+  if (file === page && ext !== 'xhtml') body = withLinks(body, url.hostname)
   return respond(body, type)
 }
 
@@ -100,7 +128,7 @@ function serveLocal (local, req) {
   if (!want || want === name) {
     const ext = path.extname(name).slice(1).toLowerCase()
     const body = local.pageText(url.hostname)
-    return body ? respond(ext === 'xhtml' ? body : withLinks(body), TYPES[ext]) : new Response('Not here', { status: 404 })
+    return body ? respond(ext === 'xhtml' ? body : withLinks(body, url.hostname), TYPES[ext]) : new Response('Not here', { status: 404 })
   }
   if (want.includes('/')) return new Response('Not here', { status: 404 })
   const type = TYPES[path.extname(want).slice(1).toLowerCase()]
@@ -113,11 +141,11 @@ function serveLocal (local, req) {
 // Links out of the page are offered to the window, which asks before
 // opening them in the browser. (Only a convenience: the window blocks the
 // page from leaving whatever it does.)
-function withLinks (body) {
+function withLinks (body, id) {
   const html = body.toString('utf8')
   const at = /<head\b[^>]*>/i.exec(html) || /<html\b[^>]*>/i.exec(html) || /<!doctype[^>]*>/i.exec(html)
   const i = at ? at.index + at[0].length : 0
-  return Buffer.from(html.slice(0, i) + LINKS + html.slice(i), 'utf8')
+  return Buffer.from(html.slice(0, i) + storage(keptOf(id)) + LINKS + html.slice(i), 'utf8')
 }
 
-const respond = (body, type) => new Response(body, { status: 200, headers: { 'Content-Type': type, 'Content-Security-Policy': RULES, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' } })
+const respond = (body, type) => new Response(body, { status: 200, headers: { 'Content-Type': type, 'Content-Security-Policy': RULES, 'Cache-Control': 'no-store', 'X-DNS-Prefetch-Control': 'off', 'Access-Control-Allow-Origin': 'null', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' } })

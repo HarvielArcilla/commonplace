@@ -50,6 +50,7 @@ export class AiServer {
         if (!line.trim()) continue
         let m
         try { m = JSON.parse(line) } catch { say({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'That isn’t JSON.' } }); continue }
+        if (!m || typeof m !== 'object') { say({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'That isn’t a request.' } }); continue }
         if (!client) {
           key = m.key
           client = this.access.who(key)
@@ -60,12 +61,13 @@ export class AiServer {
         }
         // (One that's been removed, or given a new key, stops at once.)
         if (!this.access.still(client, key)) { c.destroy(); return }
-        for (const one of Array.isArray(m) ? m : [m]) this._answer(client, one).then((r) => { if (r) say(r) })
+        for (const one of Array.isArray(m) ? m : [m]) this._answer(client, one || {}).then((r) => { if (r) say(r) }).catch(() => say({ jsonrpc: '2.0', id: one?.id ?? null, error: { code: -32603, message: 'That went wrong.' } }))
       }
     })
   }
 
-  async _answer (client, { id, method, params = {} }) {
+  async _answer (client, { id, method, params }) {
+    params = params && typeof params === 'object' ? params : {}
     if (id === undefined || id === null) return null // (a notification)
     const ok = (result) => ({ jsonrpc: '2.0', id, result })
     switch (method) {

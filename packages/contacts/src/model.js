@@ -14,6 +14,7 @@
 // Each contact is its own map, and each field its own entry, so two people
 // editing different contacts, or different fields of one, never collide.
 
+import { mapAt, mapsIn } from '@commonplace/core/maps'
 import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 
@@ -69,16 +70,16 @@ export function deleteContacts (ydoc, ids) {
 }
 
 export function readContact (ydoc, id) {
-  const c = contactsMap(ydoc).get(id)
+  const c = mapAt(contactsMap(ydoc), id)
   return c ? { id, ...c.toJSON() } : null
 }
 
 // What a contact is called: their name, or what else there is.
-export const displayName = (c) => c?.name || c?.person?.name || c?.emails?.[0]?.value || c?.org || c?.phones?.[0]?.value || 'No name'
+export const displayName = (c) => String(c?.name || c?.person?.name || c?.emails?.[0]?.value || c?.org || c?.phones?.[0]?.value || 'No name')
 
 const sortKey = (c) => displayName(c).toLocaleLowerCase()
-export const allContacts = (ydoc) => [...contactsMap(ydoc).keys()]
-  .map((id) => readContact(ydoc, id))
+export const allContacts = (ydoc) => mapsIn(contactsMap(ydoc))
+  .map(([id]) => readContact(ydoc, id))
   .sort((a, b) => sortKey(a).localeCompare(sortKey(b)))
 
 export const normalEmail = (e) => String(e || '').trim().toLowerCase()

@@ -36,7 +36,7 @@ import { canEdit } from './members.js'
 import { usesOutbox } from './gate.js'
 import { directory } from './devices.js'
 import { verifySignature } from './identity.js'
-import { MsgReader, encodeMsg, boxKeys, putProof, compactProof, dropProof, chunkProof, sha256hex, MAX_NAMES } from './relay-protocol.js'
+import { messageReader, encodeMsg, boxKeys, putProof, compactProof, dropProof, chunkProof, sha256hex, MAX_NAMES } from './relay-protocol.js'
 import { isHex64 } from './ids.js'
 import { fileSecret } from './spaces.js'
 
@@ -121,7 +121,7 @@ export class RelayClient extends EventEmitter {
     const link = { socket, send: (head, payload) => socket.write(encodeMsg(head, payload)), boxes: new Map(), of: new Map(), pending: new Map(), calls: new Map(), puts: [], putting: 0, known: new Set(), full: false }
     link.chunkConn = { relay: keyHex, chunkSend: (type, docId, plain) => this._ask(link, docId, type, plain) }
     this.links.set(keyHex, link)
-    const reader = new MsgReader((head, payload) => this._onMessage(keyHex, link, head, payload))
+    const reader = messageReader((head, payload) => this._onMessage(keyHex, link, head, payload))
     socket.on('data', (chunk) => { try { reader.push(chunk) } catch { socket.destroy() } })
     socket.on('error', () => {})
     socket.on('close', () => {

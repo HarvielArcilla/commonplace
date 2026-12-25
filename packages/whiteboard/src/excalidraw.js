@@ -69,8 +69,8 @@ function shapesOf (data) {
 export function importExcalidraw (ydoc, text, { x = 0, y = 0 } = {}) {
   const { shapes } = shapesOf(read(text))
   const all = [...shapes]
-  const minX = Math.min(...all.map(([, s]) => s.x), 0)
-  const minY = Math.min(...all.map(([, s]) => s.y), 0)
+  const minX = all.reduce((n, [, s]) => Math.min(n, s.x), 0)
+  const minY = all.reduce((n, [, s]) => Math.min(n, s.y), 0)
   const ids = new Map()
   let added = 0
   let left = 0

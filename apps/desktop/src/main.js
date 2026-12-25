@@ -44,11 +44,11 @@ import { Mail } from './mail.js'
 import { importIcs } from '@commonplace/calendar/ics'
 import { looksLikeText, decodeText, MAX_CODE_BYTES } from '@commonplace/code'
 import { FILE_SCHEME_DEF, serveFiles, viewerFor, fileUrl } from './file-stream.js'
-import { PAGE_SCHEME_DEF, servePages, isPage, PAGE_SCHEME } from './page-scheme.js'
+import { PAGE_SCHEME_DEF, servePages, keepForPage, isPage, PAGE_SCHEME } from './page-scheme.js'
 import { LocalDocs, CODE_TOO, LOCAL_SCHEME_DEF, serveLocal } from './local-docs.js'
 import { writeDeck } from '@commonplace/slides/deck-write'
 import { readXls, readPpt, readDoc } from '@commonplace/formats/old-office'
-import { viewerKind } from './viewers.js'
+import { viewerKind, readPsdLayers } from './viewers.js'
 import { VideoSaves } from './video-save.js'
 import { KINDS, readOther, letters, letterFiles } from './other-files.js'
 import { LocalFolders } from '@commonplace/drive/local-folders'
@@ -74,6 +74,8 @@ import { registerHelpers } from './ipc/helpers.js'
 import { registerRunning } from './ipc/running.js'
 import { registerMedia } from './ipc/media.js'
 import { isSong, readSongFile } from './ipc/music.js'
+import { addLayer, layerIds, setPage, updateLayer, LAYERS as PAINT_LAYERS } from '@commonplace/paint/model'
+import { orDamaged } from '@commonplace/formats/damaged'
 import { putInSong } from '@commonplace/music/into'
 import { readSaved, writeSaved, writeWhole } from '@commonplace/core/whole'
 import { TellWindow } from './tell-window.js'
@@ -319,6 +321,7 @@ function createWindow () {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
+      nodeIntegrationInSubFrames: true, // (only so preload.cjs runs in them: they stay sandboxed)
       plugins: true, // Chromium's PDF viewer, for uploaded PDFs
       spellcheck: true
     }
@@ -485,7 +488,7 @@ async function withFile (name, bytes, fn) {
   } finally { fs.rm(dir, { recursive: true, force: true }).catch(() => {}) }
 }
 
-async function importBytes (bytes, name, folderId) {
+const importBytes = orDamaged(async (bytes, name, folderId) => {
   const ext = SAME_AS[path.extname(name).toLowerCase()] || path.extname(name).toLowerCase()
   const title = path.basename(name, path.extname(name))
   const made = async (type, fill) => {
@@ -568,6 +571,18 @@ async function importBytes (bytes, name, folderId) {
       return { content: null, warnings: 0, note: `${song.tracks.length} track${song.tracks.length === 1 ? '' : 's'}` }
     })
   }
+  // Photoshop files become paintings, layer for layer.
+  if (ext === '.psd' || ext === '.psb') {
+    const { page, layers, left } = await readPsdLayers(bytes)
+    return made('paint', (ydoc) => {
+      ydoc.transact(() => {
+        for (const id of layerIds(ydoc)) ydoc.getMap(PAINT_LAYERS).delete(id)
+        setPage(ydoc, page)
+        for (const l of layers) updateLayer(ydoc, addLayer(ydoc, { name: l.name, marks: [l.mark] }), { visible: l.visible, opacity: l.opacity, blend: l.blend })
+      })
+      return { content: null, warnings: left, note: `${layers.length} layer${layers.length === 1 ? '' : 's'}`, warningText: left ? `${left} effect${left === 1 ? '' : 's'} or adjustment${left === 1 ? '' : 's'} didn’t come over.` : '' }
+    })
+  }
   // Diagrams: draw.io files and Mermaid flowcharts become boards.
   if (ext === '.mmd' || ext === '.mermaid') {
     const graph = parseMermaid(bytes.toString('utf8'))
@@ -626,7 +641,7 @@ async function importBytes (bytes, name, folderId) {
     return { docId, content: null, warnings: 0 }
   }
   return null
-}
+})
 
 // What takes a file's contents out of it: refused when its owner has turned
 // that off for people who can only view or comment.
@@ -964,6 +979,7 @@ function registerIpc () {
     const r = drive.uploads.range(docId, 0, 2 * 1024 * 1024 - 1)
     return { kind: 'text', text: decodeText(Buffer.concat([...r.chunks()])), cut: r.size > r.length, name: st.name, editable: st.size <= MAX_CODE_BYTES }
   }
+  handle('page:keep', (_e, id, data) => keepForPage(id, data))
   handle('files:preview', (_e, docId) => previewUpload(docId))
   // A look at a file without opening it (renderer/look.js): how it's shown,
   // and what that needs. Nothing about the file changes, not even when it
@@ -1349,7 +1365,7 @@ app.whenReady().then(async () => {
   if (last) pendingNotice = last.ok ? 'commonplace was updated to the newest version.' : (app.isPackaged ? `commonplace couldn’t install the new version, and is still on this one. It will try again; what happened is in ${last.log}.` : `commonplace couldn’t update itself. Run the install command again, or see ${last.log}.`)
   registerIpc()
   serveFiles(() => drive)
-  servePages(() => drive, () => localDocs)
+  servePages(() => drive, () => localDocs, path.join(app.getPath('userData'), 'kept-by-pages'))
   serveLocal(() => localFolders)
   words = new WordsAsker({ send, show: () => showWindow() })
   hereOn = new HereAlwaysOn({ dir: path.join(app.getPath('userData'), 'always-on'), read: readSettings, write: writeSettings, swarm: ownSwarm, apps: APPS, version: app.getVersion(), storageKey: () => storageKey, drive: () => drive, ask: (question) => words.ask(question), changed: () => { send('here:changed', hereOn.state()); updateTray() } })

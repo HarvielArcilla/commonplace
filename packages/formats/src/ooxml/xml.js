@@ -6,7 +6,7 @@
 //   node { name, attrs (as written), kids, start, end, from, to }
 //   from and to are around what's inside it; a text node has only `text`.
 
-const PIECE = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[([\s\S]*?)\]\]>|<!DOCTYPE[^>]*>|<(\/?)([\w:.-]+)((?:[^>"'/]|"[^"]*"|'[^']*'|\/(?!>))*)(\/?)>|[^<]+/g
+const PIECE = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[([\s\S]*?)\]\]>|<!DOCTYPE[^>]*>|<(\/?)([\w:.-]+)((?:[^<>"'/]|"[^<"]*"|'[^<']*'|\/(?!>))*)(\/?)>|[^<]+/g
 
 export const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
   // (Characters XML can't hold.)
@@ -14,7 +14,13 @@ export const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 export const unesc = (s) => (s.includes('&') ? s.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(\w+));/gi, (all, hex, dec, name) => { try { return hex ? String.fromCodePoint(parseInt(hex, 16)) : dec ? String.fromCodePoint(Number(dec)) : ENTITIES[name] ?? all } catch { return '' } }) : s)
 
+// (One left open would be looked for to the end of the file, from each
+// place it could start.)
+const UNCLOSED = [['<!--', '-->'], ['<?', '?>'], ['<![CDATA[', ']]>'], ['<!DOCTYPE', '>']]
+const leftOpen = (src) => UNCLOSED.some(([open, close]) => { const at = src.lastIndexOf(open); return at >= 0 && src.indexOf(close, at + open.length) < 0 })
+
 export function parseXml (src) {
+  if (leftOpen(src)) throw new Error('This file couldn’t be read. It may be damaged.')
   const top = { name: '', attrs: '', kids: [], start: 0, end: src.length, from: 0, to: src.length, src, up: null }
   let at = top
   for (const m of src.matchAll(PIECE)) {

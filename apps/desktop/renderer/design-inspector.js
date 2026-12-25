@@ -7,6 +7,7 @@ import { FRAME_SIZES, FONT_NAMES, TEXT_TYPES, CONTAINERS, FILLED, BLENDS, childr
 import { KEEPS } from '@commonplace/design/flow'
 import { readColors, addColor, setColor, removeColor } from '@commonplace/design/colors'
 import { el, openMenu } from './ui.js'
+import { playDesign, ARRIVES } from './design-play.js'
 import { shareSelf, showBox, render, shapeNow } from './canvas-view.js'
 
 const INK = '#1f2430'
@@ -247,9 +248,12 @@ function component ({ v, one, sel, has }) {
   const go = (ids) => { v.selected = new Set(ids); shareSelf(v); render(v) }
   if (one?.type === 'component') return section('Component', el('p', { class: 'insp-note' }, 'Copies of it change when it changes.'), button('Place a copy', () => v.app.placeCopy(v, one)))
   if (one?.type === 'instance') {
+    const others = allShapes(v.ydoc).filter((s) => s.type === 'component')
     const from = readShape(v.ydoc, one.ref)
     const texts = from ? childrenOf(allShapes(v.ydoc), from.id).filter((s) => s.text) : []
     return section('Component',
+      // (Another one in its place: a button pressed, a card in the dark.)
+      others.length > 1 ? row('Which', choice(one.ref, others.map((s) => [s.id, s.name || 'Component']), (x) => { const to = others.find((s) => s.id === x); updateShape(v.ydoc, one.id, { ref: x, w: one.w * (to.w / (from?.w || to.w)), h: one.h * (to.h / (from?.h || to.h)) }) }, 'Which component')) : null,
       el('p', { class: 'insp-note' }, from ? `A copy of “${from.name || 'Component'}”.${texts.length ? ' Its words can be its own:' : ''}` : 'Its component was deleted.'),
       ...texts.slice(0, 12).map((t) => el('input', { type: 'text', class: 'insp-text', value: one[`say.${t.id}`] ?? '', placeholder: t.text, 'aria-label': `Instead of “${t.text}”`, onchange: (e) => { if (e.target.value) updateShape(v.ydoc, one.id, { [`say.${t.id}`]: e.target.value }); else v.ydoc.getMap(SHAPES).get(one.id)?.delete(`say.${t.id}`) } })),
       from ? button('Go to the component', () => { showBox(v, from); go([from.id]) }) : null,
@@ -259,7 +263,18 @@ function component ({ v, one, sel, has }) {
   return null
 }
 
-const SECTIONS = [place, arrange, flow, frame, fill, line, image, words, effects, component]
+// Where a click on it goes, when the design is tried out (design-play.js).
+function goes ({ v, one, set }) {
+  if (!one || CONTAINERS.has(one.type)) return null
+  const list = frames(v.ydoc).filter((f) => f.id !== one.parent)
+  if (!list.length && !one.goes) return null
+  return section('When it’s clicked',
+    row('Goes to', choice(one.goes || '', [['', 'Nowhere'], ...list.map((f) => [f.id, f.name || 'Frame']), ['back', 'Back'], ...(one.goes && one.goes !== 'back' && !list.some((f) => f.id === one.goes) ? [[one.goes, 'A frame that’s gone']] : [])], (x) => set({ goes: x }), 'Where a click goes')),
+    one.goes ? row('Arrives', choice(one.comes || 'none', ARRIVES, (x) => set({ comes: x }), 'How it arrives')) : null,
+    one.goes ? button('Try it', () => playDesign(v)) : null)
+}
+
+const SECTIONS = [place, arrange, flow, frame, fill, line, image, words, effects, goes, component]
 
 // ---- lining things up ---------------------------------------------------------------------
 

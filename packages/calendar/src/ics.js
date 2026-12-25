@@ -43,6 +43,21 @@ const lines = (list) => list.filter(Boolean).map((l) => `${fold(l)}\n`).join('')
 
 // ---- reading ---------------------------------------------------------------------
 
+// A line's name and parameters, up to the first colon outside quotes.
+function headOf (line) {
+  const parts = []
+  let [from, quoted] = [0, false]
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === '"') quoted = !quoted
+    else if (!quoted && (line[i] === ';' || line[i] === ':')) {
+      parts.push(line.slice(from, i))
+      if (line[i] === ':') return { colon: i, parts }
+      from = i + 1
+    }
+  }
+  return { colon: -1, parts: [line] }
+}
+
 // A file's events: [{ from, to, props, alarms }], each line with where it
 // is in the text ({ name, params, head, value, from, to }).
 function parse (text) {
@@ -54,9 +69,8 @@ function parse (text) {
   for (const m of text.matchAll(/[^\n]+(?:\n[ \t][^\n]*)*(?:\n|$)/g)) {
     const line = m[0].replace(/\n$/, '').replace(/\n[ \t]/g, '')
     if (!line.trim()) continue
-    const colon = line.search(/:(?=(?:[^"]*"[^"]*")*[^"]*$)/) // the first colon outside quotes
+    const { colon, parts: [name, ...params] } = headOf(line)
     const head = line.slice(0, colon)
-    const [name, ...params] = head.split(/;(?=(?:[^"]*"[^"]*")*[^"]*$)/)
     const p = { name: name.toUpperCase(), head, params: Object.fromEntries(params.map((x) => { const [k, ...v] = x.split('='); return [k.toUpperCase(), v.join('=').replace(/^"|"$/g, '')] })), value: line.slice(colon + 1), from: m.index, to: m.index + m[0].length }
     const what = p.value.trim().toUpperCase()
     if (p.name === 'BEGIN') {

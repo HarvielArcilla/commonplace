@@ -21,6 +21,7 @@
 // shape is its own map, so people moving or editing different shapes never
 // collide.
 
+import { mapAt, mapsIn } from '@commonplace/core/maps'
 import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 import { turnedBox } from './transform.js'
@@ -38,13 +39,16 @@ export function initBoard () {}
 
 export function topZ (ydoc) {
   let z = 0
-  for (const s of ydoc.getMap(SHAPES).values()) z = Math.max(z, s.get('z') || 0)
+  for (const [, s] of mapsIn(ydoc.getMap(SHAPES))) z = Math.max(z, number(s.get('z')) || 0)
   return z
 }
 
+const TOP = Symbol('the highest shape added in this change') // (looked for once, however many are added)
 export function addShape (ydoc, fields) {
   const id = newId()
-  ydoc.transact(() => {
+  ydoc.transact((change) => {
+    const z = (change.meta.get(TOP) ?? topZ(ydoc)) + 1
+    change.meta.set(TOP, z)
     const s = new Y.Map()
     ydoc.getMap(SHAPES).set(id, s)
     const { text = '', ...rest } = fields
@@ -59,7 +63,7 @@ export function addShape (ydoc, fields) {
       connector: { w: 120, h: 0, color: INKS[0], from: null, to: null, route: 'straight', head: 'arrow', tail: 'none', size: 15 },
       ...Object.fromEntries(Object.entries(DIAGRAM_BOXES).map(([type, [w, h]]) => [type, { w, h, color: type === 'icon' ? '#ffffff' : type === 'card' ? '#ffffff' : '#ffffff', size: type === 'icon' ? 15 : 17 }]))
     }[fields.type] || {}
-    for (const [k, v] of Object.entries({ x: 0, y: 0, ...defaults, ...rest, z: topZ(ydoc) + 1 })) s.set(k, v)
+    for (const [k, v] of Object.entries({ x: 0, y: 0, ...defaults, ...rest, z })) s.set(k, v)
     if (HAS_TEXT.has(fields.type)) { const t = new Y.Text(); t.insert(0, text); s.set('text', t) }
   })
   return id
@@ -199,18 +203,40 @@ export function tidy (ydoc, ids, { direction = 'down' } = {}) {
   return true
 }
 
+// What's a number about a shape. Whoever may edit can write anything, so one
+// that isn't a number is left out: it goes into the drawing as it is.
+const PLACE = ['x', 'y', 'w', 'h']
+const NUMBERS = ['z', 'size', 'radius', 'opacity', 'strokeWidth', 'fillTurn', 'shadow', 'shadowX', 'shadowY', 'shadowStrength', 'blur', 'weight', 'leading', 'track', 'turn', 'sides', 'star', 'gap', 'pad']
+const COLORS = ['color', 'color2', 'stroke', 'ink', 'shadowColor'] // (never an address to fetch)
+const FAR = 1e7
+const number = (v) => (Number.isFinite(v) ? Math.max(-FAR, Math.min(FAR, v)) : undefined)
+
 export function readShape (ydoc, id) {
-  const s = ydoc.getMap(SHAPES).get(id)
+  const s = mapAt(ydoc.getMap(SHAPES), id)
   if (!s) return null
   const out = { id }
   for (const [k, v] of s.entries()) out[k] = v instanceof Y.Text ? v.toString() : v
+  for (const k of PLACE) if (k in out) out[k] = number(out[k]) ?? 0
+  for (const k of NUMBERS) if (k in out && (out[k] = number(out[k])) === undefined) delete out[k]
+  for (const k of COLORS) if (k in out && (typeof out[k] !== 'string' || /url\s*\(/i.test(out[k]))) delete out[k]
+  if ('points' in out) out.points = Array.isArray(out.points) ? out.points.map((n) => number(n) ?? 0) : []
   return out
 }
 
 export const shapeText = (ydoc, id) => ydoc.getMap(SHAPES).get(id)?.get('text') || null
 
 export function allShapes (ydoc) {
-  return [...ydoc.getMap(SHAPES).keys()].map((id) => readShape(ydoc, id)).sort((a, b) => (a.z || 0) - (b.z || 0) || (a.id < b.id ? -1 : 1))
+  const all = mapsIn(ydoc.getMap(SHAPES)).map(([id]) => readShape(ydoc, id)).sort((a, b) => (a.z || 0) - (b.z || 0) || (a.id < b.id ? -1 : 1))
+  return all.some((s) => s.parent) ? outOfCircles(all) : all
+}
+
+// Two people can each put a frame inside the other's at the same moment.
+// Then neither is inside anything: on every computer alike.
+function outOfCircles (all) {
+  const byId = new Map(all.map((s) => [s.id, s]))
+  const round = all.filter((s) => { const seen = new Set(); for (let p = byId.get(s.parent); p && !seen.has(p.id); p = byId.get(p.parent)) { if (p.id === s.id) return true; seen.add(p.id) } return false })
+  for (const s of round) delete s.parent
+  return all
 }
 
 // The box a shape covers, normalized (for selection and fitting).

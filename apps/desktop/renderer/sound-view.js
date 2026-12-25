@@ -27,7 +27,7 @@ function recording (root, src, name, facts, gone) {
   const canvas = el('canvas', { class: 'sound-shape', role: 'slider', tabindex: '0', 'aria-label': 'Where it’s playing', 'aria-valuemin': '0' })
   const play = el('button', { type: 'button', class: 'sound-play', onclick: () => (audio.paused ? audio.play() : audio.pause()) })
   const time = el('span', { class: 'sound-time' }, '0:00')
-  let [values, url, frame] = [null, null, 0]
+  let [values, most, url, frame] = [null, 1, null, 0] // most: the loudest there is, which fills it
   root.append(el('p', { class: 'file-audio-name' }, name), canvas, el('div', { class: 'sound-tools' }, play, time), audio)
   const draw = () => {
     const [w, h] = [canvas.clientWidth, canvas.clientHeight]
@@ -45,7 +45,7 @@ function recording (root, src, name, facts, gone) {
     for (let i = 0; i < n; i++) {
       let top = 0
       if (values) for (let k = Math.floor(i * per); k < Math.min(values.length, Math.ceil((i + 1) * per)); k++) top = Math.max(top, values[k])
-      const tall = Math.max(2, top * (h - 4))
+      const tall = Math.max(2, (top / most) * (h - 4))
       c.fillStyle = look.getPropertyValue(i / n < at ? '--mark' : '--ink-faint')
       c.globalAlpha = i / n < at ? 1 : 0.55
       c.fillRect(i * 3, (h - tall) / 2, 2, tall)
@@ -75,7 +75,7 @@ function recording (root, src, name, facts, gone) {
   seen.observe(canvas)
   const shape = async (from) => {
     const m = await import('./video-media.js')
-    await m.loudness(from, (v) => { values = v; draw() }, gone)
+    await m.loudness(from, (v) => { values = v; most = Math.max(0.05, v.reduce((a, b) => Math.max(a, b), 0)); draw() }, gone)
   }
   const begin = async () => {
     // (Browsers don't play .aif: it's put in a .wav first.)

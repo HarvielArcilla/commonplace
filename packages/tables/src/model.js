@@ -12,6 +12,7 @@
 // What's worked out (formulas, lookups, the other side of a link) isn't
 // stored: values.js works it out. No DOM code.
 
+import { mapAt, mapsIn } from '@commonplace/core/maps'
 import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 import { isDay } from '@commonplace/tasks/days'
@@ -51,7 +52,7 @@ export const VIEW_TYPES = { grid: 'Grid', board: 'Board', calendar: 'Calendar', 
 
 
 const byOrder = (a, b) => (a.order || 0) - (b.order || 0) || (a.id < b.id ? -1 : 1)
-const listOf = (map) => (map ? [...map.entries()].map(([id, m]) => ({ id, ...m.toJSON() })).sort(byOrder) : [])
+const listOf = (map) => (map ? mapsIn(map).map(([id, m]) => ({ id, ...m.toJSON() })).sort(byOrder) : [])
 const lastOrder = (map) => { let n = 0; for (const m of map.values()) n = Math.max(n, m.get('order') ?? m.get('~order') ?? 0); return n + 1 }
 // A place after `afterId` (null: first) among things in order.
 function placeAfter (list, afterId, at = 'order') {
@@ -62,15 +63,15 @@ function placeAfter (list, afterId, at = 'order') {
 }
 
 const tablesMap = (ydoc) => ydoc.getMap(TABLES)
-export const tableMap = (ydoc, id) => tablesMap(ydoc).get(id)
+export const tableMap = (ydoc, id) => mapAt(tablesMap(ydoc), id)
 const fieldsMap = (ydoc, id) => tableMap(ydoc, id)?.get('fields')
 export const recordsMap = (ydoc, id) => tableMap(ydoc, id)?.get('records')
 const viewsMap = (ydoc, id) => tableMap(ydoc, id)?.get('views')
 
-export const readTables = (ydoc) => [...tablesMap(ydoc).entries()].map(([id, t]) => ({ id, name: t.get('name') || 'Table', order: t.get('order') || 0 })).sort(byOrder)
+export const readTables = (ydoc) => mapsIn(tablesMap(ydoc)).map(([id, t]) => ({ id, name: t.get('name') || 'Table', order: t.get('order') || 0 })).sort(byOrder)
 export const readFields = (ydoc, tableId) => listOf(fieldsMap(ydoc, tableId))
 export const readViews = (ydoc, tableId) => listOf(viewsMap(ydoc, tableId))
-export const readRecord = (ydoc, tableId, id) => { const r = recordsMap(ydoc, tableId)?.get(id); return r ? { id, ...r.toJSON() } : null }
+export const readRecord = (ydoc, tableId, id) => { const r = mapAt(recordsMap(ydoc, tableId), id); return r ? { id, ...r.toJSON() } : null }
 export function readRecords (ydoc, tableId) {
   const map = recordsMap(ydoc, tableId)
   return map ? [...map.entries()].map(([id, r]) => ({ id, ...r.toJSON() })).sort((a, b) => (a['~order'] || 0) - (b['~order'] || 0) || (a.id < b.id ? -1 : 1)) : []

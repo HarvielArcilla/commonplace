@@ -369,7 +369,38 @@ export function criterion (crit) {
   }
 }
 
-export const wildcard = (s) => new RegExp(`^${String(s).replace(/~([*?~])|([*?])|[.+^${}()|[\]\\/-]/g, (all, own, any) => (own ? `\\${own}` : any ? (any === '*' ? '[\\s\\S]*' : '[\\s\\S]') : `\\${all}`))}$`, 'i')
+// Text to look for with * and ? in it. test(s): all of s is that; find(s):
+// where the first of it starts, or -1. (By hand rather than as a regular
+// expression, which can take longer than anyone would wait for a pattern
+// with many stars.)
+export function wildcard (pattern) {
+  const runs = [[]] // what's between the stars; null is any one character
+  const p = String(pattern).toLowerCase()
+  for (let i = 0; i < p.length; i++) {
+    if (p[i] === '~' && '*?~'.includes(p[i + 1] || ' ')) runs.at(-1).push(p[++i])
+    else if (p[i] === '*') runs.push([])
+    else runs.at(-1).push(p[i] === '?' ? null : p[i])
+  }
+  const here = (run, s, at) => run.every((c, k) => at + k < s.length && (c === null || c === s[at + k]))
+  const next = (run, s, from) => { for (let at = from; at + run.length <= s.length; at++) if (here(run, s, at)) return at; return -1 }
+  // The places of the runs from the kth on, each as early as it can be.
+  const rest = (s, from, upTo) => { let at = from; for (const run of runs.slice(1, upTo)) { const hit = next(run, s, at); if (hit < 0) return -1; at = hit + run.length } return at }
+  return {
+    test (text) {
+      const s = String(text).toLowerCase()
+      const [first, last] = [runs[0], runs.at(-1)]
+      if (runs.length === 1) return s.length === first.length && here(first, s, 0)
+      if (!here(first, s, 0)) return false
+      const at = rest(s, first.length, -1)
+      return at >= 0 && at + last.length <= s.length && here(last, s, s.length - last.length)
+    },
+    find (text) {
+      const s = String(text).toLowerCase()
+      const at = next(runs[0], s, 0)
+      return at >= 0 && rest(s, at + runs[0].length) >= 0 ? at : -1
+    }
+  }
+}
 
 // The *IFS functions: values of `target` where every (range, criterion)
 // pair matches. count: count matching cells rather than numbers.

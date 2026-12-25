@@ -111,6 +111,10 @@ export function mountVideo ({ parent, src, o, name, near, srcOf, writable = () =
     get edited () { return isEdited(ydoc) },
     get own () { return v.editing ? [v.editButton, v.saveButton] : [v.editButton] },
     foot: [],
+    more: () => (v.player ? [
+      { label: 'Save the cut for Final Cut or Resolve…', hint: '.fcpxml: clips, sound, speeds and dissolves', icon: icons.download, onSelect: () => saveCut(v, 'fcpxml') },
+      { label: 'Save the cut as an EDL…', hint: 'Only the cuts, for nearly any editor', icon: icons.download, onSelect: () => saveCut(v, 'edl') }
+    ] : []),
     // (For following someone: where they are in it.)
     sight: {
       place: () => ({ t: v.player ? v.player.time : Math.round((v.plain?.currentTime || 0) * SECOND), on: v.player ? v.player.playing : Boolean(v.plain && !v.plain.paused) }),
@@ -564,6 +568,24 @@ function placeThing (v, box) {
 // ---- saving ----------------------------------------------------------------------------------------------
 
 const EXT = /\.([a-z0-9]+)$/i
+
+// Where every clip goes, for another program (@commonplace/video/interchange).
+async function saveCut (v, how) {
+  let p = null
+  try {
+    const m = await media()
+    p = await m.plan({ ydoc: v.ydoc, duration: v.duration, url: v.url })
+    const files = new Map()
+    for (const [source, i] of p.inputs) {
+      const item = [...p.all.clips, ...p.all.overs, ...p.all.sounds].find((c) => c.source === source)
+      files.set(source, { name: source ? item.name : v.name, still: Boolean(i.image), seconds: i.input ? await i.input.computeDuration() : 0, picture: Boolean(i.image || await i.input.getPrimaryVideoTrack()), sound: Boolean(i.input && await i.input.getPrimaryAudioTrack()) })
+    }
+    const { writeFcpxml, writeEdl } = await import('@commonplace/video/interchange')
+    const name = v.name.replace(EXT, '')
+    const saved = await cp.saveText(`${name}.${how}`, (how === 'edl' ? writeEdl : writeFcpxml)({ all: p.all, files, name, fps: p.fps, width: p.size.width, height: p.size.height }))
+    if (saved) toast(`Saved ${saved}. Keep the video files in the same folder as it, so the other program finds them.`, null, { timeout: 7000 })
+  } catch (err) { toast(cleanError(err)) } finally { p?.close() }
+}
 
 async function saveVideo (v, where) {
   if (v.saving) return

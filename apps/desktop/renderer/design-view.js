@@ -21,6 +21,7 @@ import { toolButton, toolbarGroups, setToolbar } from './toolbar.js'
 import { pickImage, wireImages } from './canvas-images.js'
 import { penDown, editDown, editPath, editOpen, penKeys, drawPen } from './design-path.js'
 import { designInspector } from './design-inspector.js'
+import { playDesign } from './design-play.js'
 import { svgIn, cssOf } from './design-svg.js'
 import { mountCanvas, render, finishCreate, setTool, shareSelf, freeSpot, viewCenter, showBox, removeSelected, shapeNow, toPng, I, SELECT_TOOL, HAND_TOOL } from './canvas-view.js'
 
@@ -154,7 +155,7 @@ function designToolbar (v) {
   const joinBtn = toolButton('join', 'Join, cut or overlap shapes', I('<path d="M1.5 1.5h8v8h-8z"/><path d="M6.5 6.5h8v8h-8z"/>'), (b) => joinMenu(v, b))
   setToolbar(toolbarGroups([
     tools,
-    [frameBtn, imageBtn, compBtn, joinBtn],
+    [frameBtn, imageBtn, compBtn, joinBtn, toolButton('try', 'Try it out: click through its frames', I('<path d="M4.75 3v10l8-5z"/>'), () => playDesign(v))],
     [toolButton('front', 'Bring to front', I('<rect x="2" y="2" width="7" height="7" rx="1"/><rect x="7" y="7" width="7" height="7" rx="1" fill="currentColor"/>'), () => bringToFront(v.ydoc, [...v.selected])),
       toolButton('delete', 'Delete', I('<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9"/>'), () => removeSelected(v))],
     [toolButton('undo', 'Undo', I('<path d="M5 4 2 7l3 3"/><path d="M2.5 7H10a3.5 3.5 0 0 1 0 7H7"/>'), () => v.undo.undo(), { key: 'Mod-Z' }),

@@ -13,7 +13,7 @@ import { Odf, attr, kid, kids, find, findAll, textOf, xmlOf, readText, toPx } fr
 import { wrapper, readTokens } from '@commonplace/formats/odf-words'
 import { normalizePage, PAGE_SIZES } from '../page.js'
 import { marksOf } from '../marks.js'
-import { blank, seen } from '../units.js'
+import { blank, seen, spanned } from '../units.js'
 import { TextStyles } from './styles.js'
 import { toLatex } from './math.js'
 
@@ -240,7 +240,7 @@ export class Text {
         const parts = this.read(x)
         const units = parts.filter((p) => p.unit).map((p) => p.unit)
         for (const u of units) delete u.fresh
-        const cell = { src: { node: x }, parts, col: c, colspan: Number(attr(x, 'table:number-columns-spanned')) || 1, rowspan: Number(attr(x, 'table:number-rows-spanned')) || 1, units: units.length ? units : [blank()] }
+        const cell = { src: { node: x }, parts, col: c, colspan: spanned(attr(x, 'table:number-columns-spanned')), rowspan: spanned(attr(x, 'table:number-rows-spanned'), 5000), units: units.length ? units : [blank()] }
         row.cells.push(cell)
         c++
       }

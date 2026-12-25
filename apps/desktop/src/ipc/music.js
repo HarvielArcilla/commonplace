@@ -5,6 +5,7 @@ import { dialog } from 'electron'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { canEdit } from '@commonplace/core'
+import { orDamaged } from '@commonplace/formats/damaged'
 import { readMidi } from '@commonplace/music/midi'
 import { readMusicXml } from '@commonplace/music/musicxml'
 import { readDawProject } from '@commonplace/music/dawproject'
@@ -16,7 +17,7 @@ export const isSong = (ext) => SONGS.includes(ext) && ext !== 'xml'
 
 // A song file as something to put in one of ours (@commonplace/music/into).
 // keep(name, bytes): keeps a recording it holds, and says what it's called now.
-export async function readSongFile (name, bytes, keep) {
+export const readSongFile = orDamaged(async (name, bytes, keep) => {
   const ext = extOf(name)
   if (ext === 'mid' || ext === 'midi' || ext === 'rmi') return readMidi(bytes)
   if (ext !== 'dawproject') return readMusicXml(bytes)
@@ -25,7 +26,7 @@ export async function readSongFile (name, bytes, keep) {
   for (const f of files) kept.set(f.path, await keep(path.posix.basename(f.path), f.bytes))
   for (const t of song.tracks) for (const c of t.clips) if (c.source) c.source = kept.get(c.source)
   return song
-}
+})
 
 export function registerMusic (handle, main) {
   const beside = (docId) => {

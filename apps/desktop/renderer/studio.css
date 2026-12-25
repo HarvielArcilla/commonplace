@@ -242,6 +242,16 @@ body.full .video-group:not(.video-transport) { display: none; }
 /* Canvases (commonBoard, commonDesign): the tools float over the foot. */
 #doc-view:is([data-kind="whiteboard"], [data-kind="design"]) > .toolbar { position: absolute; z-index: 8; left: 50%; bottom: calc(var(--foot-h) + 14px); translate: -50% 0; box-sizing: border-box; max-width: calc(100% - 32px); padding: 5px 8px; border: 1px solid var(--rule); border-radius: 13px; background: var(--paper-raised); box-shadow: var(--lift); }
 
+/* A design being tried out. */
+.design-play { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: #0f0f10; outline: none; overflow: hidden; }
+.design-screen { grid-area: 1 / 1; position: relative; overflow: hidden; box-shadow: 0 10px 60px rgba(0, 0, 0, .6); } .design-screen.leaving { z-index: -1; }
+.design-spot { position: absolute; padding: 0; border: 0; border-radius: 4px; background: none; cursor: pointer; } .design-spot:focus-visible { outline: 2px solid #7fc4a4; }
+.hint .design-spot { animation: spot-hint .7s ease-out; } @keyframes spot-hint { from { background: rgba(127, 196, 164, .45); } }
+.arrives-fade { animation: arrive-fade .22s ease-out; } .arrives-left { animation: arrive-left .24s cubic-bezier(.2, .7, .2, 1); } .arrives-right { animation: arrive-right .24s cubic-bezier(.2, .7, .2, 1); } .arrives-up { animation: arrive-up .24s cubic-bezier(.2, .7, .2, 1); }
+@keyframes arrive-fade { from { opacity: 0; } } @keyframes arrive-left { from { translate: 100% 0; } } @keyframes arrive-right { from { translate: -100% 0; } } @keyframes arrive-up { from { translate: 0 100%; } }
+.design-play-says { position: absolute; bottom: 8px; margin: 0; font: 12px var(--ui); color: #8b8a86; } .design-play-stop { position: absolute; right: 14px; top: 10px; width: 34px; height: 34px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .08); color: #ebeae7; font: 20px/1 var(--ui); cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .design-screen, .hint .design-spot { animation: none; } }
+
 /* commonMusic: playing along the top, the library, the arrangement with what's
    being worked on under it, and the panel. */
 .music-app { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--desk); }

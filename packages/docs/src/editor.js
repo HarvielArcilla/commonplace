@@ -20,6 +20,7 @@ import { Extension } from '@tiptap/core'
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import { Pagination, PageBreak } from './pagination.js'
 import { blockKey } from './index.js'
+import { spanned } from './units.js'
 import { EmbedFrom, EmbedMarks } from './embeds.js'
 import { ChangeMarks } from './change-marks.js'
 import { Indent } from './indent.js'
@@ -141,6 +142,18 @@ const ConflictHighlight = Extension.create({
 })
 
 // The line after a heading starts plain, not in the heading's font.
+// A cell takes up a sensible number of columns and rows, whatever someone
+// else's copy says: the table is laid out in memory a place at a time.
+const SensibleCells = Extension.create({
+  name: 'sensibleCells',
+  onBeforeCreate () {
+    for (const type of ['tableCell', 'tableHeader'].map((n) => this.editor.schema.nodes[n])) {
+      const attrs = type.computeAttrs
+      type.computeAttrs = (a) => attrs.call(type, a && (a.colspan > 1 || a.rowspan > 1) ? { ...a, colspan: spanned(a.colspan), rowspan: spanned(a.rowspan, 5000) } : a)
+    }
+  }
+})
+
 const PlainAfterHeading = Extension.create({
   name: 'plainAfterHeading',
   addKeyboardShortcuts () {
@@ -193,6 +206,7 @@ export function createDocsEditor ({ kind, element, ydoc, awareness, user, editab
     }),
     ...Checklist,
     TableKit.configure({ table: { resizable: false, View: Table } }),
+    SensibleCells,
     resizableImage(getMaxImageWidth),
     EmbedFrom,
     ChangeMarks,

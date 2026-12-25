@@ -18,6 +18,7 @@
 // Each event is its own map, so two people changing different events (or
 // different fields of one) never collide.
 
+import { mapAt, mapsIn } from '@commonplace/core/maps'
 import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 import { eachStart, sayRule } from './rules.js'
@@ -69,11 +70,11 @@ export function skipOccurrence (ydoc, id, key) {
 }
 
 export function readEvent (ydoc, id) {
-  const e = ydoc.getMap(EVENTS).get(id)
+  const e = mapAt(ydoc.getMap(EVENTS), id)
   return e ? { id, ...e.toJSON() } : null
 }
 
-export const allEvents = (ydoc) => [...ydoc.getMap(EVENTS).keys()].map((id) => readEvent(ydoc, id))
+export const allEvents = (ydoc) => mapsIn(ydoc.getMap(EVENTS)).map(([id]) => readEvent(ydoc, id))
 
 // ---- times -------------------------------------------------------------------
 

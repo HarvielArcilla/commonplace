@@ -6,7 +6,8 @@
     ".": "./src/index.js",
     "./model": "./src/model.js",
     "./pixels": "./src/pixels.js",
-    "./draw": "./src/draw.js"
+    "./draw": "./src/draw.js",
+    "./psd": "./src/psd.js"
   },
   "dependencies": {
     "@commonplace/core": "0.1.0",

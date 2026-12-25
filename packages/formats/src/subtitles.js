@@ -5,7 +5,7 @@ const seconds = (s) => {
   const m = /^(?:(\d+):)?(\d{1,2}):(\d{1,2})[.,](\d{1,3})$/.exec(String(s).trim())
   return m ? Number(m[1] || 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) + Number(m[4].padEnd(3, '0')) / 1000 : null
 }
-const plain = (s) => s.replace(/<[^>]*>/g, '').replace(/\{\\[^}]*\}/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').trim()
+const plain = (s) => s.replace(/<[^<>]*>/g, '').replace(/\{\\[^{}]*\}/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').trim()
 
 export const SUBTITLES = new Set(['srt', 'vtt', 'ass', 'ssa'])
 const MAX_CUES = 50000

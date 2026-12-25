@@ -9,6 +9,10 @@ import { fromAttributes, markKey, sameMarks, toMarks } from './marks.js'
 const idOf = (el) => (el?._item ? `${el._item.id.client}:${el._item.id.clock}` : null)
 const num = (v) => Number(v) || 0
 
+// How many columns (or rows) a table's cell takes up. (A file, or someone
+// else's copy, can say billions; each is a place in memory.)
+export const spanned = (v, most = 200) => Math.max(1, Math.min(most, Math.floor(Number(v)) || 1))
+
 export function flatten (frag) {
   const out = []
   blocks(frag.toArray(), out, { quote: false, list: null })
@@ -64,7 +68,7 @@ function block (el, out, at) {
         k: 'table',
         rows: el.toArray().filter((r) => r instanceof Y.XmlElement).map((r) => {
           const cells = r.toArray().filter((c) => c instanceof Y.XmlElement)
-          return { id: idOf(r), header: cells.length > 0 && cells.every((c) => c.nodeName === 'tableHeader'), cells: cells.map((c) => ({ id: idOf(c), colspan: num(c.getAttribute('colspan')) || 1, rowspan: num(c.getAttribute('rowspan')) || 1, wide: c.getAttribute('colwidth') || null, units: flatten(c) })) }
+          return { id: idOf(r), header: cells.length > 0 && cells.every((c) => c.nodeName === 'tableHeader'), cells: cells.map((c) => ({ id: idOf(c), colspan: spanned(c.getAttribute('colspan')), rowspan: spanned(c.getAttribute('rowspan'), 5000), wide: c.getAttribute('colwidth') || null, units: flatten(c) })) }
         })
       })
       return

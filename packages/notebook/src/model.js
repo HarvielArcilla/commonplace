@@ -19,6 +19,7 @@
 // collide. Code runs on the computer of whoever runs it; what it gives back
 // is part of the notebook, for everyone.
 
+import { mapAt, mapsIn } from '@commonplace/core/maps'
 import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 
@@ -26,8 +27,8 @@ export const CELLS = 'cells'
 export const NOTEBOOK = 'notebook'
 
 export const cellsMap = (ydoc) => ydoc.getMap(CELLS)
-export const cellIds = (ydoc) => [...cellsMap(ydoc).entries()].map(([id, c]) => [c.get('z') || 0, id]).sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : 1)).map((x) => x[1])
-export function readCell (ydoc, id) { const c = cellsMap(ydoc).get(id); return c ? { id, type: c.get('type'), text: c.get('text').toString(), outputs: c.get('outputs') || [], count: c.get('count') ?? null, lang: c.get('lang') || null, head: c.get('head') || null, pictures: c.get('pictures') || null } : null }
+export const cellIds = (ydoc) => mapsIn(cellsMap(ydoc)).map(([id, c]) => [c.get('z') || 0, id]).sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : 1)).map((x) => x[1])
+export function readCell (ydoc, id) { const c = mapAt(cellsMap(ydoc), id); return c ? { id, type: c.get('type'), text: String(c.get('text') ?? ''), outputs: Array.isArray(c.get('outputs')) ? c.get('outputs') : [], count: c.get('count') ?? null, lang: c.get('lang') || null, head: c.get('head') || null, pictures: c.get('pictures') || null } : null }
 export const allCells = (ydoc) => cellIds(ydoc).map((id) => readCell(ydoc, id))
 export const cellText = (ydoc, id) => cellsMap(ydoc).get(id)?.get('text') || null
 // What runs a language: Octave runs what's written for MATLAB.

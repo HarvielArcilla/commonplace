@@ -14,6 +14,8 @@ import { nativeImage } from 'electron'
 import { openZip } from '@commonplace/formats/zip'
 import UTIF from 'utif'
 import { readPsd, initializeCanvas } from 'ag-psd'
+import { fitSize } from '@commonplace/paint/model'
+import { layersOf } from '@commonplace/paint/psd'
 import { DATA_EXTS } from '@commonplace/formats/data'
 import { rawPreview, orientationOf } from '@commonplace/formats/raw'
 
@@ -121,6 +123,30 @@ export async function readPicture (bytes, ext) {
   const k = Math.min(1, MAX_SIDE / Math.max(width, height))
   if (k < 1) img = img.resize({ width: Math.round(width * k), height: Math.round(height * k), quality: 'good' })
   return { src: img.toDataURL(), width, height }
+}
+
+// A Photoshop file's layers, each as a mark for commonPaint, scaled down
+// when it's bigger than can be painted on.
+const MOST_LAYERS = 40e6 // bytes of pictures, all together: every one is sent to everybody
+export async function readPsdLayers (bytes) {
+  let psd
+  try { psd = readPsd(bytes, { useImageData: true, skipThumbnail: true }) } catch { throw new Error('This Photoshop file couldn’t be read. It may be in a color mode that can’t be opened here (RGB and grayscale can).') }
+  const { w, h } = fitSize(psd.width, psd.height)
+  const k = w / psd.width
+  let { layers, left } = layersOf(psd)
+  // (One made of a single background has no layers to list.)
+  if (!layers.length && psd.imageData) layers = [{ name: 'Background', visible: true, opacity: 1, blend: 'normal', x: 0, y: 0, width: psd.width, height: psd.height, data: psd.imageData.data }]
+  if (!layers.length) throw new Error('There’s nothing in this Photoshop file that can be painted on.')
+  let size = 0
+  const made = layers.map(({ data, x, y, width, height, ...l }) => {
+    let img = fromRgba(data, width, height)
+    if (k < 1) img = img.resize({ width: Math.max(1, Math.round(width * k)), height: Math.max(1, Math.round(height * k)), quality: 'best' })
+    const src = img.toDataURL()
+    size += src.length
+    if (size > MOST_LAYERS) throw new Error('This Photoshop file’s layers are too big to share as a painting. Flatten some of them, or make the picture smaller, first.')
+    return { ...l, mark: { t: 'image', src, x: x * k, y: y * k, w: width * k, h: height * k } }
+  })
+  return { page: { x: 0, y: 0, w, h, paper: null }, layers: made, left }
 }
 
 // ---- zips: comics and Apple's files ---------------------------------------------------

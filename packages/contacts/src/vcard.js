@@ -20,10 +20,11 @@ function linesOf (text) {
   while (i < text.length) {
     const from = i
     const next = () => { const n = text.indexOf('\n', i); const s = text.slice(i, n < 0 ? text.length : n); i = n < 0 ? text.length : n + 1; return s }
-    let line = next()
-    const quoted = /ENCODING=QUOTED-PRINTABLE/i.test(line.split(':')[0])
-    while (i < text.length && (/[ \t]/.test(text[i]) || (quoted && line.endsWith('=')))) line = quoted && line.endsWith('=') ? `${line}\n${next()}` : line + next().slice(1)
-    out.push({ line: line.trimEnd(), from, to: i })
+    const pieces = [next()]
+    const quoted = /ENCODING=QUOTED-PRINTABLE/i.test(pieces[0].split(':')[0])
+    const soft = () => quoted && pieces[pieces.length - 1].endsWith('=')
+    while (i < text.length && (/[ \t]/.test(text[i]) || soft())) pieces.push(soft() ? `\n${next()}` : next().slice(1))
+    out.push({ line: pieces.join('').trimEnd(), from, to: i })
   }
   return out
 }

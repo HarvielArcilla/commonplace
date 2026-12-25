@@ -49,6 +49,7 @@ export function mountFile (o) {
       if (!st || st.waiting || !v.previewKind) return []
       return [
         v.photo ? { label: 'Paint on it', hint: 'As a new painting, beside this photo', icon: icons.paint, onSelect: () => paintOn(v).catch((err) => toast(cleanError(err))) } : null,
+        ...(v.viewer?.more?.() || []),
         ...doing(v, st).filter((d) => !d.app).map((d) => ({ label: d.label, icon: d.icon, onSelect: d.run }))
       ]
     },
@@ -88,7 +89,7 @@ export function mountFile (o) {
 const file = (v) => state.files.find((f) => f.docId === v.o.docId)
 
 // Uploads that can become a file to work on together (the upload stays).
-const EDITABLE = { ipynb: 'commonNotebook', doc: 'commonDocs', dot: 'commonDocs', xls: 'commonSheets', xlt: 'commonSheets', ppt: 'commonSlides', pps: 'commonSlides', pot: 'commonSlides', docx: 'commonDocs', dotx: 'commonDocs', docm: 'commonDocs', dotm: 'commonDocs', odt: 'commonDocs', ott: 'commonDocs', rtf: 'commonDocs', xltx: 'commonSheets', xlsm: 'commonSheets', xltm: 'commonSheets', ots: 'commonSheets', potx: 'commonSlides', pptm: 'commonSlides', potm: 'commonSlides', otp: 'commonSlides', md: 'commonDocs', markdown: 'commonDocs', xlsx: 'commonSheets', ods: 'commonSheets', csv: 'commonSheets', tsv: 'commonSheets', pptx: 'commonSlides', odp: 'commonSlides', ics: 'commonCalendar', drawio: 'commonBoard', dio: 'commonBoard', excalidraw: 'commonBoard', vcf: 'commonContacts', vcard: 'commonContacts', vsdx: 'commonBoard', vsdm: 'commonBoard', vstx: 'commonBoard', vstm: 'commonBoard', mmd: 'commonBoard', mermaid: 'commonBoard', mid: 'commonMusic', midi: 'commonMusic', rmi: 'commonMusic', musicxml: 'commonMusic', mxl: 'commonMusic', dawproject: 'commonMusic' }
+const EDITABLE = { ipynb: 'commonNotebook', doc: 'commonDocs', dot: 'commonDocs', xls: 'commonSheets', xlt: 'commonSheets', ppt: 'commonSlides', pps: 'commonSlides', pot: 'commonSlides', docx: 'commonDocs', dotx: 'commonDocs', docm: 'commonDocs', dotm: 'commonDocs', odt: 'commonDocs', ott: 'commonDocs', rtf: 'commonDocs', xltx: 'commonSheets', xlsm: 'commonSheets', xltm: 'commonSheets', ots: 'commonSheets', potx: 'commonSlides', pptm: 'commonSlides', potm: 'commonSlides', otp: 'commonSlides', md: 'commonDocs', markdown: 'commonDocs', xlsx: 'commonSheets', ods: 'commonSheets', csv: 'commonSheets', tsv: 'commonSheets', pptx: 'commonSlides', odp: 'commonSlides', ics: 'commonCalendar', drawio: 'commonBoard', dio: 'commonBoard', excalidraw: 'commonBoard', vcf: 'commonContacts', vcard: 'commonContacts', vsdx: 'commonBoard', vsdm: 'commonBoard', vstx: 'commonBoard', vstm: 'commonBoard', mmd: 'commonBoard', mermaid: 'commonBoard', mid: 'commonMusic', midi: 'commonMusic', rmi: 'commonMusic', musicxml: 'commonMusic', mxl: 'commonMusic', dawproject: 'commonMusic', psd: 'commonPaint', psb: 'commonPaint' }
 
 const KIND_LABEL = { image: 'Image', raw: 'Camera RAW', model: '3D model', drawing: 'Drawing', map: 'Map', video: 'Video', audio: 'Audio', soundfont: 'SoundFont', pdf: 'PDF', book: 'Book', mail: 'Email', contacts: 'Contacts', webpage: 'Web page', notebook: 'Notebook', data: 'Data', font: 'Font', comic: 'Comic', text: 'Text', archive: 'Archive', document: 'Document', spreadsheet: 'Spreadsheet', presentation: 'Presentation', program: 'Can run code', other: 'File' }
 

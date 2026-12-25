@@ -10,6 +10,8 @@ commonDrive keeps your files: list or icons, folders, filters, and a history of 
 
 The sidebar holds a few places, and whatever you pin there: a folder, a file, an app, a view, or a set of tabs to open together again. The rest is one click away under **Everything else**. **Go to…** (Ctrl+K, or ⌘K, anywhere) finds a file by its name or by the words in it, documents, spreadsheets, PDFs, Word files and books included, and opens it at that place. It also starts new files and goes to settings.
 
+Each file opens in a tab of its own, one on your computer too. Drag a tab to the edge to put two files side by side: each side then has its own tabs, and a tab goes across by dragging it, or from its menu.
+
 ### Links
 
 Links go both ways. Type `@` in a document, in the comments of any file, or in a task's notes to point to a file; that file's ⋯ menu shows what links to it. Rest the mouse on a link to see what it is, and open it there or beside your work. When you come back to a file that others have changed, it says so, and shows you what's different.
@@ -106,7 +108,7 @@ Specks and blemishes are filled from what's around them, and one photo's edits c
 
 ### commonPaint
 
-Paint and doodle, together: brushes that feel a pen's pressure, pencil, marker, airbrush, fill, shapes, text and mirrored drawing, in layers with blending. It retouches photos too (**Paint on it**, beside any photo): heal a blemish, stamp from one place to another, soften, or cut out a piece and move it. Everything can be undone.
+Paint and doodle, together: brushes that feel a pen's pressure, pencil, marker, airbrush, fill, shapes, text and mirrored drawing, in layers with blending. It retouches photos too (**Paint on it**, beside any photo): heal a blemish, stamp from one place to another, soften, or cut out a piece and move it. Everything can be undone. A Photoshop file opens as a painting with its layers, and a painting can be saved as one.
 
 ### commonDesign
 
@@ -116,7 +118,7 @@ Draw with the pen (**P**) and bend any line after: double-click a shape to chang
 
 Give a frame an automatic layout and what's on it lines up by itself, in a row or a column, as things are added or grow. Outside one, say which sides a thing keeps to when its frame changes size. Things snap to each other as you move them, and can be grouped, turned, lined up and locked.
 
-Change a component and every copy of it changes. Paste or open an .svg to go on working on it. A frame exports as a .png or .svg, and every frame as a PDF, a page each; **Copy as CSS** is for whoever builds it.
+Change a component and every copy of it changes; pick a copy, and **Which** makes it another component. Say what a shape goes to **when it's clicked**, and **Try it out** plays the screens as an app would. Paste or open an .svg to go on working on it. A frame exports as a .png or .svg, and every frame as a PDF, a page each; **Copy as CSS** is for whoever builds it.
 
 ### commonVideo
 
@@ -127,6 +129,22 @@ Put other videos, pictures and titles over the picture, in rows. Anything can ch
 Every clip has commonPhotos' color, layers, masks and blurs. Set a sound's bass, treble and rumble, and have music dip while someone talks. Open a subtitle file, or type captions as it plays. The whole video can have any shape: wide, tall, square, cinema, or your own. It's cropped to fit; pick a clip and drag the picture to choose what shows, or crop each clip by itself.
 
 The original is never changed, and never sent again: what travels is what you did to it, and each computer draws that itself, so others see an edit as you make it. Where that's too much to draw in time, the picture gets coarser while it plays and sharp when it stops. Saving makes a new video at full quality, or, for one on your computer, can replace it and keep how it was. It's all done on your computer, with its own video hardware.
+
+To finish somewhere else, **Save the cut** writes a file that Final Cut and DaVinci Resolve (`.fcpxml`) or nearly any editor (`.edl`) opens, with the clips where you put them.
+
+### commonMusic
+
+Songs, made together. A song is tracks of clips along a timeline: instruments, drums and recordings, with a mixer under them. Start from a template (*Late night*, *Four to the floor*, *Band*, *Podcast*) or with nothing.
+
+Pick a sound (there are 26, or load a SoundFont) and play it from the computer's keys or a MIDI keyboard; **R** records, with a click to keep time. Draw and drag notes in the roll, and have them kept to the key. Drums are a grid to tap in, with 23 patterns to start from. A clip can be cut, repeated by dragging its edge, and given to another track.
+
+Record from a microphone, or drag in a sound: trim and fade it, change its pitch, or have it follow the song's tempo. It can become an instrument of its own.
+
+Each track has its volume, pan, effects (an equalizer, a compressor, a filter, an echo, a reverb and eight more) and how much of it goes to the room and the echo, and tracks can go through a bus together. Draw how a volume or a filter changes over the song. The meter says how loud it is as streaming services count it.
+
+**Save** gives the finished song (`.wav`, `.m4a`, `.ogg`), a file for each track, or the song itself for another program (`.mid`, or `.dawproject`, a format several of them share). MIDI, MusicXML and DAWproject files come in.
+
+The notes are what's shared, and each computer plays them, so an edit is heard as it's made. A recording is sent once.
 
 ### commonBooks
 

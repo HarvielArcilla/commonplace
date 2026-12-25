@@ -23,6 +23,7 @@
 // the same card ends wherever the last move put it. A card's place within
 // a list is a number between its neighbors'.
 
+import { mapAt, mapsIn } from '@commonplace/core/maps'
 import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 import { idsIn, placeAt, takeOut } from '@commonplace/core/order'
@@ -86,16 +87,16 @@ export function moveList (ydoc, id, by) {
 
 export function readLists (ydoc) {
   const data = ydoc.getMap(LIST_DATA)
-  return idsIn(ydoc.getArray(LISTS)).filter((id) => data.has(id)).map((id) => ({ id, name: data.get(id).get('name') || '', limit: data.get(id).get('limit') || null }))
+  return idsIn(ydoc.getArray(LISTS)).filter((id) => mapAt(data, id)).map((id) => ({ id, name: data.get(id).get('name') || '', limit: data.get(id).get('limit') || null }))
 }
 
 export function readCard (ydoc, id) {
-  const c = cardMap(ydoc).get(id)
+  const c = mapAt(cardMap(ydoc), id)
   return c ? { id, ...c.toJSON() } : null
 }
 
 export function allCards (ydoc) {
-  return [...cardMap(ydoc).keys()].map((id) => readCard(ydoc, id))
+  return mapsIn(cardMap(ydoc)).map(([id]) => readCard(ydoc, id))
 }
 
 // Cards in a list, in order. Cards whose list is gone show in the first list.

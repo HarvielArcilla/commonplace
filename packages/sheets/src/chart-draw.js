@@ -78,9 +78,12 @@ export function chartSvg (data, { type = 'column', stack = '', title = '', width
   let top = 14
   if (title) { text(words ? W / 2 : 14, 24, fit(title, Math.floor(W / 8)), { size: 14, color: ink.text, weight: 600, anchor: words ? 'middle' : 'start' }); top = 38 }
 
-  const series = (data?.series || []).map((s, i) => ({ ...s, color: s.color || own[i % own.length] }))
-  const labels = data?.labels || []
-  const o = { type, stack, top, width: W, height: H, ink, text, up, axis, numbers, slices: labels.map((_l, i) => data.colors?.[i] || own[i % own.length]) }
+  // (From a file somebody else may have written: a color is only a color,
+  // and what isn't a number is a gap.)
+  const colorOr = (c, or) => (typeof c === 'string' && /^(#[0-9a-f]{3,8}|[a-z]{3,20}|(rgb|hsl)a?\([\d.,%\s/]+\)|var\(--[\w-]+\))$/i.test(c) ? c : or)
+  const series = (Array.isArray(data?.series) ? data.series : []).filter((s) => Array.isArray(s?.values)).map((s, i) => ({ ...s, name: String(s.name ?? ''), values: s.values.map((v) => (Number.isFinite(v) ? v : null)), color: colorOr(s.color, own[i % own.length]) }))
+  const labels = (Array.isArray(data?.labels) ? data.labels : []).map((l) => (l == null || typeof l === 'object' ? '' : l))
+  const o = { type, stack, top, width: W, height: H, ink, text, up, axis, numbers, slices: labels.map((_l, i) => colorOr(data.colors?.[i], own[i % own.length])) }
   const empty = !series.length || series.every((s) => s.values.every((v) => v == null))
   if (empty) text(W / 2, H / 2, words ? 'No numbers yet' : 'Select cells with numbers to chart', { anchor: 'middle' })
   else {

@@ -8,6 +8,7 @@ import { decodeText, looksLikeText, readSource } from '@commonplace/code'
 import { fileKind, safeFileName } from '@commonplace/drive'
 import { readEntry, listArchive } from '@commonplace/formats/archive'
 import { readDxf } from '@commonplace/formats/drawing'
+import { orDamaged } from '@commonplace/formats/damaged'
 import { readPlaces } from '@commonplace/formats/geo'
 import { subtitlesFor, parseSubtitles } from '@commonplace/formats/subtitles'
 import { readNotebook } from '@commonplace/notebook/ipynb'
@@ -76,7 +77,7 @@ export function registerViewing (handle, main) {
   // which the window runs in a worker).
   handle('view:drawing', async (_e, src) => readDxf(decodeText((await viewSource(src)).bytes)))
   handle('view:cadReader', () => fs.readFile(path.join(main.here, '../renderer/dist/cad/occt-import-js.wasm')))
-  handle('view:map', async (_e, src) => { const s = await viewSource(src); return readPlaces(s.bytes, s.ext) })
+  handle('view:map', orDamaged(async (_e, src) => { const s = await viewSource(src); return readPlaces(s.bytes, s.ext) }))
   // Inside an archive: what's there, one file of it, and a copy of one.
   handle('view:archive', (_e, src) => { const s = fileSource(src); return listArchive(s.bytes, ARCHIVE_AS[s.ext] || s.ext, s.name) })
   handle('view:entry', async (_e, src) => {

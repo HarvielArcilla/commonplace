@@ -56,6 +56,10 @@ idle when nothing changes.
 
 In the window, with 2,000 tasks: the board draws in 0.08 s, the slowest view (the timeline) in 0.3 s.
 
+### Songs
+
+24,000 notes on 40 tracks are read from the file in 7 ms. A finished file of the *Late night* template (26 s of music) is worked out in 2.6 s.
+
 ## What's checked on every commit
 
 Tests count work, not seconds, so they say the same on any computer:
@@ -80,6 +84,9 @@ Tests count work, not seconds, so they say the same on any computer:
 | A board with 2,000 tasks | 12 s to draw | Each card worked out the whole board again (who's on it, what's in what) | Worked out once per drawing, and long lists drawn in parts (`task-common.js`) |
 | Dragging a slider, a crop or a shape | Every step written, sealed and sent: 1,200 in ten seconds, 39 KB | Each was a change of its own, though the next replaced it | One every 40 ms, without what it replaced itself: 240, 17 KB, and 27 ms of work for 67 (`node bench/drag.mjs 1200`). Proved to be the same for everybody (proofs/Batch.lean) |
 | Meeting someone who has the same file | 180 ms for each file 1,000 people have (50 ms for 200) | The whole access log was checked again, every signature, though nothing in it was new | Only what's past the entries both have: 0.03 ms when nothing's new, 1.4 ms for one more. That it's enough is proved (`state_append`, proofs/Log.lean) |
+| A big message arriving in small pieces | 1.3 s of work for 32 MB, all of it copying | The reader kept one growing buffer | Joined once it's all there: 6 ms (`core/pieces.js`; [Pieces.lean](../proofs/Pieces.lean) proves the pieces make no difference) |
+| Pasting or importing thousands of shapes | 50,000 onto a board: not done after 15 s | Each looked for the highest shape again | Looked for once: 1.2 s |
+| Finishing a song | 40 s for one of 34 s | Every note of the song was set up before the first was worked out | A second at a time: 7 s |
 | Shared folders over 1,000 items | Never finished | A fixed limit nobody was told about | 20,000 |
 
 The pattern each time: something done once per file that itself looked at

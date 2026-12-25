@@ -23,7 +23,9 @@ Any file can be added, shared and kept, up to 100 MB each (a setting). This is w
 | Databases | `.sqlite` `.db` `.gpkg` | yes: rows, and questions in SQL | |
 | Code and plain text | over a hundred languages, [listed here](LANGUAGES.md) | yes | as it is |
 | Photos | `.jpg` `.png` `.webp` | yes, earlier versions kept | a new picture |
-| Video | `.mp4` `.mov` `.webm` `.mkv` | yes, earlier versions kept | a new video |
+| Video | `.mp4` `.mov` `.webm` `.mkv` | yes, earlier versions kept | a new video, or the cut for another editor (`.fcpxml` `.edl`) |
+| Songs | `.mid` `.musicxml` `.mxl` `.dawproject` | come in as songs | `.wav` `.m4a` `.ogg`, a file for each track, `.mid` `.dawproject` |
+| Photoshop | `.psd` `.psb` | come in as paintings, layer for layer | `.psd` |
 | PDF | `.pdf` | pages, forms, notes, signatures, redaction | `.pdf`, highlights as Markdown |
 | Tables | Notion databases, and any `.csv` as a new table | | `.csv` |
 | Notes and pages from elsewhere | Notion exports (`.zip`), Obsidian vaults with `.canvas`, Google Takeout | come in with their links | |
@@ -44,7 +46,7 @@ Text written to be drawn (web pages, Markdown, LaTeX, Graphviz, Mermaid, AsciiDo
 | Data | `.parquet` `.arrow` `.feather` `.avro` `.jsonl` `.npy` `.npz` `.safetensors` `.h5` `.nc4` |
 | Statistics | Stata `.dta`, SPSS `.sav`, SAS `.sas7bdat` `.xpt`, R `.rds` `.rda`, MATLAB `.mat` |
 | Mail | `.eml` `.emlx` `.mbox`, Outlook `.msg` `.pst` `.ost` |
-| Sound | `.mp3` `.m4a` `.wav` `.flac` `.ogg` `.opus` |
+| Sound | `.mp3` `.m4a` `.wav` `.flac` `.ogg` `.opus` `.aif`, and SoundFonts (`.sf2`) to play |
 | Archives | `.zip` `.tar` `.gz` `.bz2` `.xz`, looked into like a folder |
 | Fonts | `.ttf` `.otf` `.woff` `.woff2` |
 | Previews saved inside the file | Apple's `.pages` `.numbers` `.key`, and `.sketch` `.procreate` `.kra` `.ora` `.ai` |

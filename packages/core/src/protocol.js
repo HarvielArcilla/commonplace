@@ -7,6 +7,8 @@
 // One connection can carry many documents, because Hyperswarm keeps a single
 // connection per pair of peers no matter how many topics they share.
 
+import { PieceReader } from './pieces.js'
+
 // The protocol this app speaks, and the oldest it still talks to. A peer
 // says both in its HELLO (v, min); two computers exchange content only if
 // each one's version is at least the other's minimum. Bump PROTOCOL_VERSION
@@ -60,27 +62,12 @@ export function encodeFrame (type, docId, epoch, payload) {
   return frame
 }
 
-export class FrameReader {
-  constructor (onFrame) {
-    this.onFrame = onFrame
-    this.buf = Buffer.alloc(0)
-  }
-
-  push (chunk) {
-    this.buf = this.buf.length ? Buffer.concat([this.buf, chunk]) : Buffer.from(chunk)
-    while (this.buf.length >= 4) {
-      const len = this.buf.readUInt32BE(0)
-      if (len < HEADER - 4 || len > MAX_FRAME) throw new Error('invalid frame length')
-      if (this.buf.length < 4 + len) return
-      const type = this.buf.readUInt8(4)
-      const docId = this.buf.subarray(5, 21).toString('hex')
-      const epoch = this.buf.readUInt32BE(21)
-      const payload = this.buf.subarray(HEADER, 4 + len)
-      this.buf = this.buf.subarray(4 + len)
-      this.onFrame(type, docId, epoch, payload)
-    }
-  }
-}
+// Frames from a stream: onFrame(type, docId, epoch, payload).
+export const frameReader = (onFrame) => new PieceReader({
+  least: HEADER - 4,
+  most: MAX_FRAME,
+  onPiece: (f) => onFrame(f.readUInt8(0), f.subarray(1, 17).toString('hex'), f.readUInt32BE(17), f.subarray(HEADER - 4))
+})
 
 export function encodeHello (info, stateVector) {
   const json = Buffer.from(JSON.stringify({ v: PROTOCOL_VERSION, min: MIN_PROTOCOL_VERSION, ...info }))

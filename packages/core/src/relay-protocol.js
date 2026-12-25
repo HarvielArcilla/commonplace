@@ -38,6 +38,7 @@
 // the decrypted chunk against its SHA-256, so a relay can't swap one.
 
 import crypto from 'node:crypto'
+import { PieceReader } from './pieces.js'
 
 const MAX_MESSAGE = 96 * 1024 * 1024
 const ED25519_PKCS8_SEED = Buffer.from('302e020100300506032b657004220420', 'hex')
@@ -56,40 +57,16 @@ export function encodeMsg (head, payload = EMPTY) {
   return out
 }
 
-// Collects chunks and calls onMessage(head, payload) for each whole message,
-// concatenating only once a message has fully arrived.
-export class MsgReader {
-  constructor (onMessage) {
-    this.onMessage = onMessage
-    this.chunks = []
-    this.size = 0
-    this.need = null
+// Messages from a stream: onMessage(head, payload).
+export const messageReader = (onMessage) => new PieceReader({
+  least: 4,
+  most: MAX_MESSAGE,
+  onPiece: (m) => {
+    const n = m.readUInt32BE(0)
+    if (n > m.length - 4) throw new Error('invalid relay message')
+    onMessage(JSON.parse(m.subarray(4, 4 + n).toString('utf8')), m.subarray(4 + n))
   }
-
-  push (chunk) {
-    this.chunks.push(chunk)
-    this.size += chunk.length
-    for (;;) {
-      if (this.need == null) {
-        if (this.size < 4) return
-        if (this.chunks[0].length < 4) this.chunks = [Buffer.concat(this.chunks)]
-        const len = this.chunks[0].readUInt32BE(0)
-        if (len < 4 || len > MAX_MESSAGE) throw new Error('invalid relay message')
-        this.need = 4 + len
-      }
-      if (this.size < this.need) return
-      const buf = this.chunks.length === 1 ? this.chunks[0] : Buffer.concat(this.chunks)
-      const msg = buf.subarray(0, this.need)
-      const rest = buf.subarray(this.need)
-      this.chunks = rest.length ? [rest] : []
-      this.size = rest.length
-      this.need = null
-      const jsonLen = msg.readUInt32BE(4)
-      if (jsonLen > msg.length - 8) throw new Error('invalid relay message')
-      this.onMessage(JSON.parse(msg.subarray(8, 8 + jsonLen).toString('utf8')), msg.subarray(8 + jsonLen))
-    }
-  }
-}
+})
 
 // The box for one key epoch of a file: a key pair derived from its secret.
 export function boxKeys (epochSecret) {

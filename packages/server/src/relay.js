@@ -14,7 +14,7 @@ import path from 'node:path'
 import Hyperswarm from 'hyperswarm'
 import DHT from 'hyperdht'
 import {
-  MsgReader, encodeMsg, verifyBox, putProof, compactProof, dropProof, chunkProof, MAX_RELAY_CHUNK, MAX_NAMES
+  messageReader, encodeMsg, verifyBox, putProof, compactProof, dropProof, chunkProof, MAX_RELAY_CHUNK, MAX_NAMES
 } from '@commonplace/core/relay-protocol'
 import { writeSaved } from '@commonplace/core/whole'
 import { dropIfSilent } from '@commonplace/core/silent'
@@ -22,6 +22,8 @@ import { dropIfSilent } from '@commonplace/core/silent'
 const BOX = /^[0-9a-f]{64}$/
 const NAME = /^[0-9a-f]{64}$/
 const KEEP_FREE = 512 * 1024 ** 2 // of its disk, whatever its quota
+const MAX_BEHIND = 256 * 1024 ** 2 // sent to someone who isn't taking it
+const EACH = 4096 // what a box or a chunk takes on a disk, however little is in it
 const MAX_LISTENING = 50000 // boxes one connection hears about
 
 export class RelayServer extends EventEmitter {
@@ -71,12 +73,24 @@ export class RelayServer extends EventEmitter {
   // in the same process.
   accept (socket) {
     socket.on('error', () => {})
-    const conn = { socket, boxes: new Set(), send: (head, payload) => socket.write(encodeMsg(head, payload)) }
+    // What it asks is answered in turn, and no sooner than it takes what it's
+    // been sent: asking for a lot without reading any of it fills no memory.
+    const conn = { socket, boxes: new Set(), full: false, behind: 0, send: (head, payload) => { if (socket.write(encodeMsg(head, payload)) === false) conn.full = true } }
     this.connections.add(conn)
-    const reader = new MsgReader((head, payload) => {
-      try { this._onMessage(conn, head, payload) } catch (err) { conn.send({ t: 'error', box: head.box, id: head.id, reason: err.message }) }
+    const asked = []
+    const work = () => {
+      while (asked.length && !conn.full) {
+        const { head, payload } = asked.shift()
+        try { this._onMessage(conn, head, payload) } catch (err) { conn.send({ t: 'error', box: head.box, id: head.id, reason: err.message }) }
+      }
+      if (asked.length) socket.pause(); else socket.resume()
+    }
+    const reader = messageReader((head, payload) => {
+      if (!head || typeof head !== 'object') throw new Error('invalid relay message')
+      asked.push({ head, payload })
     })
-    socket.on('data', (chunk) => { try { reader.push(chunk) } catch { socket.destroy() } })
+    socket.on('drain', () => { Object.assign(conn, { full: false, behind: 0 }); work() })
+    socket.on('data', (chunk) => { try { reader.push(chunk); work() } catch { socket.destroy() } })
     socket.on('close', () => {
       this.connections.delete(conn)
       for (const box of conn.boxes) this._unlisten(box, conn)
@@ -129,15 +143,23 @@ export class RelayServer extends EventEmitter {
 
   _put (conn, box, head, payload) {
     if (!verifyBox(box, putProof(box, payload), head.sig)) throw new Error('bad signature')
-    this._makeRoom(payload.length)
     const b = this.boxes.get(box) || { last: 0, count: 0, bytes: 0 }
+    const more = payload.length + 8 + (b.bytes ? 0 : EACH)
+    this._makeRoom(more)
     const seq = b.last + 1
     fs.mkdirSync(path.join(this.dir, 'boxes', box), { recursive: true })
     fs.appendFileSync(path.join(this.dir, 'boxes', box, 'log.bin'), frame(seq, payload))
-    this.boxes.set(box, { last: seq, count: b.count + 1, bytes: b.bytes + payload.length + 8 })
-    this.usedBytes += payload.length + 8
+    this.boxes.set(box, { last: seq, count: b.count + 1, bytes: b.bytes + more })
+    this.usedBytes += more
     conn.send({ t: 'ok', box, seq, id: head.id })
-    for (const other of this.listeners.get(box) || []) if (other !== conn) other.send({ t: 'blob', box, seq }, payload)
+    for (const other of this.listeners.get(box) || []) if (other !== conn) this._tell(other, { t: 'blob', box, seq }, payload)
+  }
+
+  // Something new, to someone listening. One that has stopped taking what
+  // it's sent is let go: it asks for the rest when it's back.
+  _tell (conn, head, payload) {
+    if (conn.full && (conn.behind += payload.length) > MAX_BEHIND) conn.socket.destroy()
+    else conn.send(head, payload)
   }
 
   // Replaces every blob up to `upTo` with one (the whole file, re-sealed by
@@ -152,7 +174,7 @@ export class RelayServer extends EventEmitter {
     const tmp = path.join(dir, 'log.bin.tmp')
     fs.writeFileSync(tmp, Buffer.concat([frame(upTo, payload), ...keep.map((x) => frame(x.seq, x.blob))]))
     fs.renameSync(tmp, path.join(dir, 'log.bin'))
-    const bytes = payload.length + 8 + keep.reduce((n, x) => n + x.blob.length + 8, 0)
+    const bytes = EACH + payload.length + 8 + keep.reduce((n, x) => n + x.blob.length + 8, 0)
     this.usedBytes += bytes - b.bytes
     this.boxes.set(box, { last: b.last, count: 1 + keep.length, bytes })
     conn.send({ t: 'ok', box, seq: upTo, id: head.id })
@@ -183,11 +205,11 @@ export class RelayServer extends EventEmitter {
     if (payload.length > MAX_RELAY_CHUNK) throw new Error('too big')
     if (!verifyBox(box, chunkProof(box, head.name, payload), head.sig)) throw new Error('bad signature')
     if (!fs.existsSync(file)) {
-      this._makeRoom(payload.length)
+      this._makeRoom(payload.length + EACH)
       fs.mkdirSync(path.dirname(file), { recursive: true })
       fs.writeFileSync(`${file}.tmp`, payload)
       fs.renameSync(`${file}.tmp`, file)
-      this.usedBytes += payload.length
+      this.usedBytes += payload.length + EACH
     }
     conn.send({ t: 'ok', box, id: head.id })
   }
@@ -197,7 +219,7 @@ export class RelayServer extends EventEmitter {
     const dir = path.join(this.dir, 'chunks', box)
     let names = []
     try { names = fs.readdirSync(dir) } catch {}
-    for (const n of names) try { this.usedBytes -= fs.statSync(path.join(dir, n)).size } catch {}
+    for (const n of names) try { this.usedBytes -= fs.statSync(path.join(dir, n)).size + EACH } catch {}
     fs.rmSync(dir, { recursive: true, force: true })
     conn.send({ t: 'ok', box, id: head.id })
   }
@@ -239,7 +261,7 @@ export class RelayServer extends EventEmitter {
       }
       if (bytes < size) fs.ftruncateSync(fd, bytes)
     } finally { fs.closeSync(fd) }
-    return { last, count, bytes }
+    return { last, count, bytes: bytes + EACH }
   }
 
   _read (box) {
@@ -267,7 +289,7 @@ function countBytes (dir) {
     if (!BOX.test(store)) continue
     for (const name of fs.readdirSync(path.join(dir, store))) {
       if (name.endsWith('.tmp')) fs.rmSync(path.join(dir, store, name), { force: true }) // (stopped halfway)
-      else if (NAME.test(name)) { try { n += fs.statSync(path.join(dir, store, name)).size } catch {} }
+      else if (NAME.test(name)) { try { n += fs.statSync(path.join(dir, store, name)).size + EACH } catch {} }
     }
   }
   return n

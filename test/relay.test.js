@@ -333,7 +333,7 @@ test('a relay cut off halfway through a write goes on where it left off, and one
   for (const f of logs) fs.appendFileSync(f, Buffer.from([0, 0, 0, 99, 0, 0, 200, 0, 1, 2, 3])) // half a blob
   relay = await start()
   assert.deepEqual(logs.map((f) => fs.statSync(f).size), whole)
-  assert.equal(relay.usedBytes, whole.reduce((a, b) => a + b, 0))
+  assert.equal(relay.usedBytes, whole.reduce((a, b) => a + b + 4096, 0)) // (each takes its place on the disk)
   await until(() => alice.describe(doc).kept[0].online, 30000, 'alice to be back on it')
   // Its disk is replaced (its address kept).
   await relay.stop()

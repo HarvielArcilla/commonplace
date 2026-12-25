@@ -17,6 +17,7 @@
 //   ydoc.getMap('responses')      one entry per answer, sealed (see
 //                                 @commonplace/core respond.js)
 
+import { mapAt } from '@commonplace/core/maps'
 import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 import { idsIn, placeAt, takeOut } from '@commonplace/core/order'
@@ -94,7 +95,7 @@ export function readQuestions (ydoc) {
   const data = ydoc.getMap(QUESTION_DATA)
   const out = []
   for (const id of idsIn(ydoc.getArray(QUESTIONS))) {
-    const q = data.get(id)
+    const q = mapAt(data, id)
     if (!q) continue
     out.push({ id, ...q.toJSON() })
   }

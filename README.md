@@ -28,6 +28,7 @@
 | **commonBoard** | Sticky notes, whiteboards, flowcharts and diagrams |
 | **commonDesign** and **commonPaint** | Vector drawing, automatic layout and components for posters, logos and screens; brushes and retouching |
 | **commonPhotos** and **commonVideo** | Color grading, layers, masks and scopes; a timeline with overlays, keyframes, green screen, titles and sound |
+| **commonMusic** | Instruments, drums, recordings, a mixer and effects: a song made together, note by note |
 | **commonNotebook** | Jupyter, R Markdown and Quarto, run with your own Python, R or Octave |
 | **commonCode** | Over a hundred languages, live previews, Git, and LaTeX typeset into pages |
 | **commonForms** | Forms whose answers only their editors can read, kept in a table if you like |
@@ -98,6 +99,12 @@ A folder on your computer that's kept with Git shows its changes, branches and h
 
 A workspace of their own, dark so nothing changes how the colors look. The original is never changed unless you ask, and several people can edit one at once.
 
+## Music
+
+A song is tracks of clips: play them in from the computer's keys or a MIDI keyboard, draw notes, tap out drums, or record. Everyone hears the same song, because the notes are what's shared and each computer plays them.
+
+![A song in commonMusic: tracks, a piano roll and the mixer's meters](docs/images/music.png)
+
 ## Any file
 
 Everything else opens here too, or at least keeps safe: camera RAW, Photoshop, 3D models and CAD, maps, databases, Parquet and other data files, statistics packages, old mail, fonts and archives. [Every kind, and what commonplace does with it](docs/FILES.md).
@@ -131,6 +138,7 @@ Share a file or a whole folder by link. People can edit, comment, only look, or 
 - Each file has its own key. Everything sent is encrypted with it, and every change is signed by who made it.
 - You're a key made on your computer. Make a backup, and its recovery key brings you back if the computer is lost.
 - A passphrase can lock everything commonplace keeps on this computer.
+- We attack it ourselves, and write down what gave way: [SECURITY.md](docs/SECURITY.md).
 - **Your network address:** computers that share a file connect directly, so the people in it can see each other's IP address. **Settings → Network → Only connect through always-on computers** hides yours from them.
 
 [Who can see what, in full](docs/PRIVACY.md).
@@ -286,6 +294,7 @@ packages/whiteboard commonBoard: shapes, connectors and diagrams, drawing them a
 packages/design  commonDesign: frames, images, components, exports of frames
 packages/paint   commonPaint: marks on layers, fills and healing
 packages/video   commonVideo: the edits to a video, and mixing its sound
+packages/music   commonMusic: notes, sounds, effects, and what's heard when
 packages/photos  commonPhotos: edits as a list, drawn on the graphics card
 packages/forms   commonForms: questions, sealed answers, .csv
 packages/code    commonCode: code and plain text, the CodeMirror editor

@@ -95,7 +95,7 @@ peer to peer, with no commonplace cloud.
 - **People without accounts**: contacts, adding someone by QR code, and
   remembering who you share with.
 - **Accessibility** (a screen-reader pass) and **other languages**.
-- **A written threat model** and an outside security review.
+- **An outside security review.** (What we've tested ourselves: [SECURITY.md](SECURITY.md).)
 
 ## 5. Next, in this order
 
@@ -186,6 +186,8 @@ peer to peer, with no commonplace cloud.
     automations, forms that fill a table, tables in documents, a map of
     records, meeting notes and project updates.* Still to come: links
     between tables in different files, notes from calls, and searching the words in pictures and scans.
+
+11. **A studio.** *Built: commonPhotos, commonVideo, commonPaint, commonDesign and commonMusic; Photoshop files as layers, designs that can be clicked through, and cuts and songs for other programs.* Still to come: warping and a pen in commonPaint, effects over many clips at once in commonVideo, recording several takes and choosing among them in commonMusic (and plug-ins, if one can be run safely).
 
 ## Saving in place
 

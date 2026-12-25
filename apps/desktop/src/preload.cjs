@@ -10,7 +10,14 @@ const listen = (channel) => (fn) => {
   return () => ipcRenderer.removeListener(channel, handler)
 }
 
-contextBridge.exposeInMainWorld('commonplace', {
+// This runs in every frame, before anything in it does. The bridge is only
+// for the window itself. A web page shown in the app (page-scheme.js) gets
+// less than a browser would give it: its rules keep it off the internet, but
+// don't cover connections for calls, which would tell whoever wrote the page
+// your network address, and could carry out what's in the files beside it.
+if (window !== window.top) {
+  if (window.location.protocol !== 'file:') contextBridge.executeInMainWorld({ func: () => { for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel', 'WebTransport']) delete window[name] } })
+} else contextBridge.exposeInMainWorld('commonplace', {
   platform: process.platform,
   me: () => ipcRenderer.invoke('me'),
   setProfile: (patch) => ipcRenderer.invoke('profile:set', patch),
@@ -105,6 +112,7 @@ contextBridge.exposeInMainWorld('commonplace', {
   recoverAccount: (recoveryKey) => ipcRenderer.invoke('protection:recover', recoveryKey),
   signOut: () => ipcRenderer.invoke('drive:signOut'),
   onRemoved: listen('drive:removed'),
+  keepForPage: (id, data) => ipcRenderer.invoke('page:keep', id, data),
   onPageLink: listen('page:link'),
   onNotice: listen('notice'),
   updateState: () => ipcRenderer.invoke('updates:state'),

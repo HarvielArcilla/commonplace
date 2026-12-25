@@ -4,7 +4,7 @@
 
 export const orDamaged = (open) => async (...args) => {
   try { return await open(...args) } catch (err) {
-    if (err.said || (err.constructor === Error && /^[A-Z“].*[.!]$/s.test(err.message))) throw err
+    if (err.said || (err.constructor === Error && /^[A-Z“].*[.!]$/s.test(err.message) && !/^Corrupted zip/.test(err.message))) throw err
     throw new Error('This file couldn’t be read. It may be damaged.', { cause: err })
   }
 }

@@ -13,12 +13,14 @@ Each change should leave this list shorter or say why it grew.
 | A relay has a box for each file | A big folder means as many boxes, each caught up on its own. | One box per space, once it's worth it. |
 | Anyone who is, or was, in a file a relay keeps can add to its box | They could fill the relay up to its limit (512 MB of the disk always stays free). | A share of the space for each person. |
 | Every file is described again when any changes | About 0.1 s in the background at 5,000 files. | Describe only what changed, if drives get much bigger. |
+| Markdown is read by a library that takes far too long for a few odd patterns | A file made for it holds the app up for some seconds ([SECURITY.md](SECURITY.md)). | Read it in the thread other files are read in, with its time limit; or our own reader. |
 | `drive/src/index.js` is still about 1,150 lines | Creating, joining, listing and describing files live together. | Split listing and describing into a part when drives land. |
 
 ## Done
 
 | When | What |
 | --- | --- |
+| Dec 2026 | One way of putting messages back together from a stream (`core/pieces.js`) instead of two, one of them slow. What anybody else wrote in a file is read through `core/maps.js`, in 14 models that each trusted it in its own way. |
 | Dec 2026 | One maker of ids for what's inside files (core `ids.js`) instead of 21 copies, some with too few letters for a big file. |
 | Dec 2026 | One way to keep things in order by a list of ids (core `order.js`) instead of four that each got a move made twice wrong. |
 | Dec 2026 | Files are written whole or not at all, by one helper (`core/whole.js`). A power cut could leave a document that wouldn't open, reset settings to nothing, or make a relay forget who it was. |

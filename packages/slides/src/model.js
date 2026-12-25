@@ -37,6 +37,7 @@
 // collide; two people dragging the same box end up wherever the last move
 // left it.
 
+import { mapAt, mapsIn } from '@commonplace/core/maps'
 import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 import { idsIn, placeAt, takeOut } from '@commonplace/core/order'
@@ -300,9 +301,9 @@ export function setTransition (ydoc, ids, kind) {
 
 // Plain objects for one slide, elements in stacking order.
 export function readSlide (ydoc, id) {
-  const slide = slideMap(ydoc, id)
+  const slide = mapAt(ydoc.getMap(SLIDE_DATA), id)
   if (!slide) return null
-  const elements = [...slide.get('elements').entries()].map(([elId, m]) => {
+  const elements = mapsIn(slide.get('elements')).map(([elId, m]) => {
     const props = {}
     for (const [k, v] of m.entries()) if (!(v instanceof Y.AbstractType)) props[k] = v
     return { id: elId, ...props, text: m.get('text') || null, ...(m.has('grid') ? { grid: m.get('grid') } : {}) }
@@ -357,7 +358,7 @@ export function paragraphs (frag) {
 }
 
 export function preview (ydoc) {
-  return slideIds(ydoc).slice(0, 3).map((id) => readSlide(ydoc, id).elements.map(wordsOf).join(' ')).join(' · ').replace(/\s+/g, ' ').trim().slice(0, 200)
+  return slideIds(ydoc).slice(0, 3).map((id) => (readSlide(ydoc, id)?.elements || []).map(wordsOf).join(' ')).join(' · ').replace(/\s+/g, ' ').trim().slice(0, 200)
 }
 
 // The first slide in brief, for the Drive thumbnail.

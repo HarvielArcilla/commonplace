@@ -20,7 +20,7 @@ import { putInSong } from '@commonplace/music/into'
 import { META } from '@commonplace/core/container'
 import { el, svg, toast, cleanError, openMenu } from './ui.js'
 import { icons } from './icons.js'
-import { cp, state } from './state.js'
+import { cp, state, openFile } from './state.js'
 import { iconButton, inUse } from './studio.js'
 import { createEngine, render } from './music-engine.js'
 import { createFiles, work, channelsOf } from './music-files.js'
@@ -44,7 +44,7 @@ const remember = (key, value) => { try { localStorage.setItem(`commonplace.music
 export function mountMusic (o, { initialContent = null } = {}) {
   const made = studio(o, o.ydoc)
   document.querySelector('#desk').replaceChildren(made.root)
-  requestAnimationFrame(() => { made.draw(); made.v.arrange.settle(); if (initialContent?.type === 'sound') made.v.dropped(initialContent) })
+  requestAnimationFrame(() => { made.draw(); made.v.arrange.settle(); if (initialContent?.type === 'sound') made.v.begin = () => made.v.dropped(initialContent); if (!made.v.ro) made.start() })
   return {
     focus: () => made.v.arrange.root.focus({ preventScroll: true }),
     setEditable: (on) => made.setEditable(on),
@@ -53,6 +53,7 @@ export function mountMusic (o, { initialContent = null } = {}) {
     notes: () => { const { song } = made.v; const n = song.tracks.length; return [n ? `${n} track${n === 1 ? '' : 's'}` : null, song.end ? clockName(song.clock.seconds(song.end)).split('.')[0] : null, `${NOTES[song.key]} ${SCALES[song.scale][0].toLowerCase()}`].filter(Boolean).map((text) => ({ text })) },
     foot: () => made.foot,
     more: () => [
+      o.awareness && !made.v.ro ? { label: 'Keep a recording of it here', hint: 'As a .wav beside it, for a video or to share', icon: icons.sound, onSelect: () => made.keep() } : null,
       { label: 'How loud is it?', hint: 'As streaming services measure it', icon: icons.loud, onSelect: () => made.measure() },
       o.awareness && !made.v.ro ? { label: 'Bring in music…', hint: 'Recordings, MIDI, MusicXML, SoundFonts, DAWproject', icon: icons.import, onSelect: () => made.v.bringSound(null, made.v.at) } : null
     ].filter(Boolean),
@@ -686,6 +687,14 @@ function studio (o, ydoc) {
     const { encodeSound } = await import('./music-save.js')
     return { payload: { bytes: await encodeSound(sound, format) } }
   }
+  async function keep () {
+    toast('Playing the song into a file…', null, { timeout: 60000 })
+    try {
+      const title = ydoc.getMap(META).get('title') || 'Song'
+      const { source, name } = await cp.musicTake(o.docId, `${title}.wav`, await wav(await finished()))
+      toast(`“${name}” is beside the song now`, { label: 'Open', run: () => openFile(source) })
+    } catch (err) { toast(cleanError(err)) }
+  }
   async function measure () {
     try {
       const sound = await finished()
@@ -702,7 +711,9 @@ function studio (o, ydoc) {
     foot,
     exportAs,
     measure,
-    setEditable (on) { if (v.ro === !on) return; v.ro = !on; root.classList.toggle('read-only', v.ro); underHead.dataset.for = ''; v.library.draw(); draw() },
+    keep,
+    start () { v.begin?.(); v.begin = null },
+    setEditable (on) { if (v.ro === !on) return; v.ro = !on; root.classList.toggle('read-only', v.ro); underHead.dataset.for = ''; v.library.draw(); draw(); if (on) this.start() },
     destroy () {
       v.gone = true
       cancelAnimationFrame(frame)

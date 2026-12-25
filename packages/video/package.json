@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./model": "./src/model.js",
+    "./interchange": "./src/interchange.js",
     "./sound": "./src/sound.js",
     "./talk": "./src/talk.js",
     "./keys": "./src/keys.js"

@@ -29,17 +29,25 @@ export const openUnderParent = (parentSecret, sealed) => open(wrapKey(parentSecr
 // character. A pattern without '/' matches a file's name anywhere.
 export function globMatch (pattern, path) {
   const target = pattern.includes('/') ? path : path.split('/').pop()
-  let re = ''
-  for (let i = 0; i < pattern.length; i++) {
-    const c = pattern[i]
-    if (c === '*' && pattern[i + 1] === '*') {
-      re += pattern[i + 2] === '/' ? '(?:.*/)?' : '.*'
-      i += pattern[i + 2] === '/' ? 2 : 1
-    } else if (c === '*') re += '[^/]*'
-    else if (c === '?') re += '[^/]'
-    else re += c.replace(/[.+^${}()|[\]\\]/g, '\\$&')
+  if (!/[*?]/.test(pattern)) return pattern === target
+  const parts = pattern.match(/\*\*\/|\*\*|[\s\S]/g)
+  // Every place in the pattern the path so far could have come to, moved
+  // on a character at a time: never longer than the one times the other.
+  // (Inside a `**/`, which has to end in a '/', is a place of its own.)
+  const INSIDE = 0.5
+  const reach = (places) => { for (const i of places) if (/^\*/.test(parts[i] || '')) places.add(i + 1); return places }
+  let places = reach(new Set([0]))
+  for (const c of target) {
+    const on = new Set()
+    for (const i of places) {
+      const part = parts[Math.floor(i)]
+      if (part === '**/') { on.add(Math.floor(i) + INSIDE); if (c === '/') on.add(Math.floor(i) + 1) } else if (part === '**') on.add(i)
+      else if (part === '*') { if (c !== '/') on.add(i) } else if (part === '?' ? c !== '/' : part === c) on.add(i + 1)
+    }
+    if (!on.size) return false
+    places = reach(on)
   }
-  return new RegExp(`^${re}$`).test(target)
+  return places.has(parts.length)
 }
 
 export class Spaces {

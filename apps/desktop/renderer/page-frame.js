@@ -18,6 +18,9 @@ export function offer (url) {
 }
 
 window.addEventListener('message', (e) => {
+  // What a page keeps for next time (its localStorage).
+  const kept = e.data?.commonplaceKeep
+  if (kept) { const f = shown().find((x) => x.contentWindow === e.source); if (f) cp.keepForPage(f.page, kept).catch(() => {}); return }
   const url = e.data?.commonplaceLink
   if (typeof url !== 'string' || !/^(https?:|mailto:)/i.test(url)) return
   if (shown().some((f) => f.contentWindow === e.source)) offer(url)
@@ -36,11 +39,10 @@ export function pageFrame (docId, title = 'Page') {
     class: 'page-frame',
     title,
     src: `cppage://${docId}/`,
-    sandbox: 'allow-scripts allow-same-origin allow-forms',
+    sandbox: 'allow-scripts allow-forms', // (no origin: page-scheme.js says why)
     referrerpolicy: 'no-referrer'
   })
-  // (Its own origin, not the app's: allow-same-origin only lets it keep
-  // its own storage and load the files beside it.)
+  frame.page = docId
   frame.reload = () => { frame.src = `cppage://${docId}/?v=${++n}` }
   return { frame, reload: frame.reload }
 }

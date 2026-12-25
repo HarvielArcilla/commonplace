@@ -58,9 +58,12 @@ export const mountPaint = (o, { initialContent = null } = {}) => {
       const shown = easel({ parent: holder, ydoc: past, writable: false })
       return { title: past.getMap(META).get('title') || '', close () { shown.destroy(); holder.replaceWith(v.root); v.fit(); past.destroy() } }
     },
-    async exportPayload (format) { return { payload: { bytes: await v.picture(format === 'jpg' ? 'image/jpeg' : 'image/png') } } },
-    exportFormats: { png: 'PNG picture (.png)', jpg: 'JPEG picture (.jpg)' },
-    exportHints: { png: 'Exact, and see-through where there’s no paper', jpg: 'Smaller, for photos' },
+    async exportPayload (format) {
+      if (format === 'psd') return { payload: { bytes: await v.photoshop() } }
+      return { payload: { bytes: await v.picture(format === 'jpg' ? 'image/jpeg' : 'image/png') } }
+    },
+    exportFormats: { png: 'PNG picture (.png)', jpg: 'JPEG picture (.jpg)', psd: 'Photoshop (.psd)' },
+    exportHints: { png: 'Exact, and see-through where there’s no paper', jpg: 'Smaller, for photos', psd: 'With its layers, for Photoshop and most other editors' },
     comments: false,
     destroy () { v.keepThumb(); v.destroy() }
   }
@@ -121,6 +124,25 @@ export function easel ({ parent, ydoc, awareness = null, writable = true, action
     get changed () { return v.changed },
     setWritable (on) { if (v.writable === on) return; v.writable = on; drawPanel(v, actions) },
     async picture (type) { settle(v); v.p.update(); return new Uint8Array(await (await picture(v, type)).arrayBuffer()) },
+    // Its layers, each as a picture, with the finished one beside them.
+    async photoshop () {
+      settle(v)
+      v.p.update()
+      if (v.p.waiting) throw new Error('Its pictures are still being read. Try again in a moment.')
+      const [{ writePsdUint8Array }, { theirs }] = await Promise.all([import('ag-psd'), import('@commonplace/paint/psd')])
+      const { w, h, paper } = v.p.page
+      const plain = (canvas) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); if (canvas) g.drawImage(canvas, 0, 0); else { g.fillStyle = paper; g.fillRect(0, 0, w, h) } return c }
+      const all = document.createElement('canvas')
+      all.width = w
+      all.height = h
+      v.p.compose(all.getContext('2d'))
+      return writePsdUint8Array({
+        width: w,
+        height: h,
+        canvas: all,
+        children: [...(paper ? [{ name: 'Paper', canvas: plain(null) }] : []), ...v.p.list.map((l) => ({ name: l.name, hidden: !l.visible, opacity: l.opacity, blendMode: theirs(l.blend), canvas: plain(v.p.canvasOf(l.id)) }))]
+      }, { generateThumbnail: false })
+    },
     // A small picture for the Drive, once it's been changed here.
     keepThumb () {
       if (!v.changed || !v.writable) return
@@ -153,7 +175,8 @@ export function easel ({ parent, ydoc, awareness = null, writable = true, action
   }
 }
 
-async function loadPicture (src) { return createImageBitmap(await (await fetch(src)).blob()) }
+// (Kept inside the painting: one that says it's somewhere else isn't looked for.)
+async function loadPicture (src) { if (!/^data:image\/(png|jpeg|webp|gif|avif|bmp);base64,/.test(src)) throw new Error('Not a picture'); return createImageBitmap(await (await fetch(src)).blob()) }
 
 async function picture (v, type) {
   if (v.p.waiting) throw new Error('Its pictures are still being read. Try again in a moment.')

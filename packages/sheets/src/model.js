@@ -26,6 +26,7 @@
 // addressed by id, so inserting a row on one computer while someone edits
 // a cell further down on another lands both edits in the right place.
 
+import { mapAt, listIn } from '@commonplace/core/maps'
 import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 import { idsIn, placeAt, takeOut } from '@commonplace/core/order'
@@ -78,9 +79,9 @@ export function sheetList (ydoc) {
   const data = ydoc.getMap(SHEET_DATA)
   const out = []
   for (const id of idsIn(ydoc.getArray(SHEETS))) {
-    const m = data.get(id)
-    if (!m) continue
-    out.push({ id, name: m.get('name') || 'Sheet', rows: m.get('rows').toArray(), cols: m.get('cols').toArray() })
+    const m = mapAt(data, id)
+    if (!m || !mapAt(m, 'cells')) continue
+    out.push({ id, name: String(m.get('name') || 'Sheet'), rows: listIn(m, 'rows'), cols: listIn(m, 'cols') })
   }
   return out
 }
@@ -307,6 +308,7 @@ export function evaluatorFor (ydoc, ctx = context(ydoc, null)) {
   }
   const tables = new Map()
   for (const [name, t] of ydoc.getMap(TABLES)) {
+    if (!t?.range) continue
     const s = ctx.sheets.find((x) => x.id === t.sheet)
     const p = s && resolveRange(s, t.range)
     if (p) tables.set(name, { sheetId: s.id, ...p, headed: t.headed, totals: t.totals })

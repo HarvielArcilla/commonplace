@@ -20,7 +20,7 @@ import path from 'node:path'
 import * as Y from 'yjs'
 import * as awarenessProtocol from 'y-protocols/awareness'
 import { deriveDocKeys, epochKeys, seal, open } from './crypto.js'
-import { MSG, encodeFrame, FrameReader, encodeHello, decodeHello, helloProof, compatible } from './protocol.js'
+import { MSG, encodeFrame, frameReader, encodeHello, decodeHello, helloProof, compatible } from './protocol.js'
 import { verifySignature } from './identity.js'
 import { Membership, canEdit, canComment } from './members.js'
 import { RESPONSES } from './respond.js'
@@ -42,6 +42,15 @@ import { isHex64 } from './ids.js'
 
 const MAX_SIGNAL = 64 * 1024 // a call message (an offer with its network addresses fits easily)
 const EMPTY_UPDATE_BYTES = 2
+const MAX_PRESENCE = 1024 * 1024 // cursors, selections and who's here
+
+// Someone's presence as it's shown to others: a name is words, and a color
+// is a color (it goes into styles).
+function presence (state) {
+  if (!state || typeof state !== 'object') return null
+  const { user, ...rest } = state
+  return user && typeof user === 'object' ? { ...rest, user: sanitizeUser(user) } : rest
+}
 
 class Connection {
   constructor (engine, stream, { remoteId, localId }) {
@@ -51,7 +60,7 @@ class Connection {
     this.localId = localId || null // ours on this connection
     this.closed = false
     this.ackTimers = new Map()
-    this.reader = new FrameReader((type, docId, epoch, payload) => engine._onFrame(this, type, docId, epoch, payload))
+    this.reader = frameReader((type, docId, epoch, payload) => engine._onFrame(this, type, docId, epoch, payload))
     stream.on('data', (chunk) => {
       try {
         this.reader.push(chunk)
@@ -585,7 +594,8 @@ export class SyncEngine extends EventEmitter {
         this._markAcked(doc, plain, link.user, link)
         break
       case MSG.AWARENESS:
-        try { awarenessProtocol.applyAwarenessUpdate(doc.awareness, plain, conn) } catch {}
+        if (plain.length > MAX_PRESENCE) return
+        try { awarenessProtocol.applyAwarenessUpdate(doc.awareness, awarenessProtocol.modifyAwarenessUpdate(plain, presence), conn) } catch {}
         break
       case MSG.WANT:
       case MSG.CHUNK:

@@ -77,7 +77,7 @@ export function registerExporting (handle, main) {
       const [ext, label] = { wav: ['wav', 'Sound (.wav)'], m4a: ['m4a', 'Sound (.m4a)'], ogg: ['ogg', 'Sound (.ogg)'], stems: ['zip', 'Zip of recordings'], mid: ['mid', 'MIDI file'], dawproject: ['dawproject', 'DAWproject'] }[format]
       return main.saveAs(file.title, ext, Buffer.from(payload.bytes), label)
     }
-    if (file.kind === 'paint') return main.saveAs(file.title, format, Buffer.from(payload.bytes), format === 'jpg' ? 'JPEG image' : 'PNG image')
+    if (file.kind === 'paint') return main.saveAs(file.title, format, Buffer.from(payload.bytes), { jpg: 'JPEG image', psd: 'Photoshop file' }[format] || 'PNG image')
     if (format === 'png') return main.saveAs(file.title, 'png', Buffer.from(String(payload.png || ''), 'base64'), 'PNG image')
     if (format === 'pptx') return main.saveAs(file.title, 'pptx', await exportPptx(doc.ydoc, { title: file.title }), 'PowerPoint presentation')
     if (format === 'pdf') return main.saveAs(file.title, 'pdf', await pdfOf(doc, file, payload), 'PDF')

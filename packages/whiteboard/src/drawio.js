@@ -143,7 +143,7 @@ export function importDrawio (ydoc, text) {
   const { shapes } = readPage(xml)
   const all = [...shapes].filter(([, s]) => s.type !== 'kept').sort((a, b) => (a[1].type === 'connector') - (b[1].type === 'connector'))
   const boxes = all.filter(([, s]) => s.type !== 'connector')
-  const [x, y] = ['x', 'y'].map((k) => (boxes.length ? Math.min(...boxes.map(([, s]) => s[k])) : 0))
+  const [x, y] = ['x', 'y'].map((k) => (boxes.length ? boxes.reduce((n, [, s]) => Math.min(n, s[k]), Infinity) : 0))
   const ids = new Map()
   ydoc.transact(() => {
     for (const [id, { z, ...s }] of all) {

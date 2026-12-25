@@ -13,6 +13,9 @@ What we can prove we do, with [Lean](https://lean-lang.org), checked on every ch
 | [Merge.lean](../proofs/Merge.lean) | the newest counting, things by name, fields, what's only added to, choices by time | Everybody who's heard the same has the same, in any order and however often (`same_end`, `again`). Two people changing different things both get them (`apart`). What's taken out stays out (`gone_stays`). A choice made knowing of another counts over it (`chosen_counts`). It's enough to send what's missing (`rest_is_enough`). |
 | [Order.lean](../proofs/Order.lean) | lists of ids | Each thing shows once (`once`), and a move goes where it was put (`placed`). |
 | [Batch.lean](../proofs/Batch.lean) | several changes sent as one | Nobody can tell, now or later (`blank_same`, `blank_later`, `one_by_one`). |
+| [Clips.lean](../proofs/Clips.lean) | a clip in a song cut in two | The same is played as before (`cut_repeating`, `cut_once`). |
+| [Glob.lean](../proofs/Glob.lean) | which files a folder's rule is about | The quick way says yes exactly when the pattern matches (`right`). |
+| [Pieces.lean](../proofs/Pieces.lean) | messages over a connection | However the network cuts them up, they say the same (`any_pieces`). |
 | [Log.lean](../proofs/Log.lean) | who may open a file | Below, at *Access logs*. |
 
 The proofs are of the rules. That the code follows them is tested, against random changes by several people at once (`test/crdts.test.js`, `test/order.test.js`), and that Yjs does what it says is taken as given.
@@ -46,6 +49,8 @@ These need no messages of their own: they are ways of laying data out in the typ
 **Choices** (`drive/src/choices.js`), for what an organization's admins decide. Here the time should count, so each person's choice has a place of its own (`'<what>|<userId>'`) with its time, and the newest counts. A time more than five minutes ahead doesn't count until it comes. The times are each admin's word: no clock can be proven without a server, so only people already trusted to decide can write here, and nobody's removal depends on it.
 
 **Named by what they are**. When two people doing the same thing should make one thing, its name says what it is: a tag is its name, a key in a video is `'<id>.<field>.<moment>'`, a file linked to a project is that file's id. Then it's the same name in a Map, and there's one.
+
+**Read with care** (`core/maps.js`). Anybody who can edit can write anything, so nothing is taken to be there, or to be of the right kind, because our own code would have made it so. What isn't is left out, or read as its usual value.
 
 **Only added to**. A message, an answer, a sign-off or a brush stroke isn't changed once made, so there's nothing to settle. Changing a message adds one that says which it replaces.
 
@@ -131,6 +136,7 @@ Every shared piece of data by the name it has in the code. `test/crdts.test.js` 
 | `boxes` | Array | boxes copied from a slide, until they're pasted; never shared | |
 | `shapes` | Map of maps | a board's or a design's shapes; a path's points are `n.<id>` fields | per field; points of a path |
 | `design.colors` | Map | a design's named colors | fields |
+| (in `shapes`) `goes`, `comes` | | what a click on a shape shows next, and how it arrives | per field |
 | `paint`, `paint.layers` | Map, Map of maps | the picture's size; layers, each with a list of marks | marks added to and taken out, never changed |
 
 ### commonPhotos, commonVideo
@@ -147,6 +153,18 @@ The photo and the video are never changed, and never sent again: only this is.
 | `video.keys` | Map | values that change over time | named by what and when |
 | `video.captions` | Map | captions, by id | whole |
 | `video.frame` | Map | shape and size | per name |
+
+### commonMusic
+
+What's shared is the notes and what's done to a recording. The sound is worked out from them on each computer.
+
+| Name | Type | What | Rule |
+|---|---|---|---|
+| `music` | Map | tempo, beats, key, swing, the part that loops | per name |
+| `music.tempo`, `music.marks` | Map | a new tempo, and what a part is called | named by when |
+| `music.tracks`, `music.effects`, `music.clips` | Map | tracks, the effects on each, what's on them | fields; order by number |
+| `music.notes` | Map | `'<clip>.<note>'`: when, how long, how high, how hard | whole, by id; a drum's is named by where it is, so two people adding one add one |
+| `music.curves` | Map | values that change over the song | named by what and when |
 
 ### commonProjects, commonCalendar, requests
 
