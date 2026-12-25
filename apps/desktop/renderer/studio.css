@@ -1,6 +1,7 @@
 /* The studio: commonPhotos, commonVideo, commonPaint, commonDesign, commonMusic.
    Still commonplace (its type, its green), in the dark and without color, so
-   nothing round a picture changes how its own colors look. */
+   nothing round a picture changes how its own colors look. It's dark whatever
+   the app is; its tab is the app's, and looks like every other. */
 .studio, :root[data-studio] {
   color-scheme: dark;
   --paper: #1c1c1d;
@@ -23,11 +24,6 @@
 }
 .studio { background: var(--desk); color: var(--ink); font: 12.5px/1.45 var(--ui); }
 :root[data-studio] #desk { background: var(--desk); }
-
-/* Its tab is part of it. */
-.tab.studio-tab.shown { background: #1c1c1d; border-color: #1c1c1d; color: #ebeae7; }
-.two .tab.studio-tab.shown:not([aria-selected="true"]) { color: #a9a7a1; }
-.tab.studio-tab.shown .tab-close:hover { background: #303033; color: #ebeae7; }
 
 /* Tools down the side. */
 .studio-rail { flex: none; width: 58px; display: flex; flex-direction: column; gap: 2px; padding: 8px 5px; background: var(--paper); border-left: 1px solid var(--rule); }

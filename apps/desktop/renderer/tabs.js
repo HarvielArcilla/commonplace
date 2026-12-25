@@ -273,9 +273,6 @@ function nameTab (node, t) {
   node.dataset.looks = looks
   const icon = svg(t.local?.view ? kindIcon('file', holdsOf(name)) : t.local ? icons.computer : kindIcon(f?.kind, f?.thumb?.kind))
   if (f?.kind) icon.classList.add(`kind-${f.kind}`)
-  // (The studio apps are dark, up to their tab.)
-  const isFile = f?.kind === 'file' || Boolean(t.local?.view)
-  node.classList.toggle('studio-tab', ['paint', 'design', 'music'].includes(f?.kind) || (isFile && ['image', 'video'].includes(holdsOf(name))))
   node.querySelector('.tab-icon').replaceChildren(icon)
   node.querySelector('.tab-name').textContent = name
   node.querySelector('.tab-close').setAttribute('aria-label', `Close ${name}`)
