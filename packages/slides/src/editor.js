@@ -24,7 +24,7 @@ export function createTextEditor ({ element, fragment, editable = true, placehol
       Collaboration.configure({ fragment }),
       Placeholder.configure({ placeholder })
     ],
-    editorProps: { attributes: { class: 'slide-text', spellcheck: 'true' } },
+    editorProps: { attributes: { class: 'slide-text', spellcheck: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-label': placeholder || 'Text on the slide' } },
     onUpdate,
     onSelectionUpdate: onUpdate,
     onFocus,

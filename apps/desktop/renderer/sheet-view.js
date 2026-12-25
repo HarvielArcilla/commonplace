@@ -159,8 +159,10 @@ function createGrid ({ ydoc, awareness = null, host, readonly, sheetId = null, o
   v.scroll = el('div', { class: 'grid-scroll', tabindex: '0', 'aria-label': 'Spreadsheet' }, v.table, v.editor)
   v.more = el('button', { type: 'button', class: 'btn btn-quiet grid-more', onclick: () => { insertRows(ydoc, v.sheetId, v.sheet.rows.length, 100) } }, 'Add 100 more rows')
   v.tabs = el('div', { class: 'sheet-tabs', role: 'tablist', 'aria-label': 'Sheets' })
+  v.said = el('p', { class: 'sr-only', role: 'status' })
   v.notice = el('div', { class: 'sheet-notice', role: 'status', hidden: true })
   v.root = el('div', { class: `sheet-app${readonly ? ' readonly' : ''}` },
+    v.said,
     el('div', { class: 'formula-bar' }, v.nameBox, el('span', { class: 'fx', 'aria-hidden': 'true' }, 'fx'), v.formula),
     v.notice, v.scroll, v.tabs)
   host.replaceChildren(v.root)
@@ -505,7 +507,18 @@ function drawSelection (v, { quiet = false } = {}) {
   if (v.awareness && v.sheet) {
     v.awareness.setLocalStateField('sheet', { sheet: v.sheetId, row: v.sheet.rows[v.sel.r2], col: v.sheet.cols[v.sel.c2] })
   }
+  tell(v)
   v.onSelect()
+}
+
+// For people who hear the screen: which cell this is, and what it shows.
+function tell (v) {
+  clearTimeout(v.telling)
+  v.telling = setTimeout(() => {
+    const cell = td(v, v.sel.r2, v.sel.c2)
+    const typed = String(v.formula.value)
+    v.said.textContent = v.nameBox.value.includes(':') ? `${v.nameBox.value.replace(':', ' to ')} selected` : `${v.nameBox.value}, ${cell?.textContent.trim() || 'empty'}${typed.startsWith('=') ? ', worked out' : ''}`
+  }, 150)
 }
 
 // Other people's selected cells, in their color.

@@ -115,7 +115,16 @@ export class Drives {
     return true
   }
 
-  // now: also those only just used, down to what's kept.
+  // While many files arrive. (Not for each: all that are here are looked
+  // through, and most have only just come.)
+  _unloadSome () {
+    if (this.loaded.size <= KEEP_LOADED * 2 || Date.now() - (this._unloadedAt || 0) < 250) return
+    this._unloadedAt = Date.now()
+    this.unloadIdle()
+  }
+
+  // Those not used for a while, and more, the longest unused first, down to
+  // what's kept.
   unloadIdle () {
     const idle = [...this.loaded].filter((d) => this._idle(d)).sort((a, b) => a.usedAt - b.usedAt)
     const old = Date.now() - IDLE_MS
@@ -271,7 +280,7 @@ export class Drives {
       if (this.docs.get(doc.docId) !== doc || !doc.active || !doc.space) continue
       for (const [conn] of this.fileLinks(doc)) if (!only || only.has(conn)) this._sendState(doc, conn, true)
     }
-    if (this.loaded.size > KEEP_LOADED * 2) this.unloadIdle()
+    this._unloadSome()
     if (this._asks.size) this._asking = setImmediate(() => this._askSome())
   }
 
@@ -296,7 +305,7 @@ export class Drives {
     link.lastSV = Y.decodeStateVector(sv)
     if (plain[0]) this._sendState(doc, conn, false)
     this._sendMissing(doc, conn, link)
-    if (this.loaded.size > KEEP_LOADED * 2) this.unloadIdle()
+    this._unloadSome()
   }
 
   _onAway (doc, conn) {

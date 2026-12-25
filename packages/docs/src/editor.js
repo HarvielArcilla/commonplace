@@ -244,7 +244,7 @@ export function createDocsEditor ({ kind, element, ydoc, awareness, user, editab
     editable,
     extensions,
     editorProps: {
-      attributes: { class: `cp-page cp-${kind}`, spellcheck: 'true' },
+      attributes: { class: `cp-page cp-${kind}`, spellcheck: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Document' },
       // Pictures pasted or dropped in: onPicture(data, pos) takes them if it wants them.
       handlePaste: (view, event) => Boolean(onPicture?.(event.clipboardData, null)),
       handleDrop: (view, event, _slice, moved) => !moved && Boolean(onPicture?.(event.dataTransfer, view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? null)),

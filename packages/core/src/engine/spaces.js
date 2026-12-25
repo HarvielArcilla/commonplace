@@ -106,7 +106,7 @@ export class SpaceFiles {
     doc.base = null
     doc.state = { ...doc.state, acked: {}, unsent: true, unbased: true }
     for (const name of ['keys.json', 'members.json', 'declined.json', 'outbox.json', 'base.bin']) this.store.removeFile(fileId, name)
-    this.store.writeState(fileId, doc.state)
+    this._writeState(doc)
     this._deriveFileKeys(doc)
     this.emit('topics', fileId)
     if (doc.active) this._greetAll(doc)

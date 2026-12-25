@@ -95,6 +95,7 @@ export function createCodeEditor ({ parent, ytext, awareness, undoManager, fileN
         theme,
         syntaxHighlighting(highlight),
         EditorView.lineWrapping,
+        EditorView.contentAttributes.of({ 'aria-label': cell ? 'Cell' : 'The file’s text' }),
         lang.of([]),
         tabs.of(indentUnit.of('  ')),
         editable.of([EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]),
@@ -165,7 +166,7 @@ export function createCodeViewer ({ parent, text, fileName }) {
   const lang = new Compartment()
   const view = new EditorView({
     parent,
-    state: EditorState.create({ doc: text, extensions: [basicSetup, theme, syntaxHighlighting(highlight), EditorView.lineWrapping, lang.of([]), EditorState.readOnly.of(true), EditorView.editable.of(false)] })
+    state: EditorState.create({ doc: text, extensions: [basicSetup, theme, syntaxHighlighting(highlight), EditorView.lineWrapping, EditorView.contentAttributes.of({ 'aria-label': 'The file’s text' }), lang.of([]), EditorState.readOnly.of(true), EditorView.editable.of(false)] })
   })
   let gone = false
   languageFor(fileName)?.load().then((support) => { if (!gone) view.dispatch({ effects: lang.reconfigure(support) }) }).catch(() => {})

@@ -176,6 +176,7 @@ export class SyncEngine extends EventEmitter {
     this.device = device
     this.docs = new Map()
     this.connections = new Set()
+    this._late = new Set() // files whose state is yet to be written down
     this._initDrives()
     // Set by the Drive from this computer's policy: people to ignore, and
     // how many answers to a form to take from one person.
@@ -263,16 +264,36 @@ export class SyncEngine extends EventEmitter {
       this.store.append(docId, update)
       doc._digest = null
       doc._changed = true
-      const was = doc.state.unbased && (fromPeer || doc.state.unsent)
       doc.state.unbased = true
       if (!fromPeer) doc.state.unsent = true
-      if (!was) this.store.writeState(docId, doc.state)
+      // (On the disk before anything else, unless it says so already.)
+      if (!doc._onDisk?.unbased || (doc.state.unsent && !doc._onDisk.unsent)) this._writeState(doc)
     }
     // My edits, and what others sent me: as they are to those who can edit,
     // signed to the rest. (A reader passes on what's signed; signed.js.)
     if (canEdit(doc.myAccess?.role)) { this._broadcast(doc, MSG.UPDATE, update, origin, (link) => canEdit(link.role)); this._signSoon(doc, update) }
     this.emit('update', docId, update, origin)
     this._scheduleStatus(doc)
+  }
+
+  // What this computer knows of who has what. That there's something nobody
+  // else has yet is written at once; that somebody now has it can wait, and
+  // is written once for all that came meanwhile. If the power goes in
+  // between, the file is thought less far along than it is, never further
+  // (proofs/Later.lean).
+  _writeState (doc) {
+    this._late.delete(doc)
+    doc._onDisk = { unsent: Boolean(doc.state.unsent), unbased: Boolean(doc.state.unbased) }
+    this.store.writeState(doc.docId, doc.state)
+  }
+
+  _writeStateLater (doc) {
+    this._late.add(doc)
+    this._lateTimer ||= setTimeout(() => {
+      this._lateTimer = null
+      // (One whose base is about to be saved is written with that.)
+      for (const d of this._late) if (this.docs.get(d.docId) !== d) this._late.delete(d); else if (!d._baseTimer) this._writeState(d)
+    }, 1000)
   }
 
   _onAwareness (doc, { added, updated, removed }, origin) {
@@ -305,6 +326,8 @@ export class SyncEngine extends EventEmitter {
     if (!doc) return
     this.docs.delete(docId)
     clearTimeout(doc._baseTimer)
+    if (this._late.has(doc) && !deleteLocalData) this._writeState(doc)
+    this._late.delete(doc)
     if (doc._ydoc && doc.space && !deleteLocalData) this.writeCard(doc)
     this.loaded.delete(doc)
     this._setSpace(doc, null)
@@ -371,7 +394,7 @@ export class SyncEngine extends EventEmitter {
     const doc = this.docs.get(docId)
     if (!doc || doc.state.clientIds.includes(clientId)) return
     doc.state.clientIds.push(clientId)
-    this.store.writeState(docId, doc.state)
+    this._writeState(doc)
   }
 
   applyLocalUpdate (docId, update, origin = 'local') {
@@ -478,6 +501,7 @@ export class SyncEngine extends EventEmitter {
     this._stopDrives()
     for (const conn of this.connections) conn.destroy()
     for (const docId of [...this.docs.keys()]) this.closeDoc(docId)
+    clearTimeout(this._lateTimer)
   }
 
   // ---- internals ------------------------------------------------------------------
@@ -745,7 +769,7 @@ export class SyncEngine extends EventEmitter {
       doc.base = Y.encodeStateAsUpdate(doc.ydoc)
       this.store.writeBinary?.(doc.docId, 'base', doc.base)
       doc.state.unbased = false
-      this.store.writeState(doc.docId, doc.state)
+      this._writeState(doc)
     }
     if (now) { clearTimeout(doc._baseTimer); write(); return }
     if (!doc._baseTimer) doc._baseTimer = setTimeout(write, 2000)
@@ -787,7 +811,7 @@ export class SyncEngine extends EventEmitter {
     doc.state.lastSyncedAt = Date.now()
     doc.state.lastSyncedWith = user?.userId === this.identity.userId ? null : (user?.name || null)
     doc.state.lastSyncedDevice = user?.userId === this.identity.userId ? (link?.device?.name || 'your other computer') : null
-    this.store.writeState(doc.docId, doc.state)
+    this._writeStateLater(doc)
     this._scheduleStatus(doc)
   }
 

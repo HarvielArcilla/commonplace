@@ -205,3 +205,12 @@ export function selectField ({ label, name, options, value }) {
   return el('label', { class: 'field' }, label,
     el('select', { name }, ...options.map((o) => el('option', { value: o.value, selected: o.value === value || null }, o.label))))
 }
+
+// A dialog is called what its heading says, for people who hear the screen.
+document.addEventListener('toggle', ({ target: d, newState }) => {
+  if (newState !== 'open' || d.nodeName !== 'DIALOG' || d.hasAttribute('aria-label') || d.hasAttribute('aria-labelledby')) return
+  const says = d.querySelector('h1, h2, h3') || d.querySelector('p')
+  if (!says) return
+  says.id ||= `d${crypto.randomUUID().slice(0, 8)}`
+  d.setAttribute('aria-labelledby', says.id)
+}, true)

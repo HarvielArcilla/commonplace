@@ -89,7 +89,7 @@ export class Finding {
     theirs[id] = doc.contentEpoch
     for (const old of Object.keys(theirs).slice(0, -DEVICES)) delete theirs[old]
     doc.metAt = (doc.metAt || 0) + 1
-    this.store.writeState(doc.docId, doc.state)
+    this._writeState(doc)
     this.emit('met', doc.docId)
   }
 
