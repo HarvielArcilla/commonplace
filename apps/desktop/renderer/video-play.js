@@ -92,6 +92,7 @@ function enter (ctx, { how }, k) {
   const { width: W, height: H } = ctx.canvas
   const eased = k * k * (3 - 2 * k)
   const only = (x, y, w, h) => { ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip() }
+  const larger = (by) => { ctx.translate(W / 2, H / 2); ctx.scale(by, by); ctx.translate(-W / 2, -H / 2) }
   if (how === 'wipe-left') only(W * (1 - eased), 0, W * eased, H)
   else if (how === 'wipe-right') only(0, 0, W * eased, H)
   else if (how === 'wipe-down') only(0, 0, W, H * eased)
@@ -100,11 +101,11 @@ function enter (ctx, { how }, k) {
     ctx.translate(W * (1 - eased), 0)
   } else if (how === 'zoom') {
     ctx.globalAlpha = k
-    ctx.translate(W / 2, H / 2)
-    ctx.scale(1.5 - 0.5 * eased, 1.5 - 0.5 * eased)
-    ctx.translate(-W / 2, -H / 2)
+    larger(1.5 - 0.5 * eased)
   } else if (how === 'blur') {
     const r = W * 0.03 * (1 - Math.abs(k * 2 - 1))
+    // (A blur fades out at the edges, so they're moved out of the frame.)
+    larger(1 + (4 * r) / H)
     if (r > 0.5) { ctx.filter = `blur(${r}px)`; if (k < 0.5) ctx.drawImage(ctx.canvas, 0, 0) }
     ctx.globalAlpha = eased
   } else if (how === 'black' || how === 'white') ctx.globalAlpha = k < 0.5 ? 0 : 1

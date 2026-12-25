@@ -3,6 +3,7 @@
 // the deck's look; anything else is a picture. `from`, on the box, says
 // where it's from. No DOM code.
 
+import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 import { addImage, addTable, plainText, slideIds, slideMap, theme, HEIGHT, WIDTH } from './model.js'
 import { makeGrid, TABLE_LOOKS } from './grid.js'
@@ -10,7 +11,6 @@ import { makeGrid, TABLE_LOOKS } from './grid.js'
 export const MOST_ROWS = 24 // that can be read on a slide
 export const MOST_COLS = 12
 
-const newId = () => Math.random().toString(36).slice(2, 10)
 
 function chartProps ({ type, stack, title, labels, series }) {
   const rows = [null, ...labels].map(() => ({ id: newId() }))

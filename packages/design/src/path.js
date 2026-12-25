@@ -13,7 +13,7 @@
 // box and leaves them alone, so people moving different points of one path
 // (while someone else drags the whole of it) never undo each other.
 
-import { newId } from '@commonplace/core/fields'
+import { newId } from '@commonplace/core/ids'
 
 const round = (n) => Math.round(n * 1000) / 1000
 

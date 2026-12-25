@@ -6,10 +6,10 @@
 // paragraphs are [{ bullet: null|'bullet'|'number', align, runs: [{ text,
 // bold, italic, underline, color, size, br }] }].
 
+import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 import { SLIDES, SLIDE_DATA, DECK } from './model.js'
 
-const newId = () => Math.random().toString(36).slice(2, 8) + Math.random().toString(36).slice(2, 6)
 
 // Replaces what's in the presentation.
 export function writeDeck (ydoc, { slides, font, fg }) {

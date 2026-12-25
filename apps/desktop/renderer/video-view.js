@@ -357,13 +357,7 @@ function drawPanel (v, fresh = false) {
   }
   const untouched = !isEdited(v.ydoc)
   for (const b of v.actions.querySelectorAll('.video-save')) b.disabled = untouched
-  // To crop a clip, or say which part of it to change, it shows by itself.
-  const alone = pictured && it.kind !== 'grade' && (v.tab === 'crop' || v.tab === 'layers') ? `${it.id}|${v.tab}` : null
-  if (v.alone !== alone) {
-    v.alone = alone
-    if (alone && (v.player.time < it.start || v.player.time >= it.end)) v.player.seek(it.start + it.dissolve)
-    v.player.showAlone(alone && { id: it.id, uncropped: v.tab === 'crop', more: () => ({ painting: v.clipView?.painting, reveal: v.clipView?.reveal ? v.clipView.layer : null }) })
-  }
+  showAlone(v, pictured && it.kind !== 'grade' ? it : null)
   const body = v.panel.querySelector('.photo-tab-body')
   // (Not under a slider being dragged, or words being written.)
   const busy = !rebuild && body.contains(document.activeElement) && (document.activeElement.type === 'range' || typing(document.activeElement))
@@ -375,6 +369,17 @@ function drawPanel (v, fresh = false) {
   else if (type === 'sound') body.replaceChildren(...soundTab(v, it, ro))
   else if (type === 'captions') body.replaceChildren(...captionsTab(v, ro))
   else body.replaceChildren(...videoTab(v, ro))
+}
+
+// To crop a clip, say which part of it to change, or pick a color from it,
+// it shows by itself.
+function showAlone (v, it) {
+  const why = it && (v.tab === 'crop' || v.tab === 'layers' ? v.tab : v.clipView?.id === it.id && v.clipView.picking ? 'pick' : null)
+  const alone = why ? `${it.id}|${why}` : null
+  if (v.alone === alone) return
+  v.alone = alone
+  if (alone && (v.player.time < it.start || v.player.time >= it.end)) v.player.seek(it.start + it.dissolve)
+  v.player.showAlone(alone && { id: it.id, uncropped: why === 'crop', more: () => ({ painting: v.clipView?.painting, reveal: v.clipView?.reveal ? v.clipView.layer : null }) })
 }
 
 // Looks, light, color, curve and crop: commonPhotos' own, on this clip.
@@ -393,7 +398,7 @@ function colorTab (v, clip, rebuild) {
       slider,
       brush: { size: 0.08, soft: 0.6, tool: null, keep: false },
       redraw: () => v.player.redraw(),
-      syncPanel: (again) => { syncPanel(cv, again); extras(v, clip) }
+      syncPanel: (again) => { syncPanel(cv, again); extras(v, clip); if (clip.kind !== 'grade') showAlone(v, clip); v.player.redraw() }
     }
     v.clipView = cv
   }

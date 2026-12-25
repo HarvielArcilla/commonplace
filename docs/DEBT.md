@@ -19,6 +19,8 @@ Each change should leave this list shorter or say why it grew.
 
 | When | What |
 | --- | --- |
+| Dec 2026 | One maker of ids for what's inside files (core `ids.js`) instead of 21 copies, some with too few letters for a big file. |
+| Dec 2026 | One way to keep things in order by a list of ids (core `order.js`) instead of four that each got a move made twice wrong. |
 | Dec 2026 | Files are written whole or not at all, by one helper (`core/whole.js`). A power cut could leave a document that wouldn't open, reset settings to nothing, or make a relay forget who it was. |
 | Dec 2026 | What the window can ask is in `desktop/src/ipc/`, by subject; `main.js` had it all in one function of 1,150 lines. Exports, styles and icons nothing used are gone. CI starts the packaged app on each system and opens files in it (`scripts/try-packaged.mjs`): v0.5.0 went out without the page files open in. |
 | Dec 2026 | Always-on computers replace two programs and an unreleased feature: the relay and server packages are one, team drives and the server's own document are gone, relay addresses gave way to codes, and linking a computer uses the same handshake. The relay counts what it holds instead of adding it up at every write, and the client keeps track of who uses which relay instead of going through every file. |

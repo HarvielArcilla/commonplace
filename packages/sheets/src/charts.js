@@ -10,6 +10,7 @@
 //
 // chart-draw.js draws them.
 
+import { newId } from '@commonplace/core/ids'
 import { CHARTS, readSheet, sheetList, formatValue } from './model.js'
 import { resolveRange, storeRange, stamp } from './rules.js'
 
@@ -19,7 +20,6 @@ export { CHART_TYPES, STACKS, chartSvg } from './chart-draw.js'
 const MAX_SERIES = 6
 const MAX_POINTS = 500
 
-const newId = () => Math.random().toString(36).slice(2, 10)
 
 // ---- editing ------------------------------------------------------------------
 

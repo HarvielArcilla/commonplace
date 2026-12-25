@@ -5,7 +5,8 @@
 //                                 name, value ('#rrggbb')
 //   on a shape, any color can be 'use:<id>'
 
-import { newId, gather, put, drop, inOrder } from '@commonplace/core/fields'
+import { newId } from '@commonplace/core/ids'
+import { gather, put, drop, inOrder } from '@commonplace/core/fields'
 
 export const COLORS = 'design.colors'
 export const COLOR_FIELDS = ['color', 'color2', 'stroke', 'ink', 'shadowColor']

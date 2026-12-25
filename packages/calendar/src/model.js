@@ -18,6 +18,7 @@
 // Each event is its own map, so two people changing different events (or
 // different fields of one) never collide.
 
+import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 import { eachStart, sayRule } from './rules.js'
 
@@ -27,7 +28,6 @@ export const REPEATS = { none: 'Does not repeat', daily: 'Every day', weekdays: 
 export const sayRepeat = (e) => (e.repeat === 'custom' ? sayRule(e.rule, e.allDay ? fromDayKey(e.start) : new Date(e.start)) : REPEATS[e.repeat])
 const DAY = 864e5
 
-const newId = () => Math.random().toString(36).slice(2, 8) + Math.random().toString(36).slice(2, 6)
 
 export function initCalendar () {}
 

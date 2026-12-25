@@ -10,8 +10,6 @@
 // is told apart by the field every whole record has: see `whole`.)
 // docs/CRDTS.md says which files keep what this way.
 
-export const newId = () => Math.random().toString(36).slice(2, 10)
-
 // All of them: Map(id -> { field: value }). whole: the field a record isn't
 // one without.
 export function gather (map, whole = null) {

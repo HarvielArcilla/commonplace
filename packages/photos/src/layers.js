@@ -27,7 +27,8 @@
 //
 // Strokes are only ever added, so painting together merges, whoever paints.
 
-import { newId, gather, put, drop, inOrder, reorder } from '@commonplace/core/fields'
+import { newId } from '@commonplace/core/ids'
+import { gather, put, drop, inOrder, reorder } from '@commonplace/core/fields'
 
 export const LAYERS = 'photo.layers'
 export const STROKES = 'photo.strokes'

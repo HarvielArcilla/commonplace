@@ -9,6 +9,7 @@
 //   repeat       { every, unit: day|week|month } or null
 //   next         the id of the copy made when this one was finished
 
+import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 import { allCards, readCard, readLists, updateCard } from './model.js'
 import { comesBefore, needs } from './links.js'
@@ -20,7 +21,6 @@ export const UNITS = { day: 'day', week: 'week', month: 'month' }
 const MAX_STEPS = 200
 const MAX_REFS = 50
 const REF = /^([0-9a-f]{32}|https?:\/\/\S{1,2000})$/i
-const newId = () => Math.random().toString(36).slice(2, 10)
 const cardOf = (ydoc, id) => cardMap(ydoc).get(id)
 
 // ---- labels ----------------------------------------------------------------------

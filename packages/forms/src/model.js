@@ -17,6 +17,7 @@
 //   ydoc.getMap('responses')      one entry per answer, sealed (see
 //                                 @commonplace/core respond.js)
 
+import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 import { idsIn, placeAt, takeOut } from '@commonplace/core/order'
 
@@ -36,7 +37,6 @@ export const TYPES = {
   date: { name: 'Date' }
 }
 
-const newId = () => Math.random().toString(36).slice(2, 8) + Math.random().toString(36).slice(2, 6)
 
 export function initForm (ydoc) {
   ydoc.transact(() => {

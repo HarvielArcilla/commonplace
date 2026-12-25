@@ -19,11 +19,11 @@
 // collide. Code runs on the computer of whoever runs it; what it gives back
 // is part of the notebook, for everyone.
 
+import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 
 export const CELLS = 'cells'
 export const NOTEBOOK = 'notebook'
-const newId = () => Math.random().toString(36).slice(2, 10)
 
 export const cellsMap = (ydoc) => ydoc.getMap(CELLS)
 export const cellIds = (ydoc) => [...cellsMap(ydoc).entries()].map(([id, c]) => [c.get('z') || 0, id]).sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : 1)).map((x) => x[1])

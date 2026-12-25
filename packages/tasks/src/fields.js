@@ -10,6 +10,7 @@
 //
 // A queue of requests (@commonplace/requests) asks for fields the same way.
 
+import { newId } from '@commonplace/core/ids'
 import { isDay } from './days.js'
 
 export const FIELDS = 'fields'
@@ -17,7 +18,6 @@ export const TYPES_MAP = 'types'
 export const FIELD_TYPES = { text: 'Text', number: 'Number', date: 'Date', choice: 'Choice', check: 'Yes or no', link: 'Web address' }
 export const TYPE_COLORS = ['#3d6fb6', '#3f8a4f', '#a3852b', '#a4566b', '#2f7d80', '#8c5a3c', '#5c6470']
 const MOST = 40
-const newId = () => Math.random().toString(36).slice(2, 10)
 const text = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
 const byPos = (a, b) => a.pos - b.pos || (a.id < b.id ? -1 : 1)
 const next = (list) => list.reduce((m, x) => Math.max(m, x.pos), 0) + 1

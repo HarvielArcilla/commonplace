@@ -23,7 +23,7 @@
 //   ydoc.getMap('photo.layers')  layers over the picture: layers.js
 //   ydoc.getArray('photo.strokes') what's painted on each: layers.js
 
-import { newId } from '@commonplace/core/fields'
+import { newId } from '@commonplace/core/ids'
 import { GRADE, isGraded, readGrade } from './grade.js'
 import { LAYERS, STROKES, readLayers, changesAnything } from './layers.js'
 import { warped, unwarped } from './warp.js'

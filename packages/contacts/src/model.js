@@ -14,6 +14,7 @@
 // Each contact is its own map, and each field its own entry, so two people
 // editing different contacts, or different fields of one, never collide.
 
+import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 
 export const CONTACTS = 'contacts'
@@ -25,7 +26,6 @@ const MAX_TEXT = 4000
 export const contactsMap = (ydoc) => ydoc.getMap(CONTACTS)
 export function initContacts () {}
 
-const newId = () => Math.random().toString(36).slice(2, 8) + Math.random().toString(36).slice(2, 6)
 const text = (v, max = MAX_TEXT) => String(v ?? '').slice(0, max)
 const list = (v) => (Array.isArray(v) ? v : [])
   .map((x) => (typeof x === 'string' ? { label: '', value: x } : { label: text(x?.label, 40), value: text(x?.value, 320).trim() }))

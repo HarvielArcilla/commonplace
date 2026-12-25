@@ -11,6 +11,8 @@
 // Validation can't stop someone else's computer from writing anything, so
 // it never rejects: values that break a rule are marked, on every copy.
 
+import { newId } from '@commonplace/core/ids'
+
 export const RULES = 'sheetRules'
 
 export const CONDITIONS = {
@@ -30,7 +32,6 @@ export const CHECKS = {
 }
 
 const MAX_OPTIONS = 200
-const newId = () => Math.random().toString(36).slice(2, 10)
 // When it was added, never the same twice here, so later rules win in order.
 let last = 0
 export const stamp = () => { last = Math.max(Date.now(), last + 1); return last }

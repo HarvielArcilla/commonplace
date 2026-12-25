@@ -12,10 +12,12 @@
 // What's worked out (formulas, lookups, the other side of a link) isn't
 // stored: values.js works it out. No DOM code.
 
+import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 import { isDay } from '@commonplace/tasks/days'
 import { placeFrom, placeText } from './places.js'
 
+export { newId }
 export const TABLES = 'tables'
 export const MAX_RECORDS = 50000
 
@@ -47,7 +49,6 @@ export const TYPES = {
 export const COLORS = ['sand', 'green', 'blue', 'plum', 'rust', 'ochre', 'teal', 'slate']
 export const VIEW_TYPES = { grid: 'Grid', board: 'Board', calendar: 'Calendar', gallery: 'Gallery', map: 'Map' }
 
-export const newId = () => { let s = ''; const b = crypto.getRandomValues(new Uint8Array(8)); for (const x of b) s += (x % 36).toString(36); return `${String.fromCharCode(97 + (b[0] % 26))}${s}` }
 
 const byOrder = (a, b) => (a.order || 0) - (b.order || 0) || (a.id < b.id ? -1 : 1)
 const listOf = (map) => (map ? [...map.entries()].map(([id, m]) => ({ id, ...m.toJSON() })).sort(byOrder) : [])

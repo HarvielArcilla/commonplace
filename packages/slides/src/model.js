@@ -37,6 +37,7 @@
 // collide; two people dragging the same box end up wherever the last move
 // left it.
 
+import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 import { idsIn, placeAt, takeOut } from '@commonplace/core/order'
 import { makeGrid, readGrid, gridJson, TABLE_LOOKS } from './grid.js'
@@ -50,7 +51,6 @@ export const HEIGHT = 540
 export const NEW_DECK_FONT = 'Georgia, serif'
 export const DEFAULT_THEME = { font: 'Arial, Helvetica, sans-serif', fg: '#1f2430', accent: '#284b8c' }
 
-const newId = () => Math.random().toString(36).slice(2, 8) + Math.random().toString(36).slice(2, 6)
 
 export const LAYOUTS = {
   title: { name: 'Title slide', elements: [{ role: 'title', x: 80, y: 170, w: 800, h: 110, size: 44, align: 'center', valign: 'bottom', bold: true }, { role: 'body', x: 80, y: 295, w: 800, h: 70, size: 22, align: 'center', valign: 'top' }] },

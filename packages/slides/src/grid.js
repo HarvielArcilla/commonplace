@@ -15,10 +15,10 @@
 // Every line has an id of its own, so people adding rows and typing in
 // different cells at once never collide.
 
+import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 import { newText } from './text.js'
 
-const newId = () => Math.random().toString(36).slice(2, 10)
 export const keyOf = (r, c) => `${r}:${c}`
 const unique = (list) => [...new Set(list.toArray())]
 

@@ -12,13 +12,13 @@
 //           them, type, due: 'late' | 'today' | 'week' | 'none',
 //           state: 'open' | 'done', place: a project's id }
 
+import { newId } from '@commonplace/core/ids'
 import { labelsOf } from './parts.js'
 import { addDays, dayOf } from './days.js'
 
 export const VIEWS = 'views'
 export const NOTHING = { epic: null, sprint: null, person: null, label: null, text: '', priority: null, type: null, due: null, state: null, place: null }
 const MOST = 60
-const newId = () => Math.random().toString(36).slice(2, 10)
 
 export const isNarrowed = (only) => Object.keys(NOTHING).some((k) => only[k])
 

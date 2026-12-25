@@ -23,6 +23,7 @@
 // the same card ends wherever the last move put it. A card's place within
 // a list is a number between its neighbors'.
 
+import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 import { idsIn, placeAt, takeOut } from '@commonplace/core/order'
 import { cardMap, change, newTaskId, CARDS } from './where.js'
@@ -32,7 +33,6 @@ import { comeRound, comeBack } from './parts.js'
 export const LISTS = 'lists'
 export const LIST_DATA = 'listData'
 
-const newId = () => Math.random().toString(36).slice(2, 8) + Math.random().toString(36).slice(2, 6)
 
 export function initTasks (ydoc) {
   change(ydoc, () => {

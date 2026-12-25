@@ -2,11 +2,11 @@
 // cells no names, so they're told apart by what they say and where they
 // are: a cell that something else rewrote stays the same cell.
 
+import { newId } from '@commonplace/core/ids'
 import { diffArrays } from 'diff'
 import { takeRecords } from '@commonplace/core/records'
 import { CELLS, allCells, cellsMap } from './model.js'
 
-const newId = () => Math.random().toString(36).slice(2, 10)
 
 // next: the file's cells in order, [{ id?, type, text, ...fields }].
 export function takeCells (ydoc, next) {

@@ -21,6 +21,7 @@
 // shape is its own map, so people moving or editing different shapes never
 // collide.
 
+import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 import { turnedBox } from './transform.js'
 import { DIAGRAM_BOXES, connectorPoints, layout } from './diagram.js'
@@ -32,7 +33,6 @@ const TEXT_BOXES = ['sticky', 'rect', 'ellipse', 'text', ...Object.keys(DIAGRAM_
 export const BOXES = new Set([...TEXT_BOXES, 'image', 'kept'])
 export const HAS_TEXT = new Set([...TEXT_BOXES, 'connector'])
 
-const newId = () => Math.random().toString(36).slice(2, 8) + Math.random().toString(36).slice(2, 6)
 
 export function initBoard () {}
 

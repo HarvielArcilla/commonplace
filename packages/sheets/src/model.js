@@ -26,6 +26,7 @@
 // addressed by id, so inserting a row on one computer while someone edits
 // a cell further down on another lands both edits in the right place.
 
+import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 import { idsIn, placeAt, takeOut } from '@commonplace/core/order'
 import { format as formatNumber } from 'numfmt'
@@ -41,7 +42,6 @@ export const DEFAULT_ROWS = 100
 export const DEFAULT_COLS = 26
 export const DEFAULT_WIDTH = 100
 
-const newId = () => Math.random().toString(36).slice(2, 8) + Math.random().toString(36).slice(2, 6)
 const ids = (n) => Array.from({ length: n }, newId)
 
 export function initSheets (ydoc, { rows = DEFAULT_ROWS, cols = DEFAULT_COLS, name = 'Sheet 1' } = {}) {

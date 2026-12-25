@@ -23,6 +23,7 @@
 // each after the first pair as its difference from the one before.
 // area: [x, y, x, y, ...], a closed outline.
 
+import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 
 export const PAINT = 'paint'
@@ -31,7 +32,6 @@ export const BLENDS = [['normal', 'Normal'], ['multiply', 'Multiply'], ['screen'
 export const MAX_SIDE = 8192
 export const MAX_PIXELS = 40e6
 export const SIZES = [['Landscape', 1600, 1200], ['Portrait', 1200, 1600], ['Square', 1400, 1400], ['Wide', 1920, 1080], ['Phone', 1080, 1920], ['A4 page', 1654, 2339], ['Letter page', 1700, 2200]]
-const newId = () => Math.random().toString(36).slice(2, 10)
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, Number(n) || 0))
 
 export function initPainting (ydoc, { w = 1600, h = 1200, paper = '#ffffff' } = {}) {

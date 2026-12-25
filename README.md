@@ -94,7 +94,7 @@ A folder on your computer that's kept with Git shows its changes, branches and h
 
 | | |
 |---|---|
-| ![Choosing a look for a photo in commonPhotos](docs/images/photo.png) | ![Cutting a film in commonVideo](docs/images/video.png) |
+| ![Words and a blurred background on a photo in commonPhotos](docs/images/photo.png) | ![A picture and a title over a film in commonVideo](docs/images/video.png) |
 
 The original is never changed unless you ask, and several people can edit one at once.
 

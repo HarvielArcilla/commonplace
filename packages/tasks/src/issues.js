@@ -23,6 +23,7 @@
 // card (by when it was made, then its id), the same way on every computer,
 // so they agree without asking each other.
 
+import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 import { allCards, readCard, readLists, updateCard, CARDS } from './model.js'
 import { change } from './where.js'
@@ -38,7 +39,6 @@ export const TYPES = ['task', 'bug', 'story', 'epic', 'milestone']
 export const isWork = (c) => c.type !== 'epic' && c.type !== 'milestone'
 export const PRIORITIES = ['highest', 'high', 'medium', 'low', 'lowest']
 const KEY = /^[A-Z][A-Z0-9]{0,9}$/
-const newId = () => Math.random().toString(36).slice(2, 8) + Math.random().toString(36).slice(2, 6)
 
 // ---- the project and its keys ----------------------------------------------------
 

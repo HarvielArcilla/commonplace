@@ -272,6 +272,7 @@ function drawSelection (v) {
   const pad = 6 / v.cam.k
   const turnBy = (s) => (s.turn ? `rotate(${s.turn} ${s.x + s.w / 2} ${s.y + s.h / 2})` : null)
   const isLine = (s) => s.type === 'line' || s.type === 'arrow'
+  const outline = (b, around, turn = null) => v.overlay.append(svgEl('rect', { x: b.x - around, y: b.y - around, width: b.w + around * 2, height: b.h + around * 2, transform: turn, class: 'sel-outline', 'stroke-width': 1.5 / v.cam.k }))
   for (const s of shapes) {
     if (s.type === 'connector') {
       const pts = connectorPoints(s, v.shapeOf)
@@ -279,7 +280,7 @@ function drawSelection (v) {
       continue
     }
     const b = s.turn && !isLine(s) ? s : bounds(s)
-    v.overlay.append(svgEl('rect', { x: b.x - pad, y: b.y - pad, width: b.w + pad * 2, height: b.h + pad * 2, transform: turnBy(s), class: 'sel-outline', 'stroke-width': 1.5 / v.cam.k }))
+    outline(b, isLine(s) ? pad : 0, turnBy(s))
   }
   if (v.target) {
     const t = v.shapeOf(v.target)
@@ -290,6 +291,7 @@ function drawSelection (v) {
   if (shapes.length > 1) {
     // (Several: one box around them all, made larger or smaller together.)
     const b = extent(shapes)
+    outline(b, 0)
     if (shapes.every((s) => !s.locked)) handle(b.x + b.w, b.y + b.h, 'all')
     return
   }

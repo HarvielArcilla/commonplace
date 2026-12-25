@@ -22,6 +22,8 @@
 // them all. Everyone with the queue can see that someone asked for
 // something and how it stands, but not what it was.
 
+import { newId } from '@commonplace/core/ids'
+
 export const QUEUE = 'queue'
 export const KINDS = 'kinds'
 export const HANDLED = 'handled'
@@ -41,7 +43,6 @@ export const STATES = {
 export const isOver = (state) => ['done', 'declined', 'withdrawn'].includes(state)
 
 const text = (v, max) => String(v ?? '').trim().slice(0, max)
-const newId = () => Math.random().toString(36).slice(2, 10)
 
 export function initQueue (ydoc) {
   ydoc.transact(() => {

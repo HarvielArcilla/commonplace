@@ -44,7 +44,8 @@
 // clip never collide, and nobody has to write a clip down first. A clip's
 // color, curve and crop are commonPhotos' edits, under its id (lookOf).
 
-import { newId, gather, put, drop, between } from '@commonplace/core/fields'
+import { newId } from '@commonplace/core/ids'
+import { gather, put, drop, between } from '@commonplace/core/fields'
 import { CROP, ADJUST, CURVE, EFFECTS, LAYERS, STROKES, BLENDS, isEdited as isGraded } from '@commonplace/photos/model'
 import { GRADE } from '@commonplace/photos/grade'
 import { FAMILY } from '@commonplace/photos/content'
