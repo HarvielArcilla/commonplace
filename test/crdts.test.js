@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import * as Y from 'yjs'
+import { Batch, blanked } from '@commonplace/core/batch'
 import { idsIn, placeAt, takeOut } from '@commonplace/core/order'
 import { drop, gather, inOrder, put, reorder } from '@commonplace/core/fields'
 
@@ -68,4 +69,43 @@ test('records kept as fields: different fields both count, and one that’s gone
   for (const d of gone) assert.deepEqual(read(d).map((r) => r.id), ['y'])
   const moved = apart(setup, (d) => reorder(map(d), read(d), 'x'), (d) => put(map(d), 'z', { kind: 'k', order: 2 }))
   assert.deepEqual(read(moved[0]), read(moved[1]))
+})
+
+test('changes sent as one: the same document as one by one, whoever else is changing it', () => {
+  const pick = (n) => Math.floor(Math.random() * n)
+  const edit = (d) => {
+    const [m, t, l] = [d.getMap('m'), d.getText('t'), d.getArray('l')]
+    const does = [
+      () => m.set(`k${pick(4)}`, pick(100)), () => m.set(`k${pick(4)}`, { x: pick(9) }), () => m.delete(`k${pick(4)}`),
+      () => t.insert(pick(t.length + 1), 'abcdefg'.slice(0, 1 + pick(6))), () => t.length && t.delete(pick(t.length), 1),
+      () => l.insert(pick(l.length + 1), [pick(9), 'x']), () => l.length && l.delete(pick(l.length), 1)
+    ]
+    does[pick(does.length)]()
+  }
+  const says = (d) => JSON.stringify([Object.entries(d.getMap('m').toJSON()).sort(), d.getText('t').toString(), d.getArray('l').toJSON()])
+  let [sent, whole] = [0, 0]
+  for (let round = 0; round < 200; round++) {
+    // Two people from the same start; one sends each change, and batches.
+    const start = new Y.Doc()
+    for (let i = 0; i < 10; i++) edit(start)
+    const from = Y.encodeStateAsUpdate(start)
+    const [me, other, single, batched] = Array.from({ length: 4 }, () => { const d = new Y.Doc(); Y.applyUpdate(d, from); return d })
+    const batch = new Batch()
+    const theirs = []
+    other.on('update', (u) => theirs.push(u))
+    me.on('update', (u) => { whole += u.length; Y.applyUpdate(single, u); batch.add(u) })
+    for (let i = 0; i < 30; i++) {
+      edit(me)
+      if (pick(3) === 0) { edit(other); for (const u of theirs.splice(0)) for (const d of [single, batched]) Y.applyUpdate(d, u) }
+      if (pick(6) === 0 && batch.size) { const u = batch.take(); sent += u.length; Y.applyUpdate(batched, u) }
+    }
+    if (batch.size) Y.applyUpdate(batched, batch.take())
+    assert.equal(says(batched), says(single))
+    // ...and goes on being the same once everybody has everything.
+    for (const d of [me, single, batched]) Y.applyUpdate(d, Y.encodeStateAsUpdate(other))
+    for (const d of [single, batched, me]) assert.equal(says(d), says(me))
+    assert.deepEqual(Y.encodeStateVector(batched), Y.encodeStateVector(single))
+  }
+  assert.ok(sent < whole)
+  assert.equal(blanked(Y.encodeStateAsUpdate(new Y.Doc())).length, 2, 'nothing to send')
 })

@@ -96,7 +96,7 @@ A folder on your computer that's kept with Git shows its changes, branches and h
 |---|---|
 | ![Words and a blurred background on a photo in commonPhotos](docs/images/photo.png) | ![A picture and a title over a film in commonVideo](docs/images/video.png) |
 
-The original is never changed unless you ask, and several people can edit one at once.
+A workspace of their own, dark so nothing changes how the colors look. The original is never changed unless you ask, and several people can edit one at once.
 
 ## Any file
 
@@ -141,7 +141,7 @@ Every file is a CRDT ([Yjs](https://yjs.dev)): copies that have seen the same ed
 
 The tradeoff, chosen on purpose: changes travel only while someone else who has the file is online. If you'd rather not wait for that, leave [a computer on](#always-on-computers) to keep them.
 
-How two people's changes come together is [written down for every piece of data](docs/CRDTS.md), and the rule for who has access is [proved](proofs/Log.lean). More in [ARCHITECTURE.md](docs/ARCHITECTURE.md), [MODEL.md](docs/MODEL.md) and [PERFORMANCE.md](docs/PERFORMANCE.md). What's next is in [ROADMAP.md](docs/ROADMAP.md), and what needs cleaning up in [DEBT.md](docs/DEBT.md).
+How two people's changes come together is [written down for every piece of data](docs/CRDTS.md), and the main rules are [proved](proofs/) with a proof checker. More in [ARCHITECTURE.md](docs/ARCHITECTURE.md), [MODEL.md](docs/MODEL.md) and [PERFORMANCE.md](docs/PERFORMANCE.md). What's next is in [ROADMAP.md](docs/ROADMAP.md), and what needs cleaning up in [DEBT.md](docs/DEBT.md).
 
 ## Install
 

@@ -59,11 +59,14 @@ import { offerCatchUp, sinceMenu } from './since-view.js'
 import { linkedFrom } from './linked-from.js'
 import { fullButton, toggleFull, isFullKey } from './full.js'
 import { drawAsk, signoffMark, signoffItems } from './signoff-view.js'
+import { Batch } from '@commonplace/core/batch'
 import { META, AUTHORS } from '@commonplace/core/container'
 
 const { joinCall, callIn, callLabel, onCallsChanged } = shell.calls
 
 const VIEWS = { markdown: mountDocs, paged: mountDocs, sheet: mountSheet, table: mountTable, slides: mountSlides, calendar: mountCalendar, mail: mountMail, contacts: mountContacts, whiteboard: mountWhiteboard, design: mountDesign, form: mountForm, file: mountFile, code: mountCode, notebook: mountNotebook, paint: mountPaint, project: mountProject, requests: mountRequests, task: mountTask }
+
+const TOGETHER_MS = 40
 
 let onClosed = () => {}
 let footEnd = () => null
@@ -127,13 +130,25 @@ export async function openDocument (docId, { focusTitle = false, initialContent 
   const kind = opened.file.kind || 'markdown'
 
   // Window -> background process.
-  ydoc.on('update', (update, origin) => { if (origin !== 'main') cp.sendUpdate(docId, update) })
+  // The first change goes at once; what follows close on it, while something
+  // is dragged or typed, goes together (core/batch.js).
+  const batch = new Batch()
+  let timer = 0
+  const flush = () => { clearTimeout(timer); timer = 0; if (batch.size) cp.sendUpdate(docId, batch.take()) }
+  const later = () => { timer = 0; if (batch.size) { flush(); timer = setTimeout(later, TOGETHER_MS) } }
+  ydoc.on('update', (update, origin) => {
+    if (origin === 'main') return
+    batch.add(update)
+    if (!timer) { flush(); timer = setTimeout(later, TOGETHER_MS) }
+  })
+  window.addEventListener('pagehide', flush)
   awareness.on('update', ({ added, updated, removed }, origin) => {
     if (origin === 'main') return
     cp.sendAwareness(docId, awarenessProtocol.encodeAwarenessUpdate(awareness, added.concat(updated, removed)))
   })
   // Background process -> window.
   const cleanup = [
+    flush, () => window.removeEventListener('pagehide', flush),
     cp.onDocUpdate((id, update) => { if (id === docId) Y.applyUpdate(ydoc, update, 'main') }),
     cp.onDocAwareness((id, update) => { if (id === docId) awarenessProtocol.applyAwarenessUpdate(awareness, update, 'main') })
   ]
@@ -154,7 +169,7 @@ export async function openDocument (docId, { focusTitle = false, initialContent 
   desk.className = `desk desk-${kind}`
   setToolbar([])
   // (A file on this computer, opened where it is: local-view.js.)
-  const o = { docId, kind, ydoc, awareness, editor: null, paper: null, pages: 1, zoom: 1, cleanup, view: null, local: opened.file.local || null }
+  const o = { docId, kind, ydoc, awareness, editor: null, paper: null, pages: 1, zoom: 1, cleanup, flush, view: null, local: opened.file.local || null }
   o.refreshMargin = () => { if (state.open === o) renderDocMargin() }
   state.open = o
   o.view = (VIEWS[kind] || mountDocs)(o, { initialContent, connect })
@@ -279,6 +294,7 @@ async function exportAs (format) {
   const o = state.open
   let unprint = null
   try {
+    o.flush()
     const { payload, note, print } = await o.view.exportPayload(format)
     if (print) unprint = print()
     const saved = await cp.exportFile(o.docId, format, print ? { ...payload, page: await printable() } : payload)

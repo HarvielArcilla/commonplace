@@ -338,7 +338,7 @@ button.crumb:hover { color: var(--ink); text-decoration: underline; text-underli
 .doc-foot .tool { width: 26px; height: 24px; padding: 0; display: inline-grid; place-items: center; }
 
 /* The whole screen (full.js): the file, and its foot while the pointer moves. */
-body.full :is(.bar, .toolbar, .rooms-bar, .margin, .margin-fold, .side-panel, .tab-strip, .studio-rail, .photo-panel, .video-library, .vt, .design-inspector, .paint-panel, .paint-rail), body.full #doc-view::before { display: none; }
+body.full :is(.bar, .toolbar, .rooms-bar, .margin, .margin-fold, .side-panel, .tab-strip, .studio-rail, .photo-panel, .video-library, .vt, .design-inspector, .paint-panel, .paint-rail, .slide-notes), body.full #doc-view::before { display: none; }
 body.full .sheet { grid-template-columns: minmax(0, 1fr); }
 body.full .design-app { --insp: 0px; }
 body.full .doc-foot { position: fixed; z-index: 60; left: 50%; bottom: 18px; translate: -50% 0; height: 38px; max-width: calc(100vw - 32px); padding: 0 10px 0 16px; border: 1px solid var(--rule); border-radius: 12px; box-shadow: var(--lift); opacity: 0; transition: opacity .18s; }
@@ -3120,7 +3120,8 @@ body.one-tab .tab-strip { display: none; }
 .stage > .view-drive { container: drive / inline-size; }
 @container drive (max-width: 900px) { #drive-view :is(.row, .ledger-head) { grid-template-columns: minmax(0, 1fr) 40px 0 96px 40px; } #drive-view :is(.row-owner, .ledger-head span:nth-child(3)) { visibility: hidden; padding: 0; } .bar [data-action="join"] { display: none; } #drive-view .ledger-head span { white-space: nowrap; } }
 @container drive (max-width: 620px) { #drive-view :is(#type-filter, #sort, .crumb-local, .work-where) { display: none; } #drive-view .row-title > span:not(.icon, .row-count) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #drive-view .search { flex: 1 1 auto; min-width: 0; } #drive-view .search input { width: 100%; } }
-@media (max-width: 760px) { body.in-tab :is(.doc-app, .doc-part-of) { display: none; } }
+@media (max-width: 760px) { body.in-tab :is(.doc-app span:not(.icon), .doc-part-of) { display: none; } body.in-tab .doc-app { margin-right: 8px; } body.in-tab .doc-path { padding-left: 8px; } }
+@media (max-width: 560px) { body.in-tab .doc-path { display: none; } }
 
 /* ---- how tasks relate -------------------------------------------------------------- */
 .link-place { font: italic 13px var(--serif); color: var(--ink-faint); margin: 0; white-space: nowrap; }
@@ -3540,7 +3541,7 @@ body:is(.nav-folded, .nav-narrow) .nav-in { padding-left: 0; }
 .fact, .panel-labels { display: grid; grid-template-columns: 68px minmax(0, 1fr); align-items: center; gap: 8px; min-height: 34px; } .fact > span, .fact-name { color: var(--ink-faint); font: 13px var(--ui); } .fact :is(select, input:not([type=checkbox])) { width: 100%; min-width: 0; padding: 5px 6px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--ink); font: 13.5px var(--ui); } .fact :is(select, input):hover { border-color: var(--rule); } .task-side .panel-own { gap: 2px; } .task-side .panel-labels .panel-adder { font-size: 13.5px; } .task-made { margin: 14px 0 0; }
 @media (max-width: 900px) { .task-page { grid-template-columns: minmax(0, 1fr); gap: 26px; padding: 30px 24px 70px; } .task-side { order: -1; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0 22px; } .task-state, .task-made { grid-column: 1 / -1; } }
 /* (Its name is on the page.) */
-#doc-view[data-kind=task] :is(#doc-title, .part-of) { display: none; }
+#doc-view[data-kind=task] :is(#doc-title, #doc-path, .part-of) { display: none; }
 
 /* A task in a line (task-common.js, briefly) */
 .brief { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 9px; margin-top: 5px; color: var(--ink-faint); font: 12.5px/1.4 var(--ui); } .brief-words { flex: 1 1 auto; min-width: 0; margin: 0; } .brief-words > * + *::before { content: '·'; margin: 0 6px; color: var(--ink-faint); } .brief .late, .brief-flag.clash { color: var(--danger); } .brief-kind { font-weight: 600; } .brief-kind.bug { color: var(--danger); } .brief-flag { color: var(--ink-soft); font-style: italic; } .brief .how { padding: 0 7px; font-size: 11.5px; line-height: 16px; }

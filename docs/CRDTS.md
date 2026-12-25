@@ -4,6 +4,19 @@ Nobody's computer is in charge of a file, so two people can change it without ha
 
 A rule is good when every computer that has heard of the same changes has the same file, in whatever order it heard, and however often. That's what a CRDT is.
 
+There's **one system for every kind of file**: Yjs. A spreadsheet, a film and a task are the same few shared types, laid out differently, so there's one way for changes to travel, one way they're kept, and few rules to check. Only who may open a file merges by a rule of its own, since that has to hold against somebody trying to break it.
+
+What we can prove we do, with [Lean](https://lean-lang.org), checked on every change (`proofs/`, `.github/workflows/proofs.yml`):
+
+| File | What it's about | What's proved |
+|---|---|---|
+| [Merge.lean](../proofs/Merge.lean) | the newest counting, things by name, fields, what's only added to, choices by time | Everybody who's heard the same has the same, in any order and however often (`same_end`, `again`). Two people changing different things both get them (`apart`). What's taken out stays out (`gone_stays`). A choice made knowing of another counts over it (`chosen_counts`). It's enough to send what's missing (`rest_is_enough`). |
+| [Order.lean](../proofs/Order.lean) | lists of ids | Each thing shows once (`once`), and a move goes where it was put (`placed`). |
+| [Batch.lean](../proofs/Batch.lean) | several changes sent as one | Nobody can tell, now or later (`blank_same`, `blank_later`, `one_by_one`). |
+| [Log.lean](../proofs/Log.lean) | who may open a file | Below, at *Access logs*. |
+
+The proofs are of the rules. That the code follows them is tested, against random changes by several people at once (`test/crdts.test.js`, `test/order.test.js`), and that Yjs does what it says is taken as given.
+
 ## The rules
 
 ### From Yjs
@@ -66,6 +79,8 @@ It takes the signatures and hashes as given (that nobody can sign as someone els
 **Files on a disk** (`docs/FILES.md`). A file changed by another program is compared with what we last wrote, and only the difference is applied, as an edit by you.
 
 ### Between computers
+
+What follows close on another change, while something's dragged or typed, is sent with it (`core/batch.js`), and without what the batch itself replaced: where each value was made stays, what it said doesn't.
 
 Computers send what the other lacks: each says how far it has got with everyone's changes (a state vector), and gets the rest. A change applied twice is the same as once, so a lost connection or two relays saying the same is harmless. A relay keeps the changes it can't read, by computer and number.
 

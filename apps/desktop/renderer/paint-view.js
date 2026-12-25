@@ -568,6 +568,7 @@ function drawTools (v) {
 }
 
 function drawPanel (v, actions) {
+  v.zoomSays = el('button', { type: 'button', class: 'btn btn-quiet', title: 'Show all of it (Ctrl or ⌘ 0)', onclick: () => fit(v) }, `${Math.round(v.zoom * 100)}%`)
   drawTools(v)
   v.redrawPanel = () => drawPanel(v, actions)
   v.stage.dataset.tool = v.tool
@@ -577,7 +578,9 @@ function drawPanel (v, actions) {
     // (Small sizes need finer steps than big ones.)
     const to = (x) => min + (max - min) * (x / 1000) ** curve
     const input = el('input', { type: 'range', min: '0', max: '1000', step: '1', value: String(Math.round(((value - min) / (max - min)) ** (1 / curve) * 1000)), 'aria-label': label })
-    input.addEventListener('input', () => { const x = to(Number(input.value)); out.textContent = fmt(x); on(x); drawAbove(v); v.writing?.style() })
+    const mark = () => input.style.setProperty('--to', `${input.value / 10}%`)
+    mark()
+    input.addEventListener('input', () => { mark(); const x = to(Number(input.value)); out.textContent = fmt(x); on(x); drawAbove(v); v.writing?.style() })
     return el('label', { class: 'photo-slider' }, el('span', {}, label), input, out)
   }
   const pct = (x) => `${Math.round(x * 100)}%`
@@ -585,7 +588,6 @@ function drawPanel (v, actions) {
   const picker = el('input', { type: 'color', value: v.color, 'aria-label': 'Any color', oninput: () => { v.color = picker.value; now.style.setProperty('--swatch', v.color); v.writing?.style() }, onchange: () => used(v) })
   const now = el('label', { class: 'paint-now', style: `--swatch:${v.color}`, title: 'Any color' }, picker)
   v.layerBox = el('div', { class: 'paint-layers' })
-  v.zoomSays = el('button', { type: 'button', class: 'btn btn-quiet', title: 'Show all of it (Ctrl or ⌘ 0)', onclick: () => fit(v) }, `${Math.round(v.zoom * 100)}%`)
   const scroll = v.panel.querySelector('.paint-scroll')?.scrollTop || 0
   v.panel.replaceChildren(...[
   v.writable ? el('div', { class: 'paint-scroll' },

@@ -30,7 +30,7 @@
 
 /* Tools down the side. */
 .studio-rail { flex: none; width: 58px; display: flex; flex-direction: column; gap: 2px; padding: 8px 5px; background: var(--paper); border-left: 1px solid var(--rule); }
-.studio-rail button { display: grid; justify-items: center; gap: 4px; padding: 8px 0 6px; border: 0; border-radius: 8px; background: none; color: var(--ink-faint); font: 10.5px/1 var(--ui); cursor: pointer; transition: color 80ms, background-color 80ms; }
+.studio-rail button { display: grid; justify-items: center; gap: 4px; padding: 8px 0 6px; border: 0; border-radius: 8px; background: none; color: var(--ink-faint); font: 10.5px/1 var(--ui); cursor: pointer; }
 .studio-rail .icon, .studio-rail svg { width: 19px; height: 19px; }
 .studio-rail button:hover { color: var(--ink); }
 .studio-rail button[aria-selected="true"] { color: var(--ink); background: var(--select); box-shadow: inset 2px 0 var(--accent); }
@@ -159,6 +159,8 @@
    timeline under them. */
 .video-app { position: absolute; inset: 0; display: flex; flex-direction: column; }
 .video-app .file-stage-media { flex: 1; min-height: 0; background: var(--desk); }
+.file-stage-photo .file-stage-media { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.file-stage-photo .file-stage-media video { width: auto; height: auto; }
 .video-main { flex: 1; min-height: 0; display: flex; }
 .video-canvas { display: block; background: #000; box-shadow: 0 0 0 1px rgba(255, 255, 255, .1), 0 2px 24px rgba(0, 0, 0, .45); }
 .video-library { flex: none; width: 226px; display: flex; flex-direction: column; min-height: 0; background: var(--paper); border-right: 1px solid var(--rule); } .video-library[hidden] { display: none; }

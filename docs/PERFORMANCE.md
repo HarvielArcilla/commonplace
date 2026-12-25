@@ -78,6 +78,7 @@ Tests count work, not seconds, so they say the same on any computer:
 | The window | Frozen 5.5 s opening 5,000 files; 100% busy while files were added | Every change sent and redrew every file | It hears only what changed (`tell-window.js`) and draws as far as you've scrolled (`long-list.js`) |
 | Listing files | 1.6 s for 5,000, on every change | For each file, a search through all of them for its organization | An index by type (`Drive.ofType`) |
 | A board with 2,000 tasks | 12 s to draw | Each card worked out the whole board again (who's on it, what's in what) | Worked out once per drawing, and long lists drawn in parts (`task-common.js`) |
+| Dragging a slider, a crop or a shape | Every step written, sealed and sent: 1,200 in ten seconds, 39 KB | Each was a change of its own, though the next replaced it | One every 40 ms, without what it replaced itself: 240, 17 KB, and 27 ms of work for 67 (`node bench/drag.mjs 1200`). Proved to be the same for everybody (proofs/Batch.lean) |
 | Meeting someone who has the same file | 180 ms for each file 1,000 people have (50 ms for 200) | The whole access log was checked again, every signature, though nothing in it was new | Only what's past the entries both have: 0.03 ms when nothing's new, 1.4 ms for one more. That it's enough is proved (`state_append`, proofs/Log.lean) |
 | Shared folders over 1,000 items | Never finished | A fixed limit nobody was told about | 20,000 |
 

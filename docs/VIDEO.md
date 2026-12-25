@@ -44,6 +44,19 @@ Every field is a value of its own (`<id>.<field>`), so two people changing
 different things about a clip never collide. Times are whole microseconds. A
 clip's order is a number between its neighbors'.
 
+## The editor (`renderer/video-view.js`)
+
+What there is to add (`video-library.js`), the picture, what's picked
+(`video-panels.js`) with its tools in a rail, and the timeline under them
+(`video-timeline.js`), the way people know it from other editors. The rail,
+folding parts, sliders and the dark look are `studio.js` and `studio.css`,
+which commonPhotos, commonPaint and commonDesign share: dark and without
+color, so nothing round a picture changes how its colors look.
+
+A clip is shown by itself while it's cropped, masked or a color is picked
+from it. With nothing picked, the panel is the whole video's: its shape (any,
+as text, `video.frame`'s `shape`) and size.
+
 ## Playing (`renderer/video-play.js`)
 
 Each clip near the playhead has a `<video>` of its own, ready before its cut.

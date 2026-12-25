@@ -12,6 +12,7 @@
     "./whole": "./src/whole.js",
     "./fields": "./src/fields.js",
     "./order": "./src/order.js",
+    "./batch": "./src/batch.js",
     "./chat": "./src/chat.js",
     "./embed": "./src/embed.js",
     "./silent": "./src/silent.js",

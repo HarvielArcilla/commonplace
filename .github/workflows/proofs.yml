@@ -17,5 +17,8 @@ jobs:
       # (A proof left open is only a warning to Lean, so warnings fail it.)
       - working-directory: proofs
         run: |
-          set -o pipefail
-          for f in *.lean; do lean -DwarningAsError=true "$f" 2>&1 | tee out.log || { grep -A4 -E "error|warning" out.log | head -90 | sed 's/^/::error::/'; exit 1; }; done
+          failed=0
+          for f in *.lean; do
+            if lean -DwarningAsError=true "$f" > out.log 2>&1; then echo "$f holds"; else failed=1; cat out.log; echo "::error::$(head -c 6000 out.log | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')"; fi
+          done
+          exit $failed

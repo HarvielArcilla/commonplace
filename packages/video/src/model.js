@@ -233,6 +233,9 @@ export function frameSize ({ shape, size }, width, height) {
     const ratio = ratioOf(shape)
     const short = Math.min(width, height)
     ;[w, h] = ratio >= 1 ? [short * ratio, short] : [short, short / ratio]
+    // (Wider than it was filmed: as wide as it was, and less high.)
+    if (width >= height && w > width) [w, h] = [width, width / ratio]
+    else if (height > width && h > height) [w, h] = [height * ratio, height]
   }
   const k = size ? Math.min(1, size / Math.min(w, h)) : 1
   // (Video comes in even sizes.)

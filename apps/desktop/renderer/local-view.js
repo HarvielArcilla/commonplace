@@ -391,6 +391,7 @@ function localPhoto ({ bar, stage, info, target, rootId, rel }) {
   const own = el('span', { class: 'foot-view' })
   const draw = () => own.replaceChildren(...photo.foot, brush, ...photo.own)
   bar.querySelector('.local-actions').prepend(own)
+  bar.classList.add('studio')
   draw()
   shown = { destroy: () => photo.destroy() }
 
@@ -446,6 +447,7 @@ function localVideo ({ bar, stage, info, target, rootId, rel }) {
   const own = el('span', { class: 'foot-view' })
   const draw = () => own.replaceChildren(...video.own)
   bar.querySelector('.local-actions').prepend(own)
+  bar.classList.add('studio')
   draw()
   shown = { destroy: () => video.destroy() }
 }
