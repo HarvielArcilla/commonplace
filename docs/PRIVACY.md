@@ -13,7 +13,7 @@ A network (IP) address says roughly where you are and who your internet provider
 | Who | When | What else they learn |
 |---|---|---|
 | People who have a file with you | while you're both online | that it's you |
-| People you've removed from a file | while you're online, if they go looking | nothing new from the file |
+| People you've removed from a file | not any more | nothing new from the file |
 | The public network computers find each other on (a distributed hash table) | while commonplace runs | scrambled numbers that stand for files; not names, contents or people |
 | An always-on computer that keeps your files | while commonplace runs | with sealed copies, how much there is and when it changes; with full copies, what's in them |
 | STUN servers (Cloudflare and Google, unless you change them) | when you join a call | nothing |
@@ -23,7 +23,7 @@ A network (IP) address says roughly where you are and who your internet provider
 
 Someone who shares a file with you can also tell how many files and shared folders you sync, as scrambled numbers; not their names, their contents or who else has them.
 
-People you've removed can still look because a file's first key is also how invite links find it, so everyone stays findable under it. They can't read anything new.
+When you remove someone, everyone else moves to a new meeting place that only those who are still in can work out, and their computers let go of that person's. (If your computer was off at the time, it moves as soon as it hears of it.)
 
 Nothing you open in commonplace (a web page, an email, a document) can load anything from the internet, so a file can't report back that you've read it.
 

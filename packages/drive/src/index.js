@@ -70,6 +70,12 @@ const movesAnything = (event) => [...event.changes.keys].some(([id, { action, ol
   return action !== 'update' || PLACE.some((k) => (oldValue?.[k] || null) !== (now?.[k] || null) && !(k === 'title' && now?.type === 'task'))
 })
 
+// For listAgain: kinds of file that show in how others are described, what
+// about a file never does, and how often all of them are described anyway.
+const SHOWN_ELSEWHERE = new Set(['org', 'share', 'folder', 'chat', 'notes', 'project', 'task'])
+const SMALL = new Set(['lastEditedAt', 'lastOpenedAt', 'lastSeenAt', 'lastChangedAt', 'lastChangedBy', 'contributed', 'contributors', 'starred', 'title'])
+const ALL_AGAIN_MS = 60e3
+
 export class Drive extends EventEmitter {
   // transport: sync over the internet (Hyperswarm). lan: also find computers
   // on the same network directly, with or without internet (options for tests).
@@ -113,6 +119,8 @@ export class Drive extends EventEmitter {
     this.history = new History(this.store)
     this.historyTiming = { ...HISTORY, ...history }
     this._checkpoints = new Map() // docId -> { first, timer } for unsaved changes
+    this._mayAll = true // which files may be described differently now: all, or
+    this._mayDiffer = new Set() // these (listAgain)
     this._topicToDoc = new Map()
     this._joined = new Map() // docId -> Set(topicHex)
     this._soughtAt = new Map() // docId -> when I last looked elsewhere for its people
@@ -163,6 +171,20 @@ export class Drive extends EventEmitter {
     // same first entry on each of my computers, so they agree.)
     this.engine.ensureSpace(this.indexId, { at: 0 })
     this.files = this.index.getMap('files')
+    const days = this.index.getMap('days')
+    this.index.on('afterTransaction', (tr) => {
+      // (Which files were changed on which day shows somewhere else.)
+      const only = [...tr.changed.keys()].every((t) => t === this.files || t === days)
+      const keys = tr.changed.get(this.files)
+      this._onlySmall = only && (!keys || this._smallChange) ? [...(keys || [])] : null
+      this._smallChange = false
+    })
+    this.files.observe((e) => {
+      this._smallChange = [...e.changes.keys].every(([id, c]) => {
+        const now = this.files.get(id)
+        return c.action === 'update' && now && Object.keys({ ...c.oldValue, ...now }).every((k) => SMALL.has(k) || JSON.stringify(c.oldValue[k]) === JSON.stringify(now[k]))
+      })
+    })
     // Personal folders: they organize your Drive only and are never shared.
     this.folders = this.index.getMap('folders')
     // Files I removed that a shared folder would otherwise bring back:
@@ -215,7 +237,7 @@ export class Drive extends EventEmitter {
     this._watchRequests()
     this._watchSignoffs()
 
-    this.engine.on('status', (status) => { this._rememberNames(status); this._changed() })
+    this.engine.on('status', (status) => { this._rememberNames(status); this._changed(status.docId) })
     this.engine.on('members', () => { this.shared.soon(); this._changed() })
     this.engine.on('request', () => this._changed())
     // (Where to look for people changes with who has access, and with who's
@@ -229,7 +251,7 @@ export class Drive extends EventEmitter {
       this._glances.delete(docId)
       if (this.files.get(docId)?.type === 'task') this._tasksChanged(docId)
       if (this.files.get(docId)?.type === 'project') { this._forgetProjects(); if (origin === 'renderer') this._nameFolderSoon(docId) }
-      if (docId === this.indexId) { if (origin !== 'disk') this._changed(); return }
+      if (docId === this.indexId) { if (origin !== 'disk') this._indexChanged(); return }
       if (origin === 'renderer') { this._patch(docId, { contributed: true, lastEditedAt: Date.now() }); this.countEdit(docId) }
       else if (origin !== 'disk' && origin !== 'local' && origin !== 'local-meta') { this._remoteChange(docId, update); this._guardSoon(docId) }
       if (origin !== 'disk' && origin !== 'local-meta' && this.files.has(docId)) this._scheduleCheckpoint(docId)
@@ -311,13 +333,37 @@ export class Drive extends EventEmitter {
   }
 
   // Everything in my Drive, shared folders included (kind 'folder').
-  list () {
+  list () { return this._listBy((id) => this.describe(id)) }
+
+  _listBy (describe) {
     // Organizations show in Settings, not as files; a file's own
     // small space is part of the file.
     return [...this.files.values()]
       .filter((e) => !['org', 'share', 'chat', 'notes'].includes(e.type))
-      .map((e) => this.describe(e.docId))
+      .map((e) => describe(e.docId))
       .sort((a, b) => (b.lastActivityAt || 0) - (a.lastActivityAt || 0))
+  }
+
+  // The same list for the window, which asks after every change: only what
+  // may read differently is described again. Most changes are to one file
+  // (someone typing), and say so to _changed; any other means all of them.
+  // That this comes to the same is proofs/Dirty.lean, as long as every
+  // change that shows in another file's description says it's more than one
+  // file's (test/list-changes.test.js looks for one that doesn't). In any
+  // case they're all described again after a while.
+  listAgain () {
+    const kept = this._told
+    const all = this._mayAll || !kept || Date.now() - kept.at > ALL_AGAIN_MS
+    const now = new Map()
+    const files = this._listBy((id) => {
+      const d = (!all && !this._mayDiffer.has(id) && kept.files.get(id)) || this.describe(id)
+      now.set(id, d)
+      return d
+    })
+    this._told = { files: now, at: all ? Date.now() : kept.at }
+    this._mayAll = false
+    this._mayDiffer.clear()
+    return files
   }
 
   // Every entry of a type. Sorted out once per change to the list, since
@@ -953,14 +999,14 @@ export class Drive extends EventEmitter {
       const { structs } = Y.decodeUpdate(update)
       // (Someone opening it leaves their name in it, which changes nothing in it.)
       const names = [PEOPLE, AUTHORS].map((m) => doc.ydoc.getMap(m))
-      if (structs.length && structs.every((s) => names.includes(Y.getItem(doc.ydoc.store, s.id)?.parent))) { this._changed(); return }
+      if (structs.length && structs.every((s) => names.includes(Y.getItem(doc.ydoc.store, s.id)?.parent))) { this._changed(docId); return }
       const client = structs[0]?.id.client
       const userId = doc?.ydoc.getMap(AUTHORS).get(String(client))?.userId
       if (userId && userId !== this.identity.userId) by = doc.ydoc.getMap(PEOPLE).get(userId)?.name || null
     } catch {}
     const prev = this._recent.get(docId)
     this._recent.set(docId, { at: Date.now(), by: by || prev?.by || null })
-    this._changed()
+    this._changed(docId)
     // Persist at most every 10 seconds per file, not on every keystroke.
     if (!this._persistTimers.has(docId)) {
       this._persistTimers.set(docId, setTimeout(() => {
@@ -1127,17 +1173,35 @@ export class Drive extends EventEmitter {
     for (const hex of joined) await this.transport.leave(Buffer.from(hex, 'hex')).catch(() => {})
   }
 
+  // Nothing about it shows with other files (as a folder's name does, or how
+  // a task stands does on its project).
+  _alone (docId) {
+    const type = this.files.get(docId)?.type
+    return Boolean(type) && !SHOWN_ELSEWHERE.has(type)
+  }
+
+  // My Drive's index changed. When it's only that files were opened or
+  // edited, no other file is any different.
+  _indexChanged () {
+    const only = this._onlySmall
+    this._onlySmall = null
+    if (only) for (const id of only) this._changed(id)
+    else this._changed()
+  }
+
   _patch (docId, patch) {
     const cur = this.files.get(docId)
     if (!cur) return
     const next = { ...cur, ...patch }
-    if (JSON.stringify(next) !== JSON.stringify(cur)) {
-      this.files.set(docId, next)
-      this._changed()
-    }
+    // (Whoever listens hears of it from the index: _indexChanged.)
+    if (JSON.stringify(next) !== JSON.stringify(cur)) this.files.set(docId, next)
   }
 
-  _changed () {
+  // docId: a change that shows in this file's description and no other's.
+  // Without: anything may have.
+  _changed (docId = null) {
+    if (docId && this._alone(docId)) this._mayDiffer.add(docId)
+    else this._mayAll = true
     if (this._changeTimer) return
     this._changeTimer = setTimeout(() => {
       this._changeTimer = null

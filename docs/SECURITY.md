@@ -57,7 +57,6 @@ By hand, before a release: 35 kinds of file with 1,500 random changes each, 60 f
 - **A Markdown file can be written to hold the app up for some seconds.** The library that reads it takes far longer for a few odd patterns.
 - **An animated or a very large picture** is decoded by Chromium, and as safe as that is.
 - **Anyone who is, or was, in a file a relay keeps** can add to its box, up to the relay's limit.
-- **Someone removed from a file** can still see who's online with it, and their addresses ([DEBT.md](DEBT.md)).
 - **A notebook's code runs as you.** It asks first, each time a notebook is new to you. It isn't in a box.
 - **The builds aren't signed with a paid certificate**, and updates install by themselves only once a release key is set up ([README](../README.md#signed-releases)).
 

@@ -6,12 +6,13 @@ const REST = 4 // for every ms spent finding out, this many before the next
 export class TellWindow {
   // read() -> { files, rest }; send({ changed, gone }, ...rest)
   constructor (read, send) {
+    // (told: docId -> { file, json }. The same object is the same file.)
     Object.assign(this, { read, send, told: new Map(), timer: null, again: false })
   }
 
   // The whole list, when the window asks for it.
   all (files) {
-    this.told = new Map(files.map((f) => [f.docId, JSON.stringify(f)]))
+    this.told = new Map(files.map((f) => [f.docId, { file: f, json: JSON.stringify(f) }]))
     return files
   }
 
@@ -22,9 +23,11 @@ export class TellWindow {
     const told = new Map()
     const changed = []
     for (const f of files) {
-      const now = JSON.stringify(f)
-      if (this.told.get(f.docId) !== now) changed.push(f)
-      told.set(f.docId, now)
+      const was = this.told.get(f.docId)
+      if (was?.file === f) { told.set(f.docId, was); continue }
+      const json = JSON.stringify(f)
+      if (was?.json !== json) changed.push(f)
+      told.set(f.docId, { file: f, json })
     }
     const gone = [...this.told.keys()].filter((id) => !told.has(id))
     this.told = told

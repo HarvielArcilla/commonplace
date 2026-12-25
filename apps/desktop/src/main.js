@@ -1283,7 +1283,7 @@ async function startDrive () {
   drive.on('notes', (fileId) => send('notes:changed', fileId))
   drive.engine.on('signal', (docId, from, data) => send('call:signal', docId, from, data))
   tell?.stop()
-  tell = new TellWindow(() => ({ files: drive.list(), rest: [drive.me(), drive.listFolders(), drive.activity.unread(), drive.orgs()] }), (...args) => send('drive:changed', ...args))
+  tell = new TellWindow(() => ({ files: drive.listAgain(), rest: [drive.me(), drive.listFolders(), drive.activity.unread(), drive.orgs()] }), (...args) => send('drive:changed', ...args))
   drive.on('changed', () => tell.soon())
   // Mentions, replies and comments on my files: a notification, unless I'm
   // looking at that very file.

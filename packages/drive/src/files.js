@@ -161,7 +161,7 @@ export class Files extends EventEmitter {
     const doc = this.engine.getDoc(docId)
     if (!doc) return
     this.watched.add(docId)
-    doc.ydoc.getArray(VERSIONS).observe(() => { this._decide(docId); this.drive._changed() })
+    doc.ydoc.getArray(VERSIONS).observe(() => { this._decide(docId); this.drive._changed(docId) })
     this._decide(docId)
   }
 
@@ -296,7 +296,7 @@ export class Files extends EventEmitter {
 
   _progress (docId) {
     const now = Date.now()
-    if (now - (this._lastProgress || 0) > 400 || this.status(docId).ready) { this._lastProgress = now; this.drive._changed() }
+    if (now - (this._lastProgress || 0) > 400 || this.status(docId).ready) { this._lastProgress = now; this.drive._changed(docId) }
   }
 
   _current (docId) {
