@@ -23,6 +23,7 @@
 
 import { mapAt, mapsIn } from '@commonplace/core/maps'
 import { newId } from '@commonplace/core/ids'
+import { onceIn } from '@commonplace/core/once'
 import * as Y from 'yjs'
 import { turnedBox } from './transform.js'
 import { DIAGRAM_BOXES, connectorPoints, layout } from './diagram.js'
@@ -43,12 +44,11 @@ export function topZ (ydoc) {
   return z
 }
 
-const TOP = Symbol('the highest shape added in this change') // (looked for once, however many are added)
 export function addShape (ydoc, fields) {
   const id = newId()
   ydoc.transact((change) => {
-    const z = (change.meta.get(TOP) ?? topZ(ydoc)) + 1
-    change.meta.set(TOP, z)
+    const top = onceIn(change, 'highest shape', () => ({ z: topZ(ydoc) }))
+    const z = ++top.z
     const s = new Y.Map()
     ydoc.getMap(SHAPES).set(id, s)
     const { text = '', ...rest } = fields

@@ -19,20 +19,21 @@
 |---|---|
 | **commonDrive** | Files, folders, projects, tags, links and search, with each file in a tab of its own |
 | **commonDocs** | Pages and Markdown: comments, suggestions, checklists, maths, mail merge, and a wiki and home page for any folder |
-| **commonSheets** | Formulas, charts, pivot tables, conditional formatting, goal seek |
-| **commonTables** | Records with typed columns, linked to each other, as a grid, a board, a calendar, cards or a map |
+| **commonSheets** | Formulas, charts, pivot tables, conditional formatting, goal seek, and dashboards over any of your data |
+| **commonTables** | Records with typed columns, linked to each other, as a grid, a board, a calendar, cards or a map, and on paper: invoices, letters, labels |
 | **commonSlides** | Decks with charts, tables, builds and a presenter view |
 | **commonProjects** | A folder with a goal: boards, sprints, epics, timelines, dependencies, requests from other teams |
 | **commonCalendar** | Shared calendars, with your projects' dates in them |
 | **commonMail** and **commonContacts** | The email account you have, read as a team, and an address book |
 | **commonBoard** | Sticky notes, whiteboards, flowcharts and diagrams |
-| **commonDesign** and **commonPaint** | Vector drawing, automatic layout and components for posters, logos and screens; brushes and retouching |
+| **commonDesign** | Vector drawing, automatic layout and components for posters, logos and screens; newsletters and books, ready to print; and designs that move |
+| **commonPaint** | Brushes that feel a pen's pressure, layers and retouching |
 | **commonPhotos** and **commonVideo** | Color grading, layers, masks and scopes; a timeline with overlays, keyframes, green screen, titles and sound |
 | **commonMusic** | Instruments, drums, recordings, a mixer and effects: a song made together, note by note |
 | **commonNotebook** | Jupyter, R Markdown and Quarto, run with your own Python, R or Octave |
 | **commonCode** | Over a hundred languages, live previews, Git, and LaTeX typeset into pages |
 | **commonForms** | Forms whose answers only their editors can read, kept in a table if you like |
-| **commonBooks** and PDFs | A reader with shared highlights; PDF forms, signatures and redaction |
+| **commonBooks** and PDFs | Pages that turn like paper, your type and colors, and shared highlights; PDF forms, signatures and redaction |
 
 [The guide](docs/GUIDE.md) says what each one does in full.
 

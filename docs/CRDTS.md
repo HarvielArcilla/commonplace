@@ -16,6 +16,9 @@ What we can prove we do, with [Lean](https://lean-lang.org), checked on every ch
 | [Clips.lean](../proofs/Clips.lean) | a clip in a song cut in two | The same is played as before (`cut_repeating`, `cut_once`). |
 | [Glob.lean](../proofs/Glob.lean) | which files a folder's rule is about | The quick way says yes exactly when the pattern matches (`right`). |
 | [Pieces.lean](../proofs/Pieces.lean) | messages over a connection | However the network cuts them up, they say the same (`any_pieces`). |
+| [Counts.lean](../proofs/Counts.lean) | time spent reading, and totals over many rows | Each computer's count is counted once, whatever order copies meet in (`merge_seen`, `all_once`); a total is the same added up in pieces (`sum_pieces`). |
+| [Tiles.lean](../proofs/Tiles.lean) | tiles on a dashboard | None overlaps another, wherever people put them (`never_overlap`), and none hangs with a gap above it (`rests`). |
+| [Flow.lean](../proofs/Flow.lean) | words running through frames, and pages of a booklet | Every word is set once, in order, on a line it fits (`nothing_lost`, `all_fit`); what's before a change stays (`first_frames_stay`); folded sheets read in order (`reads_in_order`). |
 | [Log.lean](../proofs/Log.lean) | who may open a file | Below, at *Access logs*. |
 
 The proofs are of the rules. That the code follows them is tested, against random changes by several people at once (`test/crdts.test.js`, `test/order.test.js`), and that Yjs does what it says is taken as given.
@@ -145,7 +148,7 @@ Dashboards:
 | `boxes` | Array | boxes copied from a slide, until they're pasted; never shared | |
 | `shapes` | Map of maps | a board's or a design's shapes; a path's points are `n.<id>` fields | per field; points of a path |
 | `design.colors` | Map | a design's named colors | fields |
-| `design.book` | Map | what makes a design a publication: page size, margins, columns | per name; where pages go follows from their order (`proofs/Order.lean`) |
+| `design.book` | Map | what makes a design a publication: page size, margins, columns | per name; where pages go is worked out from their order |
 | `design.styles` | Map | paragraph styles | fields |
 | `design.stories` | Map of Y.Text | words that run from frame to frame, as Markdown | Y.Text; where each line goes is worked out, not kept |
 | `design.motion` | Map | what shapes do over time | named by what and when (`core/moments.js`) |

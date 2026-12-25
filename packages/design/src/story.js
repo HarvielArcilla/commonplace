@@ -93,13 +93,17 @@ export function dropStories (ydoc, stories) {
 // ---- reading the words ----------------------------------------------------------------------
 
 const LEADS = [[/^###+\s+/, 'subheading'], [/^##\s+/, 'heading'], [/^#\s+/, 'title'], [/^>\s?/, 'quote'], [/^[-*+]\s+(?:\[[ x]\]\s+)?/i, 'list'], [/^\d{1,4}[.)]\s+/, 'list']]
-// [{ style, words: [[{ t, b, i }]], mark, breaks }]: a word is pieces, as
-// part of it can be bold.
-export function paragraphs (text) {
+// [{ style, words: [[{ t, b, i }]], mark }]: a word is pieces, as part of it
+// can be bold. known: a Map of lines read before, so that what hasn't changed
+// is the very same thing as it was.
+export function paragraphs (text, known = null) {
   const out = []
   let code = false
   for (const raw of String(text).slice(0, 2e6).split('\n')) {
     const line = raw.trim()
+    const had = code ? null : known?.get(line)
+    if (had) { out.push(had); continue }
+    const n = out.length
     if (/^(```|~~~)/.test(line)) { code = !code; continue }
     if (!line || (!code && /^([-*_])(\s*\1){2,}$/.test(line)) || /^\|?[\s:|-]+\|[\s:|-]*$/.test(line)) continue
     if (/^\{(next column|next page|contents)\}$/i.test(line)) { out.push({ [line.slice(1, -1).toLowerCase().replace(' ', '')]: true, words: [], style: 'body' }); continue }
@@ -107,6 +111,7 @@ export function paragraphs (text) {
     const mark = lead?.[1] === 'list' ? (/^\d/.test(line) ? /^\d+/.exec(line)[0] + '.' : '•') : null
     const words = inline(lead ? line.replace(lead[0], '') : line.startsWith('|') ? line.split('|').map((x) => x.trim()).filter(Boolean).join('   ') : line)
     if (words.length) out.push({ style: lead?.[1] || 'body', words, mark })
+    if (!code && out.length > n) known?.set(line, out[n])
   }
   return out
 }
@@ -140,7 +145,7 @@ const plain = (p) => p.words.map((w) => w.map((x) => x.t).join('')).join(' ')
 // it was by writing it out: this writes a number, not a page of words.
 let count = 0
 class Laid {
-  constructor (lines, over) { this.lines = lines; this.over = over; this.n = ++count }
+  constructor (lines, over, styles) { Object.assign(this, { lines, over, styles, n: ++count }) }
   toJSON () { return this.n }
 }
 
@@ -150,9 +155,16 @@ const HEADS = new Set(['title', 'heading', 'subheading'])
 // grid: { from, step } | null, lined }]. Returns { frames: [lines], over:
 // how many words there was no room for, heads: [{ text, style, frame }] }.
 // A line is { x, y (its baseline), style, words' runs: [[t, b, i]], gap
-// (between words, beyond a space) }, or { drop } for a large first letter.
-export function setStory (paras, frames, styles, measure, { contents = [] } = {}) {
-  const widths = new Map()
+// (between words, beyond a space) }; one with a size is a large first letter.
+//
+// was: what this gave for the same frames, styles and contents and other
+// words. What comes before the first change is as it was, since it never
+// depends on what comes after (proofs/Flow.lean, `first_frames_stay`); and as
+// soon as a paragraph begins where it did before, so is all that follows. So
+// a letter typed in a long book sets one paragraph, not the book.
+export function setStory (paras, frames, styles, measure, { contents = [], was = null } = {}) {
+  const widths = was?.widths || new Map()
+  const marks = [] // how things stood before each paragraph
   const wide = (t, st, b, i) => {
     const key = `${st.key}|${b ? 1 : 0}${i ? 1 : 0}|${t}`
     let w = widths.get(key)
@@ -258,8 +270,42 @@ export function setStory (paras, frames, styles, measure, { contents = [] } = {}
   let over = 0
   let headed = null // where a run of headings began: it goes with what follows
   let lead = true
-  for (let n = 0; n < paras.length; n++) {
+  const mark = () => { const frame = cols[at.c]?.frame ?? frames.length; return { c: at.c, y: at.y, frame, count: out[frame]?.length ?? 0, avoid: cols[at.c]?.avoid, lettered, lead, headed: Boolean(headed), heads: heads.length, over } }
+  let same = 0 // how many paragraphs at the end are as they were
+  let first = 0
+  if (was) {
+    const [a, b] = [paras, was.paras]
+    while (first < a.length && first < b.length && a[first] === b[first]) first++
+    while (same < a.length - first && same < b.length - first && a[a.length - 1 - same] === b[b.length - 1 - same]) same++
+    while (first > 0 && (!was.marks[first] || was.marks[first].headed)) first--
+    const m = first ? was.marks[first] : null
+    if (m) {
+      for (let f = 0; f < m.frame && f < frames.length; f++) out[f] = was.frames[f]
+      if (out[m.frame]) out[m.frame] = was.frames[m.frame].slice(0, m.count)
+      heads.push(...was.heads.slice(0, m.heads))
+      Object.assign(at, { c: m.c, y: m.y })
+      if (cols[m.c]) cols[m.c].avoid = m.avoid
+      ;({ lettered, lead, over } = m)
+      for (let i = 0; i < first; i++) marks[i] = was.marks[i]
+    }
+  }
+  for (let n = first; n < paras.length; n++) {
     const p = paras[n]
+    // (As it was the first time here, if headings are being taken further on.)
+    const now = mark()
+    marks[n] ??= now
+    if (same && paras.length - n <= same) {
+      const k = n - paras.length + was.paras.length
+      const [m, x] = [was.marks[k], now]
+      if (m && !m.headed && !x.headed && m.c === x.c && m.y === x.y && m.lettered === x.lettered && m.lead === x.lead && (m.avoid === x.avoid || JSON.stringify(m.avoid) === JSON.stringify(x.avoid))) {
+        if (out[x.frame]) out[x.frame] = [...out[x.frame], ...was.frames[x.frame].slice(m.count)]
+        for (let f = x.frame + 1; f < frames.length; f++) out[f] = was.frames[f]
+        const [h, o] = [heads.length - m.heads, over - m.over]
+        heads.push(...was.heads.slice(m.heads))
+        for (let i = k; i < was.marks.length; i++) { const y = was.marks[i]; marks[i - k + n] = y && { ...y, heads: y.heads + h, over: y.over + o, ...(y.frame === x.frame ? { count: y.count + x.count - m.count } : {}) } }
+        return { paras, marks, widths, frames: out, over: was.over + o, heads }
+      }
+    }
     if (at.c >= cols.length) { over += p.words.length; continue }
     if (p.nextcolumn || p.nextpage) {
       const { frame } = cols[at.c]
@@ -308,7 +354,7 @@ export function setStory (paras, frames, styles, measure, { contents = [] } = {}
   }
   // The heading (or the first of several) just before the nth paragraph.
   function headedAt (n) { let k = n - 1; while (k > 0 && HEADS.has(paras[k - 1]?.style)) k--; return k - 1 }
-  return { frames: out, over, heads }
+  return { paras, marks, widths, frames: out, over, heads }
 }
 
 // Words side by side with the same look as one run.
@@ -358,15 +404,16 @@ export function told (ydoc, shapes, book, colors, measure) {
     const asks = (id) => /^\{contents\}$/im.test(texts.get(id))
     const run = (id, contents) => {
       const frames = places.get(id)
-      const key = JSON.stringify([look, frames.map(({ page, ...f }) => [f, page?.no]), contents]) + texts.get(id)
-      let now = was.get(id)
-      if (now?.key !== key) {
-        const r = setStory(paragraphs(texts.get(id)), frames, styles, measure, { contents })
-        r.frames.forEach((lines, i) => lineUp(lines, frames[i], styles))
-        now = { key, laid: r.frames.map((lines, i) => new Laid(lines, i === frames.length - 1 ? r.over : 0)), heads: r.heads, styles }
-        for (const l of now.laid) l.styles = styles
-        was.set(id, now)
-      }
+      const key = JSON.stringify([look, frames.map(({ page, ...f }) => [f, page?.no]), contents])
+      const text = texts.get(id)
+      const had = was.get(id)
+      if (had?.key === key && had.text === text) return had
+      const lines = had?.lines?.size < 20000 ? had.lines : new Map()
+      const r = setStory(paragraphs(text, lines), frames, had?.key === key ? had.r.st : styles, measure, { contents, was: had?.key === key ? had.r : null })
+      r.st = had?.key === key ? had.r.st : styles
+      // (A frame with the same lines as before is drawn as it was.)
+      const now = { key, text, lines, r, heads: r.heads, laid: r.frames.map((x, i) => { const more = i === frames.length - 1 ? r.over : 0; const old = had?.key === key && had.r.frames[i] === x ? had.laid[i] : null; return old?.over === more ? old : new Laid(linedUp(x, frames[i], r.st), more, r.st) }) }
+      was.set(id, now)
       return now
     }
     const listed = (ids) => ids.flatMap((id) => run(id, []).heads.map((h) => ({ ...h, page: places.get(id)[h.frame]?.page })))
@@ -393,13 +440,14 @@ export function told (ydoc, shapes, book, colors, measure) {
 }
 
 // Words lined up with the middle or the foot of their frame.
-function lineUp (lines, frame, styles) {
-  if (!lines.length || !['center', 'bottom'].includes(frame.lined) || frame.cols.length > 1) return
+function linedUp (lines, frame, styles) {
+  if (!lines.length || !['center', 'bottom'].includes(frame.lined) || frame.cols.length > 1) return lines
   const [c] = frame.cols
   const last = lines.at(-1)
   const st = styles[last.style]
   const left = c.y + c.h - (last.y + st.size * (st.leading - 1) / 2 + st.size * 0.35)
-  if (left > 0) for (const l of lines) l.y += frame.lined === 'center' ? left / 2 : left
+  const by = left > 0 ? (frame.lined === 'center' ? left / 2 : left) : 0
+  return by ? lines.map((l) => ({ ...l, y: l.y + by })) : lines
 }
 
 // Another frame for a story, after its last (or after one of them).

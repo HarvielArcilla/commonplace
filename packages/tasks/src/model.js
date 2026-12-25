@@ -25,6 +25,7 @@
 
 import { mapAt, mapsIn } from '@commonplace/core/maps'
 import { newId } from '@commonplace/core/ids'
+import { onceIn, forgetIn } from '@commonplace/core/once'
 import * as Y from 'yjs'
 import { idsIn, placeAt, takeOut } from '@commonplace/core/order'
 import { cardMap, change, newTaskId, CARDS } from './where.js'
@@ -108,10 +109,14 @@ export function cardsIn (ydoc, listId) {
 }
 
 export function addCard (ydoc, listId, title = '', { top = false, fields = {}, id = newTaskId() } = {}) {
-  const cards = cardsIn(ydoc, listId)
-  const pos = !cards.length ? 1 : top ? cards[0].pos - 1 : cards[cards.length - 1].pos + 1
-  const issue = { ...newCardFields(ydoc), ...fields }
-  change(ydoc, () => {
+  change(ydoc, (tr) => {
+    const ends = onceIn(tr, `ends of ${listId}`, () => { const cards = cardsIn(ydoc, listId); return cards.length ? { first: cards[0].pos, last: cards.at(-1).pos } : { first: 1, last: 0 } })
+    const pos = top ? --ends.first : ++ends.last
+    if (ends.first > ends.last) ends.first = ends.last = pos
+    const next = onceIn(tr, 'next task', () => newCardFields(ydoc))
+    const issue = { ...next, ...fields }
+    next.num++
+    next.rank++
     const c = new Y.Map()
     cardMap(ydoc).set(id, c)
     c.set('title', title)
@@ -159,7 +164,7 @@ export function moveCard (ydoc, id, listId, beforeId = null) {
   else if (i < 0) pos = others[others.length - 1].pos + 1
   else if (i === 0) pos = others[0].pos - 1
   else pos = (others[i - 1].pos + others[i].pos) / 2
-  updateCard(ydoc, id, { list: listId, pos })
+  change(ydoc, (tr) => { forgetIn(tr, `ends of ${listId}`); updateCard(ydoc, id, { list: listId, pos }) })
 }
 
 export function counts (ydoc) {

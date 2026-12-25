@@ -23,6 +23,8 @@ little each time, and leave nothing to merge when two people edit.
   come from videos and pictures in the same folder.
 - `video.over`: what's over the clips (videos, pictures, a clip that only
   changes what's under it), placed by time, in rows.
+- `video.drawings`: frames of designs laid over it, as they were when they
+  were put there, each a small design of its own.
 - `video.keys`: values that change over time, `'<id>.<field>.<moment>'`. The
   moment is in the name, so two people setting the same thing at the same
   moment make one key.

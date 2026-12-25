@@ -48,10 +48,8 @@ peer to peer, with no commonplace cloud.
 - **commonBooks**: the ePub reader from
   [margins](https://github.com/HarvielArcilla/margins) (its fonts, themes,
   page turns and highlight drawing), with highlights and notes shared live.
-  Your place in a book stays yours. *Built: the reading core, schemes,
-  type and spacing, and all ten highlight styles, shared or private, with
-  your place kept in My Drive. Still to come from margins: its page curl
-  and turn animations, bundled fonts, paper textures and reading stats.*
+  Your place in a book stays yours. *Built, with nearly all of margins: its page curl, faces, paper,
+  presets, stats and help with reading.*
 - **commonWiki**: linked pages in a shared folder, with `[[links]]`,
   backlinks, and pages that list other pages by their properties.
   *Built, in commonDocs: [[ links pages (or makes a new one), each page
@@ -74,12 +72,12 @@ peer to peer, with no commonplace cloud.
   posters, social images and interface mockups. Starts from commonBoard's
   canvas. SVG, PNG and PDF out. *Built: frames in poster, social and
   screen sizes (or any size), with what's on them cut to them; shapes,
-  text in five faces, images kept small enough to sync; components whose
+  text in 31 faces, images kept small enough to sync; components whose
   copies change with them; the pen, points, joining and cutting shapes,
   gradients, shadows, masks, named colors, automatic layout; each frame
-  out as .png or .svg, and every frame as a PDF, a page each. Left:
-  variants of a component, clicking from screen to screen, and fonts of
-  your own.*
+  out as .png or .svg, and every frame as a PDF, a page each; clicking
+  from screen to screen; publications, ready for a print shop; and motion.
+  Left: variants of a component.*
 - **commonVideo**: any video, edited where it is: cutting, several clips,
   titles, sound, dissolves, speed, and commonPhotos' color, with the
   original kept. *Built: see [VIDEO.md](VIDEO.md), which says what's left.*
@@ -188,6 +186,8 @@ peer to peer, with no commonplace cloud.
     between tables in different files, notes from calls, and searching the words in pictures and scans.
 
 11. **A studio.** *Built: commonPhotos, commonVideo, commonPaint, commonDesign and commonMusic; Photoshop files as layers, designs that can be clicked through, and cuts and songs for other programs.* Still to come: warping and a pen in commonPaint, effects over many clips at once in commonVideo, recording several takes and choosing among them in commonMusic (and plug-ins, if one can be run safely).
+
+12. **Showing and printing.** *Built: dashboards in commonSheets; records on paper, and invoices, in commonTables; publications and motion in commonDesign, and designs over videos in commonVideo.* Decided against, for now: booking pages, which need something online to answer strangers, and CAD.
 
 ## Saving in place
 

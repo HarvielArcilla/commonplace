@@ -87,10 +87,15 @@ Tests count work, not seconds, so they say the same on any computer:
 | A big message arriving in small pieces | 1.3 s of work for 32 MB, all of it copying | The reader kept one growing buffer | Joined once it's all there: 6 ms (`core/pieces.js`; [Pieces.lean](../proofs/Pieces.lean) proves the pieces make no difference) |
 | Pasting or importing thousands of shapes | 50,000 onto a board: not done after 15 s | Each looked for the highest shape again | Looked for once: 1.2 s |
 | Finishing a song | 40 s for one of 34 s | Every note of the song was set up before the first was worked out | A second at a time: 7 s |
+| Bringing in tasks from Jira or Trello | 4,000 took 55 s, 1,000 took 2 s | Each looked through all the others for the next number and the end of its list | Looked for once in a change (`core/once.js`): 0.3 s |
+| Adding records, a CSV among them | 20,000 took 45 s | A Y.Map counts all it has each time it's asked its size | The same: 0.4 s |
+| A letter typed in a long book | 80 ms for 55,000 words on 149 pages | The whole story was set again | From the paragraph that changed to the next that begins where it did: 8 ms. That what's before doesn't change is proved (`first_frames_stay`, [Flow.lean](../proofs/Flow.lean)), and that it comes to the same is tested on random edits |
+| Moving the pointer over a board or a design | Every shape read from the file again, each time | Finding what's under it began by reading everything | It looks at what was last drawn |
+| Typefaces in the app | 2 MB, most of them twice | Two older formats of each beside the one that's used | One of each: 0.4 MB. (The 31 faces for designs and books add 7 MB.) |
 | Shared folders over 1,000 items | Never finished | A fixed limit nobody was told about | 20,000 |
 
-The pattern each time: something done once per file that itself looked at
-every file. That's what to look for first.
+The pattern each time: something done once per file (or task, or row) that
+itself looked at every one of them. That's what to look for first.
 
 ## Ways we fooled ourselves
 

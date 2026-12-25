@@ -24,11 +24,15 @@ commonDocs has markdown documents for writing that flows, and paged documents wi
 
 commonSheets has formulas (SUM, AVERAGE, IF, VLOOKUP, SUMIFS and more), several sheets per file, number formats and styles, sorting, frozen rows and columns, conditional formatting and color scales, dropdowns and checkboxes, charts (columns, bars, lines, areas, pies and rings, side by side or stacked) and summaries by group, like pivot tables. Filters change only your own view, so nobody's rows vanish under them. Pivot tables gather rows by up to three columns (dates by month or year), spread them across another, and stay live formulas. Goal seek finds what a number has to be for a formula to come out right.
 
+**Dashboards** (New → Dashboard) put numbers, charts, tables and filters from any of your files on one page: spreadsheets, tables, projects, CSV and data files, up to 200,000 rows each. Drag a tile to move it, or pull its corner. Click a bar and every tile from the same file shows only that; a filter tile does it from a list. What you filter is only for you. Tiles keep up with their files by themselves. Someone who has the dashboard but not a file it's from sees what the tile came to, not the rows behind it, and it says when that was.
+
 ### commonTables
 
 Tables of records, like Airtable or a Notion database. A file has one or more tables down its side, each with views. A column is text, a number (money, percent), a date, a checkbox, one or several of a list, a person, a file, a rating, a web or email address, a place, or a link to records in another table; linked records show on both sides. A lookup shows a column of what's linked, a rollup counts or adds it up, and a formula uses the other columns by name, `{Price} * {How many}`, with commonSheets' functions.
 
 Views are a grid, a board (drag a card to change its column), a calendar, a gallery or a map, each with its own filters, order, groups and hidden columns, the same for everyone. Click a cell and type; Enter goes down, Tab goes right, Space opens the whole record. Paste a block from a spreadsheet: links and choices are matched by name. For a place, type a town and pick it, or paste coordinates or a link from a map app; the map and its 23,000 towns are in the app, so nobody is told what you look up. **Insert → From a spreadsheet or a table** puts a view in a document or slide. CSV comes in as a new table and goes out as a view shows it. Tables hold up to 50,000 records.
+
+**Pages** lay a record out on paper: an invoice, a letter, a card, a sheet of labels. Put words where you want them with columns filled in (`Dear {Client}`, `{Client.Address}`), list what's linked to it with totals underneath, and add a picture. Click something on the page to change it, or drag it somewhere else. Save one record as a PDF, or everything a view shows. A number column can **number each record as it's added** (`INV-0001`); if two people add one while apart and both get the same number, both are marked. The **Invoices** template has all of it set up.
 
 ### commonSlides
 
@@ -118,13 +122,19 @@ Draw with the pen (**P**) and bend any line after: double-click a shape to chang
 
 Give a frame an automatic layout and what's on it lines up by itself, in a row or a column, as things are added or grow. Outside one, say which sides a thing keeps to when its frame changes size. Things snap to each other as you move them, and can be grouped, turned, lined up and locked.
 
-Change a component and every copy of it changes; pick a copy, and **Which** makes it another component. Say what a shape goes to **when it's clicked**, and **Try it out** plays the screens as an app would. Paste or open an .svg to go on working on it. A frame exports as a .png or .svg, and every frame as a PDF, a page each; **Copy as CSS** is for whoever builds it.
+Change a component and every copy of it changes; pick a copy, and **Which** makes it another component. Say what a shape goes to **when it's clicked**, and **Try it out** plays the screens as an app would. Paste or open an .svg to go on working on it. A frame exports as a .png or .svg, and every frame as a PDF, a page each; **Copy as CSS** is for whoever builds it. It comes with 31 typefaces, so a design looks the same on everybody's computer.
+
+**Publications** (New → Another kind → Publication, or the *Newsletter* and *Booklet* templates) have pages in order, on their own or facing each other, with margins, columns, bleed and a baseline grid. What's on a **master** shows on every page made from it, on the other side on left-hand pages; `{page}`, `{pages}` and `{heading}` fill themselves in. A **story** is words that run from frame to frame: double-click to write it, and everything after moves along. If there's more than fits, it says how many words are left over, and adds the pages they need. Bring in a document from your Drive as a story, and it says when the document has changed. Words go around a picture if you ask them to, headings stay with what follows, and `{contents}` lists every title with its page. Change a paragraph style once and it changes everywhere.
+
+Saving as a PDF asks what it's for: to read, with facing pages side by side if you like; for a print shop, with color past the edge, marks to cut by, and black words in black ink alone; or a booklet to print at home and fold.
+
+**Animate** makes what's on a frame move. Pick something and choose how it **comes in**, **goes out** or **keeps on** moving, or do it by hand: move the line, drag the thing, and it goes there by then. Where it is, its size, turn, strength and color can all change over time, lines can draw themselves and words can write themselves, each getting there smoothly, with a spring or a bounce. **Export** gives a video, a GIF, or a video with nothing behind it to lay over another.
 
 ### commonVideo
 
 Any video opens with a player; **Edit** opens the editor, for everyone who has the video at once: on the left what there is to add (the videos, pictures and sounds in the same folder, titles, effects), on the right what's picked, and the timeline underneath. Drag something onto the timeline, or click it. Click a clip, a title or a sound to change it; **×**, Esc, or a click on an empty place goes back to the whole video. Trim, split and reorder; speed up, slow down or hold a frame; dissolve, wipe, slide or zoom from one clip to the next.
 
-Put other videos, pictures and titles over the picture, in rows. Anything can change over time: place it, press the diamond, go further on and place it again, and it moves there. Titles can fade, rise, or come letter by letter. A clip that only changes what's under it grades the whole scene at once, and a green screen goes with one click of the dropper.
+Put other videos, pictures and titles over the picture, in rows. Anything can change over time: place it, press the diamond, go further on and place it again, and it moves there. Titles can fade, rise, or come letter by letter. **A design…** lays a frame from commonDesign on top, moving as it does there (a lower third, a logo, an end card), and says when the design has changed. A clip that only changes what's under it grades the whole scene at once, and a green screen goes with one click of the dropper.
 
 Every clip has commonPhotos' color, layers, masks and blurs. Set a sound's bass, treble and rumble, and have music dip while someone talks. Open a subtitle file, or type captions as it plays. The whole video can have any shape: wide, tall, square, cinema, or your own. It's cropped to fit; pick a clip and drag the picture to choose what shows, or crop each clip by itself.
 
@@ -148,7 +158,15 @@ The notes are what's shared, and each computer plays them, so an edit is heard a
 
 ### commonBooks
 
-commonBooks reads ePubs, and Kindle books without DRM (`.mobi`, `.azw3`) and FictionBook (`.fb2`) the same way, from [Margins](https://github.com/HarvielArcilla/margins): 28 colour schemes, faces, size, spacing and line length, pages or scrolling, two pages when they fit. Highlight in nine colours and ten styles, for everyone or just you; your place in each book stays yours and follows you to your other computers.
+commonBooks reads ePubs, and Kindle books without DRM (`.mobi`, `.azw3`) and FictionBook (`.fb2`) the same way. It has nearly everything from [Margins](https://github.com/HarvielArcilla/margins).
+
+**Turning pages.** Take a corner and curl the page over, or have pages flip or slide, as fast as you like. A book opens from its cover and closes on its back. Or scroll, a chapter at a time or straight through.
+
+**The page.** 28 colour schemes and 31 typefaces (or one of your own), size, weight, spacing, margins, line length and hyphenation; paper with grain, a shadow in the fold, and a desk under it. Settings are for every book or just this one, and can be kept as a preset, sent to someone, or brought in from Margins.
+
+**Reading.** Highlight in nine colours and ten styles, for everyone or just you. Bookmark, search, go to any page, and see how long is left at the pace you read. **Reading stats** has your days, hours and streak, on your computers only. Your place in each book stays yours and follows you to your other computers.
+
+**Help with reading.** A ruler that follows along, other lines dimmed, a warm light for the night, the book read aloud, pages that turn by themselves, and faces made for dyslexic readers.
 
 ### PDFs
 

@@ -27,7 +27,9 @@ Any file can be added, shared and kept, up to 100 MB each (a setting). This is w
 | Songs | `.mid` `.musicxml` `.mxl` `.dawproject` | come in as songs | `.wav` `.m4a` `.ogg`, a file for each track, `.mid` `.dawproject` |
 | Photoshop | `.psd` `.psb` | come in as paintings, layer for layer | `.psd` |
 | PDF | `.pdf` | pages, forms, notes, signatures, redaction | `.pdf`, highlights as Markdown |
-| Tables | Notion databases, and any `.csv` as a new table | | `.csv` |
+| Tables | Notion databases, and any `.csv` as a new table | | `.csv`, records laid out as `.pdf` |
+| Designs and publications | `.svg` comes in as shapes | | `.png` `.svg` `.pdf` (for a print shop, or to fold), `.mp4` `.gif` `.webm` when it moves |
+| Dashboards | made from the files above | | `.pdf` |
 | Notes and pages from elsewhere | Notion exports (`.zip`), Obsidian vaults with `.canvas`, Google Takeout | come in with their links | |
 | Projects | Jira and Trello exports (`.csv`, `.json`) come in | | `.csv` `.md` |
 

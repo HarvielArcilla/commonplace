@@ -112,6 +112,38 @@ test('every word is set once, in order, inside its columns and clear of what’s
   }
 })
 
+// Set again from what was there, after any change at all, it's to the letter
+// what it is set from nothing.
+test('a change sets only what it has to, and comes to the same', () => {
+  const styles = readStyles(new Y.Doc())
+  for (const [k, s] of Object.entries(styles)) s.key = k
+  let seed = 3
+  const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 7) % n }
+  const para = () => ['# ', '## ', '- ', '> ', '', '', '', '', ''][rnd(9)] + (rnd(14) ? lorem(1 + rnd(70), rnd(7)) : '{next column}')
+  const plain = ({ frames, over, heads }) => ({ frames, over, heads })
+  let whole = 0
+  let again = 0
+  for (let round = 0; round < 40; round++) {
+    styles.body.drop = rnd(3) ? 0 : 3
+    const frames = Array.from({ length: 1 + rnd(9) }, (_, f) => ({ cols: Array.from({ length: 1 + rnd(3) }, (_, c) => ({ x: c * 260, y: f * 1000, w: 200, h: 100 + rnd(500) })), avoid: rnd(3) ? [] : [{ x: 50, y: f * 1000 + 40, w: 90, h: 70 }], grid: null }))
+    const list = Array.from({ length: 3 + rnd(40) }, para)
+    const known = new Map()
+    let was = setStory(paragraphs(list.join('\n\n'), known), frames, styles, measure)
+    for (let edit = 0; edit < 14; edit++) {
+      const i = rnd(list.length + 1)
+      const how = rnd(5)
+      if (how === 0) list.splice(i, 0, para()); else if (how === 1 && list.length > 1) list.splice(Math.min(i, list.length - 1), 1); else { const k = Math.min(i, list.length - 1); list[k] = how === 2 ? para() : `${list[k]}${how === 3 ? 'x' : ' and more words after it'}` }
+      const text = list.join('\n\n')
+      const now = setStory(paragraphs(text, known), frames, styles, measure, { was })
+      assert.deepEqual(plain(now), plain(setStory(paragraphs(text), frames, styles, measure)), `round ${round}, edit ${edit}`)
+      whole += frames.length
+      again += now.frames.filter((f, k) => f !== was.frames[k]).length
+      was = now
+    }
+  }
+  assert.ok(again < whole * 0.7, `${again} of ${whole} frames were set again`)
+})
+
 test('headings stay with what follows, and no line of a paragraph is left alone', () => {
   const styles = readStyles(new Y.Doc())
   for (const [k, s] of Object.entries(styles)) s.key = k

@@ -37,6 +37,13 @@ The packaged app also no longer takes options that make Electron load other code
 
 What held: windows have no way to the system but the list of things they may ask for; nothing from a file runs in them; links only open web and mail addresses; a page or a zip can't reach outside its folder; zips unpack to no more than they say; Python objects in data files aren't loaded; someone who can only read can't change anything, whatever they send.
 
+## Since then (for 0.8.0)
+
+- **Books are laid out in a window of their own**, never shown, with no way to ask for anything but the book it's given. It closes when it's been idle, and when commonplace locks.
+- **Which typefaces are on your computer** can only be asked by the app's own pages, for choosing one. Sites and files can't.
+- **A dashboard keeps what its tiles came to**, so people without the file behind one still see the figure. It's the total that's shown, never the rows, but it is something from that file: put a tile on a shared dashboard only if its total is fine to share. The same goes for a design laid over a video: only what's on that frame goes along, not the rest of the design.
+- Dashboards, records on paper, publications and motion are read the same careful way as everything else (`test/dashboard`, `table-pages`, `publication`, `motion`).
+
 ## Kept from coming back
 
 - `test/hostile-files.test.js`: files that ask for a lot, files with bytes changed, every app with values of the wrong kinds, and drawings and charts with markup in every field.

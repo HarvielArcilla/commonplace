@@ -12,6 +12,7 @@
     "./whole": "./src/whole.js",
     "./fields": "./src/fields.js",
     "./moments": "./src/moments.js",
+    "./once": "./src/once.js",
     "./maps": "./src/maps.js",
     "./order": "./src/order.js",
     "./batch": "./src/batch.js",

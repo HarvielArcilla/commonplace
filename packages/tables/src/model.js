@@ -14,6 +14,7 @@
 
 import { mapAt, mapsIn } from '@commonplace/core/maps'
 import { newId } from '@commonplace/core/ids'
+import { onceIn } from '@commonplace/core/once'
 import * as Y from 'yjs'
 import { isDay } from '@commonplace/tasks/days'
 import { placeFrom, placeText } from './places.js'
@@ -285,15 +286,8 @@ function nextNumbers (ydoc, tableId, map) {
   for (const id of Object.keys(out)) for (const r of map.values()) { const n = r.get(id); if (typeof n === 'number' && n >= out[id]) out[id] = Math.floor(n) + 1 }
   return out
 }
-// How many there are, the place at the end and the next numbers: found once
-// for all that one change adds. (Asking a Y.Map its size reads all of it.)
-const adding = new WeakMap() // a change -> Map(records -> { size, order, numbers })
-function endOf (tr, ydoc, tableId, map) {
-  if (!adding.has(tr)) adding.set(tr, new Map())
-  const known = adding.get(tr)
-  if (!known.has(map)) known.set(map, { size: map.size, order: lastOrder(map), numbers: nextNumbers(ydoc, tableId, map) })
-  return known.get(map)
-}
+// How many there are, the place at the end and the next numbers.
+const endOf = (tr, ydoc, tableId, map) => onceIn(tr, `end of ${tableId}`, () => ({ size: map.size, order: lastOrder(map), numbers: nextNumbers(ydoc, tableId, map) }))
 // The next number for a record in one of those columns.
 export const nextNumber = (ydoc, tableId, fieldId) => nextNumbers(ydoc, tableId, recordsMap(ydoc, tableId))[fieldId] ?? null
 // Two people adding one at once, apart, give both the same number: those
