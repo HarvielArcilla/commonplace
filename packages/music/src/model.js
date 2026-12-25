@@ -24,7 +24,7 @@
 //                is cut off its beginning)
 //     recorded:  source, in, out, gain (dB), fadeIn, fadeOut, pitch
 //                (semitones), bpm (its own tempo, to follow the song's),
-//                backwards
+//                backwards, set and take (takes.js: 'music.takes')
 //   ydoc.getMap('music.notes')   '<clip>.<note>': [at, length, pitch,
 //                                velocity]. A drum's note is named by where it
 //                                is, so two people adding one add one.
@@ -45,7 +45,8 @@ export const FX = 'music.effects'
 export const CLIPS = 'music.clips'
 export const NOTES = 'music.notes'
 export const CURVES = 'music.curves'
-export const ROOTS = [SONG, TEMPO, MARKS, TRACKS, FX, CLIPS, NOTES, CURVES]
+export const TAKES = 'music.takes'
+export const ROOTS = [SONG, TEMPO, MARKS, TRACKS, FX, CLIPS, NOTES, CURVES, TAKES]
 
 export const MASTER = 'master'
 export const KINDS = { notes: 'Instrument', drums: 'Drums', audio: 'Recording', bus: 'Bus' }
@@ -98,7 +99,7 @@ function readClip (id, f, notes, song) {
     const speed = bpm ? clamp(song.clock.bpm(c.start) / bpm, 0.25, 4) : 1
     const lasts = (out - from) / speed
     const fadeIn = Math.min(tick(f.fadeIn), lasts)
-    return { ...c, source: f.source, in: from, out, bpm, speed, lasts, gain: num(f.gain, 0, SILENT, 12), pitch: Math.round(num(f.pitch, 0, -24, 24)), backwards: f.backwards === true, fadeIn, fadeOut: Math.min(tick(f.fadeOut), lasts - fadeIn), length: lengthInTicks(song.clock, c.start, lasts) }
+    return { ...c, source: f.source, in: from, out, bpm, speed, lasts, gain: num(f.gain, 0, SILENT, 12), pitch: Math.round(num(f.pitch, 0, -24, 24)), backwards: f.backwards === true, set: f.set || null, take: f.take || null, fadeIn, fadeOut: Math.min(tick(f.fadeOut), lasts - fadeIn), length: lengthInTicks(song.clock, c.start, lasts) }
   }
   const length = Math.max(1, tick(f.length, BAR(song)))
   const every = tick(f.every)

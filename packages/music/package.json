@@ -5,6 +5,7 @@
   "exports": {
     ".": "./src/index.js",
     "./model": "./src/model.js",
+    "./takes": "./src/takes.js",
     "./time": "./src/time.js",
     "./theory": "./src/theory.js",
     "./sounds": "./src/sounds.js",

@@ -184,6 +184,7 @@ What's shared is the notes and what's done to a recording. The sound is worked o
 | `music.tempo`, `music.marks` | Map | a new tempo, and what a part is called | named by when |
 | `music.tracks`, `music.effects`, `music.clips` | Map | tracks, the effects on each, what's on them | fields; order by number |
 | `music.notes` | Map | `'<clip>.<note>'`: when, how long, how high, how hard | whole, by id; a drum's is named by where it is, so two people adding one add one |
+| `music.takes` | Map | takes of a recording, kept beside the one that's heard | fields |
 | `music.curves` | Map | values that change over the song | named by what and when |
 
 ### commonSolids

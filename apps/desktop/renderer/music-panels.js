@@ -217,7 +217,15 @@ export function clipTab (v, clip, track) {
   }
   const f = v.files.file(clip.source)
   const lasts = clip.lasts
-  return [head, name,
+  const takes = v.takesOf(clip)
+  const which = takes.length > 1
+    ? [
+      el('p', { class: 'margin-heading' }, 'Takes'),
+      el('ul', { class: 'mu-takes' }, ...takes.map((t) => el('li', {}, el('button', { type: 'button', 'aria-pressed': String(t.id === clip.take), disabled: ro || null, onclick: () => v.hearTake(clip, t.id) }, t.name)))),
+      note('To use the best of each: cut the clip where one stops being best (S), and choose another for that part.')
+    ]
+    : []
+  return [head, name, ...which,
     slider('Volume', clip.gain, SILENT, 12, 0.5, (x) => live({ gain: x }), ro, db),
     slider('Fade in', clip.fadeIn, 0, Math.round(lasts / 2), 10000, (x) => live({ fadeIn: x || null }), ro, secs),
     slider('Fade out', clip.fadeOut, 0, Math.round(lasts / 2), 10000, (x) => live({ fadeOut: x || null }), ro, secs),

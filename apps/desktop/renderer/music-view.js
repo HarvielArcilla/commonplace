@@ -29,6 +29,7 @@ import { createRoll } from './music-roll.js'
 import { createSteps } from './music-steps.js'
 import { createMixer } from './music-mixer.js'
 import { createLibrary } from './music-library.js'
+import { chooseTake, readTakes, record as putDown } from '@commonplace/music/takes'
 import { timeComments } from './time-comments.js'
 import { songTab, trackTab, clipTab } from './music-panels.js'
 import { inputs, recordSound, keyPitch, midiKeys } from './music-record.js'
@@ -275,9 +276,11 @@ function studio (o, ydoc) {
     if (!track) { v.step(); const id = addTrack(ydoc, 'audio'); draw(); v.pick({ track: id }); track = v.track(id) }
     v.engine.stop()
     v.playing = false
-    const from = v.at
+    // (Going round a loop, every time round is a take, or more notes.)
+    const loop = v.song.loop && v.at < v.song.loopTo ? { from: v.song.loopFrom, to: v.song.loopTo } : null
+    const from = loop ? loop.from : v.at
     const sound = track.kind === 'audio'
-    const take = { track: track.id, from, notes: [], sound: null, level: () => take.sound?.level() || 0 }
+    const take = { track: track.id, from, loop, notes: [], sound: null, level: () => take.sound?.level() || 0 }
     try {
       if (sound) { await ctx.resume(); take.sound = await recordSound(ctx, v.input) }
     } catch (err) {
@@ -286,7 +289,9 @@ function studio (o, ydoc) {
     }
     v.recording = take
     v.playing = true
-    v.engine.set({ ...v.song, loop: false })
+    // (What was recorded here before isn't heard under the new one.)
+    const quiet = (t) => (t.id === track.id && sound ? { ...t, clips: t.clips.filter((c) => !c.source || c.start + c.length <= from || (loop && c.start >= loop.to)) } : t)
+    v.engine.set({ ...v.song, loop: Boolean(loop), tracks: v.song.tracks.map(quiet) })
     // A bar of clicks first.
     v.engine.click = true
     const bars = v.song.clock.seconds(from + BAR(v.song)) - v.song.clock.seconds(from)
@@ -303,7 +308,7 @@ function studio (o, ydoc) {
     v.playing = false
     v.engine.click = v.click
     bar.draw()
-    const [a, b] = [take.from, Math.max(take.from + 1, to)]
+    const [a, b] = [take.from, take.loop ? take.loop.to : Math.max(take.from + 1, to)]
     if (take.sound) {
       const got = await take.sound.stop()
       if (!got) { toast('Nothing came from that input.'); draw(); return }
@@ -316,7 +321,16 @@ function studio (o, ydoc) {
         const length = got.channels[0].length / got.rate
         if (length - early < 0.05) return
         v.step()
-        const id = addClip(ydoc, take.track, { source, name: name.replace(/\.\w+$/, ''), start: a, in: Math.round(early * 1e6), out: Math.round(length * 1e6) })
+        const round = take.loop ? v.song.clock.seconds(take.loop.to) - v.song.clock.seconds(take.loop.from) : Infinity
+        const named = name.replace(/\.\w+$/, '')
+        let id = null
+        // (A last time round that was hardly begun isn't a take.)
+        const rounds = Math.min(200, Math.max(1, Math.floor((length - early) / round + 0.75)))
+        for (let i = 0; i < rounds; i++) {
+          const at = early + (rounds > 1 ? i * round : 0)
+          id = putDown(ydoc, take.track, { source, name: rounds > 1 ? `${named}, round ${i + 1}` : named, start: a, in: Math.round(at * 1e6), out: Math.round(Math.min(length, at + round) * 1e6) })
+        }
+        if (rounds > 1) toast(`${rounds} takes. The last one’s heard; choose another beside its clip.`, null, { timeout: 7000 })
         v.pick({ track: take.track, clips: [id] })
       } catch (err) { toast(cleanError(err)) }
     } else if (take.notes.length) {
@@ -495,6 +509,8 @@ function studio (o, ydoc) {
     draw()
     v.pick({ track: v.picked.track, clips: made })
   }
+  v.takesOf = (clip) => (clip.set ? readTakes(ydoc, clip.set) : [])
+  v.hearTake = (clip, id) => { v.step(); if (!chooseTake(ydoc, clip, id, (source) => (v.files.file(source).buffer?.duration ?? Infinity) * 1e6)) toast('Nothing was recorded here in that take.') }
   v.clipMenu = (e, id) => {
     const { clip, track } = v.clip(id)
     if (v.ro) return
@@ -505,6 +521,7 @@ function studio (o, ydoc) {
       { label: clip.mute ? 'Heard again' : 'Not heard', hint: '0', onSelect: () => muteClips() },
       clip.source ? { label: 'Play it as an instrument', hint: 'On a track of its own, from the keys', onSelect: () => { const made = add('notes', { name: clip.name || track.name }); setSound(ydoc, made, 'file', { source: clip.source }) } } : null,
       { label: 'Go round just this', onSelect: () => setSong(ydoc, { loopFrom: clip.start, loopTo: clip.start + clip.length, loop: true }) },
+      ...(v.takesOf(clip).length > 1 ? [{ sep: true }, { heading: 'Takes' }, ...v.takesOf(clip).map((t) => ({ label: t.name, checked: t.id === clip.take, onSelect: () => v.hearTake(clip, t.id) }))] : []),
       { sep: true },
       { label: 'Delete', danger: true, onSelect: () => v.arrange.remove() }
     ].filter(Boolean), { label: 'Clip' })
