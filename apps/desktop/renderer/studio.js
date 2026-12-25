@@ -1,12 +1,13 @@
 // What the photo, video and other studio panels are built from: a rail of
 // tools, parts that fold, sliders with a number to type, and choices.
 
+import { $t } from '@commonplace/words'
 import { el, svg } from './ui.js'
 
 // The tools down the side of a studio: [[id, name, icon]].
 export function rail (tools, pick) {
   const buttons = tools.map(([id, name, icon]) => el('button', { type: 'button', role: 'tab', 'data-tool': id, 'aria-selected': 'false', title: name, onclick: () => pick(id) }, svg(icon), el('span', {}, name)))
-  const root = el('div', { class: 'studio-rail', role: 'tablist', 'aria-orientation': 'vertical', 'aria-label': 'Tools' }, ...buttons)
+  const root = el('div', { class: 'studio-rail', role: 'tablist', 'aria-orientation': 'vertical', 'aria-label': $t('Tools') }, ...buttons)
   root.addEventListener('keydown', (e) => {
     const by = { ArrowDown: 1, ArrowUp: -1 }[e.key]
     if (!by) return
@@ -32,7 +33,7 @@ const open = new Set((() => { try { return JSON.parse(localStorage.getItem(KEY))
 export function section (id, title, body, { changed = false, reset = null } = {}) {
   const inside = el('div', { class: 'studio-part-body' })
   const part = el('details', { class: `studio-part${changed ? ' changed' : ''}`, open: open.has(id) ? '' : null },
-    el('summary', {}, el('span', {}, title), changed && reset ? el('button', { type: 'button', class: 'link-button', onclick: (e) => { e.preventDefault(); reset() } }, 'Reset') : null), inside)
+    el('summary', {}, el('span', {}, title), changed && reset ? el('button', { type: 'button', class: 'link-button', onclick: (e) => { e.preventDefault(); reset() } }, $t('Reset')) : null), inside)
   const fill = () => { if (part.open && !inside.firstChild) inside.replaceChildren(...body().filter(Boolean)) }
   part.addEventListener('toggle', () => {
     fill()
@@ -47,7 +48,7 @@ export function section (id, title, body, { changed = false, reset = null } = {}
 export function slider (label, value, min, max, step, onInput, disabled, fmt = (x) => x, home = 0) {
   const off = disabled ? '' : null
   const input = el('input', { type: 'range', min: String(min), max: String(max), step: String(step), value: String(value), disabled: off, 'aria-label': label })
-  const number = el('input', { type: 'text', class: 'num', inputmode: 'decimal', disabled: off, 'aria-label': `${label}: type a number`, value: fmt(value) })
+  const number = el('input', { type: 'text', class: 'num', inputmode: 'decimal', disabled: off, 'aria-label': $t('{label}: enter a number', { label }), value: fmt(value) })
   const at = (x) => Math.max(0, Math.min(100, ((x - min) / (max - min)) * 100))
   const show = (x) => {
     number.value = fmt(x)
@@ -67,7 +68,7 @@ export function slider (label, value, min, max, step, onInput, disabled, fmt = (
     if (by) { e.preventDefault(); set(Number(input.value) + by * step * (e.shiftKey ? 10 : 1)) }
   })
   show(Number(value))
-  return el('div', { class: 'photo-slider', title: 'Double-click the line to put it back' }, el('span', {}, label), input, number)
+  return el('div', { class: 'photo-slider', title: $t('Double-click the line to reset') }, el('span', {}, label), input, number)
 }
 
 export const choice = (label, options, now, onPick, ro) => el('label', { class: 'photo-slider photo-choice' }, el('span', {}, label),

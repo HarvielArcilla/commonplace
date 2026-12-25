@@ -15,12 +15,13 @@
 //                                     .cube file, as bytes in base64
 //     'lutAmount'                     0..100
 
+import { $t } from '@commonplace/words'
 import { ADJUST, ADJUSTMENTS, CURVE } from './model.js'
 
 export const GRADE = 'photo.grade'
 // Each hue, where it is on the wheel, and a color to show it by.
-export const HUES = [['red', 'Reds', 0], ['orange', 'Oranges', 30], ['yellow', 'Yellows', 60], ['green', 'Greens', 120], ['aqua', 'Aquas', 180], ['blue', 'Blues', 225], ['purple', 'Purples', 270], ['pink', 'Pinks', 320]]
-export const TONES = [['shadows', 'Shadows'], ['mids', 'Midtones'], ['highs', 'Highlights'], ['all', 'All of it']]
+export const HUES = [['red', $t('Reds'), 0], ['orange', $t('Oranges'), 30], ['yellow', $t('Yellows'), 60], ['green', $t('Greens'), 120], ['aqua', $t('Aquas'), 180], ['blue', $t('Blues'), 225], ['purple', $t('Purples'), 270], ['pink', $t('Pinks'), 320]]
+export const TONES = [['shadows', $t('Shadows')], ['mids', $t('Midtones')], ['highs', $t('Highlights')], ['all', $t('Global')]]
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, Number(n) || 0))
 
 const RANGE = {}
@@ -81,14 +82,14 @@ export function toneTint (grade, tone) {
 
 const S = (points) => ({ rgb: points })
 export const LOOKS = [
-  { name: 'Warm print', adjust: { warmth: 12, contrast: 8, vibrance: 12, fade: 18 }, grade: { 'highs.h': 42, 'highs.s': 22, 'shadows.h': 20, 'shadows.s': 12 } },
-  { name: 'Morning', adjust: { exposure: 0.2, shadows: 24, highlights: -20, warmth: -6, vibrance: 14 }, grade: { 'shadows.h': 215, 'shadows.s': 18, 'highs.h': 48, 'highs.s': 14 } },
-  { name: 'Dusk', adjust: { contrast: 14, vibrance: 8 }, grade: { 'shadows.h': 195, 'shadows.s': 38, 'highs.h': 28, 'highs.s': 34, 'blue.h': -18, 'orange.s': 12 } },
-  { name: 'Faded', adjust: { contrast: -12, saturation: -22, fade: 48, grain: 18 }, grade: { 'shadows.h': 230, 'shadows.s': 12 } },
-  { name: 'Garden', adjust: { shadows: 14, vibrance: 22, clarity: 14 }, grade: { 'green.h': -14, 'green.s': 10, 'green.l': -10, 'yellow.h': 8 } },
-  { name: 'Black and white', adjust: { saturation: -100, contrast: 14, clarity: 16 }, grade: {} },
-  { name: 'Ink', adjust: { saturation: -100, clarity: 30, grain: 26 }, grade: {}, curve: S([[0, 0], [0.25, 0.14], [0.72, 0.84], [1, 1]]) },
-  { name: 'Silver', adjust: { saturation: -100, fade: 26, shadows: 18 }, grade: { 'shadows.h': 28, 'shadows.s': 14, 'highs.h': 40, 'highs.s': 8 } }
+  { name: $t('Warm print'), adjust: { warmth: 12, contrast: 8, vibrance: 12, fade: 18 }, grade: { 'highs.h': 42, 'highs.s': 22, 'shadows.h': 20, 'shadows.s': 12 } },
+  { name: $t('Morning'), adjust: { exposure: 0.2, shadows: 24, highlights: -20, warmth: -6, vibrance: 14 }, grade: { 'shadows.h': 215, 'shadows.s': 18, 'highs.h': 48, 'highs.s': 14 } },
+  { name: $t('Dusk'), adjust: { contrast: 14, vibrance: 8 }, grade: { 'shadows.h': 195, 'shadows.s': 38, 'highs.h': 28, 'highs.s': 34, 'blue.h': -18, 'orange.s': 12 } },
+  { name: $t('Faded'), adjust: { contrast: -12, saturation: -22, fade: 48, grain: 18 }, grade: { 'shadows.h': 230, 'shadows.s': 12 } },
+  { name: $t('Garden'), adjust: { shadows: 14, vibrance: 22, clarity: 14 }, grade: { 'green.h': -14, 'green.s': 10, 'green.l': -10, 'yellow.h': 8 } },
+  { name: $t('Black and white'), adjust: { saturation: -100, contrast: 14, clarity: 16 }, grade: {} },
+  { name: $t('Ink'), adjust: { saturation: -100, clarity: 30, grain: 26 }, grade: {}, curve: S([[0, 0], [0.25, 0.14], [0.72, 0.84], [1, 1]]) },
+  { name: $t('Silver'), adjust: { saturation: -100, fade: 26, shadows: 18 }, grade: { 'shadows.h': 28, 'shadows.s': 14, 'highs.h': 40, 'highs.s': 8 } }
 ]
 
 // A look put on, in place of the light and color there were (not the crop
@@ -105,7 +106,7 @@ export function setLook (ydoc, look) {
 
 // A .cube file (Resolve, Premiere, Lightroom and most others write them),
 // as { name, size, data }, no finer than 33 steps a side.
-export function readCube (text, name = 'Look') {
+export function readCube (text, name = $t('Appearance')) {
   let size = 0
   let title = name
   let [lo, hi] = [[0, 0, 0], [1, 1, 1]]
@@ -116,14 +117,14 @@ export function readCube (text, name = 'Look') {
     const [word, ...rest] = line.split(/\s+/)
     if (word === 'TITLE') title = /"(.*)"/.exec(line)?.[1] || title
     else if (word === 'LUT_3D_SIZE') size = Number(rest[0])
-    else if (word === 'LUT_1D_SIZE') throw new Error('This .cube only holds curves, which aren’t read here. Export a 3D one.')
+    else if (word === 'LUT_1D_SIZE') throw new Error($t('This .cube file contains only 1D curves, which aren’t supported. Export a 3D LUT.'))
     else if (word === 'DOMAIN_MIN') lo = rest.map(Number)
     else if (word === 'DOMAIN_MAX') hi = rest.map(Number)
     else if (/^[-+.\d]/.test(word)) rows.push([word, ...rest].slice(0, 3).map(Number))
     if (rows.length > 130 ** 3) break
   }
-  if (!(size > 1 && size <= 129) || rows.length !== size ** 3 || rows.some((r) => r.length < 3 || !r.every(Number.isFinite))) throw new Error('This .cube file is incomplete or damaged.')
-  if ([...lo, ...hi].some((x, i) => x !== (i < 3 ? 0 : 1))) throw new Error('This look is made for camera footage (it has a range of its own), so it would be wrong on a photo.')
+  if (!(size > 1 && size <= 129) || rows.length !== size ** 3 || rows.some((r) => r.length < 3 || !r.every(Number.isFinite))) throw new Error($t('This .cube file is incomplete or damaged.'))
+  if ([...lo, ...hi].some((x, i) => x !== (i < 3 ? 0 : 1))) throw new Error($t('This LUT is designed for camera footage with its own input range, so it wouldn’t look right on a photo.'))
   const n = Math.min(33, size)
   const at = (r, g, b) => rows[r + size * (g + size * b)]
   const bytes = new Uint8Array(n ** 3 * 3)

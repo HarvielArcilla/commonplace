@@ -1,9 +1,11 @@
 // Window entry point: wires commonDrive and commonDocs to the background process.
 // Bundled by build.mjs into renderer/dist/app.js.
 
+import { $t } from '@commonplace/words'
+import { dress } from '@commonplace/words/page'
 import { $, el, toast, confirmAction, cleanError } from './ui.js'
 import { formatBytes, state, cp } from './state.js'
-import { initDrive, renderDrive, findHere, doings } from './drive-view.js'
+import { initDrive, renderDrive, findHere, doings, addFiles } from './drive-view.js'
 import { howClicked, isGoKey } from './shell.js'
 import { initGo, openGo } from './go.js'
 import { JOT_KEY, openJot } from './jot.js'
@@ -20,17 +22,18 @@ import { renderOrgs } from './orgs-view.js'
 import { goFolder, goApp, goView, loadLayout, tabSets, openKept, keepTabs } from './drive-nav.js'
 import { renderStorage, renderLimits, renderNetwork } from './settings-view.js'
 import { renderOverview, renderSharing, clearFind } from './settings-home.js'
-import { moveOutDialog, moveInDialog } from './share.js'
+import { moveOutDialog, moveInDialog, refreshLists } from './share.js'
 import { renderRecovery, restoreDialog } from './recovery-view.js'
 import { openActivity, showActivityCount } from './activity-view.js'
 import { openOrg } from './orgs-view.js'
 import { showShortcuts } from './shortcuts.js'
+import { colorChoices, openWelcome } from './welcome.js'
+import { fromAppDialog } from './move-in-view.js'
 import { renderComputers, watchRemoval } from './computers-view.js'
 import { setTheme } from './theme.js'
 import { renderSecurity } from './access-view.js'
 
-const COLORS = ['#b4532a', '#2f6f5e', '#4a5aa8', '#8a4f8c', '#a2741b', '#2d6f8f', '#9b3d4f', '#55703a']
-
+dress(document, $t)
 document.body.classList.toggle('mac', cp.platform === 'darwin')
 
 watchHeads()
@@ -84,15 +87,16 @@ function commands () {
   const place = (go) => () => { if ($('#profile-dialog').open) $('#profile-dialog').close(); showDrive(); go() }
   const pages = [...document.querySelectorAll('#settings-nav [data-page]')]
   return [
-    { name: 'Jot something down', icon: icons.plus, note: JOT_KEY, words: 'capture note task inbox quick write', run: () => openJot({ open }) },
+    { name: $t('Write a quick note'), icon: icons.plus, note: JOT_KEY, words: 'capture note task inbox quick write', run: () => openJot({ open }) },
     ...doings().map((x) => ({ ...x, run: place(x.run) })),
-    ...Object.entries(VIEWS).map(([id, v]) => ({ name: v.name, icon: v.icon, note: 'Go to', run: place(() => goView(id)) })),
-    ...state.apps.map((a) => ({ name: manyOf(a), icon: kindIcon(a.kind), note: 'Go to', run: place(() => goApp(a.kind)) })),
-    ...tabSets().map((p) => ({ name: p.name, icon: icons.tabs, note: 'Open these tabs', words: 'tabs set', run: () => openKept(p) })),
-    ...(openFiles().length > 1 ? [{ name: 'Keep these tabs as a set', icon: icons.tabs, words: 'save group workspace', run: () => keepTabs() }] : []),
-    { name: 'Activity', icon: icons.clock, note: 'Go to', words: 'notifications news comments', run: () => openActivity({ openThread }) },
-    ...pages.map((b) => ({ name: b.textContent, icon: icons.settings, note: 'Settings', words: document.querySelector(`.settings-page[data-page="${b.dataset.page}"]`)?.dataset.words || '', run: () => openProfileDialog(b.dataset.page) })),
-    { name: 'Keyboard shortcuts', icon: icons.settings, words: 'keys help', run: () => showShortcuts() }
+    ...Object.entries(VIEWS).map(([id, v]) => ({ name: v.name, icon: v.icon, note: $t('Go to'), run: place(() => goView(id)) })),
+    ...state.apps.map((a) => ({ name: manyOf(a), icon: kindIcon(a.kind), note: $t('Go to'), run: place(() => goApp(a.kind)) })),
+    ...tabSets().map((p) => ({ name: p.name, icon: icons.tabs, note: $t('Open these tabs'), words: 'tabs set', run: () => openKept(p) })),
+    ...(openFiles().length > 1 ? [{ name: $t('Save tabs as a group'), icon: icons.tabs, words: 'save group workspace', run: () => keepTabs() }] : []),
+    { name: $t('Activity'), icon: icons.clock, note: $t('Go to'), words: 'notifications news comments', run: () => openActivity({ openThread }) },
+    ...pages.map((b) => ({ name: b.textContent, icon: icons.settings, note: $t('Settings'), words: document.querySelector(`.settings-page[data-page="${b.dataset.page}"]`)?.dataset.words || '', run: () => openProfileDialog(b.dataset.page) })),
+    { name: $t('Introduction'), icon: icons.info, words: 'welcome tour help getting started tutorial', run: introduce },
+    { name: $t('Keyboard shortcuts'), icon: icons.settings, words: 'keys help', run: () => showShortcuts() }
   ]
 }
 
@@ -118,7 +122,7 @@ function openJoinDialog (prefill = '') {
   $('#join-password').value = ''
   $('#join-password-field').hidden = !/cp3\./.test($('#join-input').value)
   // (The same as sharing says: share.js.)
-  cp.getNetwork().then((n) => { $('#join-address').textContent = n.relaysOnly ? 'You only connect through always-on computers, so this works if one keeps the file, or if you’re on the same network. Your IP address stays hidden from its people.' : 'You’ll connect directly to the people who have it, so you’ll each be able to see the other’s IP address. Settings → Network can hide yours.' })
+  cp.getNetwork().then((n) => { $('#join-address').textContent = n.relaysOnly ? $t('You connect only through always-on computers, so this works if one of them keeps the file or if you’re on the same network. Your IP address stays hidden from the other people.') : $t('You’ll connect directly to the people who have it, so you’ll be able to see each other’s IP addresses. You can hide yours in Settings → Network.') })
   d.showModal()
   $('#join-input').focus()
 }
@@ -131,7 +135,7 @@ $('#join-form').addEventListener('submit', async (e) => {
     if (/cp3\./.test(link) && field.hidden) { field.hidden = false; $('#join-password').focus(); return }
     await cp.joinWithInvite(link, state.folderId, $('#join-password').value)
     $('#join-dialog').close()
-    toast('Added to your Drive. It fills in when someone who has it is online.')
+    toast($t('Added to your Drive. Its content arrives when someone who has it is online.'))
   } catch (err) {
     $('#join-error').textContent = cleanError(err)
   }
@@ -144,30 +148,18 @@ document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('cli
 
 const PAGE_KEY = 'commonplace.settingsPage'
 
-// Settings: one page at a time, chosen on the left. The first time, only
-// the name and color, to get started.
+// Settings: one page at a time, chosen on the left.
 function openProfileDialog (page = null) {
   const d = $('#profile-dialog')
-  const firstRun = !state.me.hasChosenName
-  $('#profile-name').value = firstRun ? '' : state.me.name
+  $('#profile-name').value = state.me.name
   const colors = $('#profile-colors')
   colors.querySelectorAll('label').forEach((l) => l.remove())
-  for (const c of COLORS) {
-    colors.append(el('label', { title: c },
-      el('input', { type: 'radio', name: 'color', value: c, checked: c === state.me.color, 'aria-label': `Color ${c}` }),
-      el('span', { class: 'swatch', style: `--swatch:${c}` })))
-  }
-  // (Your ID is for checking who's who, not for a first look.)
-  $('#profile-id').textContent = firstRun ? '' : `Your ID: ${state.me.userId}`
-  d.classList.toggle('first-run', firstRun)
-  $('#settings-nav').hidden = firstRun
+  colors.append(...colorChoices(state.me.color))
+  $('#profile-id').textContent = $t('Your ID: {userId}', { userId: state.me.userId })
   clearFind()
-  $('#profile-heading').textContent = firstRun ? 'What should collaborators call you?' : 'Name and color'
-  $('#first-run-restore').hidden = !firstRun
-  $('#profile-save').textContent = firstRun ? 'Start' : 'Done'
   let saved = null
   try { saved = localStorage.getItem(PAGE_KEY) } catch {}
-  showSettingsPage(firstRun ? 'profile' : page || saved || 'overview')
+  showSettingsPage(page || saved || 'overview')
   cp.getSettings().then((x) => {
     $('#setting-spellcheck').checked = x.spellcheck
     $('#setting-pictures').checked = x.readPictures
@@ -175,9 +167,25 @@ function openProfileDialog (page = null) {
     setTheme(x.theme)
   }).catch(() => {})
   cp.speech().then(showSpeech).catch(() => {})
-  if (!firstRun) for (const draw of Object.values(PAGE_RENDER)) draw() // (all of them, so any setting can be found)
+  for (const draw of Object.values(PAGE_RENDER)) draw() // (all of them, so any setting can be found)
   if (!d.open) d.showModal()
 }
+
+// The introduction (welcome.js), the first time and whenever it's asked for.
+const introduce = () => {
+  if ($('#profile-dialog').open) $('#profile-dialog').close()
+  openWelcome({
+    drawn: renderDrive,
+    showDrive: () => { showDrive(); goToFolder(null) },
+    openFolder: async (id) => { await refreshLists(); goToFolder(id) },
+    addFiles: () => { showDrive(); return addFiles('files') },
+    importFrom: () => { showDrive(); return fromAppDialog(null, goToFolder) },
+    join: openJoinDialog,
+    restore: restoreDialog,
+    moveHere: moveInDialog
+  })
+}
+$('#open-welcome').addEventListener('click', introduce)
 
 function showSettingsPage (key) {
   const pages = [...document.querySelectorAll('#profile-dialog .settings-page')]
@@ -200,7 +208,7 @@ $('#settings-nav').addEventListener('click', (e) => {
 $('#profile-form').addEventListener('submit', async (e) => {
   e.preventDefault()
   const name = $('#profile-name').value.trim()
-  if (!name) { $('#profile-error').textContent = 'Enter a name first.'; return }
+  if (!name) { $('#profile-error').textContent = $t('Enter a name first.'); return }
   const color = $('#profile-form').querySelector('input[name=color]:checked')?.value
   state.me = await cp.setProfile({ name, color })
   $('#profile-dialog').close()
@@ -211,13 +219,22 @@ $('#profile-name').addEventListener('input', () => { $('#profile-error').textCon
 // What it listens with (speech.js), if it's been downloaded.
 function showSpeech (s) {
   $('#speech-kept').replaceChildren(s.have
-    ? el('p', { class: 'fineprint-plain' }, `Writing down what’s said: this computer has the speech model (${formatBytes(s.size)}). `, el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => cp.speechForget().then(showSpeech) }, 'Remove it'))
-    : el('p', { class: 'fineprint-plain' }, `Writing down what’s said in calls, recordings and videos needs a one-time download of ${formatBytes(s.size)}. You’re asked the first time.`))
+    ? el('p', { class: 'fineprint-plain' }, $t('Transcription: the speech model is on this computer ({formatBytes}).', { formatBytes: formatBytes(s.size) }) + ' ', el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => cp.speechForget().then(showSpeech) }, $t('Remove')))
+    : el('p', { class: 'fineprint-plain' }, $t('Transcribing calls, recordings and videos requires a one-time download of {formatBytes}. You’re asked the first time.', { formatBytes: formatBytes(s.size) })))
 }
 $('#setting-pictures').addEventListener('change', (e) => cp.setSettings({ readPictures: e.target.checked }))
+// What's said is fixed as the app starts, so another language needs a restart.
+cp.language().then(({ languages, chosen }) => {
+  const pick = $('#setting-language')
+  pick.append(el('option', { value: '' }, $t('Match system')), ...Object.entries(languages).map(([tag, name]) => el('option', { value: tag, lang: tag }, name)))
+  pick.value = chosen || ''
+  pick.addEventListener('change', async () => {
+    await cp.setLanguage(pick.value || null)
+    if (await confirmAction({ title: $t('Restart to change the language?'), body: $t('The new language is used the next time commonplace starts. Your open files are saved and reopen after the restart.'), confirm: $t('Restart now'), cancel: $t('Later'), danger: false })) cp.restart()
+  })
+})
 $('#setting-spellcheck').addEventListener('change', (e) => cp.setSettings({ spellcheck: e.target.checked }))
 $('#setting-theme').addEventListener('change', (e) => { setTheme(e.target.value); eachTab((tab) => tab.setTheme(e.target.value)); cp.setSettings({ theme: e.target.value }) })
-$('#profile-dialog').addEventListener('cancel', (e) => { if (!state.me?.hasChosenName) e.preventDefault() })
 $('[data-action="profile"]').addEventListener('click', () => openProfileDialog())
 $('#move-out').addEventListener('click', () => {
   $('#profile-dialog').close()
@@ -226,16 +243,6 @@ $('#move-out').addEventListener('click', () => {
 $('#link-out').addEventListener('click', () => {
   $('#profile-dialog').close()
   moveOutDialog({ keep: true })
-})
-// On first run, the name can wait for someone bringing their Drive here.
-const backToNameIfNeeded = () => { if (!state.me?.hasChosenName && !$('#profile-dialog').open) openProfileDialog() }
-$('#restore-first').addEventListener('click', () => {
-  $('#profile-dialog').close()
-  restoreDialog().finally(backToNameIfNeeded)
-})
-$('#move-first').addEventListener('click', () => {
-  $('#profile-dialog').close()
-  moveInDialog().finally(backToNameIfNeeded)
 })
 cp.onBackup(() => { if ($('#profile-dialog').open && !$('#profile-recovery').hidden) renderRecovery() })
 cp.onNotice((text) => toast(text))
@@ -246,7 +253,7 @@ let toldAboutUpdate = false
 function showUpdate (u) {
   const note = $('#update-note')
   if (u?.problem && !u.available) {
-    note.replaceChildren(el('span', {}, u.problem), el('button', { type: 'button', class: 'btn', onclick: () => cp.openUpdatePage() }, 'See the release'))
+    note.replaceChildren(el('span', {}, u.problem), el('button', { type: 'button', class: 'btn', onclick: () => cp.openUpdatePage() }, $t('View release')))
     note.hidden = false
     return
   }
@@ -255,30 +262,30 @@ function showUpdate (u) {
   // of now or whenever commonplace next quits.
   if (u.selfInstall && u.auto && !u.installing) {
     if (!u.ready) { note.hidden = true; return }
-    note.title = u.changes.length ? `What's new:\n${u.changes.join('\n')}` : ''
+    note.title = u.changes.length ? $t('What\'s new:\n{changes}', { changes: u.changes.join('\n') }) : ''
     note.replaceChildren(
-      el('span', {}, `commonplace ${u.ready.version} is ready. It goes in when you quit.`),
-      el('button', { type: 'button', class: 'btn btn-primary', onclick: () => cp.installUpdate() }, 'Restart now'),
-      el('button', { type: 'button', class: 'btn', onclick: () => cp.openUpdatePage() }, 'What’s new'))
+      el('span', {}, $t('commonplace {version} is ready. It installs when you quit.', { version: u.ready.version })),
+      el('button', { type: 'button', class: 'btn btn-primary', onclick: () => cp.installUpdate() }, $t('Restart now')),
+      el('button', { type: 'button', class: 'btn', onclick: () => cp.openUpdatePage() }, $t('What’s new')))
     note.hidden = false
     return
   }
-  const what = u.channel === 'main' && u.behind ? `${u.behind} change${u.behind === 1 ? '' : 's'}` : u.changes[0] || 'A new version'
+  const what = u.channel === 'main' && u.behind ? $t('{n, plural, one {# change} other {# changes}}', { n: u.behind }) : u.changes[0] || $t('A new version')
   const installer = Boolean(u.asset) && !u.selfInstall
-  note.title = u.changes.length ? `What's new:\n${u.changes.join('\n')}` : ''
+  note.title = u.changes.length ? $t('What\'s new:\n{changes}', { changes: u.changes.join('\n') }) : ''
   note.replaceChildren(
-    el('span', {}, u.installing ? (u.selfInstall ? 'Restarting with the new version…' : installer ? 'Downloading the new version…' : 'Updating commonplace…') : u.downloaded ? 'The new version is downloaded and checked. Its installer is open.' : `A new version of commonplace is available (${what}).${u.verified ? ' Signed by the project.' : ''}`),
+    el('span', {}, u.installing ? (u.selfInstall ? $t('Restarting to update…') : installer ? $t('Downloading the new version…') : $t('Updating commonplace…')) : u.downloaded ? $t('The new version has been downloaded and verified. Its installer is open.') : $t('A new version of commonplace is available ({what}).{hasVerified, select, true { Signed by the project.} other {}}', { what, hasVerified: Boolean(u.verified) })),
     u.problem ? el('span', { class: 'update-problem' }, u.problem) : null,
     u.installing || u.downloaded ? null : u.canInstall
-      ? el('button', { type: 'button', class: 'btn btn-primary', onclick: () => confirmUpdate(installer) }, installer ? 'Download and install' : 'Update and restart')
-      : el('button', { type: 'button', class: 'btn', onclick: () => cp.openUpdatePage() }, 'See what’s new'))
+      ? el('button', { type: 'button', class: 'btn btn-primary', onclick: () => confirmUpdate(installer) }, installer ? $t('Download and install') : $t('Update and restart'))
+      : el('button', { type: 'button', class: 'btn', onclick: () => cp.openUpdatePage() }, $t('What’s new')))
   note.hidden = false
-  if (!toldAboutUpdate && !u.installing) { toldAboutUpdate = true; toast('A new version of commonplace is available.') }
+  if (!toldAboutUpdate && !u.installing) { toldAboutUpdate = true; toast($t('A new version of commonplace is available.')) }
 }
 async function confirmUpdate (installer) {
   const ok = await confirmAction(installer
-    ? { title: 'Download and install?', body: 'commonplace downloads the new installer, checks it against the project’s signature, and opens it. Quit commonplace when the installer asks.', confirm: 'Download and install', danger: false }
-    : { title: 'Update and restart?', body: 'commonplace closes, downloads the new version, and opens again in a minute or two. Your files stay where they are.', confirm: 'Update and restart', danger: false })
+    ? { title: $t('Download and install?'), body: $t('commonplace downloads the new installer, verifies the project’s signature and opens it. Quit commonplace when the installer asks.'), confirm: $t('Download and install'), danger: false }
+    : { title: $t('Update and restart?'), body: $t('commonplace closes, downloads the new version and reopens in a minute or two. Your files aren’t affected.'), confirm: $t('Update and restart'), danger: false })
   if (ok) cp.installUpdate()
 }
 cp.onUpdates(showUpdate)
@@ -326,6 +333,6 @@ setInterval(() => { if (driveShown()) renderDrive(); filesChanged() }, 30000)
   loaded = true
   renderDrive()
   restoreTabs({ calm: location.hash === '#calm' })
-  if (!state.me.hasChosenName) openProfileDialog()
+  if (!state.me.hasChosenName) introduce()
   cp.localReady() // (a file it was opened with, if any)
 })()

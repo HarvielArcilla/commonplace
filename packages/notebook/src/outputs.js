@@ -2,6 +2,8 @@
 // the ways an output was saved, the best that can be shown is given: a
 // chart to draw, a table, a picture, maths, then text. Nothing here runs.
 
+import { $t } from '@commonplace/words'
+
 const MAX_OUTPUT = 200000 // letters of plain text
 export const joined = (s) => (Array.isArray(s) ? s.join('') : typeof s === 'string' ? s : s == null ? '' : JSON.stringify(s))
 
@@ -25,7 +27,7 @@ export function outputsOf (list) {
       else out.push({ kind: 'text', stream: true, err, text })
       continue
     }
-    if (o.output_type === 'error' || o.output_type === 'pyerr') { out.push({ kind: 'error', name: String(o.ename || 'Error'), value: String(o.evalue || ''), trace: (o.traceback || []).join('\n').slice(0, MAX_OUTPUT) }); continue }
+    if (o.output_type === 'error' || o.output_type === 'pyerr') { out.push({ kind: 'error', name: String(o.ename || $t('Error')), value: String(o.evalue || ''), trace: (o.traceback || []).join('\n').slice(0, MAX_OUTPUT) }); continue }
     // (In the old layout an output is its own data: { png, html, text }.)
     const d = o.data || { 'image/png': o.png, 'image/jpeg': o.jpeg, 'image/svg+xml': o.svg, 'text/html': o.html, 'text/latex': o.latex, 'text/plain': o.text }
     const plain = joined(d['text/plain']).slice(0, MAX_OUTPUT)

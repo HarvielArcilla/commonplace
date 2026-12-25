@@ -3,6 +3,7 @@
 // one opened from a folder (local-file.js), which has no highlights or
 // bookmarks, as there's nowhere of its own to keep them.
 
+import { $t, locale } from '@commonplace/words'
 import { el, toast, promptText, cleanError } from '../ui.js'
 import { cp } from '../state.js'
 import { icons } from '../icons.js'
@@ -71,19 +72,19 @@ export function bookReader ({ parent, src, convert = null, name, title = () => '
     bar.draw()
   }
   async function goSomewhere () {
-    const to = await promptText({ title: 'Go to', label: 'How far through, in percent', value: String(Math.round((book.state?.percent || 0) * 100)), confirm: 'Go' })
+    const to = await promptText({ title: $t('Go to'), label: $t('Position, in percent'), value: String(Math.round((book.state?.percent || 0) * 100)), confirm: $t('Go') })
     const n = parseFloat(to)
-    if (Number.isFinite(n) && !book.goToPercent(n / 100)) toast('The book is still being measured. Try again in a moment.')
+    if (Number.isFinite(n) && !book.goToPercent(n / 100)) toast($t('Page numbers are still being calculated. Try again in a moment.'))
   }
   const set = (patch) => book.settings.set(patch)
   const values = () => book.settings.values
   const night = () => set({ customColors: null, theme: isDark(themeOf(values())) ? 'paper' : 'night' })
   const reading = () => showReading(values().goalMinutes)
-  const byItself = () => { const on = book.byItself(); toast(!on ? 'Stopped' : values().flow === 'paginated' ? `A page every ${values().autoTurnSeconds} seconds` : 'Scrolling by itself') }
+  const byItself = () => { const on = book.byItself(); toast(!on ? $t('Stopped') : values().flow === 'paginated' ? $t('Turning a page every {autoTurnSeconds} seconds', { autoTurnSeconds: values().autoTurnSeconds }) : $t('Auto-scroll on')) }
   const faster = (by) => {
     if (values().flow === 'paginated') set({ autoTurnSeconds: Math.max(3, Math.min(300, values().autoTurnSeconds - by * 2)) })
     else set({ autoScrollSpeed: Math.max(5, Math.min(400, values().autoScrollSpeed + by * 5)) })
-    toast(values().flow === 'paginated' ? `A page every ${values().autoTurnSeconds} seconds` : `${values().autoScrollSpeed}px a second`)
+    toast(values().flow === 'paginated' ? $t('Turning a page every {autoTurnSeconds} seconds', { autoTurnSeconds: values().autoTurnSeconds }) : $t('{autoScrollSpeed} px per second', { autoScrollSpeed: values().autoScrollSpeed }))
   }
 
   const bar = bookBar(book, {
@@ -92,9 +93,9 @@ export function bookReader ({ parent, src, convert = null, name, title = () => '
     bookmark: notes ? bookmark : null,
     marked: () => marked().length > 0,
     more: () => [
-      { label: 'Go to…', hint: 'G', onSelect: goSomewhere },
-      { label: isDark(themeOf(values())) ? 'Day' : 'Night', hint: 'C', onSelect: night },
-      { label: 'Your reading…', icon: icons.clock, onSelect: reading },
+      { label: $t('Search…'), hint: 'G', onSelect: goSomewhere },
+      { label: isDark(themeOf(values())) ? $t('Light') : $t('Dark'), hint: 'C', onSelect: night },
+      { label: $t('Reading statistics…'), icon: icons.clock, onSelect: reading },
       ...(notes?.exports() || []),
       { sep: true },
       { heading: about() }
@@ -103,7 +104,7 @@ export function bookReader ({ parent, src, convert = null, name, title = () => '
   const about = () => {
     const { creator, publisher, pubdate } = book.meta
     const words = book.length
-    return [creator, publisher, /^\d{4}/.exec(pubdate || '')?.[0], words && `${words.toLocaleString()} words, about ${minutes(words / (paceOf(rows, docId) || values().wpm))}`].filter(Boolean).join(' · ') || 'commonBooks'
+    return [creator, publisher, /^\d{4}/.exec(pubdate || '')?.[0], words && $t('{words} words, about {minutes}', { words: words.toLocaleString(locale()), minutes: minutes(words / (paceOf(rows, docId) || values().wpm)) })].filter(Boolean).join(' · ') || 'commonBooks'
   }
 
   // Single keys, as in Margins. (The ones that turn pages are turn-input.js's.)
@@ -147,9 +148,9 @@ export function bookReader ({ parent, src, convert = null, name, title = () => '
     foot: [bar.node],
     find,
     redraw: () => bar.draw(),
-    more: () => [{ label: 'How it reads', icon: icons.letters, onSelect: () => show('settings') }, { label: 'Your reading', icon: icons.clock, onSelect: reading }],
+    more: () => [{ label: $t('Reading settings'), icon: icons.letters, onSelect: () => show('settings') }, { label: $t('Reading statistics'), icon: icons.clock, onSelect: reading }],
     destroy () { away(); document.removeEventListener('pointerdown', away); over?.close(); bar.destroy(); book.destroy() }
   }
 }
 
-export const sayNotABook = () => el('p', { class: 'file-note' }, 'This book couldn’t be opened. It may not be an ePub, or it may be damaged.')
+export const sayNotABook = () => el('p', { class: 'file-note' }, $t('This book couldn’t be opened. It may not be an ePub, or it may be damaged.'))

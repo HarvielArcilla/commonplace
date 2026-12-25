@@ -23,6 +23,7 @@
     "./unzip": "./src/unzip.js"
   },
   "dependencies": {
+    "@commonplace/words": "0.1.0",
     "@uwdata/flechette": "^2.9.0",
     "@xmldom/xmldom": "^0.9.12",
     "cfb": "^1.2.2",

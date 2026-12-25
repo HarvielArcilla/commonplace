@@ -4,6 +4,7 @@
 // bpm }], marks: [{ at, name }], tracks: [{ name, kind, sound, volume, pan,
 // clips: [{ name, start, length, notes }] }] }, in our ticks; into.js puts one in a song.
 
+import { $t } from '@commonplace/words'
 import { TPQ, BAR } from './time.js'
 import { playedNotes } from './model.js'
 
@@ -19,9 +20,9 @@ export function readMidi (bytes) {
   let head = 0
   // (.rmi: the same, inside another file.)
   if (tag(0) === 'RIFF') { head = 12; while (head < v.byteLength && tag(head) !== 'MThd') head++ }
-  if (tag(head) !== 'MThd') throw new Error('This isn’t a MIDI file.')
+  if (tag(head) !== 'MThd') throw new Error($t('This isn’t a MIDI file.'))
   const division = v.getUint16(head + 12)
-  if (division & 0x8000) throw new Error('This MIDI file is timed for film (SMPTE), which isn’t supported yet.')
+  if (division & 0x8000) throw new Error($t('This MIDI file uses SMPTE timing, which isn’t supported yet.'))
   const scale = TPQ / (division || TPQ)
   const song = { tempo: 120, beats: 4, beat: 4, key: 0, scale: 'major', tempos: [], marks: [], tracks: [] }
   let at = head + 8 + v.getUint32(head + 4)

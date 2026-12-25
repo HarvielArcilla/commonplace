@@ -2,6 +2,7 @@
 // files, and the transport files (.xpt) regulators ask for, versions 5
 // and 8, which SAS has published.
 
+import { $t } from '@commonplace/words'
 import { Cursor, damaged, decoder, rowsFor, single } from './table.js'
 
 const EPOCH = Date.UTC(1960, 0, 1)
@@ -24,7 +25,7 @@ const MAGIC = Buffer.from('000000000000000000000000c2ea8160b31411cfbd92080009c73
 
 export function readSas (bytes) {
   const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  if (b.length < 288 || !b.subarray(0, 32).equals(MAGIC)) throw new Error('This isn’t a SAS dataset.')
+  if (b.length < 288 || !b.subarray(0, 32).equals(MAGIC)) throw new Error($t('This isn’t a SAS dataset.'))
   const big = b[32] === 0x33 // 64-bit
   const pad = b[35] === 0x33 ? 4 : 0
   const L = b[37] === 1
@@ -103,9 +104,9 @@ export function readSas (bytes) {
       const v = L ? x.readDoubleLE(0) : x.readDoubleBE(0)
       return Number.isNaN(v) ? null : d ? dated(d, v) ?? v : a.size <= 4 ? single(v) : v
     })
-    return { name: names[i] || `Column ${i + 1}`, label: looks[i]?.label || null, type: a.number ? d?.type || 'number' : 'string', values }
+    return { name: names[i] || $t('Column {i}', { i: i + 1 }), label: looks[i]?.label || null, type: a.number ? d?.type || 'number' : 'string', values }
   })
-  return [{ name: 'Rows', columns, total }]
+  return [{ name: $t('Rows'), columns, total }]
 }
 
 // What a part of a page is, by its first bytes, whichever way round they are.
@@ -174,7 +175,7 @@ function unpackRdc (src, size) {
 export function readXpt (bytes) {
   const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const line = (p) => b.toString('latin1', p, p + 80)
-  if (!/^HEADER RECORD\*{7}(LIBRARY|LIBV8 )/.test(line(0))) throw new Error('This isn’t a SAS transport file.')
+  if (!/^HEADER RECORD\*{7}(LIBRARY|LIBV8 )/.test(line(0))) throw new Error($t('This isn’t a SAS transport file.'))
   const text = decoder('windows-1252')
   const str = (p, n) => text(b.subarray(p, p + n)).replace(/\0/g, '').trim()
   const tables = []
@@ -211,7 +212,7 @@ export function readXpt (bytes) {
       const d = v.number && dates(v.format)
       return { name: v.name, label: v.label || null, type: v.number ? d?.type || 'number' : 'string', values: Array.from({ length: read }, (_, i) => { const at = p + i * width + v.at; if (!v.number) return str(at, v.size); const x = ibm(b, at, v.size); return x == null || !d ? x : dated(d, x) ?? x }) }
     })
-    tables.push({ name: name || 'Rows', columns, total })
+    tables.push({ name: name || $t('Rows'), columns, total })
   })
   return tables
 }

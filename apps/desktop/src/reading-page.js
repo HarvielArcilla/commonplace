@@ -6,6 +6,7 @@
 //
 // It's a copy as of now: it doesn't change, and can't be taken back.
 
+import { $t, locale } from '@commonplace/words'
 import crypto from 'node:crypto'
 
 const ROUNDS = 600000
@@ -29,7 +30,7 @@ ul[data-type=taskList]{list-style:none;padding-left:0}ul[data-type=taskList] li{
 // What's inside: html is made by the app from its own editor. (It's shown in
 // a frame that can't run scripts or reach anything, whatever is in it.)
 export function innerPage ({ title, by, html, wide = false, at = new Date() }) {
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base target="_blank"><title>${esc(title)}</title><style>${INNER_CSS}</style></head><body><header${wide ? ' class="wide"' : ''}><h1>${esc(title)}</h1><p>${by ? `From ${esc(by)}, ` : ''}as it was on ${esc(at.toLocaleDateString(undefined, { dateStyle: 'long' }))}</p></header><main${wide ? ' class="wide"' : ''}>${html}</main></body></html>`
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base target="_blank"><title>${esc(title)}</title><style>${INNER_CSS}</style></head><body><header${wide ? ' class="wide"' : ''}><h1>${esc(title)}</h1><p>${by ? `From ${esc(by)}, ` : ''}as it was on ${esc(at.toLocaleDateString(locale(), { dateStyle: 'long' }))}</p></header><main${wide ? ' class="wide"' : ''}>${html}</main></body></html>`
 }
 
 // Runs in the reader's browser. (Kept as text: it's part of the page, and
@@ -67,7 +68,7 @@ export function readingPage (content, { password = '' } = {}) {
   const inner = Buffer.from(innerPage(content))
   let payload
   if (password) {
-    if (String(password).length < MIN_PASSWORD) throw new Error(`Use a password of at least ${MIN_PASSWORD} characters.`)
+    if (String(password).length < MIN_PASSWORD) throw new Error($t('Use a password of at least {MINPASSWORD} characters.', { MINPASSWORD: MIN_PASSWORD }))
     const [salt, iv] = [crypto.randomBytes(16), crypto.randomBytes(12)]
     const c = crypto.createCipheriv('aes-256-gcm', crypto.pbkdf2Sync(String(password).normalize('NFKC'), salt, ROUNDS, 32, 'sha256'), iv)
     const body = Buffer.concat([c.update(inner), c.final(), c.getAuthTag()])

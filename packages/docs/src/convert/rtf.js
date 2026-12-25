@@ -4,6 +4,8 @@
 // Pictures, tables and fonts aren't brought over (the count of what was
 // left out is returned, to say so).
 
+import { $t } from '@commonplace/words'
+
 const DESTINATIONS = new Set(['fonttbl', 'colortbl', 'stylesheet', 'info', 'pict', 'object', 'header', 'footer', 'headerl', 'headerr', 'footerl', 'footerr', 'footnote', 'listtable', 'listoverridetable', 'rsidtbl', 'generator', 'xmlnstbl', 'themedata', 'colorschememapping', 'latentstyles', 'datastore', 'mmathPr', 'pgdsctbl', 'revtbl', 'fldinst', 'bkmkstart', 'bkmkend', 'shp', 'shpinst', 'nonshppict'])
 // Windows-1252's characters 128–159 (the rest of \'hh is Latin-1).
 const CP1252 = { 128: '€', 130: '‚', 131: 'ƒ', 132: '„', 133: '…', 134: '†', 135: '‡', 136: 'ˆ', 137: '‰', 138: 'Š', 139: '‹', 140: 'Œ', 142: 'Ž', 145: '‘', 146: '’', 147: '“', 148: '”', 149: '•', 150: '–', 151: '—', 152: '˜', 153: '™', 154: 'š', 155: '›', 156: 'œ', 158: 'ž', 159: 'Ÿ' }
@@ -11,7 +13,7 @@ const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, 
 
 export function importRtf (input) {
   const src = typeof input === 'string' ? input : Buffer.from(input).toString('latin1')
-  if (!/^\s*\{\\rtf/.test(src)) throw new Error('This isn’t an RTF file.')
+  if (!/^\s*\{\\rtf/.test(src)) throw new Error($t('This isn’t an RTF file.'))
   let i = 0
   let st = { b: false, i: false, u: false, s: false, fs: 24, skip: false, uc: 1 }
   const stack = []

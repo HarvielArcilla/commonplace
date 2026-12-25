@@ -16,13 +16,14 @@
 // aux: only a guide, and encloses nothing. The point 'o' is the middle, and
 // 'x' and 'y' the lines through it: always there, and never moved.
 
+import { $t } from '@commonplace/words'
 import { ellipse, through } from './curves.js'
 import { solve } from './solve.js'
 import { work } from './sums.js'
 
 export const FIXED = { o: { t: 'point', x: 0, y: 0 }, x: { t: 'line', a: 'o', b: 'x1', aux: true }, x1: { t: 'point', x: 1000, y: 0 }, y: { t: 'line', a: 'o', b: 'y1', aux: true }, y1: { t: 'point', x: 0, y: 1000 } }
-export const HOW = { together: 'Together', on: 'On it', middle: 'In the middle', level: 'Level', upright: 'Upright', parallel: 'Parallel', square: 'Square', touch: 'Smooth', same: 'Equal', center: 'Same center', mirror: 'Mirrored', still: 'Held' }
-export const SIZES = { length: 'Length', across: 'Across', up: 'Up', angle: 'Angle', radius: 'Radius', wide: 'Diameter' }
+export const HOW = { together: $t('Coincident'), on: $t('On object'), middle: $t('Midpoint'), level: $t('Horizontal'), upright: $t('Vertical'), parallel: $t('Parallel'), square: $t('Perpendicular'), touch: $t('Tangent'), same: $t('Equal'), center: $t('Concentric'), mirror: $t('Symmetric'), still: $t('Fixed') }
+export const SIZES = { length: $t('Length'), across: $t('Horizontal distance'), up: $t('Up'), angle: $t('Angle'), radius: $t('Radius'), wide: $t('Diameter') }
 const RAD = Math.PI / 180
 
 // How the ends of everything come to be drawn: what points a thing is on.

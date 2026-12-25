@@ -3,6 +3,7 @@
 // what's in it is compared with that the next time, a paragraph, cell or
 // shape at a time (each app's `units`).
 
+import { $t } from '@commonplace/words'
 import * as Y from 'yjs'
 import { diffWordsWithSpace } from 'diff'
 import { docFrom, AUTHORS, PEOPLE } from '@commonplace/core'
@@ -61,7 +62,7 @@ export class SinceLast {
       const id = authors.get(String(s.id.client))?.userId
       if (id && id !== this.identity.userId) who.add(id)
     }
-    return [...who].map((id) => ({ name: people.get(id)?.name || 'Someone' }))
+    return [...who].map((id) => ({ name: people.get(id)?.name || $t('Someone') }))
   }
 }
 

@@ -10,6 +10,7 @@
 // far from there, scale and show times what it is, turn added to it. So a
 // shape moved or restyled in the design takes its motion along.
 
+import { $t } from '@commonplace/words'
 import { copyMoments, readMoments, removeMoment, removeMoments, setMoment, valueAt } from '@commonplace/core/moments'
 import { allShapes, bounds, updateShape } from '@commonplace/whiteboard/model'
 
@@ -118,9 +119,9 @@ const GONE = {
   draw: () => ({ draw: 0 }),
   write: () => ({ words: 0 })
 }
-export const COMES = [['fade', 'Fade'], ['rise', 'Rise'], ['fall', 'Drop'], ['left', 'From the left'], ['right', 'From the right'], ['top', 'From above'], ['bottom', 'From below'], ['grow', 'Grow'], ['pop', 'Pop'], ['spin', 'Spin'], ['draw', 'Draw its line'], ['write', 'Write its words']]
-export const GOES = [['fade', 'Fade'], ['rise', 'Sink'], ['fall', 'Rise'], ['left', 'To the left'], ['right', 'To the right'], ['top', 'Up and away'], ['bottom', 'Down and away'], ['grow', 'Shrink'], ['pop', 'Vanish'], ['spin', 'Spin'], ['draw', 'Undraw its line'], ['write', 'Unwrite its words']]
-export const KEEPS_ON = [['pulse', 'Pulse'], ['float', 'Float'], ['swing', 'Swing'], ['round', 'Turn round'], ['blink', 'Blink']]
+export const COMES = [['fade', $t('Fade')], ['rise', $t('Slide up')], ['fall', $t('Drop in')], ['left', $t('Slide from left')], ['right', $t('Slide from right')], ['top', $t('From above')], ['bottom', $t('Slide from bottom')], ['grow', $t('Scale up')], ['pop', $t('Pop')], ['spin', $t('Spin')], ['draw', $t('Draw line')], ['write', $t('Type text')]]
+export const GOES = [['fade', $t('Fade')], ['rise', $t('Slide down')], ['fall', $t('Slide up')], ['left', $t('Slide left')], ['right', $t('Slide right')], ['top', $t('Fly up')], ['bottom', $t('Fly down')], ['grow', $t('Scale down')], ['pop', $t('Pop out')], ['spin', $t('Spin')], ['draw', $t('Erase line')], ['write', $t('Delete text')]]
+export const KEEPS_ON = [['pulse', $t('Pulse')], ['float', $t('Float')], ['swing', $t('Swing')], ['round', $t('Rotate')], ['blink', $t('Blink')]]
 const EASE = { pop: 'spring', grow: 'back', write: 'even', spin: 'out', left: 'out', right: 'out', top: 'out', bottom: 'out', rise: 'out', fall: 'out' }
 const LONG = { pop: 900, write: 0, draw: 1200, left: 700, right: 700, top: 700, bottom: 700, spin: 700 }
 

@@ -75,12 +75,12 @@ test('rows changed where they are, and changed back', () => withDb(SQL, async ({
 }))
 
 test('what can’t be done says why', () => withDb(SQL, async ({ own, ask }) => {
-  await assert.rejects(ask('set', { table: 'beds', key: [1], column: 'area', value: '1' }), /worked out/)
+  await assert.rejects(ask('set', { table: 'beds', key: [1], column: 'area', value: '1' }), /computed|calculated/)
   await assert.rejects(ask('set', { table: 'beds', key: [1], column: 'name', value: null }), /NOT NULL/)
-  await assert.rejects(ask('set', { table: 'beds', key: [99], column: 'name', value: 'x' }), /isn’t there/)
-  await assert.rejects(ask('ask', { sql: 'DELETE FROM beds' }), /only read/)
+  await assert.rejects(ask('set', { table: 'beds', key: [99], column: 'name', value: 'x' }), /not found|no longer|doesn’t exist|isn’t there|deleted/)
+  await assert.rejects(ask('ask', { sql: 'DELETE FROM beds' }), /Queries here are read-only\. To change rows,/)
   await assert.rejects(ask('ask', { sql: 'SELECT nope FROM beds' }), /no such column/i)
-  await assert.rejects(ask('rows', { table: 'nope' }), /no table/)
+  await assert.rejects(ask('rows', { table: 'nope' }), /no longer exists/)
   own.exec('BEGIN IMMEDIATE')
   await assert.rejects(ask('set', { table: 'beds', key: [1], column: 'size', value: '1' }), /Another program/)
   own.exec('ROLLBACK')
@@ -99,7 +99,7 @@ test('questions in SQL, and changes other programs make', () => withDb(SQL, asyn
 test('a copy is only read, and what isn’t a database says so', async () => {
   await withDb(SQL, async ({ tables, ask }) => {
     assert.ok(tables.every((t) => !t.writable))
-    await assert.rejects(ask('add', { table: 'beds' }), /only be read/)
+    await assert.rejects(ask('add', { table: 'beds' }), /This copy is read-only\./)
   }, { write: false })
   const all = new Databases()
   await assert.rejects(all.open({ bytes: Buffer.from('hello there, not a database at all, though long enough') }), /isn’t a SQLite database/)

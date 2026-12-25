@@ -14,6 +14,7 @@
 // worked out here from the words, the frames and the styles, so it's the
 // same for everyone and nothing about it is kept.
 
+import { $t } from '@commonplace/words'
 import * as Y from 'yjs'
 import { gather, put } from '@commonplace/core/fields'
 import { newId } from '@commonplace/core/ids'
@@ -27,7 +28,7 @@ export const STYLES = 'design.styles'
 
 // Sizes in canvas units (96 to the inch: 13.33 is 10 points).
 const SERIF = 'Source Serif 4'
-export const STYLE_NAMES = { body: 'Body', title: 'Title', heading: 'Heading', subheading: 'Subheading', quote: 'Quote', list: 'List' }
+export const STYLE_NAMES = { body: $t('Body'), title: $t('Title'), heading: $t('Heading'), subheading: $t('Subheading'), quote: $t('Quote'), list: $t('List') }
 const USUAL = {
   body: { font: SERIF, size: 13.5, leading: 1.4, weight: 400, align: 'left', indent: 14, after: 0 },
   title: { font: SERIF, size: 44, leading: 1.08, weight: 400, align: 'left', before: 24, after: 18, track: -0.01 },
@@ -36,7 +37,7 @@ const USUAL = {
   quote: { font: SERIF, size: 17, leading: 1.4, weight: 400, italic: true, align: 'left', before: 12, after: 12, left: 16 },
   list: { font: SERIF, size: 13.5, leading: 1.4, weight: 400, align: 'left', after: 2, left: 16 }
 }
-export const ALIGNS = [['left', 'Left'], ['justify', 'Both sides'], ['center', 'Center'], ['right', 'Right']]
+export const ALIGNS = [['left', $t('Left')], ['justify', $t('Both sides')], ['center', $t('Center')], ['right', $t('Right')]]
 const NUMBERS = { size: [3, 1000], leading: [0.5, 4], weight: [100, 1000], indent: [-400, 400], left: [0, 400], before: [0, 400], after: [0, 400], track: [-0.2, 2], drop: [0, 9] }
 const HEX = /^#[0-9a-f]{6}$/i
 
@@ -58,7 +59,7 @@ export const setStyle = (ydoc, name, patch) => ydoc.transact(() => put(ydoc.getM
 // ---- stories -----------------------------------------------------------------------------
 
 export const storyText = (ydoc, id) => { const t = ydoc.getMap(STORIES).get(id); return t instanceof Y.Text ? t : null }
-export const storyFrom = (ydoc, id) => { const f = ydoc.getMap(FROM).get(id); return f && typeof f.file === 'string' ? { file: f.file, name: String(f.name || 'Document').slice(0, 200), at: Number(f.at) || 0 } : null }
+export const storyFrom = (ydoc, id) => { const f = ydoc.getMap(FROM).get(id); return f && typeof f.file === 'string' ? { file: f.file, name: String(f.name || $t('Document')).slice(0, 200), at: Number(f.at) || 0 } : null }
 
 export function newStory (ydoc, words = '', from = null) {
   const id = newId()

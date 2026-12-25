@@ -50,6 +50,7 @@
 // clip never collide, and nobody has to write a clip down first. A clip's
 // color, curve and crop are commonPhotos' edits, under its id (lookOf).
 
+import { $t } from '@commonplace/words'
 import { newId } from '@commonplace/core/ids'
 import { gather, put, drop, between } from '@commonplace/core/fields'
 import { CROP, ADJUST, CURVE, EFFECTS, LAYERS, STROKES, BLENDS, isEdited as isGraded } from '@commonplace/photos/model'
@@ -70,8 +71,8 @@ export const DRAWINGS = 'video.drawings'
 export const CAMERAS = ['', 'in', 'out', 'left', 'right', 'up', 'down']
 export const SECOND = 1e6
 export const FIRST = 'first'
-export const TRANSITIONS = [['dissolve', 'Dissolve'], ['black', 'Through black'], ['white', 'Through white'], ['wipe-left', 'Wipe to the left'], ['wipe-right', 'Wipe to the right'], ['wipe-down', 'Wipe down'], ['slide', 'Slide over'], ['push', 'Push along'], ['zoom', 'Zoom in'], ['blur', 'Blur']]
-export const COMINGS = [['fade', 'Fade'], ['rise', 'Rise'], ['slide', 'Slide in'], ['type', 'Letter by letter'], ['none', 'At once']]
+export const TRANSITIONS = [['dissolve', $t('Dissolve')], ['black', $t('Dip to black')], ['white', $t('Dip to white')], ['wipe-left', $t('Wipe left')], ['wipe-right', $t('Wipe right')], ['wipe-down', $t('Wipe down')], ['slide', $t('Slide over')], ['push', $t('Push')], ['zoom', $t('Zoom in')], ['blur', $t('Blur')]]
+export const COMINGS = [['fade', $t('Fade')], ['rise', $t('Slide up')], ['slide', $t('Slide in')], ['type', $t('Typewriter')], ['none', $t('Instant')]]
 export const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 4]
 // How large the finished video is at most, by its shorter side (0: as filmed).
 export const SIZES = [0, 2160, 1440, 1080, 720]
@@ -534,7 +535,7 @@ export const isDrawing = (source) => typeof source === 'string' && source.starts
 export function readDrawing (ydoc, source) {
   const d = isDrawing(source) ? ydoc.getMap(DRAWINGS).get(source.slice(7)) : null
   if (!(d?.bytes instanceof Uint8Array) || typeof d.file !== 'string') return null
-  return { file: d.file, frame: String(d.frame || ''), name: String(d.name || 'Design').slice(0, 200), at: num(d.at, 0), w: num(d.w, 1080, 1, 1e5), h: num(d.h, 1080, 1, 1e5), lasts: num(d.lasts, 0, 0, 120000), bytes: d.bytes }
+  return { file: d.file, frame: String(d.frame || ''), name: String(d.name || $t('Design')).slice(0, 200), at: num(d.at, 0), w: num(d.w, 1080, 1, 1e5), h: num(d.h, 1080, 1, 1e5), lasts: num(d.lasts, 0, 0, 120000), bytes: d.bytes }
 }
 // Kept, new or in place of one that's there. Returns its source.
 export function keepDrawing (ydoc, drawing, source = null) {

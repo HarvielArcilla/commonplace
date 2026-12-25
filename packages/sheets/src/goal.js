@@ -1,6 +1,7 @@
 // Goal seek: what one number has to be for a formula to come to a value.
 // Tried out on a copy, so nothing in the file moves until it's found.
 
+import { $t } from '@commonplace/words'
 import * as Y from 'yjs'
 import { setCell, evaluatorFor, context } from './model.js'
 
@@ -21,7 +22,7 @@ export function seek (ydoc, goal, change, target) {
   const done = (x, y) => ({ value: Math.abs(x) > 1e-12 ? Number(x.toPrecision(15)) : 0, reached: target + y })
   try {
     const f0 = off(start)
-    if (Number.isNaN(f0)) throw new Error('That cell doesn’t come to a number.')
+    if (Number.isNaN(f0)) throw new Error($t('The formula cell doesn’t produce a number.'))
     if (Math.abs(f0) <= near) return done(start, f0)
     // Look outward from what's there now for two values the answer is between.
     let a = null
@@ -38,22 +39,22 @@ export function seek (ydoc, goal, change, target) {
         if (x > start) { hi = x; fhi = y } else { lo = x; flo = y }
       }
     }
-    if (!moved) throw new Error('Changing that cell doesn’t change the result.')
-    if (a == null) throw new Error('There’s no value that gets there.')
+    if (!moved) throw new Error($t('Changing the input cell doesn’t affect the result.'))
+    if (a == null) throw new Error($t('No input value reaches this target.'))
     // Then close in (a secant step where it helps, halving where it doesn't).
     for (let i = 0; i < 200; i++) {
       let x = b[0] - (b[1] * (b[0] - a[0])) / (b[1] - a[1])
       const mid = (a[0] + b[0]) / 2
       if (!Number.isFinite(x) || x <= Math.min(a[0], b[0]) || x >= Math.max(a[0], b[0]) || i % 3 === 2) x = mid
       const y = off(x)
-      if (Number.isNaN(y)) throw new Error('There’s no value that gets there.')
+      if (Number.isNaN(y)) throw new Error($t('No input value reaches this target.'))
       if (Math.abs(y) <= near) return done(x, y)
       if (a[1] * y <= 0) b = [x, y]; else a = [x, y]
       if (Math.abs(a[0] - b[0]) <= Math.abs(x) * 1e-15) break
     }
     const best = Math.abs(a[1]) < Math.abs(b[1]) ? a : b
     // (It jumps over the target: a step, not a slope.)
-    if (Math.abs(best[1]) > Math.max(1e-6, Math.abs(target) * 1e-6)) throw new Error('The result jumps past that value without reaching it.')
+    if (Math.abs(best[1]) > Math.max(1e-6, Math.abs(target) * 1e-6)) throw new Error($t('The result skips the target without reaching it.'))
     return done(...best)
   } finally { copy.destroy() }
 }

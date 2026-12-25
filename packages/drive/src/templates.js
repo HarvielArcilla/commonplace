@@ -3,6 +3,7 @@
 // templates are a snapshot of the file's content (no title, people,
 // comments or history) kept on this computer in templates/.
 
+import { $t } from '@commonplace/words'
 import fs from 'node:fs'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
@@ -80,7 +81,7 @@ export class Templates {
   // A new file from a template, named after it unless told otherwise.
   async create (id, { title = null, folderId = null } = {}) {
     const t = this._find(id)
-    if (!t) throw new Error('That template is gone.')
+    if (!t) throw new Error($t('That template is gone.'))
     if (t.app.type === 'project') return this.drive.createProject(title || t.name, folderId, { fill: t.build })
     return this.drive.create(t.app.type, title || t.name, { folderId, build: t.build })
   }
@@ -96,19 +97,19 @@ export class Templates {
     const entry = this.drive.files.get(docId)
     const doc = this.drive.engine.getDoc(docId)
     const app = entry && this.drive.appsByType.get(entry.type)
-    if (!doc || !app?.history?.roots?.length || app.hidden) throw new Error('This kind of file can’t be a template.')
+    if (!doc || !app?.history?.roots?.length || app.hidden) throw new Error($t('This kind of file can’t be a template.'))
     const mine = this._mine()
-    if (mine.length >= MAX_MINE) throw new Error(`You can keep up to ${MAX_MINE} templates. Delete one first.`)
+    if (mine.length >= MAX_MINE) throw new Error($t('You can keep up to {MAXMINE} templates. Delete one first.', { MAXMINE: MAX_MINE }))
     const snap = new Y.Doc()
     if (entry.type === 'project') copyWork(snap, this.drive.workOf(docId)); else restoreContent(snap, doc.ydoc, app.history.roots)
     snap.getMap(META).delete('title')
     const bytes = Y.encodeStateAsUpdate(snap)
     snap.destroy()
-    if (bytes.length > MAX_BYTES) throw new Error('This file is too big to be a template.')
+    if (bytes.length > MAX_BYTES) throw new Error($t('This file is too big to be a template.'))
     const id = randomBytes(8).toString('hex')
     fs.mkdirSync(this.dir, { recursive: true })
     this.drive.store.writeBeside(path.join(this.dir, `${id}.bin`), bytes)
-    this._saveIndex([...mine, { id, type: entry.type, name: String(name || entry.title || 'Template').slice(0, 80), description: String(description).slice(0, 200), at: Date.now() }])
+    this._saveIndex([...mine, { id, type: entry.type, name: String(name || entry.title || $t('Template')).slice(0, 80), description: String(description).slice(0, 200), at: Date.now() }])
     return id
   }
 

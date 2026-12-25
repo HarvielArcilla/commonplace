@@ -9,6 +9,7 @@
 //   go(t)          goes there
 //   draw()         the pins may have changed
 
+import { $t } from '@commonplace/words'
 import { showThread } from './comments-view.js'
 import { el } from './ui.js'
 
@@ -27,7 +28,7 @@ export function timeComments ({ now, anchorAt = (t) => ({ kind: 'time', at: Math
     pins: (x) => open.map((t) => {
       const [first] = t.messages
       const at = timeOf(t.anchor)
-      return el('button', { type: 'button', class: 'time-pin', 'aria-pressed': String(t.id === active), style: `left:${x(at)}`, title: `${say(at)}: ${first.text.slice(0, 140)}`, 'aria-label': `Comment at ${say(at)}: ${first.text.slice(0, 140)}`, onpointerdown: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); go(at); showThread(t.id) } })
+      return el('button', { type: 'button', class: 'time-pin', 'aria-pressed': String(t.id === active), style: `left:${x(at)}`, title: `${say(at)}: ${first.text.slice(0, 140)}`, 'aria-label': $t('Comment at {say}: {text}', { say: say(at), text: first.text.slice(0, 140) }), onpointerdown: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); go(at); showThread(t.id) } })
     })
   }
 }

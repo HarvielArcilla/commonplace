@@ -6,6 +6,7 @@
 // Every event is a map as in model.js; its id is the file's own (UID, and
 // for one time of a repeating event that was changed on its own, which).
 
+import { $t } from '@commonplace/words'
 import { decodeFile, encodeFile } from '@commonplace/formats/text-file'
 import { splice } from '@commonplace/formats/ooxml'
 import { takeRecords, changedRecords } from '@commonplace/core/records'
@@ -141,7 +142,7 @@ function eventOf (e) {
   const skip = e.props.filter((p) => p.name === 'EXDATE').flatMap((p) => p.value.split(',').map((v) => readTime(v, p.params))).filter(Boolean).map((t) => t.date || t.iso)
   const color = COLOR_NAMES.indexOf((one(e, 'COLOR')?.value || '').trim().toLowerCase())
   return {
-    title: said('SUMMARY') || 'Untitled event',
+    title: said('SUMMARY') || $t('Untitled event'),
     location: said('LOCATION'),
     notes: said('DESCRIPTION'),
     allDay: start.allDay,
@@ -211,7 +212,7 @@ export async function openIcs (ydoc, bytes) {
 
 export function updateFromIcs (ydoc, bytes) {
   const { text } = decodeFile(bytes)
-  if (!isCalendar(text)) throw new Error('This isn’t a calendar file, or it’s damaged.')
+  if (!isCalendar(text)) throw new Error($t('This isn’t a calendar file, or it’s damaged.'))
   ydoc.transact(() => takeRecords(ydoc.getMap(EVENTS), new Map([...readAll(text).events].map(([id, x]) => [id, x.event]))))
 }
 

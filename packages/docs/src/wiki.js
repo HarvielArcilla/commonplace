@@ -10,6 +10,7 @@
 //   whose properties match, as a table: where "status = draft and
 //   owner = Maya", sorted by a property.
 
+import { $t } from '@commonplace/words'
 import * as Y from 'yjs'
 const CONTENT_FIELD = 'content' // (index.js's: a document's text)
 
@@ -25,9 +26,9 @@ export function readProps (ydoc) {
 
 export function setProp (ydoc, name, value) {
   const key = String(name || '').trim()
-  if (!NAME.test(key)) throw new Error('A property’s name is a word or a few (letters, digits, spaces, - and _).')
+  if (!NAME.test(key)) throw new Error($t('A property name can contain letters, digits, spaces, - and _.'))
   const map = ydoc.getMap(PROPS)
-  if (!map.has(key) && map.size >= MAX_PROPS) throw new Error('That’s a lot of properties for one page.')
+  if (!map.has(key) && map.size >= MAX_PROPS) throw new Error($t('This page has reached the limit for properties.'))
   map.set(key, String(value ?? '').slice(0, 500))
 }
 

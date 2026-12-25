@@ -1,6 +1,7 @@
 // "A page to read in any browser": what an open file looks like, for
 // src/reading-page.js to put in a web page.
 
+import { $t } from '@commonplace/words'
 import { openPdf } from './pdf-open.js'
 import { el, toast, dialog, cleanError } from './ui.js'
 import { state, cp } from './state.js'
@@ -15,20 +16,20 @@ export async function readingPageDialog () {
   const o = state.open
   if (!o) return
   const res = await dialog({
-    title: 'A page to read in any browser',
-    body: 'One file to send however you like. Whoever opens it can read it on a computer or a phone, without commonplace. It’s a copy as of now: it won’t change, and you can’t take it back.',
+    title: $t('Web page'),
+    body: $t('Creates one file that you can send any way you like. It opens in any browser, on a computer or phone, without commonplace. It’s a copy as of now, so it won’t update and can’t be withdrawn.'),
     fields: [
-      el('label', { class: 'field' }, 'Password, if it should have one', el('input', { type: 'text', name: 'password', autocomplete: 'off', spellcheck: 'false' })),
-      el('p', { class: 'fineprint-plain' }, 'With one, it’s encrypted, title and all. Send the password another way than the page.')
+      el('label', { class: 'field' }, $t('Password (optional)'), el('input', { type: 'text', name: 'password', autocomplete: 'off', spellcheck: 'false' })),
+      el('p', { class: 'fineprint-plain' }, $t('With a password, the entire page is encrypted, including its title. Send the password separately.'))
     ],
-    confirm: 'Make the page…',
-    validate: (d) => (d.password && d.password.length < 8 ? 'Use at least 8 characters, or leave it empty.' : null)
+    confirm: $t('Create page…'),
+    validate: (d) => (d.password && d.password.length < 8 ? $t('Use at least 8 characters, or leave this empty.') : null)
   })
   if (res?.action !== 'confirm') return
   try {
-    toast('Making the page…')
+    toast($t('Creating the page…'))
     const saved = await cp.saveReadingPage(o.docId, await contents(o), res.data.password)
-    if (saved) toast(`Saved ${saved}`)
+    if (saved) toast($t('Saved {saved}', { saved }))
   } catch (err) { toast(cleanError(err)) }
 }
 
@@ -36,7 +37,7 @@ async function contents (o) {
   if (o.kind === 'markdown') return { html: await documentHtml(o.editor) }
   if (o.kind === 'file') {
     const src = await o.view.readingSource()
-    if (!src) throw new Error('This file isn’t on this computer yet.')
+    if (!src) throw new Error($t('This file isn’t on this computer yet.'))
     if (o.view.readingKind() !== 'pdf') return { pages: [{ src: await asData(await (await fetch(src)).blob()), text: '' }] }
     return { pages: await pagesOf(new Uint8Array(await (await fetch(src)).arrayBuffer())) }
   }
@@ -76,7 +77,7 @@ async function pagesOf (data) {
   const task = openPdf({ data })
   try {
     const doc = await task.promise
-    if (doc.numPages > MOST_PAGES) throw new Error(`That’s too long for one page: ${MOST_PAGES} pages at most.`)
+    if (doc.numPages > MOST_PAGES) throw new Error($t('This is too long for one page. The limit is {MOSTPAGES} pages.', { MOSTPAGES: MOST_PAGES }))
     const out = []
     for (let n = 1; n <= doc.numPages; n++) {
       const page = await doc.getPage(n)
@@ -85,7 +86,7 @@ async function pagesOf (data) {
       const canvas = el('canvas', { width: String(Math.ceil(viewport.width)), height: String(Math.ceil(viewport.height)) })
       await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport }).promise
       const text = (await page.getTextContent()).items.map((i) => i.str + (i.hasEOL ? '\n' : '')).join('')
-      out.push({ src: canvas.toDataURL('image/jpeg', 0.86), text: `Page ${n}. ${text}`.slice(0, 20000) })
+      out.push({ src: canvas.toDataURL('image/jpeg', 0.86), text: $t('Page {n}. {text}', { n, text }).slice(0, 20000) })
     }
     return out
   } finally { task.destroy() }

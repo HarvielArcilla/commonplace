@@ -112,15 +112,15 @@ test('spreadsheets, tables and projects', async (t) => {
   await no('set_cells', { file: sheet, cells: { Total: 1 } }, /isn’t a cell/)
 
   const table = await drive.templates.create('table.customers', {})
-  assert.match(await ok('read_file', { file: table }), /Stage \[One of a list: Talking \| Offer sent/)
+  assert.match(await ok('read_file', { file: table }), /Stage \[Single select: Talking \| Offer sent/)
   assert.match(await ok('change_records', { file: table, table: 'Companies', add: [{ Company: 'Tidemill' }] }), /added 1/)
-  const added = await ok('change_records', { file: table, table: 'Deals', add: [{ Deal: 'Posters', Company: 'Tidemill', Stage: 'won', Worth: 480, Expected: '2027-01-20' }] })
+  const added = await ok('change_records', { file: table, table: 'Deals', add: [{ Deal: 'Posters', Company: 'Tidemill', Stage: 'won', Value: 480, Expected: '2027-01-20' }] })
   const rec = /New ids: (\w+)/.exec(added)[1]
-  assert.match(await ok('query_table', { file: table, table: 'Deals', find: 'poster' }), /"Company":"Tidemill","Stage":"Won","Worth":"480","Expected":"2027-01-20"/)
+  assert.match(await ok('query_table', { file: table, table: 'Deals', find: 'poster' }), /"Company":"Tidemill","Stage":"Won","Value":"480","Expected":"2027-01-20"/)
   await no('change_records', { file: table, table: 'Deals', update: [{ id: rec, values: { Stage: 'Perhaps' } }] }, /doesn’t fit “Stage”.*Talking/)
   await no('change_records', { file: table, table: 'Deals', delete: [rec, 'nope'] }, /Nothing was changed/)
-  await ok('change_records', { file: table, table: 'Deals', update: [{ id: rec, values: { Worth: 500 } }] })
-  assert.match(await ok('query_table', { file: table, table: 'Deals', find: 'poster' }), /"Worth":"500"/)
+  await ok('change_records', { file: table, table: 'Deals', update: [{ id: rec, values: { Value: 500 } }] })
+  assert.match(await ok('query_table', { file: table, table: 'Deals', find: 'poster' }), /"Value":"500"/)
 
   const project = await drive.createProject('Launch', null)
   const task = /New ids: (\w+)/.exec(await ok('change_tasks', { file: project, add: [{ title: 'Book the hall', due: '2027-02-01' }] }))[1]

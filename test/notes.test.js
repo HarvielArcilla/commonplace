@@ -34,7 +34,7 @@ test('my notes on a file: add, change, remove, and only mine', async (t) => {
 
   await drive.removeMyNote(fileId, id)
   assert.equal((await drive.myNotes(fileId)).length, 1)
-  await assert.rejects(drive.addMyNote(fileId, { anchor: {} }), /Where is this note/)
+  await assert.rejects(drive.addMyNote(fileId, { anchor: {} }), /The note has no position\./)
   await assert.rejects(drive.addMyNote('0'.repeat(32), { anchor: { kind: 'pdf' } }), /isn’t in your Drive/)
 
   // Where I am in a book: mine, and only a real place.

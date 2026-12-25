@@ -1,6 +1,8 @@
 // A tab: one file, open, in a frame of its own (shell.js). It's made empty,
 // and told which file to open. Bundled into renderer/dist/tab.js.
 
+import { $t } from '@commonplace/words'
+import { dress } from '@commonplace/words/page'
 import { $ } from './ui.js'
 import { shell, isGoKey } from './shell.js'
 import { state, cp } from './state.js'
@@ -13,6 +15,8 @@ import { watchHeads } from './view-heads.js'
 import { watchPeeks } from './peek.js'
 import { offerCatchUp } from './since-view.js'
 
+dress(document, $t)
+
 // ---- the margin ------------------------------------------------------------------
 // It's each file's navigator (see renderDocMargin); files that use the width
 // have none. It folds to a narrow rail, one choice for every file, remembered.
@@ -22,7 +26,7 @@ const fold = $('[data-action="fold"]')
 function setFolded (folded, save = true) {
   document.body.classList.toggle('margin-folded', folded)
   fold.textContent = folded ? '›' : '‹'
-  fold.title = folded ? 'Show notes' : 'Hide notes'
+  fold.title = folded ? $t('Show side panel') : $t('Hide side panel')
   fold.setAttribute('aria-label', fold.title)
   fold.setAttribute('aria-expanded', String(!folded))
   if (save) try { localStorage.setItem(FOLD_KEY, folded ? '1' : '0') } catch {}

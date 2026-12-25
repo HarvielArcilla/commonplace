@@ -14,6 +14,7 @@
 //
 // Lengths are in the file's unit in the plan, and in millimeters here.
 
+import { $t } from '@commonplace/words'
 import { UNITS, work, workAll } from './sums.js'
 import { STEPS } from './steps.js'
 import { names, short } from './names.js'
@@ -104,7 +105,7 @@ export function createBuilder (k) {
     if (!deep) tidy(ctx)
     return { steps: report, bodies: ctx.bodies, sketches: ctx.sketches, planes: ctx.planes, values, wrong }
   }
-  const said = (err) => (err?.name === 'OcctError' || err?.operation || !err?.message ? 'That can’t be made. Try other sizes.' : err.message)
+  const said = (err) => (err?.name === 'OcctError' || err?.operation || !err?.message ? $t('This shape can’t be created. Try other dimensions.') : err.message)
 
   // A step's sizes, worked out: lengths in millimeters.
   function worked (raw, { unit, mm, value }) {

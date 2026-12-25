@@ -6,6 +6,7 @@
 //
 // Nothing here decides that code may run: that's asked for first (main.js).
 
+import { $t } from '@commonplace/words'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -13,7 +14,7 @@ import crypto from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { findLanguage } from './find.js'
 
-export const LANGUAGES = { python: 'Python', r: 'R', octave: 'Octave' }
+export const LANGUAGES = { python: $t('Python'), r: 'R', octave: $t('Octave') }
 // How each is started: its script here, what it's given besides, and where
 // it's from. Those told to run a file get each cell as one (`cell`). Octave
 // looks one letter past the end of a line before it acts on it (`more`).
@@ -56,7 +57,7 @@ export class Runs {
   }
 
   async run (docId, { lang, dir, cellId, code }) {
-    if (!LANGUAGES[lang]) throw new Error(`Python, R and Octave run here, not ${lang}.`)
+    if (!LANGUAGES[lang]) throw new Error($t('Python, R and Octave run here, not {lang}.', { lang }))
     const key = `${docId} ${lang}`
     let s = this.sessions.get(key)
     if (!s || s.over) {
@@ -66,7 +67,7 @@ export class Runs {
       try {
         const list = await this.programs(lang, dir)
         const program = list.find((p) => p.file === this.chosen(lang)) || list[0]
-        if (!program) throw Object.assign(new Error(`There’s no ${LANGUAGES[lang]} on this computer yet. Install it from ${HOW[lang].from}, then run this again.`), { code: 'NONE' })
+        if (!program) throw Object.assign(new Error($t('There’s no {LANGUAGES} on this computer yet. Install it from {from}, then run this again.', { LANGUAGES: LANGUAGES[lang], from: HOW[lang].from })), { code: 'NONE' })
         if (!s.over) s.start(program)
       } catch (err) { s.end(err.message); throw err }
       return
@@ -123,7 +124,7 @@ class Session {
     child.stdout.on('data', (chunk) => { held = this._read(held + chunk) })
     child.stderr.setEncoding('utf8')
     child.stderr.on('data', (text) => this._print('stderr', text))
-    child.on('error', (err) => this.end(`${LANGUAGES[this.lang]} couldn’t be started: ${err.message}`))
+    child.on('error', (err) => this.end($t('{LANGUAGES} couldn’t be started: {message}', { LANGUAGES: LANGUAGES[this.lang], message: err.message })))
     child.on('close', () => { if (held) this._print('stdout', held); held = ''; this.end(this.over ? null : this.stopping ? STOPPED : `${LANGUAGES[this.lang]} stopped by itself. What the cells had made is gone; run them again.`) })
   }
 
@@ -194,7 +195,7 @@ class Session {
 
   _add (c, out) {
     c.size += JSON.stringify(out).length
-    c.outputs.push(c.size > MAX_CELL ? { output_type: 'stream', name: 'stderr', text: 'This gave back more than can be kept in a notebook. Save it to a file instead.\n' } : out)
+    c.outputs.push(c.size > MAX_CELL ? { output_type: 'stream', name: 'stderr', text: $t('This gave back more than can be kept in a notebook. Save it to a file instead.\n') } : out)
     this._changed(c)
   }
 
@@ -258,7 +259,7 @@ class Session {
     this.queue = []
     this.variables = []
     if (c) {
-      if (why) c.outputs.push({ output_type: 'error', ename: 'Stopped', evalue: why, traceback: [] })
+      if (why) c.outputs.push({ output_type: 'error', ename: $t('Stopped'), evalue: why, traceback: [] })
       c.at ||= Date.now()
       this._finish(c, false)
     } else this._tell()

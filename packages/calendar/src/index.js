@@ -1,6 +1,7 @@
 // commonCalendar app descriptor: what commonDrive needs to create, preview,
 // merge and restore calendars. The calendar view lives in the desktop app.
 
+import { $t, locale } from '@commonplace/words'
 import * as Y from 'yjs'
 import { initCalendar, preview, thumbnail, allEvents, EVENTS } from './model.js'
 import { chosenVersions } from '@commonplace/core/container'
@@ -10,8 +11,8 @@ function units (ydoc) {
   const out = new Map()
   for (const e of allEvents(ydoc)) {
     const { id, ...props } = e
-    const when = e.allDay ? e.start : new Date(e.start).toLocaleString()
-    out.set(`event|${id}`, { kind: 'event', sig: JSON.stringify(props), text: `${e.title || 'Untitled event'} (${when})${e.location ? `\n${e.location}` : ''}`, props, prev: null })
+    const when = e.allDay ? e.start : new Date(e.start).toLocaleString(locale())
+    out.set(`event|${id}`, { kind: 'event', sig: JSON.stringify(props), text: `${e.title || $t('Untitled event')} (${when})${e.location ? `\n${e.location}` : ''}`, props, prev: null })
   }
   return out
 }
@@ -35,8 +36,8 @@ function resolve (ydoc, rec, choice) {
 export const calendarApp = {
   type: 'calendar',
   kind: 'calendar',
-  name: 'Calendar',
-  description: 'Events for everyone it’s shared with, in each person’s own time zone. Imports and exports .ics.',
+  name: $t('Calendar'),
+  description: $t('Shared events, shown in each person’s own time zone. Imports and exports .ics.'),
   schemaVersion: 1,
   exports: ['ics'],
   initContent (ydoc) { initCalendar(ydoc) },

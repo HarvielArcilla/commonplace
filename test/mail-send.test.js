@@ -54,7 +54,7 @@ test('addresses are read as people type them', () => {
   assert.equal(peopleIn('a@b.org\r\nBcc: x@y.org').wrong.length, 1)
   const there = [{ name: 'Lee, Ann', address: 'ann@example.org' }, { name: '', address: 'b@example.org' }]
   assert.deepEqual(peopleIn(typedAs(there)).people, there)
-  assert.match(notReady({ to: '' }), /who/)
+  assert.match(notReady({ to: '' }), /recipient/)
   assert.equal(notReady({ to: 'a@b.org' }), null)
 })
 
@@ -104,7 +104,7 @@ test('someone else’s draft is sent only by a computer that lets them', async (
     const keeper = computer({ name: 'Maya', id: 'maya', docs: { box }, smtp: server.account, others })
     const tom = computer({ name: 'Tom', id: 'tom', docs: { box } })
     const id = newDraft(box.ydoc, { byName: 'Tom', to: 'ann@example.org', subject: 'Hi', text: 'Hello' })
-    await assert.rejects(tom.outbox.send('box', id), /can send yet/)
+    await assert.rejects(tom.outbox.send('box', id), /No computer with this account can send/)
     setAccount(box.ydoc, { 'keeper:maya': { name: 'Maya', others } })
     assert.equal(await tom.outbox.send('box', id), 'asked')
     const before = server.got.length

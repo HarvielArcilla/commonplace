@@ -4,6 +4,7 @@
 // picture shows. The curl and the flip are drawn with WebGL (curl.js); the
 // rest slide a picture, which the compositor does without painting anything.
 
+import { $t } from '@commonplace/words'
 import { Curl } from './curl.js'
 import { coverTurning } from './cover-turn.js'
 import { Motion, bezier, smooth } from './turn-motion.js'
@@ -11,15 +12,15 @@ import { PagePictures } from './page-pictures.js'
 import { animation, idle, nextFrame, nextPaint } from './steady.js'
 
 export const ANIMATIONS = [
-  { id: 'curl', name: 'Page curl', blurb: 'Paper bends and turns over' },
-  { id: 'flip', name: 'Flip', blurb: 'A stiff page swings over the spine' },
-  { id: 'slide', name: 'Slide', blurb: 'Glides a little and crossfades' },
-  { id: 'push', name: 'Push', blurb: 'The new page pushes the old one out' },
-  { id: 'cover', name: 'Cover', blurb: 'The old page slides off the new one' },
-  { id: 'fade', name: 'Fade', blurb: 'One page fades into the next' },
-  { id: 'zoom', name: 'Zoom', blurb: 'The old page lifts away' },
-  { id: 'rise', name: 'Rise', blurb: 'Glides upward and crossfades' },
-  { id: 'none', name: 'None', blurb: 'At once' }
+  { id: 'curl', name: $t('Page curl'), blurb: $t('The page bends and turns over') },
+  { id: 'flip', name: $t('Swap directions'), blurb: $t('A rigid page turns over the spine') },
+  { id: 'slide', name: $t('Slide'), blurb: $t('Slides slightly and crossfades') },
+  { id: 'push', name: $t('Push'), blurb: $t('The new page pushes the old page out') },
+  { id: 'cover', name: $t('Cover'), blurb: $t('The old page slides off the new page') },
+  { id: 'fade', name: $t('Fade'), blurb: $t('Crossfades between pages') },
+  { id: 'zoom', name: $t('Zoom'), blurb: $t('The old page zooms away') },
+  { id: 'rise', name: $t('Slide up'), blurb: $t('Slides up and crossfades') },
+  { id: 'none', name: $t('None'), blurb: $t('Instant') }
 ]
 export const LEAF_KINDS = new Set(['curl', 'flip'])
 

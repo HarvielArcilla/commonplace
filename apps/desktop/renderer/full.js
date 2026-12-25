@@ -1,6 +1,7 @@
 // Any file on the whole screen: just the file, with the line at the foot
 // there when the pointer moves. Esc goes back.
 
+import { $t } from '@commonplace/words'
 import { el, svg } from './ui.js'
 import { icons } from './icons.js'
 
@@ -30,7 +31,7 @@ export function toggleFull (what = document.documentElement) {
   what.requestFullscreen().catch(over)
 }
 
-export const FULL_KEY = 'Mod Shift Enter'
+export const FULL_KEY = $t('Mod Shift Enter')
 export const isFullKey = (e) => e.key === 'Enter' && e.shiftKey && (e.metaKey || e.ctrlKey) && !e.altKey
 
-export const fullButton = (what) => el('button', { type: 'button', class: 'tool', title: 'Full screen (Ctrl or ⌘ Shift Enter; Esc to leave)', 'aria-label': 'Full screen', onclick: () => toggleFull(what?.()) }, svg(icons.full))
+export const fullButton = (what) => el('button', { type: 'button', class: 'tool', title: $t('Full screen (Ctrl or ⌘ Shift Enter; Esc to leave)'), 'aria-label': $t('Full screen'), onclick: () => toggleFull(what?.()) }, svg(icons.full))

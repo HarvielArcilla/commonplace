@@ -17,6 +17,7 @@
 // File format: "commonplace-backup 1\n" + JSON header line (scrypt salt and
 // parameters, nothing else) + AES-256-GCM sealed, gzipped JSON of the Drive.
 
+import { $t } from '@commonplace/words'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -47,7 +48,7 @@ export function normalizeRecoveryKey (text) {
 
 function deriveKey (recoveryKey, salt, kdf = KDF) {
   const clean = normalizeRecoveryKey(recoveryKey)
-  if (!clean) throw new Error('A recovery key is 25 letters and numbers, like ABCDE-12345-…')
+  if (!clean) throw new Error($t('A recovery key has 25 letters and numbers, such as ABCDE-12345-…'))
   return crypto.scryptSync(clean, salt, 32, { ...kdf, maxmem: 256 * kdf.N * kdf.r })
 }
 
@@ -65,16 +66,16 @@ export function writeBackupFile (file, payload, { key, salt, kdf = KDF }) {
 export function readBackupFile (file, recoveryKey) {
   const raw = fs.readFileSync(file)
   const nl = raw.indexOf(10, MAGIC.length)
-  if (raw.subarray(0, MAGIC.length).toString() !== MAGIC || nl < 0) throw new Error('That isn’t a commonplace backup.')
+  if (raw.subarray(0, MAGIC.length).toString() !== MAGIC || nl < 0) throw new Error($t('This isn’t a commonplace backup.'))
   const header = JSON.parse(raw.subarray(MAGIC.length, nl).toString())
   const kdf = { N: Number(header.kdf?.N), r: Number(header.kdf?.r), p: Number(header.kdf?.p) }
-  if (!(kdf.N >= 1024 && kdf.N <= 1 << 20 && kdf.r >= 1 && kdf.r <= 32 && kdf.p >= 1 && kdf.p <= 16)) throw new Error('That backup is damaged.')
+  if (!(kdf.N >= 1024 && kdf.N <= 1 << 20 && kdf.r >= 1 && kdf.r <= 32 && kdf.p >= 1 && kdf.p <= 16)) throw new Error($t('This backup is damaged.'))
   const salt = Buffer.from(header.salt, 'hex')
   const key = deriveKey(recoveryKey, salt, kdf)
   const plain = open(key, raw.subarray(nl + 1))
-  if (!plain) throw new Error('That recovery key doesn’t open this backup. Check it and try again.')
+  if (!plain) throw new Error($t('This recovery key doesn’t match the backup. Check it and try again.'))
   const payload = JSON.parse(zlib.gunzipSync(plain).toString())
-  if (!payload.identity?.userId || !payload.index || !Array.isArray(payload.docs)) throw new Error('That backup is incomplete.')
+  if (!payload.identity?.userId || !payload.index || !Array.isArray(payload.docs)) throw new Error($t('This backup is incomplete.'))
   return { payload, lock: { key, salt } }
 }
 
@@ -153,7 +154,7 @@ export class Backups extends EventEmitter {
       writeBackupFile(s.path, this.drive.exportForMove(), { key: Buffer.from(s.key, 'hex'), salt: Buffer.from(s.salt, 'hex') })
       this._save({ ...s, lastAt: Date.now(), error: null })
     } catch (err) {
-      this._save({ ...s, error: `Couldn’t write the backup: ${err.message}` })
+      this._save({ ...s, error: $t('Couldn’t write the backup: {message}', { message: err.message }) })
     }
     return this.status()
   }

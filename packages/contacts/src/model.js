@@ -14,6 +14,7 @@
 // Each contact is its own map, and each field its own entry, so two people
 // editing different contacts, or different fields of one, never collide.
 
+import { $t } from '@commonplace/words'
 import { mapAt, mapsIn } from '@commonplace/core/maps'
 import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
@@ -44,7 +45,7 @@ function clean (fields) {
 
 export function addContact (ydoc, fields = {}) {
   const map = contactsMap(ydoc)
-  if (map.size >= MAX_CONTACTS) throw new Error('This address book is full.')
+  if (map.size >= MAX_CONTACTS) throw new Error($t('This address book is full.'))
   const id = newId()
   ydoc.transact(() => {
     const c = new Y.Map()
@@ -75,7 +76,7 @@ export function readContact (ydoc, id) {
 }
 
 // What a contact is called: their name, or what else there is.
-export const displayName = (c) => String(c?.name || c?.person?.name || c?.emails?.[0]?.value || c?.org || c?.phones?.[0]?.value || 'No name')
+export const displayName = (c) => String(c?.name || c?.person?.name || c?.emails?.[0]?.value || c?.org || c?.phones?.[0]?.value || $t('No name'))
 
 const sortKey = (c) => displayName(c).toLocaleLowerCase()
 export const allContacts = (ydoc) => mapsIn(contactsMap(ydoc))
@@ -116,6 +117,6 @@ export const words = (ydoc) => allContacts(ydoc).map((c) => [displayName(c), c.o
 
 export function preview (ydoc) {
   const all = allContacts(ydoc)
-  if (!all.length) return 'No one yet'
-  return `${all.length} ${all.length === 1 ? 'person' : 'people'}: ${all.slice(0, 6).map(displayName).join(', ')}${all.length > 6 ? '…' : ''}`
+  if (!all.length) return $t('No contacts yet')
+  return $t('{allCount, plural, one {# person} other {# people}}: {map}{isAllCount, select, true {…} other {}}', { allCount: all.length, map: all.slice(0, 6).map(displayName).join(', '), isAllCount: all.length > 6 })
 }

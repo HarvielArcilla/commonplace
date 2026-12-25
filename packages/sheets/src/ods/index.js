@@ -2,6 +2,7 @@
 // opened, saved back into the same file, and brought up to date when
 // something else changes the file.
 
+import { $t } from '@commonplace/words'
 import { orDamaged } from '@commonplace/formats/damaged'
 import * as Y from 'yjs'
 import { blankOdf } from '@commonplace/formats/odf'
@@ -43,7 +44,7 @@ export const openOds = orDamaged(async (ydoc, bytes) => {
       for (const x of [...s.merges, ...s.pictures.map((p) => ({ r1: p.r, c1: p.c }))]) { r1 = Math.max(r1, Math.min(x.r1, 20000)); c1 = Math.max(c1, Math.min(x.c1, 1000)) }
       return { s, id: addSheet(ydoc, { name: s.name, rows: Math.max(100, r1 + 21), cols: Math.max(26, c1 + 5) }) }
     })
-    if (!made.length) addSheet(ydoc, { name: 'Sheet 1' })
+    if (!made.length) addSheet(ydoc, { name: $t('Sheet 1') })
     const ctx = context(ydoc, null)
     for (const n of findAll(o.book, 'table:named-expression').concat(findAll(o.book, 'table:named-range'))) {
       const name = (attr(n, 'table:name') || '').toUpperCase()

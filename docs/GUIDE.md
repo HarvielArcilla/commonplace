@@ -240,7 +240,7 @@ Each shared folder has a chat, for everyone in it. Any file or shared folder can
 
 ### Your disk comes first
 
-Everything you share lives on the computers of the people you share it with, so each computer protects itself. Every limit below is a setting (Settings → **What others can send**). Pick **Relaxed**, **Balanced** or **Careful**, or set each one yourself. Balanced is where you start:
+Everything you share lives on the computers of the people you share it with, so each computer protects itself. Every limit below is a setting (Settings → **Limits on others**). Pick **Relaxed**, **Balanced** or **Careful**, or set each one yourself. Balanced is where you start:
 
 - Files others share download by themselves only when they're small (10 MB or less). Bigger ones wait until you click **Download**, and anything over your largest-file limit (100 MB) says so first.
 - Kinds of file that can run code (programs, scripts, installers, web pages, documents with macros) always wait for a yes, and are only ever saved, never opened from commonplace.

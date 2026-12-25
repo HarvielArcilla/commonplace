@@ -1,6 +1,7 @@
 // On this computer: folders shown as they are (local-docs.js), Git in them,
 // and their files' own history.
 
+import { $t } from '@commonplace/words'
 import { app, dialog, shell } from 'electron'
 import fsSync from 'node:fs'
 import fs from 'node:fs/promises'
@@ -14,12 +15,12 @@ export function registerLocal (handle, main) {
   handle('local:ready', main.windowIsReady)
   handle('local:suggest', () => {
     const have = new Set(main.localFolders.roots().filter((r) => !r.visiting).map((r) => r.path))
-    return ['desktop', 'documents', 'downloads'].map((k) => { try { return { name: { desktop: 'Desktop', documents: 'Documents', downloads: 'Downloads' }[k], path: app.getPath(k) } } catch { return null } })
+    return ['desktop', 'documents', 'downloads'].map((k) => { try { return { name: { desktop: $t('Desktop'), documents: $t('Documents'), downloads: $t('Downloads') }[k], path: app.getPath(k) } } catch { return null } })
       .filter((x) => x && fsSync.existsSync(x.path) && !have.has(x.path))
   })
   handle('local:add', async (_e, dir, name) => {
     if (!dir) {
-      const { canceled, filePaths } = await dialog.showOpenDialog(main.win, { title: 'Add a folder from this computer', buttonLabel: 'Add folder', properties: ['openDirectory', 'createDirectory'] })
+      const { canceled, filePaths } = await dialog.showOpenDialog(main.win, { title: $t('Add a folder from this computer'), buttonLabel: $t('Add folder'), properties: ['openDirectory', 'createDirectory'] })
       if (canceled || !filePaths[0]) return null
       dir = filePaths[0]
     }
@@ -38,7 +39,7 @@ export function registerLocal (handle, main) {
   handle('local:reveal', (_e, id, rel) => shell.showItemInFolder(main.localFolders.resolve(String(id), String(rel || '')).abs))
   handle('local:openElsewhere', async (_e, id, rel) => {
     const { abs } = main.localFolders.resolve(String(id), String(rel))
-    if (fileKind(abs).risky) throw new Error('This kind of file can run programs, so commonplace won’t open it. Open it from its folder only if you trust it.')
+    if (fileKind(abs).risky) throw new Error($t('This type of file can run programs, so commonplace won’t open it. Open it from its folder only if you trust it.'))
     const problem = await shell.openPath(abs)
     if (problem) throw new Error(problem)
   })
@@ -69,12 +70,12 @@ export function registerLocal (handle, main) {
     start: (dir) => main.git.start(dir)
   }
   handle('git', async (_e, call, id, rel, ...args) => {
-    if (!Object.hasOwn(GIT_CALLS, call)) throw new Error('No such thing to do.')
+    if (!Object.hasOwn(GIT_CALLS, call)) throw new Error($t('Unknown action.'))
     try { return { ok: await GIT_CALLS[call](inFolder(id, rel), ...args) } } catch (err) { return { error: err.message, code: err.code || null, detail: err.detail || null } }
   })
   // A repository from elsewhere, into a folder they choose, and shown here.
   handle('git:clone', async (_e, url) => {
-    const { canceled, filePaths } = await dialog.showOpenDialog(main.win, { title: 'Where should it go?', buttonLabel: 'Put it here', properties: ['openDirectory', 'createDirectory'] })
+    const { canceled, filePaths } = await dialog.showOpenDialog(main.win, { title: $t('Choose a location'), buttonLabel: $t('Choose this folder'), properties: ['openDirectory', 'createDirectory'] })
     if (canceled || !filePaths[0]) return null
     const root = main.localFolders.add(await main.git.clone(url, filePaths[0]))
     main.send('local:roots', main.localFolders.roots())
@@ -88,8 +89,8 @@ export function registerLocal (handle, main) {
   })
   handle('local:mailAttachment', async (_e, id, rel, messageId, index) => {
     const a = await main.mail.attachment(`local-${id}-${rel}`, String(messageId), Number(index))
-    if (!a) throw new Error('That attachment couldn’t be found.')
-    const { canceled, filePath } = await dialog.showSaveDialog(main.win, { title: 'Save attachment', defaultPath: path.join(app.getPath('downloads'), safeFileName(a.name)) })
+    if (!a) throw new Error($t('The attachment couldn’t be found.'))
+    const { canceled, filePath } = await dialog.showSaveDialog(main.win, { title: $t('Save attachment'), defaultPath: path.join(app.getPath('downloads'), safeFileName(a.name)) })
     if (canceled || !filePath) return null
     await fs.writeFile(filePath, a.content)
     return path.basename(filePath)

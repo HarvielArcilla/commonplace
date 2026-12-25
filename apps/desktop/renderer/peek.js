@@ -2,6 +2,7 @@
 // and it shows what that file is, and opens it here or beside. Anything with
 // data-peek (or a chip, data-ref) can be peeked at.
 
+import { $t } from '@commonplace/words'
 import { el, ago } from './ui.js'
 import { state, openFile } from './state.js'
 import { thumbnail } from './thumbs.js'
@@ -34,13 +35,13 @@ function show (link) {
   if (!f || !link.isConnected || document.querySelector('dialog[open]:not(:has([data-peek]))')) return
   const place = state.folders.find((x) => x.id === f.folderId)?.name
   const go = (how) => () => { close(); openFile(f.docId, null, how) }
-  card = el('div', { class: 'peek', role: 'dialog', 'aria-label': f.title || 'Untitled' },
+  card = el('div', { class: 'peek', role: 'dialog', 'aria-label': f.title || $t('Untitled') },
     el('div', { class: 'tile peek-tile' }, thumbnail(f)),
     el('div', { class: 'peek-says' },
-      el('p', { class: 'peek-name' }, f.title || 'Untitled'),
+      el('p', { class: 'peek-name' }, f.title || $t('Untitled')),
       el('p', { class: 'peek-note' }, [f.appName, place ? `in ${place}` : ''].filter(Boolean).join(' ')),
-      el('p', { class: 'peek-note' }, `${f.lastChangedBy ? `${f.lastChangedBy} changed it` : 'Changed'} ${ago(f.lastChangeAt || f.addedAt)}`),
-      el('div', { class: 'peek-go' }, el('button', { type: 'button', class: 'btn', onclick: go('front') }, 'Open'), el('button', { type: 'button', class: 'btn', onclick: go('beside') }, 'Open beside'))))
+      el('p', { class: 'peek-note' }, $t('{hasLastChangedBy, select, true {{lastChangedBy} changed it} other {Changed}} {ago}', { lastChangedBy: f.lastChangedBy ? f.lastChangedBy : '', hasLastChangedBy: Boolean(f.lastChangedBy), ago: ago(f.lastChangeAt || f.addedAt) })),
+      el('div', { class: 'peek-go' }, el('button', { type: 'button', class: 'btn', onclick: go('front') }, $t('Open')), el('button', { type: 'button', class: 'btn', onclick: go('beside') }, $t('Open to the side')))))
   card.link = link
   const from = link.getBoundingClientRect()
   ;(link.closest('dialog[open]') || document.body).append(card)

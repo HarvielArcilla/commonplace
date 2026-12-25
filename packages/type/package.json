@@ -8,5 +8,8 @@
   "exports": {
     ".": "./src/index.js",
     "./files": "./src/files.js"
+  },
+  "dependencies": {
+    "@commonplace/words": "0.1.0"
   }
 }

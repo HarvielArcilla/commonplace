@@ -27,6 +27,7 @@
 //
 // Strokes are only ever added, so painting together merges, whoever paints.
 
+import { $t } from '@commonplace/words'
 import { LETTERS, lettersIn } from '@commonplace/type'
 import { newId } from '@commonplace/core/ids'
 import { gather, put, drop, inOrder, reorder } from '@commonplace/core/fields'
@@ -34,22 +35,22 @@ import { gather, put, drop, inOrder, reorder } from '@commonplace/core/fields'
 export const LAYERS = 'photo.layers'
 export const STROKES = 'photo.strokes'
 export const MAX_LAYERS = 24
-export const BLENDS = [['normal', 'Normal'], ['multiply', 'Multiply'], ['screen', 'Screen'], ['overlay', 'Overlay'], ['soft', 'Soft light'], ['hard', 'Hard light'], ['darken', 'Darken'], ['lighten', 'Lighten'], ['add', 'Add'], ['difference', 'Difference'], ['color', 'Color'], ['light', 'Lightness']]
-export const BLURS = [['even', 'Even'], ['lens', 'Lens'], ['motion', 'Motion'], ['zoom', 'Zoom']]
+export const BLENDS = [['normal', $t('Normal')], ['multiply', $t('Multiply')], ['screen', $t('Screen')], ['overlay', $t('Overlay')], ['soft', $t('Soft light')], ['hard', $t('Hard light')], ['darken', $t('Darken')], ['lighten', $t('Lighten')], ['add', $t('Add')], ['difference', $t('Difference')], ['color', $t('Color')], ['light', $t('Lightness')]]
+export const BLURS = [['even', $t('Gaussian')], ['lens', $t('Lens')], ['motion', $t('Motion')], ['zoom', $t('Zoom')]]
 
 // [least, most, step, what it's called]
 export const LAYER_RANGES = {
-  exposure: [-3, 3, 0.05, 'Exposure'],
-  contrast: [-100, 100, 1, 'Contrast'],
-  highlights: [-100, 100, 1, 'Highlights'],
-  shadows: [-100, 100, 1, 'Shadows'],
-  warmth: [-100, 100, 1, 'Warmth'],
-  tint: [-100, 100, 1, 'Tint'],
-  saturation: [-100, 100, 1, 'Saturation'],
-  hue: [-180, 180, 1, 'Hue'],
-  detail: [-100, 100, 1, 'Detail'],
-  blur: [0, 100, 1, 'Blur'],
-  blurTurn: [-180, 180, 1, 'Direction']
+  exposure: [-3, 3, 0.05, $t('Exposure')],
+  contrast: [-100, 100, 1, $t('Contrast')],
+  highlights: [-100, 100, 1, $t('Highlights')],
+  shadows: [-100, 100, 1, $t('Shadows')],
+  warmth: [-100, 100, 1, $t('Warmth')],
+  tint: [-100, 100, 1, $t('Tint')],
+  saturation: [-100, 100, 1, $t('Saturation')],
+  hue: [-180, 180, 1, $t('Hue')],
+  detail: [-100, 100, 1, $t('Detail')],
+  blur: [0, 100, 1, $t('Blur')],
+  blurTurn: [-180, 180, 1, $t('Angle')]
 }
 const ADJUSTS = Object.keys(LAYER_RANGES).filter((k) => k !== 'blurTurn')
 
@@ -100,7 +101,7 @@ const FIELDS = {
   x: pos,
   y: pos
 }
-const KINDS = { adjust: 'Change', fill: 'Color', text: 'Text', picture: 'Picture' }
+const KINDS = { adjust: $t('Change'), fill: 'Color', text: $t('Text'), picture: $t('Image') }
 
 export function readLayers (ydoc) {
   const strokes = new Map()
@@ -133,7 +134,7 @@ export function changesAnything (l) {
 export function addLayer (ydoc, { kind = 'adjust', name = null, ...fields } = {}) {
   const map = ydoc.getMap(LAYERS)
   const layers = readLayers(ydoc)
-  if (layers.length >= MAX_LAYERS) throw new Error(`A picture can have ${MAX_LAYERS} layers.`)
+  if (layers.length >= MAX_LAYERS) throw new Error($t('A photo can have up to {MAXLAYERS} layers.', { MAXLAYERS: MAX_LAYERS }))
   const id = newId()
   const n = layers.filter((l) => l.kind === kind).length
   ydoc.transact(() => put(map, id, { order: (layers.at(-1)?.order ?? 0) + 1, kind, name: name || `${KINDS[kind]}${n ? ` ${n + 1}` : ''}`, ...cleaned(fields) }))

@@ -8,6 +8,7 @@
 // were doing. Pictures, PDFs, video, books and the rest are shown from the
 // file (cplocal://).
 
+import { $t } from '@commonplace/words'
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
@@ -71,7 +72,7 @@ export class LocalDocs {
         const out = await d.pack.save(d.bytes, d.base, Y.encodeStateAsUpdate(d.ydoc))
         const dir = path.posix.dirname(d.rel)
         const ext = path.posix.extname(d.rel)
-        this.folders.newFile(d.rootId, dir === '.' ? '' : dir, `${path.posix.basename(d.rel, ext)} (your changes)${ext}`, out)
+        this.folders.newFile(d.rootId, dir === '.' ? '' : dir, $t('{basename} (your changes){ext}', { basename: path.posix.basename(d.rel, ext), ext }), out)
       } catch (err) { console.error('[commonplace]', err) } finally { d.ydoc.destroy() }
     }
   }
@@ -90,7 +91,7 @@ export class LocalDocs {
   // or a viewer with the address to show it from.
   describe (rootId, rel, { asCode = false } = {}) {
     const st = this.folders.stat(rootId, rel)
-    if (st.dir) throw new Error('That’s a folder.')
+    if (st.dir) throw new Error($t('This is a folder.'))
     const name = path.posix.basename(rel)
     const ext = st.ext
     const kind = this._kindFor(ext, rootId, rel, st, { asCode })
@@ -153,7 +154,7 @@ export class LocalDocs {
   // Opens (or finds) the document for a file; what the window's doc:open needs.
   async open (rootId, rel, { asCode = false } = {}) {
     const info = this.describe(rootId, rel, { asCode })
-    if (!info.docId) throw new Error('This file can’t be edited here.')
+    if (!info.docId) throw new Error($t('This file can’t be edited here.'))
     await this.busy.get(info.docId)
     let d = this.docs.get(info.docId)
     if (!d && packFor(info.ext) && info.kind === packFor(info.ext).kind) {
@@ -269,7 +270,7 @@ export class LocalDocs {
   // Saved now, without waiting for a pause (something is about to read it).
   flush (docId) { const d = this.docs.get(docId); if (d && !d.pack) { clearTimeout(d.saveTimer); this._save(docId) } }
 
-  _why (err) { return IN_USE.has(err.code) ? 'it’s open in another app, or it can’t be changed. Your changes are kept, and saved as soon as it can be.' : err.message }
+  _why (err) { return IN_USE.has(err.code) ? $t('it’s open in another app, or can’t be changed. Your changes are kept, and will be saved as soon as possible.') : err.message }
 
   _read (app, ydoc) {
     return app.disk.write ? app.disk.read(ydoc) : ydoc.getText(app.disk.text).toString()
@@ -411,7 +412,7 @@ export class LocalDocs {
 
 export const fileAddress = (rootId, rel) => `${LOCAL_SCHEME}://${rootId}/${String(rel).split('/').map(encodeURIComponent).join('/')}`
 
-const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Range', 'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges' }
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': $t('Range'), 'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges' }
 
 export function serveLocal (folders) {
   protocol.handle(LOCAL_SCHEME, (req) => {

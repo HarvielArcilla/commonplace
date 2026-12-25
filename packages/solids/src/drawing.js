@@ -13,6 +13,7 @@
 //   { t: 'words', x, y, text, size }
 //   { t: 'parts', x, y }                      a list of what it's made of
 
+import { $t } from '@commonplace/words'
 import { at as along, points } from './curves.js'
 import { add, cross, dot, less, size, times, unit } from './space.js'
 import { shown, UNITS } from './sums.js'
@@ -22,9 +23,9 @@ export const paperOf = (d) => { const [w, h] = PAPERS[d.paper] || PAPERS.A4; ret
 export const EDGE = 10
 // Which way each is seen from: toward whoever's looking, and their right.
 export const SEEN = {
-  front: ['Front', [0, -1, 0], [1, 0, 0]], top: ['Top', [0, 0, 1], [1, 0, 0]], right: ['Right', [1, 0, 0], [0, 1, 0]],
-  left: ['Left', [-1, 0, 0], [0, -1, 0]], back: ['Back', [0, 1, 0], [-1, 0, 0]], under: ['Underneath', [0, 0, -1], [1, 0, 0]],
-  corner: ['Corner', unit([1, -1, 1]), unit([1, 1, 0])], corner2: ['Other corner', unit([-1, -1, 1]), unit([1, -1, 0])]
+  front: [$t('Front'), [0, -1, 0], [1, 0, 0]], top: [$t('Top'), [0, 0, 1], [1, 0, 0]], right: [$t('Right'), [1, 0, 0], [0, 1, 0]],
+  left: [$t('Left'), [-1, 0, 0], [0, -1, 0]], back: [$t('Back'), [0, 1, 0], [-1, 0, 0]], under: [$t('Bottom'), [0, 0, -1], [1, 0, 0]],
+  corner: [$t('Isometric'), unit([1, -1, 1]), unit([1, 1, 0])], corner2: [$t('Isometric, back'), unit([-1, -1, 1]), unit([1, -1, 0])]
 }
 export function sight (from) { const [, n, x] = SEEN[from] || SEEN.front; return { n, x, y: cross(n, x) } }
 export const flatten = (s, p) => [dot(p, s.x), dot(p, s.y)]
@@ -158,7 +159,7 @@ export function sheetSvg (d, marks, { views, find, unit: u = 'mm', parts = [], t
       if (v.smooth?.length) out.push(`<path d="${path(v.smooth)}" stroke-width=".13" stroke="#8b8a86"/>`)
       if (m.hidden !== false && !['corner', 'corner2'].includes(m.from) && !m.cut && v.hidden?.length) out.push(`<path d="${path(v.hidden)}" stroke-width=".18" stroke-dasharray="1.6 1"/>`)
       if (v.lines?.length) out.push(`<path d="${path(v.lines)}" stroke-width=".35"/>`)
-      if (m.cut || (m.scale && Math.abs(m.scale - (d.scale || 1)) > 1e-9)) out.push(`<text x="${m.x}" y="${n2(b[1] + b[3] + 8)}" font-size="3" text-anchor="middle" fill="#1d1d1b" stroke="none">${esc([m.cut ? 'Cut through' : '', m.scale ? scaleName(k) : ''].filter(Boolean).join(', '))}</text>`)
+      if (m.cut || (m.scale && Math.abs(m.scale - (d.scale || 1)) > 1e-9)) out.push(`<text x="${m.x}" y="${n2(b[1] + b[3] + 8)}" font-size="3" text-anchor="middle" fill="#1d1d1b" stroke="none">${esc([m.cut ? $t('Section') : '', m.scale ? scaleName(k) : ''].filter(Boolean).join(', '))}</text>`)
       out.push('</g>')
     } else if (m.t === 'size') {
       const v = marks.get(m.view)
@@ -181,14 +182,14 @@ export function sheetSvg (d, marks, { views, find, unit: u = 'mm', parts = [], t
     } else if (m.t === 'parts') {
       const cols = [0, 9, 57, 87, 100]
       const row = (r, i) => `<path d="M${m.x} ${n2(m.y + i * 6 + 6)}h${cols.at(-1)}" stroke-width=".18"/>${r.map((t, c) => `<text x="${n2(m.x + cols[c] + 1.5)}" y="${n2(m.y + i * 6 + 4.2)}" font-size="2.9" fill="#1d1d1b" stroke="none"${i ? '' : ' font-weight="600"'}>${esc(t)}</text>`).join('')}`
-      out.push(`<g data-mark="${id}"><rect x="${m.x}" y="${m.y}" width="${cols.at(-1)}" height="${(parts.length + 1) * 6}" fill="#fff" stroke-width=".35"/>${[['', 'Part', 'Material', 'Count'], ...parts.map((p, i) => [i + 1, p.name.slice(0, 30), (p.material || '').slice(0, 18), p.count])].map(row).join('')}</g>`)
+      out.push(`<g data-mark="${id}"><rect x="${m.x}" y="${m.y}" width="${cols.at(-1)}" height="${(parts.length + 1) * 6}" fill="#fff" stroke-width=".35"/>${[['', $t('Part'), $t('Material'), $t('Count')], ...parts.map((p, i) => [i + 1, p.name.slice(0, 30), (p.material || '').slice(0, 18), p.count])].map(row).join('')}</g>`)
     }
   }
   // What it is, in the corner.
   const [bw, bh] = [120, 18]
   const [bx, by0] = [W - EDGE - bw, H - EDGE - bh]
   const cell = (x, y, w, h, name, text, size = 3.4) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff" stroke-width=".25"/><text x="${x + 1.6}" y="${y + 3}" font-size="2" fill="#6b6a66" stroke="none">${name}</text><text x="${x + 1.6}" y="${n2(y + h - 2)}" font-size="${size}" fill="#1d1d1b" stroke="none">${esc(text)}</text>`
-  out.push('<g data-mark="title">', cell(bx, by0, 72, 10, 'Title', (d.title || title).slice(0, 34), 4.4), cell(bx + 72, by0, 24, 10, 'Scale', scaleName(d.scale || 1)), cell(bx + 96, by0, 24, 10, 'Sizes in', u), cell(bx, by0 + 10, 48, 8, 'Drawn by', (d.by || by).slice(0, 26), 2.9), cell(bx + 48, by0 + 10, 24, 8, 'Date', date, 2.9), cell(bx + 72, by0 + 10, 48, 8, 'Note', (d.note || '').slice(0, 28), 2.9), '</g></svg>')
+  out.push('<g data-mark="title">', cell(bx, by0, 72, 10, $t('Title'), (d.title || title).slice(0, 34), 4.4), cell(bx + 72, by0, 24, 10, $t('Scale'), scaleName(d.scale || 1)), cell(bx + 96, by0, 24, 10, $t('Dimensions in'), u), cell(bx, by0 + 10, 48, 8, $t('Drawn by'), (d.by || by).slice(0, 26), 2.9), cell(bx + 48, by0 + 10, 24, 8, $t('Date'), date, 2.9), cell(bx + 72, by0 + 10, 48, 8, $t('Note'), (d.note || '').slice(0, 28), 2.9), '</g></svg>')
   return out.join('')
 }
 

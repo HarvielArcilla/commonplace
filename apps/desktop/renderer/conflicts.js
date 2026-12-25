@@ -2,6 +2,7 @@
 // people while they were apart. The owner picks what stays; everyone else
 // can see both versions.
 
+import { $t } from '@commonplace/words'
 import { el, toast, cleanError } from './ui.js'
 import { state, cp } from './state.js'
 
@@ -28,7 +29,7 @@ function versionCard (label, v, base) {
     el('p', { class: 'version-label' }, label),
     v.exists
       ? el('p', { class: 'version-text' }, ...diffWords(base, v.text))
-      : el('p', { class: 'version-text version-deleted' }, 'Deleted this paragraph'))
+      : el('p', { class: 'version-text version-deleted' }, $t('Deleted this paragraph')))
 }
 
 export async function conflictsDialog (docId) {
@@ -39,34 +40,34 @@ export async function conflictsDialog (docId) {
     const isOwner = file?.role === 'owner'
     let list = []
     try { list = await cp.listConflicts(docId) } catch (err) { toast(cleanError(err)) }
-    if (!list.length) { d.close(); toast('No conflicts left'); return }
+    if (!list.length) { d.close(); toast($t('No conflicts')); return }
     const items = list.map((c) => {
-      const what = c.kind === 'title' ? 'The title' : 'A paragraph'
+      const what = c.kind === 'title' ? $t('The title') : $t('A paragraph')
       const names = c.versions.map((v) => (v.userId === state.me.userId ? 'you' : v.name))
       const choices = isOwner
         ? el('div', { class: 'conflict-actions' },
           ...c.versions.map((v, i) => el('button', {
             type: 'button',
             class: 'btn',
-            onclick: () => decide(c.id, `v${i}`, v.exists ? `Kept ${names[i] === 'you' ? 'your' : `${names[i]}’s`} version` : 'Removed it')
-          }, v.exists ? `Keep ${names[i] === 'you' ? 'yours' : `${names[i]}’s`}` : 'Delete it')),
-          c.versions.every((v) => v.exists) ? el('button', { type: 'button', class: 'btn', onclick: () => decide(c.id, 'both', 'Kept both') }, c.kind === 'title' ? 'Combine both' : 'Keep both') : null,
-          el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => decide(c.id, 'current', 'Kept the merged text') }, 'Keep merged text'))
+            onclick: () => decide(c.id, `v${i}`, v.exists ? $t('Kept {isYou, select, true {your} other {{names}’s}} version', { names: !(names[i] === 'you') ? names[i] : '', isYou: names[i] === 'you' }) : $t('Deleted'))
+          }, v.exists ? $t('Keep {isYou, select, true {yours} other {{names}’s}}', { names: !(names[i] === 'you') ? names[i] : '', isYou: names[i] === 'you' }) : $t('Delete'))),
+          c.versions.every((v) => v.exists) ? el('button', { type: 'button', class: 'btn', onclick: () => decide(c.id, 'both', $t('Kept both')) }, c.kind === 'title' ? $t('Combine both') : $t('Keep both')) : null,
+          el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => decide(c.id, 'current', $t('Kept the merged text')) }, $t('Keep merged text')))
         : null
       return el('section', { class: 'conflict' },
-        el('h3', {}, `${what} was changed by ${names[0]} and ${names[1]}`),
-        el('p', { class: 'version-base' }, el('span', { class: 'version-label' }, 'Before: '), c.base.text || '(empty)'),
-        el('div', { class: 'versions' }, ...c.versions.map((v, i) => versionCard(names[i] === 'you' ? 'Your version' : `${names[i]}’s version`, v, c.base.text))),
-        el('p', { class: 'version-base' }, el('span', { class: 'version-label' }, 'In the document now: '), c.current.exists ? (c.current.text || '(empty)') : '(deleted)'),
+        el('h3', {}, $t('{what} was changed by {names} and {names2}', { what, names: names[0], names2: names[1] })),
+        el('p', { class: 'version-base' }, el('span', { class: 'version-label' }, $t('Before:') + ' '), c.base.text || $t('(empty)')),
+        el('div', { class: 'versions' }, ...c.versions.map((v, i) => versionCard(names[i] === 'you' ? $t('Your version') : $t('{names}’s version', { names: names[i] }), v, c.base.text))),
+        el('p', { class: 'version-base' }, el('span', { class: 'version-label' }, $t('Current document:') + ' '), c.current.exists ? (c.current.text || $t('(empty)')) : $t('(deleted)')),
         choices)
     })
     d.replaceChildren(el('form', { method: 'dialog' },
-      el('h2', {}, list.length === 1 ? '1 conflict' : `${list.length} conflicts`),
+      el('h2', {}, list.length === 1 ? $t('1 conflict') : $t('{listCount} conflicts', { listCount: list.length })),
       el('p', {}, isOwner
-        ? 'These were edited by two people while their computers weren’t connected. Everything else merged on its own. Choose what to keep; your choice reaches everyone.'
-        : `These were edited by two people while their computers weren’t connected. ${file?.owner?.name || 'The owner'} decides what stays. You can keep working in the meantime.`),
+        ? $t('These were edited by two people while their computers weren’t connected. Everything else merged on its own. Choose what to keep; your choice reaches everyone.')
+        : $t('Two people edited these while their computers weren’t connected. {name} decides which version to keep. You can keep working in the meantime.', { name: file?.owner?.name || $t('The owner') })),
       el('div', { class: 'conflict-list' }, ...items),
-      el('div', { class: 'dialog-actions' }, el('button', { class: 'btn btn-primary', value: 'done' }, 'Done'))))
+      el('div', { class: 'dialog-actions' }, el('button', { class: 'btn btn-primary', value: 'done' }, $t('Done')))))
   }
   const decide = async (id, choice, done) => {
     try {

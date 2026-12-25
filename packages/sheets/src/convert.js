@@ -1,6 +1,7 @@
 // .csv import and export for commonSheets, and clearing a file to fill it.
 // (Excel workbooks are read and written in xlsx/.)
 
+import { $t, locale } from '@commonplace/words'
 import { diffArrays } from 'diff'
 import {
   addSheet, sheetList, readSheet, setCell, styleRange, setWidth, context, insertRows, insertCols, deleteRows, SHEETS, SHEET_DATA, CHARTS, NAMES, TABLES
@@ -67,12 +68,12 @@ export function parseCsv (text, { delimiter = ',', raw = false } = {}) {
 // (That many take about 2 GB of memory.)
 export const MAX_CELLS = 600000
 
-export function importCsv (ydoc, text, { name = 'Sheet 1' } = {}) {
+export function importCsv (ydoc, text, { name = $t('Sheet 1') } = {}) {
   const rows = parseCsv(text, { delimiter: delimiterOf(text) })
   let width = 0
   let filled = 0
   for (const r of rows) { if (r.length > width) width = r.length; for (const v of r) if (v !== '') filled++ }
-  if (filled > MAX_CELLS) throw new Error(`This has ${filled.toLocaleString('en-US')} filled cells, more than a spreadsheet here can hold (${MAX_CELLS.toLocaleString('en-US')}). A database or a notebook can work with it.`)
+  if (filled > MAX_CELLS) throw new Error($t('This table has {filled} filled cells, which is over the spreadsheet limit of {MAXCELLS}. Use a database or a notebook instead.', { filled: filled.toLocaleString(locale()), MAXCELLS: MAX_CELLS.toLocaleString(locale()) }))
   ydoc.transact(() => {
     clearSheets(ydoc)
     const id = addSheet(ydoc, { name, rows: Math.max(100, rows.length + 20), cols: Math.max(26, width + 4) })
@@ -102,7 +103,7 @@ export function fillSheets (ydoc, sheets) {
       const cols = s.cells.reduce((m, x) => Math.max(m, x.c + 4), 26)
       return { s, id: addSheet(ydoc, { name: s.name, rows, cols }) }
     })
-    if (!made.length) addSheet(ydoc, { name: 'Sheet 1' })
+    if (!made.length) addSheet(ydoc, { name: $t('Sheet 1') })
     // Cells second, so formulas can point at any sheet.
     for (const { s, id } of made) {
       const ctx = context(ydoc, id)

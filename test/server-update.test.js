@@ -30,8 +30,8 @@ test('the server program replaces itself, only with what was published and start
 
   assert.equal(await run(published('0.6.0')), null, 'nothing newer')
   assert.equal(await run(published('0.5.9')), null, 'never back')
-  await assert.rejects(run(published('0.6.1', { digest: `sha256:${'0'.repeat(64)}` })), /isn’t what was published/)
-  await assert.rejects(run(published('0.6.1', { digest: '' })), /to check/)
+  await assert.rejects(run(published('0.6.1', { digest: `sha256:${'0'.repeat(64)}` })), /The downloaded file doesn’t match the published/)
+  await assert.rejects(run(published('0.6.1', { digest: '' })), /to verify and install\./)
   await assert.rejects(run(published('0.6.1', { says: 'broken' })), /doesn’t start/)
   assert.equal(now(), '0.6.0')
   assert.equal(await run(published('0.10.0')), '0.10.0')

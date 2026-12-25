@@ -19,6 +19,7 @@
 // Chunks you didn't ask for are refused, so the network can't fill your
 // disk. Shared documents are guarded too (see Drive._guard).
 
+import { $t } from '@commonplace/words'
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
@@ -107,15 +108,15 @@ const chunksIn = (v) => { if (!sets.has(v)) sets.set(v, new Set(v.chunks)); retu
 export const filesApp = {
   type: 'file',
   kind: 'file',
-  name: 'Uploaded file',
-  description: 'Any file you upload, up to your largest-file limit (100 MB unless you change it).',
+  name: $t('Uploaded file'),
+  description: $t('Any uploaded file, up to your file size limit (100 MB by default).'),
   hidden: true, // made by uploading, not from the New menu
   schemaVersion: 1,
   exports: [],
   initContent () {},
   preview (ydoc) {
     const v = currentVersion(ydoc)
-    return v ? `${fileKind(v.name).ext.toUpperCase() || 'File'} · ${formatBytes(v.size)}` : 'Waiting for the file'
+    return v ? `${fileKind(v.name).ext.toUpperCase() || $t('File')} · ${formatBytes(v.size)}` : $t('Waiting for the file')
   },
   thumbnail (ydoc) {
     const v = currentVersion(ydoc)
@@ -193,9 +194,9 @@ export class Files extends EventEmitter {
   }
 
   async uploadVersion (docId, filePath) {
-    if (this.drive.describe(docId)?.kind !== 'file') throw new Error('That isn’t an uploaded file.')
+    if (this.drive.describe(docId)?.kind !== 'file') throw new Error($t('This isn’t an uploaded file.'))
     const access = this.engine.access(docId)
-    if (!canEdit(access?.role)) throw new Error('Only people who can edit can upload a new version.')
+    if (!canEdit(access?.role)) throw new Error($t('Only people who can edit can upload a new version.'))
     const info = await this._read(filePath, null)
     this._addVersion(docId, info)
     this.drive.rename(docId, info.name)
@@ -203,9 +204,9 @@ export class Files extends EventEmitter {
 
   async _read (filePath, name) {
     const stat = await fs.promises.stat(filePath)
-    if (!stat.isFile()) throw new Error('That isn’t a file.')
+    if (!stat.isFile()) throw new Error($t('This isn’t a file.'))
     const max = this.policy.get('maxFileBytes')
-    if (stat.size > max) throw new Error(`That file is ${formatBytes(stat.size)}. Files can be up to ${formatBytes(max)} (your limit in Settings), since everyone who opens it keeps a copy.`)
+    if (stat.size > max) throw new Error($t('This file is {formatBytes}. The limit is {formatBytes2} (set in Settings), because everyone who opens it stores a copy.', { formatBytes: formatBytes(stat.size), formatBytes2: formatBytes(max) }))
     this._checkSpace(stat.size)
     const chunks = []
     const whole = crypto.createHash('sha256')
@@ -275,7 +276,7 @@ export class Files extends EventEmitter {
     const v = this._current(docId)
     if (!v) return
     const owner = this.ownerOf(docId)
-    if (owner && this.policy.isBlocked(owner)) throw new Error('You’ve blocked the person who shared this. Unblock them in Settings first.')
+    if (owner && this.policy.isBlocked(owner)) throw new Error($t('You’ve blocked the person who shared this. Unblock them in Settings first.'))
     this.state.approved[docId] = v.id
     delete this.state.removed[docId]
     this._save()
@@ -319,15 +320,15 @@ export class Files extends EventEmitter {
   // Writes the current version to `target`, checking every byte.
   async saveTo (docId, target) {
     const v = this._current(docId)
-    if (!v) throw new Error('This file hasn’t arrived yet.')
-    if (v.chunks.some((h) => !this.blobs.has(h))) throw new Error('This file isn’t on this computer yet.')
+    if (!v) throw new Error($t('This file hasn’t arrived yet.'))
+    if (v.chunks.some((h) => !this.blobs.has(h))) throw new Error($t('This file isn’t on this computer yet.'))
     const tmp = `${target}.${process.pid}.part`
     const out = await fs.promises.open(tmp, 'w')
     const whole = crypto.createHash('sha256')
     try {
       for (const h of v.chunks) { const data = this.blobs.read(h); whole.update(data); await out.write(data) }
     } finally { await out.close() }
-    if (whole.digest('hex') !== v.sha256) { await fs.promises.rm(tmp, { force: true }); throw new Error('This file is damaged. Download it again.') }
+    if (whole.digest('hex') !== v.sha256) { await fs.promises.rm(tmp, { force: true }); throw new Error($t('This file is damaged. Download it again.')) }
     await fs.promises.rename(tmp, target)
     return target
   }
@@ -410,7 +411,7 @@ export class Files extends EventEmitter {
   }
 
   _checkSpace (bytes) {
-    if (this._spaceProblem(bytes)) throw new Error(`There isn’t enough free space. commonplace keeps at least ${formatBytes(this.policy.get('keepFreeBytes'))} free on your disk (a setting).`)
+    if (this._spaceProblem(bytes)) throw new Error($t('There isn’t enough free space. commonplace always leaves at least {formatBytes} free on your disk. You can change this in Settings.', { formatBytes: formatBytes(this.policy.get('keepFreeBytes')) }))
   }
 
   // What commonplace takes on this computer, file by file.
@@ -429,7 +430,7 @@ export class Files extends EventEmitter {
     const people = new Map()
     for (const f of files) {
       if (f.mine || !f.owner) continue
-      const p = people.get(f.owner) || { userId: f.owner, name: f.ownerName || 'Someone', bytes: 0, files: 0 }
+      const p = people.get(f.owner) || { userId: f.owner, name: f.ownerName || $t('Someone'), bytes: 0, files: 0 }
       p.bytes += f.bytes
       p.files++
       people.set(f.owner, p)

@@ -20,6 +20,7 @@
 // Turn checking or installing by itself off in Settings, or set
 // COMMONPLACE_NO_UPDATE_CHECK=1.
 
+import { $t } from '@commonplace/words'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -116,9 +117,9 @@ export class Updates {
     const manifest = await this._manifest(rel)
     if (this.keys.length && !manifest) {
       // Something is published that the release key didn't sign: say so, offer nothing.
-      return newerVersion(latest, this.version) ? { ...none, problem: `Version ${latest} is on GitHub but isn’t signed with the project’s release key, so commonplace won’t install it.` } : none
+      return newerVersion(latest, this.version) ? { ...none, problem: $t('Version {latest} is on GitHub but isn’t signed with the project’s release key, so commonplace won’t install it.', { latest }) } : none
     }
-    const changes = [rel.name || `Version ${latest}`]
+    const changes = [rel.name || $t('Version {latest}', { latest })]
     if (head) {
       const target = manifest?.commit
       if (!target || target === head.sha) return none
@@ -169,7 +170,7 @@ export class Updates {
       if (this.state.version !== want.version) return null // (something newer turned up meanwhile)
       this.state = { ...this.state, downloading: false, ready: { version: want.version, file } }
     } catch (err) {
-      this.state = { ...this.state, downloading: false, problem: `The new version didn’t download: ${err.message}. commonplace will try again later.` }
+      this.state = { ...this.state, downloading: false, problem: $t('The new version couldn’t be downloaded: {message}. commonplace will try again later.', { message: err.message }) }
     }
     this.onChange(this.state)
     return this.state.ready || null
@@ -207,7 +208,7 @@ export class Updates {
         this.onChange(this.state)
         await this.openFile(file)
       } catch (err) {
-        this.state = { ...this.state, installing: false, problem: `The update didn’t download: ${err.message}` }
+        this.state = { ...this.state, installing: false, problem: $t('The update couldn’t be downloaded: {message}', { message: err.message }) }
         this.onChange(this.state)
       }
       return
@@ -221,7 +222,7 @@ export class Updates {
     const target = path.join(this.downloadDir, name)
     const bytes = await download(url, 2 * 1024 ** 3)
     const got = crypto.createHash('sha256').update(bytes).digest('hex')
-    if (!sha256 || got !== sha256) throw new Error('it doesn’t match the signed release, so it was thrown away')
+    if (!sha256 || got !== sha256) throw new Error($t('it doesn’t match the signed release, so it was deleted'))
     fs.writeFileSync(target, bytes, { mode: 0o755 })
     return target
   }
@@ -244,9 +245,9 @@ export class Updates {
 
 async function download (url, max) {
   const r = await fetch(url, { headers: { 'User-Agent': 'commonplace' }, redirect: 'follow', signal: AbortSignal.timeout(30 * 60e3) })
-  if (!r.ok) throw new Error(`GitHub said ${r.status}`)
+  if (!r.ok) throw new Error($t('GitHub returned {status}', { status: r.status }))
   const bytes = Buffer.from(await r.arrayBuffer())
-  if (bytes.length > max) throw new Error('it was larger than expected')
+  if (bytes.length > max) throw new Error($t('it was larger than expected'))
   return bytes
 }
 
@@ -255,7 +256,7 @@ function github (endpoint) {
     headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'commonplace' },
     signal: AbortSignal.timeout(10000)
   }).then((r) => {
-    if (!r.ok) throw new Error(`GitHub said ${r.status}`)
+    if (!r.ok) throw new Error($t('GitHub returned {status}', { status: r.status }))
     return r.json()
   })
 }

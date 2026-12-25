@@ -4,6 +4,7 @@
 // A table's cells are drawn as they are everywhere else (slide-render.js);
 // the one being typed in has an editor in it (v.cell).
 
+import { $t } from '@commonplace/words'
 import { readSlide, updateElement, addTable, addChart, slideMap, theme, FIRST_NUMBERS } from '@commonplace/slides/model'
 import { readGrid, keyOf, spansOf, cellLook, setCell, setValue, setAbout, insertLine, deleteLine, addLine, removeLine, mergeCells, TABLE_LOOKS } from '@commonplace/slides/grid'
 import { createTextEditor } from '@commonplace/slides/editor'
@@ -216,46 +217,46 @@ export function tableMenu (v, anchor, e) {
   const toggle = (k) => updateElement(v.ydoc, v.slideId, e.id, { parts: { ...parts, [k]: !parts[k] || undefined } })
   const remove = (kind, ids) => { stopTyping(v); v.picked = null; v.ydoc.transact(() => { for (const id of ids) removeLine(m, kind, id) }) }
   openMenu(anchor, [
-    { label: 'Row above', onSelect: () => addLine(m, 'rows', here ? g.rows.indexOf(r0) : 0) },
-    { label: 'Row below', onSelect: () => addLine(m, 'rows', here ? g.rows.indexOf(r1) + 1 : g.rows.length) },
-    { label: 'Column to the left', onSelect: () => addLine(m, 'cols', here ? g.cols.indexOf(c0) : 0) },
-    { label: 'Column to the right', onSelect: () => addLine(m, 'cols', here ? g.cols.indexOf(c1) + 1 : g.cols.length) },
+    { label: $t('Row above'), onSelect: () => addLine(m, 'rows', here ? g.rows.indexOf(r0) : 0) },
+    { label: $t('Row below'), onSelect: () => addLine(m, 'rows', here ? g.rows.indexOf(r1) + 1 : g.rows.length) },
+    { label: $t('Column to the left'), onSelect: () => addLine(m, 'cols', here ? g.cols.indexOf(c0) : 0) },
+    { label: $t('Column to the right'), onSelect: () => addLine(m, 'cols', here ? g.cols.indexOf(c1) + 1 : g.cols.length) },
     { sep: true },
-    here && some.length > 1 ? { label: 'Merge cells', onSelect: () => { mergeCells(e.grid, [r0, c0], [r1, c1]); v.picked = null; v.draw() } } : null,
-    here && spans.from.has(keyOf(r0, c0)) ? { label: 'Split cell', onSelect: () => mergeCells(e.grid, [r0, c0], [r0, c0]) } : null,
-    here ? { label: rows.length > 1 ? 'Delete rows' : 'Delete row', disabled: rows.length >= g.rows.length, onSelect: () => remove('rows', rows) } : null,
-    here ? { label: cols.length > 1 ? 'Delete columns' : 'Delete column', disabled: cols.length >= g.cols.length, onSelect: () => remove('cols', cols) } : null,
+    here && some.length > 1 ? { label: $t('Merge cells'), onSelect: () => { mergeCells(e.grid, [r0, c0], [r1, c1]); v.picked = null; v.draw() } } : null,
+    here && spans.from.has(keyOf(r0, c0)) ? { label: $t('Split cell'), onSelect: () => mergeCells(e.grid, [r0, c0], [r0, c0]) } : null,
+    here ? { label: rows.length > 1 ? $t('Delete rows') : $t('Delete row'), disabled: rows.length >= g.rows.length, onSelect: () => remove('rows', rows) } : null,
+    here ? { label: cols.length > 1 ? $t('Delete columns') : $t('Delete column'), disabled: cols.length >= g.cols.length, onSelect: () => remove('cols', cols) } : null,
     here ? { sep: true } : null,
-    { label: 'Heading row', checked: Boolean(parts.first), onSelect: () => toggle('first') },
-    { label: 'Heading column', checked: Boolean(parts.firstCol), onSelect: () => toggle('firstCol') },
-    { label: 'Total row', checked: Boolean(parts.last), onSelect: () => toggle('last') },
-    { label: 'Striped rows', checked: Boolean(parts.rows), onSelect: () => toggle('rows') },
-    { heading: 'Look' },
+    { label: $t('Heading row'), checked: Boolean(parts.first), onSelect: () => toggle('first') },
+    { label: $t('Heading column'), checked: Boolean(parts.firstCol), onSelect: () => toggle('firstCol') },
+    { label: $t('Total row'), checked: Boolean(parts.last), onSelect: () => toggle('last') },
+    { label: $t('Striped rows'), checked: Boolean(parts.rows), onSelect: () => toggle('rows') },
+    { heading: $t('Appearance') },
     ...Object.values(TABLE_LOOKS).map((l) => ({ label: l.name, checked: e.style === l.style, onSelect: () => updateElement(v.ydoc, v.slideId, e.id, { style: l.style, look: l.look(theme(v.ydoc)) }) }))
-  ], { label: 'Table' })
+  ], { label: $t('Table') })
 }
 
 // How many rows and columns: a grid to point at.
 export function insertTable (v, anchor, done, fromSheet) {
-  const said = el('p', { class: 'grid-pick-said' }, 'Choose a size')
+  const said = el('p', { class: 'grid-pick-said' }, $t('Choose a size'))
   const cells = []
-  const pick = el('div', { class: 'grid-pick', role: 'group', 'aria-label': 'Rows and columns' })
+  const pick = el('div', { class: 'grid-pick', role: 'group', 'aria-label': $t('Rows and columns') })
   const show = (r, c) => { said.textContent = `${r + 1} × ${c + 1}`; for (const n of cells) n.classList.toggle('on', n.r <= r && n.c <= c) }
   for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
-      const n = el('button', { type: 'button', 'aria-label': `${r + 1} rows, ${c + 1} columns`, onpointerenter: () => show(r, c), onfocus: () => show(r, c), onclick: () => { closeMenu(); done(addTable(v.ydoc, v.slideId, { rows: r + 1, cols: c + 1 })) } })
+      const n = el('button', { type: 'button', 'aria-label': $t('{r} rows, {c} columns', { r: r + 1, c: c + 1 }), onpointerenter: () => show(r, c), onfocus: () => show(r, c), onclick: () => { closeMenu(); done(addTable(v.ydoc, v.slideId, { rows: r + 1, cols: c + 1 })) } })
       Object.assign(n, { r, c })
       cells.push(n)
       pick.append(n)
     }
   }
-  openMenu(anchor, [{ custom: pick }, { custom: said }, { sep: true }, { label: 'From a spreadsheet or a table…', onSelect: fromSheet }], { label: 'Table' })
+  openMenu(anchor, [{ custom: pick }, { custom: said }, { sep: true }, { label: $t('From a spreadsheet or a table…'), onSelect: fromSheet }], { label: $t('Table') })
 }
 
 // ---- charts ---------------------------------------------------------------------------------
 
 export function insertChart (v, anchor, done, fromSheet) {
-  openMenu(anchor, [...Object.entries(CHART_TYPES).map(([kind, label]) => ({ label, onSelect: () => done(addChart(v.ydoc, v.slideId, { kind, numbers: isRound(kind) ? FIRST_NUMBERS.map((r) => r.slice(0, 2)) : undefined })) })), { sep: true }, { label: 'From a spreadsheet…', hint: 'One that’s there already', onSelect: fromSheet }], { label: 'Chart' })
+  openMenu(anchor, [...Object.entries(CHART_TYPES).map(([kind, label]) => ({ label, onSelect: () => done(addChart(v.ydoc, v.slideId, { kind, numbers: isRound(kind) ? FIRST_NUMBERS.map((r) => r.slice(0, 2)) : undefined })) })), { sep: true }, { label: $t('From a spreadsheet…'), hint: $t('From an existing chart or table'), onSelect: fromSheet }], { label: $t('Chart') })
 }
 
 // The panel beside a chart: what it's called, how it's drawn and its
@@ -265,9 +266,9 @@ export function chartPanel (v, id) {
   closePanel(v)
   const head = el('div', { class: 'chart-panel-fields' })
   const sheet = el('div', { class: 'chart-numbers' })
-  const node = el('aside', { class: 'chart-panel', 'aria-label': 'Chart' },
-    el('div', { class: 'chart-panel-head' }, el('h2', {}, 'Chart'), el('button', { type: 'button', class: 'btn btn-quiet btn-icon', title: 'Close', 'aria-label': 'Close', onclick: () => closePanel(v) }, '×')), head, sheet,
-    el('p', { class: 'fineprint-plain' }, 'Copied cells can be pasted in.'))
+  const node = el('aside', { class: 'chart-panel', 'aria-label': $t('Chart') },
+    el('div', { class: 'chart-panel-head' }, el('h2', {}, $t('Chart')), el('button', { type: 'button', class: 'btn btn-quiet btn-icon', title: $t('Close'), 'aria-label': $t('Close'), onclick: () => closePanel(v) }, '×')), head, sheet,
+    el('p', { class: 'fineprint-plain' }, $t('You can paste copied cells.')))
   v.panel = { id, node, head, sheet, sig: null }
   v.root.append(node)
   v.root.classList.add('with-panel')
@@ -307,26 +308,26 @@ export function drawPanel (v) {
     const field = (label, control) => el('label', { class: 'field' }, label, control)
     const select = (options, value, pick) => el('select', { onchange: (ev) => pick(ev.target.value) }, ...Object.entries(options).map(([k, label]) => el('option', { value: k, selected: k === value || null }, label)))
     p.head.replaceChildren(
-      field('Title', el('input', { type: 'text', 'data-at': 'title', maxlength: '200', oninput: (ev) => set({ title: ev.target.value || null }) })),
-      field('Kind', select(CHART_TYPES, e.kind, (kind) => v.ydoc.transact(() => { for (const c of g.cols) setAbout(e.grid, c, { line: null, second: null }); set({ kind, up: null, ...(kind === 'line' || isRound(kind) ? { stack: null } : {}) }) }))),
-      ...(round || e.kind === 'line' ? [] : [field('Several series', select(STACKS, e.stack || '', (stack) => set({ stack: stack || null })))]),
-      el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: e.legend || null, onchange: (ev) => set({ legend: ev.target.checked || null }) }), 'Show what each color is')
+      field($t('Title'), el('input', { type: 'text', 'data-at': 'title', maxlength: '200', oninput: (ev) => set({ title: ev.target.value || null }) })),
+      field($t('Type'), select(CHART_TYPES, e.kind, (kind) => v.ydoc.transact(() => { for (const c of g.cols) setAbout(e.grid, c, { line: null, second: null }); set({ kind, up: null, ...(kind === 'line' || isRound(kind) ? { stack: null } : {}) }) }))),
+      ...(round || e.kind === 'line' ? [] : [field($t('Several series'), select(STACKS, e.stack || '', (stack) => set({ stack: stack || null })))]),
+      el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: e.legend || null, onchange: (ev) => set({ legend: ev.target.checked || null }) }), $t('Show legend'))
     )
-    const dot = (line) => el('button', { type: 'button', class: 'chart-dot', title: 'Color', 'aria-label': 'Color', onclick: (ev) => swatchMenu(ev.currentTarget, 'Color', PALETTE.light.map((c, i) => [`Color ${i + 1}`, c]).concat(FILL_COLORS.filter(([, c]) => !PALETTE.light.includes(c))), (color) => setAbout(e.grid, line, { color })) })
-    const input = (r, c, i, j) => el('input', { type: 'text', 'data-at': `${r}:${c}`, 'aria-label': i ? (j ? `Row ${i}, series ${j}` : `Name of row ${i}`) : `Name of series ${j}`, inputmode: i && j ? 'decimal' : null, onchange: (ev) => write(e.grid, r, c, ev.target.value, i, j), onpaste: (ev) => pasteCells(e, g, r, c, ev), onkeydown: (ev) => stepCell(p, g, r, c, ev) })
+    const dot = (line) => el('button', { type: 'button', class: 'chart-dot', title: $t('Color'), 'aria-label': $t('Color'), onclick: (ev) => swatchMenu(ev.currentTarget, $t('Color'), PALETTE.light.map((c, i) => [$t('Color {i}', { i: i + 1 }), c]).concat(FILL_COLORS.filter(([, c]) => !PALETTE.light.includes(c))), (color) => setAbout(e.grid, line, { color })) })
+    const input = (r, c, i, j) => el('input', { type: 'text', 'data-at': `${r}:${c}`, 'aria-label': i ? (j ? $t('Row {i}, series {j}', { i, j }) : $t('Name of row {i}', { i })) : $t('Name of series {j}', { j }), inputmode: i && j ? 'decimal' : null, onchange: (ev) => write(e.grid, r, c, ev.target.value, i, j), onpaste: (ev) => pasteCells(e, g, r, c, ev), onkeydown: (ev) => stepCell(p, g, r, c, ev) })
     const menu = (kind, line) => (ev) => { ev.preventDefault(); const list = kind === 'rows' ? g.rows : g.cols; const i = list.indexOf(line); const what = kind === 'rows' ? 'row' : 'series'
       openMenu(ev.currentTarget, [
-        { label: `Add a ${what} after`, onSelect: () => more(v, e, kind, i + 1) },
-        kind === 'cols' && e.kind === 'column' ? { label: 'Draw as a line', checked: Boolean(g.about(line).line), onSelect: () => setAbout(e.grid, line, { line: !g.about(line).line }) } : null,
-        kind === 'cols' && !round && e.kind !== 'bar' ? { label: 'Its own scale, on the right', checked: Boolean(g.about(line).second), onSelect: () => setAbout(e.grid, line, { second: !g.about(line).second }) } : null,
-        { label: `Delete this ${what}`, danger: true, disabled: list.length <= 2, onSelect: () => deleteLine(e.grid, kind, line) }
-      ], { label: kind === 'rows' ? 'Row' : 'Series' }) }
+        { label: $t('Add a {what} after', { what }), onSelect: () => more(v, e, kind, i + 1) },
+        kind === 'cols' && e.kind === 'column' ? { label: $t('Show as a line'), checked: Boolean(g.about(line).line), onSelect: () => setAbout(e.grid, line, { line: !g.about(line).line }) } : null,
+        kind === 'cols' && !round && e.kind !== 'bar' ? { label: $t('Use a secondary axis on the right'), checked: Boolean(g.about(line).second), onSelect: () => setAbout(e.grid, line, { second: !g.about(line).second }) } : null,
+        { label: $t('Delete this {what}', { what }), danger: true, disabled: list.length <= 2, onSelect: () => deleteLine(e.grid, kind, line) }
+      ], { label: kind === 'rows' ? $t('Row') : $t('Series') }) }
     const [names, ...points] = g.rows
     const [labels, ...series] = g.cols
     p.sheet.replaceChildren(el('table', {},
-      el('thead', {}, el('tr', {}, el('th'), ...series.map((c, j) => el('th', { oncontextmenu: menu('cols', c) }, round ? null : dot(c), input(names, c, 0, j + 1), el('button', { type: 'button', class: 'chart-line-menu', 'aria-label': 'Series options', onclick: menu('cols', c) }, '⋯'))))),
-      el('tbody', {}, ...points.map((r, i) => el('tr', {}, el('th', { oncontextmenu: menu('rows', r) }, round ? dot(r) : null, input(r, labels, i + 1, 0), el('button', { type: 'button', class: 'chart-line-menu', 'aria-label': 'Row options', onclick: menu('rows', r) }, '⋯')), ...series.map((c, j) => el('td', {}, input(r, c, i + 1, j + 1))))))),
-    el('div', { class: 'chart-more' }, el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => more(v, e, 'rows', g.rows.length) }, '+ Row'), e.kind === 'pie' ? null : el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => more(v, e, 'cols', g.cols.length) }, '+ Series')))
+      el('thead', {}, el('tr', {}, el('th'), ...series.map((c, j) => el('th', { oncontextmenu: menu('cols', c) }, round ? null : dot(c), input(names, c, 0, j + 1), el('button', { type: 'button', class: 'chart-line-menu', 'aria-label': $t('Series options'), onclick: menu('cols', c) }, '⋯'))))),
+      el('tbody', {}, ...points.map((r, i) => el('tr', {}, el('th', { oncontextmenu: menu('rows', r) }, round ? dot(r) : null, input(r, labels, i + 1, 0), el('button', { type: 'button', class: 'chart-line-menu', 'aria-label': $t('Row options'), onclick: menu('rows', r) }, '⋯')), ...series.map((c, j) => el('td', {}, input(r, c, i + 1, j + 1))))))),
+    el('div', { class: 'chart-more' }, el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => more(v, e, 'rows', g.rows.length) }, $t('+ Row')), e.kind === 'pie' ? null : el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => more(v, e, 'cols', g.cols.length) }, $t('+ Series'))))
     if (at) p.node.querySelector(`[data-at="${CSS.escape(at)}"]`)?.focus()
   }
   for (const n of p.node.querySelectorAll('input[data-at]')) {

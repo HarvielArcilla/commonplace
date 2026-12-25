@@ -1,6 +1,7 @@
 // A table's values given as words, by column name: from an AI (ai/) and from
 // automations (automations.js).
 
+import { $t } from '@commonplace/words'
 import { TYPES, fromText, namesOf } from '@commonplace/tables/model'
 import { library } from '@commonplace/tables/values'
 
@@ -17,21 +18,21 @@ export function valuesFrom (ydoc, t, given, people = {}, beside = null) {
   const out = []
   for (const [name, v] of Object.entries(given || {})) {
     const f = t.fields.find((x) => x.name.toLowerCase() === name.toLowerCase())
-    if (!f) throw new Refused(`${t.name} has no column called “${name}”. It has: ${t.fields.map((x) => x.name).join(', ')}.`)
-    if (TYPES[f.type].made) throw new Refused(`“${f.name}” is worked out, so it can’t be set.`)
-    if (f.type === 'file') throw new Refused(`“${f.name}” holds files, which can’t be set from here.`)
+    if (!f) throw new Refused($t('{name} has no column named “{name2}”. Its columns are: {map}.', { name: t.name, name2: name, map: t.fields.map((x) => x.name).join(', ') }))
+    if (TYPES[f.type].made) throw new Refused($t('“{name}” is calculated, so it can’t be set.', { name: f.name }))
+    if (f.type === 'file') throw new Refused($t('“{name}” holds files, which can’t be set from here.', { name: f.name }))
     if (v == null || v === '' || v === false) { out.push([f, null]); continue }
     const s = Array.isArray(v) ? v.join(', ') : v === true ? 'yes' : String(v)
-    if (f.type === 'back' && f.file) throw new Refused(`“${f.name}” is set in the other file, where the link is.`)
+    if (f.type === 'back' && f.file) throw new Refused($t('“{name}” must be set in the other file, where the link is defined.', { name: f.name }))
     const at = f.type === 'link' && f.file ? beside?.there(f) : null
-    if (f.type === 'link' && f.file && !at) throw new Refused(`“${f.name}” links to a file that isn’t on this computer.`)
-    const names = at ? new Map(at.r.records(f.table).map((x) => { const name = at.r.name(f.table, x) || 'Untitled'; return [name.toLowerCase(), { id: x.id, name }] })) : ['link', 'back'].includes(f.type) ? namesOf(ydoc, f.table) : null
+    if (f.type === 'link' && f.file && !at) throw new Refused($t('“{name}” links to a file that isn’t on this computer.', { name: f.name }))
+    const names = at ? new Map(at.r.records(f.table).map((x) => { const name = at.r.name(f.table, x) || $t('Untitled'); return [name.toLowerCase(), { id: x.id, name }] })) : ['link', 'back'].includes(f.type) ? namesOf(ydoc, f.table) : null
     const who = f.type === 'person' ? new Map(Object.entries(people).map(([id, n]) => [n.toLowerCase(), { id, name: n }])) : null
     const missing = []
     const find = (n) => { const x = names?.get(n.toLowerCase()) || who?.get(n.toLowerCase()) || null; if (!x) missing.push(n); return x }
     const value = fromText(f.type === 'back' ? { ...f, type: 'link' } : f, s, find)
-    if (missing.length) throw new Refused(`“${missing[0]}” isn’t ${who ? 'someone with this file' : 'a record there'}, so “${f.name}” can’t be set to it.`)
-    if (value == null) throw new Refused(`“${s}” doesn’t fit “${f.name}”, which is ${TYPES[f.type].name.toLowerCase()}${f.options ? ` (${f.options.map((o) => o.name).join(', ')})` : ''}.`)
+    if (missing.length) throw new Refused($t('“{missing}” isn’t {hasWho, select, true {a person with access to this file} other {a record in that table}}, so “{name}” can’t be set to it.', { missing: missing[0], hasWho: Boolean(who), name: f.name }))
+    if (value == null) throw new Refused($t('“{s}” doesn’t fit “{name}”, which is {name2}{hasOptions, select, true { ({map})} other {}}.', { s, name: f.name, name2: TYPES[f.type].name.toLowerCase(), map: f.options ? f.options.map((o) => o.name).join(', ') : '', hasOptions: Boolean(f.options) }))
     out.push([f, value])
   }
   return out

@@ -2,9 +2,11 @@
 // MIDI keyboard or this one.
 
 // The things to record from: [{ id, name }].
+import { $t } from '@commonplace/words'
+
 export async function inputs () {
   const list = await navigator.mediaDevices.enumerateDevices()
-  return list.filter((d) => d.kind === 'audioinput' && d.deviceId !== 'communications').map((d, i) => ({ id: d.deviceId, name: d.label || `Input ${i + 1}` }))
+  return list.filter((d) => d.kind === 'audioinput' && d.deviceId !== 'communications').map((d, i) => ({ id: d.deviceId, name: d.label || $t('Input {i}', { i: i + 1 }) }))
 }
 
 // Begins listening; `stop()` gives { channels, rate, at }, where `at` is the

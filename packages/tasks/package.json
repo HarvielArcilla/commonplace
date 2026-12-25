@@ -22,8 +22,9 @@
     "./outline": "./src/outline.js"
   },
   "dependencies": {
-    "yjs": "^13.6.33",
-    "@commonplace/core": "0.1.0"
+    "@commonplace/core": "0.1.0",
+    "@commonplace/words": "0.1.0",
+    "yjs": "^13.6.33"
   },
   "license": "MIT"
 }

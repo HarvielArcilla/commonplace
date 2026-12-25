@@ -15,6 +15,7 @@
 // Membership, my computers, and the outbox for answers and comments are
 // parts in engine/.
 
+import { $t } from '@commonplace/words'
 import { EventEmitter } from 'node:events'
 import path from 'node:path'
 import * as Y from 'yjs'
@@ -418,7 +419,7 @@ export class SyncEngine extends EventEmitter {
     const doc = this.docs.get(docId)
     if (!doc || doc.contentEpoch == null || !doc.myAccess?.role) return 0
     const body = Buffer.from(JSON.stringify({ to: to ? { u: to.userId, d: to.deviceId } : null, data }))
-    if (body.length > MAX_SIGNAL) throw new Error('That call message is too large.')
+    if (body.length > MAX_SIGNAL) throw new Error($t('That call message is too large.'))
     const sealed = seal(doc.keyFor(doc.contentEpoch), body)
     let sent = 0
     for (const [conn, link] of doc.links) {
@@ -453,7 +454,7 @@ export class SyncEngine extends EventEmitter {
     const devices = new Map() // my own other computers
     for (const [conn, link] of doc.links) {
       if (link.contentEpoch == null) continue
-      if (link.user.userId === this.identity.userId) devices.set(link.device?.id || conn.remoteId, { id: link.device?.id || null, name: link.device?.name || 'Another computer' })
+      if (link.user.userId === this.identity.userId) devices.set(link.device?.id || conn.remoteId, { id: link.device?.id || null, name: link.device?.name || $t('Another computer') })
       else peers.set(link.user.userId, { ...link.user, role: link.role, pending: link.pending, app: link.app })
     }
     // People we can't sync with until one of us updates commonplace.
@@ -658,7 +659,7 @@ export class SyncEngine extends EventEmitter {
     link.app = typeof info.app === 'string' ? info.app.slice(0, 20) : null
     link.incompatible = compatible(info)
     link.device = info.device && typeof info.device === 'object'
-      ? { id: String(info.device.id || '').slice(0, 32), name: String(info.device.name || 'Another computer').slice(0, 60) }
+      ? { id: String(info.device.id || '').slice(0, 32), name: String(info.device.name || $t('Another computer')).slice(0, 60) }
       : null
     link.enc = typeof info.enc === 'string' && isHex64(info.enc) ? info.enc : null
     link.invite = info.invite && typeof info.invite === 'object' ? info.invite : null
@@ -810,7 +811,7 @@ export class SyncEngine extends EventEmitter {
     }
     doc.state.lastSyncedAt = Date.now()
     doc.state.lastSyncedWith = user?.userId === this.identity.userId ? null : (user?.name || null)
-    doc.state.lastSyncedDevice = user?.userId === this.identity.userId ? (link?.device?.name || 'your other computer') : null
+    doc.state.lastSyncedDevice = user?.userId === this.identity.userId ? (link?.device?.name || $t('your other computer')) : null
     this._writeStateLater(doc)
     this._scheduleStatus(doc)
   }
@@ -845,7 +846,7 @@ mixParts(SyncEngine, [Access, Computers, Outbox, SpaceFiles, Drives, Signed, Fin
 function sanitizeUser (u) {
   return {
     userId: typeof u?.userId === 'string' ? u.userId.slice(0, 64) : 'unknown',
-    name: typeof u?.name === 'string' ? u.name.slice(0, 40) : 'Someone',
+    name: typeof u?.name === 'string' ? u.name.slice(0, 40) : $t('Someone'),
     color: typeof u?.color === 'string' && /^#[0-9a-f]{6}$/i.test(u.color) ? u.color : '#777777'
   }
 }

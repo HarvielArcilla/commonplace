@@ -1,27 +1,28 @@
 // The line along the foot of a book: how it reads, a bookmark, finding,
 // reading aloud, and where you are, with a line to drag through it.
 
+import { $t, locale } from '@commonplace/words'
 import { el, svg, openMenu } from '../ui.js'
 import { icons } from '../icons.js'
 import { minutes } from './book-length.js'
 
-const clock = () => new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+const clock = () => new Date().toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' })
 
 // does: { settings, find, bookmark (or null), more: () => menu items }.
 export function bookBar (book, does) {
   const tool = (label, icon, run, extra = {}) => el('button', { type: 'button', class: 'tool', title: label, 'aria-label': label.replace(/ \(.*\)$/, ''), onclick: run, ...extra }, svg(icon))
-  const mark = does.bookmark && tool('Bookmark this page (B)', icons.bookmark, does.bookmark, { 'aria-pressed': 'false' })
-  const aloud = tool('Read aloud (V)', icons.loud, () => book.aloud(), { 'aria-pressed': 'false' })
-  const auto = tool('Turn by itself (P)', icons.playAll, () => book.byItself(), { 'aria-pressed': 'false' })
+  const mark = does.bookmark && tool($t('Bookmark this page (B)'), icons.bookmark, does.bookmark, { 'aria-pressed': 'false' })
+  const aloud = tool($t('Read aloud (V)'), icons.loud, () => book.aloud(), { 'aria-pressed': 'false' })
+  const auto = tool($t('Auto-scroll (P)'), icons.playAll, () => book.byItself(), { 'aria-pressed': 'false' })
   const facts = el('span', { class: 'book-facts' })
-  const line = el('input', { type: 'range', class: 'book-line', min: '0', max: '1000', step: '1', 'aria-label': 'Through the book', onchange: () => { if (!book.goToPercent(Number(line.value) / 1000)) draw() }, onpointerup: () => line.blur() })
+  const line = el('input', { type: 'range', class: 'book-line', min: '0', max: '1000', step: '1', 'aria-label': $t('Position in the book'), onchange: () => { if (!book.goToPercent(Number(line.value) / 1000)) draw() }, onpointerup: () => line.blur() })
   let last = null
 
   const says = (s) => ({
     chapter: s.chapter,
-    page: s.page && (s.page.cover || `Page ${s.page.page} of ${s.page.of}`),
-    'chapter-left': s.left && `${minutes(s.left.chapter)} left in the chapter`,
-    'book-left': s.left && `${minutes(s.left.book)} left in the book`,
+    page: s.page && (s.page.cover || $t('Page {page} of {of}', { page: s.page.page, of: s.page.of })),
+    'chapter-left': s.left && $t('{minutes} left in chapter', { minutes: minutes(s.left.chapter) }),
+    'book-left': s.left && $t('{minutes} left in book', { minutes: minutes(s.left.book) }),
     percent: s.percent != null && `${Math.round(s.percent * 100)}%`,
     clock: clock()
   })
@@ -42,12 +43,12 @@ export function bookBar (book, does) {
 
   return {
     node: el('div', { class: 'book-bar' },
-      el('button', { type: 'button', class: 'btn btn-quiet book-aa', 'aria-haspopup': 'dialog', title: 'How it reads (,)', onclick: does.settings }, 'Aa'),
+      el('button', { type: 'button', class: 'btn btn-quiet book-aa', 'aria-haspopup': 'dialog', title: $t('Reading settings (,)'), onclick: does.settings }, $t('Aa')),
       mark,
-      tool('Find in the book (/)', icons.search, does.find),
+      tool($t('Find in the book (/)'), icons.search, does.find),
       aloud,
       auto,
-      tool('More', icons.more, (e) => openMenu(e.currentTarget, does.more(), { label: 'This book' }), { 'aria-haspopup': 'menu' }),
+      tool($t('More'), icons.more, (e) => openMenu(e.currentTarget, does.more(), { label: $t('This book') }), { 'aria-haspopup': 'menu' }),
       line, facts),
     draw,
     destroy () { clearInterval(minute) }

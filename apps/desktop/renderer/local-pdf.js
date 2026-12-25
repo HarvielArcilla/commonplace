@@ -3,6 +3,7 @@
 // its pages, forms and signature are changed in place. What it was before
 // is in its earlier versions.
 
+import { $t } from '@commonplace/words'
 import { mountPdf, MARK_COLORS } from './pdf-view.js'
 import { pdfToolsButton } from './pdf-tools-view.js'
 import { el, toast, cleanError } from './ui.js'
@@ -10,11 +11,11 @@ import { cp } from './state.js'
 
 export function mountLocalPdf ({ stage, info, target, near, made }) {
   const v = { o: { docId: target, local: true, name: info.name }, viewer: null, near, made, marks: [], bar: null, pop: null, gone: false, work: Promise.resolve() }
-  const level = el('button', { type: 'button', class: 'btn btn-quiet pdf-zoom-level', title: 'Fit the page width to the window', onclick: () => v.viewer?.fitWidth() }, 'Fit')
+  const level = el('button', { type: 'button', class: 'btn btn-quiet pdf-zoom-level', title: $t('Fit page width'), onclick: () => v.viewer?.fitWidth() }, $t('Fit'))
   const page = el('span', { class: 'pdf-at' })
   const tools = el('div', { class: 'file-bar-pdf' },
-    el('button', { type: 'button', class: 'btn btn-quiet pdf-zoom', 'aria-label': 'Zoom out', onclick: () => v.viewer?.zoomOut() }, '−'), level,
-    el('button', { type: 'button', class: 'btn btn-quiet pdf-zoom', 'aria-label': 'Zoom in', onclick: () => v.viewer?.zoomIn() }, '+'), page, pdfToolsButton(v))
+    el('button', { type: 'button', class: 'btn btn-quiet pdf-zoom', 'aria-label': $t('Zoom out'), onclick: () => v.viewer?.zoomOut() }, '−'), level,
+    el('button', { type: 'button', class: 'btn btn-quiet pdf-zoom', 'aria-label': $t('Zoom in'), onclick: () => v.viewer?.zoomIn() }, '+'), page, pdfToolsButton(v))
 
   const hide = () => { v.bar?.remove(); v.pop?.remove(); v.bar = v.pop = null }
   const put = (box, r) => {
@@ -41,10 +42,10 @@ export function mountLocalPdf ({ stage, info, target, near, made }) {
       parent: holder,
       src: `${info.src}?${Date.now()}`,
       at,
-      onState: (s) => { page.textContent = `${s.page} of ${s.pages}`; level.textContent = s.zoom ? `${Math.round(s.zoom * 72 / 96 * 100)}%` : 'Fit' },
+      onState: (s) => { page.textContent = $t('{page} of {pages}', { page: s.page, pages: s.pages }); level.textContent = s.zoom ? `${Math.round(s.zoom * 72 / 96 * 100)}%` : $t('Fit') },
       onMarkClick: (id, e) => openMark(Number(id), e),
       onReady: () => { was?.destroy(); wasHolder?.remove(); holder.classList.remove('pdf-next'); loadMarks() },
-      onError: () => holder.replaceChildren(el('p', { class: 'file-note' }, 'This PDF couldn’t be shown. Open it in another app.'))
+      onError: () => holder.replaceChildren(el('p', { class: 'file-note' }, $t('This PDF couldn’t be displayed. Open it in another app.')))
     })
     holder.addEventListener('mouseup', () => setTimeout(onSelect, 0))
     holder.addEventListener('scroll', hide, true)
@@ -68,26 +69,26 @@ export function mountLocalPdf ({ stage, info, target, near, made }) {
       window.getSelection()?.removeAllRanges()
       if (rects.length) await cp.pdfHighlight(target, { page: place.page, rects, color, text: then || '' })
     })
-    v.bar = el('div', { class: 'pdf-mark-bar', role: 'toolbar', 'aria-label': 'Highlight' },
-      ...MARK_COLORS.map((color) => el('button', { type: 'button', class: 'swatch', style: `--mark:var(--mark-${color})`, 'aria-label': `Highlight in ${color}`, onmousedown: (e) => e.preventDefault(), onclick: () => mark(color) })),
-      el('button', { type: 'button', class: 'btn btn-quiet', onmousedown: (e) => e.preventDefault(), onclick: () => { hide(); note({ quote: place.text, rect, save: (text, color) => mark(color, text) }) } }, 'Note'))
+    v.bar = el('div', { class: 'pdf-mark-bar', role: 'toolbar', 'aria-label': $t('Highlight') },
+      ...MARK_COLORS.map((color) => el('button', { type: 'button', class: 'swatch', style: `--mark:var(--mark-${color})`, 'aria-label': $t('Highlight in {color}', { color }), onmousedown: (e) => e.preventDefault(), onclick: () => mark(color) })),
+      el('button', { type: 'button', class: 'btn btn-quiet', onmousedown: (e) => e.preventDefault(), onclick: () => { hide(); note({ quote: place.text, rect, save: (text, color) => mark(color, text) }) } }, $t('Note')))
     put(v.bar, { left: rect.left, width: rect.width, bottom: rect.top > 60 ? rect.top - 52 : rect.bottom })
   }
 
   // A note being written: on words just selected, or a highlight there.
   const note = ({ quote = '', text = '', by = '', color = 'yellow', rect, save, remove = null }) => {
     let pick = color
-    const area = el('textarea', { rows: '3', placeholder: 'Write a note', 'aria-label': 'Note' })
+    const area = el('textarea', { rows: '3', placeholder: $t('Add a note'), 'aria-label': $t('Note') })
     area.value = text
-    const swatches = MARK_COLORS.map((c) => el('button', { type: 'button', class: `swatch${c === pick ? ' on' : ''}`, style: `--mark:var(--mark-${c})`, 'aria-label': `Make it ${c}`, onclick: () => { pick = c; swatches.forEach((s, i) => s.classList.toggle('on', MARK_COLORS[i] === c)) } }))
-    v.pop = el('div', { class: 'pdf-note-pop', role: 'dialog', 'aria-label': 'Note' },
+    const swatches = MARK_COLORS.map((c) => el('button', { type: 'button', class: `swatch${c === pick ? ' on' : ''}`, style: `--mark:var(--mark-${c})`, 'aria-label': $t('Change to {c}', { c }), onclick: () => { pick = c; swatches.forEach((s, i) => s.classList.toggle('on', MARK_COLORS[i] === c)) } }))
+    v.pop = el('div', { class: 'pdf-note-pop', role: 'dialog', 'aria-label': $t('Note') },
       quote ? el('p', { class: 'pdf-note-quote' }, `“${quote}”`) : null,
       by ? el('p', { class: 'fineprint-plain' }, by) : null,
       area,
       el('div', { class: 'pdf-note-actions' }, ...swatches,
-        remove ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: remove }, 'Delete') : null,
-        el('button', { type: 'button', class: 'btn btn-quiet', onclick: hide }, 'Cancel'),
-        el('button', { type: 'button', class: 'btn', onclick: () => save(area.value.trim(), pick) }, 'Save')))
+        remove ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: remove }, $t('Delete')) : null,
+        el('button', { type: 'button', class: 'btn btn-quiet', onclick: hide }, $t('Cancel')),
+        el('button', { type: 'button', class: 'btn', onclick: () => save(area.value.trim(), pick) }, $t('Save'))))
     put(v.pop, rect)
     area.focus()
   }

@@ -2,6 +2,7 @@
 // dates.js), and a month to show things on. A project's Calendar and your
 // own calendars both draw with these.
 
+import { $t, locale } from '@commonplace/words'
 import { dayKey, addDays, COLORS } from '@commonplace/calendar/model'
 import { el, toast, cleanError, listNames } from './ui.js'
 import { cp, openFile } from './state.js'
@@ -9,11 +10,11 @@ import { openTask, dayName } from './work-view.js'
 import { moveAfter } from './task-links.js'
 
 const DRAG = 'application/x-commonplace-date'
-const SAYS = { due: 'Deadline', milestone: 'Milestone', sprint: 'Sprint', task: 'Due', event: 'Event' }
-const time = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+const SAYS = { due: $t('Deadline'), milestone: $t('Milestone'), sprint: $t('Sprint'), task: $t('Due'), event: 'Event' }
+const time = (iso) => new Date(iso).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' })
 
 export const weekStart = (d) => addDays(new Date(d.getFullYear(), d.getMonth(), d.getDate()), -d.getDay())
-export const monthName = (d) => d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+export const monthName = (d) => d.toLocaleDateString(locale(), { month: 'long', year: 'numeric' })
 
 // Six weeks around a day's month. cell(day, key) gives [what's shown, how
 // many more there are]; more(day): sees them all; add(day): double-clicked;
@@ -23,7 +24,7 @@ export function month (cursor, { cell, more, add = null, ready = null }) {
   const start = weekStart(first)
   const today = dayKey(new Date())
   return el('div', { class: 'month' },
-    el('div', { class: 'month-names' }, ...Array.from({ length: 7 }, (_, i) => el('span', {}, addDays(start, i).toLocaleDateString(undefined, { weekday: 'short' })))),
+    el('div', { class: 'month-names' }, ...Array.from({ length: 7 }, (_, i) => el('span', {}, addDays(start, i).toLocaleDateString(locale(), { weekday: 'short' })))),
     el('div', { class: 'month-grid' }, ...Array.from({ length: 42 }, (_, i) => {
       const day = addDays(start, i)
       const key = dayKey(day)
@@ -33,7 +34,7 @@ export function month (cursor, { cell, more, add = null, ready = null }) {
         'data-day': key,
         ondblclick: (e) => { if (add && !e.target.closest('button')) add(day) }
       }, el('span', { class: 'day-num' }, String(day.getDate())), ...shown,
-      left > 0 ? el('button', { type: 'button', class: 'more-events', onclick: () => more(day) }, `${left} more`) : null)
+      left > 0 ? el('button', { type: 'button', class: 'more-events', onclick: () => more(day) }, $t('{left} more', { left })) : null)
       ready?.(node, day)
       return node
     })))
@@ -49,7 +50,7 @@ export function dateChip (x, { where = false, open = openDate } = {}) {
     type: 'button',
     class: event ? `cal-event${x.at ? '' : ' all-day'}` : `cal-task ${x.kind}${x.done ? ' done' : ''}`,
     style: event ? `--ev:${x.color || COLORS[0]}` : null,
-    title: [x.title, event ? [x.at ? time(x.at) : 'All day', x.location].filter(Boolean).join(', ') : `${SAYS[x.kind]} ${dayName(x.day)}`, where ? x.placeTitle : null, x.edit ? 'Drag it to another day' : null].filter(Boolean).join('\n'),
+    title: [x.title, event ? [x.at ? time(x.at) : $t('All day'), x.location].filter(Boolean).join(', ') : `${SAYS[x.kind]} ${dayName(x.day)}`, where ? x.placeTitle : null, x.edit ? $t('Drag to another day') : null].filter(Boolean).join('\n'),
     draggable: x.edit ? 'true' : null,
     ondragstart: (e) => { e.dataTransfer.setData(DRAG, JSON.stringify(x)); e.dataTransfer.effectAllowed = 'move' },
     onclick: () => open(x)
@@ -82,8 +83,8 @@ async function moveDate (x, to, moved) {
   try {
     await cp.work('moveDate', x, to)
     const early = x.kind === 'task' || x.kind === 'milestone' ? await cp.work('clashesOf', x.id) : []
-    if (early.length) toast(`${listNames(early.map((name) => ({ name })))} ${early.length === 1 ? 'starts' : 'start'} before “${x.title}” is due.`, { label: early.length === 1 ? 'Move it' : 'Move them', run: async () => { await moveAfter(x.id); moved() } }, { timeout: 9000 })
-    else toast(`${x.title}: ${dayName(to)}`, { label: 'Undo', run: async () => { await cp.work('moveDate', { ...x, day: to }, x.day); moved() } })
+    if (early.length) toast($t('{listNames} {earlyCount, plural, one {starts} other {start}} before “{title}” is due.', { listNames: listNames(early.map((name) => ({ name }))), earlyCount: early.length, title: x.title }), { label: early.length === 1 ? $t('Move it') : $t('Move them'), run: async () => { await moveAfter(x.id); moved() } }, { timeout: 9000 })
+    else toast(`${x.title}: ${dayName(to)}`, { label: $t('Undo'), run: async () => { await cp.work('moveDate', { ...x, day: to }, x.day); moved() } })
   } catch (err) { toast(cleanError(err)) }
   moved()
 }

@@ -1,11 +1,12 @@
 // A document's outline, for its margin: its headings, indented by level;
 // click one to go there. The heading you're in is marked.
 
+import { $t } from '@commonplace/words'
 import { el } from './ui.js'
 
 export function createOutline (o) {
-  const list = el('ol', { class: 'outline', 'aria-label': 'Outline' })
-  const element = el('nav', { class: 'outline-nav' }, el('p', { class: 'margin-heading' }, 'Outline'), list)
+  const list = el('ol', { class: 'outline', 'aria-label': $t('Outline') })
+  const element = el('nav', { class: 'outline-nav' }, el('p', { class: 'margin-heading' }, $t('Outline')), list)
   let sig = ''
 
   const headings = () => {
@@ -43,8 +44,8 @@ export function createOutline (o) {
     const top = Math.min(...items.map((h) => h.level))
     list.replaceChildren(...(items.length
       ? items.map((h) => el('li', { class: `outline-item level-${h.level - top}`, 'aria-current': h.pos === cur ? 'location' : null },
-        el('button', { type: 'button', title: h.text, onclick: () => go(h.pos) }, h.text || 'Untitled heading')))
-      : [el('li', { class: 'outline-empty' }, 'Headings you add show here, to jump between.')]))
+        el('button', { type: 'button', title: h.text, onclick: () => go(h.pos) }, h.text || $t('Untitled heading'))))
+      : [el('li', { class: 'outline-empty' }, $t('Headings you add appear here for navigation.'))]))
     return element
   }
 

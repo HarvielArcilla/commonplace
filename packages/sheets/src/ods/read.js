@@ -2,6 +2,7 @@
 // piece of the file it came from (save.js puts back what didn't change as
 // it was). Rows and cells that repeat are one tag there, with a count.
 
+import { $t, locale } from '@commonplace/words'
 import { Odf, OdfStyles, attr, kid, kids, findAll, readText, toPx } from '@commonplace/formats/odf'
 import { literal } from '../formula.js'
 import { MAX_CELLS } from '../convert.js'
@@ -27,7 +28,7 @@ export class Ods {
     o.styles = new OdfStyles(o.odf)
     o.looks = new Map()
     const book = kid(o.odf.body, 'office:spreadsheet')
-    if (!book) throw new Error('This isn’t a spreadsheet commonplace can read.')
+    if (!book) throw new Error($t('This isn’t a spreadsheet commonplace can read.'))
     o.book = book
     o.left = new Set()
     let total = 0
@@ -43,7 +44,7 @@ export class Ods {
         }
       }
       walk(node)
-      const s = { merges: [], pictures: [], node, name: attr(node, 'table:name') || `Sheet ${i + 1}`, cols, rows, height: r, width: c, cells: [], hidden: [] }
+      const s = { merges: [], pictures: [], node, name: attr(node, 'table:name') || $t('Sheet {i}', { i: i + 1 }), cols, rows, height: r, width: c, cells: [], hidden: [] }
       for (const row of rows) {
         if (row.at >= MAX_ROWS) break
         const cells = cellRuns(row.node)
@@ -72,7 +73,7 @@ export class Ods {
           const colsHere = Math.min(x.count, (only ? PAINTED.cols : MAX_COLS) - x.at)
           for (let k = 0; k < rowsHere; k++) {
             for (let j = 0; j < colsHere; j++) {
-              if (++total > MAX_CELLS) throw new Error(`This has more than ${MAX_CELLS.toLocaleString('en-US')} filled cells, which is more than a spreadsheet here can hold.`)
+              if (++total > MAX_CELLS) throw new Error($t('This file has more than {MAXCELLS} filled cells, which is over the spreadsheet limit.', { MAXCELLS: MAX_CELLS.toLocaleString(locale()) }))
               s.cells.push({ r: row.at + k, c: x.at + j, ...read })
             }
           }
@@ -80,7 +81,7 @@ export class Ods {
       }
       return s
     })
-    if (kid(book, 'table:data-pilot-tables')) o.left.add('pivot tables')
+    if (kid(book, 'table:data-pilot-tables')) o.left.add($t('pivot tables'))
     return o
   }
 

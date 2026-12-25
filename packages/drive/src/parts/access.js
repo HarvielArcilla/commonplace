@@ -3,6 +3,7 @@
 // owner is online, the links I've made, what's happened to who has access,
 // and whether someone is who I think they are.
 
+import { $t } from '@commonplace/words'
 import crypto from 'node:crypto'
 
 const LINKS = 'links' // in my index: link id -> { link, space, token, ... }
@@ -13,10 +14,10 @@ export class Access {
   // Another admin changed the same thing as I did, without knowing, and a
   // little later: theirs counts (engine/access.js), and I'm told once.
   _tellOverruled (docId, { mine, theirs }) {
-    const place = `“${this.files.get(docId)?.title || 'Untitled'}”`
+    const place = `“${this.files.get(docId)?.title || $t('Untitled')}”`
     const about = mine.userId && mine.type !== 'owner'
-      ? `what ${this._nameIn(docId, mine.userId)} may do in ${place}`
-      : { owner: `who owns ${place}`, take: `copying from ${place}`, share: `who can share ${place}` }[mine.type] || `who has ${place}`
+      ? $t('{nameIn}’s access to {place}', { nameIn: this._nameIn(docId, mine.userId), place })
+      : { owner: $t('the ownership of {place}', { place }), take: $t('the copying rules of {place}', { place }), share: $t('the sharing rules of {place}', { place }) }[mine.type] || $t('access to {place}', { place })
     this.activity.overruled(docId, { by: theirs.by, byName: this._nameIn(docId, theirs.by), at: theirs.at, about })
   }
 
@@ -35,8 +36,8 @@ export class Access {
   // who's in the folder.
   _peopleOf (docId) {
     const space = this.files.get(docId)?.space
-    if (this.shared.isFolder(space)) throw new Error(`Everyone in the shared folder “${this.files.get(space)?.title || 'Shared folder'}” has this file. Change who’s in the folder, or move the file out of it.`)
-    if (space === this.indexId) throw new Error('This file isn’t shared with anyone.')
+    if (this.shared.isFolder(space)) throw new Error($t('Everyone in the shared folder “{title}” has this file. Change who has access to the folder, or move the file out of it.', { title: this.files.get(space)?.title || $t('Shared folder') }))
+    if (space === this.indexId) throw new Error($t('This file isn’t shared with anyone.'))
     return this.shared.accessId(docId)
   }
 
@@ -124,7 +125,7 @@ export class Access {
   // the folder would only give it back.
   setMemberAccess (docId, userId, { until = null, after = 'keep' } = {}) {
     const id = this._peopleOf(docId)
-    if (until != null && !(until > Date.now())) throw new Error('Choose a time later than now, or remove them instead.')
+    if (until != null && !(until > Date.now())) throw new Error($t('Choose a time in the future, or remove them instead.'))
     this.engine.setMemberAccess(id, userId, { until, after })
   }
 
@@ -214,7 +215,7 @@ export class Access {
     const entry = this.files.get(docId)
     // (Someone who's only been let in is known to the file's small space.)
     const near = [docId, this.shared.accessId(docId)]
-    return this.engine.getDoc(docId)?.ydoc.getMap('people').get(userId)?.name || near.map((id) => this.files.get(id)?.names?.[userId] || this.engine.status(id)?.peers.find((p) => p.userId === userId)?.name).find(Boolean) || (entry?.owner?.userId === userId && entry.owner.name) || this._orgName(userId) || `Someone (${userId.slice(0, 8)})`
+    return this.engine.getDoc(docId)?.ydoc.getMap('people').get(userId)?.name || near.map((id) => this.files.get(id)?.names?.[userId] || this.engine.status(id)?.peers.find((p) => p.userId === userId)?.name).find(Boolean) || (entry?.owner?.userId === userId && entry.owner.name) || this._orgName(userId) || $t('Someone ({userId})', { userId: userId.slice(0, 8) })
   }
 
   // Every change to who has a file, from its signed log, newest first:
@@ -264,7 +265,7 @@ export class Access {
       const mine = members.owns(this.identity.userId)
       out.push({
         docId: f.docId,
-        title: this.describe(f.docId)?.title || f.title || 'Untitled',
+        title: this.describe(f.docId)?.title || f.title || $t('Untitled'),
         folder: f.type === 'folder',
         role: was.role,
         until: was.until || null,
@@ -283,10 +284,10 @@ export class Access {
   // come back as { links }, good only for someone already let in (anyone
   // else who opens one has to be approved).
   swapPerson (oldId, newId, name = '') {
-    if (oldId === newId || [oldId, newId].includes(this.identity.userId)) throw new Error('Choose two different people, other than you.')
+    if (oldId === newId || [oldId, newId].includes(this.identity.userId)) throw new Error($t('Choose two different people other than yourself.'))
     const places = this.swapPlaces(oldId, newId)
     const enc = this._encOf(newId)
-    if (!enc) throw new Error('Their new identity has to be in one of your files first. Send them a link, and try again once they’ve opened it.')
+    if (!enc) throw new Error($t('Their new identity needs access to one of your files first. Send them a link, and try again after they’ve opened it.'))
     const done = []
     const links = []
     for (const p of places) {
@@ -296,7 +297,7 @@ export class Access {
       this.engine.changeMembers(id, { give: [{ userId: newId, role: owned ? 'coowner' : p.role, enc }], owner: owned ? newId : null })
       if (p.until) this.engine.setMemberAccess(id, newId, { until: p.until, after: p.after })
       this.engine.removeMember(id, oldId, { after: 'keep' })
-      if (!p.has && !p.asking) links.push(this.invite(p.docId, ['editor', 'commenter', 'viewer', 'respondent'].includes(p.role) ? p.role : 'editor', { ask: true, expiresIn: 30 * 864e5, note: name && `${name}, new identity` }))
+      if (!p.has && !p.asking) links.push(this.invite(p.docId, ['editor', 'commenter', 'viewer', 'respondent'].includes(p.role) ? p.role : 'editor', { ask: true, expiresIn: 30 * 864e5, note: name && $t('{name}, new identity', { name }) }))
       done.push(p.title)
     }
     this._swapInOrgs(oldId, newId)
@@ -318,7 +319,7 @@ export class Access {
   // see the same number for each other only if each has the other's real ID
   // (40 digits, about 132 bits), so reading it out loud settles it.
   checkNumber (userId) {
-    if (!/^[0-9a-f]{64}$/.test(String(userId))) throw new Error('There’s nothing to compare for this person.')
+    if (!/^[0-9a-f]{64}$/.test(String(userId))) throw new Error($t('There’s no verification number for this person.'))
     const h = crypto.createHash('sha512').update(`commonplace/v1/check|${[this.identity.userId, userId].sort().join('|')}`).digest()
     return Array.from({ length: 8 }, (_, i) => String(h.readUIntBE(i * 6, 6) % 100000).padStart(5, '0')).join(' ')
   }

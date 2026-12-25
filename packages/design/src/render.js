@@ -3,6 +3,7 @@
 // board (lines, drawing); this one draws frames, images, components and
 // their copies, and the styled shapes and words of a design.
 
+import { $t } from '@commonplace/words'
 import { shapeSvg as boardShapeSvg, turned, wrap, textBox, DEFS } from '@commonplace/whiteboard/render'
 import { bounds, extent } from '@commonplace/whiteboard/model'
 import { stackOf } from '@commonplace/type'
@@ -145,14 +146,14 @@ function plain (s, how) {
       const { fill, defs } = fillOf({ ...s, color: s.color || '#ffffff' })
       // (A page with a bleed is painted out to it.)
       const out = exporting ? how.bleed || 0 : 0
-      const name = exporting ? '' : `<text x="${x}" y="${y - 10}" font-family="${esc(LABEL)}" font-size="${Math.max(14, Math.min(28, w / 40))}" fill="#6b6f7a">${esc(s.name || 'Frame')}</text>`
+      const name = exporting ? '' : `<text x="${x}" y="${y - 10}" font-family="${esc(LABEL)}" font-size="${Math.max(14, Math.min(28, w / 40))}" fill="#6b6f7a">${esc(s.name || $t('Frame'))}</text>`
       const under = s.under ? `<g clip-path="url(#clip-${esc(s.id)})">${s.under.map((c) => shapeSvg(c, { ...how, exporting: true, masks: s.under })).join('')}</g>` : ''
       return `${name}${defs ? `<defs>${defs}</defs>` : ''}<rect x="${x - out}" y="${y - out}" width="${w + out * 2}" height="${h + out * 2}" rx="${s.radius || 0}" fill="${fill}"${lineOf(s) || (exporting ? '' : ' stroke="#d6d4cf" stroke-width="1"')}/>${under}`
     }
     case 'story':
       return dressed(s, storyLines(s) || (exporting ? '' : `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="transparent"/>`))
     case 'component':
-      return exporting ? '' : `<text x="${x}" y="${y - 10}" font-family="${esc(LABEL)}" font-size="16" fill="#7a4fb0">◆ ${esc(s.name || 'Component')}</text><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#7a4fb0" stroke-width="1.5" stroke-dasharray="6 4"/>`
+      return exporting ? '' : `<text x="${x}" y="${y - 10}" font-family="${esc(LABEL)}" font-size="16" fill="#7a4fb0">◆ ${esc(s.name || $t('Component'))}</text><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#7a4fb0" stroke-width="1.5" stroke-dasharray="6 4"/>`
     case 'instance': {
       // A copy: the component's shapes, moved and scaled into this box, the
       // words that are its own in place of theirs.

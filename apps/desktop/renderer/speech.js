@@ -2,6 +2,7 @@
 // question the first time (what it listens with is a download), and sound on
 // its way to the background, a piece at a time (@commonplace/formats/speech).
 
+import { $t } from '@commonplace/words'
 import { Input, UrlSource, ALL_FORMATS, AudioBufferSink } from 'mediabunny'
 import { RATE, cutter } from '@commonplace/formats/speech'
 import { cp, formatBytes } from './state.js'
@@ -15,12 +16,12 @@ export async function canListen () {
 
 function offer (now) {
   return new Promise((resolve) => {
-    const d = el('dialog', { class: 'dialog', 'aria-label': 'Write down what’s said' })
+    const d = el('dialog', { class: 'dialog', 'aria-label': $t('Transcribe') })
     const wrong = el('p', { class: 'file-warn', role: 'alert', hidden: '' })
     const bar = el('span', {})
-    const progress = el('div', { class: 'file-progress', role: 'progressbar', 'aria-label': 'Downloading', 'aria-valuemin': '0', 'aria-valuemax': '100', hidden: '' }, bar)
-    const go = el('button', { type: 'button', class: 'btn btn-primary', onclick: () => run(() => cp.speechGet()) }, `Download (${formatBytes(now.size)})`)
-    const have = el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => run(() => cp.speechChoose()) }, 'I have the file…')
+    const progress = el('div', { class: 'file-progress', role: 'progressbar', 'aria-label': $t('Downloading'), 'aria-valuemin': '0', 'aria-valuemax': '100', hidden: '' }, bar)
+    const go = el('button', { type: 'button', class: 'btn btn-primary', onclick: () => run(() => cp.speechGet()) }, $t('Download ({formatBytes})', { formatBytes: formatBytes(now.size) }))
+    const have = el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => run(() => cp.speechChoose()) }, $t('I have the file…'))
     const done = (ok) => { off(); if (!ok) cp.speechStop(); d.close(); d.remove(); resolve(ok) }
     const show = (s) => {
       const on = s.getting !== null
@@ -35,11 +36,11 @@ function offer (now) {
     }
     const off = cp.onSpeech(show) || (() => {})
     d.append(
-      el('h2', {}, 'Write down what’s said'),
-      el('p', {}, `This computer needs something to listen with first: a speech model, downloaded once from ${now.from}. After that it works with no internet, in 99 languages.`),
-      el('p', { class: 'fineprint-plain' }, 'It all happens on this computer. No sound is sent anywhere. (The model is OpenAI’s Whisper, free to use. It makes mistakes, names most of all.)'),
+      el('h2', {}, $t('Transcribe')),
+      el('p', {}, $t('Transcription requires a speech model, downloaded once from {from}. After that it works offline, in 99 languages.', { from: now.from })),
+      el('p', { class: 'fineprint-plain' }, $t('Transcription runs entirely on this computer, and no audio is sent anywhere. It uses OpenAI’s Whisper model, which is free. It makes mistakes, especially with names.')),
       progress, wrong,
-      el('div', { class: 'dialog-actions' }, have, el('button', { type: 'button', class: 'btn', onclick: () => done(false) }, 'Cancel'), go))
+      el('div', { class: 'dialog-actions' }, have, el('button', { type: 'button', class: 'btn', onclick: () => done(false) }, $t('Cancel')), go))
     d.addEventListener('cancel', () => done(false))
     document.body.append(d)
     show(now)
@@ -81,8 +82,8 @@ export async function hearFile (src, { tell = () => {}, onLines = () => {}, stop
   let wrong = null
   try {
     const track = await input.getPrimaryAudioTrack()
-    if (!track) throw new Error('There’s no sound in this file.')
-    if (!(await track.canDecode())) throw new Error('This kind of sound can’t be listened to here.')
+    if (!track) throw new Error($t('This file has no audio.'))
+    if (!(await track.canDecode())) throw new Error($t('This audio format can’t be transcribed.'))
     const length = await input.computeDuration()
     let heard = 0
     const ear = listener({ onLines: async (more) => { lines.push(...more); heard = more.at(-1).end; await onLines(more); tell(Math.min(1, heard / length)) }, onError: (err) => { wrong ||= err } })

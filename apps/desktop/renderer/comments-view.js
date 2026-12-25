@@ -9,6 +9,7 @@
 //   reveal(anchor) show and select it
 //   mark(threads)  optional: draw markers on what has open threads
 
+import { $t, locale } from '@commonplace/words'
 import { addThread, reply, editMessage, deleteMessage, setResolved, readThreads, mentionsIn, filesIn } from '@commonplace/core/threads'
 import { recordSuggestions, suggestionAuthor } from '@commonplace/docs/comments'
 import { commentAnchors, textAnchor, suggestionList } from '@commonplace/docs/editor'
@@ -42,7 +43,7 @@ const canComment = () => onDisk() || can(thisFile(), 'comment')
 // People who can't edit (viewers, commenters) aren't in the file's people
 // map; their names come from the members list.
 const memberName = (userId) => fileOf(state.open)?.members?.find((m) => m.userId === userId)?.name
-const nameOf = (ydoc, userId) => (userId === myId() ? 'You' : named(userId) || ydoc.getMap(PEOPLE).get(userId)?.name || memberName(userId) || 'Someone')
+const nameOf = (ydoc, userId) => (userId === myId() ? $t('You') : named(userId) || ydoc.getMap(PEOPLE).get(userId)?.name || memberName(userId) || $t('Someone'))
 const NAMED = ['#2f5fa7', '#c2602a', '#8a5bb8', '#b98a12', '#c34a72', '#3a8a5a']
 const colorOf = (ydoc, userId) => (userId === myId() ? state.me.color : named(userId) ? NAMED[[...named(userId)].reduce((n, c) => n + c.charCodeAt(0), 0) % NAMED.length] : ydoc.getMap(PEOPLE).get(userId)?.color || fileOf(state.open)?.members?.find((m) => m.userId === userId)?.color || '#777777')
 
@@ -92,7 +93,7 @@ export function recordMySuggestions (o, ids) {
 // The comments and suggestions in a document, for a Word file, with people
 // as the names they go by.
 export function reviewFor (o) {
-  const by = (id) => (named(id) ? id : `name:${id === state.me.userId ? state.me.name : o.ydoc.getMap(PEOPLE).get(id)?.name || memberName(id) || 'Someone'}`)
+  const by = (id) => (named(id) ? id : `name:${id === state.me.userId ? state.me.name : o.ydoc.getMap(PEOPLE).get(id)?.name || memberName(id) || $t('Someone')}`)
   return {
     threads: readThreads(o.ydoc).filter((t) => !t.anchor).map((t) => ({ ...t, userId: by(t.userId), messages: t.messages.map((m) => ({ ...m, userId: by(m.userId) })) })),
     suggestions: Object.fromEntries([...o.ydoc.getMap('suggestions')].map(([id, x]) => [id, { userId: by(x.userId), at: x.at }]))
@@ -128,7 +129,7 @@ export function openComments ({ composing = null } = {}) {
   const o = state.open
   if (!o) return
   if (openPanelName() !== 'comments') {
-    const body = openPanel('comments', { title: 'Comments', onClose: () => { view = null; if (state.open === o) applyHighlights(o) } })
+    const body = openPanel('comments', { title: $t('Comments'), onClose: () => { view = null; if (state.open === o) applyHighlights(o) } })
     view = { o, body, drafts: new Map(), composing: null, active: null, showResolved: false }
   }
   if (composing) view.composing = composing
@@ -151,15 +152,15 @@ export function showThread (id) {
 export function newComment () {
   const o = state.open
   if (!o) return
-  if (!canComment()) { toast('Only people who can edit or comment on this file can comment.'); return }
+  if (!canComment()) { toast($t('Only people who can edit or comment on this file can add comments.')); return }
   if (!textMode(o)) {
-    const cur = o.view.comments.current?.() || { anchor: { kind: 'file' }, label: 'This file' }
+    const cur = o.view.comments.current?.() || { anchor: { kind: 'file' }, label: $t('This file') }
     openComments({ composing: { quote: cur.label, anchor: cur.anchor } })
     queueMicrotask(() => view?.body.querySelector('.composer textarea')?.focus())
     return
   }
   const { from, to, empty } = o.editor.state.selection
-  if (empty) { toast('Select the text you want to comment on.'); return }
+  if (empty) { toast($t('Select the text to comment on.')); return }
   // Without edit access the text can't carry a mark, so the thread carries its anchor.
   const anchor = canEdit() ? null : textAnchor(o.editor, from, to)
   openComments({ composing: { quote: o.editor.state.doc.textBetween(from, to, ' ').slice(0, 300), from, to, anchor } })
@@ -191,23 +192,23 @@ function render () {
 
   const out = []
   if (v.composing) out.push(composer(v))
-  else if (writable && !editable) out.push(el('button', { type: 'button', class: 'btn comment-start', onclick: () => newComment() }, 'Comment on the selection'))
+  else if (writable && !editable) out.push(el('button', { type: 'button', class: 'btn comment-start', onclick: () => newComment() }, $t('Comment on selection')))
   if (!items.length && !v.composing) {
     out.push(el('p', { class: 'panel-note' }, editable
-      ? 'Select some text and choose Comment to start a discussion. Switch to Suggesting to propose edits others can accept.'
-      : writable ? 'Select some text and choose Comment to start a discussion.' : 'No comments or suggestions yet.'))
+      ? $t('Select text and choose Comment to start a discussion. Switch to Suggesting to propose edits others can accept.')
+      : writable ? $t('Select text and choose Comment to start a discussion.') : $t('No comments or suggestions yet.')))
   }
   const count = items.filter((x) => x.kind === 'suggestion').length
   if (editable && count > 1) {
     const all = (accept) => () => { o.editor.chain().settleSuggestions(accept).run(); render() }
-    out.push(el('div', { class: 'suggestion-all' }, el('span', {}, `${count} suggestions`), el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: all(true) }, 'Accept all'), el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: all(false) }, 'Reject all')))
+    out.push(el('div', { class: 'suggestion-all' }, el('span', {}, $t('{count} suggestions', { count })), el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: all(true) }, $t('Accept all')), el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: all(false) }, $t('Reject all'))))
   }
   for (const item of items) out.push(item.kind === 'thread' ? threadCard(v, item.t, anchors.get(item.t.id), writable) : suggestionCard(v, item.s, editable))
 
   const resolved = threads.filter((x) => x.resolved)
   if (resolved.length) {
     out.push(el('button', { type: 'button', class: 'panel-toggle', 'aria-expanded': String(v.showResolved), onclick: () => { v.showResolved = !v.showResolved; render() } },
-      `${v.showResolved ? 'Hide' : 'Show'} ${resolved.length} resolved`))
+      $t('{hasShowResolved, select, true {Hide} other {Show}} {resolvedCount} resolved', { hasShowResolved: Boolean(v.showResolved), resolvedCount: resolved.length })))
     if (v.showResolved) for (const t of resolved) out.push(threadCard(v, t, anchors.get(t.id), writable))
   }
   v.body.replaceChildren(...out)
@@ -223,19 +224,19 @@ function renderThreads (v, writable, focused) {
   if (v.composing) out.push(composer(v))
   else if (writable) {
     const cur = o.view.comments.current?.()
-    out.push(el('button', { type: 'button', class: 'btn comment-start', onclick: () => newComment() }, !cur ? 'Comment on this file' : cur.anchor.kind === 'time' ? 'Comment on this moment' : `Comment on ${cur.label}`))
+    out.push(el('button', { type: 'button', class: 'btn comment-start', onclick: () => newComment() }, !cur ? $t('Comment on this file') : cur.anchor.kind === 'time' ? $t('Comment on this moment') : $t('Comment on {label}', { label: cur.label })))
   }
   const open = threads.filter((t) => !t.resolved)
   if (!open.length && !v.composing) {
     out.push(el('p', { class: 'panel-note' }, writable
-      ? 'Select something and comment on it, or comment on the whole file. Type @ for someone, who’ll be told, or a file.'
-      : 'No comments yet.'))
+      ? $t('Select something to comment on it, or comment on the entire file. Type @ to mention a person or a file.')
+      : $t('No comments yet.')))
   }
   for (const t of open) out.push(threadCard(v, t, null, writable))
   const resolved = threads.filter((x) => x.resolved)
   if (resolved.length) {
     out.push(el('button', { type: 'button', class: 'panel-toggle', 'aria-expanded': String(v.showResolved), onclick: () => { v.showResolved = !v.showResolved; render() } },
-      `${v.showResolved ? 'Hide' : 'Show'} ${resolved.length} resolved`))
+      $t('{hasShowResolved, select, true {Hide} other {Show}} {resolvedCount} resolved', { hasShowResolved: Boolean(v.showResolved), resolvedCount: resolved.length })))
     if (v.showResolved) for (const t of resolved) out.push(threadCard(v, t, null, writable))
   }
   v.body.replaceChildren(...out)
@@ -245,7 +246,7 @@ function renderThreads (v, writable, focused) {
 
 // What a thread is about, in words; null when that thing is gone.
 function anchorLabel (o, t) {
-  if (!t.anchor || t.anchor.kind === 'file') return 'This file'
+  if (!t.anchor || t.anchor.kind === 'file') return $t('This file')
   try { return o.view.comments.label(t.anchor, t) } catch { return null }
 }
 
@@ -260,19 +261,19 @@ const namesIn = (o, text, before = []) => ({ mentions: mentionsIn(text, people(o
 
 // A message's text with the people and files it mentions picked out.
 function messageText (o, m) {
-  if (!m.text) return el('p', { class: 'message-text message-quiet' }, 'Highlighted') // (a highlight without a note)
+  if (!m.text) return el('p', { class: 'message-text message-quiet' }, $t('Highlighted')) // (a highlight without a note)
   const files = new Map((m.files || []).map((f) => [`@${f.name}`, f.id]))
   const names = [...(m.mentions || []).map((id) => (id === state.me.userId ? state.me.name : people(o).find((p) => p.userId === id)?.name)).filter(Boolean).map((n) => `@${n}`), ...files.keys()].sort((a, b) => b.length - a.length)
   if (!names.length) return el('p', { class: 'message-text' }, m.text)
   const pattern = new RegExp(`(${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'g')
   const named = (part) => (files.has(part)
-    ? el('button', { type: 'button', class: 'mention mention-file', 'data-peek': files.get(part), onclick: () => (state.files.some((f) => f.docId === files.get(part)) ? openFile(files.get(part)) : toast(`${part.slice(1)} isn’t in your Drive.`)) }, part.slice(1))
+    ? el('button', { type: 'button', class: 'mention mention-file', 'data-peek': files.get(part), onclick: () => (state.files.some((f) => f.docId === files.get(part)) ? openFile(files.get(part)) : toast($t('{part} isn’t in your Drive.', { part: part.slice(1) }))) }, part.slice(1))
     : el('span', { class: `mention${part === `@${state.me.name}` ? ' mention-me' : ''}` }, part))
   return el('p', { class: 'message-text' }, ...m.text.split(pattern).map((part, i) => (i % 2 ? named(part) : part)))
 }
 
 function composer (v) {
-  const box = el('textarea', { rows: '3', 'data-draft': 'new', placeholder: onDisk() ? 'Add a comment' : 'Add a comment. Type @ for a person or a file.', 'aria-label': 'New comment' })
+  const box = el('textarea', { rows: '3', 'data-draft': 'new', placeholder: onDisk() ? $t('Add a comment') : $t('Add a comment. Type @ to mention a person or a file.'), 'aria-label': $t('New comment') })
   const submit = () => {
     const text = box.value.trim()
     if (!text) return
@@ -290,8 +291,8 @@ function composer (v) {
     el('p', { class: 'review-quote' }, v.composing.anchor && v.composing.anchor.kind !== 'text' ? v.composing.quote : `“${v.composing.quote}”`),
     box,
     el('div', { class: 'review-actions' },
-      el('button', { type: 'button', class: 'btn btn-primary', onclick: submit }, 'Comment'),
-      el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { v.composing = null; v.drafts.delete('new'); render() } }, 'Cancel')))
+      el('button', { type: 'button', class: 'btn btn-primary', onclick: submit }, $t('Comment')),
+      el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { v.composing = null; v.drafts.delete('new'); render() } }, $t('Cancel'))))
 }
 
 function select (v, id, anchor, thread = null) {
@@ -311,13 +312,13 @@ function threadCard (v, t, anchor, writable) {
       el('p', { class: 'message-head' },
         el('span', { class: 'message-dot', style: `--c:${colorOf(o.ydoc, m.userId)}`, 'aria-hidden': 'true' }),
         el('strong', {}, nameOf(o.ydoc, m.userId)),
-        el('span', { class: 'message-time', title: m.at ? new Date(m.at).toLocaleString() : null }, m.at ? ago(m.at) : '', m.editedAt ? ' (edited)' : '')),
+        el('span', { class: 'message-time', title: m.at ? new Date(m.at).toLocaleString(locale()) : null }, m.at ? ago(m.at) : '', m.editedAt ? ' ' + $t('(edited)') : '')),
       messageText(o, m),
       mine && writable ? el('div', { class: 'message-tools' },
-        el('button', { type: 'button', class: 'link-button', onclick: (e) => { e.stopPropagation(); editInPlace(v, t, m) } }, 'Edit'),
-        el('button', { type: 'button', class: 'link-button', onclick: (e) => { e.stopPropagation(); deleteMessage(o.ydoc, t.id, m.id, { userId: myId() }); if (textMode(o) && i === 0 && t.messages.length === 1) o.editor.commands.removeComment(t.id) } }, 'Delete')) : null)
+        el('button', { type: 'button', class: 'link-button', onclick: (e) => { e.stopPropagation(); editInPlace(v, t, m) } }, $t('Edit')),
+        el('button', { type: 'button', class: 'link-button', onclick: (e) => { e.stopPropagation(); deleteMessage(o.ydoc, t.id, m.id, { userId: myId() }); if (textMode(o) && i === 0 && t.messages.length === 1) o.editor.commands.removeComment(t.id) } }, $t('Delete'))) : null)
   })
-  const replyBox = writable && !t.resolved ? el('textarea', { rows: '1', 'data-draft': `reply:${t.id}`, placeholder: 'Reply', 'aria-label': 'Reply' }) : null
+  const replyBox = writable && !t.resolved ? el('textarea', { rows: '1', 'data-draft': `reply:${t.id}`, placeholder: $t('Reply'), 'aria-label': $t('Reply') }) : null
   const label = textMode(o) ? null : anchorLabel(o, t)
   const sendReply = () => {
     const text = replyBox.value.trim()
@@ -333,21 +334,21 @@ function threadCard (v, t, anchor, writable) {
     onclick: (e) => { if (!e.target.closest('button, textarea')) select(v, t.id, anchor, t) }
   },
   textMode(o)
-    ? el('p', { class: 'review-quote' }, anchor ? `“${anchor.text.slice(0, 160)}”` : el('em', {}, `The text “${t.quote.slice(0, 80)}” was deleted`))
-    : el('p', { class: 'review-quote' }, label || el('em', {}, `${t.quote || 'What this was about'} was deleted`)),
+    ? el('p', { class: 'review-quote' }, anchor ? `“${anchor.text.slice(0, 160)}”` : el('em', {}, $t('The text “{quote}” was deleted', { quote: t.quote.slice(0, 80) })))
+    : el('p', { class: 'review-quote' }, label || el('em', {}, $t('{quote} was deleted', { quote: t.quote || $t('Original context') }))),
   ...messages,
-  t.resolved ? el('p', { class: 'review-note' }, t.resolvedBy ? `Resolved by ${nameOf(o.ydoc, t.resolvedBy)} ${ago(t.resolvedAt)}` : 'Resolved') : null,
+  t.resolved ? el('p', { class: 'review-note' }, t.resolvedBy ? $t('Resolved by {nameOf} {ago}', { nameOf: nameOf(o.ydoc, t.resolvedBy), ago: ago(t.resolvedAt) }) : $t('Resolved')) : null,
   replyBox,
   writable ? el('div', { class: 'review-actions' },
     t.resolved
-      ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => setResolved(o.ydoc, t.id, false, { userId: myId() }) }, 'Reopen')
-      : el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { setResolved(o.ydoc, t.id, true, { userId: myId() }); if (v.active === t.id) v.active = null } }, 'Resolve')) : null)
+      ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => setResolved(o.ydoc, t.id, false, { userId: myId() }) }, $t('Reopen'))
+      : el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { setResolved(o.ydoc, t.id, true, { userId: myId() }); if (v.active === t.id) v.active = null } }, $t('Resolve'))) : null)
 }
 
 function editInPlace (v, t, m) {
   const card = v.body.querySelector(`.review-card[data-id="${CSS.escape(t.id)}"]`)
   const msg = [...card.querySelectorAll('.message')][t.messages.findIndex((x) => x.id === m.id)]
-  const box = el('textarea', { rows: '3', 'data-draft': `edit:${m.id}`, 'aria-label': 'Edit comment' })
+  const box = el('textarea', { rows: '3', 'data-draft': `edit:${m.id}`, 'aria-label': $t('Edit comment') })
   box.value = m.text
   const save = () => { editMessage(v.o.ydoc, t.id, m.id, { userId: myId(), text: box.value, ...namesIn(v.o, box.value, m.files) }); v.drafts.delete(`edit:${m.id}`) }
   box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); save() } else if (e.key === 'Escape') render() })
@@ -361,9 +362,9 @@ function suggestionCard (v, s, writable) {
   const { o } = v
   const who = suggestionAuthor(o.ydoc, s.id)
   const parts = []
-  if (s.inserted) parts.push(el('p', { class: 'suggest-line' }, el('span', { class: 'suggest-kind' }, 'Add'), el('ins', {}, s.inserted.slice(0, 200))))
-  if (s.deleted) parts.push(el('p', { class: 'suggest-line' }, el('span', { class: 'suggest-kind' }, 'Delete'), el('del', {}, s.deleted.slice(0, 200))))
-  if (!s.inserted && !s.deleted) parts.push(el('p', { class: 'suggest-line' }, el('span', { class: 'suggest-kind' }, s.kinds.includes('modification') ? 'Formatting change' : 'Change')))
+  if (s.inserted) parts.push(el('p', { class: 'suggest-line' }, el('span', { class: 'suggest-kind' }, $t('Add')), el('ins', {}, s.inserted.slice(0, 200))))
+  if (s.deleted) parts.push(el('p', { class: 'suggest-line' }, el('span', { class: 'suggest-kind' }, $t('Delete')), el('del', {}, s.deleted.slice(0, 200))))
+  if (!s.inserted && !s.deleted) parts.push(el('p', { class: 'suggest-line' }, el('span', { class: 'suggest-kind' }, s.kinds.includes('modification') ? $t('Formatting change') : $t('Change'))))
   const run = (cmd) => (e) => { e.stopPropagation(); o.editor.chain().focus()[cmd](s.id).run() }
   return el('div', {
     class: `review-card suggestion${v.active === s.id ? ' active' : ''}`,
@@ -372,10 +373,10 @@ function suggestionCard (v, s, writable) {
   },
   el('p', { class: 'message-head' },
     el('span', { class: 'message-dot', style: `--c:${colorOf(o.ydoc, who?.userId)}`, 'aria-hidden': 'true' }),
-    el('strong', {}, who ? (who.by ? `${who.by}, for ${who.userId === myId() ? 'you' : nameOf(o.ydoc, who.userId)}` : nameOf(o.ydoc, who.userId)) : 'Someone'),
-    el('span', { class: 'message-time' }, who?.at ? `suggested ${ago(who.at)}` : 'suggested')),
+    el('strong', {}, who ? (who.by ? $t('{by}, for {isUserId, select, true {you} other {{nameOf}}}', { by: who.by, nameOf: !(who.userId === myId()) ? nameOf(o.ydoc, who.userId) : '', isUserId: who.userId === myId() }) : nameOf(o.ydoc, who.userId)) : $t('Someone')),
+    el('span', { class: 'message-time' }, who?.at ? $t('suggested {ago}', { ago: ago(who.at) }) : $t('suggested'))),
   ...parts,
   writable ? el('div', { class: 'review-actions' },
-    el('button', { type: 'button', class: 'btn btn-primary', onclick: run('acceptSuggestion') }, 'Accept'),
-    el('button', { type: 'button', class: 'btn btn-quiet', onclick: run('rejectSuggestion') }, 'Reject')) : null)
+    el('button', { type: 'button', class: 'btn btn-primary', onclick: run('acceptSuggestion') }, $t('Accept')),
+    el('button', { type: 'button', class: 'btn btn-quiet', onclick: run('rejectSuggestion') }, $t('Reject'))) : null)
 }

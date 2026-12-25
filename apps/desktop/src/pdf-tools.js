@@ -4,12 +4,13 @@
 // readers show. Every function takes the file's bytes and returns new ones;
 // what to do with them (a new version, a new file) is up to the caller.
 
+import { $t } from '@commonplace/words'
 import { PDFDocument, PDFName, PDFString, PDFNumber, PDFArray, PDFHexString, degrees, PDFTextField, PDFCheckBox, PDFRadioGroup, PDFDropdown, PDFOptionList, PDFDict, PDFRawStream, decodePDFRawStream, StandardFonts, rgb, setTextRenderingMode, TextRenderingMode } from 'pdf-lib'
 
 const MAX_PAGES = 5000
 async function load (bytes) {
   try { return await PDFDocument.load(bytes, { ignoreEncryption: false, updateMetadata: false }) } catch (err) {
-    if (/encrypted/i.test(err.message)) throw new Error('This PDF is locked, so it can’t be changed here.')
+    if (/encrypted/i.test(err.message)) throw new Error($t('This PDF is locked, so it can’t be edited here.'))
     throw err
   }
 }
@@ -27,19 +28,19 @@ export async function pageCount (bytes) {
 export async function arrangePages (bytes, order) {
   const src = await load(bytes)
   const n = src.getPageCount()
-  if (!Array.isArray(order) || !order.length) throw new Error('A PDF needs at least one page.')
-  if (order.length > MAX_PAGES) throw new Error('That’s too many pages.')
+  if (!Array.isArray(order) || !order.length) throw new Error($t('A PDF must have at least one page.'))
+  if (order.length > MAX_PAGES) throw new Error($t('There are too many pages.'))
   const out = await PDFDocument.create()
   copyInfo(src, out)
   const indices = order.map((o) => {
     const i = Number(o.page) - 1
-    if (!Number.isInteger(i) || i < 0 || i >= n) throw new Error(`There’s no page ${o.page}.`)
+    if (!Number.isInteger(i) || i < 0 || i >= n) throw new Error($t('There’s no page {page}.', { page: o.page }))
     return i
   })
   const pages = await out.copyPages(src, indices)
   pages.forEach((p, k) => {
     const turn = ((Number(order[k].rotate) || 0) % 360 + 360) % 360
-    if (turn % 90) throw new Error('Pages turn by quarter turns.')
+    if (turn % 90) throw new Error($t('Pages can be rotated only in 90° steps.'))
     if (turn) p.setRotation(degrees((p.getRotation().angle + turn) % 360))
     out.addPage(p)
   })
@@ -51,10 +52,10 @@ export async function arrangePages (bytes, order) {
 export async function splitPages (bytes, ranges) {
   const src = await load(bytes)
   const n = src.getPageCount()
-  if (!Array.isArray(ranges) || !ranges.length) throw new Error('Say which pages go in each file.')
+  if (!Array.isArray(ranges) || !ranges.length) throw new Error($t('Choose which pages go in each file.'))
   const out = []
   for (const [from, to] of ranges) {
-    if (!(from >= 1 && to >= from && to <= n)) throw new Error(`Pages ${from}–${to} aren’t in this PDF (it has ${n}).`)
+    if (!(from >= 1 && to >= from && to <= n)) throw new Error($t('Pages {from}–{to} aren’t in this PDF (it has {n}).', { from, to, n }))
     const doc = await PDFDocument.create()
     copyInfo(src, doc)
     for (const p of await doc.copyPages(src, Array.from({ length: to - from + 1 }, (_, k) => from - 1 + k))) doc.addPage(p)
@@ -65,7 +66,7 @@ export async function splitPages (bytes, ranges) {
 
 // One PDF from several, in order.
 export async function mergePdfs (list) {
-  if (!Array.isArray(list) || list.length < 2) throw new Error('Pick at least two PDFs to put together.')
+  if (!Array.isArray(list) || list.length < 2) throw new Error($t('Select at least two PDFs to combine.'))
   const out = await PDFDocument.create()
   let first = true
   for (const bytes of list) {
@@ -73,7 +74,7 @@ export async function mergePdfs (list) {
     if (first) { copyInfo(src, out); first = false }
     for (const p of await out.copyPages(src, src.getPageIndices())) {
       out.addPage(p)
-      if (out.getPageCount() > MAX_PAGES) throw new Error('That’s too many pages.')
+      if (out.getPageCount() > MAX_PAGES) throw new Error($t('There are too many pages.'))
     }
   }
   return Buffer.from(await out.save())
@@ -114,7 +115,7 @@ export async function fillForm (bytes, values, { flatten = false } = {}) {
   const form = doc.getForm()
   for (const [name, value] of Object.entries(values || {})) {
     let f
-    try { f = form.getField(name) } catch { throw new Error(`There’s no field called “${name}”.`) }
+    try { f = form.getField(name) } catch { throw new Error($t('There’s no field named “{name}”.', { name })) }
     if (f.isReadOnly()) continue
     if (f instanceof PDFTextField) {
       const text = String(value ?? '')
@@ -136,7 +137,7 @@ export async function fillForm (bytes, values, { flatten = false } = {}) {
 export async function placeSignature (bytes, { page, x, y, width, png }) {
   const doc = await load(bytes)
   const p = doc.getPage(Number(page) - 1)
-  if (!p) throw new Error(`There’s no page ${page}.`)
+  if (!p) throw new Error($t('There’s no page {page}.', { page }))
   const image = await doc.embedPng(png)
   const { width: pw, height: ph } = p.getSize()
   const turn = p.getRotation().angle % 360
@@ -175,10 +176,10 @@ export async function redactPages (bytes, pages) {
   const n = src.getPageCount()
   const by = new Map()
   for (const p of pages || []) {
-    if (!Number.isInteger(p.page) || p.page < 1 || p.page > n) throw new Error(`There’s no page ${p.page}.`)
+    if (!Number.isInteger(p.page) || p.page < 1 || p.page > n) throw new Error($t('There’s no page {page}.', { page: p.page }))
     by.set(p.page - 1, p)
   }
-  if (!by.size) throw new Error('Choose what to take out first.')
+  if (!by.size) throw new Error($t('Mark something to redact first.'))
   const empty = (dict) => { for (const key of dict.keys()) dict.delete(key) }
   for (const i of by.keys()) {
     const { node } = src.getPage(i)
@@ -236,7 +237,7 @@ function onlyUsed (doc, node) {
   const X = PDFName.of('XObject')
   const RES = PDFName.of('Resources')
   const said = (stream) => {
-    try { return Buffer.from(stream instanceof PDFRawStream ? decodePDFRawStream(stream).decode() : stream.getUnencodedContents()).toString('latin1') } catch { throw new Error('Part of this PDF can’t be read, so it can’t be redacted safely here.') }
+    try { return Buffer.from(stream instanceof PDFRawStream ? decodePDFRawStream(stream).decode() : stream.getUnencodedContents()).toString('latin1') } catch { throw new Error($t('Part of this PDF can’t be read, so it can’t be redacted safely here.')) }
   }
   const names = (text) => new Set([...text.matchAll(/\/([^\s/<>[\](){}%]+)\s+Do\b/g)].map((m) => PDFName.of(m[1])))
   const contents = node.Contents()
@@ -271,7 +272,7 @@ function onlyUsed (doc, node) {
 
 // ---- page numbers and words across ----------------------------------------------
 
-export const NUMBERS = { plain: (n) => String(n), page: (n) => `Page ${n}`, of: (n, all) => `Page ${n} of ${all}`, bates: (n, _all, prefix) => `${prefix}${String(n).padStart(6, '0')}` }
+export const NUMBERS = { plain: (n) => String(n), page: (n) => $t('Page {n}', { n }), of: (n, all) => $t('Page {n} of {all}', { n, all }), bates: (n, _all, prefix) => `${prefix}${String(n).padStart(6, '0')}` }
 export const PLACES = ['bottom-center', 'bottom-right', 'bottom-left', 'top-center', 'top-right', 'top-left']
 
 // numbers: { style, place, start, skipFirst, prefix } or null; across: words
@@ -281,8 +282,8 @@ export async function stampPages (bytes, { numbers = null, across = '' }) {
   const [plain, bold] = [await doc.embedFont(StandardFonts.Helvetica), await doc.embedFont(StandardFonts.HelveticaBold)]
   const pages = doc.getPages()
   const words = String(across || '').trim().slice(0, 60)
-  try { bold.encodeText(words); plain.encodeText(numbers?.prefix || '') } catch { throw new Error('Only the letters of Western European languages can be put on a PDF’s pages for now.') }
-  if (!numbers && !words) throw new Error('Choose page numbers, or type the words to put across.')
+  try { bold.encodeText(words); plain.encodeText(numbers?.prefix || '') } catch { throw new Error($t('Only Western European characters can currently be added to PDF pages.')) }
+  if (!numbers && !words) throw new Error($t('Choose a page number style, or enter watermark text.'))
   const style = NUMBERS[numbers?.style] || NUMBERS.plain
   const [side, along] = (PLACES.includes(numbers?.place) ? numbers.place : PLACES[0]).split('-')
   const start = Math.max(0, Math.round(Number(numbers?.start ?? 1) || 0))
@@ -343,7 +344,7 @@ export async function addHighlights (bytes, highlights) {
     }
     const annot = ctx.obj({
       Type: 'Annot',
-      Subtype: 'Highlight',
+      Subtype: $t('Highlight'),
       Rect: [x1, y1, x2, y2],
       QuadPoints: quads,
       C: RGB[h.color] || RGB.yellow,
@@ -379,7 +380,7 @@ export async function readHighlights (bytes) {
       for (let j = 0; j + 7 < q.length; j += 8) rects.push([q[j], q[j + 5], q[j + 2], q[j + 1]])
       const text = (x) => { const v = a.lookup(PDFName.of(x)); return v?.decodeText ? v.decodeText() : '' }
       const c = a.lookupMaybe(PDFName.of('C'), PDFArray)?.asArray().map((n) => n.asNumber?.() ?? 0)
-      out.push({ page: i + 1, index, rects, color: c?.length === 3 ? nearest(c) : 'yellow', text: text('Contents'), author: text('T') })
+      out.push({ page: i + 1, index, rects, color: c?.length === 3 ? nearest(c) : 'yellow', text: text($t('Contents')), author: text('T') })
     })
   })
   return out
@@ -390,7 +391,7 @@ const nearest = (c) => Object.entries(RGB).map(([name, v]) => [name, v.reduce((n
 export async function changeHighlight (bytes, { page, index }, patch) {
   const doc = await load(bytes)
   const h = highlightsOn(doc.getPage(Number(page) - 1))[Number(index)]
-  if (!h) throw new Error('That highlight isn’t there any more.')
+  if (!h) throw new Error($t('This highlight no longer exists.'))
   if (!patch) h.annots.remove(h.k)
   else {
     if ('text' in patch) h.a.set(PDFName.of('Contents'), PDFHexString.fromText(String(patch.text || '').slice(0, 4000)))

@@ -14,8 +14,9 @@
     "./scopes": "./src/scopes.js"
   },
   "dependencies": {
-    "@commonplace/type": "*",
     "@commonplace/core": "*",
+    "@commonplace/type": "*",
+    "@commonplace/words": "0.1.0",
     "yjs": "^13.6.33"
   }
 }

@@ -65,6 +65,7 @@
 // already have can be deleted by commonplace ('hide'), but nothing can stop
 // someone who saved it some other way. That is the contract.
 
+import { $t } from '@commonplace/words'
 import crypto from 'node:crypto'
 import { Chain } from './chain.js'
 import { sealTo } from './seal.js'
@@ -335,7 +336,7 @@ export class Membership extends Chain {
 
   // Appends an entry signed by the owner or a manager.
   append (identity, body) {
-    if (!this.mayManage(identity.userId)) throw new Error('Only the owner and people who can share can change who has access.')
+    if (!this.mayManage(identity.userId)) throw new Error($t('Only the owner and people who can share can change who has access.'))
     return super.append(identity, body)
   }
 
@@ -426,9 +427,9 @@ export class Membership extends Chain {
   // org: the space is an organization (drive/orgs.js), so the person joining
   // isn't shown a file.
   createInvite (identity, role, { expiresAt = null, once = false, ask = false, relays = [], until = null, after = 'keep', guest = false, file = null, org = false, at = null } = {}) {
-    if (!this.mayManage(identity.userId)) throw new Error('Only the owner and people who can share can invite people.')
-    if (role === 'coowner') throw new Error('Nobody becomes a co-owner with a link. Invite them first, then change their role.')
-    if (role === 'manager' && !this.owns(identity.userId)) throw new Error('Only the owner and co-owners can let people share.')
+    if (!this.mayManage(identity.userId)) throw new Error($t('Only the owner and people who can share can invite people.'))
+    if (role === 'coowner') throw new Error($t('A link can’t make someone a co-owner. Invite them first, then change their role.'))
+    if (role === 'manager' && !this.owns(identity.userId)) throw new Error($t('Only the owner and co-owners can let people share.'))
     const body = {
       d: this.docId,
       r: GIVEN_ROLES.includes(role) ? role : 'editor',
@@ -458,7 +459,7 @@ export class Membership extends Chain {
   // (leave both out to keep what they had).
   // `org`: the organization giving it, null for none (left out: unchanged).
   admit (identity, { userId, role, enc, epochSecret, via, until, after, org }) {
-    if (userId !== this.state.owner && !GIVEN_ROLES.includes(role)) throw new Error('Unknown role.')
+    if (userId !== this.state.owner && !GIVEN_ROLES.includes(role)) throw new Error($t('Unknown role.'))
     const key = this.state.epoch > 0 && enc && epochSecret
       ? { epoch: this.state.epoch, sealed: sealTo(enc, epochSecret) }
       : undefined
@@ -472,7 +473,7 @@ export class Membership extends Chain {
   }
 
   setRole (identity, userId, role) {
-    if (!GIVEN_ROLES.includes(role)) throw new Error('Unknown role.')
+    if (!GIVEN_ROLES.includes(role)) throw new Error($t('Unknown role.'))
     return [this.append(identity, { type: 'role', userId, role })]
   }
 

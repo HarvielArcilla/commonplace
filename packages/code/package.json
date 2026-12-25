@@ -17,6 +17,7 @@
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.3",
     "@commonplace/core": "0.1.0",
+    "@commonplace/words": "0.1.0",
     "@lezer/highlight": "^1.2.5",
     "codemirror": "^6.0.2",
     "diff": "^9.0.0",

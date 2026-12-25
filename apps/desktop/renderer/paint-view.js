@@ -3,6 +3,7 @@
 // so people paint together and anything can be undone. A picture on this
 // computer is painted on with the same easel (local-view.js).
 
+import { $t } from '@commonplace/words'
 import * as Y from 'yjs'
 import { readPage, setPage, readLayers, readLayer, layerIds, addLayer, updateLayer, removeLayer, moveLayer, copyLayer, addMark, packPoints, fitSize, middle, placed, PAINT, LAYERS, BLENDS, SIZES } from '@commonplace/paint/model'
 import { Painting, outline, fontOf, LINE } from '@commonplace/paint/draw'
@@ -16,24 +17,24 @@ import { cp } from './state.js'
 
 const I = (d) => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`
 const TOOLS = [
-  ['brush', 'Brush', 'B', I('<path d="M13.5 2.5 7 9M7 9c-1.5-.7-3 .2-3.2 1.7-.1 1.2-.7 1.8-1.8 2.3 2.6.8 6 .3 6-2.2 0-.8-.4-1.4-1-1.8z"/>')],
-  ['pencil', 'Pencil', 'P', I('<path d="m2.5 13.5.8-3L11 2.8l2.2 2.2-7.7 7.7zM9.5 4.3l2.2 2.2"/>')],
-  ['marker', 'Marker', 'M', I('<path d="m9.5 2.5 4 4-5 5H4.5v-4zM2 14h12"/>')],
-  ['air', 'Airbrush', 'A', I('<path d="M5 6.5h4.5v7H5zM6 6.5V4h2.5v2.5"/><path d="M11 3h.1M13 2h.1M13 4h.1M11.5 5h.1" stroke-width="1.7"/>')],
-  ['eraser', 'Eraser', 'E', I('<path d="m2.7 9.7 6-6 4.3 4.3-5.5 5.5H5.2zM5.7 6.7 10 11M7 13.5h6.5"/>')],
-  ['fill', 'Fill', 'G', I('<path d="m7.5 2.5 5 5-5.5 5.5-5-5zM2.3 7.7h10M13.5 10c.8 1.2 1 1.8 1 2.3a1 1 0 0 1-2 0c0-.5.2-1.1 1-2.3z"/>')],
-  ['pick', 'Take a color', 'I', I('<path d="m8.5 5.5 2 2-5.5 5.5H3v-2zM9.5 3.7l2.8 2.8M10.3 4.5l1.4-1.4a1.3 1.3 0 0 1 1.9 1.9l-1.4 1.4"/>')],
-  ['line', 'Line', 'L', I('<path d="M3 13 13 3"/>')],
-  ['arrow', 'Arrow', 'W', I('<path d="M3 13 13 3M7.5 3H13v5.5"/>')],
-  ['rect', 'Rectangle', 'R', I('<path d="M2.5 4h11v8.5h-11z"/>')],
-  ['ellipse', 'Ellipse', 'O', I('<ellipse cx="8" cy="8" rx="5.5" ry="4.5"/>')],
-  ['text', 'Text', 'T', I('<path d="M3.5 4.5V3h9v1.5M8 3v10M6.5 13h3"/>')],
-  ['select', 'Pick up a piece', 'S', I('<path d="M2.5 4.5v-2h2M7 2.5h2M11.5 2.5h2v2M13.5 7v2M13.5 11.5v2h-2M9 13.5H7M4.5 13.5h-2v-2M2.5 9V7"/>')],
-  ['lasso', 'Pick up by drawing round it', 'Q', I('<path d="M4.5 10C2 8.5 2 5.5 4.5 4s7-1.3 8.5 1-1 5-4.5 5.5c-1.5.2-3 0-4-.5zM4.5 10c-1 .7-1 2 0 2.3S6 13.5 5 14"/>')],
-  ['stamp', 'Stamp: copy from one place to another', 'C', I('<path d="M6 8.5c.5-2-.8-2.8-.8-4.2a2.8 2.8 0 0 1 5.6 0C10.8 5.7 9.5 6.5 10 8.5h3v2.5H3V8.5zM3.5 13.5h9"/>')],
-  ['heal', 'Heal: brush away a blemish', 'H', I('<path d="m5.2 2.8 8 8a2 2 0 0 1-2.8 2.8l-8-8a2 2 0 0 1 2.8-2.8z"/><path d="M7 8h.1M8 7h.1M8 9h.1M9 8h.1" stroke-width="1.5"/>')],
-  ['blur', 'Soften', 'U', I('<path d="M8 2.3c2.5 3.2 4 5 4 7.2a4 4 0 0 1-8 0c0-2.2 1.5-4 4-7.2z"/>')],
-  ['push', 'Push: drag what’s there along', 'V', I('<path d="M2.5 5c3 0 3.5 3 6 3h5M10.5 5l3 3-3 3M2.5 11c2 0 3-1 4-2"/>')]
+  ['brush', $t('Brush'), 'B', I('<path d="M13.5 2.5 7 9M7 9c-1.5-.7-3 .2-3.2 1.7-.1 1.2-.7 1.8-1.8 2.3 2.6.8 6 .3 6-2.2 0-.8-.4-1.4-1-1.8z"/>')],
+  ['pencil', $t('Pencil'), 'P', I('<path d="m2.5 13.5.8-3L11 2.8l2.2 2.2-7.7 7.7zM9.5 4.3l2.2 2.2"/>')],
+  ['marker', $t('Marker'), 'M', I('<path d="m9.5 2.5 4 4-5 5H4.5v-4zM2 14h12"/>')],
+  ['air', $t('Airbrush'), 'A', I('<path d="M5 6.5h4.5v7H5zM6 6.5V4h2.5v2.5"/><path d="M11 3h.1M13 2h.1M13 4h.1M11.5 5h.1" stroke-width="1.7"/>')],
+  ['eraser', $t('Eraser'), 'E', I('<path d="m2.7 9.7 6-6 4.3 4.3-5.5 5.5H5.2zM5.7 6.7 10 11M7 13.5h6.5"/>')],
+  ['fill', $t('Fill'), 'G', I('<path d="m7.5 2.5 5 5-5.5 5.5-5-5zM2.3 7.7h10M13.5 10c.8 1.2 1 1.8 1 2.3a1 1 0 0 1-2 0c0-.5.2-1.1 1-2.3z"/>')],
+  ['pick', $t('Eyedropper'), 'I', I('<path d="m8.5 5.5 2 2-5.5 5.5H3v-2zM9.5 3.7l2.8 2.8M10.3 4.5l1.4-1.4a1.3 1.3 0 0 1 1.9 1.9l-1.4 1.4"/>')],
+  ['line', $t('Line'), 'L', I('<path d="M3 13 13 3"/>')],
+  ['arrow', $t('Arrow'), 'W', I('<path d="M3 13 13 3M7.5 3H13v5.5"/>')],
+  ['rect', $t('Rectangle'), 'R', I('<path d="M2.5 4h11v8.5h-11z"/>')],
+  ['ellipse', $t('Ellipse'), 'O', I('<ellipse cx="8" cy="8" rx="5.5" ry="4.5"/>')],
+  ['text', $t('Text'), 'T', I('<path d="M3.5 4.5V3h9v1.5M8 3v10M6.5 13h3"/>')],
+  ['select', $t('Rectangle select'), 'S', I('<path d="M2.5 4.5v-2h2M7 2.5h2M11.5 2.5h2v2M13.5 7v2M13.5 11.5v2h-2M9 13.5H7M4.5 13.5h-2v-2M2.5 9V7"/>')],
+  ['lasso', $t('Lasso select'), 'Q', I('<path d="M4.5 10C2 8.5 2 5.5 4.5 4s7-1.3 8.5 1-1 5-4.5 5.5c-1.5.2-3 0-4-.5zM4.5 10c-1 .7-1 2 0 2.3S6 13.5 5 14"/>')],
+  ['stamp', $t('Clone stamp: copy from one place to another'), 'C', I('<path d="M6 8.5c.5-2-.8-2.8-.8-4.2a2.8 2.8 0 0 1 5.6 0C10.8 5.7 9.5 6.5 10 8.5h3v2.5H3V8.5zM3.5 13.5h9"/>')],
+  ['heal', $t('Healing brush: remove a blemish'), 'H', I('<path d="m5.2 2.8 8 8a2 2 0 0 1-2.8 2.8l-8-8a2 2 0 0 1 2.8-2.8z"/><path d="M7 8h.1M8 7h.1M8 9h.1M9 8h.1" stroke-width="1.5"/>')],
+  ['blur', $t('Blur'), 'U', I('<path d="M8 2.3c2.5 3.2 4 5 4 7.2a4 4 0 0 1-8 0c0-2.2 1.5-4 4-7.2z"/>')],
+  ['push', $t('Smudge: push paint along'), 'V', I('<path d="M2.5 5c3 0 3.5 3 6 3h5M10.5 5l3 3-3 3M2.5 11c2 0 3-1 4-2"/>')]
 ]
 const BRUSH = new Set(['brush', 'pencil', 'marker', 'air', 'eraser'])
 const RETOUCH = new Set(['stamp', 'heal', 'blur', 'push'])
@@ -65,8 +66,8 @@ export const mountPaint = (o, { initialContent = null } = {}) => {
       if (format === 'psd') return { payload: { bytes: await v.photoshop() } }
       return { payload: { bytes: await v.picture(format === 'jpg' ? 'image/jpeg' : 'image/png') } }
     },
-    exportFormats: { png: 'PNG picture (.png)', jpg: 'JPEG picture (.jpg)', psd: 'Photoshop (.psd)' },
-    exportHints: { png: 'Exact, and see-through where there’s no paper', jpg: 'Smaller, for photos', psd: 'With its layers, for Photoshop and most other editors' },
+    exportFormats: { png: 'PNG image (.png)', jpg: 'JPEG image (.jpg)', psd: $t('Photoshop (.psd)') },
+    exportHints: { png: $t('Lossless, with transparency where there’s no paper'), jpg: $t('Smaller, for photos'), psd: $t('With layers, for Photoshop and most other editors') },
     comments: false,
     destroy () { v.keepThumb(); v.destroy() }
   }
@@ -78,7 +79,7 @@ export function startFrom (ydoc, { src, w, h }) {
   ydoc.transact(() => {
     setPage(ydoc, { x: 0, y: 0, ...size, paper: null })
     for (const id of layerIds(ydoc)) ydoc.getMap(LAYERS).delete(id)
-    addLayer(ydoc, { name: 'Photo', marks: [{ t: 'image', src, x: 0, y: 0, ...size }] })
+    addLayer(ydoc, { name: $t('Photo'), marks: [{ t: 'image', src, x: 0, y: 0, ...size }] })
   }, 'start')
 }
 
@@ -86,12 +87,12 @@ export function startFrom (ydoc, { src, w, h }) {
 // computer). footless: whoever shows it puts its foot somewhere else.
 export function easel ({ parent, ydoc, awareness = null, writable = true, actions = [], footless = false }) {
   const v = { ydoc, awareness, writable, tool: 'brush', color: COLORS[0], sizes: { ...SIZE }, alpha: { marker: 0.6, push: 0.8 }, filled: false, mirror: '', font: 'Inter', bold: false, tol: 32, layer: null, zoom: 1, x: 0, y: 0, area: null, floating: null, changed: false, painting: null }
-  v.canvas = el('canvas', { class: 'paint-canvas', role: 'img', 'aria-label': 'The painting' })
+  v.canvas = el('canvas', { class: 'paint-canvas', role: 'img', 'aria-label': $t('Painting') })
   v.above = el('canvas', { class: 'paint-above', 'aria-hidden': 'true' })
   v.sheet = el('div', { class: 'paint-sheet' }, v.canvas)
   v.stage = el('div', { class: 'paint-stage' }, v.sheet, v.above)
-  v.panel = el('aside', { class: 'paint-panel', 'aria-label': 'Tools, color and layers' })
-  v.rail = el('div', { class: 'paint-rail', role: 'radiogroup', 'aria-label': 'Tools' })
+  v.panel = el('aside', { class: 'paint-panel', 'aria-label': $t('Tools, color and layers') })
+  v.rail = el('div', { class: 'paint-rail', role: 'radiogroup', 'aria-label': $t('Tools') })
   v.foot = el('div', { class: 'paint-foot' })
   v.inPanel = !footless // (nowhere else for it)
   v.root = el('div', { class: 'paint-app studio', tabindex: '-1' }, v.rail, v.stage, v.panel)
@@ -131,7 +132,7 @@ export function easel ({ parent, ydoc, awareness = null, writable = true, action
     async photoshop () {
       settle(v)
       v.p.update()
-      if (v.p.waiting) throw new Error('Its pictures are still being read. Try again in a moment.')
+      if (v.p.waiting) throw new Error($t('Images are still loading. Try again in a moment.'))
       const [{ writePsdUint8Array }, { theirs }] = await Promise.all([import('ag-psd'), import('@commonplace/paint/psd')])
       const { w, h, paper } = v.p.page
       const plain = (canvas) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); if (canvas) g.drawImage(canvas, 0, 0); else { g.fillStyle = paper; g.fillRect(0, 0, w, h) } return c }
@@ -143,7 +144,7 @@ export function easel ({ parent, ydoc, awareness = null, writable = true, action
         width: w,
         height: h,
         canvas: all,
-        children: [...(paper ? [{ name: 'Paper', canvas: plain(null) }] : []), ...v.p.list.map((l) => ({ name: l.name, hidden: !l.visible, opacity: l.opacity, blendMode: theirs(l.blend), canvas: plain(v.p.canvasOf(l.id)) }))]
+        children: [...(paper ? [{ name: $t('Paper'), canvas: plain(null) }] : []), ...v.p.list.map((l) => ({ name: l.name, hidden: !l.visible, opacity: l.opacity, blendMode: theirs(l.blend), canvas: plain(v.p.canvasOf(l.id)) }))]
       }, { generateThumbnail: false })
     },
     // A small picture for the Drive, once it's been changed here.
@@ -179,10 +180,10 @@ export function easel ({ parent, ydoc, awareness = null, writable = true, action
 }
 
 // (Kept inside the painting: one that says it's somewhere else isn't looked for.)
-async function loadPicture (src) { if (!/^data:image\/(png|jpeg|webp|gif|avif|bmp);base64,/.test(src)) throw new Error('Not a picture'); return createImageBitmap(await (await fetch(src)).blob()) }
+async function loadPicture (src) { if (!/^data:image\/(png|jpeg|webp|gif|avif|bmp);base64,/.test(src)) throw new Error($t('Not an image')); return createImageBitmap(await (await fetch(src)).blob()) }
 
 async function picture (v, type) {
-  if (v.p.waiting) throw new Error('Its pictures are still being read. Try again in a moment.')
+  if (v.p.waiting) throw new Error($t('Images are still loading. Try again in a moment.'))
   const { w, h, paper } = v.p.page
   const c = new OffscreenCanvas(w, h)
   const g = c.getContext('2d')
@@ -292,7 +293,7 @@ const inside = (area, x, y) => { const p = new Path2D(); for (let i = 0; i < are
 function mayPaint (v) {
   const l = readLayer(v.ydoc, v.layer)
   if (!v.writable || !l) return false
-  if (!l.visible) { toast(`“${l.name}” is hidden. Show it to paint on it.`); return false }
+  if (!l.visible) { toast($t('“{name}” is hidden. Show it to paint on it.', { name: l.name })); return false }
   return true
 }
 
@@ -328,7 +329,7 @@ function wire (v) {
       return
     }
     if (v.tool === 'stamp') {
-      if (e.altKey || !v.stampFrom) { v.stampFrom = [x, y]; v.stampOff = null; drawAbove(v); v.stage.releasePointerCapture(e.pointerId); if (!e.altKey) toast('Copying from here. Now brush where it should go. Alt-click picks another place.'); return }
+      if (e.altKey || !v.stampFrom) { v.stampFrom = [x, y]; v.stampOff = null; drawAbove(v); v.stage.releasePointerCapture(e.pointerId); if (!e.altKey) toast($t('Clone source set. Now brush where you want the copy. Alt-click to choose another source.')); return }
       v.stampOff ||= [x - v.stampFrom[0], y - v.stampFrom[1]]
     }
     held = { points: [[x, y, pressOf(e)]], from: [x, y], last: [x, y] }
@@ -477,7 +478,7 @@ function pour (v, x, y) {
   const f = flood(img.data, page.w, page.h, x - page.x, y - page.y, v.tol)
   if (!f) return
   const runs = toRuns(f.mask, page.w, f.box, page.x, page.y)
-  if (runs.runs.length > 400000) { toast('That’s too intricate to fill. Fill a smaller part, or raise how alike it has to be.'); return }
+  if (runs.runs.length > 400000) { toast($t('This area is too complex to fill. Fill a smaller area, or raise the tolerance.')); return }
   addMark(v.ydoc, v.layer, { t: 'fill', color: v.color, alpha: alphaOf(v), ...runs, ...(v.area ? { clip: v.area } : {}) })
   used(v)
 }
@@ -486,7 +487,7 @@ function pour (v, x, y) {
 function write (v, x, y) {
   const m = { t: 'text', x: Math.round(x), y: Math.round(y - v.sizes.text * 0.7), size: v.sizes.text, color: v.color, alpha: alphaOf(v), font: v.font, bold: v.bold }
   const page = v.p.page
-  const area = el('textarea', { class: 'paint-text', spellcheck: 'false', rows: '1', 'aria-label': 'Text' })
+  const area = el('textarea', { class: 'paint-text', spellcheck: 'false', rows: '1', 'aria-label': $t('Text') })
   const style = () => {
     Object.assign(m, { size: v.sizes.text, color: v.color, font: v.font, bold: v.bold })
     Object.assign(area.style, { left: `${v.x + (m.x - page.x) * v.zoom}px`, top: `${v.y + (m.y - page.y) * v.zoom}px`, font: fontOf({ ...m, size: m.size * v.zoom }), lineHeight: String(LINE), color: m.color })
@@ -520,7 +521,7 @@ async function float (v, file) {
     if (!mayPaint(v)) return
     settle(v)
     const img = await loadPicture(src)
-    v.layer = addLayer(v.ydoc, { name: (file.name || 'Picture').replace(/\.\w+$/, '').slice(0, 40), after: v.layer })
+    v.layer = addLayer(v.ydoc, { name: (file.name || $t('Picture')).replace(/\.\w+$/, '').slice(0, 40), after: v.layer })
     const { page } = v.p
     const k = Math.min(1, page.w * 0.9 / w, page.h * 0.9 / h)
     v.floating = { src, img, w: w * k, h: h * k, x: page.x + (page.w - w * k) / 2, y: page.y + (page.h - h * k) / 2 }
@@ -531,7 +532,7 @@ async function float (v, file) {
 // A picture file as something to keep inside a painting: { src, w, h }.
 export async function pictureInside (blob) {
   let img
-  try { img = await createImageBitmap(blob) } catch { throw new Error('That picture couldn’t be read.') }
+  try { img = await createImageBitmap(blob) } catch { throw new Error($t('That image couldn’t be read.')) }
   const k = Math.min(1, MAX_PICTURE / Math.max(img.width, img.height))
   const c = document.createElement('canvas')
   c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
@@ -562,7 +563,7 @@ async function copyArea (v, cut) {
   outline(g, v.area)
   g.clip()
   g.drawImage(v.p.canvasOf(v.layer), v.p.page.x, v.p.page.y)
-  await navigator.clipboard.write([new ClipboardItem({ 'image/png': await c.convertToBlob() })]).catch(() => toast('That couldn’t be copied.'))
+  await navigator.clipboard.write([new ClipboardItem({ 'image/png': await c.convertToBlob() })]).catch(() => toast($t('That couldn’t be copied.')))
   if (cut) addMark(v.ydoc, v.layer, { t: 'clear', area: v.area })
 }
 
@@ -613,15 +614,15 @@ function drawTools (v) {
   const t = v.tool
   v.rail.replaceChildren(...TOOLS.map(([id, label, key, icon]) => el('button', { type: 'button', role: 'radio', 'aria-checked': String(id === t), title: `${label} (${key})`, 'aria-label': label, onclick: () => setTool(v, id) }, svg(icon))))
   v.foot.replaceChildren(...[
-      v.writable ? el('button', { type: 'button', class: 'nb-tool', title: 'Undo', 'aria-label': 'Undo', onclick: () => { settle(v); v.undo.undo() } }, svg(icons.undo)) : null,
-      v.writable ? el('button', { type: 'button', class: 'nb-tool', title: 'Redo', 'aria-label': 'Redo', onclick: () => v.undo.redo() }, svg(icons.redo)) : null,
+      v.writable ? el('button', { type: 'button', class: 'nb-tool', title: $t('Undo'), 'aria-label': $t('Undo'), onclick: () => { settle(v); v.undo.undo() } }, svg(icons.undo)) : null,
+      v.writable ? el('button', { type: 'button', class: 'nb-tool', title: $t('Redo'), 'aria-label': $t('Redo'), onclick: () => v.undo.redo() }, svg(icons.redo)) : null,
     v.zoomSays,
-      v.writable ? el('button', { type: 'button', class: 'nb-tool', title: 'The canvas', 'aria-label': 'The canvas', onclick: (e) => pageMenu(v, e.currentTarget) }, svg(icons.more)) : null
+      v.writable ? el('button', { type: 'button', class: 'nb-tool', title: $t('Canvas'), 'aria-label': $t('Canvas'), onclick: (e) => pageMenu(v, e.currentTarget) }, svg(icons.more)) : null
   ].filter(Boolean))
 }
 
 function drawPanel (v, actions) {
-  v.zoomSays = el('button', { type: 'button', class: 'btn btn-quiet', title: 'Show all of it (Ctrl or ⌘ 0)', onclick: () => fit(v) }, `${Math.round(v.zoom * 100)}%`)
+  v.zoomSays = el('button', { type: 'button', class: 'btn btn-quiet', title: $t('Fit to window (Ctrl or ⌘ 0)'), onclick: () => fit(v) }, `${Math.round(v.zoom * 100)}%`)
   drawTools(v)
   v.redrawPanel = () => drawPanel(v, actions)
   v.stage.dataset.tool = v.tool
@@ -638,27 +639,27 @@ function drawPanel (v, actions) {
   }
   const pct = (x) => `${Math.round(x * 100)}%`
   const t = v.tool
-  const picker = el('input', { type: 'color', value: v.color, 'aria-label': 'Any color', oninput: () => { v.color = picker.value; now.style.setProperty('--swatch', v.color); v.writing?.style() }, onchange: () => used(v) })
-  const now = el('label', { class: 'paint-now', style: `--swatch:${v.color}`, title: 'Any color' }, picker)
+  const picker = el('input', { type: 'color', value: v.color, 'aria-label': $t('Custom color'), oninput: () => { v.color = picker.value; now.style.setProperty('--swatch', v.color); v.writing?.style() }, onchange: () => used(v) })
+  const now = el('label', { class: 'paint-now', style: `--swatch:${v.color}`, title: $t('Custom color') }, picker)
   v.layerBox = el('div', { class: 'paint-layers' })
   const scroll = v.panel.querySelector('.paint-scroll')?.scrollTop || 0
   v.panel.replaceChildren(...[
   v.writable ? el('div', { class: 'paint-scroll' },
       el('div', { class: 'paint-options' }, ...[
-        v.sizes[t] ? slide('Size', v.sizes[t], 1, t === 'text' ? 400 : 300, (x) => String(Math.round(x)), (x) => { v.sizes[t] = Math.max(1, Math.round(x)) }, 2) : null,
-        BRUSH.has(t) || SHAPE.has(t) || t === 'fill' || t === 'text' || t === 'push' ? slide('Strength', alphaOf(v), 0.02, 1, pct, (x) => { v.alpha[t] = Math.round(x * 100) / 100 }) : null,
-        t === 'fill' ? slide('How alike', v.tol, 0, 160, (x) => String(Math.round(x)), (x) => { v.tol = Math.round(x) }) : null,
-        t === 'rect' || t === 'ellipse' ? el('label', { class: 'paint-check' }, el('input', { type: 'checkbox', checked: v.filled ? '' : null, onchange: (e) => { v.filled = e.target.checked } }), 'Filled in') : null,
-        t === 'text' ? el('div', { class: 'paint-row' }, facePicker(v.font, (x) => { v.font = x; useFaces([x]); v.writing?.style() }, { class: 'tool-select' }), el('label', { class: 'paint-check' }, el('input', { type: 'checkbox', checked: v.bold ? '' : null, onchange: (e) => { v.bold = e.target.checked; v.writing?.style() } }), 'Bold')) : null,
-        BRUSH.has(t) || SHAPE.has(t) ? el('div', { class: 'paint-row' }, el('span', {}, 'Mirror'), el('div', { class: 'seg', role: 'group', 'aria-label': 'Mirror' }, ...[['', 'Off'], ['x', 'Sides'], ['both', 'All four']].map(([id, label]) => el('button', { type: 'button', 'aria-pressed': String(v.mirror === id), onclick: () => { v.mirror = id; drawPanelSoon(v); drawAbove(v) } }, label)))) : null,
-        t === 'stamp' ? el('p', { class: 'fineprint-plain' }, 'Click where to copy from, then brush where it should go. Alt-click picks another place.') : null,
-        t === 'heal' ? el('p', { class: 'fineprint-plain' }, 'Brush over a spot and let go: it’s filled in to match what’s around it, on this layer.') : null,
-        t === 'push' ? el('p', { class: 'fineprint-plain' }, 'Drag, and what’s on this layer goes with the brush.') : null,
-        t === 'select' || t === 'lasso' ? el('p', { class: 'fineprint-plain' }, v.area ? 'Drag it to move it, Alt-drag to copy it, its corner to size it and the round handle to turn it. Delete clears it. Painting stays inside it.' : 'Drag to pick up a piece of this layer.') : null,
-        v.area ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { v.area = null; drawAbove(v); drawPanelSoon(v) } }, 'Let the piece go') : null
+        v.sizes[t] ? slide($t('Size'), v.sizes[t], 1, t === 'text' ? 400 : 300, (x) => String(Math.round(x)), (x) => { v.sizes[t] = Math.max(1, Math.round(x)) }, 2) : null,
+        BRUSH.has(t) || SHAPE.has(t) || t === 'fill' || t === 'text' || t === 'push' ? slide($t('Strength'), alphaOf(v), 0.02, 1, pct, (x) => { v.alpha[t] = Math.round(x * 100) / 100 }) : null,
+        t === 'fill' ? slide($t('Tolerance'), v.tol, 0, 160, (x) => String(Math.round(x)), (x) => { v.tol = Math.round(x) }) : null,
+        t === 'rect' || t === 'ellipse' ? el('label', { class: 'paint-check' }, el('input', { type: 'checkbox', checked: v.filled ? '' : null, onchange: (e) => { v.filled = e.target.checked } }), $t('Filled')) : null,
+        t === 'text' ? el('div', { class: 'paint-row' }, facePicker(v.font, (x) => { v.font = x; useFaces([x]); v.writing?.style() }, { class: 'tool-select' }), el('label', { class: 'paint-check' }, el('input', { type: 'checkbox', checked: v.bold ? '' : null, onchange: (e) => { v.bold = e.target.checked; v.writing?.style() } }), $t('Bold'))) : null,
+        BRUSH.has(t) || SHAPE.has(t) ? el('div', { class: 'paint-row' }, el('span', {}, $t('Symmetry')), el('div', { class: 'seg', role: 'group', 'aria-label': $t('Symmetry') }, ...[['', $t('Off')], ['x', $t('Sides')], ['both', $t('Both axes')]].map(([id, label]) => el('button', { type: 'button', 'aria-pressed': String(v.mirror === id), onclick: () => { v.mirror = id; drawPanelSoon(v); drawAbove(v) } }, label)))) : null,
+        t === 'stamp' ? el('p', { class: 'fineprint-plain' }, $t('Alt-click to set the clone source, then brush where you want the copy.')) : null,
+        t === 'heal' ? el('p', { class: 'fineprint-plain' }, $t('Brush over a blemish and release. It’s filled to match its surroundings, on this layer.')) : null,
+        t === 'push' ? el('p', { class: 'fineprint-plain' }, $t('Drag to push the paint on this layer.')) : null,
+        t === 'select' || t === 'lasso' ? el('p', { class: 'fineprint-plain' }, v.area ? $t('Drag to move, Alt-drag to copy, use the corner to resize and the round handle to rotate. Delete clears the selection. Painting stays inside it.') : $t('Drag to select part of this layer.')) : null,
+        v.area ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { v.area = null; drawAbove(v); drawPanelSoon(v) } }, $t('Deselect')) : null
       ].filter(Boolean)),
       el('div', { class: 'paint-colors' }, now, el('div', { class: 'paint-swatches' }, ...[...(v.mine || []), ...COLORS].slice(0, 24).map((c) => el('button', { type: 'button', style: `--swatch:${c}`, title: c, 'aria-label': c, 'aria-pressed': String(c === v.color), onclick: () => { v.color = c; if (v.tool === 'eraser') v.tool = 'brush'; drawPanelSoon(v); v.writing?.style() } })))),
-      el('p', { class: 'margin-heading' }, 'Layers'),
+      el('p', { class: 'margin-heading' }, $t('Layers')),
       v.layerBox) : null,
     v.inPanel ? v.foot : null,
     actions.length && v.writable ? el('div', { class: 'photo-actions' }, ...actions) : null
@@ -680,50 +681,50 @@ function drawLayers (v) {
   const pick = (id) => { settle(v); v.layer = id; drawLayers(v) }
   v.layerBox.replaceChildren(...[
     el('ul', { class: 'photo-layers' }, ...list.slice().reverse().map((l) => el('li', { class: l.id === v.layer ? 'on' : null },
-      el('input', { type: 'checkbox', checked: l.visible ? '' : null, 'aria-label': `Show ${l.name}`, onchange: (e) => updateLayer(v.ydoc, l.id, { visible: e.target.checked }) }),
+      el('input', { type: 'checkbox', checked: l.visible ? '' : null, 'aria-label': $t('Show {name}', { name: l.name }), onchange: (e) => updateLayer(v.ydoc, l.id, { visible: e.target.checked }) }),
       el('button', { type: 'button', class: 'paint-layer', 'aria-current': l.id === v.layer ? 'true' : null, onclick: () => pick(l.id), ondblclick: () => rename(v, l) }, l.name),
-      l.id === v.layer ? el('button', { type: 'button', class: 'nb-tool', 'aria-label': `More for ${l.name}`, title: 'More for this layer', onclick: (e) => layerMenu(v, l, e.currentTarget, list.length) }, svg(icons.more)) : null))),
-    el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => pick(addLayer(v.ydoc, { after: v.layer })) }, 'Add a layer'),
+      l.id === v.layer ? el('button', { type: 'button', class: 'nb-tool', 'aria-label': $t('More for {name}', { name: l.name }), title: $t('Layer options'), onclick: (e) => layerMenu(v, l, e.currentTarget, list.length) }, svg(icons.more)) : null))),
+    el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => pick(addLayer(v.ydoc, { after: v.layer })) }, $t('Add a layer')),
     cur ? el('div', { class: 'paint-row' },
-      el('select', { class: 'tool-select', 'aria-label': 'How it’s laid over what’s below', title: 'How it’s laid over what’s below', onchange: (e) => updateLayer(v.ydoc, cur.id, { blend: e.target.value }) }, ...BLENDS.map(([id, label]) => el('option', { value: id, selected: id === cur.blend || null }, label))),
-      el('input', { type: 'range', min: '0', max: '100', value: String(Math.round(cur.opacity * 100)), 'aria-label': 'How solid it is', title: 'How solid it is', oninput: (e) => updateLayer(v.ydoc, cur.id, { opacity: Number(e.target.value) / 100 }) })) : null
+      el('select', { class: 'tool-select', 'aria-label': $t('Blend mode'), title: $t('Blend mode'), onchange: (e) => updateLayer(v.ydoc, cur.id, { blend: e.target.value }) }, ...BLENDS.map(([id, label]) => el('option', { value: id, selected: id === cur.blend || null }, label))),
+      el('input', { type: 'range', min: '0', max: '100', value: String(Math.round(cur.opacity * 100)), 'aria-label': $t('Opacity'), title: $t('Opacity'), oninput: (e) => updateLayer(v.ydoc, cur.id, { opacity: Number(e.target.value) / 100 }) })) : null
   ].filter(Boolean))
 }
 
 async function rename (v, l) {
-  const name = await promptText({ title: 'Rename the layer', label: 'Name', value: l.name, confirm: 'Rename' })
+  const name = await promptText({ title: $t('Rename the layer'), label: $t('Name'), value: l.name, confirm: $t('Rename') })
   if (name) updateLayer(v.ydoc, l.id, { name: name.slice(0, 60) })
 }
 
 function layerMenu (v, l, anchor, many) {
   openMenu(anchor, [
-    { label: 'Move up', icon: icons.up, onSelect: () => moveLayer(v.ydoc, l.id, 1) },
-    { label: 'Move down', icon: icons.down, onSelect: () => moveLayer(v.ydoc, l.id, -1) },
-    { label: 'Make a copy', icon: icons.front, onSelect: () => { v.layer = copyLayer(v.ydoc, l.id); drawLayers(v) } },
-    { label: 'Rename…', icon: icons.suggest, onSelect: () => rename(v, l) },
-    { label: 'Clear it', icon: icons.rule, onSelect: () => { const { x, y, w, h } = v.p.page; addMark(v.ydoc, l.id, { t: 'clear', area: [x, y, x + w, y, x + w, y + h, x, y + h] }) } },
+    { label: $t('Move up'), icon: icons.up, onSelect: () => moveLayer(v.ydoc, l.id, 1) },
+    { label: $t('Move down'), icon: icons.down, onSelect: () => moveLayer(v.ydoc, l.id, -1) },
+    { label: $t('Make a copy'), icon: icons.front, onSelect: () => { v.layer = copyLayer(v.ydoc, l.id); drawLayers(v) } },
+    { label: $t('Rename…'), icon: icons.suggest, onSelect: () => rename(v, l) },
+    { label: $t('Clear layer'), icon: icons.rule, onSelect: () => { const { x, y, w, h } = v.p.page; addMark(v.ydoc, l.id, { t: 'clear', area: [x, y, x + w, y, x + w, y + h, x, y + h] }) } },
     many > 1 ? { sep: true } : null,
-    many > 1 ? { label: 'Delete', icon: icons.trash, danger: true, onSelect: () => removeLayer(v.ydoc, l.id) } : null
+    many > 1 ? { label: $t('Delete'), icon: icons.trash, danger: true, onSelect: () => removeLayer(v.ydoc, l.id) } : null
   ].filter(Boolean), { align: 'end', label: l.name })
 }
 
 function pageMenu (v, anchor) {
   const page = readPage(v.ydoc)
   openMenu(anchor, [
-    { label: 'Bring in a picture…', icon: icons.image, onSelect: async () => { const p = await cp.pickImage().catch((err) => { toast(cleanError(err)); return null }); if (p) float(v, Object.assign(await (await fetch(p.src)).blob(), { name: p.name })) } },
-    { label: 'Size of the canvas…', hint: `${page.w} × ${page.h}`, icon: icons.pageSetup, onSelect: () => sizeDialog(v, page) },
-    v.area ? { label: 'Crop to the piece picked up', icon: icons.shape, onSelect: () => { const xs = v.area.filter((_n, i) => !(i % 2)); const ys = v.area.filter((_n, i) => i % 2); const [x, y] = [Math.max(page.x, Math.min(...xs)), Math.max(page.y, Math.min(...ys))]; const [w, h] = [Math.min(page.x + page.w, Math.max(...xs)) - x, Math.min(page.y + page.h, Math.max(...ys)) - y]; if (w > 0 && h > 0) { v.area = null; v.moved = false; setPage(v.ydoc, { x, y, w, h }) } } } : null,
+    { label: $t('Import an image…'), icon: icons.image, onSelect: async () => { const p = await cp.pickImage().catch((err) => { toast(cleanError(err)); return null }); if (p) float(v, Object.assign(await (await fetch(p.src)).blob(), { name: p.name })) } },
+    { label: $t('Canvas size…'), hint: `${page.w} × ${page.h}`, icon: icons.pageSetup, onSelect: () => sizeDialog(v, page) },
+    v.area ? { label: $t('Crop to selection'), icon: icons.shape, onSelect: () => { const xs = v.area.filter((_n, i) => !(i % 2)); const ys = v.area.filter((_n, i) => i % 2); const [x, y] = [Math.max(page.x, Math.min(...xs)), Math.max(page.y, Math.min(...ys))]; const [w, h] = [Math.min(page.x + page.w, Math.max(...xs)) - x, Math.min(page.y + page.h, Math.max(...ys)) - y]; if (w > 0 && h > 0) { v.area = null; v.moved = false; setPage(v.ydoc, { x, y, w, h }) } } } : null,
     { sep: true },
-    { label: 'White paper', checked: page.paper === '#ffffff', onSelect: () => setPage(v.ydoc, { paper: '#ffffff' }) },
-    { label: 'Paper in this color', checked: Boolean(page.paper) && page.paper !== '#ffffff', onSelect: () => setPage(v.ydoc, { paper: v.color }) },
-    { label: 'See-through', checked: !page.paper, onSelect: () => setPage(v.ydoc, { paper: null }) }
-  ].filter(Boolean), { align: 'end', label: 'The canvas' })
+    { label: $t('White paper'), checked: page.paper === '#ffffff', onSelect: () => setPage(v.ydoc, { paper: '#ffffff' }) },
+    { label: $t('Paper in this color'), checked: Boolean(page.paper) && page.paper !== '#ffffff', onSelect: () => setPage(v.ydoc, { paper: v.color }) },
+    { label: $t('Transparent'), checked: !page.paper, onSelect: () => setPage(v.ydoc, { paper: null }) }
+  ].filter(Boolean), { align: 'end', label: $t('Canvas') })
 }
 
 async function sizeDialog (v, page) {
   const field = (name, label, value) => el('label', { class: 'field' }, label, el('input', { type: 'number', name, value: String(value), min: '1', max: '8192' }))
-  const ready = el('select', { class: 'tool-select', 'aria-label': 'A ready size', onchange: (e) => { const s = SIZES[Number(e.target.value)]; const f = e.target.closest('form'); if (s) { f.querySelector('[name=w]').value = s[1]; f.querySelector('[name=h]').value = s[2] } } }, el('option', { value: '' }, 'A ready size'), ...SIZES.map(([name, w, h], i) => el('option', { value: String(i) }, `${name}, ${w} × ${h}`)))
-  const res = await dialog({ title: 'Size of the canvas', body: el('p', {}, 'In pixels. What’s painted stays where it is, and comes back if the canvas grows again.'), fields: [ready, field('w', 'Width', page.w), field('h', 'Height', page.h)], confirm: 'Set the size' })
+  const ready = el('select', { class: 'tool-select', 'aria-label': $t('Preset sizes'), onchange: (e) => { const s = SIZES[Number(e.target.value)]; const f = e.target.closest('form'); if (s) { f.querySelector('[name=w]').value = s[1]; f.querySelector('[name=h]').value = s[2] } } }, el('option', { value: '' }, $t('Preset sizes')), ...SIZES.map(([name, w, h], i) => el('option', { value: String(i) }, `${name}, ${w} × ${h}`)))
+  const res = await dialog({ title: $t('Canvas size'), body: el('p', {}, $t('In pixels. Painting outside the canvas is kept, and reappears if the canvas is enlarged.')), fields: [ready, field('w', $t('Width'), page.w), field('h', $t('Height'), page.h)], confirm: $t('Apply') })
   if (res?.action !== 'confirm') return
   const [w, h] = [Number(res.data.w), Number(res.data.h)]
   if (!(w >= 1 && h >= 1)) return

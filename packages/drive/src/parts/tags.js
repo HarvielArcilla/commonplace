@@ -9,6 +9,7 @@
 //
 // A tag is its name. "Draft" and "draft" are the same one.
 
+import { $t } from '@commonplace/words'
 import { canEdit } from '@commonplace/core'
 
 const TAGS = 'tags'
@@ -34,16 +35,16 @@ export class Tags {
   setTag (docId, name, on, { mine = true } = {}) {
     const entry = this.files.get(docId)
     const tag = cleanTag(name)
-    if (!entry) throw new Error('That file is no longer in your Drive.')
-    if (!tag) throw new Error('Give the tag a name.')
+    if (!entry) throw new Error($t('This file is no longer in your Drive.'))
+    if (!tag) throw new Error($t('Enter a tag name.'))
     const key = keyOf(tag)
     const { ydoc } = this.getDoc(docId)
     const shared = ydoc.getMap(TAGS)
     const own = (entry.tags || []).filter((t) => keyOf(t) !== key)
-    if (on && this.tagsOf(docId).length >= MOST && !this.tagsOf(docId).some((t) => keyOf(t.name) === key)) throw new Error(`A file can have ${MOST} tags.`)
+    if (on && this.tagsOf(docId).length >= MOST && !this.tagsOf(docId).some((t) => keyOf(t.name) === key)) throw new Error($t('A file can have up to {MOST} tags.', { MOST }))
     if ((on && !mine) || shared.has(key)) {
       if (!canEdit(this.engine.access(docId)?.role)) {
-        throw new Error(on ? 'You can only view this file, so its tags for everyone aren’t yours to change. A tag just for you works.' : 'This tag is on the file for everyone, and only people who can edit it can take it off.')
+        throw new Error(on ? $t('You can only view this file, so you can’t change its shared tags. You can add private tags.') : $t('This tag is visible to everyone, and only people who can edit the file can remove it.'))
       }
       // ('local-meta': about the file, not a change to what's in it.)
       ydoc.transact(() => { on && !mine ? shared.set(key, { name: tag, by: this.identity.userId, at: Date.now() }) : shared.delete(key) }, 'local-meta')

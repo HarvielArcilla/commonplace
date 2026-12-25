@@ -255,5 +255,5 @@ test('expired and malformed links are refused when joining', async (t) => {
   const expired = alice.invite(docId, 'editor', { expiresIn: 1 })
   await sleep(5)
   await assert.rejects(bob.join(expired), /expired/)
-  await assert.rejects(bob.join('commonplace://join/cp1.' + Buffer.alloc(32, 1).toString('base64url')), /not valid/)
+  await assert.rejects(bob.join('commonplace://join/cp1.' + Buffer.alloc(32, 1).toString('base64url')), /This invite code isn’t valid\./)
 })

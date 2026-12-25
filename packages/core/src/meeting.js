@@ -28,6 +28,7 @@
 //
 // part: JSON { eph, nonce, mine }, mine being what each says of itself.
 
+import { $t } from '@commonplace/words'
 import crypto from 'node:crypto'
 import Hyperswarm from 'hyperswarm'
 import { seal, open } from './crypto.js'
@@ -78,7 +79,7 @@ const sha = (...parts) => { const h = crypto.createHash('sha256'); for (const p 
 
 async function keysFor (code) {
   const clean = readMeetingCode(code)
-  if (!clean) throw new Error('That isn’t a code. It’s three groups of four letters and numbers.')
+  if (!clean) throw new Error($t('This isn’t a valid code. A code has three groups of four letters and numbers.'))
   const long = await new Promise((resolve, reject) => crypto.scrypt(clean, 'commonplace/meet/v1', 64, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }, (err, key) => (err ? reject(err) : resolve(key))))
   return { topic: long.subarray(0, 32), key: long.subarray(32) }
 }
@@ -180,9 +181,9 @@ export function offerMeeting (opts) { return meetUp({ ...opts, offers: true }) }
 export function joinMeeting (opts) { return meetUp({ ...opts, offers: false }) }
 
 const WHY = {
-  used: 'Another computer has already used this code. If that wasn’t you, nothing was given to it: show a new code and try again.',
-  busy: 'Another computer is using this code right now. If that isn’t you, say no on that one and show a new code.',
-  no: 'The other computer said no.'
+  used: $t('Another computer has already used this code. If that wasn’t you, nothing was shared with it. Show a new code and try again.'),
+  busy: $t('Another computer is using this code right now. If it isn’t yours, choose No on it and show a new code.'),
+  no: $t('The other computer declined.')
 }
 
 function meetUp ({ code, offers, mine = {}, onMeet = async () => true, swarm = () => ({}), lan = true, signal = null, expiresIn = HOUR, onStatus = () => {} }) {
@@ -197,9 +198,9 @@ function meetUp ({ code, offers, mine = {}, onMeet = async () => true, swarm = (
       setTimeout(() => stop(), 300).unref?.() // (what was said last can leave)
       reject(new Error(message))
     }
-    const timer = setTimeout(() => fail(offers ? 'The code expired. Show a new one.' : 'Couldn’t find a computer showing that code. Check that it’s on, online, and still showing it.'), expiresIn)
-    signal?.addEventListener('abort', () => fail('Cancelled.'))
-    if (signal?.aborted) { fail('Cancelled.'); return }
+    const timer = setTimeout(() => fail(offers ? $t('The code expired. Show a new one.') : $t('No computer showing this code was found. Check that it’s on, online and still showing the code.')), expiresIn)
+    signal?.addEventListener('abort', () => fail($t('Canceled.')))
+    if (signal?.aborted) { fail($t('Canceled.')); return }
 
     const agreed = (line, meeting) => {
       settled = true
@@ -233,12 +234,12 @@ function meetUp ({ code, offers, mine = {}, onMeet = async () => true, swarm = (
       line.socket.on('close', () => {
         if (settled) return
         // (Whoever offers goes on waiting: the other may have lost its line.)
-        if (offers) { if (chosen === line) { chosen = null; onStatus({ phase: 'gone' }) } } else fail('The connection to the other computer was lost. Try again.')
+        if (offers) { if (chosen === line) { chosen = null; onStatus({ phase: 'gone' }) } } else fail($t('The connection to the other computer was lost. Try again.'))
       })
       onStatus({ phase: 'met', them: meeting.them, words: meeting.words })
       const ok = await Promise.resolve(onMeet(meeting.them, meeting.words)).catch(() => false)
       if (settled || chosen !== line) return
-      if (!ok) { line.send({ t: 'no' }); fail('Stopped, because the words weren’t the same.'); return }
+      if (!ok) { line.send({ t: 'no' }); fail($t('Stopped, because the words didn’t match.')); return }
       yes = true
       line.send({ t: 'yes' })
       if (theirs) agreed(line, meeting)

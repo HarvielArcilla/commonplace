@@ -7,6 +7,7 @@
 // design-view.js). Everything edits the file's Y.Doc through
 // @commonplace/whiteboard/model.
 
+import { $t } from '@commonplace/words'
 import * as Y from 'yjs'
 import { allShapes, readShape, addShape, updateShape, moveShapes, shapeText, bounds, extent, withGroups, makeGroup, ungroup, bringToFront, sendToBack, INKS, SHAPES } from '@commonplace/whiteboard/model'
 import { resized, turnTo, lineUp, scaled } from '@commonplace/whiteboard/transform'
@@ -19,8 +20,8 @@ import { META } from '@commonplace/core/container'
 
 const NS = 'http://www.w3.org/2000/svg'
 export const I = (d) => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`
-export const SELECT_TOOL = ['select', 'Select', 'V', I('<path d="m3 2 9.5 6-4.5 1 2.5 4.5-1.5.8-2.5-4.5L3 12.5z"/>')]
-export const HAND_TOOL = ['hand', 'Move around', 'H', I('<path d="M5.5 8V3.5a1 1 0 0 1 2 0V7m0-3.5V3a1 1 0 0 1 2 0v4m0-3a1 1 0 0 1 2 0v4.5m0-2a1 1 0 0 1 2 0V10a4.5 4.5 0 0 1-4.5 4.5h-.5A4.5 4.5 0 0 1 4.2 12L2.6 9.3a1 1 0 0 1 1.7-1l1.2 1.4"/>')]
+export const SELECT_TOOL = ['select', $t('Select'), 'V', I('<path d="m3 2 9.5 6-4.5 1 2.5 4.5-1.5.8-2.5-4.5L3 12.5z"/>')]
+export const HAND_TOOL = ['hand', $t('Pan'), 'H', I('<path d="M5.5 8V3.5a1 1 0 0 1 2 0V7m0-3.5V3a1 1 0 0 1 2 0v4m0-3a1 1 0 0 1 2 0v4.5m0-2a1 1 0 0 1 2 0V10a4.5 4.5 0 0 1-4.5 4.5h-.5A4.5 4.5 0 0 1 4.2 12L2.6 9.3a1 1 0 0 1 1.7-1l1.2 1.4"/>')]
 const MIN_K = 0.05
 const MAX_K = 16
 const HANDLES = { nw: [0, 0], n: [0.5, 0], ne: [1, 0], e: [1, 0.5], se: [1, 1], s: [0.5, 1], sw: [0, 1], w: [0, 0.5] }
@@ -60,11 +61,11 @@ export function mountCanvas (o, app) {
   v.world.append(v.shapesLayer, v.guides, v.overlay)
   v.svg.append(v.world)
   v.cursors = el('div', { class: 'board-cursors', 'aria-hidden': 'true' })
-  v.zoomLabel = el('button', { type: 'button', class: 'board-zoom-label', title: 'Fit the board', onclick: () => fit(v) }, '100%')
+  v.zoomLabel = el('button', { type: 'button', class: 'board-zoom-label', title: $t('Fit to window'), onclick: () => fit(v) }, '100%')
   v.zoom = el('div', { class: 'board-zoom' },
-    el('button', { type: 'button', class: 'tool', title: 'Zoom out', 'aria-label': 'Zoom out', onclick: () => zoomBy(v, 1 / 1.25) }, '−'),
+    el('button', { type: 'button', class: 'tool', title: $t('Zoom out'), 'aria-label': $t('Zoom out'), onclick: () => zoomBy(v, 1 / 1.25) }, '−'),
     v.zoomLabel,
-    el('button', { type: 'button', class: 'tool', title: 'Zoom in', 'aria-label': 'Zoom in', onclick: () => zoomBy(v, 1.25) }, '+'))
+    el('button', { type: 'button', class: 'tool', title: $t('Zoom in'), 'aria-label': $t('Zoom in'), onclick: () => zoomBy(v, 1.25) }, '+'))
   v.empty = el('p', { class: 'board-empty' }, app.empty)
   v.root = el('div', { class: `board-app ${app.rootClass || ''}`.trim() }, v.svg, v.cursors, v.empty)
   $('#desk').replaceChildren(v.root)
@@ -656,7 +657,7 @@ export function startEditing (v, id) {
   const ytext = shapeText(v.ydoc, id)
   if (!ytext) return
   v.editing = id
-  const ta = el('textarea', { class: 'board-editor', spellcheck: 'true', 'aria-label': 'Text' })
+  const ta = el('textarea', { class: 'board-editor', spellcheck: 'true', 'aria-label': $t('Text') })
   const untie = bindText(ta, ytext, { oninput: () => grow(v, id, ta) })
   ta.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); stopEditing(v); v.svg.focus() } })
   ta.addEventListener('blur', () => setTimeout(() => { if (v.editing === id && document.activeElement !== ta) stopEditing(v) }, 0))

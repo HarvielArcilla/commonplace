@@ -1,6 +1,7 @@
 // Pictures on a canvas (commonBoard, commonDesign): chosen from a file,
 // dropped on it, or pasted. They're kept inside the file.
 
+import { $t } from '@commonplace/words'
 import { addShape, allShapes } from '@commonplace/whiteboard/model'
 import { cp } from './state.js'
 import { toast } from './ui.js'
@@ -13,7 +14,7 @@ const MAX_SIDE = 2400
 export async function toKeep (src) {
   const img = new Image()
   img.src = src
-  try { await img.decode() } catch { toast('That image couldn’t be read.'); return null }
+  try { await img.decode() } catch { toast($t('This image couldn’t be read.')); return null }
   const { naturalWidth: w, naturalHeight: h } = img
   if (Math.max(w, h) <= MAX_SIDE && src.length <= 1.5e6) return { src, w, h }
   const k = Math.min(1, MAX_SIDE / Math.max(w, h))

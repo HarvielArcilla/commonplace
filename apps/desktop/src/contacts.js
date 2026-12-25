@@ -4,6 +4,7 @@
 // because it reaches into every address book you have. Nothing here is
 // shared: each book keeps its own people.
 
+import { $t } from '@commonplace/words'
 import { canEdit } from '@commonplace/core'
 import { allContacts, addContact, findByEmail, readContact } from '@commonplace/contacts/model'
 
@@ -22,7 +23,7 @@ export function contactServices (drive) {
       for (const f of drive.list()) {
         for (const m of [f.owner, ...(f.members || [])]) {
           // (A real name over the placeholder a file shows before it knows one.)
-          if (m?.userId && m.userId !== me && m.name && (!out.has(m.userId) || out.get(m.userId) === 'Someone')) out.set(m.userId, m.name)
+          if (m?.userId && m.userId !== me && m.name && (!out.has(m.userId) || out.get(m.userId) === $t('Someone'))) out.set(m.userId, m.name)
         }
       }
       return [...out.entries()].map(([userId, name]) => ({ userId, name })).sort((a, b) => a.name.localeCompare(b.name))
@@ -33,7 +34,7 @@ export function contactServices (drive) {
       const out = []
       for (const f of books()) {
         for (const c of allContacts(drive.getDoc(f.docId).ydoc)) {
-          out.push({ docId: f.docId, book: f.title || 'Contacts', id: c.id, name: c.name || '', emails: (c.emails || []).map((e) => e.value), phones: (c.phones || []).map((p) => p.value), org: c.org || '', person: c.person || null })
+          out.push({ docId: f.docId, book: f.title || $t('Contacts'), id: c.id, name: c.name || '', emails: (c.emails || []).map((e) => e.value), phones: (c.phones || []).map((p) => p.value), org: c.org || '', person: c.person || null })
           if (out.length >= MAX_LISTED) return out
         }
       }
@@ -44,9 +45,9 @@ export function contactServices (drive) {
     // or to a new "Contacts" in My Drive if you have none.
     async add (fields, docId = null) {
       let book = docId ? books({ editable: true }).find((f) => f.docId === docId) : books({ editable: true })[0]
-      if (docId && !book) throw new Error('You can only view that address book, so you can’t add to it.')
+      if (docId && !book) throw new Error($t('You can only view this address book, so you can’t add contacts to it.'))
       if (!book) {
-        const made = await drive.create('contacts', 'Contacts')
+        const made = await drive.create('contacts', $t('Contacts'))
         book = drive.describe(made)
       }
       const ydoc = drive.getDoc(book.docId).ydoc

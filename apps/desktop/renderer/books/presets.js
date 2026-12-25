@@ -3,6 +3,7 @@
 // back to how it comes) and leaves the rest alone. From Margins
 // (github.com/HarvielArcilla/margins, MIT).
 
+import { $t } from '@commonplace/words'
 import { DEFAULTS, understood } from './settings.js'
 import { THEMES } from './themes.js'
 
@@ -13,71 +14,71 @@ export const GROUPS = {
       'dropCaps', 'smallCapsHeadings'],
     own: 'ownText',
     builtins: [
-      { id: 'default', name: 'As published', blurb: 'The book’s own fonts and layout', values: {} },
+      { id: 'default', name: $t('As published'), blurb: $t('The book’s own fonts and layout'), values: {} },
       {
         id: 'margins',
-        name: 'Margins',
-        blurb: 'Literata, justified, evenly spaced',
+        name: $t('Margins'),
+        blurb: $t('Literata, justified, evenly spaced'),
         values: { font: 'Literata', textAlign: 'justify', wordBreaks: 'auto', publisherStyles: 'mix' }
       },
       {
         id: 'classic',
-        name: 'Classic novel',
-        blurb: 'Garamond, justified, indented, drop caps',
+        name: $t('Classic novel'),
+        blurb: $t('Garamond, justified, indented, with drop caps'),
         values: { font: 'EB Garamond', fontSize: 21, lineHeight: 1.5, textAlign: 'justify', paragraphIndent: 1.5, paragraphSpacing: 0, wordBreaks: 'auto', dropCaps: true, smallCapsHeadings: true, publisherStyles: 'mix' }
       },
       {
         id: 'essay',
-        name: 'Modern essay',
-        blurb: 'Airy, ragged-right, block paragraphs',
+        name: $t('Modern essay'),
+        blurb: $t('Airy, left-aligned, block paragraphs'),
         values: { font: 'Source Serif 4', fontSize: 19, lineHeight: 1.75, textAlign: 'left', paragraphIndent: 0, paragraphSpacing: 1, wordBreaks: 'never' }
       },
       {
         id: 'comfort',
-        name: 'Comfort',
-        blurb: 'Large and loose',
+        name: $t('Comfort'),
+        blurb: $t('Large with loose spacing'),
         values: { font: 'Literata', fontSize: 22, lineHeight: 1.85, letterSpacing: 0.01, wordSpacing: 0.05, textAlign: 'left', paragraphSpacing: 0.7, paragraphIndent: 0 }
       },
       {
         id: 'dyslexia',
-        name: 'Easier with dyslexia',
-        blurb: 'OpenDyslexic, wide spacing',
+        name: $t('Dyslexia-friendly'),
+        blurb: $t('OpenDyslexic, wide spacing'),
         values: { font: 'OpenDyslexic', fontSize: 19, lineHeight: 2, letterSpacing: 0.05, wordSpacing: 0.16, textAlign: 'left', wordBreaks: 'never', paragraphIndent: 0, paragraphSpacing: 1.2, publisherStyles: 'override' }
       },
       {
         id: 'large-print',
-        name: 'Large print',
-        blurb: 'Hyperlegible and heavy',
+        name: $t('Large print'),
+        blurb: $t('Hyperlegible and heavy'),
         values: { font: 'Atkinson Hyperlegible Next', fontSize: 30, fontWeight: 600, lineHeight: 1.6, textAlign: 'left', wordBreaks: 'never', paragraphIndent: 0, paragraphSpacing: 1, publisherStyles: 'override' }
       },
       {
         id: 'compact',
-        name: 'Compact',
-        blurb: 'Small sans, tight lines',
+        name: $t('Compact'),
+        blurb: $t('Small sans, tight lines'),
         values: { font: 'Source Sans 3', fontSize: 16, lineHeight: 1.45, paragraphSpacing: 0.3 }
       },
       {
         id: 'academic',
-        name: 'Academic',
-        blurb: 'Plex Serif, left-aligned',
+        name: $t('Academic'),
+        blurb: $t('Plex Serif, left-aligned'),
         values: { font: 'IBM Plex Serif', fontSize: 17, lineHeight: 1.65, textAlign: 'left', paragraphIndent: 0, paragraphSpacing: 0.8 }
       },
       {
         id: 'speed',
-        name: 'Quick',
-        blurb: 'Lexend, open lines',
+        name: $t('Quick'),
+        blurb: $t('Lexend, open lines'),
         values: { font: 'Lexend', fontSize: 19, lineHeight: 1.7, textAlign: 'left', paragraphIndent: 0, paragraphSpacing: 0.8 }
       },
       {
         id: 'typewriter',
-        name: 'Typewriter',
-        blurb: 'Monospaced',
+        name: $t('Typewriter'),
+        blurb: $t('Monospaced'),
         values: { font: 'JetBrains Mono', fontSize: 16, lineHeight: 1.7, textAlign: 'left', paragraphIndent: 0, paragraphSpacing: 1, wordBreaks: 'never' }
       },
       {
         id: 'manuscript',
-        name: 'Manuscript',
-        blurb: 'Cormorant, justified, drop caps',
+        name: $t('Manuscript'),
+        blurb: $t('Cormorant, justified, drop caps'),
         values: { font: 'Cormorant Garamond', fontSize: 23, fontWeight: 500, lineHeight: 1.5, dropCaps: true, textAlign: 'justify' }
       }
     ]
@@ -89,46 +90,46 @@ export const GROUPS = {
     own: 'ownColors',
     builtins: [
       ...THEMES.map((t) => ({ id: `theme-${t.id}`, name: t.name, values: { theme: t.id } })),
-      { id: 'classic', name: 'Classic', blurb: 'Cream on laid paper', values: { theme: 'cream', paperType: 'laid', paperTexture: 40 } },
-      { id: 'warm', name: 'Warm', blurb: 'Sepia with a little warmth', values: { theme: 'sepia', warmth: 10 } },
-      { id: 'manuscript', name: 'Manuscript', blurb: 'Parchment and vignette', values: { theme: 'parchment', paperTexture: 60, paperType: 'parchment', vignette: 40 } },
-      { id: 'night-owl', name: 'Night owl', blurb: 'Dark, dim and warm', values: { theme: 'night', brightness: 80, warmth: 35 } },
-      { id: 'lights-out', name: 'Lights out', blurb: 'True black, red text', values: { theme: 'red-night', brightness: 70, dimImages: 50 } }
+      { id: 'classic', name: $t('Classic'), blurb: $t('Cream on laid paper'), values: { theme: 'cream', paperType: 'laid', paperTexture: 40 } },
+      { id: 'warm', name: $t('Warm'), blurb: $t('Sepia with a little warmth'), values: { theme: 'sepia', warmth: 10 } },
+      { id: 'manuscript', name: $t('Manuscript'), blurb: $t('Parchment and vignette'), values: { theme: 'parchment', paperTexture: 60, paperType: 'parchment', vignette: 40 } },
+      { id: 'night-owl', name: $t('Night owl'), blurb: $t('Dark, dim and warm'), values: { theme: 'night', brightness: 80, warmth: 35 } },
+      { id: 'lights-out', name: $t('Lights out'), blurb: $t('True black, red text'), values: { theme: 'red-night', brightness: 70, dimImages: 50 } }
     ]
   },
   page: {
     keys: ['spread', 'marginH', 'marginV', 'lineLength', 'columnGap', 'deskX', 'deskY', 'pageRadius', 'crease', 'creaseDepth', 'creaseWidth'],
     own: 'ownPages',
     builtins: [
-      { id: 'full', name: 'Full window', blurb: 'Pages fill the window', values: { spread: 'auto' } },
+      { id: 'full', name: $t('Full window'), blurb: $t('Pages fill the window'), values: { spread: 'auto' } },
       {
         id: 'open-book',
-        name: 'Open book',
-        blurb: 'Two pages on a desk',
+        name: $t('Open book'),
+        blurb: $t('Two pages with a background'),
         values: { spread: 'always', marginH: 64, marginV: 40, lineLength: 62, columnGap: 72, deskX: 6, deskY: 4, pageRadius: 6, creaseDepth: 60, creaseWidth: 60 }
       },
       {
         id: 'paperback',
-        name: 'Paperback',
-        blurb: 'Snug margins, small desk',
+        name: $t('Paperback'),
+        blurb: $t('Narrow margins, small background'),
         values: { spread: 'auto', marginH: 44, marginV: 30, lineLength: 58, columnGap: 56, deskX: 10, deskY: 5, pageRadius: 3, creaseDepth: 40, creaseWidth: 45 }
       },
       {
         id: 'single-desk',
-        name: 'Single page',
-        blurb: 'One page centered on a desk',
+        name: $t('Single page'),
+        blurb: $t('One centered page with a background'),
         values: { spread: 'none', marginH: 56, marginV: 40, lineLength: 64, deskX: 24, deskY: 4, pageRadius: 10 }
       },
       {
         id: 'roomy',
-        name: 'Roomy',
-        blurb: 'Wide margins, no desk',
+        name: $t('Roomy'),
+        blurb: $t('Wide margins, no background'),
         values: { spread: 'auto', marginH: 128, marginV: 64, lineLength: 68, columnGap: 96, creaseDepth: 35, creaseWidth: 45 }
       },
       {
         id: 'compact',
-        name: 'Compact',
-        blurb: 'Most text on screen',
+        name: $t('Compact'),
+        blurb: $t('Fits the most text on screen'),
         values: { spread: 'auto', marginH: 28, marginV: 18, lineLength: 84, columnGap: 40, crease: false }
       }
     ]
@@ -158,7 +159,7 @@ export function fromPresetsFile (text) {
   if (!lists) return null
   const out = {}
   for (const [group, list] of Object.entries(lists)) {
-    out[GROUPS[group].own] = (Array.isArray(list) ? list : []).slice(0, 200).map((p) => ({ id: crypto.randomUUID().slice(0, 8), name: String(p?.name || 'Brought in').slice(0, 60), values: pick(GROUPS[group].keys, understood(p?.values)) })).filter((p) => Object.keys(p.values).length)
+    out[GROUPS[group].own] = (Array.isArray(list) ? list : []).slice(0, 200).map((p) => ({ id: crypto.randomUUID().slice(0, 8), name: String(p?.name || $t('Brought in')).slice(0, 60), values: pick(GROUPS[group].keys, understood(p?.values)) })).filter((p) => Object.keys(p.values).length)
   }
   return out
 }

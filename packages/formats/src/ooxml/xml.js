@@ -6,6 +6,8 @@
 //   node { name, attrs (as written), kids, start, end, from, to }
 //   from and to are around what's inside it; a text node has only `text`.
 
+import { $t } from '@commonplace/words'
+
 const PIECE = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[([\s\S]*?)\]\]>|<!DOCTYPE[^>]*>|<(\/?)([\w:.-]+)((?:[^<>"'/]|"[^<"]*"|'[^<']*'|\/(?!>))*)(\/?)>|[^<]+/g
 
 export const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -20,14 +22,14 @@ const UNCLOSED = [['<!--', '-->'], ['<?', '?>'], ['<![CDATA[', ']]>'], ['<!DOCTY
 const leftOpen = (src) => UNCLOSED.some(([open, close]) => { const at = src.lastIndexOf(open); return at >= 0 && src.indexOf(close, at + open.length) < 0 })
 
 export function parseXml (src) {
-  if (leftOpen(src)) throw new Error('This file couldn’t be read. It may be damaged.')
+  if (leftOpen(src)) throw new Error($t('This file couldn’t be read. It may be damaged.'))
   const top = { name: '', attrs: '', kids: [], start: 0, end: src.length, from: 0, to: src.length, src, up: null }
   let at = top
   for (const m of src.matchAll(PIECE)) {
     const end = m.index + m[0].length
     if (m[3]) {
       if (m[2]) {
-        if (at.name !== m[3]) throw new Error('This file couldn’t be read. It may be damaged.')
+        if (at.name !== m[3]) throw new Error($t('This file couldn’t be read. It may be damaged.'))
         at.to = m.index
         at.end = end
         at = at.up
@@ -38,9 +40,9 @@ export function parseXml (src) {
       }
     } else if (m[1] !== undefined || m[0][0] !== '<') at.kids.push({ name: '#text', text: m[1] ?? unesc(m[0]), start: m.index, end, kids: [], src, up: at })
   }
-  if (at !== top) throw new Error('This file couldn’t be read. It may be damaged.')
+  if (at !== top) throw new Error($t('This file couldn’t be read. It may be damaged.'))
   const root = top.kids.find((k) => k.name !== '#text')
-  if (!root) throw new Error('This file couldn’t be read. It may be damaged.')
+  if (!root) throw new Error($t('This file couldn’t be read. It may be damaged.'))
   root.up = null
   return root
 }
@@ -103,7 +105,7 @@ export function splice (src, edits, from = 0, to = src.length) {
   let out = ''
   let at = from
   for (const e of edits.map((e, i) => ({ ...e, i })).sort((a, b) => a.from - b.from || a.to - b.to || a.i - b.i)) {
-    if (e.from < at) throw new Error('Two changes to the same place.')
+    if (e.from < at) throw new Error($t('Two changes to the same place.'))
     out += src.slice(at, e.from) + e.text
     at = e.to
   }

@@ -11,24 +11,25 @@
 // Validation can't stop someone else's computer from writing anything, so
 // it never rejects: values that break a rule are marked, on every copy.
 
+import { $t } from '@commonplace/words'
 import { newId } from '@commonplace/core/ids'
 
 export const RULES = 'sheetRules'
 
 export const CONDITIONS = {
-  gt: { label: 'Greater than', args: 1 },
-  lt: { label: 'Less than', args: 1 },
-  eq: { label: 'Equal to', args: 1 },
-  between: { label: 'Between', args: 2 },
-  contains: { label: 'Text contains', args: 1 },
-  notEmpty: { label: 'Is not empty', args: 0 },
-  scale: { label: 'Color scale', args: 0 }
+  gt: { label: $t('Greater than'), args: 1 },
+  lt: { label: $t('Less than'), args: 1 },
+  eq: { label: $t('Equal to'), args: 1 },
+  between: { label: $t('Between'), args: 2 },
+  contains: { label: $t('Text contains'), args: 1 },
+  notEmpty: { label: $t('Is not empty'), args: 0 },
+  scale: { label: $t('Color scale'), args: 0 }
 }
 
 export const CHECKS = {
-  list: 'Dropdown',
-  checkbox: 'Checkbox',
-  number: 'Number between'
+  list: $t('Dropdown'),
+  checkbox: $t('Checkbox'),
+  number: $t('Number between')
 }
 
 const MAX_OPTIONS = 200
@@ -136,13 +137,13 @@ export function allowed (rule, value) {
 // Words for a rule, for lists of rules and tooltips.
 export function describeRule (rule) {
   if (rule.kind === 'check') {
-    if (rule.check === 'list') return `Dropdown: ${(rule.options || []).join(', ')}`
-    if (rule.check === 'checkbox') return 'Checkbox'
-    return `Number ${rule.min ?? '…'} to ${rule.max ?? '…'}`
+    if (rule.check === 'list') return $t('Dropdown: {options}', { options: (rule.options || []).join(', ') })
+    if (rule.check === 'checkbox') return $t('Checkbox')
+    return $t('Number {min} to {max}', { min: rule.min ?? '…', max: rule.max ?? '…' })
   }
   const c = CONDITIONS[rule.when]
-  if (!c) return 'Rule'
-  if (rule.when === 'between') return `${c.label} ${rule.a} and ${rule.b}`
+  if (!c) return $t('Rule')
+  if (rule.when === 'between') return $t('{label} {a} and {b}', { label: c.label, a: rule.a, b: rule.b })
   if (rule.when === 'contains') return `${c.label} “${rule.a}”`
   return c.args ? `${c.label} ${rule.a}` : c.label
 }

@@ -7,6 +7,7 @@
 //   markdown - flowing text, Notion-like, round-trips with .md files
 //   paged    - real pages with page setup, round-trips with .docx files
 
+import { $t } from '@commonplace/words'
 import { frontMatter, linksIn, readProps } from './wiki.js'
 import { toMarkdown } from './markdown-out.js'
 import { applyMarkdown } from './markdown-in.js'
@@ -132,8 +133,8 @@ const DISK = {
 export const markdownApp = {
   type: 'markdown',
   kind: 'markdown',
-  name: 'Markdown document',
-  description: 'Flowing text with markdown shortcuts. Imports and exports .md files.',
+  name: $t('Markdown document'),
+  description: $t('Continuous text with Markdown shortcuts. Imports and exports .md files.'),
   schemaVersion: 1,
   exports: ['md', 'docx', 'odt'],
   initContent (ydoc) { ydoc.getXmlFragment(CONTENT_FIELD) },
@@ -153,8 +154,8 @@ export const markdownApp = {
 export const pagedApp = {
   type: 'paged',
   kind: 'paged',
-  name: 'Paged document',
-  description: 'Pages, margins, fonts and alignment. Imports and exports .docx files.',
+  name: $t('Paged document'),
+  description: $t('Pages, margins, fonts and alignment. Imports and exports .docx files.'),
   schemaVersion: 1,
   exports: ['docx', 'odt', 'pdf', 'md'],
   initContent (ydoc) {

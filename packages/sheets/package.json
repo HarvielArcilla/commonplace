@@ -22,6 +22,7 @@
   "dependencies": {
     "@commonplace/core": "0.1.0",
     "@commonplace/formats": "0.1.0",
+    "@commonplace/words": "0.1.0",
     "@xmldom/xmldom": "^0.9.12",
     "diff": "^9.0.0",
     "jszip": "^3.10.2",

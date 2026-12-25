@@ -61,7 +61,7 @@ test('Archives: what’s in them, and one file out', async () => {
   const zip = await z.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' })
   assert.deepEqual((await listArchive(zip, 'zip')).map((f) => [f.path, f.size]), [['plans/beds.txt', 4], ['big.txt', 5000]])
   assert.equal((await readEntry(zip, 'zip', 'plans/beds.txt', 100)).toString(), 'kale')
-  await assert.rejects(readEntry(zip, 'zip', 'big.txt', 1000), /too big/) // (counted as it comes out)
+  await assert.rejects(readEntry(zip, 'zip', 'big.txt', 1000), /too large/) // (counted as it comes out)
   await assert.rejects(readEntry(zip, 'zip', 'nope', 1000), /isn’t in/)
 
   const tar = Buffer.concat([tarFile('../../etc/notes.txt', 'water'), Buffer.alloc(1024)])

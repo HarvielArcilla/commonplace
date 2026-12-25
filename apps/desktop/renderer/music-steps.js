@@ -2,6 +2,7 @@
 // click puts one in or takes it out, and dragging does the same along the
 // way. Up or down on one makes it louder or quieter.
 
+import { $t } from '@commonplace/words'
 import { BAR, BEAT, TPQ } from '@commonplace/music/time'
 import { DRUMS, drumOf } from '@commonplace/music/theory'
 import { toggleStep, setNotes, setClip, removeNotes, addNotes } from '@commonplace/music/model'
@@ -12,7 +13,7 @@ import { icons } from './icons.js'
 const FINE = [[TPQ / 2, '1/8'], [TPQ / 4, '1/16'], [TPQ / 6, '1/16 triplet'], [TPQ / 8, '1/32']]
 
 export function createSteps (v) {
-  const grid = el('div', { class: 'mu-steps', role: 'grid', 'aria-label': 'Drum steps' })
+  const grid = el('div', { class: 'mu-steps', role: 'grid', 'aria-label': $t('Drum steps') })
   const root = el('div', { class: 'mu-steps-box' }, grid)
   let [id, each, sig, cells] = [null, TPQ / 4, '', new Map()]
   const clip = () => (id ? v.clip(id)?.clip : null)
@@ -31,7 +32,7 @@ export function createSteps (v) {
       grid.replaceChildren(...DRUMS.map(([pitch, name], r) => el('div', { class: 'mu-steps-row', role: 'row' },
         el('button', { type: 'button', class: 'mu-drum', onpointerdown: () => v.engine.press(v.clip(id).track.id, pitch, 0.8) }, name),
         ...Array.from({ length: n }, (_, i) => {
-          const cell = el('button', { type: 'button', class: `mu-step${Math.floor(i / beat) % 2 ? ' odd' : ''}`, role: 'gridcell', tabindex: r === 0 && i === 0 ? '0' : '-1', 'aria-pressed': 'false', 'aria-label': `${name}, step ${i + 1}`, disabled: v.ro || null, 'data-at': `${r}.${i}` }, el('i'))
+          const cell = el('button', { type: 'button', class: `mu-step${Math.floor(i / beat) % 2 ? ' odd' : ''}`, role: 'gridcell', tabindex: r === 0 && i === 0 ? '0' : '-1', 'aria-pressed': 'false', 'aria-label': $t('{name}, step {i}', { name, i: i + 1 }), disabled: v.ro || null, 'data-at': `${r}.${i}` }, el('i'))
           cells.set(`${pitch}|${i}`, cell)
           return cell
         }))))
@@ -96,18 +97,18 @@ export function createSteps (v) {
 
   // ---- its tools ---------------------------------------------------------------------------------------------
 
-  const fine = el('select', { class: 'tool-select', 'aria-label': 'Steps', title: 'How long each step is', onchange: () => { each = Number(fine.value); draw() } }, ...FINE.map(([value, name]) => el('option', { value: String(value), selected: value === each ? '' : null }, name)))
-  const bars = el('select', { class: 'tool-select', 'aria-label': 'Length', title: 'How long the pattern is before it repeats', onchange: () => {
+  const fine = el('select', { class: 'tool-select', 'aria-label': $t('Steps'), title: $t('Length of each step'), onchange: () => { each = Number(fine.value); draw() } }, ...FINE.map(([value, name]) => el('option', { value: String(value), selected: value === each ? '' : null }, name)))
+  const bars = el('select', { class: 'tool-select', 'aria-label': $t('Length'), title: $t('Pattern length before it repeats'), onchange: () => {
     const c = clip()
     const n = Number(bars.value) * BAR(v.song)
     v.step()
     setClip(v.ydoc, id, { every: n < c.length ? n : null, ...(n > c.length ? { length: n } : {}), from: null })
-  } }, ...[1, 2, 4, 8].map((n) => el('option', { value: String(n) }, `${n} bar${n === 1 ? '' : 's'}`)))
+  } }, ...[1, 2, 4, 8].map((n) => el('option', { value: String(n) }, $t('{n, plural, one {# bar} other {# bars}}', { n }))))
   const start = el('button', { type: 'button', class: 'btn', onclick: () => openMenu(start, [
     ...PATTERNS.filter((p) => p.kind === 'drums').map((p) => ({ label: p.name, onSelect: () => { v.step(); const c = clip(); v.ydoc.transact(() => { removeNotes(v.ydoc, id, c.notes.map((x) => x.id)); addNotes(v.ydoc, id, p.notes()); const every = lengthOf(p); setClip(v.ydoc, id, { every: every < c.length ? every : null, from: null, ...(every > c.length ? { length: every } : {}) }) }); v.step() } })),
     { sep: true },
-    { label: 'Take them all out', onSelect: () => { v.step(); removeNotes(v.ydoc, id, clip().notes.map((x) => x.id)) } }
-  ], { label: 'Patterns' }) }, 'Start from', svg(icons.chevron))
+    { label: $t('Clear all steps'), onSelect: () => { v.step(); removeNotes(v.ydoc, id, clip().notes.map((x) => x.id)) } }
+  ], { label: $t('Patterns') }) }, $t('Presets'), svg(icons.chevron))
   return {
     root,
     show (next) { id = next; draw() },

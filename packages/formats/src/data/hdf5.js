@@ -2,6 +2,7 @@
 // weights, NetCDF 4, MATLAB 7.3 workspaces. Read by the HDF5 library
 // itself (h5wasm, from NIST), in memory of its own.
 
+import { $t, locale } from '@commonplace/words'
 import { COLUMNS, ROWS, cell, damaged, fromArray, single } from './table.js'
 
 const MAX_SETS = 500
@@ -18,11 +19,11 @@ export async function readHdf5 (bytes, ext) {
   let file
   try {
     try { file = new h5.File(at, 'r') } catch { throw damaged() }
-    if (!(file.file_id > 0n || file.file_id > 0)) throw new Error('This isn’t an HDF5 file.')
+    if (!(file.file_id > 0n || file.file_id > 0)) throw new Error($t('This isn’t an HDF5 file.'))
     const out = []
     const seen = { sets: 0, more: 0 }
     walk(h5, file, '', out, seen, 0, ext === 'mat')
-    if (seen.more && out[0]) out[0].note = [out[0].note, `Showing the first ${MAX_SETS} datasets in this file.`].filter(Boolean).join(' ')
+    if (seen.more && out[0]) out[0].note = [out[0].note, $t('Showing the first {n} datasets in this file.', { n: MAX_SETS })].filter(Boolean).join(' ')
     return out
   } finally {
     try { file?.close() } catch {}
@@ -49,7 +50,7 @@ function walk (h5, group, path, out, seen, depth, matlab) {
     if (o instanceof h5.Group) { walk(h5, o, name, out, seen, depth + 1, matlab); continue }
     if (!(o instanceof h5.Dataset)) continue
     if (seen.sets++ >= MAX_SETS) { seen.more++; continue }
-    try { out.push(dataset(o, name, matlab)) } catch (err) { out.push({ name, note: `This part couldn’t be read${/filter/i.test(String(err?.message)) ? ': it’s compressed in a way that isn’t built in' : ''}.`, columns: [], total: 0 }) }
+    try { out.push(dataset(o, name, matlab)) } catch (err) { out.push({ name, note: $t('This part couldn’t be read{hasTest, select, true {: unsupported compression method} other {}}.', { hasTest: Boolean(/filter/i.test(String(err?.message))) }), columns: [], total: 0 }) }
   }
 }
 
@@ -62,7 +63,7 @@ function dataset (d, name, matlab) {
   const words = about.length ? about.slice(0, 6).map(([k, v]) => `${k}: ${v.slice(0, 80)}`).join('; ') : null
   const add = (t) => ({ ...t, note: [t.note, words].filter(Boolean).join(' ') || null })
   // (Asked for one it doesn't have, the library gives back noise, not an error.)
-  if ((d.filters || []).some((f) => !BUILT_IN.has(Number(f.id)))) throw new Error('Unknown filter')
+  if ((d.filters || []).some((f) => !BUILT_IN.has(Number(f.id)))) throw new Error($t('Unknown filter'))
   // Only as much of it as can be shown.
   const take = shape.map((s, i) => (i < shape.length - 2 ? Math.min(1, s) : i === shape.length - 1 && shape.length > 1 ? Math.min(s, matlab ? ROWS : COLUMNS) : Math.min(s, shape.length > 1 && !matlab ? Math.floor(2000000 / Math.min(COLUMNS, shape.at(-1) || 1)) : ROWS)))
   const size = shape.reduce((a, b) => a * b, 1)
@@ -89,8 +90,8 @@ function dataset (d, name, matlab) {
   }
   if (shape.length < 2) return add({ name, columns: [{ name: 'value', type: TYPE(m), values: Array.from(v, (x) => value(x, m)) }], total: size })
   const t = fromArray(name, take.slice(-2), TYPE(m), read)
-  const wide = shape.at(-1) > COLUMNS ? `The first ${COLUMNS} of ${shape.at(-1).toLocaleString('en')} columns.` : null
-  const deep = shape.length > 2 ? `${shape.join(' × ')}. This is its first ${shape.at(-2)} × ${shape.at(-1)} slice.` : null
+  const wide = shape.at(-1) > COLUMNS ? $t('Showing the first {n} of {total} columns.', { n: COLUMNS, total: shape.at(-1).toLocaleString(locale()) }) : null
+  const deep = shape.length > 2 ? $t('{shape}. Showing the first {slice} slice.', { shape: shape.join(' × '), slice: `${shape.at(-2)} × ${shape.at(-1)}` }) : null
   return add({ ...t, note: [deep, wide].filter(Boolean).join(' ') || null, total: shape.at(-2) })
 }
 
@@ -124,13 +125,13 @@ function pandas (g, path) {
         const [rows, wide] = d.shape.map(Number)
         total = Math.max(total, rows)
         const v = d.slice([[0, Math.min(rows, ROWS)], [0, wide]])
-        if (d.filters?.some((f) => !BUILT_IN.has(Number(f.id)))) throw new Error('Unknown filter')
+        if (d.filters?.some((f) => !BUILT_IN.has(Number(f.id)))) throw new Error($t('Unknown filter'))
         const kind = Object.fromEntries(attributes(d)).value_type
         const when = kind?.startsWith('datetime64') && moment(kind)
         items.forEach((k, i) => cols.set(k, { name: k, type: when ? 'date' : TYPE(d.metadata), values: Array.from({ length: Math.min(rows, ROWS) }, (_, r) => { const x = v[r * wide + i]; return when ? when(x) : value(x, d.metadata) }) }))
       }
       const pickled = [...cols.values()].filter((c) => c.type === 'pickled')
-      return { name, note: pickled.length ? `${pickled.map((c) => c.name).join(', ')}: kept as Python objects. Reading those can run code, so they aren’t opened here.` : null, columns: order.map((k) => cols.get(k)).filter((c) => c && c.type !== 'pickled'), total }
+      return { name, note: pickled.length ? $t('{map}: stored as Python objects. Reading them can run code, so commonplace doesn’t open them.', { map: pickled.map((c) => c.name).join(', ') }) : null, columns: order.map((k) => cols.get(k)).filter((c) => c && c.type !== 'pickled'), total }
     }
     if (attrs.pandas_type === 'frame_table') {
       const d = g.get('table')

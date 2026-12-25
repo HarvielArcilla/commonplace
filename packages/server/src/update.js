@@ -12,17 +12,17 @@ const LATEST = 'https://api.github.com/repos/HarvielArcilla/commonplace/releases
 
 // Returns the version it's now, or null when this one is the newest.
 export async function update ({ version, home, arch = process.arch, get = fetch, say = console.log }) {
-  const ask = async (url) => { const res = await get(url, { headers: { 'User-Agent': 'commonplace' } }); if (!res.ok) throw new Error(`GitHub said ${res.status}.`); return res }
+  const ask = async (url) => { const res = await get(url, { headers: { 'User-Agent': 'commonplace' } }); if (!res.ok) throw new Error(`GitHub returned ${res.status}.`); return res }
   const release = await (await ask(LATEST)).json()
   const latest = String(release.tag_name).replace(/^v/, '')
-  if (!newerVersion(latest, version)) { say(`This is the newest version, ${version}.`); return null }
+  if (!newerVersion(latest, version)) { say(`You have the latest version, ${version}.`); return null }
   const name = `commonplace-server-linux-${arch}.tar.gz`
   const asset = release.assets?.find((a) => a.name === name)
   const want = /^sha256:([0-9a-f]{64})$/.exec(asset?.digest || '')?.[1]
-  if (!want) throw new Error(`Version ${latest} has no ${name} to check and install.`)
-  say(`Getting version ${latest}…`)
+  if (!want) throw new Error(`Version ${latest} has no ${name} to verify and install.`)
+  say(`Downloading version ${latest}…`)
   const bytes = Buffer.from(await (await ask(asset.browser_download_url)).arrayBuffer())
-  if (createHash('sha256').update(bytes).digest('hex') !== want) throw new Error('What arrived isn’t what was published, so nothing was changed.')
+  if (createHash('sha256').update(bytes).digest('hex') !== want) throw new Error('The downloaded file doesn’t match the published release, so nothing was changed.')
 
   // Beside it, so putting it in place is a rename.
   const next = fs.mkdtempSync(`${home}.next-`)
@@ -32,12 +32,12 @@ export async function update ({ version, home, arch = process.arch, get = fetch,
     execFileSync('tar', ['xzf', path.join(next, 'it.tar.gz'), '-C', next])
     const fresh = path.join(next, 'commonplace-server')
     const says = execFileSync(path.join(fresh, 'commonplace-server'), ['--version'], { encoding: 'utf8' }).trim()
-    if (says !== latest) throw new Error('The new version doesn’t start here, so nothing was changed.')
+    if (says !== latest) throw new Error('The new version doesn’t start on this computer, so nothing was changed.')
     fs.renameSync(home, old)
     try { fs.renameSync(fresh, home) } catch (err) { fs.renameSync(old, home); throw err }
   } finally {
     for (const dir of [next, old]) fs.rmSync(dir, { recursive: true, force: true })
   }
-  say(`Version ${latest} is in place.`)
+  say(`Version ${latest} is installed.`)
   return latest
 }

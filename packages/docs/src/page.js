@@ -2,10 +2,12 @@
 // (ydoc.getMap('page').get('setup')), so every collaborator sees the same pages.
 // Pure data, no DOM: used by the editor, the PDF printer and the .docx exporter.
 
+import { $t, locale } from '@commonplace/words'
+
 export const PAGE_SIZES = {
-  letter: { label: 'Letter (8.5 × 11 in)', width: 8.5, height: 11, pdf: 'Letter' },
+  letter: { label: $t('Letter (8.5 × 11 in)'), width: 8.5, height: 11, pdf: $t('Letter') },
   a4: { label: 'A4 (210 × 297 mm)', width: 8.27, height: 11.69, pdf: 'A4' },
-  legal: { label: 'Legal (8.5 × 14 in)', width: 8.5, height: 14, pdf: 'Legal' }
+  legal: { label: $t('Legal (8.5 × 14 in)'), width: 8.5, height: 14, pdf: $t('Legal') }
 }
 
 export const DEFAULT_PAGE = {
@@ -44,7 +46,7 @@ export function pageLine (text) {
 
 // Fills in a header or footer for one page.
 export function fillPageLine (text, { page, pages, title = '', date = new Date() }) {
-  return pageLine(text).map((p) => typeof p === 'string' ? p : { page: String(page), pages: String(pages), title, date: date.toLocaleDateString() }[p.field]).join('')
+  return pageLine(text).map((p) => typeof p === 'string' ? p : { page: String(page), pages: String(pages), title, date: date.toLocaleDateString(locale()) }[p.field]).join('')
 }
 
 export const PX_PER_INCH = 96

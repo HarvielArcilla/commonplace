@@ -23,6 +23,7 @@
 // serve my guests: index.getMap('guests'):
 //   mirrorId -> { secret, source, role, after, createdAt, guest: { userId, name } | null, ended }
 
+import { $t } from '@commonplace/words'
 import crypto from 'node:crypto'
 import * as Y from 'yjs'
 import { deriveDocKeys, encodeInvite, GIVEN_ROLES } from '@commonplace/core'
@@ -47,9 +48,9 @@ export class Guests {
   createInvite (sourceId, role = 'viewer', { after = 'keep', expiresIn = null, password = '' } = {}) {
     const entry = this.drive.files.get(sourceId)
     const source = this.engine.getDoc(sourceId)
-    if (!entry || !source) throw new Error('This file is no longer in your Drive.')
-    if (source.members.exists && source.members.owner !== this.drive.identity.userId) throw new Error('Only the owner can invite guests.')
-    if (entry.type === 'folder') throw new Error('Shared folders can’t have guests. Invite them to a file instead.')
+    if (!entry || !source) throw new Error($t('This file is no longer in your Drive.'))
+    if (source.members.exists && source.members.owner !== this.drive.identity.userId) throw new Error($t('Only the owner can invite guests.'))
+    if (entry.type === 'folder') throw new Error($t('Shared folders can’t have guests. Invite them to a file instead.'))
     const secret = crypto.randomBytes(32)
     const { docId: mirrorId } = deriveDocKeys(secret)
     this.map.set(mirrorId, {
@@ -158,7 +159,7 @@ export class Guests {
     if (!doc) return
     const guest = g.guest || doc.members.detailed().find((m) => m.userId !== doc.members.owner)
     if (!guest) return
-    const name = this.engine.status(mirrorId)?.peers.find((p) => p.userId === guest.userId)?.name || g.guest?.name || 'Guest'
+    const name = this.engine.status(mirrorId)?.peers.find((p) => p.userId === guest.userId)?.name || g.guest?.name || $t('Guest')
     if (g.guest?.userId !== guest.userId || g.guest?.name !== name) this.map.set(mirrorId, { ...g, guest: { userId: guest.userId, name } })
   }
 }

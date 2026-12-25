@@ -4,6 +4,7 @@
 // (file-view.js). Edits to a photo or a video are only in the tab until
 // they're saved, over the file or beside it.
 
+import { $t } from '@commonplace/words'
 import { $, el, ago, toast, cleanError } from './ui.js'
 import { icons } from './icons.js'
 import { cp, formatBytes } from './state.js'
@@ -57,7 +58,7 @@ export function mountLocalFile (o, info, again) {
         onMode: redraw,
         onError: () => holder.replaceChildren(el('div', { class: 'file-stage-media' }, el('img', { src: info.src, alt: info.name })))
       })
-      v.extra = [{ label: 'Paint on it', icon: icons.paint, onSelect: () => run(() => paintOn(holder, photo)) }]
+      v.extra = [{ label: $t('Paint over'), icon: icons.paint, onSelect: () => run(() => paintOn(holder, photo)) }]
     },
     video () {
       v.shown = mountVideo({
@@ -82,7 +83,7 @@ export function mountLocalFile (o, info, again) {
         return
       }
       const holder = holding('pdf')
-      v.shown = mountPdf({ parent: holder, src: info.src, onError: () => holder.replaceChildren(el('p', { class: 'file-note' }, 'This PDF couldn’t be shown. Open it in another app.')) })
+      v.shown = mountPdf({ parent: holder, src: info.src, onError: () => holder.replaceChildren(el('p', { class: 'file-note' }, $t('This PDF couldn’t be displayed. Open it in another app.'))) })
     },
     book () {
       const holder = holding('book')
@@ -90,9 +91,9 @@ export function mountLocalFile (o, info, again) {
     },
     view: () => { v.shown = mountViewer(holding('view'), info.view, { rootId, rel }, info.name) },
     mail () {
-      const reader = createReader({ docId: null, empty: 'No messages in this file.', saveAttachment: (m, i) => cp.localMailAttachment(rootId, rel, m.id, i) })
+      const reader = createReader({ docId: null, empty: $t('This file contains no messages.'), saveAttachment: (m, i) => cp.localMailAttachment(rootId, rel, m.id, i) })
       const say = (text) => reader.items.replaceChildren(el('li', { class: 'mail-none' }, text))
-      say('Reading the messages…')
+      say($t('Loading messages…'))
       holding('mail', reader.root)
       cp.localMail(rootId, rel).then((msgs) => reader.show(msgs)).catch((err) => say(cleanError(err)))
     }
@@ -100,8 +101,8 @@ export function mountLocalFile (o, info, again) {
   if (shows[info.viewer]) shows[info.viewer]()
   else {
     stage.append(el('div', { class: 'empty' },
-      el('h2', {}, info.risky ? 'This file can run programs' : 'This kind of file opens in its own app'),
-      el('p', {}, info.risky ? 'commonplace never opens these. Open it from its folder only if you trust where it came from.' : 'Open it in the app your computer uses for it, or make a copy in My Drive to share it.')))
+      el('h2', {}, info.risky ? $t('This file can run programs') : $t('This type of file opens in another app')),
+      el('p', {}, info.risky ? $t('commonplace never opens files like this. Open it from its folder only if you trust its source.') : $t('Open it in your computer’s default app, or make a copy in My Drive to share it.'))))
   }
 
   // Painted on (commonPaint), in the tab until it's saved.
@@ -117,17 +118,17 @@ export function mountLocalFile (o, info, again) {
     photo.destroy()
     const type = info.ext === 'png' ? 'image/png' : info.ext === 'webp' ? 'image/webp' : 'image/jpeg'
     const save = (where) => run(async () => {
-      const at = await cp.savePhoto(target, `${info.name.replace(/\.[^.]+$/, '')} (painted).${type === 'image/jpeg' ? 'jpg' : type.slice(6)}`, await paint.picture(type), where)
+      const at = await cp.savePhoto(target, $t('{name} (painted).{isType, select, true {jpg} other {{type}}}', { name: info.name.replace(/\.[^.]+$/, ''), type: !(type === 'image/jpeg') ? type.slice(6) : '', isType: type === 'image/jpeg' }), await paint.picture(type), where)
       if (!at) return
-      toast(where === 'file' ? 'Saved. How it was is in its earlier versions.' : `Saved ${nameOf(at)}`)
+      toast(where === 'file' ? $t('Saved. The previous version is under Earlier versions.') : $t('Saved {nameOf}', { nameOf: nameOf(at) }))
       saved(where, at)
     })
     const paint = easel({ parent: holder, ydoc, footless: true })
     v.extra = []
     v.shown = {
       own: [
-        WRITES.has(info.ext) ? el('button', { type: 'button', class: 'btn btn-primary', onclick: () => save('file') }, 'Save') : null,
-        el('button', { type: 'button', class: 'btn', onclick: () => save('beside') }, 'Save as a new picture')
+        WRITES.has(info.ext) ? el('button', { type: 'button', class: 'btn btn-primary', onclick: () => save('file') }, $t('Save')) : null,
+        el('button', { type: 'button', class: 'btn', onclick: () => save('beside') }, $t('Save as a new image'))
       ].filter(Boolean),
       foot: [paint.foot],
       destroy () { paint.destroy(); ydoc.destroy(); URL.revokeObjectURL(src) }
@@ -150,18 +151,18 @@ export function mountLocalFile (o, info, again) {
     noHistory: true,
     setEditable () {},
     own: () => [
-      info.codeEditable ? el('button', { type: 'button', class: 'btn', onclick: () => shell.openLocal(rootId, rel, { asCode: true }) }, 'Open in commonCode') : null,
+      info.codeEditable ? el('button', { type: 'button', class: 'btn', onclick: () => shell.openLocal(rootId, rel, { asCode: true }) }, $t('Open in commonCode')) : null,
       ...(v.shown?.own || [])
     ].filter(Boolean),
     foot: () => v.shown?.foot || [],
     more: () => [
       ...v.extra,
       ...(v.shown?.more?.() || []),
-      info.risky ? null : { label: 'Open in another app', icon: icons.share, onSelect: () => run(() => cp.localOpenElsewhere(rootId, rel)) },
-      { label: 'Show in its folder', icon: icons.folder, onSelect: () => cp.localReveal(rootId, rel) },
-      { label: 'Make a copy in My Drive', icon: icons.drive, onSelect: () => run(async () => { const r = await cp.localToDrive(rootId, rel); if (r?.docId) { toast('Copied into My Drive. The file here stays as it is.'); window.dispatchEvent(new CustomEvent('commonplace:open', { detail: { docId: r.docId, initialContent: r.content } })) } }) }
+      info.risky ? null : { label: $t('Open in another app'), icon: icons.share, onSelect: () => run(() => cp.localOpenElsewhere(rootId, rel)) },
+      { label: $t('Show in folder'), icon: icons.folder, onSelect: () => cp.localReveal(rootId, rel) },
+      { label: $t('Make a copy in My Drive'), icon: icons.drive, onSelect: () => run(async () => { const r = await cp.localToDrive(rootId, rel); if (r?.docId) { toast($t('Copied to My Drive. The original file isn’t changed.')); window.dispatchEvent(new CustomEvent('commonplace:open', { detail: { docId: r.docId, initialContent: r.content } })) } }) }
     ].filter(Boolean),
-    notes: () => [{ text: formatBytes(info.size) }, { text: `Changed ${ago(info.mtime)}` }, v.shown?.edited ? { text: 'Edited here, not saved yet' } : null].filter(Boolean),
+    notes: () => [{ text: formatBytes(info.size) }, { text: $t('Changed {ago}', { ago: ago(info.mtime) }) }, v.shown?.edited ? { text: $t('Unsaved edits') } : null].filter(Boolean),
     comments: false,
     exportFormats: {},
     preview: () => ({ title: '', close () {} }),

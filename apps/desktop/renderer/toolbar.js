@@ -1,13 +1,14 @@
 // Toolbar pieces shared by every kind of file: buttons, separators, color
 // swatch menus and selects that can show a value outside their list.
 
+import { $t } from '@commonplace/words'
 import { $, el, svg, openMenu, closeMenu } from './ui.js'
 import { cp } from './state.js'
 
 // A toolbar button. `key` is shown in the tooltip, written like 'Mod-Shift-Z'.
 export function toolButton (id, label, icon, onClick, { key } = {}) {
   const mac = cp.platform === 'darwin'
-  const shortcut = key ? ` (${key.replace('Mod', mac ? '⌘' : 'Ctrl').replace('Alt', mac ? '⌥' : 'Alt').replace('Shift', mac ? '⇧' : 'Shift').replace(/-/g, mac ? '' : '+')})` : ''
+  const shortcut = key ? ` (${key.replace($t('Mod'), mac ? '⌘' : $t('Ctrl')).replace($t('Alt'), mac ? '⌥' : $t('Alt')).replace($t('Shift'), mac ? '⇧' : $t('Shift')).replace(/-/g, mac ? '' : '+')})` : ''
   return el('button', {
     type: 'button',
     class: 'tool',
@@ -40,12 +41,12 @@ export const press = (id, on) => {
 }
 
 export const TEXT_COLORS = [
-  ['Ink', '#1f2430'], ['Slate', '#5c6270'], ['Blue', '#284b8c'], ['Green', '#2f6b4f'],
-  ['Red', '#9b2c2c'], ['Rust', '#b4532a'], ['Ochre', '#a2741b'], ['Plum', '#6b3f8c']
+  [$t('Ink'), '#1f2430'], [$t('Slate'), '#5c6270'], [$t('Blue'), '#284b8c'], [$t('Green'), '#2f6b4f'],
+  [$t('Red'), '#9b2c2c'], [$t('Rust'), '#b4532a'], [$t('Ochre'), '#a2741b'], [$t('Plum'), '#6b3f8c']
 ]
 export const FILL_COLORS = [
-  ['Yellow', '#fff3a3'], ['Green', '#d4efd9'], ['Blue', '#d6e4fb'], ['Pink', '#f8d7e3'], ['Gray', '#e6e7ea'],
-  ['Sand', '#f3e6cf'], ['Sky', '#cfe8f3'], ['Lilac', '#e6dcf3']
+  [$t('Yellow'), '#fff3a3'], [$t('Green'), '#d4efd9'], [$t('Blue'), '#d6e4fb'], [$t('Pink'), '#f8d7e3'], [$t('Gray'), '#e6e7ea'],
+  [$t('Sand'), '#f3e6cf'], [$t('Sky'), '#cfe8f3'], [$t('Lilac'), '#e6dcf3']
 ]
 
 export function swatchMenu (anchor, label, colors, apply, clear, clearLabel) {
@@ -104,7 +105,7 @@ export function fitToolbar () {
     if (!groups.length || n.classList?.contains('tool-sep')) groups.push([])
     groups[groups.length - 1].push(n)
   }
-  more = more || el('button', { type: 'button', class: 'tool tool-more', title: 'More tools', 'aria-label': 'More tools', 'aria-expanded': 'false', onmousedown: (e) => e.preventDefault(), onclick: () => toggleMore() }, '\u22ef')
+  more = more || el('button', { type: 'button', class: 'tool tool-more', title: $t('More tools'), 'aria-label': $t('More tools'), 'aria-expanded': 'false', onmousedown: (e) => e.preventDefault(), onclick: () => toggleMore() }, '\u22ef')
   bar.insertBefore(more, spacer < 0 ? null : items[spacer])
 
   const moved = []
@@ -117,7 +118,7 @@ export function fitToolbar () {
     pinned[i].remove()
     moved.push([pinned[i]])
   }
-  panel = panel || el('div', { class: 'toolbar-more', role: 'group', 'aria-label': 'More tools', hidden: true })
+  panel = panel || el('div', { class: 'toolbar-more', role: 'group', 'aria-label': $t('More tools'), hidden: true })
   if (!panel.isConnected) document.body.append(panel)
   panel.replaceChildren(...moved.map((g) => el('div', { class: 'toolbar-more-group' }, ...g)))
 }

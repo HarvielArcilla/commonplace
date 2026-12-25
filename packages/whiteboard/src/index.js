@@ -1,6 +1,7 @@
 // commonBoard app descriptor: what commonDrive needs to create, preview,
 // merge and restore whiteboards. The board itself lives in the desktop app.
 
+import { $t } from '@commonplace/words'
 import * as Y from 'yjs'
 import { initBoard, preview, thumbnail, allShapes, HAS_TEXT, SHAPES } from './model.js'
 import { boardTemplates } from './templates.js'
@@ -42,8 +43,8 @@ function resolve (ydoc, rec, choice) {
 export const whiteboardApp = {
   type: 'whiteboard',
   kind: 'whiteboard',
-  name: 'Whiteboard',
-  description: 'An open canvas for sticky notes, shapes, arrows and drawing, with everyone’s cursor. Exports .svg and .png.',
+  name: $t('Whiteboard'),
+  description: $t('An open canvas for sticky notes, shapes, arrows and drawing, with live cursors. Exports .svg and .png.'),
   schemaVersion: 1,
   exports: ['svg', 'png'],
   initContent (ydoc) { initBoard(ydoc) },

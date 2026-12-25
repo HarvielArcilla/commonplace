@@ -2,6 +2,7 @@
 // and Vega-Lite's (Altair). They're drawn here from that, live to the
 // pointer; nothing is fetched, and no code from the notebook runs.
 
+import { $t } from '@commonplace/words'
 import { el } from './ui.js'
 
 const note = (text) => el('p', { class: 'nb-note' }, text)
@@ -14,7 +15,7 @@ const TRACES = new Set(['scatter', 'bar', 'box', 'heatmap', 'histogram', 'histog
 export async function plotly (box, { data, layout }) {
   const traces = (Array.isArray(data) ? data : []).map((t) => ({ ...t, type: String(t?.type || 'scatter').replace(/gl$/, '') }))
   const odd = [...new Set(traces.map((t) => t.type).filter((t) => !TRACES.has(t)))]
-  if (odd.length) { box.replaceChildren(note(`A Plotly chart of a kind that isn’t drawn here (${odd.join(', ')}). Run the notebook in Jupyter to see it.`)); return null }
+  if (odd.length) { box.replaceChildren(note($t('This type of Plotly chart isn’t supported ({odd}). Run the notebook in Jupyter to see it.', { odd: odd.join(', ') }))); return null }
   const { default: Plotly } = await import('plotly.js-cartesian-dist-min')
   const holder = el('div', { class: 'nb-chart' })
   box.replaceChildren(holder)
@@ -30,7 +31,7 @@ export async function vegaChart (box, { spec, lite }) {
   const quiet = { level () { return this }, error () { return this }, warn () { return this }, info () { return this }, debug () { return this } }
   if (lite) spec = (await import('vega-lite')).compile(spec, { logger: quiet }).spec
   // (Formulas are worked through by an interpreter, never made into code.)
-  const never = () => Promise.reject(new Error('This chart’s data is on the internet, and nothing is fetched here.'))
+  const never = () => Promise.reject(new Error($t('This chart’s data is online, and commonplace doesn’t download it.')))
   const holder = el('div', { class: 'nb-chart nb-vega' })
   const view = new vega.View(vega.parse(spec, null, { ast: true }), {
     expr: expressionInterpreter,
@@ -44,7 +45,7 @@ export async function vegaChart (box, { spec, lite }) {
   const sources = JSON.stringify(spec.data || []).match(/"url":"/)
   if (sources) far = true
   await view.runAsync()
-  box.replaceChildren(holder, far ? note('Some of this chart’s data is on the internet, and nothing is fetched here.') : '')
+  box.replaceChildren(holder, far ? note($t('Some of this chart’s data is online, and commonplace doesn’t download it.')) : '')
   return () => view.finalize()
 }
 

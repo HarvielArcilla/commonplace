@@ -2,6 +2,7 @@
 // long names, long text and dates. (The layout as PSPP's developers have
 // written it down.)
 
+import { $t } from '@commonplace/words'
 import zlib from 'node:zlib'
 import { Cursor, damaged, decoder, rowsFor } from './table.js'
 
@@ -12,7 +13,7 @@ const TIMES = new Set([21, 25, 40])
 export function readSpss (bytes) {
   const c = new Cursor(bytes)
   const magic = c.take(4).toString('latin1')
-  if (magic !== '$FL2' && magic !== '$FL3') throw new Error('This isn’t an SPSS file.')
+  if (magic !== '$FL2' && magic !== '$FL3') throw new Error($t('This isn’t an SPSS file.'))
   c.p = 64
   const layout = c.i32()
   if (layout !== 2 && layout !== 3) { c.little = false; c.p = 64; if (![2, 3].includes(c.i32())) throw damaged() }
@@ -91,7 +92,7 @@ export function readSpss (bytes) {
 
   // The rows, 8 bytes at a time.
   const width = vars.length
-  if (!width) return [{ name: 'Rows', columns: [], total: 0 }]
+  if (!width) return [{ name: $t('Rows'), columns: [], total: 0 }]
   const data = packed === 2 ? inflate(c) : c.take(c.left)
   const size = width * 8
   const most = rowsFor(cols.length)
@@ -124,7 +125,7 @@ export function readSpss (bytes) {
     if (col.named && values.some((v) => typeof v === 'string')) values = values.map((v) => (typeof v === 'number' ? String(v) : v))
     return { name: col.name, label: col.label, type: col.named ? 'category' : col.width ? 'string' : date ? 'date' : time ? 'time' : 'number', values }
   })
-  return [{ name: 'Rows', columns, total: said >= 0 ? said : rows.length }]
+  return [{ name: $t('Rows'), columns, total: said >= 0 ? said : rows.length }]
 }
 
 const clock = (s) => `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`

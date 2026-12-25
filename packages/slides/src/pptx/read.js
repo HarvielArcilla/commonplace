@@ -9,6 +9,7 @@
 // The file is from anywhere, so it's read with limits, and nothing in it
 // is ever run.
 
+import { $t } from '@commonplace/words'
 import crypto from 'node:crypto'
 import { Package, parseXml, kids, kid, attr, textOf, xmlOf, openTag, find, findAll } from '@commonplace/formats/ooxml'
 import { WIDTH, HEIGHT } from '../model.js'
@@ -24,17 +25,17 @@ const MAX_PICTURES = 60 * 1024 * 1024
 const PICTURES = { png: 'png', jpg: 'jpeg', jpeg: 'jpeg', gif: 'gif', webp: 'webp', svg: 'svg+xml', bmp: 'bmp' }
 const num = (v, d = 0) => (v == null || v === '' || !Number.isFinite(Number(v)) ? d : Number(v))
 const SHAPES = ['p:sp', 'p:pic', 'p:grpSp', 'p:graphicFrame', 'p:cxnSp', 'mc:AlternateContent', 'p:contentPart']
-const ROLES = { title: 'title', ctrTitle: 'title', body: 'body', subTitle: 'body', obj: 'body' }
+const ROLES = { title: $t('title'), ctrTitle: 'title', body: 'body', subTitle: 'body', obj: 'body' }
 const ALIGN = { l: 'left', ctr: 'center', r: 'right', just: 'left' }
 
 export class Deck {
   static async open (bytes) {
-    if (bytes.length > MAX_PPTX_BYTES) throw new Error('That presentation is over 200 MB.')
+    if (bytes.length > MAX_PPTX_BYTES) throw new Error($t('That presentation is over 200 MB.'))
     const d = new Deck()
     d.pkg = await Package.open(bytes, 'PowerPoint presentation')
     d.xml = await d.pkg.text(d.pkg.main)
     d.root = parseXml(d.xml)
-    if (d.root.name !== 'p:presentation') throw new Error('This isn’t a PowerPoint presentation commonplace can read.')
+    if (d.root.name !== 'p:presentation') throw new Error($t('This isn’t a PowerPoint presentation commonplace can read.'))
     d.rels = await d.pkg.rels(d.pkg.main)
     const size = kid(d.root, 'p:sldSz')
     const [cx, cy] = [num(attr(size, 'cx'), 12192000), num(attr(size, 'cy'), 6858000)]
@@ -48,12 +49,12 @@ export class Deck {
     d.tableStyles = new Map(kids(styles?.root, 'a:tblStyle').map((n) => [attr(n, 'styleId'), n]))
     d.slides = []
     const list = kids(kid(d.root, 'p:sldIdLst'), 'p:sldId')
-    if (list.length > MAX_SLIDES) throw new Error('This presentation has more than 500 slides, too many to open here.')
+    if (list.length > MAX_SLIDES) throw new Error($t('This presentation has more than 500 slides, which is over the limit.'))
     for (const s of list) {
       const part = d.rels.get(attr(s, 'r:id'))?.target
       if (part && d.pkg.has(part)) d.slides.push(await d.slide(`p${attr(s, 'id')}`, part, s))
     }
-    if (!d.slides.length) throw new Error('This presentation has no slides commonplace can read.')
+    if (!d.slides.length) throw new Error($t('This presentation has no slides commonplace can read.'))
     const master = d.slides[0].master
     const face = master?.theme.minor || ''
     d.font = /^[\w .-]+$/.test(face) ? `"${face}", Arial, Helvetica, sans-serif` : 'Arial, Helvetica, sans-serif'
@@ -130,7 +131,7 @@ export class Deck {
     s.transition = ['fade', 'push', 'zoom'].find((x) => kinds.includes(x)) || 'none'
     const moves = readTiming(root)
     for (const e of s.elements) { const enter = moves.enters.get(e.node?.raw); if (enter) e.enter = { ...enter, lines: enter.lines && Boolean(e.paras) } }
-    if (!moves.all) this.left.add('some animations')
+    if (!moves.all) this.left.add($t('some animations'))
     return s
   }
 
@@ -198,7 +199,7 @@ export class Deck {
       const inner = kids(kid(node, 'mc:Fallback')).find((x) => SHAPES.includes(x.name))
       const e = inner && inner.name !== 'p:grpSp' ? await this.shape(inner, ctx, group) : null
       if (!e || ctx.behind) return e
-      return { type: 'kept', label: e.label || 'Drawing', src: e.src, x: e.x, y: e.y, w: e.w, h: e.h, node: {} }
+      return { type: 'kept', label: e.label || $t('Drawing'), src: e.src, x: e.x, y: e.y, w: e.w, h: e.h, node: {} }
     }
     if (node.name === 'p:graphicFrame') {
       const at = this.place(kid(node, 'p:xfrm'), group)
@@ -208,8 +209,8 @@ export class Deck {
       const table = kid(data, 'a:tbl')
       const e = table ? readTable(this, table, at, ctx, group) : /\/chart$/.test(uri) ? await readChart(this, kid(data, 'c:chart'), at, ctx) : null
       if (e) return e
-      const label = table ? 'Table' : /chart/.test(uri) ? 'Chart' : /diagram/.test(uri) ? 'Diagram' : /ole/.test(uri) ? 'Embedded object' : 'Drawing'
-      this.left.add({ Table: 'tables', Chart: 'charts of a kind that can’t be edited', Diagram: 'diagrams', 'Embedded object': 'embedded objects', Drawing: 'drawings' }[label])
+      const [label, several] = table ? [$t('Table'), $t('tables')] : /chart/.test(uri) ? [$t('Chart'), $t('charts that can’t be edited')] : /diagram/.test(uri) ? [$t('Diagram'), $t('diagrams')] : /ole/.test(uri) ? [$t('Embedded object'), $t('embedded objects')] : [$t('Drawing'), $t('drawings')]
+      this.left.add(several)
       const blip = findAll(data, 'a:blip')[0]
       return { type: 'kept', label, ...at, src: blip ? await this.picture(ctx.rels.get(attr(blip, 'r:embed'))?.target) : null, node: {} }
     }
@@ -220,7 +221,7 @@ export class Deck {
       if (!at) return null
       const src = await this.picture(ctx.rels.get(attr(kid(node, 'p:blipFill', 'a:blip'), 'r:embed'))?.target)
       const alt = attr(kid(node, 'p:nvPicPr', 'p:cNvPr'), 'descr') || ''
-      if (!src) { this.left.add('pictures of a kind that can’t be shown'); return ctx.behind ? null : { type: 'kept', label: alt || 'Picture', ...at, node: {} } }
+      if (!src) { this.left.add($t('images in unsupported formats')); return ctx.behind ? null : { type: 'kept', label: alt || $t('Picture'), ...at, node: {} } }
       const cut = kid(node, 'p:blipFill', 'a:srcRect')
       const crop = cut && ['l', 't', 'r', 'b'].map((s) => num(attr(cut, s)) / 100000)
       return { type: 'image', ...at, src, alt, ...(crop?.some(Boolean) ? { crop } : {}), node: {} }

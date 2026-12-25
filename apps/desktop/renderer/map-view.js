@@ -1,6 +1,7 @@
 // Routes and places from a file (GPX, KML, GeoJSON…), drawn on a map
 // (map-plate.js), with the climb underneath when the file knows it.
 
+import { $t, locale } from '@commonplace/words'
 import { el } from './ui.js'
 import { cp } from './state.js'
 import { mapPlate, namer, far, X, Y, EARTH } from './map-plate.js'
@@ -15,7 +16,7 @@ export async function map (box, source, name, done, { cover = false } = {}) {
   const wide = Math.max(e - w, n - s)
 
   let along = null // where the pointer is on the climb, in metres
-  const plate = mapPlate({ label: `${name}, a map`, bounds: () => data.bounds, paint, plain: cover, land: wide > 0.5 || !data.stats.distance })
+  const plate = mapPlate({ label: $t('{name}, a map', { name }), bounds: () => data.bounds, paint, plain: cover, land: wide > 0.5 || !data.stats.distance })
 
   function paint (g, c, px) {
     // Areas, then lines, then places with their names.
@@ -68,14 +69,14 @@ export async function map (box, source, name, done, { cover = false } = {}) {
   const spot = (m) => { let a = 0; let b = path.length - 1; while (a < b) { const mid = (a + b) >> 1; if (path[mid][0] < m) a = mid + 1; else b = mid } return path[a]?.[1] }
 
   const { distance, climb, time, profile } = data.stats
-  const count = (kind, one, many) => { const c = shapes.filter((x) => x.kind === kind).length; return c ? `${c.toLocaleString()} ${c === 1 ? one : many}` : null }
-  const facts = [distance ? far(distance) : null, climb ? `${Math.round(climb).toLocaleString()} m up` : null, time ? long(time) : null, count('point', 'place', 'places'), count('area', 'area', 'areas')].filter(Boolean)
+  const count = (kind, one, many) => { const c = shapes.filter((x) => x.kind === kind).length; return c ? `${c.toLocaleString(locale())} ${c === 1 ? one : many}` : null }
+  const facts = [distance ? far(distance) : null, climb ? $t('{climb} m elevation', { climb: Math.round(climb).toLocaleString(locale()) }) : null, time ? long(time) : null, count('point', 'place', 'places'), count('area', 'area', 'areas')].filter(Boolean)
   const title = shapes.find((x) => x.kind === 'line' && x.name)?.name
   box.replaceChildren(cover
     ? plate.stage
     : el('div', { class: 'map' }, plate.stage,
       profile.length > 5 ? climbChart(profile, (m) => { along = m; plate.draw() }) : null,
-      el('footer', { class: 'view-caption' }, title ? el('strong', {}, title) : null, ...facts.map((f) => el('span', {}, f)), data.cut ? el('span', {}, 'Too much to show all of it') : null,
+      el('footer', { class: 'view-caption' }, title ? el('strong', {}, title) : null, ...facts.map((f) => el('span', {}, f)), data.cut ? el('span', {}, $t('This drawing is too large to show in full')) : null,
         el('span', { class: 'view-caption-gap' }), ...plate.buttons())))
   done.push(plate.stop)
   return { still: plate.still }
@@ -90,7 +91,7 @@ function climbChart (profile, onAt) {
   const len = profile.at(-1)[0] || 1
   const at = ([m, h]) => `${(m / len * W).toFixed(1)},${(H - 6 - (h - lo) / Math.max(hi - lo, 10) * (H - 16)).toFixed(1)}`
   const line = profile.map(at).join(' ')
-  const says = el('span', { class: 'climb-at' }, `${Math.round(lo).toLocaleString()} to ${Math.round(hi).toLocaleString()} m`)
+  const says = el('span', { class: 'climb-at' }, $t('{lo} to {hi} m', { lo: Math.round(lo).toLocaleString(locale()), hi: Math.round(hi).toLocaleString(locale()) }))
   const box = el('div', { class: 'climb' }, says)
   const t = document.createElement('template')
   t.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Height along the way"><polygon points="0,${H} ${line} ${W},${H}"/><polyline points="${line}" vector-effect="non-scaling-stroke"/></svg>`
@@ -100,9 +101,9 @@ function climbChart (profile, onAt) {
     const r = pic.getBoundingClientRect()
     const m = (e.clientX - r.left) / r.width * len
     const p = profile.reduce((a, b) => (Math.abs(b[0] - m) < Math.abs(a[0] - m) ? b : a))
-    says.textContent = `${Math.round(p[1]).toLocaleString()} m, ${far(p[0])} along`
+    says.textContent = $t('{p} m, {far} along', { p: Math.round(p[1]).toLocaleString(locale()), far: far(p[0]) })
     onAt(m)
   })
-  pic.addEventListener('pointerleave', () => { says.textContent = `${Math.round(lo).toLocaleString()} to ${Math.round(hi).toLocaleString()} m`; onAt(null) })
+  pic.addEventListener('pointerleave', () => { says.textContent = $t('{lo} to {hi} m', { lo: Math.round(lo).toLocaleString(locale()), hi: Math.round(hi).toLocaleString(locale()) }); onAt(null) })
   return box
 }

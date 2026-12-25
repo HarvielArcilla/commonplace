@@ -9,6 +9,7 @@
 //           { type: 'tasks' }
 //           { type: 'data', n }               a data file's nth table
 
+import { $t } from '@commonplace/words'
 import { readSheet, sheetList, TABLES } from '@commonplace/sheets/model'
 import { resolveRange } from '@commonplace/sheets/rules'
 import { usedRange } from '@commonplace/sheets/embed'
@@ -30,7 +31,7 @@ export const PARTS = {
     ...sheetList(ydoc).map((s) => ({ part: { type: 'sheet', sheet: s.id }, what: s.name }))
   ],
   table: (ydoc) => { const r = reader(ydoc); return r.tables.flatMap((t) => tableViews(ydoc, t.id).map((v) => ({ part: { type: 'records', table: t.id, view: v.id }, what: r.tables.length > 1 ? `${t.name}: ${v.name}` : v.name }))) },
-  project: () => [{ part: { type: 'tasks' }, what: 'Tasks' }]
+  project: () => [{ part: { type: 'tasks' }, what: $t('Tasks') }]
 }
 
 // ---- a spreadsheet -----------------------------------------------------------------------
@@ -68,7 +69,7 @@ function ofSheet (ydoc, part) {
     const dated = all((x) => (typeof x.value === 'number' && isDate(x.style)) || (typeof x.value === 'string' && TYPED_DAY.test(x.value)))
     const kind = dated ? 'date' : all((x) => typeof x.value === 'boolean') ? 'yes' : some.length && some.filter((x) => typeof x.value === 'number').length > some.length / 2 ? 'number' : 'text'
     const style = kind === 'number' ? some.find((x) => typeof x.value === 'number')?.style : null
-    return { id: sheet.cols[at.c0 + c], name: (named && first[c]?.text) || `Column ${colName(at.c0 + c)}`, kind, style: style ? pick(style) : null }
+    return { id: sheet.cols[at.c0 + c], name: (named && first[c]?.text) || $t('Column {colName}', { colName: colName(at.c0 + c) }), kind, style: style ? pick(style) : null }
   })
   const read = (x, { kind }) => {
     if (!x || x.value?.code) return null
@@ -123,25 +124,25 @@ function ofTasks (ydoc, names) {
   const types = new Map(readTypes(ydoc).map((t) => [t.id, t.name]))
   const sprints = new Map(readSprints(ydoc).map((s) => [s.id, s.name]))
   const all = allCards(ydoc)
-  const title = new Map(all.map((c) => [c.id, c.title || 'Untitled']))
+  const title = new Map(all.map((c) => [c.id, c.title || $t('Untitled')]))
   const own = readFields(ydoc)
   const day = (ms) => { if (!ms) return null; const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
   const word = (s) => (s ? s[0].toUpperCase() + s.slice(1) : null)
   const COLS = [
-    ['title', 'Task', 'text', (c) => c.title || 'Untitled'],
-    ['list', 'Where it’s got to', 'text', (c) => lists.get(c.list) || first],
-    ['done', 'Done', 'yes', (c) => isFinished(ydoc, c)],
-    ['person', 'Who', 'text', (c) => names.get(c.assignee) || null],
-    ['type', 'Kind', 'text', (c) => types.get(c.type) || word(c.type || 'task')],
-    ['priority', 'Priority', 'text', (c) => (PRIORITIES.includes(c.priority) ? word(c.priority) : null)],
-    ['epic', 'Epic', 'text', (c) => title.get(c.epic) || null],
-    ['sprint', 'Sprint', 'text', (c) => sprints.get(c.sprint) || null],
-    ['labels', 'Labels', 'text', labelsOf],
-    ['estimate', 'Estimate', 'number', (c) => (typeof c.estimate === 'number' ? c.estimate : null)],
-    ['due', 'Due', 'date', (c) => c.due || null],
-    ['start', 'Starts', 'date', (c) => c.start || null],
-    ['created', 'Made', 'date', (c) => day(c.created)],
-    ['finished', 'Finished', 'date', (c) => day(c.finishedAt)],
+    ['title', $t('Task'), 'text', (c) => c.title || $t('Untitled')],
+    ['list', $t('Progress'), 'text', (c) => lists.get(c.list) || first],
+    ['done', $t('Done'), 'yes', (c) => isFinished(ydoc, c)],
+    ['person', $t('Assignee'), 'text', (c) => names.get(c.assignee) || null],
+    ['type', $t('Type'), 'text', (c) => types.get(c.type) || word(c.type || 'task')],
+    ['priority', $t('Priority'), 'text', (c) => (PRIORITIES.includes(c.priority) ? word(c.priority) : null)],
+    ['epic', $t('Epic'), 'text', (c) => title.get(c.epic) || null],
+    ['sprint', $t('Sprint'), 'text', (c) => sprints.get(c.sprint) || null],
+    ['labels', $t('Labels'), 'text', labelsOf],
+    ['estimate', $t('Estimate'), 'number', (c) => (typeof c.estimate === 'number' ? c.estimate : null)],
+    ['due', $t('Due'), 'date', (c) => c.due || null],
+    ['start', $t('Starts'), 'date', (c) => c.start || null],
+    ['created', $t('Created'), 'date', (c) => day(c.created)],
+    ['finished', $t('Completed'), 'date', (c) => day(c.finishedAt)],
     ...own.map((f) => [fieldKey(f.id), f.name, { number: 'number', date: 'date', check: 'yes' }[f.type] || 'text', (c) => c[fieldKey(f.id)] ?? null])
   ]
   return { cols: COLS.map(([id, name, kind]) => ({ id, name, kind, style: null })), rows: all.filter(isWork).slice(0, MOST_ROWS).map((c) => COLS.map(([, , , read]) => read(c))) }
@@ -165,7 +166,7 @@ export function ofWords ([names, ...lines]) {
       kind = is
       if (is === 'text') break
     }
-    return { id: `c${i}`, name: name || `Column ${colName(i)}`, kind: kind || 'text', style: null }
+    return { id: `c${i}`, name: name || $t('Column {colName}', { colName: colName(i) }), kind: kind || 'text', style: null }
   })
   const read = [...cols].map(({ kind }) => (v) => (v == null || v === '' ? null : kind === 'number' ? toNumber(v) : kind === 'date' ? v.replace(' ', 'T').slice(0, 16) : kind === 'yes' ? /^(true|yes)$/i.test(v) : v))
   return { cols, rows: lines.slice(0, MOST_ROWS).map((l) => read.map((f, i) => f(l[i]))) }

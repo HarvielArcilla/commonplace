@@ -1,6 +1,7 @@
 // commonProjects app descriptor: what a piece of work is for, and how it's
 // arranged. The folder it's in is the project, its tasks files in there.
 
+import { $t } from '@commonplace/words'
 import { CARDS } from '@commonplace/tasks/where'
 import { initProject, readProject, PLAN, LINKED, STATUSES } from './model.js'
 import { board, TASK_ROOTS } from '@commonplace/tasks'
@@ -10,8 +11,8 @@ import { projectTemplates } from './templates.js'
 export const projectsApp = {
   type: 'project',
   kind: 'project',
-  name: 'Project',
-  description: 'A folder with a goal, and everything to do for it. Add a calendar, sprints or requests when you want them.',
+  name: $t('Project'),
+  description: $t('A folder with a goal and tasks. Add a calendar, sprints or requests as needed.'),
   schemaVersion: 1,
   exports: ['csv', 'md'],
   words: (ydoc) => readProject(ydoc).goal,

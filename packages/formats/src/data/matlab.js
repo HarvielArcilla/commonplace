@@ -2,6 +2,7 @@
 // is an HDF5 file; see hdf5.js.) The layout is MathWorks's own, published
 // as "MAT-File Format".
 
+import { $t } from '@commonplace/words'
 import zlib from 'node:zlib'
 import { Cursor, ROWS, damaged, fromArray, single } from './table.js'
 import { complex } from './numpy.js'
@@ -115,7 +116,7 @@ function four (c) {
     const at = c.p
     let type = c.i32()
     if (type < 0 || type > 4052) { c.little = !c.little; c.p = at; type = c.i32() }
-    if (type < 0 || type > 4052) throw vars.length ? damaged() : new Error('This isn’t a MATLAB file.')
+    if (type < 0 || type > 4052) throw vars.length ? damaged() : new Error($t('This isn’t a MATLAB file.'))
     const [rows, cols, imag, len] = [c.i32(), c.i32(), c.i32(), c.i32()]
     if (rows < 0 || cols < 0 || len < 1 || len > 1000) throw damaged()
     const name = c.take(len).toString('latin1').replace(/\0.*$/s, '')
@@ -144,15 +145,15 @@ function brief (m) {
 function tables (name, m, out) {
   if (out.length >= MAX_TABLES || !m) return
   const n = sizeOf(m.shape ? m : { shape: [0] })
-  if (m.kind === 'function') out.push({ name, note: 'This is a function or an object only MATLAB can use.', columns: [], total: 0 })
+  if (m.kind === 'function') out.push({ name, note: $t('This is a function or an object that only MATLAB can use.'), columns: [], total: 0 })
   else if (m.text) out.push({ name, columns: [{ name: 'value', type: 'char', values: m.text }], total: m.text.length })
-  else if (m.sparse) out.push({ name, note: `A sparse ${m.shape.join(' × ')} matrix: the places that aren’t zero.`, columns: ['row', 'column', 'value'].map((k, i) => ({ name: k, values: m.sparse.map((r) => r[i]) })), total: m.count })
+  else if (m.sparse) out.push({ name, note: $t('Sparse {shape} matrix, showing the nonzero entries.', { shape: m.shape.join(' × ') }), columns: ['row', 'column', 'value'].map((k, i) => ({ name: k, values: m.sparse.map((r) => r[i]) })), total: m.count })
   else if (m.fields && n === 1) {
     // A single struct: its small values together, its grids each on its own.
     const small = m.fields.filter((f) => { const v = m.items[0][f]; return !v || v.kind === 'function' || v.text || (v.at && sizeOf(v) <= 1) })
     if (small.length) out.push({ name, columns: [{ name: 'name', values: small }, { name: 'value', values: small.map((f) => brief(m.items[0][f])) }], total: small.length })
     for (const f of m.fields) if (!small.includes(f)) tables(`${name}.${f}`, m.items[0][f], out)
-  } else if (m.fields) out.push({ name, note: `${m.shape.join(' × ')} of a struct, one to a row.`, columns: m.fields.map((f) => ({ name: f, values: m.items.map((x) => brief(x[f])) })), total: n })
+  } else if (m.fields) out.push({ name, note: $t('{shape} of a struct, one per row.', { shape: m.shape.join(' × ') }), columns: m.fields.map((f) => ({ name: f, values: m.items.map((x) => brief(x[f])) })), total: n })
   else {
     // (Down the columns first; a single row or column is a list.)
     const at = m.items ? (i) => brief(m.items[i]) : m.at

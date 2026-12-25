@@ -1,6 +1,7 @@
 // A list to pick from beside something: type to narrow it, arrows and Enter
 // to choose. For a table's cells; one choice, or several ticked in turn.
 
+import { $t } from '@commonplace/words'
 import { el } from './ui.js'
 
 let shown = null
@@ -9,7 +10,7 @@ export function closePick () { const s = shown; shown = null; if (s) { s.stop();
 // items: [{ id, name, note, color, icon (a node) }], or a function of what's typed.
 // chosen: ids. onPick(id, on): one was picked or unpicked. create(name): what
 // a name that isn't there becomes, when it can be made (returns its id).
-export function pickList (anchor, { items, chosen = [], many = false, onPick, create = null, createLabel = (n) => `Add “${n}”`, placeholder = 'Find…', none = null, onClose = null }) {
+export function pickList (anchor, { items, chosen = [], many = false, onPick, create = null, createLabel = (n) => $t('Add “{n}”', { n }), placeholder = $t('Find…'), none = null, onClose = null }) {
   closePick()
   const on = new Set(chosen)
   const find = el('input', { type: 'text', class: 'choose-find', placeholder, 'aria-label': placeholder, spellcheck: 'false', autocomplete: 'off' })
@@ -37,7 +38,7 @@ export function pickList (anchor, { items, chosen = [], many = false, onPick, cr
     at = Math.max(0, Math.min(at, options.length - 1))
     list.replaceChildren(...options.map((o, i) => el('button', { type: 'button', class: `choose-option${i === at ? ' active' : ''}${o.quiet ? ' quiet' : ''}`, role: 'option', 'aria-selected': String(on.has(o.id)), onmousedown: (e) => { e.preventDefault(); pick(o) } },
       o.icon || (o.color ? el('span', { class: `opt-dot opt-${o.color}` }) : null), el('span', { class: 'choose-name' }, o.name), o.note ? el('span', { class: 'choose-note' }, o.note) : null, on.has(o.id) ? el('span', { class: 'choose-on', 'aria-hidden': 'true' }, '✓') : null)),
-    ...(options.length ? [] : [el('p', { class: 'choose-empty' }, 'Nothing matches.')]))
+    ...(options.length ? [] : [el('p', { class: 'choose-empty' }, $t('No results.'))]))
     list.children[at]?.scrollIntoView?.({ block: 'nearest' })
   }
   find.addEventListener('input', () => { at = 0; draw() })

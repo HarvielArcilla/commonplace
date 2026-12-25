@@ -18,6 +18,7 @@
 // outline (mask). In a copy of a component, 'say.<id>' is what the text with
 // that id says instead.
 
+import { $t } from '@commonplace/words'
 import { addShape, readShape, allShapes, bounds, deleteShapes, regrouped, updateShape, SHAPES, BOXES, HAS_TEXT } from '@commonplace/whiteboard/model'
 import { arranged, isFlow, keptIn } from './flow.js'
 import { colored, readColors } from './colors.js'
@@ -27,9 +28,9 @@ import { continueIn, dropStories, framesOf, newStory, storyText, told } from './
 import { copyMotion, MOTION } from './motion.js'
 
 export const FRAME_SIZES = [
-  ['Poster', [['A4', 794, 1123], ['US Letter', 816, 1056], ['A3', 1123, 1587]]],
-  ['Social', [['Square post', 1080, 1080], ['Portrait post', 1080, 1350], ['Story', 1080, 1920], ['Wide post', 1200, 675]]],
-  ['Screens', [['Phone', 390, 844], ['Tablet', 834, 1194], ['Laptop', 1440, 900], ['Slide', 1920, 1080]]]
+  [$t('Poster'), [['A4', 794, 1123], ['US Letter', 816, 1056], ['A3', 1123, 1587]]],
+  [$t('Social'), [[$t('Square post'), 1080, 1080], [$t('Portrait post'), 1080, 1350], [$t('Story'), 1080, 1920], [$t('Wide post'), 1200, 675]]],
+  [$t('Screens'), [[$t('Phone'), 390, 844], [$t('Tablet'), 834, 1194], [$t('Laptop'), 1440, 900], [$t('Slide'), 1920, 1080]]]
 ]
 
 // What words are set in unless they say: a typeface by its name, one of ours
@@ -45,7 +46,7 @@ export const FILLED = new Set(['rect', 'ellipse', 'polygon', 'path'])
 // How a shape can look, beyond where it is: what's copied from one to
 // another with Copy style.
 export const STYLE = ['color', 'color2', 'fillStyle', 'fillTurn', 'stroke', 'strokeWidth', 'dash', 'radius', 'opacity', 'blend', 'shadow', 'shadowX', 'shadowY', 'shadowColor', 'shadowStrength', 'blur', 'font', 'weight', 'size', 'align', 'ink', 'leading', 'track', 'caps', 'italic', 'under']
-export const BLENDS = [['normal', 'Normal'], ['multiply', 'Multiply'], ['screen', 'Screen'], ['overlay', 'Overlay'], ['soft-light', 'Soft light'], ['hard-light', 'Hard light'], ['darken', 'Darken'], ['lighten', 'Lighten'], ['difference', 'Difference'], ['color', 'Color'], ['luminosity', 'Lightness']]
+export const BLENDS = [['normal', $t('Normal')], ['multiply', $t('Multiply')], ['screen', $t('Screen')], ['overlay', $t('Overlay')], ['soft-light', $t('Soft light')], ['hard-light', $t('Hard light')], ['darken', $t('Darken')], ['lighten', $t('Lighten')], ['difference', $t('Difference')], ['color', $t('Color')], ['luminosity', $t('Lightness')]]
 export const TEXT_TYPES = HAS_TEXT
 
 // Where everything is: pages in their places, and what's in a flow in its.
@@ -110,7 +111,7 @@ export function paintOrder (shapes) {
 // A new design starts with one frame, a square post.
 export function initDesign (ydoc) {
   if (ydoc.getMap(SHAPES).size) return
-  addShape(ydoc, { type: 'frame', x: 0, y: 0, w: 1080, h: 1080, name: 'Square post', color: '#ffffff' })
+  addShape(ydoc, { type: 'frame', x: 0, y: 0, w: 1080, h: 1080, name: $t('Square post'), color: '#ffffff' })
 }
 
 // A selection with what's on its frames and in its components: they move,
@@ -232,7 +233,7 @@ export function copyShapes (ydoc, ids, offset = 24) {
 }
 
 // Makes the selection a component: a box around it that the shapes go into.
-export function makeComponent (ydoc, ids, name = 'Component') {
+export function makeComponent (ydoc, ids, name = $t('Component')) {
   const list = ids.map((id) => readShape(ydoc, id)).filter((s) => s && !CONTAINERS.has(s.type) && s.type !== 'instance')
   if (!list.length) return null
   const all = list.map((s) => bounds(s))
@@ -289,9 +290,9 @@ export const frames = (ydoc) => allShapes(ydoc).filter((s) => s.type === 'frame'
 export function preview (ydoc) {
   const list = frames(ydoc)
   const pages = pagesIn(list).length
-  if (pages) return `${pages} page${pages === 1 ? '' : 's'}`
-  if (!list.length) return 'No frames yet'
-  return list.slice(0, 4).map((f) => f.name || 'Frame').join(' · ')
+  if (pages) return $t('{n, plural, one {# page} other {# pages}}', { n: pages })
+  if (!list.length) return $t('No frames yet')
+  return list.slice(0, 4).map((f) => f.name || $t('Frame')).join(' · ')
 }
 
 // ---- publications: a story and its pages ------------------------------------------------------

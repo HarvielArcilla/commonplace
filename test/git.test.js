@@ -42,8 +42,8 @@ test('what changed, what to commit, and what was', { skip }, async () => {
   assert.deepEqual((await git.commitFiles(dir, id)).map((f) => [f.path, f.what]).sort(), [['a.txt', 'changed'], ['new é.txt', 'new'], ['sub/b c.txt', 'gone']])
   assert.equal((await git.diff(dir, 'a.txt', { commit: id })).hunks.length, 1)
   assert.deepEqual((await git.history(dir, { file: 'a.txt' })).commits.length, 2)
-  await assert.rejects(git.diff(dir, '../x'), /isn’t in this folder|outside/)
-  await assert.rejects(async () => git.commit(dir, ['.git/config'], 'x'), /isn’t in this folder/)
+  await assert.rejects(git.diff(dir, '../x'), /isn’t in the folder|outside/)
+  await assert.rejects(async () => git.commit(dir, ['.git/config'], 'x'), /This isn’t in the folder\./)
 })
 
 test('putting back keeps what was there in the Trash', { skip }, async () => {

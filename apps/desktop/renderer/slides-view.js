@@ -3,6 +3,7 @@
 // to fit; boxes move and resize by dragging, and their text is edited in
 // place. Everything edits the file's Y.Doc through @commonplace/slides/model.
 
+import { $t } from '@commonplace/words'
 import * as Y from 'yjs'
 import {
   slideIds, readSlide, addSlide, addText, addShape, addImage, updateElement, deleteElement, restack, copyElements, pasteElements,
@@ -26,8 +27,8 @@ import { present } from './slides-present.js'
 import { META } from '@commonplace/core/container'
 
 const SIZES = [12, 14, 16, 18, 20, 24, 28, 32, 36, 44, 54, 66, 80]
-const BACKGROUNDS = [['White', '#ffffff'], ['Paper', '#fbfbf9'], ['Mist', '#eef1f6'], ['Sand', '#f3e6cf'], ['Sage', '#e3ece4'], ['Ink', '#1f2430'], ['Navy', '#1d2c4d'], ['Forest', '#1f3a2e']]
-const FONTS = [['Arial', 'Arial, Helvetica, sans-serif'], ['Georgia', 'Georgia, serif'], ['Verdana', 'Verdana, sans-serif'], ['Times New Roman', '"Times New Roman", Times, serif'], ['Trebuchet MS', '"Trebuchet MS", sans-serif'], ['Courier New', '"Courier New", monospace']]
+const BACKGROUNDS = [[$t('White'), '#ffffff'], [$t('Paper'), '#fbfbf9'], [$t('Mist'), '#eef1f6'], [$t('Sand'), '#f3e6cf'], [$t('Sage'), '#e3ece4'], [$t('Ink'), '#1f2430'], [$t('Navy'), '#1d2c4d'], [$t('Forest'), '#1f3a2e']]
+const FONTS = [[$t('Arial'), 'Arial, Helvetica, sans-serif'], [$t('Georgia'), 'Georgia, serif'], [$t('Verdana'), 'Verdana, sans-serif'], ['Times New Roman', '"Times New Roman", Times, serif'], ['Trebuchet MS', '"Trebuchet MS", sans-serif'], ['Courier New', '"Courier New", monospace']]
 const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
 
 // ---- the view -------------------------------------------------------------------
@@ -51,10 +52,10 @@ export function mountSlides (o) {
     thumbs: new Map(), // slide id -> { node, sig }
     undo: new Y.UndoManager([o.ydoc.getArray(SLIDES), o.ydoc.getMap(SLIDE_DATA), o.ydoc.getMap(DECK)], { trackedOrigins: new Set([null]) })
   }
-  v.strip = el('div', { class: 'slide-strip', role: 'listbox', 'aria-label': 'Slides' })
+  v.strip = el('div', { class: 'slide-strip', role: 'listbox', 'aria-label': $t('Slides') })
   v.canvas = el('div', { class: 'slide-canvas' })
   v.stage = el('div', { class: 'slide-stage' }, v.canvas)
-  v.notes = el('textarea', { class: 'slide-notes', placeholder: 'Speaker notes', 'aria-label': 'Speaker notes', spellcheck: 'true' })
+  v.notes = el('textarea', { class: 'slide-notes', placeholder: $t('Speaker notes'), 'aria-label': $t('Speaker notes'), spellcheck: 'true' })
   // (The slide strip is the margin: renderDocMargin puts it there.)
   v.root = el('div', { class: 'slides-app' }, el('div', { class: 'slide-main' }, v.stage, v.notes))
   $('#desk').replaceChildren(v.root)
@@ -105,7 +106,7 @@ export function mountSlides (o) {
     margin: { element: v.strip },
     find (text) { const id = slideIds(v.ydoc).find((x) => { const s = readSlide(v.ydoc, x); return [...s.elements.map(wordsOf), s.notes || ''].some((w) => w.toLowerCase().includes(text.toLowerCase())) }); if (id) goTo(v, id) },
     sight: { surface: () => v.canvas, place: () => ({ slide: v.slideId }), go: (p) => { if (slideIds(v.ydoc).includes(p.slide)) goTo(v, p.slide) } },
-    notes: () => [{ text: `${slideIds(v.ydoc).length} slide${slideIds(v.ydoc).length === 1 ? '' : 's'}` }],
+    notes: () => [{ text: $t('{n, plural, one {# slide} other {# slides}}', { n: slideIds(v.ydoc).length }) }],
     preview (update) {
       const ydoc = new Y.Doc()
       Y.applyUpdate(ydoc, update)
@@ -127,11 +128,11 @@ export function mountSlides (o) {
       current () {
         const n = slideIds(v.ydoc).indexOf(v.slideId) + 1
         if (!n) return null
-        return { anchor: { kind: 'slide', id: v.slideId, el: v.selected || undefined }, label: v.selected ? `the selected box on slide ${n}` : `slide ${n}` }
+        return { anchor: { kind: 'slide', id: v.slideId, el: v.selected || undefined }, label: v.selected ? $t('the selected box on slide {n}', { n }) : `slide ${n}` }
       },
       label (a) {
         const n = slideIds(v.ydoc).indexOf(a.id) + 1
-        return n ? `Slide ${n}${a.el && readSlide(v.ydoc, a.id)?.elements.some((e) => e.id === a.el) ? ', a box on it' : ''}` : null
+        return n ? $t('Slide {n}{hasEl, select, true {, a box on it} other {}}', { n, hasEl: Boolean(a.el && readSlide(v.ydoc, a.id)?.elements.some((e) => e.id === a.el)) }) : null
       },
       reveal (a) {
         if (!slideIds(v.ydoc).includes(a.id)) return
@@ -140,8 +141,8 @@ export function mountSlides (o) {
       },
       mark: (threads) => { v.commentCounts = countBy(threads, 'slide'); badges(v.strip, '.slide-thumb[data-slide]', 'data-slide', v.commentCounts) }
     },
-    exportFormats: { pptx: 'PowerPoint (.pptx)', odp: 'OpenDocument presentation (.odp)', pdf: 'PDF' },
-    exportHints: { pptx: 'Opens in PowerPoint, Keynote and Google Slides', pdf: 'One page per slide' },
+    exportFormats: { pptx: $t('PowerPoint (.pptx)'), odp: $t('OpenDocument presentation (.odp)'), pdf: 'PDF' },
+    exportHints: { pptx: $t('Opens in PowerPoint, Keynote and Google Slides'), pdf: $t('One page per slide') },
     destroy: () => v.destroy()
   }
 }
@@ -195,10 +196,10 @@ function drawStrip (v, ids) {
       t.node.firstChild.textContent = String(i + 1)
     }
     t.node.setAttribute('aria-selected', String(id === v.slideId))
-    t.node.setAttribute('aria-label', `Slide ${i + 1}`)
+    t.node.setAttribute('aria-label', $t('Slide {i}', { i: i + 1 }))
     if (v.strip.children[i] !== t.node) v.strip.insertBefore(t.node, v.strip.children[i] || null)
   })
-  const add = v.strip.querySelector('.strip-add') || el('button', { type: 'button', class: 'btn btn-quiet strip-add', onclick: (e) => layoutMenu(v, e.currentTarget) }, '+ New slide')
+  const add = v.strip.querySelector('.strip-add') || el('button', { type: 'button', class: 'btn btn-quiet strip-add', onclick: (e) => layoutMenu(v, e.currentTarget) }, $t('+ New slide'))
   add.hidden = !v.writable
   v.strip.append(add)
 }
@@ -232,7 +233,7 @@ function drawStage (v) {
           element: host,
           fragment: e.text,
           editable: v.writable,
-          placeholder: e.role === 'title' ? 'Click to add a title' : e.role === 'body' ? 'Click to add text' : e.type === 'shape' ? '' : 'Text',
+          placeholder: e.role === 'title' ? $t('Click to add a title') : e.role === 'body' ? $t('Click to add text') : e.type === 'shape' ? '' : $t('Text'),
           onUpdate: () => syncToolbar(v),
           onFocus: () => { v.editing = e.id; select(v, e.id, { keepEditing: true }) },
           onBlur: () => { if (v.editing === e.id) v.editing = null; syncToolbar(v) }
@@ -609,19 +610,19 @@ function newSlide (v, layout) {
 }
 
 function layoutMenu (v, anchor) {
-  openMenu(anchor, Object.entries(LAYOUTS).map(([key, l]) => ({ label: l.name, onSelect: () => newSlide(v, key) })), { label: 'New slide' })
+  openMenu(anchor, Object.entries(LAYOUTS).map(([key, l]) => ({ label: l.name, onSelect: () => newSlide(v, key) })), { label: $t('New slide') })
 }
 
 function slideMenu (v, anchor, id) {
   const ids = slideIds(v.ydoc)
   const i = ids.indexOf(id)
   openMenu(anchor, [
-    { label: 'Duplicate slide', onSelect: () => goTo(v, duplicateSlide(v.ydoc, id)) },
-    { label: 'Move up', disabled: i === 0, onSelect: () => moveSlide(v.ydoc, id, i - 1) },
-    { label: 'Move down', disabled: i === ids.length - 1, onSelect: () => moveSlide(v.ydoc, id, i + 1) },
+    { label: $t('Duplicate slide'), onSelect: () => goTo(v, duplicateSlide(v.ydoc, id)) },
+    { label: $t('Move up'), disabled: i === 0, onSelect: () => moveSlide(v.ydoc, id, i - 1) },
+    { label: $t('Move down'), disabled: i === ids.length - 1, onSelect: () => moveSlide(v.ydoc, id, i + 1) },
     { sep: true },
-    { label: 'Delete slide', danger: true, disabled: ids.length <= 1, onSelect: () => deleteSlide(v.ydoc, id) }
-  ], { label: `Slide ${i + 1}` })
+    { label: $t('Delete slide'), danger: true, disabled: ids.length <= 1, onSelect: () => deleteSlide(v.ydoc, id) }
+  ], { label: $t('Slide {i}', { i: i + 1 }) })
 }
 
 function addAndSelect (v, id) {
@@ -647,7 +648,7 @@ async function insertImage (v) {
 // ---- things from other files (embed.js) ----------------------------------------------------------
 
 function placeEmbed (v, { it, from, heading }) {
-  if (it.form === 'table' && (it.rows.length > MOST_ROWS || it.rows[0]?.length > MOST_COLS)) toast(`A slide holds ${MOST_ROWS} rows and ${MOST_COLS} columns, so only the first of them are here.`)
+  if (it.form === 'table' && (it.rows.length > MOST_ROWS || it.rows[0]?.length > MOST_COLS)) toast($t('A table on a slide can have {MOSTROWS} rows and {MOSTCOLS} columns, so only the first of them were inserted.', { MOSTROWS: MOST_ROWS, MOSTCOLS: MOST_COLS }))
   addAndSelect(v, addEmbed(v.ydoc, v.slideId, it, from, { heading }))
   v.o.lookAtEmbeds()
 }
@@ -686,24 +687,24 @@ function textCommand (v, run, boxPatch) {
 
 function arrangeMenu (v, anchor) {
   const list = chosenEls(v)
-  if (!list.length) { toast('Select a box first, or several with Shift.'); return }
+  if (!list.length) { toast($t('Select a box first, or several with Shift.')); return }
   const place = (moves) => v.ydoc.transact(() => { for (const [id, patch] of moves) updateElement(v.ydoc, v.slideId, id, patch) })
   openMenu(anchor, [
-    { heading: list.length > 1 ? 'Line up with each other' : 'Place on the slide' },
-    ...[['left', 'Left'], ['center', 'Center'], ['right', 'Right'], ['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom']].map(([side, label]) => ({ label, onSelect: () => place(lineUp(list, side)) })),
+    { heading: list.length > 1 ? $t('Align with each other') : $t('Align to slide') },
+    ...[['left', $t('Left')], ['center', $t('Center')], ['right', $t('Right')], ['top', $t('Top')], ['middle', $t('Middle')], ['bottom', $t('Bottom')]].map(([side, label]) => ({ label, onSelect: () => place(lineUp(list, side)) })),
     ...(list.length > 1 ? [
       { sep: true },
-      { label: 'Space out across', disabled: list.length < 3, hint: list.length < 3 ? 'Takes three or more' : null, onSelect: () => place(spaceOut(list, 'x')) },
-      { label: 'Space out down', disabled: list.length < 3, onSelect: () => place(spaceOut(list, 'y')) },
-      { label: 'Same width', onSelect: () => place(new Map(list.map((x) => [x.id, { w: selectedEl(v).w }]))) },
-      { label: 'Same height', onSelect: () => place(new Map(list.map((x) => [x.id, { h: selectedEl(v).h }]))) }
+      { label: $t('Distribute horizontally'), disabled: list.length < 3, hint: list.length < 3 ? $t('Select three or more') : null, onSelect: () => place(spaceOut(list, 'x')) },
+      { label: $t('Distribute vertically'), disabled: list.length < 3, onSelect: () => place(spaceOut(list, 'y')) },
+      { label: $t('Same width'), onSelect: () => place(new Map(list.map((x) => [x.id, { w: selectedEl(v).w }]))) },
+      { label: $t('Same height'), onSelect: () => place(new Map(list.map((x) => [x.id, { h: selectedEl(v).h }]))) }
     ] : [])
-  ], { label: 'Line up' })
+  ], { label: $t('Align') })
 }
 
 function animateMenu (v, anchor) {
   const list = chosenEls(v)
-  if (!list.length) { toast('Select a box first, to say how it arrives.'); return }
+  if (!list.length) { toast($t('Select an object first to animate it.')); return }
   const ids = list.map((x) => x.id)
   const now = list.map(readEnter)
   const same = now[0] && now.every((x) => x?.how === now[0].how) ? now[0] : null
@@ -711,17 +712,17 @@ function animateMenu (v, anchor) {
   const slide = readSlide(v.ydoc, v.slideId)
   const turn = turnsOf(slide).get(ids[0])
   openMenu(anchor, [
-    { heading: turn ? `Arrives on click ${turn}` : 'Arrives when presenting' },
-    { label: 'With the slide', checked: !now.some(Boolean), onSelect: () => set({ how: null }) },
+    { heading: turn ? $t('Appears on click {turn}', { turn }) : $t('Appears during the presentation') },
+    { label: $t('With the slide'), checked: !now.some(Boolean), onSelect: () => set({ how: null }) },
     ...Object.entries(ENTRANCES).map(([how, label]) => ({ label, checked: same?.how === how, onSelect: () => set({ how }) })),
     ...(now.some(Boolean) ? [
       { sep: true },
-      { label: 'Together with the one before', checked: now.every((x) => !x || x.with), onSelect: () => set({ with: !now.every((x) => !x || x.with) }) },
-      list.some((x) => x.text) && !/\.(odp|otp)$/i.test(v.o.local?.rel || '') ? { label: 'Line by line', checked: now.some((x) => x?.lines), onSelect: () => set({ lines: !now.some((x) => x?.lines) }) } : null,
-      ids.length === 1 ? { label: 'Earlier', disabled: turn === 1 && !now[0].with, onSelect: () => moveEnter(v.ydoc, v.slideId, ids[0], -1) } : null,
-      ids.length === 1 ? { label: 'Later', onSelect: () => moveEnter(v.ydoc, v.slideId, ids[0], 1) } : null
+      { label: $t('With previous'), checked: now.every((x) => !x || x.with), onSelect: () => set({ with: !now.every((x) => !x || x.with) }) },
+      list.some((x) => x.text) && !/\.(odp|otp)$/i.test(v.o.local?.rel || '') ? { label: $t('Line by line'), checked: now.some((x) => x?.lines), onSelect: () => set({ lines: !now.some((x) => x?.lines) }) } : null,
+      ids.length === 1 ? { label: $t('Move earlier'), disabled: turn === 1 && !now[0].with, onSelect: () => moveEnter(v.ydoc, v.slideId, ids[0], -1) } : null,
+      ids.length === 1 ? { label: $t('Move later'), onSelect: () => moveEnter(v.ydoc, v.slideId, ids[0], 1) } : null
     ].filter(Boolean) : [])
-  ], { label: 'Animate' })
+  ], { label: $t('Animate') })
 }
 
 function renderToolbar (v) {
@@ -729,70 +730,70 @@ function renderToolbar (v) {
   const size = el('select', {
     class: 'tool-select tool-size',
     'data-cmd': 'size',
-    'aria-label': 'Text size',
+    'aria-label': $t('Text size'),
     onchange: (e) => textCommand(v, (c) => c.setFontSize(`${e.target.value}px`), () => ({ size: Number(e.target.value) }))
   }, ...SIZES.map((n) => el('option', { value: String(n) }, String(n))))
   const font = el('select', {
     class: 'tool-select tool-font',
     'data-cmd': 'font',
-    'aria-label': 'Font for the whole presentation',
-    title: 'Font for the whole presentation',
+    'aria-label': $t('Font for the entire presentation'),
+    title: $t('Font for the entire presentation'),
     onchange: (e) => v.ydoc.getMap(DECK).set('font', e.target.value)
   }, ...FONTS.map(([label, value]) => el('option', { value }, label)))
   setToolbar([...toolbarGroups([
     [
-      tool('newSlide', 'New slide', icons.plus, (b) => layoutMenu(v, b)),
-      tool('text', 'Text box', el('span', { class: 'tool-text' }, 'T'), () => addAndSelect(v, addText(v.ydoc, v.slideId, {}))),
-      tool('shape', 'Shape', icons.shape, (b) => openMenu(b, [
-        { label: 'Rectangle', onSelect: () => addAndSelect(v, addShape(v.ydoc, v.slideId, { shape: 'rect' })) },
-        { label: 'Rounded rectangle', onSelect: () => addAndSelect(v, addShape(v.ydoc, v.slideId, { shape: 'round' })) },
-        { label: 'Ellipse', onSelect: () => addAndSelect(v, addShape(v.ydoc, v.slideId, { shape: 'ellipse' })) }
-      ], { label: 'Shape' })),
-      tool('image', 'Picture, or something from another file', icons.image, (b) => openMenu(b, [
-        { label: 'Picture from this computer…', onSelect: () => insertImage(v) },
-        { label: 'From another file…', hint: 'A chart or cells, a slide, a drawing, a photo, tasks', onSelect: () => insertEmbed(v) }
-      ], { label: 'Insert' })),
-      tool('table', 'Table', icons.table, (b) => { const s = selectedEl(v); if (s?.type === 'table') tableMenu(v, b, s); else insertTable(v, b, (id) => addAndSelect(v, id), () => insertEmbed(v, ['sheet', 'table'])) }),
-      tool('chart', 'Chart', icons.chart, (b) => { const s = selectedEl(v); if (s?.type === 'chart') chartPanel(v, s.id); else insertChart(v, b, (id) => { addAndSelect(v, id); chartPanel(v, id) }, () => insertEmbed(v, ['sheet'])) })
+      tool('newSlide', $t('New slide'), icons.plus, (b) => layoutMenu(v, b)),
+      tool('text', $t('Text box'), el('span', { class: 'tool-text' }, 'T'), () => addAndSelect(v, addText(v.ydoc, v.slideId, {}))),
+      tool('shape', $t('Shape'), icons.shape, (b) => openMenu(b, [
+        { label: $t('Rectangle'), onSelect: () => addAndSelect(v, addShape(v.ydoc, v.slideId, { shape: 'rect' })) },
+        { label: $t('Rounded rectangle'), onSelect: () => addAndSelect(v, addShape(v.ydoc, v.slideId, { shape: 'round' })) },
+        { label: $t('Ellipse'), onSelect: () => addAndSelect(v, addShape(v.ydoc, v.slideId, { shape: 'ellipse' })) }
+      ], { label: $t('Shape') })),
+      tool('image', $t('Image or content from another file'), icons.image, (b) => openMenu(b, [
+        { label: $t('Image from this computer…'), onSelect: () => insertImage(v) },
+        { label: $t('From another file…'), hint: $t('A chart, cells, a slide, a drawing, a photo or tasks'), onSelect: () => insertEmbed(v) }
+      ], { label: $t('Insert') })),
+      tool('table', $t('Table'), icons.table, (b) => { const s = selectedEl(v); if (s?.type === 'table') tableMenu(v, b, s); else insertTable(v, b, (id) => addAndSelect(v, id), () => insertEmbed(v, ['sheet', 'table'])) }),
+      tool('chart', $t('Chart'), icons.chart, (b) => { const s = selectedEl(v); if (s?.type === 'chart') chartPanel(v, s.id); else insertChart(v, b, (id) => { addAndSelect(v, id); chartPanel(v, id) }, () => insertEmbed(v, ['sheet'])) })
     ],
     [
       font,
       size,
-      tool('bold', 'Bold', el('b', {}, 'B'), () => textCommand(v, (c) => c.toggleBold(), (s) => ({ bold: !s.bold })), { key: 'Mod-B' }),
-      tool('italic', 'Italic', el('i', {}, 'I'), () => textCommand(v, (c) => c.toggleItalic())),
-      tool('underline', 'Underline', el('u', {}, 'U'), () => textCommand(v, (c) => c.toggleUnderline())),
-      tool('color', 'Text color', icons.color, (b) => swatchMenu(b, 'Text color', TEXT_COLORS.concat([['White', '#ffffff']]), (c) => textCommand(v, (x) => x.setColor(c), () => ({ color: c })), () => textCommand(v, (x) => x.unsetColor(), () => ({ color: null })), 'Theme color'))
+      tool('bold', $t('Bold'), el('b', {}, 'B'), () => textCommand(v, (c) => c.toggleBold(), (s) => ({ bold: !s.bold })), { key: 'Mod-B' }),
+      tool('italic', $t('Italic'), el('i', {}, 'I'), () => textCommand(v, (c) => c.toggleItalic())),
+      tool('underline', $t('Underline'), el('u', {}, 'U'), () => textCommand(v, (c) => c.toggleUnderline())),
+      tool('color', $t('Text color'), icons.color, (b) => swatchMenu(b, $t('Text color'), TEXT_COLORS.concat([[$t('White'), '#ffffff']]), (c) => textCommand(v, (x) => x.setColor(c), () => ({ color: c })), () => textCommand(v, (x) => x.unsetColor(), () => ({ color: null })), $t('Theme color')))
     ],
     [
-      tool('alignLeft', 'Align left', icons.alignLeft, () => textCommand(v, null, () => ({ align: 'left' }))),
-      tool('alignCenter', 'Center', icons.alignCenter, () => textCommand(v, null, () => ({ align: 'center' }))),
-      tool('alignRight', 'Align right', icons.alignRight, () => textCommand(v, null, () => ({ align: 'right' }))),
-      tool('bullets', 'Bulleted list', icons.bullets, () => textCommand(v, (c) => c.toggleBulletList()))
+      tool('alignLeft', $t('Align left'), icons.alignLeft, () => textCommand(v, null, () => ({ align: 'left' }))),
+      tool('alignCenter', $t('Center'), icons.alignCenter, () => textCommand(v, null, () => ({ align: 'center' }))),
+      tool('alignRight', $t('Align right'), icons.alignRight, () => textCommand(v, null, () => ({ align: 'right' }))),
+      tool('bullets', $t('Bulleted list'), icons.bullets, () => textCommand(v, (c) => c.toggleBulletList()))
     ],
     [
-      tool('fill', 'Fill color', icons.highlight, (b) => {
+      tool('fill', $t('Fill color'), icons.highlight, (b) => {
         const s = selectedEl(v)
-        if (!['shape', 'table'].includes(s?.type)) { toast('Select a shape or a table first.'); return }
+        if (!['shape', 'table'].includes(s?.type)) { toast($t('Select a shape or a table first.')); return }
         const set = (fill) => (s.type === 'table' ? patchCells(v, s, { fill }) : updateElement(v.ydoc, v.slideId, s.id, { fill }))
-        swatchMenu(b, 'Fill color', FILL_COLORS.concat([['Ink', '#1f2430'], ['Accent', '#284b8c']]), set, () => set(null), s.type === 'table' ? 'As the table has it' : 'No fill')
+        swatchMenu(b, $t('Fill color'), FILL_COLORS.concat([[$t('Ink'), '#1f2430'], [$t('Accent'), '#284b8c']]), set, () => set(null), s.type === 'table' ? $t('Table default') : $t('No fill'))
       }),
-      tool('background', 'Slide background', icons.pageSetup, (b) => swatchMenu(b, 'Slide background', BACKGROUNDS, (c) => slideMap(v.ydoc, v.slideId)?.set('bg', c))),
-      tool('arrange', 'Line up and space out', icons.alignBoxes, (b) => arrangeMenu(v, b), { menu: true }),
-      tool('front', 'Bring to front', icons.front, () => { for (const s of chosenEls(v)) restack(v.ydoc, v.slideId, s.id, true) }),
-      tool('back', 'Send to back', icons.back, () => { for (const s of chosenEls(v).reverse()) restack(v.ydoc, v.slideId, s.id, false) })
+      tool('background', $t('Slide background'), icons.pageSetup, (b) => swatchMenu(b, $t('Slide background'), BACKGROUNDS, (c) => slideMap(v.ydoc, v.slideId)?.set('bg', c))),
+      tool('arrange', $t('Align and distribute'), icons.alignBoxes, (b) => arrangeMenu(v, b), { menu: true }),
+      tool('front', $t('Bring to front'), icons.front, () => { for (const s of chosenEls(v)) restack(v.ydoc, v.slideId, s.id, true) }),
+      tool('back', $t('Send to back'), icons.back, () => { for (const s of chosenEls(v).reverse()) restack(v.ydoc, v.slideId, s.id, false) })
     ],
     [
-      tool('undo', 'Undo', icons.undo, () => { const e = editorOf(v); if (e) e.commands.undo?.(); else v.undo.undo() }, { key: 'Mod-Z' }),
-      tool('redo', 'Redo', icons.redo, () => { const e = editorOf(v); if (e) e.commands.redo?.(); else v.undo.redo() }, { key: 'Mod-Shift-Z' })
+      tool('undo', $t('Undo'), icons.undo, () => { const e = editorOf(v); if (e) e.commands.undo?.(); else v.undo.undo() }, { key: 'Mod-Z' }),
+      tool('redo', $t('Redo'), icons.redo, () => { const e = editorOf(v); if (e) e.commands.redo?.(); else v.undo.redo() }, { key: 'Mod-Shift-Z' })
     ],
     [
-      tool('theme', 'Theme', icons.theme, (b) => themeMenu(v, b)),
-      tool('transition', 'Transition', icons.transition, (b) => transitionMenu(v, b)),
-      tool('animate', 'Animate the selected box', icons.animate, (b) => animateMenu(v, b), { menu: true })
+      tool('theme', $t('Theme'), icons.theme, (b) => themeMenu(v, b)),
+      tool('transition', $t('Transition'), icons.transition, (b) => transitionMenu(v, b)),
+      tool('animate', $t('Animate the selected object'), icons.animate, (b) => animateMenu(v, b), { menu: true })
     ]
   ]), el('span', { class: 'tool-spacer' }),
-  el('button', { type: 'button', class: 'btn tool-presenter', title: 'Show the slides in another window (on a second display, if there is one), with your notes and a timer here', onclick: () => startPresenting(v, true) }, 'Presenter view'),
-  el('button', { type: 'button', class: 'btn btn-primary tool-present', onclick: () => startPresenting(v, false) }, 'Present')])
+  el('button', { type: 'button', class: 'btn tool-presenter', title: $t('Presents in another window (on a second display if available), with your notes and a timer here'), onclick: () => startPresenting(v, true) }, $t('Presenter view')),
+  el('button', { type: 'button', class: 'btn btn-primary tool-present', onclick: () => startPresenting(v, false) }, $t('Present'))])
   syncToolbar(v)
 }
 
@@ -812,7 +813,7 @@ function syncToolbar (v) {
     showValue(size, value, value)
   }
   const font = document.querySelector('[data-cmd="font"]')
-  if (font && document.activeElement !== font) showValue(font, theme(v.ydoc).font, FONTS.find(([, f]) => f === theme(v.ydoc).font)?.[0] || 'Font')
+  if (font && document.activeElement !== font) showValue(font, theme(v.ydoc).font, FONTS.find(([, f]) => f === theme(v.ydoc).font)?.[0] || $t('Font'))
 }
 
 // ---- themes, transitions and presenting -------------------------------------------------
@@ -820,26 +821,26 @@ function syncToolbar (v) {
 function themeMenu (v, anchor) {
   const current = theme(v.ydoc).name
   openMenu(anchor, [
-    { heading: 'Theme for every slide' },
+    { heading: $t('Theme for all slides') },
     ...Object.entries(THEMES).map(([key, t]) => ({
       label: t.name,
       checked: current === key,
       icon: `<svg viewBox="0 0 16 16" width="16" height="16"><rect x="1" y="2" width="14" height="12" rx="2" fill="${t.bg}" stroke="#8a8f9b" stroke-width=".8"/><rect x="3.5" y="5" width="7" height="2" rx=".6" fill="${t.title}"/><rect x="3.5" y="9" width="9" height="1.4" rx=".6" fill="${t.fg}"/></svg>`,
       onSelect: () => applyTheme(v.ydoc, key)
     }))
-  ], { label: 'Theme' })
+  ], { label: $t('Theme') })
 }
 
 function transitionMenu (v, anchor) {
   const current = readSlide(v.ydoc, v.slideId)?.transition || 'none'
   let all = false
-  const box = el('label', { class: 'check menu-check' }, el('input', { type: 'checkbox', onchange: (e) => { all = e.target.checked } }), 'Apply to every slide')
+  const box = el('label', { class: 'check menu-check' }, el('input', { type: 'checkbox', onchange: (e) => { all = e.target.checked } }), $t('Apply to all slides'))
   openMenu(anchor, [
-    { heading: 'How this slide arrives' },
+    { heading: $t('Transition for this slide') },
     ...Object.entries(TRANSITIONS).map(([key, label]) => ({ label, checked: current === key, onSelect: () => setTransition(v.ydoc, all ? slideIds(v.ydoc) : [v.slideId], key) })),
     { sep: true },
     { custom: box }
-  ], { label: 'Transition' })
+  ], { label: $t('Transition') })
 }
 
 function startPresenting (v, presenter) {

@@ -4,6 +4,7 @@
 // (save.js) reads the file the same way, and puts back what nobody changed
 // as it was.
 
+import { $t } from '@commonplace/words'
 import crypto from 'node:crypto'
 import { readTiming } from './timing.js'
 import { Odf, attr, kid, kids, textOf, readText, toPx } from '@commonplace/formats/odf'
@@ -33,15 +34,15 @@ export class Odp {
     const d = new Odp()
     d.odf = await Odf.open(bytes, 'odp')
     d.body = kid(d.odf.body, 'office:presentation')
-    if (!d.body) throw new Error('This isn’t a presentation commonplace can read.')
+    if (!d.body) throw new Error($t('This isn’t a presentation commonplace can read.'))
     const st = d.styles = new OdfTextStyles(d.odf)
     d.named = new Map() // gradients and pictures to fill with
     for (const n of kids(kid(d.odf.stylesRoot, 'office:styles'))) if (n.name === 'draw:gradient' || n.name === 'draw:fill-image') d.named.set(`${n.name}:${attr(n, 'draw:name')}`, n)
     d.masters = new Map(kids(kid(d.odf.stylesRoot, 'office:master-styles'), 'style:master-page').map((m) => [attr(m, 'style:name'), { node: m, name: attr(m, 'style:name') }]))
     d.templates = new Map([kid(d.odf.stylesRoot, 'office:styles'), kid(d.odf.root, 'office:automatic-styles')].flatMap((h) => kids(h, 'table:table-template')).map((n) => [attr(n, 'table:name'), n]))
     const nodes = kids(d.body, 'draw:page')
-    if (!nodes.length) throw new Error('This presentation has no slides commonplace can read.')
-    if (nodes.length > MAX_SLIDES) throw new Error('This presentation has more than 500 slides, too many to open here.')
+    if (!nodes.length) throw new Error($t('This presentation has no slides commonplace can read.'))
+    if (nodes.length > MAX_SLIDES) throw new Error($t('This presentation has more than 500 slides, which is over the limit.'))
     const layouts = new Map(kids(kid(d.odf.stylesRoot, 'office:automatic-styles'), 'style:page-layout').map((l) => [attr(l, 'style:name'), kid(l, 'style:page-layout-properties')]))
     for (const m of d.masters.values()) {
       const props = layouts.get(attr(m.node, 'style:page-layout-name'))
@@ -134,7 +135,7 @@ export class Odp {
     s.transition = Object.keys(TRANSITIONS).find((t) => TRANSITIONS[t][0] === kind) || 'none'
     const moves = readTiming(node)
     for (const e of s.elements) { const enter = moves.enters.get(attr(e.node.node, 'draw:id') || attr(e.node.node, 'xml:id')); if (enter) e.enter = enter }
-    if (!moves.all) this.left.add('some animations')
+    if (!moves.all) this.left.add($t('some animations'))
     return s
   }
 
@@ -192,17 +193,17 @@ export class Odp {
       let src = null
       for (const i of images) src ||= await this.picture(attr(i, 'xlink:href'))
       const table = kid(node, 'table:table')
-      if (table && !ctx.behind) return readTable(this, node, table, at) || kept('Table', 'tables', { src })
+      if (table && !ctx.behind) return readTable(this, node, table, at) || kept($t('Table'), 'tables', { src })
       const object = kid(node, 'draw:object')
       if (object) {
         const name = decodeURIComponent(attr(object, 'xlink:href') || '').replace(/^\.\//, '')
         const xml = await this.odf.text(`${name}/content.xml`)
-        if (!/<office:chart\b/.test(xml || '')) return kept('Embedded object', 'embedded objects', { src })
-        return (!ctx.behind && readChart(xml, at, name)) || kept('Chart', 'charts of a kind that can’t be edited', { src })
+        if (!/<office:chart\b/.test(xml || '')) return kept($t('Embedded object'), $t('embedded objects'), { src })
+        return (!ctx.behind && readChart(xml, at, name)) || kept($t('Chart'), $t('charts that can’t be edited'), { src })
       }
-      if (kid(node, 'draw:object-ole')) return kept('Embedded object', 'embedded objects', { src })
-      if (kid(node, 'draw:plugin')) return kept('Video or sound', 'videos and sounds', { src })
-      if (!src) return images.length ? kept(label(node) || 'Picture', 'pictures of a kind that can’t be shown') : null
+      if (kid(node, 'draw:object-ole')) return kept($t('Embedded object'), $t('embedded objects'), { src })
+      if (kid(node, 'draw:plugin')) return kept($t('Video or sound'), $t('videos and sounds'), { src })
+      if (!src) return images.length ? kept(label(node) || $t('Picture'), $t('images in unsupported formats')) : null
       return { type: 'image', ...at, src, alt: label(node), node: { family, style, image: images[0] } }
     }
     if (['draw:control', 'dr3d:scene', 'draw:caption'].includes(node.name)) return kept({ 'draw:control': 'Form field', 'dr3d:scene': '3D drawing', 'draw:caption': 'Callout' }[node.name], 'drawings')

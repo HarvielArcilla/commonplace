@@ -23,9 +23,9 @@ LaTeX Warning: Reference \`fig:a' on page 1 undefined on input line 13.
 
 `
   const { mistakes, warnings } = readLog(log, 'main.tex')
-  assert.deepEqual(mistakes, [{ file: null, line: 4, says: 'TeX doesn’t know the command \\nope.' }, { file: 'parts/two.tex', line: 9, says: '\\begin{itemize} is closed by \\end{enumerate}.' }])
-  assert.deepEqual(warnings, [{ line: 12, says: 'Nothing in the bibliography is called “knuth”.' }, { line: 13, says: 'Nothing is labelled “fig:a”.' }])
-  assert.deepEqual(readLog('error: main.tex:3: Undefined control sequence\nerror: halted on potentially-recoverable error as specified', 'main.tex').mistakes, [{ file: null, line: 3, says: 'TeX doesn’t know a command here.' }])
+  assert.deepEqual(mistakes, [{ file: null, line: 4, says: 'Unknown command: \\nope.' }, { file: 'parts/two.tex', line: 9, says: '\\begin{itemize} is closed by \\end{enumerate}.' }])
+  assert.deepEqual(warnings, [{ line: 12, says: 'No bibliography entry is named “knuth”.' }, { line: 13, says: 'No label is named “fig:a”.' }])
+  assert.deepEqual(readLog('error: main.tex:3: Undefined control sequence\nerror: halted on potentially-recoverable error as specified', 'main.tex').mistakes, [{ file: null, line: 3, says: 'This line contains an unknown command.' }])
 })
 
 test('a document in two files', { skip: !hasTex() && 'no TeX here' }, async () => {

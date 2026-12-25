@@ -2,7 +2,8 @@
 // numbers with them, then put the new one in the old one's place in every
 // file and folder you decide on.
 
-import { el, toast, dialog, cleanError, plural, listNames } from './ui.js'
+import { $t } from '@commonplace/words'
+import { el, toast, dialog, cleanError, listNames } from './ui.js'
 import { state, cp, manages, ROLE_LABEL } from './state.js'
 
 const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase()
@@ -24,11 +25,11 @@ export const namesake = (f, p) => [...f.members, ...(f.requests || [])].find((x)
 export async function swapDialog (old, changed, now = null) {
   const people = others(old.userId).sort((a, b) => same(b.name, old.name) - same(a.name, old.name) || a.name.localeCompare(b.name))
   if (!people.length) {
-    await dialog({ title: `${old.name} has a new identity?`, body: `Send ${old.name} an invite link to any one file, as you would to anyone new. Once they’ve opened it, come back here and give them everything they had before.`, confirm: 'OK', cancel: null })
+    await dialog({ title: $t('Does {name} have a new identity?', { name: old.name }), body: $t('Send {name} an invite link to any one file, as you would for someone new. After they open it, return here to restore their access to everything else.', { name: old.name }), confirm: 'OK', cancel: null })
     return
   }
   const pick = el('select', { name: 'now' }, ...people.map((p) => el('option', { value: p.userId, selected: p.userId === now?.userId || null }, p.name)))
-  const number = el('p', { class: 'check-number', 'aria-label': 'The number to compare' })
+  const number = el('p', { class: 'check-number', 'aria-label': $t('Number to compare') })
   const places = el('div', {})
   let movable = 0
   const show = async () => {
@@ -40,31 +41,31 @@ export async function swapDialog (old, changed, now = null) {
     movable = mine.length
     number.replaceChildren(...digits.split(' ').map((n) => el('span', {}, n)))
     places.replaceChildren(
-      el('p', {}, mine.length ? 'The new one gets, and the old one loses:' : 'There’s nothing here you can move: the old one is only in places other people decide on.'),
-      el('ul', { class: 'swap-places' }, ...mine.map((p) => el('li', {}, p.title, ' ', el('span', { class: 'person-note' }, `${p.folder ? 'Shared folder, ' : ''}${(ROLE_LABEL[p.role] || p.role).toLowerCase()}`)))),
-      left.length && mine.length ? el('p', { class: 'fineprint-plain' }, `Not ${listNames(left.map((p) => ({ name: p.title })))}: ${left.length === 1 ? 'its owner decides' : 'their owners decide'}.`) : '')
+      el('p', {}, mine.length ? $t('Access that moves to the new identity:') : $t('There’s nothing you can move. The old identity only has access that other people manage.')),
+      el('ul', { class: 'swap-places' }, ...mine.map((p) => el('li', {}, p.title, ' ', el('span', { class: 'person-note' }, $t('{hasFolder, select, true {Shared folder, } other {}}{ROLELABEL}', { hasFolder: Boolean(p.folder), ROLELABEL: (ROLE_LABEL[p.role] || p.role).toLowerCase() }))))),
+      left.length && mine.length ? el('p', { class: 'fineprint-plain' }, $t('Not {listNames}: {leftCount, plural, one {its owner decides} other {their owners decide}}.', { listNames: listNames(left.map((p) => ({ name: p.title }))), leftCount: left.length })) : '')
   }
   pick.addEventListener('change', show)
   await show()
   const res = await dialog({
-    title: `Give ${old.name}’s place to their new identity`,
+    title: $t('Transfer {name}’s access to their new identity', { name: old.name }),
     wide: true,
     body: el('div', { class: 'check-person' },
-      el('label', { class: 'field' }, 'Their new identity', pick),
-      el('p', {}, `Anyone could claim to be ${old.name}. Call or meet them, and compare this number. They see it under “Check it’s really ${state.me.name}…”: in the menu of a file they’re waiting for, or beside your name in Share.`),
+      el('label', { class: 'field' }, $t('Their new identity'), pick),
+      el('p', {}, $t('Anyone could claim to be {name}. Call or meet them, and compare this number. They can see it under “Verify {name2}’s identity…”, in the menu of a file they’re waiting for, or next to your name in Share.', { name: old.name, name2: state.me.name })),
       number, places),
-    confirm: 'They match: swap',
+    confirm: $t('They match. Transfer'),
     danger: true,
-    validate: () => (movable ? null : 'There’s nothing to move.')
+    validate: () => (movable ? null : $t('There’s nothing to transfer.'))
   })
   if (res?.action !== 'confirm') return
   try {
     const r = await cp.swapPerson(old.userId, pick.value, old.name)
     changed()
-    if (!r.links) { toast(`Done. ${old.name} is back in ${plural(r.done.length, 'place')}.`); return }
+    if (!r.links) { toast($t('Done. {name} is back in {doneCount, plural, one {# place} other {# places}}.', { name: old.name, doneCount: r.done.length })); return }
     await dialog({
-      title: 'One more step',
-      body: `${old.name}’s old identity is out, and the new one is let in. Send them what’s just been copied: they paste it all into Join with invite, and everything they had comes back. It works for nobody else unless you approve them.`,
+      title: $t('One more step'),
+      body: $t('{name}’s old identity was removed, and the new one was approved. Send them the text that was just copied. When they paste it into Join with an invite, they regain access to everything. It doesn’t work for anyone else unless you approve them.', { name: old.name }),
       confirm: 'OK',
       cancel: null
     })

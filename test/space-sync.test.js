@@ -66,7 +66,7 @@ test('a file in a space: the space’s people get it, and leaving the space ends
   await until(() => text(ann, F) === 'Hello, world', 10000, 'Ann to get Bob’s edit')
   assert.equal(ann.engine.access(F).role, 'owner')
   assert.equal(bob.engine.access(F).role, 'editor')
-  assert.throws(() => ann.engine.addMember(F, { userId: bob.identity.userId, role: 'viewer', enc: bob.identity.encPublic }), /space/)
+  assert.throws(() => ann.engine.addMember(F, { userId: bob.identity.userId, role: 'viewer', enc: bob.identity.encPublic }), /its folder/)
 
   // Bob leaves the space: the space and the file move to a new key.
   ann.engine.removeMember(P, bob.identity.userId)

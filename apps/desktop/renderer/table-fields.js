@@ -2,6 +2,7 @@
 // settings of each kind (a list's choices, the table a link points at, a
 // formula). And a table's name.
 
+import { $t, locale } from '@commonplace/words'
 import { TYPES, COLORS, readTables, readFields, addField, updateField, addTable, renameTable, deleteTable, optionsFrom, numbered, nextNumber, newId } from '@commonplace/tables/model'
 import { HOW, storeFormula, showFormula, formulaReads, text } from '@commonplace/tables/values'
 import { el, svg, promptText, confirmAction, toast, cleanError } from './ui.js'
@@ -14,14 +15,14 @@ export const TYPE_ICON = {
   url: icons.link, email: icons.at, phone: icons.phone, rating: icons.star, formula: icons.math, lookup: icons.search, rollup: icons.summary, back: icons.link, created: icons.clock, edited: icons.clock, by: icons.person
 }
 const HINTS = {
-  link: 'Joins a record to records in another table, or in this one.',
-  lookup: 'Shows a column of the records linked to.',
-  rollup: 'Adds up, counts or averages a column of the records linked to.',
-  formula: 'Worked out from the other columns.',
-  back: 'The other side of a link: the records that point here.',
-  choices: 'Tags, say.',
-  place: 'A town or city, coordinates, or a link copied from a map. Shown on a map view.',
-  file: 'Files in your Drive, opened with a click.'
+  link: $t('Links a record to records in another table, or in this one.'),
+  lookup: $t('Shows a column from the linked records.'),
+  rollup: $t('Totals, counts or averages a column of the linked records.'),
+  formula: $t('Calculated from the other columns.'),
+  back: $t('The reverse of a link: records that link here.'),
+  choices: $t('For example, tags.'),
+  place: $t('A town or city, coordinates or a map link. Shown in map views.'),
+  file: $t('Files in your Drive.')
 }
 const MONEY = ['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'JPY', 'CNY', 'INR', 'CHF', 'SEK', 'NOK', 'DKK', 'BRL', 'MXN', 'ZAR', 'KRW', 'SGD', 'NZD']
 
@@ -50,10 +51,10 @@ export async function fieldDialog (v, field = null, after = undefined) {
   let back = ''
   let backOn = !field
 
-  const name = el('input', { type: 'text', value: d.name, placeholder: 'Name', maxlength: '80', spellcheck: 'false', oninput: (e) => { d.name = e.target.value } })
+  const name = el('input', { type: 'text', value: d.name, placeholder: $t('Name'), maxlength: '80', spellcheck: 'false', oninput: (e) => { d.name = e.target.value } })
   const settings = el('div', { class: 'fd-settings' })
   const error = el('p', { class: 'error', role: 'alert' })
-  const pick = el('div', { class: 'fd-kinds', role: 'radiogroup', 'aria-label': 'What it holds' }, ...kinds.map((k) => el('button', { type: 'button', class: 'fd-kind', role: 'radio', 'data-kind': k, onclick: () => { d.type = k; draw() } }, svg(TYPE_ICON[k]), TYPES[k].name)))
+  const pick = el('div', { class: 'fd-kinds', role: 'radiogroup', 'aria-label': $t('Column type') }, ...kinds.map((k) => el('button', { type: 'button', class: 'fd-kind', role: 'radio', 'data-kind': k, onclick: () => { d.type = k; draw() } }, svg(TYPE_ICON[k]), TYPES[k].name)))
 
   const parts = {
     number: () => [...(d.each ? [] : numberParts()), ...countParts()],
@@ -63,9 +64,9 @@ export async function fieldDialog (v, field = null, after = undefined) {
       d.how ||= 'count'
       if (!of.some((f) => f.id === d.of)) d.of = of[0]?.id
       return [
-        select('Of the records in', links.map((f) => [f.id, f.name]), d.link, (x) => { d.link = x; draw() }),
-        select('Show', Object.entries(HOW), d.how, (x) => { d.how = x; draw() }),
-        d.how === 'count' ? null : select('Of their', of.map((f) => [f.id, f.name]), d.of, (x) => { d.of = x }),
+        select($t('Linked records from'), links.map((f) => [f.id, f.name]), d.link, (x) => { d.link = x; draw() }),
+        select($t('Show'), Object.entries(HOW), d.how, (x) => { d.how = x; draw() }),
+        d.how === 'count' ? null : select($t('Column to summarize'), of.map((f) => [f.id, f.name]), d.of, (x) => { d.of = x }),
         ...(['sum', 'average', 'min', 'max'].includes(d.how) ? numberParts() : [])
       ]
     },
@@ -73,16 +74,16 @@ export async function fieldDialog (v, field = null, after = undefined) {
       const link = links.find((f) => f.id === (d.link ||= links[0]?.id))
       const of = columnsOf(link)
       if (!of.some((f) => f.id === d.of)) d.of = of[1]?.id || of[0]?.id
-      return [select('Of the records in', links.map((f) => [f.id, f.name]), d.link, (x) => { d.link = x; draw() }), select('Show their', of.map((f) => [f.id, f.name]), d.of, (x) => { d.of = x })]
+      return [select($t('Linked records from'), links.map((f) => [f.id, f.name]), d.link, (x) => { d.link = x; draw() }), select($t('Column to show'), of.map((f) => [f.id, f.name]), d.of, (x) => { d.of = x })]
     },
     choice: optionParts,
     choices: optionParts,
-    date: () => [tickbox('With a time', d.time, (on) => { d.time = on })],
-    rating: () => [select('Out of', [3, 4, 5, 6, 7, 8, 9, 10].map((n) => [n, n]), d.max || 5, (x) => { d.max = Number(x) })],
+    date: () => [tickbox($t('Include time'), d.time, (on) => { d.time = on })],
+    rating: () => [select($t('Maximum'), [3, 4, 5, 6, 7, 8, 9, 10].map((n) => [n, n]), d.max || 5, (x) => { d.max = Number(x) })],
     link () {
-      if (field?.type === 'link') return [el('p', { class: 'field-note' }, d.file ? `To ${v.reader().there(d)?.table.name || 'a table'} in “${titleOf(d.file)}”.` : `To ${others.find((o) => o.id === d.table)?.name || 'a table that’s gone'}.`), tickbox('Only one', d.one, (on) => { d.one = on })]
+      if (field?.type === 'link') return [el('p', { class: 'field-note' }, d.file ? $t('Links to {name} in “{titleOf}”.', { name: v.reader().there(d)?.table.name || $t('a table'), titleOf: titleOf(d.file) }) : $t('To {name}.', { name: others.find((o) => o.id === d.table)?.name || $t('a deleted table') })), tickbox($t('Limit to one'), d.one, (on) => { d.one = on })]
       d.table ||= others.find((o) => o.id !== t.id)?.id || t.id
-      const other = el('input', { type: 'text', value: back || t.name, 'aria-label': 'What it’s called there', oninput: (e) => { back = e.target.value } })
+      const other = el('input', { type: 'text', value: back || t.name, 'aria-label': $t('Name in the other table'), oninput: (e) => { back = e.target.value } })
       other.hidden = !backOn
       const files = tableFiles(v.o.docId)
       const there = d.file && v.beside.docs.get(d.file)?.ydoc
@@ -90,17 +91,17 @@ export async function fieldDialog (v, field = null, after = undefined) {
       if (there && !readTables(there).some((o) => o.id === d.table)) d.table = readTables(there)[0]?.id
       if (d.file) {
         return [
-          select('In the file', [['', 'This file'], ...files.map((f) => [f.docId, f.title || 'Untitled'])], d.file, toFile),
-          there ? select('To the records in', readTables(there).map((o) => [o.id, o.name]), d.table, (x) => { d.table = x }) : el('p', { class: 'field-note' }, 'Reading it…'),
-          tickbox('Only one', d.one, (on) => { d.one = on }),
-          el('p', { class: 'field-note' }, `People who have this file and not “${titleOf(d.file)}” see the names of what’s linked, as they were when it was linked, and nothing else from it.`)
+          select($t('File'), [['', $t('This file')], ...files.map((f) => [f.docId, f.title || $t('Untitled')])], d.file, toFile),
+          there ? select($t('Link to records in'), readTables(there).map((o) => [o.id, o.name]), d.table, (x) => { d.table = x }) : el('p', { class: 'field-note' }, $t('Loading…')),
+          tickbox($t('Limit to one'), d.one, (on) => { d.one = on }),
+          el('p', { class: 'field-note' }, $t('People who have this file but not “{titleOf}” see only the names of the linked records, as they were when linked.', { titleOf: titleOf(d.file) }))
         ]
       }
       return [
-        files.length ? select('In the file', [['', 'This file'], ...files.map((f) => [f.docId, f.title || 'Untitled'])], '', toFile) : null,
-        select('To the records in', [...others.map((o) => [o.id, o.id === t.id ? `${o.name} (this table)` : o.name]), ['new', 'A new table…']], d.table, (x) => { d.table = x }),
-        tickbox('Only one', d.one, (on) => { d.one = on }),
-        field ? null : tickbox('Show it there too, as', backOn, (on) => { backOn = on; other.hidden = !on }),
+        files.length ? select($t('File'), [['', $t('This file')], ...files.map((f) => [f.docId, f.title || $t('Untitled')])], '', toFile) : null,
+        select($t('Link to records in'), [...others.map((o) => [o.id, o.id === t.id ? $t('{name} (this table)', { name: o.name }) : o.name]), ['new', $t('A new table…')]], d.table, (x) => { d.table = x }),
+        tickbox($t('Limit to one'), d.one, (on) => { d.one = on }),
+        field ? null : tickbox($t('Also show it there, as'), backOn, (on) => { backOn = on; other.hidden = !on }),
         field ? null : el('div', { class: 'field fd-back' }, other)
       ]
     },
@@ -108,21 +109,21 @@ export async function fieldDialog (v, field = null, after = undefined) {
       if (field) return [el('p', { class: 'field-note' }, HINTS.back)]
       const id = (x) => `${x.table}|${x.field}`
       if (!pointing.some((x) => x.field === d.field)) Object.assign(d, { file: pointing[0].file, table: pointing[0].table, field: pointing[0].field })
-      return [select('Records that point here from', pointing.map((x) => [id(x), x.name]), `${d.table}|${d.field}`, (x) => { [d.table, d.field] = x.split('|'); d.file = pointing.find((p) => p.field === d.field)?.file })]
+      return [select($t('Records linking here from'), pointing.map((x) => [id(x), x.name]), `${d.table}|${d.field}`, (x) => { [d.table, d.field] = x.split('|'); d.file = pointing.find((p) => p.field === d.field)?.file })]
     },
     formula () {
-      const box = el('textarea', { rows: '3', spellcheck: 'false', placeholder: '{Price} * {How many}', 'aria-label': 'Formula', oninput: () => { source = box.value; tryIt() } })
+      const box = el('textarea', { rows: '3', spellcheck: 'false', placeholder: $t('{Price} * {How many}'), 'aria-label': $t('Formula'), oninput: () => { source = box.value; tryIt() } })
       box.value = source
       const says = el('p', { class: 'field-note fd-try' })
       const tryIt = () => { says.textContent = trial() }
       const add = (f) => { box.setRangeText(`{${f.name}}`, box.selectionStart, box.selectionEnd, 'end'); source = box.value; box.focus(); tryIt() }
       setTimeout(tryIt, 0)
       return [
-        el('label', { class: 'field' }, 'Formula', box),
+        el('label', { class: 'field' }, $t('Formula'), box),
         el('div', { class: 'fd-columns' }, ...fields.filter((f) => f.id !== field?.id).map((f) => el('button', { type: 'button', class: 'opt opt-slate', onclick: () => add(f) }, f.name))),
         says,
-        ...numberParts([['date', 'Date']]),
-        el('p', { class: 'field-note' }, 'The functions are commonSheets’: IF, ROUND, TODAY, CONCAT, DATEDIF and the rest.')
+        ...numberParts([['date', $t('Date')]]),
+        el('p', { class: 'field-note' }, $t('Uses the same functions as commonSheets: IF, ROUND, TODAY, CONCAT, DATEDIF and others.'))
       ]
     }
   }
@@ -131,30 +132,30 @@ export async function fieldDialog (v, field = null, after = undefined) {
     if (!source.trim()) return ''
     const code = storeFormula(source, fields)
     const missing = [...source.matchAll(/\{([^{}]+)\}/g)].map((m) => m[1].trim()).find((n) => !fields.some((f) => f.name.toLowerCase() === n.toLowerCase()))
-    if (missing) return `There’s no column called ${missing}.`
-    if (!formulaReads(code)) return 'This isn’t finished, or something in it isn’t right.'
+    if (missing) return $t('There’s no column named {missing}.', { missing })
+    if (!formulaReads(code)) return $t('This formula is incomplete or contains an error.')
     const r = v.reader()
     const rec = v.look().rows[0]
     if (!rec) return ''
     const x = r.value(t.id, rec, { ...d, id: '~try', type: 'formula', code })
-    return x?.error || `For ${r.name(t.id, rec) || 'the first record'}: ${text({ ...d, type: 'formula' }, x) || '(empty)'}`
+    return x?.error || $t('Result for {name}: {text}', { name: r.name(t.id, rec) || $t('the first record'), text: text({ ...d, type: 'formula' }, x) || '(empty)' })
   }
   function numberParts (more = []) {
     return [
-      select('Shown as', [['', 'A number'], ['money', 'Money'], ['percent', 'Percent'], ...more], d.format || '', (x) => { d.format = x || null; draw() }),
-      d.format === 'money' ? select('Currency', MONEY.map((m) => [m, m]), d.currency || 'USD', (x) => { d.currency = x }) : null,
-      d.format === 'date' ? null : select('Decimal places', [['', 'As many as it has'], ...[0, 1, 2, 3, 4].map((n) => [n, n])], d.decimals ?? '', (x) => { d.decimals = x === '' ? null : Number(x) })
+      select($t('Format'), [['', $t('Number')], ['money', $t('Currency')], ['percent', $t('Percent')], ...more], d.format || '', (x) => { d.format = x || null; draw() }),
+      d.format === 'money' ? select($t('Currency'), MONEY.map((m) => [m, m]), d.currency || 'USD', (x) => { d.currency = x }) : null,
+      d.format === 'date' ? null : select($t('Decimal places'), [['', $t('Automatic')], ...[0, 1, 2, 3, 4].map((n) => [n, n])], d.decimals ?? '', (x) => { d.decimals = x === '' ? null : Number(x) })
     ]
   }
   // A column that numbers records: INV-0001, INV-0002.
   function countParts () {
     const says = el('p', { class: 'field-note' })
-    const draw2 = () => { says.textContent = `The next is ${numbered(d, field?.each ? nextNumber(ydoc, t.id, field.id) : d.each.from || 1)}. If two people add one at the same moment while apart, both are marked so one can be changed.` }
+    const draw2 = () => { says.textContent = $t('The next number is {numbered}. If two people add a record at the same time while offline, both are flagged so that one can be changed.', { numbered: numbered(d, field?.each ? nextNumber(ydoc, t.id, field.id) : d.each.from || 1) }) }
     const box = (label, attrs, set) => el('label', { class: 'field' }, label, el('input', { ...attrs, oninput: (e) => { d.each = { ...d.each, ...set(e.target.value) }; draw2() } }))
     if (d.each) draw2()
     return [
-      tickbox('Number each record as it’s added', Boolean(d.each), (on) => { d.each = on ? { prefix: '', digits: 4 } : null; draw() }),
-      ...(d.each ? [box('Before the number', { type: 'text', value: d.each.prefix || '', placeholder: 'INV-', maxlength: '20' }, (x) => ({ prefix: x })), box('Digits', { type: 'number', value: d.each.digits || 0, min: 0, max: 12 }, (x) => ({ digits: Math.max(0, Math.min(12, Math.round(Number(x)) || 0)) })), box('Starting from', { type: 'number', value: d.each.from || 1, min: 1 }, (x) => ({ from: Math.max(1, Math.round(Number(x)) || 1) })), says] : [])
+      tickbox($t('Number new records automatically'), Boolean(d.each), (on) => { d.each = on ? { prefix: '', digits: 4 } : null; draw() }),
+      ...(d.each ? [box($t('Prefix'), { type: 'text', value: d.each.prefix || '', placeholder: 'INV-', maxlength: '20' }, (x) => ({ prefix: x })), box($t('Minimum digits'), { type: 'number', value: d.each.digits || 0, min: 0, max: 12 }, (x) => ({ digits: Math.max(0, Math.min(12, Math.round(Number(x)) || 0)) })), box($t('Start at'), { type: 'number', value: d.each.from || 1, min: 1 }, (x) => ({ from: Math.max(1, Math.round(Number(x)) || 1) })), says] : [])
     ]
   }
   function optionParts () {
@@ -162,11 +163,11 @@ export async function fieldDialog (v, field = null, after = undefined) {
     const box = el('div', { class: 'fd-options' })
     const add = () => { d.options.push({ id: newId(), name: '', color: COLORS[d.options.length % COLORS.length] }); drawOptions(); box.querySelectorAll('input')[d.options.length - 1].focus() }
     const drawOptions = () => box.replaceChildren(...d.options.map((o, i) => el('div', { class: 'fd-option' },
-      el('button', { type: 'button', class: `opt-dot opt-${o.color}`, title: 'Change the color', 'aria-label': `Color: ${o.color}`, onclick: () => { o.color = COLORS[(COLORS.indexOf(o.color) + 1) % COLORS.length]; drawOptions() } }),
-      el('input', { type: 'text', value: o.name, 'aria-label': `Choice ${i + 1}`, maxlength: '80', oninput: (e) => { o.name = e.target.value }, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); add() } } }),
-      el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': 'Move up', disabled: i === 0 || null, onclick: () => { d.options.splice(i - 1, 0, ...d.options.splice(i, 1)); drawOptions() } }, svg(icons.up)),
-      el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `Remove ${o.name}`, onclick: () => { d.options.splice(i, 1); drawOptions() } }, svg(icons.trash)))),
-    el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: add }, 'Add a choice'))
+      el('button', { type: 'button', class: `opt-dot opt-${o.color}`, title: $t('Change color'), 'aria-label': $t('Color: {color}', { color: o.color }), onclick: () => { o.color = COLORS[(COLORS.indexOf(o.color) + 1) % COLORS.length]; drawOptions() } }),
+      el('input', { type: 'text', value: o.name, 'aria-label': $t('Option {i}', { i: i + 1 }), maxlength: '80', oninput: (e) => { o.name = e.target.value }, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); add() } } }),
+      el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': $t('Move up'), disabled: i === 0 || null, onclick: () => { d.options.splice(i - 1, 0, ...d.options.splice(i, 1)); drawOptions() } }, svg(icons.up)),
+      el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': $t('Remove {name}', { name: o.name }), onclick: () => { d.options.splice(i, 1); drawOptions() } }, svg(icons.trash)))),
+    el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: add }, $t('Add option')))
     if (!field && !d.options.length) d.options = optionsFrom(['', ''])
     drawOptions()
     return [box]
@@ -181,17 +182,17 @@ export async function fieldDialog (v, field = null, after = undefined) {
     try {
       if (d.type === 'formula') {
         const code = storeFormula(source, fields)
-        if (!source.trim() || code.includes('#REF!') || !formulaReads(code)) { error.textContent = source.trim() ? trial() : 'Write the formula first.'; return }
+        if (!source.trim() || code.includes('#REF!') || !formulaReads(code)) { error.textContent = source.trim() ? trial() : $t('Enter a formula first.'); return }
         d.code = code
       }
       if (d.options) d.options = d.options.filter((o) => o.name.trim()).map((o) => ({ ...o, name: o.name.trim() }))
-      if (d.type === 'link' && d.file && !d.table) { error.textContent = 'That file hasn’t been read yet.'; return }
+      if (d.type === 'link' && d.file && !d.table) { error.textContent = $t('That file hasn’t loaded yet.'); return }
       const { id, order, ...rest } = d
       if (!['link', 'back'].includes(rest.type)) delete rest.file
       rest.name = d.name.trim() || TYPES[d.type].name
       let made = field?.id
       ydoc.transact(() => {
-        if (rest.type === 'link' && rest.table === 'new') rest.table = addTable(ydoc, { name: rest.name, fields: [{ name: 'Name', type: 'text' }] })
+        if (rest.type === 'link' && rest.table === 'new') rest.table = addTable(ydoc, { name: rest.name, fields: [{ name: $t('Name'), type: 'text' }] })
         if (field) updateField(ydoc, t.id, field.id, rest)
         else made = addField(ydoc, t.id, { ...rest, after, back: rest.type === 'link' && backOn ? back.trim() || t.name : null })
       }, 'local')
@@ -200,9 +201,9 @@ export async function fieldDialog (v, field = null, after = undefined) {
     } catch (err) { error.textContent = cleanError(err) }
   }
   const form = el('form', { method: 'dialog', novalidate: true, onsubmit: (e) => { e.preventDefault(); save() } },
-    el('h2', {}, field ? 'Change this column' : 'New column'),
-    el('label', { class: 'field' }, 'Name', name), pick, settings, error,
-    el('div', { class: 'dialog-actions' }, el('span', { class: 'spacer' }), el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => box.close() }, 'Cancel'), el('button', { type: 'submit', class: 'btn btn-primary' }, field ? 'Save' : 'Add')))
+    el('h2', {}, field ? $t('Edit column') : $t('New column')),
+    el('label', { class: 'field' }, $t('Name'), name), pick, settings, error,
+    el('div', { class: 'dialog-actions' }, el('span', { class: 'spacer' }), el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => box.close() }, $t('Cancel')), el('button', { type: 'submit', class: 'btn btn-primary' }, field ? $t('Save') : $t('Add'))))
   const box = el('dialog', { class: 'dialog dialog-wide' }, form)
   box.addEventListener('close', () => box.remove())
   document.body.append(box)
@@ -212,12 +213,12 @@ export async function fieldDialog (v, field = null, after = undefined) {
   if (field) name.select()
 }
 
-const titleOf = (docId) => state.files.find((f) => f.docId === docId)?.title || 'another file'
+const titleOf = (docId) => state.files.find((f) => f.docId === docId)?.title || $t('another file')
 
 // ---- the tables themselves ------------------------------------------------------------
 
 export async function nameTable (v, t = null) {
-  const name = await promptText({ title: t ? 'Rename this table' : 'New table', label: 'Name', value: t?.name || '', confirm: t ? 'Rename' : 'Add', placeholder: 'Customers' })
+  const name = await promptText({ title: t ? $t('Rename this table') : $t('New table'), label: $t('Name'), value: t?.name || '', confirm: t ? $t('Rename') : $t('Add'), placeholder: $t('Customers') })
   if (!name) return
   if (t) renameTable(v.ydoc, t.id, name)
   else v.goTable(addTable(v.ydoc, { name, records: 3 }))
@@ -225,6 +226,6 @@ export async function nameTable (v, t = null) {
 
 export async function removeTable (v, t) {
   const n = v.reader().records(t.id).length
-  if (!await confirmAction({ title: `Delete “${t.name}”?`, body: `Its ${n === 1 ? 'one record goes' : `${n.toLocaleString()} records go`} too, and links to them from the other tables. You can undo this.`, confirm: 'Delete' })) return
+  if (!await confirmAction({ title: $t('Delete “{name}”?', { name: t.name }), body: $t('Its {n, plural, one {one record is deleted} other {{n2} records are deleted}} and links to them from other tables are deleted too. You can undo this.', { n, n2: n.toLocaleString(locale()) }), confirm: $t('Delete') })) return
   try { deleteTable(v.ydoc, t.id) } catch (err) { toast(cleanError(err)) }
 }

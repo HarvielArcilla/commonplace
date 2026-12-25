@@ -3,6 +3,7 @@
 // steps (a few kilobytes) and is worked out here. Neither changes by itself:
 // Get it again brings in what's there now.
 
+import { $t } from '@commonplace/words'
 import * as Y from 'yjs'
 import { addStep, readPlan, setStep } from '@commonplace/solids/model'
 import { svg, toast } from './ui.js'
@@ -15,18 +16,18 @@ const CAD = /\.(step|stp|brep)$/i
 const extOf = (name) => name.split('.').pop().toLowerCase().replace('stp', 'step')
 
 const theirs = (v) => state.files.filter((f) => !f.trashedAt && !f.waitingForPeer && f.mayTake !== false && f.docId !== v.o?.docId && (f.kind === 'solid' || (f.kind === 'file' && CAD.test(f.title || ''))))
-  .sort((a, b) => (b.lastChangeAt || 0) - (a.lastChangeAt || 0)).map((f) => ({ id: f.docId, name: f.title || 'Untitled', icon: svg(kindIcon(f.kind, 'model')) }))
+  .sort((a, b) => (b.lastChangeAt || 0) - (a.lastChangeAt || 0)).map((f) => ({ id: f.docId, name: f.title || $t('Untitled'), icon: svg(kindIcon(f.kind, 'model')) }))
 
 async function read (id) {
   const f = state.files.find((x) => x.docId === id)
-  if (!f) throw new Error('That file isn’t in your Drive any more.')
+  if (!f) throw new Error($t('This file is no longer in your Drive.'))
   if (f.kind !== 'solid') return { id, name: f.title, ext: extOf(f.title) }
   const ydoc = new Y.Doc()
   try {
     Y.applyUpdate(ydoc, await cp.docState(id))
     const plan = readPlan(ydoc)
-    if (!plan.steps.length) throw new Error(`There’s nothing in “${f.title || 'that model'}” yet.`)
-    return { from: id, name: f.title || 'Untitled', plan, at: Date.now() }
+    if (!plan.steps.length) throw new Error($t('“{title}” is empty.', { title: f.title || $t('this model') }))
+    return { from: id, name: f.title || $t('Untitled'), plan, at: Date.now() }
   } finally { ydoc.destroy() }
 }
 
@@ -38,7 +39,7 @@ export async function bringFile (v, initial = null, step = null) {
     const got = await new Promise((resolve) => {
       const at = document.querySelector('.tool[data-cmd="add"]') || v.panel
       if (!list.length) { resolve('disk'); return }
-      pickList(at, { items: [{ id: 'disk', name: 'From this computer…', note: '.step' }, ...list], placeholder: 'Find a model…', onPick: resolve, onClose: () => setTimeout(() => resolve(null), 0) })
+      pickList(at, { items: [{ id: 'disk', name: $t('From this computer…'), note: '.step' }, ...list], placeholder: $t('Find a model…'), onPick: resolve, onClose: () => setTimeout(() => resolve(null), 0) })
     })
     if (!got) return
     if (got === 'disk') { file = await cp.solidBring(v.o.docId); if (!file) return } else file = await read(got)
@@ -53,7 +54,7 @@ export async function reloadFile (v, s) {
   v.kernel.forget?.(id)
   const file = await read(id)
   setStep(v.ydoc, s.id, { file: s.file.id ? { ...file, at: Date.now() } : file })
-  toast(`It’s as “${file.name}” is now.`)
+  toast($t('Matches the current version of “{name}”.', { name: file.name }))
 }
 
 // Hands the kernel's thread the files a plan needs.

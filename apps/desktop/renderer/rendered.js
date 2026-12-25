@@ -4,6 +4,7 @@
 // and only as a picture: no scripts, nothing fetched. Each drawer loads
 // the first time a file needs it.
 
+import { $t } from '@commonplace/words'
 import DOMPurify from 'dompurify'
 import katex from 'katex'
 import { offer } from './page-frame.js'
@@ -31,7 +32,7 @@ async function toHtml (kind, text) {
   if (kind === 'graphviz') {
     viz ||= (await import('@viz-js/viz')).instance()
     const r = (await viz).render(text, { format: 'svg' })
-    if (r.status !== 'success') throw new Error(r.errors.map((e) => e.message).join('\n') || 'This graph has a mistake in it.')
+    if (r.status !== 'success') throw new Error(r.errors.map((e) => e.message).join('\n') || $t('This graph contains an error.'))
     return r.output.replace(/^[\s\S]*?(<svg)/, '$1')
   }
   if (kind === 'mermaid') {
@@ -106,7 +107,7 @@ li > p { margin: 0; } .admonitionblock .title { font: 600 1rem var(--serif); }
 `
 
 // A pane that shows the text, drawn; reload() draws it again.
-export function renderedPane (getText, name, title = 'Page') {
+export function renderedPane (getText, name, title = $t('Page')) {
   const kind = renderedAs(name)
   const host = document.createElement('div')
   host.className = 'page-frame rendered-page'
@@ -149,7 +150,7 @@ export function renderedPane (getText, name, title = 'Page') {
     if (mine !== n) return // (a newer one is on its way)
     note.hidden = !mistake
     if (mistake) {
-      note.innerHTML = `<strong>${shown ? 'Showing it as it last drew.' : 'This can’t be drawn yet.'}</strong> ${escape(mistake.slice(0, 600))}`
+      note.innerHTML = `<strong>${shown ? 'Showing the last valid version.' : $t('This can’t be displayed yet.')}</strong> ${escape(mistake.slice(0, 600))}`
       return
     }
     doc.innerHTML = clean(html)
@@ -158,7 +159,7 @@ export function renderedPane (getText, name, title = 'Page') {
       // (Pictures from elsewhere aren't fetched.)
       const box = document.createElement('span')
       box.className = 'missing-img'
-      box.textContent = img.getAttribute('alt') || img.getAttribute('src') || 'Picture'
+      box.textContent = img.getAttribute('alt') || img.getAttribute('src') || $t('Image')
       img.replaceWith(box)
     }
     shown = true

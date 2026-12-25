@@ -12,6 +12,7 @@
 //           them, type, due: 'late' | 'today' | 'week' | 'none',
 //           state: 'open' | 'done', place: a project's id }
 
+import { $t } from '@commonplace/words'
 import { newId } from '@commonplace/core/ids'
 import { labelsOf } from './parts.js'
 import { addDays, dayOf } from './days.js'
@@ -40,7 +41,7 @@ export function matches (c, only, { me = null, today = dayOf(), key = () => '', 
 // A view as it's kept: only what it says.
 export function cleanView ({ name, only = {}, layout = 'board', group = 'none', hideDone = false }) {
   const title = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 60)
-  if (!title) throw new Error('Give the view a name.')
+  if (!title) throw new Error($t('Enter a view name.'))
   return { name: title, only: Object.fromEntries(Object.keys(NOTHING).filter((k) => typeof only[k] === 'string' && only[k]).map((k) => [k, only[k].slice(0, 200)])), layout: String(layout).slice(0, 20), group: String(group).slice(0, 20), hideDone: Boolean(hideDone) }
 }
 
@@ -50,7 +51,7 @@ export const readViews = (map) => [...map].filter(([, v]) => v?.name && v.only &
 export function setView (map, view) {
   const all = readViews(map)
   const id = view.id || newId()
-  if (!view.id && all.length >= MOST) throw new Error(`That’s as many views as fit (${MOST}).`)
+  if (!view.id && all.length >= MOST) throw new Error($t('The limit is {MOST} views.', { MOST }))
   map.set(id, { ...cleanView(view), pos: all.find((v) => v.id === id)?.pos ?? all.reduce((m, v) => Math.max(m, v.pos), 0) + 1 })
   return id
 }

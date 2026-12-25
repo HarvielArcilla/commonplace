@@ -3,6 +3,7 @@
 // model), so everyone with the photo sees them as they're made, and the
 // upload itself never changes. Saving makes a new picture.
 
+import { $t } from '@commonplace/words'
 import { readEdits, isEdited, resetAll, outputSize, CROP, ADJUST, CURVE, EFFECTS, LAYERS, STROKES, SPOTS } from '@commonplace/photos/model'
 import { createPhotoRenderer } from '@commonplace/photos/render'
 import { faceFor } from './typefaces.js'
@@ -34,7 +35,7 @@ export function mountPhoto ({ parent, src, o, name, writable = () => false, loca
   v.canvas = el('canvas', { class: 'photo-canvas', 'aria-label': name })
   v.overlay = el('div', { class: 'photo-overlay' })
   v.frame = el('div', { class: 'photo-frame' }, v.canvas, v.overlay)
-  v.panel = el('aside', { class: 'photo-panel', hidden: true, 'aria-label': 'Edit the photo' })
+  v.panel = el('aside', { class: 'photo-panel', hidden: true, 'aria-label': $t('Edit photo') })
   v.rail = rail(PHOTO_TOOLS, (id) => setTab(v, id))
   v.rail.root.hidden = true
   v.root = el('div', { class: 'photo-app studio' }, v.frame, v.panel, v.rail.root)
@@ -92,7 +93,7 @@ export function mountPhoto ({ parent, src, o, name, writable = () => false, loca
   wirePlaces(v.overlay, () => v, redraw)
   return {
     // As it's seen: with its edits, or the file itself.
-    async picture () { if (!v.blob) throw new Error('The photo is still opening.'); return isEdited(v.ydoc) ? makePicture(v, typeFor(name)) : v.blob },
+    async picture () { if (!v.blob) throw new Error($t('The photo is still loading.')); return isEdited(v.ydoc) ? makePicture(v, typeFor(name)) : v.blob },
     get edited () { return isEdited(v.ydoc) },
     get editing () { return !v.panel.hidden },
     get own () { return v.panel.hidden ? [v.editButton] : [v.editButton, v.saveButton] },
@@ -176,10 +177,10 @@ function zoomTo (v, k, x = null, y = null) {
 
 function wireZoom (v) {
   const step = (by) => zoomTo(v, (v.zoom || v.fitted) * by)
-  v.zoomed = el('button', { type: 'button', class: 'board-zoom-label', title: 'Show all of it (Ctrl or ⌘ 0)', onclick: () => zoomTo(v, v.zoom ? 0 : 1) }, '')
+  v.zoomed = el('button', { type: 'button', class: 'board-zoom-label', title: $t('Fit to window (Ctrl or ⌘ 0)'), onclick: () => zoomTo(v, v.zoom ? 0 : 1) }, '')
   v.zoomer = el('div', { class: 'board-zoom' },
-    el('button', { type: 'button', class: 'tool', title: 'Zoom out', 'aria-label': 'Zoom out', onclick: () => step(1 / 1.5) }, '−'), v.zoomed,
-    el('button', { type: 'button', class: 'tool', title: 'Zoom in', 'aria-label': 'Zoom in', onclick: () => step(1.5) }, '+'))
+    el('button', { type: 'button', class: 'tool', title: $t('Zoom out'), 'aria-label': $t('Zoom out'), onclick: () => step(1 / 1.5) }, '−'), v.zoomed,
+    el('button', { type: 'button', class: 'tool', title: $t('Zoom in'), 'aria-label': $t('Zoom in'), onclick: () => step(1.5) }, '+'))
   v.frame.addEventListener('wheel', (e) => {
     if (!v.image) return
     if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomTo(v, (v.zoom || v.fitted) * Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY) } else if (v.zoom) { e.preventDefault(); v.pan = [v.pan[0] - e.deltaX, v.pan[1] - e.deltaY]; v.redraw() }
@@ -205,18 +206,18 @@ function undo (v, again) {
 
 // The buttons that go in the bars around it.
 function controls (v) {
-  v.editButton = el('button', { type: 'button', class: 'btn', 'aria-pressed': 'false', onclick: () => (v.panel.hidden ? openPanel(v) : closePanel(v)) }, 'Edit')
+  v.editButton = el('button', { type: 'button', class: 'btn', 'aria-pressed': 'false', onclick: () => (v.panel.hidden ? openPanel(v) : closePanel(v)) }, $t('Edit'))
   v.saveButton = el('button', { type: 'button', class: 'btn btn-has-menu', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => openMenu(v.saveButton, [
     ...(v.local
-      ? [v.local.inPlace ? { label: 'Save', hint: 'Its earlier versions are kept', icon: icons.download, onSelect: () => savePicture(v, 'file') } : null, { label: 'Save as a new picture', hint: 'Beside this one', icon: icons.picture, onSelect: () => savePicture(v, 'beside') }]
-      : [{ label: 'Save as a new picture', hint: 'Beside this one, in the Drive', icon: icons.picture, onSelect: () => savePicture(v, 'drive') }]),
-    { label: 'Save a copy…', hint: 'Choose its kind, quality and size', icon: icons.download, onSelect: () => savePicture(v, 'disk') },
+      ? [v.local.inPlace ? { label: $t('Save'), hint: $t('Earlier versions are kept'), icon: icons.download, onSelect: () => savePicture(v, 'file') } : null, { label: $t('Save as a new image'), hint: $t('Next to this file'), icon: icons.picture, onSelect: () => savePicture(v, 'beside') }]
+      : [{ label: $t('Save as a new image'), hint: $t('Next to this file, in the Drive'), icon: icons.picture, onSelect: () => savePicture(v, 'drive') }]),
+    { label: $t('Save a copy…'), hint: $t('Choose the format, quality and size'), icon: icons.download, onSelect: () => savePicture(v, 'disk') },
     { sep: true },
-    { label: 'Use on other photos…', hint: 'The same light, color and look', icon: icons.looks, onSelect: () => useOnOthers(v, pictureFrom) },
-    { label: 'Back to the original', icon: icons.undo, disabled: !v.writable() || !isEdited(v.ydoc), onSelect: () => { v.ratio = ''; resetAll(v.ydoc); syncPanel(v, true) } }
-  ].filter(Boolean), { align: 'end', label: 'Save' }) }, 'Save')
-  v.steps = [iconButton(icons.undo, 'Undo (Ctrl or ⌘ Z)', () => undo(v)), iconButton(icons.redo, 'Redo (Ctrl or ⌘ Shift Z)', () => undo(v, true))]
-  const before = iconButton(icons.before, 'Hold to see it as it was taken', null)
+    { label: $t('Apply to other photos…'), hint: $t('Copies the light, color and preset'), icon: icons.looks, onSelect: () => useOnOthers(v, pictureFrom) },
+    { label: $t('Revert to original'), icon: icons.undo, disabled: !v.writable() || !isEdited(v.ydoc), onSelect: () => { v.ratio = ''; resetAll(v.ydoc); syncPanel(v, true) } }
+  ].filter(Boolean), { align: 'end', label: $t('Save') }) }, $t('Save'))
+  v.steps = [iconButton(icons.undo, $t('Undo (Ctrl or ⌘ Z)'), () => undo(v)), iconButton(icons.redo, $t('Redo (Ctrl or ⌘ Shift Z)'), () => undo(v, true))]
+  const before = iconButton(icons.before, $t('Hold to compare with the original'), null)
   const show = (on) => { if (Boolean(v.before) !== on) { v.before = on; draw(v) } }
   before.addEventListener('pointerdown', (e) => { before.setPointerCapture(e.pointerId); show(true) })
   for (const done of ['pointerup', 'pointercancel', 'blur', 'keyup']) before.addEventListener(done, () => show(false))
@@ -228,7 +229,7 @@ function openPanel (v) {
   v.panel.hidden = v.rail.root.hidden = false
   v.editButton.setAttribute('aria-pressed', 'true')
   v.head = el('header', { class: 'studio-head' })
-  v.tones = el('canvas', { class: 'photo-tones', role: 'img', 'aria-label': 'How dark to light the photo is, from left to right' })
+  v.tones = el('canvas', { class: 'photo-tones', role: 'img', 'aria-label': $t('Histogram, from shadows to highlights') })
   v.scopeBox = el('div', { class: `photo-top${v.scope === 'vector' ? ' tall' : ''}` }, v.tones, scopeChooser(v))
   v.panel.replaceChildren(v.head, v.scopeBox, el('div', { class: 'photo-tab-body' }))
   setTab(v, v.tab)
@@ -256,7 +257,7 @@ function drawHead (v) {
   const sig = `${v.tab}|${crop}`
   if (v.head.dataset.sig === sig) return
   v.head.dataset.sig = sig
-  v.head.replaceChildren(el('h2', {}, PHOTO_TOOLS.find(([id]) => id === v.tab)[1]), ...(crop ? [el('button', { type: 'button', class: 'link-button', onclick: () => { v.ratio = ''; uncrop(v.ydoc); syncPanel(v, true) } }, 'Reset')] : []))
+  v.head.replaceChildren(el('h2', {}, PHOTO_TOOLS.find(([id]) => id === v.tab)[1]), ...(crop ? [el('button', { type: 'button', class: 'link-button', onclick: () => { v.ratio = ''; uncrop(v.ydoc); syncPanel(v, true) } }, $t('Reset'))] : []))
 }
 
 // ---- on the picture --------------------------------------------------------------------
@@ -300,13 +301,13 @@ export async function rendered (file, e, type, { quality = 0.92, longest = Infin
       c.drawImage(canvas, 0, 0)
     }
     const blob = await new Promise((resolve) => made.toBlob(resolve, type, quality))
-    if (!blob) throw new Error('That picture couldn’t be made.')
+    if (!blob) throw new Error($t('That image couldn’t be created.'))
     return blob
   } finally { r.destroy() }
 }
 const makePicture = (v, type, options) => rendered(v.blob, edits(v), type, options)
 
-const editedName = (name, type) => `${(name || 'Photo').replace(/\.[a-z0-9]+$/i, '')} (edited).${type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' : 'jpg'}`
+const editedName = (name, type) => $t('{name} (edited).{isType2, select, true {png} other {{isType, select, true {webp} other {jpg}}}}', { name: (name || $t('Photo')).replace(/\.[a-z0-9]+$/i, ''), isType: !(type === 'image/png') && type === 'image/webp', isType2: type === 'image/png' })
 
 // Another photo with these edits.
 async function pictureFrom (src, name, ydoc) {
@@ -316,20 +317,20 @@ async function pictureFrom (src, name, ydoc) {
 }
 
 // What kind of picture, how good and how big, for a copy to send somewhere.
-const KINDS = [['image/jpeg', 'JPEG', 'For photos, everywhere'], ['image/png', 'PNG', 'Exact, and keeps what’s see-through'], ['image/webp', 'WebP', 'Smaller, for the web']]
+const KINDS = [['image/jpeg', 'JPEG', $t('Best for photos')], ['image/png', 'PNG', $t('Lossless, with transparency')], ['image/webp', 'WebP', $t('Smaller files, for the web')]]
 async function askHow (v) {
   const now = typeFor(v.name)
   const quality = el('input', { type: 'range', name: 'quality', min: '40', max: '100', value: '92' })
   const said = el('output', {}, '92')
   quality.addEventListener('input', () => { said.textContent = quality.value })
-  const row = el('label', { class: 'photo-slider' }, el('span', {}, 'Quality'), quality, said)
+  const row = el('label', { class: 'photo-slider' }, el('span', {}, $t('Quality')), quality, said)
   const kind = el('select', { name: 'type', onchange: () => { row.hidden = kind.value === 'image/png' } }, ...KINDS.map(([type, label, hint]) => el('option', { value: type, selected: type === now ? '' : null }, `${label}: ${hint}`)))
   row.hidden = now === 'image/png'
   const res = await dialog({
-    title: 'Save a copy',
+    title: $t('Save a copy'),
     fields: [
-      el('label', { class: 'field' }, 'Kind', kind),
-      el('label', { class: 'field' }, 'Longest side', el('select', { name: 'longest' }, ...[['', 'As large as it is'], ['4096', '4096 pixels'], ['2048', '2048 pixels'], ['1080', '1080 pixels'], ['640', '640 pixels']].map(([value, label]) => el('option', { value }, label)))),
+      el('label', { class: 'field' }, $t('Type'), kind),
+      el('label', { class: 'field' }, $t('Longest side'), el('select', { name: 'longest' }, ...[['', $t('Original size')], ['4096', '4096 pixels'], ['2048', '2048 pixels'], ['1080', '1080 pixels'], ['640', '640 pixels']].map(([value, label]) => el('option', { value }, label)))),
       row
     ]
   })
@@ -341,14 +342,14 @@ async function savePicture (v, where) {
   try {
     const how = where === 'disk' ? await askHow(v) : { type: edits(v).effects.keyColor && where !== 'file' ? 'image/png' : typeFor(v.name) }
     if (!how) return
-    toast('Making the picture…')
+    toast($t('Creating the image…'))
     const { type } = how
     const blob = await makePicture(v, type, how)
     const bytes = new Uint8Array(await blob.arrayBuffer())
     const res = await cp.savePhoto(v.o.docId, editedName(v.name, type), bytes, where)
     if (!res) return
-    if (v.local && where !== 'disk') { toast(where === 'file' ? 'Saved. How it was is in its earlier versions.' : `Saved ${res.split('/').pop()}`); v.local.saved(where, res); return }
-    if (where === 'drive') { toast('Saved as a new picture next to this one'); openFile(res) } else toast(`Saved ${res}`)
+    if (v.local && where !== 'disk') { toast(where === 'file' ? $t('Saved. The previous version is under Earlier versions.') : $t('Saved {pop}', { pop: res.split('/').pop() })); v.local.saved(where, res); return }
+    if (where === 'drive') { toast($t('Saved as a new image next to this one')); openFile(res) } else toast($t('Saved {res}', { res }))
   } catch (err) { toast(cleanError(err)) }
 }
 

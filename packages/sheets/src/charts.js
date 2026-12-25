@@ -10,6 +10,7 @@
 //
 // chart-draw.js draws them.
 
+import { $t } from '@commonplace/words'
 import { newId } from '@commonplace/core/ids'
 import { CHARTS, readSheet, sheetList, formatValue } from './model.js'
 import { resolveRange, storeRange, stamp } from './rules.js'
@@ -81,7 +82,7 @@ export function chartData (ydoc, chart) {
   for (let j = first; j < grid[0].length && series.length < MAX_SERIES; j++) {
     series.push({
       col: at.c0 + j,
-      name: header ? grid[0][j]?.text || `Series ${series.length + 1}` : `Series ${series.length + 1}`,
+      name: header ? grid[0][j]?.text || $t('Series {seriesCount}', { seriesCount: series.length + 1 }) : $t('Series {seriesCount}', { seriesCount: series.length + 1 }),
       values: rows.map((row) => (isNum(row[j]) ? row[j].value : null)),
       format: (n) => formatValue(n, rows.find((row) => isNum(row[j]))?.[j]?.style)
     })

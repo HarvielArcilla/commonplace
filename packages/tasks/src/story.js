@@ -10,6 +10,7 @@
 // kept by id. Someone's change of the same thing soon after is one change,
 // and one that's put back is none.
 
+import { $t } from '@commonplace/words'
 import { epics, readSprints } from './issues.js'
 import { readLists } from './model.js'
 
@@ -17,7 +18,7 @@ export const LOG = 'log'
 const MOST = 400
 const SOON = 5 * 60e3
 // How someone says it's going, with an update.
-export const HOW = { good: 'Going well', risk: 'At risk', stuck: 'Stuck' }
+export const HOW = { good: $t('On track'), risk: $t('At risk'), stuck: $t('Off track') }
 
 // What's worth telling, each with how its value reads. board: the document
 // of the project it's in (or null).

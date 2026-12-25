@@ -3,6 +3,7 @@
 // internet, or anything outside its folder. A link out of it is offered:
 // one click opens it in the browser.
 
+import { $t } from '@commonplace/words'
 import { el, toast } from './ui.js'
 import { cp } from './state.js'
 import { shell } from './shell.js'
@@ -14,7 +15,7 @@ const shown = () => [...document.querySelectorAll('iframe.page-frame')] // the p
 export function offer (url) {
   let host = url
   try { const u = new URL(url); host = u.protocol === 'mailto:' ? u.pathname : u.host } catch {}
-  toast(`This page links to ${host}.`, { label: 'Open in browser', run: () => cp.openLink(url) }, { timeout: 8000 })
+  toast($t('This page links to {host}.', { host }), { label: $t('Open in browser'), run: () => cp.openLink(url) }, { timeout: 8000 })
 }
 
 window.addEventListener('message', (e) => {
@@ -33,7 +34,7 @@ cp.onPageLink?.((url) => {
   offer(url)
 })
 
-export function pageFrame (docId, title = 'Page') {
+export function pageFrame (docId, title = $t('Page')) {
   let n = 0
   const frame = el('iframe', {
     class: 'page-frame',

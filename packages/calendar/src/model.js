@@ -21,6 +21,7 @@
 // Each event is its own map, so two people changing different events (or
 // different fields of one) never collide.
 
+import { $t, locale } from '@commonplace/words'
 import { mapAt, mapsIn } from '@commonplace/core/maps'
 import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
@@ -28,7 +29,7 @@ import { eachStart, sayRule } from './rules.js'
 
 export const EVENTS = 'events'
 export const COLORS = ['#3b6fd8', '#2f8a5b', '#c2562f', '#8a4fb8', '#b88a1b', '#2d8aa3', '#c03a5b', '#5c6270']
-export const REPEATS = { none: 'Does not repeat', daily: 'Every day', weekdays: 'Every weekday', weekly: 'Every week', monthly: 'Every month', yearly: 'Every year', custom: 'Custom…' }
+export const REPEATS = { none: $t('Does not repeat'), daily: $t('Every day'), weekdays: $t('Every weekday'), weekly: $t('Every week'), monthly: $t('Every month'), yearly: $t('Every year'), custom: $t('Custom…') }
 export const sayRepeat = (e) => (e.repeat === 'custom' ? sayRule(e.rule, e.allDay ? fromDayKey(e.start) : new Date(e.start)) : REPEATS[e.repeat])
 const DAY = 864e5
 
@@ -172,9 +173,9 @@ export function preview (ydoc) {
   const now = new Date()
   const soon = occurrences(ydoc, now, addDays(now, 60)).slice(0, 3)
   const n = ydoc.getMap(EVENTS).size
-  if (!n) return 'No events yet'
-  if (!soon.length) return `${n} event${n === 1 ? '' : 's'}, none coming up`
-  return soon.map((o) => `${o.start.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} ${o.event.title || 'Untitled event'}`).join(' · ')
+  if (!n) return $t('No events yet')
+  if (!soon.length) return $t('{n, plural, one {# event} other {# events}}, none upcoming', { n })
+  return soon.map((o) => `${o.start.toLocaleDateString(locale(), { month: 'short', day: 'numeric' })} ${o.event.title || $t('Untitled event')}`).join(' · ')
 }
 
 export function thumbnail (ydoc) {

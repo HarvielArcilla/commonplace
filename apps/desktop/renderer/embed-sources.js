@@ -10,6 +10,7 @@
 //                 'picture', … } (sheets/embed.js; a picture is { src, w, h }),
 //     nameOf(part), close() }
 
+import { $t, locale } from '@commonplace/words'
 import * as Y from 'yjs'
 import { headed, stateOf, take as takeCells, takeable } from '@commonplace/sheets/embed'
 import { chartSvg } from '@commonplace/sheets/chart-draw'
@@ -93,7 +94,7 @@ async function pictureOfSvg (svg) {
 // it is in its sheet, on white.
 export const chartPicture = async (it) => {
   const svg = chartSvg({ labels: it.labels, series: it.series }, { type: it.type, stack: it.stack, title: it.title, width: it.w, height: it.h, dark: false })
-  return { ...await pictureOfSvg(svg), alt: `${it.title || 'Chart'}: ${it.series.map((s) => s.name).join(', ')}` }
+  return { ...await pictureOfSvg(svg), alt: `${it.title || $t('Chart')}: ${it.series.map((s) => s.name).join(', ')}` }
 }
 
 const thumbOf = (src) => el('img', { src, alt: '', draggable: 'false' })
@@ -133,8 +134,8 @@ const SOURCES = {
       ydoc,
       sheets: sheets.filter((s) => s.range),
       groups: () => [
-        { name: 'Charts', parts: charts.map((c) => ({ ...c, thumb: chartThumb(takeCells(ydoc, c.part)) })) },
-        { name: 'Tables', parts: tables.map((t) => ({ ...t, thumb: tableThumb(takeCells(ydoc, t.part).rows) })) }
+        { name: $t('Charts'), parts: charts.map((c) => ({ ...c, thumb: chartThumb(takeCells(ydoc, c.part)) })) },
+        { name: $t('Tables'), parts: tables.map((t) => ({ ...t, thumb: tableThumb(takeCells(ydoc, t.part).rows) })) }
       ].filter((g) => g.parts.length),
       nameOf: (part) => [...charts, ...tables].find((p) => JSON.stringify(p.part) === JSON.stringify(part))?.what,
       state: (part) => stateOf(ydoc, part),
@@ -148,7 +149,7 @@ const SOURCES = {
     const nameOf = ({ id }) => {
       const title = readSlide(ydoc, id)?.elements.find((e) => e.role === 'title' && e.text)
       const words = title && plainText(title.text).trim()
-      return `Slide ${ids.indexOf(id) + 1}${words ? `: ${words.slice(0, 80)}` : ''}`
+      return $t('Slide {indexOf}{hasWords, select, true {: {words}} other {}}', { indexOf: ids.indexOf(id) + 1, words: words ? words.slice(0, 80) : '', hasWords: Boolean(words) })
     }
     return {
       groups: () => [{ name: null, parts: ids.map((id) => ({ part: { type: 'slide', id }, what: nameOf({ id }), thumb: scaled(renderSlide(ydoc, id), THUMB / WIDTH) })) }],
@@ -165,11 +166,11 @@ const SOURCES = {
     }
   },
 
-  whiteboard: drawing((shapes, _part, measure) => boardSvg(shapes, { measure }), (shapes) => (shapes.length ? [{ part: { type: 'all' }, what: 'The whole board' }] : [])),
-  design: drawing((shapes, part, measure) => frameSvg(shapes, part.id, { measure }), (shapes) => shapes.filter((s) => s.type === 'frame').sort((a, b) => a.y - b.y || a.x - b.x).map((s, i) => ({ part: { type: 'frame', id: s.id }, what: s.name || s.text || `Frame ${i + 1}` })), { shapesOf: (ydoc, measure) => readyShapes(ydoc, undefined, measure), faceOf: (font) => stackOf(font || FACE), faces: facesIn }),
+  whiteboard: drawing((shapes, _part, measure) => boardSvg(shapes, { measure }), (shapes) => (shapes.length ? [{ part: { type: 'all' }, what: $t('Entire board') }] : [])),
+  design: drawing((shapes, part, measure) => frameSvg(shapes, part.id, { measure }), (shapes) => shapes.filter((s) => s.type === 'frame').sort((a, b) => a.y - b.y || a.x - b.x).map((s, i) => ({ part: { type: 'frame', id: s.id }, what: s.name || s.text || $t('Frame {i}', { i: i + 1 }) })), { shapesOf: (ydoc, measure) => readyShapes(ydoc, undefined, measure), faceOf: (font) => stackOf(font || FACE), faces: facesIn }),
 
   paint (ydoc) {
-    const whole = { part: { type: 'all' }, what: 'The whole painting' }
+    const whole = { part: { type: 'all' }, what: $t('Entire painting') }
     const draw = async () => {
       const { Painting } = await import('@commonplace/paint/draw')
       let changed = () => {}
@@ -190,10 +191,10 @@ const SOURCES = {
   },
 
   photo (ydoc, f) {
-    const whole = { part: { type: 'all' }, what: 'The picture' }
+    const whole = { part: { type: 'all' }, what: $t('Image') }
     const draw = async () => {
       const src = (PLAIN.test(f.thumb?.ext) ? await cp.previewFile(f.docId) : await cp.viewPicture({ docId: f.docId }))?.src
-      if (!src) throw new Error(`${f.title} isn’t on this computer yet. Open it once first.`)
+      if (!src) throw new Error($t('{title} isn’t on this computer yet. Open it first.', { title: f.title }))
       const edits = readEdits(ydoc)
       const { rendered } = await import('./photo-view.js')
       const url = URL.createObjectURL(await rendered(await (await fetch(src)).blob(), edits, 'image/png'))
@@ -214,23 +215,23 @@ const SOURCES = {
 
   pdf (ydoc, f) {
     let src = null
-    const file = async () => { src ||= (await cp.previewFile(f.docId))?.src; if (!src) throw new Error(`${f.title} isn’t on this computer yet. Open it once first.`); return src }
+    const file = async () => { src ||= (await cp.previewFile(f.docId))?.src; if (!src) throw new Error($t('{title} isn’t on this computer yet. Open it first.', { title: f.title })); return src }
     return {
       async groups () {
         const { pageCanvas, pageCount } = await import('./pdf-view.js')
         const count = await pageCount(await file())
         let turn = Promise.resolve() // (one at a time)
-        return [{ name: count > 60 ? 'The first 60 pages' : null, parts: Array.from({ length: Math.min(60, count) }, (_, i) => ({ part: { type: 'page', n: i + 1 }, what: `Page ${i + 1}`, thumb: later(() => (turn = turn.catch(() => {}).then(async () => { const n = thumbOf((await pageCanvas(src, i + 1, THUMB * 2)).toDataURL('image/jpeg', 0.8)); n.className = 'embed-page'; return n }))) })) }]
+        return [{ name: count > 60 ? $t('First 60 pages') : null, parts: Array.from({ length: Math.min(60, count) }, (_, i) => ({ part: { type: 'page', n: i + 1 }, what: $t('Page {i}', { i: i + 1 }), thumb: later(() => (turn = turn.catch(() => {}).then(async () => { const n = thumbOf((await pageCanvas(src, i + 1, THUMB * 2)).toDataURL('image/jpeg', 0.8)); n.className = 'embed-page'; return n }))) })) }]
       },
-      nameOf: ({ n }) => `Page ${n}`,
+      nameOf: ({ n }) => $t('Page {n}', { n }),
       state: ({ n }) => [f.upload?.at || null, f.thumb?.size || null, n],
-      async take ({ n }) { const { pageCanvas } = await import('./pdf-view.js'); const c = await pageCanvas(await file(), n, WIDE); return { ...picture(c, c.width / 2, c.height / 2), alt: `${f.title}, page ${n}` } },
+      async take ({ n }) { const { pageCanvas } = await import('./pdf-view.js'); const c = await pageCanvas(await file(), n, WIDE); return { ...picture(c, c.width / 2, c.height / 2), alt: $t('{title}, page {n}', { title: f.title, n }) } },
       close: () => ydoc.destroy()
     }
   },
 
   notebook (ydoc) {
-    const plots = allCells(ydoc).flatMap((c) => outputsOf(c.outputs).filter((x) => x.kind === 'image').map((x, n) => ({ part: { type: 'plot', id: c.id, n }, src: x.src, width: x.width, line: c.text.trim().split('\n').at(-1).slice(0, 60) }))).map((p, i) => ({ ...p, what: `Plot ${i + 1}` }))
+    const plots = allCells(ydoc).flatMap((c) => outputsOf(c.outputs).filter((x) => x.kind === 'image').map((x, n) => ({ part: { type: 'plot', id: c.id, n }, src: x.src, width: x.width, line: c.text.trim().split('\n').at(-1).slice(0, 60) }))).map((p, i) => ({ ...p, what: $t('Plot {i}', { i: i + 1 }) }))
     const at = (part) => plots.find((p) => p.part.id === part.id && p.part.n === part.n)
     return {
       groups: () => (plots.length ? [{ name: null, parts: plots.map((p) => ({ part: p.part, what: p.what, thumb: thumbOf(p.src) })) }] : []),
@@ -286,14 +287,14 @@ const SOURCES = {
     const names = new Map((f.members || []).map((m) => [m.userId, m.name]))
     const running = new Set(activeSprints(ydoc).map((s) => s.id))
     const done = (c) => isFinished(ydoc, c)
-    const all = [{ part: { type: 'tasks' }, what: 'Tasks not done yet' }, ...views.map((v) => ({ part: { type: 'tasks', view: v.id }, what: v.name }))]
-    const day = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(iso.slice(0, 4) === dayOf().slice(0, 4) ? {} : { year: 'numeric' }) })
+    const all = [{ part: { type: 'tasks' }, what: $t('Open tasks') }, ...views.map((v) => ({ part: { type: 'tasks', view: v.id }, what: v.name }))]
+    const day = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString(locale(), { month: 'short', day: 'numeric', ...(iso.slice(0, 4) === dayOf().slice(0, 4) ? {} : { year: 'numeric' }) })
     const it = (part, plain = false) => {
       const view = part.view && views.find((v) => v.id === part.view)
       if (part.view && !view) return null
       const list = allCards(ydoc).filter((c) => isWork(c) && (view ? matches(c, { ...view.only, person: view.only.person === 'me' ? state.me.userId : view.only.person }, { today: dayOf(), key: (x) => issueKey(ydoc, x), finished: done, running: (x) => running.has(x.sprint) }) && !(view.hideDone && done(c)) : !done(c))).sort(bySoonest)
-      const head = ['Task', 'Who', 'Due', 'Where it’s got to'].map((text) => ({ text, b: true }))
-      const rows = list.slice(0, 199).map((c) => [{ text: `${issueKey(ydoc, c) ? `${issueKey(ydoc, c)} ` : ''}${c.title || 'Untitled task'}` }, { text: names.get(c.assignee) || '' }, { text: c.due ? (plain ? c.due : day(c.due)) : '' }, { text: done(c) ? 'Done' : lists.find((l) => l.id === c.list)?.name || lists[0]?.name || '' }])
+      const head = [$t('Task'), $t('Assignee'), $t('Due'), $t('Progress')].map((text) => ({ text, b: true }))
+      const rows = list.slice(0, 199).map((c) => [{ text: `${issueKey(ydoc, c) ? `${issueKey(ydoc, c)} ` : ''}${c.title || $t('Untitled task')}` }, { text: names.get(c.assignee) || '' }, { text: c.due ? (plain ? c.due : day(c.due)) : '' }, { text: done(c) ? $t('Done') : lists.find((l) => l.id === c.list)?.name || lists[0]?.name || '' }])
       const kept = [0, 1, 2, 3].filter((n) => n === 0 || rows.some((r) => r[n].text)) // (not a column no one filled in)
       return { form: 'table', widths: kept.map((n) => [330, 110, 100, 120][n]), rows: [head, ...rows].map((r) => kept.map((n) => r[n])), more: list.length > 199 }
     }

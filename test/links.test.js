@@ -73,5 +73,5 @@ test('links: cards on boards you can edit, events on calendars', () => {
 
   links.addEvent('cal', { title: 'Order compost', day: '2026-10-20' })
   assert.deepEqual(allEvents(drive.docs.get('cal').ydoc).map((e) => [e.title, e.allDay, e.start, e.end]), [['Order compost', true, '2026-10-20', '2026-10-21']])
-  assert.throws(() => links.addEvent('cal', { title: 'x', day: 'soon' }), /isn’t a date/)
+  assert.throws(() => links.addEvent('cal', { title: 'x', day: 'soon' }), /isn’t a valid date/)
 })

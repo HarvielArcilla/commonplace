@@ -1,6 +1,7 @@
 // What the window can ask about computers: linking another of mine, always-on
 // ones, and what each may do (drive/parts/computers.js, always-on.js).
 
+import { $t } from '@commonplace/words'
 import { app } from 'electron'
 import { newMeetingCode } from '@commonplace/core'
 import { sendDrive, normalizeRecoveryKey, receiveDrive } from '@commonplace/drive'
@@ -57,19 +58,19 @@ export function registerComputers (handle, main) {
   handle('protection:get', () => ({ ...main.drive.protection(), backup: main.backups.status().on }))
   handle('protection:on', (_e, recoveryKey) => {
     const key = normalizeRecoveryKey(recoveryKey)
-    if (!key || !main.backups.matches(key)) throw new Error('That isn’t the recovery key of your backup. Check it and try again.')
+    if (!key || !main.backups.matches(key)) throw new Error($t('This recovery key doesn’t match your backup. Check it and try again.'))
     const r = main.drive.protect(key)
     main.backups.refresh() // the backup now carries the sealed account key
     return r
   })
   handle('protection:recover', (_e, recoveryKey) => {
     const key = normalizeRecoveryKey(recoveryKey)
-    if (!key) throw new Error('A recovery key is 25 letters and numbers.')
+    if (!key) throw new Error($t('A recovery key has 25 letters and numbers.'))
     return main.drive.recover(key)
   })
   handle('drive:signOut', async () => { await main.signOutAndWipe(); return true })
   handle('move:receive', async (_e, code) => {
-    if (!main.drive.isEmpty) throw new Error('This computer already has files. A Drive can only be moved to a computer with an empty Drive.')
+    if (!main.drive.isEmpty) throw new Error($t('This computer already has files. A Drive can be transferred only to a computer with an empty Drive.'))
     const result = await receiveDrive({
       code,
       dataDir: app.getPath('userData'),

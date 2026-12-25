@@ -5,6 +5,7 @@
 // As in commonVideo, whatever can change over time has a diamond by it:
 // press it to pin the value where the line is, move the line, change it.
 
+import { $t } from '@commonplace/words'
 import { bounds, readShape, updateShape } from '@commonplace/whiteboard/model'
 import { childrenOf, paintOrder, readyShapes } from '@commonplace/design/model'
 import { inBook, pagesIn } from '@commonplace/design/book'
@@ -16,7 +17,7 @@ import { icons } from './icons.js'
 import { redraw, render, setTool, shareSelf, showBox, svgEl } from './canvas-view.js'
 import { choice, color, note, num, row, section } from './insp-parts.js'
 
-const NAMES = { x: 'Across', y: 'Down', scale: 'Size', turn: 'Turned', show: 'Strength', draw: 'Drawn', words: 'Written', color: 'Color' }
+const NAMES = { x: 'X', y: 'Y', scale: $t('Size'), turn: $t('Rotation'), show: $t('Opacity'), draw: $t('Trim path'), words: 'Written', color: $t('Color') }
 const STEP = 1000 / 30
 const secs = (t) => (t / 1000).toFixed(2)
 
@@ -29,11 +30,11 @@ export function openMotion (v) {
   let f = all.find((s) => v.selected.has(s.id))
   while (f && f.type !== 'frame') f = all.find((s) => s.id === f.parent)
   f ||= pagesIn(all)[0] || all.filter((s) => s.type === 'frame').sort((a, b) => a.y - b.y || a.x - b.x)[0]
-  if (!f) { toast('Add a frame first: that’s what moves.'); return }
+  if (!f) { toast($t('Add a frame first. Animations apply to frames.')); return }
   if (v.selected.has(f.id)) v.selected.clear()
   setTool(v, 'select')
   const m = v.motion = { frame: f.id, t: 0, playing: false }
-  m.panel = el('section', { class: 'design-motion', 'aria-label': 'Motion' })
+  m.panel = el('section', { class: 'design-motion', 'aria-label': $t('Motion') })
   v.root.append(m.panel)
   v.root.classList.add('moving')
   requestAnimationFrame(() => { if (v.motion === m) showBox(v, v.shapeOf(f.id), 70) })
@@ -177,8 +178,8 @@ export function motionKeys (v, e) {
 export function motionSection (c) {
   const { v, one, sel, colors } = c
   const m = v.motion
-  if (!sel.length) return [note('Pick something on the frame. Then choose how it comes in, or move the line, change it here or drag it, and it goes there by then.')]
-  if (!one) return [note(`${sel.length} things picked. Comes in, Goes out and Keeps on set them moving one after another.`)]
+  if (!sel.length) return [note($t('Select an object on the frame. Then choose how it enters, or move the playhead and change or drag the object to add a keyframe there.'))]
+  if (!one) return [note($t('{selCount} objects selected. Enter, Exit and Loop animate them one after another.', { selCount: sel.length }))]
   const own = readMotion(v.ydoc).get(one.id) || {}
   const here = (what) => own[what]?.find((k) => Math.abs(k.at - m.t) < STEP / 2)
   const pin = (what) => {
@@ -187,8 +188,8 @@ export function motionSection (c) {
       type: 'button',
       class: `video-key${own[what] ? ' on' : ''}${at ? ' here' : ''}`,
       'aria-pressed': String(Boolean(at)),
-      title: at ? 'Unpin it here' : own[what] ? 'Pin it here too' : 'Change this over time: pin it here',
-      'aria-label': `${NAMES[what]}: ${at ? 'unpin' : 'pin'} it at the line`,
+      title: at ? $t('Remove keyframe') : own[what] ? $t('Add keyframe') : $t('Animate this property: add a keyframe'),
+      'aria-label': $t('{NAMES}: {hasAt, select, true {unpin} other {pin}} keyframe at the playhead', { NAMES: NAMES[what], hasAt: Boolean(at) }),
       onclick: () => { if (at) removeMove(v.ydoc, one.id, what, at.at); else setMove(v.ydoc, one.id, what, m.t, now(v, one.id, what)) }
     }, '◆')
   }
@@ -197,13 +198,13 @@ export function motionSection (c) {
   const lined = ['line', 'pen'].includes(one.type) || (one.stroke && one.stroke !== 'none')
   const pins = Object.keys(own).map(here).filter(Boolean)
   return [
-    section(`At ${secs(m.t)} s`,
+    section($t('At {secs} s', { secs: secs(m.t) }),
       value('x', 1), value('y', 1), value('scale', 100, { min: 0 }), value('turn', 1), value('show', 100, { min: 0, max: 100 }),
       lined ? value('draw', 100, { min: 0, max: 100 }) : null,
       one.text ? value('words', 100, { min: 0, max: 100 }) : null,
-      'color' in one && one.color !== 'none' && one.type !== 'image' ? row(NAMES.color, el('span', { class: 'motion-value' }, color({ v, colors: [] }, valueAt(own.color || [{ at: 0, value: colors.find((x) => one.color === `use:${x.id}`)?.value || one.color }], m.t), set('color'), 'Color'), pin('color'))) : null,
-      pins.length ? row('From here', choice(pins[0].ease, EASES, (x) => v.ydoc.transact(() => { for (const [what, list] of Object.entries(own)) { const k = list.find((q) => pins.includes(q)); if (k) setMove(v.ydoc, one.id, what, k.at, k.value, x) } }), 'How it gets to the next')) : null,
-      Object.keys(own).length ? el('button', { type: 'button', class: 'insp-button', onclick: () => stopMoving(v.ydoc, one.id) }, 'Stand still') : null),
+      'color' in one && one.color !== 'none' && one.type !== 'image' ? row(NAMES.color, el('span', { class: 'motion-value' }, color({ v, colors: [] }, valueAt(own.color || [{ at: 0, value: colors.find((x) => one.color === `use:${x.id}`)?.value || one.color }], m.t), set('color'), $t('Color')), pin('color'))) : null,
+      pins.length ? row($t('Easing'), choice(pins[0].ease, EASES, (x) => v.ydoc.transact(() => { for (const [what, list] of Object.entries(own)) { const k = list.find((q) => pins.includes(q)); if (k) setMove(v.ydoc, one.id, what, k.at, k.value, x) } }), $t('Easing to the next keyframe'))) : null,
+      Object.keys(own).length ? el('button', { type: 'button', class: 'insp-button', onclick: () => stopMoving(v.ydoc, one.id) }, $t('Hold')) : null),
     note('Across and down are how far from where it is in the design; size, in percent of its own.')
   ]
 }
@@ -211,7 +212,7 @@ export function motionSection (c) {
 // ---- the timeline -----------------------------------------------------------------------------------------------
 
 const pinTimes = (own) => [...new Set(Object.values(own).flat().map((k) => k.at))].sort((a, b) => a - b)
-const nameOf = (s) => s.name || s.text?.trim().replace(/\s+/g, ' ').slice(0, 40) || { image: 'Image', instance: 'Component copy', rect: 'Rectangle', ellipse: 'Ellipse', polygon: 'Polygon', path: 'Path', line: 'Line', pen: 'Drawing', story: 'Story' }[s.type] || 'Shape'
+const nameOf = (s) => s.name || s.text?.trim().replace(/\s+/g, ' ').slice(0, 40) || { image: $t('Image'), instance: $t('Component instance'), rect: $t('Rectangle'), ellipse: $t('Ellipse'), polygon: $t('Polygon'), path: $t('Path'), line: $t('Line'), pen: $t('Drawing'), story: $t('Story') }[s.type] || $t('Shape')
 
 function placeLine (v) {
   const m = v.motion
@@ -233,22 +234,22 @@ export function drawTimeline (v) {
   m.sig = sig
   const ro = !v.writable
   const picked = [...v.selected]
-  const press = (label, options, run) => { const b = el('button', { type: 'button', class: 'btn btn-quiet btn-small', disabled: ro || !picked.length || null, title: picked.length ? null : 'Pick something on the frame first', onclick: () => openMenu(b, options.map(([how, name]) => ({ label: name, onSelect: () => run(how) })), { label }) }, label); return b }
-  const long = num(m.lasts, (n) => setLasts(v.ydoc, m.frame, n, childrenOf(v.shapes, m.frame).map((s) => s.id)), { min: 0.1, max: 120, step: 0.5, per: 1000, label: 'How long it lasts, in seconds' })
+  const press = (label, options, run) => { const b = el('button', { type: 'button', class: 'btn btn-quiet btn-small', disabled: ro || !picked.length || null, title: picked.length ? null : $t('Select an object on the frame first'), onclick: () => openMenu(b, options.map(([how, name]) => ({ label: name, onSelect: () => run(how) })), { label }) }, label); return b }
+  const long = num(m.lasts, (n) => setLasts(v.ydoc, m.frame, n, childrenOf(v.shapes, m.frame).map((s) => s.id)), { min: 0.1, max: 120, step: 0.5, per: 1000, label: $t('Duration, in seconds') })
   long.disabled = ro
   m.clock = el('span', { class: 'motion-clock' }, secs(m.t))
   const head = el('div', { class: 'motion-head' },
-    el('button', { type: 'button', class: 'tool', title: m.playing ? 'Pause (Space)' : 'Play (Space)', 'aria-label': m.playing ? 'Pause' : 'Play', onclick: () => (m.playing ? pause(v) : play(v)) }, svg(m.playing ? icons.pause : icons.play)),
-    m.clock, el('span', { class: 'motion-of' }, 'of'), long, el('span', { class: 'motion-of' }, 'seconds'),
-    el('label', { class: 'check motion-loops' }, el('input', { type: 'checkbox', checked: f.loops === false ? null : '', disabled: ro || null, onchange: (e) => updateShape(v.ydoc, m.frame, { loops: e.target.checked }) }), 'Starts over'),
+    el('button', { type: 'button', class: 'tool', title: m.playing ? $t('Pause (Space)') : $t('Play (Space)'), 'aria-label': m.playing ? $t('Pause') : $t('Play'), onclick: () => (m.playing ? pause(v) : play(v)) }, svg(m.playing ? icons.pause : icons.play)),
+    m.clock, el('span', { class: 'motion-of' }, $t('of')), long, el('span', { class: 'motion-of' }, $t('seconds')),
+    el('label', { class: 'check motion-loops' }, el('input', { type: 'checkbox', checked: f.loops === false ? null : '', disabled: ro || null, onchange: (e) => updateShape(v.ydoc, m.frame, { loops: e.target.checked }) }), $t('Loop')),
     el('span', { class: 'motion-gap' }),
-    press('Comes in', COMES, (how) => { v.undo.stopCapturing(); comeIn(v.ydoc, m.frame, picked, how, Math.min(m.t, m.lasts - 100)); seek(v, 0); play(v) }),
-    press('Goes out', GOES, (how) => { v.undo.stopCapturing(); goOut(v.ydoc, m.frame, picked, how); play(v) }),
-    press('Keeps on', KEEPS_ON, (how) => { v.undo.stopCapturing(); keepOn(v.ydoc, m.frame, picked, how); seek(v, 0); play(v) }),
+    press($t('Enter'), COMES, (how) => { v.undo.stopCapturing(); comeIn(v.ydoc, m.frame, picked, how, Math.min(m.t, m.lasts - 100)); seek(v, 0); play(v) }),
+    press($t('Exit'), GOES, (how) => { v.undo.stopCapturing(); goOut(v.ydoc, m.frame, picked, how); play(v) }),
+    press($t('Loop'), KEEPS_ON, (how) => { v.undo.stopCapturing(); keepOn(v.ydoc, m.frame, picked, how); seek(v, 0); play(v) }),
     el('span', { class: 'spacer' }),
-    ro ? null : el('button', { type: 'button', class: 'tool', title: 'Undo', 'aria-label': 'Undo', onclick: () => v.undo.undo() }, svg(icons.undo)),
-    ro ? null : el('button', { type: 'button', class: 'tool', title: 'Redo', 'aria-label': 'Redo', onclick: () => v.undo.redo() }, svg(icons.redo)),
-    el('button', { type: 'button', class: 'btn btn-small', onclick: () => closeMotion(v) }, 'Done'))
+    ro ? null : el('button', { type: 'button', class: 'tool', title: $t('Undo'), 'aria-label': $t('Undo'), onclick: () => v.undo.undo() }, svg(icons.undo)),
+    ro ? null : el('button', { type: 'button', class: 'tool', title: $t('Redo'), 'aria-label': $t('Redo'), onclick: () => v.undo.redo() }, svg(icons.redo)),
+    el('button', { type: 'button', class: 'btn btn-small', onclick: () => closeMotion(v) }, $t('Done')))
 
   const pc = (t) => `${(t / m.lasts) * 100}%`
   const toTime = (e, track) => { const r = track.getBoundingClientRect(); return Math.max(0, Math.min(m.lasts, ((e.clientX - r.left) / r.width) * m.lasts)) }
@@ -260,7 +261,7 @@ export function drawTimeline (v) {
       class: 'motion-diamond',
       style: `left:${pc(t)}`,
       title: `${secs(t)} s`,
-      'aria-label': `${what ? NAMES[what] : nameOf(s)} at ${secs(t)} seconds`,
+      'aria-label': $t('{NAMES} at {secs} seconds', { NAMES: what ? NAMES[what] : nameOf(s), secs: secs(t) }),
       onpointerdown: (e) => {
         if (e.button) return
         e.preventDefault()
@@ -283,7 +284,7 @@ export function drawTimeline (v) {
       oncontextmenu: (e) => {
         e.preventDefault()
         if (ro) return
-        openMenu(b, [{ heading: 'From here' }, ...EASES.map(([ease, name]) => ({ label: name, checked: same()[0]?.ease === ease, onSelect: () => v.ydoc.transact(() => { for (const k of same()) setMove(v.ydoc, s.id, k.w, t, k.value, ease) }) })), { sep: true }, { label: 'Unpin', danger: true, onSelect: () => v.ydoc.transact(() => { for (const k of same()) removeMove(v.ydoc, s.id, k.w, t) }) }], { label: 'Pin' })
+        openMenu(b, [{ heading: $t('Easing') }, ...EASES.map(([ease, name]) => ({ label: name, checked: same()[0]?.ease === ease, onSelect: () => v.ydoc.transact(() => { for (const k of same()) setMove(v.ydoc, s.id, k.w, t, k.value, ease) }) })), { sep: true }, { label: $t('Remove'), danger: true, onSelect: () => v.ydoc.transact(() => { for (const k of same()) removeMove(v.ydoc, s.id, k.w, t) }) }], { label: $t('Add') })
       }
     }, '◆')
     return b
@@ -308,7 +309,7 @@ export function drawTimeline (v) {
   const scroll = m.panel.querySelector('.motion-body')?.scrollTop || 0
   const body = el('div', { class: 'motion-body' },
     el('div', { class: 'motion-row motion-top' }, el('span', {}, ''), ruler),
-    ...(rows.length ? rows : [el('p', { class: 'motion-none' }, 'Nothing moves yet. Pick something on the frame, then choose how it comes in.')]),
+    ...(rows.length ? rows : [el('p', { class: 'motion-none' }, $t('No animation yet. Select an object on the frame, then choose how it enters.'))]),
     el('div', { class: 'motion-over', 'aria-hidden': 'true' }, m.line))
   m.panel.replaceChildren(head, body)
   body.scrollTop = scroll

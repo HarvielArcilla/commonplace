@@ -3,6 +3,7 @@
 // background process (src/book-pages.js) asks, and pictures what's drawn.
 // From Margins (github.com/HarvielArcilla/margins, MIT).
 
+import { $t } from '@commonplace/words'
 import ePub from 'epubjs'
 import { bookFrame, dressFrame } from './book-frame.js'
 import { applyPageCss, drawHighlights, dimWordEnds } from './book-style.js'
@@ -79,7 +80,7 @@ async function draw () {
     await rendition[go](go === 'display' ? cfi : undefined)
     await settle()
   }
-  if (at() !== cfi) throw new Error('couldn’t find the page')
+  if (at() !== cfi) throw new Error($t('couldn’t find the page'))
   if (which !== 'current') {
     for (let tries = 0; tries < 3; tries++) {
       await rendition[which]()

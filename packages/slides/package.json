@@ -18,6 +18,7 @@
     "@commonplace/core": "0.1.0",
     "@commonplace/formats": "0.1.0",
     "@commonplace/sheets": "0.1.0",
+    "@commonplace/words": "0.1.0",
     "@tiptap/core": "^3.32.0",
     "@tiptap/extension-collaboration": "^3.32.0",
     "@tiptap/extension-text-style": "^3.32.0",

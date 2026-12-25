@@ -175,7 +175,7 @@ test('a project gives nobody access, and says who can’t open what', async (t) 
   assert.equal(maya.project(project).links[0].cannot[0].given, true)
   await until(() => lee.project(project).links[0].given, 'Lee to be offered it')
   assert.ok(!lee.files.has(secret), 'his to take')
-  await assert.rejects(maya.takeGiven(project, secret), /for you/)
+  await assert.rejects(maya.takeGiven(project, secret), /no longer available/)
   assert.equal(await lee.takeGiven(project, secret), secret)
   await until(() => lee.project(project).links[0].title === 'Salaries' && maya.project(project).links[0].cannot.length === 0, 'Lee to have it')
   await until(() => lee.describe(secret).tags.length, 'the tag')
@@ -292,7 +292,7 @@ test('a project’s dates: its deadline, milestones, sprints, tasks and events, 
   assert.equal(await d.addProjectEvent(p, { title: 'Party', allDay: true, start: '2027-03-31', end: '2027-04-01', nonsense: 1 }), cal, 'the same calendar for the next')
   d.setEvent(cal, find('Party').id, null)
   assert.equal(find('Party'), undefined)
-  assert.throws(() => d.moveDate({ kind: 'task', id: task, place: p, day: '2027-03-01' }, 'soon'), /isn’t a date/)
+  assert.throws(() => d.moveDate({ kind: 'task', id: task, place: p, day: '2027-03-01' }, 'soon'), /isn’t a valid date/)
 })
 
 test('what others did in a project since I last looked', async (t) => {

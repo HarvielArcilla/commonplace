@@ -19,6 +19,7 @@
     "@commonplace/core": "0.1.0",
     "@commonplace/type": "0.1.0",
     "@commonplace/whiteboard": "0.1.0",
+    "@commonplace/words": "0.1.0",
     "path-bool": "^1.0.5",
     "yjs": "^13.6.33"
   },

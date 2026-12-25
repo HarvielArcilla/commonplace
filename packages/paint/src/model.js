@@ -25,16 +25,17 @@
 // each after the first pair as its difference from the one before.
 // area: [x, y, x, y, ...], a closed outline.
 
+import { $t } from '@commonplace/words'
 import { mapAt, mapsIn, listIn } from '@commonplace/core/maps'
 import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 
 export const PAINT = 'paint'
 export const LAYERS = 'paint.layers'
-export const BLENDS = [['normal', 'Normal'], ['multiply', 'Multiply'], ['screen', 'Screen'], ['overlay', 'Overlay'], ['soft-light', 'Soft light'], ['darken', 'Darken'], ['lighten', 'Lighten'], ['color', 'Color']]
+export const BLENDS = [['normal', $t('Normal')], ['multiply', $t('Multiply')], ['screen', $t('Screen')], ['overlay', $t('Overlay')], ['soft-light', $t('Soft light')], ['darken', $t('Darken')], ['lighten', $t('Lighten')], ['color', $t('Color')]]
 export const MAX_SIDE = 8192
 export const MAX_PIXELS = 40e6
-export const SIZES = [['Landscape', 1600, 1200], ['Portrait', 1200, 1600], ['Square', 1400, 1400], ['Wide', 1920, 1080], ['Phone', 1080, 1920], ['A4 page', 1654, 2339], ['Letter page', 1700, 2200]]
+export const SIZES = [[$t('Landscape'), 1600, 1200], [$t('Portrait'), 1200, 1600], [$t('Square'), 1400, 1400], [$t('Widescreen'), 1920, 1080], [$t('Phone'), 1080, 1920], ['A4 page', 1654, 2339], [$t('Letter page'), 1700, 2200]]
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, Number(n) || 0))
 
 export function initPainting (ydoc, { w = 1600, h = 1200, paper = '#ffffff' } = {}) {
@@ -88,7 +89,7 @@ export function readLayer (ydoc, id) {
   const l = mapAt(ydoc.getMap(LAYERS), id)
   if (!l) return null
   const blend = l.get('blend')
-  return { id, name: String(l.get('name') || 'Layer'), visible: l.get('visible') !== false, opacity: l.has('opacity') ? clamp(l.get('opacity'), 0, 1) : 1, blend: BLENDS.some(([b]) => b === blend) ? blend : 'normal', marks: listIn(l, 'marks').filter((m) => m && typeof m === 'object').map(sound) }
+  return { id, name: String(l.get('name') || $t('Layer')), visible: l.get('visible') !== false, opacity: l.has('opacity') ? clamp(l.get('opacity'), 0, 1) : 1, blend: BLENDS.some(([b]) => b === blend) ? blend : 'normal', marks: listIn(l, 'marks').filter((m) => m && typeof m === 'object').map(sound) }
 }
 // Bottom first.
 export const readLayers = (ydoc) => layerIds(ydoc).map((id) => readLayer(ydoc, id))
@@ -102,7 +103,7 @@ export function addLayer (ydoc, { name = null, after = null, marks = [] } = {}) 
     const i = after ? ids.indexOf(after) : ids.length - 1
     const l = new Y.Map()
     map.set(id, l)
-    l.set('name', name || `Layer ${ids.length + 1}`)
+    l.set('name', name || $t('Layer {idsCount}', { idsCount: ids.length + 1 }))
     l.set('z', i < 0 ? 1 : i === ids.length - 1 ? z(i) + 1 : (z(i) + z(i + 1)) / 2)
     const list = new Y.Array()
     if (marks.length) list.push(marks)
@@ -182,6 +183,6 @@ export function preview (ydoc) {
   const p = readPage(ydoc)
   const n = readLayers(ydoc).reduce((a, l) => a + l.marks.length, 0)
   const words = readLayers(ydoc).flatMap((l) => l.marks.filter((m) => m.t === 'text').map((m) => m.text)).join(' ')
-  return words.slice(0, 200) || (n ? `A painting, ${p.w} × ${p.h}` : 'A blank canvas')
+  return words.slice(0, 200) || (n ? $t('Painting, {w} × {h}', { w: p.w, h: p.h }) : $t('Blank canvas'))
 }
 export const thumbnail = (ydoc) => ({ image: /^data:image\/webp;base64,/.test(ydoc.getMap(PAINT).get('thumb') || '') ? ydoc.getMap(PAINT).get('thumb') : null })

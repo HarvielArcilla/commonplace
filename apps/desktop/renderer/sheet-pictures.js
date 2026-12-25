@@ -1,6 +1,7 @@
 // Pictures on a sheet: put in from a file or the clipboard, each on a cell
 // like a chart (sheet-charts.js draws them in the same layer).
 
+import { $t } from '@commonplace/words'
 import { addPicture, deletePicture, MAX_PICTURE, picturesOn, updatePicture } from '@commonplace/sheets/merges'
 import { readPicture } from './clip.js'
 import { cleanError, el, promptText, toast } from './ui.js'
@@ -20,7 +21,7 @@ export async function placePictures (v, files) {
       const { src, w, h } = await fitted(f)
       const k = Math.min(1, WIDE / w)
       const id = addPicture(v.ydoc, v.sheet, { r, c, w: w * k, h: h * k, src, alt: f.name && !/^image\.\w+$/.test(f.name) ? f.name.replace(/\.\w+$/, '') : '' })
-      if (!id) throw new Error('That picture is too big to put in a spreadsheet.')
+      if (!id) throw new Error($t('That image is too large for a spreadsheet.'))
       r += 1; c += 1
     } catch (err) { toast(cleanError(err)) }
   }
@@ -30,7 +31,7 @@ async function fitted (file) {
   const src = await readPicture(file)
   const img = new Image()
   img.src = src
-  try { await img.decode() } catch { throw new Error('That isn’t a picture that can be shown here.') }
+  try { await img.decode() } catch { throw new Error($t('That file isn’t a supported image.')) }
   const [w, h] = [img.naturalWidth || 300, img.naturalHeight || 200]
   if (w <= MOST && h <= MOST && src.length < MAX_PICTURE / 4) return { src, w, h }
   const k = Math.min(1, MOST / Math.max(w, h))
@@ -46,14 +47,14 @@ export const pictureThings = (v) => picturesOn(v.ydoc, v.sheetId).map((p) => ({
   draw (art) {
     const img = art.querySelector('img') || art.appendChild(el('img', { draggable: 'false' }))
     if (img.src !== p.src) img.src = p.src
-    img.alt = p.alt || 'Picture'
+    img.alt = p.alt || $t('Image')
   },
-  says: p.alt ? `Picture: ${p.alt}` : 'Picture',
+  says: p.alt ? $t('Image: {alt}', { alt: p.alt }) : $t('Image'),
   ratio: p.w / p.h,
   least: [8, 8],
   update: (patch) => updatePicture(v.ydoc, p.id, patch),
   remove: () => deletePicture(v.ydoc, p.id),
-  edit: async () => { const alt = await promptText({ title: 'Describe the picture', label: 'Description', value: p.alt || '', body: 'For people who can’t see it.' }); if (alt != null) updatePicture(v.ydoc, p.id, { alt }) },
-  menu: [{ label: 'Describe it…', edit: true }],
+  edit: async () => { const alt = await promptText({ title: $t('Alternative text'), label: $t('Description'), value: p.alt || '', body: $t('For people who use a screen reader.') }); if (alt != null) updatePicture(v.ydoc, p.id, { alt }) },
+  menu: [{ label: $t('Alternative text…'), edit: true }],
   name: 'picture'
 }))

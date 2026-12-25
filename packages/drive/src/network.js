@@ -15,6 +15,7 @@
 // commonplace also remembers the DHT nodes it has seen (dht-nodes.json, see
 // core/swarm.js), so the bootstrap nodes are only needed the first time.
 
+import { $t } from '@commonplace/words'
 import path from 'node:path'
 import { PUBLIC_BOOTSTRAP, readSaved, writeSaved } from '@commonplace/core'
 
@@ -56,7 +57,7 @@ export class NetworkSettings {
     const next = { ...this.values }
     if (bootstrap !== undefined) {
       const { nodes, bad } = parseNodes(Array.isArray(bootstrap) ? bootstrap.join('\n') : bootstrap)
-      if (bad.length) throw new Error(`Not a bootstrap address: ${bad[0]} (use host:port)`)
+      if (bad.length) throw new Error($t('Not a bootstrap address: {bad} (use host:port)', { bad: bad[0] }))
       next.bootstrap = nodes
     }
     if (publicBootstrap !== undefined) next.publicBootstrap = Boolean(publicBootstrap)
@@ -64,11 +65,11 @@ export class NetworkSettings {
     if (stun !== undefined) {
       const list = (Array.isArray(stun) ? stun : String(stun || '').split(/[\s,]+/)).map((s) => s.trim()).filter(Boolean)
       const bad = list.find((s) => !STUN.test(s))
-      if (bad) throw new Error(`Not a STUN server: ${bad} (use stun:host:port)`)
+      if (bad) throw new Error($t('Not a STUN server: {bad} (use stun:host:port)', { bad }))
       next.stun = [...new Set(list)].slice(0, MAX_NODES)
     }
     // Without the public nodes there must be some other way in.
-    if (!next.publicBootstrap && !next.bootstrap.length) throw new Error('Add a bootstrap address before turning off the public ones.')
+    if (!next.publicBootstrap && !next.bootstrap.length) throw new Error($t('Add a bootstrap address before turning off the public ones.'))
     this.values = next
     writeSaved(this.file, this.values)
     return this.get()

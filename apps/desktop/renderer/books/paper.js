@@ -7,18 +7,20 @@
 // transparency (dark fibers and light flecks), so they work on any page
 // color without blend modes, which keeps them cheap to draw.
 
+import { $t } from '@commonplace/words'
+
 export const PAPERS = [
-  { id: 'smooth', name: 'Smooth' },
-  { id: 'grain', name: 'Fine grain' },
-  { id: 'cotton', name: 'Cotton' },
-  { id: 'laid', name: 'Laid' },
-  { id: 'linen', name: 'Linen' },
-  { id: 'vellum', name: 'Vellum' },
-  { id: 'recycled', name: 'Recycled' },
-  { id: 'newsprint', name: 'Newsprint' },
-  { id: 'parchment', name: 'Parchment' },
-  { id: 'coldpress', name: 'Cold press' },
-  { id: 'custom', name: 'Your image' }
+  { id: 'smooth', name: $t('Plain') },
+  { id: 'grain', name: $t('Fine grain') },
+  { id: 'cotton', name: $t('Cotton') },
+  { id: 'laid', name: $t('Laid') },
+  { id: 'linen', name: $t('Linen') },
+  { id: 'vellum', name: $t('Vellum') },
+  { id: 'recycled', name: $t('Recycled') },
+  { id: 'newsprint', name: $t('Newsprint') },
+  { id: 'parchment', name: $t('Parchment') },
+  { id: 'coldpress', name: $t('Cold press') },
+  { id: 'custom', name: $t('Your image') }
 ]
 
 const TILE = 256 // css px

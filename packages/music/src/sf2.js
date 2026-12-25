@@ -3,6 +3,8 @@
 // { presets: [{ name, bank, program }], zones(index) } — only what's asked
 // for, since these files are large. (SoundFont 2.04 specification.)
 
+import { $t } from '@commonplace/words'
+
 const GEN = { startOffs: 0, endOffs: 1, loopStartOffs: 2, loopEndOffs: 3, startCoarse: 4, cutoff: 8, reso: 9, endCoarse: 12, pan: 17, attack: 34, hold: 35, decay: 36, sustain: 37, release: 38, instrument: 41, keys: 43, velocities: 44, loopStartCoarse: 45, quieter: 48, loopEndCoarse: 50, coarse: 51, fine: 52, sample: 53, modes: 54, perKey: 56, root: 58 }
 const NAME = Object.fromEntries(Object.entries(GEN).map(([k, n]) => [n, k]))
 const RANGES = new Set(['keys', 'velocities'])
@@ -13,7 +15,7 @@ const seconds = (cents, or) => (cents == null ? or : cents <= -12000 ? 0.001 : M
 export function readSoundFont (bytes) {
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const tag = (at) => (at + 4 <= v.byteLength ? String.fromCharCode(...bytes.subarray(at, at + 4)) : '')
-  if (tag(0) !== 'RIFF' || tag(8) !== 'sfbk') throw new Error('This isn’t a SoundFont.')
+  if (tag(0) !== 'RIFF' || tag(8) !== 'sfbk') throw new Error($t('This isn’t a SoundFont.'))
   const parts = new Map()
   const walk = (at, end) => {
     while (at + 8 <= end) {
@@ -35,7 +37,7 @@ export function readSoundFont (bytes) {
   const inst = table('inst', 22, (at) => ({ name: text(at, 20), bag: u16(at + 20) }))
   const shdr = table('shdr', 46, (at) => ({ name: text(at, 20), start: u32(at + 20), end: u32(at + 24), loopStart: u32(at + 28), loopEnd: u32(at + 32), rate: u32(at + 36), root: bytes[at + 40], fine: v.getInt8(at + 41), type: u16(at + 44) }))
   const smpl = parts.get('smpl')
-  if (!smpl || heads.length < 2) throw new Error('There are no sounds in this SoundFont.')
+  if (!smpl || heads.length < 2) throw new Error($t('This SoundFont contains no sounds.'))
 
   // The zones of one: [{ gen: value }], each with what's said for all of them.
   const zones = (bags, gens, from, to, ends) => {
@@ -51,7 +53,7 @@ export function readSoundFont (bytes) {
   const order = presets.map((_, i) => i).sort((a, b) => presets[a].bank - presets[b].bank || presets[a].program - presets[b].program)
 
   return {
-    presets: order.map((i) => ({ name: presets[i].name || `Sound ${presets[i].program + 1}`, bank: presets[i].bank, program: presets[i].program })),
+    presets: order.map((i) => ({ name: presets[i].name || $t('Sound {program}', { program: presets[i].program + 1 }), bank: presets[i].bank, program: presets[i].program })),
     // What a preset plays: [{ keys, velocities, root, cents, sample: { data,
     // rate, loop }, ...its envelope }]. Each recording is there once.
     zones (index) {

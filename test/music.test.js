@@ -273,5 +273,5 @@ test('songs to start from, and what the Drive shows', () => {
     assert.ok(musicApp.preview(d).includes('bpm'))
     for (const [, spans] of musicApp.thumbnail(d).rows) for (const [a, b] of spans) assert.ok(a >= 0 && b <= 1 && a < b)
   }
-  assert.equal(musicApp.preview(new Y.Doc()), 'An empty song')
+  assert.equal(musicApp.preview(new Y.Doc()), 'Empty song')
 })

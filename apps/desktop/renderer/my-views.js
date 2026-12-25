@@ -3,6 +3,7 @@
 // (Tasks come from the background process, and changes go back to it:
 // drive/parts/tasks.js, everything and changeTask.)
 
+import { $t, locale } from '@commonplace/words'
 import { matches } from '@commonplace/tasks/views'
 import { PRIORITIES, isWork } from '@commonplace/tasks/issues'
 import { allLabels, labelsOf } from '@commonplace/tasks/parts'
@@ -12,10 +13,10 @@ import { filterMenu, filterLabel, peopleChoices } from './task-views.js'
 import { PRIORITY_MARK, dueChip, priorityChip, some } from './task-common.js'
 import { openTask, taskRow, day, dayName } from './work-view.js'
 
-const LAYOUTS = { list: 'List', board: 'Board', table: 'Table' }
-const GROUPS = { place: 'By project', due: 'By day', person: 'By person', priority: 'By priority', none: 'No groups' }
+const LAYOUTS = { list: $t('List'), board: $t('Board'), table: $t('Table') }
+const GROUPS = { place: $t('By project'), due: $t('By day'), person: $t('By person'), priority: $t('By priority'), none: $t('No groups') }
 const DRAG = 'application/x-commonplace-my-task'
-const TYPES = [['task', 'Task'], ['bug', 'Bug'], ['story', 'Story'], ['epic', 'Epic'], ['milestone', 'Milestone']]
+const TYPES = [['task', $t('Task')], ['bug', $t('Bug')], ['story', $t('Story')], ['epic', $t('Epic')], ['milestone', $t('Milestone')]]
 const option = (value, label, on) => el('option', { value, selected: on || null }, label)
 const quiet = async (fn) => { try { await fn() } catch (err) { toast(cleanError(err)) } }
 
@@ -29,41 +30,41 @@ export async function viewTabs (again) {
   const go = (id) => { at = id; again() }
   const tab = (id, name) => el('button', { type: 'button', 'aria-pressed': String((view?.id || null) === id), onclick: () => go(id) }, name)
   const add = async () => {
-    const name = await promptText({ title: 'A view of your own', label: 'Name', confirm: 'Make it', body: 'It shows tasks from every project you have, narrowed how you choose. Only you see it.' })
+    const name = await promptText({ title: $t('Custom view'), label: $t('Name'), confirm: $t('Create'), body: $t('Shows tasks from all of your projects, filtered the way you choose. Only you can see it.') })
     if (name) quiet(async () => go(await cp.work('setMyView', { name, layout: 'list', group: 'place', only: { state: 'open' } })))
   }
-  return [el('nav', { class: 'my-views', 'aria-label': 'Views' }, tab(null, 'For you'), ...views.map((x) => tab(x.id, x.name)), el('button', { type: 'button', class: 'view-add', onclick: add }, '+ New view')), view]
+  return [el('nav', { class: 'my-views', 'aria-label': $t('Views') }, tab(null, $t('For you')), ...views.map((x) => tab(x.id, x.name)), el('button', { type: 'button', class: 'view-add', onclick: add }, $t('+ New view'))), view]
 }
 
 export async function drawMyView (view, again) {
   const { places, people, cards } = await cp.work('everything')
   const keep = (patch) => quiet(async () => { Object.assign(view, patch); await cp.work('setMyView', view); await again() })
-  const names = { ...people, [state.me.userId]: 'You' }
+  const names = { ...people, [state.me.userId]: $t('You') }
   const v = { view, places, names, further, render: again, change: (c, patch) => quiet(async () => { try { await cp.work('changeTask', c.place, c.id, patch) } finally { await again() } }) }
   const shown = cards.filter((c) => (isWork(c) || view.only.type === c.type) && matches(c, view.only, { me: state.me.userId, today: day(), key: (x) => x.key, finished: (x) => x.finished, running: (x) => x.running }))
     .sort((a, b) => (a.due || '9').localeCompare(b.due || '9') || rank(a) - rank(b) || a.title.localeCompare(b.title))
   const layout = LAYOUTS[view.layout] ? view.layout : 'list'
   const filter = (e) => filterMenu(e.currentTarget, view.only, [
-    ['person', 'Assigned to', peopleChoices(people)],
-    ['place', 'Project', places.filter((p) => p.id).map((p) => [p.id, p.title])],
-    ['label', 'Label', allLabels(cards).map((l) => [l.name.toLowerCase(), l.name])],
-    ['type', 'Kind', TYPES],
-    ['sprint', 'Sprint', [['now', 'Any that’s running'], ['none', 'In no sprint']]]
+    ['person', $t('Assigned to'), peopleChoices(people)],
+    ['place', $t('Project'), places.filter((p) => p.id).map((p) => [p.id, p.title])],
+    ['label', $t('Label'), allLabels(cards).map((l) => [l.name.toLowerCase(), l.name])],
+    ['type', $t('Type'), TYPES],
+    ['sprint', $t('Sprint'), [['now', $t('Any active sprint')], ['none', $t('No sprint')]]]
   ], () => keep({}))
   const more = (e) => openMenu(e.currentTarget, [
-    { label: 'Rename…', onSelect: async () => { const name = await promptText({ title: 'Rename this view', label: 'Name', value: view.name, confirm: 'Rename' }); if (name) keep({ name }) } },
+    { label: $t('Rename…'), onSelect: async () => { const name = await promptText({ title: $t('Rename view'), label: $t('Name'), value: view.name, confirm: $t('Rename') }); if (name) keep({ name }) } },
     { sep: true },
-    { label: 'Delete', danger: true, hint: 'The tasks in it stay', onSelect: async () => { if (await confirmAction({ title: `Delete the view “${view.name}”?`, body: 'The tasks in it stay where they are.', confirm: 'Delete' })) quiet(async () => { await cp.work('dropMyView', view.id); at = null; await again() }) } }
-  ], { align: 'end', label: 'View' })
+    { label: $t('Delete'), danger: true, hint: $t('Its tasks aren’t deleted'), onSelect: async () => { if (await confirmAction({ title: $t('Delete the view “{name}”?', { name: view.name }), body: $t('Its tasks aren’t deleted.'), confirm: $t('Delete') })) quiet(async () => { await cp.work('dropMyView', view.id); at = null; await again() }) } }
+  ], { align: 'end', label: $t('View') })
   return [
     el('div', { class: 'view-bar' },
-      el('div', { class: 'segments', role: 'group', 'aria-label': 'Layout' }, ...Object.entries(LAYOUTS).map(([k, name]) => el('button', { type: 'button', 'aria-pressed': String(k === layout), onclick: () => keep({ layout: k }) }, name))),
+      el('div', { class: 'segments', role: 'group', 'aria-label': $t('Layout') }, ...Object.entries(LAYOUTS).map(([k, name]) => el('button', { type: 'button', 'aria-pressed': String(k === layout), onclick: () => keep({ layout: k }) }, name))),
       el('button', { type: 'button', class: 'btn btn-quiet', onclick: filter }, filterLabel(view.only)),
-      layout === 'list' ? el('select', { class: 'tool-select', 'aria-label': 'Group', onchange: (e) => { e.target.blur(); keep({ group: e.target.value }) } }, ...Object.entries(GROUPS).map(([k, name]) => option(k, name, k === (GROUPS[view.group] ? view.group : 'none')))) : null,
-      el('input', { type: 'search', class: 'tasks-filter', placeholder: 'Find', 'aria-label': 'Show only tasks with these words', value: view.only.text, onchange: (e) => { view.only.text = e.target.value.trim(); e.target.blur(); keep({}) } }),
-      el('span', { class: 'page-count' }, shown.length.toLocaleString()),
-      el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `Options for ${view.name}`, onclick: more }, '⋯')),
-    shown.length ? { list, board, table }[layout](v, shown) : el('p', { class: 'page-hint' }, 'No tasks match.')
+      layout === 'list' ? el('select', { class: 'tool-select', 'aria-label': $t('Group'), onchange: (e) => { e.target.blur(); keep({ group: e.target.value }) } }, ...Object.entries(GROUPS).map(([k, name]) => option(k, name, k === (GROUPS[view.group] ? view.group : 'none')))) : null,
+      el('input', { type: 'search', class: 'tasks-filter', placeholder: $t('Find'), 'aria-label': $t('Show only tasks with these words'), value: view.only.text, onchange: (e) => { view.only.text = e.target.value.trim(); e.target.blur(); keep({}) } }),
+      el('span', { class: 'page-count' }, shown.length.toLocaleString(locale())),
+      el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': $t('Options for {name}', { name: view.name }), onclick: more }, '⋯')),
+    shown.length ? { list, board, table }[layout](v, shown) : el('p', { class: 'page-hint' }, $t('No tasks match.'))
   ]
 }
 
@@ -74,16 +75,16 @@ function groupsOf (v, cards) {
   const [today, week] = [day(), day(7)]
   const by = {
     place: () => v.places.map((p) => [p.title, (c) => c.place === p.id]),
-    person: () => [...Object.entries(v.names).map(([id, name]) => [name, (c) => c.assignee === id]), ['Nobody yet', (c) => !c.assignee]],
-    priority: () => [...PRIORITIES.map((p) => [PRIORITY_MARK[p][1], (c) => c.priority === p]), ['No priority', (c) => !PRIORITIES.includes(c.priority)]],
-    due: () => [['Late', (c) => c.due && c.due < today], ['Today', (c) => c.due === today], ['The next 7 days', (c) => c.due > today && c.due <= week], ['Later', (c) => c.due > week], ['No date', (c) => !c.due]]
+    person: () => [...Object.entries(v.names).map(([id, name]) => [name, (c) => c.assignee === id]), [$t('No one yet'), (c) => !c.assignee]],
+    priority: () => [...PRIORITIES.map((p) => [PRIORITY_MARK[p][1], (c) => c.priority === p]), [$t('No priority'), (c) => !PRIORITIES.includes(c.priority)]],
+    due: () => [[$t('Overdue'), (c) => c.due && c.due < today], [$t('Today'), (c) => c.due === today], [$t('Next 7 days'), (c) => c.due > today && c.due <= week], [$t('Later'), (c) => c.due > week], [$t('No date'), (c) => !c.due]]
   }[v.view.group]
   return by ? by().map(([name, has]) => [name, cards.filter(has)]).filter(([, cs]) => cs.length) : [[null, cards]]
 }
 
 function list (v, cards) {
   return el('div', {}, ...groupsOf(v, cards).map(([name, cs]) => el('section', { class: 'page-section' },
-    name ? el('h2', {}, name, el('span', { class: 'page-count' }, cs.length.toLocaleString())) : null,
+    name ? el('h2', {}, name, el('span', { class: 'page-count' }, cs.length.toLocaleString(locale()))) : null,
     el('ul', { class: 'work-list' }, ...some(v, `${v.view.id} ${name}`, cs, (c) => taskRow(asRow({ ...c, who: v.names[c.assignee] }), { who: v.view.group !== 'person', where: v.view.group !== 'place', done: c.finished, changed: v.render }))))))
 }
 
@@ -129,25 +130,25 @@ function cardNode (v, c) {
     ondragstart: (e) => { e.dataTransfer.setData(DRAG, c.id); e.dataTransfer.effectAllowed = 'move'; node.classList.add('dragging') },
     ondragend: () => node.classList.remove('dragging')
   },
-  el('input', { type: 'checkbox', class: 'task-check', checked: c.finished || null, disabled: !c.edit || null, 'aria-label': `Done: ${c.title}`, onchange: () => quiet(async () => { await cp.work('setTaskDone', c.place, c.id, !c.finished); await v.render() }) }),
+  el('input', { type: 'checkbox', class: 'task-check', checked: c.finished || null, disabled: !c.edit || null, 'aria-label': $t('Done: {title}', { title: c.title }), onchange: () => quiet(async () => { await cp.work('setTaskDone', c.place, c.id, !c.finished); await v.render() }) }),
   el('div', { class: 'task-body' },
     el('p', { class: 'issue-line' }, el('span', { class: 'issue-key' }, [c.placeTitle, c.key].filter(Boolean).join(', '))),
-    el('p', { class: 'task-title' }, c.title || 'Untitled task'),
-    el('div', { class: 'task-meta' }, ...[dueChip(c), priorityChip(c), ...labelsOf(c).map((l) => el('span', { class: 'chip label' }, l)), c.waits ? el('span', { class: 'chip waiting', title: 'Waits for another task' }, 'Waiting') : null, who ? el('span', { class: 'chip who' }, who) : null].filter(Boolean))))
+    el('p', { class: 'task-title' }, c.title || $t('Untitled task')),
+    el('div', { class: 'task-meta' }, ...[dueChip(c), priorityChip(c), ...labelsOf(c).map((l) => el('span', { class: 'chip label' }, l)), c.waits ? el('span', { class: 'chip waiting', title: $t('Blocked by another task') }, $t('Blocked')) : null, who ? el('span', { class: 'chip who' }, who) : null].filter(Boolean))))
   return node
 }
 
 function table (v, cards) {
   const cell = (c, attrs, ...options) => el('select', { class: 'cell-select', disabled: !c.edit || null, ...attrs }, ...options)
   const columns = [
-    { id: 'title', name: 'Task', by: (c) => (c.title || '').toLowerCase(), cell: (c) => el('button', { type: 'button', class: 'cell-title', onclick: () => openTask(asRow(c)) }, c.key ? el('span', { class: 'issue-key' }, `${c.key} `) : null, el('span', {}, c.title || 'Untitled task')) },
-    { id: 'place', name: 'Project', by: (c) => c.placeTitle, cell: (c) => c.placeTitle },
-    { id: 'list', name: 'List', by: (c) => c.listName, cell: (c) => cell(c, { 'aria-label': 'List', onchange: (e) => { const listName = e.target.value; e.target.blur(); v.change(c, { listName }) } }, ...(v.places.find((p) => p.id === c.place)?.lists || []).map((l) => option(l, l, l === c.listName))) },
-    { id: 'who', name: 'Assigned to', by: (c) => v.names[c.assignee] || '￿', cell: (c) => v.names[c.assignee] || '' },
-    { id: 'priority', name: 'Priority', by: rank, cell: (c) => cell(c, { 'aria-label': 'Priority', onchange: (e) => { const priority = e.target.value || null; e.target.blur(); v.change(c, { priority }) } }, option('', '–'), ...PRIORITIES.map((p) => option(p, PRIORITY_MARK[p][1], p === c.priority))) },
-    { id: 'due', name: 'Due', by: (c) => c.due || '9', cell: (c) => el('span', { class: !c.finished && c.due && c.due < day() ? 'late' : null }, c.due ? dayName(c.due) : '') },
-    { id: 'sprint', name: 'Sprint', by: (c) => c.sprintName || '￿', cell: (c) => c.sprintName || '' },
-    { id: 'labels', name: 'Labels', by: (c) => labelsOf(c).join() || '￿', cell: (c) => labelsOf(c).map((l) => el('span', { class: 'chip label' }, l)) }
+    { id: 'title', name: $t('Task'), by: (c) => (c.title || '').toLowerCase(), cell: (c) => el('button', { type: 'button', class: 'cell-title', onclick: () => openTask(asRow(c)) }, c.key ? el('span', { class: 'issue-key' }, `${c.key} `) : null, el('span', {}, c.title || $t('Untitled task'))) },
+    { id: 'place', name: $t('Project'), by: (c) => c.placeTitle, cell: (c) => c.placeTitle },
+    { id: 'list', name: $t('List'), by: (c) => c.listName, cell: (c) => cell(c, { 'aria-label': $t('List'), onchange: (e) => { const listName = e.target.value; e.target.blur(); v.change(c, { listName }) } }, ...(v.places.find((p) => p.id === c.place)?.lists || []).map((l) => option(l, l, l === c.listName))) },
+    { id: 'who', name: $t('Assigned to'), by: (c) => v.names[c.assignee] || '￿', cell: (c) => v.names[c.assignee] || '' },
+    { id: 'priority', name: $t('Priority'), by: rank, cell: (c) => cell(c, { 'aria-label': $t('Priority'), onchange: (e) => { const priority = e.target.value || null; e.target.blur(); v.change(c, { priority }) } }, option('', '–'), ...PRIORITIES.map((p) => option(p, PRIORITY_MARK[p][1], p === c.priority))) },
+    { id: 'due', name: $t('Due'), by: (c) => c.due || '9', cell: (c) => el('span', { class: !c.finished && c.due && c.due < day() ? 'late' : null }, c.due ? dayName(c.due) : '') },
+    { id: 'sprint', name: $t('Sprint'), by: (c) => c.sprintName || '￿', cell: (c) => c.sprintName || '' },
+    { id: 'labels', name: $t('Labels'), by: (c) => labelsOf(c).join() || '￿', cell: (c) => labelsOf(c).map((l) => el('span', { class: 'chip label' }, l)) }
   ]
   const sort = (further.sort ||= { id: 'due', down: false })
   const by = columns.find((c) => c.id === sort.id)

@@ -3,6 +3,7 @@
 // tempo and marks go across; instruments and effects are each program's own,
 // so they stay behind. (github.com/bitwig/dawproject)
 
+import { $t } from '@commonplace/words'
 import { DOMParser } from '@xmldom/xmldom'
 import JSZip from 'jszip'
 import { openZip } from '@commonplace/formats/zip'
@@ -50,10 +51,10 @@ export async function writeDawProject (song, files) {
 export async function readDawProject (bytes) {
   const zip = await openZip(bytes, { max: MAX })
   const part = zip.file('project.xml')
-  if (!part) throw new Error('This isn’t a DAWproject file.')
+  if (!part) throw new Error($t('This isn’t a DAWproject file.'))
   let root = null
   try { root = new DOMParser({ onError () {} }).parseFromString((await part.async('text')).replace(/^\uFEFF/, ''), 'text/xml')?.documentElement } catch {}
-  if (root?.nodeName !== 'Project') throw new Error('This isn’t a DAWproject file.')
+  if (root?.nodeName !== 'Project') throw new Error($t('This isn’t a DAWproject file.'))
   const num = (el, name, or = 0) => { const x = parseFloat(el?.getAttribute(name)); return Number.isFinite(x) ? x : or }
   const transport = kid(root, 'Transport')
   const beat = num(kid(transport, 'TimeSignature'), 'denominator', 4)

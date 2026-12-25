@@ -2,6 +2,7 @@
 // adopting copies of the log, opening the keys it seals to me, and letting
 // people in when they arrive with an invite. Mixed into SyncEngine.
 
+import { $t } from '@commonplace/words'
 import crypto from 'node:crypto'
 import { canEdit, Membership, canManage } from '../members.js'
 import { MSG } from '../protocol.js'
@@ -54,7 +55,7 @@ export class Access {
 
   createInvite (docId, role, options) {
     const doc = this.docs.get(docId)
-    if (!doc) throw new Error('No such file.')
+    if (!doc) throw new Error($t('This file doesn’t exist.'))
     const e = doc.contentEpoch
     return doc.members.createInvite(this.identity, role, { ...options, ...(e > 0 ? { at: doc.epochs.get(e).topic.toString('base64url') } : {}) })
   }
@@ -71,7 +72,7 @@ export class Access {
   approveRequest (docId, userId, role) {
     this._ownerAction(docId, (doc) => {
       const r = doc.requests.get(userId)
-      if (!r) throw new Error('That person is no longer asking to join.')
+      if (!r) throw new Error($t('That person is no longer asking to join.'))
       doc.requests.delete(userId)
       this._admit(doc, { userId, role: role || r.role, enc: r.enc, invite: r.invite })
     })
@@ -220,9 +221,9 @@ export class Access {
 
   _ownerAction (docId, fn) {
     const doc = this.docs.get(docId)
-    if (!doc) throw new Error('No such file.')
-    if (doc.space) throw new Error('Who has this file is decided by its space.')
-    if (!doc.members.mayManage(this.identity.userId)) throw new Error('Only the owner and people who can share can change who has access.')
+    if (!doc) throw new Error($t('This file doesn’t exist.'))
+    if (doc.space) throw new Error($t('Access to this file is managed by its folder.'))
+    if (!doc.members.mayManage(this.identity.userId)) throw new Error($t('Only the owner and people who can share can change who has access.'))
     fn(doc)
     this._membersChanged(doc)
   }

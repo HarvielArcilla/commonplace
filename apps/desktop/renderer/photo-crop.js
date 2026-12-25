@@ -2,6 +2,7 @@
 // picture. A video's clips are cropped with the same (video-view.js), and
 // the shapes on offer are the ones a whole video can have.
 
+import { $t } from '@commonplace/words'
 import { readCrop, setCrop, insideBox, outputSize } from '@commonplace/photos/model'
 import { RATIOS, WHOLE, ratioOf, boxShape, boxOf, dragBox } from '@commonplace/photos/crop'
 import { el } from './ui.js'
@@ -16,12 +17,12 @@ export function ratioTiles ({ now, first, ro, onPick }) {
       el('span', { class: 'ratio-shape' }, ratio ? el('i', { style: `width:${Math.max(3, w)}px;height:${Math.max(3, h)}px` }) : el('i', { class: 'any' })), name)
   }
   const typed = now && !first.some(([v]) => v === now) && !RATIOS.some(([v]) => v === now)
-  const own = el('input', { type: 'text', class: 'num', placeholder: '1080 × 1350', value: typed ? now.replace(':', ' : ') : '', disabled: ro || null, 'aria-label': 'Your own shape: width by height' })
+  const own = el('input', { type: 'text', class: 'num', placeholder: '1080 × 1350', value: typed ? now.replace(':', ' : ') : '', disabled: ro || null, 'aria-label': $t('Custom ratio: width by height') })
   own.addEventListener('change', () => { if (ratioOf(own.value)) onPick(own.value.trim().replace(/\s*[x×/:]\s*/i, ':').replace(/^([^:]+)$/, '$1:1')); else own.value = '' })
   own.addEventListener('keydown', (e) => { if (e.key === 'Enter') own.blur(); e.stopPropagation() })
   return [
-    el('div', { class: 'ratio-tiles', role: 'radiogroup', 'aria-label': 'Shape' }, ...first.map(([value, name, title, ratio]) => tile(value, name, title, ratio)), ...RATIOS.map(([text, title]) => tile(text, text, title, ratioOf(text)))),
-    el('label', { class: 'photo-slider photo-choice' }, el('span', {}, 'Your own'), own)
+    el('div', { class: 'ratio-tiles', role: 'radiogroup', 'aria-label': $t('Shape') }, ...first.map(([value, name, title, ratio]) => tile(value, name, title, ratio)), ...RATIOS.map(([text, title]) => tile(text, text, title, ratioOf(text)))),
+    el('label', { class: 'photo-slider photo-choice' }, el('span', {}, $t('Custom')), own)
   ]
 }
 
@@ -44,17 +45,17 @@ export function cropTab (v, e, ro) {
   }
   const out = outputSize(size.width, size.height, crop)
   return [
-    ...ratioTiles({ now: v.ratio || '', first: [['', 'Any', 'Drag the box to any shape', 0], ['own', 'Original', 'The shape of the picture itself', size.width / size.height]], ro, onPick: reshape }),
-    note(`Comes out ${Math.round(out.width)} × ${Math.round(out.height)}. Drag the corners and sides, or inside to move it.`),
-    slider('Straighten', crop.straighten, -45, 45, 0.1, (x) => set({ straighten: x }), ro, (x) => `${Number(x).toFixed(1)}°`),
-    ...[['leanY', 'Lean back'], ['leanX', 'Lean across'], ['bow', 'Bulge']].map(([k, label]) => slider(label, crop[k], -100, 100, 1, (x) => set({ [k]: x }), ro, (x) => Math.round(x))),
+    ...ratioTiles({ now: v.ratio || '', first: [['', $t('Free'), $t('Drag the box to any shape'), 0], ['own', $t('Original'), $t('The original aspect ratio'), size.width / size.height]], ro, onPick: reshape }),
+    note($t('Output: {width} × {height}. Drag the corners and sides to resize, or drag inside to move.', { width: Math.round(out.width), height: Math.round(out.height) })),
+    slider($t('Straighten'), crop.straighten, -45, 45, 0.1, (x) => set({ straighten: x }), ro, (x) => `${Number(x).toFixed(1)}°`),
+    ...[['leanY', $t('Vertical perspective')], ['leanX', $t('Horizontal perspective')], ['bow', $t('Lens distortion')]].map(([k, label]) => slider(label, crop[k], -100, 100, 1, (x) => set({ [k]: x }), ro, (x) => Math.round(x))),
     ro
       ? null
       : el('div', { class: 'photo-buttons' },
-        press('Turn left', () => turn(-90)), press('Turn right', () => turn(90)),
-        press('Flip', () => set({ flip: !crop.flip }), { 'aria-pressed': String(crop.flip) }),
-        press('Whole picture', () => { v.ratio = ''; set({ box: { ...WHOLE } }); v.syncPanel(true) }),
-        crop.straighten || crop.leanX || crop.leanY || crop.bow ? press('Cut off empty corners', () => { v.ratio = ''; set({ box: insideBox(crop, size.width, size.height) }) }) : null)
+        press($t('Rotate left'), () => turn(-90)), press($t('Rotate right'), () => turn(90)),
+        press($t('Flip'), () => set({ flip: !crop.flip }), { 'aria-pressed': String(crop.flip) }),
+        press($t('Reset crop'), () => { v.ratio = ''; set({ box: { ...WHOLE } }); v.syncPanel(true) }),
+        crop.straighten || crop.leanX || crop.leanY || crop.bow ? press($t('Crop out empty corners'), () => { v.ratio = ''; set({ box: insideBox(crop, size.width, size.height) }) }) : null)
   ].filter(Boolean)
 }
 

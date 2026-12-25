@@ -1,6 +1,8 @@
 // Subtitles (.srt, .vtt, .ass, .ssa) as cues: [{ start, end, text }], in
 // seconds, plain text. Styling and positions aren't kept.
 
+import { $t } from '@commonplace/words'
+
 const seconds = (s) => {
   const m = /^(?:(\d+):)?(\d{1,2}):(\d{1,2})[.,](\d{1,3})$/.exec(String(s).trim())
   return m ? Number(m[1] || 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) + Number(m[4].padEnd(3, '0')) / 1000 : null
@@ -53,7 +55,7 @@ export function subtitlesFor (video, names) {
   const base = video.replace(/\.[^.]+$/, '').toLowerCase()
   return names.filter((n) => SUBTITLES.has((/\.([^.]+)$/.exec(n)?.[1] || '').toLowerCase())).flatMap((name) => {
     const own = name.replace(/\.[^.]+$/, '')
-    if (own.toLowerCase() === base) return [{ name, label: 'Subtitles' }]
+    if (own.toLowerCase() === base) return [{ name, label: $t('Subtitles') }]
     return own.toLowerCase().startsWith(`${base}.`) ? [{ name, label: own.slice(base.length + 1) }] : []
   }).slice(0, 20)
 }

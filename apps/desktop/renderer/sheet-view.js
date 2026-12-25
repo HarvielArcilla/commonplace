@@ -2,6 +2,7 @@
 // Everything edits the file's Y.Doc through @commonplace/sheets/model, so
 // edits sync like any other file's; this module only draws and listens.
 
+import { $t, locale } from '@commonplace/words'
 import * as Y from 'yjs'
 import {
   readSheet, sheetList, setCell, styleRange, clearRange, insertRows, insertCols, deleteRows, deleteCols,
@@ -28,7 +29,7 @@ import { META } from '@commonplace/core/container'
 // Whether 5/1/2026 is in January here.
 const DAYS = { dayFirst: new Intl.DateTimeFormat().formatToParts(new Date(2000, 0, 2)).find((p) => p.type === 'day' || p.type === 'month').type === 'day' }
 const CLIP_TYPE = 'application/x-commonplace-cells'
-const FORMATS = [['', 'Automatic'], ['number', 'Number'], ['percent', 'Percent'], ['currency', 'Currency'], ['date', 'Date'], ['text', 'Plain text']]
+const FORMATS = [['', $t('Automatic')], ['number', $t('Number')], ['percent', $t('Percent')], ['currency', $t('Currency')], ['date', $t('Date')], ['text', $t('Plain text')]]
 // (As wide as the longest row number.)
 const headWidth = (sheet) => Math.max(46, 10 + 8 * String(sheet.rows.length).length)
 
@@ -77,8 +78,8 @@ export function mountSheet (o) {
     },
     comments: sheetComments(v),
     exportPayload: async () => ({ payload: { sheetId: v.sheetId } }),
-    exportFormats: { xlsx: 'Excel workbook (.xlsx)', ods: 'OpenDocument spreadsheet (.ods)', csv: 'CSV, this sheet (.csv)' },
-    exportHints: { xlsx: 'Keeps every sheet, formulas and formatting', ods: 'Every sheet, formulas and formatting, for LibreOffice', csv: 'Values only, for other programs' },
+    exportFormats: { xlsx: $t('Excel workbook (.xlsx)'), ods: $t('OpenDocument spreadsheet (.ods)'), csv: $t('CSV, this sheet (.csv)') },
+    exportHints: { xlsx: $t('Keeps every sheet, formulas and formatting'), ods: $t('Every sheet, formulas and formatting, for LibreOffice'), csv: $t('Values only, for use in other programs') },
     destroy () { v.destroy() }
   }
 }
@@ -95,7 +96,7 @@ function sheetComments (v) {
     const c = sheet.cols.indexOf(a.col)
     return r < 0 || c < 0 ? null : { sheet, r, c }
   }
-  const name = (sheet, r, c) => `cell ${a1(r, c)}${sheetList(v.ydoc).length > 1 ? ` in ${sheet.name}` : ''}`
+  const name = (sheet, r, c) => $t('cell {a1}{sheetListCount, plural, one {} other { in {name}}}', { a1: a1(r, c), sheetListCount: sheetList(v.ydoc).length, name: sheet.name })
   return {
     current () {
       const s = v.sheet
@@ -152,13 +153,13 @@ function createGrid ({ ydoc, awareness = null, host, readonly, sheetId = null, o
     onSelect: () => {},
     undo: readonly ? null : new Y.UndoManager([ydoc.getArray(SHEETS), ydoc.getMap(SHEET_DATA), ydoc.getMap(RULES), ydoc.getMap(CHARTS), ydoc.getMap(MERGES), ydoc.getMap(PICTURES)], { trackedOrigins: new Set([null]) })
   }
-  v.nameBox = el('input', { class: 'name-box', 'aria-label': 'Selected cell', spellcheck: 'false' })
-  v.formula = el('input', { class: 'formula-input', 'aria-label': 'Cell contents', spellcheck: 'false', readonly: readonly || null })
+  v.nameBox = el('input', { class: 'name-box', 'aria-label': $t('Selected cell'), spellcheck: 'false' })
+  v.formula = el('input', { class: 'formula-input', 'aria-label': $t('Cell contents'), spellcheck: 'false', readonly: readonly || null })
   v.table = el('table', { class: 'grid', role: 'grid' })
-  v.editor = el('textarea', { class: 'cell-editor', rows: '1', spellcheck: 'false', 'aria-label': 'Edit cell', hidden: true })
-  v.scroll = el('div', { class: 'grid-scroll', tabindex: '0', 'aria-label': 'Spreadsheet' }, v.table, v.editor)
-  v.more = el('button', { type: 'button', class: 'btn btn-quiet grid-more', onclick: () => { insertRows(ydoc, v.sheetId, v.sheet.rows.length, 100) } }, 'Add 100 more rows')
-  v.tabs = el('div', { class: 'sheet-tabs', role: 'tablist', 'aria-label': 'Sheets' })
+  v.editor = el('textarea', { class: 'cell-editor', rows: '1', spellcheck: 'false', 'aria-label': $t('Edit cell'), hidden: true })
+  v.scroll = el('div', { class: 'grid-scroll', tabindex: '0', 'aria-label': $t('Spreadsheet') }, v.table, v.editor)
+  v.more = el('button', { type: 'button', class: 'btn btn-quiet grid-more', onclick: () => { insertRows(ydoc, v.sheetId, v.sheet.rows.length, 100) } }, $t('Add 100 more rows'))
+  v.tabs = el('div', { class: 'sheet-tabs', role: 'tablist', 'aria-label': $t('Sheets') })
   v.said = el('p', { class: 'sr-only', role: 'status' })
   v.notice = el('div', { class: 'sheet-notice', role: 'status', hidden: true })
   v.root = el('div', { class: `sheet-app${readonly ? ' readonly' : ''}` },
@@ -443,7 +444,7 @@ function paintCell (cell, data, check = data?.check) {
   cell.classList.toggle('checked', box && data?.value === true)
   cell.classList.toggle('dropdown', check?.check === 'list')
   cell.classList.toggle('invalid', Boolean(data?.invalid))
-  const tip = data?.invalid ? `Not allowed here: ${describeRule(check)}` : data?.borrowed ? 'The answer saved in the file. commonSheets can’t work this one out, so it doesn’t change until Excel does.' : ''
+  const tip = data?.invalid ? $t('Invalid value: {describeRule}', { describeRule: describeRule(check) }) : data?.borrowed ? $t('This is the result saved in the file. commonSheets doesn’t support this formula, so the value updates only in Excel.') : ''
   if (cell.title !== tip) cell.title = tip
 }
 
@@ -465,15 +466,15 @@ function drawNotice (v) {
   const parts = []
   if (summary) {
     parts.push(el('span', {}, describeSummary(v.ydoc, v.sheetId)))
-    if (v.writable) parts.push(el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: () => { if (!writeSummary(v.ydoc, v.sheetId)) toast('The cells this summary came from are gone.') } }, 'Update groups'), el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: () => summaryDialog(v, null, v.sheetId) }, 'Change…'))
+    if (v.writable) parts.push(el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: () => { if (!writeSummary(v.ydoc, v.sheetId)) toast($t('The source cells for this summary no longer exist.')) } }, $t('Update groups')), el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: () => summaryDialog(v, null, v.sheetId) }, $t('Edit…')))
   }
   if (filter) {
     parts.push(el('span', {}, filter))
-    parts.push(el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: () => { v.filters.clear(); v.refresh() } }, 'Show all rows'))
+    parts.push(el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: () => { v.filters.clear(); v.refresh() } }, $t('Show all rows')))
   }
   if (away) {
-    parts.push(el('span', {}, `${away.toLocaleString()} row${away === 1 ? ' is' : 's are'} hidden in this file.`))
-    parts.push(el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: () => { (v.shown ||= new Set()).add(v.sheetId); v.refresh() } }, 'Show'))
+    parts.push(el('span', {}, $t('{away} row{away2, plural, one { is} other {s are}} hidden in this file.', { away: away.toLocaleString(locale()), away2: away })))
+    parts.push(el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: () => { (v.shown ||= new Set()).add(v.sheetId); v.refresh() } }, $t('Show')))
   }
   v.notice.replaceChildren(...parts)
   v.notice.hidden = !parts.length
@@ -517,7 +518,7 @@ function tell (v) {
   v.telling = setTimeout(() => {
     const cell = td(v, v.sel.r2, v.sel.c2)
     const typed = String(v.formula.value)
-    v.said.textContent = v.nameBox.value.includes(':') ? `${v.nameBox.value.replace(':', ' to ')} selected` : `${v.nameBox.value}, ${cell?.textContent.trim() || 'empty'}${typed.startsWith('=') ? ', worked out' : ''}`
+    v.said.textContent = v.nameBox.value.includes(':') ? $t('{value} selected', { value: v.nameBox.value.replace(':', '–') }) : $t('{value}, {textContent}{hasStartsWith, select, true {, calculated} other {}}', { value: v.nameBox.value, textContent: cell?.textContent.trim() || 'empty', hasStartsWith: Boolean(typed.startsWith('=')) })
   }, 150)
 }
 
@@ -550,7 +551,7 @@ function drawTabs (v) {
     onclick: () => switchTo(v, s.id),
     ondblclick: () => v.writable && renameTab(v, s),
     oncontextmenu: (e) => { e.preventDefault(); if (v.writable) tabMenu(v, e.currentTarget, s, i, sheets.length) }
-  }, s.name)), v.writable ? el('button', { type: 'button', class: 'sheet-tab add', 'aria-label': 'Add a sheet', title: 'Add a sheet', onclick: () => switchTo(v, addSheet(v.ydoc, {})) }, '+') : null)
+  }, s.name)), v.writable ? el('button', { type: 'button', class: 'sheet-tab add', 'aria-label': $t('Add a sheet'), title: $t('Add a sheet'), onclick: () => switchTo(v, addSheet(v.ydoc, {})) }, '+') : null)
 }
 
 function switchTo (v, id) {
@@ -563,22 +564,22 @@ function switchTo (v, id) {
 }
 
 async function renameTab (v, s) {
-  const name = await promptText({ title: 'Rename sheet', label: 'Name', value: s.name, confirm: 'Rename' })
+  const name = await promptText({ title: $t('Rename sheet'), label: $t('Name'), value: s.name, confirm: $t('Rename') })
   if (name) renameSheet(v.ydoc, s.id, name)
 }
 
 function tabMenu (v, anchor, s, i, count) {
   openMenu(anchor, [
-    { label: 'Rename…', onSelect: () => renameTab(v, s) },
-    { label: 'Move left', disabled: i === 0, onSelect: () => moveSheet(v.ydoc, s.id, i - 1) },
-    { label: 'Move right', disabled: i === count - 1, onSelect: () => moveSheet(v.ydoc, s.id, i + 1) },
+    { label: $t('Rename…'), onSelect: () => renameTab(v, s) },
+    { label: $t('Move left'), disabled: i === 0, onSelect: () => moveSheet(v.ydoc, s.id, i - 1) },
+    { label: $t('Move right'), disabled: i === count - 1, onSelect: () => moveSheet(v.ydoc, s.id, i + 1) },
     { sep: true },
     {
-      label: 'Delete sheet…',
+      label: $t('Delete sheet…'),
       danger: true,
       disabled: count <= 1,
       onSelect: async () => {
-        if (await confirmAction({ title: `Delete “${s.name}”?`, body: 'Formulas on other sheets that use it will show #REF!. You can bring it back from the version history.', confirm: 'Delete sheet' })) deleteSheet(v.ydoc, s.id)
+        if (await confirmAction({ title: $t('Delete “{name}”?', { name: s.name }), body: $t('Formulas on other sheets that refer to it will show #REF!. You can restore it from the version history.'), confirm: $t('Delete sheet') })) deleteSheet(v.ydoc, s.id)
       }
     }
   ], { label: s.name })
@@ -869,17 +870,17 @@ function linesMenu (v, anchor) {
   const rows = nr === 1 ? 'row' : `${nr} rows`
   const cols = nc === 1 ? 'column' : `${nc} columns`
   openMenu(anchor, [
-    { label: `Insert ${rows} above`, onSelect: () => insertRows(v.ydoc, v.sheetId, r0, nr) },
-    { label: `Insert ${rows} below`, onSelect: () => insertRows(v.ydoc, v.sheetId, r1 + 1, nr) },
-    { label: `Insert ${cols} left`, onSelect: () => insertCols(v.ydoc, v.sheetId, c0, nc) },
-    { label: `Insert ${cols} right`, onSelect: () => insertCols(v.ydoc, v.sheetId, c1 + 1, nc) },
+    { label: $t('Insert {rows} above', { rows }), onSelect: () => insertRows(v.ydoc, v.sheetId, r0, nr) },
+    { label: $t('Insert {rows} below', { rows }), onSelect: () => insertRows(v.ydoc, v.sheetId, r1 + 1, nr) },
+    { label: $t('Insert {cols} left', { cols }), onSelect: () => insertCols(v.ydoc, v.sheetId, c0, nc) },
+    { label: $t('Insert {cols} right', { cols }), onSelect: () => insertCols(v.ydoc, v.sheetId, c1 + 1, nc) },
     { sep: true },
-    { label: `Delete ${rows}`, danger: true, disabled: nr >= v.sheet.rows.length, onSelect: () => deleteRows(v.ydoc, v.sheetId, r0, nr) },
-    { label: `Delete ${cols}`, danger: true, disabled: nc >= v.sheet.cols.length, onSelect: () => deleteCols(v.ydoc, v.sheetId, c0, nc) },
+    { label: $t('Delete {rows}', { rows }), danger: true, disabled: nr >= v.sheet.rows.length, onSelect: () => deleteRows(v.ydoc, v.sheetId, r0, nr) },
+    { label: $t('Delete {cols}', { cols }), danger: true, disabled: nc >= v.sheet.cols.length, onSelect: () => deleteCols(v.ydoc, v.sheetId, c0, nc) },
     { sep: true },
     ...mergeItems(v),
-    { label: 'Clear contents', onSelect: () => clearRange(v.ydoc, v.sheetId, range(v.sel)) }
-  ], { label: 'Rows and columns' })
+    { label: $t('Clear contents'), onSelect: () => clearRange(v.ydoc, v.sheetId, range(v.sel)) }
+  ], { label: $t('Rows and columns') })
 }
 
 // Merging the selected cells, or taking merged ones apart.
@@ -888,8 +889,8 @@ function mergeItems (v) {
   const merged = v.sheet.merges.some((m) => overlap(m, at))
   const many = at.r1 > at.r0 || at.c1 > at.c0
   return [
-    many ? { label: 'Merge cells', onSelect: () => merge(v, at) } : null,
-    merged ? { label: 'Unmerge', onSelect: () => unmergeCells(v.ydoc, v.sheet, at) } : null,
+    many ? { label: $t('Merge cells'), onSelect: () => merge(v, at) } : null,
+    merged ? { label: $t('Unmerge'), onSelect: () => unmergeCells(v.ydoc, v.sheet, at) } : null,
     many || merged ? { sep: true } : null
   ].filter(Boolean)
 }
@@ -897,7 +898,7 @@ async function merge (v, rect) {
   const at = grown(rect, v.sheet.merges)
   const others = []
   for (const [r, c] of v.sheet.filled()) if (r >= at.r0 && r <= at.r1 && c >= at.c0 && c <= at.c1 && !(r === at.r0 && c === at.c0) && v.sheet.get(r, c)?.text) others.push([r, c])
-  if (others.length && !(await confirmAction({ title: 'Merge these cells?', body: `Only what’s in ${a1(at.r0, at.c0)} stays. ${others.length === 1 ? 'What’s in the other cell goes' : `What’s in the other ${others.length} goes`}.`, confirm: 'Merge' }))) return
+  if (others.length && !(await confirmAction({ title: $t('Merge these cells?'), body: $t('Only the content of {a1} is kept. {othersCount, plural, one {The content of the other cell is deleted} other {The content of the other {othersCount} is deleted}}.', { a1: a1(at.r0, at.c0), othersCount: others.length }), confirm: $t('Merge') }))) return
   v.ydoc.transact(() => {
     for (const [r, c] of others) clearRange(v.ydoc, v.sheetId, { r0: r, c0: c, r1: r, c1: c })
     mergeCells(v.ydoc, v.sheet, at)
@@ -921,7 +922,7 @@ function renderToolbar (v) {
   const format = el('select', {
     class: 'tool-select',
     'data-cmd': 'format',
-    'aria-label': 'Number format',
+    'aria-label': $t('Number format'),
     onchange: (e) => { style({ nf: e.target.value || null }); v.focus() }
   }, ...FORMATS.map(([value, label]) => el('option', { value }, label)))
   const decimals = (d) => () => {
@@ -932,49 +933,49 @@ function renderToolbar (v) {
   }
   setToolbar([...toolbarGroups([
     [
-      tool('undo', 'Undo', icons.undo, () => v.undo.undo(), { key: 'Mod-Z' }),
-      tool('redo', 'Redo', icons.redo, () => v.undo.redo(), { key: 'Mod-Shift-Z' })
+      tool('undo', $t('Undo'), icons.undo, () => v.undo.undo(), { key: 'Mod-Z' }),
+      tool('redo', $t('Redo'), icons.redo, () => v.undo.redo(), { key: 'Mod-Shift-Z' })
     ],
     [
-      tool('bold', 'Bold', el('b', {}, 'B'), () => toggleStyle(v, 'b'), { key: 'Mod-B' }),
-      tool('italic', 'Italic', el('i', {}, 'I'), () => toggleStyle(v, 'i'), { key: 'Mod-I' }),
-      tool('underline', 'Underline', el('u', {}, 'U'), () => toggleStyle(v, 'u'), { key: 'Mod-U' }),
-      tool('color', 'Text color', icons.color, (b) => swatchMenu(b, 'Text color', TEXT_COLORS, (c) => style({ fg: c }), () => style({ fg: null }), 'Default color'), { menu: true }),
-      tool('fill', 'Fill color', icons.highlight, (b) => swatchMenu(b, 'Fill color', FILL_COLORS, (c) => style({ bg: c }), () => style({ bg: null }), 'No fill'), { menu: true })
+      tool('bold', $t('Bold'), el('b', {}, 'B'), () => toggleStyle(v, 'b'), { key: 'Mod-B' }),
+      tool('italic', $t('Italic'), el('i', {}, 'I'), () => toggleStyle(v, 'i'), { key: 'Mod-I' }),
+      tool('underline', $t('Underline'), el('u', {}, 'U'), () => toggleStyle(v, 'u'), { key: 'Mod-U' }),
+      tool('color', $t('Text color'), icons.color, (b) => swatchMenu(b, $t('Text color'), TEXT_COLORS, (c) => style({ fg: c }), () => style({ fg: null }), $t('Default color')), { menu: true }),
+      tool('fill', $t('Fill color'), icons.highlight, (b) => swatchMenu(b, $t('Fill color'), FILL_COLORS, (c) => style({ bg: c }), () => style({ bg: null }), $t('No fill')), { menu: true })
     ],
     [
-      tool('alignLeft', 'Align left', icons.alignLeft, () => style({ al: 'left' })),
-      tool('alignCenter', 'Center', icons.alignCenter, () => style({ al: 'center' })),
-      tool('alignRight', 'Align right', icons.alignRight, () => style({ al: 'right' }))
+      tool('alignLeft', $t('Align left'), icons.alignLeft, () => style({ al: 'left' })),
+      tool('alignCenter', $t('Center'), icons.alignCenter, () => style({ al: 'center' })),
+      tool('alignRight', $t('Align right'), icons.alignRight, () => style({ al: 'right' }))
     ],
     [
       format,
-      tool('fewer', 'Fewer decimal places', el('span', { class: 'tool-text' }, '.0'), decimals(-1)),
-      tool('more', 'More decimal places', el('span', { class: 'tool-text' }, '.00'), decimals(1))
+      tool('fewer', $t('Decrease decimal places'), el('span', { class: 'tool-text' }, '.0'), decimals(-1)),
+      tool('more', $t('Increase decimal places'), el('span', { class: 'tool-text' }, '.00'), decimals(1))
     ],
     [
-      tool('merge', 'Merge or unmerge the selected cells', icons.merge, () => { const at = range(v.sel); if (v.sheet.merges.some((m) => overlap(m, at))) unmergeCells(v.ydoc, v.sheet, at); else if (at.r1 > at.r0 || at.c1 > at.c0) merge(v, at); else toast('Select the cells to merge first.') }),
-      tool('lines', 'Insert or delete rows and columns', icons.table, (b) => linesMenu(v, b), { menu: true }),
-      tool('sum', 'Add up, and find the number for a goal', el('span', { class: 'tool-text' }, 'Σ'), (b) => openMenu(b, [
-        { heading: 'Below the selected cells' },
-        ...[['SUM', 'Sum'], ['AVERAGE', 'Average'], ['COUNT', 'Count'], ['MIN', 'Smallest'], ['MAX', 'Largest']].map(([fn, label]) => ({ label, onSelect: () => autoSum(v, fn) })),
+      tool('merge', $t('Merge or unmerge the selected cells'), icons.merge, () => { const at = range(v.sel); if (v.sheet.merges.some((m) => overlap(m, at))) unmergeCells(v.ydoc, v.sheet, at); else if (at.r1 > at.r0 || at.c1 > at.c0) merge(v, at); else toast($t('Select the cells to merge first.')) }),
+      tool('lines', $t('Insert or delete rows and columns'), icons.table, (b) => linesMenu(v, b), { menu: true }),
+      tool('sum', $t('Sum, and goal seek'), el('span', { class: 'tool-text' }, 'Σ'), (b) => openMenu(b, [
+        { heading: $t('Below the selected cells') },
+        ...[['SUM', $t('Sum')], ['AVERAGE', $t('Average')], ['COUNT', $t('Count')], ['MIN', $t('Minimum')], ['MAX', $t('Maximum')]].map(([fn, label]) => ({ label, onSelect: () => autoSum(v, fn) })),
         { sep: true },
-        { label: 'Goal seek…', hint: 'What a number has to be for a formula to come out right', onSelect: () => goalDialog(v) }
-      ], { label: 'Work out' }), { menu: true })
+        { label: $t('Goal seek…'), hint: $t('Find the input a formula needs to reach a target'), onSelect: () => goalDialog(v) }
+      ], { label: $t('Calculate') }), { menu: true })
     ],
     [
-      tool('sort', 'Sort', icons.sort, (b) => sortMenu(v, b), { menu: true }),
-      tool('filter', 'Filter this column (only you see it)', icons.filter, () => filterDialog(v), { menu: true }),
-      tool('freeze', 'Freeze rows and columns', icons.freeze, (b) => freezeMenu(v, b), { menu: true })
+      tool('sort', $t('Sort'), icons.sort, (b) => sortMenu(v, b), { menu: true }),
+      tool('filter', $t('Filter this column (only for you)'), icons.filter, () => filterDialog(v), { menu: true }),
+      tool('freeze', $t('Freeze rows and columns'), icons.freeze, (b) => freezeMenu(v, b), { menu: true })
     ],
     [
-      tool('rules', 'Conditional formatting', icons.condition, () => formatRulesDialog(v), { menu: true }),
-      tool('checks', 'Dropdown, checkbox or allowed numbers', icons.dropdown, () => checksDialog(v), { menu: true })
+      tool('rules', $t('Conditional formatting'), icons.condition, () => formatRulesDialog(v), { menu: true }),
+      tool('checks', $t('Data validation: dropdown, checkbox or allowed numbers'), icons.dropdown, () => checksDialog(v), { menu: true })
     ],
     [
-      tool('picture', 'Insert a picture', icons.image, () => insertPicture(v)),
-      tool('chart', 'Insert a chart', icons.chart, () => insertChart(v, chartRange(v), usedRange(v.sheet))),
-      tool('summary', 'Summarize by group (pivot table)', icons.summary, () => summaryDialog(v, (id) => { switchTo(v, id); if (/\.[ct]sv$/i.test(v.o.local?.rel || '')) toast('A .csv holds one sheet, so this one won’t be in it. Export as Excel to keep it.') }), { menu: true })
+      tool('picture', $t('Insert an image'), icons.image, () => insertPicture(v)),
+      tool('chart', $t('Insert a chart'), icons.chart, () => insertChart(v, chartRange(v), usedRange(v.sheet))),
+      tool('summary', $t('Pivot table'), icons.summary, () => summaryDialog(v, (id) => { switchTo(v, id); if (/\.[ct]sv$/i.test(v.o.local?.rel || '')) toast($t('A .csv file contains only one sheet, so this sheet won’t be included. Export as Excel to keep it.')) }), { menu: true })
     ]
   ])])
   syncToolbar(v)
@@ -989,7 +990,7 @@ function chartRange (v) {
 // Puts =SUM(...) (or another) of the selection in the cell just below it.
 function autoSum (v, fn = 'SUM') {
   const { r0, c0, r1, c1 } = range(v.sel)
-  if (r0 === r1 && c0 === c1) { toast('Select the cells first, then choose Σ.'); return }
+  if (r0 === r1 && c0 === c1) { toast($t('Select cells first, then choose Σ.')); return }
   const target = r1 + 1
   if (target >= v.sheet.rows.length) insertRows(v.ydoc, v.sheetId, v.sheet.rows.length, 1)
   for (let c = c0; c <= c1; c++) setCell(v.ydoc, v.sheetId, target, c, `=${fn}(${a1(r0, c)}:${a1(r1, c)})`)

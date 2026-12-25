@@ -13,7 +13,8 @@
 // kept in the Drive's index (drive.layout()), so they follow you between
 // your computers. Folding the bar to icons is kept per computer.
 
-import { $, el, svg, plural, openMenu, promptText, toast } from './ui.js'
+import { $t } from '@commonplace/words'
+import { $, el, svg, openMenu, promptText, toast } from './ui.js'
 import { icons, kindIcon } from './icons.js'
 import { state, cp, savePrefs } from './state.js'
 import { openOrg } from './orgs-view.js'
@@ -36,7 +37,7 @@ export function initNav (h) {
     const folded = !document.body.classList.contains('nav-folded')
     document.body.classList.toggle('nav-folded', folded)
     try { localStorage.setItem(FOLD_KEY, folded ? '1' : '0') } catch {}
-    $('#nav-fold').setAttribute('aria-label', folded ? 'Unfold the sidebar' : 'Fold the sidebar')
+    $('#nav-fold').setAttribute('aria-label', folded ? $t('Expand sidebar') : $t('Collapse sidebar'))
   })
   wireResize()
   loadLayout()
@@ -98,41 +99,41 @@ export function renderNav () {
   const place = (id) => item({ key: `view:${id}`, label: VIEWS[id].name, icon: svg(VIEWS[id].icon), onclick: () => goView(id) })
 
   const sections = [section(null, null,
-    el('button', { type: 'button', class: 'nav-find', title: `Go to anything (${KEY})`, onclick: () => openGo() }, svg(icons.search), el('span', { class: 'nav-label' }, 'Go to…'), el('kbd', {}, KEY)),
+    el('button', { type: 'button', class: 'nav-find', title: $t('Search and commands ({KEY})', { KEY }), onclick: () => openGo() }, svg(icons.search), el('span', { class: 'nav-label' }, $t('Search…')), el('kbd', {}, KEY)),
     place('all'),
     place('work'),
     state.files.some((f) => f.kind === 'requests' && !f.trashedAt) ? place('requests') : null,
-    state.files.some((f) => f.kind === 'mail' && !f.trashedAt) ? item({ key: 'app:mail', label: 'Mail', icon: svg(icons.mail), onclick: () => goApp('mail') }) : null)]
+    state.files.some((f) => f.kind === 'mail' && !f.trashedAt) ? item({ key: 'app:mail', label: $t('Mail'), icon: svg(icons.mail), onclick: () => goApp('mail') }) : null)]
 
   const pins = layout.pinned.map((p) => pinItem(p, item)).filter(Boolean)
-  if (pins.length) sections.push(section('pinned', 'Pinned', ...pins))
+  if (pins.length) sections.push(section('pinned', $t('Pinned'), ...pins))
 
   const top = (f) => !state.folders.find((p) => p.id === f.parentId)?.shared
   const shared = [
     ...state.orgs.filter((x) => !x.waiting).flatMap((o) => [
-      item({ key: `org:${o.id}`, label: o.name, icon: svg(icons.org), onclick: () => openOrg(o.id), extra: o.requests.length ? el('span', { class: 'nav-extra', title: 'Asking to join' }, String(o.requests.length)) : null }),
+      item({ key: `org:${o.id}`, label: o.name, icon: svg(icons.org), onclick: () => openOrg(o.id), extra: o.requests.length ? el('span', { class: 'nav-extra', title: $t('Requests to join') }, String(o.requests.length)) : null }),
       ...state.folders.filter((f) => f.org?.id === o.id && !f.project && top(f)).sort(byName).map((f) => { const b = folderItem(f, item); b.classList.add('nav-in'); return b })
     ]),
     ...state.folders.filter((f) => f.shared && !f.org && !f.project && top(f)).sort(byName).map((f) => folderItem(f, item))
   ]
   if (shared.length) {
     const some = allShared || shared.length <= FEW_SHARED + 1 ? shared : shared.slice(0, FEW_SHARED)
-    sections.push(section('shared', 'Shared', ...some,
-      some.length < shared.length ? el('button', { type: 'button', class: 'nav-item nav-add', onclick: () => { allShared = true; renderNav() } }, el('span', { class: 'nav-label' }, `${shared.length - some.length} more`)) : null))
+    sections.push(section('shared', $t('Shared'), ...some,
+      some.length < shared.length ? el('button', { type: 'button', class: 'nav-item nav-add', onclick: () => { allShared = true; renderNav() } }, el('span', { class: 'nav-label' }, $t('{sharedCount} more', { sharedCount: shared.length - some.length }))) : null))
   }
 
-  sections.push(section('local', 'On this computer',
+  sections.push(section('local', $t('On this computer'),
     ...localRoots().filter((r) => !r.visiting).map((r) => item({
       key: `local:${r.id}`,
       label: r.name,
       icon: svg(icons.computer),
       onclick: () => goLocal(r.id, ''),
-      extra: r.missing ? el('span', { class: 'nav-extra', title: `Not at ${r.path} any more` }, 'missing') : null
+      extra: r.missing ? el('span', { class: 'nav-extra', title: $t('No longer at {path}', { path: r.path }) }, $t('missing')) : null
     })),
-    el('button', { type: 'button', class: 'nav-item nav-add', title: 'Add a folder from this computer', onclick: addLocalFolder }, el('span', { class: 'nav-plus', 'aria-hidden': 'true' }, '+'), el('span', { class: 'nav-label' }, 'Add a folder'))))
+    el('button', { type: 'button', class: 'nav-item nav-add', title: $t('Add a folder from this computer'), onclick: addLocalFolder }, el('span', { class: 'nav-plus', 'aria-hidden': 'true' }, '+'), el('span', { class: 'nav-label' }, $t('Add a folder')))))
 
   sections.push(el('div', { class: 'nav-spacer' }),
-    section(null, null, el('button', { type: 'button', class: 'nav-item nav-more', 'aria-haspopup': 'dialog', title: 'Every app, view and tag, and the trash', onclick: (e) => openMore(e.currentTarget) }, svg(icons.grid), el('span', { class: 'nav-label' }, 'Everything else'))))
+    section(null, null, el('button', { type: 'button', class: 'nav-item nav-more', 'aria-haspopup': 'dialog', title: $t('All apps, views and tags, and the trash'), onclick: (e) => openMore(e.currentTarget) }, svg(icons.grid), el('span', { class: 'nav-label' }, $t('More')))))
   list.replaceChildren(...sections)
 }
 let allShared = false
@@ -161,7 +162,7 @@ function folderItem (f, item) {
     label: f.name,
     icon: folderIcon(f),
     onclick: () => (f.project ? hooks.openDocument(f.project) : goFolder(f.id)),
-    extra: live ? el('span', { class: 'status-mark status-live', title: `${plural(live, 'file')} open now` }) : null
+    extra: live ? el('span', { class: 'status-mark status-live', title: $t('{n, plural, one {# file} other {# files}} open', { n: live }) }) : null
   })
 }
 
@@ -185,7 +186,7 @@ function pinItem (p, item) {
   } else {
     const f = state.files.find((x) => x.docId === p.id && !x.trashedAt)
     if (!f) return null
-    b = item({ key: `file:${f.docId}`, label: f.title || 'Untitled', icon: colored(svg(kindIcon(f.kind, f.thumb?.kind)), f.kind), onclick: () => hooks.openDocument(f.docId) })
+    b = item({ key: `file:${f.docId}`, label: f.title || $t('Untitled'), icon: colored(svg(kindIcon(f.kind, f.thumb?.kind)), f.kind), onclick: () => hooks.openDocument(f.docId) })
   }
   b.draggable = true
   b.addEventListener('dragstart', (e) => { e.dataTransfer.setData('application/x-commonplace-pin', JSON.stringify(p)); e.dataTransfer.effectAllowed = 'move' })
@@ -205,9 +206,9 @@ function pinItem (p, item) {
   b.addEventListener('contextmenu', (e) => {
     e.preventDefault()
     openMenu(b, [
-      p.type === 'view' || p.type === 'tabs' ? { label: 'Rename…', onSelect: () => renamePin(p) } : null,
-      p.type === 'tabs' && openFiles().length ? { label: 'Make it the tabs open now', onSelect: () => { layout.pinned = layout.pinned.map((x) => (x.id === p.id ? { ...x, files: openFiles().slice(0, MOST_TABS) } : x)); save() } } : null,
-      { label: 'Remove from the sidebar', onSelect: () => togglePin(p.type, p.id) }], { label: 'Pinned' })
+      p.type === 'view' || p.type === 'tabs' ? { label: $t('Rename…'), onSelect: () => renamePin(p) } : null,
+      p.type === 'tabs' && openFiles().length ? { label: $t('Replace with the tabs open now'), onSelect: () => { layout.pinned = layout.pinned.map((x) => (x.id === p.id ? { ...x, files: openFiles().slice(0, MOST_TABS) } : x)); save() } } : null,
+      { label: $t('Remove from the sidebar'), onSelect: () => togglePin(p.type, p.id) }], { label: $t('Pinned') })
   })
   return b
 }
@@ -224,7 +225,7 @@ export function viewName (filter, type = 'all') {
 }
 
 async function renamePin (p) {
-  const name = await promptText({ title: p.type === 'tabs' ? 'Rename this set' : 'Rename this view', label: 'Name', value: p.name || viewName(...p.id.split(' ')), confirm: 'Rename' })
+  const name = await promptText({ title: p.type === 'tabs' ? $t('Rename group') : $t('Rename view'), label: $t('Name'), value: p.name || viewName(...p.id.split(' ')), confirm: $t('Rename') })
   if (!name) return
   layout.pinned = layout.pinned.map((x) => (x.type === p.type && x.id === p.id ? { ...x, name } : x))
   save()
@@ -237,17 +238,17 @@ export const tabSets = () => layout.pinned.filter((p) => p.type === 'tabs')
 
 export async function keepTabs () {
   const files = openFiles().slice(0, MOST_TABS)
-  const name = await promptText({ title: `Keep these ${files.length} tabs`, label: 'Name', placeholder: 'Launch week', confirm: 'Keep', body: 'They’re kept in your sidebar as a set, to open together again.' })
+  const name = await promptText({ title: $t('Save these {filesCount} tabs', { filesCount: files.length }), label: $t('Name'), placeholder: $t('Launch week'), confirm: $t('Save'), body: $t('Saves these tabs as a group in your sidebar, so you can reopen them together.') })
   if (!name) return
   layout.pinned = [...layout.pinned, { type: 'tabs', id: Math.random().toString(36).slice(2, 10), name, files }]
   save()
-  toast(`“${name}” is in your sidebar`)
+  toast($t('“{name}” added to your sidebar', { name }))
 }
 
 export function openKept (p) {
   const back = openSet(p.files)
-  if (!back) { toast('None of those files are in your Drive any more.'); return }
-  toast(`Opened “${p.name}”`, { label: 'Put back what was open', run: back })
+  if (!back) { toast($t('None of these files are in your Drive anymore.')); return }
+  toast($t('Opened “{name}”', { name: p.name }), { label: $t('Reopen previous tabs'), run: back })
 }
 
 // ---- going places -------------------------------------------------------------

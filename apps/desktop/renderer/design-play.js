@@ -2,22 +2,23 @@
 // given somewhere to go goes there, as it would in the finished app. A
 // shape's `goes` is a frame's id, or 'back'; `comes` how the next one arrives.
 
+import { $t } from '@commonplace/words'
 import { readyShapes, childrenOf, paintOrder } from '@commonplace/design/model'
 import { frameSvg } from '@commonplace/design/render'
 import { readMotion } from '@commonplace/design/motion'
 import { el, toast } from './ui.js'
 
-export const ARRIVES = [['none', 'At once'], ['fade', 'Fading in'], ['left', 'From the right'], ['right', 'From the left'], ['up', 'From below']]
+export const ARRIVES = [['none', $t('Instant')], ['fade', $t('Fade')], ['left', $t('Slide from right')], ['right', $t('Slide from left')], ['up', $t('Slide from bottom')]]
 
 export function playDesign (v) {
   const all = readyShapes(v.ydoc, undefined, v.measure)
   const frames = all.filter((s) => s.type === 'frame').sort((a, b) => a.y - b.y || a.x - b.x)
-  if (!frames.length) return toast('Add a frame first: that’s a screen to try out.')
+  if (!frames.length) return toast($t('Add a frame first to preview the prototype.'))
   const byId = new Map(all.map((s) => [s.id, s]))
   const motion = readMotion(v.ydoc)
   const picked = [...v.selected].map((id) => byId.get(id)).map((s) => { while (s && s.type !== 'frame') s = byId.get(s.parent); return s }).find(Boolean)
   const been = []
-  const stage = el('div', { class: 'design-play', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Trying out the design', tabindex: '0' })
+  const stage = el('div', { class: 'design-play', role: 'dialog', 'aria-modal': 'true', 'aria-label': $t('Prototype preview'), tabindex: '0' })
   const says = el('p', { class: 'design-play-says' })
   let now = null
 
@@ -35,7 +36,7 @@ export function playDesign (v) {
     const spots = paintOrder(all).filter((s) => s.goes && kids.some((c) => c.id === s.id)).map((s) => el('button', {
       type: 'button',
       class: 'design-spot',
-      'aria-label': s.goes === 'back' ? 'Back' : `Go to ${byId.get(s.goes)?.name || 'a frame'}`,
+      'aria-label': s.goes === 'back' ? $t('Back') : $t('Go to {name}', { name: byId.get(s.goes)?.name || $t('a frame') }),
       style: `left:${(s.x - f.x) * k}px;top:${(s.y - f.y) * k}px;width:${s.w * k}px;height:${s.h * k}px;${s.turn ? `rotate:${s.turn}deg` : ''}`,
       onclick: (e) => { e.stopPropagation(); follow(s) }
     }))
@@ -45,7 +46,7 @@ export function playDesign (v) {
     screen.addEventListener('click', () => { screen.classList.remove('hint'); void screen.offsetWidth; screen.classList.add('hint') })
     for (const old of stage.querySelectorAll('.design-screen')) { old.inert = true; old.classList.add('leaving'); setTimeout(() => old.remove(), 260) }
     stage.prepend(screen)
-    says.textContent = `${f.name || 'Frame'}${spots.length ? '' : ' · nothing on it goes anywhere yet'} · arrows for the next, Esc to stop`
+    says.textContent = $t('{name}{hasSpotsCount, select, true {} other { · no click destinations set}} · use the arrow keys to change frames, Esc to stop', { name: f.name || $t('Frame'), hasSpotsCount: Boolean(spots.length) })
   }
   // What moves on it, moving: drawn over the still one while it shows.
   async function moves (f, screen, k) {
@@ -78,7 +79,7 @@ export function playDesign (v) {
     e.stopPropagation()
     if (does) { e.preventDefault(); does() }
   }
-  stage.append(says, el('button', { type: 'button', class: 'design-play-stop', 'aria-label': 'Stop', title: 'Stop (Esc)', onclick: stop }, '×'))
+  stage.append(says, el('button', { type: 'button', class: 'design-play-stop', 'aria-label': $t('Stop'), title: $t('Stop (Esc)'), onclick: stop }, '×'))
   document.body.append(stage)
   document.addEventListener('keydown', onKey, true)
   window.addEventListener('resize', again)

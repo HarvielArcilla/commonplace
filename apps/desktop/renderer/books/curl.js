@@ -19,6 +19,7 @@
 // arriving: its flat front is cut out of the canvas so the live page shows,
 // and the snapshot underneath is the whole old page.
 
+
 const VS_BASE = `
 attribute vec2 aPos;
 void main() { gl_Position = vec4(aPos, 0.999, 1.0); }`

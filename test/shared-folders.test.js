@@ -115,7 +115,7 @@ test('sharing one of my folders brings its subfolders and my files along', async
   assert.equal(maya.describe(a).folderId, shared)
   assert.equal(maya.describe(b).folderId, kitchen.id)
   // A folder can't go into itself.
-  assert.throws(() => maya.moveFile(shared, kitchen.id), /inside itself/)
+  assert.throws(() => maya.moveFile(shared, kitchen.id), /A folder can’t be moved into itself\./)
   // Personal folders don't go inside shared ones.
   const other = maya.createFolder('Other')
   assert.throws(() => maya.moveFolder(other, shared), /Share this folder first/)
@@ -166,7 +166,7 @@ test('a shared folder moves into another and out again; its people follow', asyn
   await until(() => sam.describe(list)?.role === 'editor' && text(sam, list) === 'Tomatoes.', 40000, 'Sam to get the seed list through the club')
   assert.equal(sam.listFolders().find((f) => f.id === seeds)?.parentId, club)
   // Not into itself.
-  assert.throws(() => maya.moveFile(club, seeds), /inside itself/)
+  assert.throws(() => maya.moveFile(club, seeds), /A folder can’t be moved into itself\./)
 
   // Out again: Sam stops getting it.
   maya.moveFile(seeds, null)

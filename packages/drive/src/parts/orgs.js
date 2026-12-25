@@ -7,6 +7,7 @@
 // nothing, and two admins doing it at once are sorted out like any two
 // people changing who has access (core/chain.js).
 
+import { $t } from '@commonplace/words'
 import crypto from 'node:crypto'
 import { encodeInvite, sealTo, isOwnerRole, RANK, isDocId, isHex64, PEOPLE } from '@commonplace/core'
 import { choose, outdated, forget } from '../choices.js'
@@ -33,7 +34,7 @@ export class Orgs {
   _orgEntries () { return this.ofType('org').filter((e) => !e.ended) }
   _org (orgId) {
     const doc = this.files.get(orgId)?.type === 'org' && this.engine.getDoc(orgId)
-    if (!doc) throw new Error('No such organization.')
+    if (!doc) throw new Error($t('This organization doesn’t exist.'))
     return doc
   }
 
@@ -83,11 +84,11 @@ export class Orgs {
       const admins = new Set(people.filter((p) => p.admin).map((p) => p.userId))
       return {
         id: e.docId,
-        name: e.type && doc?.meta.get('title') ? e.title : 'Joining…',
+        name: e.type && doc?.meta.get('title') ? e.title : $t('Joining…'),
         waiting: !this.engine.access(e.docId)?.role || Boolean(this.engine.access(e.docId)?.waitingForApproval),
         admin,
         people,
-        requests: admin ? this.engine.requests(e.docId).map((r) => ({ userId: r.userId, name: r.name || 'Someone' })) : [],
+        requests: admin ? this.engine.requests(e.docId).map((r) => ({ userId: r.userId, name: r.name || $t('Someone') })) : [],
         groups: [...org.groups.values()].map((g) => ({ id: g.id, name: g.name, people: [...g.people].filter((u) => ids.includes(u)) })).sort((a, b) => a.name.localeCompare(b.name)),
         folders: [...org.folders.values()].map((f) => ({
           id: f.id,
@@ -107,12 +108,12 @@ export class Orgs {
 
   // ---- running one (admins) ------------------------------------------------------
 
-  async createOrg (name) { return this.create('org', cleanOrgName(name) || 'Organization') }
+  async createOrg (name) { return this.create('org', cleanOrgName(name) || $t('Organization')) }
 
   // fn(set, doc): set(map, key, value) decides something; null takes it back.
   _run (orgId, fn) {
     const doc = this._org(orgId)
-    if (!doc.members.owns(this.identity.userId)) throw new Error('Only the organization’s admins can change that.')
+    if (!doc.members.owns(this.identity.userId)) throw new Error($t('Only the organization’s admins can change this.'))
     doc.ydoc.transact(() => fn((map, key, value) => choose(doc.ydoc.getMap(map), key, value, this.identity.userId), doc), 'local')
     this._tend(orgId)
     this._changed()
@@ -121,16 +122,16 @@ export class Orgs {
   // A link to join it. Nobody comes in as an admin with a link.
   orgInvite (orgId, { ask = true, expiresIn = 7 * DAY, note = '' } = {}) { return this.invite(orgId, 'viewer', { ask, expiresIn, note }) }
 
-  renameOrg (orgId, name) { this._run(orgId, (set, doc) => doc.meta.set('title', cleanOrgName(name) || 'Organization')) }
+  renameOrg (orgId, name) { this._run(orgId, (set, doc) => doc.meta.set('title', cleanOrgName(name) || $t('Organization'))) }
 
   // One more admin, or one fewer. It always keeps its owner, who is one.
   setOrgAdmin (orgId, userId, admin) {
     const doc = this._org(orgId)
-    if (!doc.members.owns(this.identity.userId)) throw new Error('Only the organization’s admins can change that.')
+    if (!doc.members.owns(this.identity.userId)) throw new Error($t('Only the organization’s admins can change this.'))
     const m = doc.members.member(userId)
-    if (!m) throw new Error('They aren’t in this organization.')
+    if (!m) throw new Error($t('This person isn’t in the organization.'))
     if (isOwnerRole(m.role) === Boolean(admin)) return
-    if (!admin && doc.members.detailed().filter((x) => isOwnerRole(x.role)).length < 2) throw new Error('An organization needs an admin. Make someone else one first.')
+    if (!admin && doc.members.detailed().filter((x) => isOwnerRole(x.role)).length < 2) throw new Error($t('An organization needs at least one admin. Make someone else an admin first.'))
     const heir = m.role === 'owner' ? this._heir(doc, userId) : null
     this.engine.changeMembers(orgId, { owner: heir, roles: [{ userId, role: admin ? 'coowner' : 'viewer' }] })
     this._tend(orgId)
@@ -144,8 +145,8 @@ export class Orgs {
 
   // Makes a group, or renames one. Returns its id.
   setOrgGroup (orgId, name, id = crypto.randomBytes(4).toString('hex')) {
-    if (!isGroupId(id)) throw new Error('No such group.')
-    if (!cleanOrgName(name)) throw new Error('Give the group a name.')
+    if (!isGroupId(id)) throw new Error($t('This group doesn’t exist.'))
+    if (!cleanOrgName(name)) throw new Error($t('Enter a group name.'))
     this._run(orgId, (set) => set('groups', id, cleanOrgName(name)))
     return id
   }
@@ -156,8 +157,8 @@ export class Orgs {
 
   setInGroup (orgId, groupId, userId, on) {
     this._run(orgId, (set, doc) => {
-      if (!readOrg(doc.ydoc).groups.has(groupId) || !isHex64(userId)) throw new Error('No such group.')
-      if (on && !doc.members.member(userId)) throw new Error('They aren’t in this organization.')
+      if (!readOrg(doc.ydoc).groups.has(groupId) || !isHex64(userId)) throw new Error($t('This group doesn’t exist.'))
+      if (on && !doc.members.member(userId)) throw new Error($t('This person isn’t in the organization.'))
       set('in', `${groupId}/${userId}`, on ? true : null)
     })
   }
@@ -165,7 +166,7 @@ export class Orgs {
   // A new folder of the organization's. Until someone's given it, only the
   // admins have it.
   async createOrgFolder (orgId, name) {
-    if (!this._org(orgId).members.owns(this.identity.userId)) throw new Error('Only the organization’s admins can add a folder to it.')
+    if (!this._org(orgId).members.owns(this.identity.userId)) throw new Error($t('Only the organization’s admins can add a folder to it.'))
     const id = await this.createSharedFolder(name)
     this.addOrgFolder(orgId, id)
     return id
@@ -173,10 +174,10 @@ export class Orgs {
 
   // Makes a shared folder of mine the organization's: its admins co-own it.
   addOrgFolder (orgId, folderId) {
-    if (!this.shared.isFolder(folderId)) throw new Error('Only a shared folder can belong to an organization.')
-    if (this.shared.spaceOf(folderId)) throw new Error('Move this folder out of the folder it’s in first.')
-    if (this.orgOf(folderId)) throw new Error('This folder belongs to an organization already.')
-    if (!this.engine.access(folderId)?.owns) throw new Error('Only the folder’s owner can hand it to an organization.')
+    if (!this.shared.isFolder(folderId)) throw new Error($t('Only a shared folder can belong to an organization.'))
+    if (this.shared.spaceOf(folderId)) throw new Error($t('Move this folder out of its parent folder first.'))
+    if (this.orgOf(folderId)) throw new Error($t('This folder already belongs to an organization.'))
+    if (!this.engine.access(folderId)?.owns) throw new Error($t('Only the folder’s owner can add it to an organization.'))
     this._run(orgId, (set) => set('folders', folderId, true))
   }
 
@@ -184,10 +185,10 @@ export class Orgs {
   // things, and the group handles them. Returns its id.
   async createOrgQueue (orgId, groupId) {
     const org = this._org(orgId)
-    if (!org.members.owns(this.identity.userId)) throw new Error('Only the organization’s admins can do that.')
+    if (!org.members.owns(this.identity.userId)) throw new Error($t('Only the organization’s admins can do this.'))
     const { groups, queues } = readOrg(org.ydoc)
-    if (!groups.has(groupId)) throw new Error('No such group.')
-    if ([...queues.values()].some((q) => q.group === groupId)) throw new Error('This group takes requests already.')
+    if (!groups.has(groupId)) throw new Error($t('This group doesn’t exist.'))
+    if ([...queues.values()].some((q) => q.group === groupId)) throw new Error($t('This group already accepts requests.'))
     const id = await this.createQueue(`${groups.get(groupId).name} requests`)
     this._run(orgId, (set) => set('queues', id, groupId))
     return id
@@ -212,10 +213,10 @@ export class Orgs {
 
   // Who gets a folder: subject is 'all', 'g:<group>' or 'p:<userId>'.
   setOrgAccess (orgId, folderId, subject, role) {
-    if (!isSubject(subject)) throw new Error('No such group.')
-    if (role && !ORG_ROLES.includes(role)) throw new Error('Unknown role.')
+    if (!isSubject(subject)) throw new Error($t('This group doesn’t exist.'))
+    if (role && !ORG_ROLES.includes(role)) throw new Error($t('Unknown role.'))
     this._run(orgId, (set, { ydoc }) => {
-      if (!readOrg(ydoc).folders.has(folderId)) throw new Error('No such folder.')
+      if (!readOrg(ydoc).folders.has(folderId)) throw new Error($t('This folder doesn’t exist.'))
       set('access', `${folderId}/${subject}`, role || null)
     })
   }
@@ -237,7 +238,7 @@ export class Orgs {
   // of its, on whichever admin's computer is on. What they put in its folders
   // stays. Their own Drive is theirs, and nothing here touches it.
   removeFromOrg (orgId, userId) {
-    if (userId === this.identity.userId) throw new Error('Another admin has to take you out.')
+    if (userId === this.identity.userId) throw new Error($t('Another admin has to remove you.'))
     const doc = this._org(orgId)
     const m = doc.members.member(userId)
     if (!m) return
@@ -281,16 +282,16 @@ export class Orgs {
     if (!doc?.members.owns(me)) return
     const org = readOrg(doc.ydoc)
     const names = doc.ydoc.getMap('names')
-    const person = (u) => (u === me ? this.identity.name : names.get(u) || 'Someone')
-    const folder = (id) => `“${this.files.get(id)?.title || 'a folder'}”`
-    const subject = (s) => (s === 'all' ? 'everyone' : s.startsWith('g:') ? org.groups.get(s.slice(2))?.name || 'a group' : person(s.slice(2)))
+    const person = (u) => (u === me ? this.identity.name : names.get(u) || $t('Someone'))
+    const folder = (id) => `“${this.files.get(id)?.title || $t('a folder')}”`
+    const subject = (s) => (s === 'all' ? 'everyone' : s.startsWith('g:') ? org.groups.get(s.slice(2))?.name || $t('a group') : person(s.slice(2)))
     const about = {
-      groups: (id) => `the group ${org.groups.get(id)?.name || ''}`.trim(),
-      in: (key) => { const [g, u] = key.split('/'); return `whether ${person(u)} is in ${org.groups.get(g)?.name || 'a group'}` },
-      folders: (id) => `whether ${folder(id)} is the organization’s`,
-      queues: (id) => `who handles ${folder(id)}`,
-      access: (key) => { const [id, s] = key.split('/'); return `what ${subject(s)} may do in ${folder(id)}` },
-      rules: (key) => ORG_RULES[key]?.about || 'the rules'
+      groups: (id) => $t('the group {name}', { name: org.groups.get(id)?.name || '' }).trim(),
+      in: (key) => { const [g, u] = key.split('/'); return $t('{person}’s membership of {name}', { person: person(u), name: org.groups.get(g)?.name || $t('a group') }) },
+      folders: (id) => $t('the ownership of {folder}', { folder: folder(id) }),
+      queues: (id) => $t('who handles {folder}', { folder: folder(id) }),
+      access: (key) => { const [id, s] = key.split('/'); return $t('{subject}’s access to {folder}', { subject: subject(s), folder: folder(id) }) },
+      rules: (key) => ORG_RULES[key]?.about || $t('the rules')
     }
     const news = []
     doc.ydoc.transact(() => {

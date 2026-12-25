@@ -8,9 +8,10 @@
 // The moment is part of the name, so two people setting the same thing at the
 // same moment make one value, not two on top of each other. No DOM code.
 
+import { $t } from '@commonplace/words'
 import { gather, put } from './fields.js'
 
-export const EASES = [['smooth', 'Smoothly'], ['even', 'Evenly'], ['in', 'Slowly, then fast'], ['out', 'Fast, then slowly'], ['back', 'A little past, and back'], ['spring', 'With a spring'], ['bounce', 'Bouncing'], ['hold', 'All at once']]
+export const EASES = [['smooth', $t('Ease in and out')], ['even', $t('Linear')], ['in', $t('Ease in')], ['out', $t('Ease out')], ['back', $t('Back')], ['spring', $t('Spring')], ['bounce', $t('Bounce')], ['hold', $t('Hold')]]
 const known = new Set(EASES.map(([e]) => e))
 
 const bounce = (p) => {

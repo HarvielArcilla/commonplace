@@ -6,6 +6,7 @@
 // in the tray, the computer is asked not to doze off, and commonplace can
 // start with it.
 
+import { $t } from '@commonplace/words'
 import { app, powerSaveBlocker } from 'electron'
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
@@ -80,7 +81,7 @@ export class HereAlwaysOn {
   }
 
   showCode () {
-    if (!this.box) throw new Error('Turn it on first.')
+    if (!this.box) throw new Error($t('Turn on “Keep files for others” first.'))
     const { box } = this
     box.showCode({
       allow: async (who, words) => {

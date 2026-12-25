@@ -2,6 +2,7 @@
 // and sent, and what others ask this one to send because it has the account
 // (drafts.js in packages/mail says how a draft gets from one to the other).
 
+import { $t, locale } from '@commonplace/words'
 import { randomUUID } from 'node:crypto'
 import { addMessages, messagesMap } from '@commonplace/mail/model'
 import { askToSend, dropDraft, FAILED, filesOf, GOING, MOST_A_DAY, newDraft, notReady, readDraft, readDrafts, SENT, setDraft, UNSURE, WAITING, wordsFor } from '@commonplace/mail/drafts'
@@ -30,7 +31,7 @@ export class Outbox {
 
   destroy () { clearTimeout(this.soon); this.drive.engine.off('update', this.heard) }
 
-  get me () { return { by: this.drive.identity.userId, byName: this.drive.identity.name || 'Someone' } }
+  get me () { return { by: this.drive.identity.userId, byName: this.drive.identity.name || $t('Someone') } }
 
   // Somebody here pressed Send. Sent from here if this computer has the
   // account; if not, asked of one that does. -> 'sent' or 'asked'.
@@ -42,7 +43,7 @@ export class Outbox {
     if (why) throw new Error(why)
     if (this.mail.signIn(docId)?.smtp) { await this._go(docId, doc, d); return 'sent' }
     const keepers = keepersOf(doc.ydoc)
-    if (!keepers.length) throw new Error('No computer that has this account can send yet. Connect the account here, or ask whoever connected it to.')
+    if (!keepers.length) throw new Error($t('No computer with this account can send mail yet. Connect the account here, or ask the person who connected it to set up sending.'))
     askToSend(doc.ydoc, draftId, { keeper: (keepers.find((k) => k.others) || keepers[0]).id, ...this.me })
     return 'asked'
   }
@@ -55,9 +56,9 @@ export class Outbox {
     if (!doc) return
     for (const d of readDrafts(doc.ydoc)) {
       if (d.keeper !== this.drive.device.id || this.going.has(d.id)) continue
-      if (d.state === GOING) setDraft(doc.ydoc, d.id, { state: UNSURE, error: 'commonplace stopped while this was going. Look in the account’s Sent mail before sending it again.' })
+      if (d.state === GOING) setDraft(doc.ydoc, d.id, { state: UNSURE, error: $t('commonplace closed while sending this message. Check the account’s Sent mail before sending it again.') })
       if (d.state !== WAITING || !has.others) continue
-      const why = notReady(d) || (this._tooMany() ? 'This computer has sent as many as it does in a day for others.' : null)
+      const why = notReady(d) || (this._tooMany() ? $t('This computer has reached its daily limit for sending on behalf of others.') : null)
       if (why) { setDraft(doc.ydoc, d.id, { state: FAILED, error: why }); continue }
       this.asked.push(Date.now())
       this._go(docId, doc, d).catch(() => {})
@@ -69,7 +70,7 @@ export class Outbox {
   async _go (docId, doc, d) {
     const has = this.mail.signIn(docId)
     const password = this.mail.password(docId)
-    if (!password) throw new Error('This computer’s keychain wouldn’t give the password back. Connect the account again.')
+    if (!password) throw new Error($t('This computer’s keychain didn’t return the password. Connect the account again.'))
     this.going.add(d.id)
     const fail = (state, error) => { setDraft(doc.ydoc, d.id, { state, error }); throw new Error(error) }
     try {
@@ -78,7 +79,7 @@ export class Outbox {
       const message = messageOf(d, { words: wordsFor(doc.ydoc, d.id)?.toString() || '', account: { ...has.account, name: has.name, signature: has.signature }, files, id: randomUUID() })
       let sent
       try { sent = await sendMessage(has.smtp, password, message) } catch (err) {
-        return fail(err.unsure ? UNSURE : FAILED, err.unsure ? 'The connection stopped while this was going. Look in the account’s Sent mail before sending it again.' : explain(err))
+        return fail(err.unsure ? UNSURE : FAILED, err.unsure ? $t('The connection was lost while sending. Check the account’s Sent mail before sending it again.') : explain(err))
       }
       const m = await parseMessage(sent.raw)
       doc.ydoc.transact(() => {
@@ -110,12 +111,12 @@ export class Outbox {
     const guests = guestsOf(e)
     if (!guests.length) return null
     const from = box.ydoc.getMap('account').get('user')
-    if (e.from && (!e.asked || e.from !== from)) throw new Error(`Only ${e.from}, who asked everyone, can do that.`)
+    if (e.from && (!e.asked || e.from !== from)) throw new Error($t('Only the organizer, {from}, can do this.', { from: e.from }))
     const again = Boolean(e.asked)
     const now = { ...e, from, fromName: this.me.byName, number: (e.number || 0) + 1 }
     updateEvent(calendar, eventId, { from, asked: true, number: now.number })
-    const words = `${off ? 'This event is off' : again ? 'This event has changed' : `${this.me.byName} would like you to come`}: ${e.title || 'Untitled event'}\n${sayWhen(e)}${e.location ? `\n${e.location}` : ''}${e.notes && !off ? `\n\n${e.notes}` : ''}`
-    const id = newDraft(box.ydoc, { ...this.me, to: guests.map((g) => g.address).join(', '), subject: `${off ? 'Off' : again ? 'Changed' : 'Invitation'}: ${e.title || 'Untitled event'}`, text: words, ics: inviteIcs(eventId, now, { off }), method: off ? 'CANCEL' : 'REQUEST' })
+    const words = $t('{hasOff, select, true {This event was canceled} other {{hasAgain, select, true {This event was updated} other {{byName} invited you}}}}: {title}\n{sayWhen}{hasLocation, select, true {\n{location}} other {}}{hasNotes, select, true {\n\n{notes}} other {}}', { byName: !(off) && !(again) ? this.me.byName : '', hasAgain: Boolean(again), hasOff: Boolean(off), title: e.title || $t('Untitled event'), sayWhen: sayWhen(e), location: e.location ? e.location : '', hasLocation: Boolean(e.location), notes: (e.notes && !off) ? e.notes : '', hasNotes: Boolean(e.notes && !off) })
+    const id = newDraft(box.ydoc, { ...this.me, to: guests.map((g) => g.address).join(', '), subject: $t('{hasOff, select, true {Off} other {{hasAgain, select, true {Changed} other {Invitation}}}}: {title}', { hasAgain: Boolean(again), hasOff: Boolean(off), title: e.title || $t('Untitled event') }), text: words, ics: inviteIcs(eventId, now, { off }), method: off ? 'CANCEL' : 'REQUEST' })
     return this.send(mailboxId, id)
   }
 
@@ -125,11 +126,11 @@ export class Outbox {
     const box = this.mail.doc(mailboxId, true)
     const m = messagesMap(box.ydoc).get(messageId)
     const invite = readInvite(m?.ics)
-    if (!invite || invite.method === 'REPLY' || !Object.hasOwn(ANSWERS, says)) throw new Error('This invitation couldn’t be read.')
+    if (!invite || invite.method === 'REPLY' || !Object.hasOwn(ANSWERS, says)) throw new Error($t('This invitation couldn’t be read.'))
     let took = null
     if (calendarId && says !== 'no') {
       took = takeInvite(this._calendar(calendarId), invite)
-      if (!took) throw new Error('That calendar has a newer version of this event, or an event of its own by the same name.')
+      if (!took) throw new Error($t('That calendar has a newer version of this event, or a different event with the same ID.'))
     }
     if (invite.method === 'CANCEL' || !invite.event.from) return { took }
     const address = box.ydoc.getMap('account').get('user')
@@ -151,10 +152,10 @@ export class Outbox {
 
   _calendar (docId) {
     const doc = this.drive.getDoc(docId)
-    if (!doc || !canEdit(this.drive.engine.access(docId)?.role)) throw new Error('You can’t change that calendar.')
+    if (!doc || !canEdit(this.drive.engine.access(docId)?.role)) throw new Error($t('You don’t have permission to edit this calendar.'))
     return doc.ydoc
   }
 }
 
 export const keepersOf = (ydoc) => [...ydoc.getMap('account').entries()].filter(([k, v]) => k.startsWith('keeper:') && v?.name).map(([k, v]) => ({ id: k.slice(7), name: String(v.name), others: Boolean(v.others) }))
-const sayWhen = (e) => (e.allDay ? new Date(`${e.start}T12:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) : new Date(e.start).toLocaleString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }))
+const sayWhen = (e) => (e.allDay ? new Date(`${e.start}T12:00`).toLocaleDateString(locale(), { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) : new Date(e.start).toLocaleString(locale(), { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }))

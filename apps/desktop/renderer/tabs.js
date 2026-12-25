@@ -6,6 +6,7 @@
 // Kept for next time (on this computer): which files, their order, and
 // what was shown. A tab from last time loads when it's first shown.
 
+import { $t } from '@commonplace/words'
 import { openGo } from './go.js'
 import { openJot } from './jot.js'
 import { keepTabs } from './drive-nav.js'
@@ -30,12 +31,12 @@ const waiting = new Map() // a frame's window -> what to do once it's loaded
 
 const fileOf = (t) => state.files.find((f) => f.docId === t.docId)
 const holdsOf = (name) => (/\.(jpe?g|png|webp|avif|bmp|gif)$/i.test(name) ? 'image' : /\.(mp4|m4v|mov|webm|mkv|ogv)$/i.test(name) ? 'video' : /\.pdf$/i.test(name) ? 'pdf' : /\.(mp3|wav|flac|ogg|m4a|aac|aiff?|opus)$/i.test(name) ? 'audio' : null)
-const nameOf = (t) => fileOf(t)?.title || t.local?.rel.split('/').pop() || t.title || 'Untitled'
+const nameOf = (t) => fileOf(t)?.title || t.local?.rel.split('/').pop() || t.title || $t('Untitled')
 
 // ---- frames ------------------------------------------------------------------------
 
 function makeFrame () {
-  const frame = el('iframe', { class: 'tab-frame off loading', src: 'tab.html', allow: ALLOWED, title: 'File' })
+  const frame = el('iframe', { class: 'tab-frame off loading', src: 'tab.html', allow: ALLOWED, title: $t('File') })
   const loaded = new Promise((resolve) => { frame.told = resolve })
   $('#stage').append(frame)
   waiting.set(frame.contentWindow, frame.told)
@@ -157,7 +158,7 @@ function arranged () {
   save()
   const now = tabs.get(layout.focused(at))
   state.open = now ? { docId: now.docId, local: now.local } : null
-  document.title = now ? `${nameOf(now)} · commonplace` : 'commonplace'
+  document.title = now ? $t('{nameOf} · commonplace', { nameOf: nameOf(now) }) : 'commonplace'
   const says = JSON.stringify([here, at.focus])
   if (says === known) return
   const before = known ? JSON.parse(known)[0] : []
@@ -225,7 +226,7 @@ function draw () {
   requestAnimationFrame(fitNames)
   const both = $('#split')
   both.setAttribute('aria-pressed', String(Boolean(at.right)))
-  both.title = at.right ? 'Show one at a time' : 'Show two side by side'
+  both.title = at.right ? $t('Show one tab') : $t('Split view')
   both.setAttribute('aria-label', both.title)
 }
 
@@ -263,8 +264,8 @@ function makeTab (key) {
     oncontextmenu: (e) => { e.preventDefault(); tabMenu(node, key) },
     ondragstart: (e) => { e.dataTransfer.setData(DRAG, key); e.dataTransfer.effectAllowed = 'move'; setTimeout(() => document.body.classList.add('tab-dragging')) },
     ondragend: () => { document.body.classList.remove('tab-dragging'); $('#stage').removeAttribute('data-drop'); clearMark() }
-  }, el('span', { class: 'tab-icon' }, key === DRIVE ? svg(icons.folder) : null), el('span', { class: 'tab-name' }, 'Drive'),
-  key === DRIVE ? null : el('button', { type: 'button', class: 'tab-close', tabindex: '-1', title: 'Close', onclick: close }, '×'))
+  }, el('span', { class: 'tab-icon' }, key === DRIVE ? svg(icons.folder) : null), el('span', { class: 'tab-name' }, $t('Drive')),
+  key === DRIVE ? null : el('button', { type: 'button', class: 'tab-close', tabindex: '-1', title: $t('Close'), onclick: close }, '×'))
   return node
 }
 
@@ -278,7 +279,7 @@ function nameTab (node, t) {
   if (f?.kind) icon.classList.add(`kind-${f.kind}`)
   node.querySelector('.tab-icon').replaceChildren(icon)
   node.querySelector('.tab-name').textContent = name
-  node.querySelector('.tab-close').setAttribute('aria-label', `Close ${name}`)
+  node.querySelector('.tab-close').setAttribute('aria-label', $t('Close {name}', { name }))
   node.title = t.local ? t.local.rel : name
 }
 
@@ -289,15 +290,15 @@ function tabMenu (anchor, key) {
   const all = (keys) => () => keys.forEach((k) => tabs.get(k) && drop(tabs.get(k)))
   openMenu(anchor, [
     at.right
-      ? { label: layout.sideOf(at, key) === 'left' ? 'Move to the right' : 'Move to the left', onSelect: () => { at = layout.put(at, key, layout.sideOf(at, key) === 'left' ? 'right' : 'left'); arranged() } }
-      : { label: 'Show beside', hint: 'Next to what you’re looking at', disabled: key === layout.focused(at), onSelect: () => show(key, 'beside') },
-    at.right ? { label: 'Show one at a time', onSelect: toggleSplit } : null,
-    openFiles().length > 1 ? { label: 'Keep these tabs as a set…', hint: 'In the sidebar, to open together again', onSelect: () => keepTabs() } : null,
+      ? { label: layout.sideOf(at, key) === 'left' ? $t('Move to the right') : $t('Move to the left'), onSelect: () => { at = layout.put(at, key, layout.sideOf(at, key) === 'left' ? 'right' : 'left'); arranged() } }
+      : { label: $t('Open in split view'), hint: $t('Next to the current tab'), disabled: key === layout.focused(at), onSelect: () => show(key, 'beside') },
+    at.right ? { label: $t('Show one tab'), onSelect: toggleSplit } : null,
+    openFiles().length > 1 ? { label: $t('Save tabs as a group…'), hint: $t('In the sidebar, so you can reopen them together'), onSelect: () => keepTabs() } : null,
     t ? { sep: true } : null,
-    t ? { label: 'Close', onSelect: () => drop(t) } : null,
-    others.length ? { label: t ? 'Close the others' : 'Close every file', onSelect: all(others) } : null,
-    t && after.length ? { label: 'Close those after it', onSelect: all(after) } : null
-  ], { label: 'Tab' })
+    t ? { label: $t('Close'), onSelect: () => drop(t) } : null,
+    others.length ? { label: t ? $t('Close other tabs') : $t('Close all tabs'), onSelect: all(others) } : null,
+    t && after.length ? { label: $t('Close tabs to the right'), onSelect: all(after) } : null
+  ], { label: $t('Tab') })
 }
 
 // ---- moving tabs about ----------------------------------------------------------------
@@ -396,7 +397,7 @@ export function restoreTabs ({ calm = false } = {}) {
     }
     at = layout.from(calm ? { ...was, left: null, right: null, over: null } : was, [...tabs.keys()])
   }
-  for (const [docId, name] of stopped) toast(`“${name}” was being opened when commonplace stopped, so it’s been left closed.`, state.files.some((f) => f.docId === docId) ? { label: 'Open', run: () => openTab(docId) } : undefined, { timeout: 20000 })
+  for (const [docId, name] of stopped) toast($t('commonplace stopped while “{name}” was opening, so it wasn’t reopened.', { name }), state.files.some((f) => f.docId === docId) ? { label: $t('Open'), run: () => openTab(docId) } : undefined, { timeout: 20000 })
   arranged()
   setTimeout(() => { settled = true }, 400)
   setTimeout(readySpare, 1200)
@@ -473,7 +474,7 @@ export const tellFollowers = () => { for (const fn of listeners) fn() }
 // Follows someone who's leading a call, to the file they're in.
 export async function followTo (who, docId) {
   if (docId && state.open?.docId !== docId) {
-    if (!state.files.some((f) => f.docId === docId)) { toast(`${who.name} is in a file you don’t have.`); return }
+    if (!state.files.some((f) => f.docId === docId)) { toast($t('{name} is in a file you don’t have access to.', { name: who.name })); return }
     if (!await openTab(docId)) return
   }
   follow({ ...who, lead: true })

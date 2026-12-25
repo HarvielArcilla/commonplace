@@ -1,6 +1,7 @@
 // Sign-off across the Drive: asking people to approve a file or say they've
 // read it, answering, and who's still to (@commonplace/core/signoff).
 
+import { $t } from '@commonplace/words'
 import { createHash, randomBytes } from 'node:crypto'
 import * as Y from 'yjs'
 import { canEdit, canComment } from '@commonplace/core'
@@ -83,10 +84,10 @@ export class Signoffs {
 
   askSignoff (docId, { kind, people = null, due = null, note = '' } = {}) {
     const { ydoc } = this._signoffDoc(docId)
-    if (!canEdit(this.engine.access(docId)?.role)) throw new Error('Only people who can edit a file can ask others about it.')
+    if (!canEdit(this.engine.access(docId)?.role)) throw new Error($t('Only people who can edit a file can request responses.'))
     const members = new Map(this.engine.membersDetailed(docId).map((m) => [m.userId, m.role]))
-    if (people && !people.length) throw new Error('Choose who to ask.')
-    if (people?.some((p) => !mayAnswer(members.get(p)))) throw new Error('Someone you chose can only view this file, so they can’t answer. Let them comment first, in Share.')
+    if (people && !people.length) throw new Error($t('Select at least one person.'))
+    if (people?.some((p) => !mayAnswer(members.get(p)))) throw new Error($t('Someone you selected can only view this file, so they can’t respond. Give them comment access in Share first.'))
     const id = randomBytes(6).toString('hex')
     addAsk(ydoc, { id, kind, people, due, note, by: this.identity.userId })
     this._changed()
@@ -96,22 +97,22 @@ export class Signoffs {
   // Asks the same people again, as it is now; the old ask is put away.
   askAgain (docId, askId) {
     const ask = this.glance(docId).signoff?.find((a) => a.id === askId)
-    if (!ask) throw new Error('That was taken back.')
+    if (!ask) throw new Error($t('This request was canceled.'))
     this.endSignoff(docId, askId)
     return this.askSignoff(docId, { kind: ask.kind, people: ask.people, note: ask.note })
   }
 
   endSignoff (docId, askId) {
     const { ydoc } = this._signoffDoc(docId)
-    if (!canEdit(this.engine.access(docId)?.role)) throw new Error('Only people who can edit a file can take back what was asked.')
+    if (!canEdit(this.engine.access(docId)?.role)) throw new Error($t('Only people who can edit a file can cancel a request.'))
     endAsk(ydoc, askId)
     this._changed()
   }
 
   answerSignoff (docId, askId, { yes, note = '' } = {}) {
     const { ydoc } = this._signoffDoc(docId)
-    if (!mayAnswer(this.engine.access(docId)?.role)) throw new Error('You can only view this file, so you can’t answer on it.')
-    if (!ydoc.getMap(SIGNOFF).has(`ask:${askId}`)) throw new Error('That was taken back.')
+    if (!mayAnswer(this.engine.access(docId)?.role)) throw new Error($t('You can only view this file, so you can’t respond.'))
+    if (!ydoc.getMap(SIGNOFF).has(`ask:${askId}`)) throw new Error($t('This request was canceled.'))
     const answer = { yes: Boolean(yes), at: Date.now(), note: String(note || '').trim().slice(0, 1000), look: this._lookOf(docId, ydoc) }
     // (Someone who can only comment sends just their own change: sync.js.)
     const copy = new Y.Doc()
@@ -128,14 +129,14 @@ export class Signoffs {
     const out = []
     for (const e of this.files.values()) {
       if (e.trashedAt || !this.glance(e.docId).signoff?.length) continue
-      for (const a of this.signoffSummary(e.docId).mine) out.push({ docId: e.docId, title: e.title || 'Untitled', fileKind: this.appsByType.get(e.type)?.kind || 'file', ...a })
+      for (const a of this.signoffSummary(e.docId).mine) out.push({ docId: e.docId, title: e.title || $t('Untitled'), fileKind: this.appsByType.get(e.type)?.kind || 'file', ...a })
     }
     return out.sort((a, b) => (a.due || '9').localeCompare(b.due || '9') || a.at - b.at)
   }
 
   _signoffDoc (docId) {
     const doc = this.files.has(docId) && this.engine.getDoc(docId)
-    if (!doc) throw new Error('That file is no longer in your Drive.')
+    if (!doc) throw new Error($t('This file is no longer in your Drive.'))
     return doc
   }
 

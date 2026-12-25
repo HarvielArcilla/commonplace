@@ -2,6 +2,7 @@
 // unpacking the rest. Nothing is written to disk here, and every read is
 // capped by what actually comes out, not by the size the archive claims.
 
+import { $t } from '@commonplace/words'
 import zlib from 'node:zlib'
 import JSZip from 'jszip'
 import Bunzip from 'seek-bzip'
@@ -12,7 +13,7 @@ const MAX_TAR = 1024 * 1024 * 1024
 
 async function openZip (bytes) {
   try { return await JSZip.loadAsync(bytes) } catch (err) {
-    throw new Error(/encrypted/i.test(err.message) ? 'This zip has a password, so it can’t be read here. Open it in another app.' : 'This zip couldn’t be read. It may be damaged.')
+    throw new Error(/encrypted/i.test(err.message) ? $t('This zip file is password-protected, so it can’t be read here. Open it in another app.') : $t('This zip file couldn’t be read. It may be damaged.'))
   }
 }
 
@@ -23,8 +24,8 @@ const junk = (p) => /(^|\/)(__MACOSX|\.DS_Store)(\/|$)/.test(p)
 // What's inside a compressed file (.gz, .bz2, .xz), or the bytes as they are.
 async function unpacked (bytes) {
   const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  const big = () => new Error('This archive is too big to look inside here.')
-  const bad = () => new Error('This archive couldn’t be read. It may be damaged.')
+  const big = () => new Error($t('This archive is too large to browse here.'))
+  const bad = () => new Error($t('This archive couldn’t be read. It may be damaged.'))
   if (b[0] === 0x1f && b[1] === 0x8b) {
     try { return zlib.gunzipSync(b, { maxOutputLength: MAX_TAR }) } catch (err) { throw err.code === 'ERR_BUFFER_TOO_LARGE' ? big() : bad() }
   }
@@ -82,31 +83,31 @@ export async function listArchive (bytes, ext, name = '') {
   const b = await unpacked(bytes)
   if (ext !== 'tar' && !isTar(b)) return [{ path: innerName(name), size: b.length, mtime: null }]
   const tar = untar(b)
-  if (!tar) throw new Error('This archive couldn’t be read. It may be damaged.')
+  if (!tar) throw new Error($t('This archive couldn’t be read. It may be damaged.'))
   return tar.entries.filter((e) => e.file && !junk(e.path)).map(({ path, size, mtime }) => ({ path, size, mtime: mtime || null }))
 }
 
 // One file's bytes, up to `max`.
 export async function readEntry (bytes, ext, path, max) {
-  const tooBig = () => new Error('This file is too big to take out here. Unpack the archive in another app.')
+  const tooBig = () => new Error($t('This file is too large to extract here. Unpack the archive in another app.'))
   if (ext === 'zip') {
     const zip = await openZip(bytes)
     const f = Object.values(zip.files).find((x) => !x.dir && tidy(x.name) === path)
-    if (!f) throw new Error('That file isn’t in the archive.')
+    if (!f) throw new Error($t('This file isn’t in the archive.'))
     return new Promise((resolve, reject) => {
       const chunks = []
       let size = 0
       const s = f.nodeStream('nodebuffer')
       s.on('data', (c) => { size += c.length; if (size > max) { s.pause(); reject(tooBig()) } else chunks.push(c) })
       s.on('end', () => resolve(Buffer.concat(chunks)))
-      s.on('error', () => reject(new Error('That file couldn’t be read. The archive may be damaged.')))
+      s.on('error', () => reject(new Error($t('This file couldn’t be read. The archive may be damaged.'))))
     })
   }
   const b = await unpacked(bytes)
   if (ext !== 'tar' && !isTar(b)) { if (b.length > max) throw tooBig(); return b }
   const tar = untar(b)
   const e = tar?.entries.find((x) => x.file && x.path === path)
-  if (!e) throw new Error('That file isn’t in the archive.')
+  if (!e) throw new Error($t('This file isn’t in the archive.'))
   if (e.size > max) throw tooBig()
   return Buffer.from(tar.b.subarray(e.at, e.at + e.size))
 }

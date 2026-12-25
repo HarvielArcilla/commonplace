@@ -6,6 +6,7 @@
 // What only looks goes through a connection that can't write, a question
 // asked in SQL included. The one that writes is opened at the first change.
 
+import { $t } from '@commonplace/words'
 import { parentPort, workerData } from 'node:worker_threads'
 import { DatabaseSync, backup } from 'node:sqlite'
 import { finish } from '@commonplace/formats/data/table'
@@ -16,7 +17,7 @@ const DESCRIBED = 20000 // rows a column's shape is worked out from
 const MAX_UNDO = 500
 
 const q = (name) => `"${String(name).replace(/"/g, '""')}"`
-const plain = (err) => new Error(/database is locked/.test(err.message) ? 'Another program is changing this database. Try again in a moment.' : /readonly|unable to open/.test(err.message) ? 'This database can’t be changed: the file or its folder is read-only.' : `${err.message.replace(/^./, (c) => c.toUpperCase()).replace(/\.?$/, '.')}`)
+const plain = (err) => new Error(/database is locked/.test(err.message) ? $t('Another program is changing this database. Try again in a moment.') : /readonly|unable to open/.test(err.message) ? $t('This database can’t be changed, because the file or its folder is read-only.') : `${err.message.replace(/^./, (c) => c.toUpperCase()).replace(/\.?$/, '.')}`)
 
 function connect (options) {
   const db = new DatabaseSync(file, { timeout: 3000, ...options })
@@ -28,7 +29,7 @@ try {
   reader = connect({ readOnly: true })
   reader.prepare('SELECT count(*) FROM sqlite_master').get()
 } catch (err) {
-  throw new Error(/not a database|malformed|encrypted/.test(err.message) ? 'This isn’t a SQLite database, or it’s damaged or encrypted.' : plain(err).message)
+  throw new Error(/not a database|malformed|encrypted/.test(err.message) ? $t('This isn’t a SQLite database, or it’s damaged or encrypted.') : plain(err).message)
 }
 let writer = null
 
@@ -50,7 +51,7 @@ function tables () {
     return { name: t.name, view: t.type === 'view', columns, writable: Boolean(write && key?.length) }
   })
 }
-const shape = (table) => { if (!shapes.has(table)) tables(); const s = shapes.get(table); if (!s) throw new Error(`There’s no table called ${table} any more.`); return s }
+const shape = (table) => { if (!shapes.has(table)) tables(); const s = shapes.get(table); if (!s) throw new Error($t('The table {table} no longer exists.', { table })); return s }
 
 // A value, for the window: { big } a whole number too long for JavaScript,
 // { bytes } data that isn't text, { long, of } the start of a long text.
@@ -95,7 +96,7 @@ const at = (s) => s.key.map((k) => `${keyName(s)(k)} IS ?`).join(' AND ')
 function value ({ table, key, column }) {
   const s = shape(table)
   const r = prepare(reader, `SELECT ${q(column)} AS v FROM ${q(table)} WHERE ${at(s)}`).get(...key.map(back))
-  if (!r) throw new Error('That row isn’t there any more.')
+  if (!r) throw new Error($t('This row no longer exists.'))
   return typeof r.v === 'string' ? r.v : out(r.v)
 }
 
@@ -114,7 +115,7 @@ function ask ({ sql, most = 5000, whole = false }) {
   try {
     s = prepare(reader, sql)
     const columns = s.columns().map((c) => c.name)
-    if (!columns.length) throw new Error('Questions only read. To change rows, change them in their table.')
+    if (!columns.length) throw new Error($t('Queries here are read-only. To change rows, edit them in their table.'))
     // (Two columns may have the same name.)
     const lists = Boolean(s.setReturnArrays)
     if (lists) s.setReturnArrays(true)
@@ -126,7 +127,7 @@ function ask ({ sql, most = 5000, whole = false }) {
     }
     return { columns, rows: found, more }
   } catch (err) {
-    if (/readonly|attempt to write/.test(err.message)) throw new Error('Questions only read. To change rows, change them in their table.')
+    if (/readonly|attempt to write/.test(err.message)) throw new Error($t('Queries here are read-only. To change rows, edit them in their table.'))
     throw plain(err)
   }
 }
@@ -136,7 +137,7 @@ function ask ({ sql, most = 5000, whole = false }) {
 const done = []
 const undone = []
 async function change (fn) {
-  if (!write) throw new Error('This copy can only be read.')
+  if (!write) throw new Error($t('This copy is read-only.'))
   if (!writer) {
     try { writer = connect({}) } catch (err) { throw plain(err) }
     // What it was before today's changes, whatever other programs have
@@ -158,7 +159,7 @@ function did (step) {
 const put = (table, key, column, v) => {
   const s = shape(table)
   const r = writer.prepare(`UPDATE ${q(table)} SET ${q(column)} = ? WHERE ${at(s)}`).run(v, ...key)
-  if (!Number(r.changes)) throw new Error('That row isn’t there any more.')
+  if (!Number(r.changes)) throw new Error($t('This row no longer exists.'))
 }
 // (Where a column is part of the key, changing it changes the key.)
 const moved = (table, key, column, v) => { const s = shape(table); return key.map((k, i) => (s.key[i] === column || (s.key[i] === s.own && s.columns.some((c) => c.name === column && c.key && c.type === 'integer') && s.columns.filter((c) => c.key).length === 1) ? v : k)) }
@@ -166,10 +167,10 @@ const moved = (table, key, column, v) => { const s = shape(table); return key.ma
 function set ({ table, key, column, value: v }) {
   const s = shape(table)
   const c = s.columns.find((x) => x.name === column)
-  if (!c || c.fixed) throw new Error('This column is worked out from others.')
+  if (!c || c.fixed) throw new Error($t('This column is computed from others.'))
   const k = key.map(back)
   const was = prepare(writer, `SELECT ${q(column)} AS v FROM ${q(table)} WHERE ${at(s)}`).get(...k)
-  if (!was) throw new Error('That row isn’t there any more.')
+  if (!was) throw new Error($t('This row no longer exists.'))
   // A column that doesn't say what it holds keeps the kind it held.
   const typed = typeof v === 'string' && !/char|clob|text/.test(c.type || '') && /^-?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(v.trim()) && typeof was.v !== 'string'
   const next = typed ? (/^-?\d+$/.test(v.trim()) ? BigInt(v.trim()) : Number(v)) : v
@@ -184,7 +185,7 @@ const wholeRow = (table, key) => {
   const s = shape(table)
   const names = [...(s.own ? [s.own] : []), ...s.columns.filter((c) => !c.fixed).map((c) => c.name)]
   const r = prepare(writer, `SELECT ${names.map((n, i) => `${n === s.own ? n : q(n)} AS c${i}`).join(', ')} FROM ${q(table)} WHERE ${at(s)}`).get(...key)
-  if (!r) throw new Error('That row isn’t there any more.')
+  if (!r) throw new Error($t('This row no longer exists.'))
   return { names, cells: names.map((_n, i) => r[`c${i}`]) }
 }
 const putBack = (table, { names, cells }) => { const s = shape(table); writer.prepare(`INSERT INTO ${q(table)} (${names.map((n) => (n === s.own ? n : q(n))).join(', ')}) VALUES (${names.map(() => '?').join(', ')})`).run(...cells) }
@@ -234,7 +235,7 @@ const CAN = {
 parentPort.on('message', async ({ id, what, args }) => {
   if (what === 'close') { writer?.close(); reader.close(); parentPort.postMessage({ id, result: null }); return }
   try {
-    if (!Object.hasOwn(CAN, what)) throw new Error('That can’t be done.')
+    if (!Object.hasOwn(CAN, what)) throw new Error($t('This operation isn’t supported.'))
     parentPort.postMessage({ id, result: await CAN[what](args || {}) })
-  } catch (err) { parentPort.postMessage({ id, error: err?.message || 'This database couldn’t be read.' }) }
+  } catch (err) { parentPort.postMessage({ id, error: err?.message || $t('This database couldn’t be read.') }) }
 })

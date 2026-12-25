@@ -11,6 +11,8 @@
 
 // The single picture a cover page holds, or null: exactly one image and
 // next to no text.
+import { $t } from '@commonplace/words'
+
 function singleImage (doc) {
   const body = doc?.body || doc?.querySelector?.('body')
   if (!body) return null
@@ -89,7 +91,7 @@ export async function showCover (stage, cover, cols) {
   const img = face.firstChild
   if (img.getAttribute('src') !== cover.src) {
     img.src = cover.src
-    img.alt = cover.alt || (cover.side === 'back' ? 'Back cover' : 'Cover')
+    img.alt = cover.alt || (cover.side === 'back' ? $t('Back cover') : $t('Cover'))
     try { await img.decode() } catch { /* shown when it arrives */ }
   }
   const b = coverBox(stage, { w, h }, cols, cover.side)

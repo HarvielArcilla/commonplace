@@ -23,6 +23,7 @@
 //   ydoc.getMap('photo.layers')  layers over the picture: layers.js
 //   ydoc.getArray('photo.strokes') what's painted on each: layers.js
 
+import { $t } from '@commonplace/words'
 import { newId } from '@commonplace/core/ids'
 import { GRADE, isGraded, readGrade } from './grade.js'
 import { LAYERS, STROKES, readLayers, changesAnything } from './layers.js'
@@ -40,19 +41,19 @@ export const MAX_SPOTS = 300
 
 // What each adjustment does, its range (exposure in stops) and where it's found.
 export const ADJUSTMENTS = [
-  ['exposure', 'Exposure', -3, 3, 0.05, 'light'],
-  ['contrast', 'Contrast', -100, 100, 1, 'light'],
-  ['highlights', 'Highlights', -100, 100, 1, 'light'],
-  ['shadows', 'Shadows', -100, 100, 1, 'light'],
-  ['clarity', 'Clarity', -100, 100, 1, 'light'],
-  ['sharpen', 'Sharpen', 0, 100, 1, 'light'],
-  ['vignette', 'Vignette', -100, 100, 1, 'light'],
-  ['grain', 'Grain', 0, 100, 1, 'light'],
-  ['fade', 'Fade', 0, 100, 1, 'light'],
-  ['warmth', 'Warmth', -100, 100, 1, 'color'],
-  ['tint', 'Tint', -100, 100, 1, 'color'],
-  ['saturation', 'Saturation', -100, 100, 1, 'color'],
-  ['vibrance', 'Vibrance', -100, 100, 1, 'color']
+  ['exposure', $t('Exposure'), -3, 3, 0.05, 'light'],
+  ['contrast', $t('Contrast'), -100, 100, 1, 'light'],
+  ['highlights', $t('Highlights'), -100, 100, 1, 'light'],
+  ['shadows', $t('Shadows'), -100, 100, 1, 'light'],
+  ['clarity', $t('Clarity'), -100, 100, 1, 'light'],
+  ['sharpen', $t('Sharpen'), 0, 100, 1, 'light'],
+  ['vignette', $t('Vignette'), -100, 100, 1, 'light'],
+  ['grain', $t('Grain'), 0, 100, 1, 'light'],
+  ['fade', $t('Fade'), 0, 100, 1, 'light'],
+  ['warmth', $t('Warmth'), -100, 100, 1, 'color'],
+  ['tint', $t('Tint'), -100, 100, 1, 'color'],
+  ['saturation', $t('Saturation'), -100, 100, 1, 'color'],
+  ['vibrance', $t('Vibrance'), -100, 100, 1, 'color']
 ]
 const RANGE = Object.fromEntries(ADJUSTMENTS.map(([k, , lo, hi]) => [k, [lo, hi]]))
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n))
@@ -187,7 +188,7 @@ export function pasteEdits (ydoc, edits) {
 
 export function addSpot (ydoc, spot) {
   const spots = ydoc.getArray(SPOTS)
-  if (spots.length >= MAX_SPOTS) throw new Error(`A photo can have ${MAX_SPOTS} spots.`)
+  if (spots.length >= MAX_SPOTS) throw new Error($t('A photo can have up to {MAXSPOTS} corrections.', { MAXSPOTS: MAX_SPOTS }))
   const id = newId()
   spots.push([cleanSpot({ ...spot, id })])
   return id

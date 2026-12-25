@@ -4,6 +4,7 @@
 // (text as text, styles, adjustment layers) comes as it looks, or is counted
 // in `left`. No DOM code.
 
+import { $t } from '@commonplace/words'
 import { BLENDS } from './model.js'
 
 const KNOWN = new Set(BLENDS.map(([b]) => b))
@@ -26,7 +27,7 @@ export function layersOf (psd) {
       if (!image?.width || !image.height) continue
       const blend = ours(l.blendMode)
       if (blend === null) left++
-      out.push({ name: String(l.name || 'Layer').slice(0, 80), visible, opacity: Math.max(0, Math.min(1, opacity)), blend: blend || 'normal', x: l.left || 0, y: l.top || 0, width: image.width, height: image.height, data: masked(image, l) })
+      out.push({ name: String(l.name || $t('Layer')).slice(0, 80), visible, opacity: Math.max(0, Math.min(1, opacity)), blend: blend || 'normal', x: l.left || 0, y: l.top || 0, width: image.width, height: image.height, data: masked(image, l) })
     }
   }
   walk(psd.children, { visible: true, opacity: 1 })

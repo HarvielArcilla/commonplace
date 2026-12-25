@@ -55,6 +55,6 @@ test('the sidebar’s layout is kept in the Drive’s index, so it follows you',
   drive.setLayout(layout)
   assert.deepEqual(drive.layout(), layout)
   assert.deepEqual(drive.index.getMap('layout').get('sidebar'), layout, 'in the index, which syncs to your own computers')
-  assert.throws(() => drive.setLayout({ pinned: Array.from({ length: 2000 }, (_, i) => ({ type: 'file', id: `doc-${i}` })) }), /too big/)
+  assert.throws(() => drive.setLayout({ pinned: Array.from({ length: 2000 }, (_, i) => ({ type: 'file', id: `doc-${i}` })) }), /too large/)
   assert.deepEqual(drive.layout(), layout, 'unchanged by a refused one')
 })

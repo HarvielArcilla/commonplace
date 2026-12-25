@@ -2,6 +2,7 @@
 // They're part of commonSheets; the window's side is
 // apps/desktop/renderer/dashboard-view.js.
 
+import { $t } from '@commonplace/words'
 import { ROOTS, SHOWN, preview, thumbnail, words } from './model.js'
 
 export { SHOWN }
@@ -9,8 +10,8 @@ export { SHOWN }
 export const dashboardApp = {
   type: 'dashboard',
   kind: 'dashboard',
-  name: 'Dashboard',
-  description: 'Charts and numbers from your spreadsheets, tables, projects and data files, on one page that stays up to date.',
+  name: $t('Dashboard'),
+  description: $t('Charts and figures from your spreadsheets, tables, projects and data files, always up to date.'),
   schemaVersion: 1,
   exports: ['pdf'],
   initContent () {},

@@ -11,6 +11,7 @@
 // and a clip has `set` and `take`. Whatever's trimmed or cut, a clip's place
 // in one take is its place in another, moved by the difference of `into`.
 
+import { $t } from '@commonplace/words'
 import { newId } from '@commonplace/core/ids'
 import { gather, put } from '@commonplace/core/fields'
 import { CLIPS, TAKES, addClip, readSettings, readSong, removeClip, setClip, splitClip } from './model.js'
@@ -19,7 +20,7 @@ const SHORT = 10000 // us: less than this isn't a clip
 
 export function readTakes (ydoc, set) {
   return [...gather(ydoc.getMap(TAKES), 'set')].filter(([, t]) => t.set === set && typeof t.source === 'string' && Number.isFinite(t.into))
-    .map(([id, t]) => ({ id, source: t.source, name: String(t.name || 'Take'), n: Number.isFinite(t.n) ? t.n : 0, into: Math.round(t.into) }))
+    .map(([id, t]) => ({ id, source: t.source, name: String(t.name || $t('Take')), n: Number.isFinite(t.n) ? t.n : 0, into: Math.round(t.into) }))
     .sort((a, b) => a.n - b.n || (a.id < b.id ? -1 : 1))
 }
 
@@ -63,7 +64,7 @@ export function record (ydoc, track, rec) {
     let { set, take } = under
     if (!set) {
       set = newId()
-      take = addTake(ydoc, set, { source: under.source, name: under.name || 'Take 1', into: under.in })
+      take = addTake(ydoc, set, { source: under.source, name: under.name || $t('Take 1'), into: under.in })
       setClip(ydoc, under.id, { set, take })
     }
     // Where the set begins, as this recording counts.

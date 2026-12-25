@@ -22,6 +22,8 @@
 // preview(update) -> { title, close }, exportPayload(format), exportFormats,
 // exportHints, comments, destroy }.
 
+import { hasTour, offerTour, takeTour } from './tour.js'
+import { $t } from '@commonplace/words'
 import { copyPath, openLocal } from './local-view.js'
 import { shell } from './shell.js'
 import * as Y from 'yjs'
@@ -82,7 +84,7 @@ export function initDocView ({ onBack }) {
   onClosed = onBack
   $('[data-action="back"]').addEventListener('click', async () => { await closeDocument(); onClosed() })
   $('[data-action="share"]').addEventListener('click', () => shareOpen())
-  $('[data-action="call"]').addEventListener('click', () => { if (state.open && !callIn(state.open.docId)?.mine) joinCall(state.open.docId, $('#doc-title').value || 'Untitled') })
+  $('[data-action="call"]').addEventListener('click', () => { if (state.open && !callIn(state.open.docId)?.mine) joinCall(state.open.docId, $('#doc-title').value || $t('Untitled')) })
   window.addEventListener('pagehide', onCallsChanged(() => { if (state.open) $('[data-action="call"]').textContent = callLabel(state.open.docId) }))
   $('[data-action="export"]').addEventListener('click', (e) => exportMenu(e.currentTarget))
   // Everything that isn't needed every minute, in one menu (each is still
@@ -92,14 +94,15 @@ export function initDocView ({ onBack }) {
     const more = e.currentTarget
     const press = (action, label, icon) => { const b = $(`[data-action="${action}"]`); return b.hidden ? null : { label: label || b.textContent, icon, onSelect: () => (action === 'export' ? exportMenu(more) : b.click()) } }
     openMenu(more, [
-      press('history', 'History', icons.clock), press('call', null, icons.sound), press('page-setup', 'Page setup…', icons.pageSetup), press('export', 'Export…', icons.download),
+      press('history', $t('History'), icons.clock), press('call', null, icons.sound), press('page-setup', $t('Page setup…'), icons.pageSetup), press('export', $t('Export…'), icons.download),
       state.open && sinceMenu(state.open),
-      state.open && !state.open.local ? { label: 'What links here', icon: icons.link, onSelect: () => linkedFrom(state.open.docId) } : null,
+      state.open && !state.open.local ? { label: $t('Backlinks'), icon: icons.link, onSelect: () => linkedFrom(state.open.docId) } : null,
       ...(state.open ? signoffItems(state.open) : []),
       ...(state.open?.view?.more?.() || []),
-      state.open?.local && state.open.kind === 'notebook' ? { label: 'Open in commonCode', hint: 'As the text it is on disk', icon: icons.code, onSelect: () => { const { rootId, rel } = state.open.local; openLocal(rootId, rel, { asCode: true }) } } : null,
-      state.open?.diskPath ? { label: 'Copy path', hint: 'To tell an AI or a terminal where it is', icon: icons.link, onSelect: () => copyPath(state.open.diskPath) } : null
-    ].filter(Boolean), { align: 'end', label: 'More' })
+      state.open?.local && state.open.kind === 'notebook' ? { label: $t('Open in commonCode'), hint: $t('As plain text, as stored on disk'), icon: icons.code, onSelect: () => { const { rootId, rel } = state.open.local; openLocal(rootId, rel, { asCode: true }) } } : null,
+      state.open?.diskPath ? { label: $t('Copy path'), hint: $t('For use with an AI tool or a terminal'), icon: icons.link, onSelect: () => copyPath(state.open.diskPath) } : null,
+      hasTour(state.open?.kind) ? { label: $t('Introduction'), icon: icons.info, onSelect: () => takeTour(state.open.kind) } : null
+    ].filter(Boolean), { align: 'end', label: $t('More') })
   })
   $('[data-action="page-setup"]').addEventListener('click', () => pageSetupDialog())
   $('[data-action="history"]').addEventListener('click', () => toggleHistory())
@@ -219,6 +222,7 @@ export async function openDocument (docId, { focusTitle = false, initialContent 
   renderPresence()
   renderDocMargin()
   if (focusTitle) { title.focus(); title.select() } else o.view.focus()
+  setTimeout(() => { if (state.open === o) offerTour(kind) }, 700) // (once it's drawn)
   return true
 }
 
@@ -321,8 +325,8 @@ function exportMenu (anchor) {
   const formats = (file?.exports || []).filter((f) => o.view.exportFormats[f])
   openMenu(anchor, [
     ...formats.map((fmt) => ({ label: o.view.exportFormats[fmt], hint: o.view.exportHints?.[fmt], icon: icons.download, onSelect: () => exportAs(fmt) })),
-    readable(o) ? { label: 'Page to read in any browser…', hint: 'For someone without commonplace, with a password if you like', icon: icons.link, onSelect: () => readingPageDialog() } : null
-  ].filter(Boolean), { align: 'end', label: 'Export' })
+    readable(o) ? { label: $t('Web page…'), hint: $t('For people without commonplace, with an optional password'), icon: icons.link, onSelect: () => readingPageDialog() } : null
+  ].filter(Boolean), { align: 'end', label: $t('Export') })
 }
 
 async function exportAs (format) {
@@ -335,9 +339,9 @@ async function exportAs (format) {
     const { payload, note, print } = made
     if (print) unprint = print()
     const saved = await cp.exportFile(o.docId, format, print ? { ...payload, page: await printable() } : payload)
-    if (saved) toast(note ? `Saved ${saved}, ${note}` : `Saved ${saved}`)
+    if (saved) toast(note ? $t('Saved {saved}, {note}', { saved, note }) : $t('Saved {saved}', { saved }))
   } catch (err) {
-    toast(`Couldn’t export: ${cleanError(err)}`)
+    toast($t('Export failed: {cleanError}', { cleanError: cleanError(err) }))
   } finally {
     unprint?.()
   }
@@ -355,7 +359,7 @@ function renderPresence () {
     seen.add(s.user.userId)
     const initials = (s.user.name || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()
     const on = followed()?.userId === s.user.userId
-    box.append(el('button', { type: 'button', class: 'avatar', style: `--c:${s.user.color}`, 'aria-pressed': String(on), title: on ? `Stop following ${s.user.name}` : `${s.user.name} is here. Click to follow them.`, onclick: () => toggleFollow(s.user) }, initials))
+    box.append(el('button', { type: 'button', class: 'avatar', style: `--c:${s.user.color}`, 'aria-pressed': String(on), title: on ? $t('Stop following {name}', { name: s.user.name }) : $t('{name} is viewing this file. Click to follow.', { name: s.user.name }), onclick: () => toggleFollow(s.user) }, initials))
   }
 }
 
@@ -393,9 +397,9 @@ export function renderDocMargin () {
   const file = state.files.find((f) => f.docId === o.docId)
   const conflicts = file?.conflicts || []
   const notes = file ? statusNotes(file, { detailed: true }) : []
-  if (o.closePreview) notes.unshift({ text: 'Showing an earlier version. Nothing here changes unless you restore it.', cls: 'warn' })
-  if (conflicts.length) notes.push({ text: file.role === 'owner' ? 'Conflicts to review' : 'Conflicts waiting', cls: 'warn', action: { label: file.role === 'owner' ? 'Review conflicts' : 'See conflicts', run: () => conflictsDialog(o.docId) } })
-  if (file?.requests?.length) notes.push({ text: 'Asking to join', cls: 'warn', action: { label: 'Review requests', run: () => shareDialog(o.docId) } })
+  if (o.closePreview) notes.unshift({ text: $t('You’re viewing an earlier version. Nothing changes unless you restore it.'), cls: 'warn' })
+  if (conflicts.length) notes.push({ text: file.role === 'owner' ? $t('Conflicts to review') : $t('Conflicts pending'), cls: 'warn', action: { label: file.role === 'owner' ? $t('Review conflicts') : $t('View conflicts'), run: () => conflictsDialog(o.docId) } })
+  if (file?.requests?.length) notes.push({ text: $t('Requests to join'), cls: 'warn', action: { label: $t('Review requests'), run: () => shareDialog(o.docId) } })
   const path = pathTo(o, file)
   $('#doc-path').replaceChildren(...drawPath(path))
   $('#doc-part-of').replaceChildren(...[path.some((p) => file?.projects?.some((x) => x.folderId === p.id)) ? null : partOf(file)].filter(Boolean))
@@ -404,10 +408,10 @@ export function renderDocMargin () {
   hold($('#foot-view'), [...(o.closePreview ? [] : o.view.foot?.() || []), footEnd()].filter(Boolean))
   if (!o.local) drawAsk(o)
   $('#doc-status').replaceChildren(...(o.local
-    ? [el('span', { class: 'local-status', title: 'Saved where it is, a moment after each change' }, svg(icons.computer), 'On this computer')]
+    ? [el('span', { class: 'local-status', title: $t('Saved in place, moments after each change') }, svg(icons.computer), $t('On this computer'))]
     : file ? [signoffMark(file), barStatus(file, notes)].filter(Boolean) : []),
   // On disk (here, or in a space kept as files): its path, a click away.
-  ...(o.diskPath ? [el('button', { type: 'button', class: 'btn btn-quiet copy-path', title: `${o.diskPath}\nCopy it, to tell an AI or a terminal where this is`, onclick: () => copyPath(o.diskPath) }, 'Copy path')] : []))
+  ...(o.diskPath ? [el('button', { type: 'button', class: 'btn btn-quiet copy-path', title: $t('{diskPath}\nCopy this path for an AI tool or a terminal', { diskPath: o.diskPath }), onclick: () => copyPath(o.diskPath) }, $t('Copy path'))] : []))
 
   const margin = o.view.margin
   $('#doc-view').dataset.margin = margin === false ? 'none' : margin?.element ? 'nav' : 'facts'
@@ -425,19 +429,19 @@ function pathTo (o, file) {
     const { rootId, rel } = o.local
     const parts = rel.split('/').slice(0, -1)
     const go = (n) => () => shell.goLocal(rootId, parts.slice(0, n).join('/'))
-    return [{ name: shell.localRoots?.().find((r) => r.id === rootId)?.name || 'This computer', go: go(0) }, ...parts.map((name, i) => ({ name, go: go(i + 1) }))]
+    return [{ name: shell.localRoots?.().find((r) => r.id === rootId)?.name || $t('This computer'), go: go(0) }, ...parts.map((name, i) => ({ name, go: go(i + 1) }))]
   }
   const path = []
   for (let f = state.folders.find((x) => x.id === file?.folderId); f && path.length < 20; f = state.folders.find((x) => x.id === f.parentId)) path.unshift({ id: f.id, name: f.name })
-  if (!path[0] || !state.folders.find((f) => f.id === path[0].id)?.shared) path.unshift({ id: null, name: 'My Drive' })
+  if (!path[0] || !state.folders.find((f) => f.id === path[0].id)?.shared) path.unshift({ id: null, name: $t('My Drive') })
   return path.map((p) => ({ ...p, go: () => window.dispatchEvent(new CustomEvent('commonplace:goto', { detail: { folderId: p.id } })) }))
 }
 
 // (A long one shows its ends; the rest is a menu.)
 function drawPath (path) {
-  const step = (p) => el('button', { type: 'button', class: 'path-step', title: `Go to ${p.name}`, onclick: p.go }, p.name)
+  const step = (p) => el('button', { type: 'button', class: 'path-step', title: $t('Go to {name}', { name: p.name }), onclick: p.go }, p.name)
   const steps = path.length > 3
-    ? [step(path[0]), el('button', { type: 'button', class: 'path-step', 'aria-label': 'The folders between', onclick: (e) => openMenu(e.currentTarget, path.slice(1, -1).map((p) => ({ label: p.name, icon: icons.folder, onSelect: p.go }))) }, '…'), step(path.at(-1))]
+    ? [step(path[0]), el('button', { type: 'button', class: 'path-step', 'aria-label': $t('Parent folders'), onclick: (e) => openMenu(e.currentTarget, path.slice(1, -1).map((p) => ({ label: p.name, icon: icons.folder, onSelect: p.go }))) }, '…'), step(path.at(-1))]
     : path.map(step)
   return steps.flatMap((n) => [n, el('span', { class: 'crumb-sep', 'aria-hidden': 'true' }, '/')])
 }

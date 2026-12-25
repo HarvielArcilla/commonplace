@@ -35,7 +35,7 @@
         <button type="button" class="me-button" data-action="profile" aria-label="Change your name and color">
           <span class="swatch" id="me-swatch"></span><span id="me-name"></span>
         </button>
-        <button type="button" class="nav-fold" id="nav-fold" aria-label="Fold the sidebar" title="Fold the sidebar">‹</button>
+        <button type="button" class="nav-fold" id="nav-fold" aria-label="Collapse sidebar" title="Collapse sidebar">‹</button>
       </div>
       <div class="nav-resize" id="nav-resize" role="separator" aria-orientation="vertical" aria-label="Sidebar width" tabindex="0"></div>
     </aside>
@@ -43,13 +43,13 @@
       <div id="view-chips" class="view-chips" role="group" aria-label="Which files"></div>
       <select id="type-filter" class="tool-select" aria-label="File type"></select>
       <select id="sort" class="tool-select" aria-label="Sort by">
-        <option value="recent">Last change</option>
+        <option value="recent">Last modified</option>
         <option value="name">Name</option>
         <option value="owner">Owner</option>
       </select>
       <label class="search" hidden>
-        <span class="sr-only">Only those with this in their name</span>
-        <input id="search" type="search" placeholder="Find here" autocomplete="off" spellcheck="false">
+        <span class="sr-only">Filter by name</span>
+        <input id="search" type="search" placeholder="Filter" autocomplete="off" spellcheck="false">
       </label>
       <button type="button" id="keep-view" class="btn btn-quiet keep-view" hidden></button>
       <div class="seg seg-icons" role="group" aria-label="Layout">
@@ -60,7 +60,7 @@
     <div id="folder-rooms" class="rooms-bar" hidden></div>
     <div id="file-list" class="ledger" role="region" aria-label="Files" aria-live="polite"></div>
     <aside id="chat-panel" class="chat-panel" aria-label="Chat" hidden></aside>
-    <button type="button" class="margin-fold" data-action="fold" aria-label="Hide notes" title="Hide notes" aria-expanded="true">‹</button>
+    <button type="button" class="margin-fold" data-action="fold" aria-label="Hide side panel" title="Hide side panel" aria-expanded="true">‹</button>
     <footer class="me">
       <div id="update-note" class="update-note" role="status" hidden></div>
     </footer>
@@ -73,10 +73,10 @@
   <dialog id="join-dialog" class="dialog">
     <form method="dialog" id="join-form">
       <h2>Join with an invite</h2>
-      <p>Paste the invite link someone sent you. The file fills in when someone who has it is online.</p>
+      <p>Paste the invite link you received. The file syncs when someone who has it is online.</p>
       <p class="fineprint-plain" id="join-address"></p>
       <textarea id="join-input" rows="3" placeholder="commonplace://join/cp2.…" required></textarea>
-      <label class="field" id="join-password-field" hidden>This link has a password<input id="join-password" autocomplete="off" spellcheck="false"></label>
+      <label class="field" id="join-password-field" hidden>Link password<input id="join-password" autocomplete="off" spellcheck="false"></label>
       <p class="error" id="join-error" role="alert"></p>
       <div class="dialog-actions">
         <button type="button" class="btn btn-quiet" value="cancel" data-close>Cancel</button>
@@ -89,7 +89,7 @@
     <form method="dialog" id="profile-form" novalidate>
       <nav class="settings-nav" id="settings-nav" aria-label="Settings">
         <p class="settings-title">Settings</p>
-        <input type="search" id="settings-find" class="settings-find" placeholder="Find a setting" aria-label="Find a setting" autocomplete="off" spellcheck="false">
+        <input type="search" id="settings-find" class="settings-find" placeholder="Search settings" aria-label="Search settings" autocomplete="off" spellcheck="false">
         <div id="settings-found" class="settings-found" hidden></div>
         <div id="settings-pages">
           <button type="button" data-page="overview">Overview</button>
@@ -101,10 +101,10 @@
           <button type="button" data-page="sharing">Sharing</button>
           <button type="button" data-page="organization">Organization</button>
           <button type="button" data-page="security">Security</button>
-          <button type="button" data-page="limits">What others can send</button>
+          <button type="button" data-page="limits">Limits on others</button>
           <p class="settings-group">This computer</p>
-          <button type="button" data-page="writing">Appearance and writing</button>
-          <button type="button" data-page="storage">Storage and people</button>
+          <button type="button" data-page="writing">Appearance and language</button>
+          <button type="button" data-page="storage">Storage</button>
           <button type="button" data-page="automations">Automations</button>
           <button type="button" data-page="ai">AI tools</button>
           <button type="button" data-page="updates">Updates</button>
@@ -112,32 +112,25 @@
           <button type="button" data-page="relays">Always-on computers</button>
           <button type="button" data-page="network">Network</button>
         </div>
-        <button type="button" class="settings-shortcuts" id="open-shortcuts">Keyboard shortcuts</button>
+        <button type="button" class="settings-shortcuts" id="open-welcome">Introduction</button>
+        <button type="button" id="open-shortcuts">Keyboard shortcuts</button>
       </nav>
       <div class="settings-body">
       <section class="settings-page" data-page="overview" hidden>
         <h2>Overview</h2>
-        <p class="fineprint-plain">How things stand. Choose a line to change it.</p>
+        <p class="fineprint-plain">Current status. Select an item to change it.</p>
         <div id="overview-list" class="overview"></div>
       </section>
       <section class="settings-page" data-page="profile" data-words="name color colour cursor id identity">
-        <h2 id="profile-heading">What should collaborators call you?</h2>
-        <p>Your name and color appear next to your cursor. You can change them any time.</p>
+        <h2 >Name and color</h2>
+        <p>Your name and color appear next to your cursor when you work with others. You can change them at any time.</p>
         <label class="field">Name<input id="profile-name" maxlength="40" required autocomplete="name" autofocus></label>
         <fieldset class="colors" id="profile-colors"><legend>Cursor color</legend></fieldset>
         <p class="fineprint" id="profile-id"></p>
-        <div class="first-run-restore" id="first-run-restore">
-          <h3>Used commonplace before?</h3>
-          <p class="fineprint-plain">Come back as yourself instead of starting again, so you keep your files and your place in what others share with you.</p>
-          <div class="computer-actions">
-            <button type="button" class="btn" id="move-first">I have my other computer</button>
-            <button type="button" class="btn" id="restore-first">I have a backup</button>
-          </div>
-        </div>
       </section>
       <section id="profile-computers" class="settings-page" data-page="computers" data-words="link move another laptop device lost stolen" hidden>
         <h2>Your computers</h2>
-        <p class="fineprint-plain">Every computer here is you, with the same files on each.</p>
+        <p class="fineprint-plain">These computers share your identity and keep the same files.</p>
         <div id="protection"></div>
         <ul class="people" id="profile-devices" aria-label="Your computers"></ul>
         <div class="computer-actions">
@@ -149,8 +142,8 @@
         <h2>Security</h2>
         <h4 class="settings-sub">Passphrase</h4>
         <div id="security-lock"></div>
-        <h4 class="settings-sub">Who has access to your files</h4>
-        <ul class="people" id="security-people" aria-label="Who has access to your files"></ul>
+        <h4 class="settings-sub">File access</h4>
+        <ul class="people" id="security-people" aria-label="File access"></ul>
       </section>
       <section id="profile-recovery" class="settings-page" data-page="recovery" data-words="backup restore recovery key lost" hidden>
         <h2>Recovery</h2>
@@ -163,82 +156,83 @@
       <section id="profile-network" class="settings-page" data-page="network" data-words="bootstrap stun calls firewall ip address privacy hide location relay" hidden>
         <h2>Network</h2>
         <p class="fineprint-plain" id="network-summary"></p>
-        <h4 class="settings-sub">Who can see your address</h4>
-        <p class="fineprint-plain">Computers that share a file connect straight to each other, so anyone who has a file with you can see this computer’s network address (its IP address), and from that roughly where you are. That includes people you’ve since removed from it. With this on, files travel only through <button type="button" class="link-button" data-goto="relays">always-on computers</button> that keep them, and nobody who has one with you sees it. The always-on computer does see your address, and the public network that computers find each other on sees that this one is there, not whose it is or what it has. To hide it from those too, use a VPN.</p>
-        <label class="check"><input type="checkbox" id="network-relays-only"> Only connect through always-on computers</label>
+        <h4 class="settings-sub">IP address privacy</h4>
+        <p class="fineprint-plain">Computers that share a file connect directly, so anyone you share a file with can see this computer’s IP address, which indicates your approximate location. This includes people you have since removed. When this setting is on, files are sent only through <button type="button" class="link-button" data-goto="relays">always-on computers</button> that store them, and the people you share with can’t see your address. The always-on computer can see it. The public network that computers use to find each other can see that this computer is online, but not whose it is or what it stores. To hide your address from these as well, use a VPN.</p>
+        <label class="check"><input type="checkbox" id="network-relays-only"> Connect only through always-on computers</label>
         <p class="fineprint-plain" id="network-without-relay"></p>
         <h4 class="settings-sub">Bootstrap addresses</h4>
-        <p class="fineprint-plain">The first time it goes online, commonplace finds the network through a few public bootstrap addresses. After that it starts from computers it has already met. A group can also run its own bootstrap node and list it here, one <code>host:port</code> per line.</p>
+        <p class="fineprint-plain">The first time commonplace goes online, it finds the network through public bootstrap addresses. After that, it uses computers it has already connected to. To use your own bootstrap nodes, enter one <code>host:port</code> per line.</p>
         <textarea id="network-bootstrap" class="network-bootstrap" rows="3" spellcheck="false" placeholder="bootstrap.example.org:49737" aria-label="Bootstrap addresses"></textarea>
         <label class="check"><input type="checkbox" id="network-public"> Also use the public bootstrap addresses</label>
         <div class="computer-actions">
           <button type="button" class="btn" id="network-save">Save</button>
-          <button type="button" class="btn btn-quiet" id="network-forget">Forget remembered computers</button>
+          <button type="button" class="btn btn-quiet" id="network-forget">Clear saved addresses</button>
         </div>
-        <p class="fineprint-plain">Changes apply the next time commonplace starts. Computers on the same Wi-Fi or network always find each other directly, with or without these.</p>
+        <p class="fineprint-plain">Changes apply the next time commonplace starts. Computers on the same local network always find each other directly.</p>
         <h4 class="settings-sub">Calls</h4>
-        <p class="fineprint-plain">Calls go straight between computers, encrypted. To find a way through home and office routers they ask a STUN server for this computer’s public address, which is all it learns. Calls on the same network need none. One <code>stun:host:port</code> per line; leave it empty to use none.</p>
+        <p class="fineprint-plain">Calls are encrypted and connect computers directly. To connect through routers, commonplace asks a STUN server for this computer’s public address. The server receives no other information. Calls on the same local network don’t need one. Enter one <code>stun:host:port</code> per line, or leave this empty to use no server.</p>
         <textarea id="network-stun" class="network-bootstrap" rows="2" spellcheck="false" placeholder="stun:stun.example.org:3478" aria-label="STUN servers"></textarea>
         <div class="computer-actions"><button type="button" class="btn" id="network-stun-save">Save</button></div>
       </section>
       <section id="profile-writing" class="settings-page" data-page="writing" data-words="theme dark light spelling dictionary" hidden>
-        <h2>Appearance and writing</h2>
+        <h2>Appearance and language</h2>
         <fieldset class="theme-choice" id="setting-theme">
           <legend>Theme</legend>
-          <label class="check"><input type="radio" name="theme" value="system"> Same as this computer</label>
+          <label class="check"><input type="radio" name="theme" value="system"> Match system</label>
           <label class="check"><input type="radio" name="theme" value="light"> Light</label>
           <label class="check"><input type="radio" name="theme" value="dark"> Dark</label>
         </fieldset>
-        <p class="fineprint-plain">Paged documents stay white, like paper, in every theme.</p>
+        <p class="fineprint-plain">Paged documents have a white background in every theme.</p>
+        <label class="field">Language<select id="setting-language"></select></label>
         <label class="check"><input type="checkbox" id="setting-spellcheck"> Check spelling as you type</label>
-        <label class="check"><input type="checkbox" id="setting-pictures"> Read the words in pictures and scans, so they can be searched. Done on this computer, a little at a time, and not on battery.</label>
+        <label class="check"><input type="checkbox" id="setting-pictures"> Recognize text in images and scans so it can be searched. This runs on this computer in the background, except on battery power.</label>
         <div class="speech-kept" id="speech-kept"></div>
-        <p class="fineprint-plain">Right-click a word underlined in red for suggestions. On Windows and Linux the dictionary for your language is downloaded once; nothing you write is sent anywhere.</p>
+        <p class="fineprint-plain">Right-click a word underlined in red for suggestions. On Windows and Linux, the dictionary for your language is downloaded once. Your text never leaves this computer.</p>
       </section>
       <section id="profile-storage" class="settings-page" data-page="storage" data-words="disk space trash blocked people" hidden>
-        <h2>Storage and people</h2>
+        <h2>Storage</h2>
         <p class="fineprint-plain" id="storage-summary"></p>
-        <ul class="people" id="storage-list" aria-label="What takes the most space"></ul>
+        <ul class="people" id="storage-list" aria-label="Largest files"></ul>
         <h4 class="settings-sub">Trash</h4>
         <div class="limits" data-limits="drive"></div>
-        <h4 class="settings-sub" id="storage-people-title" hidden>Whose files take the most space</h4>
-        <ul class="people" id="storage-people" aria-label="People whose files take the most space"></ul>
+        <h4 class="settings-sub" id="storage-people-title" hidden>Storage by person</h4>
+        <ul class="people" id="storage-people" aria-label="People by storage used"></ul>
         <h4 class="settings-sub" id="storage-blocked-title" hidden>Blocked</h4>
-        <p class="fineprint-plain" id="storage-blocked-note" hidden>This computer ignores them: their files pause, their uploads never download, and nothing is exchanged with them.</p>
+        <p class="fineprint-plain" id="storage-blocked-note" hidden>This computer doesn’t exchange data with blocked people. Their files stop syncing and their uploads aren’t downloaded.</p>
         <ul class="people" id="storage-blocked" aria-label="People you’ve blocked"></ul>
       </section>
       <section class="settings-page" data-page="sharing" data-words="link invite template ways view only expire" hidden>
         <h2>Sharing</h2>
-        <p class="fineprint-plain">The choices offered when you share something. Each stands for a set of options, so you don’t have to think about them every time.</p>
-        <h4 class="settings-sub">Ready made</h4>
-        <ul class="people" id="sharing-ready" aria-label="Ready-made ways to share"></ul>
-        <h4 class="settings-sub">Your own</h4>
-        <ul class="people" id="sharing-own" aria-label="Your own ways to share"></ul>
+        <p class="fineprint-plain">Presets shown when you share an item. Each applies a set of sharing options.</p>
+        <h4 class="settings-sub">Built-in presets</h4>
+        <ul class="people" id="sharing-ready" aria-label="Built-in sharing presets"></ul>
+        <h4 class="settings-sub">Your presets</h4>
+        <ul class="people" id="sharing-own" aria-label="Your sharing presets"></ul>
       </section>
       <section class="settings-page" data-page="organization" data-words="company team group admin rules members offboard activity audit" id="org-page" hidden></section>
       <section class="settings-page" data-page="automations" data-words="automation rule trigger when then schedule recurring repeat every" hidden>
         <h2>Automations</h2>
-        <p class="fineprint-plain">When something happens in your files, or at a time you choose, something else gets done. They’re yours alone and run on this computer, in your name, while commonplace is open.</p>
+        <p class="fineprint-plain">Automations run an action when something changes in your files or at a scheduled time. They are private to you and run on this computer while commonplace is open.</p>
         <div id="automations"></div>
       </section>
       <section class="settings-page" data-page="ai" data-words="ai claude mcp cursor chatgpt assistant agent access" hidden>
         <h2>AI tools</h2>
-        <p class="fineprint-plain">Let an AI on this computer work in files you choose. It can’t see anything you haven’t given it, share or delete files, or approve anything for you, and its changes to files can be put back in one click.</p>
+        <p class="fineprint-plain">Allow AI tools on this computer to work with files you choose. They can’t view other files, share or delete files, or approve requests for you. You can revert their changes at any time.</p>
         <div id="ai-tools"></div>
       </section>
       <section class="settings-page" data-page="updates" data-words="version upgrade install" hidden>
         <h2>Updates</h2>
-        <p class="fineprint-plain">New versions come from the project’s page on GitHub, and go in only if they’re signed by the project.</p>
+        <p class="fineprint-plain">New versions are downloaded from the project’s GitHub page and installed only if they are signed by the project.</p>
         <div class="limits" data-limits="app"></div>
       </section>
       <section id="profile-limits" class="settings-page" data-page="limits" data-words="limits safety download relaxed balanced careful flood" hidden>
-        <h2>What others can send</h2>
-        <p class="fineprint-plain">How much the people you share with can put on this computer without asking. Each of your computers has its own.</p>
-        <div id="safety-levels" class="safety-levels" role="radiogroup" aria-label="How careful to be"></div>
+        <h2>Limits on others</h2>
+        <p class="fineprint-plain">Limits how much data the people you share with can store on this computer without your approval. Each of your computers has its own limits.</p>
+        <div id="safety-levels" class="safety-levels" role="radiogroup" aria-label="Limit level"></div>
         <details class="settings-fine" id="limits-fine">
-          <summary>Set each limit yourself</summary>
+          <summary>Custom limits</summary>
           <div class="limits" data-limits="files folders docs forms"></div>
-          <button type="button" class="btn btn-quiet" id="limits-reset">Restore the defaults</button>
+          <button type="button" class="btn btn-quiet" id="limits-reset">Restore defaults</button>
         </details>
       </section>
       <p class="error" id="profile-error" role="alert"></p>

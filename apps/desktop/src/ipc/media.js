@@ -1,6 +1,7 @@
 // Files changed here and saved again: PDFs (pdf-tools.js), what commonPhotos
 // and commonVideo make, and highlights taken out of a book or PDF.
 
+import { $t } from '@commonplace/words'
 import { app, dialog } from 'electron'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -27,15 +28,15 @@ export function registerMedia (handle, main) {
     const at = onDisk(docId)
     if (at) return main.localFolders.read(at.rootId, at.rel, 512 * 1024 * 1024).bytes
     const bytes = main.drive.uploads.read(String(docId), 512 * 1024 * 1024)
-    if (!bytes) throw new Error('This PDF isn’t all on this computer yet.')
+    if (!bytes) throw new Error($t('This PDF hasn’t fully downloaded to this computer yet.'))
     return bytes
   }
-  const pdfName = (docId) => onDisk(docId) ? path.posix.basename(onDisk(docId).rel) : main.drive.describe(String(docId))?.upload?.name || `${main.drive.describe(String(docId))?.title || 'Document'}.pdf`
+  const pdfName = (docId) => onDisk(docId) ? path.posix.basename(onDisk(docId).rel) : main.drive.describe(String(docId))?.upload?.name || `${main.drive.describe(String(docId))?.title || $t('Document')}.pdf`
   const viaFile = main.withFile
   const pdfResult = async (docId, bytes, { copyName } = {}) => {
     const at = onDisk(docId)
     if (at) {
-      if (pdfTools.isSigned(pdfBytes(docId))) throw new Error('This PDF has a digital signature, which any change would break. Make a copy in My Drive to change that instead.')
+      if (pdfTools.isSigned(pdfBytes(docId))) throw new Error($t('This PDF has a digital signature, which any change would invalidate. Make a copy in My Drive and edit that instead.'))
       main.localFolders.write(at.rootId, at.rel, bytes)
       return { docId, local: true }
     }
@@ -44,7 +45,7 @@ export function registerMedia (handle, main) {
       await viaFile(pdfName(docId), bytes, (file) => main.drive.uploadVersion(String(docId), file))
       return { docId: String(docId), version: true }
     }
-    const name = copyName || pdfName(docId).replace(/\.pdf$/i, ' (your copy).pdf')
+    const name = copyName || pdfName(docId).replace(/\.pdf$/i, ' ' + $t('(your copy).pdf'))
     return { docId: await viaFile(name, bytes, (file) => main.drive.upload(file, {})), copy: true }
   }
   handle('pdf:info', async (_e, docId) => {
@@ -52,10 +53,10 @@ export function registerMedia (handle, main) {
     return { pages: await pdfTools.pageCount(bytes), fields: await pdfTools.formFields(bytes).catch(() => []) }
   })
   handle('pdf:arrange', async (_e, docId, order) => pdfResult(docId, await pdfTools.arrangePages(pdfBytes(docId), order)))
-  handle('pdf:fill', async (_e, docId, values, flatten) => pdfResult(docId, await pdfTools.fillForm(pdfBytes(docId), values, { flatten: Boolean(flatten) }), { copyName: pdfName(docId).replace(/\.pdf$/i, ' (filled in).pdf') }))
+  handle('pdf:fill', async (_e, docId, values, flatten) => pdfResult(docId, await pdfTools.fillForm(pdfBytes(docId), values, { flatten: Boolean(flatten) }), { copyName: pdfName(docId).replace(/\.pdf$/i, ' ' + $t('(filled in).pdf')) }))
   handle('pdf:sign', async (_e, docId, place) => {
     const png = Buffer.from(String(place?.png || '').replace(/^data:image\/png;base64,/, ''), 'base64')
-    if (!png.length || png.length > 2 * 1024 * 1024) throw new Error('Draw your signature first.')
+    if (!png.length || png.length > 2 * 1024 * 1024) throw new Error($t('Draw your signature first.'))
     return pdfResult(docId, await pdfTools.placeSignature(pdfBytes(docId), { ...place, png }), { copyName: pdfName(docId).replace(/\.pdf$/i, ' (signed).pdf') })
   })
   // (Always a new file: a version of this one would keep the original beside it.)
@@ -75,7 +76,7 @@ export function registerMedia (handle, main) {
     const made = []
     for (let i = 0; i < parts.length; i++) {
       const [from, to] = ranges[i]
-      const name = `${base} (${from === to ? `page ${from}` : `pages ${from}–${to}`}).pdf`
+      const name = $t('{base} ({isFrom, select, true {page {from}} other {pages {from}–{to}}}).pdf', { base, from, to, isFrom: from === to })
       made.push(at ? main.localFolders.newFile(at.rootId, at.dir, name, parts[i]) : await viaFile(name, parts[i], (file) => main.drive.upload(file, { folderId })))
     }
     return made
@@ -84,7 +85,7 @@ export function registerMedia (handle, main) {
     const ids = (docIds || []).map(String)
     const bytes = await pdfTools.mergePdfs(ids.map(pdfBytes))
     const names = ids.map((id) => pdfName(id).replace(/\.pdf$/i, ''))
-    const name = `${names.length > 2 ? `${names[0]} and ${names.length - 1} more` : names.join(' + ')}.pdf`
+    const name = $t('{isNamesCount, select, true {{names} and {namesCount} more} other {{names2}}}.pdf', { names: names.length > 2 ? names[0] : '', namesCount: names.length > 2 ? names.length - 1 : '', names2: !(names.length > 2) ? names.join(' + ') : '', isNamesCount: names.length > 2 })
     const at = onDisk(ids[0])
     if (at) return main.localFolders.newFile(at.rootId, at.dir, name, bytes)
     return viaFile(name, bytes, (file) => main.drive.upload(file, { folderId: main.drive.describe(ids[0])?.folderId || null }))
@@ -97,7 +98,7 @@ export function registerMedia (handle, main) {
   // copy on disk (the photo itself never changes).
   handle('photos:save', async (_e, docId, name, bytes, where) => {
     const buf = Buffer.from(bytes)
-    if (!buf.length || buf.length > 512 * 1024 * 1024) throw new Error('That picture couldn’t be made.')
+    if (!buf.length || buf.length > 512 * 1024 * 1024) throw new Error($t('That image couldn’t be created.'))
     const clean = String(name || 'Photo.jpg').replace(/[/\\:*?"<>|]+/g, '-').slice(0, 200)
     const at = onDisk(docId)
     if (at && where !== 'disk') {
@@ -108,7 +109,7 @@ export function registerMedia (handle, main) {
     }
     if (where === 'disk') {
       const ext = path.extname(clean).slice(1) || 'jpg'
-      const { canceled, filePath } = await dialog.showSaveDialog(main.win, { title: 'Save a copy', defaultPath: clean, filters: [{ name: 'Picture', extensions: [ext] }] })
+      const { canceled, filePath } = await dialog.showSaveDialog(main.win, { title: $t('Save a copy'), defaultPath: clean, filters: [{ name: $t('Image'), extensions: [ext] }] })
       if (canceled || !filePath) return null
       await fs.writeFile(filePath, buf)
       return path.basename(filePath)
@@ -119,7 +120,7 @@ export function registerMedia (handle, main) {
   handle('photos:edit', (_e, docIds, edits) => {
     for (const id of (docIds || []).map(String)) {
       const doc = main.drive.getDoc(id)
-      if (!doc || !canEdit(main.drive.describe(id)?.role)) throw new Error('One of those photos can’t be edited by you.')
+      if (!doc || !canEdit(main.drive.describe(id)?.role)) throw new Error($t('You don’t have permission to edit one of these photos.'))
       pasteEdits(doc.ydoc, edits)
     }
   })
@@ -131,7 +132,7 @@ export function registerMedia (handle, main) {
     const at = onDisk(docId)
     const size = Math.max(0, Number(bytes) || 0)
     if (where === 'disk') {
-      const { canceled, filePath } = await dialog.showSaveDialog(main.win, { title: 'Save a copy', defaultPath: path.join(app.getPath('videos'), String(name).replace(/[/\\:*?"<>|]+/g, '-')), filters: [{ name: 'Video', extensions: [path.extname(String(name)).slice(1) || 'mp4'] }] })
+      const { canceled, filePath } = await dialog.showSaveDialog(main.win, { title: $t('Save a copy'), defaultPath: path.join(app.getPath('videos'), String(name).replace(/[/\\:*?"<>|]+/g, '-')), filters: [{ name: $t('Video'), extensions: [path.extname(String(name)).slice(1) || 'mp4'] }] })
       if (canceled || !filePath) return null
       return main.videoSaves.begin({ dir: path.dirname(filePath), name, bytes: size, done: async (file) => { await fs.rename(file, filePath); return { name: path.basename(filePath) } } })
     }
@@ -148,7 +149,7 @@ export function registerMedia (handle, main) {
         }
       })
     }
-    if (size > main.drive.policy.get('maxFileBytes') * 1.5) throw new Error('This would be bigger than your largest-file limit for the Drive. Choose a smaller size, or save a copy on this computer.')
+    if (size > main.drive.policy.get('maxFileBytes') * 1.5) throw new Error($t('This would exceed your file size limit. Choose a smaller size, or save a copy on this computer.'))
     const dir = await fs.mkdtemp(path.join(app.getPath('temp'), 'commonplace-video-'))
     return main.videoSaves.begin({
       dir,
@@ -177,9 +178,9 @@ export function registerMedia (handle, main) {
   // person picks.
   handle('pdf:export-highlights', async (_e, docId, format, payload) => {
     const base = pdfName(docId).replace(/\.pdf$/i, '')
-    const kinds = { pdf: ['PDF', 'pdf', ' (highlighted)'], md: ['Markdown', 'md', ' highlights'], json: ['Web Annotations', 'jsonld', ' highlights'] }
+    const kinds = { pdf: ['PDF', 'pdf', ' (highlighted)'], md: [$t('Markdown'), 'md', ' highlights'], json: [$t('Web Annotations'), 'jsonld', ' highlights'] }
     const [label, ext, suffix] = kinds[format] || kinds.md
-    const { canceled, filePath } = await dialog.showSaveDialog(main.win, { title: 'Save highlights', defaultPath: `${base}${suffix}.${ext}`, filters: [{ name: label, extensions: [ext] }] })
+    const { canceled, filePath } = await dialog.showSaveDialog(main.win, { title: $t('Save highlights'), defaultPath: `${base}${suffix}.${ext}`, filters: [{ name: label, extensions: [ext] }] })
     if (canceled || !filePath) return null
     const bytes = format === 'pdf' ? await pdfTools.addHighlights(pdfBytes(docId), payload) : Buffer.from(String(payload ?? ''), 'utf8')
     await fs.writeFile(filePath, bytes)

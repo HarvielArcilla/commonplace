@@ -29,6 +29,7 @@
 // bottom of a page or carries a single line onto the next one, when it has
 // enough lines to avoid it.
 
+import { $t } from '@commonplace/words'
 import { Extension, Node, mergeAttributes } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
@@ -232,7 +233,7 @@ export const Pagination = Extension.create({
       const p = document.createElement('p')
       const n = document.createElement('sup')
       n.textContent = String(note.n)
-      p.append(n, ` ${note.text || 'Empty note'}`)
+      p.append(n, ` ${note.text || $t('Empty note')}`)
       if (!note.text) p.classList.add('empty')
       return p
     }

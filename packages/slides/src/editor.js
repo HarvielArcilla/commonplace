@@ -2,6 +2,7 @@
 // window). Each box edits its own Y.XmlFragment, so people typing in
 // different boxes never touch each other's text.
 
+import { $t } from '@commonplace/words'
 import { Editor } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import Collaboration from '@tiptap/extension-collaboration'
@@ -24,7 +25,7 @@ export function createTextEditor ({ element, fragment, editable = true, placehol
       Collaboration.configure({ fragment }),
       Placeholder.configure({ placeholder })
     ],
-    editorProps: { attributes: { class: 'slide-text', spellcheck: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-label': placeholder || 'Text on the slide' } },
+    editorProps: { attributes: { class: 'slide-text', spellcheck: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-label': placeholder || $t('Text on the slide') } },
     onUpdate,
     onSelectionUpdate: onUpdate,
     onFocus,

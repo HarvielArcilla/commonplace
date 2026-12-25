@@ -9,3 +9,4 @@ apps/desktop/src/ocr/
 apps/desktop/src/pdf/
 apps/desktop/src/speech/
 apps/desktop/src/*.bundle.js.map
+apps/desktop/src/locales/

@@ -242,7 +242,7 @@ test('pivot tables: groups in groups, across, dates, shares and a filter', async
   assert.ok(changeSummary(d, nested, { rows: [{ col: 2, by: 'month' }], across: { col: 0 }, values: [{ col: 3, fn: 'sum' }, { col: 3, fn: 'max' }] }))
   assert.deepEqual(grid(nested, 6, 7), [
     ['', 'North', 'North', 'South', 'South', 'Total', 'Total'],
-    ['Date', 'Sum of Sales', 'Largest of Sales', 'Sum of Sales', 'Largest of Sales', 'Sum of Sales', 'Largest of Sales'],
+    ['Date', 'Sum of Sales', 'Maximum of Sales', 'Sum of Sales', 'Maximum of Sales', 'Sum of Sales', 'Maximum of Sales'],
     ['Jan 2026', '10', '10', '1040', '1000', '1050', '1000'],
     ['Feb 2026', '25', '20', '0', '', '25', '20'],
     ['Jan 2027', '0', '', '25', '25', '25', '25'],
@@ -284,9 +284,9 @@ test('goal seek finds the number, or says why not', async () => {
   setCell(d, id, 0, 0, String(loan.value))
   assert.ok(Math.abs(readSheet(d, id).get(3, 0).value - 1500) < 1e-6)
   assert.ok(Math.abs(seek(d, at(1, 1), at(0, 1), 26).value - 5) < 1e-6)
-  assert.throws(() => seek(d, at(1, 1), at(0, 1), 0), /no value/)
-  assert.throws(() => seek(d, at(3, 1), at(0, 1), 5), /doesn’t change/)
-  assert.throws(() => seek(d, at(2, 1), at(0, 1), 5.5), /jumps past/)
+  assert.throws(() => seek(d, at(1, 1), at(0, 1), 0), /No input value reaches this target\./)
+  assert.throws(() => seek(d, at(3, 1), at(0, 1), 5), /doesn’t affect/)
+  assert.throws(() => seek(d, at(2, 1), at(0, 1), 5.5), /The result skips the target without reaching/)
 })
 
 test('chart data reads headings and labels, and draws as SVG', async () => {
@@ -383,7 +383,7 @@ test('long sheets: every row comes through Excel and OpenDocument, or it says wh
     assert.equal(said.length, csv.length)
     assert.ok(said === csv)
   }
-  assert.throws(() => importCsv(new Y.Doc(), 'a,b\n'.repeat(MAX_CELLS / 2 + 1)), /more than a spreadsheet here can hold/)
+  assert.throws(() => importCsv(new Y.Doc(), 'a,b\n'.repeat(MAX_CELLS / 2 + 1)), /filled cells, which is over the spreadsheet/)
 })
 
 const DOT = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAFCAYAAAB8ZH1oAAAAEklEQVR42mNk+M9Qz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC'

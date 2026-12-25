@@ -21,6 +21,7 @@
 // On disk it's Markdown with its fields at the top (readText, writeText), so
 // other apps and an AI can read and change it.
 
+import { $t } from '@commonplace/words'
 import { META, chosenVersions } from '@commonplace/core/container'
 import { PRIORITIES } from './issues.js'
 import { cleanLabels, refsOf, stepsOf } from './parts.js'
@@ -57,7 +58,7 @@ export function readText (ydoc) {
   const t = readTask(ydoc)
   const steps = stepsOf(t).map((s) => `- [${s.done ? 'x' : ' '}] ${s.text}`)
   return ['---',
-    `done: ${t.done ? 'yes' : 'no'}`,
+    $t('done: {hasDone, select, true {yes} other {no}}', { hasDone: Boolean(t.done) }),
     ...line('start', t.start), ...line('due', t.due), ...line('priority', t.priority), ...line('points', t.estimate),
     ...line('labels', (t.labels || []).join(', ')),
     '---', '', `# ${t.title}`, '',
@@ -95,8 +96,8 @@ export function writeText (ydoc, text) {
 export const taskApp = {
   type: 'task',
   kind: 'task',
-  name: 'Task',
-  description: 'Something to do, on its own or in a project. It can move anywhere, with everything on it.',
+  name: $t('Task'),
+  description: $t('A single piece of work, on its own or in a project. It can be moved anywhere with its content.'),
   schemaVersion: 1,
   exports: [],
   initContent (ydoc) { ydoc.getMap(TASK).set('created', Date.now()) },

@@ -4,6 +4,7 @@
 // pictures and embedded objects don't come over (they're counted), and
 // nothing is rotated. Visio's older .vsd isn't read. No DOM code.
 
+import { $t } from '@commonplace/words'
 import { openZip } from '@commonplace/formats/zip'
 import { DOMParser } from '@xmldom/xmldom'
 import { addShape } from './model.js'
@@ -64,9 +65,9 @@ const relId = (node) => {
 
 export async function importVsdx (ydoc, bytes, { x = 0, y = 0 } = {}) {
   let zip
-  try { zip = await openZip(bytes, { max: 512 * 1024 * 1024 }) } catch (err) { throw err.said ? err : new Error('That isn’t a Visio drawing.') }
+  try { zip = await openZip(bytes, { max: 512 * 1024 * 1024 }) } catch (err) { throw err.said ? err : new Error($t('This isn’t a Visio drawing.')) }
   const pagesPath = 'visio/pages/pages.xml'
-  if (!zip.file(pagesPath)) throw new Error(zip.file('visio/document.xml') ? 'This Visio file has no pages.' : 'That isn’t a Visio drawing.')
+  if (!zip.file(pagesPath)) throw new Error(zip.file('visio/document.xml') ? $t('This Visio file has no pages.') : $t('This isn’t a Visio drawing.'))
 
   // Masters: their names, and their shapes' cells.
   const masters = new Map()

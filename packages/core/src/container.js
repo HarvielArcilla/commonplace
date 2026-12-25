@@ -16,6 +16,8 @@
 // This file has no imports, so apps and the renderer can use it
 // ('@commonplace/core/container').
 
+import { $t } from '@commonplace/words'
+
 export const CONTAINER_SCHEMA = 1
 export const META = 'meta'
 export const AUTHORS = 'authors'
@@ -51,13 +53,13 @@ export function readMeta (ydoc) {
   const meta = ydoc.getMap(META)
   if (!meta.has('type')) return null // not synced from a peer yet
   const people = ydoc.getMap(PEOPLE)
-  const nameOf = (userId, fallback) => people.get(userId)?.name || fallback || 'Someone'
+  const nameOf = (userId, fallback) => people.get(userId)?.name || fallback || $t('Someone')
   const contributors = new Map()
   for (const a of ydoc.getMap(AUTHORS).values()) if (a?.userId) contributors.set(a.userId, nameOf(a.userId, a.name))
   const owner = meta.get('owner') || null
   return {
     type: meta.get('type'),
-    title: meta.get('title') || 'Untitled',
+    title: meta.get('title') || $t('Untitled'),
     owner: owner ? { userId: owner.userId, name: nameOf(owner.userId, owner.name) } : null,
     createdAt: meta.get('createdAt') || null,
     schemaVersion: meta.get('schemaVersion') || 1,

@@ -3,6 +3,7 @@
 // The file's name is its title, and says what language it is. Nothing runs
 // here.
 
+import { $t } from '@commonplace/words'
 import { openLocal, localRoots } from './local-view.js'
 import { git } from './git-view.js'
 import { shell } from './shell.js'
@@ -20,7 +21,7 @@ import { icons } from './icons.js'
 
 export function mountCode (o) {
   const v = { o, writable: true, status: {} }
-  v.tree = el('nav', { class: 'code-tree', 'aria-label': 'Files in this folder' })
+  v.tree = el('nav', { class: 'code-tree', 'aria-label': $t('Files in this folder') })
   v.host = el('div', { class: 'code-editor' })
   v.bar = el('footer', { class: 'code-status' })
   v.main = el('div', { class: 'code-main' }, v.host, v.bar)
@@ -106,7 +107,7 @@ export function mountCode (o) {
       }
     },
     async exportPayload () { return { payload: { text: o.ydoc.getText(SOURCE).toString(), name: name() } } },
-    exportFormats: { raw: 'Save a copy of the file' },
+    exportFormats: { raw: $t('Save a copy of the file') },
     comments: false,
     destroy () {
       clearTimeout(wait)
@@ -123,7 +124,7 @@ export function mountCode (o) {
 const dirOf = (rel) => rel.split('/').slice(0, -1).join('/')
 
 // What a file looks like shows beside its text, or alone, or not at all.
-const MODES = [['code', 'Code'], ['split', 'Side by side'], ['page', 'Page']]
+const MODES = [['code', $t('Code')], ['split', $t('Side by side')], ['page', $t('Page')]]
 const shows = (fileName) => isPageName(fileName) || !!renderedAs(fileName)
 const paneKind = (fileName) => (isPageName(fileName) ? 'page' : renderedAs(fileName))
 
@@ -139,9 +140,9 @@ function showMode (v, fileName) {
   const pick = (mode) => { v.mode = mode; showMode(v, fileName); if (mode !== 'page') v.editor.focus() }
   v.pageKind = paneKind(fileName)
   const latex = v.pageKind === 'latex'
-  setToolbar([el('div', { class: 'seg', role: 'group', 'aria-label': 'Show' },
+  setToolbar([el('div', { class: 'seg', role: 'group', 'aria-label': $t('Show') },
     ...MODES.map(([mode, label]) => el('button', { type: 'button', 'aria-pressed': String(v.mode === mode), onclick: () => pick(mode) }, label))),
-  ...(latex ? [sep(), labeledButton('typeset', v.setting?.busy ? 'Typesetting…' : 'Typeset', icons.pageSetup, () => v.typeset()), v.setting?.on ? toolButton('to-page', 'Show this line on its page', icons.highlight, () => { if (v.mode === 'code') pick('split'); v.page.show(v.status.line || 1) }) : null] : [])])
+  ...(latex ? [sep(), labeledButton('typeset', v.setting?.busy ? $t('Typesetting…') : $t('Typeset'), icons.pageSetup, () => v.typeset()), v.setting?.on ? toolButton('to-page', $t('Show this line in the PDF'), icons.highlight, () => { if (v.mode === 'code') pick('split'); v.page.show(v.status.line || 1) }) : null] : [])])
   if (v.mode !== 'code' && !v.page) {
     v.page = latex ? typesetPane({ docId: v.o.docId, name: fileName, getText: () => v.o.ydoc.getText(SOURCE).toString(), goTo: (at) => goTo(v, fileName, at), onState: (s) => { v.setting = s; showMode(v, fileName) } }) : v.pageKind === 'page' ? pageFrame(v.o.docId, fileName) : renderedPane(() => v.o.ydoc.getText(SOURCE).toString(), fileName, fileName)
   } else if (v.mode !== 'code' && v.shownMode !== v.mode) v.page.reload()
@@ -154,7 +155,7 @@ function showMode (v, fileName) {
 // A place in the text TeX named: here, or in another of its files.
 function goTo (v, fileName, { file, line }) {
   if (!file) { if (v.mode === 'page') { v.mode = 'split'; showMode(v, fileName) } v.editor.goTo(line); return }
-  if (!v.o.local) { toast(`That’s in ${file}.`); return }
+  if (!v.o.local) { toast($t('This is in {file}.', { file })); return }
   const { rootId, rel } = v.o.local
   const at = []
   for (const p of [...rel.split('/').slice(0, -1), ...file.split('/')]) if (p === '..') at.pop(); else if (p !== '.') at.push(p)
@@ -164,9 +165,9 @@ function goTo (v, fileName, { file, line }) {
 function drawStatus (v, fileName) {
   const s = v.status
   v.bar.replaceChildren(...[
-    v.writable ? null : el('span', { class: 'code-ro' }, 'Read-only'),
-    v.git ? el('button', { type: 'button', class: 'code-branch', title: 'See what’s changed in this folder', onclick: () => shell?.goLocal(v.o.local.rootId, dirOf(v.o.local.rel), { room: 'changes', pick: v.git.within ? `${v.git.within}/${v.o.local.rel.split('/').pop()}` : v.o.local.rel.split('/').pop() }) }, `${v.git.branch || 'No branch'}${v.git.changes.length ? `, ${v.git.changes.length} changed` : ''}`) : null,
-    el('span', {}, `Ln ${s.line || 1}, Col ${s.col || 1}${s.selected ? ` (${s.selected} selected)` : ''}`),
+    v.writable ? null : el('span', { class: 'code-ro' }, $t('Read-only')),
+    v.git ? el('button', { type: 'button', class: 'code-branch', title: $t('View changes in this folder'), onclick: () => shell?.goLocal(v.o.local.rootId, dirOf(v.o.local.rel), { room: 'changes', pick: v.git.within ? `${v.git.within}/${v.o.local.rel.split('/').pop()}` : v.o.local.rel.split('/').pop() }) }, $t('{branch}{hasChangesCount, select, true {, {changesCount} changed} other {}}', { branch: v.git.branch || $t('No branch'), changesCount: v.git.changes.length ? v.git.changes.length : '', hasChangesCount: Boolean(v.git.changes.length) })) : null,
+    el('span', {}, $t('Ln {line}, Col {col}{hasSelected, select, true { ({selected} selected)} other {}}', { line: s.line || 1, col: s.col || 1, selected: s.selected ? s.selected : '', hasSelected: Boolean(s.selected) })),
     el('span', {}, v.editor ? v.editor.indent() : ''),
     el('span', {}, 'UTF-8'),
     el('span', {}, languageName(fileName))
@@ -184,17 +185,17 @@ function drawTree (v) {
   const canAdd = !folder?.shared || editorRole(folder?.role)
   v.tree.replaceChildren(
     el('div', { class: 'code-tree-head' },
-      el('span', {}, folder?.name || 'My Drive'),
-      canAdd ? el('button', { type: 'button', class: 'icon-btn', title: 'New file here', 'aria-label': 'New file here', onclick: () => newCodeFile(folderId) }, '+') : null),
+      el('span', {}, folder?.name || $t('My Drive')),
+      canAdd ? el('button', { type: 'button', class: 'icon-btn', title: $t('New file here'), 'aria-label': $t('New file here'), onclick: () => newCodeFile(folderId) }, '+') : null),
     el('ul', {},
       ...subfolders.map((f) => el('li', { class: 'code-tree-folder' }, el('span', {}, `▸ ${f.name}`))),
       ...files.map((f) => el('li', {},
         el('button', {
           type: 'button',
           class: `code-tree-file${f.docId === v.o.docId ? ' current' : ''}${f.kind === 'file' ? ' upload' : ''}`,
-          title: f.kind === 'file' ? `${f.title} (uploaded file)` : f.title,
+          title: f.kind === 'file' ? $t('{title} (uploaded file)', { title: f.title }) : f.title,
           onclick: () => { if (f.docId !== v.o.docId) openFile(f.docId) }
-        }, el('span', { class: 'code-tree-ext' }, badge(f)), el('span', { class: 'code-tree-name' }, f.title || 'Untitled')))))
+        }, el('span', { class: 'code-tree-ext' }, badge(f)), el('span', { class: 'code-tree-name' }, f.title || $t('Untitled'))))))
   )
 }
 
@@ -207,7 +208,7 @@ async function drawLocalTree (v) {
   const changed = new Map((v.git?.changes || []).map((c) => [c.path, c.what]))
   const markOf = (e) => { const what = changed.get([v.git?.within, e.name].filter(Boolean).join('/')); return what ? el('span', { class: `git-kind ${what}` }, { new: 'A', changed: 'M', renamed: 'R', conflict: '!' }[what] || '') : null }
   v.tree.replaceChildren(
-    el('div', { class: 'code-tree-head' }, el('span', {}, dir.split('/').pop() || localRoots().find((r) => r.id === rootId)?.name || 'Folder')),
+    el('div', { class: 'code-tree-head' }, el('span', {}, dir.split('/').pop() || localRoots().find((r) => r.id === rootId)?.name || $t('Folder'))),
     el('ul', {},
       ...entries.filter((e) => e.dir).map((e) => el('li', { class: 'code-tree-folder' }, el('span', {}, `▸ ${e.name}`))),
       ...entries.filter((e) => !e.dir).map((e) => el('li', {},
@@ -228,10 +229,10 @@ function badge (f) {
 // Asks for a name (with its extension) and makes the file.
 export async function newCodeFile (folderId = null) {
   const res = await dialog({
-    title: 'New file',
-    body: el('p', {}, 'Name it with its extension (main.py, notes.md, Dockerfile): that says what language it is.'),
+    title: $t('New file'),
+    body: el('p', {}, $t('Include the extension (main.py, notes.md, Dockerfile). It determines the language.')),
     fields: [el('input', { name: 'name', type: 'text', placeholder: 'untitled.txt', autofocus: true, spellcheck: false })],
-    confirm: 'Create'
+    confirm: $t('Create')
   })
   if (res?.action !== 'confirm') return
   try {

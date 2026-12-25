@@ -4,6 +4,7 @@
 // what it gives back becomes part of the notebook. Jupyter's own keys work:
 // Shift+Enter runs and goes on, Escape steps out of a cell.
 
+import { $t } from '@commonplace/words'
 import * as Y from 'yjs'
 import { createCodeEditor } from '@commonplace/code/editor'
 import { cellsMap, cellIds, readCell, allCells, cellText, language, runsAs, addCell, deleteCell, moveCell, setType, splitCell, setOutputs, clearOutputs, NOTEBOOK } from '@commonplace/notebook/model'
@@ -15,14 +16,14 @@ import { cp } from './state.js'
 import { setToolbar, toolbarGroups, toolButton, labeledButton } from './toolbar.js'
 import { asTheyComeNear, outputDrawer, words, still, cellName } from './notebook-outputs.js'
 
-const NAMES = { python: 'Python', r: 'R', octave: 'Octave' }
+const NAMES = { python: $t('Python'), r: 'R', octave: $t('Octave') }
 const MAX_SHARED = 4 * 1024 * 1024 // of one cell's outputs, kept for everyone
 
 export function mountNotebook (o) {
   const v = { o, ydoc: o.ydoc, writable: true, cells: new Map(), active: null, live: new Map(), sessions: new Map(), drawn: asTheyComeNear() }
   v.list = el('article', { class: 'nb nb-live' })
   v.root = el('div', { class: 'nb-app' }, v.list)
-  v.margin = el('nav', { class: 'nb-nav', 'aria-label': 'Headings and variables' })
+  v.margin = el('nav', { class: 'nb-nav', 'aria-label': $t('Headings and variables') })
   $('#desk').replaceChildren(v.root)
   v.undo = new Y.UndoManager(cellsMap(o.ydoc))
 
@@ -67,8 +68,8 @@ export function mountNotebook (o) {
       return { title: past.getMap(META).get('title') || '', close () { done.forEach((f) => f()); shown.replaceWith(v.root); past.destroy() } }
     },
     async exportPayload () { return { payload: {} } },
-    exportFormats: { ipynb: 'Jupyter notebook (.ipynb)' },
-    exportHints: { ipynb: 'Opens in Jupyter, Colab and VS Code' },
+    exportFormats: { ipynb: $t('Jupyter notebook (.ipynb)') },
+    exportHints: { ipynb: $t('Opens in Jupyter, Colab and VS Code') },
     comments: false,
     destroy () {
       offRun()
@@ -103,8 +104,8 @@ function drawCells (v) {
 function between (v, after) {
   const add = (type) => { const id = addCell(v.ydoc, { type, after: after && v.cells.has(after) ? after : null }); edit(v, id) }
   return el('div', { class: 'nb-between' },
-    el('button', { type: 'button', onclick: () => add('code') }, 'Code'),
-    el('button', { type: 'button', onclick: () => add('markdown') }, 'Words'))
+    el('button', { type: 'button', onclick: () => add('code') }, $t('Code')),
+    el('button', { type: 'button', onclick: () => add('markdown') }, $t('Text')))
 }
 
 function makeCell (v, id) {
@@ -113,7 +114,7 @@ function makeCell (v, id) {
   const type = () => cellsMap(v.ydoc).get(id)?.get('type')
   const lang = () => cellsMap(v.ydoc).get(id)?.get('lang') || language(v.ydoc)
   c.run = el('button', { type: 'button', class: 'nb-run', tabindex: '-1', onclick: () => (v.running?.has(id) ? stop(v) : runCell(v, id)) })
-  c.head = el('button', { type: 'button', class: 'nb-options', title: 'This cell’s options, as the file says them', onclick: () => options(v, id) })
+  c.head = el('button', { type: 'button', class: 'nb-options', title: $t('This cell’s options, as written in the file'), onclick: () => options(v, id) })
   c.box = el('div', { class: 'nb-code-box' })
   c.words = el('div', { class: 'nb-words', ondblclick: () => { if (v.writable) edit(v, id) } })
   c.outs = el('div', { class: 'nb-outs' })
@@ -122,9 +123,9 @@ function makeCell (v, id) {
     c.run,
     el('div', { class: 'nb-body' }, c.head, c.box, c.words, c.outs),
     el('div', { class: 'nb-tools' },
-      tool('Move up', icons.up, () => { moveCell(v.ydoc, id, -1); c.root.scrollIntoView({ block: 'nearest' }) }),
-      tool('Move down', icons.down, () => { moveCell(v.ydoc, id, 1); c.root.scrollIntoView({ block: 'nearest' }) }),
-      tool('More for this cell', icons.more, (e) => cellMenu(v, id, e.currentTarget))))
+      tool($t('Move up'), icons.up, () => { moveCell(v.ydoc, id, -1); c.root.scrollIntoView({ block: 'nearest' }) }),
+      tool($t('Move down'), icons.down, () => { moveCell(v.ydoc, id, 1); c.root.scrollIntoView({ block: 'nearest' }) }),
+      tool($t('More options for this cell'), icons.more, (e) => cellMenu(v, id, e.currentTarget))))
   c.item = el('div', { class: 'nb-item' }, c.root, between(v, id))
 
   c.mount = () => {
@@ -137,7 +138,7 @@ function makeCell (v, id) {
       undoManager: v.undo,
       fileName: c.named = type() === 'code' ? cellName(lang(), text.toString()) : 'cell.md',
       readOnly: !v.writable,
-      cell: { empty: type() === 'code' ? '' : 'Write here. Markdown, and maths between $ signs.', keys: cellKeys(v, id) }
+      cell: { empty: type() === 'code' ? '' : $t('Write here, using Markdown, with math between $ signs.'), keys: cellKeys(v, id) }
     })
   }
   c.unmount = () => { c.editor?.destroy(); c.editor = null }
@@ -170,7 +171,7 @@ function makeCell (v, id) {
     const count = live ? live.count : now.count
     const state = v.running?.has(id) ? 'running' : v.waiting?.has(id) ? 'waiting' : 'still'
     c.root.dataset.run = state
-    const says = state === 'running' ? 'Running. Press to stop.' : state === 'waiting' ? 'Waiting its turn' : count ? `Run again (run ${count})` : 'Run'
+    const says = state === 'running' ? $t('Running. Click to stop.') : state === 'waiting' ? $t('Queued') : count ? $t('Run again (run {count})', { count }) : $t('Run')
     c.run.title = says
     c.run.setAttribute('aria-label', says)
     c.run.replaceChildren(el('span', { class: 'nb-count' }, state === 'still' ? count ?? '' : ''), svg(state === 'running' ? icons.stop : icons.play))
@@ -285,20 +286,20 @@ function cellMenu (v, id, anchor) {
   if (!v.writable || !c) return
   const front = c.type === 'front'
   openMenu(anchor, [
-    c.type === 'code' ? { label: 'Turn into words', icon: icons.markdown, onSelect: () => setType(v.ydoc, id, 'markdown') } : front ? null : { label: 'Turn into code', icon: icons.code, onSelect: () => setType(v.ydoc, id, 'code') },
-    front ? null : { label: 'Split at the cursor', hint: cp.platform === 'darwin' ? '⌃⇧−' : 'Ctrl+Shift+−', icon: icons.pageBreak, onSelect: () => { const e = v.cells.get(id).editor; if (e) splitCell(v.ydoc, id, e.view.state.selection.main.head) } },
-    c.type === 'code' ? { label: 'Run this and all below', icon: icons.playAll, onSelect: () => runAll(v, id) } : null,
-    c.outputs.length ? { label: 'Clear what it gave back', icon: icons.rule, onSelect: () => { v.live.delete(id); setOutputs(v.ydoc, id, [], null) } } : null,
-    front ? { label: 'Edit', icon: icons.code, onSelect: () => edit(v, id) } : null,
+    c.type === 'code' ? { label: $t('Convert to text'), icon: icons.markdown, onSelect: () => setType(v.ydoc, id, 'markdown') } : front ? null : { label: $t('Convert to code'), icon: icons.code, onSelect: () => setType(v.ydoc, id, 'code') },
+    front ? null : { label: $t('Split at the cursor'), hint: cp.platform === 'darwin' ? '⌃⇧−' : $t('Ctrl+Shift+−'), icon: icons.pageBreak, onSelect: () => { const e = v.cells.get(id).editor; if (e) splitCell(v.ydoc, id, e.view.state.selection.main.head) } },
+    c.type === 'code' ? { label: $t('Run this cell and all below'), icon: icons.playAll, onSelect: () => runAll(v, id) } : null,
+    c.outputs.length ? { label: $t('Clear output'), icon: icons.rule, onSelect: () => { v.live.delete(id); setOutputs(v.ydoc, id, [], null) } } : null,
+    front ? { label: $t('Edit'), icon: icons.code, onSelect: () => edit(v, id) } : null,
     front ? null : { sep: true },
-    front ? null : { label: 'Delete', icon: icons.trash, onSelect: () => remove(v, id) }
-  ].filter(Boolean), { align: 'end', label: 'This cell' })
+    front ? null : { label: $t('Delete'), icon: icons.trash, onSelect: () => remove(v, id) }
+  ].filter(Boolean), { align: 'end', label: $t('This cell') })
 }
 
 async function options (v, id) {
   const c = readCell(v.ydoc, id)
   if (!v.writable || !c?.head) return
-  const next = await promptText({ title: 'Cell options', label: 'Language and options', value: c.head, confirm: 'Save', body: 'What’s between the braces in the file: the language, a name, then options such as echo=FALSE.' })
+  const next = await promptText({ title: $t('Cell options'), label: $t('Language and options'), value: c.head, confirm: $t('Save'), body: $t('The text between the braces in the file: the language, a name, then options such as echo=FALSE.') })
   if (!next || next === c.head) return
   const lang = /^[\w.+-]+/.exec(next)?.[0].toLowerCase()
   const map = cellsMap(v.ydoc).get(id)
@@ -328,7 +329,7 @@ const stop = (v) => cp.runStop(v.o.docId)
 
 async function restart (v) {
   if (!v.sessions.size) return
-  if (!await confirmAction({ title: 'Start over?', body: 'Everything the cells have made so far is forgotten. The notebook itself, and what it shows, stay.', confirm: 'Start over', danger: false })) return
+  if (!await confirmAction({ title: $t('Restart?'), body: $t('All variables are cleared. The notebook and its saved output aren’t affected.'), confirm: $t('Restart'), danger: false })) return
   await cp.runRestart(v.o.docId)
 }
 
@@ -343,7 +344,7 @@ function heard (v, { lang, cells = {}, running, waiting = [], variables = [], pr
     if (said.running || !cellsMap(v.ydoc).has(id)) continue
     // Finished: part of the notebook now, for everyone, unless it's too much
     // to keep in every copy, or this one can't be changed.
-    if (!v.writable || (!v.o.local && JSON.stringify(said.outputs).length > MAX_SHARED)) { if (v.writable) toast('That gave back too much to keep in the notebook. It’s shown here until you close it.'); continue }
+    if (!v.writable || (!v.o.local && JSON.stringify(said.outputs).length > MAX_SHARED)) { if (v.writable) toast($t('This output is too large to save in the notebook. It’s shown here until you close the notebook.')); continue }
     setOutputs(v.ydoc, id, said.outputs, said.count)
     v.live.delete(id)
   }
@@ -366,14 +367,14 @@ function drawToolbar (v) {
   const add = (type) => edit(v, addCell(v.ydoc, { type, after: v.active || undefined }))
   setToolbar([
     ...toolbarGroups([
-      [busy ? labeledButton('stop', 'Stop', icons.stop, () => stop(v)) : labeledButton('run', 'Run', icons.play, () => { const id = here(); if (id) { runCell(v, id); goOn(v, id) } }),
-        toolButton('run-all', 'Run all', icons.playAll, () => runAll(v)),
-        v.sessions.size ? toolButton('restart', 'Start over', icons.restart, () => restart(v)) : null].filter(Boolean),
-      [labeledButton('add-code', 'Code', icons.plus, () => add('code')), labeledButton('add-words', 'Words', icons.plus, () => add('markdown'))],
-      [toolButton('undo', 'Undo', icons.undo, () => v.undo.undo(), { key: 'Mod-Z' }), toolButton('redo', 'Redo', icons.redo, () => v.undo.redo(), { key: 'Mod-Shift-Z' })]
+      [busy ? labeledButton('stop', $t('Stop'), icons.stop, () => stop(v)) : labeledButton('run', $t('Run'), icons.play, () => { const id = here(); if (id) { runCell(v, id); goOn(v, id) } }),
+        toolButton('run-all', $t('Run all'), icons.playAll, () => runAll(v)),
+        v.sessions.size ? toolButton('restart', $t('Restart'), icons.restart, () => restart(v)) : null].filter(Boolean),
+      [labeledButton('add-code', $t('Code'), icons.plus, () => add('code')), labeledButton('add-words', $t('Text'), icons.plus, () => add('markdown'))],
+      [toolButton('undo', $t('Undo'), icons.undo, () => v.undo.undo(), { key: 'Mod-Z' }), toolButton('redo', $t('Redo'), icons.redo, () => v.undo.redo(), { key: 'Mod-Shift-Z' })]
     ]),
     el('span', { class: 'tool-spacer' }),
-    el('button', { type: 'button', class: 'tool tool-labeled', title: 'What runs the code', onclick: (e) => programMenu(v, e.currentTarget) }, `${NAMES[lang] || lang}${s?.program?.version ? ` ${s.program.version}` : ''}`)
+    el('button', { type: 'button', class: 'tool tool-labeled', title: $t('Kernel'), onclick: (e) => programMenu(v, e.currentTarget) }, `${NAMES[lang] || lang}${s?.program?.version ? ` ${s.program.version}` : ''}`)
   ])
 }
 
@@ -384,10 +385,10 @@ async function programMenu (v, anchor) {
   const list = s ? await cp.runPrograms(v.o.docId, lang).catch(() => []) : []
   openMenu(anchor, [
     ...Object.keys(NAMES).map(speak),
-    ...(list.length ? [{ sep: true }, ...list.map((p) => ({ label: `${NAMES[lang]} ${p.version}`, hint: p.own ? `${p.file} (beside this notebook)` : p.file, checked: p.file === s.program?.file, onSelect: async () => { await cp.runChoose(v.o.docId, lang, p.file); toast(`The next cell runs in ${NAMES[lang]} ${p.version}, starting over.`) } }))] : []),
+    ...(list.length ? [{ sep: true }, ...list.map((p) => ({ label: `${NAMES[lang]} ${p.version}`, hint: p.own ? $t('{file} (next to this notebook)', { file: p.file }) : p.file, checked: p.file === s.program?.file, onSelect: async () => { await cp.runChoose(v.o.docId, lang, p.file); toast($t('The next cell runs in {NAMES} {version}, in a new session.', { NAMES: NAMES[lang], version: p.version })) } }))] : []),
     { sep: true },
-    { label: 'Clear everything given back', icon: icons.rule, onSelect: () => { v.live.clear(); clearOutputs(v.ydoc) } }
-  ], { align: 'end', label: 'What runs the code' })
+    { label: $t('Clear all output'), icon: icons.rule, onSelect: () => { v.live.clear(); clearOutputs(v.ydoc) } }
+  ], { align: 'end', label: $t('Kernel') })
 }
 
 // Down the side: its headings, then what the cells have made.
@@ -400,9 +401,9 @@ function drawMargin (v) {
   v.sideKey = key
   v.margin.replaceChildren(...[
     heads.length ? el('ul', { class: 'outline' }, ...heads.map((h) => el('li', { class: `outline-item level-${h.level}` }, el('button', { type: 'button', title: h.text, onclick: () => v.cells.get(h.id)?.root.scrollIntoView({ block: 'start', behavior: 'smooth' }) }, h.text)))) : null,
-    made.length ? el('p', { class: 'margin-heading' }, 'Made so far') : null,
+    made.length ? el('p', { class: 'margin-heading' }, $t('Variables')) : null,
     made.length ? el('dl', { class: 'nb-made' }, ...made.map(([name, type, says]) => el('div', { title: `${name}: ${type}${says ? `, ${says}` : ''}` }, el('dt', {}, name), el('dd', {}, says || type)))) : null,
-    !heads.length && !made.length ? el('p', { class: 'outline-empty' }, 'Headings, and what the cells make, are listed here.') : null
+    !heads.length && !made.length ? el('p', { class: 'outline-empty' }, $t('Headings and variables are listed here.')) : null
   ].filter(Boolean))
 }
 

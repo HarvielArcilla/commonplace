@@ -15,6 +15,7 @@
 // Every line has an id of its own, so people adding rows and typing in
 // different cells at once never collide.
 
+import { $t } from '@commonplace/words'
 import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 import { newText } from './text.js'
@@ -214,9 +215,9 @@ const mix = (hex, k) => `#${[1, 3, 5].map((i) => Math.round(255 - (255 - parseIn
 // The looks to choose from, in the deck's colors. style: what PowerPoint
 // calls the same one.
 export const TABLE_LOOKS = {
-  heading: { name: 'Colored heading', style: '{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}', look: ({ accent, fg }) => filled(accent, fg) },
-  lines: { name: 'Lines', style: '{5940675A-B579-460E-94D1-54222C63F5DA}', look: ({ fg }) => ({ whole: { line: fg } }) },
-  plain: { name: 'Plain', style: '{2D5ABB26-0587-4C30-8999-92F81FD0307C}', look: () => ({}) }
+  heading: { name: $t('Colored header'), style: '{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}', look: ({ accent, fg }) => filled(accent, fg) },
+  lines: { name: $t('Line'), style: '{5940675A-B579-460E-94D1-54222C63F5DA}', look: ({ fg }) => ({ whole: { line: fg } }) },
+  plain: { name: $t('Plain'), style: '{2D5ABB26-0587-4C30-8999-92F81FD0307C}', look: () => ({}) }
 }
 // (White lines, a heading in the color, and rows in two tints of it.)
 export const filled = (accent, fg, bg = '#ffffff') => {

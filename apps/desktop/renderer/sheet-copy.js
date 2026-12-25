@@ -2,6 +2,7 @@
 // cells as a table and a chart as a picture, each saying where it's from
 // (@commonplace/core/embed), so a document here can keep up with it.
 
+import { $t } from '@commonplace/words'
 import { markOf } from '@commonplace/core/embed'
 import { cellsPart, headed, stateOf, take, MOST_COLS, MOST_ROWS } from '@commonplace/sheets/embed'
 import { state } from './state.js'
@@ -12,7 +13,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&
 // (A workbook on this computer isn't in the Drive to be found again.)
 function fromOf (v, { part, what }) {
   const f = state.files.find((x) => x.docId === v.o?.docId)
-  return f ? ` data-from="${esc(JSON.stringify({ file: f.docId, name: f.title || 'Untitled', part, what, sig: markOf(stateOf(v.ydoc, part)), at: Date.now(), by: state.me.name }))}"` : ''
+  return f ? ` data-from="${esc(JSON.stringify({ file: f.docId, name: f.title || $t('Untitled'), part, what, sig: markOf(stateOf(v.ydoc, part)), at: Date.now(), by: state.me.name }))}"` : ''
 }
 
 // Null for one cell, or more than makes a table to read.
@@ -28,5 +29,5 @@ export function cellsHtml (v, { r0, c0, r1, c1 }) {
 
 export async function chartHtml (v, chart, blob) {
   const part = { type: 'chart', id: chart.id }
-  return `<img src="${await readPicture(blob)}" width="${chart.w}" height="${chart.h}" alt="${esc(chart.title || 'Chart')}"${fromOf(v, { part, what: chart.title ? `Chart “${chart.title}”` : 'Chart' })}>`
+  return `<img src="${await readPicture(blob)}" width="${chart.w}" height="${chart.h}" alt="${esc(chart.title || $t('Chart'))}"${fromOf(v, { part, what: chart.title ? $t('Chart “{title}”', { title: chart.title }) : $t('Chart') })}>`
 }

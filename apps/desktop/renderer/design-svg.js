@@ -2,6 +2,7 @@
 // look as CSS. The browser reads the file and works out where everything ends
 // up; nothing in it runs or is fetched.
 
+import { $t } from '@commonplace/words'
 import { addShape, makeGroup } from '@commonplace/whiteboard/model'
 import { nodesFrom } from '@commonplace/design/combine'
 import { pathFields } from '@commonplace/design/path'
@@ -40,7 +41,7 @@ function pathOf (n) {
 export function svgIn (ydoc, text, at) {
   const doc = new DOMParser().parseFromString(text, 'image/svg+xml')
   const root = doc.documentElement
-  if (root.localName !== 'svg') throw new Error('That isn’t an SVG.')
+  if (root.localName !== 'svg') throw new Error($t('This isn’t an SVG file.'))
   root.querySelectorAll('script, foreignObject, image, use, style, animate, animateTransform, set').forEach((n) => { if (n.localName !== 'style' || /@import|url\(/i.test(n.textContent)) n.remove() })
   // (Laid out unseen, in a document of its own, so its styles touch nothing.)
   const holder = document.createElement('div')
@@ -80,12 +81,12 @@ export function svgIn (ydoc, text, at) {
       adopt(ydoc, ids)
     })
   } finally { holder.remove() }
-  if (!ids.length) throw new Error('There’s nothing in that SVG that can be shapes.')
+  if (!ids.length) throw new Error($t('This SVG contains nothing that can be converted to shapes.'))
   return ids
 }
 
 // The typeface of ours a list of them names, or the nearest kind.
-const faceFor = (list) => list.split(',').map((n) => n.trim().replace(/^["']|["']$/g, '')).find(faceNamed) || (/mono/i.test(list) ? 'JetBrains Mono' : /serif/i.test(list) && !/sans/i.test(list) ? FACE : 'Inter')
+const faceFor = (list) => list.split(',').map((n) => n.trim().replace(/^["']|["']$/g, '')).find(faceNamed) || (/mono/i.test(list) ? 'JetBrains Mono' : /serif/i.test(list) && !/sans/i.test(list) ? FACE : $t('Inter'))
 
 // A shape's look, for whoever builds it as a page. (s: as it's drawn, its
 // colors looked up.)

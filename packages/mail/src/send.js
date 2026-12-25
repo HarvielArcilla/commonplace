@@ -3,6 +3,7 @@
 // is encrypted from the start, and any other has to upgrade before signing
 // in (only a server on this very computer may skip that, for testing).
 
+import { $t } from '@commonplace/words'
 import { Readable } from 'node:stream'
 import nodemailer from 'nodemailer'
 import { peopleIn } from './drafts.js'
@@ -76,7 +77,7 @@ export async function sendMessage (smtp, password, message) {
   // the message.)
   const { bcc, ...open } = message
   const raw = await new Promise((resolve, reject) => nodemailer.createTransport({ streamTransport: true, buffer: true, newline: 'windows' }).sendMail(open, (err, info) => (err ? reject(err) : resolve(info.message))))
-  if (raw.length > MAX_SENT_BYTES) throw new Error('That’s too big to email. Share the files instead, and send the link.')
+  if (raw.length > MAX_SENT_BYTES) throw new Error($t('This message is too large for email. Share the files instead, and send a link.'))
   const people = [message.to, message.cc, bcc].flat().filter(Boolean).map((p) => p.address)
   const t = through(smtp, password)
   try {

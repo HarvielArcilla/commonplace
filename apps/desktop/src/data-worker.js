@@ -2,6 +2,7 @@
 // in viewers.js), and gives back its tables ready to show, or one of them
 // as rows for a spreadsheet. Nothing in a file is ever run.
 
+import { $t } from '@commonplace/words'
 import { parentPort, workerData } from 'node:worker_threads'
 import { readData, finish } from '@commonplace/formats/data'
 import { cell } from '@commonplace/formats/data/table'
@@ -20,9 +21,9 @@ try {
   if (index == null) parentPort.postMessage({ result: { tables: tables.map(finish) } })
   else {
     const t = tables[index]
-    if (!t?.columns.length) throw new Error('There’s nothing in this table to copy.')
+    if (!t?.columns.length) throw new Error($t('This table contains nothing to copy.'))
     parentPort.postMessage({ result: { name: t.name, ...tableRows(t, Math.min(rows, Math.floor(cells / t.columns.length))) } })
   }
 } catch (err) {
-  parentPort.postMessage({ error: err?.message || 'This file couldn’t be read. It may be damaged.' })
+  parentPort.postMessage({ error: err?.message || $t('This file couldn’t be read. It may be damaged.') })
 }

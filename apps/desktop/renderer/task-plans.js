@@ -1,23 +1,24 @@
 // The timeline (drag a bar to move it, its ends to make it longer) and how
 // sprints and weeks have gone.
 
+import { $t, locale } from '@commonplace/words'
 import { readSprints, activeSprints } from '@commonplace/tasks/issues'
 import { clash, linksOn } from '@commonplace/tasks/links'
 import { timeline, burndown, velocity, pace } from '@commonplace/tasks/plan'
 import { addDays, dayOf, daysBetween, weekday } from '@commonplace/tasks/days'
-import { el, plural } from './ui.js'
+import { el } from './ui.js'
 import { setDates } from './task-links.js'
 import { picked, allCardsOf, typeMark, isWork, dayName } from './task-common.js'
 
-const ZOOM = { week: ['Weeks', 26], month: ['Months', 9], quarter: ['Quarters', 3.4] } // px a day
+const ZOOM = { week: [$t('Weeks'), 26], month: [$t('Months'), 9], quarter: [$t('Quarters'), 3.4] } // px a day
 const NAMES = 240
 const ROW = 34
-const month = (day, opts) => new Date(`${day}T12:00:00`).toLocaleDateString(undefined, opts)
+const month = (day, opts) => new Date(`${day}T12:00:00`).toLocaleDateString(locale(), opts)
 
 export function timelineView (v) {
   const all = timeline(v.ydoc).filter((t) => picked(v, t.card) && (!v.hideDone || !t.done))
   const undated = allCardsOf(v).filter((c) => isWork(c) && !c.start && !c.due && !c.done && picked(v, c))
-  if (!all.length) return el('div', { class: 'empty' }, el('h2', {}, 'Nothing has a date yet'), el('p', {}, 'Tasks with a start or a due date show here as bars, epics as what spans theirs, and milestones as the days to reach.'))
+  if (!all.length) return el('div', { class: 'empty' }, el('h2', {}, $t('No dates yet')), el('p', {}, $t('Tasks with a start or due date appear here as bars, epics as spans of their tasks, and milestones as markers.')))
   const zoom = ZOOM[v.zoom] ? v.zoom : 'month'
   const px = ZOOM[zoom][1]
   const today = dayOf()
@@ -40,7 +41,7 @@ export function timelineView (v) {
 
   const bar = (t, i) => {
     const wide = Math.max(px, (daysBetween(t.start, t.end) + 1) * px)
-    const label = `${t.card.title || 'Untitled'}: ${t.start === t.end ? dayName(t.start) : `${dayName(t.start)} to ${dayName(t.end)}`}${t.parts ? `, ${t.partsDone} of ${t.parts} done` : ''}`
+    const label = $t('{title}: {isStart, select, true {{dayName}} other {{dayName2} to {dayName3}}}{hasParts, select, true {, {partsDone} of {parts} done} other {}}', { title: t.card.title || $t('Untitled'), dayName: t.start === t.end ? dayName(t.start) : '', dayName2: !(t.start === t.end) ? dayName(t.start) : '', dayName3: !(t.start === t.end) ? dayName(t.end) : '', isStart: t.start === t.end, partsDone: t.parts ? t.partsDone : '', parts: t.parts ? t.parts : '', hasParts: Boolean(t.parts) })
     const node = el('button', { type: 'button', class: `tl-bar tl-${t.kind}${wide < 26 ? ' short' : ''}${t.done ? ' done' : ''}${!t.done && t.end < today ? ' late' : ''}`, style: `top:${i * ROW + 7}px;left:${x(t.start)}px;width:${t.kind === 'milestone' ? 20 : wide}px;--part:${t.parts ? t.partsDone / t.parts : 0}`, title: label, 'aria-label': label }, t.kind === 'milestone' ? '' : el('span', { class: 'tl-end tl-from' }), t.kind === 'milestone' ? '' : el('span', { class: 'tl-end tl-to' }))
     if (v.writable && t.given) draggable(v, node, t, px)
     node.addEventListener('click', () => { if (!node.dataset.moved) v.openCard(t.card.id) })
@@ -60,17 +61,17 @@ export function timelineView (v) {
     el('div', { class: 'tl-inner', style: `width:${NAMES + days * px}px` },
       el('div', { class: 'tl-head' }, el('div', { class: 'tl-corner' }), el('div', { class: 'tl-dates' }, ...heads, ...ticks)),
       el('div', { class: 'tl-body', style: `height:${rows.length * ROW + 12}px` },
-        el('div', { class: 'tl-names' }, ...rows.map((t) => el('button', { type: 'button', class: `tl-name${t.kind === 'epic' ? ' epic' : inEpic.has(t.card.epic) ? ' in-epic' : ''}`, onclick: () => v.openCard(t.card.id) }, typeMark(v.ydoc, t.card), el('span', {}, t.card.title || 'Untitled')))),
+        el('div', { class: 'tl-names' }, ...rows.map((t) => el('button', { type: 'button', class: `tl-name${t.kind === 'epic' ? ' epic' : inEpic.has(t.card.epic) ? ' in-epic' : ''}`, onclick: () => v.openCard(t.card.id) }, typeMark(v.ydoc, t.card), el('span', {}, t.card.title || $t('Untitled'))))),
         el('div', { class: 'tl-chart', style: `background-size:${px * 7}px 100%;background-position:${((8 - weekday(from)) % 7) * px}px 0` },
-          today >= from && today <= to ? el('i', { class: 'tl-today', style: `left:${x(today) + px / 2}px`, title: 'Today' }) : null,
+          today >= from && today <= to ? el('i', { class: 'tl-today', style: `left:${x(today) + px / 2}px`, title: $t('Today') }) : null,
           waits(v, rows, rowOf, x, px),
           ...rows.map(bar)))))
   requestAnimationFrame(() => { scroller.scrollLeft = Math.max(0, x(v.tlAt && v.tlAt >= from ? v.tlAt : addDays(today, -10))) })
   return el('div', { class: 'tl' },
     el('div', { class: 'tl-bar-top' },
-      el('div', { class: 'segments', role: 'group', 'aria-label': 'How close' }, ...Object.entries(ZOOM).map(([k, [name]]) => el('button', { type: 'button', 'aria-pressed': String(k === zoom), onclick: () => { v.zoom = k; v.render() } }, name))),
-      el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { scroller.scrollTo({ left: Math.max(0, x(addDays(today, -10))), behavior: 'smooth' }) } }, 'Today'),
-      undated.length ? el('span', { class: 'fineprint-plain' }, `${plural(undated.length, 'task')} without a date ${undated.length === 1 ? 'isn’t' : 'aren’t'} here`) : null),
+      el('div', { class: 'segments', role: 'group', 'aria-label': $t('Zoom level') }, ...Object.entries(ZOOM).map(([k, [name]]) => el('button', { type: 'button', 'aria-pressed': String(k === zoom), onclick: () => { v.zoom = k; v.render() } }, name))),
+      el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { scroller.scrollTo({ left: Math.max(0, x(addDays(today, -10))), behavior: 'smooth' }) } }, $t('Today')),
+      undated.length ? el('span', { class: 'fineprint-plain' }, $t('{undatedCount, plural, one {# task} other {# tasks}} without a date {undatedCount, plural, one {isn’t} other {aren’t}} here', { undatedCount: undated.length })) : null),
     scroller)
 }
 
@@ -142,7 +143,7 @@ function burn (b) {
   const y = (n) => T + (1 - n / Math.max(1, b.total)) * (H - T - B)
   const past = b.days.filter((d) => d.left != null)
   const last = past.at(-1)
-  return svgEl('svg', { class: 'report-chart', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${last ? last.left : b.total} of ${b.total} ${b.unit} left` },
+  return svgEl('svg', { class: 'report-chart', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': $t('{left} of {total} {unit} left', { left: last ? last.left : b.total, total: b.total, unit: b.unit }) },
     ...[0, 0.5, 1].map((p) => svgEl('line', { class: 'grid', x1: L, x2: W - 12, y1: y(b.total * p), y2: y(b.total * p) })),
     label(L - 8, y(b.total) + 4, String(b.total), 'end'), label(L - 8, y(0) + 4, '0', 'end'),
     label(L, H - 6, dayName(b.days[0].day)), label(W - 12, H - 6, dayName(b.days.at(-1).day), 'end'),
@@ -169,14 +170,14 @@ export function reports (v) {
   const p = pace(ydoc)
   const section = (title, note, ...body) => el('section', { class: 'page-section' }, el('h2', {}, title), note ? el('p', { class: 'page-hint' }, note) : null, ...body)
   return el('div', { class: 'reports' },
-    section('What’s left in the sprint', b ? null : 'Start a sprint, and what’s left of it shows here day by day.',
+    section($t('Burndown'), b ? null : $t('Start a sprint to see its remaining work day by day.'),
       ...(b ? [
-        sprints.length > 1 ? el('select', { class: 'tool-select', 'aria-label': 'Sprint', onchange: (e) => { v.report = e.target.value; v.render() } }, ...sprints.map((s) => el('option', { value: s.id, selected: s === shown || null }, s.name))) : el('p', { class: 'page-note' }, shown.name),
-        b.total ? burn(b) : el('p', { class: 'page-hint' }, 'There’s nothing in it.'),
-        b.total ? el('p', { class: 'report-key' }, el('i', { class: 'line' }), `${b.unit === 'points' ? 'Points' : 'Tasks'} left`, el('i', { class: 'line dashed' }), 'A steady pace') : null] : [])),
-    vel.sprints.length ? section('Sprint by sprint', vel.usual != null ? `Usually ${vel.usual} ${vel.unit} a sprint, going by the last ${Math.min(3, vel.sprints.length)}.` : null, bars(vel.sprints.map((s) => ({ name: s.name, a: s.planned, b: s.finished })), ['Planned', 'Finished'])) : null,
-    section('Week by week', p.days != null ? `A task usually takes ${p.days < 1 ? 'less than a day' : plural(Math.round(p.days), 'day')}, from when it’s added to when it’s finished.` : null,
+        sprints.length > 1 ? el('select', { class: 'tool-select', 'aria-label': $t('Sprint'), onchange: (e) => { v.report = e.target.value; v.render() } }, ...sprints.map((s) => el('option', { value: s.id, selected: s === shown || null }, s.name))) : el('p', { class: 'page-note' }, shown.name),
+        b.total ? burn(b) : el('p', { class: 'page-hint' }, $t('This sprint is empty.')),
+        b.total ? el('p', { class: 'report-key' }, el('i', { class: 'line' }), $t('{isPoints, select, true {Points} other {Tasks}} left', { isPoints: b.unit === 'points' }), el('i', { class: 'line dashed' }), $t('Ideal pace')) : null] : [])),
+    vel.sprints.length ? section($t('Velocity'), vel.usual != null ? $t('Average of {usual} {unit} per sprint, based on the last {value}.', { usual: vel.usual, unit: vel.unit, value: Math.min(3, vel.sprints.length) }) : null, bars(vel.sprints.map((s) => ({ name: s.name, a: s.planned, b: s.finished })), [$t('Planned'), $t('Completed')])) : null,
+    section($t('Throughput'), p.days != null ? $t('Average time to complete a task: {isDays, select, true {less than a day} other {{days, plural, one {# day} other {# days}}}}, from creation to completion.', { days: !(p.days < 1) ? Math.round(p.days) : '', isDays: p.days < 1 }) : null,
       p.weeks.some((w) => w.added || w.finished)
-        ? bars(p.weeks.map((w, i) => ({ name: `The week to ${month(dayOf(w.to), { month: 'short', day: 'numeric' })}`, label: i % 3 === 2 ? month(dayOf(w.to), { month: 'short', day: 'numeric' }) : '', a: w.added, b: w.finished })), ['Added', 'Finished'])
-        : el('p', { class: 'page-hint' }, 'Nothing added or finished in the last 12 weeks.')))
+        ? bars(p.weeks.map((w, i) => ({ name: $t('The week to {month}', { month: month(dayOf(w.to), { month: 'short', day: 'numeric' }) }), label: i % 3 === 2 ? month(dayOf(w.to), { month: 'short', day: 'numeric' }) : '', a: w.added, b: w.finished })), [$t('Added'), $t('Completed')])
+        : el('p', { class: 'page-hint' }, $t('No tasks were added or completed in the last 12 weeks.'))))
 }

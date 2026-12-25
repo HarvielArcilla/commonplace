@@ -3,6 +3,7 @@
 // asking the thread that listens (speech-worker.js). No sound leaves this
 // computer.
 
+import { $t } from '@commonplace/words'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -44,11 +45,11 @@ export class Speech {
     this.onChange(this.state())
     try {
       const r = await this.fetch(this.model.from, { redirect: 'follow', signal: stop.signal })
-      if (!r.ok || !r.body) throw new Error(`${new URL(this.model.from).hostname} didn’t send it (${r.status}). Try again in a while.`)
+      if (!r.ok || !r.body) throw new Error($t('The download from {hostname} failed ({status}). Try again later.', { hostname: new URL(this.model.from).hostname, status: r.status }))
       await this._keep(r.body, stop.signal)
     } catch (err) {
       if (stop.signal.aborted) return this.state()
-      throw err.cause?.code || err.name === 'TypeError' ? new Error('It couldn’t be downloaded. Check this computer’s internet connection.') : err
+      throw err.cause?.code || err.name === 'TypeError' ? new Error($t('The download failed. Check this computer’s internet connection.')) : err
     } finally { this.getting = null; this.onChange(this.state()) }
     return this.state()
   }
@@ -57,7 +58,7 @@ export class Speech {
 
   // One someone already has (on a computer that isn't online).
   async take (file) {
-    if (fs.statSync(file).size !== this.model.size) throw new Error(`That isn’t the file. It should be ${this.model.file}, from ${this.model.from}.`)
+    if (fs.statSync(file).size !== this.model.size) throw new Error($t('This isn’t the right file. Choose {file}, from {from}.', { file: this.model.file, from: this.model.from }))
     await this._keep(fs.createReadStream(file))
     this.onChange(this.state())
     return this.state()
@@ -72,7 +73,7 @@ export class Speech {
     const count = new Transform({
       transform: (chunk, _e, next) => {
         n += chunk.length
-        if (n > size) return next(new Error('What came isn’t the speech model, so it wasn’t kept.'))
+        if (n > size) return next(new Error($t('The downloaded file isn’t the speech model, so it was deleted.')))
         hash.update(chunk)
         if (this.getting && n / size - told > 0.01) { this.getting.done = told = n / size; this.onChange(this.state()) }
         next(null, chunk)
@@ -80,7 +81,7 @@ export class Speech {
     })
     try {
       await pipeline(from, count, fs.createWriteStream(part), { signal })
-      if (n !== size || hash.digest('hex') !== this.model.sha256) throw new Error('What came isn’t the speech model, so it wasn’t kept.')
+      if (n !== size || hash.digest('hex') !== this.model.sha256) throw new Error($t('The downloaded file isn’t the speech model, so it was deleted.'))
       fs.renameSync(part, this.path)
     } catch (err) { fs.rmSync(part, { force: true }); throw err }
   }
@@ -89,10 +90,10 @@ export class Speech {
 
   // What's said in a piece of sound of up to 30 seconds: { language, lines }.
   async hear (sound, language = 'auto') {
-    if (!this.state().have) throw new Error('The speech model isn’t on this computer yet.')
-    if (!(sound instanceof Float32Array) || sound.length > RATE * 31) throw new Error('That’s too much sound at once.')
+    if (!this.state().have) throw new Error($t('The speech model isn’t on this computer yet.'))
+    if (!(sound instanceof Float32Array) || sound.length > RATE * 31) throw new Error($t('This recording is too long to transcribe at once.'))
     const got = await this.ask({ model: this.path, sound, language: /^[a-z]{2,3}$/.test(language) ? language : 'auto' })
-    if (!got || got.error) throw new Error(got?.error || 'It took too long to listen to.')
+    if (!got || got.error) throw new Error(got?.error || $t('Transcription took too long.'))
     return { language: got.language, lines: sensible(got.lines) }
   }
 }

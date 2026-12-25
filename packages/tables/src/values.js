@@ -12,11 +12,12 @@
 // reads several files together, so what's looked up there is as it is there
 // now. To somebody who hasn't that file, a link still says the name it had.
 
+import { $t, locale } from '@commonplace/words'
 import { evaluator, isError, serialDate, dateFromSerial, parses } from '@commonplace/sheets/formula'
 import { placeName, placeText } from './places.js'
 import { readTables, readFields, readRecords, asText, numbered } from './model.js'
 
-export const HOW = { count: 'How many', filled: 'How many filled in', sum: 'Sum', average: 'Average', min: 'Lowest', max: 'Highest', list: 'All of them', done: 'Share checked' }
+export const HOW = { count: $t('Count'), filled: $t('Count filled'), sum: $t('Sum'), average: $t('Average'), min: $t('Lowest'), max: $t('Highest'), list: $t('All'), done: $t('Percent checked') }
 
 // ---- formulas ---------------------------------------------------------------------
 
@@ -77,7 +78,7 @@ export function reader (ydoc, { lib = null, id: self = null } = {}) {
     return r
   }
   const record = (tableId, id) => recordsOf(tableId).by.get(id) || null
-  const nameOf = (tableId, id) => { const r = record(tableId, id); const f = byId.get(tableId)?.fields[0]; return r && f ? text(f, value(tableId, r, f)) || 'Untitled' : null }
+  const nameOf = (tableId, id) => { const r = record(tableId, id); const f = byId.get(tableId)?.fields[0]; return r && f ? text(f, value(tableId, r, f)) || $t('Untitled') : null }
 
   // Who links here through a column: record -> [ids].
   const linkedFrom = (tableId, fieldId) => {
@@ -113,7 +114,7 @@ export function reader (ydoc, { lib = null, id: self = null } = {}) {
       case 'lookup': case 'rollup': case 'formula': {
         const key = `${r.id}|${f.id}`
         if (memo.has(key)) return memo.get(key)
-        if (busy.has(key)) return { error: 'This goes round in a circle.' }
+        if (busy.has(key)) return { error: $t('This is a circular reference.') }
         busy.add(key)
         try { const x = f.type === 'formula' ? formula(tableId, r, f) : f.type === 'rollup' ? rollup(tableId, r, f) : through(tableId, r, f); memo.set(key, x); return x } finally { busy.delete(key) }
       }
@@ -127,7 +128,7 @@ export function reader (ydoc, { lib = null, id: self = null } = {}) {
     const at = there(f)
     return list.filter((x) => x?.id).map((x) => {
       const name = at ? at.r.nameOf(f.table, x.id) : null
-      return { id: x.id, table: f.table, file: f.file, name: name ?? String(x.name || 'Untitled'), ...(at ? name == null ? { gone: true } : {} : { away: true }) }
+      return { id: x.id, table: f.table, file: f.file, name: name ?? String(x.name || $t('Untitled')), ...(at ? name == null ? { gone: true } : {} : { away: true }) }
     })
   }
   // And those there that link to one of ours.
@@ -155,7 +156,7 @@ export function reader (ydoc, { lib = null, id: self = null } = {}) {
 
   function rollup (tableId, r, f) {
     const link = fieldOf.get(tableId)?.get(f.link)
-    if (!link) return { error: 'The link this counts through is gone.' }
+    if (!link) return { error: $t('The link column used here was deleted.') }
     if (f.how === 'count') return value(tableId, r, link).length
     const all = through(tableId, r, f)
     if (f.how === 'filled') return all.length
@@ -194,7 +195,7 @@ export function reader (ydoc, { lib = null, id: self = null } = {}) {
   return own
 }
 
-const SAYS = { '#REF!': 'A column this uses is gone, or its name isn’t right.', '#NAME?': 'There’s a word in this formula that isn’t a function.', '#DIV/0!': 'This divides by zero.', '#VALUE!': 'One of the values isn’t the kind this needs.' }
+const SAYS = { '#REF!': $t('A column used here was deleted, or its name is incorrect.'), '#NAME?': $t('This formula contains an unknown function.'), '#DIV/0!': $t('This divides by zero.'), '#VALUE!': $t('One of the values has the wrong type.') }
 
 export const isEmpty = (v) => v == null || v === '' || v === false || (Array.isArray(v) && !v.length)
 export const numberOf = (v) => (typeof v === 'number' ? v : v === true ? 1 : typeof v === 'string' && v.trim() && Number.isFinite(Number(v)) ? Number(v) : null)
@@ -211,26 +212,26 @@ export function total (nums, how) {
 export function showNumber (n, f = {}) {
   const digits = f.decimals ?? null
   const o = digits == null ? { maximumFractionDigits: 6 } : { minimumFractionDigits: digits, maximumFractionDigits: digits }
-  if (f.format === 'percent') return n.toLocaleString(undefined, { ...(digits == null ? { maximumFractionDigits: 1 } : o), style: 'percent' })
-  if (f.format === 'money') return n.toLocaleString(undefined, { ...(digits == null ? {} : o), style: 'currency', currency: f.currency || 'USD', ...(digits == null && Number.isInteger(n) ? { minimumFractionDigits: 0 } : {}) })
-  return n.toLocaleString(undefined, o)
+  if (f.format === 'percent') return n.toLocaleString(locale(), { ...(digits == null ? { maximumFractionDigits: 1 } : o), style: 'percent' })
+  if (f.format === 'money') return n.toLocaleString(locale(), { ...(digits == null ? {} : o), style: 'currency', currency: f.currency || 'USD', ...(digits == null && Number.isInteger(n) ? { minimumFractionDigits: 0 } : {}) })
+  return n.toLocaleString(locale(), o)
 }
 
 export function showDay (v) {
   const d = new Date(v.length > 10 ? v : `${v}T12:00`)
   if (Number.isNaN(d.getTime())) return ''
-  const day = d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
-  return v.length > 10 ? `${day}, ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}` : day
+  const day = d.toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })
+  return v.length > 10 ? `${day}, ${d.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' })}` : day
 }
 
 // A value from `value()` in words, as it's shown. plain: as it's written in
 // a CSV (2027-04-16, 1234.5).
 export function text (f, v, { plain = false } = {}) {
   if (v == null || v === '' || v === false) return ''
-  if (v.error) return plain ? '' : 'Error'
+  if (v.error) return plain ? '' : $t('Error')
   if (v === true) return 'yes'
   if (typeof v === 'number' && f.each) return numbered(f, v)
-  if (typeof v === 'number') return plain ? String(v) : f.type === 'rollup' && ['count', 'filled'].includes(f.how) ? v.toLocaleString() : showNumber(v, f.type === 'rollup' && f.how === 'done' ? { format: 'percent' } : f)
+  if (typeof v === 'number') return plain ? String(v) : f.type === 'rollup' && ['count', 'filled'].includes(f.how) ? v.toLocaleString(locale()) : showNumber(v, f.type === 'rollup' && f.how === 'done' ? { format: 'percent' } : f)
   if (Array.isArray(v)) return v.map((x) => (x.field ? text(x.field, x.value, { plain }) : x.name)).filter(Boolean).join(', ')
   if (typeof v === 'object') return f.type === 'place' ? (plain ? placeText(v) : placeName(v)) : v.name || ''
   if (!plain && /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(v) && ['date', 'created', 'edited', 'rollup', 'formula'].includes(f.type)) return showDay(v)

@@ -3,6 +3,7 @@
 // { id: element, or null to take it out }, without touching it. (model.js
 // setSketch keeps it.) Points are [x, y].
 
+import { $t } from '@commonplace/words'
 import { newId } from '@commonplace/core/ids'
 import { at, far, meets, nearestOn } from './curves.js'
 import { FIXED, curvesFrom, pointsOf, settle } from './sketch.js'
@@ -236,8 +237,8 @@ export function withChanges (map, changes, o = {}, fresh = []) {
   for (const [id, e] of Object.entries(changes)) e ? next.set(id, e) : next.delete(id)
   const made = settle(next, o)
   if (fresh.length) {
-    if (fresh.some((id) => made.wrong.includes(id)) || (!made.ok && settle(map, o).ok)) return { why: 'That can’t be true along with the rest.' }
-    if (fresh.some((id) => made.idle.includes(id))) return { why: 'It’s that already: the rest of the sketch sees to it.' }
+    if (fresh.some((id) => made.wrong.includes(id)) || (!made.ok && settle(map, o).ok)) return { why: $t('This conflicts with the other constraints.') }
+    if (fresh.some((id) => made.idle.includes(id))) return { why: $t('This is already determined by the other constraints.') }
   }
   const all = { ...changes }
   for (const [id, e] of made.all) {

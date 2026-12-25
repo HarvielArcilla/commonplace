@@ -4,6 +4,7 @@
 // (no shell escape, no latexmkrc) and LuaLaTeX, whose documents are
 // programs, isn't used.
 
+import { $t } from '@commonplace/words'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -74,7 +75,7 @@ export class Typesetter {
     const cwd = path.dirname(root)
     const said = root === file ? text : fs.readFileSync(root, 'utf8')
     const asked = /^%\s*!\s*TEX\s+(?:TS-)?program\s*=\s*(\S+)/im.exec(said.slice(0, 2000))?.[1]?.toLowerCase()
-    if (asked === 'lualatex' || asked === 'luatex') throw new Error('This document asks for LuaLaTeX, whose documents are programs, so it isn’t typeset here.')
+    if (asked === 'lualatex' || asked === 'luatex') throw new Error($t('This document asks for LuaLaTeX, whose documents are programs, so it isn’t typeset here.'))
     const xe = asked ? /^xe/.test(asked) : /\\usepackage(\[[^\]]*\])?\{[^}]*\b(fontspec|unicode-math|polyglossia|xeCJK|ctex)\b/.test(said)
     const base = path.basename(root).replace(/\.[^.]+$/, '')
     const [latexmk, engine, tectonic] = [find('latexmk'), find(xe ? 'xelatex' : 'pdflatex'), find('tectonic')]
@@ -99,13 +100,13 @@ export class Typesetter {
       const aux = (() => { try { return fs.readFileSync(path.join(job.out, `${base}.aux`), 'utf8') } catch { return '' } })()
       if (/\\bibdata/.test(aux) && find('bibtex')) await run(find('bibtex'), [base], { cwd: job.out, env, signal: stop.signal })
       for (let n = 0; n < 2 && !stop.signal.aborted && (/\\bibdata/.test(aux) || /Rerun to get|rerun LaTeX/.test(r.said)); n++) r = await once()
-    } else throw Object.assign(new Error('There’s no TeX on this computer yet. Tectonic (tectonic-typesetting.github.io) is the smallest; MacTeX, TeX Live and MiKTeX work too. Install one, then typeset again.'), { code: 'NONE' })
+    } else throw Object.assign(new Error($t('There’s no TeX on this computer yet. Tectonic (tectonic-typesetting.github.io) is the smallest; MacTeX, TeX Live and MiKTeX work too. Install one, then typeset again.')), { code: 'NONE' })
     if (stop.signal.aborted) return null
     let log = r.said
     if (by !== 'Tectonic') try { log = fs.readFileSync(path.join(job.out, `${base}.log`), 'utf8') } catch {}
     const { mistakes, warnings } = readLog(log, path.basename(root))
     const made = fs.existsSync(pdf) && (fs.statSync(pdf).mtimeMs !== before || r.code === 0)
-    if (!made && !mistakes.length) mistakes.push({ file: null, line: null, says: `${by} stopped without saying why.` })
+    if (!made && !mistakes.length) mistakes.push({ file: null, line: null, says: $t('{by} stopped without reporting an error.', { by }) })
     Object.assign(job, { root, pdf: made ? pdf : job.pdf || null, sync: null, synced: path.join(job.out, `${base}.synctex.gz`), file })
     // (Where a mistake is, from this document: null is this one.)
     const here = (f) => { const abs = f === null ? root : path.resolve(cwd, f); return abs === path.resolve(file) ? null : path.relative(path.dirname(file), abs).split(path.sep).join('/') }

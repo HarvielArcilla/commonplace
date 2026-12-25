@@ -2,6 +2,7 @@
 // computer (or a few) connects the account, fetches the mail and sends what's
 // written; everyone with the mailbox reads it and can write. The password stays on the computer that connected.
 
+import { $t } from '@commonplace/words'
 import { markSeen, readAccount, readMessages, smtpFor, ACCOUNT, MESSAGES } from '@commonplace/mail/model'
 import { answer, DRAFTS, FAILED, FILES, forward, newDraft, NOTES, readDraft, readDrafts, readWork, UNSURE, WAITING, wordsFor, WORK, workOn } from '@commonplace/mail/drafts'
 import { $, el, toast, cleanError, dialog, ago } from './ui.js'
@@ -14,12 +15,12 @@ import { inviteCard, teamNotes, workBar, workMark } from './mail-team.js'
 
 // Servers for addresses people commonly have, filled in for them.
 const KNOWN = [
-  [/@(gmail|googlemail)\.com$/, { host: 'imap.gmail.com', tip: 'Gmail needs an app password: turn on 2-step verification, then make one in your Google Account under Security.' }],
-  [/@(icloud|me|mac)\.com$/, { host: 'imap.mail.me.com', tip: 'iCloud needs an app-specific password, made at account.apple.com.' }],
-  [/@yahoo\.[a-z.]+$/, { host: 'imap.mail.yahoo.com', tip: 'Yahoo needs an app password, made in your account’s security settings.' }],
-  [/@aol\.com$/, { host: 'imap.aol.com', tip: 'AOL needs an app password.' }],
-  [/@(fastmail\.(com|fm))$/, { host: 'imap.fastmail.com', tip: 'Fastmail needs an app password, made under Settings › Privacy & Security.' }],
-  [/@(outlook|hotmail|live|msn)\.[a-z.]+$/, { host: 'outlook.office365.com', tip: 'Outlook accounts only allow Microsoft’s own sign-in, which commonplace can’t do yet, so this will be refused.' }]
+  [/@(gmail|googlemail)\.com$/, { host: 'imap.gmail.com', tip: $t('Gmail requires an app password. Turn on 2-Step Verification, then create one in your Google Account under Security.') }],
+  [/@(icloud|me|mac)\.com$/, { host: 'imap.mail.me.com', tip: $t('iCloud requires an app-specific password, created at account.apple.com.') }],
+  [/@yahoo\.[a-z.]+$/, { host: 'imap.mail.yahoo.com', tip: $t('Yahoo requires an app password, created in your account’s security settings.') }],
+  [/@aol\.com$/, { host: 'imap.aol.com', tip: $t('AOL requires an app password.') }],
+  [/@(fastmail\.(com|fm))$/, { host: 'imap.fastmail.com', tip: $t('Fastmail requires an app password, created under Settings › Privacy & Security.') }],
+  [/@(outlook|hotmail|live|msn)\.[a-z.]+$/, { host: 'outlook.office365.com', tip: $t('Outlook accounts only allow Microsoft’s own sign-in, which commonplace doesn’t support yet, so this connection will be refused.') }]
 ]
 const guess = (user) => KNOWN.find(([re]) => re.test(user.toLowerCase()))?.[1] || { host: user.includes('@') ? `imap.${user.split('@')[1]}` : '', tip: '' }
 
@@ -28,7 +29,7 @@ export function mountMail (o, { connect: startConnect = false } = {}) {
   const v = { o, ydoc, writable: true, status: { here: false, syncing: false, sends: false }, room: 'open', noting: new Map(), writing: null }
   v.reader = createReader({
     docId: o.docId,
-    empty: 'No mail yet.',
+    empty: $t('No mail yet.'),
     team: {
       gather: (all) => { v.all = withWork(v, all); return v.all.filter(ROOMS[v.room].has) },
       picked: (t) => { if (v.writable) markSeen(v.ydoc, t.messages) },
@@ -39,7 +40,7 @@ export function mountMail (o, { connect: startConnect = false } = {}) {
     }
   })
   v.root = el('div', { class: 'mail-holder' })
-  v.margin = el('nav', { class: 'mail-nav', 'aria-label': 'Mailbox' })
+  v.margin = el('nav', { class: 'mail-nav', 'aria-label': $t('Mailbox') })
   $('#desk').replaceChildren(v.root)
   renderToolbar(v)
 
@@ -63,7 +64,7 @@ export function mountMail (o, { connect: startConnect = false } = {}) {
     setEditable (writable) { if (writable !== v.writable) { v.writable = writable; render(v) } },
     notes () {
       const n = ydoc.getMap(MESSAGES).size
-      return n ? [{ text: `${n} message${n === 1 ? '' : 's'}` }] : []
+      return n ? [{ text: $t('{n, plural, one {# message} other {# messages}}', { n }) }] : []
     },
     exportFormats: {},
     noHistory: true, // (it's a copy of what the mail server has)
@@ -81,12 +82,12 @@ export function mountMail (o, { connect: startConnect = false } = {}) {
 
 const from = (t) => t.messages.some((m) => !m.sentFrom)
 const ROOMS = {
-  open: { name: 'Inbox', has: (t) => from(t) && !t.work.done },
-  mine: { name: 'With me', has: (t) => t.work.who === state.me.userId && !t.work.done },
-  nobody: { name: 'With nobody yet', has: (t) => from(t) && !t.work.who && !t.work.done && !t.answered },
-  done: { name: 'Done', has: (t) => t.work.done },
-  sent: { name: 'Sent', has: (t) => t.messages.some((m) => m.sentFrom) },
-  all: { name: 'All mail', has: () => true }
+  open: { name: $t('Inbox'), has: (t) => from(t) && !t.work.done },
+  mine: { name: $t('Assigned to me'), has: (t) => t.work.who === state.me.userId && !t.work.done },
+  nobody: { name: $t('Unassigned'), has: (t) => from(t) && !t.work.who && !t.work.done && !t.answered },
+  done: { name: $t('Done'), has: (t) => t.work.done },
+  sent: { name: $t('Sent'), has: (t) => t.messages.some((m) => m.sentFrom) },
+  all: { name: $t('All mail'), has: () => true }
 }
 function withWork (v, all) {
   const work = readWork(v.ydoc)
@@ -103,7 +104,7 @@ function render (v) {
     if (v.writing && !list.some((d) => d.id === v.writing.id)) stopWriting(v)
     const shown = v.writing?.alone ? v.page : v.reader.root
     if (v.root.firstChild !== shown) v.root.replaceChildren(shown)
-    v.reader.empty = v.status.syncing || !a.syncedAt ? 'Fetching mail…' : v.room === 'open' ? 'Nothing waiting.' : 'Nothing here.'
+    v.reader.empty = v.status.syncing || !a.syncedAt ? $t('Fetching mail…') : v.room === 'open' ? $t('No messages waiting.') : $t('No messages here.')
     const messages = readMessages(v.ydoc)
     v.reader.show(messages)
     v.reader.redraw()
@@ -129,7 +130,7 @@ function write (v, id) {
     render(v)
     if (v.reader.picked !== t.id) v.reader.pick(t.id)
   } else {
-    v.page = el('div', { class: 'mail-page' }, el('h1', { class: 'mail-title' }, d.subject?.startsWith('Fwd:') ? 'Forward' : 'New message'), box.element)
+    v.page = el('div', { class: 'mail-page' }, el('h1', { class: 'mail-title' }, d.subject?.startsWith('Fwd:') ? $t('Forward') : $t('New message')), box.element)
     render(v)
   }
   box.element.scrollIntoView({ block: 'nearest' })
@@ -148,30 +149,30 @@ function below (v, t) {
   const ids = new Set(t.messages.map((m) => m.id))
   const begun = readDrafts(v.ydoc).filter((d) => ids.has(d.answers?.id))
   return [
-    ...begun.map((d) => el('button', { type: 'button', class: 'mail-begun', onclick: () => write(v, d.id) }, el('b', {}, d.state === WAITING ? 'Waiting to be sent' : [FAILED, UNSURE].includes(d.state) ? 'Not sent' : 'Draft'), ` by ${d.byName || 'someone'}: `, (wordsFor(v.ydoc, d.id)?.toString() || d.subject || '').slice(0, 120))),
+    ...begun.map((d) => el('button', { type: 'button', class: 'mail-begun', onclick: () => write(v, d.id) }, el('b', {}, d.state === WAITING ? $t('Waiting to send') : [FAILED, UNSURE].includes(d.state) ? $t('Not sent') : $t('Draft')), ' ' + $t('by {byName}:', { byName: d.byName || $t('Someone') }) + ' ', (wordsFor(v.ydoc, d.id)?.toString() || d.subject || '').slice(0, 120))),
     v.writable
       ? el('div', { class: 'mail-send' },
-        el('button', { type: 'button', class: 'btn', onclick: () => start(v, answer(last, { mine })) }, 'Reply'),
-        many ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => start(v, answer(last, { mine, all: true })) }, 'Reply to all') : null,
-        el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => start(v, forward(last)) }, 'Forward'))
+        el('button', { type: 'button', class: 'btn', onclick: () => start(v, answer(last, { mine })) }, $t('Reply')),
+        many ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => start(v, answer(last, { mine, all: true })) }, $t('Reply to all')) : null,
+        el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => start(v, forward(last)) }, $t('Forward')))
       : null,
     teamNotes(v, t)
   ]
 }
 
 function renderToolbar (v) {
-  setToolbar(toolbarGroups([[labeledButton('newMail', 'New message', icons.compose, () => (readAccount(v.ydoc) ? start(v, {}) : connect(v)))]]))
+  setToolbar(toolbarGroups([[labeledButton('newMail', $t('New message'), icons.compose, () => (readAccount(v.ydoc) ? start(v, {}) : connect(v)))]]))
 }
 
 // Before anyone has connected it: what this is, and the button to connect.
 function setupCard (v) {
   return el('section', { class: 'mail-setup' },
-    el('h2', {}, 'Connect an email account'),
-    el('p', {}, 'Mail from the account’s inbox comes here for everyone with this mailbox to read, answer and share out. Your password stays on this computer; nothing is moved or deleted on the mail server.'),
-    el('p', { class: 'mail-note' }, 'Works with any account that offers IMAP: Gmail, iCloud, Yahoo, Fastmail and most others. A shared address, like hello@ your team, works best.'),
+    el('h2', {}, $t('Connect an email account')),
+    el('p', {}, $t('Mail from the account’s inbox comes here for everyone with this mailbox to read, answer and share out. Your password stays on this computer; nothing is moved or deleted on the mail server.')),
+    el('p', { class: 'mail-note' }, $t('Works with any account that offers IMAP, including Gmail, iCloud, Yahoo and Fastmail. A shared address, such as hello@ your team, works best.')),
     v.writable
-      ? el('button', { type: 'button', class: 'btn btn-primary', onclick: () => connect(v) }, 'Connect an account')
-      : el('p', { class: 'mail-note' }, 'Someone who can edit this mailbox can connect it.'))
+      ? el('button', { type: 'button', class: 'btn btn-primary', onclick: () => connect(v) }, $t('Connect an account'))
+      : el('p', { class: 'mail-note' }, $t('Someone who can edit this mailbox can connect it.')))
 }
 
 async function connect (v, { fresh = false } = {}) {
@@ -182,7 +183,7 @@ async function connect (v, { fresh = false } = {}) {
   const known = before?.smtp || {}
   const smtpHost = el('input', { name: 'smtpHost', value: known.host || '', autocomplete: 'off', spellcheck: 'false', placeholder: 'smtp.example.org' })
   const smtpPort = el('input', { name: 'smtpPort', type: 'number', value: String(known.port || 465), min: '1', max: '65535' })
-  const name = el('input', { name: 'name', value: before?.name || '', autocomplete: 'off', placeholder: 'Garden Club' })
+  const name = el('input', { name: 'name', value: before?.name || '', autocomplete: 'off', placeholder: $t('Garden Club') })
   const pass = el('input', { name: 'password', type: 'password', autocomplete: 'off' })
   const tip = el('p', { class: 'mail-note' })
   user.addEventListener('input', () => {
@@ -196,18 +197,18 @@ async function connect (v, { fresh = false } = {}) {
   for (const b of [smtpHost, smtpPort]) b.addEventListener('input', () => { smtpHost.dataset.touched = '1' })
   if (before && !known.host) fillSmtp()
   const res = await dialog({
-    title: before ? 'Connect on this computer' : 'Connect an email account',
-    body: el('div', {}, el('p', {}, 'Your password is kept in this computer’s keychain. It’s never shared with anyone, including the people who have this mailbox.'), tip),
-    confirm: 'Connect',
+    title: before ? $t('Connect on this computer') : $t('Connect an email account'),
+    body: el('div', {}, el('p', {}, $t('Your password is stored in this computer’s keychain. It’s never shared with anyone, including people who have this mailbox.')), tip),
+    confirm: $t('Connect'),
     fields: [
-      el('label', { class: 'field' }, 'Email address', user),
-      el('label', { class: 'field' }, 'Password', pass),
-      el('div', { class: 'field-row' }, el('label', { class: 'field' }, 'Mail server (IMAP)', host), el('label', { class: 'field field-narrow' }, 'Port', port)),
-      el('div', { class: 'field-row' }, el('label', { class: 'field' }, 'Sending server (SMTP)', smtpHost), el('label', { class: 'field field-narrow' }, 'Port', smtpPort)),
-      el('label', { class: 'field' }, 'Name people see', name),
-      el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'others', checked: v.status.others || null }), 'Let others in this mailbox send from this computer without asking')
+      el('label', { class: 'field' }, $t('Email address'), user),
+      el('label', { class: 'field' }, $t('Password'), pass),
+      el('div', { class: 'field-row' }, el('label', { class: 'field' }, $t('Mail server (IMAP)'), host), el('label', { class: 'field field-narrow' }, $t('Port'), port)),
+      el('div', { class: 'field-row' }, el('label', { class: 'field' }, $t('Outgoing server (SMTP)'), smtpHost), el('label', { class: 'field field-narrow' }, $t('Port'), smtpPort)),
+      el('label', { class: 'field' }, $t('Display name'), name),
+      el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'others', checked: v.status.others || null }), $t('Let others in this mailbox send from this computer without asking'))
     ],
-    validate: (d) => (!d.user.trim() ? 'Enter the email address.' : !d.password ? 'Enter the password.' : !d.host.trim() ? 'Enter the mail server.' : null)
+    validate: (d) => (!d.user.trim() ? $t('Enter the email address.') : !d.password ? $t('Enter the password.') : !d.host.trim() ? $t('Enter the mail server.') : null)
   })
   if (res?.action !== 'confirm') {
     // (Made only to connect, and not connected: not left lying around.)
@@ -217,13 +218,13 @@ async function connect (v, { fresh = false } = {}) {
     }
     return
   }
-  toast('Signing in…')
+  toast($t('Signing in…'))
   try {
     const got = await cp.mailConnect(v.o.docId, { ...res.data, port: Number(res.data.port) || 993, smtpPort: Number(res.data.smtpPort) || 465 })
     // (Named for the address, unless someone named it already.)
     const meta = v.o.ydoc.getMap('meta')
-    if (['Mail', 'Untitled mailbox', ''].includes(meta.get('title') || '')) meta.set('title', res.data.user.trim())
-    toast(got.sends ? 'Connected. Fetching the newest mail…' : `Connected for reading. It can’t send yet${got.why ? `: ${got.why}` : '.'}`, null, { timeout: got.sends ? 3500 : 9000 })
+    if ([$t('Mail'), $t('Untitled mailbox'), ''].includes(meta.get('title') || '')) meta.set('title', res.data.user.trim())
+    toast(got.sends ? $t('Connected. Fetching the newest mail…') : $t('Connected for receiving mail. Sending isn’t set up{hasWhy, select, true {: {why}} other {.}}', { why: got.why ? got.why : '', hasWhy: Boolean(got.why) }), null, { timeout: got.sends ? 3500 : 9000 })
   } catch (err) {
     toast(cleanError(err), null, { timeout: 8000 })
   }
@@ -235,38 +236,38 @@ async function connect (v, { fresh = false } = {}) {
 function drawMargin (v) {
   const a = readAccount(v.o.ydoc)
   const s = v.status
-  if (!a) { v.margin.replaceChildren(el('p', { class: 'nav-empty' }, 'Not connected yet.')); return v.margin }
+  if (!a) { v.margin.replaceChildren(el('p', { class: 'nav-empty' }, $t('Not connected yet.'))); return v.margin }
   const all = v.all || []
   const count = (room) => all.filter(ROOMS[room].has).length
   const drafts = readDrafts(v.ydoc)
   const unread = all.filter((t) => ROOMS.open.has(t) && t.unread).length
-  const fresh = s.syncing ? 'Checking for new mail…' : a.syncedAt ? `Checked ${ago(a.syncedAt)}` : 'Not fetched yet'
+  const fresh = s.syncing ? $t('Checking for new mail…') : a.syncedAt ? $t('Checked {ago}', { ago: ago(a.syncedAt) }) : $t('Not fetched yet')
   const go = (room) => { v.room = room; if (v.writing?.alone) stopWriting(v); v.reader.pane.scrollTop = 0; render(v) }
   const row = (room, says) => el('li', {}, el('button', { type: 'button', class: 'nav-row', 'aria-pressed': String(v.room === room && !v.writing?.alone), onclick: () => go(room) },
     el('span', { class: 'nav-row-label' }, ROOMS[room].name), el('span', { class: 'nav-row-count' }, says || '')))
   const number = (room) => { const n = count(room); return n ? String(n) : '' }
   v.margin.replaceChildren(...[
     el('section', { class: 'nav-group' },
-      el('p', { class: 'margin-heading' }, 'Mailbox'),
+      el('p', { class: 'margin-heading' }, $t('Mailbox')),
       el('ul', {}, row('open', unread ? `${unread} unread` : ''), row('mine', number('mine')), row('nobody', number('nobody')), row('done'), row('sent'), row('all'))),
     drafts.length
-      ? el('section', { class: 'nav-group' }, el('p', { class: 'margin-heading' }, 'Being written'),
-        el('ul', {}, ...drafts.slice(0, 30).map((d) => el('li', {}, el('button', { type: 'button', class: 'nav-row', title: `By ${d.byName || 'someone'}`, 'aria-pressed': String(v.writing?.id === d.id), onclick: () => write(v, d.id) },
-          el('span', { class: 'nav-row-label' }, d.subject || d.to || 'New message'), el('span', { class: 'nav-row-count' }, { [WAITING]: 'waiting', [FAILED]: 'not sent', [UNSURE]: 'not sure' }[d.state] || ''))))))
+      ? el('section', { class: 'nav-group' }, el('p', { class: 'margin-heading' }, $t('Draft')),
+        el('ul', {}, ...drafts.slice(0, 30).map((d) => el('li', {}, el('button', { type: 'button', class: 'nav-row', title: $t('By {byName}', { byName: d.byName || 'someone' }), 'aria-pressed': String(v.writing?.id === d.id), onclick: () => write(v, d.id) },
+          el('span', { class: 'nav-row-label' }, d.subject || d.to || $t('New message')), el('span', { class: 'nav-row-count' }, { [WAITING]: 'waiting', [FAILED]: $t('not sent'), [UNSURE]: $t('status unknown') }[d.state] || ''))))))
       : null,
     el('section', { class: 'nav-group mail-account' },
-      el('p', { class: 'margin-heading' }, 'Account'),
+      el('p', { class: 'margin-heading' }, $t('Account')),
       el('p', { class: 'mail-user', title: a.user }, a.user),
-      el('p', { class: 'mail-note' }, fresh, s.here ? ' on this computer' : a.keeper ? ` by ${a.keeper}` : ''),
+      el('p', { class: 'mail-note' }, s.here ? $t('{checked} on this computer', { checked: fresh }) : a.keeper ? $t('{checked} by {keeper}', { checked: fresh, keeper: a.keeper }) : fresh),
       a.error ? el('p', { class: 'mail-error', role: 'alert' }, a.error) : null,
-      s.here && !s.sends ? el('p', { class: 'mail-note' }, 'Reading only: its sending server isn’t set up here.') : null,
+      s.here && !s.sends ? el('p', { class: 'mail-note' }, $t('Receiving only. The outgoing server isn’t set up here.')) : null,
       s.here
         ? el('div', { class: 'mail-actions' },
-          el('button', { type: 'button', class: 'btn btn-quiet', disabled: s.syncing || null, onclick: () => fetchMail(v) }, 'Check now'),
-          el('button', { type: 'button', class: 'btn btn-quiet', disabled: s.syncing || null, onclick: () => fetchMail(v, { older: true }) }, 'Fetch older mail'),
-          el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => settings(v) }, 'Set up sending'),
-          el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => forget(v) }, 'Disconnect here'))
-        : v.writable ? el('div', { class: 'mail-actions' }, el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => connect(v) }, 'Connect on this computer too')) : null)
+          el('button', { type: 'button', class: 'btn btn-quiet', disabled: s.syncing || null, onclick: () => fetchMail(v) }, $t('Check now')),
+          el('button', { type: 'button', class: 'btn btn-quiet', disabled: s.syncing || null, onclick: () => fetchMail(v, { older: true }) }, $t('Fetch older mail')),
+          el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => settings(v) }, $t('Set up sending')),
+          el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => forget(v) }, $t('Disconnect here')))
+        : v.writable ? el('div', { class: 'mail-actions' }, el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => connect(v) }, $t('Also connect on this computer'))) : null)
   ].filter(Boolean))
   return v.margin
 }
@@ -277,7 +278,7 @@ async function fetchMail (v, { older = false } = {}) {
   try {
     const res = await cp.mailSync(v.o.docId, { older })
     if (res.error) toast(res.error)
-    else if (older) toast(res.added ? `Fetched ${res.added} older message${res.added === 1 ? '' : 's'}.` : 'There’s nothing older.')
+    else if (older) toast(res.added ? $t('Fetched {added, plural, one {# older message} other {# older messages}}.', { added: res.added }) : $t('There are no older messages.'))
   } catch (err) { toast(cleanError(err)) }
   v.status = await cp.mailStatus(v.o.docId)
   render(v)
@@ -288,13 +289,13 @@ async function settings (v) {
   const s = v.status
   const others = el('input', { type: 'checkbox', name: 'others', checked: s.others || null })
   const res = await dialog({
-    title: 'Set up sending from this computer',
+    title: $t('Set up sending from this computer'),
     fields: [
-      el('label', { class: 'field' }, 'Under every message', el('textarea', { name: 'signature', rows: '4', placeholder: 'Your name, or the team’s' }, s.signature || '')),
-      el('label', { class: 'check' }, others, 'Send what others in this mailbox write, without asking here'),
-      el('p', { class: 'fineprint-plain' }, 'Everyone who can edit the mailbox can then send mail as this address. Without it, what they write waits for you to send it.')
+      el('label', { class: 'field' }, $t('Signature'), el('textarea', { name: 'signature', rows: '4', placeholder: $t('Your name, or your team’s name') }, s.signature || '')),
+      el('label', { class: 'check' }, others, $t('Send messages from others in this mailbox without asking me')),
+      el('p', { class: 'fineprint-plain' }, $t('Everyone who can edit the mailbox can then send mail from this address. If this is off, their messages wait for you to send them.'))
     ],
-    extraActions: [{ label: s.sends ? 'Sign in again' : 'Set up sending', value: 'again' }]
+    extraActions: [{ label: s.sends ? $t('Sign in again') : $t('Set up sending'), value: 'again' }]
   })
   if (res?.action === 'again') return connect(v)
   if (res?.action !== 'confirm') return
@@ -306,9 +307,9 @@ async function settings (v) {
 
 async function forget (v) {
   const res = await dialog({
-    title: 'Disconnect on this computer?',
+    title: $t('Disconnect on this computer?'),
     body: 'This computer forgets the password and stops fetching mail. The mail already here stays for everyone; another computer that connected keeps fetching.',
-    confirm: 'Disconnect',
+    confirm: $t('Disconnect'),
     danger: true
   })
   if (res?.action !== 'confirm') return

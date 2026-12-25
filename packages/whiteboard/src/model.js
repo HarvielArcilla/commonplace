@@ -21,6 +21,7 @@
 // shape is its own map, so people moving or editing different shapes never
 // collide.
 
+import { $t } from '@commonplace/words'
 import { mapAt, mapsIn } from '@commonplace/core/maps'
 import { newId } from '@commonplace/core/ids'
 import { onceIn } from '@commonplace/core/once'
@@ -268,9 +269,9 @@ export function extent (shapes) {
 
 export function preview (ydoc) {
   const shapes = allShapes(ydoc)
-  if (!shapes.length) return 'Empty board'
+  if (!shapes.length) return $t('Empty board')
   const words = shapes.map((s) => s.text).filter(Boolean).slice(0, 4)
-  return words.length ? words.join(' · ') : `${shapes.length} shape${shapes.length === 1 ? '' : 's'}`
+  return words.length ? words.join(' · ') : $t('{n, plural, one {# shape} other {# shapes}}', { n: shapes.length })
 }
 
 // A small picture of the board: shapes scaled into 160 x 100.

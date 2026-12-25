@@ -1,6 +1,7 @@
 // Protecting this computer: pausing files that grow past this computer's
 // limits, the policy settings themselves, and blocking people.
 
+import { $t } from '@commonplace/words'
 import { levelOf } from '../policy.js'
 
 export class Limits {
@@ -66,7 +67,7 @@ export class Limits {
     const entry = this.files.get(docId)
     if (!entry?.held) return
     const owner = this._ownerOf(docId)
-    if (owner && this.policy.isBlocked(owner)) throw new Error('You’ve blocked the person who made this file. Unblock them in Settings first.')
+    if (owner && this.policy.isBlocked(owner)) throw new Error($t('You’ve blocked the person who made this file. Unblock them in Settings first.'))
     const grows = ['size', 'own', 'total', 'space'].includes(entry.heldReason || 'size')
     this._patch(docId, { held: false, heldReason: null, allowBytes: grows ? Math.max(entry.allowBytes || 0, (entry.heldBytes || 0) * 2) : entry.allowBytes || 0 })
     this._applyActive(docId)
@@ -94,7 +95,7 @@ export class Limits {
   // Ignore someone everywhere: their files pause, their uploads never
   // download, and this computer stops exchanging anything with them.
   block (userId, name) {
-    if (userId === this.identity.userId) throw new Error('You can’t block yourself.')
+    if (userId === this.identity.userId) throw new Error($t('You can’t block yourself.'))
     this.policy.block({ userId, name })
     for (const entry of [...this.files.values()]) if (!entry.held && this._ownerOf(entry.docId) === userId) this._hold(entry.docId, 'blocked')
     this.engine.recheckUser(userId)

@@ -2,6 +2,7 @@
 // is. Each section is a function of what's selected, below, that gives its
 // rows or nothing; designInspector puts them together.
 
+import { $t } from '@commonplace/words'
 import { readShape, updateShape, allShapes, bounds, SHAPES } from '@commonplace/whiteboard/model'
 import { FACE, FRAME_SIZES, TEXT_TYPES, CONTAINERS, FILLED, BLENDS, childrenOf, adopt, frames, settle, detachInstance } from '@commonplace/design/model'
 import { KEEPS } from '@commonplace/design/flow'
@@ -17,7 +18,7 @@ import { playDesign, ARRIVES } from './design-play.js'
 import { shareSelf, showBox, render, shapeNow } from './canvas-view.js'
 
 const INK = '#1f2430'
-const NAMES = { frame: 'Frame', image: 'Image', component: 'Component', instance: 'Copy of a component', text: 'Text', rect: 'Rectangle', ellipse: 'Ellipse', polygon: 'Polygon', path: 'Path', line: 'Line', pen: 'Drawing', story: 'Story' }
+const NAMES = { frame: $t('Frame'), image: $t('Image'), component: $t('Component'), instance: $t('Component instance'), text: $t('Text'), rect: $t('Rectangle'), ellipse: $t('Ellipse'), polygon: $t('Polygon'), path: $t('Path'), line: $t('Line'), pen: $t('Drawing'), story: $t('Story') }
 
 // Drawn again whenever the selection or the shapes change, but not while
 // something in it is being typed in or dragged (that would lose hold of it).
@@ -56,28 +57,28 @@ function context (v, sel, colors) {
 // ---- nothing selected ------------------------------------------------------------------
 
 const nothing = (v) => [el('p', { class: 'insp-empty' }, frames(v.ydoc).length
-  ? 'Select something to style it. Frames and their layers are in the margin.'
-  : 'Add a frame from the toolbar to start: a poster, a post or a screen.')]
+  ? $t('Select an object to style it. Frames and layers are listed in the sidebar.')
+  : $t('Add a frame from the toolbar to start, such as a poster, a social post or a screen.'))]
 
 function palette (c) {
   const { ydoc } = c.v
-  return section('This design’s colors',
+  return section($t('Document colors'),
     ...c.colors.map((x) => el('div', { class: 'insp-shared' },
       el('input', { type: 'color', class: 'insp-color', value: x.value, 'aria-label': x.name, onchange: (e) => setColor(ydoc, x.id, { value: e.target.value }) }),
-      el('input', { type: 'text', class: 'insp-text', value: x.name, 'aria-label': 'Its name', onchange: (e) => setColor(ydoc, x.id, { name: e.target.value.trim() || 'Color' }) }),
-      el('button', { type: 'button', class: 'btn-icon', title: 'Take it out', 'aria-label': `Take out ${x.name}`, onclick: () => removeColor(ydoc, ydoc.getMap(SHAPES), x.id) }, '×'))),
-    button('Add a color', () => addColor(ydoc, '#2f6b57')),
-    el('p', { class: 'insp-note' }, 'Change one and everything using it changes.'))
+      el('input', { type: 'text', class: 'insp-text', value: x.name, 'aria-label': $t('Name'), onchange: (e) => setColor(ydoc, x.id, { name: e.target.value.trim() || $t('Color') }) }),
+      el('button', { type: 'button', class: 'btn-icon', title: $t('Remove'), 'aria-label': $t('Remove {name}', { name: x.name }), onclick: () => removeColor(ydoc, ydoc.getMap(SHAPES), x.id) }, '×'))),
+    button($t('Add a color'), () => addColor(ydoc, '#2f6b57')),
+    el('p', { class: 'insp-note' }, $t('Changing a color updates everything that uses it.')))
 }
 
 // ---- the sections -----------------------------------------------------------------------
 
 function heading ({ one, sel, set, still = false }) {
-  if (still) return el('h2', { class: 'insp-title' }, one ? NAMES[one.type] || 'Shape' : sel.length ? `${sel.length} selected` : 'Motion')
-  if (one && inBook(one) && Number.isFinite(one.page)) return el('h2', { class: 'insp-title' }, 'Page')
-  const title = one ? NAMES[one.type] || 'Shape' : `${sel.length} selected`
+  if (still) return el('h2', { class: 'insp-title' }, one ? NAMES[one.type] || $t('Shape') : sel.length ? $t('{selCount} selected', { selCount: sel.length }) : $t('Motion'))
+  if (one && inBook(one) && Number.isFinite(one.page)) return el('h2', { class: 'insp-title' }, $t('Page'))
+  const title = one ? NAMES[one.type] || $t('Shape') : `${sel.length} selected`
   return el('div', {}, el('h2', { class: 'insp-title' }, title), one && CONTAINERS.has(one.type)
-    ? row('Name', el('input', { type: 'text', class: 'insp-text', value: one.name || '', onchange: (e) => set({ name: e.target.value.trim() || title }), onkeydown: (e) => { if (e.key === 'Enter') e.target.blur() } }))
+    ? row($t('Name'), el('input', { type: 'text', class: 'insp-text', value: one.name || '', onchange: (e) => set({ name: e.target.value.trim() || title }), onkeydown: (e) => { if (e.key === 'Enter') e.target.blur() } }))
     : null)
 }
 
@@ -91,43 +92,43 @@ function place ({ v, one, set }) {
   const resize = (patch) => v.ydoc.transact(() => { v.app.held(v, [one.id]); const kids = CONTAINERS.has(one.type) ? childrenOf(allShapes(v.ydoc), one.id) : []; set(patch); if (kids.length) v.app.keep(v, one.id, one, kids); settle(v.ydoc) })
   const { per, step, name } = v.book ? PAPER : { per: 1, step: 1, name: '' }
   const own = (patch) => { v.app.held(v, [one.id]); set(patch) }
-  return section(name ? `Place, ${name}` : 'Place',
+  return section(name ? $t('Position, {name}', { name }) : $t('Position'),
     grid(
       row('X', num(now.x - hx, (n) => own({ x: n + hx }), { label: 'X', per, step })),
       row('Y', num(now.y - hy, (n) => own({ y: n + hy }), { label: 'Y', per, step })),
-      size && row('W', num(now.w, (n) => resize({ w: n }), { min: 1 / per, label: 'Width', per, step })),
-      size && row('H', num(now.h, (n) => resize({ h: n }), { min: 1 / per, label: 'Height', per, step }))),
-    v.app.boxes.has(one.type) && !CONTAINERS.has(one.type) ? row('Turned', num(one.turn || 0, (n) => set({ turn: n }), { label: 'Turned, in degrees' })) : null,
-    home && !home.flow && !v.book ? row('Holds', choice(one.keepX || 'start', KEEPS, (x) => set({ keepX: x }), 'Across, when its frame is resized')) : null,
-    home && !home.flow && !v.book ? row('and down', choice(one.keepY || 'start', KEEPS, (x) => set({ keepY: x }), 'Down, when its frame is resized')) : null)
+      size && row('W', num(now.w, (n) => resize({ w: n }), { min: 1 / per, label: $t('Width'), per, step })),
+      size && row('H', num(now.h, (n) => resize({ h: n }), { min: 1 / per, label: $t('Height'), per, step }))),
+    v.app.boxes.has(one.type) && !CONTAINERS.has(one.type) ? row($t('Rotation'), num(one.turn || 0, (n) => set({ turn: n }), { label: $t('Rotation, in degrees') })) : null,
+    home && !home.flow && !v.book ? row($t('Constraints'), choice(one.keepX || 'start', KEEPS, (x) => set({ keepX: x }), $t('Horizontal, when its frame is resized'))) : null,
+    home && !home.flow && !v.book ? row($t('and vertical'), choice(one.keepY || 'start', KEEPS, (x) => set({ keepY: x }), $t('Vertical, when its frame is resized'))) : null)
 }
 
 function arrange ({ v, sel }) {
   if (sel.length < 2) return null
   const by = (how) => () => lineUpAll(v, sel, how)
-  return section('Line up',
-    buttons(...[['left', 'Left'], ['center', 'Centers'], ['right', 'Right'], ['top', 'Tops'], ['middle', 'Middles'], ['bottom', 'Bottoms']].map(([how, label]) => button(label, by(how)))),
-    sel.length > 2 ? buttons(button('Space across', () => spread(v, sel, 'x', 'w')), button('Space down', () => spread(v, sel, 'y', 'h'))) : null)
+  return section($t('Align'),
+    buttons(...[['left', $t('Left')], ['center', $t('Align centers')], ['right', $t('Right')], ['top', $t('Align tops')], ['middle', $t('Align middles')], ['bottom', $t('Align bottoms')]].map(([how, label]) => button(label, by(how)))),
+    sel.length > 2 ? buttons(button($t('Distribute horizontally'), () => spread(v, sel, 'x', 'w')), button($t('Distribute vertically'), () => spread(v, sel, 'y', 'h'))) : null)
 }
 
 function flow ({ one, set }) {
   if (!one || !CONTAINERS.has(one.type) || inBook(one)) return null
-  return section('Layout',
-    row('Lays out', choice(one.flow || '', [['', 'By hand'], ['row', 'In a row'], ['column', 'In a column']], (x) => set({ flow: x }), 'How it lays out what’s on it')),
-    one.flow ? grid(row('Gap', num(one.gap ?? 16, (n) => set({ gap: n }), { label: 'Gap' })), row('Edge', num(one.pad ?? 16, (n) => set({ pad: n }), { min: 0, label: 'Around the edge' }))) : null,
-    one.flow ? row('Lined up', choice(one.lined || 'start', one.flow === 'row' ? [['start', 'At the top'], ['center', 'In the middle'], ['end', 'At the bottom']] : [['start', 'Left'], ['center', 'In the middle'], ['end', 'Right']], (x) => set({ lined: x }), 'Lined up')) : null,
-    one.flow ? tick('As large as what’s in it', one.hugs, (on) => set({ hugs: on })) : null)
+  return section($t('Layout'),
+    row($t('Direction'), choice(one.flow || '', [['', $t('None')], ['row', $t('Horizontal')], ['column', $t('Vertical')]], (x) => set({ flow: x }), $t('Direction of auto layout'))),
+    one.flow ? grid(row($t('Gap'), num(one.gap ?? 16, (n) => set({ gap: n }), { label: $t('Gap') })), row($t('Padding'), num(one.pad ?? 16, (n) => set({ pad: n }), { min: 0, label: $t('Padding on all sides') }))) : null,
+    one.flow ? row($t('Alignment'), choice(one.lined || 'start', one.flow === 'row' ? [['start', $t('Top')], ['center', $t('Center')], ['end', $t('Bottom padding')]] : [['start', $t('Left')], ['center', $t('Center')], ['end', $t('Right')]], (x) => set({ lined: x }), $t('Alignment'))) : null,
+    one.flow ? tick($t('Fit to contents'), one.hugs, (on) => set({ hugs: on })) : null)
 }
 
 function frame (c) {
   const { one, set } = c
   if (one?.type !== 'frame') return null
-  if (inBook(one)) return section('Paper', ...fillRows(c, 'Color', '#ffffff'))
+  if (inBook(one)) return section($t('Paper'), ...fillRows(c, $t('Color'), '#ffffff'))
   const sizes = FRAME_SIZES.flatMap(([, list]) => list.map(([name, w, h]) => [`${w}x${h}`, `${name} · ${w} × ${h}`]))
-  return section('Frame',
-    row('Size', choice('', [['', 'Pick a size…'], ...sizes], (val) => { const [w, h] = val.split('x').map(Number); if (w) set({ w, h }) }, 'Size')),
-    ...fillRows(c, 'Background', '#ffffff'),
-    row('Corners', num(one.radius || 0, (n) => set({ radius: n }), { min: 0, label: 'Corner radius' })))
+  return section($t('Frame'),
+    row($t('Size'), choice('', [['', $t('Choose a size…')], ...sizes], (val) => { const [w, h] = val.split('x').map(Number); if (w) set({ w, h }) }, $t('Size'))),
+    ...fillRows(c, $t('Background'), '#ffffff'),
+    row($t('Corners'), num(one.radius || 0, (n) => set({ radius: n }), { min: 0, label: $t('Corner radius') })))
 }
 
 function fillRows (c, label, usual) {
@@ -136,20 +137,20 @@ function fillRows (c, label, usual) {
   const line = c.s.type === 'path'
   return [
     row(label, color(c, s.color || usual, (x) => { c.v.fill = x === 'none' ? c.v.fill : x; set({ color: x }) }, label, { none: s.type !== 'frame' && (line || s.type !== 'text') })),
-    s.color === 'none' ? null : row('Shaded', choice(style, [['', 'One color'], ['line', 'Across'], ['round', 'Outward']], (x) => set({ fillStyle: x, ...(x && !s.color2 ? { color2: '#ffffff' } : {}) }), 'How it’s shaded')),
-    style ? row('Into', color(c, s.color2, (x) => set({ color2: x }), 'The other color')) : null,
-    style === 'line' ? row('Direction', slide(s.fillTurn ?? 90, 0, 360, (x) => set({ fillTurn: x }), 'Direction')) : null
+    s.color === 'none' ? null : row($t('Fill type'), choice(style, [['', $t('Solid')], ['line', $t('Linear')], ['round', $t('Radial')]], (x) => set({ fillStyle: x, ...(x && !s.color2 ? { color2: '#ffffff' } : {}) }), $t('Type of fill'))),
+    style ? row($t('Second color'), color(c, s.color2, (x) => set({ color2: x }), $t('Second color of the gradient'))) : null,
+    style === 'line' ? row($t('Angle'), slide(s.fillTurn ?? 90, 0, 360, (x) => set({ fillTurn: x }), $t('Angle'))) : null
   ]
 }
 
 function fill (c) {
   if (!c.sel.every((s) => FILLED.has(s.type))) return null
   const { s, set } = c
-  return section('Fill', ...fillRows(c, 'Fill', '#ffffff'),
-    c.only('rect') ? row('Corners', num(s.radius ?? 0, (n) => set({ radius: n }), { min: 0, label: 'Corner radius' })) : null,
-    c.only('polygon') ? row('Sides', num(s.sides ?? 5, (n) => set({ sides: Math.round(n) }), { min: 3, max: 60, label: 'Sides' })) : null,
-    c.only('polygon') ? row('Star', slide((s.star || 0) * 100, 0, 90, (x) => set({ star: x / 100 }), 'How deep its notches are')) : null,
-    c.only('path') ? tick('Joined at the end', !s.open, (on) => set({ open: !on })) : null)
+  return section($t('Fill'), ...fillRows(c, $t('Fill'), '#ffffff'),
+    c.only('rect') ? row($t('Corners'), num(s.radius ?? 0, (n) => set({ radius: n }), { min: 0, label: $t('Corner radius') })) : null,
+    c.only('polygon') ? row($t('Sides'), num(s.sides ?? 5, (n) => set({ sides: Math.round(n) }), { min: 3, max: 60, label: $t('Sides') })) : null,
+    c.only('polygon') ? row($t('Star'), slide((s.star || 0) * 100, 0, 90, (x) => set({ star: x / 100 }), $t('Depth of the points'))) : null,
+    c.only('path') ? tick($t('Closed path'), !s.open, (on) => set({ open: !on })) : null)
 }
 
 function line (c) {
@@ -158,18 +159,18 @@ function line (c) {
   if (!plain && !c.sel.every((x) => FILLED.has(x.type) || (x.type === 'frame' && !inBook(x)))) return null
   const none = !plain && (!s.stroke || s.stroke === 'none')
   const usual = plain ? 3 : 2
-  return section('Line',
-    row('Color', color(c, plain ? s.color : none ? 'none' : s.stroke, (x) => { if (plain) { c.v.ink = x; set({ color: x }) } else set({ stroke: x, ...(x !== 'none' && !s.strokeWidth ? { strokeWidth: usual } : {}) }) }, 'Line color', { none: !plain })),
-    none || c.only('pen') ? null : row('Width', num(s.strokeWidth ?? usual, (n) => set({ strokeWidth: n }), { min: 0, label: 'Line width' })),
-    none || c.only('pen') ? null : row('Drawn', choice(s.dash || '', [['', 'Solid'], ['dash', 'Dashes'], ['dot', 'Dots']], (x) => set({ dash: x }), 'Drawn')))
+  return section($t('Line'),
+    row($t('Color'), color(c, plain ? s.color : none ? 'none' : s.stroke, (x) => { if (plain) { c.v.ink = x; set({ color: x }) } else set({ stroke: x, ...(x !== 'none' && !s.strokeWidth ? { strokeWidth: usual } : {}) }) }, $t('Line color'), { none: !plain })),
+    none || c.only('pen') ? null : row($t('Width'), num(s.strokeWidth ?? usual, (n) => set({ strokeWidth: n }), { min: 0, label: $t('Line width') })),
+    none || c.only('pen') ? null : row($t('Style'), choice(s.dash || '', [['', $t('Solid')], ['dash', $t('Dashes')], ['dot', $t('Dots')]], (x) => set({ dash: x }), $t('Style'))))
 }
 
 function image ({ one, s, set, only }) {
   if (!only('image')) return null
-  return section('Image',
-    row('Fit', choice(s.fit || 'cover', [['cover', 'Fill the box'], ['contain', 'Show it all']], (x) => set({ fit: x }), 'Fit')),
-    row('Corners', num(s.radius || 0, (n) => set({ radius: n }), { min: 0, label: 'Corner radius' })),
-    one ? button('Original proportions', () => { const img = new Image(); img.onload = () => set({ h: Math.round(one.w * img.naturalHeight / img.naturalWidth) }); img.src = one.src }) : null)
+  return section($t('Image'),
+    row($t('Fit'), choice(s.fit || 'cover', [['cover', $t('Fill')], ['contain', $t('Contain')]], (x) => set({ fit: x }), $t('Fit'))),
+    row($t('Corners'), num(s.radius || 0, (n) => set({ radius: n }), { min: 0, label: $t('Corner radius') })),
+    one ? button($t('Original proportions'), () => { const img = new Image(); img.onload = () => set({ h: Math.round(one.w * img.naturalHeight / img.naturalWidth) }); img.src = one.src }) : null)
 }
 
 function words (c) {
@@ -177,47 +178,47 @@ function words (c) {
   const written = sel.filter((s) => TEXT_TYPES.has(s.type) && (s.type === 'text' || s.text))
   if (!sel.length || written.length !== sel.length) return null
   const [t] = written
-  return section('Text',
-    row('Typeface', facePicker(t.font || FACE, (x) => { v.font = x; set({ font: x }) }, { class: 'insp-select' })),
-    grid(row('Size', num(t.size || 18, (n) => { v.textSize = n; set({ size: n }) }, { min: 3, label: v.book ? 'Text size, in points' : 'Text size', per: v.book ? POINT : 1 })),
-      row('Lines', num(t.leading ?? 1.3, (n) => set({ leading: n }), { min: 0.5, max: 4, step: 0.05, label: 'Line spacing' }))),
-    row('Weight', choice(t.weight || 400, WEIGHTS, (x) => { v.weight = Number(x); set({ weight: Number(x) }) }, 'Weight')),
-    row('Letters', slide((t.track || 0) * 100, -10, 50, (x) => set({ track: x / 100 }), 'Space between letters')),
-    row('Align', choice(t.align || (t.type === 'text' ? 'left' : 'center'), [['left', 'Left'], ['center', 'Center'], ['right', 'Right']], (x) => set({ align: x }), 'Align')),
-    only('text') ? row('Color', color(c, t.color, (x) => { v.ink = x; set({ color: x }) }, 'Text color')) : row('Color', color(c, t.ink || INK, (x) => set({ ink: x }), 'Text color')),
-    el('div', { class: 'insp-ticks' }, tick('Italic', t.italic, (on) => set({ italic: on })), tick('Underlined', t.under, (on) => set({ under: on })), tick('Capitals', t.caps, (on) => set({ caps: on }))))
+  return section($t('Text'),
+    row($t('Typeface'), facePicker(t.font || FACE, (x) => { v.font = x; set({ font: x }) }, { class: 'insp-select' })),
+    grid(row($t('Size'), num(t.size || 18, (n) => { v.textSize = n; set({ size: n }) }, { min: 3, label: v.book ? $t('Text size, in points') : $t('Text size'), per: v.book ? POINT : 1 })),
+      row($t('Line spacing'), num(t.leading ?? 1.3, (n) => set({ leading: n }), { min: 0.5, max: 4, step: 0.05, label: $t('Line spacing') }))),
+    row($t('Weight'), choice(t.weight || 400, WEIGHTS, (x) => { v.weight = Number(x); set({ weight: Number(x) }) }, $t('Weight'))),
+    row($t('Letters'), slide((t.track || 0) * 100, -10, 50, (x) => set({ track: x / 100 }), $t('Letter spacing'))),
+    row($t('Align'), choice(t.align || (t.type === 'text' ? 'left' : 'center'), [['left', $t('Left')], ['center', $t('Center')], ['right', $t('Right')]], (x) => set({ align: x }), $t('Align'))),
+    only('text') ? row($t('Color'), color(c, t.color, (x) => { v.ink = x; set({ color: x }) }, $t('Text color'))) : row($t('Color'), color(c, t.ink || INK, (x) => set({ ink: x }), $t('Text color'))),
+    el('div', { class: 'insp-ticks' }, tick($t('Italic'), t.italic, (on) => set({ italic: on })), tick($t('Underline'), t.under, (on) => set({ under: on })), tick($t('Capitals'), t.caps, (on) => set({ caps: on }))))
 }
 
 function effects (c) {
   const { s, set } = c
   if (c.has('frame') || c.has('component')) return null
   const lit = s.shadow > 0 || s.shadowX || s.shadowY
-  return section('Look',
-    row('Strength', slide((s.opacity ?? 1) * 100, 0, 100, (x) => set({ opacity: x / 100 }), 'How much it shows')),
-    row('Blend', choice(s.blend || 'normal', BLENDS, (x) => set({ blend: x }), 'How it goes over what’s under it')),
-    row('Blur', slide(s.blur || 0, 0, 60, (x) => set({ blur: x }), 'Blur')),
-    row('Shadow', slide(s.shadow || 0, 0, 100, (x) => set({ shadow: x, ...(x && s.shadowY == null ? { shadowY: 6 } : {}) }), 'Shadow')),
-    lit ? grid(row('Across', num(s.shadowX || 0, (n) => set({ shadowX: n }), { label: 'Shadow across' })), row('Down', num(s.shadowY || 0, (n) => set({ shadowY: n }), { label: 'Shadow down' }))) : null,
-    lit ? row('Its color', color(c, s.shadowColor || '#000000', (x) => set({ shadowColor: x }), 'Shadow color')) : null,
-    lit ? row('Darkness', slide((s.shadowStrength ?? 0.3) * 100, 0, 100, (x) => set({ shadowStrength: x / 100 }), 'How dark the shadow is')) : null)
+  return section($t('Appearance'),
+    row($t('Opacity'), slide((s.opacity ?? 1) * 100, 0, 100, (x) => set({ opacity: x / 100 }), $t('Opacity of the layer'))),
+    row($t('Blend mode'), choice(s.blend || 'normal', BLENDS, (x) => set({ blend: x }), $t('Blend mode with the layers below'))),
+    row($t('Blur'), slide(s.blur || 0, 0, 60, (x) => set({ blur: x }), $t('Blur'))),
+    row($t('Shadow'), slide(s.shadow || 0, 0, 100, (x) => set({ shadow: x, ...(x && s.shadowY == null ? { shadowY: 6 } : {}) }), $t('Shadow'))),
+    lit ? grid(row($t('Linear'), num(s.shadowX || 0, (n) => set({ shadowX: n }), { label: $t('Horizontal shadow offset') })), row('Y', num(s.shadowY || 0, (n) => set({ shadowY: n }), { label: $t('Vertical shadow offset') }))) : null,
+    lit ? row($t('Color'), color(c, s.shadowColor || '#000000', (x) => set({ shadowColor: x }), $t('Shadow color'))) : null,
+    lit ? row($t('Opacity'), slide((s.shadowStrength ?? 0.3) * 100, 0, 100, (x) => set({ shadowStrength: x / 100 }), $t('Shadow opacity'))) : null)
 }
 
 function component ({ v, one, sel, has }) {
   const go = (ids) => { v.selected = new Set(ids); shareSelf(v); render(v) }
-  if (one?.type === 'component') return section('Component', el('p', { class: 'insp-note' }, 'Copies of it change when it changes.'), button('Place a copy', () => v.app.placeCopy(v, one)))
+  if (one?.type === 'component') return section($t('Component'), el('p', { class: 'insp-note' }, $t('All instances update when it changes.')), button($t('Insert an instance'), () => v.app.placeCopy(v, one)))
   if (one?.type === 'instance') {
     const others = allShapes(v.ydoc).filter((s) => s.type === 'component')
     const from = readShape(v.ydoc, one.ref)
     const texts = from ? childrenOf(allShapes(v.ydoc), from.id).filter((s) => s.text) : []
-    return section('Component',
+    return section($t('Component'),
       // (Another one in its place: a button pressed, a card in the dark.)
-      others.length > 1 ? row('Which', choice(one.ref, others.map((s) => [s.id, s.name || 'Component']), (x) => { const to = others.find((s) => s.id === x); updateShape(v.ydoc, one.id, { ref: x, w: one.w * (to.w / (from?.w || to.w)), h: one.h * (to.h / (from?.h || to.h)) }) }, 'Which component')) : null,
-      el('p', { class: 'insp-note' }, from ? `A copy of “${from.name || 'Component'}”.${texts.length ? ' Its words can be its own:' : ''}` : 'Its component was deleted.'),
-      ...texts.slice(0, 12).map((t) => el('input', { type: 'text', class: 'insp-text', value: one[`say.${t.id}`] ?? '', placeholder: t.text, 'aria-label': `Instead of “${t.text}”`, onchange: (e) => { if (e.target.value) updateShape(v.ydoc, one.id, { [`say.${t.id}`]: e.target.value }); else v.ydoc.getMap(SHAPES).get(one.id)?.delete(`say.${t.id}`) } })),
-      from ? button('Go to the component', () => { showBox(v, from); go([from.id]) }) : null,
-      button('Detach', () => go(detachInstance(v.ydoc, one.id)), { disabled: !from, title: 'Make this copy shapes of its own' }))
+      others.length > 1 ? row($t('Component'), choice(one.ref, others.map((s) => [s.id, s.name || $t('Component')]), (x) => { const to = others.find((s) => s.id === x); updateShape(v.ydoc, one.id, { ref: x, w: one.w * (to.w / (from?.w || to.w)), h: one.h * (to.h / (from?.h || to.h)) }) }, $t('Component to insert'))) : null,
+      el('p', { class: 'insp-note' }, from ? $t('An instance of “{name}”.{hasTextsCount, select, true { Its text can be overridden:} other {}}', { name: from.name || $t('Component'), hasTextsCount: Boolean(texts.length) }) : $t('Its component was deleted.')),
+      ...texts.slice(0, 12).map((t) => el('input', { type: 'text', class: 'insp-text', value: one[`say.${t.id}`] ?? '', placeholder: t.text, 'aria-label': $t('Replaces “{text}”', { text: t.text }), onchange: (e) => { if (e.target.value) updateShape(v.ydoc, one.id, { [`say.${t.id}`]: e.target.value }); else v.ydoc.getMap(SHAPES).get(one.id)?.delete(`say.${t.id}`) } })),
+      from ? button($t('Go to the component'), () => { showBox(v, from); go([from.id]) }) : null,
+      button($t('Detach'), () => go(detachInstance(v.ydoc, one.id)), { disabled: !from, title: $t('Convert this instance to independent shapes') }))
   }
-  if (sel.length > 1 && !['frame', 'component', 'instance'].some(has)) return section('Component', button('Make a component', () => v.app.toComponent(v, sel)))
+  if (sel.length > 1 && !['frame', 'component', 'instance'].some(has)) return section($t('Component'), button($t('Create component'), () => v.app.toComponent(v, sel)))
   return null
 }
 
@@ -226,10 +227,10 @@ function goes ({ v, one, set }) {
   if (!one || v.book || CONTAINERS.has(one.type)) return null
   const list = frames(v.ydoc).filter((f) => f.id !== one.parent)
   if (!list.length && !one.goes) return null
-  return section('When it’s clicked',
-    row('Goes to', choice(one.goes || '', [['', 'Nowhere'], ...list.map((f) => [f.id, f.name || 'Frame']), ['back', 'Back'], ...(one.goes && one.goes !== 'back' && !list.some((f) => f.id === one.goes) ? [[one.goes, 'A frame that’s gone']] : [])], (x) => set({ goes: x }), 'Where a click goes')),
-    one.goes ? row('Arrives', choice(one.comes || 'none', ARRIVES, (x) => set({ comes: x }), 'How it arrives')) : null,
-    one.goes ? button('Try it', () => playDesign(v)) : null)
+  return section($t('On click'),
+    row($t('Go to'), choice(one.goes || '', [['', $t('None')], ...list.map((f) => [f.id, f.name || $t('Frame')]), ['back', $t('Back')], ...(one.goes && one.goes !== 'back' && !list.some((f) => f.id === one.goes) ? [[one.goes, $t('Deleted frame')]] : [])], (x) => set({ goes: x }), $t('Click destination'))),
+    one.goes ? row($t('Transition'), choice(one.comes || 'none', ARRIVES, (x) => set({ comes: x }), $t('Transition type'))) : null,
+    one.goes ? button($t('Preview prototype'), () => playDesign(v)) : null)
 }
 
 const SECTIONS = [pageSection, storySection, place, arrange, flow, frame, fill, line, image, words, aroundSection, effects, goes, component]

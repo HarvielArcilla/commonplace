@@ -2,6 +2,7 @@
 // links, math, tables, images and page setup. The document window
 // (doc-view.js) hosts it through the view interface returned by mountDocs.
 
+import { $t, locale } from '@commonplace/words'
 import { markChanges } from '@commonplace/docs/change-marks'
 import { createOutline } from './doc-outline.js'
 import { attachWiki, renderPageList, pageListDialog } from './wiki-view.js'
@@ -30,11 +31,11 @@ import { META } from '@commonplace/core/container'
 const FONTS = [
   { label: 'Georgia', value: 'Georgia, serif' },
   { label: 'Times New Roman', value: '"Times New Roman", Times, serif' },
-  { label: 'Palatino', value: '"Palatino Linotype", Palatino, serif' },
-  { label: 'Garamond', value: 'Garamond, "EB Garamond", serif' },
-  { label: 'Arial', value: 'Arial, Helvetica, sans-serif' },
-  { label: 'Calibri', value: 'Calibri, Carlito, sans-serif' },
-  { label: 'Verdana', value: 'Verdana, sans-serif' },
+  { label: $t('Palatino'), value: '"Palatino Linotype", Palatino, serif' },
+  { label: $t('Garamond'), value: 'Garamond, "EB Garamond", serif' },
+  { label: $t('Arial'), value: 'Arial, Helvetica, sans-serif' },
+  { label: $t('Calibri'), value: 'Calibri, Carlito, sans-serif' },
+  { label: $t('Verdana'), value: 'Verdana, sans-serif' },
   { label: 'Courier New', value: '"Courier New", Courier, monospace' }
 ]
 const SIZES = [8, 9, 10, 10.5, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32, 36, 48, 60, 72]
@@ -43,7 +44,7 @@ const ZOOM_KEY = 'commonplace.doc.zoom'
 const loadZoom = () => { try { return localStorage.getItem(ZOOM_KEY) || 'fit' } catch { return 'fit' } }
 const saveZoom = (v) => { try { localStorage.setItem(ZOOM_KEY, v) } catch {} }
 const HIGHLIGHTS = [
-  ['Yellow', '#fff3a3'], ['Green', '#d4efd9'], ['Blue', '#d6e4fb'], ['Pink', '#f8d7e3'], ['Gray', '#e6e7ea']
+  [$t('Yellow'), '#fff3a3'], [$t('Green'), '#d4efd9'], [$t('Blue'), '#d6e4fb'], [$t('Pink'), '#f8d7e3'], [$t('Gray'), '#e6e7ea']
 ]
 
 // ---- the view -------------------------------------------------------------------
@@ -122,8 +123,8 @@ export function mountDocs (o, { initialContent } = {}) {
     comments: true,
     more: () => [
       embedsMenu(o),
-      reviewsText(o) && o.editor.isEditable ? { label: 'Compare with…', hint: 'What’s different in another version, as suggestions', onSelect: () => compareWith(o) } : null,
-      { label: 'Mail merge…', hint: 'A letter for each row of a spreadsheet', onSelect: () => mailMerge(o) }
+      reviewsText(o) && o.editor.isEditable ? { label: $t('Compare with…'), hint: $t('Shows differences from another version as suggestions'), onSelect: () => compareWith(o) } : null,
+      { label: $t('Mail merge…'), hint: $t('A letter for each row of a spreadsheet'), onSelect: () => mailMerge(o) }
     ],
     sight: { surface: () => o.paper || o.editor.view.dom },
     margin: outline, // (its outline is the navigator)
@@ -133,11 +134,11 @@ export function mountDocs (o, { initialContent } = {}) {
     focus: () => o.editor.commands.focus('start'),
     setEditable (writable) { if (o.editor.isEditable === writable) return; o.editor.setEditable(writable); o.embeds.refresh() },
     notes () {
-      if (isSuggesting(o.editor)) return [{ text: 'Suggesting: your edits show as suggestions for others to accept.', cls: 'live' }]
+      if (isSuggesting(o.editor)) return [{ text: $t('Suggesting: your edits appear as suggestions that others can accept.'), cls: 'live' }]
       const words = wordCount(o.editor.state).words
       const minutes = Math.round(words / 230)
-      const count = { text: `${words.toLocaleString()} word${words === 1 ? '' : 's'}, ${minutes < 1 ? 'under a minute' : minutes === 1 ? 'a minute' : `${minutes} minutes`} to read`, action: { label: 'Details', run: () => wordCountDialog(o) } }
-      return kind === 'paged' ? [{ text: o.pages === 1 ? '1 page' : `${o.pages} pages` }, count] : [count]
+      const count = { text: $t('{words} {words2, plural, one {word} other {words}}, {isMinutes, select, true {under a minute} other {{minutes, plural, one {1 minute} other {{minutes} minutes}}}} read', { words: words.toLocaleString(locale()), words2: words, minutes, isMinutes: minutes < 1 }), action: { label: $t('Details'), run: () => wordCountDialog(o) } }
+      return kind === 'paged' ? [{ text: $t('{n, plural, one {# page} other {# pages}}', { n: o.pages }) }, count] : [count]
     },
     // Marks the paragraphs that have an open conflict.
     showConflicts (conflicts) {
@@ -153,20 +154,20 @@ export function mountDocs (o, { initialContent } = {}) {
         const { tr, schema } = o.editor.state
         const review = reviewFor(o)
         for (const [id, a] of commentAnchors(o.editor)) tr.addMark(a.from, a.to, schema.marks.comment.create({ id }))
-        return { payload: { json: tr.doc.toJSON(), review }, note: suggestionList(o.editor).length ? 'with suggestions as tracked changes' : null }
+        return { payload: { json: tr.doc.toJSON(), review }, note: suggestionList(o.editor).length ? $t('with suggestions as tracked changes') : null }
       }
       const json = withoutSuggestions(o.editor)
-      const note = suggestionList(o.editor).length ? 'without suggestions that haven\u2019t been accepted' : null
+      const note = suggestionList(o.editor).length ? $t('without pending suggestions') : null
       if (format === 'md') return { payload: { markdown: frontMatter(readProps(o.ydoc)) + withContents(withNotes(o.editor.storage.markdown.manager.serialize(json), json), json) }, note }
       if (format === 'odt') return { payload: { json }, note }
       return { payload: {}, note, print: () => { document.body.classList.add('printing'); return () => document.body.classList.remove('printing') } }
     },
-    exportFormats: { md: 'Markdown (.md)', docx: 'Word document (.docx)', odt: 'OpenDocument text (.odt)', pdf: 'PDF' },
+    exportFormats: { md: $t('Markdown (.md)'), docx: $t('Word document (.docx)'), odt: $t('OpenDocument text (.odt)'), pdf: 'PDF' },
     exportHints: {
       md: kind === 'paged' ? 'Keeps text and structure; drops page layout and fonts' : null,
-      docx: kind === 'paged' ? 'Keeps pages, margins, fonts and alignment' : 'Opens in Word, Pages and Google Docs',
-      odt: 'Opens in LibreOffice and other OpenDocument apps',
-      pdf: 'Exactly as the pages look here'
+      docx: kind === 'paged' ? $t('Keeps pages, margins, fonts and alignment') : $t('Opens in Word, Pages and Google Docs'),
+      odt: $t('Opens in LibreOffice and other OpenDocument apps'),
+      pdf: $t('Exactly as the pages appear here')
     },
     destroy () { o.editor.destroy(); o.editor = null }
   }
@@ -266,7 +267,7 @@ function syncZoomControl (pref, zoom) {
   const sel = $('[data-cmd="zoom"]')
   if (!sel) return
   const fit = sel.querySelector('option[value="fit"]')
-  if (fit) fit.textContent = `Fit (${Math.round(zoom * 100)}%)`
+  if (fit) fit.textContent = $t('Fit ({zoom}%)', { zoom: Math.round(zoom * 100) })
   if (document.activeElement !== sel) sel.value = pref
 }
 
@@ -297,67 +298,67 @@ function renderToolbar () {
   const o = state.open
   const paged = o.kind === 'paged'
 
-  const blockSelect = el('select', { class: 'tool-select', 'data-cmd': 'block', 'aria-label': 'Text style', onchange: (e) => setBlock(o.editor, e.target.value) },
-    el('option', { value: 'p' }, 'Normal text'),
-    el('option', { value: 'h1' }, 'Heading 1'),
-    el('option', { value: 'h2' }, 'Heading 2'),
-    el('option', { value: 'h3' }, 'Heading 3'),
-    el('option', { value: 'code' }, 'Code block'))
+  const blockSelect = el('select', { class: 'tool-select', 'data-cmd': 'block', 'aria-label': $t('Text style'), onchange: (e) => setBlock(o.editor, e.target.value) },
+    el('option', { value: 'p' }, $t('Normal text')),
+    el('option', { value: 'h1' }, $t('Heading 1')),
+    el('option', { value: 'h2' }, $t('Heading 2')),
+    el('option', { value: 'h3' }, $t('Heading 3')),
+    el('option', { value: 'code' }, $t('Code block')))
 
   const groups = [[blockSelect]]
   if (paged) {
     groups[0].push(
-      el('select', { class: 'tool-select tool-font', 'data-cmd': 'font', 'aria-label': 'Font', onchange: (e) => { const v = e.target.value; if (v && v !== 'mixed') o.editor.chain().focus().setFontFamily(v).run() } },
+      el('select', { class: 'tool-select tool-font', 'data-cmd': 'font', 'aria-label': $t('Font'), onchange: (e) => { const v = e.target.value; if (v && v !== 'mixed') o.editor.chain().focus().setFontFamily(v).run() } },
         ...FONTS.map((f) => el('option', { value: f.value }, f.label))),
-      el('select', { class: 'tool-select tool-size', 'data-cmd': 'size', 'aria-label': 'Font size', onchange: (e) => { const v = e.target.value; if (v && v !== 'mixed') o.editor.chain().focus().setFontSize(`${v}pt`).run() } },
+      el('select', { class: 'tool-select tool-size', 'data-cmd': 'size', 'aria-label': $t('Font size'), onchange: (e) => { const v = e.target.value; if (v && v !== 'mixed') o.editor.chain().focus().setFontSize(`${v}pt`).run() } },
         ...SIZES.map((n) => el('option', { value: String(n) }, String(n)))))
   }
   groups.push([
-    tool('bold', 'Bold', el('b', {}, 'B'), (e) => e.chain().focus().toggleBold().run(), { key: 'Mod-B' }),
-    tool('italic', 'Italic', el('i', {}, 'I'), (e) => e.chain().focus().toggleItalic().run(), { key: 'Mod-I' }),
-    tool('underline', 'Underline', el('u', {}, 'U'), (e) => e.chain().focus().toggleUnderline().run(), { key: 'Mod-U' }),
-    tool('strike', 'Strikethrough', el('s', {}, 'S'), (e) => e.chain().focus().toggleStrike().run()),
+    tool('bold', $t('Bold'), el('b', {}, 'B'), (e) => e.chain().focus().toggleBold().run(), { key: 'Mod-B' }),
+    tool('italic', $t('Italic'), el('i', {}, 'I'), (e) => e.chain().focus().toggleItalic().run(), { key: 'Mod-I' }),
+    tool('underline', $t('Underline'), el('u', {}, 'U'), (e) => e.chain().focus().toggleUnderline().run(), { key: 'Mod-U' }),
+    tool('strike', $t('Strikethrough'), el('s', {}, 'S'), (e) => e.chain().focus().toggleStrike().run()),
     paged
-      ? tool('color', 'Text color', icons.color, (e, b) => colorMenu(b))
-      : tool('code', 'Inline code', el('code', {}, '</>'), (e) => e.chain().focus().toggleCode().run(), { key: 'Mod-E' }),
-    paged ? tool('highlight', 'Highlight', icons.highlight, (e, b) => highlightMenu(b)) : null
+      ? tool('color', $t('Text color'), icons.color, (e, b) => colorMenu(b))
+      : tool('code', $t('Inline code'), el('code', {}, '</>'), (e) => e.chain().focus().toggleCode().run(), { key: 'Mod-E' }),
+    paged ? tool('highlight', $t('Highlight'), icons.highlight, (e, b) => highlightMenu(b)) : null
   ].filter(Boolean))
   groups.push([
-    tool('link', 'Link', icons.link, () => linkDialog(), { key: 'Mod-K' }),
-    tool('math', 'Math (LaTeX)', icons.math, () => mathDialog({ display: false, latex: '' }))
+    tool('link', $t('Link'), icons.link, () => linkDialog(), { key: 'Mod-K' }),
+    tool('math', $t('Math (LaTeX)'), icons.math, () => mathDialog({ display: false, latex: '' }))
   ])
   if (paged) {
-    groups[groups.length - 1].push(tool('align', 'Alignment', icons.alignLeft, (e, b) => alignMenu(b)))
+    groups[groups.length - 1].push(tool('align', $t('Alignment'), icons.alignLeft, (e, b) => alignMenu(b)))
   }
   groups.push([
-    tool('bulletList', 'Bulleted list', icons.bullets, (e) => e.chain().focus().toggleBulletList().run()),
-    tool('orderedList', 'Numbered list', icons.numbers, (e) => e.chain().focus().toggleOrderedList().run()),
-    tool('taskList', 'Checklist', icons.checks, (e) => e.chain().focus().toggleTaskList().run()),
-    tool('blockquote', 'Quote', icons.quote, (e) => e.chain().focus().toggleBlockquote().run())
+    tool('bulletList', $t('Bulleted list'), icons.bullets, (e) => e.chain().focus().toggleBulletList().run()),
+    tool('orderedList', $t('Numbered list'), icons.numbers, (e) => e.chain().focus().toggleOrderedList().run()),
+    tool('taskList', $t('Checklist'), icons.checks, (e) => e.chain().focus().toggleTaskList().run()),
+    tool('blockquote', $t('Quote'), icons.quote, (e) => e.chain().focus().toggleBlockquote().run())
   ])
   groups.push([
-    tool('table', 'Table', icons.table, (e, b) => tableMenu(b)),
-    tool('image', 'Picture, or something from another file', icons.image, (e, b) => openMenu(b, [
-      { label: 'Picture from this computer…', onSelect: () => insertImage() },
-      { label: 'From another file…', hint: 'A chart or cells, a slide, a drawing, a photo, tasks', onSelect: () => insertEmbed() }
-    ], { label: 'Insert' })),
-    tool('rule', 'Divider', icons.rule, (e) => e.chain().focus().setHorizontalRule().run()),
-    tool('footnote', 'Footnote', icons.footnote, () => footnoteDialog({ text: '', pos: null }), { key: 'Mod-Alt-F' }),
-    tool('toc', 'Table of contents', icons.toc, (e) => e.chain().focus().insertTableOfContents().run()),
-    paged ? tool('pageBreak', 'Page break', icons.pageBreak, (e) => e.chain().focus().setPageBreak().run(), { key: 'Mod-Enter' }) : null
+    tool('table', $t('Table'), icons.table, (e, b) => tableMenu(b)),
+    tool('image', $t('Image or content from another file'), icons.image, (e, b) => openMenu(b, [
+      { label: $t('Image from this computer…'), onSelect: () => insertImage() },
+      { label: $t('From another file…'), hint: $t('A chart, cells, a slide, a drawing, a photo or tasks'), onSelect: () => insertEmbed() }
+    ], { label: $t('Insert') })),
+    tool('rule', $t('Divider'), icons.rule, (e) => e.chain().focus().setHorizontalRule().run()),
+    tool('footnote', $t('Footnote'), icons.footnote, () => footnoteDialog({ text: '', pos: null }), { key: 'Mod-Alt-F' }),
+    tool('toc', $t('Table of contents'), icons.toc, (e) => e.chain().focus().insertTableOfContents().run()),
+    paged ? tool('pageBreak', $t('Page break'), icons.pageBreak, (e) => e.chain().focus().setPageBreak().run(), { key: 'Mod-Enter' }) : null
   ].filter(Boolean))
   groups.push([
-    reviewsText(o) ? tool('comment', 'Comment on the selection', icons.comment, () => newComment(), { key: 'Mod-Alt-M' }) : null,
-    tool('chip', 'Insert a person, file or date (or type @)', icons.at, (e) => e.chain().focus().insertContent('@').run()),
-    tool('pageLink', 'Link to a page (or type [[)', el('span', { class: 'tool-text' }, '[[ ]]'), (e) => e.chain().focus().insertContent('[[').run()),
-    tool('pageList', 'A list of pages, by their properties', el('span', { class: 'tool-text' }, '≣'), async (e) => { const attrs = await pageListDialog(); if (attrs) e.chain().focus().insertPageList(attrs).run() }),
-    tool('props', 'Properties of this page', el('span', { class: 'tool-text' }, 'Aa:'), () => o.wiki?.show()),
-    tool('sendTasks', 'Send the selected lines to a project', icons.tasks, () => sendToTasks(o)),
-    tool('find', 'Find and replace', icons.search, () => openFind(o, { replace: true }), { key: 'Mod-F' })
+    reviewsText(o) ? tool('comment', $t('Comment on selection'), icons.comment, () => newComment(), { key: 'Mod-Alt-M' }) : null,
+    tool('chip', $t('Insert a person, file or date (or type @)'), icons.at, (e) => e.chain().focus().insertContent('@').run()),
+    tool('pageLink', $t('Link to a page (or type [[)'), el('span', { class: 'tool-text' }, '[[ ]]'), (e) => e.chain().focus().insertContent('[[').run()),
+    tool('pageList', $t('A list of pages, filtered by their properties'), el('span', { class: 'tool-text' }, '≣'), async (e) => { const attrs = await pageListDialog(); if (attrs) e.chain().focus().insertPageList(attrs).run() }),
+    tool('props', $t('Page properties'), el('span', { class: 'tool-text' }, $t('Aa:')), () => o.wiki?.show()),
+    tool('sendTasks', $t('Send the selected lines to a project'), icons.tasks, () => sendToTasks(o)),
+    tool('find', $t('Find and replace'), icons.search, () => openFind(o, { replace: true }), { key: 'Mod-F' })
   ].filter(Boolean))
   groups.push([
-    tool('undo', 'Undo your last change', icons.undo, (e) => e.chain().focus().undo().run(), { key: 'Mod-Z' }),
-    tool('redo', 'Redo', icons.redo, (e) => e.chain().focus().redo().run(), { key: 'Mod-Shift-Z' })
+    tool('undo', $t('Undo your last change'), icons.undo, (e) => e.chain().focus().undo().run(), { key: 'Mod-Z' }),
+    tool('redo', $t('Redo'), icons.redo, (e) => e.chain().focus().redo().run(), { key: 'Mod-Shift-Z' })
   ])
 
   const children = []
@@ -367,18 +368,18 @@ function renderToolbar () {
     el('select', {
       class: 'tool-select tool-mode',
       'data-cmd': 'mode',
-      'aria-label': 'Editing or suggesting',
-      title: 'Suggesting turns your edits into suggestions others can accept or reject',
+      'aria-label': $t('Editing or suggesting'),
+      title: $t('Suggesting turns your edits into suggestions others can accept or reject'),
       onchange: (e) => { o.editor.chain().focus().setSuggesting(e.target.value === 'suggesting').run(); o.refreshMargin() }
-    }, el('option', { value: 'editing' }, 'Editing'), el('option', { value: 'suggesting' }, 'Suggesting')))
+    }, el('option', { value: 'editing' }, $t('Editing')), el('option', { value: 'suggesting' }, $t('Suggesting'))))
   if (paged) {
     children.push(
       el('select', {
         class: 'tool-select tool-zoom',
         'data-cmd': 'zoom',
-        'aria-label': 'Zoom',
+        'aria-label': $t('Zoom'),
         onchange: (e) => { saveZoom(e.target.value); if (fitPaper()) state.open?.editor.storage.pagination?.refresh() }
-      }, el('option', { value: 'fit' }, 'Fit'), ...ZOOMS.map((z) => el('option', { value: String(z) }, `${z}%`))))
+      }, el('option', { value: 'fit' }, $t('Fit')), ...ZOOMS.map((z) => el('option', { value: String(z) }, `${z}%`))))
   }
   setToolbar(children)
   $('[data-action="page-setup"]').hidden = !paged
@@ -404,10 +405,10 @@ function syncToolbar () {
   const font = $('[data-cmd="font"]')
   if (font && document.activeElement !== font) {
     const known = FONTS.find((x) => x.label.toLowerCase() === String(f.font).toLowerCase())
-    showValue(font, f.font === 'mixed' ? 'mixed' : (known?.value || f.font), f.font === 'mixed' ? 'Mixed' : f.font)
+    showValue(font, f.font === 'mixed' ? 'mixed' : (known?.value || f.font), f.font === 'mixed' ? $t('Mixed') : f.font)
   }
   const size = $('[data-cmd="size"]')
-  if (size && document.activeElement !== size) showValue(size, String(f.size), f.size === 'mixed' ? 'Mixed' : String(f.size))
+  if (size && document.activeElement !== size) showValue(size, String(f.size), f.size === 'mixed' ? $t('Mixed') : String(f.size))
   const zoomSel = $('[data-cmd="zoom"]')
   if (zoomSel) syncZoomControl(loadZoom(), o.zoom || 1)
   const mode = $('[data-cmd="mode"]')
@@ -421,47 +422,47 @@ function alignMenu (anchor) {
   const current = activeFormats(e).align
   const mac = cp.platform === 'darwin'
   openMenu(anchor, [
-    ...[['left', 'Align left'], ['center', 'Center'], ['right', 'Align right'], ['justify', 'Justify']]
+    ...[['left', $t('Align left')], ['center', $t('Center')], ['right', $t('Align right')], ['justify', $t('Justify')]]
       .map(([value, label]) => ({ label, icon: ALIGN_ICONS[value], checked: current === value, onSelect: () => e.chain().focus().setTextAlign(value).run() })),
     { sep: true },
-    { label: 'Increase indent', hint: 'Tab', onSelect: () => e.chain().focus().indent().run() },
-    { label: 'Decrease indent', hint: mac ? '\u21e7 Tab' : 'Shift+Tab', onSelect: () => e.chain().focus().outdent().run() }
-  ], { label: 'Alignment and indent' })
+    { label: $t('Increase indent'), hint: $t('Tab'), onSelect: () => e.chain().focus().indent().run() },
+    { label: $t('Decrease indent'), hint: mac ? '\u21e7 Tab' : 'Shift+Tab', onSelect: () => e.chain().focus().outdent().run() }
+  ], { label: $t('Alignment and indent') })
 }
 
 function colorMenu (anchor) {
   const e = state.open.editor
-  swatchMenu(anchor, 'Text color', TEXT_COLORS, (c) => e.chain().focus().setColor(c).run(), () => e.chain().focus().unsetColor().run(), 'Default color')
+  swatchMenu(anchor, $t('Text color'), TEXT_COLORS, (c) => e.chain().focus().setColor(c).run(), () => e.chain().focus().unsetColor().run(), $t('Default color'))
 }
 
 function highlightMenu (anchor) {
   const e = state.open.editor
-  swatchMenu(anchor, 'Highlight', HIGHLIGHTS, (c) => e.chain().focus().setHighlight({ color: c }).run(), () => e.chain().focus().unsetHighlight().run(), 'No highlight')
+  swatchMenu(anchor, $t('Highlight'), HIGHLIGHTS, (c) => e.chain().focus().setHighlight({ color: c }).run(), () => e.chain().focus().unsetHighlight().run(), $t('No highlight'))
 }
 
 function tableMenu (anchor) {
   const e = state.open.editor
   if (!e.isActive('table')) {
     openMenu(anchor, [
-      { label: 'Table', hint: 'Three by three, to add to', onSelect: () => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
-      { label: 'From a spreadsheet or a table…', onSelect: () => insertEmbed(['sheet', 'table']) }
-    ], { label: 'Table' })
+      { label: $t('Table'), hint: '3 × 3 table', onSelect: () => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
+      { label: $t('From a spreadsheet or a table…'), onSelect: () => insertEmbed(['sheet', 'table']) }
+    ], { label: $t('Table') })
     return
   }
   const run = (fn) => () => fn(e.chain().focus()).run()
   openMenu(anchor, [
-    { label: 'Add row above', onSelect: run((c) => c.addRowBefore()) },
-    { label: 'Add row below', onSelect: run((c) => c.addRowAfter()) },
-    { label: 'Add column left', onSelect: run((c) => c.addColumnBefore()) },
-    { label: 'Add column right', onSelect: run((c) => c.addColumnAfter()) },
+    { label: $t('Add row above'), onSelect: run((c) => c.addRowBefore()) },
+    { label: $t('Add row below'), onSelect: run((c) => c.addRowAfter()) },
+    { label: $t('Add column left'), onSelect: run((c) => c.addColumnBefore()) },
+    { label: $t('Add column right'), onSelect: run((c) => c.addColumnAfter()) },
     { sep: true },
-    { label: 'Header row on or off', onSelect: run((c) => c.toggleHeaderRow()) },
-    { label: 'Merge or split cells', onSelect: run((c) => c.mergeOrSplit()) },
+    { label: $t('Toggle header row'), onSelect: run((c) => c.toggleHeaderRow()) },
+    { label: $t('Merge or split cells'), onSelect: run((c) => c.mergeOrSplit()) },
     { sep: true },
-    { label: 'Delete row', danger: true, onSelect: run((c) => c.deleteRow()) },
-    { label: 'Delete column', danger: true, onSelect: run((c) => c.deleteColumn()) },
-    { label: 'Delete table', danger: true, onSelect: run((c) => c.deleteTable()) }
-  ], { label: 'Table' })
+    { label: $t('Delete row'), danger: true, onSelect: run((c) => c.deleteRow()) },
+    { label: $t('Delete column'), danger: true, onSelect: run((c) => c.deleteColumn()) },
+    { label: $t('Delete table'), danger: true, onSelect: run((c) => c.deleteTable()) }
+  ], { label: $t('Table') })
 }
 
 // ---- pictures, and things from other files ----------------------------------------
@@ -543,14 +544,14 @@ async function linkDialog () {
   const { from, to, empty } = e.state.selection
   const selected = e.state.doc.textBetween(from, to, ' ')
   const url = el('input', { name: 'url', value: current, placeholder: 'https://example.com', autocomplete: 'off', spellcheck: 'false' })
-  const text = el('input', { name: 'text', value: selected, placeholder: 'Text to show', autocomplete: 'off' })
+  const text = el('input', { name: 'text', value: selected, placeholder: $t('Text to show'), autocomplete: 'off' })
   const res = await dialog({
-    title: current ? 'Edit link' : 'Add link',
-    body: 'Links open in your browser with Ctrl+click (⌘+click on a Mac).',
-    fields: [el('label', { class: 'field' }, 'Link', url), empty && !current ? el('label', { class: 'field' }, 'Text', text) : null].filter(Boolean),
-    confirm: current ? 'Update link' : 'Add link',
-    extraActions: current ? [{ label: 'Remove link', value: 'remove', danger: true }] : [],
-    validate: (d) => (normalizeUrl(d.url) ? null : 'Enter a web address or an email address.')
+    title: current ? $t('Edit link') : $t('Add link'),
+    body: $t('Links open in your browser with Ctrl+click (⌘+click on a Mac).'),
+    fields: [el('label', { class: 'field' }, $t('Link'), url), empty && !current ? el('label', { class: 'field' }, $t('Text'), text) : null].filter(Boolean),
+    confirm: current ? $t('Update link') : $t('Add link'),
+    extraActions: current ? [{ label: $t('Remove link'), value: 'remove', danger: true }] : [],
+    validate: (d) => (normalizeUrl(d.url) ? null : $t('Enter a web address or an email address.'))
   })
   if (res?.action === 'remove') { e.chain().focus().extendMarkRange('link').unsetLink().run(); return }
   if (res?.action !== 'confirm') { e.commands.focus(); return }
@@ -578,14 +579,14 @@ async function footnoteDialog ({ text, pos }) {
   const e = state.open?.editor
   if (!e) return
   const editing = pos != null
-  const input = el('textarea', { name: 'text', rows: '3', placeholder: 'The note’s text' }, text)
+  const input = el('textarea', { name: 'text', rows: '3', placeholder: $t('Footnote text') }, text)
   const res = await dialog({
-    title: editing ? 'Edit footnote' : 'Add a footnote',
-    body: editing ? null : 'The note is numbered where your cursor is, and listed under Notes at the end.',
+    title: editing ? $t('Edit footnote') : $t('Add a footnote'),
+    body: editing ? null : $t('The number is placed at the cursor, and the note appears under Notes at the end.'),
     fields: [input],
-    confirm: editing ? 'Update' : 'Add',
-    extraActions: editing ? [{ label: 'Delete', value: 'delete', danger: true }] : [],
-    validate: (d) => (d.text.trim() ? null : 'Write the note first.')
+    confirm: editing ? $t('Update') : $t('Add'),
+    extraActions: editing ? [{ label: $t('Delete'), value: 'delete', danger: true }] : [],
+    validate: (d) => (d.text.trim() ? null : $t('Enter the note first.'))
   })
   if (res?.action === 'delete') {
     e.chain().focus().command(({ tr }) => { const node = tr.doc.nodeAt(pos); if (node) tr.delete(pos, pos + node.nodeSize); return true }).run()
@@ -615,16 +616,16 @@ function withContents (markdown, json) {
 function wordCountDialog (o) {
   const all = wordCount(o.editor.state)
   const sel = o.editor.state.selection.empty ? null : wordCount(o.editor.state, { selection: true })
-  const row = (label, a, b) => [el('dt', {}, label), el('dd', {}, sel ? `${b.toLocaleString()} of ${a.toLocaleString()}` : a.toLocaleString())]
+  const row = (label, a, b) => [el('dt', {}, label), el('dd', {}, sel ? $t('{b} of {a}', { b: b.toLocaleString(locale()), a: a.toLocaleString(locale()) }) : a.toLocaleString(locale()))]
   dialog({
-    title: 'Word count',
-    body: sel ? 'In the selection, of the whole document.' : null,
+    title: $t('Word count'),
+    body: sel ? $t('Selection / entire document') : null,
     fields: [el('dl', { class: 'details' },
-      ...row('Words', all.words, sel?.words),
-      ...row('Characters (no spaces)', all.characters, sel?.characters),
-      ...row('Paragraphs', all.paragraphs, sel?.paragraphs),
-      ...(o.kind === 'paged' ? [el('dt', {}, 'Pages'), el('dd', {}, String(o.pages || 1))] : []))],
-    confirm: 'Done',
+      ...row($t('Words'), all.words, sel?.words),
+      ...row($t('Characters (no spaces)'), all.characters, sel?.characters),
+      ...row($t('Paragraphs'), all.paragraphs, sel?.paragraphs),
+      ...(o.kind === 'paged' ? [el('dt', {}, $t('Pages')), el('dd', {}, String(o.pages || 1))] : []))],
+    confirm: $t('Done'),
     cancel: null
   })
 }
@@ -632,9 +633,9 @@ function wordCountDialog (o) {
 // The find bar: matches highlight as you type; Enter goes to the next.
 function openFind (o, { replace = false, text = null } = {}) {
   if (!o.find) {
-    const query = el('input', { class: 'find-input', type: 'search', placeholder: 'Find', 'aria-label': 'Find', spellcheck: 'false' })
-    const repl = el('input', { class: 'find-input', placeholder: 'Replace with', 'aria-label': 'Replace with', spellcheck: 'false' })
-    const caseBox = el('input', { type: 'checkbox', 'aria-label': 'Match case' })
+    const query = el('input', { class: 'find-input', type: 'search', placeholder: $t('Find'), 'aria-label': $t('Find'), spellcheck: 'false' })
+    const repl = el('input', { class: 'find-input', placeholder: $t('Replace with'), 'aria-label': $t('Replace with'), spellcheck: 'false' })
+    const caseBox = el('input', { type: 'checkbox', 'aria-label': $t('Match case') })
     const count = el('span', { class: 'find-count', 'aria-live': 'polite' })
     const search = () => { o.editor.commands.setSearch(query.value, { caseSensitive: caseBox.checked }); syncFind(o) }
     const next = () => { o.editor.commands.findNext(); syncFind(o) }
@@ -646,18 +647,18 @@ function openFind (o, { replace = false, text = null } = {}) {
     const doReplace = () => { if (o.editor.isEditable) { o.editor.commands.replaceMatch(repl.value); syncFind(o) } }
     const doAll = () => {
       if (!o.editor.isEditable) return
-      if (o.editor.commands.replaceAll(repl.value)) toast(`Replaced ${o.editor.storage.search.lastReplaced}`)
+      if (o.editor.commands.replaceAll(repl.value)) toast($t('Replaced {lastReplaced}', { lastReplaced: o.editor.storage.search.lastReplaced }))
       syncFind(o)
     }
     const replaceRow = el('div', { class: 'find-row find-replace' }, repl,
-      el('button', { type: 'button', class: 'btn btn-quiet', onclick: doReplace }, 'Replace'),
-      el('button', { type: 'button', class: 'btn btn-quiet', onclick: doAll }, 'Replace all'))
+      el('button', { type: 'button', class: 'btn btn-quiet', onclick: doReplace }, $t('Replace')),
+      el('button', { type: 'button', class: 'btn btn-quiet', onclick: doAll }, $t('Replace all')))
     o.find = el('div', { class: 'find-bar', role: 'search' },
       el('div', { class: 'find-row' }, query, count,
-        el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': 'Previous match', title: 'Previous (Shift+Enter)', onclick: () => { o.editor.commands.findPrevious(); syncFind(o) } }, '↑'),
-        el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': 'Next match', title: 'Next (Enter)', onclick: next }, '↓'),
-        el('label', { class: 'find-case', title: 'Match case' }, caseBox, 'Aa'),
-        el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': 'Close find', onclick: close }, '×')),
+        el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': $t('Previous match'), title: $t('Previous (Shift+Enter)'), onclick: () => { o.editor.commands.findPrevious(); syncFind(o) } }, '↑'),
+        el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': $t('Next match'), title: $t('Next (Enter)'), onclick: next }, '↓'),
+        el('label', { class: 'find-case', title: $t('Match case') }, caseBox, $t('Aa')),
+        el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': $t('Close find'), onclick: close }, '×')),
       replaceRow)
     o.find.query = query
     o.find.replaceRow = replaceRow
@@ -674,7 +675,7 @@ function openFind (o, { replace = false, text = null } = {}) {
 function syncFind (o) {
   if (!o.find) return
   const s = o.editor.storage.search
-  o.find.count.textContent = !s.query ? '' : s.matches.length ? `${s.current >= 0 ? s.current + 1 : 0} of ${s.matches.length}` : 'No matches'
+  o.find.count.textContent = !s.query ? '' : s.matches.length ? $t('{current} of {matchesCount}', { current: s.current >= 0 ? s.current + 1 : 0, matchesCount: s.matches.length }) : $t('No matches')
   requestAnimationFrame(() => document.querySelector('.cp-found.current')?.scrollIntoView({ block: 'center' }))
 }
 
@@ -682,7 +683,7 @@ async function mathDialog ({ display, latex, pos }) {
   const e = state.open.editor
   const editing = pos != null
   const preview = el('div', { class: 'math-preview', 'aria-live': 'polite' })
-  const input = el('textarea', { name: 'latex', rows: '3', spellcheck: 'false', placeholder: 'e.g. \\frac{a}{b} or \\int_0^1 x^2\\,dx' }, latex)
+  const input = el('textarea', { name: 'latex', rows: '3', spellcheck: 'false', placeholder: $t('e.g. \\frac{a}{b} or \\int_0^1 x^2\\,dx') }, latex)
   const block = el('input', { type: 'checkbox', name: 'display', checked: display || null })
   const render = () => {
     try {
@@ -697,12 +698,12 @@ async function mathDialog ({ display, latex, pos }) {
   block.addEventListener('change', render)
   render()
   const res = await dialog({
-    title: editing ? 'Edit math' : 'Insert math',
-    body: 'Write LaTeX. You can also type $$x^2$$ inline, or $$$x^2$$$ on its own line.',
-    fields: [input, el('label', { class: 'check' }, block, 'Show on its own line'), preview],
-    confirm: editing ? 'Update' : 'Insert',
-    extraActions: editing ? [{ label: 'Delete', value: 'delete', danger: true }] : [],
-    validate: (d) => (d.latex.trim() ? null : 'Write some LaTeX first.'),
+    title: editing ? $t('Edit math') : $t('Insert math'),
+    body: $t('Write LaTeX. You can also type $$x^2$$ inline, or $$$x^2$$$ on its own line.'),
+    fields: [input, el('label', { class: 'check' }, block, $t('Display on its own line')), preview],
+    confirm: editing ? $t('Update') : $t('Insert'),
+    extraActions: editing ? [{ label: $t('Delete'), value: 'delete', danger: true }] : [],
+    validate: (d) => (d.latex.trim() ? null : $t('Enter some LaTeX first.')),
     wide: true
   })
   if (res?.action === 'delete') {
@@ -727,32 +728,32 @@ export async function pageSetupDialog () {
   const o = state.open
   const s = readPage(o.ydoc)
   const num = (name, value) => el('label', { class: 'field field-inline' }, name[0].toUpperCase() + name.slice(1),
-    el('span', { class: 'unit' }, el('input', { type: 'number', name, value: String(s.margins[name]), min: '0.25', max: '3', step: '0.05' }), 'in'))
+    el('span', { class: 'unit' }, el('input', { type: 'number', name, value: String(s.margins[name]), min: '0.25', max: '3', step: '0.05' }), $t('in')))
   // A header or a footer: what's at the left, in the middle, at the right.
   const lines = (label, name, value) => {
     const said = pagePlaces(value)
-    return el('fieldset', { class: 'page-places' }, el('legend', {}, label), ...[['left', 'Left'], ['center', 'Middle'], ['right', 'Right']].map(([k, says]) =>
+    return el('fieldset', { class: 'page-places' }, el('legend', {}, label), ...[['left', $t('Left')], ['center', $t('Middle')], ['right', $t('Right')]].map(([k, says]) =>
       el('input', { name: `${name}.${k}`, value: said[k], maxlength: '90', placeholder: says, 'aria-label': `${label}, ${says.toLowerCase()}`, autocomplete: 'off' })))
   }
   const own = el('input', { type: 'checkbox', name: 'own', checked: s.first ? true : null, onchange: () => { first.hidden = !own.checked } })
-  const first = el('div', { hidden: s.first ? null : true }, lines('First page’s header', 'first.header', s.first?.header), lines('First page’s footer', 'first.footer', s.first?.footer))
+  const first = el('div', { hidden: s.first ? null : true }, lines($t('First page header'), 'first.header', s.first?.header), lines($t('First page footer'), 'first.footer', s.first?.footer))
   const res = await dialog({
-    title: 'Page setup',
-    body: 'Changes apply for everyone working on this document.',
+    title: $t('Page setup'),
+    body: $t('Changes apply for everyone working on this document.'),
     fields: [
-      selectField({ label: 'Paper size', name: 'size', value: s.size, options: Object.entries(PAGE_SIZES).map(([value, p]) => ({ value, label: p.label })) }),
-      el('fieldset', { class: 'radio-row' }, el('legend', {}, 'Orientation'),
+      selectField({ label: $t('Paper size'), name: 'size', value: s.size, options: Object.entries(PAGE_SIZES).map(([value, p]) => ({ value, label: p.label })) }),
+      el('fieldset', { class: 'radio-row' }, el('legend', {}, $t('Orientation')),
         ...['portrait', 'landscape'].map((v) => el('label', { class: 'check' }, el('input', { type: 'radio', name: 'orientation', value: v, checked: s.orientation === v || null }), v[0].toUpperCase() + v.slice(1)))),
-      el('fieldset', { class: 'margins' }, el('legend', {}, 'Margins'), num('top', s.margins.top), num('bottom', s.margins.bottom), num('left', s.margins.left), num('right', s.margins.right)),
-      selectField({ label: 'Columns', name: 'columns', value: String(s.columns), options: Array.from({ length: MOST_COLUMNS }, (_, i) => ({ value: String(i + 1), label: ['One', 'Two', 'Three'][i] })) }),
-      lines('Header', 'header', s.header),
-      lines('Footer', 'footer', s.footer),
-      el('label', { class: 'check' }, own, 'The first page has its own'),
+      el('fieldset', { class: 'margins' }, el('legend', {}, $t('Margins')), num('top', s.margins.top), num('bottom', s.margins.bottom), num('left', s.margins.left), num('right', s.margins.right)),
+      selectField({ label: $t('Columns'), name: 'columns', value: String(s.columns), options: Array.from({ length: MOST_COLUMNS }, (_, i) => ({ value: String(i + 1), label: [$t('One'), $t('Two'), $t('Three')][i] })) }),
+      lines($t('Header'), 'header', s.header),
+      lines($t('Footer'), 'footer', s.footer),
+      el('label', { class: 'check' }, own, $t('Different first page')),
       first,
-      el('p', { class: 'fineprint-plain' }, 'Write {page} for the page number, {pages} for how many there are, {title} and {date}. For example: Page {page} of {pages}.')
+      el('p', { class: 'fineprint-plain' }, $t('Write {page} for the page number, {pages} for how many there are, {title} and {date}. For example: Page {page} of {pages}.'))
     ],
-    confirm: 'Apply',
-    validate: (d) => (['top', 'right', 'bottom', 'left'].every((k) => Number(d[k]) >= 0.25 && Number(d[k]) <= 3) ? null : 'Margins must be between 0.25 and 3 inches.')
+    confirm: $t('Apply'),
+    validate: (d) => (['top', 'right', 'bottom', 'left'].every((k) => Number(d[k]) >= 0.25 && Number(d[k]) <= 3) ? null : $t('Margins must be between 0.25 and 3 inches.'))
   })
   if (res?.action !== 'confirm') return
   const d = res.data

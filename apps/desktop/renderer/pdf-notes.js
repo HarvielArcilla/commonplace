@@ -6,6 +6,7 @@
 // add them. Private ones live in my notes in My Drive (drive/parts/notes.js)
 // and only I see them, on each of my computers.
 
+import { $t } from '@commonplace/words'
 import { addThread } from '@commonplace/core/threads'
 import { el, toast, cleanError } from './ui.js'
 import { state, cp, can } from './state.js'
@@ -56,24 +57,24 @@ export function pdfNotes (o) {
     if (!place) return
     const rect = window.getSelection().getRangeAt(0).getBoundingClientRect()
     const shared = canShare()
-    n.bar = el('div', { class: 'pdf-mark-bar', role: 'toolbar', 'aria-label': 'Highlight' },
+    n.bar = el('div', { class: 'pdf-mark-bar', role: 'toolbar', 'aria-label': $t('Highlight') },
       ...MARK_COLORS.map((color) => el('button', {
         type: 'button',
         class: 'swatch',
         style: `--mark:var(--mark-${color})`,
-        'aria-label': `Highlight in ${color}${shared ? ' for everyone' : ' for yourself'}`,
-        title: shared ? 'Highlight for everyone' : 'Highlight for yourself',
+        'aria-label': $t('Highlight in {color}{hasShared, select, true { for everyone} other { for yourself}}', { color, hasShared: Boolean(shared) }),
+        title: shared ? $t('Highlight for everyone') : $t('Highlight for yourself'),
         onmousedown: (e) => e.preventDefault(),
         onclick: () => highlight(place, color)
       })),
-      shared ? el('button', { type: 'button', class: 'btn btn-quiet', onmousedown: (e) => e.preventDefault(), onclick: () => { hideBar(); newComment() } }, 'Comment') : null,
+      shared ? el('button', { type: 'button', class: 'btn btn-quiet', onmousedown: (e) => e.preventDefault(), onclick: () => { hideBar(); newComment() } }, $t('Comment')) : null,
       el('button', {
         type: 'button',
         class: 'btn btn-quiet',
-        title: 'Only you see it, on each of your computers',
+        title: $t('Visible only to you, on each of your computers'),
         onmousedown: (e) => e.preventDefault(),
         onclick: async () => { const r = await highlight(place, 'yellow', { mine: true }); if (r) openMine(r.id, rect) }
-      }, 'Private note'))
+      }, $t('Private note')))
     document.body.append(n.bar)
     const w = n.bar.offsetWidth
     n.bar.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, rect.left + rect.width / 2 - w / 2))}px`
@@ -90,29 +91,29 @@ export function pdfNotes (o) {
     hidePop()
     const m = n.mine.find((x) => x.id === id)
     if (!m) return
-    const text = el('textarea', { rows: '3', placeholder: 'Add a note for yourself', 'aria-label': 'Note' })
+    const text = el('textarea', { rows: '3', placeholder: $t('Add a private note'), 'aria-label': $t('Note') })
     text.value = m.text || ''
     const save = () => { if (text.value !== (m.text || '')) cp.updateMyNote(o.docId, id, { text: text.value }).catch((err) => toast(cleanError(err))) }
-    n.pop = el('div', { class: 'pdf-note-pop', role: 'dialog', 'aria-label': 'Your note' },
+    n.pop = el('div', { class: 'pdf-note-pop', role: 'dialog', 'aria-label': $t('Your note') },
       el('p', { class: 'pdf-note-quote' }, `“${m.quote}”`),
-      el('p', { class: 'fineprint-plain' }, 'Only you see this, on each of your computers.'),
+      el('p', { class: 'fineprint-plain' }, $t('Visible only to you, on each of your computers.')),
       text,
       el('div', { class: 'pdf-note-actions' },
-        ...MARK_COLORS.map((color) => el('button', { type: 'button', class: `swatch${m.color === color ? ' on' : ''}`, style: `--mark:var(--mark-${color})`, 'aria-label': `Make it ${color}`, onclick: () => cp.updateMyNote(o.docId, id, { color }).then(loadMine) })),
+        ...MARK_COLORS.map((color) => el('button', { type: 'button', class: `swatch${m.color === color ? ' on' : ''}`, style: `--mark:var(--mark-${color})`, 'aria-label': $t('Change to {color}', { color }), onclick: () => cp.updateMyNote(o.docId, id, { color }).then(loadMine) })),
         canShare() ? el('button', {
           type: 'button',
           class: 'btn btn-quiet',
-          title: 'Everyone with the file sees it, as a comment',
+          title: $t('Visible to everyone with the file, as a comment'),
           onclick: async () => {
             save()
             addThread(o.ydoc, { quote: m.quote.slice(0, 300), anchor: { ...m.anchor, color: m.color }, userId: state.me.userId, text: text.value.trim() })
             await cp.removeMyNote(o.docId, id)
             hidePop()
-            toast('Shared with everyone who has the file')
+            toast($t('Shared with everyone who has the file'))
           }
-        }, 'Share') : null,
-        el('button', { type: 'button', class: 'btn btn-quiet', onclick: async () => { await cp.removeMyNote(o.docId, id); hidePop() } }, 'Delete'),
-        el('button', { type: 'button', class: 'btn', onclick: () => { save(); hidePop() } }, 'Done')))
+        }, $t('Share')) : null,
+        el('button', { type: 'button', class: 'btn btn-quiet', onclick: async () => { await cp.removeMyNote(o.docId, id); hidePop() } }, $t('Delete')),
+        el('button', { type: 'button', class: 'btn', onclick: () => { save(); hidePop() } }, $t('Done'))))
     text.addEventListener('blur', save)
     document.body.append(n.pop)
     const r = near || { left: window.innerWidth / 2, bottom: window.innerHeight / 3, width: 0 }
@@ -152,7 +153,7 @@ export function pdfNotes (o) {
         hideBar()
         return place ? { anchor: { kind: 'pdf', page: place.page, start: place.start, end: place.end, color: 'yellow' }, label: place.text.slice(0, 300) } : null
       },
-      label: (a, t) => (a?.kind === 'pdf' ? `Page ${a.page}${t?.quote ? `: “${t.quote}”` : ''}` : 'This file'),
+      label: (a, t) => (a?.kind === 'pdf' ? $t('Page {page}{hasQuote, select, true {: “{quote}”} other {}}', { page: a.page, quote: (t?.quote) ? t.quote : '', hasQuote: Boolean(t?.quote) }) : $t('This file')),
       reveal: (a) => { if (a?.kind === 'pdf') n.viewer?.reveal(a) },
       mark (threads, active) {
         n.shared = threads.filter((t) => t.anchor?.kind === 'pdf' && Number.isFinite(t.anchor.page))

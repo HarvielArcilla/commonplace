@@ -4,6 +4,7 @@
 // Audio. Clips about to start are made ready ahead, so a cut plays without
 // a stall. Saving (video-media.js) draws each frame with the same `compose`.
 
+import { $t } from '@commonplace/words'
 import { readClips, readOvers, readTitles, readSounds, readFrame, readCaptions, readCaptionLook, frameSize, lengthOf, showingAt, viewAt, movedAt, ownTime, loudnessAt, lookOf, readDrawing, SECOND } from '@commonplace/video/model'
 import { toneOf } from '@commonplace/video/sound'
 import { readEdits, outputSize, isEdited as isGraded } from '@commonplace/photos/model'
@@ -190,7 +191,7 @@ function drawTitle (ctx, still, t) {
   ctx.restore()
 }
 
-const CAPTION = ['Inter', 600]
+const CAPTION = [$t('Inter'), 600]
 export const captionFace = () => faceFor(...CAPTION)
 // A caption along the bottom (or the top), its long lines broken to fit.
 function drawCaption (ctx, text, { size, plate, top }) {
@@ -313,7 +314,7 @@ export function createPlayer ({ ydoc, duration, url, sizeOf: realSize = () => nu
     reels.set(item.id, r)
     if (item.kind === 'design') {
       openDrawing(ydoc, item).then((moving) => {
-        if (!moving) throw new Error('missing')
+        if (!moving) throw new Error($t('missing'))
         if (reels.get(item.id) !== r) { moving.close(); return }
         r.moving = moving
         r.canvas = Object.assign(document.createElement('canvas'), { width: moving.width, height: moving.height })
@@ -323,7 +324,7 @@ export function createPlayer ({ ydoc, duration, url, sizeOf: realSize = () => nu
     }
     url(item.source).then(async (src) => {
       if (reels.get(item.id) !== r) return
-      if (!src) throw new Error('missing')
+      if (!src) throw new Error($t('missing'))
       if (item.kind === 'picture') {
         r.image = await createImageBitmap(await (await fetch(src)).blob())
         wake()

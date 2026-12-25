@@ -38,7 +38,7 @@ test('only new messages of your own, and edits to them', () => {
   addChatMessage(ydoc, A, { text: 'Hello!', replaces: first.id })
   addChatMessage(ydoc, A, { text: '', replaces: second.id })
   assert.throws(() => addChatMessage(ydoc, B, { text: 'mine now', replaces: first.id }), /own messages/)
-  assert.throws(() => addChatMessage(ydoc, A, { text: '  ' }), /Write something/)
+  assert.throws(() => addChatMessage(ydoc, A, { text: '  ' }), /Enter a message/)
   // A forged replacement (written straight into the map) is ignored.
   ydoc.getMap(CHAT).set(`${B}.0123456789abcdef`, { text: 'hacked', at: Date.now() + 1, replaces: first.id })
   const msgs = readChat(ydoc)
@@ -65,7 +65,7 @@ test('a shared folder’s chat, viewers included', async (t) => {
   await lee.join(maya.invite(folderId, 'viewer'))
   await until(() => lee.listFolders().some((f) => f.id === folderId), 40000, 'Lee to get the folder')
   assert.deepEqual(lee.chatInfo(folderId), { exists: false, canStart: false, canWrite: true })
-  await assert.rejects(lee.sendChat(folderId, 'hi'), /Nobody has started/)
+  await assert.rejects(lee.sendChat(folderId, 'hi'), /No one has started/)
 
   const events = []
   lee.on('chat', (id) => events.push(id))

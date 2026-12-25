@@ -3,6 +3,7 @@
 // nesting, groups and rules by path, see spaces.js), and its keys are
 // derived from its space's. Mixed into SyncEngine.
 
+import { $t } from '@commonplace/words'
 import crypto from 'node:crypto'
 import { Membership, RANK, canEdit, isOwnerRole } from '../members.js'
 import { openUnderParent, sealUnderParent } from '../spaces.js'
@@ -90,7 +91,7 @@ export class SpaceFiles {
   moveToSpace (fileId, spaceId, { arriving = false } = {}) {
     const doc = this.docs.get(fileId)
     if (!doc || doc.space === spaceId) return doc
-    if (!arriving && !this.docs.get(spaceId)?.members.exists) throw new Error('That space isn’t here yet.')
+    if (!arriving && !this.docs.get(spaceId)?.members.exists) throw new Error($t('This folder hasn’t synced yet.'))
     // The same document (anyone editing it keeps going), with new keys and
     // a new authority. Peers on the old keys hear nothing more.
     for (const [conn, link] of doc._links) this._stopContent(doc, conn, link)
@@ -117,10 +118,10 @@ export class SpaceFiles {
   // Moves a space I manage into another space, or to the top (null).
   moveSpace (docId, parent) {
     const doc = this.docs.get(docId)
-    if (!doc || doc.space || !doc.members.exists) throw new Error('No such space.')
-    if (!doc.members.mayManage(this.identity.userId)) throw new Error('Only people who can share this folder can move it.')
-    if (parent && this.spaces.path(parent).includes(docId)) throw new Error('A folder can’t go inside itself.')
-    if (parent && this.spaces.path(parent).length >= 8) throw new Error('Folders nest at most 8 deep.')
+    if (!doc || doc.space || !doc.members.exists) throw new Error($t('This folder doesn’t exist.'))
+    if (!doc.members.mayManage(this.identity.userId)) throw new Error($t('Only people who can share this folder can move it.'))
+    if (parent && this.spaces.path(parent).includes(docId)) throw new Error($t('A folder can’t be moved into itself.'))
+    if (parent && this.spaces.path(parent).length >= 8) throw new Error($t('Folders can be nested up to 8 levels deep.'))
     if ((doc.members.parent || null) === (parent || null)) return
     doc.members.setParent(this.identity, parent, crypto.randomBytes(32), (k) => this._rotateOpts(doc, k))
     this._membersChanged(doc)

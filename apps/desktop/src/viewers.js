@@ -5,6 +5,7 @@
 // or Keynote file's preview, a font. Read-only, always; and each read is
 // capped, so a huge file can't take the computer with it.
 
+import { $t } from '@commonplace/words'
 import path from 'node:path'
 import os from 'node:os'
 import fs from 'node:fs'
@@ -51,10 +52,10 @@ function readApart (task) {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL('./data-worker.bundle.js', import.meta.url), { workerData: task, resourceLimits: { maxOldGenerationSizeMb: MEMORY_LIMIT } })
     const done = (fn, v) => { clearTimeout(timer); worker.terminate(); fn(v) }
-    const timer = setTimeout(() => done(reject, new Error('This file is taking too long to read. It may be damaged, or too big to show here.')), TIME_LIMIT)
+    const timer = setTimeout(() => done(reject, new Error($t('This file is taking too long to open. It may be damaged, or too large to display here.'))), TIME_LIMIT)
     worker.on('message', ({ result, error }) => (error ? done(reject, new Error(error)) : done(resolve, result)))
-    worker.on('error', (err) => done(reject, new Error(err.code === 'ERR_WORKER_OUT_OF_MEMORY' ? 'This file needs more memory to read than there is to spare.' : 'This file couldn’t be read. It may be damaged.')))
-    worker.on('exit', () => done(reject, new Error('This file couldn’t be read. It may be damaged.')))
+    worker.on('error', (err) => done(reject, new Error(err.code === 'ERR_WORKER_OUT_OF_MEMORY' ? $t('There isn’t enough memory to open this file.') : $t('This file couldn’t be read. It may be damaged.'))))
+    worker.on('exit', () => done(reject, new Error($t('This file couldn’t be read. It may be damaged.'))))
   })
 }
 
@@ -76,16 +77,16 @@ async function readHeic (bytes) {
   const heif = require('libheif-js/libheif-wasm/libheif-bundle.js')()
   let picture
   try { picture = new heif.HeifDecoder().decode(bytes)[0] } catch {}
-  if (!picture) throw new Error('This picture couldn’t be read.')
+  if (!picture) throw new Error($t('This image couldn’t be read.'))
   const [width, height] = [picture.get_width(), picture.get_height()]
   const data = new Uint8ClampedArray(width * height * 4)
-  await new Promise((resolve, reject) => picture.display({ data, width, height }, (ok) => (ok ? resolve() : reject(new Error('This picture couldn’t be read.')))))
+  await new Promise((resolve, reject) => picture.display({ data, width, height }, (ok) => (ok ? resolve() : reject(new Error($t('This image couldn’t be read.'))))))
   picture.free()
   return fromRgba(data, width, height)
 }
 
 // (ag-psd asks a browser for somewhere to put pixels; plain memory will do.)
-initializeCanvas(() => { throw new Error('No canvas here') }, (width, height) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) }))
+initializeCanvas(() => { throw new Error($t('No canvas here')) }, (width, height) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) }))
 
 // A PNG data URL, no bigger than MAX_SIDE, from a TIFF (anywhere) or a
 // HEIC (where the system reads them: macOS).
@@ -94,7 +95,7 @@ export async function readPicture (bytes, ext) {
   if (KIND_OF.get(ext) === 'picture' && !/^(tiff?|hei[cf]|ps[db])$/.test(ext)) {
     // Camera RAW: the finished picture the camera put inside.
     const raw = rawPreview(bytes)
-    if (!raw) throw new Error('This RAW file has no picture inside to show. Open it in a photo app.')
+    if (!raw) throw new Error($t('This RAW file contains no embedded preview. Open it in a photo app.'))
     // (Which way up: the JPEG may say so itself, which the window follows.)
     const says = raw.jpeg.subarray(0, 65536).indexOf('Exif\0\0', 0, 'latin1')
     const own = says > 0 && orientationOf(raw.jpeg.subarray(says + 6)) > 1
@@ -109,8 +110,8 @@ export async function readPicture (bytes, ext) {
   } else if (ext === 'psd' || ext === 'psb') {
     // Photoshop keeps the finished picture beside its layers.
     let psd
-    try { psd = readPsd(bytes, { skipLayerImageData: true, useImageData: true, skipThumbnail: true }) } catch { throw new Error('This Photoshop file couldn’t be read. It may be in a color mode that can’t be shown here (RGB and grayscale can).') }
-    if (!psd.imageData) throw new Error('This Photoshop file was saved without a finished picture to show. In Photoshop, save it with “Maximize Compatibility” on.')
+    try { psd = readPsd(bytes, { skipLayerImageData: true, useImageData: true, skipThumbnail: true }) } catch { throw new Error($t('This Photoshop file couldn’t be read. It may use an unsupported color mode. RGB and grayscale are supported.')) }
+    if (!psd.imageData) throw new Error($t('This Photoshop file was saved without a composite image. In Photoshop, save it with “Maximize Compatibility” turned on.'))
     img = fromRgba(psd.imageData.data, psd.width, psd.height)
   } else {
     // (The system's own reader, from a file: macOS reads HEIC; others may not.)
@@ -130,20 +131,20 @@ export async function readPicture (bytes, ext) {
 const MOST_LAYERS = 40e6 // bytes of pictures, all together: every one is sent to everybody
 export async function readPsdLayers (bytes) {
   let psd
-  try { psd = readPsd(bytes, { useImageData: true, skipThumbnail: true }) } catch { throw new Error('This Photoshop file couldn’t be read. It may be in a color mode that can’t be opened here (RGB and grayscale can).') }
+  try { psd = readPsd(bytes, { useImageData: true, skipThumbnail: true }) } catch { throw new Error($t('This Photoshop file couldn’t be read. It may use an unsupported color mode. RGB and grayscale are supported.')) }
   const { w, h } = fitSize(psd.width, psd.height)
   const k = w / psd.width
   let { layers, left } = layersOf(psd)
   // (One made of a single background has no layers to list.)
-  if (!layers.length && psd.imageData) layers = [{ name: 'Background', visible: true, opacity: 1, blend: 'normal', x: 0, y: 0, width: psd.width, height: psd.height, data: psd.imageData.data }]
-  if (!layers.length) throw new Error('There’s nothing in this Photoshop file that can be painted on.')
+  if (!layers.length && psd.imageData) layers = [{ name: $t('Background'), visible: true, opacity: 1, blend: 'normal', x: 0, y: 0, width: psd.width, height: psd.height, data: psd.imageData.data }]
+  if (!layers.length) throw new Error($t('This Photoshop file contains no layers that can be painted on.'))
   let size = 0
   const made = layers.map(({ data, x, y, width, height, ...l }) => {
     let img = fromRgba(data, width, height)
     if (k < 1) img = img.resize({ width: Math.max(1, Math.round(width * k)), height: Math.max(1, Math.round(height * k)), quality: 'best' })
     const src = img.toDataURL()
     size += src.length
-    if (size > MOST_LAYERS) throw new Error('This Photoshop file’s layers are too big to share as a painting. Flatten some of them, or make the picture smaller, first.')
+    if (size > MOST_LAYERS) throw new Error($t('This Photoshop file’s layers are too large to share as a painting. Flatten some layers or reduce the image size first.'))
     return { ...l, mark: { t: 'image', src, x: x * k, y: y * k, w: width * k, h: height * k } }
   })
   return { page: { x: 0, y: 0, w, h, paper: null }, layers: made, left }

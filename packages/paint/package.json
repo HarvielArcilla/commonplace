@@ -10,8 +10,9 @@
     "./psd": "./src/psd.js"
   },
   "dependencies": {
-    "@commonplace/type": "*",
     "@commonplace/core": "0.1.0",
+    "@commonplace/type": "*",
+    "@commonplace/words": "0.1.0",
     "yjs": "^13.6.33"
   },
   "license": "MIT"

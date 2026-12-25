@@ -32,16 +32,16 @@ test('a folder you add is listed as it is, folders first, clutter left out', () 
 test('nothing outside the folder can be reached, by .. or by a link', () => {
   const { lf, desk, outside } = setup()
   const root = lf.add(desk)
-  assert.throws(() => lf.read(root.id, '../secret/key.txt'), /isn’t in this folder/)
+  assert.throws(() => lf.read(root.id, '../secret/key.txt'), /This isn’t in the folder\./)
   fs.symlinkSync(outside, path.join(desk, 'sneaky'))
-  assert.throws(() => lf.read(root.id, 'sneaky/key.txt'), /isn’t in this folder/)
-  assert.throws(() => lf.read('nope', 'notes.md'), /isn’t one you added/)
+  assert.throws(() => lf.read(root.id, 'sneaky/key.txt'), /This isn’t in the folder\./)
+  assert.throws(() => lf.read('nope', 'notes.md'), /You haven’t added this folder\./)
 })
 
 test('not commonplace’s own folder, and not a whole disk', () => {
   const { lf, data } = setup()
   assert.throws(() => lf.add(data), /commonplace’s own/)
-  assert.throws(() => lf.add(path.parse(data).root), /whole disk/)
+  assert.throws(() => lf.add(path.parse(data).root), /Choose a folder, not an entire disk\./)
 })
 
 test('saving keeps the version before, and an earlier one comes back', () => {

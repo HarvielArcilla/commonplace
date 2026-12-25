@@ -3,6 +3,7 @@
 // right. HTML mail is shown in a sandboxed frame where nothing
 // runs and nothing loads from the web (the window's own rules forbid it too).
 
+import { $t, locale } from '@commonplace/words'
 import { threads, who as rawWho } from '@commonplace/mail/model'
 import { contacts, knownEmail, addToContacts } from './people.js'
 import { el, toast, cleanError } from './ui.js'
@@ -12,10 +13,10 @@ const day = (ts) => {
   if (!ts) return ''
   const d = new Date(ts)
   const now = new Date()
-  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-  return d.toLocaleDateString(undefined, d.getFullYear() === now.getFullYear() ? { month: 'short', day: 'numeric' } : { year: 'numeric', month: 'short', day: 'numeric' })
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' })
+  return d.toLocaleDateString(locale(), d.getFullYear() === now.getFullYear() ? { month: 'short', day: 'numeric' } : { year: 'numeric', month: 'short', day: 'numeric' })
 }
-const full = (ts) => (ts ? new Date(ts).toLocaleString(undefined, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '')
+const full = (ts) => (ts ? new Date(ts).toLocaleString(locale(), { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '')
 const addr = (a) => (a.name && a.address ? `${a.name} <${a.address}>` : a.name || a.address)
 const size = (n) => (n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`)
 
@@ -27,10 +28,10 @@ const size = (n) => (n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${Math.round(n / 102
 // Who someone is: as your contacts have them, or as the mail says.
 const who = (a) => knownEmail(a?.address)?.name || rawWho(a)
 
-export function createReader ({ docId, empty = 'No mail yet.', saveAttachment = null, team = null }) {
+export function createReader ({ docId, empty = $t('No mail yet.'), saveAttachment = null, team = null }) {
   const r = { all: [], docId, team, list: [], threads: [], picked: null, query: '', save: saveAttachment || ((m, index) => cp.mailAttachment(docId, m.id, index)) }
-  r.search = el('input', { type: 'search', class: 'mail-search', placeholder: 'Search mail', 'aria-label': 'Search mail', oninput: (e) => { r.query = e.target.value.trim().toLowerCase(); drawList(r) } })
-  r.items = el('ul', { class: 'mail-list', role: 'listbox', 'aria-label': 'Conversations' })
+  r.search = el('input', { type: 'search', class: 'mail-search', placeholder: $t('Search mail'), 'aria-label': $t('Search mail'), oninput: (e) => { r.query = e.target.value.trim().toLowerCase(); drawList(r) } })
+  r.items = el('ul', { class: 'mail-list', role: 'listbox', 'aria-label': $t('Conversations') })
   r.pane = el('article', { class: 'mail-read', 'aria-live': 'polite' })
   r.root = el('div', { class: 'mail-app' }, el('div', { class: 'mail-side' }, r.search, r.items), r.pane)
   r.empty = empty
@@ -80,10 +81,10 @@ function drawList (r) {
       },
       el('span', { class: 'mail-who' }, people.slice(0, 3).join(', ') + (people.length > 3 ? '…' : '')),
       el('span', { class: 'mail-when' }, day(t.last.date)),
-      el('span', { class: 'mail-subject' }, t.subject || '(no subject)', t.messages.length > 1 ? el('span', { class: 'mail-count' }, ` ${t.messages.length}`) : null, r.team?.mark(t) || null),
+      el('span', { class: 'mail-subject' }, t.subject || $t('(no subject)'), t.messages.length > 1 ? el('span', { class: 'mail-count' }, ` ${t.messages.length}`) : null, r.team?.mark(t) || null),
       el('span', { class: 'mail-snippet' }, t.last.snippet || ''))
     })
-    : [el('li', { class: 'mail-none' }, r.query ? 'Nothing matches.' : r.empty)]))
+    : [el('li', { class: 'mail-none' }, r.query ? $t('No matching messages.') : r.empty)]))
 }
 
 const sigOf = (t) => t.messages.map((m) => m.id + (m.said || '')).join()
@@ -95,9 +96,9 @@ function pick (r, id, { stay = false } = {}) {
   drawList(r)
   r.shown = t && sigOf(t)
   if (t && document.hasFocus()) r.team?.picked(t)
-  if (!t) { r.pane.replaceChildren(el('p', { class: 'mail-none' }, r.list.length ? 'Pick a conversation.' : r.empty)); return }
+  if (!t) { r.pane.replaceChildren(el('p', { class: 'mail-none' }, r.list.length ? $t('Select a conversation to read it.') : r.empty)); return }
   r.pane.replaceChildren(
-    el('h1', { class: 'mail-title' }, t.subject || '(no subject)'),
+    el('h1', { class: 'mail-title' }, t.subject || $t('(no subject)')),
     r.bar = el('div', { class: 'mail-bar' }),
     ...t.messages.map((m, i) => message(r, m, i === t.messages.length - 1)),
     r.below = el('div', { class: 'mail-below' }))
@@ -120,22 +121,22 @@ function message (r, m, open) {
   const body = el('div', { class: 'mail-body' })
   const box = el('details', { class: 'mail-message', open: open || null },
     el('summary', {},
-      el('span', { class: 'mail-from' }, m.sentBy ? `${m.sentBy}, as ${m.from[0]?.address || ''}` : who(m.from[0])),
+      el('span', { class: 'mail-from' }, m.sentBy ? $t('{sentBy}, as {address}', { sentBy: m.sentBy, address: m.from[0]?.address || '' }) : who(m.from[0])),
       el('span', { class: 'mail-when' }, full(m.date)),
       el('span', { class: 'mail-snippet' }, m.snippet || '')),
     el('dl', { class: 'mail-head' },
-      el('dt', {}, 'From'), el('dd', {}, m.from.map(addr).join(', '), ...(m.sentFrom ? [] : m.from).filter((a) => a.address && !knownEmail(a.address)).slice(0, 1).map((a) =>
-        el('button', { type: 'button', class: 'btn btn-quiet btn-small mail-add-contact', title: `Add ${a.name || a.address} to your contacts`, onclick: async (e) => { const b = e.currentTarget; const res = await addToContacts({ name: a.name, address: a.address }); if (res) b.remove() } }, 'Add to contacts'))),
-      m.to.length ? el('dt', {}, 'To') : null, m.to.length ? el('dd', {}, m.to.map(addr).join(', ')) : null,
-      m.cc.length ? el('dt', {}, 'Cc') : null, m.cc.length ? el('dd', {}, m.cc.map(addr).join(', ')) : null),
+      el('dt', {}, $t('From')), el('dd', {}, m.from.map(addr).join(', '), ...(m.sentFrom ? [] : m.from).filter((a) => a.address && !knownEmail(a.address)).slice(0, 1).map((a) =>
+        el('button', { type: 'button', class: 'btn btn-quiet btn-small mail-add-contact', title: $t('Add {name} to your contacts', { name: a.name || a.address }), onclick: async (e) => { const b = e.currentTarget; const res = await addToContacts({ name: a.name, address: a.address }); if (res) b.remove() } }, $t('Add to contacts')))),
+      m.to.length ? el('dt', {}, $t('To')) : null, m.to.length ? el('dd', {}, m.to.map(addr).join(', ')) : null,
+      m.cc.length ? el('dt', {}, $t('Cc')) : null, m.cc.length ? el('dd', {}, m.cc.map(addr).join(', ')) : null),
     r.team?.card(m) || null,
     body,
     m.attachments?.some((a) => shows(m, a))
-      ? el('ul', { class: 'mail-files', 'aria-label': 'Attachments' }, ...m.attachments.map((a, i) => !shows(m, a) ? null : el('li', {},
-        el('button', { type: 'button', class: 'btn btn-quiet', title: 'Save this attachment', onclick: () => saveAttachment(r, m, i) }, a.name, el('span', { class: 'mail-size' }, ` ${size(a.size)}`)))))
+      ? el('ul', { class: 'mail-files', 'aria-label': $t('Attachments') }, ...m.attachments.map((a, i) => !shows(m, a) ? null : el('li', {},
+        el('button', { type: 'button', class: 'btn btn-quiet', title: $t('Save this attachment'), onclick: () => saveAttachment(r, m, i) }, a.name, el('span', { class: 'mail-size' }, ` ${size(a.size)}`)))))
       : null,
-    m.cut ? el('p', { class: 'mail-note' }, 'This message was long, so only its start is kept here.') : null,
-    /<img\b[^>]*\ssrc\s*=\s*["']?(https?:)?\/\//i.test(m.html || '') ? el('p', { class: 'mail-note' }, 'Pictures from the web aren’t shown: they can tell the sender you opened this.') : null)
+    m.cut ? el('p', { class: 'mail-note' }, $t('This message is long, so only the beginning is stored here.')) : null,
+    /<img\b[^>]*\ssrc\s*=\s*["']?(https?:)?\/\//i.test(m.html || '') ? el('p', { class: 'mail-note' }, $t('Remote images are blocked, because they can tell the sender that you opened this message.')) : null)
   const fill = () => { if (!body.childElementCount) body.append(m.html ? frame(m.html) : el('div', { class: 'mail-text' }, m.text || '')) }
   if (open) fill()
   box.addEventListener('toggle', () => { if (box.open) fill() })
@@ -146,7 +147,7 @@ function message (r, m, open) {
 function frame (html) {
   const f = el('iframe', {
     class: 'mail-html',
-    title: 'Message',
+    title: $t('Message'),
     sandbox: 'allow-popups allow-popups-to-escape-sandbox allow-same-origin',
     referrerpolicy: 'no-referrer'
   })
@@ -160,6 +161,6 @@ function frame (html) {
 async function saveAttachment (r, m, index) {
   try {
     const name = await r.save(m, index)
-    if (name) toast(`Saved ${name}.`)
+    if (name) toast($t('{name} saved.', { name }))
   } catch (err) { toast(cleanError(err)) }
 }

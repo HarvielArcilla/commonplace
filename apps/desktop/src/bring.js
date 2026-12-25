@@ -2,6 +2,7 @@
 // them first, so the window can ask how they should come in, then the files
 // themselves, in folders like the ones they were in.
 
+import { $t, locale } from '@commonplace/words'
 import fs from 'node:fs'
 import path from 'node:path'
 import { looksLikeText, MAX_CODE_BYTES } from '@commonplace/code'
@@ -42,7 +43,7 @@ export function filesIn (paths) {
 
 export function lookAt (paths) {
   const list = filesIn(paths)
-  if (list.length > MOST) throw new Error(`That’s more than ${MOST.toLocaleString('en')} files. Add a few folders at a time, or use “Add a folder” under On this computer to work on them where they are.`)
+  if (list.length > MOST) throw new Error($t('This folder contains more than {MOST} files. Add a few folders at a time, or use “Add a folder” under On this computer to work with the files in place.', { MOST: MOST.toLocaleString(locale()) }))
   return { files: list.length, folders: new Set(list.filter((f) => f.dir.length).map((f) => f.dir[0])).size, own: list.filter(ownKind).length, name: list.length === 1 ? list[0].name : null }
 }
 

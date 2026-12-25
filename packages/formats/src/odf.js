@@ -1,6 +1,7 @@
 // An OpenDocument file (.odt, .ods, .odp) as what it is inside, to read and
 // to write back with only some of its parts changed.
 
+import { $t } from '@commonplace/words'
 import JSZip from 'jszip'
 import { openZip } from './zip.js'
 import { esc, parseXml, attr, kid, kids, find, findAll, textOf, withAttrs, withProps, openTag, xmlOf } from './ooxml/xml.js'
@@ -10,7 +11,7 @@ export const ODF_TYPES = {
   ods: 'application/vnd.oasis.opendocument.spreadsheet',
   odp: 'application/vnd.oasis.opendocument.presentation'
 }
-const NAMES = { odt: 'OpenDocument text', ods: 'OpenDocument spreadsheet', odp: 'OpenDocument presentation' }
+const NAMES = { odt: $t('OpenDocument text'), ods: $t('OpenDocument spreadsheet'), odp: $t('OpenDocument presentation') }
 const MAX_UNPACKED = 1024 * 1024 * 1024
 const PICTURES = { png: 'png', jpg: 'jpeg', jpeg: 'jpeg', gif: 'gif', webp: 'webp', bmp: 'bmp', svg: 'svg+xml' }
 
@@ -18,12 +19,12 @@ export class Odf {
   static async open (bytes, kind) {
     const o = new Odf()
     o.kind = kind
-    const not = `That file isn’t an ${NAMES[kind]} file, or it’s damaged.`
+    const not = $t('This isn’t an {kind} file, or it’s damaged.', { kind: NAMES[kind] })
     try { o.zip = await openZip(bytes, { max: MAX_UNPACKED }) } catch (err) { throw err.said ? err : new Error(not) }
     const type = (await o.text('mimetype'))?.trim()
     // (Templates, web pages and master documents are -template, -web, -master.)
     if (type && !type.startsWith(ODF_TYPES[kind])) throw new Error(not)
-    if (/encryption-data/.test(await o.text('META-INF/manifest.xml') || '')) throw new Error('This file has a password, so it can’t be opened here. Save it without one first.')
+    if (/encryption-data/.test(await o.text('META-INF/manifest.xml') || '')) throw new Error($t('This file is password-protected, so it can’t be opened here. Save it without a password first.'))
     o.type = type || ODF_TYPES[kind]
     o.changed = new Set()
     o.content = await o.text('content.xml')

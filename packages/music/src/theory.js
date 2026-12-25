@@ -1,5 +1,6 @@
 // Notes, scales and chords. A pitch is a MIDI number: 60 is middle C (C4).
 
+import { $t } from '@commonplace/words'
 import { TPQ } from './time.js'
 
 export const NOTES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B']
@@ -8,16 +9,16 @@ export const isBlack = (pitch) => [1, 3, 6, 8, 10].includes(pitch % 12)
 export const hertz = (pitch) => 440 * 2 ** ((pitch - 69) / 12)
 
 export const SCALES = {
-  major: ['Major', [0, 2, 4, 5, 7, 9, 11]],
-  minor: ['Minor', [0, 2, 3, 5, 7, 8, 10]],
-  harmonic: ['Harmonic minor', [0, 2, 3, 5, 7, 8, 11]],
-  dorian: ['Dorian', [0, 2, 3, 5, 7, 9, 10]],
-  phrygian: ['Phrygian', [0, 1, 3, 5, 7, 8, 10]],
-  lydian: ['Lydian', [0, 2, 4, 6, 7, 9, 11]],
-  mixolydian: ['Mixolydian', [0, 2, 4, 5, 7, 9, 10]],
-  pentatonic: ['Pentatonic', [0, 2, 4, 7, 9]],
-  blues: ['Blues', [0, 3, 5, 6, 7, 10]],
-  chromatic: ['Every note', [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]]
+  major: [$t('Major'), [0, 2, 4, 5, 7, 9, 11]],
+  minor: [$t('Minor'), [0, 2, 3, 5, 7, 8, 10]],
+  harmonic: [$t('Harmonic minor'), [0, 2, 3, 5, 7, 8, 11]],
+  dorian: [$t('Dorian'), [0, 2, 3, 5, 7, 9, 10]],
+  phrygian: [$t('Phrygian'), [0, 1, 3, 5, 7, 8, 10]],
+  lydian: [$t('Lydian'), [0, 2, 4, 6, 7, 9, 11]],
+  mixolydian: [$t('Mixolydian'), [0, 2, 4, 5, 7, 9, 10]],
+  pentatonic: [$t('Pentatonic'), [0, 2, 4, 7, 9]],
+  blues: [$t('Blues'), [0, 3, 5, 6, 7, 10]],
+  chromatic: [$t('Chromatic'), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]]
 }
 const steps = (scale) => (SCALES[scale] || SCALES.major)[1]
 export const inScale = (pitch, key, scale) => steps(scale).includes((((pitch - key) % 12) + 12) % 12)
@@ -52,7 +53,7 @@ export function chordsIn (key, scale, seventh = false) {
 }
 
 // The drums, by the pitches everyone gives them (General MIDI).
-export const DRUMS = [[36, 'Kick'], [38, 'Snare'], [37, 'Rim'], [39, 'Clap'], [42, 'Hat'], [46, 'Open hat'], [51, 'Ride'], [49, 'Crash'], [41, 'Low tom'], [45, 'Mid tom'], [48, 'High tom'], [56, 'Cowbell'], [70, 'Shaker'], [54, 'Tambourine'], [62, 'Conga'], [75, 'Claves']]
+export const DRUMS = [[36, $t('Kick')], [38, $t('Snare')], [37, $t('Rim')], [39, $t('Clap')], [42, $t('Hat')], [46, $t('Open hat')], [51, $t('Ride')], [49, $t('Crash')], [41, $t('Low tom')], [45, $t('Mid tom')], [48, $t('High tom')], [56, $t('Cowbell')], [70, $t('Shaker')], [54, $t('Tambourine')], [62, $t('Conga')], [75, $t('Claves')]]
 // Other drums a file may use, played with the nearest of ours.
 const NEAR = { 35: 36, 40: 38, 44: 42, 43: 41, 47: 45, 50: 48, 53: 51, 59: 51, 52: 49, 55: 49, 57: 49, 60: 62, 61: 62, 63: 62, 64: 62, 69: 70, 82: 70, 76: 75, 77: 75 }
 export const drumOf = (pitch) => (DRUMS.some(([p]) => p === pitch) ? pitch : NEAR[pitch] || 37)

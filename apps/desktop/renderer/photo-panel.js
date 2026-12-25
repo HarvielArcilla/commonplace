@@ -2,6 +2,7 @@
 // fold, looks, the crop, spots and layers. A video's clips use the same one
 // (video-view.js), on a stand-in for a photo.
 
+import { $t } from '@commonplace/words'
 import { readCrop, readEdits, setAdjust, setCurve, setEffects, curveTable, ADJUSTMENTS, CHANNELS } from '@commonplace/photos/model'
 import { autoLight, grayFrom, setGrade, HUES, TONES } from '@commonplace/photos/grade'
 import { SCOPES, drawScope } from '@commonplace/photos/scopes'
@@ -14,7 +15,7 @@ import { cropTab } from './photo-crop.js'
 import { spotsTab, pickColor, toHex } from './photo-places.js'
 import { layersTab } from './photo-layers.js'
 
-export const PHOTO_TOOLS = [['adjust', 'Adjust', icons.light], ['looks', 'Looks', icons.looks], ['crop', 'Crop', icons.crop], ['spots', 'Heal', icons.heal], ['layers', 'Layers', icons.layers]]
+export const PHOTO_TOOLS = [['adjust', $t('Adjust'), icons.light], ['looks', $t('Presets'), icons.looks], ['crop', $t('Crop'), icons.crop], ['spots', $t('Heal'), icons.heal], ['layers', $t('Layers'), icons.layers]]
 
 export const edits = (v) => (v.before ? { ...readEdits(v.plain ||= new Y.Doc()), crop: readCrop(v.ydoc) } : readEdits(v.ydoc))
 
@@ -56,29 +57,29 @@ function adjustTab (v, e, ro, fmt) {
   const undoing = (keys, get, put) => ({ changed: keys.some((k) => get(k)), reset: ro ? null : () => { put(Object.fromEntries(keys.map((k) => [k, 0]))); syncPanel(v, true) } })
   const grade = (keys) => undoing(keys, (k) => e.grade[k], (patch) => setGrade(ydoc, patch))
   const three = (ids) => ids.flatMap(([id]) => ['h', 's', 'l'].map((c) => `${id}.${c}`))
-  const [GRAY, KEY] = ['Click something that should be gray or white.', 'Click the color to see through.']
+  const [GRAY, KEY] = [$t('Click an area that should be neutral gray or white.'), $t('Click the color to make transparent.')]
   const bent = (c) => e.curves[c].some(([x, y]) => Math.abs(x - y) > 0.001)
   const channel = v.channel ||= 'rgb'
   return [
-    section('light', 'Light', () => [
-      ro ? null : el('div', { class: 'photo-buttons' }, press('Set by itself', () => { adjust(autoLight(countTones(v.image).l)); syncPanel(v, true) }, { title: 'Set the light from the picture itself' })),
+    section('light', $t('Light'), () => [
+      ro ? null : el('div', { class: 'photo-buttons' }, press($t('Auto'), () => { adjust(autoLight(countTones(v.image).l)); syncPanel(v, true) }, { title: $t('Adjusts the light automatically') })),
       ...lines('light')], undoing(parts('light').map((a) => a[0]), (k) => e.adjust[k], adjust)),
-    section('color', 'Color', () => [
-      ro ? null : el('div', { class: 'photo-buttons' }, picker('Pick a gray', GRAY, (rgb) => adjust(grayFrom(rgb)))), saying(GRAY),
+    section('color', $t('Color'), () => [
+      ro ? null : el('div', { class: 'photo-buttons' }, picker($t('Pick neutral gray'), GRAY, (rgb) => adjust(grayFrom(rgb)))), saying(GRAY),
       ...lines('color')], undoing(parts('color').map((a) => a[0]), (k) => e.adjust[k], adjust)),
-    section('wheels', 'Color wheels', () => wheelTools(v, ro), grade([...three(TONES), 'balance'])),
-    section('curve', 'Curve', () => [
-      el('div', { class: 'seg photo-channels', role: 'group', 'aria-label': 'Curve of' }, ...CHANNELS.map((c) => el('button', { type: 'button', 'aria-pressed': String(c === channel), onclick: () => { v.channel = c; syncPanel(v, true) } }, { rgb: 'All', r: 'Red', g: 'Green', b: 'Blue' }[c]))),
+    section('wheels', $t('Color wheels'), () => wheelTools(v, ro), grade([...three(TONES), 'balance'])),
+    section('curve', $t('Curve'), () => [
+      el('div', { class: 'seg photo-channels', role: 'group', 'aria-label': $t('Curve for') }, ...CHANNELS.map((c) => el('button', { type: 'button', 'aria-pressed': String(c === channel), onclick: () => { v.channel = c; syncPanel(v, true) } }, { rgb: $t('All'), r: $t('Red'), g: $t('Green'), b: $t('Blue') }[c]))),
       curveEditor(v, e.curves[channel], ro, channel),
-      note('Click to add a point. Drag one off the side to take it away.')], { changed: CHANNELS.some(bent), reset: ro ? null : () => { ydoc.transact(() => { for (const c of CHANNELS) setCurve(ydoc, [[0, 0], [1, 1]], c) }); syncPanel(v, true) } }),
-    section('hues', 'One color at a time', () => hueTools(v, ro), grade(three(HUES))),
-    section('effects', 'Haze, noise and glow', () => [
-      effect('Less haze', 'dehaze', -100), effect('Less noise', 'denoise'),
-      effect('Glow', 'glow'), fx.glow ? effect('Its reach', 'glowSize', 1, 30) : null], undoing(['dehaze', 'denoise', 'glow'], (k) => fx[k], (patch) => setEffects(ydoc, patch))),
-    section('key', v.moving ? 'Green screen' : 'See through a color', () => [
-      note(v.moving ? 'What’s under this clip shows where the color is.' : 'Takes out a plain background. Save as .png to keep it clear.'),
-      ro ? null : el('div', { class: 'photo-buttons' }, picker('Pick the color', KEY, (rgb) => setEffects(ydoc, { keyColor: toHex(rgb) }))), saying(KEY),
-      ...(fx.keyColor ? [effect('How near', 'keyReach', 0, 30), effect('Softly', 'keySoft', 0, 20), effect('Clean the edges', 'keySpill', 0, 50)] : [])], { changed: Boolean(fx.keyColor), reset: ro ? null : () => { setEffects(ydoc, { keyColor: null }); syncPanel(v, true) } })
+      note($t('Click to add a point. Drag a point off the graph to remove it.'))], { changed: CHANNELS.some(bent), reset: ro ? null : () => { ydoc.transact(() => { for (const c of CHANNELS) setCurve(ydoc, [[0, 0], [1, 1]], c) }); syncPanel(v, true) } }),
+    section('hues', $t('HSL by color'), () => hueTools(v, ro), grade(three(HUES))),
+    section('effects', $t('Haze, noise and bloom'), () => [
+      effect($t('Dehaze'), 'dehaze', -100), effect($t('Noise reduction'), 'denoise'),
+      effect($t('Bloom'), 'glow'), fx.glow ? effect($t('Bloom radius'), 'glowSize', 1, 30) : null], undoing(['dehaze', 'denoise', 'glow'], (k) => fx[k], (patch) => setEffects(ydoc, patch))),
+    section('key', v.moving ? $t('Chroma key') : $t('Make a color transparent'), () => [
+      note(v.moving ? $t('The clip below shows through where the color was.') : $t('Removes a plain background. Save as .png to keep the transparency.')),
+      ro ? null : el('div', { class: 'photo-buttons' }, picker($t('Pick color'), KEY, (rgb) => setEffects(ydoc, { keyColor: toHex(rgb) }))), saying(KEY),
+      ...(fx.keyColor ? [effect($t('Tolerance'), 'keyReach', 0, 30), effect($t('Smoothness'), 'keySoft', 0, 20), effect($t('Refine edges'), 'keySpill', 0, 50)] : [])], { changed: Boolean(fx.keyColor), reset: ro ? null : () => { setEffects(ydoc, { keyColor: null }); syncPanel(v, true) } })
   ]
 }
 
@@ -96,7 +97,7 @@ export function showScope (v, source) {
   g.drawImage(source, 0, 0, c.width, c.height)
   drawScope(v.tones, v.scope, { data: g.getImageData(0, 0, c.width, c.height).data, width: c.width, height: c.height })
 }
-export const scopeChooser = (v) => el('select', { class: 'photo-scope', 'aria-label': 'What this shows', onchange: (e) => { v.scope = e.target.value; e.target.parentNode.classList.toggle('tall', v.scope === 'vector'); (v.redraw || v.player.redraw)() } }, ...SCOPES.map(([id, label]) => el('option', { value: id, selected: id === (v.scope || 'tones') ? '' : null }, label)))
+export const scopeChooser = (v) => el('select', { class: 'photo-scope', 'aria-label': $t('Channel'), onchange: (e) => { v.scope = e.target.value; e.target.parentNode.classList.toggle('tall', v.scope === 'vector'); (v.redraw || v.player.redraw)() } }, ...SCOPES.map(([id, label]) => el('option', { value: id, selected: id === (v.scope || 'tones') ? '' : null }, label)))
 
 // The tone curve, as a small graph to drag.
 function curveEditor (v, points, ro, channel) {
@@ -104,7 +105,7 @@ function curveEditor (v, points, ro, channel) {
   const ink = { rgb: css.getPropertyValue('--ink'), r: '#c0564a', g: '#4f9a6a', b: '#5079b8' }[channel]
   const rule = css.getPropertyValue('--rule')
   const S = 220
-  const c = el('canvas', { class: 'photo-curve', width: String(S * 2), height: String(S * 2), 'aria-label': 'Tone curve' })
+  const c = el('canvas', { class: 'photo-curve', width: String(S * 2), height: String(S * 2), 'aria-label': $t('Tone curve') })
   let pts = points.map((p) => [...p])
   const paint = () => {
     const g = c.getContext('2d')

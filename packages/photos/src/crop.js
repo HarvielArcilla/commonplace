@@ -3,14 +3,16 @@
 // isn't a square in here: `k` is a shape as the box has it (boxShape). No
 // DOM code.
 
+import { $t } from '@commonplace/words'
+
 const LEAST = 0.02
 export const WHOLE = Object.freeze({ x: 0, y: 0, w: 1, h: 1 })
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n))
 
 // The shapes offered, as [text, what it's for].
 export const RATIOS = [
-  ['1:1', 'Square'], ['4:5', 'Portrait post'], ['5:4', 'Large print'], ['3:2', 'As most cameras'], ['2:3', 'Portrait print'], ['4:3', 'Older screens'],
-  ['3:4', 'Tablet, upright'], ['16:9', 'Wide'], ['9:16', 'Tall: a story or a reel'], ['1.85:1', 'Cinema'], ['2.39:1', 'Wide cinema'], ['21:9', 'Ultrawide']
+  ['1:1', $t('Square')], ['4:5', $t('Portrait post')], ['5:4', $t('Large print')], ['3:2', $t('Most cameras')], ['2:3', $t('Portrait print')], ['4:3', $t('Classic screens')],
+  ['3:4', $t('Tablet, portrait')], ['16:9', $t('Widescreen')], ['9:16', $t('Vertical: stories and reels')], ['1.85:1', $t('Cinema')], ['2.39:1', $t('Wide cinema')], ['21:9', $t('Ultrawide')]
 ]
 
 // "16:9", "1080x1350", "2.39 / 1" or "1.85": how wide it is for its height,

@@ -1,6 +1,7 @@
 // Folders: my own (in the Drive index) and shared folders (spaces, see
 // shared-folders.js), and moving files between them.
 
+import { $t } from '@commonplace/words'
 import { randomBytes } from 'node:crypto'
 import { canEdit } from '@commonplace/core'
 
@@ -50,7 +51,7 @@ export class Folders {
       docId,
       ...(item.type === 'folder' ? { secret: item.secret, invite: null, listedIn: folderId } : { space: folderId }),
       type: item.type === 'folder' ? 'folder' : null,
-      title: item.title || 'Waiting for a peer…',
+      title: item.title || $t('Waiting for a connection…'),
       owner: by,
       folderId: null,
       addedAt: Date.now()
@@ -83,7 +84,7 @@ export class Folders {
 
   createFolder (name, parentId = null) {
     const id = randomBytes(8).toString('hex')
-    this.folders.set(id, { id, name: cleanName(name) || 'Untitled folder', parentId: this.folders.has(parentId) ? parentId : null, createdAt: Date.now() })
+    this.folders.set(id, { id, name: cleanName(name) || $t('Untitled folder'), parentId: this.folders.has(parentId) ? parentId : null, createdAt: Date.now() })
     this._changed()
     return id
   }
@@ -105,9 +106,9 @@ export class Folders {
   }
 
   setHome (id, docId) {
-    if (docId && this.shared.placeOf(docId) !== id) throw new Error('A folder’s home page is one of the pages in it. Move it there first.')
+    if (docId && this.shared.placeOf(docId) !== id) throw new Error($t('A folder’s home page must be in the folder. Move the page there first.'))
     if (this.shared.isFolder(id)) {
-      if (!canEdit(this.engine.access(id)?.role)) throw new Error('You can only view this folder.')
+      if (!canEdit(this.engine.access(id)?.role)) throw new Error($t('You can only view this folder.'))
       const { ydoc } = this.engine.getDoc(id)
       ydoc.transact(() => { if (docId) ydoc.getMap(FRONT).set('page', docId); else ydoc.getMap(FRONT).delete('page') }, 'local-meta')
     } else {
@@ -120,7 +121,7 @@ export class Folders {
   // A home page to start from, with the folder's updates and decisions on it.
   async makeHome (id) {
     const name = this.shared.isFolder(id) ? this.files.get(id)?.title : this.folders.get(id)?.name
-    const docId = await this.templates.create('markdown.home', { title: name || 'Home', folderId: id })
+    const docId = await this.templates.create('markdown.home', { title: name || $t('Home'), folderId: id })
     this.setHome(id, docId)
     return docId
   }
@@ -174,8 +175,8 @@ export class Folders {
   // shared folder, it's nested in it: that folder's people are in it too.
   async createSharedFolder (name, parentId = null) {
     const nested = parentId && this.shared.isFolder(parentId)
-    if (nested && !canEdit(this.engine.access(parentId)?.role)) throw new Error('You can only view this folder, so you can’t add to it.')
-    const docId = await this.create('folder', cleanName(name) || 'Shared folder', { folderId: nested ? null : parentId, parent: nested ? parentId : null })
+    if (nested && !canEdit(this.engine.access(parentId)?.role)) throw new Error($t('You can only view this folder, so you can’t add to it.'))
+    const docId = await this.create('folder', cleanName(name) || $t('Shared folder'), { folderId: nested ? null : parentId, parent: nested ? parentId : null })
     if (nested) { this.shared.shareOwners(parentId, docId); this.shared.listFolder(parentId, docId) }
     return docId
   }
@@ -184,7 +185,7 @@ export class Folders {
   // What I own goes in it for everyone; files others own stay in it for me.
   async shareFolder (id, parentId = null) {
     const f = this.folders.get(id)
-    if (!f) throw new Error('No such folder.')
+    if (!f) throw new Error($t('This folder doesn’t exist.'))
     const docId = await this.createSharedFolder(f.name, parentId || (this.folders.has(f.parentId) ? f.parentId : null))
     for (const sub of [...this.folders.values()].filter((x) => x.parentId === id)) await this.shareFolder(sub.id, docId)
     for (const entry of [...this.files.values()].filter((e) => e.folderId === id)) {
@@ -201,7 +202,7 @@ export class Folders {
       this.moveFile(id, parentId)
       return true
     }
-    if (parentId && this.shared.isFolder(parentId)) throw new Error('Share this folder first: only shared folders go inside a shared folder.')
+    if (parentId && this.shared.isFolder(parentId)) throw new Error($t('Share this folder first. Only shared folders can be placed in a shared folder.'))
     const f = this.folders.get(id)
     if (!f) return false
     const target = this.folders.has(parentId) ? parentId : null

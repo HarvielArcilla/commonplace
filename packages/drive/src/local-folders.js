@@ -9,6 +9,7 @@
 //     an edit, yours or an AI's, can be taken back. Kept in commonplace's
 //     own folder: 20 for a file, 3 for a big one.
 
+import { $t } from '@commonplace/words'
 import fs from 'node:fs'
 import path from 'node:path'
 import { readSaved, writeSaved, writeWhole } from '@commonplace/core'
@@ -53,8 +54,8 @@ export class LocalFolders {
   // rel }, in the nearest folder that was added, else in its own.
   place (file) {
     const abs = path.resolve(String(file))
-    if (!fs.statSync(abs).isFile()) throw new Error('That isn’t a file.')
-    if (inside(abs, this.dataDir)) throw new Error('That’s one of commonplace’s own files.')
+    if (!fs.statSync(abs).isFile()) throw new Error($t('This isn’t a file.'))
+    if (inside(abs, this.dataDir)) throw new Error($t('This file belongs to commonplace itself.'))
     let root = this.state.roots.filter((r) => inside(abs, r.path)).sort((a, b) => b.path.length - a.path.length)[0]
     if (!root) {
       const dir = path.dirname(abs)
@@ -68,10 +69,10 @@ export class LocalFolders {
   add (dir, name = null) {
     const abs = path.resolve(String(dir || ''))
     let st
-    try { st = fs.statSync(abs) } catch { throw new Error('That folder isn’t there.') }
-    if (!st.isDirectory()) throw new Error('Choose a folder, not a file.')
-    if (path.parse(abs).root === abs) throw new Error('Choose a folder, not a whole disk.')
-    if (inside(abs, this.dataDir) || inside(this.dataDir, abs)) throw new Error('That folder holds commonplace’s own files. Choose another.')
+    try { st = fs.statSync(abs) } catch { throw new Error($t('This folder doesn’t exist.')) }
+    if (!st.isDirectory()) throw new Error($t('Choose a folder, not a file.'))
+    if (path.parse(abs).root === abs) throw new Error($t('Choose a folder, not an entire disk.'))
+    if (inside(abs, this.dataDir) || inside(this.dataDir, abs)) throw new Error($t('This folder contains commonplace’s own files. Choose another one.'))
     const id = idOf(abs)
     if (!this.state.roots.some((r) => r.id === id)) {
       this.state.roots.push({ id, path: abs, name: name || path.basename(abs) })
@@ -89,15 +90,15 @@ export class LocalFolders {
   // followed and must stay inside too.
   resolve (id, rel = '') {
     const root = this.state.roots.find((r) => r.id === id) || this.visits.find((r) => r.id === id)
-    if (!root) throw new Error('That folder isn’t one you added.')
+    if (!root) throw new Error($t('You haven’t added this folder.'))
     const parts = String(rel || '').split(/[\\/]+/).filter(Boolean)
-    if (parts.some((p) => p === '..' || p === '.')) throw new Error('That isn’t in this folder.')
+    if (parts.some((p) => p === '..' || p === '.')) throw new Error($t('This isn’t in the folder.'))
     const abs = path.join(root.path, ...parts)
-    if (!inside(abs, root.path)) throw new Error('That isn’t in this folder.')
+    if (!inside(abs, root.path)) throw new Error($t('This isn’t in the folder.'))
     // (Through links: where it really is must be inside where the folder really is.)
     let real
     try { real = fs.realpathSync(abs) } catch { real = null }
-    if (real && !inside(real, fs.realpathSync(root.path))) throw new Error('That isn’t in this folder.')
+    if (real && !inside(real, fs.realpathSync(root.path))) throw new Error($t('This isn’t in the folder.'))
     return { root, abs, rel: parts.join('/') }
   }
 
@@ -126,8 +127,8 @@ export class LocalFolders {
   read (id, rel, max = 25 * 1024 * 1024) {
     const { abs } = this.resolve(id, rel)
     const st = fs.statSync(abs)
-    if (!st.isFile()) throw new Error('That’s a folder.')
-    if (st.size > max) throw new Error('This file is too big to open here.')
+    if (!st.isFile()) throw new Error($t('This is a folder.'))
+    if (st.size > max) throw new Error($t('This file is too large to open here.'))
     return { bytes: fs.readFileSync(abs), mtime: st.mtimeMs, size: st.size }
   }
 
@@ -140,7 +141,7 @@ export class LocalFolders {
     let before = null
     try { before = fs.statSync(abs) } catch {}
     if (before && expectMtime != null && Math.abs(before.mtimeMs - expectMtime) > 1) {
-      const err = new Error('The file changed on disk since it was opened.')
+      const err = new Error($t('The file on disk has changed since it was opened.'))
       err.code = 'CHANGED'
       throw err
     }
@@ -167,7 +168,7 @@ export class LocalFolders {
 
   _cleanName (name) {
     const n = String(name || '').trim()
-    if (!n || /[/\\]/.test(n) || n === '.' || n === '..') throw new Error('Enter a name without slashes.')
+    if (!n || /[/\\]/.test(n) || n === '.' || n === '..') throw new Error($t('Enter a name without slashes.'))
     return n
   }
 
@@ -175,12 +176,12 @@ export class LocalFolders {
     const { abs } = this.resolve(id, rel)
     const clean = this._cleanName(name)
     const to = path.join(path.dirname(abs), clean)
-    if (fs.existsSync(to) && to.toLowerCase() !== abs.toLowerCase()) throw new Error('Something here already has that name.')
+    if (fs.existsSync(to) && to.toLowerCase() !== abs.toLowerCase()) throw new Error($t('An item with this name already exists here.'))
     fs.renameSync(abs, to)
     return path.posix.join(path.posix.dirname(rel), clean).replace(/^\.\//, '')
   }
 
-  newFolder (id, rel, name = 'New folder') {
+  newFolder (id, rel, name = $t('New folder')) {
     const { abs } = this.resolve(id, rel)
     const n = this._free(abs, this._cleanName(name))
     fs.mkdirSync(path.join(abs, n))
@@ -218,8 +219,8 @@ export class LocalFolders {
 
   async trash (id, rel) {
     const { abs } = this.resolve(id, rel)
-    if (!rel) throw new Error('Remove the folder from the sidebar instead.')
-    if (!this.trashItem) throw new Error('This computer has no Trash to move it to.')
+    if (!rel) throw new Error($t('Remove the folder from the sidebar instead.'))
+    if (!this.trashItem) throw new Error($t('This computer has no Trash to move files to.'))
     await this.trashItem(abs)
   }
 
@@ -258,7 +259,7 @@ export class LocalFolders {
 
   historyBytes (id, rel, versionId) {
     const { abs } = this.resolve(id, rel)
-    if (!/^\d{15}-\d{4}\.v$/.test(String(versionId))) throw new Error('That version isn’t here.')
+    if (!/^\d{15}-\d{4}\.v$/.test(String(versionId))) throw new Error($t('This version isn’t available.'))
     return fs.readFileSync(path.join(this._historyFor(abs), versionId))
   }
 

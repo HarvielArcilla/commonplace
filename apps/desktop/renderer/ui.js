@@ -1,6 +1,8 @@
 // Small UI toolkit shared by the Drive and document views: element builder,
 // popover menus, dialogs and toasts. No framework; everything is plain DOM.
 
+import { $t, listed, locale, within } from '@commonplace/words'
+
 export const $ = (sel, root = document) => root.querySelector(sel)
 
 export function el (tag, attrs = {}, ...children) {
@@ -28,24 +30,19 @@ export function svg (markup) {
 export function ago (ts) {
   if (!ts) return ''
   const s = Math.round((Date.now() - ts) / 1000)
-  if (s < 45) return 'just now'
+  if (s < 45) return $t('just now')
   const m = Math.round(s / 60)
-  if (m < 60) return `${m} min ago`
+  if (m < 60) return $t('{m} min ago', { m })
   const h = Math.round(m / 60)
-  if (h < 24) return `${h} hr ago`
+  if (h < 24) return $t('{h} hr ago', { h })
   const d = Math.round(h / 24)
-  if (d < 7) return `${d} day${d === 1 ? '' : 's'} ago`
-  return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: d > 300 ? 'numeric' : undefined })
+  if (d < 7) return $t('{n, plural, one {# day} other {# days}} ago', { n: d })
+  return new Date(ts).toLocaleDateString(locale(), { month: 'short', day: 'numeric', year: d > 300 ? 'numeric' : undefined })
 }
 
 export function listNames (people) {
   const names = people.map((p) => p.name)
-  if (names.length <= 2) return names.join(' and ')
-  return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`
-}
-
-export function plural (n, word, many = `${word}s`) {
-  return `${n} ${n === 1 ? word : many}`
+  return names.length <= 2 ? listed(names) : $t('{names} and {n} more', { names: names.slice(0, 2).join(', '), n: names.length - 2 })
 }
 
 export function cleanError (err) {
@@ -146,7 +143,7 @@ export function openMenu (anchor, items, { align = 'start', label } = {}) {
 // returns what was filled in, as confirm does.
 // confirm: null for one that only closes (its buttons are in its body).
 // required: Escape doesn't close it (for something that must be read).
-export function dialog ({ title, body, fields = [], confirm = 'Save', cancel = 'Cancel', danger = false, extraActions = [], validate, wide = false, required = false }) {
+export function dialog ({ title, body, fields = [], confirm = $t('Save'), cancel = $t('Cancel'), danger = false, extraActions = [], validate, wide = false, required = false }) {
   return new Promise((resolve) => {
     const error = el('p', { class: 'error', role: 'alert' })
     const form = el('form', { method: 'dialog', novalidate: true },
@@ -183,21 +180,21 @@ export function dialog ({ title, body, fields = [], confirm = 'Save', cancel = '
   })
 }
 
-export async function promptText ({ title, label, value = '', confirm = 'Save', body, placeholder }) {
+export async function promptText ({ title, label, value = '', confirm = $t('Save'), body, placeholder }) {
   const input = el('input', { name: 'value', value, placeholder, maxlength: '200', autocomplete: 'off', spellcheck: 'false' })
   const res = await dialog({
     title,
     body,
     confirm,
     fields: [el('label', { class: 'field' }, label, input)],
-    validate: (d) => (d.value.trim() ? null : `Enter a ${label.toLowerCase()} first.`)
+    validate: (d) => (d.value.trim() ? null : $t('Enter a {label} first.', { label: within(label) }))
   })
   if (res?.action !== 'confirm') return null
   return res.data.value.trim()
 }
 
-export async function confirmAction ({ title, body, confirm, danger = true }) {
-  const res = await dialog({ title, body, confirm, danger })
+export async function confirmAction ({ title, body, confirm, cancel, danger = true }) {
+  const res = await dialog({ title, body, confirm, cancel, danger })
   return res?.action === 'confirm'
 }
 

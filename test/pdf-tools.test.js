@@ -46,7 +46,7 @@ test('pages: reorder, turn, take out, repeat', async () => {
   assert.equal(doc.getPage(0).getRotation().angle, 0)
   await assert.rejects(arrangePages(bytes, []), /at least one page/)
   await assert.rejects(arrangePages(bytes, [{ page: 9 }]), /no page 9/)
-  await assert.rejects(arrangePages(bytes, [{ page: 1, rotate: 45 }]), /quarter turns/)
+  await assert.rejects(arrangePages(bytes, [{ page: 1, rotate: 45 }]), /Pages can be rotated only in 90°/)
 })
 
 test('split and merge', async () => {
@@ -71,7 +71,7 @@ test('forms: what to fill, and filled in', async () => {
   assert.deepEqual(after, { name: 'Maya Chen', agree: true, size: 'Large' })
   const flat = await fillForm(bytes, { name: 'Lee' }, { flatten: true })
   assert.deepEqual(await formFields(flat), [], 'flattened: part of the page now')
-  await assert.rejects(fillForm(bytes, { nope: 'x' }), /no field called/)
+  await assert.rejects(fillForm(bytes, { nope: 'x' }), /There’s no field named “/)
   assert.deepEqual(await formFields(await pdf(1)), [])
 })
 
@@ -164,7 +164,7 @@ test('redaction: what was hidden is nowhere in the file', async () => {
   assert.match(all, /Open words/)
   assert.match(all, /lives here/)
   assert.equal(await pageCount(out), 3)
-  await assert.rejects(redactPages(bytes, []), /Choose what/)
+  await assert.rejects(redactPages(bytes, []), /Mark something/)
   await assert.rejects(redactPages(bytes, [{ page: 7 }]), /no page 7/)
 })
 
@@ -191,6 +191,6 @@ test('page numbers and words across, on turned pages too', async () => {
   const said = doc.getPages().map((p) => [...pageContent(doc, p).matchAll(/<([0-9A-F]+)> Tj/g)].map((m) => Buffer.from(m[1], 'hex').toString('latin1')))
   assert.deepEqual(said, [['Page 1', 'Draft'], ['Page 2', 'Draft', 'Page 6 of 7'], ['Page 3', 'Draft', 'Page 7 of 7']])
   assert.match(pageContent(await PDFDocument.load(await stampPages(await pdf(1), { numbers: { style: 'bates', prefix: 'AB-' } })), (await PDFDocument.load(await stampPages(await pdf(1), { numbers: { style: 'bates', prefix: 'AB-' } }))).getPage(0)), new RegExp(Buffer.from('AB-000001').toString('hex'), 'i'))
-  await assert.rejects(stampPages(await pdf(1), {}), /Choose page numbers/)
+  await assert.rejects(stampPages(await pdf(1), {}), /Choose a page number style, or enter/)
   await assert.rejects(stampPages(await pdf(1), { across: 'Черновик' }), /Western European/)
 })

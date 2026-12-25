@@ -6,6 +6,7 @@
 // that comes after it. The text itself is docs/from-apps.js's; tables are
 // tables/notion.js's. This file knows which file is which.
 
+import { $t, locale } from '@commonplace/words'
 import fs from 'node:fs'
 import path from 'node:path'
 import { readPage, fillPage, relink } from '@commonplace/docs/from-apps'
@@ -19,8 +20,8 @@ export const MOST_MOVED = 5000
 const ID = /[ _-]([\da-f]{32})(?=(_all)?(\.\w+)?$)/i // (Notion puts one after every name)
 const PICTURE = /\.(png|jpe?g|gif|webp|avif|svg|bmp)$/i
 const POINTER = /\.(gdoc|gsheet|gslides|gdraw|gform|gmap|gsite|gscript|gjam|gtable)$/i
-const LEFT = { '.base': 'an Obsidian base, a saved search over your notes', '.canvas': null }
-const APPS = { notion: 'Notion', obsidian: 'Obsidian', google: 'Google Drive' }
+const LEFT = { '.base': $t('an Obsidian base, a saved search of your notes'), '.canvas': null }
+const APPS = { notion: $t('Notion'), obsidian: $t('Obsidian'), google: $t('Google Drive') }
 
 const stem = (name) => name.replace(/\.[^.]+$/, '')
 const key = (p) => p.normalize('NFC').toLowerCase()
@@ -52,8 +53,8 @@ export async function moveIn ({ drive, folderId = null, paths, from = movesFrom(
   const all = await gather(paths, tmp, progress)
   const top = topName(paths, from)
   const things = sort(all, from, report)
-  if (!things.length) throw new Error(report.left.length ? report.left[0].why : 'There’s nothing in there to move in.')
-  if (things.length > MOST_MOVED) throw new Error(`That’s ${things.length.toLocaleString('en')} files. commonplace moves in up to ${MOST_MOVED.toLocaleString('en')} at a time, so do it in parts.`)
+  if (!things.length) throw new Error(report.left.length ? report.left[0].why : $t('There’s nothing to import in this folder.'))
+  if (things.length > MOST_MOVED) throw new Error($t('This import contains {thingsCount} files. commonplace imports up to {MOSTMOVED} at a time, so split it into parts.', { thingsCount: things.length.toLocaleString(locale()), MOSTMOVED: MOST_MOVED.toLocaleString(locale()) }))
 
   const find = finder(things)
   pickRowPages(things, find)
@@ -76,7 +77,7 @@ export async function moveIn ({ drive, folderId = null, paths, from = movesFrom(
   }
   report.folder = await newFolder(drive, top, folderId)
   for (const [i, t] of makes.entries()) {
-    progress('Making', i, makes.length)
+    progress($t('Creating'), i, makes.length)
     try {
       const at = await folderFor(t.dir)
       if (t.what === 'page') t.docId = await drive.create('markdown', t.title, { folderId: at, build: () => {} })
@@ -94,7 +95,7 @@ export async function moveIn ({ drive, folderId = null, paths, from = movesFrom(
   const pictures = new Map()
   const dataOf = async (x) => { if (!pictures.has(x)) pictures.set(x, await picture(x.file).catch(() => null)); return pictures.get(x) }
   for (const [i, t] of makes.entries()) {
-    progress('Writing', i, makes.length)
+    progress($t('Writing'), i, makes.length)
     if (!t.docId) continue
     try {
       const ydoc = drive.getDoc(t.docId)?.ydoc
@@ -138,9 +139,9 @@ async function gather (paths, tmp, progress) {
     const index = zipIndex(file)
     const { bavail, bsize } = await fs.promises.statfs(tmp)
     const need = index.reduce((s, e) => s + e.size, 0)
-    if (need * 2 + 512 * 1024 * 1024 > bavail * bsize) throw new Error(`Unpacked, this takes ${(need / 1e9).toFixed(1)} GB, and there isn’t room for it on this computer.`)
+    if (need * 2 + 512 * 1024 * 1024 > bavail * bsize) throw new Error($t('This needs {need} GB when unpacked, and this computer doesn’t have enough free space.', { need: (need / 1e9).toFixed(1) }))
     const dir = path.join(tmp, String(n++))
-    for (const e of await unzipTo(file, dir, { index, wanted: (x) => !x.split('/').some((s) => SKIP.test(s)), progress: (i, of) => progress('Unpacking', i, of) })) {
+    for (const e of await unzipTo(file, dir, { index, wanted: (x) => !x.split('/').some((s) => SKIP.test(s)), progress: (i, of) => progress($t('Unpacking'), i, of) })) {
       const names = e.name.split('/')
       if (deep && isZip(e.name) && names.length === 1) await unzip(e.file, at, false)
       else out.push({ file: e.file, at: [...at, ...names] })
@@ -155,7 +156,7 @@ async function gather (paths, tmp, progress) {
   return out
 }
 
-const topName = (paths, from) => (from !== 'obsidian' && APPS[from] ? `From ${APPS[from]}` : path.basename(paths[0], isZip(paths[0]) ? path.extname(paths[0]) : ''))
+const topName = (paths, from) => (from !== 'obsidian' && APPS[from] ? $t('From {APPS}', { APPS: APPS[from] }) : path.basename(paths[0], isZip(paths[0]) ? path.extname(paths[0]) : ''))
 
 // Each file with what it will be: a page, a table, a board, a picture or a
 // file; and what's left behind, with why.
@@ -175,10 +176,10 @@ function sort (all, from, report) {
     if (POINTER.test(name)) {
       let id = null
       try { id = JSON.parse(fs.readFileSync(f.file, 'utf8')).doc_id } catch {}
-      report.left.push({ name, id, why: 'A shortcut to something that’s only on Google’s servers. Download it from Google Drive, and it comes as a Word, Excel or PowerPoint file.' })
+      report.left.push({ name, id, why: $t('This is a shortcut to a file on Google’s servers. Download the file from Google Drive as Word, Excel or PowerPoint, then import it.') })
       continue
     }
-    if (LEFT[ext]) { report.left.push({ name, why: `It’s ${LEFT[ext]}.` }); continue }
+    if (LEFT[ext]) { report.left.push({ name, why: $t('It’s {LEFT}.', { LEFT: LEFT[ext] }) }); continue }
     if (from === 'notion') {
       t.id = ID.exec(name)?.[1].toLowerCase() || null
       t.name = name.replace(ID, '')

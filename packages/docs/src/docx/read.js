@@ -12,6 +12,7 @@
 // (key), and what doesn't (bookmarks, the machinery of fields). Each knows
 // the run it's in and what's wrapped around it (a link, a tracked change).
 
+import { $t } from '@commonplace/words'
 import crypto from 'node:crypto'
 import { Package, parseXml, kids, kid, attr, textOf, xmlOf, openTag, find, findAll } from '@commonplace/formats/ooxml'
 import { normalizePage, PAGE_SIZES, placed } from '../page.js'
@@ -20,6 +21,10 @@ import { toLatex } from './math.js'
 import { marksOf } from '../marks.js'
 import { blank, spanned } from '../units.js'
 import { readComments, personOf, timeOf } from './comments.js'
+
+// What's kept as it is, and shown only as its name: one, and how several are
+// listed among what can't be edited.
+const THINGS = { chart: [$t('Chart'), $t('charts')], diagram: [$t('Diagram'), $t('diagrams')], object: [$t('Embedded object'), $t('embedded objects')], drawing: [$t('Drawing'), $t('drawings')] }
 
 const spanOf = (n, d) => (n && Number(attr(n, 'w:val')) > 0 ? spanned(attr(n, 'w:val')) : d)
 
@@ -37,7 +42,7 @@ export class Word {
     w.xml = await w.pkg.text(w.pkg.main)
     w.root = parseXml(w.xml)
     w.body = kid(w.root, 'w:body')
-    if (!w.body) throw new Error('This isn’t a Word document commonplace can read.')
+    if (!w.body) throw new Error($t('This isn’t a Word document commonplace can read.'))
     w.rels = await w.pkg.rels(w.pkg.main)
     w.styles = await Styles.of(w.pkg, w.rels)
     w.look = w.styles.look()
@@ -55,8 +60,8 @@ export class Word {
     w.changes = new Map() // suggested changes: id -> { userId, at }
     w.units = w.read(w.body)
     for (const t of w.comments.threads) t.quote = (w.quotes.get(t.id) || '').slice(0, 300)
-    if (/<w:(rPrChange|pPrChange|sectPrChange|tblPrChange|numberingChange)\b/.test(w.xml)) w.left.add('tracked changes to how things look')
-    if (/<w:trPr>(?:(?!<\/w:trPr>)[\s\S])*<w:(ins|del)\b/.test(w.xml)) w.left.add('tracked rows of tables')
+    if (/<w:(rPrChange|pPrChange|sectPrChange|tblPrChange|numberingChange)\b/.test(w.xml)) w.left.add($t('tracked formatting changes'))
+    if (/<w:trPr>(?:(?!<\/w:trPr>)[\s\S])*<w:(ins|del)\b/.test(w.xml)) w.left.add($t('tracked table rows'))
     if ([...w.rels.values()].some((r) => r.type === 'endnotes') && w.xml.includes('<w:endnoteReference')) w.left.add('endnotes')
     return w
   }
@@ -87,7 +92,7 @@ export class Word {
       for (const n of list) {
         if (n.name === 'w:p') units.push(this.paragraph(n))
         else if (n.name === 'w:tbl') units.push(this.table(n))
-        else if (n.name === 'w:sdt') { const c = kid(n, 'w:sdtContent'); if (c) walk(c, n); continue } else if (n.name === 'w:customXml' || n.name === 'w:ins' || n.name === 'w:moveTo') { walk(n, n); continue } else if (n.name === 'w:altChunk' || n.name === 'm:oMathPara') units.push(this.keptBlock(n, n.name === 'w:altChunk' ? 'Another document' : 'Equation'))
+        else if (n.name === 'w:sdt') { const c = kid(n, 'w:sdtContent'); if (c) walk(c, n); continue } else if (n.name === 'w:customXml' || n.name === 'w:ins' || n.name === 'w:moveTo') { walk(n, n); continue } else if (n.name === 'w:altChunk' || n.name === 'm:oMathPara') units.push(this.keptBlock(n, n.name === 'w:altChunk' ? $t('Another document') : $t('Equation')))
         else { this.range(n); continue }
         if (n.name !== 'w:p') this.group = null
         units[units.length - 1].src.box = box
@@ -146,7 +151,7 @@ export class Word {
       // (A list style says its level the other way round: the level names the style.)
       if (own.num === undefined && style.style) { const i = levels.findIndex((l) => l?.style === style.style.id); if (i >= 0) ilvl = i }
       const l = levels[ilvl]
-      if (u.k === 'p' && !u.quote && l?.kind) { u.list = { kind: l.kind, start: l.start, item: true }; Object.assign(src, { num: props.num, ilvl }) } else if (l?.kind && u.k !== 'p') this.left.add('heading numbers')
+      if (u.k === 'p' && !u.quote && l?.kind) { u.list = { kind: l.kind, start: l.start, item: true }; Object.assign(src, { num: props.num, ilvl }) } else if (l?.kind && u.k !== 'p') this.left.add($t('heading numbers'))
     }
     if (!u.list) {
       u.indent = Math.max(0, Math.min(8, Math.round((props.left || 0) / INDENT)))
@@ -232,7 +237,7 @@ export class Word {
         else if (c.name === 'w:noBreakHyphen') put({ key: '\u2011', xml })
         else if (c.name === 'w:softHyphen') put({ key: '\u00ad', xml })
         else if (c.name === 'w:cr' || (c.name === 'w:br' && !['page', 'column'].includes(attr(c, 'w:type')))) put({ key: '\n', xml })
-        else if (c.name === 'w:br') put({ key: `§${refOf(xml)}`, atom: kept({ kind: 'break', label: attr(c, 'w:type') === 'page' ? 'Page break' : 'Column break' }, xml), xml })
+        else if (c.name === 'w:br') put({ key: `§${refOf(xml)}`, atom: kept({ kind: 'break', label: attr(c, 'w:type') === 'page' ? $t('Page break') : $t('Column break') }, xml), xml })
         else if (c.name === 'w:sym') put({ key: `§${refOf(xml)}`, atom: kept({ kind: 'symbol', label: symbol(c) }, xml), xml })
         else if (c.name === 'w:footnoteReference') { const text = this.notes.get(attr(c, 'w:id')) || ''; put({ key: `fn:${text}`, atom: { type: 'footnote', attrs: { text } }, note: attr(c, 'w:id'), xml }) } else if (c.name === 'w:endnoteReference') put({ key: `§${refOf(xml)}`, atom: kept({ kind: 'field', label: `[${attr(c, 'w:id')}]` }, xml), xml })
         else if (['w:drawing', 'w:pict', 'w:object', 'mc:AlternateContent', 'w:ruby'].includes(c.name)) put({ key: `§${refOf(xml)}`, atom: kept(this.drawing(c), xml), xml })
@@ -263,7 +268,7 @@ export class Word {
           const maths = n.name === 'm:oMath' ? [n] : kids(n, 'm:oMath')
           const latex = maths.length === 1 ? toLatex(maths[0]) : null
           const xml = xmlOf(n)
-          add({ key: latex ? `$${latex}` : `§${refOf(xml)}`, raw: true, xml, stack, m: {}, atom: latex ? { type: 'inlineMath', attrs: { latex }, display: n.name === 'm:oMathPara' } : kept({ kind: 'field', label: findAll(n, 'm:t').map(textOf).join('') || 'Equation' }, xml) })
+          add({ key: latex ? `$${latex}` : `§${refOf(xml)}`, raw: true, xml, stack, m: {}, atom: latex ? { type: 'inlineMath', attrs: { latex }, display: n.name === 'm:oMathPara' } : kept({ kind: 'field', label: findAll(n, 'm:t').map(textOf).join('') || $t('Equation') }, xml) })
           continue
         }
         if (n.name === 'w:fldSimple') {
@@ -272,7 +277,7 @@ export class Word {
           continue
         }
         const cut = n.name === 'w:del' || n.name === 'w:moveFrom'
-        if (cut && src.code) { this.left.add('tracked changes in code (shown as if accepted)'); hidden(n, stack); continue }
+        if (cut && src.code) { this.left.add($t('tracked changes in code (shown as if accepted)')); hidden(n, stack); continue }
         const inner = n.name === 'w:sdt' ? kid(n, 'w:sdtContent') : ['w:hyperlink', 'w:ins', 'w:moveTo', 'w:del', 'w:moveFrom', 'w:smartTag', 'w:customXml', 'w:dir', 'w:bdo'].includes(n.name) ? n : null
         if (!inner || !kids(inner).length) { hidden(n, stack); continue }
         const wrap = { open: inner === n ? openTag(n) : n.src.slice(n.start, inner.from), close: n.src.slice(inner.to, n.end), tracked: cut ? 'del' : n.name === 'w:ins' || n.name === 'w:moveTo' ? 'ins' : null }
@@ -342,20 +347,20 @@ export class Word {
     const label = attr(doc, 'descr') || ''
     const size = { width: px(attr(ext, 'cx')), height: px(attr(ext, 'cy')) }
     const words = findAll(find(node, 'w:txbxContent') || { kids: [] }, 'w:t').map(textOf).join(' ').trim()
-    if (words || find(node, 'w:txbxContent')) { this.left.add('text boxes'); return { kind: 'thing', label: `Text box${words ? `: ${words.slice(0, 200)}` : ''}` } }
+    if (words || find(node, 'w:txbxContent')) { this.left.add($t('text boxes')); return { kind: 'thing', label: $t('Text box{hasWords, select, true {: {words}} other {}}', { words: words ? words.slice(0, 200) : '', hasWords: Boolean(words) }) } }
     const blips = findAll(node, 'a:blip').concat(findAll(node, 'v:imagedata'))
     if (blips.length === 1) {
       const src = this.pictures.get(attr(blips[0], 'r:embed') || attr(blips[0], 'r:id'))
       if (!size.width) { const s = attr(find(node, 'v:shape') || { attrs: '' }, 'style') || ''; const pt = (k) => { const m = new RegExp(`(?:^|;)\\s*${k}:([\\d.]+)(pt|in|px)?`).exec(s); return m ? Math.round(m[1] * ({ in: 96, px: 1 }[m[2]] || 96 / 72)) : null }; size.width = pt('width'); size.height = pt('height') }
       if (src && node.name !== 'w:object') return { kind: 'picture', src, label, ...size }
-      if (src) return { kind: 'object', src, label: 'Embedded object', ...size }
-      this.left.add('pictures of a kind that can’t be shown')
-      return { kind: 'thing', label: label || 'Picture' }
+      if (src) return { kind: 'object', src, label: $t('Embedded object'), ...size }
+      this.left.add($t('images in unsupported formats'))
+      return { kind: 'thing', label: label || $t('Picture') }
     }
-    const what = find(node, 'c:chart') || find(node, 'cx:chart') ? 'Chart' : find(node, 'dgm:relIds') ? 'Diagram' : node.name === 'w:object' ? 'Embedded object' : node.name === 'w:ruby' ? null : 'Drawing'
+    const what = find(node, 'c:chart') || find(node, 'cx:chart') ? THINGS.chart : find(node, 'dgm:relIds') ? THINGS.diagram : node.name === 'w:object' ? THINGS.object : node.name === 'w:ruby' ? null : THINGS.drawing
     if (!what) return { kind: 'field', label: findAll(find(node, 'w:rubyBase') || { kids: [] }, 'w:t').map(textOf).join('') || '…' }
-    this.left.add({ Chart: 'charts', Diagram: 'diagrams', Drawing: 'drawings', 'Embedded object': 'embedded objects' }[what])
-    return { kind: 'thing', label: label ? `${what}: ${label}` : what }
+    this.left.add(what[1])
+    return { kind: 'thing', label: label ? `${what[0]}: ${label}` : what[0] }
   }
 
   // ---- tables ---------------------------------------------------------------------------
@@ -399,7 +404,7 @@ export class Word {
     // Rows that stop short are filled out, for the editor.
     for (const row of rows) for (let c = row.width; c < width; c++) row.cells.push({ filler: true, col: c, colspan: 1, rowspan: 1, units: [blank()] })
     // (Every row of its own, somewhere: or it isn't a table the editor can hold.)
-    if (!rows.length || rows.some((r) => !r.cells.length)) return this.keptBlock(tbl, `Table: ${findAll(tbl, 'w:t').map(textOf).join(' ').slice(0, 200)}`)
+    if (!rows.length || rows.some((r) => !r.cells.length)) return this.keptBlock(tbl, $t('Table: {map}', { map: findAll(tbl, 'w:t').map(textOf).join(' ').slice(0, 200) }))
     // Columns of different widths stay so, within the page.
     const sizes = kids(kid(tbl, 'w:tblGrid'), 'w:gridCol').map((g) => (Number(attr(g, 'w:w')) || 0) / 15)
     if (sizes.length === width && Math.min(...sizes) > 8 && Math.max(...sizes) > Math.min(...sizes) * 1.1) {

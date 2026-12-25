@@ -3,6 +3,8 @@
 // Dockerfile) says what language it is. Nothing is ever run here: running
 // code happens in a terminal on your computer, outside the app.
 
+import { $t } from '@commonplace/words'
+
 export const SOURCE = 'source'
 
 // Larger text than this stays an uploaded file (open it to read it).
@@ -57,8 +59,8 @@ export function extensionOf (name) {
 export const codeApp = {
   type: 'code',
   kind: 'code',
-  name: 'Code',
-  description: 'Code and plain text of any kind, edited together, with highlighting for over a hundred languages. Nothing runs here.',
+  name: $t('Code'),
+  description: $t('Code and plain text, edited together, with syntax highlighting for over a hundred languages. Code isn’t run here.'),
   schemaVersion: 1,
   exports: ['raw'],
   initContent () {},

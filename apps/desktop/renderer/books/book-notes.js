@@ -4,6 +4,7 @@
 // private ones, and bookmarks ({ kind: 'bookmark', cfi }), live in my notes in
 // My Drive, as does where I am in the book.
 
+import { $t, within } from '@commonplace/words'
 import { addThread, readThreads } from '@commonplace/core/threads'
 import { el, toast, cleanError } from '../ui.js'
 import { state, cp, can } from '../state.js'
@@ -66,25 +67,25 @@ export function bookNotes (o) {
   const onSelect = (sel) => {
     hide()
     const shared = canShare()
-    n.pop = el('div', { class: 'book-pop', role: 'toolbar', 'aria-label': 'Highlight' },
+    n.pop = el('div', { class: 'book-pop', role: 'toolbar', 'aria-label': $t('Highlight') },
       el('div', { class: 'book-pop-row' }, ...HIGHLIGHT_COLORS.map((c) => el('button', {
-        type: 'button', class: 'swatch', style: `--mark:${c.hex}`, 'aria-label': `Highlight in ${c.name.toLowerCase()}`, title: c.name,
+        type: 'button', class: 'swatch', style: `--mark:${c.hex}`, 'aria-label': $t('Highlight in {name}', { name: within(c.name) }), title: c.name,
         onmousedown: (e) => e.preventDefault(), onclick: () => save(sel, c.id, null)
       }))),
       el('div', { class: 'book-pop-row' }, ...HIGHLIGHT_STYLES.map((st) => el('button', {
         type: 'button', class: `style-btn st-${st.id}`, style: `--mark:${colorHex(n.book.settings.values.highlightColor)}`, title: st.name, 'aria-label': st.name,
         onmousedown: (e) => e.preventDefault(), onclick: () => save(sel, null, st.id)
-      }, el('span', {}, 'Ab')))),
+      }, el('span', {}, $t('Ab'))))),
       el('div', { class: 'book-pop-row book-pop-actions' },
         shared ? el('button', {
           type: 'button', class: `btn btn-quiet book-who${n.private ? ' on' : ''}`, 'aria-pressed': String(n.private),
-          title: n.private ? 'Your highlights here are just for you' : 'Everyone with the book sees your highlights',
+          title: n.private ? $t('New highlights are visible only to you') : $t('New highlights are visible to everyone with the book'),
           onmousedown: (e) => e.preventDefault(),
-          onclick: (e) => { n.private = !n.private; try { localStorage.setItem(MODE_KEY, n.private ? '1' : '0') } catch {} e.currentTarget.classList.toggle('on', n.private); e.currentTarget.textContent = n.private ? 'Just for me' : 'For everyone' }
-        }, n.private ? 'Just for me' : 'For everyone') : el('span', { class: 'fineprint-plain' }, 'Just for you'),
-        shared ? el('button', { type: 'button', class: 'btn btn-quiet', onmousedown: (e) => e.preventDefault(), onclick: () => { hide(); n.pendingComment = sel; newComment() } }, 'Comment') : null,
-        el('button', { type: 'button', class: 'btn btn-quiet', onmousedown: (e) => e.preventDefault(), onclick: async () => { const r = await save(sel, null, null); if (r?.mine) openMine(r.id, sel.rect) } }, 'Note'),
-        el('button', { type: 'button', class: 'btn btn-quiet', onmousedown: (e) => e.preventDefault(), onclick: () => { cp.copyText(cite(sel.text)); toast('Copied with where it’s from'); hide() } }, 'Cite')),
+          onclick: (e) => { n.private = !n.private; try { localStorage.setItem(MODE_KEY, n.private ? '1' : '0') } catch {} e.currentTarget.classList.toggle('on', n.private); e.currentTarget.textContent = n.private ? $t('Only me') : $t('Everyone') }
+        }, n.private ? $t('Only me') : $t('Everyone')) : el('span', { class: 'fineprint-plain' }, $t('Only visible to you')),
+        shared ? el('button', { type: 'button', class: 'btn btn-quiet', onmousedown: (e) => e.preventDefault(), onclick: () => { hide(); n.pendingComment = sel; newComment() } }, $t('Comment')) : null,
+        el('button', { type: 'button', class: 'btn btn-quiet', onmousedown: (e) => e.preventDefault(), onclick: async () => { const r = await save(sel, null, null); if (r?.mine) openMine(r.id, sel.rect) } }, $t('Note')),
+        el('button', { type: 'button', class: 'btn btn-quiet', onmousedown: (e) => e.preventDefault(), onclick: () => { cp.copyText(cite(sel.text)); toast($t('Copied with citation')); hide() } }, $t('Cite'))),
       withWords(n.book, sel.text, { find: n.find, done: hide }))
     place(sel.rect)
   }
@@ -99,28 +100,28 @@ export function bookNotes (o) {
     hide()
     const m = n.mine.find((x) => x.id === id)
     if (!m) return
-    const text = el('textarea', { rows: '3', placeholder: 'A note for yourself', 'aria-label': 'Note' })
+    const text = el('textarea', { rows: '3', placeholder: $t('Private note'), 'aria-label': $t('Note') })
     text.value = m.text || ''
     const keep = () => { if (text.value !== (m.text || '')) cp.updateMyNote(o.docId, id, { text: text.value }).catch((err) => toast(cleanError(err))) }
-    n.pop = el('div', { class: 'book-pop book-note', role: 'dialog', 'aria-label': 'Your highlight' },
+    n.pop = el('div', { class: 'book-pop book-note', role: 'dialog', 'aria-label': $t('Your highlight') },
       el('p', { class: 'pdf-note-quote' }, `“${m.quote}”`),
-      el('div', { class: 'book-pop-row' }, ...HIGHLIGHT_COLORS.map((c) => el('button', { type: 'button', class: `swatch${m.color === c.id ? ' on' : ''}`, style: `--mark:${c.hex}`, 'aria-label': `Make it ${c.name.toLowerCase()}`, onclick: () => cp.updateMyNote(o.docId, id, { color: c.id }).then(loadMine) }))),
-      el('div', { class: 'book-pop-row' }, ...HIGHLIGHT_STYLES.map((st) => el('button', { type: 'button', class: `style-btn st-${st.id}${(m.style || 'highlight') === st.id ? ' on' : ''}`, style: `--mark:${colorHex(m.color)}`, title: st.name, 'aria-label': st.name, onclick: () => cp.updateMyNote(o.docId, id, { style: st.id }).then(loadMine) }, el('span', {}, 'Ab')))),
-      el('p', { class: 'fineprint-plain' }, 'Only you see this, on each of your computers.'),
+      el('div', { class: 'book-pop-row' }, ...HIGHLIGHT_COLORS.map((c) => el('button', { type: 'button', class: `swatch${m.color === c.id ? ' on' : ''}`, style: `--mark:${c.hex}`, 'aria-label': $t('Change to {name}', { name: within(c.name) }), onclick: () => cp.updateMyNote(o.docId, id, { color: c.id }).then(loadMine) }))),
+      el('div', { class: 'book-pop-row' }, ...HIGHLIGHT_STYLES.map((st) => el('button', { type: 'button', class: `style-btn st-${st.id}${(m.style || 'highlight') === st.id ? ' on' : ''}`, style: `--mark:${colorHex(m.color)}`, title: st.name, 'aria-label': st.name, onclick: () => cp.updateMyNote(o.docId, id, { style: st.id }).then(loadMine) }, el('span', {}, $t('Ab'))))),
+      el('p', { class: 'fineprint-plain' }, $t('Visible only to you, on each of your computers.')),
       text,
       el('div', { class: 'pdf-note-actions' },
         canShare() ? el('button', {
-          type: 'button', class: 'btn btn-quiet', title: 'Everyone with the book sees it, as a comment',
+          type: 'button', class: 'btn btn-quiet', title: $t('Visible to everyone with the book, as a comment'),
           onclick: async () => {
             keep()
             addThread(o.ydoc, { quote: m.quote.slice(0, 300), anchor: { kind: 'epub', cfi: m.anchor.cfi, color: m.color, style: m.style || 'highlight', chapter: m.anchor.chapter || '' }, userId: state.me.userId, text: text.value.trim() })
             await cp.removeMyNote(o.docId, id)
             hide()
-            toast('Shared with everyone who has the book')
+            toast($t('Shared with everyone who has the book'))
           }
-        }, 'Share') : null,
-        el('button', { type: 'button', class: 'btn btn-quiet', onclick: async () => { await cp.removeMyNote(o.docId, id); hide() } }, 'Delete'),
-        el('button', { type: 'button', class: 'btn', onclick: () => { keep(); hide() } }, 'Done')))
+        }, $t('Share')) : null,
+        el('button', { type: 'button', class: 'btn btn-quiet', onclick: async () => { await cp.removeMyNote(o.docId, id); hide() } }, $t('Delete')),
+        el('button', { type: 'button', class: 'btn', onclick: () => { keep(); hide() } }, $t('Done'))))
     text.addEventListener('blur', keep)
     place(rect)
     text.focus()
@@ -136,7 +137,7 @@ export function bookNotes (o) {
     bookmarks: () => n.bookmarks,
     async bookmark ({ cfi, chapter, text }) { await cp.addMyNote(o.docId, { anchor: { kind: 'bookmark', cfi, chapter }, quote: text }); await loadMine() },
     async unmark (ids) { for (const id of ids) await cp.removeMyNote(o.docId, id); await loadMine() },
-    exports: () => [['md', 'Save highlights as Markdown…'], ['json', 'Save highlights for other tools…', 'Web Annotations']].map(([format, label, hint]) => ({ label, hint, onSelect: () => saveHighlights({ book: n.book, docId: o.docId, notes: made.all(), format }) })),
+    exports: () => [['md', $t('Save highlights as Markdown…')], ['json', $t('Save highlights for other tools…'), $t('Web Annotations')]].map(([format, label, hint]) => ({ label, hint, onSelect: () => saveHighlights({ book: n.book, docId: o.docId, notes: made.all(), format }) })),
     // Everything highlighted.
     all () {
       const shared = readThreads(o.ydoc).filter((t) => t.anchor?.kind === 'epub' && t.anchor.cfi)
@@ -155,7 +156,7 @@ export function bookNotes (o) {
         n.pendingComment = null
         return sel ? { anchor: { kind: 'epub', cfi: sel.cfi, color: n.book.settings.values.highlightColor, style: n.book.settings.values.highlightStyle, chapter: n.book.chapterAt(sel.cfi) }, label: sel.text.slice(0, 300) } : null
       },
-      label: (a, t) => (a?.kind === 'epub' ? `${a.chapter ? `${a.chapter}: ` : ''}${t?.quote ? `“${t.quote}”` : 'In the book'}` : 'This book'),
+      label: (a, t) => (a?.kind === 'epub' ? $t('{hasChapter, select, true {{chapter}: } other {}}{hasQuote, select, true {“{quote}”} other {In the book}}', { chapter: a.chapter ? a.chapter : '', hasChapter: Boolean(a.chapter), quote: (t?.quote) ? t.quote : '', hasQuote: Boolean(t?.quote) }) : $t('This book')),
       reveal: (a) => { if (a?.kind === 'epub' && a.cfi) n.book?.reveal(a.cfi) },
       mark (threads) {
         n.shared = threads.filter((t) => t.anchor?.kind === 'epub' && t.anchor.cfi)
@@ -185,9 +186,9 @@ export function placeOver (pop, rect) {
 export function withWords (book, text, { find, done }) {
   const does = (label, title, run) => el('button', { type: 'button', class: 'btn btn-quiet', title, onmousedown: (e) => e.preventDefault(), onclick: () => { run(); done() } }, label)
   return el('div', { class: 'book-pop-row book-pop-actions' },
-    does('Copy', 'Copy the words', () => cp.copyText(text)),
-    does('Find', 'Find it in the book', () => find(text.slice(0, 200))),
-    does('Say', 'Hear it', () => book.say(text.slice(0, 5000))),
-    does('Define', 'Look it up on Wiktionary, in your browser', () => cp.openLink(`https://en.wiktionary.org/wiki/${encodeURIComponent(text.split(/\s+/).slice(0, 3).join(' ').toLowerCase())}`)),
-    does('Wikipedia', 'Look it up on Wikipedia, in your browser', () => cp.openLink(`https://en.wikipedia.org/w/index.php?search=${encodeURIComponent(text.slice(0, 200))}`)))
+    does($t('Copy'), $t('Copy the selected text'), () => cp.copyText(text)),
+    does($t('Find'), $t('Find in the book'), () => find(text.slice(0, 200))),
+    does($t('Read aloud'), $t('Read the selection aloud'), () => book.say(text.slice(0, 5000))),
+    does($t('Define'), $t('Look up on Wiktionary, in your browser'), () => cp.openLink(`https://en.wiktionary.org/wiki/${encodeURIComponent(text.split(/\s+/).slice(0, 3).join(' ').toLowerCase())}`)),
+    does($t('Wikipedia'), $t('Look up on Wikipedia, in your browser'), () => cp.openLink(`https://en.wikipedia.org/w/index.php?search=${encodeURIComponent(text.slice(0, 200))}`)))
 }

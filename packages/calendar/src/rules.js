@@ -2,14 +2,16 @@
 // ("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE"): read, worked out, and said in
 // words. Days are this computer's, so 9am stays 9am when clocks change.
 
+import { $t, listed, locale } from '@commonplace/words'
+
 const DAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA']
-const UNITS = { DAILY: 'day', WEEKLY: 'week', MONTHLY: 'month', YEARLY: 'year' }
+const FREQS = ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY']
 
 export function readRule (text) {
   const r = Object.fromEntries(String(text || '').split(';').filter(Boolean).map((p) => p.split('=')))
   const list = (v) => (v ? v.split(',') : [])
   return {
-    freq: UNITS[r.FREQ] ? r.FREQ : null,
+    freq: FREQS.includes(r.FREQ) ? r.FREQ : null,
     interval: Math.max(1, Number(r.INTERVAL) || 1),
     count: Number(r.COUNT) || null,
     byday: list(r.BYDAY).map((d) => /^([+-]?\d+)?(SU|MO|TU|WE|TH|FR|SA)$/.exec(d.trim())).filter(Boolean).map((m) => ({ n: Number(m[1]) || 0, day: DAYS.indexOf(m[2]) })),
@@ -72,19 +74,27 @@ export function eachStart (start, text, near, fn) {
   }
 }
 
-const list = (words) => (words.length < 2 ? words[0] || '' : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`)
-const NTH = { 1: 'first', 2: 'second', 3: 'third', 4: 'fourth', 5: 'fifth', '-1': 'last', '-2': 'second to last' }
-const nth = (n) => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'}`
+const NTH = { 1: $t('first'), 2: $t('second'), 3: $t('third'), 4: $t('fourth'), 5: $t('fifth'), '-1': $t('last'), '-2': $t('second to last') }
+const nth = (n) => $t('{n, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}', { n })
 
 // "Every 2 weeks on Monday and Wednesday, 10 times"
 export function sayRule (text, start = null) {
   const r = readRule(text)
-  if (!r.freq) return 'Repeats'
-  const name = (d) => new Date(2023, 0, 1 + d).toLocaleDateString(undefined, { weekday: 'long' })
-  let out = r.interval > 1 ? `Every ${r.interval} ${UNITS[r.freq]}s` : `Every ${UNITS[r.freq]}`
-  if (r.byday.length && r.bysetpos.length === 1 && NTH[r.bysetpos[0]]) out += ` on the ${NTH[r.bysetpos[0]]} ${r.byday.length === 5 && !r.byday.some((b) => b.day === 0 || b.day === 6) ? 'weekday' : list(r.byday.map((b) => name(b.day)))}`
-  else if (r.byday.length) out += ` on ${list(r.byday.map((b) => (b.n && NTH[b.n] ? `the ${NTH[b.n]} ${name(b.day)}` : name(b.day))))}`
-  else if (r.bymonthday.length) out += ` on the ${list(r.bymonthday.map((d) => (d < 0 ? 'last day' : nth(d))))}`
-  else if (r.freq === 'WEEKLY' && start) out += ` on ${name(start.getDay())}`
-  return out + (r.count ? `, ${r.count} times` : '')
+  if (!r.freq) return $t('Repeats')
+  const name = (d) => new Date(2023, 0, 1 + d).toLocaleDateString(locale(), { weekday: 'long' })
+  const n = r.interval
+  const every = {
+    DAILY: $t('{n, plural, one {Every day} other {Every # days}}', { n }),
+    WEEKLY: $t('{n, plural, one {Every week} other {Every # weeks}}', { n }),
+    MONTHLY: $t('{n, plural, one {Every month} other {Every # months}}', { n }),
+    YEARLY: $t('{n, plural, one {Every year} other {Every # years}}', { n })
+  }[r.freq]
+  const weekdays = r.byday.length === 5 && !r.byday.some((b) => b.day === 0 || b.day === 6)
+  let on = null
+  if (r.byday.length && r.bysetpos.length === 1 && NTH[r.bysetpos[0]]) on = $t('the {nth} {day}', { nth: NTH[r.bysetpos[0]], day: weekdays ? $t('weekday') : listed(r.byday.map((b) => name(b.day))) })
+  else if (r.byday.length) on = listed(r.byday.map((b) => (b.n && NTH[b.n] ? $t('the {nth} {day}', { nth: NTH[b.n], day: name(b.day) }) : name(b.day))))
+  else if (r.bymonthday.length) on = $t('the {days}', { days: listed(r.bymonthday.map((d) => (d < 0 ? $t('last day') : nth(d)))) })
+  else if (r.freq === 'WEEKLY' && start) on = name(start.getDay())
+  const said = on ? $t('{every} on {on}', { every, on }) : every
+  return r.count ? $t('{said}, {n, plural, one {# time} other {# times}}', { said, n: r.count }) : said
 }

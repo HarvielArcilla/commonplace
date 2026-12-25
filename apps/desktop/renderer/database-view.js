@@ -3,6 +3,7 @@
 // are (src/databases.js); a copy from the Drive is only looked at, and so is one in a quick look. A
 // question can be asked in SQL, which only ever reads.
 
+import { $t, locale } from '@commonplace/words'
 import { el, svg, toast, cleanError } from './ui.js'
 import { icons } from './icons.js'
 import { cp, openFile } from './state.js'
@@ -12,28 +13,27 @@ const ROW = 30 // px, as styles.css has it
 const PAGE = 200 // rows asked for at once
 const MAX_TALL = 15000000 // px: taller than this, and the scrollbar stands for more
 const CHECK_MS = 2000
-const many = (n, one) => `${Number(n).toLocaleString()} ${one}${Number(n) === 1 ? '' : 's'}`
 
 export async function database (box, source, name, done) {
   const { id, tables } = await cp.dbOpen(source)
   const v = { id, name, tables, at: 0, sort: null, find: '', total: 0, pages: new Map(), sel: null, rows: new Set(), gone: false }
   done.push(() => { v.gone = true; clearInterval(v.timer); cp.dbClose(id) })
-  if (!tables.length) { box.replaceChildren(el('div', { class: 'empty' }, el('h2', {}, 'No tables'), el('p', {}, 'There’s nothing in this database yet.'))); return }
+  if (!tables.length) { box.replaceChildren(el('div', { class: 'empty' }, el('h2', {}, $t('No tables')), el('p', {}, $t('This database is empty.')))); return }
   v.ask = (what, args) => cp.dbAsk(id, what, args)
 
-  v.tabs = el('div', { class: 'data-list', role: 'tablist', 'aria-label': 'Tables in this database', 'aria-orientation': 'vertical', onkeydown: (e) => {
+  v.tabs = el('div', { class: 'data-list', role: 'tablist', 'aria-label': $t('Tables in this database'), 'aria-orientation': 'vertical', onkeydown: (e) => {
     const by = { ArrowDown: 1, ArrowUp: -1 }[e.key]
     if (!by || !tables[v.at + by]) return
     e.preventDefault()
     show(v, v.at + by)
     v.tabs.children[v.at].focus()
-  } }, ...tables.map((t, i) => el('button', { type: 'button', role: 'tab', title: t.view ? `${t.name} (a view)` : t.name, onclick: () => show(v, i) }, t.name)))
-  v.findBox = el('input', { type: 'search', class: 'db-find', placeholder: 'Find in this table', 'aria-label': 'Find in this table', oninput: () => { clearTimeout(v.finding); v.finding = setTimeout(() => { v.find = v.findBox.value.trim(); load(v) }, 250) } })
+  } }, ...tables.map((t, i) => el('button', { type: 'button', role: 'tab', title: t.view ? $t('{name} (a view)', { name: t.name }) : t.name, onclick: () => show(v, i) }, t.name)))
+  v.findBox = el('input', { type: 'search', class: 'db-find', placeholder: $t('Find in this table'), 'aria-label': $t('Find in this table'), oninput: () => { clearTimeout(v.finding); v.finding = setTimeout(() => { v.find = v.findBox.value.trim(); load(v) }, 250) } })
   v.edits = el('span', { class: 'db-edits' })
-  v.askButton = el('button', { type: 'button', class: 'btn btn-quiet', 'aria-pressed': 'false', onclick: () => asking(v, v.question.hidden) }, 'Ask in SQL')
-  v.sql = el('textarea', { rows: '3', spellcheck: 'false', 'aria-label': 'A question in SQL', placeholder: `SELECT * FROM ${tables[0].name} WHERE …`, onkeydown: (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); question(v) } } })
-  v.question = el('div', { class: 'db-question', hidden: true }, v.sql, el('button', { type: 'button', class: 'btn', title: cp.platform === 'darwin' ? '⌘Return' : 'Ctrl+Enter', onclick: () => question(v) }, 'Ask'))
-  v.wrap = el('div', { class: 'view-table-wrap db-grid', tabindex: '0', role: 'grid', 'aria-label': 'Rows', onscroll: () => draw(v), onkeydown: (e) => keys(v, e), onmousedown: (e) => press(v, e), ondblclick: (e) => { const at = cellAt(e); if (at) edit(v, at.row, at.col) } })
+  v.askButton = el('button', { type: 'button', class: 'btn btn-quiet', 'aria-pressed': 'false', onclick: () => asking(v, v.question.hidden) }, $t('SQL query'))
+  v.sql = el('textarea', { rows: '3', spellcheck: 'false', 'aria-label': $t('SQL query'), placeholder: `SELECT * FROM ${tables[0].name} WHERE …`, onkeydown: (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); question(v) } } })
+  v.question = el('div', { class: 'db-question', hidden: true }, v.sql, el('button', { type: 'button', class: 'btn', title: cp.platform === 'darwin' ? '⌘Return' : 'Ctrl+Enter', onclick: () => question(v) }, $t('Run')))
+  v.wrap = el('div', { class: 'view-table-wrap db-grid', tabindex: '0', role: 'grid', 'aria-label': $t('Rows'), onscroll: () => draw(v), onkeydown: (e) => keys(v, e), onmousedown: (e) => press(v, e), ondblclick: (e) => { const at = cellAt(e); if (at) edit(v, at.row, at.col) } })
   v.foot = el('footer', { class: 'data-foot' })
   box.replaceChildren(el('div', { class: 'view-tables data-side' }, tables.length > 1 ? v.tabs : null,
     el('div', { class: 'data-main' }, el('div', { class: 'db-tools' }, v.findBox, v.edits, v.askButton), v.question, v.wrap, v.foot)))
@@ -87,7 +87,7 @@ const widths = (v, rows) => columns(v).map((c, i) => Math.min(340, Math.max(118,
 function said (x) {
   if (x == null) return ''
   if (typeof x !== 'object') return String(x)
-  return x.big ?? (x.long != null ? x.long : `${x.bytes.toLocaleString()} bytes`)
+  return x.big ?? (x.long != null ? x.long : `${x.bytes.toLocaleString(locale())} bytes`)
 }
 const isNumber = (x) => typeof x === 'number' || (typeof x === 'object' && x?.big != null)
 
@@ -99,9 +99,9 @@ function frame (v) {
   v.above = el('tr', { 'aria-hidden': 'true' }, el('td', { colspan: String(cols.length + 1) }))
   v.below = v.above.cloneNode(true)
   v.body = el('tbody', {})
-  v.side = 34 + 8 * String(v.total.toLocaleString()).length // (the row numbers)
+  v.side = 34 + 8 * String(v.total.toLocaleString(locale())).length // (the row numbers)
   const total = v.widths.reduce((a, b) => a + b, v.side)
-  v.wrap.replaceChildren(cols.length ? el('table', { class: 'view-table db-table', style: `width:${total}px` }, el('colgroup', {}, el('col', { style: `width:${v.side}px` }), ...v.widths.map((w) => el('col', { style: `width:${w}px` }))), el('thead', {}, v.head), v.body) : el('p', { class: 'data-none' }, 'There’s nothing in this table.'))
+  v.wrap.replaceChildren(cols.length ? el('table', { class: 'view-table db-table', style: `width:${total}px` }, el('colgroup', {}, el('col', { style: `width:${v.side}px` }), ...v.widths.map((w) => el('col', { style: `width:${w}px` }))), el('thead', {}, v.head), v.body) : el('p', { class: 'data-none' }, $t('This table is empty.')))
   v.wrap.setAttribute('aria-rowcount', String(v.total))
   v.drawn = null
   drawHead(v)
@@ -110,12 +110,12 @@ function frame (v) {
 }
 
 function drawHead (v) {
-  v.head.replaceChildren(el('th', { class: 'view-n', 'aria-label': 'Row' }), ...columns(v).map((c, i) => {
+  v.head.replaceChildren(el('th', { class: 'view-n', 'aria-label': $t('Row') }), ...columns(v).map((c, i) => {
     const shape = v.answer ? null : v.shape?.columns[i]
     const sorted = v.sort?.name === c.name
-    const about = [c.key ? 'its key' : null, c.to ? `points to ${c.to}` : null, c.needed ? 'never empty' : null, c.fixed ? 'worked out from others' : null].filter(Boolean).join(', ')
+    const about = [c.key ? $t('primary key') : null, c.to ? `references ${c.to}` : null, c.needed ? 'required' : null, c.fixed ? 'computed' : null].filter(Boolean).join(', ')
     return el('th', { scope: 'col', 'aria-sort': sorted ? (v.sort.down ? 'descending' : 'ascending') : null },
-      el('button', { type: 'button', class: 'db-sort', disabled: Boolean(v.answer), title: [`Sort by ${c.name}`, about].filter(Boolean).join('\n'), onclick: () => { v.sort = !sorted ? { name: c.name } : !v.sort.down ? { name: c.name, down: true } : null; load(v) } },
+      el('button', { type: 'button', class: 'db-sort', disabled: Boolean(v.answer), title: [$t('Sort by {name}', { name: c.name }), about].filter(Boolean).join('\n'), onclick: () => { v.sort = !sorted ? { name: c.name } : !v.sort.down ? { name: c.name, down: true } : null; load(v) } },
         shape ? head({ ...shape, type: [c.type, c.key ? 'key' : null].filter(Boolean).join(', ') || shape.kind }, v.shape.read) : el('div', { class: 'col' }, el('span', { class: 'col-name' }, c.name), el('span', { class: 'col-kind' }, c.type || ' ')),
         sorted ? svg(v.sort.down ? icons.down : icons.up) : null))
   }))
@@ -151,11 +151,11 @@ function draw (v) {
     const r = rowAt(v, n)
     if (!r) whole = false
     rows.push(el('tr', { 'data-row': String(n), 'aria-rowindex': String(n + 1), class: v.rows.has(n) ? 'picked' : null },
-      el('td', { class: 'view-n' }, (n + 1).toLocaleString()),
+      el('td', { class: 'view-n' }, (n + 1).toLocaleString(locale())),
       ...cols.map((_c, i) => {
         const x = r?.cells[i]
         const text = said(x)
-        return el('td', { 'data-col': String(i), class: [isNumber(x) ? 'num' : null, r && x == null ? 'db-null' : null, x?.bytes != null ? 'db-bytes' : null, v.sel?.row === n && v.sel.col === i ? 'at' : null].filter(Boolean).join(' ') || null, title: text.length > 40 ? text : null }, r && x == null ? 'none' : text)
+        return el('td', { 'data-col': String(i), class: [isNumber(x) ? 'num' : null, r && x == null ? 'db-null' : null, x?.bytes != null ? 'db-bytes' : null, v.sel?.row === n && v.sel.col === i ? 'at' : null].filter(Boolean).join(' ') || null, title: text.length > 40 ? text : null }, r && x == null ? $t('none') : text)
       })))
   }
   if (!whole) v.drawn = null
@@ -186,14 +186,14 @@ async function fetchPage (v, page) {
 
 function drawFoot (v) {
   const t = table(v)
-  const said = v.answer ? `${many(v.total, 'row')}${v.answer.more ? ', the first of more' : ''}` : `${many(v.total, 'row')}${v.find ? ' found' : ''}, ${many(t.columns.length, 'column')}`
+  const said = v.answer ? v.answer.more ? $t('{n, plural, one {# row} other {# rows}}, more available', { n: Number(v.total) }) : $t('{n, plural, one {# row} other {# rows}}', { n: Number(v.total) }) : `${v.find ? $t('{n, plural, one {# row} other {# rows}} found', { n: Number(v.total) }) : $t('{n, plural, one {# row} other {# rows}}', { n: Number(v.total) })}, ${$t('{n, plural, one {# column} other {# columns}}', { n: t.columns.length })}`
   v.foot.replaceChildren(el('span', {}, said),
-    el('span', { class: 'data-note' }, v.answer ? '' : t.view ? 'A view: it’s worked out from other tables, so change those.' : v.shape?.read >= 20000 && v.shape.read < v.total && !v.find ? `Columns summed up from the first ${v.shape.read.toLocaleString()} rows.` : ''),
-    columns(v).length ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: (e) => copy(v, e.currentTarget) }, 'Copy into commonSheets') : '')
+    el('span', { class: 'data-note' }, v.answer ? '' : t.view ? $t('This is a view, computed from other tables. Edit those tables instead.') : v.shape?.read >= 20000 && v.shape.read < v.total && !v.find ? $t('Column summaries use the first {read} rows.', { read: v.shape.read.toLocaleString(locale()) }) : ''),
+    columns(v).length ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: (e) => copy(v, e.currentTarget) }, $t('Copy into commonSheets')) : '')
   const can = t.writable && !v.answer
   v.edits.replaceChildren(...(can ? [
-    el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => add(v) }, 'Add a row'),
-    v.rows.size ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => remove(v) }, v.rows.size === 1 ? 'Delete this row' : `Delete ${v.rows.size} rows`) : null
+    el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => add(v) }, $t('Add a row')),
+    v.rows.size ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => remove(v) }, v.rows.size === 1 ? $t('Delete this row') : $t('Delete {size} rows', { size: v.rows.size })) : null
   ].filter(Boolean) : []))
 }
 
@@ -202,7 +202,7 @@ async function copy (v, button) {
   try {
     const { docId, cut } = await cp.dbToSheet(v.id, v.answer ? { sql: v.answer.sql } : { table: table(v).name }, v.name)
     openFile(docId)
-    if (cut) toast(`Copied the first ${cut.toLocaleString()} rows: more would make the spreadsheet slow.`)
+    if (cut) toast($t('Copied the first {cut} rows. More rows would slow the spreadsheet down.', { cut: cut.toLocaleString(locale()) }))
   } catch (err) { toast(cleanError(err)); button.disabled = false }
 }
 
@@ -296,8 +296,8 @@ async function edit (v, row, col, typed = null) {
   if (v.answer) return
   const x = r.cells[col]
   if (!table(v).writable) return
-  if (c.fixed) { toast('This column is worked out from others.'); return }
-  if (x?.bytes != null && typed == null) { toast('This is data, not text, so it can’t be typed over here.'); return }
+  if (c.fixed) { toast($t('This column is computed from others.')); return }
+  if (x?.bytes != null && typed == null) { toast($t('This is binary data, so it can’t be edited as text.')); return }
   v.sel = { row, col }
   again(v)
   const was = x?.long != null ? await whole(v, row, col).catch(() => null) : said(x)
@@ -336,7 +336,7 @@ async function set (v, row, col, value) {
   const r = rowAt(v, row)
   const c = columns(v)[col]
   if (!r || !table(v).writable || v.answer) return
-  if (c.fixed) { toast('This column is worked out from others.'); return }
+  if (c.fixed) { toast($t('This column is computed from others.')); return }
   try {
     const now = await v.ask('set', { table: table(v).name, key: r.key, column: c.name, value })
     r.key = now.key
@@ -367,7 +367,7 @@ async function remove (v) {
     await v.ask('remove', { table: table(v).name, keys })
     v.rows.clear()
     await load(v, { stay: true })
-    toast(rows.length === 1 ? 'Row deleted' : `${rows.length} rows deleted`, { label: 'Undo', run: () => undo(v, 'undo') })
+    toast(rows.length === 1 ? $t('Row deleted') : $t('{rowsCount} rows deleted', { rowsCount: rows.length }), { label: $t('Undo'), run: () => undo(v, 'undo') })
   } catch (err) { toast(cleanError(err)) }
 }
 

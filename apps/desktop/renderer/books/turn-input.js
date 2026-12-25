@@ -1,14 +1,16 @@
 // Asking for a page: clicks, keys, the wheel, swipes, game controllers and
 // page-turner remotes. From Margins (github.com/HarvielArcilla/margins, MIT).
 
+import { $t } from '@commonplace/words'
+
 export const ZONES = [
-  { id: 'thirds', name: 'Left back, right on, the middle for the menu' },
-  { id: 'kindle', name: 'A narrow strip back, the rest on' },
-  { id: 'halves', name: 'Left half back, right half on' },
-  { id: 'left-third', name: 'Left quarter back, the rest on' },
-  { id: 'all-next', name: 'Anywhere goes on' },
-  { id: 'top-bottom', name: 'Top back, bottom on' },
-  { id: 'off', name: 'Clicks don’t turn pages' }
+  { id: 'thirds', name: $t('Left: previous. Right: next. Center: menu') },
+  { id: 'kindle', name: $t('Narrow left strip: previous. Elsewhere: next') },
+  { id: 'halves', name: $t('Left half: previous. Right half: next') },
+  { id: 'left-third', name: $t('Left quarter: previous. Elsewhere: next') },
+  { id: 'all-next', name: $t('Anywhere: next') },
+  { id: 'top-bottom', name: $t('Top: previous. Bottom: next') },
+  { id: 'off', name: $t('Off') }
 ]
 
 // What a click at x, y (each 0..1 across the page) does: 'prev', 'next' or 'menu'.

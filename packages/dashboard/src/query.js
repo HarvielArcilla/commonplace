@@ -22,13 +22,15 @@
 // of them (proofs/Counts.lean), so a long table is gathered a piece at a time,
 // between frames.
 
-export const HOW = { count: 'How many', sum: 'Total', average: 'Average', min: 'Smallest', max: 'Largest', different: 'How many different' }
-export const STEPS = { day: 'Day', week: 'Week', month: 'Month', quarter: 'Quarter', year: 'Year' }
+import { $t } from '@commonplace/words'
+
+export const HOW = { count: $t('Count'), sum: $t('Total'), average: $t('Average'), min: $t('Minimum'), max: $t('Maximum'), different: $t('Unique count') }
+export const STEPS = { day: $t('Day'), week: $t('Week'), month: $t('Month'), quarter: $t('Quarter'), year: $t('Year') }
 export const OPS = {
-  text: { is: 'is', isnt: 'isn’t', has: 'contains', hasnt: 'doesn’t contain', empty: 'is empty', full: 'isn’t empty' },
-  number: { is: 'is', isnt: 'isn’t', more: 'is more than', less: 'is less than', empty: 'is empty', full: 'isn’t empty' },
-  date: { last: 'is in the last (days)', next: 'is in the next (days)', this: 'is in this', before: 'is before', after: 'is after', empty: 'is empty', full: 'isn’t empty' },
-  yes: { is: 'is checked', isnt: 'isn’t checked' }
+  text: { is: 'is', isnt: 'isn’t', has: 'contains', hasnt: $t('doesn’t contain'), empty: $t('is empty'), full: $t('isn’t empty') },
+  number: { is: 'is', isnt: 'isn’t', more: $t('is more than'), less: $t('is less than'), empty: $t('is empty'), full: $t('isn’t empty') },
+  date: { last: $t('is in the last (days)'), next: $t('is in the next (days)'), this: $t('is in this'), before: $t('is before'), after: $t('is after'), empty: $t('is empty'), full: $t('isn’t empty') },
+  yes: { is: $t('is checked'), isnt: $t('isn’t checked') }
 }
 export const opsFor = (col) => OPS[col?.kind] || OPS.text
 export const wantsValue = (col, op) => col?.kind !== 'yes' && !['empty', 'full'].includes(op)
@@ -164,7 +166,7 @@ export function comesTo (a, how, rowsOnly) {
 }
 
 // Each value under its own name, whatever case it's written in.
-const nameOf = (v) => (v === true ? 'Yes' : v === false ? 'No' : String(v))
+const nameOf = (v) => (v === true ? $t('Yes') : v === false ? $t('No') : String(v))
 function placer (cols, id, step) {
   const i = cols.findIndex((c) => c.id === id)
   if (i < 0) return null
@@ -236,7 +238,7 @@ export function answer (table, ask, g) {
   const step = by?.kind === 'date' ? (STEPS[ask.step] ? ask.step : 'month') : null
   const rowsOnly = (v) => !col(v.col)
   const styleOf = (v) => (['count', 'different'].includes(v.how) ? null : col(v.col)?.style || null)
-  const valueName = (v) => (rowsOnly(v) ? 'How many' : v.how === 'count' ? `${col(v.col).name}: how many` : v.how === 'sum' ? col(v.col).name : `${HOW[v.how]} ${low(col(v.col).name)}`)
+  const valueName = (v) => (rowsOnly(v) ? $t('Count') : v.how === 'count' ? `${col(v.col).name}: count` : v.how === 'sum' ? col(v.col).name : `${HOW[v.how]} ${low(col(v.col).name)}`)
   const total = values.map((v, k) => comesTo(g.total[k], v.how, rowsOnly(v)))
   const out = { keys: [], labels: [], series: [], total, totals: values.map((v) => ({ name: valueName(v), style: styleOf(v), date: col(v.col)?.kind === 'date' && ['min', 'max'].includes(v.how) })), by: by?.name || '', step }
   if (!by) return out
@@ -250,7 +252,7 @@ export function answer (table, ask, g) {
     const kept = all.slice(0, all.length > MOST_SERIES ? MOST_SERIES - 1 : MOST_SERIES).sort((a, b) => natural(a.name, b.name))
     const rest = all.slice(kept.length).map((s) => s.key)
     series = kept.map((s) => ({ keys: [s.key], key: s.key, name: s.name, k: 0 }))
-    if (rest.length) series.push({ keys: rest, key: REST, name: 'Everything else', k: 0 })
+    if (rest.length) series.push({ keys: rest, key: REST, name: $t('Other'), k: 0 })
   } else series = values.map((v, k) => ({ keys: [''], key: '', name: valueName(v), k }))
   const read = (cells, s) => {
     const some = s.keys.map((key) => cells.get(key)?.[s.k]).filter(Boolean)
@@ -271,15 +273,15 @@ export function answer (table, ask, g) {
       const rest = groups.slice(most - 1)
       const cells = new Map()
       for (const x of rest) for (const [s, cell] of x.cells) { const own = cells.get(s); cells.set(s, own ? own.map((c, k) => join(c, cell[k])) : cell.map((c) => join(none(), c))) }
-      groups = [...groups.slice(0, most - 1), { key: REST, name: 'Everything else', cells, rest: true }]
+      groups = [...groups.slice(0, most - 1), { key: REST, name: $t('Other'), cells, rest: true }]
     }
   }
   out.keys = groups.map((x) => (x.rest ? REST : x.key === NOTHING ? '' : by.kind === 'yes' ? x.name : String(x.name)))
-  out.labels = groups.map((x) => (x.rest ? x.name : x.key === NOTHING ? `No ${low(by.name)}` : step ? stepName(x.key, step) : naming(x.name, by)))
+  out.labels = groups.map((x) => (x.rest ? x.name : x.key === NOTHING ? $t('No {name}', { name: low(by.name) }) : step ? stepName(x.key, step) : naming(x.name, by)))
   out.series = series.map((s) => ({ key: s.key, name: s.name, values: groups.map((x) => read(x.cells, s)), style: styleOf(values[s.k]) }))
   return out
 }
-const naming = (v, col, step) => (v === '' ? `No ${low(col.name)}` : col.kind === 'date' ? stepName(v, STEPS[step] ? step : 'month') : nameOf(v))
+const naming = (v, col, step) => (v === '' ? $t('No {name}', { name: low(col.name) }) : col.kind === 'date' ? stepName(v, STEPS[step] ? step : 'month') : nameOf(v))
 
 function spread (groups, step) {
   const dated = groups.filter((x) => x.key !== NOTHING)

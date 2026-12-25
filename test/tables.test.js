@@ -91,7 +91,7 @@ test('a column becomes another kind and keeps what it can', () => {
   assert.deepEqual(M.readFields(d, goods).find((x) => x.id === f.Many).options.map((o) => o.name), ['4', '10'])
   M.updateField(d, goods, f.Many, { type: 'number' })
   assert.equal(M.readRecord(d, goods, rope)[f.Many], 4)
-  assert.throws(() => M.deleteField(d, goods, f.Item), /stays/)
+  assert.throws(() => M.deleteField(d, goods, f.Item), /can’t be deleted/)
 })
 
 test('CSV in, with kinds worked out, and out', () => {

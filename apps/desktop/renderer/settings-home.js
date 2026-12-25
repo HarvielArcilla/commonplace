@@ -2,7 +2,8 @@
 // typing, and your own ways to share. Each page's own controls are in
 // settings-view.js, access-view.js, computers-view.js and recovery-view.js.
 
-import { $, el, toast, plural } from './ui.js'
+import { $t } from '@commonplace/words'
+import { $, el, toast } from './ui.js'
 import { cp, state, formatBytes, ROLE_LABEL } from './state.js'
 import { ownWays, dropWay, waysFor } from './share-ways.js'
 
@@ -17,16 +18,16 @@ export async function renderOverview () {
   const people = new Set(state.files.flatMap((f) => f.members.map((m) => m.userId)).filter((id) => id !== state.me.userId)).size
   const more = devices.length > 1
   const rows = [
-    ['recovery', 'If you lose this computer', backup.on ? (backup.error ? 'Your backup has a problem' : 'You can come back with your backup and recovery key') : more ? 'You still have your other computer' : 'You’d lose who you are, and what’s only here', backup.error || (!backup.on && !more)],
-    ['computers', 'Your computers', more ? `${devices.length}, in sync` : 'Only this one'],
-    ['security', 'Who has your files', people ? plural(people, 'other person', 'other people') : 'Only you'],
-    ...state.orgs.map((o) => ['organization', o.name, o.waiting ? 'Waiting for an admin to let you in' : o.requests.length ? `${plural(o.requests.length, 'person', 'people')} asking to join` : `${plural(o.people.length, 'person', 'people')}${o.admin ? `, and you’re ${o.people.filter((p) => p.admin).length > 1 ? 'an' : 'the only'} admin` : ''}`, o.requests.length > 0]),
-    ['security', 'Opening commonplace', lock.on ? 'Asks for your passphrase' : 'Anyone signed in to this computer can'],
-    ['limits', 'What others can send you', policy.level ? policy.levels[policy.level].name : 'Limits of your own'],
-    ['relays', 'When everyone’s offline', always.length ? (always.some((c) => c.said?.full) ? `${always.find((c) => c.said?.full).name} is nearly full` : always.length === 1 && here.on ? 'This computer keeps files moving' : `${always.map((c) => c.name).join(', ')} keep${always.length === 1 ? 's' : ''} files moving`) : 'Files wait until someone who has them is back', always.some((c) => c.said?.full || c.said?.problem)],
-    ['storage', 'Space used here', `${formatBytes(usage.docs + usage.uploads)}${usage.free != null ? `, with ${formatBytes(usage.free)} free` : ''}`],
-    ['writing', 'Appearance', { system: 'Same as this computer', light: 'Light', dark: 'Dark' }[settings.theme] || 'Same as this computer'],
-    ['updates', 'New versions', policy.values.autoUpdate && policy.values.updateCheck ? 'Go in by themselves' : policy.values.updateCheck ? 'You’re told about them' : 'Not looked for']
+    ['recovery', $t('If you lose this computer'), backup.on ? (backup.error ? $t('Your backup has a problem') : $t('You can recover with your backup and recovery key')) : more ? $t('Your account is also on another computer') : $t('You’d lose your identity and any files stored only here'), backup.error || (!backup.on && !more)],
+    ['computers', $t('Your computers'), more ? $t('{devicesCount}, in sync', { devicesCount: devices.length }) : $t('This computer only')],
+    ['security', $t('People you share with'), people ? $t('{n, plural, one {# other person} other {# other people}}', { n: people }) : $t('Only you')],
+    ...state.orgs.map((o) => ['organization', o.name, o.waiting ? $t('Waiting for an admin’s approval') : o.requests.length ? $t('{n, plural, one {# person} other {# people}} asking to join', { n: o.requests.length }) : $t('{peopleCount, plural, one {# person} other {# people}}{hasAdmin, select, true {, and you’re {filterCount, plural, one {the only} other {an}} admin} other {}}', { peopleCount: o.people.length, filterCount: o.admin ? o.people.filter((p) => p.admin).length : '', hasAdmin: Boolean(o.admin) }), o.requests.length > 0]),
+    ['security', $t('Access to commonplace'), lock.on ? $t('Requires your passphrase') : $t('Open to anyone signed in to this computer')],
+    ['limits', $t('Incoming files'), policy.level ? policy.levels[policy.level].name : $t('Custom limits')],
+    ['relays', $t('Availability when others are offline'), always.length ? (always.some((c) => c.said?.full) ? $t('{name} is nearly full', { name: always.find((c) => c.said?.full).name }) : always.length === 1 && here.on ? $t('This computer keeps files available') : $t('{map} keep{alwaysCount, plural, one {s} other {}} files available', { map: always.map((c) => c.name).join(', '), alwaysCount: always.length })) : $t('Changes wait until someone who has the files is online'), always.some((c) => c.said?.full || c.said?.problem)],
+    ['storage', $t('Storage used on this computer'), $t('{formatBytes}{isFree, select, true {, with {formatBytes2} free} other {}}', { formatBytes: formatBytes(usage.docs + usage.uploads), formatBytes2: usage.free != null ? formatBytes(usage.free) : '', isFree: usage.free != null })],
+    ['writing', $t('Appearance'), { system: $t('Match system'), light: $t('Light'), dark: $t('Dark') }[settings.theme] || $t('Match system')],
+    ['updates', $t('Updates'), policy.values.autoUpdate && policy.values.updateCheck ? $t('Installed automatically') : policy.values.updateCheck ? $t('You’re notified') : $t('Turned off')]
   ]
   $('#overview-list').replaceChildren(...rows.map(([page, label, says, look]) => el('button', { type: 'button', class: `overview-row${look ? ' look' : ''}`, onclick: () => open(page) },
     el('span', { class: 'overview-label' }, label), el('span', { class: 'overview-says' }, says))))
@@ -71,7 +72,7 @@ function showFound () {
   const hits = find(text)
   found.replaceChildren(...(hits.length
     ? hits.map((h) => el('button', { type: 'button', onclick: () => goTo(h) }, h.label, h.at ? el('span', { class: 'person-note' }, h.title) : null))
-    : [el('p', { class: 'fineprint-plain' }, 'Nothing by that name.')]))
+    : [el('p', { class: 'fineprint-plain' }, $t('No results.'))]))
 }
 function goTo (h) {
   open(h.page)
@@ -98,9 +99,9 @@ export function clearFind () { input.value = ''; showFound() }
 export function renderSharing () {
   const line = (w, own) => el('li', { class: 'person' },
     el('span', { class: 'person-name' }, w.name, el('span', { class: 'person-note' }, w.says || summary(w.set))),
-    own ? el('button', { type: 'button', class: 'btn btn-quiet btn-danger', onclick: () => { dropWay(w.id); toast(`Removed “${w.name}”. Links already made with it go on working.`); renderSharing() } }, 'Remove') : null)
+    own ? el('button', { type: 'button', class: 'btn btn-quiet btn-danger', onclick: () => { dropWay(w.id); toast($t('“{name}” removed. Existing links created with it keep working.', { name: w.name })); renderSharing() } }, $t('Remove')) : null)
   const own = ownWays()
   $('#sharing-ready').replaceChildren(...waysFor('file').filter((w) => !w.own).map((w) => line(w)))
-  $('#sharing-own').replaceChildren(...(own.length ? own.map((w) => line(w, true)) : [el('li', { class: 'fineprint-plain' }, 'None yet. When you share a file, open More options, change what you like, and choose Keep these choices.')]))
+  $('#sharing-own').replaceChildren(...(own.length ? own.map((w) => line(w, true)) : [el('li', { class: 'fineprint-plain' }, $t('No presets yet. When you share a file, open More options, adjust the settings, then choose Save as preset.'))]))
 }
-const summary = (s) => [ROLE_LABEL[s.role], s.access === 'online' ? 'only while you’re online' : s.access === 'until' ? `for ${plural(s.days || 7, 'day')}` : null, s.ask ? 'you approve each person' : s.once ? 'one person' : null, s.lock ? 'with a password' : null].filter(Boolean).join(', ')
+const summary = (s) => [ROLE_LABEL[s.role], s.access === 'online' ? $t('only while you’re online') : s.access === 'until' ? $t('for {days, plural, one {# day} other {# days}}', { days: s.days || 7 }) : null, s.ask ? $t('you approve each person') : s.once ? $t('one person') : null, s.lock ? $t('with a password') : null].filter(Boolean).join(', ')

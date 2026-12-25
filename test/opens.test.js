@@ -31,7 +31,7 @@ test('a file opened from outside is found in a folder you added, or its own', ()
     assert.equal(new LocalFolders({ dataDir: path.join(dir, 'data') }).roots().length, 1)
     folders.add(path.join(dir, 'else'))
     assert.deepEqual(folders.roots().map((r) => Boolean(r.visiting)), [false, false])
-    assert.throws(() => folders.place(path.join(dir, 'data/x.json')), /own files/)
+    assert.throws(() => folders.place(path.join(dir, 'data/x.json')), /belongs to commonplace/)
     assert.throws(() => folders.place(path.join(dir, 'else')), /isn’t a file/)
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })

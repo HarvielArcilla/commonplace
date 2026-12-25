@@ -2,6 +2,7 @@
 // the brightness falls, each hue on its own, and the wheels that lay a
 // color into the shadows, midtones and highlights.
 
+import { $t, within } from '@commonplace/words'
 import * as Y from 'yjs'
 import { readGrade, setGrade, setLook, readCube, HUES, TONES, LOOKS } from '@commonplace/photos/grade'
 import { readEdits } from '@commonplace/photos/model'
@@ -66,7 +67,7 @@ export function looksTab (v, ro) {
     trial.destroy()
     const shown = el('canvas', { width: String(out.width), height: String(out.height), 'aria-hidden': 'true' })
     shown.getContext('2d').drawImage(gl.canvas, 0, 0)
-    grid.append(el('button', { type: 'button', disabled: ro || null, onclick: () => setLook(v.ydoc, look) }, shown, look?.name || 'As taken'))
+    grid.append(el('button', { type: 'button', disabled: ro || null, onclick: () => setLook(v.ydoc, look) }, shown, look?.name || $t('Original')))
   }
   gl.destroy()
   const g = readGrade(v.ydoc)
@@ -75,15 +76,15 @@ export function looksTab (v, ro) {
     file.value = ''
     if (!f) return
     try {
-      if (f.size > 60 * 1024 * 1024) throw new Error('That look is too big.')
+      if (f.size > 60 * 1024 * 1024) throw new Error($t('This LUT file is too large.'))
       setGrade(v.ydoc, { lut: readCube(await f.text(), f.name.replace(/\.cube$/i, '')), lutAmount: 100 })
     } catch (err) { toast(cleanError(err)) }
   } })
   return [grid, file,
     g.lut ? slider(g.lut.name, g.lutAmount, 0, 100, 1, (x) => setGrade(v.ydoc, { lutAmount: x }), ro, (x) => `${Math.round(x)}%`) : null,
     ro ? null : el('div', { class: 'photo-buttons' },
-      el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => file.click() }, 'Open a .cube look…'),
-      g.lut ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => setGrade(v.ydoc, { lut: null }) }, `Take off ${g.lut.name}`) : null)
+      el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => file.click() }, $t('Import a .cube LUT…')),
+      g.lut ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => setGrade(v.ydoc, { lut: null }) }, $t('Remove {name}', { name: g.lut.name })) : null)
   ].filter(Boolean)
 }
 
@@ -93,7 +94,7 @@ export function hueTools (v, ro) {
   const hue = v.hue ||= 'red'
   const [, name] = HUES.find((h) => h[0] === hue)
   return [
-    el('div', { class: 'photo-hues', role: 'radiogroup', 'aria-label': 'Color' }, ...HUES.map(([id, label, deg]) => el('button', {
+    el('div', { class: 'photo-hues', role: 'radiogroup', 'aria-label': $t('Color') }, ...HUES.map(([id, label, deg]) => el('button', {
       type: 'button',
       role: 'radio',
       'aria-checked': String(id === hue),
@@ -103,7 +104,7 @@ export function hueTools (v, ro) {
       style: `--hue:hsl(${deg} 62% 52%)`,
       onclick: () => { v.hue = id; v.syncPanel(true) }
     }))),
-    ...[['h', `${name}: turn`], ['s', 'Strength'], ['l', 'Lightness']].map(([c, label]) => slider(label, g[`${hue}.${c}`], -100, 100, 1, (x) => setGrade(v.ydoc, { [`${hue}.${c}`]: x }), ro, signed))
+    ...[['h', `${name}: rotate`], ['s', $t('Strength')], ['l', $t('Lightness')]].map(([c, label]) => slider(label, g[`${hue}.${c}`], -100, 100, 1, (x) => setGrade(v.ydoc, { [`${hue}.${c}`]: x }), ro, signed))
   ]
 }
 
@@ -112,7 +113,7 @@ export function wheelTools (v, ro) {
   const g = readGrade(v.ydoc)
   return [
     el('div', { class: 'photo-wheels' }, ...TONES.map(([t, label]) => wheel(v, g, t, label, ro))),
-    slider('Balance', g.balance, -100, 100, 1, (x) => setGrade(v.ydoc, { balance: x }), ro, signed)
+    slider($t('Balance'), g.balance, -100, 100, 1, (x) => setGrade(v.ydoc, { balance: x }), ro, signed)
   ]
 }
 
@@ -127,12 +128,12 @@ function wheel (v, g, tone, label, ro) {
     class: 'photo-wheel',
     role: 'slider',
     tabindex: ro ? null : '0',
-    'aria-label': `Color of the ${label.toLowerCase()}`,
+    'aria-label': $t('Color of the {label}', { label: within(label) }),
     'aria-valuemin': '0',
     'aria-valuemax': '100',
     'aria-valuenow': String(Math.round(s)),
     'aria-valuetext': `${Math.round(h)}°, ${Math.round(s)}%`,
-    title: `${label}: drag toward a color. Double-click to take it off.`
+    title: $t('{label}: drag toward a color. Double-click to reset.', { label })
   }, puck)
   if (!ro) {
     const from = (e) => { const r = face.getBoundingClientRect(); const x = (e.clientX - r.left) / r.width * 2 - 1; const y = 1 - (e.clientY - r.top) / r.height * 2; set(Math.atan2(y, x) * 180 / Math.PI, Math.hypot(x, y) * 100) }
@@ -145,7 +146,7 @@ function wheel (v, g, tone, label, ro) {
       if (by) { e.preventDefault(); set(h + by[0], s + by[1]) }
     })
   }
-  const light = el('input', { type: 'range', min: '-100', max: '100', step: '1', value: String(g[`${tone}.l`]), disabled: ro ? '' : null, 'aria-label': `Lightness of the ${label.toLowerCase()}`, title: 'Lightness' })
+  const light = el('input', { type: 'range', min: '-100', max: '100', step: '1', value: String(g[`${tone}.l`]), disabled: ro ? '' : null, 'aria-label': $t('Lightness of the {label}', { label: within(label) }), title: $t('Lightness') })
   light.addEventListener('input', () => setGrade(v.ydoc, { [`${tone}.l`]: Number(light.value) }))
   light.addEventListener('dblclick', () => { light.value = '0'; setGrade(v.ydoc, { [`${tone}.l`]: 0 }) })
   return el('div', { style: `--wheel:${S}px` }, face, light, el('span', {}, label))

@@ -3,6 +3,7 @@
 // resized or removed. A chart redraws when its cells change, and can be
 // retitled or copied as a picture.
 
+import { $t } from '@commonplace/words'
 import { rowTop, rowAtPoint } from './sheet-rows.js'
 import { chartsOn, chartData, chartSvg, addChart, updateChart, deleteChart, CHART_TYPES, STACKS } from '@commonplace/sheets/charts'
 import { el, toast, openMenu, dialog, selectField } from './ui.js'
@@ -13,7 +14,7 @@ import { pictureThings } from './sheet-pictures.js'
 
 // The new chart goes beside everything already on the sheet.
 export function insertChart (v, range, used) {
-  if (!range) { toast('Select the cells to chart first.'); return }
+  if (!range) { toast($t('Select the cells to chart first.')); return }
   const id = addChart(v.ydoc, v.sheetId, range, { place: { r: range.r0 + 1, c: Math.max(range.c1, used?.c1 ?? 0) + 2 } })
   v.refresh()
   const box = v.chartLayer?.querySelector(`[data-chart="${id}"]`)
@@ -28,12 +29,12 @@ const chartThings = (v) => chartsOn(v.ydoc, v.sheetId).map((chart) => ({
     const svg = chartSvg(chartData(v.ydoc, chart), { type: chart.type, stack: chart.stack, title: chart.title, width: chart.w, height: chart.h, dark: dark() })
     if (v.chartCache.get(chart.id) !== svg) { v.chartCache.set(chart.id, svg); art.innerHTML = svg }
   },
-  says: `${CHART_TYPES[chart.type]} chart${chart.title ? `: ${chart.title}` : ''}`,
+  says: $t('{CHARTTYPES} chart{hasTitle, select, true {: {title}} other {}}', { CHARTTYPES: CHART_TYPES[chart.type], title: chart.title ? chart.title : '', hasTitle: Boolean(chart.title) }),
   least: [200, 140],
   update: (patch) => updateChart(v.ydoc, chart.id, patch),
   remove: () => deleteChart(v.ydoc, chart.id),
   edit: () => editDialog(v, chart),
-  menu: [{ label: 'Edit chart…', edit: true }, { label: 'Copy chart', hint: 'For a document, a slide or another app', onSelect: () => copyPicture(v, chart) }],
+  menu: [{ label: $t('Edit chart…'), edit: true }, { label: $t('Copy chart'), hint: $t('For use in a document, a slide or another app'), onSelect: () => copyPicture(v, chart) }],
   name: 'chart'
 }))
 const thingsOn = (v) => [...pictureThings(v), ...chartThings(v)]
@@ -76,7 +77,7 @@ export function drawCharts (v) {
 
 function wireBox (v, box, id) {
   const thing = () => thingsOn(v).find((x) => x.id === id)
-  const menuButton = el('button', { type: 'button', class: 'chart-menu', 'aria-label': 'Options', title: 'Options', html: icons.more })
+  const menuButton = el('button', { type: 'button', class: 'chart-menu', 'aria-label': $t('Options'), title: $t('Options'), html: icons.more })
   const grip = el('span', { class: 'chart-grip', 'aria-hidden': 'true' })
   box.append(menuButton, grip)
   menuButton.addEventListener('click', (e) => {
@@ -85,8 +86,8 @@ function wireBox (v, box, id) {
     if (!t) return
     openMenu(menuButton, [
       ...t.menu.filter((m) => v.writable || !m.edit).map((m) => (m.edit ? { label: m.label, onSelect: t.edit } : m)),
-      ...(v.writable ? [{ sep: true }, { label: `Delete ${t.name}`, danger: true, onSelect: t.remove }] : [])
-    ], { label: 'Options', align: 'end' })
+      ...(v.writable ? [{ sep: true }, { label: $t('Delete {name}', { name: t.name }), danger: true, onSelect: t.remove }] : [])
+    ], { label: $t('Options'), align: 'end' })
   })
   box.addEventListener('dblclick', () => { if (v.writable) thing()?.edit() })
   box.addEventListener('keydown', (e) => {
@@ -134,14 +135,14 @@ function cellAtPoint (v, x, y) {
 async function editDialog (v, chart) {
   if (!chart) return
   const res = await dialog({
-    title: 'Edit chart',
+    title: $t('Edit chart'),
     fields: [
-      el('label', { class: 'field' }, 'Title', el('input', { name: 'title', value: chart.title || '', maxlength: '120', autocomplete: 'off' })),
-      selectField({ label: 'Kind', name: 'type', value: chart.type, options: Object.entries(CHART_TYPES).map(([value, label]) => ({ value, label })) }),
-      selectField({ label: 'Several series', name: 'stack', value: chart.stack || '', options: Object.entries(STACKS).map(([value, label]) => ({ value, label })) }),
-      el('p', { class: 'fineprint-plain' }, 'A first row of words names each series; a first column of words labels the points. Pies and rings show the first series.')
+      el('label', { class: 'field' }, $t('Title'), el('input', { name: 'title', value: chart.title || '', maxlength: '120', autocomplete: 'off' })),
+      selectField({ label: $t('Type'), name: 'type', value: chart.type, options: Object.entries(CHART_TYPES).map(([value, label]) => ({ value, label })) }),
+      selectField({ label: $t('Several series'), name: 'stack', value: chart.stack || '', options: Object.entries(STACKS).map(([value, label]) => ({ value, label })) }),
+      el('p', { class: 'fineprint-plain' }, $t('A first row of words names each series; a first column of words labels the points. Pies and rings show the first series.'))
     ],
-    confirm: 'Save'
+    confirm: $t('Save')
   })
   if (res?.action === 'confirm') updateChart(v.ydoc, chart.id, { title: res.data.title.trim(), type: res.data.type, stack: res.data.stack })
 }
@@ -154,10 +155,10 @@ async function copyPicture (v, chart) {
   try {
     const blob = await svgToPng(svg, chart.w, chart.h)
     await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': blob, 'text/html': new Blob([await chartHtml(v, chart, blob)], { type: 'text/html' }) })])
-    toast('Chart copied. Paste it into a document or slide.')
+    toast($t('Chart copied. Paste it into a document or slide.'))
   } catch (err) {
     console.warn('copying a chart:', err)
-    toast('Couldn’t copy the chart.')
+    toast($t('Couldn’t copy the chart.'))
   }
 }
 
@@ -171,5 +172,5 @@ export async function svgToPng (svg, w, h, scale = 2) {
   const ctx = canvas.getContext('2d')
   ctx.scale(scale, scale)
   ctx.drawImage(img, 0, 0, w, h)
-  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('no image'))), 'image/png'))
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error($t('no image')))), 'image/png'))
 }

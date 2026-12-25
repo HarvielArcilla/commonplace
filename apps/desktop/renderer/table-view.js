@@ -4,6 +4,7 @@
 // out (links' names, lookups, formulas) comes from its reader, kept until
 // something changes.
 
+import { $t, locale } from '@commonplace/words'
 import * as Y from 'yjs'
 import { TABLES, readViews, addRecord, updateView, namesOf, recordsMap, doubled } from '@commonplace/tables/model'
 import { PAGES, BLOCKS } from '@commonplace/tables/pages'
@@ -12,7 +13,7 @@ import { TableFiles } from './table-files.js'
 import { look } from '@commonplace/tables/views'
 import { addCsv } from '@commonplace/tables/csv'
 import { META } from '@commonplace/core/container'
-import { $, el, svg, plural, toast, openMenu, cleanError } from './ui.js'
+import { $, el, svg, toast, openMenu, cleanError } from './ui.js'
 import { icons } from './icons.js'
 import { state } from './state.js'
 import { contacts, knownPerson } from './people.js'
@@ -38,7 +39,7 @@ export function mountTable (o, { initialContent = null } = {}) {
   v.main = el('div', { class: 'tb-main' })
   v.panel = el('aside', { class: 'tb-panel', hidden: true })
   v.root = el('div', { class: 'tb-app' }, v.main, v.panel)
-  v.margin = el('nav', { class: 'tb-nav', 'aria-label': 'Tables and views' })
+  v.margin = el('nav', { class: 'tb-nav', 'aria-label': $t('Tables and views') })
   $('#desk').replaceChildren(v.root)
 
   // ---- what's shown, worked out once per change ---------------------------------------
@@ -51,7 +52,7 @@ export function mountTable (o, { initialContent = null } = {}) {
     const tables = v.reader().tables
     v.table = tables.find((t) => t.id === v.table?.id) || tables[0]
     const views = readViews(ydoc, v.table.id)
-    const view = views.find((x) => x.id === v.view?.id) || views.find((x) => x.id === v.last?.[v.table.id]) || views[0] || { id: '', name: 'Grid', type: 'grid' }
+    const view = views.find((x) => x.id === v.view?.id) || views.find((x) => x.id === v.last?.[v.table.id]) || views[0] || { id: '', name: $t('Grid'), type: 'grid' }
     v.view = { ...view, ...v.mine[view.id] }
   }
   v.render = () => {
@@ -148,7 +149,7 @@ export function mountTable (o, { initialContent = null } = {}) {
   }
   // Names pasted in, as ids.
   v.finder = (f) => {
-    if (f.type === 'link' && f.file) { const at = v.reader().there(f); const names = new Map((at?.r.records(f.table) || []).map((x) => { const name = at.r.name(f.table, x) || 'Untitled'; return [name.toLowerCase(), { id: x.id, name }] })); return (n) => names.get(n.toLowerCase()) || null }
+    if (f.type === 'link' && f.file) { const at = v.reader().there(f); const names = new Map((at?.r.records(f.table) || []).map((x) => { const name = at.r.name(f.table, x) || $t('Untitled'); return [name.toLowerCase(), { id: x.id, name }] })); return (n) => names.get(n.toLowerCase()) || null }
     if (f.type === 'link') { const names = namesOf(ydoc, f.table); return (n) => names.get(n.toLowerCase()) || null }
     if (f.type === 'person') return (n) => v.people().find((p) => p.name.toLowerCase() === n.toLowerCase()) || null
     if (f.type === 'file') return (n) => { const x = state.files.find((y) => !y.trashedAt && y.title?.toLowerCase() === n.toLowerCase()); return x ? { id: x.docId, name: x.title } : null }
@@ -187,13 +188,13 @@ export function mountTable (o, { initialContent = null } = {}) {
     focus: () => v.grid?.box.focus({ preventScroll: true }),
     margin: { get element () { return drawMargin(v) } },
     setEditable (on) { if (on !== v.writable) { v.writable = on; v.render() } },
-    notes () { const n = v.reader().records(v.table.id).length; const seen = v.look().rows.length; return [{ text: seen === n ? plural(n, 'record').replace(/^\d+/, n.toLocaleString()) : `${seen.toLocaleString()} of ${n.toLocaleString()} records` }] },
+    notes () { const n = v.reader().records(v.table.id).length; const seen = v.look().rows.length; return [{ text: seen === n ? $t('{n, plural, one {# record} other {# records}}', { n }) : $t('{seen} of {n, plural, one {# record} other {# records}}', { seen: seen.toLocaleString(locale()), n }) }] },
     find (text) { v.query = text; v.render() },
     show (c) { begin(c); return true },
     goToChange (c) { const [table, rec, field] = String(c.key || c.unit || '').split('|'); if (recordsMap(ydoc, table)?.has(rec)) { if (table !== v.table.id) v.goTable(table); v.at = { rec, field }; v.openRecord(table, rec) } },
     async exportPayload (format) { if (format === 'pdf') return { payload: await exportPages(v) }; return { payload: { tableId: v.table.id, view: { ...v.view, hidden: v.view.hidden || [] } } } },
     exportFormats: { csv: 'CSV (.csv)', pdf: 'PDF' },
-    exportHints: { csv: 'This table, as this view shows it', pdf: 'Its records, laid out on the page that’s open' },
+    exportHints: { csv: $t('This table, as shown in this view'), pdf: $t('The records, laid out on the open page') },
     preview (update) {
       const old = new Y.Doc()
       Y.applyUpdate(old, update)
@@ -210,8 +211,8 @@ export function mountTable (o, { initialContent = null } = {}) {
       return { title: old.getMap(META).get('title') || '', close () { root.remove(); old.destroy(); was.hidden = false } }
     },
     comments: {
-      current: () => { const r = v.reader(); const id = v.open || v.at?.rec; const t = v.open ? v.openTable : v.table.id; const rec = id && r.record(t, id); return rec ? { anchor: { kind: 'record', id, table: t }, label: `“${r.name(t, rec) || 'Untitled'}”` } : null },
-      label: (a) => { const r = v.reader(); const rec = r.record(a.table, a.id); return rec ? `“${r.name(a.table, rec) || 'Untitled'}”` : null },
+      current: () => { const r = v.reader(); const id = v.open || v.at?.rec; const t = v.open ? v.openTable : v.table.id; const rec = id && r.record(t, id); return rec ? { anchor: { kind: 'record', id, table: t }, label: `“${r.name(t, rec) || $t('Untitled')}”` } : null },
+      label: (a) => { const r = v.reader(); const rec = r.record(a.table, a.id); return rec ? `“${r.name(a.table, rec) || $t('Untitled')}”` : null },
       reveal: (a) => { if (recordsMap(ydoc, a.table)?.has(a.id)) { if (a.table !== v.table.id) v.goTable(a.table); v.openRecord(a.table, a.id) } },
       mark: (list) => { threads = list; markComments() }
     },
@@ -243,17 +244,17 @@ function drawToolbar (v) {
   if (now === v.toolbar) return
   v.toolbar = now
   const tool = (id, label, icon, run, on = false) => { const b = labeledButton(id, label, icon, run); b.setAttribute('aria-pressed', String(on)); return b }
-  v.search ||= el('input', { type: 'search', class: 'tb-search', placeholder: 'Find a record', 'aria-label': 'Find a record', oninput: () => { v.query = v.search.value; v.scroll = null; v.render() }, onkeydown: (e) => { if (e.key === 'Escape') { v.search.value = v.query = ''; v.render() } } })
+  v.search ||= el('input', { type: 'search', class: 'tb-search', placeholder: $t('Search records'), 'aria-label': $t('Search records'), oninput: () => { v.query = v.search.value; v.scroll = null; v.render() }, onkeydown: (e) => { if (e.key === 'Escape') { v.search.value = v.query = ''; v.render() } } })
   setToolbar([...toolbarGroups([
-    v.writable ? [labeledButton('add', 'Record', icons.plus, () => v.addRecord({}, undefined, { open: view.type !== 'grid' }))] : [],
+    v.writable ? [labeledButton('add', $t('Record'), icons.plus, () => v.addRecord({}, undefined, { open: view.type !== 'grid' }))] : [],
     [
-      tool('filter', n ? plural(n, 'filter') : 'Filter', icons.filter, (b) => filterMenu(v, b), n > 0),
-      ...(view.type === 'map' ? [] : [tool('sort', sort ? `By ${sort.name}` : 'Sort', icons.sort, (b) => sortMenu(v, b), Boolean(sort))]),
-      ...(view.type === 'map' ? [tool('place', place ? place.name : 'Place', icons.pin, (b) => placeMenu(v, b), Boolean(place)), tool('group', group ? `Colored by ${group.name}` : 'Color', icons.list, (b) => groupMenu(v, b), Boolean(group))] : view.type === 'calendar' ? [tool('date', date ? date.name : 'Date', icons.calendar, (b) => dateMenu(v, b), Boolean(date))] : view.type === 'gallery' ? [] : [tool('group', group ? `In ${group.name}` : 'Group', icons.list, (b) => groupMenu(v, b), Boolean(group))]),
-      tool('columns', view.hidden?.length ? `${view.hidden.length} hidden` : 'Columns', icons.dropdown, (b) => columnsMenu(v, b), Boolean(view.hidden?.length))
+      tool('filter', n ? $t('{n, plural, one {# filter} other {# filters}}', { n }) : $t('Filter'), icons.filter, (b) => filterMenu(v, b), n > 0),
+      ...(view.type === 'map' ? [] : [tool('sort', sort ? $t('By {name}', { name: sort.name }) : $t('Sort'), icons.sort, (b) => sortMenu(v, b), Boolean(sort))]),
+      ...(view.type === 'map' ? [tool('place', place ? place.name : $t('Place'), icons.pin, (b) => placeMenu(v, b), Boolean(place)), tool('group', group ? $t('Colored by {name}', { name: group.name }) : $t('Color'), icons.list, (b) => groupMenu(v, b), Boolean(group))] : view.type === 'calendar' ? [tool('date', date ? date.name : $t('Date'), icons.calendar, (b) => dateMenu(v, b), Boolean(date))] : view.type === 'gallery' ? [] : [tool('group', group ? $t('In {name}', { name: group.name }) : $t('Group'), icons.list, (b) => groupMenu(v, b), Boolean(group))]),
+      tool('columns', view.hidden?.length ? `${view.hidden.length} hidden` : $t('Columns'), icons.dropdown, (b) => columnsMenu(v, b), Boolean(view.hidden?.length))
     ],
-    [labeledButton('automate', 'Automate', icons.clock, () => automate({ when: { type: 'record', docId: v.o.docId, tableId: v.table.id, test: {} } }))],
-    v.writable ? [toolButton('undo', 'Undo', icons.undo, () => v.undo.undo(), { key: 'Mod-Z' }), toolButton('redo', 'Redo', icons.redo, () => v.undo.redo(), { key: 'Mod-Shift-Z' })] : []
+    [labeledButton('automate', $t('Automate'), icons.clock, () => automate({ when: { type: 'record', docId: v.o.docId, tableId: v.table.id, test: {} } }))],
+    v.writable ? [toolButton('undo', $t('Undo'), icons.undo, () => v.undo.undo(), { key: 'Mod-Z' }), toolButton('redo', $t('Redo'), icons.redo, () => v.undo.redo(), { key: 'Mod-Shift-Z' })] : []
   ]), el('span', { class: 'tool-spacer' }), v.search])
 }
 
@@ -262,22 +263,22 @@ function drawToolbar (v) {
 function drawMargin (v) {
   const { ydoc, table: t } = v
   const row = (label, on, icon, onclick, more, n = null) => el('li', { class: 'view-row' },
-    el('button', { type: 'button', class: 'nav-row', 'aria-pressed': on ? 'true' : null, title: label, onclick }, icon ? svg(icon) : null, el('span', { class: 'nav-row-label' }, label), n == null ? null : el('span', { class: 'nav-row-count' }, n.toLocaleString())),
-    more && v.writable ? el('button', { type: 'button', class: 'btn btn-quiet btn-icon view-more', 'aria-label': `More for ${label}`, onclick: (e) => more(e.currentTarget) }, svg(icons.more)) : null)
+    el('button', { type: 'button', class: 'nav-row', 'aria-pressed': on ? 'true' : null, title: label, onclick }, icon ? svg(icon) : null, el('span', { class: 'nav-row-label' }, label), n == null ? null : el('span', { class: 'nav-row-count' }, n.toLocaleString(locale()))),
+    more && v.writable ? el('button', { type: 'button', class: 'btn btn-quiet btn-icon view-more', 'aria-label': $t('More for {label}', { label }), onclick: (e) => more(e.currentTarget) }, svg(icons.more)) : null)
   const group = (title, items, add, what) => el('section', { class: 'nav-group' },
     el('p', { class: 'margin-heading' }, title, v.writable ? el('button', { type: 'button', class: 'btn btn-quiet btn-icon tb-plus', 'aria-label': what, title: what, onclick: (e) => add(e.currentTarget) }, svg(icons.plus)) : null), el('ul', {}, ...items))
   const r = v.reader()
   v.margin.replaceChildren(
-    group('Tables', r.tables.map((x) => row(x.name, x.id === t.id, null, () => v.goTable(x.id), (b) => openMenu(b, [
-      { label: 'Rename…', onSelect: () => nameTable(v, x) },
+    group($t('Tables'), r.tables.map((x) => row(x.name, x.id === t.id, null, () => v.goTable(x.id), (b) => openMenu(b, [
+      { label: $t('Rename…'), onSelect: () => nameTable(v, x) },
       { sep: true },
-      { label: 'Delete', danger: true, disabled: r.tables.length < 2, onSelect: () => removeTable(v, x) }
+      { label: $t('Delete'), danger: true, disabled: r.tables.length < 2, onSelect: () => removeTable(v, x) }
     ], { align: 'end', label: x.name }), r.records(x.id).length)), (b) => openMenu(b, [
-      { label: 'Empty table', icon: icons.plus, onSelect: () => nameTable(v) },
-      { label: 'From a CSV file…', icon: icons.import, onSelect: () => fromCsv(v) }
-    ], { label: 'New table' }), 'New table'),
-    group('Views', readViews(ydoc, t.id).map((x) => row(x.name, !v.page && x.id === v.view.id, VIEW_ICON[x.type], () => v.goView(x.id), (b) => viewMenu(v, b, x))), (b) => addViewMenu(v, b), 'New view'),
-    group('Pages', pagesOf(v).map((p) => row(p.name, p.id === v.page, icons.paged, () => v.goPage(p.id), (b) => pageMenu(v, b, p))), () => newPage(v), 'New page, for printing records'))
+      { label: $t('Empty table'), icon: icons.plus, onSelect: () => nameTable(v) },
+      { label: $t('From a CSV file…'), icon: icons.import, onSelect: () => fromCsv(v) }
+    ], { label: $t('New table') }), $t('New table')),
+    group($t('Views'), readViews(ydoc, t.id).map((x) => row(x.name, !v.page && x.id === v.view.id, VIEW_ICON[x.type], () => v.goView(x.id), (b) => viewMenu(v, b, x))), (b) => addViewMenu(v, b), $t('New view')),
+    group($t('Pages'), pagesOf(v).map((p) => row(p.name, p.id === v.page, icons.paged, () => v.goPage(p.id), (b) => pageMenu(v, b, p))), () => newPage(v), $t('New page, for printing records')))
   return v.margin
 }
 
@@ -288,7 +289,7 @@ function fromCsv (v) {
     try {
       const { tableId, records } = addCsv(v.ydoc, await file.text(), { name: file.name.replace(/\.\w+$/, '') })
       v.goTable(tableId)
-      toast(`Added ${plural(records.length, 'record').replace(/^\d+/, records.length.toLocaleString())}`)
+      toast($t('Added {n, plural, one {# record} other {# records}}', { n: records.length }))
     } catch (err) { toast(cleanError(err)) }
   } })
   input.click()

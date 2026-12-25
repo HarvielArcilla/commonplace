@@ -2,12 +2,14 @@
 // of 15,000 people or more, from GeoNames (geonames.org, CC BY 4.0), read
 // only when a place is first looked for.
 
+import { locale } from '@commonplace/words'
+
 let all = null
 const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
 
 export async function loadCities () {
   if (all) return all
-  const country = new Intl.DisplayNames(undefined, { type: 'region' })
+  const country = new Intl.DisplayNames(locale(), { type: 'region' })
   const { cities } = (await import('./data/cities.json')).default
   all = cities.split('\n').map((line) => {
     const [name, code, st, lat, lon] = line.split('|')

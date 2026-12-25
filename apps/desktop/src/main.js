@@ -2,6 +2,7 @@
 // hosts the window. The window never touches the network or the disk; it
 // talks to this process over a narrow IPC surface defined in preload.cjs.
 
+import { $t, listed } from '@commonplace/words'
 import { parseMermaid } from '@commonplace/whiteboard/diagram'
 import { importDrawio } from '@commonplace/whiteboard/drawio'
 import { importExcalidraw } from '@commonplace/whiteboard/excalidraw'
@@ -69,6 +70,7 @@ import { HereAlwaysOn, WordsAsker, startedHidden } from './always-on.js'
 import { readLook, DEFAULT_PAGE } from '@commonplace/docs/page'
 import { openDocx, openOdt, importRtf } from '@commonplace/docs/convert'
 import { registerComputers } from './ipc/computers.js'
+import { registerLanguage } from './ipc/language.js'
 import { registerExporting } from './ipc/exporting.js'
 import { registerViewing } from './ipc/viewing.js'
 import { registerLocal } from './ipc/local.js'
@@ -95,14 +97,8 @@ app.commandLine.appendSwitch('disable-features', 'PdfInk2')
 // Chromium's own software renderer does it instead of nothing.
 app.commandLine.appendSwitch('enable-unsafe-swiftshader')
 
-// COMMONPLACE_PROFILE=bob lets you run a second, independent copy on the same
-// computer (separate identity and files), which is handy for trying sync.
-// Your files and identity stay in the folder earlier versions used
-// ("Commonplace"), whatever the app is called now.
-if (path.basename(app.getPath('userData')) === 'commonplace') app.setPath('userData', path.join(app.getPath('appData'), 'Commonplace'))
+// (Where this copy keeps its things is settled in language.js.)
 const profile = process.env.COMMONPLACE_PROFILE
-if (profile) app.setPath('userData', `${app.getPath('userData')}-${profile.replace(/[^a-z0-9-]/gi, '')}`)
-
 if (!profile && !app.requestSingleInstanceLock()) app.quit()
 
 // Our name and icon, also when running from source (the Electron binary
@@ -127,7 +123,7 @@ let localDocs = null // ...and their files open to edit (local-docs.js)
 function roomFor (dir, bytes) {
   let left = Infinity
   try { const d = statfsSync(dir); left = d.bavail * d.bsize } catch {}
-  if (left - bytes < drive.policy.get('keepFreeBytes')) throw new Error('There isn’t enough free space on the disk for this video.')
+  if (left - bytes < drive.policy.get('keepFreeBytes')) throw new Error($t('There isn’t enough free disk space for this video.'))
 }
 const videoSaves = new VideoSaves({ free: roomFor })
 const lightCopies = new LightCopies({ dir: path.join(app.getPath('userData'), 'light'), key: () => storageKey, free: roomFor })
@@ -160,7 +156,7 @@ function openFromOutside (file) {
     const at = localFolders.place(file)
     send('local:roots', localFolders.roots())
     send('local:opened', at)
-  } catch (err) { send('notice', `${path.basename(file)} couldn’t be opened. ${err.code === 'ENOENT' ? 'It isn’t there any more.' : err.message}`) }
+  } catch (err) { send('notice', err.code === 'ENOENT' ? $t('{name} no longer exists.', { name: path.basename(file) }) : $t('{name} couldn’t be opened. {why}', { name: path.basename(file), why: err.message })) }
   showWindow()
 }
 function findFile (argv, cwd = process.cwd()) {
@@ -234,8 +230,8 @@ function editMenu (p) {
   const items = []
   if (p.misspelledWord) {
     for (const word of p.dictionarySuggestions.slice(0, 5)) items.push({ label: word, click: () => win?.webContents.replaceMisspelling(word) })
-    if (!items.length) items.push({ label: 'No suggestions', enabled: false })
-    items.push({ label: 'Add to dictionary', click: () => win?.webContents.session.addWordToSpellCheckerDictionary(p.misspelledWord) }, { type: 'separator' })
+    if (!items.length) items.push({ label: $t('No suggestions'), enabled: false })
+    items.push({ label: $t('Add to dictionary'), click: () => win?.webContents.session.addWordToSpellCheckerDictionary(p.misspelledWord) }, { type: 'separator' })
   }
   if (p.isEditable) items.push({ role: 'cut', enabled: p.editFlags.canCut }, { role: 'copy', enabled: p.editFlags.canCopy }, { role: 'paste', enabled: p.editFlags.canPaste }, { type: 'separator' }, { role: 'selectAll' })
   else if (p.selectionText) items.push({ role: 'copy' })
@@ -266,7 +262,7 @@ let unlocking = null // the window asking for the passphrase
 function askToUnlock () {
   return new Promise((resolve) => {
     let key = null
-    unlocking = new BrowserWindow({ width: 420, height: 420, resizable: false, maximizable: false, fullscreenable: false, title: 'commonplace is locked', backgroundColor: '#fbfbf9', icon: ICON, webPreferences: { preload: path.join(here, 'unlock-preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false } })
+    unlocking = new BrowserWindow({ width: 420, height: 420, resizable: false, maximizable: false, fullscreenable: false, title: $t('commonplace is locked'), backgroundColor: '#fbfbf9', icon: ICON, webPreferences: { preload: path.join(here, 'unlock-preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false } })
     unlocking.removeMenu?.()
     unlocking.webContents.on('will-navigate', (e) => e.preventDefault())
     unlocking.loadFile(path.join(here, '..', 'renderer', 'unlock.html'))
@@ -393,7 +389,7 @@ function comeBack (w, emptied) {
   w.on('unresponsive', async () => {
     if (asked) return
     asked = new AbortController()
-    const { response } = await dialog.showMessageBox(w, { type: 'question', message: 'commonplace has stopped answering', detail: 'It may be busy with something big. If it doesn’t come back, close the files that are open. Your work is kept.', buttons: ['Wait', 'Close them'], defaultId: 0, cancelId: 0, signal: asked.signal })
+    const { response } = await dialog.showMessageBox(w, { type: 'question', message: $t('commonplace has stopped answering'), detail: $t('It may be busy with a large task. If it doesn’t recover, close the open files. Your work is saved.'), buttons: [$t('Wait'), $t('Close files')], defaultId: 0, cancelId: 0, signal: asked.signal })
     asked = null
     if (response === 1 && !w.isDestroyed()) w.webContents.forcefullyCrashRenderer()
   })
@@ -406,7 +402,7 @@ function comeBack (w, emptied) {
     if (Date.now() - ends < 5000) return
     ends = Date.now()
     if (reason !== 'killed' && reason !== 'crashed') console.error('the window ended:', reason)
-    pendingNotice ||= 'The window stopped and was opened again. Your files are in the strip above, closed.'
+    pendingNotice ||= $t('The window stopped responding and was reopened. Your files are closed but still listed in the tabs above.')
     w.loadFile(path.join(here, '..', 'renderer', 'index.html'), { hash: 'calm' })
   })
 }
@@ -436,7 +432,7 @@ async function makeThumb (file) {
 }
 
 function safeName (title, ext) {
-  const base = String(title || 'Untitled').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Untitled'
+  const base = String(title || $t('Untitled')).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || $t('Untitled')
   return `${base}.${ext}`
 }
 
@@ -456,13 +452,16 @@ async function saveAs (title, ext, data, filterName) {
 // Drive keeps it in a file instead (null here).
 const hasKeychain = () => safeStorage.isEncryptionAvailable() && !(process.platform === 'linux' && safeStorage.getSelectedStorageBackend?.() === 'basic_text')
 function keychainKey (dir) {
-  if (!hasKeychain()) return storageKeyFile(dir)
   const sealedFile = path.join(dir, 'storage.key.sealed')
+  if (!hasKeychain()) {
+    if (fsSync.existsSync(sealedFile)) throw new Error($t('The key to your files is in this computer’s keychain, which isn’t available right now.'))
+    return storageKeyFile(dir)
+  }
   if (fsSync.existsSync(sealedFile)) {
     // Never a new key in place of one that can't be read: that would lose
     // everything on this computer.
     const key = Buffer.from(safeStorage.decryptString(fsSync.readFileSync(sealedFile)), 'base64')
-    if (key.length !== 32) throw new Error('This computer’s storage key is damaged.')
+    if (key.length !== 32) throw new Error($t('This computer’s storage key is damaged.'))
     return key
   }
   // The first time (or the key was in a file until now): into the keychain.
@@ -490,8 +489,11 @@ function keepKey (dir, key) {
 const SAME_AS = { '.dotx': '.docx', '.docm': '.docx', '.dotm': '.docx', '.xltx': '.xlsx', '.xlsm': '.xlsx', '.xltm': '.xlsx', '.potx': '.pptx', '.pptm': '.pptx', '.ppsx': '.pptx', '.ppsm': '.pptx', '.potm': '.pptx', '.ott': '.odt', '.ots': '.ods', '.otp': '.odp', '.vsdm': '.vsdx', '.vstx': '.vsdx', '.vstm': '.vsdx', '.dot': '.doc', '.xlt': '.xls', '.pot': '.ppt', '.pps': '.ppt' }
 // What a file has that isn't shown, in words.
 function leftOut (left) {
-  const some = Array.isArray(left) ? left : [['chart', left.charts], ['picture', left.pictures], ['pivot table', left.pivots]].filter(([, n]) => n).map(([w, n]) => `${n} ${w}${n === 1 ? '' : 's'}`)
-  return some.length > 1 ? `${some.slice(0, -1).join(', ')} and ${some.at(-1)}` : some[0] || ''
+  return listed(Array.isArray(left) ? left : [
+    left.charts && $t('{n, plural, one {# chart} other {# charts}}', { n: left.charts }),
+    left.pictures && $t('{n, plural, one {# image} other {# images}}', { n: left.pictures }),
+    left.pivots && $t('{n, plural, one {# pivot table} other {# pivot tables}}', { n: left.pivots })
+  ].filter(Boolean))
 }
 
 // These are filled in by the window once they're open (the editor reads
@@ -508,7 +510,7 @@ async function pictureForPage (file) {
     const { width } = img.getSize()
     if (width) return `data:image/jpeg;base64,${(width > 2000 ? img.resize({ width: 2000, quality: 'best' }) : img).toJPEG(85).toString('base64')}`
   }
-  if (size > MAX_IMAGE_BYTES) throw new Error('This picture is too big for a page.')
+  if (size > MAX_IMAGE_BYTES) throw new Error($t('This image is too large for a page.'))
   return `data:${MIMES[ext]};base64,${(await fs.readFile(file)).toString('base64')}`
 }
 
@@ -532,24 +534,24 @@ const importBytes = orDamaged(async (bytes, name, folderId) => {
   const project = async (fill) => { let says; const docId = await drive.createProject(title, folderId, { fill: (ydoc) => { says = fill(ydoc) } }); return { docId, ...says } }
   // Boards from Jira (its CSV export) and Trello (its JSON export).
   if (ext === '.csv' && isJiraCsv(bytes.toString('utf8'))) {
-    return project((ydoc) => { const { added } = importJiraCsv(ydoc, bytes.toString('utf8')); if (readSprints(ydoc).length) setRoom(ydoc, 'sprints', true); return { content: null, warnings: 0, note: `${added} issue${added === 1 ? '' : 's'} from Jira` } })
+    return project((ydoc) => { const { added } = importJiraCsv(ydoc, bytes.toString('utf8')); if (readSprints(ydoc).length) setRoom(ydoc, 'sprints', true); return { content: null, warnings: 0, note: $t('{n, plural, one {# issue} other {# issues}} from Jira', { n: added }) } })
   }
   if (ext === '.json') {
     let data = null
     try { data = JSON.parse(bytes.toString('utf8')) } catch {}
-    if (isTrelloJson(data)) return project((ydoc) => { const { added } = importTrelloJson(ydoc, data); return { content: null, warnings: 0, note: `${added} card${added === 1 ? '' : 's'} from Trello` } })
+    if (isTrelloJson(data)) return project((ydoc) => { const { added } = importTrelloJson(ydoc, data); return { content: null, warnings: 0, note: $t('{n, plural, one {# card} other {# cards}} from Trello', { n: added }) } })
   }
   if (ext === '.rtf' || (ext === '.doc' && bytes.toString('latin1', 0, 5) === '{\\rtf')) {
     const { html, warnings } = importRtf(bytes)
     return made('paged', (ydoc) => {
       ydoc.transact(() => ydoc.getMap('page').set('setup', DEFAULT_PAGE), 'local')
-      return { content: { type: 'html', value: html }, warnings, warningText: warnings ? `${warnings} picture${warnings === 1 ? '' : 's'} or table${warnings === 1 ? '' : 's'} came over as text or were left out.` : '' }
+      return { content: { type: 'html', value: html }, warnings, warningText: warnings ? $t('{warnings, plural, one {# picture} other {# pictures}} or {warnings, plural, one {table} other {tables}} were converted to text or omitted.', { warnings }) : '' }
     })
   }
   if (ext === '.ipynb' && editable(bytes)) return made('notebook', async (ydoc) => { await openIpynb(ydoc, bytes); return { content: null, warnings: 0 } })
   if (ext === '.xlsx' || ext === '.ods' || ext === '.csv' || ext === '.tsv') {
     return made('sheet', async (ydoc) => {
-      if (ext === '.xlsx' || ext === '.ods') { const { left } = await (ext === '.ods' ? openOds : openXlsx)(ydoc, bytes); const said = leftOut(left); return { content: null, warnings: said ? 1 : 0, warningText: said && `${said} didn’t come over.` } }
+      if (ext === '.xlsx' || ext === '.ods') { const { left } = await (ext === '.ods' ? openOds : openXlsx)(ydoc, bytes); const said = leftOut(left); return { content: null, warnings: said ? 1 : 0, warningText: said && $t('{said} couldn’t be imported.', { said }) } }
       const { warnings } = importCsv(ydoc, bytes.toString('utf8'), { name: title.slice(0, 80) })
       return { content: null, warnings }
     })
@@ -559,7 +561,7 @@ const importBytes = orDamaged(async (bytes, name, folderId) => {
     const { sheets, formulas, cut } = readXls(bytes)
     return made('sheet', (ydoc) => {
       fillSheets(ydoc, sheets)
-      return { content: null, warnings: formulas + (cut ? 1 : 0), warningText: [formulas ? `${formulas} formula${formulas === 1 ? '' : 's'} came over as ${formulas === 1 ? 'its answer' : 'their answers'}.` : '', cut ? 'It was too big to bring over all of it.' : ''].filter(Boolean).join(' ') }
+      return { content: null, warnings: formulas + (cut ? 1 : 0), warningText: [formulas ? $t('{formulas, plural, one {# formula} other {# formulas}} imported as {formulas, plural, one {its value} other {their values}}.', { formulas }) : '', cut ? $t('The file was too large to import completely.') : ''].filter(Boolean).join(' ') }
     })
   }
   if (ext === '.ppt') {
@@ -581,20 +583,20 @@ const importBytes = orDamaged(async (bytes, name, folderId) => {
           }
         })
       })
-      return { content: null, warnings: 1, note: `${slides.length} slide${slides.length === 1 ? '' : 's'}`, warningText: 'An old .ppt comes over as its words, slide by slide. For its pictures and layout, save it as .pptx first.' }
+      return { content: null, warnings: 1, note: $t('{n, plural, one {# slide} other {# slides}}', { n: slides.length }), warningText: $t('Only the text of .ppt files is imported. To keep images and layout, save the file as .pptx first.') }
     })
   }
   if (ext === '.doc' && bytes.readUInt32BE(0) === 0xd0cf11e0) { // (some .doc files are really RTF or text)
     const html = await readDoc(bytes)
     return made('paged', (ydoc) => {
       ydoc.transact(() => ydoc.getMap('page').set('setup', DEFAULT_PAGE), 'local')
-      return { content: { type: 'html', value: html }, warnings: 1, warningText: 'An old .doc comes over as its words and tables. For its pictures and styles, save it as .docx first.' }
+      return { content: { type: 'html', value: html }, warnings: 1, warningText: $t('Only the text and tables of .doc files are imported. To keep images and styles, save the file as .docx first.') }
     })
   }
   if (ext === '.pptx' || ext === '.odp') {
     return made('slides', async (ydoc) => {
       const { slides, left } = await (ext === '.odp' ? openOdp : openPptx)(ydoc, bytes)
-      return { content: null, warnings: left.length, note: `${slides} slide${slides === 1 ? '' : 's'}`, warningText: left.length ? `It also has ${leftOut(left)}, which can’t be edited here.` : '' }
+      return { content: null, warnings: left.length, note: $t('{n, plural, one {# slide} other {# slides}}', { n: slides }), warningText: left.length ? $t('It also contains {leftOut}, which can’t be edited here.', { leftOut: leftOut(left) }) : '' }
     })
   }
   // Music: a song's notes, and the recordings a DAWproject holds, beside it.
@@ -602,7 +604,7 @@ const importBytes = orDamaged(async (bytes, name, folderId) => {
     return made('music', async (ydoc) => {
       const song = await readSongFile(name, bytes, (n, b) => withFile(n, b, (file) => drive.upload(file, { folderId })))
       putInSong(ydoc, song)
-      return { content: null, warnings: 0, note: `${song.tracks.length} track${song.tracks.length === 1 ? '' : 's'}` }
+      return { content: null, warnings: 0, note: $t('{n, plural, one {# track} other {# tracks}}', { n: song.tracks.length }) }
     })
   }
   // Photoshop files become paintings, layer for layer.
@@ -614,7 +616,7 @@ const importBytes = orDamaged(async (bytes, name, folderId) => {
         setPage(ydoc, page)
         for (const l of layers) updateLayer(ydoc, addLayer(ydoc, { name: l.name, marks: [l.mark] }), { visible: l.visible, opacity: l.opacity, blend: l.blend })
       })
-      return { content: null, warnings: left, note: `${layers.length} layer${layers.length === 1 ? '' : 's'}`, warningText: left ? `${left} effect${left === 1 ? '' : 's'} or adjustment${left === 1 ? '' : 's'} didn’t come over.` : '' }
+      return { content: null, warnings: left, note: $t('{n, plural, one {# layer} other {# layers}}', { n: layers.length }), warningText: left ? $t('{left, plural, one {# effect} other {# effects}} or {left, plural, one {adjustment} other {adjustments}} couldn’t be imported.', { left }) : '' }
     })
   }
   // Diagrams: draw.io files and Mermaid flowcharts become boards.
@@ -625,39 +627,39 @@ const importBytes = orDamaged(async (bytes, name, folderId) => {
   if (ext === '.drawio' || ext === '.dio') {
     return made('whiteboard', (ydoc) => {
       const { left } = importDrawio(ydoc, bytes.toString('utf8'))
-      return { content: null, warnings: left, warningText: left ? `${left} picture${left === 1 ? ' that’s' : 's that are'} kept somewhere else didn’t come over.` : '' }
+      return { content: null, warnings: left, warningText: left ? $t('{left} externally stored image{left, plural, one { that’s} other {s that are}} couldn’t be imported.', { left }) : '' }
     })
   }
   if (ext === '.vcf' || ext === '.vcard') {
     return made('contacts', (ydoc) => {
       const cards = parseVcf(bytes.toString('utf8'))
-      if (!cards.length) throw new Error('There’s no one in that file.')
+      if (!cards.length) throw new Error($t('This file contains no contacts.'))
       mergeContacts(ydoc, cards)
-      return { content: null, warnings: 0, note: `${cards.length} ${cards.length === 1 ? 'person' : 'people'}` }
+      return { content: null, warnings: 0, note: $t('{n, plural, one {# person} other {# people}}', { n: cards.length }) }
     })
   }
   if (ext === '.vsdx') {
     return made('whiteboard', async (ydoc) => {
       const { pages, left } = await importVsdx(ydoc, bytes)
-      return { content: null, warnings: left, note: `${pages} page${pages === 1 ? '' : 's'}`, warningText: left ? `${left} picture${left === 1 ? '' : 's'} or embedded object${left === 1 ? '' : 's'} didn’t come over.` : '' }
+      return { content: null, warnings: left, note: $t('{n, plural, one {# page} other {# pages}}', { n: pages }), warningText: left ? $t('{left, plural, one {# image} other {# images}} or embedded {left, plural, one {object} other {objects}} couldn’t be imported.', { left }) : '' }
     })
   }
   if (ext === '.excalidraw') {
     return made('whiteboard', (ydoc) => {
       const { left } = importExcalidraw(ydoc, bytes.toString('utf8'))
-      return { content: null, warnings: left, warningText: left ? `${left} picture${left === 1 ? '' : 's'} or frame${left === 1 ? '' : 's'} didn’t come over.` : '' }
+      return { content: null, warnings: left, warningText: left ? $t('{left, plural, one {# image} other {# images}} or {left, plural, one {frame} other {frames}} couldn’t be imported.', { left }) : '' }
     })
   }
   if (ext === '.ics') {
     return made('calendar', (ydoc) => {
       const { added, simplified } = importIcs(ydoc, bytes.toString('utf8'))
-      return { content: null, warnings: simplified, note: `${added} event${added === 1 ? '' : 's'}`, warningText: simplified ? `${simplified} repeating event${simplified === 1 ? '' : 's'} became one-off events.` : '' }
+      return { content: null, warnings: simplified, note: $t('{n, plural, one {# event} other {# events}}', { n: added }), warningText: simplified ? $t('{n, plural, one {# repeating event} other {# repeating events}} converted to single events.', { n: simplified }) : '' }
     })
   }
   if (ext === '.docx' || ext === '.odt') {
     return made('paged', async (ydoc) => {
       const { left } = await (ext === '.odt' ? openOdt : openDocx)(ydoc, bytes)
-      return { content: null, warnings: left.length, warningText: left.length ? `It also has ${leftOut(left)}, which can’t be edited here.` : '' }
+      return { content: null, warnings: left.length, warningText: left.length ? $t('It also contains {leftOut}, which can’t be edited here.', { leftOut: leftOut(left) }) : '' }
     })
   }
   if (ext === '.md' || ext === '.markdown') {
@@ -684,7 +686,7 @@ const TAKES = new Set(['file:export', 'page:pdf', 'page:save', 'files:save', 'fi
 // Answers a call from the window: never while it's locked.
 function handle (channel, fn) {
   ipcMain.handle(channel, (e, ...args) => {
-    if (unlocking) throw new Error('commonplace is locked.')
+    if (unlocking) throw new Error($t('commonplace is locked.'))
     if (TAKES.has(channel)) for (const id of [args[0]].flat().map((a) => a?.docId ?? a)) if (typeof id === 'string' && drive.files.has(id) && !drive.mayTake(id)) throw new Error(NO_TAKING)
     return fn(e, ...args)
   })
@@ -724,7 +726,7 @@ function registerIpc () {
   handle('link:open', (_e, url) => openExternal(url))
   handle('clipboard:write', (_e, text) => clipboard.writeText(String(text)))
   // One of the app's own typefaces, as a file (to go inside a picture).
-  handle('type:file', (_e, name) => { if (!/^[a-z0-9-]+\.woff2$/.test(name)) throw new Error('That isn’t a typeface.'); return fs.readFile(path.join(here, '..', 'renderer', 'dist', 'type', name)) })
+  handle('type:file', (_e, name) => { if (!/^[a-z0-9-]+\.woff2$/.test(name)) throw new Error($t('This isn’t a font file.')); return fs.readFile(path.join(here, '..', 'renderer', 'dist', 'type', name)) })
   // commonBooks: pages, pictured for turning (book-pages.js).
   handle('book:picture', (e, rect) => pictureOf(e.sender, rect))
   handle('book:draw', (_e, ask) => drawBookPage(here, ask))
@@ -733,7 +735,7 @@ function registerIpc () {
   // work on together where one of the apps here edits it, or all just as
   // they are.
   handle('add:pick', async (_e, what) => {
-    const { canceled, filePaths } = await dialog.showOpenDialog(win, what === 'folder' ? { title: 'Add a folder', properties: ['openDirectory', 'multiSelections'] } : { title: 'Add files', properties: ['openFile', 'multiSelections'], ...(what === 'zip' ? { filters: [{ name: 'Zip', extensions: ['zip'] }] } : {}) })
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, what === 'folder' ? { title: $t('Add a folder'), properties: ['openDirectory', 'multiSelections'] } : { title: $t('Add files'), properties: ['openFile', 'multiSelections'], ...(what === 'zip' ? { filters: [{ name: $t('Zip'), extensions: ['zip'] }] } : {}) })
     return canceled ? null : filePaths
   })
   handle('add:look', (_e, paths) => { const from = movesFrom(paths); return from ? { from } : lookAt(paths) })
@@ -768,13 +770,13 @@ function registerIpc () {
   handle('file:pickImage', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog(win, {
       properties: ['openFile'],
-      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }]
+      filters: [{ name: $t('Images'), extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }]
     })
     if (canceled || !filePaths[0]) return null
     const type = IMAGE_TYPES[path.extname(filePaths[0]).toLowerCase()]
     const bytes = await fs.readFile(filePaths[0])
-    if (!type) throw new Error('That file type isn\u2019t supported. Use PNG, JPEG, GIF or WebP.')
-    if (bytes.length > MAX_IMAGE_BYTES) throw new Error('That image is over 8 MB. Images are stored inside the document, so use a smaller one.')
+    if (!type) throw new Error($t('This file type isn’t supported. Use PNG, JPEG, GIF or WebP.'))
+    if (bytes.length > MAX_IMAGE_BYTES) throw new Error($t('This image is over 8 MB. Images are stored inside the document, so choose a smaller one.'))
     return { src: `data:${type};base64,${bytes.toString('base64')}`, alt: path.basename(filePaths[0], path.extname(filePaths[0])) }
   })
 
@@ -853,7 +855,7 @@ function registerIpc () {
     setTaskDone: (boardId, cardId, done) => links.setTaskDone(boardId, cardId, Boolean(done))
   }
   handle('work', (_e, call, ...args) => {
-    if (!Object.hasOwn(WORK_CALLS, call)) throw new Error('No such thing to do.')
+    if (!Object.hasOwn(WORK_CALLS, call)) throw new Error($t('Unknown action.'))
     return WORK_CALLS[call](...args)
   })
   handle('drive:star', (_e, docId, on) => drive.star(docId, on))
@@ -868,14 +870,14 @@ function registerIpc () {
   handle('links:copy', (_e, id) => { const link = drive.linkText(id); if (link) clipboard.writeText(link); return Boolean(link) })
   handle('links:stop', (_e, docId, id) => drive.stopLink(docId, id))
   handle('access:log', (_e, docId) => drive.accessLog(docId))
-  handle('access:log-save', (_e, docId, csv) => saveAs(`${drive.describe(docId)?.title || 'File'} access`, 'csv', '\uFEFF' + String(csv), 'CSV'))
+  handle('access:log-save', (_e, docId, csv) => saveAs(`${drive.describe(docId)?.title || $t('File')} access`, 'csv', '\uFEFF' + String(csv), 'CSV'))
   handle('access:take', (_e, docId, allow) => drive.setTakeAllowed(docId, Boolean(allow)))
   // Organizations (Settings → Organization).
   const ORG_CALLS = new Set(['orgs', 'createOrg', 'renameOrg', 'setOrgAdmin', 'setOrgGroup', 'removeOrgGroup', 'setInGroup', 'createOrgFolder', 'createOrgQueue', 'addOrgFolder', 'removeOrgFolder', 'setOrgAccess', 'setOrgRules', 'removeFromOrg', 'orgLog', 'approveRequest', 'declineRequest'])
   handle('org', (_e, call, ...args) => {
     if (call === 'levels') return ORG_LEVELS
     if (call === 'orgInvite') { const link = drive.orgInvite(...args); clipboard.writeText(link); return link }
-    if (!ORG_CALLS.has(call)) throw new Error('No such thing to do.')
+    if (!ORG_CALLS.has(call)) throw new Error($t('Unknown action.'))
     return drive[call](...args)
   })
   handle('person:swap-places', (_e, oldId, newId) => drive.swapPlaces(String(oldId), String(newId)))
@@ -895,7 +897,7 @@ function registerIpc () {
   handle('lock:idle', (_e, minutes) => { lock.setIdleMinutes(Number(minutes)); return lockState() })
   handle('lock:set', async (_e, { now = '', next = '' } = {}) => {
     const dir = app.getPath('userData')
-    if (lock.on && !(await lock.unlock(now))) throw new Error('That isn’t your passphrase.')
+    if (lock.on && !(await lock.unlock(now))) throw new Error($t('Incorrect passphrase.'))
     if (next) {
       await lock.set(next, storageKey, { idleMinutes: lock.on ? lock.idleMinutes : 15 })
       // Only now, with the passphrase known to work: the other copy goes.
@@ -911,10 +913,10 @@ function registerIpc () {
   handle('doc:open', (_e, docId, clientId) => {
     if (localDocs?.has(docId)) return localDocs.state(docId)
     const doc = drive.getDoc(docId)
-    if (!doc && drive.describe(docId)?.ended) throw new Error('Your access to this file ended, and its owner asked for your copy to be removed. You can remove it from your Drive.')
-    if (!doc) throw new Error('This file is no longer in your Drive.')
+    if (!doc && drive.describe(docId)?.ended) throw new Error($t('Your access to this file ended, and the owner asked for your copy to be deleted. You can remove it from your Drive.'))
+    if (!doc) throw new Error($t('This file is no longer in your Drive.'))
     const org = drive.orgOf(docId)
-    if (org && !lock.on && drive.orgRules(org).passphrase) throw new Error('The organization this file belongs to asks for a passphrase on this computer. Set one in Settings → Security.')
+    if (org && !lock.on && drive.orgRules(org).passphrase) throw new Error($t('The organization that owns this file requires a passphrase on this computer. Set one in Settings → Security.'))
     openDocs.add(docId)
     drive.setOpen(docId, true)
     drive.engine.registerLocalClient(docId, clientId)
@@ -947,6 +949,7 @@ function registerIpc () {
   handle('conflicts:list', (_e, docId) => drive.conflicts(docId))
   handle('conflicts:resolve', (_e, docId, id, choice) => drive.resolveConflict(docId, id, choice))
 
+  registerLanguage(handle)
   registerComputers(handle, main)
   registerViewing(handle, main)
   registerLocal(handle, main)
@@ -960,7 +963,7 @@ function registerIpc () {
   // Uploaded files. Size limits, approval and free-space checks are in
   // drive/files.js; here are the dialogs and opening them.
   handle('files:uploadVersion', async (_e, docId) => {
-    const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: 'Upload a new version', properties: ['openFile'] })
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: $t('Upload a new version'), properties: ['openFile'] })
     if (canceled || !filePaths[0]) return false
     await drive.uploadVersion(docId, filePaths[0])
     return true
@@ -979,8 +982,8 @@ function registerIpc () {
   handle('mail:archive', (_e, docId) => mail.readArchive(docId))
   handle('mail:attachment', async (_e, docId, messageId, index) => {
     const a = await mail.attachment(docId, String(messageId), Number(index))
-    if (!a) throw new Error('That attachment couldn’t be found.')
-    const { canceled, filePath } = await dialog.showSaveDialog(win, { title: 'Save attachment', defaultPath: path.join(app.getPath('downloads'), safeFileName(a.name)) })
+    if (!a) throw new Error($t('The attachment couldn’t be found.'))
+    const { canceled, filePath } = await dialog.showSaveDialog(win, { title: $t('Save attachment'), defaultPath: path.join(app.getPath('downloads'), safeFileName(a.name)) })
     if (canceled || !filePath) return null
     await fs.writeFile(filePath, a.content)
     return path.basename(filePath)
@@ -989,7 +992,7 @@ function registerIpc () {
   handle('files:removeCopy', (_e, docId) => drive.removeDownloadedCopy(docId))
   handle('files:save', async (_e, docId) => {
     const st = drive.describe(docId)?.upload
-    if (!st?.ready) throw new Error('This file isn’t on this computer yet.')
+    if (!st?.ready) throw new Error($t('This file isn’t on this computer yet.'))
     const { canceled, filePath } = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('downloads'), safeFileName(st.name)) })
     if (canceled || !filePath) return null
     await drive.uploads.saveTo(docId, filePath)
@@ -999,8 +1002,8 @@ function registerIpc () {
   // Never for kinds that can run code: those can only be saved.
   handle('files:open', async (_e, docId) => {
     const st = drive.describe(docId)?.upload
-    if (!st?.ready) throw new Error('This file isn’t on this computer yet.')
-    if (fileKind(st.name).risky) throw new Error('This kind of file can run programs, so commonplace won’t open it. Save a copy instead, and open it only if you trust it.')
+    if (!st?.ready) throw new Error($t('This file isn’t on this computer yet.'))
+    if (fileKind(st.name).risky) throw new Error($t('This type of file can run programs, so commonplace won’t open it. Save a copy instead, and open it only if you trust it.'))
     const dir = path.join(app.getPath('temp'), 'commonplace-open', docId)
     await fs.mkdir(dir, { recursive: true })
     const target = await drive.uploads.saveTo(docId, path.join(dir, safeFileName(st.name)))
@@ -1040,13 +1043,13 @@ function registerIpc () {
       const docId = String(src.docId)
       const f = drive.describe(docId)
       if (f?.kind === 'file') {
-        if (!f.upload?.ready) return { why: 'This file isn’t on this computer yet. Open it to see how it’s coming along.' }
+        if (!f.upload?.ready) return { why: $t('This file isn’t on this computer yet. Open it to see its progress.') }
         const p = previewUpload(docId)
         return p ? { id: docId, ...p } : {}
       }
       const doc = drive.getDoc(docId)
       const app = APPS.find((a) => a.kind === f?.kind)
-      if (!doc || !app) throw new Error('This file isn’t here any more.')
+      if (!doc || !app) throw new Error($t('This file is no longer here.'))
       if (isPage(f.title)) return { kind: 'page', id: docId }
       return peekDoc(app, doc.ydoc, f.title)
     }
@@ -1061,10 +1064,10 @@ function registerIpc () {
   // upload stays as it is).
   handle('files:toCode', async (_e, docId) => {
     const st = drive.describe(docId)?.upload
-    if (!st?.ready) throw new Error('This file isn’t on this computer yet.')
-    if (st.size > MAX_CODE_BYTES) throw new Error('This file is too large to edit here. Save a copy and open it in an editor on your computer.')
+    if (!st?.ready) throw new Error($t('This file isn’t on this computer yet.'))
+    if (st.size > MAX_CODE_BYTES) throw new Error($t('This file is too large to edit here. Save a copy and open it in another editor.'))
     const bytes = drive.uploads.read(docId, MAX_CODE_BYTES)
-    if (!bytes || !looksLikeText(bytes)) throw new Error('This isn’t a text file.')
+    if (!bytes || !looksLikeText(bytes)) throw new Error($t('This isn’t a text file.'))
     return drive.createFromText('code', st.name, decodeText(bytes), { folderId: drive.describe(docId).folderId })
   })
   // Calls (renderer/calls.js): WebRTC between the people in a file or a
@@ -1076,28 +1079,28 @@ function registerIpc () {
   // Another file this one is compared with, or filled from (other-files.js).
   handle('doc:state', (_e, docId) => {
     const doc = drive.getDoc(String(docId))
-    if (!doc) throw new Error('This file is no longer in your Drive.')
+    if (!doc) throw new Error($t('This file is no longer in your Drive.'))
     return Y.encodeStateAsUpdate(doc.ydoc)
   })
   handle('other:pick', async (_e, what) => {
     const kind = KINDS[what]
     if (!kind) return null
-    const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: what === 'table' ? 'Choose a spreadsheet' : 'Choose a document', properties: ['openFile'], filters: [{ name: kind.name, extensions: kind.extensions }] })
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: what === 'table' ? $t('Choose a spreadsheet') : $t('Choose a document'), properties: ['openFile'], filters: [{ name: kind.name, extensions: kind.extensions }] })
     return canceled || !filePaths[0] ? null : readOther(filePaths[0], what)
   })
   handle('letters:make', async (_e, job, each, docId) => {
     const ydoc = drive.getDoc(String(docId))?.ydoc
     const work = { ...job, look: ydoc ? readLook(ydoc) : null }
-    if (!each) { const saved = await saveAs(`${job.title} (letters)`, 'docx', await letters(work), 'Word document'); return saved && `Saved ${saved}` }
-    const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: 'Choose a folder for the letters', buttonLabel: 'Put them here', properties: ['openDirectory', 'createDirectory'] })
+    if (!each) { const saved = await saveAs(`${job.title} (letters)`, 'docx', await letters(work), $t('Word document')); return saved && $t('Saved {saved}', { saved }) }
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: $t('Choose a folder for the letters'), buttonLabel: $t('Choose this folder'), properties: ['openDirectory', 'createDirectory'] })
     if (canceled || !filePaths[0]) return null
     const n = await letterFiles(work, filePaths[0])
-    return `Made ${n} file${n === 1 ? '' : 's'} in ${path.basename(filePaths[0])}`
+    return $t('Made {n, plural, one {# file} other {# files}} in {basename}', { n, basename: path.basename(filePaths[0]) })
   })
   // Text the window made (highlights, say), saved where the person picks.
   handle('files:save-text', async (_e, name, content) => {
     const ext = path.extname(String(name)).slice(1) || 'txt'
-    const { canceled, filePath } = await dialog.showSaveDialog(win, { title: 'Save', defaultPath: String(name).replace(/[/\\]/g, '-'), filters: [{ name: ext.toUpperCase(), extensions: [ext] }] })
+    const { canceled, filePath } = await dialog.showSaveDialog(win, { title: $t('Save'), defaultPath: String(name).replace(/[/\\]/g, '-'), filters: [{ name: ext.toUpperCase(), extensions: [ext] }] })
     if (canceled || !filePath) return null
     await fs.writeFile(filePath, String(content ?? ''), 'utf8')
     return path.basename(filePath)
@@ -1124,7 +1127,7 @@ function registerIpc () {
   handle('open:start', async (_e, spaceId, options = {}) => {
     let root = options.root
     if (!root) {
-      const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: 'Keep as files in…', buttonLabel: 'Keep files here', properties: ['openDirectory', 'createDirectory'] })
+      const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: $t('Keep as files in…'), buttonLabel: $t('Keep files here'), properties: ['openDirectory', 'createDirectory'] })
       if (canceled || !filePaths[0]) return null
       root = filePaths[0]
     }
@@ -1200,7 +1203,7 @@ function registerIpc () {
   handle('wiki:pages', (_e, docId) => links.wikiPages(String(docId)))
   handle('wiki:query', (_e, docId, rule) => links.wikiQuery(String(docId), rule && typeof rule === 'object' ? rule : {}))
   handle('wiki:backlinks', (_e, docId) => links.backlinks(String(docId)))
-  handle('words:shown', (_e, docId) => { if (!drive.mayTake(String(docId))) throw new Error('Whoever shared this doesn’t let its words be copied.'); return drive.words.inPicture(String(docId)) })
+  handle('words:shown', (_e, docId) => { if (!drive.mayTake(String(docId))) throw new Error($t('The owner doesn’t allow text to be copied from this file.')); return drive.words.inPicture(String(docId)) })
   handle('words:find', (_e, q) => drive.words.find(String(q || '').slice(0, 200)))
   handle('wiki:new-page', (_e, docId, title, options) => links.newPage(String(docId), String(title || ''), options || {}))
 
@@ -1208,9 +1211,9 @@ function registerIpc () {
   handle('backup:status', () => backups.status())
   handle('backup:create', async () => {
     const { canceled, filePath } = await dialog.showSaveDialog(win, {
-      title: 'Save your backup',
-      defaultPath: path.join(app.getPath('documents'), 'commonplace backup.cpbackup'),
-      filters: [{ name: 'commonplace backup', extensions: ['cpbackup'] }]
+      title: $t('Save your backup'),
+      defaultPath: path.join(app.getPath('documents'), $t('commonplace backup.cpbackup')),
+      filters: [{ name: $t('commonplace backup'), extensions: ['cpbackup'] }]
     })
     if (canceled || !filePath) return null
     return backups.create(filePath)
@@ -1219,14 +1222,14 @@ function registerIpc () {
   handle('backup:stop', () => backups.stop())
   handle('backup:pick', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog(win, {
-      title: 'Choose your backup',
+      title: $t('Choose your backup'),
       properties: ['openFile'],
-      filters: [{ name: 'commonplace backup', extensions: ['cpbackup'] }, { name: 'All files', extensions: ['*'] }]
+      filters: [{ name: $t('commonplace backup'), extensions: ['cpbackup'] }, { name: $t('All files'), extensions: ['*'] }]
     })
     return canceled || !filePaths[0] ? null : filePaths[0]
   })
   handle('backup:restore', async (_e, file, recoveryKey) => {
-    if (!drive.isEmpty) throw new Error('This computer already has files. A backup can only be restored on a computer with an empty Drive.')
+    if (!drive.isEmpty) throw new Error($t('This computer already has files. A backup can be restored only on a computer with an empty Drive.'))
     const { payload, lock } = readBackupFile(file, recoveryKey)
     const result = await restoreBackup({ payload, recoveryKey, dataDir: app.getPath('userData'), beforeInstall: () => { openDocs.clear(); return (mail?.destroy(), drive.stop()) } })
     await startDrive()
@@ -1280,13 +1283,30 @@ function updateTray () {
   if (!hereOn?.on) { tray?.destroy(); tray = null; return }
   if (tray) return
   tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }))
-  tray.setToolTip('commonplace is keeping files for others')
+  tray.setToolTip($t('commonplace is keeping files for others'))
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Open commonplace', click: showWindow },
+    { label: $t('Open commonplace'), click: showWindow },
     { type: 'separator' },
-    { label: 'Quit (stops keeping files)', click: () => app.quit() }
+    { label: $t('Quit (stops keeping files)'), click: () => app.quit() }
   ]))
   tray.on('click', showWindow)
+}
+
+// The Drive this computer has, as commonplace starts. Its key can be out of
+// reach for a moment (a keychain that's locked, or not running yet): that's
+// said, and can be tried again, instead of a window that never comes.
+async function openOwnDrive () {
+  for (;;) {
+    try {
+      storageKey = lock.on ? await askToUnlock() : keychainKey(app.getPath('userData'))
+      await startDrive()
+      return true
+    } catch (err) {
+      console.error('[commonplace] opening the Drive', err)
+      const { response } = await dialog.showMessageBox({ type: 'error', title: 'commonplace', message: $t('Your Drive couldn’t be opened'), detail: `${err.message}\n\n${$t('Your files haven’t been changed. If this computer’s keychain is locked, unlock it and try again.')}`, buttons: [$t('Try again'), $t('Quit')], defaultId: 0, cancelId: 1, noLink: true })
+      if (response === 1) { app.quit(); return false }
+    }
+  }
 }
 
 async function startDrive () {
@@ -1301,7 +1321,7 @@ async function startDrive () {
   localDocs = new LocalDocs({ folders: localFolders, apps: drive.appsByType, send })
   // Another of my computers unlinked this one: sign out and delete it all here.
   drive.on('unlinked', () => {
-    pendingNotice = 'This computer was unlinked from your Drive on another computer, so its copy was deleted.'
+    pendingNotice = $t('This computer was unlinked from your Drive on another computer, so its copy was deleted.')
     signOutAndWipe().catch((err) => console.error('[commonplace]', err))
   })
   // Another of my computers removed this one (protection on): say so, and
@@ -1320,10 +1340,10 @@ async function startDrive () {
     for (const item of items) {
       if (['shared', 'overruled'].includes(item.kind) || !Notification.isSupported()) continue
       if (win?.isFocused() && shownDocs.has(item.docId)) continue
-      const title = drive.files.get(item.docId)?.title || 'Untitled'
-      const head = { automation: item.docId ? `“${title}”` : 'Automations', mention: `${item.byName} mentioned you in “${title}”`, reply: `${item.byName} replied in “${title}”`, comment: `${item.byName} commented on “${title}”`, request: `${item.byName} asked for something in “${title}”`, requestReply: `${item.byName} wrote on a request in “${title}”`, requestState: `Your request: ${String(item.about).toLowerCase()}`, askApprove: `${item.byName} asks you to approve “${title}”`, askRead: `${item.byName} asks you to read “${title}”`, approved: `${item.byName} approved “${title}”`, notYet: `${item.byName} said not yet to “${title}”` }[item.kind]
+      const title = drive.files.get(item.docId)?.title || $t('Untitled')
+      const head = { automation: item.docId ? `“${title}”` : $t('Automations'), mention: $t('{byName} mentioned you in “{title}”', { byName: item.byName, title }), reply: $t('{byName} replied in “{title}”', { byName: item.byName, title }), comment: $t('{byName} commented on “{title}”', { byName: item.byName, title }), request: $t('{byName} sent a request in “{title}”', { byName: item.byName, title }), requestReply: $t('{byName} replied to a request in “{title}”', { byName: item.byName, title }), requestState: $t('Your request: {about}', { about: String(item.about).toLowerCase() }), askApprove: $t('{byName} asks for your approval of “{title}”', { byName: item.byName, title }), askRead: $t('{byName} asks you to read “{title}”', { byName: item.byName, title }), approved: $t('{byName} approved “{title}”', { byName: item.byName, title }), notYet: $t('{byName} requested changes to “{title}”', { byName: item.byName, title }) }[item.kind]
       // (Locked: that something happened, not what.)
-      const n = new Notification(unlocking ? { title: 'Something new in commonplace', body: '', icon: ICON } : { title: head, body: item.text, icon: ICON })
+      const n = new Notification(unlocking ? { title: $t('New activity in commonplace'), body: '', icon: ICON } : { title: head, body: item.text, icon: ICON })
       n.on('click', () => { showWindow(); drive.activity.markRead([item.id]); if (item.docId) send('activity:open', item.docId, item.threadId); else send('automations:open') })
       n.show()
     }
@@ -1413,7 +1433,7 @@ app.whenReady().then(async () => {
     }
   })
   const last = updates.takeLastResult()
-  if (last) pendingNotice = last.ok ? 'commonplace was updated to the newest version.' : (app.isPackaged ? `commonplace couldn’t install the new version, and is still on this one. It will try again; what happened is in ${last.log}.` : `commonplace couldn’t update itself. Run the install command again, or see ${last.log}.`)
+  if (last) pendingNotice = last.ok ? 'commonplace was updated to the newest version.' : (app.isPackaged ? $t('commonplace couldn’t install the update and is still running the current version. It will try again. Details are in {log}.', { log: last.log }) : $t('commonplace couldn’t update itself. Run the install command again, or see {log} for details.', { log: last.log }))
   registerIpc()
   serveFiles(() => drive, lightCopies)
   servePages(() => drive, () => localDocs, path.join(app.getPath('userData'), 'kept-by-pages'))
@@ -1421,8 +1441,7 @@ app.whenReady().then(async () => {
   words = new WordsAsker({ send, show: () => showWindow() })
   hereOn = new HereAlwaysOn({ dir: path.join(app.getPath('userData'), 'always-on'), read: readSettings, write: writeSettings, swarm: ownSwarm, apps: APPS, version: app.getVersion(), storageKey: () => storageKey, drive: () => drive, ask: (question) => words.ask(question), changed: () => { send('here:changed', hereOn.state()); updateTray() } })
   lock = new Lock(app.getPath('userData'))
-  storageKey = lock.on ? await askToUnlock() : keychainKey(app.getPath('userData'))
-  await startDrive()
+  if (!await openOwnDrive()) return
   await hereOn.resume().catch((err) => console.error('[commonplace] always-on', err))
   updateTray()
   if (!hereOn.on || !startedHidden()) createWindow()

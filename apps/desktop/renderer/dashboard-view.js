@@ -5,6 +5,7 @@
 // What a tile came to is kept in the dashboard, so people who don't have the
 // file it reads see it too, as it was when somebody who does last looked.
 
+import { $t, listed, within } from '@commonplace/words'
 import * as Y from 'yjs'
 import { COLUMNS, settle, stacked } from '@commonplace/dashboard/grid'
 import { addTile, copyTile, deleteTile, keepShown, readShown, readTiles, updateTile, DASH, KINDS, SHOWN, TILES } from '@commonplace/dashboard/model'
@@ -78,7 +79,7 @@ export function mountDashboard (o) {
       reveal: (a) => v.nodes.get(a.id)?.scrollIntoView({ block: 'center', behavior: 'smooth' }),
       mark: (threads) => { v.commentCounts = countBy(threads, 'tile'); badges(v.root, '.dash-tile[data-tile]', 'data-tile', v.commentCounts) }
     },
-    notes: () => { const n = readTiles(v.ydoc).length; return [{ text: `${n} tile${n === 1 ? '' : 's'}` }] },
+    notes: () => { const n = readTiles(v.ydoc).length; return [{ text: $t('{n, plural, one {# tile} other {# tiles}}', { n }) }] },
     preview (update) {
       const ydoc = new Y.Doc()
       Y.applyUpdate(ydoc, update)
@@ -115,8 +116,8 @@ const nameOf = (t) => (t ? t.title || (t.kind === 'words' ? t.words.replace(/[#*
 function toolbar (v) {
   const add = (kind) => () => { const id = addTile(v.ydoc, kind); v.picked = id; draw(v); v.nodes.get(id)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); openTilePanel(v, id) }
   return toolbarGroups([
-    [toolButton('undo', 'Undo', icons.undo, () => v.undo.undo(), { key: 'Mod-Z' }), toolButton('redo', 'Redo', icons.redo, () => v.undo.redo(), { key: 'Mod-Shift-Z' })],
-    [labeledButton('chart', 'Chart', icons.chart, add('chart')), labeledButton('number', 'Number', icons.math, add('number')), labeledButton('table', 'Table', icons.table, add('table')), labeledButton('words', 'Words', icons.color, add('words')), labeledButton('filter', 'Filter', icons.filter, add('filter'))]
+    [toolButton('undo', $t('Undo'), icons.undo, () => v.undo.undo(), { key: 'Mod-Z' }), toolButton('redo', $t('Redo'), icons.redo, () => v.undo.redo(), { key: 'Mod-Shift-Z' })],
+    [labeledButton('chart', $t('Chart'), icons.chart, add('chart')), labeledButton('number', $t('Number'), icons.math, add('number')), labeledButton('table', $t('Table'), icons.table, add('table')), labeledButton('words', $t('Text'), icons.color, add('words')), labeledButton('filter', $t('Filter'), icons.filter, add('filter'))]
   ])
 }
 
@@ -193,9 +194,9 @@ export function draw (v) {
 }
 
 const welcome = (v) => [
-  el('h2', {}, 'A dashboard'),
-  el('p', {}, 'Charts and numbers from your spreadsheets, tables, projects and data files, side by side and up to date.'),
-  v.writable ? el('div', { class: 'bar-actions' }, el('button', { type: 'button', class: 'btn btn-primary', onclick: () => { const id = addTile(v.ydoc, 'chart'); v.picked = id; draw(v); openTilePanel(v, id) } }, 'Add a chart')) : null
+  el('h2', {}, $t('Dashboard')),
+  el('p', {}, $t('Charts and figures from your spreadsheets, tables, projects and data files, always up to date.')),
+  v.writable ? el('div', { class: 'bar-actions' }, el('button', { type: 'button', class: 'btn btn-primary', onclick: () => { const id = addTile(v.ydoc, 'chart'); v.picked = id; draw(v); openTilePanel(v, id) } }, $t('Add a chart'))) : null
 ].filter(Boolean)
 
 // What a tile shows now: worked out here, or as it was kept.
@@ -218,7 +219,7 @@ function fill (v, node, t, [w, h]) {
   const named = t.title || (reads(t) ? autoTitle(s.answer, t) : '')
   head.replaceChildren(el('h3', {}, named), ...[
     s.away && s.answer ? el('button', { type: 'button', class: 'dt-away', title: awayWords(t, s), 'aria-label': awayWords(t, s) }, svg(icons.clock)) : null,
-    el('button', { type: 'button', class: 'dt-more', 'aria-label': `${named || KINDS[t.kind]}: more`, 'aria-haspopup': 'menu', onclick: (e) => { e.stopPropagation(); tileMenu(v, t, e.currentTarget) } }, svg(icons.more))
+    el('button', { type: 'button', class: 'dt-more', 'aria-label': $t('{named}: more options', { named: named || KINDS[t.kind] }), 'aria-haspopup': 'menu', onclick: (e) => { e.stopPropagation(); tileMenu(v, t, e.currentTarget) } }, svg(icons.more))
   ].filter(Boolean))
   head.hidden = !named && !v.writable && t.kind === 'words'
   const body = node.children[1]
@@ -227,10 +228,10 @@ function fill (v, node, t, [w, h]) {
 }
 
 function inside (v, t, s, width, height) {
-  if (t.kind === 'words') return t.words.trim() ? wordsTile(t.words) : el('p', { class: 'dt-none' }, v.writable ? 'Write something' : '')
+  if (t.kind === 'words') return t.words.trim() ? wordsTile(t.words) : el('p', { class: 'dt-none' }, v.writable ? $t('Add text') : '')
   if (t.kind === 'filter') return drawFilter(v, t)
-  if (!t.from) return el('p', { class: 'dt-none' }, v.writable ? 'Choose what it shows' : '')
-  if (!s.answer) return el('p', { class: 'dt-none' }, !s.away ? 'Reading…' : s.away === 'none' ? `From “${t.from.name || 'a file'}”, which you don’t have` : s.away === 'gone' ? `It isn’t in “${t.from.name || 'its file'}” any more` : s.away)
+  if (!t.from) return el('p', { class: 'dt-none' }, v.writable ? $t('Choose what to show') : '')
+  if (!s.answer) return el('p', { class: 'dt-none' }, !s.away ? $t('Loading…') : s.away === 'none' ? $t('From “{name}”, which you don’t have access to', { name: t.from.name || $t('a file') }) : s.away === 'gone' ? $t('No longer in “{name}”', { name: t.from.name || $t('its file') }) : s.away)
   if (t.kind === 'number') return numberTile(s.answer, s.trend)
   if (t.kind === 'table') return tableTile(s.answer)
   const col = v.cols?.get(t.id)?.find((c) => c.id === t.ask.by)
@@ -252,26 +253,26 @@ function pick (v, col, t, a, i) {
 const autoTitle = (a, t) => {
   if (!a) return t.from?.what || ''
   if (a.rows || !a.totals) return t.from?.what || ''
-  const what = a.totals.map((x) => x.name).join(' and ')
-  return a.by ? `${what} by ${a.by.toLowerCase()}` : what
+  const what = listed(a.totals.map((x) => x.name))
+  return a.by ? $t('{what} by {by}', { what, by: within(a.by) }) : what
 }
-const awayWords = (t, s) => `As it was ${ago(s.at)}${s.away === 'none' ? `. It’s from “${t.from.name}”, which you don’t have` : s.away === 'gone' ? `. It isn’t in “${t.from.name}” any more` : ''}`
+const awayWords = (t, s) => $t('Data from {ago}{isNone, select, true {. The source, “{name}”, isn’t shared with you} other {{isGone, select, true {. No longer in “{name2}”} other {}}}}', { ago: ago(s.at), name: s.away === 'none' ? t.from.name : '', name2: !(s.away === 'none') && s.away === 'gone' ? t.from.name : '', isGone: !(s.away === 'none') && s.away === 'gone', isNone: s.away === 'none' })
 
 // The filters in use that no tile here sets, and taking them off.
 function drawFilters (v, tiles) {
   const own = new Set(tiles.filter((t) => t.kind === 'filter').map((t) => t.column.toLowerCase()))
   const loose = [...v.chosen].filter(([name]) => !own.has(name))
   v.strip.hidden = !loose.length
-  v.strip.replaceChildren(...loose.map(([name, f]) => el('button', { type: 'button', class: 'dash-chip', title: 'Show everything again', onclick: () => { v.chosen.delete(name); v.soon() } }, `${f.name}: ${filterWords(f)}`, el('span', { 'aria-hidden': 'true' }, '×'))))
+  v.strip.replaceChildren(...loose.map(([name, f]) => el('button', { type: 'button', class: 'dash-chip', title: $t('Clear filters'), onclick: () => { v.chosen.delete(name); v.soon() } }, `${f.name}: ${filterWords(f)}`, el('span', { 'aria-hidden': 'true' }, '×'))))
 }
 
 function tileMenu (v, t, anchor) {
   const f = t.from && state.files.find((x) => x.docId === t.from.file && !x.trashedAt)
   openMenu(anchor, [
-    v.writable ? { label: 'Set it up…', icon: icons.filter, onSelect: () => { v.picked = t.id; draw(v); openTilePanel(v, t.id) } } : null,
-    f ? { label: `Open ${f.title || t.from.name}`, icon: kindIcon(f.kind, f.thumb?.kind), onSelect: () => openFile(f.docId) } : null,
-    v.writable ? { label: 'Another like it', icon: icons.plus, onSelect: () => copyTile(v.ydoc, t.id) } : null,
-    v.writable ? { label: 'Delete', danger: true, onSelect: () => { if (v.picked === t.id) { v.picked = null; closeTilePanel(v) } deleteTile(v.ydoc, t.id) } } : null
+    v.writable ? { label: $t('Set up…'), icon: icons.filter, onSelect: () => { v.picked = t.id; draw(v); openTilePanel(v, t.id) } } : null,
+    f ? { label: $t('Open {title}', { title: f.title || t.from.name }), icon: kindIcon(f.kind, f.thumb?.kind), onSelect: () => openFile(f.docId) } : null,
+    v.writable ? { label: $t('Duplicate'), icon: icons.plus, onSelect: () => copyTile(v.ydoc, t.id) } : null,
+    v.writable ? { label: $t('Delete'), danger: true, onSelect: () => { if (v.picked === t.id) { v.picked = null; closeTilePanel(v) } deleteTile(v.ydoc, t.id) } } : null
   ].filter(Boolean), { label: nameOf(t), align: 'end' })
 }
 

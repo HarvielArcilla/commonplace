@@ -3,6 +3,7 @@
 // Read from every address book you have (the background process does the
 // reading; see contacts.js there), kept for a few seconds at a time.
 
+import { $t } from '@commonplace/words'
 import { el, dialog, toast, cleanError } from './ui.js'
 import { cp } from './state.js'
 
@@ -35,25 +36,25 @@ export async function addToContacts ({ name, address }) {
     const res = await cp.addContact({ name: name || '', emails: [{ label: '', value: address }] })
     forget()
     await contacts({ fresh: true })
-    if (res.existed) { toast('They’re already in your contacts.'); return res }
-    toast(`Added ${name || address} to ${res.book || 'your contacts'}.`, { label: 'Open', run: async () => (await import('./doc-view.js')).openDocument(res.docId) })
+    if (res.existed) { toast($t('They’re already in your contacts.')); return res }
+    toast($t('Added {name} to {book}.', { name: name || address, book: res.book || $t('your contacts') }), { label: $t('Open'), run: async () => (await import('./doc-view.js')).openDocument(res.docId) })
     return res
   } catch (err) { toast(cleanError(err)); return null }
 }
 
 // Pick someone from your contacts (with an email address, when asked).
 // Resolves to { name, email, person } or null.
-export async function pickContact ({ title, body, confirm = 'Choose', withEmail = true } = {}) {
+export async function pickContact ({ title, body, confirm = $t('Choose'), withEmail = true } = {}) {
   const all = (await contacts({ fresh: true })).filter((c) => !withEmail || c.emails.length)
   if (!all.length) {
-    toast(withEmail ? 'No one in your contacts has an email address yet.' : 'Your contacts are empty.', { label: 'Open Contacts', run: async () => (await import('./drive-nav.js')).goApp('contacts') })
+    toast(withEmail ? $t('None of your contacts has an email address.') : $t('You have no contacts yet.'), { label: $t('Open Contacts'), run: async () => (await import('./drive-nav.js')).goApp('contacts') })
     return null
   }
   // One row for each address, so someone with two can be reached at either.
   const choices = all.flatMap((c) => (withEmail ? c.emails.map((email) => ({ c, email })) : [{ c, email: c.emails[0] || '' }]))
   let chosen = null
-  const list = el('ul', { class: 'pick-list', role: 'listbox', 'aria-label': 'Contacts' })
-  const search = el('input', { type: 'search', class: 'pick-search', placeholder: 'Search contacts', 'aria-label': 'Search contacts', autocomplete: 'off' })
+  const list = el('ul', { class: 'pick-list', role: 'listbox', 'aria-label': $t('Contacts') })
+  const search = el('input', { type: 'search', class: 'pick-search', placeholder: $t('Search contacts'), 'aria-label': $t('Search contacts'), autocomplete: 'off' })
   const draw = () => {
     const q = search.value.trim().toLowerCase()
     const shown = choices.filter(({ c, email }) => !q || [c.name, c.org, email].some((x) => String(x || '').toLowerCase().includes(q))).slice(0, 200)
@@ -67,11 +68,11 @@ export async function pickContact ({ title, body, confirm = 'Choose', withEmail 
         ondblclick: () => { chosen = x; list.closest('form')?.requestSubmit() },
         onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); chosen = x; list.closest('form')?.requestSubmit() } }
       }, el('span', { class: 'pick-name' }, x.c.name || x.email), el('span', { class: 'pick-sub' }, [x.email, x.c.org].filter(Boolean).join(' · '))))
-      : [el('li', { class: 'pick-none' }, 'No one matches.')]))
+      : [el('li', { class: 'pick-none' }, $t('No matching contacts.'))]))
   }
   search.addEventListener('input', () => { chosen = null; draw() })
   draw()
-  const res = await dialog({ title, body, confirm, fields: [search, list], validate: () => (chosen ? null : 'Pick someone first.') })
+  const res = await dialog({ title, body, confirm, fields: [search, list], validate: () => (chosen ? null : $t('Select someone first.')) })
   if (res?.action !== 'confirm' || !chosen) return null
   return { name: chosen.c.name, email: chosen.email, person: chosen.c.person }
 }

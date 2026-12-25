@@ -28,6 +28,7 @@
 // chunk exchange, so chunks from a relay pass the same checks (asked for,
 // hash matches, within this computer's limits) as chunks from a peer.
 
+import { $t } from '@commonplace/words'
 import { EventEmitter } from 'node:events'
 import crypto from 'node:crypto'
 import * as Y from 'yjs'
@@ -43,7 +44,7 @@ import { fileSecret } from './spaces.js'
 const PUTS_IN_FLIGHT = 4 // chunks being sent to one relay at once
 const ANSWER_MS = 30e3 // how long an always-on computer may take to answer
 
-const AWAY = 'That computer isn’t reachable right now. Check that it’s on and online.'
+const AWAY = $t('That computer isn’t reachable right now. Check that it’s on and online.')
 const blobProof = (docId, box, data) => `commonplace/relay/v1/blob|${docId}|${box}|${sha256hex(data)}`
 
 export class RelayClient extends EventEmitter {
@@ -145,7 +146,7 @@ export class RelayClient extends EventEmitter {
     return new Promise((resolve, reject) => {
       const id = crypto.randomBytes(6).toString('hex')
       const end = (fn) => (x) => { clearTimeout(timer); link.calls.delete(id); fn(x) }
-      const timer = setTimeout(() => link.calls.get(id)?.fail(new Error('That computer didn’t answer. Try again in a moment.')), ANSWER_MS)
+      const timer = setTimeout(() => link.calls.get(id)?.fail(new Error($t('That computer didn’t respond. Try again in a moment.'))), ANSWER_MS)
       timer.unref?.()
       link.calls.set(id, { kind: 'ask', done: end(resolve), fail: end(reject) })
       link.send({ t: 'ask', token, op, args, id })
@@ -229,7 +230,7 @@ export class RelayClient extends EventEmitter {
 
   _onMessage (key, link, head, payload) {
     const call = head.id && link.calls.get(head.id)
-    if (call?.kind === 'ask') return head.t === 'said' && !head.error ? call.done(head.ok) : call.fail(new Error(head.error || 'That computer couldn’t do that.'))
+    if (call?.kind === 'ask') return head.t === 'said' && !head.error ? call.done(head.ok) : call.fail(new Error(head.error || $t('That computer couldn’t complete the request.')))
     if (call) return this._onChunkReply(link, head, payload)
     if (head.t === 'error' && link.pending.has(head.id)) {
       // (Not kept: it's sent again when we next connect.)

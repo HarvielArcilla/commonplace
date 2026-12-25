@@ -1,6 +1,7 @@
 // What every view of tasks (board, backlog, table, timeline, panel) shares:
 // how types, priorities and people look, and moving a task along.
 
+import { $t, listed, locale } from '@commonplace/words'
 import { readLists, allCards, readCard, moveCard } from '@commonplace/tasks/model'
 import { projectKey, issueKey, canMove, nextStates, isWork, isFinished, activeSprints } from '@commonplace/tasks/issues'
 import { readTypes } from '@commonplace/tasks/fields'
@@ -16,8 +17,8 @@ import { dayName } from './work-view.js'
 import { waitMark } from './task-links.js'
 
 // Marks have a shape as well as a colour.
-const TYPE_MARK = { task: ['✓', 'Task'], bug: ['●', 'Bug'], story: ['▮', 'Story'], epic: ['◆', 'Epic'], milestone: ['⚑', 'Milestone'] }
-export const PRIORITY_MARK = { highest: ['⇈', 'Highest'], high: ['↑', 'High'], medium: ['=', 'Medium'], low: ['↓', 'Low'], lowest: ['⇊', 'Lowest'] }
+const TYPE_MARK = { task: ['✓', $t('Task')], bug: ['●', $t('Bug')], story: ['▮', $t('Story')], epic: ['◆', $t('Epic')], milestone: ['⚑', $t('Milestone')] }
+export const PRIORITY_MARK = { highest: ['⇈', $t('Highest')], high: ['↑', $t('High')], medium: ['=', $t('Medium')], low: ['↓', $t('Low')], lowest: ['⇊', $t('Lowest')] }
 
 // The types a task can be: [{ id, name, mark, color }].
 export const typesOf = (ydoc) => [
@@ -63,7 +64,7 @@ export function some (v, key, cards, draw) {
   const more = (v.further ||= {})[key] || 0
   const shown = cards.slice(0, MANY + more)
   const left = cards.length - shown.length
-  return [...shown.map(draw), left > 0 ? el('button', { type: 'button', class: 'add-card show-more', onclick: () => { v.further[key] = more + MANY * 3; v.render() } }, `Show more (${left.toLocaleString()} left)`) : null].filter(Boolean)
+  return [...shown.map(draw), left > 0 ? el('button', { type: 'button', class: 'add-card show-more', onclick: () => { v.further[key] = more + MANY * 3; v.render() } }, $t('Show more ({left} left)', { left: left.toLocaleString(locale()) })) : null].filter(Boolean)
 }
 export const listOf = (v, c) => { const lists = readLists(v.ydoc); return lists.find((l) => l.id === c.list) || lists[0] }
 // A board that plans: tasks have numbers, types, points and epics.
@@ -83,7 +84,7 @@ export function members (v) {
 export const memberNames = (v) => once(v, 'names', () => {
   const out = Object.fromEntries(members(v).map((m) => [m.userId, m.userId === state.me.userId ? state.me.name : m.name]))
   for (const c of allCardsOf(v)) {
-    if (c.assignee && !out[c.assignee]) { const k = knownPerson(c.assignee); if (k) out[c.assignee] = k.name || k.person.name || 'Someone' }
+    if (c.assignee && !out[c.assignee]) { const k = knownPerson(c.assignee); if (k) out[c.assignee] = k.name || k.person.name || $t('Someone') }
   }
   return out
 })
@@ -99,9 +100,9 @@ export function moveChecked (v, id, listId, before = null) {
   const c = readCard(v.ydoc, id)
   if (c && !canMove(v.ydoc, c.list, listId)) {
     const lists = readLists(v.ydoc)
-    const name = (lid) => lists.find((l) => l.id === lid)?.name || 'that list'
+    const name = (lid) => lists.find((l) => l.id === lid)?.name || $t('that list')
     const next = nextStates(v.ydoc, c.list) || []
-    toast(next.length ? `From “${name(c.list)}” it can go to ${next.map((n) => `“${name(n)}”`).join(' or ')}.` : `Nothing can follow “${name(c.list)}”.`)
+    toast(next.length ? $t('Tasks in “{name}” can move only to {lists}.', { name: name(c.list), lists: listed(next.map((n) => `“${name(n)}”`), 'disjunction') }) : $t('Tasks in “{name}” can’t be moved.', { name: name(c.list) }))
     return false
   }
   moveCard(v.ydoc, id, listId, before)
@@ -110,9 +111,9 @@ export function moveChecked (v, id, listId, before = null) {
 
 const chip = (cls, title, ...body) => el('span', { class: `chip ${cls}`, title }, ...body)
 export const priorityChip = (c) => (PRIORITY_MARK[c.priority] ? chip(`priority p-${c.priority}`, `${PRIORITY_MARK[c.priority][1]} priority`, PRIORITY_MARK[c.priority][0]) : null)
-export const dueChip = (c) => (c.due ? chip(`due${!c.done && c.due < dayOf() ? ' late' : c.due === dayOf() ? ' today' : ''}`, 'Due', dayName(c.due)) : null)
-export const whoChip = (v, c) => { const name = c.assignee && (memberNames(v)[c.assignee] || 'Someone'); return name ? chip('who', `Assigned to ${name}`, initials(name)) : null }
-export const epicChip = (v, c) => { const e = c.epic && readCard(v.ydoc, c.epic); return e ? chip('epic', `Epic: ${e.title}`, e.title.length > 18 ? `${e.title.slice(0, 17)}…` : e.title) : null }
+export const dueChip = (c) => (c.due ? chip(!c.done && c.due < dayOf() ? 'due late' : c.due === dayOf() ? 'due today' : 'due', $t('Due'), dayName(c.due)) : null)
+export const whoChip = (v, c) => { const name = c.assignee && (memberNames(v)[c.assignee] || $t('Someone')); return name ? chip('who', $t('Assigned to {name}', { name }), initials(name)) : null }
+export const epicChip = (v, c) => { const e = c.epic && readCard(v.ydoc, c.epic); return e ? chip('epic', $t('Epic: {title}', { title: e.title }), e.title.length > 18 ? `${e.title.slice(0, 17)}…` : e.title) : null }
 
 // One line about a task, for its card: its number and when it's due, whose
 // it is, and only what someone should notice (that it's a bug, late, waiting).
@@ -124,11 +125,11 @@ export function briefly (v, c) {
   const words = [
     ['task', 'story'].includes(kind.id) ? null : el('span', { class: `brief-kind${kind.id === 'bug' ? ' bug' : ''}`, style: kind.color ? `color:${kind.color}` : null }, kind.name),
     issueKey(v.ydoc, c) && el('span', {}, issueKey(v.ydoc, c)),
-    c.due ? el('span', { class: !c.done && c.due < dayOf() ? 'late' : null, title: 'Due' }, dayName(c.due)) : null,
-    steps.length ? el('span', { title: 'Done, of what’s in it' }, `${steps.filter((s) => s.done).length} of ${steps.length}`) : null
+    c.due ? el('span', { class: !c.done && c.due < dayOf() ? 'late' : null, title: $t('Due') }, dayName(c.due)) : null,
+    steps.length ? el('span', { title: $t('Progress of its tasks') }, $t('{filterCount} of {stepsCount}', { filterCount: steps.filter((s) => s.done).length, stepsCount: steps.length })) : null
   ].filter(Boolean)
   const notice = isFinished(v.ydoc, c) ? [] : [
-    ['highest', 'high'].includes(c.priority) ? el('span', { class: 'brief-flag', title: 'Priority' }, PRIORITY_MARK[c.priority].join(' ')) : null,
+    ['highest', 'high'].includes(c.priority) ? el('span', { class: 'brief-flag', title: $t('Priority') }, PRIORITY_MARK[c.priority].join(' ')) : null,
     c.how && c.how.is !== 'good' ? el('span', { class: `how how-${c.how.is}`, title: c.how.text }, HOW[c.how.is]) : null,
     mark ? el('span', { class: `brief-flag ${mark[0]}`, title: mark[1] }, mark[2]) : null
   ].filter(Boolean)

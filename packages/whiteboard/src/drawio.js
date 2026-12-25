@@ -3,13 +3,14 @@
 // shapes here; saving changes only what changed, so styles, layers, links
 // and a file's other pages stay as they were. No DOM code.
 
+import { $t } from '@commonplace/words'
 import zlib from 'node:zlib'
 import { decodeFile, encodeFile } from '@commonplace/formats/text-file'
 import { parseXml, kids, kid, attr, textOf, xmlOf, openTag, withAttrs, splice, esc, find } from '@commonplace/formats/ooxml'
 import { takeRecords, changedRecords } from '@commonplace/core/records'
 import { addShape, allShapes, SHAPES } from './model.js'
 
-const NOT = 'That isn’t a draw.io diagram.'
+const NOT = $t('This isn’t a draw.io diagram.')
 const BY_STYLE = [
   [/shape=rhombus|(^|;)rhombus/, 'diamond'],
   [/shape=cloud/, 'cloud'],
@@ -108,8 +109,8 @@ function readPage (xml) {
       const text = words(c.value, c.style)
       if (st.image && st.image !== true) {
         const src = picture(st)
-        if (!src) left.add('pictures kept somewhere else')
-        c.fields = src ? { type: 'image', ...box, src } : { type: 'kept', ...box, label: text || 'Picture' }
+        if (!src) left.add($t('externally stored images'))
+        c.fields = src ? { type: 'image', ...box, src } : { type: 'kept', ...box, label: text || $t('Image') }
       } else {
         const own = st.cpShape
         const type = STYLES[own] ? own : BY_STYLE.find(([re]) => re.test(c.style))?.[1] || 'rect'
@@ -160,7 +161,7 @@ function take (ydoc, bytes) {
   const page = firstPage(decodeFile(bytes).text)
   const { shapes, left } = readPage(page.xml)
   ydoc.transact(() => takeRecords(ydoc.getMap(SHAPES), shapes, { texts: ['text'] }))
-  return { left: [...(page.pages > 1 ? [page.pages > 2 ? `${page.pages - 1} more pages` : 'another page'] : []), ...left] }
+  return { left: [...(page.pages > 1 ? [page.pages > 2 ? $t('{pages} more pages', { pages: page.pages - 1 }) : $t('another page')] : []), ...left] }
 }
 export const openDrawio = async (ydoc, bytes) => take(ydoc, bytes)
 export const updateFromDrawio = async (ydoc, bytes) => { take(ydoc, bytes) }
@@ -175,7 +176,7 @@ export async function saveDrawio (bytes, base, now) {
 
 const EMPTY = '<mxGraphModel grid="1" gridSize="10"><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel>'
 // A board as a new diagram (not compressed, so it stays readable).
-export function exportDrawio (ydoc, { title = 'Board' } = {}) {
+export function exportDrawio (ydoc, { title = $t('Board') } = {}) {
   const fresh = allShapes(ydoc).map(({ id, ...s }) => ({ id, now: s }))
   return `<?xml version="1.0" encoding="UTF-8"?>\n<mxfile host="commonplace"><diagram name="${attrText(title)}" id="page-1">${write(EMPTY, ydoc, { gone: [], changed: [], fresh })}</diagram></mxfile>\n`
 }

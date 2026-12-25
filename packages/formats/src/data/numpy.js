@@ -2,6 +2,7 @@
 // shapes in a .safetensors model. Arrays of Python objects aren't read:
 // they're pickles, which can run code.
 
+import { $t, locale } from '@commonplace/words'
 import { openZip } from '../zip.js'
 import { Cursor, damaged, fromArray, single, ROWS } from './table.js'
 
@@ -10,7 +11,7 @@ const MAX_ARRAYS = 200
 // One number of a NumPy kind ("<f8"): how wide it is and how to read it.
 function reader (descr) {
   const m = /^([<>|=])?([a-zA-Z?])(\d*)(?:\[(\w+)\])?$/.exec(descr)
-  if (!m) throw new Error(`This array holds a kind of value (${descr}) that can’t be shown.`)
+  if (!m) throw new Error($t('This array contains an unsupported data type ({descr}).', { descr }))
   const [, order, kind, digits, unit] = m
   const n = Number(digits) || 1
   const L = order !== '>'
@@ -38,8 +39,8 @@ function reader (descr) {
       return f(8, `${kind === 'M' ? 'datetime' : 'timedelta'}64[${unit || '?'}]`, (b, p) => b.readBigInt64LE(p))
     }
   }
-  if (kind === 'O') throw new Error('This array holds Python objects. Reading those can run code, so they aren’t opened here.')
-  throw new Error(`This array holds a kind of value (${descr}) that can’t be shown.`)
+  if (kind === 'O') throw new Error($t('This array contains Python objects. Reading them can run code, so commonplace doesn’t open them.'))
+  throw new Error($t('This array contains an unsupported data type ({descr}).', { descr }))
 }
 
 export const complex = (re, im) => `${re}${im < 0 || Object.is(im, -0) ? '−' : '+'}${Math.abs(im)}i`
@@ -54,7 +55,7 @@ export function half (h) {
 
 export function readNpy (bytes, name = 'Array') {
   const c = new Cursor(bytes)
-  if (c.take(6).toString('latin1') !== '\x93NUMPY') throw new Error('This isn’t a NumPy array.')
+  if (c.take(6).toString('latin1') !== '\x93NUMPY') throw new Error($t('This isn’t a NumPy array.'))
   const major = c.u8()
   c.u8()
   // (A Python literal: {'descr': '<f8', 'fortran_order': False, 'shape': (3, 4), })
@@ -67,7 +68,7 @@ export function readNpy (bytes, name = 'Array') {
   if (fields) {
     // A table: each row one record.
     const list = head.slice(head.indexOf('[') + 1, head.indexOf("'fortran_order'"))
-    const kinds = [...list.matchAll(/\(\s*'((?:[^'\\]|\\.)*)'\s*,\s*'([^']+)'\s*(,)?/g)].map((m) => { if (m[3]) throw new Error('This array holds grids inside its rows, which can’t be shown.'); return { field: m[1], ...reader(m[2]) } })
+    const kinds = [...list.matchAll(/\(\s*'((?:[^'\\]|\\.)*)'\s*,\s*'([^']+)'\s*(,)?/g)].map((m) => { if (m[3]) throw new Error($t('This array contains nested arrays, which aren’t supported.')); return { field: m[1], ...reader(m[2]) } })
     const size = kinds.reduce((n, k) => n + k.size, 0)
     const total = shape.reduce((a, b) => a * b, 1)
     if (!size || data.length < total * size) throw damaged()
@@ -92,7 +93,7 @@ export async function readNpz (bytes) {
   for (const f of Object.values(zip.files).filter((f) => /\.npy$/.test(f.name)).slice(0, MAX_ARRAYS)) {
     const name = f.name.replace(/\.npy$/, '')
     // (A few bytes can unpack to a great many.)
-    if (f._data?.uncompressedSize > 500 * 1024 * 1024) { out.push({ name, note: 'This array is too big to show here.', columns: [], total: 0 }); continue }
+    if (f._data?.uncompressedSize > 500 * 1024 * 1024) { out.push({ name, note: $t('This array is too large to display.'), columns: [], total: 0 }); continue }
     try { out.push(readNpy(await f.async('nodebuffer'), name)) } catch (err) { out.push({ name, note: err.message, columns: [], total: 0 }) }
   }
   return out
@@ -110,7 +111,7 @@ export function readSafetensors (bytes) {
   const list = Object.entries(head).map(([name, t]) => ({ name, type: String(t.dtype), shape: (t.shape || []).join(' × ') || '1', numbers: (t.shape || []).reduce((a, b) => a * b, 1), bytes: (t.data_offsets?.[1] || 0) - (t.data_offsets?.[0] || 0) }))
   const all = list.reduce((s, t) => s + t.numbers, 0)
   const col = (k) => ({ name: k, values: list.slice(0, ROWS).map((t) => t[k]) })
-  const out = [{ name: 'Tensors', note: `${list.length.toLocaleString('en')} tensors, ${all.toLocaleString('en')} numbers in all. The numbers themselves aren’t shown.`, columns: ['name', 'type', 'shape', 'numbers', 'bytes'].map(col), total: list.length }]
-  if (about && Object.keys(about).length) out.push({ name: 'About', columns: [{ name: 'name', values: Object.keys(about) }, { name: 'value', values: Object.values(about).map(String) }], total: Object.keys(about).length })
+  const out = [{ name: $t('Tensors'), note: $t('{listCount} tensors with {all} values in total. The values aren’t shown.', { listCount: list.length.toLocaleString(locale()), all: all.toLocaleString(locale()) }), columns: ['name', 'type', 'shape', 'numbers', 'bytes'].map(col), total: list.length }]
+  if (about && Object.keys(about).length) out.push({ name: $t('About'), columns: [{ name: 'name', values: Object.keys(about) }, { name: 'value', values: Object.values(about).map(String) }], total: Object.keys(about).length })
   return out
 }

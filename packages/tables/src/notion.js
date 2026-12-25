@@ -2,6 +2,7 @@
 // pages ("Launch (Launch%20ab12.md)") or files open them, and each record
 // has its own page, when there's anything on it.
 
+import { $t } from '@commonplace/words'
 import { addField, setCell, optionsFrom, readFields, readRecord, fromText, asText } from './model.js'
 import { guessField, importTableCsv } from './csv.js'
 
@@ -35,7 +36,7 @@ export function importNotionTable (ydoc, csv, { name, find = () => null, pageOf 
     for (const id of made.records) {
       const p = pageOf(asText(main, readRecord(ydoc, made.tableId, id)[main.id]))
       if (!p) continue
-      page ||= addField(ydoc, made.tableId, { name: 'Page', type: 'file', after: main.id })
+      page ||= addField(ydoc, made.tableId, { name: $t('Page'), type: 'file', after: main.id })
       setCell(ydoc, made.tableId, id, page, [p])
       links++
     }

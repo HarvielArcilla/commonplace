@@ -1,6 +1,7 @@
 // From a sketch to a solid: closed shapes as faces, pushed out, turned round
 // or cut to a thread, and joined to what's there. (build.js)
 
+import { $t } from '@commonplace/words'
 import { curvesOf } from './sketch.js'
 import { at as along, far, reversed } from './curves.js'
 import { findRegion, together } from './regions.js'
@@ -11,12 +12,12 @@ import { ANY, FUSE, CUT, COMMON } from './names.js'
 export function shaping ({ k, hashes, track, solidsOf, plainly, boolean, ends, facesOf, centerOf, boxOf, near, boundsOf, find, bodiesOf }) {
   function regionsFor (ctx, want) {
     const s = ctx.sketches.get(want?.sketch)
-    if (!s) throw new Error('Pick a sketch, or shapes in one.')
-    if (!s.regions.length) throw new Error('Nothing in that sketch is closed.')
+    if (!s) throw new Error($t('Select a sketch, or shapes in one.'))
+    if (!s.regions.length) throw new Error($t('This sketch has no closed shapes.'))
     let list = s.regions
     if (want.of?.length) {
       list = [...new Set(want.of.map((w) => findRegion(s.regions, w)))]
-      if (list.includes(null)) throw new Error('A shape this used isn’t in the sketch any more.')
+      if (list.includes(null)) throw new Error($t('A shape used by this step is no longer in the sketch.'))
     } else list = outsides(s.regions)
     return { sketch: s, list: together(list) }
   }
@@ -88,7 +89,7 @@ export function shaping ({ k, hashes, track, solidsOf, plainly, boolean, ends, f
       const lines = k.getSubShapes(base, 'edge').map((h, i) => { const { first, last } = ends(h); return { of: marks[i], at: from(k.curvePointAtParam(h, (first + last) / 2)) } })
       for (const x of solids) {
         x.names = facesOf(x).map((f) => {
-          if (k.surfaceType(f.h) === 'plane') { const w = into(base2, centerOf(f))[2]; const uv = k.uvBounds(f.h); const n = from(k.surfaceNormal(f.h, uv.uMin, uv.vMin)); if (Math.abs(dot(n, frame.n)) > 0.9999) return `${step}.${Math.abs(w) < 1e-6 ? 'start' : 'end'}` }
+          if (k.surfaceType(f.h) === 'plane') { const w = into(base2, centerOf(f))[2]; const uv = k.uvBounds(f.h); const n = from(k.surfaceNormal(f.h, uv.uMin, uv.vMin)); if (Math.abs(dot(n, frame.n)) > 0.9999) return $t('{step}.{isAbs, select, true {start} other {end}}', { step, isAbs: Math.abs(w) < 1e-6 }) }
           const mids = k.getSubShapes(f.h, 'edge').map((h) => { const { first, last } = ends(h); return from(k.curvePointAtParam(h, (first + last) / 2)) })
           const best = lines.map((l) => [Math.min(...mids.map((m) => gap(m, l.at))), l.of]).sort((a, b) => a[0] - b[0])[0]
           return `${step}.${best?.[1]}`
@@ -114,7 +115,7 @@ export function shaping ({ k, hashes, track, solidsOf, plainly, boolean, ends, f
 
   // Joined on, or cut away: { set: [[id, body]], drop: [ids] }.
   function put (ctx, step, tools, how, only) {
-    if (!tools.length) throw new Error('That makes nothing.')
+    if (!tools.length) throw new Error($t('This creates nothing.'))
     const id = step.id
     if (how === 'new') return { set: [[id, { solids: tools }]] }
     const box = boundsOf(tools)
@@ -136,7 +137,7 @@ export function shaping ({ k, hashes, track, solidsOf, plainly, boolean, ends, f
       touched++
       if (solids.length) set.push([b, { solids }]); else drop.push(b)
     }
-    if (!touched) throw new Error(how === 'cut' ? 'There’s nothing there to cut.' : 'There’s nothing there to keep.')
+    if (!touched) throw new Error(how === 'cut' ? $t('There’s nothing here to cut.') : $t('There’s nothing here to keep.'))
     return { set, drop }
   }
 
@@ -151,7 +152,7 @@ export function shaping ({ k, hashes, track, solidsOf, plainly, boolean, ends, f
 
   function thread (step, solid, face, { pitch, length, far: other }) {
     const s = k.surfaceData(face.h)
-    if (s.kind !== 'cylinder') throw new Error('A thread goes on a round face: a hole or a shaft.')
+    if (s.kind !== 'cylinder') throw new Error($t('Threads need a cylindrical face, such as a hole or shaft.'))
     const uv = k.uvBounds(face.h)
     const axis = one(from(s.axis))
     const [lo, hi] = [Math.min(uv.vMin, uv.vMax), Math.max(uv.vMin, uv.vMax)]
@@ -160,9 +161,9 @@ export function shaping ({ k, hashes, track, solidsOf, plainly, boolean, ends, f
     const outside = dot(from(k.surfaceNormal(face.h, uv.uMin, lo)), less(p0, base)) > 0
     const p = pitch || pitchFor(s.radius * 2)
     const long = Math.min(hi - lo, length || hi - lo)
-    if (long / p > 200) throw new Error('That’s more than 200 turns of thread. Make it shorter, or its pitch longer.')
+    if (long / p > 200) throw new Error($t('The limit is 200 turns of thread. Reduce the length or increase the pitch.'))
     const deep = 0.5413 * p
-    if (deep >= s.radius) throw new Error('That pitch is too coarse for something so thin.')
+    if (deep >= s.radius) throw new Error($t('This pitch is too coarse for this diameter.'))
     const [at, way] = other ? [add(base, axis, hi - lo), times(axis, -1)] : [base, axis]
     const groove = k.threadGroove(V(at), V(way), { pitch: p, length: long, coverRadius: s.radius, rootRadius: s.radius + (outside ? -deep : deep), coverHalfWidth: 0.4375 * p, rootHalfWidth: 0.125 * p })
     return boolean(CUT, [solid], plainly(groove, step, `${step}.thread`), step)
@@ -179,18 +180,18 @@ export function shaping ({ k, hashes, track, solidsOf, plainly, boolean, ends, f
   function seat (x) {
     const s = k.surfaceData(x.h)
     if (s.kind === 'plane') { const uv = k.uvBounds(x.h); return { round: false, at: centerOf(x), n: from(k.surfaceNormal(x.h, (uv.uMin + uv.uMax) / 2, (uv.vMin + uv.vMax) / 2)) } }
-    if (!s.axis) throw new Error('Pick two flat faces, or two round ones.')
+    if (!s.axis) throw new Error($t('Select two flat faces, or two round faces.'))
     const [o, a] = [from(s.location), one(from(s.axis))]
     return { round: true, at: add(o, a, dot(less(centerOf(x), o), a)), n: a }
   }
   function pathOf (ctx, path) {
     if (path?.edges?.length) return k.makeWire(path.edges.map((r) => find(ctx, r, 'edge').x.h))
     const s = ctx.sketches.get(path?.sketch)
-    if (!s) throw new Error('Pick what it goes along: a sketch, or edges.')
+    if (!s) throw new Error($t('Select a path: a sketch or edges.'))
     const want = path.of?.length ? new Set(path.of) : null
     const curves = curvesOf(s.all).filter((c) => !want || want.has(c.of))
-    if (!curves.length) throw new Error('There’s nothing in that sketch to go along.')
-    try { return k.makeWire(chained(curves).map((c) => edge(c, s.frame, ctx.mm))) } catch { throw new Error('What it goes along has to be one line, end to end.') }
+    if (!curves.length) throw new Error($t('This sketch contains no path.'))
+    try { return k.makeWire(chained(curves).map((c) => edge(c, s.frame, ctx.mm))) } catch { throw new Error($t('The path must be a single continuous line.')) }
   }
   // Curves end to end, starting from a loose end if there is one.
   function chained (curves) {

@@ -2,6 +2,7 @@
 // over another (.webm, the kind that keeps what's see-through), or a GIF.
 // Loaded when one is saved.
 
+import { $t } from '@commonplace/words'
 import { Output, BufferTarget, CanvasSource, EncodedPacket, EncodedVideoPacketSource, Quality, WebMOutputFormat } from 'mediabunny'
 import { GIFEncoder, quantize, applyPalette } from 'gifenc'
 import { movingFrame } from './motion-draw.js'
@@ -17,7 +18,7 @@ export async function saveMoving (what, format) {
   const side = Math.max(f.w, f.h)
   const scale = side > most ? most / side : side < least ? least / side : 1
   const moving = await movingFrame({ ...what, scale, clear: format === 'webm' })
-  toast('Making it…', null, { timeout: 120000 })
+  toast($t('Creating…'), null, { timeout: 120000 })
   try {
     const bytes = await (format === 'gif' ? gif(moving, f) : video(moving, format))
     return { payload: { bytes: bytes.bytes, ext: bytes.ext, name: what.name }, note: `${(moving.lasts / 1000).toFixed(1)} seconds` }
@@ -51,7 +52,7 @@ async function video (moving, format) {
 async function seeThrough (moving, canvas) {
   const { width, height } = canvas
   const config = { codec: 'vp09.00.40.08', width, height, bitrate: bitsFor(canvas), framerate: FPS, latencyMode: 'quality' }
-  if (!(await VideoEncoder.isConfigSupported(config)).supported) throw new Error('This computer can’t make that kind of video.')
+  if (!(await VideoEncoder.isConfigSupported(config)).supported) throw new Error($t('This computer can’t create that type of video.'))
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   const made = [[], []] // the chunks of each, in order
   let about = null

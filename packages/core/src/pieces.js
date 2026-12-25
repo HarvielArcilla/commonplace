@@ -3,6 +3,7 @@
 // message is there: a big one costs its size, not its size times the number
 // of pieces (nobody can keep us busy by sending one slowly).
 
+
 export class PieceReader {
   constructor ({ least = 0, most, onPiece }) {
     Object.assign(this, { least, most, onPiece, chunks: [], size: 0, need: null })

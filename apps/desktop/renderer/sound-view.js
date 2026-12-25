@@ -2,6 +2,7 @@
 // song with it. A SoundFont shows the sounds in it, with keys to try them.
 // Long recordings are read as they play, never all at once.
 
+import { $t } from '@commonplace/words'
 import { el, svg } from './ui.js'
 import { icons } from './icons.js'
 import { timeComments } from './time-comments.js'
@@ -26,7 +27,7 @@ export function mountSound ({ src, name, facts = () => {} }) {
 
 function recording (root, src, name, facts, gone) {
   const audio = el('audio', { preload: 'metadata' })
-  const canvas = el('canvas', { class: 'sound-shape', role: 'slider', tabindex: '0', 'aria-label': 'Where it’s playing', 'aria-valuemin': '0' })
+  const canvas = el('canvas', { class: 'sound-shape', role: 'slider', tabindex: '0', 'aria-label': $t('Playhead'), 'aria-valuemin': '0' })
   const play = el('button', { type: 'button', class: 'sound-play', onclick: () => (audio.paused ? audio.play() : audio.pause()) })
   const time = el('span', { class: 'sound-time' }, '0:00')
   let [values, most, url, frame] = [null, 1, null, 0] // most: the loudest there is, which fills it
@@ -60,9 +61,9 @@ function recording (root, src, name, facts, gone) {
     canvas.setAttribute('aria-valuenow', String(Math.round(audio.currentTime)))
     canvas.setAttribute('aria-valuetext', clock(audio.currentTime))
   }
-  const state = () => { play.replaceChildren(svg(audio.paused ? icons.play : icons.pause)); play.setAttribute('aria-label', audio.paused ? 'Play' : 'Pause'); cancelAnimationFrame(frame); const run = () => { draw(); if (!audio.paused && !gone()) frame = requestAnimationFrame(run) }; run() }
+  const state = () => { play.replaceChildren(svg(audio.paused ? icons.play : icons.pause)); play.setAttribute('aria-label', audio.paused ? $t('Play') : $t('Pause')); cancelAnimationFrame(frame); const run = () => { draw(); if (!audio.paused && !gone()) frame = requestAnimationFrame(run) }; run() }
   for (const what of ['play', 'pause', 'ended', 'loadedmetadata', 'seeked']) audio.addEventListener(what, state)
-  audio.addEventListener('error', () => { if (audio.src) { canvas.hidden = true; time.textContent = 'This can’t be played here. Open it in another app, or save a copy.'; play.hidden = true } })
+  audio.addEventListener('error', () => { if (audio.src) { canvas.hidden = true; time.textContent = $t('This can’t be played here. Open it in another app, or save a copy.'); play.hidden = true } })
   canvas.addEventListener('pointerdown', (e) => {
     canvas.setPointerCapture(e.pointerId)
     const to = (m) => { const r = canvas.getBoundingClientRect(); if (audio.duration) { audio.currentTime = Math.max(0, Math.min(1, (m.clientX - r.left) / r.width)) * audio.duration; draw() } }
@@ -100,7 +101,7 @@ function recording (root, src, name, facts, gone) {
 
 function soundFont (root, src, name) {
   const ctx = new AudioContext()
-  const list = el('div', { class: 'sound-presets', role: 'listbox', 'aria-label': 'Sounds in it' }, el('p', { class: 'fineprint' }, 'Reading it…'))
+  const list = el('div', { class: 'sound-presets', role: 'listbox', 'aria-label': $t('Sounds in this file') }, el('p', { class: 'fineprint' }, $t('Loading…')))
   const from = 36
   const keys = Array.from({ length: 49 }, (_, i) => from + i)
   const whites = keys.filter((p) => !isBlack(p))
@@ -118,8 +119,8 @@ function soundFont (root, src, name) {
   }
   function ready () {
     const f = files.file(name)
-    if (f.state !== 'here' || !f.font) { list.replaceChildren(el('p', { class: 'fineprint' }, 'This SoundFont can’t be read.')); return }
-    list.replaceChildren(...f.font.presets.map((p, i) => el('button', { type: 'button', role: 'option', 'data-i': String(i), onclick: () => pick(i) }, p.name, el('small', {}, p.bank === 128 ? 'Drums' : `${p.bank ? `${p.bank}:` : ''}${p.program + 1}`))))
+    if (f.state !== 'here' || !f.font) { list.replaceChildren(el('p', { class: 'fineprint' }, $t('This SoundFont can’t be read.'))); return }
+    list.replaceChildren(...f.font.presets.map((p, i) => el('button', { type: 'button', role: 'option', 'data-i': String(i), onclick: () => pick(i) }, p.name, el('small', {}, p.bank === 128 ? $t('Drums') : `${p.bank ? `${p.bank}:` : ''}${p.program + 1}`))))
     if (f.font.presets.length) pick(0)
   }
   files.file(name)

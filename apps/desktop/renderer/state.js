@@ -1,5 +1,6 @@
 // Shared window state and the sync-status vocabulary used everywhere.
 
+import { $t, listed, locale } from '@commonplace/words'
 import { el, ago, listNames } from './ui.js'
 import { cp, shareState } from './shell.js'
 
@@ -26,8 +27,8 @@ export function savePrefs () {
 // decided in one place. (The background process enforces the same rules for
 // itself; see core/gate.js.)
 
-export const ROLE_LABEL = { owner: 'Owner', coowner: 'Co-owner', manager: 'Can edit and share', editor: 'Can edit', commenter: 'Can comment', viewer: 'Can view', respondent: 'Can answer' }
-const ROLE_VERB = { owner: 'edit', coowner: 'edit and share', manager: 'edit and share', editor: 'edit', commenter: 'comment on', viewer: 'view', respondent: 'answer' }
+export const ROLE_LABEL = { owner: $t('Owner'), coowner: $t('Co-owner'), manager: $t('Can edit and share'), editor: $t('Can edit'), commenter: $t('Can comment'), viewer: $t('Can view'), respondent: $t('Can answer') }
+const ROLE_VERB = { owner: 'edit', coowner: $t('edit and share'), manager: $t('edit and share'), editor: 'edit', commenter: $t('comment on'), viewer: 'view', respondent: 'answer' }
 export const roleVerb = (role) => ROLE_VERB[role] || 'view'
 export const editorRole = (role) => ['owner', 'coowner', 'manager', 'editor'].includes(role)
 // May invite and remove people (the owner, or someone who can share).
@@ -63,19 +64,19 @@ export const formatBytes = (n) => (n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${Math
 // A moment in words: "today at 5:00 PM", "Oct 20 at 9:30 AM".
 export function when (ms) {
   const d = new Date(ms)
-  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-  if (d.toDateString() === new Date().toDateString()) return `today at ${time}`
-  return `${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })} at ${time}`
+  const time = d.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' })
+  if (d.toDateString() === new Date().toDateString()) return $t('today at {time}', { time })
+  return $t('{day} at {time}', { day: d.toLocaleDateString(locale(), { month: 'short', day: 'numeric', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }), time })
 }
 
 // Why a file stopped syncing to protect this computer (see Drive._guard).
 const HELD = {
-  size: (h) => `Paused at ${formatBytes(h.bytes)} so it doesn’t fill this computer.`,
-  own: (h) => `Paused: others’ edits made it ${formatBytes(h.bytes)}, past your limit for your own files.`,
-  total: () => 'Paused: files others made already take all the space you allow them.',
-  space: () => 'Paused: this disk is down to the free space you keep.',
-  many: () => 'Paused: a shared folder brought more files today than you allow.',
-  blocked: () => 'Paused: it’s from someone you’ve blocked.'
+  size: (h) => $t('Paused at {formatBytes} to protect your disk space.', { formatBytes: formatBytes(h.bytes) }),
+  own: (h) => $t('Paused: edits by other people made it {formatBytes}, which is over the limit for your own files.', { formatBytes: formatBytes(h.bytes) }),
+  total: () => $t('Paused: files from other people have reached your storage limit for them.'),
+  space: () => $t('Paused: this disk has reached your minimum free space.'),
+  many: () => $t('Paused: a shared folder has reached your daily download limit.'),
+  blocked: () => $t('Paused: this file is from someone you’ve blocked.')
 }
 
 export function statusNotes (file, { detailed = false } = {}) {
@@ -84,114 +85,115 @@ export function statusNotes (file, { detailed = false } = {}) {
   const here = (file.sync.here || []).filter((p) => !isMe(p))
   const syncing = file.sync.peers.filter((p) => !isMe(p) && !here.some((h) => h.userId === p.userId))
   if (file.ended) {
-    notes.push({ text: file.ended.after === 'hide' ? 'Your access ended, and its owner asked for your copy to be removed.' : `Your access ended ${ago(file.ended.at)}. This is a read-only copy as it was then.`, cls: 'warn' })
+    notes.push({ text: file.ended.after === 'hide' ? $t('Your access ended, and the owner asked for your copy to be deleted.') : $t('Your access ended {ago}. This is a read-only copy from that time.', { ago: ago(file.ended.at) }), cls: 'warn' })
     return notes
   }
   if (file.guest) {
-    const owner = file.owner?.name || 'the owner'
+    const owner = file.owner?.name || $t('the owner')
     notes.push(file.guest.away
-      ? { text: `You can open this only while ${owner} is online, and they’re away${file.guest.after === 'hide' ? ', so it’s empty for now' : '. This copy is read-only until they’re back'}.`, cls: 'warn' }
-      : { text: `A guest: you can open this while ${owner} is online.` })
+      ? { text: $t('You can open this only while {owner} is online, and they’re offline{isHide, select, true {, so it’s empty for now} other {. This copy is read-only until they’re back online}}.', { owner, isHide: file.guest.after === 'hide' }), cls: 'warn' }
+      : { text: $t('Guest access: you can open this while {owner} is online.', { owner }) })
   }
-  if (file.accessUntil && !file.ended) notes.push({ text: `Your access ends ${when(file.accessUntil)}.` })
+  if (file.accessUntil && !file.ended) notes.push({ text: $t('Your access ends {when}.', { when: when(file.accessUntil) }) })
   if (file.access?.removed) {
-    notes.push({ text: 'You no longer have access. This copy stays as it was.', cls: 'warn' })
+    notes.push({ text: $t('You no longer have access. This copy won’t change.'), cls: 'warn' })
     return notes
   }
-  for (const a of file.signoff?.mine || []) notes.push({ text: `${a.byName} asks you to ${a.kind === 'read' ? 'read' : 'approve'} this`, ask: true, ...(detailed ? {} : { action: { label: 'Open it', run: () => openFile(file.docId) } }) })
+  for (const a of file.signoff?.mine || []) notes.push({ text: $t('{byName} asks you to {isRead, select, true {read} other {approve}} this', { byName: a.byName, isRead: a.kind === 'read' }), ask: true, ...(detailed ? {} : { action: { label: $t('Open'), run: () => openFile(file.docId) } }) })
   if (file.requests?.length) {
-    notes.push({ text: `${listNames(file.requests)} ${file.requests.length === 1 ? 'is' : 'are'} asking to join`, cls: 'warn', request: true })
+    notes.push({ text: $t('{listNames} {requestsCount, plural, one {is} other {are}} asking to join', { listNames: listNames(file.requests), requestsCount: file.requests.length }), cls: 'warn', request: true })
   }
   if (file.access?.inviteProblem) {
-    const why = { expired: 'This invite link expired before you were let in.', used: 'Someone else already used this one-person link.', revoked: 'The owner stopped this invite link.' }[file.access.inviteProblem] || 'This invite link doesn\u2019t work.'
-    notes.push({ text: `${why} Ask ${file.owner?.name || 'the owner'} for a new one.`, cls: 'warn' })
+    const why = { expired: $t('This invite link expired before you were approved.'), used: $t('This single-use link has already been used.'), revoked: $t('The owner turned off this invite link.') }[file.access.inviteProblem] || $t('This invite link isn’t valid.')
+    notes.push({ text: $t('{why} Ask {name} for a new one.', { why, name: file.owner?.name || $t('the owner') }), cls: 'warn' })
     return notes
   }
   if (file.access?.waitingForApproval) {
-    notes.push({ text: `Asked ${file.owner?.name || 'the owner'} to let you in. They need to be online to say yes.`, cls: 'warn' })
+    notes.push({ text: $t('You’ve asked {name} for access. They need to be online to approve it.', { name: file.owner?.name || $t('the owner') }), cls: 'warn' })
     return notes
   }
   if (file.waitingForPeer) {
-    notes.push({ text: 'Waiting for someone who has this file to come online', cls: 'warn' })
+    notes.push({ text: $t('Waiting for someone who has this file to come online'), cls: 'warn' })
     return notes
   }
   if (file.access?.waitingForKey) {
-    notes.push({ text: `Waiting for ${file.owner?.name || 'the owner'} to let you in`, cls: 'warn' })
+    notes.push({ text: $t('Waiting for {name} to approve your access', { name: file.owner?.name || $t('the owner') }), cls: 'warn' })
     return notes
   }
   if (file.held) {
     const why = HELD[file.held.reason] || HELD.size
-    notes.push({ text: why(file.held), cls: 'warn', action: file.held.reason === 'blocked' ? null : { label: 'Keep syncing', run: () => cp.keepSyncing(file.docId) } })
-    if (file.held.reason === 'many' && file.held.folderId) notes.push({ text: 'Everything this folder brought today', action: { label: 'Sync all', run: () => cp.keepSyncingFolder(file.held.folderId) } })
+    notes.push({ text: why(file.held), cls: 'warn', action: file.held.reason === 'blocked' ? null : { label: $t('Keep syncing'), run: () => cp.keepSyncing(file.docId) } })
+    if (file.held.reason === 'many' && file.held.folderId) notes.push({ text: $t('Everything added to this folder today'), action: { label: $t('Sync all'), run: () => cp.keepSyncingFolder(file.held.folderId) } })
     return notes
   }
   const up = file.upload
   if (up && !up.waiting && !up.ready) {
-    if (up.hold === 'large') notes.push({ text: `Large file (${formatBytes(up.size)}). Not downloaded yet.`, cls: 'warn', action: { label: 'Download', run: () => cp.approveDownload(file.docId) } })
-    else if (up.hold === 'risky') notes.push({ text: 'Can run programs. Download only if you trust who shared it.', cls: 'warn' })
-    else if (up.hold === 'space') notes.push({ text: 'Not enough free space to download', cls: 'warn' })
-    else if (up.hold === 'limit') notes.push({ text: `Over your largest-file limit (${formatBytes(up.size)}).`, cls: 'warn', action: { label: 'Download anyway', run: () => cp.approveDownload(file.docId) } })
-    else if (up.hold === 'budget') notes.push({ text: 'Waiting: today’s download limit for this person is used up.', cls: 'warn', action: { label: 'Download', run: () => cp.approveDownload(file.docId) } })
-    else if (up.hold === 'blocked') notes.push({ text: 'From someone you’ve blocked', cls: 'warn' })
-    else if (up.hold === 'removed') notes.push({ text: 'Not on this computer', action: { label: 'Download', run: () => cp.approveDownload(file.docId) } })
+    if (up.hold === 'large') notes.push({ text: $t('Large file ({formatBytes}). Not downloaded yet.', { formatBytes: formatBytes(up.size) }), cls: 'warn', action: { label: $t('Download'), run: () => cp.approveDownload(file.docId) } })
+    else if (up.hold === 'risky') notes.push({ text: $t('This file can run programs. Download it only if you trust the person who shared it.'), cls: 'warn' })
+    else if (up.hold === 'space') notes.push({ text: $t('Not enough free space to download'), cls: 'warn' })
+    else if (up.hold === 'limit') notes.push({ text: $t('Over your file size limit ({formatBytes}).', { formatBytes: formatBytes(up.size) }), cls: 'warn', action: { label: $t('Download anyway'), run: () => cp.approveDownload(file.docId) } })
+    else if (up.hold === 'budget') notes.push({ text: $t('Waiting: you’ve reached today’s download limit for this person.'), cls: 'warn', action: { label: $t('Download'), run: () => cp.approveDownload(file.docId) } })
+    else if (up.hold === 'blocked') notes.push({ text: $t('From someone you’ve blocked'), cls: 'warn' })
+    else if (up.hold === 'removed') notes.push({ text: $t('Not on this computer'), action: { label: $t('Download'), run: () => cp.approveDownload(file.docId) } })
     else if (up.downloading) notes.push({ text: `Downloading ${Math.round(up.progress * 100)}%`, cls: 'live' })
   }
   if (!file.supported) {
-    notes.push({ text: 'Made with a newer version of commonplace. Update to open it.', cls: 'warn', action: { label: 'Check for updates', run: () => cp.openUpdatePage() } })
+    notes.push({ text: $t('Created with a newer version of commonplace. Update to open it.'), cls: 'warn', action: { label: $t('Check for updates'), run: () => cp.openUpdatePage() } })
     return notes
   }
-  if (file.newerFormat) notes.push({ text: 'Changed by a newer version of commonplace, so it’s read-only here. Update to edit it.', cls: 'warn', action: { label: 'Check for updates', run: () => cp.openUpdatePage() } })
+  if (file.newerFormat) notes.push({ text: $t('Changed by a newer version of commonplace, so it’s read-only here. Update to edit it.'), cls: 'warn', action: { label: $t('Check for updates'), run: () => cp.openUpdatePage() } })
   for (const p of file.sync?.outdated || []) {
-    notes.push({ text: p.side === 'older' ? `${p.name} has an older version of commonplace${p.app ? ` (${p.app})` : ''}. You’ll sync once they update.` : `${p.name} has a newer version of commonplace${p.app ? ` (${p.app})` : ''}. Update to sync with them.`, cls: 'warn' })
+    notes.push({ text: p.side === 'older' ? $t('{name} has an older version of commonplace{hasApp, select, true { ({app})} other {}}. You’ll sync once they update.', { name: p.name, app: p.app ? p.app : '', hasApp: Boolean(p.app) }) : $t('{name} has a newer version of commonplace{hasApp, select, true { ({app})} other {}}. Update to sync with them.', { name: p.name, app: p.app ? p.app : '', hasApp: Boolean(p.app) }), cls: 'warn' })
   }
   const conflicts = file.conflicts?.length || 0
   if (conflicts) {
     const what = conflicts === 1 ? '1 conflict' : `${conflicts} conflicts`
     notes.push(file.role === 'owner'
-      ? { text: `${what} from edits made while apart. Your decision is needed.`, cls: 'warn', conflict: true }
-      : { text: `${what} from edits made while apart, waiting for ${file.owner?.name || 'the owner'} to decide`, cls: 'warn', conflict: true })
+      ? { text: $t('{what} from offline edits. Your decision is needed.', { what }), cls: 'warn', conflict: true }
+      : { text: $t('{what} from offline edits, waiting for {name} to decide', { what, name: file.owner?.name || $t('the owner') }), cls: 'warn', conflict: true })
   }
   const review = [
-    file.review?.comments ? `${file.review.comments} open comment${file.review.comments === 1 ? '' : 's'}` : null,
-    file.review?.suggestions ? `${file.review.suggestions} suggestion${file.review.suggestions === 1 ? '' : 's'}` : null
+    file.review?.comments ? $t('{n, plural, one {# open comment} other {# open comments}}', { n: file.review.comments }) : null,
+    file.review?.suggestions ? $t('{n, plural, one {# suggestion} other {# suggestions}}', { n: file.review.suggestions }) : null
   ].filter(Boolean)
   if (review.length && !detailed) notes.push({ text: review.join(', ') })
   // (An always-on computer that keeps it, one that's on if any is.)
   const keeper = (file.kept || []).find((k) => k.online) || file.kept?.[0] || null
-  if (here.length) notes.push({ text: `${listNames(here)} ${here.length === 1 ? 'is' : 'are'} here`, cls: 'live', dot: true })
+  if (here.length) notes.push({ text: $t('{listNames} {hereCount, plural, one {is} other {are}} here', { listNames: listNames(here), hereCount: here.length }), cls: 'live', dot: true })
   const devices = file.sync.devices || []
   if (syncing.length) {
-    notes.push({ text: `Syncing with ${listNames(syncing)}`, cls: here.length ? '' : 'live' })
+    notes.push({ text: $t('Syncing with {listNames}', { listNames: listNames(syncing) }), cls: here.length ? '' : 'live' })
   } else if (devices.length && !here.length) {
-    notes.push({ text: `Syncing with your computer ${devices.map((d) => `“${d.name}”`).join(' and ')}`, cls: 'live' })
+    notes.push({ text: $t('Syncing with your computer {name}', { name: listed(devices.map((d) => `“${d.name}”`)) }), cls: 'live' })
   } else if (!here.length && keeper?.online) {
-    notes.push({ text: `Kept up to date by ${keeper.name}`, cls: 'live' })
+    notes.push({ text: $t('Kept up to date by {name}', { name: keeper.name }), cls: 'live' })
   } else if (!here.length) {
-    if (file.syncMode === 'open' && !file.sync.active) notes.push({ text: 'Syncs only while open' })
+    if (file.syncMode === 'open' && !file.sync.active) notes.push({ text: $t('Syncs only while open') })
     else if (file.sync.lastSyncedAt) {
-      const who = file.sync.lastSyncedWith ? ` with ${file.sync.lastSyncedWith}` : file.sync.lastSyncedDevice ? ` with your computer “${file.sync.lastSyncedDevice}”` : ''
-      notes.push({ text: `Synced${who} ${ago(file.sync.lastSyncedAt)}` })
+      const at = ago(file.sync.lastSyncedAt)
+      const { lastSyncedWith: who, lastSyncedDevice: device } = file.sync
+      notes.push({ text: who ? $t('Synced with {who} {ago}', { who, ago: at }) : device ? $t('Synced with your computer “{device}” {ago}', { device, ago: at }) : $t('Synced {ago}', { ago: at }) })
     } else {
-      notes.push({ text: file.role === 'owner' ? 'Only on this computer so far' : 'Not synced yet' })
+      notes.push({ text: file.role === 'owner' ? $t('Only on this computer') : $t('Not synced yet') })
     }
   }
-  if (file.role === 'viewer') notes.push({ text: 'You can view this file' })
-  if (file.role === 'commenter') notes.push({ text: 'You can view and comment on this file' })
-  if (file.role === 'respondent') notes.push({ text: file.kind === 'requests' ? 'You can ask for things here' : 'You can answer this form' })
+  if (file.role === 'viewer') notes.push({ text: $t('You can view this file') })
+  if (file.role === 'commenter') notes.push({ text: $t('You can view and comment on this file') })
+  if (file.role === 'respondent') notes.push({ text: file.kind === 'requests' ? $t('You can send requests here') : $t('You can respond to this form') })
   // (With an always-on computer keeping it, whether the owner's on matters less.)
   if (keeper) {
-    if (!keeper.online && !syncing.length) notes.push({ text: `${keeper.name}, which keeps this, is offline`, cls: detailed ? 'warn' : '' })
+    if (!keeper.online && !syncing.length) notes.push({ text: $t('{name}, which keeps this, is offline', { name: keeper.name }), cls: detailed ? 'warn' : '' })
   } else if (file.role !== 'owner' && !file.sync.ownerOnline && file.owner?.name) {
-    notes.push({ text: `${file.owner.name} (owner) is offline` })
+    notes.push({ text: $t('{name} (owner) is offline', { name: file.owner.name }) })
   }
   if (file.sync.pending > 0 && file.sync.lastSyncedAt) {
-    notes.push({ text: 'Some of your edits are only on this computer', cls: 'warn' })
+    notes.push({ text: $t('Some of your edits are only on this computer'), cls: 'warn' })
   }
   if (detailed && file.kind !== 'file' && !here.length && !syncing.length && editorRole(file.role)) {
     notes.push(keeper
-      ? { text: `You can keep writing. Edits are saved here and reach the others through ${keeper.name}${keeper.online ? ', even when nobody else is online' : ' once it’s back'}.` }
-      : { text: 'You can keep writing. Edits are saved here and reach the others when someone who has this is online too.', action: { label: 'Don’t make them wait…', run: () => window.dispatchEvent(new CustomEvent('commonplace:settings', { detail: { page: 'relays' } })) } })
-    if (file.sync.lastSyncedAt) notes.push({ text: 'Newer edits may exist on a computer that is offline right now.' })
+      ? { text: $t('You can keep working. Edits are saved here and reach other people through {name}{hasOnline, select, true {, even when no one else is online} other {, when it’s back online}}.', { name: keeper.name, hasOnline: Boolean(keeper.online) }) }
+      : { text: $t('You can keep working. Edits are saved here and reach other people when someone who has this is also online.'), action: { label: $t('Sync without waiting…'), run: () => window.dispatchEvent(new CustomEvent('commonplace:settings', { detail: { page: 'relays' } })) } })
+    if (file.sync.lastSyncedAt) notes.push({ text: $t('There may be newer edits on a computer that is offline.') })
   }
   return notes
 }

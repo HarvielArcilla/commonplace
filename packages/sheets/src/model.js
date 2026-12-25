@@ -28,6 +28,7 @@
 // addressed by id, so inserting a row on one computer while someone edits
 // a cell further down on another lands both edits in the right place.
 
+import { $t, locale } from '@commonplace/words'
 import { mapAt, listIn } from '@commonplace/core/maps'
 import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
@@ -48,7 +49,7 @@ export const DEFAULT_WIDTH = 100
 
 const ids = (n) => Array.from({ length: n }, newId)
 
-export function initSheets (ydoc, { rows = DEFAULT_ROWS, cols = DEFAULT_COLS, name = 'Sheet 1' } = {}) {
+export function initSheets (ydoc, { rows = DEFAULT_ROWS, cols = DEFAULT_COLS, name = $t('Sheet 1') } = {}) {
   ydoc.transact(() => { addSheet(ydoc, { name, rows, cols }) })
 }
 
@@ -74,7 +75,7 @@ export function addSheet (ydoc, { name, rows = DEFAULT_ROWS, cols = DEFAULT_COLS
 
 function nextSheetName (ydoc) {
   const names = new Set(sheetList(ydoc).map((s) => s.name))
-  for (let i = names.size + 1; ; i++) if (!names.has(`Sheet ${i}`)) return `Sheet ${i}`
+  for (let i = names.size + 1; ; i++) if (!names.has(`Sheet ${i}`)) return $t('Sheet {i}', { i })
 }
 
 // Sheets in tab order, each with its current row and column ids.
@@ -84,7 +85,7 @@ export function sheetList (ydoc) {
   for (const id of idsIn(ydoc.getArray(SHEETS))) {
     const m = mapAt(data, id)
     if (!m || !mapAt(m, 'cells')) continue
-    out.push({ id, name: String(m.get('name') || 'Sheet'), rows: listIn(m, 'rows'), cols: listIn(m, 'cols') })
+    out.push({ id, name: String(m.get('name') || $t('Sheet')), rows: listIn(m, 'rows'), cols: listIn(m, 'cols') })
   }
   return out
 }
@@ -439,12 +440,12 @@ export function formatValue (value, style) {
   }
   const nf = style?.nf
   const dp = style?.dp
-  const fixed = (n, d) => n.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d })
+  const fixed = (n, d) => n.toLocaleString(locale(), { minimumFractionDigits: d, maximumFractionDigits: d })
   switch (nf) {
     case 'number': return fixed(value, dp ?? 2)
     case 'percent': return `${fixed(value * 100, dp ?? 0)}%`
-    case 'currency': return value.toLocaleString(undefined, { style: 'currency', currency: style?.cur || 'USD', minimumFractionDigits: dp ?? 2, maximumFractionDigits: dp ?? 2 })
-    case 'date': return dateFromSerial(value).toLocaleDateString()
+    case 'currency': return value.toLocaleString(locale(), { style: 'currency', currency: style?.cur || 'USD', minimumFractionDigits: dp ?? 2, maximumFractionDigits: dp ?? 2 })
+    case 'date': return dateFromSerial(value).toLocaleDateString(locale())
     case 'text': return String(value)
     default: return dp != null ? fixed(value, dp) : formatGeneral(value)
   }

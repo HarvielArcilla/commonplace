@@ -17,6 +17,7 @@
 //   ydoc.getMap('responses')      one entry per answer, sealed (see
 //                                 @commonplace/core respond.js)
 
+import { $t } from '@commonplace/words'
 import { mapAt } from '@commonplace/core/maps'
 import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
@@ -29,13 +30,13 @@ export const KEY_GRANTS = 'keyGrants'
 export const PUBLIC_KEY = '_public'
 
 export const TYPES = {
-  short: { name: 'Short answer' },
-  long: { name: 'Paragraph' },
-  choice: { name: 'Multiple choice', options: true },
-  checkboxes: { name: 'Checkboxes', options: true },
-  dropdown: { name: 'Dropdown', options: true },
-  scale: { name: 'Linear scale' },
-  date: { name: 'Date' }
+  short: { name: $t('Short answer') },
+  long: { name: $t('Paragraph') },
+  choice: { name: $t('Multiple choice'), options: true },
+  checkboxes: { name: $t('Checkboxes'), options: true },
+  dropdown: { name: $t('Dropdown'), options: true },
+  scale: { name: $t('Linear scale') },
+  date: { name: $t('Date') }
 }
 
 
@@ -44,8 +45,8 @@ export function initForm (ydoc) {
     const form = ydoc.getMap(FORM)
     form.set('description', '')
     form.set('accepting', true)
-    form.set('confirmation', 'Thanks. Your answers were sent.')
-    addQuestion(ydoc, { type: 'short', title: 'Your name' })
+    form.set('confirmation', $t('Thank you. Your response was submitted.'))
+    addQuestion(ydoc, { type: 'short', title: $t('Your name') })
   })
 }
 
@@ -58,7 +59,7 @@ export function addQuestion (ydoc, { type = 'choice', title = '', after = null }
     q.set('title', title)
     q.set('help', '')
     q.set('required', false)
-    if (TYPES[type]?.options) q.set('options', ['Option 1', 'Option 2'])
+    if (TYPES[type]?.options) q.set('options', [$t('Option 1'), $t('Option 2')])
     if (type === 'scale') { q.set('low', 1); q.set('high', 5); q.set('lowLabel', ''); q.set('highLabel', '') }
     const order = ydoc.getArray(QUESTIONS)
     const at = after ? order.toArray().indexOf(after) + 1 : order.length
@@ -72,7 +73,7 @@ export function updateQuestion (ydoc, id, patch) {
   if (!q) return
   ydoc.transact(() => {
     for (const [k, v] of Object.entries(patch)) q.set(k, v)
-    if (patch.type && TYPES[patch.type]?.options && !Array.isArray(q.get('options'))) q.set('options', ['Option 1', 'Option 2'])
+    if (patch.type && TYPES[patch.type]?.options && !Array.isArray(q.get('options'))) q.set('options', [$t('Option 1'), $t('Option 2')])
     if (patch.type === 'scale' && q.get('low') == null) { q.set('low', 1); q.set('high', 5) }
   })
 }
@@ -107,7 +108,7 @@ export function readForm (ydoc) {
   return {
     description: f.get('description') || '',
     accepting: f.get('accepting') !== false,
-    confirmation: f.get('confirmation') || 'Thanks. Your answers were sent.',
+    confirmation: f.get('confirmation') || $t('Thank you. Your response was submitted.'),
     responseKey: ydoc.getMap(KEY_GRANTS).get(PUBLIC_KEY) || null
   }
 }
@@ -124,13 +125,13 @@ export const isBlank = (v) => v == null || v === '' || (Array.isArray(v) && v.le
 export function preview (ydoc) {
   const qs = readQuestions(ydoc)
   const n = responseCount(ydoc)
-  const head = qs.length ? qs.slice(0, 3).map((q) => q.title || 'Untitled question').join(' · ') : 'Empty form'
-  return n ? `${head} · ${n} response${n === 1 ? '' : 's'}` : head
+  const head = qs.length ? qs.slice(0, 3).map((q) => q.title || $t('Untitled question')).join(' · ') : $t('Empty form')
+  return n ? $t('{head} · {n, plural, one {# response} other {# responses}}', { head, n }) : head
 }
 
 export function thumbnail (ydoc) {
   return {
-    questions: readQuestions(ydoc).slice(0, 4).map((q) => ({ title: q.title || 'Untitled question', type: q.type, options: (q.options || []).slice(0, 3) })),
+    questions: readQuestions(ydoc).slice(0, 4).map((q) => ({ title: q.title || $t('Untitled question'), type: q.type, options: (q.options || []).slice(0, 3) })),
     responses: responseCount(ydoc)
   }
 }

@@ -1,13 +1,14 @@
 // A CAD drawing (.dxf), in ink on paper: drag to move, wheel to zoom, its
 // size in its own units underneath. Read-only.
 
+import { $t, locale } from '@commonplace/words'
 import { el } from './ui.js'
 import { cp } from './state.js'
 
 export async function drawing (box, source, name, done, { cover = false } = {}) {
   const d = await cp.viewDrawing(source)
   const [x0, y0, x1, y1] = d.bounds
-  const canvas = el('canvas', { class: 'map-canvas', tabindex: '0', role: 'img', 'aria-label': `${name}, a drawing` })
+  const canvas = el('canvas', { class: 'map-canvas', tabindex: '0', role: 'img', 'aria-label': $t('{name}, a drawing', { name }) })
   const stage = el('div', { class: 'map-stage' }, canvas)
   let W = 0
   let H = 0
@@ -68,16 +69,16 @@ export async function drawing (box, source, name, done, { cover = false } = {}) 
     if (go) { e.preventDefault(); go() }
   })
 
-  const n = (v) => v.toLocaleString(undefined, { maximumFractionDigits: v < 10 ? 2 : v < 100 ? 1 : 0 })
-  const missing = d.left.length ? `Not shown: ${d.left.map((t) => t.toLowerCase()).join(', ')}` : d.cut ? 'Too much to show all of it' : ''
+  const n = (v) => v.toLocaleString(locale(), { maximumFractionDigits: v < 10 ? 2 : v < 100 ? 1 : 0 })
+  const missing = d.left.length ? $t('Not shown: {map}', { map: d.left.map((t) => t.toLowerCase()).join(', ') }) : d.cut ? $t('This drawing is too large to show in full') : ''
   box.replaceChildren(cover ? stage : el('div', { class: 'drawing' }, stage,
     el('footer', { class: 'view-caption' },
       el('span', {}, `${n(x1 - x0)} × ${n(y1 - y0)}${d.unit ? ` ${d.unit}` : ''}`),
       missing ? el('span', {}, missing) : null,
       el('span', { class: 'view-caption-gap' }),
-      el('button', { type: 'button', class: 'btn btn-quiet', 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.6) }, '−'),
-      el('button', { type: 'button', class: 'btn btn-quiet', 'aria-label': 'Zoom in', onclick: () => zoom(1.6) }, '+'),
-      el('button', { type: 'button', class: 'btn btn-quiet', onclick: home }, 'Show it all'))))
+      el('button', { type: 'button', class: 'btn btn-quiet', 'aria-label': $t('Zoom out'), onclick: () => zoom(1 / 1.6) }, '−'),
+      el('button', { type: 'button', class: 'btn btn-quiet', 'aria-label': $t('Zoom in'), onclick: () => zoom(1.6) }, '+'),
+      el('button', { type: 'button', class: 'btn btn-quiet', onclick: home }, $t('Contain')))))
 
   const fit = () => {
     const first = !W

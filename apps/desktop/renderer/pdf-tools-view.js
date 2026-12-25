@@ -4,15 +4,16 @@
 // version of the file, or a copy of your own if you can't edit it; a PDF on
 // this computer is changed where it is.
 
+import { $t, locale } from '@commonplace/words'
 import { readThreads } from '@commonplace/core/threads'
-import { el, toast, cleanError, openMenu, dialog, plural, selectField } from './ui.js'
+import { el, toast, cleanError, openMenu, dialog, selectField } from './ui.js'
 import { state, cp, can, openFile } from './state.js'
 
 const fileOf = (o) => state.files.find((f) => f.docId === o.docId)
 const said = (res, what) => {
   if (!res) return
-  if (res.local) { toast(`${what}: saved in the file`); return }
-  if (res.copy) { toast(`${what}: saved as a copy in your Drive`); openFile(res.docId) } else toast(`${what}: saved as a new version`)
+  if (res.local) { toast($t('{what}: saved in the file', { what })); return }
+  if (res.copy) { toast($t('{what}: saved as a copy in your Drive', { what })); openFile(res.docId) } else toast($t('{what}: saved as a new version', { what }))
 }
 // (v.after: what a PDF on this computer does once it's changed, or made.)
 const run = async (fn, what, v) => {
@@ -20,7 +21,7 @@ const run = async (fn, what, v) => {
 }
 
 export function pdfToolsButton (v) {
-  return el('button', { type: 'button', class: 'btn btn-quiet', 'aria-haspopup': 'menu', onclick: (e) => toolsMenu(v, e.currentTarget) }, 'Tools')
+  return el('button', { type: 'button', class: 'btn btn-quiet', 'aria-haspopup': 'menu', onclick: (e) => toolsMenu(v, e.currentTarget) }, $t('Tools'))
 }
 
 async function toolsMenu (v, anchor) {
@@ -30,17 +31,17 @@ async function toolsMenu (v, anchor) {
   try { info = await cp.pdfInfo(o.docId) } catch {}
   const others = o.local ? await v.near() : state.files.filter((f) => f.docId !== o.docId && f.upload?.ext === 'pdf' && f.upload?.ready)
   openMenu(anchor, [
-    { label: 'Pages…', hint: editable ? 'Put in order, turn, take out or split' : 'Your copy: put in order, turn, take out or split', onSelect: () => pagesDialog(v, info.pages) },
-    info.fields.length ? { label: 'Fill in the form…', hint: `${info.fields.length} field${info.fields.length === 1 ? '' : 's'}`, onSelect: () => fillDialog(v, info.fields) } : null,
-    { label: 'Sign…', hint: 'Draw your signature and put it on a page', onSelect: () => signFlow(v) },
-    { label: 'Redact…', hint: 'Take words or pictures out for good, in a new copy', onSelect: () => redactFlow(v) },
-    { label: 'Page numbers and watermark…', onSelect: () => stampDialog(v) },
-    { label: 'Put together with other PDFs…', disabled: !others.length, hint: others.length ? null : 'There are no other PDFs here', onSelect: () => mergeDialog(v, others) },
+    { label: $t('Pages…'), hint: editable ? $t('Reorder, rotate, remove or split') : $t('In your copy: reorder, rotate, remove or split'), onSelect: () => pagesDialog(v, info.pages) },
+    info.fields.length ? { label: $t('Fill in form…'), hint: $t('{n, plural, one {# field} other {# fields}}', { n: info.fields.length }), onSelect: () => fillDialog(v, info.fields) } : null,
+    { label: $t('Sign…'), hint: $t('Draw your signature and put it on a page'), onSelect: () => signFlow(v) },
+    { label: $t('Redact…'), hint: $t('Permanently remove text or images, in a new copy'), onSelect: () => redactFlow(v) },
+    { label: $t('Page numbers and watermark…'), onSelect: () => stampDialog(v) },
+    { label: $t('Combine with other PDFs…'), disabled: !others.length, hint: others.length ? null : $t('There are no other PDFs in this folder'), onSelect: () => mergeDialog(v, others) },
     ...(o.local ? [] : [{ sep: true },
-    { label: 'Save highlights in a PDF…', hint: 'Shown by other PDF readers', onSelect: () => exportHighlights(v, 'pdf') },
-    { label: 'Save highlights as Markdown…', onSelect: () => exportHighlights(v, 'md') },
-    { label: 'Save highlights as Web Annotations…', hint: 'W3C JSON-LD, for annotation tools', onSelect: () => exportHighlights(v, 'json') }])
-  ].filter(Boolean), { label: 'PDF tools' })
+    { label: $t('Save highlights in a PDF…'), hint: $t('Visible in other PDF readers'), onSelect: () => exportHighlights(v, 'pdf') },
+    { label: $t('Save highlights as Markdown…'), onSelect: () => exportHighlights(v, 'md') },
+    { label: $t('Save highlights as Web Annotations…'), hint: $t('W3C JSON-LD, for annotation tools'), onSelect: () => exportHighlights(v, 'json') }])
+  ].filter(Boolean), { label: $t('PDF tools') })
 }
 
 // ---- pages -------------------------------------------------------------------------
@@ -52,15 +53,15 @@ async function pagesDialog (v, count) {
   let dragging = null
   const draw = () => {
     grid.replaceChildren(...items.map((it, i) => {
-      const img = el('img', { alt: `Page ${it.page}`, style: `transform: rotate(${it.rotate}deg)${it.rotate % 180 ? ' scale(0.75)' : ''}` })
+      const img = el('img', { alt: $t('Page {page}', { page: it.page }), style: `transform: rotate(${it.rotate}deg)${it.rotate % 180 ? ' scale(0.75)' : ''}` })
       v.viewer.thumb(it.page, 120).then((src) => { if (src) img.src = src })
       const card = el('div', { class: `pdf-page-card${it.gone ? ' gone' : ''}`, draggable: 'true' },
         el('div', { class: 'pdf-page-thumb' }, img),
         el('div', { class: 'pdf-page-card-tools' },
           el('span', {}, String(it.page)),
-          el('button', { type: 'button', class: 'link-button', 'aria-label': `Turn page ${it.page}`, onclick: () => { it.rotate = (it.rotate + 90) % 360; draw() } }, 'Turn'),
-          el('button', { type: 'button', class: 'link-button', 'aria-label': it.gone ? `Keep page ${it.page}` : `Take out page ${it.page}`, onclick: () => { it.gone = !it.gone; draw() } }, it.gone ? 'Keep' : 'Take out')),
-        i < items.length - 1 ? el('button', { type: 'button', class: `pdf-cut${it.cut ? ' on' : ''}`, title: it.cut ? 'Don’t split here' : 'Split into another file after this page', 'aria-pressed': String(it.cut), onclick: () => { it.cut = !it.cut; draw() } }, '✂') : null)
+          el('button', { type: 'button', class: 'link-button', 'aria-label': $t('Rotate page {page}', { page: it.page }), onclick: () => { it.rotate = (it.rotate + 90) % 360; draw() } }, $t('Rotate')),
+          el('button', { type: 'button', class: 'link-button', 'aria-label': it.gone ? $t('Keep page {page}', { page: it.page }) : $t('Remove page {page}', { page: it.page }), onclick: () => { it.gone = !it.gone; draw() } }, it.gone ? $t('Keep') : $t('Remove'))),
+        i < items.length - 1 ? el('button', { type: 'button', class: `pdf-cut${it.cut ? ' on' : ''}`, title: it.cut ? $t('Don’t split here') : $t('Split after this page'), 'aria-pressed': String(it.cut), onclick: () => { it.cut = !it.cut; draw() } }, '✂') : null)
       card.addEventListener('dragstart', (e) => { dragging = i; e.dataTransfer.effectAllowed = 'move' })
       card.addEventListener('dragover', (e) => { e.preventDefault(); card.classList.add('over') })
       card.addEventListener('dragleave', () => card.classList.remove('over'))
@@ -77,15 +78,15 @@ async function pagesDialog (v, count) {
   }
   draw()
   const res = await dialog({
-    title: 'Pages',
-    body: el('div', {}, el('p', { class: 'fineprint-plain' }, 'Drag pages to put them in order. ✂ splits into another file after a page.'), grid),
+    title: $t('Pages'),
+    body: el('div', {}, el('p', { class: 'fineprint-plain' }, $t('Drag pages to reorder them. Use ✂ to split into a new file after a page.')), grid),
     wide: true,
-    confirm: 'Save the pages',
-    extraActions: [{ label: 'Split into files', value: 'split' }]
+    confirm: $t('Save pages'),
+    extraActions: [{ label: $t('Split into files'), value: 'split' }]
   })
   if (!res) return
   const kept = items.filter((it) => !it.gone)
-  if (!kept.length) { toast('A PDF needs at least one page.'); return }
+  if (!kept.length) { toast($t('A PDF must have at least one page.')); return }
   if (res.action === 'split') {
     // Each piece is saved as it's arranged, then split: arrange first.
     const cuts = []
@@ -96,17 +97,17 @@ async function pagesDialog (v, count) {
       if (it.cut && at >= from) { cuts.push([from, at]); from = at + 1 }
     }
     if (from <= at) cuts.push([from, at])
-    if (cuts.length < 2) { toast('Choose where to split with ✂ first.'); return }
+    if (cuts.length < 2) { toast($t('Choose where to split with ✂ first.')); return }
     try {
       const arranged = kept.some((it, k) => it.page !== k + 1 || it.rotate) || kept.length !== items.length
       if (arranged) await cp.pdfArrange(o.docId, kept.map(({ page, rotate }) => ({ page, rotate })))
       const made = await cp.pdfSplit(o.docId, cuts)
-      toast(`Made ${made.length} files next to this one`)
+      toast($t('Created {madeCount} files next to this one', { madeCount: made.length }))
       if (arranged) v.after?.()
     } catch (err) { toast(cleanError(err)) }
     return
   }
-  run(() => cp.pdfArrange(o.docId, kept.map(({ page, rotate }) => ({ page, rotate }))), 'Pages', v)
+  run(() => cp.pdfArrange(o.docId, kept.map(({ page, rotate }) => ({ page, rotate }))), $t('Pages'), v)
 }
 
 // ---- forms -------------------------------------------------------------------------
@@ -122,16 +123,16 @@ async function fillDialog (v, fields) {
     return el('label', { class: f.kind === 'check' ? 'check' : 'field', for: id }, f.kind === 'check' ? input : null, el('span', {}, f.name), f.kind === 'check' ? null : input)
   })
   const res = await dialog({
-    title: 'Fill in the form',
+    title: $t('Fill in form'),
     body: el('div', { class: 'pdf-form-fields' }, ...inputs),
-    fields: [el('label', { class: 'check' }, el('input', { type: 'checkbox', name: '__flatten' }), ' Make it final: the answers become part of the page and can’t be changed')],
-    confirm: 'Save'
+    fields: [el('label', { class: 'check' }, el('input', { type: 'checkbox', name: '__flatten' }), ' ' + $t('Finalize: the answers become part of the page and can’t be changed'))],
+    confirm: $t('Save')
   })
   if (!res) return
   const { __flatten: flatten, ...data } = res.data
   const values = {}
   for (const f of fields) if (!f.readOnly) values[f.name] = f.kind === 'check' ? Boolean(data[f.name]) : data[f.name] ?? ''
-  run(() => cp.pdfFill(v.o.docId, values, flatten), 'Form', v)
+  run(() => cp.pdfFill(v.o.docId, values, flatten), $t('Form'), v)
 }
 
 // ---- signatures --------------------------------------------------------------------
@@ -150,20 +151,20 @@ async function signFlow (v) {
   pad.addEventListener('pointermove', (e) => { if (!drawing) return; ctx.lineTo(...at(e)); ctx.stroke(); drawn = true })
   pad.addEventListener('pointerup', () => { drawing = false })
   const res = await dialog({
-    title: 'Sign',
+    title: $t('Sign'),
     body: el('div', {},
-      el('p', { class: 'fineprint-plain' }, 'Draw your signature, then click where it goes on the page. It’s a picture of your signature, as on paper (not a digital certificate).'),
+      el('p', { class: 'fineprint-plain' }, $t('Draw your signature, then click where it goes on the page. This adds an image of your signature, not a digital certificate.')),
       pad,
-      el('button', { type: 'button', class: 'link-button', onclick: () => { ctx.clearRect(0, 0, pad.width, pad.height); drawn = false } }, 'Clear')),
-    confirm: 'Next: place it',
-    validate: () => (drawn ? null : 'Draw your signature first.')
+      el('button', { type: 'button', class: 'link-button', onclick: () => { ctx.clearRect(0, 0, pad.width, pad.height); drawn = false } }, $t('Clear'))),
+    confirm: $t('Next: place signature'),
+    validate: () => (drawn ? null : $t('Draw your signature first.'))
   })
   if (!res) return
   const png = trimmed(pad)
   const scroller = v.viewer.scroller
   const ghost = el('img', { class: 'signature-ghost', src: png, alt: '' })
   document.body.append(ghost)
-  const hint = el('div', { class: 'pdf-place-hint' }, 'Click where your signature goes. Esc to stop.')
+  const hint = el('div', { class: 'pdf-place-hint' }, $t('Click where the signature goes. Press Esc to stop.'))
   document.body.append(hint)
   const width = 0.25
   const move = (e) => {
@@ -179,7 +180,7 @@ async function signFlow (v) {
     e.preventDefault()
     e.stopPropagation()
     stop()
-    run(() => cp.pdfSign(v.o.docId, { page: pt.page, x: pt.x, y: pt.y, width, png }), 'Signature', v)
+    run(() => cp.pdfSign(v.o.docId, { page: pt.page, x: pt.x, y: pt.y, width, png }), $t('Signature'), v)
   }
   scroller.addEventListener('mousemove', move)
   scroller.addEventListener('click', place, true)
@@ -215,15 +216,15 @@ function redactFlow (v) {
   let boxes = [] // { page, x, y, w, h, node }, fractions of the page
   let sought = '' // the words last looked for
   const count = el('span', {})
-  const find = el('input', { type: 'search', placeholder: 'Find words to take out', 'aria-label': 'Find words to take out', spellcheck: 'false' })
-  const make = el('button', { type: 'button', class: 'btn btn-primary', onclick: () => finish() }, 'Make a redacted copy')
-  const bar = el('form', { class: 'pdf-redact-bar', onsubmit: (e) => { e.preventDefault(); search() } }, count, find, el('button', { type: 'submit', class: 'btn btn-quiet' }, 'Mark them all'), el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => stop() }, 'Cancel'), make)
-  const say = () => { count.textContent = boxes.length ? `${plural(boxes.length, 'place')} marked` : 'Drag over what to take out'; make.disabled = !boxes.length }
+  const find = el('input', { type: 'search', placeholder: $t('Find text to redact'), 'aria-label': $t('Find text to redact'), spellcheck: 'false' })
+  const make = el('button', { type: 'button', class: 'btn btn-primary', onclick: () => finish() }, $t('Create redacted copy'))
+  const bar = el('form', { class: 'pdf-redact-bar', onsubmit: (e) => { e.preventDefault(); search() } }, count, find, el('button', { type: 'submit', class: 'btn btn-quiet' }, $t('Mark all')), el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => stop() }, $t('Cancel')), make)
+  const say = () => { count.textContent = boxes.length ? $t('{n, plural, one {# place} other {# places}} marked', { n: boxes.length }) : $t('Drag over the area to redact'); make.disabled = !boxes.length }
   const place = (b) => Object.assign(b.node.style, { left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%` })
   // (Drawing a page again clears it: the boxes go back on.)
   const keep = setInterval(() => { for (const b of boxes) { const on = viewer.boxOf(b.page); if (on && b.node.parentNode !== on) on.append(b.node) } }, 200)
   const add = (b) => {
-    b.node = el('button', { type: 'button', class: 'pdf-redact-box', title: 'Click to leave this in', 'aria-label': `Marked on page ${b.page}. Press to leave it in.`, onclick: (e) => { e.stopPropagation(); b.node.remove(); boxes = boxes.filter((x) => x !== b); say() } })
+    b.node = el('button', { type: 'button', class: 'pdf-redact-box', title: $t('Click to unmark'), 'aria-label': $t('Marked on page {page}. Click to unmark.', { page: b.page }), onclick: (e) => { e.stopPropagation(); b.node.remove(); boxes = boxes.filter((x) => x !== b); say() } })
     place(b)
     viewer.boxOf(b.page).append(b.node)
     boxes.push(b)
@@ -268,7 +269,7 @@ function redactFlow (v) {
       }
     }
     sought = find.value
-    toast(n ? `Marked ${plural(n, 'place')}. Words in pictures can’t be found this way: look for those too.` : 'Those words aren’t in this PDF’s text. If it’s a scan, drag over them instead.')
+    toast(n ? $t('Marked {n, plural, one {# place} other {# places}}. Text inside images can’t be found this way, so check for it too.', { n }) : $t('This text isn’t in the PDF. If the PDF is a scan, drag over the area instead.'))
   }
   const stop = () => {
     v.redacting = null
@@ -284,7 +285,7 @@ function redactFlow (v) {
     // Words typed but not marked: marked now, to be looked at first.
     if (find.value.trim() && find.value !== sought) { await search(); return }
     make.disabled = true
-    make.textContent = 'Working…'
+    make.textContent = $t('Working…')
     try {
       const pages = []
       for (const page of [...new Set(boxes.map((b) => b.page))]) {
@@ -307,9 +308,9 @@ function redactFlow (v) {
       }
       const made = await cp.pdfRedact(v.o.docId, pages)
       stop()
-      toast('Made a redacted copy next to this one. This PDF still has everything in it.')
+      toast($t('A redacted copy was created next to this file. The original still contains everything.'))
       if (v.o.local) v.made(made); else openFile(made)
-    } catch (err) { toast(cleanError(err)); make.textContent = 'Make a redacted copy'; say() }
+    } catch (err) { toast(cleanError(err)); make.textContent = $t('Create redacted copy'); say() }
   }
   v.redacting = { stop }
   scroller.classList.add('redacting')
@@ -325,21 +326,21 @@ async function stampDialog (v) {
   const pick = (label, name, value, options) => selectField({ label, name, value, options: options.map(([val, text]) => ({ value: val, label: text })) })
   const field = (label, name, value, more = {}) => el('label', { class: 'field' }, label, el('input', { name, value, autocomplete: 'off', ...more }))
   const res = await dialog({
-    title: 'Page numbers and watermark',
+    title: $t('Page numbers and watermark'),
     fields: [
-      pick('Page numbers', 'style', 'plain', [['', 'None'], ['plain', '1, 2, 3'], ['page', 'Page 1'], ['of', 'Page 1 of 9'], ['bates', 'Case numbers (ABC000001)']]),
-      pick('Where', 'place', 'bottom-center', [['bottom-center', 'Bottom, middle'], ['bottom-right', 'Bottom right'], ['bottom-left', 'Bottom left'], ['top-center', 'Top, middle'], ['top-right', 'Top right'], ['top-left', 'Top left']]),
-      field('Start at', 'start', '1', { type: 'number', min: '0' }),
-      field('Letters in front of case numbers', 'prefix', '', { maxlength: '30' }),
-      el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'skipFirst' }), 'Not on the first page'),
-      field('Words across every page', 'across', '', { placeholder: 'Such as Draft or Confidential', maxlength: '60' })
+      pick($t('Page numbers'), 'style', 'plain', [['', $t('None')], ['plain', '1, 2, 3'], ['page', $t('Page 1')], ['of', $t('Page 1 of 9')], ['bates', $t('Bates numbers (ABC000001)')]]),
+      pick($t('Position'), 'place', 'bottom-center', [['bottom-center', $t('Bottom center')], ['bottom-right', $t('Bottom right')], ['bottom-left', $t('Bottom left')], ['top-center', $t('Top center')], ['top-right', $t('Top right')], ['top-left', $t('Top left')]]),
+      field($t('Start at'), 'start', '1', { type: 'number', min: '0' }),
+      field($t('Prefix for Bates numbers'), 'prefix', '', { maxlength: '30' }),
+      el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'skipFirst' }), $t('Skip the first page')),
+      field($t('Watermark'), 'across', '', { placeholder: $t('Such as Draft or Confidential'), maxlength: '60' })
     ],
-    confirm: 'Put them on',
-    validate: (d) => (d.style || d.across.trim() ? null : 'Choose page numbers, or type the words to put across.')
+    confirm: $t('Apply'),
+    validate: (d) => (d.style || d.across.trim() ? null : $t('Choose a page number style, or enter watermark text.'))
   })
   if (res?.action !== 'confirm') return
   const { style, place, start, prefix, skipFirst, across } = res.data
-  run(() => cp.pdfStamp(v.o.docId, { numbers: style ? { style, place, start: Number(start), prefix, skipFirst } : null, across }), style && across.trim() ? 'Numbers and words' : style ? 'Page numbers' : 'Words', v)
+  run(() => cp.pdfStamp(v.o.docId, { numbers: style ? { style, place, start: Number(start), prefix, skipFirst } : null, across }), style && across.trim() ? $t('Page numbers and watermark') : style ? $t('Page numbers') : $t('Text'), v)
 }
 
 // ---- merging -----------------------------------------------------------------------
@@ -349,23 +350,23 @@ async function mergeDialog (v, others) {
   const list = el('ol', { class: 'pdf-merge-list' })
   const me = v.o.local ? { title: v.o.name } : fileOf(v.o)
   const draw = () => list.replaceChildren(
-    el('li', {}, el('strong', {}, me?.title || 'This PDF'), ' (first)'),
+    el('li', {}, el('strong', {}, me?.title || $t('This PDF')), ' ' + $t('(first)')),
     ...order.map((id, i) => el('li', {}, others.find((f) => f.docId === id)?.title || 'PDF', ' ',
-      el('button', { type: 'button', class: 'link-button', onclick: () => { order.splice(i, 1); draw(); picks() } }, 'Remove'))))
+      el('button', { type: 'button', class: 'link-button', onclick: () => { order.splice(i, 1); draw(); picks() } }, $t('Remove')))))
   const choices = el('div', { class: 'pdf-merge-choices' })
   const picks = () => choices.replaceChildren(...others.filter((f) => !order.includes(f.docId)).map((f) => el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { order.push(f.docId); draw(); picks() } }, `+ ${f.title}`)))
   draw()
   picks()
   const res = await dialog({
-    title: 'Put PDFs together',
-    body: el('div', {}, el('p', { class: 'fineprint-plain' }, 'A new PDF with all their pages, in this order, next to this one. The PDFs themselves don’t change.'), list, choices),
-    confirm: 'Put together',
-    validate: () => (order.length ? null : 'Add at least one more PDF.')
+    title: $t('Combine PDFs'),
+    body: el('div', {}, el('p', { class: 'fineprint-plain' }, $t('Creates a new PDF with all of their pages, in this order, next to this one. The original PDFs don’t change.')), list, choices),
+    confirm: $t('Combine'),
+    validate: () => (order.length ? null : $t('Add at least one more PDF.'))
   })
   if (!res) return
   try {
     const id = await cp.pdfMerge([v.o.docId, ...order])
-    toast('Made a new PDF')
+    toast($t('PDF created'))
     if (v.o.local) v.made(id); else openFile(id)
   } catch (err) { toast(cleanError(err)) }
 }
@@ -375,14 +376,14 @@ async function mergeDialog (v, others) {
 async function exportHighlights (v, format) {
   const o = v.o
   const name = fileOf(o)?.upload?.name || fileOf(o)?.title || 'Document.pdf'
-  const nameOf = (userId) => (userId === state.me.userId ? state.me.name : fileOf(o)?.members?.find((m) => m.userId === userId)?.name) || 'Someone'
+  const nameOf = (userId) => (userId === state.me.userId ? state.me.name : fileOf(o)?.members?.find((m) => m.userId === userId)?.name) || $t('Someone')
   const shared = readThreads(o.ydoc).filter((t) => t.anchor?.kind === 'pdf')
   const { mine } = v.notes.all()
   const all = [
     ...shared.map((t) => ({ page: t.anchor.page, start: t.anchor.start, end: t.anchor.end, color: t.anchor.color, quote: t.quote, at: t.at, by: nameOf(t.userId), text: t.messages.filter((m) => m.text).map((m) => (t.messages.length > 1 ? `${nameOf(m.userId)}: ${m.text}` : m.text)).join('\n'), resolved: t.resolved })),
     ...mine.map((m) => ({ page: m.anchor.page, start: m.anchor.start, end: m.anchor.end, color: m.color, quote: m.quote, at: m.at, by: state.me.name, text: m.text || '', mine: true }))
   ].sort((a, b) => a.page - b.page || a.start - b.start)
-  if (!all.length) { toast('There are no highlights to save yet.'); return }
+  if (!all.length) { toast($t('There are no highlights to save yet.')); return }
   let payload
   if (format === 'pdf') {
     payload = []
@@ -394,14 +395,14 @@ async function exportHighlights (v, format) {
       if (h.page !== page) { out.push(`## Page ${h.page}`, ''); page = h.page }
       out.push(`> ${h.quote.replace(/\n/g, ' ')}`, '')
       if (h.text) out.push(h.text.split('\n').map((l) => `${l}  `).join('\n'), '')
-      out.push(`— ${h.by}${h.mine ? ' (private)' : ''}, ${new Date(h.at).toLocaleDateString()}`, '')
+      out.push($t('— {by}{hasMine, select, true { (private)} other {}}, {value}', { by: h.by, hasMine: Boolean(h.mine), value: new Date(h.at).toLocaleDateString(locale()) }), '')
     }
     payload = out.join('\n')
   } else {
     payload = JSON.stringify({
       '@context': 'http://www.w3.org/ns/anno.jsonld',
       type: 'AnnotationCollection',
-      label: `Highlights: ${name}`,
+      label: $t('Highlights: {name}', { name }),
       total: all.length,
       first: {
         type: 'AnnotationPage',
@@ -426,6 +427,6 @@ async function exportHighlights (v, format) {
   }
   try {
     const saved = await cp.pdfExportHighlights(o.docId, format, payload)
-    if (saved) toast(`Saved ${saved}`)
+    if (saved) toast($t('Saved {saved}', { saved }))
   } catch (err) { toast(cleanError(err)) }
 }

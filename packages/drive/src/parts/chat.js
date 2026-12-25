@@ -5,14 +5,15 @@
 // who opens it and can add files there. If two people make one at the same
 // moment, both are read as one chat.
 
+import { $t } from '@commonplace/words'
 import { initChat, isChatDoc, readChat } from '@commonplace/core/chat'
 import { canEdit } from '@commonplace/core'
 
 export const chatApp = {
   type: 'chat',
   kind: 'chat',
-  name: 'Chat',
-  description: 'The chat of a shared folder.',
+  name: $t('Chat'),
+  description: $t('The chat of a shared folder.'),
   hidden: true,
   schemaVersion: 1,
   exports: [],
@@ -48,9 +49,9 @@ export class Chat {
   async _chatFor (spaceId) {
     const [doc] = this._chatsOf(spaceId).sort((a, b) => (a.docId < b.docId ? -1 : 1))
     if (doc) return doc
-    if (!this.shared.isFolder(spaceId)) throw new Error('Only shared folders have a chat.')
-    if (!canEdit(this.engine.access(spaceId)?.role)) throw new Error('Nobody has started this folder’s chat yet. Someone who can add files to the folder can.')
-    const docId = await this.create('chat', 'Chat', { folderId: spaceId })
+    if (!this.shared.isFolder(spaceId)) throw new Error($t('Only shared folders have a chat.'))
+    if (!canEdit(this.engine.access(spaceId)?.role)) throw new Error($t('No one has started this folder’s chat yet. Anyone who can add files to the folder can start it.'))
+    const docId = await this.create('chat', $t('Chat'), { folderId: spaceId })
     return this.engine.getDoc(docId)
   }
 
@@ -60,7 +61,7 @@ export class Chat {
     const doc = replaces
       ? this._chatsOf(spaceId).find((d) => d.ydoc.getMap('chat').has(replaces))
       : await this._chatFor(spaceId)
-    if (!doc) throw new Error('That message isn’t here.')
+    if (!doc) throw new Error($t('This message doesn’t exist.'))
     const id = this.engine.sendChat(doc.docId, { text, name: this.identity.name, replaces })
     this.emit('chat', spaceId)
     return id

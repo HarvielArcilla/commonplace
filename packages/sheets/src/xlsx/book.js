@@ -3,6 +3,7 @@
 // touches and everything else (charts, pivot tables, macros, pictures,
 // names, print settings, whatever came later) stays byte for byte.
 
+import { $t } from '@commonplace/words'
 import { openZip } from '@commonplace/formats/zip'
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom'
 
@@ -29,11 +30,11 @@ const resolve = (from, target) => {
 export class Book {
   static async open (bytes) {
     let zip
-    try { zip = await openZip(bytes, { max: MAX_UNPACKED, tooBig: 'This workbook is too big to open here.' }) } catch (err) {
+    try { zip = await openZip(bytes, { max: MAX_UNPACKED, tooBig: $t('This workbook is too large to open here.') }) } catch (err) {
       if (err.said) throw err
       // (A workbook with a password is kept as an old-style file, encrypted.)
-      if (Buffer.from(bytes.subarray(0, 4)).toString('hex') === 'd0cf11e0') throw new Error('This workbook has a password, so it can’t be opened here. Open it in Excel and save it without one.')
-      throw new Error('This isn’t an Excel workbook, or it’s damaged.')
+      if (Buffer.from(bytes.subarray(0, 4)).toString('hex') === 'd0cf11e0') throw new Error($t('This workbook is password-protected, so it can’t be opened here. Open it in Excel and save it without a password.'))
+      throw new Error($t('This isn’t an Excel workbook, or it’s damaged.'))
     }
     const b = new Book()
     b.zip = zip
@@ -41,7 +42,7 @@ export class Book {
     const rootRels = await b.rels('')
     b.main = [...rootRels.values()].find((r) => r.type === 'officeDocument')?.target
     b.workbook = b.main && await b.text(b.main)
-    if (!b.workbook) throw new Error('This isn’t an Excel workbook, or it’s damaged.')
+    if (!b.workbook) throw new Error($t('This isn’t an Excel workbook, or it’s damaged.'))
     b.workbookRels = await b.rels(b.main)
     b.date1904 = /<(?:\w+:)?workbookPr\b[^>]*\bdate1904\s*=\s*"(?:1|true)"/.test(b.workbook)
     b.sheets = []
@@ -124,7 +125,7 @@ export const colNumber = (s) => { let n = 0; for (let i = 0; i < s.length; i++) 
 // Splits a sheet's XML around its cells: { before, data, after }.
 export function splitSheet (xml) {
   const m = /<((?:\w+:)?)sheetData\b[^>]*?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?sheetData>)/.exec(xml)
-  if (!m) throw new Error('This workbook couldn’t be read. It may be damaged.')
+  if (!m) throw new Error($t('This workbook couldn’t be read. It may be damaged.'))
   return { before: xml.slice(0, m.index), data: m[2] || '', after: xml.slice(m.index + m[0].length), ns: m[1] }
 }
 

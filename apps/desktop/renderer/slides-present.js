@@ -4,13 +4,14 @@
 // slides, the speaker notes and a timer. Slides arrive with the transition
 // each one asks for, and animated boxes click by click.
 
+import { $t, locale } from '@commonplace/words'
 import { slideIds, readSlide, WIDTH, HEIGHT } from '@commonplace/slides/model'
-import { el, toast, plural } from './ui.js'
+import { el, toast } from './ui.js'
 import { stepsOf } from '@commonplace/slides/builds'
 import { scaled, renderSlide, showSteps } from './slide-render.js'
 
-const NEXT_KEYS = ['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter']
-const BACK_KEYS = ['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace']
+const NEXT_KEYS = ['ArrowRight', 'ArrowDown', 'PageDown', ' ', $t('Enter')]
+const BACK_KEYS = ['ArrowLeft', 'ArrowUp', 'PageUp', $t('Backspace')]
 
 // v: the slides view. onEnd(slideId): where presenting stopped.
 export function present (v, { presenter = false, onEnd }) {
@@ -21,11 +22,11 @@ export function present (v, { presenter = false, onEnd }) {
   let done = 0 // clicks into this slide's animations
   const stepsAt = (n) => stepsOf(readSlide(v.ydoc, ids[n]))
   const audience = presenter ? openAudience() : null
-  if (presenter && !audience) toast('Couldn’t open a window for the audience, so presenting here.')
+  if (presenter && !audience) toast($t('The audience window couldn’t be opened, so the presentation is shown here.'))
   const doc = audience?.document || document
   const frame = el('div', { class: 'present-frame' })
   const counter = el('div', { class: 'present-counter', 'aria-live': 'polite' })
-  const stage = el('div', { class: 'present', role: 'dialog', 'aria-label': 'Presenting', tabindex: '0' }, frame, counter)
+  const stage = el('div', { class: 'present', role: 'dialog', 'aria-label': $t('Presenting'), tabindex: '0' }, frame, counter)
   const view = audience ? presenterView(v, ids, () => ({ i, done, steps: stepsAt(i) }), (d) => step(d), () => stop()) : null
 
   // The slide fills the audience's screen, arriving with its transition.
@@ -112,30 +113,30 @@ function presenterView (v, ids, current, step, end) {
   const timer = el('span', { class: 'presenter-timer', role: 'timer' })
   const clock = el('span', { class: 'presenter-clock' })
   const count = el('span', { class: 'presenter-count' })
-  const pause = el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { if (pausedAt) { paused += Date.now() - pausedAt; pausedAt = 0 } else pausedAt = Date.now(); tick() } }, 'Pause')
-  const node = el('div', { class: 'presenter', role: 'dialog', 'aria-label': 'Presenter view' },
+  const pause = el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { if (pausedAt) { paused += Date.now() - pausedAt; pausedAt = 0 } else pausedAt = Date.now(); tick() } }, $t('Pause'))
+  const node = el('div', { class: 'presenter', role: 'dialog', 'aria-label': $t('Presenter view') },
     el('header', { class: 'presenter-bar' },
       timer, pause,
-      el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { paused = 0; pausedAt = 0; restart = Date.now(); tick() } }, 'Restart'),
+      el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { paused = 0; pausedAt = 0; restart = Date.now(); tick() } }, $t('Restart')),
       clock,
       el('span', { class: 'spacer' }),
       count,
-      el('button', { type: 'button', class: 'btn', onclick: () => step(-1), 'aria-label': 'Previous slide' }, '‹ Back'),
-      el('button', { type: 'button', class: 'btn btn-primary', onclick: () => step(1), 'aria-label': 'Next slide' }, 'Next ›'),
-      el('button', { type: 'button', class: 'btn', onclick: end }, 'End')),
+      el('button', { type: 'button', class: 'btn', onclick: () => step(-1), 'aria-label': $t('Previous slide') }, $t('‹ Back')),
+      el('button', { type: 'button', class: 'btn btn-primary', onclick: () => step(1), 'aria-label': $t('Next slide') }, $t('Next ›')),
+      el('button', { type: 'button', class: 'btn', onclick: end }, $t('End'))),
     now,
-    el('aside', { class: 'presenter-side' }, el('h2', {}, 'Next'), next, el('h2', {}, 'Notes'), notes))
+    el('aside', { class: 'presenter-side' }, el('h2', {}, $t('Next')), next, el('h2', {}, $t('Notes')), notes))
   const two = (n) => String(n).padStart(2, '0')
   const tick = () => {
     const ms = (pausedAt || Date.now()) - restart - paused
     const s = Math.max(0, Math.floor(ms / 1000))
     timer.textContent = `${Math.floor(s / 3600) ? `${Math.floor(s / 3600)}:` : ''}${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`
-    pause.textContent = pausedAt ? 'Resume' : 'Pause'
-    clock.textContent = new Date().toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+    pause.textContent = pausedAt ? $t('Resume') : $t('Pause')
+    clock.textContent = new Date().toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' })
   }
   const timerId = setInterval(tick, 1000)
   const fit = (host, id, steps = [], done = 0) => {
-    if (!id) { host.replaceChildren(el('p', { class: 'presenter-end' }, 'End of the presentation')); return }
+    if (!id) { host.replaceChildren(el('p', { class: 'presenter-end' }, $t('End of the presentation'))); return }
     const box = host.getBoundingClientRect()
     const k = Math.max(0.1, Math.min(box.width / WIDTH, box.height / HEIGHT))
     host.replaceChildren(scaled(showSteps(renderSlide(v.ydoc, id), steps, done), k))
@@ -144,9 +145,9 @@ function presenterView (v, ids, current, step, end) {
     const { i, done, steps } = current()
     fit(now, ids[i], steps, done)
     fit(next, ids[i + 1])
-    notes.textContent = readSlide(v.ydoc, ids[i])?.notes || 'No notes for this slide.'
+    notes.textContent = readSlide(v.ydoc, ids[i])?.notes || $t('No notes for this slide.')
     notes.classList.toggle('empty', !readSlide(v.ydoc, ids[i])?.notes)
-    count.textContent = `Slide ${i + 1} of ${ids.length}${done < steps.length ? `, ${plural(steps.length - done, 'more click')} here` : ''}`
+    count.textContent = $t('Slide {i} of {idsCount}{isDone, select, true {, {stepsCount, plural, one {# more click} other {# more clicks}} here} other {}}', { i: i + 1, idsCount: ids.length, stepsCount: done < steps.length ? steps.length - done : '', isDone: done < steps.length })
     tick()
   }
   const onResize = () => draw()

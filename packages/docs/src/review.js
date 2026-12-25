@@ -14,6 +14,7 @@
 // accept or reject each suggestion. Who suggested what is kept in the
 // document's 'suggestions' map, by suggestion id.
 
+import { $t } from '@commonplace/words'
 import { Extension, Mark, mergeAttributes } from '@tiptap/core'
 import { Document } from '@tiptap/extension-document'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
@@ -215,7 +216,7 @@ export const Suggestions = Extension.create({
 
 export const isSuggesting = (editor) => isSuggestChangesEnabled(editor.state)
 
-const NAMES = { image: 'picture', horizontalRule: 'line', table: 'empty table', blockMath: 'formula', pageBreak: 'page break', tableOfContents: 'table of contents', pageList: 'list of pages', paragraph: 'empty line' }
+const NAMES = { image: 'picture', horizontalRule: 'line', table: $t('empty table'), blockMath: 'formula', pageBreak: $t('page break'), tableOfContents: $t('table of contents'), pageList: $t('list of pages'), paragraph: $t('empty line') }
 
 // Every suggestion in document order: [{ id, kinds, inserted, deleted, from }].
 export function suggestionList (editor) {

@@ -2,6 +2,7 @@
 // notation programs save them, read into the song shape midi.js describes.
 // Repeats are played once.
 
+import { $t } from '@commonplace/words'
 import { DOMParser } from '@xmldom/xmldom'
 import { openZip } from '@commonplace/formats/zip'
 import { TPQ, BAR } from './time.js'
@@ -20,13 +21,13 @@ export async function readMusicXml (bytes) {
     const about = zip.file('META-INF/container.xml')
     const named = about && /full-path="([^"]+)"/.exec(await about.async('text'))?.[1]
     const part = zip.file(named || '') || Object.values(zip.files).find((f) => /\.(musicxml|xml)$/i.test(f.name) && !f.name.startsWith('META-INF'))
-    if (!part) throw new Error('There’s no score in this file.')
+    if (!part) throw new Error($t('This file contains no score.'))
     source = await part.async('text')
   } else source = new TextDecoder(bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8').decode(bytes)
   let root = null
   try { root = new DOMParser({ onError () {} }).parseFromString(source, 'text/xml')?.documentElement } catch {}
-  if (root?.nodeName === 'score-timewise') throw new Error('This score is written measure by measure (timewise). Save it as an ordinary MusicXML file first.')
-  if (root?.nodeName !== 'score-partwise') throw new Error('This isn’t a MusicXML score.')
+  if (root?.nodeName === 'score-timewise') throw new Error($t('This score uses the timewise format. Save it as a partwise MusicXML file first.'))
+  if (root?.nodeName !== 'score-partwise') throw new Error($t('This isn’t a MusicXML score.'))
 
   const song = { tempo: 120, beats: 4, beat: 4, key: 0, scale: 'major', tempos: [], marks: [], tracks: [] }
   const parts = new Map(kids(kid(root, 'part-list'), 'score-part').map((p) => [p.getAttribute('id'), { name: text(p, 'part-name'), program: Number(all(p, 'midi-program')[0]?.textContent) - 1, channel: Number(all(p, 'midi-channel')[0]?.textContent) }]))

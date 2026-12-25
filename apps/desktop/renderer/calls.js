@@ -20,6 +20,7 @@
 //                          this page (null: only I have it; call-notes.js);
 //                          again with 'join'
 
+import { $t } from '@commonplace/words'
 import { cleanError, el, toast, confirmAction } from './ui.js'
 import { cp, openFile, state } from './state.js'
 import { takeNotes } from './call-notes.js'
@@ -48,7 +49,7 @@ export function callIn (docId) {
 // What a Call button says for this file or folder.
 export function callLabel (docId) {
   const c = callIn(docId)
-  return !c ? 'Call' : c.mine ? 'In call' : `Join call (${c.people})`
+  return !c ? $t('Call') : c.mine ? $t('In call') : $t('Join call ({people})', { people: c.people })
 }
 
 // A Call button for a shared folder's bar, kept up to date.
@@ -66,14 +67,14 @@ const changed = () => { for (const fn of listeners) { try { fn() } catch {} } }
 export async function joinCall (docId, title) {
   if (call?.docId === docId) return
   config = await cp.callConfig()
-  if (config.relaysOnly && !(await confirmAction({ danger: false, title: 'Show your address to this call?', body: 'Calls go straight between computers, so the people in it can see this computer’s network address. Everything else still goes through always-on computers only.', confirm: 'Join the call' }))) return
+  if (config.relaysOnly && !(await confirmAction({ danger: false, title: $t('Show your network address in this call?'), body: $t('Calls connect computers directly, so the people in the call can see this computer’s network address. Everything else still goes only through always-on computers.'), confirm: $t('Join call') }))) return
   if (call) await leaveCall()
   let local
   try {
     local = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false })
   } catch {
     local = new MediaStream()
-    toast('No microphone: you can listen and watch, and share your screen.')
+    toast($t('No microphone found. You can still listen, watch and share your screen.'))
   }
   call = { docId, title, local, camera: null, screen: null, peers: new Map(), muted: false }
   call.beat = setInterval(() => { send({ t: 'join', title }); if (call.leading) lead(); if (call.notes?.on) tellNotes() }, BEAT_MS)
@@ -88,7 +89,7 @@ export async function leaveCall () {
   if (!call) return
   const c = call
   if (c.leading) send({ t: 'lead', on: false })
-  if (c.notes?.on) { tellNotes(false); toast('What was said is written down.', { label: 'Open', run: () => openFile(c.notes.docId) }) }
+  if (c.notes?.on) { tellNotes(false); toast($t('The transcript has been saved.'), { label: $t('Open'), run: () => openFile(c.notes.docId) }) }
   const written = c.notes?.stop()
   if (followed()?.lead) follow(null)
   if (drawing()) setPen(false)
@@ -148,7 +149,7 @@ cp.onCallSignal?.((docId, from, data) => {
 
 function invite (docId, from, title) {
   invitedTo = docId
-  toast(`${from.name} started a call${title ? ` in ${title}` : ''}`, { label: 'Join', run: () => joinCall(docId, title) }, { timeout: 20000 })
+  toast($t('{name} started a call{hasTitle, select, true { in {title}} other {}}', { name: from.name, title, hasTitle: Boolean(title) }), { label: $t('Join'), run: () => joinCall(docId, title) }, { timeout: 20000 })
 }
 
 // Forget calls nobody has said anything about for a while.
@@ -170,7 +171,7 @@ function toggleLead () {
   renderDock()
 }
 
-const personOf = (p) => ({ userId: p.from.userId, name: p.from.name || 'Someone', color: p.from.color || '#2f6b55' })
+const personOf = (p) => ({ userId: p.from.userId, name: p.from.name || $t('Someone'), color: p.from.color || '#2f6b55' })
 
 function onLead (p, { on, doc }) {
   const was = p.leading
@@ -194,17 +195,17 @@ function tellNotes (on = true) { send({ t: 'notes', on, doc: (call.notes?.shared
 
 async function toggleNotes () {
   const c = call
-  if (c.notes?.on) { tellNotes(false); toast('What was said is written down.', { label: 'Open', run: () => openFile(c.notes.docId) }); await c.notes.stop(); return }
+  if (c.notes?.on) { tellNotes(false); toast($t('The transcript has been saved.'), { label: $t('Open'), run: () => openFile(c.notes.docId) }); await c.notes.stop(); return }
   c.notesWait = true
   renderDock()
   try {
     const notes = await takeNotes({
       title: c.title,
       beside: c.docId,
-      people: [state.me.name, ...[...c.peers.values()].map((p) => p.from.name || 'Someone')].filter(Boolean),
+      people: [state.me.name, ...[...c.peers.values()].map((p) => p.from.name || $t('Someone'))].filter(Boolean),
       voices: () => {
-        const all = new Map(c.muted && !c.local.getAudioTracks().length ? [] : [['me', { who: state.me.name || 'Me', stream: c.local }]])
-        for (const p of c.peers.values()) for (const s of p.streams.values()) if (s.id !== p.screenId) all.set(`${p.key} ${s.id}`, { who: p.from.name || 'Someone', stream: s })
+        const all = new Map(c.muted && !c.local.getAudioTracks().length ? [] : [['me', { who: state.me.name || $t('Me'), stream: c.local }]])
+        for (const p of c.peers.values()) for (const s of p.streams.values()) if (s.id !== p.screenId) all.set(`${p.key} ${s.id}`, { who: p.from.name || $t('Someone'), stream: s })
         return all
       },
       onChange: () => { if (call === c) renderDock() }
@@ -219,7 +220,7 @@ async function toggleNotes () {
 function onNotes (p, { on, doc }) {
   const was = p.notes
   p.notes = on ? { doc: typeof doc === 'string' ? doc : null } : null
-  if (on && !was) toast(`${p.from.name || 'Someone'}’s computer is writing down what’s said.`, null, { timeout: 8000 })
+  if (on && !was) toast($t('{name}’s computer is transcribing this call.', { name: p.from.name || $t('Someone') }), null, { timeout: 8000 })
   if (Boolean(was) !== Boolean(on)) renderDock()
 }
 
@@ -326,7 +327,7 @@ async function toggleCamera () {
     for (const t of call.camera.getTracks()) t.stop()
     call.camera = null
   } else {
-    try { call.camera = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 360 } }) } catch { toast('No camera available.'); return }
+    try { call.camera = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 360 } }) } catch { toast($t('No camera available.')); return }
     for (const p of call.peers.values()) addStream(p, call.camera)
   }
   renderDock()
@@ -339,7 +340,7 @@ async function toggleScreen () {
   await cp.pickScreen(id)
   try {
     call.screen = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false })
-  } catch { toast('Couldn’t share that screen.'); return }
+  } catch { toast($t('That screen couldn’t be shared.')); return }
   call.screen.getVideoTracks()[0].onended = () => stopScreen()
   for (const p of call.peers.values()) addStream(p, call.screen)
   send({ t: 'screen', id: call.screen.id })
@@ -358,16 +359,16 @@ function stopScreen () {
 // Which screen or window to share: the system's own list, as pictures.
 async function pickScreen () {
   const sources = await cp.screens().catch(() => [])
-  if (!sources.length) { toast('There’s nothing to share on this computer.'); return null }
+  if (!sources.length) { toast($t('There’s nothing available to share on this computer.')); return null }
   return new Promise((resolve) => {
-    const d = el('dialog', { class: 'dialog screen-picker', 'aria-label': 'Share your screen' })
+    const d = el('dialog', { class: 'dialog screen-picker', 'aria-label': $t('Share your screen') })
     const done = (id) => { d.close(); d.remove(); resolve(id) }
     d.append(
-      el('h2', {}, 'Share your screen'),
-      el('p', { class: 'fineprint-plain' }, 'Everyone in the call sees what you pick until you stop.'),
+      el('h2', {}, $t('Share your screen')),
+      el('p', { class: 'fineprint-plain' }, $t('Everyone in the call sees what you select until you stop sharing.')),
       el('div', { class: 'screen-grid' }, ...sources.map((s) => el('button', { type: 'button', class: 'screen-option', onclick: () => done(s.id) },
         el('img', { src: s.thumb, alt: '' }), el('span', {}, s.name)))),
-      el('div', { class: 'dialog-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => done(null) }, 'Cancel')))
+      el('div', { class: 'dialog-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => done(null) }, $t('Cancel'))))
     d.addEventListener('cancel', () => done(null))
     document.body.append(d)
     d.showModal()
@@ -377,7 +378,7 @@ async function pickScreen () {
 // ---- the call, on screen ------------------------------------------------------------
 
 function showDock () {
-  call.dock = el('section', { class: 'call-dock', 'aria-label': `Call in ${call.title}` })
+  call.dock = el('section', { class: 'call-dock', 'aria-label': $t('Call in {title}', { title: call.title }) })
   call.voicesBox = el('div', { hidden: '' })
   document.body.append(call.dock, call.voicesBox)
   call.dock.addEventListener('pointerdown', carry)
@@ -439,18 +440,18 @@ function renderDock () {
   const tiles = []
   const screens = []
   for (const p of call.peers.values()) {
-    const name = p.from.name || 'Someone'
+    const name = p.from.name || $t('Someone')
     if (p.pc.connectionState !== 'connected' && !p.streams.size) {
-      tiles.push(el('figure', { class: 'call-tile call-voice call-waiting' }, el('span', { class: 'call-initial' }, name[0].toUpperCase()), el('figcaption', {}, `${name} · connecting`)))
+      tiles.push(el('figure', { class: 'call-tile call-voice call-waiting' }, el('span', { class: 'call-initial' }, name[0].toUpperCase()), el('figcaption', {}, $t('{name} · connecting', { name }))))
       continue
     }
     const streams = [...p.streams.values()]
     tiles.push(tile(streams.find((s) => s.id !== p.screenId && live(s)), name))
     const screen = streams.find((s) => s.id === p.screenId)
-    if (screen) screens.push(tile(screen, `${name}’s screen`, { screen: true }))
+    if (screen) screens.push(tile(screen, $t('{name}’s screen', { name }), { screen: true }))
   }
-  tiles.push(tile(call.camera, call.muted ? 'You (muted)' : 'You'))
-  if (call.screen) screens.push(tile(call.screen, 'Your screen', { screen: true }))
+  tiles.push(tile(call.camera, call.muted ? $t('You (muted)') : $t('You')))
+  if (call.screen) screens.push(tile(call.screen, $t('Your screen'), { screen: true }))
   voices()
   if (call.notes?.on) call.notes.look()
   const writer = [...call.peers.values()].find((p) => p.notes)
@@ -461,21 +462,21 @@ function renderDock () {
   call.dock.replaceChildren(...[
     el('header', { class: 'call-head' },
       el('strong', {}, call.title),
-      el('span', { class: 'call-count' }, call.peers.size ? `${call.peers.size + 1} people` : 'Waiting for others'),
-      el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': call.large ? 'Make the call smaller' : 'Make the call larger', onclick: () => { call.large = !call.large; renderDock() } }, call.large ? '⤡' : '⤢')),
+      el('span', { class: 'call-count' }, call.peers.size ? $t('{size} people', { size: call.peers.size + 1 }) : $t('Waiting for others to join')),
+      el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': call.large ? $t('Smaller window') : $t('Larger window'), onclick: () => { call.large = !call.large; renderDock() } }, call.large ? '⤡' : '⤢')),
     screens.length ? el('div', { class: 'call-stage' }, ...screens) : null,
     el('div', { class: `call-tiles${screens.length ? ' call-strip' : ''}` }, ...tiles),
-    leader && followed()?.userId !== leader.from.userId ? el('div', { class: 'call-leader' }, `${leader.from.name || 'Someone'} is showing everyone around`, el('button', { type: 'button', class: 'btn', onclick: () => followTo(personOf(leader), leader.leading.doc) }, 'Follow')) : null,
+    leader && followed()?.userId !== leader.from.userId ? el('div', { class: 'call-leader' }, $t('{name} is presenting this file', { name: leader.from.name || $t('Someone') }), el('button', { type: 'button', class: 'btn', onclick: () => followTo(personOf(leader), leader.leading.doc) }, $t('Follow'))) : null,
     // (Always said, while it's going on, to everyone.)
-    writer || call.notes?.on ? el('div', { class: 'call-leader' }, writer ? `${writer.from.name || 'Someone'}’s computer is writing down what’s said` : 'Your computer is writing down what’s said', (writer ? writer.notes.doc : call.notes.docId) ? el('button', { type: 'button', class: 'btn', onclick: () => openFile(writer ? writer.notes.doc : call.notes.docId) }, 'Open') : null) : null,
+    writer || call.notes?.on ? el('div', { class: 'call-leader' }, writer ? $t('{name}’s computer is transcribing the call', { name: writer.from.name || $t('Someone') }) : $t('Your computer is transcribing the call'), (writer ? writer.notes.doc : call.notes.docId) ? el('button', { type: 'button', class: 'btn', onclick: () => openFile(writer ? writer.notes.doc : call.notes.docId) }, $t('Open')) : null) : null,
     el('div', { class: 'call-controls' },
-      button(call.muted ? 'Unmute' : 'Mute', call.muted, toggleMute),
-      button(call.camera ? 'Stop camera' : 'Camera', Boolean(call.camera), toggleCamera),
-      button(call.screen ? 'Stop sharing' : 'Share screen', Boolean(call.screen), toggleScreen),
-      button(call.leading ? 'Stop leading' : 'Follow me', Boolean(call.leading), toggleLead),
-      writer ? null : button(call.notesWait ? 'Getting ready…' : call.notes?.on ? 'Stop writing' : 'Write it down', Boolean(call.notes?.on), call.notesWait ? null : toggleNotes),
-      shared ? button(drawing() ? 'Stop drawing' : 'Draw', drawing(), () => setPen(!drawing())) : null,
-      button('Leave', null, leaveCall, 'btn-danger-solid'))
+      button(call.muted ? $t('Unmute') : $t('Mute'), call.muted, toggleMute),
+      button(call.camera ? $t('Stop camera') : $t('Camera'), Boolean(call.camera), toggleCamera),
+      button(call.screen ? $t('Stop sharing') : $t('Share screen'), Boolean(call.screen), toggleScreen),
+      button(call.leading ? $t('Stop presenting') : $t('Present'), Boolean(call.leading), toggleLead),
+      writer ? null : button(call.notesWait ? $t('Preparing…') : call.notes?.on ? $t('Stop transcribing') : $t('Transcribe'), Boolean(call.notes?.on), call.notesWait ? null : toggleNotes),
+      shared ? button(drawing() ? $t('Stop drawing') : $t('Draw'), drawing(), () => setPen(!drawing())) : null,
+      button($t('Leave'), null, leaveCall, 'btn-danger-solid'))
   ].filter(Boolean))
 }
 

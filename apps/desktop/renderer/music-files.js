@@ -1,6 +1,7 @@
 // The recordings, samples and SoundFonts a song uses: read once, kept as
 // sound, with their shape for the timeline.
 
+import { $t } from '@commonplace/words'
 import { readAiff } from '@commonplace/music/wav'
 import { readSoundFont } from '@commonplace/music/sf2'
 
@@ -14,7 +15,7 @@ export function work (what, task, moved = []) {
   if (!worker) {
     worker = new Worker('./dist/music-worker.bundle.js', { type: 'module' })
     worker.onmessage = ({ data }) => { const [yes, no] = asked.get(data.id); asked.delete(data.id); data.error ? no(new Error(data.error)) : yes(data.result) }
-    worker.onerror = (e) => { for (const [, no] of asked.values()) no(new Error(e.message || 'It couldn’t be worked out.')); asked.clear(); worker = null }
+    worker.onerror = (e) => { for (const [, no] of asked.values()) no(new Error(e.message || $t('Analysis failed.'))); asked.clear(); worker = null }
   }
   return new Promise((resolve, reject) => { const id = next++; asked.set(id, [resolve, reject]); worker.postMessage({ id, what, ...task }, moved) })
 }
@@ -51,7 +52,7 @@ export function createFiles ({ ctx, url, changed }) {
       const src = await url(source)
       if (!src) { f.state = 'away'; return }
       const res = await fetch(src)
-      if (!res.ok) throw new Error('It couldn’t be read.')
+      if (!res.ok) throw new Error($t('The file couldn’t be read.'))
       const bytes = new Uint8Array(await res.arrayBuffer())
       const head = String.fromCharCode(...bytes.subarray(0, 12))
       if (head.startsWith('RIFF') && head.endsWith('sfbk')) f.font = readSoundFont(bytes)
@@ -118,7 +119,7 @@ export function createFiles ({ ctx, url, changed }) {
         for (const [source, name] of all) {
           const f = file(source)
           await f.loaded
-          if (f.state !== 'here') throw new Error(f.state === 'away' ? `“${name}” isn’t on this computer yet, so the song can’t be made.` : `“${name}” can’t be read.`)
+          if (f.state !== 'here') throw new Error(f.state === 'away' ? $t('“{name}” isn’t on this computer yet, so the song can’t be exported.', { name }) : $t('“{name}” can’t be read.', { name }))
         }
         for (const c of t.clips) if (c.source && !c.mute && !buffer(c)) await Promise.all([...shaped.values()].map((m) => m.ready))
       }

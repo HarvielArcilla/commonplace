@@ -1,14 +1,15 @@
 // Ready-made boards for "New from a template".
 
+import { $t } from '@commonplace/words'
 import { addShape, STICKY_COLORS } from './model.js'
 
 export const boardTemplates = [
   {
     id: 'whiteboard.retro',
-    name: 'Retrospective',
-    description: 'What went well, what to improve and what to try next',
+    name: $t('Retrospective'),
+    description: $t('What went well, what to improve and what to try next'),
     build: (ydoc) => ydoc.transact(() => {
-      const cols = [['Went well', STICKY_COLORS[4]], ['To improve', STICKY_COLORS[1]], ['Try next', STICKY_COLORS[3]]]
+      const cols = [[$t('Went well'), STICKY_COLORS[4]], [$t('To improve'), STICKY_COLORS[1]], [$t('Try next'), STICKY_COLORS[3]]]
       cols.forEach(([title, color], i) => {
         const x = i * 260
         addShape(ydoc, { type: 'text', x, y: 0, w: 220, h: 40, text: title, size: 26 })
@@ -19,10 +20,10 @@ export const boardTemplates = [
   },
   {
     id: 'whiteboard.brainstorm',
-    name: 'Brainstorm',
-    description: 'One topic in the middle, ideas around it',
+    name: $t('Brainstorm'),
+    description: $t('One topic in the middle, ideas around it'),
     build: (ydoc) => ydoc.transact(() => {
-      addShape(ydoc, { type: 'ellipse', x: -110, y: -60, w: 220, h: 120, text: 'Topic', size: 24 })
+      addShape(ydoc, { type: 'ellipse', x: -110, y: -60, w: 220, h: 120, text: $t('Topic'), size: 24 })
       const n = 6
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2 - Math.PI / 2

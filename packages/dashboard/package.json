@@ -14,6 +14,7 @@
     "@commonplace/sheets": "0.1.0",
     "@commonplace/tables": "0.1.0",
     "@commonplace/tasks": "0.1.0",
+    "@commonplace/words": "0.1.0",
     "yjs": "^13.6.33"
   },
   "license": "MIT"

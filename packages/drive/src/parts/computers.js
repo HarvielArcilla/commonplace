@@ -10,6 +10,7 @@
 // itself (a thief could use that against me); it says so and offers the
 // recovery key or signing out.
 
+import { $t } from '@commonplace/words'
 import fs from 'node:fs'
 import { directory } from '@commonplace/core'
 
@@ -97,7 +98,7 @@ export class Computers {
   // Removes one of my computers. With protection on, for real: everything
   // it signs stops counting, and it gets none of the new keys.
   removeComputer (id) {
-    if (id === this.device.id) throw new Error('To stop using this computer, remove it from another one, or move your Drive.')
+    if (id === this.device.id) throw new Error($t('To stop using this computer, remove it from another one, or transfer your Drive.'))
     const d = this.devicesMap.get(id)
     if (this.identity.isProtected && d?.key) {
       const st = directory.state(this.identity.userId)

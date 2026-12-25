@@ -1,6 +1,7 @@
 // The side panel beside a document (version history, comments). One panel
 // shows at a time; opening another replaces it.
 
+import { $t, within } from '@commonplace/words'
 import { $, el, svg } from './ui.js'
 import { icons } from './icons.js'
 
@@ -13,7 +14,7 @@ export function openPanel (name, { title, onClose = () => {} }) {
   panel.replaceChildren(
     el('div', { class: 'panel-head' },
       el('h2', {}, title),
-      el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `Close ${title.toLowerCase()}`, onclick: () => closePanel() },
+      el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': $t('Close {title}', { title: within(title) }), onclick: () => closePanel() },
         svg(icons.close))),
     body)
   panel.setAttribute('aria-label', title)

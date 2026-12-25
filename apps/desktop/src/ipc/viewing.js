@@ -1,6 +1,7 @@
 // Looking at files the apps here don't edit (viewers.js): tables, databases,
 // pictures, models, archives.
 
+import { $t } from '@commonplace/words'
 import { dialog, app } from 'electron'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -32,8 +33,8 @@ export function registerViewing (handle, main) {
   const fileSource = (src) => {
     if (src?.docId) {
       const st = main.drive.describe(String(src.docId))?.upload
-      if (!st?.ready) throw new Error('This file isn’t on this computer yet.')
-      if (st.size > MAX_VIEW_BYTES) throw new Error('This file is too big to show here. Open it in another app.')
+      if (!st?.ready) throw new Error($t('This file isn’t on this computer yet.'))
+      if (st.size > MAX_VIEW_BYTES) throw new Error($t('This file is too large to display here. Open it in another app.'))
       return { bytes: main.drive.uploads.read(String(src.docId), MAX_VIEW_BYTES), ext: fileKind(st.name).ext, name: st.name }
     }
     const { bytes } = main.localFolders.read(String(src?.rootId), String(src?.rel), MAX_VIEW_BYTES)
@@ -43,8 +44,8 @@ export function registerViewing (handle, main) {
   // Rows copied into a spreadsheet to work with.
   const rowsToSheet = (rows, { name, table, folderId = null }) => {
     const csv = rows.map((r) => r.map((v) => (/[",\t\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)).join(',')).join('\n')
-    const title = String(name || 'Data').replace(/\.[^.]+$/, '')
-    return main.drive.create('sheet', table && !/^(Rows|Lines|Array|Value)$/.test(table) ? `${title}, ${table}`.slice(0, 120) : title, { folderId, build: (ydoc) => { importCsv(ydoc, csv, { name: String(table || 'Rows').slice(0, 80) }) } })
+    const title = String(name || $t('Data')).replace(/\.[^.]+$/, '')
+    return main.drive.create('sheet', table && !/^(Rows|Lines|Array|Value)$/.test(table) ? `${title}, ${table}`.slice(0, 120) : title, { folderId, build: (ydoc) => { importCsv(ydoc, csv, { name: String(table || $t('Rows')).slice(0, 80) }) } })
   }
   const folderFor = (src) => (src?.docId ? main.drive.describe(String(src.docId))?.folderId : null)
   handle('view:tableToSheet', async (_e, src, index, name) => {
@@ -88,7 +89,7 @@ export function registerViewing (handle, main) {
   handle('view:notebook', async (_e, src) => readNotebook((await viewSource(src)).bytes))
   handle('view:comic', async (_e, src, page) => readComic((await viewSource(src)).bytes, page))
   handle('view:apple', async (_e, src) => readApplePreview((await viewSource(src)).bytes))
-  handle('view:font', async (_e, src) => { const s = await viewSource(src); if (s.bytes.length > 30 * 1024 * 1024) throw new Error('This font is too big to show.'); return s.bytes })
+  handle('view:font', async (_e, src) => { const s = await viewSource(src); if (s.bytes.length > 30 * 1024 * 1024) throw new Error($t('This font is too large to display.')); return s.bytes })
 
   // A 3D model's bytes, for the window to draw.
   handle('view:model', async (_e, src) => (await viewSource(src)).bytes)
@@ -98,7 +99,7 @@ export function registerViewing (handle, main) {
   handle('view:cadReader', (_e, how) => fs.readFile(path.join(main.here, '../renderer/dist/cad', how === 'make' ? 'occt/occt-wasm.wasm' : 'occt-import-js.wasm')))
   // What pdf.js needs for some PDFs (pdf-open.js).
   handle('view:pdfPart', (_e, dir, name) => {
-    if (!['cmaps', 'fonts', 'wasm'].includes(dir) || !/^[\w-]+\.(bcmap|pfb|ttf|wasm|js)$/.test(name)) throw new Error('There’s no such part.')
+    if (!['cmaps', 'fonts', 'wasm'].includes(dir) || !/^[\w-]+\.(bcmap|pfb|ttf|wasm|js)$/.test(name)) throw new Error($t('This part doesn’t exist.'))
     return fs.readFile(path.join(main.here, 'pdf', dir, name))
   })
   handle('view:map', orDamaged(async (_e, src) => { const s = await viewSource(src); return readPlaces(s.bytes, s.ext) }))
@@ -116,7 +117,7 @@ export function registerViewing (handle, main) {
   })
   handle('view:saveEntry', async (_e, src) => {
     const { bytes } = await viewSource(src)
-    const { canceled, filePath } = await dialog.showSaveDialog(main.win, { title: 'Save a copy', defaultPath: path.join(app.getPath('downloads'), safeFileName(path.posix.basename(String(src.entry)))) })
+    const { canceled, filePath } = await dialog.showSaveDialog(main.win, { title: $t('Save a copy'), defaultPath: path.join(app.getPath('downloads'), safeFileName(path.posix.basename(String(src.entry)))) })
     if (canceled || !filePath) return null
     await fs.writeFile(filePath, bytes)
     return path.basename(filePath)

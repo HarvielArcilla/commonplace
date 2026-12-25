@@ -8,6 +8,7 @@
 // with anyone: a task added to a project is seen by the project's people.
 // You can only add to files you can edit.
 
+import { $t } from '@commonplace/words'
 import { canEdit } from '@commonplace/core'
 import { readLists, readCard, addCard, updateCard, moveCard } from '@commonplace/tasks/model'
 import { isFinished } from '@commonplace/tasks/issues'
@@ -24,8 +25,8 @@ export function linkServices (drive) {
   const editableDoc = (docId, kinds) => {
     const f = drive.describe(docId)
     const doc = drive.getDoc(docId)
-    if (!f || !doc || !kinds.includes(f.kind)) throw new Error('That file is no longer in your Drive.')
-    if (!canEdit(f.role)) throw new Error('You can only view that file, so you can’t add to it.')
+    if (!f || !doc || !kinds.includes(f.kind)) throw new Error($t('This file is no longer in your Drive.'))
+    if (!canEdit(f.role)) throw new Error($t('You can only view this file, so you can’t add to it.'))
     return doc
   }
   // Somewhere tasks are kept that I can change: a project, or (no id)
@@ -38,13 +39,13 @@ export function linkServices (drive) {
   const PAGE_KINDS = new Set(['markdown', 'paged'])
   const pages = () => drive.list().filter((f) => PAGE_KINDS.has(f.kind) && drive.getDoc(f.docId))
   // (Whether it's approved is a property too, for lists of pages.)
-  const SAYS = { done: 'approved', changes: 'not yet', waiting: 'waiting' }
+  const SAYS = { done: 'approved', changes: $t('not yet'), waiting: 'waiting' }
   const propsOf = (f) => ({ ...(f.signoff?.approve ? { approval: SAYS[f.signoff.approve.state] } : {}), ...readProps(drive.getDoc(f.docId).ydoc) })
   // The pages in the same folder as a page (a wiki is a folder of pages).
   const pagesNear = (docId) => {
     const here = drive.describe(docId)
     if (!here) return []
-    return pages().filter((f) => (f.folderId || null) === (here.folderId || null)).map((f) => ({ docId: f.docId, title: f.title || 'Untitled', props: propsOf(f), at: f.lastChangeAt || f.addedAt || 0 }))
+    return pages().filter((f) => (f.folderId || null) === (here.folderId || null)).map((f) => ({ docId: f.docId, title: f.title || $t('Untitled'), props: propsOf(f), at: f.lastChangeAt || f.addedAt || 0 }))
   }
 
   return {
@@ -56,7 +57,7 @@ export function linkServices (drive) {
 
     // The files that point to this one: [{ docId, title, kind, context }].
     backlinks: async (docId) => (await drive.words.linking(docId)).map((id) => drive.describe(id)).filter(Boolean)
-      .map((f) => ({ docId: f.docId, title: f.title || 'Untitled', kind: f.kind, context: PAGE_KINDS.has(f.kind) ? linkContext(drive.getDoc(f.docId).ydoc, docId) : '' }))
+      .map((f) => ({ docId: f.docId, title: f.title || $t('Untitled'), kind: f.kind, context: PAGE_KINDS.has(f.kind) ? linkContext(drive.getDoc(f.docId).ydoc, docId) : '' }))
       .sort((a, b) => a.title.localeCompare(b.title)),
 
     // The page at the top of a folder, and the folder's latest updates.
@@ -65,14 +66,14 @@ export function linkServices (drive) {
       if (!home) return null
       const { title, kind } = drive.describe(home)
       const updates = queryPages(pagesNear(home), { where: 'kind = update', sort: '-date' }).slice(0, 3).map((p) => ({ docId: p.docId, title: p.title, date: p.props.date || null, by: drive.describe(p.docId).owner?.name || null, asked: Boolean(drive.describe(p.docId).signoff?.mine.length) }))
-      return { docId: home, title: title || 'Untitled', preview: PAGE_KINDS.has(kind) ? opening(drive.getDoc(home).ydoc) : '', updates }
+      return { docId: home, title: title || $t('Untitled'), preview: PAGE_KINDS.has(kind) ? opening(drive.getDoc(home).ydoc) : '', updates }
     },
 
     // A new page beside this one, for a [[link]] to a page that isn't there yet,
     // or one more in a list of pages (props: what puts it in the list).
     async newPage (docId, title, { props = {} } = {}) {
       const here = drive.describe(docId)
-      const name = String(title || '').trim().slice(0, 200) || 'Untitled'
+      const name = String(title || '').trim().slice(0, 200) || $t('Untitled')
       const template = props.kind && drive.templates.forKind(props.kind)
       const id = template
         ? await drive.templates.create(template, { title: name, folderId: here?.folderId || null })
@@ -82,23 +83,23 @@ export function linkServices (drive) {
     },
 
     // Projects you can add to, with their lists.
-    boards: () => files(['project'], { editable: true }).map((f) => ({ docId: f.docId, title: f.title || 'Untitled', lists: readLists(drive.getDoc(f.docId).ydoc) })),
+    boards: () => files(['project'], { editable: true }).map((f) => ({ docId: f.docId, title: f.title || $t('Untitled'), lists: readLists(drive.getDoc(f.docId).ydoc) })),
 
-    calendars: () => files(['calendar'], { editable: true }).map((f) => ({ docId: f.docId, title: f.title || 'Untitled calendar' })),
+    calendars: () => files(['calendar'], { editable: true }).map((f) => ({ docId: f.docId, title: f.title || $t('Untitled calendar') })),
 
     // items: [{ title, due?: 'YYYY-MM-DD', assignee?: userId }], from a document.
     addCards (boardId, listId, items, from = null) {
       const { ydoc } = board(boardId)
       const lists = readLists(ydoc)
       const list = lists.find((l) => l.id === listId) || lists[0]
-      if (!list) throw new Error('That has no lists to put a task in.')
+      if (!list) throw new Error($t('This project has no task lists.'))
       const clean = (items || []).slice(0, MAX_ITEMS)
         .map((x) => ({ title: String(x.title || '').trim().slice(0, 500), due: DAY.test(x.due || '') ? x.due : null, assignee: typeof x.assignee === 'string' ? x.assignee : null }))
         .filter((x) => x.title)
       change(ydoc, () => {
         for (const x of clean) {
           const id = addCard(ydoc, list.id, x.title)
-          updateCard(ydoc, id, { due: x.due, assignee: x.assignee, notes: from?.title ? `From “${String(from.title).slice(0, 200)}”` : '' })
+          updateCard(ydoc, id, { due: x.due, assignee: x.assignee, notes: from?.title ? $t('From “{title}”', { title: String(from.title).slice(0, 200) }) : '' })
         }
       }, 'local')
       return { added: clean.length, list: list.name }
@@ -122,7 +123,7 @@ export function linkServices (drive) {
     setTaskDone (boardId, cardId, done) {
       const { ydoc } = board(boardId)
       const c = readCard(ydoc, cardId)
-      if (!c) throw new Error('That task isn’t there any more.')
+      if (!c) throw new Error($t('This task no longer exists.'))
       change(ydoc, () => {
         updateCard(ydoc, cardId, { done })
         if (!done && isFinished(ydoc, readCard(ydoc, cardId))) moveCard(ydoc, cardId, readLists(ydoc)[0].id)
@@ -132,9 +133,9 @@ export function linkServices (drive) {
 
     // An all-day event on a day.
     addEvent (calendarId, { title, day }) {
-      if (!DAY.test(day || '')) throw new Error('That isn’t a date.')
+      if (!DAY.test(day || '')) throw new Error($t('This isn’t a valid date.'))
       const { ydoc } = editableDoc(calendarId, ['calendar'])
-      ydoc.transact(() => addEvent(ydoc, { title: String(title || '').trim().slice(0, 500) || 'Untitled event', allDay: true, start: day, end: dayKey(addDays(fromDayKey(day), 1)) }), 'local')
+      ydoc.transact(() => addEvent(ydoc, { title: String(title || '').trim().slice(0, 500) || $t('Untitled event'), allDay: true, start: day, end: dayKey(addDays(fromDayKey(day), 1)) }), 'local')
       return true
     }
   }

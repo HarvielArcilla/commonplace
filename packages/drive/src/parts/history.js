@@ -1,6 +1,7 @@
 // Version history: checkpoints saved on this computer as edits pause, and
 // putting a file back to one (an ordinary edit, so it reaches everyone).
 
+import { $t } from '@commonplace/words'
 import { canEdit, docFrom, restoreContent, PEOPLE, AUTHORS } from '@commonplace/core'
 
 export class VersionHistory {
@@ -8,7 +9,7 @@ export class VersionHistory {
     const doc = this.engine.getDoc(docId)
     if (!doc) return []
     const people = doc.ydoc.getMap(PEOPLE)
-    const nameOf = (userId) => (userId === this.identity.userId ? this.identity.name : people.get(userId)?.name || this.files.get(docId)?.names?.[userId] || 'Someone')
+    const nameOf = (userId) => (userId === this.identity.userId ? this.identity.name : people.get(userId)?.name || this.files.get(docId)?.names?.[userId] || $t('Someone'))
     return this.history.list(docId).reverse().map((v) => ({ ...v, names: v.by.map(nameOf) }))
   }
 
@@ -55,11 +56,11 @@ export class VersionHistory {
     const doc = this.engine.getDoc(docId)
     const entry = this.files.get(docId)
     const app = entry && this.appsByType.get(entry.type)
-    if (!doc || !app?.history) throw new Error('This file can\u2019t be restored.')
-    if (!canEdit(this.engine.access(docId)?.role)) throw new Error('Only people who can edit can restore a version.')
+    if (!doc || !app?.history) throw new Error($t('This file can’t be restored.'))
+    if (!canEdit(this.engine.access(docId)?.role)) throw new Error($t('Only people who can edit can restore a version.'))
     const target = this.history.list(docId).find((v) => v.id === id)
     const past = this.history.load(docId, id)
-    if (!target || !past) throw new Error('That version is no longer here.')
+    if (!target || !past) throw new Error($t('This version is no longer available.'))
     this.checkpoint(docId)
     doc.ydoc.transact(() => {
       this._signLocalEdits(doc)

@@ -1,6 +1,7 @@
 // Running a notebook's code (run/) and typesetting LaTeX (tex/), here, when
 // the person asks.
 
+import { $t } from '@commonplace/words'
 import { dialog } from 'electron'
 import fsSync from 'node:fs'
 import path from 'node:path'
@@ -20,12 +21,12 @@ export function registerRunning (handle, main) {
     const shared = Boolean(file && (file.role !== 'owner' || file.members?.length > 1))
     const { response, checkboxChecked } = await dialog.showMessageBox(main.win, {
       type: 'question',
-      message: `Run this notebook’s ${LANGUAGES[lang]} on your computer?`,
-      detail: `It runs as you: it can read, change and delete your files, and use the internet. ${shared ? 'Other people can change this notebook, so read a cell before you run it. Nobody else can run it here.' : 'Only run code you wrote or trust.'}`,
-      buttons: ['Run', 'Don’t run'],
+      message: $t('Run this notebook’s {LANGUAGES} code on your computer?', { LANGUAGES: LANGUAGES[lang] }),
+      detail: $t('It runs with your permissions. It can read, change and delete your files, and use the internet. {hasShared, select, true {Other people can edit this notebook, so read each cell before you run it. No one else can run code on your computer.} other {Run only code that you wrote or trust.}}', { hasShared: Boolean(shared) }),
+      buttons: [$t('Run'), $t('Don’t run')],
       defaultId: 1,
       cancelId: 1,
-      ...(shared ? {} : { checkboxLabel: 'Always run this notebook without asking' })
+      ...(shared ? {} : { checkboxLabel: $t('Always run this notebook without asking') })
     })
     if (response !== 0) return false
     mayRun.add(docId)
@@ -35,7 +36,7 @@ export function registerRunning (handle, main) {
   let asking = null // (one question, however many cells wait on it)
   handle('run:cell', async (_e, docId, cell) => {
     const lang = runsAs(String(cell?.lang || '').toLowerCase())
-    if (!LANGUAGES[lang]) throw new Error(`Python, R and Octave run here. ${cell?.lang || 'This'} doesn’t yet.`)
+    if (!LANGUAGES[lang]) throw new Error($t('commonNotebooks supports Python, R and Octave. {lang} isn’t supported yet.', { lang: cell?.lang || $t('This language') }))
     asking ||= agreed(String(docId), lang).finally(() => { asking = null })
     if (!await asking) return false
     await main.runs.run(String(docId), { lang, dir: folderOf(String(docId)), cellId: String(cell.cellId), code: String(cell.code) })
@@ -65,8 +66,8 @@ export function registerRunning (handle, main) {
   handle('tex:close', (_e, docId) => main.tex.close(String(docId)))
   handle('tex:save', (_e, docId) => {
     const pdf = main.tex.pdfOf(String(docId))
-    if (!pdf) throw new Error('There are no pages yet.')
+    if (!pdf) throw new Error($t('There are no pages yet.'))
     const file = main.localDocs?.has(docId) ? main.localDocs.pathOf(docId) : null
-    return main.saveAs(file ? file.replace(/\.[^.]+$/, '') : main.drive.describe(String(docId))?.title?.replace(/\.[^.]+$/, '') || 'Document', 'pdf', pdf, 'PDF')
+    return main.saveAs(file ? file.replace(/\.[^.]+$/, '') : main.drive.describe(String(docId))?.title?.replace(/\.[^.]+$/, '') || $t('Document'), 'pdf', pdf, 'PDF')
   })
 }

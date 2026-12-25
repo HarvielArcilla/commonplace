@@ -1,6 +1,7 @@
 // An Office file (.docx, .xlsx, .pptx) as what it is inside: a zip of parts
 // that point at each other. Parts nobody changes go back as they were.
 
+import { $t } from '@commonplace/words'
 import JSZip from 'jszip'
 import { openZip } from '../zip.js'
 import { esc, unesc } from './xml.js'
@@ -31,18 +32,18 @@ export function resolvePart (from, target) {
 
 export class Package {
   // what: 'Word document', for when it isn't one.
-  static async open (bytes, what = 'Office file') {
+  static async open (bytes, what = $t('Office file')) {
     const p = new this()
     try { p.zip = await openZip(bytes, { max: MAX_UNPACKED }) } catch (err) {
       if (err.said) throw err
       // (A file with a password is kept as an old-style file, encrypted.)
-      if (Buffer.from(bytes.subarray(0, 4)).toString('hex') === 'd0cf11e0') throw new Error('This file has a password, so it can’t be opened here. Save it without one first.')
-      throw new Error(`This isn’t a ${what}, or it’s damaged.`)
+      if (Buffer.from(bytes.subarray(0, 4)).toString('hex') === 'd0cf11e0') throw new Error($t('This file is password-protected, so it can’t be opened here. Save it without a password first.'))
+      throw new Error($t('This isn’t a {what}, or it’s damaged.', { what }))
     }
     p.changed = new Set()
     p.strict = (await p.text('_rels/.rels') || '').includes(STRICT)
     p.main = [...(await p.rels('')).values()].find((r) => r.type === 'officeDocument')?.target
-    if (!p.main || !p.has(p.main)) throw new Error(`This isn’t a ${what}, or it’s damaged.`)
+    if (!p.main || !p.has(p.main)) throw new Error($t('This isn’t a {what}, or it’s damaged.', { what }))
     return p
   }
 

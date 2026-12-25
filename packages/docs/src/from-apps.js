@@ -6,6 +6,7 @@
 // in `links` and `pictures`. `fillPage` puts it in a document. What a link
 // points at is the caller's to say (desktop/src/move-in.js knows the files).
 
+import { $t } from '@commonplace/words'
 import * as Y from 'yjs'
 import { applyMarkdown } from './markdown-in.js'
 import { parseFrontMatter } from './wiki.js'
@@ -39,7 +40,7 @@ export function readPage (md, { from = null, find = () => null } = {}) {
     if (!got) return null
     out.kept++
     if (got.picture != null && embed) { out.pictures.push(got.picture); return { picture: out.pictures.length - 1 } }
-    out.links.push({ ref: got.ref, kind: got.kind, label: (words || got.label || 'Untitled').replace(/\\(.)/g, '$1').slice(0, 300) })
+    out.links.push({ ref: got.ref, kind: got.kind, label: (words || got.label || $t('Untitled')).replace(/\\(.)/g, '$1').slice(0, 300) })
     return `[[cp:${out.links.length - 1}]]`
   }
   const picture = (n, alt, alone) => { const md = `![${alt.replace(/[[\]]/g, '')}](cp-picture:${n})`; return alone ? `\n\n${md}\n\n` : md }

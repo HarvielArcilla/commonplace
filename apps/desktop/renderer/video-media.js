@@ -2,6 +2,7 @@
 // decoders and encoders): small pictures and loudness for the timeline, and
 // the finished video. Loaded when a video is edited.
 
+import { $t } from '@commonplace/words'
 import { Conversion, Input, UrlSource, ALL_FORMATS, CanvasSink, AudioBufferSink, Output, StreamTarget, Mp4OutputFormat, MovOutputFormat, WebMOutputFormat, MkvOutputFormat, CanvasSource, AudioSampleSource, AudioSample, Quality, getFirstEncodableVideoCodec, getFirstEncodableAudioCodec } from 'mediabunny'
 import { SECOND, lengthOf, showingAt, ownTime } from '@commonplace/video/model'
 import { mix, atRate } from '@commonplace/video/sound'
@@ -87,11 +88,11 @@ export async function makeLight ({ input, size, bits, format, video, audio }, { 
   try {
     // (Whole pictures often, so going anywhere in it is quick.)
     const work = await Conversion.init({ input, output, tracks: 'primary', showWarnings: false, video: { ...size, fit: 'fill', codec: video, quality: new Quality({ bitrate: bits }), keyFrameInterval: 0.5, forceTranscode: true }, audio: audio ? { codec: audio, quality: new Quality({ bitrate: 128e3 }) } : { discard: true } })
-    if (!work.isValid) throw new Error('A lighter copy of this kind of video can’t be made here.')
+    if (!work.isValid) throw new Error($t('A proxy can’t be created for this type of video.'))
     work.onProgress = tell
     signal.addEventListener('abort', () => work.cancel(), { once: true })
     await work.execute()
-    if (signal.aborted) throw new Error('Stopped.')
+    if (signal.aborted) throw new Error($t('Stopped.'))
   } finally { input.dispose() }
 }
 
@@ -111,7 +112,7 @@ export async function choose (ext, size) {
     // (A .mov or .mp4 without H.264 opens in few places: better a .webm.)
     if (video && (video === 'avc' || kind === 'webm' || kind === wanted)) return { ext: kind, format, video, audio }
   }
-  throw new Error('This computer has nothing to make videos with.')
+  throw new Error($t('This computer has no video encoder available.'))
 }
 
 // Works out how the video will be saved: its size, frames a second, kind of
@@ -124,12 +125,12 @@ export async function plan ({ ydoc, duration, url, ext = 'mp4' }) {
     if (inputs.has(item.source) || item.kind === 'grade') continue
     if (item.kind === 'design') {
       const moving = await openDrawing(ydoc, item)
-      if (!moving) throw new Error(`“${item.name || 'A design'}” can’t be read any more. Take it out and add it again.`)
+      if (!moving) throw new Error($t('“{name}” can’t be read any more. Remove it and add it again.', { name: item.name || $t('A design') }))
       drawings.set(item.id, { moving, canvas: new OffscreenCanvas(moving.width, moving.height) })
       continue
     }
     const src = await url(item.source)
-    if (!src) throw new Error(`“${item.name || 'A clip'}” isn’t on this computer, so the video can’t be made yet.`)
+    if (!src) throw new Error($t('“{name}” isn’t on this computer, so the video can’t be exported yet.', { name: item.name || $t('A clip') }))
     inputs.set(item.source, item.kind === 'picture' ? { image: await createImageBitmap(await (await fetch(src)).blob()) } : { src, input: openMedia(src) })
   }
   let fps = 0
@@ -139,8 +140,8 @@ export async function plan ({ ydoc, duration, url, ext = 'mp4' }) {
     const { image, input } = inputs.get(c.source)
     if (image) { first ||= { width: image.width, height: image.height }; continue }
     const track = await input.getPrimaryVideoTrack()
-    if (!track) throw new Error('There’s no picture in this file.')
-    if (!(await track.canDecode())) throw new Error('This computer can’t read this kind of video.')
+    if (!track) throw new Error($t('This file contains no video.'))
+    if (!(await track.canDecode())) throw new Error($t('This computer can’t decode this type of video.'))
     const [width, height] = [await track.getDisplayWidth(), await track.getDisplayHeight()]
     first ||= { width, height }
     const stats = await track.computePacketStats(120)
@@ -216,7 +217,7 @@ export async function make (p, { write, tell = () => {}, signal }) {
     if (value) r.last = { image: value.canvas, width: value.canvas.width, height: value.canvas.height }
     return r.last
   }
-  const stopped = () => { if (signal?.aborted) throw Object.assign(new Error('Stopped.'), { stopped: true }) }
+  const stopped = () => { if (signal?.aborted) throw Object.assign(new Error($t('Stopped.')), { stopped: true }) }
 
   try {
     await output.start()

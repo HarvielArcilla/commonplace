@@ -2,6 +2,7 @@
 // subtitle file or are typed here, go over the picture, and can be saved as
 // a .srt to use elsewhere.
 
+import { $t } from '@commonplace/words'
 import { setCaptions, addCaption, setCaption, removeCaption, setFrame, readCaptions, SECOND } from '@commonplace/video/model'
 import { parseSubtitles, writeSrt } from '@commonplace/formats/subtitles'
 import { cuesFrom } from '@commonplace/formats/speech'
@@ -19,30 +20,30 @@ export function captionsTab (v, ro) {
     file.value = ''
     if (!f) return
     try {
-      if (f.size > 10 * 1024 * 1024) throw new Error('That’s too big to be subtitles.')
+      if (f.size > 10 * 1024 * 1024) throw new Error($t('This file is too large to be a subtitle file.'))
       const cues = parseSubtitles(await f.text(), f.name.split('.').pop().toLowerCase())
-      if (!cues.length) throw new Error('There are no subtitles in this file.')
-      if (cues.length > MOST) throw new Error('That’s too many subtitles for one video.')
+      if (!cues.length) throw new Error($t('This file contains no subtitles.'))
+      if (cues.length > MOST) throw new Error($t('There are too many subtitles for one video.'))
       const n = setCaptions(v.ydoc, v.duration, cues)
-      if (!n) toast('None of these are said in what’s left of the video.')
+      if (!n) toast($t('None of these subtitles fall within the edited video.'))
     } catch (err) { toast(cleanError(err)) }
   } })
-  const open = button(captions.length ? 'Open another…' : 'Open a subtitle file…', () => file.click())
-  const add = button('Add one here', () => {
+  const open = button(captions.length ? $t('Open another…') : $t('Open a subtitle file…'), () => file.click())
+  const add = button($t('Add caption here'), () => {
     const start = Math.min(v.player.time, length - SECOND / 2)
     const next = captions.find((c) => c.start > start)
     v.caption = addCaption(v.ydoc, { start, end: Math.min(length, start + 2 * SECOND, next?.start ?? Infinity) })
     v.redrawPanel()
     v.panel.querySelector('textarea')?.focus()
-  }, { title: 'Words for what’s said at the line' })
+  }, { title: $t('Caption at the playhead') })
   const listen = v.listening
-    ? button(`Listening… ${Math.round(v.listening.done * 100)}%, stop`, () => { v.listening.stop = true; v.redrawPanel() }, { disabled: null })
-    : button('Write them from what’s said', () => fromSpeech(v), { title: 'Listens to the video on this computer' })
-  if (!captions.length) return [el('p', { class: 'fineprint-plain' }, 'What’s said, written over the picture. This computer can listen and write it down, or open a subtitle file (.srt, .vtt, .ass), or type it as it plays.'), el('div', { class: 'photo-buttons' }, listen, open, add), file]
+    ? button($t('Transcribing… {done}%. Stop', { done: Math.round(v.listening.done * 100) }), () => { v.listening.stop = true; v.redrawPanel() }, { disabled: null })
+    : button($t('Generate captions'), () => fromSpeech(v), { title: $t('Transcribes the video on this computer') })
+  if (!captions.length) return [el('p', { class: 'fineprint-plain' }, $t('Text shown over the video. Generate captions automatically, open a subtitle file (.srt, .vtt, .ass), or type them during playback.')), el('div', { class: 'photo-buttons' }, listen, open, add), file]
 
   const cur = captions.find((c) => c.id === v.caption) || captions.findLast((c) => c.start <= v.player.time) || captions[0]
   const set = (patch) => { v.caption = cur.id; setCaption(v.ydoc, cur.id, patch) }
-  const words = el('textarea', { rows: '2', disabled: ro || null, 'aria-label': 'What’s said', oninput: () => set({ text: words.value }) })
+  const words = el('textarea', { rows: '2', disabled: ro || null, 'aria-label': $t('Captions'), oninput: () => set({ text: words.value }) })
   words.value = cur.text
   const list = el('ul', { class: 'video-captions' }, ...captions.map((c) => el('li', {}, el('button', { type: 'button', 'aria-pressed': String(c.id === cur.id), onclick: () => { v.caption = c.id; v.player.pause(); v.player.seek(c.start); v.redrawPanel() } }, el('span', {}, clock(c.start)), c.text.replace(/\s+/g, ' ') || '…'))))
   // (The one being changed stays in view.)
@@ -51,13 +52,13 @@ export function captionsTab (v, ro) {
   return [
     list, words,
     el('div', { class: 'photo-buttons' },
-      button('Starts here', () => set({ start: v.player.time, end: Math.max(cur.end, v.player.time + SECOND / 2) }), { title: 'Begin it at the line' }),
-      button('Ends here', () => (v.player.time > cur.start ? set({ end: v.player.time }) : toast('The line is before where it starts.')), { title: 'End it at the line' }),
-      button('Take out', () => { v.caption = null; removeCaption(v.ydoc, cur.id) })),
-    slider('Size', look.size * 100, 2, 12, 0.5, (x) => setFrame(v.ydoc, { captionSize: x / 100 }), ro, (x) => Number(x).toFixed(1)),
-    check('On a dark plate', look.plate, (on) => ({ captionPlate: on })),
-    check('At the top', look.top, (on) => ({ captionTop: on })),
-    el('div', { class: 'photo-buttons' }, add, open, listen, button('Save as .srt…', () => saveSrt(v), { disabled: null }), button('Take them all out', () => { v.caption = null; removeCaption(v.ydoc) })),
+      button($t('Start'), () => set({ start: v.player.time, end: Math.max(cur.end, v.player.time + SECOND / 2) }), { title: $t('Set start to playhead') }),
+      button($t('End'), () => (v.player.time > cur.start ? set({ end: v.player.time }) : toast($t('The playhead is before the caption’s start.'))), { title: $t('Set end to playhead') }),
+      button($t('Remove'), () => { v.caption = null; removeCaption(v.ydoc, cur.id) })),
+    slider($t('Size'), look.size * 100, 2, 12, 0.5, (x) => setFrame(v.ydoc, { captionSize: x / 100 }), ro, (x) => Number(x).toFixed(1)),
+    check($t('On a dark background'), look.plate, (on) => ({ captionPlate: on })),
+    check($t('Top'), look.top, (on) => ({ captionTop: on })),
+    el('div', { class: 'photo-buttons' }, add, open, listen, button($t('Save as .srt…'), () => saveSrt(v), { disabled: null }), button($t('Remove all captions'), () => { v.caption = null; removeCaption(v.ydoc) })),
     file
   ]
 }
@@ -71,9 +72,9 @@ async function fromSpeech (v) {
     const lines = await hearFile(v.src, { stopped: () => job.stop || v.gone, tell: (done) => { job.done = done; if (v.picked === 'captions') v.redrawPanel() } })
     if (job.stop || v.gone) return
     const cues = cuesFrom(lines).slice(0, MOST)
-    if (!cues.length) toast('No words were heard in it.')
-    else if (!setCaptions(v.ydoc, v.duration, cues)) toast('None of what’s said is in what’s left of the video.')
-    else toast('Read them through: names and rare words are often heard wrong.', null, { timeout: 8000 })
+    if (!cues.length) toast($t('No speech was found.'))
+    else if (!setCaptions(v.ydoc, v.duration, cues)) toast($t('No captions fall within the edited video.'))
+    else toast($t('Review the captions. Names and uncommon words are often transcribed incorrectly.'), null, { timeout: 8000 })
   } catch (err) { toast(cleanError(err)) } finally { v.listening = null; if (!v.gone) v.redrawPanel() }
 }
 

@@ -1,6 +1,7 @@
 // A file in miniature, from what the Drive knows of it without opening it:
 // for the Drive's icons, templates, and peeking at a link.
 
+import { $t, locale } from '@commonplace/words'
 import { el, svg } from './ui.js'
 import { kindIcon } from './icons.js'
 import { cover, canCover } from './covers.js'
@@ -8,7 +9,7 @@ import { cover, canCover } from './covers.js'
 // Miniature of the first page. Paged docs show as a sheet; markdown as a ruled card.
 export function thumbnail (f) {
   const text = f.preview || ''
-  if (f.waitingForPeer) return el('div', { class: 'thumb thumb-waiting', 'aria-hidden': 'true' }, el('span', {}, 'Not here yet'))
+  if (f.waitingForPeer) return el('div', { class: 'thumb thumb-waiting', 'aria-hidden': 'true' }, el('span', {}, $t('Not here yet')))
   if (f.kind === 'paged') {
     return el('div', { class: 'thumb thumb-paged', 'aria-hidden': 'true' },
       el('div', { class: 'thumb-sheet' }, el('p', {}, text.slice(0, 380) || ' ')))
@@ -33,7 +34,7 @@ export function thumbnail (f) {
           class: `thumb-box thumb-box-${b.type}`,
           style: `left:${b.x * k}px;top:${b.y * k}px;width:${b.w * k}px;height:${b.h * k}px;font-size:${Math.max(4, b.size * k)}px;text-align:${b.align};${b.bold ? 'font-weight:700;' : ''}${b.fill ? `background:${b.fill};` : ''}`
         }, b.text))),
-      t?.count > 1 ? el('span', { class: 'thumb-count-badge' }, `${t.count} slides`) : null)
+      t?.count > 1 ? el('span', { class: 'thumb-count-badge' }, $t('{count} slides', { count: t.count })) : null)
   }
   if (f.kind === 'project') {
     const lists = f.thumb?.lists || []
@@ -46,7 +47,7 @@ export function thumbnail (f) {
     if (!t) return el('div', { class: 'thumb thumb-cal', 'aria-hidden': 'true' })
     const cells = [...Array(t.startsOn).fill(null), ...Array.from({ length: t.days }, (_, i) => i + 1)]
     return el('div', { class: 'thumb thumb-cal', 'aria-hidden': 'true' },
-      el('span', { class: 'tc-month' }, new Date(t.year, t.month, 1).toLocaleDateString(undefined, { month: 'long' })),
+      el('span', { class: 'tc-month' }, new Date(t.year, t.month, 1).toLocaleDateString(locale(), { month: 'long' })),
       el('div', { class: 'tc-grid' }, ...cells.map((d) => el('span', { class: `tc-day${d === t.today ? ' today' : ''}${d && t.busy[d] ? ' busy' : ''}`, style: d && t.busy[d] ? `--ev:${t.busy[d]}` : null }, d ? String(d) : ''))))
   }
   if (f.kind === 'whiteboard' || f.kind === 'design') return boardThumb(f.thumb?.shapes || [])
@@ -72,7 +73,7 @@ export function thumbnail (f) {
       el('div', { class: 'tf-sheet' }, ...t.questions.slice(0, 3).map((q) => el('div', { class: 'tf-q' },
         el('span', { class: 'tf-title' }, q.title),
         ...(q.options.length ? q.options.slice(0, 2).map((o) => el('span', { class: 'tf-opt' }, o)) : [el('span', { class: 'tf-line' })])))),
-      t.responses ? el('span', { class: 'thumb-count-badge' }, `${t.responses} answer${t.responses === 1 ? '' : 's'}`) : null)
+      t.responses ? el('span', { class: 'thumb-count-badge' }, $t('{n, plural, one {# answer} other {# answers}}', { n: t.responses })) : null)
   }
   return el('div', { class: 'thumb thumb-markdown', 'aria-hidden': 'true' }, el('p', {}, text.slice(0, 300) || ' '))
 }

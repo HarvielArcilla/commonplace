@@ -3,6 +3,7 @@
 // each part is read once, both for its places (epub.js's "locations", one
 // every so many letters) and its words. No drawing.
 
+import { $t } from '@commonplace/words'
 import { idle } from './steady.js'
 import { kept, keep } from './kept.js'
 import { countWords } from './book-text.js'
@@ -67,7 +68,7 @@ export class BookLength {
 }
 
 export function minutes (m) {
-  if (m < 1) return 'under a minute'
+  if (m < 1) return $t('under a minute')
   if (m < 60) return `${Math.round(m)} min`
   const [h, r] = [Math.floor(m / 60), Math.round(m % 60)]
   return r ? `${h} h ${r} min` : `${h} h`

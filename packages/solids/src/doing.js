@@ -1,6 +1,7 @@
 // What each kind of step (steps.js) does: given the bodies there are, what it
 // leaves changed. (build.js)
 
+import { $t, locale } from '@commonplace/words'
 import { curvesOf, settle } from './sketch.js'
 import { reversed } from './curves.js'
 import { regionsOf } from './regions.js'
@@ -31,7 +32,7 @@ export function doing ({ k, build, hashes, track, plainly, boolean, edgesOf, end
       const curves = curvesOf(got.all, { letters: ctx.letters })
       let regions = []
       try { regions = regionsOf(curves) } catch { /* shown as open */ }
-      return { sketch: { frame, ...got, regions }, note: lost ? 'Something this was traced from isn’t there any more.' : got.wrong.length ? 'Some of its sizes and rules can’t all be true.' : null }
+      return { sketch: { frame, ...got, regions }, note: lost ? $t('Projected geometry in this sketch no longer exists.') : got.wrong.length ? $t('Some dimensions and constraints conflict.') : null }
     },
     plane (ctx, s) {
       const f = planeOf(ctx, s.on)
@@ -50,15 +51,15 @@ export function doing ({ k, build, hashes, track, plainly, boolean, edgesOf, end
       let [a, b] = [0, 0]
       let slice = null
       const off = s.off || 0
-      if (s.to === 'through') { b = way * ((way > 0 ? room.up : room.down) + 1); if (s.both) a = -way * ((way > 0 ? room.down : room.up) + 1); if (Math.abs(b) <= 1 && !s.both) throw new Error('There’s nothing there to go through.') }
+      if (s.to === 'through') { b = way * ((way > 0 ? room.up : room.down) + 1); if (s.both) a = -way * ((way > 0 ? room.down : room.up) + 1); if (Math.abs(b) <= 1 && !s.both) throw new Error($t('There’s nothing to cut through.')) }
       else if (s.to === 'face') {
-        if (!s.face) throw new Error('Pick the face it goes up to.')
+        if (!s.face) throw new Error($t('Select a target face.'))
         const f = flat(ctx, s.face)
         const lean = dot(f.n, frame.n)
         b = dot(less(f.at, onto(frame, [0, 0])), frame.n)
-        if (Math.abs(lean) < 0.999999) { if (Math.abs(lean) < 1e-3) throw new Error('That face runs alongside this.'); slice = { f, up: b > 0 }; const r = Math.max(room.up, room.down) * 2 + Math.abs(b) + 1; b = b > 0 ? r : -r }
+        if (Math.abs(lean) < 0.999999) { if (Math.abs(lean) < 1e-3) throw new Error($t('The target face is parallel to the direction of extrusion.')); slice = { f, up: b > 0 }; const r = Math.max(room.up, room.down) * 2 + Math.abs(b) + 1; b = b > 0 ? r : -r }
       } else { b = way * (s.size || 0); if (s.both) [a, b] = [-b / 2, b / 2] }
-      if (Math.abs(b - a) < 1e-7) throw new Error('It has no distance to go.')
+      if (Math.abs(b - a) < 1e-7) throw new Error($t('Enter a distance.'))
       let tools = list.flatMap((r) => pushed(s.id, faceOf(r.loops, frame, ctx.mm), frame, a + off * way, b + off * way, { taper: s.to === 'size' ? s.taper : 0 }))
       if (s.wall) tools = tools.flatMap((t) => { const caps = facesOf(t).filter((f) => /\.(start|end)$/.test(f.name)).map((f) => f.h); return track(k.shellWithHistory(t.shape, caps, s.wall, 1e-6, hashes(t.shape), ANY, 2), [t], s.id) })
       if (slice) { const side = (slice.f.n[0] * frame.n[0] + slice.f.n[1] * frame.n[1] + slice.f.n[2] * frame.n[2] > 0) === slice.up ? -1 : 1; tools = boolean(COMMON, tools, half(slice.f.at, times(slice.f.n, side), ctx, tools, s.id), s.id) }
@@ -68,7 +69,7 @@ export function doing ({ k, build, hashes, track, plainly, boolean, edgesOf, end
       const { sketch, list } = regionsFor(ctx, s.regions)
       const axis = axisOf(ctx, s.axis)
       const angle = Math.max(-360, Math.min(360, s.angle || 0))
-      if (Math.abs(angle) < 1e-6) throw new Error('It has no angle to turn.')
+      if (Math.abs(angle) < 1e-6) throw new Error($t('Enter an angle.'))
       const whole = Math.abs(angle) > 359.999
       const tools = list.flatMap((r) => {
         const f = faceOf(r.loops, sketch.frame, ctx.mm)
@@ -87,7 +88,7 @@ export function doing ({ k, build, hashes, track, plainly, boolean, edgesOf, end
       return { ...put(ctx, s, tools, s.how, s.into), tools }
     },
     loft (ctx, s) {
-      if (!(s.through?.length > 1)) throw new Error('Pick shapes in two sketches or more.')
+      if (!(s.through?.length > 1)) throw new Error($t('Select shapes in two or more sketches.'))
       const stages = s.through.map((t) => { const { sketch, list } = regionsFor(ctx, t); const w = wire(runs(list[0].loops[0]), sketch.frame, ctx.mm); return { shape: w, marks: () => named(w, runs(list[0].loops[0]), sketch.frame, ctx.mm) } })
       const wires = stages.map((x) => x.shape)
       const ev = k.loftWithHistory(wires, true, Boolean(s.straight), wires.flatMap(hashes), ANY)
@@ -96,19 +97,19 @@ export function doing ({ k, build, hashes, track, plainly, boolean, edgesOf, end
     },
     hole (ctx, s) {
       const sk = ctx.sketches.get(s.spots?.sketch)
-      if (!sk) throw new Error('Pick the points to drill at: a sketch with points in it.')
+      if (!sk) throw new Error($t('Select a sketch that contains points for the holes.'))
       const ids = s.spots.of?.length ? s.spots.of : lonePoints(sk.all)
       const spots = ids.map((id) => [id, sk.all.get(id)]).filter(([, p]) => p?.t === 'point')
-      if (!spots.length) throw new Error('That sketch has no points on their own to drill at.')
+      if (!spots.length) throw new Error($t('This sketch has no standalone points for holes.'))
       const w = s.screw ? screw(s.screw) : null
       const d = w ? w[{ close: 'close', normal: 'normal', loose: 'loose', tap: 'tap' }[s.fit] || 'normal'] : s.size
-      if (!(d > 0)) throw new Error('It needs a diameter.')
+      if (!(d > 0)) throw new Error($t('Enter a diameter.'))
       const { frame } = sk
       const room = reach(ctx, frame, s.into)
       const way = room.down > 1e-6 || room.up <= 1e-6 ? -1 : 1
       const dir = times(frame.n, way)
       const long = s.to === 'through' ? (way < 0 ? room.down : room.up) + 1 : s.depth
-      if (!(long > 0)) throw new Error('It has no depth.')
+      if (!(long > 0)) throw new Error($t('Enter a depth.'))
       const r = d / 2
       const over = 0.5 // (starts above the face, so nothing's left on it)
       const head = w ? { bore: [w.bore / 2, w.d + 0.4], sink: [w.sink / 2] }[s.kind] : { bore: [(s.head || d * 1.8) / 2, s.deep || d], sink: [(s.head || d * 2) / 2] }[s.kind]
@@ -139,11 +140,11 @@ export function doing ({ k, build, hashes, track, plainly, boolean, edgesOf, end
     fillet: (ctx, s) => onEdges(ctx, s, (solid, hs) => k.filletWithHistory(solid.shape, hs, s.end != null ? { start: s.size, end: s.end } : s.size, hashes(solid.shape), ANY)),
     chamfer: (ctx, s) => onEdges(ctx, s, (solid, hs) => k.chamferWithHistory(solid.shape, hs, s.other != null ? { distance1: s.size, distance2: s.other } : s.size, hashes(solid.shape), ANY)),
     shell (ctx, s) {
-      if (!(s.size > 0)) throw new Error('The walls need a thickness.')
+      if (!(s.size > 0)) throw new Error($t('Enter a wall thickness.'))
       return onFaces(ctx, s, (solid, hs) => k.shellWithHistory(solid.shape, hs, s.out ? -s.size : s.size, 1e-6, hashes(solid.shape), ANY, 2))
     },
     draft (ctx, s) {
-      if (!s.face) throw new Error('Pick the flat face the angle starts from.')
+      if (!s.face) throw new Error($t('Select the flat face where the draft starts.'))
       const f = flat(ctx, s.face)
       return onFaces(ctx, s, (solid, hs) => k.draftWithHistory(solid.shape, hs, (s.angle || 0) * Math.PI / 180, V(f.n), hashes(solid.shape), ANY, { origin: V(f.at), normal: V(f.n) }))
     },
@@ -155,7 +156,7 @@ export function doing ({ k, build, hashes, track, plainly, boolean, edgesOf, end
         const { body, solid, x } = find(now, ref, 'face')
         set.set(body, { solids: now.bodies.get(body).solids.flatMap((y) => (y === solid ? thread(s.id, solid, x, s) : [y])) })
       }
-      if (!set.size) throw new Error('Pick a round face.')
+      if (!set.size) throw new Error($t('Select a round face.'))
       return { set: [...set] }
     },
     mirror (ctx, s) {
@@ -179,9 +180,9 @@ export function doing ({ k, build, hashes, track, plainly, boolean, edgesOf, end
     combine (ctx, s) {
       const [a] = bodiesOf(ctx, [s.body])
       const others = bodiesOf(ctx, s.bodies).filter((b) => b !== a)
-      if (!others.length) throw new Error('Pick another body.')
+      if (!others.length) throw new Error($t('Select another body.'))
       const solids = boolean({ add: FUSE, cut: CUT, keep: COMMON }[s.how] ?? FUSE, ctx.bodies.get(a).solids, others.flatMap((b) => ctx.bodies.get(b).solids), s.id)
-      if (!solids.length) throw new Error('That leaves nothing.')
+      if (!solids.length) throw new Error($t('This leaves nothing.'))
       return { set: [[a, { solids }]], drop: s.stay ? [] : others }
     },
     split (ctx, s) {
@@ -195,23 +196,23 @@ export function doing ({ k, build, hashes, track, plainly, boolean, edgesOf, end
         if (!under.length || !over.length) continue
         set.push([b, { solids: under }], [set.length ? `${s.id}.${set.length / 2}` : s.id, { solids: over }])
       }
-      if (!set.length) throw new Error('That doesn’t go through any of them.')
+      if (!set.length) throw new Error($t('This doesn’t intersect any of the bodies.'))
       return { set }
     },
     move (ctx, s) {
       const axis = s.turn ? axisOf(ctx, s.axis || 'z') : { at: [0, 0, 0], way: [0, 0, 1] }
       const scale = s.scale || 1
-      if (!(scale > 0)) throw new Error('It can only be scaled by more than nothing.')
+      if (!(scale > 0)) throw new Error($t('The scale must be greater than zero.'))
       const by = moved(turning(axis.way, axis.at, s.turn || 0, [s.x || 0, s.y || 0, s.z || 0], scale))
       const set = bodiesOf(ctx, s.bodies).map((b, i) => [s.copy ? (i ? `${s.id}.${i}` : s.id) : b, { solids: ctx.bodies.get(b).solids.flatMap((x) => copied(x, by, s.copy ? `@${s.id}` : '', s.id)) }])
       return { set }
     },
     put (ctx, s) {
-      if (!s.face || !s.against) throw new Error('Pick a face on what moves, and one it goes against.')
+      if (!s.face || !s.against) throw new Error($t('Select a face on the moving body, and a face to mate it to.'))
       const [a, b] = [find(ctx, s.face, 'face'), find(ctx, s.against, 'face')]
-      if (a.body === b.body) throw new Error('Those are on the same body.')
+      if (a.body === b.body) throw new Error($t('Both faces are on the same body.'))
       const [p, q] = [seat(a.x), seat(b.x)]
-      if (p.round !== q.round) throw new Error('Pick two flat faces, or two round ones.')
+      if (p.round !== q.round) throw new Error($t('Select two flat faces, or two round faces.'))
       // (Flat: face to face. Round: one middle line on the other.)
       const n = times(q.n, (s.flip ? 1 : -1) * (p.round ? -1 : 1))
       const goal = facing(q.at, n)
@@ -224,7 +225,7 @@ export function doing ({ k, build, hashes, track, plainly, boolean, edgesOf, end
     drop: (ctx, s) => ({ set: [], drop: bodiesOf(ctx, s.bodies) }),
     box (ctx, s) {
       const [w, d] = [s.x / 2, s.y / 2]
-      if (!(w > 0 && d > 0 && s.z)) throw new Error('A box needs three sizes.')
+      if (!(w > 0 && d > 0 && s.z)) throw new Error($t('Enter three dimensions.'))
       const pts = [[-w, -d], [w, -d], [w, d], [-w, d]]
       const f = planeOf(ctx, s.on)
       let tools = pushed(s.id, faceOf([pts.map((p, i) => ({ k: 'line', a: p, b: pts[(i + 1) % 4], of: 'abcd'[i] }))], f, 1), f, 0, s.z)
@@ -233,7 +234,7 @@ export function doing ({ k, build, hashes, track, plainly, boolean, edgesOf, end
     },
     cylinder (ctx, s) {
       const f = planeOf(ctx, s.on)
-      if (!(s.d > 0 && s.z)) throw new Error('It needs a diameter and a height.')
+      if (!(s.d > 0 && s.z)) throw new Error($t('Enter a diameter and a height.'))
       const r = s.d / 2
       const tools = s.top != null && s.top !== s.d
         ? lathe(s.id, f.o, f.n, [[0, 0, 'start'], [r, 0, 'side'], ...(s.top > 0 ? [[s.top / 2, s.z, 'end']] : []), [0, s.z, 'middle']])
@@ -241,22 +242,22 @@ export function doing ({ k, build, hashes, track, plainly, boolean, edgesOf, end
       return { ...put(ctx, s, tools, s.how), tools }
     },
     ball (ctx, s) {
-      if (!(s.d > 0)) throw new Error('It needs a diameter.')
+      if (!(s.d > 0)) throw new Error($t('Enter a diameter.'))
       const tools = plainly(k.translate(k.makeSphere(s.d / 2), ...planeOf(ctx, s.on).o), s.id, `${s.id}.skin`)
       return { ...put(ctx, s, tools, s.how), tools }
     },
     torus (ctx, s) {
       const f = planeOf(ctx, s.on)
-      if (!(s.w > 0 && s.d > s.w)) throw new Error('It has to be thinner than it is across.')
+      if (!(s.w > 0 && s.d > s.w)) throw new Error($t('The tube must be thinner than the ring’s radius.'))
       const side = { o: f.o, x: f.x, y: f.n, n: cross(f.x, f.n) }
       const tools = spun(s.id, faceOf([[{ k: 'arc', c: [s.d / 2, 0], r: s.w / 2, from: 0, turn: 2 * Math.PI, of: 'skin' }]], side, 1), { at: f.o, way: f.n }, 360)
       return { ...put(ctx, s, tools, s.how), tools }
     },
     coil (ctx, s) {
       const f = planeOf(ctx, s.on)
-      if (!(s.w > 0 && s.d > s.w && s.turns > 0)) throw new Error('It needs a diameter wider than its wire, and some turns.')
-      if (s.turns > 200) throw new Error('That’s more than 200 turns.')
-      if (s.pitch < s.w) throw new Error('Its turns would run into each other. Give it more rise.')
+      if (!(s.w > 0 && s.d > s.w && s.turns > 0)) throw new Error($t('The diameter must be larger than the wire, with at least one turn.'))
+      if (s.turns > 200) throw new Error($t('The limit is 200 turns.'))
+      if (s.pitch < s.w) throw new Error($t('The turns would overlap. Increase the pitch.'))
       const r = s.d / 2
       const helix = k.makeHelixWireHanded(V(f.o), V(f.n), s.pitch, s.pitch * s.turns, r, Boolean(s.left))
       const first = k.getSubShapes(helix, 'edge')[0]
@@ -270,8 +271,8 @@ export function doing ({ k, build, hashes, track, plainly, boolean, edgesOf, end
     gear (ctx, s) {
       const f = planeOf(ctx, s.on)
       const teeth = Math.round(s.teeth)
-      if (!(teeth >= 6 && teeth <= 300)) throw new Error('Between 6 and 300 teeth.')
-      if (!(s.module > 0 && s.z)) throw new Error('It needs a module and a thickness.')
+      if (!(teeth >= 6 && teeth <= 300)) throw new Error($t('Enter 6 to 300 teeth.'))
+      if (!(s.module > 0 && s.z)) throw new Error($t('Enter a module and a thickness.'))
       const loops = [gearCurves({ module: s.module, teeth, press: s.press || 20 }).map((c, i) => ({ ...c, of: `t${i}` }))]
       if (s.bore > 0) loops.push([reversed({ k: 'arc', c: [0, 0], r: s.bore / 2, from: 0, turn: 2 * Math.PI, of: 'bore' })])
       const tools = pushed(s.id, faceOf(loops, f, 1), f, 0, s.z)
@@ -279,7 +280,7 @@ export function doing ({ k, build, hashes, track, plainly, boolean, edgesOf, end
     },
     part (ctx, s) {
       const w = screw(s.screw)
-      if (!w) throw new Error('Pick its size.')
+      if (!w) throw new Error($t('Select a size.'))
       const f = planeOf(ctx, s.on)
       const L = s.length || 0
       const up = f.n
@@ -292,7 +293,7 @@ export function doing ({ k, build, hashes, track, plainly, boolean, edgesOf, end
         solids = hex(w.flats, 0, w.nut, s.id)
         solids = boolean(CUT, solids, lathe(s.id, add(f.o, up, -1), up, [[0, 0, 'a'], [w.tap / 2, 0, 'bore'], [w.tap / 2, w.nut + 2, 'b'], [0, w.nut + 2, 'c']]), s.id)
       } else {
-        if (!(L > 0)) throw new Error('It needs a length.')
+        if (!(L > 0)) throw new Error($t('Enter a length.'))
         const e = Math.min(w.pitch, r * 0.3)
         const shaft = [[0, -L, 'tip'], [r - e, -L, 'edge'], [r, -L + e, 'shaft'], [r, 0, 'x']]
         if (s.kind === 'cap') {
@@ -313,27 +314,27 @@ export function doing ({ k, build, hashes, track, plainly, boolean, edgesOf, end
     },
     bring (ctx, s) {
       const file = s.file
-      if (!file) throw new Error('Pick a file.')
+      if (!file) throw new Error($t('Select a file.'))
       const named = (n, solids) => solids.map((x) => ({ shape: x.shape, names: x.names.map((m) => `${s.id}:${m}`) }))
       if (file.plan) {
-        if (ctx.deep > 6) throw new Error('That’s files inside files, too many deep.')
+        if (ctx.deep > 6) throw new Error($t('The files are nested too deeply.'))
         const inner = build({ ...file.plan, letters: ctx.plan.letters }, { deep: ctx.deep + 1 })
         const bad = Object.values(inner.steps).find((x) => x.error)
         const set = [...inner.bodies].map(([, b], i) => [i ? `${s.id}.${i}` : s.id, { solids: named(i, b.solids) }])
-        if (!set.length) throw new Error('There’s nothing in that file.')
-        return { set, note: bad ? `In it: ${bad.error}` : null }
+        if (!set.length) throw new Error($t('This file contains no bodies.'))
+        return { set, note: bad ? $t('In the inserted file: {error}', { error: bad.error }) : null }
       }
       const bytes = ctx.files.get(file.id)
-      if (!bytes) throw new Error('That file isn’t here yet.')
+      if (!bytes) throw new Error($t('This file isn’t on this computer yet.'))
       const shape = file.ext === 'brep' ? k.fromBREP(new TextDecoder().decode(bytes)) : k.importStep(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength))
       const solids = plainly(shape, s.id)
-      if (!solids.length) throw new Error('There are no solids in that file.')
+      if (!solids.length) throw new Error($t('This file contains no solid bodies.'))
       // (What's in it is in bodies of its own, if there aren't hundreds.)
       return { set: solids.length > 200 ? [[s.id, { solids }]] : solids.map((x, i) => [i ? `${s.id}.${i}` : s.id, { solids: [x] }]) }
     }
   }
 
-  const many = (n) => { const m = Math.round(n || 1); if (m < 1) throw new Error('There has to be at least one.'); if (m > TOO_MANY) throw new Error(`That’s more than ${TOO_MANY.toLocaleString()}.`); return m }
+  const many = (n) => { const m = Math.round(n || 1); if (m < 1) throw new Error($t('Enter at least one.')); if (m > TOO_MANY) throw new Error($t('The limit is {TOOMANY}.', { TOOMANY: TOO_MANY.toLocaleString(locale()) })); return m }
   const moved = (m) => (shape) => k.transformWithHistory(shape, m, hashes(shape), ANY)
   function copied (x, by, mark, step) {
     const ev = by(x.shape)
@@ -343,9 +344,9 @@ export function doing ({ k, build, hashes, track, plainly, boolean, edgesOf, end
   const tag = (n, mark) => { const t = `${n}${mark}`; return t.length > 80 ? `${n.split('.')[0]}.${short(t)}` : t }
 
   function copies (ctx, s, ways) {
-    if (ways.length * Math.max(1, (s.of === 'steps' ? s.steps : s.bodies)?.length || 1) > TOO_MANY) throw new Error(`That’s more than ${TOO_MANY.toLocaleString()} copies.`)
+    if (ways.length * Math.max(1, (s.of === 'steps' ? s.steps : s.bodies)?.length || 1) > TOO_MANY) throw new Error($t('The limit is {TOOMANY} copies.', { TOOMANY: TOO_MANY.toLocaleString(locale()) }))
     if (s.of === 'steps') {
-      if (!s.steps?.length) throw new Error('Pick the steps to do again.')
+      if (!s.steps?.length) throw new Error($t('Select the steps to repeat.'))
       // Each step's own shape, before it was joined on or cut away, is what
       // there's more of. All of one kind together: one join for a hundred.
       let now = ctx
@@ -355,7 +356,7 @@ export function doing ({ k, build, hashes, track, plainly, boolean, edgesOf, end
         let only
         for (const id of s.steps) {
           const made = ctx.made.get(id)
-          if (!made?.tools) throw new Error(`“${nameOf(ctx.plan.steps.find((x) => x.id === id) || {})}” can’t be repeated. Repeat what makes or cuts a shape.`)
+          if (!made?.tools) throw new Error($t('“{nameOf}” can’t be repeated. Select steps that add or cut material.', { nameOf: nameOf(ctx.plan.steps.find((x) => x.id === id) || {}) }))
           if (made.how !== how) continue
           only = made.into
           ways.forEach((by, i) => { for (const t of made.tools) tools.push(...copied(t, by, `@${s.id}~${i}`, s.id)) })
@@ -379,11 +380,11 @@ export function doing ({ k, build, hashes, track, plainly, boolean, edgesOf, end
     return { set }
   }
   function onEdges (ctx, s, op) {
-    if (!(s.size > 0)) throw new Error('It needs a size.')
+    if (!(s.size > 0)) throw new Error($t('Enter a size.'))
     const set = new Map()
     for (const [solid, { body, list }] of findAll(ctx, s.edges, 'edge')) {
       let ev
-      try { ev = op(solid, [...list].map((e) => e.h)) } catch { throw new Error('That size doesn’t fit there. Try a smaller one, or fewer edges.') }
+      try { ev = op(solid, [...list].map((e) => e.h)) } catch { throw new Error($t('This size doesn’t fit here. Try a smaller size, or fewer edges.')) }
       const made = track(ev, [{ ...solid, marks: () => edgesOf(solid).map((e) => short(e.name)) }], s.id)
       set.set(body, { solids: (set.get(body) || ctx.bodies.get(body)).solids.flatMap((x) => (x === solid ? made : [x])) })
     }
@@ -393,7 +394,7 @@ export function doing ({ k, build, hashes, track, plainly, boolean, edgesOf, end
     const set = new Map()
     for (const [solid, { body, list }] of findAll(ctx, s.faces, 'face')) {
       let ev
-      try { ev = op(solid, [...list].map((f) => f.h)) } catch { throw new Error('That can’t be done there. Try a smaller size, or other faces.') }
+      try { ev = op(solid, [...list].map((f) => f.h)) } catch { throw new Error($t('This operation isn’t possible here. Try a smaller size, or other faces.')) }
       const made = track(ev, [{ ...solid, marks: () => edgesOf(solid).map((e) => short(e.name)) }], s.id)
       set.set(body, { solids: (set.get(body) || ctx.bodies.get(body)).solids.flatMap((x) => (x === solid ? made : [x])) })
     }

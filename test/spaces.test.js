@@ -53,7 +53,7 @@ test('co-owners have the owner’s powers, managers don’t', () => {
   const log = logs.get(P)
   log.admit(ann, { userId: cy.userId, role: 'manager', enc: cy.encPublic })
   assert.throws(() => log.setRole(cy, bob.userId, 'coowner'), /not signed/)
-  assert.throws(() => log.createInvite(ann, 'coowner'), /with a link/)
+  assert.throws(() => log.createInvite(ann, 'coowner'), /A link can’t/)
   log.setRole(ann, bob.userId, 'coowner')
   assert.ok(log.owns(bob.userId) && !log.owns(cy.userId))
   assert.throws(() => log.remove(cy, bob.userId, secret()), /not signed/, 'a manager can’t take a co-owner out')

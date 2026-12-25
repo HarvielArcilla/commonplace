@@ -6,6 +6,7 @@
 // Whatever can change over time has a diamond by it: press it to pin the
 // value where the line is, move the line, and change it.
 
+import { $parts, $t } from '@commonplace/words'
 import {
   setClip, setOver, setTitle, setSound, setFrame, trimClip, setKey, removeKey, removeKeys, nowOf, readDrawing, keepDrawing, ownTime, frameSize,
   SPEEDS, SIZES, TRANSITIONS, COMINGS, EASES, SECOND
@@ -47,8 +48,8 @@ function moving (v, it, label, field, lo, hi, k, ro, fmt, home) {
     class: `video-key${list ? ' on' : ''}${here ? ' here' : ''}`,
     disabled: ro || !inside || null,
     'aria-pressed': String(Boolean(here)),
-    title: here ? 'Unpin it here' : list ? 'Pin it here too' : 'Change this over time: pin it here',
-    'aria-label': `${label}: ${here ? 'unpin' : 'pin'} it at the line`,
+    title: here ? $t('Remove keyframe') : list ? $t('Add keyframe') : $t('Animate this property: add a keyframe'),
+    'aria-label': $t('{label}: {hasHere, select, true {unpin} other {pin}} keyframe at the playhead', { label, hasHere: Boolean(here) }),
     onclick: () => { if (here) removeKey(v.ydoc, it.id, field, here.at); else setKey(v.ydoc, it, field, player.time, nowOf(it, field, player.time)) }
   }, '◆')
   return el('div', { class: 'video-moving' }, line, pin)
@@ -60,13 +61,13 @@ function place (v, it, ro) {
   const keys = Object.entries(it.keys || {})
   const near = keys.flatMap(([field, list]) => list.map((q) => ({ field, ...q }))).filter((q) => Math.abs(q.at - ownTime(it, v.player.time)) < SECOND / 60)
   return [
-    moving(v, it, 'Across', 'x', title ? 0 : -50, title ? 100 : 150, 100, ro, percent, 50),
-    moving(v, it, 'Down', 'y', title ? 0 : -50, title ? 100 : 150, 100, ro, percent, 50),
-    title ? null : moving(v, it, 'Size', 'size', 5, 300, 100, ro, percent, 100),
-    moving(v, it, 'Turned', 'turn', -180, 180, 1, ro, degrees, 0),
-    moving(v, it, 'Strength', 'opacity', 0, 100, 100, ro, percent, 100),
-    near.length ? choice('From here', EASES, near[0].ease, (x) => v.ydoc.transact(() => { for (const q of near) setKey(v.ydoc, it, q.field, v.player.time, q.value, x) }), ro) : null,
-    keys.length && !ro ? el('div', { class: 'photo-buttons' }, el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => step(v, it, -1) }, 'Pin before'), el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => step(v, it, 1) }, 'Pin after'), el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => removeKeys(v.ydoc, it.id) }, 'Unpin all')) : null
+    moving(v, it, 'X', 'x', title ? 0 : -50, title ? 100 : 150, 100, ro, percent, 50),
+    moving(v, it, 'Y', 'y', title ? 0 : -50, title ? 100 : 150, 100, ro, percent, 50),
+    title ? null : moving(v, it, $t('Size'), 'size', 5, 300, 100, ro, percent, 100),
+    moving(v, it, $t('Rotation'), 'turn', -180, 180, 1, ro, degrees, 0),
+    moving(v, it, $t('Opacity'), 'opacity', 0, 100, 100, ro, percent, 100),
+    near.length ? choice($t('Easing'), EASES, near[0].ease, (x) => v.ydoc.transact(() => { for (const q of near) setKey(v.ydoc, it, q.field, v.player.time, q.value, x) }), ro) : null,
+    keys.length && !ro ? el('div', { class: 'photo-buttons' }, el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => step(v, it, -1) }, $t('Previous keyframe')), el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => step(v, it, 1) }, $t('Next keyframe')), el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => removeKeys(v.ydoc, it.id) }, $t('Remove all keyframes'))) : null
   ].filter(Boolean)
 }
 function step (v, it, by) {
@@ -76,9 +77,9 @@ function step (v, it, by) {
 }
 
 const tone = (it, set, ro) => [
-  slider('Bass', it.bass * 100, -100, 100, 1, (x) => set({ bass: x / 100 }), ro, (x) => Math.round(x)),
-  slider('Treble', it.treble * 100, -100, 100, 1, (x) => set({ treble: x / 100 }), ro, (x) => Math.round(x)),
-  check('Take out rumble (wind, traffic)', it.rumble, (on) => set({ rumble: on }), ro)
+  slider($t('Bass'), it.bass * 100, -100, 100, 1, (x) => set({ bass: x / 100 }), ro, (x) => Math.round(x)),
+  slider($t('Treble'), it.treble * 100, -100, 100, 1, (x) => set({ treble: x / 100 }), ro, (x) => Math.round(x)),
+  check($t('Remove rumble (wind, traffic)'), it.rumble, (on) => set({ rumble: on }), ro)
 ]
 
 // What can be done to each thing that's picked: the tools in the rail.
@@ -91,26 +92,26 @@ export function toolsFor (it) {
 export function clipSoundTab (v, c, ro) {
   const set = setterOf(v, c)
   return [
-    moving(v, c, 'Volume', 'volume', 0, 200, 100, ro, percent, 100),
+    moving(v, c, $t('Volume'), 'volume', 0, 200, 100, ro, percent, 100),
     ...tone(c, set, ro),
-    v.player.all.clips.length > 1 && !ro ? el('div', { class: 'photo-buttons' }, press('Even out every clip', () => evenOut(v), { title: 'Bring quiet clips up and loud ones down, so they sound alike' })) : null
+    v.player.all.clips.length > 1 && !ro ? el('div', { class: 'photo-buttons' }, press($t('Match loudness of all clips'), () => evenOut(v), { title: $t('Raises quiet clips and lowers loud ones to a consistent level') })) : null
   ].filter(Boolean)
 }
 
 // Where a design over the video is from, and whether it's changed since.
 function drawnFrom (v, c, ro, set) {
   const d = readDrawing(v.ydoc, c.source)
-  if (!d) return note('This design can’t be read any more.')
+  if (!d) return note($t('This design can’t be read any more.'))
   const f = state.files.find((x) => x.docId === d.file && !x.trashedAt)
   const newer = f && (f.lastChangeAt || 0) > d.at + 1000
   const again = async () => {
     const { packed } = await import('./video-designs.js')
-    try { const now = await packed({ file: d.file, frame: d.frame }); if (now) { keepDrawing(v.ydoc, now, c.source); toast('Brought in how it is now') } } catch (err) { toast(cleanError(err)) }
+    try { const now = await packed({ file: d.file, frame: d.frame }); if (now) { keepDrawing(v.ydoc, now, c.source); toast($t('Updated from the design')) } } catch (err) { toast(cleanError(err)) }
   }
   return el('div', {},
-    el('p', { class: 'fineprint-plain' }, 'From ', f ? el('button', { type: 'button', class: 'link-button', onclick: () => openFile(d.file) }, f.title || d.name) : d.name, newer ? ', which has changed since.' : '.'),
-    newer && !ro ? el('div', { class: 'photo-buttons' }, press('Bring in how it is now', again)) : null,
-    check('With its own background', c.plain, (on) => set({ plain: on }), ro))
+    el('p', { class: 'fineprint-plain' }, ...$parts('From {name}{newer, select, true {, which has changed since} other {}}.', { newer: Boolean(newer), name: f ? el('button', { type: 'button', class: 'link-button', onclick: () => openFile(d.file) }, f.title || d.name) : d.name })),
+    newer && !ro ? el('div', { class: 'photo-buttons' }, press($t('Update from the design'), again)) : null,
+    check($t('Include background'), c.plain, (on) => set({ plain: on }), ro))
 }
 
 export function clipTab (v, c, ro) {
@@ -123,52 +124,52 @@ export function clipTab (v, c, ro) {
   const still = c.kind === 'picture' || c.kind === 'grade' || c.hold != null
   const placed = c.kind !== 'grade' && (c.x !== 0.5 || c.y !== 0.5 || c.size !== 1 || c.turn || c.opacity !== 1 || c.keys)
   return [
-    c.kind === 'grade' ? note('Its light, color and looks go on everything under it.') : null,
+    c.kind === 'grade' ? note($t('Its light, color and presets apply to everything below it.')) : null,
     c.kind === 'design' ? drawnFrom(v, c, ro, set) : null,
-    c.hold != null ? note('Standing still.') : null,
-    section('clip', c.kind === 'grade' ? 'Adjustment' : 'Clip', () => [
+    c.hold != null ? note($t('Freeze frame.')) : null,
+    section('clip', c.kind === 'grade' ? $t('Adjustment clip') : $t('Clip'), () => [
       still
-        ? slider('How long', long, 0.5, 30, 0.1, (x) => (over ? set({ out: c.in + Math.round(x * SECOND) }) : trimClip(v.ydoc, v.duration, c.id, { to: c.in + Math.round(x * SECOND) })), ro, secs)
-        : choice('Speed', [...new Set([...SPEEDS, c.speed])].sort((a, b) => a - b).map((s) => [s, s === 1 ? 'As filmed' : `${s}×`]), c.speed, (x) => set({ speed: Number(x) }), ro),
-      c.kind === 'grade' ? moving(v, c, 'Strength', 'opacity', 0, 100, 100, ro, percent, 100) : null,
-      over ? choice('Blend', BLENDS, c.blend, (x) => set({ blend: x }), ro) : null,
-      c.kind !== 'grade' && (over || v.player.all.clips.length > 1 || v.player.all.frame.shape !== 'own') ? check('Fill the whole picture', c.fill, (on) => set({ fill: on }), ro) : null
+        ? slider($t('Duration'), long, 0.5, 30, 0.1, (x) => (over ? set({ out: c.in + Math.round(x * SECOND) }) : trimClip(v.ydoc, v.duration, c.id, { to: c.in + Math.round(x * SECOND) })), ro, secs)
+        : choice($t('Speed'), [...new Set([...SPEEDS, c.speed])].sort((a, b) => a - b).map((s) => [s, s === 1 ? $t('Original speed') : `${s}×`]), c.speed, (x) => set({ speed: Number(x) }), ro),
+      c.kind === 'grade' ? moving(v, c, $t('Opacity'), 'opacity', 0, 100, 100, ro, percent, 100) : null,
+      over ? choice($t('Blend mode'), BLENDS, c.blend, (x) => set({ blend: x }), ro) : null,
+      c.kind !== 'grade' && (over || v.player.all.clips.length > 1 || v.player.all.frame.shape !== 'own') ? check($t('Fill frame'), c.fill, (on) => set({ fill: on }), ro) : null
     ]),
-    c.kind === 'grade' ? null : section('place', 'Place', () => place(v, c, ro), { changed: Boolean(placed), reset: ro ? null : () => v.ydoc.transact(() => { removeKeys(v.ydoc, c.id); set({ x: 0.5, y: 0.5, size: 1, turn: 0, opacity: 1 }) }) }),
-    section('in-out', 'In and out', () => [
-      fade('Fade in', 'fadeIn'),
-      fade('Fade out', 'fadeOut'),
-      i ? fade('Overlap', 'dissolve') : null,
-      i && c.dissolve ? choice('Comes in', TRANSITIONS, c.how, (x) => set({ how: x }), ro) : null,
-      i ? note('Overlap is how long it runs over the clip before it.') : null
+    c.kind === 'grade' ? null : section('place', $t('Position'), () => place(v, c, ro), { changed: Boolean(placed), reset: ro ? null : () => v.ydoc.transact(() => { removeKeys(v.ydoc, c.id); set({ x: 0.5, y: 0.5, size: 1, turn: 0, opacity: 1 }) }) }),
+    section('in-out', $t('Fade in and out'), () => [
+      fade($t('Fade in'), 'fadeIn'),
+      fade($t('Fade out'), 'fadeOut'),
+      i ? fade($t('Overlap'), 'dissolve') : null,
+      i && c.dissolve ? choice($t('Animate in'), TRANSITIONS, c.how, (x) => set({ how: x }), ro) : null,
+      i ? note($t('Overlap is how long the transition covers the previous clip.')) : null
     ], { changed: Boolean(c.fadeIn || c.fadeOut || c.dissolve), reset: ro ? null : () => set({ fadeIn: 0, fadeOut: 0, dissolve: 0 }) }),
     over
       ? null
-      : section('camera', 'Camera', () => [
-        choice('Moves', [['', 'Stays still'], ['in', 'Closer'], ['out', 'Back out'], ['left', 'Left'], ['right', 'Right'], ['up', 'Up'], ['down', 'Down']], c.camera, (x) => set({ camera: x }), ro),
-        c.camera ? slider('How close', c.reach * 100, 105, 400, 1, (x) => set({ reach: x / 100 }), ro, percent, 130) : null,
-        c.camera ? note(c.camera === 'in' || c.camera === 'out' ? 'Drag the ring on the picture to what it closes on.' : 'Drag the ring on the picture to choose the part it passes over.') : null
+      : section('camera', $t('Camera'), () => [
+        choice($t('Camera move'), [['', $t('None')], ['in', $t('Zoom in')], ['out', $t('Zoom out')], ['left', $t('Left')], ['right', $t('Right')], ['up', $t('Up')], ['down', 'Y']], c.camera, (x) => set({ camera: x }), ro),
+        c.camera ? slider($t('Zoom'), c.reach * 100, 105, 400, 1, (x) => set({ reach: x / 100 }), ro, percent, 130) : null,
+        c.camera ? note(c.camera === 'in' || c.camera === 'out' ? $t('Drag the ring on the video to set the zoom target.') : $t('Drag the ring on the video to set the pan target.')) : null
       ], { changed: Boolean(c.camera), reset: ro ? null : () => set({ camera: '' }) })
   ].filter(Boolean)
 }
 
 export function titleTab (v, t, ro) {
   const set = setterOf(v, t)
-  const text = el('textarea', { rows: '3', disabled: ro || null, 'aria-label': 'What it says', oninput: () => set({ text: text.value }) })
+  const text = el('textarea', { rows: '3', disabled: ro || null, 'aria-label': $t('Text'), oninput: () => set({ text: text.value }) })
   text.value = t.text
   return [
     text,
-    section('words', 'Letters', () => [
-    slider('Size', t.size * 100, 2, 40, 0.5, (x) => set({ size: x / 100 }), ro, (x) => Math.round(x), 9),
+    section('words', $t('Letters'), () => [
+    slider($t('Size'), t.size * 100, 2, 40, 0.5, (x) => set({ size: x / 100 }), ro, (x) => Math.round(x), 9),
     faceChoice(t.font, (x) => set({ font: x }), ro),
-    choice('Weight', [[300, 'Light'], [400, 'Regular'], [600, 'Semibold'], [700, 'Bold'], [900, 'Black']], t.weight, (x) => set({ weight: Number(x) }), ro),
-    choice('Lines', [['left', 'To the left'], ['center', 'In the middle'], ['right', 'To the right']], t.align, (x) => set({ align: x }), ro),
-    el('label', { class: 'photo-slider photo-choice' }, el('span', {}, 'Color'), el('input', { type: 'color', value: t.color, disabled: ro || null, oninput: (e) => set({ color: e.target.value }) })),
-    slider('Outline', t.outline * 100, 0, 100, 1, (x) => set({ outline: x / 100 }), ro, percent),
-    slider('Shadow', t.shadow * 100, 0, 100, 1, (x) => set({ shadow: x / 100 }), ro, percent, 60),
-    check('On a dark plate', t.plate, (on) => set({ plate: on }), ro),
-    choice('Comes', COMINGS, t.comes, (x) => set({ comes: x }), ro)]),
-    section('place', 'Place', () => [...place(v, t, ro), note('Or drag it on the picture.')])
+    choice($t('Weight'), [[300, $t('Light')], [400, $t('Regular')], [600, $t('Semibold')], [700, $t('Bold')], [900, $t('Black')]], t.weight, (x) => set({ weight: Number(x) }), ro),
+    choice($t('Line spacing'), [['left', $t('Left edge')], ['center', $t('Center')], ['right', $t('Right edge')]], t.align, (x) => set({ align: x }), ro),
+    el('label', { class: 'photo-slider photo-choice' }, el('span', {}, $t('Color')), el('input', { type: 'color', value: t.color, disabled: ro || null, oninput: (e) => set({ color: e.target.value }) })),
+    slider($t('Outline'), t.outline * 100, 0, 100, 1, (x) => set({ outline: x / 100 }), ro, percent),
+    slider($t('Shadow'), t.shadow * 100, 0, 100, 1, (x) => set({ shadow: x / 100 }), ro, percent, 60),
+    check($t('On a dark background'), t.plate, (on) => set({ plate: on }), ro),
+    choice($t('Position'), COMINGS, t.comes, (x) => set({ comes: x }), ro)]),
+    section('place', $t('Position'), () => [...place(v, t, ro), note($t('You can also drag it on the video.'))])
   ]
 }
 
@@ -176,16 +177,16 @@ export function soundTab (v, s, ro) {
   const set = setterOf(v, s)
   const most = Math.max(0.1, Math.min(10, Math.floor((s.end - s.start) / SECOND * 5) / 10))
   return [
-    slider('Volume', s.volume * 100, 0, 200, 1, (x) => set({ volume: x / 100 }), ro, percent, 100),
-    slider('Fade in', s.fadeIn / SECOND, 0, most, 0.1, (x) => set({ fadeIn: Math.round(x * SECOND) }), ro, secs),
-    slider('Fade out', s.fadeOut / SECOND, 0, most, 0.1, (x) => set({ fadeOut: Math.round(x * SECOND) }), ro, secs),
-    slider('Dips by', s.duck * 100, 0, 100, 1, (x) => set({ duck: x / 100 }), ro, percent),
-    note('How much quieter it gets while someone’s talking in the video.'),
+    slider($t('Volume'), s.volume * 100, 0, 200, 1, (x) => set({ volume: x / 100 }), ro, percent, 100),
+    slider($t('Fade in'), s.fadeIn / SECOND, 0, most, 0.1, (x) => set({ fadeIn: Math.round(x * SECOND) }), ro, secs),
+    slider($t('Fade out'), s.fadeOut / SECOND, 0, most, 0.1, (x) => set({ fadeOut: Math.round(x * SECOND) }), ro, secs),
+    slider($t('Duck by'), s.duck * 100, 0, 100, 1, (x) => set({ duck: x / 100 }), ro, percent),
+    note($t('How much the music drops while someone speaks.')),
     ...tone(s, set, ro)
   ]
 }
 
-const SIZE_NAMES = { 0: 'Full size', 2160: '4K at most', 1440: '1440p at most', 1080: '1080p at most', 720: '720p at most' }
+const SIZE_NAMES = { 0: $t('Original size'), 2160: $t('Up to 4K'), 1440: $t('Up to 1440p'), 1080: $t('Up to 1080p'), 720: $t('Up to 720p') }
 
 // The video as a whole: its shape, how large, how clips sit in it.
 export function videoTab (v, ro) {
@@ -197,16 +198,16 @@ export function videoTab (v, ro) {
   const reshape = (shape) => v.ydoc.transact(() => { if ((shape === 'own') !== (all.frame.shape === 'own')) fill(shape !== 'own'); setFrame(v.ydoc, { shape }) })
   const out = frameSize(all.frame, filmed.width, filmed.height)
   return [
-    section('shape', 'Shape', () => [
-      ...ratioTiles({ now: all.frame.shape, first: [['own', 'Original', 'The shape of the first clip', filmed.width / filmed.height]], ro, onPick: reshape }),
-      note(`Comes out ${out.width} × ${out.height}.${all.frame.shape === 'own' ? '' : ' Pick a clip and drag the picture to choose what shows.'}`),
+    section('shape', $t('Shape'), () => [
+      ...ratioTiles({ now: all.frame.shape, first: [['own', $t('Original'), $t('Match first clip'), filmed.width / filmed.height]], ro, onPick: reshape }),
+      note($t('Output: {width} × {height}.{isOwn, select, true {} other { Select a clip and drag the video to reposition it.}}', { width: out.width, height: out.height, isOwn: all.frame.shape === 'own' })),
       clips.length > 1 || all.frame.shape !== 'own'
-        ? choice('Clips', [['fit', 'Show all of each'], ['fill', 'Fill the picture'], ...(clips.some((c) => c.fill) && clips.some((c) => !c.fill) ? [['', 'Some of each']] : [])], clips.every((c) => c.fill) ? 'fill' : clips.some((c) => c.fill) ? '' : 'fit', (x) => { if (x) v.ydoc.transact(() => fill(x === 'fill')) }, ro)
+        ? choice($t('Clips'), [['fit', $t('Fit')], ['fill', $t('Fill')], ...(clips.some((c) => c.fill) && clips.some((c) => !c.fill) ? [['', $t('Custom crop')]] : [])], clips.every((c) => c.fill) ? 'fill' : clips.some((c) => c.fill) ? '' : 'fit', (x) => { if (x) v.ydoc.transact(() => fill(x === 'fill')) }, ro)
         : null
     ]),
-    choice('Size', SIZES.map((s) => [s, SIZE_NAMES[s]]), all.frame.size, (x) => setFrame(v.ydoc, { size: Number(x) }), ro),
-    clips.length > 1 && !ro ? el('div', { class: 'photo-buttons' }, press('Even out the loudness', () => evenOut(v), { title: 'Bring quiet clips up and loud ones down, so they sound alike' })) : null,
-    note('Pick something on the timeline to change it by itself. Esc, or a click on an empty place, comes back here.')
+    choice($t('Size'), SIZES.map((s) => [s, SIZE_NAMES[s]]), all.frame.size, (x) => setFrame(v.ydoc, { size: Number(x) }), ro),
+    clips.length > 1 && !ro ? el('div', { class: 'photo-buttons' }, press($t('Normalize loudness'), () => evenOut(v), { title: $t('Raises quiet clips and lowers loud ones to a consistent level') })) : null,
+    note($t('Select an item on the timeline to edit it. Press Esc or click an empty area to return here.'))
   ].filter(Boolean)
 }
 
@@ -220,10 +221,10 @@ function evenOut (v) {
     const top = part.slice(0, Math.max(1, part.length >> 1))
     return { c, level: top.reduce((a, b) => a + b, 0) / top.length }
   })
-  if (heard.some((h) => !h)) { toast('Still listening to the clips. Try again in a moment.'); return }
+  if (heard.some((h) => !h)) { toast($t('Audio analysis is still running. Try again in a moment.')); return }
   const loud = heard.filter((h) => h.level > 0.005)
-  if (loud.length < 2) { toast('There’s nothing to even out.'); return }
+  if (loud.length < 2) { toast($t('There’s no audio to normalize.')); return }
   const want = [...loud].sort((a, b) => a.level - b.level)[loud.length >> 1].level
   v.ydoc.transact(() => { for (const { c, level } of loud) setClip(v.ydoc, v.duration, c.id, { volume: Math.max(0.1, Math.min(2, want / level)) }) })
-  toast('Every clip is about as loud now')
+  toast($t('All clips now have similar loudness'))
 }

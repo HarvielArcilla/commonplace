@@ -1,6 +1,7 @@
 // Tables to and from CSV, and what's pasted into a grid. A column's kind is
 // worked out from what's in it.
 
+import { $t } from '@commonplace/words'
 import { parseCsv, delimiterOf } from '@commonplace/sheets/convert'
 import { addTable, addField, addRecord, readFields, readTables, optionsFrom, fromText, dayFrom, deleteTable } from './model.js'
 import { isPlaced, placeFrom } from './places.js'
@@ -43,13 +44,13 @@ export function guessField (name, values) {
 // CSV as a new table; the first row is the columns' names. Returns
 // { tableId, records: [id], fields }. `fieldFor(name, values)` can say what a
 // column is instead, `valueFor(field, text, row)` what's in a cell.
-export function addCsv (ydoc, csv, { name = 'Table 1', fieldFor = guessField, valueFor = null } = {}) {
+export function addCsv (ydoc, csv, { name = $t('Table 1'), fieldFor = guessField, valueFor = null } = {}) {
   const [head = [], ...rows] = parseCsv(csv, { delimiter: delimiterOf(csv) }).filter((row) => row.some((v) => v !== ''))
-  if (!head.length) throw new Error('There’s nothing in that file.')
+  if (!head.length) throw new Error($t('This file contains no bodies.'))
   const made = { tableId: null, records: [], fields: [] }
   ydoc.transact(() => {
-    const defs = head.map((h, c) => { const n = String(h).trim() || `Column ${c + 1}`; const f = fieldFor(n, rows.map((r) => r[c])); return c === 0 && !['text', 'number', 'email', 'url'].includes(f.type) ? { name: n, type: 'text' } : f })
-    made.tableId = addTable(ydoc, { name, fields: [], views: [{ name: 'Everything', type: 'grid' }] })
+    const defs = head.map((h, c) => { const n = String(h).trim() || $t('Column {c}', { c: c + 1 }); const f = fieldFor(n, rows.map((r) => r[c])); return c === 0 && !['text', 'number', 'email', 'url'].includes(f.type) ? { name: n, type: 'text' } : f })
+    made.tableId = addTable(ydoc, { name, fields: [], views: [{ name: $t('All records'), type: 'grid' }] })
     for (const d of defs) addField(ydoc, made.tableId, d)
     made.fields = readFields(ydoc, made.tableId)
     for (const row of rows) {

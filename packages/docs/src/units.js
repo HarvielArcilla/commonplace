@@ -3,6 +3,7 @@
 // document in Yjs, each with the id of the Yjs item that made it, so a
 // paragraph is known to be the same one after it's edited.
 
+import { $t } from '@commonplace/words'
 import * as Y from 'yjs'
 import { fromAttributes, markKey, sameMarks, toMarks } from './marks.js'
 
@@ -123,16 +124,16 @@ export const blankEnd = (u, real) => u.k === 'p' && !u.tokens.length && !u.list 
 // the same order (and at most an empty line at the end, for the editor).
 export function pair (src, was) {
   const real = was.length === src.length + 1 && was.at(-1).k === 'p' && !was.at(-1).tokens.length ? was.slice(0, -1) : was
-  if (real.length !== src.length || real.some((u, i) => u.k !== src[i].k)) throw new Error('This file isn’t what it was when it was opened, so it can’t be saved into.')
+  if (real.length !== src.length || real.some((u, i) => u.k !== src[i].k)) throw new Error($t('This file has changed since it was opened, so it can’t be saved in place.'))
   real.forEach((u, i) => {
     const f = src[i]
     if (f.filler) return
     u.file = f
     if (u.k !== 'table') return
-    if (u.rows.length !== f.rows.length) throw new Error('A table in this file couldn’t be matched, so it can’t be saved into.')
+    if (u.rows.length !== f.rows.length) throw new Error($t('A table in this file couldn’t be matched, so the file can’t be saved in place.'))
     u.rows.forEach((r, j) => {
       r.file = f.rows[j]
-      if (r.cells.length !== r.file.cells.length) throw new Error('A table in this file couldn’t be matched, so it can’t be saved into.')
+      if (r.cells.length !== r.file.cells.length) throw new Error($t('A table in this file couldn’t be matched, so the file can’t be saved in place.'))
       r.cells.forEach((c, n) => { c.file = r.file.cells[n]; if (!c.file.filler) pair(c.file.units, c.units) })
     })
   })

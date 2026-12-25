@@ -7,6 +7,7 @@
 // Lines with chips are also action items: "Order compost @Sam @Tue, Oct 20"
 // becomes a card for Sam due on the 20th when sent to a project.
 
+import { locale } from '@commonplace/words'
 import { Node, mergeAttributes } from '@tiptap/core'
 import { Plugin } from '@tiptap/pm/state'
 
@@ -92,5 +93,5 @@ export function actionItems (doc, from, to) {
 export function dayLabel (day, now = new Date()) {
   const [y, m, d] = day.split('-').map(Number)
   const date = new Date(y, m - 1, d)
-  return date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: y === now.getFullYear() ? undefined : 'numeric' })
+  return date.toLocaleDateString(locale(), { weekday: 'short', month: 'short', day: 'numeric', year: y === now.getFullYear() ? undefined : 'numeric' })
 }

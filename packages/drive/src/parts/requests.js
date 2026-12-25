@@ -16,6 +16,7 @@
 // there in their own name for whoever asked first, and their computer
 // carries the answers back; so neither group sees the other's queue.
 
+import { $t } from '@commonplace/words'
 import { canEdit, canRespond, shareResponseKey, KEY_GRANTS, PUBLIC_KEY } from '@commonplace/core'
 import * as Y from 'yjs'
 import { readQueue, setQueue, cleanRequest, setHandled, isOver, REPLIES, STATES } from '@commonplace/requests/model'
@@ -51,7 +52,7 @@ export class Requests {
 
   _queue (id) {
     const doc = this.files.get(id)?.type === 'requests' && this.engine.getDoc(id)
-    if (!doc) throw new Error('That queue isn’t in your Drive any more.')
+    if (!doc) throw new Error($t('This queue is no longer in your Drive.'))
     return doc
   }
 
@@ -60,12 +61,12 @@ export class Requests {
   // Only the group may do something.
   _queueToRun (id) {
     const doc = this._queue(id)
-    if (!this._handles(id)) throw new Error('Only the group that handles these requests can do that.')
+    if (!this._handles(id)) throw new Error($t('Only the group that handles these requests can do this.'))
     return doc.ydoc
   }
 
   async createQueue (title, { goesTo = null, about = '' } = {}) {
-    const id = await this.create('requests', String(title || '').trim() || 'Requests')
+    const id = await this.create('requests', String(title || '').trim() || $t('Requests'))
     setQueue(this.engine.getDoc(id).ydoc, { goesTo, about })
     this._tendQueue(id)
     return id
@@ -125,7 +126,7 @@ export class Requests {
     for (const [file, it] of this.shared.items(q.intake)) {
       if (!it.type || NOT_ASKED.has(it.type) || it.at < q.intakeSince || had.has(file)) continue
       if (it.by !== me && (here.has(it.by) || !this._firstToHandle(id))) continue
-      this._send(id, { what: 'request', title: this.files.get(file)?.title || it.title || 'A file', kind: null, details: '', need: null, answers: [], file, ...(it.by === me ? {} : { for: it.byName || 'Someone' }) })
+      this._send(id, { what: 'request', title: this.files.get(file)?.title || it.title || $t('A file'), kind: null, details: '', need: null, answers: [], file, ...(it.by === me ? {} : { for: it.byName || $t('Someone') }) })
     }
   }
 
@@ -133,10 +134,10 @@ export class Requests {
   passOn (id, requestId, to) {
     this._queueToRun(id)
     const r = this._request(id, requestId)
-    if (to === id) throw new Error('It’s in that queue already.')
-    if (r.state === 'withdrawn' || r.passed) throw new Error(r.passed ? 'It’s been passed on already.' : `${r.name} took this back.`)
+    if (to === id) throw new Error($t('This request is already in that queue.'))
+    if (r.state === 'withdrawn' || r.passed) throw new Error(r.passed ? $t('This request has already been forwarded.') : $t('{name} withdrew this request.', { name: r.name }))
     const there = readQueue(this._queue(to).ydoc)
-    if (!there.open) throw new Error('That group isn’t taking requests at the moment.')
+    if (!there.open) throw new Error($t('That group isn’t accepting requests right now.'))
     const said = r.messages.map((m) => `${m.name}: ${m.text}`)
     const sent = this._send(to, { what: 'request', title: r.title, kind: null, details: [r.details, ...said].filter(Boolean).join('\n\n'), need: r.need, answers: r.answers, file: r.file, for: r.name })
     this._setHandled(this._queue(id).ydoc, r, { state: 'passed', passed: { queue: to, id: sent, title: this.files.get(to).title } })
@@ -216,7 +217,7 @@ export class Requests {
       const handles = canEdit(role)
       return {
         docId: e.docId,
-        title: e.title || 'Requests',
+        title: e.title || $t('Requests'),
         org: this._orgSummary(e.docId),
         ...readQueue(ydoc),
         fields: readFields(ydoc),
@@ -231,7 +232,7 @@ export class Requests {
   // The task a request became, if I have it.
   _taskOf (task) {
     const [ydoc, c, at] = this._findTask(task)
-    return c ? { ...task, doc: at, file: this.files.has(c.id), key: ydoc && issueKey(ydoc, c), title: c.title, where: at ? this.files.get(at)?.title || this.folders.get(at)?.name : 'your inbox' } : { ...task, away: true }
+    return c ? { ...task, doc: at, file: this.files.has(c.id), key: ydoc && issueKey(ydoc, c), title: c.title, where: at ? this.files.get(at)?.title || this.folders.get(at)?.name : $t('your inbox') } : { ...task, away: true }
   }
 
   // ---- asking ---------------------------------------------------------------------
@@ -249,13 +250,13 @@ export class Requests {
 
   ask (id, request) {
     const { ydoc } = this._queue(id)
-    if (!readQueue(ydoc).open) throw new Error('This group isn’t taking requests at the moment.')
+    if (!readQueue(ydoc).open) throw new Error($t('This group isn’t accepting requests right now.'))
     this._send(id, cleanRequest(ydoc, readFields(ydoc), cleanValue, { ...request, need: isDay(request.need) ? request.need : null }))
   }
 
   _request (id, requestId) {
     const r = readRequests(this._queue(id).ydoc, this.identity).find((x) => x.id === requestId)
-    if (!r) throw new Error('That request isn’t here.')
+    if (!r) throw new Error($t('This request doesn’t exist.'))
     return r
   }
 
@@ -271,7 +272,7 @@ export class Requests {
   }
 
   takeBack (id, requestId) {
-    if (!this._request(id, requestId).mine) throw new Error('Only whoever asked can take it back.')
+    if (!this._request(id, requestId).mine) throw new Error($t('Only the requester can withdraw it.'))
     this._send(id, { what: 'withdraw', on: requestId })
   }
 
@@ -280,7 +281,7 @@ export class Requests {
   handleRequest (id, requestId, patch) {
     const ydoc = this._queueToRun(id)
     const r = this._request(id, requestId)
-    if (patch.state && !STATES[patch.state]) throw new Error('Unknown state.')
+    if (patch.state && !STATES[patch.state]) throw new Error($t('Unknown status.'))
     this._setHandled(ydoc, r, patch)
   }
 
@@ -294,12 +295,12 @@ export class Requests {
   acceptRequest (id, requestId, { into, title = null, assignee = null, by = this.identity.userId }) {
     this._queueToRun(id)
     const r = this._request(id, requestId)
-    if (r.task && this._stateOfTask(r.task)) throw new Error('This one is a task already.')
-    if (r.state === 'withdrawn') throw new Error(`${r.name} took this back.`)
-    if (r.passed) throw new Error('It’s been passed on to another group.')
+    if (r.task && this._stateOfTask(r.task)) throw new Error($t('This request is already a task.'))
+    if (r.state === 'withdrawn') throw new Error($t('{name} withdrew this request.', { name: r.name }))
+    if (r.passed) throw new Error($t('This request was forwarded to another group.'))
     into = this.projectIn(into)?.docId || into
-    if (!this._canHold(into)) throw new Error(this.files.has(into) ? 'You can only view that one, so you can’t add to it.' : 'Choose the project or folder it goes in.')
-    const notes = [r.details, ...r.answers.map((a) => `${a.name}: ${a.value === true ? 'Yes' : a.value}`), `Asked for by ${r.name}, in ${this.files.get(id).title}`].filter(Boolean).join('\n\n')
+    if (!this._canHold(into)) throw new Error(this.files.has(into) ? $t('You can only view that project, so you can’t add to it.') : $t('Choose a project or folder.'))
+    const notes = [r.details, ...r.answers.map((a) => $t('{name}: {isValue, select, true {Yes} other {{value}}}', { name: a.name, value: !(a.value === true) ? a.value : '', isValue: a.value === true })), $t('Requested by {name}, in {title}', { name: r.name, title: this.files.get(id).title })].filter(Boolean).join('\n\n')
     const first = idFrom(requestId)
     const card = this.files.has(first) ? newTaskId() : first
     const task = { notes, due: r.need, assignee, asked: { queue: id, request: requestId, name: r.name }, ...(r.file ? { [`ref:${r.file}`]: { by: this.identity.userId, at: Date.now() } } : {}) }

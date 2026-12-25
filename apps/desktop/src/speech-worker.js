@@ -3,6 +3,7 @@
 // that's downloaded when it's first wanted. Asked with { model (a path),
 // sound (Float32Array: 16,000 a second), language ('auto': find out) }.
 
+import { $t } from '@commonplace/words'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -32,7 +33,7 @@ async function begin (model) {
   wasm.FS.writeFile('/model.bin', fs.readFileSync(model))
   const begun = await wasm.__wasm_init_whisper('/model.bin', false, false, '', -1)
   wasm.FS.unlink('/model.bin')
-  if (!begun?.ok) throw new Error('The speech model couldn’t be read. Remove it in Settings, and download it again.')
+  if (!begun?.ok) throw new Error($t('The speech model couldn’t be read. Remove it in Settings and download it again.'))
   return { wasm, id: begun.id }
 }
 
@@ -40,7 +41,7 @@ parentPort.on('message', async ({ id, model, sound, language = 'auto' }) => {
   try {
     const { wasm, id: ctx } = await (engine ||= begin(model).catch((err) => { engine = null; throw err }))
     const got = await wasm.__wasm_transcribe(ctx, sound, { language, maxThreads: THREADS, audioCtx: steps(sound.length), includeTokens: true, tokenTimestamps: true, temperature: 0, temperatureInc: 0.2, bestOf: 2, beamSize: 1, suppressBlank: true, suppressNst: true, maxContext: 0 })
-    if (!got?.ok) throw new Error(got?.error || 'That couldn’t be listened to.')
+    if (!got?.ok) throw new Error(got?.error || $t('The audio couldn’t be transcribed.'))
     parentPort.postMessage({
       id,
       language: got.language || null,

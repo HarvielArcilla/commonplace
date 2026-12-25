@@ -1,6 +1,7 @@
 // commonTables app descriptor: what commonDrive needs to create, preview,
 // search, compare and restore tables. The views live in the desktop app.
 
+import { $t } from '@commonplace/words'
 import { chosenVersions } from '@commonplace/core/container'
 import { TABLES, initTables, readTables, readFields, readRecords, recordsMap, readRecord, tableMap } from './model.js'
 import { reader, text } from './values.js'
@@ -68,8 +69,8 @@ function resolve (ydoc, rec, choice) {
 export const tablesApp = {
   type: 'table',
   kind: 'table',
-  name: 'Table',
-  description: 'Records with typed columns, linked to each other, seen as a grid, a board, a calendar or cards. Imports and exports .csv files.',
+  name: $t('Table'),
+  description: $t('Records with typed columns that can link to each other, shown as a grid, board, calendar or cards. Imports and exports .csv files.'),
   schemaVersion: 1,
   exports: ['csv', 'pdf'],
   initContent (ydoc) { initTables(ydoc) },

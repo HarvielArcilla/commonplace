@@ -3,6 +3,7 @@
 // charts that commonSheets can draw. What it can't show stays in the
 // workbook (see save.js).
 
+import { $t, locale } from '@commonplace/words'
 import { addSheet, sheetMap, context, cellKey, CHARTS, NAMES, TABLES, DEFAULT_WIDTH } from '../model.js'
 import { FUNCTION_NAMES, literal, toStored } from '../formula.js'
 import { RULES, storeRange } from '../rules.js'
@@ -18,7 +19,7 @@ import { Styles } from './styles.js'
 const MAX_ROWS = 1048576
 const PAINTED = 20000
 const MAX_PICTURES = 40 * 1024 * 1024 // of them all, as text
-const TOO_MUCH = `This has more than ${MAX_CELLS.toLocaleString('en-US')} filled cells, which is more than a spreadsheet here can hold.`
+const TOO_MUCH = $t('This file has more than {n} filled cells, which is over the spreadsheet limit.', { n: MAX_CELLS.toLocaleString(locale()) })
 
 export const fromFile = (f) => f.replace(/_xlfn\.(?:_xlws\.)?|_xlws\./gi, '').replace(/_xlpm\./gi, '')
 
@@ -95,7 +96,7 @@ export async function fillFromBook (ydoc, book) {
       // (Room for a chart or a rule past the last cell, too.)
       x.id = addSheet(ydoc, { name: x.s.name, rows: Math.max(100, x.r1 + 21), cols: Math.max(26, x.c1 + 5) })
     }
-    if (!sheets.length) addSheet(ydoc, { name: 'Sheet 1' })
+    if (!sheets.length) addSheet(ydoc, { name: $t('Sheet 1') })
     const ctx = context(ydoc, null)
     for (const m of (/<(?:\w+:)?definedNames>([\s\S]*?)<\/(?:\w+:)?definedNames>/.exec(book.workbook)?.[1] || '').matchAll(/<(?:\w+:)?definedName\b([^>]*)>([\s\S]*?)<\/(?:\w+:)?definedName>/g)) {
       const name = attrOf(m[1], 'name')

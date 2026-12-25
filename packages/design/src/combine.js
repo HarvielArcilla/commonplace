@@ -2,10 +2,11 @@
 // one path; and paths from SVG's own way of writing them. The sums are
 // path-bool's (MIT), which keeps curves as curves.
 
+import { $t } from '@commonplace/words'
 import { arcSegmentToCubics, PathBoolean, pathFromPathData, pathToPathData, FillRule, PathBooleanOperation } from 'path-bool'
 import { outlineOf, nodesD, newNode, turnNodes, pathFields } from './path.js'
 
-export const COMBINES = [['join', 'Join', 'Union'], ['cut', 'Cut the top ones out', 'Difference'], ['overlap', 'Only where they overlap', 'Intersection'], ['apart', 'Leave out where they overlap', 'Exclusion']]
+export const COMBINES = [['join', $t('Join'), $t('Union')], ['cut', $t('Subtract the top shapes'), $t('Difference')], ['overlap', $t('Keep only the overlap'), $t('Intersection')], ['apart', $t('Remove the overlap'), $t('Exclusion')]]
 
 // An SVG path's `d` as points: { nodes, open }. (Every kind of curve becomes
 // the one kind points can have.)

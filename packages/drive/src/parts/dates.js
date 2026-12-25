@@ -4,6 +4,7 @@
 // moving one to another day changes it there. For a project's Calendar and
 // for your own calendars.
 
+import { $t } from '@commonplace/words'
 import { canEdit } from '@commonplace/core'
 import { occurrences, addEvent, updateEvent, deleteEvent, readEvent, moveEvent, dayKey, fromDayKey, addDays } from '@commonplace/calendar/model'
 import { allCards, readCard, updateCard } from '@commonplace/tasks/model'
@@ -24,19 +25,19 @@ export class Dates {
   // ('start' or 'end'); an event, its calendar (`in`), `at` (its time, or
   // null for all day) and `color`.
   dates (from, to, { project = null } = {}) {
-    if (!isDay(from) || !isDay(to)) throw new Error('That isn’t a date.')
+    if (!isDay(from) || !isDay(to)) throw new Error($t('This isn’t a valid date.'))
     const out = []
-    const boards = [...this._boards(), ...(project ? [] : [{ docId: INBOX, title: 'Inbox', edit: true }])].filter((b) => !project || b.docId === project)
+    const boards = [...this._boards(), ...(project ? [] : [{ docId: INBOX, title: $t('Inbox'), edit: true }])].filter((b) => !project || b.docId === project)
     for (const { docId: place, title: placeTitle, edit } of boards) {
       const add = (day, item) => { if (day && day >= from && day <= to) out.push({ day, place, placeTitle, edit, done: false, ...item }) }
       const ydoc = this.workOf(place)
       const plan = place && this.glance(place).work
-      if (plan) add(plan.due, { kind: 'due', id: place, title: `${placeTitle} is due`, done: plan.status === 'done' })
+      if (plan) add(plan.due, { kind: 'due', id: place, title: $t('{placeTitle} is due', { placeTitle }), done: plan.status === 'done' })
       if (plan?.rooms.sprints) for (const s of readSprints(ydoc)) if (s.state !== 'closed') for (const edge of ['start', 'end']) add(s[edge], { kind: 'sprint', id: s.id, edge, title: `${s.name} ${edge}s` })
       for (const c of allCards(ydoc)) {
         if (!c.due) continue
         const key = issueKey(ydoc, c)
-        add(c.due, { kind: c.type === 'milestone' ? 'milestone' : 'task', id: c.id, title: `${key && c.type !== 'milestone' ? `${key} ` : ''}${c.title || 'Untitled task'}`, assignee: c.assignee || null, done: isFinished(ydoc, c) })
+        add(c.due, { kind: c.type === 'milestone' ? 'milestone' : 'task', id: c.id, title: `${key && c.type !== 'milestone' ? `${key} ` : ''}${c.title || $t('Untitled task')}`, assignee: c.assignee || null, done: isFinished(ydoc, c) })
       }
     }
     const names = new Map(boards.map((b) => [b.docId, b.title]))
@@ -45,7 +46,7 @@ export class Dates {
       const edit = canEdit(this.engine.access(id)?.role)
       for (const o of occurrences(this.getDoc(id).ydoc, first, last)) {
         for (let d = o.start < first ? first : new Date(o.start.getFullYear(), o.start.getMonth(), o.start.getDate()); d < last && (d < o.end || dayKey(d) === dayKey(o.start)); d = addDays(d, 1)) {
-          out.push({ kind: 'event', id: o.id, in: id, day: dayKey(d), title: o.event.title || 'Untitled event', at: o.event.allDay || dayKey(o.start) !== dayKey(d) ? null : o.start.toISOString(), color: o.event.color || null, location: o.event.location || null, repeats: o.event.repeat !== 'none' && Boolean(o.event.repeat), place, placeTitle: names.get(place), edit, done: false })
+          out.push({ kind: 'event', id: o.id, in: id, day: dayKey(d), title: o.event.title || $t('Untitled event'), at: o.event.allDay || dayKey(o.start) !== dayKey(d) ? null : o.start.toISOString(), color: o.event.color || null, location: o.event.location || null, repeats: o.event.repeat !== 'none' && Boolean(o.event.repeat), place, placeTitle: names.get(place), edit, done: false })
         }
       }
     }
@@ -60,7 +61,7 @@ export class Dates {
 
   // Moves something dates() gave to another day, where it's kept.
   moveDate ({ kind, id, place = INBOX, edge = null, in: calendar = null, day }, to) {
-    if (!isDay(to) || !isDay(day)) throw new Error('That isn’t a date.')
+    if (!isDay(to) || !isDay(day)) throw new Error($t('This isn’t a valid date.'))
     if (kind === 'event') {
       const ydoc = this._calendarToChange(calendar)
       ydoc.transact(() => moveEvent(ydoc, id, daysBetween(day, to)), 'local')
@@ -71,14 +72,14 @@ export class Dates {
     const ydoc = this.workOf(place)
     if (kind === 'sprint') {
       const s = readSprints(ydoc).find((x) => x.id === id)
-      if (!s) throw new Error('That sprint isn’t there any more.')
+      if (!s) throw new Error($t('This sprint no longer exists.'))
       // (Its other end stays, unless that would put its end before its start.)
       const other = edge === 'start' ? 'end' : 'start'
       const wrong = s[other] && (edge === 'start' ? to > s.end : to < s.start)
       updateSprint(ydoc, id, { [edge]: to, ...(wrong ? { [other]: dayAfter(s[other], daysBetween(day, to)) } : {}) })
     } else {
       const c = readCard(ydoc, id)
-      if (!c) throw new Error('That task isn’t there any more.')
+      if (!c) throw new Error($t('This task no longer exists.'))
       // (One that starts later than that starts earlier too.)
       change(ydoc, () => updateCard(ydoc, id, { due: to, ...(c.start && c.start > to ? { start: dayAfter(c.start, daysBetween(day, to)) } : {}) }), 'local')
     }
@@ -86,8 +87,8 @@ export class Dates {
   }
 
   _calendarToChange (id) {
-    if (this.files.get(id)?.type !== 'calendar') throw new Error('That calendar isn’t in your Drive any more.')
-    if (!canEdit(this.engine.access(id)?.role)) throw new Error('You can only view that calendar.')
+    if (this.files.get(id)?.type !== 'calendar') throw new Error($t('This calendar is no longer in your Drive.'))
+    if (!canEdit(this.engine.access(id)?.role)) throw new Error($t('You can only view this calendar.'))
     return this.getDoc(id).ydoc
   }
 
@@ -95,7 +96,7 @@ export class Dates {
   // the first one.
   async addProjectEvent (projectId, fields) {
     this._projectToChange(projectId)
-    const id = this._projectCalendars(projectId).map(([c]) => c).find((c) => canEdit(this.engine.access(c)?.role)) || await this.create('calendar', `${this.files.get(projectId).title || 'Project'} calendar`, { folderId: this._folderForTasks(projectId) })
+    const id = this._projectCalendars(projectId).map(([c]) => c).find((c) => canEdit(this.engine.access(c)?.role)) || await this.create('calendar', `${this.files.get(projectId).title || $t('Project')} calendar`, { folderId: this._folderForTasks(projectId) })
     this.setEvent(id, null, fields)
     return id
   }

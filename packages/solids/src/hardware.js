@@ -2,6 +2,8 @@
 // (ISO 261, 273, 4032, 4762, 7089, 10642 and DIN 974; ASME B18 for the ones
 // in inches). Columns are what each row has, in order.
 
+import { $t } from '@commonplace/words'
+
 const COLUMNS = ['size', 'd', 'pitch', 'tap', 'close', 'normal', 'loose', 'head', 'bore', 'sink', 'flats', 'nut', 'key', 'washer', 'thick']
 // size, thread, pitch, drill to tap; holes it goes through: close, normal,
 // loose; a cap screw's head, the bore for it, a countersunk head; a nut's
@@ -44,9 +46,9 @@ export function pitchFor (d) {
 // Materials: g/cm³, and a color to show them in.
 export const MATERIALS = {
   '': ['', 0, null],
-  steel: ['Steel', 7.85, '#8f959c'], stainless: ['Stainless steel', 8.0, '#b4b8bb'], aluminum: ['Aluminum', 2.70, '#c3c7ca'], brass: ['Brass', 8.5, '#c9a75a'], copper: ['Copper', 8.96, '#c07a52'], titanium: ['Titanium', 4.5, '#9a9a98'], iron: ['Cast iron', 7.2, '#5b5e61'],
-  pla: ['PLA', 1.24, '#e6e1d6'], petg: ['PETG', 1.27, '#a9c4c0'], abs: ['ABS', 1.04, '#d8d4c8'], nylon: ['Nylon', 1.14, '#e8e4da'], acrylic: ['Acrylic', 1.18, '#bcd4dc'], rubber: ['Rubber', 1.2, '#3a3a3a'], resin: ['Resin', 1.18, '#9aa3a8'],
-  oak: ['Oak', 0.75, '#b98f5e'], pine: ['Pine', 0.5, '#d9b98a'], plywood: ['Plywood', 0.6, '#cda977'], glass: ['Glass', 2.5, '#c9dcd8'], concrete: ['Concrete', 2.4, '#a5a39d']
+  steel: [$t('Steel'), 7.85, '#8f959c'], stainless: [$t('Stainless steel'), 8.0, '#b4b8bb'], aluminum: [$t('Aluminum'), 2.70, '#c3c7ca'], brass: [$t('Brass'), 8.5, '#c9a75a'], copper: [$t('Copper'), 8.96, '#c07a52'], titanium: [$t('Titanium'), 4.5, '#9a9a98'], iron: [$t('Cast iron'), 7.2, '#5b5e61'],
+  pla: ['PLA', 1.24, '#e6e1d6'], petg: ['PETG', 1.27, '#a9c4c0'], abs: ['ABS', 1.04, '#d8d4c8'], nylon: [$t('Nylon'), 1.14, '#e8e4da'], acrylic: [$t('Acrylic'), 1.18, '#bcd4dc'], rubber: [$t('Rubber'), 1.2, '#3a3a3a'], resin: [$t('Resin'), 1.18, '#9aa3a8'],
+  oak: [$t('Oak'), 0.75, '#b98f5e'], pine: [$t('Pine'), 0.5, '#d9b98a'], plywood: [$t('Plywood'), 0.6, '#cda977'], glass: [$t('Glass'), 2.5, '#c9dcd8'], concrete: [$t('Concrete'), 2.4, '#a5a39d']
 }
 
 // One tooth's worth of a gear after another: an involute spur gear, as

@@ -15,6 +15,8 @@
 // same tidy row, with nobody's computer moving things about for the others.
 // Things are in the order of where they were put (their own x or y).
 
+import { $t } from '@commonplace/words'
+
 const FLOWS = new Set(['row', 'column'])
 export const isFlow = (s) => (s.type === 'frame' || s.type === 'component') && FLOWS.has(s.flow)
 const num = (x, or) => (Number.isFinite(x) ? x : or)
@@ -72,7 +74,7 @@ export function arranged (shapes, except = new Set()) {
   })
 }
 
-export const KEEPS = [['start', 'Where it is'], ['end', 'To the far side'], ['center', 'To the middle'], ['both', 'To both sides'], ['scale', 'In proportion']]
+export const KEEPS = [['start', $t('Left or top')], ['end', $t('To one side')], ['center', $t('Center')], ['both', $t('Stretch')], ['scale', $t('Scale')]]
 
 function kept (how, at, size, from, fromSize, to, toSize) {
   const before = at - from

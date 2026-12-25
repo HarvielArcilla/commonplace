@@ -3,6 +3,7 @@
 // other languages written in Latin letters as far as English's go. The file
 // is only looked at as a picture: nothing in it is run.
 
+import { $t } from '@commonplace/words'
 import fs from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
@@ -23,7 +24,7 @@ async function reader () {
   const core = await makeCore({ wasmBinary: fs.readFileSync(path.join(HERE, 'tesseract.wasm')), print () {}, printErr () {} })
   core.FS.writeFile('eng.traineddata', zlib.gunzipSync(fs.readFileSync(path.join(HERE, 'eng.traineddata.gz'))))
   const api = new core.TessBaseAPI()
-  if (api.Init(null, 'eng', 1)) throw new Error('The reader of words wouldn’t start.')
+  if (api.Init(null, 'eng', 1)) throw new Error($t('Text recognition couldn’t start.'))
   api.SetVariable('user_defined_dpi', '200')
   return { core, api }
 }

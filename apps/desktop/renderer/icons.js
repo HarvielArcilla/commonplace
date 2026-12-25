@@ -95,6 +95,7 @@ export const icons = {
   sharedFolder: s('M2.4 3v10', '<path d="M3.5 3.5h3l1.4 1.6h5.6v7.4h-10"/><circle cx="8.5" cy="7.9" r="1"/><path d="M6.7 10.9c.2-1 .9-1.5 1.8-1.5s1.6.5 1.8 1.5"/>'),
   footnote: i('<path d="M2.5 4.5h7M2.5 7.5h7M2.5 10.5h4"/><path d="M11.5 3.5h2v4"/><path d="M11.5 7.5h3"/>'),
   toc: i('<path d="M2.5 3.5h11M4.5 6.5h9M4.5 9.5h9M2.5 12.5h11"/>'),
+  info: i('<circle cx="8" cy="8" r="6"/><path d="M8 7.250v3.500M8 5.100v.1"/>'),
   template: i('<rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M2 6h12M6 6v8"/>'),
   file: s('M3.4 1.500v13', '<path d="M4.5 2h5.5l3 3v9H4.5M10 2v3h3"/>'),
   sort: i('<path d="M4.5 2.75v10.5M2.25 11l2.25 2.25L6.75 11"/><path d="M9 4h5M9 7.25h3.75M9 10.5h2.5"/>'),

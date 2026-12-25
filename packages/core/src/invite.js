@@ -10,6 +10,7 @@
 //
 // The bare code is accepted too, so people can paste it anywhere.
 
+import { $t } from '@commonplace/words'
 import crypto from 'node:crypto'
 import { seal, open } from './crypto.js'
 
@@ -23,7 +24,7 @@ const lock = (password, salt) => crypto.scryptSync(String(password).normalize('N
 export function encodeInvite (secret, token, { password = '' } = {}) {
   const body = Buffer.from(JSON.stringify(token))
   if (!password) return `${SCHEME}cp2.${Buffer.from(secret).toString('base64url')}.${body.toString('base64url')}`
-  if (String(password).length < MIN_INVITE_PASSWORD) throw new Error(`Use a password of at least ${MIN_INVITE_PASSWORD} characters.`)
+  if (String(password).length < MIN_INVITE_PASSWORD) throw new Error($t('Use a password of at least {MININVITEPASSWORD} characters.', { MININVITEPASSWORD: MIN_INVITE_PASSWORD }))
   const salt = crypto.randomBytes(16)
   return `${SCHEME}cp3.${salt.toString('base64url')}.${seal(lock(password, salt), Buffer.concat([Buffer.from(secret), body])).toString('base64url')}`
 }

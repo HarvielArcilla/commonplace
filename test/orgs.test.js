@@ -117,7 +117,7 @@ test('groups give folders, and taking someone out takes them back', async (t) =>
   sam.removeFromOrg(id, uid(maya))
   assert.equal(sam.describe(brand).role, 'owner')
   assert.deepEqual([people(sam, brand), people(sam, news)], [{ Sam: 'owner', Zoe: 'editor' }, { Sam: 'owner', Ana: 'viewer' }])
-  assert.throws(() => sam.setOrgAdmin(id, uid(sam), false), /needs an admin/)
+  assert.throws(() => sam.setOrgAdmin(id, uid(sam), false), /An organization needs at least one admin\./)
   const said = sam.orgLog(id).map((e) => `${e.what} ${e.who} ${e.place}`)
   assert.ok(said.includes('removed Lee Acme Ltd') && said.includes('removed Lee Brand') && said.includes('added Ana News'))
   await until(() => org(ana).people.length === 2, 20000, 'Ana to see who’s left')

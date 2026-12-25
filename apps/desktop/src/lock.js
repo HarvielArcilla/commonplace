@@ -7,6 +7,7 @@
 // There's no other way in: a forgotten passphrase means restoring from a
 // backup, with the recovery key.
 
+import { $t } from '@commonplace/words'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -37,7 +38,7 @@ export class Lock {
   // misses in a row each try waits a little longer.)
   async unlock (passphrase) {
     const d = this._read()
-    if (!d) throw new Error('There’s no passphrase on this computer.')
+    if (!d) throw new Error($t('No passphrase is set on this computer.'))
     if (this.misses >= 5) await new Promise((resolve) => setTimeout(resolve, Math.min(30, 2 ** (this.misses - 5)) * 1000))
     const key = open(await derive(passphrase, Buffer.from(d.salt, 'base64')), Buffer.from(d.box, 'base64'))
     this.misses = key ? 0 : this.misses + 1
@@ -47,11 +48,11 @@ export class Lock {
   // Seals the key under a passphrase, and checks it opens again before
   // anyone lets go of the key's other copy.
   async set (passphrase, key, { idleMinutes = 15 } = {}) {
-    if (String(passphrase || '').length < MIN_PASSPHRASE) throw new Error(`Use at least ${MIN_PASSPHRASE} characters.`)
+    if (String(passphrase || '').length < MIN_PASSPHRASE) throw new Error($t('Use at least {MINPASSPHRASE} characters.', { MINPASSPHRASE: MIN_PASSPHRASE }))
     const salt = crypto.randomBytes(16)
     this._write({ version: 1, salt: salt.toString('base64'), box: seal(await derive(passphrase, salt), key).toString('base64'), idleMinutes })
     this.misses = 0
-    if (!(await this.unlock(passphrase))?.equals(key)) throw new Error('The passphrase couldn’t be set.')
+    if (!(await this.unlock(passphrase))?.equals(key)) throw new Error($t('The passphrase couldn’t be set.'))
   }
 
   remove () { fs.rmSync(this.file, { force: true }) }

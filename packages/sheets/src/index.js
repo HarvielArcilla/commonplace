@@ -1,6 +1,7 @@
 // commonSheets app descriptor: what commonDrive needs to create, preview,
 // merge and restore spreadsheets. The grid UI lives in the desktop app.
 
+import { $t } from '@commonplace/words'
 import { exportCsv, applyCsv, mendCsv, delimiterOf } from './convert.js'
 import { colName, initSheets, preview, words, previewGrid, sheetList, sheetMap, context, SHEETS, SHEET_DATA, CHARTS, NAMES, TABLES } from './model.js'
 import { RULES } from './rules.js'
@@ -49,8 +50,8 @@ function resolve (ydoc, rec, choice) {
 export const sheetsApp = {
   type: 'sheet',
   kind: 'sheet',
-  name: 'Spreadsheet',
-  description: 'Rows, columns, formulas, charts and summaries. Imports and exports .xlsx and .csv files.',
+  name: $t('Spreadsheet'),
+  description: $t('Rows, columns, formulas, charts and pivot tables. Imports and exports .xlsx and .csv files.'),
   schemaVersion: 1,
   exports: ['xlsx', 'ods', 'csv'],
   // In an Open folder: the first sheet as CSV. Edited there, the cells

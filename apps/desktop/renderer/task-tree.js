@@ -2,10 +2,11 @@
 // inside each (@commonplace/tasks/links, tree). Dragging from one task's dot
 // to another makes that one wait for it.
 
+import { $t } from '@commonplace/words'
 import { updateCard } from '@commonplace/tasks/model'
 import { issueKey, isFinished } from '@commonplace/tasks/issues'
 import { along, clash, taskAt, tree } from '@commonplace/tasks/links'
-import { el, openMenu, plural } from './ui.js'
+import { el, openMenu } from './ui.js'
 import { allCardsOf, isWork, picked, some, typeMark, whoChip, dayName } from './task-common.js'
 import { goTo, moveAfter, nameOf, relate, stopWaiting } from './task-links.js'
 
@@ -18,19 +19,19 @@ export function treeView (v) {
   const { groups, lines } = tree(ydoc, only)
   const drawn = groups.reduce((n, g) => n + g.columns.flat().reduce((m, b) => m + (b.task.elsewhere ? 0 : 1 + b.inside.length), 0), 0)
   const alone = allCardsOf(v).filter((c) => isWork(c) && only(c)).length - drawn
-  if (!groups.length) return el('div', { class: 'empty' }, el('h2', {}, 'Nothing waits for anything yet'), el('p', {}, 'Open a task and choose “Link to a task…” to say what it waits for, here or in another project. What comes first shows on the left, and what’s after it to the right.'))
+  if (!groups.length) return el('div', { class: 'empty' }, el('h2', {}, $t('No dependencies yet')), el('p', {}, $t('Open a task and choose “Link to a task…” to add a dependency, in this project or another. Dependencies are shown from left to right.')))
   const task = (x, inBox) => {
     const t = x.task
     const done = t.elsewhere ? Boolean(t.finished) : isFinished(ydoc, t)
     const key = t.elsewhere ? t.key : issueKey(ydoc, t)
     return el('div', { class: `tree-task${done ? ' done' : ''}`, 'data-node': x.id, style: inBox ? `--in:${x.depth}` : null },
-      t.elsewhere ? null : el('input', { type: 'checkbox', checked: done || null, disabled: !v.writable || null, 'aria-label': `${nameOf(t)}: done`, onchange: (e) => updateCard(ydoc, x.id, { done: e.target.checked }) }),
+      t.elsewhere ? null : el('input', { type: 'checkbox', checked: done || null, disabled: !v.writable || null, 'aria-label': $t('{nameOf}: done', { nameOf: nameOf(t) }), onchange: (e) => updateCard(ydoc, x.id, { done: e.target.checked }) }),
       t.unknown
-        ? el('span', { class: 'tree-name fineprint-plain' }, 'Something in a project you don’t have')
+        ? el('span', { class: 'tree-name fineprint-plain' }, $t('A task in a project you don’t have access to'))
         : el('button', { type: 'button', class: 'tree-name', title: nameOf(t), onclick: () => goTo(v, t) }, inBox || t.elsewhere ? null : typeMark(ydoc, t), key ? el('span', { class: 'issue-key' }, key) : null, el('span', {}, nameOf(t))),
       t.due && !done ? el('span', { class: 'link-day' }, dayName(t.due)) : null,
       t.elsewhere ? null : whoChip(v, t),
-      v.writable && !t.unknown ? el('span', { class: 'tree-dot', title: 'Drag to a task that has to wait for this', onpointerdown: (e) => dragLine(v, e, x.id) }) : null)
+      v.writable && !t.unknown ? el('span', { class: 'tree-dot', title: $t('Drag to a task that depends on this one'), onpointerdown: (e) => dragLine(v, e, x.id) }) : null)
   }
   const box = (b) => el('section', { class: `tree-box${b.task.elsewhere ? ' elsewhere' : ''}` },
     b.task.elsewhere && !b.task.unknown ? el('p', { class: 'link-place' }, b.task.placeTitle) : null,
@@ -54,7 +55,7 @@ export function treeView (v) {
     for (const p of root.querySelectorAll('.tree-lines [data-from]')) { const has = lit && lit.has(p.dataset.from) && lit.has(p.dataset.to); p.classList.toggle('lit', Boolean(has)); p.classList.toggle('dim', Boolean(lit) && !has) }
   }
   const root = el('div', { class: 'tree', onpointerover: point, onpointerleave: point }, ...some(v, 'tree', groups, drawGroup),
-    alone > 0 ? el('p', { class: 'fineprint-plain tree-rest' }, `${plural(alone, 'task')} that ${alone === 1 ? 'waits' : 'wait'} for nothing and ${alone === 1 ? 'has' : 'have'} nothing in ${alone === 1 ? 'it isn’t' : 'them aren’t'} here.`) : null)
+    alone > 0 ? el('p', { class: 'fineprint-plain tree-rest' }, $t('{alone, plural, one {# task} other {# tasks}} without dependencies {alone, plural, one {isn’t} other {aren’t}} shown.', { alone })) : null)
   return root
 }
 
@@ -80,13 +81,13 @@ function drawLines (v, group, lines) {
     const tip = shape('path', { d: `M${b.left - 6} ${b.y - 4}L${b.left - 1} ${b.y}L${b.left - 6} ${b.y + 4}`, class: line.getAttribute('class'), 'data-from': l.from, 'data-to': l.to })
     const hit = shape('path', { d, class: 'hit' })
     const says = shape('title', {})
-    says.textContent = `${nameOf(after)} waits for ${before ? nameOf(before) : 'something in a project you don’t have'}${early ? `, and is set to start before that’s due (${dayName(before.due)})` : ''}`
+    says.textContent = $t('{nameOf} is blocked by {hasBefore, select, true {{nameOf2}} other {a task in a project you don’t have access to}}{hasEarly, select, true {, and is scheduled to start before that task is due ({dayName})} other {}}', { nameOf: nameOf(after), nameOf2: before ? nameOf(before) : '', hasBefore: Boolean(before), dayName: early ? dayName(before.due) : '', hasEarly: Boolean(early) })
     hit.append(says)
     hit.addEventListener('click', () => v.writable && openMenu(hit, [
       { heading: says.textContent },
-      early ? { label: 'Move what’s after it', onSelect: () => moveAfter(l.from) } : null,
-      { label: 'It doesn’t have to wait', onSelect: () => stopWaiting(v, l.to, l.from) }
-    ], { label: 'Link' }))
+      early ? { label: $t('Reschedule dependent tasks'), onSelect: () => moveAfter(l.from) } : null,
+      { label: $t('Remove dependency'), onSelect: () => stopWaiting(v, l.to, l.from) }
+    ], { label: $t('Link') }))
     picture.append(line, tip, hit)
   }
   return picture

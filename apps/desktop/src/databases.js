@@ -3,6 +3,7 @@
 // this computer is opened where it is; one from the Drive or an archive as
 // a copy, to look at.
 
+import { $t } from '@commonplace/words'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -36,15 +37,15 @@ export class Databases {
       d.waiting.delete(n)
       if (error) w?.reject(new Error(error)); else w?.resolve(result)
     })
-    worker.on('error', (err) => lost(err.message || 'This database couldn’t be read. It may be damaged.'))
-    worker.on('exit', () => lost('This database was closed.'))
+    worker.on('error', (err) => lost(err.message || $t('This database couldn’t be read. It may be damaged.')))
+    worker.on('exit', () => lost($t('This database was closed.')))
     this.open_.set(id, d)
     return { id, tables: await this.ask(id, 'tables') }
   }
 
   ask (id, what, args) {
     const d = this.open_.get(id)
-    if (!d) return Promise.reject(new Error('This database was closed. Open it again.'))
+    if (!d) return Promise.reject(new Error($t('This database was closed. Open it again.')))
     return new Promise((resolve, reject) => {
       const n = ++d.last
       d.waiting.set(n, { resolve, reject })

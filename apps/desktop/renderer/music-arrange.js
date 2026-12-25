@@ -1,6 +1,7 @@
 // commonMusic's arrangement: the tracks down the side, their clips along the
 // bars, the ruler with its marks and loop, and curves drawn over a track.
 
+import { $t } from '@commonplace/words'
 import { BAR, BEAT, snap, snapDown } from '@commonplace/music/time'
 import { playedNotes, addClip, copyClip, removeClip, setClip, setTrack, trimClip, moveTrack, setSong, setMark, setTempoAt, setCurvePoint, CURVE_OF, valueAt, gainOf } from '@commonplace/music/model'
 import { el, svg, openMenu, promptText } from './ui.js'
@@ -25,7 +26,7 @@ export function createArrange (v) {
   const drop = el('div', { class: 'mu-drop', hidden: '' })
   const empty = el('div', { class: 'mu-empty' })
   inner.append(ruler, lines, rows, empty, head, drop)
-  const root = el('div', { class: 'mu-arrange', tabindex: '0', 'aria-label': 'Arrangement' }, inner)
+  const root = el('div', { class: 'mu-arrange', tabindex: '0', 'aria-label': $t('Arrangement') }, inner)
   const kept = new Map() // track -> its nodes
   let k = v.zoom // pixels a tick
 
@@ -57,8 +58,8 @@ export function createArrange (v) {
     loop.style.left = `${x(v.song.loopFrom)}px`
     loop.style.width = `${x(v.song.loopTo - v.song.loopFrom)}px`
     marks.replaceChildren(
-      ...v.song.marks.map((m) => el('button', { type: 'button', class: 'mu-mark', style: `left:${x(m.at)}px`, title: 'Double-click to rename', onpointerdown: (e) => e.stopPropagation(), onclick: () => v.go(m.at), ondblclick: () => markAt(m.at, m.name) }, m.name)),
-      ...v.song.tempos.map((c) => el('button', { type: 'button', class: 'mu-mark tempo', style: `left:${x(c.at)}px`, title: 'The tempo from here. Double-click to change it.', onpointerdown: (e) => e.stopPropagation(), onclick: () => v.go(c.at), ondblclick: () => tempoAt(c.at) }, `♩ ${c.bpm}`)),
+      ...v.song.marks.map((m) => el('button', { type: 'button', class: 'mu-mark', style: `left:${x(m.at)}px`, title: $t('Double-click to rename'), onpointerdown: (e) => e.stopPropagation(), onclick: () => v.go(m.at), ondblclick: () => markAt(m.at, m.name) }, m.name)),
+      ...v.song.tempos.map((c) => el('button', { type: 'button', class: 'mu-mark tempo', style: `left:${x(c.at)}px`, title: $t('Tempo change. Double-click to edit.'), onpointerdown: (e) => e.stopPropagation(), onclick: () => v.go(c.at), ondblclick: () => tempoAt(c.at) }, `♩ ${c.bpm}`)),
       ...v.talk.pins((t) => `${x(t)}px`))
     place()
   }
@@ -114,12 +115,12 @@ export function createArrange (v) {
 
   function makeRow (id) {
     const get = () => v.song.tracks.find((t) => t.id === id)
-    const name = el('input', { type: 'text', class: 'mu-name', 'aria-label': 'Track name', spellcheck: 'false', onchange: () => setTrack(v.ydoc, id, { name: name.value.trim() || null }), onkeydown: (e) => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') name.blur() } })
+    const name = el('input', { type: 'text', class: 'mu-name', 'aria-label': $t('Track name'), spellcheck: 'false', onchange: () => setTrack(v.ydoc, id, { name: name.value.trim() || null }), onkeydown: (e) => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') name.blur() } })
     const toggle = (what, label, letter) => el('button', { type: 'button', class: `mu-toggle ${what}`, title: label, 'aria-label': label, 'aria-pressed': 'false', disabled: v.ro || null, onclick: (e) => { e.stopPropagation(); v.step(); setTrack(v.ydoc, id, { [what]: !get()[what] || null }) } }, letter)
-    const [mute, solo] = [toggle('mute', 'Mute', 'M'), toggle('solo', 'Only this one (and others with S on)', 'S')]
-    const arm = el('button', { type: 'button', class: 'mu-toggle arm', title: 'Record onto this track', 'aria-label': 'Record onto this track', onclick: (e) => { e.stopPropagation(); v.arm(v.armed === id ? null : id) } }, '●')
+    const [mute, solo] = [toggle('mute', $t('Mute'), 'M'), toggle('solo', $t('Solo (along with other soloed tracks)'), 'S')]
+    const arm = el('button', { type: 'button', class: 'mu-toggle arm', title: $t('Arm for recording'), 'aria-label': $t('Arm for recording'), onclick: (e) => { e.stopPropagation(); v.arm(v.armed === id ? null : id) } }, '●')
     const icon = el('span', { class: 'mu-kind' })
-    const volume = el('input', { type: 'range', class: 'mu-volume', min: '0', max: '1', step: '0.005', 'aria-label': 'Volume', oninput: () => setTrack(v.ydoc, id, { volume: v.fromFader(Number(volume.value)) }), ondblclick: () => setTrack(v.ydoc, id, { volume: 0 }) })
+    const volume = el('input', { type: 'range', class: 'mu-volume', min: '0', max: '1', step: '0.005', 'aria-label': $t('Volume'), oninput: () => setTrack(v.ydoc, id, { volume: v.fromFader(Number(volume.value)) }), ondblclick: () => setTrack(v.ydoc, id, { volume: 0 }) })
     const meter = el('i', { class: 'mu-meter' })
     const side = el('div', { class: 'mu-side', draggable: v.ro ? null : 'true', onclick: () => v.pick({ track: id }), oncontextmenu: (e) => { e.preventDefault(); v.pick({ track: id }); v.trackMenu(e, get()) } },
       icon, el('div', { class: 'mu-side-top' }, name, mute, solo, arm), el('div', { class: 'mu-side-low' }, volume), meter)
@@ -159,7 +160,7 @@ export function createArrange (v) {
         if (document.activeElement !== volume) volume.value = String(now)
         volume.style.setProperty('--to', `${now * 100}%`)
         volume.disabled = v.ro || Boolean(t.curves.volume)
-        volume.title = t.curves.volume ? 'Its volume is drawn over the song' : ''
+        volume.title = t.curves.volume ? $t('Its volume is automated') : ''
         const seen = new Set()
         for (const c of t.clips) {
           seen.add(c.id)
@@ -179,7 +180,7 @@ export function createArrange (v) {
   function makeClip (id) {
     const canvas = el('canvas', { 'aria-hidden': 'true' })
     const label = el('span', { class: 'mu-clip-name' })
-    const node = el('button', { type: 'button', class: 'mu-clip', 'data-clip': id }, canvas, label, el('i', { class: 'mu-end in' }), el('i', { class: 'mu-end out' }), el('i', { class: 'mu-again', title: 'Drag to repeat it' }))
+    const node = el('button', { type: 'button', class: 'mu-clip', 'data-clip': id }, canvas, label, el('i', { class: 'mu-end in' }), el('i', { class: 'mu-end out' }), el('i', { class: 'mu-again', title: $t('Drag to loop') }))
     node.addEventListener('pointerdown', (e) => grab(e, id, node))
     node.addEventListener('dblclick', (e) => { e.stopPropagation(); v.edit(id) })
     node.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); v.pick({ track: v.clip(id).track.id, clips: [id] }); v.edit(id) } })
@@ -192,7 +193,7 @@ export function createArrange (v) {
         node.style.left = `${x(c.start)}px`
         node.style.width = `${wide}px`
         node.setAttribute('aria-pressed', String(v.picked.clips.has(id)))
-        node.setAttribute('aria-label', `${c.name || t.name}, bar ${Math.floor(c.start / BAR(v.song)) + 1}`)
+        node.setAttribute('aria-label', $t('{name}, bar {start}', { name: c.name || t.name, start: Math.floor(c.start / BAR(v.song)) + 1 }))
         node.classList.toggle('muted', c.mute)
         node.classList.toggle('repeats', Boolean(c.every))
         node.classList.toggle('recorded', Boolean(c.source))
@@ -208,7 +209,7 @@ export function createArrange (v) {
         sig = now
         c.source ? drawWave(canvas, c, f, wide) : drawNotes(canvas, c, t, wide)
         node.classList.toggle('away', f?.state === 'away' || f?.state === 'broken')
-        node.title = f?.state === 'away' ? 'This recording isn’t on this computer yet.' : f?.state === 'broken' ? 'This recording can’t be read.' : ''
+        node.title = f?.state === 'away' ? $t('This recording isn’t on this computer yet.') : f?.state === 'broken' ? $t('This recording can’t be read.') : ''
       }
     }
   }
@@ -380,20 +381,20 @@ export function createArrange (v) {
     const near = (list) => list.find((m) => Math.abs(x(m.at - at)) < 8)
     const [mark, tempo] = [near(v.song.marks), near(v.song.tempos)]
     openMenu(v.pointAt(e), [
-      { label: mark ? 'Rename this part…' : 'Name the part from here…', icon: icons.tag, onSelect: () => markAt(mark?.at ?? at, mark?.name) },
-      mark ? { label: 'Take its name off', onSelect: () => setMark(v.ydoc, mark.at, null) } : null,
-      { label: tempo ? 'Change this tempo…' : 'Another tempo from here…', icon: icons.clock, onSelect: () => tempoAt(tempo?.at ?? at) },
-      tempo ? { label: 'Take this tempo change out', onSelect: () => setTempoAt(v.ydoc, tempo.at, null) } : null
-    ].filter(Boolean), { label: 'Ruler' })
+      { label: mark ? $t('Rename section…') : $t('Add a section marker here…'), icon: icons.tag, onSelect: () => markAt(mark?.at ?? at, mark?.name) },
+      mark ? { label: $t('Remove section marker'), onSelect: () => setMark(v.ydoc, mark.at, null) } : null,
+      { label: tempo ? $t('Edit tempo change…') : $t('Add a tempo change here…'), icon: icons.clock, onSelect: () => tempoAt(tempo?.at ?? at) },
+      tempo ? { label: $t('Remove tempo change'), onSelect: () => setTempoAt(v.ydoc, tempo.at, null) } : null
+    ].filter(Boolean), { label: $t('Ruler') })
   })
   async function markAt (at, name = '') {
     if (v.ro) return
-    const said = await promptText({ title: 'Name this part', label: 'Name', value: name || '', placeholder: 'Refrain', confirm: 'Save' })
+    const said = await promptText({ title: $t('Section name'), label: $t('Name'), value: name || '', placeholder: $t('Chorus'), confirm: $t('Save') })
     if (said?.trim()) setMark(v.ydoc, at, said.trim().slice(0, 60))
   }
   async function tempoAt (at) {
     if (v.ro) return
-    const said = await promptText({ title: 'Tempo from here', label: 'Beats a minute', value: String(v.song.clock.bpm(at)), confirm: 'Save' })
+    const said = await promptText({ title: $t('Tempo change'), label: $t('Beats per minute'), value: String(v.song.clock.bpm(at)), confirm: $t('Save') })
     const bpm = parseFloat(said)
     if (bpm >= 20 && bpm <= 400) setTempoAt(v.ydoc, at, bpm)
   }
@@ -502,7 +503,7 @@ function createCurve (v, id, zoom) {
       line.replaceChildren()
       const add = (tag, is) => { const n = document.createElementNS(NS, tag); for (const [key, val] of Object.entries(is)) n.setAttribute(key, val); line.append(n); return n }
       add('path', { d, class: points.length ? '' : 'none' })
-      for (const p of points) { const c = add('circle', { cx: p.at * zoom(), cy: y(p.value), r: 4 }); const tip = document.createElementNS(NS, 'title'); tip.textContent = `${range()[0]} ${what === 'volume' ? `${p.value} dB` : p.value}. Double-click to take it out.`; c.append(tip) }
+      for (const p of points) { const c = add('circle', { cx: p.at * zoom(), cy: y(p.value), r: 4 }); const tip = document.createElementNS(NS, 'title'); tip.textContent = $t('{range} {isVolume, select, true {{value} dB} other {{value2}}}. Double-click to remove.', { range: range()[0], value: what === 'volume' ? p.value : '', value2: !(what === 'volume') ? p.value : '', isVolume: what === 'volume' }); c.append(tip) }
     }
   }
 }

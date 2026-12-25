@@ -7,7 +7,8 @@
 //   open comments: a speech bubble and how many
 // Otherwise nothing.
 
-import { el, svg, listNames, plural, openMenu } from './ui.js'
+import { $t } from '@commonplace/words'
+import { el, svg, listNames, openMenu } from './ui.js'
 import { icons } from './icons.js'
 import { state, statusNotes } from './state.js'
 
@@ -27,12 +28,12 @@ export function statusCell (f, { cls = 'row-status', notes = statusNotes(f), com
   const here = withPeople ? (f.sync?.here || []).filter((p) => p.userId !== state.me?.userId) : []
   if (here.length) parts.push(people(here))
   const count = comments ? f.review?.comments || 0 : 0
-  if (count) parts.push(el('span', { class: 'status-mark status-comments', 'aria-label': plural(count, 'open comment') }, svg(icons.comment), String(count)))
+  if (count) parts.push(el('span', { class: 'status-mark status-comments', 'aria-label': $t('{n, plural, one {# open comment} other {# open comments}}', { n: count }) }, svg(icons.comment), String(count)))
   return el('div', { class: cls, title }, ...parts)
 }
 
 function people (list) {
-  return el('span', { class: 'status-people', 'aria-label': `${listNames(list)} ${list.length === 1 ? 'is' : 'are'} here` },
+  return el('span', { class: 'status-people', 'aria-label': $t('{listNames} {listCount, plural, one {is} other {are}} here', { listNames: listNames(list), listCount: list.length }) },
     ...list.slice(0, 3).map((p) => el('span', { class: 'status-person', style: `--c: ${p.color || 'var(--mark)'}` }, (p.name || '?').trim().charAt(0).toUpperCase())),
     list.length > 3 ? el('span', { class: 'status-more' }, `+${list.length - 3}`) : null)
 }
@@ -40,7 +41,7 @@ function people (list) {
 function statusMenu (anchor, notes) {
   openMenu(anchor, notes.map((n) => n.action
     ? { label: n.action.label, hint: n.text, onSelect: () => n.action.run() }
-    : { heading: n.text }), { label: 'About this file' })
+    : { heading: n.text }), { label: $t('About this file') })
 }
 
 // In a file's top bar: the same, or when all is well a small dot (green

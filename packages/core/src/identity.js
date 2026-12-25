@@ -18,6 +18,7 @@
 // only they hold: derived from the account key at first, and from your
 // newest encryption key once protection replaces it.
 
+import { $t } from '@commonplace/words'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -100,7 +101,7 @@ function read (file, key) {
   const text = fs.readFileSync(file, 'utf8')
   if (!text.startsWith(SEALED)) return { saved: JSON.parse(text), plain: true }
   const json = key && open(key, Buffer.from(text.slice(SEALED.length), 'base64'))
-  if (!json) throw new Error('Your identity couldn’t be opened with this computer’s storage key.')
+  if (!json) throw new Error($t('Your identity couldn’t be opened with this computer’s storage key.'))
   return { saved: JSON.parse(json.toString('utf8')), plain: false }
 }
 
@@ -121,7 +122,7 @@ export function loadOrCreateIdentity (dir, key = null) {
 // computer or a backup (Identity.exportBundle), with this computer's own
 // keys (made fresh unless given).
 export function installIdentity (dir, bundle, device = null) {
-  if (!bundle?.userId || !bundle.encPrivate || !(bundle.privateKey || bundle.indexSecret)) throw new Error('That identity is incomplete.')
+  if (!bundle?.userId || !bundle.encPrivate || !(bundle.privateKey || bundle.indexSecret)) throw new Error($t('This identity is incomplete.'))
   fs.mkdirSync(dir, { recursive: true })
   const { statements, ...rest } = bundle
   if (Array.isArray(statements)) directory.merge(bundle.userId, statements)
@@ -135,7 +136,7 @@ function recoveryLock (recoveryKey, salt) {
 
 function unsealWith (recoveryKey, sealed) {
   const raw = sealed && open(recoveryLock(recoveryKey, Buffer.from(sealed.salt, 'hex')), Buffer.from(sealed.box, 'base64'))
-  if (!raw) throw new Error('That recovery key doesn’t match.')
+  if (!raw) throw new Error($t('This recovery key doesn’t match.'))
   return raw.toString('base64')
 }
 
@@ -149,7 +150,7 @@ export function bundleForNewComputer (bundle, recoveryKey) {
   const device = newDeviceKeys()
   directory.merge(bundle.userId, bundle.statements || [])
   const gen = directory.state(bundle.userId)?.gen || 1
-  const add = signStatement((text) => signRaw(accountKey, text), { t: 'add', u: bundle.userId, gen, dev: { id: device.id, enc: device.encPublic, name: 'Restored from a backup' }, by: 'root', at: Date.now() })
+  const add = signStatement((text) => signRaw(accountKey, text), { t: 'add', u: bundle.userId, gen, dev: { id: device.id, enc: device.encPublic, name: $t('Restored from a backup') }, by: 'root', at: Date.now() })
   return { bundle: { ...bundle, statements: [...(bundle.statements || []), add] }, device }
 }
 
@@ -161,7 +162,7 @@ export class Identity {
   }
 
   get userId () { return this._saved.userId }
-  get name () { return this._saved.name || `Guest ${this._saved.userId.slice(0, 4)}` }
+  get name () { return this._saved.name || $t('Guest {id}', { id: this._saved.userId.slice(0, 4) }) }
   get color () { return this._saved.color }
   get hasChosenName () { return Boolean(this._saved.name) }
   get deviceId () { return this._saved.device.id }
@@ -229,7 +230,7 @@ export class Identity {
   // Signs a statement with the account key (this computer's, or one
   // unsealed with the recovery key).
   accountStatement (body, accountKey = this._saved.privateKey) {
-    if (!accountKey) throw new Error('This needs your recovery key.')
+    if (!accountKey) throw new Error($t('This needs your recovery key.'))
     return signStatement((text) => signRaw(accountKey, text), { ...body, u: this.userId, at: Date.now() })
   }
 
@@ -268,7 +269,7 @@ export class Identity {
   // generation 1, seals the account key with the recovery key and deletes
   // it here. Returns the statements to publish.
   protect (recoveryKey, devices = [this.myDevice]) {
-    if (!this._saved.privateKey) throw new Error('Protection is already on.')
+    if (!this._saved.privateKey) throw new Error($t('Protection is already on.'))
     const salt = crypto.randomBytes(16)
     const box = seal(recoveryLock(recoveryKey, salt), Buffer.from(this._saved.privateKey, 'base64'))
     const list = [...new Map([this.myDevice, ...devices].map((d) => [d.id, d])).values()]
@@ -285,7 +286,7 @@ export class Identity {
 
   // The account key, from the recovery key; it isn't kept.
   unsealAccount (recoveryKey, sealed = this._saved.accountSealed) {
-    if (!sealed) throw new Error('Protection isn’t on.')
+    if (!sealed) throw new Error($t('Protection isn’t on.'))
     return unsealWith(recoveryKey, sealed)
   }
 
@@ -301,7 +302,7 @@ export class Identity {
   // on one of those, or with the account key from the recovery key.
   removeDevice (deviceId, { keep = [], accountKey = null } = {}) {
     const st = directory.state(this.userId)
-    if (!st) throw new Error('Turn on protection first.')
+    if (!st) throw new Error($t('Turn on protection first.'))
     const out = [accountKey ? this.accountStatement({ t: 'revoke', gen: st.gen, dev: deviceId, by: 'root' }, accountKey) : this.statement({ t: 'revoke', gen: st.gen, dev: deviceId })]
     for (const id of keep) {
       const d = st.devices.get(id)
@@ -315,7 +316,7 @@ export class Identity {
   // A new encryption key for every computer still in my list.
   newEncryptionKey () {
     const st = directory.state(this.userId)
-    if (!st?.valid.has(this.deviceId)) throw new Error('This computer was removed from your account.')
+    if (!st?.valid.has(this.deviceId)) throw new Error($t('This computer was removed from your account.'))
     const n = Math.max(this.encKeyNumber, st.key?.n || 0) + 1
     const pair = newEncryptionKeyPair()
     const grants = {}

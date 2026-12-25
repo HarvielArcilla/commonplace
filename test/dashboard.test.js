@@ -58,11 +58,11 @@ test('more than fits goes together', () => {
   const rows = ofWords([['What', 'N'], ...Array.from({ length: 30 }, (_, i) => [`t${i}`, String(i)])])
   const [what, n] = rows.cols.map((c) => c.id)
   const top = run(rows, { by: what, sort: 'most', most: 4, values: [{ col: n, how: 'sum' }] })
-  assert.deepEqual(top.labels, ['t29', 't28', 't27', 'Everything else'])
+  assert.deepEqual(top.labels, ['t29', 't28', 't27', 'Other'])
   assert.deepEqual(top.series[0].values, [29, 28, 27, (29 * 30) / 2 - 84])
   const many = run(rows, { by: n, split: what })
   assert.equal(many.series.length, 6)
-  assert.equal(many.series.at(-1).name, 'Everything else')
+  assert.equal(many.series.at(-1).name, 'Other')
 })
 
 test('steps of time', () => {

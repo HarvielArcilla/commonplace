@@ -17,11 +17,12 @@
 //
 // Columns are kept by id, so moving them around changes nothing.
 
+import { $t } from '@commonplace/words'
 import { addSheet, insertRows, insertCols, sheetList, sheetMap, readSheet, setCell, styleRange, setWidth, setFreeze, context } from './model.js'
 import { storeRange, resolveRange } from './rules.js'
 import { a1, colName, quoteSheet, dateFromSerial, serialDate } from './formula.js'
 
-export const SUMMARY_FUNCTIONS = { sum: 'Sum', count: 'Count', average: 'Average', min: 'Smallest', max: 'Largest', share: 'Share of total' }
+export const SUMMARY_FUNCTIONS = { sum: $t('Sum'), count: $t('Count'), average: $t('Average'), min: $t('Minimum'), max: $t('Maximum'), share: $t('Share of total') }
 export const MOST_ROWS = 3
 export const MOST_VALUES = 4
 const MAX_GROUPS = 2000
@@ -34,7 +35,7 @@ export function summarize (ydoc, sourceId, sel, def) {
   if (!source) return null
   let id
   ydoc.transact(() => {
-    id = addSheet(ydoc, { name: uniqueName(ydoc, `Summary of ${source.name}`.slice(0, 60)), rows: 20, cols: 6 })
+    id = addSheet(ydoc, { name: uniqueName(ydoc, $t('Summary of {name}', { name: source.name }).slice(0, 60)), rows: 20, cols: 6 })
     sheetMap(ydoc, id).set('summary', { source: sourceId, range: storeRange(source, sel), ...withIds(source, def) })
     writeSummary(ydoc, id)
   })
@@ -126,7 +127,7 @@ export function writeSummary (ydoc, id) {
   const quoted = (text) => `"${text.replace(/"/g, '""')}"`
   // One part's condition, pointing at the cell that holds the group's name.
   const where = ({ col, by }, key, cell) => {
-    if (key.date) return [`${ref(col)},">="&${cell}`, `${ref(col)},"<"&EDATE(${cell},${by === 'year' ? 12 : 1})`]
+    if (key.date) return [`${ref(col)},">="&${cell}`, $t('{ref},"<"&EDATE({cell},{value})', { ref: ref(col), cell, value: by === 'year' ? 12 : 1 })]
     if (key.iso) return [`${ref(col)},${cell}&"-*"`]
     // (Text a condition would read as more than itself is written out.)
     if (typeof key.value === 'string' && /^[<>=]|[*?~]/.test(key.value)) return [`${ref(col)},${quoted(`=${key.value.replace(/[*?~]/g, '~$&')}`)}`]
@@ -146,8 +147,8 @@ export function writeSummary (ydoc, id) {
   }
 
   // ---- onto the sheet ----
-  const heading = (c) => (def.header ? src.get(at.r0, c)?.text : '') || `Column ${colName(c)}`
-  const nameOf = ({ col, fn }) => (fn === 'count' ? 'Count' : fn === 'share' ? `Share of ${heading(col)}` : `${SUMMARY_FUNCTIONS[fn]} of ${heading(col)}`)
+  const heading = (c) => (def.header ? src.get(at.r0, c)?.text : '') || $t('Column {colName}', { colName: colName(c) })
+  const nameOf = ({ col, fn }) => (fn === 'count' ? $t('Count') : fn === 'share' ? $t('Share of {heading}', { heading: heading(col) }) : $t('{how} of {heading}', { how: SUMMARY_FUNCTIONS[fn], heading: heading(col) }))
   const K = def.rows.length
   const N = def.values.length
   const spans = across.length ? [...across, null] : [null] // (null: all of them)
@@ -179,13 +180,13 @@ export function writeSummary (ydoc, id) {
     spans.forEach((key, i) => def.values.forEach((value, j) => {
       const c = K + i * N + j
       if (!across.length) { put(0, c, nameOf(value)); return }
-      if (key) putKey(0, c, key); else put(0, c, 'Total')
+      if (key) putKey(0, c, key); else put(0, c, $t('Total'))
       if (N > 1) put(1, c, nameOf(value))
     }))
     lines.forEach((line, i) => {
       const r = heads + i
       line.keys.forEach((key, k) => { if (!line.total) putKey(r, k, key) })
-      if (line.total) put(r, 0, line.grand ? 'Total' : `${line.keys[0].date ? 'Subtotal' : line.keys[0].text} total`)
+      if (line.total) put(r, 0, line.grand ? $t('Total') : $t('{hasDate, select, true {Subtotal} other {{text}}} total', { text: !(line.keys[0].date) ? line.keys[0].text : '', hasDate: Boolean(line.keys[0].date) }))
       // (A subtotal's name isn't its group's: it points at the row above.)
       const from = line.total && !line.grand ? r - 1 : r
       const down = line.keys.flatMap((key, k) => where(def.rows[k], key, `$${colName(k)}${from + 1}`))
@@ -218,8 +219,8 @@ const pickFormat = (s) => (s?.nf || s?.fmt ? Object.fromEntries(['nf', 'dp', 'cu
 // Words for the bar above a summary sheet.
 export function describeSummary (ydoc, id) {
   const read = readSummary(ydoc, id)
-  if (!read) return 'The cells this was made from are gone.'
+  if (!read) return $t('The source cells no longer exist.')
   const { src, at, def } = read
-  const name = (x) => (def.header && src.get(at.r0, x.col)?.text) || `column ${colName(x.col)}`
-  return `By ${def.rows.map(name).join(', then ')}${def.across ? `, across ${name(def.across)}` : ''}${def.only ? `, only where ${name(def.only)} is ${def.only.text}` : ''}, from ${src.name} ${a1(at.r0, at.c0)}:${a1(at.r1, at.c1)}`
+  const name = (x) => (def.header && src.get(at.r0, x.col)?.text) || $t('column {name}', { name: colName(x.col) })
+  return $t('By {name}{hasAcross, select, true {, across {name2}} other {}}{hasOnly, select, true {, only where {name3} is {text}} other {}}, from {name4} {a1}:{a12}', { name: def.rows.map(name).join(', '), name2: def.across ? name(def.across) : '', hasAcross: Boolean(def.across), name3: def.only ? name(def.only) : '', text: def.only ? def.only.text : '', hasOnly: Boolean(def.only), name4: src.name, a1: a1(at.r0, at.c0), a12: a1(at.r1, at.c1) })
 }

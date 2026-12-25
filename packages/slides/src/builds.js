@@ -4,9 +4,10 @@
 // number; between two others to go between them), whether it comes along
 // with the one before it, and whether its lines come one by one.
 
+import { $t } from '@commonplace/words'
 import { slideMap, readSlide, paragraphs } from './model.js'
 
-export const ENTRANCES = { appear: 'Appear', fade: 'Fade in', rise: 'Rise', wipe: 'Wipe', grow: 'Grow' }
+export const ENTRANCES = { appear: $t('Appear'), fade: $t('Fade in'), rise: $t('Slide up'), wipe: $t('Wipe'), grow: $t('Scale up') }
 
 export const readEnter = (e) => (e.enter && ENTRANCES[e.enter.how] ? { how: e.enter.how, n: Number(e.enter.n) || 0, with: Boolean(e.enter.with), lines: Boolean(e.enter.lines && e.text) } : null)
 

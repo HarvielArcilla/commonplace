@@ -23,6 +23,7 @@
 // card (by when it was made, then its id), the same way on every computer,
 // so they agree without asking each other.
 
+import { $t } from '@commonplace/words'
 import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 import { allCards, readCard, readLists, updateCard, CARDS } from './model.js'
@@ -46,7 +47,7 @@ export const projectKey = (ydoc) => ydoc.getMap(PROJECT).get('key') || null
 
 export function setProjectKey (ydoc, key) {
   const k = String(key || '').trim().toUpperCase()
-  if (k && !KEY.test(k)) throw new Error('A key is a letter, then up to nine letters or digits (WEB, APP2).')
+  if (k && !KEY.test(k)) throw new Error($t('A prefix starts with a letter, followed by up to nine letters or digits (WEB, APP2).'))
   change(ydoc, () => {
     if (k) ydoc.getMap(PROJECT).set('key', k)
     else ydoc.getMap(PROJECT).delete('key')
@@ -139,7 +140,7 @@ export function addSprint (ydoc, { name = null, goal = '', start = null, end = n
   change(ydoc, () => {
     const s = new Y.Map()
     ydoc.getMap(SPRINTS).set(id, s)
-    s.set('name', name || `${projectKey(ydoc) || 'Sprint'}${projectKey(ydoc) ? ' Sprint' : ''} ${n}`)
+    s.set('name', name || $t('{projectKey}{hasProjectKey, select, true { Sprint} other {}} {n}', { projectKey: projectKey(ydoc) || $t('Sprint'), hasProjectKey: Boolean(projectKey(ydoc)), n }))
     s.set('goal', goal)
     s.set('start', DAY.test(start || '') ? start : null)
     s.set('end', DAY.test(end || '') ? end : null)
@@ -165,7 +166,7 @@ export function startSprint (ydoc, id, { start, end } = {}) {
   if (!s) return
   const from = start || s.get('start') || dayOf()
   const to = end || s.get('end') || addDays(from, 13)
-  if (to < from) throw new Error('A sprint ends after it starts.')
+  if (to < from) throw new Error($t('The end date must be after the start date.'))
   change(ydoc, () => { s.set('start', from); s.set('end', to); s.set('state', 'active') })
 }
 

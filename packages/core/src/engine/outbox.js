@@ -2,6 +2,7 @@
 // comments, kept in an outbox until someone who can edit takes them.
 // Mixed into SyncEngine.
 
+import { $t } from '@commonplace/words'
 import * as Y from 'yjs'
 import { MSG } from '../protocol.js'
 import { seal } from '../crypto.js'
@@ -17,8 +18,8 @@ export class Outbox {
   respond (docId, update) {
     const doc = this.docs.get(docId)
     if (!doc) throw new Error('Unknown document')
-    if (!canRespond(doc.myAccess?.role)) throw new Error('Only respondents answer this way.')
-    if (!isResponseUpdate(update, this.identity.userId)) throw new Error('That isn’t an answer.')
+    if (!canRespond(doc.myAccess?.role)) throw new Error($t('Only respondents can answer this way.'))
+    if (!isResponseUpdate(update, this.identity.userId)) throw new Error($t('This isn’t a valid response.'))
     Y.applyUpdate(doc.ydoc, update, 'response')
     this._sendOwn(doc, update)
   }
@@ -30,7 +31,7 @@ export class Outbox {
   sendChat (docId, message) {
     const doc = this.docs.get(docId)
     if (!doc) throw new Error('Unknown document')
-    if (!doc.myAccess?.role || !isChatDoc(doc.ydoc)) throw new Error('This isn’t a chat you’re in.')
+    if (!doc.myAccess?.role || !isChatDoc(doc.ydoc)) throw new Error($t('You’re not a member of this chat.'))
     const editor = canEdit(doc.myAccess.role)
     const { id, update } = addChatMessage(doc.ydoc, this.identity.userId, message, editor ? 'local' : 'chat')
     if (!editor && update && isChatUpdate(update, this.identity.userId)) this._sendOwn(doc, update, { merge: true, everyone: true })

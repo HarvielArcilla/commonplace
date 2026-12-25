@@ -3,6 +3,7 @@
 // (src/tex) and made again a moment after each change. Double-click a page
 // to go to its line; a mistake goes to its place in the text.
 
+import { $t } from '@commonplace/words'
 import { el, toast, cleanError } from './ui.js'
 import { cp } from './state.js'
 import { renderedPane } from './rendered.js'
@@ -14,9 +15,9 @@ const AFTER_MS = 1000
 export function typesetPane ({ docId, name, getText, goTo, onState = () => {} }) {
   const sketch = renderedPane(getText, name, name)
   const pages = el('div', { class: 'tex-pages' })
-  const says = el('ul', { class: 'tex-says', 'aria-label': 'What TeX said' })
+  const says = el('ul', { class: 'tex-says', 'aria-label': $t('LaTeX log') })
   const by = el('span', {})
-  const save = el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => cp.texSave(docId).then((saved) => saved && toast(`Saved ${saved}`)).catch((err) => toast(cleanError(err))) }, 'Save the PDF…')
+  const save = el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => cp.texSave(docId).then((saved) => saved && toast($t('Saved {saved}', { saved }))).catch((err) => toast(cleanError(err))) }, $t('Save the PDF…'))
   const foot = el('footer', { class: 'tex-foot' }, by, save)
   const frame = el('div', { class: 'page-frame tex-pane' }, sketch.frame)
   let on = false
@@ -27,7 +28,7 @@ export function typesetPane ({ docId, name, getText, goTo, onState = () => {} })
   let gone = false
 
   const line = (m, cls) => el('li', { class: cls }, el('button', { type: 'button', disabled: m.line == null && !m.file, onclick: () => goTo({ file: m.file, line: m.line || 1 }) },
-    el('span', { class: 'tex-line' }, m.file ? `${m.file}${m.line ? `, ${m.line}` : ''}` : m.line ? `Line ${m.line}` : ''), m.says))
+    el('span', { class: 'tex-line' }, m.file ? `${m.file}${m.line ? `, ${m.line}` : ''}` : m.line ? $t('Line {line}', { line: m.line }) : ''), m.says))
 
   async function typeset () {
     clearTimeout(timer)
@@ -40,7 +41,7 @@ export function typesetPane ({ docId, name, getText, goTo, onState = () => {} })
       on = true
       says.replaceChildren(...r.mistakes.map((m) => line(m, 'tex-mistake')), ...r.warnings.map((w) => line(w, 'tex-warning')))
       says.hidden = !r.mistakes.length && !r.warnings.length
-      by.textContent = `${r.pdf ? `Typeset by ${r.with}${r.root ? `, as part of ${r.root}` : ''}` : pages.isConnected && viewer ? 'Showing the pages as they last came out' : 'No pages came out'}${r.mistakes.length ? `, ${r.mistakes.length} mistake${r.mistakes.length === 1 ? '' : 's'}` : ''}`
+      by.textContent = $t('{hasPdf, select, true {Typeset by {with}{hasRoot, select, true {, as part of {root}} other {}}} other {{hasIsConnected, select, true {Showing the last successful version} other {No pages were produced}}}}{hasMistakesCount, select, true {, {mistakesCount, plural, one {# error} other {# errors}}} other {}}', { with: r.pdf ? r.with : '', root: r.pdf && r.root ? r.root : '', hasRoot: r.pdf && Boolean(r.root), hasIsConnected: !(r.pdf) && Boolean(pages.isConnected && viewer), hasPdf: Boolean(r.pdf), mistakesCount: r.mistakes.length ? r.mistakes.length : '', hasMistakesCount: Boolean(r.mistakes.length) })
       save.hidden = !r.pdf && !viewer
       if (r.pdf) {
         // (The new pages take the old ones' place once they're there, where
@@ -70,7 +71,7 @@ export function typesetPane ({ docId, name, getText, goTo, onState = () => {} })
     async show (n) {
       if (!on) return
       const place = await cp.texPlace(docId, n)
-      if (place) viewer?.point(place); else toast('This line isn’t on a page.')
+      if (place) viewer?.point(place); else toast($t('This line doesn’t appear on a page.'))
     },
     get on () { return on },
     destroy () { gone = true; clearTimeout(timer); viewer?.destroy(); if (on || busy) cp.texClose(docId) }

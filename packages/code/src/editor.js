@@ -2,6 +2,7 @@
 // with everyone's cursors and selections, and the language worked out from
 // the file's name (over a hundred, each loaded when first needed).
 
+import { $t } from '@commonplace/words'
 import { EditorView, keymap, drawSelection, highlightSpecialChars, placeholder } from '@codemirror/view'
 import { EditorState, Compartment, Prec } from '@codemirror/state'
 import { basicSetup } from 'codemirror'
@@ -12,6 +13,7 @@ import { languages } from '@codemirror/language-data'
 import { tags as t } from '@lezer/highlight'
 import { yCollab } from 'y-codemirror.next'
 import { changeGutter, watchChanges } from './changed-lines.js'
+import { phrases } from './phrases.js'
 
 // What language a file name is, or null (plain text).
 export function languageFor (fileName) {
@@ -20,7 +22,7 @@ export function languageFor (fileName) {
 }
 
 // The name to show for a file's language.
-export const languageName = (fileName) => languageFor(fileName)?.name || 'Plain text'
+export const languageName = (fileName) => languageFor(fileName)?.name || $t('Plain text')
 
 // Colors from the app's own (light and dark) variables.
 const theme = EditorView.theme({
@@ -95,7 +97,7 @@ export function createCodeEditor ({ parent, ytext, awareness, undoManager, fileN
         theme,
         syntaxHighlighting(highlight),
         EditorView.lineWrapping,
-        EditorView.contentAttributes.of({ 'aria-label': cell ? 'Cell' : 'The file’s text' }),
+        EditorView.contentAttributes.of({ 'aria-label': cell ? $t('Cell') : $t('The file’s text') }),
         lang.of([]),
         tabs.of(indentUnit.of('  ')),
         editable.of([EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]),
@@ -138,7 +140,7 @@ export function createCodeEditor ({ parent, ytext, awareness, undoManager, fileN
     view,
     setFileName,
     setReadOnly (ro) { view.dispatch({ effects: editable.reconfigure([EditorState.readOnly.of(ro), EditorView.editable.of(!ro)]) }) },
-    indent () { const u = view.state.facet(indentUnit); return u === '\t' ? 'Tabs' : `${u.length} spaces` },
+    indent () { const u = view.state.facet(indentUnit); return u === '\t' ? $t('Tabs') : $t('{n, plural, one {# space} other {# spaces}}', { n: u.length }) },
     focus () { view.focus() },
     goTo (line) {
       const l = view.state.doc.line(Math.max(1, Math.min(line, view.state.doc.lines)))
@@ -166,7 +168,7 @@ export function createCodeViewer ({ parent, text, fileName }) {
   const lang = new Compartment()
   const view = new EditorView({
     parent,
-    state: EditorState.create({ doc: text, extensions: [basicSetup, theme, syntaxHighlighting(highlight), EditorView.lineWrapping, EditorView.contentAttributes.of({ 'aria-label': 'The file’s text' }), lang.of([]), EditorState.readOnly.of(true), EditorView.editable.of(false)] })
+    state: EditorState.create({ doc: text, extensions: [phrases, basicSetup, theme, syntaxHighlighting(highlight), EditorView.lineWrapping, EditorView.contentAttributes.of({ 'aria-label': $t('The file’s text') }), lang.of([]), EditorState.readOnly.of(true), EditorView.editable.of(false)] })
   })
   let gone = false
   languageFor(fileName)?.load().then((support) => { if (!gone) view.dispatch({ effects: lang.reconfigure(support) }) }).catch(() => {})

@@ -7,6 +7,7 @@
 // first, and one that names a program is left to a terminal; and hooks run
 // only when someone's commit asks for them (`hooks`), never while looking.
 
+import { $t } from '@commonplace/words'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
@@ -40,16 +41,16 @@ const problem = (message, code, more = {}) => Object.assign(new Error(message), 
 // What Git said, as something to read.
 function said (err, out) {
   const text = `${err}\n${out}`.trim()
-  if (/Please tell me who you are|unable to auto-detect email|empty ident name/i.test(text)) return problem('Git doesn’t know who you are yet.', 'WHO')
-  if (/could not read Username|Authentication failed|terminal prompts disabled|Permission denied \(publickey|Host key verification failed/i.test(text)) return problem('Git couldn’t sign in to where this is kept. Sign in once from a terminal (or with GitHub’s own app), and it works here too.', 'AUTH')
-  if (/Could not resolve host|unable to access|Connection timed out|Network is unreachable/i.test(text)) return problem('Couldn’t reach where this is kept. Check your connection.', 'NET')
-  if (/\[rejected\]|non-fast-forward|fetch first/i.test(text)) return problem('Someone else has pushed since you last pulled. Pull first, then push.', 'BEHIND')
-  if (/would be overwritten by (checkout|merge)|Please commit your changes or stash/i.test(text)) return problem('You have changes that this would write over. Commit them first.', 'CHANGES')
+  if (/Please tell me who you are|unable to auto-detect email|empty ident name/i.test(text)) return problem($t('Git has no identity set for you yet.'), 'WHO')
+  if (/could not read Username|Authentication failed|terminal prompts disabled|Permission denied \(publickey|Host key verification failed/i.test(text)) return problem($t('Git couldn’t sign in to the remote. Sign in once from a terminal or with your Git host’s app. After that, it works here too.'), 'AUTH')
+  if (/Could not resolve host|unable to access|Connection timed out|Network is unreachable/i.test(text)) return problem($t('The remote couldn’t be reached. Check your connection.'), 'NET')
+  if (/\[rejected\]|non-fast-forward|fetch first/i.test(text)) return problem($t('The remote has newer commits. Pull first, then push.'), 'BEHIND')
+  if (/would be overwritten by (checkout|merge)|Please commit your changes or stash/i.test(text)) return problem($t('This would overwrite your uncommitted changes. Commit them first.'), 'CHANGES')
   if (/CONFLICT|Automatic merge failed/i.test(text)) return problem('Some of it changed in both places. The files are marked; choose what stays in each, then commit.', 'CONFLICT')
-  if (/index\.lock/.test(text)) return problem('Another program is using Git in this folder. Try again in a moment.', 'BUSY')
-  if (/dubious ownership/i.test(text)) return problem('This folder belongs to someone else on this computer, so Git won’t work in it.', 'OWNER')
+  if (/index\.lock/.test(text)) return problem($t('Another program is using Git in this folder. Try again in a moment.'), 'BUSY')
+  if (/dubious ownership/i.test(text)) return problem($t('This folder belongs to another user on this computer, so Git won’t work in it.'), 'OWNER')
   const line = text.split('\n').map((l) => l.replace(/^(fatal|error|warning|hint): /, '')).find((l) => l.trim() && !l.startsWith('hint'))
-  return problem((line || 'Git couldn’t do that.').slice(0, 300), 'GIT', { detail: text.slice(0, 4000) })
+  return problem((line || $t('Git couldn’t do that.')).slice(0, 300), 'GIT', { detail: text.slice(0, 4000) })
 }
 
 export class Git {
@@ -59,7 +60,7 @@ export class Git {
   // reading (no locks, no hooks).
   run (dir, args, { input = null, raw = false, look = true, ms = LOOK_MS, ok = [0], hooks = false } = {}) {
     const git = findGit()
-    if (!git) throw problem(`There’s no Git on this computer yet. ${process.platform === 'darwin' ? 'Run “xcode-select --install” in Terminal, or get' : 'Get'} it from git-scm.com.`, 'NONE')
+    if (!git) throw problem($t('Git isn’t installed on this computer. {isDarwin, select, true {Run “xcode-select --install” in Terminal, or get} other {Get}} it from git-scm.com.', { isDarwin: process.platform === 'darwin' }), 'NONE')
     const set = ['core.fsmonitor=false', 'core.quotepath=false', 'safe.bareRepository=explicit', 'color.ui=false', 'log.showSignature=false', ...(hooks ? [] : [`core.hooksPath=${NOWHERE}`]), ...(look ? ['diff.external=', 'core.untrackedCache=false'] : [])]
     const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true', GIT_PAGER: '', LC_ALL: 'C.UTF-8', LANGUAGE: 'C', GIT_ALLOW_PROTOCOL: 'https:http:ssh:git:file', ...(look ? { GIT_OPTIONAL_LOCKS: '0' } : {}) }
     for (const k of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) delete env[k]
@@ -71,8 +72,8 @@ export class Git {
       const err = []
       let size = 0
       let why = null
-      const timer = setTimeout(() => { why = problem('Git took too long, so it was stopped.', 'SLOW'); p.kill() }, ms)
-      p.stdout.on('data', (b) => { size += b.length; if (size > MOST_OUT) { why = problem('There’s too much here to show.', 'BIG'); p.kill() } else out.push(b) })
+      const timer = setTimeout(() => { why = problem($t('Git took too long and was stopped.'), 'SLOW'); p.kill() }, ms)
+      p.stdout.on('data', (b) => { size += b.length; if (size > MOST_OUT) { why = problem($t('There are too many changes to show.'), 'BIG'); p.kill() } else out.push(b) })
       p.stderr.on('data', (b) => { if (err.length < 200) err.push(b) })
       p.on('error', (e) => { clearTimeout(timer); reject(e) })
       p.on('close', (code) => {
@@ -95,7 +96,7 @@ export class Git {
     try { top = path.resolve((await this.run(dir, ['rev-parse', '--show-toplevel'])).trim()) } catch (err) { if (['GIT', 'OWNER'].includes(err.code)) return null; throw err }
     const own = (await this.run(top, ['config', '--local', '--includes', '--list', '-z'], { ok: [0, 1] })).split('\0').map((s) => s.replace('\n', '='))
     const runs = own.find((s) => RUNS.test(s) && !LFS.test(s) && !/^url\.[^=]*\.insteadof=/i.test(s) && !/^submodule\.[^=]*\.update=(checkout|merge|rebase|none)$/i.test(s) && !/^credential\.(.*\.)?(username|usehttppath)=/i.test(s))
-    if (runs) throw problem(`This folder’s own Git settings name a program to run (${runs.split('=')[0]}), so it’s left alone here. Use a terminal for it, if you trust it.`, 'RUNS')
+    if (runs) throw problem($t('This folder’s Git settings specify a program to run ({split}), so commonplace doesn’t use Git here. If you trust it, use a terminal.', { split: runs.split('=')[0] }), 'RUNS')
     const real = fs.realpathSync(dir)
     return { top, within: path.relative(fs.realpathSync(top), real).split(path.sep).join('/') }
   }
@@ -181,15 +182,15 @@ export class Git {
 
   async _do (dir, fn) {
     const r = await this._need(dir)
-    if (this.busy.has(r.top)) throw problem('Git is still busy with the last thing here.', 'BUSY')
+    if (this.busy.has(r.top)) throw problem($t('Another Git operation is still running here.'), 'BUSY')
     const work = fn(r)
     this.busy.set(r.top, work)
     try { return await work } finally { this.busy.delete(r.top) }
   }
 
-  async _need (dir) { const r = await this.repo(dir); if (!r) throw problem('This folder isn’t kept with Git.', 'NOT'); return r }
+  async _need (dir) { const r = await this.repo(dir); if (!r) throw problem($t('This folder isn’t a Git repository.'), 'NOT'); return r }
   // (A name can't be taken for an option.)
-  _name (name) { const s = String(name || '').trim(); if (!s || s.startsWith('-') || /[\s~^:?*[\\\u0000-\u001f]|\.\.|@\{|\/$|\.lock$/.test(s)) throw problem('A branch’s name is letters, digits, dashes and slashes.', 'NAME'); return s }
+  _name (name) { const s = String(name || '').trim(); if (!s || s.startsWith('-') || /[\s~^:?*[\\\u0000-\u001f]|\.\.|@\{|\/$|\.lock$/.test(s)) throw problem($t('A branch name can contain letters, digits, dashes and slashes.'), 'NAME'); return s }
 
   // Programs of the folder's own that a commit would run: [names].
   async hooks (dir) {
@@ -201,8 +202,8 @@ export class Git {
   // Commits just these files, as they are now; anything else, staged in a
   // terminal or not, stays as it is.
   commit (dir, files, message, { hooks = false } = {}) {
-    if (!String(message || '').trim()) throw problem('Say what changed first.', 'WORDS')
-    if (!files?.length) throw problem('Choose what goes in it.', 'WORDS')
+    if (!String(message || '').trim()) throw problem($t('Enter a commit message.'), 'WORDS')
+    if (!files?.length) throw problem($t('Select at least one file to commit.'), 'WORDS')
     return this._do(dir, async ({ top }) => {
       for (const f of files) inside(top, f)
       const list = `${files.join('\0')}\0`
@@ -215,7 +216,7 @@ export class Git {
   }
 
   setWho (dir, name, email) {
-    if (!String(name).trim() || !/^\S+@\S+$/.test(String(email).trim())) throw problem('Give a name and an email address.', 'WHO')
+    if (!String(name).trim() || !/^\S+@\S+$/.test(String(email).trim())) throw problem($t('Enter a name and an email address.'), 'WHO')
     return this._do(dir, async ({ top }) => { await this.run(top, ['config', 'user.name', String(name).trim()], { look: false }); await this.run(top, ['config', 'user.email', String(email).trim()], { look: false }) })
   }
 
@@ -252,7 +253,7 @@ export class Git {
   push (dir) {
     return this._do(dir, async ({ top }) => {
       const branch = (await this.run(top, ['symbolic-ref', '--short', '-q', 'HEAD'], { ok: [0, 1] })).trim()
-      if (!branch) throw problem('Make a branch for this first: right now you’re on a commit, not a branch.', 'DETACHED')
+      if (!branch) throw problem($t('Create a branch first. You’re currently on a commit, not a branch.'), 'DETACHED')
       const upstream = await this.run(top, ['rev-parse', '--abbrev-ref', '@{upstream}']).catch(() => null)
       const remote = (await this.run(top, ['remote'])).split('\n')[0]
       await this.run(top, upstream ? ['push', '--quiet'] : ['push', '--quiet', '-u', remote, branch], { look: false, ms: NET_MS })
@@ -263,21 +264,21 @@ export class Git {
   async start (dir) { await this.run(dir, ['init', '--quiet', '-b', 'main'], { look: false }) }
   async clone (url, into) {
     const u = String(url || '').trim()
-    if (!/^(https?:\/\/|ssh:\/\/|git:\/\/)[^\s]+$/i.test(u) && !/^[\w.-]+@[\w.-]+:[^\s]+$/.test(u) && !/^[\w.-]+\/[\w.-]+$/.test(u)) throw problem('Paste its address: https://github.com/someone/something', 'ADDRESS')
+    if (!/^(https?:\/\/|ssh:\/\/|git:\/\/)[^\s]+$/i.test(u) && !/^[\w.-]+@[\w.-]+:[^\s]+$/.test(u) && !/^[\w.-]+\/[\w.-]+$/.test(u)) throw problem($t('Paste its address: https://github.com/someone/something'), 'ADDRESS')
     const from = /^[\w.-]+\/[\w.-]+$/.test(u) ? `https://github.com/${u}.git` : u
     const name = from.replace(/\/+$/, '').split(/[/:]/).pop().replace(/\.git$/, '').replace(/[^\w.-]/g, '') || 'repository'
     const to = path.join(into, name)
-    if (fs.existsSync(to)) throw problem(`There’s already something called ${name} there.`, 'THERE')
+    if (fs.existsSync(to)) throw problem($t('{name} already exists there.', { name }), 'THERE')
     await this.run(into, ['clone', '--quiet', '--', from, to], { look: false, ms: 30 * 60e3 })
     return to
   }
 }
 
 const kindOf = (xy) => (/A/.test(xy[0]) && xy[1] !== 'D' ? 'new' : /D/.test(xy) ? 'gone' : 'changed')
-const sha = (s) => { if (!/^[0-9a-f]{7,64}$/.test(String(s))) throw problem('That isn’t a commit.', 'NAME'); return String(s) }
+const sha = (s) => { if (!/^[0-9a-f]{7,64}$/.test(String(s))) throw problem($t('This isn’t a commit.'), 'NAME'); return String(s) }
 function inside (top, file) {
   const at = path.resolve(top, String(file))
-  if (at === top || !at.startsWith(top + path.sep) || path.relative(top, at).split(path.sep)[0] === '.git') throw problem('That isn’t in this folder.', 'NAME')
+  if (at === top || !at.startsWith(top + path.sep) || path.relative(top, at).split(path.sep)[0] === '.git') throw problem($t('This isn’t in the folder.'), 'NAME')
   return at
 }
 
@@ -293,7 +294,7 @@ export function readDiff (text, most = 6000) {
     if (/^Binary files |^GIT binary patch/.test(l)) binary = true
     if (/^diff --git /.test(l)) { hunk = null; continue }
     if (!hunk || !/^[ +\-\\]/.test(l)) continue
-    if (l[0] === '\\') { hunk.lines.push(['\\', 'No line break at the end']); continue }
+    if (l[0] === '\\') { hunk.lines.push(['\\', $t('No newline at end of file')]); continue }
     if (++n > most) return { hunks, binary, big: true }
     hunk.lines.push([l[0], l.slice(1).replace(/\r$/, '').slice(0, 2000)])
   }

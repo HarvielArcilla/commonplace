@@ -19,6 +19,7 @@
 // collide. Code runs on the computer of whoever runs it; what it gives back
 // is part of the notebook, for everyone.
 
+import { $t } from '@commonplace/words'
 import { mapAt, mapsIn } from '@commonplace/core/maps'
 import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
@@ -110,5 +111,5 @@ export const clearOutputs = (ydoc) => ydoc.transact(() => { for (const c of cell
 export function preview (ydoc) {
   const cells = allCells(ydoc)
   const words = cells.filter((c) => c.type === 'markdown').map((c) => c.text.replace(/[#*_`>[\]]/g, '').trim()).filter(Boolean).join(' ')
-  return words.slice(0, 200) || cells.find((c) => c.text.trim())?.text.trim().slice(0, 200) || 'An empty notebook'
+  return words.slice(0, 200) || cells.find((c) => c.text.trim())?.text.trim().slice(0, 200) || $t('Empty notebook')
 }

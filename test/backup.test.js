@@ -63,7 +63,7 @@ test('a backup restores the identity, folders and files on a new computer, and s
   backups.destroy()
   await old.stop()
 
-  assert.throws(() => readBackupFile(file, newRecoveryKey()), /doesn’t open this backup/)
+  assert.throws(() => readBackupFile(file, newRecoveryKey()), /This recovery key doesn’t match the backup\./)
   const { payload, lock } = readBackupFile(file, recoveryKey.toLowerCase())
 
   const fresh = open(newDir)

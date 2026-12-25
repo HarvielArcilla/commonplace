@@ -5,6 +5,7 @@
 // the words that are different. Master slides, animations and the rest
 // stay as they are. (tables.js and charts.js do those.)
 
+import { $t } from '@commonplace/words'
 import { timingXml, rootsOf } from './timing.js'
 import { readEnter, sameEnters } from '../builds.js'
 import { kids, kid, attr, xmlOf, openTag, withAttrs, splice, within, esc, parseXml, findAll, align, matchUp, writeText, fromPx, toPx } from '@commonplace/formats/odf'
@@ -45,7 +46,7 @@ class Save {
     const { d, base, now } = this
     const src = new Map(d.slides.map((s) => [s.id, s]))
     const was = slideIds(base)
-    if (was.length !== src.size || was.some((id) => !src.has(id))) throw new Error('This file isn’t what it was when it was opened, so it can’t be saved into.')
+    if (was.length !== src.size || was.some((id) => !src.has(id))) throw new Error($t('This file has changed since it was opened, so it can’t be saved in place.'))
     const is = slideIds(now)
     const edits = []
     const pages = []
@@ -67,7 +68,7 @@ class Save {
     return d.slides.map((s, i) => ({ from: s.node.start, to: s.node.end, text: i ? '' : pages.join('') }))
   }
 
-  name () { let n = this.d.slides.length + 1; while (this.names.has(`Slide ${n}`)) n++; this.names.add(`Slide ${n}`); return `Slide ${n}` }
+  name () { let n = this.d.slides.length + 1; while (this.names.has(`Slide ${n}`)) n++; this.names.add($t('Slide {n}', { n })); return `Slide ${n}` }
 
   async copy (s, slide) {
     const was = readSlide(this.base, s.id)
@@ -263,7 +264,7 @@ class Save {
     const next = readText(is.text)
     const src = f.paras
     if (src.length === real.length) real.forEach((p, i) => { p.file = src[i] })
-    else if (src.length || real.length > 1) throw new Error('The words on a slide couldn’t be matched, so it can’t be saved into.')
+    else if (src.length || real.length > 1) throw new Error($t('The text on a slide couldn’t be matched, so the file can’t be saved in place.'))
     const redo = !same(this.look({}, was, this.wasDeck), this.look({}, is, this.isDeck))
     const aligned = (was.align || 'left') !== (is.align || 'left')
     if (!redo && !aligned && real.map(keyOf).join('\n') === next.map(keyOf).join('\n')) return null

@@ -22,6 +22,7 @@
 // them all. Everyone with the queue can see that someone asked for
 // something and how it stands, but not what it was.
 
+import { $t } from '@commonplace/words'
 import { newId } from '@commonplace/core/ids'
 
 export const QUEUE = 'queue'
@@ -31,14 +32,14 @@ export const REPLIES = 'replies'
 
 // Where a request can be, and how it's put to whoever asked.
 export const STATES = {
-  new: { name: 'New', says: 'Sent' },
-  waiting: { name: 'Waiting for them', says: 'They need something from you' },
-  passed: { name: 'Passed on', says: 'Passed on' },
-  accepted: { name: 'Accepted', says: 'Accepted' },
-  doing: { name: 'In progress', says: 'In progress' },
-  done: { name: 'Done', says: 'Done' },
-  declined: { name: 'Not taken on', says: 'Not taken on' },
-  withdrawn: { name: 'Withdrawn', says: 'You took it back' }
+  new: { name: $t('New'), says: $t('Sent') },
+  waiting: { name: $t('Awaiting requester'), says: $t('Awaiting your reply') },
+  passed: { name: $t('Forwarded'), says: $t('Forwarded') },
+  accepted: { name: $t('Accepted'), says: $t('Accepted') },
+  doing: { name: $t('In progress'), says: $t('In progress') },
+  done: { name: $t('Done'), says: $t('Done') },
+  declined: { name: $t('Declined'), says: $t('Declined') },
+  withdrawn: { name: $t('Withdrawn'), says: $t('Withdrawn by you') }
 }
 export const isOver = (state) => ['done', 'declined', 'withdrawn'].includes(state)
 
@@ -47,7 +48,7 @@ const text = (v, max) => String(v ?? '').trim().slice(0, max)
 export function initQueue (ydoc) {
   ydoc.transact(() => {
     ydoc.getMap(QUEUE).set('open', true)
-    const kinds = [['Something new', 'What you need, and what it’s for'], ['Something’s wrong', 'What happened, and what you expected'], ['A question', '']]
+    const kinds = [[$t('New request'), $t('Describe what you need and its purpose')], [$t('Problem'), $t('Describe what happened, and what you expected')], [$t('Question'), '']]
     kinds.forEach(([name, hint], pos) => ydoc.getMap(KINDS).set(newId(), { name, hint, pos }))
   })
 }
@@ -87,10 +88,10 @@ export function setQueue (ydoc, patch) {
 export function cleanRequest (ydoc, fields, clean, { title, kind, details, need, answers = {} }) {
   const q = readQueue(ydoc)
   const r = { what: 'request', title: text(title, 300), kind: q.kinds.find((k) => k.id === kind)?.name || null, details: text(details, 20000), need: need || null, answers: [] }
-  if (!r.title) throw new Error('Say in a few words what you need.')
+  if (!r.title) throw new Error($t('Enter a title.'))
   for (const f of fields) {
     const v = clean(f, answers[f.id])
-    if (v == null && f.required) throw new Error(`“${f.name}” needs an answer.`)
+    if (v == null && f.required) throw new Error($t('“{name}” is required.', { name: f.name }))
     if (v != null) r.answers.push({ name: f.name, type: f.type, value: v })
   }
   return r

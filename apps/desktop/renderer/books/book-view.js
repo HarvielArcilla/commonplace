@@ -8,6 +8,7 @@
 // From Margins (github.com/HarvielArcilla/margins, MIT). Scripts in books
 // never run.
 
+import { $t } from '@commonplace/words'
 import ePub from 'epubjs'
 import { isDark as appIsDark } from '../theme.js'
 import { themeOf } from './themes.js'
@@ -270,7 +271,7 @@ export function mountBook ({ parent, src, book: name = null, convert = null, at 
       href: chapter?.href || '',
       percent: b.length.at(),
       cfi: loc.start.cfi,
-      page: b.s.flow !== 'paginated' ? null : b.cover ? { cover: b.covers.atBack || loc.start.index === b.covers.back ? 'Back cover' : 'Cover' } : page ? { page, of: total } : null,
+      page: b.s.flow !== 'paginated' ? null : b.cover ? { cover: b.covers.atBack || loc.start.index === b.covers.back ? $t('Back cover') : $t('Cover') } : page ? { page, of: total } : null,
       left: left && { chapter: left.chapter / pace, book: left.book / pace },
       atStart: Boolean(loc.atStart),
       atEnd: Boolean(loc.atEnd) || b.covers.atBack,

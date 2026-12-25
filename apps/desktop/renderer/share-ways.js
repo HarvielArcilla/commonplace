@@ -2,25 +2,27 @@
 // it means in a sentence, and the settings it stands for. You can keep
 // your own beside them. The Share dialog starts from the one used last.
 
+import { $t } from '@commonplace/words'
+
 const DAY = 864e5
 const BASE = { role: 'editor', expiresIn: String(7 * DAY), once: false, ask: false, access: 'always', days: null, after: 'keep', lock: false }
 
 const WAYS = [
-  { id: 'together', name: 'Work together', says: 'They can read it, change it and comment.', set: {} },
-  { id: 'comments', name: 'Get comments', says: 'They can read it and comment, and change nothing.', set: { role: 'commenter' } },
-  { id: 'look', name: 'View only', says: 'They can read it, and nothing else.', set: { role: 'viewer' } },
-  { id: 'outside', name: 'Someone outside', says: 'View only for 30 days. You approve each person, and their copy is removed after.', set: { role: 'viewer', ask: true, access: 'until', days: 30, after: 'hide' } }
+  { id: 'together', name: $t('Work together'), says: $t('Can view, edit and comment.'), set: {} },
+  { id: 'comments', name: $t('Get feedback'), says: $t('Can view and comment, but not edit.'), set: { role: 'commenter' } },
+  { id: 'look', name: $t('View only'), says: $t('Can view only.'), set: { role: 'viewer' } },
+  { id: 'outside', name: $t('External guest'), says: $t('View only for 30 days. You approve each person, and their copy is deleted afterward.'), set: { role: 'viewer', ask: true, access: 'until', days: 30, after: 'hide' } }
 ]
 const FORM_WAYS = [
-  { id: 'answers', name: 'Get answers', says: 'They can fill it in, and see only their own answers.', set: { role: 'respondent', expiresIn: String(30 * DAY) } },
-  { id: 'build', name: 'Build it together', says: 'They can change the questions and see every answer.', set: { role: 'editor' } }
+  { id: 'answers', name: $t('Collect responses'), says: $t('Can fill in the form, and see only their own responses.'), set: { role: 'respondent', expiresIn: String(30 * DAY) } },
+  { id: 'build', name: $t('Edit the form together'), says: $t('Can edit the questions and see all responses.'), set: { role: 'editor' } }
 ]
 const QUEUE_WAYS = [
-  { id: 'ask', name: 'Let them ask', says: 'They can ask for things, and see only what they asked for.', set: { role: 'respondent', expiresIn: '' } },
-  { id: 'handle', name: 'Handle it together', says: 'They see every request, answer it and take it on.', set: { role: 'editor' } }
+  { id: 'ask', name: $t('Receive requests'), says: $t('Can send requests, and see only their own.'), set: { role: 'respondent', expiresIn: '' } },
+  { id: 'handle', name: $t('Manage requests together'), says: $t('Can see, answer and accept all requests.'), set: { role: 'editor' } }
 ]
 // A shared folder's people have no end date from a link (see share.js).
-const FOLDER_OUTSIDE = { id: 'outside', name: 'Someone outside', says: 'View only, and you approve each person.', set: { role: 'viewer', ask: true, expiresIn: String(DAY) } }
+const FOLDER_OUTSIDE = { id: 'outside', name: $t('External guest'), says: $t('View only, and you approve each person.'), set: { role: 'viewer', ask: true, expiresIn: String(DAY) } }
 
 const OWN_KEY = 'commonplace.share.ways'
 const LAST_KEY = 'commonplace.share.last'

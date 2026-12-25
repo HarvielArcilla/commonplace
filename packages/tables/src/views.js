@@ -1,16 +1,17 @@
 // Which records a view shows, in what order and in what groups.
 
+import { $t, locale, within } from '@commonplace/words'
 import { text, isEmpty, numberOf, total } from './values.js'
 
-const WORDS = [['has', 'contains'], ['hasnt', 'doesn’t contain'], ['is', 'is'], ['isnt', 'isn’t'], ['empty', 'is empty'], ['full', 'isn’t empty']]
-const NUMBERS = [['is', '='], ['isnt', '≠'], ['more', '>'], ['less', '<'], ['atleast', '≥'], ['atmost', '≤'], ['empty', 'is empty'], ['full', 'isn’t empty']]
-const DAYS = [['is', 'is'], ['before', 'is before'], ['after', 'is after'], ['within', 'is in the next (days)'], ['past', 'was in the last (days)'], ['empty', 'is empty'], ['full', 'isn’t empty']]
-const ONE = [['is', 'is'], ['isnt', 'isn’t'], ['empty', 'is empty'], ['full', 'isn’t empty']]
-const MANY = [['has', 'has'], ['hasnt', 'doesn’t have'], ['empty', 'is empty'], ['full', 'isn’t empty']]
+const WORDS = [['has', 'contains'], ['hasnt', $t('doesn’t contain')], ['is', 'is'], ['isnt', 'isn’t'], ['empty', $t('is empty')], ['full', $t('isn’t empty')]]
+const NUMBERS = [['is', '='], ['isnt', '≠'], ['more', '>'], ['less', '<'], ['atleast', '≥'], ['atmost', '≤'], ['empty', $t('is empty')], ['full', $t('isn’t empty')]]
+const DAYS = [['is', 'is'], ['before', $t('is before')], ['after', $t('is after')], ['within', $t('is in the next (days)')], ['past', $t('was in the last (days)')], ['empty', $t('is empty')], ['full', $t('isn’t empty')]]
+const ONE = [['is', 'is'], ['isnt', 'isn’t'], ['empty', $t('is empty')], ['full', $t('isn’t empty')]]
+const MANY = [['has', 'has'], ['hasnt', $t('doesn’t contain')], ['empty', $t('is empty')], ['full', $t('isn’t empty')]]
 export function opsFor (f) {
   if (['number', 'rating'].includes(f.type) || (f.type === 'rollup' && f.how !== 'list')) return NUMBERS
   if (['date', 'created', 'edited'].includes(f.type)) return DAYS
-  if (f.type === 'check') return [['is', 'is checked'], ['isnt', 'isn’t checked']]
+  if (f.type === 'check') return [['is', $t('is checked')], ['isnt', $t('isn’t checked')]]
   if (f.type === 'choice') return ONE
   if (['choices', 'person', 'by', 'file', 'link', 'back', 'lookup'].includes(f.type)) return MANY
   return f.type === 'formula' ? [...WORDS, ...NUMBERS.slice(2, 6)] : WORDS
@@ -84,10 +85,10 @@ export function look (r, tableId, view, { query = '' } = {}) {
 function groupsOf (r, tableId, rows, f, all) {
   const out = new Map()
   if (['choice', 'choices'].includes(f.type)) for (const o of f.options || []) out.set(o.id, { key: o.id, name: o.name, option: o, rows: [] })
-  const none = { key: '', name: f.type === 'check' ? 'Not checked' : `No ${f.name.toLowerCase()}`, rows: [] }
+  const none = { key: '', name: f.type === 'check' ? $t('Unchecked') : $t('No {name}', { name: within(f.name) }), rows: [] }
   for (const rec of rows) {
     const v = r.value(tableId, rec, f)
-    const keys = isEmpty(v) ? [] : Array.isArray(v) ? v.map((x) => [x.id || x.name || text(x.field, x.value), x.name || text(x.field, x.value)]) : v.id ? [[v.id, v.name]] : f.type === 'check' ? [['true', 'Checked']] : f.type === 'place' ? [[text(f, v), text(f, v)]] : [[String(v), text(f, v)]]
+    const keys = isEmpty(v) ? [] : Array.isArray(v) ? v.map((x) => [x.id || x.name || text(x.field, x.value), x.name || text(x.field, x.value)]) : v.id ? [[v.id, v.name]] : f.type === 'check' ? [['true', $t('Checked')]] : f.type === 'place' ? [[text(f, v), text(f, v)]] : [[String(v), text(f, v)]]
     if (!keys.length) none.rows.push(rec)
     for (const [key, name] of keys) { if (!out.has(key)) out.set(key, { key, name, rows: [], value: v }); out.get(key).rows.push(rec) }
   }
@@ -98,13 +99,13 @@ function groupsOf (r, tableId, rows, f, all) {
 }
 
 // What a column adds up to at the foot of a grid.
-export const TOTALS = { count: 'Count', filled: 'Filled in', empty: 'Empty', sum: 'Sum', average: 'Average', min: 'Lowest', max: 'Highest', checked: 'Checked' }
+export const TOTALS = { count: $t('Count'), filled: $t('Filled'), empty: $t('Empty'), sum: $t('Sum'), average: $t('Average'), min: $t('Lowest'), max: $t('Highest'), checked: $t('Checked') }
 export const totalsFor = (f) => (f.type === 'check' ? ['checked', 'empty'] : ['number', 'rating', 'formula', 'rollup'].includes(f.type) ? ['sum', 'average', 'min', 'max', 'filled', 'empty'] : ['date', 'created', 'edited'].includes(f.type) ? ['min', 'max', 'filled', 'empty'] : ['count', 'filled', 'empty'])
 export function totalOf (r, tableId, rows, f, how) {
   const all = rows.map((rec) => r.value(tableId, rec, f))
-  if (how === 'count') return rows.length.toLocaleString()
-  if (how === 'filled' || how === 'checked') return all.filter((v) => !isEmpty(v)).length.toLocaleString()
-  if (how === 'empty') return all.filter(isEmpty).length.toLocaleString()
+  if (how === 'count') return rows.length.toLocaleString(locale())
+  if (how === 'filled' || how === 'checked') return all.filter((v) => !isEmpty(v)).length.toLocaleString(locale())
+  if (how === 'empty') return all.filter(isEmpty).length.toLocaleString(locale())
   const days = all.filter((v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v)).sort()
   if (days.length && ['min', 'max'].includes(how)) return text({ type: 'date' }, how === 'min' ? days[0] : days.at(-1))
   const n = total(all.map(numberOf).filter((x) => x != null), how)

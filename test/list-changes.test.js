@@ -49,7 +49,7 @@ test('described again only where it may differ, the list is the same as all of i
   let quiet = 0
   for (let i = 0; i < 260; i++) {
     const kind = pick(Object.keys(kinds))
-    try { await kinds[kind]() } catch (err) { if (!/trash|already|can’t|isn’t|shared with everyone/i.test(err.message)) throw err }
+    try { await kinds[kind]() } catch (err) { if (!/trash|already|can’t|isn’t|Everyone in this file’s folder/i.test(err.message)) throw err }
     if (rnd() < 0.3) continue // (two or more at once)
     if (rnd() < 0.2) await new Promise((resolve) => setTimeout(resolve, 5))
     if (!drive._mayAll) quiet++

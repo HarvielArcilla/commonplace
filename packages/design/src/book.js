@@ -17,6 +17,7 @@
 // nobody's computer moves pages about for the others, so two people adding
 // pages at once get both, in one order, and what's on them goes along.
 
+import { $t } from '@commonplace/words'
 import { addShape, allShapes, bounds, SHAPES, updateShape } from '@commonplace/whiteboard/model'
 import { between } from '@commonplace/core/fields'
 
@@ -27,7 +28,7 @@ export const inMm = (px) => px / PER_MM
 const GAP = 120 // between spreads
 const ASIDE = 160 // between the masters and the pages
 
-export const PAGE_SIZES = [['A4', 210, 297], ['A5', 148, 210], ['A3', 297, 420], ['Letter', 215.9, 279.4], ['Half letter', 139.7, 215.9], ['Tabloid', 279.4, 431.8], ['Square', 210, 210], ['Paperback', 129, 198]]
+export const PAGE_SIZES = [['A4', 210, 297], ['A5', 148, 210], ['A3', 297, 420], [$t('Letter'), 215.9, 279.4], [$t('Half letter'), 139.7, 215.9], [$t('Tabloid'), 279.4, 431.8], [$t('Square'), 210, 210], [$t('Paperback'), 129, 198]]
 
 const num = (v, lo, hi, or) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : or)
 export function readBook (ydoc) {
@@ -100,7 +101,7 @@ export function paged (shapes, book) {
   const { bleed } = book
   masters.forEach((f, j) => {
     const [x, y] = [-(book.w + ASIDE), j * (book.h + GAP)]
-    put(f, { x, y, side: 'right', name: f.name || 'Master', spread: { x: x - bleed, y: y - bleed, w: book.w + bleed * 2, h: book.h + bleed * 2 } })
+    put(f, { x, y, side: 'right', name: f.name || $t('Master'), spread: { x: x - bleed, y: y - bleed, w: book.w + bleed * 2, h: book.h + bleed * 2 } })
   })
   pages.forEach((f, i) => {
     const side = sideOf(i, book)
@@ -108,7 +109,7 @@ export function paged (shapes, book) {
     const y = rowOf(i, book) * (book.h + GAP)
     const pair = book.facing && (side === 'left' ? pages[i + 1] : pages[i - 1])
     const [sx, sw] = pair ? [0, book.w * 2] : [x, book.w]
-    put(f, { x, y, side, no: book.first + i, name: `Page ${book.first + i}`, spread: { x: sx - bleed, y: y - bleed, w: sw + bleed * 2, h: book.h + bleed * 2 }, mate: pair?.id || null })
+    put(f, { x, y, side, no: book.first + i, name: $t('Page {first}', { first: book.first + i }), spread: { x: sx - bleed, y: y - bleed, w: sw + bleed * 2, h: book.h + bleed * 2 }, mate: pair?.id || null })
   })
   const now = (s) => { const d = at.get(s.id); return d ? { ...s, ...d } : s }
   const out = shapes.map((s) => {
@@ -146,7 +147,7 @@ export function makeBook (ydoc, settings) {
   let page
   change(ydoc, () => {
     setBook(ydoc, settings)
-    const from = addMaster(ydoc, 'Master A')
+    const from = addMaster(ydoc, $t('Master A'))
     page = addPage(ydoc, { from })
   })
   return page
@@ -155,7 +156,7 @@ export function makeBook (ydoc, settings) {
 export function addMaster (ydoc, name = null) {
   const list = mastersIn(allShapes(ydoc))
   const book = readBook(ydoc)
-  return addShape(ydoc, { type: 'frame', x: -(book.w + ASIDE), y: 0, w: book.w, h: book.h, color: '#ffffff', name: name || `Master ${String.fromCharCode(65 + (list.length % 26))}`, master: (list.at(-1)?.master ?? 0) + 1 })
+  return addShape(ydoc, { type: 'frame', x: -(book.w + ASIDE), y: 0, w: book.w, h: book.h, color: '#ffffff', name: name || $t('Master {fromCharCode}', { fromCharCode: String.fromCharCode(65 + (list.length % 26)) }), master: (list.at(-1)?.master ?? 0) + 1 })
 }
 
 // The order of what's put at a place among pages (all numbered again when
@@ -174,7 +175,7 @@ export function addPage (ydoc, { after = null, from } = {}) {
   const prev = list[i]
   const book = readBook(ydoc)
   return addShape(ydoc, {
-    type: 'frame', x: prev?.x || 0, y: prev?.y || 0, w: book.w, h: book.h, color: '#ffffff', name: 'Page',
+    type: 'frame', x: prev?.x || 0, y: prev?.y || 0, w: book.w, h: book.h, color: '#ffffff', name: $t('Page'),
     page: placeAt(ydoc, list, i + 1), from: from === undefined ? prev?.from || mastersIn(allShapes(ydoc))[0]?.id || null : from
   })
 }

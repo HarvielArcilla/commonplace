@@ -3,6 +3,7 @@
 // on its master with it), and how it moves. It opens with nothing else at
 // hand, and whoever reads it reads it as any design. No DOM code.
 
+import { $t } from '@commonplace/words'
 import * as Y from 'yjs'
 import { allShapes, SHAPES } from '@commonplace/whiteboard/model'
 import { childrenOf, readyShapes } from './model.js'
@@ -37,7 +38,7 @@ export function packFrame (ydoc, frameId, measure) {
   })
   const bytes = Y.encodeStateAsUpdate(out)
   out.destroy()
-  if (bytes.length > MOST_BYTES) throw new Error('That frame has too much in it to put in another file: make its pictures smaller first.')
+  if (bytes.length > MOST_BYTES) throw new Error($t('This frame contains too much data to insert in another file. Reduce the size of its images first.'))
   return { bytes, w: f.w, h: f.h, lasts: [...readMotion(ydoc).keys()].some((id) => ids.has(id)) ? lastsOf(f) : 0 }
 }
 

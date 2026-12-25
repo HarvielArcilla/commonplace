@@ -14,6 +14,7 @@
 //
 // Mixed into SyncEngine.
 
+import { $t } from '@commonplace/words'
 import crypto from 'node:crypto'
 import * as Y from 'yjs'
 import { MSG } from '../protocol.js'
@@ -204,7 +205,7 @@ export class Signed {
   _personIn (doc, userId, link) {
     if (link.user.userId === userId) return link.user
     const person = doc.ydoc.getMap(PEOPLE).get(userId)
-    return { userId, name: String(person?.name || 'Someone').slice(0, 40), color: '#777777' }
+    return { userId, name: String(person?.name || $t('Someone')).slice(0, 40), color: '#777777' }
   }
 
   // Both of us changed the file while apart: let the app look for edits to

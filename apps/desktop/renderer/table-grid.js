@@ -2,11 +2,12 @@
 // records scroll like fifty. A click picks a cell; typing, Enter or a second
 // click changes it; copy and paste work with spreadsheets.
 
+import { $t, locale } from '@commonplace/words'
 import { freshenNames, setCell, deleteRecords, duplicateRecord, moveRecord, moveField, deleteField, fromText, TYPES } from '@commonplace/tables/model'
 import { text } from '@commonplace/tables/values'
 import { TOTALS, totalsFor, totalOf } from '@commonplace/tables/views'
 import { parseCsv } from '@commonplace/sheets/convert'
-import { el, svg, openMenu, toast, plural, confirmAction } from './ui.js'
+import { el, svg, openMenu, toast, confirmAction } from './ui.js'
 import { icons } from './icons.js'
 import { pagesOf } from './table-pages.js'
 import { showCell, editCell, editable, me, optionChip } from './table-cells.js'
@@ -53,16 +54,16 @@ export function drawGrid (v) {
       onclick: () => { const again = v.at?.rec === rec.id && v.at.field === f.id; pick(rec.id, f.id); if (f.type === 'check' || again) edit() },
       ondblclick: () => { if (f.type !== 'check') edit() }
     }, showCell(v, f, r.value(t.id, rec, f)))
-    if (v.isDouble?.(t.id, f, rec.id)) { node.classList.add('tg-double'); node.title = 'Another record has this number too. Change one of them.' }
+    if (v.isDouble?.(t.id, f, rec.id)) { node.classList.add('tg-double'); node.title = $t('Another record has the same number. Change one of them.') }
     return node
   }
   const row = (line, y) => {
     const place = `top:${y}px;grid-template-columns:${template};width:${total}px`
-    if (line.add) return el('div', { class: 'tg-row tg-add', style: place }, el('button', { type: 'button', class: 'tg-new', onclick: () => v.addRecord(line.add === true ? {} : v.valuesFor(line.add)) }, '+ Add a record'))
+    if (line.add) return el('div', { class: 'tg-row tg-add', style: place }, el('button', { type: 'button', class: 'tg-new', onclick: () => v.addRecord(line.add === true ? {} : v.valuesFor(line.add)) }, $t('+ Add a record')))
     if (!line.rec) {
       const g = line.group
       return el('div', { class: 'tg-row tg-group', style: place }, el('button', { type: 'button', 'aria-expanded': String(!folded.has(g.key)), onclick: () => { if (folded.has(g.key)) folded.delete(g.key); else folded.add(g.key); v.render() } },
-        el('span', { class: 'tg-twist', 'aria-hidden': 'true' }), g.option ? optionChip(g.option) : g.name, el('span', { class: 'tg-count' }, g.rows.length.toLocaleString())))
+        el('span', { class: 'tg-twist', 'aria-hidden': 'true' }), g.option ? optionChip(g.option) : g.name, el('span', { class: 'tg-count' }, g.rows.length.toLocaleString(locale()))))
     }
     const { rec } = line
     const free = v.writable && !view.sorts?.length && !groups
@@ -78,8 +79,8 @@ export function drawGrid (v) {
     },
     el('div', { class: 'tg-lead', draggable: free ? 'true' : null, ondragstart: (e) => { e.dataTransfer.setData(DRAG, rec.id); e.dataTransfer.effectAllowed = 'move' } },
       el('span', { class: 'tg-n' }, String(line.n)),
-      v.writable ? el('input', { type: 'checkbox', 'aria-label': 'Choose this record', checked: v.chosen.has(rec.id) || null, onclick: (e) => choose(rec.id, e.target.checked, e.shiftKey) }) : null,
-      el('button', { type: 'button', class: 'tg-open', title: 'Open the record (Space)', 'aria-label': `Open ${r.name(t.id, rec) || 'the record'}`, tabindex: '-1', onclick: () => v.openRecord(t.id, rec.id) }, svg(icons.panelRight))),
+      v.writable ? el('input', { type: 'checkbox', 'aria-label': $t('Select this record'), checked: v.chosen.has(rec.id) || null, onclick: (e) => choose(rec.id, e.target.checked, e.shiftKey) }) : null,
+      el('button', { type: 'button', class: 'tg-open', title: $t('Open the record (Space)'), 'aria-label': $t('Open {name}', { name: r.name(t.id, rec) || $t('the record') }), tabindex: '-1', onclick: () => v.openRecord(t.id, rec.id) }, svg(icons.panelRight))),
     ...fields.map((f, i) => cell(rec, f, i)))
   }
   const choose = (id, on, through) => {
@@ -91,7 +92,7 @@ export function drawGrid (v) {
   }
 
   const head = el('div', { class: 'tg-head', role: 'row', style: `grid-template-columns:${template};width:${total}px` },
-    el('div', { class: 'tg-lead' }, v.writable ? el('input', { type: 'checkbox', 'aria-label': 'Choose every record', checked: (rows.length && v.chosen.size >= rows.length) || null, onchange: (e) => { v.chosen = new Set(e.target.checked ? rows.map((x) => x.id) : []); v.render() } }) : null),
+    el('div', { class: 'tg-lead' }, v.writable ? el('input', { type: 'checkbox', 'aria-label': $t('Select all records'), checked: (rows.length && v.chosen.size >= rows.length) || null, onchange: (e) => { v.chosen = new Set(e.target.checked ? rows.map((x) => x.id) : []); v.render() } }) : null),
     ...fields.map((f, i) => {
       const h = el('div', { class: 'tg-th', role: 'columnheader', draggable: v.writable && i > 0 ? 'true' : null, 'data-field': f.id },
         el('button', { type: 'button', class: 'tg-name', title: `${f.name}\n${TYPES[f.type].name}`, onclick: (e) => fieldMenu(v, e.currentTarget, f, i) }, svg(TYPE_ICON[f.type]), el('span', {}, f.name), view.sorts?.[0]?.field === f.id ? el('span', { class: 'tg-sorted', 'aria-hidden': 'true' }, view.sorts[0].down ? '↓' : '↑') : null),
@@ -102,13 +103,13 @@ export function drawGrid (v) {
       h.addEventListener('drop', (e) => { e.preventDefault(); h.classList.remove('drop-right'); const id = e.dataTransfer.getData(`${DRAG}-field`); if (id && id !== f.id) moveField(ydoc, t.id, id, f.id) })
       return h
     }),
-    v.writable ? el('div', { class: 'tg-th' }, el('button', { type: 'button', class: 'tg-name tg-more', onclick: () => fieldDialog(v) }, '+ Column')) : null)
+    v.writable ? el('div', { class: 'tg-th' }, el('button', { type: 'button', class: 'tg-name tg-more', onclick: () => fieldDialog(v) }, $t('+ Column'))) : null)
 
   const body = el('div', { class: 'tg-body', style: `height:${lines.length * ROW}px;width:${total}px` })
   const foot = el('div', { class: 'tg-foot', style: `grid-template-columns:${template};width:${total}px` }, el('div', { class: 'tg-lead' }), ...fields.map((f) => {
     const how = view.totals?.[f.id]
-    const b = el('button', { type: 'button', class: `tg-total${how ? '' : ' none'}`, disabled: v.writable ? null : true, onclick: (e) => openMenu(e.currentTarget, [{ label: 'Nothing', checked: !how, onSelect: () => v.patchView({ totals: { ...view.totals, [f.id]: undefined } }) }, ...totalsFor(f).map((k) => ({ label: TOTALS[k], checked: how === k, onSelect: () => v.patchView({ totals: { ...view.totals, [f.id]: k } }) }))], { label: 'Add up' }) },
-      how ? el('span', {}, `${TOTALS[how]} `) : v.writable ? 'Add up' : '', how ? el('strong', {}, totalOf(r, t.id, rows, f, how)) : null)
+    const b = el('button', { type: 'button', class: `tg-total${how ? '' : ' none'}`, disabled: v.writable ? null : true, onclick: (e) => openMenu(e.currentTarget, [{ label: $t('None'), checked: !how, onSelect: () => v.patchView({ totals: { ...view.totals, [f.id]: undefined } }) }, ...totalsFor(f).map((k) => ({ label: TOTALS[k], checked: how === k, onSelect: () => v.patchView({ totals: { ...view.totals, [f.id]: k } }) }))], { label: $t('Summary') }) },
+      how ? el('span', {}, `${TOTALS[how]} `) : v.writable ? $t('Summary') : '', how ? el('strong', {}, totalOf(r, t.id, rows, f, how)) : null)
     return el('div', { class: 'tg-cell' }, b)
   }))
   const box = el('div', { class: 'tg', role: 'grid', tabindex: '0', 'aria-label': `${t.name}, ${view.name}`, 'aria-rowcount': String(rows.length) }, head, body, rows.length || fields.length ? foot : null)
@@ -220,46 +221,46 @@ function paste (v, clip, ids, fields) {
       })
     })
   }, 'local')
-  if (missed) toast(`${plural(missed, 'cell')} didn’t fit ${missed === 1 ? 'its column' : 'their columns'}, and ${missed === 1 ? 'was' : 'were'} left as ${missed === 1 ? 'it was' : 'they were'}.`)
+  if (missed) toast($t('{missed, plural, one {# cell} other {# cells}} didn’t fit {missed, plural, one {its column} other {their columns}}, and {missed, plural, one {was} other {were}} left as {missed, plural, one {it was} other {they were}}.', { missed }))
 }
 
 export async function removeRecords (v, ids) {
-  if (ids.length > 1 && !await confirmAction({ title: `Delete ${plural(ids.length, 'record')}?`, body: 'Links to them go too. You can undo this.', confirm: 'Delete' })) return
+  if (ids.length > 1 && !await confirmAction({ title: $t('Delete {idsCount, plural, one {# record} other {# records}}?', { idsCount: ids.length }), body: $t('Links to them are deleted too. You can undo this.'), confirm: $t('Delete') })) return
   deleteRecords(v.ydoc, v.table.id, ids)
   for (const id of ids) v.chosen.delete(id)
   if (ids.includes(v.open)) v.openRecord(null)
   v.render()
-  toast(`Deleted ${plural(ids.length, 'record')}`, { label: 'Undo', run: () => v.undo.undo() })
+  toast($t('Deleted {idsCount, plural, one {# record} other {# records}}', { idsCount: ids.length }), { label: $t('Undo'), run: () => v.undo.undo() })
 }
 
 export function recordMenu (v, anchor, rec) {
   openMenu(anchor, [
-    { label: 'Open', icon: icons.panelRight, onSelect: () => v.openRecord(v.table.id, rec.id) },
-    ...pagesOf(v).slice(0, 5).map((p) => ({ label: `Show as ${p.name}`, icon: icons.paged, onSelect: () => v.goPage(p.id, rec.id) })),
+    { label: $t('Open'), icon: icons.panelRight, onSelect: () => v.openRecord(v.table.id, rec.id) },
+    ...pagesOf(v).slice(0, 5).map((p) => ({ label: $t('Display as {name}', { name: p.name }), icon: icons.paged, onSelect: () => v.goPage(p.id, rec.id) })),
     ...(v.writable ? [
-      { label: 'Add one below', onSelect: () => v.addRecord({}, rec.id) },
-      { label: 'Duplicate', onSelect: () => duplicateRecord(v.ydoc, v.table.id, rec.id, me()) },
+      { label: $t('Insert below'), onSelect: () => v.addRecord({}, rec.id) },
+      { label: $t('Duplicate'), onSelect: () => duplicateRecord(v.ydoc, v.table.id, rec.id, me()) },
       { sep: true },
-      { label: v.chosen.size > 1 && v.chosen.has(rec.id) ? `Delete ${plural(v.chosen.size, 'record')}` : 'Delete', danger: true, onSelect: () => removeRecords(v, v.chosen.size > 1 && v.chosen.has(rec.id) ? [...v.chosen] : [rec.id]) }
+      { label: v.chosen.size > 1 && v.chosen.has(rec.id) ? $t('Delete {size, plural, one {# record} other {# records}}', { size: v.chosen.size }) : $t('Delete'), danger: true, onSelect: () => removeRecords(v, v.chosen.size > 1 && v.chosen.has(rec.id) ? [...v.chosen] : [rec.id]) }
     ] : [])
-  ], { label: 'Record' })
+  ], { label: $t('Record') })
 }
 
 function fieldMenu (v, anchor, f, i) {
   const { view, table: t, ydoc } = v
   const sort = (down) => v.patchView({ sorts: [{ field: f.id, down }] })
   openMenu(anchor, [
-    v.writable ? { label: 'Change this column…', icon: icons.settings, onSelect: () => fieldDialog(v, f) } : null,
+    v.writable ? { label: $t('Edit column…'), icon: icons.settings, onSelect: () => fieldDialog(v, f) } : null,
     v.writable ? { sep: true } : null,
-    { label: 'Sort up', hint: 'A to Z, lowest first', onSelect: () => sort(false) },
-    { label: 'Sort down', hint: 'Z to A, highest first', onSelect: () => sort(true) },
-    view.sorts?.length ? { label: 'Don’t sort', onSelect: () => v.patchView({ sorts: null }) } : null,
-    { label: 'Filter by this…', icon: icons.filter, onSelect: () => v.filterBy(f) },
-    { label: view.group === f.id ? 'Don’t group' : 'Group by this', onSelect: () => v.patchView({ group: view.group === f.id ? null : f.id }) },
-    i > 0 ? { label: 'Hide', onSelect: () => v.patchView({ hidden: [...(view.hidden || []), f.id] }) } : null,
+    { label: $t('Sort ascending'), hint: $t('A to Z, lowest first'), onSelect: () => sort(false) },
+    { label: $t('Sort descending'), hint: $t('Z to A, highest first'), onSelect: () => sort(true) },
+    view.sorts?.length ? { label: $t('Remove sort'), onSelect: () => v.patchView({ sorts: null }) } : null,
+    { label: $t('Filter by this column…'), icon: icons.filter, onSelect: () => v.filterBy(f) },
+    { label: view.group === f.id ? $t('Remove grouping') : $t('Group by this column'), onSelect: () => v.patchView({ group: view.group === f.id ? null : f.id }) },
+    i > 0 ? { label: $t('Hide'), onSelect: () => v.patchView({ hidden: [...(view.hidden || []), f.id] }) } : null,
     v.writable ? { sep: true } : null,
-    v.writable && f.type === 'link' && f.file && v.reader().there(f) ? { label: 'Update the names others see', hint: 'People without the other file see what its records were called when they were linked', onSelect: () => { const n = freshenNames(v.ydoc, v.reader()); toast(n ? `Updated ${plural(n, 'record')}.` : 'They’re up to date.') } } : null,
-    v.writable ? { label: 'Add a column after', onSelect: () => fieldDialog(v, null, f.id) } : null,
-    v.writable && f.type === 'lookup' ? null : v.writable && i > 0 ? { label: 'Delete this column', danger: true, onSelect: async () => { if (await confirmAction({ title: `Delete “${f.name}”?`, body: 'What’s in it goes from every record. You can undo this.', confirm: 'Delete' })) deleteField(ydoc, t.id, f.id) } } : null
+    v.writable && f.type === 'link' && f.file && v.reader().there(f) ? { label: $t('Update names shown to others'), hint: $t('People without the other file see the names of its records as of when they were linked'), onSelect: () => { const n = freshenNames(v.ydoc, v.reader()); toast(n ? $t('{n, plural, one {# record} other {# records}} updated.', { n }) : $t('Names are up to date.')) } } : null,
+    v.writable ? { label: $t('Insert column after'), onSelect: () => fieldDialog(v, null, f.id) } : null,
+    v.writable && f.type === 'lookup' ? null : v.writable && i > 0 ? { label: $t('Delete column'), danger: true, onSelect: async () => { if (await confirmAction({ title: $t('Delete “{name}”?', { name: f.name }), body: $t('Its data is deleted from every record. You can undo this.'), confirm: $t('Delete') })) deleteField(ydoc, t.id, f.id) } } : null
   ].filter(Boolean), { label: f.name })
 }

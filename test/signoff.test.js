@@ -77,7 +77,7 @@ test('asking, answering, and changing it afterwards', async (t) => {
   const home = await ada.makeHome(folder)
   const links = linkServices(ada)
   const update = await links.newPage(home, 'Week 1', { props: { kind: 'update' } })
-  assert.match(ada.describe(update).preview, /What happened/)
+  assert.match(ada.describe(update).preview, /Progress/)
   const front = links.front(folder)
   assert.deepEqual([front.docId, front.updates.map((u) => u.title)], [home, ['Week 1']])
   ada.askSignoff(update, { kind: 'approve' })

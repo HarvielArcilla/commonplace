@@ -26,6 +26,7 @@
 //   sent    "<folder>/<userId>" -> the folder's invite, sealed to that person
 //   names   userId -> name (what admins' computers know them by)
 
+import { $t } from '@commonplace/words'
 import { isDocId, isHex64, GIVEN_ROLES, higher } from '@commonplace/core'
 import { choices, nextAt } from './choices.js'
 
@@ -34,8 +35,8 @@ export const DECIDED = ['groups', 'in', 'folders', 'access', 'rules', 'queues']
 export const orgApp = {
   type: 'org',
   kind: 'org',
-  name: 'Organization',
-  description: 'People, groups, and the folders they share.',
+  name: $t('Organization'),
+  description: $t('People, groups and their shared folders.'),
   hidden: true, // shown in Settings and beside its folders, not as a file
   schemaVersion: 1,
   exports: [],
@@ -59,17 +60,17 @@ export const ORG_ROLES = ['manager', 'editor', 'commenter', 'viewer']
 //   asFiles     whether people's computers may keep the folders as real files
 //   passphrase  people are asked to lock commonplace before opening its files
 export const ORG_RULES = {
-  outside: { about: 'who may bring in people from outside', default: 'managers', options: ['managers', 'admins'] },
-  linkDays: { about: 'how long links work', default: 30, max: 365 },
-  outsideDays: { about: 'when access from a link ends', default: 0, max: 3650 },
-  copying: { about: 'copying, printing and exporting', default: true },
-  asFiles: { about: 'keeping folders as real files', default: true },
-  passphrase: { about: 'asking for a passphrase', default: false }
+  outside: { about: $t('who can invite people from outside'), default: 'managers', options: ['managers', 'admins'] },
+  linkDays: { about: $t('how long links work'), default: 30, max: 365 },
+  outsideDays: { about: $t('when access from a link ends'), default: 0, max: 3650 },
+  copying: { about: $t('copying, printing and exporting'), default: true },
+  asFiles: { about: $t('keeping folders as ordinary files'), default: true },
+  passphrase: { about: $t('requiring a passphrase'), default: false }
 }
 export const ORG_LEVELS = {
-  open: { name: 'Open', says: 'People who can share a folder can bring in anyone. For small groups who know each other.', values: { outside: 'managers', linkDays: 0, outsideDays: 0, copying: true, asFiles: true, passphrase: false } },
-  standard: { name: 'Standard', says: 'The same, but links stop working after 30 days.', values: { outside: 'managers', linkDays: 30, outsideDays: 0, copying: true, asFiles: true, passphrase: false } },
-  strict: { name: 'Strict', says: 'Only admins bring in people from outside, for 90 days at most. Files stay inside commonplace, behind a passphrase.', values: { outside: 'admins', linkDays: 7, outsideDays: 90, copying: false, asFiles: false, passphrase: true } }
+  open: { name: $t('Open'), says: $t('Anyone who can share a folder can invite people. Best for small groups who know each other.'), values: { outside: 'managers', linkDays: 0, outsideDays: 0, copying: true, asFiles: true, passphrase: false } },
+  standard: { name: $t('Standard'), says: $t('Like Relaxed, but links expire after 30 days.'), values: { outside: 'managers', linkDays: 30, outsideDays: 0, copying: true, asFiles: true, passphrase: false } },
+  strict: { name: $t('Strict'), says: $t('Only admins can invite people from outside, for up to 90 days. Files stay inside commonplace, protected by a passphrase.'), values: { outside: 'admins', linkDays: 7, outsideDays: 90, copying: false, asFiles: false, passphrase: true } }
 }
 export const orgLevelOf = (rules) => Object.keys(ORG_LEVELS).find((id) => Object.entries(ORG_LEVELS[id].values).every(([k, v]) => rules[k] === v)) || null
 
@@ -102,7 +103,7 @@ export function readOrg (ydoc) {
 function parse (ydoc) {
   const [named, within, listed, given, set, asked] = DECIDED.map((name) => choices(ydoc.getMap(name)))
   const groups = new Map()
-  for (const [id, { v }] of named) if (isGroupId(id)) groups.set(id, { id, name: cleanOrgName(v) || 'Group', people: new Set() })
+  for (const [id, { v }] of named) if (isGroupId(id)) groups.set(id, { id, name: cleanOrgName(v) || $t('Group'), people: new Set() })
   for (const key of within.keys()) {
     const [g, userId] = key.split('/')
     if (isHex64(userId)) groups.get(g)?.people.add(userId)

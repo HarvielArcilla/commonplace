@@ -16,6 +16,7 @@
 //
 // A body's id is the step that made it. No DOM code.
 
+import { $t } from '@commonplace/words'
 import { drop, gather, inOrder, put, reorder } from '@commonplace/core/fields'
 import { newId } from '@commonplace/core/ids'
 import { UNIT_NAMES, nameFits } from './sums.js'
@@ -113,8 +114,8 @@ export function renameValue (ydoc, id, name) {
   const all = readValues(ydoc)
   const was = all.find((v) => v.id === id)
   if (!was || was.name === name) return null
-  if (!nameFits(name)) return 'Use letters, numbers and _, starting with a letter.'
-  if (all.some((v) => v.name === name)) return `There’s already a “${name}”.`
+  if (!nameFits(name)) return $t('Use letters, numbers and _, starting with a letter.')
+  if (all.some((v) => v.name === name)) return $t('There’s already a “{name}”.', { name })
   const word = new RegExp(`(?<![\\w.])${was.name}(?!\\w)`, 'g')
   const swap = (v) => (typeof v === 'string' ? v.replace(word, name) : v)
   ydoc.transact(() => {
@@ -136,7 +137,7 @@ export const readDrawings = (ydoc) => list(ydoc.getMap(DRAWINGS), 'paper')
 export function addDrawing (ydoc, fields) {
   const id = newId()
   const all = readDrawings(ydoc)
-  ydoc.transact(() => put(ydoc.getMap(DRAWINGS), id, { order: (all.at(-1)?.order ?? 0) + 1, name: `Drawing ${all.length + 1}`, paper: 'A4', wide: true, ...fields }))
+  ydoc.transact(() => put(ydoc.getMap(DRAWINGS), id, { order: (all.at(-1)?.order ?? 0) + 1, name: $t('Drawing {allCount}', { allCount: all.length + 1 }), paper: 'A4', wide: true, ...fields }))
   return id
 }
 export const setDrawing = (ydoc, id, fields) => ydoc.transact(() => { if (ydoc.getMap(DRAWINGS).has(`${id}.paper`)) put(ydoc.getMap(DRAWINGS), id, fields) })
@@ -177,6 +178,6 @@ export function writePlan (ydoc, plan) {
 export function preview (ydoc) {
   const steps = readSteps(ydoc)
   const names = [...readBodies(ydoc).values()].map((b) => b.name).filter(Boolean)
-  return names.length ? names.join(', ').slice(0, 200) : steps.length ? `A model, in ${steps.length} step${steps.length === 1 ? '' : 's'}` : 'Nothing made yet'
+  return names.length ? names.join(', ').slice(0, 200) : steps.length ? $t('Model with {stepsCount, plural, one {# step} other {# steps}}', { stepsCount: steps.length }) : $t('No bodies yet')
 }
 export const thumbnail = (ydoc) => { const t = ydoc.getMap(SOLID).get('thumb'); return { image: /^data:image\/webp;base64,/.test(t || '') ? t : null } }

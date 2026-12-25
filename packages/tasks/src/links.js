@@ -17,6 +17,7 @@
 // that there's something. `done` is for them: whoever made the link keeps it
 // true to the other task (drive/parts/task-links.js).
 
+import { $t } from '@commonplace/words'
 import { allCards, readCard } from './model.js'
 import { cardMap, cardsDoc, change, ELSEWHERE } from './where.js'
 import { isFinished } from './issues.js'
@@ -27,7 +28,7 @@ const ID = /^[0-9a-f]{32}$/
 const MAX_LINKS = 100
 export const LINK_TYPES = ['waits', 'relates', 'copies']
 // What each is called, from the task it's on and from the other.
-export const LINK_NAMES = { waits: ['Waits for', 'Holds up'], relates: ['Related to', 'Related to'], copies: ['Same as', 'Same as'] }
+export const LINK_NAMES = { waits: [$t('Blocked by'), $t('Blocks')], relates: [$t('Related to'), $t('Related to')], copies: [$t('Duplicate of'), $t('Duplicate of')] }
 
 // A card's own: [{ to, type, by, at, done }].
 export const linksOn = (c) => Object.entries(c || {}).filter(([k, l]) => k.startsWith(LINK) && LINK_TYPES.includes(l?.type)).map(([k, l]) => ({ ...l, to: k.slice(LINK.length) }))
@@ -77,14 +78,14 @@ export function comesBefore (needed, id, on) {
   return false
 }
 
-export const IN_A_CIRCLE = 'That would go round in a circle: the other one already has to wait for this.'
+export const IN_A_CIRCLE = $t('This would create a circular dependency, because the other task already depends on this one.')
 
 export function link (ydoc, id, to, type = 'relates', { by = null, now = Date.now() } = {}) {
-  if (id === to) throw new Error('A task can’t link to itself.')
-  if (!LINK_TYPES.includes(type) || !ID.test(to)) throw new Error('Unknown link.')
+  if (id === to) throw new Error($t('A task can’t link to itself.'))
+  if (!LINK_TYPES.includes(type) || !ID.test(to)) throw new Error($t('Unknown link.'))
   const c = readCard(ydoc, id)
-  if (!c) throw new Error('That task isn’t there any more.')
-  if (linksOn(c).length >= MAX_LINKS) throw new Error(`A task links to ${MAX_LINKS} others at most.`)
+  if (!c) throw new Error($t('This task no longer exists.'))
+  if (linksOn(c).length >= MAX_LINKS) throw new Error($t('A task can link to up to {MAXLINKS} other tasks.', { MAXLINKS: MAX_LINKS }))
   if (type === 'waits' && comesBefore(needs(allCards(ydoc)), id, to)) throw new Error(IN_A_CIRCLE)
   change(ydoc, () => {
     // (Two tasks have one link of a kind that reads the same from both.)

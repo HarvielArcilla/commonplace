@@ -18,6 +18,7 @@
 // one of the record linked to does: ids, so renaming a column breaks
 // nothing. People write and see {Client} and {Client.Address}.
 
+import { $t } from '@commonplace/words'
 import { drop, gather, inOrder, put, reorder } from '@commonplace/core/fields'
 import { newId } from '@commonplace/core/ids'
 import { isEmpty, text } from './values.js'
@@ -25,22 +26,22 @@ import { isEmpty, text } from './values.js'
 export const PAGES = 'tablePages'
 export const BLOCKS = 'tablePages.blocks'
 
-export const BLOCK_KINDS = { words: 'Words', fields: 'Columns', lines: 'Linked records', image: 'Picture', rule: 'Line' }
-export const TEXT_SIZES = { s: 'Small', m: 'Ordinary', l: 'Large', xl: 'Title' }
+export const BLOCK_KINDS = { words: 'Words', fields: $t('Columns'), lines: $t('Linked records'), image: $t('Picture'), rule: $t('Line') }
+export const TEXT_SIZES = { s: $t('Small'), m: $t('Plain paper'), l: $t('Large'), xl: $t('Title') }
 
 // mm. (Labels: how many across and down, each one's size, where the first
 // starts, and how far apart.)
 export const PAPERS = {
-  letter: { name: 'Letter', w: 215.9, h: 279.4 },
+  letter: { name: $t('Letter'), w: 215.9, h: 279.4 },
   a4: { name: 'A4', w: 210, h: 297 },
   a5: { name: 'A5', w: 148, h: 210 },
-  halfletter: { name: 'Half letter', w: 139.7, h: 215.9 },
-  receipt: { name: 'Receipt, 80 mm wide', w: 80, h: 200 },
-  card: { name: 'Index card, 5 × 3 in', w: 127, h: 76.2 },
-  5160: { name: 'Labels: 30 on Letter (Avery 5160)', w: 215.9, h: 279.4, labels: { across: 3, down: 10, w: 66.7, h: 25.4, x: 4.8, y: 12.7, dx: 69.9, dy: 25.4 } },
-  5163: { name: 'Labels: 10 on Letter (Avery 5163)', w: 215.9, h: 279.4, labels: { across: 2, down: 5, w: 101.6, h: 50.8, x: 4, y: 12.7, dx: 106.4, dy: 50.8 } },
-  L7160: { name: 'Labels: 21 on A4 (Avery L7160)', w: 210, h: 297, labels: { across: 3, down: 7, w: 63.5, h: 38.1, x: 7.2, y: 15.1, dx: 66, dy: 38.1 } },
-  L7163: { name: 'Labels: 14 on A4 (Avery L7163)', w: 210, h: 297, labels: { across: 2, down: 7, w: 99.1, h: 38.1, x: 4.7, y: 15.1, dx: 101.6, dy: 38.1 } }
+  halfletter: { name: $t('Half letter'), w: 139.7, h: 215.9 },
+  receipt: { name: $t('Receipt, 80 mm wide'), w: 80, h: 200 },
+  card: { name: $t('Index card, 5 × 3 in'), w: 127, h: 76.2 },
+  5160: { name: $t('Labels: 30 on Letter (Avery 5160)'), w: 215.9, h: 279.4, labels: { across: 3, down: 10, w: 66.7, h: 25.4, x: 4.8, y: 12.7, dx: 69.9, dy: 25.4 } },
+  5163: { name: $t('Labels: 10 on Letter (Avery 5163)'), w: 215.9, h: 279.4, labels: { across: 2, down: 5, w: 101.6, h: 50.8, x: 4, y: 12.7, dx: 106.4, dy: 50.8 } },
+  L7160: { name: $t('Labels: 21 on A4 (Avery L7160)'), w: 210, h: 297, labels: { across: 3, down: 7, w: 63.5, h: 38.1, x: 7.2, y: 15.1, dx: 66, dy: 38.1 } },
+  L7163: { name: $t('Labels: 14 on A4 (Avery L7163)'), w: 210, h: 297, labels: { across: 2, down: 7, w: 99.1, h: 38.1, x: 4.7, y: 15.1, dx: 101.6, dy: 38.1 } }
 }
 
 const within = (n, lo, hi, or) => (Number.isFinite(Number(n)) && n !== null && n !== '' ? Math.max(lo, Math.min(hi, Number(n))) : or)
@@ -55,7 +56,7 @@ export function readPages (ydoc, tableId = null) {
   const out = []
   for (const [id, p] of gather(ydoc.getMap(PAGES), 'table')) {
     if (tableId && p.table !== tableId) continue
-    out.push({ id, table: p.table, name: say(p.name, 80) || 'Page', order: Number(p.order) || 0, size: oneOf(p.size, PAPERS, 'letter'), landscape: p.landscape === true, margin: within(p.margin, 0, 60, 18), face: say(p.face, 80) || 'Source Serif 4' })
+    out.push({ id, table: p.table, name: say(p.name, 80) || $t('Page'), order: Number(p.order) || 0, size: oneOf(p.size, PAPERS, 'letter'), landscape: p.landscape === true, margin: within(p.margin, 0, 60, 18), face: say(p.face, 80) || 'Source Serif 4' })
   }
   return inOrder(out)
 }
@@ -90,7 +91,7 @@ const last = (list) => (list.at(-1)?.order ?? 0) + 1
 export function addPage (ydoc, tableId, { blocks = [], ...page } = {}) {
   const id = newId()
   change(ydoc, () => {
-    put(ydoc.getMap(PAGES), id, { name: 'Page', ...page, order: last(readPages(ydoc, tableId)), table: tableId })
+    put(ydoc.getMap(PAGES), id, { name: $t('Page'), ...page, order: last(readPages(ydoc, tableId)), table: tableId })
     blocks.forEach((b, i) => put(ydoc.getMap(BLOCKS), newId(), { ...b, page: id, order: i + 1 }))
   })
   return id

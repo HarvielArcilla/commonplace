@@ -70,7 +70,7 @@ test('someone in the middle with the code gets different words on each side', as
 test('a wrong code finds nobody, and an old one stops', async (t) => {
   const on = await net(t)
   const shown = offerMeeting({ code: newMeetingCode(), ...on(), expiresIn: 2500, onMeet: async () => true })
-  await assert.rejects(joinMeeting({ code: newMeetingCode(), ...on(), expiresIn: 2000 }), /Couldn’t find/)
+  await assert.rejects(joinMeeting({ code: newMeetingCode(), ...on(), expiresIn: 2000 }), /No computer showing this code was found\./)
   await assert.rejects(shown, /expired/)
-  await assert.rejects(joinMeeting({ code: 'nope', ...on() }), /isn’t a code/)
+  await assert.rejects(joinMeeting({ code: 'nope', ...on() }), /This isn’t a valid code\. A code/)
 })

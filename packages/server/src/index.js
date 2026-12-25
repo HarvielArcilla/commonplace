@@ -97,7 +97,7 @@ export class AlwaysOn extends EventEmitter {
     if (name !== undefined) this.saved.name = cleanName(name, this.saved.name)
     if (limitGB !== undefined) { this.saved.limitGB = cleanGB(limitGB); this.relay.quotaBytes = this.saved.limitGB * GB }
     if (reads !== undefined && Boolean(reads) !== this.saved.reads) {
-      if (!reads && Object.keys(this.saved.keeps).length) throw new Error('It’s keeping full copies for people. They have to change that first.')
+      if (!reads && Object.keys(this.saved.keeps).length) throw new Error('This computer keeps full copies for people. They need to change that first.')
       this.saved.reads = Boolean(reads)
       if (reads) await this._startDrive()
       else { const d = this.drive; this.drive = null; await d?.stop() }
@@ -191,14 +191,14 @@ export class AlwaysOn extends EventEmitter {
 
   async _answer (token, op, args) {
     const person = this.saved.people.find((p) => crypto.timingSafeEqual(Buffer.from(p.token), Buffer.from(hash(token))))
-    if (!person) throw new Error('This computer doesn’t know you any more. Pair with it again.')
+    if (!person) throw new Error('This computer no longer recognizes you. Pair with it again.')
     if (op === 'status') return this.status(person)
     if (op === 'set') { await this.set({ name: args.name, limitGB: args.limitGB }); return this.status(person) }
     if (op === 'code') { const code = this.code && !this.code.met ? this.code.code : this.showCode(); return { code, expiresAt: this.code.expiresAt } }
     if (op === 'keep') return this._keep(person, args)
     if (op === 'drop') return this._drop(String(args.id))
     if (op === 'forget') { this.forgetPerson(args.id === undefined ? person.id : String(args.id)); return {} }
-    throw new Error('This computer doesn’t know how to do that. It may need updating.')
+    throw new Error('This computer doesn’t support this action. It may need an update.')
   }
 
   status (person = null) {
@@ -238,9 +238,9 @@ export class AlwaysOn extends EventEmitter {
   // asks has made this computer a member of it already; its secret says
   // where to find it.
   _keep (person, { secret, title }) {
-    if (!this.drive) throw new Error('This computer only keeps sealed copies. Full copies can be turned on there.')
+    if (!this.drive) throw new Error('This computer keeps only encrypted copies. You can allow full copies in its settings.')
     const raw = Buffer.from(String(secret || ''), 'base64')
-    if (raw.length !== 32) throw new Error('No such folder.')
+    if (raw.length !== 32) throw new Error('This folder doesn’t exist.')
     const { docId } = deriveDocKeys(raw)
     this.drive.joinSpace(raw, { title: String(title || 'Shared folder').slice(0, 120) })
     if (!this.saved.keeps[docId]) { this.saved.keeps[docId] = { by: person.id, at: Date.now() }; this._save(); this.log(`Keeping one more folder, for ${person.name}.`) }

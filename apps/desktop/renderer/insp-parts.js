@@ -1,6 +1,7 @@
 // What the panel beside a design is made of: rows, numbers, sliders, choices
 // and colors. (design-inspector.js and design-book.js put them together.)
 
+import { $t } from '@commonplace/words'
 import { addColor } from '@commonplace/design/colors'
 import { el, openMenu } from './ui.js'
 
@@ -49,13 +50,13 @@ export function color (c, value, onChange, label, { none = false } = {}) {
   const more = (e) => {
     e.preventDefault()
     openMenu(e.currentTarget, [
-      window.EyeDropper ? { label: 'Pick from the screen…', onSelect: async () => { try { onChange((await new window.EyeDropper().open()).sRGBHex) } catch {} } } : null,
-      none ? { label: 'None', onSelect: () => onChange('none') } : null,
+      window.EyeDropper ? { label: $t('Pick color from screen…'), onSelect: async () => { try { onChange((await new window.EyeDropper().open()).sRGBHex) } catch {} } } : null,
+      none ? { label: $t('None'), onSelect: () => onChange('none') } : null,
       { sep: true },
-      { heading: c.colors.length ? 'This design’s colors' : 'This design has no colors of its own yet' },
+      { heading: c.colors.length ? $t('Document colors') : $t('This design has no colors of its own yet') },
       ...c.colors.map((x) => ({ label: x.name, hint: x.value, onSelect: () => onChange(`use:${x.id}`) })),
-      { label: 'Keep this one for everywhere', disabled: value === 'none' || Boolean(shared), onSelect: () => onChange(`use:${addColor(c.v.ydoc, now)}`) }
+      { label: $t('Save to my colors'), disabled: value === 'none' || Boolean(shared), onSelect: () => onChange(`use:${addColor(c.v.ydoc, now)}`) }
     ], { label })
   }
-  return el('span', { class: 'insp-pair' }, input, el('button', { type: 'button', class: 'insp-more', title: shared ? shared.name : 'More ways to choose', 'aria-label': `${label}: more ways to choose`, onclick: more }, shared ? shared.name : '▾'))
+  return el('span', { class: 'insp-pair' }, input, el('button', { type: 'button', class: 'insp-more', title: shared ? shared.name : $t('More color options'), 'aria-label': $t('{label}: more color options', { label }), onclick: more }, shared ? shared.name : '▾'))
 }

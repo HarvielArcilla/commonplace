@@ -3,11 +3,12 @@
 // things to do ("new spreadsheet", a page of the settings). It belongs to
 // the shell, so it's the same over the Drive and over any file.
 
+import { $t } from '@commonplace/words'
 import { el, svg, ago, cleanError, toast } from './ui.js'
 import { icons, kindIcon } from './icons.js'
 import { state, cp } from './state.js'
 
-export const KEY = cp.platform === 'darwin' ? '⌘K' : 'Ctrl K'
+export const KEY = cp.platform === 'darwin' ? '⌘K' : $t('Ctrl K')
 const FEW = 8
 const RECENT = 7
 
@@ -17,9 +18,9 @@ export function initGo (h) { hooks = h }
 let box = null
 export function openGo (start = '') {
   if (box) { box.close(); return }
-  const input = el('input', { type: 'text', class: 'go-input', placeholder: 'Find a file, a word in one, or something to do', 'aria-label': 'Go to anything', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'go-list', autocomplete: 'off', spellcheck: 'false', value: start, oninput: () => draw() })
-  const list = el('div', { id: 'go-list', class: 'go-list', role: 'listbox', 'aria-label': 'Results' })
-  const d = box = el('dialog', { class: 'go', 'aria-label': 'Go to anything' }, el('div', { class: 'go-head' }, svg(icons.search), input), list)
+  const input = el('input', { type: 'text', class: 'go-input', placeholder: $t('Search files, their contents and commands'), 'aria-label': $t('Search and commands'), role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'go-list', autocomplete: 'off', spellcheck: 'false', value: start, oninput: () => draw() })
+  const list = el('div', { id: 'go-list', class: 'go-list', role: 'listbox', 'aria-label': $t('Results') })
+  const d = box = el('dialog', { class: 'go', 'aria-label': $t('Search and commands') }, el('div', { class: 'go-head' }, svg(icons.search), input), list)
   const before = document.activeElement
   let items = [] // { node, run(how) }
   let on = 0
@@ -48,7 +49,7 @@ export function openGo (start = '') {
   const fileRow = (f, extra = {}) => {
     const icon = svg(kindIcon(f.kind, f.thumb?.kind))
     icon.classList.add(`kind-${f.kind}`)
-    return row({ icon, name: f.title || 'Untitled', note: placeOf(f), run: (how) => hooks.open(f.docId, { how }), ...extra })
+    return row({ icon, name: f.title || $t('Untitled'), note: placeOf(f), run: (how) => hooks.open(f.docId, { how }), ...extra })
   }
 
   function draw () {
@@ -57,20 +58,20 @@ export function openGo (start = '') {
     const out = []
     const group = (name, nodes) => { if (nodes.length) out.push(el('p', { class: 'go-heading', role: 'presentation' }, name), ...nodes) }
     if (!q) {
-      group('Lately', state.files.filter(seen).sort((a, b) => (b.lastOpenedAt || 0) - (a.lastOpenedAt || 0)).slice(0, RECENT).map((f) => fileRow(f, { note: ago(f.lastOpenedAt || f.lastActivityAt) })))
-      group('Actions', hooks.commands().slice(0, 4).map(commandRow))
+      group($t('Recent'), state.files.filter(seen).sort((a, b) => (b.lastOpenedAt || 0) - (a.lastOpenedAt || 0)).slice(0, RECENT).map((f) => fileRow(f, { note: ago(f.lastOpenedAt || f.lastActivityAt) })))
+      group($t('Actions'), hooks.commands().slice(0, 4).map(commandRow))
     } else {
       const names = best(q, [
-        ...state.files.filter(shown).map((f) => ({ id: f.docId, name: f.title || 'Untitled', at: f.lastActivityAt, less: f.kind === 'task' ? 12 : 0, make: () => fileRow(f) })),
-        ...state.folders.filter((f) => !f.project).map((f) => ({ name: f.name, at: f.createdAt, make: () => row({ icon: svg(f.shared ? icons.sharedFolder : icons.folder), name: f.name, note: 'Folder', run: () => hooks.folder(f.id) }) }))
+        ...state.files.filter(shown).map((f) => ({ id: f.docId, name: f.title || $t('Untitled'), at: f.lastActivityAt, less: f.kind === 'task' ? 12 : 0, make: () => fileRow(f) })),
+        ...state.folders.filter((f) => !f.project).map((f) => ({ name: f.name, at: f.createdAt, make: () => row({ icon: svg(f.shared ? icons.sharedFolder : icons.folder), name: f.name, note: $t('Folder'), run: () => hooks.folder(f.id) }) }))
       ])
       const top = names.slice(0, FEW)
-      group('Names', top.map((x) => x.make()))
+      group($t('Names'), top.map((x) => x.make()))
       if (inside.q !== q) look(q)
-      group('Inside files', (inside.q && q.startsWith(inside.q) ? inside.hits : []).map((h) => { const f = state.files.find((x) => x.docId === h.docId); return f && shown(f) && !top.some((x) => x.id === f.docId) ? fileRow(f, { words: marked(h), run: (how) => hooks.open(f.docId, { how, find: h.word }) }) : null }).filter(Boolean))
-      group('Actions', best(q, hooks.commands().map((c) => ({ ...c, name: c.name, also: c.words, make: () => commandRow(c) }))).slice(0, 5).map((x) => x.make()))
-      if (names.length > FEW) group('', [row({ icon: svg(icons.list), name: `All ${names.length} with “${q}” in their name`, run: () => hooks.all(q) })])
-      if (!items.length) out.push(el('p', { class: 'go-none' }, inside.q === q ? `Nothing has “${q}” in it.` : 'Looking…'))
+      group($t('File contents'), (inside.q && q.startsWith(inside.q) ? inside.hits : []).map((h) => { const f = state.files.find((x) => x.docId === h.docId); return f && shown(f) && !top.some((x) => x.id === f.docId) ? fileRow(f, { words: marked(h), run: (how) => hooks.open(f.docId, { how, find: h.word }) }) : null }).filter(Boolean))
+      group($t('Actions'), best(q, hooks.commands().map((c) => ({ ...c, name: c.name, also: c.words, make: () => commandRow(c) }))).slice(0, 5).map((x) => x.make()))
+      if (names.length > FEW) group('', [row({ icon: svg(icons.list), name: $t('All {namesCount} with “{q}” in their name', { namesCount: names.length, q }), run: () => hooks.all(q) })])
+      if (!items.length) out.push(el('p', { class: 'go-none' }, inside.q === q ? $t('No results for “{q}”.', { q }) : $t('Checking…')))
     }
     list.replaceChildren(...out)
     choose(0)
@@ -108,8 +109,8 @@ const seen = (f) => shown(f) && f.kind !== 'task'
 
 // The folder it's in, or the project for a task.
 function placeOf (f) {
-  if (f.kind === 'task') return f.projects?.find((p) => !p.linked)?.title || 'Task'
-  if (f.kind === 'project') return 'Project'
+  if (f.kind === 'task') return f.projects?.find((p) => !p.linked)?.title || $t('Task')
+  if (f.kind === 'project') return $t('Project')
   return state.folders.find((x) => x.id === f.folderId)?.name || ''
 }
 

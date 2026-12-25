@@ -1,6 +1,7 @@
 // Tables kept by column or by record for other programs to read: Parquet,
 // Arrow and Feather, Avro, and JSON Lines.
 
+import { $t } from '@commonplace/words'
 import zlib from 'node:zlib'
 import { Cursor, ROWS, damaged, fromRows, rowsFor } from './table.js'
 
@@ -103,9 +104,9 @@ const parquetType = (f) => {
 // ---- Arrow and Feather ------------------------------------------------------------
 
 export async function readArrow (bytes) {
-  if (bytes.subarray(0, 4).toString('latin1') === 'FEA1') throw new Error('This is a Feather file from before 2020, in the older layout. Open and save it again with a newer pandas or R to see it here.')
+  if (bytes.subarray(0, 4).toString('latin1') === 'FEA1') throw new Error($t('This Feather file uses the format from before 2020. Save it again with a newer version of pandas or R to view it here.'))
   const { tableFromIPC, setCompressionCodec, CompressionType, Type } = await import('@uwdata/flechette')
-  const at = (fn) => ({ encode () { throw new Error('Not written here') }, decode: fn })
+  const at = (fn) => ({ encode () { throw new Error($t('Writing this format isn’t supported.')) }, decode: fn })
   setCompressionCodec(CompressionType.ZSTD, at((b) => new Uint8Array(zlib.zstdDecompressSync(b, limit(MOST)))))
   setCompressionCodec(CompressionType.LZ4_FRAME, at(lz4Frame))
   let table
@@ -117,14 +118,14 @@ export async function readArrow (bytes) {
     const col = table.getChildAt(i)
     return { name: f.name, type: typeOf(f.type), values: Array.from({ length: n }, (_, r) => col.at(r)) }
   })
-  return [{ name: 'Rows', columns, total: table.numRows }]
+  return [{ name: $t('Rows'), columns, total: table.numRows }]
 }
 
 // ---- Avro -----------------------------------------------------------------------
 
 export function readAvro (bytes) {
   const c = new Cursor(bytes)
-  if (c.take(4).toString('latin1') !== 'Obj\x01') throw new Error('This isn’t an Avro file.')
+  if (c.take(4).toString('latin1') !== 'Obj\x01') throw new Error($t('This isn’t an Avro file.'))
   const long = (r = c) => { let v = 0n; let s = 0n; let b; do { b = r.u8(); v |= BigInt(b & 127) << s; s += 7n } while (b & 128 && s < 70n); v = (v >> 1n) ^ -(v & 1n); return v }
   const int = (r) => Number(long(r))
   const meta = {}
@@ -183,13 +184,13 @@ export function readAvro (bytes) {
     if (codec === 'deflate') data = zlib.inflateRawSync(data, limit(MOST))
     else if (codec === 'snappy') data = snappy(data.subarray(0, -4))
     else if (codec === 'zstandard') data = zlib.zstdDecompressSync(data, limit(MOST))
-    else if (codec !== 'null') throw new Error(`This file is compressed in a way (${codec}) that can’t be read here.`)
+    else if (codec !== 'null') throw new Error($t('This file uses an unsupported compression method ({codec}).', { codec }))
     const r = new Cursor(data)
     for (let i = 0; i < n && rows.length < ROWS; i++) rows.push(read(r))
   }
-  if (schema.type !== 'record') return [{ name: 'Rows', columns: [{ name: 'value', values: rows }], total }]
+  if (schema.type !== 'record') return [{ name: $t('Rows'), columns: [{ name: 'value', values: rows }], total }]
   const t = fromRows('Rows', rows, schema.fields.map((f) => f.name), { total })
-  const say = (x) => (Array.isArray(x) ? x.filter((y) => y !== 'null').map(say).join(' or ') : typeof x === 'string' ? x : x.logicalType || (typeof x.type === 'object' ? say(x.type) : x.type))
+  const say = (x) => (Array.isArray(x) ? x.filter((y) => y !== 'null').map(say).join(' | ') : typeof x === 'string' ? x : x.logicalType || (typeof x.type === 'object' ? say(x.type) : x.type))
   t.columns.forEach((col, i) => { col.type = say(schema.fields[i].type) })
   return [t]
 }
@@ -237,8 +238,8 @@ export function readJsonLines (bytes) {
     if (rows.length >= ROWS) continue
     try { rows.push(JSON.parse(line)) } catch { bad++; total-- }
   }
-  if (!rows.length) throw new Error('There are no lines of JSON in this file.')
-  const note = bad ? `${bad.toLocaleString('en')} line${bad === 1 ? '' : 's'} couldn’t be read and ${bad === 1 ? 'was' : 'were'} left out.` : null
-  if (rows.some((r) => !r || typeof r !== 'object' || Array.isArray(r))) return [{ name: 'Lines', note, columns: [{ name: 'value', values: rows }], total }]
-  return [fromRows('Lines', rows, null, { total, note })]
+  if (!rows.length) throw new Error($t('This file contains no lines of JSON.'))
+  const note = bad ? $t('{n, plural, one {# line couldn’t be read and was} other {# lines couldn’t be read and were}} skipped.', { n: bad }) : null
+  if (rows.some((r) => !r || typeof r !== 'object' || Array.isArray(r))) return [{ name: $t('Lines'), note, columns: [{ name: 'value', values: rows }], total }]
+  return [fromRows($t('Lines'), rows, null, { total, note })]
 }

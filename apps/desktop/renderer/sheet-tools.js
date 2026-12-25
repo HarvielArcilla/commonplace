@@ -7,13 +7,14 @@
 // filters: hiding rows for everyone would surprise people working on
 // them, so a filter only changes your own view (like a "filter view").
 
+import { $t } from '@commonplace/words'
 import { sortRange, setFreeze, readSheet, setCell, sheetList } from '@commonplace/sheets/model'
 import { addRule, deleteRule, storeRange, CONDITIONS, CHECKS, describeRule } from '@commonplace/sheets/rules'
 import { summarize, changeSummary, readSummary, SUMMARY_FUNCTIONS, MOST_ROWS, MOST_VALUES } from '@commonplace/sheets/summary'
 import { seek } from '@commonplace/sheets/goal'
 import { isDateStyle } from '@commonplace/sheets/typed'
 import { colName, a1, parseA1, literal, formatGeneral } from '@commonplace/sheets/formula'
-import { el, toast, openMenu, dialog, selectField, plural } from './ui.js'
+import { el, toast, openMenu, dialog, selectField } from './ui.js'
 import { FILL_COLORS, TEXT_COLORS } from './toolbar.js'
 
 const MAX_FILTER_VALUES = 500
@@ -77,20 +78,20 @@ export function sortMenu (v, anchor) {
   const col = v.sel.c2
   const go = (descending) => {
     const at = workingRange(v)
-    if (!at || at.r1 <= at.r0) { toast('There’s nothing to sort here yet.'); return }
+    if (!at || at.r1 <= at.r0) { toast($t('There’s no data to sort.')); return }
     const by = Math.max(at.c0, Math.min(at.c1, col))
     const moved = sortRange(v.ydoc, v.sheetId, at, by, { descending })
-    if (moved === null) toast('There are merged cells there. Unmerge them first, then sort.')
-    else if (moved) toast(`Sorted rows ${at.r0 + 1}–${at.r1 + 1} by column ${colName(by)}`)
-    else toast('Already in that order.')
+    if (moved === null) toast($t('This range contains merged cells. Unmerge them before sorting.'))
+    else if (moved) toast($t('Sorted rows {r0}–{r1} by column {colName}', { r0: at.r0 + 1, r1: at.r1 + 1, colName: colName(by) }))
+    else toast($t('Already sorted.'))
   }
   const sel = selRange(v.sel)
-  const scope = sel.r0 !== sel.r1 ? 'selected rows' : 'sheet'
+  const scope = sel.r0 !== sel.r1 ? $t('selected rows') : 'sheet'
   openMenu(anchor, [
-    { heading: `Sort ${scope} by column ${colName(col)}` },
-    { label: 'A → Z, smallest first', onSelect: () => go(false) },
-    { label: 'Z → A, largest first', onSelect: () => go(true) }
-  ], { label: 'Sort' })
+    { heading: $t('Sort {scope} by column {colName}', { scope, colName: colName(col) }) },
+    { label: $t('A → Z, ascending'), onSelect: () => go(false) },
+    { label: $t('Z → A, descending'), onSelect: () => go(true) }
+  ], { label: $t('Sort') })
 }
 
 // ---- freeze ------------------------------------------------------------------------
@@ -100,16 +101,16 @@ export function freezeMenu (v, anchor) {
   const r = v.sel.r2 + 1
   const c = v.sel.c2 + 1
   openMenu(anchor, [
-    { heading: 'Keep rows in view' },
-    { label: 'No rows', checked: !f.rows, onSelect: () => setFreeze(v.ydoc, v.sheetId, { rows: 0 }) },
+    { heading: $t('Freeze rows') },
+    { label: $t('No rows'), checked: !f.rows, onSelect: () => setFreeze(v.ydoc, v.sheetId, { rows: 0 }) },
     { label: '1 row', checked: f.rows === 1, onSelect: () => setFreeze(v.ydoc, v.sheetId, { rows: 1 }) },
     { label: '2 rows', checked: f.rows === 2, onSelect: () => setFreeze(v.ydoc, v.sheetId, { rows: 2 }) },
-    r > 2 && r <= 10 ? { label: `Up to row ${r}`, checked: f.rows === r, onSelect: () => setFreeze(v.ydoc, v.sheetId, { rows: r }) } : null,
-    { heading: 'Keep columns in view' },
-    { label: 'No columns', checked: !f.cols, onSelect: () => setFreeze(v.ydoc, v.sheetId, { cols: 0 }) },
+    r > 2 && r <= 10 ? { label: $t('Up to row {r}', { r }), checked: f.rows === r, onSelect: () => setFreeze(v.ydoc, v.sheetId, { rows: r }) } : null,
+    { heading: $t('Freeze columns') },
+    { label: $t('No columns'), checked: !f.cols, onSelect: () => setFreeze(v.ydoc, v.sheetId, { cols: 0 }) },
     { label: '1 column', checked: f.cols === 1, onSelect: () => setFreeze(v.ydoc, v.sheetId, { cols: 1 }) },
-    c > 1 && c <= 5 ? { label: `Up to column ${colName(c - 1)}`, checked: f.cols === c, onSelect: () => setFreeze(v.ydoc, v.sheetId, { cols: c }) } : null
-  ], { label: 'Freeze' })
+    c > 1 && c <= 5 ? { label: $t('Up to column {colName}', { colName: colName(c - 1) }), checked: f.cols === c, onSelect: () => setFreeze(v.ydoc, v.sheetId, { cols: c }) } : null
+  ], { label: $t('Freeze') })
 }
 
 // ---- filter (yours only) ------------------------------------------------------------
@@ -133,7 +134,7 @@ export async function filterDialog (v) {
   const c = v.sel.c2
   const colId = s.cols[c]
   const used = tableRange(s)
-  if (!used) { toast('There’s nothing to filter yet.'); return }
+  if (!used) { toast($t('There’s no data to filter.')); return }
   const counts = new Map()
   for (let r = headerRows(s) || 1; r <= used.r1; r++) {
     const t = s.get(r, c)?.text ?? ''
@@ -143,25 +144,25 @@ export async function filterDialog (v) {
   const hidden = v.filters.get(colId) || new Set()
   const boxes = values.map(([text, n]) => {
     const box = el('input', { type: 'checkbox', checked: !hidden.has(text) || null, 'data-value': text })
-    return el('label', { class: 'check filter-value' }, box, el('span', {}, text === '' ? '(empty)' : text), el('span', { class: 'filter-count' }, String(n)))
+    return el('label', { class: 'check filter-value' }, box, el('span', {}, text === '' ? $t('(empty)') : text), el('span', { class: 'filter-count' }, String(n)))
   })
-  const search = el('input', { type: 'search', placeholder: 'Find a value', 'aria-label': 'Find a value', autocomplete: 'off' })
+  const search = el('input', { type: 'search', placeholder: $t('Search values'), 'aria-label': $t('Search values'), autocomplete: 'off' })
   search.addEventListener('input', () => { const q = search.value.toLowerCase(); for (const b of boxes) b.hidden = !b.textContent.toLowerCase().includes(q) })
   const all = (on) => () => { for (const b of boxes) if (!b.hidden) b.querySelector('input').checked = on }
   const heading = headerRows(s) ? s.get(0, c)?.text : ''
   const res = await dialog({
-    title: `Show rows where ${heading ? `“${heading}”` : `column ${colName(c)}`} is…`,
+    title: $t('Show rows where {hasHeading, select, true {“{heading}”} other {column {colName}}} is…', { heading, colName: !(heading) ? colName(c) : '', hasHeading: Boolean(heading) }),
     wide: true,
     fields: [
-      el('p', { class: 'fineprint-plain' }, 'Filters change only your view. Everyone else still sees every row.'),
+      el('p', { class: 'fineprint-plain' }, $t('Filters affect only your view. Other people still see every row.')),
       search,
       el('div', { class: 'filter-actions' },
-        el('button', { type: 'button', class: 'btn btn-quiet', onclick: all(true) }, 'Select all'),
-        el('button', { type: 'button', class: 'btn btn-quiet', onclick: all(false) }, 'Clear')),
+        el('button', { type: 'button', class: 'btn btn-quiet', onclick: all(true) }, $t('Select all')),
+        el('button', { type: 'button', class: 'btn btn-quiet', onclick: all(false) }, $t('Clear'))),
       el('div', { class: 'filter-list' }, ...boxes)
     ],
-    confirm: 'Filter',
-    extraActions: v.filters.has(colId) ? [{ label: 'Remove this filter', value: 'remove' }] : []
+    confirm: $t('Filter'),
+    extraActions: v.filters.has(colId) ? [{ label: $t('Remove this filter'), value: 'remove' }] : []
   })
   if (!res) return
   if (res.action === 'remove') v.filters.delete(colId)
@@ -183,18 +184,18 @@ export async function formatRulesDialog (v) {
       ? el('ul', { class: 'rule-list' }, ...rules.map(({ id, rule, at }) => el('li', {},
         el('span', { class: 'rule-swatch', style: `--swatch:${rule.when === 'scale' ? `linear-gradient(90deg, ${rule.from}, ${rule.to})` : rule.style?.bg || 'transparent'}` }),
         el('span', { class: 'rule-text' }, `${a1(at.r0, at.c0)}:${a1(at.r1, at.c1)} · ${describeRule(rule)}`),
-        v.writable ? el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: (e) => { deleteRule(v.ydoc, id); e.currentTarget.closest('li').remove() } }, 'Remove') : null)))
-      : el('p', { class: 'fineprint-plain' }, 'No rules on this sheet yet.')
+        v.writable ? el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: (e) => { deleteRule(v.ydoc, id); e.currentTarget.closest('li').remove() } }, $t('Remove')) : null)))
+      : el('p', { class: 'fineprint-plain' }, $t('No rules on this sheet.'))
   }
-  const when = selectField({ label: 'When a cell', name: 'when', value: 'gt', options: Object.entries(CONDITIONS).map(([value, c]) => ({ value, label: c.label })) })
-  const a = el('input', { name: 'a', autocomplete: 'off', 'aria-label': 'Value' })
-  const b = el('input', { name: 'b', autocomplete: 'off', 'aria-label': 'Second value' })
-  const and = el('span', { class: 'rule-and' }, 'and')
-  const fill = selectField({ label: 'Fill', name: 'bg', value: FILL_COLORS[1][1], options: [{ value: '', label: 'No fill' }, ...FILL_COLORS.map(([label, value]) => ({ value, label }))] })
-  const ink = selectField({ label: 'Text', name: 'fg', value: '', options: [{ value: '', label: 'Unchanged' }, ...TEXT_COLORS.map(([label, value]) => ({ value, label }))] })
-  const bold = el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'bold' }), 'Bold')
+  const when = selectField({ label: $t('Condition'), name: 'when', value: 'gt', options: Object.entries(CONDITIONS).map(([value, c]) => ({ value, label: c.label })) })
+  const a = el('input', { name: 'a', autocomplete: 'off', 'aria-label': $t('Value') })
+  const b = el('input', { name: 'b', autocomplete: 'off', 'aria-label': $t('Second value') })
+  const and = el('span', { class: 'rule-and' }, $t('and'))
+  const fill = selectField({ label: $t('Fill'), name: 'bg', value: FILL_COLORS[1][1], options: [{ value: '', label: $t('No fill') }, ...FILL_COLORS.map(([label, value]) => ({ value, label }))] })
+  const ink = selectField({ label: $t('Text'), name: 'fg', value: '', options: [{ value: '', label: $t('Unchanged') }, ...TEXT_COLORS.map(([label, value]) => ({ value, label }))] })
+  const bold = el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'bold' }), $t('Bold'))
   const styleRow = el('div', { class: 'ev-when' }, fill, ink)
-  const scaleNote = el('p', { class: 'fineprint-plain' }, 'Colors each number from light (smallest) to dark (largest).')
+  const scaleNote = el('p', { class: 'fineprint-plain' }, $t('Shades each number from light (lowest) to dark (highest).'))
   const values = el('div', { class: 'rule-values' }, a, and, b)
   const show = () => {
     const c = CONDITIONS[when.querySelector('select').value]
@@ -206,22 +207,22 @@ export async function formatRulesDialog (v) {
   when.querySelector('select').addEventListener('change', show)
   show()
   const res = await dialog({
-    title: 'Conditional formatting',
+    title: $t('Conditional formatting'),
     wide: true,
     fields: [
       ruleList(),
-      v.writable ? el('h3', { class: 'dialog-sub' }, `New rule for ${a1(sel.r0, sel.c0)}:${a1(sel.r1, sel.c1)}`) : null,
+      v.writable ? el('h3', { class: 'dialog-sub' }, $t('New rule for {a1}:{a12}', { a1: a1(sel.r0, sel.c0), a12: a1(sel.r1, sel.c1) })) : null,
       ...(v.writable ? [when, values, styleRow, bold, scaleNote] : [])
     ],
-    confirm: v.writable ? 'Add rule' : 'Done',
-    cancel: v.writable ? 'Close' : null,
+    confirm: v.writable ? $t('Add rule') : $t('Done'),
+    cancel: v.writable ? $t('Close') : null,
     validate: (d) => {
       if (!v.writable) return null
       const c = CONDITIONS[d.when]
-      if (c.args >= 1 && !d.a.trim()) return 'Enter a value to compare with.'
-      if (c.args === 2 && !d.b.trim()) return 'Enter both values.'
-      if (['gt', 'lt', 'between'].includes(d.when) && [d.a, c.args === 2 ? d.b : '0'].some((x) => !Number.isFinite(Number(x)))) return 'Use numbers for this comparison.'
-      if (d.when !== 'scale' && !d.bg && !d.fg && !d.bold) return 'Choose how matching cells should look.'
+      if (c.args >= 1 && !d.a.trim()) return $t('Enter a comparison value.')
+      if (c.args === 2 && !d.b.trim()) return $t('Enter both values.')
+      if (['gt', 'lt', 'between'].includes(d.when) && [d.a, c.args === 2 ? d.b : '0'].some((x) => !Number.isFinite(Number(x)))) return $t('Enter numbers for this comparison.')
+      if (d.when !== 'scale' && !d.bg && !d.fg && !d.bold) return $t('Choose a format for matching cells.')
       return null
     }
   })
@@ -232,7 +233,7 @@ export async function formatRulesDialog (v) {
   if (d.when === 'scale') Object.assign(rule, { from: '#ffffff', to: '#7ea6e0' })
   else Object.assign(rule, { a: d.a.trim(), b: d.b.trim() || null, style: { bg: d.bg || undefined, fg: d.fg || undefined, b: d.bold || undefined } })
   addRule(v.ydoc, rule)
-  toast('Rule added')
+  toast($t('Rule added'))
 }
 
 // ---- dropdowns, checkboxes and number ranges ------------------------------------------
@@ -240,12 +241,12 @@ export async function formatRulesDialog (v) {
 export async function checksDialog (v) {
   const sel = selRange(v.sel)
   const existing = v.sheet.checkAt(sel.r0, sel.c0)
-  const kind = selectField({ label: 'Cells hold', name: 'check', value: existing?.rule.check || 'list', options: Object.entries(CHECKS).map(([value, label]) => ({ value, label })) })
-  const options = el('textarea', { name: 'options', rows: '5', placeholder: 'One choice per line', 'aria-label': 'Choices' }, (existing?.rule.options || []).join('\n'))
-  const optionsField = el('label', { class: 'field' }, 'Choices', options)
-  const min = el('input', { name: 'min', inputmode: 'decimal', value: existing?.rule.min ?? '', 'aria-label': 'Smallest' })
-  const max = el('input', { name: 'max', inputmode: 'decimal', value: existing?.rule.max ?? '', 'aria-label': 'Largest' })
-  const numbers = el('div', { class: 'rule-values' }, min, el('span', { class: 'rule-and' }, 'to'), max)
+  const kind = selectField({ label: $t('Allow'), name: 'check', value: existing?.rule.check || 'list', options: Object.entries(CHECKS).map(([value, label]) => ({ value, label })) })
+  const options = el('textarea', { name: 'options', rows: '5', placeholder: $t('One option per line'), 'aria-label': $t('Options') }, (existing?.rule.options || []).join('\n'))
+  const optionsField = el('label', { class: 'field' }, $t('Options'), options)
+  const min = el('input', { name: 'min', inputmode: 'decimal', value: existing?.rule.min ?? '', 'aria-label': $t('Minimum') })
+  const max = el('input', { name: 'max', inputmode: 'decimal', value: existing?.rule.max ?? '', 'aria-label': $t('Maximum') })
+  const numbers = el('div', { class: 'rule-values' }, min, el('span', { class: 'rule-and' }, $t('to')), max)
   const show = () => {
     const k = kind.querySelector('select').value
     optionsField.hidden = k !== 'list'
@@ -254,17 +255,17 @@ export async function checksDialog (v) {
   kind.querySelector('select').addEventListener('change', show)
   show()
   const res = await dialog({
-    title: `Allowed values for ${a1(sel.r0, sel.c0)}:${a1(sel.r1, sel.c1)}`,
+    title: $t('Allowed values for {a1}:{a12}', { a1: a1(sel.r0, sel.c0), a12: a1(sel.r1, sel.c1) }),
     fields: [
       kind, optionsField, numbers,
-      el('p', { class: 'fineprint-plain' }, 'Anything else is marked so everyone can spot it. Nothing is blocked, because each copy of the file accepts edits on its own.')
+      el('p', { class: 'fineprint-plain' }, $t('Values that don’t match are flagged for everyone. They aren’t blocked, because each copy of the file accepts edits independently.'))
     ],
-    confirm: 'Save',
-    extraActions: existing ? [{ label: 'Remove', value: 'remove', danger: true }] : [],
+    confirm: $t('Save'),
+    extraActions: existing ? [{ label: $t('Remove'), value: 'remove', danger: true }] : [],
     validate: (d) => {
-      if (d.check === 'list' && !d.options.split('\n').some((x) => x.trim())) return 'Add at least one choice.'
-      if (d.check === 'number' && [d.min, d.max].some((x) => x.trim() && !Number.isFinite(Number(x)))) return 'Use numbers for the range.'
-      if (d.check === 'number' && !d.min.trim() && !d.max.trim()) return 'Enter a smallest or largest number.'
+      if (d.check === 'list' && !d.options.split('\n').some((x) => x.trim())) return $t('Add at least one option.')
+      if (d.check === 'number' && [d.min, d.max].some((x) => x.trim() && !Number.isFinite(Number(x)))) return $t('Enter numbers for the range.')
+      if (d.check === 'number' && !d.min.trim() && !d.max.trim()) return $t('Enter a minimum or maximum.')
       return null
     }
   })
@@ -287,8 +288,8 @@ export function pickMenu (v, anchor, r, c, rule, apply) {
   openMenu(anchor, [
     ...(rule.options || []).map((o) => ({ label: o, checked: v.sheet.get(r, c)?.text === o, onSelect: () => apply(o) })),
     { sep: true },
-    { label: 'Clear', onSelect: () => apply('') }
-  ], { label: 'Choices' })
+    { label: $t('Clear'), onSelect: () => apply('') }
+  ], { label: $t('Options') })
 }
 
 // ---- summaries -----------------------------------------------------------------------
@@ -297,11 +298,11 @@ export function pickMenu (v, anchor, r, c, rule, apply) {
 export async function summaryDialog (v, onMade, sheetId = null) {
   const old = sheetId && readSummary(v.ydoc, sheetId)
   const at = sheetId ? old?.at : workingRange(v, { withHeader: true })
-  if (sheetId && !at) { toast('The cells this was made from are gone.'); return }
-  if (!at || at.r1 <= at.r0) { toast('Select a table with a heading row to summarize.'); return }
+  if (sheetId && !at) { toast($t('The source cells no longer exist.')); return }
+  if (!at || at.r1 <= at.r0) { toast($t('Select a table with a header row to summarize.')); return }
   const sheet = old?.src || readSheet(v.ydoc, v.sheetId)
   const header = old ? old.def.header : headerRows(sheet) > 0 || !at.whole
-  const name = (c) => (header && sheet.get(at.r0, c)?.text) || `Column ${colName(c)}`
+  const name = (c) => (header && sheet.get(at.r0, c)?.text) || $t('Column {colName}', { colName: colName(c) })
   // What's in each column, from its first rows.
   const cols = []
   for (let c = at.c0; c <= at.c1; c++) {
@@ -315,7 +316,7 @@ export async function summaryDialog (v, onMade, sheetId = null) {
   }
   // (Dates can be gathered by the month or the year.)
   const parts = cols.flatMap(({ c, dates }) => (dates
-    ? [[`${c}|month`, `${name(c)} (by month)`], [`${c}|year`, `${name(c)} (by year)`], [`${c}|`, `${name(c)} (each day)`]]
+    ? [[`${c}|month`, $t('{name} (by month)', { name: name(c) })], [`${c}|year`, $t('{name} (by year)', { name: name(c) })], [`${c}|`, $t('{name} (by day)', { name: name(c) })]]
     : [[`${c}|`, name(c)]])).map(([value, label]) => ({ value, label }))
   const none = { value: '', label: '—' }
   const key = (x) => (x ? `${x.col}|${x.by || ''}` : '')
@@ -323,8 +324,8 @@ export async function summaryDialog (v, onMade, sheetId = null) {
   const pick = (label, field, value, options) => el('select', { name: field, 'aria-label': label }, ...options.map((o) => el('option', { value: o.value, selected: o.value === value || null }, o.label)))
   const fns = Object.entries(SUMMARY_FUNCTIONS).map(([value, label]) => ({ value, label }))
   const each = (n, make) => Array.from({ length: n }, (_, i) => make(i))
-  const said = el('select', { name: 'onlyText', 'aria-label': 'What it says' })
-  const only = pick('Only rows where', 'only', was.only ? String(was.only.col) : '', [{ value: '', label: 'All rows' }, ...cols.map(({ c }) => ({ value: String(c), label: `Only where ${name(c)} is` }))])
+  const said = el('select', { name: 'onlyText', 'aria-label': $t('Value') })
+  const only = pick($t('Filter rows'), 'only', was.only ? String(was.only.col) : '', [{ value: '', label: $t('All rows') }, ...cols.map(({ c }) => ({ value: String(c), label: $t('Only where {name} is', { name: name(c) }) }))])
   const fill = () => {
     said.hidden = only.value === ''
     if (said.hidden) { said.replaceChildren(); return }
@@ -335,16 +336,16 @@ export async function summaryDialog (v, onMade, sheetId = null) {
   only.addEventListener('change', fill)
   fill()
   const res = await dialog({
-    title: `${old ? 'Change the summary of' : 'Summarize'} ${a1(at.r0, at.c0)}:${a1(at.r1, at.c1)}`,
+    title: $t('{hasOld, select, true {Summary to update} other {Summarize}} {a1}:{a12}', { hasOld: Boolean(old), a1: a1(at.r0, at.c0), a12: a1(at.r1, at.c1) }),
     fields: [
-      el('fieldset', { class: 'pivot-part' }, el('legend', {}, 'A row for each'), ...each(MOST_ROWS, (i) => pick(i ? `And in it, row ${i + 1}` : 'A row for each', `row${i}`, key(was.rows[i]), i ? [none, ...parts] : parts))),
-      el('fieldset', { class: 'pivot-part' }, el('legend', {}, 'A column for each'), pick('A column for each', 'across', key(was.across), [none, ...parts])),
-      el('fieldset', { class: 'pivot-part pivot-values' }, el('legend', {}, 'Work out'), ...each(MOST_VALUES - 1, (i) => el('div', {}, pick(`What ${i + 1}`, `fn${i}`, was.values[i]?.fn || '', i ? [none, ...fns] : fns), pick(`Of ${i + 1}`, `of${i}`, String((was.values[i] || was.values[0]).col), cols.map(({ c }) => ({ value: String(c), label: name(c) })))))),
-      el('fieldset', { class: 'pivot-part' }, el('legend', {}, 'From'), only, said),
-      el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'header', checked: header || null }), 'The first row is headings'),
-      el('p', { class: 'fineprint-plain' }, old ? 'What’s on this sheet is written again.' : 'It goes on a new sheet, as formulas that keep up with changes. Choose Update groups there when new ones appear.')
+      el('fieldset', { class: 'pivot-part' }, el('legend', {}, $t('Group by')), ...each(MOST_ROWS, (i) => pick(i ? $t('Then by, row {i}', { i: i + 1 }) : $t('Group by'), `row${i}`, key(was.rows[i]), i ? [none, ...parts] : parts))),
+      el('fieldset', { class: 'pivot-part' }, el('legend', {}, $t('Columns')), pick($t('Columns'), 'across', key(was.across), [none, ...parts])),
+      el('fieldset', { class: 'pivot-part pivot-values' }, el('legend', {}, $t('Calculate')), ...each(MOST_VALUES - 1, (i) => el('div', {}, pick($t('Value for {i}', { i: i + 1 }), `fn${i}`, was.values[i]?.fn || '', i ? [none, ...fns] : fns), pick($t('Of {i}', { i: i + 1 }), `of${i}`, String((was.values[i] || was.values[0]).col), cols.map(({ c }) => ({ value: String(c), label: name(c) })))))),
+      el('fieldset', { class: 'pivot-part' }, el('legend', {}, $t('From')), only, said),
+      el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'header', checked: header || null }), $t('First row contains headers')),
+      el('p', { class: 'fineprint-plain' }, old ? $t('The contents of this sheet are replaced.') : $t('The summary is created on a new sheet, using formulas that update with the data. Choose Update groups there when new groups appear.'))
     ],
-    confirm: old ? 'Change' : 'Summarize'
+    confirm: old ? $t('Change') : $t('Summarize')
   })
   if (res?.action !== 'confirm') return
   const d = res.data
@@ -371,32 +372,32 @@ export async function goalDialog (v) {
   const cell = (text) => { const p = parseA1(text.trim()); return p && p.r < v.sheet.rows.length && p.c < v.sheet.cols.length ? { sheet: v.sheetId, ...p } : null }
   let found = null
   const res = await dialog({
-    title: 'Goal seek',
-    body: 'What one number has to be for a formula to come to a value.',
+    title: $t('Goal seek'),
+    body: $t('Finds the input value a formula needs to reach a target.'),
     fields: [
-      field('The cell with the formula', 'goal', here?.input?.startsWith?.('=') ? a1(r, c) : ''),
-      field('Should come to', 'target', ''),
-      field('By changing the cell', 'change', '')
+      field($t('Formula cell'), 'goal', here?.input?.startsWith?.('=') ? a1(r, c) : ''),
+      field($t('Target value'), 'target', ''),
+      field($t('Input cell'), 'change', '')
     ],
-    confirm: 'Find it',
+    confirm: $t('Find'),
     validate: (d) => {
       const [goal, change] = [cell(d.goal), cell(d.change)]
-      if (!goal || !change) return 'Name both cells, like B4.'
-      if (!v.sheet.get(goal.r, goal.c)?.input?.startsWith?.('=')) return `${d.goal.toUpperCase()} isn’t a formula.`
-      if (v.sheet.get(change.r, change.c)?.input?.startsWith?.('=')) return `${d.change.toUpperCase()} is a formula itself. Choose a cell with a number.`
+      if (!goal || !change) return $t('Enter both cells, such as B4.')
+      if (!v.sheet.get(goal.r, goal.c)?.input?.startsWith?.('=')) return $t('{goal} doesn’t contain a formula.', { goal: d.goal.toUpperCase() })
+      if (v.sheet.get(change.r, change.c)?.input?.startsWith?.('=')) return $t('{change} contains a formula. Choose a cell with a number.', { change: d.change.toUpperCase() })
       const target = literal(d.target)
-      if (typeof target !== 'number') return 'What should it come to? Type a number.'
+      if (typeof target !== 'number') return $t('Enter a number as the target.')
       try { found = { change, ...seek(v.ydoc, goal, change, target) }; return null } catch (err) { return err.message }
     }
   })
   if (res?.action !== 'confirm') return
   setCell(v.ydoc, v.sheetId, found.change.r, found.change.c, String(found.value))
-  toast(`${a1(found.change.r, found.change.c)} is now ${formatGeneral(found.value)}. Undo puts it back.`)
+  toast($t('{a1} was set to {formatGeneral}. Choose Undo to restore it.', { a1: a1(found.change.r, found.change.c), formatGeneral: formatGeneral(found.value) }))
 }
 
 export const filterNote = (v, hidden) => {
   if (!v.filters?.size) return null
   const used = tableRange(v.sheet)
   const total = used ? used.r1 + 1 - (headerRows(v.sheet) || 1) : 0
-  return `Filtered for you: ${plural(total - hidden.size, 'row')} of ${total} shown`
+  return $t('Filtered (only for you): {total, plural, one {# row} other {# rows}} of {total2} rows shown', { total: total - hidden.size, total2: total })
 }

@@ -14,6 +14,7 @@
 // they're written. exportDoc gives plain contents (moving to another
 // computer re-encrypts them under that computer's key).
 
+import { $t } from '@commonplace/words'
 import fs from 'node:fs'
 import path from 'node:path'
 import * as Y from 'yjs'
@@ -51,9 +52,9 @@ export class FileStore {
 
   _open (bytes) {
     if (!bytes.subarray(0, 4).equals(MAGIC)) return bytes // from before there was a key
-    if (!this.key) throw new Error('This computer’s files are encrypted and its storage key is missing.')
+    if (!this.key) throw new Error($t('This computer’s files are encrypted, and its storage key is missing.'))
     const plain = open(this.key, bytes.subarray(4))
-    if (!plain) throw new Error('A file couldn’t be decrypted with this computer’s storage key.')
+    if (!plain) throw new Error($t('A file couldn’t be decrypted with this computer’s storage key.'))
     return plain
   }
 

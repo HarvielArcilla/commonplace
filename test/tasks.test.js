@@ -68,7 +68,7 @@ test('a board’s own fields and types', () => {
   const size = setField(d, { name: 'Size', type: 'choice', options: ['S', ' M ', ''] })
   setField(d, { name: 'Cost', type: 'number' })
   assert.throws(() => setField(d, { name: ' ' }), /name/)
-  assert.throws(() => setField(d, { name: 'X', type: 'choice' }), /choice/)
+  assert.throws(() => setField(d, { name: 'X', type: 'choice' }), /Add at least one option/)
   const [s, cost] = readFields(d)
   assert.deepEqual([s.options, cleanValue(s, 'M'), cleanValue(s, 'L'), cleanValue(cost, '12.5'), cleanValue(cost, 'lots')], [['S', 'M'], 'M', null, 12.5, null])
   assert.equal(cleanValue({ type: 'link' }, 'example.org/a'), 'https://example.org/a')

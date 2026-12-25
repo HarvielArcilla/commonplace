@@ -2,6 +2,8 @@
 // what the team sees about the connection. The sign-in itself never goes
 // in here; it stays on the computer that connected (see the desktop app).
 
+import { $t } from '@commonplace/words'
+
 export const MESSAGES = 'messages' // id -> message (as parse.js makes it, plus uid, folder, seen; sentFrom: one that went out)
 export const ACCOUNT = 'account' // host, port, secure, user, folder; smtp: { host, port, user }; signature; keepers: which computers can send; and status written by the computer that syncs
 
@@ -58,7 +60,7 @@ export function threads (list) {
     .sort((a, b) => (b.last.date || 0) - (a.last.date || 0))
 }
 
-export const who = (a) => a?.name || a?.address || 'Unknown sender'
+export const who = (a) => a?.name || a?.address || $t('Unknown sender')
 
 // The server an account sends through, as far as one can guess.
 export function smtpFor (user, imapHost) {
@@ -72,6 +74,6 @@ export function smtpFor (user, imapHost) {
 export function preview (ydoc) {
   const a = readAccount(ydoc)
   const n = messagesMap(ydoc).size
-  if (!a) return 'Not connected yet'
-  return `${a.user} · ${n} message${n === 1 ? '' : 's'}`
+  if (!a) return $t('Not connected yet')
+  return $t('{user} · {n, plural, one {# message} other {# messages}}', { user: a.user, n })
 }

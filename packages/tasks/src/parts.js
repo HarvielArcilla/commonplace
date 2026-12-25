@@ -9,6 +9,7 @@
 //   repeat       { every, unit: day|week|month } or null
 //   next         the id of the copy made when this one was finished
 
+import { $t } from '@commonplace/words'
 import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 import { allCards, readCard, readLists, updateCard } from './model.js'
@@ -79,8 +80,8 @@ export function refsOf (c) {
 }
 
 export function addRef (ydoc, cardId, to, by = null, now = Date.now()) {
-  if (!REF.test(to)) throw new Error('That isn’t a web address. One starts with https://')
-  if (refsOf(readCard(ydoc, cardId)).length >= MAX_REFS) throw new Error(`A task links to ${MAX_REFS} things at most.`)
+  if (!REF.test(to)) throw new Error($t('That isn’t a web address. One starts with https://'))
+  if (refsOf(readCard(ydoc, cardId)).length >= MAX_REFS) throw new Error($t('A task can link to up to {MAXREFS} items.', { MAXREFS: MAX_REFS }))
   updateCard(ydoc, cardId, { [`ref:${to}`]: { by, at: now } })
 }
 
@@ -93,7 +94,7 @@ export function cleanRepeat (r) {
   return r && UNITS[r.unit] && every >= 1 && every <= 365 ? { every, unit: r.unit } : null
 }
 
-export const repeatName = (r) => (!r ? '' : r.every === 1 ? `Every ${UNITS[r.unit]}` : `Every ${r.every} ${UNITS[r.unit]}s`)
+export const repeatName = (r) => (!r ? '' : r.every === 1 ? $t('Every {UNITS}', { UNITS: UNITS[r.unit] }) : $t('Every {every} {UNITS}s', { every: r.every, UNITS: UNITS[r.unit] }))
 
 export function nextDue (repeat, due, today = dayOf()) {
   const from = isDay(due) ? due : today

@@ -3,6 +3,7 @@
 // it's going, under a hidden name, and takes its own name once it's done,
 // so there's never half a video. Stopped, or the app closed: it's removed.
 
+import { $t } from '@commonplace/words'
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
@@ -27,7 +28,7 @@ export class VideoSaves {
 
   write (id, at, data) {
     const v = this.open.get(id)
-    if (!v || !Number.isSafeInteger(at) || at < 0) throw new Error('This video isn’t being saved any more.')
+    if (!v || !Number.isSafeInteger(at) || at < 0) throw new Error($t('This video is no longer being saved.'))
     // (It may grow past what was guessed: look at the room again now and then.)
     if ((v.checked += data.length) > 64 * 1024 * 1024) { v.checked = 0; this.free(path.dirname(v.file), 0) }
     let from = 0
@@ -36,7 +37,7 @@ export class VideoSaves {
 
   async finish (id) {
     const v = this.open.get(id)
-    if (!v) throw new Error('This video isn’t being saved any more.')
+    if (!v) throw new Error($t('This video is no longer being saved.'))
     fs.fsyncSync(v.fd)
     const { size } = fs.fstatSync(v.fd)
     fs.closeSync(v.fd)

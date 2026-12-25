@@ -2,6 +2,7 @@
 // keychain, never synced), fetching mail into shared mailboxes, and reading
 // mail archives (.eml, .mbox) people upload.
 
+import { $t } from '@commonplace/words'
 import path from 'node:path'
 import { safeStorage } from 'electron'
 import { parseMessage, splitMbox, fromEmlx, attachmentOf, quietHtml, MAX_MESSAGES, MAX_TEXT, MAX_HTML } from '@commonplace/mail/parse'
@@ -19,7 +20,7 @@ const MsgReader = createRequire(import.meta.url)('@kenjiuno/msgreader').default
 function fromMsg (bytes) {
   const reader = new MsgReader(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength))
   const m = reader.getFileData()
-  if (m.error) throw new Error('This Outlook message couldn’t be read.')
+  if (m.error) throw new Error($t('This Outlook message couldn’t be read.'))
   const who = (name, address) => ({ name: name || '', address: String(address || '').toLowerCase() })
   const recips = (type) => (m.recipients || []).filter((r) => (r.recipType || 'to') === type).map((r) => who(r.name, r.smtpAddress || r.email))
   const text = String(m.body || '').slice(0, MAX_TEXT)
@@ -52,7 +53,7 @@ const MAX_PST_MESSAGES = 10000
 const outlookName = (a) => a.longFilename || a.filename || 'attachment'
 function fromPst (from) {
   let pst
-  try { pst = new PSTFile(from) } catch { throw new Error('This Outlook file couldn’t be read. It may be damaged, or protected with a password.') }
+  try { pst = new PSTFile(from) } catch { throw new Error($t('This Outlook file couldn’t be read. It may be damaged, or protected with a password.')) }
   const list = []
   const messages = []
   const who = (name, address) => ({ name: name || '', address: /@/.test(address || '') ? address.toLowerCase() : '' })
@@ -176,7 +177,7 @@ export class Mail {
   // Checks the sign-in, then keeps it here and fetches the newest mail.
   async connect (docId, { host, port, secure, user, password, folder, smtpHost, smtpPort, name, others }) {
     const doc = this.doc(docId, true)
-    if (!keychainUsable()) throw new Error('This computer has no keychain to keep the password safely, so it can’t connect a mailbox.')
+    if (!keychainUsable()) throw new Error($t('This computer has no keychain to store the password securely, so it can’t connect a mailbox.'))
     const account = {
       host: String(host || '').trim().toLowerCase(),
       port: Number(port) || 993,
@@ -184,8 +185,8 @@ export class Mail {
       user: String(user || '').trim(),
       folder: String(folder || 'INBOX').trim() || 'INBOX'
     }
-    if (!/^[a-z0-9.-]+$/.test(account.host)) throw new Error('Enter the mail server’s name, like imap.example.org.')
-    if (!account.user || !password) throw new Error('Enter the address and its password.')
+    if (!/^[a-z0-9.-]+$/.test(account.host)) throw new Error($t('Enter the mail server’s name, such as imap.example.org.'))
+    if (!account.user || !password) throw new Error($t('Enter the email address and password.'))
     const tried = await tryAccount(account, String(password))
     if (!tried.ok) throw new Error(tried.error)
     const before = readAccount(doc.ydoc)
@@ -237,19 +238,19 @@ export class Mail {
   doc (docId, edit = false) {
     const file = this.drive.describe(docId)
     const doc = this.drive.getDoc(docId)
-    if (!file || !doc) throw new Error('This mailbox is no longer in your Drive.')
-    if (edit && !canEdit(this.drive.engine.access(docId)?.role)) throw new Error('Only people who can edit this mailbox can connect it.')
+    if (!file || !doc) throw new Error($t('This mailbox is no longer in your Drive.'))
+    if (edit && !canEdit(this.drive.engine.access(docId)?.role)) throw new Error($t('Only people who can edit this mailbox can connect it.'))
     return doc
   }
 
   // An uploaded .eml or .mbox, read: its messages, newest first.
   async readArchive (docId) {
     const st = this.drive.describe(docId)?.upload
-    if (!st?.ready) throw new Error('This file isn’t on this computer yet.')
+    if (!st?.ready) throw new Error($t('This file isn’t on this computer yet.'))
     const version = `${st.at}-${st.size}`
     const cached = this.archives.get(docId)
     if (cached?.version === version) return cached.list
-    if (st.size > MAX_ARCHIVE_BYTES) throw new Error('This archive is too big to read here. Save a copy and open it in a mail app.')
+    if (st.size > MAX_ARCHIVE_BYTES) throw new Error($t('This archive is too large to open here. Save a copy and open it in a mail app.'))
     return this.readArchiveBytes(docId, version, st.name, () => this.drive.uploads.read(docId, MAX_ARCHIVE_BYTES))
   }
 
@@ -315,9 +316,9 @@ export class Mail {
     const account = this.signIn(docId)?.account
     const password = this.password(docId)
     if (!m) return null
-    if (!m.uid) throw new Error('This was sent from here. What went with it is in the account’s own Sent mail.')
+    if (!m.uid) throw new Error($t('This message was sent from here. Its attachments are in the account’s Sent mail.'))
     const keeper = readAccount(doc.ydoc)?.keeper
-    if (!password || !account) throw new Error(`Attachments come from the account, so they can be saved on the computer that connected it${keeper ? ` (${keeper})` : ''}.`)
+    if (!password || !account) throw new Error($t('Attachments are stored in the account, so they can be saved only on the computer that connected it{hasKeeper, select, true { ({keeper})} other {}}.', { keeper, hasKeeper: Boolean(keeper) }))
     const c = client(account, password)
     try {
       await c.connect()

@@ -2,6 +2,7 @@
 // damaged one holds nothing up (drive/words.js asks). Only words: a line for
 // each paragraph, page or cell. Nothing in a file is ever run.
 
+import { $t } from '@commonplace/words'
 import { parentPort } from 'node:worker_threads'
 import JSZip from 'jszip'
 import { withPdf } from './pdfjs.js'
@@ -72,7 +73,7 @@ function letter (bytes) {
   const head = raw.split(/\r?\n\r?\n/, 1)[0].replace(/\r?\n[ \t]+/g, ' ')
   const says = (name) => new RegExp(`^${name}: *(.*)$`, 'im').exec(head)?.[1] || ''
   const body = raw.slice(head.length).split(/\r?\n/).filter((l) => !/^[A-Za-z0-9+/=]{60,}$/.test(l) && !/^(--|Content-|MIME-)/.test(l)).join('\n').replace(/=\n/g, '').replace(/(=[\dA-F]{2})+/g, (all) => Buffer.from(all.replace(/=/g, ''), 'hex').toString('utf8'))
-  return lines([says('Subject'), says('From'), says('To'), /<\w+[^>]*>/.test(body) ? web(body) : body].join('\n'))
+  return lines([says($t('Subject')), says($t('From')), says($t('To')), /<\w+[^>]*>/.test(body) ? web(body) : body].join('\n'))
 }
 
 async function read (bytes, name) {

@@ -25,7 +25,7 @@ const help = (name, home) => `Keeps commonplace files for people who aren’t on
   --dir <folder>  where it keeps everything (~/.commonplace-server)
   --code          show a code for one more person to set it up with
   --install       run from now on, and whenever this computer starts (Linux)
-  --uninstall     stop doing that (what it keeps stays)${home ? '\n  --update        get the newest version, and carry on with it' : ''}
+  --uninstall     stop doing that (what it keeps stays)${home ? '\n  --update        install the latest version and continue' : ''}
   --version       which version this is
 `
 
@@ -106,7 +106,7 @@ export async function run (argv, { version = null, name = 'commonplace --server'
   // here, whoever is setting it up is asked, on their computer.
   const allow = !process.stdin.isTTY ? undefined : async ({ name }, words) => {
     const ask = readline.createInterface({ input: process.stdin, output: process.stdout })
-    const said = await ask.question(`\n${name} wants to use this computer. Do they see these words too?\n\n    ${words.join('   ')}\n\nYes or no? `)
+    const said = await ask.question(`\n${name} wants to use this computer. Do they see the same words?\n\n    ${words.join('   ')}\n\nYes or no? `)
     ask.close()
     return /^\s*y/i.test(said)
   }
@@ -131,7 +131,7 @@ function lockDir (dir) {
   const pid = Number(fs.existsSync(file) && fs.readFileSync(file, 'utf8'))
   let alive = false
   if (pid && pid !== process.pid) try { process.kill(pid, 0); alive = true } catch (err) { alive = err.code === 'EPERM' }
-  if (alive) throw new Error(`It’s running already (process ${pid}). To show another code, stop it and start it again with --code.`)
+  if (alive) throw new Error(`commonplace is already running (process ${pid}). To show another code, stop it and start it again with --code.`)
   fs.writeFileSync(file, String(process.pid))
   return () => fs.rmSync(file, { force: true })
 }

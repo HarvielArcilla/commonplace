@@ -18,6 +18,7 @@
 //                page, a slide): points are said as parts of it
 //   point(x, y)  a point on screen as [u, v]; at(u, v) the way back
 
+import { $t } from '@commonplace/words'
 import { $, el, toast } from './ui.js'
 import { state } from './state.js'
 
@@ -86,7 +87,7 @@ export const toggleFollow = (user) => follow(following?.userId === user.userId ?
 
 function drawPill () {
   $('#follow-pill')?.remove()
-  if (following) $('#doc-view').append(el('button', { id: 'follow-pill', type: 'button', class: 'follow-pill', title: 'Stop following', onclick: () => follow(null) }, `Following ${following.name}`, el('span', { 'aria-hidden': 'true' }, '×')))
+  if (following) $('#doc-view').append(el('button', { id: 'follow-pill', type: 'button', class: 'follow-pill', title: $t('Stop following'), onclick: () => follow(null) }, $t('Following {name}', { name: following.name }), el('span', { 'aria-hidden': 'true' }, '×')))
 }
 
 // Shows what the one I follow last showed.
@@ -245,7 +246,7 @@ export function attachFollow (o) {
   if (following) o.awareness.setLocalStateField('following', following.userId)
   const onState = () => {
     takeInk(o)
-    if (following && !following.lead && !others(o).some(([, s]) => s.user.userId === following.userId)) { const { name } = following; follow(null); toast(`${name} left the file.`) }
+    if (following && !following.lead && !others(o).some(([, s]) => s.user.userId === following.userId)) { const { name } = following; follow(null); toast($t('{name} left the file.', { name })) }
     takeIn()
     tell()
     drawInk()

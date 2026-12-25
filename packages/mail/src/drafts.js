@@ -19,6 +19,7 @@
 // open. It's marked as going before it goes; if that computer stops in
 // between, it says it may have gone, and somebody decides.
 
+import { $t, locale } from '@commonplace/words'
 import * as Y from 'yjs'
 import { drop, gather, put } from '@commonplace/core/fields'
 import { newId } from '@commonplace/core/ids'
@@ -44,7 +45,7 @@ export function newDraft (ydoc, { text = '', ...fields } = {}) {
 export const readDrafts = (ydoc) => [...gather(ydoc.getMap(DRAFTS), 'state')].map(([id, d]) => ({ ...d, id })).sort((a, b) => (b.at || 0) - (a.at || 0))
 export const filesOf = (ydoc, draft) => [...ydoc.getMap(FILES).entries()].filter(([, f]) => f?.draft === draft && f.bytes instanceof Uint8Array).map(([id, f]) => ({ ...f, id, name: String(f.name || 'file'), size: f.bytes.length }))
 export function attach (ydoc, draft, { name, bytes }) {
-  if (filesOf(ydoc, draft).reduce((n, f) => n + f.size, bytes.length) > MOST_BYTES) throw new Error('That’s more than email can carry. Share the file instead, and put its link in the message.')
+  if (filesOf(ydoc, draft).reduce((n, f) => n + f.size, bytes.length) > MOST_BYTES) throw new Error($t('This message is too large for email. Share the file instead, and include its link in the message.'))
   ydoc.transact(() => ydoc.getMap(FILES).set(newId(), { draft, name: String(name).slice(0, 200), bytes }), 'local')
 }
 export const detach = (ydoc, id) => ydoc.transact(() => ydoc.getMap(FILES).delete(id), 'local')
@@ -78,10 +79,10 @@ export const typedAs = (list) => list.map((a) => (a.name && a.name !== a.address
 export function notReady (d) {
   const all = [d.to, d.cc, d.bcc].map(peopleIn)
   const wrong = all.flatMap((x) => x.wrong)
-  if (wrong.length) return `“${wrong[0]}” isn’t an email address.`
+  if (wrong.length) return $t('“{wrong}” isn’t an email address.', { wrong: wrong[0] })
   const n = all.reduce((s, x) => s + x.people.length, 0)
-  if (!n) return 'Say who it’s to.'
-  if (n > MOST_PEOPLE) return `That’s more than ${MOST_PEOPLE} people. Send it to fewer at a time.`
+  if (!n) return $t('Add at least one recipient.')
+  if (n > MOST_PEOPLE) return $t('A message can have up to {MOSTPEOPLE} recipients.', { MOSTPEOPLE: MOST_PEOPLE })
   return null
 }
 
@@ -91,21 +92,21 @@ export function answer (m, { all = false, mine = '' } = {}) {
   const me = String(mine).toLowerCase()
   const back = m.from?.some((a) => a.address === me) ? m.to : m.from
   const others = all ? [...(m.to || []), ...(m.cc || [])].filter((a) => a.address !== me && !back.some((b) => b.address === a.address)) : []
-  const when = m.date ? new Date(m.date).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''
+  const when = m.date ? new Date(m.date).toLocaleString(locale(), { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''
   const who = m.from?.[0]
   return {
     to: typedAs(back || []),
     cc: typedAs([...new Map(others.map((a) => [a.address, a])).values()]),
-    subject: /^\s*re:/i.test(m.subject || '') ? m.subject : `Re: ${m.subject || ''}`.trim(),
-    quote: `${when ? `On ${when}, ` : ''}${who?.name || who?.address || 'someone'} wrote:\n${String(m.text || '').slice(0, 20000).split('\n').map((l) => `> ${l}`).join('\n')}`,
+    subject: /^\s*re:/i.test(m.subject || '') ? m.subject : $t('Re: {subject}', { subject: m.subject || '' }).trim(),
+    quote: `${when ? $t('On {when}, {name} wrote:', { when, name: who?.name || who?.address || $t('Someone') }) : $t('{name} wrote:', { name: who?.name || who?.address || $t('Someone') })}\n${String(m.text || '').slice(0, 20000).split('\n').map((l) => `> ${l}`).join('\n')}`,
     answers: { id: m.id, messageId: m.messageId || '', references: [...(m.references || []), m.messageId].filter(Boolean).slice(-30) }
   }
 }
 export function forward (m) {
   return {
     to: '',
-    subject: /^\s*fwd?:/i.test(m.subject || '') ? m.subject : `Fwd: ${m.subject || ''}`.trim(),
-    quote: ['---------- Forwarded message ----------', `From: ${typedAs(m.from || [])}`, m.date ? `Date: ${new Date(m.date).toUTCString()}` : null, `Subject: ${m.subject || ''}`, `To: ${typedAs(m.to || [])}`, '', String(m.text || '').slice(0, 100000)].filter((l) => l != null).join('\n')
+    subject: /^\s*fwd?:/i.test(m.subject || '') ? m.subject : $t('Fwd: {subject}', { subject: m.subject || '' }).trim(),
+    quote: ['---------- Forwarded message ----------', $t('From: {typedAs}', { typedAs: typedAs(m.from || []) }), m.date ? $t('Date: {toUTCString}', { toUTCString: new Date(m.date).toUTCString() }) : null, $t('Subject: {subject}', { subject: m.subject || '' }), $t('To: {typedAs}', { typedAs: typedAs(m.to || []) }), '', String(m.text || '').slice(0, 100000)].filter((l) => l != null).join('\n')
   }
 }
 

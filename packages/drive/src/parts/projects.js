@@ -13,6 +13,7 @@
 // I don't have, only who linked it. And whoever can share something is told
 // which of the project's people can't open it.
 
+import { $t } from '@commonplace/words'
 import { canEdit, sealTo, parseInvite, deriveDocKeys } from '@commonplace/core'
 import * as Y from 'yjs'
 import { link, unlink, bringIn, copyWork, initProject, setRoom, GIVEN } from '@commonplace/projects/model'
@@ -93,7 +94,7 @@ export class Projects {
   // folder it's one too, with the same people.
   // fill(ydoc): puts its lists and first tasks in, instead of the usual lists.
   async createProject (name, parentId = null, options = {}) {
-    const title = String(name || '').trim() || 'Untitled project'
+    const title = String(name || '').trim() || $t('Untitled project')
     const folderId = parentId && this.shared.isFolder(parentId) ? await this.createSharedFolder(title, parentId) : this.createFolder(title, parentId)
     return this.makeProject(folderId, options)
   }
@@ -101,8 +102,8 @@ export class Projects {
   // Makes a folder a project. Returns the project's id.
   async makeProject (folderId, { fill = null } = {}) {
     const name = this.shared.isFolder(folderId) ? this.files.get(folderId).title : this.folders.get(folderId)?.name
-    if (!name) throw new Error('That folder isn’t in your Drive any more.')
-    if (this.projectIn(folderId)) throw new Error('This folder is a project already.')
+    if (!name) throw new Error($t('This folder is no longer in your Drive.'))
+    if (this.projectIn(folderId)) throw new Error($t('This folder is already a project.'))
     const id = await this.create('project', name, { folderId, build: fill && ((ydoc) => initProject(ydoc, name, { lists: false })) })
     if (fill) {
       const from = new Y.Doc()
@@ -128,9 +129,9 @@ export class Projects {
 
   // A project's file that's in no folder gets one, beside where it was.
   giveFolder (projectId) {
-    if (this.shared.placeOf(projectId)) throw new Error('This project is in a folder already.')
+    if (this.shared.placeOf(projectId)) throw new Error($t('This project already has a folder.'))
     this._projectToChange(projectId)
-    const folderId = this.createFolder(this.files.get(projectId).title || 'Untitled project')
+    const folderId = this.createFolder(this.files.get(projectId).title || $t('Untitled project'))
     this.moveFile(projectId, folderId)
     return folderId
   }
@@ -139,8 +140,8 @@ export class Projects {
   mergeWork (projectId, fromId) {
     const ydoc = this._projectToChange(projectId)
     const from = this.files.get(fromId)
-    if (from?.type !== 'project' || fromId === projectId) throw new Error('Only a project can be brought into a project.')
-    if (!canEdit(this.engine.access(fromId)?.role)) throw new Error('You can only view that one, so you can’t move what’s in it.')
+    if (from?.type !== 'project' || fromId === projectId) throw new Error($t('Only a project can be merged into a project.'))
+    if (!canEdit(this.engine.access(fromId)?.role)) throw new Error($t('You can only view that project, so you can’t move its contents.'))
     this.workOf(projectId)
     const n = bringIn(ydoc, this.workOf(fromId))
     ydoc.transact(() => unlink(ydoc, fromId), 'local')
@@ -167,8 +168,8 @@ export class Projects {
   // ---- what it links from elsewhere -------------------------------------------------
 
   _projectToChange (projectId) {
-    if (this.files.get(projectId)?.type !== 'project') throw new Error('That project is no longer in your Drive.')
-    if (!canEdit(this.engine.access(projectId)?.role)) throw new Error('You can only view this project, so you can’t change what’s in it.')
+    if (this.files.get(projectId)?.type !== 'project') throw new Error($t('This project is no longer in your Drive.'))
+    if (!canEdit(this.engine.access(projectId)?.role)) throw new Error($t('You can only view this project, so you can’t change its contents.'))
     return this.getDoc(projectId).ydoc
   }
 
@@ -191,7 +192,7 @@ export class Projects {
   // when they like (takeGiven). Returns { given, not: [{ title, why }] }.
   giveLinked (projectId, ids, role = 'viewer') {
     const ydoc = this._projectToChange(projectId)
-    if (!['viewer', 'commenter', 'editor'].includes(role)) throw new Error('Unknown role.')
+    if (!['viewer', 'commenter', 'editor'].includes(role)) throw new Error($t('Unknown role.'))
     const project = this.project(projectId)
     const people = new Map(this.engine.membersDetailed(this.shared.accessId(projectId)).map((m) => [m.userId, m]))
     const not = []
@@ -201,8 +202,8 @@ export class Projects {
       for (const { userId, name } of l.cannot) {
         const enc = people.get(userId)?.enc
         try {
-          if (!enc) throw new Error(`${name} hasn’t been let into the project yet.`)
-          const invite = this.invite(l.id, role, { once: true, expiresIn: 30 * 864e5, note: `${name}, through ${this.files.get(projectId).title}` })
+          if (!enc) throw new Error($t('{name} doesn’t have access to the project yet.', { name }))
+          const invite = this.invite(l.id, role, { once: true, expiresIn: 30 * 864e5, note: $t('{name}, through {title}', { name, title: this.files.get(projectId).title }) })
           ydoc.transact(() => ydoc.getMap(GIVEN).set(`${l.id}/${userId}`, sealTo(enc, Buffer.from(invite))), 'local')
           given++
         } catch (err) { not.push({ title: l.title, why: err.message }); break }
@@ -215,9 +216,9 @@ export class Projects {
   async takeGiven (projectId, id) {
     const sealed = this.getDoc(projectId)?.ydoc.getMap(GIVEN).get(`${id}/${this.identity.userId}`)
     const invite = typeof sealed === 'string' && this.identity.openSealed(sealed)?.toString()
-    if (!invite) throw new Error('That isn’t there for you any more. Ask for it again.')
+    if (!invite) throw new Error($t('This is no longer available to you. Ask for it again.'))
     // (An invite says itself which file it's for.)
-    if (parseInvite(invite)?.token?.f !== id && deriveDocKeys(parseInvite(invite)?.secret || Buffer.alloc(32)).docId !== id) throw new Error('That invite is for something else, so it wasn’t used.')
+    if (parseInvite(invite)?.token?.f !== id && deriveDocKeys(parseInvite(invite)?.secret || Buffer.alloc(32)).docId !== id) throw new Error($t('This invite is for a different file, so it wasn’t used.'))
     return this.join(invite)
   }
 
@@ -226,10 +227,10 @@ export class Projects {
   // Projects, with what's to do in them.
   _boards () {
     return this.ofType('project').filter((e) => !e.trashedAt)
-      .map((e) => ({ docId: e.docId, title: e.title || 'Untitled project', work: this._workIn(e.docId), edit: canEdit(this.engine.access(e.docId)?.role) }))
+      .map((e) => ({ docId: e.docId, title: e.title || $t('Untitled project'), work: this._workIn(e.docId), edit: canEdit(this.engine.access(e.docId)?.role) }))
   }
 
-  _taskOn (b, t) { return { ...t, board: b.docId, boardTitle: b.title, edit: b.edit, assigneeName: t.assignee ? (t.assignee === this.identity.userId ? 'You' : this._nameIn(b.docId, t.assignee)) : null } }
+  _taskOn (b, t) { return { ...t, board: b.docId, boardTitle: b.title, edit: b.edit, assigneeName: t.assignee ? (t.assignee === this.identity.userId ? $t('You') : this._nameIn(b.docId, t.assignee)) : null } }
 
   // The files in a project's folder, but not those of a project inside it.
   _filesIn (projectId) {
@@ -318,7 +319,7 @@ export class Projects {
       const mineToo = e.owner?.userId === this.identity.userId
       const isNew = !mineToo && (c ? c.created : e.addedAt) > since
       if (!isNew && !(at > since && at >= mine)) continue
-      out.push({ docId: e.docId, type: e.type, title: e.title || 'Untitled', key: c && issueKey(board, c), what: c && isFinished(board, c) && c.finishedAt > since ? 'done' : isNew ? 'new' : 'changed', by: (at > since && by) || (isNew && e.owner?.name) || null, at: Math.max(at, isNew ? (c ? c.created : e.addedAt) : 0) })
+      out.push({ docId: e.docId, type: e.type, title: e.title || $t('Untitled'), key: c && issueKey(board, c), what: c && isFinished(board, c) && c.finishedAt > since ? 'done' : isNew ? 'new' : 'changed', by: (at > since && by) || (isNew && e.owner?.name) || null, at: Math.max(at, isNew ? (c ? c.created : e.addedAt) : 0) })
     }
     return out.sort((a, b) => b.at - a.at).slice(0, MOST_CHANGES)
   }

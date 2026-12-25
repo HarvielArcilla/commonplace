@@ -3,6 +3,7 @@
 // Checked every half minute; each occurrence is announced once (what's been
 // announced is remembered on disk, so a restart doesn't repeat it).
 
+import { $t, locale } from '@commonplace/words'
 import fs from 'node:fs'
 import path from 'node:path'
 import { occurrences } from '@commonplace/calendar/model'
@@ -38,8 +39,8 @@ export class Reminders {
     }
     for (const { key, o, calendar } of due) {
       this.sent.add(key)
-      const t = o.start.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-      this.notify({ title: o.event.title || 'Untitled event', body: `${o.event.reminder ? `At ${t}` : 'Now'}${o.event.location ? ` · ${o.event.location}` : ''} · ${calendar}` })
+      const t = o.start.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' })
+      this.notify({ title: o.event.title || $t('Untitled event'), body: $t('{hasReminder, select, true {At {t}} other {Now}}{hasLocation, select, true { · {location}} other {}} · {calendar}', { t, hasReminder: Boolean(o.event.reminder), location: o.event.location ? o.event.location : '', hasLocation: Boolean(o.event.location), calendar }) })
     }
     if (due.length) this._save()
     return due.length

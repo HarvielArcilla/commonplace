@@ -45,7 +45,7 @@ test('someone comes back with a new identity, and takes their old place', async 
   await maya.join(sam.invite(his, 'editor'))
   await until(() => read(sam, plan).includes('first') && read(sam, notes).includes('first') && maya.describe(his)?.members?.length === 2, 40000, 'Sam to have both')
   const [was, now] = [sam.identity.userId, again.identity.userId]
-  assert.throws(() => maya.swapPerson(was, now), /in one of your files first/)
+  assert.throws(() => maya.swapPerson(was, now), /Their new identity needs access to one/)
 
   // He asks to come in with a link to one of them. The rest come with the swap.
   await again.join(maya.invite(plan, 'viewer', { ask: true }))
@@ -138,8 +138,8 @@ test('one link stopped: the others work, and everyone in stays in', async (t) =>
   maya.stopLink(docId, maya.links(docId).find((l) => l.note === 'The team').id)
   assert.equal(maya.links(docId).find((l) => l.note === 'The team').problem, 'revoked')
   await lee.join(one)
-  await assert.rejects(ana.join(two), /has a password/)
-  await assert.rejects(ana.join(two, { password: 'lavender' }), /isn’t the password/)
+  await assert.rejects(ana.join(two), /This link requires a password\. Ask the/)
+  await assert.rejects(ana.join(two, { password: 'lavender' }), /Incorrect link password\./)
   await ana.join(two, { password: 'lavender fields' })
   await until(() => read(ana, docId).includes('first'), 40000, 'Ana, with the other link')
   assert.equal(ana.describe(docId).role, 'viewer')

@@ -4,6 +4,7 @@
 // with the app and nothing is fetched, so where you look stays on this
 // computer.
 
+import { $t, locale } from '@commonplace/words'
 import { el } from './ui.js'
 
 export const RAD = Math.PI / 180
@@ -37,8 +38,8 @@ async function coast () {
   return land
 }
 
-export const far = (m) => (m >= 1000 ? `${(m / 1000).toLocaleString(undefined, { maximumFractionDigits: m < 100000 ? 1 : 0 })} km` : `${Math.round(m)} m`)
-const deg = (v, pos, neg) => `${Math.abs(v).toLocaleString(undefined, { maximumFractionDigits: 3 })}° ${v >= 0 ? pos : neg}`
+export const far = (m) => (m >= 1000 ? `${(m / 1000).toLocaleString(locale(), { maximumFractionDigits: m < 100000 ? 1 : 0 })} km` : `${Math.round(m)} m`)
+const deg = (v, pos, neg) => `${Math.abs(v).toLocaleString(locale(), { maximumFractionDigits: 3 })}° ${v >= 0 ? pos : neg}`
 // A round step near `about`: 1, 2 or 5 times a power of ten.
 const step = (about) => { const p = 10 ** Math.floor(Math.log10(about)); return [1, 2, 5, 10].map((k) => k * p).find((s) => s >= about) }
 
@@ -163,9 +164,9 @@ export function mapPlate ({ label, bounds, paint, plain = false, land: wantsLand
   // (A picture of it as it stands.)
   p.still = async () => { if (wantsLand) await coast().catch(() => {}); fit(); p.paint(); return canvas.toDataURL('image/png') }
   p.buttons = () => [
-    el('button', { type: 'button', class: 'btn btn-quiet', 'aria-label': 'Zoom out', onclick: () => p.zoom(1 / 1.6) }, '−'),
-    el('button', { type: 'button', class: 'btn btn-quiet', 'aria-label': 'Zoom in', onclick: () => p.zoom(1.6) }, '+'),
-    el('button', { type: 'button', class: 'btn btn-quiet', onclick: p.home }, 'Show it all')
+    el('button', { type: 'button', class: 'btn btn-quiet', 'aria-label': $t('Zoom out'), onclick: () => p.zoom(1 / 1.6) }, '−'),
+    el('button', { type: 'button', class: 'btn btn-quiet', 'aria-label': $t('Zoom in'), onclick: () => p.zoom(1.6) }, '+'),
+    el('button', { type: 'button', class: 'btn btn-quiet', onclick: p.home }, $t('Contain'))
   ]
   return p
 }

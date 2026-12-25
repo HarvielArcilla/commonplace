@@ -1,6 +1,7 @@
 // Files made into other formats: Office and OpenDocument, PDF, and a page to
 // read anywhere (reading-page.js).
 
+import { $t, locale } from '@commonplace/words'
 import { app, BrowserWindow } from 'electron'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -30,7 +31,7 @@ import { plainText, readingPage, picturePages, sheetTables } from '../reading-pa
 function pdfPageLine (text, title, margins, where) {
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
   const said = pagePlaces(text)
-  const part = (t) => pageLine(t).map((p) => typeof p === 'string' ? esc(p) : p.field === 'page' ? '<span class="pageNumber"></span>' : p.field === 'pages' ? '<span class="totalPages"></span>' : esc(p.field === 'title' ? title : new Date().toLocaleDateString())).join('')
+  const part = (t) => pageLine(t).map((p) => typeof p === 'string' ? esc(p) : p.field === 'page' ? '<span class="pageNumber"></span>' : p.field === 'pages' ? '<span class="totalPages"></span>' : esc(p.field === 'title' ? title : new Date().toLocaleDateString(locale()))).join('')
   return `<div style="width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;padding:0 ${margins.right}in 0 ${margins.left}in;margin-${where}:${Math.max(0, margins[where] / 2 - 0.24)}in;font-size:9px;color:#8a8f9b;font-family:Georgia,serif"><span>${part(said.left)}</span><span>${part(said.center)}</span><span style="text-align:right">${part(said.right)}</span></div>`
 }
 
@@ -38,61 +39,61 @@ export function registerExporting (handle, main) {
   // An uploaded file as a file to work on together (the upload stays).
   handle('files:convert', async (_e, docId) => {
     const st = main.drive.describe(docId)?.upload
-    if (!st?.ready) throw new Error('This file isn’t on this computer yet.')
-    if (st.size > MAX_PPTX_BYTES) throw new Error('That file is over 200 MB, too large to edit here.')
+    if (!st?.ready) throw new Error($t('This file isn’t on this computer yet.'))
+    if (st.size > MAX_PPTX_BYTES) throw new Error($t('This file is over 200 MB, which is too large to edit here.'))
     const res = await main.importBytes(main.drive.uploads.read(docId, MAX_PPTX_BYTES), st.name, main.drive.describe(docId).folderId)
-    if (!res) throw new Error('This kind of file can’t be edited here.')
+    if (!res) throw new Error($t('This type of file can’t be edited here.'))
     return res
   })
   handle('file:export', async (_e, docId, format, payload) => {
     const file = main.drive.describe(docId)
     const doc = main.drive.getDoc(docId)
-    if (!file || !doc) throw new Error('This file is no longer in your Drive.')
-    if (format === 'md' && file.kind !== 'project') return main.saveAs(file.title, 'md', String(payload.markdown || ''), 'Markdown')
+    if (!file || !doc) throw new Error($t('This file is no longer in your Drive.'))
+    if (format === 'md' && file.kind !== 'project') return main.saveAs(file.title, 'md', String(payload.markdown || ''), $t('Markdown'))
     if (format === 'docx') {
       const setup = file.kind === 'paged' ? readPage(doc.ydoc) : { ...DEFAULT_PAGE, footer: '' }
-      return main.saveAs(file.title, 'docx', await exportDocx(payload.json, setup, { title: file.title, look: readLook(doc.ydoc), review: payload.review || null }), 'Word document')
+      return main.saveAs(file.title, 'docx', await exportDocx(payload.json, setup, { title: file.title, look: readLook(doc.ydoc), review: payload.review || null }), $t('Word document'))
     }
     if (format === 'odt') {
       const setup = file.kind === 'paged' ? readPage(doc.ydoc) : { ...DEFAULT_PAGE, footer: '' }
-      return main.saveAs(file.title, 'odt', await exportOdt(payload.json, setup, { title: file.title, look: readLook(doc.ydoc) }), 'OpenDocument text')
+      return main.saveAs(file.title, 'odt', await exportOdt(payload.json, setup, { title: file.title, look: readLook(doc.ydoc) }), $t('OpenDocument text'))
     }
-    if (format === 'ods') return main.saveAs(file.title, 'ods', await exportOds(doc.ydoc, { title: file.title }), 'OpenDocument spreadsheet')
-    if (format === 'odp') return main.saveAs(file.title, 'odp', await exportOdp(doc.ydoc, { title: file.title }), 'OpenDocument presentation')
-    if (format === 'xlsx') return main.saveAs(file.title, 'xlsx', await exportXlsx(doc.ydoc), 'Excel workbook')
+    if (format === 'ods') return main.saveAs(file.title, 'ods', await exportOds(doc.ydoc, { title: file.title }), $t('OpenDocument spreadsheet'))
+    if (format === 'odp') return main.saveAs(file.title, 'odp', await exportOdp(doc.ydoc, { title: file.title }), $t('OpenDocument presentation'))
+    if (format === 'xlsx') return main.saveAs(file.title, 'xlsx', await exportXlsx(doc.ydoc), $t('Excel workbook'))
     if (format === 'csv' && file.kind === 'form') return main.saveAs(`${file.title} answers`, 'csv', '\uFEFF' + main.forms.csv(docId), 'CSV')
     if (format === 'csv' && file.kind === 'project') return main.saveAs(file.title, 'csv', '\uFEFF' + tasksCsv(main.drive.workOf(docId), payload.names || {}), 'CSV')
-    if (format === 'md' && file.kind === 'project') return main.saveAs(file.title, 'md', tasksMarkdown(main.drive.workOf(docId), file.title, payload.names || {}), 'Markdown')
+    if (format === 'md' && file.kind === 'project') return main.saveAs(file.title, 'md', tasksMarkdown(main.drive.workOf(docId), file.title, payload.names || {}), $t('Markdown'))
     if (format === 'csv' && file.kind === 'table') return main.saveAs(file.title, 'csv', '\uFEFF' + tableCsv(doc.ydoc, payload.tableId, payload.view, tablesOf(main.drive, docId) || undefined), 'CSV')
     if (format === 'csv') return main.saveAs(file.title, 'csv', '\uFEFF' + exportCsv(doc.ydoc, payload.sheetId), 'CSV')
-    if (format === 'ipynb') return main.saveAs(file.title, 'ipynb', exportIpynb(doc.ydoc), 'Jupyter notebook')
-    if (format === 'ics') return main.saveAs(file.title, 'ics', exportIcs(doc.ydoc, file.title), 'Calendar')
-    if (format === 'vcf') return main.saveAs(file.title, 'vcf', toVcf(allContacts(doc.ydoc)), 'Contacts (vCard)')
+    if (format === 'ipynb') return main.saveAs(file.title, 'ipynb', exportIpynb(doc.ydoc), $t('Jupyter notebook'))
+    if (format === 'ics') return main.saveAs(file.title, 'ics', exportIcs(doc.ydoc, file.title), $t('Calendar'))
+    if (format === 'vcf') return main.saveAs(file.title, 'vcf', toVcf(allContacts(doc.ydoc)), $t('Contacts (vCard)'))
     if (format === 'raw') {
       const name = String(payload.name || file.title || 'untitled.txt')
       const dot = name.lastIndexOf('.')
-      return main.saveAs(dot > 0 ? name.slice(0, dot) : name, dot > 0 ? name.slice(dot + 1) : 'txt', String(payload.text ?? ''), 'File')
+      return main.saveAs(dot > 0 ? name.slice(0, dot) : name, dot > 0 ? name.slice(dot + 1) : 'txt', String(payload.text ?? ''), $t('File'))
     }
     if (format === 'svg') return main.saveAs(file.title, 'svg', String(payload.svg || ''), 'SVG image')
-    if (format === 'drawio') return main.saveAs(file.title, 'drawio', exportDrawio(doc.ydoc, { title: file.title }), 'draw.io diagram')
-    if (format === 'excalidraw') return main.saveAs(file.title, 'excalidraw', exportExcalidraw(doc.ydoc), 'Excalidraw drawing')
+    if (format === 'drawio') return main.saveAs(file.title, 'drawio', exportDrawio(doc.ydoc, { title: file.title }), $t('draw.io diagram'))
+    if (format === 'excalidraw') return main.saveAs(file.title, 'excalidraw', exportExcalidraw(doc.ydoc), $t('Excalidraw drawing'))
     if (file.kind === 'music') {
-      const [ext, label] = { wav: ['wav', 'Sound (.wav)'], m4a: ['m4a', 'Sound (.m4a)'], ogg: ['ogg', 'Sound (.ogg)'], stems: ['zip', 'Zip of recordings'], mid: ['mid', 'MIDI file'], dawproject: ['dawproject', 'DAWproject'] }[format]
+      const [ext, label] = { wav: ['wav', $t('Audio (.wav)')], m4a: ['m4a', $t('Audio (.m4a)')], ogg: ['ogg', $t('Audio (.ogg)')], stems: ['zip', $t('Zip of audio files')], mid: ['mid', 'MIDI file'], dawproject: ['dawproject', 'DAWproject'] }[format]
       return main.saveAs(file.title, ext, Buffer.from(payload.bytes), label)
     }
-    if (file.kind === 'solid' && payload.bytes) return main.saveAs(file.title, format, Buffer.from(payload.bytes), { step: 'STEP model', '3mf': '3D print', stl: 'Triangles (STL)', obj: 'Triangles (OBJ)', dxf: 'AutoCAD drawing', png: 'PNG image' }[format])
-    if (file.kind === 'design' && payload.bytes) return main.saveAs(file.title, ['mp4', 'webm', 'gif'].includes(payload.ext) ? payload.ext : 'mp4', Buffer.from(payload.bytes), payload.ext === 'gif' ? 'GIF' : 'Video')
-    if (file.kind === 'paint') return main.saveAs(file.title, format, Buffer.from(payload.bytes), { jpg: 'JPEG image', psd: 'Photoshop file' }[format] || 'PNG image')
+    if (file.kind === 'solid' && payload.bytes) return main.saveAs(file.title, format, Buffer.from(payload.bytes), { step: 'STEP model', '3mf': '3D print', stl: $t('Mesh (STL)'), obj: $t('Mesh (OBJ)'), dxf: $t('AutoCAD drawing'), png: 'PNG image' }[format])
+    if (file.kind === 'design' && payload.bytes) return main.saveAs(file.title, ['mp4', 'webm', 'gif'].includes(payload.ext) ? payload.ext : 'mp4', Buffer.from(payload.bytes), payload.ext === 'gif' ? 'GIF' : $t('Video'))
+    if (file.kind === 'paint') return main.saveAs(file.title, format, Buffer.from(payload.bytes), { jpg: 'JPEG image', psd: $t('Photoshop file') }[format] || 'PNG image')
     if (format === 'png') return main.saveAs(file.title, 'png', Buffer.from(String(payload.png || ''), 'base64'), 'PNG image')
-    if (format === 'pptx') return main.saveAs(file.title, 'pptx', await exportPptx(doc.ydoc, { title: file.title }), 'PowerPoint presentation')
+    if (format === 'pptx') return main.saveAs(file.title, 'pptx', await exportPptx(doc.ydoc, { title: file.title }), $t('PowerPoint presentation'))
     if (format === 'pdf') return main.saveAs((file.kind === 'table' && String(payload.name || '').slice(0, 120)) || file.title, 'pdf', await pdfOf(doc, file, payload), 'PDF')
-    throw new Error(`Can't export as ${format}.`)
+    throw new Error($t('Can’t export as {format}.', { format }))
   })
 
   // Prints a page the window laid out (renderer/printable.js), from a hidden
   // window that runs nothing.
   async function printPage (html, options) {
-    if (typeof html !== 'string' || !html) throw new Error('There’s nothing to print.')
+    if (typeof html !== 'string' || !html) throw new Error($t('There’s nothing to print.'))
     const dir = await fs.mkdtemp(path.join(app.getPath('temp'), 'commonplace-print-'))
     const page = new BrowserWindow({ show: false, width: 1180, height: 820, webPreferences: { sandbox: true, javascript: false } })
     try {
@@ -143,21 +144,21 @@ export function registerExporting (handle, main) {
   handle('page:save', async (_e, docId, payload, password) => {
     const file = main.drive.describe(docId)
     const doc = main.drive.getDoc(docId)
-    if (!file || !doc) throw new Error('This file is no longer in your Drive.')
+    if (!file || !doc) throw new Error($t('This file is no longer in your Drive.'))
     let html = payload?.html
     let wide = false
     if (payload?.pages) { html = picturePages(payload.pages); wide = true } else if (file.kind === 'sheet') {
       html = sheetTables(sheetList(doc.ydoc).map((s) => ({ name: s.name, rows: parseCsv(exportCsv(doc.ydoc, s.id)) })).filter((s) => s.rows.some((r) => r.some(Boolean))))
       wide = true
     } else if (file.kind === 'code') html = plainText(doc.ydoc.getText('source').toString())
-    if (!html) throw new Error('There’s nothing in it to read yet.')
-    return main.saveAs(file.title, 'html', readingPage({ title: file.title || 'Untitled', by: main.drive.me().name, html, wide }, { password: String(password || '') }), 'Web page')
+    if (!html) throw new Error($t('This file contains nothing to read yet.'))
+    return main.saveAs(file.title, 'html', readingPage({ title: file.title || $t('Untitled'), by: main.drive.me().name, html, wide }, { password: String(password || '') }), $t('Web page'))
   })
 
   // A design's frames as a PDF, a page each at the frame's size, printed as
   // vector in one go; a publication's then made ready for where it's going.
   async function designPdf ({ frames, faces = '', print = null }) {
-    if (!Array.isArray(frames) || !frames.length) throw new Error('There’s no frame to export.')
+    if (!Array.isArray(frames) || !frames.length) throw new Error($t('There’s no frame to export.'))
     const list = frames.slice(0, 1000).map((f) => ({ svg: String(f.svg || ''), w: Math.max(1, Number(f.w) || 1), h: Math.max(1, Number(f.h) || 1) }))
     const sizes = [...new Set(list.map((f) => `${f.w}x${f.h}`))]
     const named = (f) => `s${sizes.indexOf(`${f.w}x${f.h}`)}`

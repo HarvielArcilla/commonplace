@@ -14,6 +14,7 @@
 //   update(base, bytes)       { state, update }: base, made to say what
 //                             newer bytes say, and what that changed
 
+import { $t } from '@commonplace/words'
 import { Worker } from 'node:worker_threads'
 
 // Each format, what it's edited as, and the endings that are it.
@@ -51,8 +52,8 @@ function start () {
     if (!waiting.size) w.unref()
     if (error) t.reject(new Error(error)); else t.resolve(result)
   })
-  w.on('error', (err) => lost(err.code === 'ERR_WORKER_OUT_OF_MEMORY' ? 'This file needs more memory than there is to spare.' : 'This file couldn’t be read. It may be damaged.'))
-  w.on('exit', () => lost('This file couldn’t be read. It may be damaged.'))
+  w.on('error', (err) => lost(err.code === 'ERR_WORKER_OUT_OF_MEMORY' ? $t('There isn’t enough memory to open this file.') : $t('This file couldn’t be read. It may be damaged.')))
+  w.on('exit', () => lost($t('This file couldn’t be read. It may be damaged.')))
   w.lost = lost
   return w
 }
@@ -63,7 +64,7 @@ function ask (task) {
   w.ref()
   return new Promise((resolve, reject) => {
     const id = ++last
-    waiting.set(id, { resolve, reject, timer: setTimeout(() => w.lost('This file is taking too long. It may be damaged, or too big.'), TIME_LIMIT) })
+    waiting.set(id, { resolve, reject, timer: setTimeout(() => w.lost($t('This file is taking too long to open. It may be damaged or too large.')), TIME_LIMIT) })
     w.postMessage({ id, ...task })
   })
 }

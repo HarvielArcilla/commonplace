@@ -1,6 +1,7 @@
 // Telling an AI's app how to reach commonplace: what goes in its settings,
 // and, for apps that keep those in a file we know, putting it there.
 
+import { $t } from '@commonplace/words'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -34,12 +35,12 @@ export function setupFor ({ bridge, socket, key, program = process.env.APPIMAGE 
 // Adds it to an app's own settings, leaving everything else in them alone
 // (and a copy of how they were beside them).
 export function addTo (appId, server, file = APPS[appId]?.file) {
-  if (!file || !fs.existsSync(path.dirname(file))) throw new Error('That app isn’t on this computer.')
+  if (!file || !fs.existsSync(path.dirname(file))) throw new Error($t('That app isn’t on this computer.'))
   let all = {}
   if (fs.existsSync(file)) {
     const text = fs.readFileSync(file, 'utf8')
-    try { all = JSON.parse(text.trim() || '{}') } catch { throw new Error('Its settings file couldn’t be read, so it was left alone. Copy the settings and add them yourself.') }
-    if (!all || typeof all !== 'object' || Array.isArray(all)) throw new Error('Its settings file isn’t as expected, so it was left alone. Copy the settings and add them yourself.')
+    try { all = JSON.parse(text.trim() || '{}') } catch { throw new Error($t('Its settings file couldn’t be read, so it was left alone. Copy the settings and add them yourself.')) }
+    if (!all || typeof all !== 'object' || Array.isArray(all)) throw new Error($t('Its settings file isn’t as expected, so it was left alone. Copy the settings and add them yourself.'))
     fs.writeFileSync(`${file}.before-commonplace`, text)
   }
   all.mcpServers = { ...(all.mcpServers || {}), commonplace: server }

@@ -2,6 +2,7 @@
 // on one of the two tasks; this finds the other wherever it is, shows a
 // board what's known of those outside it, and moves dates along.
 
+import { $t } from '@commonplace/words'
 import { canEdit } from '@commonplace/core'
 import { readTask } from '@commonplace/tasks/file'
 import { ELSEWHERE, change } from '@commonplace/tasks/where'
@@ -62,7 +63,7 @@ export class TaskLinks {
       key: issueKey(ydoc, c),
       type: c.type || 'task',
       place,
-      placeTitle: place ? this.files.get(place).title : 'Inbox',
+      placeTitle: place ? this.files.get(place).title : $t('Inbox'),
       edit: canEdit(this.engine.access(id)?.role),
       finished: isFinished(ydoc, c),
       start: c.start || null,
@@ -111,8 +112,8 @@ export class TaskLinks {
 
   // Changes a task wherever it is.
   _changeAnyTask (id, patch) {
-    if (this.files.get(id)?.type !== 'task') throw new Error('That task isn’t there any more.')
-    if (!canEdit(this.engine.access(id)?.role)) throw new Error('You can only view that task.')
+    if (this.files.get(id)?.type !== 'task') throw new Error($t('This task no longer exists.'))
+    if (!canEdit(this.engine.access(id)?.role)) throw new Error($t('You can only view this task.'))
     const ydoc = this.workOf(this._boardOf(id))
     if (readCard(ydoc, id)) { change(ydoc, () => updateCard(ydoc, id, patch), 'local'); return }
     // (In a folder that's no project.)
@@ -125,17 +126,17 @@ export class TaskLinks {
 
   // Why one can't wait for another, or null.
   whyNotWait (id, on) {
-    if (id === on) return 'A task can’t wait for itself.'
+    if (id === on) return $t('A task can’t depend on itself.')
     const all = this.ofType('task').filter((e) => !e.trashedAt && !e.ended).map((e) => ({ ...this.glance(e.docId).work, id: e.docId }))
     return comesBefore(needs(all), id, on) ? IN_A_CIRCLE : null
   }
 
   linkTasks (id, to, type) {
-    if (this.files.get(to)?.type !== 'task') throw new Error('That task isn’t there any more.')
+    if (this.files.get(to)?.type !== 'task') throw new Error($t('This task no longer exists.'))
     const why = type === 'waits' && this.whyNotWait(id, to)
     if (why) throw new Error(why)
     const ydoc = this.workOf(this._boardOf(id))
-    if (!canEdit(this.engine.access(id)?.role)) throw new Error('You can only view the task that would wait, so you can’t change it.')
+    if (!canEdit(this.engine.access(id)?.role)) throw new Error($t('You can only view the dependent task, so you can’t change it.'))
     if (readCard(ydoc, id)) link(ydoc, id, to, type, { by: this.identity.userId })
     else this._changeAnyTask(id, { [linkKey(to)]: { type, by: this.identity.userId, at: Date.now() } })
   }
@@ -156,7 +157,7 @@ export class TaskLinks {
         const key = issueKey(ydoc, c)
         const says = `${key || ''} ${c.title || ''}`.toLowerCase()
         if (!words.every((w) => says.includes(w))) continue
-        found.push({ id: c.id, title: c.title || '', key, type: c.type || 'task', place, placeTitle: place ? this.files.get(place).title : 'Inbox', finished: isFinished(ydoc, c), edit: canEdit(this.engine.access(c.id)?.role), exact: Boolean(key) && key.toLowerCase() === words[0], at: c.created || 0 })
+        found.push({ id: c.id, title: c.title || '', key, type: c.type || 'task', place, placeTitle: place ? this.files.get(place).title : $t('Inbox'), finished: isFinished(ydoc, c), edit: canEdit(this.engine.access(c.id)?.role), exact: Boolean(key) && key.toLowerCase() === words[0], at: c.created || 0 })
       }
       if (words.length === 0 && found.length >= MOST_FOUND) break
     }
@@ -181,7 +182,7 @@ export class TaskLinks {
 
   // The names of the tasks that start before this one is due, for a view
   // that hasn't its board (a calendar).
-  clashesOf (id) { return clashesAfter(this.workOf(this._boardOf(id)), id).map((t) => t.title || 'Untitled task') }
+  clashesOf (id) { return clashesAfter(this.workOf(this._boardOf(id)), id).map((t) => t.title || $t('Untitled task')) }
 
   // Puts dates back as they were.
   putDates (list) { for (const { id, start, due } of list) this._changeAnyTask(id, { start: start || null, due: due || null }) }

@@ -8,6 +8,7 @@
 //   part    { unit | raw, stack }    all that's in a place, in order: raw
 //                                    is what isn't shown
 
+import { $t } from '@commonplace/words'
 import crypto from 'node:crypto'
 import { Odf, attr, kid, kids, find, findAll, textOf, xmlOf, readText, toPx } from '@commonplace/formats/odf'
 import { wrapper, readTokens } from '@commonplace/formats/odf-words'
@@ -20,7 +21,7 @@ import { toLatex } from './math.js'
 const MAX_PICTURES = 80 * 1024 * 1024
 export const INDENT = 36 // a step, in points: half an inch
 const AROUND = new Set('text:section text:list text:list-item text:list-header text:table-of-content text:illustration-index text:table-index text:object-index text:user-index text:alphabetical-index text:bibliography text:index-body text:index-title'.split(' '))
-const OBJECTS = { chart: ['Chart', 'charts'], drawing: ['Drawing', 'drawings'], object: ['Embedded object', 'embedded objects'], box: ['Text box', 'text boxes'] }
+const OBJECTS = { chart: [$t('Chart'), $t('charts')], drawing: [$t('Drawing'), $t('drawings')], object: [$t('Embedded object'), $t('embedded objects')], box: [$t('Text box'), $t('text boxes')] }
 const px = (v) => Math.round(toPx(v)) || null
 export const refOf = (xml) => crypto.createHash('sha256').update(xml).digest('hex').slice(0, 16)
 export const isList = (w) => w.node ? w.node.name === 'text:list' : Boolean(w.list)
@@ -30,7 +31,7 @@ export class Text {
     const w = new Text()
     w.odf = await Odf.open(bytes, 'odt')
     w.body = kid(w.odf.body, 'office:text')
-    if (!w.body) throw new Error('This isn’t a text document commonplace can read.')
+    if (!w.body) throw new Error($t('This isn’t a text document commonplace can read.'))
     w.styles = new TextStyles(w.odf)
     w.look = w.styles.look()
     w.left = new Set()
@@ -41,7 +42,7 @@ export class Text {
     w.setup = w.page()
     w.parts = w.read(w.body)
     w.units = w.parts.filter((p) => p.unit).map((p) => p.unit)
-    if (find(w.body, 'text:tracked-changes') && find(w.body, 'text:changed-region')) w.left.add('tracked changes (shown as if accepted)')
+    if (find(w.body, 'text:tracked-changes') && find(w.body, 'text:changed-region')) w.left.add($t('tracked changes (shown as if accepted)'))
     if (find(w.body, 'office:annotation')) w.left.add('comments')
     return w
   }
@@ -209,8 +210,8 @@ export class Text {
     }
     if (kid(n, 'draw:object-ole')) return image ? { ...thing('object'), kind: 'object', src: image, width, height } : thing('object')
     if (image) return { kind: 'picture', src: image, label, width, height }
-    if (kid(n, 'draw:image')) this.left.add('pictures of a kind that can’t be shown')
-    return { kind: 'thing', label: label || 'Picture' }
+    if (kid(n, 'draw:image')) this.left.add($t('images in unsupported formats'))
+    return { kind: 'thing', label: label || $t('Picture') }
   }
 
   // ---- tables ---------------------------------------------------------------------------
@@ -225,7 +226,7 @@ export class Text {
       }
     }
     walk(t, false)
-    const whole = () => this.keptBlock(t, `Table: ${readText(t).slice(0, 200)}`)
+    const whole = () => this.keptBlock(t, $t('Table: {readText}', { readText: readText(t).slice(0, 200) }))
     if (!lines.length || lines.length > 5000) return whole()
     let ok = true
     const rows = lines.map(({ node, header }) => {

@@ -1,6 +1,7 @@
 // A form's answers as a table: a column for each question, filled in by an
 // automation (automations.js), so new answers go in as they arrive.
 
+import { $t } from '@commonplace/words'
 import { addTable, deleteTable, optionsFrom, readFields, readTables } from '@commonplace/tables/model'
 import { readQuestions } from '@commonplace/forms/model'
 import { wordFor } from './automations.js'
@@ -31,17 +32,17 @@ export async function formTable (drive, automations, formId) {
   // Answers are only for people who can change the form. In a shared folder
   // everyone would see the table, so there it's mine alone until I move it.
   const shared = drive.listFolders().find((f) => f.id === form.folderId)?.shared
-  const docId = await drive.create('table', `${form.title || 'Form'}: answers`, { folderId: shared ? null : form.folderId })
+  const docId = await drive.create('table', `${form.title || $t('Form')}: responses`, { folderId: shared ? null : form.folderId })
   const { ydoc } = drive.getDoc(docId)
   const old = readTables(ydoc)
   let tableId
   ydoc.transact(() => {
-    tableId = addTable(ydoc, { name: 'Answers', fields: [{ name: 'Who', type: 'text' }, { name: 'Answered', type: 'date' }, ...questions.map(columnFor)] })
+    tableId = addTable(ydoc, { name: $t('Responses'), fields: [{ name: $t('Respondent'), type: 'text' }, { name: $t('Submitted'), type: 'date' }, ...questions.map(columnFor)] })
     for (const t of old) deleteTable(ydoc, t.id)
   }, 'local')
   drive.changedFor(docId)
   const [who, when, ...columns] = readFields(ydoc, tableId)
-  const values = { [who.id]: '{{Who}}', [when.id]: '{{Answered}}', ...Object.fromEntries(columns.map((f, i) => [f.id, `{{${wordFor(questions[i].title)}}}`])) }
+  const values = { [who.id]: `{{${$t('Respondent')}}}`, [when.id]: `{{${$t('Submitted')}}}`, ...Object.fromEntries(columns.map((f, i) => [f.id, `{{${wordFor(questions[i].title)}}}`])) }
   automations.save({ when: { type: 'answer', docId: formId }, then: [{ do: 'record', docId, tableId, values }], past: true })
   return { docId, made: true, mine: Boolean(shared) }
 }

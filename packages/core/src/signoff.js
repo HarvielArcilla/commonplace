@@ -12,6 +12,8 @@
 // nobody can answer for someone else, and it shows when a file has changed
 // since it was approved. People who may comment may answer (threads.js).
 
+import { $t } from '@commonplace/words'
+
 export const SIGNOFF = 'signoff'
 export const ASKS = { approve: 'Approve', read: 'Read' }
 const ID = /^[a-z0-9]{4,24}$/
@@ -21,7 +23,7 @@ const USER = /^[0-9a-f]{64}$/
 export const signoffProof = (docId, askId, { yes, at, note, look }) => `commonplace/signoff|${docId}|${askId}|${yes ? 'yes' : 'no'}|${at}|${look || ''}|${note || ''}`
 
 export function addAsk (ydoc, { id, kind, people = null, by, due = null, note = '' }) {
-  if (!ASKS[kind]) throw new Error('Ask people to approve it or to read it.')
+  if (!ASKS[kind]) throw new Error($t('Request either approval or a read confirmation.'))
   ydoc.transact(() => ydoc.getMap(SIGNOFF).set(`ask:${id}`, { kind, people: people ? [...new Set(people)].slice(0, 500) : null, by, at: Date.now(), due: DAY.test(due || '') ? due : null, note: String(note || '').trim().slice(0, 500) }), 'local-meta')
 }
 

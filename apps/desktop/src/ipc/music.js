@@ -1,6 +1,7 @@
 // commonMusic: the sounds a song plays, kept as files beside it, and music
 // from other programs (MIDI, MusicXML, DAWproject).
 
+import { $t } from '@commonplace/words'
 import { dialog } from 'electron'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -31,7 +32,7 @@ export const readSongFile = orDamaged(async (name, bytes, keep) => {
 export function registerMusic (handle, main) {
   const beside = (docId) => {
     const about = main.drive.describe(String(docId))
-    if (about?.kind !== 'music' || !canEdit(about.role)) throw new Error('This song can’t be changed by you.')
+    if (about?.kind !== 'music' || !canEdit(about.role)) throw new Error($t('You don’t have permission to edit this song.'))
     return about.folderId || null
   }
   // What a file becomes: a sound beside the song, or tracks to put in it.
@@ -40,13 +41,13 @@ export function registerMusic (handle, main) {
     const ext = extOf(name)
     const keep = (n, b) => main.withFile(n, b, (file) => main.drive.upload(file, { folderId }))
     if (SONGS.includes(ext)) return { name, song: await readSongFile(name, bytes, keep) }
-    if (!SOUNDS.includes(ext)) throw new Error(`“${name}” isn’t a kind of music file commonMusic reads.`)
+    if (!SOUNDS.includes(ext)) throw new Error($t('commonMusic doesn’t support “{name}” files.', { name }))
     return { name, source: await keep(name, bytes), font: ext === 'sf2' }
   }
   handle('music:take', (_e, docId, name, bytes) => take(docId, String(name), Buffer.from(bytes)))
   handle('music:bring', async (_e, docId, only) => {
     const folderId = beside(docId)
-    const { canceled, filePaths } = await dialog.showOpenDialog(main.win, { properties: ['openFile', 'multiSelections'], filters: [{ name: only === 'sounds' ? 'Recordings and SoundFonts' : 'Music', extensions: only === 'sounds' ? SOUNDS : [...SOUNDS, ...SONGS] }] })
+    const { canceled, filePaths } = await dialog.showOpenDialog(main.win, { properties: ['openFile', 'multiSelections'], filters: [{ name: only === 'sounds' ? $t('Audio files and SoundFonts') : $t('Music'), extensions: only === 'sounds' ? SOUNDS : [...SOUNDS, ...SONGS] }] })
     const out = []
     for (const file of canceled ? [] : filePaths) {
       const name = path.basename(file)

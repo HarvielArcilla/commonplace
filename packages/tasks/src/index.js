@@ -2,6 +2,7 @@
 // (packages/projects), and what the Drive needs to merge and restore one.
 // Its views live in the desktop app.
 
+import { $t } from '@commonplace/words'
 import * as Y from 'yjs'
 import { allCards, readLists, LISTS, LIST_DATA, CARDS } from './model.js'
 import { cardMap } from './where.js'
@@ -16,7 +17,7 @@ function units (ydoc) {
   const out = new Map()
   for (const c of allCards(ydoc)) {
     const { id, pos, finishedAt, next, ...props } = c
-    out.set(`card|${id}`, { kind: 'card', sig: JSON.stringify(props), text: [c.title || 'Untitled task', c.notes].filter(Boolean).join('\n'), props: c, prev: null })
+    out.set(`card|${id}`, { kind: 'card', sig: JSON.stringify(props), text: [c.title || $t('Untitled task'), c.notes].filter(Boolean).join('\n'), props: c, prev: null })
   }
   for (const l of readLists(ydoc)) out.set(`list|${l.id}`, { kind: 'list', sig: l.name, text: l.name, prev: null })
   return out

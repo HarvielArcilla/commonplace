@@ -7,18 +7,19 @@
 // source: { docId } for an upload, { rootId, rel } for a file on this
 // computer. Read-only.
 
+import { $t, locale } from '@commonplace/words'
 import { el, svg, toast, cleanError } from './ui.js'
 import { icons } from './icons.js'
 import { cp, formatBytes } from './state.js'
 import { createCodeViewer } from '@commonplace/code/editor'
 
-const failed = (box, err) => box.replaceChildren(el('div', { class: 'empty' }, el('h2', {}, 'This file couldn’t be shown'), el('p', {}, cleanError(err))))
+const failed = (box, err) => box.replaceChildren(el('div', { class: 'empty' }, el('h2', {}, $t('This file couldn’t be displayed')), el('p', {}, cleanError(err))))
 
 // Fills box with the viewer for `view`; returns { destroy }.
 export function mountViewer (box, view, source, name) {
-  box.replaceChildren(el('p', { class: 'file-note view-wait' }, 'Opening…'))
+  box.replaceChildren(el('p', { class: 'file-note view-wait' }, $t('Opening…')))
   const go = { database: async (...a) => (await import('./database-view.js')).database(...a), table: async (...a) => (await import('./data-view.js')).tables(...a), notebook: async (...a) => (await import('./notebook-outputs.js')).notebook(...a), picture, comic, apple, font, archive, drawing: async (...a) => (await import('./drawing-view.js')).drawing(...a), model: async (...a) => (await import('./model-view.js')).model(...a), map: async (...a) => (await import('./map-view.js')).map(...a) }[view]
-  if (!go) { failed(box, new Error('There’s no viewer for this kind of file.')); return { destroy () {} } }
+  if (!go) { failed(box, new Error($t('There’s no viewer for this type of file.'))); return { destroy () {} } }
   const done = []
   Promise.resolve(go(box, source, name, done)).catch((err) => failed(box, err))
   return { destroy () { for (const fn of done) fn() } }
@@ -29,7 +30,7 @@ export function mountViewer (box, view, source, name) {
 async function picture (box, source, name) {
   const p = await cp.viewPicture(source)
   const img = el('img', { src: p.src, alt: name || '' })
-  box.replaceChildren(el('div', { class: 'file-stage-media' }, p.turn > 1 ? await turned(img, p.turn) : img, p.raw ? el('p', { class: 'file-note' }, `Camera RAW, ${p.width.toLocaleString()} × ${p.height.toLocaleString()}: the picture your camera made. To develop the RAW itself, open it in a photo app.`) : null))
+  box.replaceChildren(el('div', { class: 'file-stage-media' }, p.turn > 1 ? await turned(img, p.turn) : img, p.raw ? el('p', { class: 'file-note' }, $t('Camera RAW, {width} × {height}: the preview embedded by your camera. To develop the RAW file, open it in a photo app.', { width: p.width.toLocaleString(locale()), height: p.height.toLocaleString(locale()) })) : null))
 }
 
 // A picture turned the way up its EXIF orientation (2-8) says.
@@ -60,7 +61,7 @@ async function archive (box, source, name, done) {
     const out = [crumb(name, parts.length || last ? '' : null)]
     parts.forEach((p, i) => out.push(el('span', { class: 'zip-sep', 'aria-hidden': 'true' }, '/'), crumb(p, i < parts.length - 1 || last ? parts.slice(0, i + 1).join('/') : null)))
     if (last) out.push(el('span', { class: 'zip-sep', 'aria-hidden': 'true' }, '/'), crumb(last))
-    return el('nav', { class: 'zip-path', 'aria-label': 'Where you are in this archive' }, ...out)
+    return el('nav', { class: 'zip-path', 'aria-label': $t('Location in this archive') }, ...out)
   }
   const list = (to) => {
     close()
@@ -78,15 +79,15 @@ async function archive (box, source, name, done) {
     const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true })
     const row = (label, side, icon, onclick) => el('li', {}, el('button', { type: 'button', class: 'zip-row', onclick }, icon, el('span', { class: 'zip-name' }, label), el('span', { class: 'zip-side' }, side)))
     box.replaceChildren(el('div', { class: 'zip' }, path(), el('ul', { class: 'zip-list' },
-      ...[...folders.keys()].sort(byName).map((n) => row(n, `${folders.get(n).toLocaleString()} file${folders.get(n) === 1 ? '' : 's'}`, svg(icons.folder), () => list(at + n))),
+      ...[...folders.keys()].sort(byName).map((n) => row(n, $t('{get} {get2, plural, one {file} other {files}}', { get: folders.get(n).toLocaleString(locale()), get2: folders.get(n) }), svg(icons.folder), () => list(at + n))),
       ...here.sort((a, b) => byName(a.name, b.name)).map((f) => row(f.name, f.size == null ? '' : formatBytes(f.size), svg(icons.file), () => open(f)))),
-    files.length ? null : el('p', { class: 'file-note' }, 'This archive is empty.')))
+    files.length ? null : el('p', { class: 'file-note' }, $t('This archive is empty.'))))
   }
   const open = async (f) => {
     close()
     const src = { ...source, entry: f.path }
-    const stage = el('div', { class: 'zip-stage' }, el('p', { class: 'file-note view-wait' }, 'Opening…'))
-    const save = el('button', { type: 'button', class: 'btn btn-quiet', onclick: async () => { try { const n = await cp.saveEntry(src); if (n) toast(`Saved ${n}.`) } catch (err) { toast(cleanError(err)) } } }, 'Save a copy…')
+    const stage = el('div', { class: 'zip-stage' }, el('p', { class: 'file-note view-wait' }, $t('Opening…')))
+    const save = el('button', { type: 'button', class: 'btn btn-quiet', onclick: async () => { try { const n = await cp.saveEntry(src); if (n) toast($t('{n} saved.', { n })) } catch (err) { toast(cleanError(err)) } } }, $t('Save a copy…'))
     box.replaceChildren(el('div', { class: 'zip' }, el('div', { class: 'zip-bar' }, path(f.name), save), stage))
     try {
       const p = await cp.viewEntry(src)
@@ -96,13 +97,13 @@ async function archive (box, source, name, done) {
         const url = URL.createObjectURL(new Blob([p.bytes], { type: p.type }))
         const holder = el('div', { class: p.kind === 'pdf' ? 'file-stage-pdf' : 'file-stage-media' }, p.kind === 'image' ? el('img', { src: url, alt: f.name }) : null)
         stage.replaceChildren(holder)
-        const pdf = p.kind === 'pdf' ? (await import('./pdf-view.js')).mountPdf({ parent: holder, src: url, onError: () => failed(stage, new Error('This PDF couldn’t be shown.')) }) : null
+        const pdf = p.kind === 'pdf' ? (await import('./pdf-view.js')).mountPdf({ parent: holder, src: url, onError: () => failed(stage, new Error($t('This PDF couldn’t be displayed.'))) }) : null
         inner = { destroy () { pdf?.destroy?.(); URL.revokeObjectURL(url) } }
       } else if (p.kind === 'text') {
         const holder = el('div', { class: 'file-text' })
-        stage.replaceChildren(holder, p.cut ? el('p', { class: 'file-note' }, 'Showing the first 2 MB.') : '')
+        stage.replaceChildren(holder, p.cut ? el('p', { class: 'file-note' }, $t('Showing the first 2 MB.')) : '')
         inner = createCodeViewer({ parent: holder, text: p.text, fileName: f.name })
-      } else stage.replaceChildren(el('div', { class: 'empty' }, el('h2', {}, p.risky ? 'This file can run programs' : 'This can’t be shown from inside an archive'), el('p', {}, p.risky ? 'Save a copy only if you trust where the archive came from.' : 'Save a copy, then open that.')))
+      } else stage.replaceChildren(el('div', { class: 'empty' }, el('h2', {}, p.risky ? $t('This file can run programs') : $t('This can’t be previewed from inside an archive')), el('p', {}, p.risky ? $t('Save a copy only if you trust the source of this archive.') : $t('Save a copy, then open it.'))))
     } catch (err) { failed(stage, err) }
   }
   list('')
@@ -124,20 +125,20 @@ export async function addSubtitles (video, source) {
 
 async function comic (box, source) {
   const { pages } = await cp.viewComic(source, null)
-  if (!pages) throw new Error('There are no pages in this comic.')
+  if (!pages) throw new Error($t('This comic has no pages.'))
   let at = 0
   const img = el('img', { class: 'comic-page', alt: '' })
   const where = el('span', { class: 'comic-at' })
   const show = async () => {
-    where.textContent = `${at + 1} of ${pages}`
+    where.textContent = $t('{at} of {pages}', { at: at + 1, pages })
     const p = await cp.viewComic(source, at)
     if (p?.src) img.src = p.src
   }
   const step = (by) => { const next = Math.max(0, Math.min(pages - 1, at + by)); if (next !== at) { at = next; show() } }
   const stage = el('div', { class: 'comic', tabindex: '0', onkeydown: (e) => { if (e.key === 'ArrowRight' || e.key === ' ') step(1); if (e.key === 'ArrowLeft') step(-1) } },
-    el('button', { type: 'button', class: 'book-turn prev', 'aria-label': 'Previous page', onclick: () => step(-1) }, '‹'),
+    el('button', { type: 'button', class: 'book-turn prev', 'aria-label': $t('Previous page'), onclick: () => step(-1) }, '‹'),
     img,
-    el('button', { type: 'button', class: 'book-turn next', 'aria-label': 'Next page', onclick: () => step(1) }, '›'),
+    el('button', { type: 'button', class: 'book-turn next', 'aria-label': $t('Next page'), onclick: () => step(1) }, '›'),
     where)
   box.replaceChildren(stage)
   stage.focus()
@@ -148,16 +149,16 @@ async function comic (box, source) {
 
 async function apple (box, source, name) {
   const { src } = await cp.viewApple(source)
-  const maker = { sketch: 'Sketch', procreate: 'Procreate', kra: 'Krita', ora: 'a drawing app' }[name.split('.').pop().toLowerCase()]
+  const maker = { sketch: $t('Sketch'), procreate: $t('Procreate'), kra: $t('Krita'), ora: $t('a drawing app') }[name.split('.').pop().toLowerCase()]
   if (maker) {
-    box.replaceChildren(el('div', { class: 'file-stage-media apple' }, src ? el('img', { src, alt: name }) : null, el('p', { class: 'file-note' }, src ? `Made in ${maker}: this is the picture it keeps inside.` : `Made in ${maker}, and it keeps no picture of itself to show.`)))
+    box.replaceChildren(el('div', { class: 'file-stage-media apple' }, src ? el('img', { src, alt: name }) : null, el('p', { class: 'file-note' }, src ? $t('Created in {maker}. This is the preview image saved in the file.', { maker }) : $t('Created in {maker}. The file contains no preview image.', { maker }))))
     return
   }
   box.replaceChildren(el('div', { class: 'file-stage-media apple' },
-    src ? el('img', { src, alt: 'Its first page' }) : null,
+    src ? el('img', { src, alt: $t('First page') }) : null,
     el('p', { class: 'file-note' }, src
-      ? 'Made in Apple’s Pages, Numbers or Keynote: what shows here is the picture of its first page that it keeps inside. To edit it, open it in that app and export it as Word, Excel or PowerPoint.'
-      : 'Made in Apple’s Pages, Numbers or Keynote, and it keeps no picture of itself to show. Open it in that app, or export it as Word, Excel or PowerPoint.')))
+      ? $t('Created in Apple Pages, Numbers or Keynote. This is the first-page preview saved in the file. To edit it, open it in that app and export it as Word, Excel or PowerPoint.')
+      : $t('Created in Apple Pages, Numbers or Keynote. The file contains no preview. Open it in that app, or export it as Word, Excel or PowerPoint.'))))
 }
 
 // ---- fonts ------------------------------------------------------------------------
@@ -173,9 +174,9 @@ async function font (box, source, name, done) {
   const sample = (size, text) => el('p', { class: 'font-sample', style: `font-family:"${family}";font-size:${size}px` }, text)
   box.replaceChildren(el('div', { class: 'font-view' },
     el('h2', { class: 'font-name' }, name.replace(/\.[^.]+$/, '')),
-    sample(64, 'Aa Bb Cc'),
-    sample(32, 'The quick brown fox jumps over the lazy dog'),
-    sample(20, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 & ! ? ( ) “ ”'),
-    sample(15, 'Gardens are not made by singing “Oh, how beautiful,” and sitting in the shade.'),
-    el('p', { class: 'file-note' }, 'To use it everywhere on this computer, open it in another app and install it.')))
+    sample(64, $t('Aa Bb Cc')),
+    sample(32, $t('The quick brown fox jumps over the lazy dog')),
+    sample(20, $t('ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 & ! ? ( ) “ ”')),
+    sample(15, $t('Gardens are not made by singing “Oh, how beautiful,” and sitting in the shade.')),
+    el('p', { class: 'file-note' }, $t('To use this font in all of your apps, open it in another app and install it.'))))
 }

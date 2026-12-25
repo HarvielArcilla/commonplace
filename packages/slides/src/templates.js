@@ -1,5 +1,6 @@
 // Ready-made decks for "New from a template".
 
+import { $t } from '@commonplace/words'
 import * as Y from 'yjs'
 import { addSlide, slideMap, DECK, NEW_DECK_FONT } from './model.js'
 
@@ -37,26 +38,26 @@ function deck (ydoc, slides, theme = {}) {
 export const slideTemplates = [
   {
     id: 'slides.update',
-    name: 'Project update',
-    description: 'Where things stand, what’s next and what you need',
+    name: $t('Project update'),
+    description: $t('Where things stand, what’s next and what you need'),
     build: (ydoc) => deck(ydoc, [
-      { layout: 'title', title: 'Project update', body: 'Team name · Date' },
-      { layout: 'content', title: 'Where we are', body: ['What shipped since last time', 'What’s in progress', 'How we’re doing against the plan'] },
-      { layout: 'content', title: 'What’s next', body: ['The next milestone and its date', 'Who is doing what', 'What could slow us down'] },
-      { layout: 'content', title: 'What we need', body: ['Decisions', 'Help from other teams'] },
-      { layout: 'section', title: 'Questions?', bg: '#f3f5fa' }
+      { layout: 'title', title: $t('Project update'), body: $t('Team name · Date') },
+      { layout: 'content', title: $t('Where we are'), body: [$t('What shipped since last time'), $t('What’s in progress'), $t('How we’re doing against the plan')] },
+      { layout: 'content', title: $t('What’s next'), body: [$t('The next milestone and its date'), $t('Who is doing what'), $t('What could slow us down')] },
+      { layout: 'content', title: $t('What we need'), body: [$t('Decisions'), $t('Help from other teams')] },
+      { layout: 'section', title: $t('Questions?'), bg: '#f3f5fa' }
     ])
   },
   {
     id: 'slides.pitch',
-    name: 'Pitch',
-    description: 'Problem, idea, how it works and the ask',
+    name: $t('Pitch'),
+    description: $t('Problem, idea, how it works and the ask'),
     build: (ydoc) => deck(ydoc, [
-      { layout: 'title', title: 'The idea, in a few words', body: 'Your name', bg: '#f7f3ea' },
-      { layout: 'content', title: 'The problem', body: ['Who has it', 'What it costs them today'], notes: 'Tell one person’s story.' },
-      { layout: 'content', title: 'Our answer', body: ['What it is', 'Why it works now'] },
-      { layout: 'content', title: 'How it works', body: ['Step one', 'Step two', 'Step three'] },
-      { layout: 'content', title: 'The ask', body: ['What we need', 'What happens next'] }
+      { layout: 'title', title: $t('The idea, in a few words'), body: $t('Your name'), bg: '#f7f3ea' },
+      { layout: 'content', title: $t('The problem'), body: [$t('Who has it'), $t('What it costs them today')], notes: $t('Tell one person’s story.') },
+      { layout: 'content', title: $t('Our answer'), body: [$t('What it is'), $t('Why it works now')] },
+      { layout: 'content', title: $t('How it works'), body: [$t('Step one'), $t('Step two'), $t('Step three')] },
+      { layout: 'content', title: $t('The ask'), body: [$t('What we need'), $t('What happens next')] }
     ], { accent: '#9a3d2e' })
   }
 ]

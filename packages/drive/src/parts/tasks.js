@@ -11,6 +11,7 @@
 // Tasks outside any project are the inbox's (board null): they're mine, in
 // no folder. In a folder that isn't a project they're files like any other.
 
+import { $t } from '@commonplace/words'
 import * as Y from 'yjs'
 import { canEdit, canComment } from '@commonplace/core'
 import { readThreads, addThread, reply, mentionsIn } from '@commonplace/core/threads'
@@ -132,7 +133,7 @@ export class Tasks {
   workOf (id) {
     if (id === INBOX) return keepCards(this._inboxBoard ||= (() => { const y = new Y.Doc(); initTasks(y); return y })(), this._gather(INBOX).cards)
     const ydoc = this.getDoc(id)?.ydoc
-    if (!ydoc || this.files.get(id)?.type !== 'project') throw new Error('That is no longer in your Drive.')
+    if (!ydoc || this.files.get(id)?.type !== 'project') throw new Error($t('This is no longer in your Drive.'))
     return keepCards(ydoc, this._gather(id).cards)
   }
 
@@ -213,15 +214,15 @@ export class Tasks {
   // epic's too), their comments and everything else. It takes a number where it arrives and remembers the old one.
   // Returns the task's id. folderId: where in the project, if not at its top.
   moveTask (id, to = INBOX, { folderId = null } = {}) {
-    if (this.files.get(id)?.type !== 'task') throw new Error('That task isn’t there any more.')
+    if (this.files.get(id)?.type !== 'task') throw new Error($t('This task no longer exists.'))
     const target = to && this.files.get(to)
-    if (to && target?.type !== 'project') throw new Error('Choose a project to move it to.')
-    if (to && !canEdit(this.engine.access(to)?.role)) throw new Error('You can only view that project, so you can’t add to it.')
+    if (to && target?.type !== 'project') throw new Error($t('Choose a project to move it to.'))
+    if (to && !canEdit(this.engine.access(to)?.role)) throw new Error($t('You can only view that project, so you can’t add to it.'))
     const home = this.projectAround(id)?.docId || INBOX
     const loose = !home && Boolean(this.shared.placeOf(id)) // (in a folder that's no project)
     if (home === to && !loose) return id
     const board = this.workOf(home)
-    if (home && !canEdit(this.engine.access(home)?.role)) throw new Error('You can only view the project it’s in, so you can’t take it out.')
+    if (home && !canEdit(this.engine.access(home)?.role)) throw new Error($t('You can only view the current project, so you can’t move tasks out of it.'))
     const all = loose ? [{ id, ...readTask(this.getDoc(id).ydoc) }] : allCards(board)
     const moving = [id]
     for (const x of moving) for (const c of all) if ((c.parent === x || c.epic === x) && !moving.includes(c.id)) moving.push(c.id)
@@ -255,17 +256,17 @@ export class Tasks {
   // of each: { places: [{ id, title, edit, lists }], people, cards }.
   everything () {
     const people = { [this.identity.userId]: this.identity.name }
-    const boards = [...this._boards(), { docId: INBOX, title: 'Inbox', edit: true }]
+    const boards = [...this._boards(), { docId: INBOX, title: $t('Inbox'), edit: true }]
     const places = []
     const cards = boards.flatMap(({ docId, title, edit }) => {
       const ydoc = this.workOf(docId)
       const lists = readLists(ydoc)
-      places.push({ id: docId, title, edit, lists: lists.length ? lists.map((l) => l.name) : ['To do'] })
+      places.push({ id: docId, title, edit, lists: lists.length ? lists.map((l) => l.name) : [$t('To do')] })
       const sprints = new Map(readSprints(ydoc).map((s) => [s.id, s]))
       return allCards(ydoc).map(({ notes, ...c }) => {
-        if (c.assignee && !people[c.assignee]) people[c.assignee] = docId ? this._nameIn(docId, c.assignee) : 'Someone'
+        if (c.assignee && !people[c.assignee]) people[c.assignee] = docId ? this._nameIn(docId, c.assignee) : $t('Someone')
         const s = sprints.get(c.sprint)
-        return { ...c, notes: notes ? String(notes).slice(0, 300) : '', place: docId, placeTitle: title, edit, key: issueKey(ydoc, c), finished: isFinished(ydoc, c), listName: lists.find((l) => l.id === c.list)?.name || lists[0]?.name || 'To do', sprintName: s && s.state !== 'closed' ? s.name : null, running: s?.state === 'active', waits: waitingFor(ydoc, c.id).length > 0 }
+        return { ...c, notes: notes ? String(notes).slice(0, 300) : '', place: docId, placeTitle: title, edit, key: issueKey(ydoc, c), finished: isFinished(ydoc, c), listName: lists.find((l) => l.id === c.list)?.name || lists[0]?.name || $t('To do'), sprintName: s && s.state !== 'closed' ? s.name : null, running: s?.state === 'active', waits: waitingFor(ydoc, c.id).length > 0 }
       })
     })
     return { places, people, cards }
@@ -275,13 +276,13 @@ export class Tasks {
   // of that name there.
   changeTask (board, id, { listName, ...patch }) {
     const ydoc = this.workOf(board)
-    if (board && !canEdit(this.engine.access(board)?.role)) throw new Error('You can only view the project that’s in.')
+    if (board && !canEdit(this.engine.access(board)?.role)) throw new Error($t('You can only view this task’s project.'))
     const c = readCard(ydoc, id)
-    if (!c) throw new Error('That task isn’t there any more.')
+    if (!c) throw new Error($t('This task no longer exists.'))
     if (listName !== undefined) {
       const list = readLists(ydoc).find((l) => l.name.toLowerCase() === String(listName).toLowerCase())
-      if (!list) throw new Error(`${board ? this.files.get(board).title : 'Your inbox'} has no list called “${listName}”.`)
-      if (!canMove(ydoc, c.list, list.id)) throw new Error(`From where it is, it can’t go straight to “${list.name}” there.`)
+      if (!list) throw new Error($t('{hasBoard, select, true {{title}} other {Your inbox}} has no list named “{listName}”.', { title: board ? this.files.get(board).title : '', hasBoard: Boolean(board), listName }))
+      if (!canMove(ydoc, c.list, list.id)) throw new Error($t('Tasks in this list can’t be moved directly to “{name}”.', { name: list.name }))
       patch.list = list.id
     }
     change(ydoc, () => updateCard(ydoc, id, patch), 'local')
@@ -310,10 +311,10 @@ export class Tasks {
 
   // how: with an update, how it's going (story.js), which shows on the task.
   sayOnTask (id, text, how = null) {
-    if (this.files.get(id)?.type !== 'task') throw new Error('That task isn’t in your Drive any more.')
+    if (this.files.get(id)?.type !== 'task') throw new Error($t('This task is no longer in your Drive.'))
     const role = this.engine.access(id)?.role
-    if (!canEdit(role) && !canComment(role)) throw new Error('You can only view this task.')
-    if (how && (!HOW[how] || !canEdit(role))) throw new Error('Only people who can edit a task can say how it’s going.')
+    if (!canEdit(role) && !canComment(role)) throw new Error($t('You can only view this task.'))
+    if (how && (!HOW[how] || !canEdit(role))) throw new Error($t('Only people who can edit a task can post updates.'))
     const { ydoc } = this.getDoc(id)
     // (Written on a copy, so that a commenter's goes the way comments do.)
     const copy = new Y.Doc()

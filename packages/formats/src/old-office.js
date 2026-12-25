@@ -4,11 +4,12 @@
 // charts and layout aren't read, and macros are never looked at. Every
 // length in these files is checked against what's really there.
 
+import { $t } from '@commonplace/words'
 import CFB from 'cfb'
 import WordExtractor from 'word-extractor'
 
-const damaged = () => new Error('This file couldn’t be read. It may be damaged.')
-const locked = () => new Error('This file has a password, so it can’t be read here. Open it in Office and save it without one.')
+const damaged = () => new Error($t('This file couldn’t be read. It may be damaged.'))
+const locked = () => new Error($t('This file is password-protected, so it can’t be read here. Open it in Office and save it without a password.'))
 
 function open (bytes) {
   try { return CFB.read(bytes, { type: 'buffer' }) } catch { throw damaged() }
@@ -167,7 +168,7 @@ export function readXls (bytes) {
     }
     // (Widths past the last thing in the sheet say nothing.)
     const last = cells.reduce((m, x) => Math.max(m, x.c), -1)
-    out.push({ name: s.name || `Sheet ${out.length + 1}`, cells, widths: widths.slice(0, last + 1) })
+    out.push({ name: s.name || $t('Sheet {outCount}', { outCount: out.length + 1 }), cells, widths: widths.slice(0, last + 1) })
   }
   if (!out.length) throw damaged()
   return { sheets: out, formulas, cut }
@@ -233,7 +234,7 @@ export function readPpt (bytes) {
     }
   }
   for (const s of slides) { const h = where.has(s.ref) && head(where.get(s.ref)); if (h?.type === 1006) boxes(h, s.texts) }
-  if (!slides.length) throw new Error('There are no slides in this file.')
+  if (!slides.length) throw new Error($t('This file contains no slides.'))
   // (A paragraph ends with \r; \v is a line break inside one.)
   const tidy = (t) => t.replace(/\v/g, '\n').split(/\r/).map((x) => x.replace(/[\u0000-\u0008\u000e-\u001f]/g, '').trim()).filter(Boolean)  
   return {
@@ -269,6 +270,6 @@ export async function readDoc (bytes) {
   const notes = doc.getFootnotes().trim()
   if (notes) out.push('<hr>', ...notes.split('\n').map((n) => `<p>${esc(n.trim())}</p>`))
   const html = out.join('').replace(/(<p><\/p>){3,}/g, '<p></p><p></p>')
-  if (!html.replace(/<[^>]*>/g, '').trim()) throw new Error('There are no words in this document.')
+  if (!html.replace(/<[^>]*>/g, '').trim()) throw new Error($t('This document contains no text.'))
   return html
 }

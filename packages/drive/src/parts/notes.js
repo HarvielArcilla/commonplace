@@ -12,6 +12,7 @@
 // pages, words, hours: { hour: seconds } }: time spent reading. Each computer
 // only writes its own, and adds to it (reading.js).
 
+import { $t } from '@commonplace/words'
 import crypto from 'node:crypto'
 import * as Y from 'yjs'
 import { dayKey } from '@commonplace/calendar/model'
@@ -26,8 +27,8 @@ const STYLES = new Set(['highlight', 'marker', 'underline', 'wavy', 'dotted', 'd
 export const notesApp = {
   type: 'notes',
   kind: 'notes',
-  name: 'My notes',
-  description: 'Your private highlights and notes on files.',
+  name: $t('My notes'),
+  description: $t('Your private highlights and notes on files.'),
   hidden: true,
   schemaVersion: 1,
   exports: [],
@@ -38,10 +39,10 @@ export const notesApp = {
 }
 
 const cleanAnchor = (a) => {
-  if (!a || typeof a !== 'object') throw new Error('Where is this note?')
+  if (!a || typeof a !== 'object') throw new Error($t('The note has no position.'))
   const out = {}
   for (const [k, v] of Object.entries(a).slice(0, 8)) if (typeof v === 'string' || typeof v === 'number') out[k] = typeof v === 'string' ? v.slice(0, 400) : v
-  if (typeof out.kind !== 'string') throw new Error('Where is this note?')
+  if (typeof out.kind !== 'string') throw new Error($t('The note has no position.'))
   return out
 }
 
@@ -54,7 +55,7 @@ export class Notes {
       if (doc) return doc
     }
     if (!make) return null
-    const docId = await this.create('notes', 'My notes')
+    const docId = await this.create('notes', $t('My notes'))
     return this.engine.getDoc(docId)
   }
 
@@ -67,7 +68,7 @@ export class Notes {
   }
 
   async addMyNote (fileId, { anchor, color = 'yellow', style = null, quote = '', text = '' }) {
-    if (!this.files.has(fileId)) throw new Error('That file isn’t in your Drive.')
+    if (!this.files.has(fileId)) throw new Error($t('This file isn’t in your Drive.'))
     const doc = await this._notesDoc()
     const id = crypto.randomBytes(8).toString('hex')
     const note = { anchor: cleanAnchor(anchor), color: COLORS.has(color) ? color : 'yellow', quote: String(quote).slice(0, 1000), text: String(text).slice(0, MAX_TEXT), at: Date.now() }
@@ -86,7 +87,7 @@ export class Notes {
     const doc = await this._notesDoc(false)
     const map = doc?.ydoc.getMap(NOTES).get(fileId)
     const old = map?.get(id)
-    if (!old) throw new Error('That note isn’t here.')
+    if (!old) throw new Error($t('This note doesn’t exist.'))
     const next = { ...old, editedAt: Date.now() }
     if (text !== undefined) next.text = String(text).slice(0, MAX_TEXT)
     if (color !== undefined && COLORS.has(color)) next.color = color

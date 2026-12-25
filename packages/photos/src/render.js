@@ -7,6 +7,7 @@
 // picture is kept in 16 bits a color, so many layers don't show as bands. A
 // picture with no layers and no glow is drawn in one go.
 
+import { $t } from '@commonplace/words'
 import { outputSize, curveTables } from './model.js'
 import { mixTable, toneTint, lutBytes, TONES } from './grade.js'
 import { BLENDS, BLURS, isPartial, changesAnything } from './layers.js'
@@ -63,7 +64,7 @@ const UNITS = { src: 0, curve: 1, mixer: 2, lut: 3, under: 4, mask: 5, blurred: 
 // drawn again.
 export function createPhotoRenderer (canvas, { onReady = () => {}, face = () => true, maskMax = MASK_MAX } = {}) {
   const gl = canvas.getContext('webgl2', { premultipliedAlpha: false, preserveDrawingBuffer: true, antialias: false })
-  if (!gl) throw new Error('This computer can’t draw photos with its graphics card.')
+  if (!gl) throw new Error($t('This computer’s graphics hardware can’t render photos.'))
   const deep = Boolean(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'))
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)

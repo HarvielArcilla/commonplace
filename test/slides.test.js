@@ -123,7 +123,7 @@ test('.pptx import: inherited placeholders, bullets, styles, pictures, notes and
   slidesApp.initContent(d)
   const { slides, left } = await openPptx(d, await samplePptx())
   assert.equal(slides, 1)
-  assert.deepEqual(left, ['pictures of a kind that can’t be shown']) // the .emf
+  assert.deepEqual(left, ['images in unsupported formats']) // the .emf
   const [id] = slideIds(d)
   const s = readSlide(d, id)
   assert.equal(s.bg, '#f3e6cf') // from the master

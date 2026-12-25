@@ -8,6 +8,7 @@
 // quiet minutes. It reads the book the way the window does, has no other
 // way into the app, and never shows.
 
+import { $t } from '@commonplace/words'
 import { BrowserWindow, ipcMain } from 'electron'
 import path from 'node:path'
 
@@ -63,7 +64,7 @@ function said (wc, channel, isIt, ms) {
   return new Promise((resolve) => {
     const done = (msg) => { clearTimeout(timer); ipcMain.removeListener(channel, on); resolve(msg) }
     const on = (e, msg) => { if (e.sender === wc && isIt(msg)) done(msg) }
-    const timer = setTimeout(() => done({ ok: false, error: 'too slow' }), ms)
+    const timer = setTimeout(() => done({ ok: false, error: 'timed out' }), ms)
     ipcMain.on(channel, on)
   })
 }
@@ -117,14 +118,14 @@ async function draw (here, ask) {
 export async function pictureOf (wc, rect) {
   const k = wc.getZoomFactor()
   const r = Object.fromEntries(['x', 'y', 'width', 'height'].map((n) => [n, Math.max(0, Math.round((Number(rect?.[n]) || 0) * k))]))
-  if (!r.width || !r.height) return { error: 'nothing to picture' }
+  if (!r.width || !r.height) return { error: $t('nothing to display') }
   try { return pixels(await wc.capturePage(r), r) } catch (err) { return { error: err.message } }
 }
 
 // (On a scaled display, 125% say, a picture can give its size in pixels or in
 // points, so it's worked out from how much there is.)
 function pixels (img, rect) {
-  if (!img || img.isEmpty()) return { error: 'an empty picture' }
+  if (!img || img.isEmpty()) return { error: $t('an empty image') }
   const data = img.toBitmap()
   const n = data.length / 4
   const k = Math.sqrt(n / (rect.width * rect.height))

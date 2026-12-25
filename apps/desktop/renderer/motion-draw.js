@@ -5,6 +5,7 @@
 // of them is one picture. Lines being drawn, words being written and colors
 // on their way are made again as they change.
 
+import { $t } from '@commonplace/words'
 import { blendOf, drawnBox, piecesSvg } from '@commonplace/design/render'
 import { FACE, childrenOf, facesIn, paintOrder } from '@commonplace/design/model'
 import { lastsOf, movingAt } from '@commonplace/design/motion'
@@ -29,7 +30,7 @@ async function picture (svg) {
 // scale: pixels to a canvas unit; clear: without the frame's own color.
 export async function movingFrame ({ shapes, motion, frame, scale = 1, clear = false }) {
   const f = shapes.find((s) => s.id === frame)
-  if (!f) throw new Error('That frame isn’t there any more.')
+  if (!f) throw new Error($t('That frame no longer exists.'))
   const names = facesIn([f, ...childrenOf(shapes, f.id)])
   await facesReady(names, ['', 'italic ', '600 ', '700 '])
   const css = await carried(names)

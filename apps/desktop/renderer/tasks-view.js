@@ -4,6 +4,7 @@
 // (task-window.js). Everything edits the file's Y.Doc through
 // @commonplace/tasks.
 
+import { $t, locale } from '@commonplace/words'
 import * as Y from 'yjs'
 import {
   readLists, cardsIn, readCard, addCard, addList, renameList, limitList, deleteList, moveList, updateCard,
@@ -35,10 +36,10 @@ import { setupDialog, workflowDialog } from './task-setup.js'
 
 const VIEW_KEY = 'commonplace.tasksView'
 const LAYOUTS = {
-  tasks: { board: 'Board', list: 'Checklist', table: 'Table', timeline: 'Timeline', tree: 'Tree' },
-  sprints: { backlog: 'Backlog', reports: 'Reports' }
+  tasks: { board: $t('Board'), list: $t('Checklist'), table: $t('Table'), timeline: $t('Timeline'), tree: $t('Dependencies') },
+  sprints: { backlog: $t('Backlog'), reports: $t('Reports') }
 }
-const GROUPS = { none: 'No groups', person: 'By person', epic: 'By epic', priority: 'By priority' }
+const GROUPS = { none: $t('No groups'), person: $t('By person'), epic: $t('By epic'), priority: $t('By priority') }
 const DRAG = 'application/x-commonplace-card'
 
 // into: the room it's drawn in; go(room): moves to another.
@@ -59,7 +60,7 @@ export function mountTasks (o, { into, go }) {
   }
   v.main = el('div', { class: 'tasks-main' })
   v.root = el('div', { class: 'tasks-app' }, v.main)
-  v.margin = el('nav', { class: 'tasks-nav', 'aria-label': 'Views, sprints and epics' })
+  v.margin = el('nav', { class: 'tasks-nav', 'aria-label': $t('Views, sprints and epics') })
   v.openCard = (id) => openFile(id)
   v.newTask = (button, list, more = () => ({})) => newTask(v, button, list, more)
   v.render = () => render(v)
@@ -109,7 +110,7 @@ export function mountTasks (o, { into, go }) {
     setEditable (writable) { if (writable !== v.writable) { v.writable = writable; if (v.shown) render(v) } },
     notes () {
       const { total, done } = counts(v.ydoc)
-      return [{ text: total ? `${done} of ${total} done` : 'No tasks yet' }]
+      return [{ text: total ? $t('{done} of {total} done', { done, total }) : $t('No tasks yet') }]
     },
     preview (update) {
       const ydoc = new Y.Doc()
@@ -121,8 +122,8 @@ export function mountTasks (o, { into, go }) {
       return { title: ydoc.getMap(META).get('title') || '', close () { shown.remove(); ydoc.destroy(); v.root.hidden = false } }
     },
     async exportPayload () { return { payload: { names: memberNames(v) } } },
-    exportFormats: { csv: 'Spreadsheet (.csv)', md: 'Checklist (.md)' },
-    exportHints: { csv: 'One row per task; opens in commonSheets and Excel', md: 'A Markdown checklist, one section per list' },
+    exportFormats: { csv: $t('Spreadsheet (.csv)'), md: $t('Checklist (.md)') },
+    exportHints: { csv: 'One row per task; opens in commonSheets and Excel', md: $t('A Markdown checklist, one section per list') },
     destroy: () => v.destroy()
   }
 }
@@ -151,30 +152,30 @@ function drawMargin (v) {
   }
   const sprintRows = sprints.map((s) => {
     const t = sprintTotals(ydoc, s.id)
-    return row(s.name, `${t.done}/${t.cards}`, { on: v.room === 'tasks' && v.only.sprint === s.id, run: () => toSprint(s.id), title: `${s.name}${s.state === 'active' ? ' (going now)' : ''}`, extra: s.state === 'active' ? el('span', { class: 'sprint-now' }, 'now') : null })
+    return row(s.name, `${t.done}/${t.cards}`, { on: v.room === 'tasks' && v.only.sprint === s.id, run: () => toSprint(s.id), title: $t('{name}{isActive, select, true { (active)} other {}}', { name: s.name, isActive: s.state === 'active' }), extra: s.state === 'active' ? el('span', { class: 'sprint-now' }, $t('now')) : null })
   })
   const backlogCount = sprintCards(ydoc, null).length
-  if (sprints.length) sprintRows.push(row('Backlog', String(backlogCount), { on: v.room === 'tasks' && v.only.sprint === 'none', run: () => toSprint(null) }))
+  if (sprints.length) sprintRows.push(row($t('Backlog'), String(backlogCount), { on: v.room === 'tasks' && v.only.sprint === 'none', run: () => toSprint(null) }))
 
   const epicRows = epics(ydoc).map((e) => {
     const p = epicProgress(ydoc, e.id)
-    return row(e.title || 'Untitled epic', `${p.done}/${p.total}`, { on: v.only.epic === e.id, run: () => pick('epic', e.id), title: `Show only “${e.title || 'Untitled epic'}”`, extra: bar(p.done, p.total) })
+    return row(e.title || $t('Untitled epic'), `${p.done}/${p.total}`, { on: v.only.epic === e.id, run: () => pick('epic', e.id), title: $t('Show only “{title}”', { title: e.title || $t('Untitled epic') }), extra: bar(p.done, p.total) })
   })
 
   const views = viewRows(v)
   v.margin.replaceChildren(...[
     isNarrowed(v.only) ? el('div', { class: 'nav-clear' },
-      el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { v.only = { ...NOTHING }; v.view = null; render(v) } }, 'Show every task'),
-      v.writable && !v.view ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => saveView(v) }, 'Save as a view…') : null,
-      v.only.epic && readCard(ydoc, v.only.epic) ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => v.openCard(v.only.epic) }, 'Open the epic') : null) : null,
-    views.length ? group('Views', views) : null,
-    sprints.length ? group('Sprints', sprintRows) : null,
-    group('Epics', epicRows, 'An epic is something bigger, with tasks in it.', v.writable ? el('button', { type: 'button', class: 'btn btn-quiet btn-icon tb-plus', title: 'New epic', 'aria-label': 'New epic', onclick: () => newEpic(v) }, svg(icons.plus)) : null)
+      el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { v.only = { ...NOTHING }; v.view = null; render(v) } }, $t('Clear filters')),
+      v.writable && !v.view ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => saveView(v) }, $t('Save as view…')) : null,
+      v.only.epic && readCard(ydoc, v.only.epic) ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => v.openCard(v.only.epic) }, $t('Open the epic')) : null) : null,
+    views.length ? group($t('Views'), views) : null,
+    sprints.length ? group($t('Sprints'), sprintRows) : null,
+    group($t('Epics'), epicRows, $t('An epic is a larger piece of work that contains tasks.'), v.writable ? el('button', { type: 'button', class: 'btn btn-quiet btn-icon tb-plus', title: $t('New epic'), 'aria-label': $t('New epic'), onclick: () => newEpic(v) }, svg(icons.plus)) : null)
   ].filter(Boolean))
 }
 
 async function newEpic (v) {
-  const title = await promptText({ title: 'New epic', label: 'Name', confirm: 'Make it', body: 'Something bigger than a task, with tasks in it.' })
+  const title = await promptText({ title: $t('New epic'), label: $t('Name'), confirm: $t('Create'), body: $t('A larger piece of work that contains tasks.') })
   if (title) v.openCard(addCard(v.ydoc, readLists(v.ydoc)[0]?.id, title, { fields: { type: 'epic' } }))
 }
 
@@ -199,9 +200,9 @@ function render (v) {
 // written there becomes: [{ name, has, gives }].
 function lanes (v, cards) {
   const names = memberNames(v)
-  if (v.group === 'person') return [...Object.entries(names).map(([id, name]) => ({ name, has: (c) => c.assignee === id, gives: { assignee: id } })), { name: 'Nobody yet', has: (c) => !names[c.assignee], gives: { assignee: null } }].filter((l) => cards.some(l.has))
-  if (v.group === 'epic') { const all = epics(v.ydoc); return [...all.map((e) => ({ name: e.title || 'Untitled epic', has: (c) => c.epic === e.id, gives: { epic: e.id } })), { name: 'In no epic', has: (c) => !all.some((e) => e.id === c.epic), gives: { epic: null } }].filter((l) => cards.some(l.has)) }
-  if (v.group === 'priority') return [...PRIORITIES.map((p) => ({ name: PRIORITY_MARK[p][1], has: (c) => c.priority === p, gives: { priority: p } })), { name: 'No priority', has: (c) => !PRIORITIES.includes(c.priority), gives: { priority: null } }].filter((l) => cards.some(l.has))
+  if (v.group === 'person') return [...Object.entries(names).map(([id, name]) => ({ name, has: (c) => c.assignee === id, gives: { assignee: id } })), { name: $t('No one yet'), has: (c) => !names[c.assignee], gives: { assignee: null } }].filter((l) => cards.some(l.has))
+  if (v.group === 'epic') { const all = epics(v.ydoc); return [...all.map((e) => ({ name: e.title || $t('Untitled epic'), has: (c) => c.epic === e.id, gives: { epic: e.id } })), { name: $t('No epic'), has: (c) => !all.some((e) => e.id === c.epic), gives: { epic: null } }].filter((l) => cards.some(l.has)) }
+  if (v.group === 'priority') return [...PRIORITIES.map((p) => ({ name: PRIORITY_MARK[p][1], has: (c) => c.priority === p, gives: { priority: p } })), { name: $t('No priority'), has: (c) => !PRIORITIES.includes(c.priority), gives: { priority: null } }].filter((l) => cards.some(l.has))
   return []
 }
 
@@ -219,13 +220,13 @@ function board (v) {
     const held = cardsOf(v, l.id)
     const cards = held.filter((c) => shown(c) && (!lane || lane.has(c)))
     const now = held.filter(inPlay).length
-    const column = el('section', { class: 'board-list', 'aria-label': `${l.name || 'Untitled list'}${lane ? `, ${lane.name}` : ''}` },
+    const column = el('section', { class: 'board-list', 'aria-label': `${l.name || $t('Untitled list')}${lane ? `, ${lane.name}` : ''}` },
       lane && !lane.first ? null : el('header', { class: 'list-head' },
-        el('h2', { class: 'list-name', ondblclick: () => v.writable && renameInline(v, l) }, l.name || 'Untitled list'),
-        el('span', { class: `list-count${l.limit && now > l.limit ? ' over' : ''}`, title: l.limit ? `${now} of ${l.limit} at most` : null }, l.limit ? `${now}/${l.limit}` : String(lane ? now : cards.length)),
-        v.writable ? el('button', { type: 'button', class: 'btn btn-quiet btn-icon', title: 'List options', 'aria-label': `Options for ${l.name}`, onclick: (e) => listMenu(v, e.currentTarget, l) }, '⋯') : null),
+        el('h2', { class: 'list-name', ondblclick: () => v.writable && renameInline(v, l) }, l.name || $t('Untitled list')),
+        el('span', { class: `list-count${l.limit && now > l.limit ? ' over' : ''}`, title: l.limit ? $t('{now} of {limit} (limit)', { now, limit: l.limit }) : null }, l.limit ? `${now}/${l.limit}` : String(lane ? now : cards.length)),
+        v.writable ? el('button', { type: 'button', class: 'btn btn-quiet btn-icon', title: $t('List options'), 'aria-label': $t('Options for {name}', { name: l.name }), onclick: (e) => listMenu(v, e.currentTarget, l) }, '⋯') : null),
       el('div', { class: 'list-cards' }, ...some(v, `${l.id} ${lane?.name || ''}`, cards, (c) => cardNode(v, c))),
-      v.writable ? el('button', { type: 'button', class: 'add-card', onclick: (e) => newTask(v, e.currentTarget, l.id, () => ({ ...(sprint ? { sprint: sprint.id } : {}), ...lane?.gives })) }, lane ? '+' : '+ Add a task') : null)
+      v.writable ? el('button', { type: 'button', class: 'add-card', onclick: (e) => newTask(v, e.currentTarget, l.id, () => ({ ...(sprint ? { sprint: sprint.id } : {}), ...lane?.gives })) }, lane ? '+' : $t('+ Add a task')) : null)
     if (v.writable) wireDrop(v, column, l.id, lane?.gives)
     return column
   })
@@ -234,10 +235,10 @@ function board (v) {
   const boardEl = rows.length
     ? el('div', { class: 'lanes' }, ...rows.map((lane) => el('section', { class: 'lane' }, el('h3', { class: 'lane-name' }, lane.name, el('span', { class: 'list-count' }, String(all.filter((c) => shown(c) && lane.has(c)).length))), el('div', { class: 'board' }, ...columns(lane)))))
     : el('div', { class: 'board' }, ...columns(),
-      v.writable ? el('button', { type: 'button', class: 'add-list', onclick: () => { const id = addList(v.ydoc, 'New list'); requestAnimationFrame(() => renameInline(v, { id, name: 'New list' })) } }, '+ Add a list') : null)
+      v.writable ? el('button', { type: 'button', class: 'add-list', onclick: () => { const id = addList(v.ydoc, $t('New list')); requestAnimationFrame(() => renameInline(v, { id, name: $t('New list') })) } }, $t('+ Add a list')) : null)
   if (!sprint) return boardEl
   const pick = going.length > 1 && !v.preview
-    ? el('div', { class: 'segments', role: 'group', 'aria-label': 'Sprint' }, ...[[null, 'All running'], ...going.map((s) => [s.id, s.name])].map(([id, name]) => el('button', { type: 'button', 'aria-pressed': String((v.only.sprint || null) === id), onclick: () => { v.only.sprint = id; render(v) } }, name)))
+    ? el('div', { class: 'segments', role: 'group', 'aria-label': $t('Sprint') }, ...[[null, $t('All active')], ...going.map((s) => [s.id, s.name])].map(([id, name]) => el('button', { type: 'button', 'aria-pressed': String((v.only.sprint || null) === id), onclick: () => { v.only.sprint = id; render(v) } }, name)))
     : null
   if (pick && !chosen) return el('div', { class: 'sprint-board' }, el('header', { class: 'sprint-bar' }, pick), boardEl)
   const t = sprintTotals(v.ydoc, sprint.id)
@@ -245,9 +246,9 @@ function board (v) {
     el('header', { class: 'sprint-bar' },
       pick || el('strong', {}, sprint.name),
       el('span', {}, `${sprint.start ? dateLabel(sprint.start) : ''} – ${sprint.end ? dateLabel(sprint.end) : ''}${sprint.end ? ` · ${daysLeft(sprint.end)}` : ''}`),
-      el('span', {}, `${t.done} of ${t.cards} done${t.points ? ` · ${t.donePoints} of ${t.points} points` : ''}`),
+      el('span', {}, $t('{done} of {cards} done{hasPoints, select, true { · {donePoints} of {points} points} other {}}', { done: t.done, cards: t.cards, donePoints: t.points ? t.donePoints : '', points: t.points ? t.points : '', hasPoints: Boolean(t.points) })),
       sprint.goal ? el('em', {}, sprint.goal) : null,
-      v.writable && sprint.state === 'active' ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => completeDialog(v, sprint) }, 'Complete sprint') : null),
+      v.writable && sprint.state === 'active' ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => completeDialog(v, sprint) }, $t('Complete sprint')) : null),
     boardEl)
 }
 
@@ -260,10 +261,10 @@ function newTask (v, button, listId, more) {
   } })
 }
 
-const dateLabel = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+const dateLabel = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString(locale(), { month: 'short', day: 'numeric' })
 function daysLeft (iso) {
   const days = daysBetween(dayOf(), iso)
-  return days > 1 ? `${days} days left` : days === 1 ? '1 day left' : days === 0 ? 'ends today' : `ended ${-days} day${days === -1 ? '' : 's'} ago`
+  return days > 0 ? $t('{n, plural, one {# day} other {# days}} left', { n: days }) : days === 0 ? $t('ends today') : $t('ended {n, plural, one {# day} other {# days}} ago', { n: -days })
 }
 
 // Its name, then one quiet line: enough to choose by. The rest is on its page.
@@ -278,18 +279,18 @@ function cardNode (v, c) {
     ondragstart: (e) => { e.dataTransfer.setData(DRAG, c.id); e.dataTransfer.effectAllowed = 'move'; node.classList.add('dragging') },
     ondragend: () => node.classList.remove('dragging')
   },
-  el('input', { type: 'checkbox', class: 'task-check', checked: c.done || null, disabled: !v.writable || null, 'aria-label': c.done ? 'Mark not done' : 'Mark done', onchange: (e) => updateCard(v.ydoc, c.id, { done: e.target.checked }) }),
+  el('input', { type: 'checkbox', class: 'task-check', checked: c.done || null, disabled: !v.writable || null, 'aria-label': c.done ? $t('Mark as not done') : $t('Mark as done'), onchange: (e) => updateCard(v.ydoc, c.id, { done: e.target.checked }) }),
   el('div', { class: 'task-body' },
-    el('p', { class: 'task-title' }, c.title || 'Untitled task'),
+    el('p', { class: 'task-title' }, c.title || $t('Untitled task')),
     briefly(v, c)))
   return node
 }
 
 function checklist (v) {
-  return el('div', { class: 'checklist' }, ...readLists(v.ydoc).map((l) => el('section', { class: 'check-group', 'aria-label': l.name || 'Untitled list' },
-    el('h2', { class: 'list-name' }, l.name || 'Untitled list', el('span', { class: 'list-count' }, String(cardsOf(v, l.id).filter((c) => c.type !== 'epic').length))),
+  return el('div', { class: 'checklist' }, ...readLists(v.ydoc).map((l) => el('section', { class: 'check-group', 'aria-label': l.name || $t('Untitled list') },
+    el('h2', { class: 'list-name' }, l.name || $t('Untitled list'), el('span', { class: 'list-count' }, String(cardsOf(v, l.id).filter((c) => c.type !== 'epic').length))),
     ...some(v, l.id, cardsOf(v, l.id).filter((c) => c.type !== 'epic' && (!v.hideDone || !c.done) && picked(v, c)), (c) => cardNode(v, c)),
-    v.writable ? el('button', { type: 'button', class: 'add-card', onclick: (e) => newTask(v, e.currentTarget, l.id) }, '+ Add a task') : null)))
+    v.writable ? el('button', { type: 'button', class: 'add-card', onclick: (e) => newTask(v, e.currentTarget, l.id) }, $t('+ Add a task')) : null)))
 }
 
 // Dropping a card on a list: before the card it's dropped over, or at the end.
@@ -321,7 +322,7 @@ function cardUnder (column, y) {
 function renameInline (v, l) {
   const head = [...v.main.querySelectorAll('.board-list')][readLists(v.ydoc).findIndex((x) => x.id === l.id)]?.querySelector('.list-name')
   if (!head) return
-  const input = el('input', { class: 'list-name-input', value: l.name, 'aria-label': 'List name' })
+  const input = el('input', { class: 'list-name-input', value: l.name, 'aria-label': $t('List name') })
   head.replaceWith(input)
   input.select()
   let finished = false
@@ -334,24 +335,24 @@ function listMenu (v, anchor, l) {
   const lists = readLists(v.ydoc)
   const i = lists.findIndex((x) => x.id === l.id)
   openMenu(anchor, [
-    { label: 'Rename', onSelect: () => renameInline(v, l) },
-    { label: 'Move left', disabled: i === 0, onSelect: () => moveList(v.ydoc, l.id, -1) },
-    { label: 'Move right', disabled: i === lists.length - 1, onSelect: () => moveList(v.ydoc, l.id, 1) },
-    projectKey(v.ydoc) ? { label: 'What can follow…', hint: 'The lists a task here may move to', onSelect: () => workflowDialog(v, l) } : null,
-    { label: l.limit ? `At most ${l.limit} at once…` : 'Set a limit…', hint: 'Marked when more than this many are here at once', onSelect: async () => { const n = await promptText({ title: `How many tasks “${l.name}” should hold`, label: 'At most', value: String(l.limit || ''), placeholder: 'A number, or 0 for no limit' }); if (n) limitList(v.ydoc, l.id, n) } },
-    { label: 'Add a list after', onSelect: () => { const id = addList(v.ydoc, 'New list', { after: l.id }); requestAnimationFrame(() => renameInline(v, { id, name: 'New list' })) } },
+    { label: $t('Rename'), onSelect: () => renameInline(v, l) },
+    { label: $t('Move left'), disabled: i === 0, onSelect: () => moveList(v.ydoc, l.id, -1) },
+    { label: $t('Move right'), disabled: i === lists.length - 1, onSelect: () => moveList(v.ydoc, l.id, 1) },
+    projectKey(v.ydoc) ? { label: $t('Allowed moves…'), hint: $t('The lists that tasks here can move to'), onSelect: () => workflowDialog(v, l) } : null,
+    { label: l.limit ? $t('Limit: {limit} tasks…', { limit: l.limit }) : $t('Set a limit…'), hint: $t('Highlights the list when it holds more tasks than this'), onSelect: async () => { const n = await promptText({ title: $t('Task limit for “{name}”', { name: l.name }), label: $t('Limit'), value: String(l.limit || ''), placeholder: $t('Enter a number, or 0 for no limit') }); if (n) limitList(v.ydoc, l.id, n) } },
+    { label: $t('Add list after'), onSelect: () => { const id = addList(v.ydoc, $t('New list'), { after: l.id }); requestAnimationFrame(() => renameInline(v, { id, name: $t('New list') })) } },
     { sep: true },
     {
-      label: 'Delete list',
+      label: $t('Delete list'),
       danger: true,
       onSelect: async () => {
         const n = cardsIn(v.ydoc, l.id).length
         const other = lists.find((x) => x.id !== l.id)
-        if (n && !(await confirmAction({ title: `Delete “${l.name}”?`, body: other ? `Its ${n} task${n === 1 ? '' : 's'} move to “${other.name}”.` : `Its ${n} task${n === 1 ? '' : 's'} are deleted too.`, confirm: 'Delete list' }))) return
+        if (n && !(await confirmAction({ title: $t('Delete “{name}”?', { name: l.name }), body: other ? $t('Its {n, plural, one {# task} other {# tasks}} move to “{name}”.', { n, name: other.name }) : $t('Its {n, plural, one {# task} other {# tasks}} are deleted too.', { n }), confirm: $t('Delete list') }))) return
         deleteList(v.ydoc, l.id)
       }
     }
-  ].filter(Boolean), { label: 'List options' })
+  ].filter(Boolean), { label: $t('List options') })
 }
 
 // ---- the backlog: sprints and what's not in one ----------------------------------
@@ -367,30 +368,30 @@ function backlog (v) {
     const t = sprintTotals(v.ydoc, id)
     const head = sprint
       ? el('header', { class: 'sprint-head', 'data-sprint': sprint.id },
-        el('h2', {}, sprint.name, sprint.state === 'active' ? el('span', { class: 'sprint-now' }, 'now') : null),
-        el('span', { class: 'sprint-dates' }, sprint.start || sprint.end ? `${sprint.start ? dateLabel(sprint.start) : '…'} – ${sprint.end ? dateLabel(sprint.end) : '…'}` : 'No dates yet'),
-        el('span', { class: 'list-count' }, `${t.cards} task${t.cards === 1 ? '' : 's'}${t.points ? ` · ${t.points} point${t.points === 1 ? '' : 's'}` : ''}`),
+        el('h2', {}, sprint.name, sprint.state === 'active' ? el('span', { class: 'sprint-now' }, $t('now')) : null),
+        el('span', { class: 'sprint-dates' }, sprint.start || sprint.end ? `${sprint.start ? dateLabel(sprint.start) : '…'} – ${sprint.end ? dateLabel(sprint.end) : '…'}` : $t('No dates yet')),
+        el('span', { class: 'list-count' }, $t('{cards, plural, one {# task} other {# tasks}}{hasPoints, select, true { · {points, plural, one {# point} other {# points}}} other {}}', { cards: t.cards, points: t.points ? t.points : '', hasPoints: Boolean(t.points) })),
         v.writable ? (sprint.state === 'active'
-          ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => completeDialog(v, sprint) }, 'Complete')
-          : el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => sprintDialog(v, sprint, { starting: true }) }, 'Start')) : null,
-        v.writable ? el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `Options for ${sprint.name}`, onclick: (e) => sprintMenu(v, e.currentTarget, sprint) }, '⋯') : null)
-      : el('header', { class: 'sprint-head' }, el('h2', {}, 'Backlog'), el('span', { class: 'list-count' }, `${t.cards} task${t.cards === 1 ? '' : 's'}${t.points ? ` · ${t.points} point${t.points === 1 ? '' : 's'}` : ''}`))
-    const box = el('section', { class: `sprint-section${sprint?.state === 'active' ? ' active' : ''}`, 'aria-label': sprint?.name || 'Backlog' },
+          ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => completeDialog(v, sprint) }, $t('Complete'))
+          : el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => sprintDialog(v, sprint, { starting: true }) }, $t('Start'))) : null,
+        v.writable ? el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': $t('Options for {name}', { name: sprint.name }), onclick: (e) => sprintMenu(v, e.currentTarget, sprint) }, '⋯') : null)
+      : el('header', { class: 'sprint-head' }, el('h2', {}, $t('Backlog')), el('span', { class: 'list-count' }, $t('{cards, plural, one {# task} other {# tasks}}{hasPoints, select, true { · {points, plural, one {# point} other {# points}}} other {}}', { cards: t.cards, points: t.points ? t.points : '', hasPoints: Boolean(t.points) })))
+    const box = el('section', { class: `sprint-section${sprint?.state === 'active' ? ' active' : ''}`, 'aria-label': sprint?.name || $t('Backlog') },
       head,
       sprint?.goal ? el('p', { class: 'sprint-goal' }, sprint.goal) : null,
       el('ol', { class: 'backlog-rows' }, ...some(v, `sprint ${id}`, cards, (c) => backlogRow(v, c))),
-      !cards.length ? el('p', { class: 'fineprint-plain backlog-empty' }, sprint ? 'Drag tasks here to plan this sprint.' : 'Nothing waiting.') : null,
-      v.writable ? el('button', { type: 'button', class: 'add-card', onclick: (e) => newTask(v, e.currentTarget, null, () => ({ sprint: id })) }, '+ Add a task') : null)
+      !cards.length ? el('p', { class: 'fineprint-plain backlog-empty' }, sprint ? $t('Drag tasks here to plan this sprint.') : $t('The backlog is empty.')) : null,
+      v.writable ? el('button', { type: 'button', class: 'add-card', onclick: (e) => newTask(v, e.currentTarget, null, () => ({ sprint: id })) }, $t('+ Add a task')) : null)
     if (v.writable) wireSprintDrop(v, box, id)
     return box
   }
   return el('div', { class: 'backlog' },
     el('div', { class: 'backlog-main' },
       ...sprints.map(section),
-      v.writable ? el('button', { type: 'button', class: 'btn btn-quiet backlog-add-sprint', onclick: () => sprintDialog(v, null) }, sprints.length ? '+ Plan another' : '+ Plan a sprint') : null,
+      v.writable ? el('button', { type: 'button', class: 'btn btn-quiet backlog-add-sprint', onclick: () => sprintDialog(v, null) }, sprints.length ? $t('+ Plan another') : $t('+ Plan a sprint')) : null,
       section(null),
-      closed.length ? el('details', { class: 'sprints-closed' }, el('summary', {}, `${closed.length} completed sprint${closed.length === 1 ? '' : 's'}`),
-        el('ul', {}, ...closed.map((s) => el('li', {}, el('strong', {}, s.name), ` · ${s.start ? dateLabel(s.start) : ''} – ${s.end ? dateLabel(s.end) : ''} · ${s.finished ?? 0} done${s.points ? `, ${s.points} points` : ''}`)))) : null))
+      closed.length ? el('details', { class: 'sprints-closed' }, el('summary', {}, $t('{n, plural, one {# completed sprint} other {# completed sprints}}', { n: closed.length })),
+        el('ul', {}, ...closed.map((s) => el('li', {}, el('strong', {}, s.name), ` · ${s.start ? dateLabel(s.start) : ''} – ${s.end ? dateLabel(s.end) : ''} · `, $t('{finished} done{hasPoints, select, true {, {points} points} other {}}', { finished: s.finished ?? 0, points: s.points || 0, hasPoints: Boolean(s.points) }))))) : null))
 }
 
 function backlogRow (v, c) {
@@ -408,7 +409,7 @@ function backlogRow (v, c) {
   },
   typeMark(v.ydoc, c) || el('span', { class: 'issue-type' }), // (in line with those that have one)
   el('span', { class: 'issue-key' }, issueKey(v.ydoc, c) || ''),
-  el('span', { class: 'backlog-title' }, c.title || 'Untitled task'),
+  el('span', { class: 'backlog-title' }, c.title || $t('Untitled task')),
   epicChip(v, c),
   dueChip(c),
   el('span', { class: 'chip state' }, list?.name || ''),
@@ -437,10 +438,10 @@ function wireSprintDrop (v, box, sprintId) {
 
 function sprintMenu (v, anchor, sprint) {
   openMenu(anchor, [
-    { label: 'Edit…', onSelect: () => sprintDialog(v, sprint) },
+    { label: $t('Edit…'), onSelect: () => sprintDialog(v, sprint) },
     { sep: true },
-    { label: 'Delete sprint', danger: true, hint: 'Its tasks go back to the backlog', onSelect: () => deleteSprint(v.ydoc, sprint.id) }
-  ], { label: 'Sprint options' })
+    { label: $t('Delete sprint'), danger: true, hint: $t('Its tasks move back to the backlog'), onSelect: () => deleteSprint(v.ydoc, sprint.id) }
+  ], { label: $t('Sprint options') })
 }
 
 // A new sprint, or one's name, goal and dates; starting it, too.
@@ -449,14 +450,14 @@ async function sprintDialog (v, sprint, { starting = false } = {}) {
   const end = sprint?.end || (starting ? addDays(start, 13) : '')
   const field = (label, input) => el('label', { class: 'field' }, el('span', {}, label), input)
   const res = await dialog({
-    title: starting ? `Start ${sprint.name}` : sprint ? 'Edit sprint' : 'Plan a sprint',
+    title: starting ? $t('Start {name}', { name: sprint.name }) : sprint ? $t('Edit sprint') : $t('Plan a sprint'),
     fields: [
-      field('Name', el('input', { name: 'name', value: sprint?.name || '', placeholder: 'Named for you if left empty' })),
-      field('Goal', el('input', { name: 'goal', value: sprint?.goal || '', placeholder: 'What this sprint is for' })),
-      el('div', { class: 'field-row' }, field('Starts', el('input', { type: 'date', name: 'start', value: start })), field('Ends', el('input', { type: 'date', name: 'end', value: end })))
+      field($t('Name'), el('input', { name: 'name', value: sprint?.name || '', placeholder: $t('Named automatically if left empty') })),
+      field($t('Goal'), el('input', { name: 'goal', value: sprint?.goal || '', placeholder: $t('Sprint goal') })),
+      el('div', { class: 'field-row' }, field($t('Starts'), el('input', { type: 'date', name: 'start', value: start })), field($t('Ends'), el('input', { type: 'date', name: 'end', value: end })))
     ],
-    confirm: starting ? 'Start sprint' : sprint ? 'Save' : 'Plan sprint',
-    validate: (d) => (d.start && d.end && d.end < d.start ? 'A sprint ends after it starts.' : starting && (!d.start || !d.end) ? 'A sprint that’s going needs dates.' : null)
+    confirm: starting ? $t('Start sprint') : sprint ? $t('Save') : $t('Plan sprint'),
+    validate: (d) => (d.start && d.end && d.end < d.start ? $t('The end date must be after the start date.') : starting && (!d.start || !d.end) ? $t('An active sprint needs dates.') : null)
   })
   if (!res) return
   const { name, goal, start: s, end: e } = res.data
@@ -474,21 +475,21 @@ async function completeDialog (v, sprint) {
   const open = t.cards - t.done
   const planned = readSprints(v.ydoc).filter((s) => s.state === 'future')
   const others = activeSprints(v.ydoc).filter((s) => s.id !== sprint.id)
-  const select = el('select', { name: 'to' }, ...planned.map((s) => el('option', { value: s.id }, s.name)), el('option', { value: 'new' }, 'A new sprint'), ...others.map((s) => el('option', { value: s.id }, `${s.name} (going now)`)), el('option', { value: '' }, 'The backlog'))
+  const select = el('select', { name: 'to' }, ...planned.map((s) => el('option', { value: s.id }, s.name)), el('option', { value: 'new' }, $t('A new sprint')), ...others.map((s) => el('option', { value: s.id }, $t('{name} (active)', { name: s.name }))), el('option', { value: '' }, $t('The backlog')))
   const start = el('input', { type: 'checkbox', name: 'start', checked: true })
-  const startRow = el('label', { class: 'check' }, start, 'Start it today')
+  const startRow = el('label', { class: 'check' }, start, $t('Start it today'))
   select.addEventListener('change', () => { startRow.hidden = !select.value || others.some((s) => s.id === select.value) })
   const res = await dialog({
-    title: `Complete ${sprint.name}`,
-    body: `${t.done} of ${t.cards} task${t.cards === 1 ? '' : 's'} done${t.points ? ` (${t.donePoints} of ${t.points} points)` : ''}.`,
-    fields: [el('label', { class: 'field' }, el('span', {}, open ? `The ${open} that ${open === 1 ? 'isn’t' : 'aren’t'} done ${open === 1 ? 'moves' : 'move'} to` : 'Next'), select), startRow],
-    confirm: 'Complete sprint'
+    title: $t('Complete {name}', { name: sprint.name }),
+    body: $t('{done} of {cards, plural, one {# task} other {# tasks}} done{hasPoints, select, true { ({donePoints} of {points} points)} other {}}.', { done: t.done, cards: t.cards, donePoints: t.points ? t.donePoints : '', points: t.points ? t.points : '', hasPoints: Boolean(t.points) }),
+    fields: [el('label', { class: 'field' }, el('span', {}, open ? $t('Move the {open} that {open, plural, one {isn’t} other {aren’t}} done {open, plural, one {moves} other {move}} to', { open }) : $t('Next')), select), startRow],
+    confirm: $t('Complete sprint')
   })
   if (!res) return
   const { next } = nextSprint(v.ydoc, sprint.id, { to: select.value || null, start: start.checked && !startRow.hidden })
   if (v.only.sprint === sprint.id) v.only.sprint = null
   const name = readSprints(v.ydoc).find((s) => s.id === next)?.name
-  toast(open ? `${sprint.name} completed; ${open} moved to ${name || 'the backlog'}` : `${sprint.name} completed`)
+  toast(open ? $t('{name} completed. {n, plural, one {# task} other {# tasks}} moved to {to}.', { name: sprint.name, n: open, to: name || $t('the backlog') }) : $t('{name} completed', { name: sprint.name }))
 }
 
 // ---- toolbar ---------------------------------------------------------------------
@@ -501,24 +502,24 @@ function setLayout (v, layout) {
 }
 
 function renderToolbar (v) {
-  const segments = el('div', { class: 'segments tasks-layouts', role: 'group', 'aria-label': 'View' }, ...Object.entries(LAYOUTS[v.room]).map(([k, name]) => el('button', { type: 'button', 'data-layout': k, onclick: () => setLayout(v, k) }, name)))
-  const filter = el('input', { type: 'search', class: 'tasks-filter', placeholder: 'Find', 'aria-label': 'Show only tasks with these words', value: v.only.text, oninput: (e) => { v.only.text = e.target.value.trim(); render(v) }, onkeydown: (e) => { if (e.key === 'Escape') { e.target.value = ''; v.only.text = ''; render(v) } } })
-  const group = el('select', { class: 'tool-select tasks-group', 'aria-label': 'Group the board', onchange: (e) => { v.group = e.target.value; render(v) } }, ...Object.entries(GROUPS).map(([k, name]) => el('option', { value: k, selected: k === v.group || null }, name)))
+  const segments = el('div', { class: 'segments tasks-layouts', role: 'group', 'aria-label': $t('View') }, ...Object.entries(LAYOUTS[v.room]).map(([k, name]) => el('button', { type: 'button', 'data-layout': k, onclick: () => setLayout(v, k) }, name)))
+  const filter = el('input', { type: 'search', class: 'tasks-filter', placeholder: $t('Find'), 'aria-label': $t('Show only tasks with these words'), value: v.only.text, oninput: (e) => { v.only.text = e.target.value.trim(); render(v) }, onkeydown: (e) => { if (e.key === 'Escape') { e.target.value = ''; v.only.text = ''; render(v) } } })
+  const group = el('select', { class: 'tool-select tasks-group', 'aria-label': $t('Group the board'), onchange: (e) => { v.group = e.target.value; render(v) } }, ...Object.entries(GROUPS).map(([k, name]) => el('option', { value: k, selected: k === v.group || null }, name)))
   setToolbar(toolbarGroups([
-    [segments], [el('button', { type: 'button', class: 'btn btn-quiet tasks-narrow', onclick: (e) => projectFilter(v, e.currentTarget) }, 'Filter'), filter, group],
-    [toolButton('more', 'More', icons.more, (b) => moreMenu(v, b))]
+    [segments], [el('button', { type: 'button', class: 'btn btn-quiet tasks-narrow', onclick: (e) => projectFilter(v, e.currentTarget) }, $t('Filter')), filter, group],
+    [toolButton('more', $t('More'), icons.more, (b) => moreMenu(v, b))]
   ]))
 }
 
 function moreMenu (v, anchor) {
   openMenu(anchor, [
-    { label: 'Hide done tasks', checked: v.hideDone, onSelect: () => { v.hideDone = !v.hideDone; render(v) } },
-    v.writable && v.room === 'tasks' ? { label: 'Add a list', onSelect: () => { setLayout(v, 'board'); const id = addList(v.ydoc, 'New list'); requestAnimationFrame(() => renameInline(v, { id, name: 'New list' })) } } : null,
-    v.writable ? { label: 'Numbers, fields and kinds…', onSelect: () => setupDialog(v) } : null,
+    { label: $t('Hide done tasks'), checked: v.hideDone, onSelect: () => { v.hideDone = !v.hideDone; render(v) } },
+    v.writable && v.room === 'tasks' ? { label: $t('Add a list'), onSelect: () => { setLayout(v, 'board'); const id = addList(v.ydoc, $t('New list')); requestAnimationFrame(() => renameInline(v, { id, name: $t('New list') })) } } : null,
+    v.writable ? { label: $t('Numbers, fields and types…'), onSelect: () => setupDialog(v) } : null,
     v.writable ? { sep: true } : null,
-    v.writable ? { label: 'Undo', hint: 'Ctrl or ⌘ Z', onSelect: () => v.undo.undo() } : null,
-    v.writable ? { label: 'Redo', onSelect: () => v.undo.redo() } : null
-  ].filter(Boolean), { align: 'end', label: 'More' })
+    v.writable ? { label: $t('Undo'), hint: $t('Ctrl or ⌘ Z'), onSelect: () => v.undo.undo() } : null,
+    v.writable ? { label: $t('Redo'), onSelect: () => v.undo.redo() } : null
+  ].filter(Boolean), { align: 'end', label: $t('More') })
 }
 
 function syncToolbar (v) {

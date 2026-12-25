@@ -1,6 +1,7 @@
 // The controls in "How it reads" (book-panel.js). Each writes a setting as
 // it's moved, and the open book follows.
 
+import { $t } from '@commonplace/words'
 import { el } from '../ui.js'
 
 export const px = (v) => `${v}px`
@@ -30,8 +31,8 @@ export function parts (settings, redraw) {
       return el('div', { class: 'set-row set-range' },
         el('label', { for: id(key) }, label),
         el('span', { class: 'set-steps' },
-          el('button', { type: 'button', 'aria-label': `${label}: less`, onclick: () => by(-1) }, '−'), out,
-          el('button', { type: 'button', 'aria-label': `${label}: more`, onclick: () => by(1) }, '+')),
+          el('button', { type: 'button', 'aria-label': $t('{label}: less', { label }), onclick: () => by(-1) }, '−'), out,
+          el('button', { type: 'button', 'aria-label': $t('{label}: more options', { label }), onclick: () => by(1) }, '+')),
         input, hint(about))
     },
     select: (key, label, options, about = '') => el('div', { class: 'set-row' },
@@ -52,9 +53,9 @@ export function parts (settings, redraw) {
       return el('div', { class: 'set-row' },
         el('span', { class: 'set-label' }, label),
         el('div', { class: 'set-dots' },
-          el('button', { type: 'button', class: 'set-auto', 'aria-pressed': String(!now(key)), title: 'Worked out from the page’s color', onclick: () => { set({ [key]: '' }); redraw() } }, 'Auto'),
+          el('button', { type: 'button', class: 'set-auto', 'aria-pressed': String(!now(key)), title: $t('Calculated from the page color'), onclick: () => { set({ [key]: '' }); redraw() } }, $t('Auto')),
           ...some.map((c) => dot(c, c)),
-          el('input', { type: 'color', 'aria-label': `${label}: another`, title: 'Another', value: now(key) || '#888888', oninput: (e) => set({ [key]: e.target.value }), onchange: redraw })),
+          el('input', { type: 'color', 'aria-label': $t('{label}: custom', { label }), title: $t('Other'), value: now(key) || '#888888', oninput: (e) => set({ [key]: e.target.value }), onchange: redraw })),
         hint(about))
     },
     reset: (keys, label) => el('button', { type: 'button', class: 'btn btn-quiet set-reset', onclick: () => { settings.reset(keys); redraw() } }, label)

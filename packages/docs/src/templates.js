@@ -1,6 +1,7 @@
 // Ready-made documents for "New from a template". Each builds the content
 // tree (ProseMirror nodes as Yjs XML) into an empty file.
 
+import { $t } from '@commonplace/words'
 import * as Y from 'yjs'
 import { DEFAULT_PAGE } from './page.js'
 import { CONTENT_FIELD } from './index.js'
@@ -45,57 +46,57 @@ function fill (ydoc, blocks, { paged = false, props = {} } = {}) {
 export const pagedTemplates = [
   {
     id: 'paged.meeting',
-    name: 'Meeting notes',
-    description: 'Agenda, notes, decisions and who does what by when',
+    name: $t('Meeting notes'),
+    description: $t('Agenda, notes, decisions and action items'),
     build: (ydoc) => fill(ydoc, [
-      h(1, 'Meeting notes'),
-      p(['Date: ', B], 'Thursday', ['   Attendees: ', B], 'Everyone who came'),
-      h(2, 'Agenda'),
-      ol(['Where we are', 'What’s blocking us', 'Next steps']),
-      h(2, 'Notes'),
+      h(1, $t('Meeting notes')),
+      p([$t('Date:') + ' ', B], $t('Thursday'), [' ' + $t('Attendees:') + ' ', B], $t('Names of attendees')),
+      h(2, $t('Agenda')),
+      ol([$t('Status'), $t('Blockers'), $t('Next steps')]),
+      h(2, $t('Notes')),
       p(''),
-      h(2, 'Decisions'),
+      h(2, $t('Decisions')),
       ul(['']),
-      h(2, 'Action items'),
-      table(['What', 'Who', 'By when'], [['', '', ''], ['', '', ''], ['', '', '']])
+      h(2, $t('Action items')),
+      table([$t('Task'), $t('Owner'), $t('Due')], [['', '', ''], ['', '', ''], ['', '', '']])
     ], { paged: true })
   },
   {
     id: 'paged.brief',
-    name: 'Project brief',
-    description: 'Why, what, when and what could go wrong, on one page',
+    name: $t('Project brief'),
+    description: $t('Purpose, scope, timeline and risks on one page'),
     build: (ydoc) => fill(ydoc, [
-      h(1, 'Project brief'),
-      p(['One sentence on what this project is and who it’s for.', I]),
-      h(2, 'Why now'),
+      h(1, $t('Project brief')),
+      p([$t('Describe the project and who it’s for in one sentence.'), I]),
+      h(2, $t('Background')),
       p(''),
-      h(2, 'Goals'),
+      h(2, $t('Goals')),
       ul(['', '']),
-      h(2, 'In and out of scope'),
-      table(['In scope', 'Out of scope'], [['', ''], ['', '']]),
-      h(2, 'Milestones'),
-      table(['Milestone', 'Date', 'Owner'], [['', '', ''], ['', '', ''], ['', '', '']]),
-      h(2, 'Risks'),
+      h(2, $t('Scope')),
+      table([$t('In scope'), $t('Out of scope')], [['', ''], ['', '']]),
+      h(2, $t('Milestones')),
+      table([$t('Milestone'), $t('Date'), $t('Owner')], [['', '', ''], ['', '', ''], ['', '', '']]),
+      h(2, $t('Risks')),
       ul([''])
     ], { paged: true })
   },
   {
     id: 'paged.letter',
-    name: 'Letter',
-    description: 'A plain, well-spaced letter',
+    name: $t('Letter'),
+    description: $t('A simple formal letter'),
     build: (ydoc) => fill(ydoc, [
-      p('Your name'),
-      p('Street and number'),
-      p('Town and postcode'),
+      p($t('Your name')),
+      p($t('Street and number')),
+      p($t('Town and postcode')),
       p(''),
-      p('Date'),
+      p($t('Date')),
       p(''),
-      p('Dear …,'),
+      p($t('Dear …,')),
       p(''),
       p(''),
-      p('Kind regards,'),
+      p($t('Kind regards,')),
       p(''),
-      p('Your name')
+      p($t('Your name'))
     ], { paged: true })
   }
 ]
@@ -103,91 +104,91 @@ export const pagedTemplates = [
 export const markdownTemplates = [
   {
     id: 'markdown.home',
-    name: 'Team home page',
-    description: 'What a folder is for, its latest updates and its decisions',
+    name: $t('Team home page'),
+    description: $t('The purpose, latest updates and decisions of a folder'),
     build: (ydoc) => fill(ydoc, [
-      p(['What this team or folder is for, in a sentence or two.', I]),
-      h(2, 'Latest'),
+      p([$t('Describe the purpose of this team or folder in a sentence or two.'), I]),
+      h(2, $t('Latest')),
       pages('kind = update', '-date', 'date'),
-      h(2, 'Decisions'),
+      h(2, $t('Decisions')),
       pages('kind = decision', '-date', 'status, approval, date'),
-      h(2, 'How we work'),
+      h(2, $t('How we work')),
       pages('kind = how-to', 'title', 'owner'),
-      h(2, 'Who to ask'),
+      h(2, $t('Contacts')),
       ul([''])
     ])
   },
   {
     id: 'markdown.update',
     kind: 'update',
-    name: 'Team update',
-    description: 'What happened, what’s next, and what you need from people',
+    name: $t('Team update'),
+    description: $t('Progress, next steps and support needed'),
     build: (ydoc) => fill(ydoc, [
-      p(['The one thing people should take away.', I]),
-      h(2, 'What happened'),
+      p([$t('Summarize the main point in one sentence.'), I]),
+      h(2, $t('Progress')),
       ul(['']),
-      h(2, 'What’s next'),
+      h(2, $t('Next steps')),
       ul(['']),
-      h(2, 'What I need from you'),
+      h(2, $t('Support needed')),
       ul([''])
     ], { props: { kind: 'update', date: today() } })
   },
   {
     id: 'markdown.decision',
     kind: 'decision',
-    name: 'Decision',
-    description: 'What was decided, why, and what else was considered',
+    name: $t('Decision'),
+    description: $t('The decision, its rationale and the alternatives considered'),
     build: (ydoc) => fill(ydoc, [
-      h(2, 'What we’re deciding'),
+      h(2, $t('Decision to make')),
       p(''),
-      h(2, 'What we propose'),
+      h(2, $t('Proposal')),
       p(''),
-      h(2, 'Why'),
+      h(2, $t('Rationale')),
       ul(['']),
-      h(2, 'What else we considered'),
-      table(['Option', 'For', 'Against'], [['', '', ''], ['', '', '']]),
-      quote('When it’s ready, choose Ask for approval from the ••• menu. Everyone’s answer is kept here.')
+      h(2, $t('Alternatives considered')),
+      table([$t('Option'), $t('Advantages'), $t('Disadvantages')], [['', '', ''], ['', '', '']]),
+      quote($t('When this is ready, choose “Ask for approval” from the ••• menu. Responses are recorded here.'))
     ], { props: { kind: 'decision', status: 'proposed', date: today() } })
   },
   {
     id: 'markdown.howto',
     kind: 'how-to',
-    name: 'How-to',
-    description: 'How something is done here, step by step, and who looks after it',
+    name: $t('How-to'),
+    description: $t('A step-by-step procedure with an owner'),
     build: (ydoc) => fill(ydoc, [
-      h(2, 'When to use this'),
+      h(2, $t('When to use this')),
       p(''),
-      h(2, 'Steps'),
+      h(2, $t('Steps')),
       ol(['', '', '']),
-      h(2, 'If something goes wrong'),
+      h(2, $t('Troubleshooting')),
       p('')
     ], { props: { kind: 'how-to', owner: '' } })
   },
   {
     id: 'markdown.weekly',
-    name: 'Weekly notes',
-    description: 'Priorities, notes and what carries over',
+    name: $t('Weekly notes'),
+    description: $t('Priorities, notes and items to carry over'),
     build: (ydoc) => fill(ydoc, [
-      h(1, 'This week'),
-      h(2, 'Priorities'),
+      h(1, $t('This week')),
+      h(2, $t('Priorities')),
       ol(['', '', '']),
-      h(2, 'Notes'),
+      h(2, $t('Notes')),
       p(''),
-      h(2, 'Carry over to next week'),
+      h(2, $t('Carry over to next week')),
       ul([''])
     ])
   },
   {
     id: 'markdown.reading',
-    name: 'Reading notes',
-    description: 'Summary, quotes and questions for a book or article',
+    name: $t('Reading notes'),
+    description: $t('Summary, quotes and questions for a book or article'),
     build: (ydoc) => fill(ydoc, [
-      h(1, 'Title, author'),
-      h(2, 'In one paragraph'),
+      h(1, $t('Title, author')),
+      h(2, $t('Summary')),
       p(''),
-      h(2, 'Passages worth keeping'),
+      h(2, $t('Key passages')),
       ul(['']),
-      h(2, 'Questions it raised'),
+      h(2, $t('Open questions')),
       ul([''])
     ])
   }

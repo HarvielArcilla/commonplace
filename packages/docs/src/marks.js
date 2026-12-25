@@ -1,6 +1,7 @@
 // The look of text as plain facts ({ bold, font, size, color, link... }),
 // the form Word files are compared in, to and from the editor's marks.
 
+
 export const firstFont = (stack) => String(stack).split(',')[0].trim().replace(/^["']|["']$/g, '')
 
 export function toPoints (size) {

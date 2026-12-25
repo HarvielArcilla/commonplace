@@ -1,6 +1,7 @@
 // commonForms in the background process, which holds the keys: giving the
 // response key to editors, sealing my answers, and opening answers.
 
+import { $t } from '@commonplace/words'
 import { canEdit } from '@commonplace/core'
 import { shareResponseKey, answerUpdate, readResponses } from '@commonplace/forms/responses'
 import { readQuestions } from '@commonplace/forms/model'
@@ -10,7 +11,7 @@ export function formServices (drive) {
   const isForm = (docId) => drive.describe(docId)?.kind === 'form'
   const handle = (docId) => {
     const doc = drive.getDoc(docId)
-    if (!doc) throw new Error('This file is no longer in your Drive.')
+    if (!doc) throw new Error($t('This file is no longer in your Drive.'))
     return doc
   }
 
@@ -46,7 +47,7 @@ export function formServices (drive) {
     csv (docId) {
       const doc = handle(docId)
       const all = readResponses(doc.ydoc, drive.identity)
-      if (!all) throw new Error('You can’t open this form’s answers on this computer yet.')
+      if (!all) throw new Error($t('You can’t open this form’s responses on this computer yet.'))
       return responsesCsv(readQuestions(doc.ydoc), all)
     }
   }

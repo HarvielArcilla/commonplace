@@ -2,6 +2,7 @@
 // opened from: only the cells that changed are written. Charts, comments,
 // pivot tables and everything else stay.
 
+import { $t } from '@commonplace/words'
 import { attr, kids, xmlOf, openTag, withAttrs, splice, within, esc, writeText, fromPx } from '@commonplace/formats/odf'
 import { formatValue, sheetMap, DEFAULT_WIDTH } from '../model.js'
 import { isError, toDisplay } from '../formula.js'
@@ -24,7 +25,7 @@ export async function saveOds (bytes, base, now) {
   const nameOf = (s) => s.name
   const w = whatChanged(base, now, nameOf)
   const { was, is, moves, moved, changes, ctx, evNow } = w
-  if (was.length !== Math.max(1, o.sheets.length)) throw new Error('This file isn’t what it was when it was opened, so it can’t be saved into.')
+  if (was.length !== Math.max(1, o.sheets.length)) throw new Error($t('This file has changed since it was opened, so it can’t be saved in place.'))
   if (!o.sheets.length && is.length === 1 && !sheetMap(now, is[0].id).get('cells').size) return bytes
   const src = new Map(was.map((s, i) => [s.id, o.sheets[i]]).filter(([, x]) => x))
   const c = new Cells(o, { ctx, evNow, now })

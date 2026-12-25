@@ -19,4 +19,6 @@ if (at >= 0) {
   child.on('exit', (code) => process.exit(code ?? 0))
   await new Promise(() => {}) // (the app never starts)
 }
+// (The language first: much of what's said is kept in constants.)
+await import('./language.bundle.js')
 await import('./main.bundle.js')

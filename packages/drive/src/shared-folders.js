@@ -22,6 +22,7 @@
 // the download rules for uploaded files (drive/files.js). A file you never
 // opened that leaves the folder leaves your Drive too.
 
+import { $t } from '@commonplace/words'
 import { deriveDocKeys, canEdit, isOwnerRole, isHex64, isDocId } from '@commonplace/core'
 
 export const ITEMS = 'items'
@@ -30,8 +31,8 @@ export const MAX_ITEMS = 20000
 export const folderApp = {
   type: 'folder',
   kind: 'folder',
-  name: 'Shared folder',
-  description: 'A folder everyone in it can see.',
+  name: $t('Shared folder'),
+  description: $t('A folder that all of its members can see.'),
   hidden: true, // made from the Drive, not opened like a file
   schemaVersion: 2,
   exports: [],
@@ -48,8 +49,8 @@ export const folderApp = {
 export const shareApp = {
   type: 'share',
   kind: 'share',
-  name: 'Shared file',
-  description: 'One file shared on its own.',
+  name: $t('Shared file'),
+  description: $t('A single shared file.'),
   hidden: true,
   schemaVersion: 1,
   exports: [],
@@ -158,22 +159,22 @@ export class SharedFolders {
   add (folderId, docId) {
     const fdoc = this.engine.getDoc(folderId)
     const entry = this.drive.files.get(docId)
-    if (!fdoc || !entry) throw new Error('No such file.')
-    if (folderId === docId || this.within(docId, folderId)) throw new Error('A folder can’t go inside itself.')
-    if (!canEdit(this.roleIn(folderId))) throw new Error('You can only view this folder, so you can’t add to it.')
+    if (!fdoc || !entry) throw new Error($t('This file doesn’t exist.'))
+    if (folderId === docId || this.within(docId, folderId)) throw new Error($t('A folder can’t be moved into itself.'))
+    if (!canEdit(this.roleIn(folderId))) throw new Error($t('You can only view this folder, so you can’t add to it.'))
     if (entry.type === 'folder') return this._nest(folderId, docId)
-    if (!fdoc.members.exists) throw new Error('This folder hasn’t finished arriving. Try again in a moment.')
-    if (fdoc.ydoc.getMap(ITEMS).size >= MAX_ITEMS) throw new Error(`A shared folder holds up to ${MAX_ITEMS} items.`)
+    if (!fdoc.members.exists) throw new Error($t('This folder is still syncing. Try again in a moment.'))
+    if (fdoc.ydoc.getMap(ITEMS).size >= MAX_ITEMS) throw new Error($t('A shared folder can contain up to {MAXITEMS} items.', { MAXITEMS: MAX_ITEMS }))
     const from = entry.space
     if (from && this.isFolder(from)) {
-      if (!canEdit(this.engine.access(docId)?.role)) throw new Error('You can only view this file, so you can’t move it.')
+      if (!canEdit(this.engine.access(docId)?.role)) throw new Error($t('You can only view this file, so you can’t move it.'))
     } else if (from !== this.drive.indexId) {
       // Shared on its own: only someone who decides who has it moves it,
       // and nobody who has it loses it.
       const id = this.accessId(docId)
-      if (!this.engine.access(id)?.manage) return { localOnly: true, message: `Only ${entry.owner?.name || 'its owner'} can share this file, so it’s in this folder for you only.` }
+      if (!this.engine.access(id)?.manage) return { localOnly: true, message: $t('Only {name} can share this file, so it’s visible in this folder only to you.', { name: entry.owner?.name || $t('its owner') }) }
       const left = this.engine.membersDetailed(id).filter((m) => m.userId !== this.me && !this.engine.spaces.roleOf(folderId, m.userId))
-      if (left.length) throw new Error(`${left.length === 1 ? 'Someone who has this file isn’t' : `${left.length} people who have this file aren’t`} in this folder. Add them to the folder first, or stop sharing the file with them.`)
+      if (left.length) throw new Error($t('{leftCount, plural, one {Someone who has this file isn’t} other {{leftCount} people who have this file aren’t}} in this folder. Add them to the folder first, or stop sharing the file with them.', { leftCount: left.length }))
     }
     this.drive._keptAsFolder(docId)
     this.drive._moveToSpace(docId, folderId)
@@ -187,7 +188,7 @@ export class SharedFolders {
     const entry = this.drive.files.get(docId)
     const from = entry?.space
     if (!from || !this.isFolder(from)) return
-    if (!canEdit(this.roleIn(from)) || !canEdit(this.engine.access(docId)?.role)) throw new Error('You can only view this folder, so you can’t take things out of it.')
+    if (!canEdit(this.roleIn(from)) || !canEdit(this.engine.access(docId)?.role)) throw new Error($t('You can only view this folder, so you can’t remove items from it.'))
     this.drive._moveToSpace(docId, this.drive.indexId)
     this.drive._keepNew(this.engine.getDoc(docId).ydoc)
     this._unlist(from, docId)

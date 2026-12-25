@@ -1,0 +1,17 @@
+{
+  "name": "@commonplace/words",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "What commonplace says, in the reader's language: messages in ICU MessageFormat, and one catalog for each language.",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.js",
+    "./start": "./src/start.js",
+    "./page": "./src/page.js",
+    "./extract": "./src/extract.js"
+  },
+  "dependencies": {
+    "intl-messageformat": "^13.0.0"
+  }
+}

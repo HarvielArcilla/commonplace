@@ -2,12 +2,13 @@
 // computer for real once your recovery key protects your account, and what
 // a computer shows if another one of yours removed it.
 
+import { $t } from '@commonplace/words'
 import { $, el, ago, toast, dialog, confirmAction, cleanError } from './ui.js'
 import { cp } from './state.js'
 
 const STATUS = {
-  unconfirmed: 'Joins your protected list when it next opens commonplace',
-  removed: 'Removed'
+  unconfirmed: $t('Joins your protected list the next time it opens commonplace'),
+  removed: $t('Removed')
 }
 
 export async function renderComputers () {
@@ -15,39 +16,39 @@ export async function renderComputers () {
   $('#profile-devices').replaceChildren(...devices.map((dv) => el('li', { class: 'person' },
     el('span', { class: `presence-dot${dv.online ? ' on' : ''}`, 'aria-hidden': 'true' }),
     el('span', { class: 'person-name' }, dv.name,
-      el('span', { class: 'person-note' }, [dv.thisComputer ? 'This computer' : dv.online ? 'Online now' : `Last seen ${ago(dv.lastSeenAt)}`, STATUS[dv.status]].filter(Boolean).join(' · '))),
-    dv.thisComputer ? null : el('button', { type: 'button', class: 'btn btn-quiet btn-danger', onclick: () => removeComputer(dv, p.on) }, p.on ? 'Remove' : 'Unlink'))))
+      el('span', { class: 'person-note' }, [dv.thisComputer ? $t('This computer') : dv.online ? $t('Online now') : $t('Last seen {ago}', { ago: ago(dv.lastSeenAt) }), STATUS[dv.status]].filter(Boolean).join(' · '))),
+    dv.thisComputer ? null : el('button', { type: 'button', class: 'btn btn-quiet btn-danger', onclick: () => removeComputer(dv, p.on) }, p.on ? $t('Remove') : $t('Unlink')))))
   $('#protection').replaceChildren(...protectionNote(p))
 }
 
 function protectionNote (p) {
   if (p.removedHere) {
     return [el('div', { class: 'protection protection-removed' },
-      el('p', {}, el('strong', {}, 'Another of your computers removed this one.'), ' It no longer syncs as you.'),
+      el('p', {}, el('strong', {}, $t('Another of your computers removed this one.')), ' ' + $t('It no longer syncs with your account.')),
       el('div', { class: 'computer-actions' },
-        el('button', { type: 'button', class: 'btn', onclick: recoverDialog }, 'That wasn’t me: use my recovery key'),
-        el('button', { type: 'button', class: 'btn btn-quiet btn-danger', onclick: signOut }, 'Sign out here')))]
+        el('button', { type: 'button', class: 'btn', onclick: recoverDialog }, $t('Not you? Use your recovery key')),
+        el('button', { type: 'button', class: 'btn btn-quiet btn-danger', onclick: signOut }, $t('Sign out here'))))]
   }
   if (p.on) {
     return [el('div', { class: 'protection protection-on' },
-      el('p', {}, el('strong', {}, 'Protected by your recovery key.'), ' Removing a lost computer cuts it off for real: it can’t act as you any more, and your files move to new keys it never gets. What it already had stays on it.'))]
+      el('p', {}, el('strong', {}, $t('Protected by your recovery key.')), ' ' + $t('When you remove a lost computer, it can no longer act as you, and your files move to new keys that it never receives. Files it already had stay on it.')))]
   }
   return [el('div', { class: 'protection' },
-    el('p', {}, el('strong', {}, 'Removing a computer only asks it to sign out.'), ' Every computer of yours holds your account key, so a stolen one could still act as you. Your recovery key can fix that: it locks the account key away, and each computer gets a key of its own.'),
+    el('p', {}, el('strong', {}, $t('Removing a computer only asks it to sign out.')), ' ' + $t('All of your computers hold your account key, so a stolen one could still act as you. With a recovery key, the account key is locked away and each computer gets its own key.')),
     el('div', { class: 'computer-actions' },
       p.backup
-        ? el('button', { type: 'button', class: 'btn', onclick: turnOnDialog }, 'Protect with my recovery key…')
-        : el('button', { type: 'button', class: 'btn', onclick: () => window.dispatchEvent(new CustomEvent('commonplace:settings', { detail: { page: 'recovery' } })) }, 'Make a backup and recovery key first')))]
+        ? el('button', { type: 'button', class: 'btn', onclick: turnOnDialog }, $t('Protect with recovery key…'))
+        : el('button', { type: 'button', class: 'btn', onclick: () => window.dispatchEvent(new CustomEvent('commonplace:settings', { detail: { page: 'recovery' } })) }, $t('Create a backup and recovery key first'))))]
 }
 
 async function removeComputer (dv, protectedOn) {
   const ok = await confirmAction(protectedOn
-    ? { title: `Remove ${dv.name}?`, body: `${dv.name} can’t act as you any more: nobody accepts what it signs, and your encryption key, your Drive and the files you manage move to new keys it won’t get. Files other people own move as soon as their computers hear of it. What it already had stays on it.`, confirm: 'Remove' }
-    : { title: `Unlink ${dv.name}?`, body: `${dv.name} will sign out and delete its copy of your Drive the next time it connects. If it was lost or stolen, protect your account with your recovery key first, so removing it really cuts it off.`, confirm: 'Unlink' })
+    ? { title: $t('Remove {name}?', { name: dv.name }), body: $t('{name} can no longer act as you. Its signature is no longer accepted, and your encryption key, your Drive and the files you manage move to new keys that it won’t receive. Files other people own move as soon as their computers are notified. Files it already had stay on it.', { name: dv.name }), confirm: $t('Remove') }
+    : { title: $t('Unlink {name}?', { name: dv.name }), body: $t('{name} will sign out and delete its copy of your Drive the next time it connects. If it was lost or stolen, protect your account with your recovery key first, so that removing it revokes its access.', { name: dv.name }), confirm: $t('Unlink') })
   if (!ok) return
   try {
     await cp.unlinkDevice(dv.id)
-    toast(protectedOn ? `${dv.name} was removed` : `${dv.name} will sign out when it next connects`)
+    toast(protectedOn ? $t('{name} was removed', { name: dv.name }) : $t('{name} will sign out the next time it connects', { name: dv.name }))
     renderComputers()
   } catch (err) { toast(cleanError(err)) }
 }
@@ -60,9 +61,9 @@ async function askKey ({ title, body, confirm, run }) {
     const res = await dialog({
       title,
       body,
-      fields: [el('label', { class: 'field' }, 'Recovery key', input), problem ? el('p', { class: 'error' }, problem) : null],
+      fields: [el('label', { class: 'field' }, $t('Recovery key'), input), problem ? el('p', { class: 'error' }, problem) : null],
       confirm,
-      validate: (d) => (d.key.replace(/[\s-]/g, '').length === 25 ? null : 'A recovery key is 25 letters and numbers.')
+      validate: (d) => (d.key.replace(/[\s-]/g, '').length === 25 ? null : $t('A recovery key has 25 letters and numbers.'))
     })
     if (res?.action !== 'confirm') return false
     typed = res.data.key
@@ -72,26 +73,26 @@ async function askKey ({ title, body, confirm, run }) {
 
 async function turnOnDialog () {
   const done = await askKey({
-    title: 'Protect your account',
-    body: 'Type the recovery key of your backup. It locks your account key away (only the recovery key opens it again), and every computer of yours gets a key of its own. Everyone you share with needs this version of commonplace to keep syncing with you.',
-    confirm: 'Protect',
+    title: $t('Protect your account'),
+    body: $t('Enter the recovery key from your backup. Your account key is then locked away so that only the recovery key can open it, and each of your computers gets its own key. Everyone you share with needs this version of commonplace to keep syncing with you.'),
+    confirm: $t('Protect'),
     run: (key) => cp.turnOnProtection(key)
   })
-  if (done) { toast('Your account is protected'); renderComputers() }
+  if (done) { toast($t('Your account is protected')); renderComputers() }
 }
 
 async function recoverDialog () {
   const done = await askKey({
-    title: 'Take your account back',
-    body: 'With your recovery key, this computer starts a new list of your computers on its own. Every other computer, including the one that removed this one, is out until you link it again from here.',
-    confirm: 'Take it back',
+    title: $t('Recover your account'),
+    body: $t('With your recovery key, this computer starts a new list of your computers. All other computers, including the one that removed this one, are signed out until you link them again from here.'),
+    confirm: $t('Recover'),
     run: (key) => cp.recoverAccount(key)
   })
-  if (done) { toast('This computer is yours again. Link your other computers from here.'); renderComputers() }
+  if (done) { toast($t('Account recovered. Link your other computers from here.')); renderComputers() }
 }
 
 async function signOut () {
-  const ok = await confirmAction({ title: 'Sign out here?', body: 'This computer deletes its copy of your Drive. Your files stay with your other computers and your collaborators.', confirm: 'Sign out' })
+  const ok = await confirmAction({ title: $t('Sign out here?'), body: $t('This computer’s copy of your Drive is deleted. Your files stay on your other computers and with your collaborators.'), confirm: $t('Sign out') })
   if (ok) await cp.signOut()
 }
 
@@ -99,9 +100,9 @@ async function signOut () {
 export function watchRemoval () {
   const show = async () => {
     const ok = await confirmAction({
-      title: 'This computer was removed from your account',
-      body: 'Another of your computers removed this one, so it no longer syncs as you. If that was you, sign out here. If it wasn’t, your recovery key takes your account back.',
-      confirm: 'See what to do',
+      title: $t('This computer was removed from your account'),
+      body: $t('Another of your computers removed this one, so it no longer syncs with your account. If that was you, sign out here. If not, use your recovery key to recover your account.'),
+      confirm: $t('View options'),
       danger: false
     })
     if (ok) window.dispatchEvent(new CustomEvent('commonplace:settings', { detail: { page: 'computers' } }))

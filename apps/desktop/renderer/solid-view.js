@@ -10,6 +10,7 @@
 //
 // What a model is, is @commonplace/solids.
 
+import { $t } from '@commonplace/words'
 import * as Y from 'yjs'
 import { ROOTS, SOLID, addStep, addValue, readBodies, readPlan, readSketches, readSteps, readValues, removeStep, setSketch, setStep, unitOf } from '@commonplace/solids/model'
 import { STEPS, nameOf, sameRef } from '@commonplace/solids/steps'
@@ -83,12 +84,12 @@ export const mountSolid = (o, { initialContent = null } = {}) => {
       return { title: past.getMap(META).get('title') || '', close () { shown0.destroy(); holder.replaceWith(v.root); past.destroy(); v.scene.redraw() } }
     },
     get exportFormats () { return v.drawing ? drawingFormats : FORMATS },
-    exportHints: { step: 'Exact, for other CAD programs and machine shops', '3mf': 'For 3D printing, with its bodies and colors', stl: 'For 3D printing, just the shape', obj: 'For programs that draw pictures', png: 'A picture of it from where you’re looking', dxf: 'For laser cutters and other CAD programs' },
+    exportHints: { step: $t('Exact geometry, for other CAD programs and machine shops'), '3mf': $t('For 3D printing, with bodies and colors'), stl: $t('For 3D printing, shape only'), obj: $t('For 3D graphics programs'), png: $t('An image of the current view'), dxf: $t('For laser cutters and other CAD programs') },
     async exportPayload (format) {
       if (v.drawing) return { payload: await drawingPayload(v, format) }
       if (format === 'png') {
         const image = v.scene.picture(2400, 1600, 'image/png')
-        if (!image) throw new Error('There’s no picture to save: this computer’s graphics can’t draw 3D, or nothing’s made yet.')
+        if (!image) throw new Error($t('There’s no image to save. Either the model is empty, or this computer’s graphics hardware can’t display 3D.'))
         return { payload: { bytes: Uint8Array.fromBase64(image.split(',')[1]) } }
       }
       await v.settled()
@@ -99,32 +100,32 @@ export const mountSolid = (o, { initialContent = null } = {}) => {
     destroy () { v.keepThumb(); v.destroy() }
   }
 }
-const FORMATS = { step: 'STEP (.step)', '3mf': '3D print (.3mf)', stl: 'Triangles (.stl)', obj: 'Triangles (.obj)', dxf: 'Drawing (.dxf)', png: 'Picture (.png)' }
+const FORMATS = { step: 'STEP (.step)', '3mf': '3D print (.3mf)', stl: $t('Mesh (.stl)'), obj: $t('Mesh (.obj)'), dxf: $t('Drawing (.dxf)'), png: $t('Image (.png)') }
 
 function open (ydoc, { awareness = null, parent, o = null, past = false }) {
   const v = { ydoc, awareness, o, writable: !past, past, picked: [], step: null, field: null, built: null, over3: null, draw: null, drawing: null, cut: null, showing: new Set(), letterSets: {} }
   v.holder = el('div', { class: 'solid-stage' })
-  v.panel = el('aside', { class: 'design-inspector solid-panel', 'aria-label': 'What’s picked' })
-  v.busy = el('div', { class: 'solid-busy', role: 'status', hidden: true }, el('span', {}, 'Working it out…'), el('button', { type: 'button', class: 'link-button', onclick: () => v.kernel.stop() }, 'Stop'))
-  v.empty = el('p', { class: 'solid-empty', hidden: true }, 'Start with a sketch, or a shape to change.')
+  v.panel = el('aside', { class: 'design-inspector solid-panel', 'aria-label': $t('Selection') })
+  v.busy = el('div', { class: 'solid-busy', role: 'status', hidden: true }, el('span', {}, $t('Calculating…')), el('button', { type: 'button', class: 'link-button', onclick: () => v.kernel.stop() }, $t('Stop')))
+  v.empty = el('p', { class: 'solid-empty', hidden: true }, $t('Start with a sketch or a basic shape.'))
   v.root = el('div', { class: 'design-app solid-app studio', tabindex: '-1' }, v.holder, v.panel)
-  v.list = el('nav', { class: 'solid-list', 'aria-label': 'What it’s made of' })
+  v.list = el('nav', { class: 'solid-list', 'aria-label': $t('Model structure') })
   parent.replaceChildren(v.root)
   v.kernel = openKernel({ onSlow: (on) => { v.busy.hidden = !on } })
   v.scene = openScene(v.holder, { onDraw: () => paint(v) })
   v.over = openOver(v.holder, v.scene)
   v.holder.append(v.busy, v.empty)
   v.undo = new Y.UndoManager(ROOTS.map((n) => ydoc.getMap(n)), { captureTimeout: 400, trackedOrigins: new Set([null]) })
-  v.cutButton = el('button', { type: 'button', class: 'tool solid-foot-button', title: 'Cut it open to look inside', 'aria-pressed': 'false', onclick: (e) => cutMenu(v, e.currentTarget) }, 'Cut open')
-  v.fitButton = el('button', { type: 'button', class: 'tool solid-foot-button', title: 'All of it in view (Home)', onclick: () => (v.draw ? lookAt(v) : v.scene.fit()) }, 'Fit')
+  v.cutButton = el('button', { type: 'button', class: 'tool solid-foot-button', title: $t('Section view of the interior'), 'aria-pressed': 'false', onclick: (e) => cutMenu(v, e.currentTarget) }, $t('Section view'))
+  v.fitButton = el('button', { type: 'button', class: 'tool solid-foot-button', title: $t('Fit to window (Home)'), onclick: () => (v.draw ? lookAt(v) : v.scene.fit()) }, $t('Fit'))
 
   v.letters = (e) => v.letterSets[`${e.face || ''}|${e.text}`] || []
-  v.readLetters = async (face, text) => { const key = `${face || ''}|${text}`; if (!v.letterSets[key]) try { v.letterSets[key] = await cp.letters(face || 'Inter', text) } catch { v.letterSets[key] = [] } }
+  v.readLetters = async (face, text) => { const key = `${face || ''}|${text}`; if (!v.letterSets[key]) try { v.letterSets[key] = await cp.letters(face || $t('Inter'), text) } catch { v.letterSets[key] = [] } }
   v.paint = () => paint(v)
   v.others = () => visibleSketches(v).filter((id) => id !== v.draw?.id)
   v.say = () => { drawPanel(v); drawList(v) }
   v.changedMode = () => { bar(v); v.say(); v.paint(); v.o?.refreshMargin?.() }
-  v.bodies = () => { const looks = readBodies(ydoc); return (v.built?.bodies || []).map((b, i) => { const l = looks.get(b.id) || {}; return { ...b, name: l.name || `Body ${i + 1}`, color: /^#[0-9a-f]{6}$/i.test(l.color) ? l.color : null, material: l.material || '', hidden: Boolean(l.hidden), clear: Boolean(l.clear) } }) }
+  v.bodies = () => { const looks = readBodies(ydoc); return (v.built?.bodies || []).map((b, i) => { const l = looks.get(b.id) || {}; return { ...b, name: l.name || $t('Body {i}', { i: i + 1 }), color: /^#[0-9a-f]{6}$/i.test(l.color) ? l.color : null, material: l.material || '', hidden: Boolean(l.hidden), clear: Boolean(l.clear) } }) }
   v.upTo = () => upTo(v)
   v.settled = () => v.going || Promise.resolve()
   // What a size says on the sketch: `width` and what it comes to.
@@ -133,8 +134,8 @@ function open (ydoc, { awareness = null, parent, o = null, past = false }) {
   v.named = (text) => {
     const m = /^\s*([a-z_]\w*)\s*=\s*(.+)$/i.exec(text)
     if (!m) return text
-    if (!nameFits(m[1])) { toast(`“${m[1]}” means something already.`); return null }
-    if (readValues(ydoc).some((x) => x.name === m[1])) { toast(`There’s already a “${m[1]}”.`); return null }
+    if (!nameFits(m[1])) { toast($t('“{m}” is a reserved name.', { m: m[1] })); return null }
+    if (readValues(ydoc).some((x) => x.name === m[1])) { toast($t('There’s already a “{m}”.', { m: m[1] })); return null }
     addValue(ydoc, m[1], m[2])
     read(v)
     return m[1]
@@ -166,7 +167,7 @@ function open (ydoc, { awareness = null, parent, o = null, past = false }) {
     const bad = Object.values(v.built?.steps || {}).filter((s) => s.error).length
     const boxes = v.bodies().filter((b) => !b.hidden).map((b) => b.box)
     const size = boxes.length ? [0, 1, 2].map((i) => shown((Math.max(...boxes.map((b) => b[i + 3])) - Math.min(...boxes.map((b) => b[i]))) / v.mm, 2)).join(' × ') : ''
-    return [{ text: v.draw ? sketchNote(v) : n ? `${n} ${n === 1 ? 'body' : 'bodies'}` : 'Nothing made yet' }, ...(size && !v.draw ? [{ text: `${size} ${v.unit}` }] : []), ...(bad ? [{ text: `${bad} step${bad === 1 ? '' : 's'} to look at`, cls: 'warn' }] : [])]
+    return [{ text: v.draw ? sketchNote(v) : n ? $t('{n, plural, one {# body} other {# bodies}}', { n }) : $t('No bodies yet') }, ...(size && !v.draw ? [{ text: `${size} ${v.unit}` }] : []), ...(bad ? [{ text: $t('{n, plural, one {# step} other {# steps}} with errors', { n: bad }), cls: 'warn' }] : [])]
   }
   // A small picture of it, for the Drive, when it's changed.
   v.keepThumb = () => { if (!v.changedSince || !v.writable || v.gone) return; const image = v.scene.picture(); if (image) ydoc.transact(() => ydoc.getMap(SOLID).set('thumb', image), 'thumb') }
@@ -182,7 +183,7 @@ function open (ydoc, { awareness = null, parent, o = null, past = false }) {
   }
   return v
 }
-const sketchNote = (v) => { const { sk } = v.draw; return sk.wrong.length ? 'Some of it can’t all be true' : !sk.regions.length ? 'Nothing closed yet' : sk.free ? `${sk.regions.length} shape${sk.regions.length === 1 ? '' : 's'}, ${sk.free} ${sk.free === 1 ? 'way' : 'ways'} it can still move` : 'Every size settled' }
+const sketchNote = (v) => { const { sk } = v.draw; return sk.wrong.length ? $t('Conflicting constraints') : !sk.regions.length ? $t('No closed shapes yet') : sk.free ? $t('{regionsCount, plural, one {# shape} other {# shapes}}, {free, plural, one {# way} other {# ways}} of freedom', { regionsCount: sk.regions.length, free: sk.free }) : $t('Fully constrained') }
 
 // ---- reading, and working out -------------------------------------------------------
 
@@ -305,7 +306,7 @@ export async function drawIn (v, id) {
   build(v)
   await v.settled()
   v.upTo = () => upTo(v)
-  if (!v.built?.sketches[id]) { toast(v.built?.steps[id]?.error || 'That sketch can’t be drawn on yet.'); return }
+  if (!v.built?.sketches[id]) { toast(v.built?.steps[id]?.error || $t('This sketch can’t be edited yet.')); return }
   enterSketch(v, id)
 }
 
@@ -398,7 +399,7 @@ function choose (v, x, y) {
     return
   }
   if (want.kind === 'body') { set(h.b); setField(v, null) } else if (want.kind === 'bodies') { const now = s[want.key] || []; set(now.includes(h.b) ? now.filter((b) => b !== h.b) : [...now, h.b]) } else if (want.kind === 'faces' || want.kind === 'edges') { const now = s[want.key] || []; const r = refOf(h); set(now.some((q) => sameRef(q, r)) ? now.filter((q) => !sameRef(q, r)) : [...now, r]) } else if (want.kind === 'path') { const now = s.path?.edges || []; const r = refOf(h); set({ edges: now.some((q) => sameRef(q, r)) ? now.filter((q) => !sameRef(q, r)) : [...now, r] }) } else {
-    if ((want.kind === 'face' && s.type !== 'put') || want.kind === 'plane') if (h.facts.kind !== 'plane') { toast('That needs to be a flat face.'); return }
+    if ((want.kind === 'face' && s.type !== 'put') || want.kind === 'plane') if (h.facts.kind !== 'plane') { toast($t('Select a flat face.')); return }
     set(refOf(h))
     // (On to the next thing it needs, if there is one.)
     if (want.kind === 'plane') { landed(v); return }
@@ -427,7 +428,7 @@ function lineAt (v, x, y) {
 // The three planes there always are, and the file's own.
 function planesNow (v) {
   const r = Math.max(v.scene.span * 0.35, 40 * v.scene.pixel())
-  return [...['xy', 'xz', 'yz'].map((id) => ({ id, f: PLANES[id], r, name: { xy: 'Floor', xz: 'Front', yz: 'Side' }[id] })), ...Object.entries(v.built?.planes || {}).map(([id, f]) => ({ id, f, r, name: nameOf(stepOf(v, id) || {}) }))]
+  return [...['xy', 'xz', 'yz'].map((id) => ({ id, f: PLANES[id], r, name: { xy: $t('Floor'), xz: $t('Front'), yz: $t('Side') }[id] })), ...Object.entries(v.built?.planes || {}).map(([id, f]) => ({ id, f, r, name: nameOf(stepOf(v, id) || {}) }))]
 }
 function planeAt (v, x, y) {
   for (const { id, f, r } of planesNow(v)) {
@@ -505,9 +506,9 @@ function bar (v) {
   if (v.draw) {
     const d = v.draw
     const groups = DRAW_TOOLS.map((g) => g.map(([id, name, key, icon]) => { const b = tool(id, name, icon, () => setTool(v, id), key); b.setAttribute('aria-pressed', String(d.tool === id)); return b }))
-    const aux = tool('aux', 'A guide: not part of the shape', I('<path d="M2.500 13.500 13.500 2.500" stroke-dasharray="2.500 2"/>'), () => guide(v), 'G')
+    const aux = tool('aux', $t('Construction line: not part of the shape'), I('<path d="M2.500 13.500 13.500 2.500" stroke-dasharray="2.500 2"/>'), () => guide(v), 'G')
     aux.setAttribute('aria-pressed', String(d.aux))
-    const done = el('button', { type: 'button', class: 'btn btn-primary solid-done', onclick: () => leaveSketch(v) }, 'Done')
+    const done = el('button', { type: 'button', class: 'btn btn-primary solid-done', onclick: () => leaveSketch(v) }, $t('Done'))
     setToolbar(toolbarGroups([...groups, [aux], undoTools(v), [done]]))
     return
   }
@@ -516,19 +517,19 @@ function bar (v) {
   setToolbar(toolbarGroups([
     [step('sketch')],
     [step('extrude'), step('revolve'), step('sweep'), step('loft'), step('hole')],
-    [step('fillet'), step('chamfer'), step('shell'), more('shape', 'More ways to shape it', STEP_ICONS.draft, ['draft', 'pull', 'thread', 'split'])],
-    [more('again', 'Do it again: mirrored, in rows, in a ring', STEP_ICONS.ring, ['mirror', 'row', 'ring']), more('fit', 'Bodies: combine, move, put together', STEP_ICONS.combine, ['combine', 'move', 'put', 'drop'])],
-    [more('add', 'Add a shape, a fastener, or a file', STEP_ICONS.box, ['box', 'cylinder', 'ball', 'torus', 'coil', 'gear', '-', 'part', 'plane'], [{ sep: true }, { label: 'From a file…', hint: 'STEP, or another model of yours', icon: STEP_ICONS.bring, onSelect: () => bringFile(v).catch((err) => toast(cleanError(err))) }])],
+    [step('fillet'), step('chamfer'), step('shell'), more('shape', $t('More ways to shape a body'), STEP_ICONS.draft, ['draft', 'pull', 'thread', 'split'])],
+    [more('again', $t('Patterns: mirror, rows and rings'), STEP_ICONS.ring, ['mirror', 'row', 'ring']), more('fit', $t('Bodies: combine, move and assemble'), STEP_ICONS.combine, ['combine', 'move', 'put', 'drop'])],
+    [more('add', $t('Add a shape, a fastener or a file'), STEP_ICONS.box, ['box', 'cylinder', 'ball', 'torus', 'coil', 'gear', '-', 'part', 'plane'], [{ sep: true }, { label: $t('From a file…'), hint: $t('A STEP file, or another of your models'), icon: STEP_ICONS.bring, onSelect: () => bringFile(v).catch((err) => toast(cleanError(err))) }])],
     undoTools(v)
   ]))
 }
-const undoTools = (v) => [toolButton('undo', 'Undo', icons.undo, () => v.undo.undo(), { key: 'Mod-Z' }), toolButton('redo', 'Redo', icons.redo, () => v.undo.redo(), { key: 'Mod-Shift-Z' })]
+const undoTools = (v) => [toolButton('undo', $t('Undo'), icons.undo, () => v.undo.undo(), { key: 'Mod-Z' }), toolButton('redo', $t('Redo'), icons.redo, () => v.undo.redo(), { key: 'Mod-Shift-Z' })]
 export { undoTools }
 
 function cutMenu (v, at) {
   const go = (n) => { const b = v.scene.box; const mid = b ? ['x', 'y', 'z'].map((a) => (b.min[a] + b.max[a]) / 2) : [0, 0, 0]; v.cut = n && { n, at: mid, far: 0 }; v.scene.setCut(v.cut); v.cutButton.setAttribute('aria-pressed', String(Boolean(v.cut))); v.say() }
   if (v.cut) { go(null); return }
-  openMenu(at, [{ label: 'From the front', onSelect: () => go([0, -1, 0]) }, { label: 'From the side', onSelect: () => go([1, 0, 0]) }, { label: 'From above', onSelect: () => go([0, 0, 1]) }], { label: 'Cut open' })
+  openMenu(at, [{ label: $t('From the front'), onSelect: () => go([0, -1, 0]) }, { label: $t('From the side'), onSelect: () => go([1, 0, 0]) }, { label: $t('From above'), onSelect: () => go([0, 0, 1]) }], { label: $t('Section view') })
 }
 export function moveCut (v, far) { v.cut = { ...v.cut, far }; const { n, at } = v.cut; v.scene.setCut({ n, at: at.map((x, i) => x + n[i] * far) }) }
 

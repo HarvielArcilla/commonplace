@@ -6,6 +6,7 @@
 // ({ docId } or { rootId, rel }; none for a folder), file (the Drive's
 // record), edit (another way in: [label, fn]) }.
 
+import { $t } from '@commonplace/words'
 import { undrawn, drawTo } from './long-list.js'
 import * as Y from 'yjs'
 import { $, el, cleanError } from './ui.js'
@@ -70,7 +71,7 @@ const DOCS = {
   markdown: words,
   paged: words,
   code: (p) => code(p.text, p.title),
-  sheet: (p) => ({ node: el('div', { class: 'look-sheet' }, el('table', { class: 'view-table' }, el('tbody', {}, ...p.rows.map((r, i) => el('tr', {}, el('td', { class: 'view-n' }, String(i + 1)), ...r.map((c) => el('td', { class: /^-?[\d.,]+%?$/.test(c) ? 'num' : null }, c)))))), p.more ? el('p', { class: 'file-note' }, 'The start of its first sheet.') : null) }),
+  sheet: (p) => ({ node: el('div', { class: 'look-sheet' }, el('table', { class: 'view-table' }, el('tbody', {}, ...p.rows.map((r, i) => el('tr', {}, el('td', { class: 'view-n' }, String(i + 1)), ...r.map((c) => el('td', { class: /^-?[\d.,]+%?$/.test(c) ? 'num' : null }, c)))))), p.more ? el('p', { class: 'file-note' }, $t('Preview of the first sheet')) : null) }),
   async slides (p) {
     const ydoc = docOf(p)
     const [{ slideIds }, { renderSlide, scaled }] = await Promise.all([import('@commonplace/slides/model'), import('./slide-render.js')])
@@ -103,8 +104,8 @@ const DOCS = {
 }
 
 // What has no picture of its own: its first words, as the Drive has them.
-const cover = (p) => ({ node: el('div', { class: 'look-words' }, el('p', { class: 'look-kind' }, p.name || ''), el('p', {}, p.preview || 'Nothing in it yet.')) })
-const sorry = (text = 'There’s no quick look at this kind of file. Open it to see it.') => el('p', { class: 'look-none' }, text)
+const cover = (p) => ({ node: el('div', { class: 'look-words' }, el('p', { class: 'look-kind' }, p.name || ''), el('p', {}, p.preview || $t('This file is empty.'))) })
+const sorry = (text = $t('No preview is available for this type of file. Open it to view it.')) => el('p', { class: 'look-none' }, text)
 
 const PAGE = `
 article { max-width: 42rem; margin: 0 auto; padding: 56px 64px 80px; font: 16.5px/1.62 var(--serif); color: var(--ink); overflow-wrap: anywhere; }
@@ -122,12 +123,12 @@ export function look (items, at) {
   v.more = el('span', {})
   v.stage = el('div', { class: 'look-stage' })
   const open = () => { v.d.close(); v.items[v.at].open() }
-  v.d = el('dialog', { class: 'page-preview look', 'aria-label': 'A look at the file', onkeydown: (e) => {
+  v.d = el('dialog', { class: 'page-preview look', 'aria-label': $t('File preview'), onkeydown: (e) => {
     const typing = e.target.closest('input, textarea, video, audio')
     const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
     if (e.key === ' ' && !typing && e.target.tagName !== 'BUTTON') { e.preventDefault(); v.d.close() } else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); open() } else if (by && !typing && !e.target.closest('[role=tablist], [role=grid]')) { e.preventDefault(); step(v, by) }
   } },
-  el('header', { class: 'page-preview-head' }, v.title, el('span', { class: 'spacer' }), v.where, v.more, el('button', { type: 'button', class: 'btn btn-primary', onclick: open }, 'Open'), el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => v.d.close() }, 'Close')), v.stage)
+  el('header', { class: 'page-preview-head' }, v.title, el('span', { class: 'spacer' }), v.where, v.more, el('button', { type: 'button', class: 'btn btn-primary', onclick: open }, $t('Open')), el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => v.d.close() }, $t('Close'))), v.stage)
   v.d.addEventListener('close', () => { v.turn++; v.stop?.(); v.d.remove(); if (now === v) now = null; focusItem(v.items[v.at].key) })
   v.d.addEventListener('click', (e) => { if (e.target === v.d) v.d.close() })
   document.body.append(v.d)
@@ -146,11 +147,11 @@ function step (v, by) {
 async function show (v) {
   const item = v.items[v.at]
   const mine = ++v.turn
-  v.title.textContent = item.title || 'Untitled'
-  v.where.textContent = v.items.length > 1 ? `${v.at + 1} of ${v.items.length}` : ''
+  v.title.textContent = item.title || $t('Untitled')
+  v.where.textContent = v.items.length > 1 ? $t('{at} of {itemsCount}', { at: v.at + 1, itemsCount: v.items.length }) : ''
   v.more.replaceChildren(...(item.edit ? [el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { v.d.close(); item.edit[1]() } }, item.edit[0])] : []))
   // (What was there stays until the next is ready, unless that takes a while.)
-  const slow = setTimeout(() => { if (mine === v.turn) { v.stop?.(); v.stop = null; v.stage.replaceChildren(el('p', { class: 'look-none' }, 'Getting it…')) } }, 400)
+  const slow = setTimeout(() => { if (mine === v.turn) { v.stop?.(); v.stop = null; v.stage.replaceChildren(el('p', { class: 'look-none' }, $t('Loading…'))) } }, 400)
   let made
   try {
     const p = { title: item.title, source: item.source, ...await cp.peek(item.source) }

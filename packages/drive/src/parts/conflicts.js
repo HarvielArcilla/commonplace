@@ -3,6 +3,7 @@
 // which units changed on both, records them in the file, and lets the
 // owner decide.
 
+import { $t } from '@commonplace/words'
 import { findConflicts, conflictId, docFrom, envelopeUnits, resolveEnvelope, PEOPLE, CONFLICTS } from '@commonplace/core'
 
 // A file's conflict units: the envelope's (the title) and the app's.
@@ -23,7 +24,7 @@ export class Conflicts {
     const people = doc.ydoc.getMap(PEOPLE)
     return openConflicts(doc.ydoc).map((c) => ({
       ...c,
-      versions: c.versions.map(({ snapshot, ...v }) => ({ ...v, name: v.userId === this.identity.userId ? this.identity.name : (people.get(v.userId)?.name || v.name || 'Someone') })),
+      versions: c.versions.map(({ snapshot, ...v }) => ({ ...v, name: v.userId === this.identity.userId ? this.identity.name : (people.get(v.userId)?.name || v.name || $t('Someone')) })),
       current: now.get(c.unit) ? { exists: true, text: now.get(c.unit).text } : { exists: false, text: '' }
     }))
   }
@@ -34,8 +35,8 @@ export class Conflicts {
     const doc = this.engine.getDoc(docId)
     const entry = this.files.get(docId)
     const app = entry && this.appsByType.get(entry.type)
-    if (!doc || !app?.resolve) throw new Error('No such file.')
-    if (doc.members.exists && doc.members.owner !== this.identity.userId) throw new Error('Only the owner can decide conflicts.')
+    if (!doc || !app?.resolve) throw new Error($t('This file doesn’t exist.'))
+    if (doc.members.exists && doc.members.owner !== this.identity.userId) throw new Error($t('Only the owner can resolve conflicts.'))
     const map = doc.ydoc.getMap(CONFLICTS)
     const rec = map.get(id)
     if (!rec || rec.status !== 'open') return

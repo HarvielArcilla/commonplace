@@ -62,7 +62,7 @@ test('a record that comes to match does it once, with its own words', async (t) 
   const quay = add('North Quay')
   assert.deepEqual(auto.preview({ when: whenWon, then: [{ do: 'task', docId: project, title: 'Send {{Name}} the contract' }] }), { n: 1, next: null, example: ['Add the task “Send Old mill the contract” to Sales'] })
   const id = auto.save({ when: whenWon, then: [{ do: 'task', docId: project, title: 'Send {{name}} the contract', dueIn: 2 }, { do: 'set', field: owner, value: 'Contract, {{Nobody}}' }] })
-  assert.match(auto.list()[0].says, /^When Stage is Won in .*Deals.*, add the task “Send \{\{name\}\} the contract” to Sales, then set Next step to Contract/)
+  assert.match(auto.list()[0].says, /^When Stage is Won in .*Deals.*: add the task “Send \{\{name\}\} the contract” to Sales; set Next step to Contract/)
   await later()
   assert.deepEqual(tasks(), [], 'not for what matched already')
 
@@ -198,7 +198,7 @@ test('a form’s answers fill a table: those there are, and new ones as they com
   assert.ok(made && !mine)
   await later()
   const rows = () => { const r = reader(drive.getDoc(docId).ydoc); const [tb] = r.tables; return r.records(tb.id).map((rec) => tb.fields.map((f) => text(f, r.value(tb.id, rec, f), { plain: true }))) }
-  assert.deepEqual(reader(drive.getDoc(docId).ydoc).tables[0].fields.map((f) => [f.name, f.type]), [['Who', 'text'], ['Answered', 'date'], ['Your name', 'text'], ['What would you like?', 'choice'], ['And with it', 'choices'], ['How hungry?', 'number']])
+  assert.deepEqual(reader(drive.getDoc(docId).ydoc).tables[0].fields.map((f) => [f.name, f.type]), [['Respondent', 'text'], ['Submitted', 'date'], ['Your name', 'text'], ['What would you like?', 'choice'], ['And with it', 'choices'], ['How hungry?', 'number']])
   assert.equal(rows().length, 1)
   assert.deepEqual(rows()[0].slice(2), ['Ada', 'Pie', 'Bread, Salad', '4'])
   await later()

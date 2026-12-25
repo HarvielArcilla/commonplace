@@ -2,6 +2,7 @@
 // (MIT), which loads the first time a model opens. Files with no colors of
 // their own (.stl, .ply) are shown in a plain clay with their edges inked.
 
+import { $t, locale } from '@commonplace/words'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
@@ -48,10 +49,10 @@ async function cad (bytes, read) {
   try {
     const got = await new Promise((resolve, reject) => {
       worker.onmessage = (e) => resolve(e.data)
-      worker.onerror = () => reject(new Error('This model couldn’t be read. It may be damaged.'))
+      worker.onerror = () => reject(new Error($t('This model couldn’t be read. It may be damaged.')))
       worker.postMessage({ reader, bytes: new Uint8Array(bytes), read })
     })
-    if (!got.success || !got.meshes.length) throw new Error('This model couldn’t be read. It may be damaged.')
+    if (!got.success || !got.meshes.length) throw new Error($t('This model couldn’t be read. It may be damaged.'))
     const object = new THREE.Group()
     for (const m of got.meshes) {
       const g = new THREE.BufferGeometry()
@@ -73,8 +74,8 @@ async function gltf (b) {
   const loader = new GLTFLoader()
   loader.setMeshoptDecoder(MeshoptDecoder)
   try { return { object: (await loader.parseAsync(b, '')).scene, unit: 'm' } } catch (err) {
-    if (/DRACO/i.test(err.message)) throw new Error('This model is packed with Draco, which can’t be read here yet.')
-    throw new Error('This model couldn’t be read. If it’s a .gltf, its shapes or pictures may be in separate files; export it as .glb to keep them together.')
+    if (/DRACO/i.test(err.message)) throw new Error($t('This model uses Draco compression, which isn’t supported yet.'))
+    throw new Error($t('This model couldn’t be read. If it’s a .gltf, its shapes or pictures may be in separate files; export it as .glb to keep them together.'))
   }
 }
 
@@ -91,7 +92,7 @@ export async function model (box, source, name, done, { cover = false } = {}) {
   const bytes = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)
   const ext = name.split('.').pop().toLowerCase()
   let got
-  try { got = await LOADERS[ext](bytes) } catch (err) { throw /[’.]$/.test(err.message) ? err : new Error('This model couldn’t be read. It may be damaged.') }
+  try { got = await LOADERS[ext](bytes) } catch (err) { throw /[’.]$/.test(err.message) ? err : new Error($t('This model couldn’t be read. It may be damaged.')) }
   const { object, unit } = got
   const lost = await settle(object)
   // (Plain: nothing in the file says a color, so it's all untouched white,
@@ -103,7 +104,7 @@ export async function model (box, source, name, done, { cover = false } = {}) {
   holder.add(object)
   holder.updateMatrixWorld(true)
   const bounds = new THREE.Box3().setFromObject(holder)
-  if (bounds.isEmpty()) throw new Error('There’s nothing to show in this model.')
+  if (bounds.isEmpty()) throw new Error($t('This model contains nothing to display.'))
   const size = bounds.getSize(new THREE.Vector3())
   const span = size.length() || 1
   holder.position.sub(bounds.getCenter(new THREE.Vector3()))
@@ -133,7 +134,7 @@ export async function model (box, source, name, done, { cover = false } = {}) {
   scene.add(key, new THREE.AmbientLight('#ffffff', 0.25))
 
   let renderer
-  try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }) } catch { throw new Error('This computer’s graphics can’t draw 3D models here.') }
+  try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }) } catch { throw new Error($t('This computer’s graphics hardware can’t display 3D models.')) }
   renderer.setPixelRatio(Math.min(2, devicePixelRatio))
   renderer.toneMapping = THREE.NeutralToneMapping
   const pmrem = new THREE.PMREMGenerator(renderer)
@@ -159,7 +160,7 @@ export async function model (box, source, name, done, { cover = false } = {}) {
   const stage = el('div', { class: 'model-stage' }, renderer.domElement)
   renderer.domElement.tabIndex = 0
   renderer.domElement.setAttribute('role', 'img')
-  renderer.domElement.setAttribute('aria-label', `${name}, a 3D model`)
+  renderer.domElement.setAttribute('aria-label', $t('{name}, a 3D model', { name }))
   // Arrow keys turn it, + and - zoom.
   renderer.domElement.addEventListener('keydown', (e) => {
     const s = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target))
@@ -172,15 +173,15 @@ export async function model (box, source, name, done, { cover = false } = {}) {
     controls.update()
     draw()
   })
-  const n = (v) => v.toLocaleString(undefined, { maximumFractionDigits: v < 10 ? 2 : v < 100 ? 1 : 0 })
+  const n = (v) => v.toLocaleString(locale(), { maximumFractionDigits: v < 10 ? 2 : v < 100 ? 1 : 0 })
   const dims = got.zUp ? [size.x, size.z, size.y] : [size.x, size.y, size.z]
   box.replaceChildren(el('div', { class: 'model' }, stage,
     el('footer', { class: 'view-caption' },
       el('span', {}, `${dims.map(n).join(' × ')}${unit ? ` ${unit}` : ''}`),
-      triangles ? el('span', {}, `${Math.round(triangles).toLocaleString()} triangles`) : null,
-      lost ? el('span', {}, 'Its pictures are in files of their own, so they aren’t shown') : null,
+      triangles ? el('span', {}, $t('{triangles} triangles', { triangles: Math.round(triangles).toLocaleString(locale()) })) : null,
+      lost ? el('span', {}, $t('Its textures are stored in separate files, so they aren’t shown')) : null,
       el('span', { class: 'view-caption-gap' }),
-      el('button', { type: 'button', class: 'btn btn-quiet', onclick: home }, 'Reset the view'))))
+      el('button', { type: 'button', class: 'btn btn-quiet', onclick: home }, $t('Reset view')))))
 
   let first = true
   const fit = () => {

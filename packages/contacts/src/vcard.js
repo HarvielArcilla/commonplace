@@ -3,6 +3,7 @@
 // A file of them can be opened and saved where it is: pictures, groups and
 // the rarer fields stay in it.
 
+import { $t } from '@commonplace/words'
 import { decodeFile, encodeFile } from '@commonplace/formats/text-file'
 import { splice } from '@commonplace/formats/ooxml'
 import { takeRecords, changedRecords } from '@commonplace/core/records'
@@ -192,7 +193,7 @@ export async function openVcf (ydoc, bytes) {
 
 export function updateFromVcf (ydoc, bytes) {
   const { text } = decodeFile(bytes)
-  if (text.trim() && !/BEGIN:VCARD/i.test(text)) throw new Error('This isn’t a contacts file, or it’s damaged.')
+  if (text.trim() && !/BEGIN:VCARD/i.test(text)) throw new Error($t('This isn’t a contacts file, or it’s damaged.'))
   ydoc.transact(() => takeRecords(ydoc.getMap(CONTACTS), new Map([...byId(text)].map(([id, c]) => [id, c.fields]))))
 }
 

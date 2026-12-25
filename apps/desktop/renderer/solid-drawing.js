@@ -2,6 +2,7 @@
 // does. What's on one, and how it's drawn, is @commonplace/solids/drawing;
 // the kernel's thread does the looking.
 
+import { $t, locale } from '@commonplace/words'
 import { addDrawing, readDrawings, readMarks, removeDrawing, setDrawing, setMark } from '@commonplace/solids/model'
 import { EDGE, PAPERS, SCALES, SEEN, flatten, laidOut, measures, paperOf, scaleName, sheetDxf, sheetSvg, sight } from '@commonplace/solids/drawing'
 import { MATERIALS } from '@commonplace/solids/hardware'
@@ -17,14 +18,14 @@ const ICON = {
   view: I('<path d="M2 3h12v10H2z"/><path d="M4.500 6h4v4h-4zM10.500 6h1.500M10.500 8h1.500"/>'), size: I('<path d="M2.500 5v6M13.500 5v6M2.500 8h11M4.500 6.200 2.500 8l2 1.800M11.500 6.200l2 1.800-2 1.800"/>'),
   words: I('<path d="M3.500 4.500V3h9v1.500M8 3v10M6.500 13h3"/>'), parts: I('<path d="M2.500 3.500h11v9h-11zM2.500 6.500h11M2.500 9.500h11M6 3.500v9"/>'), pick: I('<path d="M4 2.500v10l2.700-2.400 1.700 3.600 1.600-.8-1.700-3.500 3.500-.4z"/>')
 }
-export const drawingFormats = { pdf: 'PDF (.pdf)', dxf: 'Drawing (.dxf)', svg: 'Vector image (.svg)' }
+export const drawingFormats = { pdf: 'PDF (.pdf)', dxf: $t('Drawing (.dxf)'), svg: $t('Vector image (.svg)') }
 
 export async function newDrawing (v) {
   await v.settled()
   const box = v.scene.box
-  if (!box) { toast('Make something first.'); return }
+  if (!box) { toast($t('Create a body first.')); return }
   const american = v.unit === 'in' || v.unit === 'ft' || /-(US|CA)\b/i.test(navigator.language)
-  const wide = { wide: true, paper: american ? 'Letter' : 'A4' }
+  const wide = { wide: true, paper: american ? $t('Letter') : 'A4' }
   // (Laid out as people expect in North America, or everywhere else.)
   const { scale, marks } = laidOut([box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z], wide, american)
   let id
@@ -34,8 +35,8 @@ export async function newDrawing (v) {
 
 export function drawingMenu (v, d, at) {
   openMenu(at, [
-    { label: 'Rename…', onSelect: async () => { const name = await promptText({ title: 'Rename', label: 'Name', value: d.name }); if (name?.trim()) setDrawing(v.ydoc, d.id, { name: name.trim() }) } },
-    { label: 'Delete', danger: true, onSelect: () => { if (v.drawing?.id === d.id) closeDrawing(v); removeDrawing(v.ydoc, d.id) } }
+    { label: $t('Rename…'), onSelect: async () => { const name = await promptText({ title: $t('Rename'), label: $t('Name'), value: d.name }); if (name?.trim()) setDrawing(v.ydoc, d.id, { name: name.trim() }) } },
+    { label: $t('Delete'), danger: true, onSelect: () => { if (v.drawing?.id === d.id) closeDrawing(v); removeDrawing(v.ydoc, d.id) } }
   ], { label: d.name })
 }
 
@@ -110,7 +111,7 @@ function partsList (v) {
 }
 function sheet (v, { picked = null } = {}) {
   const w = v.drawing
-  return sheetSvg(w.d, w.marks, { views: w.views, find: find(v), unit: v.unit, parts: partsList(v), title: v.ydoc.getMap('meta').get('title') || '', by: state.me?.name || '', date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }), picked })
+  return sheetSvg(w.d, w.marks, { views: w.views, find: find(v), unit: v.unit, parts: partsList(v), title: v.ydoc.getMap('meta').get('title') || '', by: state.me?.name || '', date: new Date().toLocaleDateString(locale(), { month: 'short', day: 'numeric', year: 'numeric' }), picked })
 }
 function draw (v) {
   const w = v.drawing
@@ -301,12 +302,12 @@ function sizeDown (v, p) {
   w.picked = id
 }
 async function addWords (v, p) {
-  const text = await promptText({ title: 'Words', label: 'Note', confirm: 'Add' })
+  const text = await promptText({ title: $t('Text'), label: $t('Note'), confirm: $t('Add') })
   if (text?.trim() && v.drawing) setMark(v.ydoc, v.drawing.id, newId(), round({ t: 'words', x: p[0], y: p[1], text: text.trim() }))
 }
 async function editWords (v, id) {
   const m = v.drawing.marks.get(id)
-  const text = await promptText({ title: 'Words', label: 'Note', value: m.text })
+  const text = await promptText({ title: $t('Text'), label: $t('Note'), value: m.text })
   if (text?.trim() && v.drawing) setMark(v.ydoc, v.drawing.id, id, { ...m, text: text.trim() })
 }
 
@@ -316,10 +317,10 @@ function bar (v) {
   const tool = (id, name, key) => { const b = toolButton(id, name, ICON[id], () => w.set(w.tool === id ? 'pick' : id), { key }); b.setAttribute('aria-pressed', String(w.tool === id)); return b }
   const addView = (from, cut) => { const [W, H] = paperOf(w.d); setMark(v.ydoc, w.id, newId(), { t: 'view', from, x: Math.round(W * 0.78), y: Math.round(H * 0.42), ...(cut ? { cut: { off: 0 } } : {}) }) }
   setToolbar(toolbarGroups([
-    [tool('pick', 'Pick and move')],
-    [labeledButton('add-view', 'Add a view', ICON.view, (at) => openMenu(at, [...Object.entries(SEEN).map(([id, [name]]) => ({ label: name, onSelect: () => addView(id) })), { sep: true }, { heading: 'Cut through the middle' }, ...['front', 'right', 'top'].map((id) => ({ label: `Seen from the ${SEEN[id][0].toLowerCase()}`, onSelect: () => addView(id, true) }))], { label: 'Add a view' })), tool('size', 'Size: click what to measure, then where to write it', 'D'), tool('words', 'Words'), toolButton('parts', 'A list of its parts', ICON.parts, () => setMark(v.ydoc, w.id, newId(), { t: 'parts', x: EDGE + 4, y: EDGE + 4 }))],
+    [tool('pick', $t('Select and move'))],
+    [labeledButton('add-view', $t('Add a view'), ICON.view, (at) => openMenu(at, [...Object.entries(SEEN).map(([id, [name]]) => ({ label: name, onSelect: () => addView(id) })), { sep: true }, { heading: $t('Section view') }, ...['front', 'right', 'top'].map((id) => ({ label: $t('View from the {SEEN}', { SEEN: SEEN[id][0].toLowerCase() }), onSelect: () => addView(id, true) }))], { label: $t('Add a view') })), tool('size', $t('Dimension: click what to measure, then where to place it'), 'D'), tool('words', $t('Text')), toolButton('parts', $t('Parts list'), ICON.parts, () => setMark(v.ydoc, w.id, newId(), { t: 'parts', x: EDGE + 4, y: EDGE + 4 }))],
     undoTools(v),
-    [el('button', { type: 'button', class: 'btn btn-primary solid-done', onclick: () => closeDrawing(v) }, 'Back to the model')]
+    [el('button', { type: 'button', class: 'btn btn-primary solid-done', onclick: () => closeDrawing(v) }, $t('Back to the model'))]
   ]))
 }
 
@@ -329,25 +330,25 @@ function panel (v) {
   if (!d) return []
   const ro = !v.writable
   const text = (label, value, onChange) => row(label, el('input', { type: 'text', class: 'insp-num', value: value || '', disabled: ro || null, onchange: (e) => onChange(e.target.value.trim() || null) }))
-  const scales = (value, onChange, extra = []) => choice(value, [...extra, ...SCALES.map(([a, b]) => [a / b, `${a}:${b}`]), ...(value && value !== '' && !SCALES.some(([a, b]) => Math.abs(a / b - value) < 1e-9) ? [[value, scaleName(value)]] : [])], (x) => onChange(x === '' ? null : Number(x)), 'Scale')
+  const scales = (value, onChange, extra = []) => choice(value, [...extra, ...SCALES.map(([a, b]) => [a / b, `${a}:${b}`]), ...(value && value !== '' && !SCALES.some(([a, b]) => Math.abs(a / b - value) < 1e-9) ? [[value, scaleName(value)]] : [])], (x) => onChange(x === '' ? null : Number(x)), $t('Scale'))
   const m = w.picked && w.marks?.get(w.picked)
   const set = (fields) => setMark(v.ydoc, w.id, w.picked, { ...m, ...fields })
-  const out = [el('header', { class: 'solid-head' }, el('h2', {}, m ? { view: SEEN[m.from]?.[0] || 'View', size: 'Size', words: 'Words', parts: 'Parts' }[m.t] : d.name))]
+  const out = [el('header', { class: 'solid-head' }, el('h2', {}, m ? { view: SEEN[m.from]?.[0] || $t('View'), size: $t('Size'), words: 'Words', parts: $t('Parts') }[m.t] : d.name))]
   if (m?.t === 'view') {
     const bodies = v.bodies()
-    out.push(row('Seen from', choice(m.from, Object.entries(SEEN).map(([id, [name]]) => [id, name]), (from) => set({ from }), 'Seen from')), row('Scale', scales(m.scale || '', (scale) => set({ scale: scale || undefined }), [['', 'The drawing’s']])))
-    if (!m.cut) out.push(tick('Lines behind, dashed', m.hidden !== false, (on) => set({ hidden: on ? undefined : false })))
-    out.push(tick('Cut open', Boolean(m.cut), (on) => set({ cut: on ? { off: 0 } : undefined })))
-    if (m.cut) out.push(row('How far from the middle', el('input', { type: 'number', class: 'insp-num', step: 'any', value: (m.cut.off || 0) / v.mm, onchange: (e) => set({ cut: { off: (Number(e.target.value) || 0) * v.mm } }) })))
-    if (bodies.length > 1) out.push(section('What’s in it', ...bodies.map((b) => tick(b.name, m.bodies?.length ? m.bodies.includes(b.id) : !b.hidden, (on) => { const were = m.bodies?.length ? m.bodies : bodies.filter((x) => !x.hidden).map((x) => x.id); const next = on ? [...were, b.id] : were.filter((x) => x !== b.id); if (next.length) set({ bodies: next }) }))))
+    out.push(row($t('Orientation'), choice(m.from, Object.entries(SEEN).map(([id, [name]]) => [id, name]), (from) => set({ from }), $t('Orientation'))), row($t('Scale'), scales(m.scale || '', (scale) => set({ scale: scale || undefined }), [['', $t('Same as sheet')]])))
+    if (!m.cut) out.push(tick($t('Show hidden lines'), m.hidden !== false, (on) => set({ hidden: on ? undefined : false })))
+    out.push(tick($t('Section'), Boolean(m.cut), (on) => set({ cut: on ? { off: 0 } : undefined })))
+    if (m.cut) out.push(row($t('Offset from center'), el('input', { type: 'number', class: 'insp-num', step: 'any', value: (m.cut.off || 0) / v.mm, onchange: (e) => set({ cut: { off: (Number(e.target.value) || 0) * v.mm } }) })))
+    if (bodies.length > 1) out.push(section($t('Bodies shown'), ...bodies.map((b) => tick(b.name, m.bodies?.length ? m.bodies.includes(b.id) : !b.hidden, (on) => { const were = m.bodies?.length ? m.bodies : bodies.filter((x) => !x.hidden).map((x) => x.id); const next = on ? [...were, b.id] : were.filter((x) => x !== b.id); if (next.length) set({ bodies: next }) }))))
   }
-  if (m?.t === 'words') out.push(row('Size', el('input', { type: 'number', class: 'insp-num', step: 'any', min: 1, value: m.size || 3.5, onchange: (e) => set({ size: Number(e.target.value) || 3.5 }) })), el('div', { class: 'insp-buttons' }, el('button', { type: 'button', class: 'insp-button', onclick: () => editWords(v, w.picked) }, 'Change what it says')))
-  if (m) { if (!ro) out.push(el('section', { class: 'insp-section solid-foot' }, el('button', { type: 'button', class: 'insp-button', onclick: () => drop(v) }, 'Delete'))); return out }
-  if (w.tool === 'size') out.push(note(w.refs.length ? 'Click where to write it, or something else to measure to.' : 'Click an edge, or one end of it.'))
+  if (m?.t === 'words') out.push(row($t('Size'), el('input', { type: 'number', class: 'insp-num', step: 'any', min: 1, value: m.size || 3.5, onchange: (e) => set({ size: Number(e.target.value) || 3.5 }) })), el('div', { class: 'insp-buttons' }, el('button', { type: 'button', class: 'insp-button', onclick: () => editWords(v, w.picked) }, $t('Override text'))))
+  if (m) { if (!ro) out.push(el('section', { class: 'insp-section solid-foot' }, el('button', { type: 'button', class: 'insp-button', onclick: () => drop(v) }, $t('Delete')))); return out }
+  if (w.tool === 'size') out.push(note(w.refs.length ? $t('Click where to place it, or a second object to measure to.') : $t('Click an edge, or one end of it.')))
   const put = (fields) => setDrawing(v.ydoc, d.id, fields)
-  out.push(row('Paper', choice(d.paper, Object.keys(PAPERS).map((p) => [p, p]), (paper) => put({ paper }), 'Paper')), row('Way up', choice(d.wide === false ? 'tall' : 'wide', [['wide', 'Wide'], ['tall', 'Tall']], (x) => put({ wide: x === 'wide' }), 'Way up')), row('Scale', scales(d.scale || 1, (scale) => put({ scale }))),
-    row('Places', choice(d.places ?? 2, [0, 1, 2, 3].map((n) => [n, ['Whole', '0.0', '0.00', '0.000'][n]]), (n) => put({ places: Number(n) }), 'How many places sizes have')),
-    section('In the corner', text('Title', d.title, (title) => put({ title })), text('Drawn by', d.by, (by) => put({ by })), text('Note', d.note, (x) => put({ note: x }))))
+  out.push(row($t('Paper'), choice(d.paper, Object.keys(PAPERS).map((p) => [p, p]), (paper) => put({ paper }), $t('Paper'))), row($t('Orientation'), choice(d.wide === false ? 'tall' : 'wide', [['wide', $t('Landscape')], ['tall', $t('Portrait')]], (x) => put({ wide: x === 'wide' }), $t('Orientation'))), row($t('Scale'), scales(d.scale || 1, (scale) => put({ scale }))),
+    row($t('Decimals'), choice(d.places ?? 2, [0, 1, 2, 3].map((n) => [n, [$t('None'), '0.0', '0.00', '0.000'][n]]), (n) => put({ places: Number(n) }), $t('Decimal places in dimensions'))),
+    section($t('Title block'), text($t('Title'), d.title, (title) => put({ title })), text($t('Drawn by'), d.by, (by) => put({ by })), text($t('Note'), d.note, (x) => put({ note: x }))))
   return out
 }
 
@@ -356,7 +357,7 @@ function panel (v) {
 export async function drawingPayload (v, format) {
   if (!v.drawing) {
     const [seen] = await v.kernel.ask('seen', { views: [{ sight: sight('top'), bodies: v.bodies().filter((b) => !b.hidden).map((b) => b.id), cut: null }] })
-    if (!seen) throw new Error('There’s nothing to save yet.')
+    if (!seen) throw new Error($t('There’s nothing to save yet.'))
     const { dxf } = await import('@commonplace/solids/drawing')
     return { bytes: new TextEncoder().encode(dxf({ Visible: seen.lines })) }
   }

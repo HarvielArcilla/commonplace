@@ -3,6 +3,7 @@
 // up. Asked one thing at a time: { n, ask, ... } in, { n, got } or
 // { n, error } out.
 
+import { $t } from '@commonplace/words'
 import { OcctKernel } from 'occt-wasm'
 import { createBuilder } from '@commonplace/solids/build'
 import { stl, threeMf, obj } from '@commonplace/solids/save'
@@ -37,7 +38,7 @@ const ASK = {
   seen: ({ views }) => views.map((v) => builder.seen(pick(v.bodies).map(([, b]) => b), v.sight, { cut: v.cut })),
   save ({ format, ids, names }) {
     const bodies = pick(ids)
-    if (!bodies.length) throw new Error('There’s nothing to save yet.')
+    if (!bodies.length) throw new Error($t('There’s nothing to save yet.'))
     const k = builder.kernel
     if (format === 'step' || format === 'brep') {
       const mark = k.checkpoint()
@@ -45,13 +46,13 @@ const ASK = {
         if (format === 'brep') return new TextEncoder().encode(k.toBREP(k.makeCompound(bodies.map(([, b]) => builder.together(b.solids)))))
         // (With the bodies' names and colors.)
         const doc = k.createXCAFDocument()
-        for (const [id, b] of bodies) doc.addShape(builder.together(b.solids), { name: names[id]?.name || 'Body', ...(names[id]?.color ? { color: [1, 3, 5].map((i) => (parseInt(names[id].color.slice(i, i + 2), 16) / 255) ** 2.2) } : {}) })
+        for (const [id, b] of bodies) doc.addShape(builder.together(b.solids), { name: names[id]?.name || $t('Body'), ...(names[id]?.color ? { color: [1, 3, 5].map((i) => (parseInt(names[id].color.slice(i, i + 2), 16) / 255) ** 2.2) } : {}) })
         const text = doc.exportSTEP()
         doc.close?.()
         return new TextEncoder().encode(text)
       } finally { builder.sweepUp(mark) }
     }
-    const list = bodies.map(([id, b]) => ({ name: names[id]?.name || 'Body', color: names[id]?.color || null, parts: partsOf(b) }))
+    const list = bodies.map(([id, b]) => ({ name: names[id]?.name || $t('Body'), color: names[id]?.color || null, parts: partsOf(b) }))
     if (format === 'stl') return stl(list.flatMap((b) => b.parts))
     if (format === '3mf') return threeMf(list)
     return new TextEncoder().encode(obj(list))

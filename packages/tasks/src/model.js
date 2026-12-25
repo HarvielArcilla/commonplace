@@ -23,6 +23,7 @@
 // the same card ends wherever the last move put it. A card's place within
 // a list is a number between its neighbors'.
 
+import { $t } from '@commonplace/words'
 import { mapAt, mapsIn } from '@commonplace/core/maps'
 import { newId } from '@commonplace/core/ids'
 import { onceIn, forgetIn } from '@commonplace/core/once'
@@ -38,11 +39,11 @@ export const LIST_DATA = 'listData'
 
 export function initTasks (ydoc) {
   change(ydoc, () => {
-    for (const name of ['To do', 'Doing', 'Done']) addList(ydoc, name)
+    for (const name of [$t('To do'), $t('Doing'), $t('Done')]) addList(ydoc, name)
   })
 }
 
-export function addList (ydoc, name = 'New list', { after = null } = {}) {
+export function addList (ydoc, name = $t('New list'), { after = null } = {}) {
   const id = newId()
   change(ydoc, () => {
     const l = new Y.Map()
@@ -174,9 +175,9 @@ export function counts (ydoc) {
 
 export function preview (ydoc) {
   const { total, done } = counts(ydoc)
-  if (!total) return 'No tasks yet'
-  const open = allCards(ydoc).filter((c) => isWork(c) && !isFinished(ydoc, c)).slice(0, 3).map((c) => c.title || 'Untitled task')
-  return `${done} of ${total} done${open.length ? ` · ${open.join(' · ')}` : ''}`
+  if (!total) return $t('No tasks yet')
+  const open = allCards(ydoc).filter((c) => isWork(c) && !isFinished(ydoc, c)).slice(0, 3).map((c) => c.title || $t('Untitled task'))
+  return $t('{done} of {total} done{hasOpenCount, select, true { · {open}} other {}}', { done, total, open: open.length ? open.join(' · ') : '', hasOpenCount: Boolean(open.length) })
 }
 
 export function thumbnail (ydoc) {

@@ -5,6 +5,7 @@
 // written as a page is stripped to a picture of itself first, and shown
 // apart from the rest of the window.
 
+import { $t } from '@commonplace/words'
 import { el, toast } from './ui.js'
 import { cp } from './state.js'
 import { createCodeViewer } from '@commonplace/code/editor'
@@ -33,7 +34,7 @@ export function asTheyComeNear () {
 export function outputDrawer (later, done) {
   const chart = (draw, what) => {
     const holder = el('div', { class: 'nb-chart-box' })
-    return later(holder, () => draw(holder, what).then((stop) => stop && done.push(stop)).catch((err) => holder.replaceChildren(el('p', { class: 'nb-note' }, /[’.]$/.test(err.message) ? err.message : 'This chart couldn’t be drawn.'))))
+    return later(holder, () => draw(holder, what).then((stop) => stop && done.push(stop)).catch((err) => holder.replaceChildren(el('p', { class: 'nb-note' }, /[’.]$/.test(err.message) ? err.message : $t('This chart couldn’t be displayed.')))))
   }
   const output = (o) => {
     if (o.kind === 'plotly') return chart(plotly, o)
@@ -48,11 +49,11 @@ export function outputDrawer (later, done) {
       const shown = !/class="sk-top-container"/.test(o.text) && page(o.text, 'nb-html')
       if (shown) return shown
       if (o.plain) return output({ kind: 'text', text: o.plain })
-      return el('p', { class: 'nb-note' }, 'This output is a small program, and programs in outputs aren’t run here.')
+      return el('p', { class: 'nb-note' }, $t('This output is a script. commonplace doesn’t run scripts from outputs.'))
     }
-    if (o.kind === 'widget') return el('p', { class: 'nb-note' }, 'A control to move and click, which works only in Jupyter.')
+    if (o.kind === 'widget') return el('p', { class: 'nb-note' }, $t('This is an interactive widget, which works only in Jupyter.'))
     if (o.kind === 'error') return el('pre', { class: 'nb-out nb-error', tabindex: '0' }, el('strong', {}, o.value ? `${o.name}: ${o.value}` : o.name), o.trace ? '\n\n' : null, ...ansi(o.trace))
-    return el('pre', { class: `nb-out${o.err ? ' nb-err' : ''}`, tabindex: '0' }, ...ansi(o.text), o.cut ? el('em', {}, '\n… and more, cut short here.') : null)
+    return el('pre', { class: `nb-out${o.err ? ' nb-err' : ''}`, tabindex: '0' }, ...ansi(o.text), o.cut ? el('em', {}, $t('\n… truncated.')) : null)
   }
   return output
 }
@@ -62,7 +63,7 @@ export const words = (text, pictures) => page(mathMarkdown(withPictures(text, pi
 
 export async function notebook (box, source, name, done) {
   const nb = await cp.viewNotebook(source)
-  box.replaceChildren(still(nb, `${nb.kernel || nb.lang.replace(/^[a-z]/, (c) => c.toUpperCase())} notebook, as last saved`, done))
+  box.replaceChildren(still(nb, $t('{kernel} notebook, as last saved', { kernel: nb.kernel || nb.lang.replace(/^[a-z]/, (c) => c.toUpperCase()) }), done))
 }
 
 // A whole notebook, to look at.
@@ -83,15 +84,15 @@ export function still (nb, head, done) {
     if (c.type !== 'code') return el('pre', { class: 'nb-raw' }, c.source)
     const outputs = c.outputs.map(output)
     return el('section', { class: 'nb-cell' },
-      el('span', { class: 'nb-count', title: c.count ? `Cell run ${c.count}` : 'Not run' }, c.count ?? ''),
+      el('span', { class: 'nb-count', title: c.count ? $t('Cell run {count}', { count: c.count }) : $t('Not run') }, c.count ?? ''),
       el('div', {},
-        c.source.trim() ? (c.hidden ? el('details', { class: 'nb-fold' }, el('summary', {}, 'Code'), code(c.source)) : code(c.source)) : null,
-        ...(c.folded && outputs.length ? [el('details', { class: 'nb-fold' }, el('summary', {}, 'Output'), ...outputs)] : outputs)))
+        c.source.trim() ? (c.hidden ? el('details', { class: 'nb-fold' }, el('summary', {}, $t('Code')), code(c.source)) : code(c.source)) : null,
+        ...(c.folded && outputs.length ? [el('details', { class: 'nb-fold' }, el('summary', {}, $t('Output')), ...outputs)] : outputs)))
   })
   return el('article', { class: 'nb' },
     head ? el('p', { class: 'nb-head' }, head) : null,
     ...cells,
-    nb.cells.length ? null : el('p', { class: 'file-note' }, 'This notebook is empty.'))
+    nb.cells.length ? null : el('p', { class: 'file-note' }, $t('This notebook is empty.')))
 }
 
 // Something written as a page, made safe and kept in a box of its own (its
@@ -105,8 +106,8 @@ function page (html, kind) {
     if (/^data:image\//.test(img.getAttribute('src') || '')) continue
     const says = document.createElement('span')
     says.className = 'missing'
-    says.textContent = img.getAttribute('alt') || img.getAttribute('src') || 'A picture'
-    says.title = 'A picture kept outside this notebook'
+    says.textContent = img.getAttribute('alt') || img.getAttribute('src') || $t('Image')
+    says.title = $t('An image stored outside this notebook')
     img.replaceWith(says)
   }
   const bare = doc.cloneNode(true)
@@ -137,7 +138,7 @@ function jump (from, id) {
     const h = host.shadowRoot.getElementById(id) || [...host.shadowRoot.querySelectorAll('h1, h2, h3, h4, h5, h6, a[name]')].find((n) => n.getAttribute('name') === id || slug(n.textContent) === slug(id))
     if (h) { h.scrollIntoView({ block: 'start', behavior: 'smooth' }); return }
   }
-  toast('That part isn’t in this notebook.')
+  toast($t('That section isn’t in this notebook.'))
 }
 
 // Pictures pasted into a cell are kept beside its words.

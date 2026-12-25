@@ -3,6 +3,7 @@
 // Up is z. Drawn only when something changes. (Sketches, and all that's
 // written over the model, are solid-over.js.)
 
+import { $t } from '@commonplace/words'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
@@ -13,7 +14,7 @@ import { el } from './ui.js'
 
 const CLAY = '#cfccc3'
 const [PICK, HOVER] = ['#7fc4a4', '#d8ebe1']
-const CUBE = [['Top', [0, 0, 1]], ['Under', [0, 0, -1]], ['Front', [0, -1, 0]], ['Back', [0, 1, 0]], ['Right', [1, 0, 0]], ['Left', [-1, 0, 0]]]
+const CUBE = [[$t('Top'), [0, 0, 1]], [$t('Bottom'), [0, 0, -1]], [$t('Front'), [0, -1, 0]], [$t('Back'), [0, 1, 0]], [$t('Right'), [1, 0, 0]], [$t('Left'), [-1, 0, 0]]]
 const V = (a) => new THREE.Vector3(...a)
 
 // On a computer whose graphics can't draw 3D: an empty view. The model is
@@ -36,7 +37,7 @@ export function openScene (holder, { onDraw = () => {} } = {}) {
   const canvas = gl.domElement
   canvas.className = 'solid-canvas'
   holder.append(canvas)
-  if (gl.blind) holder.append(el('p', { class: 'solid-blind' }, 'This computer’s graphics can’t draw 3D here. Steps, drawings and saving still work.'))
+  if (gl.blind) holder.append(el('p', { class: 'solid-blind' }, $t('This computer’s graphics hardware can’t display 3D here. Steps, drawings and exports still work.')))
   const scene = new THREE.Scene()
   const room = gl.blind ? null : new THREE.PMREMGenerator(gl)
   scene.environment = room?.fromScene(new RoomEnvironment(), 0.04).texture || null
@@ -335,8 +336,8 @@ export function openScene (holder, { onDraw = () => {} } = {}) {
 
   const cube = el('div', { class: 'solid-cube' })
   const HOW = { Top: '', Under: 'rotateX(180deg)', Front: 'rotateX(-90deg)', Back: 'rotateX(90deg) rotateZ(180deg)', Right: 'rotateY(90deg) rotateZ(-90deg)', Left: 'rotateY(-90deg) rotateZ(90deg)' }
-  for (const [name, way] of CUBE) cube.append(el('button', { type: 'button', title: `Look from ${{ Top: 'above', Under: 'underneath', Front: 'the front', Back: 'the back', Right: 'the right', Left: 'the left' }[name]}`, style: `transform: ${HOW[name]} translateZ(27px)`, onclick: () => s.look(way) }, name))
-  const corner = el('button', { type: 'button', class: 'solid-home', title: 'Look from a corner, with all of it in view (Home)', 'aria-label': 'Look from a corner', onclick: () => s.look([1, -1.3, 0.9]) })
+  for (const [name, way] of CUBE) cube.append(el('button', { type: 'button', title: $t('Look from {value}', { value: { Top: 'above', Under: 'underneath', Front: $t('the front'), Back: $t('the back'), Right: $t('the right'), Left: $t('the left') }[name] }), style: `transform: ${HOW[name]} translateZ(27px)`, onclick: () => s.look(way) }, name))
+  const corner = el('button', { type: 'button', class: 'solid-home', title: $t('Isometric view, fit to window (Home)'), 'aria-label': $t('Isometric view'), onclick: () => s.look([1, -1.3, 0.9]) })
   holder.append(el('div', { class: 'solid-cube-box' }, cube, corner))
   function turnCube () {
     const m = new THREE.Matrix4().makeRotationFromQuaternion(camera.quaternion.clone().invert()).elements

@@ -1,93 +1,61 @@
+// What the app says: messages, catalogs, and a page's own text.
+
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
-import { Drive } from '@commonplace/drive'
-import { simple } from '../packages/drive/src/words.js'
-import { markdownApp } from '@commonplace/docs'
-import { codeApp } from '@commonplace/code'
-import { sheetsApp } from '@commonplace/sheets'
-import { toY } from '../packages/docs/src/schema.js'
+import { $parts, $t, listed, setLanguage, within } from '@commonplace/words'
+import { choose, LANGUAGES } from '@commonplace/words/start'
+import { extract, faultIn, valuesIn } from '@commonplace/words/extract'
 
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const root = path.resolve(import.meta.dirname, '..')
 
-test('anything is found by the words inside it, and what points to it', async () => {
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'words-'))
-  const make = () => new Drive({ dataDir, apps: [markdownApp, codeApp, sheetsApp], transport: false, lan: false, storageKey: Buffer.alloc(32, 7), readWords: async (bytes, name) => `${name} says ${bytes}` })
-  let drive = make()
-  await drive.start()
-  const p = (...content) => ({ type: 'paragraph', content })
-  const code = await drive.createFromText('code', 'boat.py', 'def launch():\n    return "Éveil at low water"\n')
-  const page = await drive.create('markdown', 'Notes', { build: (y) => y.getXmlFragment('content').insert(0, toY([p({ type: 'text', text: 'The tide turns, as said in ' }, { type: 'chip', attrs: { kind: 'file', ref: code, label: 'boat.py' } }), p({ type: 'text', text: 'Rope is on the quay by morning' })])) })
-  const file = path.join(dataDir, 'letter.txt')
-  fs.writeFileSync(file, 'a lantern')
-  const up = await drive.upload(file)
-
-  assert.deepEqual((await drive.words.find('low wat')).map((h) => [h.docId, h.word]), [[code, 'low wat']])
-  assert.equal((await drive.words.find('eveil'))[0].word, 'Éveil')
-  assert.deepEqual((await drive.words.find('tide'))[0], { docId: page, before: 'The ', word: 'tide', after: ' turns, as said in boat.py' })
-  assert.equal((await drive.words.find('quay rope'))[0].docId, page) // (both in a line, in any order)
-  assert.equal((await drive.words.find('tide quay')).length, 0) // (not across lines)
-  assert.equal((await drive.words.find('lantern'))[0].docId, up)
-  assert.deepEqual(await drive.words.linking(code), [page])
-
-  // A change is found at once, and what's gone isn't.
-  drive.getDoc(code).ydoc.getText('source').insert(0, '# a new harbour\n')
-  assert.equal((await drive.words.find('new harbour'))[0].docId, code)
-  await drive.trash(up)
-  assert.equal((await drive.words.find('lantern')).length, 0)
-
-  // Kept for next time, encrypted, and not read again.
-  await wait(50)
-  await drive.stop()
-  const kept = fs.readFileSync(path.join(drive.engine.store.dir, page, 'words.json'))
-  assert.ok(!kept.includes('tide'))
-  drive = make()
-  await drive.start()
-  assert.equal((await drive.words.find('tide'))[0].docId, page)
-  await drive.stop()
-  fs.rmSync(dataDir, { recursive: true, force: true })
+test('English is what’s written, and a catalog says it in another language', (t) => {
+  t.after(() => setLanguage())
+  const n = '{n, plural, one {# file} other {# files}}'
+  assert.equal($t(n, { n: 1 }), '1 file')
+  assert.equal($t(n, { n: 1200 }), '1,200 files')
+  assert.equal($t('verb|Open'), 'Open', 'a context isn’t shown')
+  assert.equal(within('Task'), 'task')
+  setLanguage({ tag: 'es', messages: { [n]: '{n, plural, one {# archivo} other {# archivos}}', Share: 'Compartir', 'By {name}': 'Por {nombre', 'verb|Open': 'Abrir' } })
+  assert.equal($t(n, { n: 2 }), '2 archivos')
+  assert.equal($t('Share'), 'Compartir')
+  assert.equal($t('verb|Open'), 'Abrir')
+  assert.equal($t('Not translated'), 'Not translated')
+  assert.equal($t('By {name}', { name: 'Ana' }), 'By Ana', 'a broken translation falls back to English')
+  assert.equal(listed(['a', 'b', 'c']), 'a, b y c')
+  setLanguage({ tag: 'de', messages: { '{who} shared {what}': '{what} wurde von {who} geteilt' } })
+  const [who, what] = [{ el: 1 }, { el: 2 }]
+  assert.deepEqual($parts('{who} shared {what}', { who, what }), [what, ' wurde von ', who, ' geteilt'], 'elements go where the language puts them')
+  assert.equal(within('Aufgabe'), 'Aufgabe', 'German nouns keep their capitals')
 })
 
-test('folding keeps every letter in its place', () => {
-  for (const s of ['İstanbul ÇA', 'ﬁn', 'Straße', 'e\u0301', '日本語 ABC']) assert.equal(simple(s).length, s.length)
-  assert.equal(simple('Éclair ŻÓŁĆ').slice(0, 9), 'eclair zo')
+test('the language: the one chosen, or the computer’s, with its region', () => {
+  assert.deepEqual(choose(null, ['es-MX', 'en-US']), { tag: 'es', locale: 'es-MX' })
+  assert.deepEqual(choose('fr', ['en-US']), { tag: 'fr', locale: 'fr' })
+  assert.deepEqual(choose(null, ['ja-JP']), { tag: 'en', locale: 'en' })
+  assert.deepEqual(choose('nonsense', ['de_AT']), { tag: 'de', locale: 'de-AT' })
 })
 
-test('the words in pictures and scans are read once, when it’s time to, and found', async () => {
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'words-'))
-  let on = false
-  const read = []
-  const shown = { may: (name) => /\.(png|pdf)$/.test(name), when: () => on, read: async (bytes, name) => { read.push(name); return name === 'sign.png' ? 'Fresh eggs\nToday' : '' } }
-  const make = () => new Drive({ dataDir, apps: [markdownApp], transport: false, lan: false, storageKey: Buffer.alloc(32, 7), readWords: async (_bytes, name) => (name.endsWith('.txt') ? 'plain' : ''), wordsShown: shown })
-  let drive = make()
-  await drive.start()
-  const put = async (name) => { const f = path.join(dataDir, name); fs.writeFileSync(f, `${name} bytes`); return drive.upload(f) }
-  const [sign, , text] = [await put('sign.png'), await put('blank.png'), await put('a.txt')]
-  await drive.words.ready({ pace: 1 })
-  assert.equal((await drive.words.find('fresh eggs')).length, 0)
-  await drive.words._look() // (not its time yet)
-  assert.deepEqual(read, [])
-  on = true
-  await drive.words._look(); await drive.words._look()
-  assert.deepEqual(read.sort(), ['blank.png', 'sign.png'])
-  assert.equal((await drive.words.find('fresh eggs'))[0].docId, sign)
-  assert.equal(await drive.words.inPicture(sign), 'Fresh eggs\nToday')
-  assert.equal(await drive.words.inPicture(text), null)
-  // Renamed: not read again. And not after starting again.
-  drive.rename(sign, 'Farm sign')
-  drive.words.stale.add(sign)
-  await drive.words.ready({ pace: 1 })
-  assert.equal((await drive.words.find('fresh eggs'))[0].docId, sign)
-  await wait(50)
-  await drive.stop()
-  drive = make()
-  await drive.start()
-  await drive.words.ready({ pace: 1 })
-  assert.equal(drive.words.toLook.size, 0)
-  assert.equal((await drive.words.find('today'))[0].docId, sign)
-  assert.equal(read.length, 2)
-  await drive.stop()
-  fs.rmSync(dataDir, { recursive: true, force: true })
+test('every message is written so it can be translated, and every translation fits', () => {
+  const { found, wrong } = extract(root)
+  assert.deepEqual(wrong, [])
+  const en = JSON.parse(fs.readFileSync(path.join(root, 'packages/words/locales/en.json')))
+  assert.deepEqual(Object.keys(en).filter((m) => !found.has(m)).concat([...found.keys()].filter((m) => !(m in en))), [], 'out of date: npm run words')
+  for (const tag of Object.keys(LANGUAGES)) {
+    if (tag === 'en') continue
+    for (const [message, said] of Object.entries(JSON.parse(fs.readFileSync(path.join(root, `packages/words/locales/${tag}.json`))))) {
+      assert.ok(found.has(message), `${tag}: “${message}” isn’t said any more: npm run words`)
+      const fault = faultIn(message, said, tag, valuesIn(found, message))
+      assert.equal(fault, null, `${tag}: “${message}” → “${said}”: ${fault}`)
+    }
+  }
+})
+
+test('what a translation can get wrong is caught', () => {
+  assert.match(faultIn('By {name}', 'Por {nombre}', 'es', true), /isn’t given/)
+  assert.match(faultIn('By {name}', 'Por', 'es', true), /leaves out/)
+  assert.match(faultIn('{n, plural, one {# a} other {# b}}', '{n, plural, other {# b}}', 'es', true), /plural lacks/)
+  assert.match(faultIn('One <1>x</1>', 'Uno', 'es', false), /tags/)
+  assert.equal(faultIn('{n, plural, one {# a} other {# b}} by {who}', 'von {who}: {n, plural, one {# a} other {# b}}', 'de', true), null)
 })

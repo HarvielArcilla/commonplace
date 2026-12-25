@@ -3,6 +3,7 @@
 // a row with its name. Drag a clip to move it, an end to trim it, a title
 // or a sound along; click to pick one, or an empty place to pick none.
 
+import { $t } from '@commonplace/words'
 import { trimClip, moveClip, setTitle, setSound, setOver, SECOND } from '@commonplace/video/model'
 import { PEAKS } from '@commonplace/video/talk'
 import { el, svg } from './ui.js'
@@ -37,7 +38,7 @@ export function createTimeline (e) {
   let gone = false
 
   const named = (icon, name) => el('span', { class: 'vt-name' }, svg(icon), name)
-  const names = { titles: named(icons.text, 'Titles'), overs: named(icons.layers, 'On top'), clips: named(icons.clip, 'Clips'), sounds: named(icons.loud, 'Sound') }
+  const names = { titles: named(icons.text, $t('Titles')), overs: named(icons.layers, $t('Overlay')), clips: named(icons.clip, $t('Clips')), sounds: named(icons.loud, $t('Sound')) }
   const corner = el('span', { class: 'vt-name' })
   const ruler = el('div', { class: 'vt-ruler' })
   const titles = el('div', { class: 'vt-lane vt-titles' })
@@ -48,7 +49,7 @@ export function createTimeline (e) {
   const head = el('div', { class: 'vt-head', 'aria-hidden': 'true' })
   const mark = el('div', { class: 'vt-mark', hidden: true })
   const inner = el('div', { class: 'vt-inner' }, ruler, titles, overs, clips, sounds, mark, head)
-  const root = el('div', { class: 'vt', tabindex: '0', role: 'group', 'aria-label': 'Timeline' }, inner)
+  const root = el('div', { class: 'vt', tabindex: '0', role: 'group', 'aria-label': $t('Timeline') }, inner)
 
   const wide = (t) => (t / SECOND) * zoom
   const x = (t) => LEFT + wide(t)
@@ -64,8 +65,8 @@ export function createTimeline (e) {
     const { all } = e.player
     inner.style.width = `${Math.max(root.clientWidth, x(all.length) + RIGHT)}px`
     drawRuler()
-    rows(titles, names.titles, all.titles, (t) => block(t, 'title', t.text.split('\n')[0] || 'Title'))
-    rows(overs, names.overs, all.overs, (o) => block(o, 'over', o.kind === 'grade' ? 'Adjustment' : o.name))
+    rows(titles, names.titles, all.titles, (t) => block(t, 'title', t.text.split('\n')[0] || $t('Title')))
+    rows(overs, names.overs, all.overs, (o) => block(o, 'over', o.kind === 'grade' ? $t('Adjustment clip') : o.name))
     clips.replaceChildren(names.clips, strip, ...all.clips.map((c) => block(c, 'clip', [c.name, c.speed !== 1 ? `${c.speed}×` : ''].filter(Boolean).join(' '))))
     rows(sounds, names.sounds, all.sounds, (s) => block(s, 'sound', s.name))
     drawStrip()
@@ -97,7 +98,7 @@ export function createTimeline (e) {
       type: 'button',
       class: `vt-block vt-${kind}`,
       'aria-pressed': String(e.picked === item.id),
-      'aria-label': `${label || kind}, ${clock(item.start)} to ${clock(item.end)}`,
+      'aria-label': $t('{label}, {clock} to {clock2}', { label: label || kind, clock: clock(item.start), clock2: clock(item.end) }),
       title: label || null,
       style: `left:${x(item.start)}px;width:${w}px`,
       onfocus: () => { if (e.picked !== item.id && !held) e.pick(item.id) }

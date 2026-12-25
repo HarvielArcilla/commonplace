@@ -15,6 +15,8 @@
 // ---- the libraries --------------------------------------------------------------
 
 // Boxes beyond sticky / rect / ellipse / text. Each has a usual size.
+import { $t } from '@commonplace/words'
+
 export const DIAGRAM_BOXES = {
   diamond: [160, 110],
   parallelogram: [190, 90],
@@ -50,10 +52,10 @@ export const ICONS = {
 
 // What the Shapes menu offers: [section, [[label, fields]...]].
 export const LIBRARY = [
-  ['Basic', [['Rectangle', { type: 'rect' }], ['Ellipse', { type: 'ellipse' }], ['Diamond', { type: 'diamond' }], ['Hexagon', { type: 'hexagon' }], ['Cloud', { type: 'cloud' }], ['Sticky note', { type: 'sticky' }]]],
-  ['Flowchart', [['Start or end', { type: 'terminal', text: 'Start' }], ['Step', { type: 'rect', text: 'Step' }], ['Decision', { type: 'diamond', text: 'Yes?' }], ['Input or output', { type: 'parallelogram', text: 'Input' }], ['Document', { type: 'document', text: 'Report' }], ['Data', { type: 'cylinder', text: 'Data' }], ['Preparation', { type: 'hexagon', text: 'Prepare' }]]],
-  ['Org chart', [['Person', { type: 'card', text: 'Name\nRole' }], ['Team', { type: 'card', text: 'Team\nWhat they do', color: '#eef3fb' }]]],
-  ['Network and cloud', Object.keys(ICONS).map((icon) => [icon[0].toUpperCase() + icon.slice(1), { type: 'icon', icon, text: icon[0].toUpperCase() + icon.slice(1) }])]
+  [$t('Basic'), [[$t('Rectangle'), { type: 'rect' }], [$t('Ellipse'), { type: 'ellipse' }], [$t('Diamond'), { type: 'diamond' }], [$t('Hexagon'), { type: 'hexagon' }], [$t('Cloud'), { type: 'cloud' }], [$t('Sticky note'), { type: 'sticky' }]]],
+  [$t('Flowchart'), [[$t('Start or end'), { type: 'terminal', text: $t('Start') }], [$t('Step'), { type: 'rect', text: $t('Step') }], [$t('Decision'), { type: 'diamond', text: $t('Yes?') }], [$t('Input or output'), { type: 'parallelogram', text: $t('Input') }], [$t('Document'), { type: 'document', text: $t('Report') }], [$t('Data'), { type: 'cylinder', text: $t('Data') }], [$t('Preparation'), { type: 'hexagon', text: $t('Prepare') }]]],
+  [$t('Org chart'), [[$t('Person'), { type: 'card', text: $t('Name\nRole') }], [$t('Team'), { type: 'card', text: $t('Team\nWhat they do'), color: '#eef3fb' }]]],
+  [$t('Network and cloud'), Object.keys(ICONS).map((icon) => [icon[0].toUpperCase() + icon.slice(1), { type: 'icon', icon, text: icon[0].toUpperCase() + icon.slice(1) }])]
 ]
 
 // ---- connectors ---------------------------------------------------------------------
@@ -222,7 +224,7 @@ export function layout (nodes, edges, { direction = 'down', gap = 48, layerGap =
 export function parseMermaid (text) {
   const lines = String(text || '').replace(/%%.*$/gm, '').split(/\n|;/).map((l) => l.trim()).filter(Boolean)
   const first = /^(flowchart|graph)\s+(TB|TD|BT|LR|RL)\b/i.exec(lines[0] || '')
-  if (!first) throw new Error('Only Mermaid flowcharts can come in so far: they start with “flowchart TD” or “graph LR”.')
+  if (!first) throw new Error($t('Only Mermaid flowcharts are supported. They start with “flowchart TD” or “graph LR”.'))
   const direction = /LR|RL/i.test(first[2]) ? 'right' : 'down'
   const nodes = new Map()
   const edges = []
@@ -261,6 +263,6 @@ export function parseMermaid (text) {
       cur = next
     }
   }
-  if (!nodes.size) throw new Error('That flowchart has nothing in it.')
+  if (!nodes.size) throw new Error($t('This flowchart is empty.'))
   return { direction, nodes: [...nodes.values()], edges }
 }

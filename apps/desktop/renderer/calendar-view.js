@@ -2,6 +2,7 @@
 // change and drag to another day. Everything edits the file's Y.Doc through
 // @commonplace/calendar/model; times show in this computer's time zone.
 
+import { $t, locale } from '@commonplace/words'
 import * as Y from 'yjs'
 import {
   occurrences, addEvent, updateEvent, moveEvent, deleteEvent, skipOccurrence, readEvent, dayKey, fromDayKey, addDays,
@@ -29,7 +30,7 @@ const VIEW_KEY = 'commonplace.calendarView'
 const HIDDEN_KEY = 'commonplace.calendarHidden'
 const HOUR_PX = 44
 const DRAG = 'application/x-commonplace-event'
-const REMINDERS = [['', 'No reminder'], ['0', 'At the start'], ['5', '5 minutes before'], ['10', '10 minutes before'], ['30', '30 minutes before'], ['60', '1 hour before'], ['1440', '1 day before']]
+const REMINDERS = [['', $t('No reminder')], ['0', $t('At start time')], ['5', $t('5 minutes before')], ['10', $t('10 minutes before')], ['30', $t('30 minutes before')], ['60', $t('1 hour before')], ['1440', $t('1 day before')]]
 
 export function mountCalendar (o) {
   const v = {
@@ -45,7 +46,7 @@ export function mountCalendar (o) {
     undo: new Y.UndoManager([o.ydoc.getMap(EVENTS)], { trackedOrigins: new Set([null]) })
   }
   v.root = el('div', { class: 'cal-app' })
-  v.margin = el('nav', { class: 'cal-nav', 'aria-label': 'Month, coming up, and projects' })
+  v.margin = el('nav', { class: 'cal-nav', 'aria-label': $t('Month, upcoming events and projects') })
   $('#desk').replaceChildren(v.root)
   let frame = 0
   const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; render(v); o.refreshMargin() }) }
@@ -84,7 +85,7 @@ export function mountCalendar (o) {
       const now = new Date()
       const next = occurrences(v.ydoc, now, addDays(now, 365))[0]
       const n = v.ydoc.getMap(EVENTS).size
-      return [{ text: `${n} event${n === 1 ? '' : 's'}` }, next ? { text: `Next: ${next.event.title || 'Untitled event'}, ${when(next)}` } : null].filter(Boolean)
+      return [{ text: $t('{n, plural, one {# event} other {# events}}', { n }) }, next ? { text: $t('Next: {title}, {when}', { title: next.event.title || $t('Untitled event'), when: when(next) }) } : null].filter(Boolean)
     },
     preview (update) {
       const ydoc = new Y.Doc()
@@ -96,8 +97,8 @@ export function mountCalendar (o) {
     },
     async exportPayload () { return { payload: {} } },
     comments: {
-      current: () => { const e = v.picked && readEvent(v.ydoc, v.picked); return e ? { anchor: { kind: 'event', id: v.picked }, label: `“${e.title || 'Untitled event'}”` } : null },
-      label: (a) => { const e = readEvent(v.ydoc, a.id); return e ? `Event “${e.title || 'Untitled event'}”` : null },
+      current: () => { const e = v.picked && readEvent(v.ydoc, v.picked); return e ? { anchor: { kind: 'event', id: v.picked }, label: `“${e.title || $t('Untitled event')}”` } : null },
+      label: (a) => { const e = readEvent(v.ydoc, a.id); return e ? $t('Event “{title}”', { title: e.title || $t('Untitled event') }) : null },
       reveal: (a) => {
         const e = readEvent(v.ydoc, a.id)
         if (!e) return
@@ -108,15 +109,15 @@ export function mountCalendar (o) {
       },
       mark: (threads) => { v.commentCounts = countBy(threads, 'event'); badges(v.root, '.cal-event[data-event]', 'data-event', v.commentCounts) }
     },
-    exportFormats: { ics: 'Calendar file (.ics)' },
-    exportHints: { ics: 'Opens in Google Calendar, Apple Calendar and Outlook' },
+    exportFormats: { ics: $t('Calendar file (.ics)') },
+    exportHints: { ics: $t('Opens in Google Calendar, Apple Calendar and Outlook') },
     destroy: () => v.destroy()
   }
 }
 
-const time = (d) => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+const time = (d) => d.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' })
 function when (occ) {
-  const day = occ.start.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
+  const day = occ.start.toLocaleDateString(locale(), { weekday: 'short', month: 'short', day: 'numeric' })
   return occ.event.allDay ? day : `${day}, ${time(occ.start)}`
 }
 
@@ -150,42 +151,42 @@ function drawMargin (v) {
   const shownFrom = v.layout === 'month' ? new Date(v.cursor.getFullYear(), v.cursor.getMonth(), 1) : weekStart(v.cursor)
   const shownTo = v.layout === 'month' ? new Date(v.cursor.getFullYear(), v.cursor.getMonth() + 1, 1) : addDays(shownFrom, 7)
   const flip = (by) => { v.mini = new Date(month.getFullYear(), month.getMonth() + by, 1); drawMargin(v) }
-  const weekdays = Array.from({ length: 7 }, (_, i) => addDays(first, i).toLocaleDateString(undefined, { weekday: 'narrow' }))
+  const weekdays = Array.from({ length: 7 }, (_, i) => addDays(first, i).toLocaleDateString(locale(), { weekday: 'narrow' }))
   const days = Array.from({ length: 42 }, (_, i) => {
     const d = addDays(first, i)
     const key = dayKey(d)
     return el('button', {
       type: 'button',
       class: ['mini-day', d.getMonth() !== month.getMonth() && 'other', key === today && 'today', v.layout === 'week' && d >= shownFrom && d < shownTo && 'shown', busy.has(key) && 'busy'].filter(Boolean).join(' '),
-      'aria-label': d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) + (busy.has(key) ? ', has events' : ''),
+      'aria-label': d.toLocaleDateString(locale(), { weekday: 'long', month: 'long', day: 'numeric' }) + (busy.has(key) ? $t(', has events') : ''),
       onclick: () => goTo(v, d)
     }, String(d.getDate()))
   })
   const mini = el('section', { class: 'mini-month' },
     el('header', {},
-      el('span', { class: 'mini-title' }, month.toLocaleDateString(undefined, { month: 'short', year: 'numeric' })),
-      el('button', { type: 'button', class: 'tool', title: 'Previous month', 'aria-label': 'Previous month', onclick: () => flip(-1) }, svg(ICON.prev)),
-      el('button', { type: 'button', class: 'tool', title: 'Next month', 'aria-label': 'Next month', onclick: () => flip(1) }, svg(ICON.next))),
+      el('span', { class: 'mini-title' }, month.toLocaleDateString(locale(), { month: 'short', year: 'numeric' })),
+      el('button', { type: 'button', class: 'tool', title: $t('Previous month'), 'aria-label': $t('Previous month'), onclick: () => flip(-1) }, svg(ICON.prev)),
+      el('button', { type: 'button', class: 'tool', title: $t('Next month'), 'aria-label': $t('Next month'), onclick: () => flip(1) }, svg(ICON.next))),
     el('div', { class: 'mini-grid' }, ...weekdays.map((w) => el('span', { class: 'mini-wd', 'aria-hidden': 'true' }, w)), ...days))
 
   const now = new Date()
   const soon = occurrences(v.ydoc, now, addDays(now, 60)).slice(0, 6)
   const upcoming = el('section', { class: 'nav-group' },
-    el('p', { class: 'margin-heading' }, 'Coming up'),
+    el('p', { class: 'margin-heading' }, $t('Upcoming')),
     soon.length
       ? el('ul', {}, ...soon.map((x) => el('li', {}, el('button', {
         type: 'button',
         class: 'nav-row',
-        title: x.event.title || 'Untitled event',
+        title: x.event.title || $t('Untitled event'),
         onclick: () => { v.picked = x.id; goTo(v, x.start) }
-      }, el('span', { class: 'nav-row-label' }, x.event.title || 'Untitled event'), el('span', { class: 'nav-row-when' }, when(x))))))
-      : el('p', { class: 'nav-empty' }, 'Nothing in the next two months.'))
+      }, el('span', { class: 'nav-row-label' }, x.event.title || $t('Untitled event')), el('span', { class: 'nav-row-when' }, when(x))))))
+      : el('p', { class: 'nav-empty' }, $t('No events in the next two months.')))
 
-  const places = [...state.files.filter((f) => f.project && f.project.status !== 'done' && !f.trashedAt).map((f) => [f.docId, f.title || 'Untitled project']).sort((a, b) => a[1].localeCompare(b[1])), ['inbox', 'My inbox']]
+  const places = [...state.files.filter((f) => f.project && f.project.status !== 'done' && !f.trashedAt).map((f) => [f.docId, f.title || $t('Untitled project')]).sort((a, b) => a[1].localeCompare(b[1])), ['inbox', $t('My inbox')]]
   const show = (id, on) => { v.hidden[on ? 'delete' : 'add'](id); try { localStorage.setItem(HIDDEN_KEY, JSON.stringify([...v.hidden])) } catch {} render(v) }
   const projects = el('section', { class: 'nav-group' },
-    el('p', { class: 'margin-heading' }, 'Dates from'),
-    ...places.map(([id, name]) => el('label', { class: 'nav-check', title: 'Only you see these here' }, el('input', { type: 'checkbox', checked: !v.hidden.has(id) || null, onchange: (e) => show(id, e.target.checked) }), el('span', {}, name))))
+    el('p', { class: 'margin-heading' }, $t('Show dates from')),
+    ...places.map(([id, name]) => el('label', { class: 'nav-check', title: $t('Only you see these here') }, el('input', { type: 'checkbox', checked: !v.hidden.has(id) || null, onchange: (e) => show(id, e.target.checked) }), el('span', {}, name))))
 
   v.margin.replaceChildren(mini, upcoming, projects)
 }
@@ -205,20 +206,20 @@ function head (v) {
   }
   const nav = (label, icon, fn) => el('button', { type: 'button', class: 'tool', title: label, 'aria-label': label, onclick: fn }, svg(icon))
   return el('header', { class: 'cal-head' },
-    el('button', { type: 'button', class: 'btn', onclick: () => { v.cursor = new Date(); render(v) } }, 'Today'),
-    nav('Previous', ICON.prev, () => go(-1)),
-    nav('Next', ICON.next, () => go(1)),
+    el('button', { type: 'button', class: 'btn', onclick: () => { v.cursor = new Date(); render(v) } }, $t('Today')),
+    nav($t('Previous'), ICON.prev, () => go(-1)),
+    nav($t('Next'), ICON.next, () => go(1)),
     el('h2', { class: 'cal-period' }, periodLabel(v)),
-    el('div', { class: 'seg', role: 'group', 'aria-label': 'Show' },
-      el('button', { type: 'button', 'aria-pressed': String(v.layout === 'month'), onclick: () => setLayout('month') }, 'Month'),
-      el('button', { type: 'button', 'aria-pressed': String(v.layout === 'week'), onclick: () => setLayout('week') }, 'Week')))
+    el('div', { class: 'seg', role: 'group', 'aria-label': $t('Show') },
+      el('button', { type: 'button', 'aria-pressed': String(v.layout === 'month'), onclick: () => setLayout('month') }, $t('Month')),
+      el('button', { type: 'button', 'aria-pressed': String(v.layout === 'week'), onclick: () => setLayout('week') }, $t('Week'))))
 }
 
 function periodLabel (v) {
   if (v.layout === 'month') return monthName(v.cursor)
   const start = weekStart(v.cursor)
   const end = addDays(start, 6)
-  const md = (d) => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  const md = (d) => d.toLocaleDateString(locale(), { month: 'short', day: 'numeric' })
   if (start.getFullYear() !== end.getFullYear()) return `${md(start)}, ${start.getFullYear()} – ${md(end)}, ${end.getFullYear()}`
   return `${md(start)} – ${start.getMonth() === end.getMonth() ? end.getDate() : md(end)}, ${end.getFullYear()}`
 }
@@ -245,13 +246,13 @@ function eventChip (v, o, day) {
     class: `cal-event${e.allDay || o.end - o.start >= 864e5 ? ' all-day' : ''}${v.picked === o.id ? ' picked' : ''}`,
     'data-event': o.id,
     style: `--ev:${e.color || COLORS[0]}`,
-    title: `${e.title || 'Untitled event'}\n${when(o)}${e.location ? `\n${e.location}` : ''}`,
+    title: `${e.title || $t('Untitled event')}\n${when(o)}${e.location ? `\n${e.location}` : ''}`,
     draggable: v.writable ? 'true' : null,
     ondragstart: (ev) => { ev.dataTransfer.setData(DRAG, JSON.stringify({ id: o.id, from: dayKey(o.start) })); ev.dataTransfer.effectAllowed = 'move' },
     onclick: () => { v.picked = o.id; editDialog(v, o) }
   },
   !e.allDay && !continues && o.end - o.start < 864e5 ? el('span', { class: 'ev-time' }, time(o.start)) : null,
-  el('span', { class: 'ev-title' }, e.title || 'Untitled event'))
+  el('span', { class: 'ev-title' }, e.title || $t('Untitled event')))
 }
 
 const datesOn = (v, key) => v.dates.filter((x) => x.day === key && !v.hidden.has(x.place || 'inbox'))
@@ -278,8 +279,8 @@ function weekGrid (v) {
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i))
   const long = (o) => o.event.allDay || o.end - o.start >= 864e5
   const head = el('div', { class: 'week-head' }, el('span'), ...days.map((d) => el('span', { class: `week-day${dayKey(d) === today ? ' today' : ''}` },
-    el('span', { class: 'wd-name' }, d.toLocaleDateString(undefined, { weekday: 'short' })), el('span', { class: 'wd-num' }, String(d.getDate())))))
-  const allDay = el('div', { class: 'week-allday' }, el('span', { class: 'hour-label' }, 'All day'), ...days.map((d) => {
+    el('span', { class: 'wd-name' }, d.toLocaleDateString(locale(), { weekday: 'short' })), el('span', { class: 'wd-num' }, String(d.getDate())))))
+  const allDay = el('div', { class: 'week-allday' }, el('span', { class: 'hour-label' }, $t('All day')), ...days.map((d) => {
     const cell = el('div', { class: 'allday-cell', 'data-day': dayKey(d), ondblclick: (e) => { if (v.writable && !e.target.closest('.cal-event')) editDialog(v, null, { day: d }) } },
       ...datesOn(v, dayKey(d)).map((x) => dateChip(x, { where: true })),
       ...occs.filter((o) => long(o) && o.start < addDays(d, 1) && o.end > d).map((o) => eventChip(v, o, d)))
@@ -287,7 +288,7 @@ function weekGrid (v) {
     takesDates(cell, d, v.load)
     return cell
   }))
-  const hours = el('div', { class: 'hour-labels' }, ...Array.from({ length: 24 }, (_, h) => el('span', { class: 'hour-label', style: `top:${h * HOUR_PX}px` }, h ? new Date(2000, 0, 1, h).toLocaleTimeString(undefined, { hour: 'numeric' }) : '')))
+  const hours = el('div', { class: 'hour-labels' }, ...Array.from({ length: 24 }, (_, h) => el('span', { class: 'hour-label', style: `top:${h * HOUR_PX}px` }, h ? new Date(2000, 0, 1, h).toLocaleTimeString(locale(), { hour: 'numeric' }) : '')))
   const cols = days.map((d) => {
     const dayEnd = addDays(d, 1)
     const col = el('div', {
@@ -355,7 +356,7 @@ async function editDialog (v, occ, { day = new Date(), minutes = null } = {}) {
   if (!res) return
   const id = e?.id || addEvent(v.ydoc, res.fields)
   if (e) updateEvent(v.ydoc, id, res.fields)
-  else toast(`Added “${res.fields.title || 'Untitled event'}”`)
+  else toast($t('Added “{title}”', { title: res.fields.title || $t('Untitled event') }))
   await tellGuests(v, e, readEvent(v.ydoc, id))
   if (res.notes) notes(notesDay(res.fields, dayKey(occ.start)))
 }
@@ -370,18 +371,18 @@ async function tellGuests (v, was, now, { off = false } = {}) {
   if (!off && !fresh.length && !moved) return
   if (off && !now.asked) return // (they were never told of it)
   const boxes = (await cp.mailboxes()).filter((b) => !now.asked || b.address === now.from)
-  if (!boxes.length) { if (!now.asked) toast('To email them an invitation, connect a mailbox in commonMail.', null, { timeout: 6000 }); return }
+  if (!boxes.length) { if (!now.asked) toast($t('To email invitations, connect a mailbox in commonMail.'), null, { timeout: 6000 }); return }
   const res = await dialog({
-    title: off ? 'Tell the people you asked?' : moved ? 'Tell them it’s changed?' : 'Email the invitation?',
-    body: `To ${guests.length === 1 ? guests[0].name || guests[0].address : `${guests.length} people`}. ${off ? 'Their calendars take it out.' : 'They can answer from any mail or calendar app, and their answers show here.'}`,
-    confirm: 'Send',
-    cancel: 'Not now',
-    fields: [selectField({ label: 'From', name: 'box', options: boxes.map((b) => ({ value: b.docId, label: b.address })), value: boxes[0].docId })]
+    title: off ? $t('Notify guests?') : moved ? $t('Notify guests of the change?') : $t('Send the invitation?'),
+    body: $t('To {guestsCount, plural, one {{name}} other {{guestsCount} people}}. {hasOff, select, true {The event is removed from their calendars.} other {They can reply from any mail or calendar app, and their replies appear here.}}', { guestsCount: guests.length, name: guests[0].name || guests[0].address, hasOff: Boolean(off) }),
+    confirm: $t('Send'),
+    cancel: $t('Not now'),
+    fields: [selectField({ label: $t('From'), name: 'box', options: boxes.map((b) => ({ value: b.docId, label: b.address })), value: boxes[0].docId })]
   })
   if (res?.action !== 'confirm') return
   try {
     const how = await cp.mailInvite(v.o.docId, now.id, res.data.box, { off })
-    toast(how === 'asked' ? 'It goes when the computer that has the account sends it.' : 'Sent.')
+    toast(how === 'asked' ? $t('It’s sent by the computer that has the account.') : $t('Sent'))
   } catch (err) { toast(cleanError(err), null, { timeout: 8000 }) }
 }
 
@@ -401,62 +402,62 @@ export async function eventDialog (e, { day = new Date(), minutes = null, allDay
   const end0 = e ? (e.allDay ? addDays(fromDayKey(e.end || e.start), e.end ? -1 : 0) : new Date(e.end || start0.getTime() + 3600e3)) : new Date(start0.getTime() + 3600e3)
   const allDay0 = e ? e.allDay : allDay
   const f = {
-    title: el('input', { name: 'title', value: e?.title || '', placeholder: 'Add a title', autocomplete: 'off', class: 'ev-title-input' }),
+    title: el('input', { name: 'title', value: e?.title || '', placeholder: $t('Add a title'), autocomplete: 'off', class: 'ev-title-input' }),
     allDay: el('input', { type: 'checkbox', name: 'allDay', checked: allDay0 || null }),
     startDay: el('input', { type: 'date', name: 'startDay', value: dayKey(start0), required: true }),
     startTime: el('input', { type: 'time', name: 'startTime', value: hhmm(start0), step: '300' }),
     endDay: el('input', { type: 'date', name: 'endDay', value: dayKey(end0) }),
     endTime: el('input', { type: 'time', name: 'endTime', value: hhmm(end0), step: '300' }),
     until: el('input', { type: 'date', name: 'until', value: e?.until || '' }),
-    location: el('input', { name: 'location', value: e?.location || '', placeholder: 'Where', autocomplete: 'off' }),
-    notes: el('textarea', { name: 'notes', rows: '3', placeholder: 'Notes' }, e?.notes || '')
+    location: el('input', { name: 'location', value: e?.location || '', placeholder: $t('Location'), autocomplete: 'off' }),
+    notes: el('textarea', { name: 'notes', rows: '3', placeholder: $t('Notes') }, e?.notes || '')
   }
   const asked = guestsOf(e)
   const theirs = Boolean(e?.from) && !e.asked // (somebody else's: who comes is theirs to say)
-  const people = guests ? el('input', { name: 'guests', list: 'event-people', value: typedAs(asked), placeholder: 'Email addresses', autocomplete: 'off', spellcheck: 'false', disabled: theirs || null }) : null
+  const people = guests ? el('input', { name: 'guests', list: 'event-people', value: typedAs(asked), placeholder: $t('Email addresses'), autocomplete: 'off', spellcheck: 'false', disabled: theirs || null }) : null
   const known = el('datalist', { id: 'event-people' })
   if (guests) contacts().then((all) => known.replaceChildren(...all.flatMap((c) => c.emails.map((address) => el('option', { value: typedAs([{ name: c.name, address }]) })))))
   let color = e?.color || COLORS[0]
   const pick = (ev, c) => { color = c; ev.currentTarget.parentNode.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b === ev.currentTarget))) }
-  const swatches = el('div', { class: 'ev-colors', role: 'radiogroup', 'aria-label': 'Color' }, ...COLORS.map((c) =>
+  const swatches = el('div', { class: 'ev-colors', role: 'radiogroup', 'aria-label': $t('Color') }, ...COLORS.map((c) =>
     el('button', { type: 'button', class: 'swatch-btn', style: `--swatch:${c}`, role: 'radio', 'aria-checked': String(c === color), 'aria-label': c, onclick: (ev) => pick(ev, c) })))
   const timeRow = () => { for (const n of [f.startTime, f.endTime]) n.hidden = f.allDay.checked }
   f.allDay.addEventListener('change', timeRow)
   timeRow()
-  const repeat = selectField({ label: 'Repeats', name: 'repeat', value: e?.repeat || 'none', options: Object.entries(REPEATS).map(([value, label]) => ({ value, label })) })
-  const reminder = selectField({ label: 'Reminder', name: 'reminder', value: e?.reminder != null ? String(e.reminder) : '', options: REMINDERS.map(([value, label]) => ({ value, label })) })
-  const untilField = el('label', { class: 'field' }, 'Repeats until (optional)', f.until)
+  const repeat = selectField({ label: $t('Repeats'), name: 'repeat', value: e?.repeat || 'none', options: Object.entries(REPEATS).map(([value, label]) => ({ value, label })) })
+  const reminder = selectField({ label: $t('Reminder'), name: 'reminder', value: e?.reminder != null ? String(e.reminder) : '', options: REMINDERS.map(([value, label]) => ({ value, label })) })
+  const untilField = el('label', { class: 'field' }, $t('Repeat until (optional)'), f.until)
   const custom = customRepeat(e, start0)
   const showUntil = () => { const r = repeat.querySelector('select').value; untilField.hidden = r === 'none'; custom.element.hidden = r !== 'custom' }
   repeat.querySelector('select').addEventListener('change', showUntil)
   showUntil()
   const res = await dialog({
-    title: e ? 'Event' : 'New event',
+    title: e ? $t('Event') : $t('New event'),
     wide: true,
     fields: [
       f.title,
       el('div', { class: 'ev-when' },
-        el('label', { class: 'field' }, 'Starts', el('span', { class: 'ev-pair' }, f.startDay, f.startTime)),
-        el('label', { class: 'field' }, 'Ends', el('span', { class: 'ev-pair' }, f.endDay, f.endTime))),
-      el('label', { class: 'check' }, f.allDay, 'All day'),
+        el('label', { class: 'field' }, $t('Starts'), el('span', { class: 'ev-pair' }, f.startDay, f.startTime)),
+        el('label', { class: 'field' }, $t('Ends'), el('span', { class: 'ev-pair' }, f.endDay, f.endTime))),
+      el('label', { class: 'check' }, f.allDay, $t('All day')),
       el('div', { class: 'ev-when' }, repeat, untilField),
       custom.element,
-      el('label', { class: 'field' }, 'Location', f.location),
-      people ? el('label', { class: 'field' }, 'Guests', people, known) : null,
-      asked.length ? el('ul', { class: 'ev-guests', 'aria-label': 'What they said' }, ...asked.map((g) => el('li', { 'data-says': g.says }, el('span', {}, g.name || g.address), el('span', {}, SAYS[g.says])))) : null,
-      theirs ? el('p', { class: 'fineprint-plain' }, `${e.from} asked you to this.`) : null,
-      el('label', { class: 'field' }, 'Notes', f.notes),
-      el('div', { class: 'ev-when' }, reminder, el('div', { class: 'field' }, 'Color', swatches)),
-      el('p', { class: 'fineprint-plain' }, 'Times are shown in each person’s own time zone. Reminders appear while commonplace is running.')
+      el('label', { class: 'field' }, $t('Location'), f.location),
+      people ? el('label', { class: 'field' }, $t('Guests'), people, known) : null,
+      asked.length ? el('ul', { class: 'ev-guests', 'aria-label': $t('Replies') }, ...asked.map((g) => el('li', { 'data-says': g.says }, el('span', {}, g.name || g.address), el('span', {}, SAYS[g.says])))) : null,
+      theirs ? el('p', { class: 'fineprint-plain' }, $t('{from} invited you to this event.', { from: e.from })) : null,
+      el('label', { class: 'field' }, $t('Notes'), f.notes),
+      el('div', { class: 'ev-when' }, reminder, el('div', { class: 'field' }, $t('Color'), swatches)),
+      el('p', { class: 'fineprint-plain' }, $t('Times are shown in each person’s own time zone. Reminders appear while commonplace is running.'))
     ],
-    confirm: e ? 'Save' : 'Add event',
-    extraActions: e ? [{ label: 'Delete', value: 'delete', danger: true }, ...(notes ? [{ label: 'Meeting notes', value: 'notes', saves: true }] : [])] : [],
+    confirm: e ? $t('Save') : $t('Add event'),
+    extraActions: e ? [{ label: $t('Delete'), value: 'delete', danger: true }, ...(notes ? [{ label: $t('Meeting notes'), value: 'notes', saves: true }] : [])] : [],
     validate: (d) => {
-      if (!d.startDay) return 'Choose a day.'
+      if (!d.startDay) return $t('Select a day.')
       const s = d.allDay ? fromDayKey(d.startDay) : atTime(d.startDay, d.startTime)
       const en = d.allDay ? fromDayKey(d.endDay || d.startDay) : atTime(d.endDay || d.startDay, d.endTime)
       const { wrong } = peopleIn(d.guests)
-      return en < s ? 'It ends before it starts.' : wrong.length ? `“${wrong[0]}” isn’t an email address.` : null
+      return en < s ? $t('The end is before the start.') : wrong.length ? $t('“{wrong}” isn’t an email address.', { wrong: wrong[0] }) : null
     }
   })
   if (res?.action === 'delete') return { remove: true }
@@ -491,28 +492,28 @@ function customRepeat (e, start) {
   const had = e?.repeat === 'custom' ? readRule(e.rule) : null
   const units = { DAILY: 'days', WEEKLY: 'weeks', MONTHLY: 'months', YEARLY: 'years' }
   let touched = false
-  const every = el('input', { type: 'number', min: '1', max: '99', value: String(had?.interval || 2), 'aria-label': 'How many', class: 'ev-every' })
-  const unit = el('select', { 'aria-label': 'Of what' }, ...Object.entries(units).map(([value, label]) => el('option', { value, selected: value === (had?.freq || 'WEEKLY') || null }, label)))
-  const count = el('input', { type: 'number', min: '1', max: '999', value: had?.count ? String(had.count) : '', placeholder: 'Any number', class: 'ev-count' })
+  const every = el('input', { type: 'number', min: '1', max: '99', value: String(had?.interval || 2), 'aria-label': $t('Count'), class: 'ev-every' })
+  const unit = el('select', { 'aria-label': $t('Weekday') }, ...Object.entries(units).map(([value, label]) => el('option', { value, selected: value === (had?.freq || 'WEEKLY') || null }, label)))
+  const count = el('input', { type: 'number', min: '1', max: '999', value: had?.count ? String(had.count) : '', placeholder: $t('Any number'), class: 'ev-count' })
   const picked = new Set(had?.freq === 'WEEKLY' && had.byday.length ? had.byday.map((d) => d.day) : [start.getDay()])
   const first = (new Date(2023, 0, 1).getDay())
-  const days = el('div', { class: 'ev-days', role: 'group', 'aria-label': 'On' }, ...Array.from({ length: 7 }, (_, i) => {
+  const days = el('div', { class: 'ev-days', role: 'group', 'aria-label': $t('On') }, ...Array.from({ length: 7 }, (_, i) => {
     const d = (first + i) % 7
     const name = new Date(2023, 0, 1 + d)
-    const b = el('button', { type: 'button', 'aria-pressed': String(picked.has(d)), 'aria-label': name.toLocaleDateString(undefined, { weekday: 'long' }), onclick: () => { touched = true; if (picked.has(d) && picked.size > 1) picked.delete(d); else picked.add(d); b.setAttribute('aria-pressed', String(picked.has(d))) } }, name.toLocaleDateString(undefined, { weekday: 'narrow' }))
+    const b = el('button', { type: 'button', 'aria-pressed': String(picked.has(d)), 'aria-label': name.toLocaleDateString(locale(), { weekday: 'long' }), onclick: () => { touched = true; if (picked.has(d) && picked.size > 1) picked.delete(d); else picked.add(d); b.setAttribute('aria-pressed', String(picked.has(d))) } }, name.toLocaleDateString(locale(), { weekday: 'narrow' }))
     return b
   }))
   const nth = Math.ceil(start.getDate() / 7)
-  const weekday = start.toLocaleDateString(undefined, { weekday: 'long' })
-  const by = el('select', { 'aria-label': 'On' },
-    el('option', { value: 'date' }, `On day ${start.getDate()}`),
-    el('option', { value: 'week', selected: (had?.freq === 'MONTHLY' && had.byday[0]?.n > 0) || null }, `On the ${['first', 'second', 'third', 'fourth', 'fifth'][nth - 1]} ${weekday}`),
-    el('option', { value: 'last', selected: (had?.freq === 'MONTHLY' && had.byday[0]?.n < 0) || null }, `On the last ${weekday}`))
+  const weekday = start.toLocaleDateString(locale(), { weekday: 'long' })
+  const by = el('select', { 'aria-label': $t('On') },
+    el('option', { value: 'date' }, $t('On day {getDate}', { getDate: start.getDate() })),
+    el('option', { value: 'week', selected: (had?.freq === 'MONTHLY' && had.byday[0]?.n > 0) || null }, $t('On the {value} {weekday}', { value: ['first', 'second', 'third', 'fourth', 'fifth'][nth - 1], weekday })),
+    el('option', { value: 'last', selected: (had?.freq === 'MONTHLY' && had.byday[0]?.n < 0) || null }, $t('On the last {weekday}', { weekday })))
   const show = () => { days.hidden = unit.value !== 'WEEKLY'; by.hidden = unit.value !== 'MONTHLY' }
   for (const n of [every, unit, count, by]) n.addEventListener('change', () => { touched = true; show() })
   show()
   return {
-    element: el('div', { class: 'ev-custom' }, el('span', {}, 'Every'), every, unit, days, by, el('label', { class: 'ev-times' }, 'Times', count)),
+    element: el('div', { class: 'ev-custom' }, el('span', {}, $t('Every')), every, unit, days, by, el('label', { class: 'ev-times' }, $t('Occurrences'), count)),
     rule (day) {
       if (had && !touched) return e.rule
       const freq = unit.value
@@ -526,11 +527,11 @@ async function removeDialog (v, occ, e) {
   const off = async () => { const was = readEvent(v.ydoc, e.id); if (was && !(was.from && !was.asked)) await tellGuests(v, was, was, { off: true }); deleteEvent(v.ydoc, e.id) }
   if (e.repeat === 'none') return off()
   const res = await dialog({
-    title: 'Delete a repeating event',
-    body: `“${e.title || 'Untitled event'}” repeats. Delete just this one, or every time?`,
-    confirm: 'Every time',
+    title: $t('Delete a repeating event'),
+    body: $t('“{title}” repeats. Delete only this event, or every occurrence?', { title: e.title || $t('Untitled event') }),
+    confirm: $t('All events'),
     danger: true,
-    extraActions: [{ label: 'Just this one', value: 'one' }]
+    extraActions: [{ label: $t('Only this event'), value: 'one' }]
   })
   if (res?.action === 'one') skipOccurrence(v.ydoc, e.id, occ.key)
   else if (res?.action === 'confirm') return off()
@@ -540,16 +541,16 @@ async function removeDialog (v, occ, e) {
 export async function showEvent (occ, { notes = null } = {}) {
   const e = occ.event
   const res = await dialog({
-    title: e.title || 'Untitled event',
+    title: e.title || $t('Untitled event'),
     fields: [
       el('p', {}, occ.event.allDay ? when(occ) : `${when(occ)} – ${time(occ.end)}`),
       e.repeat !== 'none' ? el('p', { class: 'fineprint-plain' }, sayRepeat(e)) : null,
       e.location ? el('p', {}, e.location) : null,
       e.notes ? el('p', { class: 'ev-notes' }, e.notes) : null
     ],
-    confirm: 'Close',
+    confirm: $t('Close'),
     cancel: null,
-    extraActions: notes ? [{ label: 'Meeting notes', value: 'notes' }] : []
+    extraActions: notes ? [{ label: $t('Meeting notes'), value: 'notes' }] : []
   })
   if (res?.action === 'notes') notes()
 }
@@ -558,7 +559,7 @@ export async function showEvent (occ, { notes = null } = {}) {
 
 function renderToolbar (v) {
   setToolbar(toolbarGroups([
-    [labeledButton('newEvent', 'New event', ICON.add, () => editDialog(v, null, { day: v.cursor.getMonth() === new Date().getMonth() ? new Date() : new Date(v.cursor.getFullYear(), v.cursor.getMonth(), 1) }))],
-    [toolButton('undo', 'Undo', ICON.undo, () => v.undo.undo(), { key: 'Mod-Z' }), toolButton('redo', 'Redo', ICON.redo, () => v.undo.redo(), { key: 'Mod-Shift-Z' })]
+    [labeledButton('newEvent', $t('New event'), ICON.add, () => editDialog(v, null, { day: v.cursor.getMonth() === new Date().getMonth() ? new Date() : new Date(v.cursor.getFullYear(), v.cursor.getMonth(), 1) }))],
+    [toolButton('undo', $t('Undo'), ICON.undo, () => v.undo.undo(), { key: 'Mod-Z' }), toolButton('redo', $t('Redo'), ICON.redo, () => v.undo.redo(), { key: 'Mod-Shift-Z' })]
   ]))
 }

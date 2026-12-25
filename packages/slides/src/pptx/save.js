@@ -6,6 +6,7 @@
 // layouts, animations and the rest stay as they are. (tables.js and
 // charts.js do those.)
 
+import { $t } from '@commonplace/words'
 import { kids, kid, attr, xmlOf, openTag, innerOf, withAttrs, withProps, splice, esc, parseXml, find, findAll, align, matchUp } from '@commonplace/formats/ooxml'
 import { slideIds, readSlide, theme as deckOf } from '../model.js'
 import { Deck } from './read.js'
@@ -48,7 +49,7 @@ class Save {
     const { d, base, now } = this
     const src = new Map(d.slides.map((s) => [s.id, s]))
     const was = slideIds(base)
-    if (was.length !== src.size || was.some((id) => !src.has(id))) throw new Error('This file isn’t what it was when it was opened, so it can’t be saved into.')
+    if (was.length !== src.size || was.some((id) => !src.has(id))) throw new Error($t('This file has changed since it was opened, so it can’t be saved in place.'))
     const is = slideIds(now)
     const entries = new Map() // slide id -> its line in the list of slides
     const fresh = []
@@ -273,7 +274,7 @@ class Save {
     const next = readText(is.text)
     const src = f.paras
     if (src.length === real.length) real.forEach((p, i) => { p.file = src[i] })
-    else if (src.length || real.length > 1) throw new Error('The words on a slide couldn’t be matched, so it can’t be saved into.')
+    else if (src.length || real.length > 1) throw new Error($t('The text on a slide couldn’t be matched, so the file can’t be saved in place.'))
     const looks = (m) => [JSON.stringify(this.look(m, was, this.wasDeck)), JSON.stringify(this.look(m, is, this.isDeck))]
     const redo = (() => { const [a, b] = looks({}); return a !== b })()
     const aligned = (was.align || 'left') !== (is.align || 'left')

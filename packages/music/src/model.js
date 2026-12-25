@@ -31,6 +31,7 @@
 //   ydoc.getMap('music.curves')  '<track>.<what>.<tick>': a value that
 //                                changes over the song (CURVES)
 
+import { $t } from '@commonplace/words'
 import { newId } from '@commonplace/core/ids'
 import { gather, put, drop, inOrder, reorder } from '@commonplace/core/fields'
 import { TPQ, BAR, clockOf } from './time.js'
@@ -49,11 +50,11 @@ export const TAKES = 'music.takes'
 export const ROOTS = [SONG, TEMPO, MARKS, TRACKS, FX, CLIPS, NOTES, CURVES, TAKES]
 
 export const MASTER = 'master'
-export const KINDS = { notes: 'Instrument', drums: 'Drums', audio: 'Recording', bus: 'Bus' }
+export const KINDS = { notes: $t('Instrument'), drums: $t('Drums'), audio: $t('Recording'), bus: $t('Bus') }
 export const COLORS = ['#7fc4a4', '#7fa3d6', '#d3a95c', '#c98ab8', '#d98a6c', '#8fb7bd', '#a9b665', '#a893d8']
 export const SILENT = -60 // as quiet as a fader goes: nothing
 // What can change over the song: [name, least, most, what it is without].
-export const CURVE_OF = { volume: ['Volume', SILENT, 6, 0], pan: ['Pan', -1, 1, 0], cutoff: ['Filter', 0, 1, 1], room: ['Room', 0, 1, 0], echo: ['Echo', 0, 1, 0] }
+export const CURVE_OF = { volume: [$t('Volume'), SILENT, 6, 0], pan: [$t('Pan'), -1, 1, 0], cutoff: [$t('Filter'), 0, 1, 1], room: [$t('Reverb'), 0, 1, 0], echo: [$t('Echo'), 0, 1, 0] }
 
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n))
 const num = (x, or, lo = -Infinity, hi = Infinity) => clamp(Number.isFinite(x) ? x : or, lo, hi)
@@ -82,7 +83,7 @@ function readTrack (id, f, i) {
   const kind = id === MASTER ? 'bus' : KINDS[f.kind] ? f.kind : 'notes'
   const sound = kind === 'drums' || kind === 'notes' ? soundOf(f.sound, kind) : null
   return {
-    id, kind, sound, soundId: sound && Object.keys(SOUNDS).find((k) => SOUNDS[k] === sound), name: f.name || (id === MASTER ? 'Everything' : KINDS[kind]), order: num(f.order, 0), color: /^#[0-9a-f]{6}$/i.test(f.color) ? f.color : COLORS[i % COLORS.length],
+    id, kind, sound, soundId: sound && Object.keys(SOUNDS).find((k) => SOUNDS[k] === sound), name: f.name || (id === MASTER ? $t('Master') : KINDS[kind]), order: num(f.order, 0), color: /^#[0-9a-f]{6}$/i.test(f.color) ? f.color : COLORS[i % COLORS.length],
     volume: num(f.volume, 0, SILENT, 6), pan: num(f.pan, 0, -1, 1), mute: f.mute === true, solo: f.solo === true, room: num(f.room, 0, 0, 1), echo: num(f.echo, 0, 0, 1), out: f.out || '',
     source: f.source || '', preset: Math.round(num(f.preset, 0, 0)), params: sound ? readParams(sound, f) : {}, effects: [], clips: [], curves: {}
   }
@@ -188,7 +189,7 @@ export function addTrack (ydoc, kind, fields = {}) {
     const used = tracks.map((t) => t.color)
     const color = COLORS.find((c) => !used.includes(c)) || COLORS[tracks.length % COLORS.length]
     const sound = kind === 'notes' ? 'keys' : kind === 'drums' ? 'kit-round' : null
-    const name = SOUNDS[fields.sound || sound]?.name || (kind === 'bus' ? `Bus ${tracks.filter((t) => t.kind === 'bus').length + 1}` : 'Recording')
+    const name = SOUNDS[fields.sound || sound]?.name || (kind === 'bus' ? $t('Bus {filterCount}', { filterCount: tracks.filter((t) => t.kind === 'bus').length + 1 }) : $t('Recording'))
     put(ydoc.getMap(TRACKS), id, { kind, order: (tracks.at(-1)?.order ?? -1) + 1, color, name, sound, ...fields })
   })
   return id
@@ -340,7 +341,7 @@ export const removeCurve = (ydoc, track, what) => { const m = ydoc.getMap(CURVES
 
 export function preview (ydoc) {
   const s = readSong(ydoc)
-  return s.tracks.length ? `${s.tracks.map((t) => t.name).slice(0, 6).join(', ')}. ${Math.round(s.tempo)} bpm` : 'An empty song'
+  return s.tracks.length ? `${s.tracks.map((t) => t.name).slice(0, 6).join(', ')}. ${Math.round(s.tempo)} bpm` : $t('Empty song')
 }
 // The arrangement, small: [[color, [from, to] ...]], each 0..1 along it.
 export function thumbnail (ydoc) {

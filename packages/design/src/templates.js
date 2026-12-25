@@ -1,6 +1,7 @@
 // Ready-made designs for "New from a template": publications, set up with
 // their masters, styles and a story to write over.
 
+import { $t } from '@commonplace/words'
 import { addShape, allShapes, SHAPES } from '@commonplace/whiteboard/model'
 import { addPage, makeBook, mastersIn, mm, readBook } from './book.js'
 import { settle } from './model.js'
@@ -72,8 +73,8 @@ Every line that starts with one # is a title, and the contents page lists them a
 export const designTemplates = [
   {
     id: 'design.publication',
-    name: 'Publication',
-    description: 'Empty pages with margins, and a master page for what repeats',
+    name: $t('Publication'),
+    description: $t('Blank pages with margins, and a master page for repeated elements'),
     build (ydoc) {
       ydoc.transact(() => {
         const { b, page, master, add, m, foot, inner } = start(ydoc, { w: mm(210), h: mm(297), facing: false })
@@ -84,20 +85,20 @@ export const designTemplates = [
   },
   {
     id: 'design.newsletter',
-    name: 'Newsletter',
-    description: 'Four pages in columns, with a masthead and one story running through',
+    name: $t('Newsletter'),
+    description: $t('Four pages in columns, with a masthead and a continuous story'),
     build (ydoc) {
       ydoc.transact(() => {
         const { b, page, master, add, m, foot, inner } = start(ydoc, { w: mm(210), h: mm(297), facing: true, cols: 3, gutter: mm(6), top: mm(18), bottom: mm(22), inside: mm(16), outside: mm(16) })
         const plain = plainMaster(ydoc, b)
         add(master, { type: 'rect', x: m.x + b.inside, y: m.y + foot - mm(2), w: inner, h: 1, color: INK, stroke: 'none', radius: 0 })
-        add(master, { type: 'text', x: m.x + b.inside, y: m.y + foot, w: inner * 0.7, h: 26, text: 'The Lantern', size: 11, color: INK, italic: true })
+        add(master, { type: 'text', x: m.x + b.inside, y: m.y + foot, w: inner * 0.7, h: 26, text: $t('The Lantern'), size: 11, color: INK, italic: true })
         add(master, { type: 'text', x: m.x + b.inside + inner * 0.7, y: m.y + foot, w: inner * 0.3, h: 26, text: '{page}', size: 11, align: 'right', color: INK })
         const x = b.w + b.inside // (the first page is on the right)
         ydoc.getMap(SHAPES).get(page).set('from', plain)
         add(page, { type: 'rect', x: b.w - b.bleed, y: -b.bleed, w: b.w + b.bleed * 2, h: mm(52), color: GREEN, stroke: 'none', radius: 0 })
-        add(page, { type: 'text', x: x - 8, y: mm(12), w: inner + 16, h: 100, text: 'The Lantern', size: 74, font: 'Playfair Display', color: '#ffffff', leading: 1.1 })
-        add(page, { type: 'text', x, y: mm(38), w: inner, h: 28, text: 'News from the harbour    Winter', size: 14, italic: true, color: '#e4efe9' })
+        add(page, { type: 'text', x: x - 8, y: mm(12), w: inner + 16, h: 100, text: $t('The Lantern'), size: 74, font: 'Playfair Display', color: '#ffffff', leading: 1.1 })
+        add(page, { type: 'text', x, y: mm(38), w: inner, h: 28, text: $t('News from the harbour    Winter'), size: 14, italic: true, color: '#e4efe9' })
         setStyle(ydoc, 'title', { size: 32, font: 'Playfair Display' })
         setStyle(ydoc, 'body', { size: 12.8, leading: 1.45 })
         const col = (inner - b.gutter * 2) / 3
@@ -108,8 +109,8 @@ export const designTemplates = [
   },
   {
     id: 'design.booklet',
-    name: 'Booklet',
-    description: 'A small book: a cover, a page of contents, and chapters',
+    name: $t('Booklet'),
+    description: $t('A small book with a cover, a table of contents and chapters'),
     build (ydoc) {
       ydoc.transact(() => {
         const { b, page, master, add, m, foot, inner } = start(ydoc, { w: mm(148), h: mm(210), facing: true, first: 1, top: mm(22), bottom: mm(24), inside: mm(20), outside: mm(16) })
@@ -119,8 +120,8 @@ export const designTemplates = [
         const shapes = ydoc.getMap(SHAPES)
         shapes.get(page).set('from', plain)
         shapes.get(page).set('color', GREEN)
-        add(page, { type: 'text', x: b.w + b.inside, y: mm(56), w: inner, h: 130, text: 'A small book', size: 44, color: '#ffffff', font: 'EB Garamond', leading: 1.1 })
-        add(page, { type: 'text', x: b.w + b.inside, y: mm(84), w: inner, h: 30, text: 'by you', size: 16, italic: true, color: '#e4efe9', font: 'EB Garamond' })
+        add(page, { type: 'text', x: b.w + b.inside, y: mm(56), w: inner, h: 130, text: $t('A small book'), size: 44, color: '#ffffff', font: 'EB Garamond', leading: 1.1 })
+        add(page, { type: 'text', x: b.w + b.inside, y: mm(84), w: inner, h: 30, text: $t('by you'), size: 16, italic: true, color: '#e4efe9', font: 'EB Garamond' })
         for (const [style, more] of [['body', { size: 14.5, leading: 1.45, align: 'justify', drop: 3 }], ['title', { size: 28, after: 30 }], ['heading', { size: 18 }], ['subheading', { size: 15 }], ['quote', { size: 15 }], ['list', { size: 14.5 }]]) setStyle(ydoc, style, { font: 'EB Garamond', ...more })
         const contents = addPage(ydoc, { from: plain })
         flowing(ydoc, contents, plain, '# Contents\n\n{contents}', [{}])
@@ -132,5 +133,5 @@ export const designTemplates = [
 
 // A second master, with nothing on it: covers.
 function plainMaster (ydoc, b) {
-  return addShape(ydoc, { type: 'frame', x: -(b.w + 160), y: b.h + 120, w: b.w, h: b.h, color: '#ffffff', name: 'Plain', master: 2 })
+  return addShape(ydoc, { type: 'frame', x: -(b.w + 160), y: b.h + 120, w: b.w, h: b.h, color: '#ffffff', name: $t('Plain'), master: 2 })
 }

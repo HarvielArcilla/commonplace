@@ -4,6 +4,7 @@
 // A design is kept the way a board is (one Y.Map per shape), so it merges,
 // keeps history and settles conflicts shape by shape the same way.
 
+import { $t } from '@commonplace/words'
 import * as Y from 'yjs'
 import { whiteboardApp } from '@commonplace/whiteboard'
 import { chosenVersions } from '@commonplace/core/container'
@@ -45,14 +46,14 @@ function thumbnail (ydoc) {
 export const designApp = {
   type: 'design',
   kind: 'design',
-  name: 'Design',
-  description: 'Posters, social images, screen mockups, newsletters and booklets: frames in set sizes or pages in order, with shapes, text, images and components. Exports .png, .svg and .pdf.',
+  name: $t('Design'),
+  description: $t('Posters, social images, screen mockups, newsletters and booklets, with frames, shapes, text, images and components. Exports .png, .svg and .pdf.'),
   schemaVersion: 1,
   exports: ['png', 'svg', 'pdf', 'mp4', 'gif', 'webm'],
   initContent (ydoc) { initDesign(ydoc) },
   preview,
   thumbnail,
-  starts: [{ name: 'Publication', template: 'design.publication', description: 'A newsletter, a booklet or a report: pages in order, with words that run from one to the next.' }],
+  starts: [{ name: $t('Publication'), template: 'design.publication', description: $t('A newsletter, booklet or report, with ordered pages and text that flows between them.') }],
   words: (ydoc) => [...stories(ydoc).map(([, words]) => words), ...allShapes(ydoc).map((s) => s.text || s.name).filter(Boolean)].join('\n'),
   linksTo: (ydoc) => stories(ydoc).map(([id]) => storyFrom(ydoc, id)?.file).filter(Boolean),
   units,

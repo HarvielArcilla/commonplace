@@ -1,6 +1,7 @@
 // Small badges showing how many open comment threads something has, for
 // the apps whose threads are about a card, a slide, a question...
 
+import { $t } from '@commonplace/words'
 import { el } from './ui.js'
 
 // Open threads per anchor id, for one kind of anchor.
@@ -20,7 +21,7 @@ export function badges (root, selector, attr, counts = new Map()) {
     if (!n) { b?.remove(); continue }
     if (!b) { b = el('span', { class: 'comment-badge' }); node.append(b) }
     b.textContent = String(n)
-    b.setAttribute('aria-label', n === 1 ? '1 comment' : `${n} comments`)
+    b.setAttribute('aria-label', n === 1 ? $t('1 comment') : $t('{n} comments', { n }))
     b.title = b.getAttribute('aria-label')
   }
 }

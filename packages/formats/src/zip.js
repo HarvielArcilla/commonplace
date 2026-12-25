@@ -3,13 +3,14 @@
 // of them together to no more than `max`, and what goes wrong is said in
 // words. Throws what JSZip does if it isn't a zip at all.
 
+import { $t } from '@commonplace/words'
 import JSZip from 'jszip'
 
 // (said: already in words, to be passed on as it is.)
 const inWords = (message) => Object.assign(new Error(message), { said: true })
-const damaged = () => inWords('Part of this file is damaged, so it can’t be opened.')
+const damaged = () => inWords($t('Part of this file is damaged, so it can’t be opened.'))
 
-export async function openZip (bytes, { max = Infinity, tooBig = 'This file is too big to open here.' } = {}) {
+export async function openZip (bytes, { max = Infinity, tooBig = $t('This file is too large to open here.') } = {}) {
   const zip = await JSZip.loadAsync(bytes)
   const parts = Object.values(zip.files).filter((f) => !f.dir)
   if (parts.reduce((n, f) => n + (f._data?.uncompressedSize || 0), 0) > max) throw inWords(tooBig)

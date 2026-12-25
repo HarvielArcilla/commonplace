@@ -172,7 +172,7 @@ test('views: across every project, and what changes from there', async (t) => {
   assert.deepEqual([see({ priority: 'urgent' }), see({ due: 'late' }), see({ due: 'none' }), see({ person: 'me' }), see({ person: 'nobody' }), see({ sprint: 'now' }), see({ label: 'ink' }), see({ place: print }), see({ text: 'ns-1' })], [['Copy', 'Paper'], ['Copy'], ['Milk', 'Stamps'], ['Copy', 'Stamps'], ['Milk', 'Paper'], ['Copy'], ['Paper'], ['Paper'], ['Copy']])
   d.changeTask(site, late, { listName: 'done' })
   assert.deepEqual([see({ state: 'done' }), see({ due: 'late' })], [['Copy'], []])
-  assert.throws(() => d.changeTask(site, late, { listName: 'Review' }), /New site has no list called/)
+  assert.throws(() => d.changeTask(site, late, { listName: 'Review' }), /New site has no list named/)
 
   const id = d.setMyView({ name: ' Urgent  ones ', only: { priority: 'urgent', nonsense: 'x', text: 3 }, layout: 'table' })
   assert.deepEqual(d.myViews().map((v) => [v.name, v.only.priority, v.only.text, v.only.nonsense, v.layout]), [['Urgent ones', 'urgent', '', undefined, 'table']])

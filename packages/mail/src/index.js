@@ -2,13 +2,14 @@
 // answer together. Mail archives (.eml, .mbox) open as files, read-only; see
 // the desktop app's file view.
 
+import { $t } from '@commonplace/words'
 import { initMail, preview, readMessages, MESSAGES, ACCOUNT } from './model.js'
 
 export const mailApp = {
   type: 'mail',
   kind: 'mail',
-  name: 'Mailbox',
-  description: 'An email account you connect, read and answered together by everyone it’s shared with. Your password stays on your computer.',
+  name: $t('Mailbox'),
+  description: $t('An email account you connect, read and answered with the people you share it with. Your password stays on your computer.'),
   schemaVersion: 1,
   exports: [],
   initContent (ydoc) { initMail(ydoc) },

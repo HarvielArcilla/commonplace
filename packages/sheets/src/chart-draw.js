@@ -10,9 +10,11 @@
 // more than one series also has a legend, so color never carries meaning
 // alone.
 
-export const CHART_TYPES = { column: 'Columns', bar: 'Bars', line: 'Line', area: 'Area', pie: 'Pie', ring: 'Ring' }
+import { $t } from '@commonplace/words'
+
+export const CHART_TYPES = { column: $t('Columns'), bar: $t('Bars'), line: $t('Line'), area: $t('Area'), pie: $t('Pie'), ring: $t('Doughnut') }
 // How series share their place (not for pies).
-export const STACKS = { '': 'Side by side', stack: 'Stacked', full: 'Stacked to 100%' }
+export const STACKS = { '': $t('Side by side'), stack: $t('Stacked'), full: $t('Stacked to 100%') }
 export const isRound = (type) => type === 'pie' || type === 'ring'
 
 export const PALETTE = {
@@ -86,7 +88,7 @@ export function chartSvg (data, { type = 'column', stack = '', title = '', width
   const labels = (Array.isArray(data?.labels) ? data.labels : []).map((l) => (l == null || typeof l === 'object' ? '' : l))
   const o = { type, stack, top, width: W, height: H, ink, text, up, axis, numbers, mark: marks ? (at, of) => ` data-at="${at}" data-of="${of}"` : () => '', slices: labels.map((_l, i) => colorOr(data.colors?.[i], own[i % own.length])) }
   const empty = !series.length || series.every((s) => s.values.every((v) => v == null))
-  if (empty) text(W / 2, H / 2, words ? 'No numbers yet' : 'Select cells with numbers to chart', { anchor: 'middle' })
+  if (empty) text(W / 2, H / 2, words ? $t('No numeric data') : $t('Select cells with numbers to chart'), { anchor: 'middle' })
   else {
     // Legend: always for two or more series, so color never works alone.
     const shown = type === 'pie' ? series.slice(0, 1) : series
@@ -106,7 +108,7 @@ export function chartSvg (data, { type = 'column', stack = '', title = '', width
     if (isRound(type)) shown.forEach((s, i) => round(parts, s, labels, { ...o, nth: i, of: shown.length }))
     else axes(parts, shown, labels, o)
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${+W.toFixed(2)} ${+H.toFixed(2)}" width="${width}" height="${height}" font-family='${font.replace(/'/g, '"')}' role="img" aria-label="${esc(title || 'Chart')}">${back ? `<rect width="${W}" height="${H}" fill="${back}"/>` : ''}${parts.join('')}</svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${+W.toFixed(2)} ${+H.toFixed(2)}" width="${width}" height="${height}" font-family='${font.replace(/'/g, '"')}' role="img" aria-label="${esc(title || $t('Chart'))}">${back ? `<rect width="${W}" height="${H}" fill="${back}"/>` : ''}${parts.join('')}</svg>`
 }
 
 const faint = (hex, a) => { const m = /^#(..)(..)(..)$/.exec(hex); return m ? `rgba(${m.slice(1).map((x) => parseInt(x, 16)).join(',')},${a})` : hex }

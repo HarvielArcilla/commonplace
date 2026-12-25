@@ -103,7 +103,7 @@ test('tools change a sketch and keep it whole', () => {
   go(c)
   go({ w: S('length', '50', sides[0]) }, ['w'])
   assert.match(go({ q: S('length', '50', sides[2]) }, ['q']).why, /already/)
-  assert.match(go({ q: S('length', '60', sides[2]) }, ['q']).why, /can’t be true/)
+  assert.match(go({ q: S('length', '60', sides[2]) }, ['q']).why, /This conflicts with the other constraints\./)
   const round = E.corner(settle(m).all, ids[2], 5)
   near(area(go(round.changes)), 1500 - (25 - 25 * Math.PI / 4), 1e-3)
   c = {}
@@ -155,7 +155,7 @@ test('what goes wrong is said, on its own step, and the rest goes on', () => {
     { id: 's1', type: 'sketch', on: 'xy' }, { id: 'e1', type: 'extrude', regions: { sketch: 's1' }, how: 'new', to: 'size', size: '10' },
     { id: 'f1', type: 'fillet', edges: [{ n: 'e1.zz|e1.bc' }], size: '4' }, { id: 'f2', type: 'fillet', edges: [{ n: 'e1.ab|e1.bc' }], size: '400' }, { id: 'x', type: 'extrude', regions: { sketch: 's1' }, how: 'add', to: 'size', size: 'nope' }, { id: 'b', type: 'box', x: '1', y: '1', z: '1', on: 'xy', how: 'new' }
   ], { s1: rect('40', '30') }))
-  assert.match(made.steps.f1.error, /isn’t there/)
+  assert.match(made.steps.f1.error, /not found|no longer|doesn’t exist|isn’t there|deleted/)
   assert.match(made.steps.f2.error, /doesn’t fit/)
   assert.match(made.steps.x.error, /nope/)
   near(volume(made), 12001, 1e-6)

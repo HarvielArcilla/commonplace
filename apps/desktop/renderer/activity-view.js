@@ -1,25 +1,28 @@
 // Activity: mentions, replies, comments on my files and files shared folders
 // brought me, newest first. It lives on this computer only.
 
+import { $parts, $t, within } from '@commonplace/words'
 import { $, el, ago } from './ui.js'
 import { cp } from './state.js'
 
+const who = (i) => el('strong', {}, i.byName || $t('Someone'))
+const what = (i) => el('em', {}, i.title)
 const WHAT = {
-  mention: (i) => [el('strong', {}, i.byName), ' mentioned you in ', el('em', {}, i.title)],
-  reply: (i) => [el('strong', {}, i.byName), ' replied in ', el('em', {}, i.title)],
-  comment: (i) => [el('strong', {}, i.byName), ' commented on ', el('em', {}, i.title)],
-  request: (i) => [el('strong', {}, i.byName), ' asked for something in ', el('em', {}, i.title)],
-  requestReply: (i) => [el('strong', {}, i.byName), ' wrote on a request in ', el('em', {}, i.title)],
-  requestState: (i) => [`Your request in `, el('em', {}, i.title), `: ${i.about.toLowerCase()}`],
-  askApprove: (i) => [el('strong', {}, i.byName), ' asks you to approve ', el('em', {}, i.title)],
-  askRead: (i) => [el('strong', {}, i.byName), ' asks you to read ', el('em', {}, i.title)],
-  approved: (i) => [el('strong', {}, i.byName), ' approved ', el('em', {}, i.title)],
-  notYet: (i) => [el('strong', {}, i.byName), ' said not yet to ', el('em', {}, i.title)],
-  automation: (i) => ['An automation of yours', ...(i.docId ? [': ', el('em', {}, i.title)] : [])],
-  overruled: (i) => [el('strong', {}, i.byName), ` changed ${i.about} after you did, without having seen yours. Theirs counts; change it again if it should be yours.`],
+  mention: (i) => $parts('{who} mentioned you in {what}', { who: who(i), what: what(i) }),
+  reply: (i) => $parts('{who} replied in {what}', { who: who(i), what: what(i) }),
+  comment: (i) => $parts('{who} commented on {what}', { who: who(i), what: what(i) }),
+  request: (i) => $parts('{who} sent a request in {what}', { who: who(i), what: what(i) }),
+  requestReply: (i) => $parts('{who} replied to a request in {what}', { who: who(i), what: what(i) }),
+  requestState: (i) => $parts('Your request in {what}: {state}', { what: what(i), state: within(i.about) }),
+  askApprove: (i) => $parts('{who} asks you to approve {what}', { who: who(i), what: what(i) }),
+  askRead: (i) => $parts('{who} asks you to read {what}', { who: who(i), what: what(i) }),
+  approved: (i) => $parts('{who} approved {what}', { who: who(i), what: what(i) }),
+  notYet: (i) => $parts('{who} requested changes to {what}', { who: who(i), what: what(i) }),
+  automation: (i) => [$t('One of your automations'), ...(i.docId ? [': ', what(i)] : [])],
+  overruled: (i) => $parts('{who} changed {about} after you did, without having seen your change. Their change is the one in effect. Change it again if it should be yours.', { who: who(i), about: i.about }),
   shared: (i) => i.count
-    ? [el('strong', {}, i.byName || 'Someone'), ` added ${i.count.toLocaleString()} files to `, el('em', {}, i.title)]
-    : [el('strong', {}, i.byName || 'Someone'), ' shared ', el('em', {}, i.title), i.folderName ? ` in “${i.folderName}”` : '']
+    ? $parts('{who} added {n, plural, one {# file} other {# files}} to {what}', { who: who(i), what: what(i), n: i.count })
+    : i.folderName ? $parts('{who} shared {what} in “{folderName}”', { who: who(i), what: what(i), folderName: i.folderName }) : $parts('{who} shared {what}', { who: who(i), what: what(i) })
 }
 
 export function showActivityCount (n) {
@@ -32,15 +35,15 @@ export function showActivityCount (n) {
 // openThread(docId, threadId | null) opens the file (and the thread).
 export async function openActivity ({ openThread }) {
   const items = await cp.listActivity()
-  const list = el('ul', { class: 'activity-list', 'aria-label': 'Activity' })
+  const list = el('ul', { class: 'activity-list', 'aria-label': $t('Activity') })
   const d = el('dialog', { class: 'dialog dialog-wide activity' },
     el('form', { method: 'dialog' },
-      el('h2', {}, 'Activity'),
-      items.length ? list : el('p', { class: 'panel-note' }, 'Nothing yet. When someone mentions you, replies to you, comments on a file of yours or shares one through a folder, it shows here.'),
+      el('h2', {}, $t('Activity')),
+      items.length ? list : el('p', { class: 'panel-note' }, $t('No activity yet. Mentions, replies, comments on your files and files shared with you appear here.')),
       el('div', { class: 'dialog-actions' },
-        items.some((i) => !i.read) ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: async () => { await cp.markActivityRead(); d.close() } }, 'Mark all as read') : null,
+        items.some((i) => !i.read) ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: async () => { await cp.markActivityRead(); d.close() } }, $t('Mark all as read')) : null,
         el('span', { class: 'spacer' }),
-        el('button', { class: 'btn btn-primary', value: 'done' }, 'Done'))))
+        el('button', { class: 'btn btn-primary', value: 'done' }, $t('Done')))))
   for (const i of items) {
     list.append(el('li', {},
       el('button', {

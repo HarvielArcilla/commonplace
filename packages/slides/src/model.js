@@ -37,6 +37,7 @@
 // collide; two people dragging the same box end up wherever the last move
 // left it.
 
+import { $t } from '@commonplace/words'
 import { mapAt, mapsIn } from '@commonplace/core/maps'
 import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
@@ -54,10 +55,10 @@ export const DEFAULT_THEME = { font: 'Arial, Helvetica, sans-serif', fg: '#1f243
 
 
 export const LAYOUTS = {
-  title: { name: 'Title slide', elements: [{ role: 'title', x: 80, y: 170, w: 800, h: 110, size: 44, align: 'center', valign: 'bottom', bold: true }, { role: 'body', x: 80, y: 295, w: 800, h: 70, size: 22, align: 'center', valign: 'top' }] },
-  content: { name: 'Title and text', elements: [{ role: 'title', x: 60, y: 36, w: 840, h: 80, size: 34, align: 'left', valign: 'middle', bold: true }, { role: 'body', x: 60, y: 130, w: 840, h: 370, size: 22, align: 'left', valign: 'top', bullets: true }] },
-  section: { name: 'Section header', elements: [{ role: 'title', x: 80, y: 200, w: 800, h: 140, size: 40, align: 'left', valign: 'middle', bold: true }] },
-  blank: { name: 'Blank', elements: [] }
+  title: { name: $t('Title slide'), elements: [{ role: 'title', x: 80, y: 170, w: 800, h: 110, size: 44, align: 'center', valign: 'bottom', bold: true }, { role: 'body', x: 80, y: 295, w: 800, h: 70, size: 22, align: 'center', valign: 'top' }] },
+  content: { name: $t('Title and text'), elements: [{ role: 'title', x: 60, y: 36, w: 840, h: 80, size: 34, align: 'left', valign: 'middle', bold: true }, { role: 'body', x: 60, y: 130, w: 840, h: 370, size: 22, align: 'left', valign: 'top', bullets: true }] },
+  section: { name: $t('Section header'), elements: [{ role: 'title', x: 80, y: 200, w: 800, h: 140, size: 40, align: 'left', valign: 'middle', bold: true }] },
+  blank: { name: $t('Blank'), elements: [] }
 }
 
 export function initSlides (ydoc) {
@@ -139,7 +140,7 @@ export function addTable (ydoc, slideId, { rows = 4, cols = 3, look = 'heading' 
 }
 
 // A chart, with numbers to start from: [['', 'Sales'], ['North', 4], …].
-export const FIRST_NUMBERS = [['', 'Series 1', 'Series 2'], ['First', 4, 2], ['Second', 3, 5], ['Third', 6, 4], ['Fourth', 5, 7]]
+export const FIRST_NUMBERS = [['', $t('Series 1'), $t('Series 2')], [$t('First'), 4, 2], [$t('Second'), 3, 5], [$t('Third'), 6, 4], [$t('Fourth'), 5, 7]]
 export function addChart (ydoc, slideId, { kind = 'column', numbers = FIRST_NUMBERS, title = null } = {}) {
   const rows = numbers.map(() => ({ id: newId() }))
   const cols = numbers[0].map(() => ({ id: newId() }))
@@ -156,7 +157,7 @@ export function chartOf (e) {
   const say = (v) => (v == null ? '' : String(v))
   return {
     labels: points.map((r) => say(g.cell(r, labels))),
-    series: all.map((c, i) => { const { color, line, second } = g.about(c); return { name: say(g.cell(names, c)) || `Series ${i + 1}`, color, line, second, values: points.map((r) => { const v = g.cell(r, c); return typeof v === 'number' ? v : null }) } }),
+    series: all.map((c, i) => { const { color, line, second } = g.about(c); return { name: say(g.cell(names, c)) || $t('Series {i}', { i: i + 1 }), color, line, second, values: points.map((r) => { const v = g.cell(r, c); return typeof v === 'number' ? v : null }) } }),
     colors: points.map((r) => g.about(r).color)
   }
 }
@@ -262,12 +263,12 @@ export function theme (ydoc) {
 // Ready-made looks: a font, text and title colors, and a background for
 // every slide. Boxes with their own colors keep them.
 export const THEMES = {
-  paper: { name: 'Paper', font: 'Georgia, serif', fg: '#1f2430', title: '#284b8c', bg: '#fbfbf9' },
-  plain: { name: 'Plain', font: 'Arial, Helvetica, sans-serif', fg: '#1f2430', title: '#1f2430', bg: '#ffffff' },
-  sage: { name: 'Sage', font: 'Georgia, serif', fg: '#22312a', title: '#2f6b4f', bg: '#e3ece4' },
-  sand: { name: 'Sand', font: '"Times New Roman", Times, serif', fg: '#3b2f22', title: '#b4532a', bg: '#f3e6cf' },
-  ink: { name: 'Ink', font: 'Georgia, serif', fg: '#e6e7ea', title: '#8fb0ec', bg: '#1f2430' },
-  navy: { name: 'Navy', font: 'Verdana, sans-serif', fg: '#f3f4f7', title: '#f3c969', bg: '#1d2c4d' }
+  paper: { name: $t('Paper'), font: 'Georgia, serif', fg: '#1f2430', title: '#284b8c', bg: '#fbfbf9' },
+  plain: { name: $t('Plain'), font: 'Arial, Helvetica, sans-serif', fg: '#1f2430', title: '#1f2430', bg: '#ffffff' },
+  sage: { name: $t('Sage'), font: 'Georgia, serif', fg: '#22312a', title: '#2f6b4f', bg: '#e3ece4' },
+  sand: { name: $t('Sand'), font: '"Times New Roman", Times, serif', fg: '#3b2f22', title: '#b4532a', bg: '#f3e6cf' },
+  ink: { name: $t('Ink'), font: 'Georgia, serif', fg: '#e6e7ea', title: '#8fb0ec', bg: '#1f2430' },
+  navy: { name: $t('Navy'), font: 'Verdana, sans-serif', fg: '#f3f4f7', title: '#f3c969', bg: '#1d2c4d' }
 }
 
 export function applyTheme (ydoc, key) {
@@ -284,7 +285,7 @@ export function applyTheme (ydoc, key) {
 }
 
 // How a slide arrives when presenting.
-export const TRANSITIONS = { none: 'None', fade: 'Fade', push: 'Push', zoom: 'Zoom' }
+export const TRANSITIONS = { none: $t('None'), fade: $t('Fade'), push: $t('Push'), zoom: $t('Zoom') }
 
 export function setTransition (ydoc, ids, kind) {
   ydoc.transact(() => {

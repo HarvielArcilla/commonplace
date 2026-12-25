@@ -5,6 +5,7 @@
 //
 // The daily budgets are counted in ledger.json and start again each day.
 
+import { $t } from '@commonplace/words'
 import path from 'node:path'
 import { isHex64, readSaved, writeSaved } from '@commonplace/core'
 
@@ -18,38 +19,38 @@ export const HARD_MAX_FILE_BYTES = 2 * GB
 // kind: 'bytes' | 'count' | 'bool'. group orders the settings screen.
 export const POLICY_FIELDS = {
   // Uploaded files from other people
-  autoBytes: { group: 'files', kind: 'bytes', default: 10 * MB, min: 0, max: HARD_MAX_FILE_BYTES, label: 'Download others’ files by themselves up to', hint: '0 means always ask.' },
-  maxFileBytes: { group: 'files', kind: 'bytes', default: 100 * MB, min: 1 * MB, max: HARD_MAX_FILE_BYTES, label: 'Largest file to accept or upload', hint: 'Bigger files wait, and say why.' },
-  askRisky: { group: 'files', kind: 'bool', default: true, label: 'Always ask before downloading files that can run programs', hint: 'They are only ever saved, never opened from commonplace.' },
-  personDailyBytes: { group: 'files', kind: 'bytes', default: 200 * MB, min: 0, max: 1024 * GB, label: 'Automatic downloads from one person, per day', hint: 'After that, their files wait for a yes until tomorrow.' },
-  dailyBytes: { group: 'files', kind: 'bytes', default: 1 * GB, min: 0, max: 1024 * GB, label: 'Automatic downloads from everyone, per day' },
+  autoBytes: { group: 'files', kind: 'bytes', default: 10 * MB, min: 0, max: HARD_MAX_FILE_BYTES, label: $t('Automatically download files from others up to'), hint: $t('Set to 0 to always ask.') },
+  maxFileBytes: { group: 'files', kind: 'bytes', default: 100 * MB, min: 1 * MB, max: HARD_MAX_FILE_BYTES, label: $t('Maximum size of files you accept or upload'), hint: $t('Larger files are paused, with the reason shown.') },
+  askRisky: { group: 'files', kind: 'bool', default: true, label: $t('Always ask before downloading files that can run programs'), hint: $t('These files are only saved, and commonplace never opens them.') },
+  personDailyBytes: { group: 'files', kind: 'bytes', default: 200 * MB, min: 0, max: 1024 * GB, label: $t('Automatic downloads per person, per day'), hint: $t('After that, their files need your approval until the next day.') },
+  dailyBytes: { group: 'files', kind: 'bytes', default: 1 * GB, min: 0, max: 1024 * GB, label: $t('Automatic downloads in total, per day') },
   // Shared folders
-  folderFilesPerDay: { group: 'folders', kind: 'count', default: 25, min: 0, max: 1000, label: 'Files a shared folder can bring each day before asking', hint: 'More than that arrive paused, so a folder can’t flood your Drive.' },
+  folderFilesPerDay: { group: 'folders', kind: 'count', default: 25, min: 0, max: 1000, label: $t('New files per shared folder, per day'), hint: $t('Additional files arrive paused, so a folder can’t fill your Drive.') },
   // Shared documents
-  docGuardBytes: { group: 'docs', kind: 'bytes', default: 100 * MB, min: 100 * KB, max: 100 * GB, label: 'Pause a file someone else made when it passes' },
-  ownDocGuardBytes: { group: 'docs', kind: 'bytes', default: 500 * MB, min: 100 * KB, max: 100 * GB, label: 'Pause your own file when others’ edits make it pass' },
-  othersDocsBytes: { group: 'docs', kind: 'bytes', default: 5 * GB, min: 10 * MB, max: 10 * 1024 * GB, label: 'All files others made, together, up to' },
-  keepFreeBytes: { group: 'docs', kind: 'bytes', default: 2 * GB, min: 100 * MB, max: 1024 * GB, label: 'Always leave this much free on the disk', hint: 'Nothing from others downloads or grows below it.' },
+  docGuardBytes: { group: 'docs', kind: 'bytes', default: 100 * MB, min: 100 * KB, max: 100 * GB, label: $t('Pause files from others when they exceed') },
+  ownDocGuardBytes: { group: 'docs', kind: 'bytes', default: 500 * MB, min: 100 * KB, max: 100 * GB, label: $t('Pause your own files when edits by others make them exceed') },
+  othersDocsBytes: { group: 'docs', kind: 'bytes', default: 5 * GB, min: 10 * MB, max: 10 * 1024 * GB, label: $t('Total storage for files from others') },
+  keepFreeBytes: { group: 'docs', kind: 'bytes', default: 2 * GB, min: 100 * MB, max: 1024 * GB, label: $t('Minimum free disk space'), hint: $t('Files from others don’t download or grow below this level.') },
   // Forms
-  answersPerPerson: { group: 'forms', kind: 'count', default: 20, min: 1, max: 100000, label: 'Answers one person can send to a form' },
+  answersPerPerson: { group: 'forms', kind: 'count', default: 20, min: 1, max: 100000, label: $t('Maximum responses per person, per form') },
   // Your Drive
-  trashDays: { group: 'drive', kind: 'count', default: 30, min: 1, max: 3650, label: 'Delete files from the trash after this many days', hint: 'Until then they keep syncing, so they come back as they were.' },
+  trashDays: { group: 'drive', kind: 'count', default: 30, min: 1, max: 3650, label: $t('Delete files from the trash after (days)'), hint: $t('Until then they keep syncing, so they’re current if you restore them.') },
   // Updates
-  updateCheck: { group: 'app', kind: 'bool', default: true, label: 'Check GitHub for new versions', hint: 'Only asks GitHub which versions are out; nothing about you is sent.' },
-  autoUpdate: { group: 'app', kind: 'bool', default: true, label: 'Install new versions by themselves', hint: 'A new version signed by the project downloads in the background and goes in when you quit commonplace.' },
-  followMain: { group: 'app', kind: 'bool', default: false, label: 'Follow every change on main (installed from source)', hint: 'For testing the newest work: updates to each new commit instead of each signed release, without a signature check.' }
+  updateCheck: { group: 'app', kind: 'bool', default: true, label: $t('Check GitHub for updates'), hint: $t('Only checks which versions are available. No information about you is sent.') },
+  autoUpdate: { group: 'app', kind: 'bool', default: true, label: $t('Install updates automatically'), hint: $t('New versions signed by the project download in the background and install when you quit commonplace.') },
+  followMain: { group: 'app', kind: 'bool', default: false, label: $t('Development builds: follow every change on main (source installs)'), hint: $t('For testing. Updates to each new commit instead of each signed release, without signature verification.') }
 }
 
-export const POLICY_GROUPS = { files: 'Files others share', folders: 'Shared folders', docs: 'Shared documents', forms: 'Forms', drive: 'Your Drive', app: 'Updates' }
+export const POLICY_GROUPS = { files: $t('Files shared by others'), folders: $t('Shared folders'), docs: $t('Shared documents'), forms: $t('Forms'), drive: $t('Your Drive'), app: $t('Updates') }
 
 export const DEFAULT_POLICY = Object.fromEntries(Object.entries(POLICY_FIELDS).map(([k, f]) => [k, f.default]))
 
 // Ready-made choices for how much others can make this computer take on.
 // Each sets the same limits; every other setting is left alone.
 export const POLICY_LEVELS = {
-  relaxed: { name: 'Relaxed', says: 'For people you work with every day. Their files arrive by themselves, big ones too.', values: { autoBytes: 500 * MB, maxFileBytes: 2 * GB, personDailyBytes: 10 * GB, dailyBytes: 20 * GB, folderFilesPerDay: 500, docGuardBytes: 500 * MB, othersDocsBytes: 50 * GB, answersPerPerson: 100 } },
-  balanced: { name: 'Balanced', says: 'Small files arrive by themselves. Big ones, and a lot at once, wait for your yes.', values: Object.fromEntries(['autoBytes', 'maxFileBytes', 'personDailyBytes', 'dailyBytes', 'folderFilesPerDay', 'docGuardBytes', 'othersDocsBytes', 'answersPerPerson'].map((k) => [k, POLICY_FIELDS[k].default])) },
-  careful: { name: 'Careful', says: 'For people you don’t know well. No uploaded file downloads until you ask for it.', values: { autoBytes: 0, maxFileBytes: 50 * MB, personDailyBytes: 50 * MB, dailyBytes: 200 * MB, folderFilesPerDay: 5, docGuardBytes: 25 * MB, othersDocsBytes: 1 * GB, answersPerPerson: 5 } }
+  relaxed: { name: $t('Relaxed'), says: $t('For people you work with every day. Their files download automatically, including large ones.'), values: { autoBytes: 500 * MB, maxFileBytes: 2 * GB, personDailyBytes: 10 * GB, dailyBytes: 20 * GB, folderFilesPerDay: 500, docGuardBytes: 500 * MB, othersDocsBytes: 50 * GB, answersPerPerson: 100 } },
+  balanced: { name: $t('Balanced'), says: $t('Small files download automatically. Large files and high volumes need your approval.'), values: Object.fromEntries(['autoBytes', 'maxFileBytes', 'personDailyBytes', 'dailyBytes', 'folderFilesPerDay', 'docGuardBytes', 'othersDocsBytes', 'answersPerPerson'].map((k) => [k, POLICY_FIELDS[k].default])) },
+  careful: { name: $t('Careful'), says: $t('For people you don’t know well. Uploaded files download only when you ask for them.'), values: { autoBytes: 0, maxFileBytes: 50 * MB, personDailyBytes: 50 * MB, dailyBytes: 200 * MB, folderFilesPerDay: 5, docGuardBytes: 25 * MB, othersDocsBytes: 1 * GB, answersPerPerson: 5 } }
 }
 
 // Which of them these values are, or null for a mix of your own.
@@ -108,7 +109,7 @@ export class Policy {
 
   block ({ userId, name }) {
     if (!isHex64(userId) || this.isBlocked(userId)) return
-    this.blocked.push({ userId, name: String(name || 'Someone').slice(0, 80), at: Date.now() })
+    this.blocked.push({ userId, name: String(name || $t('Someone')).slice(0, 80), at: Date.now() })
     this._save()
   }
 

@@ -11,6 +11,7 @@
 // Only then, when moving, does the old computer sign out and delete its
 // copies.
 
+import { $t } from '@commonplace/words'
 import fs from 'node:fs'
 import path from 'node:path'
 import * as Y from 'yjs'
@@ -35,11 +36,11 @@ export async function sendDrive ({ code, drive, swarm = () => ({}), lan = true, 
   })
   try {
     return await new Promise((resolve, reject) => {
-      signal?.addEventListener('abort', () => reject(new Error('Cancelled.')))
+      signal?.addEventListener('abort', () => reject(new Error($t('Canceled.'))))
       link.closed.then(() => reject(new Error(LOST)))
       link.onMessage((msg) => {
         if (msg.type === 'ready') {
-          if (!msg.empty) { link.send({ type: 'refused' }); reject(new Error('The other computer already has files, so it can’t take this Drive.')); return }
+          if (!msg.empty) { link.send({ type: 'refused' }); reject(new Error($t('The other computer already has files, so it can’t receive this Drive.'))); return }
           onStatus({ phase: 'sending' })
           // With protection on, the new computer gets a place in my list of
           // computers instead of the account key.
@@ -84,7 +85,7 @@ export async function receiveDrive ({ code, dataDir, isEmpty, swarm = () => ({})
       link.closed.then(() => { if (!installing) reject(new Error(LOST)) })
       link.onMessage(async (msg) => {
         try {
-          if (msg.type === 'refused') throw new Error('This computer already has files, so it can’t take another Drive.')
+          if (msg.type === 'refused') throw new Error($t('This computer already has files, so it can’t receive another Drive.'))
           if (msg.type === 'identity') identity = msg.identity
           else if (msg.type === 'index') index = msg.index
           else if (msg.type === 'doc') {
@@ -93,7 +94,7 @@ export async function receiveDrive ({ code, dataDir, isEmpty, swarm = () => ({})
             new FileStore(path.join(staging, 'files')).importDoc(msg.docId, msg.files)
             onStatus({ phase: 'receiving', count: docs.length })
           } else if (msg.type === 'done') {
-            if (!identity || !index || docs.length !== msg.count) throw new Error('The transfer was incomplete. Try again.')
+            if (!identity || !index || docs.length !== msg.count) throw new Error($t('The transfer was incomplete. Try again.'))
             installing = true
             await installStaged({ staging, dataDir, identity, index, device, beforeInstall })
             link.send({ type: 'received', count: docs.length })

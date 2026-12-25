@@ -1,5 +1,6 @@
 // The window's side of commonSolids' own thread (solid-worker.js).
 
+import { $t } from '@commonplace/words'
 import { cp } from './state.js'
 
 const LONG = 120000 // a step that takes longer than this is given up on
@@ -19,10 +20,10 @@ export function openKernel ({ onSlow = () => {} } = {}) {
       waiting.delete(data.n)
       clearTimeout(w.timer)
       clearTimeout(w.slow)
-      if (data.broken) again('It ran into something it couldn’t work out, and started over.')
+      if (data.broken) again($t('The geometry engine ran into an error and was restarted.'))
       data.error ? w.reject(new Error(data.error)) : w.resolve(data.got)
     }
-    worker.onerror = () => again('It ran into something it couldn’t work out, and started over.')
+    worker.onerror = () => again($t('The geometry engine ran into an error and was restarted.'))
     ready = cp.cadReader('make').then((wasm) => send('start', { wasm })).then(() => Promise.all([...files].map(([id, bytes]) => send('file', { id, bytes }))))
     ready.catch(() => {})
   }
@@ -36,7 +37,7 @@ export function openKernel ({ onSlow = () => {} } = {}) {
   }
   const send = (ask, more = {}) => new Promise((resolve, reject) => {
     const id = ++n
-    waiting.set(id, { resolve, reject, timer: setTimeout(() => again('That took too long, so it was stopped.'), LONG), slow: setTimeout(() => onSlow(true), 400) })
+    waiting.set(id, { resolve, reject, timer: setTimeout(() => again($t('This took too long, so it was stopped.')), LONG), slow: setTimeout(() => onSlow(true), 400) })
     worker.postMessage({ n: id, ask, ...more })
   }).finally(() => { if (!waiting.size) onSlow(false) })
   begin()
@@ -46,7 +47,7 @@ export function openKernel ({ onSlow = () => {} } = {}) {
     async give (id, bytes) { files.set(id, bytes); await ready; return send('file', { id, bytes }) },
     has: (id) => files.has(id),
     forget: (id) => files.delete(id),
-    stop: () => again('Stopped.'),
+    stop: () => again($t('Stopped.')),
     close () { worker?.terminate(); for (const w of waiting.values()) { clearTimeout(w.timer); clearTimeout(w.slow) } waiting.clear() }
   }
 }

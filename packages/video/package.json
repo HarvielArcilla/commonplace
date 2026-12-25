@@ -11,10 +11,11 @@
     "./keys": "./src/keys.js"
   },
   "dependencies": {
-    "@commonplace/type": "*",
+    "@commonplace/core": "*",
     "@commonplace/photos": "0.1.0",
-    "yjs": "^13.6.33",
-    "@commonplace/core": "*"
+    "@commonplace/type": "*",
+    "@commonplace/words": "0.1.0",
+    "yjs": "^13.6.33"
   },
   "license": "MIT"
 }

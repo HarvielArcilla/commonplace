@@ -3,6 +3,7 @@
 // changed. What else a notebook keeps (tags, slideshow settings, its
 // kernel) stays.
 
+import { $t } from '@commonplace/words'
 import { decodeFile, encodeFile } from '@commonplace/formats/text-file'
 import { jsonSpans, jsonStyle } from '@commonplace/formats/json-spans'
 import { splice } from '@commonplace/formats/odf'
@@ -11,7 +12,7 @@ import { takeCells } from './align.js'
 import { CELLS, NOTEBOOK, allCells, language, ordered } from './model.js'
 import { joined, imageIn, outputsOf } from './outputs.js'
 
-const DAMAGED = 'This notebook couldn’t be read. It may be damaged, or saved with an unfinished merge in it.'
+const DAMAGED = $t('This notebook couldn’t be read. It may be damaged, or contain unresolved merge conflicts.')
 const parse = (text) => { try { return JSON.parse(text) } catch { throw new Error(DAMAGED) } }
 const langOf = (nb) => String(nb.metadata?.language_info?.name || nb.metadata?.kernelspec?.language || nb.metadata?.language || 'python').toLowerCase()
 const picturesOf = (c) => (c.attachments ? Object.fromEntries(Object.entries(c.attachments).map(([k, v]) => [k, imageIn(v)?.src]).filter(([, v]) => v)) : null)
@@ -43,7 +44,7 @@ export function editable (bytes) {
 
 function take (ydoc, bytes) {
   const nb = parse(decodeFile(bytes).text)
-  if (!Array.isArray(nb.cells)) throw new Error('This notebook is from before 2015. Open it in Jupyter and save it, and it can be edited here.')
+  if (!Array.isArray(nb.cells)) throw new Error($t('This notebook uses a format from before 2015. Open it in Jupyter and save it to edit it here.'))
   const cells = nb.cells.map((c) => {
     const type = ['code', 'markdown'].includes(c.cell_type) ? c.cell_type : 'raw'
     const pictures = picturesOf(c)
@@ -105,7 +106,7 @@ export async function saveIpynb (bytes, base, now) {
 }
 
 // What says a notebook's language.
-const KERNELS = { python: { display_name: 'Python 3', language: 'python', name: 'python3' }, r: { display_name: 'R', language: 'R', name: 'ir' }, octave: { display_name: 'Octave', language: 'octave', name: 'octave' } }
+const KERNELS = { python: { display_name: 'Python 3', language: 'python', name: 'python3' }, r: { display_name: 'R', language: 'R', name: 'ir' }, octave: { display_name: $t('Octave'), language: 'octave', name: 'octave' } }
 const speaks = (lang) => ({ ...(KERNELS[lang] ? { kernelspec: KERNELS[lang] } : {}), language_info: { name: lang === 'r' ? 'R' : lang } })
 // A notebook as a new file.
 export function exportIpynb (ydoc) {

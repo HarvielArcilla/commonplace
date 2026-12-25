@@ -1,5 +1,6 @@
 // Sealing and opening requests (main process only: it holds the identity).
 
+import { $t } from '@commonplace/words'
 import crypto from 'node:crypto'
 import * as Y from 'yjs'
 import { responseUpdate, sealForEditors, openForEditors, answerKey, openAnswers, sealTo, RESPONSES } from '@commonplace/core'
@@ -41,7 +42,7 @@ export function readRequests (ydoc, identity) {
   for (const { id, by, body } of sent) {
     if (body.what !== 'request' || !body.title) continue
     const h = handled.get(id) || {}
-    out.set(id, { id, by, name: String(body.for || body.name || 'Someone').slice(0, 40), through: body.for ? String(body.name || '').slice(0, 40) : null, file: /^[0-9a-f]{32}$/.test(body.file || '') ? body.file : null, enc: body.enc, at: Number(body.at) || 0, title: String(body.title).slice(0, 300), kind: body.kind || null, details: String(body.details || ''), need: body.need || null, answers: Array.isArray(body.answers) ? body.answers : [], state: STATES[h.state] ? h.state : 'new', who: h.who || null, handledAt: Number(h.at) || 0, handledBy: h.by || null, task: h.task?.doc && h.task?.card ? h.task : null, passed: h.passed?.queue && h.passed?.id ? h.passed : null, messages: [], mine: by === identity.userId })
+    out.set(id, { id, by, name: String(body.for || body.name || $t('Someone')).slice(0, 40), through: body.for ? String(body.name || '').slice(0, 40) : null, file: /^[0-9a-f]{32}$/.test(body.file || '') ? body.file : null, enc: body.enc, at: Number(body.at) || 0, title: String(body.title).slice(0, 300), kind: body.kind || null, details: String(body.details || ''), need: body.need || null, answers: Array.isArray(body.answers) ? body.answers : [], state: STATES[h.state] ? h.state : 'new', who: h.who || null, handledAt: Number(h.at) || 0, handledBy: h.by || null, task: h.task?.doc && h.task?.card ? h.task : null, passed: h.passed?.queue && h.passed?.id ? h.passed : null, messages: [], mine: by === identity.userId })
   }
   for (const { id, by, body } of sent) {
     const r = out.get(body.on)
@@ -54,7 +55,7 @@ export function readRequests (ydoc, identity) {
     if (!r) continue
     let body = key && openForEditors(key, m.team)
     if (!body && r.mine) { try { body = JSON.parse(identity.openSealed(m.them).toString('utf8')) } catch {} }
-    if (body?.text) r.messages.push({ id, by: body.by, name: String(body.name || 'Someone').slice(0, 40), at: Number(body.at) || 0, text: String(body.text), team: true })
+    if (body?.text) r.messages.push({ id, by: body.by, name: String(body.name || $t('Someone')).slice(0, 40), at: Number(body.at) || 0, text: String(body.text), team: true })
   }
   for (const r of out.values()) {
     r.messages.sort((a, b) => a.at - b.at)

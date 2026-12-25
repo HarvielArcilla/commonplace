@@ -5,6 +5,7 @@
 // anywhere in the middle. The ones not used for longest go when there are
 // too many.
 
+import { $t } from '@commonplace/words'
 import { createCipheriv, createHmac, hkdfSync, randomBytes, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -30,14 +31,14 @@ export class LightCopies {
     this.dir = dir
     this.most = most
     this.free = free
-    this.key = () => Buffer.from(hkdfSync('sha256', key(), '', 'light copies', 32))
+    this.key = () => Buffer.from(hkdfSync('sha256', key(), '', 'proxies', 32))
     this.making = new Map() // id -> { copy, fd, iv }
   }
 
   // Which copy is whose: of an address, with its version in it.
   idOf (src) { return createHmac('sha256', this.key()).update(String(src)).digest('hex').slice(0, 40) }
 
-  _file (id) { if (!ID.test(id)) throw new Error('There’s no such copy.'); return path.join(this.dir, id) }
+  _file (id) { if (!ID.test(id)) throw new Error($t('This proxy doesn’t exist.')); return path.join(this.dir, id) }
   _size (id) { try { return fs.statSync(this._file(id)).size - IV } catch { return -1 } }
 
   find (src) {
@@ -63,7 +64,7 @@ export class LightCopies {
 
   write (id, at, data) {
     const m = this.making.get(id)
-    if (!m || !Number.isSafeInteger(at) || at < 0) throw new Error('This copy isn’t being made any more.')
+    if (!m || !Number.isSafeInteger(at) || at < 0) throw new Error($t('This proxy is no longer being created.'))
     if ((m.checked += data.length) > 64 * CHUNK) { m.checked = 0; this.free(this.dir, 0) }
     const out = cipherAt(m.key, m.iv, at).update(data)
     let from = 0
@@ -72,7 +73,7 @@ export class LightCopies {
 
   finish (id) {
     const m = this.making.get(id)
-    if (!m) throw new Error('This copy isn’t being made any more.')
+    if (!m) throw new Error($t('This proxy is no longer being created.'))
     this.making.delete(id)
     fs.closeSync(m.fd)
     fs.renameSync(path.join(this.dir, `${id}.part`), this._file(m.copy))

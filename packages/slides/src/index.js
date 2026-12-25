@@ -1,6 +1,7 @@
 // commonSlides app descriptor: what commonDrive needs to create, preview,
 // merge and restore presentations. The editor lives in the desktop app.
 
+import { $t } from '@commonplace/words'
 import * as Y from 'yjs'
 import { embedsIn } from './embeds.js'
 import { initSlides, preview, thumbnail, slideIds, readSlide, wordsOf, gridOf, slideMap, SLIDES, SLIDE_DATA, DECK } from './model.js'
@@ -23,7 +24,7 @@ function units (ydoc) {
   return out
 }
 
-const describe = (el) => (el.type === 'image' ? `Image${el.alt ? `: ${el.alt}` : ''}` : ['table', 'chart', 'kept'].includes(el.type) ? el.label || `Empty ${el.type}` : el.type === 'shape' ? `${el.shape || 'rect'} shape` : 'Empty text box')
+const describe = (el) => (el.type === 'image' ? $t('Image{hasAlt, select, true {: {alt}} other {}}', { alt: el.alt ? el.alt : '', hasAlt: Boolean(el.alt) }) : ['table', 'chart', 'kept'].includes(el.type) ? el.label || $t('Empty {type}', { type: el.type }) : el.type === 'shape' ? `${el.shape || 'rect'} shape` : $t('Empty text box'))
 const placeOf = (ydoc, key) => { const n = slideIds(ydoc).indexOf(key.split('|')[0]); return n < 0 ? '' : `slide ${n + 1}` }
 const snapshotUnit = (u) => (u?.props ? JSON.stringify({ props: u.props, words: u.words, cells: u.cells }) : null)
 
@@ -59,8 +60,8 @@ function resolve (ydoc, rec, choice) {
 export const slidesApp = {
   type: 'slides',
   kind: 'slides',
-  name: 'Presentation',
-  description: 'Slides with text, shapes and images. Exports .pptx and PDF.',
+  name: $t('Presentation'),
+  description: $t('Slides with text, shapes and images. Exports .pptx and PDF.'),
   schemaVersion: 1,
   exports: ['pptx', 'odp', 'pdf'],
   initContent (ydoc) { initSlides(ydoc) },

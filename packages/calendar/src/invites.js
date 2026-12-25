@@ -5,10 +5,11 @@
 // Who's asked is on the event itself, each under 'guest:<address>' ->
 // { name, says, at }: two answers at once are both kept. from: who asks.
 
+import { $t } from '@commonplace/words'
 import { EVENTS, addEvent, readEvent, updateEvent } from './model.js'
 import { OURS, eventMessage, eventsIn } from './ics.js'
 
-export const SAYS = { yes: 'Going', maybe: 'Maybe', no: 'Can’t go', '': 'No answer yet' }
+export const SAYS = { yes: $t('Accepted'), maybe: $t('Maybe'), no: $t('Declined'), '': $t('No reply yet') }
 const plain = (address) => String(address || '').trim().toLowerCase()
 
 // What an .ics that came in the mail asks or says:
@@ -34,7 +35,7 @@ export function replyIcs ({ id, event }, { address, name, says }) {
   const only = Object.fromEntries(Object.entries(event).filter(([k]) => !k.startsWith('guest:')))
   return eventMessage('REPLY', id, { ...only, notes: '', [`guest:${plain(address)}`]: { name, says } })
 }
-export const ANSWERS = { yes: 'Accepted', maybe: 'Tentative', no: 'Declined' }
+export const ANSWERS = { yes: $t('Accepted'), maybe: $t('Tentative'), no: $t('Declined') }
 
 // ---- on an event -------------------------------------------------------------------
 

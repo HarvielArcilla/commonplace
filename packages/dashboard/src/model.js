@@ -17,6 +17,7 @@
 //
 // What's chosen in a filter is each person's own, and isn't kept here.
 
+import { $t } from '@commonplace/words'
 import { gather, put, drop } from '@commonplace/core/fields'
 import { newId } from '@commonplace/core/ids'
 import { STEPS } from './query.js'
@@ -27,7 +28,7 @@ export const TILES = 'dash.tiles'
 export const SHOWN = 'dash.shown'
 export const ROOTS = [DASH, TILES]
 
-export const KINDS = { chart: 'Chart', number: 'Number', table: 'Table', words: 'Words', filter: 'Filter' }
+export const KINDS = { chart: $t('Chart'), number: $t('Number'), table: $t('Table'), words: 'Words', filter: $t('Filter') }
 const SIZES = { chart: [6, 6], number: [3, 4], table: [6, 6], words: [6, 3], filter: [3, 3] }
 export const MOST_TILES = 100
 

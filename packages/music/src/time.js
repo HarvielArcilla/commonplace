@@ -1,12 +1,14 @@
 // Musical time. Everything in a song is placed in ticks, TPQ to a quarter
 // note, so it stays on the beat whatever the tempo. No DOM code.
 
+import { $t } from '@commonplace/words'
+
 export const TPQ = 480
 export const BAR = (song) => (song.beats * TPQ * 4) / song.beat
 export const BEAT = (song) => (TPQ * 4) / song.beat
 
 // Grids to put things on: [ticks, name]. 0 is off; 'bar' depends on the song.
-export const GRIDS = [['bar', 'Bar'], [TPQ, '1/4'], [TPQ / 2, '1/8'], [TPQ / 3, '1/8 triplet'], [TPQ / 4, '1/16'], [TPQ / 6, '1/16 triplet'], [TPQ / 8, '1/32'], [0, 'Off']]
+export const GRIDS = [['bar', $t('Bar')], [TPQ, '1/4'], [TPQ / 2, '1/8'], [TPQ / 3, '1/8 triplet'], [TPQ / 4, '1/16'], [TPQ / 6, '1/16 triplet'], [TPQ / 8, '1/32'], [0, $t('Off')]]
 export const gridOf = (song, grid) => (grid === 'bar' ? BAR(song) : Number(grid) || 0)
 export const snap = (t, grid) => (grid ? Math.round(t / grid) * grid : Math.round(t))
 export const snapDown = (t, grid) => (grid ? Math.floor(t / grid + 1e-6) * grid : Math.floor(t))

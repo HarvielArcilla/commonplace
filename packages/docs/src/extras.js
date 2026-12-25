@@ -1,6 +1,7 @@
 // Find and replace, footnotes, a table of contents and word counts for
 // commonDocs. Runs in the window, as part of the editor.
 
+import { $t } from '@commonplace/words'
 import { Extension, Node, mergeAttributes } from '@tiptap/core'
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
@@ -169,11 +170,11 @@ export const Footnote = Node.create({
               box.contentEditable = 'false'
               const h = document.createElement('p')
               h.className = 'cp-notes-title'
-              h.textContent = 'Notes'
+              h.textContent = $t('Notes')
               const ol = document.createElement('ol')
               for (const note of notes) {
                 const li = document.createElement('li')
-                li.textContent = note.text || 'Empty note'
+                li.textContent = note.text || $t('Empty note')
                 if (!note.text) li.classList.add('empty')
                 li.addEventListener('mousedown', (e) => { e.preventDefault(); onEdit?.({ text: note.text, pos: note.pos }) })
                 ol.append(li)
@@ -234,12 +235,12 @@ export const TableOfContents = Node.create({
         sig = next
         const title = document.createElement('p')
         title.className = 'cp-toc-title'
-        title.textContent = 'Contents'
+        title.textContent = $t('Contents')
         const list = document.createElement('ol')
         for (const h of items) {
           const li = document.createElement('li')
           li.className = `cp-toc-${h.level}`
-          li.textContent = h.text || 'Untitled heading'
+          li.textContent = h.text || $t('Untitled heading')
           li.addEventListener('mousedown', (e) => {
             e.preventDefault()
             editor.chain().setTextSelection(h.pos + 1).scrollIntoView().run()
@@ -247,7 +248,7 @@ export const TableOfContents = Node.create({
           })
           list.append(li)
         }
-        if (!items.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = 'Headings you add will be listed here.'; list.append(li) }
+        if (!items.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = $t('Headings you add will be listed here.'); list.append(li) }
         dom.replaceChildren(title, list)
       }
       draw()

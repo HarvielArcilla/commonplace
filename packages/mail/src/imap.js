@@ -1,6 +1,7 @@
 // Fetching from an IMAP account into a shared mailbox. Node only. The
 // password is passed in by the desktop app, which keeps it.
 
+import { $t } from '@commonplace/words'
 import { ImapFlow } from 'imapflow'
 import { parseMessage } from './parse.js'
 import { addMessages, readAccount, setAccount, messagesMap } from './model.js'
@@ -111,9 +112,9 @@ export function explain (err) {
   if (err?.authenticationFailed || /AUTHENTICATIONFAILED|Invalid credentials|LOGIN failed|authenticat/i.test(s)) {
     return 'The account didn’t accept that sign-in. Check the address and password; Gmail and others need an app password, not your usual one.'
   }
-  if (/ENOTFOUND|EAI_AGAIN/.test(s)) return 'That mail server couldn’t be found. Check the server name.'
-  if (/ECONNREFUSED|ETIMEDOUT|timeout/i.test(s)) return 'The mail server didn’t answer. Check the server and port, or try again later.'
-  if (/certificate|self.signed|CERT/i.test(s)) return 'The mail server’s certificate isn’t trusted, so the connection was stopped.'
-  if (/NONEXISTENT|Mailbox doesn't exist|not exist/i.test(s)) return 'That folder isn’t in the account.'
+  if (/ENOTFOUND|EAI_AGAIN/.test(s)) return $t('The mail server couldn’t be found. Check the server name.')
+  if (/ECONNREFUSED|ETIMEDOUT|timeout/i.test(s)) return $t('The mail server didn’t respond. Check the server and port, or try again later.')
+  if (/certificate|self.signed|CERT/i.test(s)) return $t('The mail server’s certificate isn’t trusted, so the connection was stopped.')
+  if (/NONEXISTENT|Mailbox doesn't exist|not exist/i.test(s)) return $t('This folder doesn’t exist in the account.')
   return (err?.message || 'Something went wrong talking to the mail server.').slice(0, 200)
 }

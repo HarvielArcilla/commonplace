@@ -3,6 +3,7 @@
 // and environments are passed over, and nothing is ever run. (The layout
 // is in the "R Internals" manual, under serialization.)
 
+import { $t } from '@commonplace/words'
 import zlib from 'node:zlib'
 import seekBzip from 'seek-bzip'
 import xz from 'xz-decompress'
@@ -11,8 +12,8 @@ import { complex } from './numpy.js'
 
 const MOST = 1024 ** 3
 const NA_INT = -2147483648
-const FUNCTION = { nothing: 'a function' }
-const OTHER = { nothing: 'something only R can use' }
+const FUNCTION = { nothing: $t('a function') }
+const OTHER = { nothing: $t('something only R can use') }
 
 async function unpack (bytes) {
   const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
@@ -29,7 +30,7 @@ async function unpack (bytes) {
 
 function parse (c) {
   const format = c.take(2).toString('latin1')
-  if (format !== 'X\n') throw new Error('This R file is saved as plain text or in an unusual way. Save it again with saveRDS() or save() to see it here.')
+  if (format !== 'X\n') throw new Error($t('This R file uses a text or uncommon format. Save it again with saveRDS() or save() to view it here.'))
   c.little = false
   const version = c.i32()
   c.skip(8)
@@ -106,7 +107,7 @@ function parse (c) {
       case 239: case 240: { item(); pairs((flags & ~0x2ff) | 2); return OTHER }
     }
     // (Compiled functions, and whatever comes after R 4.)
-    const err = new Error('This file holds compiled R functions among its data, so what’s in it can’t be read here.')
+    const err = new Error($t('This file contains compiled R functions, so its data can’t be read here.'))
     err.compiled = true
     throw err
   }
@@ -154,7 +155,7 @@ const plain = (v) => {
 const MAX_TABLES = 200
 function tables (name, v, out, depth = 0) {
   if (out.length >= MAX_TABLES || v == null) return
-  if (!Array.isArray(v.values)) { out.push({ name, note: `This is ${v.nothing || 'something only R can use'}, so there’s nothing to show.`, columns: [], total: 0 }); return }
+  if (!Array.isArray(v.values)) { out.push({ name, note: $t('This is {nothing}, so it has no data to display.', { nothing: v.nothing || $t('something only R can use') }), columns: [], total: 0 }); return }
   const names = strings(v.attr?.names)
   const dim = v.attr?.dim?.values
   const cls = strings(v.attr?.class)

@@ -2,7 +2,9 @@
 // them. Each takes RGBA bytes (a small copy of the picture is plenty) and
 // gives counts; drawScope puts them on a canvas. No DOM code but the canvas.
 
-export const SCOPES = [['tones', 'Tones'], ['wave', 'Waveform'], ['parade', 'Red, green, blue'], ['vector', 'Color wheel']]
+import { $t } from '@commonplace/words'
+
+export const SCOPES = [['tones', $t('Tones')], ['wave', $t('Waveform')], ['parade', $t('Red, green, blue')], ['vector', $t('Color wheel')]]
 
 const LEVELS = 128
 const lum = (d, i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]

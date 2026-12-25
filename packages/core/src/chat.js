@@ -12,6 +12,7 @@
 // said. Editing or deleting a message is a new entry that `replaces` one
 // of your own (an empty text deletes it); readers show the latest.
 
+import { $t } from '@commonplace/words'
 import crypto from 'node:crypto'
 import * as Y from 'yjs'
 import { isHex64 } from './ids.js'
@@ -47,9 +48,9 @@ export function isChatUpdate (update, userId) {
 export function addChatMessage (ydoc, userId, { text, name = '', replaces = null }, origin = 'chat') {
   const value = { text: String(text ?? '').slice(0, MAX_CHAT_TEXT), at: Date.now(), name: String(name).slice(0, 80) }
   if (replaces) {
-    if (!keyRe(userId).test(replaces)) throw new Error('You can only change your own messages.')
+    if (!keyRe(userId).test(replaces)) throw new Error($t('You can change only your own messages.'))
     value.replaces = replaces
-  } else if (!value.text.trim()) throw new Error('Write something first.')
+  } else if (!value.text.trim()) throw new Error($t('Enter a message first.'))
   const id = `${userId}.${crypto.randomBytes(8).toString('hex')}`
   let update = null
   const grab = (u, o) => { if (o === origin) update = u }

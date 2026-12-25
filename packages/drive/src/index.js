@@ -6,6 +6,7 @@
 // apps (commonSheets, commonSlides) plug in without changes here. (Projects
 // and My work gather from other files: parts/projects.js.)
 
+import { $t } from '@commonplace/words'
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -291,7 +292,7 @@ export class Drive extends EventEmitter {
   // (a manager's choice; the default is Sealed only).
   setFolderOpen (spaceId, allowed) {
     const doc = this.engine.getDoc(spaceId)
-    if (!doc?.members.mayManage(this.identity.userId)) throw new Error('Only people who can share this folder can change that.')
+    if (!doc?.members.mayManage(this.identity.userId)) throw new Error($t('Only people who can share this folder can change this.'))
     doc.members.setOpen(this.identity, allowed ? 'allowed' : 'sealed')
     this.engine._membersChanged(doc)
   }
@@ -385,7 +386,7 @@ export class Drive extends EventEmitter {
       const access = this.engine.access(e.docId) || {}
       return {
         id: e.docId,
-        name: e.title || 'Shared folder',
+        name: e.title || $t('Shared folder'),
         parentId: this.shared.placeOf(e.docId),
         shared: true,
         home: this.homeOf(e.docId),
@@ -431,7 +432,7 @@ export class Drive extends EventEmitter {
     const seen = this.glance(docId)
     // Names: what people wrote in the file, else what they told us when they
     // connected (remembered for when they're offline), else a placeholder.
-    const nameOf = (userId, fallback) => seen.people[userId] || fallback || entry.names?.[userId] || this._orgName(userId) || 'Someone'
+    const nameOf = (userId, fallback) => seen.people[userId] || fallback || entry.names?.[userId] || this._orgName(userId) || $t('Someone')
     const access = this.engine.access(docId) || {}
     // A file shared on its own: whether I'm waiting, removed, or used up a
     // link is up to its small space.
@@ -599,14 +600,14 @@ export class Drive extends EventEmitter {
   // docId: the id it's to have, for one that must be the same wherever it's
   // made (a file in a space only: others' ids come from their keys).
   // parent: for a shared folder, the shared folder it's nested in.
-  async create (type, title = 'Untitled', { folderId = null, build = null, parent = null, docId: known = null } = {}) {
+  async create (type, title = $t('Untitled'), { folderId = null, build = null, parent = null, docId: known = null } = {}) {
     const app = this.appsByType.get(type)
     if (!app) throw new Error(`no app installed for type "${type}"`)
     // A file starts in a shared folder's space, or in My Drive's. (Shared
     // folders and organizations are spaces themselves; a
     // queue's people are never those of a folder it's in.)
     const space = ['folder', 'org', 'requests'].includes(type) ? null : folderId && this.shared.isFolder(folderId) ? folderId : this.indexId
-    if (space && !canEdit(this.engine.access(space)?.role)) throw new Error('You can only view this folder, so you can’t add to it.')
+    if (space && !canEdit(this.engine.access(space)?.role)) throw new Error($t('You can only view this folder, so you can’t add to it.'))
     const secret = space ? null : newDocSecret()
     const docId = space ? known || randomBytes(16).toString('hex') : deriveDocKeys(secret).docId
     const doc = space ? this.engine.openSpaceFile(space, docId) : this.engine.openDoc(secret)
@@ -640,7 +641,7 @@ export class Drive extends EventEmitter {
   // A new file holding some text, for apps that take text (commonCode).
   async createFromText (type, title, text, { folderId = null } = {}) {
     const app = this.appsByType.get(type)
-    if (!app?.fromText) throw new Error(`"${type}" files can’t be made from text`)
+    if (!app?.fromText) throw new Error($t('"{type}" files can’t be made from text', { type }))
     return this.create(type, title, { folderId, build: (ydoc) => app.fromText(ydoc, text) })
   }
 
@@ -667,9 +668,9 @@ export class Drive extends EventEmitter {
 
   async join (inviteText, { folderId = null, password = '' } = {}) {
     const parsed = parseInvite(inviteText, password)
-    if (!parsed) throw new Error('That invite code is not valid.')
-    if (parsed.locked) throw new Error(password ? 'That isn’t the password for this link.' : 'This link has a password. Ask whoever sent it.')
-    if (parsed.token.x != null && !(Date.now() < parsed.token.x)) throw new Error('This invite link has expired. Ask for a new one.')
+    if (!parsed) throw new Error($t('This invite code isn’t valid.'))
+    if (parsed.locked) throw new Error(password ? $t('Incorrect link password.') : $t('This link requires a password. Ask the person who sent it.'))
+    if (parsed.token.x != null && !(Date.now() < parsed.token.x)) throw new Error($t('This invite link has expired. Ask for a new one.'))
     const { docId } = deriveDocKeys(parsed.secret)
     this.dismissed.delete(docId) // asked for it again
     // A link to one file shared on its own: join its small space, and the
@@ -683,7 +684,7 @@ export class Drive extends EventEmitter {
       if (!this._attached.has(docId)) this._attach(this.files.get(docId))
       else { const sdoc = this.engine.getDoc(docId); if (sdoc) { sdoc.invite = parsed.token; this.engine.setActive(docId, false); this._applyActive(docId) } }
       if (have) { this._patch(fileId, { ended: null }); if (!this._attached.has(fileId)) this._attach(this.files.get(fileId)) } else {
-        this.files.set(fileId, { docId: fileId, space: docId, inviteRelays: this.files.get(docId).inviteRelays || [], type: null, title: 'Waiting for a peer…', owner: { userId: parsed.token.by, name: typeof parsed.token.n === 'string' ? parsed.token.n.slice(0, 40) : null }, folderId: this.folders.has(folderId) ? folderId : null, addedAt: Date.now() })
+        this.files.set(fileId, { docId: fileId, space: docId, inviteRelays: this.files.get(docId).inviteRelays || [], type: null, title: $t('Waiting for a connection…'), owner: { userId: parsed.token.by, name: typeof parsed.token.n === 'string' ? parsed.token.n.slice(0, 40) : null }, folderId: this.folders.has(folderId) ? folderId : null, addedAt: Date.now() })
         this._attach(this.files.get(fileId))
       }
       this._changed()
@@ -707,7 +708,7 @@ export class Drive extends EventEmitter {
       invite: parsed.token,
       inviteRelays: Array.isArray(parsed.token.h) ? parsed.token.h.filter((k) => isHex64(k)).slice(0, 4) : [],
       type: parsed.token.o ? 'org' : null,
-      title: parsed.token.o ? 'Organization' : 'Waiting for a peer…',
+      title: parsed.token.o ? $t('Organization') : $t('Waiting for a connection…'),
       owner: { userId: parsed.token.by, name: typeof parsed.token.n === 'string' ? parsed.token.n.slice(0, 40) : null },
       folderId: this.folders.has(folderId) ? folderId : null,
       guest: guestOf(parsed.token),
@@ -731,8 +732,8 @@ export class Drive extends EventEmitter {
     const doc = this.engine.getDoc(docId)
     // (My notes and a folder's chat aren't files to share on their own.)
     if (!entry || !doc || entry.type === 'notes' || entry.type === 'chat') return null
-    if (this.shared.isFolder(entry.space)) throw new Error('This file is shared with everyone in its folder. To invite someone, invite them to the folder.')
-    if (!doc.members.mayManage(this.identity.userId)) throw new Error('Only the owner and people who can share can invite people to this file.')
+    if (this.shared.isFolder(entry.space)) throw new Error($t('Everyone in this file’s folder has access to it. To invite someone, invite them to the folder.'))
+    if (!doc.members.mayManage(this.identity.userId)) throw new Error($t('Only the owner and people who can share can invite people to this file.'))
     if (access === 'online') return this.guests.createInvite(docId, role, { after, expiresIn, password })
     // An organization can limit links to its folders.
     const org = this.orgOf(docId)
@@ -742,7 +743,7 @@ export class Drive extends EventEmitter {
     // A file in My Drive is shared from a small space of its own.
     const spaceId = entry.space ? this.shared.shareAlone(docId) : docId
     const space = this.files.get(spaceId)
-    if (access === 'until' && !(until > Date.now())) throw new Error('Choose when their access ends, later than now.')
+    if (access === 'until' && !(until > Date.now())) throw new Error($t('Choose an end time in the future.'))
     const expiresAt = expiresIn ? Date.now() + expiresIn : null
     const relays = this._relaysFor(docId)
     const ends = access === 'until' ? { until, after } : {}
@@ -800,17 +801,17 @@ export class Drive extends EventEmitter {
     const entry = this.files.get(docId)
     const doc = this.engine.getDoc(docId)
     const app = entry && this.appsByType.get(entry.type)
-    if (!doc || !app?.history?.roots?.length || entry.type === 'folder' || entry.type === 'file') throw new Error('This file can’t be copied.')
+    if (!doc || !app?.history?.roots?.length || entry.type === 'folder' || entry.type === 'file') throw new Error($t('This file can’t be copied.'))
     if (!this.mayTake(docId)) throw new Error(NO_TAKING)
     const roots = app.history.roots.filter((r) => r.name !== 'responses')
     const where = this.shared.placeOf(docId)
     if (entry.type === 'project') {
       const beside = where && this._above(where)
-      return this.createProject(`Copy of ${entry.title || 'Untitled'}`.slice(0, 200), beside, { fill: (ydoc) => copyWork(ydoc, this.workOf(docId)) })
+      return this.createProject($t('Copy of {title}', { title: entry.title || $t('Untitled') }).slice(0, 200), beside, { fill: (ydoc) => copyWork(ydoc, this.workOf(docId)) })
     }
-    const copyId = await this.create(entry.type, `Copy of ${entry.title || 'Untitled'}`.slice(0, 200), {
+    const copyId = await this.create(entry.type, $t('Copy of {title}', { title: entry.title || $t('Untitled') }).slice(0, 200), {
       folderId: where && this.shared.isFolder(where) && canEdit(this.engine.access(where)?.role) ? where : this.folders.has(entry.folderId) ? entry.folderId : null,
-      build: (ydoc) => { restoreContent(ydoc, doc.ydoc, roots); ydoc.getMap(META).set('title', `Copy of ${entry.title || 'Untitled'}`.slice(0, 200)) }
+      build: (ydoc) => { restoreContent(ydoc, doc.ydoc, roots); ydoc.getMap(META).set('title', $t('Copy of {title}', { title: entry.title || $t('Untitled') }).slice(0, 200)) }
     })
     return copyId
   }
@@ -857,7 +858,7 @@ export class Drive extends EventEmitter {
 
   setLayout (value) {
     const json = JSON.stringify(value ?? null)
-    if (json.length > 16384) throw new Error('That sidebar layout is too big to keep.')
+    if (json.length > 16384) throw new Error($t('This sidebar layout is too large to save.'))
     this.index.getMap('layout').set('sidebar', JSON.parse(json))
     this._changed()
   }
@@ -907,7 +908,7 @@ export class Drive extends EventEmitter {
   // Asks another of my computers to sign out and delete its copy the next
   // time it connects. It shares my identity, so this relies on it doing so.
   unlinkDevice (id) {
-    if (id === this.device.id) throw new Error('To stop using this computer, unlink it from another one, or move your Drive.')
+    if (id === this.device.id) throw new Error($t('To stop using this computer, unlink it from another one, or transfer your Drive.'))
     const d = this.devicesMap.get(id)
     if (d) this.devicesMap.set(id, { ...d, unlinked: true, unlinkedAt: Date.now() })
   }
@@ -1213,7 +1214,7 @@ export class Drive extends EventEmitter {
 // The Drive's methods are grouped by subject in ./parts. Each part is a class
 // whose methods become the Drive's own, so callers see one object.
 // Said when someone who may only look tries to keep the contents.
-export const NO_TAKING = 'Its owner has turned off copying, printing and exporting for people who can only view or comment.'
+export const NO_TAKING = $t('The owner has turned off copying, printing and exporting for people who can only view or comment.')
 
 // Kept in memory: they decide who has what, or are read all the time.
 const HOT = new Set(['folder', 'share', 'org', 'requests', 'chat', 'notes', 'mail', 'file', undefined, null])
@@ -1235,7 +1236,7 @@ function loadDeviceId (dataDir) {
 
 function defaultDeviceName () {
   const host = os.hostname().replace(/\.(local|lan|home)$/i, '').replace(/[-_]+/g, ' ').trim()
-  return host || { darwin: 'Mac', win32: 'Windows PC' }[process.platform] || 'Computer'
+  return host || { darwin: $t('Mac'), win32: $t('Windows PC') }[process.platform] || $t('Computer')
 }
 
 function safeCall (fn, fallback) {
@@ -1257,7 +1258,7 @@ export function storageKeyFile (dataDir) {
   if (fs.existsSync(file)) {
     const key = Buffer.from(fs.readFileSync(file, 'utf8').trim(), 'base64')
     // (Never a new one over it: nothing on this computer could be opened again.)
-    if (key.length !== 32) throw new Error(`This computer’s storage key (${file}) is damaged. Put it back from a backup of this folder, or restore your Drive from its own backup.`)
+    if (key.length !== 32) throw new Error($t('This computer’s storage key ({file}) is damaged. Restore it from a backup of this folder, or restore your Drive from a commonplace backup.', { file }))
     return key
   }
   const key = randomBytes(32)

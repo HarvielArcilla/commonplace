@@ -3,6 +3,8 @@
 
 // The value at `at`: { from, to }, and for what's in it, down to `depth`,
 // { keys: Map(name -> value) } or { items: [value] }.
+import { $t } from '@commonplace/words'
+
 export function jsonSpans (src, depth = 3, at = 0) {
   let i = at
   const space = () => { while (i < src.length && src.charCodeAt(i) <= 32) i++ }
@@ -10,7 +12,7 @@ export function jsonSpans (src, depth = 3, at = 0) {
     i++
     for (;;) {
       const q = src.indexOf('"', i)
-      if (q < 0) throw new Error('This file is damaged.')
+      if (q < 0) throw new Error($t('This file is damaged.'))
       let slashes = 0
       while (src[q - 1 - slashes] === '\\') slashes++
       i = q + 1
@@ -21,7 +23,7 @@ export function jsonSpans (src, depth = 3, at = 0) {
     let open = 0
     do {
       const c = src[i]
-      if (c === undefined) throw new Error('This file is damaged.')
+      if (c === undefined) throw new Error($t('This file is damaged.'))
       if (c === '"') { string(); continue }
       if (c === '{' || c === '[') open++; else if (c === '}' || c === ']') open--
       i++
@@ -40,7 +42,7 @@ export function jsonSpans (src, depth = 3, at = 0) {
       i++
       space()
       while (src[i] !== end) {
-        if (i >= src.length) throw new Error('This file is damaged.')
+        if (i >= src.length) throw new Error($t('This file is damaged.'))
         if (c === '{') {
           const k = i
           string()

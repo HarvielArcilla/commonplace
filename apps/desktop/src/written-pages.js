@@ -2,6 +2,7 @@
 // meeting, how a project is going, and what's jotted down in passing. Each
 // is an ordinary page, theirs to change, written as Markdown.
 
+import { $t, listed, locale } from '@commonplace/words'
 import { canEdit } from '@commonplace/core'
 import { readEvent, updateEvent } from '@commonplace/calendar/model'
 import { readProject } from '@commonplace/projects/model'
@@ -9,17 +10,16 @@ import { work } from '@commonplace/tasks/work'
 import { dayOf } from '@commonplace/tasks/days'
 
 const DAY = 864e5
-const JOTTINGS = 'Jottings'
-const SAID = 'What was said'
+const JOTTINGS = $t('Jottings')
+const SAID = $t('Transcript')
 
 const words = (s) => String(s || '').replace(/\s+/g, ' ').trim()
 // (Nothing in a title is taken for formatting.)
 const plain = (s) => words(s).replace(/([\\`*_[\]<>#|~])/g, '\\$1')
-const long = (d) => d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-const short = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(iso.slice(0, 4) === dayOf().slice(0, 4) ? {} : { year: 'numeric' }) })
-const clock = (d) => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+const long = (d) => d.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+const short = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString(locale(), { day: 'numeric', month: 'short', ...(iso.slice(0, 4) === dayOf().slice(0, 4) ? {} : { year: 'numeric' }) })
+const clock = (d) => d.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' })
 const list = (rows, none) => (rows.length ? rows.map((r) => `- ${r}`).join('\n') : `*${none}*`)
-const joined = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
 
 export function writtenPages (drive) {
   const there = (docId) => { const f = docId && drive.files.has(docId) && drive.describe(docId); return f && !f.trashedAt ? f : null }
@@ -41,25 +41,25 @@ export function writtenPages (drive) {
       const calendar = there(calendarId)
       const ydoc = calendar && drive.getDoc(calendarId)?.ydoc
       const e = ydoc && readEvent(ydoc, eventId)
-      if (!e) throw new Error('That event isn’t there any more.')
+      if (!e) throw new Error($t('This event no longer exists.'))
       const pages = Object.fromEntries(Object.entries(e).filter(([k]) => k.startsWith('page:')).map(([k, id]) => [k.slice(5), id]))
       // (Moved to another day, one that happens once keeps its page.)
       const made = there(pages[day]) ? pages[day] : e.repeat === 'none' ? Object.values(pages).find(there) : null
       if (made) return made
-      if (!canEdit(calendar.role)) throw new Error('Nobody has made notes for this yet, and you can only view this calendar.')
-      const title = `${words(e.title) || 'Meeting'}, ${short(day)}`
+      if (!canEdit(calendar.role)) throw new Error($t('There are no notes for this event yet, and you can only view this calendar.'))
+      const title = `${words(e.title) || $t('Meeting')}, ${short(day)}`
       const start = new Date(e.start)
-      const when = e.allDay ? long(new Date(`${day}T12:00:00`)) : `${long(new Date(`${day}T12:00:00`))}, ${clock(start)}${e.end ? ` to ${clock(new Date(e.end))}` : ''}`
+      const when = e.allDay ? long(new Date(`${day}T12:00:00`)) : $t('{long}, {clock}{hasEnd, select, true { to {clock2}} other {}}', { long: long(new Date(`${day}T12:00:00`)), clock: clock(start), clock2: e.end ? clock(new Date(e.end)) : '', hasEnd: Boolean(e.end) })
       const people = (calendar.members || []).filter((m) => m.role !== 'respondent').map((m) => m.name).filter(Boolean)
       const before = Object.keys(pages).filter((d) => d < day && there(pages[d])).sort().at(-1)
       const docId = await page(title, [
         ...['---', 'kind: meeting', `date: ${day}`, '---', ''],
-        `**When:** ${when}`,
-        ...(e.location ? ['', `**Where:** ${plain(e.location)}`] : []),
-        ...(people.length > 1 && people.length <= 12 ? ['', `**Who:** ${plain(joined(people))}`] : []),
-        ...(before ? ['', `**Last time:** ${link(there(pages[before]).title)}`] : []),
-        '', '## To talk about', '', words(e.notes) ? String(e.notes).split('\n').filter((l) => l.trim()).map((l) => `- ${plain(l.replace(/^\s*[-*•]\s*/, ''))}`).join('\n') : '',
-        '', '## Notes', '', '## Decided', '', '## To do', '', '- [ ] What, who and by when', ''
+        `**${$t('When')}:** ${when}`,
+        ...(e.location ? ['', `**${$t('Where')}:** ${plain(e.location)}`] : []),
+        ...(people.length > 1 && people.length <= 12 ? ['', `**${$t('Who')}:** ${plain(listed(people))}`] : []),
+        ...(before ? ['', `**${$t('Last time')}:** ${link(there(pages[before]).title)}`] : []),
+        '', `## ${$t('Agenda')}`, '', words(e.notes) ? String(e.notes).split('\n').filter((l) => l.trim()).map((l) => `- ${plain(l.replace(/^\s*[-*•]\s*/, ''))}`).join('\n') : '',
+        '', `## ${$t('Notes')}`, '', `## ${$t('Decisions')}`, '', `## ${$t('Action items')}`, '', `- [ ] ${$t('Task, owner and due date')}`, ''
       ].join('\n'), calendar.folderId || null)
       updateEvent(ydoc, eventId, { [`page:${day}`]: docId })
       drive.changedFor(calendarId)
@@ -70,7 +70,7 @@ export function writtenPages (drive) {
     // last update, what's late or stuck, and what's next.
     async projectUpdate (projectId) {
       const project = there(projectId)
-      if (project?.kind !== 'project') throw new Error('That project isn’t there any more.')
+      if (project?.kind !== 'project') throw new Error($t('This project no longer exists.'))
       const now = Date.now()
       const today = dayOf(new Date(now))
       const last = drive.list().filter((f) => f.kind === 'markdown' && !f.trashedAt && f.title.startsWith(`${project.title}: `) && f.projects?.some((p) => p.id === projectId)).sort((a, b) => b.addedAt - a.addedAt)[0]
@@ -86,20 +86,22 @@ export function writtenPages (drive) {
       // (Waiting only matters once it's nearly due: until then it's just the order.)
       const stuck = w.open.filter((c) => c.waits && c.due && c.due >= today && c.due <= week)
       const next = w.open.filter((c) => c.due && c.due >= today && c.due <= week && !stuck.includes(c))
-      const some = (all, most = 12) => [...all.slice(0, most), ...(all.length > most ? [`and ${all.length - most} more`] : [])]
-      const count = (n, one, many) => `${n} ${n === 1 ? one : many}`
+      const some = (all, most = 12) => [...all.slice(0, most), ...(all.length > most ? [$t('and {n} more', { n: all.length - most })] : [])]
       const state = w.total
-        ? `${w.done} of ${count(w.total, 'task is', 'tasks are')} done. Since ${last ? 'the last update' : 'a week ago'}: ${finished.length ? `${count(finished.length, 'was', 'were')} finished` : 'nothing was finished'}${late.length ? `, and ${count(late.length, 'is', 'are')} late` : ', and nothing’s late'}.`
-        : 'There are no tasks in it yet.'
+        ? [
+            $t('{done} of {n, plural, one {# task} other {# tasks}} completed.', { done: w.done, n: w.total }),
+            last ? $t('Since the last update: {n, plural, one {# completed} other {# completed}}, {late} overdue.', { n: finished.length, late: late.length }) : $t('In the last week: {n, plural, one {# completed} other {# completed}}, {late} overdue.', { n: finished.length, late: late.length })
+          ].join(' ')
+        : $t('This project has no tasks yet.')
       return page(`${project.title}: ${short(today)}`, [
         ...['---', 'kind: update', `date: ${today}`, '---', ''],
         ...(about?.goal ? [`*${plain(about.goal)}*`, ''] : []),
         state,
-        '', '## Finished', '', list(some(finished.map((c) => say(c))), 'Nothing since then.'),
-        '', '## Late or stuck', '', list(some([...late.map((c) => say(c, `: due ${short(c.due)}`)), ...stuck.map((c) => say(c, `: due ${short(c.due)}, and still waiting for something else`))]), 'Nothing.'),
-        '', '## Next', '', list(some([...w.milestones.filter((m) => m.due >= today).slice(0, 3).map((m) => `**${plain(m.title)}**, ${short(m.due)}`), ...next.map((c) => say(c, `: due ${short(c.due)}`))]), 'Nothing’s due in the next week.'),
-        ...(w.epics.length ? ['', '## The bigger pieces', '', list(w.epics.slice(0, 12).map((e) => `${plain(e.title)}: ${e.done} of ${e.total} done${e.due ? `, due ${short(e.due)}` : ''}`))] : []),
-        '', '## What I need from you', ''
+        '', `## ${$t('Completed')}`, '', list(some(finished.map((c) => say(c))), $t('No changes since then.')),
+        '', `## ${$t('Overdue or blocked')}`, '', list(some([...late.map((c) => say(c, $t(': due {short}', { short: short(c.due) }))), ...stuck.map((c) => say(c, $t(': due {short}, and still blocked by another task', { short: short(c.due) })))]), $t('None.')),
+        '', `## ${$t('Next')}`, '', list(some([...w.milestones.filter((m) => m.due >= today).slice(0, 3).map((m) => `**${plain(m.title)}**, ${short(m.due)}`), ...next.map((c) => say(c, $t(': due {short}', { short: short(c.due) })))]), $t('Nothing is due in the next week.')),
+        ...(w.epics.length ? ['', `## ${$t('Epics')}`, '', list(w.epics.slice(0, 12).map((e) => $t('{title}: {done} of {total} done{hasDue, select, true {, due {short}} other {}}', { title: plain(e.title), done: e.done, total: e.total, short: e.due ? short(e.due) : '', hasDue: Boolean(e.due) })))] : []),
+        '', `## ${$t('Support needed')}`, ''
       ].join('\n'), project.folderId || null)
     },
 
@@ -107,11 +109,11 @@ export function writtenPages (drive) {
     // people's own notes, then who said what, when.
     said ({ title, folderId, people = [], call = false }) {
       const now = new Date()
-      const name = call ? `${words(title) || 'Call'}, ${now.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${clock(now)}` : `${words(title) || 'Recording'}: what’s said`
+      const name = call ? `${words(title) || $t('Call')}, ${now.toLocaleDateString(locale(), { day: 'numeric', month: 'short' })}, ${clock(now)}` : $t('{title}: transcript', { title: words(title) || $t('Recording') })
       return page(name, [
-        ...(call ? ['---', 'kind: meeting', `date: ${dayOf(now)}`, '---', '', `**When:** ${long(now)}, ${clock(now)}`] : [`**From:** ${plain(title)}`]),
-        ...(people.length ? ['', `**Who:** ${plain(joined(people))}`] : []),
-        ...(call ? ['', '## Notes', '', '## To do', '', '- [ ] What, who and by when'] : []),
+        ...(call ? ['---', 'kind: meeting', `date: ${dayOf(now)}`, '---', '', `**${$t('When')}:** ${long(now)}, ${clock(now)}`] : [`**${$t('From')}:** ${plain(title)}`]),
+        ...(people.length ? ['', `**${$t('Who')}:** ${plain(listed(people))}`] : []),
+        ...(call ? ['', `## ${$t('Notes')}`, '', `## ${$t('Action items')}`, '', `- [ ] ${$t('Task, owner and due date')}`] : []),
         '', `## ${SAID}`, ''
       ].join('\n'), there(folderId) || !folderId ? folderId : null)
     },
@@ -119,7 +121,7 @@ export function writtenPages (drive) {
     // lines: [{ who, at (seconds in), text }]
     saidMore (docId, lines) {
       const f = there(docId)
-      if (f?.kind !== 'markdown' || !canEdit(f.role)) throw new Error('The page it was being written on isn’t there any more.')
+      if (f?.kind !== 'markdown' || !canEdit(f.role)) throw new Error($t('The transcript page no longer exists.'))
       const time = (s) => `${s >= 3600 ? `${Math.floor(s / 3600)}:` : ''}${String(Math.floor(s / 60) % 60).padStart(s >= 3600 ? 2 : 1, '0')}:${String(Math.floor(s) % 60).padStart(2, '0')}`
       const more = (Array.isArray(lines) ? lines : []).slice(0, 500).filter((l) => words(l?.text)).map((l) => `${l.who ? `**${plain(l.who).slice(0, 80)}** ` : ''}*${time(Math.max(0, Number(l.at) || 0))}* ${plain(l.text).slice(0, 5000)}`)
       if (!more.length) return

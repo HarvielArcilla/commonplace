@@ -2,9 +2,10 @@
 // list if it has one. Close together, they're one dot with a number until
 // you're nearer. Drawn on the same sheet as routes (map-plate.js).
 
+import { $t, locale } from '@commonplace/words'
 import { setCell } from '@commonplace/tables/model'
 import { isPlaced, placeName } from '@commonplace/tables/places'
-import { el, openMenu, plural, toast } from './ui.js'
+import { el, openMenu, toast } from './ui.js'
 import { mapPlate, namer, X, Y, lonOf, latOf } from './map-plate.js'
 import { loadCities, theCity } from './cities.js'
 import { nameFor, me } from './table-cells.js'
@@ -15,7 +16,7 @@ const NEAR = 20 // pixels between dots before they're one
 export function drawMap (v) {
   const r = v.reader()
   const f = r.field(v.table.id, v.view.place)
-  if (f?.type !== 'place') return el('div', { class: 'rc-none' }, el('p', {}, 'A map needs a column of places.'), v.writable ? el('button', { type: 'button', class: 'btn', onclick: (e) => v.pickPlace(e.currentTarget) }, 'Choose one') : null)
+  if (f?.type !== 'place') return el('div', { class: 'rc-none' }, el('p', {}, $t('A map needs a place column.')), v.writable ? el('button', { type: 'button', class: 'btn', onclick: (e) => v.pickPlace(e.currentTarget) }, $t('Choose a column')) : null)
   const key = `${v.table.id} ${v.view.id} ${f.id}`
   if (v.map?.key !== key) { v.map?.plate.stop(); v.map = build(v, key) }
   v.map.show(f)
@@ -35,7 +36,7 @@ function build (v, key) {
     return [Math.min(...lon), Math.min(...lat), Math.max(...lon), Math.max(...lat)]
   }
   // (Never so close that there's no coast to tell where it is by.)
-  const plate = mapPlate({ label: 'The records on a map', bounds, paint, closest: 2 ** 15 })
+  const plate = mapPlate({ label: $t('Map of records'), bounds, paint, closest: 2 ** 15 })
 
   function paint (g, c, px) {
     seen = []
@@ -66,13 +67,13 @@ function build (v, key) {
   }
 
   const under = (e) => { const box = plate.canvas.getBoundingClientRect(); const [x, y] = [e.clientX - box.left, e.clientY - box.top]; return seen.filter((s) => Math.hypot(s.at[0] - x, s.at[1] - y) < s.reach + 5).at(-1) || null }
-  const list = (some, anchor) => openMenu(anchor, some.slice(0, 200).map((d) => ({ label: d.name, onSelect: () => v.openRecord(v.table.id, d.rec.id) })), { label: 'Records here' })
+  const list = (some, anchor) => openMenu(anchor, some.slice(0, 200).map((d) => ({ label: d.name, onSelect: () => v.openRecord(v.table.id, d.rec.id) })), { label: $t('Records here') })
   plate.canvas.addEventListener('pointermove', (e) => {
     const now = under(e)
     if (now === over) return
     over = now
     plate.canvas.style.cursor = now ? 'pointer' : ''
-    plate.canvas.title = now ? now.dots.length > 1 ? plural(now.dots.length, 'record') : `${now.dots[0].name}\n${placeName(now.dots[0].place)}` : ''
+    plate.canvas.title = now ? now.dots.length > 1 ? $t('{n, plural, one {# record} other {# records}}', { n: now.dots.length }) : `${now.dots[0].name}\n${placeName(now.dots[0].place)}` : ''
     plate.draw()
   })
   let pressed = null
@@ -109,7 +110,7 @@ function build (v, key) {
     v.ydoc.transact(() => {
       for (const { rec, place } of recs) { const c = theCity(place.name); if (c) { setCell(v.ydoc, v.table.id, rec.id, field.id, { name: place.name, lat: c.lat, lon: c.lon }, me()); n++ } }
     }, 'local')
-    toast(n ? `Found ${n === recs.length ? 'them all' : `${n} of ${recs.length}`}. Check them: some names are in more than one country.` : 'None of those are towns or cities it knows. Paste a map link or coordinates instead.', n ? { label: 'Undo', run: () => v.undo.undo() } : undefined)
+    toast(n ? $t('{isN, select, true {all places} other {{n} of {recsCount}}} found. Check the results, because some place names exist in more than one country.', { n, recsCount: !(n === recs.length) ? recs.length : '', isN: n === recs.length }) : $t('No matching towns or cities were found. Paste a map link or coordinates instead.'), n ? { label: $t('Undo'), run: () => v.undo.undo() } : undefined)
   }
 
   return {
@@ -130,11 +131,11 @@ function build (v, key) {
         const g = by && r.value(v.table.id, rec, by)
         dots.push({ rec, place, name: nameFor(v, v.table.id, rec), color: g?.color || g?.[0]?.color || null, xy: [X(place.lon), Y(place.lat)] })
       }
-      says.textContent = dots.length ? `${plural(dots.length, 'record')} on the map` : 'Nothing on the map yet'
+      says.textContent = dots.length ? $t('{n, plural, one {# record} other {# records}} on the map', { n: dots.length }) : $t('No places on the map yet')
       const named = off.filter((x) => x.place?.name)
       rest.replaceChildren(...(off.length ? [
-        el('button', { type: 'button', class: 'link-button', onclick: (e) => list(off.map(({ rec }) => ({ rec, name: nameFor(v, v.table.id, rec) })), e.currentTarget) }, `${off.length.toLocaleString()} without a place`),
-        v.writable && named.length ? el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: () => findAll(named) }, named.length === 1 ? `Find “${named[0].place.name.slice(0, 30)}”` : `Find ${named.length.toLocaleString()} by name`) : ''
+        el('button', { type: 'button', class: 'link-button', onclick: (e) => list(off.map(({ rec }) => ({ rec, name: nameFor(v, v.table.id, rec) })), e.currentTarget) }, $t('{offCount} without a place', { offCount: off.length.toLocaleString(locale()) })),
+        v.writable && named.length ? el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: () => findAll(named) }, named.length === 1 ? $t('Find “{name}”', { name: named[0].place.name.slice(0, 30) }) : $t('Find {namedCount} by name', { namedCount: named.length.toLocaleString(locale()) })) : ''
       ] : []))
       if (first && dots.length && plate.W) plate.home(); else plate.draw()
     }

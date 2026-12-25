@@ -4,6 +4,8 @@
 // them at most). finish() turns one into rows of text to show and, for each
 // column, what's in it: its kind, what's missing, its range and shape.
 
+import { $t, locale } from '@commonplace/words'
+
 export const ROWS = 100000 // read, and summed up
 export const SHOWN = 1000 // sent to the window
 export const COLUMNS = 500
@@ -12,7 +14,7 @@ const BINS = 24
 // (Fewer rows of a very wide table: it's the cells that take the memory.)
 export const rowsFor = (columns) => Math.min(ROWS, Math.max(SHOWN, Math.floor(5000000 / Math.max(1, columns))))
 
-export const damaged = () => new Error('This file couldn’t be read. It may be damaged.')
+export const damaged = () => new Error($t('This file couldn’t be read. It may be damaged.'))
 
 const missing = (v) => v == null || (typeof v === 'number' && Number.isNaN(v))
 const isDate = (v) => v instanceof Date
@@ -95,7 +97,7 @@ export function finish (t) {
   const more = t.columns.length - columns.length
   return {
     name: t.name,
-    note: [t.note, more > 0 ? `The first ${COLUMNS} of ${t.columns.length.toLocaleString('en')} columns.` : null].filter(Boolean).join(' ') || null,
+    note: [t.note, more > 0 ? $t('Showing the first {n} of {total} columns.', { n: COLUMNS, total: t.columns.length.toLocaleString(locale()) }) : null].filter(Boolean).join(' ') || null,
     columns: columns.map(({ values, days, ...c }) => c),
     rows,
     total: Number(t.total ?? read),
@@ -115,7 +117,7 @@ export function fromRows (name, rows, names, extra = {}) {
 export function fromArray (name, shape, type, at) {
   const size = shape.reduce((a, b) => a * b, 1)
   const says = shape.length ? shape.join(' × ') : 'One value'
-  if (!size) return { name, note: `Empty (${says}).`, columns: [], total: 0 }
+  if (!size) return { name, note: $t('Empty ({says}).', { says }), columns: [], total: 0 }
   if (shape.length < 2) {
     const n = Math.min(size, ROWS)
     return { name, columns: [{ name: 'value', type, values: Array.from({ length: n }, (_, i) => at(i)) }], total: size }
@@ -124,7 +126,7 @@ export function fromArray (name, shape, type, at) {
   const n = Math.min(rows, Math.floor(2000000 / Math.min(cols, COLUMNS)), ROWS)
   const columns = Array.from({ length: Math.min(cols, COLUMNS) }, (_, c) => ({ name: String(c), type, values: Array.from({ length: n }, (_, r) => at(r * cols + c)) }))
   const deep = shape.length > 2 ? `${says}. This is its first ${rows} × ${cols} slice.` : null
-  const wide = cols > COLUMNS ? `The first ${COLUMNS} of ${cols.toLocaleString('en')} columns.` : null
+  const wide = cols > COLUMNS ? $t('Showing the first {n} of {total} columns.', { n: COLUMNS, total: cols.toLocaleString(locale()) }) : null
   return { name, note: [deep, wide].filter(Boolean).join(' ') || null, columns, total: rows }
 }
 

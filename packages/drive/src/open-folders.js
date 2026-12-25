@@ -27,6 +27,7 @@
 // entry), and My Drive and spaces you own always can. What's open where
 // is this computer's own setting.
 
+import { $t } from '@commonplace/words'
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
@@ -98,7 +99,7 @@ export class OpenFolders {
     return Object.entries(this.state).map(([spaceId, s]) => ({
       spaceId,
       root: s.root,
-      name: spaceId === this.drive.indexId ? 'My Drive' : this.drive.files.get(spaceId)?.title || 'Shared folder',
+      name: spaceId === this.drive.indexId ? $t('My Drive') : this.drive.files.get(spaceId)?.title || $t('Shared folder'),
     }))
   }
 
@@ -109,10 +110,10 @@ export class OpenFolders {
   open (spaceId, root, { adopt = false } = {}) { return this._serial(() => this._open(spaceId, root, { adopt })) }
 
   async _open (spaceId, root, { adopt = false } = {}) {
-    if (!this.allowed(spaceId)) throw new Error('Whoever shared this folder keeps it Sealed: it can only be opened in commonplace.')
-    if (!path.isAbsolute(root)) throw new Error('Choose a folder on this computer.')
+    if (!this.allowed(spaceId)) throw new Error($t('The owner keeps this folder Sealed, so it can be opened only in commonplace.'))
+    if (!path.isAbsolute(root)) throw new Error($t('Choose a folder on this computer.'))
     for (const [id, s] of Object.entries(this.state)) {
-      if (id !== spaceId && (inside(root, s.root) || inside(s.root, root))) throw new Error('That folder is inside another Open folder, or holds one.')
+      if (id !== spaceId && (inside(root, s.root) || inside(s.root, root))) throw new Error($t('This folder is inside another folder kept as files, or contains one.'))
     }
     fs.mkdirSync(root, { recursive: true })
     // (Asked for: whatever was chosen before, it's kept again.)
@@ -122,7 +123,7 @@ export class OpenFolders {
     }
     const full = fs.readdirSync(root).some((n) => !IGNORE.test(n))
     if (full && !adopt && !this.state[spaceId]) {
-      const err = new Error('That folder has files in it. Bring them in too, or choose an empty folder.')
+      const err = new Error($t('This folder contains files. Import them too, or choose an empty folder.'))
       err.code = 'NOT_EMPTY'
       throw err
     }
@@ -175,7 +176,7 @@ export class OpenFolders {
     const spaces = [this.drive.indexId, ...this.drive.shared.folders().filter((e) => !e.trashedAt).map((e) => e.docId)]
     for (const spaceId of spaces) {
       if (!spaceId || this.state[spaceId] || this.choices.stopped.includes(spaceId) || !this.allowed(spaceId)) continue
-      const name = spaceId === this.drive.indexId ? 'My Drive' : safeFileName(this.drive.files.get(spaceId)?.title || 'Shared folder')
+      const name = spaceId === this.drive.indexId ? $t('My Drive') : safeFileName(this.drive.files.get(spaceId)?.title || $t('Shared folder'))
       const taken = new Set(Object.values(this.state).map((s) => path.resolve(s.root)))
       let root = path.join(this.filesRoot, name)
       for (let i = 2; taken.has(path.resolve(root)); i++) root = path.join(this.filesRoot, `${name} (${i})`)
@@ -482,7 +483,7 @@ export class OpenFolders {
         if (e.space === id || mine) out.set(e.docId, { entry: e, dir: id === indexId ? myDir(e.folderId) : dir })
       }
       for (const e of files.values()) {
-        if (e.type === 'folder' && !e.trashedAt && shared.spaceOf(e.docId) === id) walkSpace(e.docId, path.join(dir, safeFileName(e.title || 'Shared folder')), depth + 1)
+        if (e.type === 'folder' && !e.trashedAt && shared.spaceOf(e.docId) === id) walkSpace(e.docId, path.join(dir, safeFileName(e.title || $t('Shared folder'))), depth + 1)
       }
     }
     walkSpace(spaceId, '', 0)

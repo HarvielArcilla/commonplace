@@ -60,12 +60,12 @@ test('set up by a code: both show the same words, and only then does anyone get 
   // Someone who read the code later gets nothing, and someone who guesses at
   // a token neither.
   const mallory = await person('Mallory')
-  await assert.rejects(mallory.pairAlwaysOn(code, { swarm: net, lan: false, expiresIn: 4000, confirm: async () => true }), /already used|Couldn’t find/)
+  await assert.rejects(mallory.pairAlwaysOn(code, { swarm: net, lan: false, expiresIn: 4000, confirm: async () => true }), /already used|was found/)
   mallory.addAlwaysOn({ key, token: 'guess', name: 'office-pi' })
   await until(() => mallory.alwaysOn()[0].said?.problem, 20000, 'the refusal')
-  assert.match(mallory.alwaysOn()[0].said.problem, /doesn’t know you/)
+  assert.match(mallory.alwaysOn()[0].said.problem, /This computer no longer recognizes you\. Pair/)
   // A no on either side leaves nothing behind.
-  await assert.rejects(alice.pairAlwaysOn(pi.showCode(), { swarm: net, lan: false, confirm: async () => false }), /weren’t the same/)
+  await assert.rejects(alice.pairAlwaysOn(pi.showCode(), { swarm: net, lan: false, confirm: async () => false }), /Stopped, because the words didn’t match\./)
   assert.equal(pi.saved.people.length, 1)
   // Its name and limit can be changed from afar, and a code asked for.
   await alice.askAlwaysOn(key, 'set', { name: 'Attic', limitGB: 7 })
@@ -165,13 +165,13 @@ test('only sealed copies where that’s all it’s for, and a file of its own', 
   const alice = await person('Alice')
   const { key } = await pair(alice, pi)
   const folder = await alice.createSharedFolder('Harbour')
-  assert.throws(() => alice.setKept(folder, key, 'full'), /only keeps sealed copies/)
+  assert.throws(() => alice.setKept(folder, key, 'full'), /keeps only encrypted copies/)
   await until(() => alice.alwaysOn()[0].said, 20000, 'its first word')
   await pi.set({ reads: true })
   await until(async () => { await alice.askAlwaysOn(key, 'status'); return alice.alwaysOn()[0].reads }, 20000, 'word that it can')
   const mine = await alice.create('docs', 'Mine')
   write(alice, mine, 'Alone.')
-  assert.throws(() => alice.setKept(mine, key, 'full'), /Share it first/)
+  assert.throws(() => alice.setKept(mine, key, 'full'), /Share this first\. Until then, an encrypted/)
   const link = alice.invite(mine, 'viewer')
   alice.setKept(mine, key, 'full')
   await until(() => alice.keptBy(mine)[0].how === 'full' && !alice.keptBy(mine)[0].still, 60000, 'the full copy of one file')

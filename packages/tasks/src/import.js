@@ -3,6 +3,7 @@
 // Trello's JSON export (lists and cards). People aren't matched to anyone
 // here, so who something was assigned to goes in its notes.
 
+import { $t } from '@commonplace/words'
 import { allCards, cardsIn, initTasks, readCard, readLists, addList, addCard, updateCard, deleteList, moveList } from './model.js'
 import { change } from './where.js'
 import { addSprint } from './issues.js'
@@ -50,11 +51,11 @@ const PRIORITY = { highest: 'highest', blocker: 'highest', critical: 'highest', 
 // (Done) for finished ones, else a new list just before Done.
 function listFor (ydoc, name) {
   const lists = readLists(ydoc)
-  const want = String(name || '').trim() || 'To do'
+  const want = String(name || '').trim() || $t('To do')
   const same = lists.find((l) => l.name.toLowerCase() === want.toLowerCase())
   if (same) return same.id
   const last = lists[lists.length - 1]
-  if (DONE.test(want)) return last?.id || addList(ydoc, 'Done')
+  if (DONE.test(want)) return last?.id || addList(ydoc, $t('Done'))
   const before = last && DONE.test(last.name) ? lists[lists.length - 2]?.id || null : last?.id || null
   return before ? addList(ydoc, want, { after: before }) : addList(ydoc, want)
 }
@@ -91,8 +92,8 @@ export function importJiraCsv (ydoc, text) {
       const assignee = get(r, 'Assignee')
       const notes = [
         get(r, 'Description'),
-        key ? `Jira: ${key}` : '',
-        assignee ? `Assigned in Jira to ${assignee}.` : ''
+        key ? $t('Jira: {key}', { key }) : '',
+        assignee ? $t('Assigned in Jira to {assignee}.', { assignee }) : ''
       ].filter(Boolean).join('\n\n')
       const id = addCard(ydoc, listFor(ydoc, status), title, {
         fields: {
@@ -136,15 +137,15 @@ export function importTrelloJson (ydoc, data) {
     // Trello's lists replace the starting ones.
     const start = readLists(ydoc)
     const map = new Map()
-    for (const l of lists) map.set(l.id, start.find((x) => x.name.toLowerCase() === String(l.name).toLowerCase())?.id || addList(ydoc, l.name || 'Untitled list'))
+    for (const l of lists) map.set(l.id, start.find((x) => x.name.toLowerCase() === String(l.name).toLowerCase())?.id || addList(ydoc, l.name || $t('Untitled list')))
     for (const c of (data.cards || []).filter((c) => !c.closed && map.has(c.idList)).sort((a, b) => (a.pos || 0) - (b.pos || 0))) {
       const people = (c.idMembers || []).map((id) => members.get(id)).filter(Boolean)
       const lists = (c.idChecklists || []).map((id) => checklists.get(id)).filter(Boolean)
       const notes = [
         c.desc || '',
-        people.length ? `On it in Trello: ${people.join(', ')}.` : ''
+        people.length ? $t('Trello members: {people}.', { people: people.join(', ') }) : ''
       ].filter(Boolean).join('\n\n')
-      const id = addCard(ydoc, map.get(c.idList), c.name || 'Untitled')
+      const id = addCard(ydoc, map.get(c.idList), c.name || $t('Untitled'))
       updateCard(ydoc, id, { notes, due: c.due ? day(c.due) : null, done: Boolean(c.dueComplete), labels: cleanLabels((c.labels || []).map((l) => l.name || l.color)) })
       const items = lists.flatMap((cl) => (cl.checkItems || []).filter((i) => String(i.name || '').trim()).sort((a, b) => (a.pos || 0) - (b.pos || 0)))
       addSteps(ydoc, id, items.map((i) => i.name))

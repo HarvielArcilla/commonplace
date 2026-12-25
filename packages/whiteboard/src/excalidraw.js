@@ -5,6 +5,7 @@
 // is a box with its name on it. Saving changes only what changed here:
 // strokes, roughness, groups and links stay as they were. No DOM code.
 
+import { $t } from '@commonplace/words'
 import { decodeFile, encodeFile } from '@commonplace/formats/text-file'
 import { takeRecords, changedRecords } from '@commonplace/core/records'
 import { addShape, readShape, allShapes, SHAPES, HAS_TEXT } from './model.js'
@@ -19,8 +20,8 @@ const hex = (c) => (/^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(String(c || '')) ? c : 
 
 function read (text) {
   let data
-  try { data = JSON.parse(String(text || '')) } catch { throw new Error('That isn’t an Excalidraw drawing.') }
-  if (!data || !Array.isArray(data.elements)) throw new Error('That isn’t an Excalidraw drawing.')
+  try { data = JSON.parse(String(text || '')) } catch { throw new Error($t('This isn’t an Excalidraw drawing.')) }
+  if (!data || !Array.isArray(data.elements)) throw new Error($t('This isn’t an Excalidraw drawing.'))
   return data
 }
 
@@ -44,7 +45,7 @@ function shapesOf (data) {
     else if (e.type === 'text') { if (words.get(e.containerId) !== e) put(e, { type: 'text', ...(e.autoResize === false ? {} : { nowrap: true }), ...box, color: hex(e.strokeColor) || PEN, size: Math.round(e.fontSize || 20), text: said(e) }) } else if (e.type === 'image') {
       const src = data.files?.[e.fileId]?.dataURL
       if (/^data:image\/(png|jpe?g|gif|webp|svg\+xml)[;,]/.test(src || '')) put(e, { type: 'image', ...box, src })
-      else { left.add('pictures that aren’t in the file'); put(e, { type: 'kept', ...box, label: 'Picture' }) }
+      else { left.add($t('images missing from the file')); put(e, { type: 'kept', ...box, label: $t('Image') }) }
     } else if (e.type === 'freedraw' && Array.isArray(e.points)) put(e, { type: 'pen', ...at, w: 0, h: 0, color: hex(e.strokeColor) || PEN, points: e.points.flatMap(([x, y]) => [x, y]) })
     else if (e.type === 'arrow' || e.type === 'line') {
       const pts = Array.isArray(e.points) && e.points.length > 1 ? e.points : [[0, 0], [num(e.width), num(e.height)]]
@@ -56,8 +57,8 @@ function shapesOf (data) {
       const [a, b] = [pts[0], pts[pts.length - 1]]
       put(e, { type: 'connector', from, to, x: at.x + a[0], y: at.y + a[1], w: b[0] - a[0], h: b[1] - a[1], color: ink, head: e.type === 'arrow' && e.endArrowhead !== null ? 'arrow' : 'none', tail: e.startArrowhead ? 'arrow' : 'none', route: e.elbowed ? 'elbow' : 'straight', size: Math.round(words.get(e.id)?.fontSize || 15), text: said(words.get(e.id)) })
     } else {
-      const name = { frame: 'Frame', magicframe: 'Frame', iframe: 'Web page', embeddable: 'Web page' }[e.type] || 'Something else'
-      left.add(name === 'Frame' ? 'frames' : 'embedded pages')
+      const name = { frame: $t('Frame'), magicframe: $t('Frame'), iframe: $t('Web page'), embeddable: $t('Web page') }[e.type] || $t('Something else')
+      left.add(name === 'Frame' ? 'frames' : $t('embedded pages'))
       put(e, { type: 'kept', ...box, label: e.name || e.link || name })
     }
   }

@@ -3,6 +3,7 @@
 // model), so everyone with the video sees them as they're made, and the
 // upload itself never changes. Saving makes a new video.
 
+import { $t } from '@commonplace/words'
 import * as Y from 'yjs'
 import {
   isEdited, splitAt, freezeAt, setClip, removeClip, copyLook, lookOf, lookParts, removeTitle, removeSound, removeOver, nowOf, resetAll, CLIPS, OVER, TITLES, SOUND, FRAME, CAPTIONS, KEYS, SECOND
@@ -30,7 +31,7 @@ import { modeOf, wirePlaces } from './photo-places.js'
 let mediaModule = null
 const media = () => (mediaModule ||= import('./video-media.js'))
 const ROOM = 28 // round the picture
-const TOOLS = [['clip', 'Clip', icons.clip], ...PHOTO_TOOLS.filter(([id]) => id !== 'spots').map(([id, name, icon]) => [id, id === 'layers' ? 'Masks' : name, icon]), ['sound', 'Sound', icons.loud]]
+const TOOLS = [['clip', $t('Clip'), icons.clip], ...PHOTO_TOOLS.filter(([id]) => id !== 'spots').map(([id, name, icon]) => [id, id === 'layers' ? $t('Masks') : name, icon]), ['sound', $t('Sound'), icons.loud]]
 
 // parent, src, name, writable: as for a photo. o: the open file. near(): the
 // videos, pictures and sounds beside it, [{ source, name, kind }];
@@ -78,7 +79,7 @@ export function mountVideo ({ parent, src, o, name, near, srcOf, writable = () =
   async function lengthIsKnown () {
     if (v.duration) return
     const probe = v.plain || el('video', { src, preload: 'metadata' })
-    if (probe.readyState < 1) await new Promise((resolve, reject) => { probe.addEventListener('loadedmetadata', resolve, { once: true }); probe.addEventListener('error', () => reject(new Error('This video can’t be played on this computer, so it can’t be edited here.')), { once: true }) })
+    if (probe.readyState < 1) await new Promise((resolve, reject) => { probe.addEventListener('loadedmetadata', resolve, { once: true }); probe.addEventListener('error', () => reject(new Error($t('This computer can’t play this video, so it can’t be edited here.'))), { once: true }) })
     // (Some recordings don't say how long they are.)
     v.duration = Number.isFinite(probe.duration) ? Math.round(probe.duration * SECOND) : await (await media()).durationOf(src)
   }
@@ -129,8 +130,8 @@ export function mountVideo ({ parent, src, o, name, near, srcOf, writable = () =
     foot: [],
     comments: v.talk.comments,
     more: () => (v.player ? [
-      { label: 'Save the cut for Final Cut or Resolve…', hint: '.fcpxml: clips, sound, speeds and dissolves', icon: icons.download, onSelect: () => saveCut(v, 'fcpxml') },
-      { label: 'Save the cut as an EDL…', hint: 'Only the cuts, for nearly any editor', icon: icons.download, onSelect: () => saveCut(v, 'edl') }
+      { label: $t('Export timeline for Final Cut or Resolve…'), hint: $t('.fcpxml: clips, sound, speeds and dissolves'), icon: icons.download, onSelect: () => saveCut(v, 'fcpxml') },
+      { label: $t('Export timeline as EDL…'), hint: $t('Cuts only, for nearly any editor'), icon: icons.download, onSelect: () => saveCut(v, 'edl') }
     ] : []),
     // (For following someone: where they are in it.)
     sight: {
@@ -172,17 +173,17 @@ function tearDown (v) {
 
 // The buttons for the bar at the top.
 function controls (v) {
-  v.editButton = el('button', { type: 'button', class: 'btn', 'aria-pressed': 'false', onclick: () => v.toggle() }, 'Edit')
+  v.editButton = el('button', { type: 'button', class: 'btn', 'aria-pressed': 'false', onclick: () => v.toggle() }, $t('Edit'))
   v.saveButton = el('button', { type: 'button', class: 'btn btn-has-menu', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => {
     const same = !isEdited(v.ydoc) || Boolean(v.saving)
     openMenu(v.saveButton, [
-      v.local?.inPlace ? { label: 'Save', hint: 'How it was is kept', icon: icons.download, disabled: same, onSelect: () => saveVideo(v, 'file') } : null,
-      { label: 'Save as a new video', hint: v.local ? 'Beside this one' : 'Beside this one, in the Drive', icon: icons.film, disabled: same, onSelect: () => saveVideo(v, v.local ? 'beside' : 'drive') },
-      { label: 'Save a copy…', hint: 'Somewhere else on this computer', icon: icons.download, disabled: same, onSelect: () => saveVideo(v, 'disk') },
+      v.local?.inPlace ? { label: $t('Save'), hint: $t('The original version is kept'), icon: icons.download, disabled: same, onSelect: () => saveVideo(v, 'file') } : null,
+      { label: $t('Save as a new video'), hint: v.local ? $t('Next to this file') : $t('Next to this file, in the Drive'), icon: icons.film, disabled: same, onSelect: () => saveVideo(v, v.local ? 'beside' : 'drive') },
+      { label: $t('Save a copy…'), hint: $t('To another location on this computer'), icon: icons.download, disabled: same, onSelect: () => saveVideo(v, 'disk') },
       { sep: true },
-      { label: 'Back to the original', icon: icons.undo, disabled: !v.writable() || !isEdited(v.ydoc), onSelect: () => { v.picked = null; resetAll(v.ydoc, v.duration); drawAll(v) } }
-    ].filter(Boolean), { align: 'end', label: 'Save' })
-  } }, 'Save')
+      { label: $t('Revert to original'), icon: icons.undo, disabled: !v.writable() || !isEdited(v.ydoc), onSelect: () => { v.picked = null; resetAll(v.ydoc, v.duration); drawAll(v) } }
+    ].filter(Boolean), { align: 'end', label: $t('Save') })
+  } }, $t('Save'))
 }
 
 function build (v) {
@@ -195,13 +196,13 @@ function build (v) {
   v.head = el('header', { class: 'studio-head' })
   v.body = el('div', { class: 'photo-tab-body' })
   v.actions = el('div', { class: 'photo-actions', hidden: true })
-  v.panel = el('aside', { class: 'photo-panel', hidden: true, 'aria-label': 'Edit the video' })
+  v.panel = el('aside', { class: 'photo-panel', hidden: true, 'aria-label': $t('Edit video') })
   // (The photo editor's tools on the picture, for whichever clip is picked.)
   wirePlaces(v.overlay, () => PHOTO.has(v.tab) && v.clipView, () => v.player.redraw())
   v.playButton = el('button', { type: 'button', class: 'tool video-play', onclick: () => (v.player.playing ? v.player.pause() : v.player.play()) })
   v.time = el('span', { class: 'video-time' })
   v.pins = el('div', { class: 'time-strip over' })
-  v.scrub = el('input', { type: 'range', min: '0', step: '1', class: 'video-scrub', 'aria-label': 'Where it is', oninput: () => { v.player.seek(Number(v.scrub.value)) } })
+  v.scrub = el('input', { type: 'range', min: '0', step: '1', class: 'video-scrub', 'aria-label': $t('Current position'), oninput: () => { v.player.seek(Number(v.scrub.value)) } })
   v.light = createLight({ url: v.url, media, onChange: (source) => { if (v.gone || !v.player) return; if (source != null) v.player.again(source); if (v.editing) drawTools(v) } })
   v.loud = createLoudness({ url: v.url, media, onMore: () => v.timeline?.soon() })
   v.player = createPlayer({
@@ -213,12 +214,12 @@ function build (v) {
     canvas: v.canvas,
     onFrame: () => atFrame(v),
     onSize: () => { if (v.editing) queueMicrotask(() => { if (v.player) drawPanel(v) }) },
-    onState: () => { v.playButton.replaceChildren(svg(v.player.playing ? icons.pause : icons.play)); v.playButton.title = v.player.playing ? 'Pause (Space)' : 'Play (Space)'; v.playButton.setAttribute('aria-label', v.player.playing ? 'Pause' : 'Play') },
-    onMissing: (item) => toast(`“${item.name || v.name}” isn’t on this computer, or can’t be played here.`)
+    onState: () => { v.playButton.replaceChildren(svg(v.player.playing ? icons.pause : icons.play)); v.playButton.title = v.player.playing ? $t('Pause (Space)') : $t('Play (Space)'); v.playButton.setAttribute('aria-label', v.player.playing ? $t('Pause') : $t('Play')) },
+    onMissing: (item) => toast($t('“{name}” isn’t on this computer, or can’t be played here.', { name: item.name || v.name }))
   })
   v.playButton.append(svg(icons.play))
-  v.playButton.title = 'Play (Space)'
-  v.playButton.setAttribute('aria-label', 'Play')
+  v.playButton.title = $t('Play (Space)')
+  v.playButton.setAttribute('aria-label', $t('Play'))
   v.tools = el('div', { class: 'video-tools' })
   v.timeline = createTimeline({
     get player () { return v.player },
@@ -322,20 +323,20 @@ function drawTools (v) {
   const step = (icon, title, t) => iconButton(icon, title, go(t))
   v.tools.replaceChildren(
     el('div', { class: 'video-group' },
-      tool(icons.undo, 'Undo (Ctrl or ⌘ Z)', () => undo(v)), tool(icons.redo, 'Redo (Ctrl or ⌘ Shift Z)', () => undo(v, true)), el('span', { class: 'tool-sep' }),
-      tool(icons.split, 'Split in two at the line (S)', () => cut(v)),
-      tool(icons.still, 'Hold the picture at the line still for two seconds', () => pick(v, freezeAt(v.ydoc, v.duration, player.time))),
-      tool(icons.trash, 'Take out what’s picked (Delete)', () => remove(v), { disabled: off || !v.picked || v.picked === 'captions' || null }), el('span', { class: 'tool-sep' }),
-      iconButton(icons.snap, 'Snap to cuts and to the line (N)', () => { v.snapping = !v.snapping; drawTools(v) }, { 'aria-pressed': String(v.snapping) }),
-      iconButton(icons.captions, 'Captions: what’s said, over the picture', () => pick(v, v.picked === 'captions' ? null : 'captions'), { 'aria-pressed': String(v.picked === 'captions') }),
-      ...(v.light.useful ? [el('button', { type: 'button', class: 'btn btn-quiet video-light', 'aria-pressed': String(v.light.on), title: 'Big footage plays smoothly from small copies made on this computer. What you save is still made from the originals.', onclick: () => v.light.toggle() }, v.light.making != null ? `Lighter copies… ${Math.round(v.light.making * 100)}%` : 'Lighter copies')] : [])),
+      tool(icons.undo, $t('Undo (Ctrl or ⌘ Z)'), () => undo(v)), tool(icons.redo, $t('Redo (Ctrl or ⌘ Shift Z)'), () => undo(v, true)), el('span', { class: 'tool-sep' }),
+      tool(icons.split, $t('Split at playhead (S)'), () => cut(v)),
+      tool(icons.still, $t('Add a two-second freeze frame at the playhead'), () => pick(v, freezeAt(v.ydoc, v.duration, player.time))),
+      tool(icons.trash, $t('Delete selection (Delete)'), () => remove(v), { disabled: off || !v.picked || v.picked === 'captions' || null }), el('span', { class: 'tool-sep' }),
+      iconButton(icons.snap, $t('Snapping (N)'), () => { v.snapping = !v.snapping; drawTools(v) }, { 'aria-pressed': String(v.snapping) }),
+      iconButton(icons.captions, $t('Captions'), () => pick(v, v.picked === 'captions' ? null : 'captions'), { 'aria-pressed': String(v.picked === 'captions') }),
+      ...(v.light.useful ? [el('button', { type: 'button', class: 'btn btn-quiet video-light', 'aria-pressed': String(v.light.on), title: $t('Proxies are smaller copies, made on this computer, that make high-resolution footage play smoothly. Exports always use the originals.'), onclick: () => v.light.toggle() }, v.light.making != null ? $t('Proxies… {making}%', { making: Math.round(v.light.making * 100) }) : $t('Proxies'))] : [])),
     el('div', { class: 'video-group video-transport' },
-      step(icons.toStart, 'To the start (Home)', () => 0), step(icons.back1, 'Back one frame (←)', () => player.time - frame), v.playButton,
-      step(icons.on1, 'On one frame (→)', () => player.time + frame), step(icons.toEnd, 'To the end (End)', () => player.all.length), v.time),
+      step(icons.toStart, $t('Go to start (Home)'), () => 0), step(icons.back1, $t('Previous frame (←)'), () => player.time - frame), v.playButton,
+      step(icons.on1, $t('Next frame (→)'), () => player.time + frame), step(icons.toEnd, $t('Go to end (End)'), () => player.all.length), v.time),
     el('div', { class: 'video-group video-zoom' },
-      el('button', { type: 'button', class: 'tool', title: 'Make the timeline smaller', 'aria-label': 'Make the timeline smaller', onclick: () => timeline.zoomBy(1 / 1.6) }, '−'),
-      el('button', { type: 'button', class: 'btn btn-quiet', title: 'Show all of it', onclick: () => timeline.fit() }, 'Fit'),
-      el('button', { type: 'button', class: 'tool', title: 'Make the timeline bigger', 'aria-label': 'Make the timeline bigger', onclick: () => timeline.zoomBy(1.6) }, '+')))
+      el('button', { type: 'button', class: 'tool', title: $t('Smaller timeline'), 'aria-label': $t('Smaller timeline'), onclick: () => timeline.zoomBy(1 / 1.6) }, '−'),
+      el('button', { type: 'button', class: 'btn btn-quiet', title: $t('Fit timeline to window'), onclick: () => timeline.fit() }, $t('Fit')),
+      el('button', { type: 'button', class: 'tool', title: $t('Larger timeline'), 'aria-label': $t('Larger timeline'), onclick: () => timeline.zoomBy(1.6) }, '+')))
 }
 
 function cut (v) {
@@ -349,7 +350,7 @@ function remove (v) {
   if (it.type === 'title') removeTitle(v.ydoc, it.id)
   else if (it.type === 'sound') removeSound(v.ydoc, it.id)
   else if (it.type === 'over') removeOver(v.ydoc, it.id)
-  else if (!removeClip(v.ydoc, v.duration, it.id)) toast('It’s the only clip left.')
+  else if (!removeClip(v.ydoc, v.duration, it.id)) toast($t('This is the only clip.'))
 }
 
 // ---- what's picked, and the panel for it --------------------------------------------------------------
@@ -389,7 +390,7 @@ function knowLength (v, it) {
 
 // The tools that are commonPhotos' own.
 const PHOTO = new Set(['adjust', 'looks', 'crop', 'layers'])
-const nameOf = (v, it) => (!it ? 'The whole video' : it.type === 'captions' ? 'Captions' : it.type === 'title' ? it.text.trim().split('\n')[0] || 'Title' : it.kind === 'grade' ? 'Adjustment' : it.name || v.name)
+const nameOf = (v, it) => (!it ? $t('Video') : it.type === 'captions' ? $t('Captions') : it.type === 'title' ? it.text.trim().split('\n')[0] || $t('Title') : it.kind === 'grade' ? $t('Adjustment clip') : it.name || v.name)
 
 function drawPanel (v, fresh = false) {
   const it = pickedThing(v)
@@ -404,7 +405,7 @@ function drawPanel (v, fresh = false) {
   const rebuild = fresh || v.panelFor !== sig
   if (rebuild) {
     v.panelFor = sig
-    v.tones = pictured && (v.tab === 'adjust' || v.tab === 'looks') ? el('canvas', { class: 'photo-tones', role: 'img', 'aria-label': 'How dark to light the picture is, from left to right' }) : null
+    v.tones = pictured && (v.tab === 'adjust' || v.tab === 'looks') ? el('canvas', { class: 'photo-tones', role: 'img', 'aria-label': $t('Histogram, from shadows to highlights') }) : null
     v.body.replaceChildren()
     v.panel.replaceChildren(...[v.head, v.tones ? el('div', { class: `photo-top${v.scope === 'vector' ? ' tall' : ''}` }, v.tones, scopeChooser(v)) : null, v.body, v.actions].filter(Boolean))
   }
@@ -430,8 +431,8 @@ function drawHead (v, it) {
   const icon = !it ? icons.film : { clip: it.kind === 'picture' ? icons.picture : icons.film, over: it.kind === 'grade' ? icons.light : icons.layers, title: icons.text, sound: icons.sound, captions: icons.captions }[it.type]
   v.head.replaceChildren(...[
     svg(icon), el('h2', { title: name }, name),
-    crop ? el('button', { type: 'button', class: 'link-button', onclick: () => { uncrop(lookOf(v.ydoc, it.id)); v.clipView = null; drawPanel(v, true) } }, 'Reset') : null,
-    it ? el('button', { type: 'button', class: 'studio-close', title: 'Back to the whole video (Esc)', 'aria-label': 'Back to the whole video', onclick: () => pick(v, null) }, '×') : null
+    crop ? el('button', { type: 'button', class: 'link-button', onclick: () => { uncrop(lookOf(v.ydoc, it.id)); v.clipView = null; drawPanel(v, true) } }, $t('Reset')) : null,
+    it ? el('button', { type: 'button', class: 'studio-close', title: $t('Back to video settings (Esc)'), 'aria-label': $t('Back to video settings'), onclick: () => pick(v, null) }, '×') : null
   ].filter(Boolean))
 }
 
@@ -491,7 +492,7 @@ function still (p) {
 function extras (v, clip) {
   const { body } = v
   if (body.querySelector('.video-same') || v.player.all.clips.length < 2 || !v.writable() || ['crop', 'layers'].includes(v.tab) || clip.type === 'over') return
-  body.append(el('button', { type: 'button', class: 'btn video-same', onclick: () => { v.ydoc.transact(() => { for (const c of v.player.all.clips) if (c.id !== clip.id) copyLook(v.ydoc, clip.id, c.id, { crop: false }) }); toast('Every clip has this color now') } }, 'Use this color on every clip'))
+  body.append(el('button', { type: 'button', class: 'btn video-same', onclick: () => { v.ydoc.transact(() => { for (const c of v.player.all.clips) if (c.id !== clip.id) copyLook(v.ydoc, clip.id, c.id, { crop: false }) }); toast($t('This color grade was applied to all clips')) } }, $t('Apply this color grade to all clips')))
 }
 
 // ---- on the picture: the crop, or the picked title ------------------------------------------------------
@@ -548,7 +549,7 @@ function aimOverlay (v, clip) {
   const r = placeOf(v.canvas, clip, v.player.all.looks.get(clip.id), p)
   let ring = v.overlay.querySelector('.video-aim')
   if (!ring) {
-    ring = el('div', { class: 'video-aim', title: 'Drag to what the camera goes to' })
+    ring = el('div', { class: 'video-aim', title: $t('Drag to set the target of the camera move') })
     v.overlay.replaceChildren(ring)
     ring.addEventListener('pointerdown', (ev) => {
       if (!v.writable()) return
@@ -617,7 +618,7 @@ async function saveCut (v, how) {
     const { writeFcpxml, writeEdl } = await import('@commonplace/video/interchange')
     const name = v.name.replace(EXT, '')
     const saved = await cp.saveText(`${name}.${how}`, (how === 'edl' ? writeEdl : writeFcpxml)({ all: p.all, files, name, fps: p.fps, width: p.size.width, height: p.size.height }))
-    if (saved) toast(`Saved ${saved}. Keep the video files in the same folder as it, so the other program finds them.`, null, { timeout: 7000 })
+    if (saved) toast($t('{saved} saved. Keep the video files in the same folder so that the other program can find them.', { saved }), null, { timeout: 7000 })
   } catch (err) { toast(cleanError(err)) } finally { p?.close() }
 }
 
@@ -626,18 +627,18 @@ async function saveVideo (v, where) {
   v.player.pause()
   const stop = new AbortController()
   v.saving = stop
-  const line = el('p', { class: 'fineprint-plain' }, 'Getting ready…')
-  const bar = el('progress', { max: '1', value: '0', 'aria-label': 'Making the video' })
+  const line = el('p', { class: 'fineprint-plain' }, $t('Preparing…'))
+  const bar = el('progress', { max: '1', value: '0', 'aria-label': $t('Exporting') })
   v.actions.hidden = false
-  v.actions.replaceChildren(line, bar, el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => stop.abort() }, 'Stop'))
+  v.actions.replaceChildren(line, bar, el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => stop.abort() }, $t('Stop')))
   let p = null
   let id = null
   try {
     const m = await media()
     const was = EXT.exec(v.name)?.[1]?.toLowerCase()
     p = await m.plan({ ydoc: v.ydoc, duration: v.duration, url: v.url, ext: was })
-    if (where === 'file' && p.ext !== was) throw new Error(`This computer can’t make .${was} files. Save it as a new video instead.`)
-    const begun = await cp.videoBegin(v.o.docId, `${v.name.replace(EXT, '')}${where === 'file' ? '' : ' (edited)'}.${p.ext}`, where, p.bytes)
+    if (where === 'file' && p.ext !== was) throw new Error($t('This computer can’t create .{was} files. Save it as a new video instead.', { was }))
+    const begun = await cp.videoBegin(v.o.docId, $t('{name}{isFile, select, true {} other { (edited)}}.{ext}', { name: v.name.replace(EXT, ''), isFile: where === 'file', ext: p.ext }), where, p.bytes)
     if (!begun) return
     id = begun
     const started = performance.now()
@@ -647,15 +648,15 @@ async function saveVideo (v, where) {
       tell: (done) => {
         bar.value = done
         const left = done > 0.02 ? ((performance.now() - started) / done) * (1 - done) / 1000 : null
-        line.textContent = done >= 1 ? 'Almost there…' : `Making the video: ${Math.floor(done * 100)}%${left == null ? '' : left > 90 ? `, about ${Math.round(left / 60)} minutes left` : `, about ${Math.max(1, Math.round(left / 5) * 5)} seconds left`}`
+        line.textContent = done >= 1 ? $t('Almost there…') : $t('Exporting: {done}%{isLeft2, select, true {} other {{isLeft, select, true {, about {left} minutes left} other {, about {value} seconds left}}}}', { done: Math.floor(done * 100), left: !(left == null) && left > 90 ? Math.round(left / 60) : '', value: !(left == null) && !(left > 90) ? Math.max(1, Math.round(left / 5) * 5) : '', isLeft: !(left == null) && left > 90, isLeft2: left == null })
       }
     })
     const res = await cp.videoFinish(id)
     id = null
     if (v.gone) return
-    if (where === 'drive') { toast('Saved as a new video next to this one', { label: 'Open', run: () => openFile(res.docId) }); return }
-    if (where === 'disk') { toast(`Saved ${res.name} (${formatBytes(res.size)})`); return }
-    toast(where !== 'file' ? `Saved ${res.name}` : res.trashed ? 'Saved. How it was is in this computer’s Trash.' : 'Saved. How it was is in its earlier versions.')
+    if (where === 'drive') { toast($t('Saved as a new video next to this one'), { label: $t('Open'), run: () => openFile(res.docId) }); return }
+    if (where === 'disk') { toast($t('Saved {name} ({formatBytes})', { name: res.name, formatBytes: formatBytes(res.size) })); return }
+    toast(where !== 'file' ? $t('Saved {name}', { name: res.name }) : res.trashed ? $t('Saved. The original is in this computer’s Trash.') : $t('Saved. The previous version is under Earlier versions.'))
     v.local.saved(where, res.rel)
   } catch (err) {
     if (!err.stopped) toast(cleanError(err))

@@ -5,6 +5,7 @@
 // this computer only (activity.json), newest first, at most MAX_ITEMS. Old
 // comments that arrive when a file first syncs aren't news.
 
+import { $t } from '@commonplace/words'
 import path from 'node:path'
 import { EventEmitter } from 'node:events'
 import { readThreads, COMMENTS } from '@commonplace/core/threads'
@@ -91,7 +92,7 @@ export class Activity extends EventEmitter {
         docId,
         threadId: t.id,
         by: m.userId,
-        byName: String(people.get(m.userId)?.name || entry.names?.[m.userId] || 'Someone').slice(0, 40),
+        byName: String(people.get(m.userId)?.name || entry.names?.[m.userId] || $t('Someone')).slice(0, 40),
         text: String(m.text || '').slice(0, 280),
         at: Math.min(Number(m.at) || Date.now(), Date.now()),
         read: false
@@ -146,7 +147,7 @@ export class Activity extends EventEmitter {
   list () {
     return this.items
       .filter((i) => i.docId === null || this.drive.files.has(i.docId))
-      .map((i) => ({ ...i, title: this.drive.files.get(i.docId)?.title || 'Untitled', folderName: i.folderId ? this.drive.files.get(i.folderId)?.title || null : null }))
+      .map((i) => ({ ...i, title: this.drive.files.get(i.docId)?.title || $t('Untitled'), folderName: i.folderId ? this.drive.files.get(i.folderId)?.title || null : null }))
   }
 
   unread () { return this.list().filter((i) => !i.read).length }

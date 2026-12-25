@@ -21,7 +21,7 @@ test('a part that unpacks to more than it says stops there', async () => {
   const size = Buffer.alloc(4); size.writeUInt32LE(5000000)
   for (let i = lying.indexOf(size); i >= 0; i = lying.indexOf(size, i + 1)) lying.writeUInt32LE(10, i)
   await assert.rejects(async () => (await openZip(lying)).file('a.txt').async('string'), /damaged/)
-  await assert.rejects(openZip(bytes, { max: 1000 }), /too big/)
+  await assert.rejects(openZip(bytes, { max: 1000 }), /too large/)
 })
 
 test('a workbook with damaged parts says so in words', async () => {

@@ -2,6 +2,7 @@
 // values and columns, and dates. (The layout is Stata's own, published in
 // its manual: "help dta".)
 
+import { $t } from '@commonplace/words'
 import { Cursor, damaged, decoder, padded, rowsFor, single } from './table.js'
 
 const DAY = 86400000
@@ -50,7 +51,7 @@ export function readStata (bytes) {
     if (named && values.some((x) => typeof x === 'string')) for (let i = 0; i < n; i++) if (typeof values[i] === 'number') values[i] = String(values[i])
     return { name: v.name, label: v.label, type: named ? 'category' : date ? 'date' : v.type, values }
   })
-  return [{ name: f.title || 'Rows', columns, total }]
+  return [{ name: f.title || $t('Rows'), columns, total }]
 }
 
 // Value labels: a name for each number, in a table of their own.
@@ -70,7 +71,7 @@ function tagged (bytes) {
   const tag = (t) => { if (c.take(t.length).toString('latin1') !== t) throw damaged() }
   tag('<stata_dta><header><release>')
   const release = Number(c.take(3).toString('latin1'))
-  if (![117, 118, 119, 120, 121].includes(release)) throw new Error('This file is from a newer Stata than can be read here.')
+  if (![117, 118, 119, 120, 121].includes(release)) throw new Error($t('This file is from a newer version of Stata that isn’t supported yet.'))
   tag('</release><byteorder>')
   const L = c.little = c.take(3).toString('latin1') === 'LSF'
   tag('</byteorder><K>')
@@ -141,8 +142,8 @@ function older (bytes) {
   const c = new Cursor(bytes)
   const release = c.u8()
   if (release < 111 || release > 115) {
-    if (release > 101 && release < 111) throw new Error('This file is from Stata 7 or before, which can’t be read here. Open it in Stata and save it again.')
-    throw new Error('This isn’t a Stata file.')
+    if (release > 101 && release < 111) throw new Error($t('Files from Stata 7 or earlier aren’t supported. Open this file in Stata and save it again.'))
+    throw new Error($t('This isn’t a Stata file.'))
   }
   const L = c.little = c.u8() === 2
   c.skip(2)

@@ -10,6 +10,9 @@ const listen = (channel) => (fn) => {
   return () => ipcRenderer.removeListener(channel, handler)
 }
 
+// What the app says, in the reader's language (packages/words).
+if (window === window.top) contextBridge.exposeInMainWorld('commonplaceWords', ipcRenderer.sendSync('words'))
+
 // This runs in every frame, before anything in it does. The bridge is only
 // for the window itself. A web page shown in the app (page-scheme.js) gets
 // less than a browser would give it: its rules keep it off the internet, but
@@ -19,6 +22,9 @@ if (window !== window.top) {
   if (window.location.protocol !== 'file:') contextBridge.executeInMainWorld({ func: () => { for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel', 'WebTransport']) delete window[name] } })
 } else contextBridge.exposeInMainWorld('commonplace', {
   platform: process.platform,
+  language: () => ipcRenderer.invoke('language:get'),
+  setLanguage: (tag) => ipcRenderer.invoke('language:set', tag),
+  restart: () => ipcRenderer.invoke('language:restart'),
   me: () => ipcRenderer.invoke('me'),
   setProfile: (patch) => ipcRenderer.invoke('profile:set', patch),
 

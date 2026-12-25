@@ -2,13 +2,14 @@
 // disk to disk: a Google Takeout can be gigabytes. Names can't climb out of
 // the folder, and it stops at what the zip said it holds.
 
+import { $t } from '@commonplace/words'
 import fs from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
 import { pipeline } from 'node:stream/promises'
 import { Transform } from 'node:stream'
 
-const bad = () => new Error('This zip couldn’t be read. It may be damaged, or not finished downloading.')
+const bad = () => new Error($t('This zip file couldn’t be read. It may be damaged or incomplete.'))
 
 // What's in it: [{ name, size, packed, at, method, locked }], folders left out.
 export function zipIndex (file, { most = 100000 } = {}) {
@@ -26,7 +27,7 @@ export function zipIndex (file, { most = 100000 } = {}) {
       const z = read(Number(end.readBigUInt64LE(e - 12)), 56)
       ;[count, length, start] = [Number(z.readBigUInt64LE(32)), Number(z.readBigUInt64LE(40)), Number(z.readBigUInt64LE(48))]
     }
-    if (count > most || length > 512 * 1024 * 1024) throw new Error('There’s too much in this zip to bring in at once.')
+    if (count > most || length > 512 * 1024 * 1024) throw new Error($t('This zip file contains too much data to import at once.'))
     const dir = read(start, length)
     const out = []
     for (let p = 0; p + 46 <= dir.length && dir.readUInt32LE(p) === 0x02014b50;) {
@@ -65,7 +66,7 @@ function nameHere (s) {
 export async function unzipTo (file, dir, { wanted = () => true, index = zipIndex(file), progress = () => {} } = {}) {
   const out = []
   const list = index.filter((e) => wanted(e.name))
-  if (list.some((e) => e.locked)) throw new Error('This zip has a password. Unzip it first, then move in the folder.')
+  if (list.some((e) => e.locked)) throw new Error($t('This zip file is password-protected. Unzip it first, then import the folder.'))
   const made = new Set()
   for (const [i, e] of list.entries()) {
     progress(i, list.length)

@@ -17,6 +17,7 @@
 // needn't be on together either. When this computer is one itself, the Drive
 // talks to it in memory rather than over the network.
 
+import { $t } from '@commonplace/words'
 import { duplexPair } from 'node:stream'
 import { canEdit, deriveDocKeys, isHex64, joinMeeting, newerVersion } from '@commonplace/core'
 
@@ -36,7 +37,7 @@ export function readKept (ydoc) {
     if (!isHex64(key) || !HOWS.includes(v?.how)) continue
     const server = isHex64(String(v.server)) ? v.server : null
     if (v.how === 'full' && !server) continue
-    out.push({ key, how: v.how, still: HOWS.includes(v.still) && v.still !== v.how ? v.still : null, name: str(v.name, 40) || 'Always-on computer', by: isHex64(String(v.by)) ? v.by : null, at: Number(v.at) || 0, server, peer: isHex64(String(v.peer)) ? v.peer : null })
+    out.push({ key, how: v.how, still: HOWS.includes(v.still) && v.still !== v.how ? v.still : null, name: str(v.name, 40) || $t('Always-on computer'), by: isHex64(String(v.by)) ? v.by : null, at: Number(v.at) || 0, server, peer: isHex64(String(v.peer)) ? v.peer : null })
   }
   return out
 }
@@ -91,7 +92,7 @@ export class AlwaysOnComputers {
       }
     })
     const given = await Promise.race([new Promise((resolve) => link.onMessage((m) => { if (m.t === 'yours') resolve(m) })), link.closed.then(() => null)])
-    if (!given) throw new Error('The other computer went away before it was set up. Try again.')
+    if (!given) throw new Error($t('The other computer disconnected before setup finished. Try again.'))
     const key = this.addAlwaysOn(given)
     link.send({ t: 'got' })
     await link.close()
@@ -100,8 +101,8 @@ export class AlwaysOnComputers {
 
   // What an always-on computer gave me, kept.
   addAlwaysOn ({ key, token, name, reads, server }) {
-    if (!isHex64(String(key)) || typeof token !== 'string') throw new Error('That computer didn’t say how to reach it.')
-    this.mineMap.set(key, { ...this.mineMap.get(key), name: str(name, 40) || 'Always-on computer', token: token.slice(0, 100), reads: Boolean(reads), server: readServer(server), forNew: true, addedAt: Date.now() })
+    if (!isHex64(String(key)) || typeof token !== 'string') throw new Error($t('That computer didn’t provide its address.'))
+    this.mineMap.set(key, { ...this.mineMap.get(key), name: str(name, 40) || $t('Always-on computer'), token: token.slice(0, 100), reads: Boolean(reads), server: readServer(server), forNew: true, addedAt: Date.now() })
     return key
   }
 
@@ -126,7 +127,7 @@ export class AlwaysOnComputers {
 
   async askAlwaysOn (key, op, args) {
     const m = this.mineMap.get(key)
-    if (!m || !this.relays) throw new Error('No such computer.')
+    if (!m || !this.relays) throw new Error($t('This computer isn’t in your list.'))
     const said = await this.relays.ask(key, m.token, op, args)
     if (op === 'status' || op === 'set') this._hearAlwaysOn(key, said)
     return said
@@ -191,11 +192,11 @@ export class AlwaysOnComputers {
     const doc = this.engine.getDoc(docId)
     const m = this.mineMap.get(key)
     const was = this._listed(docId).find((k) => k.key === key)
-    if (!doc || (how && !m)) throw new Error('No such computer.')
-    if (!canEdit(this.engine.access(docId)?.role)) throw new Error('Only people who can edit can change where it’s kept.')
+    if (!doc || (how && !m)) throw new Error($t('This computer isn’t in your list.'))
+    if (!canEdit(this.engine.access(docId)?.role)) throw new Error($t('Only people who can edit can change where this is kept.'))
     if ((was?.how || null) === how) return
     const entry = this.files.get(docId)
-    if (how === 'sealed' && entry.type === 'org') throw new Error('An organization’s own computer needs a full copy, to do an admin’s work.')
+    if (how === 'sealed' && entry.type === 'org') throw new Error($t('An organization’s computer needs a full copy to act as an admin.'))
     if (how === 'full') this._letIn(docId, key)
     // (Straight away for one it never had; otherwise the way it was goes on
     // until the new way has everything.)
@@ -211,12 +212,12 @@ export class AlwaysOnComputers {
   // give that; of an organization, an admin.
   _letIn (docId, key) {
     const m = this.mineMap.get(key)
-    if (!m.server) throw new Error(`${m.name} only keeps sealed copies. Full copies can be turned on in its own settings.`)
+    if (!m.server) throw new Error($t('{name} keeps only encrypted copies. You can allow full copies in its settings.', { name: m.name }))
     const space = this.shared.accessId(docId)
     const org = this.files.get(docId).type === 'org'
-    if (this.files.get(space).space) throw new Error('Share it first. Until then your own computers have it, and a sealed copy is enough.')
+    if (this.files.get(space).space) throw new Error($t('Share this first. Until then, an encrypted copy is enough, because only your own computers have it.'))
     const { manage, owns } = this.engine.access(space)
-    if (!manage || (org && !owns)) throw new Error('Only the owner and people who can share can have a server keep it.')
+    if (!manage || (org && !owns)) throw new Error($t('Only the owner and people who can share can add a server.'))
     const role = org ? 'coowner' : owns ? 'manager' : 'viewer'
     if (!this.engine.membership(space).member(m.server.userId)) this.engine.addMember(space, { userId: m.server.userId, role, enc: m.server.enc })
   }
@@ -394,7 +395,7 @@ export class AlwaysOnComputers {
   // ---- as one myself -----------------------------------------------------------------
 
   // Takes a space I've been made a member of, by its root secret.
-  joinSpace (secret, { title = 'Shared folder' } = {}) {
+  joinSpace (secret, { title = $t('Shared folder') } = {}) {
     const { docId } = deriveDocKeys(secret)
     this.dismissed.delete(docId)
     if (this.files.get(docId)?.ended) this.files.delete(docId)

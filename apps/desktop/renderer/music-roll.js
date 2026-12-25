@@ -2,6 +2,7 @@
 // how hard each is played underneath. A click adds a note, a drag moves or
 // stretches one, and dragging over an empty place picks several.
 
+import { $t } from '@commonplace/words'
 import { BAR, BEAT, TPQ, GRIDS, gridOf, snap, snapDown } from '@commonplace/music/time'
 import { addNotes, setNotes, removeNotes, setClip } from '@commonplace/music/model'
 import { isBlack, noteName, inScale, chordName, quantize, humanize, transpose, legato, backwards, arpeggio, toScale } from '@commonplace/music/theory'
@@ -12,7 +13,7 @@ const KEYS = 58
 const HARD = 58 // how hard, at the bottom
 
 export function createRoll (v) {
-  const canvas = el('canvas', { class: 'mu-roll', tabindex: '0', 'aria-label': 'Notes' })
+  const canvas = el('canvas', { class: 'mu-roll', tabindex: '0', 'aria-label': $t('Notes') })
   const root = el('div', { class: 'mu-roll-box' }, canvas)
   const picked = new Set()
   const s = { clip: null, k: 0.11, x: 0, y: 0, tall: 13, grid: TPQ / 4, last: TPQ / 2, box: null, hover: null }
@@ -116,7 +117,7 @@ export function createRoll (v) {
     c.fillRect(0, h() + 1, KEYS, HARD)
     c.fillStyle = faint
     c.font = '11px Inter, sans-serif'
-    c.fillText('How hard', 6, h() + 16)
+    c.fillText($t('Velocity'), 6, h() + 16)
     if (s.box) { c.strokeStyle = ink; c.lineWidth = 1; c.globalAlpha = 0.8; c.strokeRect(s.box[0], s.box[1], s.box[2] - s.box[0], s.box[3] - s.box[1]); c.globalAlpha = 1 }
     if (v.playing) { const t = v.engine.at() - now.start + now.from; if (t >= 0 && t < now.length + now.from) { c.fillStyle = '#ff6b57'; c.fillRect(xOf(now.every ? t % now.every : t), 0, 1.5, high) } }
     tell()
@@ -282,26 +283,26 @@ export function createRoll (v) {
   // ---- its tools --------------------------------------------------------------------------------------------------
 
   const said = el('span', { class: 'mu-said' })
-  const tell = () => { const now = clip(); const some = now.notes.filter((n) => picked.has(n.id)); const chord = chordName(some.map((n) => n.pitch)); said.textContent = some.length ? [`${some.length} picked`, chord].filter(Boolean).join(' · ') : `${now.notes.length} note${now.notes.length === 1 ? '' : 's'}` }
-  const grid = el('select', { class: 'tool-select', 'aria-label': 'Grid', title: 'Notes go on this grid', onchange: () => { s.grid = grid.value === 'bar' ? 'bar' : Number(grid.value); draw() } }, ...GRIDS.map(([value, name]) => el('option', { value: String(value), selected: value === s.grid ? '' : null }, name)))
+  const tell = () => { const now = clip(); const some = now.notes.filter((n) => picked.has(n.id)); const chord = chordName(some.map((n) => n.pitch)); said.textContent = some.length ? [`${some.length} picked`, chord].filter(Boolean).join(' · ') : $t('{n, plural, one {# note} other {# notes}}', { n: now.notes.length }) }
+  const grid = el('select', { class: 'tool-select', 'aria-label': $t('Grid'), title: $t('Snap notes to this grid'), onchange: () => { s.grid = grid.value === 'bar' ? 'bar' : Number(grid.value); draw() } }, ...GRIDS.map(([value, name]) => el('option', { value: String(value), selected: value === s.grid ? '' : null }, name)))
   const more = el('button', { type: 'button', class: 'btn', onclick: () => openMenu(more, [
-    { label: 'Onto the grid', hint: 'Q', onSelect: () => change((l) => quantize(l, step() || TPQ / 4)) },
-    { label: 'Halfway to the grid', onSelect: () => change((l) => quantize(l, step() || TPQ / 4, { strength: 0.5 })) },
-    { label: 'Lengths onto the grid too', onSelect: () => change((l) => quantize(l, step() || TPQ / 4, { ends: true })) },
-    { label: 'A little off, as played by hand', onSelect: () => change((l) => humanize(l)) },
+    { label: $t('Quantize'), hint: 'Q', onSelect: () => change((l) => quantize(l, step() || TPQ / 4)) },
+    { label: $t('Quantize 50%'), onSelect: () => change((l) => quantize(l, step() || TPQ / 4, { strength: 0.5 })) },
+    { label: $t('Quantize lengths too'), onSelect: () => change((l) => quantize(l, step() || TPQ / 4, { ends: true })) },
+    { label: $t('Humanize'), onSelect: () => change((l) => humanize(l)) },
     { sep: true },
-    { label: 'Into the song’s scale', onSelect: () => change((l) => l.map((n) => ({ ...n, pitch: toScale(n.pitch, v.song.key, v.song.scale) }))) },
-    { label: 'Up an octave', hint: 'Shift ↑', onSelect: () => change((l) => transpose(l, 12)) },
-    { label: 'Down an octave', hint: 'Shift ↓', onSelect: () => change((l) => transpose(l, -12)) },
+    { label: $t('Fit to scale'), onSelect: () => change((l) => l.map((n) => ({ ...n, pitch: toScale(n.pitch, v.song.key, v.song.scale) }))) },
+    { label: $t('Up one octave'), hint: $t('Shift ↑'), onSelect: () => change((l) => transpose(l, 12)) },
+    { label: $t('Down one octave'), hint: $t('Shift ↓'), onSelect: () => change((l) => transpose(l, -12)) },
     { sep: true },
-    { label: 'Held until the next', onSelect: () => change(legato) },
-    { label: 'Backwards', onSelect: () => change(backwards) },
-    { label: 'Broken up, going up', hint: 'Arpeggio', onSelect: () => change((l) => arpeggio(l, step() || TPQ / 4), true) },
-    { label: 'Broken up, up and down', onSelect: () => change((l) => arpeggio(l, step() || TPQ / 4, 'both'), true) },
+    { label: $t('Legato'), onSelect: () => change(legato) },
+    { label: $t('Reverse'), onSelect: () => change(backwards) },
+    { label: $t('Arpeggio, up'), hint: $t('Arpeggio'), onSelect: () => change((l) => arpeggio(l, step() || TPQ / 4), true) },
+    { label: $t('Arpeggio, up and down'), onSelect: () => change((l) => arpeggio(l, step() || TPQ / 4, 'both'), true) },
     { sep: true },
-    { label: 'Twice as fast', onSelect: () => change((l) => l.map((n) => ({ ...n, at: n.at / 2, length: Math.max(1, n.length / 2) }))) },
-    { label: 'Half as fast', onSelect: () => change((l) => l.map((n) => ({ ...n, at: n.at * 2, length: n.length * 2 }))) }
-  ], { label: 'Notes' }) }, 'Change notes', svg(icons.chevron))
+    { label: $t('Double speed'), onSelect: () => change((l) => l.map((n) => ({ ...n, at: n.at / 2, length: Math.max(1, n.length / 2) }))) },
+    { label: $t('Half speed'), onSelect: () => change((l) => l.map((n) => ({ ...n, at: n.at * 2, length: n.length * 2 }))) }
+  ], { label: $t('Notes') }) }, $t('Edit notes'), svg(icons.chevron))
   new ResizeObserver(() => { bound(); draw() }).observe(root)
 
   return { root, show, draw, tools: () => { grid.disabled = more.disabled = v.ro; return [said, grid, more] }, get clip () { return s.clip }, focus: () => canvas.focus({ preventScroll: true }), change }

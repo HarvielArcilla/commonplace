@@ -2,6 +2,7 @@
 // sentence at a time, the word being said marked, and on to the next page.
 // From Margins (github.com/HarvielArcilla/margins, MIT).
 
+import { $t } from '@commonplace/words'
 import { toast } from '../ui.js'
 import { wordsIn, rangeOf, sentences } from './book-text.js'
 
@@ -50,7 +51,7 @@ export function readingAloud (b, { onScreen, next, changed = () => {} }) {
           }
           const said = await new Promise((resolve) => { u.onend = () => resolve(true); u.onerror = (e) => resolve(['interrupted', 'canceled'].includes(e.error)); synth.speak(u) })
           if (!going()) return
-          if (!said) { stop(); toast('This voice couldn’t be used. Choose another in how the book reads.'); return }
+          if (!said) { stop(); toast($t('This voice couldn’t be used. Choose another in Reading settings.')); return }
         }
       }
       const was = b.location?.start?.cfi
@@ -65,7 +66,7 @@ export function readingAloud (b, { onScreen, next, changed = () => {} }) {
     get on () { return Boolean(run) },
     toggle () {
       if (run) stop()
-      else if (!synth || !voices().length) toast('This computer has no voices to read with. Add one in its settings.')
+      else if (!synth || !voices().length) toast($t('This computer has no text-to-speech voices. Add one in its system settings.'))
       else read()
     },
     // You turned the page: from there.

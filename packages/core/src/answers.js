@@ -13,6 +13,7 @@
 //   ydoc.getMap('keyGrants')   _public: the public key (hex X25519);
 //                              userId -> the private half, sealed to them
 
+import { $t } from '@commonplace/words'
 import { sealTo, openSealed, newEncryptionKeyPair } from './seal.js'
 import { RESPONSES } from './respond.js'
 
@@ -57,7 +58,7 @@ export function answerKey (ydoc, identity) {
 // Something sealed so that the file's editors can read it.
 export function sealForEditors (ydoc, body) {
   const pub = ydoc.getMap(KEY_GRANTS).get(PUBLIC_KEY)
-  if (!pub) throw new Error('This isn’t ready for answers yet. Its owner needs to open it once.')
+  if (!pub) throw new Error($t('This form isn’t ready for responses yet. Its owner needs to open it once.'))
   return sealTo(pub, Buffer.from(JSON.stringify(body)))
 }
 

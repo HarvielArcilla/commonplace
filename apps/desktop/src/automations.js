@@ -21,6 +21,7 @@
 //
 // Kept in automations.json beside the Drive, encrypted as files are.
 
+import { $t, locale, within } from '@commonplace/words'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { canEdit } from '@commonplace/core'
@@ -44,14 +45,17 @@ const DAY_MS = 864e5
 const FIELD = /\{\{\s*([^{}\n]{1,80}?)\s*\}\}/g
 const INBOX = null // my own tasks, in no project (drive/parts/tasks.js)
 const NOT_FILES = new Set(['folder', 'task', 'chat', 'mail'])
-const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+const DAYS = [$t('Sunday'), $t('Monday'), $t('Tuesday'), $t('Wednesday'), $t('Thursday'), $t('Friday'), $t('Saturday')]
 
 const pad = (n) => String(n).padStart(2, '0')
 const dayOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-const said = (d) => d.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
+const said = (d) => d.toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' })
 const fill = (words, names) => String(words ?? '').replace(FIELD, (as, name) => names.get(name.toLowerCase()) ?? as)
+// A word of the app's own that goes in {{ }}: in the reader's language, and in
+// English, so an automation works on after the language changes.
+const known = (word, value) => [[word, value], [$t(word), value]]
 // What a question's answer goes by in {{ }}.
-export const wordFor = (title) => String(title || 'Untitled question').replace(/[{}\s]+/g, ' ').trim().slice(0, 80)
+export const wordFor = (title) => String(title || $t('Untitled question')).replace(/[{}\s]+/g, ' ').trim().slice(0, 80)
 const wants = (cond, message) => { if (!cond) throw new Error(message) }
 
 // The last time one that runs by the clock was due: at or before now.
@@ -114,7 +118,7 @@ export class Automations {
     this.changed()
   }
 
-  _rule (id) { const r = this.rules.find((x) => x.id === id); wants(r, 'That automation was deleted.'); return r }
+  _rule (id) { const r = this.rules.find((x) => x.id === id); wants(r, $t('This automation was deleted.')); return r }
 
   // ---- for the window -----------------------------------------------------------------
 
@@ -128,9 +132,9 @@ export class Automations {
     const people = (docId) => (this.drive.describe(docId)?.members || []).map((m) => ({ id: m.userId, name: m.name }))
     const files = (kind) => this.drive.list().filter((f) => f.kind === kind && !f.trashedAt && this.drive.getDoc(f.docId))
     return {
-      tables: files('table').map((f) => ({ docId: f.docId, title: f.title || 'Untitled', edit: canEdit(f.role), people: people(f.docId), tables: reader(this.drive.getDoc(f.docId).ydoc).tables.map((t) => ({ id: t.id, name: t.name, fields: t.fields.map((x) => ({ ...x, set: !TYPES[x.type].made && x.type !== 'file' })) })) })),
-      forms: files('form').filter((f) => canEdit(f.role)).map((f) => ({ docId: f.docId, title: f.title || 'Untitled', questions: readQuestions(this.drive.getDoc(f.docId).ydoc).map((q) => wordFor(q.title)) })),
-      projects: files('project').map((f) => ({ docId: f.docId, title: f.title || 'Untitled', edit: canEdit(f.role), people: people(f.docId), lists: readLists(this.drive.getDoc(f.docId).ydoc).map((l) => ({ id: l.id, name: l.name })) }))
+      tables: files('table').map((f) => ({ docId: f.docId, title: f.title || $t('Untitled'), edit: canEdit(f.role), people: people(f.docId), tables: reader(this.drive.getDoc(f.docId).ydoc).tables.map((t) => ({ id: t.id, name: t.name, fields: t.fields.map((x) => ({ ...x, set: !TYPES[x.type].made && x.type !== 'file' })) })) })),
+      forms: files('form').filter((f) => canEdit(f.role)).map((f) => ({ docId: f.docId, title: f.title || $t('Untitled'), questions: readQuestions(this.drive.getDoc(f.docId).ydoc).map((q) => wordFor(q.title)) })),
+      projects: files('project').map((f) => ({ docId: f.docId, title: f.title || $t('Untitled'), edit: canEdit(f.role), people: people(f.docId), lists: readLists(this.drive.getDoc(f.docId).ydoc).map((l) => ({ id: l.id, name: l.name })) }))
     }
   }
 
@@ -139,14 +143,14 @@ export class Automations {
   save ({ id = null, when, then, past = false }) {
     const rule = { when: this._cleanWhen(when), then: this._cleanThen(then, when) }
     const old = id && this._rule(id)
-    if (!old) wants(this.rules.length < MOST_RULES, `There can be ${MOST_RULES} automations. Delete one first.`)
+    if (!old) wants(this.rules.length < MOST_RULES, $t('You can have up to {MOSTRULES} automations. Delete one first.', { MOSTRULES: MOST_RULES }))
     const same = old && JSON.stringify(old.when) === JSON.stringify(rule.when)
     const next = old || { id: randomBytes(6).toString('hex'), madeAt: this.now(), runs: [], log: [] }
     Object.assign(next, rule, { on: true, problem: null, part: null })
     if (!old) this.rules.push(next)
     if (!same) {
       const now = rule.when.type === 'time' ? null : this._matches(next)
-      wants(rule.when.type === 'time' || now, 'What it watches isn’t here yet. Try again once it has arrived.')
+      wants(rule.when.type === 'time' || now, $t('The item this automation watches hasn’t synced yet. Try again after it arrives.'))
       this.seen.set(next.id, new Set(past ? [] : now?.keys()))
       this.waiting.delete(next.id)
       next.lastDue = rule.when.type === 'time' ? lastDue(rule.when, new Date(this.now())) : null
@@ -189,29 +193,29 @@ export class Automations {
 
   // ---- what they say ---------------------------------------------------------------------
 
-  _title (docId) { return docId ? this.drive.files.get(docId)?.title || 'a file that’s gone' : 'your inbox' }
-  _folder (id) { return this.drive.listFolders().find((f) => f.id === id)?.name || 'a folder that’s gone' }
+  _title (docId) { return docId ? this.drive.files.get(docId)?.title || $t('a deleted file') : $t('your inbox') }
+  _folder (id) { return this.drive.listFolders().find((f) => f.id === id)?.name || $t('a deleted folder') }
   _table (docId, tableId) { const doc = this.drive.getDoc(docId); return doc ? reader(doc.ydoc).table(tableId) : null }
 
   describe ({ when: w, then }) {
-    return `${this._saysWhen(w)}, ${then.map((a) => { const s = this._saysDo(a, { when: w }); return s[0].toLowerCase() + s.slice(1) }).join(', then ')}`
+    return `${this._saysWhen(w)}: ${then.map((a) => within(this._saysDo(a, { when: w }))).join('; ')}`
   }
 
   _saysWhen (w) {
-    if (w.type === 'time') return `${{ day: 'Every day', weekday: 'Every weekday', week: `Every ${DAYS[w.on]}`, month: `On day ${w.on} of each month` }[w.every]} at ${w.at}`
-    if (w.type === 'file') return `When a file is added to ${this._folder(w.folderId)}`
-    if (w.type === 'answer') return `When “${this._title(w.docId)}” is answered`
-    if (w.type === 'approved') return w.docId ? `When “${this._title(w.docId)}” is approved` : `When a file in ${this._folder(w.folderId)} is approved`
+    if (w.type === 'time') return `${{ day: $t('Every day'), weekday: $t('Every weekday'), week: $t('Every {DAYS}', { DAYS: DAYS[w.on] }), month: $t('On day {on} of each month', { on: w.on }) }[w.every]} at ${w.at}`
+    if (w.type === 'file') return $t('When a file is added to {folder}', { folder: this._folder(w.folderId) })
+    if (w.type === 'answer') return $t('When “{title}” gets a response', { title: this._title(w.docId) })
+    if (w.type === 'approved') return w.docId ? $t('When “{title}” is approved', { title: this._title(w.docId) }) : $t('When a file in {folder} is approved', { folder: this._folder(w.folderId) })
     if (w.type === 'task') {
       const list = w.is !== 'new' && w.is !== 'done' && readLists(this.drive.getDoc(w.docId)?.ydoc || this.drive.workOf(INBOX)).find((l) => l.id === w.is)
-      return `When a task in ${this._title(w.docId)} is ${w.is === 'new' ? 'added' : w.is === 'done' ? 'done' : `in ${list?.name || 'a list that’s gone'}`}`
+      return $t('When a task in {title} is {isNew, select, true {added} other {{isDone, select, true {done} other {in {name}}}}}', { title: this._title(w.docId), name: !(w.is === 'new') && !(w.is === 'done') ? list?.name || $t('a deleted list') : '', isDone: !(w.is === 'new') && w.is === 'done', isNew: w.is === 'new' })
     }
     const t = this._table(w.docId, w.tableId)
-    const where = t ? (t.name === this._title(w.docId) ? t.name : `${t.name} (${this._title(w.docId)})`) : 'a table that’s gone'
-    if (!w.test) return `When a record is added to ${where}`
+    const where = t ? (t.name === this._title(w.docId) ? t.name : `${t.name} (${this._title(w.docId)})`) : $t('a deleted table')
+    if (!w.test) return $t('When a record is added to {where}', { where })
     const f = t?.fields.find((x) => x.id === w.test.field)
     const value = f?.options?.find((o) => o.id === w.test.value)?.name || this._nameOf(w.docId, w.test.value) || w.test.value
-    return `When ${f?.name || 'a column that’s gone'} ${f ? opsFor(f).find(([id]) => id === w.test.op)?.[1] : ''}${f && needsValue(f, w.test.op) ? ` ${value}` : ''} in ${where}`
+    return $t('When {name} {hasF, select, true {{find}} other {}}{hasF2, select, true { {value}} other {}} in {where}', { name: f?.name || $t('a deleted column'), find: f ? opsFor(f).find(([id]) => id === w.test.op)?.[1] : '', hasF: Boolean(f), value, hasF2: Boolean(f && needsValue(f, w.test.op)), where })
   }
 
   _nameOf (docId, userId) { return this.drive.describe(docId)?.members?.find((m) => m.userId === userId)?.name || null }
@@ -219,14 +223,14 @@ export class Automations {
   // names: what's filled in, or null to say it as it was written. done: said
   // of something it has done.
   _saysDo (a, rule, names = null, done = false) {
-    const [add, set, make, say, tell] = done ? ['Added', 'Set', 'Made', 'Said', 'Told you'] : ['Add', 'Set', 'Make', 'Say', 'Tell me']
+    const [add, set, make, say, tell] = done ? [$t('Added'), $t('Set'), $t('Created'), $t('Posted'), $t('Notified you:')] : [$t('Add'), $t('Set'), $t('Create'), $t('Post'), $t('Notify me:')]
     const f = (words) => (names ? fill(words, names) : words)
-    if (a.do === 'task') return `${add} the task “${f(a.title)}” to ${this._title(a.docId)}`
-    if (a.do === 'record') return `${add} a record to ${this._table(a.docId, a.tableId)?.name || 'a table that’s gone'}`
-    if (a.do === 'set') return `${set} ${this._table(rule.when.docId, rule.when.tableId)?.fields.find((x) => x.id === a.field)?.name || 'a column that’s gone'} to ${f(a.value) || 'nothing'}`
-    if (a.do === 'page') return `${make} “${f(a.title)}”${a.folderId ? ` in ${this._folder(a.folderId)}` : ''}`
-    if (a.do === 'report') return `${done ? 'Wrote' : 'Write'} an update on ${this._title(a.docId)}`
-    if (a.do === 'chat') return `${say} “${f(a.text)}” in ${this._folder(a.folderId)}’s chat`
+    if (a.do === 'task') return $t('{add} the task “{title}” to {title2}', { add, title: f(a.title), title2: this._title(a.docId) })
+    if (a.do === 'record') return $t('{add} a record to {name}', { add, name: this._table(a.docId, a.tableId)?.name || $t('a deleted table') })
+    if (a.do === 'set') return `${set} ${this._table(rule.when.docId, rule.when.tableId)?.fields.find((x) => x.id === a.field)?.name || $t('a deleted column')} to ${f(a.value) || 'nothing'}`
+    if (a.do === 'page') return $t('{make} “{title}”{hasFolderId, select, true { in {folder}} other {}}', { make, title: f(a.title), folder: a.folderId ? this._folder(a.folderId) : '', hasFolderId: Boolean(a.folderId) })
+    if (a.do === 'report') return $t('{hasDone, select, true {Wrote} other {Write}} an update on {title}', { hasDone: Boolean(done), title: this._title(a.docId) })
+    if (a.do === 'chat') return $t('{say} “{f}” in {folder}’s chat', { say, f: f(a.text), folder: this._folder(a.folderId) })
     return `${tell} “${f(a.text)}”`
   }
 
@@ -235,55 +239,55 @@ export class Automations {
   _cleanWhen (w = {}) {
     const id = (x) => (typeof x === 'string' && x ? x : null)
     if (w.type === 'time') {
-      wants(['day', 'weekday', 'week', 'month'].includes(w.every), 'Say how often.')
-      wants(/^([01]\d|2[0-3]):[0-5]\d$/.test(w.at || ''), 'Say what time.')
+      wants(['day', 'weekday', 'week', 'month'].includes(w.every), $t('Choose how often.'))
+      wants(/^([01]\d|2[0-3]):[0-5]\d$/.test(w.at || ''), $t('Choose a time.'))
       const on = Number(w.on)
-      wants(w.every !== 'week' || (on >= 0 && on <= 6), 'Say which day.')
-      wants(w.every !== 'month' || (on >= 1 && on <= 28), 'Choose a day from 1 to 28, which every month has.')
+      wants(w.every !== 'week' || (on >= 0 && on <= 6), $t('Choose a day.'))
+      wants(w.every !== 'month' || (on >= 1 && on <= 28), $t('Choose a day from 1 to 28, so that it exists in every month.'))
       return { type: 'time', every: w.every, on: ['week', 'month'].includes(w.every) ? on : null, at: w.at }
     }
-    if (w.type === 'file') { wants(id(w.folderId), 'Choose a folder.'); return { type: 'file', folderId: w.folderId } }
-    if (w.type === 'answer') { wants(id(w.docId), 'Choose a form.'); return { type: 'answer', docId: w.docId } }
-    if (w.type === 'approved') { wants(id(w.docId) || id(w.folderId), 'Choose a file or a folder.'); return id(w.docId) ? { type: 'approved', docId: w.docId } : { type: 'approved', folderId: w.folderId } }
-    if (w.type === 'task') { wants(w.docId === null || id(w.docId), 'Choose a project.'); wants(id(w.is), 'Say what should have happened to the task.'); return { type: 'task', docId: w.docId, is: w.is } }
-    wants(w.type === 'record' && id(w.docId) && id(w.tableId), 'Choose a table.')
+    if (w.type === 'file') { wants(id(w.folderId), $t('Choose a folder.')); return { type: 'file', folderId: w.folderId } }
+    if (w.type === 'answer') { wants(id(w.docId), $t('Choose a form.')); return { type: 'answer', docId: w.docId } }
+    if (w.type === 'approved') { wants(id(w.docId) || id(w.folderId), $t('Choose a file or a folder.')); return id(w.docId) ? { type: 'approved', docId: w.docId } : { type: 'approved', folderId: w.folderId } }
+    if (w.type === 'task') { wants(w.docId === null || id(w.docId), $t('Choose a project.')); wants(id(w.is), $t('Choose what must happen to the task.')); return { type: 'task', docId: w.docId, is: w.is } }
+    wants(w.type === 'record' && id(w.docId) && id(w.tableId), $t('Choose a table.'))
     if (!w.test) return { type: 'record', docId: w.docId, tableId: w.tableId, test: null }
     const f = this._table(w.docId, w.tableId)?.fields.find((x) => x.id === w.test.field)
-    wants(f, 'Choose a column.')
-    wants(opsFor(f).some(([op]) => op === w.test.op), 'Say what the column should be.')
+    wants(f, $t('Choose a column.'))
+    wants(opsFor(f).some(([op]) => op === w.test.op), $t('Choose the column’s value.'))
     const value = needsValue(f, w.test.op) ? String(w.test.value ?? '').trim().slice(0, 200) : ''
-    wants(value || !needsValue(f, w.test.op), `Say what ${f.name} should be.`)
+    wants(value || !needsValue(f, w.test.op), $t('Enter a value for {name}.', { name: f.name }))
     return { type: 'record', docId: w.docId, tableId: w.tableId, test: { field: f.id, op: w.test.op, value } }
   }
 
   _cleanThen (list, when) {
-    wants(Array.isArray(list) && list.length, 'Say what it should do.')
-    wants(list.length <= 5, 'One automation can do up to five things.')
+    wants(Array.isArray(list) && list.length, $t('Add at least one action.'))
+    wants(list.length <= 5, $t('An automation can have up to five actions.'))
     const words = (s, most = 500) => String(s ?? '').trim().slice(0, most)
     return list.map((a) => {
       if (a.do === 'task') {
-        wants(words(a.title), 'Give the task a title.')
+        wants(words(a.title), $t('Enter a task title.'))
         const due = a.dueIn === '' || a.dueIn == null ? null : Math.round(Number(a.dueIn))
-        wants(due == null || (due >= 0 && due <= 3650), 'Say in how many days it’s due.')
+        wants(due == null || (due >= 0 && due <= 3650), $t('Enter the number of days until it’s due.'))
         return { do: 'task', docId: a.docId || null, list: a.list || null, title: words(a.title), notes: words(a.notes, 2000), assignee: a.assignee || null, dueIn: due }
       }
       if (a.do === 'record') {
         const t = this._table(a.docId, a.tableId)
-        wants(t, 'Choose a table to add to.')
+        wants(t, $t('Choose a table to add to.'))
         const values = Object.fromEntries(Object.entries(a.values || {}).filter(([k, v]) => t.fields.some((f) => f.id === k) && words(v)).map(([k, v]) => [k, words(v, 2000)]))
-        wants(Object.keys(values).length, 'Fill in at least one column.')
+        wants(Object.keys(values).length, $t('Fill in at least one column.'))
         return { do: 'record', docId: a.docId, tableId: a.tableId, values }
       }
       if (a.do === 'set') {
-        wants(when.type === 'record', 'Only an automation that watches a table can change its records.')
-        wants(this._table(when.docId, when.tableId)?.fields.some((f) => f.id === a.field), 'Choose a column to set.')
+        wants(when.type === 'record', $t('Only an automation that watches a table can change its records.'))
+        wants(this._table(when.docId, when.tableId)?.fields.some((f) => f.id === a.field), $t('Choose a column to update.'))
         return { do: 'set', field: a.field, value: words(a.value) }
       }
-      if (a.do === 'page') { wants(words(a.title), 'Give the page a name.'); return { do: 'page', template: a.template || null, folderId: a.folderId || null, title: words(a.title, 200) } }
-      if (a.do === 'report') { wants(a.docId, 'Choose a project.'); return { do: 'report', docId: a.docId } }
-      if (a.do === 'chat') { wants(a.folderId, 'Choose a shared folder.'); wants(words(a.text), 'Say what to write in the chat.'); return { do: 'chat', folderId: a.folderId, text: words(a.text, 2000) } }
-      wants(a.do === 'tell', 'Choose what it should do.')
-      wants(words(a.text), 'Say what it should tell you.')
+      if (a.do === 'page') { wants(words(a.title), $t('Enter a page name.')); return { do: 'page', template: a.template || null, folderId: a.folderId || null, title: words(a.title, 200) } }
+      if (a.do === 'report') { wants(a.docId, $t('Choose a project.')); return { do: 'report', docId: a.docId } }
+      if (a.do === 'chat') { wants(a.folderId, $t('Choose a shared folder.')); wants(words(a.text), $t('Enter a chat message.')); return { do: 'chat', folderId: a.folderId, text: words(a.text, 2000) } }
+      wants(a.do === 'tell', $t('Choose an action.'))
+      wants(words(a.text), $t('Enter the notification text.'))
       return { do: 'tell', text: words(a.text) }
     })
   }
@@ -309,7 +313,7 @@ export class Automations {
       if (w.test && !f) return null
       for (const rec of r.records(t.id)) {
         if (f && !passes(f, r.value(t.id, rec, f), w.test)) continue
-        out.set(rec.id, { look: () => JSON.stringify(rec), docId: w.docId, rec: rec.id, named: () => Boolean(text(t.fields[0], r.value(t.id, rec, t.fields[0]))), names: () => [['Name', text(t.fields[0], r.value(t.id, rec, t.fields[0]))], ...t.fields.map((x) => [x.name, text(x, r.value(t.id, rec, x))])] })
+        out.set(rec.id, { look: () => JSON.stringify(rec), docId: w.docId, rec: rec.id, named: () => Boolean(text(t.fields[0], r.value(t.id, rec, t.fields[0]))), names: () => [...known('Name', text(t.fields[0], r.value(t.id, rec, t.fields[0]))), ...t.fields.map((x) => [x.name, text(x, r.value(t.id, rec, x))])] })
       }
       return out
     }
@@ -320,7 +324,7 @@ export class Automations {
       for (const c of allCards(board)) {
         if (w.is === 'done' ? !isFinished(board, c) : w.is !== 'new' && c.list !== w.is) continue
         const { title, notes, list, due, assignee } = c
-        out.set(c.id, { look: () => JSON.stringify([title, notes, list, due, assignee]), docId: w.docId, named: () => Boolean(title), names: () => [['Task', title], ['Title', title], ['Notes', notes || ''], ['Due', due || ''], ['List', lists.find((l) => l.id === list)?.name || ''], ['Who', (assignee && w.docId && this._nameOf(w.docId, assignee)) || '']] })
+        out.set(c.id, { look: () => JSON.stringify([title, notes, list, due, assignee]), docId: w.docId, named: () => Boolean(title), names: () => [...known('Task', title), ...known('Title', title), ...known('Notes', notes || ''), ...known('Due', due || ''), ...known('List', lists.find((l) => l.id === list)?.name || ''), ...known('Assignee', (assignee && w.docId && this._nameOf(w.docId, assignee)) || '')] })
       }
       return out
     }
@@ -332,7 +336,7 @@ export class Automations {
       for (const a of all) {
         // (By the question's words now, or as they were when it was answered.)
         const titles = new Map([...Object.entries(a.questions), ...questions.map((q) => [q.id, q.title])])
-        out.set(a.id, { look: () => String(a.at), docId: w.docId, named: () => true, names: () => [['Who', a.name], ['Name', a.name], ['Answered', dayOf(new Date(a.at))], ...[...titles].map(([qid, title]) => [wordFor(title), answerText(a.answers[qid])])] })
+        out.set(a.id, { look: () => String(a.at), docId: w.docId, named: () => true, names: () => [...known('Respondent', a.name), ...known('Name', a.name), ...known('Submitted', dayOf(new Date(a.at))), ...[...titles].map(([qid, title]) => [wordFor(title), answerText(a.answers[qid])])] })
       }
       return out
     }
@@ -344,14 +348,14 @@ export class Automations {
       if (f.waitingForPeer) continue
       const ask = w.type === 'approved' && drive.glance(f.docId).signoff?.find((a) => a.kind === 'approve' && !a.ended)
       if (w.type === 'approved' && (!ask || f.signoff?.approve?.state !== 'done')) continue
-      out.set(ask ? `${f.docId}:${ask.id}` : f.docId, { look: () => f.title || '', docId: f.docId, named: () => Boolean(f.title), names: () => [['File', f.title || ''], ['Title', f.title || ''], ['Who', f.owner?.name || '']] })
+      out.set(ask ? `${f.docId}:${ask.id}` : f.docId, { look: () => f.title || '', docId: f.docId, named: () => Boolean(f.title), names: () => [...known('File', f.title || ''), ...known('Title', f.title || ''), ...known('Owner', f.owner?.name || '')] })
     }
     return out
   }
 
   _names (thing, at = this.now()) {
     const d = new Date(at)
-    return new Map([['Date', said(d)], ['Today', said(d)], ['Weekday', DAYS[d.getDay()]], ...(thing.names?.call ? thing.names() : [])].map(([k, v]) => [k.toLowerCase(), v]))
+    return new Map([...known('Date', said(d)), ...known('Today', said(d)), ...known('Weekday', DAYS[d.getDay()]), ...(thing.names?.call ? thing.names() : [])].map(([k, v]) => [k.toLowerCase(), v]))
   }
 
   // ---- running ---------------------------------------------------------------------------------
@@ -412,7 +416,7 @@ export class Automations {
     const now = this.now()
     r.runs = r.runs.filter((t) => now - t < 3600e3)
     const most = r.when.type === 'answer' ? MOST_ANSWERS : MOST
-    if (r.runs.length >= most) { this._stop(r, `It ran ${most} times in an hour, so it was turned off in case something’s wrong. Turn it on to go on.`); return false }
+    if (r.runs.length >= most) { this._stop(r, $t('This automation ran {most} times in an hour, so it was turned off as a precaution. Turn it on again to continue.', { most })); return false }
     r.runs.push(now)
     const names = this._names(thing)
     // (What it had done for this thing before something went wrong isn't done again.)
@@ -437,13 +441,13 @@ export class Automations {
     r.problem = problem
     r.log = [...r.log, { at: this.now(), text: problem, wrong: true, docId: null }].slice(-MOST_LOG)
     this._save()
-    this.tell({ rule: r.id, docId: null, text: `An automation was turned off. ${problem}` })
+    this.tell({ rule: r.id, docId: null, text: $t('An automation was turned off. {problem}', { problem }) })
   }
 
   _editable (docId, what) {
     const f = this.drive.describe(docId)
-    wants(f && !f.trashedAt && this.drive.getDoc(docId), `The ${what} it changes isn’t in your Drive any more.`)
-    wants(canEdit(f.role), `You can only view “${f.title}”, so it can’t change it.`)
+    wants(f && !f.trashedAt && this.drive.getDoc(docId), $t('The {what} it changes is no longer in your Drive.', { what }))
+    wants(canEdit(f.role), $t('You can only view “{title}”, so it can’t change it.', { title: f.title }))
     return this.drive.getDoc(docId).ydoc
   }
 
@@ -455,7 +459,7 @@ export class Automations {
       const fields = { notes: f(a.notes), due: a.dueIn == null ? null : dayOf(new Date(this.now() + a.dueIn * DAY_MS)), assignee: a.assignee }
       if (a.docId) {
         this._editable(a.docId, 'project')
-        wants(!a.list || readLists(drive.getDoc(a.docId).ydoc).some((l) => l.id === a.list), `The list it adds to in “${this._title(a.docId)}” was deleted.`)
+        wants(!a.list || readLists(drive.getDoc(a.docId).ydoc).some((l) => l.id === a.list), $t('The list it adds to in “{title}” was deleted.', { title: this._title(a.docId) }))
       }
       this.made.set(a.docId ? links.addTask(a.docId, a.list, f(a.title), fields) : drive.jot(f(a.title), fields), this.now())
       return a.docId
@@ -465,9 +469,9 @@ export class Automations {
       const ydoc = this._editable(docId, 'table')
       const beside = tablesOf(drive, docId)
       const t = beside?.table(tableId)
-      wants(t, `The table it changes in “${this._title(docId)}” was deleted.`)
+      wants(t, $t('The table it changes in “{title}” was deleted.', { title: this._title(docId) }))
       const people = Object.fromEntries((drive.describe(docId).members || []).map((m) => [m.userId, m.name]))
-      const column = (id) => { const x = t.fields.find((y) => y.id === id); wants(x, `A column it fills in ${t.name} was deleted.`); return x.name }
+      const column = (id) => { const x = t.fields.find((y) => y.id === id); wants(x, $t('A column it fills in {name} was deleted.', { name: t.name })); return x.name }
       const given = a.do === 'set' ? { [column(a.field)]: f(a.value) } : Object.fromEntries(Object.entries(a.values).map(([id, v]) => [column(id), f(v)]))
       const values = valuesFrom(ydoc, t, given, people, beside)
       const by = { id: drive.identity.userId, name: drive.identity.name }
@@ -477,13 +481,13 @@ export class Automations {
       return docId
     }
     if (a.do === 'page') {
-      wants(!a.folderId || drive.listFolders().some((x) => x.id === a.folderId), 'The folder it makes pages in isn’t there any more.')
+      wants(!a.folderId || drive.listFolders().some((x) => x.id === a.folderId), $t('The folder it creates pages in no longer exists.'))
       const docId = a.template ? await drive.templates.create(a.template, { title: f(a.title), folderId: a.folderId }) : await drive.create('markdown', f(a.title), { folderId: a.folderId })
       this.made.set(docId, this.now())
       return docId
     }
     if (a.do === 'report') {
-      wants(drive.describe(a.docId)?.kind === 'project' && !drive.describe(a.docId).trashedAt, 'The project it writes about isn’t in your Drive any more.')
+      wants(drive.describe(a.docId)?.kind === 'project' && !drive.describe(a.docId).trashedAt, $t('The project it writes about is no longer in your Drive.'))
       const docId = await this.report(a.docId)
       this.made.set(docId, this.now())
       return docId

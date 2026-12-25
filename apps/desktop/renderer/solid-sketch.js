@@ -2,6 +2,7 @@
 // and dragging what's still free. The sums are @commonplace/solids (sketch.js,
 // edit.js); what's drawn, solid-over.js. v is the window's own (solid-view.js).
 
+import { $t } from '@commonplace/words'
 import { FIXED, HOW, curvesFrom, curvesOf, inOrder, pointsOf, rulesFrom, settle, sizeFrom, sizeNow } from '@commonplace/solids/sketch'
 import { at as along, far, nearestOn } from '@commonplace/solids/curves'
 import { regionsOf } from '@commonplace/solids/regions'
@@ -15,26 +16,26 @@ import { INK, lonePoints } from './solid-over.js'
 
 const I = (d) => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`
 export const DRAW_TOOLS = [
-  [['select', 'Pick and move', 'V', I('<path d="M4 2.5v10l2.7-2.4 1.7 3.6 1.6-.8-1.700-3.500 3.500-.4z"/>')]],
+  [['select', $t('Select and move'), 'V', I('<path d="M4 2.5v10l2.7-2.4 1.7 3.6 1.6-.8-1.700-3.500 3.500-.4z"/>')]],
   [
-    ['line', 'Line', 'L', I('<path d="M3 13 13 3"/><circle cx="3" cy="13" r="1.300"/><circle cx="13" cy="3" r="1.300"/>')],
-    ['rect', 'Rectangle', 'R', I('<path d="M2.500 4h11v8h-11z"/>')],
-    ['rect2', 'Rectangle, from the middle', 'Shift-R', I('<path d="M2.500 4h11v8h-11z"/><path d="M8 7v2M7 8h2"/>')],
-    ['circle', 'Circle', 'C', I('<circle cx="8" cy="8" r="5.500"/><path d="M8 7.500v1M7.500 8h1"/>')],
-    ['arc', 'Arc: its ends, then how round', 'A', I('<path d="M2.500 12a6.500 6.500 0 0 1 11 0"/>')],
-    ['curve', 'Curve through points (Enter ends it)', 'S', I('<path d="M2 12c2.500-9 4-9 6-4s4 4 6-5"/>')],
-    ['ellipse', 'Ellipse', 'E', I('<ellipse cx="8" cy="8" rx="6" ry="3.800"/>')],
-    ['polygon', 'Even-sided shape', 'P', I('<path d="M5 3h6l3 5-3 5H5L2 8z"/>')],
-    ['slot', 'Slot', 'U', I('<path d="M5 4.500h6a3.500 3.500 0 0 1 0 7H5a3.500 3.500 0 0 1 0-7z"/>')],
-    ['point', 'Point, for a hole', '.', I('<path d="M8 4v8M4 8h8"/>')],
-    ['text', 'Words', 'T', I('<path d="M3.500 4.500V3h9v1.500M8 3v10M6.500 13h3"/>')]
+    ['line', $t('Line'), 'L', I('<path d="M3 13 13 3"/><circle cx="3" cy="13" r="1.300"/><circle cx="13" cy="3" r="1.300"/>')],
+    ['rect', $t('Rectangle'), 'R', I('<path d="M2.500 4h11v8h-11z"/>')],
+    ['rect2', $t('Center rectangle'), $t('Shift-R'), I('<path d="M2.500 4h11v8h-11z"/><path d="M8 7v2M7 8h2"/>')],
+    ['circle', $t('Circle'), 'C', I('<circle cx="8" cy="8" r="5.500"/><path d="M8 7.500v1M7.500 8h1"/>')],
+    ['arc', $t('Arc: two ends, then curvature'), 'A', I('<path d="M2.500 12a6.500 6.500 0 0 1 11 0"/>')],
+    ['curve', $t('Spline through points (Enter to finish)'), 'S', I('<path d="M2 12c2.500-9 4-9 6-4s4 4 6-5"/>')],
+    ['ellipse', $t('Ellipse'), 'E', I('<ellipse cx="8" cy="8" rx="6" ry="3.800"/>')],
+    ['polygon', $t('Regular polygon'), 'P', I('<path d="M5 3h6l3 5-3 5H5L2 8z"/>')],
+    ['slot', $t('Slot'), 'U', I('<path d="M5 4.500h6a3.500 3.500 0 0 1 0 7H5a3.500 3.500 0 0 1 0-7z"/>')],
+    ['point', $t('Point, for holes'), '.', I('<path d="M8 4v8M4 8h8"/>')],
+    ['text', $t('Text'), 'T', I('<path d="M3.500 4.500V3h9v1.500M8 3v10M6.500 13h3"/>')]
   ],
   [
-    ['size', 'Size: click what to measure, then where to write it', 'D', I('<path d="M2.500 5v6M13.500 5v6M2.500 8h11M4.500 6.200 2.500 8l2 1.800M11.500 6.200l2 1.800-2 1.800"/>')],
-    ['trim', 'Trim: click the part to cut off', 'X', I('<circle cx="4" cy="4.500" r="1.700"/><circle cx="4" cy="11.500" r="1.700"/><path d="m5.400 5.500 8.100 6M5.400 10.500l8.100-6"/>')],
-    ['corner', 'Round a corner', 'F', I('<path d="M3 13V8a5 5 0 0 1 5-5h5"/><path d="M3 3h1M6 3h.500M3 6v.500" opacity=".6"/>')],
-    ['mirror', 'Mirror what’s picked, across a line', 'M', I('<path d="M8 2v12" stroke-dasharray="2 1.500"/><path d="M5.500 4.500 2 11h3.500zM10.500 4.500 14 11h-3.500z"/>')],
-    ['trace', 'Trace edges of the model', 'J', I('<path d="M3 5.500 8 3l5 2.500L8 8z"/><path d="M3 10.500 8 13l5-2.500" stroke-dasharray="1.500 1.500"/>')]
+    ['size', $t('Dimension: click what to measure, then where to place it'), 'D', I('<path d="M2.500 5v6M13.500 5v6M2.500 8h11M4.500 6.200 2.500 8l2 1.800M11.500 6.200l2 1.800-2 1.800"/>')],
+    ['trim', $t('Trim: click the segment to remove'), 'X', I('<circle cx="4" cy="4.500" r="1.700"/><circle cx="4" cy="11.500" r="1.700"/><path d="m5.400 5.500 8.100 6M5.400 10.500l8.100-6"/>')],
+    ['corner', $t('Fillet a corner'), 'F', I('<path d="M3 13V8a5 5 0 0 1 5-5h5"/><path d="M3 3h1M6 3h.500M3 6v.500" opacity=".6"/>')],
+    ['mirror', $t('Mirror the selection across a line'), 'M', I('<path d="M8 2v12" stroke-dasharray="2 1.500"/><path d="M5.500 4.500 2 11h3.500zM10.500 4.500 14 11h-3.500z"/>')],
+    ['trace', $t('Project model edges'), 'J', I('<path d="M3 5.500 8 3l5 2.500L8 8z"/><path d="M3 10.500 8 13l5-2.500" stroke-dasharray="1.500 1.500"/>')]
   ]
 ]
 const NEAR = 9 // pixels
@@ -289,7 +290,7 @@ async function click (v, x, y, e) {
       break
     case 'arc':
       if (spots.length < 2) { spots.push(s); break }
-      if (!E.arc(changes, spots[0], spots[1], s.p, opts)) { toast('That’s a straight line. Move the last point to one side.'); return }
+      if (!E.arc(changes, spots[0], spots[1], s.p, opts)) { toast($t('This would be a straight line. Move the last point to one side.')); return }
       if (keep(v, changes)) d.spots = []
       break
     case 'curve':
@@ -318,9 +319,9 @@ async function click (v, x, y, e) {
       keep(v, changes)
       break
     case 'text': {
-      const text = await promptText({ title: 'Words', label: 'What it says', confirm: 'Add' })
+      const text = await promptText({ title: $t('Text'), label: $t('Text'), confirm: $t('Add') })
       if (!text || v.draw !== d) return
-      await v.readLetters('Inter', text)
+      await v.readLetters($t('Inter'), text)
       const id = newId()
       changes[id] = { t: 'text', at: E.pointAt(changes, s), text, face: 'Inter', size: Number(shown(40 * v.scene.pixel() / v.mm, 0)) || 10, turn: 0 }
       if (keep(v, changes)) { d.tool = 'select'; d.picked = new Set([id]); v.changedMode() }
@@ -335,11 +336,11 @@ async function click (v, x, y, e) {
     }
     case 'corner': {
       const id = under(v, x, y)
-      if (d.sk.all.get(id)?.t !== 'point') { toast('Click a corner where two lines meet.'); return }
+      if (d.sk.all.get(id)?.t !== 'point') { toast($t('Click a corner where two lines meet.')); return }
       const lens = [...d.sk.all.values()].filter((l) => l.t === 'line' && (l.a === id || l.b === id)).map((l) => far(...[l.a, l.b].map((q) => { const w = d.sk.all.get(q); return [w.x, w.y] })))
       const r = Number(shown(d.round || Math.min(...lens) / 5, 2)) || 1
       const got = E.corner(d.sk.all, id, r)
-      if (!got) { toast('Two lines have to meet there, longer than the corner’s round.'); return }
+      if (!got) { toast($t('This needs a corner where two lines meet, each longer than the fillet radius.')); return }
       const size = newId()
       const m = got.changes[got.changes[got.arc].c]
       got.changes[size] = { t: 'size', how: 'radius', of: [got.arc], value: String(r), x: m.x, y: m.y }
@@ -348,7 +349,7 @@ async function click (v, x, y, e) {
     }
     case 'mirror': {
       const id = under(v, x, y)
-      if (d.sk.all.get(id)?.t !== 'line') { toast('Click the line to mirror across.'); return }
+      if (d.sk.all.get(id)?.t !== 'line') { toast($t('Click the line to mirror across.')); return }
       const made = E.mirrored(d.sk.all, [...d.picked], id)
       if (made && keep(v, made)) { d.tool = 'select'; v.changedMode() }
       break
@@ -392,7 +393,7 @@ function trace (v, x, y) {
     const [p, q] = [point(ends[0], 0), point(ends[1], 1)]
     const round = turn(m) < turn(b)
     changes[newId()] = { t: 'arc', c: point(o, 'c'), a: round ? p : q, b: round ? q : p, from: ref }
-  } else { toast('Straight edges, and round ones that lie flat to the sketch, can be traced.'); return }
+  } else { toast($t('Only straight edges, and circular edges parallel to the sketch, can be projected.')); return }
   keep(v, changes)
 }
 
@@ -444,9 +445,9 @@ export function editSize (v, id) {
   typeAt(v, at, String(e.value), (text) => {
     const made = v.named(text)
     if (made == null) return false
-    try { const n = work(made, { unit: v.unit, value: v.value }); if (e.how !== 'across' && e.how !== 'up' && n <= 0) throw new Error('It has to be more than nothing.') } catch (err) { toast(err.message); return false }
+    try { const n = work(made, { unit: v.unit, value: v.value }); if (e.how !== 'across' && e.how !== 'up' && n <= 0) throw new Error($t('Enter a value greater than zero.')) } catch (err) { toast(err.message); return false }
     const got = E.withChanges(d.raw, { [id]: { ...e, value: made } }, { unit: v.unit, value: v.value })
-    if (!got.made.ok) { toast('It can’t be that size along with the rest.'); return false }
+    if (!got.made.ok) { toast($t('This dimension conflicts with the others.')); return false }
     setSketch(v.ydoc, d.id, got.changes)
     redo(v)
     v.say()
@@ -456,7 +457,7 @@ export function editSize (v, id) {
 }
 function typeAt (v, [x, y], value, done, { hint = '' } = {}) {
   closeBox(v)
-  const box = el('input', { type: 'text', class: 'solid-type', value, spellcheck: 'false', 'aria-label': 'Size', placeholder: hint })
+  const box = el('input', { type: 'text', class: 'solid-type', value, spellcheck: 'false', 'aria-label': $t('Size'), placeholder: hint })
   Object.assign(box.style, { left: `${x}px`, top: `${y}px` })
   box.onkeydown = (e) => {
     e.stopPropagation()
@@ -473,7 +474,7 @@ export function closeBox (v) { const b = v.typing; v.typing = null; b?.remove() 
 
 async function editText (v, id) {
   const e = v.draw.raw.get(id)
-  const text = await promptText({ title: 'Words', label: 'What it says', value: e.text })
+  const text = await promptText({ title: $t('Text'), label: $t('Text'), value: e.text })
   if (!text || !v.draw) return
   await v.readLetters(e.face, text)
   setSketch(v.ydoc, v.draw.id, { [id]: { ...e, text } })
@@ -558,7 +559,7 @@ export function drawKeys (v, e) {
     return false
   }
   if (e.key === 'g') { guide(v); return true }
-  const key = e.shiftKey && e.key.toUpperCase() === 'R' ? 'Shift-R' : e.key.toUpperCase()
+  const key = e.shiftKey && e.key.toUpperCase() === 'R' ? $t('Shift-R') : e.key.toUpperCase()
   const t = DRAW_TOOLS.flat().find((x) => x[2] === key)
   if (!t) return false
   setTool(v, t[0])
@@ -569,7 +570,7 @@ export function setTool (v, tool) {
   const d = v.draw
   finishWithout(v)
   d.placing = null
-  if (tool === 'mirror' && !d.picked.size) { toast('Pick what to mirror first.'); return }
+  if (tool === 'mirror' && !d.picked.size) { toast($t('Select what to mirror first.')); return }
   // (Picked already: measured, or cut, without picking again.)
   if (tool === 'size' && d.picked.size && d.picked.size < 3) { const got = sizeFrom([...d.picked], d.sk.all); if (got) d.placing = { ids: [...d.picked], ...got } }
   d.tool = tool
@@ -651,6 +652,6 @@ export function paintSketch (v) {
   }
   const at = v.see.to(s.p)
   over.dot(at, 4, s.id || s.on || s.middle ? INK.pick : '#fff', '#141415')
-  const why = s.id ? '' : s.middle ? 'Middle' : s.on ? 'On it' : s.level ? 'Level' : s.upright ? 'Upright' : ''
+  const why = s.id ? '' : s.middle ? $t('Middle') : s.on ? $t('On object') : s.level ? $t('Horizontal') : s.upright ? $t('Vertical') : ''
   if (said || why) over.label([at[0] + 14, at[1] + 20], [said, why].filter(Boolean).join('  '), INK.line)
 }

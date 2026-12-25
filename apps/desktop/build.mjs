@@ -13,7 +13,7 @@ const release = process.argv.includes('--release') || process.env.NODE_ENV === '
 fs.rmSync('renderer/dist', { recursive: true, force: true })
 
 await build({
-  entryPoints: { app: 'renderer/app.js', tab: 'renderer/tab.js', 'book-page': 'renderer/books/book-page.js', vendor: 'renderer/vendor.css' },
+  entryPoints: { app: 'renderer/app.js', tab: 'renderer/tab.js', unlock: 'renderer/unlock.js', 'book-page': 'renderer/books/book-page.js', vendor: 'renderer/vendor.css' },
   outdir: 'renderer/dist',
   bundle: true,
   // (Modules, split: what only some files need, such as the diagram and
@@ -105,6 +105,10 @@ for (const [from, to] of [['tesseract.js-core/tesseract-core-simd-lstm.wasm', 't
 fs.mkdirSync('src/speech', { recursive: true })
 for (const name of ['whisper-node.threads.js', 'whisper-node.threads.wasm']) fs.copyFileSync(`../../node_modules/@fugood/node-whisper-wasm/wasm/${name}`, `src/speech/${name}`)
 
+// What it says in other languages (packages/words), closely packed.
+fs.mkdirSync('src/locales', { recursive: true })
+for (const name of fs.readdirSync('../../packages/words/locales')) if (name !== 'en.json') fs.writeFileSync(`src/locales/${name}`, JSON.stringify(JSON.parse(fs.readFileSync(`../../packages/words/locales/${name}`, 'utf8'))))
+
 // What pdf.js needs for some PDFs (src/pdfjs.js, pdf-open.js).
 const pdfParts = { cmaps: /\.bcmap$|LICENSE/, standard_fonts: /./, wasm: /^(?!quickjs|LICENSE.*QUICKJS)/ }
 for (const [dir, which] of Object.entries(pdfParts)) {
@@ -121,7 +125,7 @@ export const RUNTIME = ['electron', 'hyperswarm', 'hyperdht', 'sodium-native', '
 
 await build({
   // (Data files are read, and workbooks saved, in threads of their own.)
-  entryPoints: { 'main.bundle': 'src/main.js', 'data-worker.bundle': 'src/data-worker.js', 'pack-worker.bundle': 'src/pack-worker.js', 'db-worker.bundle': 'src/db-worker.js', 'words-worker.bundle': 'src/words-worker.js', 'ocr-worker.bundle': 'src/ocr-worker.js', 'speech-worker.bundle': 'src/speech-worker.js', 'server.bundle': 'src/server.js' },
+  entryPoints: { 'language.bundle': 'src/language.js', 'main.bundle': 'src/main.js', 'data-worker.bundle': 'src/data-worker.js', 'pack-worker.bundle': 'src/pack-worker.js', 'db-worker.bundle': 'src/db-worker.js', 'words-worker.bundle': 'src/words-worker.js', 'ocr-worker.bundle': 'src/ocr-worker.js', 'speech-worker.bundle': 'src/speech-worker.js', 'server.bundle': 'src/server.js' },
   outdir: 'src',
   bundle: true,
   format: 'esm',

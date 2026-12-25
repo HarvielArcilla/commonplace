@@ -16,6 +16,7 @@
 // they belong to (allow(docId, hash)), so one file's connection can't be
 // used to find out what other files you have.
 
+import { $t } from '@commonplace/words'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -57,7 +58,7 @@ export class BlobStore {
     try { bytes = fs.readFileSync(this._path(hash)) } catch (err) { if (err.code === 'ENOENT') this._names?.delete(hash); throw err }
     if (!bytes.subarray(0, 4).equals(CHUNK_MAGIC)) return bytes // from before there was a key
     const plain = this.key && open(this.key, bytes.subarray(4))
-    if (!plain) throw new Error('A chunk couldn’t be decrypted with this computer’s storage key.')
+    if (!plain) throw new Error($t('A chunk couldn’t be decrypted with this computer’s storage key.'))
     return plain
   }
   size (hash) { try { return fs.statSync(this._path(hash)).size } catch { return 0 } }

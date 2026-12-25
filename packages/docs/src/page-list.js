@@ -1,5 +1,6 @@
 // The list-of-pages block in a document (commonWiki: see wiki.js).
 
+import { $t } from '@commonplace/words'
 import { Node, mergeAttributes } from '@tiptap/core'
 
 // The block: { where, sort, columns: 'status, owner' }. What it shows is
@@ -16,8 +17,8 @@ export const PageList = Node.create({
     return { where: data('where'), sort: data('sort', 'title'), columns: data('columns') }
   },
   parseHTML () { return [{ tag: 'div[data-type="page-list"]' }] },
-  renderHTML ({ HTMLAttributes }) { return ['div', mergeAttributes(HTMLAttributes, { 'data-type': 'page-list' }), 'A list of pages'] },
-  renderText ({ node }) { return `[List of pages${node.attrs.where ? ` where ${node.attrs.where}` : ''}]` },
+  renderHTML ({ HTMLAttributes }) { return ['div', mergeAttributes(HTMLAttributes, { 'data-type': 'page-list' }), $t('Page list')] },
+  renderText ({ node }) { return $t('[List of pages{hasWhere, select, true { where {where}} other {}}]', { where: node.attrs.where ? node.attrs.where : '', hasWhere: Boolean(node.attrs.where) }) },
   renderMarkdown (node) { return `<!-- pages where="${(node.attrs?.where || '').replace(/"/g, '&quot;')}" sort="${node.attrs?.sort || 'title'}" columns="${node.attrs?.columns || ''}" -->` },
   addCommands () {
     return { insertPageList: (attrs) => ({ commands }) => commands.insertContent({ type: this.name, attrs }) }

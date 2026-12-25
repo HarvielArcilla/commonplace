@@ -1,7 +1,8 @@
 // Tags in the window: the ones a file has, choosing them, and every tag in
 // use. (drive/parts/tags.js says what they are.)
 
-import { el, toast, dialog, promptText, confirmAction, cleanError, openMenu, plural } from './ui.js'
+import { $t } from '@commonplace/words'
+import { el, toast, dialog, promptText, confirmAction, cleanError, openMenu } from './ui.js'
 import { state, cp, can } from './state.js'
 
 const EVERYONE = 'commonplace.tags.everyone' // which kind was made last
@@ -22,7 +23,7 @@ export function tagMarks (f) {
   const tags = f.tags || []
   if (!tags.length) return null
   const rest = tags.slice(2)
-  return el('span', { class: 'tag-marks', title: tags.map((t) => `${t.name} (${t.mine ? 'only you see it' : 'everyone with the file sees it'})`).join('\n') },
+  return el('span', { class: 'tag-marks', title: tags.map((t) => $t('{name} ({hasMine, select, true {visible only to you} other {everyone with the file sees it}})', { name: t.name, hasMine: Boolean(t.mine) })).join('\n') },
     ...tags.slice(0, 2).map((t) => el('span', { class: 'tag-mark' }, `#${t.name}`)), rest.length ? `+${rest.length}` : null)
 }
 
@@ -37,7 +38,7 @@ export async function tagsDialog (docId) {
   let tags = f.tags || []
   const box = el('div', { class: 'tag-box' })
   const known = el('div', { class: 'tag-known' })
-  const input = el('input', { name: 'tag', maxlength: '32', autocomplete: 'off', spellcheck: 'false', placeholder: 'A tag, then Enter' })
+  const input = el('input', { name: 'tag', maxlength: '32', autocomplete: 'off', spellcheck: 'false', placeholder: $t('Type a tag, then press Enter') })
   const change = async (name, on, mine) => {
     try { await cp.setTag(docId, name, on, { mine }) } catch (err) { toast(cleanError(err)); return }
     tags = tags.filter((t) => !same(t.name, name))
@@ -49,18 +50,18 @@ export async function tagsDialog (docId) {
   input.addEventListener('input', () => draw())
   function draw () {
     box.replaceChildren(...(tags.length ? tags : []).map((t) => el('span', { class: 'tag-chip' }, `#${t.name}`,
-      others ? el('button', { type: 'button', class: 'tag-who', disabled: !mayShare || null, title: t.mine ? 'Only you see it. Choose to show it to everyone with the file.' : 'Everyone with the file sees it. Choose to keep it to yourself.', onclick: () => change(t.name, true, !t.mine) }, t.mine ? 'only you' : 'everyone') : null,
-      el('button', { type: 'button', class: 'tag-off', 'aria-label': `Take off ${t.name}`, onclick: () => change(t.name, false) }, '×'))))
+      others ? el('button', { type: 'button', class: 'tag-who', disabled: !mayShare || null, title: t.mine ? $t('Visible only to you. Select to show it to everyone with the file.') : $t('Visible to everyone with the file. Select to make it private.'), onclick: () => change(t.name, true, !t.mine) }, t.mine ? $t('only you') : $t('everyone')) : null,
+      el('button', { type: 'button', class: 'tag-off', 'aria-label': $t('Remove {name}', { name: t.name }), onclick: () => change(t.name, false) }, '×'))))
     const q = input.value.trim().replace(/^#+/, '').toLowerCase()
     const more = allTags().filter((t) => !tags.some((x) => same(x.name, t.name)) && t.name.toLowerCase().includes(q)).slice(0, 12)
     known.replaceChildren(...more.map((t) => el('button', { type: 'button', class: 'tag-chip tag-add', onclick: () => { input.value = ''; change(t.name, true, !everyone) } }, `#${t.name}`)))
   }
   draw()
   await dialog({
-    title: `Tags on “${f.title || 'Untitled'}”`,
-    fields: [box, el('label', { class: 'field' }, 'Add a tag', input), known,
-      others && mayShare ? el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: everyone ? '' : null, onchange: (e) => { everyone = e.target.checked; try { localStorage.setItem(EVERYONE, everyone ? '1' : '0') } catch {} } }), 'New tags are for everyone who has this file') : null].filter(Boolean),
-    confirm: 'Done',
+    title: $t('Tags on “{title}”', { title: f.title || $t('Untitled') }),
+    fields: [box, el('label', { class: 'field' }, $t('Add a tag'), input), known,
+      others && mayShare ? el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: everyone ? '' : null, onchange: (e) => { everyone = e.target.checked; try { localStorage.setItem(EVERYONE, everyone ? '1' : '0') } catch {} } }), $t('Show new tags to everyone who has this file')) : null].filter(Boolean),
+    confirm: $t('Done'),
     cancel: null,
     validate: () => { if (input.value.trim()) add(); return null }
   })
@@ -68,9 +69,9 @@ export async function tagsDialog (docId) {
 
 export function tagMenu (anchor, name, gone) {
   openMenu(anchor, [
-    { label: 'Rename…', onSelect: async () => { const to = await promptText({ title: `Rename #${name}`, label: 'Name', value: name, confirm: 'Rename' }); if (to) { left(await cp.renameTag(name, to)); gone(to) } } },
-    { label: 'Take it off every file…', danger: true, onSelect: async () => { if (await confirmAction({ title: `Take #${name} off every file?`, body: 'The files stay as they are. On files where everyone sees it, it goes for everyone.', confirm: 'Take it off' })) { left(await cp.renameTag(name, '')); gone(null) } } }
+    { label: $t('Rename…'), onSelect: async () => { const to = await promptText({ title: $t('Rename #{name}', { name }), label: $t('Name'), value: name, confirm: $t('Rename') }); if (to) { left(await cp.renameTag(name, to)); gone(to) } } },
+    { label: $t('Remove from all files…'), danger: true, onSelect: async () => { if (await confirmAction({ title: $t('Remove #{name} from all files?', { name }), body: $t('The files themselves aren’t changed. Where the tag is visible to everyone, it’s removed for everyone.'), confirm: $t('Remove') })) { left(await cp.renameTag(name, '')); gone(null) } } }
   ], { label: `#${name}` })
 }
-const left = (n) => { if (n) toast(`${plural(n, 'file')} kept it: you can only view ${n === 1 ? 'it' : 'them'}`) }
+const left = (n) => { if (n) toast($t('{n, plural, one {# file} other {# files}} not changed: you can only view {n, plural, one {it} other {them}}', { n })) }
 

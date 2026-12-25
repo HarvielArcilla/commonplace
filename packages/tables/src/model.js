@@ -14,6 +14,7 @@
 // What's worked out (formulas, lookups, the other side of a link) isn't
 // stored: values.js works it out. No DOM code.
 
+import { $t, locale } from '@commonplace/words'
 import { mapAt, mapsIn } from '@commonplace/core/maps'
 import { newId } from '@commonplace/core/ids'
 import { onceIn } from '@commonplace/core/once'
@@ -27,31 +28,31 @@ export const MAX_RECORDS = 50000
 
 // The kinds of column: what they're called, and whether they're typed in.
 export const TYPES = {
-  text: { name: 'Text' },
-  note: { name: 'Long text' },
-  number: { name: 'Number' },
-  check: { name: 'Checkbox' },
-  choice: { name: 'One of a list' },
-  choices: { name: 'Several of a list' },
-  date: { name: 'Date' },
-  person: { name: 'Person' },
-  place: { name: 'Place' },
-  link: { name: 'Link to records' },
-  file: { name: 'File' },
-  url: { name: 'Web address' },
-  email: { name: 'Email' },
-  phone: { name: 'Phone' },
-  rating: { name: 'Rating' },
-  formula: { name: 'Formula', made: true },
-  lookup: { name: 'Lookup', made: true },
-  rollup: { name: 'Rollup', made: true },
-  back: { name: 'Linked from' },
-  created: { name: 'Date added', made: true },
-  edited: { name: 'Date changed', made: true },
-  by: { name: 'Added by', made: true }
+  text: { name: $t('Text') },
+  note: { name: $t('Long text') },
+  number: { name: $t('Number') },
+  check: { name: $t('Checkbox') },
+  choice: { name: $t('Single select') },
+  choices: { name: $t('Multi-select') },
+  date: { name: $t('Date') },
+  person: { name: $t('Person') },
+  place: { name: $t('Place') },
+  link: { name: $t('Link to records') },
+  file: { name: $t('File') },
+  url: { name: $t('Web address') },
+  email: { name: $t('Email') },
+  phone: { name: $t('Phone') },
+  rating: { name: $t('Rating') },
+  formula: { name: $t('Formula'), made: true },
+  lookup: { name: $t('Lookup'), made: true },
+  rollup: { name: $t('Rollup'), made: true },
+  back: { name: $t('Backlink') },
+  created: { name: $t('Date created'), made: true },
+  edited: { name: $t('Last modified'), made: true },
+  by: { name: $t('Created by'), made: true }
 }
 export const COLORS = ['sand', 'green', 'blue', 'plum', 'rust', 'ochre', 'teal', 'slate']
-export const VIEW_TYPES = { grid: 'Grid', board: 'Board', calendar: 'Calendar', gallery: 'Gallery', map: 'Map' }
+export const VIEW_TYPES = { grid: $t('Grid'), board: $t('Board'), calendar: $t('Calendar'), gallery: $t('Gallery'), map: $t('Map') }
 
 
 const byOrder = (a, b) => (a.order || 0) - (b.order || 0) || (a.id < b.id ? -1 : 1)
@@ -71,7 +72,7 @@ const fieldsMap = (ydoc, id) => tableMap(ydoc, id)?.get('fields')
 export const recordsMap = (ydoc, id) => tableMap(ydoc, id)?.get('records')
 const viewsMap = (ydoc, id) => tableMap(ydoc, id)?.get('views')
 
-export const readTables = (ydoc) => mapsIn(tablesMap(ydoc)).map(([id, t]) => ({ id, name: t.get('name') || 'Table', order: t.get('order') || 0 })).sort(byOrder)
+export const readTables = (ydoc) => mapsIn(tablesMap(ydoc)).map(([id, t]) => ({ id, name: t.get('name') || $t('Table'), order: t.get('order') || 0 })).sort(byOrder)
 export const readFields = (ydoc, tableId) => listOf(fieldsMap(ydoc, tableId))
 export const readViews = (ydoc, tableId) => listOf(viewsMap(ydoc, tableId))
 export const readRecord = (ydoc, tableId, id) => { const r = mapAt(recordsMap(ydoc, tableId), id); return r ? { id, ...r.toJSON() } : null }
@@ -86,15 +87,15 @@ const fill = (map, obj) => { for (const [k, v] of Object.entries(obj)) if (v !==
 // ---- tables ---------------------------------------------------------------------
 
 // fields: [{ name, type, ... }], the first being what records go by.
-export function addTable (ydoc, { name = 'Table', fields = null, records = 0, views = null } = {}) {
+export function addTable (ydoc, { name = $t('Table'), fields = null, records = 0, views = null } = {}) {
   const id = newId()
   change(ydoc, () => {
     const t = new Y.Map()
     tablesMap(ydoc).set(id, t)
     fill(t, { name: String(name).slice(0, 80), order: lastOrder(tablesMap(ydoc)) })
     for (const k of ['fields', 'records', 'views']) t.set(k, new Y.Map())
-    for (const f of fields || [{ name: 'Name', type: 'text' }, { name: 'Notes', type: 'note' }, { name: 'Status', type: 'choice', options: optionsFrom(['To do', 'Doing', 'Done']) }]) addField(ydoc, id, f)
-    for (const v of views || [{ name: 'Everything', type: 'grid' }]) addView(ydoc, id, v)
+    for (const f of fields || [{ name: $t('Name'), type: 'text' }, { name: $t('Notes'), type: 'note' }, { name: $t('Status'), type: 'choice', options: optionsFrom([$t('To do'), $t('Doing'), $t('Done')]) }]) addField(ydoc, id, f)
+    for (const v of views || [{ name: $t('All records'), type: 'grid' }]) addView(ydoc, id, v)
     for (let i = 0; i < records; i++) addRecord(ydoc, id)
   })
   return id
@@ -105,7 +106,7 @@ export const renameTable = (ydoc, id, name) => change(ydoc, () => { if (String(n
 // Its links in other tables go with it.
 export function deleteTable (ydoc, id) {
   change(ydoc, () => {
-    if (tablesMap(ydoc).size < 2) throw new Error('A file has at least one table.')
+    if (tablesMap(ydoc).size < 2) throw new Error($t('A file must have at least one table.'))
     for (const t of readTables(ydoc)) if (t.id !== id) for (const f of readFields(ydoc, t.id)) if (f.table === id) deleteField(ydoc, t.id, f.id)
     tablesMap(ydoc).delete(id)
   })
@@ -120,7 +121,7 @@ export const mainField = (ydoc, tableId) => readFields(ydoc, tableId)[0] || null
 export function addField (ydoc, tableId, { name, type = 'text', after, back = null, ...settings } = {}) {
   const map = fieldsMap(ydoc, tableId)
   if (!map) return null
-  if (!TYPES[type]) throw new Error(`There’s no “${type}” kind of column.`)
+  if (!TYPES[type]) throw new Error($t('There’s no column type named “{type}”.', { type }))
   const id = settings.id || newId()
   delete settings.id
   change(ydoc, () => {
@@ -133,7 +134,7 @@ export function addField (ydoc, tableId, { name, type = 'text', after, back = nu
 
 function freeName (ydoc, tableId, name, but = null) {
   const taken = new Set(readFields(ydoc, tableId).filter((f) => f.id !== but).map((f) => f.name.toLowerCase()))
-  const base = String(name).replace(/[{}]/g, '').trim().slice(0, 80) || 'Column'
+  const base = String(name).replace(/[{}]/g, '').trim().slice(0, 80) || $t('Column')
   let n = base
   for (let i = 2; taken.has(n.toLowerCase()); i++) n = `${base} ${i}`
   return n
@@ -167,7 +168,7 @@ export const moveField = (ydoc, tableId, id, afterId) => change(ydoc, () => {
 
 export function deleteField (ydoc, tableId, id) {
   change(ydoc, () => {
-    if (mainField(ydoc, tableId)?.id === id) throw new Error('The first column is what records go by, so it stays.')
+    if (mainField(ydoc, tableId)?.id === id) throw new Error($t('The first column identifies each record, so it can’t be deleted.'))
     fieldsMap(ydoc, tableId)?.delete(id)
     for (const r of recordsMap(ydoc, tableId)?.values() || []) if (r.has(id)) r.delete(id)
     // (The other side of a link, and what looked through it.)
@@ -305,7 +306,7 @@ export function addRecord (ydoc, tableId, values = {}, { after, by = null, id = 
   if (!map) return null
   change(ydoc, (tr) => {
     const end = endOf(tr, ydoc, tableId, map)
-    if (end.size >= MAX_RECORDS) throw new Error(`A table holds up to ${MAX_RECORDS.toLocaleString('en')} records.`)
+    if (end.size >= MAX_RECORDS) throw new Error($t('A table can have up to {MAXRECORDS} records.', { MAXRECORDS: MAX_RECORDS.toLocaleString(locale()) }))
     const now = Date.now()
     const order = after === undefined ? end.order : placeAfter(readRecords(ydoc, tableId), after, '~order')
     const own = {}
@@ -406,10 +407,10 @@ export const updateView = (ydoc, tableId, id, patch) => change(ydoc, () => {
 })
 
 export const deleteView = (ydoc, tableId, id) => change(ydoc, () => {
-  if (viewsMap(ydoc, tableId).size < 2) throw new Error('A table has at least one view.')
+  if (viewsMap(ydoc, tableId).size < 2) throw new Error($t('A table must have at least one view.'))
   viewsMap(ydoc, tableId).delete(id)
 })
 
 export function initTables (ydoc) {
-  if (!tablesMap(ydoc).size) addTable(ydoc, { name: 'Table 1', records: 3 })
+  if (!tablesMap(ydoc).size) addTable(ydoc, { name: $t('Table 1'), records: 3 })
 }

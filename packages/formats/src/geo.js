@@ -6,6 +6,7 @@
 //
 // (An area with holes gives each hole as its own ring in `holes`.)
 
+import { $t } from '@commonplace/words'
 import { DOMParser } from '@xmldom/xmldom'
 import { openZip } from './zip.js'
 import { feature } from 'topojson-client'
@@ -115,13 +116,13 @@ export async function readPlaces (bytes, ext) {
   if (ext === 'gpx') got = fromGpx(text())
   else if (ext === 'kml') got = fromKml(text())
   else if (ext === 'kmz') {
-    const zip = await openZip(bytes, { max: 512 * 1024 * 1024 }).catch((err) => { throw err.said ? err : new Error('This map couldn’t be read. It may be damaged.') })
+    const zip = await openZip(bytes, { max: 512 * 1024 * 1024 }).catch((err) => { throw err.said ? err : new Error($t('This map couldn’t be read. It may be damaged.')) })
     const f = zip.file('doc.kml') || Object.values(zip.files).find((x) => /\.kml$/i.test(x.name))
-    if (!f) throw new Error('There’s no map in this file.')
+    if (!f) throw new Error($t('This file contains no map.'))
     got = fromKml(await f.async('string'))
   } else {
     let data
-    try { data = JSON.parse(text()) } catch { throw new Error('This map couldn’t be read. It may be damaged.') }
+    try { data = JSON.parse(text()) } catch { throw new Error($t('This map couldn’t be read. It may be damaged.')) }
     if (data?.type === 'Topology') data = { type: 'FeatureCollection', features: Object.values(data.objects || {}).flatMap((o) => { const f = feature(data, o); return f.features || [f] }) }
     got = fromGeoJson(data)
   }
@@ -131,7 +132,7 @@ export async function readPlaces (bytes, ext) {
     if (!s.points.length || (s.kind !== 'point' && s.points.length < 2) || (left -= s.points.length) < 0 || shapes.length >= MAX_SHAPES) continue
     shapes.push(s)
   }
-  if (!shapes.length) throw new Error('There are no places or routes in this file.')
+  if (!shapes.length) throw new Error($t('This file contains no places or routes.'))
   const bounds = [Infinity, Infinity, -Infinity, -Infinity]
   for (const s of shapes) for (const [x, y] of s.points) { bounds[0] = Math.min(bounds[0], x); bounds[1] = Math.min(bounds[1], y); bounds[2] = Math.max(bounds[2], x); bounds[3] = Math.max(bounds[3], y) }
   return { shapes, bounds, stats: measure(shapes.filter((s) => s.kind === 'line'), got.time), cut: shapes.length < got.shapes.filter((s) => s.points.length).length }

@@ -4,6 +4,7 @@
 // writes what it read as an ePub's chapters, pictures and contents. The
 // same file always makes the same ePub, so highlights stay where they were.
 
+import { $t } from '@commonplace/words'
 import JSZip from 'jszip'
 import { inflate } from 'pako'
 import { MOBI } from 'foliate-js/mobi.js'
@@ -63,7 +64,7 @@ export async function toEpub (bytes, ext) {
     zip.file(`OEBPS/${href}`, `<?xml version="1.0" encoding="utf-8"?>\n${body}`)
     chapters.push({ index: i, id: `c${i + 1}`, href, linear: section.linear !== 'no' })
   }
-  if (!chapters.length) throw new Error('This book couldn’t be read. If it’s from the Kindle store, it’s locked to Kindle (DRM).')
+  if (!chapters.length) throw new Error($t('This book couldn’t be read. Books from the Kindle store are protected by DRM and can be read only in Kindle.'))
 
   // Contents: where each entry points, as a chapter of this ePub.
   const where = async (href) => {
@@ -78,12 +79,12 @@ export async function toEpub (bytes, ext) {
     for (const t of list) {
       const href = await where(t.href)
       const kids = await items(t.subitems || [])
-      if (href || kids.length) out.push({ label: t.label || 'Untitled', href: href || kids[0]?.href, kids })
+      if (href || kids.length) out.push({ label: t.label || $t('Untitled'), href: href || kids[0]?.href, kids })
     }
     return out
   }
   let toc = await items(book.toc || [])
-  if (!toc.length) toc = chapters.map((c, n) => ({ label: `Part ${n + 1}`, href: c.href, kids: [] }))
+  if (!toc.length) toc = chapters.map((c, n) => ({ label: $t('Part {n}', { n: n + 1 }), href: c.href, kids: [] }))
   const navList = (list) => `<ol>${list.map((t) => `<li><a href="${esc(t.href)}">${esc(t.label)}</a>${t.kids.length ? navList(t.kids) : ''}</li>`).join('')}</ol>`
   zip.file('OEBPS/nav.xhtml', `<?xml version="1.0" encoding="utf-8"?>\n<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head><body><nav epub:type="toc">${navList(toc)}</nav></body></html>`)
 

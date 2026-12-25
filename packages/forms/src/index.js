@@ -2,6 +2,7 @@
 // merge and restore forms. The builder and the answer view live in the
 // desktop app; sealing answers is in responses.js.
 
+import { $t } from '@commonplace/words'
 import { takeOut } from '@commonplace/core/order'
 import * as Y from 'yjs'
 import { initForm, preview, thumbnail, readQuestions, FORM, QUESTIONS, QUESTION_DATA } from './model.js'
@@ -20,7 +21,7 @@ function units (ydoc) {
   return out
 }
 
-const describe = (q) => [q.title || 'Untitled question', ...(q.options || []).map((o) => `  ○ ${o}`)].join('\n')
+const describe = (q) => [q.title || $t('Untitled question'), ...(q.options || []).map((o) => `  ○ ${o}`)].join('\n')
 const snapshotUnit = (u) => (u?.props ? JSON.stringify(u.props) : null)
 
 // The owner's decision: one version of a question (or the description).
@@ -52,8 +53,8 @@ function resolve (ydoc, rec, choice) {
 export const formsApp = {
   type: 'form',
   kind: 'form',
-  name: 'Form',
-  description: 'Questions people answer. Only people who can edit see the answers. Exports answers as .csv.',
+  name: $t('Form'),
+  description: $t('Collect responses. Only people who can edit see them. Exports responses as .csv.'),
   schemaVersion: 1,
   exports: ['csv'],
   initContent (ydoc) { initForm(ydoc) },

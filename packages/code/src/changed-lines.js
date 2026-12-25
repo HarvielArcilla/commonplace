@@ -2,6 +2,7 @@
 // since the last commit, and where some were taken out. Resting on one shows
 // what was there.
 
+import { $t } from '@commonplace/words'
 import { gutter, GutterMarker } from '@codemirror/view'
 import { StateEffect, StateField, RangeSet } from '@codemirror/state'
 import { diffLines } from 'diff'
@@ -12,7 +13,7 @@ const setMarks = StateEffect.define()
 class Mark extends GutterMarker {
   constructor (what, was) { super(); this.what = what; this.was = was; this.elementClass = `cm-was-${what}` }
   eq (other) { return other.what === this.what && other.was === this.was }
-  toDOM () { const n = document.createElement('span'); n.title = this.was ? `Was:\n${this.was}` : 'New since the last commit'; return n }
+  toDOM () { const n = document.createElement('span'); n.title = this.was ? $t('Was:\n{was}', { was: this.was }) : $t('New since the last commit'); return n }
 }
 
 const marks = StateField.define({

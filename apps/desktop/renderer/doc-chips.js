@@ -6,14 +6,15 @@
 // "Send to a project" turns the selected lines into cards, with person
 // chips as who it's assigned to and date chips as due dates.
 
+import { $t } from '@commonplace/words'
 import { actionItems, dayLabel } from '@commonplace/docs/editor'
 import { dayKey, addDays } from '@commonplace/calendar/model'
-import { el, toast, openMenu, dialog, selectField, plural, cleanError } from './ui.js'
+import { el, toast, openMenu, dialog, selectField, cleanError } from './ui.js'
 import { state, cp, openFile, roleVerb } from './state.js'
 import { pageSuggestions, makePage } from './wiki-view.js'
 
 const MAX_FILES = 6
-const KIND_WORDS = { markdown: 'Document', paged: 'Document', sheet: 'Spreadsheet', slides: 'Presentation', tasks: 'Task list', project: 'Project', calendar: 'Calendar', whiteboard: 'Whiteboard', design: 'Design', form: 'Form', file: 'File' }
+const KIND_WORDS = { markdown: $t('Document'), paged: $t('Document'), sheet: $t('Spreadsheet'), slides: $t('Presentation'), tasks: $t('Task list'), project: $t('Project'), calendar: $t('Calendar'), whiteboard: $t('Whiteboard'), design: $t('Design'), form: $t('Form'), file: $t('File') }
 
 const fileOf = (docId) => state.files.find((f) => f.docId === docId)
 
@@ -79,7 +80,7 @@ export function attachChipMenu (o) {
   const show = () => {
     active = Math.min(active, items.length - 1)
     if (!menu) {
-      menu = el('div', { class: 'chip-menu', role: 'listbox', 'aria-label': 'Insert a person, file, date or page' })
+      menu = el('div', { class: 'chip-menu', role: 'listbox', 'aria-label': $t('Insert a person, file, date or page') })
       document.body.append(menu)
       active = 0
     }
@@ -113,10 +114,10 @@ function suggestions (o, query) {
   const out = []
   const file = fileOf(o.docId)
   const people = [{ userId: state.me.userId, name: state.me.name }, ...(file?.members || []).filter((m) => m.userId !== state.me.userId && m.name && !m.pending)]
-  for (const p of people) if (has(p.name)) out.push({ attrs: { kind: 'person', ref: p.userId, label: p.name }, hint: p.userId === state.me.userId ? 'You' : 'Has access' })
+  for (const p of people) if (has(p.name)) out.push({ attrs: { kind: 'person', ref: p.userId, label: p.name }, hint: p.userId === state.me.userId ? $t('You') : $t('Has access') })
   for (const d of dateSuggestions(q)) out.push(d)
   const files = state.files.filter((f) => f.kind !== 'folder' && f.docId !== o.docId && has(f.title || 'Untitled'))
-  for (const f of files.slice(0, MAX_FILES)) out.push({ attrs: { kind: 'file', ref: f.docId, label: f.title || 'Untitled' }, hint: KIND_WORDS[f.kind] || 'File' })
+  for (const f of files.slice(0, MAX_FILES)) out.push({ attrs: { kind: 'file', ref: f.docId, label: f.title || $t('Untitled') }, hint: KIND_WORDS[f.kind] || $t('File') })
   return out.slice(0, 12)
 }
 
@@ -127,11 +128,11 @@ function dateSuggestions (q) {
   const day = (d, hint) => ({ attrs: { kind: 'date', ref: dayKey(d), label: dayLabel(dayKey(d), today) }, hint })
   const named = [['today', 0], ['tomorrow', 1], ['yesterday', -1]].map(([word, n]) => [word, addDays(today, n)])
   for (let n = 1; n <= 7; n++) { const d = addDays(today, n); named.push([WEEKDAYS[d.getDay()], d]) }
-  if (!q) return [day(named[0][1], 'Today'), day(named[1][1], 'Tomorrow')]
+  if (!q) return [day(named[0][1], $t('Today')), day(named[1][1], $t('Tomorrow'))]
   const out = named.filter(([word]) => word.startsWith(q)).slice(0, 3).map(([word, d]) => day(d, word[0].toUpperCase() + word.slice(1)))
   // A typed date: 2026-10-20, 10/20, Oct 20, 20 October.
   const typed = parseDay(q, today)
-  if (typed) out.unshift(day(typed, 'Date'))
+  if (typed) out.unshift(day(typed, $t('Date')))
   return out
 }
 
@@ -159,41 +160,41 @@ export function openChip (o, attrs, target) {
   const anchor = target?.closest?.('.cp-chip') || target
   if (attrs.kind === 'file' || attrs.kind === 'page') {
     if (fileOf(attrs.ref)) { openFile(attrs.ref); return }
-    toast(`“${attrs.label}” isn’t in your Drive. Ask whoever placed it for an invite.`)
+    toast($t('“{label}” isn’t in your Drive. Ask the person who added it for an invite.', { label: attrs.label }))
     return
   }
   if (attrs.kind === 'person') {
     const member = (fileOf(o.docId)?.members || []).find((m) => m.userId === attrs.ref)
-    const words = attrs.ref === state.me.userId ? 'That’s you.' : member ? `${member.name} can ${roleVerb(member.role)} this file.` : `${attrs.label} doesn’t have this file. Share it with them from Share.`
+    const words = attrs.ref === state.me.userId ? $t('This is you.') : member ? $t('{name} can {roleVerb} this file.', { name: member.name, roleVerb: roleVerb(member.role) }) : $t('{label} doesn’t have access to this file. You can give it from Share.', { label: attrs.label })
     openMenu(anchor, [{ heading: attrs.label }, { label: words, disabled: true }], { label: attrs.label })
     return
   }
   if (attrs.kind === 'date') {
     openMenu(anchor, [
       { heading: attrs.label },
-      { label: 'Add to a calendar…', onSelect: () => addToCalendar(o, attrs) }
+      { label: $t('Add to a calendar…'), onSelect: () => addToCalendar(o, attrs) }
     ], { label: attrs.label })
   }
 }
 
 async function addToCalendar (o, attrs) {
   const calendars = await cp.calendars()
-  if (!calendars.length) { toast('Make a calendar first (New → Calendar), then add dates to it.'); return }
+  if (!calendars.length) { toast($t('Create a calendar first (New → Calendar), then add dates to it.')); return }
   const line = lineAround(o, attrs)
   const res = await dialog({
-    title: `Add to a calendar on ${attrs.label}`,
+    title: $t('Add to a calendar on {label}', { label: attrs.label }),
     fields: [
-      el('label', { class: 'field' }, 'Event', el('input', { name: 'title', value: line, maxlength: '300', autocomplete: 'off' })),
-      selectField({ label: 'Calendar', name: 'calendar', value: calendars[0].docId, options: calendars.map((c) => ({ value: c.docId, label: c.title })) }),
-      el('p', { class: 'fineprint-plain' }, 'Everyone the calendar is shared with will see it.')
+      el('label', { class: 'field' }, $t('Event'), el('input', { name: 'title', value: line, maxlength: '300', autocomplete: 'off' })),
+      selectField({ label: $t('Calendar'), name: 'calendar', value: calendars[0].docId, options: calendars.map((c) => ({ value: c.docId, label: c.title })) }),
+      el('p', { class: 'fineprint-plain' }, $t('Everyone the calendar is shared with will see it.'))
     ],
-    confirm: 'Add event',
-    validate: (d) => (d.title.trim() ? null : 'Give the event a name.')
+    confirm: $t('Add event'),
+    validate: (d) => (d.title.trim() ? null : $t('Enter an event name.'))
   })
   if (res?.action !== 'confirm') return
   try {
     await cp.addEvent(res.data.calendar, { title: res.data.title.trim(), day: attrs.ref })
-    toast(`Added to “${calendars.find((c) => c.docId === res.data.calendar)?.title}”`)
+    toast($t('Added to “{title}”', { title: calendars.find((c) => c.docId === res.data.calendar)?.title }))
   } catch (err) { toast(cleanError(err)) }
 }
 
@@ -217,12 +218,12 @@ export async function sendToTasks (o) {
   const { state: s } = o.editor
   const { from, to, empty } = s.selection
   const items = empty ? actionItems(s.doc, s.selection.$from.before(), s.selection.$from.after()) : actionItems(s.doc, from, to)
-  if (!items.length) { toast('Select the lines to send. Each line becomes a task.'); return }
+  if (!items.length) { toast($t('Select the lines to send. Each line becomes a task.')); return }
   let boards
   try { boards = await cp.taskBoards() } catch (err) { toast(cleanError(err)); return }
-  if (!boards.length) { toast('Start a project first (New), then send tasks to it.'); return }
-  const board = selectField({ label: 'Project', name: 'board', value: boards[0].docId, options: boards.map((b) => ({ value: b.docId, label: b.title })) })
-  const list = selectField({ label: 'List', name: 'list', value: boards[0].lists[0]?.id, options: boards[0].lists.map((l) => ({ value: l.id, label: l.name })) })
+  if (!boards.length) { toast($t('Create a project first (New → Project), then send tasks to it.')); return }
+  const board = selectField({ label: $t('Project'), name: 'board', value: boards[0].docId, options: boards.map((b) => ({ value: b.docId, label: b.title })) })
+  const list = selectField({ label: $t('List'), name: 'list', value: boards[0].lists[0]?.id, options: boards[0].lists.map((l) => ({ value: l.id, label: l.name })) })
   board.querySelector('select').addEventListener('change', (e) => {
     const b = boards.find((x) => x.docId === e.target.value)
     list.querySelector('select').replaceChildren(...(b?.lists || []).map((l) => el('option', { value: l.id }, l.name)))
@@ -232,17 +233,17 @@ export async function sendToTasks (o) {
   const preview = el('ul', { class: 'send-preview' }, ...items.slice(0, 8).map((x) => el('li', {},
     el('span', {}, x.title),
     x.assignee || x.due ? el('span', { class: 'send-meta' }, [x.assignee ? `for ${names.get(x.assignee) || 'someone'}` : '', x.due ? `due ${dayLabel(x.due)}` : ''].filter(Boolean).join(', ')) : null)),
-  items.length > 8 ? el('li', { class: 'send-more' }, `and ${items.length - 8} more`) : null)
+  items.length > 8 ? el('li', { class: 'send-more' }, $t('and {itemsCount} more', { itemsCount: items.length - 8 })) : null)
   const res = await dialog({
-    title: `Send ${plural(items.length, 'task')} to a project`,
+    title: $t('Send {itemsCount, plural, one {# task} other {# tasks}} to a project', { itemsCount: items.length }),
     wide: true,
-    fields: [preview, el('div', { class: 'ev-when' }, board, list), el('p', { class: 'fineprint-plain' }, 'People in a line become who it’s assigned to, and dates become due dates. Everyone in the project will see the tasks.')],
-    confirm: 'Send'
+    fields: [preview, el('div', { class: 'ev-when' }, board, list), el('p', { class: 'fineprint-plain' }, $t('People mentioned in a line become assignees, and dates become due dates. Everyone in the project will see the tasks.'))],
+    confirm: $t('Send')
   })
   if (res?.action !== 'confirm') return
   try {
-    const title = fileOf(o.docId)?.title || 'Untitled'
+    const title = fileOf(o.docId)?.title || $t('Untitled')
     const done = await cp.addCards(res.data.board, res.data.list, items, { docId: o.docId, title })
-    toast(`Added ${plural(done.added, 'task')} to ${done.list} on “${boards.find((b) => b.docId === res.data.board)?.title}”`)
+    toast($t('Added {added, plural, one {# task} other {# tasks}} to {list} on “{title}”', { added: done.added, list: done.list, title: boards.find((b) => b.docId === res.data.board)?.title }))
   } catch (err) { toast(cleanError(err)) }
 }

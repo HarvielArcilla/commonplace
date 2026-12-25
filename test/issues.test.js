@@ -20,7 +20,7 @@ test('keys: numbered as they come, and the same on every computer', () => {
   const [todo] = readLists(d)
   const a = addCard(d, todo.id, 'One')
   assert.equal(issueKey(d, readCard(d, a)), null, 'no key: a plain board')
-  assert.throws(() => setProjectKey(d, 'web site'), /A key is/)
+  assert.throws(() => setProjectKey(d, 'web site'), /A prefix starts with a letter, followed/)
   setProjectKey(d, 'web')
   assert.equal(projectKey(d), 'WEB')
   const b = addCard(d, todo.id, 'Two')

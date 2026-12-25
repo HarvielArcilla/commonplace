@@ -17,6 +17,7 @@
 // they've been given). Whoever may share a linked file can give it to the
 // project's people from here; they choose to take it.
 
+import { $t } from '@commonplace/words'
 import * as Y from 'yjs'
 import { addList, initTasks, readLists, allCards, updateCard, LISTS, LIST_DATA } from '@commonplace/tasks/model'
 import { cardMap, change, newTaskId } from '@commonplace/tasks/where'
@@ -32,7 +33,7 @@ export const GIVEN = 'given'
 // it: its dates on a calendar, sprints, and requests from outside (once it
 // has a queue). Turned off, a room is hidden and nothing in it is lost.
 export const ROOMS = ['calendar', 'sprints', 'requests']
-export const STATUSES = { planned: 'Planned', active: 'Going', paused: 'On hold', done: 'Done' }
+export const STATUSES = { planned: $t('Planned'), active: $t('Active'), paused: $t('On hold'), done: $t('Done') }
 const DOC = /^[0-9a-f]{32}$/
 const MAX_LINKS = 500
 const BOARD_MAPS = [LIST_DATA, SPRINTS, WORKFLOW, FIELDS, TYPES_MAP, VIEWS]

@@ -2,6 +2,7 @@
 // and block, flattened to runs of points, with its words. Fills, hatching
 // and dimensions' own styles aren't kept. Units are the drawing's own.
 
+import { $t } from '@commonplace/words'
 import DxfParser from 'dxf-parser'
 
 const MAX_POINTS = 2000000
@@ -87,7 +88,7 @@ function spline (e) {
 export function readDxf (text) {
   let dxf
   try { dxf = new DxfParser().parseSync(String(text)) } catch {}
-  if (!dxf?.entities) throw new Error('This drawing couldn’t be read. If it’s a binary DXF or a DWG, save it as an ordinary (ASCII) DXF.')
+  if (!dxf?.entities) throw new Error($t('This drawing couldn’t be read. If it’s a binary DXF or a DWG file, save it as an ASCII DXF first.'))
   const lines = []
   const words = []
   const unread = new Set()
@@ -143,7 +144,7 @@ export function readDxf (text) {
     }
   }
   walk(dxf.entities.filter((e) => !e.inPaperSpace), same, 0, 1, 0)
-  if (!lines.length && !words.length) throw new Error('There’s nothing to show in this drawing.')
+  if (!lines.length && !words.length) throw new Error($t('This drawing contains nothing to display.'))
   const bounds = [Infinity, Infinity, -Infinity, -Infinity]
   const grow = ([x, y]) => { bounds[0] = Math.min(bounds[0], x); bounds[1] = Math.min(bounds[1], y); bounds[2] = Math.max(bounds[2], x); bounds[3] = Math.max(bounds[3], y) }
   for (const l of lines) for (const p of l) grow(p)

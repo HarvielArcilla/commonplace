@@ -4,6 +4,7 @@
 //   a part: { type: 'chart', id } or { type: 'cells', sheet, range } (the
 //   range kept by row and column ids, as in rules.js, so it follows its cells)
 
+import { $t } from '@commonplace/words'
 import { CHARTS, TABLES, colName, readSheet, sheetList } from './model.js'
 import { CHART_TYPES, chartData } from './charts.js'
 import { resolveRange, storeRange } from './rules.js'
@@ -36,8 +37,8 @@ export function takeable (ydoc) {
   const sheets = sheetList(ydoc)
   const nameOf = (id) => sheets.find((s) => s.id === id)?.name
   const charts = [...ydoc.getMap(CHARTS)].filter(([, c]) => nameOf(c?.sheet)).sort(([, a], [, b]) => (a.created || 0) - (b.created || 0))
-    .map(([id, c]) => ({ part: { type: 'chart', id }, what: c.title ? `Chart “${c.title}”` : `${CHART_TYPES[c.type] || 'Chart'} on ${nameOf(c.sheet)}` }))
-  const tables = [...ydoc.getMap(TABLES)].filter(([, t]) => nameOf(t?.sheet)).map(([name, t]) => ({ part: { type: 'cells', sheet: t.sheet, range: t.range }, what: `Table ${name}` }))
+    .map(([id, c]) => ({ part: { type: 'chart', id }, what: c.title ? $t('Chart “{title}”', { title: c.title }) : `${CHART_TYPES[c.type] || $t('Chart')} on ${nameOf(c.sheet)}` }))
+  const tables = [...ydoc.getMap(TABLES)].filter(([, t]) => nameOf(t?.sheet)).map(([name, t]) => ({ part: { type: 'cells', sheet: t.sheet, range: t.range }, what: $t('Table {name}', { name }) }))
   return { charts, tables, sheets: sheets.map((s) => ({ id: s.id, name: s.name, range: usedRange(readSheet(ydoc, s.id)) })) }
 }
 
