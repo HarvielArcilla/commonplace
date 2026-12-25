@@ -21,6 +21,7 @@
 import * as Y from 'yjs'
 import { diffArrays, diffChars } from 'diff'
 import { MarkdownManager } from '@tiptap/markdown'
+import { readSafely } from './markdown-safe.js'
 import { yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap'
 import { EXTENSIONS, schemaOf, toY } from './schema.js'
 import { markdownBlocks } from './markdown-out.js'
@@ -161,7 +162,7 @@ function parse (md, atoms, resolvePage) {
   ;[text, atoms] = badges(text, atoms)
   const { schema, md: manager } = tools()
   const read = (md) => {
-    const doc = fit(manager.parse(md))
+    const doc = fit(readSafely(md, (md) => manager.parse(md)))
     if (doc.content?.length) schema.nodeFromJSON(doc).check()
     return doc.content || []
   }

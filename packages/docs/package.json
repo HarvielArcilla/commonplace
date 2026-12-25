@@ -18,6 +18,7 @@
     "./wiki": "./src/wiki.js",
     "./markdown-out": "./src/markdown-out.js",
     "./markdown-in": "./src/markdown-in.js",
+    "./markdown-safe": "./src/markdown-safe.js",
     "./docx": "./src/docx/index.js",
     "./marks": "./src/marks.js",
     "./odt": "./src/odt/index.js",

@@ -4,6 +4,7 @@
 // there), drawn, and put back.
 
 import { marked } from 'marked'
+import { readSafely } from '@commonplace/docs/markdown-safe'
 import katex from 'katex'
 
 export const drawMaths = (tex, displayMode = false) => katex.renderToString(tex, { displayMode, throwOnError: false, output: 'htmlAndMathml', trust: false, strict: 'ignore' })
@@ -22,7 +23,7 @@ export function mathMarkdown (text) {
   let at = 0
   for (const m of text.matchAll(CODE)) { out += some(text.slice(at, m.index)) + m[0]; at = m.index + m[0].length }
   out += some(text.slice(at))
-  return marked.parse(out, { async: false })
+  return readSafely(out, (md) => marked.parse(md, { async: false }))
     .replace(/<input ([^>]*)type="checkbox"[^>]*>/g, (_, on) => (/checked/.test(on) ? '☑' : '☐'))
     .replace(/\u0002(\d+)\u0003/g, (_, i) => kept[i] ?? '')
 }

@@ -5,6 +5,7 @@
 import { markChanges } from '@commonplace/docs/change-marks'
 import { createOutline } from './doc-outline.js'
 import { attachWiki, renderPageList, pageListDialog } from './wiki-view.js'
+import { readSafely } from '@commonplace/docs/markdown-safe'
 import { frontMatter, readProps } from '@commonplace/docs/wiki'
 import * as Y from 'yjs'
 import * as awarenessProtocol from 'y-protocols/awareness'
@@ -111,7 +112,10 @@ export function mountDocs (o, { initialContent } = {}) {
   renderToolbar()
   if (initialContent?.value) {
     // Imported file: load it into the (empty) shared document once.
-    setTimeout(() => o.editor.commands.setContent(initialContent.value, { contentType: initialContent.type === 'markdown' ? 'markdown' : 'html' }), 0)
+    setTimeout(() => {
+      const { value, type } = initialContent
+      o.editor.commands.setContent(type === 'markdown' ? readSafely(value, (md) => o.editor.storage.markdown.manager.parse(md)) : value)
+    }, 0)
   }
 
   return {
