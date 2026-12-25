@@ -42,8 +42,9 @@ const MAX_PICTURE = 3000
 export const mountPaint = (o, { initialContent = null } = {}) => {
   // Started from a photo: its picture is the canvas.
   if (initialContent?.type === 'picture') startFrom(o.ydoc, initialContent)
-  const v = easel({ parent: $('#desk'), ydoc: o.ydoc, awareness: o.awareness })
+  const v = easel({ parent: $('#desk'), ydoc: o.ydoc, awareness: o.awareness, footless: true })
   return {
+    foot: () => [v.foot],
     focus: () => v.root.focus(),
     margin: false,
     noToolbar: true,
@@ -75,15 +76,19 @@ export function startFrom (ydoc, { src, w, h }) {
   }, 'start')
 }
 
-// actions: buttons at the foot of the panel (saving a picture on this computer).
-export function easel ({ parent, ydoc, awareness = null, writable = true, actions = [] }) {
+// actions: buttons at the foot of the panel (saving a picture on this
+// computer). footless: whoever shows it puts its foot somewhere else.
+export function easel ({ parent, ydoc, awareness = null, writable = true, actions = [], footless = false }) {
   const v = { ydoc, awareness, writable, tool: 'brush', color: COLORS[0], sizes: { ...SIZE }, alpha: { marker: 0.6 }, filled: false, mirror: '', font: 'sans', bold: false, tol: 32, layer: null, zoom: 1, x: 0, y: 0, area: null, floating: null, changed: false, painting: null }
   v.canvas = el('canvas', { class: 'paint-canvas', role: 'img', 'aria-label': 'The painting' })
   v.above = el('canvas', { class: 'paint-above', 'aria-hidden': 'true' })
   v.sheet = el('div', { class: 'paint-sheet' }, v.canvas)
   v.stage = el('div', { class: 'paint-stage' }, v.sheet, v.above)
   v.panel = el('aside', { class: 'paint-panel', 'aria-label': 'Tools, color and layers' })
-  v.root = el('div', { class: 'paint-app', tabindex: '-1' }, v.stage, v.panel)
+  v.rail = el('div', { class: 'paint-rail', role: 'radiogroup', 'aria-label': 'Tools' })
+  v.foot = el('div', { class: 'paint-foot' })
+  v.inPanel = !footless // (nowhere else for it)
+  v.root = el('div', { class: 'paint-app studio', tabindex: '-1' }, v.rail, v.stage, v.panel)
   parent.replaceChildren(v.root)
   v.p = new Painting(ydoc, { load: loadPicture, changed: () => redraw() })
   v.undo = new Y.UndoManager([ydoc.getMap(LAYERS), ydoc.getMap(PAINT)], { captureTimeout: 0 })
@@ -111,6 +116,7 @@ export function easel ({ parent, ydoc, awareness = null, writable = true, action
 
   return {
     root: v.root,
+    foot: v.foot,
     fit: () => fit(v),
     get changed () { return v.changed },
     setWritable (on) { if (v.writable === on) return; v.writable = on; drawPanel(v, actions) },
@@ -548,7 +554,21 @@ function used (v) {
 
 const drawPanelSoon = (v) => { v.redrawPanel?.() }
 
+// The tools down the side, and undo, zoom and the canvas for the foot.
+function drawTools (v) {
+  v.rail.hidden = !v.writable
+  const t = v.tool
+  v.rail.replaceChildren(...TOOLS.map(([id, label, key, icon]) => el('button', { type: 'button', role: 'radio', 'aria-checked': String(id === t), title: `${label} (${key})`, 'aria-label': label, onclick: () => setTool(v, id) }, svg(icon))))
+  v.foot.replaceChildren(...[
+      v.writable ? el('button', { type: 'button', class: 'nb-tool', title: 'Undo', 'aria-label': 'Undo', onclick: () => { settle(v); v.undo.undo() } }, svg(icons.undo)) : null,
+      v.writable ? el('button', { type: 'button', class: 'nb-tool', title: 'Redo', 'aria-label': 'Redo', onclick: () => v.undo.redo() }, svg(icons.redo)) : null,
+    v.zoomSays,
+      v.writable ? el('button', { type: 'button', class: 'nb-tool', title: 'The canvas', 'aria-label': 'The canvas', onclick: (e) => pageMenu(v, e.currentTarget) }, svg(icons.more)) : null
+  ].filter(Boolean))
+}
+
 function drawPanel (v, actions) {
+  drawTools(v)
   v.redrawPanel = () => drawPanel(v, actions)
   v.stage.dataset.tool = v.tool
   v.root.classList.toggle('paint-only', !v.writable)
@@ -568,8 +588,7 @@ function drawPanel (v, actions) {
   v.zoomSays = el('button', { type: 'button', class: 'btn btn-quiet', title: 'Show all of it (Ctrl or ⌘ 0)', onclick: () => fit(v) }, `${Math.round(v.zoom * 100)}%`)
   const scroll = v.panel.querySelector('.paint-scroll')?.scrollTop || 0
   v.panel.replaceChildren(...[
-    v.writable ? el('div', { class: 'paint-scroll' },
-      el('div', { class: 'paint-tools', role: 'radiogroup', 'aria-label': 'Tools' }, ...TOOLS.map(([id, label, key, icon]) => el('button', { type: 'button', role: 'radio', 'aria-checked': String(id === t), title: `${label} (${key})`, 'aria-label': label, onclick: () => setTool(v, id) }, svg(icon)))),
+  v.writable ? el('div', { class: 'paint-scroll' },
       el('div', { class: 'paint-options' }, ...[
         v.sizes[t] ? slide('Size', v.sizes[t], 1, t === 'text' ? 400 : 300, (x) => String(Math.round(x)), (x) => { v.sizes[t] = Math.max(1, Math.round(x)) }, 2) : null,
         BRUSH.has(t) || SHAPE.has(t) || t === 'fill' || t === 'text' ? slide('Strength', alphaOf(v), 0.02, 1, pct, (x) => { v.alpha[t] = Math.round(x * 100) / 100 }) : null,
@@ -585,11 +604,7 @@ function drawPanel (v, actions) {
       el('div', { class: 'paint-colors' }, now, el('div', { class: 'paint-swatches' }, ...[...(v.mine || []), ...COLORS].slice(0, 24).map((c) => el('button', { type: 'button', style: `--swatch:${c}`, title: c, 'aria-label': c, 'aria-pressed': String(c === v.color), onclick: () => { v.color = c; if (v.tool === 'eraser') v.tool = 'brush'; drawPanelSoon(v); v.writing?.style() } })))),
       el('p', { class: 'margin-heading' }, 'Layers'),
       v.layerBox) : null,
-    el('div', { class: 'paint-foot' },
-      v.writable ? el('button', { type: 'button', class: 'nb-tool', title: 'Undo', 'aria-label': 'Undo', onclick: () => { settle(v); v.undo.undo() } }, svg(icons.undo)) : null,
-      v.writable ? el('button', { type: 'button', class: 'nb-tool', title: 'Redo', 'aria-label': 'Redo', onclick: () => v.undo.redo() }, svg(icons.redo)) : null,
-      v.zoomSays,
-      v.writable ? el('button', { type: 'button', class: 'nb-tool', title: 'The canvas', 'aria-label': 'The canvas', onclick: (e) => pageMenu(v, e.currentTarget) }, svg(icons.more)) : null),
+    v.inPanel ? v.foot : null,
     actions.length && v.writable ? el('div', { class: 'photo-actions' }, ...actions) : null
   ].filter(Boolean))
   drawLayers(v)

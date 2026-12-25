@@ -9,6 +9,7 @@
 
 import { $, el, toast, cleanError, ago, confirmAction } from './ui.js'
 import { state, cp, formatBytes, openFile, can } from './state.js'
+import { icons } from './icons.js'
 import { setToolbar } from './toolbar.js'
 import { createCodeViewer } from '@commonplace/code/editor'
 import { mountPdf } from './pdf-view.js'
@@ -40,13 +41,26 @@ export function mountFile (o) {
     // PDFs and books have a way around them (pages, contents, highlights);
     // everything else uses the width.
     get margin () { return v.previewKind === 'pdf' || v.previewKind === 'book' ? { element: fileMargin(v) } : false },
+    own: () => [...(v.apps || []), ...((v.apps && v.viewer?.own) || [])],
+    foot: () => v.foot || (v.apps && v.viewer?.foot) || [],
+    more () {
+      const st = file(v)?.upload
+      if (!st || st.waiting || !v.previewKind) return []
+      return [
+        v.photo ? { label: 'Paint on it', hint: 'As a new painting, beside this photo', icon: icons.paint, onSelect: () => paintOn(v).catch((err) => toast(cleanError(err))) } : null,
+        ...doing(v, st).filter((d) => !d.app).map((d) => ({ label: d.label, icon: d.icon, onSelect: d.run }))
+      ]
+    },
     notes () {
       const st = file(v)?.upload
       const out = []
+      if (v.previewKind && st?.kind) out.push({ text: KIND_LABEL[st.kind] || 'File' })
       if (v.previewKind === 'pdf' && v.pdfState?.pages) out.push({ text: `${v.pdfState.pages} page${v.pdfState.pages === 1 ? '' : 's'}` })
       if (v.previewKind === 'mail' && v.mailCount != null) out.push({ text: `${v.mailCount.toLocaleString()} message${v.mailCount === 1 ? '' : 's'}` })
       if (v.previewKind === 'book' && v.bookState?.percent != null) out.push({ text: `${Math.round(v.bookState.percent * 100)}% read` })
       if (st && st.size != null) out.push({ text: `${formatBytes(st.size)}${st.versions > 1 ? ` · ${st.versions} versions` : ''}` })
+      if (v.previewKind && st?.at) out.push({ text: `Uploaded by ${st.by === state.me.userId ? 'you' : st.byName || 'someone'} ${ago(st.at)}` })
+      if (v.viewer?.edited) out.push({ text: 'Edited (the original is kept)' })
       return out
     },
     // (Following someone in a video goes by where it is, not by scrolling.)
@@ -77,9 +91,8 @@ const EDITABLE = { ipynb: 'commonNotebook', doc: 'commonDocs', dot: 'commonDocs'
 
 const KIND_LABEL = { image: 'Image', raw: 'Camera RAW', model: '3D model', drawing: 'Drawing', map: 'Map', video: 'Video', audio: 'Audio', pdf: 'PDF', book: 'Book', mail: 'Email', contacts: 'Contacts', webpage: 'Web page', notebook: 'Notebook', data: 'Data', font: 'Font', comic: 'Comic', text: 'Text', archive: 'Archive', document: 'Document', spreadsheet: 'Spreadsheet', presentation: 'Presentation', program: 'Can run code', other: 'File' }
 
-// The file's name, what it is and what you can do, in a line along the
-// top; the file itself below, filling the window (pages, a picture, a
-// player, text), or while it isn't here, why and how far along.
+// The file itself, filling the window (pages, a picture, a player, text), or
+// while it isn't here, why and how far along.
 function render (v) {
   const f = file(v)
   const st = f?.upload
@@ -93,39 +106,25 @@ function render (v) {
   if (sig === v.sig) return
   v.sig = sig
   const pct = Math.round(st.progress * 100)
-  const actions = []
-  if (st.ready) {
-    const app = EDITABLE[st.ext]
-    if (app) actions.push(el('button', { type: 'button', class: 'btn', onclick: () => run(() => cp.convertUpload(v.o.docId), (res) => res && openFile(res.docId, res.content)) }, `Edit together in ${app}`))
-    if (v.previewKind === 'page' || v.previewCode) actions.push(el('button', { type: 'button', class: 'btn', title: 'A copy you edit together', onclick: () => run(() => cp.uploadToCode(v.o.docId), (id) => id && openFile(id)) }, 'Edit in commonCode'))
-    if (!st.risky) actions.push(el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => run(() => cp.openFile(v.o.docId)) }, 'Open in another app'))
-    actions.push(el('button', { type: 'button', class: `btn${st.risky ? ' btn-primary' : ' btn-quiet'}`, onclick: () => run(() => cp.saveFileCopy(v.o.docId), (name) => name && toast(`Saved ${name}`)) }, 'Save a copy…'))
-    if (st.by !== state.me.userId) actions.push(el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => removeCopy(v, st) }, 'Remove from this computer'))
-  } else if (st.hold) {
-    actions.push(el('button', { type: 'button', class: 'btn btn-primary', disabled: st.hold === 'space' || st.hold === 'blocked' || null, onclick: () => run(() => cp.approveDownload(v.o.docId)) }, `Download (${formatBytes(st.size)})`))
-  }
-  if (v.writable) actions.push(el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => run(() => cp.uploadVersion(v.o.docId), (ok) => ok && toast('New version uploaded')) }, 'Upload a new version…'))
-
   const meta = `${KIND_LABEL[st.kind] || 'File'} · ${formatBytes(st.size)} · uploaded by ${st.by === state.me.userId ? 'you' : st.byName || 'someone'} ${ago(st.at)}`
   const stage = stageNode(v, st, f)
   if (v.previewKind && st.ready) {
-    // Shown: a line along the top, and the file filling the rest.
+    // Shown: the file fills the window. What you can do with it is in the
+    // bar at the top and its menu, how it's looked at along the foot.
     v.root.className = `file-app viewing viewing-${v.previewKind}`
-    const top = [
-      el('div', { class: 'file-bar' },
-        el('span', { class: 'file-bar-meta' }, meta),
-        v.previewKind === 'pdf' ? pdfControls(v) : v.previewKind === 'book' ? bookBar(v) : v.previewKind === 'image' && v.photo ? photoControls(v) : v.previewKind === 'video' ? videoControls(v) : null,
-        el('div', { class: 'file-bar-actions' }, ...actions)),
-      st.risky ? el('p', { class: 'file-warn file-bar-warn' }, 'This kind of file can run code on your computer. commonplace only shows it; save a copy only if you trust the person who shared it.') : null
-    ].filter(Boolean)
+    v.apps = doing(v, st).filter((d) => d.app).map(button)
+    v.foot = v.previewKind === 'pdf' ? [pdfControls(v)] : v.previewKind === 'book' ? [bookBar(v)] : null
+    const top = st.risky ? [el('p', { class: 'file-warn file-bar-warn' }, 'This kind of file can run code on your computer. commonplace only shows it; save a copy only if you trust the person who shared it.')] : []
     // The file itself stays where it is (moving it would stop a video, or
-    // scroll a PDF back to the top); only the line above changes.
+    // scroll a PDF back to the top); only what's over it changes.
     if (stage.parentNode === v.root) {
       for (const n of [...v.root.children]) if (n !== stage) n.remove()
       v.root.prepend(...top)
     } else v.root.replaceChildren(...top, stage)
+    v.o.refreshMargin()
     return
   }
+  v.apps = v.foot = null
   const note = st.ready ? null : holdNote(st, pct)
   v.root.className = 'file-app'
   v.root.replaceChildren(el('div', { class: 'file-card' },
@@ -136,8 +135,27 @@ function render (v) {
       st.risky ? el('p', { class: 'file-warn' }, 'Programs, scripts and files with macros can run code on your computer. Download one only if you trust the person who shared it; commonplace saves it but never opens it.') : null,
       note && st.hold !== 'risky' ? el('p', { class: st.hold === 'space' ? 'file-warn' : 'file-note' }, note) : null,
       !st.ready && st.downloading ? el('div', { class: 'file-progress', role: 'progressbar', 'aria-valuenow': String(pct), 'aria-valuemin': '0', 'aria-valuemax': '100' }, el('span', { style: `width:${pct}%` })) : null,
-      el('div', { class: 'file-actions' }, ...actions))))
+      el('div', { class: 'file-actions' }, ...doing(v, st).map(button)))))
 }
+
+// What can be done with it: [{ label, run, title, app (to work on it in one
+// of ours), main }].
+function doing (v, st) {
+  const out = []
+  if (st.ready) {
+    const app = EDITABLE[st.ext]
+    if (app) out.push({ app: true, label: `Edit together in ${app}`, run: () => run(() => cp.convertUpload(v.o.docId), (res) => res && openFile(res.docId, res.content)) })
+    if (v.previewKind === 'page' || v.previewCode) out.push({ app: true, label: 'Edit in commonCode', title: 'A copy you edit together', run: () => run(() => cp.uploadToCode(v.o.docId), (id) => id && openFile(id)) })
+    if (!st.risky) out.push({ label: 'Open in another app', icon: icons.share, run: () => run(() => cp.openFile(v.o.docId)) })
+    out.push({ label: 'Save a copy…', icon: icons.download, main: st.risky, run: () => run(() => cp.saveFileCopy(v.o.docId), (name) => name && toast(`Saved ${name}`)) })
+    if (st.by !== state.me.userId) out.push({ label: 'Remove from this computer', icon: icons.trash, run: () => removeCopy(v, st) })
+  } else if (st.hold) {
+    out.push({ label: `Download (${formatBytes(st.size)})`, main: true, disabled: st.hold === 'space' || st.hold === 'blocked', run: () => run(() => cp.approveDownload(v.o.docId)) })
+  }
+  if (v.writable) out.push({ label: 'Upload a new version…', icon: icons.upload, run: () => run(() => cp.uploadVersion(v.o.docId), (ok) => ok && toast('New version uploaded')) })
+  return out
+}
+const button = (d) => el('button', { type: 'button', class: `btn${d.main ? ' btn-primary' : d.app ? '' : ' btn-quiet'}`, title: d.title, disabled: d.disabled || null, onclick: d.run }, d.label)
 
 const HOLD_NOTES = {
   large: (st) => `This file is ${formatBytes(st.size)}, so it waits for you to say yes before it takes space on this computer.`,
@@ -173,6 +191,7 @@ const PREVIEWS = {
       near: async () => beside(v).filter((f) => can(f, 'edit')).map((f) => ({ source: f.docId, name: f.upload.name })),
       srcOf: async (source) => (await cp.previewFile(source))?.src || null,
       writable: () => v.writable && can(file(v), 'edit'),
+      onMode: () => v.o.refreshMargin(),
       onError: () => holder.replaceChildren(el('div', { class: 'file-stage-media' }, el('img', { src: p.src, alt: st.name })))
     })
     return holder
@@ -225,9 +244,9 @@ const PREVIEWS = {
         const turned = v.pdfState?.page !== s.page
         v.pdfState = s
         if (turned) markPage(v)
-        const at = v.root.querySelector('.pdf-at')
+        const at = $('.pdf-at')
         if (at) at.textContent = `${s.page} of ${s.pages}`
-        const zoom = v.root.querySelector('.pdf-zoom-level')
+        const zoom = $('.pdf-zoom-level')
         if (zoom && s.zoom) zoom.textContent = `${Math.round(s.zoom * 72 / 96 * 100)}%`
         if (first) { render(v); v.o.refreshMargin() }
       },
@@ -255,7 +274,7 @@ const PREVIEWS = {
         at: place?.cfi || null,
         onState: (s) => {
           v.bookState = s
-          const at = v.root.querySelector('.book-at')
+          const at = $('.book-at')
           if (at) at.textContent = [s.chapter, s.percent != null ? `${Math.round(s.percent * 100)}%` : ''].filter(Boolean).join(' · ')
           last = { cfi: s.cfi, progress: s.percent }
           if (s.chapter !== v.shownChapter) { v.shownChapter = s.chapter; v.o.refreshMargin() }
@@ -286,21 +305,6 @@ const PREVIEWS = {
           p.editable ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => run(() => cp.uploadToCode(v.o.docId), (id) => id && openFile(id)) }, 'Edit a copy together in commonCode') : null)
         : null)
   }
-}
-
-// commonPhotos: the editor beside the picture.
-function photoControls (v) {
-  return el('div', { class: 'file-bar-pdf' },
-    el('button', { type: 'button', class: 'btn btn-quiet', 'aria-pressed': String(Boolean(v.photo?.editing)), onclick: (e) => { const on = v.photo?.toggleEditor(); e.currentTarget.setAttribute('aria-pressed', String(Boolean(on))) } }, 'Edit'),
-    el('button', { type: 'button', class: 'btn btn-quiet', title: 'As a new painting, beside this photo', onclick: () => paintOn(v).catch((err) => toast(cleanError(err))) }, 'Paint on it'),
-    v.photo?.edited ? el('span', { class: 'pdf-at' }, 'Edited (the original is kept)') : null)
-}
-
-// commonVideo: the timeline under the picture.
-function videoControls (v) {
-  return el('div', { class: 'file-bar-pdf' },
-    el('button', { type: 'button', class: 'btn btn-quiet', 'aria-pressed': String(Boolean(v.video?.editing)), onclick: () => v.video?.toggleEditor() }, 'Edit'),
-    v.video?.edited ? el('span', { class: 'pdf-at' }, 'Edited (the original is kept)') : null)
 }
 
 // A photo as a painting of its own, to paint on together (the photo stays).

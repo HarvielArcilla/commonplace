@@ -7,6 +7,7 @@ import { readGrade, setGrade, setLook, readCube, HUES, TONES, LOOKS } from '@com
 import { readEdits } from '@commonplace/photos/model'
 import { createPhotoRenderer } from '@commonplace/photos/render'
 import { el, toast, cleanError } from './ui.js'
+import { slider } from './studio.js'
 
 const signed = (x) => `${x > 0 ? '+' : ''}${Math.round(x)}`
 
@@ -79,20 +80,19 @@ export function looksTab (v, ro) {
     } catch (err) { toast(cleanError(err)) }
   } })
   return [grid, file,
-    g.lut ? v.slider(g.lut.name, g.lutAmount, 0, 100, 1, (x) => setGrade(v.ydoc, { lutAmount: x }), ro, (x) => `${Math.round(x)}%`) : null,
+    g.lut ? slider(g.lut.name, g.lutAmount, 0, 100, 1, (x) => setGrade(v.ydoc, { lutAmount: x }), ro, (x) => `${Math.round(x)}%`) : null,
     ro ? null : el('div', { class: 'photo-buttons' },
       el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => file.click() }, 'Open a .cube look…'),
       g.lut ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => setGrade(v.ydoc, { lut: null }) }, `Take off ${g.lut.name}`) : null)
   ].filter(Boolean)
 }
 
-// Below the sliders for all colors: each hue, then the three wheels.
-export function gradeTools (v, ro) {
+// Each hue on its own.
+export function hueTools (v, ro) {
   const g = readGrade(v.ydoc)
   const hue = v.hue ||= 'red'
   const [, name] = HUES.find((h) => h[0] === hue)
   return [
-    el('p', { class: 'margin-heading photo-part' }, 'One color at a time'),
     el('div', { class: 'photo-hues', role: 'radiogroup', 'aria-label': 'Color' }, ...HUES.map(([id, label, deg]) => el('button', {
       type: 'button',
       role: 'radio',
@@ -103,10 +103,16 @@ export function gradeTools (v, ro) {
       style: `--hue:hsl(${deg} 62% 52%)`,
       onclick: () => { v.hue = id; v.syncPanel(true) }
     }))),
-    ...[['h', `${name}: turn`], ['s', 'Strength'], ['l', 'Lightness']].map(([c, label]) => v.slider(label, g[`${hue}.${c}`], -100, 100, 1, (x) => setGrade(v.ydoc, { [`${hue}.${c}`]: x }), ro, signed)),
-    el('p', { class: 'margin-heading photo-part' }, 'Tone by tone'),
+    ...[['h', `${name}: turn`], ['s', 'Strength'], ['l', 'Lightness']].map(([c, label]) => slider(label, g[`${hue}.${c}`], -100, 100, 1, (x) => setGrade(v.ydoc, { [`${hue}.${c}`]: x }), ro, signed))
+  ]
+}
+
+// A color laid into the shadows, midtones, highlights, and all of it.
+export function wheelTools (v, ro) {
+  const g = readGrade(v.ydoc)
+  return [
     el('div', { class: 'photo-wheels' }, ...TONES.map(([t, label]) => wheel(v, g, t, label, ro))),
-    v.slider('Balance', g.balance, -100, 100, 1, (x) => setGrade(v.ydoc, { balance: x }), ro, signed)
+    slider('Balance', g.balance, -100, 100, 1, (x) => setGrade(v.ydoc, { balance: x }), ro, signed)
   ]
 }
 

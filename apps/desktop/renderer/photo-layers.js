@@ -4,6 +4,7 @@
 import { addLayer, updateLayer, removeLayer, moveLayer, copyLayer, clearStrokes, isPartial, LAYER_RANGES, BLENDS, BLURS, MAX_LAYERS } from '@commonplace/photos/model'
 import { FAMILY_NAMES } from '@commonplace/photos/content'
 import { el, toast, openMenu } from './ui.js'
+import { slider, choice, section } from './studio.js'
 import { cp } from './state.js'
 import { toKeep } from './canvas-images.js'
 import { pickColor, toHex } from './photo-places.js'
@@ -82,7 +83,7 @@ const likePicker = (v) => pickColor(v, 'Click the color this should show on.', (
 
 function layerPanel (v, l, ro, fmt, again) {
   const set = (patch) => updateLayer(v.ydoc, l.id, patch)
-  const slide = (key, label, lo, hi, home = 0, show = percent) => v.slider(label, l[key], lo, hi, 1, (x) => set({ [key]: x }), ro, show, home)
+  const slide = (key, label, lo, hi, home = 0, show = percent) => slider(label, l[key], lo, hi, 1, (x) => set({ [key]: x }), ro, show, home)
   const chooser = (label, list, key) => choice(label, list, l[key], (x) => set({ [key]: x }), ro)
   const swatch = (label, key) => el('label', { class: 'photo-slider photo-choice' }, el('span', {}, label), el('input', { type: 'color', value: l[key] || '#000000', disabled: ro || null, oninput: (ev) => set({ [key]: ev.target.value }) }))
   const tool = (id, label) => el('button', { type: 'button', class: 'btn btn-quiet', 'aria-pressed': String(v.brush.tool === id), onclick: () => { v.brush.tool = v.brush.tool === id ? toolFor(l) : id; again() } }, label)
@@ -96,52 +97,49 @@ function layerPanel (v, l, ro, fmt, again) {
         choice('Weight', [[300, 'Light'], [400, 'Regular'], [600, 'Semibold'], [700, 'Bold'], [900, 'Black']], l.weight, (x) => set({ weight: Number(x) }), ro),
         chooser('Lines', [['left', 'To the left'], ['center', 'In the middle'], ['right', 'To the right']], 'align'),
         swatch('Color', 'color'),
-        v.slider('Size', l.size * 100, 1, 60, 0.5, (x) => set({ size: x / 100 }), ro, (x) => Math.round(x), 8),
+        slider('Size', l.size * 100, 1, 60, 0.5, (x) => set({ size: x / 100 }), ro, (x) => Math.round(x), 8),
         slide('outline', 'Outline', 0, 100), slide('shadow', 'Shadow', 0, 100)]
     : l.kind === 'picture'
-      ? [v.slider('Size', l.w * 100, 2, 200, 1, (x) => set({ w: x / 100 }), ro, percent, 40), slide('shadow', 'Shadow', 0, 100)]
+      ? [slider('Size', l.w * 100, 2, 200, 1, (x) => set({ w: x / 100 }), ro, percent, 40), slide('shadow', 'Shadow', 0, 100)]
       : l.kind === 'fill'
         ? [swatch('Color', 'color'),
             el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: l.color2 ? '' : null, disabled: ro || null, onchange: (ev) => { set({ color2: ev.target.checked ? '#d9b38c' : '' }); again() } }), 'Into another color'),
             ...(l.color2 ? [swatch('To', 'color2'), chooser('Goes', [['line', 'Across'], ['round', 'Outward']], 'style'), l.style === 'line' ? slide('turn', 'Direction', -180, 180, 0, (x) => `${Math.round(x)}°`) : null] : [])]
-        : [...Object.entries(LAYER_RANGES).filter(([k]) => k !== 'blurTurn').map(([k, [lo, hi, step, label]]) => v.slider(label, l[k], lo, hi, step, (x) => { const was = l.blur; set({ [k]: x }); if (k === 'blur' && Boolean(was) !== Boolean(x)) l.blur = x }, ro, k === 'hue' ? (x) => `${Math.round(x)}°` : fmt(k))),
+        : [...Object.entries(LAYER_RANGES).filter(([k]) => k !== 'blurTurn').map(([k, [lo, hi, step, label]]) => slider(label, l[k], lo, hi, step, (x) => { const was = l.blur; set({ [k]: x }); if (k === 'blur' && Boolean(was) !== Boolean(x)) l.blur = x }, ro, k === 'hue' ? (x) => `${Math.round(x)}°` : fmt(k))),
             chooser('Blur is', BLURS, 'blurKind'),
             l.blurKind === 'motion' ? slide('blurTurn', 'Direction', -180, 180, 0, (x) => `${Math.round(x)}°`) : null]
 
   return [
-    el('div', { class: 'photo-layer' },
-      ...own.filter(Boolean),
+    section('layer', { text: 'Text', picture: 'Picture', fill: 'Color' }[l.kind] || 'Light, color and blur', () => own),
+    section('blend', 'Blending', () => [
       l.kind === 'text' || l.kind === 'picture' ? slide('turn', 'Turned', -180, 180, 0, (x) => `${Math.round(x)}°`) : null,
       slide('opacity', 'Strength', 0, 100, 100),
-      chooser('Blend', BLENDS, 'blend')),
-    el('p', { class: 'margin-heading photo-part' }, 'Where it shows'),
-    ro
-      ? null
-      : el('div', { class: 'photo-buttons' },
-        l.area ? tool('area', l.area.kind === 'line' ? 'Gradient' : 'Circle') : null,
-        toolFor(l) === 'place' ? tool('place', 'Move') : null,
-        tool('paint', 'Paint'), tool('erase', 'Erase'), tool('loop', 'Loop'),
-        el('button', { type: 'button', class: 'btn btn-quiet', 'aria-pressed': String(Boolean(v.picking) || Boolean(l.like)), onclick: () => (l.like ? (set({ like: '' }), again()) : likePicker(v)) }, 'One color')),
-    v.picking ? el('p', { class: 'fineprint-plain' }, v.picking.say) : hint ? el('p', { class: 'fineprint-plain' }, hint) : null,
-    brushes
-      ? v.slider('Brush size', Math.round(v.brush.size * 100), 1, 30, 1, (x) => { v.brush.size = x / 100 }, false, percent, 6)
-      : null,
-    brushes || now === 'loop' ? v.slider('Softness', Math.round(v.brush.soft * 100), 0, 100, 1, (x) => { v.brush.soft = x / 100 }, false, percent, 60) : null,
-    brushes && !v.moving ? el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: v.brush.keep ? '' : null, onchange: (ev) => { v.brush.keep = ev.target.checked } }), 'Keep to the color I start on') : null,
-    now === 'area' && l.area?.kind === 'round' ? v.slider('Softness', Math.round(l.area.soft * 100), 0, 100, 1, (x) => set({ area: { soft: x / 100 } }), ro, percent, 60) : null,
-    l.like ? el('div', { class: 'photo-like' }, swatch('The color', 'like'), slide('likeReach', 'How near', 0, 100, 25), slide('likeSoft', 'Softly', 0, 100, 30)) : null,
-    slide('darkest', 'Not darker', 0, 100), slide('lightest', 'Not lighter', 0, 100, 100),
-    isPartial(l) ? el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: l.flipped ? '' : null, disabled: ro || null, onchange: (ev) => set({ flipped: ev.target.checked }) }), 'Everywhere else instead') : null,
-    l.strokes.length && !ro ? el('div', { class: 'photo-buttons' }, el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => clearStrokes(v.ydoc, l.id) }, 'Clear the paint')) : null
-  ].filter(Boolean)
+      chooser('Blend', BLENDS, 'blend')], { changed: l.opacity !== 100 || l.blend !== 'normal' }),
+    section('where', 'Where it shows', () => [
+      ro
+        ? null
+        : el('div', { class: 'photo-buttons' },
+          l.area ? tool('area', l.area.kind === 'line' ? 'Gradient' : 'Circle') : null,
+          toolFor(l) === 'place' ? tool('place', 'Move') : null,
+          tool('paint', 'Paint'), tool('erase', 'Erase'), tool('loop', 'Loop'),
+          el('button', { type: 'button', class: 'btn btn-quiet', 'aria-pressed': String(Boolean(v.picking) || Boolean(l.like)), onclick: () => (l.like ? (set({ like: '' }), again()) : likePicker(v)) }, 'One color')),
+      v.picking ? el('p', { class: 'fineprint-plain' }, v.picking.say) : hint ? el('p', { class: 'fineprint-plain' }, hint) : null,
+      brushes
+        ? slider('Brush size', Math.round(v.brush.size * 100), 1, 30, 1, (x) => { v.brush.size = x / 100 }, false, percent, 6)
+        : null,
+      brushes || now === 'loop' ? slider('Softness', Math.round(v.brush.soft * 100), 0, 100, 1, (x) => { v.brush.soft = x / 100 }, false, percent, 60) : null,
+      brushes && !v.moving ? el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: v.brush.keep ? '' : null, onchange: (ev) => { v.brush.keep = ev.target.checked } }), 'Keep to the color I start on') : null,
+      now === 'area' && l.area?.kind === 'round' ? slider('Softness', Math.round(l.area.soft * 100), 0, 100, 1, (x) => set({ area: { soft: x / 100 } }), ro, percent, 60) : null,
+      l.like ? el('div', { class: 'photo-like' }, swatch('The color', 'like'), slide('likeReach', 'How near', 0, 100, 25), slide('likeSoft', 'Softly', 0, 100, 30)) : null,
+      slide('darkest', 'Not darker', 0, 100), slide('lightest', 'Not lighter', 0, 100, 100),
+      isPartial(l) ? el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: l.flipped ? '' : null, disabled: ro || null, onchange: (ev) => set({ flipped: ev.target.checked }) }), 'Everywhere else instead') : null,
+      l.strokes.length && !ro ? el('div', { class: 'photo-buttons' }, el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => clearStrokes(v.ydoc, l.id) }, 'Clear the paint')) : null
+    ], { changed: isPartial(l) })
+  ]
 }
 
 function textBox (l, ro, set) {
   const t = el('textarea', { rows: '3', disabled: ro || null, 'aria-label': 'What it says', oninput: () => set({ text: t.value }) })
   t.value = l.text
   return t
-}
-
-export function choice (label, options, now, onPick, ro) {
-  return el('label', { class: 'photo-slider photo-choice' }, el('span', {}, label), el('select', { class: 'tool-select', disabled: ro || null, onchange: (e) => onPick(e.target.value) }, ...options.map(([value, text]) => el('option', { value: String(value), selected: String(value) === String(now) ? '' : null }, text))))
 }

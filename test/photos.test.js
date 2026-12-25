@@ -1,4 +1,5 @@
 // commonPhotos (packages/photos/src/model.js): edits as a shared list.
+import { ratioOf, boxShape, boxOf, dragBox } from '@commonplace/photos/crop'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as Y from 'yjs'
@@ -268,4 +269,33 @@ test('a spot is filled to match what’s around it', () => {
   assert.equal(readSpots(d)[0].exact, true)
   removeSpot(d, id)
   assert.ok(!isEdited(d))
+})
+
+test('a crop box: any shape, dragged by any corner or side', () => {
+  assert.deepEqual(['16:9', '1080x1350', '2.39', '1,85:1', 'wide', '0:4', '900:1'].map((t) => ratioOf(t) && Number(ratioOf(t).toFixed(3))), [1.778, 0.8, 2.39, 1.85, null, null, null])
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is ${b}`)
+  // On a 3000 by 2000 picture, and that picture turned on its side.
+  for (const [ratio, rotate] of [[1, 0], [16 / 9, 0], [9 / 16, 0], [4 / 5, 90], [2.39, 270]]) {
+    const k = boxShape(ratio, 3000, 2000, rotate)
+    const comes = (b) => { const [w, h] = [b.w * 3000, b.h * 2000]; return rotate % 180 ? h / w : w / h }
+    const box = boxOf(k)
+    near(comes(box), ratio)
+    assert.ok(Math.max(box.w, box.h) > 1 - 1e-9, 'as large as it goes')
+    for (const how of ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']) {
+      for (const [dx, dy] of [[0.1, 0.05], [-0.2, -0.3], [5, 5], [-5, -5], [5, -5]]) {
+        const start = { x: 0.3, y: 0.3, w: 0.2, h: 0.2 / k > 0.6 ? 0.6 : 0.2 / k }
+        start.w = start.h * k
+        const b = dragBox(start, how, dx, dy, k)
+        near(comes(b), ratio)
+        assert.ok(b.x > -1e-9 && b.y > -1e-9 && b.x + b.w < 1 + 1e-9 && b.y + b.h < 1 + 1e-9, `${how} stays in the picture`)
+        if (how.includes('e')) near(b.x, start.x)
+        if (how.includes('w')) near(b.x + b.w, start.x + start.w)
+        if (how.includes('s')) near(b.y, start.y)
+        if (how.includes('n')) near(b.y + b.h, start.y + start.h)
+      }
+    }
+  }
+  // Free: each side on its own.
+  assert.deepEqual(dragBox({ x: 0.25, y: 0.25, w: 0.5, h: 0.5 }, 'e', 0.125, 0.4), { x: 0.25, y: 0.25, w: 0.625, h: 0.5 })
+  assert.deepEqual(dragBox({ x: 0.25, y: 0.25, w: 0.5, h: 0.5 }, 'move', 0.9, -0.9), { x: 0.5, y: 0, w: 0.5, h: 0.5 })
 })

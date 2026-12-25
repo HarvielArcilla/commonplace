@@ -5,7 +5,7 @@
 import { setCaptions, addCaption, setCaption, removeCaption, setFrame, readCaptions, SECOND } from '@commonplace/video/model'
 import { parseSubtitles, writeSrt } from '@commonplace/formats/subtitles'
 import { el, toast, cleanError } from './ui.js'
-import { slider } from './photo-view.js'
+import { slider } from './studio.js'
 import { clock } from './video-timeline.js'
 
 const MOST = 5000

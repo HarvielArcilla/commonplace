@@ -1,12 +1,15 @@
-// The timeline under a video being edited: titles, what's over the clips, the
-// clips with small pictures and how loud they are, and sounds, over time. Drag a clip to move
-// it, an end to trim it, a title or a sound along; click to pick one.
+// The timeline under a video being edited: titles, what's over the clips,
+// the clips with small pictures and how loud they are, and sounds, each in
+// a row with its name. Drag a clip to move it, an end to trim it, a title
+// or a sound along; click to pick one, or an empty place to pick none.
 
 import { trimClip, moveClip, setTitle, setSound, setOver, SECOND } from '@commonplace/video/model'
 import { PEAKS } from '@commonplace/video/talk'
-import { el } from './ui.js'
+import { el, svg } from './ui.js'
+import { icons } from './icons.js'
 
-const PAD = 14
+const LEFT = 84 // for the rows' names
+const RIGHT = 18
 const CLIP_H = 58
 const ROW = 26 // of a lane where things can lie over each other
 const KEEP = 500 // small pictures kept
@@ -20,7 +23,8 @@ export const clock = (t, exact = false) => {
   return `${h ? `${h}:${two(m % 60)}` : m}:${exact ? rest.toFixed(2).padStart(5, '0') : two(Math.floor(rest))}`
 }
 
-// e: { ydoc, duration, player, media, writable, picked, pick(id | null) }.
+// e: { ydoc, duration, player, media, writable, picked, pick(id | null),
+// snapping }.
 // loud: how loud the files are (video-loud.js).
 // media(): the module video-media.js, once it's here. lengthOfSource: how
 // long another file is, if it's known.
@@ -32,6 +36,9 @@ export function createTimeline (e) {
   const sources = new Map() // source -> { thumbs, wanted: Set, busy }
   let gone = false
 
+  const named = (icon, name) => el('span', { class: 'vt-name' }, svg(icon), name)
+  const names = { titles: named(icons.text, 'Titles'), overs: named(icons.layers, 'On top'), clips: named(icons.clip, 'Clips'), sounds: named(icons.loud, 'Sound') }
+  const corner = el('span', { class: 'vt-name' })
   const ruler = el('div', { class: 'vt-ruler' })
   const titles = el('div', { class: 'vt-lane vt-titles' })
   const overs = el('div', { class: 'vt-lane vt-overs' })
@@ -43,10 +50,11 @@ export function createTimeline (e) {
   const inner = el('div', { class: 'vt-inner' }, ruler, titles, overs, clips, sounds, mark, head)
   const root = el('div', { class: 'vt', tabindex: '0', role: 'group', 'aria-label': 'Timeline' }, inner)
 
-  const x = (t) => PAD + (t / SECOND) * zoom
-  const toTime = (px) => Math.round(((px - PAD) / zoom) * SECOND)
+  const wide = (t) => (t / SECOND) * zoom
+  const x = (t) => LEFT + wide(t)
+  const toTime = (px) => Math.round(((px - LEFT) / zoom) * SECOND)
   const timeAt = (ev) => toTime(ev.clientX - inner.getBoundingClientRect().left)
-  const fitZoom = () => Math.max(0.05, (root.clientWidth - PAD * 2 - 1) / (e.player.all.length / SECOND))
+  const fitZoom = () => Math.max(0.05, (root.clientWidth - LEFT - RIGHT) / (e.player.all.length / SECOND))
 
   // ---- drawing ----
 
@@ -54,24 +62,24 @@ export function createTimeline (e) {
     if (gone || !root.clientWidth) return
     if (fitted) zoom = Math.min(120, fitZoom())
     const { all } = e.player
-    inner.style.width = `${Math.max(root.clientWidth, x(all.length) + PAD)}px`
+    inner.style.width = `${Math.max(root.clientWidth, x(all.length) + RIGHT)}px`
     drawRuler()
-    rows(titles, all.titles, (t) => block(t, 'title', t.text.split('\n')[0] || 'Title'))
-    rows(overs, all.overs, (o) => block(o, 'over', o.kind === 'grade' ? 'Adjustment' : o.name))
-    clips.replaceChildren(strip, ...all.clips.map((c) => block(c, 'clip', [c.name, c.speed !== 1 ? `${c.speed}×` : ''].filter(Boolean).join(' '))))
-    rows(sounds, all.sounds, (s) => block(s, 'sound', s.name))
+    rows(titles, names.titles, all.titles, (t) => block(t, 'title', t.text.split('\n')[0] || 'Title'))
+    rows(overs, names.overs, all.overs, (o) => block(o, 'over', o.kind === 'grade' ? 'Adjustment' : o.name))
+    clips.replaceChildren(names.clips, strip, ...all.clips.map((c) => block(c, 'clip', [c.name, c.speed !== 1 ? `${c.speed}×` : ''].filter(Boolean).join(' '))))
+    rows(sounds, names.sounds, all.sounds, (s) => block(s, 'sound', s.name))
     drawStrip()
     moveHead()
   }
 
   // A lane of things that can be on at the same time: each in the first row
   // with room for it. (What's over what, the higher row is on top.)
-  function rows (lane, list, make) {
+  function rows (lane, name, list, make) {
     lane.hidden = !list.length
     const place = rowsOf(list)
     const many = Math.max(0, ...place.values()) + 1
     lane.style.height = `${many * ROW}px`
-    lane.replaceChildren(...list.map((item) => { const b = make(item); b.style.top = `${(lane === overs ? many - 1 - place.get(item.id) : place.get(item.id)) * ROW}px`; return b }))
+    lane.replaceChildren(name, ...list.map((item) => { const b = make(item); b.style.top = `${(lane === overs ? many - 1 - place.get(item.id) : place.get(item.id)) * ROW}px`; return b }))
   }
   function rowsOf (list) {
     const ends = []
@@ -94,10 +102,10 @@ export function createTimeline (e) {
       style: `left:${x(item.start)}px;width:${w}px`,
       onfocus: () => { if (e.picked !== item.id && !held) e.pick(item.id) }
     }, el('span', { class: 'vt-label' }, label))
-    if (item.dissolve) b.append(el('i', { class: 'vt-dissolve', style: `width:${x(item.dissolve) - PAD}px` }))
-    if (item.fadeIn) b.append(el('i', { class: 'vt-fade in', style: `width:${x(item.fadeIn) - PAD}px` }))
-    if (item.fadeOut) b.append(el('i', { class: 'vt-fade out', style: `width:${x(item.fadeOut) - PAD}px` }))
-    if (e.picked === item.id && item.keys) for (const at of new Set(Object.values(item.keys).flat().map((k) => k.at))) b.append(el('i', { class: 'vt-key', style: `left:${x((at - (item.in || 0)) / (item.speed || 1)) - PAD}px` }))
+    if (item.dissolve) b.append(el('i', { class: 'vt-dissolve', style: `width:${wide(item.dissolve)}px` }))
+    if (item.fadeIn) b.append(el('i', { class: 'vt-fade in', style: `width:${wide(item.fadeIn)}px` }))
+    if (item.fadeOut) b.append(el('i', { class: 'vt-fade out', style: `width:${wide(item.fadeOut)}px` }))
+    if (e.picked === item.id && item.keys) for (const at of new Set(Object.values(item.keys).flat().map((k) => k.at))) b.append(el('i', { class: 'vt-key', style: `left:${wide((at - (item.in || 0)) / (item.speed || 1))}px` }))
     if (e.writable()) b.append(el('i', { class: 'vt-end in' }), el('i', { class: 'vt-end out' }))
     b.addEventListener('pointerdown', (ev) => grab(ev, item, kind, b))
     return b
@@ -107,11 +115,11 @@ export function createTimeline (e) {
     const { length } = e.player.all
     const steps = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600]
     const step = steps.find((s) => s * zoom >= 64) || 3600
-    const from = Math.max(0, Math.floor((root.scrollLeft - PAD) / zoom / step))
+    const from = Math.max(0, Math.floor(root.scrollLeft / zoom / step))
     const to = Math.min(Math.ceil(length / SECOND / step), Math.ceil((root.scrollLeft + root.clientWidth) / zoom / step))
     const marks = []
     for (let i = from; i <= to; i++) marks.push(el('span', { style: `left:${x(i * step * SECOND)}px` }, step < 1 ? (i * step).toFixed(1) : clock(i * step * SECOND)))
-    ruler.replaceChildren(...marks)
+    ruler.replaceChildren(corner, ...marks)
   }
 
   // The pictures and loudness, for the part in view.
@@ -216,13 +224,14 @@ export function createTimeline (e) {
     const at = x(e.player.time)
     head.style.transform = `translateX(${at}px)`
     // (Playing off the edge turns the page.)
-    if (e.player.playing && !held && (at > root.scrollLeft + root.clientWidth - 20 || at < root.scrollLeft)) root.scrollLeft = at - 60
+    if (e.player.playing && !held && (at > root.scrollLeft + root.clientWidth - 20 || at < root.scrollLeft + LEFT)) root.scrollLeft = at - LEFT - 40
   }
 
   // ---- by hand ----
 
   // Near the playhead or a cut, exactly there.
   function snap (t, ...skip) {
+    if (!e.snapping) return t
     const { all, time } = e.player
     let best = t
     let by = (7 / zoom) * SECOND
@@ -244,7 +253,7 @@ export function createTimeline (e) {
   }
 
   root.addEventListener('pointerdown', (ev) => {
-    if (ev.button !== 0 || ev.target.closest('.vt-block') || ev.offsetY > root.clientHeight + root.scrollTop) return
+    if (ev.button !== 0 || ev.target.closest('.vt-block, .vt-name') || ev.offsetY > root.clientHeight + root.scrollTop) return
     ev.preventDefault()
     root.focus({ preventScroll: true })
     if (!ev.target.closest('.vt-ruler')) e.pick(null)
@@ -322,15 +331,38 @@ export function createTimeline (e) {
   size.observe(root)
 
   function zoomTo (to, at = x(e.player.time) - root.scrollLeft) {
-    const t = (root.scrollLeft + at - PAD) / zoom
+    const t = (root.scrollLeft + at - LEFT) / zoom
     fitted = false
     zoom = Math.max(Math.min(fitZoom(), 1), Math.min(400, to))
     draw()
-    root.scrollLeft = t * zoom + PAD - at
+    root.scrollLeft = t * zoom + LEFT - at
+  }
+
+  // Where something dragged here would go: { time, over, before, on } (see
+  // video-library.js).
+  function where (ev, thing) {
+    const time = Math.max(0, snap(timeAt(ev)))
+    const list = e.player.all.clips
+    const t = timeAt(ev)
+    const row = clips.getBoundingClientRect()
+    if (thing.kind === 'transition') return { time, on: (list.slice(1).sort((a, b) => Math.abs(a.start - t) - Math.abs(b.start - t))[0] || {}).id }
+    if (thing.kind === 'title' || thing.kind === 'grade' || thing.kind === 'sound') return { time }
+    if (ev.clientY < row.top) return { time, over: true }
+    return { time, before: list.find((c) => t < (c.start + c.end) / 2)?.id || null }
+  }
+  function showDrop (at) {
+    mark.hidden = !at
+    root.classList.toggle('over-top', Boolean(at?.over))
+    if (!at) return
+    const { clips: list } = e.player.all
+    const to = at.on ? list.find((c) => c.id === at.on).start : 'before' in at ? (list.find((c) => c.id === at.before)?.start ?? list.at(-1).end) : at.time
+    mark.style.left = `${x(to)}px`
   }
 
   return {
     root,
+    where,
+    showDrop,
     draw: () => { if (held) { drawHeld() } else draw() },
     moveHead,
     soon,
@@ -343,7 +375,7 @@ export function createTimeline (e) {
   // While something's dragged its own element stays, so only places change.
   function drawHeld () {
     const { all } = e.player
-    inner.style.width = `${Math.max(parseFloat(inner.style.width) || 0, x(all.length) + PAD)}px`
+    inner.style.width = `${Math.max(parseFloat(inner.style.width) || 0, x(all.length) + RIGHT)}px`
     for (const [lane, list] of [[titles, all.titles], [overs, all.overs], [clips, all.clips], [sounds, all.sounds]]) {
       const blocks = [...lane.querySelectorAll('.vt-block')]
       if (blocks.length !== list.length) continue

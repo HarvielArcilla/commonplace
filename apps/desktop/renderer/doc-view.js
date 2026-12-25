@@ -27,6 +27,7 @@ import { $, el, svg, toast, openMenu, cleanError } from './ui.js'
 import { icons } from './icons.js'
 import { mayOpenHere } from './orgs-view.js'
 import { state, cp, statusNotes, renderNotes, can, editorRole } from './state.js'
+import { kindIcon } from './icons.js'
 import { barStatus } from './status-marks.js'
 import { shareDialog, shareFolder } from './share.js'
 import { conflictsDialog } from './conflicts.js'
@@ -56,6 +57,7 @@ import { printable } from './printable.js'
 import { comeBack, keepPlace } from './left-off.js'
 import { offerCatchUp, sinceMenu } from './since-view.js'
 import { linkedFrom } from './linked-from.js'
+import { fullButton, toggleFull, isFullKey } from './full.js'
 import { drawAsk, signoffMark, signoffItems } from './signoff-view.js'
 import { META, AUTHORS } from '@commonplace/core/container'
 
@@ -64,6 +66,7 @@ const { joinCall, callIn, callLabel, onCallsChanged } = shell.calls
 const VIEWS = { markdown: mountDocs, paged: mountDocs, sheet: mountSheet, table: mountTable, slides: mountSlides, calendar: mountCalendar, mail: mountMail, contacts: mountContacts, whiteboard: mountWhiteboard, design: mountDesign, form: mountForm, file: mountFile, code: mountCode, notebook: mountNotebook, paint: mountPaint, project: mountProject, requests: mountRequests, task: mountTask }
 
 let onClosed = () => {}
+let footEnd = () => null
 export function initDocView ({ onBack }) {
   onClosed = onBack
   $('[data-action="back"]').addEventListener('click', async () => { await closeDocument(); onClosed() })
@@ -90,7 +93,10 @@ export function initDocView ({ onBack }) {
   $('[data-action="page-setup"]').addEventListener('click', () => pageSetupDialog())
   $('[data-action="history"]').addEventListener('click', () => toggleHistory())
   $('[data-action="comments"]').addEventListener('click', () => toggleComments())
+  const full = fullButton()
+  footEnd = () => full
   document.addEventListener('keydown', (e) => {
+    if (isFullKey(e) && state.open) { e.preventDefault(); toggleFull(); return }
     if (reviewable(state.open) && (e.metaKey || e.ctrlKey) && e.altKey && e.code === 'KeyM') { e.preventDefault(); newComment() }
   })
 }
@@ -165,7 +171,11 @@ export async function openDocument (docId, { focusTitle = false, initialContent 
   // Places are named plainly elsewhere; inside a file, the app it's in says
   // its name, beside the title and in the window's title.
   const brand = appBrand(kind, meta.get('title'))
-  $('#doc-app').textContent = brand
+  const mark = svg(kindIcon(kind, HOLDS_OF[brand]))
+  mark.classList.add(`kind-${kind}`)
+  $('#doc-app').replaceChildren(mark, el('span', {}, brand))
+  $('#doc-app').title = brand
+  document.documentElement.toggleAttribute('data-studio', STUDIO.has(brand))
   const showTitle = () => {
     if (document.activeElement !== title && !o.closePreview) title.value = meta.get('title') || ''
   }
@@ -229,6 +239,12 @@ function appBrand (kind, title = '') {
   return 'commonDrive'
 }
 
+// What an upload that opens in each of these holds, for its icon.
+const HOLDS_OF = { commonPhotos: 'image', commonVideo: 'video', commonBooks: 'book', commonContacts: 'contacts', commonMail: 'mail', commonCode: 'webpage' }
+// The apps for pictures, drawings and film have a look of their own: dark
+// and without color round the picture, so its own colors read true.
+const STUDIO = new Set(['commonPhotos', 'commonVideo', 'commonPaint', 'commonDesign'])
+
 export async function closeDocument () {
   const o = state.open
   if (!o) return
@@ -242,6 +258,7 @@ export async function closeDocument () {
   o.ydoc.destroy()
   await cp.closeDoc(o.docId)
   $('#desk').replaceChildren()
+  for (const id of ['doc-own', 'foot-facts', 'foot-view']) $(`#${id}`).replaceChildren()
   setToolbar([])
 }
 
@@ -310,10 +327,12 @@ function applyAccess () {
 }
 
 // The margin is each kind of file's navigator: how you get around inside
-// it (a document's outline, a deck's slides...), with a few facts about it
-// at the bottom. A view says what goes there with `margin`: an element to
-// show, or false for none (a spreadsheet uses the width instead). How the
-// file is syncing is in the top bar, for every kind of file.
+// it (a document's outline, a deck's slides...). A view says what goes there
+// with `margin`: an element to show, or false for none (a spreadsheet uses
+// the width instead). How the file is syncing is in the top bar, for every
+// kind of file; a few facts about it, and how it's looked at (zoom, pages,
+// full screen), along the foot. A view adds its own to either: own() at the
+// top, foot() at the bottom.
 export function renderDocMargin () {
   const o = state.open
   if (!o?.view) return
@@ -324,7 +343,12 @@ export function renderDocMargin () {
   if (o.closePreview) notes.unshift({ text: 'Showing an earlier version. Nothing here changes unless you restore it.', cls: 'warn' })
   if (conflicts.length) notes.push({ text: file.role === 'owner' ? 'Conflicts to review' : 'Conflicts waiting', cls: 'warn', action: { label: file.role === 'owner' ? 'Review conflicts' : 'See conflicts', run: () => conflictsDialog(o.docId) } })
   if (file?.requests?.length) notes.push({ text: 'Asking to join', cls: 'warn', action: { label: 'Review requests', run: () => shareDialog(o.docId) } })
-  $('#doc-part-of').replaceChildren(...[partOf(file)].filter(Boolean))
+  const path = pathTo(o, file)
+  $('#doc-path').replaceChildren(...drawPath(path))
+  $('#doc-part-of').replaceChildren(...[path.some((p) => file?.projects?.some((x) => x.folderId === p.id)) ? null : partOf(file)].filter(Boolean))
+  hold($('#doc-own'), o.closePreview ? [] : o.view.own?.() || [])
+  $('#foot-facts').replaceChildren(...renderNotes(o.closePreview ? [] : o.view.notes?.() || []))
+  hold($('#foot-view'), [...(o.closePreview ? [] : o.view.foot?.() || []), footEnd()].filter(Boolean))
   if (!o.local) drawAsk(o)
   $('#doc-status').replaceChildren(...(o.local
     ? [el('span', { class: 'local-status', title: 'Saved where it is, a moment after each change' }, svg(icons.computer), 'On this computer')]
@@ -335,9 +359,32 @@ export function renderDocMargin () {
   const margin = o.view.margin
   $('#doc-view').dataset.margin = margin === false ? 'none' : margin?.element ? 'nav' : 'facts'
   if (margin === false) { $('#doc-margin').replaceChildren(); o.view.showConflicts?.(conflicts); return }
-  const facts = o.closePreview ? [] : (o.view.notes?.() || [])
-  $('#doc-margin').replaceChildren(el('div', { class: 'margin-inner' },
-    margin?.element ? el('div', { class: 'margin-nav' }, margin.element) : null,
-    facts.length ? el('div', { class: 'margin-facts' }, ...renderNotes(facts)) : null))
+  $('#doc-margin').replaceChildren(el('div', { class: 'margin-inner' }, margin?.element ? el('div', { class: 'margin-nav' }, margin.element) : null))
   o.view.showConflicts?.(conflicts)
+}
+
+// (Only when they aren't the ones there: one may have the focus.)
+const hold = (box, nodes) => { if (nodes.length !== box.childNodes.length || nodes.some((n, i) => n !== box.childNodes[i])) box.replaceChildren(...nodes) }
+
+// The folders it's in, the outermost first: [{ id, name, go }].
+function pathTo (o, file) {
+  if (o.local) {
+    const { rootId, rel } = o.local
+    const parts = rel.split('/').slice(0, -1)
+    const go = (n) => () => shell.goLocal(rootId, parts.slice(0, n).join('/'))
+    return [{ name: shell.localRoots?.().find((r) => r.id === rootId)?.name || 'This computer', go: go(0) }, ...parts.map((name, i) => ({ name, go: go(i + 1) }))]
+  }
+  const path = []
+  for (let f = state.folders.find((x) => x.id === file?.folderId); f && path.length < 20; f = state.folders.find((x) => x.id === f.parentId)) path.unshift({ id: f.id, name: f.name })
+  if (!path[0] || !state.folders.find((f) => f.id === path[0].id)?.shared) path.unshift({ id: null, name: 'My Drive' })
+  return path.map((p) => ({ ...p, go: () => window.dispatchEvent(new CustomEvent('commonplace:goto', { detail: { folderId: p.id } })) }))
+}
+
+// (A long one shows its ends; the rest is a menu.)
+function drawPath (path) {
+  const step = (p) => el('button', { type: 'button', class: 'path-step', title: `Go to ${p.name}`, onclick: p.go }, p.name)
+  const steps = path.length > 3
+    ? [step(path[0]), el('button', { type: 'button', class: 'path-step', 'aria-label': 'The folders between', onclick: (e) => openMenu(e.currentTarget, path.slice(1, -1).map((p) => ({ label: p.name, icon: icons.folder, onSelect: p.go }))) }, '…'), step(path.at(-1))]
+    : path.map(step)
+  return steps.flatMap((n) => [n, el('span', { class: 'crumb-sep', 'aria-hidden': 'true' }, '/')])
 }

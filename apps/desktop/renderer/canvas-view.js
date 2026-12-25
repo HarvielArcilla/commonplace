@@ -64,7 +64,7 @@ export function mountCanvas (o, app) {
     v.zoomLabel,
     el('button', { type: 'button', class: 'tool', title: 'Zoom in', 'aria-label': 'Zoom in', onclick: () => zoomBy(v, 1.25) }, '+'))
   v.empty = el('p', { class: 'board-empty' }, app.empty)
-  v.root = el('div', { class: `board-app ${app.rootClass || ''}`.trim() }, v.svg, v.cursors, v.zoom, v.empty)
+  v.root = el('div', { class: `board-app ${app.rootClass || ''}`.trim() }, v.svg, v.cursors, v.empty)
   $('#desk').replaceChildren(v.root)
   const ctx = document.createElement('canvas').getContext('2d')
   v.measure = (text, size, font, weight) => { ctx.font = `${weight || ''} ${size}px ${app.fontFamily?.(font) || FONT}`; return ctx.measureText(text).width }
@@ -105,6 +105,7 @@ export function mountCanvas (o, app) {
       if (!writable) { stopEditing(v); setTool(v, 'hand') } else if (v.tool === 'hand') setTool(v, 'select')
       render(v)
     },
+    foot: () => [v.zoom],
     margin: v.margin ? { element: v.margin } : app.margin, // (an app's setup can give it one)
     notes: () => app.notes(v),
     preview (update) {
@@ -210,12 +211,13 @@ export function showBox (v, b) {
 }
 
 // Shows everything on the board (or the start, if it's empty).
+const TOOLS_H = 46 // (the tools float over the bottom of it)
 export function fit (v, { maxK = 2 } = {}) {
   const box = extent(allShapes(v.ydoc))
   const r = v.svg.getBoundingClientRect()
   if (!box || !r.width) { v.cam = { x: -r.width / 2 + 200, y: -120, k: 1 }; applyCamera(v); return }
-  const k = Math.max(MIN_K, Math.min(maxK, (r.width - 120) / Math.max(box.w, 1), (r.height - 120) / Math.max(box.h, 1)))
-  v.cam = { k, x: box.x + box.w / 2 - r.width / 2 / k, y: box.y + box.h / 2 - r.height / 2 / k }
+  const k = Math.max(MIN_K, Math.min(maxK, (r.width - 120) / Math.max(box.w, 1), (r.height - 120 - TOOLS_H) / Math.max(box.h, 1)))
+  v.cam = { k, x: box.x + box.w / 2 - r.width / 2 / k, y: box.y + box.h / 2 - (r.height - TOOLS_H) / 2 / k }
   applyCamera(v)
 }
 

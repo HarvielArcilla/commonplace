@@ -7,6 +7,7 @@
   <title>commonplace</title>
   <link rel="stylesheet" href="dist/vendor.css">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="studio.css">
 </head>
 <body class="in-tab">
   <!-- One file, open in a tab (tab.js). -->
@@ -14,11 +15,13 @@
     <header class="bar">
       <button type="button" data-action="back" hidden></button>
       <span id="doc-app" class="doc-app"></span>
+      <nav id="doc-path" class="doc-path" aria-label="Where it is"></nav>
       <input id="doc-title" class="title-input" aria-label="Document title" maxlength="200" spellcheck="false">
       <span id="doc-part-of" class="doc-part-of"></span>
       <span id="doc-status" class="doc-status" aria-live="polite"></span>
       <div class="bar-actions">
         <div id="presence" class="presence" aria-label="People in this document"></div>
+        <div id="doc-own" class="doc-own"></div>
         <button type="button" class="btn btn-quiet" data-action="page-setup" hidden>Page setup</button>
         <button type="button" class="btn btn-quiet" data-action="comments" data-panel="comments" aria-pressed="false">Comments<span class="count-badge" id="comment-count" hidden></span></button>
         <button type="button" class="btn btn-quiet" data-action="history" data-panel="history" aria-pressed="false">History</button>
@@ -38,6 +41,10 @@
       </div>
       <aside id="side-panel" class="side-panel" hidden></aside>
     </div>
+    <footer class="doc-foot">
+      <div id="foot-facts" class="foot-facts"></div>
+      <div id="foot-view" class="foot-view"></div>
+    </footer>
   </section>
 
   <div id="toast" class="toast" role="status" popover="manual"></div>

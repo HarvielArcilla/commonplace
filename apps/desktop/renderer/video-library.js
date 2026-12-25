@@ -1,0 +1,157 @@
+// What there is to put in a video, down the left of its editor: the videos,
+// pictures and sounds beside it, titles to start from, and effects. Drag one
+// onto the timeline, or click it.
+
+import {
+  addClip, moveClip, setClip, addOver, addTitle, addSound, TRANSITIONS, SECOND
+} from '@commonplace/video/model'
+import { el, svg, toast, cleanError, openMenu } from './ui.js'
+import { icons } from './icons.js'
+import { note, press } from './studio.js'
+
+const DRAG = 'text/x-commonplace-clip'
+// Titles to start from: [name, how it looks here, what it's made with].
+const TITLES = [
+  ['Title', 'font:600 17px var(--serif)', { size: 0.1 }],
+  ['Large', 'font:800 24px var(--ui)', { size: 0.2, font: 'sans', weight: 900 }],
+  ['Lower third', 'font:600 11px var(--ui);align-self:end;justify-self:start;background:rgba(0,0,0,.6);padding:2px 6px', { x: 0.24, y: 0.85, size: 0.05, font: 'sans', plate: true, align: 'left', comes: 'slide' }],
+  ['Rising', 'font:400 21px var(--display)', { size: 0.13, font: 'display', weight: 400, comes: 'rise' }],
+  ['Typed', 'font:13px var(--mono)', { size: 0.06, font: 'mono', weight: 400, comes: 'type' }],
+  ['Handwritten', 'font:italic 18px cursive', { size: 0.12, font: 'hand', weight: 400 }]
+]
+
+export function createLibrary (v, { media, pick }) {
+  const body = el('div', { class: 'video-shelf' })
+  const tabs = el('div', { class: 'studio-tabs', role: 'tablist' }, ...[['media', 'Media'], ['titles', 'Titles'], ['effects', 'Effects']].map(([id, name]) =>
+    el('button', { type: 'button', role: 'tab', 'data-shelf': id, onclick: () => show(id) }, name)))
+  const root = el('aside', { class: 'video-library', 'aria-label': 'What to add', hidden: true }, tabs, body)
+  const thumbs = new Map() // source -> a small picture, or null while it's made
+  let shelf = 'media'
+  let listed = ''
+  let gone = false
+
+  // One thing on a shelf: thing is what's made of it (put).
+  function card (thing, name, face, title, onclick) {
+    return el('button', {
+      type: 'button',
+      class: 'shelf-card',
+      draggable: v.writable() ? 'true' : null,
+      disabled: v.writable() ? null : '',
+      title,
+      onclick,
+      ondragstart: (e) => { v.carrying = thing; e.dataTransfer.setData(DRAG, '1'); e.dataTransfer.effectAllowed = 'copy' },
+      ondragend: () => { v.carrying = null; v.timeline.showDrop(null) }
+    }, el('span', { class: 'shelf-face' }, face), el('span', { class: 'shelf-name' }, name))
+  }
+
+  function face (n) {
+    const icon = svg({ video: icons.film, picture: icons.picture, sound: icons.sound }[n.kind])
+    if (n.kind === 'sound') return icon
+    const had = thumbs.get(n.source)
+    if (had) return el('img', { src: had, alt: '', draggable: 'false' })
+    if (had === undefined) { thumbs.set(n.source, null); small(n).then((src) => { thumbs.set(n.source, src || ''); if (src && !gone && icon.isConnected) icon.replaceWith(el('img', { src, alt: '', draggable: 'false' })) }).catch(() => {}) }
+    return icon
+  }
+  async function small (n) {
+    const src = await v.url(n.source)
+    if (!src) return null
+    let from
+    if (n.kind === 'picture') from = await createImageBitmap(await (await fetch(src)).blob(), { resizeHeight: 120, resizeQuality: 'medium' })
+    else {
+      const t = (await media()).thumbnails(src, 120)
+      try { for await (const c of t.at([0.5])) from = c } finally { t.close() }
+    }
+    if (!from) return null
+    const c = Object.assign(document.createElement('canvas'), { width: from.width, height: from.height })
+    c.getContext('2d').drawImage(from, 0, 0)
+    return c.toDataURL('image/jpeg', 0.8)
+  }
+
+  async function show (id = shelf, again = true) {
+    shelf = id
+    for (const b of tabs.children) b.setAttribute('aria-selected', String(b.dataset.shelf === id))
+    if (id === 'titles') {
+      body.replaceChildren(el('div', { class: 'shelf-grid' }, ...TITLES.map(([name, style, made]) => card({ kind: 'title', made }, name, el('b', { style }, 'Title'), `${name}: at the line, or drag it to where it goes`, () => put({ kind: 'title', made })))),
+        press('Captions…', () => pick('captions'), { title: 'What’s said, written over the picture' }))
+      listed = ''
+      return
+    }
+    if (id === 'effects') {
+      const grade = { kind: 'grade' }
+      body.replaceChildren(el('div', { class: 'shelf-grid' }, card(grade, 'Adjustment', svg(icons.light), 'Light and color for everything under it', () => put(grade))),
+        el('p', { class: 'margin-heading' }, 'From one clip to the next'),
+        el('div', { class: 'shelf-grid' }, ...TRANSITIONS.map(([how, name]) => card({ kind: 'transition', how }, name, el('i', { class: `shelf-how how-${how}` }), `${name}: drag it onto a clip, or pick the clip that comes next and click`, () => put({ kind: 'transition', how })))))
+      listed = ''
+      return
+    }
+    const list = [{ source: '', name: v.name, kind: 'video', self: true }, ...(await v.near()).filter((n) => n.kind)]
+    const sig = JSON.stringify(list.map((n) => [n.source, n.name]))
+    if (gone || shelf !== 'media' || (!again && sig === listed)) return
+    listed = sig
+    body.replaceChildren(el('div', { class: 'shelf-grid' }, ...list.map((n) => card(n, n.name, face(n), n.self ? 'This video, again' : n.name, (e) => choose(e.currentTarget, n)))),
+      note(list.length > 1 ? 'Drag one onto the timeline: among the clips, or above them to lay it on top.' : 'Videos, pictures and sounds you put in this video’s folder show here.'))
+  }
+
+  function choose (button, n) {
+    if (n.kind === 'sound') { put(n); return }
+    openMenu(button, [
+      { label: 'After the picked clip', icon: icons.clip, onSelect: () => put(n) },
+      { label: 'On top, from the line', icon: icons.layers, onSelect: () => put(n, { over: true }) }
+    ], { label: n.name })
+  }
+
+  // Puts a thing in the video. where: { time, before (a clip's id, or null
+  // for the end), over, on (the clip it was dropped on) }, or at the line.
+  async function put (thing, where = {}) {
+    if (!v.writable()) return
+    const { ydoc, duration, player } = v
+    const { length } = player.all
+    const time = where.time ?? player.time
+    const start = Math.max(0, Math.min(time, length - SECOND))
+    try {
+      if (thing.kind === 'title') {
+        pick(addTitle(ydoc, { text: 'Title', start, end: Math.min(length, start + 3 * SECOND), x: 0.5, y: 0.5, ...thing.made }), true)
+        player.seek(start + SECOND) // (past its fade, to see it)
+        return
+      }
+      if (thing.kind === 'grade') { pick(addOver(ydoc, { kind: 'grade', source: '', start, in: 0, out: Math.min(5 * SECOND, length - start) })); return }
+      if (thing.kind === 'transition') {
+        const { clips } = player.all
+        const c = clips.find((x) => x.id === (where.on || v.picked)) || clips.find((x) => x.start >= time - SECOND / 2 && x.start > 0)
+        if (!c || c === clips[0]) { toast(clips.length > 1 ? 'Pick the clip that comes in, or drag this onto it.' : 'A transition goes between two clips. Split this one, or add another.'); return }
+        setClip(ydoc, duration, c.id, { how: thing.how, dissolve: c.dissolve || Math.min(SECOND, Math.floor((c.end - c.start) / 2)) })
+        pick(c.id)
+        player.seek(Math.max(0, player.all.clips.find((x) => x.id === c.id).start))
+        return
+      }
+      const long = thing.kind === 'picture' ? 4 * SECOND : await (await media()).durationOf(await v.url(thing.source))
+      if (!long) throw new Error('This file has nothing to play.')
+      if (gone) return
+      v.lengths.set(thing.source, thing.kind === 'picture' ? Infinity : long)
+      const { source, name, kind } = thing
+      if (kind === 'sound') { pick(addSound(ydoc, { source, name, start: time, in: 0, out: long })); return }
+      // (A smaller picture in the corner, to begin with.)
+      if (where.over) { pick(addOver(ydoc, { kind, source, name, start, in: 0, out: long, x: 0.74, y: 0.74, size: 0.4 })); return }
+      const after = player.all.clips.find((c) => c.id === v.picked)
+      let id
+      ydoc.transact(() => {
+        id = addClip(ydoc, duration, { source, name, kind, length: long }, 'before' in where ? null : after?.id)
+        if (where.before) moveClip(ydoc, duration, id, where.before)
+      })
+      pick(id)
+      player.seek(player.all.clips.find((c) => c.id === id).start)
+    } catch (err) { toast(cleanError(err)) }
+  }
+
+  // Over the timeline: a mark where it would go.
+  function wire (timeline) {
+    const at = (e) => timeline.where(e, v.carrying)
+    timeline.root.addEventListener('dragover', (e) => { if (!v.carrying) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; timeline.showDrop(at(e), v.carrying) })
+    timeline.root.addEventListener('dragleave', (e) => { if (!timeline.root.contains(e.relatedTarget)) timeline.showDrop(null) })
+    timeline.root.addEventListener('drop', (e) => { if (!v.carrying) return; e.preventDefault(); const [thing, where] = [v.carrying, at(e)]; v.carrying = null; timeline.showDrop(null); put(thing, where) })
+  }
+
+  const again = () => { if (!root.hidden && shelf === 'media') show('media', false) }
+  window.addEventListener('commonplace:files', again)
+  return { root, show, put, wire, destroy () { gone = true; window.removeEventListener('commonplace:files', again) } }
+}

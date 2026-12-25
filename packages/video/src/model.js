@@ -37,7 +37,7 @@
 //                                out, volume, fadeIn, fadeOut, duck (how
 //                                much quieter while someone talks, 0..1)
 //   ydoc.getMap('video.captions') '<id>': { text, start, end }
-//   ydoc.getMap('video.frame')   shape ('own', '16:9', ...), size (0, 1080, 720),
+//   ydoc.getMap('video.frame')   shape ('own', or any: '16:9', '2.39:1'), size (SIZES),
 //                                captionSize, captionPlate, captionTop
 //
 // Each field stands alone, so two people changing different things about a
@@ -47,6 +47,7 @@
 import { newId } from '@commonplace/core/ids'
 import { gather, put, drop, between } from '@commonplace/core/fields'
 import { CROP, ADJUST, CURVE, EFFECTS, LAYERS, STROKES, BLENDS, isEdited as isGraded } from '@commonplace/photos/model'
+import { ratioOf } from '@commonplace/photos/crop'
 import { GRADE } from '@commonplace/photos/grade'
 import { FAMILY } from '@commonplace/photos/content'
 import { KEYS, readKeys, copyKeys, removeKeys, nowOf, MOVES } from './keys.js'
@@ -62,10 +63,11 @@ export const CAPTIONS = 'video.captions'
 export const CAMERAS = ['', 'in', 'out', 'left', 'right', 'up', 'down']
 export const SECOND = 1e6
 export const FIRST = 'first'
-export const SHAPES = ['own', '16:9', '9:16', '1:1', '4:5', '4:3']
 export const TRANSITIONS = [['dissolve', 'Dissolve'], ['black', 'Through black'], ['white', 'Through white'], ['wipe-left', 'Wipe to the left'], ['wipe-right', 'Wipe to the right'], ['wipe-down', 'Wipe down'], ['slide', 'Slide over'], ['push', 'Push along'], ['zoom', 'Zoom in'], ['blur', 'Blur']]
 export const COMINGS = [['fade', 'Fade'], ['rise', 'Rise'], ['slide', 'Slide in'], ['type', 'Letter by letter'], ['none', 'At once']]
 export const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 4]
+// How large the finished video is at most, by its shorter side (0: as filmed).
+export const SIZES = [0, 2160, 1440, 1080, 720]
 const SHORTEST = SECOND / 10
 const TINTS = [CROP, ADJUST, CURVE, GRADE, EFFECTS, LAYERS]
 
@@ -208,7 +210,7 @@ export function readSounds (ydoc) {
 
 export function readFrame (ydoc) {
   const m = ydoc.getMap(FRAME)
-  return { shape: SHAPES.includes(m.get('shape')) ? m.get('shape') : 'own', size: [1080, 720].includes(m.get('size')) ? m.get('size') : 0 }
+  return { shape: ratioOf(m.get('shape')) ? m.get('shape') : 'own', size: SIZES.includes(m.get('size')) ? m.get('size') : 0 }
 }
 
 // Words over the picture as they're said, in order.
@@ -228,9 +230,9 @@ export function readCaptionLook (ydoc) {
 export function frameSize ({ shape, size }, width, height) {
   let [w, h] = [width, height]
   if (shape !== 'own') {
-    const [a, b] = shape.split(':').map(Number)
+    const ratio = ratioOf(shape)
     const short = Math.min(width, height)
-    ;[w, h] = a >= b ? [(short * a) / b, short] : [short, (short * b) / a]
+    ;[w, h] = ratio >= 1 ? [short * ratio, short] : [short, short / ratio]
   }
   const k = size ? Math.min(1, size / Math.min(w, h)) : 1
   // (Video comes in even sizes.)

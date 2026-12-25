@@ -111,6 +111,7 @@
       "renderer/*.html",
       "renderer/unlock.js",
       "renderer/styles.css",
+      "renderer/studio.css",
       "renderer/dist/**",
       "!**/*.map",
       "package.json",

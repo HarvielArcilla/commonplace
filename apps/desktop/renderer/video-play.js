@@ -21,8 +21,10 @@ export function readAll (ydoc, duration) {
   return { clips, overs, titles: readTitles(ydoc), sounds: readSounds(ydoc), captions: readCaptions(ydoc), captionLook: readCaptionLook(ydoc), frame: readFrame(ydoc), length: lengthOf(clips), looks: new Map([...clips, ...overs].map((c) => { const look = lookOf(ydoc, c.id); return [c.id, { ...readEdits(look), asFilmed: !isGraded(look) }] })) }
 }
 
-// The size of the finished video. first: the first clip's own size.
-export const sizeOf = (all, first) => { const s = outputSize(first.width, first.height, all.looks.get(all.clips[0].id).crop); return frameSize(all.frame, s.width, s.height) }
+// The size of the first clip as it's cropped, which the whole video has
+// unless it's given another, and the finished size. first: its own size.
+const filmedSize = (all, first) => outputSize(first.width, first.height, all.looks.get(all.clips[0].id).crop)
+export const sizeOf = (all, first) => { const s = filmedSize(all, first); return frameSize(all.frame, s.width, s.height) }
 
 // Where a clip's picture goes on the finished one, before any camera:
 // { k (its scale), w, h, x, y }.
@@ -446,6 +448,7 @@ export function createPlayer ({ ydoc, duration, url, canvas, loud, onFrame = () 
     get playing () { return playing },
     // The clip under the playhead, as it came: { image, width, height }.
     get under () { const on = showingAt(all.clips, t).at(-1); return { clip: on.clip, from: on.from, picture: pictureOf(on.clip) } },
+    get filmed () { return filmedSize(all, first || { width: 1920, height: 1080 }) },
     get first () { return first },
     // (How large it shows, whatever it's drawn at.)
     get shown () { return shown },

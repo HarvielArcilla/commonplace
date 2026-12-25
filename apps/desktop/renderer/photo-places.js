@@ -7,6 +7,7 @@ import { readCrop, readLayers, readSpots, updateLayer, addStroke, addSpot, updat
 import { placeFor } from '@commonplace/photos/heal'
 import { contentBox } from '@commonplace/photos/content'
 import { el, toast, plural } from './ui.js'
+import { slider } from './studio.js'
 
 const press = (label, on, onclick, more = {}) => el('button', { type: 'button', class: 'btn btn-quiet', 'aria-pressed': on == null ? null : String(on), onclick, ...more }, label)
 
@@ -57,7 +58,7 @@ export function spotsTab (v, e, ro) {
   const size = cur ? cur.r : v.spotSize
   return [
     el('p', { class: 'fineprint-plain' }, cur ? 'Drag the dotted circle to fill it from somewhere else.' : 'Click a speck, a blemish or a wire: it’s filled from what’s around it.'),
-    v.slider('Size', Math.round(size * 1000) / 10, 0.2, 12, 0.1, (x) => { v.spotSize = x / 100; if (cur) updateSpot(v.ydoc, cur.id, { r: x / 100 }) }, ro, (x) => `${Number(x).toFixed(1)}%`),
+    slider('Size', Math.round(size * 1000) / 10, 0.2, 12, 0.1, (x) => { v.spotSize = x / 100; if (cur) updateSpot(v.ydoc, cur.id, { r: x / 100 }) }, ro, (x) => `${Number(x).toFixed(1)}%`),
     cur && !ro ? el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: cur.exact ? '' : null, onchange: (ev) => updateSpot(v.ydoc, cur.id, { exact: ev.target.checked }) }), 'Copy it exactly, without matching the light') : null,
     cur && !ro ? el('div', { class: 'photo-buttons' }, press('Put this spot back', null, () => { removeSpot(v.ydoc, cur.id); v.spot = null; v.syncPanel(true) }), press('Done with it', null, () => { v.spot = null; v.syncPanel(true) })) : null,
     e.spots.length ? el('p', { class: 'fineprint-plain' }, `${plural(e.spots.length, 'spot')} taken out.`) : null

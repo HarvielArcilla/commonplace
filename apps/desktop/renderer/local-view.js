@@ -10,6 +10,7 @@ import { $, el, svg, ago, toast, openMenu, dialog, promptText, confirmAction, cl
 import { icons, kindIcon } from './icons.js'
 import { state, cp, formatBytes } from './state.js'
 import { shell, howClicked } from './shell.js'
+import { fullButton } from './full.js'
 import * as Y from 'yjs'
 import { mountPdf } from './pdf-view.js'
 import { mountLocalPdf } from './local-pdf.js'
@@ -320,12 +321,14 @@ async function drawFile (list, rootId, rel) {
   list.className = 'ledger local-stage'
   const actions = el('div', { class: 'local-actions' },
     info.codeEditable ? el('button', { type: 'button', class: 'btn btn-primary', onclick: () => openLocal(rootId, rel, { asCode: true }) }, 'Open in commonCode') : null,
-    info.risky ? null : el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => run(() => cp.localOpenElsewhere(rootId, rel)) }, 'Open in another app'),
-    el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => cp.localReveal(rootId, rel) }, 'Show in its folder'),
-    el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => toDrive(rootId, rel) }, 'Make a copy in My Drive'))
-  const bar = el('div', { class: 'file-bar local-bar' }, el('span', { class: 'file-meta' }, `${formatBytes(info.size)} · changed ${ago(info.mtime)}`), actions)
+    el('button', { type: 'button', class: 'tool', title: 'More to do with it', 'aria-label': 'More', 'aria-haspopup': 'menu', onclick: (e) => openMenu(e.currentTarget, [
+      info.risky ? null : { label: 'Open in another app', icon: icons.share, onSelect: () => run(() => cp.localOpenElsewhere(rootId, rel)) },
+      { label: 'Show in its folder', icon: icons.folder, onSelect: () => cp.localReveal(rootId, rel) },
+      { label: 'Make a copy in My Drive', icon: icons.drive, onSelect: () => toDrive(rootId, rel) }
+    ].filter(Boolean), { align: 'end', label: 'More' }) }, svg(icons.more)))
   const stage = el('div', { class: 'file-stage local-file' })
-  list.replaceChildren(bar, stage)
+  const bar = el('footer', { class: 'doc-foot local-bar' }, el('span', { class: 'foot-facts' }, `${formatBytes(info.size)} · changed ${ago(info.mtime)}`), actions, fullButton(() => list))
+  list.replaceChildren(stage, bar)
   const v = info.viewer
   const target = `local:${rootId}:${rel}`
   if (v === 'image' && PHOTOS.has(info.ext)) localPhoto({ bar, stage, info, target, rootId, rel })
@@ -381,11 +384,14 @@ function localPhoto ({ bar, stage, info, target, rootId, rel }) {
     near: async () => (await cp.localList(rootId, parentOf(rel))).entries.filter((e) => !e.dir && e.rel !== rel).map((e) => ({ source: e.rel, id: `local:${rootId}:${e.rel}`, name: e.name })),
     srcOf: async (source) => (await cp.localDescribe(rootId, source))?.src || null,
     local: { inPlace: WRITES.has(info.ext), saved: (where, at) => { delete $('#file-list').dataset.localFile; goLocal(rootId, parentOf(rel), where === 'file' ? rel : at) } },
+    onMode: () => draw(),
     onError: still
   })
-  const edit = el('button', { type: 'button', class: 'btn btn-primary', 'aria-pressed': 'false', onclick: () => edit.setAttribute('aria-pressed', String(Boolean(photo.toggleEditor()))) }, 'Edit')
   const brush = el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => paintOn().catch((err) => toast(cleanError(err))) }, 'Paint on it')
-  bar.querySelector('.local-actions').prepend(edit, brush)
+  const own = el('span', { class: 'foot-view' })
+  const draw = () => own.replaceChildren(...photo.foot, brush, ...photo.own)
+  bar.querySelector('.local-actions').prepend(own)
+  draw()
   shown = { destroy: () => photo.destroy() }
 
   // Painted on (commonPaint), here until it's saved.
@@ -399,8 +405,7 @@ function localPhoto ({ bar, stage, info, target, rootId, rel }) {
     const ydoc = new Y.Doc()
     startFrom(ydoc, { src, w: img.width, h: img.height })
     photo.destroy()
-    edit.remove()
-    brush.remove()
+    own.remove()
     const type = info.ext === 'png' ? 'image/png' : info.ext === 'webp' ? 'image/webp' : 'image/jpeg'
     const save = async (where) => {
       try {
@@ -436,10 +441,12 @@ function localVideo ({ bar, stage, info, target, rootId, rel }) {
     srcOf: async (source) => (await cp.localDescribe(rootId, source))?.src || null,
     subtitles: (el) => addSubtitles(el, { rootId, rel }),
     local: { inPlace: REELS.has(info.ext), saved: (where, at) => { delete $('#file-list').dataset.localFile; goLocal(rootId, parentOf(rel), where === 'file' ? rel : at) } },
-    onMode: () => edit.setAttribute('aria-pressed', String(video.editing))
+    onMode: () => draw()
   })
-  const edit = el('button', { type: 'button', class: 'btn btn-primary', 'aria-pressed': 'false', onclick: () => video.toggleEditor() }, 'Edit')
-  bar.querySelector('.local-actions').prepend(edit)
+  const own = el('span', { class: 'foot-view' })
+  const draw = () => own.replaceChildren(...video.own)
+  bar.querySelector('.local-actions').prepend(own)
+  draw()
   shown = { destroy: () => video.destroy() }
 }
 

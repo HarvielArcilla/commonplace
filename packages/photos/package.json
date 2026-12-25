@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./model": "./src/model.js",
+    "./crop": "./src/crop.js",
     "./layers": "./src/layers.js",
     "./grade": "./src/grade.js",
     "./heal": "./src/heal.js",

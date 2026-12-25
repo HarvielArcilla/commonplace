@@ -8,7 +8,7 @@ import { VideoSaves } from '../apps/desktop/src/video-save.js'
 import { LocalFolders } from '@commonplace/drive/local-folders'
 import {
   readClips, readTitles, readSounds, lengthOf, showingAt, loudnessAt, splitAt, trimClip, setClip, moveClip, removeClip, addClip,
-  addTitle, addSound, setSound, setTitle, readOvers, addOver, setOver, freezeAt, setKey, removeKey, readKeys, nowOf, movedAt, KEYS, TRANSITIONS, setCaptions, readCaptions, setCaption, viewAt, frameSize, isEdited, resetAll, lookOf, SECOND, FIRST
+  addTitle, addSound, setSound, setTitle, readOvers, addOver, setOver, freezeAt, setKey, removeKey, readKeys, nowOf, movedAt, KEYS, TRANSITIONS, setCaptions, readCaptions, setCaption, viewAt, frameSize, setFrame, readFrame, isEdited, resetAll, lookOf, SECOND, FIRST
 } from '@commonplace/video/model'
 import { setAdjust, readAdjust } from '@commonplace/photos/model'
 import { talkIn, PEAKS } from '@commonplace/video/talk'
@@ -106,6 +106,13 @@ test('the finished size', () => {
   assert.deepEqual(frameSize({ shape: '9:16', size: 0 }, 1920, 1080), { width: 1080, height: 1920 })
   assert.deepEqual(frameSize({ shape: '1:1', size: 720 }, 3840, 2160), { width: 720, height: 720 })
   assert.deepEqual(frameSize({ shape: 'own', size: 1080 }, 640, 480), { width: 640, height: 480 })
+  assert.deepEqual(frameSize({ shape: '2.39:1', size: 0 }, 1920, 1080), { width: 2582, height: 1080 })
+  assert.deepEqual(frameSize({ shape: '1080:1350', size: 0 }, 1920, 1080), { width: 1080, height: 1350 })
+  const doc = new Y.Doc()
+  setFrame(doc, { shape: '1.85:1', size: 2160 })
+  assert.deepEqual(readFrame(doc), { shape: '1.85:1', size: 2160 })
+  setFrame(doc, { shape: '0:9', size: 3 })
+  assert.deepEqual(readFrame(doc), { shape: 'own', size: 0 }, 'no shape at all: as filmed')
 })
 
 // A steady tone, in uneven pieces.
