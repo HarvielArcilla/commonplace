@@ -4,7 +4,7 @@
 // computer is painted on with the same easel (local-view.js).
 
 import * as Y from 'yjs'
-import { readPage, setPage, readLayers, readLayer, layerIds, addLayer, updateLayer, removeLayer, moveLayer, copyLayer, addMark, packPoints, fitSize, PAINT, LAYERS, BLENDS, SIZES } from '@commonplace/paint/model'
+import { readPage, setPage, readLayers, readLayer, layerIds, addLayer, updateLayer, removeLayer, moveLayer, copyLayer, addMark, packPoints, fitSize, middle, placed, PAINT, LAYERS, BLENDS, SIZES } from '@commonplace/paint/model'
 import { Painting, outline, fontOf, LINE } from '@commonplace/paint/draw'
 import { flood, toRuns } from '@commonplace/paint/pixels'
 import { META } from '@commonplace/core/container'
@@ -30,12 +30,13 @@ const TOOLS = [
   ['lasso', 'Pick up by drawing round it', 'Q', I('<path d="M4.5 10C2 8.5 2 5.5 4.5 4s7-1.3 8.5 1-1 5-4.5 5.5c-1.5.2-3 0-4-.5zM4.5 10c-1 .7-1 2 0 2.3S6 13.5 5 14"/>')],
   ['stamp', 'Stamp: copy from one place to another', 'C', I('<path d="M6 8.5c.5-2-.8-2.8-.8-4.2a2.8 2.8 0 0 1 5.6 0C10.8 5.7 9.5 6.5 10 8.5h3v2.5H3V8.5zM3.5 13.5h9"/>')],
   ['heal', 'Heal: brush away a blemish', 'H', I('<path d="m5.2 2.8 8 8a2 2 0 0 1-2.8 2.8l-8-8a2 2 0 0 1 2.8-2.8z"/><path d="M7 8h.1M8 7h.1M8 9h.1M9 8h.1" stroke-width="1.5"/>')],
-  ['blur', 'Soften', 'U', I('<path d="M8 2.3c2.5 3.2 4 5 4 7.2a4 4 0 0 1-8 0c0-2.2 1.5-4 4-7.2z"/>')]
+  ['blur', 'Soften', 'U', I('<path d="M8 2.3c2.5 3.2 4 5 4 7.2a4 4 0 0 1-8 0c0-2.2 1.5-4 4-7.2z"/>')],
+  ['push', 'Push: drag what’s there along', 'V', I('<path d="M2.5 5c3 0 3.5 3 6 3h5M10.5 5l3 3-3 3M2.5 11c2 0 3-1 4-2"/>')]
 ]
 const BRUSH = new Set(['brush', 'pencil', 'marker', 'air', 'eraser'])
-const RETOUCH = new Set(['stamp', 'heal', 'blur'])
+const RETOUCH = new Set(['stamp', 'heal', 'blur', 'push'])
 const SHAPE = new Set(['line', 'arrow', 'rect', 'ellipse'])
-const SIZE = { pencil: 4, brush: 14, marker: 28, air: 60, eraser: 40, line: 6, arrow: 6, rect: 6, ellipse: 6, text: 64, stamp: 60, heal: 40, blur: 60 }
+const SIZE = { pencil: 4, brush: 14, marker: 28, air: 60, eraser: 40, line: 6, arrow: 6, rect: 6, ellipse: 6, text: 64, stamp: 60, heal: 40, blur: 60, push: 140 }
 const COLORS = ['#23211e', '#5c574e', '#a39c8f', '#e8e3d8', '#ffffff', '#8c3b2e', '#c9583c', '#e08e45', '#e9c15a', '#f3e2a9', '#2e6b4f', '#6ba368', '#b8cf8a', '#2f6f73', '#7fb8b5', '#27466e', '#4f7fb8', '#a8c6e0', '#5f4a85', '#a07cb5', '#8e3f63', '#d98aa2', '#6b4a33', '#c49a6c']
 const MAX_PICTURE = 3000
 
@@ -82,7 +83,7 @@ export function startFrom (ydoc, { src, w, h }) {
 // actions: buttons at the foot of the panel (saving a picture on this
 // computer). footless: whoever shows it puts its foot somewhere else.
 export function easel ({ parent, ydoc, awareness = null, writable = true, actions = [], footless = false }) {
-  const v = { ydoc, awareness, writable, tool: 'brush', color: COLORS[0], sizes: { ...SIZE }, alpha: { marker: 0.6 }, filled: false, mirror: '', font: 'sans', bold: false, tol: 32, layer: null, zoom: 1, x: 0, y: 0, area: null, floating: null, changed: false, painting: null }
+  const v = { ydoc, awareness, writable, tool: 'brush', color: COLORS[0], sizes: { ...SIZE }, alpha: { marker: 0.6, push: 0.8 }, filled: false, mirror: '', font: 'sans', bold: false, tol: 32, layer: null, zoom: 1, x: 0, y: 0, area: null, floating: null, changed: false, painting: null }
   v.canvas = el('canvas', { class: 'paint-canvas', role: 'img', 'aria-label': 'The painting' })
   v.above = el('canvas', { class: 'paint-above', 'aria-hidden': 'true' })
   v.sheet = el('div', { class: 'paint-sheet' }, v.canvas)
@@ -252,7 +253,13 @@ function drawAbove (v) {
   const m = mirrorOf(v)
   if (m) line(() => { if (m.x != null) { g.moveTo(m.x, page.y); g.lineTo(m.x, page.y + page.h) } if (m.y != null) { g.moveTo(page.x, m.y); g.lineTo(page.x + page.w, m.y) } })
   const area = v.drawingArea || v.area
-  if (area?.length > 4) { g.save(); g.translate(...(v.carried || [0, 0])); line(() => { for (let i = 0; i < area.length; i += 2) g.lineTo(area[i], area[i + 1]); g.closePath() }); g.restore() }
+  if (area?.length > 4) {
+    const now = v.carried ? placed(area, v.carried) : area
+    line(() => { for (let i = 0; i < now.length; i += 2) g.lineTo(now[i], now[i + 1]); g.closePath() })
+    // (A corner to size it by, and a round one to turn it.)
+    const h = !v.drawingArea && !v.carried && handles(v)
+    if (h) for (const [name, [x, y]] of Object.entries(h)) { g.fillStyle = '#fff'; g.strokeStyle = '#23211e'; g.lineWidth = px; g.beginPath(); if (name === 'turn') g.arc(x, y, 5 * px, 0, Math.PI * 2); else g.rect(x - 5 * px, y - 5 * px, 10 * px, 10 * px); g.fill(); g.stroke() }
+  }
   if (v.floating) { const f = v.floating; g.drawImage(f.img, f.x, f.y, f.w, f.h); line(() => g.rect(f.x, f.y, f.w, f.h)); g.fillStyle = '#fff'; g.strokeStyle = '#23211e'; g.lineWidth = px; g.beginPath(); g.rect(f.x + f.w - 5 * px, f.y + f.h - 5 * px, 10 * px, 10 * px); g.fill(); g.stroke() }
   if (v.stampFrom && v.tool === 'stamp') { const [sx, sy] = v.stampAt || v.stampFrom; line(() => { g.moveTo(sx - 7 * px, sy); g.lineTo(sx + 7 * px, sy); g.moveTo(sx, sy - 7 * px); g.lineTo(sx, sy + 7 * px) }) }
   if (v.over && v.writable && (BRUSH.has(v.tool) || RETOUCH.has(v.tool))) { const rad = (v.sizes[v.tool] || 10) / 2 * (v.tool === 'air' ? 1.6 : 1); if (rad * v.zoom > 2) line(() => g.arc(v.over[0], v.over[1], rad, 0, Math.PI * 2)) }
@@ -269,6 +276,14 @@ function drawAbove (v) {
 
 const mirrorOf = (v) => { if (!v.mirror) return null; const p = v.p.page || readPage(v.ydoc); return { ...(v.mirror !== 'y' ? { x: p.x + p.w / 2 } : {}), ...(v.mirror !== 'x' ? { y: p.y + p.h / 2 } : {}) } }
 const extras = (v) => ({ ...(v.area ? { clip: v.area } : {}), ...(v.mirror && !RETOUCH.has(v.tool) ? { mirror: mirrorOf(v) } : {}) })
+// Where the piece picked up is sized and turned by.
+function handles (v) {
+  if (!v.area || !v.writable || (v.tool !== 'select' && v.tool !== 'lasso')) return null
+  const [cx, cy] = middle(v.area)
+  const xs = v.area.filter((_n, i) => !(i % 2)); const ys = v.area.filter((_n, i) => i % 2)
+  const [right, top] = [Math.max(...xs), Math.min(...ys)]
+  return { grow: [right, 2 * cy - top], turn: [cx, top - 22 / v.zoom] }
+}
 const alphaOf = (v) => v.alpha[v.tool] ?? 1
 const inside = (area, x, y) => { const p = new Path2D(); for (let i = 0; i < area.length; i += 2) p.lineTo(area[i], area[i + 1]); p.closePath(); return document.createElement('canvas').getContext('2d').isPointInPath(p, x, y) }
 
@@ -303,7 +318,9 @@ function wire (v) {
     if (v.tool === 'text') { e.preventDefault(); write(v, x, y); return }
     v.stage.setPointerCapture(e.pointerId)
     if (v.tool === 'select' || v.tool === 'lasso') {
-      if (v.area && inside(v.area, x, y)) held = { move: [x, y], copy: e.altKey }
+      const [on] = Object.entries(handles(v) || {}).find(([, [hx, hy]]) => Math.hypot(hx - x, hy - y) < 10 / v.zoom) || []
+      if (on) held = { move: [x, y], how: on }
+      else if (v.area && inside(v.area, x, y)) held = { move: [x, y], copy: e.altKey }
       else { v.area = null; held = { area: [x, y] }; v.drawingArea = v.tool === 'lasso' ? [x, y] : null }
       drawAbove(v)
       return
@@ -328,7 +345,18 @@ function wire (v) {
       drawAbove(v)
       return
     }
-    if (held.move) { v.carried = [Math.round(x - held.move[0]), Math.round(y - held.move[1])]; v.painting = { t: 'move', area: v.area, dx: v.carried[0], dy: v.carried[1], copy: held.copy }; v.redraw(); return }
+    if (held.move) {
+      const [cx, cy] = middle(v.area)
+      const [fx, fy] = held.move
+      const angle = (px, py) => Math.atan2(py - cy, px - cx) * 180 / Math.PI
+      const turned = angle(x, y) - angle(fx, fy)
+      v.carried = held.how === 'grow' ? { dx: 0, dy: 0, grow: Math.max(0.02, Math.round(1000 * Math.hypot(x - cx, y - cy) / Math.max(1, Math.hypot(fx - cx, fy - cy))) / 1000) }
+        : held.how === 'turn' ? { dx: 0, dy: 0, turn: e.shiftKey ? Math.round(turned / 15) * 15 : Math.round(turned * 10) / 10 }
+          : { dx: Math.round(x - fx), dy: Math.round(y - fy) }
+      v.painting = { t: 'move', area: v.area, ...v.carried, copy: Boolean(held.copy) }
+      v.redraw()
+      return
+    }
     const all = e.getCoalescedEvents?.() || []
     for (const c of all.length ? all : [e]) {
       const [cx, cy] = at(v, c)
@@ -346,9 +374,9 @@ function wire (v) {
     if (h.pan || h.carry || h.size) return
     if (h.area) { v.area = v.drawingArea?.length > 5 ? v.drawingArea.map(Math.round) : null; v.drawingArea = null; drawAbove(v); drawPanelSoon(v); return }
     if (h.move) {
-      const [dx, dy] = v.carried || [0, 0]
+      const mark = v.painting
       v.painting = null; v.carried = null
-      if (dx || dy) { addMark(v.ydoc, v.layer, { t: 'move', area: v.area, dx, dy, copy: h.copy }); v.area = v.area.map((n, i) => n + (i % 2 ? dy : dx)) }
+      if (mark && (mark.dx || mark.dy || mark.turn || (mark.grow ?? 1) !== 1)) { addMark(v.ydoc, v.layer, mark); v.area = placed(v.area, mark) }
       v.redraw()
       return
     }
@@ -388,7 +416,7 @@ function progress (v, h, e) {
   } else if (RETOUCH.has(v.tool)) {
     const [dx, dy] = v.tool === 'stamp' ? v.stampOff : v.tool === 'heal' ? (h.beside ||= beside(v, h.from, size)) : [0, 0]
     if (v.tool === 'stamp') v.stampAt = [x - dx, y - dy]
-    v.painting = { t: 'retouch', how: v.tool, size, points: packPoints(h.points, size), dx, dy, strength: 0.5, ...(v.area ? { clip: v.area } : {}) }
+    v.painting = { t: 'retouch', how: v.tool, size, points: packPoints(h.points, size), dx, dy, strength: v.tool === 'push' ? alphaOf(v) : 0.5, ...(v.area ? { clip: v.area } : {}) }
     // (Shown as a stamp while it's brushed; healed once it's let go.)
   } else if (SHAPE.has(v.tool)) {
     let [x1, y1] = [...at(v, e)]
@@ -616,14 +644,15 @@ function drawPanel (v, actions) {
   v.writable ? el('div', { class: 'paint-scroll' },
       el('div', { class: 'paint-options' }, ...[
         v.sizes[t] ? slide('Size', v.sizes[t], 1, t === 'text' ? 400 : 300, (x) => String(Math.round(x)), (x) => { v.sizes[t] = Math.max(1, Math.round(x)) }, 2) : null,
-        BRUSH.has(t) || SHAPE.has(t) || t === 'fill' || t === 'text' ? slide('Strength', alphaOf(v), 0.02, 1, pct, (x) => { v.alpha[t] = Math.round(x * 100) / 100 }) : null,
+        BRUSH.has(t) || SHAPE.has(t) || t === 'fill' || t === 'text' || t === 'push' ? slide('Strength', alphaOf(v), 0.02, 1, pct, (x) => { v.alpha[t] = Math.round(x * 100) / 100 }) : null,
         t === 'fill' ? slide('How alike', v.tol, 0, 160, (x) => String(Math.round(x)), (x) => { v.tol = Math.round(x) }) : null,
         t === 'rect' || t === 'ellipse' ? el('label', { class: 'paint-check' }, el('input', { type: 'checkbox', checked: v.filled ? '' : null, onchange: (e) => { v.filled = e.target.checked } }), 'Filled in') : null,
         t === 'text' ? el('div', { class: 'paint-row' }, el('select', { class: 'tool-select', 'aria-label': 'Font', onchange: (e) => { v.font = e.target.value; v.writing?.style() } }, ...[['sans', 'Plain'], ['serif', 'Serif'], ['display', 'Display'], ['mono', 'Typewriter']].map(([id, label]) => el('option', { value: id, selected: v.font === id || null }, label))), el('label', { class: 'paint-check' }, el('input', { type: 'checkbox', checked: v.bold ? '' : null, onchange: (e) => { v.bold = e.target.checked; v.writing?.style() } }), 'Bold')) : null,
         BRUSH.has(t) || SHAPE.has(t) ? el('div', { class: 'paint-row' }, el('span', {}, 'Mirror'), el('div', { class: 'seg', role: 'group', 'aria-label': 'Mirror' }, ...[['', 'Off'], ['x', 'Sides'], ['both', 'All four']].map(([id, label]) => el('button', { type: 'button', 'aria-pressed': String(v.mirror === id), onclick: () => { v.mirror = id; drawPanelSoon(v); drawAbove(v) } }, label)))) : null,
         t === 'stamp' ? el('p', { class: 'fineprint-plain' }, 'Click where to copy from, then brush where it should go. Alt-click picks another place.') : null,
         t === 'heal' ? el('p', { class: 'fineprint-plain' }, 'Brush over a spot and let go: it’s filled in to match what’s around it, on this layer.') : null,
-        t === 'select' || t === 'lasso' ? el('p', { class: 'fineprint-plain' }, v.area ? 'Drag it to move it, Alt-drag to copy it, Delete to clear it. Painting stays inside it.' : 'Drag to pick up a piece of this layer.') : null,
+        t === 'push' ? el('p', { class: 'fineprint-plain' }, 'Drag, and what’s on this layer goes with the brush.') : null,
+        t === 'select' || t === 'lasso' ? el('p', { class: 'fineprint-plain' }, v.area ? 'Drag it to move it, Alt-drag to copy it, its corner to size it and the round handle to turn it. Delete clears it. Painting stays inside it.' : 'Drag to pick up a piece of this layer.') : null,
         v.area ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => { v.area = null; drawAbove(v); drawPanelSoon(v) } }, 'Let the piece go') : null
       ].filter(Boolean)),
       el('div', { class: 'paint-colors' }, now, el('div', { class: 'paint-swatches' }, ...[...(v.mine || []), ...COLORS].slice(0, 24).map((c) => el('button', { type: 'button', style: `--swatch:${c}`, title: c, 'aria-label': c, 'aria-pressed': String(c === v.color), onclick: () => { v.color = c; if (v.tool === 'eraser') v.tool = 'brush'; drawPanelSoon(v); v.writing?.style() } })))),

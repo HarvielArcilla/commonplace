@@ -15,9 +15,11 @@
 //   { t: 'shape', shape, color, size, alpha, filled, x0, y0, x1, y1, mirror? }
 //   { t: 'text', text, x, y, size, color, alpha, font, bold }
 //   { t: 'image', src, x, y, w, h }
-//   { t: 'move', area, dx, dy, copy }         a piece picked up and put down
+//   { t: 'move', area, dx, dy, copy, turn?, grow? }  a piece picked up and put
+//                down, turned (degrees) and grown (times) about its middle
 //   { t: 'clear', area }
-//   { t: 'retouch', how, size, points, dx, dy, strength }
+//   { t: 'retouch', how, size, points, dx, dy, strength }  how: 'stamp',
+//                'heal', 'blur' or 'push' (moved along with the brush)
 // and any of them can have clip: an area it stays inside.
 // points: [x, y, press, ...], x and y in tenths and press in hundredths,
 // each after the first pair as its difference from the one before.
@@ -110,6 +112,21 @@ export function copyLayer (ydoc, id) {
 
 export function addMark (ydoc, layerId, mark) {
   ydoc.getMap(LAYERS).get(layerId)?.get('marks').push([mark])
+}
+
+// Where a piece ends up: its outline, moved, turned and grown.
+export function placed (area, { dx = 0, dy = 0, turn = 0, grow = 1 }) {
+  const [cx, cy] = middle(area)
+  const [cos, sin] = [Math.cos(turn * Math.PI / 180) * grow, Math.sin(turn * Math.PI / 180) * grow]
+  const out = []
+  for (let i = 0; i + 1 < area.length; i += 2) { const [x, y] = [area[i] - cx, area[i + 1] - cy]; out.push(Math.round(cx + dx + x * cos - y * sin), Math.round(cy + dy + x * sin + y * cos)) }
+  return out
+}
+export function middle (area) {
+  const xs = area.filter((_n, i) => !(i % 2))
+  const ys = area.filter((_n, i) => i % 2)
+  const mid = (l) => (l.reduce((a, b) => Math.min(a, b), Infinity) + l.reduce((a, b) => Math.max(a, b), -Infinity)) / 2
+  return [mid(xs), mid(ys)]
 }
 
 // ---- points, packed ----------------------------------------------------------------

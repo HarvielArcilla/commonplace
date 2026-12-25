@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as Y from 'yjs'
 import * as p from '@commonplace/paint/model'
-import { flood, toRuns, eachRun, heal } from '@commonplace/paint/pixels'
+import { flood, toRuns, eachRun, heal, push } from '@commonplace/paint/pixels'
 
 const sync = (a, b) => { Y.applyUpdate(b, Y.encodeStateAsUpdate(a)); Y.applyUpdate(a, Y.encodeStateAsUpdate(b)) }
 
@@ -80,4 +80,26 @@ test('healing takes texture from one place and color from around the spot', () =
   assert.ok(at(8, 12) < at(16, 12), 'the slope goes on')
   assert.ok(Math.abs(at(12, 12) - at(13, 12)) >= 3, 'with the other’s texture')
   assert.equal(at(1, 1), 102, 'and nothing else is touched')
+})
+
+test('pushing moves what’s there along, once, and leaves the rest', () => {
+  const [w, h] = [80, 60]
+  const data = new Uint8ClampedArray(w * h * 4)
+  const set = (x, y, c) => data.set(c, (y * w + x) * 4)
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) set(x, y, x < 40 ? [200, 40, 40, 255] : [0, 0, 0, 0])
+  const out = push(data, w, h, [[30, 30], [52, 30]], 24, 1)
+  const at = (x, y) => [...out.subarray((y * w + x) * 4, (y * w + x) * 4 + 4)]
+  assert.deepEqual(at(48, 30), [200, 40, 40, 255]) // (it went along, and brought no other color)
+  assert.deepEqual(at(48, 50), [0, 0, 0, 0])
+  assert.deepEqual(at(5, 5), [200, 40, 40, 255])
+  assert.equal(at(70, 30)[3], 0)
+  // Back again is nearly as it was; a dot, or a push right at the edge, is nothing much.
+  assert.deepEqual([...push(data, w, h, [[30, 30]], 24)], [...data])
+  assert.equal(push(data, w, h, [[0, 0], [-10, -20], [90, 70]], 30).length, data.length)
+})
+
+test('a piece picked up can be turned and sized about its middle', () => {
+  assert.deepEqual(p.placed([0, 0, 10, 0, 10, 20, 0, 20], { dx: 5, dy: 1 }), [5, 1, 15, 1, 15, 21, 5, 21])
+  assert.deepEqual(p.placed([0, 0, 10, 0, 10, 20, 0, 20], { turn: 90 }), [15, 5, 15, 15, -5, 15, -5, 5])
+  assert.deepEqual(p.placed([0, 0, 10, 0, 10, 20, 0, 20], { grow: 2 }), [-5, -10, 15, -10, 15, 30, -5, 30])
 })

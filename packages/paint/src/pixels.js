@@ -102,3 +102,56 @@ export function heal (spot, from, mask, w, h) {
     for (let c = 0; c < 3; c++) spot[i * 4 + c] = Math.max(0, Math.min(255, Math.round(spot[i * 4 + c] * (1 - m) + (from[i * 4 + c] + diff[i * 3 + c]) * m)))
   }
 }
+
+// Pushes a picture along where it was brushed, as wet paint goes with a
+// finger. pts: [[x, y], ...] and size (across) in its pixels, strength
+// 0..1. Where every pixel comes from is worked out first and the picture
+// moved once, so a long push doesn't blur it. Gives new RGBA.
+export function push (data, w, h, pts, size, strength = 1) {
+  const r = Math.max(1, size / 2)
+  const from = new Float32Array(w * h * 2) // how far away each pixel's from
+  const side = Math.ceil(r) * 2 + 1
+  const was = new Float32Array(side * side * 2)
+  const step = Math.max(1, size * 0.08)
+  let last = pts[0]
+  const far = (x, y, c) => {
+    const [fx, fy] = [Math.max(0, Math.min(w - 1.001, x)), Math.max(0, Math.min(h - 1.001, y))]
+    const [ix, iy] = [Math.floor(fx), Math.floor(fy)]
+    const [ax, ay, i] = [fx - ix, fy - iy, (iy * w + ix) * 2 + c]
+    return (from[i] * (1 - ax) + from[i + 2] * ax) * (1 - ay) + (from[i + w * 2] * (1 - ax) + from[i + w * 2 + 2] * ax) * ay
+  }
+  if (w < 2 || h < 2) return data.slice()
+  for (const to of pts.slice(1)) {
+    const long = Math.hypot(to[0] - last[0], to[1] - last[1])
+    const n = Math.ceil(long / step)
+    for (let k = 1; k <= n; k++) {
+      const [cx, cy] = [last[0] + (to[0] - last[0]) * k / n, last[1] + (to[1] - last[1]) * k / n]
+      const [dx, dy] = [(to[0] - last[0]) / n * strength, (to[1] - last[1]) / n * strength]
+      const [x0, y0, x1, y1] = [Math.max(0, Math.ceil(cx - r)), Math.max(0, Math.ceil(cy - r)), Math.min(w - 1, Math.floor(cx + r)), Math.min(h - 1, Math.floor(cy + r))]
+      for (let y = y0, j = 0; y <= y1; y++) for (let x = x0; x <= x1; x++, j += 2) {
+        const d = ((x - cx) ** 2 + (y - cy) ** 2) / (r * r)
+        const f = d < 1 ? (1 - d) ** 2 : 0
+        was[j] = far(x - dx * f, y - dy * f, 0) - dx * f
+        was[j + 1] = far(x - dx * f, y - dy * f, 1) - dy * f
+      }
+      for (let y = y0, j = 0; y <= y1; y++) for (let x = x0; x <= x1; x++, j += 2) { from[(y * w + x) * 2] = was[j]; from[(y * w + x) * 2 + 1] = was[j + 1] }
+    }
+    last = to
+  }
+  const out = new Uint8ClampedArray(data)
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x
+    if (!from[i * 2] && !from[i * 2 + 1]) continue
+    const [fx, fy] = [Math.max(0, Math.min(w - 1.001, x + from[i * 2])), Math.max(0, Math.min(h - 1.001, y + from[i * 2 + 1]))]
+    const [ix, iy] = [Math.floor(fx), Math.floor(fy)]
+    const [ax, ay] = [fx - ix, fy - iy]
+    // (Weighed by how solid each is, so see-through brings no color.)
+    let [red, green, blue, solid] = [0, 0, 0, 0]
+    for (const [j, k] of [[iy * w + ix, (1 - ax) * (1 - ay)], [iy * w + ix + 1, ax * (1 - ay)], [(iy + 1) * w + ix, (1 - ax) * ay], [(iy + 1) * w + ix + 1, ax * ay]]) {
+      const a = data[j * 4 + 3] * k
+      red += data[j * 4] * a; green += data[j * 4 + 1] * a; blue += data[j * 4 + 2] * a; solid += a
+    }
+    out[i * 4] = solid ? red / solid : 0; out[i * 4 + 1] = solid ? green / solid : 0; out[i * 4 + 2] = solid ? blue / solid : 0; out[i * 4 + 3] = solid
+  }
+  return out
+}

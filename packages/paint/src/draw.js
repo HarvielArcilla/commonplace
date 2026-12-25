@@ -3,8 +3,8 @@
 // something earlier went (an undo), it goes back to the last canvas kept
 // from before that and draws on from there.
 
-import { readLayers, readPage, unpackPoints } from './model.js'
-import { eachRun, heal } from './pixels.js'
+import { middle, readLayers, readPage, unpackPoints } from './model.js'
+import { eachRun, heal, push } from './pixels.js'
 
 const KEEP_EVERY = 25
 const FONTS = { sans: 'Inter, system-ui, sans-serif', serif: '"Source Serif 4", Georgia, serif', display: '"Instrument Serif", Georgia, serif', mono: 'ui-monospace, Menlo, Consolas, monospace' }
@@ -200,7 +200,12 @@ export function drawMark (g, m, { images, at }) {
       s.drawImage(g.canvas, at.x, at.y)
       s.restore()
       if (!m.copy) { g.globalCompositeOperation = 'destination-out'; outline(g, m.area); g.fill(); g.globalCompositeOperation = 'source-over' }
-      g.drawImage(s.canvas, 0, 0, b.w, b.h, b.x + m.dx, b.y + m.dy, b.w, b.h)
+      const [cx, cy] = middle(m.area)
+      g.imageSmoothingQuality = 'high'
+      g.translate(cx + m.dx, cy + m.dy)
+      if (m.turn) g.rotate(m.turn * Math.PI / 180)
+      if (m.grow > 0) g.scale(m.grow, m.grow)
+      g.drawImage(s.canvas, 0, 0, b.w, b.h, b.x - cx, b.y - cy, b.w, b.h)
     }
   } else if (m.t === 'retouch') retouch(g, m, at)
   g.restore()
@@ -212,12 +217,25 @@ function within (b, at) {
   return w > 0 && h > 0 ? { x, y, w, h } : null
 }
 
-// Copying from elsewhere on the layer (stamp), healing, or softening, where
-// it was brushed.
+// Copying from elsewhere on the layer (stamp), healing, softening, or
+// pushing it along, where it was brushed.
 function retouch (g, m, at) {
   const pts = unpackPoints(m.points)
   const b = pts.length && within(boxOf(pts.flatMap(([x, y]) => [x, y]), m.size), at)
   if (!b) return
+  if (m.how === 'push') {
+    const data = g.getImageData(b.x - at.x, b.y - at.y, b.w, b.h)
+    data.data.set(push(data.data, b.w, b.h, pts.map(([x, y]) => [x - b.x, y - b.y]), m.size, m.strength ?? 0.8))
+    // (Through a sheet of its own, so it stays inside a piece picked up.)
+    const s = sheet('read', b.w, b.h)
+    s.putImageData(data, 0, 0)
+    g.globalCompositeOperation = 'copy'
+    g.beginPath()
+    g.rect(b.x, b.y, b.w, b.h)
+    g.clip()
+    g.drawImage(s.canvas, 0, 0, b.w, b.h, b.x, b.y, b.w, b.h)
+    return
+  }
   // Where: a soft brush, all at once.
   const where = sheet('ink', b.w, b.h)
   where.save()
