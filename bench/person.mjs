@@ -7,6 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import inspector from 'node:inspector'
 import { fork } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import DHT from 'hyperdht'
 import createTestnet from 'hyperdht/testnet.js'
@@ -99,6 +100,22 @@ if (process.argv[1] === me) {
     },
     rename: (id, title) => drive.rename(id, title),
     title: (id, title) => until(() => drive.files.get(id)?.title === title, 60000),
+    // Everyone in one document at once: gets it, writes in it as someone
+    // typing does (a letter each `every` ms, anywhere), and says what it holds.
+    join: async (link, id) => { await drive.join(link); return until(() => drive.getDoc(id)?.ydoc.getXmlFragment(CONTENT_FIELD).length > 0) },
+    write: async (id, letters, every) => {
+      const text = () => drive.getDoc(id).ydoc.getXmlFragment(CONTENT_FIELD).get(0).get(0)
+      let late = 0
+      const start = Date.now()
+      for (let i = 0; i < letters; i++) {
+        const t = text()
+        t.insert(Math.floor(Math.random() * t.length), name[0])
+        await sleep(Math.max(0, start + (i + 1) * every - Date.now()))
+        late = Math.max(late, Date.now() - start - (i + 1) * every)
+      }
+      return late
+    },
+    says: (id) => { const t = drive.getDoc(id).ydoc.getXmlFragment(CONTENT_FIELD).toString(); return { length: t.length, hash: createHash('sha256').update(t).digest('hex').slice(0, 12) } },
     listMs: () => { const t = performance.now(); drive.list(); return performance.now() - t },
     memoryMB: () => Math.round(process.memoryUsage().rss / 1e6),
     cpuMs: cpu,

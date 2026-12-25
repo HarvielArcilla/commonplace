@@ -150,7 +150,7 @@ const SensibleCells = Extension.create({
   onBeforeCreate () {
     for (const type of ['tableCell', 'tableHeader'].map((n) => this.editor.schema.nodes[n])) {
       const attrs = type.computeAttrs
-      type.computeAttrs = (a) => attrs.call(type, a && (a.colspan > 1 || a.rowspan > 1) ? { ...a, colspan: spanned(a.colspan), rowspan: spanned(a.rowspan, 5000) } : a)
+      type.computeAttrs = (a) => attrs.call(type, a && ((a.colspan ?? 1) !== 1 || (a.rowspan ?? 1) !== 1) ? { ...a, colspan: spanned(a.colspan), rowspan: spanned(a.rowspan, 5000) } : a)
     }
   }
 })

@@ -28,6 +28,9 @@ import { boardSvg } from '@commonplace/whiteboard/render'
 import { readyShapes } from '@commonplace/design/model'
 import { designSvg } from '@commonplace/design/render'
 import { chartSvg } from '@commonplace/sheets/charts'
+import { applyMarkdown } from '@commonplace/docs/markdown-in'
+import { PAINT, LAYERS, addLayer, readLayers, unpackPoints } from '@commonplace/paint/model'
+import { eachRun, push } from '@commonplace/paint/pixels'
 import { readMidi } from '@commonplace/music/midi'
 import { readSoundFont } from '@commonplace/music/sf2'
 import { readAiff } from '@commonplace/music/wav'
@@ -55,6 +58,31 @@ test('Small files that ask for a lot', async () => {
   await soon('a drawing of drawings', () => readDxf(`${dxf}0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\nINSERT\n2\nB29\n10\n0\n20\n0\n0\nENDSEC\n0\nEOF\n`))
   await soon('a board of 20,000 shapes', () => importExcalidraw(new Y.Doc(), JSON.stringify({ elements: Array.from({ length: 20000 }, (_, i) => ({ id: `a${i}`, type: 'rectangle', x: i, y: i, width: 1e300, height: -1 })) })), 8000)
   await soon('a pattern of stars', () => { assert.equal(wildcard(many('*a', 60) + 'b').test(many('a', 5000)), false); assert.equal(globMatch(many('*a', 60) + 'b', many('a', 200)), false) })
+})
+
+test('Markdown with thousands of marks and nothing closing them', async () => {
+  for (const s of ['*', '_', '**a', '~~a', '[', '[a](', '![', '`', '> ', '<a', '|a', 'a@', '\\\\*', '***a ', '_a*', '- ']) await soon(`Markdown of ${JSON.stringify(s)}`, () => applyMarkdown(new Y.Doc(), s.repeat(Math.ceil(30000 / s.length))), 8000)
+})
+
+test('A painting’s marks can be drawn, whatever numbers they were given', async () => {
+  const ydoc = new Y.Doc()
+  const bad = [NaN, Infinity, -1e300, 1e300, '5', null, {}, 0]
+  const marks = bad.flatMap((n) => [
+    { t: 'stroke', brush: 'brush', color: '#000000', size: n, alpha: n, points: [n, n, n, 5, 5, 5] },
+    { t: 'fill', color: '#000000', x: n, y: n, w: n, h: n, runs: btoa('\x00\xff\xff\xff\x7f') },
+    { t: 'retouch', how: 'push', size: n, points: [0, 0, 50, n, n, 50], strength: n },
+    { t: 'move', area: [0, 0, n, 0, n, n], dx: n, dy: n, turn: n, grow: n }, { t: 'text', text: 'hi', x: n, y: n }, { t: 'shape', x0: n, clip: [n], mirror: { x: n } }])
+  addLayer(ydoc, { marks: [...marks, { t: 'fill', x: 0, y: 0, w: 1, h: 1e9, runs: btoa('\x00\xff\xff\xff\x7f') }] })
+  assert.ok(ydoc.getMap(LAYERS).size && !ydoc.getMap(PAINT).size)
+  await soon('paint marks', () => {
+    for (const m of readLayers(ydoc)[0].marks) {
+      for (const [k, v] of Object.entries(m)) if (['size', 'alpha', 'x', 'y', 'w', 'h', 'x0', 'y0', 'x1', 'y1', 'dx', 'dy', 'turn', 'grow', 'strength'].includes(k)) assert.ok(Number.isFinite(v) && Math.abs(v) <= 1e6, `${m.t} ${k} ${v}`)
+      for (const v of [...unpackPoints(m.points).flat(), ...(m.area || []), ...(m.clip || [])]) assert.ok(Number.isFinite(v))
+      if (m.t === 'fill') eachRun(m, () => {})
+    }
+  })
+  // (Back and forth across the page, thousands of times.)
+  await soon('a very long push', () => push(new Uint8ClampedArray(400 * 400 * 4), 400, 400, Array.from({ length: 20000 }, (_, i) => [i % 2 ? 1e4 : -1e4, i % 400]), 300), 15000)
 })
 
 test('A Word table that says it’s two billion columns wide', async () => {

@@ -379,7 +379,36 @@ function createWindow () {
     e.preventDefault()
     send('tab:key', ...does)
   })
-  win.on('closed', () => { closeBookPages(); win = null; windowReady = false; for (const id of seeing) seen(id); openDocs.clear() })
+  const emptied = () => { closeBookPages(); windowReady = false; for (const id of seeing) seen(id); openDocs.clear() }
+  win.on('closed', () => { emptied(); win = null })
+  comeBack(win, emptied)
+}
+
+// When the window stops answering, or stops altogether: it can be opened
+// again without the files that were open. (What was typed is kept as it's
+// typed, outside the window.)
+function comeBack (w, emptied) {
+  let asked = null
+  let ends = 0
+  w.on('unresponsive', async () => {
+    if (asked) return
+    asked = new AbortController()
+    const { response } = await dialog.showMessageBox(w, { type: 'question', message: 'commonplace has stopped answering', detail: 'It may be busy with something big. If it doesn’t come back, close the files that are open. Your work is kept.', buttons: ['Wait', 'Close them'], defaultId: 0, cancelId: 0, signal: asked.signal })
+    asked = null
+    if (response === 1 && !w.isDestroyed()) w.webContents.forcefullyCrashRenderer()
+  })
+  w.on('responsive', () => asked?.abort())
+  w.webContents.on('render-process-gone', (_e, { reason }) => {
+    if (reason === 'clean-exit' || w.isDestroyed()) return
+    asked?.abort()
+    emptied()
+    // (Once more, and then not over and over.)
+    if (Date.now() - ends < 5000) return
+    ends = Date.now()
+    if (reason !== 'killed' && reason !== 'crashed') console.error('the window ended:', reason)
+    pendingNotice ||= 'The window stopped and was opened again. Your files are in the strip above, closed.'
+    w.loadFile(path.join(here, '..', 'renderer', 'index.html'), { hash: 'calm' })
+  })
 }
 
 // Full screen on another display when there is one, otherwise a window

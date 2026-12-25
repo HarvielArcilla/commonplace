@@ -58,11 +58,37 @@ export function setPage (ydoc, patch) {
 }
 
 export const layerIds = (ydoc) => mapsIn(ydoc.getMap(LAYERS)).map(([id, l]) => [l.get('z') || 0, id]).sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : 1)).map((x) => x[1])
+
+// A mark as it can be drawn, whoever wrote it: its numbers are numbers, and
+// near enough to the painting that drawing it ends. (Nearly every mark is,
+// and comes back as itself.)
+const FAR = 1e5
+const RANGE = { size: [0.1, 4000], alpha: [0, 1], strength: [0, 1], grow: [0, 100], turn: [-1e6, 1e6], w: [-FAR, FAR], h: [-FAR, FAR] }
+for (const k of ['x', 'y', 'x0', 'y0', 'x1', 'y1', 'dx', 'dy']) RANGE[k] = [-FAR, FAR]
+const FILL = { ...RANGE, w: [1, MAX_SIDE + 2], h: [1, MAX_SIDE + 2] }
+const NEEDS = { stroke: ['size'], retouch: ['size'], shape: ['size', 'x0', 'y0', 'x1', 'y1'], text: ['size', 'x', 'y'], image: ['x', 'y', 'w', 'h'], fill: ['x', 'y', 'w', 'h'], move: ['dx', 'dy'] }
+const LISTS = { points: 60000, area: 40000, clip: 40000 }
+const okay = (list, most) => Array.isArray(list) && list.length <= most && list.every((n) => Number.isFinite(n) && Math.abs(n) <= FAR * 10)
+const seen = new WeakMap()
+export function sound (m) {
+  if (seen.has(m)) return seen.get(m)
+  const mend = {}
+  const range = m.t === 'fill' ? FILL : RANGE
+  for (const k of new Set([...Object.keys(m), ...(Object.hasOwn(NEEDS, m.t) ? NEEDS[m.t] : [])])) {
+    if (Object.hasOwn(range, k)) { const n = clamp(m[k], ...range[k]); if (n !== m[k]) mend[k] = n } else if (Object.hasOwn(LISTS, k) && m[k] != null && !okay(m[k], LISTS[k])) mend[k] = []
+  }
+  if (m.t === 'fill' && [m.w, m.h].some((n) => !Number.isInteger(n))) Object.assign(mend, { w: 1, h: 1 })
+  if (m.mirror && ![m.mirror.x, m.mirror.y].every((n) => n == null || Math.abs(n) <= FAR)) mend.mirror = null
+  const out = Object.keys(mend).length ? { ...m, ...mend } : m
+  seen.set(m, out)
+  return out
+}
+
 export function readLayer (ydoc, id) {
   const l = mapAt(ydoc.getMap(LAYERS), id)
   if (!l) return null
   const blend = l.get('blend')
-  return { id, name: String(l.get('name') || 'Layer'), visible: l.get('visible') !== false, opacity: l.has('opacity') ? clamp(l.get('opacity'), 0, 1) : 1, blend: BLENDS.some(([b]) => b === blend) ? blend : 'normal', marks: listIn(l, 'marks').filter((m) => m && typeof m === 'object') }
+  return { id, name: String(l.get('name') || 'Layer'), visible: l.get('visible') !== false, opacity: l.has('opacity') ? clamp(l.get('opacity'), 0, 1) : 1, blend: BLENDS.some(([b]) => b === blend) ? blend : 'normal', marks: listIn(l, 'marks').filter((m) => m && typeof m === 'object').map(sound) }
 }
 // Bottom first.
 export const readLayers = (ydoc) => layerIds(ydoc).map((id) => readLayer(ydoc, id))

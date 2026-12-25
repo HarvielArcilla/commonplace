@@ -39,8 +39,14 @@ export function boxOf (area, room = 0) {
 // How wide a brush is where it's pressed this hard.
 const width = (brush, size, press) => Math.max(0.6, size * (brush === 'brush' ? 0.25 + 1.5 * press * (1 - 0.25 * press) : brush === 'pencil' ? 0.8 + 0.4 * press : 1))
 
-// Points along a stroke, close enough together to look like a line.
+// Points along a stroke, close enough together to look like a line. (Not
+// more than that many: one that crosses the page thousands of times is
+// drawn with wider gaps.)
+const DABS = 300000
 function along (pts, size, gap, each) {
+  let far = 0
+  for (let i = 1; i < pts.length; i++) far += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])
+  const step = Math.max(0.5, size * gap, far / DABS)
   const [first] = pts
   each(first[0], first[1], first[2])
   let left = 0
@@ -50,7 +56,6 @@ function along (pts, size, gap, each) {
     const from = i > 1 ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2] : b
     const to = i < pts.length - 1 ? [(b[0] + c[0]) / 2, (b[1] + c[1]) / 2, (b[2] + c[2]) / 2] : c
     const long = Math.hypot(b[0] - from[0], b[1] - from[1]) + Math.hypot(to[0] - b[0], to[1] - b[1])
-    const step = Math.max(0.5, size * gap)
     if (long + left < step) { left += long; if (i < pts.length - 1) continue }
     const n = Math.max(1, Math.ceil(long / step))
     for (let k = 1; k <= n; k++) {

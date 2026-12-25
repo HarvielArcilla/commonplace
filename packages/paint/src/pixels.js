@@ -107,14 +107,17 @@ export function heal (spot, from, mask, w, h) {
 // finger. pts: [[x, y], ...] and size (across) in its pixels, strength
 // 0..1. Where every pixel comes from is worked out first and the picture
 // moved once, so a long push doesn't blur it. Gives new RGBA.
+const WORK = 4e8 // pixels looked at in one push, at most: a second or two
 export function push (data, w, h, pts, size, strength = 1) {
   const r = Math.max(1, size / 2)
   const from = new Float32Array(w * h * 2) // how far away each pixel's from
   const side = Math.ceil(r) * 2 + 1
   const was = new Float32Array(side * side * 2)
-  const step = Math.max(1, size * 0.08)
+  let far = 0
+  for (let i = 1; i < pts.length; i++) far += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])
+  const step = Math.max(1, size * 0.08, far * Math.min(side * side, w * h) / WORK)
   let last = pts[0]
-  const far = (x, y, c) => {
+  const offAt = (x, y, c) => {
     const [fx, fy] = [Math.max(0, Math.min(w - 1.001, x)), Math.max(0, Math.min(h - 1.001, y))]
     const [ix, iy] = [Math.floor(fx), Math.floor(fy)]
     const [ax, ay, i] = [fx - ix, fy - iy, (iy * w + ix) * 2 + c]
@@ -131,8 +134,8 @@ export function push (data, w, h, pts, size, strength = 1) {
       for (let y = y0, j = 0; y <= y1; y++) for (let x = x0; x <= x1; x++, j += 2) {
         const d = ((x - cx) ** 2 + (y - cy) ** 2) / (r * r)
         const f = d < 1 ? (1 - d) ** 2 : 0
-        was[j] = far(x - dx * f, y - dy * f, 0) - dx * f
-        was[j + 1] = far(x - dx * f, y - dy * f, 1) - dy * f
+        was[j] = offAt(x - dx * f, y - dy * f, 0) - dx * f
+        was[j + 1] = offAt(x - dx * f, y - dy * f, 1) - dy * f
       }
       for (let y = y0, j = 0; y <= y1; y++) for (let x = x0; x <= x1; x++, j += 2) { from[(y * w + x) * 2] = was[j]; from[(y * w + x) * 2 + 1] = was[j + 1] }
     }

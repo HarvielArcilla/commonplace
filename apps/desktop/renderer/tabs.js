@@ -50,17 +50,20 @@ function wake (t, options = {}) {
     spare = null
     t.frame = frame
     frame.title = nameOf(t)
+    const through = trying(t)
     place()
     try {
       if (t.local && !t.local.view) await cp.localOpen(t.local.rootId, t.local.rel, Boolean(t.local.asCode))
       const tab = await loaded
       t.tab = tab
-      if (!await (t.local?.view ? tab.openLocalFile(t.local) : tab.open(t.docId, options))) { drop(t); return null }
+      if (!await (t.local?.view ? tab.openLocalFile(t.local) : tab.open(t.docId, options))) { through(); drop(t); return null }
       frame.classList.remove('loading')
       setTimeout(readySpare, 800)
+      setTimeout(through, 4000)
       rest()
       return tab
     } catch (err) {
+      through()
       toast(cleanError(err))
       drop(t)
       return null
@@ -365,18 +368,35 @@ function save () {
   try { localStorage.setItem(KEY, JSON.stringify({ open, left: at.left, right: at.right, over: at.over, focus: at.focus, ratio: at.ratio })) } catch {}
 }
 
-// The tabs from last time, once the files are known.
-export function restoreTabs () {
+// Files being opened now, noted where it outlasts the window: one that made
+// it stop answering would do so every time commonplace started.
+const TRYING = 'commonplace.trying'
+const tries = new Map()
+const noteTries = () => { try { localStorage.setItem(TRYING, JSON.stringify([...tries])) } catch {} }
+window.addEventListener('pagehide', () => { tries.clear(); noteTries() }) // (closed on purpose)
+function trying (t) {
+  tries.set(t.docId, nameOf(t))
+  noteTries()
+  return () => { if (tries.delete(t.docId)) noteTries() }
+}
+
+// The tabs from last time, once the files are known. calm: none of them is
+// opened until it's clicked (the window stopped, and is here again).
+export function restoreTabs ({ calm = false } = {}) {
+  let stopped = new Map()
+  try { stopped = new Map(JSON.parse(localStorage.getItem(TRYING)) || []) } catch {}
+  noteTries()
   let was = null
   try { was = JSON.parse(localStorage.getItem(KEY)) } catch {}
   restored = true
   if (Array.isArray(was?.open)) {
     for (const { docId, local } of was.open) {
-      if (typeof docId !== 'string' || (!local && !state.files.some((f) => f.docId === docId && !f.trashedAt))) continue
+      if (typeof docId !== 'string' || stopped.has(docId) || (!local && !state.files.some((f) => f.docId === docId && !f.trashedAt))) continue
       tabs.set(docId, { key: docId, docId, local: local || null, title: null, frame: null, tab: null, opened: null, seen: 0 })
     }
-    at = layout.from(was, [...tabs.keys()])
+    at = layout.from(calm ? { ...was, left: null, right: null, over: null } : was, [...tabs.keys()])
   }
+  for (const [docId, name] of stopped) toast(`“${name}” was being opened when commonplace stopped, so it’s been left closed.`, state.files.some((f) => f.docId === docId) ? { label: 'Open', run: () => openTab(docId) } : undefined, { timeout: 20000 })
   arranged()
   setTimeout(() => { settled = true }, 400)
   setTimeout(readySpare, 1200)

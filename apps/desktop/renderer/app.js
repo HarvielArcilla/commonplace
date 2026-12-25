@@ -325,7 +325,7 @@ setInterval(() => { if (driveShown()) renderDrive(); filesChanged() }, 30000)
   } while (missed)
   loaded = true
   renderDrive()
-  restoreTabs()
+  restoreTabs({ calm: location.hash === '#calm' })
   if (!state.me.hasChosenName) openProfileDialog()
   cp.localReady() // (a file it was opened with, if any)
 })()
