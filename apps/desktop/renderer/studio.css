@@ -26,6 +26,7 @@
 
 /* Its tab is part of it. */
 .tab.studio-tab.shown { background: #1c1c1d; border-color: #1c1c1d; color: #ebeae7; }
+.two .tab.studio-tab.shown:not([aria-selected="true"]) { color: #a9a7a1; }
 .tab.studio-tab.shown .tab-close:hover { background: #303033; color: #ebeae7; }
 
 /* Tools down the side. */

@@ -250,7 +250,7 @@ function drawDrive () {
   if (state.folderId && !folderById(state.folderId)) state.folderId = null
   renderNav()
   $('#drive-view').classList.toggle('in-local', Boolean(state.local))
-  $('#drive-view').classList.toggle('in-local-file', Boolean(state.local?.file || state.local?.room))
+  $('#drive-view').classList.toggle('in-local-file', Boolean(state.local?.room))
   if (state.local) {
     renderLocalCrumbs()
     renderControls()
@@ -258,7 +258,6 @@ function drawDrive () {
     return
   }
   delete $('#file-list').dataset.localSig
-  delete $('#file-list').dataset.localFile
   renderCrumbs()
   const project = state.prefs.filter === 'all' && state.prefs.type === 'all' && !state.query.trim() ? folderById(state.folderId)?.project : null
   $('#folder-rooms').hidden = !project

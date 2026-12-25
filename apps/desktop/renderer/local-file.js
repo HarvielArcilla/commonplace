@@ -1,0 +1,169 @@
+// A file on this computer that isn't one of ours to edit as a document: a
+// photo, a video, a PDF, a book, mail, a database. Shown in a tab, where it
+// is, by the same viewers and editors as an upload in the Drive
+// (file-view.js). Edits to a photo or a video are only in the tab until
+// they're saved, over the file or beside it.
+
+import { $, el, ago, toast, cleanError } from './ui.js'
+import { icons } from './icons.js'
+import { cp, formatBytes } from './state.js'
+import { shell } from './shell.js'
+import { mountPdf } from './pdf-view.js'
+import { mountLocalPdf } from './local-pdf.js'
+import { mountPhoto } from './photo-view.js'
+import { mountVideo } from './video-view.js'
+import { mountBook } from './books/book-view.js'
+import { createReader } from './mail-reader.js'
+import { pageFrame } from './page-frame.js'
+import { mountViewer, addSubtitles } from './viewers.js'
+import * as Y from 'yjs'
+
+const PHOTOS = new Set(['jpg', 'jpeg', 'png', 'webp', 'avif', 'bmp'])
+const WRITES = new Set(['jpg', 'jpeg', 'png', 'webp']) // pictures that can be saved over
+const REELS = new Set(['mp4', 'm4v', 'mov', 'webm', 'mkv'])
+const parentOf = (rel) => rel.split('/').slice(0, -1).join('/')
+const nameOf = (rel) => rel.split('/').pop()
+
+// o: the open file (doc-view.js); its ydoc holds what's edited here.
+// again(): opens it anew, once it's another file on the disk.
+export function mountLocalFile (o, info, again) {
+  const { rootId, rel } = o.local
+  const target = `local:${rootId}:${rel}`
+  const v = { shown: null, own: [], foot: [], extra: [], gone: false }
+  const stage = el('div', { class: 'file-stage local-file' })
+  $('#desk').replaceChildren(el('div', { class: 'file-app viewing' }, stage))
+  const near = async () => (await cp.localList(rootId, parentOf(rel)).catch(() => ({ entries: [] }))).entries.filter((e) => !e.dir && e.rel !== rel)
+  const srcOf = async (source) => (await cp.localDescribe(rootId, source))?.src || null
+  const saved = (where, at) => (where === 'file' ? again() : shell.openLocal(rootId, at))
+  const holding = (kind, ...children) => { const h = el('div', { class: `file-stage-${kind}` }, ...children); stage.append(h); return h }
+  const run = async (fn) => { try { return await fn() } catch (err) { toast(cleanError(err)) } }
+  const redraw = () => o.refreshMargin()
+
+  const shows = {
+    image () {
+      if (!PHOTOS.has(info.ext)) { holding('media', el('img', { src: info.src, alt: info.name })); return }
+      const holder = holding('photo')
+      const photo = v.shown = mountPhoto({
+        parent: holder,
+        src: info.src,
+        o: { docId: target, ydoc: o.ydoc },
+        name: info.name,
+        writable: () => true,
+        near: async () => (await near()).map((e) => ({ source: e.rel, id: `local:${rootId}:${e.rel}`, name: e.name })),
+        srcOf,
+        local: { inPlace: WRITES.has(info.ext), saved },
+        onMode: redraw,
+        onError: () => holder.replaceChildren(el('div', { class: 'file-stage-media' }, el('img', { src: info.src, alt: info.name })))
+      })
+      v.extra = [{ label: 'Paint on it', icon: icons.paint, onSelect: () => run(() => paintOn(holder, photo)) }]
+    },
+    video () {
+      v.shown = mountVideo({
+        parent: holding('photo'),
+        src: info.src,
+        o: { docId: target, ydoc: o.ydoc },
+        name: info.name,
+        writable: () => true,
+        near: async () => (await near()).map((e) => ({ source: e.rel, name: e.name, kind: { video: 'video', audio: 'sound', image: 'picture' }[e.kind] })),
+        srcOf,
+        subtitles: (video) => addSubtitles(video, { rootId, rel }),
+        local: { inPlace: REELS.has(info.ext), saved },
+        onMode: redraw
+      })
+    },
+    audio: () => { holding('media', el('p', { class: 'file-audio-name' }, info.name), el('audio', { src: info.src, controls: true, preload: 'metadata' })).classList.add('audio') },
+    page: () => { holding('page', pageFrame(info.id, info.name).frame) },
+    pdf () {
+      // (An Illustrator file shows by the PDF in it; changing that would lose the rest.)
+      if (info.ext === 'pdf') {
+        v.shown = mountLocalPdf({ stage, info, target, near: async () => (await near()).filter((e) => e.ext === 'pdf').map((e) => ({ docId: `local:${rootId}:${e.rel}`, title: e.name })), made: (at) => shell.openLocal(rootId, at) })
+        return
+      }
+      const holder = holding('pdf')
+      v.shown = mountPdf({ parent: holder, src: info.src, onError: () => holder.replaceChildren(el('p', { class: 'file-note' }, 'This PDF couldn’t be shown. Open it in another app.')) })
+    },
+    async book () {
+      const holder = holding('book')
+      const book = await mountBook({ parent: holder, src: info.src, convert: info.convert, onError: () => holder.replaceChildren(el('p', { class: 'file-note' }, 'This book couldn’t be opened.')) })
+      if (v.gone) book?.destroy?.(); else v.shown = book
+    },
+    view: () => { v.shown = mountViewer(holding('view'), info.view, { rootId, rel }, info.name) },
+    mail () {
+      const reader = createReader({ docId: null, empty: 'No messages in this file.', saveAttachment: (m, i) => cp.localMailAttachment(rootId, rel, m.id, i) })
+      const say = (text) => reader.items.replaceChildren(el('li', { class: 'mail-none' }, text))
+      say('Reading the messages…')
+      holding('mail', reader.root)
+      cp.localMail(rootId, rel).then((msgs) => reader.show(msgs)).catch((err) => say(cleanError(err)))
+    }
+  }
+  if (shows[info.viewer]) shows[info.viewer]()
+  else {
+    stage.append(el('div', { class: 'empty' },
+      el('h2', {}, info.risky ? 'This file can run programs' : 'This kind of file opens in its own app'),
+      el('p', {}, info.risky ? 'commonplace never opens these. Open it from its folder only if you trust where it came from.' : 'Open it in the app your computer uses for it, or make a copy in My Drive to share it.')))
+  }
+
+  // Painted on (commonPaint), in the tab until it's saved.
+  async function paintOn (holder, photo) {
+    // (With the edits made so far, saved or not.)
+    const blob = await photo.picture()
+    const src = URL.createObjectURL(blob)
+    const img = await createImageBitmap(blob)
+    const { easel, startFrom } = await import('./paint-view.js')
+    if (v.gone) return
+    const ydoc = new Y.Doc()
+    startFrom(ydoc, { src, w: img.width, h: img.height })
+    photo.destroy()
+    const type = info.ext === 'png' ? 'image/png' : info.ext === 'webp' ? 'image/webp' : 'image/jpeg'
+    const save = (where) => run(async () => {
+      const at = await cp.savePhoto(target, `${info.name.replace(/\.[^.]+$/, '')} (painted).${type === 'image/jpeg' ? 'jpg' : type.slice(6)}`, await paint.picture(type), where)
+      if (!at) return
+      toast(where === 'file' ? 'Saved. How it was is in its earlier versions.' : `Saved ${nameOf(at)}`)
+      saved(where, at)
+    })
+    const paint = easel({ parent: holder, ydoc, footless: true })
+    v.extra = []
+    v.shown = {
+      own: [
+        WRITES.has(info.ext) ? el('button', { type: 'button', class: 'btn btn-primary', onclick: () => save('file') }, 'Save') : null,
+        el('button', { type: 'button', class: 'btn', onclick: () => save('beside') }, 'Save as a new picture')
+      ].filter(Boolean),
+      foot: [paint.foot],
+      destroy () { paint.destroy(); ydoc.destroy(); URL.revokeObjectURL(src) }
+    }
+    redraw()
+  }
+
+  // Changed by another app: shown anew, unless it's being edited here. (A
+  // database keeps itself up to date.)
+  const timer = setInterval(async () => {
+    if (document.hidden || info.view === 'database' || v.shown?.editing || v.shown?.edited) return
+    const now = await cp.localDescribe(rootId, rel).catch(() => null)
+    if (!v.gone && now && now.mtime !== info.mtime) again()
+  }, 3000)
+
+  return {
+    focus () {},
+    margin: false,
+    noToolbar: true,
+    noHistory: true,
+    setEditable () {},
+    own: () => [
+      info.codeEditable ? el('button', { type: 'button', class: 'btn', onclick: () => shell.openLocal(rootId, rel, { asCode: true }) }, 'Open in commonCode') : null,
+      ...(v.shown?.own || [])
+    ].filter(Boolean),
+    foot: () => v.shown?.foot || [],
+    more: () => [
+      ...v.extra,
+      info.risky ? null : { label: 'Open in another app', icon: icons.share, onSelect: () => run(() => cp.localOpenElsewhere(rootId, rel)) },
+      { label: 'Show in its folder', icon: icons.folder, onSelect: () => cp.localReveal(rootId, rel) },
+      { label: 'Make a copy in My Drive', icon: icons.drive, onSelect: () => run(async () => { const r = await cp.localToDrive(rootId, rel); if (r?.docId) { toast('Copied into My Drive. The file here stays as it is.'); window.dispatchEvent(new CustomEvent('commonplace:open', { detail: { docId: r.docId, initialContent: r.content } })) } }) }
+    ].filter(Boolean),
+    notes: () => [{ text: formatBytes(info.size) }, { text: `Changed ${ago(info.mtime)}` }, v.shown?.edited ? { text: 'Edited here, not saved yet' } : null].filter(Boolean),
+    comments: false,
+    exportFormats: {},
+    preview: () => ({ title: '', close () {} }),
+    showConflicts () {},
+    destroy () { v.gone = true; clearInterval(timer); v.shown?.destroy?.() }
+  }
+}

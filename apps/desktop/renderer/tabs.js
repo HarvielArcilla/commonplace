@@ -29,6 +29,7 @@ let hooks = { drawDrive: () => {}, moved: () => {}, followChanged: () => {} }
 const waiting = new Map() // a frame's window -> what to do once it's loaded
 
 const fileOf = (t) => state.files.find((f) => f.docId === t.docId)
+const holdsOf = (name) => (/\.(jpe?g|png|webp|avif|bmp|gif)$/i.test(name) ? 'image' : /\.(mp4|m4v|mov|webm|mkv|ogv)$/i.test(name) ? 'video' : /\.pdf$/i.test(name) ? 'pdf' : /\.(mp3|wav|flac|ogg|m4a|aac|aiff?|opus)$/i.test(name) ? 'audio' : null)
 const nameOf = (t) => fileOf(t)?.title || t.local?.rel.split('/').pop() || t.title || 'Untitled'
 
 // ---- frames ------------------------------------------------------------------------
@@ -51,10 +52,10 @@ function wake (t, options = {}) {
     frame.title = nameOf(t)
     place()
     try {
-      if (t.local) await cp.localOpen(t.local.rootId, t.local.rel, Boolean(t.local.asCode))
+      if (t.local && !t.local.view) await cp.localOpen(t.local.rootId, t.local.rel, Boolean(t.local.asCode))
       const tab = await loaded
       t.tab = tab
-      if (!await tab.open(t.docId, options)) { drop(t); return null }
+      if (!await (t.local?.view ? tab.openLocalFile(t.local) : tab.open(t.docId, options))) { drop(t); return null }
       frame.classList.remove('loading')
       setTimeout(readySpare, 800)
       rest()
@@ -187,9 +188,9 @@ function place () {
     if (shown) t.tab?.backAgain()
   }
   if (spare) box(spare.frame, null)
-  const stage = $('#stage')
-  stage.classList.toggle('split', Boolean(right))
-  stage.style.setProperty('--split', String(at.ratio))
+  $('#stage').classList.toggle('split', Boolean(right))
+  document.body.classList.toggle('two', Boolean(right)) // (a row of tabs over each)
+  document.body.style.setProperty('--split', String(at.ratio))
   document.body.classList.toggle('nav-narrow', Boolean(right)) // (the Drive's sidebar, as icons)
 }
 
@@ -204,6 +205,7 @@ async function briefly (node, name) {
 function fitNames () { for (const n of drawn.values()) { const name = n.querySelector('.tab-name'); n.classList.toggle('cut', name.scrollWidth > name.clientWidth + 1) } }
 
 const drawn = new Map() // key -> its place in the strip, kept while it's there: one may be being dragged
+const strips = () => ({ left: $('#tabs'), right: $('#tabs-right') })
 function draw () {
   // (With only the Drive there's nothing to switch between.)
   const alone = !tabs.size
@@ -211,11 +213,20 @@ function draw () {
     document.body.classList.toggle('one-tab', alone)
     if (settled) briefly(document.body, alone ? 'strip-out' : 'strip-in')
   }
-  const strip = $('#tabs')
   const here = layout.shown(at)
   const focused = layout.focused(at)
   const keys = [DRIVE, ...at.order]
   for (const [key, node] of drawn) if (!keys.includes(key)) { drawn.delete(key); if (settled) briefly(node, 'leave').then(() => node.remove()); else node.remove() }
+  for (const side of ['left', 'right']) drawSide(strips()[side], at.right || side === 'left' ? layout.along(at, side) : [], here, focused)
+  drawn.get(focused)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  requestAnimationFrame(fitNames)
+  const both = $('#split')
+  both.setAttribute('aria-pressed', String(Boolean(at.right)))
+  both.title = at.right ? 'Show one at a time' : 'Show two side by side'
+  both.setAttribute('aria-label', both.title)
+}
+
+function drawSide (strip, keys, here, focused) {
   const staying = () => [...strip.children].filter((n) => !n.classList.contains('leave'))
   keys.forEach((key, i) => {
     const isNew = !drawn.has(key)
@@ -230,12 +241,6 @@ function draw () {
     node.tabIndex = key === focused ? 0 : -1
     node.setAttribute('aria-selected', String(key === focused))
   })
-  drawn.get(focused)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  requestAnimationFrame(fitNames)
-  const both = $('#split')
-  both.setAttribute('aria-pressed', String(Boolean(at.right)))
-  both.title = at.right ? 'Show one at a time' : 'Show two side by side'
-  both.setAttribute('aria-label', both.title)
 }
 
 function makeTab (key) {
@@ -266,10 +271,11 @@ function nameTab (node, t) {
   const looks = JSON.stringify([name, f?.kind, f?.thumb?.kind])
   if (node.dataset.looks === looks) return
   node.dataset.looks = looks
-  const icon = svg(t.local ? icons.computer : kindIcon(f?.kind, f?.thumb?.kind))
+  const icon = svg(t.local?.view ? kindIcon('file', holdsOf(name)) : t.local ? icons.computer : kindIcon(f?.kind, f?.thumb?.kind))
   if (f?.kind) icon.classList.add(`kind-${f.kind}`)
   // (The studio apps are dark, up to their tab.)
-  node.classList.toggle('studio-tab', f?.kind === 'paint' || f?.kind === 'design' || (f?.kind === 'file' && /\.(jpe?g|png|webp|avif|bmp|gif|mp4|m4v|mov|webm|mkv|ogv)$/i.test(name)))
+  const isFile = f?.kind === 'file' || Boolean(t.local?.view)
+  node.classList.toggle('studio-tab', ['paint', 'design', 'music'].includes(f?.kind) || (isFile && ['image', 'video'].includes(holdsOf(name))))
   node.querySelector('.tab-icon').replaceChildren(icon)
   node.querySelector('.tab-name').textContent = name
   node.querySelector('.tab-close').setAttribute('aria-label', `Close ${name}`)
@@ -282,9 +288,10 @@ function tabMenu (anchor, key) {
   const after = at.order.slice(at.order.indexOf(key) + 1)
   const all = (keys) => () => keys.forEach((k) => tabs.get(k) && drop(tabs.get(k)))
   openMenu(anchor, [
-    layout.shown(at).includes(key) && at.right
-      ? { label: 'Show one at a time', onSelect: toggleSplit }
+    at.right
+      ? { label: layout.sideOf(at, key) === 'left' ? 'Move to the right' : 'Move to the left', onSelect: () => { at = layout.put(at, key, layout.sideOf(at, key) === 'left' ? 'right' : 'left'); arranged() } }
       : { label: 'Show beside', hint: 'Next to what you’re looking at', disabled: key === layout.focused(at), onSelect: () => show(key, 'beside') },
+    at.right ? { label: 'Show one at a time', onSelect: toggleSplit } : null,
     openFiles().length > 1 ? { label: 'Keep these tabs as a set…', hint: 'In the sidebar, to open together again', onSelect: () => keepTabs() } : null,
     t ? { sep: true } : null,
     t ? { label: 'Close', onSelect: () => drop(t) } : null,
@@ -295,24 +302,28 @@ function tabMenu (anchor, key) {
 
 // ---- moving tabs about ----------------------------------------------------------------
 
-const clearMark = () => $('#tabs').querySelectorAll('.drop-before').forEach((n) => n.classList.remove('drop-before'))
+const clearMark = () => document.querySelectorAll('.drop-before').forEach((n) => n.classList.remove('drop-before'))
 function wireStrip () {
-  const strip = $('#tabs')
   const has = (e) => e.dataTransfer.types.includes(DRAG)
-  const under = (e) => [...strip.querySelectorAll('.tab:not(.tab-drive)')].find((n) => { const r = n.getBoundingClientRect(); return e.clientX < r.left + r.width / 2 })
-  strip.addEventListener('dragover', (e) => {
-    if (!has(e)) return
-    e.preventDefault()
-    clearMark()
-    under(e)?.classList.add('drop-before')
-  })
-  strip.addEventListener('dragleave', clearMark)
-  strip.addEventListener('drop', (e) => {
-    if (!has(e)) return
-    e.preventDefault()
-    at = layout.move(at, e.dataTransfer.getData(DRAG), under(e)?.dataset.tab || null)
-    arranged()
-  })
+  for (const [side, strip] of Object.entries(strips())) {
+    const under = (e) => [...strip.querySelectorAll('.tab:not(.tab-drive)')].find((n) => { const r = n.getBoundingClientRect(); return e.clientX < r.left + r.width / 2 })
+    strip.addEventListener('dragover', (e) => {
+      if (!has(e)) return
+      e.preventDefault()
+      clearMark()
+      under(e)?.classList.add('drop-before')
+    })
+    strip.addEventListener('dragleave', clearMark)
+    strip.addEventListener('drop', (e) => {
+      if (!has(e)) return
+      e.preventDefault()
+      at = layout.move(at, e.dataTransfer.getData(DRAG), under(e)?.dataset.tab || null, side)
+      arranged()
+    })
+    new ResizeObserver(fitNames).observe(strip)
+    // (An ordinary wheel goes along the strip when there are more than fit.)
+    strip.addEventListener('wheel', (e) => { if (!e.deltaX && !e.ctrlKey) strip.scrollLeft += e.deltaY }, { passive: true })
+  }
   // Onto a side of what's shown: beside it there.
   const stage = $('#stage')
   const side = (e) => { const r = stage.getBoundingClientRect(); return e.clientX < r.left + r.width / 2 ? 'left' : 'right' }
@@ -327,7 +338,7 @@ function wireStrip () {
   })
   // The line between two: dragged, or moved with the arrows.
   const line = $('#divider')
-  const to = (ratio) => { at = { ...at, ratio: sizeOfSplit(ratio) }; stage.style.setProperty('--split', String(at.ratio)) }
+  const to = (ratio) => { at = { ...at, ratio: sizeOfSplit(ratio) }; document.body.style.setProperty('--split', String(at.ratio)) }
   line.addEventListener('pointerdown', (e) => {
     e.preventDefault() // (or it selects text on the way)
     line.setPointerCapture(e.pointerId)
@@ -354,7 +365,7 @@ let restored = false
 function save () {
   if (!restored) return
   const open = at.order.map((k) => tabs.get(k)).filter(Boolean).map(({ docId, local }) => ({ docId, local }))
-  try { localStorage.setItem(KEY, JSON.stringify({ open, left: at.left, right: at.right, focus: at.focus, ratio: at.ratio })) } catch {}
+  try { localStorage.setItem(KEY, JSON.stringify({ open, left: at.left, right: at.right, over: at.over, focus: at.focus, ratio: at.ratio })) } catch {}
 }
 
 // The tabs from last time, once the files are known.
@@ -395,9 +406,6 @@ export function initTabs (h) {
     followChanged: (win) => { if (byWindow(win)?.key === layout.focused(at)) hooks.followChanged() }
   }
   wireStrip()
-  new ResizeObserver(fitNames).observe($('#tabs'))
-  // (An ordinary wheel goes along the strip when there are more than fit.)
-  $('#tabs').addEventListener('wheel', (e) => { if (!e.deltaX && !e.ctrlKey) e.currentTarget.scrollLeft += e.deltaY }, { passive: true })
   draw()
   place()
   cp.onTabKey((what, n) => ({ close: () => closeTab(), next: () => step(1), before: () => step(-1), reopen, split: toggleSplit, go: () => openGo(), jot: () => openJot({ open: openTab }), nth: () => showNth(n) })[what]?.())

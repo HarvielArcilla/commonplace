@@ -30,7 +30,7 @@ const draftOf = (s) => { if (!drafts.has(s.top)) drafts.set(s.top, { message: ''
 let asking = null
 export async function gitBar (bar, again) {
   const l = here()
-  if (!l || l.file) { bar.hidden = true; return }
+  if (!l) { bar.hidden = true; return }
   const key = keyOf(l)
   const had = known.get(key)
   drawBar(bar, l, had?.state, again)

@@ -2,7 +2,7 @@
 // shown as they are, in the Drive's place. Nothing is copied. Markdown,
 // CSV, Excel and text files open to edit in commonDocs, commonSheets and
 // commonCode, saved back where they are; pictures, PDFs, video, books, mail
-// and web pages are shown here; anything else opens in its own app.
+// and web pages open in a tab as they are (local-file.js).
 
 import { keepPlace } from './look.js'
 import { gitBar, drawChanges, drawHistory, startEntry, historyEntry } from './git-view.js'
@@ -10,21 +10,10 @@ import { $, el, svg, ago, toast, openMenu, dialog, promptText, confirmAction, cl
 import { icons, kindIcon } from './icons.js'
 import { state, cp, formatBytes } from './state.js'
 import { shell, howClicked } from './shell.js'
-import { fullButton } from './full.js'
-import * as Y from 'yjs'
-import { mountPdf } from './pdf-view.js'
-import { mountLocalPdf } from './local-pdf.js'
-import { mountPhoto } from './photo-view.js'
-import { mountVideo } from './video-view.js'
-import { mountBook } from './books/book-view.js'
-import { createReader } from './mail-reader.js'
-import { pageFrame } from './page-frame.js'
-import { mountViewer, addSubtitles } from './viewers.js'
 
 let hooks = { openDocument: async () => {}, render: () => {}, localOf: () => null, seen: () => false, show: () => {} }
 let roots = []
 let refresh = 0
-let shown = null // what the viewer shows: { destroy }
 
 export function initLocal (h) {
   hooks = h
@@ -42,7 +31,7 @@ export function initLocal (h) {
   cp.onLocalGone?.((docId) => { if (hooks.localOf(docId)) toast('This file was moved or deleted outside commonplace. Your changes since are only here until you close it.', null, { timeout: 10000 }) })
   loadRoots()
   // A folder you're looking at can change on disk at any time.
-  setInterval(() => { if (state.local && !state.local.file && !document.hidden && hooks.seen()) drawLocal({ quiet: true }) }, 3000)
+  setInterval(() => { if (state.local && !document.hidden && hooks.seen()) drawLocal({ quiet: true }) }, 3000)
 }
 
 export async function loadRoots () {
@@ -52,13 +41,10 @@ export async function loadRoots () {
 
 export const localRoots = () => (shell ? shell.localRoots() : roots)
 
-export function goLocal (rootId, rel = '', file = null, more = {}) {
-  closeShown()
-  state.local = rootId ? { rootId, rel, file, ...more } : null
+export function goLocal (rootId, rel = '', more = {}) {
+  state.local = rootId ? { rootId, rel, ...more } : null
   hooks.render()
 }
-
-function closeShown () { try { shown?.destroy?.() } catch {} shown = null }
 
 // ---- adding folders ---------------------------------------------------------------
 
@@ -103,18 +89,17 @@ function markFor (e) {
 
 export function renderLocalCrumbs () {
   const nav = $('#crumbs')
-  const { rootId, rel, file } = state.local
+  const { rootId, rel } = state.local
   const root = rootOf(rootId)
   const parts = rel ? rel.split('/') : []
   const crumbs = [{ name: root?.name || 'Folder', rel: '' }, ...parts.map((p, i) => ({ name: p, rel: parts.slice(0, i + 1).join('/') }))]
-  if (file) crumbs.push({ name: nameOf(file), rel: null })
   nav.replaceChildren()
   crumbs.forEach((c, i) => {
     const last = i === crumbs.length - 1
     if (i) nav.append(el('span', { class: 'crumb-sep', 'aria-hidden': 'true' }, '/'))
     if (last) {
       nav.append(el('h1', { class: 'crumb current' }, c.name))
-      if (!file) nav.append(el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `Options for ${c.name}`, onclick: (e) => folderMenu(e.currentTarget, c.rel) }, svg(icons.more)))
+      nav.append(el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `Options for ${c.name}`, onclick: (e) => folderMenu(e.currentTarget, c.rel) }, svg(icons.more)))
       nav.append(el('span', { class: 'crumb-local', title: root?.path || '' }, 'On this computer'))
     } else {
       nav.append(el('button', { type: 'button', class: 'crumb', onclick: () => goLocal(rootId, c.rel) }, c.name))
@@ -124,12 +109,11 @@ export function renderLocalCrumbs () {
 
 export async function drawLocal ({ quiet = false } = {}) {
   const list = $('#file-list')
-  const { rootId, rel, file } = state.local
+  const { rootId, rel } = state.local
   const root = rootOf(rootId)
   if (!root) { goLocal(null); return }
-  $('#drive-view').classList.toggle('in-local-file', Boolean(file || state.local.room)) // (nothing to sort or find)
+  $('#drive-view').classList.toggle('in-local-file', Boolean(state.local.room)) // (nothing to sort or find)
   gitBar($('#folder-rooms'), () => drawLocal())
-  if (file) return drawFile(list, rootId, file)
   if (state.local.room === 'changes') return drawChanges(list, () => drawLocal(), (path) => openLocal(rootId, path, { asCode: true }))
   if (state.local.room === 'history') return drawHistory(list)
   const my = ++refresh
@@ -142,7 +126,7 @@ export async function drawLocal ({ quiet = false } = {}) {
       el('button', { type: 'button', class: 'btn', onclick: () => removeRoot(root) }, 'Remove from the sidebar')))
     return
   }
-  if (my !== refresh || state.local?.rootId !== rootId || state.local?.rel !== rel || state.local?.file || state.local?.room) return
+  if (my !== refresh || state.local?.rootId !== rootId || state.local?.rel !== rel || state.local?.room) return
   const sig = JSON.stringify([res.entries, state.query])
   if (quiet && sig === list.dataset.localSig) return
   list.dataset.localSig = sig
@@ -302,157 +286,6 @@ export async function openLocal (rootId, rel, { asCode = false, line = null } = 
     } catch (err) { toast(cleanError(err)) }
     return
   }
-  closeShown()
-  state.local = { rootId, rel: parentOf(rel), file: rel }
-  hooks.show()
-  hooks.render()
-}
-
-// Shown in the Drive's place, with what you can do with it.
-async function drawFile (list, rootId, rel) {
-  let info
-  try { info = await cp.localDescribe(rootId, rel) } catch (err) { list.replaceChildren(el('div', { class: 'empty' }, el('h2', {}, 'This file isn’t there'), el('p', {}, cleanError(err)))); return }
-  // (A database is changed while it's shown, and keeps itself up to date.)
-  const same = `${rootId}/${rel}/${info.view === 'database' ? '' : info.mtime}`
-  if (list.dataset.localFile === same && shown) return
-  closeShown()
-  list.dataset.localFile = same
-  list.dataset.localSig = ''
-  list.className = 'ledger local-stage'
-  const actions = el('div', { class: 'local-actions' },
-    info.codeEditable ? el('button', { type: 'button', class: 'btn btn-primary', onclick: () => openLocal(rootId, rel, { asCode: true }) }, 'Open in commonCode') : null,
-    el('button', { type: 'button', class: 'tool', title: 'More to do with it', 'aria-label': 'More', 'aria-haspopup': 'menu', onclick: (e) => openMenu(e.currentTarget, [
-      info.risky ? null : { label: 'Open in another app', icon: icons.share, onSelect: () => run(() => cp.localOpenElsewhere(rootId, rel)) },
-      { label: 'Show in its folder', icon: icons.folder, onSelect: () => cp.localReveal(rootId, rel) },
-      { label: 'Make a copy in My Drive', icon: icons.drive, onSelect: () => toDrive(rootId, rel) }
-    ].filter(Boolean), { align: 'end', label: 'More' }) }, svg(icons.more)))
-  const stage = el('div', { class: 'file-stage local-file' })
-  const bar = el('footer', { class: 'doc-foot local-bar' }, el('span', { class: 'foot-facts' }, `${formatBytes(info.size)} · changed ${ago(info.mtime)}`), actions, fullButton(() => list))
-  list.replaceChildren(stage, bar)
-  const v = info.viewer
-  const target = `local:${rootId}:${rel}`
-  if (v === 'image' && PHOTOS.has(info.ext)) localPhoto({ bar, stage, info, target, rootId, rel })
-  else if (v === 'image') stage.append(el('div', { class: 'file-stage-media' }, el('img', { src: info.src, alt: info.name })))
-  else if (v === 'video') localVideo({ bar, stage, info, target, rootId, rel })
-  else if (v === 'audio') stage.append(el('div', { class: 'file-stage-media audio' }, el('p', { class: 'file-audio-name' }, info.name), el('audio', { src: info.src, controls: true, preload: 'metadata' })))
-  else if (v === 'page') stage.append(el('div', { class: 'file-stage-page' }, pageFrame(info.id, info.name).frame))
-  else if (v === 'pdf') {
-    // (An Illustrator file shows by the PDF in it; changing that would lose the rest.)
-    if (info.ext === 'pdf') shown = mountLocalPdf({ bar: actions, stage, info, target, near: () => pdfsNear(rootId, rel), made: (at) => goLocal(rootId, parentOf(at), at) })
-    else {
-      const holder = el('div', { class: 'file-stage-pdf' })
-      stage.append(holder)
-      const viewer = mountPdf({ parent: holder, src: info.src, onError: () => holder.replaceChildren(el('p', { class: 'file-note' }, 'This PDF couldn’t be shown. Open it in another app.')) })
-      shown = { destroy: () => viewer.destroy?.() }
-    }
-  } else if (v === 'book') {
-    const holder = el('div', { class: 'file-stage-book' })
-    stage.append(holder)
-    const book = await mountBook({ parent: holder, src: info.src, convert: info.convert, onError: () => holder.replaceChildren(el('p', { class: 'file-note' }, 'This book couldn’t be opened.')) })
-    shown = { destroy: () => book?.destroy?.() }
-  } else if (v === 'view') {
-    const holder = el('div', { class: 'file-stage-view' })
-    stage.append(holder)
-    shown = mountViewer(holder, info.view, { rootId, rel }, info.name)
-  } else if (v === 'mail') {
-    const reader = createReader({ docId: null, empty: 'No messages in this file.', saveAttachment: (m, i) => cp.localMailAttachment(rootId, rel, m.id, i) })
-    reader.items.replaceChildren(el('li', { class: 'mail-none' }, 'Reading the messages…'))
-    stage.append(el('div', { class: 'file-stage-mail' }, reader.root))
-    cp.localMail(rootId, rel).then((msgs) => reader.show(msgs)).catch((err) => reader.items.replaceChildren(el('li', { class: 'mail-none' }, cleanError(err))))
-  } else {
-    stage.append(el('div', { class: 'empty' },
-      el('h2', {}, info.risky ? 'This file can run programs' : 'This kind of file opens in its own app'),
-      el('p', {}, info.risky ? 'commonplace never opens these. Open it from its folder only if you trust where it came from.' : 'Open it in the app your computer uses for it, or make a copy in My Drive to share it.')))
-  }
-}
-
-const PHOTOS = new Set(['jpg', 'jpeg', 'png', 'webp', 'avif', 'bmp'])
-const WRITES = new Set(['jpg', 'jpeg', 'png', 'webp'])
-
-// A picture, with commonPhotos beside it when it's asked for. The edits are
-// only here until they're saved, into the picture or as another.
-function localPhoto ({ bar, stage, info, target, rootId, rel }) {
-  const holder = el('div', { class: 'file-stage-photo' })
-  stage.append(holder)
-  const still = () => holder.replaceChildren(el('div', { class: 'file-stage-media' }, el('img', { src: info.src, alt: info.name })))
-  const photo = mountPhoto({
-    parent: holder,
-    src: info.src,
-    o: { docId: target, ydoc: new Y.Doc() },
-    name: info.name,
-    writable: () => true,
-    near: async () => (await cp.localList(rootId, parentOf(rel))).entries.filter((e) => !e.dir && e.rel !== rel).map((e) => ({ source: e.rel, id: `local:${rootId}:${e.rel}`, name: e.name })),
-    srcOf: async (source) => (await cp.localDescribe(rootId, source))?.src || null,
-    local: { inPlace: WRITES.has(info.ext), saved: (where, at) => { delete $('#file-list').dataset.localFile; goLocal(rootId, parentOf(rel), where === 'file' ? rel : at) } },
-    onMode: () => draw(),
-    onError: still
-  })
-  const brush = el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => paintOn().catch((err) => toast(cleanError(err))) }, 'Paint on it')
-  const own = el('span', { class: 'foot-view' })
-  const draw = () => own.replaceChildren(...photo.foot, brush, ...photo.own)
-  bar.querySelector('.local-actions').prepend(own)
-  bar.classList.add('studio')
-  draw()
-  shown = { destroy: () => photo.destroy() }
-
-  // Painted on (commonPaint), here until it's saved.
-  async function paintOn () {
-    // (With the edits made so far, saved or not.)
-    const blob = await photo.picture()
-    const src = URL.createObjectURL(blob)
-    const img = await createImageBitmap(blob)
-    const { easel, startFrom } = await import('./paint-view.js')
-    if (!holder.isConnected) return
-    const ydoc = new Y.Doc()
-    startFrom(ydoc, { src, w: img.width, h: img.height })
-    photo.destroy()
-    own.remove()
-    const type = info.ext === 'png' ? 'image/png' : info.ext === 'webp' ? 'image/webp' : 'image/jpeg'
-    const save = async (where) => {
-      try {
-        const base = info.name.replace(/\.[^.]+$/, '')
-        const at = await cp.savePhoto(target, `${base} (painted).${type === 'image/jpeg' ? 'jpg' : type.slice(6)}`, await paint.picture(type), where)
-        if (!at) return
-        toast(where === 'file' ? 'Saved. How it was is in its earlier versions.' : `Saved ${at.split('/').pop()}`)
-        delete $('#file-list').dataset.localFile
-        goLocal(rootId, parentOf(rel), where === 'file' ? rel : at)
-      } catch (err) { toast(cleanError(err)) }
-    }
-    const paint = easel({ parent: holder, ydoc, actions: [
-      WRITES.has(info.ext) ? el('button', { type: 'button', class: 'btn btn-primary', onclick: () => save('file') }, 'Save') : null,
-      el('button', { type: 'button', class: 'btn', onclick: () => save('beside') }, 'Save as a new picture')
-    ].filter(Boolean) })
-    shown = { destroy: () => { paint.destroy(); ydoc.destroy(); URL.revokeObjectURL(src) } }
-  }
-}
-
-// A video, with commonVideo around it when it's asked for; like a picture's,
-// its edits are only here until they're saved.
-const REELS = new Set(['mp4', 'm4v', 'mov', 'webm', 'mkv'])
-function localVideo ({ bar, stage, info, target, rootId, rel }) {
-  const holder = el('div', { class: 'file-stage-photo' })
-  stage.append(holder)
-  const video = mountVideo({
-    parent: holder,
-    src: info.src,
-    o: { docId: target, ydoc: new Y.Doc() },
-    name: info.name,
-    writable: () => true,
-    near: async () => (await cp.localList(rootId, parentOf(rel))).entries.filter((e) => !e.dir && e.rel !== rel).map((e) => ({ source: e.rel, name: e.name, kind: { video: 'video', audio: 'sound', image: 'picture' }[e.kind] })),
-    srcOf: async (source) => (await cp.localDescribe(rootId, source))?.src || null,
-    subtitles: (el) => addSubtitles(el, { rootId, rel }),
-    local: { inPlace: REELS.has(info.ext), saved: (where, at) => { delete $('#file-list').dataset.localFile; goLocal(rootId, parentOf(rel), where === 'file' ? rel : at) } },
-    onMode: () => draw()
-  })
-  const own = el('span', { class: 'foot-view' })
-  const draw = () => own.replaceChildren(...video.own)
-  bar.querySelector('.local-actions').prepend(own)
-  bar.classList.add('studio')
-  draw()
-  shown = { destroy: () => video.destroy() }
-}
-
-async function pdfsNear (rootId, rel) {
-  const { entries } = await cp.localList(rootId, parentOf(rel)).catch(() => ({ entries: [] }))
-  return entries.filter((e) => e.ext === 'pdf' && e.rel !== rel).map((e) => ({ docId: `local:${rootId}:${e.rel}`, title: e.name }))
+  // What isn't one of ours to edit is shown in a tab as it is (local-file.js).
+  await hooks.openDocument(`local:${rootId}:${rel}`, { local: { rootId, rel, view: true } })
 }

@@ -8,14 +8,13 @@ import { pdfToolsButton } from './pdf-tools-view.js'
 import { el, toast, cleanError } from './ui.js'
 import { cp } from './state.js'
 
-export function mountLocalPdf ({ bar, stage, info, target, near, made }) {
+export function mountLocalPdf ({ stage, info, target, near, made }) {
   const v = { o: { docId: target, local: true, name: info.name }, viewer: null, near, made, marks: [], bar: null, pop: null, gone: false, work: Promise.resolve() }
   const level = el('button', { type: 'button', class: 'btn btn-quiet pdf-zoom-level', title: 'Fit the page width to the window', onclick: () => v.viewer?.fitWidth() }, 'Fit')
   const page = el('span', { class: 'pdf-at' })
   const tools = el('div', { class: 'file-bar-pdf' },
     el('button', { type: 'button', class: 'btn btn-quiet pdf-zoom', 'aria-label': 'Zoom out', onclick: () => v.viewer?.zoomOut() }, '−'), level,
     el('button', { type: 'button', class: 'btn btn-quiet pdf-zoom', 'aria-label': 'Zoom in', onclick: () => v.viewer?.zoomIn() }, '+'), page, pdfToolsButton(v))
-  bar.prepend(tools)
 
   const hide = () => { v.bar?.remove(); v.pop?.remove(); v.bar = v.pop = null }
   const put = (box, r) => {
@@ -111,5 +110,5 @@ export function mountLocalPdf ({ bar, stage, info, target, near, made }) {
   const onKey = (e) => { if (e.key === 'Escape') hide() }
   document.addEventListener('keydown', onKey)
   open()
-  return { destroy () { v.gone = true; hide(); document.removeEventListener('keydown', onKey); v.viewer?.destroy() } }
+  return { foot: [tools], destroy () { v.gone = true; hide(); document.removeEventListener('keydown', onKey); v.viewer?.destroy() } }
 }

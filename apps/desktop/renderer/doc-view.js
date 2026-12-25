@@ -47,6 +47,7 @@ import { mountWhiteboard } from './whiteboard-view.js'
 import { mountDesign } from './design-view.js'
 import { mountForm } from './form-view.js'
 import { mountFile } from './file-view.js'
+import { mountLocalFile } from './local-file.js'
 import { mountCode } from './code-view.js'
 import { mountNotebook } from './notebook-view.js'
 import { mountPaint } from './paint-view.js'
@@ -185,12 +186,7 @@ export async function openDocument (docId, { focusTitle = false, initialContent 
   const title = $('#doc-title')
   // Places are named plainly elsewhere; inside a file, the app it's in says
   // its name, beside the title and in the window's title.
-  const brand = appBrand(kind, meta.get('title'))
-  const mark = svg(kindIcon(kind, HOLDS_OF[brand]))
-  mark.classList.add(`kind-${kind}`)
-  $('#doc-app').replaceChildren(mark, el('span', {}, brand))
-  $('#doc-app').title = brand
-  document.documentElement.toggleAttribute('data-studio', STUDIO.has(brand))
+  showBrand(kind, meta.get('title'))
   const showTitle = () => {
     if (document.activeElement !== title && !o.closePreview) title.value = meta.get('title') || ''
   }
@@ -214,6 +210,27 @@ export async function openDocument (docId, { focusTitle = false, initialContent 
   renderPresence()
   renderDocMargin()
   if (focusTitle) { title.focus(); title.select() } else o.view.focus()
+  return true
+}
+
+// A file on this computer that's shown as it is, in a tab of its own: it
+// has no document behind it, and nothing of it is sent anywhere.
+export async function openLocalFile (local) {
+  await closeDocument()
+  const info = await cp.localDescribe(local.rootId, local.rel)
+  const ydoc = new Y.Doc()
+  const o = { docId: `local:${local.rootId}:${local.rel}`, kind: 'file', ydoc, awareness: null, cleanup: [], flush () {}, view: null, local }
+  o.refreshMargin = () => { if (state.open === o) renderDocMargin() }
+  state.open = o
+  $('#desk').className = 'desk desk-file'
+  setToolbar([])
+  for (const action of ['history', 'share', 'call', 'comments', 'page-setup']) $(`[data-action="${action}"]`).hidden = true
+  $('#doc-title').value = info.name
+  $('#presence').replaceChildren()
+  $('#doc-view').dataset.kind = 'file'
+  showBrand('file', info.name)
+  o.view = mountLocalFile(o, info, () => openLocalFile(local).catch((err) => toast(cleanError(err))))
+  renderDocMargin()
   return true
 }
 
@@ -254,6 +271,15 @@ function appBrand (kind, title = '') {
   return 'commonDrive'
 }
 
+function showBrand (kind, title) {
+  const brand = appBrand(kind, title)
+  const mark = svg(kindIcon(kind, HOLDS_OF[brand]))
+  mark.classList.add(`kind-${kind}`)
+  $('#doc-app').replaceChildren(mark, el('span', {}, brand))
+  $('#doc-app').title = brand
+  document.documentElement.toggleAttribute('data-studio', STUDIO.has(brand))
+}
+
 // What an upload that opens in each of these holds, for its icon.
 const HOLDS_OF = { commonPhotos: 'image', commonVideo: 'video', commonBooks: 'book', commonContacts: 'contacts', commonMail: 'mail', commonCode: 'webpage' }
 // The apps for pictures, drawings and film have a look of their own: dark
@@ -266,12 +292,12 @@ export async function closeDocument () {
   o.closePreview?.()
   closePanel()
   state.open = null
-  o.awareness.setLocalState(null) // tells everyone my cursor left
+  o.awareness?.setLocalState(null) // tells everyone my cursor left
   o.cleanup.forEach((fn) => fn())
   o.view?.destroy()
-  o.awareness.destroy()
+  o.awareness?.destroy()
   o.ydoc.destroy()
-  await cp.closeDoc(o.docId)
+  if (!o.local?.view) await cp.closeDoc(o.docId)
   $('#desk').replaceChildren()
   for (const id of ['doc-own', 'foot-facts', 'foot-view']) $(`#${id}`).replaceChildren()
   setToolbar([])
@@ -311,7 +337,7 @@ async function exportAs (format) {
 function renderPresence () {
   const box = $('#presence')
   box.replaceChildren()
-  if (!state.open) return
+  if (!state.open?.awareness) return
   const seen = new Set([state.me.userId])
   for (const [clientId, s] of state.open.awareness.getStates()) {
     if (clientId === state.open.ydoc.clientID || !s.user || seen.has(s.user.userId)) continue

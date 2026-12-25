@@ -2018,7 +2018,7 @@ body:is(.nav-folded, .nav-narrow) .nav-item .status-mark { position: absolute; m
    with the file's facts at the bottom. */
 #doc-view .margin-inner { display: flex; flex-direction: column; }
 #doc-view[data-margin="nav"] .margin-inner {
-  position: sticky; top: 0; height: calc(100vh - var(--rule-top, 112px)); padding: 14px 0 12px; text-align: left;
+  position: sticky; top: 0; height: calc(100vh - var(--rule-top, 112px) - var(--foot-h, 31px)); padding: 14px 0 12px; text-align: left;
 }
 .margin-nav { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px; }
 .margin-heading { margin: 4px 4px 6px; font: italic 400 15px/1.3 var(--display); color: var(--ink-faint); }
@@ -2218,8 +2218,6 @@ body:is(.nav-folded, .nav-narrow) .nav-item .status-mark { position: absolute; m
 .in-local :is(#type-filter, #sort) { display: none; }
 .local-suggest { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .local-suggest .btn { display: inline-flex; align-items: center; gap: 6px; }
-.local-stage { display: flex; flex-direction: column; padding: 0; min-height: 0; }
-.local-actions { display: flex; align-items: center; gap: 6px; } .local-actions .btn { padding: 3px 12px; font-size: 12.5px; }
 .local-file { flex: 1; min-height: 0; display: flex; }
 .local-file > * { flex: 1; min-height: 0; }
 .local-status { display: inline-flex; align-items: center; gap: 6px; font: 12.5px var(--ui); color: var(--ink-soft); white-space: nowrap; }
@@ -3058,10 +3056,18 @@ body.in-tab .bar { -webkit-app-region: no-drag; }
    page's own paper, the ones put away in italic. A hairline runs under them
    and up around the one that's open, as on a divider in a card index. */
 :root { --strip-rule: color-mix(in srgb, var(--ink) 26%, transparent); }
-.tab-strip { flex: none; display: flex; align-items: flex-end; gap: 8px; height: 45px; padding: 0 12px 0 14px; background: var(--paper); box-shadow: inset 0 -1px var(--strip-rule); -webkit-app-region: drag; }
+.tab-strip { position: relative; flex: none; display: flex; align-items: flex-end; gap: 8px; height: 45px; padding: 0 12px 0 14px; background: var(--paper); box-shadow: inset 0 -1px var(--strip-rule); -webkit-app-region: drag; }
 body.mac .tab-strip { padding-left: 84px; }
 body.one-tab .tab-strip { display: none; }
 .tabs { flex: 1; min-width: 0; display: flex; align-items: flex-end; overflow-x: auto; scrollbar-width: none; }
+/* Two side by side: a row of tabs over each. */
+.tabs-right { display: none; }
+.two .tab-strip { gap: 0; padding: 0; }
+.two .tabs { flex: none; width: calc(var(--split) * 100%); padding: 0 10px 0 14px; }
+.two .tabs-right { display: flex; width: calc(100% - var(--split) * 100%); padding: 0 48px 0 10px; box-shadow: inset 1px 0 var(--rule-firm); }
+.two.mac #tabs { padding-left: 84px; }
+.two .split-button { position: absolute; right: 12px; top: 8px; }
+.two .tab.shown:not([aria-selected="true"]) { color: var(--ink-soft); }
 .tab { -webkit-app-region: no-drag; position: relative; flex: 0 1 auto; min-width: 104px; max-width: 230px; display: flex; align-items: center; gap: 8px; height: 37px; padding: 0 14px; border: solid transparent; border-width: 1px 1px 0; font: italic 18px/1 var(--display); color: var(--ink-soft); cursor: default; overflow: hidden; }
 .tab-icon { flex: none; display: flex; }
 .tab-icon .icon { width: 14px; height: 14px; opacity: 0.62; }
@@ -3119,7 +3125,7 @@ body.one-tab .tab-strip { display: none; }
 .nav-narrow :is(.nav-fold, .nav-resize) { display: none; }
 .stage > .view-drive { container: drive / inline-size; }
 @container drive (max-width: 900px) { #drive-view :is(.row, .ledger-head) { grid-template-columns: minmax(0, 1fr) 40px 0 96px 40px; } #drive-view :is(.row-owner, .ledger-head span:nth-child(3)) { visibility: hidden; padding: 0; } .bar [data-action="join"] { display: none; } #drive-view .ledger-head span { white-space: nowrap; } }
-@container drive (max-width: 620px) { #drive-view :is(#type-filter, #sort, .crumb-local, .work-where) { display: none; } #drive-view .row-title > span:not(.icon, .row-count) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #drive-view .search { flex: 1 1 auto; min-width: 0; } #drive-view .search input { width: 100%; } }
+@container drive (max-width: 720px) { #drive-view :is(#type-filter, #sort, .crumb-local, .work-where) { display: none; } #drive-view .row-title > span:not(.icon, .row-count) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #drive-view .search { flex: 1 1 auto; min-width: 0; } #drive-view .search input { width: 100%; } }
 @media (max-width: 760px) { body.in-tab :is(.doc-app span:not(.icon), .doc-part-of) { display: none; } body.in-tab .doc-app { margin-right: 8px; } body.in-tab .doc-path { padding-left: 8px; } }
 @media (max-width: 560px) { body.in-tab .doc-path { display: none; } }
 

@@ -165,7 +165,7 @@ function drawStatus (v, fileName) {
   const s = v.status
   v.bar.replaceChildren(...[
     v.writable ? null : el('span', { class: 'code-ro' }, 'Read-only'),
-    v.git ? el('button', { type: 'button', class: 'code-branch', title: 'See what’s changed in this folder', onclick: () => shell?.goLocal(v.o.local.rootId, dirOf(v.o.local.rel), null, { room: 'changes', pick: v.git.within ? `${v.git.within}/${v.o.local.rel.split('/').pop()}` : v.o.local.rel.split('/').pop() }) }, `${v.git.branch || 'No branch'}${v.git.changes.length ? `, ${v.git.changes.length} changed` : ''}`) : null,
+    v.git ? el('button', { type: 'button', class: 'code-branch', title: 'See what’s changed in this folder', onclick: () => shell?.goLocal(v.o.local.rootId, dirOf(v.o.local.rel), { room: 'changes', pick: v.git.within ? `${v.git.within}/${v.o.local.rel.split('/').pop()}` : v.o.local.rel.split('/').pop() }) }, `${v.git.branch || 'No branch'}${v.git.changes.length ? `, ${v.git.changes.length} changed` : ''}`) : null,
     el('span', {}, `Ln ${s.line || 1}, Col ${s.col || 1}${s.selected ? ` (${s.selected} selected)` : ''}`),
     el('span', {}, v.editor ? v.editor.indent() : ''),
     el('span', {}, 'UTF-8'),

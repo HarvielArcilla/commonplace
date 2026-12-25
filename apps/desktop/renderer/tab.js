@@ -4,7 +4,7 @@
 import { $ } from './ui.js'
 import { shell, isGoKey } from './shell.js'
 import { state, cp } from './state.js'
-import { initDocView, openDocument, closeDocument, renderDocMargin } from './doc-view.js'
+import { initDocView, openDocument, openLocalFile, closeDocument, renderDocMargin } from './doc-view.js'
 import { showThread } from './comments-view.js'
 import { followed, follow, setPen, drawing, onFollowChanged } from './follow.js'
 import { holdToLooking } from './access-view.js'
@@ -53,6 +53,7 @@ const placed = () => { if (state.open) state.open.placed = true }
 window.tab = {
   // Resolves once it's open; to false if it can't be here.
   open: (docId, options) => openDocument(docId, copy(options) || {}),
+  openLocalFile: (at) => openLocalFile(copy(at)),
   close: closeDocument,
   // Goes to something in the file that's open already.
   async show (content) {
