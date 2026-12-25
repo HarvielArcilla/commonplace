@@ -820,6 +820,15 @@ kbd { font: 11px var(--mono); border: 1px solid var(--rule); border-bottom-width
 .grid .row-head { position: sticky; left: 0; z-index: 2; background: var(--paper); font-size: 12px; color: var(--ink-soft); text-align: center; font-weight: 400; user-select: none; cursor: default; }
 .grid .corner { position: sticky; left: 0; top: 0; z-index: 4; background: var(--paper); }
 .grid th.head-sel { background: color-mix(in srgb, var(--accent) 14%, var(--paper)); color: var(--ink); }
+.grid td.merge-host { position: relative; overflow: visible; z-index: 1; }
+.grid td.merge-host.frozen-col, .grid tr.frozen-row td.merge-host { position: sticky; z-index: 2; }
+.merge-box { position: absolute; left: 0; display: grid; align-content: center; padding: 0 6px; box-sizing: border-box; overflow: hidden; background: var(--paper-raised); color: var(--ink); pointer-events: none; }
+.merge-box.tall { white-space: pre-wrap; overflow-wrap: anywhere; }
+.merge-box.sel { background-image: linear-gradient(color-mix(in srgb, var(--accent) 9%, transparent) 0 0); }
+.merge-box.focus { box-shadow: inset 0 0 0 2px var(--accent); }
+.grid td.merged { color: transparent; }
+.picture-box { border-color: transparent; background: none; box-shadow: none; border-radius: 0; }
+.picture-box img { display: block; width: 100%; height: 100%; }
 .grid td.sel { background: color-mix(in srgb, var(--accent) 9%, var(--paper-raised)); }
 .grid td.focus { box-shadow: inset 0 0 0 2px var(--accent); }
 .grid td.peer { box-shadow: inset 0 0 0 2px var(--peer); position: relative; overflow: visible; }

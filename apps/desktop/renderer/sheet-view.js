@@ -10,6 +10,7 @@ import {
 import { shiftFormula, a1, colName } from '@commonplace/sheets/formula'
 import { RULES, describeRule } from '@commonplace/sheets/rules'
 import { CHARTS } from '@commonplace/sheets/charts'
+import { grown, mergeCells, MERGES, overlap, PICTURES, unmergeCells } from '@commonplace/sheets/merges'
 import { typeCell, toType } from '@commonplace/sheets/typed'
 import { ROW_H, rowTop, rowAtPoint } from './sheet-rows.js'
 import { summaryOf, writeSummary, describeSummary } from '@commonplace/sheets/summary'
@@ -20,6 +21,8 @@ import { toolButton, toolbarGroups, setToolbar, press, swatchMenu, TEXT_COLORS, 
 import { sortMenu, freezeMenu, filterDialog, hiddenRows, filterNote, formatRulesDialog, checksDialog, pickMenu, summaryDialog, goalDialog, tableRange, usedRange, selRange } from './sheet-tools.js'
 import { cellsHtml } from './sheet-copy.js'
 import { drawCharts, insertChart } from './sheet-charts.js'
+import { insertPicture, placePictures } from './sheet-pictures.js'
+import { onlyPicture, picturesIn } from './clip.js'
 import { META } from '@commonplace/core/container'
 
 // Whether 5/1/2026 is in January here.
@@ -147,7 +150,7 @@ function createGrid ({ ydoc, awareness = null, host, readonly, sheetId = null, o
     filters: new Map(), // yours only: colId -> Set of hidden texts
     hidden: new Set(),
     onSelect: () => {},
-    undo: readonly ? null : new Y.UndoManager([ydoc.getArray(SHEETS), ydoc.getMap(SHEET_DATA), ydoc.getMap(RULES), ydoc.getMap(CHARTS)], { trackedOrigins: new Set([null]) })
+    undo: readonly ? null : new Y.UndoManager([ydoc.getArray(SHEETS), ydoc.getMap(SHEET_DATA), ydoc.getMap(RULES), ydoc.getMap(CHARTS), ydoc.getMap(MERGES), ydoc.getMap(PICTURES)], { trackedOrigins: new Set([null]) })
   }
   v.nameBox = el('input', { class: 'name-box', 'aria-label': 'Selected cell', spellcheck: 'false' })
   v.formula = el('input', { class: 'formula-input', 'aria-label': 'Cell contents', spellcheck: 'false', readonly: readonly || null })
@@ -177,19 +180,17 @@ function createGrid ({ ydoc, awareness = null, host, readonly, sheetId = null, o
   v.refresh = schedule
   const data = ydoc.getMap(SHEET_DATA)
   const order = ydoc.getArray(SHEETS)
-  const rules = ydoc.getMap(RULES)
-  const charts = ydoc.getMap(CHARTS)
+  const rest = [RULES, CHARTS, MERGES, PICTURES].map((name) => ydoc.getMap(name))
   data.observeDeep(schedule)
   order.observe(schedule)
-  rules.observe(schedule)
-  charts.observe(schedule)
+  for (const map of rest) map.observe(schedule)
   window.addEventListener('commonplace:theme', schedule)
   const onAwareness = () => drawPeers(v)
   awareness?.on('change', onAwareness)
   wire(v)
   let scrolling = 0
-  v.scroll.addEventListener('scroll', () => { if (!scrolling) scrolling = requestAnimationFrame(() => { scrolling = 0; if (buildRows(v)) paintMarks(v) }) }, { passive: true })
-  const sized = new ResizeObserver(() => { if (v.sheet && buildRows(v)) paintMarks(v) })
+  v.scroll.addEventListener('scroll', () => { if (!scrolling) scrolling = requestAnimationFrame(() => { scrolling = 0; if (buildRows(v)) { drawMerges(v); paintMarks(v) } }) }, { passive: true })
+  const sized = new ResizeObserver(() => { if (v.sheet && buildRows(v)) { drawMerges(v); paintMarks(v) } })
   sized.observe(v.scroll)
   v.destroy = () => {
     cancelAnimationFrame(frame)
@@ -197,8 +198,7 @@ function createGrid ({ ydoc, awareness = null, host, readonly, sheetId = null, o
     sized.disconnect()
     data.unobserveDeep(schedule)
     order.unobserve(schedule)
-    rules.unobserve(schedule)
-    charts.unobserve(schedule)
+    for (const map of rest) map.unobserve(schedule)
     window.removeEventListener('commonplace:theme', schedule)
     awareness?.off('change', onAwareness)
     v.unwire?.()
@@ -223,6 +223,7 @@ function render (v) {
   drawFilter(v)
   buildRows(v)
   for (const r of v.rows.keys()) paintRow(v, r)
+  drawMerges(v)
   v.sel = clampSel(v.sel, sheet)
   drawSelection(v)
   drawTabs(v)
@@ -307,22 +308,56 @@ function showCell (v, r, c) {
     if (left < s.scrollLeft + edge) s.scrollLeft = left - edge
     else if (left + sheet.widths[c] > s.scrollLeft + s.clientWidth) s.scrollLeft = Math.min(left - edge, left + sheet.widths[c] - s.clientWidth)
   }
-  buildRows(v)
+  if (buildRows(v)) drawMerges(v)
 }
 
 // What's in a row's cells, and what no longer is.
 function paintRow (v, r) {
   const { sheet } = v
   const boxes = sheet.checks.filter(({ rule, at }) => rule.check !== 'number' && r >= at.r0 && r <= at.r1)
+  const merged = sheet.merges.filter((m) => r >= m.r0 && r <= m.r1)
   for (let c = 0; c < sheet.cols.length; c++) {
+    // (What's in merged cells is drawn over them all: drawMerges.)
+    if (merged.some((m) => c >= m.c0 && c <= m.c1)) {
+      const cell = td(v, r, c)
+      if (!cell.classList.contains('merged')) { paintCell(cell, null); cell.classList.add('merged'); v.drawn.set(`${r}:${c}`, cell) }
+      continue
+    }
     const data = sheet.get(r, c)
     // (Empty cells still show a checkbox or a dropdown.)
     const check = !data && boxes.some(({ at }) => c >= at.c0 && c <= at.c1) ? sheet.checkAt(r, c)?.rule : null
     const key = `${r}:${c}`
     if (!data && !check && !v.drawn.has(key)) continue
     const cell = td(v, r, c)
+    cell.classList.remove('merged')
     paintCell(cell, data, check || data?.check)
     if (data || check) v.drawn.set(key, cell); else v.drawn.delete(key)
+  }
+}
+
+// Merged cells: what their first one holds, over them all. It sits in the
+// first of their rows that's in the table, so it scrolls, and stays put when
+// frozen, as that does.
+function drawMerges (v) {
+  for (const b of v.mergeBoxes || []) { b.host.classList.remove('merge-host'); b.box.remove() }
+  v.mergeBoxes = []
+  if (!v.sheet.merges.length) return
+  const drawn = [...v.rows.keys()].sort((a, b) => a - b)
+  if (!drawn.length) return
+  for (const m of v.sheet.merges) {
+    const top = drawn.find((r) => r >= m.r0)
+    if (top === undefined || top > m.r1) continue
+    const host = td(v, top, m.c0)
+    const box = el('div', { class: 'merge-box' })
+    const from = rowTop(v, m.r0)
+    box.style.top = `${from - rowTop(v, top)}px`
+    box.style.width = `${v.sheet.widths.slice(m.c0, m.c1 + 1).reduce((a, w) => a + w, 0) - 1}px`
+    box.style.height = `${rowTop(v, m.r1) + (v.hidden.has(m.r1) ? 0 : ROW_H) - from - 1}px`
+    box.classList.toggle('tall', m.r1 > m.r0)
+    paintCell(box, v.sheet.get(m.r0, m.c0), v.sheet.checkAt(m.r0, m.c0)?.rule)
+    host.append(box)
+    host.classList.add('merge-host')
+    v.mergeBoxes.push({ box, host, m })
   }
 }
 
@@ -445,7 +480,13 @@ function drawNotice (v) {
 function drawSelection (v, { quiet = false } = {}) {
   for (const x of v.marked) x.classList.remove('sel', 'focus', 'head-sel')
   v.marked = []
-  const { r0, c0, r1, c1 } = range(v.sel)
+  const { r0, c0, r1, c1 } = v.sheet ? grown(range(v.sel), v.sheet.merges) : range(v.sel)
+  for (const { box, m } of v.mergeBoxes || []) {
+    if (!overlap(m, { r0, c0, r1, c1 })) continue
+    box.classList.add('sel')
+    if (v.sel.r2 === m.r0 && v.sel.c2 === m.c0) box.classList.add('focus')
+    v.marked.push(box)
+  }
   for (const [r, tr] of v.rows) {
     if (r < r0 || r > r1) continue
     for (let c = c0; c <= c1; c++) { tr.cells[c + 1].classList.add('sel'); v.marked.push(tr.cells[c + 1]) }
@@ -459,7 +500,7 @@ function drawSelection (v, { quiet = false } = {}) {
   const focus = td(v, v.sel.r2, v.sel.c2)
   focus?.classList.add('focus')
   if (quiet) return // (the same selection, on rows that just came into view)
-  v.nameBox.value = r0 === r1 && c0 === c1 ? a1(v.sel.r2, v.sel.c2) : `${a1(r0, c0)}:${a1(r1, c1)}`
+  v.nameBox.value = (r0 === r1 && c0 === c1) || (v.sel.r === v.sel.r2 && v.sel.c === v.sel.c2) ? a1(v.sel.r2, v.sel.c2) : `${a1(r0, c0)}:${a1(r1, c1)}`
   if (document.activeElement !== v.formula) v.formula.value = toType(v.sheet?.get(v.sel.r2, v.sel.c2), DAYS)
   if (v.awareness && v.sheet) {
     v.awareness.setLocalStateField('sheet', { sheet: v.sheetId, row: v.sheet.rows[v.sel.r2], col: v.sheet.cols[v.sel.c2] })
@@ -539,6 +580,9 @@ function select (v, r, c, extend = false, dr = 0) {
   const inside = (n) => n >= 0 && n < s.rows.length
   if (dr) while (v.hidden.has(r) && inside(r + dr)) r += dr
   c = Math.max(0, Math.min(s.cols.length - 1, c))
+  // (Merged cells are picked as their first one.)
+  const m = extend ? null : s.mergeAt(r, c)
+  if (m) [r, c] = [m.r0, m.c0]
   v.sel = extend ? { ...v.sel, r2: r, c2: c } : { r, c, r2: r, c2: c }
   showCell(v, r, c)
   drawSelection(v)
@@ -555,7 +599,7 @@ function startEdit (v, initial = null) {
   if (!cell) return
   const current = toType(v.sheet.get(r, c), DAYS)
   v.editing = { r, c, original: current }
-  const box = cell.getBoundingClientRect()
+  const box = (v.mergeBoxes.find(({ m }) => m.r0 === r && m.c0 === c)?.box || cell).getBoundingClientRect()
   const outer = v.scroll.getBoundingClientRect()
   Object.assign(v.editor.style, {
     left: `${box.left - outer.left + v.scroll.scrollLeft}px`,
@@ -630,6 +674,8 @@ function copyRange (v, e, cut) {
 function pasteRange (v, e) {
   if (!v.writable) return
   e.preventDefault()
+  const pictures = picturesIn(e.clipboardData)
+  if (pictures.length && !e.clipboardData.getData('text/plain') && onlyPicture(e.clipboardData.getData('text/html'))) { placePictures(v, pictures); return }
   const { r0, c0 } = range(v.sel)
   const ctx = context(v.ydoc, v.sheetId)
   let grid
@@ -724,8 +770,12 @@ function wire (v) {
       const [dr, dc] = moves[e.key]
       if (mod) select(v, dr ? (dr < 0 ? 0 : v.sheet.rows.length - 1) : r2, dc ? (dc < 0 ? 0 : v.sheet.cols.length - 1) : c2, e.shiftKey)
       else if (e.altKey && dr > 0 && v.sheet.checkAt(r2, c2)?.rule.check === 'list') openPick(v, r2, c2)
-      else select(v, r2 + dr, c2 + dc, e.shiftKey, dr)
-    } else if (e.key === 'Tab') { e.preventDefault(); select(v, r2, c2 + (e.shiftKey ? -1 : 1)) } else if (e.key === ' ' && v.writable && td(v, r2, c2)?.classList.contains('checkbox')) { e.preventDefault(); toggleCheck(v, r2, c2) } else if (e.key === 'Enter' || e.key === 'F2') { e.preventDefault(); startEdit(v) } else if ((e.key === 'Delete' || e.key === 'Backspace') && v.writable) { e.preventDefault(); clearRange(v.ydoc, v.sheetId, range(v.sel)) } else if (mod && e.key.toLowerCase() === 'z' && v.undo) { e.preventDefault(); e.shiftKey ? v.undo.redo() : v.undo.undo() } else if (mod && e.key.toLowerCase() === 'y' && v.undo) { e.preventDefault(); v.undo.redo() } else if (mod && ['b', 'i', 'u'].includes(e.key.toLowerCase()) && v.writable) { e.preventDefault(); toggleStyle(v, e.key.toLowerCase()) } else if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); v.sel = { r: 0, c: 0, r2: v.sheet.rows.length - 1, c2: v.sheet.cols.length - 1 }; drawSelection(v) } else if (e.key.length === 1 && !mod && !e.altKey && v.writable) { e.preventDefault(); startEdit(v, e.key) }
+      else {
+        // (Out of merged cells on the far side.)
+        const m = v.sheet.mergeAt(r2, c2)
+        select(v, dr > 0 && m ? m.r1 + 1 : r2 + dr, dc > 0 && m ? m.c1 + 1 : c2 + dc, e.shiftKey, dr)
+      }
+    } else if (e.key === 'Tab') { e.preventDefault(); select(v, r2, e.shiftKey ? c2 - 1 : (v.sheet.mergeAt(r2, c2)?.c1 ?? c2) + 1) } else if (e.key === ' ' && v.writable && td(v, r2, c2)?.classList.contains('checkbox')) { e.preventDefault(); toggleCheck(v, r2, c2) } else if (e.key === 'Enter' || e.key === 'F2') { e.preventDefault(); startEdit(v) } else if ((e.key === 'Delete' || e.key === 'Backspace') && v.writable) { e.preventDefault(); clearRange(v.ydoc, v.sheetId, range(v.sel)) } else if (mod && e.key.toLowerCase() === 'z' && v.undo) { e.preventDefault(); e.shiftKey ? v.undo.redo() : v.undo.undo() } else if (mod && e.key.toLowerCase() === 'y' && v.undo) { e.preventDefault(); v.undo.redo() } else if (mod && ['b', 'i', 'u'].includes(e.key.toLowerCase()) && v.writable) { e.preventDefault(); toggleStyle(v, e.key.toLowerCase()) } else if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); v.sel = { r: 0, c: 0, r2: v.sheet.rows.length - 1, c2: v.sheet.cols.length - 1 }; drawSelection(v) } else if (e.key.length === 1 && !mod && !e.altKey && v.writable) { e.preventDefault(); startEdit(v, e.key) }
   })
 
   editor.addEventListener('keydown', (e) => {
@@ -814,8 +864,33 @@ function linesMenu (v, anchor) {
     { label: `Delete ${rows}`, danger: true, disabled: nr >= v.sheet.rows.length, onSelect: () => deleteRows(v.ydoc, v.sheetId, r0, nr) },
     { label: `Delete ${cols}`, danger: true, disabled: nc >= v.sheet.cols.length, onSelect: () => deleteCols(v.ydoc, v.sheetId, c0, nc) },
     { sep: true },
+    ...mergeItems(v),
     { label: 'Clear contents', onSelect: () => clearRange(v.ydoc, v.sheetId, range(v.sel)) }
   ], { label: 'Rows and columns' })
+}
+
+// Merging the selected cells, or taking merged ones apart.
+function mergeItems (v) {
+  const at = range(v.sel)
+  const merged = v.sheet.merges.some((m) => overlap(m, at))
+  const many = at.r1 > at.r0 || at.c1 > at.c0
+  return [
+    many ? { label: 'Merge cells', onSelect: () => merge(v, at) } : null,
+    merged ? { label: 'Unmerge', onSelect: () => unmergeCells(v.ydoc, v.sheet, at) } : null,
+    many || merged ? { sep: true } : null
+  ].filter(Boolean)
+}
+async function merge (v, rect) {
+  const at = grown(rect, v.sheet.merges)
+  const others = []
+  for (const [r, c] of v.sheet.filled()) if (r >= at.r0 && r <= at.r1 && c >= at.c0 && c <= at.c1 && !(r === at.r0 && c === at.c0) && v.sheet.get(r, c)?.text) others.push([r, c])
+  if (others.length && !(await confirmAction({ title: 'Merge these cells?', body: `Only what’s in ${a1(at.r0, at.c0)} stays. ${others.length === 1 ? 'What’s in the other cell goes' : `What’s in the other ${others.length} goes`}.`, confirm: 'Merge' }))) return
+  v.ydoc.transact(() => {
+    for (const [r, c] of others) clearRange(v.ydoc, v.sheetId, { r0: r, c0: c, r1: r, c1: c })
+    mergeCells(v.ydoc, v.sheet, at)
+  })
+  v.sel = { r: at.r0, c: at.c0, r2: at.r0, c2: at.c0 }
+  v.focus()
 }
 
 // ---- formatting -----------------------------------------------------------------------
@@ -865,6 +940,7 @@ function renderToolbar (v) {
       tool('more', 'More decimal places', el('span', { class: 'tool-text' }, '.00'), decimals(1))
     ],
     [
+      tool('merge', 'Merge or unmerge the selected cells', icons.merge, () => { const at = range(v.sel); if (v.sheet.merges.some((m) => overlap(m, at))) unmergeCells(v.ydoc, v.sheet, at); else if (at.r1 > at.r0 || at.c1 > at.c0) merge(v, at); else toast('Select the cells to merge first.') }),
       tool('lines', 'Insert or delete rows and columns', icons.table, (b) => linesMenu(v, b), { menu: true }),
       tool('sum', 'Add up, and find the number for a goal', el('span', { class: 'tool-text' }, 'Σ'), (b) => openMenu(b, [
         { heading: 'Below the selected cells' },
@@ -883,6 +959,7 @@ function renderToolbar (v) {
       tool('checks', 'Dropdown, checkbox or allowed numbers', icons.dropdown, () => checksDialog(v), { menu: true })
     ],
     [
+      tool('picture', 'Insert a picture', icons.image, () => insertPicture(v)),
       tool('chart', 'Insert a chart', icons.chart, () => insertChart(v, chartRange(v), usedRange(v.sheet))),
       tool('summary', 'Summarize by group (pivot table)', icons.summary, () => summaryDialog(v, (id) => { switchTo(v, id); if (/\.[ct]sv$/i.test(v.o.local?.rel || '')) toast('A .csv holds one sheet, so this one won’t be in it. Export as Excel to keep it.') }), { menu: true })
     ]

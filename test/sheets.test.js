@@ -385,3 +385,80 @@ test('long sheets: every row comes through Excel and OpenDocument, or it says wh
   }
   assert.throws(() => importCsv(new Y.Doc(), 'a,b\n'.repeat(MAX_CELLS / 2 + 1)), /more than a spreadsheet here can hold/)
 })
+
+const DOT = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAFCAYAAAB8ZH1oAAAAEklEQVR42mNk+M9Qz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC'
+
+test('merged cells: made, grown by a row in the middle, shrunk, and one of two that overlap', async () => {
+  const { mergeCells, mergesOn, unmergeCells, grown, MERGES } = await import('@commonplace/sheets/merges')
+  const { insertRows, deleteRows, deleteCols, sortRange } = await import('@commonplace/sheets/model')
+  const { d, id } = book({ A1: 'Totals', A3: '3', A4: '1' })
+  const s = () => sheetList(d).find((x) => x.id === id)
+  const at = () => mergesOn(d, s()).map(({ r0, c0, r1, c1 }) => [r0, c0, r1, c1])
+  mergeCells(d, s(), { r0: 0, c0: 0, r1: 1, c1: 2 })
+  insertRows(d, id, 1, 1)
+  assert.deepEqual(at(), [[0, 0, 2, 2]])
+  deleteRows(d, id, 0, 2) // (its first cell among them)
+  assert.deepEqual(at(), [[0, 0, 0, 2]])
+  deleteCols(d, id, 1, 2)
+  assert.deepEqual(at(), [])
+  mergeCells(d, s(), { r0: 5, c0: 0, r1: 6, c1: 1 })
+  assert.deepEqual(grown({ r0: 6, c0: 1, r1: 8, c1: 1 }, mergesOn(d, s())), { r0: 5, c0: 0, r1: 8, c1: 1 })
+  assert.equal(sortRange(d, id, { r0: 1, c0: 0, r1: 5, c1: 0 }, 0), null)
+  // Two people at once.
+  const other = new Y.Doc()
+  Y.applyUpdate(other, Y.encodeStateAsUpdate(d))
+  mergeCells(d, s(), { r0: 9, c0: 0, r1: 10, c1: 1 })
+  mergeCells(other, sheetList(other)[0], { r0: 10, c0: 1, r1: 12, c1: 3 })
+  Y.applyUpdate(other, Y.encodeStateAsUpdate(d)); Y.applyUpdate(d, Y.encodeStateAsUpdate(other))
+  assert.equal(at().length, 2)
+  assert.deepEqual(mergesOn(other, sheetList(other)[0]), mergesOn(d, s()))
+  assert.equal(unmergeCells(d, s(), { r0: 0, c0: 0, r1: 99, c1: 9 }), 2)
+  d.getMap(MERGES).set('bad', { sheet: id, range: { rows: null } })
+  assert.deepEqual(at(), [])
+})
+
+test('merged cells and pictures go to Excel and OpenDocument files and back, and change in place', async () => {
+  const { mergeCells, unmergeCells, mergesOn, addPicture, updatePicture, picturesOn, deletePicture } = await import('@commonplace/sheets/merges')
+  const { saveXlsx } = await import('@commonplace/sheets/xlsx')
+  const { exportOds, openOds, saveOds } = await import('@commonplace/sheets/ods')
+  const { insertRows } = await import('@commonplace/sheets/model')
+  for (const [write, open, save] of [[exportXlsx, openXlsx, saveXlsx], [exportOds, openOds, saveOds]]) {
+    const { d } = book({ A1: 'Totals', A3: '3', B5: '=A3*2' })
+    const first = sheetList(d)[0]
+    mergeCells(d, first, { r0: 0, c0: 0, r1: 0, c1: 3 })
+    mergeCells(d, first, { r0: 4, c0: 4, r1: 7, c1: 5 })
+    addPicture(d, first, { r: 9, c: 2, w: 120, h: 60, src: DOT, alt: 'A dot & more' })
+    const bytes = await write(d)
+    const base = new Y.Doc()
+    await open(base, bytes)
+    const sheet = (doc) => sheetList(doc)[0]
+    const merges = (doc) => mergesOn(doc, sheet(doc)).map(({ r0, c0, r1, c1 }) => [r0, c0, r1, c1].join()).sort()
+    const pictures = (doc) => picturesOn(doc, sheet(doc).id).map((p) => [sheet(doc).rows.indexOf(p.at.row), sheet(doc).cols.indexOf(p.at.col), p.w, p.h, p.alt, p.src === DOT].join())
+    assert.deepEqual(merges(base), ['0,0,0,3', '4,4,7,5'], write.name)
+    assert.deepEqual(pictures(base), ['9,2,120,60,A dot & more,true'], write.name)
+    // Nothing changed: the same file.
+    const now = new Y.Doc()
+    Y.applyUpdate(now, Y.encodeStateAsUpdate(base))
+    // A row put in, one taken apart, one more, and the picture moved.
+    insertRows(now, sheet(now).id, 5, 2)
+    unmergeCells(now, sheet(now), { r0: 0, c0: 0, r1: 0, c1: 0 })
+    mergeCells(now, sheet(now), { r0: 1, c0: 0, r1: 1, c1: 1 })
+    const [p] = picturesOn(now, sheet(now).id)
+    updatePicture(now, p.id, { at: { row: sheet(now).rows[2], col: sheet(now).cols[0] }, w: 200 })
+    addPicture(now, sheet(now), { r: 0, c: 6, w: 50, h: 25, src: DOT })
+    const again = new Y.Doc()
+    const out = await save(bytes, base, now)
+    await open(again, out)
+    assert.deepEqual(merges(again), ['1,0,1,1', '4,4,9,5'], write.name)
+    assert.deepEqual(pictures(again).sort(), ['0,6,50,25,,true', '2,0,200,60,A dot & more,true'], write.name)
+    assert.equal(readSheet(again, sheet(again).id).get(4, 1).value, 6)
+    // And gone.
+    const last = new Y.Doc()
+    Y.applyUpdate(last, Y.encodeStateAsUpdate(again))
+    for (const x of picturesOn(last, sheet(last).id)) deletePicture(last, x.id)
+    unmergeCells(last, sheet(last), { r0: 0, c0: 0, r1: 50, c1: 20 })
+    const none = new Y.Doc()
+    await open(none, await save(out, again, last))
+    assert.deepEqual([merges(none), pictures(none)], [[], []], write.name)
+  }
+})

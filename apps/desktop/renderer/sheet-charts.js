@@ -1,6 +1,7 @@
-// Charts floating over the commonSheets grid. Each sits on a cell (so it
-// moves with inserted rows and columns), redraws when its cells change,
-// and can be moved, resized, retitled, copied as a picture or removed.
+// Charts and pictures floating over the commonSheets grid. Each sits on a
+// cell (so it moves with inserted rows and columns) and can be moved,
+// resized or removed. A chart redraws when its cells change, and can be
+// retitled or copied as a picture.
 
 import { rowTop, rowAtPoint } from './sheet-rows.js'
 import { chartsOn, chartData, chartSvg, addChart, updateChart, deleteChart, CHART_TYPES, STACKS } from '@commonplace/sheets/charts'
@@ -8,6 +9,7 @@ import { el, toast, openMenu, dialog, selectField } from './ui.js'
 import { icons } from './icons.js'
 import { isDark as dark } from './theme.js'
 import { chartHtml } from './sheet-copy.js'
+import { pictureThings } from './sheet-pictures.js'
 
 // The new chart goes beside everything already on the sheet.
 export function insertChart (v, range, used) {
@@ -18,14 +20,32 @@ export function insertChart (v, range, used) {
   box?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 }
 
-// Draws (or updates) every chart on the current sheet.
+// What the layer needs to know of each thing on it: where it sits (at, w, h),
+// how it's drawn, and what can be done with it.
+const chartThings = (v) => chartsOn(v.ydoc, v.sheetId).map((chart) => ({
+  ...chart,
+  draw (art) {
+    const svg = chartSvg(chartData(v.ydoc, chart), { type: chart.type, stack: chart.stack, title: chart.title, width: chart.w, height: chart.h, dark: dark() })
+    if (v.chartCache.get(chart.id) !== svg) { v.chartCache.set(chart.id, svg); art.innerHTML = svg }
+  },
+  says: `${CHART_TYPES[chart.type]} chart${chart.title ? `: ${chart.title}` : ''}`,
+  least: [200, 140],
+  update: (patch) => updateChart(v.ydoc, chart.id, patch),
+  remove: () => deleteChart(v.ydoc, chart.id),
+  edit: () => editDialog(v, chart),
+  menu: [{ label: 'Edit chart…', edit: true }, { label: 'Copy chart', hint: 'For a document, a slide or another app', onSelect: () => copyPicture(v, chart) }],
+  name: 'chart'
+}))
+const thingsOn = (v) => [...pictureThings(v), ...chartThings(v)]
+
+// Draws (or updates) every chart and picture on the current sheet.
 export function drawCharts (v) {
   if (!v.chartLayer) {
     v.chartLayer = el('div', { class: 'chart-layer' })
     v.chartCache = new Map()
   }
   if (!v.chartLayer.isConnected) v.scroll.append(v.chartLayer)
-  const charts = chartsOn(v.ydoc, v.sheetId)
+  const charts = thingsOn(v)
   // (Not on screen yet, as when a file opens with a chart in it: there are no places to put them.)
   if (charts.length && !v.table.offsetWidth) { requestAnimationFrame(() => { if (v.table?.isConnected) drawCharts(v) }); return }
   const keep = new Set()
@@ -39,7 +59,7 @@ export function drawCharts (v) {
     keep.add(chart.id)
     let box = v.chartLayer.querySelector(`[data-chart="${chart.id}"]`)
     if (!box) {
-      box = el('figure', { class: 'chart-box', 'data-chart': chart.id, tabindex: '0' }, el('div', { class: 'chart-art' }))
+      box = el('figure', { class: `chart-box ${chart.name}-box`, 'data-chart': chart.id, tabindex: '0' }, el('div', { class: 'chart-art' }))
       v.chartLayer.append(box)
       wireBox(v, box, chart.id)
     }
@@ -48,34 +68,29 @@ export function drawCharts (v) {
     box.style.width = `${chart.w}px`
     box.style.height = `${chart.h}px`
     box.classList.toggle('editable', v.writable)
-    const data = chartData(v.ydoc, chart)
-    const svg = chartSvg(data, { type: chart.type, stack: chart.stack, title: chart.title, width: chart.w, height: chart.h, dark: dark() })
-    if (v.chartCache.get(chart.id) !== svg) {
-      v.chartCache.set(chart.id, svg)
-      box.querySelector('.chart-art').innerHTML = svg
-      box.setAttribute('aria-label', `${CHART_TYPES[chart.type]} chart${chart.title ? `: ${chart.title}` : ''}`)
-    }
+    chart.draw(box.querySelector('.chart-art'))
+    box.setAttribute('aria-label', chart.says)
   }
   for (const box of [...v.chartLayer.children]) if (!keep.has(box.dataset.chart)) { v.chartCache.delete(box.dataset.chart); box.remove() }
 }
 
 function wireBox (v, box, id) {
-  const chart = () => chartsOn(v.ydoc, v.sheetId).find((x) => x.id === id)
-  const menuButton = el('button', { type: 'button', class: 'chart-menu', 'aria-label': 'Chart options', title: 'Chart options', html: icons.more })
+  const thing = () => thingsOn(v).find((x) => x.id === id)
+  const menuButton = el('button', { type: 'button', class: 'chart-menu', 'aria-label': 'Options', title: 'Options', html: icons.more })
   const grip = el('span', { class: 'chart-grip', 'aria-hidden': 'true' })
   box.append(menuButton, grip)
   menuButton.addEventListener('click', (e) => {
     e.stopPropagation()
+    const t = thing()
+    if (!t) return
     openMenu(menuButton, [
-      v.writable ? { label: 'Edit chart…', onSelect: () => editDialog(v, chart()) } : null,
-      { label: 'Copy chart', hint: 'For a document, a slide or another app', onSelect: () => copyPicture(v, chart()) },
-      v.writable ? { sep: true } : null,
-      v.writable ? { label: 'Delete chart', danger: true, onSelect: () => deleteChart(v.ydoc, id) } : null
-    ], { label: 'Chart', align: 'end' })
+      ...t.menu.filter((m) => v.writable || !m.edit).map((m) => (m.edit ? { label: m.label, onSelect: t.edit } : m)),
+      ...(v.writable ? [{ sep: true }, { label: `Delete ${t.name}`, danger: true, onSelect: t.remove }] : [])
+    ], { label: 'Options', align: 'end' })
   })
-  box.addEventListener('dblclick', () => { if (v.writable) editDialog(v, chart()) })
+  box.addEventListener('dblclick', () => { if (v.writable) thing()?.edit() })
   box.addEventListener('keydown', (e) => {
-    if ((e.key === 'Delete' || e.key === 'Backspace') && v.writable) { e.preventDefault(); deleteChart(v.ydoc, id) }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && v.writable) { e.preventDefault(); thing()?.remove() }
   })
 
   // Drag to move (it lands on the cell under its corner), drag the grip to resize.
@@ -84,18 +99,24 @@ function wireBox (v, box, id) {
     e.preventDefault()
     box.focus({ preventScroll: true })
     const resizing = e.target === grip
+    const { ratio, least: [leastW, leastH] } = thing()
     const start = { x: e.clientX, y: e.clientY, left: box.offsetLeft, top: box.offsetTop, w: box.offsetWidth, h: box.offsetHeight }
     const move = (ev) => {
       const dx = ev.clientX - start.x
       const dy = ev.clientY - start.y
-      if (resizing) { box.style.width = `${Math.max(200, start.w + dx)}px`; box.style.height = `${Math.max(140, start.h + dy)}px` } else { box.style.left = `${Math.max(46, start.left + dx)}px`; box.style.top = `${Math.max(24, start.top + dy)}px` }
+      if (resizing) {
+        // (A picture keeps its shape, unless Shift is held.)
+        const w = Math.max(leastW, ratio && !ev.shiftKey ? Math.max(start.w + dx, (start.h + dy) * ratio) : start.w + dx)
+        box.style.width = `${w}px`
+        box.style.height = `${Math.max(leastH, ratio && !ev.shiftKey ? w / ratio : start.h + dy)}px`
+      } else { box.style.left = `${Math.max(46, start.left + dx)}px`; box.style.top = `${Math.max(24, start.top + dy)}px` }
     }
     const up = () => {
       window.removeEventListener('mousemove', move)
       window.removeEventListener('mouseup', up)
-      if (resizing) { updateChart(v.ydoc, id, { w: box.offsetWidth, h: box.offsetHeight }); return }
+      if (resizing) { thing()?.update({ w: box.offsetWidth, h: box.offsetHeight }); return }
       const at = cellAtPoint(v, box.offsetLeft, box.offsetTop)
-      if (at) updateChart(v.ydoc, id, { at: { row: v.sheet.rows[at.r], col: v.sheet.cols[at.c] } })
+      if (at) thing()?.update({ at: { row: v.sheet.rows[at.r], col: v.sheet.cols[at.c] } })
     }
     window.addEventListener('mousemove', move)
     window.addEventListener('mouseup', up)

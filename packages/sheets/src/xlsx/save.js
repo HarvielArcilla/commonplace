@@ -15,6 +15,8 @@ import { sheetMap, cellKey, freezeOf, CHARTS, DEFAULT_WIDTH } from '../model.js'
 import { same, sorted, whatChanged } from '../changes.js'
 import { a1, colName, isError, literal, quoteSheet, toDisplay, parses } from '../formula.js'
 import { resolveRange, RULES } from '../rules.js'
+import { MERGES, mergesOn, PICTURES } from '../merges.js'
+import { dataUrlToBuffer } from '@commonplace/formats/image-size'
 import { chartData } from '../charts.js'
 import { attrOf, Book, cellsOf, esc, readCell, rowsOf, splitSheet, unesc } from './book.js'
 import { moveFormula, moveFormulasIn, movePlacesIn, moveRef, shiftFormulaBy } from './refs.js'
@@ -88,6 +90,7 @@ export async function saveXlsx (bytes, base, now) {
       // (Newer kinds of rule keep their places as text.)
       if (move.row || move.col) after = after.replace(/(<((?:\w+:)?sqref)>)([^<]*)(<\/\2>)/g, (all, a, _t, refs, b) => { const to = refs.split(/\s+/).map((r) => moveRef(r, move)).filter(Boolean).join(' ') || 'XFD1048576'; return a + to + b })
     }
+    after = merges(after, base, now, old, s)
     after = after.replace(/<((?:\w+:)?(?:mergeCells|hyperlinks|dataValidations))\b[^>]*>\s*<\/\1>/g, '').replace(/(<(?:\w+:)?mergeCells)\s+count="\d+"/, '$1')
     for (const t of tables.get(s.id) || []) if (t.gone) after = after.replace(/<(?:\w+:)?tablePart\b[^>]*?\/>/g, (x) => (attrOf(x, '[A-Za-z]+:id') === t.id ? '' : x)).replace(/<((?:\w+:)?tableParts)\b[^>]*>\s*<\/\1>/, '').replace(/(<(?:\w+:)?tableParts)\s+count="\d+"/, '$1')
     before = widths(before, base, now, old, s)
@@ -102,7 +105,7 @@ export async function saveXlsx (bytes, base, now) {
   }
 
   if (moved) await moveElsewhere(book, moves)
-  await charts(book, base, now, is, parts)
+  await placed(book, base, now, is, parts)
   await sheetOrder(book, was, is, parts)
   styles.save()
 
@@ -305,6 +308,19 @@ function panes (before, base, now, old, s) {
   return at < 0 ? out + views : out.slice(0, at) + views + out.slice(at)
 }
 
+// ---- merged cells ------------------------------------------------------------------
+
+// (Rows and columns that moved have taken them along already: only ones
+// merged or taken apart here are different.)
+function merges (after, base, now, old, s) {
+  const was = new Map(old ? [...base.getMap(MERGES)].filter(([, m]) => m.sheet === s.id) : [])
+  const is = new Map([...now.getMap(MERGES)].filter(([, m]) => m.sheet === s.id))
+  if (was.size === is.size && [...is].every(([k, m]) => same(m.range, was.get(k)?.range))) return after
+  const list = mergesOn(now, s).map((m) => `${a1(m.r0, m.c0)}:${a1(m.r1, m.c1)}`)
+  const bare = after.replace(/<((?:\w+:)?mergeCells)\b[^>]*>[\s\S]*?<\/\1>/, '')
+  return list.length ? place(bare, 'mergeCells', `<mergeCells count="${list.length}">${list.map((ref) => `<mergeCell ref="${ref}"/>`).join('')}</mergeCells>`) : bare
+}
+
 // ---- rules ------------------------------------------------------------------------
 
 function rules (after, base, now, old, s, styles, index) {
@@ -465,13 +481,15 @@ async function moveElsewhere (book, moves) {
   }
 }
 
-// ---- charts ----------------------------------------------------------------------
+// ---- charts and pictures -----------------------------------------------------------
 
 const EMU = 9525
+const A = 'http://schemas.openxmlformats.org/drawingml/2006/main'
 
-async function charts (book, base, now, is, parts) {
-  const a = base.getMap(CHARTS)
-  const b = now.getMap(CHARTS)
+async function placed (book, base, now, is, parts) {
+  const both = (doc) => new Map([...doc.getMap(CHARTS), ...doc.getMap(PICTURES)])
+  const a = both(base)
+  const b = both(now)
   const plain = ({ created, ...r }) => sorted(r)
   for (const s of is) {
     const part = parts.get(s.id)
@@ -490,7 +508,7 @@ async function charts (book, base, now, is, parts) {
     }
     let xml = await book.text(drawing)
     // (Numbered by its place among the drawings: see chartsOf in read.js.)
-    const nth = (id) => Number(/^x(\d+)c/.exec(id)?.[1] ?? NaN)
+    const nth = (id) => Number(/^x(\d+)[cp]/.exec(id)?.[1] ?? NaN)
     const tags = [...xml.matchAll(/<((?:\w+:)?(?:twoCellAnchor|oneCellAnchor|absoluteAnchor))\b[^>]*>[\s\S]*?<\/\1>/g)].map((m) => m[0])
     const corner = (c) => ({ col: Math.max(0, s.cols.indexOf(c.at.col)), row: Math.max(0, s.rows.indexOf(c.at.row)) })
     const kept = new Set()
@@ -512,16 +530,27 @@ async function charts (book, base, now, is, parts) {
     const prefix = /<((?:\w+:)?)wsDr\b/.exec(xml)?.[1] ?? 'xdr:'
     for (const [id, c] of fresh) {
       if (kept.has(id)) continue
-      const range = resolveRange(s, c.range)
-      if (!range) continue
-      const path = free(book, 'xl/charts/chart', '.xml')
-      book.set(path, chartXml({ ...c, sheet: quoteSheet(fileName(s, is)), range, data: chartData(now, c) }))
-      await book.declare(path, 'application/vnd.openxmlformats-officedocument.drawingml.chart+xml')
-      const rid = await book.relate(drawing, 'chart', `../charts/${path.split('/').pop()}`)
+      const range = c.src ? null : resolveRange(s, c.range)
+      if (!range && !c.src) continue
       const p = corner(c)
       const n = prefix
       const no = 1 + Math.max(1, ...[...xml.matchAll(/<(?:\w+:)?cNvPr\b[^>]*?\bid="(\d+)"/g)].map((m) => Number(m[1])))
-      const anchor = `<${n}oneCellAnchor><${n}from><${n}col>${p.col}</${n}col><${n}colOff>0</${n}colOff><${n}row>${p.row}</${n}row><${n}rowOff>0</${n}rowOff></${n}from><${n}ext cx="${c.w * EMU}" cy="${c.h * EMU}"/><${n}graphicFrame macro=""><${n}nvGraphicFramePr><${n}cNvPr id="${no}" name="${esc(c.title || `Chart ${no}`)}"/><${n}cNvGraphicFramePr/></${n}nvGraphicFramePr><${n}xfrm><a:off xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" x="0" y="0"/><a:ext xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" cx="0" cy="0"/></${n}xfrm><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="${rid}"/></a:graphicData></a:graphic></${n}graphicFrame><${n}clientData/></${n}oneCellAnchor>`
+      const said = (inside) => `<${n}oneCellAnchor><${n}from><${n}col>${p.col}</${n}col><${n}colOff>0</${n}colOff><${n}row>${p.row}</${n}row><${n}rowOff>0</${n}rowOff></${n}from><${n}ext cx="${c.w * EMU}" cy="${c.h * EMU}"/>${inside}<${n}clientData/></${n}oneCellAnchor>`
+      let anchor
+      if (c.src) {
+        const { mime, data } = dataUrlToBuffer(c.src)
+        const path = free(book, 'xl/media/image', `.${mime.split('/')[1]}`)
+        book.set(path, data)
+        await book.declare(path, mime)
+        const rid = await book.relate(drawing, 'image', `../media/${path.split('/').pop()}`)
+        anchor = said(`<${n}pic><${n}nvPicPr><${n}cNvPr id="${no}" name="Picture ${no}"${c.alt ? ` descr="${esc(c.alt)}"` : ''}/><${n}cNvPicPr><a:picLocks xmlns:a="${A}" noChangeAspect="1"/></${n}cNvPicPr></${n}nvPicPr><${n}blipFill><a:blip xmlns:a="${A}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="${rid}"/><a:stretch xmlns:a="${A}"><a:fillRect/></a:stretch></${n}blipFill><${n}spPr><a:xfrm xmlns:a="${A}"><a:off x="0" y="0"/><a:ext cx="${c.w * EMU}" cy="${c.h * EMU}"/></a:xfrm><a:prstGeom xmlns:a="${A}" prst="rect"><a:avLst/></a:prstGeom></${n}spPr></${n}pic>`)
+      } else {
+        const path = free(book, 'xl/charts/chart', '.xml')
+        book.set(path, chartXml({ ...c, sheet: quoteSheet(fileName(s, is)), range, data: chartData(now, c) }))
+        await book.declare(path, 'application/vnd.openxmlformats-officedocument.drawingml.chart+xml')
+        const rid = await book.relate(drawing, 'chart', `../charts/${path.split('/').pop()}`)
+        anchor = said(`<${n}graphicFrame macro=""><${n}nvGraphicFramePr><${n}cNvPr id="${no}" name="${esc(c.title || `Chart ${no}`)}"/><${n}cNvGraphicFramePr/></${n}nvGraphicFramePr><${n}xfrm><a:off xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" x="0" y="0"/><a:ext xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" cx="0" cy="0"/></${n}xfrm><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="${rid}"/></a:graphicData></a:graphic></${n}graphicFrame>`)
+      }
       xml = /<(?:\w+:)?wsDr\b[^>]*\/>/.test(xml) ? xml.replace(/<((?:\w+:)?wsDr)\b([^>]*)\/>/, (_, t, at) => `<${t}${at}>${anchor}</${t}>`) : xml.replace(/<\/(?:\w+:)?wsDr>/, (end) => anchor + end)
     }
     book.set(drawing, xml)

@@ -8,7 +8,7 @@
 import { kids, kid, attr, xmlOf, openTag, withAttrs, withProps, splice, within, esc, parseXml, findAll, align, rising, matchUp, writeText, fromPx, toPx } from '@commonplace/formats/odf'
 import { listStyle, writeStacks } from '@commonplace/formats/odf-words'
 import { COLUMN_GAP, normalizePage, pageInches, pageLine } from '../page.js'
-import { dataUrlToBuffer, imageType, imageSize } from '../convert/image-size.js'
+import { dataUrlToBuffer, imageType, imageSize } from '@commonplace/formats/image-size'
 import { sameMarks } from '../marks.js'
 import { flatten, keyOf, pair, layout, seen, isPara, blankEnd } from '../units.js'
 import { CONTENT_FIELD } from '../index.js'

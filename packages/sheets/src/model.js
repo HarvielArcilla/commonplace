@@ -14,6 +14,8 @@
 //                               }
 //   ydoc.getMap('sheetRules')   conditional formats and validation (rules.js)
 //   ydoc.getMap('sheetCharts')  charts placed on a sheet (charts.js)
+//   ydoc.getMap('sheetMerges')  cells merged into one, and
+//   ydoc.getMap('sheetPictures') pictures placed on a sheet (merges.js)
 //   ydoc.getMap('sheetNames')   a workbook's own names for places and
 //                               values: NAME -> a formula, as stored
 //   ydoc.getMap('sheetTables')  a workbook's tables: NAME -> { sheet,
@@ -33,6 +35,7 @@ import { idsIn, placeAt, takeOut } from '@commonplace/core/order'
 import { format as formatNumber } from 'numfmt'
 import { evaluator, FormulaError, toStored, toDisplay, literal, isError, formatGeneral, dateFromSerial, colName, shiftFormula } from './formula.js'
 import { RULES, resolveRange, inRange, matches, allowed, mix } from './rules.js'
+import { MERGES, PICTURES, mergesOn, overlap, shrinkMerges } from './merges.js'
 
 export const SHEETS = 'sheets'
 export const SHEET_DATA = 'sheetData'
@@ -98,7 +101,7 @@ export function deleteSheet (ydoc, id) {
   ydoc.transact(() => {
     takeOut(ydoc.getArray(SHEETS), id)
     ydoc.getMap(SHEET_DATA).delete(id)
-    for (const name of [RULES, CHARTS]) {
+    for (const name of [RULES, CHARTS, MERGES, PICTURES]) {
       const map = ydoc.getMap(name)
       for (const [key, x] of [...map]) if (x?.sheet === id) map.delete(key)
     }
@@ -204,6 +207,7 @@ function deleteLine (ydoc, sheetId, kind, at, n) {
   const was = line.toArray()
   ydoc.transact(() => {
     shrinkRanges(ydoc, sheetId, kind, was, gone)
+    shrinkMerges(ydoc, sheetList(ydoc).find((s) => s.id === sheetId), kind, at, n)
     line.delete(at, Math.min(n, line.length - at))
     const cells = m.get('cells')
     for (const key of [...cells.keys()]) {
@@ -259,11 +263,14 @@ export const freezeOf = (ydoc, sheetId) => ({ rows: 0, cols: 0, ...(sheetMap(ydo
 // Sorts the rows of a rectangle by one of its columns, as every spreadsheet
 // does: contents and styles move, the row ids stay. Formulas move with
 // their row, so =B2*C2 sorted to row 5 becomes =B5*C5. Numbers come before
-// text, and empty cells go last either way.
+// text, and empty cells go last either way. Returns whether anything moved,
+// or null if there are merged cells in the way.
 export function sortRange (ydoc, sheetId, { r0, c0, r1, c1 }, byCol, { descending = false } = {}) {
   const m = sheetMap(ydoc, sheetId)
   const sheet = readSheet(ydoc, sheetId)
   if (!m || !sheet || r1 <= r0) return false
+  // (Rows can't change places under a cell that's in several of them.)
+  if (sheet.merges.some((x) => overlap(x, { r0, c0, r1, c1 }))) return null
   const ctx = context(ydoc, sheetId)
   const cells = m.get('cells')
   const key = (r) => sheet.get(r, byCol)?.value ?? null
@@ -376,8 +383,11 @@ export function readSheet (ydoc, sheetId) {
     return found
   }
   const freeze = freezeOf(ydoc, sheetId)
+  const merges = mergesOn(ydoc, sheet)
   return {
     id: sheetId,
+    merges,
+    mergeAt: (r, c) => merges.find((x) => inRange(x, r, c)) || null,
     name: sheet.name,
     rows: sheet.rows,
     cols: sheet.cols,

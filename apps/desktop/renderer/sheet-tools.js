@@ -79,7 +79,9 @@ export function sortMenu (v, anchor) {
     const at = workingRange(v)
     if (!at || at.r1 <= at.r0) { toast('There’s nothing to sort here yet.'); return }
     const by = Math.max(at.c0, Math.min(at.c1, col))
-    if (sortRange(v.ydoc, v.sheetId, at, by, { descending })) toast(`Sorted rows ${at.r0 + 1}–${at.r1 + 1} by column ${colName(by)}`)
+    const moved = sortRange(v.ydoc, v.sheetId, at, by, { descending })
+    if (moved === null) toast('There are merged cells there. Unmerge them first, then sort.')
+    else if (moved) toast(`Sorted rows ${at.r0 + 1}–${at.r1 + 1} by column ${colName(by)}`)
     else toast('Already in that order.')
   }
   const sel = selRange(v.sel)

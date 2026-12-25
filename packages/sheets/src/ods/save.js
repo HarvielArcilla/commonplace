@@ -1,11 +1,12 @@
 // Saves a commonSheets file back into the OpenDocument spreadsheet it was
-// opened from: only the cells that changed are written. Charts, pictures,
-// comments, merged cells, pivot tables and everything else stay.
+// opened from: only the cells that changed are written. Charts, comments,
+// pivot tables and everything else stay.
 
 import { attr, kids, xmlOf, openTag, withAttrs, splice, within, esc, writeText, fromPx } from '@commonplace/formats/odf'
 import { formatValue, sheetMap, DEFAULT_WIDTH } from '../model.js'
 import { isError, toDisplay } from '../formula.js'
 import { same, sorted, whatChanged } from '../changes.js'
+import { mergesOn, PICTURES } from '../merges.js'
 import { Ods, cellRuns, EPOCH } from './read.js'
 import { toOpenFormula, moveOpenFormula, movePlaces } from './formulas.js'
 import { styleOfCode } from './formats.js'
@@ -27,11 +28,12 @@ export async function saveOds (bytes, base, now) {
   if (!o.sheets.length && is.length === 1 && !sheetMap(now, is[0].id).get('cells').size) return bytes
   const src = new Map(was.map((s, i) => [s.id, o.sheets[i]]).filter(([, x]) => x))
   const c = new Cells(o, { ctx, evNow, now })
+  for (const s of is) await placed(o, base, now, s, was.find((x) => x.id === s.id), changes.get(s.id))
   const tables = new Map()
   for (const s of is) {
     const f = src.get(s.id)
     const old = was.find((x) => x.id === s.id)
-    tables.set(s.id, f ? c.table(s, old, f, changes.get(s.id), base, moved ? moves : null) : c.fresh(s))
+    tables.set(s.id, f ? c.table(s, old, f, changes.get(s.id), base, moved ? moves : null) : c.fresh(s, changes.get(s.id)))
   }
   const { content } = o.odf
   let edits = []
@@ -57,6 +59,48 @@ export async function saveOds (bytes, base, now) {
   if (!edits.length) return bytes
   o.odf.set('content.xml', splice(content, edits))
   return o.odf.toBuffer()
+}
+
+// Which cells are merged now, and the pictures in them, as changes to the
+// cells: span: { rows, cols } on the first of merged ones (null: not any
+// more), covered: whether it's one of the others; drop, add: pictures.
+async function placed (o, base, now, s, old, map) {
+  const cells = sheetMap(now, s.id).get('cells')
+  const before = old && sheetMap(base, s.id).get('cells')
+  const touch = (r, c) => {
+    if (!s.rows[r] || !s.cols[c]) return {}
+    if (!map.has(r)) map.set(r, new Map())
+    const row = map.get(r)
+    const key = `${s.rows[r]}:${s.cols[c]}`
+    if (!row.has(c)) row.set(c, { cell: cells.get(key) || null, was: before?.get(key), content: false, style: false })
+    return row.get(c)
+  }
+  const every = (m, run) => { for (let r = m.r0; r <= Math.min(m.r1, m.r0 + 5000); r++) for (let c = m.c0; c <= Math.min(m.c1, m.c0 + 500); c++) run(touch(r, c), r, c) }
+  const size = (m) => `${m.r1 - m.r0},${m.c1 - m.c0}`
+  const is = mergesOn(now, s)
+  const was = new Map(old ? mergesOn(base, old).map((m) => [m.id, m]) : [])
+  const kept = new Set(is.filter((m) => was.has(m.id) && size(was.get(m.id)) === size(m)).map((m) => m.id))
+  for (const [id, m] of was) {
+    if (kept.has(id)) continue
+    for (let r = m.r0; r <= m.r1; r++) for (let c = m.c0; c <= m.c1; c++) { const [i, j] = [s.rows.indexOf(old.rows[r]), s.cols.indexOf(old.cols[c])]; if (i >= 0 && j >= 0) Object.assign(touch(i, j), { span: null, covered: false }) }
+  }
+  for (const m of is) if (!kept.has(m.id)) every(m, (x, r, c) => Object.assign(x, r === m.r0 && c === m.c0 ? { span: { rows: m.r1 - m.r0 + 1, cols: m.c1 - m.c0 + 1 }, covered: false } : { span: null, covered: true }))
+
+  const of = (doc) => new Map([...doc.getMap(PICTURES)].filter(([, p]) => p?.sheet === s.id))
+  const [a, b] = [old ? of(base) : new Map(), of(now)]
+  const say = ({ created, ...p }) => sorted(p)
+  for (const [id, p] of a) {
+    if (b.has(id) && same(say(p), say(b.get(id)))) continue
+    const nth = /n(\d+)$/.exec(id)?.[1]
+    const [r, c] = [s.rows.indexOf(p.at.row), s.cols.indexOf(p.at.col)]
+    if (nth !== undefined && r >= 0 && c >= 0) (touch(r, c).drop ??= new Set()).add(Number(nth))
+  }
+  for (const [id, p] of b) {
+    if (a.has(id) && same(say(p), say(a.get(id)))) continue
+    const path = await o.odf.addPicture(p.src)
+    const [r, c] = [Math.max(0, s.rows.indexOf(p.at.row)), Math.max(0, s.cols.indexOf(p.at.col))]
+    if (path) (touch(r, c).add ??= []).push(`<draw:frame draw:z-index="0" svg:width="${fromPx(p.w)}" svg:height="${fromPx(p.h)}" svg:x="0in" svg:y="0in"><draw:image xlink:href="${path}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"><text:p/></draw:image>${p.alt ? `<svg:desc>${esc(p.alt)}</svg:desc>` : ''}</draw:frame>`)
+  }
 }
 
 // A table has to have a column and a row, a row a cell, and a group of them
@@ -203,17 +247,20 @@ class Cells {
     const node = run?.node
     if (!change) return node ? withAttrs(xmlOf(node), { 'table:number-columns-repeated': null }) : '<table:table-cell/>'
     const { cell, was } = change
-    const tag = node?.name || 'table:table-cell'
-    let open = withAttrs(node ? openTag(node) : `<${tag}>`, { 'table:number-columns-repeated': null })
+    const tag = change.covered === undefined ? node?.name || 'table:table-cell' : change.covered ? 'table:covered-table-cell' : 'table:table-cell'
+    let open = withAttrs(node ? openTag(node).replace(node.name, tag) : `<${tag}>`, { 'table:number-columns-repeated': null })
+    if (change.span !== undefined) open = withAttrs(open, { 'table:number-columns-spanned': change.span?.cols ?? null, 'table:number-rows-spanned': change.span?.rows ?? null })
     const st = cell?.s || null
     if (change.style && !same(sorted(was?.s), sorted(st))) {
       const name = node ? this.o.styleOf(run, { cols: [] }) : null
       open = withAttrs(open, { 'table:style-name': this.style(name, was?.s || {}, st || {}) })
     }
-    const inside = node && !node.empty ? node.src.slice(node.from, node.to) : ''
-    if (!change.content && !change.value) return `${open}${inside}</${tag}>`
+    const frames = node ? kids(node).filter((k) => k.name.startsWith('draw:')) : []
+    const kept = (k) => !change.drop?.has(frames.indexOf(k))
+    const added = (change.add || []).join('')
+    if (!change.content && !change.value && node) return `${open}${change.drop ? kids(node).filter(kept).map(xmlOf).join('') : node.empty ? '' : node.src.slice(node.from, node.to)}${added}</${tag}>`
     // Its words; a comment or a picture in it stays.
-    const rest = node ? kids(node).filter((k) => k.name !== 'text:p').map(xmlOf).join('') : ''
+    const rest = node ? kids(node).filter((k) => k.name !== 'text:p' && kept(k)).map(xmlOf).join('') + added : added
     open = withAttrs(open, Object.fromEntries(VALUE.map((k) => [k, null])))
     const v = cell && this.evNow(this.sheet.id, r, c)
     if (!cell || (cell.v === '' || cell.v == null)) return `${open}${rest}</${tag}>`
@@ -261,7 +308,7 @@ class Cells {
     return this.o.styles.like('table-cell', name, patch, attrs)
   }
 
-  fresh (s) {
+  fresh (s, given) {
     this.sheet = s
     const m = sheetMap(this.now, s.id)
     const cells = m.get('cells')
@@ -275,9 +322,10 @@ class Cells {
       const [i, j] = [rowAt.get(r), colAt.get(c)]
       if (i === undefined || j === undefined) continue
       if (!map.has(i)) map.set(i, new Map())
-      map.get(i).set(j, { cell, content: true, style: Boolean(cell.s) })
+      map.get(i).set(j, { ...given?.get(i)?.get(j), cell, content: true, style: Boolean(cell.s) })
       wide = Math.max(wide, j + 1)
     }
+    for (const [i, row] of given || []) for (const [j, x] of row) { if (!map.has(i)) map.set(i, new Map()); if (!map.get(i).has(j)) map.get(i).set(j, x); wide = Math.max(wide, j + 1) }
     s.cols.forEach((id, i) => { if (widths.has(id)) wide = Math.max(wide, i + 1) })
     let out = ''
     for (let c = 0; c < Math.max(1, wide); c++) { const px = widths.get(s.cols[c]); out += px ? `<table:table-column table:style-name="${this.o.styles.like('table-column', null, { 'style:table-column-properties': { 'style:column-width': fromPx(px) } })}"/>` : '<table:table-column/>' }

@@ -43,16 +43,27 @@ export class Ods {
         }
       }
       walk(node)
-      const s = { node, name: attr(node, 'table:name') || `Sheet ${i + 1}`, cols, rows, height: r, width: c, cells: [], hidden: [] }
+      const s = { merges: [], pictures: [], node, name: attr(node, 'table:name') || `Sheet ${i + 1}`, cols, rows, height: r, width: c, cells: [], hidden: [] }
       for (const row of rows) {
         if (row.at >= MAX_ROWS) break
         const cells = cellRuns(row.node)
         const some = cells.some((x) => says(x.node) || (row.count < 1000 && x.count < 200 && filled(o, x, s)))
         if (/^(collapse|filter)$/.test(attr(row.node, 'table:visibility') || '')) for (let k = 0; k < Math.min(row.count, 5000); k++) s.hidden.push([row.at + k, attr(row.node, 'table:visibility') === 'filter' ? 1 : 2])
+        for (const x of cells) {
+          if (x.at >= MAX_COLS || row.count > 1 || x.count > 1) continue
+          const span = (what) => Math.max(1, Number(attr(x.node, `table:number-${what}-spanned`)) || 1)
+          const [h, w] = [span('rows'), span('columns')]
+          if (h > 1 || w > 1) s.merges.push({ r0: row.at, c0: x.at, r1: Math.min(MAX_ROWS, row.at + h) - 1, c1: Math.min(MAX_COLS, x.at + w) - 1 })
+          kids(x.node).filter((k) => k.name.startsWith('draw:')).forEach((k, nth) => {
+            const href = k.name === 'draw:frame' && !kid(k, 'draw:object') && attr(kid(k, 'draw:image'), 'xlink:href')
+            const [pw, ph] = [toPx(attr(k, 'svg:width')), toPx(attr(k, 'svg:height'))]
+            if (href && pw && ph) s.pictures.push({ r: row.at, c: x.at, nth, href, w: Math.round(pw), h: Math.round(ph), alt: textIn(kid(k, 'svg:desc')) || textIn(kid(k, 'svg:title')) })
+            else o.left.add(findAll(x.node, 'draw:object').length ? 'charts' : 'pictures')
+          })
+        }
         if (!some) continue
         for (const x of cells) {
           if (x.at >= MAX_COLS) break
-          if (kids(x.node).some((k) => k.name.startsWith('draw:'))) o.left.add(findAll(x.node, 'draw:object').length ? 'charts' : 'pictures')
           if (kid(x.node, 'office:annotation')) o.left.add('comments')
           const read = o.cell(x, s)
           if (!read) continue
@@ -70,7 +81,6 @@ export class Ods {
       return s
     })
     if (kid(book, 'table:data-pilot-tables')) o.left.add('pivot tables')
-    if (findAll(book, 'table:number-columns-spanned').length || o.odf.content.includes('table:number-columns-spanned="')) for (const m of o.odf.content.matchAll(/table:number-(?:columns|rows)-spanned="(\d+)"/g)) if (Number(m[1]) > 1) { o.left.add('merged cells'); break }
     return o
   }
 
@@ -141,4 +151,5 @@ export function cellRuns (row) {
   return kids(row).filter(isCell).map((node) => { const x = { node, at: c, count: count(node, 'columns') }; c += x.count; return x })
 }
 
+const textIn = (n) => (n ? readText(n).trim().slice(0, 500) : '')
 const filled = (o, x, s) => Boolean(o.look(o.styleOf(x, s))?.bg)

@@ -6,6 +6,8 @@
 import { addSheet, sheetMap, context, cellKey, CHARTS, NAMES, TABLES, DEFAULT_WIDTH } from '../model.js'
 import { FUNCTION_NAMES, literal, toStored } from '../formula.js'
 import { RULES, storeRange } from '../rules.js'
+import { MERGES, PICTURES, isPicture } from '../merges.js'
+import { imageSize } from '@commonplace/formats/image-size'
 import { attrOf, cellsOf, colNumber, kid, kids, parseXml, readCell, rowsOf, splitSheet, unesc } from './book.js'
 import { MAX_CELLS } from '../convert.js'
 import { shiftFormulaBy } from './refs.js'
@@ -15,6 +17,7 @@ import { Styles } from './styles.js'
 // people color whole columns, and that's a million cells of nothing.)
 const MAX_ROWS = 1048576
 const PAINTED = 20000
+const MAX_PICTURES = 40 * 1024 * 1024 // of them all, as text
 const TOO_MUCH = `This has more than ${MAX_CELLS.toLocaleString('en-US')} filled cells, which is more than a spreadsheet here can hold.`
 
 export const fromFile = (f) => f.replace(/_xlfn\.(?:_xlws\.)?|_xlws\./gi, '').replace(/_xlpm\./gi, '')
@@ -71,8 +74,15 @@ export async function fillFromBook (ydoc, book) {
     sheets.push({ s, before, after, cells, r1, c1, hidden })
   }
   const charts = []
+  let pictured = 0
   for (const x of sheets) {
-    charts.push(await chartsOf(book, x, left))
+    const placed = await chartsOf(book, x, left)
+    charts.push(placed.filter(([, y]) => !y.src))
+    // (So many bytes of them; the rest stay in the workbook.)
+    x.pictures = placed.filter(([, y]) => { if (!y.src) return false; pictured += y.src.length; if (pictured > MAX_PICTURES) left.pictures++; return pictured <= MAX_PICTURES })
+    for (const [, p] of x.pictures) { x.r1 = Math.max(x.r1, Math.min(p.r, PAINTED)); x.c1 = Math.max(x.c1, Math.min(p.c, 200)) }
+    x.merges = [...(/<(?:\w+:)?mergeCells\b[^>]*>([\s\S]*?)<\/(?:\w+:)?mergeCells>/.exec(x.after)?.[1] || '').matchAll(/<(?:\w+:)?mergeCell\b[^>]*?\bref\s*=\s*"([^"]+)"/g)].map((m) => placeOf(m[1])).filter(Boolean)
+    for (const m of x.merges) { x.r1 = Math.max(x.r1, Math.min(m.r1, PAINTED)); x.c1 = Math.max(x.c1, Math.min(m.c1, 200)) }
     x.tables = []
     for (const rel of (await book.rels(x.s.path)).values()) {
       const t = rel.type === 'table' && /<(?:\w+:)?table\b([^>]*)>/.exec(await book.text(rel.target) || '')?.[1]
@@ -119,6 +129,8 @@ export async function fillFromBook (ydoc, book) {
         const freeze = { rows: Math.min(10, Number(attrOf(pane, 'ySplit')) || 0), cols: Math.min(5, Number(attrOf(pane, 'xSplit')) || 0) }
         if (freeze.rows || freeze.cols) m.set('freeze', freeze)
       }
+      for (const p of x.merges) { const range = clip(p, at); if (range && (range.r1 > range.r0 || range.c1 > range.c0)) ydoc.getMap(MERGES).set(`${x.id}:${at.rows[range.r0]}:${at.cols[range.c0]}`, { sheet: x.id, range: storeRange(at, range), created: 0 }) }
+      for (const [id, p] of x.pictures) ydoc.getMap(PICTURES).set(id, { sheet: x.id, at: { row: at.rows[Math.min(p.r, at.rows.length - 1)], col: at.cols[Math.min(p.c, at.cols.length - 1)] }, w: p.w, h: p.h, src: p.src, alt: p.alt, created: 0 })
       for (const [id, rule] of rulesIn(x.after, i, styles)) {
         const range = clip(rule.at, at)
         if (range) { const { at: _at, ...rest } = rule; ydoc.getMap(RULES).set(id, { sheet: x.id, ...rest, range: storeRange(at, range) }) }
@@ -219,8 +231,8 @@ export function rulesIn (after, i, styles) {
 
 const EMU = 9525 // to a pixel
 
-// The charts on a sheet that commonSheets can draw: one kind of series,
-// from cells side by side.
+// The pictures on a sheet, and the charts that commonSheets can draw: one
+// kind of series, from cells side by side.
 async function chartsOf (book, x, left) {
   const out = []
   const rels = await book.rels(x.s.path)
@@ -235,19 +247,48 @@ async function chartsOf (book, x, left) {
     const frame = kid(a, 'graphicFrame')
     const ref = frame && kid(kid(kid(frame, 'graphic'), 'graphicData'), 'chart')
     const link = ref && links.get(Array.from(ref.attributes).find((t) => t.localName === 'id')?.value)
-    if (!link) { if (kid(a, 'pic')) left.pictures++; else if (frame) left.charts++; continue }
-    const chart = readChart(await book.text(link.target))
     const from = kid(a, 'from')
+    if (!link) {
+      const pic = kid(a, 'pic')
+      const p = pic && from && await pictureOf(book, pic, links)
+      if (p) out.push([`x${i}p${x.s.path.replace(/\W+/g, '')}`, { ...p, ...placeIn(a, from, x.before, { w: p.w, h: p.h, least: 8, most: 4000 }) }])
+      else if (pic) left.pictures++
+      else if (frame) left.charts++
+      continue
+    }
+    const chart = readChart(await book.text(link.target))
     if (!chart || !from) { left.charts++; continue }
-    const n = (box, name) => Number(kid(box, name)?.textContent) || 0
-    const to = kid(a, 'to')
-    const ext = kid(a, 'ext')
-    // (From corner to corner, by the widths there are; rows as Excel's 20 px.)
-    const w = ext ? Number(ext.getAttribute('cx')) / EMU : to ? wide(x.before, n(from, 'col'), n(to, 'col')) + (n(to, 'colOff') - n(from, 'colOff')) / EMU : 440
-    const h = ext ? Number(ext.getAttribute('cy')) / EMU : to ? (n(to, 'row') - n(from, 'row')) * 20 + (n(to, 'rowOff') - n(from, 'rowOff')) / EMU : 280
-    out.push([`x${i}c${x.s.path.replace(/\W+/g, '')}`, { ...chart, r: n(from, 'row'), c: n(from, 'col'), w: Math.round(Math.max(200, Math.min(1600, w))), h: Math.round(Math.max(140, Math.min(1000, h))) }])
+    out.push([`x${i}c${x.s.path.replace(/\W+/g, '')}`, { ...chart, ...placeIn(a, from, x.before, { w: 440, h: 280, least: 140, most: 1600 }) }])
   }
   return out
+}
+
+// Where something sits, and how big it is.
+function placeIn (a, from, before, { w: w0, h: h0, least, most }) {
+  const n = (box, name) => Number(kid(box, name)?.textContent) || 0
+  const to = kid(a, 'to')
+  const ext = kid(a, 'ext')
+  // (From corner to corner, by the widths there are; rows as Excel's 20 px.)
+  const w = ext ? Number(ext.getAttribute('cx')) / EMU : to ? wide(before, n(from, 'col'), n(to, 'col')) + (n(to, 'colOff') - n(from, 'colOff')) / EMU : w0
+  const h = ext ? Number(ext.getAttribute('cy')) / EMU : to ? (n(to, 'row') - n(from, 'row')) * 20 + (n(to, 'rowOff') - n(from, 'rowOff')) / EMU : h0
+  const fit = (v) => Math.round(Math.max(least, Math.min(most, v || least)))
+  return { r: n(from, 'row'), c: n(from, 'col'), w: fit(w), h: fit(h) }
+}
+
+const PICTURE_TYPES = { png: 'png', jpg: 'jpeg', jpeg: 'jpeg', gif: 'gif', webp: 'webp', bmp: 'bmp' }
+async function pictureOf (book, pic, links) {
+  const blip = Array.from(pic.getElementsByTagName('*')).find((n) => n.localName === 'blip')
+  const id = blip && Array.from(blip.attributes).find((t) => t.localName === 'embed')?.value
+  const target = id && links.get(id)?.target
+  const type = PICTURE_TYPES[/\.(\w+)$/.exec(target || '')?.[1]?.toLowerCase()]
+  const file = type && book.zip.file(target)
+  if (!file) return null
+  const data = await file.async('nodebuffer')
+  const src = `data:image/${type};base64,${data.toString('base64')}`
+  if (!isPicture(src)) return null
+  const about = Array.from(pic.getElementsByTagName('*')).find((n) => n.localName === 'cNvPr')
+  const natural = imageSize(data) || { width: 200, height: 150 }
+  return { src, alt: (about?.getAttribute('descr') || '').slice(0, 500), w: natural.width, h: natural.height }
 }
 
 function wide (before, a, b) {

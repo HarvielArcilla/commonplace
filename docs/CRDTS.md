@@ -127,6 +127,8 @@ Every shared piece of data by the name it has in the code. `test/crdts.test.js` 
 | `sheets` | Array | the sheets' ids | order, a list of ids |
 | `sheetData` | Map of maps | rows and columns (Arrays of ids), cells by `'row:column'`, widths | a cell is whole; formulas name rows and columns by id, so they follow what's put in between |
 | `sheetRules`, `sheetCharts`, `sheetNames`, `sheetTables` | Map | formats and checks, charts, names, tables | whole, by id |
+| `sheetMerges` | Map | cells merged into one, by their top-left cell | whole; of two that overlap, the one made first |
+| `sheetPictures` | Map | pictures on a sheet | whole, by id |
 | `tables` | Map of maps | fields, records and views of a database | per field of a record; order by number |
 | `tablePages`, `tablePages.blocks` | Map | pages laid out for printing records, and what's on each | fields; order by number |
 

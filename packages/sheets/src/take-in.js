@@ -3,7 +3,8 @@
 import * as Y from 'yjs'
 import { addSheet, cellKey, deleteSheet, insertCols, insertRows, sheetList, sheetMap, context, CHARTS, NAMES, SHEETS, TABLES } from './model.js'
 import { toDisplay, toStored } from './formula.js'
-import { RULES } from './rules.js'
+import { RULES, storeRange } from './rules.js'
+import { MERGES, PICTURES, mergesOn } from './merges.js'
 
 // open(fresh) fills an empty document from the newer version.
 //
@@ -57,12 +58,16 @@ export async function bringUpToDate (ydoc, open) {
       set(b, 'freeze', a.get('freeze'))
       const hidden = a.get('hidden')
       set(b, 'hidden', hidden && Object.fromEntries(Object.entries(hidden).map(([k, v]) => [rows.get(k), v])))
-      for (const name of [RULES, CHARTS, TABLES]) {
+      const merges = ydoc.getMap(MERGES)
+      const want = new Map(mergesOn(fresh, n).map((m) => [`${id}:${at.rows[m.r0]}:${at.cols[m.c0]}`, storeRange(at, m)]))
+      for (const [k, m] of [...merges]) if (m?.sheet === id && !want.has(k)) merges.delete(k)
+      for (const [k, range] of want) if (JSON.stringify(merges.get(k)?.range) !== JSON.stringify(range)) merges.set(k, { sheet: id, range, created: 0 })
+      for (const name of [RULES, CHARTS, TABLES, PICTURES]) {
         const [x, y] = [fresh.getMap(name), ydoc.getMap(name)]
         for (const [k, v] of [...y]) if (v?.sheet === id && x.get(k)?.sheet !== n.id) y.delete(k)
         for (const [k, v] of x) {
           if (v.sheet !== n.id) continue
-          set(y, k, { ...v, sheet: id, range: { rows: line(v.range.rows, n.rows, at.rows), cols: line(v.range.cols, n.cols, at.cols) }, ...(v.at ? { at: { row: rows.get(v.at.row), col: cols.get(v.at.col) } } : {}) })
+          set(y, k, { ...v, sheet: id, ...(v.range ? { range: { rows: line(v.range.rows, n.rows, at.rows), cols: line(v.range.cols, n.cols, at.cols) } } : {}), ...(v.at ? { at: { row: rows.get(v.at.row), col: cols.get(v.at.col) } } : {}) })
         }
       }
     }

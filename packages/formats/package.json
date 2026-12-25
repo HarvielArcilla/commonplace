@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "type": "module",
   "exports": {
+    "./image-size": "./src/image-size.js",
     "./damaged": "./src/damaged.js",
     "./zip": "./src/zip.js",
     "./raw": "./src/raw.js",

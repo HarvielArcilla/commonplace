@@ -8,7 +8,7 @@
 
 import { kids, kid, attr, xmlOf, openTag, withAttrs, withProps, splice, esc, unesc, parseXml, findAll, align, rising, matchUp } from '@commonplace/formats/ooxml'
 import { COLUMN_GAP, normalizePage, pageInches, pageLine } from '../page.js'
-import { dataUrlToBuffer, imageType, imageSize } from '../convert/image-size.js'
+import { dataUrlToBuffer, imageType, imageSize } from '@commonplace/formats/image-size'
 import { sameLook, markKey } from '../marks.js'
 import { Word, INDENT, refOf } from './read.js'
 import { PENS } from './styles.js'

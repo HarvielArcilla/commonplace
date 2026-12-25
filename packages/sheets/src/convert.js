@@ -6,6 +6,7 @@ import {
   addSheet, sheetList, readSheet, setCell, styleRange, setWidth, context, insertRows, insertCols, deleteRows, SHEETS, SHEET_DATA, CHARTS, NAMES, TABLES
 } from './model.js'
 import { RULES } from './rules.js'
+import { MERGES, PICTURES } from './merges.js'
 
 // ---- CSV ---------------------------------------------------------------------------
 
@@ -85,7 +86,7 @@ export function importCsv (ydoc, text, { name = 'Sheet 1' } = {}) {
 export function clearSheets (ydoc) {
   const order = ydoc.getArray(SHEETS)
   if (order.length) order.delete(0, order.length)
-  for (const name of [SHEET_DATA, RULES, CHARTS, NAMES, TABLES]) {
+  for (const name of [SHEET_DATA, RULES, CHARTS, NAMES, TABLES, MERGES, PICTURES]) {
     const map = ydoc.getMap(name)
     for (const k of [...map.keys()]) map.delete(k)
   }

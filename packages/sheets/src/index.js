@@ -4,6 +4,7 @@
 import { exportCsv, applyCsv, mendCsv, delimiterOf } from './convert.js'
 import { colName, initSheets, preview, words, previewGrid, sheetList, sheetMap, context, SHEETS, SHEET_DATA, CHARTS, NAMES, TABLES } from './model.js'
 import { RULES } from './rules.js'
+import { MERGES, PICTURES } from './merges.js'
 import { sheetTemplates } from './templates.js'
 import { toDisplay } from './formula.js'
 import { chosenVersions } from '@commonplace/core/container'
@@ -64,7 +65,7 @@ export const sheetsApp = {
   snapshotUnit,
   placeOf,
   templates: sheetTemplates,
-  history: { roots: [{ name: SHEETS, type: 'array' }, { name: SHEET_DATA, type: 'map' }, { name: RULES, type: 'map' }, { name: CHARTS, type: 'map' }, { name: NAMES, type: 'map' }, { name: TABLES, type: 'map' }] }
+  history: { roots: [{ name: SHEETS, type: 'array' }, { name: SHEET_DATA, type: 'map' }, { name: RULES, type: 'map' }, { name: CHARTS, type: 'map' }, { name: NAMES, type: 'map' }, { name: TABLES, type: 'map' }, { name: MERGES, type: 'map' }, { name: PICTURES, type: 'map' }] }
 }
 
 export default sheetsApp
