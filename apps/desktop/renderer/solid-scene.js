@@ -16,8 +16,19 @@ const [PICK, HOVER] = ['#7fc4a4', '#d8ebe1']
 const CUBE = [['Top', [0, 0, 1]], ['Under', [0, 0, -1]], ['Front', [0, -1, 0]], ['Back', [0, 1, 0]], ['Right', [1, 0, 0]], ['Left', [-1, 0, 0]]]
 const V = (a) => new THREE.Vector3(...a)
 
+// On a computer whose graphics can't draw 3D: an empty view. The model is
+// worked out all the same, so its steps, drawings and files are all there.
+function blind () {
+  const nothing = () => {}
+  let ratio = 1
+  return { blind: true, domElement: el('canvas'), setPixelRatio (r) { ratio = r }, getPixelRatio: () => ratio, setSize: nothing, render: nothing, dispose: nothing, forceContextLoss: nothing }
+}
+function drawing () {
+  try { return new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' }) } catch { return blind() }
+}
+
 export function openScene (holder, { onDraw = () => {} } = {}) {
-  const gl = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' })
+  const gl = drawing()
   gl.setPixelRatio(Math.min(2, window.devicePixelRatio || 1))
   gl.localClippingEnabled = true
   gl.toneMapping = THREE.NeutralToneMapping
@@ -25,9 +36,10 @@ export function openScene (holder, { onDraw = () => {} } = {}) {
   const canvas = gl.domElement
   canvas.className = 'solid-canvas'
   holder.append(canvas)
+  if (gl.blind) holder.append(el('p', { class: 'solid-blind' }, 'This computer’s graphics can’t draw 3D here. Steps, drawings and saving still work.'))
   const scene = new THREE.Scene()
-  const room = new THREE.PMREMGenerator(gl)
-  scene.environment = room.fromScene(new RoomEnvironment(), 0.04).texture
+  const room = gl.blind ? null : new THREE.PMREMGenerator(gl)
+  scene.environment = room?.fromScene(new RoomEnvironment(), 0.04).texture || null
   scene.environmentIntensity = 0.62
   const sun = new THREE.DirectionalLight('#fff6e6', 1.5)
   scene.add(sun, sun.target)
@@ -228,7 +240,7 @@ export function openScene (holder, { onDraw = () => {} } = {}) {
   // What's at a place on the screen: { b, kind, n, at, facts, point }.
   // want: which kinds count.
   s.hit = (x, y, want = ['face', 'edge']) => {
-    if (!s.box) return null
+    if (!s.box || gl.blind) return null
     ray.setFromCamera(put(x, y), camera)
     // (From well outside: an orthographic camera has things behind it too.)
     ray.ray.origin.addScaledVector(ray.ray.direction, -s.span * 4)
@@ -334,7 +346,7 @@ export function openScene (holder, { onDraw = () => {} } = {}) {
 
   // A small picture of it, for the Drive.
   s.picture = (w = 480, h = 300, type = 'image/webp') => {
-    if (!s.box) return null
+    if (!s.box || gl.blind) return null
     const [keep, vis] = [[camera.position.clone(), camera.quaternion.clone(), controls.target.clone(), camera.zoom, s.w, s.h], [floor.visible, marks.visible]]
     floor.visible = marks.visible = false
     const cam = camera.clone()
@@ -361,7 +373,7 @@ export function openScene (holder, { onDraw = () => {} } = {}) {
     return url
   }
 
-  s.destroy = () => { s.gone = true; cancelAnimationFrame(going); watch.disconnect(); controls.dispose(); for (const b of s.bodies.values()) drop(b); room.dispose(); gl.dispose(); gl.forceContextLoss() }
+  s.destroy = () => { s.gone = true; cancelAnimationFrame(going); watch.disconnect(); controls.dispose(); for (const b of s.bodies.values()) drop(b); room?.dispose(); gl.dispose(); gl.forceContextLoss() }
   size()
   s.look([1, -1.3, 0.9], null, { still: true })
   return s

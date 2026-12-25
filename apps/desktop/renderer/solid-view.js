@@ -86,7 +86,11 @@ export const mountSolid = (o, { initialContent = null } = {}) => {
     exportHints: { step: 'Exact, for other CAD programs and machine shops', '3mf': 'For 3D printing, with its bodies and colors', stl: 'For 3D printing, just the shape', obj: 'For programs that draw pictures', png: 'A picture of it from where you’re looking', dxf: 'For laser cutters and other CAD programs' },
     async exportPayload (format) {
       if (v.drawing) return { payload: await drawingPayload(v, format) }
-      if (format === 'png') return { payload: { bytes: Uint8Array.fromBase64(v.scene.picture(2400, 1600, 'image/png').split(',')[1]) } }
+      if (format === 'png') {
+        const image = v.scene.picture(2400, 1600, 'image/png')
+        if (!image) throw new Error('There’s no picture to save: this computer’s graphics can’t draw 3D, or nothing’s made yet.')
+        return { payload: { bytes: Uint8Array.fromBase64(image.split(',')[1]) } }
+      }
       await v.settled()
       if (format === 'dxf') return { payload: await drawingPayload(v, 'dxf') }
       const names = Object.fromEntries(v.bodies().map((b) => [b.id, { name: b.name, color: b.color || null }]))
