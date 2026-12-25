@@ -148,6 +148,7 @@ function doing (v, st) {
     const app = EDITABLE[st.ext]
     if (app) out.push({ app: true, label: `Edit together in ${app}`, run: () => run(() => cp.convertUpload(v.o.docId), (res) => res && openFile(res.docId, res.content)) })
     if (v.previewKind === 'audio') out.push({ app: true, label: 'Use in commonMusic', title: st.ext === 'sf2' ? 'A new song, with this as an instrument' : 'A new song, with this on a track', run: () => run(() => useInSong(v)) })
+    if (['step', 'stp', 'brep'].includes(st.ext)) out.push({ app: true, label: 'Work on it in commonSolids', title: 'A new model, with this in it', run: () => run(() => useInModel(v)) })
     if (v.previewKind === 'page' || v.previewCode) out.push({ app: true, label: 'Edit in commonCode', title: 'A copy you edit together', run: () => run(() => cp.uploadToCode(v.o.docId), (id) => id && openFile(id)) })
     if (!st.risky) out.push({ label: 'Open in another app', icon: icons.share, run: () => run(() => cp.openFile(v.o.docId)) })
     out.push({ label: 'Save a copy…', icon: icons.download, main: st.risky, run: () => run(() => cp.saveFileCopy(v.o.docId), (name) => name && toast(`Saved ${name}`)) })
@@ -321,6 +322,13 @@ async function useInSong (v) {
   const f = file(v)
   const { name, ext } = f.upload
   openFile(await cp.createFile('music', name.replace(/\.\w+$/, ''), f.folderId || null), { type: 'sound', source: f.docId, name, font: ext === 'sf2' })
+}
+
+// A CAD part in a new model, beside it.
+async function useInModel (v) {
+  const f = file(v)
+  const { name } = f.upload
+  openFile(await cp.createFile('solid', name.replace(/\.\w+$/, ''), f.folderId || null), { type: 'file', id: f.docId, name })
 }
 
 // A photo as a painting of its own, to paint on together (the photo stays).

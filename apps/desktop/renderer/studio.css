@@ -236,7 +236,7 @@ body.full .video-group:not(.video-transport) { display: none; }
 .paint-rail .icon, .paint-rail svg { width: 17px; height: 17px; }
 
 /* Canvases (commonBoard, commonDesign): the tools float over the foot. */
-#doc-view:is([data-kind="whiteboard"], [data-kind="design"]) > .toolbar { position: absolute; z-index: 8; left: 50%; bottom: calc(var(--foot-h) + 14px); translate: -50% 0; box-sizing: border-box; max-width: calc(100% - 32px); padding: 5px 8px; border: 1px solid var(--rule); border-radius: 13px; background: var(--paper-raised); box-shadow: var(--lift); }
+#doc-view:is([data-kind="whiteboard"], [data-kind="design"], [data-kind="solid"]) > .toolbar { position: absolute; z-index: 8; left: 50%; bottom: calc(var(--foot-h) + 14px); translate: -50% 0; box-sizing: border-box; max-width: calc(100% - 32px); padding: 5px 8px; border: 1px solid var(--rule); border-radius: 13px; background: var(--paper-raised); box-shadow: var(--lift); }
 
 /* A design being tried out. */
 .design-play { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: #0f0f10; outline: none; overflow: hidden; }
@@ -343,3 +343,64 @@ body.full .video-group:not(.video-transport) { display: none; }
 @media (max-width: 1180px) { .mu-library { width: 184px; } .mu-panel { width: 280px; } .mu-master, .mu-time { display: none !important; } }
 @media (max-width: 940px) { .mu-library { display: none; } .mu-bar { grid-template-columns: auto auto 1fr; gap: 4px; } .mu-lcd-part { display: none; } }
 @media (max-width: 700px) { .mu-panel { display: none; } .mu-corner, .mu-side { width: 208px; } }
+
+/* commonSolids: the model, what's drawn over it, its steps down the left and
+   the open one's settings on the right. */
+.solid-app { position: relative; flex: 1; min-width: 0; min-height: 0; height: 100%; overflow: hidden; outline: none; }
+.solid-stage { position: absolute; inset: 0 var(--insp) 0 0; overflow: hidden; background: radial-gradient(120% 90% at 50% 12%, #2a2b2d, #1a1a1b 62%, #141415); }
+.solid-app .solid-canvas, .solid-over { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+.solid-over { pointer-events: none; }
+.solid-app[data-drawing] .solid-canvas { cursor: crosshair; }
+.solid-empty { position: absolute; left: 0; right: 0; top: 42%; margin: 0; text-align: center; font: italic 300 20px var(--serif); color: var(--ink-faint); pointer-events: none; }
+.solid-busy { position: absolute; left: 14px; top: 12px; display: flex; gap: 10px; padding: 5px 11px; border-radius: 8px; background: var(--paper-raised); font: 12px var(--ui); color: var(--ink-soft); } .solid-busy[hidden] { display: none; }
+.solid-cube-box { position: absolute; right: 22px; top: 20px; width: 78px; height: 92px; perspective: none; }
+.solid-cube { position: absolute; left: 12px; top: 10px; width: 54px; height: 54px; transform-style: preserve-3d; }
+.solid-cube button { position: absolute; inset: 0; box-sizing: border-box; padding: 0; border: 1px solid rgba(255, 255, 255, .16); background: rgba(48, 49, 51, .94); color: var(--ink-soft); font: 11px var(--ui); cursor: pointer; backface-visibility: hidden; }
+.solid-cube button:hover { background: var(--accent); color: var(--accent-ink); }
+.solid-home { position: absolute; left: 33px; bottom: -2px; width: 12px; height: 12px; padding: 0; border: 1px solid var(--ink-faint); border-radius: 50%; background: none; cursor: pointer; } .solid-home:hover { border-color: var(--accent); background: var(--accent); }
+.solid-type { position: absolute; z-index: 3; width: 104px; box-sizing: border-box; translate: -50% -50%; padding: 4px 8px; border: 1px solid var(--accent); border-radius: 6px; background: var(--paper-raised); color: var(--ink); font: 13px var(--ui); text-align: center; outline: none; box-shadow: var(--lift); }
+
+/* Its list. */
+.solid-list { font: 13px var(--ui); color: var(--ink); overflow: hidden auto; padding: 0 0 20px; }
+.solid-list h3 { display: flex; align-items: center; justify-content: space-between; margin: 16px 0 4px; font: italic 300 15px var(--display); color: var(--ink-soft); }
+.solid-list section:first-child h3 { margin-top: 4px; padding-right: 16px; }
+.solid-add { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--ink-soft); font: 300 18px/1 var(--ui); cursor: pointer; } .solid-add:hover { background: var(--select); color: var(--ink); }
+.solid-step { position: relative; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 2px 0 8px; border-radius: 6px; cursor: pointer; }
+.solid-step > .icon, .solid-step > svg { flex: none; width: 16px; height: 16px; color: var(--ink-soft); }
+.solid-step > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.solid-step:hover { background: var(--select); } .solid-step.on { background: var(--select); box-shadow: inset 2px 0 var(--accent); }
+.solid-step.skipped > span { color: var(--ink-faint); text-decoration: line-through; } .solid-step.wrong > span { color: var(--danger); } .solid-step b { color: var(--danger); }
+.solid-step[data-drop="before"]::before, .solid-step[data-drop="after"]::before { content: ""; position: absolute; left: 0; right: 0; height: 2px; background: var(--accent); } .solid-step[data-drop="before"]::before { top: -1px; } .solid-step[data-drop="after"]::before { bottom: -1px; }
+.solid-dots, .solid-eye { flex: none; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--ink-faint); cursor: pointer; opacity: 0; }
+.solid-dots svg, .solid-eye svg { width: 15px; height: 15px; } .solid-dots:hover, .solid-eye:hover { color: var(--ink); }
+.solid-step:hover :is(.solid-dots, .solid-eye), .solid-step:focus-within :is(.solid-dots, .solid-eye), .solid-eye.shut, .solid-value:hover .solid-eye, .solid-value:focus-within .solid-eye { opacity: 1; }
+.solid-swatch { flex: none; width: 11px; height: 11px; margin: 0 2px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); }
+.solid-who { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.solid-none { margin: 2px 8px; font: 12.500px var(--ui); color: var(--ink-faint); }
+.solid-value { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto 22px; align-items: center; gap: 4px; height: 28px; padding-left: 8px; }
+.solid-value input { width: 100%; box-sizing: border-box; height: 22px; padding: 0 5px; border: 1px solid transparent; border-radius: 5px; background: none; color: var(--ink); font: 12.500px var(--ui); } .solid-value input:hover { background: var(--select); } .solid-value input:focus { outline: none; border-color: var(--accent); background: var(--desk); }
+.solid-value input + input { text-align: right; font-variant-numeric: tabular-nums; } .solid-value output { font: 11.500px var(--ui); color: var(--ink-faint); font-variant-numeric: tabular-nums; } .solid-value.wrong output, .solid-value.wrong input + input { color: var(--danger); }
+
+/* Its panel. */
+.solid-head { display: flex; align-items: center; justify-content: space-between; margin: 0 0 12px; } .solid-head h2 { margin: 0; font: 400 21px/1.150 var(--display); }
+.solid-panel .insp-row { min-height: 28px; }
+.solid-size { position: relative; display: flex; align-items: center; gap: 5px; min-width: 0; } .solid-size .insp-num { flex: 1; min-width: 0; width: 100%; }
+.solid-unit { flex: none; width: 20px; font: 11.500px var(--ui); color: var(--ink-faint); }
+.solid-comes:not(:empty) { position: absolute; right: 30px; pointer-events: none; padding-left: 8px; background: linear-gradient(90deg, transparent, var(--paper-raised) 8px); font: 11.500px var(--ui); color: var(--accent); } .solid-size .insp-num:focus ~ .solid-comes { right: 25px; top: 100%; z-index: 2; margin-top: 2px; padding: 2px 6px; border-radius: 5px; background: var(--paper-raised); }
+.solid-ask { display: flex; align-items: center; gap: 4px; min-width: 0; } .solid-ask .seg { flex: none; }
+.solid-pick { flex: 1; min-width: 0; height: 26px; padding: 0 9px; border: 1px solid var(--rule); border-radius: 6px; background: none; color: var(--ink-soft); font: 12.500px var(--ui); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.solid-pick:hover { color: var(--ink); border-color: var(--ink-faint); } .solid-pick[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.solid-wrong { margin: 0 0 12px; padding: 8px 10px; border-radius: 7px; background: color-mix(in srgb, var(--danger) 14%, transparent); color: #f0b0a4; font: 12.500px/1.450 var(--ui); } .solid-wrong.solid-note { background: color-mix(in srgb, var(--warn) 13%, transparent); color: #e3c48c; }
+.solid-foot { display: flex; flex-wrap: wrap; gap: 6px; } .insp-button.solid-main { width: 100%; background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.solid-rules { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .solid-rules .insp-button { display: flex; align-items: center; justify-content: center; gap: 7px; } .solid-rules svg { width: 15px; height: 15px; }
+.solid-about { list-style: none; margin: 0; padding: 0; } .solid-about li { display: flex; align-items: center; justify-content: space-between; height: 26px; font: 12.500px var(--ui); } .solid-about li.wrong { color: var(--danger); }
+.solid-steps { display: grid; gap: 7px; margin: 4px 0; } .solid-steps > span { color: var(--ink-soft); } .solid-file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.solid-panel output { font-variant-numeric: tabular-nums; }
+.foot-view .solid-foot-button { width: auto; padding: 0 8px; font: 12px var(--ui); white-space: nowrap; } .foot-view .solid-foot-button[aria-pressed="true"] { color: var(--accent); }
+.solid-done { margin-left: 4px; height: 28px; padding: 0 14px; }
+.tool-caret::after { content: ""; display: inline-block; width: 4px; height: 4px; margin: 0 0 2px 3px; border: solid currentColor; border-width: 0 1.200px 1.200px 0; rotate: 45deg; opacity: .7; }
+
+/* A drawing on paper. */
+.solid-sheet { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; background: var(--desk); touch-action: none; }
+.solid-paper { flex: none; box-shadow: 0 10px 50px rgba(0, 0, 0, .6); background: #fff; margin-bottom: 56px; } .solid-paper svg { display: block; width: 100%; height: 100%; } .solid-paper [data-mark] { cursor: move; }
+body.full .solid-app { --insp: 0px; }

@@ -77,6 +77,7 @@ export function registerExporting (handle, main) {
       const [ext, label] = { wav: ['wav', 'Sound (.wav)'], m4a: ['m4a', 'Sound (.m4a)'], ogg: ['ogg', 'Sound (.ogg)'], stems: ['zip', 'Zip of recordings'], mid: ['mid', 'MIDI file'], dawproject: ['dawproject', 'DAWproject'] }[format]
       return main.saveAs(file.title, ext, Buffer.from(payload.bytes), label)
     }
+    if (file.kind === 'solid' && payload.bytes) return main.saveAs(file.title, format, Buffer.from(payload.bytes), { step: 'STEP model', '3mf': '3D print', stl: 'Triangles (STL)', obj: 'Triangles (OBJ)', dxf: 'AutoCAD drawing', png: 'PNG image' }[format])
     if (file.kind === 'design' && payload.bytes) return main.saveAs(file.title, ['mp4', 'webm', 'gif'].includes(payload.ext) ? payload.ext : 'mp4', Buffer.from(payload.bytes), payload.ext === 'gif' ? 'GIF' : 'Video')
     if (file.kind === 'paint') return main.saveAs(file.title, format, Buffer.from(payload.bytes), { jpg: 'JPEG image', psd: 'Photoshop file' }[format] || 'PNG image')
     if (format === 'png') return main.saveAs(file.title, 'png', Buffer.from(String(payload.png || ''), 'base64'), 'PNG image')
@@ -105,6 +106,8 @@ export function registerExporting (handle, main) {
   // A file as a PDF. (Documents and slides come laid out by the window.)
   async function pdfOf (doc, file, payload) {
     if (file.kind === 'design') return designPdf(payload)
+    // (A drawing: the size of its paper.)
+    if (file.kind === 'solid') return printPage(`<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="styles.css"><style>html,body{margin:0;background:#fff}svg{display:block}</style></head><body>${payload.svg}</body></html>`, { pageSize: { width: Math.min(60, payload.width / 25.4), height: Math.min(60, payload.height / 25.4) }, margins: { top: 0, right: 0, bottom: 0, left: 0 }, printBackground: true })
     if (file.kind === 'slides') return printPage(payload.page, { pageSize: { width: 13.333, height: 7.5 }, margins: { top: 0, right: 0, bottom: 0, left: 0 }, printBackground: true })
     // (A dashboard: one page, the size it is.)
     if (file.kind === 'dashboard') return printPage(payload.page, { pageSize: { width: Math.min(100, payload.width / 96), height: Math.min(180, payload.height / 96) }, margins: { top: 0, right: 0, bottom: 0, left: 0 }, printBackground: true })

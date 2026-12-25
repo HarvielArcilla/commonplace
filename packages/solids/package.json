@@ -1,0 +1,28 @@
+{
+  "name": "@commonplace/solids",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js",
+    "./model": "./src/model.js",
+    "./sums": "./src/sums.js",
+    "./sketch": "./src/sketch.js",
+    "./solve": "./src/solve.js",
+    "./curves": "./src/curves.js",
+    "./regions": "./src/regions.js",
+    "./edit": "./src/edit.js",
+    "./space": "./src/space.js",
+    "./drawing": "./src/drawing.js",
+    "./build": "./src/build.js",
+    "./steps": "./src/steps.js",
+    "./hardware": "./src/hardware.js",
+    "./save": "./src/save.js",
+    "./templates": "./src/templates.js"
+  },
+  "dependencies": {
+    "@commonplace/core": "0.1.0",
+    "jszip": "^3.10.1",
+    "yjs": "^13.6.33"
+  },
+  "license": "MIT"
+}

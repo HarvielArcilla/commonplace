@@ -184,6 +184,20 @@ What's shared is the notes and what's done to a recording. The sound is worked o
 | `music.notes` | Map | `'<clip>.<note>'`: when, how long, how high, how hard | whole, by id; a drum's is named by where it is, so two people adding one add one |
 | `music.curves` | Map | values that change over the song | named by what and when |
 
+### commonSolids
+
+What's shared is how a model is made. Its shapes are worked out from that on each computer, by the same program, so they're the same.
+
+| Name | Type | What | Rule |
+|---|---|---|---|
+| `solid` | Map | what it's measured in | per name |
+| `solid.steps` | Map | the steps it's made by: a step's faces, or its edges, are one value | fields; order by number |
+| `solid.sketch` | Map | `'<step>/<id>'`: a point, a line, a rule or a size in a sketch | whole, by id. What was drawn on something that's gone isn't there either |
+| `solid.values` | Map | sizes with names | fields; order by number |
+| `solid.bodies` | Map | what a body's called, made of and colored; named by the step that made it | fields |
+| `solid.drawings` | Map | drawings on paper | fields; order by number |
+| `solid.marks` | Map | `'<drawing>/<id>'`: a view on one, or a size | whole, by id |
+
 ### commonProjects, commonCalendar, requests
 
 | Name | Type | What | Rule |

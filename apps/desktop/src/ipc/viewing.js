@@ -95,7 +95,7 @@ export function registerViewing (handle, main) {
   // CAD: a drawing's lines, and the reader for solid models (its own file,
   // which the window runs in a worker).
   handle('view:drawing', async (_e, src) => readDxf(decodeText((await viewSource(src)).bytes)))
-  handle('view:cadReader', () => fs.readFile(path.join(main.here, '../renderer/dist/cad/occt-import-js.wasm')))
+  handle('view:cadReader', (_e, how) => fs.readFile(path.join(main.here, '../renderer/dist/cad', how === 'make' ? 'occt/occt-wasm.wasm' : 'occt-import-js.wasm')))
   handle('view:map', orDamaged(async (_e, src) => { const s = await viewSource(src); return readPlaces(s.bytes, s.ext) }))
   // Inside an archive: what's there, one file of it, and a copy of one.
   handle('view:archive', (_e, src) => { const s = fileSource(src); return listArchive(s.bytes, ARCHIVE_AS[s.ext] || s.ext, s.name) })

@@ -25,6 +25,7 @@
     "@commonplace/paint": "0.1.0",
     "@commonplace/dashboard": "0.1.0",
     "@commonplace/music": "0.1.0",
+    "@commonplace/solids": "0.1.0",
     "@commonplace/projects": "0.1.0",
     "@commonplace/requests": "0.1.0",
     "@commonplace/sheets": "0.1.0",

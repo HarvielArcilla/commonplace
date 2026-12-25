@@ -13,10 +13,11 @@ import { whiteboardApp } from '@commonplace/whiteboard'
 import { designApp } from '@commonplace/design'
 import { paintApp } from '@commonplace/paint'
 import { musicApp } from '@commonplace/music'
+import { solidsApp } from '@commonplace/solids'
 import { formsApp } from '@commonplace/forms'
 import { codeApp } from '@commonplace/code'
 import { notebookApp } from '@commonplace/notebook'
 import { mailApp } from '@commonplace/mail'
 import { contactsApp } from '@commonplace/contacts'
 
-export const APPS = [...docsApps, sheetsApp, dashboardApp, slidesApp, tablesApp, projectsApp, taskApp, requestsApp, calendarApp, whiteboardApp, designApp, paintApp, musicApp, formsApp, codeApp, notebookApp, mailApp, contactsApp]
+export const APPS = [...docsApps, sheetsApp, dashboardApp, slidesApp, tablesApp, projectsApp, taskApp, requestsApp, calendarApp, whiteboardApp, designApp, paintApp, musicApp, solidsApp, formsApp, codeApp, notebookApp, mailApp, contactsApp]

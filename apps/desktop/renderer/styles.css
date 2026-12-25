@@ -1028,7 +1028,7 @@ body.margin-folded .me-button { width: auto; }
 
 /* ---- the newer apps: full-height desks -------------------------------------------- */
 :is(#doc-view[data-kind="tasks"], #doc-view[data-kind="calendar"], #doc-view[data-kind="mail"], #doc-view[data-kind="contacts"], #doc-view[data-kind="whiteboard"], #doc-view[data-kind="code"], #doc-view[data-kind="notebook"], #doc-view[data-kind="paint"], #doc-view[data-kind="table"], #doc-view[data-kind="file"]) :is(.sheet, .desk) { overflow: hidden; height: 100%; min-height: 0; }
-:is(.desk-tasks, .desk-calendar, .desk-mail, .desk-contacts, .desk-whiteboard, .desk-notebook, .desk-paint, .desk-table) { padding: 0; display: flex; height: 100%; }
+:is(.desk-tasks, .desk-calendar, .desk-mail, .desk-contacts, .desk-whiteboard, .desk-notebook, .desk-paint, .desk-solid, .desk-table) { padding: 0; display: flex; height: 100%; }
 .desk-form { background: var(--desk); min-height: 100%; }
 
 /* commonDrive: one tile per app when the Drive is empty */
@@ -1908,6 +1908,7 @@ button.crumb { font-size: 20px; }
 .icon.kind-form { color: #8a5c8f !important; }
 .icon.kind-paint { color: #b0587d !important; }
 .icon.kind-music { color: #4f6fa8 !important; }
+.icon.kind-solid { color: #6a7f8c !important; }
 .icon.kind-project { color: #2f6b55 !important; }
 .icon.kind-notebook { color: #a8603a !important; }
 .icon.kind-code { color: #5c6470 !important; }
@@ -2571,7 +2572,7 @@ body:is(.nav-folded, .nav-narrow) .nav-item .status-mark { position: absolute; m
 :root { --shade: 35 33 30; } :root[data-theme="dark"] { --shade: 0 0 0; }
 .kind-markdown, .kind-paged { --bind: #4f6a8c; } .kind-dashboard, .kind-sheet { --bind: #3f7a56; } .kind-slides { --bind: #b0772f; }
 .kind-table { --bind: #8a6a3a; } .kind-task { --bind: #6f5f9a; } .kind-calendar { --bind: #2f7d80; } .kind-mail { --bind: #8c5a3c; } .kind-contacts { --bind: #486f8f; }
-.kind-whiteboard { --bind: #a3852b; } .kind-design { --bind: #a4566b; } .kind-form { --bind: #8a5c8f; } .kind-code { --bind: #5c6470; } .kind-notebook { --bind: #a8603a; } .kind-paint { --bind: #b0587d; } .kind-music { --bind: #4f6fa8; } .kind-project { --bind: #2f6b55; } .kind-file { --bind: #a9a294; }
+.kind-whiteboard { --bind: #a3852b; } .kind-design { --bind: #a4566b; } .kind-form { --bind: #8a5c8f; } .kind-code { --bind: #5c6470; } .kind-notebook { --bind: #a8603a; } .kind-paint { --bind: #b0587d; } .kind-music { --bind: #4f6fa8; } .kind-solid { --bind: #6a7f8c; } .kind-project { --bind: #2f6b55; } .kind-file { --bind: #a9a294; }
 .tiles { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 18px 18px; padding: 20px 28px 40px; }
 .tiles-folders { padding-bottom: 0; }
 .tile.volume {

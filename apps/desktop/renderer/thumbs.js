@@ -50,7 +50,7 @@ export function thumbnail (f) {
       el('div', { class: 'tc-grid' }, ...cells.map((d) => el('span', { class: `tc-day${d === t.today ? ' today' : ''}${d && t.busy[d] ? ' busy' : ''}`, style: d && t.busy[d] ? `--ev:${t.busy[d]}` : null }, d ? String(d) : ''))))
   }
   if (f.kind === 'whiteboard' || f.kind === 'design') return boardThumb(f.thumb?.shapes || [])
-  if (f.kind === 'paint' && f.thumb?.image) return el('div', { class: 'thumb thumb-image', 'aria-hidden': 'true' }, el('img', { src: f.thumb.image, alt: '' }))
+  if ((f.kind === 'paint' || f.kind === 'solid') && f.thumb?.image) return el('div', { class: 'thumb thumb-image', 'aria-hidden': 'true' }, el('img', { src: f.thumb.image, alt: '' }))
   if (f.kind === 'dashboard') {
     const tiles = f.thumb?.tiles || []
     const tall = Math.max(12, ...tiles.map((t) => t.y + t.h))

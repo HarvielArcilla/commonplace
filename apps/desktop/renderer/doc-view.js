@@ -13,6 +13,7 @@
 //   notebook-view.js notebooks
 //   paint-view.js   paintings
 //   music-view.js   songs
+//   solid-view.js   3D models
 //   dashboard-view.js   dashboards
 //   project-view.js projects
 //   file-view.js    uploaded files
@@ -69,7 +70,9 @@ import { META, AUTHORS } from '@commonplace/core/container'
 
 const { joinCall, callIn, callLabel, onCallsChanged } = shell.calls
 
-const VIEWS = { markdown: mountDocs, paged: mountDocs, sheet: mountSheet, table: mountTable, slides: mountSlides, calendar: mountCalendar, mail: mountMail, contacts: mountContacts, whiteboard: mountWhiteboard, design: mountDesign, form: mountForm, file: mountFile, code: mountCode, notebook: mountNotebook, paint: mountPaint, music: mountMusic, dashboard: mountDashboard, project: mountProject, requests: mountRequests, task: mountTask }
+// (One whose code is big, and read when a file of its kind is first opened.)
+const later = (load) => Object.assign(() => {}, { load })
+const VIEWS = { markdown: mountDocs, paged: mountDocs, sheet: mountSheet, table: mountTable, slides: mountSlides, calendar: mountCalendar, mail: mountMail, contacts: mountContacts, whiteboard: mountWhiteboard, design: mountDesign, form: mountForm, file: mountFile, code: mountCode, notebook: mountNotebook, paint: mountPaint, music: mountMusic, solid: later(() => import('./solid-view.js').then((m) => m.mountSolid)), dashboard: mountDashboard, project: mountProject, requests: mountRequests, task: mountTask }
 
 const TOGETHER_MS = 40
 
@@ -177,7 +180,9 @@ export async function openDocument (docId, { focusTitle = false, initialContent 
   const o = { docId, kind, ydoc, awareness, editor: null, paper: null, pages: 1, zoom: 1, cleanup, flush, view: null, local: opened.file.local || null }
   o.refreshMargin = () => { if (state.open === o) renderDocMargin() }
   state.open = o
-  o.view = (VIEWS[kind] || mountDocs)(o, { initialContent, connect })
+  const mount = VIEWS[kind]?.load ? await VIEWS[kind].load() : VIEWS[kind] || mountDocs
+  if (state.open !== o) return false
+  o.view = mount(o, { initialContent, connect })
   cp.diskPath(docId).then((p) => { if (p && state.open === o) { o.diskPath = p; renderDocMargin() } }).catch(() => {})
   $('[data-action="history"]').hidden = Boolean(o.local) || Boolean(o.view.noHistory)
   // On this computer: just the file. Sharing it means a copy in My Drive.
@@ -262,7 +267,7 @@ export function showPreview (update) {
 }
 
 // The family name of the app a kind of file opens in.
-const BRANDS = { markdown: 'commonDocs', paged: 'commonDocs', sheet: 'commonSheets', table: 'commonTables', slides: 'commonSlides', requests: 'commonProjects', task: 'commonProjects', calendar: 'commonCalendar', mail: 'commonMail', contacts: 'commonContacts', whiteboard: 'commonBoard', design: 'commonDesign', form: 'commonForms', code: 'commonCode', notebook: 'commonNotebook', paint: 'commonPaint', music: 'commonMusic', dashboard: 'commonSheets', project: 'commonProjects' }
+const BRANDS = { markdown: 'commonDocs', paged: 'commonDocs', sheet: 'commonSheets', table: 'commonTables', slides: 'commonSlides', requests: 'commonProjects', task: 'commonProjects', calendar: 'commonCalendar', mail: 'commonMail', contacts: 'commonContacts', whiteboard: 'commonBoard', design: 'commonDesign', form: 'commonForms', code: 'commonCode', notebook: 'commonNotebook', paint: 'commonPaint', music: 'commonMusic', solid: 'commonSolids', dashboard: 'commonSheets', project: 'commonProjects' }
 function appBrand (kind, title = '') {
   if (BRANDS[kind]) return BRANDS[kind]
   const ext = String(title).toLowerCase().split('.').pop()
@@ -288,7 +293,7 @@ function showBrand (kind, title) {
 const HOLDS_OF = { commonPhotos: 'image', commonVideo: 'video', commonBooks: 'book', commonContacts: 'contacts', commonMail: 'mail', commonCode: 'webpage' }
 // The apps for pictures, drawings and film have a look of their own: dark
 // and without color round the picture, so its own colors read true.
-const STUDIO = new Set(['commonPhotos', 'commonVideo', 'commonPaint', 'commonDesign', 'commonMusic'])
+const STUDIO = new Set(['commonPhotos', 'commonVideo', 'commonPaint', 'commonDesign', 'commonMusic', 'commonSolids'])
 
 export async function closeDocument () {
   const o = state.open

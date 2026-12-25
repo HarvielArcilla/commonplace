@@ -76,6 +76,25 @@ fs.copyFileSync('../../node_modules/mediabunny/LICENSE', 'renderer/dist/mediabun
 fs.mkdirSync('renderer/dist/cad', { recursive: true })
 for (const f of fs.readdirSync('../../node_modules/occt-import-js/dist')) if (!/worker/.test(f)) fs.copyFileSync(`../../node_modules/occt-import-js/dist/${f}`, `renderer/dist/cad/${f}`)
 fs.copyFileSync('renderer/cad-worker.js', 'renderer/dist/cad/worker.js')
+// (And the one commonSolids makes things with, a newer build of the same.)
+fs.mkdirSync('renderer/dist/cad/occt', { recursive: true })
+const OCCT = '../../node_modules/occt-wasm'
+for (const f of fs.readdirSync(`${OCCT}/dist`)) if (/\.(js|wasm)$/.test(f)) fs.copyFileSync(`${OCCT}/dist/${f}`, `renderer/dist/cad/occt/${f}`)
+for (const f of fs.readdirSync(OCCT)) if (/LICENSE|EXCEPTION|SOURCE/.test(f)) fs.copyFileSync(`${OCCT}/${f}`, `renderer/dist/cad/occt/${f}`)
+await build({
+  entryPoints: { 'solid-worker': 'renderer/solid-worker.js' },
+  outdir: 'renderer/dist/cad',
+  bundle: true,
+  format: 'esm',
+  platform: 'browser',
+  target: ['chrome130'],
+  plugins: [{ name: 'occt', setup: (b) => b.onResolve({ filter: /^occt-wasm$/ }, () => ({ path: './occt/index.js', external: true })) }],
+  minify: release,
+  logLevel: 'warning'
+})
+
+// (HarfBuzz, for the outlines of letters, looks for its other half beside it.)
+fs.copyFileSync('../../node_modules/harfbuzzjs/dist/harfbuzz.wasm', 'src/harfbuzz.wasm')
 
 // The background process. What stays outside: Electron itself, native
 // code (networking, crypto), and libraries that load their own files at
