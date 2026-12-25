@@ -88,11 +88,21 @@ export const currentVersion = (ydoc) => {
   return list.sort((a, b) => (a.at - b.at) || (a.id < b.id ? -1 : 1)).pop() || null
 }
 
+// (Said once for each: its chunks are thousands, and it never changes.)
+const checked = new WeakMap()
 function validVersion (v) {
-  return v && typeof v.id === 'string' && Number.isInteger(v.size) && v.size >= 0 && v.size <= HARD_MAX_FILE_BYTES &&
+  if (!v || typeof v !== 'object') return false
+  if (!checked.has(v)) checked.set(v, isValid(v))
+  return checked.get(v)
+}
+function isValid (v) {
+  return typeof v.id === 'string' && Number.isInteger(v.size) && v.size >= 0 && v.size <= HARD_MAX_FILE_BYTES &&
     Array.isArray(v.chunks) && v.chunks.length === Math.ceil(v.size / CHUNK_SIZE) && v.chunks.every((h) => isHex64(h)) &&
     isHex64(v.sha256)
 }
+
+const sets = new WeakMap()
+const chunksIn = (v) => { if (!sets.has(v)) sets.set(v, new Set(v.chunks)); return sets.get(v) }
 
 export const filesApp = {
   type: 'file',
@@ -138,7 +148,7 @@ export class Files extends EventEmitter {
     this.timer = setInterval(() => this.decideAll(), HOUR)
     this.timer.unref?.()
     // Only serve chunks that belong to the file being asked about.
-    this.engine.allowChunk = (docId, hash) => this._versionsOf(docId).some((v) => v.chunks.includes(hash))
+    this.engine.allowChunk = (docId, hash) => this._versionsOf(docId).some((v) => chunksIn(v).has(hash))
     this.engine.chunks.on('chunk', (docId) => this._progress(docId))
   }
 
@@ -296,7 +306,7 @@ export class Files extends EventEmitter {
 
   _progress (docId) {
     const now = Date.now()
-    if (now - (this._lastProgress || 0) > 400 || this.status(docId).ready) { this._lastProgress = now; this.drive._changed(docId) }
+    if (now - (this._lastProgress || 0) > 400 || !this.engine.chunks.pending(docId)) { this._lastProgress = now; this.drive._changed(docId) }
   }
 
   _current (docId) {

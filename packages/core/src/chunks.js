@@ -40,6 +40,7 @@ export class BlobStore {
     this.dir = dir
     this.key = key ? Buffer.from(key) : null
     fs.mkdirSync(dir, { recursive: true })
+    this._names = null // which are here, once it's asked
   }
 
   _path (hash) {
@@ -47,9 +48,13 @@ export class BlobStore {
     return path.join(this.dir, hash.slice(0, 2), hash)
   }
 
-  has (hash) { try { return fs.statSync(this._path(hash)).isFile() } catch { return false } }
+  // (Known without asking the disk: a film is thousands of chunks, and this
+  // is asked of all of them.)
+  has (hash) { return (this._names ||= new Set(this.all())).has(hash) }
+
   read (hash) {
-    const bytes = fs.readFileSync(this._path(hash))
+    let bytes
+    try { bytes = fs.readFileSync(this._path(hash)) } catch (err) { if (err.code === 'ENOENT') this._names?.delete(hash); throw err }
     if (!bytes.subarray(0, 4).equals(CHUNK_MAGIC)) return bytes // from before there was a key
     const plain = this.key && open(this.key, bytes.subarray(4))
     if (!plain) throw new Error('A chunk couldn’t be decrypted with this computer’s storage key.')
@@ -66,10 +71,13 @@ export class BlobStore {
     const tmp = `${file}.${process.pid}.tmp`
     fs.writeFileSync(tmp, this.key ? Buffer.concat([CHUNK_MAGIC, seal(this.key, Buffer.from(data))]) : data)
     fs.renameSync(tmp, file)
+    this._names?.add(hash)
     return true
   }
 
-  remove (hash) { try { fs.rmSync(this._path(hash), { force: true }) } catch {} }
+  remove (hash) {
+    try { fs.rmSync(this._path(hash), { force: true }); this._names?.delete(hash) } catch {}
+  }
 
   all () {
     const out = []
@@ -126,12 +134,15 @@ export class ChunkExchange extends EventEmitter {
     if (!conns.length) return
     const load = new Map(conns.map((c) => [c, 0]))
     for (const [key, f] of this.inflight) if (key.startsWith(`${docId}:`) && load.has(f.conn)) load.set(f.conn, load.get(f.conn) + 1)
+    let room = [...load.values()].reduce((n, l) => n + Math.max(0, IN_FLIGHT - l), 0)
     const asks = new Map()
     for (const hash of set) {
+      if (!room) break
       if (this.inflight.has(`${docId}:${hash}`)) continue
       const conn = [...load.keys()].filter((c) => load.get(c) < IN_FLIGHT && !this.lacks.get(c)?.has(hash)).sort((a, b) => load.get(a) - load.get(b))[0]
       if (!conn) continue
       load.set(conn, load.get(conn) + 1)
+      room--
       this.inflight.set(`${docId}:${hash}`, { conn, at: Date.now() })
       const list = asks.get(conn) || []
       list.push(hash)

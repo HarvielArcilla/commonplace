@@ -74,6 +74,31 @@ test('chunks: only what was asked for, from who was asked, and what it claims to
   ex.destroy()
 })
 
+test('a film of thousands of chunks takes work in proportion to it', () => {
+  const blobs = new BlobStore(tmp())
+  const queue = []
+  const conn = {}
+  const ex = new ChunkExchange({ blobs, types: { WANT: 7, CHUNK: 8, NOCHUNK: 9 }, send: (_c, _type, _docId, plain) => queue.push(...JSON.parse(plain).h), links: () => [conn] })
+  const chunks = new Map(Array.from({ length: 3000 }, (_, i) => { const data = Buffer.from(`chunk ${i}`); return [sha256(data), data] }))
+  let looked = 0
+  const has = ex.inflight.has
+  ex.inflight.has = function (k) { looked++; return has.call(this, k) }
+  const stat = fs.statSync
+  let asked = 0
+  fs.statSync = (...a) => { asked++; return stat(...a) }
+  try {
+    ex.want('film', [...chunks.keys()])
+    for (let hash; (hash = queue.shift());) ex.onMessage('film', conn, 8, Buffer.concat([Buffer.from(hash, 'hex'), chunks.get(hash)]))
+    for (let i = 0; i < 20; i++) assert.ok([...chunks.keys()].every((h) => blobs.has(h)))
+  } finally { fs.statSync = stat }
+  assert.equal(ex.pending('film'), 0)
+  assert.ok(looked < 3000 * 20, `${looked} looks for 3,000 chunks`)
+  assert.ok(asked < 100, `the disk was asked ${asked} times`)
+  blobs.remove([...chunks.keys()][0])
+  assert.equal(blobs.has([...chunks.keys()][0]), false)
+  ex.destroy()
+})
+
 test('files: small ones arrive, big and risky ones wait for a yes', async (t) => {
   const testnet = await createTestnet(3)
   const swarm = () => ({ dht: new DHT({ bootstrap: testnet.bootstrap, host: '127.0.0.1' }), refreshMs: 500 })

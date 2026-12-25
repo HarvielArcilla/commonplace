@@ -7,7 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import inspector from 'node:inspector'
 import { fork } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import DHT from 'hyperdht'
 import createTestnet from 'hyperdht/testnet.js'
@@ -114,6 +114,36 @@ if (process.argv[1] === me) {
         late = Math.max(late, Date.now() - start - (i + 1) * every)
       }
       return late
+    },
+    // One large file: made and put in a folder, then fetched by someone else.
+    upload: async (mb) => {
+      drive.policy.set({ maxFileBytes: 1e10, autoBytes: 1e10, keepFreeBytes: 1e8 })
+      const folder = await drive.createSharedFolder('Film')
+      const file = path.join(dataDir, 'big.mov')
+      const out = fs.openSync(file, 'w')
+      for (let i = 0; i < mb; i++) fs.writeSync(out, randomBytes(1e6))
+      fs.closeSync(out)
+      const start = Date.now()
+      const id = await drive.uploads.upload(file, { folderId: folder })
+      const took = Date.now() - start
+      fs.rmSync(file)
+      return { folder, id, took }
+    },
+    fetch: async (link, id) => {
+      drive.policy.set({ maxFileBytes: 1e10, autoBytes: 1e10, keepFreeBytes: 1e8, personDailyBytes: 1e12, dailyBytes: 1e12 })
+      await drive.join(link)
+      if (await until(() => drive.uploads.status(id).name) === null) return null
+      drive.uploads.approve(id)
+      const start = Date.now()
+      return await until(() => drive.engine.chunks.pending(id) === 0 && drive.uploads.status(id).ready) === null ? null : Date.now() - start
+    },
+    // Asked for a piece in the middle, as a video that's skipped through is.
+    skip: (id) => {
+      const n = 20
+      const { size } = drive.uploads.range(id, 0, 1)
+      const start = performance.now()
+      for (let i = 0; i < n; i++) { const r = drive.uploads.range(id, size / n * i, size / n * i + 1e5); for (const x of r.chunks()) if (!x.length) return null }
+      return +((performance.now() - start) / n).toFixed(1)
     },
     says: (id) => { const t = drive.getDoc(id).ydoc.getXmlFragment(CONTENT_FIELD).toString(); return { length: t.length, hash: createHash('sha256').update(t).digest('hex').slice(0, 12) } },
     listMs: () => { const t = performance.now(); drive.list(); return performance.now() - t },
