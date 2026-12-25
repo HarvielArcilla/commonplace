@@ -648,7 +648,7 @@ async function saveVideo (v, where) {
       tell: (done) => {
         bar.value = done
         const left = done > 0.02 ? ((performance.now() - started) / done) * (1 - done) / 1000 : null
-        line.textContent = done >= 1 ? $t('Almost there…') : $t('Exporting: {done}%{isLeft2, select, true {} other {{isLeft, select, true {, about {left} minutes left} other {, about {value} seconds left}}}}', { done: Math.floor(done * 100), left: !(left == null) && left > 90 ? Math.round(left / 60) : '', value: !(left == null) && !(left > 90) ? Math.max(1, Math.round(left / 5) * 5) : '', isLeft: !(left == null) && left > 90, isLeft2: left == null })
+        line.textContent = done >= 1 ? $t('Finishing…') : $t('Exporting: {done}%{isLeft2, select, true {} other {{isLeft, select, true {, about {left} minutes left} other {, about {value} seconds left}}}}', { done: Math.floor(done * 100), left: !(left == null) && left > 90 ? Math.round(left / 60) : '', value: !(left == null) && !(left > 90) ? Math.max(1, Math.round(left / 5) * 5) : '', isLeft: !(left == null) && left > 90, isLeft2: left == null })
       }
     })
     const res = await cp.videoFinish(id)

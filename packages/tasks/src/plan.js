@@ -1,5 +1,6 @@
 // A board over time: the timeline, and how sprints have gone. No DOM code.
 
+import { $t } from '@commonplace/words'
 import { allCards } from './model.js'
 import { isFinished, isWork, readSprints, sprintCards } from './issues.js'
 import { addDays, dayOf, daysBetween, isDay } from './days.js'
@@ -35,7 +36,7 @@ export function burndown (ydoc, sprint, today = dayOf()) {
   const total = cards.reduce((n, c) => n + size(c), 0)
   const n = Math.min(daysBetween(sprint.start, sprint.end), 366)
   return {
-    unit: byPoints ? 'points' : 'tasks',
+    unit: byPoints ? $t('points') : $t('tasks'),
     total,
     days: Array.from({ length: n + 1 }, (_, i) => {
       const day = addDays(sprint.start, i)
@@ -51,7 +52,7 @@ export function velocity (ydoc) {
   const byPoints = done.some((s) => s.points > 0)
   const sprints = done.map((s) => ({ name: s.name, planned: Number(byPoints ? s.plannedPoints : s.planned) || 0, finished: Number(byPoints ? s.points : s.finished) || 0 }))
   const last = sprints.slice(-3)
-  return { unit: byPoints ? 'points' : 'tasks', sprints, usual: last.length ? Math.round(last.reduce((n, s) => n + s.finished, 0) / last.length * 10) / 10 : null }
+  return { unit: byPoints ? $t('points') : $t('tasks'), sprints, usual: last.length ? Math.round(last.reduce((n, s) => n + s.finished, 0) / last.length * 10) / 10 : null }
 }
 
 // Tasks added and finished in each of the last n weeks, and how long a task

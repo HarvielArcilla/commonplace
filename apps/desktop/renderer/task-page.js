@@ -350,7 +350,7 @@ async function webRef (v, id) {
 }
 
 async function repeatDialog (v, c) {
-  const unit = el('select', { name: 'unit' }, ...Object.entries(UNITS).map(([k, name]) => option(k, `${name}s`, k === (c.repeat?.unit || 'week'))))
+  const unit = el('select', { name: 'unit' }, ...Object.entries(UNITS).map(([k, name]) => option(k, name, k === (c.repeat?.unit || 'week'))))
   const res = await dialog({
     title: $t('Repeat this task'),
     body: $t('When this task is completed, the next one is created with a new date and a cleared checklist.'),
@@ -384,5 +384,5 @@ function fillPeople (v, c) {
 function assign (v, userId, patch) {
   patch({ assignee: userId })
   if (!userId || members(v).some((m) => m.userId === userId)) return
-  toast($t('{name} can’t see this yet.', { name: knownPerson(userId)?.name || $t('They') }), { label: $t('Share'), run: async () => (await import('./share.js')).shareDialog(v.o.docId) }, { timeout: 8000 })
+  toast($t('{name} can’t see this yet.', { name: knownPerson(userId)?.name || $t('This person') }), { label: $t('Share'), run: async () => (await import('./share.js')).shareDialog(v.o.docId) }, { timeout: 8000 })
 }

@@ -310,7 +310,7 @@ function toComponent (v, sel) {
   v.selected = new Set([id])
   shareSelf(v)
   render(v)
-  toast($t('Made a component. Place copies of it from Components; change it and they all change.'))
+  toast($t('Component created. Insert instances from Components. When you change the component, every instance is updated.'))
 }
 
 function placeCopy (v, c) {

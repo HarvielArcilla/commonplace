@@ -518,7 +518,7 @@ function tell (v) {
   v.telling = setTimeout(() => {
     const cell = td(v, v.sel.r2, v.sel.c2)
     const typed = String(v.formula.value)
-    v.said.textContent = v.nameBox.value.includes(':') ? $t('{value} selected', { value: v.nameBox.value.replace(':', '–') }) : $t('{value}, {textContent}{hasStartsWith, select, true {, calculated} other {}}', { value: v.nameBox.value, textContent: cell?.textContent.trim() || 'empty', hasStartsWith: Boolean(typed.startsWith('=')) })
+    v.said.textContent = v.nameBox.value.includes(':') ? $t('{value} selected', { value: v.nameBox.value.replace(':', '–') }) : $t('{value}, {textContent}{hasStartsWith, select, true {, calculated} other {}}', { value: v.nameBox.value, textContent: cell?.textContent.trim() || $t('empty'), hasStartsWith: Boolean(typed.startsWith('=')) })
   }, 150)
 }
 

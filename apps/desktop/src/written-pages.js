@@ -10,7 +10,7 @@ import { work } from '@commonplace/tasks/work'
 import { dayOf } from '@commonplace/tasks/days'
 
 const DAY = 864e5
-const JOTTINGS = $t('Jottings')
+const JOTTINGS = $t('Quick notes')
 const SAID = $t('Transcript')
 
 const words = (s) => String(s || '').replace(/\s+/g, ' ').trim()

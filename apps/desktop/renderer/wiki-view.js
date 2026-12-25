@@ -136,7 +136,7 @@ export function renderPageList (o) {
 // One more page in a list: made with the properties the list asks for.
 async function addTo (o, where) {
   const props = Object.fromEntries(String(where || '').split(/\s+and\s+/i).map((c) => /^([\p{L}\p{N}_ -]+?)\s*=\s*["']?(.+?)["']?$/u.exec(c.trim())).filter((m) => m && m[1].toLowerCase() !== 'title').map((m) => [m[1].trim(), m[2]]))
-  const title = await promptText({ title: $t('New {kind}', { kind: props.kind || 'page' }), label: $t('Title'), confirm: $t('Create') })
+  const title = await promptText({ title: $t('New {kind}', { kind: props.kind || $t('page') }), label: $t('Title'), confirm: $t('Create') })
   if (!title) return
   try { openFile(await cp.newPage(o.docId, title, { props })) } catch (err) { toast(cleanError(err)) }
 }

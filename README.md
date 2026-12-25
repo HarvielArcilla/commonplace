@@ -2,170 +2,169 @@
 
 # commonplace
 
-**A free, open-source office suite with no accounts and no servers.** Documents, spreadsheets, presentations, projects, photos, video, code and nearly any other file, in one shared drive that syncs straight between the people using it.
+**A free, open-source office suite with no accounts and no central servers.** Documents, spreadsheets, presentations, projects, photos, video, code and almost any other file, in one shared drive that syncs directly between the people who use it.
 
-[Download](#install) · [The guide](docs/GUIDE.md) · [Kinds of file](docs/FILES.md) · [Privacy](docs/PRIVACY.md)
+[Download](#install) · [Guide](docs/GUIDE.md) · [Supported files](docs/FILES.md) · [Privacy](docs/PRIVACY.md) · [Security](docs/SECURITY.md)
 
-![Two people in a Word document in commonDocs: Tom's cursor in a list, his comment at the side and Maya's answer](docs/images/doc.png)
+![Two people editing a Word document in commonDocs, with a live cursor and a comment thread](docs/images/doc.png)
 
-- **Work together.** Live cursors, comments, suggested edits, calls with screen sharing, and every earlier version.
-- **Nobody in the middle.** Your files are on your computer and those of the people you share them with, encrypted on the way. No sign-up, no subscription, no ads.
-- **Works offline.** Edits are saved on your computer first, and merge when you're next connected.
-- **Your files stay files.** Word, Excel, PowerPoint and OpenDocument files are edited where they are, with what commonplace doesn't know about left alone.
+- **Real-time collaboration.** Live cursors, comments, suggested edits, calls with screen sharing, and full version history.
+- **Private by design.** Files are stored on your computers and those of the people you share them with, and are encrypted in transit. There is no sign-up, no subscription and no advertising.
+- **Works offline.** Edits are saved locally first and merge automatically when you reconnect.
+- **Standard file formats.** Word, Excel, PowerPoint and OpenDocument files are edited in place. Content that commonplace doesn’t support is preserved.
+- **Four languages.** English, Spanish, French and German. [Translations are welcome](docs/TRANSLATING.md).
 
-## The apps
+## Apps
 
 | | |
 |---|---|
-| **commonDrive** | Files, folders, projects, tags, links and search, with each file in a tab of its own |
-| **commonDocs** | Pages and Markdown: comments, suggestions, checklists, maths, mail merge, and a wiki and home page for any folder |
-| **commonSheets** | Formulas, charts, pivot tables, conditional formatting, goal seek, and dashboards over any of your data |
-| **commonTables** | Records with typed columns, linked to each other, as a grid, a board, a calendar, cards or a map, and on paper: invoices, letters, labels |
-| **commonSlides** | Decks with charts, tables, builds and a presenter view |
-| **commonProjects** | A folder with a goal: boards, sprints, epics, timelines, dependencies, requests from other teams |
-| **commonCalendar** | Shared calendars, with your projects' dates in them |
-| **commonMail** and **commonContacts** | The email account you have, read and answered as a team, with invitations; and an address book |
-| **commonBoard** | Sticky notes, whiteboards, flowcharts and diagrams |
-| **commonDesign** | Vector drawing, automatic layout and components for posters, logos and screens; newsletters and books, ready to print; and designs that move |
-| **commonSolids** | 3D parts from sketches and steps, with drawings, for printing, cutting or a machine shop |
-| **commonPaint** | Brushes that feel a pen's pressure, layers and retouching |
-| **commonPhotos** and **commonVideo** | Color grading, layers, masks and scopes; a timeline with overlays, keyframes, green screen, titles and sound |
-| **commonMusic** | Instruments, drums, recordings, a mixer and effects: a song made together, note by note |
-| **commonNotebook** | Jupyter, R Markdown and Quarto, run with your own Python, R or Octave |
-| **commonCode** | Over a hundred languages, live previews, Git, and LaTeX typeset into pages |
-| **commonForms** | Forms whose answers only their editors can read, kept in a table if you like |
-| **commonBooks** and PDFs | Pages that turn like paper, your type and colors, and shared highlights; PDF forms, signatures and redaction |
+| **commonDrive** | Files, folders, projects, tags, links and search, with each file in its own tab |
+| **commonDocs** | Paged and Markdown documents with comments, suggestions, math and mail merge, and a wiki and home page for any folder |
+| **commonSheets** | Formulas, charts, pivot tables, conditional formatting, goal seek and dashboards |
+| **commonTables** | Linked records with typed columns, shown as a grid, board, calendar, gallery or map, with printable invoices, letters and labels |
+| **commonSlides** | Presentations with charts, tables, animations and a presenter view |
+| **commonProjects** | Boards, sprints, epics, timelines, dependencies and requests from other teams |
+| **commonCalendar** | Shared calendars that include project dates |
+| **commonMail** and **commonContacts** | Your existing email account as a shared inbox, with invitations, and shared address books |
+| **commonBoard** | Whiteboards, flowcharts and diagrams |
+| **commonDesign** | Vector graphics, components, automatic layout, publications for print, prototypes and motion |
+| **commonSolids** | Parametric 3D modeling, with technical drawings and export for 3D printing and manufacturing |
+| **commonPaint** | Pressure-sensitive brushes, layers and retouching |
+| **commonPhotos** and **commonVideo** | Color grading, layers, masks and scopes; a multitrack timeline with keyframes, chroma key, titles and captions |
+| **commonMusic** | Instruments, drums, recording, a mixer and effects |
+| **commonNotebook** | Jupyter, R Markdown and Quarto notebooks, run with your own Python, R or Octave |
+| **commonCode** | More than one hundred languages, live previews, Git and LaTeX |
+| **commonForms** | Forms whose responses only editors can read |
+| **commonBooks** and PDFs | Customizable reading, shared highlights, PDF forms, signatures and redaction |
 
-[The guide](docs/GUIDE.md) says what each one does in full.
+The [guide](docs/GUIDE.md) describes each app in detail.
 
-![commonDrive: a shared folder as tiles, each showing what's in the file](docs/images/drive.png)
+![A shared folder in commonDrive, shown as tiles with previews](docs/images/drive.png)
 
-## Moving in
+## Getting started
 
-**New → Move in from another app** brings over a Notion export, an Obsidian vault or a Google Takeout: pages keep their links and pictures, Notion's databases become tables, and canvases become whiteboards. It says what came, and anything it left behind.
+A short introduction appears the first time you open commonplace, and each app offers a brief tour. Both can be skipped, and opened again at any time from **Settings → Introduction** or a file’s **•••** menu.
 
-## Finding things
+To bring in existing work, choose **New → Import from another app** for a Notion export, an Obsidian vault or a Google Takeout archive. Links, images, databases and canvases are preserved, and the import report lists anything that couldn’t be converted.
 
-**Go to…** (Ctrl+K or ⌘K, anywhere) looks at the names of your files and at the words inside them: documents, spreadsheets, PDFs, books and web pages alike. In most, it opens at the word itself. The words in photos and scans are found too.
+## Search and links
 
-![Searching for "rope": it's found in a document, notes, a calendar, a PDF, a web page and a book](docs/images/search.png)
+**Go to…** (Ctrl+K or ⌘K) searches file names and content, including documents, spreadsheets, PDFs, books, web pages, and text in photos and scans.
 
-Type `@` in a document, a comment or a task to link a file; each file lists what links to it. When you come back to a file others have changed, commonplace shows you what's different. A file opens where you left off in it. Keep the tabs you use together as a set, and put any two side by side.
+![Search results for "rope" across a document, notes, a calendar, a PDF, a web page and a book](docs/images/search.png)
 
-![A budget and a project side by side](docs/images/beside.png)
+Type `@` in a document, comment or task to link to a file. Each file lists its backlinks. When you return to a file that others have edited, commonplace highlights what changed. Tabs can be saved as sets and shown side by side.
+
+![A budget and a project in split view](docs/images/beside.png)
 
 ## Projects
 
-A project is a folder with something to finish. Add tasks one at a time, paste in a whole plan, or bring a project over from Jira or Trello. See it as a board, a checklist, a table, a timeline or a tree of what waits for what.
+A project is a folder with a goal and tasks. Add tasks individually, paste a complete plan, or import from Jira or Trello, and view the work as a board, checklist, table, timeline or dependency tree.
 
-![commonProjects: a festival's tasks on a board](docs/images/project.png)
+![A project board in commonProjects](docs/images/project.png)
 
-Each task opens as a page of its own: what's needed, written together; how it's going; and everything that's been said about it and done to it.
+Each task has its own page with a shared description, status updates, comments and a complete activity history.
 
-![A task's page, with an update that says it's at risk](docs/images/task.png)
+![A task page with an update marked At risk](docs/images/task.png)
 
 ## Tables
 
-Customers, stock, a content plan: anything that's a list of things with something to say about each. Columns know what they hold (dates, people, choices, files, links to other tables), formulas and rollups work across links, to tables in other files too, and each view can filter, sort and group its own way. Records with a place show on a map, drawn on your computer: nothing about them is looked up online. A form's answers can become records as they arrive, and a view can be put in a document and kept up to date there.
+commonTables stores structured records such as customers, inventory or content plans. Columns are typed, records link across tables and files, and each view has its own filters, sorting and grouping. Locations are shown on a built-in map, so no lookups leave your computer. Form responses can be added as records automatically.
 
-![Deals on a board in commonTables, by how far along they are](docs/images/tables.png)
+![Deals grouped by stage in commonTables](docs/images/tables.png)
 
-## Pages for a team
+## Team pages and approvals
 
-**Jot something down** (Ctrl+J or ⌘J, anywhere) without opening anything: it goes under today's date, or becomes a task. An event on a calendar has a page for its notes, already filled in with who, when and what's on the list, and a project writes the first draft of its own update from what's been done, what's late and what's next.
+Any folder can have a home page with automatically updated lists of recent updates and decisions. **Request approval or confirmation** asks people to approve a file or confirm that they have read it. Responses are signed, and commonplace indicates when the file has changed since a response was given.
 
-Give a folder a home page, with its latest updates and decisions kept up by themselves. Ask people to approve any file, or to say they've read it: answers are signed, everyone sees who's still to answer, and it says when the file has changed since.
+![An approval request](docs/images/approve.png)
 
-![Tom asks Maya to approve a decision](docs/images/approve.png)
-
-## Sheets, slides and notebooks
+## Sheets, slides, notebooks and diagrams
 
 | | |
 |---|---|
 | ![A budget with a chart in commonSheets](docs/images/sheet.png) | ![A slide with a chart in commonSlides](docs/images/slides.png) |
-| ![Python and its plot in commonNotebook](docs/images/notebook.png) | ![A flowchart in commonBoard](docs/images/board.png) |
+| ![Python code and a plot in commonNotebook](docs/images/notebook.png) | ![A flowchart in commonBoard](docs/images/board.png) |
 
-A chart, a table, a slide or a drawing from one file can go in another, and says when there's a newer one.
+Charts, tables, slides and drawings can be embedded in other files, and show when a newer version is available.
 
 ## Code
 
-A folder on your computer that's kept with Git shows its changes, branches and history beside its files: read the lines, commit, pull and push, with the Git you already have.
+Folders tracked with Git show changes, branches and history alongside their files. Review, commit, pull and push with your existing Git installation.
 
-![The changes in a folder, line by line, ready to commit](docs/images/git.png)
+![Changes in a Git folder, ready to commit](docs/images/git.png)
 
 ## Photos and video
 
 | | |
 |---|---|
-| ![Words and a blurred background on a photo in commonPhotos](docs/images/photo.png) | ![A picture and a title over a film in commonVideo](docs/images/video.png) |
+| ![A photo with text and a blurred background in commonPhotos](docs/images/photo.png) | ![A video with an overlay and a title in commonVideo](docs/images/video.png) |
 
-A workspace of their own, dark so nothing changes how the colors look. The original is never changed unless you ask, and several people can edit one at once.
+Editing is non-destructive: originals are preserved, and several people can edit at the same time.
 
 ## Music
 
-A song is tracks of clips: play them in from the computer's keys or a MIDI keyboard, draw notes, tap out drums, or record. Everyone hears the same song, because the notes are what's shared and each computer plays them.
+Play parts from a keyboard or MIDI controller, edit notes in a piano roll, program drums or record audio. commonplace shares the notes and settings rather than rendered audio, so edits are heard immediately by everyone.
 
-![A song in commonMusic: tracks, a piano roll and the mixer's meters](docs/images/music.png)
+![A song in commonMusic with tracks, a piano roll and level meters](docs/images/music.png)
 
-## Things to make
+## 3D modeling
 
-commonSolids designs parts: sketch a shape, extrude it, drill it for a real screw, round its edges, and change any size later. Lay it out as a drawing, or save it for a 3D printer.
+Sketch a shape, extrude it, add holes for standard fasteners and round its edges. Any dimension can be changed later. Models export as technical drawings, STEP files or 3D-printing formats.
 
-![A box with a lid in commonSolids, with its values and steps down the side](docs/images/solids.png)
+![A box with a lid in commonSolids](docs/images/solids.png)
 
-## Calls that write themselves down
+## Calls and transcription
 
-Any file or folder can have a call, with screen sharing, straight between computers. **Write it down** makes a page of what's said as people talk, and who said it. The words are worked out on your computer. Recordings and videos can be written down too, and videos captioned.
+Any file or folder can host a call with screen sharing, connected directly between computers. **Transcribe** creates a page with who said what. Recordings and videos can also be transcribed and captioned. Speech recognition runs entirely on your computer.
 
-## Any file
+## Other files
 
-Everything else opens here too, or at least keeps safe: camera RAW, Photoshop, 3D models and CAD, maps, databases, Parquet and other data files, statistics packages, old mail, fonts and archives. [Every kind, and what commonplace does with it](docs/FILES.md).
+commonplace also opens camera RAW, Photoshop, 3D and CAD models, maps, databases, scientific data, saved mail, fonts and archives. See the [complete list](docs/FILES.md).
 
-Files others send don't fill your disk: big ones, and kinds that can run code, wait for you to say yes, and each person has a daily limit. All of it can be changed in Settings.
+Files from other people can’t fill your disk. Large files, and file types that can run code, require your approval, and downloads have daily limits. You can adjust every limit in Settings.
 
-Keep a shared folder as ordinary files on your computer if you like (Markdown, CSV, code), and edit it with any program, a script or an AI. The changes merge with everyone else's.
+A shared folder can also be stored as ordinary files on your computer (Markdown, CSV, code) and edited with any program. Changes are merged with everyone else’s.
 
-## With an AI
+## AI tools
 
-**Settings → AI tools** lets Claude, Cursor or anything else that speaks MCP work in files here. It starts with nothing: you choose the files and folders, and whether it can change them, or only suggest changes for you to accept or reject. What it does is listed, its edits can be put back in one click, and it can't share, delete or approve anything.
+**Settings → AI tools** connects Claude, Cursor or any other tool that supports MCP. A tool has no access until you grant it. You choose the files and folders, and whether the tool can read, suggest or edit. Its activity is listed, its edits can be undone, and it can’t share, delete or approve anything.
 
 ## Automations
 
-When a deal is won, add a task. Every Monday, make a team update. When a file is approved, say so in the folder's chat. You put one together as a sentence, from any table, project or folder, and it shows what it would do before you turn it on.
+Create a task when a deal is won, prepare a team update every Monday, or post in a folder’s chat when a file is approved. Automations are built as a sentence and show a preview before you turn them on. They run on your computer while commonplace is open, and catch up on anything missed.
 
 ![An automation that adds a task when a deal is won](docs/images/automate.png)
 
-They run on your computer, in your name, while commonplace is open, and catch up on what they missed.
-
 ## Sharing
 
-![The Share dialog: what the link is for, and who has access](docs/images/share.png)
+![The Share dialog](docs/images/share.png)
 
-Share a file or a whole folder by link. People can edit, comment, only look, or answer a form; links can expire, need a password or your approval, or work for one person. You can take access away, hand over ownership, name a co-owner, and see a signed record of who was let in. Someone without commonplace can get a file as a web page, with a password if you want.
+Share a file or folder with a link. Recipients can edit, comment, view or respond to a form. Links can expire, require a password or your approval, or work only once. You can revoke access, transfer ownership, add a co-owner and review a signed access history. People without commonplace can receive a file as a web page, optionally protected with a password.
 
-**Organizations** put people in groups and give folders to groups, for a company, a class or a club, still without a server.
+**Organizations** group people and give each group its folders, for a company, class or club, without a central server.
 
 ## Privacy and security
 
-- Each file has its own key. Everything sent is encrypted with it, and every change is signed by who made it.
-- You're a key made on your computer. Make a backup, and its recovery key brings you back if the computer is lost.
-- A passphrase can lock everything commonplace keeps on this computer.
-- We attack it ourselves, and write down what gave way: [SECURITY.md](docs/SECURITY.md).
-- **Your network address:** computers that share a file connect directly, so the people in it can see each other's IP address. **Settings → Network → Only connect through always-on computers** hides yours from them.
+- Each file has its own encryption key. All traffic is encrypted, and every change is signed by its author.
+- Your identity is a key created on your computer. A backup and its recovery key restore it if the computer is lost.
+- A passphrase can protect everything commonplace stores on a computer.
+- commonplace is tested against attacks, and the findings are published in [SECURITY.md](docs/SECURITY.md).
+- **IP addresses:** computers that share a file connect directly, so people with access to a file can see each other’s IP address. To hide yours, use **Settings → Network → IP address privacy**, which connects only through always-on computers.
 
-[Who can see what, in full](docs/PRIVACY.md).
+[PRIVACY.md](docs/PRIVACY.md) explains in full who can see what.
 
 ## How it works
 
-Every file is a CRDT ([Yjs](https://yjs.dev)): copies that have seen the same edits are identical, whatever order they came in. Computers find each other on a peer-to-peer network ([Hyperswarm](https://github.com/holepunchto/hyperswarm)), or on the same Wi-Fi without internet, connect, and send what each is missing.
+Every file is a CRDT ([Yjs](https://yjs.dev)): copies that have received the same edits are identical, regardless of the order in which they arrived. Computers find each other on a peer-to-peer network ([Hyperswarm](https://github.com/holepunchto/hyperswarm)), or on a local network without internet access, and exchange only what is missing.
 
-The tradeoff, chosen on purpose: changes travel only while someone else who has the file is online. If you'd rather not wait for that, leave [a computer on](#always-on-computers) to keep them.
+This design has one tradeoff: changes are delivered only while someone else who has the file is online. An [always-on computer](#always-on-computers) removes that wait.
 
-How two people's changes come together is [written down for every piece of data](docs/CRDTS.md), and the main rules are [proved](proofs/) with a proof checker. More in [ARCHITECTURE.md](docs/ARCHITECTURE.md), [MODEL.md](docs/MODEL.md) and [PERFORMANCE.md](docs/PERFORMANCE.md). What's next is in [ROADMAP.md](docs/ROADMAP.md), and what needs cleaning up in [DEBT.md](docs/DEBT.md).
+The merge rules for each type of data are [documented](docs/CRDTS.md), and the main ones are [formally proved](proofs/) in Lean. See also [ARCHITECTURE.md](docs/ARCHITECTURE.md), [MODEL.md](docs/MODEL.md), [PERFORMANCE.md](docs/PERFORMANCE.md), [ROADMAP.md](docs/ROADMAP.md) and [DEBT.md](docs/DEBT.md).
 
 ## Install
 
-**Download the app.** No Git, Node.js or Terminal needed:
+Download the app for your system:
 
 | | |
 |---|---|
@@ -174,15 +173,17 @@ How two people's changes come together is [written down for every piece of data]
 | Windows 10 and 11 (x64 and ARM) | [commonplace-windows-setup.exe](https://github.com/HarvielArcilla/commonplace/releases/latest/download/commonplace-windows-setup.exe) |
 | Linux | [commonplace-linux-x86_64.AppImage](https://github.com/HarvielArcilla/commonplace/releases/latest/download/commonplace-linux-x86_64.AppImage) |
 
-Every version is on the [releases page](https://github.com/HarvielArcilla/commonplace/releases). The builds aren't signed with a paid developer certificate, so the first time:
+All versions are on the [releases page](https://github.com/HarvielArcilla/commonplace/releases). The builds aren't signed with a paid developer certificate, so your system asks for confirmation the first time:
 
 - **macOS:** open the `.dmg` and drag commonplace to Applications. Open it; when macOS says it can't check the developer, open **System Settings → Privacy & Security** and choose **Open Anyway**.
 - **Windows:** run the installer; if SmartScreen appears, choose **More info**, then **Run anyway**.
 - **Linux:** make the AppImage executable (`chmod +x`) and run it.
 
-When your computer asks whether commonplace may use the network, allow it (on Windows, for private networks too, for same-network sync), or other people's computers can't reach yours. After that, commonplace keeps itself up to date: a new version downloads in the background, is checked against the project's signature (see [Signed releases](#signed-releases)), and goes in when you quit, or straight away with **Restart now**. Turn that off under Settings → Updates ("Install new versions by themselves"). On a Mac this needs commonplace in a folder you can write to, like Applications, not run from the disk image; where it can't replace itself, it opens the new installer for you instead.
+If your system asks whether commonplace may use the network, allow it, including on private networks. Otherwise other computers can’t reach yours.
 
-**Or install from source**, to always have the newest work on `main`. One command installs everything it needs (Git and Node.js too, if they're missing) into `commonplace` in your home folder, adds a launcher, and from then on **Update and restart** in the app updates it in place.
+Updates download in the background, are verified against the project’s signature (see [Signed releases](#signed-releases)), and are installed when you quit, or immediately with **Restart now**. You can turn this off under Settings → Updates. On a Mac, commonplace must be in a folder you can write to, such as Applications. If it can’t replace itself, it opens the new installer instead.
+
+**Install from source** to follow the latest work on `main`. One command installs everything needed (including Git and Node.js, if missing) into `commonplace` in your home folder and adds a launcher. **Update and restart** in the app then updates it in place.
 
 macOS or Linux (Terminal):
 
@@ -196,11 +197,11 @@ Windows (PowerShell):
 powershell -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/HarvielArcilla/commonplace/main/scripts/install.ps1 | iex"
 ```
 
-The scripts are short and commented: read [install.sh](scripts/install.sh) or [install.ps1](scripts/install.ps1) before running them if you like. Settings: `COMMONPLACE_DIR` (install location), `COMMONPLACE_NO_SHORTCUT=1`.
+The scripts are short and commented, so you can review [install.sh](scripts/install.sh) or [install.ps1](scripts/install.ps1) before running them. Options: `COMMONPLACE_DIR` (install location), `COMMONPLACE_NO_SHORTCUT=1`.
 
-Either way, the update check only asks GitHub's public API about this project's releases or commits, and sends nothing about you or your files. Turn it off in Settings → Updates. Closing the window quits commonplace, and files stop syncing until you open it again.
+The update check queries only GitHub’s public API for this project’s releases or commits, and sends no information about you or your files. Closing the window quits commonplace, and files stop syncing until you open it again.
 
-### By hand
+### Manual setup
 
 Requires Git and Node 20+.
 
@@ -214,65 +215,65 @@ npm test             # end-to-end tests on a private local DHT
 
 On Windows, if PowerShell says running scripts is disabled, use `npm.cmd install` and `npm.cmd start`.
 
-To try collaboration on one computer, start a second copy with its own identity and files:
+To test collaboration on one computer, start a second instance with its own identity and files:
 
 ```sh
 COMMONPLACE_PROFILE=bob npm start                 # macOS / Linux
 $env:COMMONPLACE_PROFILE="bob"; npm.cmd start     # Windows PowerShell
 ```
 
-Create a document in one window, open **Share**, copy an invite link, and paste it into **Join with invite** in the other.
+Create a document in one window, open **Share**, copy an invite link, and paste it into **Join with an invite** in the other.
 
 To run on a private network instead of the public DHT, set `COMMONPLACE_BOOTSTRAP=host:port` (and optionally `COMMONPLACE_DHT_HOST`).
 
 ## Always-on computers
 
-You don't need one. Files go straight between the people who have them, and changes wait until someone is online. When you'd rather nobody waited, leave a computer on: an old laptop, a Raspberry Pi, a cloud machine you rent. It's yours; commonplace runs none.
+An always-on computer is optional. By default, files sync directly between the people who have them, and changes wait until someone is online. A computer that stays on, such as an old laptop, a Raspberry Pi or a cloud server, removes that wait. It belongs to you; the project operates no servers.
 
-**Setting one up**
+**Setup**
 
-1. Install commonplace on it. Turn on **Settings → Always-on computers → Keep files for others on this computer**, then **Show a code**. For a computer with no screen there's [a small download](#on-a-computer-with-no-screen) with only this in it.
-2. In your own commonplace: **Settings → Always-on computers → Add a computer**, and type the code.
-3. Both show the same three words. Say yes if they match.
+1. Install commonplace on the computer. Turn on **Settings → Always-on computers → Keep files for others on this computer**, then choose **Show a code**. For a computer without a screen, use the [server download](#computers-without-a-screen).
+2. In your own commonplace, choose **Settings → Always-on computers → Add a computer** and enter the code.
+3. Both computers show the same three words. Confirm that they match.
 
-The code works once, for an hour, and there's nothing of yours in it. Someone who gets hold of it can't reach your files: they'd show up as the wrong words, or as a computer that says its code has been used.
+The code works once, expires after an hour and contains none of your data. Anyone who intercepts it can’t reach your files: the words won’t match, or the code will be reported as already used.
 
-**What it keeps** is up to you, folder by folder, under **Share → Kept online**:
+**What it keeps** is your choice for each file or folder, under **Share**:
 
-| | Can it read them? | What it does | Also called |
+| | Can it read the content? | What it does | Also called |
 |---|---|---|---|
-| **Not kept** | | Changes travel while someone who has them is online | peer to peer |
-| **Sealed copy** | No | Keeps encrypted copies and passes changes on. It can't forge them either: every change is signed | a relay |
-| **Full copy** | Yes | Is one of the folder's members: keeps every file ready, lets people in and hands out keys while you're away | a server |
+| **Not kept** | | Changes sync while someone who has the file is online | Peer to peer |
+| **Encrypted copy** | No | Stores encrypted copies and passes changes on. It can’t forge changes, because each one is signed | Relay |
+| **Full copy** | Yes | Is a member of the folder: keeps every file available, admits people and distributes keys while you’re away | Server |
 
-Change your mind any time. The old way goes on until the new one has everything, so nothing goes missing in between. An organization can have one as an admin, so people are let in and given their folders at any hour.
+You can switch at any time. The previous arrangement stays in place until the new one is complete. An organization can make an always-on computer an admin, so that people are admitted and given their folders at any hour.
 
-### On a computer with no screen
+### Computers without a screen
 
-For Linux, a 45 MB download with nothing to install first (Node is inside). Use `arm64` for a Raspberry Pi (a 64-bit system) or an ARM cloud machine, `x64` for the rest:
+For Linux, use the 45 MB download, which includes everything it needs. Choose `arm64` for a 64-bit Raspberry Pi or an ARM server, and `x64` otherwise:
 
 ```sh
 curl -L https://github.com/HarvielArcilla/commonplace/releases/latest/download/commonplace-server-linux-x64.tar.gz | tar xz
 cd commonplace-server
-./commonplace-server --name "Office"     # shows a code, then keeps files until it's stopped
-./commonplace-server --install           # from now on, and after every restart (as root: for the whole computer)
-./commonplace-server --update            # the newest version, checked against GitHub's checksum
+./commonplace-server --name "Office"     # shows a code, then keeps files until stopped
+./commonplace-server --install           # starts automatically after every restart (as root: for the entire computer)
+./commonplace-server --update            # installs the latest version, verified against GitHub’s checksum
 ./commonplace-server --help
 ```
 
-Add `--relay` for sealed copies only, ever. Settings → Always-on computers says when one has an older version than yours.
+Add `--relay` to allow encrypted copies only. Settings → Always-on computers shows when a computer runs an older version than yours.
 
-The app has the same thing in it: `commonplace --server`, on any system (from a clone, `npm run server`). As root, add `--no-sandbox` before `--server`: Electron asks for it, and no web page runs in this mode.
+The desktop app includes the same server: `commonplace --server` on any system, or `npm run server` from a clone. As root, add `--no-sandbox` before `--server`; Electron requires it, and no web content runs in this mode.
 
-**Your own bootstrap node.** commonplace first finds the network through Hyperswarm's public bootstrap nodes, then remembers the computers it meets and starts from those. A group that would rather not depend on the public nodes can run its own (`npx hyperdht --bootstrap --host <its public IP> --port 49737`) and list it under Settings → Network.
+**Bootstrap nodes.** commonplace joins the network through Hyperswarm’s public bootstrap nodes, then remembers the computers it meets. To avoid depending on public nodes, run your own (`npx hyperdht --bootstrap --host <its public IP> --port 49737`) and add it under Settings → Network.
 
 ## Signed releases
 
-Releases are signed, and the app installs one only if its signature checks out against the release key built into it (`apps/desktop/src/release-key.js`). Each release has `release.json`, listing the SHA-256 of every installer and the commit it was built from, and `release.json.sig`, an Ed25519 signature over it. The app checks the signature, then checks the installer it downloads byte for byte; copies installed from source move to exactly the signed commit. Someone who took over the GitHub account couldn't push an update to anyone without also having the release key.
+Releases are signed, and the app installs one only if its signature checks out against the release key built into it (`apps/desktop/src/release-key.js`). Each release has `release.json`, listing the SHA-256 of every installer and the commit it was built from, and `release.json.sig`, an Ed25519 signature over it. The app checks the signature, then checks the installer it downloads byte for byte; copies installed from source move to exactly the signed commit. An attacker who gained control of the GitHub account couldn’t distribute an update without the release key.
 
-To check a release yourself: download its files into a folder and run `node scripts/release-key.mjs verify <folder>`.
+To verify a release yourself: download its files into a folder and run `node scripts/release-key.mjs verify <folder>`.
 
-For the maintainer, once: run `node scripts/release-key.mjs setup` on your own computer, with the GitHub CLI signed in. It makes the key, puts the public key in `apps/desktop/src/release-key.js` (commit that), stores the private key as the repository's Actions secret `RELEASE_SIGNING_KEY`, and prints it once for you to keep somewhere safe offline. CI signs every release from then on. Until a key is listed, the app still tells people about new versions but marks them unverified and doesn't install them by itself.
+For the maintainer, once: run `node scripts/release-key.mjs setup` on your own computer, with the GitHub CLI signed in. It makes the key, puts the public key in `apps/desktop/src/release-key.js` (commit that), stores the private key as the repository’s Actions secret `RELEASE_SIGNING_KEY`, and prints it once for you to keep somewhere safe offline. CI signs every release from then on. Until a key is listed, the app announces new versions but marks them as unverified and doesn’t install them automatically.
 
 ## Build installers
 
@@ -282,7 +283,7 @@ npm run dist:win -w @commonplace/desktop     # one .exe installer for x64 and AR
 npm run dist:linux -w @commonplace/desktop   # .AppImage
 ```
 
-GitHub Actions (`.github/workflows/build.yml`) runs the tests and builds all three on every push to `main`. A new version number in `apps/desktop/package.json` (or a pushed `v…` tag) also publishes them as a GitHub release, which is where the Download links and the installed app's update check look.
+GitHub Actions (`.github/workflows/build.yml`) runs the tests and builds all three on every push to `main`. A new version number in `apps/desktop/package.json` (or a pushed `v…` tag) also publishes them as a GitHub release, which is where the Download links and the installed app’s update check look.
 
 Builds aren't signed with paid certificates. The macOS app is signed ad hoc (Apple Silicon won't run an app with no signature at all), so macOS asks you to approve it once rather than calling it damaged.
 
@@ -298,21 +299,22 @@ packages/slides  commonSlides: deck model, text-box editor, .pptx and .odp impor
 packages/projects commonProjects: a folder with a goal and its work
 packages/tables  commonTables: typed columns, links, views, formulas, and Notion databases
 packages/tasks   tasks, sprints and plans
-packages/requests asking a group for work, sealed to the group
+packages/requests requests to a group, encrypted for the group
 packages/calendar commonCalendar: events, repeats, .ics
 packages/mail    commonMail: reading IMAP and saved mail
 packages/contacts commonContacts: address books, .vcf
 packages/whiteboard commonBoard: shapes, connectors and diagrams, drawing them as SVG
 packages/design  commonDesign: frames, images, components, exports of frames
-packages/paint   commonPaint: marks on layers, fills and healing
+packages/paint   commonPaint: strokes on layers, fills and healing
 packages/video   commonVideo: the edits to a video, and mixing its sound
-packages/music   commonMusic: notes, sounds, effects, and what's heard when
+packages/music   commonMusic: notes, sounds, effects, and playback
 packages/photos  commonPhotos: edits as a list, drawn on the graphics card
 packages/solids  commonSolids: steps, sketches and the solver, drawings, and STEP
 packages/forms   commonForms: questions, sealed answers, .csv
 packages/code    commonCode: code and plain text, the CodeMirror editor
 packages/notebook commonNotebook: cells, .ipynb, .Rmd and .qmd in place
-packages/server  always-on computers: sealed copies (a relay) and full ones (a server)
+packages/server  always-on computers: encrypted copies (a relay) and full ones (a server)
+packages/words   the language system: messages, translations and their catalogs
 apps/desktop     Electron shell (background process + window UI)
 scripts/         one-step installers and launchers
 test/            end-to-end sync, access, conflict, history, relay, recovery and app tests
@@ -320,4 +322,4 @@ test/            end-to-end sync, access, conflict, history, relay, recovery and
 
 ## License
 
-MIT. See [LICENSE](LICENSE). The places on the map come from [GeoNames](https://www.geonames.org) (CC BY 4.0). What does the hard parts is other people's work, under their own licenses, included with the app: [OpenCascade](https://dev.opencascade.org) for solids (LGPL 2.1), [Tesseract](https://github.com/tesseract-ocr/tesseract) for words in pictures and [PDF.js](https://mozilla.github.io/pdf.js/) (Apache 2.0), and [whisper.cpp](https://github.com/ggml-org/whisper.cpp) with OpenAI's Whisper for speech (MIT).
+MIT. See [LICENSE](LICENSE). Map locations are from [GeoNames](https://www.geonames.org) (CC BY 4.0). The app includes the following open-source components under their own licenses: [OpenCascade](https://dev.opencascade.org) for solids (LGPL 2.1), [Tesseract](https://github.com/tesseract-ocr/tesseract) for text recognition and [PDF.js](https://mozilla.github.io/pdf.js/) (Apache 2.0), and [whisper.cpp](https://github.com/ggml-org/whisper.cpp) with OpenAI’s Whisper for speech recognition (MIT).

@@ -21,7 +21,7 @@ const edge = (s, a, b) => ({ n: [`${s}.${a}`, `${s}.${b}`].sort().join('|') })
 
 const plans = {
   case: {
-    name: $t('Box with a lid'), description: $t('For something to go in: walls, rounded corners and a lid that fits, for a 3D printer. Change the sizes at the top.'),
+    name: $t('Box with a lid'), description: $t('A container with walls, rounded corners and a fitted lid, for 3D printing. Set the dimensions at the top.'),
     unit: 'mm',
     values: [['width', '80'], ['depth', '50'], ['height', '30'], ['wall', '2'], ['round', '6'], ['slack', '0.2']],
     steps: [
@@ -29,7 +29,7 @@ const plans = {
       { id: 'body', type: 'extrude', regions: { sketch: 'base' }, how: 'new', to: 'size', size: 'height' },
       { id: 'soft', type: 'fillet', edges: [edge('body', 'ab', 'bc'), edge('body', 'bc', 'cd'), edge('body', 'cd', 'da'), edge('body', 'ab', 'da')], size: 'round' },
       { id: 'hollow', type: 'shell', faces: faces('body', 'end'), size: 'wall' },
-      { id: 'lidat', type: 'plane', on: 'xy', off: 'height + 12', name: $t('Where the lid is') },
+      { id: 'lidat', type: 'plane', on: 'xy', off: 'height + 12', name: $t('Lid position') },
       { id: 'lid', type: 'extrude', regions: { sketch: 'base' }, how: 'new', to: 'size', size: 'wall', off: 'height + 12' },
       { id: 'lidsoft', type: 'fillet', edges: [edge('lid', 'ab', 'bc'), edge('lid', 'bc', 'cd'), edge('lid', 'cd', 'da'), edge('lid', 'ab', 'da')], size: 'round' },
       { id: 'lipline', type: 'sketch', on: 'lidat', name: $t('Lip') },
@@ -40,7 +40,7 @@ const plans = {
     bodies: { body: { name: $t('Box'), color: '#7f9aa8' }, lid: { name: $t('Lid'), color: '#e3ddd0' } }
   },
   bracket: {
-    name: $t('Bracket'), description: $t('Two plates at a right angle, with holes for screws and a rib to stiffen them.'),
+    name: $t('Bracket'), description: $t('Two plates at a right angle, with screw holes and a stiffening rib.'),
     unit: 'mm',
     values: [['width', '60'], ['reach', '50'], ['rise', '60'], ['thick', '5']],
     steps: [
@@ -68,7 +68,7 @@ const plans = {
     bodies: { angle: { name: $t('Bracket'), material: 'aluminum', color: '#c3c7ca' } }
   },
   flange: {
-    name: $t('Flange'), description: $t('A round plate with a hub and a ring of bolt holes: any number of them.'),
+    name: $t('Flange'), description: $t('A round plate with a hub and a ring of bolt holes. The number of holes is adjustable.'),
     unit: 'mm',
     values: [['outside', '100'], ['thick', '10'], ['hub', '44'], ['bore', '24'], ['bolts', '6']],
     steps: [
@@ -86,13 +86,13 @@ const plans = {
     bodies: { disc: { name: $t('Flange'), material: 'steel', color: '#8f959c' } }
   },
   knob: {
-    name: $t('Knob'), description: $t('Turned on a lathe, with grips round it and a hole for its shaft.'),
+    name: $t('Knob'), description: $t('Turned on a lathe, with grips around the edge and a hole for the shaft.'),
     unit: 'mm',
     values: [['across', '40'], ['tall', '22'], ['shaft', '6'], ['grips', '12']],
     steps: [
-      { id: 'half', type: 'sketch', on: 'xz', name: $t('Half of it') },
+      { id: 'half', type: 'sketch', on: 'xz', name: $t('Profile') },
       { id: 'turned', type: 'revolve', regions: { sketch: 'half' }, axis: { sketch: 'half', line: 'y' }, angle: '360', how: 'new' },
-      { id: 'gripline', type: 'sketch', on: 'xy', name: $t('A grip') },
+      { id: 'gripline', type: 'sketch', on: 'xy', name: $t('Grip') },
       { id: 'grip', type: 'extrude', regions: { sketch: 'gripline' }, how: 'cut', to: 'through' },
       { id: 'grips', type: 'ring', of: 'steps', steps: ['grip'], axis: 'z', count: 'grips', angle: '360' },
       { id: 'hole', type: 'sketch', on: 'xy', name: $t('Shaft') },

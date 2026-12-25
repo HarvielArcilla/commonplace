@@ -159,7 +159,7 @@ export function fromPresetsFile (text) {
   if (!lists) return null
   const out = {}
   for (const [group, list] of Object.entries(lists)) {
-    out[GROUPS[group].own] = (Array.isArray(list) ? list : []).slice(0, 200).map((p) => ({ id: crypto.randomUUID().slice(0, 8), name: String(p?.name || $t('Brought in')).slice(0, 60), values: pick(GROUPS[group].keys, understood(p?.values)) })).filter((p) => Object.keys(p.values).length)
+    out[GROUPS[group].own] = (Array.isArray(list) ? list : []).slice(0, 200).map((p) => ({ id: crypto.randomUUID().slice(0, 8), name: String(p?.name || $t('Imported')).slice(0, 60), values: pick(GROUPS[group].keys, understood(p?.values)) })).filter((p) => Object.keys(p.values).length)
   }
   return out
 }

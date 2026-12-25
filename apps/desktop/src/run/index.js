@@ -67,7 +67,7 @@ export class Runs {
       try {
         const list = await this.programs(lang, dir)
         const program = list.find((p) => p.file === this.chosen(lang)) || list[0]
-        if (!program) throw Object.assign(new Error($t('There’s no {LANGUAGES} on this computer yet. Install it from {from}, then run this again.', { LANGUAGES: LANGUAGES[lang], from: HOW[lang].from })), { code: 'NONE' })
+        if (!program) throw Object.assign(new Error($t('{LANGUAGES} isn’t installed on this computer. Install it from {from}, then run this again.', { LANGUAGES: LANGUAGES[lang], from: HOW[lang].from })), { code: 'NONE' })
         if (!s.over) s.start(program)
       } catch (err) { s.end(err.message); throw err }
       return
@@ -195,7 +195,7 @@ class Session {
 
   _add (c, out) {
     c.size += JSON.stringify(out).length
-    c.outputs.push(c.size > MAX_CELL ? { output_type: 'stream', name: 'stderr', text: $t('This gave back more than can be kept in a notebook. Save it to a file instead.\n') } : out)
+    c.outputs.push(c.size > MAX_CELL ? { output_type: 'stream', name: 'stderr', text: $t('The output is too large to keep in the notebook. Save it to a file instead.\n') } : out)
     this._changed(c)
   }
 

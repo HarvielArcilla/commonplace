@@ -168,11 +168,11 @@ function renderToolbar (v) {
 function setupCard (v) {
   return el('section', { class: 'mail-setup' },
     el('h2', {}, $t('Connect an email account')),
-    el('p', {}, $t('Mail from the account’s inbox comes here for everyone with this mailbox to read, answer and share out. Your password stays on this computer; nothing is moved or deleted on the mail server.')),
+    el('p', {}, $t('Mail from the account’s inbox appears here for everyone with this mailbox to read, answer and assign. Your password stays on this computer, and nothing is moved or deleted on the mail server.')),
     el('p', { class: 'mail-note' }, $t('Works with any account that offers IMAP, including Gmail, iCloud, Yahoo and Fastmail. A shared address, such as hello@ your team, works best.')),
     v.writable
       ? el('button', { type: 'button', class: 'btn btn-primary', onclick: () => connect(v) }, $t('Connect an account'))
-      : el('p', { class: 'mail-note' }, $t('Someone who can edit this mailbox can connect it.')))
+      : el('p', { class: 'mail-note' }, $t('Only someone who can edit this mailbox can connect it.')))
 }
 
 async function connect (v, { fresh = false } = {}) {
@@ -252,7 +252,7 @@ function drawMargin (v) {
       el('ul', {}, row('open', unread ? `${unread} unread` : ''), row('mine', number('mine')), row('nobody', number('nobody')), row('done'), row('sent'), row('all'))),
     drafts.length
       ? el('section', { class: 'nav-group' }, el('p', { class: 'margin-heading' }, $t('Draft')),
-        el('ul', {}, ...drafts.slice(0, 30).map((d) => el('li', {}, el('button', { type: 'button', class: 'nav-row', title: $t('By {byName}', { byName: d.byName || 'someone' }), 'aria-pressed': String(v.writing?.id === d.id), onclick: () => write(v, d.id) },
+        el('ul', {}, ...drafts.slice(0, 30).map((d) => el('li', {}, el('button', { type: 'button', class: 'nav-row', title: $t('By {byName}', { byName: d.byName || $t('someone') }), 'aria-pressed': String(v.writing?.id === d.id), onclick: () => write(v, d.id) },
           el('span', { class: 'nav-row-label' }, d.subject || d.to || $t('New message')), el('span', { class: 'nav-row-count' }, { [WAITING]: 'waiting', [FAILED]: $t('not sent'), [UNSURE]: $t('status unknown') }[d.state] || ''))))))
       : null,
     el('section', { class: 'nav-group mail-account' },

@@ -63,7 +63,7 @@ export function mountFile (o) {
       if (v.previewKind === 'mail' && v.mailCount != null) out.push({ text: $t('{mailCount} {mailCount2, plural, one {message} other {messages}}', { mailCount: v.mailCount.toLocaleString(locale()), mailCount2: v.mailCount }) })
       if (v.previewKind === 'book' && v.bookState?.percent != null) out.push({ text: $t('{percent}% loaded', { percent: Math.round(v.bookState.percent * 100) }) })
       if (st && st.size != null) out.push({ text: $t('{formatBytes}{versions, plural, one {} other { · {versions} versions}}', { formatBytes: formatBytes(st.size), versions: st.versions }) })
-      if (v.previewKind && st?.at) out.push({ text: $t('Uploaded by {isBy, select, true {you} other {{byName}}} {ago}', { byName: !(st.by === state.me.userId) ? st.byName || 'someone' : '', isBy: st.by === state.me.userId, ago: ago(st.at) }) })
+      if (v.previewKind && st?.at) out.push({ text: $t('Uploaded by {isBy, select, true {you} other {{byName}}} {ago}', { byName: !(st.by === state.me.userId) ? st.byName || $t('someone') : '', isBy: st.by === state.me.userId, ago: ago(st.at) }) })
       if (v.viewer?.edited) out.push({ text: $t('Edited (original preserved)') })
       return out
     },
@@ -112,7 +112,7 @@ function render (v) {
   if (sig === v.sig) return
   v.sig = sig
   const pct = Math.round(st.progress * 100)
-  const meta = $t('{KINDLABEL} · {formatBytes} · uploaded by {isBy, select, true {you} other {{byName}}} {ago}', { KINDLABEL: KIND_LABEL[st.kind] || $t('File'), formatBytes: formatBytes(st.size), byName: !(st.by === state.me.userId) ? st.byName || 'someone' : '', isBy: st.by === state.me.userId, ago: ago(st.at) })
+  const meta = $t('{KINDLABEL} · {formatBytes} · uploaded by {isBy, select, true {you} other {{byName}}} {ago}', { KINDLABEL: KIND_LABEL[st.kind] || $t('File'), formatBytes: formatBytes(st.size), byName: !(st.by === state.me.userId) ? st.byName || $t('someone') : '', isBy: st.by === state.me.userId, ago: ago(st.at) })
   const stage = stageNode(v, st, f)
   if (v.previewKind && st.ready) {
     // Shown: the file fills the window. What you can do with it is in the
@@ -120,7 +120,7 @@ function render (v) {
     v.root.className = `file-app viewing viewing-${v.previewKind}`
     v.apps = doing(v, st).filter((d) => d.app).map(button)
     v.foot = v.previewKind === 'pdf' ? [pdfControls(v)] : v.previewKind === 'book' ? v.reader?.foot || [] : null
-    const top = st.risky ? [el('p', { class: 'file-warn file-bar-warn' }, $t('This kind of file can run code on your computer. commonplace only shows it; save a copy only if you trust the person who shared it.'))] : []
+    const top = st.risky ? [el('p', { class: 'file-warn file-bar-warn' }, $t('This type of file can run code on your computer. commonplace only displays it. Save a copy only if you trust the person who shared it.'))] : []
     // The file itself stays where it is (moving it would stop a video, or
     // scroll a PDF back to the top); only what's over it changes.
     if (stage.parentNode === v.root) {
@@ -138,7 +138,7 @@ function render (v) {
     el('div', { class: 'file-info' },
       el('h2', { class: 'file-name' }, st.name),
       el('p', { class: 'file-meta' }, meta),
-      st.risky ? el('p', { class: 'file-warn' }, $t('Programs, scripts and files with macros can run code on your computer. Download one only if you trust the person who shared it; commonplace saves it but never opens it.')) : null,
+      st.risky ? el('p', { class: 'file-warn' }, $t('Programs, scripts and files with macros can run code on your computer. Download one only if you trust the person who shared it. commonplace saves it but never opens it.')) : null,
       note && st.hold !== 'risky' ? el('p', { class: st.hold === 'space' ? 'file-warn' : 'file-note' }, note) : null,
       !st.ready && st.downloading ? el('div', { class: 'file-progress', role: 'progressbar', 'aria-valuenow': String(pct), 'aria-valuemin': '0', 'aria-valuemax': '100' }, el('span', { style: `width:${pct}%` })) : null,
       el('div', { class: 'file-actions' }, ...doing(v, st).map(button)))))
@@ -198,7 +198,7 @@ const button = (d) => el('button', { type: 'button', class: `btn${d.main ? ' btn
 
 const HOLD_NOTES = {
   large: (st) => $t('This file is {formatBytes}. It downloads only after you approve it, to protect your disk space.', { formatBytes: formatBytes(st.size) }),
-  risky: () => $t('This type of file can run programs. Download it only if you trust the person who shared it. It’s saved to disk, and commonplace never opens it.'),
+  risky: () => $t('This type of file can run programs. Download it only if you trust the person who shared it. commonplace saves it but never opens it.'),
   space: () => $t('There isn’t enough free space on this computer. commonplace always leaves some space free for other uses.'),
   removed: () => $t('You removed this computer’s copy.'),
   limit: (st) => $t('This file is {formatBytes}, which is over the size limit in your settings. Download it only if you were expecting it.', { formatBytes: formatBytes(st.size) }),

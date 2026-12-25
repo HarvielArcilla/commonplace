@@ -247,7 +247,7 @@ const fileRow = (f, ...rest) => { const icon = svg(kindIcon(f.kind, f.thumb?.kin
 // Something the project links that I have.
 function linkRow (v, l, extra = []) {
   const f = state.files.find((x) => x.docId === l.id)
-  const off = v.writable ? el('button', { type: 'button', class: 'btn btn-quiet btn-icon link-off', 'aria-label': $t('Remove {title} from the project', { title: l.title || 'this' }), title: $t('Remove from the project (the file isn’t moved)'), onclick: () => act(() => cp.work('unlinkFromProject', v.o.docId, l.id), v) }, '×') : null
+  const off = v.writable ? el('button', { type: 'button', class: 'btn btn-quiet btn-icon link-off', 'aria-label': $t('Remove {title} from the project', { title: l.title || $t('this') }), title: $t('Remove from the project (the file isn’t moved)'), onclick: () => act(() => cp.work('unlinkFromProject', v.o.docId, l.id), v) }, '×') : null
   const icon = svg(l.type === 'folder' ? icons.sharedFolder : kindIcon(f?.kind, f?.thumb?.kind))
   if (l.type !== 'folder' && f) icon.classList.add(`kind-${f.kind}`)
   return el('li', { class: 'project-link' }, icon,

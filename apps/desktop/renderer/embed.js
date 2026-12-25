@@ -218,7 +218,7 @@ export function embedBar (o, from) {
 }
 
 // For the file's menu: everything in it that's from elsewhere.
-export const embedsMenu = (o) => (o.embeds?.list().length ? { label: $t('Linked content…'), hint: $t('{n, plural, one {# thing} other {# things}}, to update or open', { n: new Set(o.embeds.list().map((e) => placeOf(e.from))).size }), onSelect: () => embedsDialog(o) } : null)
+export const embedsMenu = (o) => (o.embeds?.list().length ? { label: $t('Linked content…'), hint: $t('{n, plural, one {# item} other {# items}} to update or open', { n: new Set(o.embeds.list().map((e) => placeOf(e.from))).size }), onSelect: () => embedsDialog(o) } : null)
 
 async function embedsDialog (o) {
   const list = el('ul', { class: 'embed-list' })
@@ -237,5 +237,5 @@ async function embedsDialog (o) {
   if (res?.action !== 'confirm' || !o.embeds.editable()) return
   let n = 0
   for (const from of places()) if (statusOf(from) === 'changed' && await updateEmbed(o, from, { quiet: true })) n++
-  toast(n ? $t('Updated {n, plural, one {# thing} other {# things}}', { n }) : $t('Everything is up to date'))
+  toast(n ? $t('Updated {n, plural, one {# item} other {# items}}', { n }) : $t('Everything is up to date'))
 }

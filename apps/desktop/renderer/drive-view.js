@@ -967,7 +967,7 @@ function fileMenu (anchor, f) {
         onSelect: async () => {
           const body = f.role === 'owner'
             ? $t('This deletes your copy from all of your computers. People you shared it with keep their copies. This can’t be undone.')
-            : $t('Shared by {name}. This deletes only your copy, from all of your computers.', { name: f.owner?.name || 'someone' })
+            : $t('Shared by {name}. This deletes only your copy, from all of your computers.', { name: f.owner?.name || $t('someone') })
           if (await confirmAction({ title: $t('Delete “{title}”?', { title: f.title }), body, confirm: $t('Delete') })) { await cp.removeFile(f.docId); toast($t('Deleted')) }
         }
       }

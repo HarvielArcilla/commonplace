@@ -1,5 +1,5 @@
 // Jotting something down without leaving what I'm doing: a task for my
-// inbox, or a note under today's date in the page “Jottings”. It belongs to
+// inbox, or a note under today's date in the page “Quick notes”. It belongs to
 // the shell, so it's the same over the Drive and over any file.
 
 import { $t } from '@commonplace/words'
@@ -22,7 +22,7 @@ export function openJot ({ open = () => {} } = {}) {
   const draw = () => {
     seg.replaceChildren(...[['task', $t('Task')], ['note', $t('Note')]].map(([id, name]) => el('button', { type: 'button', role: 'radio', 'aria-checked': String(kind === id), 'aria-pressed': String(kind === id), onclick: () => { kind = id; try { localStorage.setItem(KIND, id) } catch {} draw(); area.focus() } }, name)))
     area.placeholder = kind === 'task' ? $t('Call the framer tomorrow !high') : $t('Write a note')
-    hint.textContent = kind === 'task' ? $t('Saved as a task in your inbox. You can include #label, !high or a day.') : $t('Saved under today’s date on your page “Jottings”. Press Shift+Enter for a new line.')
+    hint.textContent = kind === 'task' ? $t('Saved as a task in your inbox. You can include #label, !high or a day.') : $t('Saved under today’s date on your “Quick notes” page. Press Shift+Enter for a new line.')
   }
   const save = async () => {
     const text = area.value.trim()

@@ -75,7 +75,7 @@ export class Typesetter {
     const cwd = path.dirname(root)
     const said = root === file ? text : fs.readFileSync(root, 'utf8')
     const asked = /^%\s*!\s*TEX\s+(?:TS-)?program\s*=\s*(\S+)/im.exec(said.slice(0, 2000))?.[1]?.toLowerCase()
-    if (asked === 'lualatex' || asked === 'luatex') throw new Error($t('This document asks for LuaLaTeX, whose documents are programs, so it isn’t typeset here.'))
+    if (asked === 'lualatex' || asked === 'luatex') throw new Error($t('This document requires LuaLaTeX, which can run programs, so it isn’t typeset here.'))
     const xe = asked ? /^xe/.test(asked) : /\\usepackage(\[[^\]]*\])?\{[^}]*\b(fontspec|unicode-math|polyglossia|xeCJK|ctex)\b/.test(said)
     const base = path.basename(root).replace(/\.[^.]+$/, '')
     const [latexmk, engine, tectonic] = [find('latexmk'), find(xe ? 'xelatex' : 'pdflatex'), find('tectonic')]
@@ -100,7 +100,7 @@ export class Typesetter {
       const aux = (() => { try { return fs.readFileSync(path.join(job.out, `${base}.aux`), 'utf8') } catch { return '' } })()
       if (/\\bibdata/.test(aux) && find('bibtex')) await run(find('bibtex'), [base], { cwd: job.out, env, signal: stop.signal })
       for (let n = 0; n < 2 && !stop.signal.aborted && (/\\bibdata/.test(aux) || /Rerun to get|rerun LaTeX/.test(r.said)); n++) r = await once()
-    } else throw Object.assign(new Error($t('There’s no TeX on this computer yet. Tectonic (tectonic-typesetting.github.io) is the smallest; MacTeX, TeX Live and MiKTeX work too. Install one, then typeset again.')), { code: 'NONE' })
+    } else throw Object.assign(new Error($t('TeX isn’t installed on this computer. Tectonic (tectonic-typesetting.github.io) is the smallest option. MacTeX, TeX Live and MiKTeX also work. Install one, then typeset again.')), { code: 'NONE' })
     if (stop.signal.aborted) return null
     let log = r.said
     if (by !== 'Tectonic') try { log = fs.readFileSync(path.join(job.out, `${base}.log`), 'utf8') } catch {}

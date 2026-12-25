@@ -121,7 +121,7 @@ export const designTemplates = [
         shapes.get(page).set('from', plain)
         shapes.get(page).set('color', GREEN)
         add(page, { type: 'text', x: b.w + b.inside, y: mm(56), w: inner, h: 130, text: $t('A small book'), size: 44, color: '#ffffff', font: 'EB Garamond', leading: 1.1 })
-        add(page, { type: 'text', x: b.w + b.inside, y: mm(84), w: inner, h: 30, text: $t('by you'), size: 16, italic: true, color: '#e4efe9', font: 'EB Garamond' })
+        add(page, { type: 'text', x: b.w + b.inside, y: mm(84), w: inner, h: 30, text: $t('By you'), size: 16, italic: true, color: '#e4efe9', font: 'EB Garamond' })
         for (const [style, more] of [['body', { size: 14.5, leading: 1.45, align: 'justify', drop: 3 }], ['title', { size: 28, after: 30 }], ['heading', { size: 18 }], ['subheading', { size: 15 }], ['quote', { size: 15 }], ['list', { size: 14.5 }]]) setStyle(ydoc, style, { font: 'EB Garamond', ...more })
         const contents = addPage(ydoc, { from: plain })
         flowing(ydoc, contents, plain, '# Contents\n\n{contents}', [{}])

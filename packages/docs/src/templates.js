@@ -147,7 +147,7 @@ export const markdownTemplates = [
       ul(['']),
       h(2, $t('Alternatives considered')),
       table([$t('Option'), $t('Advantages'), $t('Disadvantages')], [['', '', ''], ['', '', '']]),
-      quote($t('When this is ready, choose “Ask for approval” from the ••• menu. Responses are recorded here.'))
+      quote($t('When this is ready, choose “Request approval or confirmation…” from the ••• menu. Responses are recorded here.'))
     ], { props: { kind: 'decision', status: 'proposed', date: today() } })
   },
   {

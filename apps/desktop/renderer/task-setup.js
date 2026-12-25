@@ -49,7 +49,7 @@ export async function setupDialog (v) {
       el('h3', {}, $t('Task numbers')),
       el('label', { class: 'field' }, $t('Each task gets a number, such as WEB-142. Leave the prefix empty to turn numbers off.'), el('input', { name: 'key', value: key || '', placeholder: 'WEB', maxlength: '10', autocapitalize: 'characters', spellcheck: 'false' })),
       el('h3', {}, $t('Custom fields')), el('p', { class: 'fineprint-plain' }, $t('Available on every task here, such as a budget, a room or a customer.')), ...fields.nodes,
-      el('h3', {}, $t('Custom task types')), el('p', { class: 'fineprint-plain' }, $t('Beside Task, Bug and Story. A kind says what sort of work something is; they all work the same way.')), types, el('button', { type: 'button', class: 'link-button', onclick: () => { const r = typeRow(); types.append(r); r.children[1].focus() } }, $t('+ Add a type'))
+      el('h3', {}, $t('Custom task types')), el('p', { class: 'fineprint-plain' }, $t('In addition to Task, Bug and Story. A type describes the nature of the work. All types work the same way.')), types, el('button', { type: 'button', class: 'link-button', onclick: () => { const r = typeRow(); types.append(r); r.children[1].focus() } }, $t('+ Add a type'))
     ],
     confirm: $t('Save'),
     validate: (d) => (d.key.trim() && !/^[A-Za-z][A-Za-z0-9]{0,9}$/.test(d.key.trim()) ? $t('A prefix starts with a letter, followed by up to nine letters or digits.') : fields.problem())

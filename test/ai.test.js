@@ -57,15 +57,15 @@ test('it sees only what it’s given, and changes only what it may', async (t) =
   type(drive, diary, 'A private heron.')
 
   assert.match(await ok('list_files'), /haven’t been given any/)
-  await no('read_file', { file: plan }, /no such file/)
+  await no('read_file', { file: plan }, /isn’t among those/)
   access.give(id, { folderId: team }, 'read')
   const list = await ok('list_files')
   assert.match(list, /Plan {2}id/)
   assert.doesNotMatch(list, /Diary/)
   assert.match(await ok('search', { query: 'heron' }), /secret word/)
   assert.doesNotMatch(await ok('search', { query: 'heron' }), /private/)
-  await no('read_file', { file: diary }, /no such file/)
-  await no('edit_file', { file: plan, edits: [{ find: 'Monday', replace: 'Friday' }] }, /not change it/)
+  await no('read_file', { file: diary }, /isn’t among those/)
+  await no('edit_file', { file: plan, edits: [{ find: 'Monday', replace: 'Friday' }] }, /can’t change it/)
   await no('create_file', { folder: team, title: 'x', kind: 'document', text: 'x' }, /can’t add/)
 
   access.give(id, { folderId: team }, 'change')
@@ -89,7 +89,7 @@ test('it sees only what it’s given, and changes only what it may', async (t) =
 
   // Taken back, paused, trashed or locked: nothing.
   drive.trash(made)
-  await no('read_file', { file: made }, /no such file/)
+  await no('read_file', { file: made }, /isn’t among those/)
   access.pause(id, true)
   await no('list_files', {}, /paused/)
   access.pause(id, false)
@@ -112,12 +112,12 @@ test('spreadsheets, tables and projects', async (t) => {
   await no('set_cells', { file: sheet, cells: { Total: 1 } }, /isn’t a cell/)
 
   const table = await drive.templates.create('table.customers', {})
-  assert.match(await ok('read_file', { file: table }), /Stage \[Single select: Talking \| Offer sent/)
+  assert.match(await ok('read_file', { file: table }), /Stage \[Single select: In discussion \| Offer sent/)
   assert.match(await ok('change_records', { file: table, table: 'Companies', add: [{ Company: 'Tidemill' }] }), /added 1/)
   const added = await ok('change_records', { file: table, table: 'Deals', add: [{ Deal: 'Posters', Company: 'Tidemill', Stage: 'won', Value: 480, Expected: '2027-01-20' }] })
   const rec = /New ids: (\w+)/.exec(added)[1]
   assert.match(await ok('query_table', { file: table, table: 'Deals', find: 'poster' }), /"Company":"Tidemill","Stage":"Won","Value":"480","Expected":"2027-01-20"/)
-  await no('change_records', { file: table, table: 'Deals', update: [{ id: rec, values: { Stage: 'Perhaps' } }] }, /doesn’t fit “Stage”.*Talking/)
+  await no('change_records', { file: table, table: 'Deals', update: [{ id: rec, values: { Stage: 'Perhaps' } }] }, /doesn’t fit “Stage”.*In discussion/)
   await no('change_records', { file: table, table: 'Deals', delete: [rec, 'nope'] }, /Nothing was changed/)
   await ok('change_records', { file: table, table: 'Deals', update: [{ id: rec, values: { Value: 500 } }] })
   assert.match(await ok('query_table', { file: table, table: 'Deals', find: 'poster' }), /"Value":"500"/)

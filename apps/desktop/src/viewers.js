@@ -86,7 +86,7 @@ async function readHeic (bytes) {
 }
 
 // (ag-psd asks a browser for somewhere to put pixels; plain memory will do.)
-initializeCanvas(() => { throw new Error($t('No canvas here')) }, (width, height) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) }))
+initializeCanvas(() => { throw new Error($t('The drawing area isn’t available.')) }, (width, height) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) }))
 
 // A PNG data URL, no bigger than MAX_SIDE, from a TIFF (anywhere) or a
 // HEIC (where the system reads them: macOS).

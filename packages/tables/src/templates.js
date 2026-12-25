@@ -27,13 +27,13 @@ export const tableTemplates = [
     build: (ydoc) => build(ydoc, () => {
       const companies = addTable(ydoc, { name: $t('Companies'), fields: [{ name: $t('Company'), type: 'text' }, { name: $t('Website'), type: 'url' }, { name: $t('Notes'), type: 'note' }] })
       const people = addTable(ydoc, { name: $t('People'), fields: [{ name: $t('Name'), type: 'text' }, { name: $t('Email'), type: 'email' }, { name: $t('Phone'), type: 'phone' }, { name: $t('Company'), type: 'link', table: companies, one: true, back: $t('People') }] })
-      const deals = addTable(ydoc, { name: $t('Deals'), fields: [{ name: $t('Deal'), type: 'text' }, { name: $t('Company'), type: 'link', table: companies, one: true, back: $t('Deals') }, choice($t('Stage'), $t('Talking'), $t('Offer sent'), $t('Won'), $t('Lost')), { name: $t('Value'), type: 'number', format: 'money', currency: 'USD' }, { name: $t('Expected'), type: 'date' }] })
+      const deals = addTable(ydoc, { name: $t('Deals'), fields: [{ name: $t('Deal'), type: 'text' }, { name: $t('Company'), type: 'link', table: companies, one: true, back: $t('Deals') }, choice($t('Stage'), $t('In discussion'), $t('Offer sent'), $t('Won'), $t('Lost')), { name: $t('Value'), type: 'number', format: 'money', currency: 'USD' }, { name: $t('Expected'), type: 'date' }] })
       const by = fieldIds(ydoc, deals)
       addView(ydoc, deals, { name: $t('By stage'), type: 'board', group: by.Stage.id })
       addField(ydoc, companies, { name: $t('Total value'), type: 'rollup', link: fieldIds(ydoc, companies).Deals.id, of: by.Value.id, how: 'sum', format: 'money', currency: 'USD' })
       const [c] = add(ydoc, companies, [{ Company: $t('Example company') }])
       add(ydoc, people, [{ Name: $t('Example contact'), Company: [c] }])
-      add(ydoc, deals, [{ Deal: $t('Example deal'), Company: [c], Stage: $t('Talking'), Value: 1000 }])
+      add(ydoc, deals, [{ Deal: $t('Example deal'), Company: [c], Stage: $t('In discussion'), Value: 1000 }])
     })
   },
   {

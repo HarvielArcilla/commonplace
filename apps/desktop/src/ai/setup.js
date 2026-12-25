@@ -39,8 +39,8 @@ export function addTo (appId, server, file = APPS[appId]?.file) {
   let all = {}
   if (fs.existsSync(file)) {
     const text = fs.readFileSync(file, 'utf8')
-    try { all = JSON.parse(text.trim() || '{}') } catch { throw new Error($t('Its settings file couldn’t be read, so it was left alone. Copy the settings and add them yourself.')) }
-    if (!all || typeof all !== 'object' || Array.isArray(all)) throw new Error($t('Its settings file isn’t as expected, so it was left alone. Copy the settings and add them yourself.'))
+    try { all = JSON.parse(text.trim() || '{}') } catch { throw new Error($t('Its settings file couldn’t be read, so it wasn’t changed. Copy the settings and add them yourself.')) }
+    if (!all || typeof all !== 'object' || Array.isArray(all)) throw new Error($t('Its settings file has an unexpected format, so it wasn’t changed. Copy the settings and add them yourself.'))
     fs.writeFileSync(`${file}.before-commonplace`, text)
   }
   all.mcpServers = { ...(all.mcpServers || {}), commonplace: server }

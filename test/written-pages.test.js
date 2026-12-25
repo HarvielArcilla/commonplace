@@ -79,5 +79,5 @@ test('what’s jotted down goes under today, in one page, in order', async (t) =
   const s = text(id)
   assert.equal(s.match(/^## /gm).length, 1)
   assert.ok(s.indexOf('First thought') < s.indexOf('Second'))
-  assert.equal(drive.list().filter((f) => f.title === 'Jottings').length, 1)
+  assert.equal(drive.list().filter((f) => f.title === 'Quick notes').length, 1)
 })

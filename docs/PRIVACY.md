@@ -1,58 +1,60 @@
-# Who can see what
+# Privacy
 
-commonplace has no company behind it and no server of its own. This page says what still leaves your computer, who it reaches, and what you can do about it.
+commonplace has no company behind it and operates no servers. This page describes what information leaves your computer, who receives it, and how to limit it.
 
 ## Your files
 
-Everything sent is encrypted with the file's own key, which only the people with access have. Nobody in between can read it: not your internet provider, not a relay, not the network commonplace finds other computers on. The exception is an [always-on computer](../README.md#always-on-computers) that someone chooses to have keep a full copy of a folder: it's one of the folder's members, listed under Share, and whoever runs it could read what's in it.
+Everything sent is encrypted with the file’s own key, which only people with access have. No one in between can read it, including your internet provider, relays and the peer-to-peer network. The exception is an [always-on computer](../README.md#always-on-computers) that someone has chosen to keep a full copy of a folder. It’s a member of the folder, it’s listed under Share, and the person who operates it could read the folder’s contents.
 
-## Your network address
+## Your IP address
 
-A network (IP) address says roughly where you are and who your internet provider is. Computers that talk directly have to know each other's, so by default these can see yours:
+An IP address indicates your approximate location and your internet provider. Computers that connect directly must know each other’s address. By default, the following parties can see yours:
 
 | Who | When | What else they learn |
 |---|---|---|
-| People who have a file with you | while you're both online | that it's you |
-| People you've removed from a file | not any more | nothing new from the file |
-| The public network computers find each other on (a distributed hash table) | while commonplace runs | scrambled numbers that stand for files; not names, contents or people |
-| An always-on computer that keeps your files | while commonplace runs | with sealed copies, how much there is and when it changes; with full copies, what's in them |
-| STUN servers (Cloudflare and Google, unless you change them) | when you join a call | nothing |
-| GitHub | when checking for a new version | nothing |
-| Google, on Windows and Linux | when the spelling checker fetches its dictionary | which language |
-| Hugging Face | once, if you download the model that writes down what's said | nothing about you or what's said; that happens on your computer |
-| Your mail provider | if you connect a mailbox | what any mail app tells it |
+| People who share a file with you | While you’re both online | Your identity in commonplace |
+| People you’ve removed from a file | No longer | Nothing new from the file |
+| The public network that computers use to find each other (a distributed hash table) | While commonplace is running | Opaque identifiers for files, but no names, contents or people |
+| An always-on computer that keeps your files | While commonplace is running | With encrypted copies, their size and when they change. With full copies, their contents |
+| STUN servers (Cloudflare and Google by default) | When you join a call | Nothing |
+| GitHub | When checking for updates | Nothing |
+| Google, on Windows and Linux | When the spell checker downloads a dictionary | The language |
+| Hugging Face | Once, if you download the transcription model | Nothing. Transcription runs on your computer |
+| Your mail provider | If you connect a mailbox | What any mail app provides |
 
-Someone who shares a file with you can also tell how many files and shared folders you sync, as scrambled numbers; not their names, their contents or who else has them.
+Someone who shares a file with you can also determine how many files and shared folders you sync, but not their names, their contents or who else has them.
 
-When you remove someone, everyone else moves to a new meeting place that only those who are still in can work out, and their computers let go of that person's. (If your computer was off at the time, it moves as soon as it hears of it.)
+When you remove someone, the remaining members move to a new network address for the file, which only they can derive, and disconnect from that person. If your computer was offline at the time, it follows as soon as it receives the change.
 
-Nothing you open in commonplace (a web page, an email, a document) can load anything from the internet, so a file can't report back that you've read it.
+Content that you open in commonplace, such as a web page, email or document, can’t load anything from the internet, so it can’t report that you opened it.
 
-### Keeping it from the people you share with
+### Hiding your address from people you share with
 
-**Settings → Network → Only connect through always-on computers.** Your computer then neither announces your files nor takes connections from anyone but the [always-on computers](../README.md#always-on-computers) that keep those files. Edits still arrive as they're made. This needs a third computer, one that stays on: an old laptop, a Raspberry Pi or a small cloud machine, yours or someone's you trust. commonplace doesn't run any. The Share and Join dialogs say which way it is before anything is shared. Some things to know:
+Turn on **Settings → Network → IP address privacy → Connect only through always-on computers**. Your computer then stops announcing your files, and connects only to the [always-on computers](../README.md#always-on-computers) that keep them. Edits still arrive in real time. This requires a third computer that stays on, operated by you or someone you trust. The Share and Join dialogs indicate which mode is in use before anything is shared.
 
-- A file that no always-on computer keeps syncs only on your own network while this is on. The setting says how many of yours that is.
-- Guests (people with access only while you're online) and new invites to files that none keeps need a direct connection.
-- Calls always go directly. commonplace asks before you join one.
-- If the always-on computer is at your home, others reach it there, and see that address. Use one that's somewhere else.
+While this setting is on:
 
-### Keeping it from everyone
+- Files that aren’t kept by an always-on computer sync only on your local network. The setting shows how many files this affects.
+- Guest access, and new invites to files that no always-on computer keeps, require a direct connection.
+- Calls always connect directly. commonplace asks before you join one.
+- If the always-on computer is in your home, others can see that address. Use one in another location.
 
-Use a VPN, or a similar service. That covers the public network, always-on computers, calls and update checks too, and commonplace needs no settings for it.
+### Hiding your address from everyone
 
-### Codes for adding a computer
+Use a VPN or a similar service. It also covers the public network, always-on computers, calls and update checks, and requires no configuration in commonplace.
 
-Adding an always-on computer, or linking another computer of yours, takes a short code from one screen to the other. The code only helps them find each other. Before anything is sent, both show three words made from the connection itself, and you say whether they're the same. Someone who read the code can't match them: they get one blind try in sixteen million, with you looking. A code works once, for an hour (15 minutes for your Drive).
+### Pairing codes
+
+Adding an always-on computer, or linking another of your computers, uses a short code that only helps the two computers find each other. Before any data is sent, both show three words derived from the connection, and you confirm that they match. Someone who intercepts the code can’t reproduce the words: they have one attempt with a chance of one in sixteen million. A code works once and expires after an hour (15 minutes when linking your Drive).
 
 ## AI tools
 
-None can see anything unless you let one in, under Settings → AI tools, and choose files for it. It connects through a socket only programs you run on this computer can open, with a key of its own, never over the network. What it reads, it sends to whoever makes it, under their terms; that includes what other people wrote in files they shared with you. Files their owner doesn't let people copy can't be given to one.
+An AI tool can’t access anything until you connect it under Settings → AI tools and select files for it. It connects through a local socket with its own key, never over the network. Content that it reads is sent to the company that provides it, under that company’s terms. This includes content that other people wrote in files they shared with you. Files whose owner has turned off copying can’t be made available to an AI tool.
 
 ## Automations
 
-They run on your computer and are kept there, encrypted as your files are. What they do in a file is done in your name, and seen by the people in that file like anything else you do there. The automation itself isn't: nobody else can see it or change what it does as you.
+Automations run on your computer and are stored there, encrypted like your files. Changes they make to a file appear in your name and are visible to everyone with that file. The automation itself is visible only to you.
 
-## What stays on your computer
+## Data that never leaves your computer
 
-What you search for, the index of words in your files (the ones read from pictures and scans too), sound that's being written down, lighter copies of videos, your Summary, which files you've read, and your mail password never leave it.
+Searches, the search index (including text recognized in images and scans), audio being transcribed, video proxies, your Summary, your reading history and your mail password.

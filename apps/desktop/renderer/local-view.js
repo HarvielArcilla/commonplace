@@ -160,7 +160,7 @@ export async function drawLocal ({ quiet = false } = {}) {
   list.replaceChildren(
     el('div', { class: 'ledger-head', 'aria-hidden': 'true' }, el('span', {}, $t('Name')), el('span'), el('span', {}, $t('Size')), el('span', {}, $t('Changed')), el('span')),
     ...rows,
-    ...(res.truncated ? [el('p', { class: 'file-note' }, $t('This folder has more than 5,000 things in it; the first 5,000 are shown.'))] : []))
+    ...(res.truncated ? [el('p', { class: 'file-note' }, $t('This folder contains more than 5,000 items. The first 5,000 are shown.'))] : []))
   back()
 }
 

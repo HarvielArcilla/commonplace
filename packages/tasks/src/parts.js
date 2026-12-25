@@ -18,7 +18,7 @@ import { cardMap, idFrom } from './where.js'
 import { newCardFields } from './issues.js'
 import { addDays, addMonths, dayOf, isDay } from './days.js'
 
-export const UNITS = { day: 'day', week: 'week', month: 'month' }
+export const UNITS = { day: $t('days'), week: $t('weeks'), month: $t('months') }
 const MAX_STEPS = 200
 const MAX_REFS = 50
 const REF = /^([0-9a-f]{32}|https?:\/\/\S{1,2000})$/i
@@ -94,7 +94,12 @@ export function cleanRepeat (r) {
   return r && UNITS[r.unit] && every >= 1 && every <= 365 ? { every, unit: r.unit } : null
 }
 
-export const repeatName = (r) => (!r ? '' : r.every === 1 ? $t('Every {UNITS}', { UNITS: UNITS[r.unit] }) : $t('Every {every} {UNITS}s', { every: r.every, UNITS: UNITS[r.unit] }))
+const EVERY = {
+  day: (n) => $t('{n, plural, one {Every day} other {Every # days}}', { n }),
+  week: (n) => $t('{n, plural, one {Every week} other {Every # weeks}}', { n }),
+  month: (n) => $t('{n, plural, one {Every month} other {Every # months}}', { n })
+}
+export const repeatName = (r) => (r ? EVERY[r.unit](r.every) : '')
 
 export function nextDue (repeat, due, today = dayOf()) {
   const from = isDay(due) ? due : today

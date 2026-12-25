@@ -379,7 +379,7 @@ function studio (o, ydoc) {
     const octave = (by) => { v.octave = Math.max(0, Math.min(7, v.octave + by)); v.redrawPanel() }
     return el('div', { class: 'mu-piano' }, piano, el('div', { class: 'photo-buttons' },
       t.kind === 'drums' ? null : iconButton(icons.back1, $t('An octave lower'), () => octave(-1)), t.kind === 'drums' ? null : iconButton(icons.on1, $t('An octave higher'), () => octave(1)),
-      el('label', { class: 'check', title: $t('A plays C, W plays the black key above it, and so on (K)') }, el('input', { type: 'checkbox', checked: v.typing ? '' : null, onchange: (e) => { v.typing = e.target.checked; bar.draw() } }), $t('Musical typing'))))
+      el('label', { class: 'check', title: $t('Press A to play C, W for the black key above it, and so on (K)') }, el('input', { type: 'checkbox', checked: v.typing ? '' : null, onchange: (e) => { v.typing = e.target.checked; bar.draw() } }), $t('Musical typing'))))
   }
 
   // ---- putting things in ------------------------------------------------------------------------------------------------------

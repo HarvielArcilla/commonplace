@@ -138,7 +138,7 @@ export async function fieldDialog (v, field = null, after = undefined) {
     const rec = v.look().rows[0]
     if (!rec) return ''
     const x = r.value(t.id, rec, { ...d, id: '~try', type: 'formula', code })
-    return x?.error || $t('Result for {name}: {text}', { name: r.name(t.id, rec) || $t('the first record'), text: text({ ...d, type: 'formula' }, x) || '(empty)' })
+    return x?.error || $t('Result for {name}: {text}', { name: r.name(t.id, rec) || $t('the first record'), text: text({ ...d, type: 'formula' }, x) || $t('(empty)') })
   }
   function numberParts (more = []) {
     return [

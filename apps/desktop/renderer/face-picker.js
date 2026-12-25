@@ -8,7 +8,7 @@ import { faceNamed, facesByKind, installedFaces } from './typefaces.js'
 const MORE = '\u0000more'
 export function facePicker (now, onPick, attrs = {}) {
   const ours = facesByKind().map(([kind, faces]) => el('optgroup', { label: kind }, ...faces.map(([name]) => el('option', { value: name }, name))))
-  const own = el('optgroup', { label: $t('On this computer') }, faceNamed(now) ? null : el('option', { value: now }, now), el('option', { value: MORE }, $t('Show them…')))
+  const own = el('optgroup', { label: $t('On this computer') }, faceNamed(now) ? null : el('option', { value: now }, now), el('option', { value: MORE }, $t('Show items…')))
   const pick = el('select', { 'aria-label': $t('Typeface'), ...attrs, onchange: async () => {
     if (pick.value !== MORE) { onPick(pick.value); return }
     const list = await installedFaces()

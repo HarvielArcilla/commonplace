@@ -81,7 +81,7 @@ export class Templates {
   // A new file from a template, named after it unless told otherwise.
   async create (id, { title = null, folderId = null } = {}) {
     const t = this._find(id)
-    if (!t) throw new Error($t('That template is gone.'))
+    if (!t) throw new Error($t('This template no longer exists.'))
     if (t.app.type === 'project') return this.drive.createProject(title || t.name, folderId, { fill: t.build })
     return this.drive.create(t.app.type, title || t.name, { folderId, build: t.build })
   }
@@ -105,7 +105,7 @@ export class Templates {
     snap.getMap(META).delete('title')
     const bytes = Y.encodeStateAsUpdate(snap)
     snap.destroy()
-    if (bytes.length > MAX_BYTES) throw new Error($t('This file is too big to be a template.'))
+    if (bytes.length > MAX_BYTES) throw new Error($t('This file is too large to be a template.'))
     const id = randomBytes(8).toString('hex')
     fs.mkdirSync(this.dir, { recursive: true })
     this.drive.store.writeBeside(path.join(this.dir, `${id}.bin`), bytes)

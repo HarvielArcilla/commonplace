@@ -27,7 +27,7 @@ export function workBar (v, t) {
 }
 
 // In the list: whose it is, and done.
-export const workMark = (t) => (t.work.done ? el('span', { class: 'chip', title: $t('Done') }, $t('Done')) : t.work.who ? el('span', { class: 'chip who', title: $t('Assigned to {whoName}', { whoName: t.work.whoName || 'someone' }) }, initials(t.work.whoName)) : null)
+export const workMark = (t) => (t.work.done ? el('span', { class: 'chip', title: $t('Done') }, $t('Done')) : t.work.who ? el('span', { class: 'chip who', title: $t('Assigned to {whoName}', { whoName: t.work.whoName || $t('someone') }) }, initials(t.work.whoName)) : null)
 
 // What the team says about it.
 export function teamNotes (v, t) {

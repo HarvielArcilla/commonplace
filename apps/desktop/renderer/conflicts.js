@@ -51,7 +51,7 @@ export async function conflictsDialog (docId) {
             class: 'btn',
             onclick: () => decide(c.id, `v${i}`, v.exists ? $t('Kept {isYou, select, true {your} other {{names}’s}} version', { names: !(names[i] === 'you') ? names[i] : '', isYou: names[i] === 'you' }) : $t('Deleted'))
           }, v.exists ? $t('Keep {isYou, select, true {yours} other {{names}’s}}', { names: !(names[i] === 'you') ? names[i] : '', isYou: names[i] === 'you' }) : $t('Delete'))),
-          c.versions.every((v) => v.exists) ? el('button', { type: 'button', class: 'btn', onclick: () => decide(c.id, 'both', $t('Kept both')) }, c.kind === 'title' ? $t('Combine both') : $t('Keep both')) : null,
+          c.versions.every((v) => v.exists) ? el('button', { type: 'button', class: 'btn', onclick: () => decide(c.id, 'both', $t('Both versions kept')) }, c.kind === 'title' ? $t('Combine both') : $t('Keep both')) : null,
           el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => decide(c.id, 'current', $t('Kept the merged text')) }, $t('Keep merged text')))
         : null
       return el('section', { class: 'conflict' },
@@ -64,7 +64,7 @@ export async function conflictsDialog (docId) {
     d.replaceChildren(el('form', { method: 'dialog' },
       el('h2', {}, list.length === 1 ? $t('1 conflict') : $t('{listCount} conflicts', { listCount: list.length })),
       el('p', {}, isOwner
-        ? $t('These were edited by two people while their computers weren’t connected. Everything else merged on its own. Choose what to keep; your choice reaches everyone.')
+        ? $t('Two people edited these while their computers weren’t connected. All other changes were merged automatically. Choose which version to keep. Your choice applies to everyone.')
         : $t('Two people edited these while their computers weren’t connected. {name} decides which version to keep. You can keep working in the meantime.', { name: file?.owner?.name || $t('The owner') })),
       el('div', { class: 'conflict-list' }, ...items),
       el('div', { class: 'dialog-actions' }, el('button', { class: 'btn btn-primary', value: 'done' }, $t('Done')))))

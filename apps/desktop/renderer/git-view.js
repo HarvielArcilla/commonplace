@@ -89,7 +89,7 @@ async function branchMenu (anchor, l, s, again) {
   const swap = (b) => act(null, l, 'switchTo', $t('Switched to {name}', { name: b.name.replace(/^[^/]+\//, (m) => (b.remote ? '' : m)) }), again, b.name)
   const others = list.filter((b) => !b.on)
   openMenu(anchor, [
-    { label: $t('New branch…'), icon: icons.plus, disabled: !s.head, onSelect: async () => { const name = await promptText({ title: $t('New branch'), label: $t('Name'), placeholder: 'try-something', confirm: $t('Create'), body: $t('Starts from {branch}, including your uncommitted changes.', { branch: s.branch || 'here' }) }); if (name) act(null, l, 'switchTo', $t('Switched to {name}', { name }), again, name.replace(/\s+/g, '-'), { create: true }) } },
+    { label: $t('New branch…'), icon: icons.plus, disabled: !s.head, onSelect: async () => { const name = await promptText({ title: $t('New branch'), label: $t('Name'), placeholder: 'try-something', confirm: $t('Create'), body: $t('Starts from {branch}, including your uncommitted changes.', { branch: s.branch || $t('this branch') }) }); if (name) act(null, l, 'switchTo', $t('Switched to {name}', { name }), again, name.replace(/\s+/g, '-'), { create: true }) } },
     others.length && s.branch ? { label: $t('Merge into {branch}…', { branch: s.branch }), onSelect: () => openMenu(anchor, others.slice(0, 25).map((b) => ({ label: b.name, onSelect: () => act(null, l, 'merge', $t('Merged {name} into {branch}', { name: b.name, branch: s.branch }), again, b.name) })), { align: 'end', label: $t('Branch') }) } : null,
     list.length ? { sep: true } : null,
     ...list.slice(0, 25).map((b) => ({ label: b.name, hint: b.at ? ago(b.at) : null, checked: b.on, onSelect: () => { if (!b.on) swap(b) } })),
@@ -139,7 +139,7 @@ export async function drawChanges (list, again, openFile) {
   const every = el('input', { type: 'checkbox', 'aria-label': $t('All'), onchange: () => { draft.out = new Set(every.checked ? [] : s.changes.map((c) => c.path)); for (const b of rows.querySelectorAll('input')) b.checked = every.checked; ready() } })
   const ready = () => {
     const n = going().length
-    go.textContent = s.merging ? $t('Complete the merge') : n === s.changes.length ? $t('Commit to {branch}', { branch: s.branch || 'here' }) : $t('Commit {n, plural, one {# file} other {# files}} to {branch}', { n, branch: s.branch || 'here' })
+    go.textContent = s.merging ? $t('Complete the merge') : n === s.changes.length ? $t('Commit to {branch}', { branch: s.branch || $t('this branch') }) : $t('Commit {n, plural, one {# file} other {# files}} to {branch}', { n, branch: s.branch || $t('this branch') })
     go.disabled = !n || !message.value.trim()
     every.checked = n === s.changes.length
     every.indeterminate = n > 0 && n < s.changes.length

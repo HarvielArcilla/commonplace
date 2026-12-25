@@ -119,7 +119,7 @@ function drawList (v) {
     },
     el('span', { class: 'contact-initials', 'aria-hidden': 'true' }, initials(name)),
     el('span', { class: 'contact-row-text' }, el('span', { class: 'contact-row-name' }, c.name ? name : el('em', {}, name)), sub ? el('span', { class: 'contact-row-sub' }, sub) : null),
-    c.person ? el('span', { class: 'contact-here', title: $t('On commonplace as {name}', { name: c.person.name || 'someone' }) }, 'c.') : null))
+    c.person ? el('span', { class: 'contact-here', title: $t('On commonplace as {name}', { name: c.person.name || $t('someone') }) }, 'c.') : null))
   }
   v.list.replaceChildren(...rows)
 }
