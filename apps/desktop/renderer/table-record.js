@@ -32,6 +32,7 @@ export function drawRecord (v) {
     }, i === 0 ? (isEmpty(value) ? el('span', { class: 'tr-empty' }, 'Untitled') : showCell(v, f, value, { full: true })) : isEmpty(value) && f.type !== 'check' ? el('span', { class: 'tr-empty' }, can ? 'Empty' : '') : showCell(v, f, value, { full: true }))
     const edit = () => { v.editing = true; editCell(v, box, tableId, rec, f, { done: (move) => { v.editing = false; v.render(); if (move === 'right') v.panel.querySelectorAll('.tr-value.can')[[...v.panel.querySelectorAll('.tr-value')].filter((x) => x.classList.contains('can')).findIndex((x) => x.dataset.field === f.id) + 1]?.focus() } }) }
     box.dataset.field = f.id
+    if (v.isDouble?.(tableId, f, rec.id)) { box.classList.add('tg-double'); box.title = 'Another record has this number too. Change one of them.' }
     return i === 0 ? box : el('div', { class: 'tr-line' }, el('div', { class: 'tr-label', title: TYPES[f.type].name }, svg(TYPE_ICON[f.type]), el('span', {}, f.name)), box)
   }
   v.panel.replaceChildren(

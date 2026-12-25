@@ -5,6 +5,7 @@ import { chosenVersions } from '@commonplace/core/container'
 import { TABLES, initTables, readTables, readFields, readRecords, recordsMap, readRecord, tableMap } from './model.js'
 import { reader, text } from './values.js'
 import { look } from './views.js'
+import { PAGES, BLOCKS } from './pages.js'
 import { tableTemplates } from './templates.js'
 
 function preview (ydoc) {
@@ -68,7 +69,7 @@ export const tablesApp = {
   name: 'Table',
   description: 'Records with typed columns, linked to each other, seen as a grid, a board, a calendar or cards. Imports and exports .csv files.',
   schemaVersion: 1,
-  exports: ['csv'],
+  exports: ['csv', 'pdf'],
   initContent (ydoc) { initTables(ydoc) },
   preview,
   words,
@@ -79,7 +80,7 @@ export const tablesApp = {
   snapshotUnit: (u) => (u ? JSON.stringify(u.value) : null),
   placeOf: (_ydoc, _key, u) => u?.where || '',
   templates: tableTemplates,
-  history: { roots: [{ name: TABLES, type: 'map' }] }
+  history: { roots: [TABLES, PAGES, BLOCKS].map((name) => ({ name, type: 'map' })) }
 }
 
 export { readRecord }

@@ -9,7 +9,8 @@
     "./views": "./src/views.js",
     "./csv": "./src/csv.js",
     "./notion": "./src/notion.js",
-    "./places": "./src/places.js"
+    "./places": "./src/places.js",
+    "./pages": "./src/pages.js"
   },
   "dependencies": {
     "@commonplace/core": "0.1.0",

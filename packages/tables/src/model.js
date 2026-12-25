@@ -141,11 +141,17 @@ export function updateField (ydoc, tableId, id, patch) {
   if (!f) return
   change(ydoc, () => {
     if (patch.type && patch.type !== f.get('type')) convertField(ydoc, tableId, id, patch.type, patch)
+    const begins = patch.each && !f.get('each')
     for (const [k, v] of Object.entries(patch)) {
       if (k === 'type') continue
       if (k === 'name') f.set('name', freeName(ydoc, tableId, v, id))
       else if (v === null || v === undefined) f.delete(k)
       else f.set(k, v)
+    }
+    // A column that starts to number them numbers those already there.
+    if (begins && f.get('type') === 'number') {
+      let n = nextNumbers(ydoc, tableId, recordsMap(ydoc, tableId))[id]
+      for (const r of readRecords(ydoc, tableId)) if (typeof r[id] !== 'number') recordsMap(ydoc, tableId).get(r.id).set(id, n++)
     }
   })
 }
@@ -202,6 +208,9 @@ export function addNamed (ydoc, tableId, name, by = null) {
   return v == null ? null : addRecord(ydoc, tableId, { [f.id]: v }, { by })
 }
 
+// How a number that counts records is written: INV-0012.
+export const numbered = ({ each }, n) => `${each.prefix || ''}${String(n).padStart(Math.min(12, each.digits || 0), '0')}`
+
 // ---- what a cell holds -------------------------------------------------------------
 
 // A stored value as words, for copying, CSV and changing a column's kind.
@@ -216,6 +225,7 @@ export function asText (field, v, nameOf = () => null) {
     case 'file': return v.map?.((x) => x.name).join(', ') || ''
     case 'place': return placeText(v)
     case 'link': return v.map?.((id) => nameOf(id)).filter(Boolean).join(', ') || ''
+    case 'number': return field.each ? numbered(field, v) : String(v)
     default: return String(v)
   }
 }
@@ -246,6 +256,7 @@ export function fromText (field, text, idOf = () => null) {
   const several = () => s.split(/\s*,\s*/).filter(Boolean)
   switch (field.type) {
     case 'number': case 'rating': {
+      if (field.each) return Number(/(\d+)\D*$/.exec(s)?.[1] ?? NaN) || null
       const clean = s.replace(/[\s,]|^[^\d.()+-]+|[^\d.)%]+$/g, '')
       const minus = /^\(.*\)$/.test(clean)
       const n = Number(clean.replace(/[()%]/g, ''))
@@ -266,19 +277,46 @@ export function fromText (field, text, idOf = () => null) {
 
 // ---- records ----------------------------------------------------------------------
 
-// The place at the end. (Remembered, for adding thousands one after another.)
-const ends = new WeakMap() // records -> { size, order } as of the last one added
-const atEnd = (map) => (ends.get(map)?.size === map.size ? ends.get(map).order + 1 : lastOrder(map))
+// The next of each column that numbers its records (INV-0012): one more than
+// the highest there is.
+function nextNumbers (ydoc, tableId, map) {
+  const out = {}
+  for (const [id, f] of fieldsMap(ydoc, tableId)) if (f.get('type') === 'number' && f.get('each')) out[id] = f.get('each').from || 1
+  for (const id of Object.keys(out)) for (const r of map.values()) { const n = r.get(id); if (typeof n === 'number' && n >= out[id]) out[id] = Math.floor(n) + 1 }
+  return out
+}
+// How many there are, the place at the end and the next numbers: found once
+// for all that one change adds. (Asking a Y.Map its size reads all of it.)
+const adding = new WeakMap() // a change -> Map(records -> { size, order, numbers })
+function endOf (tr, ydoc, tableId, map) {
+  if (!adding.has(tr)) adding.set(tr, new Map())
+  const known = adding.get(tr)
+  if (!known.has(map)) known.set(map, { size: map.size, order: lastOrder(map), numbers: nextNumbers(ydoc, tableId, map) })
+  return known.get(map)
+}
+// The next number for a record in one of those columns.
+export const nextNumber = (ydoc, tableId, fieldId) => nextNumbers(ydoc, tableId, recordsMap(ydoc, tableId))[fieldId] ?? null
+// Two people adding one at once, apart, give both the same number: those
+// that aren't the only one with theirs.
+export function doubled (ydoc, tableId, fieldId) {
+  const by = new Map()
+  for (const [id, r] of recordsMap(ydoc, tableId) || []) { const n = r.get(fieldId); if (typeof n === 'number') by.set(n, [...(by.get(n) || []), id]) }
+  return new Set([...by.values()].filter((all) => all.length > 1).flat())
+}
 
 export function addRecord (ydoc, tableId, values = {}, { after, by = null, id = newId() } = {}) {
   const map = recordsMap(ydoc, tableId)
   if (!map) return null
-  if (map.size >= MAX_RECORDS) throw new Error(`A table holds up to ${MAX_RECORDS.toLocaleString('en')} records.`)
-  change(ydoc, () => {
+  change(ydoc, (tr) => {
+    const end = endOf(tr, ydoc, tableId, map)
+    if (end.size >= MAX_RECORDS) throw new Error(`A table holds up to ${MAX_RECORDS.toLocaleString('en')} records.`)
     const now = Date.now()
-    const order = after === undefined ? atEnd(map) : placeAfter(readRecords(ydoc, tableId), after, '~order')
-    map.set(id, fill(new Y.Map(), { ...values, '~order': order, '~at': now, ...(by ? { '~by': by } : {}) }))
-    if (after === undefined) ends.set(map, { size: map.size, order })
+    const order = after === undefined ? end.order : placeAfter(readRecords(ydoc, tableId), after, '~order')
+    const own = {}
+    for (const [f, n] of Object.entries(end.numbers)) { own[f] = values[f] ?? n; end.numbers[f] = Math.max(n, Math.floor(own[f]) + 1 || n) }
+    map.set(id, fill(new Y.Map(), { ...values, ...own, '~order': order, '~at': now, ...(by ? { '~by': by } : {}) }))
+    end.size++
+    end.order = Math.max(end.order, Math.floor(order) + 1)
   })
   return id
 }
@@ -327,7 +365,9 @@ export const moveRecord = (ydoc, tableId, id, afterId) => change(ydoc, () => {
 
 export function duplicateRecord (ydoc, tableId, id, by = null) {
   const { id: _, ...values } = readRecord(ydoc, tableId, id) || {}
-  return addRecord(ydoc, tableId, Object.fromEntries(Object.entries(values).filter(([k]) => k[0] !== '~')), { after: id, by })
+  // (A number of its own, where records are numbered.)
+  const numbered = new Set(readFields(ydoc, tableId).filter((f) => f.each).map((f) => f.id))
+  return addRecord(ydoc, tableId, Object.fromEntries(Object.entries(values).filter(([k]) => k[0] !== '~' && !numbered.has(k))), { after: id, by })
 }
 
 // ---- views -----------------------------------------------------------------------

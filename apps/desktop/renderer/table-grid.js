@@ -8,6 +8,7 @@ import { TOTALS, totalsFor, totalOf } from '@commonplace/tables/views'
 import { parseCsv } from '@commonplace/sheets/convert'
 import { el, svg, openMenu, toast, plural, confirmAction } from './ui.js'
 import { icons } from './icons.js'
+import { pagesOf } from './table-pages.js'
 import { showCell, editCell, editable, me, optionChip } from './table-cells.js'
 import { fieldDialog, TYPE_ICON } from './table-fields.js'
 import { closePick } from './pick-list.js'
@@ -52,6 +53,7 @@ export function drawGrid (v) {
       onclick: () => { const again = v.at?.rec === rec.id && v.at.field === f.id; pick(rec.id, f.id); if (f.type === 'check' || again) edit() },
       ondblclick: () => { if (f.type !== 'check') edit() }
     }, showCell(v, f, r.value(t.id, rec, f)))
+    if (v.isDouble?.(t.id, f, rec.id)) { node.classList.add('tg-double'); node.title = 'Another record has this number too. Change one of them.' }
     return node
   }
   const row = (line, y) => {
@@ -233,6 +235,7 @@ export async function removeRecords (v, ids) {
 export function recordMenu (v, anchor, rec) {
   openMenu(anchor, [
     { label: 'Open', icon: icons.panelRight, onSelect: () => v.openRecord(v.table.id, rec.id) },
+    ...pagesOf(v).slice(0, 5).map((p) => ({ label: `Show as ${p.name}`, icon: icons.paged, onSelect: () => v.goPage(p.id, rec.id) })),
     ...(v.writable ? [
       { label: 'Add one below', onSelect: () => v.addRecord({}, rec.id) },
       { label: 'Duplicate', onSelect: () => duplicateRecord(v.ydoc, v.table.id, rec.id, me()) },

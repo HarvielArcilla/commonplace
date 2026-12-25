@@ -2,7 +2,7 @@
 // settings of each kind (a list's choices, the table a link points at, a
 // formula). And a table's name.
 
-import { TYPES, COLORS, readTables, readFields, addField, updateField, addTable, renameTable, deleteTable, optionsFrom, newId } from '@commonplace/tables/model'
+import { TYPES, COLORS, readTables, readFields, addField, updateField, addTable, renameTable, deleteTable, optionsFrom, numbered, nextNumber, newId } from '@commonplace/tables/model'
 import { HOW, storeFormula, showFormula, formulaReads, reader, text } from '@commonplace/tables/values'
 import { el, svg, promptText, confirmAction, toast, cleanError } from './ui.js'
 import { icons } from './icons.js'
@@ -48,7 +48,7 @@ export function fieldDialog (v, field = null, after = undefined) {
   const pick = el('div', { class: 'fd-kinds', role: 'radiogroup', 'aria-label': 'What it holds' }, ...kinds.map((k) => el('button', { type: 'button', class: 'fd-kind', role: 'radio', 'data-kind': k, onclick: () => { d.type = k; draw() } }, svg(TYPE_ICON[k]), TYPES[k].name)))
 
   const parts = {
-    number: numberParts,
+    number: () => [...(d.each ? [] : numberParts()), ...countParts()],
     rollup () {
       const link = links.find((f) => f.id === (d.link ||= links[0]?.id))
       const of = link ? readFields(ydoc, link.table) : []
@@ -123,6 +123,17 @@ export function fieldDialog (v, field = null, after = undefined) {
       select('Shown as', [['', 'A number'], ['money', 'Money'], ['percent', 'Percent'], ...more], d.format || '', (x) => { d.format = x || null; draw() }),
       d.format === 'money' ? select('Currency', MONEY.map((m) => [m, m]), d.currency || 'USD', (x) => { d.currency = x }) : null,
       d.format === 'date' ? null : select('Decimal places', [['', 'As many as it has'], ...[0, 1, 2, 3, 4].map((n) => [n, n])], d.decimals ?? '', (x) => { d.decimals = x === '' ? null : Number(x) })
+    ]
+  }
+  // A column that numbers records: INV-0001, INV-0002.
+  function countParts () {
+    const says = el('p', { class: 'field-note' })
+    const draw2 = () => { says.textContent = `The next is ${numbered(d, field?.each ? nextNumber(ydoc, t.id, field.id) : d.each.from || 1)}. If two people add one at the same moment while apart, both are marked so one can be changed.` }
+    const box = (label, attrs, set) => el('label', { class: 'field' }, label, el('input', { ...attrs, oninput: (e) => { d.each = { ...d.each, ...set(e.target.value) }; draw2() } }))
+    if (d.each) draw2()
+    return [
+      tickbox('Number each record as it’s added', Boolean(d.each), (on) => { d.each = on ? { prefix: '', digits: 4 } : null; draw() }),
+      ...(d.each ? [box('Before the number', { type: 'text', value: d.each.prefix || '', placeholder: 'INV-', maxlength: '20' }, (x) => ({ prefix: x })), box('Digits', { type: 'number', value: d.each.digits || 0, min: 0, max: 12 }, (x) => ({ digits: Math.max(0, Math.min(12, Math.round(Number(x)) || 0)) })), box('Starting from', { type: 'number', value: d.each.from || 1, min: 1 }, (x) => ({ from: Math.max(1, Math.round(Number(x)) || 1) })), says] : [])
     ]
   }
   function optionParts () {

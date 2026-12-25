@@ -5,7 +5,8 @@
 // something changes.
 
 import * as Y from 'yjs'
-import { TABLES, readViews, addRecord, updateView, namesOf, recordsMap } from '@commonplace/tables/model'
+import { TABLES, readViews, addRecord, updateView, namesOf, recordsMap, doubled } from '@commonplace/tables/model'
+import { PAGES, BLOCKS } from '@commonplace/tables/pages'
 import { reader } from '@commonplace/tables/values'
 import { look } from '@commonplace/tables/views'
 import { addCsv } from '@commonplace/tables/csv'
@@ -22,6 +23,7 @@ import { drawMap } from './table-map.js'
 import { drawRecord } from './table-record.js'
 import { nameTable, removeTable } from './table-fields.js'
 import { filterMenu, sortMenu, groupMenu, columnsMenu, dateMenu, placeMenu, addViewMenu, viewMenu, VIEW_ICON } from './table-tools.js'
+import { pagesOf, newPage, pageMenu, drawPage, drawPageBar, drawPagePanel, fitPage, exportPages } from './table-pages.js'
 import { closePick } from './pick-list.js'
 import { edit as automate } from './automations-view.js'
 import { me } from './table-cells.js'
@@ -31,7 +33,7 @@ const DRAW = { grid: drawGrid, board: drawBoard, calendar: drawCalendar, gallery
 export function mountTable (o) {
   const { ydoc } = o
   const v = { o, ydoc, writable: true, table: null, view: null, open: null, openTable: null, chosen: new Set(), query: '', mine: {}, editing: false }
-  v.undo = new Y.UndoManager(ydoc.getMap(TABLES), { trackedOrigins: new Set(['local', null]), captureTimeout: 300 })
+  v.undo = new Y.UndoManager([TABLES, PAGES, BLOCKS].map((name) => ydoc.getMap(name)), { trackedOrigins: new Set(['local', null]), captureTimeout: 300 })
   v.main = el('div', { class: 'tb-main' })
   v.panel = el('aside', { class: 'tb-panel', hidden: true })
   v.root = el('div', { class: 'tb-app' }, v.main, v.panel)
@@ -54,6 +56,10 @@ export function mountTable (o) {
     if (v.editing) return // (the cell being typed in stays; it's drawn after)
     looked = null
     settle()
+    if (v.page && !pagesOf(v).some((p) => p.id === v.page)) v.page = null
+    v.root.classList.toggle('on-page', Boolean(v.page))
+    if (v.page) return renderPage()
+    delete v.panel.dataset.for
     const node = (DRAW[v.view.type] || drawGrid)(v)
     const had = v.main.contains(document.activeElement) && v.view.type === 'grid'
     v.main.dataset.view = v.view.type
@@ -67,15 +73,43 @@ export function mountTable (o) {
     o.refreshMargin?.()
     markComments()
   }
+  function renderPage () {
+    const was = v.main.firstChild
+    const at = v.main.dataset.view === 'page' ? [was?.scrollLeft || 0, was?.scrollTop || 0] : [0, 0]
+    const focus = was?.contains(document.activeElement) ? document.activeElement.dataset.block : null
+    const node = drawPage(v)
+    v.main.dataset.view = 'page'
+    v.grid = null
+    v.main.replaceChildren(node)
+    node.scrollLeft = at[0]
+    node.scrollTop = at[1]
+    if (focus) node.querySelector(`[data-block="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true })
+    drawPagePanel(v)
+    fitPage(v)
+    drawPageBar(v)
+    o.refreshMargin?.()
+  }
+  const sizes = new ResizeObserver(() => { if (v.page) fitPage(v) })
+  sizes.observe(v.main)
   let frame = 0
-  const changed = () => { read = looked = null; if (!frame) frame = requestAnimationFrame(() => { frame = 0; v.render() }) }
+  // Numbers two records share (added apart, at the same moment).
+  let doubles = new Map()
+  v.isDouble = (tableId, f, recId) => {
+    if (!f.each) return false
+    if (!doubles.has(f.id)) doubles.set(f.id, doubled(ydoc, tableId, f.id))
+    return doubles.get(f.id).has(recId)
+  }
+  const changed = () => { read = looked = null; doubles = new Map(); if (!frame) frame = requestAnimationFrame(() => { frame = 0; v.render() }) }
   const map = ydoc.getMap(TABLES)
+  const laid = [PAGES, BLOCKS].map((name) => ydoc.getMap(name))
   map.observeDeep(changed)
+  for (const m of laid) m.observe(changed)
 
   // ---- doing things ---------------------------------------------------------------------
   v.goTable = (id) => { read = null; v.table = { id }; v.view = null; reset() }
   v.goView = (id) => { read = null; v.view = { id }; (v.last ||= {})[v.table.id] = id; reset() }
-  const reset = () => { closePick(); Object.assign(v, { at: null, scroll: null, chosen: new Set(), folded: null, further: null }); if (v.openTable !== v.table.id) v.open = null; v.render() }
+  v.goPage = (id, record = null) => { v.page = id; v.block = null; if (record) v.pageRecord = record; closePick(); v.scroll = null; v.render() }
+  const reset = () => { closePick(); Object.assign(v, { page: null, block: null, at: null, scroll: null, chosen: new Set(), folded: null, further: null }); if (v.openTable !== v.table.id) v.open = null; v.render() }
   // A change to a view is everyone's; when you can only look, it's your own.
   v.patchView = (patch, id = v.view.id) => { if (v.writable) { updateView(ydoc, v.table.id, id, patch); read = null } else v.mine[id] = { ...v.mine[id], ...patch }; v.render() }
   v.addRecord = (values = {}, after = undefined, { quiet = false, open = false } = {}) => {
@@ -136,6 +170,7 @@ export function mountTable (o) {
   const onKey = (e) => {
     const typing = e.target.closest?.('input, textarea, select, [contenteditable]')
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !typing && v.writable) { e.preventDefault(); if (e.shiftKey) v.undo.redo(); else v.undo.undo() }
+    if (e.key === 'Escape' && !typing && v.page && v.block) { v.block = null; v.render(); return }
     if (e.key === 'Escape' && !typing && v.open && !document.querySelector('dialog[open], .menu, .chooser')) v.openRecord(null)
   }
   document.addEventListener('keydown', onKey)
@@ -148,9 +183,9 @@ export function mountTable (o) {
     notes () { const n = v.reader().records(v.table.id).length; const seen = v.look().rows.length; return [{ text: seen === n ? plural(n, 'record').replace(/^\d+/, n.toLocaleString()) : `${seen.toLocaleString()} of ${n.toLocaleString()} records` }] },
     find (text) { v.query = text; v.render() },
     goToChange (c) { const [table, rec, field] = String(c.key || c.unit || '').split('|'); if (recordsMap(ydoc, table)?.has(rec)) { if (table !== v.table.id) v.goTable(table); v.at = { rec, field }; v.openRecord(table, rec) } },
-    async exportPayload () { return { payload: { tableId: v.table.id, view: { ...v.view, hidden: v.view.hidden || [] } } } },
-    exportFormats: { csv: 'CSV (.csv)' },
-    exportHints: { csv: 'This table, as this view shows it' },
+    async exportPayload (format) { if (format === 'pdf') return { payload: await exportPages(v) }; return { payload: { tableId: v.table.id, view: { ...v.view, hidden: v.view.hidden || [] } } } },
+    exportFormats: { csv: 'CSV (.csv)', pdf: 'PDF' },
+    exportHints: { csv: 'This table, as this view shows it', pdf: 'Its records, laid out on the page that’s open' },
     preview (update) {
       const old = new Y.Doc()
       Y.applyUpdate(old, update)
@@ -175,8 +210,10 @@ export function mountTable (o) {
     destroy () {
       cancelAnimationFrame(frame)
       closePick()
+      sizes.disconnect()
       v.map?.plate.stop()
       map.unobserveDeep(changed)
+      for (const m of laid) m.unobserve(changed)
       o.awareness.off('change', peersMoved)
       document.removeEventListener('keydown', onKey)
       v.undo.destroy()
@@ -230,7 +267,8 @@ function drawMargin (v) {
       { label: 'Empty table', icon: icons.plus, onSelect: () => nameTable(v) },
       { label: 'From a CSV file…', icon: icons.import, onSelect: () => fromCsv(v) }
     ], { label: 'New table' }), 'New table'),
-    group('Views', readViews(ydoc, t.id).map((x) => row(x.name, x.id === v.view.id, VIEW_ICON[x.type], () => v.goView(x.id), (b) => viewMenu(v, b, x))), (b) => addViewMenu(v, b), 'New view'))
+    group('Views', readViews(ydoc, t.id).map((x) => row(x.name, !v.page && x.id === v.view.id, VIEW_ICON[x.type], () => v.goView(x.id), (b) => viewMenu(v, b, x))), (b) => addViewMenu(v, b), 'New view'),
+    group('Pages', pagesOf(v).map((p) => row(p.name, p.id === v.page, icons.paged, () => v.goPage(p.id), (b) => pageMenu(v, b, p))), () => newPage(v), 'New page, for printing records'))
   return v.margin
 }
 

@@ -33,7 +33,7 @@ export function showCell (v, f, value, { full = false } = {}) {
     case 'lookup': return several(value, (x) => showCell(v, x.field, x.value), full)
     case 'url': return value ? el('a', { href: '#', class: 'cell-url', title: value, onclick: (e) => { e.preventDefault(); e.stopPropagation(); cp.openLink(/^[a-z]+:/i.test(value) ? value : `https://${value}`) } }, String(value).replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')) : ''
     case 'rating': return value ? el('span', { class: 'cell-rating', 'aria-label': `${value} of ${f.max || 5}` }, '★'.repeat(value), el('span', {}, '★'.repeat(Math.max(0, (f.max || 5) - value)))) : ''
-    case 'number': case 'rollup': return el('span', { class: typeof value === 'number' ? 'cell-number' : '' }, text(f, value))
+    case 'number': case 'rollup': return el('span', { class: typeof value === 'number' && !f.each ? 'cell-number' : '' }, text(f, value))
     case 'formula': return el('span', { class: typeof value === 'number' ? 'cell-number' : '' }, text(f, value))
     default: return text(f, value)
   }

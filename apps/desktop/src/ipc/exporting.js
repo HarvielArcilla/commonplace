@@ -80,7 +80,7 @@ export function registerExporting (handle, main) {
     if (file.kind === 'paint') return main.saveAs(file.title, format, Buffer.from(payload.bytes), { jpg: 'JPEG image', psd: 'Photoshop file' }[format] || 'PNG image')
     if (format === 'png') return main.saveAs(file.title, 'png', Buffer.from(String(payload.png || ''), 'base64'), 'PNG image')
     if (format === 'pptx') return main.saveAs(file.title, 'pptx', await exportPptx(doc.ydoc, { title: file.title }), 'PowerPoint presentation')
-    if (format === 'pdf') return main.saveAs(file.title, 'pdf', await pdfOf(doc, file, payload), 'PDF')
+    if (format === 'pdf') return main.saveAs((file.kind === 'table' && String(payload.name || '').slice(0, 120)) || file.title, 'pdf', await pdfOf(doc, file, payload), 'PDF')
     throw new Error(`Can't export as ${format}.`)
   })
 
@@ -107,6 +107,8 @@ export function registerExporting (handle, main) {
     if (file.kind === 'slides') return printPage(payload.page, { pageSize: { width: 13.333, height: 7.5 }, margins: { top: 0, right: 0, bottom: 0, left: 0 }, printBackground: true })
     // (A dashboard: one page, the size it is.)
     if (file.kind === 'dashboard') return printPage(payload.page, { pageSize: { width: Math.min(100, payload.width / 96), height: Math.min(180, payload.height / 96) }, margins: { top: 0, right: 0, bottom: 0, left: 0 }, printBackground: true })
+    // (Records, each on the paper its layout says: sizes in mm.)
+    if (file.kind === 'table') { const m = payload.margin / 25.4; return printPage(payload.page, { pageSize: { width: payload.w / 25.4, height: payload.h / 25.4 }, margins: { top: m, right: m, bottom: m, left: m }, printBackground: true }) }
     const setup = readPage(doc.ydoc)
     return printPage(payload.page, {
       pageSize: PAGE_SIZES[setup.size].pdf,

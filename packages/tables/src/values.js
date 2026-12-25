@@ -10,7 +10,7 @@
 
 import { evaluator, isError, serialDate, dateFromSerial, parses } from '@commonplace/sheets/formula'
 import { placeName, placeText } from './places.js'
-import { readTables, readFields, readRecords, asText } from './model.js'
+import { readTables, readFields, readRecords, asText, numbered } from './model.js'
 
 export const HOW = { count: 'How many', filled: 'How many filled in', sum: 'Sum', average: 'Average', min: 'Lowest', max: 'Highest', list: 'All of them', done: 'Share checked' }
 
@@ -180,6 +180,7 @@ export function text (f, v, { plain = false } = {}) {
   if (v == null || v === '' || v === false) return ''
   if (v.error) return plain ? '' : 'Error'
   if (v === true) return 'yes'
+  if (typeof v === 'number' && f.each) return numbered(f, v)
   if (typeof v === 'number') return plain ? String(v) : f.type === 'rollup' && ['count', 'filled'].includes(f.how) ? v.toLocaleString() : showNumber(v, f.type === 'rollup' && f.how === 'done' ? { format: 'percent' } : f)
   if (Array.isArray(v)) return v.map((x) => (x.field ? text(x.field, x.value, { plain }) : x.name)).filter(Boolean).join(', ')
   if (typeof v === 'object') return f.type === 'place' ? (plain ? placeText(v) : placeName(v)) : v.name || ''
