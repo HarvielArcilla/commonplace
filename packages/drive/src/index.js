@@ -73,14 +73,15 @@ const movesAnything = (event) => [...event.changes.keys].some(([id, { action, ol
 export class Drive extends EventEmitter {
   // transport: sync over the internet (Hyperswarm). lan: also find computers
   // on the same network directly, with or without internet (options for tests).
-  // readWords(bytes, name): the words in an uploaded file (words.js; optional).
+  // readWords(bytes, name): the words in an uploaded file, and wordsShown:
+  // those in pictures and scans (words.js; optional).
   // makeThumb(path): a small JPEG data URL for an uploaded image (optional).
   // policy: values that replace the default limits (see policy.js);
   // appVersion: this app's version, shown to the people you sync with.
   // storageKey: this computer's key for what's on its disk (Sealed; the
   // desktop app keeps it in the system keychain). Without one, it's kept in
   // a file next to the Drive.
-  constructor ({ dataDir, apps = [], swarm = {}, transport = true, lan = true, history = {}, deviceName = defaultDeviceName(), makeThumb = null, policy = {}, guestGraceMs = GUEST_GRACE_MS, appVersion = null, storageKey = null, filesRoot = null, readWords = null }) {
+  constructor ({ dataDir, apps = [], swarm = {}, transport = true, lan = true, history = {}, deviceName = defaultDeviceName(), makeThumb = null, policy = {}, guestGraceMs = GUEST_GRACE_MS, appVersion = null, storageKey = null, filesRoot = null, readWords = null, wordsShown = null }) {
     super()
     this.dataDir = dataDir
     this.policy = new Policy(dataDir, policy)
@@ -104,7 +105,7 @@ export class Drive extends EventEmitter {
     this.engine.isBlocked = (userId) => this.policy.isBlocked(userId)
     this.engine.answerLimit = () => this.policy.get('answersPerPerson')
     this.uploads = new Files(this, { makeThumb })
-    this.words = new Words(this, { readFile: readWords })
+    this.words = new Words(this, { readFile: readWords, shown: wordsShown })
     this.openFolders = new OpenFolders(this, { filesRoot })
     this.shared = new SharedFolders(this)
     this.activity = new Activity(this)

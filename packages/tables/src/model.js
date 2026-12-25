@@ -55,7 +55,7 @@ export const VIEW_TYPES = { grid: 'Grid', board: 'Board', calendar: 'Calendar', 
 
 
 const byOrder = (a, b) => (a.order || 0) - (b.order || 0) || (a.id < b.id ? -1 : 1)
-const listOf = (map) => (map ? mapsIn(map).map(([id, m]) => ({ id, ...m.toJSON() })).sort(byOrder) : [])
+const listOf = (map) => (map ? mapsIn(map).map(([id, m]) => { const x = m.toJSON(); return { ...x, id, name: typeof x.name === 'string' ? x.name : '' } }).sort(byOrder) : [])
 const lastOrder = (map) => { let n = 0; for (const m of map.values()) n = Math.max(n, m.get('order') ?? m.get('~order') ?? 0); return n + 1 }
 // A place after `afterId` (null: first) among things in order.
 function placeAfter (list, afterId, at = 'order') {

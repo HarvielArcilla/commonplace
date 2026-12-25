@@ -29,7 +29,7 @@ import { setRoom } from '@commonplace/projects/model'
 import { applyMarkdown } from '@commonplace/docs/markdown-in'
 import { bring, lookAt } from './bring.js'
 import { moveIn, movesFrom } from './move-in.js'
-import { wordsOf } from './words-of.js'
+import { mayShowWords, wordsOf, wordsShown } from './words-of.js'
 import { isJiraCsv, importJiraCsv, isTrelloJson, importTrelloJson } from '@commonplace/tasks/import'
 import { editable, openIpynb } from '@commonplace/notebook/ipynb'
 import { AiAccess } from './ai/access.js'
@@ -1132,10 +1132,11 @@ function registerIpc () {
   handle('policy:reset', () => drive.resetPolicy())
   handle('people:block', (_e, userId, name) => drive.block(userId, name))
   handle('people:unblock', (_e, userId) => drive.unblock(userId))
-  const appSettings = (s = readSettings()) => ({ spellcheck: s.spellcheck !== false, theme: THEMES.includes(s.theme) ? s.theme : 'system' })
+  const appSettings = (s = readSettings()) => ({ spellcheck: s.spellcheck !== false, readPictures: s.readPictures !== false, theme: THEMES.includes(s.theme) ? s.theme : 'system' })
   handle('settings:get', () => appSettings())
   handle('settings:set', (_e, patch = {}) => {
     const changes = {}
+    if ('readPictures' in patch) changes.readPictures = patch.readPictures !== false
     if ('spellcheck' in patch) changes.spellcheck = patch.spellcheck !== false
     if (THEMES.includes(patch.theme)) changes.theme = patch.theme
     const next = appSettings(writeSettings(changes))
@@ -1169,6 +1170,7 @@ function registerIpc () {
   handle('wiki:pages', (_e, docId) => links.wikiPages(String(docId)))
   handle('wiki:query', (_e, docId, rule) => links.wikiQuery(String(docId), rule && typeof rule === 'object' ? rule : {}))
   handle('wiki:backlinks', (_e, docId) => links.backlinks(String(docId)))
+  handle('words:shown', (_e, docId) => { if (!drive.mayTake(String(docId))) throw new Error('Whoever shared this doesn’t let its words be copied.'); return drive.words.inPicture(String(docId)) })
   handle('words:find', (_e, q) => drive.words.find(String(q || '').slice(0, 200)))
   handle('wiki:new-page', (_e, docId, title, options) => links.newPage(String(docId), String(title || ''), options || {}))
 
@@ -1261,7 +1263,7 @@ async function startDrive () {
   // COMMONPLACE_CHECKPOINT_SECONDS shortens the pause before a version is saved (for testing).
   const pause = Number(process.env.COMMONPLACE_CHECKPOINT_SECONDS) * 1000
   // (Spaces are kept as real files in ~/commonplace unless Sealed or stopped.)
-  drive = new Drive({ dataDir: app.getPath('userData'), storageKey, filesRoot: process.env.COMMONPLACE_FILES_ROOT || path.join(app.getPath('home'), 'commonplace'), apps: APPS, swarm: swarmOptions(), history: pause ? { idleMs: pause } : {}, makeThumb, readWords: wordsOf, appVersion: app.getVersion() })
+  drive = new Drive({ dataDir: app.getPath('userData'), storageKey, filesRoot: process.env.COMMONPLACE_FILES_ROOT || path.join(app.getPath('home'), 'commonplace'), apps: APPS, swarm: swarmOptions(), history: pause ? { idleMs: pause } : {}, makeThumb, readWords: wordsOf, wordsShown: { may: mayShowWords, read: wordsShown, when: () => readSettings().readPictures !== false && !powerMonitor.isOnBatteryPower() }, appVersion: app.getVersion() })
   drive.on('error', (err) => console.error('[commonplace]', err))
   mail = new Mail(drive)
   await localDocs?.destroy()

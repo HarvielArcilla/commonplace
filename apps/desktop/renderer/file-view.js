@@ -151,6 +151,7 @@ function doing (v, st) {
     if (['step', 'stp', 'brep'].includes(st.ext)) out.push({ app: true, label: 'Work on it in commonSolids', title: 'A new model, with this in it', run: () => run(() => useInModel(v)) })
     if (v.previewKind === 'page' || v.previewCode) out.push({ app: true, label: 'Edit in commonCode', title: 'A copy you edit together', run: () => run(() => cp.uploadToCode(v.o.docId), (id) => id && openFile(id)) })
     if (!st.risky) out.push({ label: 'Open in another app', icon: icons.share, run: () => run(() => cp.openFile(v.o.docId)) })
+    if (/^(png|jpe?g|webp|gif|bmp|pdf)$/.test(st.ext)) out.push({ label: 'Copy the words in it', icon: icons.text, title: 'Reads what a picture or a scan says', run: () => copyWords(v) })
     out.push({ label: 'Save a copy…', icon: icons.download, main: st.risky, run: () => run(() => cp.saveFileCopy(v.o.docId), (name) => name && toast(`Saved ${name}`)) })
     if (st.by !== state.me.userId) out.push({ label: 'Remove from this computer', icon: icons.trash, run: () => removeCopy(v, st) })
   } else if (st.hold) {
@@ -158,6 +159,13 @@ function doing (v, st) {
   }
   if (v.writable) out.push({ label: 'Upload a new version…', icon: icons.upload, run: () => run(() => cp.uploadVersion(v.o.docId), (ok) => ok && toast('New version uploaded')) })
   return out
+}
+async function copyWords (v) {
+  toast('Reading it…', null, { timeout: 60000 })
+  const text = await cp.wordsShown(v.o.docId).catch(() => null)
+  if (!text) { toast(text === null ? 'It couldn’t be read.' : 'No words were found in it.'); return }
+  await navigator.clipboard.writeText(text)
+  toast(`Copied ${text.split(/\s+/).length.toLocaleString()} words.`)
 }
 const button = (d) => el('button', { type: 'button', class: `btn${d.main ? ' btn-primary' : d.app ? '' : ' btn-quiet'}`, title: d.title, disabled: d.disabled || null, onclick: d.run }, d.label)
 

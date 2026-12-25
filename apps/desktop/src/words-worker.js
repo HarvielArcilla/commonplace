@@ -4,6 +4,7 @@
 
 import { parentPort } from 'node:worker_threads'
 import JSZip from 'jszip'
+import { withPdf } from './pdfjs.js'
 import { looksLikeText, decodeText } from '@commonplace/code'
 
 const MOST = 400e3
@@ -53,14 +54,7 @@ async function book (bytes) {
   return out.join('\n')
 }
 
-let pdfjs = null
-async function pdf (bytes) {
-  if (!pdfjs) {
-    globalThis.pdfjsWorker = await import('pdfjs-dist/legacy/build/pdf.worker.mjs')
-    pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
-  }
-  const task = pdfjs.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false, disableFontFace: true, useSystemFonts: false, verbosity: 0 })
-  const doc = await task.promise
+const pdf = (bytes) => withPdf(bytes, async (doc) => {
   const out = []
   let length = 0
   for (let n = 1; n <= Math.min(PAGES, doc.numPages) && length < MOST; n++) {
@@ -69,9 +63,8 @@ async function pdf (bytes) {
     out.push(text)
     length += text.length
   }
-  await task.destroy()
   return out.join('\n')
-}
+})
 
 // A letter: who, what about, and its words; not what's attached.
 function letter (bytes) {

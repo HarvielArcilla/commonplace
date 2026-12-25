@@ -5,4 +5,6 @@ apps/desktop/release/
 *.log
 apps/desktop/src/*.bundle.js
 apps/desktop/src/harfbuzz.wasm
+apps/desktop/src/ocr/
+apps/desktop/src/pdf/
 apps/desktop/src/*.bundle.js.map

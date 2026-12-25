@@ -96,6 +96,18 @@ await build({
 // (HarfBuzz, for the outlines of letters, looks for its other half beside it.)
 fs.copyFileSync('../../node_modules/harfbuzzjs/dist/harfbuzz.wasm', 'src/harfbuzz.wasm')
 
+// Reading the words in pictures: Tesseract, and what it knows of English.
+fs.mkdirSync('src/ocr', { recursive: true })
+for (const [from, to] of [['tesseract.js-core/tesseract-core-simd-lstm.wasm', 'tesseract.wasm'], ['tesseract.js-core/LICENSE', 'LICENSE.txt'], ['@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz', 'eng.traineddata.gz']]) fs.copyFileSync(`../../node_modules/${from}`, `src/ocr/${to}`)
+
+// What pdf.js needs for some PDFs (src/pdfjs.js, pdf-open.js).
+const pdfParts = { cmaps: /\.bcmap$|LICENSE/, standard_fonts: /./, wasm: /^(?!quickjs|LICENSE.*QUICKJS)/ }
+for (const [dir, which] of Object.entries(pdfParts)) {
+  const [from, to] = [`../../node_modules/pdfjs-dist/${dir}`, `src/pdf/${dir === 'standard_fonts' ? 'fonts' : dir}`]
+  fs.mkdirSync(to, { recursive: true })
+  for (const name of fs.readdirSync(from)) if (which.test(name)) fs.copyFileSync(`${from}/${name}`, `${to}/${name}`)
+}
+
 // The background process. What stays outside: Electron itself, native
 // code (networking, crypto), and libraries that load their own files at
 // run time (the Outlook, HEIC and HDF5 readers). These are the
@@ -104,7 +116,7 @@ export const RUNTIME = ['electron', 'hyperswarm', 'hyperdht', 'sodium-native', '
 
 await build({
   // (Data files are read, and workbooks saved, in threads of their own.)
-  entryPoints: { 'main.bundle': 'src/main.js', 'data-worker.bundle': 'src/data-worker.js', 'pack-worker.bundle': 'src/pack-worker.js', 'db-worker.bundle': 'src/db-worker.js', 'words-worker.bundle': 'src/words-worker.js', 'server.bundle': 'src/server.js' },
+  entryPoints: { 'main.bundle': 'src/main.js', 'data-worker.bundle': 'src/data-worker.js', 'pack-worker.bundle': 'src/pack-worker.js', 'db-worker.bundle': 'src/db-worker.js', 'words-worker.bundle': 'src/words-worker.js', 'ocr-worker.bundle': 'src/ocr-worker.js', 'server.bundle': 'src/server.js' },
   outdir: 'src',
   bundle: true,
   format: 'esm',
@@ -112,6 +124,7 @@ await build({
   target: ['node22'],
   external: RUNTIME,
   // (Bundled CommonJS libraries still call require() for Node's own modules.)
+  define: { __dirname: 'import.meta.dirname', __filename: 'import.meta.filename' },
   banner: { js: "import { createRequire as __cpRequire } from 'node:module'; const require = __cpRequire(import.meta.url);" },
   sourcemap: !release,
   minify: release,

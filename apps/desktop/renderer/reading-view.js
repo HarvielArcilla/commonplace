@@ -1,7 +1,7 @@
 // "A page to read in any browser": what an open file looks like, for
 // src/reading-page.js to put in a web page.
 
-import * as pdfjs from 'pdfjs-dist'
+import { openPdf } from './pdf-open.js'
 import { el, toast, dialog, cleanError } from './ui.js'
 import { state, cp } from './state.js'
 import { printable } from './printable.js'
@@ -73,7 +73,7 @@ const asData = (blob) => new Promise((resolve, reject) => { const r = new FileRe
 
 // A PDF's pages as pictures, with their words for screen readers.
 async function pagesOf (data) {
-  const task = pdfjs.getDocument({ data, isEvalSupported: false, enableXfa: false })
+  const task = openPdf({ data })
   try {
     const doc = await task.promise
     if (doc.numPages > MOST_PAGES) throw new Error(`That’s too long for one page: ${MOST_PAGES} pages at most.`)

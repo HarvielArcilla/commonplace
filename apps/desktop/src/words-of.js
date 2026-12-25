@@ -1,38 +1,13 @@
-// Asks words-worker.js for the words in an uploaded file, one at a time. The
-// thread starts with the first and ends a minute after the last; one that
-// takes too long, or too much memory, is given up on.
+// The words in an uploaded file (words-worker.js), and those in a picture or
+// a scan (ocr-worker.js), which take a lot longer.
 
-import { Worker } from 'node:worker_threads'
+import { asking } from './asking.js'
 
-const TIME_LIMIT = 20000
-const REST = 60000
+const written = asking('./words-worker.bundle.js', { limit: 20000, memory: 1024 })
+const pictured = asking('./ocr-worker.bundle.js', { limit: 180000, memory: 1024 })
 
-let worker = null
-let rest = null
-let turn = Promise.resolve()
-let id = 0
+export const wordsOf = async (bytes, name) => (await written({ bytes, name }))?.text || ''
 
-const end = () => { clearTimeout(rest); worker?.terminate(); worker = null }
-
-export function wordsOf (bytes, name) {
-  const mine = turn.then(() => ask(bytes, name))
-  turn = mine.catch(() => {})
-  return mine
-}
-
-function ask (bytes, name) {
-  clearTimeout(rest)
-  worker ||= new Worker(new URL('./words-worker.bundle.js', import.meta.url), { resourceLimits: { maxOldGenerationSizeMb: 1024 }, stderr: true, stdout: true })
-  const w = worker
-  w.unref()
-  const n = ++id
-  return new Promise((resolve) => {
-    const done = (text, failed = false) => { clearTimeout(late); w.off('message', on); w.off('error', bad); if (failed) end(); else { rest = setTimeout(end, REST); rest.unref?.() } resolve(text) }
-    const on = (m) => { if (m.id === n) done(m.text) }
-    const bad = () => done('', true)
-    const late = setTimeout(bad, TIME_LIMIT)
-    w.on('message', on)
-    w.once('error', bad)
-    w.postMessage({ id: n, bytes, name })
-  })
-}
+// Which files may have words only a picture shows.
+export const mayShowWords = (name) => /\.(png|jpe?g|webp|gif|bmp|pdf)$/i.test(name)
+export const wordsShown = async (bytes, name) => (await pictured({ bytes, name }))?.text || ''

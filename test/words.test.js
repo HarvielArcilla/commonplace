@@ -54,3 +54,40 @@ test('folding keeps every letter in its place', () => {
   for (const s of ['İstanbul ÇA', 'ﬁn', 'Straße', 'e\u0301', '日本語 ABC']) assert.equal(simple(s).length, s.length)
   assert.equal(simple('Éclair ŻÓŁĆ').slice(0, 9), 'eclair zo')
 })
+
+test('the words in pictures and scans are read once, when it’s time to, and found', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'words-'))
+  let on = false
+  const read = []
+  const shown = { may: (name) => /\.(png|pdf)$/.test(name), when: () => on, read: async (bytes, name) => { read.push(name); return name === 'sign.png' ? 'Fresh eggs\nToday' : '' } }
+  const make = () => new Drive({ dataDir, apps: [markdownApp], transport: false, lan: false, storageKey: Buffer.alloc(32, 7), readWords: async (_bytes, name) => (name.endsWith('.txt') ? 'plain' : ''), wordsShown: shown })
+  let drive = make()
+  await drive.start()
+  const put = async (name) => { const f = path.join(dataDir, name); fs.writeFileSync(f, `${name} bytes`); return drive.upload(f) }
+  const [sign, , text] = [await put('sign.png'), await put('blank.png'), await put('a.txt')]
+  await drive.words.ready({ pace: 1 })
+  assert.equal((await drive.words.find('fresh eggs')).length, 0)
+  await drive.words._look() // (not its time yet)
+  assert.deepEqual(read, [])
+  on = true
+  await drive.words._look(); await drive.words._look()
+  assert.deepEqual(read.sort(), ['blank.png', 'sign.png'])
+  assert.equal((await drive.words.find('fresh eggs'))[0].docId, sign)
+  assert.equal(await drive.words.inPicture(sign), 'Fresh eggs\nToday')
+  assert.equal(await drive.words.inPicture(text), null)
+  // Renamed: not read again. And not after starting again.
+  drive.rename(sign, 'Farm sign')
+  drive.words.stale.add(sign)
+  await drive.words.ready({ pace: 1 })
+  assert.equal((await drive.words.find('fresh eggs'))[0].docId, sign)
+  await wait(50)
+  await drive.stop()
+  drive = make()
+  await drive.start()
+  await drive.words.ready({ pace: 1 })
+  assert.equal(drive.words.toLook.size, 0)
+  assert.equal((await drive.words.find('today'))[0].docId, sign)
+  assert.equal(read.length, 2)
+  await drive.stop()
+  fs.rmSync(dataDir, { recursive: true, force: true })
+})

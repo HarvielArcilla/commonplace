@@ -7,10 +7,8 @@
 // characters of the page's text as pdf.js lays it out, so they land in the
 // same place at any zoom and on every computer.
 
-import * as pdfjs from 'pdfjs-dist'
+import { openPdf, openPdfAt, pdfjs } from './pdf-open.js'
 import { el } from './ui.js'
-
-pdfjs.GlobalWorkerOptions.workerSrc = 'dist/pdf.worker.js'
 
 const GAP = 24
 
@@ -24,7 +22,7 @@ export function mountPdf ({ parent, src, data = null, at = null, onPoint = null,
   v.scroller = el('div', { class: 'pdf-pages' })
   parent.replaceChildren(v.scroller)
 
-  const task = pdfjs.getDocument({ ...(data ? { data } : { url: src }), isEvalSupported: false, disableAutoFetch: true, rangeChunkSize: 256 * 1024, enableXfa: false })
+  const task = data ? openPdf({ data }) : openPdfAt(src)
   // Pages are drawn as they come near, and let go once they're far away,
   // so a long PDF holds only a few pages' pictures at once.
   const io = new IntersectionObserver((entries) => {
@@ -348,7 +346,7 @@ export const firstPage = async (src, width) => (await pageCanvas(src, 1, width))
 
 // A page (from 1) as a canvas this wide.
 export async function pageCanvas (src, n, width) {
-  const task = pdfjs.getDocument({ url: src, isEvalSupported: false, disableAutoFetch: true, rangeChunkSize: 256 * 1024, enableXfa: false })
+  const task = openPdfAt(src)
   try {
     const page = await (await task.promise).getPage(n)
     const viewport = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width })
@@ -361,6 +359,6 @@ export async function pageCanvas (src, n, width) {
 }
 
 export async function pageCount (src) {
-  const task = pdfjs.getDocument({ url: src, isEvalSupported: false, disableAutoFetch: true, rangeChunkSize: 256 * 1024, enableXfa: false })
+  const task = openPdfAt(src)
   try { return (await task.promise).numPages } finally { task.destroy() }
 }

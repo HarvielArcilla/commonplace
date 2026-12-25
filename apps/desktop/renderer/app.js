@@ -170,6 +170,7 @@ function openProfileDialog (page = null) {
   showSettingsPage(firstRun ? 'profile' : page || saved || 'overview')
   cp.getSettings().then((x) => {
     $('#setting-spellcheck').checked = x.spellcheck
+    $('#setting-pictures').checked = x.readPictures
     for (const r of document.querySelectorAll('#setting-theme input')) r.checked = r.value === x.theme
     setTheme(x.theme)
   }).catch(() => {})
@@ -206,6 +207,7 @@ $('#profile-form').addEventListener('submit', async (e) => {
 })
 $('#profile-name').addEventListener('input', () => { $('#profile-error').textContent = '' })
 // These take effect as soon as they change.
+$('#setting-pictures').addEventListener('change', (e) => cp.setSettings({ readPictures: e.target.checked }))
 $('#setting-spellcheck').addEventListener('change', (e) => cp.setSettings({ spellcheck: e.target.checked }))
 $('#setting-theme').addEventListener('change', (e) => { setTheme(e.target.value); eachTab((tab) => tab.setTheme(e.target.value)); cp.setSettings({ theme: e.target.value }) })
 $('#profile-dialog').addEventListener('cancel', (e) => { if (!state.me?.hasChosenName) e.preventDefault() })

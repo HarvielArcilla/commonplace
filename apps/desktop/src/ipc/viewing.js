@@ -96,6 +96,11 @@ export function registerViewing (handle, main) {
   // which the window runs in a worker).
   handle('view:drawing', async (_e, src) => readDxf(decodeText((await viewSource(src)).bytes)))
   handle('view:cadReader', (_e, how) => fs.readFile(path.join(main.here, '../renderer/dist/cad', how === 'make' ? 'occt/occt-wasm.wasm' : 'occt-import-js.wasm')))
+  // What pdf.js needs for some PDFs (pdf-open.js).
+  handle('view:pdfPart', (_e, dir, name) => {
+    if (!['cmaps', 'fonts', 'wasm'].includes(dir) || !/^[\w-]+\.(bcmap|pfb|ttf|wasm|js)$/.test(name)) throw new Error('There’s no such part.')
+    return fs.readFile(path.join(main.here, 'pdf', dir, name))
+  })
   handle('view:map', orDamaged(async (_e, src) => { const s = await viewSource(src); return readPlaces(s.bytes, s.ext) }))
   // Inside an archive: what's there, one file of it, and a copy of one.
   handle('view:archive', (_e, src) => { const s = fileSource(src); return listArchive(s.bytes, ARCHIVE_AS[s.ext] || s.ext, s.name) })

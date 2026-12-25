@@ -8,7 +8,11 @@
 // could be wrong. It all stays on this computer.
 //
 // readFile(bytes, name): the words in an uploaded file (the desktop app's
-// words-worker.js), or null.
+// words-worker.js), or null. Pictures and scans have words nobody typed:
+// shown: { may(name), read(bytes, name), when() }, read one at a time and
+// slowly, after everything else, and only while when() says so (a setting,
+// and not on battery). They're kept with the version they were read from,
+// so each is read once.
 
 import { commentLinks } from '@commonplace/core/threads'
 import { currentVersion } from './files.js'
@@ -21,9 +25,11 @@ const PACE = 25 // ms between files, reading them for the first time
 const HITS = 12
 
 export class Words {
-  constructor (drive, { readFile = null } = {}) {
+  constructor (drive, { readFile = null, shown = null } = {}) {
     this.drive = drive
     this.readFile = readFile
+    this.shown = shown
+    this.toLook = new Set() // pictures and scans not read yet
     this.known = new Map() // docId -> { text, low, links }
     this.stale = new Set() // changed since they were read
     this.over = false
@@ -32,7 +38,7 @@ export class Words {
 
   // Reads what hasn't been, a file at a time, when there's nothing better to do.
   start (after = 15000) { this._timer = setTimeout(() => this.ready({ pace: PACE }).catch(() => {}), after); this._timer.unref?.() }
-  stop () { this.over = true; clearTimeout(this._timer); clearTimeout(this._soon) }
+  stop () { this.over = true; clearTimeout(this._timer); clearTimeout(this._soon); clearTimeout(this._looking) }
 
   _changed (docId) {
     if (!this.known.has(docId)) return
@@ -55,6 +61,7 @@ export class Words {
       else if (Date.now() - since > 30) { await new Promise((resolve) => setImmediate(resolve)); since = Date.now() }
     }
     for (const id of this.known.keys()) if (!this.drive.files.has(id)) this.known.delete(id)
+    if (!this._looking) this._lookSoon()
   }
 
   // Whether it had to be opened for them.
@@ -66,7 +73,10 @@ export class Words {
     // (What's in memory may be ahead of what's on disk by a moment, so the
     // stamp is taken first: at worst it's read once more.)
     const stamp = `${VERSION} ${store.stampOf(e.docId)}`
-    const kept = this.known.has(e.docId) ? null : store.readJSON(e.docId, 'words')
+    const last = store.readJSON(e.docId, 'words')
+    const kept = this.known.has(e.docId) ? null : last
+    const version = e.type === 'file' ? currentVersion(doc.ydoc) : null
+    if (version && this.shown?.may(version.name) && last?.shown?.of !== version.id) this.toLook.add(e.docId)
     if (kept?.stamp === stamp) { this._keep(e.docId, kept); return false }
     const app = this.drive.appsByType.get(e.type)
     let text = ''
@@ -80,7 +90,7 @@ export class Words {
       links = [...new Set([...links, ...commentLinks(doc.ydoc)])].slice(0, 2000)
     } catch (err) { console.warn('words:', e.docId, err?.message) }
     if (text === null) return false // (not here yet: looked at again when it changes)
-    const now = { stamp, text: text.slice(0, MOST), links }
+    const now = { stamp, text: text.slice(0, MOST), links, ...(version && last?.shown?.of === version.id ? { shown: last.shown } : {}) }
     this._keep(e.docId, now)
     try { store.writeJSON(e.docId, 'words', now) } catch {}
     return true
@@ -93,7 +103,47 @@ export class Words {
     return bytes ? (await this.readFile(bytes, v.name)) || '' : null
   }
 
-  _keep (docId, { text, links }) { this.known.set(docId, { text, low: simple(text), links: new Set(links) }) }
+  _keep (docId, { text, links, shown }) {
+    const all = shown?.text ? `${text}\n${shown.text}`.trim() : text
+    this.known.set(docId, { text: all, low: simple(all), links: new Set(links) })
+  }
+
+  // ---- pictures and scans ---------------------------------------------------------------
+
+  _lookSoon (ms = 3000) {
+    this._looking = null
+    if (this.over || !this.shown || !this.toLook.size) return
+    this._looking = setTimeout(() => this._look(), ms)
+    this._looking.unref?.()
+  }
+
+  async _look () {
+    if (!this.shown.when()) return this._lookSoon(10 * 60e3)
+    const [docId] = this.toLook
+    const began = Date.now()
+    try { await this.inPicture(docId) } catch (err) { console.warn('words in pictures:', docId, err?.message) }
+    this.toLook.delete(docId)
+    // (A third of the time at most, so it's never what makes a computer hot.)
+    this._lookSoon(Math.max(1000, (Date.now() - began) * 2))
+  }
+
+  // The words shown in an uploaded picture or scan, read now if they haven't
+  // been ('' for none; null if it isn't here).
+  async inPicture (docId) {
+    const { store } = this.drive.engine
+    const doc = this.drive.getDoc(docId)
+    const v = doc && currentVersion(doc.ydoc)
+    if (!v || !this.shown?.may(v.name) || v.size > MOST_BYTES) return null
+    const last = store.readJSON(docId, 'words')
+    if (last?.shown?.of === v.id) return last.shown.text
+    const bytes = this.drive.uploads.read(docId, MOST_BYTES)
+    if (!bytes) return null
+    const text = String(await this.shown.read(bytes, v.name) || '').slice(0, MOST)
+    const now = { stamp: '', text: '', links: [], ...store.readJSON(docId, 'words'), shown: { of: v.id, text } }
+    try { store.writeJSON(docId, 'words', now) } catch {}
+    if (this.known.has(docId)) this._keep(docId, now)
+    return text
+  }
 
   // Files with these words in them: [{ docId, before, word, after }], those
   // that have them together first, then those with all of them in a line.
