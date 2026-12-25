@@ -12,12 +12,14 @@ Each change should leave this list shorter or say why it grew.
 | A relay has a box for each file | A big folder means as many boxes, each caught up on its own. | One box per space, once it's worth it. |
 | Anyone who is, or was, in a file a relay keeps can add to its box | They could fill the relay up to its limit (512 MB of the disk always stays free). | A share of the space for each person. |
 | A page of a story laid over a video begins the story again | Its words are kept whole, not from where that page begins. | Keep only what that page shows. Rare, so later. |
-| `drive/src/index.js` is still about 1,150 lines | Creating, joining, listing and describing files live together. | Split listing and describing into a part when drives land. |
 
 ## Done
 
 | When | What |
 | --- | --- |
+| Dec 2026 | What the window is told of a file (`drive/parts/describing.js`) and being on the network (`parts/meeting.js`) are parts of their own; `drive/src/index.js` has under 900 lines, from 1,220. |
+| Dec 2026 | Moving, renaming, tagging and the trash are one set of actions for one file or many (`drive-actions.js`); a file and a selection had different code to come. Formats other apps read are made in one place (`desktop/src/file-forms.js`), for an export and for a .zip. An archive is opened by one function instead of twice over. |
+| Dec 2026 | Everything people read goes through `@commonplace/words`, checked by a test: no text in the code that can't be translated. |
 | Dec 2026 | One list of typefaces everywhere: video titles, words on photos and paintings had a few of their own. |
 | Dec 2026 | Only files that may differ are described again when the Drive changes. Who has what is written down once, not at every answer. Which pieces of an upload are here is known, not asked of the disk each time. |
 | Dec 2026 | What's read for the window in a thread with a limit has one maker (`desktop/src/asking.js`), used for words, scans and speech. |

@@ -72,7 +72,6 @@ export const tablesApp = {
   name: $t('Table'),
   description: $t('Records with typed columns that can link to each other, shown as a grid, board, calendar or cards. Imports and exports .csv files.'),
   schemaVersion: 1,
-  exports: ['csv', 'pdf'],
   initContent (ydoc) { initTables(ydoc) },
   preview,
   words,

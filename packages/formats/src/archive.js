@@ -73,28 +73,17 @@ function untar (b) {
 const innerName = (name) => String(name).replace(/^.*[/\\]/, '').replace(/\.(gz|bz2|xz)$/i, '') || 'file'
 const isTar = (b) => b.length > 512 && b.toString('latin1', 257, 262) === 'ustar'
 
-// -> [{ path, size, mtime }] (files only; folders are in the paths)
-export async function listArchive (bytes, ext, name = '') {
-  if (ext === 'zip') {
-    const zip = await openZip(bytes)
-    return Object.values(zip.files).filter((f) => !f.dir && !junk(f.name)).slice(0, MAX_ENTRIES)
-      .map((f) => ({ path: tidy(f.name), size: f._data?.uncompressedSize ?? null, mtime: f.date?.getTime() || null }))
-  }
-  const b = await unpacked(bytes)
-  if (ext !== 'tar' && !isTar(b)) return [{ path: innerName(name), size: b.length, mtime: null }]
-  const tar = untar(b)
-  if (!tar) throw new Error($t('This archive couldn’t be read. It may be damaged.'))
-  return tar.entries.filter((e) => e.file && !junk(e.path)).map(({ path, size, mtime }) => ({ path, size, mtime: mtime || null }))
-}
-
-// One file's bytes, up to `max`.
-export async function readEntry (bytes, ext, path, max) {
+// An archive opened once: { files: [{ path, size, mtime }] (folders are in
+// the paths), read(path, max) }, a file's bytes up to `max`.
+export async function openArchive (bytes, ext, name = '') {
   const tooBig = () => new Error($t('This file is too large to extract here. Unpack the archive in another app.'))
+  const missing = () => new Error($t('This file isn’t in the archive.'))
   if (ext === 'zip') {
     const zip = await openZip(bytes)
-    const f = Object.values(zip.files).find((x) => !x.dir && tidy(x.name) === path)
-    if (!f) throw new Error($t('This file isn’t in the archive.'))
-    return new Promise((resolve, reject) => {
+    const inside = Object.values(zip.files).filter((f) => !f.dir && !junk(f.name)).slice(0, MAX_ENTRIES)
+    const read = (path, max) => new Promise((resolve, reject) => {
+      const f = inside.find((x) => tidy(x.name) === path)
+      if (!f) throw missing()
       const chunks = []
       let size = 0
       const s = f.nodeStream('nodebuffer')
@@ -102,12 +91,24 @@ export async function readEntry (bytes, ext, path, max) {
       s.on('end', () => resolve(Buffer.concat(chunks)))
       s.on('error', () => reject(new Error($t('This file couldn’t be read. The archive may be damaged.'))))
     })
+    return { files: inside.map((f) => ({ path: tidy(f.name), size: f._data?.uncompressedSize ?? null, mtime: f.date?.getTime() || null })), read }
   }
   const b = await unpacked(bytes)
-  if (ext !== 'tar' && !isTar(b)) { if (b.length > max) throw tooBig(); return b }
+  if (ext !== 'tar' && !isTar(b)) {
+    return { files: [{ path: innerName(name), size: b.length, mtime: null }], read: async (_path, max) => { if (b.length > max) throw tooBig(); return b } }
+  }
   const tar = untar(b)
-  const e = tar?.entries.find((x) => x.file && x.path === path)
-  if (!e) throw new Error($t('This file isn’t in the archive.'))
-  if (e.size > max) throw tooBig()
-  return Buffer.from(tar.b.subarray(e.at, e.at + e.size))
+  if (!tar) throw new Error($t('This archive couldn’t be read. It may be damaged.'))
+  const inside = tar.entries.filter((e) => e.file && !junk(e.path))
+  return {
+    files: inside.map(({ path, size, mtime }) => ({ path, size, mtime: mtime || null })),
+    async read (path, max) {
+      const e = inside.find((x) => x.path === path)
+      if (!e) throw missing()
+      if (e.size > max) throw tooBig()
+      return Buffer.from(tar.b.subarray(e.at, e.at + e.size))
+    }
+  }
 }
+export const listArchive = async (bytes, ext, name) => (await openArchive(bytes, ext, name)).files
+export const readEntry = async (bytes, ext, path, max) => (await openArchive(bytes, ext)).read(path, max)

@@ -10,7 +10,6 @@ export const paintApp = {
   name: $t('Painting'),
   description: $t('Paint and draw together, with layers and pressure-sensitive brushes. Also retouches photos. Opens Photoshop files with their layers. Exports .png, .jpg and .psd.'),
   schemaVersion: 1,
-  exports: ['png', 'jpg', 'psd'],
   initContent (ydoc) { initPainting(ydoc) },
   preview,
   thumbnail,

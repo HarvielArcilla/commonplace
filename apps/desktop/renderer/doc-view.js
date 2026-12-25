@@ -321,10 +321,8 @@ export async function closeDocument () {
 function exportMenu (anchor) {
   const o = state.open
   if (!o) return
-  const file = state.files.find((f) => f.docId === o.docId)
-  const formats = (file?.exports || []).filter((f) => o.view.exportFormats[f])
   openMenu(anchor, [
-    ...formats.map((fmt) => ({ label: o.view.exportFormats[fmt], hint: o.view.exportHints?.[fmt], icon: icons.download, onSelect: () => exportAs(fmt) })),
+    ...Object.entries(o.view.exportFormats || {}).map(([fmt, label]) => ({ label, hint: o.view.exportHints?.[fmt], icon: icons.download, onSelect: () => exportAs(fmt) })),
     readable(o) ? { label: $t('Web page…'), hint: $t('For people without commonplace, with an optional password'), icon: icons.link, onSelect: () => readingPageDialog() } : null
   ].filter(Boolean), { align: 'end', label: $t('Export') })
 }

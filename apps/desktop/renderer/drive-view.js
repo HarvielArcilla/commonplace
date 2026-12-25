@@ -28,6 +28,9 @@ import { statusCell } from './status-marks.js'
 import { drawWork, day, dayName } from './work-view.js'
 import { drawSummary } from './summary-view.js'
 import { allTags, tagMarks, tagMenu, tagsDialog } from './tags-view.js'
+import { connectionDialog } from './connection-check.js'
+import { deleteForGood, descendantIds, filesOf, mayRename, moveDialog, moveTo, renameFile, renameFiles, restoreFiles, saveZip, starFiles, tagFiles, trashFiles } from './drive-actions.js'
+import { clearPicked, drawnPicks, initPick, isPicked, pickable, pickAll, pickedItems } from './drive-pick.js'
 import { projectsDialog } from './project-view.js'
 import { roomTabs } from './project-rooms.js'
 import { drawRequests } from './requests-view.js'
@@ -58,7 +61,16 @@ const itemOf = (f) => ({
 })
 export function initDrive (h) {
   handlers = h
-  initKeys({ remove: (item) => (item.remove ? item.remove() : item.file && !item.file.trashedAt ? trashFile(item.file) : null) })
+  initPick({ actions: pickedActions })
+  initKeys({
+    remove: (item) => {
+      const files = filesOf(pickedItems())
+      if (files.length) { if (inTrash()) deleteForGood(files); else trashFiles(files) } else if (item.remove) item.remove()
+      else if (item.file && !item.file.trashedAt) trashFiles([item.file])
+    },
+    all: () => (state.local ? false : (pickAll(), true)),
+    clear: clearPicked
+  })
   initNav({ goTo, folderStats, openDocument: (id) => handlers.openDocument(id) })
   initLocal({ openDocument: (id, opts) => handlers.openDocument(id, opts), render: renderDrive, localOf: (id) => handlers.localOf(id), seen: () => handlers.driveShown(), show: () => handlers.showDrive(), shared: (spaceId) => { goTo(spaceId); setTimeout(() => shareDialog(spaceId), 300) } })
   $('[data-action="new"]').addEventListener('click', (e) => (state.local ? localNewMenu(e.currentTarget) : openNewMenu(e.currentTarget)))
@@ -134,16 +146,6 @@ const inTrash = () => state.prefs.filter === 'trash'
 // (A folder that's a project opens on its home.)
 const openFolder = (f) => (f.project ? handlers.openDocument(f.project) : goTo(f.id))
 const canChange = (f) => !f?.shared || editorRole(f.role)
-
-function descendantIds (id) {
-  const out = new Set([id])
-  let grew = true
-  while (grew) {
-    grew = false
-    for (const f of state.folders) if (f.parentId && out.has(f.parentId) && !out.has(f.id)) { out.add(f.id); grew = true }
-  }
-  return out
-}
 
 function folderStats (id) {
   const ids = descendantIds(id)
@@ -241,6 +243,12 @@ export function renderDrive () {
 }
 
 function drawDrive () {
+  drawPlace()
+  const { filter, type } = state.prefs
+  drawnPicks(JSON.stringify([state.local ? 'local' : filter, type, state.folderId, state.query]), (x) => (x.kind === 'folder' ? folderById(x.id) : state.files.some((f) => f.docId === x.id && Boolean(f.trashedAt) === inTrash())))
+}
+
+function drawPlace () {
   if (state.folderId && !folderById(state.folderId)) state.folderId = null
   renderNav()
   $('#drive-view').classList.toggle('in-local', Boolean(state.local))
@@ -634,11 +642,21 @@ function renderGrid (list, files, folders, tasks, searching) {
 
 const DRAG_TYPE = 'application/x-commonplace-item'
 
+// A row or card that can be dragged and selected. One that's selected takes
+// the others along.
 function draggable (node, item) {
+  pickable(node, item)
   node.draggable = true
   node.addEventListener('dragstart', (e) => {
-    e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(item))
+    const items = isPicked(item) ? pickedItems() : [item]
+    e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(items))
     e.dataTransfer.effectAllowed = 'move'
+    if (items.length > 1) {
+      const badge = el('div', { class: 'drag-badge' }, $t('{n} items', { n: items.length }))
+      document.body.append(badge)
+      e.dataTransfer.setDragImage(badge, -12, -8)
+      setTimeout(() => badge.remove(), 0)
+    }
     node.classList.add('dragging')
   })
   node.addEventListener('dragend', () => node.classList.remove('dragging'))
@@ -652,14 +670,29 @@ function dropTarget (node, folderId) {
     node.classList.add('drop-over')
   })
   node.addEventListener('dragleave', () => node.classList.remove('drop-over'))
-  node.addEventListener('drop', async (e) => {
+  node.addEventListener('drop', (e) => {
     node.classList.remove('drop-over')
     const raw = e.dataTransfer.getData(DRAG_TYPE)
     if (!raw) return
     e.preventDefault()
-    const item = JSON.parse(raw)
-    if (item.id !== folderId) moveTo(item, folderId)
+    moveTo(JSON.parse(raw), folderId)
   })
+}
+
+// What can be done with what's selected (drive-pick.js).
+function pickedActions (items) {
+  const files = filesOf(items)
+  const only = files.length === items.length // (no folders)
+  if (inTrash()) return [{ label: $t('Restore'), onSelect: () => restoreFiles(files) }, { label: $t('Delete…'), danger: true, onSelect: () => deleteForGood(files) }]
+  const starred = files.length > 0 && files.every((f) => f.starred)
+  return [
+    { label: $t('Move to…'), onSelect: () => moveDialog(items) },
+    { label: $t('Rename…'), disabled: !only, title: only ? null : $t('Folders are renamed one at a time'), onSelect: () => (files.length === 1 ? renameFile(files[0]) : renameFiles(files)) },
+    { label: $t('Tags…'), disabled: !only, onSelect: (button) => tagFiles(button, files) },
+    { label: starred ? $t('Remove star') : $t('Star'), disabled: !only, onSelect: () => starFiles(files, !starred) },
+    { label: $t('Save as .zip…'), onSelect: () => saveZip(items) },
+    { label: $t('Move to the trash'), danger: true, disabled: !only, title: only ? null : $t('Folders are deleted from their own menu'), onSelect: () => trashFiles(files) }
+  ]
 }
 
 // ---- commands -----------------------------------------------------------------
@@ -831,9 +864,10 @@ function folderMenu (anchor, f) {
     { label: $t('Open'), onSelect: () => goTo(f.id) },
     { label: $t('Share…'), icon: icons.share, onSelect: () => shareFolder(f) },
     { label: $t('Rename…'), onSelect: async () => { const name = await promptText({ title: $t('Rename folder'), label: $t('Name'), value: f.name, confirm: $t('Rename') }); if (name) cp.renameFolder(f.id, name) } },
-    { label: $t('Move to…'), onSelect: () => moveDialog({ kind: 'folder', id: f.id, name: f.name, current: f.parentId }) },
+    { label: $t('Move to…'), onSelect: () => moveDialog([{ kind: 'folder', id: f.id }]) },
     projectEntry(f),
     homeEntry(f),
+    { label: $t('Save as .zip…'), hint: $t('Each file in its usual format, such as Word or Excel'), onSelect: () => saveZip([{ kind: 'folder', id: f.id }]) },
     aiEntry({ folderId: f.id }, f.name),
     automateEntry('folder', f),
     pinEntry('folder', f.id),
@@ -902,13 +936,15 @@ function sharedFolderMenu (anchor, f) {
     { label: $t('Open'), onSelect: () => goTo(f.id) },
     projectEntry(f),
     homeEntry(f),
+    { label: $t('Save as .zip…'), hint: $t('Each file in its usual format, such as Word or Excel'), onSelect: () => saveZip([{ kind: 'folder', id: f.id }]) },
     aiEntry({ folderId: f.id }, f.name),
     automateEntry('folder', f),
     { label: $t('Link to a project…'), onSelect: () => projectsDialog(f.id, f.name) },
     pinEntry('folder', f.id),
     { label: $t('Share…'), icon: icons.share, onSelect: () => shareDialog(f.id) },
     canChange(f) ? { label: $t('Rename…'), onSelect: async () => { const name = await promptText({ title: $t('Rename shared folder'), label: $t('Name'), value: f.name, confirm: $t('Rename'), body: $t('Everyone in the folder sees the new name.') }); if (name) cp.renameFolder(f.id, name) } } : null,
-    { label: $t('Move to…'), onSelect: () => moveDialog({ kind: 'folder', id: f.id, name: f.name, current: f.parentId }) },
+    { label: $t('Move to…'), onSelect: () => moveDialog([{ kind: 'folder', id: f.id }]) },
+    { label: $t('Check connection…'), onSelect: () => connectionDialog(f.id, f.name) },
     f.removed ? { label: $t('Restore {removed, plural, one {# file} other {# files}} you removed', { removed: f.removed }), onSelect: async () => { await cp.restoreRemoved(f.id); toast($t('They’ll be restored from the folder')) } } : null,
     ...openItems(f.id, f.open),
     // (An organization's folder stays with whoever it's given to.)
@@ -952,18 +988,9 @@ function fileMenu (anchor, f) {
   if (f.trashedAt) {
     openMenu(anchor, [
       { label: $t('Open'), disabled: !openable, onSelect: () => handlers.openDocument(f.docId) },
-      { label: $t('Restore'), onSelect: async () => { await cp.untrashFile(f.docId); toast($t('Restored “{title}”', { title: f.title })) } },
+      { label: $t('Restore'), onSelect: () => restoreFiles([f]) },
       { sep: true },
-      {
-        label: $t('Delete from this computer…'),
-        danger: true,
-        onSelect: async () => {
-          const body = f.role === 'owner'
-            ? $t('This deletes your copy from all of your computers. People you shared it with keep their copies. This can’t be undone.')
-            : $t('Shared by {name}. This deletes only your copy, from all of your computers.', { name: f.owner?.name || $t('someone') })
-          if (await confirmAction({ title: $t('Delete “{title}”?', { title: f.title }), body, confirm: $t('Delete') })) { await cp.removeFile(f.docId); toast($t('Deleted')) }
-        }
-      }
+      { label: $t('Delete from this computer…'), danger: true, onSelect: () => deleteForGood([f]) }
     ], { label: f.title })
     return
   }
@@ -972,7 +999,9 @@ function fileMenu (anchor, f) {
     { label: $t('Share…'), icon: icons.invite, disabled: f.waitingForPeer, onSelect: () => shareDialog(f.docId) },
     f.waitingForPeer && f.owner?.userId && f.owner.userId !== state.me.userId ? { label: $t('Verify {name}’s identity…', { name: f.owner.name || $t('its owner') }), onSelect: () => checkPerson({ userId: f.owner.userId, name: f.owner.name || $t('its owner') }, () => {}) } : null,
     { label: $t('Sync in the background'), hint: f.syncMode === 'open' ? $t('Off: syncs only while the file is open') : $t('On: syncs whenever commonplace is running'), checked: f.syncMode !== 'open', onSelect: () => setSyncMode(f.docId, f.syncMode === 'open' ? 'always' : 'open') },
-    { label: $t('Move to…'), icon: icons.folder, onSelect: () => moveDialog({ kind: 'file', id: f.docId, name: f.title, current: f.folderId }) },
+    { label: $t('Rename…'), disabled: !mayRename(f), onSelect: () => renameFile(f) },
+    { label: $t('Move to…'), icon: icons.folder, onSelect: () => moveDialog([{ kind: 'file', id: f.docId }]) },
+    (f.members || []).length > 1 || f.inSpace || f.waitingForPeer ? { label: $t('Check connection…'), hint: $t('Who has this file and whether you can reach them'), onSelect: () => connectionDialog(f.docId, f.title) } : null,
     { label: $t('Copy path'), hint: $t('Its location on disk, for an AI tool or a terminal'), onSelect: () => copyPath(cp.diskPath(f.docId)) },
     f.kind === 'mail' ? null : aiEntry({ docId: f.docId }, f.title),
     f.kind === 'mail' || !openable ? null : automateEntry(f.kind, f),
@@ -986,16 +1015,8 @@ function fileMenu (anchor, f) {
     pinEntry('file', f.docId),
     { label: $t('Details'), onSelect: () => detailsDialog(f) },
     { sep: true },
-    { label: $t('Move to the trash'), danger: true, onSelect: () => trashFile(f) }
+    { label: $t('Move to the trash'), danger: true, onSelect: () => trashFiles([f]) }
   ], { label: f.title })
-}
-
-export async function trashFile (f) {
-  // (A task goes from its project, for everyone, as it does on the board.)
-  const from = f.kind === 'task' && f.projects?.some((p) => !p.linked) ? f.folderId : null
-  if (from) await cp.moveFile(f.docId, null)
-  await cp.trashFile(f.docId)
-  toast($t('Moved “{title}” to the trash', { title: f.title || $t('Untitled') }), { label: $t('Undo'), run: async () => { await cp.untrashFile(f.docId); if (from) await cp.moveFile(f.docId, from) } })
 }
 
 function detailsDialog (f) {
@@ -1010,47 +1031,4 @@ function detailsDialog (f) {
     [$t('Sync'), statusNotes(f).map((n) => n.text).join('. ')]
   ]
   dialog({ title: f.title || $t('Untitled'), body: el('dl', { class: 'details' }, rows.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])), confirm: $t('Done'), cancel: null })
-}
-
-async function moveDialog ({ kind, id, name, current }) {
-  const blocked = kind === 'folder' ? descendantIds(id) : new Set()
-  const options = [{ id: '', label: $t('My Drive'), depth: 0 }]
-  const walk = (parentId, depth) => {
-    for (const f of state.folders.filter((x) => (x.parentId || null) === parentId).sort((a, b) => a.name.localeCompare(b.name))) {
-      if (blocked.has(f.id)) continue
-      options.push({ id: f.id, label: f.name, depth })
-      walk(f.id, depth + 1)
-    }
-  }
-  walk(null, 1)
-  const list = el('fieldset', { class: 'folder-picker' }, el('legend', { class: 'sr-only' }, $t('Destination')),
-    ...options.map((o) => el('label', { class: 'folder-option', style: `padding-left:${8 + o.depth * 18}px` },
-      el('input', { type: 'radio', name: 'target', value: o.id, checked: (o.id || null) === (current || null) || null }),
-      svg(folderIcon(folderById(o.id))), el('span', {}, o.label))))
-  const res = await dialog({ title: $t('Move “{name}”', { name }), fields: [list], confirm: $t('Move here') })
-  if (res?.action !== 'confirm') return
-  moveTo({ kind, id }, res.data.target || null)
-}
-
-// Moving into a shared folder shares; moving out of one unshares.
-async function moveTo ({ kind, id }, target) {
-  const dest = folderById(target)
-  const item = kind === 'file' ? state.files.find((f) => f.docId === id) : folderById(id)
-  const from = folderById(kind === 'file' ? item?.folderId : item?.parentId)
-  if ((from?.id || null) === (target || null)) return
-  // (A file already in a shared folder belongs to it: anyone who can edit
-  // there moves it.)
-  const mine = kind === 'folder' || item?.role === 'owner' || Boolean(item?.inSpace)
-  if (dest?.shared && mine) {
-    const ok = await confirmAction({ title: $t('Share with everyone in “{name}”?', { name: dest.name }), body: $t('Everyone in the folder gets “{title}”, with their role in that folder. The file then belongs to the folder, and stays there if you leave.{hasShared, select, true { People in “{name}” who aren’t in “{name2}” lose access.} other {}}', { title: item?.title || item?.name, name: (from?.shared) ? from.name : '', name2: (from?.shared) ? dest.name : '', hasShared: Boolean(from?.shared) }), confirm: $t('Move and share'), danger: false })
-    if (!ok) return
-  } else if (from?.shared && mine && !dest?.shared) {
-    const ok = await confirmAction({ title: $t('Remove from “{name}”?', { name: from.name }), body: kind === 'folder' ? $t('People in its current folder lose access. People you shared it with directly keep it.') : $t('It moves to your Drive, and people in the folder lose access. You can share it separately again.'), confirm: $t('Move'), danger: false })
-    if (!ok) return
-  }
-  try {
-    const res = kind === 'file' ? await cp.moveFile(id, target) : await cp.moveFolder(id, target)
-    if (res === false) toast($t('A folder can’t be moved into itself.'))
-    else toast(res?.localOnly ? res.message : $t('Moved to {name}', { name: dest?.name || $t('My Drive') }))
-  } catch (err) { toast(cleanError(err)) }
 }

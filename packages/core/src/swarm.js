@@ -34,7 +34,7 @@ export class SwarmTransport {
     this.relaysOnly = relaysOnly
     this.isRelay = isRelay
     const nodes = loadNodes(nodesFile)
-    this.swarm = new Hyperswarm({ ...swarmOpts, firewall: (key) => !this._mayMeet(key.toString('hex')), ...(nodes.length && !swarmOpts.dht ? { nodes } : {}) })
+    this.swarm = new Hyperswarm({ ...swarmOpts, firewall: (key) => !this.mayMeet(key.toString('hex')), ...(nodes.length && !swarmOpts.dht ? { nodes } : {}) })
     this.remembered = nodes.length
     this._saveTimer = nodesFile ? setInterval(() => this.saveNodes(), SAVE_MS) : null
     this._saveTimer?.unref?.()
@@ -49,7 +49,7 @@ export class SwarmTransport {
       socket.on('error', () => {})
       dropIfSilent(socket)
       const remote = socket.remotePublicKey?.toString('hex')
-      if (!this._mayMeet(remote)) { socket.destroy(); return }
+      if (!this.mayMeet(remote)) { socket.destroy(); return }
       if (route(socket, remote)) return
       engine.addConnection(socket, { remoteId: remote, localId: socket.publicKey?.toString('hex') })
     })
@@ -90,7 +90,7 @@ export class SwarmTransport {
   part (keyHex, userId) { this.parted.set(keyHex, userId); this.swarm.peers.get(keyHex)?.ban(true) }
   letBack (userId) { for (const [k, u] of this.parted) if (u === userId) { this.parted.delete(k); this.swarm.peers.get(k)?.ban(false) } }
 
-  _mayMeet (keyHex) { return !this.parted.has(keyHex) && (!this.relaysOnly || this.isRelay(keyHex)) }
+  mayMeet (keyHex) { return !this.parted.has(keyHex) && (!this.relaysOnly || this.isRelay(keyHex)) }
 
   async setRelaysOnly (on) {
     if (on === this.relaysOnly) return
@@ -100,7 +100,7 @@ export class SwarmTransport {
       await Promise.all([...this.topics.keys()].map((key) => this._lookFor(key)))
       return
     }
-    for (const socket of [...this.swarm.connections]) if (!this._mayMeet(socket.remotePublicKey?.toString('hex'))) socket.destroy()
+    for (const socket of [...this.swarm.connections]) if (!this.mayMeet(socket.remotePublicKey?.toString('hex'))) socket.destroy()
     await Promise.all([...this.topics].filter(([, t]) => t.discovery).map(([key, t]) => { t.discovery = null; return this.swarm.leave(Buffer.from(key, 'hex')) }))
   }
 
@@ -136,6 +136,9 @@ export class SwarmTransport {
     this.remembered = 0
     this._forgot = true // until the next start
   }
+
+  get key () { return this.swarm.keyPair.publicKey.toString('hex') }
+  isConnected (keyHex) { return [...this.swarm.connections].some((c) => c.remotePublicKey?.toString('hex') === keyHex) }
 
   get peerCount () {
     return this.swarm.connections.size

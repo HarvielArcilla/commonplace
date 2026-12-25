@@ -13,7 +13,6 @@ export const requestsApp = {
   name: $t('Request queue'),
   description: $t('Receive requests from other people. Each person sees only their own.'),
   schemaVersion: 1,
-  exports: [],
   initContent: initQueue,
   preview (ydoc) {
     const n = [...ydoc.getMap(HANDLED).values()].filter((h) => ['done', 'declined'].includes(h?.state)).length

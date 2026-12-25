@@ -312,7 +312,7 @@ export class AlwaysOnComputers {
     if (!before.length && !peers.length) return
     if (peers.length) this._met.set(docId, peers)
     else this._met.delete(docId)
-    const me = this.transport.swarm.keyPair.publicKey.toString('hex')
+    const me = this.transport.key
     const count = (p, by) => { const n = (this._meets.get(p) || 0) + by; n ? this._meets.set(p, n) : this._meets.delete(p); return n }
     for (const p of peers) if (count(p, 1) === 1 && p !== me) this.transport.joinPeer(Buffer.from(p, 'hex'))
     for (const p of before) if (count(p, -1) === 0 && p !== me) this.transport.leavePeer(Buffer.from(p, 'hex'))

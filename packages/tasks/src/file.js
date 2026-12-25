@@ -99,7 +99,6 @@ export const taskApp = {
   name: $t('Task'),
   description: $t('A single piece of work, on its own or in a project. It can be moved anywhere with its content.'),
   schemaVersion: 1,
-  exports: [],
   initContent (ydoc) { ydoc.getMap(TASK).set('created', Date.now()) },
   preview: (ydoc) => String(ydoc.getMap(TASK).get('notes') || '').replace(/\s+/g, ' ').slice(0, 300),
   linksTo: (ydoc) => refsOf(readTask(ydoc)).map((r) => r.to),

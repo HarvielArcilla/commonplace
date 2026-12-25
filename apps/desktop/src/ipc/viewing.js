@@ -1,13 +1,14 @@
 // Looking at files the apps here don't edit (viewers.js): tables, databases,
 // pictures, models, archives.
 
-import { $t } from '@commonplace/words'
+import { $t, locale } from '@commonplace/words'
 import { dialog, app } from 'electron'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { decodeText, looksLikeText, readSource } from '@commonplace/code'
 import { fileKind, safeFileName } from '@commonplace/drive'
-import { readEntry, listArchive } from '@commonplace/formats/archive'
+import { listArchive, openArchive, readEntry } from '@commonplace/formats/archive'
+import { unzipTo, zipIndex } from '@commonplace/formats/unzip'
 import { readDxf } from '@commonplace/formats/drawing'
 import { orDamaged } from '@commonplace/formats/damaged'
 import { readPlaces } from '@commonplace/formats/geo'
@@ -15,6 +16,8 @@ import { subtitlesFor, parseSubtitles } from '@commonplace/formats/subtitles'
 import { readNotebook } from '@commonplace/notebook/ipynb'
 import { importCsv } from '@commonplace/sheets/convert'
 import { MOST_ROWS } from '@commonplace/dashboard/rows'
+import { MOST, bring } from '../bring.js'
+import { checkTaking } from '../file-forms.js'
 import { viewerFor, VIEWABLE } from '../file-stream.js'
 import { MAX_VIEW_BYTES, viewTables, tableRows, readPicture, readComic, readApplePreview, viewerKind } from '../viewers.js'
 
@@ -105,6 +108,32 @@ export function registerViewing (handle, main) {
   handle('view:map', orDamaged(async (_e, src) => { const s = await viewSource(src); return readPlaces(s.bytes, s.ext) }))
   // Inside an archive: what's there, one file of it, and a copy of one.
   handle('view:archive', (_e, src) => { const s = fileSource(src); return listArchive(s.bytes, ARCHIVE_AS[s.ext] || s.ext, s.name) })
+  // Everything in it, into a new folder beside it in the Drive.
+  handle('view:unpack', async (_e, docId) => {
+    const { upload, folderId } = main.drive.describe(String(docId)) || {}
+    if (!upload?.ready) throw new Error($t('This file isn’t on this computer yet.'))
+    checkTaking(main.drive, String(docId))
+    const tmp = await fs.mkdtemp(path.join(app.getPath('temp'), 'commonplace-unpack-'))
+    try {
+      const { ext } = fileKind(upload.name)
+      const name = safeFileName(path.basename(upload.name, path.extname(upload.name)).replace(/\.tar$/i, ''))
+      const root = path.join(tmp, name)
+      await fs.mkdir(root)
+      const here = ext === 'zip' ? await main.drive.uploads.saveTo(String(docId), path.join(tmp, 'archive.zip')) : null
+      const open = here ? { files: zipIndex(here) } : await openArchive(fileSource({ docId }).bytes, ARCHIVE_AS[ext] || ext, upload.name)
+      if (open.files.length > MOST) throw new Error($t('This archive contains more than {MOST} files. Unpack it on this computer, then add the folder under On this computer.', { MOST: MOST.toLocaleString(locale()) }))
+      main.drive.uploads.checkSpace(open.files.reduce((n, f) => n + f.size, 0))
+      if (here) await unzipTo(here, root, { index: open.files })
+      else {
+        for (const f of open.files) {
+          const at = path.join(root, ...f.path.split('/').map(safeFileName))
+          await fs.mkdir(path.dirname(at), { recursive: true })
+          await fs.writeFile(at, await open.read(f.path, MAX_VIEW_BYTES))
+        }
+      }
+      return await bring(main.drive, [root], { folderId, progress: (n, of) => main.send('add:progress', n, of) })
+    } finally { await fs.rm(tmp, { recursive: true, force: true }) }
+  })
   handle('view:entry', async (_e, src) => {
     const name = path.posix.basename(String(src?.entry))
     const { ext, risky } = fileKind(name)

@@ -39,7 +39,6 @@ export const calendarApp = {
   name: $t('Calendar'),
   description: $t('Shared events, shown in each person’s own time zone. Imports and exports .ics.'),
   schemaVersion: 1,
-  exports: ['ics'],
   initContent (ydoc) { initCalendar(ydoc) },
   preview,
   words: (ydoc) => allEvents(ydoc).map((e) => [e.title, e.location, e.notes].filter(Boolean).join('  ').replace(/\s+/g, ' ')).join('\n'),

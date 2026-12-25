@@ -3783,3 +3783,39 @@ body:is(.nav-folded, .nav-narrow) .nav-in { padding-left: 0; }
 .tour-go { display: flex; gap: 8px; align-items: center; white-space: nowrap; }
 .tour-go .spacer { flex: 1; }
 @media (prefers-reduced-motion: reduce) { .tour-ring, .tour-card { transition: none; } }
+
+/* ---- several files selected in the Drive (drive-pick.js) ---- */
+.row { position: relative; }
+.pick-box { position: absolute; z-index: 1; width: 16px; height: 16px; padding: 0; border: 1px solid var(--ink-faint); border-radius: 4px; background: var(--paper-raised); opacity: 0; cursor: pointer; }
+.row > .pick-box { top: 50%; left: 3px; translate: 0 -50%; }
+.tile > .pick-box { top: 9px; left: 12px; width: 18px; height: 18px; }
+.pick-box::after { content: ""; position: absolute; inset: 2px 4px 4px; border: solid var(--paper-raised); border-width: 0 0 2px 2px; rotate: -45deg; opacity: 0; }
+.pick-box[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
+.pick-box[aria-checked="true"]::after { opacity: 1; }
+:is(.row, .tile):hover > .pick-box, .picking .pick-box, .pick-box[aria-checked="true"] { opacity: 1; }
+.row.picked, .row.picked:hover { background: var(--select); }
+.tile.picked { box-shadow: 0 0 0 2px var(--accent); }
+.picking :is(.row, .tile) { user-select: none; }
+#file-list.picking { padding-bottom: 80px; }
+.pick-bar { position: absolute; z-index: 30; bottom: 22px; left: calc(50% + var(--nav-w, 232px) / 2); translate: -50% 0; display: flex; align-items: center; gap: 2px; max-width: calc(100% - var(--nav-w, 232px) - 32px); padding: 5px 6px 5px 16px; border-radius: 999px; background: var(--paper-raised); box-shadow: 0 0 0 1px var(--rule), 0 10px 30px -10px rgb(var(--shade) / 40%); font: 13.5px var(--ui); }
+.pick-bar[hidden] { display: none; }
+.pick-bar .btn { white-space: nowrap; }
+.pick-count { margin-right: 10px; white-space: nowrap; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.drag-badge { position: fixed; top: -100px; padding: 6px 12px; border-radius: 6px; background: var(--ink); color: var(--paper); font: 13px var(--ui); }
+.field-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.field-pair[hidden] { display: none; }
+.field-pair input { width: 100%; box-sizing: border-box; }
+.rename-preview { list-style: none; margin: 14px 0 0; padding: 0; font: 13px/1.4 var(--ui); }
+.rename-preview li { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 5px 0; border-top: 1px solid var(--rule); }
+.rename-preview span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rename-was, .rename-same { color: var(--ink-faint); }
+
+/* ---- check connection (connection-check.js) ---- */
+.check-box:empty { display: none; }
+.checks { list-style: none; margin: 10px 0 4px; padding: 0; }
+.checks li { display: flex; gap: 12px; padding: 10px 0; border-top: 1px solid var(--rule); }
+.checks p { margin: 0; font: 14.5px/1.4 var(--ui); }
+.checks .check-more { margin-top: 3px; font-size: 13px; color: var(--ink-soft); }
+.check-mark { flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; background: var(--select); font: 600 11px/1 var(--ui); }
+.check-ok .check-mark { background: var(--accent); color: var(--paper-raised); }
+.check-bad .check-mark { background: var(--warn, #9a5b13); color: var(--paper-raised); }

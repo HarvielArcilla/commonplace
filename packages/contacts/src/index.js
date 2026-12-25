@@ -10,7 +10,6 @@ export const contactsApp = {
   name: $t('Address book'),
   description: $t('Contacts you can share. commonMail, invitations and projects use them.'),
   schemaVersion: 1,
-  exports: ['vcf'],
   initContent (ydoc) { initContacts(ydoc) },
   preview,
   words,

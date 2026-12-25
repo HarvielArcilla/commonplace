@@ -11,7 +11,6 @@ export const musicApp = {
   name: $t('Song'),
   description: $t('Make music together: instruments, drums, recordings, a mixer and effects. Reads MIDI, MusicXML, SoundFonts and DAWproject; saves .wav, .m4a and .mid.'),
   schemaVersion: 1,
-  exports: ['wav', 'm4a', 'ogg', 'stems', 'mid', 'dawproject'],
   initContent () {},
   preview,
   thumbnail,

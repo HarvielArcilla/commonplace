@@ -63,7 +63,6 @@ export const slidesApp = {
   name: $t('Presentation'),
   description: $t('Slides with text, shapes and images. Exports .pptx and PDF.'),
   schemaVersion: 1,
-  exports: ['pptx', 'odp', 'pdf'],
   initContent (ydoc) { initSlides(ydoc) },
   preview,
   words: (ydoc) => slideIds(ydoc).flatMap((id) => { const s = readSlide(ydoc, id); return [...s.elements.map(wordsOf), s.notes || ''] }).filter(Boolean).join('\n'),

@@ -112,7 +112,6 @@ export const filesApp = {
   description: $t('Any uploaded file, up to your file size limit (100 MB by default).'),
   hidden: true, // made by uploading, not from the New menu
   schemaVersion: 1,
-  exports: [],
   initContent () {},
   preview (ydoc) {
     const v = currentVersion(ydoc)
@@ -207,7 +206,7 @@ export class Files extends EventEmitter {
     if (!stat.isFile()) throw new Error($t('This isn’t a file.'))
     const max = this.policy.get('maxFileBytes')
     if (stat.size > max) throw new Error($t('This file is {formatBytes}. The limit is {formatBytes2} (set in Settings), because everyone who opens it stores a copy.', { formatBytes: formatBytes(stat.size), formatBytes2: formatBytes(max) }))
-    this._checkSpace(stat.size)
+    this.checkSpace(stat.size)
     const chunks = []
     const whole = crypto.createHash('sha256')
     const handle = await fs.promises.open(filePath, 'r')
@@ -410,7 +409,8 @@ export class Files extends EventEmitter {
     return this.freeBytes() - bytes < this.policy.get('keepFreeBytes')
   }
 
-  _checkSpace (bytes) {
+  // Throws if that much more wouldn't leave the disk enough room.
+  checkSpace (bytes) {
     if (this._spaceProblem(bytes)) throw new Error($t('There isn’t enough free space. commonplace always leaves at least {formatBytes} free on your disk. You can change this in Settings.', { formatBytes: formatBytes(this.policy.get('keepFreeBytes')) }))
   }
 

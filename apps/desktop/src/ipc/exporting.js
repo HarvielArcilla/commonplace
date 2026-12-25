@@ -2,28 +2,20 @@
 // read anywhere (reading-page.js).
 
 import { $t, locale } from '@commonplace/words'
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, dialog } from 'electron'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { exportIcs } from '@commonplace/calendar/ics'
-import { allContacts } from '@commonplace/contacts/model'
-import { toVcf } from '@commonplace/contacts/vcard'
-import { exportDocx, exportOdt } from '@commonplace/docs/convert'
 import { PDFDocument } from 'pdf-lib'
-import { pageLine, pagePlaces, readPage, DEFAULT_PAGE, readLook, PAGE_SIZES } from '@commonplace/docs/page'
-import { exportIpynb } from '@commonplace/notebook/ipynb'
+import { pageLine, pagePlaces, readPage, PAGE_SIZES } from '@commonplace/docs/page'
+import { safeFileName } from '@commonplace/drive'
 import { exportCsv, parseCsv } from '@commonplace/sheets/convert'
 import { sheetList } from '@commonplace/sheets/model'
-import { exportOds } from '@commonplace/sheets/ods'
-import { exportXlsx } from '@commonplace/sheets/xlsx'
-import { exportOdp } from '@commonplace/slides/odp'
-import { MAX_PPTX_BYTES, exportPptx } from '@commonplace/slides/pptx'
+import { MAX_PPTX_BYTES } from '@commonplace/slides/pptx'
 import { tableCsv } from '@commonplace/tables/csv'
+import { FORMS, checkTaking, zipFiles } from '../file-forms.js'
 import { tablesOf } from '../table-words.js'
 import { exportCsv as tasksCsv, exportMarkdown as tasksMarkdown } from '@commonplace/tasks/convert'
-import { exportDrawio } from '@commonplace/whiteboard/drawio'
-import { exportExcalidraw } from '@commonplace/whiteboard/excalidraw'
 import { booklet, forShop, sideBySide } from '../pdf-print.js'
 import { plainText, readingPage, picturePages, sheetTables } from '../reading-page.js'
 
@@ -49,34 +41,20 @@ export function registerExporting (handle, main) {
     const file = main.drive.describe(docId)
     const doc = main.drive.getDoc(docId)
     if (!file || !doc) throw new Error($t('This file is no longer in your Drive.'))
+    checkTaking(main.drive, docId)
     if (format === 'md' && file.kind !== 'project') return main.saveAs(file.title, 'md', String(payload.markdown || ''), $t('Markdown'))
-    if (format === 'docx') {
-      const setup = file.kind === 'paged' ? readPage(doc.ydoc) : { ...DEFAULT_PAGE, footer: '' }
-      return main.saveAs(file.title, 'docx', await exportDocx(payload.json, setup, { title: file.title, look: readLook(doc.ydoc), review: payload.review || null }), $t('Word document'))
-    }
-    if (format === 'odt') {
-      const setup = file.kind === 'paged' ? readPage(doc.ydoc) : { ...DEFAULT_PAGE, footer: '' }
-      return main.saveAs(file.title, 'odt', await exportOdt(payload.json, setup, { title: file.title, look: readLook(doc.ydoc) }), $t('OpenDocument text'))
-    }
-    if (format === 'ods') return main.saveAs(file.title, 'ods', await exportOds(doc.ydoc, { title: file.title }), $t('OpenDocument spreadsheet'))
-    if (format === 'odp') return main.saveAs(file.title, 'odp', await exportOdp(doc.ydoc, { title: file.title }), $t('OpenDocument presentation'))
-    if (format === 'xlsx') return main.saveAs(file.title, 'xlsx', await exportXlsx(doc.ydoc), $t('Excel workbook'))
+    if (FORMS[format]) return main.saveAs(file.title, format, await FORMS[format].make(doc.ydoc, file, payload || {}), FORMS[format].label)
     if (format === 'csv' && file.kind === 'form') return main.saveAs(`${file.title} answers`, 'csv', '\uFEFF' + main.forms.csv(docId), 'CSV')
     if (format === 'csv' && file.kind === 'project') return main.saveAs(file.title, 'csv', '\uFEFF' + tasksCsv(main.drive.workOf(docId), payload.names || {}), 'CSV')
     if (format === 'md' && file.kind === 'project') return main.saveAs(file.title, 'md', tasksMarkdown(main.drive.workOf(docId), file.title, payload.names || {}), $t('Markdown'))
     if (format === 'csv' && file.kind === 'table') return main.saveAs(file.title, 'csv', '\uFEFF' + tableCsv(doc.ydoc, payload.tableId, payload.view, tablesOf(main.drive, docId) || undefined), 'CSV')
     if (format === 'csv') return main.saveAs(file.title, 'csv', '\uFEFF' + exportCsv(doc.ydoc, payload.sheetId), 'CSV')
-    if (format === 'ipynb') return main.saveAs(file.title, 'ipynb', exportIpynb(doc.ydoc), $t('Jupyter notebook'))
-    if (format === 'ics') return main.saveAs(file.title, 'ics', exportIcs(doc.ydoc, file.title), $t('Calendar'))
-    if (format === 'vcf') return main.saveAs(file.title, 'vcf', toVcf(allContacts(doc.ydoc)), $t('Contacts (vCard)'))
     if (format === 'raw') {
       const name = String(payload.name || file.title || 'untitled.txt')
       const dot = name.lastIndexOf('.')
       return main.saveAs(dot > 0 ? name.slice(0, dot) : name, dot > 0 ? name.slice(dot + 1) : 'txt', String(payload.text ?? ''), $t('File'))
     }
     if (format === 'svg') return main.saveAs(file.title, 'svg', String(payload.svg || ''), $t('SVG image'))
-    if (format === 'drawio') return main.saveAs(file.title, 'drawio', exportDrawio(doc.ydoc, { title: file.title }), $t('draw.io diagram'))
-    if (format === 'excalidraw') return main.saveAs(file.title, 'excalidraw', exportExcalidraw(doc.ydoc), $t('Excalidraw drawing'))
     if (file.kind === 'music') {
       const [ext, label] = { wav: ['wav', $t('Audio (.wav)')], m4a: ['m4a', $t('Audio (.m4a)')], ogg: ['ogg', $t('Audio (.ogg)')], stems: ['zip', $t('Zip of audio files')], mid: ['mid', $t('MIDI file')], dawproject: ['dawproject', 'DAWproject'] }[format]
       return main.saveAs(file.title, ext, Buffer.from(payload.bytes), label)
@@ -85,9 +63,20 @@ export function registerExporting (handle, main) {
     if (file.kind === 'design' && payload.bytes) return main.saveAs(file.title, ['mp4', 'webm', 'gif'].includes(payload.ext) ? payload.ext : 'mp4', Buffer.from(payload.bytes), payload.ext === 'gif' ? 'GIF' : $t('Video'))
     if (file.kind === 'paint') return main.saveAs(file.title, format, Buffer.from(payload.bytes), { jpg: $t('JPEG image'), psd: $t('Photoshop file') }[format] || $t('PNG image'))
     if (format === 'png') return main.saveAs(file.title, 'png', Buffer.from(String(payload.png || ''), 'base64'), $t('PNG image'))
-    if (format === 'pptx') return main.saveAs(file.title, 'pptx', await exportPptx(doc.ydoc, { title: file.title }), $t('PowerPoint presentation'))
     if (format === 'pdf') return main.saveAs((file.kind === 'table' && String(payload.name || '').slice(0, 120)) || file.title, 'pdf', await pdfOf(doc, file, payload), 'PDF')
     throw new Error($t('Can’t export as {format}.', { format }))
+  })
+
+  // Several files, in their folders, as one .zip. list: [{ docId, dir }].
+  handle('files:zip', async (_e, list, name) => {
+    if (!Array.isArray(list) || !list.length) throw new Error($t('Select at least one file.'))
+    const { canceled, filePath } = await dialog.showSaveDialog(main.win, {
+      defaultPath: path.join(app.getPath('downloads'), safeFileName(`${name || $t('Files')}.zip`)),
+      filters: [{ name: $t('Zip archive'), extensions: ['zip'] }]
+    })
+    if (canceled || !filePath) return null
+    const files = list.slice(0, 20000).map((f) => ({ docId: String(f.docId), dir: (f.dir || []).slice(0, 50).map(String) }))
+    return { name: path.basename(filePath), ...await zipFiles(main.drive, files, filePath, { progress: (n, of) => main.send('zip:progress', n, of) }) }
   })
 
   // Prints a page the window laid out (renderer/printable.js), from a hidden

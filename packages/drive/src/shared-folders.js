@@ -35,7 +35,6 @@ export const folderApp = {
   description: $t('A folder that all of its members can see.'),
   hidden: true, // made from the Drive, not opened like a file
   schemaVersion: 2,
-  exports: [],
   initContent () {},
   preview (ydoc) {
     const n = folderItems(ydoc).size
@@ -53,7 +52,6 @@ export const shareApp = {
   description: $t('A single shared file.'),
   hidden: true,
   schemaVersion: 1,
-  exports: [],
   initContent () {},
   preview () { return '' },
   thumbnail () { return null },

@@ -53,7 +53,6 @@ export const sheetsApp = {
   name: $t('Spreadsheet'),
   description: $t('Rows, columns, formulas, charts and pivot tables. Imports and exports .xlsx and .csv files.'),
   schemaVersion: 1,
-  exports: ['xlsx', 'ods', 'csv'],
   // In an Open folder: the first sheet as CSV. Edited there, the cells
   // that changed come back in (applyCsv).
   disk: { ext: 'csv', editable: true, read: (ydoc) => exportCsv(ydoc), write: (ydoc, text) => applyCsv(ydoc, text), take: (ydoc, text, delimiter) => applyCsv(ydoc, text, undefined, { delimiter, asText: true }), mend: mendCsv, delimiterOf },

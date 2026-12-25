@@ -28,6 +28,8 @@ const SECTIONS = [
     [$t('Space'), $t('Preview a file (press again to close)')],
     [$t('Arrows'), $t('Move between files, including while previewing')],
     [$t('Letters'), $t('Select a file by typing its name')],
+    [$t('Mod click, Shift click'), $t('Select several files')],
+    ['Mod A', $t('Select all files')],
     [$t('Enter'), $t('Open')],
     [$t('Delete'), $t('Move to the trash')]
   ]],

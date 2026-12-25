@@ -66,7 +66,7 @@ What it means that others can write to a file you have hasn't changed: they can 
 - `test/hostile-files.test.js`: files that ask for a lot, files with bytes changed, every app with values of the wrong kinds, and drawings and charts with markup in every field.
 - `test/hostile-peers.test.js`: 6,000 messages of nonsense from someone in a file, damaged changes, presence, and a relay's strangers.
 - [Pieces.lean](../proofs/Pieces.lean): a stream says the same however it's cut up. [Once.lean](../proofs/Once.lean): an email goes once, whoever asks and whatever stops.
-- `test/finding.test.js`: someone taken out finds nobody. `test/mail-send.test.js`: where a password goes.
+- `test/finding.test.js`: someone taken out finds nobody, and [Finding.lean](../proofs/Finding.lean) proves it: no topic they could work out is one that anybody still in waits under. [Delivery.lean](../proofs/Delivery.lean): what an always-on computer passes on stays sealed to it, and nobody is told that something arrived before it has. `test/mail-send.test.js`: where a password goes.
 
 By hand, before a release: 35 kinds of file with 1,500 random changes each, 60 files made to ask for a lot, and a page that tries every way we know to reach the network.
 

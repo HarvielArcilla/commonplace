@@ -31,7 +31,6 @@ export const notesApp = {
   description: $t('Your private highlights and notes on files.'),
   hidden: true,
   schemaVersion: 1,
-  exports: [],
   initContent (ydoc) { ydoc.getMap('notesInfo').set('v', 1) },
   preview () { return '' },
   thumbnail () { return null },

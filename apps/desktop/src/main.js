@@ -82,6 +82,7 @@ import { addLayer, layerIds, setPage, updateLayer, LAYERS as PAINT_LAYERS } from
 import { orDamaged } from '@commonplace/formats/damaged'
 import { putInSong } from '@commonplace/music/into'
 import { readSaved, writeSaved, writeWhole } from '@commonplace/core/whole'
+import { canEdit } from '@commonplace/core'
 import { TellWindow } from './tell-window.js'
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
@@ -786,6 +787,10 @@ function registerIpc () {
   handle('drive:join', (_e, invite, folderId, password) => drive.joinAll(invite, { folderId, password }))
   handle('drive:remove', (_e, docId) => { openDocs.delete(docId); return drive.remove(docId) })
   handle('drive:trash', (_e, docId) => drive.trash(docId))
+  handle('drive:rename', (_e, docId, title) => {
+    if (!canEdit(drive.engine.access(String(docId))?.role)) throw new Error($t('Only people who can edit this file can rename it.'))
+    drive.rename(String(docId), String(title).trim() || $t('Untitled'))
+  })
   handle('drive:untrash', (_e, docId) => drive.untrash(docId))
   handle('drive:emptyTrash', () => drive.emptyTrash())
   handle('drive:tag', (_e, docId, name, on, { mine = true } = {}) => drive.setTag(docId, String(name || ''), Boolean(on), { mine: Boolean(mine) }))
@@ -1155,6 +1160,7 @@ function registerIpc () {
   handle('open:allow', (_e, spaceId, allowed) => drive.setFolderOpen(spaceId, Boolean(allowed)))
   handle('storage:usage', () => drive.storageUsage())
   handle('network:get', () => drive.networkInfo())
+  handle('network:check', (_e, docId) => drive.checkConnection(docId ? String(docId) : null))
   handle('network:set', (e, patch) => drive.setNetwork(patch))
   handle('network:forget', () => drive.forgetNetworkNodes())
   handle('storage:settings', (_e, patch) => drive.setStorageSettings(patch || {}))

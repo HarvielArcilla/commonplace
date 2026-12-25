@@ -182,7 +182,9 @@ export function keepPlace () {
 
 let typed = ''
 let typedAt = 0
-export function initKeys ({ remove }) {
+// remove(item): Delete on one. all() and clear() select everything there is
+// and nothing; each says whether it did.
+export function initKeys ({ remove, all: pickAll, clear }) {
   document.addEventListener('keydown', (e) => {
     if ($('#drive-view').hidden || document.querySelector('dialog[open], .menu') || e.target.closest?.('input, textarea, select, [contenteditable=true]') || e.altKey) return
     const list = all()
@@ -199,6 +201,8 @@ export function initKeys ({ remove }) {
       return
     }
     if (on && (e.key === 'Backspace' || e.key === 'Delete') && (mod || e.key === 'Delete')) { e.preventDefault(); remove(on.item); return }
+    if (mod && e.key.toLowerCase() === 'a' && !e.shiftKey && pickAll()) { e.preventDefault(); return }
+    if (e.key === 'Escape' && clear()) { e.preventDefault(); return }
     if (mod) return
     // A folder in the list opens in place with →, and closes with ←.
     if (on?.item.spread && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && on.item.spread(e.key === 'ArrowRight')) { e.preventDefault(); return }

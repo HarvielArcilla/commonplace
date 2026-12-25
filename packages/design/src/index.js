@@ -49,7 +49,6 @@ export const designApp = {
   name: $t('Design'),
   description: $t('Posters, social images, screen mockups, newsletters and booklets, with frames, shapes, text, images and components. Exports .png, .svg and .pdf.'),
   schemaVersion: 1,
-  exports: ['png', 'svg', 'pdf', 'mp4', 'gif', 'webm'],
   initContent (ydoc) { initDesign(ydoc) },
   preview,
   thumbnail,

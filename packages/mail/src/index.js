@@ -11,7 +11,6 @@ export const mailApp = {
   name: $t('Mailbox'),
   description: $t('An email account you connect, read and answered with the people you share it with. Your password stays on your computer.'),
   schemaVersion: 1,
-  exports: [],
   initContent (ydoc) { initMail(ydoc) },
   preview,
   words: (ydoc) => readMessages(ydoc).slice(0, 2000).map((m) => [m.subject, m.from?.[0]?.name || m.from?.[0]?.address, m.text].filter(Boolean).join('  ').replace(/\s+/g, ' ').slice(0, 2000)).join('\n'),

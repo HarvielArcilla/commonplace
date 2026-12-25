@@ -46,7 +46,6 @@ export const whiteboardApp = {
   name: $t('Whiteboard'),
   description: $t('An open canvas for sticky notes, shapes, arrows and drawing, with live cursors. Exports .svg and .png.'),
   schemaVersion: 1,
-  exports: ['svg', 'png'],
   initContent (ydoc) { initBoard(ydoc) },
   preview,
   words: (ydoc) => allShapes(ydoc).map((s) => s.text || s.name).filter(Boolean).join('\n'),

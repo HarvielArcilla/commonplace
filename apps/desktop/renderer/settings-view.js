@@ -6,6 +6,7 @@
 import { $t, locale } from '@commonplace/words'
 import { $, el, toast, confirmAction, cleanError } from './ui.js'
 import { cp, state, formatBytes } from './state.js'
+import { checkInto } from './connection-check.js'
 
 const MB = 1024 * 1024
 const GB = 1024 * MB
@@ -73,6 +74,8 @@ $('#network-relays-only').addEventListener('change', async (e) => {
   } catch (err) { toast(cleanError(err)) }
   renderNetwork()
 })
+
+$('#network-check').addEventListener('click', () => checkInto($('#network-findings')))
 
 $('#network-stun-save').addEventListener('click', async () => {
   try {

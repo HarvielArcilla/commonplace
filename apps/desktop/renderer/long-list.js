@@ -34,10 +34,10 @@ function more (v, n) {
 
 const live = () => (now?.rest.isConnected ? now : null)
 
-// The ones not drawn yet, as look.js knows them.
-export function undrawn () {
+// The ones not drawn yet, as look.js knows them (or as as(f) gives them).
+export function undrawn (as = null) {
   const v = live()
-  return v ? v.items.slice(v.drawn).map(v.item).filter(Boolean) : []
+  return v ? v.items.slice(v.drawn).map(as || v.item).filter(Boolean) : []
 }
 
 // Draws down to the first one not drawn yet that fits. Whether there was one.

@@ -13,7 +13,6 @@ export const dashboardApp = {
   name: $t('Dashboard'),
   description: $t('Charts and figures from your spreadsheets, tables, projects and data files, always up to date.'),
   schemaVersion: 1,
-  exports: ['pdf'],
   initContent () {},
   preview,
   words,

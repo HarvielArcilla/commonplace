@@ -39,7 +39,6 @@ export const orgApp = {
   description: $t('People, groups and their shared folders.'),
   hidden: true, // shown in Settings and beside its folders, not as a file
   schemaVersion: 1,
-  exports: [],
   initContent () {},
   preview () { return '' },
   thumbnail () { return null },

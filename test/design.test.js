@@ -120,7 +120,6 @@ test('a frame exports at its own size, cut to it, without the working marks', ()
 test('commonBoard and commonDesign are separate apps on one kind of file', () => {
   assert.equal(designApp.type, 'design')
   assert.equal(whiteboardApp.type, 'whiteboard')
-  assert.deepEqual(designApp.exports, ['png', 'svg', 'pdf', 'mp4', 'gif', 'webm'])
   // A board knows nothing of frames: a new board is empty, and a frame
   // pasted onto one isn't drawn.
   const d = new Y.Doc()

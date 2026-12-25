@@ -156,6 +156,8 @@
       <section id="profile-network" class="settings-page" data-page="network" data-words="bootstrap stun calls firewall ip address privacy hide location relay" hidden>
         <h2>Network</h2>
         <p class="fineprint-plain" id="network-summary"></p>
+        <div class="computer-actions"><button type="button" class="btn" id="network-check">Check connection</button></div>
+        <div id="network-findings" class="check-box"></div>
         <h4 class="settings-sub">IP address privacy</h4>
         <p class="fineprint-plain">Computers that share a file connect directly, so anyone you share a file with can see this computer’s IP address, which indicates your approximate location. This includes people you have since removed. When this setting is on, files are sent only through <button type="button" class="link-button" data-goto="relays">always-on computers</button> that store them, and the people you share with can’t see your address. The always-on computer can see it. The public network that computers use to find each other can see that this computer is online, but not whose it is or what it stores. To hide your address from these as well, use a VPN.</p>
         <label class="check"><input type="checkbox" id="network-relays-only"> Connect only through always-on computers</label>

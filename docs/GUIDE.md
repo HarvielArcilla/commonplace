@@ -28,6 +28,8 @@ Choose **New → Import from another app**, or drop the export onto the Drive. T
 
 commonDrive organizes your files in folders, as a list or as tiles, with filters, tags and version history. Projects appear on a shelf at the top with their purpose, progress and deadline. In the list, folders expand in place with the arrow or the → and ← keys.
 
+To work with several files, select their boxes, or use Ctrl- or ⌘-click, Shift-click and Ctrl+A (⌘A). You can then move, rename, tag, star or delete them together. **Save as .zip** saves files and whole folders in their usual formats, such as Word, Excel and PowerPoint. Open an archive and choose **Extract all** to add its contents to your Drive.
+
 The sidebar contains a few standard places and anything you pin to it: folders, files, apps, views and sets of tabs.
 
 **Go to…** (Ctrl+K or ⌘K) searches file names and content, including PDFs, Word files and books, and opens a file at the matching position. It also creates files and opens settings. Text in images and scans is recognized on your computer while it’s idle. **Copy text from image** in the ••• menu extracts it.
@@ -36,11 +38,13 @@ Files open in tabs, including files stored elsewhere on your computer. Drag a ta
 
 Starred files are collected under **Starred**. Deleted files move to the **Trash**, where they continue to sync until they’re permanently deleted after 30 days. You can change this period in Settings. Press Ctrl+/ (⌘/) for all keyboard shortcuts.
 
-**Tags** can be private or visible to everyone with the file. Each tag is a place in the sidebar, and `#draft` finds it in search. **Summary** shows the days on which you made changes, storage by type, your limits, and completed tasks and projects. It’s calculated on your computer and only you can see it.
+**Tags** can be private or visible to everyone with the file. Each tag is a place in the sidebar, and `#draft` finds it in search. **Summary** shows the days on which you made changes, storage by type, files with identical content, your limits, and completed tasks and projects. It’s calculated on your computer and only you can see it.
 
 ### commonDocs
 
 commonDocs has Markdown documents for continuous text, and paged documents with a paper size, margins, fonts and colors. Both support links, checklists, LaTeX math, tables, images, footnotes, a table of contents, find and replace, spell checking, comments, and suggested edits that others accept or reject.
+
+**Document styles** sets the font, size, color and spacing of text and headings throughout a document. Choose a style set, adjust it, or update a style to match the selected text. **Copy formatting** applies the look of one passage to another.
 
 Paged documents add headers and footers (including page numbers and a different first page), columns, and footnotes at the bottom of each page. **Compare with…** shows the differences from another version as suggestions, or as tracked changes in a Word file. Mail merge creates a letter for each row of a spreadsheet.
 
@@ -51,6 +55,8 @@ Paged documents add headers and footers (including page numbers and a different 
 ### commonSheets
 
 commonSheets supports formulas, multiple sheets, number formats, sorting, frozen rows and columns, conditional formatting, data validation, merged cells, images and charts. Filters affect only your own view. Pivot tables group rows by up to three columns, optionally across another column, and remain live formulas. Goal seek finds the input value a formula needs to reach a target.
+
+Type `=` to see matching functions with a description of each. Formulas that return several values, such as `SORT`, `FILTER`, `UNIQUE` and `SEQUENCE`, fill the cells beside them, and `LET` and `LAMBDA` name parts of a calculation. Drag the corner of a selection to continue a series or copy a formula. **Data** removes duplicate rows, splits text into columns, and names ranges, so that you can write `=SUM(Costs)`. You can paste only values or formatting, or turn rows into columns.
 
 **Dashboards** combine figures, charts, tables and filters from spreadsheets, tables, projects and data files, up to 200,000 rows each. Drag a tile to move or resize it, and select a bar to filter every tile that uses the same source. Filters apply only to your view, and tiles update automatically. Someone who can see the dashboard but not its source file sees the results, not the underlying rows.
 
@@ -64,7 +70,7 @@ Views are a grid, board, calendar, gallery or map, each with its own filters, so
 
 ### commonSlides
 
-commonSlides includes layouts, themes, text boxes, shapes, images, tables, charts, speaker notes, animations and transitions. Presenter view shows the slides on a second display and keeps your notes, the next slide and a timer on yours. Double-click a chart to edit its data, type and colors, or paste cells from a spreadsheet. Objects align and distribute with guides. PowerPoint and OpenDocument presentations are edited in place, including embedded chart data.
+commonSlides includes layouts, themes, text boxes, shapes, images, tables, charts, speaker notes, animations and transitions. Presenter view shows the slides on a second display and keeps your notes, the next slide and a timer on yours. Double-click a chart to edit its data, type and colors, or paste cells from a spreadsheet. Shapes, lines and arrows have borders and arrowheads, and can be rotated, flipped and grouped. Slides can be numbered, or hidden when presenting. Objects align and distribute with guides. PowerPoint and OpenDocument presentations are edited in place, including embedded chart data.
 
 ### commonProjects
 
@@ -72,7 +78,7 @@ A project is a folder with a goal. Everyone who has the folder has the entire pr
 
 **Tasks** have assignees, start and due dates, a priority, points, labels, a checklist, subtasks, links and custom fields. They can repeat, belong to an epic, and follow a workflow you define. Enter a task on one line, such as `Fix the sign-in page /bug #web @tom !high friday`, or paste a list to create several. When you paste a plan, indented lines become the tasks of an epic, `*3` sets points, and `(after Book the hall)` adds a dependency.
 
-View tasks as a board, checklist, table, timeline or dependency tree, and save filtered views for the whole project. Completing a sprint starts the next one and moves unfinished tasks to it, unless you choose the backlog or another sprint. Tasks export to CSV and Markdown. Jira and Trello exports import as projects.
+View tasks as a board, checklist, table, timeline or dependency tree, and save filtered views for the whole project. Completing a sprint starts the next one and moves unfinished tasks to it, unless you choose the backlog or another sprint. **Reports** includes each person’s workload by week. Tasks export to CSV and Markdown. Jira and Trello exports import as projects.
 
 **Task pages.** Each task opens in its own tab with a description you can edit together, its checklist, subtasks, dependencies and files. **Updates** lists comments, status updates (*On track*, *At risk* or *Off track*) and every change, newest first.
 
@@ -266,6 +272,10 @@ Everyone in a shared folder has all of its contents, with a role that applies to
 ### Always-on computers
 
 By default, a change waits until someone else with the file is online. An always-on computer removes that wait. See the [setup instructions](../README.md#always-on-computers). For each file or folder, it can keep an **encrypted copy**, which it can’t read, or a **full copy**, which it can read and which lets it admit people while you’re away. You can switch between them at any time.
+
+### Checking a connection
+
+**Check connection** in the menu of a shared file or folder explains why it isn’t syncing: whether your network allows direct connections, who is online, and whether their computers can be reached. **Settings → Network** checks your network alone.
 
 ### Limits
 

@@ -11,7 +11,6 @@ export const solidsApp = {
   name: $t('3D model'),
   description: $t('Parametric parts with sketches, features and drawings. Imports STEP. Exports STEP, .3mf, .stl and PDF drawings.'),
   schemaVersion: 1,
-  exports: ['step', '3mf', 'stl', 'obj', 'dxf', 'png', 'pdf', 'svg'],
   initContent () {},
   preview,
   thumbnail,

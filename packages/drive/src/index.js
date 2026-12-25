@@ -13,23 +13,21 @@ import os from 'node:os'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 import * as Y from 'yjs'
-import { FileStore, SyncEngine, SwarmTransport, LanTransport, RelayClient, loadOrCreateIdentity, canEdit, newDocSecret, deriveDocKeys, encodeInvite, parseInvite, initContainer, readMeta, updatePerson, History, restoreContent, BlobStore, directory, META, PEOPLE, AUTHORS, isHex64, isDocId, mixParts, signatureStatus, readSaved, writeSaved, writeWhole } from '@commonplace/core'
+import { FileStore, SyncEngine, SwarmTransport, LanTransport, RelayClient, loadOrCreateIdentity, canEdit, newDocSecret, deriveDocKeys, encodeInvite, parseInvite, initContainer, readMeta, updatePerson, History, restoreContent, BlobStore, directory, META, PEOPLE, AUTHORS, isHex64, isDocId, mixParts, readSaved, writeSaved, writeWhole } from '@commonplace/core'
 import { Words } from './words.js'
 import { Files, filesApp } from './files.js'
 import { Policy } from './policy.js'
 import { Guests } from './guests.js'
 import { OpenFolders } from './open-folders.js'
 import { SharedFolders, folderApp, shareApp, ITEMS } from './shared-folders.js'
-import { openThreadCount, readThreads } from '@commonplace/core/threads'
-import { readSignoff, SIGNOFF } from '@commonplace/core/signoff'
 import { Activity } from './activity.js'
 import { Templates } from './templates.js'
 import { NetworkSettings } from './network.js'
 import { Access } from './parts/access.js'
-import { Conflicts, openConflicts } from './parts/conflicts.js'
+import { Conflicts } from './parts/conflicts.js'
 import { Folders } from './parts/folders.js'
 import { Limits } from './parts/limits.js'
-import { AlwaysOnComputers, KEPT, MINE, readKept } from './parts/always-on.js'
+import { AlwaysOnComputers, KEPT, MINE } from './parts/always-on.js'
 import { VersionHistory } from './parts/history.js'
 import { SinceLast } from './parts/since.js'
 import { Computers } from './parts/computers.js'
@@ -43,8 +41,10 @@ import { TaskLinks } from './parts/task-links.js'
 import { Tasks } from './parts/tasks.js'
 import { Dates } from './parts/dates.js'
 import { copyWork } from '@commonplace/projects/model'
+import { Describing } from './parts/describing.js'
+import { Meeting } from './parts/meeting.js'
 import { Summary } from './parts/summary.js'
-import { Tags, sharedTags } from './parts/tags.js'
+import { Tags } from './parts/tags.js'
 import { orgApp } from './orgs.js'
 
 // How long a guest waits for the owner before treating them as offline.
@@ -59,7 +59,6 @@ export { Policy, POLICY_FIELDS, POLICY_GROUPS, POLICY_LEVELS, levelOf, DEFAULT_P
 export { NetworkSettings, parseNodes } from './network.js'
 export { orgApp, ORG_RULES, ORG_LEVELS } from './orgs.js'
 
-
 // A checkpoint is saved once edits pause for a minute, and at least every
 // ten minutes while someone keeps typing.
 const HISTORY = { idleMs: 60e3, maxMs: 10 * 60e3 }
@@ -72,10 +71,9 @@ const movesAnything = (event) => [...event.changes.keys].some(([id, { action, ol
 })
 
 // For listAgain: kinds of file that show in how others are described, what
-// about a file never does, and how often all of them are described anyway.
+// about a file never does.
 const SHOWN_ELSEWHERE = new Set(['org', 'share', 'folder', 'chat', 'notes', 'project', 'task'])
 const SMALL = new Set(['lastEditedAt', 'lastOpenedAt', 'lastSeenAt', 'lastChangedAt', 'lastChangedBy', 'contributed', 'contributors', 'starred', 'title'])
-const ALL_AGAIN_MS = 60e3
 
 export class Drive extends EventEmitter {
   // transport: sync over the internet (Hyperswarm). lan: also find computers
@@ -334,264 +332,6 @@ export class Drive extends EventEmitter {
   }
 
   // Everything in my Drive, shared folders included (kind 'folder').
-  list () { return this._listBy((id) => this.describe(id)) }
-
-  _listBy (describe) {
-    // Organizations show in Settings, not as files; a file's own
-    // small space is part of the file.
-    return [...this.files.values()]
-      .filter((e) => !['org', 'share', 'chat', 'notes'].includes(e.type))
-      .map((e) => describe(e.docId))
-      .sort((a, b) => (b.lastActivityAt || 0) - (a.lastActivityAt || 0))
-  }
-
-  // The same list for the window, which asks after every change: only what
-  // may read differently is described again. Most changes are to one file
-  // (someone typing), and say so to _changed; any other means all of them.
-  // That this comes to the same is proofs/Dirty.lean, as long as every
-  // change that shows in another file's description says it's more than one
-  // file's (test/list-changes.test.js looks for one that doesn't). In any
-  // case they're all described again after a while.
-  listAgain () {
-    const kept = this._told
-    const all = this._mayAll || !kept || Date.now() - kept.at > ALL_AGAIN_MS
-    const now = new Map()
-    const files = this._listBy((id) => {
-      const d = (!all && !this._mayDiffer.has(id) && kept.files.get(id)) || this.describe(id)
-      now.set(id, d)
-      return d
-    })
-    this._told = { files: now, at: all ? Date.now() : kept.at }
-    this._mayAll = false
-    this._mayDiffer.clear()
-    return files
-  }
-
-  // Every entry of a type. Sorted out once per change to the list, since
-  // it's asked for each file shown.
-  ofType (type) {
-    if (!this._byType) {
-      this._byType = new Map()
-      for (const e of this.files.values()) this._byType.has(e.type) ? this._byType.get(e.type).push(e) : this._byType.set(e.type, [e])
-    }
-    return this._byType.get(type) || []
-  }
-
-  // My own folders, and the shared folders I'm in (shared: true, id = the
-  // folder's docId).
-  listFolders () {
-    const mine = [...this.folders.values()]
-      .map((f) => ({ ...f, home: this.homeOf(f.id), project: this.projectIn(f.id)?.docId || null, parentId: this.folders.has(f.parentId) ? f.parentId : null }))
-    const shared = this.shared.folders().map((e) => {
-      const access = this.engine.access(e.docId) || {}
-      return {
-        id: e.docId,
-        name: e.title || $t('Shared folder'),
-        parentId: this.shared.placeOf(e.docId),
-        shared: true,
-        home: this.homeOf(e.docId),
-        project: this.projectIn(e.docId)?.docId || null,
-        org: this._orgSummary(e.docId),
-        role: access.role || null,
-        owner: e.owner || null,
-        people: this.engine.membersDetailed(e.docId).filter((m) => !this._listed(e.docId).some((k) => k.server === m.userId)).length, // (not computers that keep it)
-        removed: this.removedFrom(e.docId).length,
-        createdAt: e.addedAt,
-        // Kept as real files on this computer (where), whether that's
-        // allowed, and whether I decide that for everyone.
-        open: {
-          allowed: this.openFolders.allowed(e.docId),
-          at: this.openFolders.state[e.docId]?.root || null,
-          manage: Boolean(access.manage)
-        }
-      }
-    })
-    return [...mine, ...shared]
-      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }))
-  }
-
-  apps () {
-    return [...this.appsByType.values()]
-      .filter((a) => !a.hidden)
-      .map((a) => ({ type: a.type, kind: a.kind, name: a.name, description: a.description, exports: a.exports || [], starts: a.starts || [] }))
-  }
-
-  // When someone else last changed it and who, and when I did.
-  _lastChange (entry) {
-    const recent = this._recent.get(entry.docId)
-    const [now, kept] = [recent?.at || 0, entry.lastChangedAt || 0]
-    return { at: Math.max(now, kept), by: now >= kept ? recent?.by || entry.lastChangedBy || null : entry.lastChangedBy, mine: entry.lastEditedAt || 0 }
-  }
-
-  describe (docId) {
-    const entry = this.files.get(docId)
-    if (!entry) return null
-    const status = this.engine.status(docId) || { peers: [], here: [], pending: 0, active: false }
-    const app = this.appsByType.get(entry.type)
-    const doc = this.engine.getDoc(docId)
-    const seen = this.glance(docId)
-    // Names: what people wrote in the file, else what they told us when they
-    // connected (remembered for when they're offline), else a placeholder.
-    const nameOf = (userId, fallback) => seen.people[userId] || fallback || entry.names?.[userId] || this._orgName(userId) || $t('Someone')
-    const access = this.engine.access(docId) || {}
-    // A file shared on its own: whether I'm waiting, removed, or used up a
-    // link is up to its small space.
-    const accessId = this.shared.accessId(docId)
-    const spaceAccess = accessId === docId ? access : this.engine.access(accessId) || {}
-    const ownerId = access.owner || entry.owner?.userId || null
-    const owner = ownerId ? { userId: ownerId, name: ownerId === this.identity.userId ? this.identity.name : nameOf(ownerId, entry.owner?.name) } : null
-    const isOwner = ownerId === this.identity.userId
-    const ownerOnline = isOwner || status.peers.some((p) => p.userId === ownerId)
-    const { at: remoteAt, by: changeBy, mine } = this._lastChange(entry)
-    const changeAt = Math.max(remoteAt, mine)
-    const members = doc?.members.exists
-      ? doc.members.detailed().map(({ userId, role, until, after, org }) => ({
-        userId,
-        org: Boolean(org), // has it by being in the organization
-        role,
-        until,
-        after,
-        name: userId === this.identity.userId ? this.identity.name : nameOf(userId),
-        online: userId === this.identity.userId || status.peers.some((p) => p.userId === userId),
-        // Has it through the shared folder it's in.
-        via: this.shared.isFolder(entry.space) ? { folderId: entry.space, name: this.files.get(entry.space)?.title || null } : null
-      }))
-      : []
-    // People connected with a valid invite whom the owner hasn't added yet
-    // (to the file's own small space, if it's shared on its own).
-    const waiting = (accessId === docId ? status : this.engine.status(accessId) || status).peers.filter((p) => p.pending && !members.some((m) => m.userId === p.userId)).map((p) => ({ userId: p.userId, role: p.role, name: nameOf(p.userId, p.name), online: true, pending: true }))
-    return {
-      docId,
-      type: entry.type,
-      title: entry.title,
-      owner,
-      role: access.role || (isOwner ? 'owner' : null),
-      access: {
-        role: access.role || null,
-        pending: Boolean(spaceAccess.pending),
-        removed: Boolean(spaceAccess.removed),
-        waitingForKey: Boolean(access.waitingForKey || spaceAccess.waitingForKey),
-        waitingForApproval: Boolean(spaceAccess.waitingForApproval),
-        inviteProblem: spaceAccess.inviteProblem || null,
-        managed: Boolean(access.hasMembership),
-        manage: Boolean(access.manage),
-        owns: Boolean(access.owns)
-      },
-      // Who's been asked to approve it or read it, and how that stands.
-      signoff: safeCall(() => this.signoffSummary(docId), undefined),
-      // The organization it belongs to: { id, name }, or null.
-      org: this._orgSummary(docId),
-      members: [...members, ...waiting],
-      // Viewers and commenters may copy, print and export; and whether I may.
-      takeAllowed: safeCall(() => this.takeAllowed(docId), true),
-      mayTake: safeCall(() => this.mayTake(docId), true),
-      // The always-on computers that keep it, and how (parts/always-on.js).
-      kept: safeCall(() => this.keptBy(docId), []),
-      // People who can open it only while I'm online (I own it).
-      guests: isOwner ? this.guests.list(docId) : [],
-      // People with an approval link asking the owner to let them in.
-      requests: access.manage ? this.engine.requests(accessId).map((r) => ({ ...r, name: nameOf(r.userId, r.name) })) : [],
-      tags: this.tagsOf(docId),
-      projects: this.projectsOf(docId),
-      // A project: how it stands, and the folder it is ({ status, due, doneAt,
-      // folderId, rooms, queue }), queue being where it takes requests.
-      project: entry.type === 'project' && seen.work ? { status: seen.work.status, due: seen.work.due, doneAt: seen.work.doneAt, folderId: this.folderOfProject(docId), rooms: seen.work.rooms, queue: this.queueOf(docId) } : null,
-      contributed: Boolean(entry.contributed),
-      contributors: entry.contributors || [],
-      starred: Boolean(entry.starred),
-      trashedAt: entry.trashedAt || null,
-      addedAt: entry.addedAt,
-      lastOpenedAt: entry.lastOpenedAt || null,
-      lastSeenAt: entry.lastSeenAt || null, // (put away; parts/since.js)
-      lastEditedAt: entry.lastEditedAt || null,
-      // Most recent change by anyone, and who made it if it wasn't me.
-      lastChangeAt: changeAt || null,
-      lastChangedBy: changeAt > (entry.lastEditedAt || 0) ? changeBy : null,
-      lastActivityAt: Math.max(changeAt || 0, entry.lastOpenedAt || 0, entry.addedAt || 0),
-      waitingForPeer: !entry.type, // joined by invite, nothing received yet
-      // Openable by this app; newerFormat: a newer app wrote it, so it opens
-      // read-only here (editing could damage what this app doesn't know).
-      supported: !entry.type || Boolean(app),
-      newerFormat: Boolean(app && (entry.schemaVersion || 1) > app.schemaVersion) || Boolean(doc?.members.needsNewer),
-      appName: app?.name || null,
-      kind: app?.kind || null,
-      exports: app?.exports || [],
-      folderId: this.shared.placeOf(docId),
-      // In a shared folder for me only: someone else's file I put there.
-      localOnly: this.shared.localOnly(docId),
-      // Who has it is decided by the shared folder it's in, not by the file.
-      inSpace: this.shared.isFolder(entry.space),
-      preview: seen.preview,
-      // A small picture of the start of the file, for the icon view.
-      thumb: seen.thumb,
-      // Open comments and pending suggestions.
-      review: seen.review,
-      syncMode: entry.syncMode === 'open' ? 'open' : 'always',
-      // My access ended ({ at, after }), or ends at `until`.
-      ended: entry.ended || null,
-      accessUntil: this.engine.getDoc(accessId)?.members.member(this.identity.userId)?.until || null,
-      // A guest: only while the owner is online. away: they aren't now.
-      guest: entry.guest ? { after: entry.guest.after, away: Boolean(entry.guestAway) } : null,
-      // Paused to protect this computer (see _guard), and why.
-      held: entry.held ? { bytes: entry.heldBytes || 0, reason: entry.heldReason || 'size', folderId: entry.space && entry.space !== this.indexId ? entry.space : null } : null,
-      // Uploaded files: whether the contents are here, and why not.
-      upload: entry.type === 'file' ? this.uploads.status(docId) : null,
-      conflicts: seen.conflicts.map((c) => ({ ...c, names: c.names.map(([userId, name]) => nameOf(userId, name)) })),
-      sync: {
-        active: Boolean(status.active),
-        // Show peers by the name they currently use in this document.
-        peers: status.peers.map((p) => ({ ...p, name: nameOf(p.userId, p.name) })),
-        here: (status.here || []).map((p) => ({ ...p, name: nameOf(p.userId, p.name) })),
-        live: status.peers.length > 0,
-        ownerOnline,
-        lastSyncedAt: status.lastSyncedAt || null,
-        lastSyncedWith: status.lastSyncedWith || null,
-        lastSyncedDevice: status.lastSyncedDevice || null,
-        // My own other computers connected for this file.
-        devices: status.devices || [],
-        pending: status.pending,
-        // People who can't sync with me until one of us updates.
-        // (Someone joining a file shared on its own meets it in its space first.)
-        outdated: [...new Map([...(status.outdated || []), ...(accessId === docId ? [] : this.engine.status(accessId)?.outdated || [])].map((p) => [p.userId, p])).values()].map((p) => ({ ...p, name: nameOf(p.userId, p.name) }))
-      }
-    }
-  }
-
-  // What's shown of a file without opening it: kept until it changes, and
-  // for a file that isn't in memory, from its card on disk.
-  glance (docId) {
-    let g = this._glances.get(docId)
-    if (g) return g
-    const doc = this.engine.getDoc(docId)
-    if (!doc) return NO_GLANCE
-    g = (!doc._ydoc && this.engine.card(doc)?.glance) || this._look(docId)
-    // (A card from before the Drive kept what it does now.)
-    if (g.looks !== LOOKS) g = this._look(docId)
-    this._glances.set(docId, g)
-    return g
-  }
-
-  _look (docId) {
-    const { ydoc } = this.engine.getDoc(docId)
-    const app = this.appsByType.get(this.files.get(docId)?.type)
-    return {
-      looks: LOOKS,
-      people: Object.fromEntries([...ydoc.getMap(PEOPLE)].map(([u, p]) => [u, p?.name]).filter(([, n]) => typeof n === 'string' && n)),
-      preview: app ? safePreview(app, ydoc) : '',
-      thumb: app?.thumbnail ? safeCall(() => app.thumbnail(ydoc), null) : null,
-      review: app?.review ? safeCall(() => app.review(ydoc), { comments: 0, suggestions: 0 }) : { comments: safeCall(() => openThreadCount(ydoc), 0), suggestions: 0 },
-      conflicts: openConflicts(ydoc).map((c) => ({ id: c.id, kind: c.kind, unit: c.unit, names: c.versions.map((v) => [v.userId, v.name]) })),
-      kept: readKept(ydoc),
-      tags: sharedTags(ydoc),
-      signoff: ydoc.getMap(SIGNOFF).size ? readSignoff(ydoc, docId, (userId, proof, sig) => signatureStatus(userId, proof, Buffer.from(String(sig || ''), 'base64')) === 'ok') : undefined,
-      // What there is to do in it, or how it stands (tasks, projects).
-      work: app?.work ? safeCall(() => app.work(ydoc), null) : undefined,
-      // How many comments it has, resolved or not (a task's show on its card).
-      talk: this.files.get(docId)?.type === 'task' ? readThreads(ydoc).reduce((n, t) => n + t.messages.length, 0) : 0,
-      typed: Boolean(readMeta(ydoc))
-    }
-  }
-
   // ---- commands ------------------------------------------------------------
 
   // build(ydoc), if given, fills the new file instead of the app's blank start
@@ -1069,11 +809,6 @@ export class Drive extends EventEmitter {
     refresh()
   }
 
-  _shouldSync (entry) {
-    if (entry.held) return false
-    return entry.syncMode !== 'open' || this._open.has(entry.docId)
-  }
-
   // ---- uploads ---------------------------------------------------------------------
 
   upload (filePath, options) { return this.uploads.upload(filePath, options) }
@@ -1082,97 +817,7 @@ export class Drive extends EventEmitter {
   removeDownloadedCopy (docId) { this.uploads.removeCopy(docId) }
   storageUsage () { return this.uploads.usage() }
 
-  // ---- network (Settings → Network) ---------------------------------------------
-
-  // What the settings show: the saved values, whether something passed in
-  // at start (COMMONPLACE_BOOTSTRAP) overrides them, and what's connected.
-  networkInfo () {
-    const t = this.transport
-    return {
-      ...this.network.get(),
-      overridden: this.networkOverridden,
-      remembered: t?.remembered || 0,
-      connections: t?.peerCount || 0,
-      lan: this.lan ? true : false,
-      // Files others have that no always-on computer keeps: with relaysOnly
-      // on, they sync only on this network.
-      withoutRelay: this.list().filter((f) => f.members?.length > 1 && !f.kept.length).length
-    }
-  }
-
-  async setNetwork (patch) {
-    const now = this.network.set(patch)
-    await this.transport?.setRelaysOnly(now.relaysOnly)
-    this._changed()
-    return now
-  }
-
-  forgetNetworkNodes () { this.transport?.forgetNodes() }
   setStorageSettings (patch) { this.uploads.setSettings(patch); this._changed() }
-
-  _applyActive (docId) {
-    const entry = this.files.get(docId)
-    if (!entry) return
-    const active = this._shouldSync(entry)
-    this.engine.setActive(docId, active)
-    this._applyRelays(docId)
-    if (active) this._syncTopics(docId)
-    else this._leaveTopics(docId)
-    this._changed()
-  }
-
-  _lonely (docId) {
-    const status = this.engine.status(docId)
-    return !status || (status.peers.length === 0 && status.devices.length === 0)
-  }
-
-  // With nobody at the usual place, someone may have been taken out while
-  // this computer was away, and everyone moved: a few spaces at a time,
-  // looks where the others would be waiting for me.
-  _seek () {
-    const lonely = [...this._joined.keys()].filter((id) => this.engine.seekTopics(id).length && this._lonely(id))
-    this._lonelyFor = new Map(lonely.map((id) => [id, (this._lonelyFor?.get(id) || 0) + 1]))
-    const due = [...this._lonelyFor].filter(([, n]) => n > 1).sort((a, b) => (this._soughtAt.get(a[0]) || 0) - (this._soughtAt.get(b[0]) || 0)).slice(0, 4)
-    for (const [id] of due) {
-      this._soughtAt.set(id, Date.now())
-      for (const topic of this.engine.seekTopics(id)) this.transport.look(topic).catch(() => {})
-    }
-  }
-
-  // Joins the network topics of a file I'm syncing, and leaves those it had
-  // before.
-  _syncTopics (docId) {
-    const entry = this.files.get(docId)
-    if (entry && this._shouldSync(entry)) this._joinTopics(docId)
-  }
-
-  _joinTopics (docId) {
-    const doc = this.engine.getDoc(docId)
-    if (!doc || doc.space) return // (a file in a space is found on the space's)
-    const joined = this._joined.get(docId) || new Set()
-    this._joined.set(docId, joined)
-    for (const m of doc.members.list()) this.transport?.letBack(m.userId)
-    const want = new Map([...this.engine.postTopics(docId).map((t) => [t.toString('hex'), false]), ...this.engine.topicsFor(docId).map((t) => [t.toString('hex'), true])])
-    for (const hex of joined) {
-      if (want.has(hex)) continue
-      joined.delete(hex)
-      this._topicToDoc.delete(hex)
-      this.transport?.leave(Buffer.from(hex, 'hex')).catch(() => {})
-    }
-    for (const [hex, client] of want) {
-      this._topicToDoc.set(hex, docId)
-      if (joined.has(hex)) continue
-      joined.add(hex)
-      this.transport?.join(Buffer.from(hex, 'hex'), { client }).catch((err) => this.emit('error', err))
-    }
-  }
-
-  async _leaveTopics (docId) {
-    const joined = this._joined.get(docId)
-    this._joined.delete(docId)
-    if (!joined || !this.transport) return
-    for (const hex of joined) await this.transport.leave(Buffer.from(hex, 'hex')).catch(() => {})
-  }
 
   // Nothing about it shows with other files (as a folder's name does, or how
   // a task stands does on its project).
@@ -1211,17 +856,15 @@ export class Drive extends EventEmitter {
   }
 }
 
-// The Drive's methods are grouped by subject in ./parts. Each part is a class
-// whose methods become the Drive's own, so callers see one object.
 // Said when someone who may only look tries to keep the contents.
 export const NO_TAKING = $t('The owner has turned off copying, printing and exporting for people who can only view or comment.')
 
 // Kept in memory: they decide who has what, or are read all the time.
 const HOT = new Set(['folder', 'share', 'org', 'requests', 'chat', 'notes', 'mail', 'file', undefined, null])
-const LOOKS = 5 // raised when what a glance holds changes (glance, _look)
-const NO_GLANCE = { people: {}, preview: '', thumb: null, review: { comments: 0, suggestions: 0 }, conflicts: [], kept: [] }
 
-mixParts(Drive, [Access, AlwaysOnComputers, Chat, Computers, Conflicts, Dates, Notes, Folders, Limits, Orgs, Projects, Requests, Summary, Tags, TaskLinks, SinceLast, Signoffs, Tasks, VersionHistory])
+// The Drive's methods are grouped by subject in ./parts. Each part is a class
+// whose methods become the Drive's own, so callers see one object.
+mixParts(Drive, [Access, AlwaysOnComputers, Chat, Computers, Conflicts, Dates, Describing, Notes, Folders, Limits, Orgs, Projects, Meeting, Requests, Summary, Tags, TaskLinks, SinceLast, Signoffs, Tasks, VersionHistory])
 
 // A stable id for this computer, kept outside the identity so linking or
 // moving a Drive never copies it.
@@ -1237,18 +880,6 @@ function loadDeviceId (dataDir) {
 function defaultDeviceName () {
   const host = os.hostname().replace(/\.(local|lan|home)$/i, '').replace(/[-_]+/g, ' ').trim()
   return host || { darwin: $t('Mac'), win32: $t('Windows PC') }[process.platform] || $t('Computer')
-}
-
-function safeCall (fn, fallback) {
-  try { return fn() } catch { return fallback }
-}
-
-function safePreview (app, ydoc) {
-  try {
-    return app.preview ? String(app.preview(ydoc)).slice(0, 160) : ''
-  } catch {
-    return ''
-  }
 }
 
 // The storage key kept in a file (when the system keychain isn't used):

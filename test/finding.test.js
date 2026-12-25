@@ -10,7 +10,7 @@ import createTestnet from 'hyperdht/testnet.js'
 import DHT from 'hyperdht'
 import { Drive } from '@commonplace/drive'
 import { docsApp } from '@commonplace/docs'
-import { postsFor } from '../packages/core/src/engine/finding.js'
+import { postRing } from '../packages/core/src/engine/finding.js'
 
 async function until (fn, what, ms = 40000) {
   const end = Date.now() + ms
@@ -65,7 +65,7 @@ test('someone taken out can’t look up who’s there, and whoever was away stil
   // Bob's line to them is closed, and isn't opened again.
   const bobKey = on.bob.transport.swarm.keyPair.publicKey.toString('hex')
   await until(() => ![...on.ann.engine.connections, ...on.dee.engine.connections].some((c) => c.remoteId === bobKey), 'bob to be let go of')
-  assert.equal(on.ann.transport._mayMeet(bobKey), false)
+  assert.equal(on.ann.transport.mayMeet(bobKey), false)
 
   // Changed while Cy was away, by those with the new key.
   await on.ann.rename(id, 'Plan B')
@@ -86,17 +86,30 @@ test('someone taken out can’t look up who’s there, and whoever was away stil
   await until(() => title(on.eve, id) === 'Plan B', 'eve to be in')
   // Let back in, someone's computer is met again.
   on.ann.transport.letBack(bobId)
-  assert.equal(on.ann.transport._mayMeet(bobKey), true)
+  assert.equal(on.ann.transport.mayMeet(bobKey), true)
 })
 
-test('who waits for someone is the same wherever it’s worked out', () => {
+test('who waits for someone is the same wherever it’s worked out, and nobody waits for many', () => {
   const all = Array.from({ length: 30 }, (_, i) => ({ userId: `u${i}`, role: i === 0 ? 'owner' : i < 3 ? 'manager' : 'editor', enc: i === 7 ? null : 'x' }))
-  const posts = postsFor('u9', all).map((m) => m.userId)
-  assert.deepEqual(postsFor('u9', [...all].reverse()).map((m) => m.userId), posts)
+  const who = (list, id = 'u9') => postRing(list)(id).map((m) => m.userId)
+  const posts = who(all)
+  assert.deepEqual(who([...all].reverse()), posts)
   assert.equal(posts.length, 6)
   assert.ok(['u0', 'u1', 'u2'].every((u) => posts.includes(u)))
   assert.ok(!posts.includes('u7') && !posts.includes('u9'))
   // Someone who isn't one of them leaves: no change.
   const other = all.find((m) => !posts.includes(m.userId) && m.userId !== 'u9').userId
-  assert.deepEqual(postsFor('u9', all.filter((m) => m.userId !== other)).map((m) => m.userId), posts)
+  assert.deepEqual(who(all.filter((m) => m.userId !== other)), posts)
+  // Alone, or nearly.
+  assert.deepEqual(who(all.slice(0, 1), 'u0'), [])
+  assert.deepEqual(who(all.slice(0, 2), 'u0'), ['u1'])
+
+  // (Finding.lean: k before you in the ring, whatever its size.)
+  const many = Array.from({ length: 2000 }, (_, i) => ({ userId: `p${i}`, role: 'editor', enc: 'x' }))
+  const load = new Map()
+  const start = Date.now()
+  const ring = postRing(many)
+  for (const m of many) for (const p of ring(m.userId)) load.set(p.userId, (load.get(p.userId) || 0) + 1)
+  assert.deepEqual(new Set(load.values()), new Set([3]))
+  assert.ok(Date.now() - start < 1000)
 })

@@ -62,7 +62,6 @@ export const codeApp = {
   name: $t('Code'),
   description: $t('Code and plain text, edited together, with syntax highlighting for over a hundred languages. Code isn’t run here.'),
   schemaVersion: 1,
-  exports: ['raw'],
   initContent () {},
   // In an Open folder, the real file, edited from either side.
   disk: { editable: true, text: SOURCE, read: (ydoc) => ydoc.getText(SOURCE).toString() },

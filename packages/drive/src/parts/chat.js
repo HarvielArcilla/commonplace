@@ -16,7 +16,6 @@ export const chatApp = {
   description: $t('The chat of a shared folder.'),
   hidden: true,
   schemaVersion: 1,
-  exports: [],
   initContent (ydoc) { initChat(ydoc) },
   preview () { return '' },
   thumbnail () { return null },

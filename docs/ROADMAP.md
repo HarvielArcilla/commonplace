@@ -92,7 +92,9 @@ peer to peer, with no commonplace cloud.
   folder, with its folders and links.
 - **People without accounts**: contacts, adding someone by QR code, and
   remembering who you share with.
-- **Other languages.** (Every button, field and dialog has a name a screen reader says, and cells are
+- **Other languages.** *Built: Spanish, French and German, chosen in Settings, and a way to add more
+  ([TRANSLATING.md](TRANSLATING.md)). A native speaker should read each one.*
+- **Screen readers.** (Every button, field and dialog has a name a screen reader says, and cells are
   read out as you move; nobody who depends on one has tried it yet, and that's what's needed.)
 - **An outside security review.** (What we've tested ourselves: [SECURITY.md](SECURITY.md).)
 

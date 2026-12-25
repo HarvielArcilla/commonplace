@@ -38,6 +38,10 @@ export function readSuggested (ydoc, read, { by, userId }) {
   try { return read(copy) } finally { copy.destroy() }
 }
 
+// A document as the editor's nodes, for the exporters: as it would be
+// without what's only suggested.
+export const jsonOf = (ydoc) => settle(start(nodeOf(ydoc)), { accept: false }).doc.toJSON()
+
 export class Taken extends Error {}
 
 // write(ydoc): changes a document. Suggests what it changes, and returns how

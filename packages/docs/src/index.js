@@ -136,7 +136,6 @@ export const markdownApp = {
   name: $t('Markdown document'),
   description: $t('Continuous text with Markdown shortcuts. Imports and exports .md files.'),
   schemaVersion: 1,
-  exports: ['md', 'docx', 'odt'],
   initContent (ydoc) { ydoc.getXmlFragment(CONTENT_FIELD) },
   preview,
   words,
@@ -157,7 +156,6 @@ export const pagedApp = {
   name: $t('Paged document'),
   description: $t('Pages, margins, fonts and alignment. Imports and exports .docx files.'),
   schemaVersion: 1,
-  exports: ['docx', 'odt', 'pdf', 'md'],
   initContent (ydoc) {
     ydoc.getXmlFragment(CONTENT_FIELD)
     ydoc.getMap('page').set('setup', { ...DEFAULT_PAGE, margins: { ...DEFAULT_PAGE.margins } })

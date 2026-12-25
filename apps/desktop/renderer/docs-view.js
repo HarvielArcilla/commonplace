@@ -164,7 +164,9 @@ export function mountDocs (o, { initialContent } = {}) {
       if (format === 'odt') return { payload: { json }, note }
       return { payload: {}, note, print: () => { document.body.classList.add('printing'); return () => document.body.classList.remove('printing') } }
     },
-    exportFormats: { md: $t('Markdown (.md)'), docx: $t('Word document (.docx)'), odt: $t('OpenDocument text (.odt)'), pdf: 'PDF' },
+    exportFormats: kind === 'paged'
+      ? { docx: $t('Word document (.docx)'), odt: $t('OpenDocument text (.odt)'), pdf: 'PDF', md: $t('Markdown (.md)') }
+      : { md: $t('Markdown (.md)'), docx: $t('Word document (.docx)'), odt: $t('OpenDocument text (.odt)') },
     exportHints: {
       md: kind === 'paged' ? $t('Keeps text and structure, without page layout or fonts') : null,
       docx: kind === 'paged' ? $t('Keeps pages, margins, fonts and alignment') : $t('Opens in Word, Pages and Google Docs'),

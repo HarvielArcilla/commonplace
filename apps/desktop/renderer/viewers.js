@@ -7,7 +7,7 @@
 // source: { docId } for an upload, { rootId, rel } for a file on this
 // computer. Read-only.
 
-import { $t, locale } from '@commonplace/words'
+import { $t, listed, locale } from '@commonplace/words'
 import { el, svg, toast, cleanError } from './ui.js'
 import { icons } from './icons.js'
 import { cp, formatBytes } from './state.js'
@@ -55,6 +55,14 @@ async function archive (box, source, name, done) {
   let inner = null
   const close = () => { inner?.destroy(); inner = null }
   done.push(close)
+  const unpack = el('button', { type: 'button', class: 'btn', title: $t('Adds everything in it to a new folder beside this file'), onclick: async () => {
+    unpack.disabled = true
+    try {
+      const res = await cp.unpack(source.docId)
+      toast(res.failed.length ? $t('Extracted {done, plural, one {# file} other {# files}}. Couldn’t add {failed}', { done: res.done, failed: listed(res.failed.slice(0, 3)) }) : $t('Extracted {done, plural, one {# file} other {# files}} to a new folder', { done: res.done }))
+    } catch (err) { toast(cleanError(err)) }
+    unpack.disabled = false
+  } }, $t('Extract all'))
   const crumb = (label, to) => (to == null ? el('span', { class: 'zip-here' }, label) : el('button', { type: 'button', class: 'zip-up', onclick: () => list(to) }, label))
   const path = (last) => {
     const parts = dir ? dir.split('/') : []
@@ -78,7 +86,7 @@ async function archive (box, source, name, done) {
     }
     const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true })
     const row = (label, side, icon, onclick) => el('li', {}, el('button', { type: 'button', class: 'zip-row', onclick }, icon, el('span', { class: 'zip-name' }, label), el('span', { class: 'zip-side' }, side)))
-    box.replaceChildren(el('div', { class: 'zip' }, path(), el('ul', { class: 'zip-list' },
+    box.replaceChildren(el('div', { class: 'zip' }, el('div', { class: 'zip-bar' }, path(), files.length && source.docId && !source.look ? unpack : null), el('ul', { class: 'zip-list' },
       ...[...folders.keys()].sort(byName).map((n) => row(n, $t('{get} {get2, plural, one {file} other {files}}', { get: folders.get(n).toLocaleString(locale()), get2: folders.get(n) }), svg(icons.folder), () => list(at + n))),
       ...here.sort((a, b) => byName(a.name, b.name)).map((f) => row(f.name, f.size == null ? '' : formatBytes(f.size), svg(icons.file), () => open(f)))),
     files.length ? null : el('p', { class: 'file-note' }, $t('This archive is empty.'))))

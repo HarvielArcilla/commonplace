@@ -14,7 +14,6 @@ export const projectsApp = {
   name: $t('Project'),
   description: $t('A folder with a goal and tasks. Add a calendar, sprints or requests as needed.'),
   schemaVersion: 1,
-  exports: ['csv', 'md'],
   words: (ydoc) => readProject(ydoc).goal,
   linksTo: (ydoc) => readProject(ydoc).linked.map((l) => l.id),
   initContent (ydoc) { initProject(ydoc, ydoc.getMap('meta').get('title')) },

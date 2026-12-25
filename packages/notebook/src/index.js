@@ -13,7 +13,6 @@ export const notebookApp = {
   name: $t('Notebook'),
   description: $t('Text, code and results together. Runs your own installation of Python, R or Octave. Opens and saves .ipynb.'),
   schemaVersion: 1,
-  exports: ['ipynb'],
   initContent (ydoc) { initNotebook(ydoc) },
   preview,
   words: (ydoc) => allCells(ydoc).map((c) => c.text).join('\n'),

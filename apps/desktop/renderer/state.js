@@ -113,7 +113,7 @@ export function statusNotes (file, { detailed = false } = {}) {
     return notes
   }
   if (file.waitingForPeer) {
-    notes.push({ text: $t('Waiting for someone who has this file to come online'), cls: 'warn' })
+    notes.push({ text: $t('Waiting for someone who has this file to come online'), cls: 'warn', action: { label: $t('Check connection'), run: async () => (await import('./connection-check.js')).connectionDialog(file.docId, file.title) } })
     return notes
   }
   if (file.access?.waitingForKey) {

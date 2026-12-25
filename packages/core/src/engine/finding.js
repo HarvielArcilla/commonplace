@@ -20,14 +20,29 @@ const MANAGERS = 4
 const MOST = 40 // people waited for in one space
 const DEVICES = 8 // remembered for each person
 
-const near = (a, b) => crypto.createHash('sha256').update(`post|${a}|${b}`).digest('hex')
+const placeOf = (userId) => crypto.createHash('sha256').update(`post|${userId}`).digest('hex')
 
-// Who waits for one person: the same wherever it's worked out (or nearly,
-// from a log that's behind).
-export function postsFor (userId, members) {
-  const others = members.filter((m) => m.userId !== userId && m.enc).map((m) => ({ ...m, near: near(userId, m.userId) })).sort((a, b) => (a.near < b.near ? -1 : 1))
-  const managers = others.filter((m) => canManage(m.role)).slice(0, MANAGERS)
-  return [...managers, ...others.filter((m) => !managers.includes(m)).slice(0, POSTS)]
+// Everyone in a ring, in an order nobody chooses: those who wait for a
+// person are the next few after them, managers first. The same wherever
+// it's worked out (or nearly, from a log that's behind), and each waits for
+// as many as the next (proofs/Finding.lean). Returns posts(userId).
+export function postRing (members) {
+  const ring = members.filter((m) => m.enc).map((m) => ({ ...m, place: placeOf(m.userId) })).sort((a, b) => (a.place < b.place ? -1 : 1))
+  const managers = ring.filter((m) => canManage(m.role))
+  return (userId) => {
+    const place = placeOf(userId)
+    const first = after(managers, place, MANAGERS, (m) => m.userId !== userId)
+    return [...first, ...after(ring, place, POSTS, (m) => m.userId !== userId && !first.includes(m))]
+  }
+}
+
+// The next `n` that fit after a place in the ring, going round.
+function after (ring, place, n, fits) {
+  let [lo, hi] = [0, ring.length]
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (ring[mid].place <= place) lo = mid + 1; else hi = mid }
+  const out = []
+  for (let i = 0; i < ring.length && out.length < n; i++) { const m = ring[(lo + i) % ring.length]; if (fits(m)) out.push(m) }
+  return out
 }
 
 export class Finding {
@@ -62,8 +77,9 @@ export class Finding {
     const all = doc.members.detailed()
     const met = doc.state.met || {}
     const last = (m) => Math.max(-1, ...Object.values(met[m.userId] || {}))
+    const posts = postRing(all)
     const away = all.filter((m) => m.userId !== me && m.enc && !members.hasEnded(m.userId) && !this._hasMet(doc, m.userId))
-      .filter((m) => postsFor(m.userId, all).some((p) => p.userId === me))
+      .filter((m) => posts(m.userId).some((p) => p.userId === me))
       .sort((a, b) => last(b) - last(a) || (a.userId < b.userId ? -1 : 1)).slice(0, MOST)
     doc.posting = { sig, topics: away.flatMap((m) => this._between(doc, m)) }
     return doc.posting.topics
@@ -74,7 +90,7 @@ export class Finding {
     const doc = this.docs.get(docId)
     if (!doc || doc.space || !doc.members.exists) return []
     const sig = doc.members.head.hash
-    if (doc.seeking?.sig !== sig) doc.seeking = { sig, topics: postsFor(this.identity.userId, doc.members.detailed()).flatMap((m) => this._between(doc, m)) }
+    if (doc.seeking?.sig !== sig) doc.seeking = { sig, topics: postRing(doc.members.detailed())(this.identity.userId).flatMap((m) => this._between(doc, m)) }
     return doc.seeking.topics
   }
 

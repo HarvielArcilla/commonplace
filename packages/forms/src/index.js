@@ -56,7 +56,6 @@ export const formsApp = {
   name: $t('Form'),
   description: $t('Collect responses. Only people who can edit see them. Exports responses as .csv.'),
   schemaVersion: 1,
-  exports: ['csv'],
   initContent (ydoc) { initForm(ydoc) },
   preview,
   words: (ydoc) => readQuestions(ydoc).flatMap((q) => [q.title, q.help, ...(q.options || [])]).filter(Boolean).join('\n'),
