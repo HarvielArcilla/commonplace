@@ -1,0 +1,29 @@
+{
+  "name": "@commonplace/music",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js",
+    "./model": "./src/model.js",
+    "./time": "./src/time.js",
+    "./theory": "./src/theory.js",
+    "./sounds": "./src/sounds.js",
+    "./patterns": "./src/patterns.js",
+    "./play": "./src/play.js",
+    "./stretch": "./src/stretch.js",
+    "./wav": "./src/wav.js",
+    "./midi": "./src/midi.js",
+    "./musicxml": "./src/musicxml.js",
+    "./dawproject": "./src/dawproject.js",
+    "./sf2": "./src/sf2.js",
+    "./into": "./src/into.js"
+  },
+  "dependencies": {
+    "@commonplace/core": "0.1.0",
+    "@commonplace/formats": "0.1.0",
+    "jszip": "^3.10.1",
+    "@xmldom/xmldom": "^0.9.12",
+    "yjs": "^13.6.33"
+  },
+  "license": "MIT"
+}

@@ -42,6 +42,18 @@ await build({
   logLevel: 'warning'
 })
 
+// commonMusic's slow work, and what records (on the audio thread).
+await build({
+  entryPoints: { 'music-worker.bundle': 'renderer/music-worker.js', 'music-capture': 'renderer/music-capture.js' },
+  outdir: 'renderer/dist',
+  bundle: true,
+  format: 'esm',
+  platform: 'browser',
+  target: ['chrome130'],
+  minify: release,
+  logLevel: 'warning'
+})
+
 // (The serif's license travels with it.)
 fs.copyFileSync('renderer/fonts/SourceSerif4-LICENSE.md', 'renderer/dist/fonts/SourceSerif4-LICENSE.md')
 

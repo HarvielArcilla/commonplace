@@ -12,6 +12,7 @@ import { mountPdf } from './pdf-view.js'
 import { mountLocalPdf } from './local-pdf.js'
 import { mountPhoto } from './photo-view.js'
 import { mountVideo } from './video-view.js'
+import { mountSound } from './sound-view.js'
 import { mountBook } from './books/book-view.js'
 import { createReader } from './mail-reader.js'
 import { pageFrame } from './page-frame.js'
@@ -71,7 +72,7 @@ export function mountLocalFile (o, info, again) {
         onMode: redraw
       })
     },
-    audio: () => { holding('media', el('p', { class: 'file-audio-name' }, info.name), el('audio', { src: info.src, controls: true, preload: 'metadata' })).classList.add('audio') },
+    audio: () => { v.shown = mountSound({ src: info.src, name: info.name }); stage.append(v.shown.root) },
     page: () => { holding('page', pageFrame(info.id, info.name).frame) },
     pdf () {
       // (An Illustrator file shows by the PDF in it; changing that would lose the rest.)

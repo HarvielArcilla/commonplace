@@ -73,6 +73,8 @@ import { registerLocal } from './ipc/local.js'
 import { registerHelpers } from './ipc/helpers.js'
 import { registerRunning } from './ipc/running.js'
 import { registerMedia } from './ipc/media.js'
+import { isSong, readSongFile } from './ipc/music.js'
+import { putInSong } from '@commonplace/music/into'
 import { readSaved, writeSaved, writeWhole } from '@commonplace/core/whole'
 import { TellWindow } from './tell-window.js'
 
@@ -353,7 +355,7 @@ function createWindow () {
   // Calls: the microphone and camera when the window asks (the system asks
   // the person the first time), and the screen or window they picked.
   const ses = win.webContents.session
-  ses.setPermissionRequestHandler((wc, permission, done) => done(['media', 'display-capture', 'notifications', 'clipboard-sanitized-write', 'fullscreen'].includes(permission)))
+  ses.setPermissionRequestHandler((wc, permission, done) => done(['media', 'midi', 'display-capture', 'notifications', 'clipboard-sanitized-write', 'fullscreen'].includes(permission)))
   ses.setDisplayMediaRequestHandler(async (_req, done) => {
     const id = pickedScreen
     pickedScreen = null
@@ -473,6 +475,16 @@ async function pictureForPage (file) {
   return `data:${MIMES[ext]};base64,${(await fs.readFile(file)).toString('base64')}`
 }
 
+// Bytes as a file for a moment, for what takes one.
+async function withFile (name, bytes, fn) {
+  const dir = await fs.mkdtemp(path.join(app.getPath('temp'), 'commonplace-file-'))
+  try {
+    const file = path.join(dir, safeFileName(name))
+    await fs.writeFile(file, bytes)
+    return await fn(file)
+  } finally { fs.rm(dir, { recursive: true, force: true }).catch(() => {}) }
+}
+
 async function importBytes (bytes, name, folderId) {
   const ext = SAME_AS[path.extname(name).toLowerCase()] || path.extname(name).toLowerCase()
   const title = path.basename(name, path.extname(name))
@@ -546,6 +558,14 @@ async function importBytes (bytes, name, folderId) {
     return made('slides', async (ydoc) => {
       const { slides, left } = await (ext === '.odp' ? openOdp : openPptx)(ydoc, bytes)
       return { content: null, warnings: left.length, note: `${slides} slide${slides === 1 ? '' : 's'}`, warningText: left.length ? `It also has ${leftOut(left)}, which can’t be edited here.` : '' }
+    })
+  }
+  // Music: a song's notes, and the recordings a DAWproject holds, beside it.
+  if (isSong(ext.slice(1))) {
+    return made('music', async (ydoc) => {
+      const song = await readSongFile(name, bytes, (n, b) => withFile(n, b, (file) => drive.upload(file, { folderId })))
+      putInSong(ydoc, song)
+      return { content: null, warnings: 0, note: `${song.tracks.length} track${song.tracks.length === 1 ? '' : 's'}` }
     })
   }
   // Diagrams: draw.io files and Mermaid flowcharts become boards.
@@ -637,7 +657,7 @@ const main = {
   get automations () { return automations },
   get runs () { return runs },
   set runs (made) { runs = made },
-  ownSwarm, askWords, send, signOutAndWipe, startDrive, databases, here, leftOut, git, importBytes, readSettings, writeSettings, tex, saveAs, videoSaves, windowIsReady
+  withFile, ownSwarm, askWords, send, signOutAndWipe, startDrive, databases, here, leftOut, git, importBytes, readSettings, writeSettings, tex, saveAs, videoSaves, windowIsReady
 }
 
 function registerIpc () {

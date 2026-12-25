@@ -23,6 +23,7 @@ import { pageFrame } from './page-frame.js'
 import { mountViewer, addSubtitles } from './viewers.js'
 import { mountPhoto } from './photo-view.js'
 import { mountVideo } from './video-view.js'
+import { mountSound } from './sound-view.js'
 
 export function mountFile (o) {
   const v = { o, writable: true, shownFor: null }
@@ -87,9 +88,9 @@ export function mountFile (o) {
 const file = (v) => state.files.find((f) => f.docId === v.o.docId)
 
 // Uploads that can become a file to work on together (the upload stays).
-const EDITABLE = { ipynb: 'commonNotebook', doc: 'commonDocs', dot: 'commonDocs', xls: 'commonSheets', xlt: 'commonSheets', ppt: 'commonSlides', pps: 'commonSlides', pot: 'commonSlides', docx: 'commonDocs', dotx: 'commonDocs', docm: 'commonDocs', dotm: 'commonDocs', odt: 'commonDocs', ott: 'commonDocs', rtf: 'commonDocs', xltx: 'commonSheets', xlsm: 'commonSheets', xltm: 'commonSheets', ots: 'commonSheets', potx: 'commonSlides', pptm: 'commonSlides', potm: 'commonSlides', otp: 'commonSlides', md: 'commonDocs', markdown: 'commonDocs', xlsx: 'commonSheets', ods: 'commonSheets', csv: 'commonSheets', tsv: 'commonSheets', pptx: 'commonSlides', odp: 'commonSlides', ics: 'commonCalendar', drawio: 'commonBoard', dio: 'commonBoard', excalidraw: 'commonBoard', vcf: 'commonContacts', vcard: 'commonContacts', vsdx: 'commonBoard', vsdm: 'commonBoard', vstx: 'commonBoard', vstm: 'commonBoard', mmd: 'commonBoard', mermaid: 'commonBoard' }
+const EDITABLE = { ipynb: 'commonNotebook', doc: 'commonDocs', dot: 'commonDocs', xls: 'commonSheets', xlt: 'commonSheets', ppt: 'commonSlides', pps: 'commonSlides', pot: 'commonSlides', docx: 'commonDocs', dotx: 'commonDocs', docm: 'commonDocs', dotm: 'commonDocs', odt: 'commonDocs', ott: 'commonDocs', rtf: 'commonDocs', xltx: 'commonSheets', xlsm: 'commonSheets', xltm: 'commonSheets', ots: 'commonSheets', potx: 'commonSlides', pptm: 'commonSlides', potm: 'commonSlides', otp: 'commonSlides', md: 'commonDocs', markdown: 'commonDocs', xlsx: 'commonSheets', ods: 'commonSheets', csv: 'commonSheets', tsv: 'commonSheets', pptx: 'commonSlides', odp: 'commonSlides', ics: 'commonCalendar', drawio: 'commonBoard', dio: 'commonBoard', excalidraw: 'commonBoard', vcf: 'commonContacts', vcard: 'commonContacts', vsdx: 'commonBoard', vsdm: 'commonBoard', vstx: 'commonBoard', vstm: 'commonBoard', mmd: 'commonBoard', mermaid: 'commonBoard', mid: 'commonMusic', midi: 'commonMusic', rmi: 'commonMusic', musicxml: 'commonMusic', mxl: 'commonMusic', dawproject: 'commonMusic' }
 
-const KIND_LABEL = { image: 'Image', raw: 'Camera RAW', model: '3D model', drawing: 'Drawing', map: 'Map', video: 'Video', audio: 'Audio', pdf: 'PDF', book: 'Book', mail: 'Email', contacts: 'Contacts', webpage: 'Web page', notebook: 'Notebook', data: 'Data', font: 'Font', comic: 'Comic', text: 'Text', archive: 'Archive', document: 'Document', spreadsheet: 'Spreadsheet', presentation: 'Presentation', program: 'Can run code', other: 'File' }
+const KIND_LABEL = { image: 'Image', raw: 'Camera RAW', model: '3D model', drawing: 'Drawing', map: 'Map', video: 'Video', audio: 'Audio', soundfont: 'SoundFont', pdf: 'PDF', book: 'Book', mail: 'Email', contacts: 'Contacts', webpage: 'Web page', notebook: 'Notebook', data: 'Data', font: 'Font', comic: 'Comic', text: 'Text', archive: 'Archive', document: 'Document', spreadsheet: 'Spreadsheet', presentation: 'Presentation', program: 'Can run code', other: 'File' }
 
 // The file itself, filling the window (pages, a picture, a player, text), or
 // while it isn't here, why and how far along.
@@ -145,6 +146,7 @@ function doing (v, st) {
   if (st.ready) {
     const app = EDITABLE[st.ext]
     if (app) out.push({ app: true, label: `Edit together in ${app}`, run: () => run(() => cp.convertUpload(v.o.docId), (res) => res && openFile(res.docId, res.content)) })
+    if (v.previewKind === 'audio') out.push({ app: true, label: 'Use in commonMusic', title: st.ext === 'sf2' ? 'A new song, with this as an instrument' : 'A new song, with this on a track', run: () => run(() => useInSong(v)) })
     if (v.previewKind === 'page' || v.previewCode) out.push({ app: true, label: 'Edit in commonCode', title: 'A copy you edit together', run: () => run(() => cp.uploadToCode(v.o.docId), (id) => id && openFile(id)) })
     if (!st.risky) out.push({ label: 'Open in another app', icon: icons.share, run: () => run(() => cp.openFile(v.o.docId)) })
     out.push({ label: 'Save a copy…', icon: icons.download, main: st.risky, run: () => run(() => cp.saveFileCopy(v.o.docId), (name) => name && toast(`Saved ${name}`)) })
@@ -232,7 +234,12 @@ const PREVIEWS = {
     })
     return holder
   },
-  audio: (v, p, st) => el('div', { class: 'file-stage-media audio' }, el('p', { class: 'file-audio-name' }, st.name), el('audio', { src: p.src, controls: true, preload: 'metadata' })),
+  // A recording or a SoundFont: its shape, or its sounds.
+  audio (v, p, st) {
+    v.viewer?.destroy()
+    v.viewer = mountSound({ src: p.src, name: st.name })
+    return v.viewer.root
+  },
   pdf (v, p) {
     const holder = el('div', { class: 'file-stage-pdf' })
     v.viewer?.destroy()
@@ -305,6 +312,13 @@ const PREVIEWS = {
           p.editable ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => run(() => cp.uploadToCode(v.o.docId), (id) => id && openFile(id)) }, 'Edit a copy together in commonCode') : null)
         : null)
   }
+}
+
+// A recording or a SoundFont in a new song, beside it.
+async function useInSong (v) {
+  const f = file(v)
+  const { name, ext } = f.upload
+  openFile(await cp.createFile('music', name.replace(/\.\w+$/, ''), f.folderId || null), { type: 'sound', source: f.docId, name, font: ext === 'sf2' })
 }
 
 // A photo as a painting of its own, to paint on together (the photo stays).

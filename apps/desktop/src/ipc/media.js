@@ -5,11 +5,13 @@ import { app, dialog } from 'electron'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { canEdit } from '@commonplace/core'
+import { registerMusic } from './music.js'
 import { pasteEdits } from '@commonplace/photos/model'
 import { jpegLike } from '../jpeg.js'
 import * as pdfTools from '../pdf-tools.js'
 
 export function registerMedia (handle, main) {
+  registerMusic(handle, main)
   // Working on PDFs (pdf-tools.js). Changes become a new version of the
   // file (the old ones stay in its versions), or, for someone who can't
   // edit it, a copy in their My Drive. Splitting and merging make new files.
@@ -24,14 +26,7 @@ export function registerMedia (handle, main) {
     return bytes
   }
   const pdfName = (docId) => onDisk(docId) ? path.posix.basename(onDisk(docId).rel) : main.drive.describe(String(docId))?.upload?.name || `${main.drive.describe(String(docId))?.title || 'Document'}.pdf`
-  const viaFile = async (name, bytes, fn) => {
-    const dir = await fs.mkdtemp(path.join(app.getPath('temp'), 'commonplace-pdf-'))
-    try {
-      const file = path.join(dir, name.replace(/[/\\]/g, '-'))
-      await fs.writeFile(file, bytes)
-      return await fn(file)
-    } finally { fs.rm(dir, { recursive: true, force: true }).catch(() => {}) }
-  }
+  const viaFile = main.withFile
   const pdfResult = async (docId, bytes, { copyName } = {}) => {
     const at = onDisk(docId)
     if (at) {

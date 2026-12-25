@@ -50,6 +50,11 @@ export const icons = {
   whiteboard: s('M2.4 2.500v9', '<path d="M3.5 3h10.5v8H3.5M5.7 13.8 6.7 11M11.3 13.8l-1-2.8M6 8.3l1.8-2.3 1.7 1.4L12 5"/>'),
   form: s('M3.4 1.500v13', '<path d="M4.5 2h8.5v12H4.5M9 5.5h2M9 9.5h2"/><circle cx="7" cy="5.5" r=".9"/><circle cx="7" cy="9.5" r=".9" fill="currentColor"/>'),
   paint: s('M2.4 2v12', '<path d="M3.5 2.5H14v11H3.5"/><path d="M11.7 4.8 8.2 8.3M8.2 8.3c-.9-.4-1.7.1-1.8 1-.1.7-.4 1-1 1.3 1.5.5 3.5.2 3.5-1.3 0-.4-.2-.8-.7-1z"/>'),
+  music: s('M2.4 2v12', '<path d="M3.500 2.500H14v11H3.500"/><path d="M7.700 10.300V5.200l4-.9v5.100"/><circle cx="6.600" cy="10.300" r="1.100" fill="currentColor"/><circle cx="10.600" cy="9.400" r="1.100" fill="currentColor"/>'),
+  // The music studio (music-view.js).
+  keys: i('<rect x="1.750" y="3.250" width="12.500" height="9.500" rx="1"/><path d="M4.900 9v3.750M8 9v3.750M11.100 9v3.750"/><path d="M4.900 3.250V9M8 3.250V9M11.100 3.250V9" stroke-width="2.200"/>'),
+  drums: i('<ellipse cx="8" cy="6.250" rx="5.750" ry="2.250"/><path d="M2.250 6.250v4.500c0 1.250 2.550 2.250 5.750 2.250s5.750-1 5.750-2.250v-4.500M5 8.200v4.300M11 8.200v4.300M12.500 1.500 8.750 5.250"/>'),
+  metronome: i('<path d="M6 2.250h4l2.500 11.500h-9zM4.200 10.500h7.600M8 10.500l4.250-6.750"/>'),
   notebook: s('M2.4 2v12', '<path d="M3.5 2.5h10.5v11H3.5M6 5.5h5.5M6 10.5h3.5"/><path d="m6 7.2 1.3.9L6 9" /><path d="M9 8.1h2.5"/>'),
   full: i('<path d="M2.5 6V2.500H6M10 2.500h3.500V6M13.500 10v3.500H10M6 13.500H2.500V10"/>'),
   // The photo and video editors (studio.js).
@@ -89,6 +94,7 @@ export const icons = {
   filter: i('<path d="M2 3h12l-4.75 5.5v4.25l-2.5 1.25V8.5z"/>'),
   freeze: i('<rect x="1.75" y="1.75" width="12.5" height="12.5" rx="1"/><path d="M1.75 5.5h12.5M5.5 5.5v8.75" stroke-width="2"/>'),
   condition: i('<rect x="1.75" y="1.75" width="12.5" height="12.5" rx="1"/><path d="M1.75 6h12.5M1.75 10.25h12.5"/><path d="M6 10.25h8.25v4H6z" fill="currentColor" fill-opacity=".35" stroke="none"/><path d="M10 6h4.25v4.25H10z" fill="currentColor" fill-opacity=".6" stroke="none"/>'),
+  chevron: i('<path d="m4.500 6.250 3.500 3.500 3.500-3.500"/>'),
   dropdown: i('<rect x="1.75" y="3.75" width="12.5" height="8.5" rx="1"/><path d="m9.5 7 1.5 1.5L12.5 7"/><path d="M4 8h3"/>'),
   chart: i('<path d="M2 1.75v12.5h12.25"/><path d="M5 11.5V8.25M8 11.5V5M11 11.5V7" stroke-width="2"/>'),
   summary: i('<rect x="1.75" y="1.75" width="12.5" height="12.5" rx="1"/><path d="M1.75 5.25h12.5M6.25 5.25v9"/><path d="M8.75 8h3M8.75 11h3"/>'),
@@ -132,5 +138,5 @@ export const icons = {
 
 // The icon for a kind of file. For an upload, what it holds (fileKind)
 // says more than "a file".
-const HOLDS = { image: icons.picture, raw: icons.picture, video: icons.film, audio: icons.sound, book: icons.book, comic: icons.book, model: icons.model, drawing: icons.design, map: icons.map, archive: icons.archive, data: icons.data, font: icons.font, mail: icons.mail, contacts: icons.contacts, notebook: icons.code, webpage: icons.code, pdf: icons.paged, document: icons.paged, spreadsheet: icons.sheet, presentation: icons.slides }
-export const kindIcon = (kind, holds = null) => (kind === 'file' && HOLDS[holds]) || ({ table: icons.records, project: icons.project, requests: icons.inbox, task: icons.work, paint: icons.paint, notebook: icons.notebook, design: icons.design, paged: icons.paged, sheet: icons.sheet, slides: icons.slides, calendar: icons.calendar, mail: icons.mail, contacts: icons.contacts, whiteboard: icons.whiteboard, form: icons.form, code: icons.code, file: icons.file }[kind] || icons.markdown)
+const HOLDS = { image: icons.picture, raw: icons.picture, video: icons.film, audio: icons.sound, soundfont: icons.keys, book: icons.book, comic: icons.book, model: icons.model, drawing: icons.design, map: icons.map, archive: icons.archive, data: icons.data, font: icons.font, mail: icons.mail, contacts: icons.contacts, notebook: icons.code, webpage: icons.code, pdf: icons.paged, document: icons.paged, spreadsheet: icons.sheet, presentation: icons.slides }
+export const kindIcon = (kind, holds = null) => (kind === 'file' && HOLDS[holds]) || ({ table: icons.records, project: icons.project, requests: icons.inbox, task: icons.work, paint: icons.paint, music: icons.music, notebook: icons.notebook, design: icons.design, paged: icons.paged, sheet: icons.sheet, slides: icons.slides, calendar: icons.calendar, mail: icons.mail, contacts: icons.contacts, whiteboard: icons.whiteboard, form: icons.form, code: icons.code, file: icons.file }[kind] || icons.markdown)

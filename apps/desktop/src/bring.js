@@ -9,7 +9,7 @@ import { fileKind } from '@commonplace/drive'
 
 export const MOST = 1000 // files at once
 export const SKIP = /^(\..*|~\$.*|desktop\.ini|thumbs\.db|icon\r|node_modules|__pycache__|.*\.(tmp|swp))$/i
-const OWN = new Set('docx dotx docm dotm odt ott rtf doc dot md markdown xlsx xltx xlsm xltm ods ots xls xlt csv tsv pptx potx pptm potm odp otp ppt pps pot ipynb ics vcf vcard drawio dio vsdx vsdm vstx vstm excalidraw mmd mermaid'.split(' '))
+const OWN = new Set('docx dotx docm dotm odt ott rtf doc dot md markdown xlsx xltx xlsm xltm ods ots xls xlt csv tsv pptx potx pptm potm odp otp ppt pps pot ipynb ics vcf vcard drawio dio vsdx vsdm vstx vstm excalidraw mmd mermaid mid midi rmi musicxml mxl dawproject'.split(' '))
 const TEXT = new Set(['text', 'webpage'])
 
 // Something one of the apps here edits: by its name, or for a kind that isn't

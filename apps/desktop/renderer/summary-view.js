@@ -10,7 +10,7 @@ import { progress, dayName, day } from './work-view.js'
 
 const WEEKS = 53
 const KIND_NAMES = { image: 'Pictures', raw: 'Camera RAW', video: 'Video', audio: 'Sound', pdf: 'PDFs', book: 'Books', comic: 'Comics', mail: 'Saved mail', contacts: 'Saved contacts', webpage: 'Web pages', notebook: 'Uploaded notebooks', data: 'Data files', font: 'Fonts', text: 'Text files', archive: 'Archives', document: 'Word documents', spreadsheet: 'Excel spreadsheets', presentation: 'PowerPoint decks', model: '3D models', drawing: 'Drawings', map: 'Maps', program: 'Programs', other: 'Other files' }
-const PLURALS = { markdown: 'Markdown documents', paged: 'Documents', sheet: 'Spreadsheets', slides: 'Presentations', table: 'Tables', tasks: 'Task lists', requests: 'Request queues', calendar: 'Calendars', whiteboard: 'Whiteboards', design: 'Designs', form: 'Forms', code: 'Code', notebook: 'Notebooks', paint: 'Paintings', mail: 'Mailboxes', contacts: 'Address books', project: 'Projects' }
+const PLURALS = { markdown: 'Markdown documents', paged: 'Documents', sheet: 'Spreadsheets', slides: 'Presentations', table: 'Tables', tasks: 'Task lists', requests: 'Request queues', calendar: 'Calendars', whiteboard: 'Whiteboards', design: 'Designs', form: 'Forms', code: 'Code', notebook: 'Notebooks', paint: 'Paintings', music: 'Songs', mail: 'Mailboxes', contacts: 'Address books', project: 'Projects' }
 let picked = null // the day whose files are listed
 
 export function drawSummary (list) {

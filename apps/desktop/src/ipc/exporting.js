@@ -73,6 +73,10 @@ export function registerExporting (handle, main) {
     if (format === 'svg') return main.saveAs(file.title, 'svg', String(payload.svg || ''), 'SVG image')
     if (format === 'drawio') return main.saveAs(file.title, 'drawio', exportDrawio(doc.ydoc, { title: file.title }), 'draw.io diagram')
     if (format === 'excalidraw') return main.saveAs(file.title, 'excalidraw', exportExcalidraw(doc.ydoc), 'Excalidraw drawing')
+    if (file.kind === 'music') {
+      const [ext, label] = { wav: ['wav', 'Sound (.wav)'], m4a: ['m4a', 'Sound (.m4a)'], ogg: ['ogg', 'Sound (.ogg)'], stems: ['zip', 'Zip of recordings'], mid: ['mid', 'MIDI file'], dawproject: ['dawproject', 'DAWproject'] }[format]
+      return main.saveAs(file.title, ext, Buffer.from(payload.bytes), label)
+    }
     if (file.kind === 'paint') return main.saveAs(file.title, format, Buffer.from(payload.bytes), format === 'jpg' ? 'JPEG image' : 'PNG image')
     if (format === 'png') return main.saveAs(file.title, 'png', Buffer.from(String(payload.png || ''), 'base64'), 'PNG image')
     if (format === 'pptx') return main.saveAs(file.title, 'pptx', await exportPptx(doc.ydoc, { title: file.title }), 'PowerPoint presentation')

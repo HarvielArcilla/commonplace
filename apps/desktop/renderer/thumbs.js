@@ -51,6 +51,9 @@ export function thumbnail (f) {
   }
   if (f.kind === 'whiteboard' || f.kind === 'design') return boardThumb(f.thumb?.shapes || [])
   if (f.kind === 'paint' && f.thumb?.image) return el('div', { class: 'thumb thumb-image', 'aria-hidden': 'true' }, el('img', { src: f.thumb.image, alt: '' }))
+  if (f.kind === 'music') {
+    return el('div', { class: 'thumb thumb-music', 'aria-hidden': 'true' }, ...(f.thumb?.rows || []).map(([color, spans]) => el('div', { style: `--c:${color}` }, ...spans.map(([a, b]) => el('i', { style: `left:${a * 100}%;width:${(b - a) * 100}%` })))))
+  }
   if (f.kind === 'file') {
     const t = f.thumb
     if (t?.image) return el('div', { class: 'thumb thumb-image', 'aria-hidden': 'true' }, el('img', { src: t.image, alt: '' }))

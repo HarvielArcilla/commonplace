@@ -247,6 +247,8 @@ contextBridge.exposeInMainWorld('commonplace', {
   docState: (docId) => ipcRenderer.invoke('doc:state', docId),
   pickOther: (what) => ipcRenderer.invoke('other:pick', what),
   makeLetters: (job, each, docId) => ipcRenderer.invoke('letters:make', job, each, docId),
+  musicTake: (docId, name, bytes) => ipcRenderer.invoke('music:take', docId, name, bytes),
+  musicBring: (docId, only) => ipcRenderer.invoke('music:bring', docId, only),
   videoBegin: (docId, name, where, bytes) => ipcRenderer.invoke('video:begin', docId, name, where, bytes),
   videoWrite: (id, at, bytes) => ipcRenderer.invoke('video:write', id, at, bytes),
   videoFinish: (id) => ipcRenderer.invoke('video:finish', id),
