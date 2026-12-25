@@ -44,17 +44,34 @@ What held: windows have no way to the system but the list of things they may ask
 - **A dashboard keeps what its tiles came to**, so people without the file behind one still see the figure. It's the total that's shown, never the rows, but it is something from that file: put a tile on a shared dashboard only if its total is fine to share. The same goes for a design laid over a video: only what's on that frame goes along, not the rest of the design.
 - Dashboards, records on paper, publications and motion are read the same careful way as everything else (`test/dashboard`, `table-pages`, `publication`, `motion`).
 
+## December 2026 (0.8.1)
+
+Another round: a dozen kinds of file with their numbers made absurd by someone who can edit them, opened in the running app, and everything new since 0.8.0.
+
+| What | What it did | Now |
+|---|---|---|
+| A mailbox shared with someone | They could change the server it names, and your computer would have given it your password | The password only goes to the servers you signed in to, kept on your computer with it |
+| Someone taken out of a file | Could still look up who was online with it, and their addresses | Everyone moves to a meeting place only those still in it can work out |
+| A table cell that takes up less than nothing | The document stopped the window, and again each time commonplace started | At least one, at most 200 columns |
+| A painting's stroke with a point a very long way off | The same | Marks are kept near the painting, and none draws more than a set number of dabs |
+| Any other file that stops the window | Opened again at the next start | It's left closed, and says so. A window that stops answering can be opened again without its files |
+| Markdown with thousands of marks and nothing closing them | Held the app up for seconds to minutes | Past more than anyone writes in a paragraph, they're letters |
+
+What held: everything in the drawings, designs, songs, sheets, tables, notebooks and 3D models made absurd; a subject or a name with lines of its own in an email; invitations that try to change an event that isn't theirs; scans that say they're enormous. Reading scans, writing down speech and working out solids each happen in a thread that's stopped if it takes too long.
+
+What it means that others can write to a file you have hasn't changed: they can make a mess of that file, and you can put it back from its history.
+
 ## Kept from coming back
 
 - `test/hostile-files.test.js`: files that ask for a lot, files with bytes changed, every app with values of the wrong kinds, and drawings and charts with markup in every field.
 - `test/hostile-peers.test.js`: 6,000 messages of nonsense from someone in a file, damaged changes, presence, and a relay's strangers.
-- [Pieces.lean](../proofs/Pieces.lean): a stream says the same however it's cut up.
+- [Pieces.lean](../proofs/Pieces.lean): a stream says the same however it's cut up. [Once.lean](../proofs/Once.lean): an email goes once, whoever asks and whatever stops.
+- `test/finding.test.js`: someone taken out finds nobody. `test/mail-send.test.js`: where a password goes.
 
 By hand, before a release: 35 kinds of file with 1,500 random changes each, 60 files made to ask for a lot, and a page that tries every way we know to reach the network.
 
 ## Known, and not fixed
 
-- **A Markdown file can be written to hold the app up for some seconds.** The library that reads it takes far longer for a few odd patterns.
 - **An animated or a very large picture** is decoded by Chromium, and as safe as that is.
 - **Anyone who is, or was, in a file a relay keeps** can add to its box, up to the relay's limit.
 - **A notebook's code runs as you.** It asks first, each time a notebook is new to you. It isn't in a box.

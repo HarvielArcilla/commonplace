@@ -97,6 +97,4 @@ that was is kept: as an earlier version, or in the Trash when it's over
 ## Later
 
 - Cutting without encoding again, where the cuts allow it.
-- Small copies (proxies) for footage too heavy to scrub.
 - Big uploads that play before they're all here, by the ranges asked for.
-- Comments pinned to a moment.

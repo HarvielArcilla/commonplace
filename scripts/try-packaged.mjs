@@ -80,6 +80,21 @@ try {
     }
     console.log(`✓ a ${type} opens`)
   }
+
+  // What's worked out in threads and WebAssembly of its own: each is files
+  // beside the app's, which is what goes missing.
+  const templates = await ask('commonplace.listTemplates()')
+  const solid = await ask(`commonplace.createFromTemplate(${JSON.stringify(templates.find((t) => t.type === 'solid').id)}, null)`)
+  await ask(`window.dispatchEvent(new CustomEvent('commonplace:open', { detail: { docId: '${solid}' } }))`)
+  await until(() => ask('/\\d bod(y|ies)/.test(document.querySelector(\'.tab-frame:not(.off)\')?.contentDocument?.body.innerText || \'\')'), 'A 3D model wasn’t worked out', app)
+  console.log('✓ a 3D model is worked out')
+  const picture = path.join(tmp, 'sign.png')
+  fs.writeFileSync(picture, Buffer.from(await ask(`(() => { const c = document.createElement('canvas'); c.width = 900; c.height = 240; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 900, 240); g.fillStyle = '#000'; g.font = '64px serif'; g.fillText('The lighthouse opens', 60, 100); g.fillText('on Sunday mornings', 60, 190); return c.toDataURL('image/png').split(',')[1] })()`), 'base64'))
+  await ask(`commonplace.addFiles(${JSON.stringify([picture])}, null)`)
+  const added = await until(() => ask('commonplace.listFiles().then((s) => (s.files || s).find((f) => f.title === "sign.png")?.docId)'), 'The picture wasn’t added', app)
+  const read = await until(() => ask(`commonplace.wordsShown(${JSON.stringify(added)})`), 'The words in a picture weren’t read', app)
+  if (!/lighthouse/i.test(read)) throw new Error(`The words in a picture were read as: ${read}`)
+  console.log('✓ the words in a picture are read')
 } finally { app.child.kill() }
 
 const server = start([...flags, '--server', '--name', 'Try', '--dir', path.join(tmp, 'box')])

@@ -24,9 +24,10 @@
 | **commonSlides** | Decks with charts, tables, builds and a presenter view |
 | **commonProjects** | A folder with a goal: boards, sprints, epics, timelines, dependencies, requests from other teams |
 | **commonCalendar** | Shared calendars, with your projects' dates in them |
-| **commonMail** and **commonContacts** | The email account you have, read as a team, and an address book |
+| **commonMail** and **commonContacts** | The email account you have, read and answered as a team, with invitations; and an address book |
 | **commonBoard** | Sticky notes, whiteboards, flowcharts and diagrams |
 | **commonDesign** | Vector drawing, automatic layout and components for posters, logos and screens; newsletters and books, ready to print; and designs that move |
+| **commonSolids** | 3D parts from sketches and steps, with drawings, for printing, cutting or a machine shop |
 | **commonPaint** | Brushes that feel a pen's pressure, layers and retouching |
 | **commonPhotos** and **commonVideo** | Color grading, layers, masks and scopes; a timeline with overlays, keyframes, green screen, titles and sound |
 | **commonMusic** | Instruments, drums, recordings, a mixer and effects: a song made together, note by note |
@@ -45,7 +46,7 @@
 
 ## Finding things
 
-**Go to…** (Ctrl+K or ⌘K, anywhere) looks at the names of your files and at the words inside them: documents, spreadsheets, PDFs, books and web pages alike. In most, it opens at the word itself.
+**Go to…** (Ctrl+K or ⌘K, anywhere) looks at the names of your files and at the words inside them: documents, spreadsheets, PDFs, books and web pages alike. In most, it opens at the word itself. The words in photos and scans are found too.
 
 ![Searching for "rope": it's found in a document, notes, a calendar, a PDF, a web page and a book](docs/images/search.png)
 
@@ -65,7 +66,7 @@ Each task opens as a page of its own: what's needed, written together; how it's 
 
 ## Tables
 
-Customers, stock, a content plan: anything that's a list of things with something to say about each. Columns know what they hold (dates, people, choices, files, links to other tables), formulas and rollups work across links, and each view can filter, sort and group its own way. Records with a place show on a map, drawn on your computer: nothing about them is looked up online. A form's answers can become records as they arrive, and a view can be put in a document and kept up to date there.
+Customers, stock, a content plan: anything that's a list of things with something to say about each. Columns know what they hold (dates, people, choices, files, links to other tables), formulas and rollups work across links, to tables in other files too, and each view can filter, sort and group its own way. Records with a place show on a map, drawn on your computer: nothing about them is looked up online. A form's answers can become records as they arrive, and a view can be put in a document and kept up to date there.
 
 ![Deals on a board in commonTables, by how far along they are](docs/images/tables.png)
 
@@ -105,6 +106,16 @@ A workspace of their own, dark so nothing changes how the colors look. The origi
 A song is tracks of clips: play them in from the computer's keys or a MIDI keyboard, draw notes, tap out drums, or record. Everyone hears the same song, because the notes are what's shared and each computer plays them.
 
 ![A song in commonMusic: tracks, a piano roll and the mixer's meters](docs/images/music.png)
+
+## Things to make
+
+commonSolids designs parts: sketch a shape, extrude it, drill it for a real screw, round its edges, and change any size later. Lay it out as a drawing, or save it for a 3D printer.
+
+![A box with a lid in commonSolids, with its values and steps down the side](docs/images/solids.png)
+
+## Calls that write themselves down
+
+Any file or folder can have a call, with screen sharing, straight between computers. **Write it down** makes a page of what's said as people talk, and who said it. The words are worked out on your computer. Recordings and videos can be written down too, and videos captioned.
 
 ## Any file
 
@@ -297,6 +308,7 @@ packages/paint   commonPaint: marks on layers, fills and healing
 packages/video   commonVideo: the edits to a video, and mixing its sound
 packages/music   commonMusic: notes, sounds, effects, and what's heard when
 packages/photos  commonPhotos: edits as a list, drawn on the graphics card
+packages/solids  commonSolids: steps, sketches and the solver, drawings, and STEP
 packages/forms   commonForms: questions, sealed answers, .csv
 packages/code    commonCode: code and plain text, the CodeMirror editor
 packages/notebook commonNotebook: cells, .ipynb, .Rmd and .qmd in place
@@ -308,4 +320,4 @@ test/            end-to-end sync, access, conflict, history, relay, recovery and
 
 ## License
 
-MIT. See [LICENSE](LICENSE). The places on the map come from [GeoNames](https://www.geonames.org) (CC BY 4.0).
+MIT. See [LICENSE](LICENSE). The places on the map come from [GeoNames](https://www.geonames.org) (CC BY 4.0). What does the hard parts is other people's work, under their own licenses, included with the app: [OpenCascade](https://dev.opencascade.org) for solids (LGPL 2.1), [Tesseract](https://github.com/tesseract-ocr/tesseract) for words in pictures and [PDF.js](https://mozilla.github.io/pdf.js/) (Apache 2.0), and [whisper.cpp](https://github.com/ggml-org/whisper.cpp) with OpenAI's Whisper for speech (MIT).

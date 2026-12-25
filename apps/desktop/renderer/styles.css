@@ -2219,7 +2219,7 @@ body:is(.nav-folded, .nav-narrow) .nav-item .status-mark { position: absolute; m
 .field-row { display: grid; grid-template-columns: minmax(0, 1fr) 96px; gap: 12px; }
 .file-stage-mail { display: flex; flex: 1; min-height: 0; height: 100%; }
 @media (max-width: 860px) { .mail-app { grid-template-columns: minmax(0, 1fr); } .mail-read { display: none; } }
-.mail-actions .btn { padding-left: 6px; padding-right: 6px; }
+.mail-actions .btn { padding-left: 6px; padding-right: 6px; white-space: normal; text-align: left; }
 
 /* A web page, shown as the page. */
 .page-frame { flex: 1; display: block; width: 100%; height: 100%; min-height: 0; border: 0; background: #fff; }

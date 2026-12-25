@@ -11,9 +11,6 @@ Each change should leave this list shorter or say why it grew.
 | Sharing a file on its own moves it to new keys, so a relay re-uploads it | One more round of uploads per first share. | Fine at document sizes; revisit for large uploads. |
 | A relay has a box for each file | A big folder means as many boxes, each caught up on its own. | One box per space, once it's worth it. |
 | Anyone who is, or was, in a file a relay keeps can add to its box | They could fill the relay up to its limit (512 MB of the disk always stays free). | A share of the space for each person. |
-| Every file is described again when any changes | About 0.1 s in the background at 5,000 files. | Describe only what changed, if drives get much bigger. |
-| Markdown is read by a library that takes far too long for a few odd patterns | A file made for it holds the app up for some seconds ([SECURITY.md](SECURITY.md)). | Read it in the thread other files are read in, with its time limit; or our own reader. |
-| Words in videos and paintings are in a few faces of their own, not the 31 that designs and books have | Two lists of typefaces, and a title can look different on another computer. | The same `packages/type` in both. |
 | A page of a story laid over a video begins the story again | Its words are kept whole, not from where that page begins. | Keep only what that page shows. Rare, so later. |
 | `drive/src/index.js` is still about 1,150 lines | Creating, joining, listing and describing files live together. | Split listing and describing into a part when drives land. |
 
@@ -21,6 +18,9 @@ Each change should leave this list shorter or say why it grew.
 
 | When | What |
 | --- | --- |
+| Dec 2026 | One list of typefaces everywhere: video titles, words on photos and paintings had a few of their own. |
+| Dec 2026 | Only files that may differ are described again when the Drive changes. Who has what is written down once, not at every answer. Which pieces of an upload are here is known, not asked of the disk each time. |
+| Dec 2026 | What's read for the window in a thread with a limit has one maker (`desktop/src/asking.js`), used for words, scans and speech. |
 | Dec 2026 | Files are announced only under their current key. They stayed under all the old ones, so someone taken out could still look up who was online with a file, and their addresses. |
 | Dec 2026 | One set of typefaces for designs, books and pages (`packages/type`), in place of lists of whatever each computer had. One way of keeping values that change over time (`core/moments.js`), for videos and designs. One way to tie a text box to shared words (`bind-text.js`), one set of parts for the panels beside a design (`insp-parts.js`), and one place that works out something once for a whole change (`core/once.js`), found by looking for what was done again for each of many things. A design put in another file is drawn as it is, its own colors included: both places that did that skipped them. |
 | Dec 2026 | One way of putting messages back together from a stream (`core/pieces.js`) instead of two, one of them slow. What anybody else wrote in a file is read through `core/maps.js`, in 14 models that each trusted it in its own way. |

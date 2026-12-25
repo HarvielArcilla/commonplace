@@ -4,3 +4,6 @@
 {"at":"2026-12-23","commit":"902d474-dirty","machine":"2 × Intel(R) Xeon(R) Processor @ 2.30GHz, linux","files":10000,"openMs":1803,"metMs":5646,"copyMs":39328,"liveMs":3,"awayMs":5164,"listMs":194,"idlePercent":6.2,"memoryMB":530}
 {"at":"2026-12-25","commit":"b985134","machine":"2 × Intel(R) Xeon(R) Processor @ 2.10GHz, linux","files":1000,"openMs":252,"metMs":1034,"copyMs":2088,"liveMs":4,"awayMs":1040,"listMs":60,"idlePercent":5.7,"memoryMB":197}
 {"at":"2026-12-25","commit":"b985134","machine":"2 × Intel(R) Xeon(R) Processor @ 2.10GHz, linux","files":3000,"openMs":772,"metMs":2303,"copyMs":7057,"liveMs":6,"awayMs":2276,"listMs":157,"idlePercent":10.8,"memoryMB":317}
+{"at":"2026-12-25","commit":"c3ee0e2-dirty","machine":"2 × Intel(R) Xeon(R) Processor @ 2.10GHz, linux","files":1000,"openMs":252,"metMs":1031,"copyMs":1561,"liveMs":5,"awayMs":1078,"listMs":74,"idlePercent":5,"memoryMB":204}
+{"at":"2026-12-25","commit":"c3ee0e2-dirty","machine":"2 × Intel(R) Xeon(R) Processor @ 2.10GHz, linux","files":3000,"openMs":709,"metMs":2675,"copyMs":4416,"liveMs":15,"awayMs":2174,"listMs":151,"idlePercent":12.3,"memoryMB":313}
+{"at":"2026-12-25","commit":"c3ee0e2-dirty","machine":"2 × Intel(R) Xeon(R) Processor @ 2.10GHz, linux","files":10000,"openMs":2350,"metMs":8109,"copyMs":18112,"liveMs":6,"awayMs":6464,"listMs":353,"idlePercent":12.1,"memoryMB":618}

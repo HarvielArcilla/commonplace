@@ -342,6 +342,20 @@ Both have links (Ctrl/Cmd+click opens them in the browser), LaTeX math rendered 
 
 **Dashboards (`packages/dashboard`).** A tile keeps where it was put, which file it reads and what it asks (`query.js`); everything else is worked out by whoever has the file. `grid.js` drops tiles onto each other from the top, so they never overlap whatever two people do ([Tiles.lean](../proofs/Tiles.lean)). `rows.js` turns a sheet, a table's view, a project's tasks or a data file into the same rows, and long ones are added up in pieces ([Counts.lean](../proofs/Counts.lean)). What each tile came to is kept for people without its file.
 
+**3D models (`packages/solids`).** A file is steps, sketches, values and drawings, as fields; shapes are never kept. `build.js` works them out with OpenCascade, compiled to WebAssembly, in a worker of the window (`renderer/solid-worker.js`), and keeps what each step came to, so a change is redone from there on ([Steps.lean](../proofs/Steps.lean)). A face or an edge is named by the step and the piece of sketch it came from (`names.js`), not by number, so a fillet stays on its edge when something earlier changes. `solve.js` is the sketch solver. One that never ends is stopped, and only its worker with it.
+
+**Words in pictures, and what's said (`desktop/src/ocr-worker.js`, `speech.js`).** Tesseract and whisper.cpp, both as WebAssembly in threads of their own with a time and memory limit (`asking.js`), so a file made to be hard costs only itself. Nothing's sent anywhere: the reader comes with the app, and the speech model is fetched once, checked by its hash, when somebody first wants it. In a call, each computer writes down the voices it hears, so who said what is known by whose sound it was.
+
+**Mail that's sent (`desktop/src/mail-send.js`).** A draft is claimed in the file by the computer that will send it, marked as going, and only then given to the server; one found marked as going after a restart is never sent again by itself ([Once.lean](../proofs/Once.lean)). Which servers an account signs in to is kept with its password on that computer, not read from the mailbox, which others can change.
+
+**Lighter copies (`desktop/src/light-copies.js`).** Made in the window, kept encrypted beside the app's data (10 GB at most, the longest unused go first), and never shared. The cut only ever names the original.
+
+**Takes (`packages/music/src/takes.js`).** A clip says which take it plays. All the takes of a place have the same ground, so changing which is heard, or cutting a clip and hearing a different one in each half, moves nothing.
+
+**What's written down, and when (`core/src/sync.js`).** That there's something nobody else has is on the disk at once; that somebody now has it is written a second later, once for all that came meanwhile ([Later.lean](../proofs/Later.lean)).
+
+**A file that stops the window (`renderer/tabs.js`, `comeBack` in `main.js`).** What's being opened is noted before it's opened. If the window never gets past it, it's left closed next time, and says so. A window that stops answering can be opened again without its files.
+
 **Records on paper (`packages/tables/src/pages.js`).** A page is blocks, kept as fields; for each record they become HTML, the same on the screen and in the PDF, with everything from the file escaped. Columns are named by id in the words, so renaming one breaks nothing. A link can go to a table in another file: the column says which file and table, and the cell keeps each record's id with the name it had. `library()` in `values.js` reads the files together, so lookups, rollups and the other side of the link work across them, each file worked out once and a circle between two of them found. It only reads files this person has; the others' names are what the link kept, and nothing else of theirs is written down.
 
 **Tables (`packages/tables`).** A file is a map of tables, each with maps of fields, records and views, all under ids that never change, so people can rename a column, add records and edit cells of one record at once. Only what's typed is stored: the other side of a link, lookups, rollups and formulas are worked out by `reader(ydoc)`, a view of the file as it is now that remembers what it's worked out until the next change. Formulas are commonSheets' own, run on the record as a sheet of one row.
@@ -362,7 +376,7 @@ An AI that may only suggest works on a copy: `packages/docs/src/suggest.js` give
 
 ## Known limits
 
-- Computers that share a file connect directly, so they learn each other's IP address ([PRIVACY.md](PRIVACY.md)). People removed from a file can still look it up: everyone stays announced under each of its old keys, since that's how invite links, and people who were away when the key changed, find it.
+- Computers that share a file connect directly, so they learn each other's IP address ([PRIVACY.md](PRIVACY.md)). People removed from a file can't look it up any more, once the others have heard of it.
 - Only the owner and managers can invite people. New people can join after a key change, or with a one-person or approval link, only while the owner or a manager is online.
 - Without protection, your computers share one identity: a lost one can be unlinked (it signs out when it next connects), not cut off. With it, a removed computer keeps whatever it already had (files, and the old keys to them); a computer that was off from before protection was turned on until it was lost still holds the account key, which can do anything, so after a theft like that, a new identity is the only real fix. Losing every computer without a backup means losing the identity. A backup is only as recent as its last daily refresh: files made since then that nobody else has are lost with the computer, and anyone with the backup file and the recovery key can become you.
 - A peer you share one file with learns the public IDs of other files you're syncing (not their contents or keys). Your Drive index has a stable topic, so a DHT node could notice the same person coming back.
@@ -379,7 +393,7 @@ An AI that may only suggest works on a copy: `packages/docs/src/suggest.js` give
 - Open folders: a spreadsheet on disk is its first sheet only. A document's Markdown can't show everything (colors, comments); a block changed on disk is read again from its Markdown, so what Markdown can't hold on that block is lost (a paragraph only reworded keeps it). A new `.md` file made on disk becomes a text file (commonCode), not a document.
 - commonProjects: one person per task. Finishing a sprint changes one file per task left over, so a computer that goes offline midway shows part of it until it's back. A repeating task ticked in its file on disk doesn't come round. A request's progress is passed on only by someone who handles requests and has the project its task is in. A sprint's chart counts what's in it now, not what was added along the way. A task's list tells whoever asked for it how it's going only while someone who handles requests is online. Sprints and epics are one project's; they don't span projects. A request that was passed on hears back only while the person who passed it on is online. If two handlers are online but not yet connected to each other, a file from someone without the queue could be asked for twice.
 - commonSheets: pivot tables and some kinds of chart aren't shown, though an .xlsx or .ods edited in place keeps them. Checked against the published schemas, LibreOffice and openpyxl, not yet in Excel itself.
-- commonSlides: no animations within a slide; transitions aren't written to .pptx; .pptx import leaves out SmartArt, video and pictures in other formats (EMF, SVG); images are stored inside the file.
+- commonSlides: transitions aren't written to .pptx; .pptx import leaves out SmartArt, video and pictures in other formats (EMF, SVG); images are stored inside the file.
 - A single table, image or code block taller than a page isn't split across pages on screen (PDF export does split it). Paragraphs do split.
 - In justified text, the line just before a page break isn't stretched to full width.
 - Math is exported to .docx as its LaTeX source in Cambria Math, not as Word equations.
@@ -388,6 +402,5 @@ An AI that may only suggest works on a copy: `packages/docs/src/suggest.js` give
 ## Roadmap
 
 What comes next is in [ROADMAP.md](ROADMAP.md). Smaller things still open
-in the apps that exist: merged cells in commonSheets; animations and images
-as shared blobs in commonSlides; Word equations in .docx, and images as
+in the apps that exist: images as shared blobs in commonSlides; Word equations in .docx, and images as
 content-addressed blobs instead of inline data, in commonDocs.

@@ -8,7 +8,7 @@ Everything commonplace does, app by app. For what kinds of file it takes, see [F
 
 commonDrive keeps your files: list or icons, folders, filters, and a history of every version. Projects have a shelf of their own at the top, each with what it's for, how much is done and when it's due. In the list, a folder opens in place with its arrow (or → and ← on the keyboard).
 
-The sidebar holds a few places, and whatever you pin there: a folder, a file, an app, a view, or a set of tabs to open together again. The rest is one click away under **Everything else**. **Go to…** (Ctrl+K, or ⌘K, anywhere) finds a file by its name or by the words in it, documents, spreadsheets, PDFs, Word files and books included, and opens it at that place. It also starts new files and goes to settings.
+The sidebar holds a few places, and whatever you pin there: a folder, a file, an app, a view, or a set of tabs to open together again. The rest is one click away under **Everything else**. **Go to…** (Ctrl+K, or ⌘K, anywhere) finds a file by its name or by the words in it, documents, spreadsheets, PDFs, Word files and books included, and opens it at that place. Pictures and scans too: the words in them are read on this computer, when it isn't busy (a setting), and **••• → Copy the words in it** takes them out. It also starts new files and goes to settings.
 
 Each file opens in a tab of its own, one on your computer too. Drag a tab to the edge to put two files side by side: each side then has its own tabs, and a tab goes across by dragging it, or from its menu.
 
@@ -18,11 +18,11 @@ Links go both ways. Type `@` in a document, in the comments of any file, or in a
 
 ### commonDocs
 
-commonDocs has markdown documents for writing that flows, and paged documents with paper size, margins, fonts and colors. Both have links, checklists, LaTeX math, tables, images, footnotes, a table of contents that keeps itself up to date, find and replace, a word count, spell checking, comments, and a suggesting mode whose edits others accept or reject. Paged documents have headers and footers ("Page {page} of {pages}"). Compare a document with another version of it, and every difference comes in as a suggestion to accept or reject (in a Word file, as tracked changes). Mail merge writes a letter for each row of a spreadsheet.
+commonDocs has markdown documents for writing that flows, and paged documents with paper size, margins, fonts and colors. Both have links, checklists, LaTeX math, tables, images, footnotes, a table of contents that keeps itself up to date, find and replace, a word count, spell checking, comments, and a suggesting mode whose edits others accept or reject. Paged documents have headers and footers in three places ("Page {page} of {pages}"), with a first page of its own if you like, two or three columns, and footnotes at the foot of the page they're on. Compare a document with another version of it, and every difference comes in as a suggestion to accept or reject (in a Word file, as tracked changes). Mail merge writes a letter for each row of a spreadsheet.
 
 ### commonSheets
 
-commonSheets has formulas (SUM, AVERAGE, IF, VLOOKUP, SUMIFS and more), several sheets per file, number formats and styles, sorting, frozen rows and columns, conditional formatting and color scales, dropdowns and checkboxes, charts (columns, bars, lines, areas, pies and rings, side by side or stacked) and summaries by group, like pivot tables. Filters change only your own view, so nobody's rows vanish under them. Pivot tables gather rows by up to three columns (dates by month or year), spread them across another, and stay live formulas. Goal seek finds what a number has to be for a formula to come out right.
+commonSheets has formulas (SUM, AVERAGE, IF, VLOOKUP, SUMIFS and more), several sheets per file, number formats and styles, sorting, frozen rows and columns, conditional formatting and color scales, dropdowns and checkboxes, charts (columns, bars, lines, areas, pies and rings, side by side or stacked) and summaries by group, like pivot tables. Filters change only your own view, so nobody's rows vanish under them. Pivot tables gather rows by up to three columns (dates by month or year), spread them across another, and stay live formulas. Goal seek finds what a number has to be for a formula to come out right. Merge cells, and put pictures on a sheet; both stay in Excel and OpenDocument files.
 
 **Dashboards** (New → Dashboard) put numbers, charts, tables and filters from any of your files on one page: spreadsheets, tables, projects, CSV and data files, up to 200,000 rows each. Drag a tile to move it, or pull its corner. Click a bar and every tile from the same file shows only that; a filter tile does it from a list. What you filter is only for you. Tiles keep up with their files by themselves. Someone who has the dashboard but not a file it's from sees what the tile came to, not the rows behind it, and it says when that was.
 
@@ -30,7 +30,7 @@ commonSheets has formulas (SUM, AVERAGE, IF, VLOOKUP, SUMIFS and more), several 
 
 Tables of records, like Airtable or a Notion database. A file has one or more tables down its side, each with views. A column is text, a number (money, percent), a date, a checkbox, one or several of a list, a person, a file, a rating, a web or email address, a place, or a link to records in another table; linked records show on both sides. A lookup shows a column of what's linked, a rollup counts or adds it up, and a formula uses the other columns by name, `{Price} * {How many}`, with commonSheets' functions.
 
-Views are a grid, a board (drag a card to change its column), a calendar, a gallery or a map, each with its own filters, order, groups and hidden columns, the same for everyone. Click a cell and type; Enter goes down, Tab goes right, Space opens the whole record. Paste a block from a spreadsheet: links and choices are matched by name. For a place, type a town and pick it, or paste coordinates or a link from a map app; the map and its 23,000 towns are in the app, so nobody is told what you look up. **Insert → From a spreadsheet or a table** puts a view in a document or slide. CSV comes in as a new table and goes out as a view shows it. Tables hold up to 50,000 records.
+Views are a grid, a board (drag a card to change its column), a calendar, a gallery or a map, each with its own filters, order, groups and hidden columns, the same for everyone. Click a cell and type; Enter goes down, Tab goes right, Space opens the whole record. Paste a block from a spreadsheet: links and choices are matched by name. For a place, type a town and pick it, or paste coordinates or a link from a map app; the map and its 23,000 towns are in the app, so nobody is told what you look up. A link can go to a table in another file, with its lookups and totals: whoever has both files sees it all, and everyone else sees what it last came to. **Insert → From a spreadsheet or a table** puts a view in a document or slide. CSV comes in as a new table and goes out as a view shows it. Tables hold up to 50,000 records.
 
 **Pages** lay a record out on paper: an invoice, a letter, a card, a sheet of labels. Put words where you want them with columns filled in (`Dear {Client}`, `{Client.Address}`), list what's linked to it with totals underneath, and add a picture. Click something on the page to change it, or drag it somewhere else. Save one record as a PDF, or everything a view shows. A number column can **number each record as it's added** (`INV-0001`); if two people add one while apart and both get the same number, both are marked. The **Invoices** template has all of it set up.
 
@@ -44,7 +44,7 @@ commonProjects turns a folder into a project: what's in the folder is in the pro
 
 ### commonMail
 
-commonMail reads the email account you already have (any that offers IMAP), shared with whoever you choose, like a team inbox. Your password stays on your computer. Old mail saved as `.eml`, `.mbox` or Outlook `.msg` opens read-only.
+commonMail reads and sends from the email account you already have (any that offers IMAP), shared with whoever you choose, like a team inbox. Write an answer together before it goes, give a conversation to someone, mark it done, and leave notes only the team sees. It goes from the computer that's signed in: your password stays there, and is only ever given to the servers you signed in to. Old mail saved as `.eml`, `.mbox` or Outlook `.msg` opens read-only.
 
 ### commonContacts
 
@@ -52,7 +52,7 @@ commonContacts is an address book you share like any file. Mail shows who people
 
 ### commonCalendar
 
-commonCalendar has month and week views, all-day and repeating events, reminders, and dragging events to another day. Everyone sees times in their own time zone. Repeats can be as particular as “the last Friday of every other month”. Imports, exports and edits `.ics` files where they are, so events move to and from Google Calendar, Apple Calendar and Outlook.
+commonCalendar has month and week views, all-day and repeating events, reminders, and dragging events to another day. Everyone sees times in their own time zone. Repeats can be as particular as “the last Friday of every other month”. Imports, exports and edits `.ics` files where they are, so events move to and from Google Calendar, Apple Calendar and Outlook. Ask guests by email from a connected mailbox: they get an invitation any calendar reads, and their answers show on the event. Invitations you get can be answered the same way.
 
 **Meeting notes**, on an event, opens a page for that meeting: when, where, who, what's to talk about (from the event's own notes), and a link to the last one if it repeats. The first person to open it makes it; everyone else gets the same page.
 
@@ -112,7 +112,7 @@ Specks and blemishes are filled from what's around them, and one photo's edits c
 
 ### commonPaint
 
-Paint and doodle, together: brushes that feel a pen's pressure, pencil, marker, airbrush, fill, shapes, text and mirrored drawing, in layers with blending. It retouches photos too (**Paint on it**, beside any photo): heal a blemish, stamp from one place to another, soften, or cut out a piece and move it. Everything can be undone. A Photoshop file opens as a painting with its layers, and a painting can be saved as one.
+Paint and doodle, together: brushes that feel a pen's pressure, pencil, marker, airbrush, fill, shapes, text and mirrored drawing, in layers with blending. It retouches photos too (**Paint on it**, beside any photo): heal a blemish, stamp from one place to another, soften, push it along like wet paint, or cut out a piece to move, turn and size. Everything can be undone. A Photoshop file opens as a painting with its layers, and a painting can be saved as one.
 
 ### commonDesign
 
@@ -130,6 +130,16 @@ Saving as a PDF asks what it's for: to read, with facing pages side by side if y
 
 **Animate** makes what's on a frame move. Pick something and choose how it **comes in**, **goes out** or **keeps on** moving, or do it by hand: move the line, drag the thing, and it goes there by then. Where it is, its size, turn, strength and color can all change over time, lines can draw themselves and words can write themselves, each getting there smoothly, with a spring or a bounce. **Export** gives a video, a GIF, or a video with nothing behind it to lay over another.
 
+### commonSolids
+
+Parts to make: for a 3D printer, a machine shop or a laser cutter. A model is the steps it's made by, down the left: sketch a shape, extrude it, drill it, round it, hollow it. Go back to any step and change it, and everything after follows.
+
+**Sketch** on a plane or on a face. Lines, arcs, circles, slots and polygons, with rules (level, square, equal, touching) and sizes; it shows what's still loose, and which rules fight. Sizes can be sums, in any unit, and use **values** you name at the top: `width / 2 + wall`, `1/4 in`. Change `width` and the whole part follows.
+
+**Steps**: extrude, revolve, sweep, loft, round, bevel, hollow, draft, push or pull a face, holes for real screws (metric and inch), threads, gears, springs and fasteners; repeat in rows or a ring, mirror, combine, split. **Put together** joins parts by their faces, and says if any run into each other. Give bodies materials to know what they weigh, and cut the view open to look inside.
+
+**Drawings** lay it out on paper: views from any side, cut through or at a slant, sizes that follow the model, and a list of parts. They save as PDF, SVG or DXF. The model saves as STEP for other CAD programs, `.3mf`, `.stl` or `.obj`. A STEP file opens as a solid you can go on working on. Two people can work on one model: the steps are what's shared, and each computer works out the shape.
+
 ### commonVideo
 
 Any video opens with a player; **Edit** opens the editor, for everyone who has the video at once: on the left what there is to add (the videos, pictures and sounds in the same folder, titles, effects), on the right what's picked, and the timeline underneath. Drag something onto the timeline, or click it. Click a clip, a title or a sound to change it; **×**, Esc, or a click on an empty place goes back to the whole video. Trim, split and reorder; speed up, slow down or hold a frame; dissolve, wipe, slide or zoom from one clip to the next.
@@ -137,6 +147,8 @@ Any video opens with a player; **Edit** opens the editor, for everyone who has t
 Put other videos, pictures and titles over the picture, in rows. Anything can change over time: place it, press the diamond, go further on and place it again, and it moves there. Titles can fade, rise, or come letter by letter. **A design…** lays a frame from commonDesign on top, moving as it does there (a lower third, a logo, an end card), and says when the design has changed. A clip that only changes what's under it grades the whole scene at once, and a green screen goes with one click of the dropper.
 
 Every clip has commonPhotos' color, layers, masks and blurs. Set a sound's bass, treble and rumble, and have music dip while someone talks. Open a subtitle file, or type captions as it plays. The whole video can have any shape: wide, tall, square, cinema, or your own. It's cropped to fit; pick a clip and drag the picture to choose what shows, or crop each clip by itself.
+
+Heavy footage (4K and up) can be edited with **lighter copies**, made on your computer and used only while you edit; saving uses the originals. **Captions…** can also write them from what's said.
 
 The original is never changed, and never sent again: what travels is what you did to it, and each computer draws that itself, so others see an edit as you make it. Where that's too much to draw in time, the picture gets coarser while it plays and sharp when it stops. Saving makes a new video at full quality, or, for one on your computer, can replace it and keep how it was. It's all done on your computer, with its own video hardware.
 
@@ -149,6 +161,8 @@ Songs, made together. A song is tracks of clips along a timeline: instruments, d
 Pick a sound (there are 26, or load a SoundFont) and play it from the computer's keys or a MIDI keyboard; **R** records, with a click to keep time. Draw and drag notes in the roll, and have them kept to the key. Drums are a grid to tap in, with 23 patterns to start from. A clip can be cut, repeated by dragging its edge, and given to another track.
 
 Record from a microphone, or drag in a sound: trim and fade it, change its pitch, or have it follow the song's tempo. It can become an instrument of its own.
+
+Record round a loop, or over what's there, and each go is a **take**. Pick the best from the clip, or cut the clip up and take the best of each part.
 
 Each track has its volume, pan, effects (an equalizer, a compressor, a filter, an echo, a reverb and eight more) and how much of it goes to the room and the echo, and tracks can go through a bus together. Draw how a volume or a filter changes over the song. The meter says how loud it is as streaming services count it.
 
@@ -167,6 +181,14 @@ commonBooks reads ePubs, and Kindle books without DRM (`.mobi`, `.azw3`) and Fic
 **Reading.** Highlight in nine colours and ten styles, for everyone or just you. Bookmark, search, go to any page, and see how long is left at the pace you read. **Reading stats** has your days, hours and streak, on your computers only. Your place in each book stays yours and follows you to your other computers.
 
 **Help with reading.** A ruler that follows along, other lines dimmed, a warm light for the night, the book read aloud, pages that turn by themselves, and faces made for dyslexic readers.
+
+### Comments at a moment
+
+In a video, a recording or a song, **Comments** are tied to where you are: pause, say what you think, and it's a mark on the timeline that takes others there.
+
+### What's said, written down
+
+**••• → Write down what's said**, on a recording or a video, makes a page of it, with times to jump to. In a call, **Write it down** makes a page of notes as people talk, with who said what, in the folder the call is about. Everyone in the call is told, and it's for the people in that folder. It's done on your computer, by a model that's downloaded once, when you first ask (57 MB); no sound is sent anywhere. It knows about a hundred languages, some much better than others. Read it over: it mishears names.
 
 ### PDFs
 

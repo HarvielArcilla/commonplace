@@ -36,7 +36,8 @@ function preview (ydoc) {
     }
   }
   walk(ydoc.getXmlFragment(CONTENT_FIELD))
-  return parts.join(' ').replace(/\s+/g, ' ').trim()
+  // (A list of pages is kept in Markdown as a note to whoever draws it.)
+  return parts.join(' ').replace(/<!--.*?(-->|$)/gs, ' ').replace(/\s+/g, ' ').trim()
 }
 
 // Its words, a line for each paragraph, heading or cell.

@@ -29,9 +29,12 @@ Any file can be added, shared and kept, up to 100 MB each (a setting). This is w
 | PDF | `.pdf` | pages, forms, notes, signatures, redaction | `.pdf`, highlights as Markdown |
 | Tables | Notion databases, and any `.csv` as a new table | | `.csv`, records laid out as `.pdf` |
 | Designs and publications | `.svg` comes in as shapes | | `.png` `.svg` `.pdf` (for a print shop, or to fold), `.mp4` `.gif` `.webm` when it moves |
+| 3D models to change | `.step` `.stp` come in as solids to go on from | | `.step` `.3mf` `.stl` `.obj`, drawings as `.pdf` `.svg` `.dxf` |
 | Dashboards | made from the files above | | `.pdf` |
 | Notes and pages from elsewhere | Notion exports (`.zip`), Obsidian vaults with `.canvas`, Google Takeout | come in with their links | |
 | Projects | Jira and Trello exports (`.csv`, `.json`) come in | | `.csv` `.md` |
+
+The words in pictures and scanned PDFs are found by search, and can be copied out. What's said in a sound or a video can be written down as a page.
 
 Text written to be drawn (web pages, Markdown, LaTeX, Graphviz, Mermaid, AsciiDoc, reStructuredText) shows beside what it looks like as you type.
 

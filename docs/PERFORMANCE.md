@@ -33,14 +33,14 @@ each); Tom joins it, then goes away and comes back.
 `bench/results.jsonl` has one line per run we kept, with its commit and
 machine. Compare runs from the same machine only.
 
-## Where it stands (Dec 23, 2026; 2 slow cloud cores)
+## Where it stands (Dec 25, 2026; 2 slow cloud cores)
 
 | Files | Open | Met | Copied | Live | After being away | Listed | Memory |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 100 | 0.03 s | 0.4 s | 0.3 s | 5 ms | 0.4 s | 13 ms | 123 MB |
-| 1,000 | 0.2 s | 1.0 s | 2.2 s | 5 ms | 1.0 s | 40 ms | 189 MB |
-| 3,000 | 0.7 s | 2.1 s | 7.4 s | 5 ms | 2.0 s | 0.1 s | 292 MB |
-| 10,000 | 1.8 s | 5.6 s | 39 s | 3 ms | 5.2 s | 0.2 s | 530 MB |
+| 1,000 | 0.3 s | 1.0 s | 1.6 s | 5 ms | 1.1 s | 74 ms | 204 MB |
+| 3,000 | 0.7 s | 2.7 s | 4.4 s | 15 ms | 2.2 s | 0.2 s | 313 MB |
+| 10,000 | 2.4 s | 8.1 s | 18 s | 6 ms | 6.5 s | 0.4 s | 618 MB |
 
 In the window, with 5,000 files: opening the folder takes 0.05 s, and it's
 idle when nothing changes.
@@ -56,6 +56,28 @@ idle when nothing changes.
 
 In the window, with 2,000 tasks: the board draws in 0.08 s, the slowest view (the timeline) in 0.3 s.
 
+### Several people typing in one document
+
+`node bench/crowd.mjs 2 5 10 20`. Each types ten letters a second, all over the page, for 20 seconds. Then everyone has every letter, in the same order.
+
+| People | Longest to join | The same after the last key | Busiest computer |
+| --- | --- | --- | --- |
+| 2 | 0.3 s | 1 ms | 3% |
+| 5 | 0.3 s | 3 ms | 6% |
+| 10 | 0.6 s | 7 ms | 12% |
+| 20 | 0.9 s | 20 ms | 17% |
+
+(All of them on one machine with two cores, so the last row is mostly that machine's.)
+
+### Large files
+
+`node bench/large.mjs 100 1000`.
+
+| Size | Added | Fetched by someone else | Jumping to a place in it |
+| --- | --- | --- | --- |
+| 100 MB | 0.5 s | 1.5 s (68 MB/s) | 0.4 ms |
+| 1 GB | 6.6 s | 16 s (63 MB/s) | 0.6 ms |
+
 ### Songs
 
 24,000 notes on 40 tracks are read from the file in 7 ms. A finished file of the *Late night* template (26 s of music) is worked out in 2.6 s.
@@ -68,6 +90,9 @@ Tests count work, not seconds, so they say the same on any computer:
 - `test/passing-on.test.js`: what a reader keeps to pass on stays in proportion to the file.
 - `test/task-files.test.js`: one change in a project of 300 tasks looks at fewer than 10 files.
 - `test/tell-window.test.js`: the window hears only of files that changed.
+- `test/list-changes.test.js`: one change in a big drive describes a few files, not all of them.
+- `test/later.test.js`: 60 letters typed with someone write a file's state 6 times at most.
+- `test/files.test.js`: a file of 3,000 chunks asks the disk about them fewer than 100 times.
 
 **When something here gets fixed, add the count that would have caught it.**
 
@@ -80,6 +105,10 @@ Tests count work, not seconds, so they say the same on any computer:
 | First copy | 136 s for 3,000 files, and worse for more | For each file that arrived, the disk guard measured all of them again, and Activity was rewritten | Sizes are kept up, news is told once per batch |
 | 184 files opened for one change | | Every file queued a question at start, sent if someone connected meanwhile | It asks only if someone's there |
 | The window | Frozen 5.5 s opening 5,000 files; 100% busy while files were added | Every change sent and redrew every file | It hears only what changed (`tell-window.js`) and draws as far as you've scrolled (`long-list.js`) |
+| Fetching a large file | 1 GB took 2 minutes, at 8 MB/s and falling | As each piece came, the disk was asked about every piece, and all those still to come were gone through | Which are here is known, and only the next few are looked for: 16 s |
+| Taking in a folder | 7.4 s for 3,000 files, half of it writing | What's known of who has a file was written at every answer; and all files in memory were looked through for each that came | Written once, a moment later: 4.4 s (and 10,000 files in 18 s, from 39). That nothing is thought sent that wasn't is proved ([Later.lean](../proofs/Later.lean)) |
+| Telling the window of a change | 85 ms at 5,000 files, each time | Every file was described again | Only those that may differ: 6 ms ([Dirty.lean](../proofs/Dirty.lean)) |
+| Odd Markdown | Seconds to minutes for a page of `*` | The library looks through all that follows each mark | Counted first, and past 800 in a paragraph they're letters |
 | Listing files | 1.6 s for 5,000, on every change | For each file, a search through all of them for its organization | An index by type (`Drive.ofType`) |
 | A board with 2,000 tasks | 12 s to draw | Each card worked out the whole board again (who's on it, what's in what) | Worked out once per drawing, and long lists drawn in parts (`task-common.js`) |
 | Dragging a slider, a crop or a shape | Every step written, sealed and sent: 1,200 in ten seconds, 39 KB | Each was a change of its own, though the next replaced it | One every 40 ms, without what it replaced itself: 240, 17 KB, and 27 ms of work for 67 (`node bench/drag.mjs 1200`). Proved to be the same for everybody (proofs/Batch.lean) |
@@ -107,6 +136,6 @@ itself looked at every one of them. That's what to look for first.
 ## Not measured yet
 
 - Real computers on real home networks, Mac and Windows in particular.
-- Many people at once: everything here is two.
+- Many people at once in a shared folder with thousands of files. (In one document: above.)
 - Large folders through an always-on relay, which keeps a box per file. Expect it to be slow.
-- Very large single files (a 500-page document, a million-row sheet) being edited by several people.
+- Very large single documents (a 500-page document, a million-row sheet) being edited by several people.

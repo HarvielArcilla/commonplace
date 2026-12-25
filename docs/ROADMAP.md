@@ -92,7 +92,8 @@ peer to peer, with no commonplace cloud.
   folder, with its folders and links.
 - **People without accounts**: contacts, adding someone by QR code, and
   remembering who you share with.
-- **Accessibility** (a screen-reader pass) and **other languages**.
+- **Other languages.** (Every button, field and dialog has a name a screen reader says, and cells are
+  read out as you move; nobody who depends on one has tried it yet, and that's what's needed.)
 - **An outside security review.** (What we've tested ourselves: [SECURITY.md](SECURITY.md).)
 
 ## 5. Next, in this order
@@ -108,9 +109,8 @@ peer to peer, with no commonplace cloud.
 
 1. **commonMail and bookings**: a mailbox you connect and read together,
    and mail archives read in place. An integration, not a service. See
-   [MAIL.md](MAIL.md). *Started: IMAP inboxes fetched by the computer that
-   connected them, read by everyone with the mailbox; .eml, .emlx and
-   .mbox archives read-only.*
+   [MAIL.md](MAIL.md). *Built: IMAP inboxes read and answered together, invitations both ways, and archives. Bookings are
+   still to come.*
 2. **Contacts**: an address book shared like any file, .vcf in and out;
    what invites, assignees and mail draw on. *Built: commonContacts (in
    the sidebar); senders added from mail in one click and named as your
@@ -176,18 +176,18 @@ peer to peer, with no commonplace cloud.
    from Notion, Obsidian and Google Drive; folder home pages with updates
    and decisions; approvals and read confirmations on any file; Git for
    folders on this computer; and AI tools, over MCP, in files you choose.*
-   Still to come: hiding who's in a file from people who've left it,
-   relays for a whole organization, phones, and links between tables in
-   different files.
+   Still to come: relays for a whole organization, and phones.
 
 10. **Things that happen by themselves.** *Built: AI edits as suggestions,
     automations, forms that fill a table, tables in documents, a map of
-    records, meeting notes and project updates.* Still to come: links
-    between tables in different files, notes from calls, and searching the words in pictures and scans.
+    records, meeting notes and project updates.* *Built since: links
+    between tables in different files, notes from calls, and searching the words in pictures and scans.*
 
-11. **A studio.** *Built: commonPhotos, commonVideo, commonPaint, commonDesign and commonMusic; Photoshop files as layers, designs that can be clicked through, and cuts and songs for other programs.* Still to come: warping and a pen in commonPaint, effects over many clips at once in commonVideo, recording several takes and choosing among them in commonMusic (and plug-ins, if one can be run safely).
+11. **A studio.** *Built: commonPhotos, commonVideo, commonPaint, commonDesign and commonMusic; Photoshop files as layers, designs that can be clicked through, and cuts and songs for other programs.* *Built since: pushing paint along, takes in commonMusic, comments at a moment, lighter copies of heavy footage, and commonSolids for 3D parts.* Still to come: a pen in commonPaint, and plug-ins in commonMusic if they can be run safely.
 
-12. **Showing and printing.** *Built: dashboards in commonSheets; records on paper, and invoices, in commonTables; publications and motion in commonDesign, and designs over videos in commonVideo.* Decided against, for now: booking pages, which need something online to answer strangers, and CAD.
+12. **Showing and printing.** *Built: dashboards in commonSheets; records on paper, and invoices, in commonTables; publications and motion in commonDesign, and designs over videos in commonVideo.* Decided against, for now: booking pages, which need something online to answer strangers.
+
+13. **Next.** Other languages; phones; larger calls through an always-on computer; assemblies that move, and simple strength checks, in commonSolids; bookings by email.
 
 ## Saving in place
 
@@ -259,6 +259,7 @@ locked in.
 | Databases | SQLite (changed in place, asked in SQL) |
 | Shown here | 3D models, CAD (.step, .iges, .dxf), maps and GPS tracks, .zip and .tar (.gz, .bz2, .xz), comics, fonts; data: Parquet, Arrow, Avro, .jsonl, NumPy, Stata, SPSS, SAS, R, MATLAB, HDF5 |
 | commonDesign | .svg, .png, PDF |
+| commonSolids | .step in and out; .3mf, .stl, .obj out; drawings as PDF, .svg and .dxf |
 | commonMail | .eml, .emlx, .mbox and Outlook .msg, .pst and .ost read |
 
 There's no single standard for wikis. A folder of Markdown files with

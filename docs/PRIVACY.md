@@ -19,6 +19,7 @@ A network (IP) address says roughly where you are and who your internet provider
 | STUN servers (Cloudflare and Google, unless you change them) | when you join a call | nothing |
 | GitHub | when checking for a new version | nothing |
 | Google, on Windows and Linux | when the spelling checker fetches its dictionary | which language |
+| Hugging Face | once, if you download the model that writes down what's said | nothing about you or what's said; that happens on your computer |
 | Your mail provider | if you connect a mailbox | what any mail app tells it |
 
 Someone who shares a file with you can also tell how many files and shared folders you sync, as scrambled numbers; not their names, their contents or who else has them.
@@ -54,4 +55,4 @@ They run on your computer and are kept there, encrypted as your files are. What 
 
 ## What stays on your computer
 
-What you search for, the index of words in your files, your Summary, which files you've read, and your mail password never leave it.
+What you search for, the index of words in your files (the ones read from pictures and scans too), sound that's being written down, lighter copies of videos, your Summary, which files you've read, and your mail password never leave it.
