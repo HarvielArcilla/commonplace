@@ -200,6 +200,8 @@ if (window !== window.top) {
   diskPath: (docId) => ipcRenderer.invoke('files:diskPath', docId),
   localPath: (id, rel) => ipcRenderer.invoke('local:path', id, rel),
   viewTables: (src) => ipcRenderer.invoke('view:tables', src),
+  tableNames: (src) => ipcRenderer.invoke('view:tableNames', src),
+  tableRows: (src, index) => ipcRenderer.invoke('view:rows', src, index),
   tableToSheet: (src, index, name) => ipcRenderer.invoke('view:tableToSheet', src, index, name),
   viewPicture: (src) => ipcRenderer.invoke('view:picture', src),
   viewNotebook: (src) => ipcRenderer.invoke('view:notebook', src),

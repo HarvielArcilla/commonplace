@@ -13,6 +13,7 @@
 //   notebook-view.js notebooks
 //   paint-view.js   paintings
 //   music-view.js   songs
+//   dashboard-view.js   dashboards
 //   project-view.js projects
 //   file-view.js    uploaded files
 //
@@ -52,6 +53,7 @@ import { mountLocalFile } from './local-file.js'
 import { mountCode } from './code-view.js'
 import { mountNotebook } from './notebook-view.js'
 import { mountPaint } from './paint-view.js'
+import { mountDashboard } from './dashboard-view.js'
 import { mountMusic } from './music-view.js'
 import { mountProject, partOf } from './project-view.js'
 import { mountTask } from './task-window.js'
@@ -67,7 +69,7 @@ import { META, AUTHORS } from '@commonplace/core/container'
 
 const { joinCall, callIn, callLabel, onCallsChanged } = shell.calls
 
-const VIEWS = { markdown: mountDocs, paged: mountDocs, sheet: mountSheet, table: mountTable, slides: mountSlides, calendar: mountCalendar, mail: mountMail, contacts: mountContacts, whiteboard: mountWhiteboard, design: mountDesign, form: mountForm, file: mountFile, code: mountCode, notebook: mountNotebook, paint: mountPaint, music: mountMusic, project: mountProject, requests: mountRequests, task: mountTask }
+const VIEWS = { markdown: mountDocs, paged: mountDocs, sheet: mountSheet, table: mountTable, slides: mountSlides, calendar: mountCalendar, mail: mountMail, contacts: mountContacts, whiteboard: mountWhiteboard, design: mountDesign, form: mountForm, file: mountFile, code: mountCode, notebook: mountNotebook, paint: mountPaint, music: mountMusic, dashboard: mountDashboard, project: mountProject, requests: mountRequests, task: mountTask }
 
 const TOGETHER_MS = 40
 
@@ -260,7 +262,7 @@ export function showPreview (update) {
 }
 
 // The family name of the app a kind of file opens in.
-const BRANDS = { markdown: 'commonDocs', paged: 'commonDocs', sheet: 'commonSheets', table: 'commonTables', slides: 'commonSlides', requests: 'commonProjects', task: 'commonProjects', calendar: 'commonCalendar', mail: 'commonMail', contacts: 'commonContacts', whiteboard: 'commonBoard', design: 'commonDesign', form: 'commonForms', code: 'commonCode', notebook: 'commonNotebook', paint: 'commonPaint', music: 'commonMusic', project: 'commonProjects' }
+const BRANDS = { markdown: 'commonDocs', paged: 'commonDocs', sheet: 'commonSheets', table: 'commonTables', slides: 'commonSlides', requests: 'commonProjects', task: 'commonProjects', calendar: 'commonCalendar', mail: 'commonMail', contacts: 'commonContacts', whiteboard: 'commonBoard', design: 'commonDesign', form: 'commonForms', code: 'commonCode', notebook: 'commonNotebook', paint: 'commonPaint', music: 'commonMusic', dashboard: 'commonSheets', project: 'commonProjects' }
 function appBrand (kind, title = '') {
   if (BRANDS[kind]) return BRANDS[kind]
   const ext = String(title).toLowerCase().split('.').pop()

@@ -1,0 +1,20 @@
+{
+  "name": "@commonplace/dashboard",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js",
+    "./model": "./src/model.js",
+    "./grid": "./src/grid.js",
+    "./query": "./src/query.js",
+    "./rows": "./src/rows.js"
+  },
+  "dependencies": {
+    "@commonplace/core": "0.1.0",
+    "@commonplace/sheets": "0.1.0",
+    "@commonplace/tables": "0.1.0",
+    "@commonplace/tasks": "0.1.0",
+    "yjs": "^13.6.33"
+  },
+  "license": "MIT"
+}

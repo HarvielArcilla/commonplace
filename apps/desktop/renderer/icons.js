@@ -58,6 +58,7 @@ export const icons = {
   keys: i('<rect x="1.750" y="3.250" width="12.500" height="9.500" rx="1"/><path d="M4.900 9v3.750M8 9v3.750M11.100 9v3.750"/><path d="M4.900 3.250V9M8 3.250V9M11.100 3.250V9" stroke-width="2.200"/>'),
   drums: i('<ellipse cx="8" cy="6.250" rx="5.750" ry="2.250"/><path d="M2.250 6.250v4.500c0 1.250 2.550 2.250 5.750 2.250s5.750-1 5.750-2.250v-4.500M5 8.200v4.300M11 8.200v4.300M12.500 1.500 8.750 5.250"/>'),
   metronome: i('<path d="M6 2.250h4l2.500 11.500h-9zM4.200 10.500h7.600M8 10.500l4.250-6.750"/>'),
+  dashboard: s('M2.4 2.500v11', '<path d="M3.5 3h10.5v10H3.5M3.5 7h10.500M8.700 7v6"/><path d="M5 5.800V4.700M7 5.800V4.300M10.700 11V9.600M12.300 11V8.800"/>'),
   notebook: s('M2.4 2v12', '<path d="M3.5 2.5h10.5v11H3.5M6 5.5h5.5M6 10.5h3.5"/><path d="m6 7.2 1.3.9L6 9" /><path d="M9 8.1h2.5"/>'),
   full: i('<path d="M2.5 6V2.500H6M10 2.500h3.500V6M13.500 10v3.500H10M6 13.500H2.500V10"/>'),
   // The photo and video editors (studio.js).
@@ -142,4 +143,4 @@ export const icons = {
 // The icon for a kind of file. For an upload, what it holds (fileKind)
 // says more than "a file".
 const HOLDS = { image: icons.picture, raw: icons.picture, video: icons.film, audio: icons.sound, soundfont: icons.keys, book: icons.book, comic: icons.book, model: icons.model, drawing: icons.design, map: icons.map, archive: icons.archive, data: icons.data, font: icons.font, mail: icons.mail, contacts: icons.contacts, notebook: icons.code, webpage: icons.code, pdf: icons.paged, document: icons.paged, spreadsheet: icons.sheet, presentation: icons.slides }
-export const kindIcon = (kind, holds = null) => (kind === 'file' && HOLDS[holds]) || ({ table: icons.records, project: icons.project, requests: icons.inbox, task: icons.work, paint: icons.paint, music: icons.music, notebook: icons.notebook, design: icons.design, paged: icons.paged, sheet: icons.sheet, slides: icons.slides, calendar: icons.calendar, mail: icons.mail, contacts: icons.contacts, whiteboard: icons.whiteboard, form: icons.form, code: icons.code, file: icons.file }[kind] || icons.markdown)
+export const kindIcon = (kind, holds = null) => (kind === 'file' && HOLDS[holds]) || ({ table: icons.records, project: icons.project, requests: icons.inbox, task: icons.work, paint: icons.paint, dashboard: icons.dashboard, music: icons.music, notebook: icons.notebook, design: icons.design, paged: icons.paged, sheet: icons.sheet, slides: icons.slides, calendar: icons.calendar, mail: icons.mail, contacts: icons.contacts, whiteboard: icons.whiteboard, form: icons.form, code: icons.code, file: icons.file }[kind] || icons.markdown)

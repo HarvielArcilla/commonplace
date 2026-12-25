@@ -2,6 +2,7 @@
 // what a server can keep in full.
 import { docsApps } from '@commonplace/docs'
 import { sheetsApp } from '@commonplace/sheets'
+import { dashboardApp } from '@commonplace/dashboard'
 import { slidesApp } from '@commonplace/slides'
 import { tablesApp } from '@commonplace/tables'
 import { projectsApp } from '@commonplace/projects'
@@ -18,4 +19,4 @@ import { notebookApp } from '@commonplace/notebook'
 import { mailApp } from '@commonplace/mail'
 import { contactsApp } from '@commonplace/contacts'
 
-export const APPS = [...docsApps, sheetsApp, slidesApp, tablesApp, projectsApp, taskApp, requestsApp, calendarApp, whiteboardApp, designApp, paintApp, musicApp, formsApp, codeApp, notebookApp, mailApp, contactsApp]
+export const APPS = [...docsApps, sheetsApp, dashboardApp, slidesApp, tablesApp, projectsApp, taskApp, requestsApp, calendarApp, whiteboardApp, designApp, paintApp, musicApp, formsApp, codeApp, notebookApp, mailApp, contactsApp]

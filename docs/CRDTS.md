@@ -126,6 +126,14 @@ Every shared piece of data by the name it has in the code. `test/crdts.test.js` 
 | `sheetRules`, `sheetCharts`, `sheetNames`, `sheetTables` | Map | formats and checks, charts, names, tables | whole, by id |
 | `tables` | Map of maps | fields, records and views of a database | per field of a record; order by number |
 
+Dashboards:
+
+| Name | Type | What | Rule |
+|---|---|---|---|
+| `dash` | Map | the dashboard's own settings | per name |
+| `dash.tiles` | Map | tiles: where each was put, what it reads and asks | fields; where they're shown is worked out, so they never overlap (`proofs/Tiles.lean`) |
+| `dash.shown` | Map | what each tile came to, for people without its file | whole; follows from the file, so the last one counts |
+
 ### commonSlides, commonBoard, commonDesign, commonPaint
 
 | Name | Type | What | Rule |

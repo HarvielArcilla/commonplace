@@ -752,7 +752,7 @@ async function newDocument (type) {
   if (app?.kind === 'code') return newCodeFile(state.folderId) // named first: the name says the language
   if (app?.kind === 'mail') return connectMail()
   if (app?.kind === 'project') return newProject()
-  const title = { paged: 'Untitled document', sheet: 'Untitled spreadsheet', slides: 'Untitled presentation', table: 'Untitled table', task: '', requests: 'Requests', calendar: 'Untitled calendar', mail: 'Untitled mailbox', contacts: 'Contacts', whiteboard: 'Untitled whiteboard', design: 'Untitled design', form: 'Untitled form', notebook: 'Untitled notebook', paint: 'Untitled painting', music: 'Untitled song' }[app?.kind] || 'Untitled notes'
+  const title = { paged: 'Untitled document', sheet: 'Untitled spreadsheet', slides: 'Untitled presentation', table: 'Untitled table', task: '', requests: 'Requests', calendar: 'Untitled calendar', mail: 'Untitled mailbox', contacts: 'Contacts', whiteboard: 'Untitled whiteboard', design: 'Untitled design', form: 'Untitled form', notebook: 'Untitled notebook', paint: 'Untitled painting', music: 'Untitled song', dashboard: 'Untitled dashboard' }[app?.kind] || 'Untitled notes'
   const docId = await cp.createFile(type, title, app?.kind === 'contacts' && state.prefs.type === 'contacts' ? null : state.folderId)
   await handlers.openDocument(docId, { focusTitle: app?.kind !== 'contacts' })
 }

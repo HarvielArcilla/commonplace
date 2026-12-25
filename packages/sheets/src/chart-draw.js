@@ -64,8 +64,9 @@ function bar (x, y, w, h, horizontal, flip, round = 4) {
 // options: { type, stack, title, width, height, dark, scale (of the words),
 // ink (the words' color), surface (null for none), palette, font, legend
 // (false for none), up (bars from the bottom), numbers (written on it;
-// 'percent' for shares), axis (how to say a value on the axis) }.
-export function chartSvg (data, { type = 'column', stack = '', title = '', width = 440, height = 280, dark = false, scale = 1, ink: words = null, surface, palette = null, font = FONT, legend = true, up = false, numbers = false, axis = null } = {}) {
+// 'percent' for shares), axis (how to say a value on the axis), marks (each
+// part of it says which it is: data-at, data-of) }.
+export function chartSvg (data, { type = 'column', stack = '', title = '', width = 440, height = 280, dark = false, scale = 1, ink: words = null, surface, palette = null, font = FONT, legend = true, up = false, numbers = false, axis = null, marks = false } = {}) {
   const base = INK[dark ? 'dark' : 'light']
   const back = surface === undefined ? base.surface : surface
   const ink = words ? { surface: back || 'none', text: words, soft: words, grid: faint(words, 0.14), axis: faint(words, 0.35) } : { ...base, surface: back }
@@ -83,7 +84,7 @@ export function chartSvg (data, { type = 'column', stack = '', title = '', width
   const colorOr = (c, or) => (typeof c === 'string' && /^(#[0-9a-f]{3,8}|[a-z]{3,20}|(rgb|hsl)a?\([\d.,%\s/]+\)|var\(--[\w-]+\))$/i.test(c) ? c : or)
   const series = (Array.isArray(data?.series) ? data.series : []).filter((s) => Array.isArray(s?.values)).map((s, i) => ({ ...s, name: String(s.name ?? ''), values: s.values.map((v) => (Number.isFinite(v) ? v : null)), color: colorOr(s.color, own[i % own.length]) }))
   const labels = (Array.isArray(data?.labels) ? data.labels : []).map((l) => (l == null || typeof l === 'object' ? '' : l))
-  const o = { type, stack, top, width: W, height: H, ink, text, up, axis, numbers, slices: labels.map((_l, i) => colorOr(data.colors?.[i], own[i % own.length])) }
+  const o = { type, stack, top, width: W, height: H, ink, text, up, axis, numbers, mark: marks ? (at, of) => ` data-at="${at}" data-of="${of}"` : () => '', slices: labels.map((_l, i) => colorOr(data.colors?.[i], own[i % own.length])) }
   const empty = !series.length || series.every((s) => s.values.every((v) => v == null))
   if (empty) text(W / 2, H / 2, words ? 'No numbers yet' : 'Select cells with numbers to chart', { anchor: 'middle' })
   else {
@@ -120,8 +121,9 @@ function axes (parts, series, labels, o) {
   const total = labels.map((_l, i) => sum(series.filter(heaped).map((s) => Math.abs(s.values[i] ?? 0))) || 1)
   const plus = new Array(n).fill(0)
   const minus = new Array(n).fill(0)
-  const list = series.map((s) => ({
+  const list = series.map((s, nth) => ({
     ...s,
+    nth,
     line: type === 'line' || (type !== 'area' && !horizontal && Boolean(s.line)),
     area: type === 'area' && !s.line,
     heaped: heaped(s),
@@ -147,7 +149,8 @@ function axes (parts, series, labels, o) {
   const room = (steps) => Math.max(...steps.map((s) => say(s).length)) * 6.5 + 14
   const labelW = horizontal ? Math.min(110, width * 0.35, 12 + Math.max(0, ...labels.map((l) => l.length)) * 6.2) : room(first.steps)
   const left = 10 + labelW
-  const right = width - (other ? room(other.steps) + 6 : 16)
+  // (Half of the last number along the foot goes past the end of it.)
+  const right = width - (other ? room(other.steps) + 6 : horizontal ? Math.max(16, say(first.steps.at(-1)).length * 3.2 + 4) : 16)
   const bottom = height - (horizontal ? 24 : 28)
   const span = horizontal ? right - left : bottom - top
   const on = ({ min, max }) => (v) => (horizontal ? left + ((v - min) / (max - min)) * span : bottom - ((v - min) / (max - min)) * span)
@@ -206,7 +209,7 @@ function axes (parts, series, labels, o) {
       const [a, b] = [p(s.heaped ? x[0] : zeroOf(s.second && other ? other : first)), p(x[1])]
       const long = Math.max(o.stack ? 0 : 1, Math.abs(b - a))
       const end = o.stack ? 0 : 4
-      parts.push(`<path d="${horizontal ? bar(Math.min(a, b), at, long, thick, true, v < 0, end) : bar(at, Math.min(a, b), thick, long, false, v < 0, end)}" fill="${s.color}">${tipOf(s, i)}</path>`)
+      parts.push(`<path d="${horizontal ? bar(Math.min(a, b), at, long, thick, true, v < 0, end) : bar(at, Math.min(a, b), thick, long, false, v < 0, end)}" fill="${s.color}"${o.mark(i, s.nth)}>${tipOf(s, i)}</path>`)
       if (o.stack) { if (long > 14) write(s, i, horizontal ? (a + b) / 2 : at + thick / 2, horizontal ? at + thick / 2 + 4 : (a + b) / 2 + 4, 'middle', onColor(s.color)) } else if (horizontal) write(s, i, b + (v < 0 ? -4 : 4), at + thick / 2 + 4, v < 0 ? 'end' : 'start')
       else write(s, i, at + thick / 2, v < 0 ? b + 12 : b - 4)
     })
@@ -221,7 +224,7 @@ function axes (parts, series, labels, o) {
     if (n > 40) continue
     pts.forEach((q, i) => {
       if (!q || s.values[i] == null) return
-      parts.push(`<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="4" fill="${s.color}" stroke="${ink.surface}" stroke-width="2">${tipOf(s, i)}</circle>`)
+      parts.push(`<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="4" fill="${s.color}" stroke="${ink.surface}" stroke-width="2"${o.mark(i, s.nth)}>${tipOf(s, i)}</circle>`)
       write(s, i, q[0], q[1] - 8)
     })
   }
@@ -235,7 +238,7 @@ function onColor (hex) {
   return r * 0.299 + g * 0.587 + b * 0.114 > 150 ? '#1f2430' : '#ffffff'
 }
 
-function round (parts, s, labels, { type, top, width, height, slices, ink, text, numbers, nth, of }) {
+function round (parts, s, labels, { type, top, width, height, slices, ink, text, numbers, mark, nth, of }) {
   const vals = s.values.map((v) => (v != null && v > 0 ? v : 0))
   const total = sum(vals)
   if (!total) return
@@ -253,11 +256,11 @@ function round (parts, s, labels, { type, top, width, height, slices, ink, text,
     const b = a + (v / total) * Math.PI * 2
     const tip = `<title>${esc(`${labels[i]}: ${s.format ? s.format(v) : short(v)} (${Math.round((v / total) * 100)}%)`)}</title>`
     if (v === total) {
-      parts.push(hole ? `<circle cx="${cx}" cy="${cy}" r="${(r + hole) / 2}" fill="none" stroke="${slices[i]}" stroke-width="${r - hole}">${tip}</circle>` : `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${slices[i]}">${tip}</circle>`)
+      parts.push(hole ? `<circle cx="${cx}" cy="${cy}" r="${(r + hole) / 2}" fill="none" stroke="${slices[i]}" stroke-width="${r - hole}"${mark(i, nth)}>${tip}</circle>` : `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${slices[i]}"${mark(i, nth)}>${tip}</circle>`)
     } else {
       const big = b - a > Math.PI ? 1 : 0
       const d = hole ? `M${at(a, r)}A${r},${r} 0 ${big} 1 ${at(b, r)}L${at(b, hole)}A${hole},${hole} 0 ${big} 0 ${at(a, hole)}Z` : `M${cx},${cy}L${at(a, r)}A${r},${r} 0 ${big} 1 ${at(b, r)}Z`
-      parts.push(`<path d="${d}" fill="${slices[i]}"${ink.surface && ink.surface !== 'none' ? ` stroke="${ink.surface}" stroke-width="2"` : ''}>${tip}</path>`)
+      parts.push(`<path d="${d}" fill="${slices[i]}"${ink.surface && ink.surface !== 'none' ? ` stroke="${ink.surface}" stroke-width="2"` : ''}${mark(i, nth)}>${tip}</path>`)
     }
     if (numbers && v / total > 0.04) { const m = (a + b) / 2; const q = hole ? (r + hole) / 2 : r * 0.68; text(cx + q * Math.cos(m), cy + q * Math.sin(m) + 4, numbers === 'percent' ? `${Math.round(v / total * 100)}%` : s.format ? s.format(v) : short(v), { size: 10, anchor: 'middle', color: onColor(slices[i]) }) }
     a = b

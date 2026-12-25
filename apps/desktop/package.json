@@ -38,6 +38,7 @@
     "@commonplace/formats": "0.1.0",
     "@commonplace/forms": "0.1.0",
     "@commonplace/mail": "0.1.0",
+    "@commonplace/dashboard": "0.1.0",
     "@commonplace/music": "0.1.0",
     "@commonplace/notebook": "0.1.0",
     "@commonplace/paint": "0.1.0",

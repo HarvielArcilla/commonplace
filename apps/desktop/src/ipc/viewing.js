@@ -13,6 +13,7 @@ import { readPlaces } from '@commonplace/formats/geo'
 import { subtitlesFor, parseSubtitles } from '@commonplace/formats/subtitles'
 import { readNotebook } from '@commonplace/notebook/ipynb'
 import { importCsv } from '@commonplace/sheets/convert'
+import { MOST_ROWS } from '@commonplace/dashboard/rows'
 import { viewerFor, VIEWABLE } from '../file-stream.js'
 import { MAX_VIEW_BYTES, viewTables, tableRows, readPicture, readComic, readApplePreview, viewerKind } from '../viewers.js'
 
@@ -51,6 +52,25 @@ export function registerViewing (handle, main) {
     const { name: table, rows, cut } = await tableRows(s.bytes, s.ext, Number(index) || 0, MAX_SHEET_ROWS, MAX_SHEET_CELLS)
     return { docId: await rowsToSheet(rows, { name, table, folderId: folderFor(src) }), cut }
   })
+  // A data file's or database's tables by name, and one of them as rows of
+  // words, for a dashboard.
+  const isDatabase = (ext) => viewerKind(ext) === 'database'
+  const said = (v) => (v == null ? '' : typeof v === 'object' ? (v.big ?? v.long ?? `(${v.bytes} bytes)`) : String(v))
+  const inDatabase = async (bytes, fn) => { const { id, tables } = await main.databases.open({ bytes }); try { return await fn(id, tables) } finally { main.databases.close(id) } }
+  handle('view:tableNames', async (_e, src) => {
+    const s = await viewSource(src)
+    return isDatabase(s.ext) ? inDatabase(s.bytes, (_id, tables) => tables.map((t) => t.name)) : (await viewTables(s.bytes, s.ext)).tables.map((t) => t.name)
+  })
+  handle('view:rows', async (_e, src, index) => {
+    const s = await viewSource(src)
+    const n = Math.max(0, Number(index) || 0)
+    if (!isDatabase(s.ext)) return (await tableRows(s.bytes, s.ext, n, MOST_ROWS, 4e6)).rows
+    return inDatabase(s.bytes, async (id, tables) => {
+      if (!tables[n]) return null
+      const { columns, rows } = await main.databases.ask(id, 'ask', { sql: `SELECT * FROM "${tables[n].name.replace(/"/g, '""')}"`, most: MOST_ROWS, whole: true })
+      return [columns, ...rows.map((r) => r.map(said))]
+    })
+  })
   // Databases (databases.js): on this computer, edited where they are.
   handle('db:open', async (_e, src) => {
     if (src?.docId || src?.entry != null) return main.databases.open({ bytes: (await viewSource(src)).bytes })
@@ -60,7 +80,6 @@ export function registerViewing (handle, main) {
   handle('db:ask', (_e, id, what, args) => main.databases.ask(String(id), String(what), args))
   handle('db:close', (_e, id) => main.databases.close(String(id)))
   handle('db:toSheet', async (_e, id, { table, sql }, name) => {
-    const said = (v) => (v == null ? '' : typeof v === 'object' ? (v.big ?? v.long ?? `(${v.bytes} bytes)`) : String(v))
     const { columns, rows, more } = await main.databases.ask(String(id), 'ask', { sql: sql ? String(sql) : `SELECT * FROM "${String(table).replace(/"/g, '""')}"`, most: MAX_SHEET_ROWS, whole: true })
     const n = Math.min(rows.length, Math.floor(MAX_SHEET_CELLS / columns.length))
     return { docId: await rowsToSheet([columns, ...rows.slice(0, n).map((r) => r.map(said))], { name, table: table ? String(table) : null }), cut: more || n < rows.length ? n : 0 }

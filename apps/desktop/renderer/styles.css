@@ -1633,6 +1633,39 @@ textarea.a-text { resize: vertical; }
 .cal-task.sprint .cal-task-box { border-radius: 1px; transform: rotate(45deg) scale(0.8); background: #7a4fb0; border-color: #7a4fb0; }
 .panel-links-box .link-button { justify-self: start; }
 
+/* Dashboards (commonSheets) */
+.dash-app { position: absolute; inset: 0; overflow: auto; padding: 24px 24px 60px; background: var(--paper); }
+.dash-grid { position: relative; max-width: 1500px; margin: 0 auto; }
+.dash-empty { margin: 12vh auto 0; }
+.dash-filters { display: flex; flex-wrap: wrap; gap: 6px; max-width: 1500px; margin: 0 auto 14px; }
+.dash-chip { display: inline-flex; gap: 7px; align-items: center; padding: 3px 10px; border: 1px solid var(--rule); border-radius: 999px; background: var(--select); color: var(--ink); font: 13px var(--ui); cursor: pointer; }
+.dash-tile { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; box-sizing: border-box; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper-raised); outline: 0; transition: transform 140ms var(--snap), width 140ms var(--snap), height 140ms var(--snap); }
+.dt-is-words:not(.picked) { border-color: transparent; background: none; }
+.dash-tile.moving { transition: none; z-index: 2; box-shadow: var(--lift); cursor: grabbing; }
+.editable .dash-tile:hover { border-color: color-mix(in srgb, var(--ink) 22%, transparent); } .dash-tile:focus-visible, .editable .dash-tile.picked { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.dt-head { display: flex; align-items: center; gap: 4px; min-height: 22px; padding: 9px 8px 0 14px; } .editable .dt-head { cursor: grab; }
+.dt-head h3 { flex: 1; min-width: 0; margin: 0; font: 500 14px/1.3 var(--ui); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dt-head button { width: 24px; height: 22px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; color: var(--ink-faint); cursor: pointer; } .dt-head button:hover { background: var(--select); color: var(--ink); }
+.dt-more { opacity: 0; } .dash-tile:is(:hover, :focus-within, .picked) .dt-more { opacity: 1; }
+.dt-body { flex: 1; min-height: 0; padding: 6px 14px 12px; display: grid; } .dt-body > * { min-width: 0; min-height: 0; }
+.dt-is-words .dt-head { position: absolute; right: 0; top: 0; z-index: 1; padding-top: 4px; } .dt-is-words .dt-head h3 { display: none; } .dt-is-words .dt-body { padding: 4px 6px; overflow: auto; } .dt-words { font: 15.5px/1.55 var(--serif); }
+.dt-none { margin: auto; color: var(--ink-faint); font: italic 14px/1.4 var(--serif); text-align: center; }
+.dt-chart svg { display: block; } .dt-mark { cursor: pointer; transition: opacity 80ms linear; } .dt-mark:hover { opacity: 0.8; } .dt-mark.dim { opacity: 0.28; }
+.dt-number { align-content: center; display: grid; gap: 2px; } .dt-number strong { font: 400 clamp(26px, 3.4vw, 42px)/1.05 var(--display); font-variant-numeric: lining-nums; } .dt-than { margin: 0; font-size: 12.5px; color: var(--ink-soft); } .dt-than b { font-weight: 600; color: var(--ink); } .dt-spark { height: 26px; color: var(--accent); margin-top: 4px; } .dt-spark svg { width: 100%; height: 100%; }
+.dt-table { overflow: auto; margin: 0 -6px; } .dt-table table { width: 100%; border-collapse: collapse; font-size: 13px; } .dt-table :is(th, td) { padding: 5px 8px; text-align: left; border-bottom: 1px solid color-mix(in srgb, var(--rule) 70%, transparent); white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; } .dt-table th { position: sticky; top: 0; background: var(--paper-raised); color: var(--ink-faint); font-weight: 400; } .dt-table .num { text-align: right; font-variant-numeric: tabular-nums; } .dt-more { color: var(--ink-faint); } p.dt-more { opacity: 1; margin: 6px 8px; font-size: 12.5px; }
+.dt-filter { display: grid; gap: 6px; align-content: center; } .dt-filter :is(select, input, .dt-choose) { width: 100%; box-sizing: border-box; padding: 6px 10px; border: 1px solid var(--rule); border-radius: 7px; background: var(--paper); color: var(--ink); font: 13.5px var(--ui); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .dt-days { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .dt-choose { cursor: pointer; }
+.dt-is-filter .dt-body { overflow: visible; }
+.dt-grip { position: absolute; right: 2px; bottom: 2px; width: 14px; height: 14px; cursor: nwse-resize; display: none; background: linear-gradient(135deg, transparent 55%, var(--ink-faint) 55% 63%, transparent 63% 75%, var(--ink-faint) 75% 83%, transparent 83%); border-radius: 0 0 8px; } .editable .dash-tile:is(:hover, .picked) .dt-grip { display: block; }
+.printing-dashboard .dash-app { position: static; overflow: visible; } .printing-dashboard :is(.dt-more, .dt-grip, .dt-away, .badge) { display: none; }
+.tile-panel { padding: 0 16px 28px !important; }
+.tp-part { display: grid; gap: 8px; padding: 14px 0; } .tp-part + .tp-part { border-top: 1px solid var(--rule); } .tp-part h3 { margin: 0; font: italic 400 15px/1.3 var(--display); color: var(--ink-faint); } .tp-part .fineprint-plain { margin: 0; }
+.tp-row { display: grid; grid-template-columns: 72px 1fr; align-items: center; gap: 8px; } .tp-label { font-size: 13px; color: var(--ink-soft); }
+.tile-panel :is(select, input:not([type="checkbox"]), textarea, .tp-file) { width: 100%; min-width: 0; box-sizing: border-box; padding: 5px 8px; border: 1px solid var(--rule); border-radius: 7px; background: var(--paper); color: var(--ink); font: 13px var(--ui); } .tile-panel textarea { resize: vertical; font: 13px/1.5 var(--mono, monospace); }
+.tp-file { display: flex; align-items: center; gap: 7px; text-align: left; cursor: pointer; } .tp-file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tp-file .icon { flex: none; }
+.tp-value { display: flex; gap: 5px; align-items: center; } .tp-value > * { flex: 1; } .tp-value .tool { flex: none; width: 24px; } .tp-add { justify-self: start; margin-left: -8px; font-size: 13px; } .tp-check { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.thumb-dash { position: relative; } .thumb-dash i { position: absolute; padding: 2px; box-sizing: border-box; } .thumb-dash i::before { content: ""; display: block; height: 100%; border-radius: 2px; background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.thumb-dash .td-chart::before { background: linear-gradient(90deg, transparent 12%, var(--accent) 12% 24%, transparent 24% 32%, var(--accent) 32% 44%, transparent 44% 52%, var(--accent) 52% 64%, transparent 64% 72%, var(--accent) 72% 84%, transparent 84%) 0 100% / 100% 55% no-repeat, color-mix(in srgb, var(--ink) 7%, transparent); opacity: 0.8; }
+
 /* commonWiki */
 .tool-text { font: 12px var(--mono, ui-monospace, monospace); letter-spacing: -0.02em; }
 .cp-chip.cp-chip-page { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent); text-underline-offset: 3px; cursor: pointer; border-radius: 2px; }
@@ -1865,7 +1898,7 @@ button.crumb { font-size: 20px; }
 /* Each app's colour, muted, on its icon (the name stays ink). */
 .icon.kind-markdown, .icon.kind-paged { color: #4f6a8c !important; }
 .icon.kind-table { color: #8a6a3a !important; }
-.icon.kind-sheet { color: #3f7a56 !important; }
+.icon.kind-dashboard, .icon.kind-sheet { color: #3f7a56 !important; }
 .icon.kind-slides { color: #b0772f !important; }
 .icon.kind-calendar { color: #2f7d80 !important; }
 .icon.kind-mail { color: #8c5a3c !important; }
@@ -2536,7 +2569,7 @@ body:is(.nav-folded, .nav-narrow) .nav-item .status-mark { position: absolute; m
    here" is marked, and in the grid each file is a small bound volume: its
    spine in its app's color, its cover what's really inside. */
 :root { --shade: 35 33 30; } :root[data-theme="dark"] { --shade: 0 0 0; }
-.kind-markdown, .kind-paged { --bind: #4f6a8c; } .kind-sheet { --bind: #3f7a56; } .kind-slides { --bind: #b0772f; }
+.kind-markdown, .kind-paged { --bind: #4f6a8c; } .kind-dashboard, .kind-sheet { --bind: #3f7a56; } .kind-slides { --bind: #b0772f; }
 .kind-table { --bind: #8a6a3a; } .kind-task { --bind: #6f5f9a; } .kind-calendar { --bind: #2f7d80; } .kind-mail { --bind: #8c5a3c; } .kind-contacts { --bind: #486f8f; }
 .kind-whiteboard { --bind: #a3852b; } .kind-design { --bind: #a4566b; } .kind-form { --bind: #8a5c8f; } .kind-code { --bind: #5c6470; } .kind-notebook { --bind: #a8603a; } .kind-paint { --bind: #b0587d; } .kind-music { --bind: #4f6fa8; } .kind-project { --bind: #2f6b55; } .kind-file { --bind: #a9a294; }
 .tiles { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 18px 18px; padding: 20px 28px 40px; }
