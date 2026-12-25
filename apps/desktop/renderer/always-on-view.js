@@ -203,6 +203,7 @@ function howSelect (f, c) {
 
 const standing = (k) => (k.still ? (k.how === 'full' ? $t('Creating the full copy. The encrypted copy stays until it’s complete.') : $t('Creating the encrypted copy. The full copy stays until it’s complete.'))
   : k.full ? $t('Storage full')
+    : k.sending ? $t('{HOW}, still receiving the file', { HOW: HOW[k.how] })
     : k.online ? $t('{HOW}, up to date', { HOW: HOW[k.how] }) : $t('{HOW}{hasLastSyncedAt, select, true {, offline since {ago}} other {, not reached yet}}', { HOW: HOW[k.how], ago: k.lastSyncedAt ? ago(k.lastSyncedAt) : '', hasLastSyncedAt: Boolean(k.lastSyncedAt) }))
 
 // Share's part about it: each computer of mine with its choice, and others'.

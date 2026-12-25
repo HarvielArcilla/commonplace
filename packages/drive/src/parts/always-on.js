@@ -166,7 +166,8 @@ export class AlwaysOnComputers {
   // that says anything), or the file itself.
   _keptOn (docId) { return this.shared.isFolder(docId) ? docId : [docId, ...this._spacesOf(docId)].find((id) => this._listed(id).length) || docId }
 
-  // Who keeps it, for showing: with how it stands with each.
+  // Who keeps it, for showing: with how it stands with each. (sending: an
+  // upload's contents aren't all there yet.)
   keptBy (docId) {
     const id = this._keptOn(docId)
     const status = this.relays?.status(id) || []
@@ -174,7 +175,7 @@ export class AlwaysOnComputers {
     return this._keptFor(id).map((k) => {
       const relay = status.find((r) => r.key === k.key)
       const there = Boolean(k.how === 'full' ? people.some((p) => p.userId === k.server) : relay?.online)
-      return { key: k.key, name: this.mineMap.get(k.key)?.name || k.name, how: k.how, still: k.still, server: k.server, mine: this.mineMap.has(k.key), online: there, full: Boolean(relay?.full), lastSyncedAt: relay?.lastSyncedAt || null, from: id === docId ? null : id }
+      return { key: k.key, name: this.mineMap.get(k.key)?.name || k.name, how: k.how, still: k.still, server: k.server, mine: this.mineMap.has(k.key), online: there, full: Boolean(relay?.full), sending: k.how === 'sealed' && there && this.relays.sending(docId, k.key), lastSyncedAt: relay?.lastSyncedAt || null, from: id === docId ? null : id }
     })
   }
 

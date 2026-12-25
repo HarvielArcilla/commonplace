@@ -20,7 +20,7 @@ function findings ({ network, relaysOnly, lan, file }) {
   if (relaysOnly) out.push({ level: 'note', text: $t('Direct connections are turned off in Settings.'), more: $t('commonplace connects only through always-on computers, to hide this computer’s IP address.'), action: [$t('Network settings'), () => goSettings('network')] })
   if (!file) return out
 
-  for (const k of file.alwaysOn) out.push(k.online ? { level: 'ok', text: $t('{name} is online and keeps this file available.', { name: k.name }) } : { level: 'bad', text: $t('{name}, which keeps this file available, isn’t responding.', { name: k.name }), more: $t('Check that it’s turned on and connected to the internet.') })
+  for (const k of file.alwaysOn) out.push(k.sending ? { level: 'note', text: $t('{name} is still receiving this file. Keep this computer on until it’s done.', { name: k.name }) } : k.online ? { level: 'ok', text: $t('{name} is online and keeps this file available.', { name: k.name }) } : { level: 'bad', text: $t('{name}, which keeps this file available, isn’t responding.', { name: k.name }), more: $t('Check that it’s turned on and connected to the internet.') })
   const [here, away] = [file.people.filter((p) => p.online), file.people.filter((p) => !p.online)]
   if (here.length) out.push({ level: 'ok', text: $t('Connected to {names}.', { names: listed(here.map((p) => p.name)) }) })
   if (!file.people.length) out.push({ level: 'note', text: $t('This file isn’t shared with anyone.') })

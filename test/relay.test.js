@@ -21,7 +21,7 @@ async function share (drive, docId, role) {
   const at = Date.now()
   const link = drive.invite(docId, role)
   const ids = [docId, drive.shared.accessId(docId)]
-  await until(() => ids.every((id) => (drive.relays.status(id) || []).some((h) => h.lastSyncedAt >= at)), 20000, 'the relay to have the shared file')
+  await until(() => ids.every((id) => (drive.relays.status(id) || []).some((h) => h.lastSyncedAt >= at && !drive.relays.sending(id, h.key))), 20000, 'the relay to have the shared file')
   return link
 }
 
@@ -181,7 +181,11 @@ test('an uploaded file downloads from the relay while whoever uploaded it is off
   const chunksDir = path.join(relayDir, 'chunks')
   const stored = () => (fs.existsSync(chunksDir) ? fs.readdirSync(chunksDir, { recursive: true }).filter((f) => /[0-9a-f]{64}$/.test(path.basename(f)) && f.includes(path.sep)).length : 0)
   await until(() => stored() === 3, 30000, 'the relay to hold the file’s chunks')
+  // (Shared, it has new keys and is sent again: it isn't said to be there
+  // until all of it is.)
   const link = await share(alice, docId, 'viewer')
+  assert.equal(alice.describe(docId).kept[0].sending, false)
+  assert.ok(stored() >= 3)
   await alice.stop()
 
   await bob.join(link)

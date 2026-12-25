@@ -119,7 +119,7 @@ export class RelayClient extends EventEmitter {
   addConnection (socket, keyHex) {
     const old = this.links.get(keyHex)
     if (old) old.socket.destroy()
-    const link = { socket, send: (head, payload) => socket.write(encodeMsg(head, payload)), boxes: new Map(), of: new Map(), pending: new Map(), calls: new Map(), puts: [], putting: 0, known: new Set(), full: false }
+    const link = { socket, send: (head, payload) => socket.write(encodeMsg(head, payload)), boxes: new Map(), of: new Map(), pending: new Map(), calls: new Map(), puts: [], putting: 0, known: new Set(), given: new Map(), full: false }
     link.chunkConn = { relay: keyHex, chunkSend: (type, docId, plain) => this._ask(link, docId, type, plain) }
     this.links.set(keyHex, link)
     const reader = messageReader((head, payload) => this._onMessage(keyHex, link, head, payload))
@@ -161,6 +161,23 @@ export class RelayClient extends EventEmitter {
     if (!doc || !state?.caughtUp || link.full || link.pending.size || state.epoch !== doc.contentEpoch) return false
     const store = this._store(doc)
     return !store || [...new Set(this.chunksOf(docId))].every((h) => link.known.has(this._chunkName(store, h)))
+  }
+
+  // Whether an uploaded file's contents here are still on their way to a
+  // relay that has the rest: until they've arrived, nobody can count on it
+  // (proofs/Delivery.lean, `honest`).
+  sending (docId, keyHex) {
+    const link = this.links.get(keyHex)
+    const chunks = this.chunksOf(docId)
+    const doc = chunks.length && link && !link.full ? this.engine.getDoc(docId) : null
+    const store = doc && this._store(doc)
+    if (!store) return false
+    const given = link.given.get(docId)
+    if (given?.chunks === chunks && given.store === store) return false
+    const { blobs } = this.engine.chunks
+    if (chunks.some((h) => !link.known.has(this._chunkName(store, h)) && blobs.has(h))) return true
+    link.given.set(docId, { chunks, store })
+    return false
   }
 
   // Asks a relay to forget a file: its box, and its uploaded contents.
@@ -462,9 +479,11 @@ export class RelayClient extends EventEmitter {
         else link.puts.push({ docId: call.docId, hash, name })
       }
       this._pumpPuts(link)
+      this._status(call.docId)
     } else if (call.kind === 'put') {
       link.putting--
       if (head.t === 'ok') link.known.add(call.name)
+      if (!link.puts.some((p) => p.docId === call.docId)) this._status(call.docId) // (the last ones)
       this._pumpPuts(link)
     }
   }
@@ -509,7 +528,7 @@ export class RelayClient extends EventEmitter {
       if (!store) continue
       const sealed = seal(store.encKey, blobs.read(hash))
       const id = crypto.randomBytes(6).toString('hex')
-      link.calls.set(id, { kind: 'put', name })
+      link.calls.set(id, { kind: 'put', name, docId })
       link.putting++
       link.send({ t: 'cput', box: store.box, name, sig: store.sign(chunkProof(store.box, name, sealed)), id }, sealed)
     }

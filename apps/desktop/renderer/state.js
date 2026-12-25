@@ -166,7 +166,9 @@ export function statusNotes (file, { detailed = false } = {}) {
   } else if (devices.length && !here.length) {
     notes.push({ text: $t('Syncing with your computer {name}', { name: listed(devices.map((d) => `“${d.name}”`)) }), cls: 'live' })
   } else if (!here.length && keeper?.online) {
-    notes.push({ text: $t('Kept up to date by {name}', { name: keeper.name }), cls: 'live' })
+    notes.push(keeper.sending
+      ? { text: $t('{name} is still receiving this file. Keep this computer on until it’s done.', { name: keeper.name }), cls: 'warn' }
+      : { text: $t('Kept up to date by {name}', { name: keeper.name }), cls: 'live' })
   } else if (!here.length) {
     if (file.syncMode === 'open' && !file.sync.active) notes.push({ text: $t('Syncs only while open') })
     else if (file.sync.lastSyncedAt) {

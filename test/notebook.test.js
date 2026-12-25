@@ -117,8 +117,8 @@ const CODE = {
 // (Octave can't be interrupted without a terminal, so stopping one ends it.)
 const ENDS = new Set(['octave'])
 for (const lang of ['python', 'r', 'octave']) {
-  const here = (await findLanguage(lang)).length > 0
-  test(`${lang} runs a cell at a time, stops, and starts again`, { skip: !here && `no ${lang} here` }, async () => {
+  test(`${lang} runs a cell at a time, stops, and starts again`, async (t) => {
+    if (!(await findLanguage(lang)).length) { t.skip(`no ${lang} here`); return }
     const done = new Map()
     const runs = new Runs({ tell: (_doc, { cells }) => { for (const [id, c] of Object.entries(cells)) if (!c.running) done.get(id)?.(c) } })
     const run = (id) => new Promise((resolve) => { done.set(id, resolve); runs.run('doc', { lang, dir: null, cellId: id, code: CODE[lang][id] }) })
@@ -136,7 +136,7 @@ for (const lang of ['python', 'r', 'octave']) {
       setTimeout(() => runs.stop('doc'), 500)
       assert.equal((await slow).ok, false)
       if (process.platform !== 'win32' && !ENDS.has(lang)) assert.match(text(await run('use')), /6/) // (still there)
-      assert.match((await run('quit')).outputs.at(-1).evalue, /stopped by itself/)
+      assert.match((await run('quit')).outputs.at(-1).evalue, /stopped unexpectedly/)
       assert.equal((await run('use')).ok, false) // (started again, without x)
     } finally { runs.destroy() }
   })

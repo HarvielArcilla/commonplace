@@ -102,7 +102,7 @@ export class Meeting {
   // docId: a file or shared folder, or null for this computer's network
   // alone. Resolves to {
   //   network: { state, answered, asked, ms }, relaysOnly, lan,
-  //   file: null or { title, people: [{ name, online }], alwaysOn: [{ name, online }], found, connected, reached, away, unreachable }
+  //   file: null or { title, people: [{ name, online }], alwaysOn: [{ name, online, sending }], found, connected, reached, away, unreachable }
   // }
   async checkConnection (docId = null) {
     const dht = this.transport?.swarm.dht
@@ -124,7 +124,7 @@ export class Meeting {
       file = {
         title: d.title,
         people: (d.members || []).filter((m) => m.userId !== me).map((m) => ({ name: m.name, online: online.has(m.userId) })),
-        alwaysOn: d.kept.map((k) => ({ name: k.name, online: Boolean(k.online) })),
+        alwaysOn: d.kept.map((k) => ({ name: k.name, online: Boolean(k.online), sending: Boolean(k.sending) })),
         ...seen
       }
     }
