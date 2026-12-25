@@ -13,6 +13,7 @@
 
 import { sheetMap, cellKey, freezeOf, CHARTS, DEFAULT_WIDTH } from '../model.js'
 import { same, sorted, whatChanged } from '../changes.js'
+import { namesChanged } from '../names.js'
 import { a1, colName, isError, literal, quoteSheet, toDisplay, parses } from '../formula.js'
 import { resolveRange, RULES } from '../rules.js'
 import { MERGES, mergesOn, PICTURES } from '../merges.js'
@@ -25,7 +26,7 @@ import { chartXml } from './chart.js'
 import { pxToWidth } from './read.js'
 
 // Newer functions, which the file marks so older Excels know they don't know them.
-const NEWER = new Map(Object.entries({ _xlfn: 'CONCAT TEXTJOIN IFS SWITCH MAXIFS MINIFS XLOOKUP XMATCH UNIQUE SORTBY SEQUENCE TEXTBEFORE TEXTAFTER TEXTSPLIT TAKE DROP VSTACK IFNA XOR DAYS ISOWEEKNUM NUMBERVALUE UNICHAR UNICODE CEILING.MATH FLOOR.MATH BASE STDEV.S STDEV.P VAR.S VAR.P MODE.SNGL PERCENTILE.INC PERCENTILE.EXC QUARTILE.INC QUARTILE.EXC PERCENTRANK.INC RANK.EQ RANK.AVG COVARIANCE.P COVARIANCE.S FORECAST.LINEAR NORM.DIST NORM.S.DIST NORM.INV NORM.S.INV AGGREGATE NETWORKDAYS.INTL WORKDAY.INTL BITAND BITOR BITXOR', '_xlfn._xlws': 'FILTER SORT' }).flatMap(([p, list]) => list.split(' ').map((n) => [n, p])))
+const NEWER = new Map(Object.entries({ _xlfn: 'CONCAT TEXTJOIN IFS SWITCH MAXIFS MINIFS XLOOKUP XMATCH UNIQUE SORTBY SEQUENCE TEXTBEFORE TEXTAFTER TEXTSPLIT TAKE DROP VSTACK HSTACK TOCOL TOROW WRAPROWS WRAPCOLS EXPAND CHOOSEROWS CHOOSECOLS RANDARRAY LET LAMBDA MAP REDUCE SCAN BYROW BYCOL MAKEARRAY IFNA XOR DAYS ISOWEEKNUM NUMBERVALUE UNICHAR UNICODE CEILING.MATH FLOOR.MATH BASE STDEV.S STDEV.P VAR.S VAR.P MODE.SNGL PERCENTILE.INC PERCENTILE.EXC QUARTILE.INC QUARTILE.EXC PERCENTRANK.INC RANK.EQ RANK.AVG COVARIANCE.P COVARIANCE.S FORECAST.LINEAR NORM.DIST NORM.S.DIST NORM.INV NORM.S.INV AGGREGATE NETWORKDAYS.INTL WORKDAY.INTL BITAND BITOR BITXOR', '_xlfn._xlws': 'FILTER SORT' }).flatMap(([p, list]) => list.split(' ').map((n) => [n, p])))
 NEWER.delete('AGGREGATE'); NEWER.delete('NETWORKDAYS.INTL'); NEWER.delete('WORKDAY.INTL')
 export const toFile = (f) => f.replace(/"(?:[^"]|"")*"|'(?:[^']|'')*'|(?<![\w.])([A-Za-z][A-Za-z0-9.]*)(?=\s*\()/g, (all, name) => (name && NEWER.has(name.toUpperCase()) ? `${NEWER.get(name.toUpperCase())}.${name.toUpperCase()}` : all))
 
@@ -107,6 +108,7 @@ export async function saveXlsx (bytes, base, now) {
   if (moved) await moveElsewhere(book, moves)
   await placed(book, base, now, is, parts)
   await sheetOrder(book, was, is, parts)
+  await saveNames(book, base, now)
   styles.save()
 
   // Excel works everything out again when it opens the file, so an answer
@@ -238,7 +240,8 @@ function sheetData (halves, o) {
       // that isn't finished goes in as the words that were typed.)
       if (!parses(v)) return `${open} t="inlineStr"><${ns}is><${ns}t xml:space="preserve">${esc(`=${f}`)}</${ns}t></${ns}is></${ns}c>`
       const [type, body] = valueXml(o.evNow(o.s.id, r, c), ns, true)
-      return `${open}${type}><${ns}f>${esc(toFile(f))}</${ns}f>${body}</${ns}c>`
+      const area = o.map.get(r)?.get(c)?.area
+      return `${open}${type}><${ns}f${area ? ` t="array" ref="${a1(r, c)}:${a1(r + area.rows - 1, c + area.cols - 1)}"` : ''}>${esc(toFile(f))}</${ns}f>${body}</${ns}c>`
     }
     const [type, body] = valueXml(literal(v), ns, false)
     return body ? `${open}${type}>${body}</${ns}c>` : `${open}/>`
@@ -567,6 +570,21 @@ async function addPart (book, name) {
   await book.declare(path, 'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml')
   const target = path.startsWith(`${book.main.split('/').slice(0, -1).join('/')}/`) ? path.slice(book.main.lastIndexOf('/') + 1) : `/${path}`
   return { name, path, rid: await book.relate(book.main, 'worksheet', target), grid: true, fresh: true }
+}
+
+// Names for places, given or taken away since. (After the sheets have their
+// order; a name as it was stays just as it was written.)
+async function saveNames (book, base, now) {
+  const { set, gone } = namesChanged(base, now)
+  if (!set.length && !gone.length) return
+  const changed = new Set([...set.map(([name]) => name), ...gone])
+  let wb = await book.text(book.main)
+  wb = wb.replace(/<((?:\w+:)?definedName)\b([^>]*)>[^<]*<\/\1>/g, (all, _t, attrs) => (attrOf(attrs, 'localSheetId') == null && changed.has((attrOf(attrs, 'name') || '').toUpperCase()) ? '' : all))
+  const ns = /<((?:\w+:)?)sheets>/.exec(wb)[1]
+  const added = set.map(([name, f]) => `<${ns}definedName name="${esc(name)}">${esc(toFile(f))}</${ns}definedName>`).join('')
+  if (/<(?:\w+:)?definedNames>/.test(wb)) wb = wb.replace(/(<\/(?:\w+:)?definedNames>)/, (end) => added + end)
+  else if (added) wb = wb.replace(/<\/(?:\w+:)?sheets>(?:\s*<(?:\w+:)?(functionGroups|externalReferences)\b[\s\S]*?<\/(?:\w+:)?\1>)*/, (all) => `${all}<${ns}definedNames>${added}</${ns}definedNames>`)
+  book.set(book.main, wb.replace(/<((?:\w+:)?definedNames)>\s*<\/\1>/, ''))
 }
 
 // The list of sheets: names, order, the new and the gone. (Chart sheets

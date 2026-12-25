@@ -90,7 +90,7 @@ export function linkParts (v, c, { heading, off }) {
       return el('li', { class: l.done ? 'done' : null },
         t ? el('button', { type: 'button', class: 'link-button', onclick: () => goTo(v, t) }, `${key ? `${key} ` : ''}${nameOf(t)}`) : el('span', { class: 'fineprint-plain' }, $t('A task in a project you don’t have access to')),
         t?.elsewhere ? el('span', { class: 'link-place' }, t.placeTitle) : null,
-        l.done ? el('span', { class: 'link-day' }, $t('done')) : t?.due ? el('span', { class: `link-day${clashing.some((x) => x.id === l.id) ? ' clash' : ''}` }, holds && t.start ? $t('starts {dayName}', { dayName: dayName(t.start) }) : `due ${dayName(t.due)}`) : null,
+        l.done ? el('span', { class: 'link-day' }, $t('done')) : t?.due ? el('span', { class: `link-day${clashing.some((x) => x.id === l.id) ? ' clash' : ''}` }, holds && t.start ? $t('starts {dayName}', { dayName: dayName(t.start) }) : $t('due {day}', { day: dayName(t.due) })) : null,
         can ? off($t('Tasks unlinked'), () => part(v, c.id, l)) : null)
     })),
     clashing.length ? el('p', { class: 'panel-clash' },

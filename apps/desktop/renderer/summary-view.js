@@ -5,7 +5,7 @@
 import { $t, locale } from '@commonplace/words'
 import { el, svg, ago } from './ui.js'
 import { icons, kindIcon } from './icons.js'
-import { state, cp, openFile, formatBytes } from './state.js'
+import { state, cp, openFile, folderPath, formatBytes } from './state.js'
 import { drawnPage } from './drive-page.js'
 import { progress, dayName, day } from './work-view.js'
 
@@ -107,9 +107,9 @@ function space (s) {
   if (rest.length) rows.push({ kind: 'file', name: $t('Other'), bytes: rest.reduce((n, k) => n + k.bytes, 0), files: rest.reduce((n, k) => n + k.files, 0), rest: true })
   return section($t('Space'), $t('{formatBytes} on this computer', { formatBytes: formatBytes(s.used) }),
     el('div', { class: 'limits' },
-      s.free != null ? meter($t('This disk'), s.used, s.used + Math.max(0, s.free - s.keepFree), `${formatBytes(s.used)}, ${formatBytes(s.free)} free`) : null,
-      meter($t('Files from others'), s.others.used, s.others.limit, `${formatBytes(s.others.used)} of ${formatBytes(s.others.limit)}`),
-      meter($t('Downloads today'), s.today.used, s.today.limit, `${formatBytes(s.today.used)} of ${formatBytes(s.today.limit)}`),
+      s.free != null ? meter($t('This disk'), s.used, s.used + Math.max(0, s.free - s.keepFree), $t('{used} used, {free} free', { used: formatBytes(s.used), free: formatBytes(s.free) })) : null,
+      meter($t('Files from others'), s.others.used, s.others.limit, $t('{used} of {limit}', { used: formatBytes(s.others.used), limit: formatBytes(s.others.limit) })),
+      meter($t('Downloads today'), s.today.used, s.today.limit, $t('{used} of {limit}', { used: formatBytes(s.today.used), limit: formatBytes(s.today.limit) })),
       el('button', { type: 'button', class: 'link-button', onclick: () => window.dispatchEvent(new CustomEvent('commonplace:settings', { detail: { page: 'limits' } })) }, $t('Change limits'))),
     rows.length ? el('h3', {}, $t('Storage by type')) : null,
     el('ul', { class: 'kinds' }, ...rows.map((k) => {
@@ -126,6 +126,12 @@ function space (s) {
       if (f) icon.classList.add(`kind-${f.kind}`)
       return el('li', { class: 'project-link' }, icon, el('button', { type: 'button', class: 'work-title', onclick: () => openFile(x.docId) }, x.title || $t('Untitled')), el('span', { class: 'work-where' }, formatBytes(x.bytes)))
     })),
+    s.identical.length ? el('h3', {}, $t('Identical files')) : null,
+    s.identical.length ? el('p', { class: 'page-hint' }, $t('These uploads have the same content. It’s stored only once, so removing copies tidies your Drive but doesn’t free space.')) : null,
+    ...s.identical.map((g) => el('ul', { class: 'project-links identical' }, ...g.files.map((x) => {
+      const f = state.files.find((y) => y.docId === x.docId)
+      return el('li', { class: 'project-link' }, svg(kindIcon(f?.kind, f?.thumb?.kind)), el('button', { type: 'button', class: 'work-title', onclick: () => openFile(x.docId) }, x.title || $t('Untitled')), el('span', { class: 'work-where' }, folderPath(f?.folderId).map((p) => p.name).join(' / ') || $t('Top level')))
+    }))),
     s.trash > 1024 ** 2 ? el('p', { class: 'page-hint' }, $t('{formatBytes} of this is in the trash.', { formatBytes: formatBytes(s.trash) })) : null)
 }
 
@@ -136,14 +142,14 @@ function finished ({ tasks, projects }) {
   const most = Math.max(...weeks.map((w) => w.all), 1)
   const total = weeks.reduce((n, w) => n + w.all, 0)
   const top = weeks.findLastIndex((w) => w.all === most)
-  const label = (w) => `${new Date(w.to - 6 * 864e5).toLocaleDateString(locale(), { month: 'short', day: 'numeric' })} to ${new Date(w.to).toLocaleDateString(locale(), { month: 'short', day: 'numeric' })}`
+  const label = (w) => new Intl.DateTimeFormat(locale(), { month: 'short', day: 'numeric' }).formatRange(new Date(w.to - 6 * 864e5), new Date(w.to))
   const going = projects.filter((p) => p.status !== 'done').sort((a, b) => (a.due || '9').localeCompare(b.due || '9'))
   const done = projects.filter((p) => p.status === 'done').sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0))
   const row = (p) => {
     const icon = svg(icons.project)
     icon.classList.add('kind-project')
     return el('li', { class: 'project-link' }, icon, el('button', { type: 'button', class: 'work-title', onclick: () => openFile(p.docId) }, p.title || $t('Untitled project')),
-      p.status === 'done' ? el('span', { class: 'work-where' }, p.doneAt ? $t('finished {ago}', { ago: ago(p.doneAt) }) : $t('finished')) : p.due ? el('span', { class: `work-due${p.due < day() ? ' late' : ''}` }, `due ${dayName(p.due)}`) : null,
+      p.status === 'done' ? el('span', { class: 'work-where' }, p.doneAt ? $t('finished {ago}', { ago: ago(p.doneAt) }) : $t('finished')) : p.due ? el('span', { class: `work-due${p.due < day() ? ' late' : ''}` }, $t('due {day}', { day: dayName(p.due) })) : null,
       p.total ? progress(p.done, p.total) : null)
   }
   return section($t('Completed'), [total ? $t('{n, plural, one {# task} other {# tasks}} in 12 weeks', { n: total }) : null, done.length ? $t('{n, plural, one {# project} other {# projects}}', { n: done.length }) : null].filter(Boolean).join(', ') || $t('Tasks and projects you complete appear here'),

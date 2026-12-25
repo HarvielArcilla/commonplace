@@ -321,7 +321,7 @@ async function click (v, x, y, e) {
     case 'text': {
       const text = await promptText({ title: $t('Text'), label: $t('Text'), confirm: $t('Add') })
       if (!text || v.draw !== d) return
-      await v.readLetters($t('Inter'), text)
+      await v.readLetters('Inter', text)
       const id = newId()
       changes[id] = { t: 'text', at: E.pointAt(changes, s), text, face: 'Inter', size: Number(shown(40 * v.scene.pixel() / v.mm, 0)) || 10, turn: 0 }
       if (keep(v, changes)) { d.tool = 'select'; d.picked = new Set([id]); v.changedMode() }

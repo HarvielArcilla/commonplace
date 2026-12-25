@@ -141,7 +141,7 @@ test('one that fails says why; one that may have gone says that, and isn’t sen
   const box = mailbox()
   const wrong = computer({ name: 'Maya', id: 'maya', docs: { box }, smtp: bad.account, password: 'wrong' })
   const id = newDraft(box.ydoc, { to: 'ann@example.org', subject: 'Hi', text: 'Hello' })
-  await assert.rejects(wrong.outbox.send('box', id), /didn’t accept that sign-in/)
+  await assert.rejects(wrong.outbox.send('box', id), /rejected the sign-in/)
   assert.equal(readDraft(box.ydoc, id).state, 'failed')
   assert.equal(wordsFor(box.ydoc, id).toString(), 'Hello') // (nothing lost)
   wrong.outbox.destroy()

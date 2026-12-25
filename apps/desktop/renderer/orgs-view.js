@@ -163,7 +163,7 @@ async function invite (org) {
   const days = [1, 7, 30].filter((d) => !max || d <= max)
   const res = await dialog({
     title: $t('Invite people to {name}', { name: org.name }),
-    body: 'Send one link to everyone. Each person who opens it joins as a member; you choose their groups after.',
+    body: $t('Send the same link to everyone. Each person who opens it joins as a member, and you can assign groups afterward.'),
     fields: [
       selectField({ label: $t('Link expires after'), name: 'days', value: '7', options: days.map((d) => ({ value: String(d), label: $t('{n, plural, one {# day} other {# days}}', { n: d }) })) }),
       el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'ask', checked: '' }), $t('I approve each person'))

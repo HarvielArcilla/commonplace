@@ -120,7 +120,7 @@ function open (ydoc, { awareness = null, parent, o = null, past = false }) {
   v.fitButton = el('button', { type: 'button', class: 'tool solid-foot-button', title: $t('Fit to window (Home)'), onclick: () => (v.draw ? lookAt(v) : v.scene.fit()) }, $t('Fit'))
 
   v.letters = (e) => v.letterSets[`${e.face || ''}|${e.text}`] || []
-  v.readLetters = async (face, text) => { const key = `${face || ''}|${text}`; if (!v.letterSets[key]) try { v.letterSets[key] = await cp.letters(face || $t('Inter'), text) } catch { v.letterSets[key] = [] } }
+  v.readLetters = async (face, text) => { const key = `${face || ''}|${text}`; if (!v.letterSets[key]) try { v.letterSets[key] = await cp.letters(face || 'Inter', text) } catch { v.letterSets[key] = [] } }
   v.paint = () => paint(v)
   v.others = () => visibleSketches(v).filter((id) => id !== v.draw?.id)
   v.say = () => { drawPanel(v); drawList(v) }

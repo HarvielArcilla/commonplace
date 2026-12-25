@@ -25,6 +25,7 @@ import { spanned } from './units.js'
 import { EmbedFrom, EmbedMarks } from './embeds.js'
 import { ChangeMarks } from './change-marks.js'
 import { Indent } from './indent.js'
+import { LineSpacing } from './line-spacing.js'
 import { CommentMark, CommentAnchors, Suggestions, ReviewDocument } from './review.js'
 import { Search, Footnote, TableOfContents } from './extras.js'
 import { readPage } from './page.js'
@@ -37,7 +38,7 @@ export { commentAnchors, textAnchor, suggestionList, isSuggesting, withoutSugges
 export { wordCount, footnotesOf, headingsOf, countText } from './extras.js'
 export { actionItems, dayLabel } from './chips.js'
 
-export { pageGeometry, readPage, readLook, normalizePage, PAGE_SIZES, DEFAULT_PAGE, fillPageLine, lineOn, MOST_COLUMNS, pagePlaces, placed } from './page.js'
+export { pageGeometry, readPage, readLook, setLook, LOOKS, LOOK_KINDS, DEFAULT_LOOK, normalizePage, PAGE_SIZES, DEFAULT_PAGE, fillPageLine, lineOn, MOST_COLUMNS, pagePlaces, placed } from './page.js'
 
 // What paged documents use when no font or size is set on the text. These
 // match the .docx export, so a file looks the same in Word.
@@ -214,6 +215,7 @@ export function createDocsEditor ({ kind, element, ydoc, awareness, user, editab
     ChangeMarks,
     EmbedMarks.configure({ render: renderEmbed || null }),
     Indent,
+    LineSpacing,
     PlainAfterHeading,
     ConflictHighlight,
     CommentMark,
@@ -300,6 +302,7 @@ export function activeFormats (e) {
     font,
     size,
     indent: e.state.selection.$from.parent.attrs.indent || 0,
+    lineSpacing: e.state.selection.$from.parent.attrs.lineSpacing ?? null,
     color: style.color || '',
     highlight: e.getAttributes('highlight').color || (e.isActive('highlight') ? 'yes' : '')
   }

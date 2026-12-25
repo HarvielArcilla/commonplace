@@ -9,6 +9,7 @@
     "./builds": "./src/builds.js",
     "./arrange": "./src/arrange.js",
     "./embeds": "./src/embeds.js",
+    "./shapes": "./src/shapes.js",
     "./editor": "./src/editor.js",
     "./deck-write": "./src/deck-write.js",
     "./pptx": "./src/pptx/index.js",

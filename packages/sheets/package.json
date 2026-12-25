@@ -17,7 +17,10 @@
     "./chart-xml": "./src/xlsx/chart.js",
     "./summary": "./src/summary.js",
     "./goal": "./src/goal.js",
-    "./typed": "./src/typed.js"
+    "./typed": "./src/typed.js",
+    "./ranges": "./src/ranges.js",
+    "./names": "./src/names.js",
+    "./function-help": "./src/function-help.js"
   },
   "dependencies": {
     "@commonplace/core": "0.1.0",

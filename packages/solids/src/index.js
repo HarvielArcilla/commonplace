@@ -9,7 +9,7 @@ export const solidsApp = {
   type: 'solid',
   kind: 'solid',
   name: $t('3D model'),
-  description: 'Design parts to make: sketch a shape, extrude it, drill it, round it, and change any size later. Reads STEP; saves STEP, .3mf and .stl for 3D printers, and drawings as PDF.',
+  description: $t('Parametric parts with sketches, features and drawings. Imports STEP. Exports STEP, .3mf, .stl and PDF drawings.'),
   schemaVersion: 1,
   exports: ['step', '3mf', 'stl', 'obj', 'dxf', 'png', 'pdf', 'svg'],
   initContent () {},

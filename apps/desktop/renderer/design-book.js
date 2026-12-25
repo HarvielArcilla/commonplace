@@ -190,7 +190,7 @@ export function pageSection ({ v, one }) {
   const p = v.shapeOf(one.id) || one
   const masters = mastersIn(v.shapes)
   return section(p.no != null ? $t('Page {no}', { no: p.no }) : $t('Master'),
-    p.no != null ? row($t('Based on'), choice(p.from || '', [['', $t('No master')], ...masters.map((m) => [m.id, m.name || $t('Master')])], (x) => setMaster(v.ydoc, p.id, x || null), $t('Master page'))) : note('What’s on a master shows on every page made from it. On left-hand pages it’s on the other side. {page}, {pages} and {heading} in its words fill themselves in.'),
+    p.no != null ? row($t('Based on'), choice(p.from || '', [['', $t('No master')], ...masters.map((m) => [m.id, m.name || $t('Master')])], (x) => setMaster(v.ydoc, p.id, x || null), $t('Master page'))) : note($t('Objects on a master appear on every page that uses it, mirrored on left-hand pages. {page}, {pages} and {heading} in text are filled in automatically.', { page: '{page}', pages: '{pages}', heading: '{heading}' })),
     button($t('Duplicate'), () => again(v, p)),
     button($t('Delete'), () => takeOut(v, p)))
 }

@@ -5,6 +5,7 @@
 // the words that are different. Master slides, animations and the rest
 // stay as they are. (tables.js and charts.js do those.)
 
+import { isLine } from '../shapes.js'
 import { $t } from '@commonplace/words'
 import { timingXml, rootsOf } from './timing.js'
 import { readEnter, sameEnters } from '../builds.js'
@@ -21,7 +22,8 @@ const GRAPHIC = 'style:graphic-properties'
 const PAGE = 'style:drawing-page-properties'
 const PARA = 'style:paragraph-properties'
 const ALIGN = { left: 'start', center: 'center', right: 'end' }
-const PROPS = ['x', 'y', 'w', 'h', 'fill', 'stroke', 'shape', 'size', 'align', 'valign', 'color', 'bold', 'alt', 'src']
+const ARROW = 'cpArrow'
+const PROPS = ['x', 'y', 'w', 'h', 'fill', 'stroke', 'strokeW', 'ends', 'rot', 'flip', 'shape', 'size', 'align', 'valign', 'color', 'bold', 'alt', 'src']
 const seen = (t) => t.key !== undefined
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
@@ -32,7 +34,7 @@ export async function saveOdp (bytes, base, now) {
   const styles = d.styles.edit()
   if (styles) edits.push(styles)
   if (edits.length) d.odf.set('content.xml', splice(d.odf.content, edits))
-  s.font()
+  s.styles()
   return d.odf.changed.size ? d.odf.toBuffer() : bytes
 }
 
@@ -68,7 +70,7 @@ class Save {
     return d.slides.map((s, i) => ({ from: s.node.start, to: s.node.end, text: i ? '' : pages.join('') }))
   }
 
-  name () { let n = this.d.slides.length + 1; while (this.names.has(`Slide ${n}`)) n++; this.names.add($t('Slide {n}', { n })); return `Slide ${n}` }
+  name () { let n = this.d.slides.length + 1; while (this.names.has(`Slide ${n}`)) n++; this.names.add(`Slide ${n}`); return `Slide ${n}` }
 
   async copy (s, slide) {
     const was = readSlide(this.base, s.id)
@@ -132,6 +134,7 @@ class Save {
     const page = {}
     if (was.bg !== is.bg) Object.assign(page, { 'draw:fill': 'solid', 'draw:fill-color': is.bg, 'presentation:background-visible': 'true' })
     if (was.transition !== is.transition) { const [type, sub] = TRANSITIONS[is.transition] || []; Object.assign(page, { 'smil:type': type || null, 'smil:subtype': sub || null, 'presentation:transition-type': null, 'presentation:transition-style': null }) }
+    if (Boolean(was.hidden) !== is.hidden) page['presentation:visibility'] = is.hidden ? 'hidden' : 'visible'
     if (Object.keys(page).length) head['draw:style-name'] = this.st.like('drawing-page', s.style, { [PAGE]: page })
     const moves = timing ? timingXml(is, (id) => timing.get(id)) : ''
     const notes = was.notes !== is.notes ? this.notes(s, is.notes) : null
@@ -182,10 +185,12 @@ class Save {
     const changed = PROPS.filter((p) => (was[p] ?? null) !== (is[p] ?? null))
     const head = { ...more }
     let tag = null
-    if (['x', 'y', 'w', 'h'].some((p) => changed.includes(p))) Object.assign(head, this.place(node, was, is))
+    if (['x', 'y', 'w', 'h', 'rot', 'flip'].some((p) => changed.includes(p))) Object.assign(head, this.place(node, was, is))
     const look = {}
     if (changed.includes('fill')) Object.assign(look, is.fill ? { 'draw:fill': 'solid', 'draw:fill-color': is.fill } : { 'draw:fill': 'none' })
     if (changed.includes('stroke')) Object.assign(look, is.stroke ? { 'draw:stroke': 'solid', 'svg:stroke-color': is.stroke } : { 'draw:stroke': 'none' })
+    if (changed.includes('strokeW') && is.stroke) look['svg:stroke-width'] = fromPx((is.strokeW || 1) / this.d.geo.k, 'cm')
+    if (changed.includes('ends')) Object.assign(look, this.ends(is.ends))
     if (changed.includes('valign')) look['draw:textarea-vertical-align'] = is.valign || 'top'
     if (Object.keys(look).length) head[`${family === 'graphic' ? 'draw' : 'presentation'}:style-name`] = this.st.like(family, style, { [GRAPHIC]: look })
     const words = is.text && !f.node.noText ? this.text(f, was, is) : null
@@ -198,6 +203,7 @@ class Save {
       else if (words) edits[0].text += geometry(is.shape)
       else edits.push(within(node, node.src.slice(node.from, node.to) + geometry(is.shape)))
     }
+    else if (changed.includes('flip')) { const g = kid(node, 'draw:enhanced-geometry'); if (g) edits.push({ from: g.start, to: g.empty ? g.end : g.from, text: withAttrs(g.src.slice(g.start, g.empty ? g.end : g.from), { 'draw:mirror-horizontal': is.flip?.includes('h') ? 'true' : null, 'draw:mirror-vertical': is.flip?.includes('v') ? 'true' : null }) }) }
     if (changed.includes('src') && is.src && f.node.image) { const path = await this.d.odf.addPicture(is.src); if (path) { const i = f.node.image; edits.push({ from: i.start, to: i.empty ? i.end : i.from, text: withAttrs(i.src.slice(i.start, i.empty ? i.end : i.from), { 'xlink:href': path, 'loext:mime-type': null, 'draw:mime-type': null }) }) } }
     if (is.type === 'table') edits.push(...saveTable(this, f, was, is))
     if (is.type === 'chart') edits.push(...await saveChart(this, f, was, is, this.copying))
@@ -224,8 +230,9 @@ class Save {
         const [p, q] = [toPx(attr(node, `svg:${a}1`)) || 0, toPx(attr(node, `svg:${a}2`)) || 0]
         const start = Math.min(p, q) + (is[x] - was[x]) / k
         const long = Math.max(0, Math.abs(q - p) + (is[w] - was[w]) / k)
-        set(`svg:${a}1`, p <= q ? start : start + long)
-        set(`svg:${a}2`, p <= q ? start + long : start)
+        const back = is.flip === was.flip ? p > q : Boolean(is.flip?.includes(a === 'x' ? 'h' : 'v'))
+        set(`svg:${a}1`, back ? start + long : start)
+        set(`svg:${a}2`, back ? start : start + long)
       }
       return out
     }
@@ -235,6 +242,12 @@ class Save {
     const h = Math.max(1, h0 + (is.h - was.h) / k)
     if (is.w !== was.w) { set('svg:width', w); if (attr(node, 'style:rel-width')) out['style:rel-width'] = null }
     if (is.h !== was.h) { set('svg:height', h); if (attr(node, 'style:rel-height')) out['style:rel-height'] = null }
+    if ((is.rot || 0) !== (was.rot || 0)) {
+      const a = -(is.rot || 0) * Math.PI / 180
+      const [cx, cy] = turned(w / 2, h / 2, a)
+      Object.assign(out, { 'svg:x': null, 'svg:y': null, 'draw:transform': `rotate (${a}) translate (${fromPx((is.x + is.w / 2 - ox) / k - cx, 'cm')} ${fromPx((is.y + is.h / 2 - oy) / k - cy, 'cm')})` })
+      return out
+    }
     const t = transform(attr(node, 'draw:transform'))
     if (!t) {
       set('svg:x', attr(node, 'svg:x') ? toPx(attr(node, 'svg:x')) + (is.x - was.x) / k : (is.x - ox) / k)
@@ -376,25 +389,44 @@ class Save {
     if (place) this.placed?.add(e.role)
     const family = parent ? 'presentation' : 'graphic'
     const shape = e.type === 'shape'
-    const style = this.st.like(family, parent || (this.st.get('graphic', 'standard') ? 'standard' : null), { [GRAPHIC]: { 'draw:fill': e.fill ? 'solid' : 'none', 'draw:fill-color': e.fill || null, 'draw:stroke': e.stroke ? 'solid' : 'none', 'svg:stroke-color': e.stroke || null, 'svg:stroke-width': e.stroke ? fromPx((e.strokeW || 1) / k, 'cm') : null, 'draw:textarea-vertical-align': e.valign || 'top', 'fo:padding-top': '0.08in', 'fo:padding-bottom': '0.08in', 'fo:padding-left': '0.1in', 'fo:padding-right': '0.1in', 'draw:auto-grow-height': 'false', 'draw:auto-grow-width': 'false', 'fo:wrap-option': 'wrap' } })
+    const style = this.st.like(family, parent || (this.st.get('graphic', 'standard') ? 'standard' : null), { [GRAPHIC]: { 'draw:fill': e.fill ? 'solid' : 'none', 'draw:fill-color': e.fill || null, 'draw:stroke': e.stroke ? 'solid' : 'none', 'svg:stroke-color': e.stroke || null, 'svg:stroke-width': e.stroke ? fromPx((e.strokeW || 1) / k, 'cm') : null, ...(e.ends ? this.ends(e.ends) : {}), 'draw:textarea-vertical-align': e.valign || 'top', 'fo:padding-top': '0.08in', 'fo:padding-bottom': '0.08in', 'fo:padding-left': '0.1in', 'fo:padding-right': '0.1in', 'draw:auto-grow-height': 'false', 'draw:auto-grow-width': 'false', 'fo:wrap-option': 'wrap' } })
     const src = { family, style, r: this.d.base(family, style), role: e.role || null, cls: roles?.[0], text: null }
     const next = readText(e.text)
-    const words = next.some((p) => p.tokens.length) ? this.paras(next, [], src, { was: e, is: e, redo: true, aligned: true }) : ''
+    const said = next.some((p) => p.tokens.length) ? this.paras(next, [], src, { was: e, is: e, redo: true, aligned: true }) : ''
+    const words = e.field === 'number' ? said.replace('#', '<text:page-number>&lt;number&gt;</text:page-number>') : said
     const attrs = `${parent ? `presentation:style-name="${style}"` : `draw:style-name="${style}"`} draw:layer="layout" ${where}${place ? ` presentation:class="${roles[0]}"${words ? '' : ' presentation:placeholder="true"'}` : ''}`
     if (!shape) return `<draw:frame ${attrs}><draw:text-box>${words}</draw:text-box></draw:frame>`
+    // (A line that goes straight, or in straight pieces, is one in the file too.)
+    if (e.shape === 'line' && !e.rot) {
+      const [l, r, t, b] = [at(e.x, ox), at(e.x + e.w, ox), at(e.y, oy), at(e.y + e.h, oy)]
+      const [h, v] = ['h', 'v'].map((k) => e.flip?.includes(k))
+      return `<draw:line ${attrs.replace(where, `svg:x1="${h ? r : l}" svg:y1="${v ? b : t}" svg:x2="${h ? l : r}" svg:y2="${v ? t : b}"`)}>${words}</draw:line>`
+    }
+    if (isLine(e.shape) && !e.flip && /^[MLHV\d\s.]+$/.test(e.path || '')) {
+      const points = cornersOf(e.path).map((p) => p.join(',')).join(' ')
+      return `<draw:polyline ${attrs} svg:viewBox="0 0 1000 1000" draw:points="${points}">${words}</draw:polyline>`
+    }
     return `<draw:custom-shape ${attrs}>${words || '<text:p/>'}${geometry(e.shape, e.path, e.flip)}</draw:custom-shape>`
+  }
+
+  // A line's arrowheads. (What one looks like is said once, for the file.)
+  ends (ends) {
+    if (ends) this.arrows = true
+    const at = (on) => (on ? ARROW : null)
+    const [a, b] = [['start', 'both'].includes(ends), ['end', 'both'].includes(ends)]
+    return { 'draw:marker-start': at(a), 'draw:marker-start-width': a ? '0.3cm' : null, 'draw:marker-end': at(b), 'draw:marker-end-width': b ? '0.3cm' : null }
   }
 
   // ---- the deck -----------------------------------------------------------------------------
 
-  // Another font for all of it: said by the styles everything's built on.
-  font () {
+  // Another font for all of it is said by the styles everything's built on.
+  styles () {
     const first = (s) => String(s).split(',')[0].trim().replace(/^["']|["']$/g, '')
-    if (first(this.wasDeck.font) === first(this.isDeck.font)) return
     const { odf } = this.d
     const root = kid(odf.stylesRoot, 'office:styles')
     const edits = []
-    for (const s of kids(root)) {
+    if (this.arrows && root && !root.empty && !kids(root, 'draw:marker').some((m) => attr(m, 'draw:name') === ARROW)) edits.push({ from: root.from, to: root.from, text: `<draw:marker draw:name="${ARROW}" svg:viewBox="0 0 20 30" svg:d="M10 0l-10 30h20z"/>` })
+    for (const s of first(this.wasDeck.font) === first(this.isDeck.font) ? [] : kids(root)) {
       if (!['graphic', 'presentation'].includes(attr(s, 'style:family'))) continue
       const t = kid(s, 'style:text-properties')
       const usual = s.name === 'style:default-style' || attr(s, 'style:name') === 'standard'
@@ -425,6 +457,12 @@ function steps (page, ids) {
   // (Up through steps that would be left with nothing in them.)
   const list = [...cut].map((n) => { let at = n; while (at.up?.name.startsWith('anim:') && kids(at.up).every((k) => k === at || cut.has(k))) at = at.up; cut.add(at); return at })
   return [...new Set(list)].filter((n) => { for (let u = n.up; u; u = u.up) if (list.includes(u)) return false; return true })
+}
+
+// The corners of a path of straight lines.
+function cornersOf (path) {
+  let at = [0, 0]
+  return [...path.matchAll(/([MLHV])([^MLHV]*)/g)].map(([, c, rest]) => { const n = rest.trim().split(/[\s,]+/).map(Number); return (at = c === 'H' ? [n[0], at[1]] : c === 'V' ? [at[0], n[0]] : [n[0], n[1]]) })
 }
 
 function geometry (shape, path, flip) {

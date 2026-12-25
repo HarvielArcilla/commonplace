@@ -26,7 +26,7 @@ const SECTIONS = [
   ]],
   ['commonDrive', [
     [$t('Space'), $t('Preview a file (press again to close)')],
-    [$t('Arrows'), 'Move between files; while looking, on to the next'],
+    [$t('Arrows'), $t('Move between files, including while previewing')],
     [$t('Letters'), $t('Select a file by typing its name')],
     [$t('Enter'), $t('Open')],
     [$t('Delete'), $t('Move to the trash')]
@@ -47,6 +47,11 @@ const SECTIONS = [
     [$t('Tab'), $t('Next cell (Shift Tab: previous)')],
     [$t('Delete'), $t('Clear the selected cells')],
     [$t('Space'), $t('Toggle a checkbox cell')],
+    [$t('Mod Arrows'), $t('Jump to the edge of the data')],
+    [$t('Mod D, Mod R'), $t('Fill down or to the right')],
+    [$t('Mod Shift V'), $t('Paste values only')],
+    ['Mod ;', $t('Today’s date')],
+    [$t('Mod F, Mod H'), $t('Find, find and replace')],
     [$t('Mod A'), $t('Select the entire sheet')],
     [$t('Mod B / I / U'), $t('Bold, italic, underline')]
   ]],
@@ -54,6 +59,8 @@ const SECTIONS = [
     ['↑ ↓', $t('Previous or next slide')],
     [$t('Arrows'), $t('Move the selection (Shift: larger steps)')],
     [$t('Enter'), $t('Edit the selected text box')],
+    [$t('Mod D'), $t('Duplicate')],
+    [$t('Mod G'), $t('Group (Shift: ungroup)')],
     [$t('Delete'), $t('Delete the selection')],
     [$t('→ or Space'), $t('While presenting: next (← back, Esc to stop)')]
   ]],

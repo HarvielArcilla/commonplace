@@ -8,7 +8,7 @@ import { cp } from './state.js'
 // A toolbar button. `key` is shown in the tooltip, written like 'Mod-Shift-Z'.
 export function toolButton (id, label, icon, onClick, { key } = {}) {
   const mac = cp.platform === 'darwin'
-  const shortcut = key ? ` (${key.replace($t('Mod'), mac ? '⌘' : $t('Ctrl')).replace($t('Alt'), mac ? '⌥' : $t('Alt')).replace($t('Shift'), mac ? '⇧' : $t('Shift')).replace(/-/g, mac ? '' : '+')})` : ''
+  const shortcut = key ? ` (${key.replace('Mod', mac ? '⌘' : $t('Ctrl')).replace('Alt', mac ? '⌥' : $t('Alt')).replace('Shift', mac ? '⇧' : $t('Shift')).replace(/-/g, mac ? '' : '+')})` : ''
   return el('button', {
     type: 'button',
     class: 'tool',

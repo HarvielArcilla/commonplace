@@ -4,7 +4,7 @@
 
 import { $t, locale } from '@commonplace/words'
 import { Odf, OdfStyles, attr, kid, kids, findAll, readText, toPx } from '@commonplace/formats/odf'
-import { literal } from '../formula.js'
+import { literal, maySpill } from '../formula.js'
 import { MAX_CELLS } from '../convert.js'
 import { fromOpenFormula } from './formulas.js'
 import { codeOf, lookOfCode } from './formats.js'
@@ -44,7 +44,7 @@ export class Ods {
         }
       }
       walk(node)
-      const s = { merges: [], pictures: [], node, name: attr(node, 'table:name') || $t('Sheet {i}', { i: i + 1 }), cols, rows, height: r, width: c, cells: [], hidden: [] }
+      const s = { merges: [], pictures: [], node, name: attr(node, 'table:name') || $t('Sheet {i}', { i: i + 1 }), cols, rows, height: r, width: c, cells: [], hidden: [], spilled: [] }
       for (const row of rows) {
         if (row.at >= MAX_ROWS) break
         const cells = cellRuns(row.node)
@@ -68,6 +68,10 @@ export class Ods {
           if (kid(x.node, 'office:annotation')) o.left.add('comments')
           const read = o.cell(x, s)
           if (!read) continue
+          const span = (what) => Number(attr(x.node, `table:number-matrix-${what}-spanned`)) || 1
+          if (span('rows') * span('columns') > 1 && maySpill(read.input)) s.spilled.push({ r0: row.at, c0: x.at, r1: row.at + span('rows') - 1, c1: x.at + span('columns') - 1 })
+          // (Filled by a formula elsewhere, which fills it again.)
+          else if (s.spilled.some((p) => row.at >= p.r0 && row.at <= p.r1 && x.at >= p.c0 && x.at <= p.c1)) { if (!read.style) continue; read.input = '' }
           const only = read.input === '' // a color, and nothing in it
           const rowsHere = Math.min(row.count, only ? PAINTED.run : Infinity, (only ? PAINTED.rows : MAX_ROWS) - row.at)
           const colsHere = Math.min(x.count, (only ? PAINTED.cols : MAX_COLS) - x.at)

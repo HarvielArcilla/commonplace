@@ -139,6 +139,7 @@ export class Text {
       if (style.p.fresh) u.fresh = true
     }
     src.look = this.look[u.k] || this.look.p
+    if (style.p.line && Math.abs(style.p.line - src.look.line) > 0.011) u.line = Math.round(style.p.line * 100) / 100
     u.tokens = this.tokens(p, src)
     const shown = u.tokens.filter(seen)
     const solid = shown.filter((t) => t.atom || t.key.trim())

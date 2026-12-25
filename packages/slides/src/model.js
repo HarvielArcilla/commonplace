@@ -18,6 +18,9 @@
 //                                     or any other with its outline in `path` (in a box
 //                                     1000 wide and high); strokeW
 //                                   rot, flip: turned (degrees) and mirrored ('h', 'v')
+//                                   ends:  a line's arrowheads: 'end' | 'start' | 'both'
+//                                   group: boxes with the same one are selected and moved together
+//                                   field: 'number': its words are the slide's number
 //                                   src, alt: image data URL and description
 //                                   grid:  a table's cells or a chart's numbers (grid.js)
 //                                   look, parts, style: how a table is dressed (grid.js)
@@ -27,6 +30,7 @@
 //                                   role: 'title' | 'body' | null (placeholder kind)
 //                                 }
 //                                 notes:    Y.Text (speaker notes)
+//                                 hidden:   left out when presenting (optional)
 //                               }
 //                                 backdrop: what's behind it, by its key in the deck's `backdrops`
 //                                 transition: 'fade' | 'push' | 'zoom' (optional, when presenting)
@@ -42,6 +46,7 @@ import { mapAt, mapsIn } from '@commonplace/core/maps'
 import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 import { idsIn, placeAt, takeOut } from '@commonplace/core/order'
+import { PATHS } from './shapes.js'
 import { makeGrid, readGrid, gridJson, TABLE_LOOKS } from './grid.js'
 
 export const SLIDES = 'slides'
@@ -52,7 +57,6 @@ export const HEIGHT = 540
 // New decks start in Georgia; decks made before that (no font saved) keep Arial.
 export const NEW_DECK_FONT = 'Georgia, serif'
 export const DEFAULT_THEME = { font: 'Arial, Helvetica, sans-serif', fg: '#1f2430', accent: '#284b8c' }
-
 
 export const LAYOUTS = {
   title: { name: $t('Title slide'), elements: [{ role: 'title', x: 80, y: 170, w: 800, h: 110, size: 44, align: 'center', valign: 'bottom', bold: true }, { role: 'body', x: 80, y: 295, w: 800, h: 70, size: 22, align: 'center', valign: 'top' }] },
@@ -81,6 +85,7 @@ export function addSlide (ydoc, { layout = 'content', after = null, bg = '#fffff
     slide.set('elements', new Y.Map())
     slide.set('notes', new Y.Text())
     for (const spec of LAYOUTS[layout]?.elements || []) addText(ydoc, id, spec)
+    if (after && numberOn(ydoc, after)) addNumber(ydoc, id)
     const order = ydoc.getArray(SLIDES)
     const at = after ? order.toArray().indexOf(after) + 1 : order.length
     order.insert(at > 0 ? at : order.length, [id])
@@ -97,9 +102,9 @@ export function slideIds (ydoc) {
 
 // A text box (or a placeholder from a layout). `bold` makes the box's base
 // text bold (titles); runs can still be formatted on their own.
-export function addText (ydoc, slideId, { role = null, x = 280, y = 220, w = 400, h = 80, size = 20, align = 'left', valign = 'top', bold = false, bullets = false, text = '' } = {}) {
+export function addText (ydoc, slideId, { role = null, x = 280, y = 220, w = 400, h = 80, size = 20, align = 'left', valign = 'top', bold = false, bullets = false, text = '', field } = {}) {
   const frag = new Y.XmlFragment()
-  return addElement(ydoc, slideId, { type: 'text', role, x, y, w, h, size, align, valign, bold: bold || undefined, text: frag }, () => {
+  return addElement(ydoc, slideId, { type: 'text', role, x, y, w, h, size, align, valign, bold: bold || undefined, field, text: frag }, () => {
     const p = new Y.XmlElement('paragraph')
     const t = new Y.XmlText()
     p.insert(0, [t])
@@ -116,9 +121,54 @@ export function addText (ydoc, slideId, { role = null, x = 280, y = 220, w = 400
   })
 }
 
-export function addShape (ydoc, slideId, { shape = 'rect', x = 330, y = 170, w = 300, h = 200, fill = '#d6e4fb', stroke = null } = {}) {
-  return addElement(ydoc, slideId, { type: 'shape', shape, x, y, w, h, fill, stroke, size: 20, align: 'center', valign: 'middle', text: new Y.XmlFragment() })
+// (In the middle, unless it says where.)
+export function addShape (ydoc, slideId, { shape = 'rect', w = 300, h = 200, x = (WIDTH - w) / 2, y = (HEIGHT - h) / 2, fill = '#d6e4fb', stroke = null } = {}) {
+  return addElement(ydoc, slideId, { type: 'shape', shape, path: PATHS[shape], x, y, w, h, fill, stroke, size: 20, align: 'center', valign: 'middle', text: new Y.XmlFragment() })
 }
+
+export function addLine (ydoc, slideId, { shape = 'line', ends, h = 1 } = {}) {
+  return addElement(ydoc, slideId, { type: 'shape', shape, path: PATHS[shape], ends, x: 330, y: Math.round((HEIGHT - h) / 2), w: 300, h, stroke: theme(ydoc).fg, strokeW: 2 })
+}
+
+// ---- slide numbers -------------------------------------------------------------------
+
+export const numbered = (ydoc) => slideIds(ydoc).some((id) => numberOn(ydoc, id))
+const numberOn = (ydoc, id) => mapsIn(slideMap(ydoc, id)?.get('elements')).find(([, m]) => m.get('field') === 'number')?.[0]
+
+// Puts its number on every slide, bottom right (but not on a title slide in
+// front), or takes them all off.
+export function numberSlides (ydoc, on) {
+  ydoc.transact(() => {
+    slideIds(ydoc).forEach((id, i) => {
+      const have = numberOn(ydoc, id)
+      if (!on && have) deleteElement(ydoc, id, have)
+      else if (on && !have && !(i === 0 && isTitleSlide(ydoc, id))) addNumber(ydoc, id)
+    })
+  })
+}
+const isTitleSlide = (ydoc, id) => mapsIn(slideMap(ydoc, id)?.get('elements')).some(([, m]) => m.get('role') === 'title' && m.get('align') === 'center')
+const addNumber = (ydoc, id) => addText(ydoc, id, { x: 850, y: 498, w: 80, h: 30, size: 13, align: 'right', valign: 'middle', text: '#', field: 'number' })
+
+// ---- boxes that belong together ------------------------------------------------------------
+
+export function groupElements (ydoc, slideId, ids) {
+  const group = newId()
+  ydoc.transact(() => { for (const id of ids) updateElement(ydoc, slideId, id, { group }) })
+}
+export const ungroupElements = (ydoc, slideId, ids) => ydoc.transact(() => { for (const id of ids) updateElement(ydoc, slideId, id, { group: null }) })
+// Some boxes with the rest of their groups.
+export function withGroups (elements, ids) {
+  const groups = new Set(elements.filter((e) => e.group && ids.includes(e.id)).map((e) => e.group))
+  return groups.size ? [...new Set([...elements.filter((e) => groups.has(e.group) && !ids.includes(e.id)).map((e) => e.id), ...ids])] : ids
+}
+
+export function hideSlide (ydoc, id, on) {
+  const slide = slideMap(ydoc, id)
+  if (on) slide?.set('hidden', true)
+  else slide?.delete('hidden')
+}
+// The slides that are shown when presenting.
+export const shownSlides = (ydoc) => slideIds(ydoc).filter((id) => slideMap(ydoc, id).get('hidden') !== true)
 
 export function addImage (ydoc, slideId, { src, alt = '', w, h }) {
   // Fit large images onto the slide, keeping their shape.
@@ -204,6 +254,7 @@ export function pasteElements (ydoc, slideId, held, { dx = 0, dy = 0 } = {}) {
   ydoc.transact(() => {
     let z = Math.max(0, ...[...to.values()].map((e) => e.get('z') || 0))
     const turn = Math.max(0, ...[...to.values()].map((e) => e.get('enter')?.n || 0))
+    const groups = new Map()
     // (In the order they were stacked.)
     for (const e of held.getArray('boxes').toArray().sort((a, b) => (a.get('z') || 0) - (b.get('z') || 0))) {
       const id = newId()
@@ -212,6 +263,9 @@ export function pasteElements (ydoc, slideId, held, { dx = 0, dy = 0 } = {}) {
       m.set('z', ++z)
       // (Its animation comes after the ones already there.)
       if (m.get('enter')) m.set('enter', { ...m.get('enter'), n: turn + (m.get('enter').n || 0) })
+      // (A copy of a group is a group of its own.)
+      const group = m.get('group')
+      if (group) { if (!groups.has(group)) groups.set(group, newId()); m.set('group', groups.get(group)) }
       if (dx) m.set('x', m.get('x') + dx)
       if (dy) m.set('y', m.get('y') + dy)
       made.push(id)
@@ -309,7 +363,7 @@ export function readSlide (ydoc, id) {
     for (const [k, v] of m.entries()) if (!(v instanceof Y.AbstractType)) props[k] = v
     return { id: elId, ...props, text: m.get('text') || null, ...(m.has('grid') ? { grid: m.get('grid') } : {}) }
   }).sort((a, b) => (a.z || 0) - (b.z || 0))
-  return { id, bg: slide.get('bg') || '#ffffff', elements, notes: slide.get('notes')?.toString() || '', transition: slide.get('transition') || 'none', backdrop: ydoc.getMap(DECK).get('backdrops')?.[slide.get('backdrop')] || [] }
+  return { id, bg: slide.get('bg') || '#ffffff', elements, notes: slide.get('notes')?.toString() || '', transition: slide.get('transition') || 'none', hidden: slide.get('hidden') === true, backdrop: ydoc.getMap(DECK).get('backdrops')?.[slide.get('backdrop')] || [] }
 }
 
 // Text of a rich-text fragment, one line per paragraph.

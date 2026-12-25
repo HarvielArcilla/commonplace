@@ -136,7 +136,7 @@ function moreMenu (v, anchor, r) {
   const set = (patch) => act(v, 'handleRequest', v.q.docId, r.id, patch)
   openMenu(anchor, [
     { heading: $t('Assignee') },
-    ...v.q.team.map((m) => ({ label: m.userId === state.me.userId ? `${m.name} (you)` : m.name, checked: m.userId === r.who, onSelect: () => set({ who: m.userId === r.who ? null : m.userId }) })),
+    ...v.q.team.map((m) => ({ label: m.userId === state.me.userId ? $t('{name} (you)', { name: m.name }) : m.name, checked: m.userId === r.who, onSelect: () => set({ who: m.userId === r.who ? null : m.userId }) })),
     { sep: true },
     r.state === 'new' && !r.task ? { label: $t('Start work'), hint: $t('Without creating a task'), onSelect: () => set({ state: 'doing', who: r.who || state.me.userId }) } : null,
     others.length ? { label: $t('Forward…'), hint: $t('To another group you can send requests to'), onSelect: () => passOn(v, r, others) } : null,

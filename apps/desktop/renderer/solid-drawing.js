@@ -25,7 +25,7 @@ export async function newDrawing (v) {
   const box = v.scene.box
   if (!box) { toast($t('Create a body first.')); return }
   const american = v.unit === 'in' || v.unit === 'ft' || /-(US|CA)\b/i.test(navigator.language)
-  const wide = { wide: true, paper: american ? $t('Letter') : 'A4' }
+  const wide = { wide: true, paper: american ? 'Letter' : 'A4' }
   // (Laid out as people expect in North America, or everywhere else.)
   const { scale, marks } = laidOut([box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z], wide, american)
   let id

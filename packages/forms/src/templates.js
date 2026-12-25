@@ -24,7 +24,7 @@ export const formTemplates = [
       questions: [
         { type: 'short', title: $t('Your name'), required: true },
         { type: 'choice', title: $t('Can you come?'), options: [$t('Yes'), $t('No'), $t('Maybe')], required: true },
-        { type: 'dropdown', title: $t('How many people are you bringing?'), options: [$t('Just me'), '1 more', '2 more', $t('3 or more')] },
+        { type: 'dropdown', title: $t('How many people are you bringing?'), options: [$t('Just me'), $t('1 more'), $t('2 more'), $t('3 or more')] },
         { type: 'long', title: $t('Anything we should know?') }
       ]
     })

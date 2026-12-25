@@ -205,7 +205,7 @@ export function motionSection (c) {
       'color' in one && one.color !== 'none' && one.type !== 'image' ? row(NAMES.color, el('span', { class: 'motion-value' }, color({ v, colors: [] }, valueAt(own.color || [{ at: 0, value: colors.find((x) => one.color === `use:${x.id}`)?.value || one.color }], m.t), set('color'), $t('Color')), pin('color'))) : null,
       pins.length ? row($t('Easing'), choice(pins[0].ease, EASES, (x) => v.ydoc.transact(() => { for (const [what, list] of Object.entries(own)) { const k = list.find((q) => pins.includes(q)); if (k) setMove(v.ydoc, one.id, what, k.at, k.value, x) } }), $t('Easing to the next keyframe'))) : null,
       Object.keys(own).length ? el('button', { type: 'button', class: 'insp-button', onclick: () => stopMoving(v.ydoc, one.id) }, $t('Hold')) : null),
-    note('Across and down are how far from where it is in the design; size, in percent of its own.')
+    note($t('Across and Down are distances from the object’s position in the design. Size is a percentage of its original size.'))
   ]
 }
 
@@ -243,8 +243,8 @@ export function drawTimeline (v) {
     m.clock, el('span', { class: 'motion-of' }, $t('of')), long, el('span', { class: 'motion-of' }, $t('seconds')),
     el('label', { class: 'check motion-loops' }, el('input', { type: 'checkbox', checked: f.loops === false ? null : '', disabled: ro || null, onchange: (e) => updateShape(v.ydoc, m.frame, { loops: e.target.checked }) }), $t('Loop')),
     el('span', { class: 'motion-gap' }),
-    press($t('Enter'), COMES, (how) => { v.undo.stopCapturing(); comeIn(v.ydoc, m.frame, picked, how, Math.min(m.t, m.lasts - 100)); seek(v, 0); play(v) }),
-    press($t('Exit'), GOES, (how) => { v.undo.stopCapturing(); goOut(v.ydoc, m.frame, picked, how); play(v) }),
+    press($t('animation|Enter'), COMES, (how) => { v.undo.stopCapturing(); comeIn(v.ydoc, m.frame, picked, how, Math.min(m.t, m.lasts - 100)); seek(v, 0); play(v) }),
+    press($t('animation|Exit'), GOES, (how) => { v.undo.stopCapturing(); goOut(v.ydoc, m.frame, picked, how); play(v) }),
     press($t('Loop'), KEEPS_ON, (how) => { v.undo.stopCapturing(); keepOn(v.ydoc, m.frame, picked, how); seek(v, 0); play(v) }),
     el('span', { class: 'spacer' }),
     ro ? null : el('button', { type: 'button', class: 'tool', title: $t('Undo'), 'aria-label': $t('Undo'), onclick: () => v.undo.undo() }, svg(icons.undo)),

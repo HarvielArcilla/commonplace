@@ -12,7 +12,7 @@ import { suggestBlock, suggestionOn } from './settle.js'
 // its words and paragraphs are set. (Bold, italics, links and headings do.)
 const ASIDE = new Set(['comment', 'insertion', 'modification'])
 const DRESS = new Set([...ASIDE, 'textStyle', 'highlight'])
-const LAYOUT = new Set(['id', 'suggested', 'textAlign', 'indent', 'firstLine', 'colwidth', 'align', 'width', 'height'])
+const LAYOUT = new Set(['id', 'suggested', 'textAlign', 'indent', 'firstLine', 'lineSpacing', 'colwidth', 'align', 'width', 'height'])
 const ALIKE = 0.4 // how much of two blocks must be the same to show what differs inside
 
 // A document (its Y.Doc fragment) as nodes of this schema, as it would be

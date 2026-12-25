@@ -10,14 +10,14 @@
 import { $t } from '@commonplace/words'
 
 const LIST = [
-  ['literata', $t('Literata'), 'serif', $t('Designed for long reading on screens'), [200, 900], true],
+  ['literata', 'Literata', 'serif', $t('Designed for long reading on screens'), [200, 900], true],
   ['merriweather', 'Merriweather', 'serif', $t('Sturdy, and clear at small sizes'), [300, 900], true],
   ['lora', 'Lora', 'serif', $t('Warm, with calligraphic details'), [400, 700], true],
   ['eb-garamond', 'EB Garamond', 'serif', $t('The classic book typeface'), [400, 800], true],
   ['crimson-pro', 'Crimson Pro', 'serif', $t('Elegant, suited to novels'), [200, 900], true],
   ['source-serif-4', 'Source Serif 4', 'serif', $t('Crisp and neutral'), [200, 900], true],
   ['libre-baskerville', 'Libre Baskerville', 'serif', $t('Baskerville, optimized for screens'), [400, 700], true],
-  ['libre-caslon-text', $t('Libre Caslon Text'), 'serif', $t('Bookish'), [400, 700], true],
+  ['libre-caslon-text', 'Libre Caslon Text', 'serif', $t('Bookish'), [400, 700], true],
   ['noto-serif', 'Noto Serif', 'serif', $t('Plain, with wide language support'), [100, 900], true],
   ['pt-serif', 'PT Serif', 'serif', $t('Quietly modern'), [400, 700], true],
   ['spectral', 'Spectral', 'serif', $t('Light and elegant'), [400, 700], true],
@@ -27,16 +27,16 @@ const LIST = [
   ['newsreader', 'Newsreader', 'serif', $t('Designed for long news articles'), [200, 800], true],
   ['fraunces', 'Fraunces', 'serif', $t('Soft, with character'), [100, 900], true],
   ['ibm-plex-serif', 'IBM Plex Serif', 'serif', $t('Engineered'), [400, 700], true],
-  ['gentium-book-plus', $t('Gentium Book Plus'), 'serif', $t('Scholarly'), [400, 700], true],
+  ['gentium-book-plus', 'Gentium Book Plus', 'serif', $t('Scholarly'), [400, 700], true],
   ['playfair-display', 'Playfair Display', 'serif', $t('Dramatic, for headlines'), [400, 900], true],
   ['bitter', 'Bitter', 'slab', $t('Slab serif for screens'), [100, 900], true],
   ['roboto-slab', 'Roboto Slab', 'slab', $t('Geometric slab serif'), [100, 900], false],
-  ['inter', $t('Inter'), 'sans', $t('Neutral'), [100, 900], true],
-  ['source-sans-3', $t('Source Sans 3'), 'sans', $t('Clean and humanist'), [200, 900], true],
+  ['inter', 'Inter', 'sans', $t('Neutral'), [100, 900], true],
+  ['source-sans-3', 'Source Sans 3', 'sans', $t('Clean and humanist'), [200, 900], true],
   ['ibm-plex-sans', 'IBM Plex Sans', 'sans', $t('Technical, with personality'), [100, 700], true],
   ['fira-sans', 'Fira Sans', 'sans', $t('Open'), [400, 700], true],
   ['nunito', 'Nunito', 'sans', $t('Rounded and friendly'), [200, 1000], true],
-  ['atkinson-hyperlegible-next', $t('Atkinson Hyperlegible Next'), 'clear', $t('Highly distinguishable letters'), [200, 800], true],
+  ['atkinson-hyperlegible-next', 'Atkinson Hyperlegible Next', 'clear', $t('Highly distinguishable letters'), [200, 800], true],
   ['lexend', 'Lexend', 'clear', $t('Wide, and designed for readability'), [100, 900], false],
   ['opendyslexic', 'OpenDyslexic', 'clear', $t('Weighted at the bottom, for readers with dyslexia'), [400, 700], true],
   ['andika', 'Andika', 'clear', $t('Designed for people learning to read'), [400, 700], true],
@@ -70,5 +70,5 @@ export function stackOf (name, kind = 'serif') {
 // The face for letters on a picture, a video or a painting. (They had a few
 // of their own at first, by these names.)
 export const LETTERS = 'Source Serif 4'
-const WAS = { serif: LETTERS, sans: $t('Inter'), display: 'Playfair Display', mono: 'JetBrains Mono', hand: 'Fraunces' }
+const WAS = { serif: LETTERS, sans: 'Inter', display: 'Playfair Display', mono: 'JetBrains Mono', hand: 'Fraunces' }
 export const lettersIn = (font) => (Object.hasOwn(WAS, font) ? WAS[font] : plainName(font) || LETTERS)

@@ -110,7 +110,7 @@ async function fetchFrom (c, ydoc, account, path, { sent, older, fresh, onProgre
 export function explain (err) {
   const s = `${err?.responseText || ''} ${err?.message || ''} ${err?.code || ''}`
   if (err?.authenticationFailed || /AUTHENTICATIONFAILED|Invalid credentials|LOGIN failed|authenticat/i.test(s)) {
-    return 'The account didn’t accept that sign-in. Check the address and password; Gmail and others need an app password, not your usual one.'
+    return $t('The account rejected the sign-in. Check the address and password. Gmail and some other providers require an app password.')
   }
   if (/ENOTFOUND|EAI_AGAIN/.test(s)) return $t('The mail server couldn’t be found. Check the server name.')
   if (/ECONNREFUSED|ETIMEDOUT|timeout/i.test(s)) return $t('The mail server didn’t respond. Check the server and port, or try again later.')

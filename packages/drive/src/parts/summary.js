@@ -107,6 +107,7 @@ export class Summary {
         others: { used: this._othersBytes() + use.files.filter((f) => !f.mine).reduce((n, f) => n + f.contentBytes, 0), limit: p.get('othersDocsBytes') },
         today: { used: p.spentToday(), limit: p.get('dailyBytes') },
         trash,
+        identical: this.uploads.identical().slice(0, 50),
         kinds: [...kinds.values()].filter((k) => k.bytes).sort((a, b) => b.bytes - a.bytes),
         largest: use.files.filter((f) => !HIDDEN.has(f.type) && f.bytes).slice(0, 5).map((f) => ({ docId: f.docId, title: f.title, bytes: f.bytes }))
       },

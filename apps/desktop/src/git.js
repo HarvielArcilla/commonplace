@@ -46,7 +46,7 @@ function said (err, out) {
   if (/Could not resolve host|unable to access|Connection timed out|Network is unreachable/i.test(text)) return problem($t('The remote couldn’t be reached. Check your connection.'), 'NET')
   if (/\[rejected\]|non-fast-forward|fetch first/i.test(text)) return problem($t('The remote has newer commits. Pull first, then push.'), 'BEHIND')
   if (/would be overwritten by (checkout|merge)|Please commit your changes or stash/i.test(text)) return problem($t('This would overwrite your uncommitted changes. Commit them first.'), 'CHANGES')
-  if (/CONFLICT|Automatic merge failed/i.test(text)) return problem('Some of it changed in both places. The files are marked; choose what stays in each, then commit.', 'CONFLICT')
+  if (/CONFLICT|Automatic merge failed/i.test(text)) return problem($t('Some lines were changed in both versions. Resolve the marked conflicts in each file, then commit.'), 'CONFLICT')
   if (/index\.lock/.test(text)) return problem($t('Another program is using Git in this folder. Try again in a moment.'), 'BUSY')
   if (/dubious ownership/i.test(text)) return problem($t('This folder belongs to another user on this computer, so Git won’t work in it.'), 'OWNER')
   const line = text.split('\n').map((l) => l.replace(/^(fatal|error|warning|hint): /, '')).find((l) => l.trim() && !l.startsWith('hint'))

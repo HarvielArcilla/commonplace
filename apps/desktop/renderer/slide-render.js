@@ -2,10 +2,11 @@
 // thumbnails, presenting (on this screen or another), printing and history.
 
 import * as Y from 'yjs'
-import { readSlide, theme, chartOf, WIDTH, HEIGHT } from '@commonplace/slides/model'
+import { readSlide, slideIds, theme, chartOf, WIDTH, HEIGHT } from '@commonplace/slides/model'
 import { readGrid, spansOf, cellLook } from '@commonplace/slides/grid'
 import { chartSvg } from '@commonplace/sheets/chart-draw'
 import { formatValue } from '@commonplace/sheets/model'
+import { isLine } from '@commonplace/slides/shapes'
 import { el } from './ui.js'
 
 // A slide drawn at `k` times its size.
@@ -46,6 +47,18 @@ const fitPath = (d, w, h) => d.replace(/([MLHVCQAZ])([^MLHVCQAZ]*)/g, (_all, c, 
 })
 const SVG = 'http://www.w3.org/2000/svg'
 
+// (Named by how it looks, as the same line can be drawn in several places.)
+const headId = (e) => `arrow-${String(e.stroke || '').replace(/\W/g, '')}`
+function arrowhead (e) {
+  const m = document.createElementNS(SVG, 'marker')
+  for (const [k, v] of Object.entries({ id: headId(e), viewBox: '0 0 10 10', refX: 8.5, refY: 5, markerWidth: 4.5, markerHeight: 4.5, orient: 'auto-start-reverse' })) m.setAttribute(k, v)
+  const p = document.createElementNS(SVG, 'path')
+  p.setAttribute('d', 'M0 0L10 5L0 10z')
+  p.setAttribute('fill', e.stroke || 'currentColor')
+  m.append(p)
+  return m
+}
+
 // What a box shows besides its words: a picture, an outline, or a thing
 // from a file.
 export function boxArt (e) {
@@ -55,9 +68,13 @@ export function boxArt (e) {
     svg.setAttribute('class', 'slide-outline')
     if (mirror) svg.setAttribute('style', mirror)
     const path = document.createElementNS(SVG, 'path')
-    const line = /^(line|.*Connector\d?)$/.test(e.shape || '')
+    const line = isLine(e.shape) || Boolean(e.ends)
     for (const [k, v] of Object.entries({ d: fitPath(e.path, e.w, e.h), fill: line ? 'none' : e.fill || 'none', stroke: e.stroke || 'none', 'stroke-width': e.strokeW || 1 })) path.setAttribute(k, v)
+    if (e.ends) svg.append(arrowhead(e))
+    for (const [at, k] of [['start', 'marker-start'], ['end', 'marker-end']]) if ([at, 'both'].includes(e.ends)) path.setAttribute(k, `url(#${headId(e)})`)
     svg.append(path)
+    // (Wide enough to press on.)
+    if (line) { const grip = path.cloneNode(); grip.setAttribute('stroke', 'transparent'); grip.setAttribute('stroke-width', Math.max(14, (e.strokeW || 1) + 8)); grip.removeAttribute('marker-start'); grip.removeAttribute('marker-end'); svg.append(grip) }
     return svg
   }
   if (e.type === 'image' || (e.type === 'kept' && e.src)) {
@@ -133,6 +150,13 @@ export function renderBackdrop (s, t) {
   }))
 }
 
+// What a box that holds the slide's number says.
+export function showNumber (box, n) {
+  let text = box.querySelector(':scope > .slide-el-text')
+  if (!text) box.append(text = el('div', { class: 'slide-el-text' }, el('div', { class: 'slide-text' }, el('p'))))
+  text.querySelector('p').textContent = String(n)
+}
+
 export function renderSlide (ydoc, slideId) {
   const s = readSlide(ydoc, slideId)
   const t = theme(ydoc)
@@ -141,7 +165,8 @@ export function renderSlide (ydoc, slideId) {
   for (const e of s?.elements || []) {
     const box = el('div', { class: `slide-el slide-${e.type}`, 'data-box': e.id, 'data-valign': e.valign || 'top', 'data-shape': e.path ? '' : e.shape || '' }, boxArt(e) || gridNode(e, t))
     Object.assign(box.style, boxStyle(e, t))
-    if (e.text) box.append(el('div', { class: 'slide-el-text' }, el('div', { class: 'slide-text' }, ...fragmentToDom(e.text))))
+    if (e.field) showNumber(box, slideIds(ydoc).indexOf(slideId) + 1)
+    else if (e.text) box.append(el('div', { class: 'slide-el-text' }, el('div', { class: 'slide-text' }, ...fragmentToDom(e.text))))
     node.append(box)
   }
   return node

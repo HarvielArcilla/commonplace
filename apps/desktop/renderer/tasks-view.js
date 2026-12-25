@@ -123,7 +123,7 @@ export function mountTasks (o, { into, go }) {
     },
     async exportPayload () { return { payload: { names: memberNames(v) } } },
     exportFormats: { csv: $t('Spreadsheet (.csv)'), md: $t('Checklist (.md)') },
-    exportHints: { csv: 'One row per task; opens in commonSheets and Excel', md: $t('A Markdown checklist, one section per list') },
+    exportHints: { csv: $t('One row per task, for commonSheets or Excel'), md: $t('A Markdown checklist, one section per list') },
     destroy: () => v.destroy()
   }
 }

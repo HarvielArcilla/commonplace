@@ -18,7 +18,7 @@ import * as Y from 'yjs'
 import { installIdentity, newDeviceKeys, FileStore, isDocId, offerMeeting, joinMeeting } from '@commonplace/core'
 
 const EXPIRES_MS = 15 * 60 * 1000
-const LOST = 'The connection to the other computer was lost before everything had arrived. Nothing was changed; try again.'
+const LOST = $t('The connection was lost before the transfer finished. Nothing was changed. Try again.')
 
 // Old computer: shows the code, asks confirm({ name }, words), sends the
 // Drive, and resolves once the new computer has it all. Doesn't delete

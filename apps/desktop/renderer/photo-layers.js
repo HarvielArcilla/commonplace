@@ -17,7 +17,7 @@ const HINTS = {
   paint: $t('Paint where this should apply. Hold Alt (or Option) to erase.'),
   erase: $t('Paint where this shouldn’t apply.'),
   loop: $t('Draw around the area this should apply to. Hold Alt (or Option) to exclude an area.'),
-  place: 'Drag it to move it. The corner makes it larger; the ring turns it.'
+  place: $t('Drag to move. Use the corner to resize and the ring to rotate.')
 }
 
 export function layersTab (v, e, ro, fmt) {

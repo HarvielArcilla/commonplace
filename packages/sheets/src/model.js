@@ -34,7 +34,7 @@ import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 import { idsIn, placeAt, takeOut } from '@commonplace/core/order'
 import { format as formatNumber } from 'numfmt'
-import { evaluator, FormulaError, toStored, toDisplay, literal, isError, formatGeneral, dateFromSerial, colName, shiftFormula } from './formula.js'
+import { evaluator, FormulaError, toStored, toDisplay, literal, isError, formatGeneral, dateFromSerial, colName, shiftFormula, a1, maySpill } from './formula.js'
 import { RULES, resolveRange, inRange, matches, allowed, mix } from './rules.js'
 import { MERGES, PICTURES, mergesOn, overlap, shrinkMerges } from './merges.js'
 
@@ -75,7 +75,7 @@ export function addSheet (ydoc, { name, rows = DEFAULT_ROWS, cols = DEFAULT_COLS
 
 function nextSheetName (ydoc) {
   const names = new Set(sheetList(ydoc).map((s) => s.name))
-  for (let i = names.size + 1; ; i++) if (!names.has(`Sheet ${i}`)) return $t('Sheet {i}', { i })
+  for (let i = names.size + 1; ; i++) { const name = $t('Sheet {i}', { i }); if (!names.has(name)) return name }
 }
 
 // Sheets in tab order, each with its current row and column ids.
@@ -272,8 +272,6 @@ export function sortRange (ydoc, sheetId, { r0, c0, r1, c1 }, byCol, { descendin
   if (!m || !sheet || r1 <= r0) return false
   // (Rows can't change places under a cell that's in several of them.)
   if (sheet.merges.some((x) => overlap(x, { r0, c0, r1, c1 }))) return null
-  const ctx = context(ydoc, sheetId)
-  const cells = m.get('cells')
   const key = (r) => sheet.get(r, byCol)?.value ?? null
   const rank = (v) => (v == null || v === '' ? 2 : typeof v === 'number' ? 0 : 1)
   const order = []
@@ -287,20 +285,31 @@ export function sortRange (ydoc, sheetId, { r0, c0, r1, c1 }, byCol, { descendin
     return (descending ? -d : d) || a - b
   })
   if (order.every((r, i) => r === r0 + i)) return false
+  arrangeRows(ydoc, sheetId, { r0, c0, r1, c1 }, order)
+  return true
+}
+
+// Puts other rows of a rectangle in the place of each: order says which, from
+// the top. Styles go along, formulas move with their row, and what there's no
+// row for ends up empty.
+export function arrangeRows (ydoc, sheetId, { r0, c0, r1, c1 }, order) {
+  const ctx = context(ydoc, sheetId)
+  const sheet = ctx.sheets.find((s) => s.id === sheetId)
+  const cells = sheetMap(ydoc, sheetId).get('cells')
   const before = order.map((r) => Array.from({ length: c1 - c0 + 1 }, (_, i) => cells.get(cellKey(sheet.rows[r], sheet.cols[c0 + i])) || null))
   ydoc.transact(() => {
-    before.forEach((row, i) => {
-      const to = r0 + i
-      const dr = to - order[i]
-      row.forEach((cell, j) => {
-        const k = cellKey(sheet.rows[to], sheet.cols[c0 + j])
-        if (!cell) { cells.delete(k); return }
-        const v = typeof cell.v === 'string' && cell.v.startsWith('=') && dr ? toStored(shiftFormula(toDisplay(cell.v, ctx), dr, 0), ctx) : cell.v
+    for (let to = r0; to <= r1; to++) {
+      const from = order[to - r0]
+      if (from === to) continue
+      for (let c = c0; c <= c1; c++) {
+        const cell = before[to - r0]?.[c - c0]
+        const k = cellKey(sheet.rows[to], sheet.cols[c])
+        if (!cell) { cells.delete(k); continue }
+        const v = typeof cell.v === 'string' && cell.v.startsWith('=') ? toStored(shiftFormula(toDisplay(cell.v, ctx), to - from, 0), ctx) : cell.v
         cells.set(k, cell.s ? { v, s: cell.s } : { v })
-      })
-    })
+      }
+    }
   })
-  return true
 }
 
 // ---- reading -----------------------------------------------------------------------
@@ -327,6 +336,13 @@ export function evaluatorFor (ydoc, ctx = context(ydoc, null)) {
     tables,
     getCell: (sid, r, c) => at(sid, r, c)?.v ?? null,
     getHidden: (sid, r) => { const x = maps.get(sid); return (x.hidden ??= sheetMap(ydoc, sid).get('hidden') || {})[x.s.rows[r]] || 0 },
+    getSpillers: (sid) => {
+      const { s, cells } = maps.get(sid)
+      const found = [...cells].filter(([, x]) => typeof x.v === 'string' && x.v[0] === '=' && maySpill(x.v)).map(([key]) => key.split(':'))
+      if (!found.length) return []
+      const ix = [new Map(s.rows.map((id, i) => [id, i])), new Map(s.cols.map((id, i) => [id, i]))]
+      return found.map(([row, col]) => [ix[0].get(row), ix[1].get(col)]).filter(([r, c]) => r >= 0 && c >= 0).sort((a, b) => a[0] - b[0] || a[1] - b[1])
+    },
     getLast: (sid, r, c) => { const v = at(sid, r, c)?.last; return v && typeof v === 'object' ? new FormulaError(v.error) : v }
   })
 }
@@ -383,6 +399,7 @@ export function readSheet (ydoc, sheetId) {
     for (const x of checks) if (inRange(x.at, r, c)) found = x
     return found
   }
+  const spilled = new Map(evaluate.spilled(sheetId).map(([r, c, r0, c0]) => [`${r}|${c}`, [r, c, r0, c0]]))
   const freeze = freezeOf(ydoc, sheetId)
   const merges = mergesOn(ydoc, sheet)
   return {
@@ -400,12 +417,15 @@ export function readSheet (ydoc, sheetId) {
     checkAt,
     get (r, c) {
       const stored = cells.get(cellKey(sheet.rows[r], sheet.cols[c]))
-      if (!stored) return null
+      const from = spilled.size ? spilled.get(`${r}|${c}`) : null
+      if (!stored && !from) return null
       const value = evaluate(sheetId, r, c)
-      const style = stored.s || null
+      const style = stored?.s || null
       const check = checks.length ? checkAt(r, c) : null
       return {
-        input: toDisplay(stored.v, ctx),
+        input: toDisplay(stored?.v, ctx),
+        // (Filled by the formula in another cell.)
+        from: from ? a1(from[2], from[3]) : null,
         value,
         text: formatValue(value, style),
         style,
@@ -424,6 +444,7 @@ export function readSheet (ydoc, sheetId) {
         const [row, col] = key.split(':')
         if (rowIx.has(row) && colIx.has(col)) yield [rowIx.get(row), colIx.get(col)]
       }
+      for (const [r, c] of spilled.values()) if (!cells.has(cellKey(sheet.rows[r], sheet.cols[c]))) yield [r, c]
     }
   }
 }

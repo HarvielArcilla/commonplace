@@ -18,6 +18,8 @@ import { el, toast, openMenu, dialog, selectField } from './ui.js'
 import { FILL_COLORS, TEXT_COLORS } from './toolbar.js'
 
 const MAX_FILTER_VALUES = 500
+// Whether 5/1/2026 is in January here.
+export const DAYS = { dayFirst: new Intl.DateTimeFormat().formatToParts(new Date(2000, 0, 2)).find((p) => p.type === 'day' || p.type === 'month').type === 'day' }
 
 export const selRange = (s) => ({ r0: Math.min(s.r, s.r2), c0: Math.min(s.c, s.c2), r1: Math.max(s.r, s.r2), c1: Math.max(s.c, s.c2) })
 
@@ -49,7 +51,7 @@ export function headerRows (sheet) {
 
 // What a tool works on: the selection when it's more than one cell,
 // otherwise the data around it, without its header rows.
-function workingRange (v, { withHeader = false } = {}) {
+export function workingRange (v, { withHeader = false } = {}) {
   const sel = selRange(v.sel)
   if (sel.r0 !== sel.r1 || sel.c0 !== sel.c1) return { ...sel, whole: false }
   const table = tableRange(v.sheet)
@@ -86,9 +88,8 @@ export function sortMenu (v, anchor) {
     else toast($t('Already sorted.'))
   }
   const sel = selRange(v.sel)
-  const scope = sel.r0 !== sel.r1 ? $t('selected rows') : 'sheet'
   openMenu(anchor, [
-    { heading: $t('Sort {scope} by column {colName}', { scope, colName: colName(col) }) },
+    { heading: sel.r0 !== sel.r1 ? $t('Sort selected rows by column {colName}', { colName: colName(col) }) : $t('Sort sheet by column {colName}', { colName: colName(col) }) },
     { label: $t('A → Z, ascending'), onSelect: () => go(false) },
     { label: $t('Z → A, descending'), onSelect: () => go(true) }
   ], { label: $t('Sort') })
@@ -103,12 +104,12 @@ export function freezeMenu (v, anchor) {
   openMenu(anchor, [
     { heading: $t('Freeze rows') },
     { label: $t('No rows'), checked: !f.rows, onSelect: () => setFreeze(v.ydoc, v.sheetId, { rows: 0 }) },
-    { label: '1 row', checked: f.rows === 1, onSelect: () => setFreeze(v.ydoc, v.sheetId, { rows: 1 }) },
-    { label: '2 rows', checked: f.rows === 2, onSelect: () => setFreeze(v.ydoc, v.sheetId, { rows: 2 }) },
+    { label: $t('{n, plural, one {# row} other {# rows}}', { n: 1 }), checked: f.rows === 1, onSelect: () => setFreeze(v.ydoc, v.sheetId, { rows: 1 }) },
+    { label: $t('{n, plural, one {# row} other {# rows}}', { n: 2 }), checked: f.rows === 2, onSelect: () => setFreeze(v.ydoc, v.sheetId, { rows: 2 }) },
     r > 2 && r <= 10 ? { label: $t('Up to row {r}', { r }), checked: f.rows === r, onSelect: () => setFreeze(v.ydoc, v.sheetId, { rows: r }) } : null,
     { heading: $t('Freeze columns') },
     { label: $t('No columns'), checked: !f.cols, onSelect: () => setFreeze(v.ydoc, v.sheetId, { cols: 0 }) },
-    { label: '1 column', checked: f.cols === 1, onSelect: () => setFreeze(v.ydoc, v.sheetId, { cols: 1 }) },
+    { label: $t('{n, plural, one {# column} other {# columns}}', { n: 1 }), checked: f.cols === 1, onSelect: () => setFreeze(v.ydoc, v.sheetId, { cols: 1 }) },
     c > 1 && c <= 5 ? { label: $t('Up to column {colName}', { colName: colName(c - 1) }), checked: f.cols === c, onSelect: () => setFreeze(v.ydoc, v.sheetId, { cols: c }) } : null
   ], { label: $t('Freeze') })
 }

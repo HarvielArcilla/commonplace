@@ -415,6 +415,20 @@ export class Files extends EventEmitter {
   }
 
   // What commonplace takes on this computer, file by file.
+  // Uploads that hold exactly the same: [{ bytes, files: [{ docId, title }] }],
+  // the largest first. (Their content is kept once, however many there are.)
+  identical () {
+    const by = new Map()
+    for (const entry of this.drive.files.values()) {
+      if (entry.type !== 'file' || entry.trashedAt) continue
+      const v = this._current(entry.docId)
+      if (!v?.size) continue
+      if (!by.has(v.sha256)) by.set(v.sha256, { bytes: v.size, files: [] })
+      by.get(v.sha256).files.push({ docId: entry.docId, title: entry.title })
+    }
+    return [...by.values()].filter((g) => g.files.length > 1).sort((a, b) => b.bytes - a.bytes)
+  }
+
   usage () {
     const files = []
     let docs = 0

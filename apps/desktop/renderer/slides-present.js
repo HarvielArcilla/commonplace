@@ -5,19 +5,22 @@
 // each one asks for, and animated boxes click by click.
 
 import { $t, locale } from '@commonplace/words'
-import { slideIds, readSlide, WIDTH, HEIGHT } from '@commonplace/slides/model'
+import { slideIds, shownSlides, readSlide, WIDTH, HEIGHT } from '@commonplace/slides/model'
 import { el, toast } from './ui.js'
 import { stepsOf } from '@commonplace/slides/builds'
 import { scaled, renderSlide, showSteps } from './slide-render.js'
 
-const NEXT_KEYS = ['ArrowRight', 'ArrowDown', 'PageDown', ' ', $t('Enter')]
-const BACK_KEYS = ['ArrowLeft', 'ArrowUp', 'PageUp', $t('Backspace')]
+const NEXT_KEYS = ['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter']
+const BACK_KEYS = ['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace']
 
 // v: the slides view. onEnd(slideId): where presenting stopped.
 export function present (v, { presenter = false, onEnd }) {
-  const ids = slideIds(v.ydoc)
+  const all = slideIds(v.ydoc)
+  const shown = shownSlides(v.ydoc)
+  const ids = shown.length ? shown : all
   if (!ids.length) return
-  let i = Math.max(0, ids.indexOf(v.slideId))
+  // (From this slide, or the next one that isn't hidden.)
+  let i = Math.max(0, ids.indexOf(all.slice(all.indexOf(v.slideId)).find((id) => ids.includes(id))))
   let last = i
   let done = 0 // clicks into this slide's animations
   const stepsAt = (n) => stepsOf(readSlide(v.ydoc, ids[n]))

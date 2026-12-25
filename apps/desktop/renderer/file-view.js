@@ -171,7 +171,7 @@ async function writeDown (v, st) {
   if (!(await canListen())) return
   const job = v.listening = { stop: false }
   let page = null
-  const how = (done) => toast(`Transcribing ${st.name}: ${Math.round(done * 100)}%`, { label: $t('Stop'), run: () => { job.stop = true } }, { timeout: 60000 })
+  const how = (done) => toast($t('Transcribing {name}: {percent}%', { name: st.name, percent: Math.round(done * 100) }), { label: $t('Stop'), run: () => { job.stop = true } }, { timeout: 60000 })
   try {
     how(0)
     const lines = await hearFile((await cp.previewFile(v.o.docId)).src, {

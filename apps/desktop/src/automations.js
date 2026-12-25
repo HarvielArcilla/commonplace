@@ -202,7 +202,7 @@ export class Automations {
   }
 
   _saysWhen (w) {
-    if (w.type === 'time') return `${{ day: $t('Every day'), weekday: $t('Every weekday'), week: $t('Every {DAYS}', { DAYS: DAYS[w.on] }), month: $t('On day {on} of each month', { on: w.on }) }[w.every]} at ${w.at}`
+    if (w.type === 'time') return `${{ day: $t('Every day'), weekday: $t('Every weekday'), week: $t('Every {DAYS}', { DAYS: DAYS[w.on] }), month: $t('On day {on} of each month', { on: w.on }) }[w.every]}, ${w.at}`
     if (w.type === 'file') return $t('When a file is added to {folder}', { folder: this._folder(w.folderId) })
     if (w.type === 'answer') return $t('When “{title}” gets a response', { title: this._title(w.docId) })
     if (w.type === 'approved') return w.docId ? $t('When “{title}” is approved', { title: this._title(w.docId) }) : $t('When a file in {folder} is approved', { folder: this._folder(w.folderId) })
@@ -227,7 +227,7 @@ export class Automations {
     const f = (words) => (names ? fill(words, names) : words)
     if (a.do === 'task') return $t('{add} the task “{title}” to {title2}', { add, title: f(a.title), title2: this._title(a.docId) })
     if (a.do === 'record') return $t('{add} a record to {name}', { add, name: this._table(a.docId, a.tableId)?.name || $t('a deleted table') })
-    if (a.do === 'set') return `${set} ${this._table(rule.when.docId, rule.when.tableId)?.fields.find((x) => x.id === a.field)?.name || $t('a deleted column')} to ${f(a.value) || 'nothing'}`
+    if (a.do === 'set') return $t('{set} {column} to {value}', { set, column: this._table(rule.when.docId, rule.when.tableId)?.fields.find((x) => x.id === a.field)?.name || $t('a deleted column'), value: f(a.value) || $t('empty') })
     if (a.do === 'page') return $t('{make} “{title}”{hasFolderId, select, true { in {folder}} other {}}', { make, title: f(a.title), folder: a.folderId ? this._folder(a.folderId) : '', hasFolderId: Boolean(a.folderId) })
     if (a.do === 'report') return $t('{hasDone, select, true {Wrote} other {Write}} an update on {title}', { hasDone: Boolean(done), title: this._title(a.docId) })
     if (a.do === 'chat') return $t('{say} “{f}” in {folder}’s chat', { say, f: f(a.text), folder: this._folder(a.folderId) })

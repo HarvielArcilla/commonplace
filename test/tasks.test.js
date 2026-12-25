@@ -7,7 +7,7 @@ import { addSprint, startSprint, completeSprint, setIssueFields, sprintCards } f
 import { setField, readFields, cleanValue, setType, readTypes, deleteField } from '@commonplace/tasks/fields'
 import { cleanLabels, allLabels, addSteps, setStep, stepsOf, addRef, refsOf, canBePartOf, nextDue } from '@commonplace/tasks/parts'
 import { readQuick, linesOf } from '@commonplace/tasks/quick'
-import { timeline, burndown, velocity, pace } from '@commonplace/tasks/plan'
+import { timeline, burndown, velocity, pace, workload } from '@commonplace/tasks/plan'
 import { work } from '@commonplace/tasks/work'
 import { dayOf, addDays, addMonths } from '@commonplace/tasks/days'
 
@@ -120,6 +120,25 @@ test('timeline: tasks, epics spanning theirs, milestones; and what’s outside t
   assert.deepEqual([w.total, w.epics[0].total, w.milestones[0].title], [3, 2, 'Launch'])
   limitList(d, first(d), 3)
   assert.equal(readLists(d)[0].limit, 3)
+})
+
+test('who has how much to do: spread over working days, late work now, and what has no date', () => {
+  const d = board()
+  const today = '2026-12-23' // a Wednesday
+  const put = (title, fields) => addCard(d, first(d), title, { fields })
+  put('Two weeks', { assignee: 'ana', start: '2026-12-21', due: '2027-01-01', estimate: 8 })
+  put('Late', { assignee: 'ana', due: '2026-12-01', estimate: 2 })
+  put('Weekend', { assignee: 'bo', due: '2026-12-27', start: '2026-12-26', estimate: 1 })
+  put('Some day', { assignee: 'bo', estimate: 5 })
+  put('Nobody’s', { due: '2027-01-05', estimate: 3 })
+  updateCard(d, put('Finished', { assignee: 'bo', due: today, estimate: 9 }), { done: true })
+  const w = workload(d, { today, weeks: 3 })
+  assert.deepEqual(w.weeks[0], { from: '2026-12-21', to: '2026-12-27' })
+  const of = (id) => { const p = w.people.find((x) => x.id === id); return [p.weeks, p.undated, p.tasks] }
+  assert.deepEqual(of('ana'), [[5, 5, 0], 0, 2]) // 8 over the 8 days left, and 2 that are late
+  assert.deepEqual(of('bo'), [[1, 0, 0], 5, 2])
+  assert.deepEqual(of(null), [[0, 0, 3], 0, 1])
+  assert.deepEqual([w.unit, w.most], ['points', 5])
 })
 
 test('how sprints went', () => {

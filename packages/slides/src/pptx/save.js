@@ -27,7 +27,8 @@ const GEOMETRY = { rect: 'rect', round: 'roundRect', ellipse: 'ellipse' }
 const NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"'
 const TYPE = 'application/vnd.openxmlformats-officedocument.presentationml.'
 const solid = (c) => `<a:solidFill><a:srgbClr val="${String(c).replace('#', '').toUpperCase()}"/></a:solidFill>`
-const PROPS = ['x', 'y', 'w', 'h', 'fill', 'stroke', 'shape', 'size', 'align', 'valign', 'color', 'bold', 'alt', 'src']
+const endsXml = (ends) => `${['start', 'both'].includes(ends) ? '<a:headEnd type="triangle"/>' : ''}${['end', 'both'].includes(ends) ? '<a:tailEnd type="triangle"/>' : ''}`
+const PROPS = ['x', 'y', 'w', 'h', 'fill', 'stroke', 'strokeW', 'ends', 'rot', 'flip', 'shape', 'size', 'align', 'valign', 'color', 'bold', 'alt', 'src']
 
 export async function savePptx (bytes, base, now) {
   const d = await Deck.open(bytes)
@@ -167,6 +168,7 @@ class Save {
       const at = kid(s.root, 'p:cSld')
       all.push(have ? { from: have.start, to: have.end, text } : { from: at.from, to: at.from, text })
     }
+    if (Boolean(was.hidden) !== is.hidden) all.push({ from: s.root.start, to: s.root.from, text: withAttrs(openTag(s.root), { show: is.hidden ? 0 : null }) })
     if (was.transition !== is.transition) {
       const text = is.transition === 'none' ? '' : `<p:transition><p:${is.transition}/></p:transition>`
       const n = s.transitionNode
@@ -212,13 +214,13 @@ class Save {
     const { node } = f.node
     const edits = []
     const changed = PROPS.filter((p) => (was[p] ?? null) !== (is[p] ?? null))
-    const moved = ['x', 'y', 'w', 'h'].some((p) => changed.includes(p))
+    const moved = ['x', 'y', 'w', 'h', 'rot', 'flip'].some((p) => changed.includes(p))
     const xfrm = (x) => this.xfrm(x, f, was, is)
     if (f.node.spPr) {
       const set = {}
       if (moved) set['a:xfrm'] = xfrm(kid(f.node.spPr, 'a:xfrm'))
       if (changed.includes('fill')) { for (const n of FILLS) set[n] = null; set[is.fill ? 'a:solidFill' : 'a:noFill'] = is.fill ? solid(is.fill) : '<a:noFill/>' }
-      if (changed.includes('stroke')) set['a:ln'] = this.line(kid(f.node.spPr, 'a:ln'), is.stroke)
+      if (['stroke', 'strokeW', 'ends'].some((p) => changed.includes(p))) set['a:ln'] = this.line(kid(f.node.spPr, 'a:ln'), is, changed)
       if (changed.includes('shape') && GEOMETRY[is.shape]) { set['a:custGeom'] = null; set['a:prstGeom'] = `<a:prstGeom prst="${GEOMETRY[is.shape]}"><a:avLst/></a:prstGeom>` }
       if (Object.keys(set).length) edits.push({ from: f.node.spPr.start, to: f.node.spPr.end, text: withProps(xmlOf(f.node.spPr), 'p:spPr', SPPR, set) || '<p:spPr/>' })
       const t = is.text && !f.node.noText ? this.text(s, f, was, is) : null
@@ -251,14 +253,19 @@ class Save {
       ? { x: Number(attr(off, 'x')) + (is.x - was.x) / k / g.sx, y: Number(attr(off, 'y')) + (is.y - was.y) / k / g.sy, w: long('cx', was.w, is.w, g.sx), h: long('cy', was.h, is.h, g.sy) }
       : { x: (is.x - ox) / k, y: (is.y - oy) / k, w: is.w / k, h: is.h / k }
     const [ax, ay, aw, ah] = [at.x, at.y, Math.max(0, at.w), Math.max(0, at.h)].map(Math.round)
-    const open = x ? openTag(x) : `<${tag}>`
+    const turned = was && ((was.rot || 0) !== (is.rot || 0) || (was.flip || '') !== (is.flip || ''))
+    const open = withAttrs(x ? openTag(x) : `<${tag}>`, !was || turned ? { rot: is.rot ? Math.round(is.rot * 60000) : null, flipH: is.flip?.includes('h') ? 1 : null, flipV: is.flip?.includes('v') ? 1 : null } : {})
     return `${open}<a:off x="${ax}" y="${ay}"/><a:ext cx="${aw}" cy="${ah}"/></${tag}>`
   }
 
-  line (ln, color) {
-    const open = ln ? openTag(ln) : '<a:ln w="9525">'
-    const rest = kids(ln).filter((n) => !FILLS.includes(n.name)).map(xmlOf).join('')
-    return `${open}${color ? solid(color) : '<a:noFill/>'}${rest}</a:ln>`
+  // A box's border or a line, with what changed of it.
+  line (ln, e, changed) {
+    const open = withAttrs(ln ? openTag(ln) : '<a:ln w="9525">', changed.includes('strokeW') && e.stroke ? { w: Math.round((e.strokeW || 1) / this.k.k) } : {})
+    const ends = changed.includes('ends') ? ['a:headEnd', 'a:tailEnd'] : []
+    const rest = kids(ln).filter((n) => !FILLS.includes(n.name) && !ends.includes(n.name) && n.name !== 'a:extLst').map(xmlOf).join('')
+    // (A color that was there is kept as it was said, a theme's too.)
+    const fill = !changed.includes('stroke') && ln ? kids(ln).filter((n) => FILLS.includes(n.name)).map(xmlOf).join('') : e.stroke ? solid(e.stroke) : '<a:noFill/>'
+    return `${open}${fill}${rest}${ends.length ? endsXml(e.ends) : ''}</a:ln>`
   }
 
   // ---- words --------------------------------------------------------------------------------
@@ -408,7 +415,7 @@ class Save {
     const id = ++this.ids
     this.numbered.set(e.id, id)
     const name = (n) => `<p:cNvPr id="${id}" name="${n} ${id}"`
-    const at = this.xfrm(null, null, null, e).replace('<a:xfrm>', `<a:xfrm${e.rot ? ` rot="${Math.round(e.rot * 60000)}"` : ''}${e.flip?.includes('h') ? ' flipH="1"' : ''}${e.flip?.includes('v') ? ' flipV="1"' : ''}>`)
+    const at = this.xfrm(null, null, null, e)
     if (e.words && !e.text) e = { ...e, text: newText(e.words.split('\n').map((w) => ({ level: 0, tokens: [...w].map((key) => ({ key, m: {} })) }))) }
     if (e.type === 'table') return tableXml(this, s, id, e, name('Table'))
     if (e.type === 'chart') return chartFrame(this, e, name('Chart'))
@@ -422,9 +429,10 @@ class Save {
     if (place) (this.placed ||= new Set()).add(e.role)
     const levels = place ? this.d.levels(null, attr(place, 'type') || 'obj', this.d.like(place, s), { s, theme: s.theme }, null) : () => ({})
     const paras = readText(e.text)
-    const words = paras.map((p) => this.para(p, null, null, [], { was: e, is: e, aligned: true, levels, scale: 1 }).xml).join('')
+    const said = paras.map((p) => this.para(p, null, null, [], { was: e, is: e, aligned: true, levels, scale: 1 }).xml).join('')
+    const words = e.field === 'number' ? said.replace(/<a:r>([\s\S]*?)<a:t>[^<]*<\/a:t><\/a:r>/, '<a:fld id="{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}" type="slidenum">$1<a:t>‹#›</a:t></a:fld>') : said
     const look = e.type === 'shape'
-      ? `<a:prstGeom prst="${GEOMETRY[e.shape] || (e.path && /^[a-z][A-Za-z0-9]+$/.test(e.shape || '') && e.shape !== 'drawn' ? e.shape : 'rect')}"><a:avLst/></a:prstGeom>${e.fill ? solid(e.fill) : '<a:noFill/>'}${e.stroke ? `<a:ln w="${Math.round((e.strokeW || 1) / this.d.geo.k)}">${solid(e.stroke)}</a:ln>` : '<a:ln><a:noFill/></a:ln>'}`
+      ? `<a:prstGeom prst="${GEOMETRY[e.shape] || (e.path && /^[a-z][A-Za-z0-9]+$/.test(e.shape || '') && e.shape !== 'drawn' ? e.shape : 'rect')}"><a:avLst/></a:prstGeom>${e.fill ? solid(e.fill) : '<a:noFill/>'}${e.stroke ? `<a:ln w="${Math.round((e.strokeW || 1) / this.d.geo.k)}">${solid(e.stroke)}${endsXml(e.ends)}</a:ln>` : '<a:ln><a:noFill/></a:ln>'}`
       : place ? '' : '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/>'
     return `<p:sp><p:nvSpPr>${name(e.type === 'shape' ? 'Shape' : e.role === 'title' ? 'Title' : 'Text')}/><p:cNvSpPr${e.type === 'text' && !place ? ' txBox="1"' : ''}/><p:nvPr>${place ? xmlOf(place) : ''}</p:nvPr></p:nvSpPr><p:spPr>${at}${look}</p:spPr><p:txBody><a:bodyPr wrap="square" lIns="101600" tIns="76200" rIns="101600" bIns="76200" anchor="${ANCHOR[e.valign || 'top']}"><a:normAutofit/></a:bodyPr><a:lstStyle/>${words || '<a:p/>'}</p:txBody></p:sp>`
   }

@@ -3,7 +3,7 @@
 // programs (numbers to begin with, formulas, and a path made of them).
 
 import { attr, kids, kid } from '@commonplace/formats/odf'
-import { PATHS } from '../pptx/look.js'
+import { PATHS } from '../shapes.js'
 
 const round = (v) => Math.round(v * 10) / 10
 const NAMES = {

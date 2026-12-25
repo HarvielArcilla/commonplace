@@ -3,7 +3,7 @@
 import { $t } from '@commonplace/words'
 import { allCards } from './model.js'
 import { isFinished, isWork, readSprints, sprintCards } from './issues.js'
-import { addDays, dayOf, daysBetween, isDay } from './days.js'
+import { addDays, dayOf, daysBetween, isDay, weekday } from './days.js'
 
 const points = (c) => Number(c.estimate) || 0
 
@@ -53,6 +53,35 @@ export function velocity (ydoc) {
   const sprints = done.map((s) => ({ name: s.name, planned: Number(byPoints ? s.plannedPoints : s.planned) || 0, finished: Number(byPoints ? s.points : s.finished) || 0 }))
   const last = sprints.slice(-3)
   return { unit: byPoints ? $t('points') : $t('tasks'), sprints, usual: last.length ? Math.round(last.reduce((n, s) => n + s.finished, 0) / last.length * 10) / 10 : null }
+}
+
+// Who has how much to do in each of the next n weeks: { unit, weeks: [{ from,
+// to }], people: [{ id, weeks: [n], undated, tasks }], most }. id is null
+// for what's nobody's. A task's work is spread over its working days that
+// are still to come; one that's late is for this week.
+export function workload (ydoc, { weeks: n = 4, today = dayOf() } = {}) {
+  const cards = allCards(ydoc).filter((c) => isWork(c) && !isFinished(ydoc, c))
+  const byPoints = cards.some((c) => points(c) > 0)
+  const monday = addDays(today, -((weekday(today) + 6) % 7))
+  const weeks = Array.from({ length: n }, (_, i) => ({ from: addDays(monday, 7 * i), to: addDays(monday, 7 * i + 6) }))
+  const people = new Map()
+  for (const c of cards) {
+    const size = byPoints ? points(c) : 1
+    const id = c.assignee || null
+    if (!people.has(id)) people.set(id, { id, weeks: weeks.map(() => 0), undated: 0, tasks: 0 })
+    const p = people.get(id)
+    p.tasks++
+    const [start, due] = [isDay(c.start) ? c.start : null, isDay(c.due) ? c.due : null]
+    if (!start && !due) { p.undated += size; continue }
+    const end = [due || start, today].sort()[1]
+    const from = [start && start <= end ? start : end, today].sort()[1]
+    const days = Array.from({ length: Math.min(daysBetween(from, end), 730) + 1 }, (_, i) => addDays(from, i))
+    const working = days.filter((d) => weekday(d) % 6)
+    const over = working.length ? working : days.slice(-1)
+    for (const d of over) { const w = Math.floor(daysBetween(monday, d) / 7); if (w >= 0 && w < n) p.weeks[w] += size / over.length }
+  }
+  const all = [...people.values()].map((p) => ({ ...p, weeks: p.weeks.map((x) => Math.round(x * 10) / 10) }))
+  return { unit: byPoints ? $t('points') : $t('tasks'), weeks, people: all, most: Math.max(0, ...all.filter((p) => p.id).flatMap((p) => p.weeks)) }
 }
 
 // Tasks added and finished in each of the last n weeks, and how long a task

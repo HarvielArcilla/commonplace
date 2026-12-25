@@ -125,7 +125,7 @@ export function fromArray (name, shape, type, at) {
   const [rows, cols] = shape.slice(-2)
   const n = Math.min(rows, Math.floor(2000000 / Math.min(cols, COLUMNS)), ROWS)
   const columns = Array.from({ length: Math.min(cols, COLUMNS) }, (_, c) => ({ name: String(c), type, values: Array.from({ length: n }, (_, r) => at(r * cols + c)) }))
-  const deep = shape.length > 2 ? `${says}. This is its first ${rows} × ${cols} slice.` : null
+  const deep = shape.length > 2 ? $t('{size}. Showing the first {rows} × {cols} slice.', { size: says, rows, cols }) : null
   const wide = cols > COLUMNS ? $t('Showing the first {n} of {total} columns.', { n: COLUMNS, total: cols.toLocaleString(locale()) }) : null
   return { name, note: [deep, wide].filter(Boolean).join(' ') || null, columns, total: rows }
 }

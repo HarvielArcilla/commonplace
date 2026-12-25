@@ -108,7 +108,7 @@ export function viewMenu (v, anchor, view) {
   const { ydoc, table: t } = v
   openMenu(anchor, [
     { label: $t('Rename…'), onSelect: async () => { const name = await promptText({ title: $t('Rename view'), label: $t('Name'), value: view.name, confirm: $t('Rename') }); if (name) v.patchView({ name }, view.id) } },
-    { label: $t('Duplicate'), onSelect: () => { const { id, order, ...rest } = view; v.goView(addView(ydoc, t.id, { ...rest, name: `${view.name} copy` })) } },
+    { label: $t('Duplicate'), onSelect: () => { const { id, order, ...rest } = view; v.goView(addView(ydoc, t.id, { ...rest, name: $t('{name} copy', { name: view.name }) })) } },
     { sep: true },
     { label: $t('Delete'), hint: $t('Its records aren’t deleted'), danger: true, disabled: readViews(ydoc, t.id).length < 2, onSelect: () => { try { deleteView(ydoc, t.id, view.id); toast($t('View “{name}” deleted', { name: view.name }), { label: $t('Undo'), run: () => v.undo.undo() }) } catch (err) { toast(cleanError(err)) } } }
   ], { align: 'end', label: `${view.name}, ${VIEW_TYPES[view.type]}` })

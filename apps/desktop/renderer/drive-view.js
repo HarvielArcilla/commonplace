@@ -17,7 +17,7 @@ import { fromAppDialog, moveInFrom } from './move-in-view.js'
 import { newCodeFile } from './code-view.js'
 import { chatButton, closeChat, chatOpenFor } from './chat-view.js'
 import { callButton } from './calls.js'
-import { state, cp, statusNotes, savePrefs, editorRole, ROLE_LABEL } from './state.js'
+import { state, cp, folderById, folderPath, statusNotes, savePrefs, editorRole, ROLE_LABEL } from './state.js'
 import { checkPerson } from './access-view.js'
 import { shareDialog, shareFolder, refreshLists, setSyncMode, moveInDialog } from './share.js'
 import { restoreDialog } from './recovery-view.js'
@@ -126,7 +126,6 @@ async function howToAdd (files, own, name) {
 
 // ---- data relays ------------------------------------------------------------
 
-const folderById = (id) => state.folders.find((f) => f.id === id) || null
 // Files proper: shared folders are documents too, but show as folders.
 // Files in the trash show only in the trash.
 const docs = () => state.files.filter((f) => f.kind !== 'folder' && !f.trashedAt)
@@ -135,12 +134,6 @@ const inTrash = () => state.prefs.filter === 'trash'
 // (A folder that's a project opens on its home.)
 const openFolder = (f) => (f.project ? handlers.openDocument(f.project) : goTo(f.id))
 const canChange = (f) => !f?.shared || editorRole(f.role)
-
-function folderPath (id) {
-  const path = []
-  for (let f = folderById(id); f; f = folderById(f.parentId)) path.unshift(f)
-  return path
-}
 
 function descendantIds (id) {
   const out = new Set([id])
@@ -342,7 +335,7 @@ function projectCard ({ file: f, folder, over }, count) {
     onkeydown: (e) => { if (e.key === 'Enter' && e.target === card && openable(f)) openFromDrive(f) }
   },
   el('p', { class: 'project-name' }, kindMark(f), el('span', {}, f.title || $t('Untitled project')), live ? el('span', { class: 'status-mark status-live', title: $t('People are in this now') }) : null),
-  goal || f.role !== 'owner' ? el('p', { class: 'project-says' }, goal || `${f.owner?.name || $t('Someone')}’s`) : null,
+  goal || f.role !== 'owner' ? el('p', { class: 'project-says' }, goal || $t('Owned by {name}', { name: f.owner?.name || $t('someone') })) : null,
   el('div', { class: 'project-foot' }, el('span', {}, count ? $t('{done} of {total} done', { done: count.done, total: count.total }) : $t('No tasks yet')), says ? el('span', { class: late ? 'late' : null }, says) : null),
   el('span', { class: 'project-meter', 'aria-hidden': 'true' }, el('i', { style: `width:${count ? count.done / count.total * 100 : 0}%` })),
   el('button', { type: 'button', class: 'btn btn-quiet btn-icon tile-menu', 'aria-label': $t('Options for {title}', { title: f.title }), onclick: (e) => (folder ? folderMenu(e.currentTarget, folder) : fileMenu(e.currentTarget, f)) }, svg(icons.more)))
@@ -925,7 +918,7 @@ function sharedFolderMenu (anchor, f) {
       onSelect: async () => {
         const mine = docs().filter((x) => x.folderId === f.id && x.role === 'owner').length
         const body = [
-          'The folder leaves your Drive; everyone else keeps it.',
+          $t('The folder is removed from your Drive. Other people keep it.'),
           mine ? $t('Before you leave, your {mine, plural, one {# file is} other {# files are}} moved out of the folder. People who could open {mine, plural, one {it} other {them}} only through the folder lose access.', { mine }) : null,
           $t('Files you received through it and never opened are removed too.')
         ].filter(Boolean).join(' ')
@@ -959,7 +952,7 @@ function fileMenu (anchor, f) {
   if (f.trashedAt) {
     openMenu(anchor, [
       { label: $t('Open'), disabled: !openable, onSelect: () => handlers.openDocument(f.docId) },
-      { label: $t('Restore'), onSelect: async () => { await cp.untrashFile(f.docId); toast($t('Restore “{title}”', { title: f.title })) } },
+      { label: $t('Restore'), onSelect: async () => { await cp.untrashFile(f.docId); toast($t('Restored “{title}”', { title: f.title })) } },
       { sep: true },
       {
         label: $t('Delete from this computer…'),

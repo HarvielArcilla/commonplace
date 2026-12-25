@@ -8,7 +8,7 @@
 
 import { $t } from '@commonplace/words'
 import { kids, kid, attr, xmlOf, openTag, withAttrs, withProps, splice, esc, unesc, parseXml, findAll, align, rising, matchUp } from '@commonplace/formats/ooxml'
-import { COLUMN_GAP, normalizePage, pageInches, pageLine } from '../page.js'
+import { COLUMN_GAP, looksChanged, normalizePage, pageInches, pageLine, readLook } from '../page.js'
 import { dataUrlToBuffer, imageType, imageSize } from '@commonplace/formats/image-size'
 import { sameLook, markKey } from '../marks.js'
 import { Word, INDENT, refOf } from './read.js'
@@ -47,6 +47,7 @@ export async function saveDocx (bytes, base, now) {
   s.mark(every(is), every(was), comments, before)
   s.live = new Set([...words.map((t) => t.m), ...every(is).map((u) => u.mark || {})].flatMap((m) => [m.ins, m.del]).filter(Boolean))
   s.lived = new Set(every(was).flatMap((u) => [...u.tokens.map((t) => t.m), u.mark || {}]).flatMap((m) => [m.ins, m.del]).filter(Boolean))
+  s.restyle(readLook(now))
   s.headings = is.filter((u) => u.k[0] === 'h' && u.k !== 'hr')
   let xml = splice(w.xml, [{ from: w.body.from, to: w.body.to, text: await s.compose(is, was, w.body.from, w.body.to) }])
   if (s.removed) xml = tidy(xml)
@@ -71,6 +72,8 @@ class Save {
     this.change = Math.max(0, ...[...w.xml.matchAll(/<w:(?:ins|del|moveFrom|moveTo|rPrChange|pPrChange|bookmarkStart)\b[^>]*?w:id="(\d+)"/g)].map((m) => Number(m[1])))
     this.newStyles = []
     this.newLists = []
+    this.restyled = new Set() // kinds of paragraph whose words look different now
+    this.styleEdits = []
     this.used = new Set()
     this.rootHas = (prefix) => new RegExp(`\\sxmlns:${prefix}=`).test(w.root.attrs)
   }
@@ -175,7 +178,7 @@ class Save {
 
   // One unit's XML: null if it's as it was.
   async unit (u, b, near) {
-    if (b && keyOf(u) === keyOf(b)) return { xml: null }
+    if (b && keyOf(u) === keyOf(b) && !this.restyled.has(u.k) && !(u.k === 'table' && this.restyled.size)) return { xml: null }
     if (u.k === 'table') return { xml: b?.k === 'table' ? await this.table(u, b) : await this.newTable(u) }
     if (u.k === 'kept') { const t = this.w.things.get(u.attrs.ref); return { xml: t?.block ? t.xml : t ? `<w:p><w:r>${t.xml}</w:r></w:p>` : para('', words(u.attrs.label || '')) } }
     if (u.k === 'toc') return { xml: para('', words($t('Contents'), '<w:rPr><w:b/><w:sz w:val="28"/></w:rPr>')) + this.headings.map((h) => para(Number(h.k[1]) > 1 ? `<w:pPr><w:ind w:left="${(Number(h.k[1]) - 1) * 360}"/></w:pPr>` : '', words(h.tokens.map((t) => (t.atom ? '' : t.key)).join('') || $t('Untitled heading')))).join('') }
@@ -189,7 +192,7 @@ class Save {
     if (u.k === 'image') { const run = await this.picture(u.image); return { xml: `${open}${b ? pPr : withProps(pPr, 'w:pPr', PPR, { 'w:jc': '<w:jc w:val="center"/>' })}${run}</w:p>` } }
     const own = (b && isPara(b) ? b.file.tokens : []).filter((t) => t.key !== undefined || !this.moved.size || !this.moved.has(/<w:comment(?:RangeStart|RangeEnd|Reference)\b[^>]*?w:id="([^"]*)"/.exec(t.xml || '')?.[1]))
     const pool = near.next && isPara(near.next) ? near.next.file.tokens.filter(seen) : near.tail && !b ? near.tail : []
-    const { xml, rest } = await this.inline(u, own, pool, { changed: b && b.k !== u.k, hint: !b && near.beforeWas && isPara(near.beforeWas) && near.before.k === u.k ? near.beforeWas.file.tokens.filter((t) => t.run).at(-1) : null })
+    const { xml, rest } = await this.inline(u, own, pool, { changed: b && (b.k !== u.k || this.restyled.has(u.k)), hint: !b && near.beforeWas && isPara(near.beforeWas) && near.before.k === u.k ? near.beforeWas.file.tokens.filter((t) => t.run).at(-1) : null })
     return { xml: `${open}${pPr}${xml}</w:p>`, rest }
   }
 
@@ -202,7 +205,7 @@ class Save {
     const f = like?.file.src
     let pPr = f?.pPr || ''
     const [mark, had] = [u.mark || {}, b?.mark || {}]
-    const was = like || { k: 'p', align: null, indent: 0, first: 0, quote: false, list: null }
+    const was = like || { k: 'p', align: null, indent: 0, first: 0, line: null, quote: false, list: null }
     const set = {}
     if (!b && pPr) {
       Object.assign(set, { 'w:sectPr': null, 'w:pageBreakBefore': null, 'w:framePr': null })
@@ -243,6 +246,10 @@ class Save {
       const ind = pPr && !wl?.item ? kid(parseXml(pPr), 'w:ind') : null
       set['w:ind'] = withAttrs(ind ? xmlOf(ind) : '<w:ind/>', patch)
     }
+    if ((u.line ?? null) !== (was.line ?? null)) {
+      const own = pPr ? kid(parseXml(pPr), 'w:spacing') : null
+      set['w:spacing'] = withAttrs(own ? xmlOf(own) : '<w:spacing/>', { 'w:line': Math.round((u.line ?? (this.w.look[u.k] || this.w.look.p).line) * 240), 'w:lineRule': 'auto' })
+    }
     if (u.align !== was.align) set['w:jc'] = `<w:jc w:val="${JC[u.align || 'left']}"/>`
     if (Object.keys(set).length) pPr = withProps(pPr, 'w:pPr', PPR, set)
     return pPr
@@ -263,12 +270,37 @@ class Save {
       code: '<w:pPr><w:shd w:val="clear" w:color="auto" w:fill="F3F4F6"/><w:spacing w:before="0" w:after="0" w:line="260" w:lineRule="auto"/></w:pPr><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/><w:sz w:val="20"/></w:rPr>',
       quote: '<w:pPr><w:pBdr><w:left w:val="single" w:sz="12" w:space="12" w:color="A9B8DA"/></w:pBdr><w:ind w:left="540"/></w:pPr>',
       link: '<w:rPr><w:color w:val="284B8C"/><w:u w:val="single"/></w:rPr>'
-    }[k] || `<w:pPr><w:keepNext/><w:spacing w:before="${Math.round(look.before * 20)}" w:after="${Math.round(look.after * 20)}"/><w:outlineLvl w:val="${level}"/></w:pPr><w:rPr><w:b/><w:sz w:val="${Math.round(look.size * 2)}"/></w:rPr>`
+    }[k] || `<w:pPr><w:keepNext/><w:spacing w:before="${Math.round(look.before * 20)}" w:after="${Math.round(look.after * 20)}" w:line="${Math.round(look.line * 240)}" w:lineRule="auto"/><w:outlineLvl w:val="${level}"/></w:pPr><w:rPr><w:rFonts w:ascii="${esc(look.font)}" w:hAnsi="${esc(look.font)}" w:cs="${esc(look.font)}"/>${look.bold ? '<w:b/>' : ''}${look.italic ? '<w:i/>' : ''}${look.color ? `<w:color w:val="${look.color}"/>` : ''}<w:sz w:val="${Math.round(look.size * 2)}"/></w:rPr>`
     this.newStyles.push(`<w:style w:type="${type}" w:styleId="${id}"><w:name w:val="${name}"/>${type === 'paragraph' ? normal + (k === 'code' ? '' : normal && `<w:next w:val="${esc(styles.normal.id)}"/>`) : ''}<w:qFormat/>${body}</w:style>`)
     const made = { id, name, type, r: {}, p: {} }
     styles.byId.set(id, made)
     styles.byName.set(`${type}:${name.toLowerCase()}`, made)
     return id
+  }
+
+  // Styles that were made to look different here: the file's own styles say
+  // so. (Headings are built on the normal text, so when that changes they
+  // say in full what they look like.)
+  restyle (look) {
+    const changed = looksChanged(this.w.look, look)
+    if (!changed.length) return
+    const { styles } = this.w
+    for (const { k, words } of changed) if (words) this.restyled.add(k)
+    const kinds = changed.some((x) => x.k === 'p') ? ['p', ...['h1', 'h2', 'h3'].filter((k) => styles.heading(Number(k[1])))] : changed.map((x) => x.k)
+    this.w.look = look
+    for (const k of kinds) {
+      const id = k === 'p' ? styles.normal?.id : styles.heading(Number(k[1]))
+      const l = look[k]
+      const pPr = (was) => { const own = was ? kid(parseXml(was), 'w:spacing') : null; return withProps(was, 'w:pPr', PPR, { 'w:spacing': withAttrs(own ? xmlOf(own) : '<w:spacing/>', { 'w:before': Math.round(l.before * 20), 'w:after': Math.round(l.after * 20), 'w:line': Math.round(l.line * 240), 'w:lineRule': 'auto', 'w:beforeAutospacing': null, 'w:afterAutospacing': null }) }) }
+      const flag = (n, on) => (on ? `<w:${n}/>` : `<w:${n} w:val="0"/>`)
+      const rPr = (was) => withProps(was, 'w:rPr', RPR, { 'w:rFonts': `<w:rFonts w:ascii="${esc(l.font)}" w:hAnsi="${esc(l.font)}" w:cs="${esc(l.font)}"/>`, 'w:b': flag('b', l.bold), 'w:bCs': flag('bCs', l.bold), 'w:i': flag('i', l.italic), 'w:iCs': flag('iCs', l.italic), 'w:color': `<w:color w:val="${l.color || 'auto'}"/>`, 'w:sz': `<w:sz w:val="${Math.round(l.size * 2)}"/>`, 'w:szCs': `<w:szCs w:val="${Math.round(l.size * 2)}"/>` })
+      const node = id && styles.byId.get(id).node
+      if (node) {
+        const has = (name) => { const n = kid(node, name); return n ? xmlOf(n) : '' }
+        this.styleEdits.push({ from: node.start, to: node.end, text: `${openTag(node)}${kids(node).filter((n) => n.name !== 'w:pPr' && n.name !== 'w:rPr').map(xmlOf).join('')}${pPr(has('w:pPr'))}${rPr(has('w:rPr'))}</w:style>` })
+      } else if (k === 'p') this.newStyles.push(`<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/>${pPr('')}${rPr('')}</w:style>`)
+      else this.style(k)
+    }
   }
 
   // ---- lists ------------------------------------------------------------------------------
@@ -727,9 +759,9 @@ class Save {
       for (const [, to] of xml.matchAll(LINK)) if (!to.startsWith('#') && !ids.has(to)) ids.set(to, await pkg.relate(pkg.main, 'hyperlink', unesc(to), { external: true }))
       pkg.set(pkg.main, xml.replace(LINK, (_all, to) => (to.startsWith('#') ? `<w:hyperlink w:anchor="${to.slice(1)}">` : `<w:hyperlink r:id="${ids.get(to)}"${this.ns('r')}>`)))
     }
-    if (this.newStyles.length) {
+    if (this.newStyles.length || this.styleEdits.length) {
       const path = await part('styles', 'word/styles.xml', 'styles', `<w:styles xmlns:w="${W}"></w:styles>`)
-      const xml = await pkg.text(path)
+      const xml = splice(await pkg.text(path), this.styleEdits)
       pkg.set(path, xml.replace(/<\/w:styles>\s*$/, () => `${this.newStyles.join('')}</w:styles>`))
     }
     if (this.newLists.length) {

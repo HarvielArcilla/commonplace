@@ -8,7 +8,7 @@
 import { $t } from '@commonplace/words'
 import { kids, kid, attr, xmlOf, openTag, withAttrs, withProps, splice, within, esc, parseXml, findAll, align, rising, matchUp, writeText, fromPx, toPx } from '@commonplace/formats/odf'
 import { listStyle, writeStacks } from '@commonplace/formats/odf-words'
-import { COLUMN_GAP, normalizePage, pageInches, pageLine } from '../page.js'
+import { COLUMN_GAP, looksChanged, normalizePage, pageInches, pageLine, readLook } from '../page.js'
 import { dataUrlToBuffer, imageType, imageSize } from '@commonplace/formats/image-size'
 import { sameMarks } from '../marks.js'
 import { flatten, keyOf, pair, layout, seen, isPara, blankEnd } from '../units.js'
@@ -28,6 +28,7 @@ export async function saveOdt (bytes, base, now) {
   pair(w.units, was)
   const s = new Save(w)
   s.headings = is.filter((u) => /^h\d$/.test(u.k))
+  const looks = s.restyle(readLook(now))
   const body = await s.compose(is, was, w.parts)
   await s.page(base, now)
   const edits = []
@@ -36,6 +37,7 @@ export async function saveOdt (bytes, base, now) {
   if (styles) edits.push(styles)
   if (edits.length) w.odf.set('content.xml', splice(w.odf.content, edits))
   if (s.common.length) s.addCommon()
+  s.dressStyles(looks)
   return w.odf.changed.size ? w.odf.toBuffer() : bytes
 }
 
@@ -181,12 +183,12 @@ class Save {
     const alike = (x) => x && x.k === u.k && x.quote === u.quote && Boolean(x.list?.item) === Boolean(u.list?.item)
     const like = b?.file.src.style ? b : alike(before) && beforeWas?.file.src.style ? beforeWas : alike(after) && afterWas?.file.src.style ? afterWas : null
     let name = like ? like.file.src.name : null
-    let was = like || { k: 'p', align: null, indent: 0, first: 0, quote: false, list: null }
+    let was = like || { k: 'p', align: null, indent: 0, first: 0, line: null, quote: false, list: null }
     const first = !b
     if (u.k !== was.k || u.quote !== was.quote || !like) {
       name = /^h\d$/.test(u.k) ? this.style(u.k) : u.k === 'code' ? this.style('code') : u.quote ? this.style('quote') : u.k === 'hr' ? this.style('hr') : this.normal()
       const p = this.st.para(name).p
-      was = { ...was, align: p.align && p.align !== 'left' ? p.align : null, indent: Math.round((p.left || 0) / INDENT), first: p.first > 3.5 ? 1 : 0 }
+      was = { ...was, align: p.align && p.align !== 'left' ? p.align : null, indent: Math.round((p.left || 0) / INDENT), first: p.first > 3.5 ? 1 : 0, line: null }
       if (u.quote) was.indent = u.indent // (the style's own)
     }
     const p = this.st.para(name).p
@@ -196,6 +198,7 @@ class Save {
       if (u.indent !== was.indent) set['fo:margin-left'] = `${Math.round(Math.max(0, (p.left || 0) + (u.indent - was.indent) * INDENT) / 72 * 10000) / 10000}in`
       if (u.first !== was.first) set['fo:text-indent'] = u.first ? '0.5in' : '0in'
     } else if (was.list && !u.list && this.st.para(name).p.left) set['fo:margin-left'] = `${u.indent * 0.5}in`
+    if ((u.line ?? null) !== (was.line ?? null) && u.k !== 'hr') set['fo:line-height'] = `${Math.round((u.line ?? (this.w.look[u.k] || this.w.look.p).line) * 100)}%`
     const fresh = Boolean(u.fresh || u.k === 'break')
     if (fresh !== Boolean(p.fresh)) set['fo:break-before'] = fresh ? 'page' : 'auto'
     const attrs = {}
@@ -216,13 +219,44 @@ class Save {
       quote: `<${PARA} fo:margin-left="0.4in" fo:margin-right="0.4in" fo:border-left="1.5pt solid #a9b8da" fo:padding-left="0.12in"/>`,
       code: `<${PARA} fo:margin-top="0in" fo:margin-bottom="0in" fo:background-color="#f3f4f6"/><${TEXT} fo:font-family="'Courier New'" fo:font-size="10pt"/>`,
       hr: `<${PARA} fo:margin-top="0in" fo:margin-bottom="0.15in" fo:border-bottom="0.5pt solid #c9cdd5" fo:padding="0in"/><${TEXT} fo:font-size="6pt"/>`
-    }[k] || `<${PARA} fo:margin-top="${look.before}pt" fo:margin-bottom="${look.after}pt" fo:keep-with-next="always"/><${TEXT} fo:font-size="${look.size}pt" fo:font-weight="bold"/>`
+    }[k] || `<${PARA} fo:margin-top="${look.before}pt" fo:margin-bottom="${look.after}pt" fo:keep-with-next="always"/><${TEXT} fo:font-family="'${look.font}'" fo:font-size="${look.size}pt" fo:font-weight="${look.bold ? 'bold' : 'normal'}" fo:font-style="${look.italic ? 'italic' : 'normal'}"${look.color ? ` fo:color="#${look.color.toLowerCase()}"` : ''}/>`
     const xml = `<style:style style:name="${id}"${shown ? ` style:display-name="${shown}"` : ''} style:family="paragraph"${this.normal() ? ' style:parent-style-name="Standard" style:next-style-name="Standard"' : ''}${/^h\d$/.test(k) ? ` style:default-outline-level="${k[1]}"` : ''}>${body}</style:style>`
     this.common.push(xml)
     const node = parseXml(xml)
     node.common = true
     this.st.by.set(`paragraph:${id}`, node)
     return id
+  }
+
+  // Kinds of paragraph made to look different here. (A heading that has no
+  // style yet gets one that says so.)
+  restyle (look) {
+    const changed = looksChanged(this.w.look, look).map((x) => x.k)
+    if (changed.length) this.w.look = look
+    return changed.includes('p') ? ['p', ...['h1', 'h2', 'h3'].filter((k) => this.st.named(k))] : changed.filter((k) => this.style(k))
+  }
+
+  // Says how they look in the file's own styles.
+  dressStyles (kinds) {
+    if (!kinds.length) return
+    const { odf } = this.w
+    let xml = odf.stylesNow || odf.styles
+    for (const k of kinds) {
+      const l = this.w.look[k]
+      const all = kids(kid(parseXml(xml), 'office:styles'))
+      const name = k === 'p' ? this.normal() : this.st.named(k)
+      const node = all.find((n) => n.name === 'style:style' && attr(n, 'style:family') === 'paragraph' && attr(n, 'style:name') === name) || (k === 'p' && all.find((n) => n.name === 'style:default-style' && attr(n, 'style:family') === 'paragraph'))
+      if (!node) continue
+      const props = {
+        [PARA]: { 'fo:margin': null, 'fo:margin-top': `${l.before}pt`, 'fo:margin-bottom': `${l.after}pt`, 'fo:line-height': `${Math.round(l.line * 100)}%` },
+        [TEXT]: { 'style:font-name': null, 'fo:font-family': `'${l.font}'`, 'fo:font-size': `${l.size}pt`, 'fo:font-weight': l.bold ? 'bold' : 'normal', 'fo:font-style': l.italic ? 'italic' : 'normal', 'fo:color': `#${(l.color || '000000').toLowerCase()}`, 'style:use-window-font-color': l.color ? null : 'true' }
+      }
+      const part = (tag) => { const own = kid(node, tag); return withAttrs(own ? xmlOf(own) : `<${tag}/>`, props[tag]) }
+      const rest = kids(node).filter((n) => n.name !== PARA && n.name !== TEXT)
+      xml = splice(xml, [{ from: node.start, to: node.end, text: `${openTag(node)}${part(PARA)}${part(TEXT)}${rest.map(xmlOf).join('')}</${node.name}>` }])
+    }
+    odf.stylesNow = xml
+    odf.set('styles.xml', xml)
   }
 
   addCommon () {

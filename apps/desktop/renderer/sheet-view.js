@@ -6,29 +6,30 @@ import { $t, locale } from '@commonplace/words'
 import * as Y from 'yjs'
 import {
   readSheet, sheetList, setCell, styleRange, clearRange, insertRows, insertCols, deleteRows, deleteCols,
-  setWidth, addSheet, renameSheet, deleteSheet, moveSheet, context, cellAt, SHEETS, SHEET_DATA
+  setWidth, addSheet, renameSheet, deleteSheet, moveSheet, cellAt, SHEETS, SHEET_DATA, NAMES
 } from '@commonplace/sheets/model'
-import { shiftFormula, a1, colName } from '@commonplace/sheets/formula'
+import { a1, colName, parseA1 } from '@commonplace/sheets/formula'
 import { RULES, describeRule } from '@commonplace/sheets/rules'
 import { CHARTS } from '@commonplace/sheets/charts'
 import { grown, mergeCells, MERGES, overlap, PICTURES, unmergeCells } from '@commonplace/sheets/merges'
 import { typeCell, toType } from '@commonplace/sheets/typed'
 import { ROW_H, rowTop, rowAtPoint } from './sheet-rows.js'
+import { namesOf, problemWith, setName } from '@commonplace/sheets/names'
 import { summaryOf, writeSummary, describeSummary } from '@commonplace/sheets/summary'
 import { $, el, toast, openMenu, promptText, confirmAction } from './ui.js'
 import { icons } from './icons.js'
 import { state } from './state.js'
 import { toolButton, toolbarGroups, setToolbar, press, swatchMenu, TEXT_COLORS, FILL_COLORS } from './toolbar.js'
-import { sortMenu, freezeMenu, filterDialog, hiddenRows, filterNote, formatRulesDialog, checksDialog, pickMenu, summaryDialog, goalDialog, tableRange, usedRange, selRange } from './sheet-tools.js'
-import { cellsHtml } from './sheet-copy.js'
+import { sortMenu, freezeMenu, filterDialog, hiddenRows, filterNote, formatRulesDialog, checksDialog, pickMenu, summaryDialog, tableRange, usedRange, selRange, DAYS } from './sheet-tools.js'
+import { brush, copyRange, endBrush, pasteItems, pasteRange } from './sheet-clip.js'
+import { drawFillHandle, fillBy, wireFill } from './sheet-fill.js'
+import { dataMenu, showStats } from './sheet-data.js'
+import { closeSuggest, wireSuggest } from './sheet-suggest.js'
+import { findInSheet } from './sheet-find.js'
 import { drawCharts, insertChart } from './sheet-charts.js'
-import { insertPicture, placePictures } from './sheet-pictures.js'
-import { onlyPicture, picturesIn } from './clip.js'
+import { insertPicture } from './sheet-pictures.js'
 import { META } from '@commonplace/core/container'
 
-// Whether 5/1/2026 is in January here.
-const DAYS = { dayFirst: new Intl.DateTimeFormat().formatToParts(new Date(2000, 0, 2)).find((p) => p.type === 'day' || p.type === 'month').type === 'day' }
-const CLIP_TYPE = 'application/x-commonplace-cells'
 const FORMATS = [['', $t('Automatic')], ['number', $t('Number')], ['percent', $t('Percent')], ['currency', $t('Currency')], ['date', $t('Date')], ['text', $t('Plain text')]]
 // (As wide as the longest row number.)
 const headWidth = (sheet) => Math.max(46, 10 + 8 * String(sheet.rows.length).length)
@@ -44,14 +45,7 @@ export function mountSheet (o) {
     focus: () => v.focus(),
     setEditable (writable) { v.setWritable(writable) },
     margin: false, // (the grid uses the width)
-    find (text) {
-      const want = text.toLowerCase()
-      for (const { id } of sheetList(o.ydoc)) {
-        const s = readSheet(o.ydoc, id)
-        const at = [...s.filled()].find(([r, c]) => s.get(r, c)?.text?.toLowerCase().includes(want))
-        if (at) { if (id !== v.sheetId) switchTo(v, id); select(v, at[0], at[1]); return }
-      }
-    },
+    find: (text) => find(v, { text }),
     sight: {
       surface: () => v.table,
       // (Its first row and column on screen, whatever fits in the window.)
@@ -151,7 +145,7 @@ function createGrid ({ ydoc, awareness = null, host, readonly, sheetId = null, o
     filters: new Map(), // yours only: colId -> Set of hidden texts
     hidden: new Set(),
     onSelect: () => {},
-    undo: readonly ? null : new Y.UndoManager([ydoc.getArray(SHEETS), ydoc.getMap(SHEET_DATA), ydoc.getMap(RULES), ydoc.getMap(CHARTS), ydoc.getMap(MERGES), ydoc.getMap(PICTURES)], { trackedOrigins: new Set([null]) })
+    undo: readonly ? null : new Y.UndoManager([ydoc.getArray(SHEETS), ydoc.getMap(SHEET_DATA), ydoc.getMap(RULES), ydoc.getMap(CHARTS), ydoc.getMap(MERGES), ydoc.getMap(PICTURES), ydoc.getMap(NAMES)], { trackedOrigins: new Set([null]) })
   }
   v.nameBox = el('input', { class: 'name-box', 'aria-label': $t('Selected cell'), spellcheck: 'false' })
   v.formula = el('input', { class: 'formula-input', 'aria-label': $t('Cell contents'), spellcheck: 'false', readonly: readonly || null })
@@ -160,12 +154,13 @@ function createGrid ({ ydoc, awareness = null, host, readonly, sheetId = null, o
   v.scroll = el('div', { class: 'grid-scroll', tabindex: '0', 'aria-label': $t('Spreadsheet') }, v.table, v.editor)
   v.more = el('button', { type: 'button', class: 'btn btn-quiet grid-more', onclick: () => { insertRows(ydoc, v.sheetId, v.sheet.rows.length, 100) } }, $t('Add 100 more rows'))
   v.tabs = el('div', { class: 'sheet-tabs', role: 'tablist', 'aria-label': $t('Sheets') })
+  v.stats = el('div', { class: 'sheet-stats' })
   v.said = el('p', { class: 'sr-only', role: 'status' })
   v.notice = el('div', { class: 'sheet-notice', role: 'status', hidden: true })
   v.root = el('div', { class: `sheet-app${readonly ? ' readonly' : ''}` },
     v.said,
     el('div', { class: 'formula-bar' }, v.nameBox, el('span', { class: 'fx', 'aria-hidden': 'true' }, 'fx'), v.formula),
-    v.notice, v.scroll, v.tabs)
+    v.notice, v.scroll, el('div', { class: 'sheet-foot' }, v.tabs, v.stats))
   host.replaceChildren(v.root)
 
   v.focus = () => v.scroll.focus({ preventScroll: true })
@@ -183,7 +178,7 @@ function createGrid ({ ydoc, awareness = null, host, readonly, sheetId = null, o
   v.refresh = schedule
   const data = ydoc.getMap(SHEET_DATA)
   const order = ydoc.getArray(SHEETS)
-  const rest = [RULES, CHARTS, MERGES, PICTURES].map((name) => ydoc.getMap(name))
+  const rest = [RULES, CHARTS, MERGES, PICTURES, NAMES].map((name) => ydoc.getMap(name))
   data.observeDeep(schedule)
   order.observe(schedule)
   for (const map of rest) map.observe(schedule)
@@ -205,6 +200,8 @@ function createGrid ({ ydoc, awareness = null, host, readonly, sheetId = null, o
     window.removeEventListener('commonplace:theme', schedule)
     awareness?.off('change', onAwareness)
     v.unwire?.()
+    v.finder?.bar.remove()
+    closeSuggest(v)
     v.undo?.destroy()
   }
   render(v)
@@ -234,6 +231,7 @@ function render (v) {
   drawCommentMarks(v)
   drawNotice(v)
   drawCharts(v)
+  showStats(v)
   v.more.hidden = !v.writable
   if (!v.more.isConnected) v.scroll.append(v.more)
 }
@@ -444,7 +442,7 @@ function paintCell (cell, data, check = data?.check) {
   cell.classList.toggle('checked', box && data?.value === true)
   cell.classList.toggle('dropdown', check?.check === 'list')
   cell.classList.toggle('invalid', Boolean(data?.invalid))
-  const tip = data?.invalid ? $t('Invalid value: {describeRule}', { describeRule: describeRule(check) }) : data?.borrowed ? $t('This is the result saved in the file. commonSheets doesn’t support this formula, so the value updates only in Excel.') : ''
+  const tip = data?.invalid ? $t('Invalid value: {describeRule}', { describeRule: describeRule(check) }) : data?.borrowed ? $t('This is the result saved in the file. commonSheets doesn’t support this formula, so the value updates only in Excel.') : data?.from ? $t('Filled by the formula in {from}.', { from: data.from }) : data?.value?.code === '#SPILL!' ? $t('The result needs several cells, but some of them aren’t empty. Clear the cells below and to the right.') : ''
   if (cell.title !== tip) cell.title = tip
 }
 
@@ -502,7 +500,9 @@ function drawSelection (v, { quiet = false } = {}) {
   }
   const focus = td(v, v.sel.r2, v.sel.c2)
   focus?.classList.add('focus')
+  drawFillHandle(v)
   if (quiet) return // (the same selection, on rows that just came into view)
+  showStats(v)
   v.nameBox.value = (r0 === r1 && c0 === c1) || (v.sel.r === v.sel.r2 && v.sel.c === v.sel.c2) ? a1(v.sel.r2, v.sel.c2) : `${a1(r0, c0)}:${a1(r1, c1)}`
   if (document.activeElement !== v.formula) v.formula.value = toType(v.sheet?.get(v.sel.r2, v.sel.c2), DAYS)
   if (v.awareness && v.sheet) {
@@ -587,6 +587,30 @@ function tabMenu (v, anchor, s, i, count) {
 
 // ---- moving and selecting ------------------------------------------------------------
 
+// Where Ctrl and an arrow go: the end of the filled cells, or the next filled one.
+function edgeFrom (v, r, c, dr, dc) {
+  const { rows, cols } = v.sheet
+  const inside = (y, x) => y >= 0 && x >= 0 && y < rows.length && x < cols.length
+  const has = (y, x) => inside(y, x) && Boolean(v.sheet.get(y, x)?.text) && !v.hidden.has(y)
+  const used = usedRange(v.sheet) || { r1: 0, c1: 0 }
+  // (Nothing's filled past the last cell, so there's no need to look there.)
+  const past = (y, x) => (dr > 0 && y > used.r1) || (dc > 0 && x > used.c1) || !inside(y, x)
+  let [y, x] = [r + dr, c + dc]
+  if (has(r, c) && has(y, x)) { while (has(y + dr, x + dc)) { y += dr; x += dc } return [y, x] }
+  while (!past(y, x) && !has(y, x)) { y += dr; x += dc }
+  return has(y, x) ? [y, x] : [dr ? (dr < 0 ? 0 : rows.length - 1) : r, dc ? (dc < 0 ? 0 : cols.length - 1) : c]
+}
+
+// Shows and selects some cells, on any sheet.
+function goTo (v, sheetId, { r0, c0, r1 = r0, c1 = c0 }) {
+  if (sheetId !== v.sheetId) switchTo(v, sheetId)
+  v.sel = clampSel({ r: r0, c: c0, r2: r1, c2: c1 }, v.sheet)
+  showCell(v, v.sel.r, v.sel.c)
+  drawSelection(v)
+  drawPeers(v)
+}
+const find = (v, how) => findInSheet(v, (id, r, c) => goTo(v, id, { r0: r, c0: c }), how)
+
 function select (v, r, c, extend = false, dr = 0) {
   const s = v.sheet
   r = Math.max(0, Math.min(s.rows.length - 1, r))
@@ -632,6 +656,7 @@ function commitEdit (v, move = null) {
   const e = v.editing
   if (!e) return
   v.editing = null
+  closeSuggest(v)
   const value = v.editor.value
   v.editor.hidden = true
   if (value !== e.original) typeCell(v.ydoc, v.sheetId, e.r, e.c, value, DAYS)
@@ -642,6 +667,7 @@ function commitEdit (v, move = null) {
 function cancelEdit (v) {
   if (!v.editing) return
   v.editing = null
+  closeSuggest(v)
   v.editor.hidden = true
   drawSelection(v)
   v.focus()
@@ -658,61 +684,6 @@ function insertRef (box, ref) {
   box.value = box.value.slice(0, at) + ref + box.value.slice(box.selectionEnd)
   box.setSelectionRange(at + ref.length, at + ref.length)
   box.focus()
-}
-
-// ---- clipboard ------------------------------------------------------------------------
-
-function copyRange (v, e, cut) {
-  const { r0, c0, r1, c1 } = range(v.sel)
-  const rows = []
-  const inputs = []
-  for (let r = r0; r <= r1; r++) {
-    const texts = []
-    const raw = []
-    for (let c = c0; c <= c1; c++) {
-      const cell = v.sheet.get(r, c)
-      texts.push(cell?.text ?? '')
-      raw.push({ input: cell?.input ?? '', style: cell?.style || null })
-    }
-    rows.push(texts.join('\t'))
-    inputs.push(raw)
-  }
-  e.clipboardData.setData('text/plain', rows.join('\n'))
-  e.clipboardData.setData(CLIP_TYPE, JSON.stringify({ r0, c0, inputs }))
-  const html = cellsHtml(v, { r0, c0, r1, c1 })
-  if (html) e.clipboardData.setData('text/html', html)
-  e.preventDefault()
-  if (cut && v.writable) clearRange(v.ydoc, v.sheetId, { r0, c0, r1, c1 })
-}
-
-function pasteRange (v, e) {
-  if (!v.writable) return
-  e.preventDefault()
-  const pictures = picturesIn(e.clipboardData)
-  if (pictures.length && !e.clipboardData.getData('text/plain') && onlyPicture(e.clipboardData.getData('text/html'))) { placePictures(v, pictures); return }
-  const { r0, c0 } = range(v.sel)
-  const ctx = context(v.ydoc, v.sheetId)
-  let grid
-  const internal = e.clipboardData.getData(CLIP_TYPE)
-  if (internal) {
-    const clip = JSON.parse(internal)
-    // Formulas move with the paste, as they would in any spreadsheet.
-    grid = clip.inputs.map((row) => row.map((x) => ({ ...x, input: shiftFormula(x.input, r0 - clip.r0, c0 - clip.c0) })))
-  } else {
-    const text = e.clipboardData.getData('text/plain').replace(/\r\n/g, '\n').replace(/\n$/, '')
-    grid = text.split('\n').map((line) => line.split('\t').map((input) => ({ input, style: null })))
-  }
-  const need = r0 + grid.length - v.sheet.rows.length
-  v.ydoc.transact(() => {
-    if (need > 0) insertRows(v.ydoc, v.sheetId, v.sheet.rows.length, need)
-    const fresh = need > 0 ? context(v.ydoc, v.sheetId) : ctx
-    grid.forEach((row, i) => row.forEach((x, j) => {
-      if (c0 + j >= fresh.sheets.find((s) => s.id === v.sheetId).cols.length) return
-      if (internal) setCell(v.ydoc, v.sheetId, r0 + i, c0 + j, x.input, fresh); else typeCell(v.ydoc, v.sheetId, r0 + i, c0 + j, x.input, { ctx: fresh, ...DAYS })
-      if (x.style) styleRange(v.ydoc, v.sheetId, { r0: r0 + i, c0: c0 + j, r1: r0 + i, c1: c0 + j }, x.style)
-    }))
-  })
-  v.sel = { r: r0, c: c0, r2: r0 + grid.length - 1, c2: c0 + (grid[0]?.length || 1) - 1 }
 }
 
 // ---- events -----------------------------------------------------------------------------
@@ -758,7 +729,9 @@ function wire (v) {
     const cell = e.target.closest('td')
     if (cell) select(v, rowOf(cell), cell.cellIndex - 1, true)
   })
-  const stopDrag = () => { dragging = false }
+  const stopDrag = () => { dragging = false; endBrush(v, { apply: true }) }
+  wireFill(v, (e) => { const cell = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('td'); return cell && table.contains(cell) && cell.parentElement.dataset.r ? { r: rowOf(cell), c: cell.cellIndex - 1 } : null })
+  wireSuggest(v, editor, formula)
   window.addEventListener('mouseup', stopDrag)
   table.addEventListener('dblclick', (e) => {
     const cell = e.target.closest('td')
@@ -782,14 +755,14 @@ function wire (v) {
     if (moves[e.key]) {
       e.preventDefault()
       const [dr, dc] = moves[e.key]
-      if (mod) select(v, dr ? (dr < 0 ? 0 : v.sheet.rows.length - 1) : r2, dc ? (dc < 0 ? 0 : v.sheet.cols.length - 1) : c2, e.shiftKey)
+      if (mod) select(v, ...edgeFrom(v, r2, c2, dr, dc), e.shiftKey)
       else if (e.altKey && dr > 0 && v.sheet.checkAt(r2, c2)?.rule.check === 'list') openPick(v, r2, c2)
       else {
         // (Out of merged cells on the far side.)
         const m = v.sheet.mergeAt(r2, c2)
         select(v, dr > 0 && m ? m.r1 + 1 : r2 + dr, dc > 0 && m ? m.c1 + 1 : c2 + dc, e.shiftKey, dr)
       }
-    } else if (e.key === 'Tab') { e.preventDefault(); select(v, r2, e.shiftKey ? c2 - 1 : (v.sheet.mergeAt(r2, c2)?.c1 ?? c2) + 1) } else if (e.key === ' ' && v.writable && td(v, r2, c2)?.classList.contains('checkbox')) { e.preventDefault(); toggleCheck(v, r2, c2) } else if (e.key === 'Enter' || e.key === 'F2') { e.preventDefault(); startEdit(v) } else if ((e.key === 'Delete' || e.key === 'Backspace') && v.writable) { e.preventDefault(); clearRange(v.ydoc, v.sheetId, range(v.sel)) } else if (mod && e.key.toLowerCase() === 'z' && v.undo) { e.preventDefault(); e.shiftKey ? v.undo.redo() : v.undo.undo() } else if (mod && e.key.toLowerCase() === 'y' && v.undo) { e.preventDefault(); v.undo.redo() } else if (mod && ['b', 'i', 'u'].includes(e.key.toLowerCase()) && v.writable) { e.preventDefault(); toggleStyle(v, e.key.toLowerCase()) } else if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); v.sel = { r: 0, c: 0, r2: v.sheet.rows.length - 1, c2: v.sheet.cols.length - 1 }; drawSelection(v) } else if (e.key.length === 1 && !mod && !e.altKey && v.writable) { e.preventDefault(); startEdit(v, e.key) }
+    } else if (e.key === 'Tab') { e.preventDefault(); select(v, r2, e.shiftKey ? c2 - 1 : (v.sheet.mergeAt(r2, c2)?.c1 ?? c2) + 1) } else if (e.key === ' ' && v.writable && td(v, r2, c2)?.classList.contains('checkbox')) { e.preventDefault(); toggleCheck(v, r2, c2) } else if (e.key === 'Enter' || e.key === 'F2') { e.preventDefault(); startEdit(v) } else if ((e.key === 'Delete' || e.key === 'Backspace') && v.writable) { e.preventDefault(); clearRange(v.ydoc, v.sheetId, range(v.sel)) } else if (mod && e.key.toLowerCase() === 'z' && v.undo) { e.preventDefault(); e.shiftKey ? v.undo.redo() : v.undo.undo() } else if (mod && e.key.toLowerCase() === 'y' && v.undo) { e.preventDefault(); v.undo.redo() } else if (mod && ['b', 'i', 'u'].includes(e.key.toLowerCase()) && v.writable) { e.preventDefault(); toggleStyle(v, e.key.toLowerCase()) } else if (mod && !e.altKey && ['d', 'r'].includes(e.key.toLowerCase()) && v.writable) { e.preventDefault(); fillBy(v, e.key.toLowerCase() === 'd' ? 'down' : 'right') } else if (mod && e.key === ';' && v.writable) { e.preventDefault(); typeCell(v.ydoc, v.sheetId, r2, c2, new Date().toLocaleDateString('sv')) } else if (e.key === 'Escape' && v.brush) endBrush(v); else if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); v.sel = { r: 0, c: 0, r2: v.sheet.rows.length - 1, c2: v.sheet.cols.length - 1 }; drawSelection(v) } else if (e.key.length === 1 && !mod && !e.altKey && v.writable) { e.preventDefault(); startEdit(v, e.key) }
   })
 
   editor.addEventListener('keydown', (e) => {
@@ -806,20 +779,33 @@ function wire (v) {
   })
   formula.addEventListener('blur', () => { setTimeout(() => { if (v.editing?.inBar && document.activeElement !== formula) { v.editor.value = formula.value; commitEdit(v) } }, 0) })
 
-  // Go to a cell by typing its name (B12, or A1:C4).
+  // Go to a cell by typing where it is (B12, or A1:C4) or its name. A new
+  // name is given to what's selected.
   v.nameBox.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return
     e.preventDefault()
-    const [a, b] = v.nameBox.value.toUpperCase().split(':').map((x) => /^([A-Z]{1,3})(\d+)$/.exec(x.trim()))
-    if (!a) { drawSelection(v); return }
-    const pos = (m) => ({ r: Number(m[2]) - 1, c: [...m[1]].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1 })
-    const p = pos(a)
-    const q = b ? pos(b) : p
-    v.sel = clampSel({ r: p.r, c: p.c, r2: q.r, c2: q.c }, v.sheet)
-    showCell(v, v.sel.r, v.sel.c)
-    drawSelection(v)
+    const typed = v.nameBox.value.trim()
+    const [p, q] = typed.split(':').map(parseA1)
+    const named = namesOf(v.ydoc).find((n) => n.name === typed.toUpperCase())
+    if (named?.sheetId) goTo(v, named.sheetId, named)
+    else if (p) goTo(v, v.sheetId, { r0: p.r, c0: p.c, r1: (q || p).r, c1: (q || p).c })
+    else {
+      if (typed && v.writable) toast(problemWith(typed) || (setName(v.ydoc, typed, v.sheetId, range(v.sel)) ? $t('The selection is now named {name}.', { name: typed.toUpperCase() }) : ''))
+      drawSelection(v)
+    }
     v.focus()
   })
+
+  // (Anywhere in the file, not only in the cells.)
+  const onFind = (e) => {
+    if (v.readonly || !(e.metaKey || e.ctrlKey) || e.altKey || document.querySelector('dialog[open]')) return
+    const k = e.key.toLowerCase()
+    if ((k !== 'f' || e.shiftKey) && k !== 'h') return
+    e.preventDefault()
+    commitEdit(v)
+    find(v, { replacing: k === 'h' })
+  }
+  document.addEventListener('keydown', onFind, true)
 
   const onCopy = (e) => { if (document.activeElement === scroll) copyRange(v, e, false) }
   const onCut = (e) => { if (document.activeElement === scroll) copyRange(v, e, true) }
@@ -829,6 +815,7 @@ function wire (v) {
   document.addEventListener('paste', onPaste)
   v.unwire = () => {
     window.removeEventListener('mouseup', stopDrag)
+    document.removeEventListener('keydown', onFind, true)
     document.removeEventListener('copy', onCopy)
     document.removeEventListener('cut', onCut)
     document.removeEventListener('paste', onPaste)
@@ -867,16 +854,15 @@ function linesMenu (v, anchor) {
   const { r0, c0, r1, c1 } = range(v.sel)
   const nr = r1 - r0 + 1
   const nc = c1 - c0 + 1
-  const rows = nr === 1 ? 'row' : `${nr} rows`
-  const cols = nc === 1 ? 'column' : `${nc} columns`
   openMenu(anchor, [
-    { label: $t('Insert {rows} above', { rows }), onSelect: () => insertRows(v.ydoc, v.sheetId, r0, nr) },
-    { label: $t('Insert {rows} below', { rows }), onSelect: () => insertRows(v.ydoc, v.sheetId, r1 + 1, nr) },
-    { label: $t('Insert {cols} left', { cols }), onSelect: () => insertCols(v.ydoc, v.sheetId, c0, nc) },
-    { label: $t('Insert {cols} right', { cols }), onSelect: () => insertCols(v.ydoc, v.sheetId, c1 + 1, nc) },
+    ...pasteItems(v),
+    { label: $t('Insert {n, plural, one {row} other {# rows}} above', { n: nr }), onSelect: () => insertRows(v.ydoc, v.sheetId, r0, nr) },
+    { label: $t('Insert {n, plural, one {row} other {# rows}} below', { n: nr }), onSelect: () => insertRows(v.ydoc, v.sheetId, r1 + 1, nr) },
+    { label: $t('Insert {n, plural, one {column} other {# columns}} left', { n: nc }), onSelect: () => insertCols(v.ydoc, v.sheetId, c0, nc) },
+    { label: $t('Insert {n, plural, one {column} other {# columns}} right', { n: nc }), onSelect: () => insertCols(v.ydoc, v.sheetId, c1 + 1, nc) },
     { sep: true },
-    { label: $t('Delete {rows}', { rows }), danger: true, disabled: nr >= v.sheet.rows.length, onSelect: () => deleteRows(v.ydoc, v.sheetId, r0, nr) },
-    { label: $t('Delete {cols}', { cols }), danger: true, disabled: nc >= v.sheet.cols.length, onSelect: () => deleteCols(v.ydoc, v.sheetId, c0, nc) },
+    { label: $t('Delete {n, plural, one {row} other {# rows}}', { n: nr }), danger: true, disabled: nr >= v.sheet.rows.length, onSelect: () => deleteRows(v.ydoc, v.sheetId, r0, nr) },
+    { label: $t('Delete {n, plural, one {column} other {# columns}}', { n: nc }), danger: true, disabled: nc >= v.sheet.cols.length, onSelect: () => deleteCols(v.ydoc, v.sheetId, c0, nc) },
     { sep: true },
     ...mergeItems(v),
     { label: $t('Clear contents'), onSelect: () => clearRange(v.ydoc, v.sheetId, range(v.sel)) }
@@ -934,7 +920,8 @@ function renderToolbar (v) {
   setToolbar([...toolbarGroups([
     [
       tool('undo', $t('Undo'), icons.undo, () => v.undo.undo(), { key: 'Mod-Z' }),
-      tool('redo', $t('Redo'), icons.redo, () => v.undo.redo(), { key: 'Mod-Shift-Z' })
+      tool('redo', $t('Redo'), icons.redo, () => v.undo.redo(), { key: 'Mod-Shift-Z' }),
+      tool('brush', $t('Copy formatting'), icons.brush, () => { brush(v); syncToolbar(v) })
     ],
     [
       tool('bold', $t('Bold'), el('b', {}, 'B'), () => toggleStyle(v, 'b'), { key: 'Mod-B' }),
@@ -956,17 +943,17 @@ function renderToolbar (v) {
     [
       tool('merge', $t('Merge or unmerge the selected cells'), icons.merge, () => { const at = range(v.sel); if (v.sheet.merges.some((m) => overlap(m, at))) unmergeCells(v.ydoc, v.sheet, at); else if (at.r1 > at.r0 || at.c1 > at.c0) merge(v, at); else toast($t('Select the cells to merge first.')) }),
       tool('lines', $t('Insert or delete rows and columns'), icons.table, (b) => linesMenu(v, b), { menu: true }),
-      tool('sum', $t('Sum, and goal seek'), el('span', { class: 'tool-text' }, 'Σ'), (b) => openMenu(b, [
+      tool('sum', $t('Sum and other totals'), el('span', { class: 'tool-text' }, 'Σ'), (b) => openMenu(b, [
         { heading: $t('Below the selected cells') },
-        ...[['SUM', $t('Sum')], ['AVERAGE', $t('Average')], ['COUNT', $t('Count')], ['MIN', $t('Minimum')], ['MAX', $t('Maximum')]].map(([fn, label]) => ({ label, onSelect: () => autoSum(v, fn) })),
-        { sep: true },
-        { label: $t('Goal seek…'), hint: $t('Find the input a formula needs to reach a target'), onSelect: () => goalDialog(v) }
+        ...[['SUM', $t('Sum')], ['AVERAGE', $t('Average')], ['COUNT', $t('Count')], ['MIN', $t('Minimum')], ['MAX', $t('Maximum')]].map(([fn, label]) => ({ label, onSelect: () => autoSum(v, fn) }))
       ], { label: $t('Calculate') }), { menu: true })
     ],
     [
       tool('sort', $t('Sort'), icons.sort, (b) => sortMenu(v, b), { menu: true }),
       tool('filter', $t('Filter this column (only for you)'), icons.filter, () => filterDialog(v), { menu: true }),
-      tool('freeze', $t('Freeze rows and columns'), icons.freeze, (b) => freezeMenu(v, b), { menu: true })
+      tool('freeze', $t('Freeze rows and columns'), icons.freeze, (b) => freezeMenu(v, b), { menu: true }),
+      tool('data', $t('Data tools: duplicates, split text, named ranges, goal seek'), icons.data, (b) => dataMenu(v, b, (id, at) => { goTo(v, id, at); v.focus() }), { menu: true }),
+      tool('find', $t('Find and replace'), icons.search, () => find(v, { replacing: true }), { key: 'Mod-F', menu: true })
     ],
     [
       tool('rules', $t('Conditional formatting'), icons.condition, () => formatRulesDialog(v), { menu: true }),
@@ -999,6 +986,7 @@ function autoSum (v, fn = 'SUM') {
 function syncToolbar (v) {
   if (!v.sheet) return
   const s = focusStyle(v)
+  press('brush', v.brush)
   press('bold', s.b)
   press('italic', s.i)
   press('underline', s.u)

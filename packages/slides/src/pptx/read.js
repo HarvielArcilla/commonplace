@@ -9,6 +9,7 @@
 // The file is from anywhere, so it's read with limits, and nothing in it
 // is ever run.
 
+import { isLine } from '../shapes.js'
 import { $t } from '@commonplace/words'
 import crypto from 'node:crypto'
 import { Package, parseXml, kids, kid, attr, textOf, xmlOf, openTag, find, findAll } from '@commonplace/formats/ooxml'
@@ -32,7 +33,7 @@ export class Deck {
   static async open (bytes) {
     if (bytes.length > MAX_PPTX_BYTES) throw new Error($t('That presentation is over 200 MB.'))
     const d = new Deck()
-    d.pkg = await Package.open(bytes, 'PowerPoint presentation')
+    d.pkg = await Package.open(bytes, $t('PowerPoint presentation'))
     d.xml = await d.pkg.text(d.pkg.main)
     d.root = parseXml(d.xml)
     if (d.root.name !== 'p:presentation') throw new Error($t('This isn’t a PowerPoint presentation commonplace can read.'))
@@ -127,6 +128,7 @@ export class Deck {
     s.notes = kids(s.notesBody, 'a:p').map(said).join('\n').replace(/\s+$/, '')
     const tr = kids(root).find((n) => n.name === 'p:transition' || (n.name === 'mc:AlternateContent' && find(n, 'p:transition')))
     s.transitionNode = tr || null
+    s.hidden = ['0', 'false'].includes(attr(root, 'show'))
     const kinds = tr ? (tr.name === 'p:transition' ? kids(tr) : findAll(tr, 'p:transition').flatMap((x) => kids(x))).map((x) => x.name.split(':')[1]) : []
     s.transition = ['fade', 'push', 'zoom'].find((x) => kinds.includes(x)) || 'none'
     const moves = readTiming(root)
@@ -259,8 +261,9 @@ export class Deck {
       type: isShape ? 'shape' : 'text',
       role: ROLES[kind] || null,
       ...at,
-      ...(isShape ? { shape: box.shape, path: box.path || null, fill, stroke, strokeW: stroke ? Math.max(1, Math.round(num(width, 9525) * this.geo.k * 10) / 10) : null } : {}),
+      ...(isShape ? { shape: box.shape, path: box.path || null, fill, stroke, strokeW: stroke ? Math.max(1, Math.round(num(width, 9525) * this.geo.k * 10) / 10) : null, ends: isLine(box.shape) ? endsOf(first((p) => kid(p, 'a:ln') || undefined)) : null } : {}),
       ...(!runs.length && levels(0).bold ? { bold: true } : {}),
+      ...(isNumber(paras) ? { field: 'number' } : {}),
       size,
       color,
       align: paras[0]?.align || levels(0).align || 'left',
@@ -345,6 +348,10 @@ export class Deck {
   }
 }
 
+// Whether a line begins or ends in an arrowhead.
+const endsOf = (ln) => { const [a, b] = ['a:headEnd', 'a:tailEnd'].map((n) => !['none', null].includes(attr(kid(ln, n), 'type'))); return a && b ? 'both' : a ? 'start' : b ? 'end' : null }
+// Whether all a box says is the slide's number.
+const isNumber = (paras) => { const t = paras.flatMap((p) => p.tokens.filter((x) => x.key !== undefined)); return t.length > 0 && t.every((x) => x.run?.node.name === 'a:fld' && attr(x.run.node, 'type') === 'slidenum') }
 const said = (p) => kids(p).map((r) => (r.name === 'a:br' ? '\n' : r.name === 'a:r' || r.name === 'a:fld' ? textOf(kid(r, 'a:t') || { kids: [] }) : '')).join('')
 const fontRef = (style, theme) => { const c = colorOf(kid(style, 'a:fontRef'), theme); return c ? { color: c } : {} }
 

@@ -4,6 +4,7 @@
 // (save.js) reads the file the same way, and puts back what nobody changed
 // as it was.
 
+import { isLine } from '../shapes.js'
 import { $t } from '@commonplace/words'
 import crypto from 'node:crypto'
 import { readTiming } from './timing.js'
@@ -132,6 +133,7 @@ export class Odp {
     if (s.notesFrame && attr(s.notesFrame, 'presentation:placeholder') !== 'true') walk(s.notesFrame)
     s.notes = lines.join('\n').replace(/\s+$/, '')
     const kind = v('smil:type')
+    s.hidden = v('presentation:visibility') === 'hidden'
     s.transition = Object.keys(TRANSITIONS).find((t) => TRANSITIONS[t][0] === kind) || 'none'
     const moves = readTiming(node)
     for (const e of s.elements) { const enter = moves.enters.get(attr(e.node.node, 'draw:id') || attr(e.node.node, 'xml:id')); if (enter) e.enter = enter }
@@ -230,7 +232,8 @@ export class Odp {
       type: isShape ? 'shape' : 'text',
       role,
       ...at,
-      ...(isShape ? { shape: shape.shape, path: shape.path || null, fill, stroke, strokeW: stroke ? Math.max(1, Math.round((toPx(v('svg:stroke-width')) || 0) * this.geo.k * 10) / 10) : null } : {}),
+      ...(isShape ? { shape: shape.shape, path: shape.path || null, fill, stroke, strokeW: stroke ? Math.max(1, Math.round((toPx(v('svg:stroke-width')) || 0) * this.geo.k * 10) / 10) : null, ends: isLine(shape.shape) || line ? endsOf(v('draw:marker-start'), v('draw:marker-end')) : null } : {}),
+      ...(isNumber(paras) ? { field: 'number' } : {}),
       ...(!runs.length && lead.bold ? { bold: true } : {}),
       size,
       color: own,
@@ -297,6 +300,9 @@ export class Odp {
 
   look (stack, r) { return this.styles.spans(stack.filter((s) => s.style).map((s) => s.style), r) }
 }
+
+const endsOf = (a, b) => (a && b ? 'both' : a ? 'start' : b ? 'end' : null)
+const isNumber = (paras) => { const t = paras.flatMap((p) => p.tokens.filter((x) => x.key !== undefined)); return t.length > 0 && t.every((x) => /^<text:page-number\b/.test(x.field || '')) }
 
 // "rotate (0.5) translate (2cm 3cm)": the angle, and where to.
 export function transform (t) {

@@ -86,7 +86,7 @@ export function svgIn (ydoc, text, at) {
 }
 
 // The typeface of ours a list of them names, or the nearest kind.
-const faceFor = (list) => list.split(',').map((n) => n.trim().replace(/^["']|["']$/g, '')).find(faceNamed) || (/mono/i.test(list) ? 'JetBrains Mono' : /serif/i.test(list) && !/sans/i.test(list) ? FACE : $t('Inter'))
+const faceFor = (list) => list.split(',').map((n) => n.trim().replace(/^["']|["']$/g, '')).find(faceNamed) || (/mono/i.test(list) ? 'JetBrains Mono' : /serif/i.test(list) && !/sans/i.test(list) ? FACE : 'Inter')
 
 // A shape's look, for whoever builds it as a page. (s: as it's drawn, its
 // colors looked up.)

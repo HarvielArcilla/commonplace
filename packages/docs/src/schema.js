@@ -18,6 +18,7 @@ import { Footnote, TableOfContents } from './extras.js'
 import { PageList } from './page-list.js'
 import { PageBreak } from './pagination.js'
 import { Indent } from './indent.js'
+import { LineSpacing } from './line-spacing.js'
 import { EmbedFrom } from './embeds.js'
 import { CommentMark, Insertion, Deletion, Modification, SuggestedBlock } from './review.js'
 import { Kept, KeptBlock } from './kept.js'
@@ -46,6 +47,7 @@ export const EXTENSIONS = [
   Image.configure({ allowBase64: true, inline: false }),
   EmbedFrom,
   Indent,
+  LineSpacing,
   CommentMark,
   Insertion,
   Deletion,

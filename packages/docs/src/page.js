@@ -5,9 +5,9 @@
 import { $t, locale } from '@commonplace/words'
 
 export const PAGE_SIZES = {
-  letter: { label: $t('Letter (8.5 × 11 in)'), width: 8.5, height: 11, pdf: $t('Letter') },
+  letter: { label: $t('Letter (8.5 × 11 in)'), width: 8.5, height: 11, pdf: 'Letter' },
   a4: { label: 'A4 (210 × 297 mm)', width: 8.27, height: 11.69, pdf: 'A4' },
-  legal: { label: $t('Legal (8.5 × 14 in)'), width: 8.5, height: 14, pdf: $t('Legal') }
+  legal: { label: $t('Legal (8.5 × 14 in)'), width: 8.5, height: 14, pdf: 'Legal' }
 }
 
 export const DEFAULT_PAGE = {
@@ -118,3 +118,37 @@ export const DEFAULT_LOOK = (() => {
 })()
 
 export const readLook = (ydoc) => ydoc.getMap('page').get('look') || null
+
+export const LOOK_KINDS = ['p', 'h1', 'h2', 'h3']
+const between = (v, lo, hi, otherwise) => (Number.isFinite(Number(v)) && v !== '' && v != null ? Math.min(hi, Math.max(lo, Number(v))) : otherwise)
+// A look that can be drawn and written to a file, whatever it says.
+export function normalizeLook (look) {
+  return Object.fromEntries(LOOK_KINDS.map((k) => {
+    const d = DEFAULT_LOOK[k]
+    const l = look?.[k] && typeof look[k] === 'object' ? look[k] : d
+    return [k, { font: String(l.font || d.font).replace(/["<>&;{}]/g, '').slice(0, 80), size: between(l.size, 1, 400, d.size), color: /^[0-9a-f]{6}$/i.test(l.color || '') ? l.color.toUpperCase() : '', bold: Boolean(l.bold), italic: Boolean(l.italic), before: between(l.before, 0, 200, d.before), after: between(l.after, 0, 200, d.after), line: between(l.line, 0.5, 5, d.line) }]
+  }))
+}
+export const setLook = (ydoc, look) => ydoc.getMap('page').set('look', normalizeLook(look))
+// The kinds of paragraph that look different, and whether their words do.
+export function looksChanged (was, is) {
+  const differs = (k, names) => names.some((n) => (was?.[k]?.[n] ?? null) !== (is?.[k]?.[n] ?? null))
+  const words = ['font', 'size', 'color', 'bold', 'italic']
+  return is ? LOOK_KINDS.filter((k) => differs(k, [...words, 'before', 'after', 'line'])).map((k) => ({ k, words: differs(k, words) })) : []
+}
+
+// Looks to start from.
+export const LOOKS = (() => {
+  const make = (p, h, sizes, more = {}) => {
+    const text = { font: 'Georgia', size: 12, color: '', bold: false, italic: false, before: 0, after: 8, line: 1.25, ...p }
+    const head = { ...text, bold: true, line: 1.2, ...h }
+    return normalizeLook({ p: text, ...Object.fromEntries(sizes.map(([size, before, after], i) => [`h${i + 1}`, { ...head, size, before, after, ...(more[`h${i + 1}`] || {}) }])) })
+  }
+  return [
+    { id: 'classic', name: $t('Classic'), look: DEFAULT_LOOK },
+    { id: 'modern', name: $t('Modern'), look: make({ font: 'Calibri', size: 11, line: 1.15 }, { color: '1F4E79' }, [[20, 18, 4], [15, 14, 4], [12, 12, 2]]) },
+    { id: 'manuscript', name: $t('Manuscript'), look: make({ font: 'Times New Roman', after: 0, line: 2 }, { line: 2 }, [[12, 0, 0], [12, 0, 0], [12, 0, 0]], { h3: { italic: true } }) },
+    { id: 'compact', name: $t('Compact'), look: make({ font: 'Calibri', size: 10, after: 4, line: 1 }, { line: 1 }, [[14, 10, 2], [12, 8, 2], [10, 6, 2]]) },
+    { id: 'heritage', name: $t('Heritage'), look: make({ font: 'Garamond', size: 12.5, line: 1.3 }, { bold: false, color: '2F5D4A' }, [[24, 22, 6], [18, 16, 4], [14, 12, 3]], { h3: { italic: true } }) }
+  ]
+})()

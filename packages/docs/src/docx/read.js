@@ -38,7 +38,7 @@ export const refOf = (xml) => crypto.createHash('sha256').update(xml).digest('he
 export class Word {
   static async open (bytes) {
     const w = new Word()
-    w.pkg = await Package.open(bytes, 'Word document')
+    w.pkg = await Package.open(bytes, $t('Word document'))
     w.xml = await w.pkg.text(w.pkg.main)
     w.root = parseXml(w.xml)
     w.body = kid(w.root, 'w:body')
@@ -142,7 +142,7 @@ export class Word {
     const own = this.styles.para(pPr)
     const props = { ...style.p, ...own }
     const src = { node: p, pPr: pPr ? xmlOf(pPr) : '', style, props, sect: Boolean(kid(pPr, 'w:sectPr')) }
-    const u = { k: style.kind === 'quote' ? 'p' : style.kind, quote: style.kind === 'quote', align: props.align && props.align !== 'left' ? props.align : null, indent: 0, first: 0, list: null, src }
+    const u = { k: style.kind === 'quote' ? 'p' : style.kind, quote: style.kind === 'quote', align: props.align && props.align !== 'left' ? props.align : null, indent: 0, first: 0, line: null, list: null, src }
     const outline = Number(attr(kid(pPr, 'w:outlineLvl'), 'w:val') ?? 9)
     if (u.k === 'p' && outline < 9 && !u.quote) u.k = `h${Math.min(3, outline + 1)}`
     if (props.num && props.num !== '0') {
@@ -159,6 +159,7 @@ export class Word {
     }
     // What text here looks like unless it says otherwise.
     src.look = this.look[u.k] || this.look.p
+    if (props.line && Math.abs(props.line - src.look.line) > 0.011) u.line = Math.round(props.line * 100) / 100
     src.runLook = style.r
     src.code = u.k === 'code'
     u.tokens = this.tokens(p, src)

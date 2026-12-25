@@ -27,7 +27,7 @@ const TELL_MS = 100
 const MAX_TEXT = 1024 * 1024 // of what one cell prints
 const MAX_CELL = 16 * 1024 * 1024 // of all it gives back
 const STOP_MS = 5000
-const STOPPED = 'Stopped. What the cells had made is gone; run them again.'
+const STOPPED = $t('Stopped. Run the cells again to recreate their variables.')
 
 const script = (name) => fs.readFileSync(new URL(import.meta.url.endsWith('.bundle.js') ? `./run/${name}` : `./${name}`, import.meta.url), 'utf8')
 
@@ -125,7 +125,7 @@ class Session {
     child.stderr.setEncoding('utf8')
     child.stderr.on('data', (text) => this._print('stderr', text))
     child.on('error', (err) => this.end($t('{LANGUAGES} couldn’t be started: {message}', { LANGUAGES: LANGUAGES[this.lang], message: err.message })))
-    child.on('close', () => { if (held) this._print('stdout', held); held = ''; this.end(this.over ? null : this.stopping ? STOPPED : `${LANGUAGES[this.lang]} stopped by itself. What the cells had made is gone; run them again.`) })
+    child.on('close', () => { if (held) this._print('stdout', held); held = ''; this.end(this.over ? null : this.stopping ? STOPPED : $t('{language} stopped unexpectedly. Run the cells again to recreate their variables.', { language: LANGUAGES[this.lang] })) })
   }
 
   // What it says, and, around that, what other programs print.
@@ -245,7 +245,7 @@ class Session {
     // (Windows has no way to interrupt R or Octave from outside.)
     if (process.platform !== 'win32') this.child.kill('SIGINT')
     else if (this.lang === 'python') this.child.stdin.write(`${JSON.stringify({ what: 'stop' })}\n`)
-    this.stopping = setTimeout(() => this.end('It didn’t stop when asked, so it was ended. What the cells had made is gone; run them again.'), STOP_MS)
+    this.stopping = setTimeout(() => this.end($t('The program didn’t respond and was ended. Run the cells again to recreate their variables.')), STOP_MS)
     this._tell()
   }
 

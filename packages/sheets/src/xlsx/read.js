@@ -5,7 +5,7 @@
 
 import { $t, locale } from '@commonplace/words'
 import { addSheet, sheetMap, context, cellKey, CHARTS, NAMES, TABLES, DEFAULT_WIDTH } from '../model.js'
-import { FUNCTION_NAMES, literal, toStored } from '../formula.js'
+import { FUNCTION_NAMES, literal, maySpill, toStored } from '../formula.js'
 import { RULES, storeRange } from '../rules.js'
 import { MERGES, PICTURES, isPicture } from '../merges.js'
 import { imageSize } from '@commonplace/formats/image-size'
@@ -50,6 +50,7 @@ export async function fillFromBook (ydoc, book) {
     const { before, data, after } = splitSheet(xml)
     const cells = []
     const shared = new Map()
+    const filled = [] // by a formula elsewhere: it fills them again
     let r1 = -1
     let c1 = -1
     const hidden = []
@@ -59,6 +60,8 @@ export async function fillFromBook (ydoc, book) {
       for (const x of cellsOf(row.inner)) {
         const cell = readCell(x, strings)
         const f = cell.formula
+        if (!f && filled.some((p) => row.r >= p.r0 && row.r <= p.r1 && x.c >= p.c0 && x.c <= p.c1)) cell.value = null
+        if (f?.kind === 'array' && f.ref && maySpill(fromFile(f.text || ''))) filled.push(placeOf(f.ref))
         if (f?.kind === 'shared') {
           if (f.text) shared.set(f.shared, { text: f.text, r: row.r, c: x.c })
           else { const from = shared.get(f.shared); if (from) f.text = shiftFormulaBy(from.text, row.r - from.r, x.c - from.c) }

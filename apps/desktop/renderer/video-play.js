@@ -191,7 +191,7 @@ function drawTitle (ctx, still, t) {
   ctx.restore()
 }
 
-const CAPTION = [$t('Inter'), 600]
+const CAPTION = ['Inter', 600]
 export const captionFace = () => faceFor(...CAPTION)
 // A caption along the bottom (or the top), its long lines broken to fit.
 function drawCaption (ctx, text, { size, plate, top }) {

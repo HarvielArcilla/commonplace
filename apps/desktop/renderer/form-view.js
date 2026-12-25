@@ -91,7 +91,7 @@ export function mountForm (o) {
     },
     async exportPayload () { return { payload: {} } },
     exportFormats: { csv: $t('Responses (.csv)') },
-    exportHints: { csv: 'One row per answer; opens in commonSheets, Excel and Google Sheets' },
+    exportHints: { csv: $t('One row per response, for commonSheets, Excel or Google Sheets') },
     destroy: () => v.destroy()
   }
 }

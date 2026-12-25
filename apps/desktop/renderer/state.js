@@ -135,7 +135,7 @@ export function statusNotes (file, { detailed = false } = {}) {
     else if (up.hold === 'budget') notes.push({ text: $t('Waiting: you’ve reached today’s download limit for this person.'), cls: 'warn', action: { label: $t('Download'), run: () => cp.approveDownload(file.docId) } })
     else if (up.hold === 'blocked') notes.push({ text: $t('From someone you’ve blocked'), cls: 'warn' })
     else if (up.hold === 'removed') notes.push({ text: $t('Not on this computer'), action: { label: $t('Download'), run: () => cp.approveDownload(file.docId) } })
-    else if (up.downloading) notes.push({ text: `Downloading ${Math.round(up.progress * 100)}%`, cls: 'live' })
+    else if (up.downloading) notes.push({ text: $t('Downloading {percent}%', { percent: Math.round(up.progress * 100) }), cls: 'live' })
   }
   if (!file.supported) {
     notes.push({ text: $t('Created with a newer version of commonplace. Update to open it.'), cls: 'warn', action: { label: $t('Check for updates'), run: () => cp.openUpdatePage() } })
@@ -204,3 +204,10 @@ export function renderNotes (notes) {
     n.action ? el('button', { type: 'button', class: 'link-button note-action', onclick: (e) => { e.stopPropagation(); n.action.run() } }, n.action.label) : null))
 }
 
+export const folderById = (id) => state.folders.find((f) => f.id === id) || null
+// The folders a folder is in, from the top, and itself.
+export function folderPath (id) {
+  const path = []
+  for (let f = folderById(id); f && !path.includes(f); f = folderById(f.parentId)) path.unshift(f)
+  return path
+}

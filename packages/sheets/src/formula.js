@@ -18,7 +18,8 @@ export const ERR = {
   na: '#N/A',
   num: '#NUM!',
   cycle: '#CYCLE!',
-  parse: '#ERROR!'
+  parse: '#ERROR!',
+  spill: '#SPILL!'
 }
 
 export class FormulaError {
@@ -178,14 +179,20 @@ export function toDisplay (stored, ctx) {
 
 // Moves a formula's relative references by (dr, dc), as copying it from one
 // cell to another does. Works on the A1 form.
-export function shiftFormula (display, dr, dc) {
+export const shiftFormula = (display, dr, dc) => moveRefs(display, (tok) => [tok.r + dr, tok.c + dc])
+// The same when rows become columns: from is where it was, to where it goes.
+export const turnFormula = (display, from, to) => moveRefs(display, (tok) => [to[0] + tok.c - from[1], to[1] + tok.r - from[0]], true)
+
+function moveRefs (display, place, turned = false) {
   if (typeof display !== 'string' || !display.startsWith('=')) return display
   let tokens
   try { tokens = tokenize(display.slice(1)) } catch { return display }
   return '=' + tokens.map((tok) => {
     if (tok.t !== 'ref' || tok.stored) return tok.text
-    const r = tok.absR || tok.r == null ? tok.r : tok.r + dr
-    const c = tok.absC || tok.c == null ? tok.c : tok.c + dc
+    // (Whole rows and columns have no other half to turn into.)
+    const [row, col] = turned && (tok.r == null || tok.c == null) ? [tok.r, tok.c] : place(tok)
+    const r = tok.absR || tok.r == null ? tok.r : row
+    const c = tok.absC || tok.c == null ? tok.c : col
     if ((r !== null && r < 0) || (c !== null && c < 0)) return '#REF!'
     return `${tok.sheet ? `${quoteSheet(tok.sheet)}!` : ''}${c === null ? '' : `${tok.absC ? '$' : ''}${colName(c)}`}${r === null ? '' : `${tok.absR ? '$' : ''}${r + 1}`}`
   }).join('')
@@ -512,11 +519,14 @@ export function dateFromSerial (n) {
 // Returns evaluate(sheetId, r, c) -> value, memoized for this snapshot.
 // names: the workbook's own names for things (upper case -> stored
 // formula). getLast: what a formula came to when the file was last saved
-// by a program that knows it, for one this can't work out.
-export function evaluator ({ ctx, getCell, getLast = null, getHidden = null, names = null, tables = null }) {
+// by a program that knows it, for one this can't work out. getSpillers: the
+// places on a sheet whose formulas may fill the cells beside them (see
+// maySpill), as [[r, c]].
+export function evaluator ({ ctx, getCell, getLast = null, getHidden = null, getSpillers = null, names = null, tables = null }) {
   const memo = new Map()
   const borrowed = new Set() // cells showing such an answer
   const visiting = new Set()
+  const looped = new Set() // cells that were asked for while being worked out
   const indexOf = new Map(ctx.sheets.map((s) => [s.id, { rows: new Map(s.rows.map((id, i) => [id, i])), cols: new Map(s.cols.map((id, i) => [id, i])) }]))
 
   const resolve = (tok, here) => {
@@ -531,17 +541,19 @@ export function evaluator ({ ctx, getCell, getLast = null, getHidden = null, nam
   const evaluate = (sheetId, r, c) => {
     const key = `${sheetId}|${r}|${c}`
     if (memo.has(key)) return memo.get(key)
-    if (visiting.has(key)) return fail(ERR.cycle)
+    if (visiting.has(key)) { looped.add(key); return fail(ERR.cycle) }
     const input = getCell(sheetId, r, c)
+    if (input == null || input === '') return spilledAt(sheetId, r, c) ?? null
     let value
     if (typeof input === 'string' && input.startsWith('=') && input.length > 1) {
       visiting.add(key)
       // (Something missing where it's needed is #VALUE!, never a crash.)
       try { value = run(compile(input), sheetId, { sheetId, r, c }) } catch { value = fail(ERR.value) } finally { visiting.delete(key) }
-      if (value?.range) value = value.range[0]?.[0] ?? null
+      if (value?.range) value = getSpillers && maySpill(input) ? looped.has(key) ? fail(ERR.cycle) : spill(sheetId, r, c, value.range) : value.range[0]?.[0] ?? null
     } else {
       value = literal(input)
     }
+    if (value?.lambda) value = fail('#CALC!')
     if (typeof value === 'number' && !Number.isFinite(value)) value = fail(ERR.num)
     if (isError(value) && getLast && (value.code === ERR.name || value.code === ERR.parse)) {
       const last = getLast(sheetId, r, c)
@@ -549,6 +561,38 @@ export function evaluator ({ ctx, getCell, getLast = null, getHidden = null, nam
     }
     memo.set(key, value)
     return value
+  }
+
+  // An answer that's a list or a table fills the empty cells to the right
+  // and below. If anything's in the way, it's #SPILL!.
+  const spills = new Map() // sheetId -> { from: [[r, c]], cells: 'r|c' -> [value, r, c of the formula] }
+  const spillsOf = (sheetId) => {
+    if (!spills.has(sheetId)) spills.set(sheetId, { from: getSpillers?.(sheetId) || [], cells: new Map() })
+    return spills.get(sheetId)
+  }
+  const spill = (sheetId, r, c, rows) => {
+    const { cells } = spillsOf(sheetId)
+    const ix = indexOf.get(sheetId)
+    const wide = rows[0]?.length || 0
+    // (Past the end of the sheet there's nowhere to show it; it's cut there.)
+    const list = []
+    for (let i = 0; i < rows.length && r + i < ix.rows.size; i++) {
+      for (let j = 0; j < wide && c + j < ix.cols.size; j++) {
+        if (!i && !j) continue
+        const there = getCell(sheetId, r + i, c + j)
+        if ((there != null && there !== '') || cells.has(`${r + i}|${c + j}`)) return fail(ERR.spill)
+        list.push([`${r + i}|${c + j}`, [rows[i][j] ?? 0, r, c]])
+      }
+    }
+    for (const [key, x] of list) cells.set(key, x)
+    return rows[0]?.[0] ?? null
+  }
+  // What a formula elsewhere put in an empty cell.
+  const spilledAt = (sheetId, r, c) => {
+    if (!getSpillers) return null
+    const s = spillsOf(sheetId)
+    for (const [r0, c0] of s.from) if (r0 <= r && c0 <= c && !visiting.has(`${sheetId}|${r0}|${c0}`)) evaluate(sheetId, r0, c0)
+    return s.cells.get(`${r}|${c}`)?.[0] ?? null
   }
 
   // Where a reference (or a name for one) points, for the functions that
@@ -634,6 +678,10 @@ export function evaluator ({ ctx, getCell, getLast = null, getHidden = null, nam
   }
   const here0 = { r: 0, c: 0 }
 
+  // What LET and LAMBDA name, innermost first.
+  let scope = null
+  const within = (up, names, values) => Object.assign(new Map(names.map((n, i) => [n, values[i] ?? null])), { up })
+
   // A range where one value is wanted: the one in line with the cell, as
   // Excel has always read =B2:B9*C2:C9 in row 5.
   const inLine = (p, cell) => {
@@ -664,6 +712,7 @@ export function evaluator ({ ctx, getCell, getLast = null, getHidden = null, nam
       case 'val': return node.v
       case 'err': return fail(node.code)
       case 'name': {
+        for (let s = scope; s; s = s.up) if (s.has(node.v)) return s.get(node.v)
         // (Upper case, as names don't mind; round in a circle is an error.)
         if (!names?.has(node.v)) return fail(ERR.name)
         if (visiting.has(node.v)) return fail(ERR.cycle)
@@ -735,9 +784,26 @@ export function evaluator ({ ctx, getCell, getLast = null, getHidden = null, nam
             const v = valuesAt(p)
             return v.range?.length === 1 && v.range[0].length === 1 ? v.range[0][0] : v
           }
+          case 'LET': {
+            const was = scope
+            try {
+              for (let i = 0; i + 2 < node.args.length; i += 2) {
+                if (node.args[i].k !== 'name') return fail(ERR.name)
+                scope = within(scope, [node.args[i].v], [arg(i + 1)])
+              }
+              return node.args.length % 2 ? arg(node.args.length - 1) : fail(ERR.value)
+            } finally { scope = was }
+          }
+          case 'LAMBDA': {
+            const takes = node.args.slice(0, -1)
+            if (!node.args.length || takes.some((a) => a.k !== 'name')) return fail(ERR.value)
+            const [body, up] = [node.args.at(-1), scope]
+            return { lambda: (...given) => { const was = scope; scope = within(up, takes.map((a) => a.v), given); try { return run(body, here, cell, true) } finally { scope = was } } }
+          }
           case 'ISREF': return Boolean(placeOf(node.args[0], here))
           case 'ISFORMULA': { const p = placeOf(node.args[0], here); return p ? String(getCell(p.sheetId, p.r0, p.c0) ?? '').startsWith('=') : fail(ERR.value) }
         }
+        for (let s = scope; s; s = s.up) if (s.get(node.name)?.lambda) return s.get(node.name).lambda(...node.args.map((_, i) => arg(i)))
         const fn = Object.hasOwn(FUNCTIONS, name) ? FUNCTIONS[name] : null
         if (!fn) return fail(ERR.name)
         const whole = !EACH.has(name)
@@ -769,6 +835,12 @@ export function evaluator ({ ctx, getCell, getLast = null, getHidden = null, nam
     }
     return fail(ERR.parse)
   }
+  // Every cell a formula elsewhere filled: [r, c, r and c of the formula].
+  evaluate.spilled = (sheetId) => {
+    const s = spillsOf(sheetId)
+    for (const [r, c] of s.from) evaluate(sheetId, r, c)
+    return [...s.cells].map(([key, [, r0, c0]]) => [...key.split('|').map(Number), r0, c0])
+  }
   evaluate.borrowed = (sheetId, r, c) => borrowed.has(`${sheetId}|${r}|${c}`)
   return evaluate
 }
@@ -795,7 +867,13 @@ const EACH = new Set(('ABS SQRT POWER MOD INT ROUND ROUNDUP ROUNDDOWN NOT LEN UP
 const KEY_FIRST = new Set(['VLOOKUP', 'HLOOKUP', 'MATCH', 'LOOKUP'])
 // These go over whatever's in some cells, skipping what isn't a number.
 const OVER_CELLS = new Set(['SUM', 'AVERAGE', 'MIN', 'MAX', 'COUNT', 'COUNTA', 'COUNTBLANK', 'PRODUCT', 'MEDIAN', 'STDEV', 'STDEV.S', 'STDEVP', 'STDEV.P', 'VAR', 'VAR.S', 'VARP', 'VAR.P', 'MODE', 'LARGE', 'SMALL', 'SUMSQ', 'GEOMEAN', 'HARMEAN', 'NPV', 'DEVSQ'])
-const LAZY = ['IF', 'IFERROR', 'IFNA', 'IFS', 'SWITCH', 'CHOOSE', 'ROW', 'COLUMN', 'ROWS', 'COLUMNS', 'OFFSET', 'INDIRECT', 'ISREF', 'ISFORMULA']
+const LAZY = ['LET', 'LAMBDA', 'IF', 'IFERROR', 'IFNA', 'IFS', 'SWITCH', 'CHOOSE', 'ROW', 'COLUMN', 'ROWS', 'COLUMNS', 'OFFSET', 'INDIRECT', 'ISREF', 'ISFORMULA']
+
+// Functions whose answer is a list or a table to show whole. (A plain range,
+// as in =B2:B9*2, still means the one in line with the cell, as in every
+// workbook from before there were these.)
+const SPILLS = /(?:^|[^A-Z0-9_.])(?:FILTER|SORT|SORTBY|UNIQUE|SEQUENCE|RANDARRAY|TRANSPOSE|TAKE|DROP|EXPAND|VSTACK|HSTACK|TOCOL|TOROW|WRAPROWS|WRAPCOLS|CHOOSEROWS|CHOOSECOLS|TEXTSPLIT|MAP|SCAN|BYROW|BYCOL|MAKEARRAY)\(/i
+export const maySpill = (formula) => SPILLS.test(formula)
 
 const single = (v) => (v?.range ? (v.range.length === 1 && v.range[0].length === 1 ? v.range[0][0] : fail(ERR.value)) : v)
 

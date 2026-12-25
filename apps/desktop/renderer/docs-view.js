@@ -13,6 +13,8 @@ import * as awarenessProtocol from 'y-protocols/awareness'
 import katex from 'katex'
 import { createDocsEditor, activeFormats, setBlock, pageGeometry, readPage, readLook, normalizePage, PAGE_SIZES, isSuggesting, withoutSuggestions, suggestionList, commentAnchors, wordCount, footnotesOf, fillPageLine, lineOn, MOST_COLUMNS, pagePlaces, placed } from '@commonplace/docs/editor'
 import { fontStack } from '@commonplace/docs/marks'
+import { brush, spacingItems, styleMenu } from './docs-looks.js'
+import { findBar } from './find-bar.js'
 import { $, el, svg, toast, openMenu, dialog, selectField, cleanError } from './ui.js'
 import { icons } from './icons.js'
 import { compareWith, mailMerge } from './docs-more.js'
@@ -31,11 +33,11 @@ import { META } from '@commonplace/core/container'
 const FONTS = [
   { label: 'Georgia', value: 'Georgia, serif' },
   { label: 'Times New Roman', value: '"Times New Roman", Times, serif' },
-  { label: $t('Palatino'), value: '"Palatino Linotype", Palatino, serif' },
-  { label: $t('Garamond'), value: 'Garamond, "EB Garamond", serif' },
-  { label: $t('Arial'), value: 'Arial, Helvetica, sans-serif' },
-  { label: $t('Calibri'), value: 'Calibri, Carlito, sans-serif' },
-  { label: $t('Verdana'), value: 'Verdana, sans-serif' },
+  { label: 'Palatino', value: '"Palatino Linotype", Palatino, serif' },
+  { label: 'Garamond', value: 'Garamond, "EB Garamond", serif' },
+  { label: 'Arial', value: 'Arial, Helvetica, sans-serif' },
+  { label: 'Calibri', value: 'Calibri, Carlito, sans-serif' },
+  { label: 'Verdana', value: 'Verdana, sans-serif' },
   { label: 'Courier New', value: '"Courier New", Courier, monospace' }
 ]
 const SIZES = [8, 9, 10, 10.5, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32, 36, 48, 60, 72]
@@ -103,7 +105,7 @@ export function mountDocs (o, { initialContent } = {}) {
   if (kind === 'paged') {
     applyPageGeometry()
     const pageMap = ydoc.getMap('page')
-    const onPage = () => { applyPageGeometry(); o.editor.storage.pagination?.refresh() }
+    const onPage = () => { applyPageGeometry(); o.editor.storage.pagination?.refresh(); syncToolbar() }
     pageMap.observe(onPage)
     // Shrink pages to fit narrow windows instead of scrolling sideways.
     const fit = new ResizeObserver(() => requestAnimationFrame(() => { if (state.open === o && fitPaper()) o.editor.storage.pagination?.refresh() }))
@@ -164,7 +166,7 @@ export function mountDocs (o, { initialContent } = {}) {
     },
     exportFormats: { md: $t('Markdown (.md)'), docx: $t('Word document (.docx)'), odt: $t('OpenDocument text (.odt)'), pdf: 'PDF' },
     exportHints: {
-      md: kind === 'paged' ? 'Keeps text and structure; drops page layout and fonts' : null,
+      md: kind === 'paged' ? $t('Keeps text and structure, without page layout or fonts') : null,
       docx: kind === 'paged' ? $t('Keeps pages, margins, fonts and alignment') : $t('Opens in Word, Pages and Google Docs'),
       odt: $t('Opens in LibreOffice and other OpenDocument apps'),
       pdf: $t('Exactly as the pages appear here')
@@ -311,7 +313,8 @@ function renderToolbar () {
       el('select', { class: 'tool-select tool-font', 'data-cmd': 'font', 'aria-label': $t('Font'), onchange: (e) => { const v = e.target.value; if (v && v !== 'mixed') o.editor.chain().focus().setFontFamily(v).run() } },
         ...FONTS.map((f) => el('option', { value: f.value }, f.label))),
       el('select', { class: 'tool-select tool-size', 'data-cmd': 'size', 'aria-label': $t('Font size'), onchange: (e) => { const v = e.target.value; if (v && v !== 'mixed') o.editor.chain().focus().setFontSize(`${v}pt`).run() } },
-        ...SIZES.map((n) => el('option', { value: String(n) }, String(n)))))
+        ...SIZES.map((n) => el('option', { value: String(n) }, String(n)))),
+      tool('styles', $t('Document styles'), icons.styles, (e, b) => styleMenu(o, b, { fonts: FONTS.map((f) => f.label) })))
   }
   groups.push([
     tool('bold', $t('Bold'), el('b', {}, 'B'), (e) => e.chain().focus().toggleBold().run(), { key: 'Mod-B' }),
@@ -321,14 +324,15 @@ function renderToolbar () {
     paged
       ? tool('color', $t('Text color'), icons.color, (e, b) => colorMenu(b))
       : tool('code', $t('Inline code'), el('code', {}, '</>'), (e) => e.chain().focus().toggleCode().run(), { key: 'Mod-E' }),
-    paged ? tool('highlight', $t('Highlight'), icons.highlight, (e, b) => highlightMenu(b)) : null
+    paged ? tool('highlight', $t('Highlight'), icons.highlight, (e, b) => highlightMenu(b)) : null,
+    tool('brush', $t('Copy formatting'), icons.brush, () => brush(o, syncToolbar))
   ].filter(Boolean))
   groups.push([
     tool('link', $t('Link'), icons.link, () => linkDialog(), { key: 'Mod-K' }),
     tool('math', $t('Math (LaTeX)'), icons.math, () => mathDialog({ display: false, latex: '' }))
   ])
   if (paged) {
-    groups[groups.length - 1].push(tool('align', $t('Alignment'), icons.alignLeft, (e, b) => alignMenu(b)))
+    groups[groups.length - 1].push(tool('align', $t('Alignment and line spacing'), icons.alignLeft, (e, b) => alignMenu(b)))
   }
   groups.push([
     tool('bulletList', $t('Bulleted list'), icons.bullets, (e) => e.chain().focus().toggleBulletList().run()),
@@ -392,6 +396,7 @@ function syncToolbar () {
   const f = activeFormats(o.editor)
   const press = (id, on) => { const b = $(`.tool[data-cmd="${id}"]`); if (b) b.setAttribute('aria-pressed', String(Boolean(on))) }
   for (const k of ['bold', 'italic', 'underline', 'strike', 'code', 'link', 'bulletList', 'orderedList', 'taskList', 'blockquote', 'table']) press(k, f[k])
+  press('brush', o.brush)
   press('color', f.color)
   press('highlight', f.highlight)
   const align = $('.tool[data-cmd="align"]')
@@ -426,8 +431,9 @@ function alignMenu (anchor) {
       .map(([value, label]) => ({ label, icon: ALIGN_ICONS[value], checked: current === value, onSelect: () => e.chain().focus().setTextAlign(value).run() })),
     { sep: true },
     { label: $t('Increase indent'), hint: $t('Tab'), onSelect: () => e.chain().focus().indent().run() },
-    { label: $t('Decrease indent'), hint: mac ? '\u21e7 Tab' : 'Shift+Tab', onSelect: () => e.chain().focus().outdent().run() }
-  ], { label: $t('Alignment and indent') })
+    { label: $t('Decrease indent'), hint: mac ? '\u21e7 Tab' : 'Shift+Tab', onSelect: () => e.chain().focus().outdent().run() },
+    ...spacingItems(e)
+  ], { label: $t('Alignment, indent and line spacing') })
 }
 
 function colorMenu (anchor) {
@@ -444,7 +450,7 @@ function tableMenu (anchor) {
   const e = state.open.editor
   if (!e.isActive('table')) {
     openMenu(anchor, [
-      { label: $t('Table'), hint: '3 × 3 table', onSelect: () => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
+      { label: $t('Table'), hint: $t('3 rows and 3 columns'), onSelect: () => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
       { label: $t('From a spreadsheet or a table…'), onSelect: () => insertEmbed(['sheet', 'table']) }
     ], { label: $t('Table') })
     return
@@ -630,52 +636,26 @@ function wordCountDialog (o) {
   })
 }
 
-// The find bar: matches highlight as you type; Enter goes to the next.
+// Matches highlight as you type.
 function openFind (o, { replace = false, text = null } = {}) {
-  if (!o.find) {
-    const query = el('input', { class: 'find-input', type: 'search', placeholder: $t('Find'), 'aria-label': $t('Find'), spellcheck: 'false' })
-    const repl = el('input', { class: 'find-input', placeholder: $t('Replace with'), 'aria-label': $t('Replace with'), spellcheck: 'false' })
-    const caseBox = el('input', { type: 'checkbox', 'aria-label': $t('Match case') })
-    const count = el('span', { class: 'find-count', 'aria-live': 'polite' })
-    const search = () => { o.editor.commands.setSearch(query.value, { caseSensitive: caseBox.checked }); syncFind(o) }
-    const next = () => { o.editor.commands.findNext(); syncFind(o) }
-    const close = () => { o.editor.commands.setSearch(''); o.find.remove(); o.find = null; o.editor.commands.focus() }
-    query.addEventListener('input', search)
-    caseBox.addEventListener('change', search)
-    query.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.shiftKey ? o.editor.commands.findPrevious() : next(); syncFind(o) } else if (e.key === 'Escape') close() })
-    repl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doReplace() } else if (e.key === 'Escape') close() })
-    const doReplace = () => { if (o.editor.isEditable) { o.editor.commands.replaceMatch(repl.value); syncFind(o) } }
-    const doAll = () => {
-      if (!o.editor.isEditable) return
-      if (o.editor.commands.replaceAll(repl.value)) toast($t('Replaced {lastReplaced}', { lastReplaced: o.editor.storage.search.lastReplaced }))
-      syncFind(o)
-    }
-    const replaceRow = el('div', { class: 'find-row find-replace' }, repl,
-      el('button', { type: 'button', class: 'btn btn-quiet', onclick: doReplace }, $t('Replace')),
-      el('button', { type: 'button', class: 'btn btn-quiet', onclick: doAll }, $t('Replace all')))
-    o.find = el('div', { class: 'find-bar', role: 'search' },
-      el('div', { class: 'find-row' }, query, count,
-        el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': $t('Previous match'), title: $t('Previous (Shift+Enter)'), onclick: () => { o.editor.commands.findPrevious(); syncFind(o) } }, '↑'),
-        el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': $t('Next match'), title: $t('Next (Enter)'), onclick: next }, '↓'),
-        el('label', { class: 'find-case', title: $t('Match case') }, caseBox, $t('Aa')),
-        el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': $t('Close find'), onclick: close }, '×')),
-      replaceRow)
-    o.find.query = query
-    o.find.replaceRow = replaceRow
-    o.find.count = count
-    $('#desk').parentElement.append(o.find)
-  }
-  o.find.replaceRow.hidden = !(replace && o.editor.isEditable)
+  const run = (name, ...args) => { const done = o.editor.commands[name](...args); syncFind(o); return done }
+  o.find ||= findBar({
+    search: (query, { matchCase }) => run('setSearch', query, { caseSensitive: matchCase }),
+    next: (back) => run(back ? 'findPrevious' : 'findNext'),
+    replace: (by) => run('replaceMatch', by),
+    replaceAll: (by) => { if (run('replaceAll', by)) toast($t('Replaced {lastReplaced}', { lastReplaced: o.editor.storage.search.lastReplaced })) },
+    closed: () => { o.editor.commands.setSearch(''); o.editor.commands.focus() },
+    editable: () => o.editor.isEditable
+  })
   const { from, to, empty } = o.editor.state.selection
-  if (text) { o.find.query.value = text; o.find.query.dispatchEvent(new Event('input')); o.editor.commands.findNext(); syncFind(o) } else if (!empty && !o.find.query.value) { o.find.query.value = o.editor.state.doc.textBetween(from, to, ' ').slice(0, 200); o.find.query.dispatchEvent(new Event('input')) }
-  o.find.query.focus()
-  o.find.query.select()
+  o.find.open({ replacing: replace, text, suggest: empty ? '' : o.editor.state.doc.textBetween(from, to, ' ').slice(0, 200) })
+  if (text) run('findNext')
 }
 
 function syncFind (o) {
   if (!o.find) return
   const s = o.editor.storage.search
-  o.find.count.textContent = !s.query ? '' : s.matches.length ? $t('{current} of {matchesCount}', { current: s.current >= 0 ? s.current + 1 : 0, matchesCount: s.matches.length }) : $t('No matches')
+  o.find.say({ at: s.current, of: s.matches.length })
   requestAnimationFrame(() => document.querySelector('.cp-found.current')?.scrollIntoView({ block: 'center' }))
 }
 

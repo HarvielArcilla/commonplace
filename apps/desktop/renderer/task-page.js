@@ -326,7 +326,7 @@ async function moveDialog (v, id) {
   const c = v.card(id)
   const res = await dialog({
     title: $t('Move “{title}”', { title: c.title || $t('Untitled task') }),
-    body: 'Everything on it goes too, and the tasks in it. Whoever has the place it goes to has it from then on; whoever only had it here doesn’t.',
+    body: $t('The task’s content and subtasks move with it. People with access to the new location can open it. People with access only to this location no longer can.'),
     fields: [field($t('To'), el('select', { name: 'to' }, ...places.map((f) => option(f.docId, f.title || $t('Untitled project'))), v.alone ? null : option('', $t('My inbox (only me)'))))],
     confirm: $t('Move')
   })

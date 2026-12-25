@@ -4,7 +4,7 @@
 import { $t, locale } from '@commonplace/words'
 import { readSprints, activeSprints } from '@commonplace/tasks/issues'
 import { clash, linksOn } from '@commonplace/tasks/links'
-import { timeline, burndown, velocity, pace } from '@commonplace/tasks/plan'
+import { timeline, burndown, velocity, pace, workload } from '@commonplace/tasks/plan'
 import { addDays, dayOf, daysBetween, weekday } from '@commonplace/tasks/days'
 import { el } from './ui.js'
 import { setDates } from './task-links.js'
@@ -149,16 +149,30 @@ function burn (b) {
     label(L, H - 6, dayName(b.days[0].day)), label(W - 12, H - 6, dayName(b.days.at(-1).day), 'end'),
     svgEl('line', { class: 'ideal', x1: x(0), y1: y(b.total), x2: x(b.days.length - 1), y2: y(0) }),
     svgEl('polyline', { class: 'left', points: past.map((d, i) => `${x(i)},${y(d.left)}`).join(' ') }),
-    ...past.map((d, i) => svgEl('circle', { class: 'left-dot', cx: x(i), cy: y(d.left), r: 4 }, tip(`${dayName(d.day)}: ${d.left} left`))))
+    ...past.map((d, i) => svgEl('circle', { class: 'left-dot', cx: x(i), cy: y(d.left), r: 4 }, tip($t('{day}: {n} left', { day: dayName(d.day), n: d.left })))))
 }
 
 // Bars side by side, two to a group: [{ name, a, b }].
 function bars (groups, [aName, bName]) {
   const most = Math.max(1, ...groups.flatMap((g) => [g.a, g.b]))
   return el('div', { class: 'report-bars' },
-    el('div', { class: 'report-groups' }, ...groups.map((g) => el('div', { class: 'report-group', title: `${g.name}: ${g.a} ${aName.toLowerCase()}, ${g.b} ${bName.toLowerCase()}` },
+    el('div', { class: 'report-groups' }, ...groups.map((g) => el('div', { class: 'report-group', title: `${g.name}. ${aName}: ${g.a}. ${bName}: ${g.b}` },
       el('span', { class: 'report-pair' }, el('i', { class: 'a', style: `height:${g.a / most * 100}%` }), el('i', { class: 'b', style: `height:${g.b / most * 100}%` })), el('span', { class: 'report-name' }, g.label ?? g.name)))),
     el('p', { class: 'report-key' }, el('i', { class: 'a' }), aName, el('i', { class: 'b' }), bName))
+}
+
+// Who has how much to do in the next weeks: darker is more.
+function loadTable (v, w) {
+  const people = w.people.filter((p) => p.id).map((p) => ({ ...p, name: v.names[p.id] || $t('Someone no longer in this project') })).sort((a, b) => a.name.localeCompare(b.name))
+  const none = w.people.find((p) => !p.id)
+  const open = (id) => { v.only.person = id || 'nobody'; v.see('list') }
+  const row = (p, name) => el('tr', {},
+    el('th', { scope: 'row' }, el('button', { type: 'button', class: 'link-button', title: $t('Show these tasks'), onclick: () => open(p.id) }, name)),
+    ...p.weeks.map((n) => el('td', { style: p.id && n ? `--load:${Math.round(n / (w.most || 1) * 60)}%` : null, class: n ? 'some' : '' }, n ? n.toLocaleString(locale()) : '')),
+    el('td', { class: 'undated' }, p.undated ? p.undated.toLocaleString(locale()) : ''))
+  return el('div', { class: 'load-scroll' }, el('table', { class: 'load-table' },
+    el('thead', {}, el('tr', {}, el('th'), ...w.weeks.map((x, i) => el('th', { scope: 'col' }, i ? month(x.from, { month: 'short', day: 'numeric' }) : $t('This week'))), el('th', { scope: 'col' }, $t('No date')))),
+    el('tbody', {}, ...people.map((p) => row(p, p.name)), none ? row(none, $t('No one yet')) : null)))
 }
 
 export function reports (v) {
@@ -168,6 +182,7 @@ export function reports (v) {
   const b = shown && burndown(ydoc, shown)
   const vel = velocity(ydoc)
   const p = pace(ydoc)
+  const load = workload(ydoc)
   const section = (title, note, ...body) => el('section', { class: 'page-section' }, el('h2', {}, title), note ? el('p', { class: 'page-hint' }, note) : null, ...body)
   return el('div', { class: 'reports' },
     section($t('Burndown'), b ? null : $t('Start a sprint to see its remaining work day by day.'),
@@ -175,6 +190,7 @@ export function reports (v) {
         sprints.length > 1 ? el('select', { class: 'tool-select', 'aria-label': $t('Sprint'), onchange: (e) => { v.report = e.target.value; v.render() } }, ...sprints.map((s) => el('option', { value: s.id, selected: s === shown || null }, s.name))) : el('p', { class: 'page-note' }, shown.name),
         b.total ? burn(b) : el('p', { class: 'page-hint' }, $t('This sprint is empty.')),
         b.total ? el('p', { class: 'report-key' }, el('i', { class: 'line' }), $t('{isPoints, select, true {Points} other {Tasks}} left', { isPoints: b.unit === 'points' }), el('i', { class: 'line dashed' }), $t('Ideal pace')) : null] : [])),
+    load.people.length ? section($t('Workload'), $t('Open {unit} per person and week, spread over each task’s working days. Overdue tasks count toward this week.', { unit: load.unit }), loadTable(v, load)) : null,
     vel.sprints.length ? section($t('Velocity'), vel.usual != null ? $t('Average of {usual} {unit} per sprint, based on the last {value}.', { usual: vel.usual, unit: vel.unit, value: Math.min(3, vel.sprints.length) }) : null, bars(vel.sprints.map((s) => ({ name: s.name, a: s.planned, b: s.finished })), [$t('Planned'), $t('Completed')])) : null,
     section($t('Throughput'), p.days != null ? $t('Average time to complete a task: {isDays, select, true {less than a day} other {{days, plural, one {# day} other {# days}}}}, from creation to completion.', { days: !(p.days < 1) ? Math.round(p.days) : '', isDays: p.days < 1 }) : null,
       p.weeks.some((w) => w.added || w.finished)

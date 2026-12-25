@@ -9,7 +9,7 @@ import { chartsOn, chartData, chartSvg, addChart, updateChart, deleteChart, CHAR
 import { el, toast, openMenu, dialog, selectField } from './ui.js'
 import { icons } from './icons.js'
 import { isDark as dark } from './theme.js'
-import { chartHtml } from './sheet-copy.js'
+import { chartHtml } from './sheet-clip.js'
 import { pictureThings } from './sheet-pictures.js'
 
 // The new chart goes beside everything already on the sheet.

@@ -3,6 +3,7 @@
 // document in Yjs, each with the id of the Yjs item that made it, so a
 // paragraph is known to be the same one after it's edited.
 
+import { lineOf } from './line-spacing.js'
 import { $t } from '@commonplace/words'
 import * as Y from 'yjs'
 import { fromAttributes, markKey, sameMarks, toMarks } from './marks.js'
@@ -30,11 +31,11 @@ function blocks (els, out, at) {
 
 function block (el, out, at) {
   const { suggested: _suggested, ...a } = el.getAttributes()
-  const base = { id: idOf(el), quote: at.quote, list: at.list, align: null, indent: 0, first: 0, tokens: [] }
+  const base = { id: idOf(el), quote: at.quote, list: at.list, align: null, indent: 0, first: 0, line: null, tokens: [] }
   switch (el.nodeName) {
     case 'paragraph':
     case 'heading':
-      out.push({ ...base, k: el.nodeName === 'heading' ? `h${Math.min(3, num(a.level) || 1)}` : 'p', align: a.textAlign && a.textAlign !== 'left' ? a.textAlign : null, indent: num(a.indent), first: num(a.firstLine), tokens: inline(el), edges: edges(el) })
+      out.push({ ...base, k: el.nodeName === 'heading' ? `h${Math.min(3, num(a.level) || 1)}` : 'p', align: a.textAlign && a.textAlign !== 'left' ? a.textAlign : null, indent: num(a.indent), first: num(a.firstLine), line: lineOf(a.lineSpacing), tokens: inline(el), edges: edges(el) })
       return
     case 'blockquote': blocks(el.toArray(), out, { ...at, quote: true }); return
     case 'bulletList':
@@ -111,12 +112,12 @@ export function keyOf (u) {
     else words.push(`${markKey(t.m)}\u0001${t.key}`)
     last = t.atom ? null : t.m
   }
-  return (u.said = JSON.stringify([u.k, u.fresh, u.align, u.indent, u.first, u.quote, u.mark, u.list && [u.list.kind, u.list.depth, u.list.item], u.image, u.latex, u.attrs?.ref, words, u.rows?.map((r) => [r.header, r.cells.map((c) => [c.colspan, c.rowspan, c.units.map(keyOf)])])]))
+  return (u.said = JSON.stringify([u.k, u.fresh, u.align, u.indent, u.first, u.line, u.quote, u.mark, u.list && [u.list.kind, u.list.depth, u.list.item], u.image, u.latex, u.attrs?.ref, words, u.rows?.map((r) => [r.header, r.cells.map((c) => [c.colspan, c.rowspan, c.units.map(keyOf)])])]))
 }
 
 export const seen = (t) => t.key !== undefined
 export const isPara = (u) => /^(p|h\d|code)$/.test(u.k)
-export const blank = () => ({ k: 'p', align: null, indent: 0, first: 0, quote: false, list: null, tokens: [], filler: true })
+export const blank = () => ({ k: 'p', align: null, indent: 0, first: 0, line: null, quote: false, list: null, tokens: [], filler: true })
 // The empty last line the editor always has, which isn't the file's.
 export const blankEnd = (u, real) => u.k === 'p' && !u.tokens.length && !u.list && !u.quote && (!real.length || real.at(-1).k !== 'p' || Boolean(real.at(-1).list) || real.at(-1).quote)
 
@@ -175,7 +176,7 @@ function inlineNodes (tokens) {
 }
 
 const line = (u) => {
-  const attrs = { textAlign: u.align, indent: u.indent, firstLine: u.first }
+  const attrs = { textAlign: u.align, indent: u.indent, firstLine: u.first, lineSpacing: u.line ?? null }
   const content = inlineNodes([u.before, ...u.tokens, u.after].filter(Boolean))
   return u.k[0] === 'h' && u.k !== 'hr' ? { type: 'heading', attrs: { level: Number(u.k[1]), ...attrs }, content } : { type: 'paragraph', attrs, content }
 }

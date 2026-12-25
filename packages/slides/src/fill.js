@@ -6,7 +6,7 @@ import { SLIDES, SLIDE_DATA, DECK } from './model.js'
 import { makeGrid } from './grid.js'
 import { newText, changeText, readText, keyOf } from './text.js'
 
-const PROPS = ['type', 'role', 'x', 'y', 'w', 'h', 'z', 'rot', 'flip', 'shape', 'path', 'fill', 'stroke', 'strokeW', 'size', 'align', 'valign', 'color', 'bold', 'src', 'alt', 'crop', 'label', 'style', 'look', 'parts', 'kind', 'stack', 'title', 'legend', 'up', 'numbers', 'ink', 'enter']
+const PROPS = ['type', 'role', 'x', 'y', 'w', 'h', 'z', 'rot', 'flip', 'shape', 'path', 'fill', 'stroke', 'strokeW', 'ends', 'field', 'size', 'align', 'valign', 'color', 'bold', 'src', 'alt', 'crop', 'label', 'style', 'look', 'parts', 'kind', 'stack', 'title', 'legend', 'up', 'numbers', 'ink', 'enter']
 const same = (a, b) => (a ?? null) === (b ?? null) || JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
 // Makes a presentation say what a file says, changing only what's
@@ -33,6 +33,7 @@ export function fill (ydoc, d) {
       }
       set(slide, 'bg', s.bg)
       set(slide, 'backdrop', s.backdrop?.key)
+      set(slide, 'hidden', s.hidden ? true : null)
       set(slide, 'transition', s.transition === 'none' ? null : s.transition)
       const notes = slide.get('notes')
       if (notes.toString() !== s.notes) { notes.delete(0, notes.length); notes.insert(0, s.notes) }

@@ -2,7 +2,8 @@
 // cells say, look like or work out to something else. Saving into a file
 // (xlsx/save.js, ods/save.js) starts from this.
 
-import { sheetList, sheetMap, context, evaluatorFor } from './model.js'
+import { cellKey, sheetList, sheetMap, context, evaluatorFor } from './model.js'
+import { isError, literal } from './formula.js'
 
 export const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 export const sorted = (o) => (o ? Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1))) : null)
@@ -11,7 +12,8 @@ export const sorted = (o) => (o ? Object.fromEntries(Object.entries(o).sort(([a]
 //   moves    sheet name (lower case) -> { name (null: gone), row, col:
 //            old index -> new, -1 if it's gone; undefined if none moved }
 //   changes  sheet id -> Map(row -> Map(col -> { cell, was, content, style,
-//            value })): value is a formula's new answer
+//            value, area })): value is a formula's new answer; area, how
+//            many { rows, cols } it fills (the others are noted as if typed)
 export function whatChanged (base, now, nameOf) {
   const was = sheetList(base)
   const is = sheetList(now)
@@ -72,5 +74,47 @@ export function whatChanged (base, now, nameOf) {
   }
   // (Nothing but answers that change by themselves, like RAND's: nothing.)
   if (!moved && is.length === was.length && ![...changes.values()].some((m) => [...m.values()].some((r) => [...r.values()].some((x) => !x.value)))) for (const m of changes.values()) m.clear()
+  if (moved || is.length !== was.length || [...changes.values()].some((m) => m.size)) for (const s of is) noteSpills(s, wasBy.get(s.id), base, now, evWas, evNow, changes.get(s.id))
   return { was, is, wasBy, isBy, moves, moved, changes, ctx, evNow }
 }
+
+// The cells a formula fills beside its own, for the ones that fill others
+// than they did, or with something else.
+function noteSpills (s, old, base, now, evWas, evNow, map) {
+  const by = (ev, sheet) => {
+    const from = new Map() // where the formula is -> [[r, c, value]]
+    for (const [r, c, r0, c0] of sheet ? ev.spilled(sheet.id) : []) {
+      const key = cellKey(sheet.rows[r0], sheet.cols[c0])
+      if (!from.has(key)) from.set(key, { r0, c0, cells: [] })
+      from.get(key).cells.push([r - r0, c - c0, ev(sheet.id, r, c)])
+    }
+    return from
+  }
+  const [a, b] = [by(evWas, old), by(evNow, s)]
+  if (!a.size && !b.size) return
+  const cells = sheetMap(now, s.id).get('cells')
+  const before = old ? sheetMap(base, s.id).get('cells') : new Map()
+  const note = (r, c, change) => {
+    if (!map.has(r)) map.set(r, new Map())
+    if (!map.get(r).get(c)?.content || change.area) map.get(r).set(c, change)
+  }
+  // (What it filled and doesn't now is empty again.)
+  for (const [key, x] of a) {
+    const y = b.get(key)
+    for (const [i, j] of x.cells) {
+      if (y?.cells.some(([k, l]) => k === i && l === j)) continue
+      const [r, c] = [s.rows.indexOf(old.rows[x.r0 + i]), s.cols.indexOf(old.cols[x.c0 + j])]
+      if (r >= 0 && c >= 0) note(r, c, { cell: cells.get(cellKey(s.rows[r], s.cols[c])) || null, was: before.get(cellKey(s.rows[r], s.cols[c])), content: true, style: false })
+    }
+  }
+  for (const [key, x] of b) {
+    if (same(a.get(key)?.cells, x.cells) && !map.get(x.r0)?.get(x.c0)?.content) continue
+    const area = { rows: 1 + Math.max(...x.cells.map(([i]) => i)), cols: 1 + Math.max(...x.cells.map(([, j]) => j)) }
+    note(x.r0, x.c0, { cell: cells.get(key), was: before.get(key), content: true, style: !same(sorted(before.get(key)?.s), sorted(cells.get(key).s)), area })
+    for (const [i, j, v] of x.cells) {
+      const at = cellKey(s.rows[x.r0 + i], s.cols[x.c0 + j])
+      note(x.r0 + i, x.c0 + j, { cell: { v: asTyped(v), s: cells.get(at)?.s }, was: before.get(at), content: true, style: !same(sorted(before.get(at)?.s), sorted(cells.get(at)?.s)) })
+    }
+  }
+}
+const asTyped = (v) => (v == null ? '' : isError(v) ? v.code : typeof v === 'boolean' ? String(v).toUpperCase() : typeof v === 'number' ? String(v) : literal(v) === v ? v : `'${v}`)

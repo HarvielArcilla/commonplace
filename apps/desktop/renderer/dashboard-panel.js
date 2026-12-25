@@ -127,7 +127,7 @@ export function openTilePanel (v, id) {
     const cols = v.cols?.get(id) || []
     const title = el('input', { type: 'text', value: t.title, placeholder: t.kind === 'words' ? $t('None') : $t('Calculated from the data shown'), 'aria-label': $t('Title'), maxlength: '200', onchange: () => put({ title: title.value.trim() || null }) })
     const out = [part(null, row($t('Title'), title))]
-    if (t.kind === 'words') out.push(part($t('Text'), el('textarea', { rows: '12', 'aria-label': $t('Text'), oninput: (e) => put({ words: e.target.value }) }, t.words), el('p', { class: 'fineprint-plain' }, 'Markdown: # for a heading, **bold**, - for a list, [a link](https://…).')))
+    if (t.kind === 'words') out.push(part($t('Text'), el('textarea', { rows: '12', 'aria-label': $t('Text'), oninput: (e) => put({ words: e.target.value }) }, t.words), el('p', { class: 'fineprint-plain' }, $t('Supports Markdown: # for a heading, **bold**, - for a list, [a link](https://…).'))))
     else if (t.kind === 'filter') {
       const all = [...filterable(v).values()]
       out.push(part($t('Column to filter'), row($t('Column'), choose($t('Column'), [['', $t('Choose…')], ...(t.column && !all.some((c) => c.name.toLowerCase() === t.column.toLowerCase()) ? [[t.column, t.column]] : []), ...all.map((c) => [c.name, c.name])], t.column, (column) => put({ column, title: t.title || column }))),

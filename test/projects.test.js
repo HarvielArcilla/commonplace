@@ -227,6 +227,12 @@ test('the summary: days I changed things, what takes the space, what got finishe
   assert.deepEqual(s.tasks.weeks.at(-1), { to: now + 7 * 60e3, all: 1, mine: 1 })
   assert.deepEqual(s.projects.map((p) => [p.title, p.status, p.total, p.done]), [['Site', 'active', 1, 1], ['Launch', 'done', 0, 0]])
 
+  // Uploads that are the same, whatever they're called.
+  assert.deepEqual(s.space.identical, [])
+  const file = (name, text) => { const p = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cp-same-')), name); fs.writeFileSync(p, text); return d.upload(p) }
+  const [x, y] = [await file('One.txt', 'the same'), await file('Copy of one.txt', 'the same'), await file('Other.txt', 'not that')]
+  assert.deepEqual((await d.summary(now)).space.identical.map((g) => [g.bytes, new Set(g.files.map((f) => f.docId))]), [[8, new Set([x, y])]])
+
   // Files from before days were counted are found once, by when they were made.
   d.index.getMap('days').delete('before')
   d.files.set(a, { ...d.files.get(a), addedAt: now - 40 * 864e5 })

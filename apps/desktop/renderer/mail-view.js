@@ -308,7 +308,7 @@ async function settings (v) {
 async function forget (v) {
   const res = await dialog({
     title: $t('Disconnect on this computer?'),
-    body: 'This computer forgets the password and stops fetching mail. The mail already here stays for everyone; another computer that connected keeps fetching.',
+    body: $t('This computer removes the password and stops retrieving mail. Existing messages remain available to everyone, and other connected computers continue to retrieve mail.'),
     confirm: $t('Disconnect'),
     danger: true
   })

@@ -50,7 +50,7 @@ export async function showReading (goal) {
         tile($t('This week'), time(week), $t('{time} per day', { time: time(week / 7) })),
         tile($t('Reading speed'), r.pace ? `${Math.round(r.pace)}` : '–', r.pace ? $t('words per minute') : $t('available after more reading')),
         tile($t('Total'), time(r.all.seconds), `${r.all.pages.toLocaleString(locale())} pages`)),
-      bars($t('Last 30 days'), days.map((d, i) => ({ value: seconds(d), name: fromDayKey(d).toLocaleDateString(locale(), { weekday: 'long', month: 'long', day: 'numeric' }), tick: i % 7 === 1 ? fromDayKey(d).toLocaleDateString(locale(), { month: 'short', day: 'numeric' }) : '' })), { at: goal * 60, label: `${goal} min` }),
+      bars($t('Last 30 days'), days.map((d, i) => ({ value: seconds(d), name: fromDayKey(d).toLocaleDateString(locale(), { weekday: 'long', month: 'long', day: 'numeric' }), tick: i % 7 === 1 ? fromDayKey(d).toLocaleDateString(locale(), { month: 'short', day: 'numeric' }) : '' })), { at: goal * 60, label: $t('{n} min', { n: goal }) }),
       bars($t('Time of day'), r.hours.map((value, h) => ({ value, name: hourName(h), tick: h % 6 === 0 ? hourName(h) : '' }))),
       el('table', { class: 'read-books' },
         el('thead', {}, el('tr', {}, ...[$t('Book'), $t('Time'), $t('Days'), $t('Last read')].map((h) => el('th', {}, h)))),

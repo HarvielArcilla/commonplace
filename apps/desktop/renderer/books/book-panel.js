@@ -68,7 +68,7 @@ export function bookPanel (book, { onClose = () => {} } = {}) {
   // ---- ready-made ways, and your own --------------------------------------------------
 
   const LOOKS = {
-    text: (v) => el('span', { class: 'look-text', style: `font-family:${v.font === 'publisher' ? stackOf($t('Literata')) : stackOf(v.font)};font-weight:${v.fontWeight};line-height:${Math.min(1.9, v.lineHeight)};letter-spacing:${v.letterSpacing}em;word-spacing:${v.wordSpacing}em;text-align:${v.textAlign === 'justify' ? 'justify' : 'left'}` }, $t('The lamp threw a soft circle of light across the open page.')),
+    text: (v) => el('span', { class: 'look-text', style: `font-family:${v.font === 'publisher' ? stackOf('Literata') : stackOf(v.font)};font-weight:${v.fontWeight};line-height:${Math.min(1.9, v.lineHeight)};letter-spacing:${v.letterSpacing}em;word-spacing:${v.wordSpacing}em;text-align:${v.textAlign === 'justify' ? 'justify' : 'left'}` }, $t('The lamp threw a soft circle of light across the open page.')),
     colors (v) {
       const t = themeOf(v)
       return el('span', { class: 'look-colors', style: `--bg:${t.bg};--fg:${t.fg};--link:${t.link};filter:brightness(${v.brightness / 100})` }, $t('Aa'))

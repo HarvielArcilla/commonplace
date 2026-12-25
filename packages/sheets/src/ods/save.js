@@ -7,13 +7,14 @@ import { attr, kids, xmlOf, openTag, withAttrs, splice, within, esc, writeText, 
 import { formatValue, sheetMap, DEFAULT_WIDTH } from '../model.js'
 import { isError, toDisplay } from '../formula.js'
 import { same, sorted, whatChanged } from '../changes.js'
+import { namesChanged } from '../names.js'
 import { mergesOn, PICTURES } from '../merges.js'
 import { Ods, cellRuns, EPOCH } from './read.js'
 import { toOpenFormula, moveOpenFormula, movePlaces } from './formulas.js'
 import { styleOfCode } from './formats.js'
 
 const DAY = 86400000
-const VALUE = ['office:value-type', 'calcext:value-type', 'office:value', 'office:date-value', 'office:time-value', 'office:boolean-value', 'office:string-value', 'office:currency', 'table:formula']
+const VALUE = ['office:value-type', 'calcext:value-type', 'office:value', 'office:date-value', 'office:time-value', 'office:boolean-value', 'office:string-value', 'office:currency', 'table:formula', 'table:number-matrix-columns-spanned', 'table:number-matrix-rows-spanned']
 const PLACES = /\b(table:(?:cell-range-address|target-range-address|base-cell-address|cell-address|table-background-cell-range|end-cell-address|source-cell-range-addresses|target-cell-address|content-validation-name-x|print-ranges)|calcext:(?:target-range-address|base-cell-address)|chart:(?:values-cell-range-address|label-cell-address)|loext:cell-range-address|draw:notify-on-update-of-ranges)="([^"]*)"/g
 
 // The last row there's anything in. (Not Math.max(...): a long sheet has more
@@ -57,9 +58,23 @@ export async function saveOds (bytes, base, now) {
   }
   const styles = o.styles.edit()
   if (styles) edits.push(styles)
-  if (!edits.length) return bytes
-  o.odf.set('content.xml', splice(content, edits))
+  const names = namesChanged(base, now)
+  if (!edits.length && !names.set.length && !names.gone.length) return bytes
+  o.odf.set('content.xml', withNames(splice(content, edits), names, is[0].name))
   return o.odf.toBuffer()
+}
+
+// Names for places, given or taken away since.
+function withNames (xml, { set, gone }, first) {
+  const changed = new Set([...set.map(([name]) => name), ...gone])
+  if (!changed.size) return xml
+  // (The workbook's own come after its last sheet; a sheet has its own inside.)
+  const from = Math.max(xml.lastIndexOf('</table:table>'), xml.lastIndexOf('<office:spreadsheet'))
+  let rest = xml.slice(from).replace(/<table:named-(?:range|expression)\b[^>]*?\btable:name="([^"]*)"[^>]*?(?:\/>|>[\s\S]*?<\/table:named-(?:range|expression)>)/g, (all, name) => (changed.has(name.toUpperCase()) ? '' : all))
+  const added = set.map(([name, f]) => `<table:named-expression table:name="${esc(name)}" table:base-cell-address="${esc(`$'${first.replace(/'/g, "''")}'.$A$1`)}" table:expression="${esc(toOpenFormula(`=${f}`).replace(/^of:=/, ''))}"/>`).join('')
+  if (rest.includes('</table:named-expressions>')) rest = rest.replace('</table:named-expressions>', () => `${added}</table:named-expressions>`)
+  else if (added) rest = rest.replace(/<table:(?:database-ranges|data-pilot-tables|consolidation|dde-links)\b|<\/office:spreadsheet>/, (next) => `<table:named-expressions>${added}</table:named-expressions>${next}`)
+  return xml.slice(0, from) + rest.replace(/<table:named-expressions>\s*<\/table:named-expressions>/, '')
 }
 
 // Which cells are merged now, and the pictures in them, as changes to the
@@ -268,6 +283,7 @@ class Cells {
     const at = {}
     const shown = formatValue(v, st)
     if (String(cell.v).startsWith('=')) at['cp:formula'] = toOpenFormula(toDisplay(cell.v, { ...this.ctx, sheetId: this.sheet.id }))
+    if (change.area) Object.assign(at, { 'table:number-matrix-columns-spanned': change.area.cols, 'table:number-matrix-rows-spanned': change.area.rows })
     if (isError(v)) Object.assign(at, { 'office:value-type': 'string', 'office:string-value': '' })
     else if (typeof v === 'number') {
       const kind = { percent: 'percentage', currency: 'currency', date: 'date' }[st?.nf] || 'float'

@@ -6,6 +6,8 @@
 import { format as formatNumber } from 'numfmt'
 
 // What takes one value at a time (so, over a range, gives a range).
+const MOST = 100000 // cells a function makes up out of nothing
+
 export const EACH_MORE = 'SIN COS TAN ASIN ACOS ATAN ATAN2 SINH COSH TANH EXP LN LOG LOG10 SIGN TRUNC CEILING FLOOR CEILING.MATH FLOOR.MATH MROUND EVEN ODD FACT COMBIN PERMUT QUOTIENT RADIANS DEGREES BITAND BITOR BITXOR DATE YEAR MONTH DAY HOUR MINUTE SECOND WEEKDAY WEEKNUM ISOWEEKNUM EDATE EOMONTH DATEVALUE TIMEVALUE TIME DAYS DATEDIF YEARFRAC DAYS360 PROPER SUBSTITUTE REPLACE FIND SEARCH EXACT REPT CHAR CODE UNICHAR UNICODE CLEAN VALUE NUMBERVALUE TEXT FIXED DOLLAR T N ISERR ISNA ISLOGICAL ISNONTEXT ISEVEN ISODD TEXTBEFORE TEXTAFTER NORM.DIST NORMDIST NORM.S.DIST NORMSDIST NORM.INV NORMINV NORM.S.INV NORMSINV BASE DEC2BIN DEC2HEX BIN2DEC HEX2DEC'
 
 export function moreFunctions (f) {
@@ -32,6 +34,14 @@ export function moreFunctions (f) {
   const mean = (n) => total(n) / n.length
   const spread = (n) => { const m = mean(n); return n.reduce((a, b) => a + (b - m) ** 2, 0) }
   const transpose = (rows) => rows[0].map((_, c) => rows.map((r) => r[c]))
+  // (Nothing left of a list isn't a list.)
+  const some = (rows) => (rows.length && rows[0].length ? one(rows) : fail('#CALC!'))
+  const ends = (t, down, across, cut) => { const rows = down == null ? t : cut(t, down); return across == null ? rows : rows.map((r) => cut(r, across)) }
+  // The kth of n, counted from the end if it's less than nothing.
+  const nth = (k, n) => { const i = num(k); return isError(i) ? i : !i || Math.abs(i) > n ? fail(ERR.value) : Math.trunc(i) > 0 ? Math.trunc(i) - 1 : n + Math.trunc(i) }
+  // A table as one list, leaving out empty cells (1), errors (2) or both (3).
+  const kept = (v, skip, across) => { const k = num(skip ?? 0); const by = bool(across ?? false); return [k, by].find(isError) || (by ? transpose(grid(v)) : grid(v)).flat().filter((x) => !((k & 1 && (x == null || x === '')) || (k & 2 && isError(x)))) }
+  const wrapped = (v, n, pad) => { const l = grid(v).flat(); const w = num(n); if (isError(w)) return w; if (w < 1) return fail(ERR.num); const rows = []; for (let i = 0; i < l.length; i += Math.trunc(w)) rows.push(Array.from({ length: Math.trunc(w) }, (_, c) => (i + c < l.length ? l[i + c] : pad ?? fail(ERR.na)))); return one(rows) }
   const guard = (fn) => (args) => { const bad = args.find(isError); return bad || fn(args) }
 
   // How values sort: numbers, then text, then true and false.
@@ -300,7 +310,7 @@ export function moreFunctions (f) {
       const clean = [2, 3, 6, 7].includes(o) ? rest.map((a) => (a?.range ? { range: a.range.map((r) => r.map((v) => (isError(v) ? null : v))) } : isError(a) ? { range: [[null]] } : a)) : rest
       return clean.find(isError) || FUNCTIONS[fn](clean)
     },
-    SEQUENCE: N((rows, cols, from, by) => (rows * cols > 100000 || rows < 1 || cols < 1 ? NaN : one(Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => from + (r * cols + c) * by)))), [undefined, 1, 1, 1]),
+    SEQUENCE: N((rows, cols, from, by) => (rows * cols > MOST || rows < 1 || cols < 1 ? NaN : one(Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => from + (r * cols + c) * by)))), [undefined, 1, 1, 1]),
     MMULT: guard(([a, b]) => { const x = grid(a); const y = grid(b); return x[0].length !== y.length || [...x.flat(), ...y.flat()].some((v) => typeof v !== 'number') ? fail(ERR.value) : one(x.map((r) => y[0].map((_, c) => r.reduce((s, v, i) => s + num(v) * num(y[i][c]), 0)))) }),
     BASE: N((n, b, w) => Math.trunc(n).toString(b).toUpperCase().padStart(w, '0'), [undefined, undefined, 0]),
     DEC2BIN: N((n, w) => (n < 0 ? (n + 1024) : n).toString(2).padStart(w, '0'), [undefined, 0]), DEC2HEX: N((n, w) => (n < 0 ? n + 2 ** 40 : n).toString(16).toUpperCase().padStart(w, '0'), [undefined, 0]),
@@ -357,7 +367,22 @@ export function moreFunctions (f) {
     UNIQUE: ([v]) => { const seen = new Set(); return one(grid(v).filter((r) => { const k = JSON.stringify(r.map((x) => (typeof x === 'string' ? x.toLowerCase() : x))); return !seen.has(k) && seen.add(k) })) },
     SORT: ([v, by, way]) => { const k = num(by ?? 1) - 1; const d = num(way ?? 1); return one([...grid(v)].sort((a, b) => order(a[k], b[k]) * d)) },
     SORTBY: ([v, ...by]) => { const keys = []; for (let i = 0; i < by.length; i += 2) keys.push([line(by[i]), num(by[i + 1] ?? 1)]); return one(grid(v).map((r, i) => [r, i]).sort((a, b) => { for (const [l, d] of keys) { const o = order(l[a[1]], l[b[1]]) * d; if (o) return o } return a[1] - b[1] }).map(([r]) => r)) },
-    TAKE: ([v, n]) => { const t = grid(v); const k = num(n); return one(k < 0 ? t.slice(k) : t.slice(0, k)) }, DROP: ([v, n]) => { const t = grid(v); const k = num(n); const r = k < 0 ? t.slice(0, k) : t.slice(k); return r.length ? one(r) : fail('#CALC!') },
+    // (By rows, by columns, or both.)
+    TAKE: ([v, down, across]) => { const [a, b] = [down, across].map((x) => (x == null ? null : num(x))); return [a, b].find(isError) || some(ends(grid(v), a, b, (l, k) => (k < 0 ? l.slice(k) : l.slice(0, k)))) },
+    DROP: ([v, down, across]) => { const [a, b] = [down, across].map((x) => (x == null ? null : num(x))); return [a, b].find(isError) || some(ends(grid(v), a, b, (l, k) => (k < 0 ? l.slice(0, k) : l.slice(k)))) },
+    CHOOSEROWS: ([v, ...which]) => { const t = grid(v); const at = flat(which).map((k) => nth(k, t.length)); return at.find(isError) || some(at.map((i) => t[i])) },
+    CHOOSECOLS: ([v, ...which]) => { const t = grid(v); const at = flat(which).map((k) => nth(k, t[0].length)); return at.find(isError) || some(t.map((r) => at.map((i) => r[i]))) },
+    HSTACK: (args) => { const g = args.map(grid); const h = Math.max(...g.map((t) => t.length)); return one(Array.from({ length: h }, (_, i) => g.flatMap((t) => t[i] || Array(t[0].length).fill(fail(ERR.na))))) },
+    TOCOL: ([v, skip, across]) => { const l = kept(v, skip, across); return isError(l) ? l : some(l.map((x) => [x])) }, TOROW: ([v, skip, across]) => { const l = kept(v, skip, across); return isError(l) ? l : some(l.length ? [l] : []) },
+    WRAPROWS: ([v, n, pad]) => wrapped(v, n, pad), WRAPCOLS: ([v, n, pad]) => { const w = wrapped(v, n, pad); return w?.range ? one(transpose(w.range)) : w },
+    EXPAND: ([v, h, w, pad]) => { const t = grid(v); const a = h == null ? t.length : num(h); const b = w == null ? t[0].length : num(w); const bad = [a, b].find(isError); if (bad) return bad; if (a < t.length || b < t[0].length || a * b > MOST) return fail(ERR.value); return one(Array.from({ length: a }, (_, r) => Array.from({ length: b }, (_, c) => t[r]?.[c] ?? (r < t.length && c < t[0].length ? null : pad ?? fail(ERR.na))))) },
+    RANDARRAY: N((h, w, lo, hi, whole) => (h < 1 || w < 1 || h * w > MOST ? NaN : one(Array.from({ length: h }, () => Array.from({ length: w }, () => (whole ? Math.floor(lo + Math.random() * (hi - lo + 1)) : lo + Math.random() * (hi - lo)))))), [1, 1, 0, 1, 0]),
+    // With a LAMBDA to do for each.
+    MAP: (args) => { const f = args.at(-1)?.lambda; const g = args.slice(0, -1).map(grid); return f && g.length ? one(g[0].map((row, r) => row.map((_, c) => f(...g.map((t) => t[r]?.[c] ?? null))))) : fail(ERR.value) },
+    REDUCE: ([start, v, f]) => (f?.lambda ? grid(v).flat().reduce((sum, x) => f.lambda(sum, x), start) : fail(ERR.value)),
+    SCAN: ([start, v, f]) => { if (!f?.lambda) return fail(ERR.value); let sum = start; return one(grid(v).map((row) => row.map((x) => (sum = f.lambda(sum, x))))) },
+    BYROW: ([v, f]) => (f?.lambda ? one(grid(v).map((row) => [f.lambda({ range: [row] })])) : fail(ERR.value)), BYCOL: ([v, f]) => (f?.lambda ? one([transpose(grid(v)).map((col) => f.lambda({ range: col.map((x) => [x]) }))]) : fail(ERR.value)),
+    MAKEARRAY: ([h, w, f]) => { const a = num(h); const b = num(w); return [a, b].find(isError) || (!f?.lambda || a < 1 || b < 1 || a * b > MOST ? fail(ERR.value) : one(Array.from({ length: a }, (_, r) => Array.from({ length: b }, (_, c) => f.lambda(r + 1, c + 1))))) },
     VSTACK: (args) => { const w = Math.max(...args.map((a) => grid(a)[0].length)); return one(args.flatMap(grid).map((r) => [...r, ...Array(w - r.length).fill(fail(ERR.na))])) },
     ADDRESS: ([r, c, abs, a1, sheet]) => { const row = num(r); const col = num(c); const k = num(abs ?? 1); let s = ''; for (let n = col; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + (n - 1) % 26) + s; return `${sheet == null ? '' : `${/^\w+$/.test(sheet) ? sheet : `'${sheet}'`}!`}${k === 1 || k === 3 ? '$' : ''}${s}${k <= 2 ? '$' : ''}${row}` },
     HYPERLINK: ([to, label]) => label ?? to,

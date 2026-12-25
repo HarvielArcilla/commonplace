@@ -531,7 +531,7 @@ function studio (o, ydoc) {
   v.trackMenu = (e, t) => openMenu(v.pointAt(e), v.ro ? [] : [
     { label: $t('Copy'), onSelect: () => { v.step(); const id = copyTrack(ydoc, t.id); draw(); v.pick({ track: id }) } },
     t.kind === 'notes' || t.kind === 'drums' ? { label: $t('Bounce to audio'), hint: $t('With its effects, as it sounds now'), onSelect: () => bounce(t) } : null,
-    t.kind !== 'bus' ? { label: $t('Route through a new bus'), onSelect: () => { v.step(); const bus = addTrack(ydoc, 'bus', { name: `${t.name} bus` }); setTrack(ydoc, t.id, { out: bus }) } } : null,
+    t.kind !== 'bus' ? { label: $t('Route through a new bus'), onSelect: () => { v.step(); const bus = addTrack(ydoc, 'bus', { name: $t('{name} bus', { name: t.name }) }); setTrack(ydoc, t.id, { out: bus }) } } : null,
     { sep: true },
     { label: $t('Delete'), danger: true, onSelect: () => { v.step(); removeTrack(ydoc, t.id) } }
   ].filter(Boolean), { label: KINDS[t.kind] })
