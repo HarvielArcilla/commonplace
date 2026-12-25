@@ -212,4 +212,5 @@ These sync only between one person's own computers.
 | `devices`, `alwaysOn`, `layout`, `dismissed` | Map | my computers, the servers I use, how the Drive looks, files I removed | per name |
 | `guests`, `links`, `checked` | Map | guests, links I've made, when access was last looked over | whole, by id |
 | `notes`, `notesInfo`, `places` | Map | my highlights and notes, and where I am in each book | per field |
+| `reading` | Map | `'<day>\|<computer>\|<file>'`: time spent reading, pages and words | each computer writes only its own, which only grows; added up when shown (proved in `proofs/Counts.lean`) |
 | `looked`, `days` | Map | when I last looked at a project; which days I made changes | whole; a name per computer, added up |

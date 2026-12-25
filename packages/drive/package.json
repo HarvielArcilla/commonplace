@@ -5,7 +5,8 @@
   "main": "src/index.js",
   "exports": {
     ".": "./src/index.js",
-    "./local-folders": "./src/local-folders.js"
+    "./local-folders": "./src/local-folders.js",
+    "./reading": "./src/reading.js"
   },
   "dependencies": {
     "@commonplace/core": "0.1.0",

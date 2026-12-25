@@ -44,6 +44,7 @@ import { Mail } from './mail.js'
 import { importIcs } from '@commonplace/calendar/ics'
 import { looksLikeText, decodeText, MAX_CODE_BYTES } from '@commonplace/code'
 import { FILE_SCHEME_DEF, serveFiles, viewerFor, fileUrl } from './file-stream.js'
+import { drawBookPage, pictureOf, closeBookPages, isBookPages } from './book-pages.js'
 import { PAGE_SCHEME_DEF, servePages, keepForPage, isPage, PAGE_SCHEME } from './page-scheme.js'
 import { LocalDocs, CODE_TOO, LOCAL_SCHEME_DEF, serveLocal } from './local-docs.js'
 import { writeDeck } from '@commonplace/slides/deck-write'
@@ -287,6 +288,7 @@ function askToUnlock () {
 // syncing meanwhile, as they do with the window closed.
 async function lockNow () {
   if (!lock.on || unlocking) return
+  closeBookPages()
   for (const w of BrowserWindow.getAllWindows()) w.hide()
   send('locked')
   await askToUnlock()
@@ -298,7 +300,7 @@ function watchIdle () {
   setInterval(() => {
     const minutes = lock.on ? lock.idleMinutes : 0
     // (Not while a video or a call is heard, or slides are up.)
-    if (!minutes || unlocking || powerMonitor.getSystemIdleTime() < minutes * 60 || win?.webContents.isCurrentlyAudible() || BrowserWindow.getAllWindows().length > 1) return
+    if (!minutes || unlocking || powerMonitor.getSystemIdleTime() < minutes * 60 || win?.webContents.isCurrentlyAudible() || BrowserWindow.getAllWindows().filter((w) => !isBookPages(w)).length > 1) return
     lockNow()
   }, 10e3).unref()
   for (const on of ['suspend', 'lock-screen']) powerMonitor.on(on, () => { if (lock.on && lock.idleMinutes) lockNow() })
@@ -358,7 +360,9 @@ function createWindow () {
   // Calls: the microphone and camera when the window asks (the system asks
   // the person the first time), and the screen or window they picked.
   const ses = win.webContents.session
-  ses.setPermissionRequestHandler((wc, permission, done) => done(['media', 'midi', 'display-capture', 'notifications', 'clipboard-sanitized-write', 'fullscreen'].includes(permission)))
+  // (Only for the app's own pages, never for one shown in it. The typefaces
+  // installed here can be chosen from: their names aren't kept or sent.)
+  ses.setPermissionRequestHandler((wc, permission, done, details) => done(wc === win?.webContents && String(details.requestingUrl).startsWith('file:') && ['media', 'midi', 'display-capture', 'notifications', 'clipboard-sanitized-write', 'fullscreen', 'local-fonts'].includes(permission)))
   ses.setDisplayMediaRequestHandler(async (_req, done) => {
     const id = pickedScreen
     pickedScreen = null
@@ -374,7 +378,7 @@ function createWindow () {
     e.preventDefault()
     send('tab:key', ...does)
   })
-  win.on('closed', () => { win = null; windowReady = false; for (const id of seeing) seen(id); openDocs.clear() })
+  win.on('closed', () => { closeBookPages(); win = null; windowReady = false; for (const id of seeing) seen(id); openDocs.clear() })
 }
 
 // Full screen on another display when there is one, otherwise a window
@@ -689,6 +693,11 @@ function registerIpc () {
   handle('file:move', (_e, docId, folderId) => drive.moveFile(docId, folderId))
   handle('link:open', (_e, url) => openExternal(url))
   handle('clipboard:write', (_e, text) => clipboard.writeText(String(text)))
+  // One of the app's own typefaces, as a file (to go inside a picture).
+  handle('type:file', (_e, name) => { if (!/^[a-z0-9-]+\.woff2$/.test(name)) throw new Error('That isn’t a typeface.'); return fs.readFile(path.join(here, '..', 'renderer', 'dist', 'type', name)) })
+  // commonBooks: pages, pictured for turning (book-pages.js).
+  handle('book:picture', (e, rect) => pictureOf(e.sender, rect))
+  handle('book:draw', (_e, ask) => drawBookPage(here, ask))
 
   // Files and folders copied into the Drive (bring.js): each as something to
   // work on together where one of the apps here edits it, or all just as
@@ -1062,6 +1071,10 @@ function registerIpc () {
   handle('notes:add', (_e, fileId, note) => drive.addMyNote(String(fileId), note || {}))
   handle('notes:update', (_e, fileId, id, patch) => drive.updateMyNote(String(fileId), String(id), patch || {}))
   handle('notes:remove', (_e, fileId, id) => drive.removeMyNote(String(fileId), String(id)))
+  // Time spent reading in commonBooks.
+  handle('reading:log', (_e, fileId, more) => drive.logReading(fileId ? String(fileId) : null, more || {}))
+  handle('reading:all', () => drive.readingLog())
+  handle('reading:forget', () => drive.forgetReading())
   handle('notes:place', (_e, fileId) => drive.myPlace(String(fileId)))
   handle('notes:set-place', (_e, fileId, place) => drive.setMyPlace(String(fileId), place || {}))
   // Chat in shared folders.

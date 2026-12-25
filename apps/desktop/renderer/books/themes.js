@@ -1,5 +1,5 @@
-// commonBooks' colour schemes and highlight palette, from Margins
-// (github.com/HarvielArcilla/margins, MIT). Each scheme colours the page:
+// commonBooks' color schemes and highlight palette, from Margins
+// (github.com/HarvielArcilla/margins, MIT). Each scheme colors the page:
 // its paper (bg), ink (fg), links and accent.
 
 export const THEMES = [
@@ -30,12 +30,23 @@ export const THEMES = [
   { id: 'terminal', name: 'Terminal', bg: '#0b0f0b', fg: '#7fe08a', link: '#a6f0b0', accent: '#4cc35a', dark: true },
   { id: 'contrast-dark', name: 'High Contrast Dark', bg: '#000000', fg: '#ffffff', link: '#ffeb3b', accent: '#ffeb3b', dark: true },
   { id: 'contrast-yellow', name: 'Yellow on Black', bg: '#000000', fg: '#ffd400', link: '#ffffff', accent: '#ffffff', dark: true },
-  { id: 'contrast-light', name: 'High Contrast Light', bg: '#ffffff', fg: '#000000', link: '#0000cc', accent: '#0000cc' },
+  { id: 'contrast-light', name: 'High Contrast Light', bg: '#ffffff', fg: '#000000', link: '#0000cc', accent: '#0000cc' }
 ]
 
-export const findTheme = (id) => THEMES.find((t) => t.id === id) || THEMES[0]
+const byId = (id) => THEMES.find((t) => t.id === id) || THEMES[0]
+const hex = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)
 
-export function hexToRgb(hex) {
+// The colors a book is in: a theme's, with your own over them. dark: the app
+// is, now.
+export function themeOf (s, dark = false) {
+  if (dark && s.darkTheme && !isDark(themeOf(s))) return byId(s.darkTheme)
+  const theme = byId(s.theme)
+  if (!s.customColors) return theme
+  const own = Object.fromEntries(['bg', 'fg', 'link', 'accent'].filter((k) => hex(s.customColors[k])).map((k) => [k, s.customColors[k]]))
+  return { ...theme, ...own, dark: own.bg ? luminance(own.bg) < 0.3 : theme.dark }
+}
+
+export function hexToRgb (hex) {
   let h = String(hex || '#000').replace('#', '')
   if (h.length === 3) h = h.split('').map((c) => c + c).join('')
   const n = parseInt(h.slice(0, 6), 16) || 0
@@ -44,17 +55,17 @@ export function hexToRgb(hex) {
 
 export const rgba = (hex, a) => `rgba(${hexToRgb(hex).join(',')},${a})`
 
-export function mix(a, b, t) {
-  const A = hexToRgb(a), B = hexToRgb(b)
+export function mix (a, b, t) {
+  const A = hexToRgb(a); const B = hexToRgb(b)
   return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join('')
 }
 
-export function luminance(hex) {
-  const [r, g, b] = hexToRgb(hex).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; })
+export function luminance (hex) {
+  const [r, g, b] = hexToRgb(hex).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 })
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
 
-export function isDark(theme) {
+export function isDark (theme) {
   return theme.dark ?? luminance(theme.bg) < 0.3
 }
 
@@ -67,7 +78,7 @@ export const HIGHLIGHT_COLORS = [
   { id: 'orange', name: 'Orange', hex: '#ffa552' },
   { id: 'red', name: 'Red', hex: '#ec5f5f' },
   { id: 'teal', name: 'Teal', hex: '#3ccfc0' },
-  { id: 'gray', name: 'Gray', hex: '#a9a9a9' },
+  { id: 'gray', name: 'Gray', hex: '#a9a9a9' }
 ]
 
 export const HIGHLIGHT_STYLES = [
@@ -80,7 +91,7 @@ export const HIGHLIGHT_STYLES = [
   { id: 'double', name: 'Double underline' },
   { id: 'strike', name: 'Strikethrough' },
   { id: 'text', name: 'Colored text' },
-  { id: 'glow', name: 'Glow' },
+  { id: 'glow', name: 'Glow' }
 ]
 
 export const colorHex = (id) => HIGHLIGHT_COLORS.find((c) => c.id === id)?.hex || (/^#[0-9a-f]{6}$/i.test(id || '') ? id : '#f6d23f')

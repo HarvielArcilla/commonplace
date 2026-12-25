@@ -1,4 +1,4 @@
-// Private highlights and notes on files (PDFs now, books later): kept in a
+// Private highlights, notes and bookmarks on files (PDFs and books): kept in a
 // hidden file in My Drive, so they follow me to each of my computers and
 // nobody else sees them. (Shared ones are comment threads on the file
 // itself: core/threads.js.)
@@ -8,12 +8,17 @@
 //   quote, text, at, editedAt? })
 // and ydoc.getMap('places'): fileId -> { cfi, progress, at }: where I am in
 // a book, which stays mine.
+// and ydoc.getMap('reading'): '<day>|<computer>|<file>' -> { title, seconds,
+// pages, words, hours: { hour: seconds } }: time spent reading. Each computer
+// only writes its own, and adds to it (reading.js).
 
 import crypto from 'node:crypto'
 import * as Y from 'yjs'
+import { dayKey } from '@commonplace/calendar/model'
 
 export const NOTES = 'notes'
 export const PLACES = 'places'
+export const READING = 'reading'
 const MAX_TEXT = 4000
 const COLORS = new Set(['yellow', 'green', 'blue', 'pink', 'purple', 'orange', 'red', 'teal', 'gray'])
 const STYLES = new Set(['highlight', 'marker', 'underline', 'wavy', 'dotted', 'dashed', 'double', 'strike', 'text', 'glow'])
@@ -109,6 +114,40 @@ export class Notes {
     const doc = await this._notesDoc()
     const p = Number(progress)
     doc.ydoc.transact(() => doc.ydoc.getMap(PLACES).set(fileId, { cfi, progress: Number.isFinite(p) ? Math.max(0, Math.min(1, p)) : null, at: Date.now() }), 'local')
+  }
+
+  // Some more time spent reading. fileId: a file in the Drive, or null for a
+  // book opened from a folder here, which goes by its title.
+  async logReading (fileId, { title = '', seconds = 0, pages = 0, words = 0 }, now = new Date()) {
+    if (fileId && !this.files.has(fileId)) return
+    const some = (n, most) => (Number.isFinite(Number(n)) ? Math.max(0, Math.min(most, Math.round(Number(n)))) : 0)
+    const more = { seconds: some(seconds, 3600), pages: some(pages, 5000), words: some(words, 1e6) }
+    if (!more.seconds) return
+    const name = String(title).replace(/\|/g, ' ').slice(0, 200)
+    const doc = await this._notesDoc()
+    const key = `${dayKey(now)}|${this.device.id}|${fileId || `here:${name}`}`
+    const map = doc.ydoc.getMap(READING)
+    const was = map.get(key) || {}
+    const hour = now.getHours()
+    doc.ydoc.transact(() => map.set(key, {
+      title: name,
+      ...Object.fromEntries(Object.entries(more).map(([k, n]) => [k, (was[k] || 0) + n])),
+      hours: { ...was.hours, [hour]: (was.hours?.[hour] || 0) + more.seconds }
+    }), 'local')
+  }
+
+  // All of it: [{ day, id, title, seconds, pages, words, hours }].
+  async readingLog () {
+    const doc = await this._notesDoc(false)
+    return [...doc?.ydoc.getMap(READING).entries() || []].flatMap(([key, r]) => {
+      const [day, , id] = key.split('|')
+      return /^\d{4}-\d\d-\d\d$/.test(day) && id && r && typeof r === 'object' ? [{ ...r, day, id, title: r.title || this.files.get(id)?.title }] : []
+    })
+  }
+
+  async forgetReading () {
+    const doc = await this._notesDoc(false)
+    doc?.ydoc.transact(() => doc.ydoc.getMap(READING).clear(), 'local')
   }
 
   _notesChanged (docId) {

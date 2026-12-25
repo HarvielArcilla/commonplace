@@ -15,9 +15,9 @@ import { createCodeViewer } from '@commonplace/code/editor'
 import { mountPdf } from './pdf-view.js'
 import { pdfNotes } from './pdf-notes.js'
 import { pdfToolsButton } from './pdf-tools-view.js'
-import { mountBook } from './books/book-view.js'
+import { toggleFull } from './full.js'
+import { bookReader, sayNotABook } from './books/book-reader.js'
 import { bookNotes } from './books/book-notes.js'
-import { bookBar } from './books/book-bar.js'
 import { createReader } from './mail-reader.js'
 import { pageFrame } from './page-frame.js'
 import { mountViewer, addSubtitles } from './viewers.js'
@@ -115,7 +115,7 @@ function render (v) {
     // bar at the top and its menu, how it's looked at along the foot.
     v.root.className = `file-app viewing viewing-${v.previewKind}`
     v.apps = doing(v, st).filter((d) => d.app).map(button)
-    v.foot = v.previewKind === 'pdf' ? [pdfControls(v)] : v.previewKind === 'book' ? [bookBar(v)] : null
+    v.foot = v.previewKind === 'pdf' ? [pdfControls(v)] : v.previewKind === 'book' ? v.reader?.foot || [] : null
     const top = st.risky ? [el('p', { class: 'file-warn file-bar-warn' }, 'This kind of file can run code on your computer. commonplace only shows it; save a copy only if you trust the person who shared it.')] : []
     // The file itself stays where it is (moving it would stop a video, or
     // scroll a PDF back to the top); only what's over it changes.
@@ -275,25 +275,26 @@ const PREVIEWS = {
     const start = async () => {
       const place = await cp.myPlace(v.o.docId).catch(() => null)
       if (!holder.isConnected && v.previewKind !== 'book') return
-      v.book = v.viewer = mountBook({
+      v.reader = v.viewer = bookReader({
         parent: holder,
         src: p.src,
         convert: p.convert || null,
+        name: v.o.docId,
+        docId: v.o.docId,
+        title: () => file(v)?.title || '',
+        notes: v.bookNotes,
         at: place?.cfi || null,
+        onFull: () => toggleFull(),
         onState: (s) => {
           v.bookState = s
-          const at = $('.book-at')
-          if (at) at.textContent = [s.chapter, s.percent != null ? `${Math.round(s.percent * 100)}%` : ''].filter(Boolean).join(' · ')
           last = { cfi: s.cfi, progress: s.percent }
           if (s.chapter !== v.shownChapter) { v.shownChapter = s.chapter; v.o.refreshMargin() }
           clearTimeout(saveTimer)
           saveTimer = setTimeout(saveNow, 800)
         },
-        onSelect: (sel) => v.bookNotes.onSelect(sel),
-        onMarkClick: (id, rect) => v.bookNotes.click(id, rect),
-        onError: () => holder.replaceChildren(el('p', { class: 'file-note' }, 'This book couldn’t be opened. It may not be an ePub, or it may be damaged. Save a copy to try it elsewhere.'))
+        onError: () => holder.replaceChildren(sayNotABook())
       })
-      v.bookNotes.attach(v.book)
+      v.book = v.reader.book
       v.sig = null
       render(v)
       v.o.refreshMargin()
@@ -376,10 +377,11 @@ async function removeCopy (v, st) {
 function fileMargin (v) {
   if (!v.nav) {
     v.nav = { root: el('nav', { class: 'file-nav', 'aria-label': v.previewKind === 'pdf' ? 'Pages and highlights' : 'Contents and highlights' }), top: el('section', { class: 'nav-group' }), marks: el('section', { class: 'nav-group' }), sig: '' }
-    v.nav.root.append(v.nav.top, v.nav.marks)
+    v.nav.places = el('section', { class: 'nav-group' })
+    v.nav.root.append(v.nav.top, v.nav.places, v.nav.marks)
   }
   if (v.previewKind === 'pdf') drawPages(v)
-  else drawContents(v)
+  else { drawContents(v); drawBookmarks(v) }
   drawHighlights(v)
   return v.nav.root
 }
@@ -434,6 +436,21 @@ function drawContents (v) {
       ? el('ol', { class: 'outline' }, ...toc.slice(0, 400).map((t) => el('li', { class: `outline-item level-${Math.min(2, t.depth || 0)}`, 'aria-current': t.label === chapter ? 'location' : null },
         el('button', { type: 'button', title: t.label || 'Untitled', onclick: () => v.book.goTo(t.href) }, t.label || 'Untitled'))))
       : el('p', { class: 'nav-empty' }, v.book ? 'This book has no contents list.' : 'Opening…'))
+}
+
+function drawBookmarks (v) {
+  const all = v.bookNotes.bookmarks()
+  const sig = JSON.stringify(all.map((m) => [m.id, m.text]))
+  if (v.nav.placesSig === sig) return
+  v.nav.placesSig = sig
+  v.nav.places.replaceChildren(...(all.length
+    ? [
+        el('p', { class: 'margin-heading' }, 'Bookmarks'),
+        el('ul', {}, ...all.map((m) => el('li', {}, el('button', { type: 'button', class: 'nav-row mark-row', title: 'Just for you', onclick: () => v.book.reveal(m.anchor.cfi) },
+          el('span', { class: 'mark-quote' }, m.text || m.quote || 'A bookmark'),
+          m.anchor.chapter ? el('span', { class: 'nav-row-when' }, m.anchor.chapter) : null))))
+      ]
+    : []))
 }
 
 function drawHighlights (v) {

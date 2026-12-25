@@ -64,3 +64,25 @@ test('a comment can hang on a long place in a book', async () => {
   assert.equal(t.anchor.cfi, cfi)
   assert.equal(t.anchor.style, 'marker')
 })
+
+test('time spent reading: each computer adds to its own, and it’s all there', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-reading-'))
+  const drive = new Drive({ dataDir: dir, apps: [docsApp], swarm: false, transport: false, lan: false })
+  await drive.start()
+  t.after(() => drive.stop())
+  const id = await drive.create('docs', 'A book')
+  assert.deepEqual(await drive.readingLog(), [])
+  const at = new Date(2026, 11, 25, 21, 5)
+  await drive.logReading(id, { title: 'A book', seconds: 60, pages: 2, words: 500 }, at)
+  await drive.logReading(id, { title: 'A book', seconds: 45, pages: 1, words: 250 }, at)
+  await drive.logReading(null, { title: 'From | a folder', seconds: 30 }, at)
+  await drive.logReading('0'.repeat(32), { seconds: 30 }, at) // (not in the Drive)
+  await drive.logReading(id, { seconds: NaN, pages: 'x' }, at)
+  const log = await drive.readingLog()
+  assert.deepEqual(log.map(({ day, title, seconds, pages, words, hours }) => ({ day, title, seconds, pages, words, hours })), [
+    { day: '2026-12-25', title: 'A book', seconds: 105, pages: 3, words: 750, hours: { 21: 105 } },
+    { day: '2026-12-25', title: 'From   a folder', seconds: 30, pages: 0, words: 0, hours: { 21: 30 } }
+  ])
+  await drive.forgetReading()
+  assert.deepEqual(await drive.readingLog(), [])
+})

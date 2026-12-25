@@ -1,0 +1,12 @@
+{
+  "name": "@commonplace/type",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The typefaces commonplace comes with, for books, designs and publications.",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.js",
+    "./files": "./src/files.js"
+  }
+}

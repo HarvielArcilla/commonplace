@@ -4,6 +4,8 @@
 // minifies and leaves out source maps.
 import { build } from 'esbuild'
 import fs from 'node:fs'
+import { FACES } from '../../packages/type/src/index.js'
+import { filesOf, packageOf, WHOLE } from '../../packages/type/src/files.js'
 
 const release = process.argv.includes('--release') || process.env.NODE_ENV === 'production'
 
@@ -11,7 +13,7 @@ const release = process.argv.includes('--release') || process.env.NODE_ENV === '
 fs.rmSync('renderer/dist', { recursive: true, force: true })
 
 await build({
-  entryPoints: { app: 'renderer/app.js', tab: 'renderer/tab.js', vendor: 'renderer/vendor.css' },
+  entryPoints: { app: 'renderer/app.js', tab: 'renderer/tab.js', 'book-page': 'renderer/books/book-page.js', vendor: 'renderer/vendor.css' },
   outdir: 'renderer/dist',
   bundle: true,
   // (Modules, split: what only some files need, such as the diagram and
@@ -20,7 +22,10 @@ await build({
   splitting: true,
   chunkNames: 'chunks/[name]-[hash]',
   // (Reached only when AsciiDoc reads from disk, which it never does here.)
-  external: ['node:fs/promises', 'node:path'],
+  // (The app's own typeface is one of those copied below.)
+  external: ['node:fs/promises', 'node:path', './type/*'],
+  // (Fonts come two or three ways, for old browsers too. This one needs one.)
+  plugins: [{ name: 'one-font-each', setup (b) { b.onLoad({ filter: /(katex|@fontsource).*\.css$/ }, ({ path }) => ({ contents: fs.readFileSync(path, 'utf8').replace(/,\s*url\([^)]+\.(?:woff|ttf)\)\s*format\(["'][^"']+["']\)/g, ''), loader: 'css', resolveDir: path.replace(/[^/\\]+$/, '') })) } }],
   platform: 'browser',
   target: ['chrome130'],
   sourcemap: !release,
@@ -54,8 +59,14 @@ await build({
   logLevel: 'warning'
 })
 
-// (The serif's license travels with it.)
-fs.copyFileSync('renderer/fonts/SourceSerif4-LICENSE.md', 'renderer/dist/fonts/SourceSerif4-LICENSE.md')
+// The typefaces for books, designs and publications (packages/type), each
+// with its license.
+fs.mkdirSync('renderer/dist/type', { recursive: true })
+for (const { id } of FACES) {
+  const from = `../../node_modules/${packageOf(id)}`
+  for (const { file } of filesOf(id)) fs.copyFileSync(WHOLE[id] ? `renderer/fonts/${WHOLE[id][file]}` : `${from}/files/${file}`, `renderer/dist/type/${file}`)
+  fs.copyFileSync(WHOLE[id] ? 'renderer/fonts/SourceSerif4-LICENSE.md' : `${from}/LICENSE`, `renderer/dist/type/${id}-LICENSE.txt`)
+}
 
 // (So does Mediabunny's, MPL: it's used as it comes, from npm.)
 fs.copyFileSync('../../node_modules/mediabunny/LICENSE', 'renderer/dist/mediabunny-LICENSE.txt')

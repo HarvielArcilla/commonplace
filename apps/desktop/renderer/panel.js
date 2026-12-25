@@ -2,6 +2,7 @@
 // shows at a time; opening another replaces it.
 
 import { $, el, svg } from './ui.js'
+import { icons } from './icons.js'
 
 let current = null // { name, onClose }
 
@@ -13,7 +14,7 @@ export function openPanel (name, { title, onClose = () => {} }) {
     el('div', { class: 'panel-head' },
       el('h2', {}, title),
       el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': `Close ${title.toLowerCase()}`, onclick: () => closePanel() },
-        svg('<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg>'))),
+        svg(icons.close))),
     body)
   panel.setAttribute('aria-label', title)
   panel.hidden = false

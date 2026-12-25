@@ -64,6 +64,19 @@ const SECTIONS = [
     ['Mod A', 'Select everything'],
     ['Delete', 'Delete what’s selected']
   ]],
+  ['commonBooks', [
+    ['← → Space', 'Turn the page (Shift Space: back)'],
+    ['/', 'Find in the book (Mod F too)'],
+    ['B', 'Bookmark this page'],
+    [',', 'How it reads'],
+    ['+ - 0', 'Larger, smaller, or the usual size'],
+    ['C', 'Day or night'],
+    ['V', 'Read aloud, or stop'],
+    ['P', 'Turn by itself, or stop ( [ and ] change how fast)'],
+    ['R', 'The next reading ruler'],
+    ['X', 'Dim the ends of words'],
+    ['G', 'Go to how far through']
+  ]],
   ['Comments', [
     ['Mod Enter', 'Post a comment'],
     ['@', 'Mention someone with access']

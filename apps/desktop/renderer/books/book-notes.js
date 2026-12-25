@@ -1,18 +1,20 @@
-// Highlights and notes in a book, for everyone or just for me (as on PDFs:
-// see pdf-notes.js). Shared ones are comment threads anchored to a place
-// in the book ({ kind: 'epub', cfi, color, style }); private ones live in
-// my notes in My Drive, as does where I am in the book.
+// Highlights, notes and bookmarks in a book. Highlights are for everyone or
+// just for me (as on PDFs: see pdf-notes.js): shared ones are comment threads
+// anchored to a place in the book ({ kind: 'epub', cfi, color, style });
+// private ones, and bookmarks ({ kind: 'bookmark', cfi }), live in my notes in
+// My Drive, as does where I am in the book.
 
 import { addThread, readThreads } from '@commonplace/core/threads'
 import { el, toast, cleanError } from '../ui.js'
 import { state, cp, can } from '../state.js'
 import { showThread, newComment } from '../comments-view.js'
+import { saveHighlights } from './book-export.js'
 import { HIGHLIGHT_COLORS, HIGHLIGHT_STYLES, colorHex } from './themes.js'
 
 const MODE_KEY = 'commonplace.books.private'
 
 export function bookNotes (o) {
-  const n = { o, book: null, shared: [], mine: [], pop: null, private: false }
+  const n = { o, book: null, shared: [], mine: [], bookmarks: [], pop: null, private: false, find: () => {}, redraw: () => {} }
   try { n.private = localStorage.getItem(MODE_KEY) === '1' } catch {}
   const file = () => state.files.find((f) => f.docId === o.docId)
   const canShare = () => can(file(), 'comment')
@@ -26,8 +28,12 @@ export function bookNotes (o) {
     ])
   }
   const loadMine = async () => {
-    try { n.mine = (await cp.myNotes(o.docId)).filter((m) => m.anchor?.kind === 'epub' && m.anchor.cfi) } catch { n.mine = [] }
+    const all = await cp.myNotes(o.docId).catch(() => [])
+    const of = (kind) => all.filter((m) => m.anchor?.kind === kind && m.anchor.cfi)
+    n.mine = of('epub')
+    n.bookmarks = of('bookmark').sort((a, b) => n.book?.compare(a.anchor.cfi, b.anchor.cfi) || 0)
     show()
+    n.redraw()
   }
   const off = cp.onMyNotes?.((fileId) => { if (fileId === o.docId) loadMine() })
 
@@ -35,22 +41,13 @@ export function bookNotes (o) {
   const onDoc = (e) => { if (n.pop && !n.pop.contains(e.target)) hide() }
   document.addEventListener('pointerdown', onDoc)
 
-  const place = (rect) => {
-    const p = n.pop
-    document.body.append(p)
-    const w = p.offsetWidth
-    const h = p.offsetHeight
-    let top = rect.top - h - 10
-    if (top < 56) top = rect.bottom + 10
-    p.style.top = `${Math.min(window.innerHeight - h - 8, top)}px`
-    p.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, rect.left + rect.width / 2 - w / 2))}px`
-  }
+  const place = (rect) => placeOver(n.pop, rect)
 
   const save = async (sel, color, style) => {
-    const s = n.book.settings
+    const s = n.book.settings.values
     color ||= s.highlightColor
     style ||= s.highlightStyle
-    n.book.setSettings({ highlightColor: color, highlightStyle: style })
+    n.book.settings.set({ highlightColor: color, highlightStyle: style })
     sel.clear()
     hide()
     const chapter = n.book.chapterAt(sel.cfi)
@@ -64,7 +61,8 @@ export function bookNotes (o) {
     } catch (err) { toast(cleanError(err)) }
   }
 
-  // The bar over a selection: colours, styles, a note, and whose it is.
+  // The bar over a selection: colors, styles, a note, whose it is, and what
+  // else can be done with the words.
   const onSelect = (sel) => {
     hide()
     const shared = canShare()
@@ -74,7 +72,7 @@ export function bookNotes (o) {
         onmousedown: (e) => e.preventDefault(), onclick: () => save(sel, c.id, null)
       }))),
       el('div', { class: 'book-pop-row' }, ...HIGHLIGHT_STYLES.map((st) => el('button', {
-        type: 'button', class: `style-btn st-${st.id}`, style: `--mark:${colorHex(n.book.settings.highlightColor)}`, title: st.name, 'aria-label': st.name,
+        type: 'button', class: `style-btn st-${st.id}`, style: `--mark:${colorHex(n.book.settings.values.highlightColor)}`, title: st.name, 'aria-label': st.name,
         onmousedown: (e) => e.preventDefault(), onclick: () => save(sel, null, st.id)
       }, el('span', {}, 'Ab')))),
       el('div', { class: 'book-pop-row book-pop-actions' },
@@ -86,7 +84,8 @@ export function bookNotes (o) {
         }, n.private ? 'Just for me' : 'For everyone') : el('span', { class: 'fineprint-plain' }, 'Just for you'),
         shared ? el('button', { type: 'button', class: 'btn btn-quiet', onmousedown: (e) => e.preventDefault(), onclick: () => { hide(); n.pendingComment = sel; newComment() } }, 'Comment') : null,
         el('button', { type: 'button', class: 'btn btn-quiet', onmousedown: (e) => e.preventDefault(), onclick: async () => { const r = await save(sel, null, null); if (r?.mine) openMine(r.id, sel.rect) } }, 'Note'),
-        el('button', { type: 'button', class: 'btn btn-quiet', onmousedown: (e) => e.preventDefault(), onclick: () => { navigator.clipboard.writeText(cite(sel.text)); toast('Copied with where it’s from'); hide() } }, 'Cite')))
+        el('button', { type: 'button', class: 'btn btn-quiet', onmousedown: (e) => e.preventDefault(), onclick: () => { cp.copyText(cite(sel.text)); toast('Copied with where it’s from'); hide() } }, 'Cite')),
+      withWords(n.book, sel.text, { find: n.find, done: hide }))
     place(sel.rect)
   }
 
@@ -95,7 +94,7 @@ export function bookNotes (o) {
     return `“${text}”\n— ${meta.creator ? `${meta.creator}, ` : ''}${meta.title || file()?.title || ''}`
   }
 
-  // One of my own: its colour, style, note, or deleting or sharing it.
+  // One of my own: its color, style, note, or deleting or sharing it.
   const openMine = (id, rect) => {
     hide()
     const m = n.mine.find((x) => x.id === id)
@@ -127,14 +126,18 @@ export function bookNotes (o) {
     text.focus()
   }
 
-  return {
-    attach (book) { n.book = book; loadMine() },
+  const made = {
+    attach (book, { find, redraw }) { Object.assign(n, { book, find, redraw }); loadMine() },
     onSelect,
     click (id, rect) {
       if (id?.startsWith('t:')) showThread(id.slice(2))
       else if (id?.startsWith('n:')) openMine(id.slice(2), rect)
     },
-    // Everything highlighted, for saving out, in the book's order.
+    bookmarks: () => n.bookmarks,
+    async bookmark ({ cfi, chapter, text }) { await cp.addMyNote(o.docId, { anchor: { kind: 'bookmark', cfi, chapter }, quote: text }); await loadMine() },
+    async unmark (ids) { for (const id of ids) await cp.removeMyNote(o.docId, id); await loadMine() },
+    exports: () => [['md', 'Save highlights as Markdown…'], ['json', 'Save highlights for other tools…', 'Web Annotations']].map(([format, label, hint]) => ({ label, hint, onSelect: () => saveHighlights({ book: n.book, docId: o.docId, notes: made.all(), format }) })),
+    // Everything highlighted.
     all () {
       const shared = readThreads(o.ydoc).filter((t) => t.anchor?.kind === 'epub' && t.anchor.cfi)
       return { shared, mine: n.mine }
@@ -150,7 +153,7 @@ export function bookNotes (o) {
       current () {
         const sel = n.pendingComment
         n.pendingComment = null
-        return sel ? { anchor: { kind: 'epub', cfi: sel.cfi, color: n.book.settings.highlightColor, style: n.book.settings.highlightStyle, chapter: n.book.chapterAt(sel.cfi) }, label: sel.text.slice(0, 300) } : null
+        return sel ? { anchor: { kind: 'epub', cfi: sel.cfi, color: n.book.settings.values.highlightColor, style: n.book.settings.values.highlightStyle, chapter: n.book.chapterAt(sel.cfi) }, label: sel.text.slice(0, 300) } : null
       },
       label: (a, t) => (a?.kind === 'epub' ? `${a.chapter ? `${a.chapter}: ` : ''}${t?.quote ? `“${t.quote}”` : 'In the book'}` : 'This book'),
       reveal: (a) => { if (a?.kind === 'epub' && a.cfi) n.book?.reveal(a.cfi) },
@@ -165,4 +168,26 @@ export function bookNotes (o) {
       document.removeEventListener('pointerdown', onDoc)
     }
   }
+  return made
+}
+
+// Over some words, or under them where there's no room.
+export function placeOver (pop, rect) {
+  document.body.append(pop)
+  const { offsetWidth: w, offsetHeight: h } = pop
+  const top = rect.top - h - 10
+  pop.style.top = `${Math.min(window.innerHeight - h - 8, top < 56 ? rect.bottom + 10 : top)}px`
+  pop.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, rect.left + rect.width / 2 - w / 2))}px`
+}
+
+// What else can be done with some words: finding them again, hearing them,
+// looking them up (in the browser, only when asked).
+export function withWords (book, text, { find, done }) {
+  const does = (label, title, run) => el('button', { type: 'button', class: 'btn btn-quiet', title, onmousedown: (e) => e.preventDefault(), onclick: () => { run(); done() } }, label)
+  return el('div', { class: 'book-pop-row book-pop-actions' },
+    does('Copy', 'Copy the words', () => cp.copyText(text)),
+    does('Find', 'Find it in the book', () => find(text.slice(0, 200))),
+    does('Say', 'Hear it', () => book.say(text.slice(0, 5000))),
+    does('Define', 'Look it up on Wiktionary, in your browser', () => cp.openLink(`https://en.wiktionary.org/wiki/${encodeURIComponent(text.split(/\s+/).slice(0, 3).join(' ').toLowerCase())}`)),
+    does('Wikipedia', 'Look it up on Wikipedia, in your browser', () => cp.openLink(`https://en.wikipedia.org/w/index.php?search=${encodeURIComponent(text.slice(0, 200))}`)))
 }

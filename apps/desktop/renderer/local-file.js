@@ -13,7 +13,8 @@ import { mountLocalPdf } from './local-pdf.js'
 import { mountPhoto } from './photo-view.js'
 import { mountVideo } from './video-view.js'
 import { mountSound } from './sound-view.js'
-import { mountBook } from './books/book-view.js'
+import { toggleFull } from './full.js'
+import { bookReader, sayNotABook } from './books/book-reader.js'
 import { createReader } from './mail-reader.js'
 import { pageFrame } from './page-frame.js'
 import { mountViewer, addSubtitles } from './viewers.js'
@@ -83,10 +84,9 @@ export function mountLocalFile (o, info, again) {
       const holder = holding('pdf')
       v.shown = mountPdf({ parent: holder, src: info.src, onError: () => holder.replaceChildren(el('p', { class: 'file-note' }, 'This PDF couldn’t be shown. Open it in another app.')) })
     },
-    async book () {
+    book () {
       const holder = holding('book')
-      const book = await mountBook({ parent: holder, src: info.src, convert: info.convert, onError: () => holder.replaceChildren(el('p', { class: 'file-note' }, 'This book couldn’t be opened.')) })
-      if (v.gone) book?.destroy?.(); else v.shown = book
+      v.shown = bookReader({ parent: holder, src: info.src, convert: info.convert, name: target, title: () => info.name.replace(/\.[^.]+$/, ''), onFull: () => toggleFull(), onError: () => holder.replaceChildren(sayNotABook()) })
     },
     view: () => { v.shown = mountViewer(holding('view'), info.view, { rootId, rel }, info.name) },
     mail () {
@@ -156,6 +156,7 @@ export function mountLocalFile (o, info, again) {
     foot: () => v.shown?.foot || [],
     more: () => [
       ...v.extra,
+      ...(v.shown?.more?.() || []),
       info.risky ? null : { label: 'Open in another app', icon: icons.share, onSelect: () => run(() => cp.localOpenElsewhere(rootId, rel)) },
       { label: 'Show in its folder', icon: icons.folder, onSelect: () => cp.localReveal(rootId, rel) },
       { label: 'Make a copy in My Drive', icon: icons.drive, onSelect: () => run(async () => { const r = await cp.localToDrive(rootId, rel); if (r?.docId) { toast('Copied into My Drive. The file here stays as it is.'); window.dispatchEvent(new CustomEvent('commonplace:open', { detail: { docId: r.docId, initialContent: r.content } })) } }) }

@@ -29,7 +29,7 @@ const SHOWS = {
     const node = el('div', { class: 'file-stage-book look-book' })
     // (It measures itself, so it's made once it's in the window.)
     let book = null
-    return { node, start: async () => { book = await mountBook({ parent: node, src: p.src, convert: p.convert, onError: () => node.replaceChildren(sorry()) }) }, stop: () => book?.destroy?.() }
+    return { node, start: async () => { book = await mountBook({ parent: node, src: p.src, convert: p.convert, onError: () => node.replaceChildren(sorry()) }) }, stop: () => book?.destroy() }
   },
   async view (p) {
     const { mountViewer } = await import('./viewers.js')
