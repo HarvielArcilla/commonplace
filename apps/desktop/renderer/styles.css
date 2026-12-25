@@ -452,7 +452,9 @@ body.margin-folded .margin-inner { padding-left: 0; padding-right: 0; }
   position: absolute; left: 0; width: var(--page-w); height: var(--page-h);
   background: #ffffff; border: 1px solid #dfe1e6;
 }
-.page-number { position: absolute; left: 0; right: 0; text-align: center; font: 11px var(--page-serif); color: #8a8f9b; }
+.page-line { position: absolute; left: var(--m-left); right: var(--m-right); display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 16px; font: 11px var(--page-serif); color: #8a8f9b; }
+.page-line span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.page-line span:last-child { text-align: right; }
 .paper .editor { position: relative; }
 .cp-paged {
   width: var(--page-w);
@@ -497,6 +499,18 @@ div.cp-kept-thing { display: block; padding: 8px 12px; }
 /* Page-break spacers: invisible, exact height, never affect their neighbours. */
 .cp-pagebreak { display: block; margin: 0 !important; padding: 0; border: 0; pointer-events: none; user-select: none; }
 .cp-pagebreak-inline { width: 100%; }
+/* A page's footnotes, in the spacer that ends it (pagination.js). */
+.cp-pagebreak.with-notes { position: relative; pointer-events: auto; }
+.cp-pagebreak-end { height: 0; }
+.cp-foot { position: absolute; top: var(--top); left: var(--left); padding-top: 15px; font: normal 400 9.5pt/1.4 var(--page-serif); color: #3a4150; text-align: left; text-indent: 0; letter-spacing: 0; text-decoration: none; white-space: normal; }
+.cp-foot::before { content: ''; position: absolute; top: 7px; left: 0; width: 144px; border-top: 1px solid #aab0bb; }
+.cp-foot p { margin: 0; cursor: pointer; overflow-wrap: anywhere; }
+.cp-foot p.empty { color: #8a8f9b; font-style: italic; }
+.cp-foot sup { font-size: 0.75em; line-height: 0; }
+.cp-foot-ruler { visibility: hidden; pointer-events: none; top: 0; }
+/* In columns, each page is a row of them. */
+.in-columns .cp-paged { column-count: var(--columns); column-gap: var(--column-gap); column-fill: auto; column-height: calc(var(--page-h) - var(--m-top) - var(--m-bottom)); column-wrap: wrap; row-gap: calc(var(--m-bottom) + var(--page-gap) + var(--m-top)); }
+.in-columns .cp-manual-break { break-after: column; }
 
 /* Resizable images: corner handles show on hover and when selected. */
 .cp-page [data-resize-handle] {
@@ -595,6 +609,7 @@ div.cp-kept-thing { display: block; padding: 8px 12px; }
   background: var(--paper); padding: 8px 10px;
 }
 .dialog textarea { font-family: var(--mono); font-size: 13px; resize: vertical; }
+.dialog textarea:is([name="notes"], [name="signature"]) { font: 14px/1.5 var(--ui); }
 .field { display: grid; gap: 6px; font-weight: 500; margin-bottom: 14px; }
 .field-inline { grid-template-columns: 64px 1fr; align-items: center; font-weight: 400; margin-bottom: 8px; }
 .unit { display: flex; align-items: center; gap: 6px; color: var(--ink-soft); }
@@ -663,12 +678,23 @@ kbd { font: 11px var(--mono); border: 1px solid var(--rule); border-bottom-width
 @media print {
   :root { --paper: #fff; --desk: #fff; }
   html, body { height: auto; background: #fff !important; }
-  .view::before, #drive-view, .bar, .toolbar, .margin, .toast, .menu, dialog, .sheets, .cp-caret, .cp-selection { display: none !important; }
-  .view, .sheet, .desk, .desk-paged { display: block !important; height: auto !important; overflow: visible !important; width: auto !important; min-width: 0 !important; padding: 0 !important; background: #fff !important; }
+  .view::before, #drive-view, .bar, .toolbar, .margin, .toast, .menu, dialog, .sheets, .doc-foot, .margin-fold, .cp-caret, .cp-selection { display: none !important; }
+  .view, .doc-body, .sheet, .desk, .desk-paged { display: block !important; height: auto !important; overflow: visible !important; width: auto !important; min-width: 0 !important; padding: 0 !important; background: #fff !important; }
   .paper { width: auto !important; min-height: 0 !important; }
   .cp-paged { width: auto !important; padding: 0 !important; }
-  .cp-pagebreak { height: 0 !important; break-before: page; }
+  .cp-pagebreak { height: 0 !important; break-after: page; }
+  .cp-pagebreak-end { break-after: auto; }
+  .cp-pagebreak + * { margin-top: 0 !important; }
+  .cp-foot-ruler { display: none; }
+  /* (On paper it's in the flow, down to the foot: what's placed in a spacer in
+     the middle of a paragraph lands on the wrong page.) */
+  .cp-pagebreak.with-notes { height: auto !important; }
+  .cp-foot { position: relative; top: 0; left: 0; margin: calc(var(--top) - 2px) 0 0 var(--left) !important; }
+  .in-columns .cp-paged { column-height: auto; column-wrap: nowrap; }
+  .in-columns .cp-manual-break { display: block !important; visibility: hidden; height: 0; }
   .cp-pagebreak-inline { display: block; }
+  /* (It fills the page, so the words after it go on to the next.) */
+  .cp-pagebreak-inline.with-notes { float: left; }
   .cp-page [data-resize-handle] { display: none !important; }
   .cp-manual-break { display: none !important; }
   .cp-page th { background: #f1f2f5 !important; }
@@ -3655,3 +3681,7 @@ body:is(.nav-folded, .nav-narrow) .nav-in { padding-left: 0; }
 .ev-guests li { display: flex; justify-content: space-between; gap: 12px; }
 .ev-guests li[data-says="yes"] span:last-child { color: var(--good, #2f8a5b); }
 .ev-guests li[data-says="no"] span:last-child { color: var(--ink-faint); }
+
+.page-places { border: 0; padding: 0; margin: 0 0 12px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.page-places legend { font: 500 13px var(--ui); margin-bottom: 5px; padding: 0; }
+.page-places input { min-width: 0; font: 14px var(--ui); padding: 7px 9px; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper); color: var(--ink); }

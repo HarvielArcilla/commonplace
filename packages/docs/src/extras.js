@@ -109,8 +109,9 @@ export const Search = Extension.create({
 // ---- footnotes ---------------------------------------------------------------------
 
 // A footnote is a small inline node holding its own text. The number is
-// its place in the document, so notes renumber themselves; all notes are
-// listed at the end, under "Notes".
+// its place in the document, so notes renumber themselves. In a document with
+// pages they're at the foot of the page; in one without, all notes are listed
+// at the end, under "Notes".
 const notesKey = new PluginKey('cp-footnotes')
 
 export const Footnote = Node.create({
@@ -119,7 +120,9 @@ export const Footnote = Node.create({
   inline: true,
   atom: true,
   selectable: true,
-  addOptions () { return { onEdit: null } },
+  // atFoot: whether notes are at the foot of their pages (pagination.js), and
+  // not all together at the end.
+  addOptions () { return { onEdit: null, atFoot: () => false } },
   addAttributes () {
     return { text: { default: '', parseHTML: (el) => el.getAttribute('data-text') || '', renderHTML: (a) => ({ 'data-text': a.text }) } }
   },
@@ -145,6 +148,7 @@ export const Footnote = Node.create({
   },
   addProseMirrorPlugins () {
     const onEdit = this.options.onEdit
+    const { atFoot } = this.options
     const name = this.name
     return [new Plugin({
       key: notesKey,
@@ -158,7 +162,7 @@ export const Footnote = Node.create({
             decos.push(Decoration.node(pos, pos + node.nodeSize, { 'data-n': String(notes.length) }))
             return false
           })
-          if (notes.length) {
+          if (notes.length && !atFoot()) {
             decos.push(Decoration.widget(state.doc.content.size, () => {
               const box = document.createElement('section')
               box.className = 'cp-notes'

@@ -9,7 +9,7 @@ import { frontMatter, readProps } from '@commonplace/docs/wiki'
 import * as Y from 'yjs'
 import * as awarenessProtocol from 'y-protocols/awareness'
 import katex from 'katex'
-import { createDocsEditor, activeFormats, setBlock, pageGeometry, readPage, readLook, normalizePage, PAGE_SIZES, isSuggesting, withoutSuggestions, suggestionList, commentAnchors, wordCount, footnotesOf, fillPageLine } from '@commonplace/docs/editor'
+import { createDocsEditor, activeFormats, setBlock, pageGeometry, readPage, readLook, normalizePage, PAGE_SIZES, isSuggesting, withoutSuggestions, suggestionList, commentAnchors, wordCount, footnotesOf, fillPageLine, lineOn, MOST_COLUMNS, pagePlaces, placed } from '@commonplace/docs/editor'
 import { fontStack } from '@commonplace/docs/marks'
 import { $, el, svg, toast, openMenu, dialog, selectField, cleanError } from './ui.js'
 import { icons } from './icons.js'
@@ -229,6 +229,9 @@ function setPaperGeometry (paper, setup, look) {
   s.setProperty('--m-bottom', `${g.margins.bottom}px`)
   s.setProperty('--m-left', `${g.margins.left}px`)
   s.setProperty('--page-gap', `${g.gap}px`)
+  s.setProperty('--columns', g.columns)
+  s.setProperty('--column-gap', `${g.columnGap}px`)
+  paper.classList.toggle('in-columns', g.columns > 1)
   // A document from a Word file looks the way its styles say.
   paper.classList.toggle('styled', Boolean(look))
   for (const [k, l] of Object.entries(look || {})) {
@@ -267,14 +270,19 @@ function syncZoomControl (pref, zoom) {
 function drawSheets (paper, pages, g) {
   const sheets = paper.querySelector('.sheets')
   const title = state.open?.ydoc.getMap(META).get('title') || ''
-  const geo = JSON.stringify([g.width, g.height, g.header, g.footer, title, pages])
+  const geo = JSON.stringify([g.width, g.height, g.header, g.footer, g.first, title, pages])
   if (sheets.dataset.geo !== geo) {
     sheets.dataset.geo = geo
-    const line = (text, i, where) => text ? el('span', { class: 'page-number', style: `${where}:${Math.max(8, g.margins[where] / 2 - 8)}px` }, fillPageLine(text, { page: i + 1, pages, title })) : null
+    const line = (name, i, where) => {
+      const text = lineOn(g, name, i + 1)
+      if (!text) return null
+      const said = pagePlaces(text)
+      return el('div', { class: 'page-line', style: `${where}:${Math.max(8, g.margins[where] / 2 - 8)}px` }, ...['left', 'center', 'right'].map((k) => el('span', {}, fillPageLine(said[k], { page: i + 1, pages, title }))))
+    }
     sheets.replaceChildren(...Array.from({ length: pages }, (_, i) => el('div', {
       class: 'page-sheet',
       style: `top:${i * (g.height + g.gap)}px`
-    }, line(g.header, i, 'top'), line(g.footer, i, 'bottom'))))
+    }, line('header', i, 'top'), line('footer', i, 'bottom'))))
   }
   paper.style.minHeight = `${pages * (g.height + g.gap) - g.gap}px`
 }
@@ -716,6 +724,14 @@ export async function pageSetupDialog () {
   const s = readPage(o.ydoc)
   const num = (name, value) => el('label', { class: 'field field-inline' }, name[0].toUpperCase() + name.slice(1),
     el('span', { class: 'unit' }, el('input', { type: 'number', name, value: String(s.margins[name]), min: '0.25', max: '3', step: '0.05' }), 'in'))
+  // A header or a footer: what's at the left, in the middle, at the right.
+  const lines = (label, name, value) => {
+    const said = pagePlaces(value)
+    return el('fieldset', { class: 'page-places' }, el('legend', {}, label), ...[['left', 'Left'], ['center', 'Middle'], ['right', 'Right']].map(([k, says]) =>
+      el('input', { name: `${name}.${k}`, value: said[k], maxlength: '90', placeholder: says, 'aria-label': `${label}, ${says.toLowerCase()}`, autocomplete: 'off' })))
+  }
+  const own = el('input', { type: 'checkbox', name: 'own', checked: s.first ? true : null, onchange: () => { first.hidden = !own.checked } })
+  const first = el('div', { hidden: s.first ? null : true }, lines('First page’s header', 'first.header', s.first?.header), lines('First page’s footer', 'first.footer', s.first?.footer))
   const res = await dialog({
     title: 'Page setup',
     body: 'Changes apply for everyone working on this document.',
@@ -724,8 +740,11 @@ export async function pageSetupDialog () {
       el('fieldset', { class: 'radio-row' }, el('legend', {}, 'Orientation'),
         ...['portrait', 'landscape'].map((v) => el('label', { class: 'check' }, el('input', { type: 'radio', name: 'orientation', value: v, checked: s.orientation === v || null }), v[0].toUpperCase() + v.slice(1)))),
       el('fieldset', { class: 'margins' }, el('legend', {}, 'Margins'), num('top', s.margins.top), num('bottom', s.margins.bottom), num('left', s.margins.left), num('right', s.margins.right)),
-      el('label', { class: 'field' }, 'Header', el('input', { name: 'header', value: s.header, maxlength: '200', placeholder: 'Nothing at the top' })),
-      el('label', { class: 'field' }, 'Footer', el('input', { name: 'footer', value: s.footer, maxlength: '200', placeholder: 'Nothing at the bottom' })),
+      selectField({ label: 'Columns', name: 'columns', value: String(s.columns), options: Array.from({ length: MOST_COLUMNS }, (_, i) => ({ value: String(i + 1), label: ['One', 'Two', 'Three'][i] })) }),
+      lines('Header', 'header', s.header),
+      lines('Footer', 'footer', s.footer),
+      el('label', { class: 'check' }, own, 'The first page has its own'),
+      first,
       el('p', { class: 'fineprint-plain' }, 'Write {page} for the page number, {pages} for how many there are, {title} and {date}. For example: Page {page} of {pages}.')
     ],
     confirm: 'Apply',
@@ -733,12 +752,15 @@ export async function pageSetupDialog () {
   })
   if (res?.action !== 'confirm') return
   const d = res.data
+  const said = (name) => placed({ left: d[`${name}.left`], center: d[`${name}.center`], right: d[`${name}.right`] })
   const next = normalizePage({
     size: d.size,
     orientation: d.orientation,
     margins: { top: Number(d.top), right: Number(d.right), bottom: Number(d.bottom), left: Number(d.left) },
-    header: d.header.trim(),
-    footer: d.footer.trim()
+    columns: Number(d.columns),
+    header: said('header'),
+    footer: said('footer'),
+    first: d.own ? { header: said('first.header'), footer: said('first.footer') } : null
   })
   o.ydoc.getMap('page').set('setup', next)
 }

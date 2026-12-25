@@ -7,7 +7,7 @@
 
 import { kids, kid, attr, xmlOf, openTag, withAttrs, withProps, splice, within, esc, parseXml, findAll, align, rising, matchUp, writeText, fromPx, toPx } from '@commonplace/formats/odf'
 import { listStyle, writeStacks } from '@commonplace/formats/odf-words'
-import { normalizePage, pageInches, pageLine } from '../page.js'
+import { COLUMN_GAP, normalizePage, pageInches, pageLine } from '../page.js'
 import { dataUrlToBuffer, imageType, imageSize } from '../convert/image-size.js'
 import { sameMarks } from '../marks.js'
 import { flatten, keyOf, pair, layout, seen, isPara, blankEnd } from '../units.js'
@@ -459,12 +459,32 @@ class Save {
       for (const k of sides) if (was.margins[k] !== is.margins[k]) patch[`fo:margin-${k}`] = inches(is.margins[k]); else if (all) patch[`fo:margin-${k}`] ??= attr(props, `fo:margin-${k}`) || all
       if (all) patch['fo:margin'] = null
     }
-    if (Object.keys(patch).length) {
-      const tag = props ? odf.styles.slice(props.start, props.empty ? props.end : props.from) : '<style:page-layout-properties/>'
-      if (props) edits.push({ from: props.start, to: props.empty ? props.end : props.from, text: withAttrs(tag, patch) })
+    const columns = was.columns !== is.columns
+    if (props && (Object.keys(patch).length || columns)) {
+      const made = columns ? withProps(xmlOf(props), 'style:page-layout-properties', ['style:background-image', 'style:columns', 'style:footnote-sep'], { 'style:columns': is.columns > 1 ? `<style:columns fo:column-count="${is.columns}" fo:column-gap="${COLUMN_GAP}in"/>` : null }) : null
+      const whole = made ?? xmlOf(props)
+      edits.push({ from: props.start, to: props.end, text: whole ? whole.replace(/^<[^>]*>/, (tag) => withAttrs(tag, patch)) : withAttrs('<style:page-layout-properties/>', patch) })
     }
     const lines = {}
-    for (const kind of ['header', 'footer']) if (was[kind] !== is[kind]) lines[`style:${kind}`] = this.pageLine(kid(master, `style:${kind}`), kind, is[kind])
+    for (const kind of ['header', 'footer']) {
+      const name = `style:${kind}`
+      if (was[kind] !== is[kind]) lines[name] = this.pageLine(kid(master, name), kind, is[kind])
+      if (was.first?.[kind] === is.first?.[kind] && Boolean(was.first) === Boolean(is.first)) continue
+      // (A first page's own goes with one for the rest, if only an empty one.)
+      if (is.first && !kid(master, name) && !lines[name]) lines[name] = `<${name}><text:p/></${name}>`
+      lines[`${name}-first`] = is.first ? this.pageLine(kid(master, `${name}-first`), `${kind}-first`, is.first[kind]) || `<${name}-first><text:p/></${name}-first>` : null
+    }
+    const { width } = pageInches(is)
+    const across = width - is.margins.left - is.margins.right
+    const auto = kid(odf.stylesRoot, 'office:automatic-styles')
+    const styles = (Object.values(lines).join('').match(/text:style-name="cp(Middle|Across)"/g) || []).length
+      ? `<style:style style:name="cpMiddle" style:family="paragraph"><style:paragraph-properties fo:text-align="center"/></style:style><style:style style:name="cpAcross" style:family="paragraph"><style:paragraph-properties fo:text-align="start"><style:tab-stops><style:tab-stop style:position="${inches(across / 2)}" style:type="center"/><style:tab-stop style:position="${inches(across)}" style:type="right"/></style:tab-stops></style:paragraph-properties></style:style>`
+      : ''
+    if (styles && auto) {
+      const old = kids(auto, 'style:style').filter((s) => /^cp(Middle|Across)$/.test(attr(s, 'style:name')))
+      for (const s of old) edits.push({ from: s.start, to: s.end, text: '' })
+      edits.push(auto.empty ? { from: auto.start, to: auto.end, text: `<office:automatic-styles>${styles}</office:automatic-styles>` } : { from: auto.to, to: auto.to, text: styles })
+    }
     if (Object.keys(lines).length) edits.push({ from: master.start, to: master.end, text: withProps(xmlOf(master), 'style:master-page', ['style:header', 'style:header-left', 'style:header-first', 'style:footer', 'style:footer-left', 'style:footer-first'], lines) })
     if (!edits.length) return
     odf.stylesNow = splice(odf.styles, edits)
@@ -473,8 +493,7 @@ class Save {
 
   pageLine (old, kind, text) {
     if (!text) return null
-    const p = findAll(old || { kids: [] }, 'text:p')[0]
-    const said = pageLine(text).map((x) => (typeof x === 'string' ? writeText(x, { start: false }) : { page: '<text:page-number text:select-page="current">1</text:page-number>', pages: '<text:page-count>1</text:page-count>', title: '<text:title/>', date: '<text:date/>' }[x.field])).join('')
-    return `${old ? openTag(old) : `<style:${kind}>`}${p ? openTag(p) : '<text:p>'}${said}</text:p></style:${kind}>`
+    const said = pageLine(text).map((x) => (typeof x === 'string' ? x.split('\t').map((w) => (w ? writeText(w, { start: false }) : '')).join('<text:tab/>') : { page: '<text:page-number text:select-page="current">1</text:page-number>', pages: '<text:page-count>1</text:page-count>', title: '<text:title/>', date: '<text:date/>' }[x.field])).join('')
+    return `${old ? openTag(old) : `<style:${kind}>`}<text:p text:style-name="${text.includes('\t') ? 'cpAcross' : 'cpMiddle'}">${said}</text:p></style:${kind}>`
   }
 }

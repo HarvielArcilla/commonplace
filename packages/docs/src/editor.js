@@ -26,6 +26,7 @@ import { ChangeMarks } from './change-marks.js'
 import { Indent } from './indent.js'
 import { CommentMark, CommentAnchors, Suggestions, ReviewDocument } from './review.js'
 import { Search, Footnote, TableOfContents } from './extras.js'
+import { readPage } from './page.js'
 import { Chip } from './chips.js'
 import { PageList } from './page-list.js'
 import { Kept, KeptBlock } from './kept.js'
@@ -35,7 +36,7 @@ export { commentAnchors, textAnchor, suggestionList, isSuggesting, withoutSugges
 export { wordCount, footnotesOf, headingsOf, countText } from './extras.js'
 export { actionItems, dayLabel } from './chips.js'
 
-export { pageGeometry, readPage, readLook, normalizePage, PAGE_SIZES, DEFAULT_PAGE, fillPageLine } from './page.js'
+export { pageGeometry, readPage, readLook, normalizePage, PAGE_SIZES, DEFAULT_PAGE, fillPageLine, lineOn, MOST_COLUMNS, pagePlaces, placed } from './page.js'
 
 // What paged documents use when no font or size is set on the text. These
 // match the .docx export, so a file looks the same in Word.
@@ -224,7 +225,7 @@ export function createDocsEditor ({ kind, element, ydoc, awareness, user, editab
     Markdown,
     PageBreak,
     Search,
-    Footnote.configure({ onEdit: onEditFootnote || null }),
+    Footnote.configure({ onEdit: onEditFootnote || null, atFoot: () => kind === 'paged' && readPage(ydoc).columns === 1 }),
     TableOfContents,
     Chip.configure({ onOpen: onOpenChip || null }),
     PageList.configure({ render: renderPageList || null })
@@ -234,7 +235,7 @@ export function createDocsEditor ({ kind, element, ydoc, awareness, user, editab
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
       TextStyleKit.configure({ backgroundColor: false, lineHeight: false }),
       Highlight.configure({ multicolor: true }),
-      Pagination.configure({ getSetup: getPageSetup, getZoom, onLayout })
+      Pagination.configure({ getSetup: getPageSetup, getZoom, onLayout, onEditNote: (n) => onEditFootnote?.(n) })
     )
   }
 

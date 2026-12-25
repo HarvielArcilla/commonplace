@@ -133,3 +133,62 @@ test('page setup: old files keep their page numbers; lines fill in', async () =>
   assert.equal(normalizePage({}).footer, '{page}')
   assert.equal(fillPageLine('Page {page} of {pages} · {title}', { page: 2, pages: 5, title: 'Plan' }), 'Page 2 of 5 · Plan')
 })
+
+test('headers in three places, a first page of its own, and columns, in Word and OpenDocument files', async () => {
+  const { exportOdt, openOdt } = await import('@commonplace/docs/odt')
+  const { exportDocx, openDocx } = await import('@commonplace/docs/docx')
+  const { readPage, pagePlaces, lineOn } = await import('@commonplace/docs/page')
+  const json = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hello' }] }] }
+  const setup = normalizePage({ header: 'Garden\t{title}\tDraft', footer: '\t\tPage {page} of {pages}', first: { header: '', footer: 'Kept by Maya' }, columns: 2 })
+  for (const [write, open] of [[exportDocx, openDocx], [exportOdt, openOdt]]) {
+    const doc = new Y.Doc()
+    await open(doc, await write(json, setup, { title: 'Plan' }))
+    const back = readPage(doc)
+    for (const k of ['header', 'footer', 'first', 'columns']) assert.deepEqual(back[k], setup[k], `${write.name}: ${k}`)
+    // And without them again.
+    const plain = new Y.Doc()
+    await open(plain, await write(json, normalizePage({ header: 'Just this' }), {}))
+    assert.deepEqual([readPage(plain).header, readPage(plain).first, readPage(plain).columns], ['Just this', null, 1])
+  }
+  assert.deepEqual(pagePlaces('Just this'), { left: '', center: 'Just this', right: '' })
+  assert.equal(lineOn(setup, 'footer', 1), 'Kept by Maya')
+  assert.equal(lineOn(setup, 'header', 2), setup.header)
+})
+
+test('footnotes: a line and its notes fit on a page together, or go on together', async () => {
+  const { footOf, FOOT_RULE } = await import('@commonplace/docs/pagination')
+  const geo = { contentHeight: 1000, height: 1200, gap: 50 }
+  const lines = (from, n, notes = {}) => Array.from({ length: n }, (_, i) => ({ top: from + i * 20, bottom: from + (i + 1) * 20, ...(notes[i] ? { foot: notes[i] } : {}) }))
+  const para = (from, n, notes) => ({ top: from, bottom: from + n * 20, lines: lines(from, n, notes) })
+  // Fifty lines fill a page with no notes; one that brings a note leaves room for it.
+  assert.equal(computeBreaks([para(0, 50)], geo).pages, 1)
+  const one = computeBreaks([para(0, 50, { 3: 44 })], geo)
+  assert.deepEqual([one.pages, one.breaks[0].line], [2, 47]) // (1000 - 60) / 20
+  // A note that doesn't fit takes its line along.
+  const late = computeBreaks([para(0, 50, { 47: 100 })], geo)
+  assert.equal(late.breaks[0].line, 47)
+  const foot = footOf([{ y: 47 * 20 + 10, tall: 100, unit: 0, line: 47 }], late.breaks, geo)
+  assert.deepEqual([...foot.keys()], [1])
+  assert.equal(foot.get(1).tall, 100 + FOOT_RULE)
+  // Whatever the notes: nothing sits under them, and no line is lost.
+  let seed = 7
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  for (let round = 0; round < 300; round++) {
+    const units = []
+    let y = 0
+    while (units.length < 40) {
+      const n = 1 + Math.floor(random() * 12)
+      const notes = Object.fromEntries(Array.from({ length: n }, (_, i) => [i, random() < 0.15 ? 15 + Math.floor(random() * 60) : 0]))
+      units.push(random() < 0.2 ? { top: y, bottom: y + n * 20, foot: notes[0] || undefined } : para(y, n, notes))
+      y += n * 20 + 10
+    }
+    const { breaks } = computeBreaks(units, geo)
+    const all = units.flatMap((u, unit) => (u.lines && u.lines.length > 1 ? u.lines.map((l, line) => ({ ...l, unit, line })) : [{ ...u, foot: u.foot ?? u.lines?.[0]?.foot, unit, line: 0 }]))
+    const shift = (l) => breaks.filter((b) => b.unit < l.unit || (b.unit === l.unit && (b.line == null || b.line <= l.line))).reduce((s, b) => s + b.height, 0)
+    const pages = footOf(all.filter((l) => l.foot).map((l) => ({ y: l.top + 1, tall: l.foot, unit: l.unit, line: l.line })), breaks, geo)
+    for (const l of all) {
+      const page = Math.floor((l.top + shift(l) + 1) / 1250)
+      assert.ok(l.bottom + shift(l) <= page * 1250 + 1000 - (pages.get(page)?.tall || 0) + 1, `round ${round}`)
+    }
+  }
+})

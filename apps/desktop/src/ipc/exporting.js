@@ -9,7 +9,8 @@ import { exportIcs } from '@commonplace/calendar/ics'
 import { allContacts } from '@commonplace/contacts/model'
 import { toVcf } from '@commonplace/contacts/vcard'
 import { exportDocx, exportOdt } from '@commonplace/docs/convert'
-import { pageLine, readPage, DEFAULT_PAGE, readLook, PAGE_SIZES } from '@commonplace/docs/page'
+import { PDFDocument } from 'pdf-lib'
+import { pageLine, pagePlaces, readPage, DEFAULT_PAGE, readLook, PAGE_SIZES } from '@commonplace/docs/page'
 import { exportIpynb } from '@commonplace/notebook/ipynb'
 import { exportCsv, parseCsv } from '@commonplace/sheets/convert'
 import { sheetList } from '@commonplace/sheets/model'
@@ -25,10 +26,11 @@ import { booklet, forShop, sideBySide } from '../pdf-print.js'
 import { plainText, readingPage, picturePages, sheetTables } from '../reading-page.js'
 
 // A header or footer for Chromium's PDF printer, which fills in the page numbers.
-function pdfPageLine (text, title) {
+function pdfPageLine (text, title, margins, where) {
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
-  const parts = pageLine(text).map((p) => typeof p === 'string' ? esc(p) : p.field === 'page' ? '<span class="pageNumber"></span>' : p.field === 'pages' ? '<span class="totalPages"></span>' : esc(p.field === 'title' ? title : new Date().toLocaleDateString()))
-  return `<div style="width:100%;text-align:center;font-size:9px;color:#8a8f9b;font-family:Georgia,serif">${parts.join('')}</div>`
+  const said = pagePlaces(text)
+  const part = (t) => pageLine(t).map((p) => typeof p === 'string' ? esc(p) : p.field === 'page' ? '<span class="pageNumber"></span>' : p.field === 'pages' ? '<span class="totalPages"></span>' : esc(p.field === 'title' ? title : new Date().toLocaleDateString())).join('')
+  return `<div style="width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;padding:0 ${margins.right}in 0 ${margins.left}in;margin-${where}:${Math.max(0, margins[where] / 2 - 0.24)}in;font-size:9px;color:#8a8f9b;font-family:Georgia,serif"><span>${part(said.left)}</span><span>${part(said.center)}</span><span style="text-align:right">${part(said.right)}</span></div>`
 }
 
 export function registerExporting (handle, main) {
@@ -114,15 +116,23 @@ export function registerExporting (handle, main) {
     // (Records, each on the paper its layout says: sizes in mm.)
     if (file.kind === 'table') { const m = payload.margin / 25.4; return printPage(payload.page, { pageSize: { width: payload.w / 25.4, height: payload.h / 25.4 }, margins: { top: m, right: m, bottom: m, left: m }, printBackground: true }) }
     const setup = readPage(doc.ydoc)
-    return printPage(payload.page, {
+    const print = ({ header, footer }) => printPage(payload.page, {
       pageSize: PAGE_SIZES[setup.size].pdf,
       landscape: setup.orientation === 'landscape',
       margins: setup.margins,
       printBackground: true,
-      displayHeaderFooter: Boolean(setup.header || setup.footer),
-      headerTemplate: pdfPageLine(setup.header, file.title),
-      footerTemplate: pdfPageLine(setup.footer, file.title)
+      displayHeaderFooter: Boolean(header || footer),
+      headerTemplate: pdfPageLine(header, file.title, setup.margins, 'top'),
+      footerTemplate: pdfPageLine(footer, file.title, setup.margins, 'bottom')
     })
+    if (!setup.first) return print(setup)
+    // (The printer has one header for every page: printed twice, and the
+    // first page taken from the one that has its own.)
+    const [all, one] = [await PDFDocument.load(await print(setup)), await PDFDocument.load(await print(setup.first))]
+    const [first] = await all.copyPages(one, [0])
+    all.removePage(0)
+    all.insertPage(0, first)
+    return Buffer.from(await all.save())
   }
 
   // A web page to read the file anywhere (reading-page.js). `payload`: what

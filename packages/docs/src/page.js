@@ -15,9 +15,23 @@ export const DEFAULT_PAGE = {
   // A line of text at the top and bottom of every page. {page}, {pages},
   // {title} and {date} are filled in.
   header: '',
-  footer: '{page}'
+  footer: '{page}',
+  // The first page's own, if it has them: { header, footer }.
+  first: null,
+  columns: 1 // the words run down one, then the next
 }
+export const MOST_COLUMNS = 3
+export const COLUMN_GAP = 0.4 // inches
 
+// A header or footer in its three places. It's kept as Word has it, with
+// tabs between: 'left\tmiddle\tright'; one with no tabs is in the middle.
+export function pagePlaces (text) {
+  const [a = '', b, ...more] = String(text || '').split('\t')
+  return b === undefined ? { left: '', center: a.trim(), right: '' } : { left: a.trim(), center: b.trim(), right: more.join(' ').trim() }
+}
+export const placed = ({ left = '', center = '', right = '' }) => { const [l, c, r] = [left, center, right].map((x) => String(x || '').replace(/\s+/g, ' ').trim()); return l || r ? [l, c, r].join('\t') : c }
+// What a page (counted from 1) has at the top or the bottom.
+export const lineOn = (setup, where, page) => (page === 1 && setup.first ? setup.first : setup)[where] || ''
 
 // Splits header or footer text into text and fields:
 // 'Page {page} of {pages}' -> ['Page ', { field: 'page' }, ' of ', { field: 'pages' }]
@@ -47,8 +61,10 @@ export function normalizePage (setup) {
   }
   // Files from before headers and footers had only "page numbers: yes/no".
   if (setup && setup.footer == null && 'pageNumbers' in setup) s.footer = setup.pageNumbers ? '{page}' : ''
-  s.header = String(s.header || '').slice(0, 200)
-  s.footer = String(s.footer || '').slice(0, 200)
+  s.header = String(s.header || '').slice(0, 300)
+  s.footer = String(s.footer || '').slice(0, 300)
+  s.first = s.first && typeof s.first === 'object' ? { header: String(s.first.header || '').slice(0, 300), footer: String(s.first.footer || '').slice(0, 300) } : null
+  s.columns = Math.min(MOST_COLUMNS, Math.max(1, Math.round(Number(s.columns)) || 1))
   s.pageNumbers = /\{page\}/.test(s.footer) || /\{page\}/.test(s.header)
   return s
 }
@@ -66,16 +82,23 @@ export function pageGeometry (setup) {
   const { width, height } = pageInches(s)
   const px = (inches) => Math.round(inches * PX_PER_INCH)
   const m = { top: px(s.margins.top), right: px(s.margins.right), bottom: px(s.margins.bottom), left: px(s.margins.left) }
+  const wide = px(width) - m.left - m.right
+  const columnGap = px(COLUMN_GAP)
   return {
     width: px(width),
     height: px(height),
     margins: m,
-    contentWidth: px(width) - m.left - m.right,
+    columns: s.columns,
+    columnGap,
+    pageWidth: wide,
+    // (How wide a line of words is.)
+    contentWidth: Math.floor((wide - columnGap * (s.columns - 1)) / s.columns),
     contentHeight: px(height) - m.top - m.bottom,
     gap: PAGE_GAP,
     pageNumbers: s.pageNumbers,
     header: s.header,
-    footer: s.footer
+    footer: s.footer,
+    first: s.first
   }
 }
 

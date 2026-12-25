@@ -7,7 +7,7 @@
 // here is a tracked change there, and a comment a comment (comments.js).
 
 import { kids, kid, attr, xmlOf, openTag, withAttrs, withProps, splice, esc, unesc, parseXml, findAll, align, rising, matchUp } from '@commonplace/formats/ooxml'
-import { normalizePage, pageInches, pageLine } from '../page.js'
+import { COLUMN_GAP, normalizePage, pageInches, pageLine } from '../page.js'
 import { dataUrlToBuffer, imageType, imageSize } from '../convert/image-size.js'
 import { sameLook, markKey } from '../marks.js'
 import { Word, INDENT, refOf } from './read.js'
@@ -652,8 +652,12 @@ class Save {
     const inches = (v) => Math.round(v * 1440)
     const paper = was.size !== is.size || was.orientation !== is.orientation
     const { width, height } = pageInches(is)
-    const refs = {}
-    for (const kind of ['header', 'footer']) if (was[kind] !== is[kind]) refs[kind] = await this.pageLine(kind, is[kind])
+    const refs = []
+    const wide = inches(width - is.margins.left - is.margins.right)
+    for (const kind of ['header', 'footer']) {
+      if (was[kind] !== is[kind]) refs.push([kind, 'default', await this.pageLine(kind, is[kind], 'default', wide)])
+      if (is.first && was.first?.[kind] !== is.first[kind]) refs.push([kind, 'first', await this.pageLine(kind, is.first[kind], 'first', wide)])
+    }
     const set = (sect, main) => {
       const node = parseXml(sect)
       const one = (name) => (kid(node, name) ? xmlOf(kid(node, name)) : `<${name}/>`)
@@ -664,8 +668,10 @@ class Save {
         const have = kid(node, 'w:pgMar')
         patch['w:pgMar'] = withAttrs(have ? xmlOf(have) : `<w:pgMar w:top="${inches(is.margins.top)}" w:right="${inches(is.margins.right)}" w:bottom="${inches(is.margins.bottom)}" w:left="${inches(is.margins.left)}" w:header="720" w:footer="720" w:gutter="0"/>`, sides)
       }
+      if (was.columns !== is.columns) patch['w:cols'] = `<w:cols${is.columns > 1 ? ` w:num="${is.columns}"` : ''} w:space="${inches(COLUMN_GAP)}"/>`
+      if (main && Boolean(was.first) !== Boolean(is.first)) patch['w:titlePg'] = is.first ? '<w:titlePg/>' : null
       let out = withProps(sect, 'w:sectPr', SECT, patch)
-      if (main) for (const [kind, id] of Object.entries(refs)) if (id) out = out.replace(/^<w:sectPr\b[^>]*>/, (open) => `${open}<w:${kind}Reference w:type="default" r:id="${id}"${this.ns('r')}/>`)
+      if (main) for (const [kind, type, id] of refs) if (id) out = out.replace(/^<w:sectPr\b[^>]*>/, (open) => `${open}<w:${kind}Reference w:type="${type}" r:id="${id}"${this.ns('r')}/>`)
       return out
     }
     // (The document's last section says how the page is; a file with none
@@ -677,20 +683,25 @@ class Save {
     return splice(xml, findAll(body, 'w:sectPr').filter((s) => s.up?.name !== 'w:sectPrChange').map((s) => ({ from: s.start, to: s.end, text: set(xmlOf(s), s === last) })))
   }
 
-  // A header or footer's words. Returns its link if it's new.
-  async pageLine (kind, text) {
+  // A header or footer's words. Returns its link if it's new. wide: between
+  // the margins, where tabs reach across to.
+  async pageLine (kind, text, type, wide) {
     const { pkg, rels, body } = this.w
     const tag = kind === 'header' ? 'w:hdr' : 'w:ftr'
     const sect = kids(body, 'w:sectPr').pop()
-    const ref = kids(sect, `w:${kind}Reference`).find((r) => (attr(r, 'w:type') || 'default') === 'default')
+    const ref = kids(sect, `w:${kind}Reference`).find((r) => (attr(r, 'w:type') || 'default') === type)
     const part = ref && rels.get(attr(ref, 'r:id'))?.target
     const old = part && await pkg.text(part)
     const p = old && findAll(parseXml(old), 'w:p')[0]
     const run = p && findAll(p, 'w:r')[0]
-    const pPr = p ? (kid(p, 'w:pPr') ? xmlOf(kid(p, 'w:pPr')) : '') : '<w:pPr><w:jc w:val="center"/></w:pPr>'
+    const across = text.includes('\t')
+    const pPr = withProps(p && kid(p, 'w:pPr') ? xmlOf(kid(p, 'w:pPr')) : '<w:pPr></w:pPr>', 'w:pPr', PPR, {
+      'w:jc': `<w:jc w:val="${across ? 'left' : 'center'}"/>`,
+      ...(across ? { 'w:tabs': `<w:tabs>${[4680, 9360].filter((x) => x !== wide / 2 && x !== wide).map((x) => `<w:tab w:val="clear" w:pos="${x}"/>`).join('')}<w:tab w:val="center" w:pos="${Math.round(wide / 2)}"/><w:tab w:val="right" w:pos="${wide}"/></w:tabs>` } : {})
+    })
     const rPr = run ? (kid(run, 'w:rPr') ? xmlOf(kid(run, 'w:rPr')) : '') : '<w:rPr><w:color w:val="8A8F9B"/><w:sz w:val="18"/></w:rPr>'
     const field = (code) => ['begin', null, 'separate', '1', 'end'].map((x) => `<w:r>${rPr}${x === null ? `<w:instrText xml:space="preserve"> ${code} </w:instrText>` : x === '1' ? '<w:t>1</w:t>' : `<w:fldChar w:fldCharType="${x}"/>`}</w:r>`).join('')
-    const line = para(pPr, pageLine(text).map((x) => (typeof x === 'string' ? words(x, rPr) : field({ page: 'PAGE', pages: 'NUMPAGES', title: 'TITLE', date: 'DATE' }[x.field]))).join(''))
+    const line = para(pPr, pageLine(text).map((x) => (typeof x === 'string' ? x.split('\t').map((w) => words(w, rPr)).join(`<w:r>${rPr}<w:tab/></w:r>`) : field({ page: 'PAGE', pages: 'NUMPAGES', title: 'TITLE', date: 'DATE' }[x.field]))).join(''))
     if (old) { const root = parseXml(old); pkg.set(part, old.slice(0, root.from) + line + old.slice(root.to)); return null }
     const path = pkg.free(`word/${kind}`, '.xml')
     pkg.setXml(path, `<${tag} xmlns:w="${W}">${line}</${tag}>`)

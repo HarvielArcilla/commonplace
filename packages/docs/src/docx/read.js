@@ -14,7 +14,7 @@
 
 import crypto from 'node:crypto'
 import { Package, parseXml, kids, kid, attr, textOf, xmlOf, openTag, find, findAll } from '@commonplace/formats/ooxml'
-import { normalizePage, PAGE_SIZES } from '../page.js'
+import { normalizePage, PAGE_SIZES, placed } from '../page.js'
 import { Styles } from './styles.js'
 import { toLatex } from './math.js'
 import { marksOf } from '../marks.js'
@@ -420,13 +420,16 @@ export class Word {
     let best = Infinity
     for (const [key, s] of Object.entries(PAGE_SIZES)) { const d = Math.abs(s.width - Math.min(w, h)) + Math.abs(s.height - Math.max(w, h)); if (d < best) { best = d; paper = key } }
     const margin = (side) => { const v = Number(attr(kid(sect, 'w:pgMar'), `w:${side}`)); return Number.isFinite(v) && attr(kid(sect, 'w:pgMar'), `w:${side}`) != null ? Math.round(Math.abs(v) / 14.4) / 100 : 1 }
-    const line = async (kind) => {
-      const ref = kids(sect, `w:${kind}Reference`).find((r) => (attr(r, 'w:type') || 'default') === 'default')
+    const line = async (kind, which = 'default') => {
+      const ref = kids(sect, `w:${kind}Reference`).find((r) => (attr(r, 'w:type') || 'default') === which)
       const part = ref && this.rels.get(attr(ref, 'r:id'))?.target
       const xml = part && await this.pkg.text(part)
-      return xml ? headerText(parseXml(xml)) : ''
+      return xml ? headerText(parseXml(xml), (p) => { const pPr = kid(p, 'w:pPr'); return { ...this.styles.resolve(attr(kid(pPr, 'w:pStyle'), 'w:val')).p, ...this.styles.para(pPr) }.align }) : ''
     }
-    return normalizePage({ size: paper, orientation: w > h ? 'landscape' : 'portrait', margins: { top: margin('top'), right: margin('right'), bottom: margin('bottom'), left: margin('left') }, header: await line('header'), footer: await line('footer') })
+    const own = kid(sect, 'w:titlePg')
+    const first = own && !/^(0|false|off)$/.test(attr(own, 'w:val') || '1') ? { header: await line('header', 'first'), footer: await line('footer', 'first') } : null
+    const columns = Number(attr(kid(sect, 'w:cols'), 'w:num')) || 1
+    return normalizePage({ size: paper, orientation: w > h ? 'landscape' : 'portrait', margins: { top: margin('top'), right: margin('right'), bottom: margin('bottom'), left: margin('left') }, header: await line('header'), footer: await line('footer'), first, columns })
   }
 }
 
@@ -437,19 +440,24 @@ function charChain (styles, id) {
   return Object.assign({}, ...chain.map((s) => s.r))
 }
 
-// A header or footer as one line, its page numbers as {page}.
-function headerText (root) {
-  const lines = []
+// A header or footer as one line, its page numbers as {page}, and tabs
+// between what's at the left, in the middle and at the right.
+function headerText (root, alignOf) {
+  const places = { left: [], center: [], right: [] }
+  const put = (where, words) => { const w = words.trim(); if (w && !places[where].includes(w)) places[where].push(w) }
   for (const p of findAll(root, 'w:p')) {
     let out = ''
     let field = null
-    for (const n of findAll(p, 'w:t').concat(findAll(p, 'w:fldChar'), findAll(p, 'w:instrText'), findAll(p, 'w:tab'), findAll(p, 'w:fldSimple')).sort((a, b) => a.start - b.start)) {
-      if (n.name === 'w:fldChar') { const t = attr(n, 'w:fldCharType'); if (t === 'begin') field = { code: '' }; else if (t === 'separate' && field) { field.name = nameOf(field.code); if (field.name) out += field.name } else if (t === 'end') { if (field && field.name === undefined) out += nameOf(field.code); field = null } } else if (n.name === 'w:instrText') { if (field) field.code += textOf(n) } else if (n.name === 'w:fldSimple') { const s = nameOf(attr(n, 'w:instr') || ''); if (s) { out += s; for (const t of findAll(n, 'w:t')) t.said = true } } else if (n.name === 'w:tab') out += '  '
+    for (const n of findAll(p, 'w:t').concat(findAll(p, 'w:fldChar'), findAll(p, 'w:instrText'), findAll(p, 'w:tab').filter((t) => t.up?.name === 'w:r'), findAll(p, 'w:ptab'), findAll(p, 'w:fldSimple')).sort((a, b) => a.start - b.start)) {
+      if (n.name === 'w:fldChar') { const t = attr(n, 'w:fldCharType'); if (t === 'begin') field = { code: '' }; else if (t === 'separate' && field) { field.name = nameOf(field.code); if (field.name) out += field.name } else if (t === 'end') { if (field && field.name === undefined) out += nameOf(field.code); field = null } } else if (n.name === 'w:instrText') { if (field) field.code += textOf(n) } else if (n.name === 'w:fldSimple') { const s = nameOf(attr(n, 'w:instr') || ''); if (s) { out += s; for (const t of findAll(n, 'w:t')) t.said = true } } else if (n.name === 'w:tab' || n.name === 'w:ptab') out += '\t'
       else if (!field?.name && !n.said) out += textOf(n)
     }
-    if (out.trim()) lines.push(out.trim())
+    if (!out.trim()) continue
+    const bits = out.split('\t')
+    if (bits.length === 1) put({ center: 'center', right: 'right' }[alignOf(p)] || 'left', out)
+    else { put('left', bits[0]); if (bits.length > 2) put('center', bits[1]); put('right', bits.slice(bits.length > 2 ? 2 : 1).join(' ')) }
   }
-  return [...new Set(lines)].join('   ')
+  return placed(Object.fromEntries(Object.entries(places).map(([k, v]) => [k, v.join('   ')])))
 }
 const nameOf = (code) => ({ PAGE: '{page}', NUMPAGES: '{pages}', TITLE: '{title}', DATE: '{date}' }[/^\s*(\w+)/.exec(code)?.[1]?.toUpperCase()] || '')
 

@@ -11,7 +11,7 @@
 import crypto from 'node:crypto'
 import { Odf, attr, kid, kids, find, findAll, textOf, xmlOf, readText, toPx } from '@commonplace/formats/odf'
 import { wrapper, readTokens } from '@commonplace/formats/odf-words'
-import { normalizePage, PAGE_SIZES } from '../page.js'
+import { normalizePage, PAGE_SIZES, placed } from '../page.js'
 import { marksOf } from '../marks.js'
 import { blank, seen, spanned } from '../units.js'
 import { TextStyles } from './styles.js'
@@ -278,8 +278,32 @@ export class Text {
     let best = Infinity
     if (w && h) for (const [key, s] of Object.entries(PAGE_SIZES)) { const d = Math.abs(s.width - Math.min(w, h)) + Math.abs(s.height - Math.max(w, h)); if (d < best) { best = d; size = key } }
     const margin = (k) => { const v = inch(`fo:margin-${k}`) ?? inch('fo:margin'); return v == null ? 1 : Math.round(v * 100) / 100 }
-    const line = (kind) => kids(kid(master, `style:${kind}`)).map(lineText).filter(Boolean).join('   ')
-    return normalizePage({ size, orientation: w > h ? 'landscape' : 'portrait', margins: { top: margin('top'), right: margin('right'), bottom: margin('bottom'), left: margin('left') }, header: line('header'), footer: line('footer') })
+    const line = (kind) => {
+      const places = { left: [], center: [], right: [] }
+      for (const p of kids(kid(master, `style:${kind}`))) {
+        const bits = lineText(p).split('\t').map((x) => x.trim())
+        if (!bits.some(Boolean)) continue
+        if (bits.length === 1) places[{ center: 'center', end: 'right', right: 'right' }[this.lineAlign(p)] || 'left'].push(bits[0])
+        else { places.left.push(bits[0]); if (bits.length > 2) places.center.push(bits[1]); places.right.push(bits.slice(bits.length > 2 ? 2 : 1).join(' ')) }
+      }
+      return placed(Object.fromEntries(Object.entries(places).map(([k, v]) => [k, v.filter(Boolean).join('   ')])))
+    }
+    const first = ['header', 'footer'].some((k) => kid(master, `style:${k}-first`)) ? { header: line('header-first'), footer: line('footer-first') } : null
+    const columns = Number(attr(kid(props, 'style:columns'), 'fo:column-count')) || 1
+    return normalizePage({ size, orientation: w > h ? 'landscape' : 'portrait', margins: { top: margin('top'), right: margin('right'), bottom: margin('bottom'), left: margin('left') }, header: line('header'), footer: line('footer'), first, columns })
+  }
+
+  // How a header's paragraph is set: its style's, or one it's built on.
+  lineAlign (p) {
+    const root = this.odf.stylesRoot
+    const all = [...kids(kid(root, 'office:automatic-styles'), 'style:style'), ...kids(kid(root, 'office:styles'), 'style:style')]
+    for (let name = attr(p, 'text:style-name'), n = 0; name && n < 20; n++) {
+      const s = all.find((x) => attr(x, 'style:name') === name)
+      const said = attr(kid(s, 'style:paragraph-properties'), 'fo:text-align')
+      if (said) return said
+      name = attr(s, 'style:parent-style-name')
+    }
+    return null
   }
 }
 
@@ -291,10 +315,10 @@ function lineText (n) {
       if (x.name === '#text') out += x.text.replace(/\s+/g, ' ')
       else if (FIELDS[x.name]) out += FIELDS[x.name]
       else if (x.name === 'text:s') out += ' '
-      else if (x.name === 'text:tab') out += '  '
+      else if (x.name === 'text:tab') out += '\t'
       else if (!x.name.startsWith('draw:')) walk(x)
     }
   }
   walk(n)
-  return out.trim()
+  return out
 }
