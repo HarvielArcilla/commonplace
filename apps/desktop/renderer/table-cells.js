@@ -27,7 +27,7 @@ export function showCell (v, f, value, { full = false } = {}) {
     case 'choice': return value ? optionChip(value) : ''
     case 'choices': return several(value, optionChip, full)
     case 'person': case 'by': return several(value, personChip, full)
-    case 'link': case 'back': return several(value, (x) => el('button', { type: 'button', class: 'cell-link', title: x.name, tabindex: '-1', onclick: (e) => { e.stopPropagation(); v.openRecord(x.table, x.id) } }, x.name), full)
+    case 'link': case 'back': return several(value, (x) => el('button', { type: 'button', class: 'cell-link', title: x.away ? `${x.name}: in a file you don’t have here` : x.gone ? `${x.name}: not in its file any more` : x.name, ...(x.away || x.gone ? { 'data-off': '' } : {}), tabindex: '-1', onclick: (e) => { e.stopPropagation(); if (x.file) openFile(x.file, { type: 'record', table: x.table, id: x.id }); else v.openRecord(x.table, x.id) } }, x.name), full)
     case 'file': return several(value, (x) => { const file = state.files.find((y) => y.docId === x.id); const icon = svg(kindIcon(file?.kind || 'file', file?.thumb?.kind)); icon.classList.add(`kind-${file?.kind || 'file'}`); return el('button', { type: 'button', class: 'cell-link', 'data-peek': x.id, tabindex: '-1', onclick: (e) => { e.stopPropagation(); openFile(x.id) } }, icon, file?.title || x.name) }, full)
     case 'place': return value ? el('span', { class: `cell-place${isPlaced(value) ? '' : ' off'}`, title: isPlaced(value) ? coordinates(value) : 'Not on the map yet' }, placeName(value)) : ''
     case 'lookup': return several(value, (x) => showCell(v, x.field, x.value), full)
@@ -39,7 +39,8 @@ export function showCell (v, f, value, { full = false } = {}) {
   }
 }
 
-export const editable = (f) => !TYPES[f.type]?.made
+// (The other side of a link that's kept in another file is changed there.)
+export const editable = (f) => !TYPES[f.type]?.made && !(f.type === 'back' && f.file)
 
 // Changing a cell: a box to type in over it, a list beside it, or just a
 // click. start: what was typed to begin. done(move): it's finished ('down',
@@ -52,7 +53,7 @@ export function editCell (v, node, tableId, rec, f, { start = null, done = () =>
   const ids = Array.isArray(now) ? now.map((x) => x.id) : []
   // The latest, as several are ticked one after another.
   const toggle = (id, on, make = (x) => x) => {
-    const cur = v.reader().value(tableId, v.reader().record(tableId, rec.id), f).map((x) => (f.type === 'person' || f.type === 'file' ? { id: x.id, name: x.name } : x.id))
+    const cur = v.reader().value(tableId, v.reader().record(tableId, rec.id), f).map((x) => (f.type === 'person' || f.type === 'file' || f.file ? { id: x.id, name: x.name } : x.id))
     const idOf = (x) => x?.id ?? x
     set(on ? [...cur, make(id)] : cur.filter((x) => idOf(x) !== id))
   }
@@ -85,6 +86,21 @@ export function editCell (v, node, tableId, rec, f, { start = null, done = () =>
     }
     case 'link': case 'back': {
       const one = f.type === 'link' && f.one
+      if (f.file) {
+        const at = v.reader().there(f)
+        const name = (id) => at.r.nameOf(f.table, id) || 'Untitled'
+        const as = (id) => ({ id, name: name(id) })
+        pickList(node, {
+          items: (q) => (at ? at.r.records(f.table).map((x) => as(x.id)).filter((x) => x.name.toLowerCase().includes(q)) : []),
+          chosen: ids,
+          many: !one,
+          none: ids.length && (one || !at) ? 'Nothing' : null,
+          placeholder: at ? `Find in ${at.table.name}…` : 'The file it’s in isn’t here',
+          onPick: (id, on) => (one || !id ? set(id ? [as(id)] : null) : toggle(id, on, as)),
+          onClose: done
+        })
+        return
+      }
       const r = v.reader()
       const name = r.table(f.table)?.name || 'the other table'
       const items = (q) => v.reader().records(f.table).map((x) => ({ id: x.id, name: v.reader().name(f.table, x) || 'Untitled' })).filter((x) => x.name.toLowerCase().includes(q))

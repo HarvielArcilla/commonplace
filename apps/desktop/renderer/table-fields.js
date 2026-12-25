@@ -3,9 +3,11 @@
 // formula). And a table's name.
 
 import { TYPES, COLORS, readTables, readFields, addField, updateField, addTable, renameTable, deleteTable, optionsFrom, numbered, nextNumber, newId } from '@commonplace/tables/model'
-import { HOW, storeFormula, showFormula, formulaReads, reader, text } from '@commonplace/tables/values'
+import { HOW, storeFormula, showFormula, formulaReads, text } from '@commonplace/tables/values'
 import { el, svg, promptText, confirmAction, toast, cleanError } from './ui.js'
 import { icons } from './icons.js'
+import { state } from './state.js'
+import { linkingHere, tableFiles } from './table-files.js'
 
 export const TYPE_ICON = {
   text: icons.text, note: icons.alignLeft, number: icons.number, check: icons.tick, choice: icons.dropdown, choices: icons.bullets, date: icons.calendar, person: icons.person, place: icons.pin, link: icons.link, file: icons.file,
@@ -27,8 +29,9 @@ const select = (label, options, value, onchange) => el('label', { class: 'field'
 const tickbox = (label, on, onchange) => el('label', { class: 'check-row' }, el('input', { type: 'checkbox', checked: on || null, onchange: (e) => onchange(e.target.checked) }), label)
 
 // field: the one to change, or null for a new one after `after`.
-export function fieldDialog (v, field = null, after = undefined) {
+export async function fieldDialog (v, field = null, after = undefined) {
   const { ydoc, table: t } = v
+  if (!field) await v.beside.look(await linkingHere(v.o.docId))
   const main = field && readFields(ydoc, t.id)[0].id === field.id
   const d = { ...(field || { type: 'text', name: '' }) }
   const others = readTables(ydoc)
@@ -38,6 +41,11 @@ export function fieldDialog (v, field = null, after = undefined) {
   const pointing = others.flatMap((o) => readFields(ydoc, o.id).filter((f) => f.type === 'link' && f.table === t.id && !fields.some((x) => x.type === 'back' && x.field === f.id)).map((f) => ({ table: o.id, field: f.id, name: `${o.name}, ${f.name}` })))
   const kinds = Object.keys(TYPES).filter((k) => k === field?.type || !(main && ['check', 'choices', 'person', 'place', 'link', 'file', 'back', 'lookup', 'rollup', 'created', 'edited', 'by', 'rating', 'note'].includes(k)))
     .filter((k) => k === field?.type || ((k !== 'lookup' && k !== 'rollup') || links.length) && (k !== 'back' || pointing.length))
+  // What a link's records have to show.
+  const columnsOf = (link) => (link ? v.reader().there(link)?.table.fields || [] : [])
+  // Tables in other files that link to this one, and so can show here.
+  const far = [...v.beside.docs].flatMap(([file, { ydoc: doc }]) => (doc ? readTables(doc).flatMap((o) => readFields(doc, o.id).filter((f) => f.type === 'link' && f.file === v.o.docId && f.table === t.id && !fields.some((x) => x.type === 'back' && x.field === f.id)).map((f) => ({ file, table: o.id, field: f.id, name: `${titleOf(file)}: ${o.name}, ${f.name}` }))) : []))
+  pointing.push(...far)
   let source = d.type === 'formula' ? showFormula(d.code, fields) : ''
   let back = ''
   let backOn = !field
@@ -51,7 +59,7 @@ export function fieldDialog (v, field = null, after = undefined) {
     number: () => [...(d.each ? [] : numberParts()), ...countParts()],
     rollup () {
       const link = links.find((f) => f.id === (d.link ||= links[0]?.id))
-      const of = link ? readFields(ydoc, link.table) : []
+      const of = columnsOf(link)
       d.how ||= 'count'
       if (!of.some((f) => f.id === d.of)) d.of = of[0]?.id
       return [
@@ -63,7 +71,7 @@ export function fieldDialog (v, field = null, after = undefined) {
     },
     lookup () {
       const link = links.find((f) => f.id === (d.link ||= links[0]?.id))
-      const of = link ? readFields(ydoc, link.table) : []
+      const of = columnsOf(link)
       if (!of.some((f) => f.id === d.of)) d.of = of[1]?.id || of[0]?.id
       return [select('Of the records in', links.map((f) => [f.id, f.name]), d.link, (x) => { d.link = x; draw() }), select('Show their', of.map((f) => [f.id, f.name]), d.of, (x) => { d.of = x })]
     },
@@ -72,11 +80,24 @@ export function fieldDialog (v, field = null, after = undefined) {
     date: () => [tickbox('With a time', d.time, (on) => { d.time = on })],
     rating: () => [select('Out of', [3, 4, 5, 6, 7, 8, 9, 10].map((n) => [n, n]), d.max || 5, (x) => { d.max = Number(x) })],
     link () {
-      if (field?.type === 'link') return [el('p', { class: 'field-note' }, `To ${others.find((o) => o.id === d.table)?.name || 'a table that’s gone'}.`), tickbox('Only one', d.one, (on) => { d.one = on })]
+      if (field?.type === 'link') return [el('p', { class: 'field-note' }, d.file ? `To ${v.reader().there(d)?.table.name || 'a table'} in “${titleOf(d.file)}”.` : `To ${others.find((o) => o.id === d.table)?.name || 'a table that’s gone'}.`), tickbox('Only one', d.one, (on) => { d.one = on })]
       d.table ||= others.find((o) => o.id !== t.id)?.id || t.id
       const other = el('input', { type: 'text', value: back || t.name, 'aria-label': 'What it’s called there', oninput: (e) => { back = e.target.value } })
       other.hidden = !backOn
+      const files = tableFiles(v.o.docId)
+      const there = d.file && v.beside.docs.get(d.file)?.ydoc
+      const toFile = (id) => { d.file = id || undefined; d.table = undefined; if (!id) { draw(); return } v.beside.look([id]).then(() => { if (d.file === id) draw() }) }
+      if (there && !readTables(there).some((o) => o.id === d.table)) d.table = readTables(there)[0]?.id
+      if (d.file) {
+        return [
+          select('In the file', [['', 'This file'], ...files.map((f) => [f.docId, f.title || 'Untitled'])], d.file, toFile),
+          there ? select('To the records in', readTables(there).map((o) => [o.id, o.name]), d.table, (x) => { d.table = x }) : el('p', { class: 'field-note' }, 'Reading it…'),
+          tickbox('Only one', d.one, (on) => { d.one = on }),
+          el('p', { class: 'field-note' }, `People who have this file and not “${titleOf(d.file)}” see the names of what’s linked, as they were when it was linked, and nothing else from it.`)
+        ]
+      }
       return [
+        files.length ? select('In the file', [['', 'This file'], ...files.map((f) => [f.docId, f.title || 'Untitled'])], '', toFile) : null,
         select('To the records in', [...others.map((o) => [o.id, o.id === t.id ? `${o.name} (this table)` : o.name]), ['new', 'A new table…']], d.table, (x) => { d.table = x }),
         tickbox('Only one', d.one, (on) => { d.one = on }),
         field ? null : tickbox('Show it there too, as', backOn, (on) => { backOn = on; other.hidden = !on }),
@@ -86,8 +107,8 @@ export function fieldDialog (v, field = null, after = undefined) {
     back () {
       if (field) return [el('p', { class: 'field-note' }, HINTS.back)]
       const id = (x) => `${x.table}|${x.field}`
-      if (!pointing.some((x) => x.field === d.field)) Object.assign(d, { table: pointing[0].table, field: pointing[0].field })
-      return [select('Records that point here from', pointing.map((x) => [id(x), x.name]), `${d.table}|${d.field}`, (x) => { [d.table, d.field] = x.split('|') })]
+      if (!pointing.some((x) => x.field === d.field)) Object.assign(d, { file: pointing[0].file, table: pointing[0].table, field: pointing[0].field })
+      return [select('Records that point here from', pointing.map((x) => [id(x), x.name]), `${d.table}|${d.field}`, (x) => { [d.table, d.field] = x.split('|'); d.file = pointing.find((p) => p.field === d.field)?.file })]
     },
     formula () {
       const box = el('textarea', { rows: '3', spellcheck: 'false', placeholder: '{Price} * {How many}', 'aria-label': 'Formula', oninput: () => { source = box.value; tryIt() } })
@@ -112,7 +133,7 @@ export function fieldDialog (v, field = null, after = undefined) {
     const missing = [...source.matchAll(/\{([^{}]+)\}/g)].map((m) => m[1].trim()).find((n) => !fields.some((f) => f.name.toLowerCase() === n.toLowerCase()))
     if (missing) return `There’s no column called ${missing}.`
     if (!formulaReads(code)) return 'This isn’t finished, or something in it isn’t right.'
-    const r = reader(ydoc)
+    const r = v.reader()
     const rec = v.look().rows[0]
     if (!rec) return ''
     const x = r.value(t.id, rec, { ...d, id: '~try', type: 'formula', code })
@@ -164,7 +185,9 @@ export function fieldDialog (v, field = null, after = undefined) {
         d.code = code
       }
       if (d.options) d.options = d.options.filter((o) => o.name.trim()).map((o) => ({ ...o, name: o.name.trim() }))
+      if (d.type === 'link' && d.file && !d.table) { error.textContent = 'That file hasn’t been read yet.'; return }
       const { id, order, ...rest } = d
+      if (!['link', 'back'].includes(rest.type)) delete rest.file
       rest.name = d.name.trim() || TYPES[d.type].name
       let made = field?.id
       ydoc.transact(() => {
@@ -188,6 +211,8 @@ export function fieldDialog (v, field = null, after = undefined) {
   name.focus()
   if (field) name.select()
 }
+
+const titleOf = (docId) => state.files.find((f) => f.docId === docId)?.title || 'another file'
 
 // ---- the tables themselves ------------------------------------------------------------
 

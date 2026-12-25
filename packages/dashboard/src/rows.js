@@ -88,8 +88,7 @@ function tidy (t) {
 
 const styleOfField = (f) => (f.format === 'percent' ? { nf: 'percent', dp: f.decimals ?? 0 } : f.format === 'money' ? { nf: 'currency', cur: f.currency || 'USD', dp: f.decimals ?? 2 } : f.decimals != null ? { dp: f.decimals } : null)
 
-function ofRecords (ydoc, part) {
-  const r = reader(ydoc)
+function ofRecords (ydoc, part, r = reader(ydoc)) {
   const t = r.table(part.table)
   const view = t && (tableViews(ydoc, t.id).find((v) => v.id === part.view) || null)
   if (!t || (part.view && !view)) return null
@@ -173,9 +172,9 @@ export function ofWords ([names, ...lines]) {
 }
 
 // A part's rows, or null when it's gone. names: Map(userId -> name).
-export function rowsOf (ydoc, part, { names = new Map() } = {}) {
+export function rowsOf (ydoc, part, { names = new Map(), records } = {}) {
   if (part?.type === 'cells' || part?.type === 'sheet') return ofSheet(ydoc, part)
-  if (part?.type === 'records') return ofRecords(ydoc, part)
+  if (part?.type === 'records') return ofRecords(ydoc, part, records)
   return part?.type === 'tasks' ? ofTasks(ydoc, names) : null
 }
 

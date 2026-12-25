@@ -151,9 +151,10 @@ function said (r, tableId, rec, a, b) {
   if (!f) return ''
   const v = r.value(tableId, rec, f)
   if (!b) return text(f, v)
-  const there = Array.isArray(v) ? v.map((x) => r.record(f.table, x.id)).find(Boolean) : null
-  const g = r.field(f.table, b)
-  return there && g ? text(g, r.value(f.table, there, g)) : ''
+  const at = ['link', 'back'].includes(f.type) ? r.there(f) : null
+  const there = at && Array.isArray(v) ? v.map((x) => at.r.record(f.table, x.id)).find(Boolean) : null
+  const g = at?.r.field(f.table, b)
+  return there && g ? text(g, at.r.value(f.table, there, g)) : ''
 }
 
 // Words with **bold**, *italic*, and # before a heading. A line that was only
@@ -176,15 +177,17 @@ const isRight = (f) => RIGHT.has(f.type) || (['formula', 'rollup'].includes(f.ty
 
 function linesHtml (r, tableId, rec, b) {
   const link = r.field(tableId, b.link)
-  const there = link && r.table(link.table)
-  if (!there) return '<p class="rp-none">Choose which records it lists.</p>'
+  if (!link) return '<p class="rp-none">Choose which records it lists.</p>'
+  const at = r.there(link)
+  if (!at) return '<p class="rp-none">These records are in a file that isn’t here.</p>'
+  const there = at.table
   const cols = b.cols.map((id) => there.fields.find((f) => f.id === id)).filter(Boolean)
   const shown = cols.length ? cols : there.fields.filter((f) => f.type !== 'back').slice(0, 5)
   const linked = r.value(tableId, rec, link)
-  const rows = (Array.isArray(linked) ? linked : []).map((x) => r.record(link.table, x.id)).filter(Boolean).sort((x, y) => (x['~order'] || 0) - (y['~order'] || 0))
+  const rows = (Array.isArray(linked) ? linked : []).map((x) => at.r.record(link.table, x.id)).filter(Boolean).sort((x, y) => (x['~order'] || 0) - (y['~order'] || 0))
   const cell = (tag, f, words) => `<${tag}${isRight(f) ? ' class="rp-num"' : ''}>${esc(words)}</${tag}>`
   const totals = b.totals.map((id) => r.field(tableId, id)).filter(Boolean).map((f, i, all) => `<tr class="rp-total${i === all.length - 1 ? ' rp-last' : ''}"><td colspan="${Math.max(1, shown.length - 1)}">${esc(f.name)}</td><td class="rp-num">${esc(text(f, r.value(tableId, rec, f)) || '–')}</td></tr>`)
-  return `<table class="rp-lines"><thead><tr>${shown.map((f) => cell('th', f, f.name)).join('')}</tr></thead><tbody>${rows.map((x) => `<tr>${shown.map((f) => cell('td', f, text(f, r.value(link.table, x, f)))).join('')}</tr>`).join('')}</tbody>${totals.length ? `<tfoot>${totals.join('')}</tfoot>` : ''}</table>`
+  return `<table class="rp-lines"><thead><tr>${shown.map((f) => cell('th', f, f.name)).join('')}</tr></thead><tbody>${rows.map((x) => `<tr>${shown.map((f) => cell('td', f, text(f, at.r.value(link.table, x, f)))).join('')}</tr>`).join('')}</tbody>${totals.length ? `<tfoot>${totals.join('')}</tfoot>` : ''}</table>`
 }
 
 function blockHtml (r, tableId, rec, b) {

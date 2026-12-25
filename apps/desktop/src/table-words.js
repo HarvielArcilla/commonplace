@@ -2,13 +2,18 @@
 // automations (automations.js).
 
 import { TYPES, fromText, namesOf } from '@commonplace/tables/model'
+import { library } from '@commonplace/tables/values'
+
+// A file's tables, with those in other files here that its links go to.
+export const tablesOf = (drive, docId) => library((id) => { const f = drive.describe(id); return f?.kind === 'table' && !f.trashedAt && f.mayTake !== false ? drive.getDoc(id)?.ydoc || null : null }).of(docId)
 
 // Something that can't be done as asked, said so whoever asked can fix it.
 export class Refused extends Error {}
 
 // given: { 'Column': 'words' }. people: { userId: name }, who a person's
-// column may name. Returns [[field, value]]; nothing's changed.
-export function valuesFrom (ydoc, t, given, people = {}) {
+// column may name; beside: the file read with those its links go to
+// (tablesOf, below). Returns [[field, value]]; nothing's changed.
+export function valuesFrom (ydoc, t, given, people = {}, beside = null) {
   const out = []
   for (const [name, v] of Object.entries(given || {})) {
     const f = t.fields.find((x) => x.name.toLowerCase() === name.toLowerCase())
@@ -17,7 +22,10 @@ export function valuesFrom (ydoc, t, given, people = {}) {
     if (f.type === 'file') throw new Refused(`“${f.name}” holds files, which can’t be set from here.`)
     if (v == null || v === '' || v === false) { out.push([f, null]); continue }
     const s = Array.isArray(v) ? v.join(', ') : v === true ? 'yes' : String(v)
-    const names = ['link', 'back'].includes(f.type) ? namesOf(ydoc, f.table) : null
+    if (f.type === 'back' && f.file) throw new Refused(`“${f.name}” is set in the other file, where the link is.`)
+    const at = f.type === 'link' && f.file ? beside?.there(f) : null
+    if (f.type === 'link' && f.file && !at) throw new Refused(`“${f.name}” links to a file that isn’t on this computer.`)
+    const names = at ? new Map(at.r.records(f.table).map((x) => { const name = at.r.name(f.table, x) || 'Untitled'; return [name.toLowerCase(), { id: x.id, name }] })) : ['link', 'back'].includes(f.type) ? namesOf(ydoc, f.table) : null
     const who = f.type === 'person' ? new Map(Object.entries(people).map(([id, n]) => [n.toLowerCase(), { id, name: n }])) : null
     const missing = []
     const find = (n) => { const x = names?.get(n.toLowerCase()) || who?.get(n.toLowerCase()) || null; if (!x) missing.push(n); return x }

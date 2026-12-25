@@ -7,6 +7,10 @@
 // stored with the columns' ids in place of their names, so renaming one
 // breaks nothing, and worked out by commonSheets' own engine with the record
 // as a sheet of one row.
+//
+// A link can be to a table in another file (`file` on the column). library()
+// reads several files together, so what's looked up there is as it is there
+// now. To somebody who hasn't that file, a link still says the name it had.
 
 import { evaluator, isError, serialDate, dateFromSerial, parses } from '@commonplace/sheets/formula'
 import { placeName, placeText } from './places.js'
@@ -39,7 +43,26 @@ export function fromSerial (n, time = false) {
 
 // ---- reading ----------------------------------------------------------------------
 
-export function reader (ydoc) {
+// The other files a file's links go to.
+export const filesBeside = (ydoc) => [...new Set(readTables(ydoc).flatMap((t) => readFields(ydoc, t.id)).filter((f) => ['link', 'back'].includes(f.type) && typeof f.file === 'string').map((f) => f.file))]
+
+// Files read together: docOf(id) -> its ydoc, or null for one that isn't here.
+// drop(id): it has changed, so what was worked out from it is out of date.
+export function library (docOf) {
+  const readers = new Map()
+  const lib = {
+    of (id) {
+      if (!readers.has(id)) { const ydoc = docOf(id); readers.set(id, ydoc ? reader(ydoc, { lib, id }) : null) }
+      return readers.get(id)
+    },
+    // (Any of them may have looked in it.)
+    drop () { readers.clear() }
+  }
+  return lib
+}
+
+// lib, id: the files it's read with, and which one it is among them.
+export function reader (ydoc, { lib = null, id: self = null } = {}) {
   const tables = readTables(ydoc).map((t) => ({ ...t, fields: readFields(ydoc, t.id) }))
   const byId = new Map(tables.map((t) => [t.id, t]))
   const fieldOf = new Map(tables.map((t) => [t.id, new Map(t.fields.map((f) => [f.id, f]))]))
@@ -61,7 +84,7 @@ export function reader (ydoc) {
     const key = `${tableId}|${fieldId}`
     if (!backs.has(key)) {
       const m = new Map()
-      if (fieldOf.get(tableId)?.get(fieldId)) for (const r of recordsOf(tableId).list) for (const id of r[fieldId] || []) { if (!m.has(id)) m.set(id, []); m.get(id).push(r.id) }
+      if (fieldOf.get(tableId)?.get(fieldId)) for (const r of recordsOf(tableId).list) for (const x of Array.isArray(r[fieldId]) ? r[fieldId] : []) { const id = x?.id ?? x; if (!m.has(id)) m.set(id, []); m.get(id).push(r.id) }
       backs.set(key, m)
     }
     return backs.get(key)
@@ -72,7 +95,9 @@ export function reader (ydoc) {
   //   check  true or null     choice  an option    choices  options
   //   date, created, edited  '2027-04-16' or with 'T09:30'
   //   place  { name, lat, lon }, or { name } when it isn't on the map
-  //   person, by, file  [{ id, name }]     link, back  [{ id, name, table }]
+  //   person, by, file  [{ id, name }]     link, back  [{ id, name, table }],
+  //   and `file` for one in another file (away: that file isn't here; gone:
+  //   the record isn't in it any more)
   //   lookup  [{ field, value }]   rollup, formula  a number, string, true/false or { error }
   function value (tableId, r, f) {
     const v = r[f.id]
@@ -83,8 +108,8 @@ export function reader (ydoc) {
       case 'created': return fromSerial(serialDate(new Date(r['~at'] || 0)), true)
       case 'edited': return fromSerial(serialDate(new Date(r['~edited'] || r['~at'] || 0)), true)
       case 'by': return r['~by'] ? [r['~by']] : []
-      case 'link': return named(f.table, v || [])
-      case 'back': return named(f.table, linkedFrom(f.table, f.field).get(r.id) || [])
+      case 'link': return f.file ? outside(f, Array.isArray(v) ? v : []) : named(f.table, v || [])
+      case 'back': return f.file ? pointing(f, r.id) : named(f.table, linkedFrom(f.table, f.field).get(r.id) || [])
       case 'lookup': case 'rollup': case 'formula': {
         const key = `${r.id}|${f.id}`
         if (memo.has(key)) return memo.get(key)
@@ -97,12 +122,35 @@ export function reader (ydoc) {
   }
   const named = (tableId, ids) => (byId.has(tableId) ? ids.filter((id) => record(tableId, id)).map((id) => ({ id, table: tableId, name: nameOf(tableId, id) })) : [])
 
+  // Records in another file, by the names they have there now.
+  const outside = (f, list) => {
+    const at = there(f)
+    return list.filter((x) => x?.id).map((x) => {
+      const name = at ? at.r.nameOf(f.table, x.id) : null
+      return { id: x.id, table: f.table, file: f.file, name: name ?? String(x.name || 'Untitled'), ...(at ? name == null ? { gone: true } : {} : { away: true }) }
+    })
+  }
+  // And those there that link to one of ours.
+  const pointing = (f, id) => {
+    const at = there(f)
+    const link = at?.r.field(f.table, f.field)
+    if (link?.type !== 'link' || link.file !== self) return []
+    return (at.r.linkedFrom(f.table, f.field).get(id) || []).map((x) => ({ id: x, table: f.table, file: f.file, name: at.r.nameOf(f.table, x) }))
+  }
+  // Where a link's records are: { r: that file's reader, table }, or null.
+  function there (f) {
+    const r = f.file ? lib?.of(f.file) : own
+    const table = r?.table(f.table)
+    return table ? { r, table } : null
+  }
+
   // The values of a column of the records linked to.
   function through (tableId, r, f) {
     const link = fieldOf.get(tableId)?.get(f.link)
-    const there = link && fieldOf.get(link.table)?.get(f.of)
-    if (!there) return []
-    return value(tableId, r, link).map(({ id }) => ({ field: there, value: value(link.table, record(link.table, id), there) })).filter((x) => !isEmpty(x.value))
+    const at = link && there(link)
+    const of = at?.r.field(link.table, f.of)
+    if (!of) return []
+    return value(tableId, r, link).map(({ id }) => at.r.record(link.table, id)).filter(Boolean).map((x) => ({ field: of, value: at.r.value(link.table, x, of) })).filter((x) => !isEmpty(x.value))
   }
 
   function rollup (tableId, r, f) {
@@ -142,7 +190,8 @@ export function reader (ydoc) {
     return typeof v === 'number' && f.format === 'date' ? fromSerial(v) : v ?? null
   }
 
-  return { tables, table: (id) => byId.get(id) || null, field: (t, id) => fieldOf.get(t)?.get(id) || null, records: (id) => recordsOf(id).list, record, value, nameOf, name: (t, r) => nameOf(t, r.id) }
+  const own = { tables, there, linkedFrom, table: (id) => byId.get(id) || null, field: (t, id) => fieldOf.get(t)?.get(id) || null, records: (id) => recordsOf(id).list, record, value, nameOf, name: (t, r) => nameOf(t, r.id) }
+  return own
 }
 
 const SAYS = { '#REF!': 'A column this uses is gone, or its name isn’t right.', '#NAME?': 'There’s a word in this formula that isn’t a function.', '#DIV/0!': 'This divides by zero.', '#VALUE!': 'One of the values isn’t the kind this needs.' }

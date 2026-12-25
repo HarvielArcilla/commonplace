@@ -19,6 +19,7 @@ import { exportXlsx } from '@commonplace/sheets/xlsx'
 import { exportOdp } from '@commonplace/slides/odp'
 import { MAX_PPTX_BYTES, exportPptx } from '@commonplace/slides/pptx'
 import { tableCsv } from '@commonplace/tables/csv'
+import { tablesOf } from '../table-words.js'
 import { exportCsv as tasksCsv, exportMarkdown as tasksMarkdown } from '@commonplace/tasks/convert'
 import { exportDrawio } from '@commonplace/whiteboard/drawio'
 import { exportExcalidraw } from '@commonplace/whiteboard/excalidraw'
@@ -62,7 +63,7 @@ export function registerExporting (handle, main) {
     if (format === 'csv' && file.kind === 'form') return main.saveAs(`${file.title} answers`, 'csv', '\uFEFF' + main.forms.csv(docId), 'CSV')
     if (format === 'csv' && file.kind === 'project') return main.saveAs(file.title, 'csv', '\uFEFF' + tasksCsv(main.drive.workOf(docId), payload.names || {}), 'CSV')
     if (format === 'md' && file.kind === 'project') return main.saveAs(file.title, 'md', tasksMarkdown(main.drive.workOf(docId), file.title, payload.names || {}), 'Markdown')
-    if (format === 'csv' && file.kind === 'table') return main.saveAs(file.title, 'csv', '\uFEFF' + tableCsv(doc.ydoc, payload.tableId, payload.view), 'CSV')
+    if (format === 'csv' && file.kind === 'table') return main.saveAs(file.title, 'csv', '\uFEFF' + tableCsv(doc.ydoc, payload.tableId, payload.view, tablesOf(main.drive, docId) || undefined), 'CSV')
     if (format === 'csv') return main.saveAs(file.title, 'csv', '\uFEFF' + exportCsv(doc.ydoc, payload.sheetId), 'CSV')
     if (format === 'ipynb') return main.saveAs(file.title, 'ipynb', exportIpynb(doc.ydoc), 'Jupyter notebook')
     if (format === 'ics') return main.saveAs(file.title, 'ics', exportIcs(doc.ydoc, file.title), 'Calendar')

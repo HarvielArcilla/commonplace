@@ -52,7 +52,7 @@ function tasksText (ctx, docId) {
 
 function tableText (ydoc) {
   const r = reader(ydoc)
-  return r.tables.map((t) => `## ${t.name} (${count(r.records(t.id).length, 'record')})\nColumns: ${t.fields.map((f) => `${f.name} [${TYPES[f.type].name}${f.options ? `: ${f.options.map((o) => o.name).join(' | ')}` : ''}${f.table ? `, to ${r.table(f.table)?.name}` : ''}]`).join(', ')}\nViews: ${readViews(ydoc, t.id).map((v) => v.name).join(', ')}`).join('\n\n') + '\n\nUse query_table for the records.'
+  return r.tables.map((t) => `## ${t.name} (${count(r.records(t.id).length, 'record')})\nColumns: ${t.fields.map((f) => `${f.name} [${TYPES[f.type].name}${f.options ? `: ${f.options.map((o) => o.name).join(' | ')}` : ''}${f.file ? ', to another file' : f.table ? `, to ${r.table(f.table)?.name}` : ''}]`).join(', ')}\nViews: ${readViews(ydoc, t.id).map((v) => v.name).join(', ')}`).join('\n\n') + '\n\nUse query_table for the records.'
 }
 
 // A document as this AI sees it: with what it's suggested, if it suggests.

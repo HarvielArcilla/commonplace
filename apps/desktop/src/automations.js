@@ -31,7 +31,7 @@ import { readQuestions } from '@commonplace/forms/model'
 import { answerText } from '@commonplace/forms/convert'
 import { readLists, allCards } from '@commonplace/tasks/model'
 import { isFinished } from '@commonplace/tasks/issues'
-import { valuesFrom } from './table-words.js'
+import { tablesOf, valuesFrom } from './table-words.js'
 
 const STILL_MS = 10e3 // how long a thing is left alone before it counts
 const SOON_MS = 500
@@ -302,7 +302,7 @@ export class Automations {
     const out = new Map()
     if (w.type === 'record') {
       const ydoc = drive.getDoc(w.docId)?.ydoc
-      const r = ydoc && !drive.describe(w.docId)?.trashedAt && reader(ydoc)
+      const r = ydoc && !drive.describe(w.docId)?.trashedAt && tablesOf(drive, w.docId)
       const t = r && r.table(w.tableId)
       if (!t) return null
       const f = w.test && r.field(t.id, w.test.field)
@@ -463,12 +463,13 @@ export class Automations {
     if (a.do === 'record' || a.do === 'set') {
       const [docId, tableId] = a.do === 'set' ? [r.when.docId, r.when.tableId] : [a.docId, a.tableId]
       const ydoc = this._editable(docId, 'table')
-      const t = reader(ydoc).table(tableId)
+      const beside = tablesOf(drive, docId)
+      const t = beside?.table(tableId)
       wants(t, `The table it changes in “${this._title(docId)}” was deleted.`)
       const people = Object.fromEntries((drive.describe(docId).members || []).map((m) => [m.userId, m.name]))
       const column = (id) => { const x = t.fields.find((y) => y.id === id); wants(x, `A column it fills in ${t.name} was deleted.`); return x.name }
       const given = a.do === 'set' ? { [column(a.field)]: f(a.value) } : Object.fromEntries(Object.entries(a.values).map(([id, v]) => [column(id), f(v)]))
-      const values = valuesFrom(ydoc, t, given, people)
+      const values = valuesFrom(ydoc, t, given, people, beside)
       const by = { id: drive.identity.userId, name: drive.identity.name }
       if (a.do === 'record') this.made.set(addRecord(ydoc, t.id, Object.fromEntries(values.map(([x, v]) => [x.id, v])), { by }), this.now())
       else if (readRecord(ydoc, t.id, thing.rec)) for (const [x, v] of values) setCell(ydoc, t.id, thing.rec, x.id, v, by)

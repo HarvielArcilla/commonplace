@@ -236,7 +236,7 @@ function blockPanel (v, page, b) {
     words () {
       const box = el('textarea', { rows: '8', 'aria-label': 'Words', spellcheck: 'true', oninput: () => put({ words: storeWords(box.value, v.reader(), v.table.id) }) })
       box.value = showWords(b.words, r, v.table.id)
-      const chips = fields.flatMap((f) => [f.name, ...(f.type === 'link' && f.one ? (r.table(f.table)?.fields || []).slice(1).filter((g) => g.type !== 'back').map((g) => `${f.name}.${g.name}`) : [])])
+      const chips = fields.flatMap((f) => [f.name, ...(f.type === 'link' && f.one ? (r.there(f)?.table.fields || []).slice(1).filter((g) => g.type !== 'back').map((g) => `${f.name}.${g.name}`) : [])])
       return [box,
         el('div', { class: 'fd-columns' }, ...chips.map((name) => el('button', { type: 'button', class: 'opt opt-slate', onclick: () => { box.setRangeText(`{${name}}`, box.selectionStart, box.selectionEnd, 'end'); box.dispatchEvent(new Event('input')); box.focus() } }, name))),
         size(), align(),
@@ -246,7 +246,7 @@ function blockPanel (v, page, b) {
     lines () {
       const lists = fields.filter((f) => ['link', 'back'].includes(f.type))
       const link = fields.find((f) => f.id === b.link)
-      const there = link && r.table(link.table)
+      const there = link && r.there(link)?.table
       const sums = fields.filter((f) => ['number', 'formula', 'rollup', 'lookup'].includes(f.type) && !f.each)
       return [
         pick('Lists', [['', 'Choose…'], ...lists.map((f) => [f.id, f.name])], b.link, (x) => put({ link: x || null, cols: null })),

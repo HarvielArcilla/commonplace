@@ -6,6 +6,7 @@ import * as Y from 'yjs'
 import { PARTS, ofWords, rowsOf } from '@commonplace/dashboard/rows'
 import { keepCards } from '@commonplace/tasks/where'
 import { state, cp } from './state.js'
+import { TableFiles } from './table-files.js'
 
 const isData = (f) => f.kind === 'file' && f.thumb?.kind === 'data'
 export const canChart = (f) => !f.trashedAt && !f.waitingForPeer && f.supported !== false && f.mayTake !== false && (Object.hasOwn(PARTS, f.kind) || isData(f))
@@ -58,7 +59,11 @@ export class Sources {
     if (part?.type === 'data') { const words = await cp.tableRows({ docId: f.docId }, part.n); return words && ofWords(words) }
     known.ydoc ||= open(f)
     const names = new Map((f.members || []).map((m) => [m.userId, m.name]))
-    return rowsOf(await known.ydoc, part, { names })
+    const ydoc = await known.ydoc
+    if (f.kind !== 'table') return rowsOf(ydoc, part, { names })
+    // (With the files its links go to beside it.)
+    known.beside ||= (async () => { const b = new TableFiles(f.docId, ydoc); await b.look(); const r = b.reader(); b.settle(); return r })()
+    return rowsOf(ydoc, part, { names, records: await known.beside })
   }
 
   // Files no tile reads any more are let go of.

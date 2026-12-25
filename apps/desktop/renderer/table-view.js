@@ -8,6 +8,7 @@ import * as Y from 'yjs'
 import { TABLES, readViews, addRecord, updateView, namesOf, recordsMap, doubled } from '@commonplace/tables/model'
 import { PAGES, BLOCKS } from '@commonplace/tables/pages'
 import { reader } from '@commonplace/tables/values'
+import { TableFiles } from './table-files.js'
 import { look } from '@commonplace/tables/views'
 import { addCsv } from '@commonplace/tables/csv'
 import { META } from '@commonplace/core/container'
@@ -30,7 +31,7 @@ import { me } from './table-cells.js'
 
 const DRAW = { grid: drawGrid, board: drawBoard, calendar: drawCalendar, gallery: drawGallery, map: drawMap }
 
-export function mountTable (o) {
+export function mountTable (o, { initialContent = null } = {}) {
   const { ydoc } = o
   const v = { o, ydoc, writable: true, table: null, view: null, open: null, openTable: null, chosen: new Set(), query: '', mine: {}, editing: false }
   v.undo = new Y.UndoManager([TABLES, PAGES, BLOCKS].map((name) => ydoc.getMap(name)), { trackedOrigins: new Set(['local', null]), captureTimeout: 300 })
@@ -43,7 +44,8 @@ export function mountTable (o) {
   // ---- what's shown, worked out once per change ---------------------------------------
   let read = null
   let looked = null
-  v.reader = () => (read ||= reader(ydoc))
+  v.beside = new TableFiles(o.docId, ydoc, () => changed())
+  v.reader = () => (read ||= v.beside.reader())
   v.look = () => (looked ||= look(v.reader(), v.table.id, v.view, { query: v.query }))
   const settle = () => {
     const tables = v.reader().tables
@@ -99,7 +101,7 @@ export function mountTable (o) {
     if (!doubles.has(f.id)) doubles.set(f.id, doubled(ydoc, tableId, f.id))
     return doubles.get(f.id).has(recId)
   }
-  const changed = () => { read = looked = null; doubles = new Map(); if (!frame) frame = requestAnimationFrame(() => { frame = 0; v.render() }) }
+  const changed = () => { read = looked = null; v.beside.look(); doubles = new Map(); if (!frame) frame = requestAnimationFrame(() => { frame = 0; v.render() }) }
   const map = ydoc.getMap(TABLES)
   const laid = [PAGES, BLOCKS].map((name) => ydoc.getMap(name))
   map.observeDeep(changed)
@@ -146,6 +148,7 @@ export function mountTable (o) {
   }
   // Names pasted in, as ids.
   v.finder = (f) => {
+    if (f.type === 'link' && f.file) { const at = v.reader().there(f); const names = new Map((at?.r.records(f.table) || []).map((x) => { const name = at.r.name(f.table, x) || 'Untitled'; return [name.toLowerCase(), { id: x.id, name }] })); return (n) => names.get(n.toLowerCase()) || null }
     if (f.type === 'link') { const names = namesOf(ydoc, f.table); return (n) => names.get(n.toLowerCase()) || null }
     if (f.type === 'person') return (n) => v.people().find((p) => p.name.toLowerCase() === n.toLowerCase()) || null
     if (f.type === 'file') return (n) => { const x = state.files.find((y) => !y.trashedAt && y.title?.toLowerCase() === n.toLowerCase()); return x ? { id: x.docId, name: x.title } : null }
@@ -164,6 +167,10 @@ export function mountTable (o) {
   const peersMoved = () => { const now = JSON.stringify(v.peers()); if (now !== told) { told = now; if (v.grid) v.grid.mark(); else if (!v.editing) v.render() } }
   o.awareness.on('change', peersMoved)
   contacts().catch(() => {})
+  v.beside.look()
+  // Come to for one of its records (a link in another file).
+  const begin = (c) => { if (c?.type !== 'record' || !recordsMap(ydoc, c.table)?.has(c.id)) return; if (c.table !== v.table.id) v.goTable(c.table); v.openRecord(c.table, c.id) }
+  begin(initialContent)
 
   let threads = []
   const markComments = () => badges(v.main, '[data-rec]', 'data-rec', countBy(threads, 'record'))
@@ -182,6 +189,7 @@ export function mountTable (o) {
     setEditable (on) { if (on !== v.writable) { v.writable = on; v.render() } },
     notes () { const n = v.reader().records(v.table.id).length; const seen = v.look().rows.length; return [{ text: seen === n ? plural(n, 'record').replace(/^\d+/, n.toLocaleString()) : `${seen.toLocaleString()} of ${n.toLocaleString()} records` }] },
     find (text) { v.query = text; v.render() },
+    show (c) { begin(c); return true },
     goToChange (c) { const [table, rec, field] = String(c.key || c.unit || '').split('|'); if (recordsMap(ydoc, table)?.has(rec)) { if (table !== v.table.id) v.goTable(table); v.at = { rec, field }; v.openRecord(table, rec) } },
     async exportPayload (format) { if (format === 'pdf') return { payload: await exportPages(v) }; return { payload: { tableId: v.table.id, view: { ...v.view, hidden: v.view.hidden || [] } } } },
     exportFormats: { csv: 'CSV (.csv)', pdf: 'PDF' },
@@ -217,6 +225,7 @@ export function mountTable (o) {
       o.awareness.off('change', peersMoved)
       document.removeEventListener('keydown', onKey)
       v.undo.destroy()
+      v.beside.destroy()
     }
   }
 }

@@ -2,7 +2,7 @@
 // records scroll like fifty. A click picks a cell; typing, Enter or a second
 // click changes it; copy and paste work with spreadsheets.
 
-import { setCell, deleteRecords, duplicateRecord, moveRecord, moveField, deleteField, fromText, TYPES } from '@commonplace/tables/model'
+import { freshenNames, setCell, deleteRecords, duplicateRecord, moveRecord, moveField, deleteField, fromText, TYPES } from '@commonplace/tables/model'
 import { text } from '@commonplace/tables/values'
 import { TOTALS, totalsFor, totalOf } from '@commonplace/tables/views'
 import { parseCsv } from '@commonplace/sheets/convert'
@@ -258,6 +258,7 @@ function fieldMenu (v, anchor, f, i) {
     { label: view.group === f.id ? 'Don’t group' : 'Group by this', onSelect: () => v.patchView({ group: view.group === f.id ? null : f.id }) },
     i > 0 ? { label: 'Hide', onSelect: () => v.patchView({ hidden: [...(view.hidden || []), f.id] }) } : null,
     v.writable ? { sep: true } : null,
+    v.writable && f.type === 'link' && f.file && v.reader().there(f) ? { label: 'Update the names others see', hint: 'People without the other file see what its records were called when they were linked', onSelect: () => { const n = freshenNames(v.ydoc, v.reader()); toast(n ? `Updated ${plural(n, 'record')}.` : 'They’re up to date.') } } : null,
     v.writable ? { label: 'Add a column after', onSelect: () => fieldDialog(v, null, f.id) } : null,
     v.writable && f.type === 'lookup' ? null : v.writable && i > 0 ? { label: 'Delete this column', danger: true, onSelect: async () => { if (await confirmAction({ title: `Delete “${f.name}”?`, body: 'What’s in it goes from every record. You can undo this.', confirm: 'Delete' })) deleteField(ydoc, t.id, f.id) } } : null
   ].filter(Boolean), { label: f.name })

@@ -153,3 +153,59 @@ test('a place is read from what people have to hand, and written so it reads bac
   assert.equal(M.readRecord(d, goods, rope)[f], 'Quay (47.6, -122.3)')
   assert.ok(isPlaced({ lat: 0, lon: 0 }))
 })
+
+test('records linked in another file: their names, what they hold, the other side, and without that file', async () => {
+  const { library, filesBeside, text } = await import('@commonplace/tables/values')
+  const { freshenNames, addTable, addField, readFields, addRecord, setCell, updateField, deleteRecords } = M
+  const [clients, work] = [new Y.Doc(), new Y.Doc()]
+  const docs = { clients, work }
+  const people = addTable(clients, { name: 'Clients', fields: [{ name: 'Name', type: 'text' }, { name: 'Rate', type: 'number' }] })
+  const jobs = addTable(work, { name: 'Jobs', fields: [{ name: 'Job', type: 'text' }, { name: 'Hours', type: 'number' }, { name: 'Client', type: 'link', file: 'clients', table: people, one: true }] })
+  const f = Object.fromEntries([...readFields(clients, people), ...readFields(work, jobs)].map((x) => [x.name, x]))
+  f.back = { id: addField(clients, people, { name: 'Jobs', type: 'back', file: 'work', table: jobs, field: f.Client.id }) }
+  f.hours = { id: addField(clients, people, { name: 'Hours in all', type: 'rollup', link: f.back.id, of: f.Hours.id, how: 'sum' }) }
+  f.rate = { id: addField(work, jobs, { name: 'Their rate', type: 'lookup', link: f.Client.id, of: f.Rate.id }) }
+  f.bill = { id: addField(work, jobs, { name: 'Bill', type: 'formula', code: `={r:${f.Hours.id}}*{r:${f.rate.id}}` }) }
+  f.round = { id: addField(clients, people, { name: 'Round', type: 'rollup', link: f.back.id, of: f.bill.id, how: 'sum' }) }
+  const ann = addRecord(clients, people, { [f.Name.id]: 'Ann', [f.Rate.id]: 40 })
+  const one = addRecord(work, jobs, { [f.Job.id]: 'Fence', [f.Hours.id]: 3, [f.Client.id]: [{ id: ann, name: 'Ann' }] })
+  addRecord(work, jobs, { [f.Job.id]: 'Shed', [f.Hours.id]: 5, [f.Client.id]: [{ id: ann, name: 'Ann' }] })
+  assert.deepEqual([filesBeside(work), filesBeside(clients)], [['clients'], ['work']])
+  assert.deepEqual([...tablesApp.linksTo(work)], ['clients'])
+
+  const lib = library((id) => docs[id] || null)
+  const see = (name, table, rec, id) => { const r = lib.of(name); const x = r.field(table, id); return text(x, r.value(table, r.record(table, rec), x)) }
+  setCell(clients, people, ann, f.Name.id, 'Anna')
+  assert.equal(see('work', jobs, one, f.Client.id), 'Anna')
+  assert.equal(see('work', jobs, one, f.bill.id), '120')
+  assert.equal(see('clients', people, ann, f.back.id), 'Fence, Shed')
+  assert.equal(see('clients', people, ann, f.hours.id), '8')
+  assert.equal(see('clients', people, ann, f.round.id), '320') // (through one file and back)
+
+  // One that goes round between two files says so, and doesn't hang.
+  updateField(clients, people, f.Rate.id, { type: 'rollup', link: f.back.id, of: f.bill.id, how: 'sum' })
+  lib.drop()
+  assert.equal(typeof see('work', jobs, one, f.bill.id), 'string')
+  updateField(clients, people, f.Rate.id, { type: 'number' })
+  lib.drop()
+
+  // Without the other file: the name it had, and nothing looked up.
+  const alone = reader(work)
+  const rec = alone.record(jobs, one)
+  assert.deepEqual(alone.value(jobs, rec, alone.field(jobs, f.Client.id)), [{ id: ann, table: people, file: 'clients', name: 'Ann', away: true }])
+  assert.deepEqual(alone.value(jobs, rec, alone.field(jobs, f.rate.id)), [])
+  assert.equal(freshenNames(work, alone), 0)
+  assert.equal(freshenNames(work, lib.of('work')), 2)
+  assert.equal(reader(work).value(jobs, reader(work).record(jobs, one), f.Client)[0].name, 'Anna')
+  assert.match(tableCsv(work, jobs, null, lib.of('work')), /Fence,3,Anna/)
+
+  // A column that says it's the other side of a link that isn't to this file isn't one.
+  const liar = addField(clients, people, { name: 'Not ours', type: 'back', file: 'work', table: jobs, field: f.Job.id })
+  lib.drop()
+  assert.equal(see('clients', people, ann, liar), '')
+  // Gone from its file: still says who it was.
+  deleteRecords(clients, people, [ann])
+  lib.drop()
+  const r = lib.of('work')
+  assert.equal(r.value(jobs, r.record(jobs, one), r.field(jobs, f.Client.id))[0].gone, true)
+})

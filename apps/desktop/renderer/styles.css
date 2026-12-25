@@ -3694,3 +3694,4 @@ body:is(.nav-folded, .nav-narrow) .nav-in { padding-left: 0; }
 .page-places { border: 0; padding: 0; margin: 0 0 12px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .page-places legend { font: 500 13px var(--ui); margin-bottom: 5px; padding: 0; }
 .page-places input { min-width: 0; font: 14px var(--ui); padding: 7px 9px; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper); color: var(--ink); }
+.cell-link[data-off] { color: var(--ink-faint); font-style: italic; }

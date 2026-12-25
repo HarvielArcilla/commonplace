@@ -9,9 +9,9 @@ import { look } from './views.js'
 
 const quote = (s) => (/[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s)
 
-// A table (or just what a view shows) as CSV.
-export function tableCsv (ydoc, tableId = readTables(ydoc)[0]?.id, view = null) {
-  const r = reader(ydoc)
+// A table (or just what a view shows) as CSV. r: its reader, when there are
+// other files beside it.
+export function tableCsv (ydoc, tableId = readTables(ydoc)[0]?.id, view = null, r = reader(ydoc)) {
   const { fields, rows } = look(r, tableId, view || {})
   return [fields.map((f) => quote(f.name)), ...rows.map((rec) => fields.map((f) => quote(text(f, r.value(tableId, rec, f), { plain: true }))))].map((x) => x.join(',')).join('\r\n') + '\r\n'
 }

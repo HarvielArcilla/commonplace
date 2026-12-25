@@ -22,7 +22,9 @@ function words (ydoc) {
 
 function * linksTo (ydoc) {
   for (const t of readTables(ydoc)) {
-    const files = readFields(ydoc, t.id).filter((f) => f.type === 'file')
+    const fields = readFields(ydoc, t.id)
+    for (const f of fields) if (['link', 'back'].includes(f.type) && f.file) yield f.file
+    const files = fields.filter((f) => f.type === 'file')
     if (files.length) for (const rec of recordsMap(ydoc, t.id).values()) for (const f of files) for (const x of rec.get(f.id) || []) if (x?.id) yield x.id
   }
 }

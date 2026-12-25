@@ -1,5 +1,7 @@
 // commonTables: tables of records whose columns know what they hold. A file
-// has one or more tables; a record in one can link to records in another.
+// has one or more tables; a record in one can link to records in another, or
+// in another file's. (Those are kept as { id, name }: the name is what it was
+// called when it was linked, for people who haven't that file.)
 //
 //   ydoc.getMap('tables'): id -> Y.Map {
 //     name, order,
@@ -124,7 +126,7 @@ export function addField (ydoc, tableId, { name, type = 'text', after, back = nu
   change(ydoc, () => {
     map.set(id, fill(new Y.Map(), { name: freeName(ydoc, tableId, name || TYPES[type].name), type, ...settings, order: after === undefined ? lastOrder(map) : placeAfter(readFields(ydoc, tableId), after) }))
     // A link can show on the other side too.
-    if (type === 'link' && back) addField(ydoc, settings.table, { name: back, type: 'back', table: tableId, field: id })
+    if (type === 'link' && back && !settings.file) addField(ydoc, settings.table, { name: back, type: 'back', table: tableId, field: id })
   })
   return id
 }
@@ -189,7 +191,7 @@ function convertField (ydoc, tableId, id, type, patch) {
     to.options = patch.options = [...names.values()]
   }
   // Words that become links: to the records of those names, made if need be.
-  const names = type === 'link' ? namesOf(ydoc, to.table) : null
+  const names = type === 'link' && !to.file ? namesOf(ydoc, to.table) : null
   const found = (n) => { const key = n.toLowerCase(); if (names && !names.has(key)) names.set(key, addNamed(ydoc, to.table, n)); return names?.get(key) || null }
   f.set('type', type)
   for (const r of recordsMap(ydoc, tableId).values()) {
@@ -225,7 +227,7 @@ export function asText (field, v, nameOf = () => null) {
     case 'person': return v.map?.((p) => p.name).join(', ') || ''
     case 'file': return v.map?.((x) => x.name).join(', ') || ''
     case 'place': return placeText(v)
-    case 'link': return v.map?.((id) => nameOf(id)).filter(Boolean).join(', ') || ''
+    case 'link': return v.map?.((x) => (typeof x === 'object' ? x?.name : nameOf(x))).filter(Boolean).join(', ') || ''
     case 'number': return field.each ? numbered(field, v) : String(v)
     default: return String(v)
   }
@@ -271,7 +273,7 @@ export function fromText (field, text, idOf = () => null) {
     case 'date': { const d = dayFrom(s); return d && !field.time ? d.slice(0, 10) : d }
     case 'place': return placeFrom(s)
     case 'person': case 'file': { const all = several().map((n) => idOf(n) || (field.type === 'person' ? { id: null, name: n } : null)).filter(Boolean); return all.length ? all : null }
-    case 'link': { const ids = several().map(idOf).filter(Boolean); return ids.length ? (field.one ? ids.slice(0, 1) : [...new Set(ids)]) : null }
+    case 'link': { const ids = [...new Map(several().map(idOf).filter(Boolean).map((x) => [x.id ?? x, x])).values()]; return ids.length ? (field.one ? ids.slice(0, 1) : ids) : null }
     default: return TYPES[field.type]?.made ? null : String(text).slice(0, field.type === 'note' ? 100000 : 2000)
   }
 }
@@ -334,6 +336,7 @@ export function setCell (ydoc, tableId, recordId, fieldId, value, by = null) {
 
 // The other side of a link: changed where the link is kept.
 function setBack (ydoc, f, recordId, ids, by) {
+  if (f.file) return // (it's kept in the other file)
   const one = fieldsMap(ydoc, f.table)?.get(f.field)?.get('one')
   for (const [id, r] of recordsMap(ydoc, f.table) || []) {
     const has = (r.get(f.field) || []).includes(recordId)
@@ -362,6 +365,26 @@ export function duplicateRecord (ydoc, tableId, id, by = null) {
   // (A number of its own, where records are numbered.)
   const numbered = new Set(readFields(ydoc, tableId).filter((f) => f.each).map((f) => f.id))
   return addRecord(ydoc, tableId, Object.fromEntries(Object.entries(values).filter(([k]) => k[0] !== '~' && !numbered.has(k))), { after: id, by })
+}
+
+// The names kept with links to other files, brought up to what the records
+// are called there now. r: this file's reader, with those files beside it.
+export function freshenNames (ydoc, r) {
+  let n = 0
+  ydoc.transact(() => {
+    for (const t of readTables(ydoc)) {
+      for (const f of readFields(ydoc, t.id)) {
+        if (f.type !== 'link' || !f.file || !r.there(f)) continue
+        for (const rec of readRecords(ydoc, t.id)) {
+          const was = rec[f.id]
+          if (!Array.isArray(was)) continue
+          const now = r.value(t.id, rec, f).map((x) => ({ id: x.id, name: x.name }))
+          if (JSON.stringify(now) !== JSON.stringify(was)) { recordsMap(ydoc, t.id).get(rec.id).set(f.id, now); n++ }
+        }
+      }
+    }
+  }, 'names')
+  return n
 }
 
 // ---- views -----------------------------------------------------------------------
