@@ -28,11 +28,13 @@ const tagFor = (topic, nonce) => crypto.createHmac('sha256', topic).update(nonce
 
 export class LanTransport {
   // keyPair: the same Noise key pair as the internet transport, so both
-  // reach the engine as the same peer. topics() lists what I'm syncing now.
-  constructor (engine, { keyPair = SecretStream.keyPair(), topics = () => [], group = GROUP, port = PORT, intervalMs = 3000 } = {}) {
+  // reach the engine as the same peer. topics() lists what I'm syncing
+  // now. mayMeet(key): false for a computer to have nothing to do with.
+  constructor (engine, { keyPair = SecretStream.keyPair(), topics = () => [], mayMeet = () => true, group = GROUP, port = PORT, intervalMs = 3000 } = {}) {
     this.engine = engine
     this.keyPair = keyPair
     this.topics = topics
+    this.mayMeet = mayMeet
     this.group = group
     this.port = port
     this.intervalMs = intervalMs
@@ -107,7 +109,7 @@ export class LanTransport {
   }
 
   _hand (stream) {
-    if (this.closed) { stream.destroy(); return }
+    if (this.closed || !this.mayMeet(stream.remotePublicKey?.toString('hex'))) { stream.destroy(); return }
     stream.on('error', () => {})
     this.engine.addConnection(stream, {
       remoteId: Buffer.from(stream.remotePublicKey).toString('hex'),

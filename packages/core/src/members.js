@@ -120,6 +120,7 @@ function emptyState (docId) {
     epoch: 0,
     grants: new Map(), // userId -> Map(epoch -> sealed key)
     invitesValidFrom: 0,
+    openEpoch: 0, // the first key that links still working may have been made with
     stoppedInvites: new Set(), // ids of links stopped one by one
     take: true, // viewers and commenters may copy, print and export
     usedInvites: new Map() // invite id -> the first person it admitted (single use: the only one)
@@ -220,7 +221,7 @@ function change (s, e, i) {
       if (e.parentKey) parentKey(s, e.epoch, e.parentKey)
       // Links made before this entry stop working (unless only one was
       // stopped, which `rotate` follows to change the key it carried).
-      if (!e.keepInvites) s.invitesValidFrom = i + 1
+      if (!e.keepInvites) { s.invitesValidFrom = i + 1; s.openEpoch = e.epoch }
       break
     case 'owner':
       if (!s.members.has(e.userId) || e.userId === s.owner) throw new Error('new owner must be a member')
@@ -296,6 +297,7 @@ export class Membership extends Chain {
 
   get owner () { return this.state.owner }
   get epoch () { return this.state.epoch }
+  get openEpoch () { return this.state.openEpoch }
   // The log has an entry only a newer app understands, and it limits access.
   get needsNewer () { return Boolean(this.state.needsNewer) }
 
@@ -423,7 +425,7 @@ export class Membership extends Chain {
   // knows what they're getting before anything arrives.
   // org: the space is an organization (drive/orgs.js), so the person joining
   // isn't shown a file.
-  createInvite (identity, role, { expiresAt = null, once = false, ask = false, relays = [], until = null, after = 'keep', guest = false, file = null, org = false } = {}) {
+  createInvite (identity, role, { expiresAt = null, once = false, ask = false, relays = [], until = null, after = 'keep', guest = false, file = null, org = false, at = null } = {}) {
     if (!this.mayManage(identity.userId)) throw new Error('Only the owner and people who can share can invite people.')
     if (role === 'coowner') throw new Error('Nobody becomes a co-owner with a link. Invite them first, then change their role.')
     if (role === 'manager' && !this.owns(identity.userId)) throw new Error('Only the owner and co-owners can let people share.')
@@ -442,7 +444,8 @@ export class Membership extends Chain {
       a: (until || guest) && after === 'hide' ? 'hide' : undefined,
       g: guest ? 1 : undefined,
       f: file || undefined,
-      o: org ? 1 : undefined
+      o: org ? 1 : undefined,
+      at: at || undefined // the topic its people meet under (engine/finding.js)
     }
     return { ...body, sig: this.sign(identity, body) }
   }

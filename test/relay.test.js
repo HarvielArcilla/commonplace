@@ -117,7 +117,7 @@ test('only through relays: files still sync, and nobody but the relay is met', a
   assert.deepEqual(met(alice), [relay.key])
   assert.ok(!met(bob).includes(keyOf(alice)))
   // (Nothing of hers is announced any more.)
-  assert.ok([...alice.transport.topics.values()].every((d) => d === null))
+  assert.ok([...alice.transport.topics.values()].every((x) => x.discovery === null))
   assert.equal(alice.networkInfo().withoutRelay, 0)
 
   // And back.

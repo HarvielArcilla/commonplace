@@ -27,7 +27,8 @@ export class SwarmTransport {
   // announced or looked up, and nobody else's connection is taken, so
   // nobody who has a file with me learns this computer's address.
   // nodesFile: where the DHT nodes seen are remembered between runs.
-  constructor (engine, { isLonely = () => true, refreshMs = 15000, route = () => false, isRelay = () => false, relaysOnly = false, nodesFile = null, ...swarmOpts } = {}) {
+  // onRefresh(): called each time, to look anywhere else (look(topic)).
+  constructor (engine, { isLonely = () => true, onRefresh = () => {}, refreshMs = 15000, route = () => false, isRelay = () => false, relaysOnly = false, nodesFile = null, ...swarmOpts } = {}) {
     this.engine = engine
     this.nodesFile = nodesFile
     this.relaysOnly = relaysOnly
@@ -37,8 +38,11 @@ export class SwarmTransport {
     this.remembered = nodes.length
     this._saveTimer = nodesFile ? setInterval(() => this.saveNodes(), SAVE_MS) : null
     this._saveTimer?.unref?.()
-    this.topics = new Map() // topic (hex) -> its discovery, or null while it isn't looked for
+    this.topics = new Map() // topic (hex) -> { discovery (null while it isn't looked for), client }
+    this.looking = new Set() // topics looked up once, for a moment
+    this.parted = new Map() // connection key -> whose it was: not met again (until they're let in)
     this.isLonely = isLonely
+    this.onRefresh = onRefresh
     this._timer = setInterval(() => this.refreshLonely(), refreshMs)
     this._timer.unref?.()
     this.swarm.on('connection', (socket) => {
@@ -55,20 +59,38 @@ export class SwarmTransport {
   joinPeer (key) { this.swarm.joinPeer(key) }
   leavePeer (key) { this.swarm.leavePeer(key) }
 
-  async join (topic) {
+  // client: false only waits to be found there.
+  async join (topic, { client = true } = {}) {
     const key = topic.toString('hex')
     if (this.topics.has(key)) return
-    this.topics.set(key, null)
+    this.topics.set(key, { discovery: null, client })
     if (!this.relaysOnly) await this._lookFor(key)
   }
 
   async _lookFor (key) {
-    const discovery = this.swarm.join(Buffer.from(key, 'hex'), { server: true, client: true })
-    this.topics.set(key, discovery)
-    await discovery.flushed()
+    const t = this.topics.get(key)
+    t.discovery = this.swarm.join(Buffer.from(key, 'hex'), { server: true, client: t.client })
+    await t.discovery.flushed()
   }
 
-  _mayMeet (keyHex) { return !this.relaysOnly || this.isRelay(keyHex) }
+  // Looks once for whoever's waiting under a topic, without waiting there.
+  async look (topic, ms = 15000) {
+    const key = topic.toString('hex')
+    if (this.relaysOnly || this.topics.has(key) || this.looking.has(key) || this.closed) return
+    this.looking.add(key)
+    const discovery = this.swarm.join(topic, { server: false, client: true })
+    await discovery.flushed().catch(() => {})
+    const end = setTimeout(() => { this.looking.delete(key); if (!this.topics.has(key) && !this.closed) this.swarm.leave(topic).catch(() => {}) }, ms)
+    end.unref?.()
+  }
+
+  // Someone taken out of all we shared: their computer isn't met again
+  // under the key it has now (a new one each time the app starts), unless
+  // they're let back in.
+  part (keyHex, userId) { this.parted.set(keyHex, userId); this.swarm.peers.get(keyHex)?.ban(true) }
+  letBack (userId) { for (const [k, u] of this.parted) if (u === userId) { this.parted.delete(k); this.swarm.peers.get(k)?.ban(false) } }
+
+  _mayMeet (keyHex) { return !this.parted.has(keyHex) && (!this.relaysOnly || this.isRelay(keyHex)) }
 
   async setRelaysOnly (on) {
     if (on === this.relaysOnly) return
@@ -79,19 +101,20 @@ export class SwarmTransport {
       return
     }
     for (const socket of [...this.swarm.connections]) if (!this._mayMeet(socket.remotePublicKey?.toString('hex'))) socket.destroy()
-    await Promise.all([...this.topics].filter(([, d]) => d).map(([key]) => { this.topics.set(key, null); return this.swarm.leave(Buffer.from(key, 'hex')) }))
+    await Promise.all([...this.topics].filter(([, t]) => t.discovery).map(([key, t]) => { t.discovery = null; return this.swarm.leave(Buffer.from(key, 'hex')) }))
   }
 
   async leave (topic) {
     const key = topic.toString('hex')
-    const looking = this.topics.get(key)
+    const looking = this.topics.get(key)?.discovery
     this.topics.delete(key)
     if (looking) await this.swarm.leave(topic)
   }
 
   refreshLonely () {
-    for (const [key, discovery] of this.topics) {
-      if (discovery && this.isLonely(key)) discovery.refresh({ client: true, server: true }).catch(() => {})
+    this.onRefresh()
+    for (const [key, { discovery, client }] of this.topics) {
+      if (discovery && client && this.isLonely(key)) discovery.refresh({ client: true, server: true }).catch(() => {})
     }
   }
 
@@ -119,6 +142,7 @@ export class SwarmTransport {
   }
 
   async destroy () {
+    this.closed = true
     clearInterval(this._timer)
     clearInterval(this._saveTimer)
     this.saveNodes()

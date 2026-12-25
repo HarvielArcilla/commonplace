@@ -21,7 +21,7 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { newEncryptionKeyPair, openSealed, sealTo } from './seal.js'
+import { newEncryptionKeyPair, openSealed, sealTo, sharedSecret } from './seal.js'
 import { seal, open } from './crypto.js'
 import { writeWhole } from './whole.js'
 import { directory, signatureStatus, signStatement, deviceSignature } from './devices.js'
@@ -192,11 +192,21 @@ export class Identity {
     return indexSecretFrom(this._saved.privateKey)
   }
 
-  // Opens something sealed to any of my encryption keys, newest first.
-  openSealed (sealedB64) {
+  // My encryption keys, newest first: [private, public].
+  get _encKeys () {
     const keys = Object.entries(this._saved.userKeys).sort((a, b) => b[0] - a[0]).map(([, k]) => [k.priv, k.pub])
-    keys.push([this._saved.encPrivate, this._saved.encPublic])
-    for (const [priv, pub] of keys) {
+    return [...keys, [this._saved.encPrivate, this._saved.encPublic]]
+  }
+
+  // What only I and the holder of an encryption key can work out: one for
+  // each key of mine.
+  sharedWith (encHex) {
+    return this._encKeys.map(([priv]) => sharedSecret(Buffer.from(priv, 'base64'), encHex)).filter(Boolean)
+  }
+
+  // Opens something sealed to any of my encryption keys.
+  openSealed (sealedB64) {
+    for (const [priv, pub] of this._encKeys) {
       const out = openSealed(Buffer.from(priv, 'base64'), Buffer.from(pub, 'hex'), sealedB64)
       if (out) return out
     }

@@ -36,6 +36,7 @@ import { Outbox } from './engine/outbox.js'
 import { SpaceFiles, FileAuthority } from './engine/spaces.js'
 import { Drives, FileKeys } from './engine/drives.js'
 import { Signed } from './engine/signed.js'
+import { Finding } from './engine/finding.js'
 import { Spaces } from './spaces.js'
 import { META } from './container.js'
 import { isHex64 } from './ids.js'
@@ -153,7 +154,7 @@ class DocHandle {
 
   // (People with a file in a space meet on the space's.)
   get topics () {
-    return this.space ? [] : [...this.epochs.values()].map((e) => e.topic)
+    return this.space ? [] : this.engine._topicsOf(this)
   }
 
   keyFor (epoch) {
@@ -666,6 +667,7 @@ export class SyncEngine extends EventEmitter {
     link.sv = hello.stateVector
     if (info.again === true && epoch === doc.contentEpoch) link.contentEpoch = null // send it all again
     if (epoch === doc.contentEpoch && this._mayExchange(doc, link)) this._startContent(doc, conn, link)
+    if (!link.role && !doc.space && doc.members.removal(link.user.userId)) this._partWith(conn)
     this._scheduleStatus(doc)
   }
 
@@ -690,6 +692,7 @@ export class SyncEngine extends EventEmitter {
     doc.iEdited ??= canEdit(doc.myAccess?.role)
     link.contentEpoch = contentEpoch
     link.asked = false
+    this._met(doc, link)
     this._sendMissing(doc, conn, link)
     this._startSpace(doc, conn)
   }
@@ -813,7 +816,7 @@ export class SyncEngine extends EventEmitter {
 
 // Membership, my computers, answers and comments in an outbox, files in
 // spaces, comparing whole drives, and changes readers pass on live in engine/, as parts of the same class.
-mixParts(SyncEngine, [Access, Computers, Outbox, SpaceFiles, Drives, Signed])
+mixParts(SyncEngine, [Access, Computers, Outbox, SpaceFiles, Drives, Signed, Finding])
 
 function sanitizeUser (u) {
   return {

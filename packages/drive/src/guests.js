@@ -36,7 +36,7 @@ export class Guests {
     this.map = drive.index.getMap('guests')
     this.bridges = new Map() // mirrorId -> stop()
     this.map.observe(() => this.reconcile())
-    this.engine.on('topics', (docId) => { if (this.map.has(docId)) this.drive._joinTopics(docId) })
+    for (const what of ['topics', 'members', 'met']) this.engine.on(what, (docId) => { if (this.map.has(docId)) this.drive._joinTopics(docId) })
     this.engine.on('members', (docId) => this._noteGuest(docId))
     this.engine.on('status', (status) => { if (status && this.map.has(status.docId)) this._noteGuest(status.docId) })
   }

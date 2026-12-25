@@ -115,14 +115,15 @@ export class Drive extends EventEmitter {
     this._checkpoints = new Map() // docId -> { first, timer } for unsaved changes
     this._topicToDoc = new Map()
     this._joined = new Map() // docId -> Set(topicHex)
+    this._soughtAt = new Map() // docId -> when I last looked elsewhere for its people
     this._open = new Set() // files open in a window right now
     this.transport = transport
       ? new SwarmTransport(this.engine, {
         ...this.swarmOpts,
         isLonely: (topicHex) => {
-          const status = this.engine.status(this._topicToDoc.get(topicHex))
-          return !status || (status.peers.length === 0 && status.devices.length === 0)
+          return this._lonely(this._topicToDoc.get(topicHex))
         },
+        onRefresh: () => this._seek(),
         relaysOnly: this.network.get().relaysOnly,
         isRelay: (remote) => Boolean(this.relays && this._met && this._isAlwaysOn(remote)),
         // Connections to always-on relays go to the relay client.
@@ -146,7 +147,8 @@ export class Drive extends EventEmitter {
       ? new LanTransport(this.engine, {
         ...(typeof lan === 'object' ? lan : {}),
         ...(this.transport ? { keyPair: this.transport.swarm.keyPair } : {}),
-        topics: () => [...this._joined.values()].flatMap((set) => [...set].map((hex) => Buffer.from(hex, 'hex')))
+        mayMeet: (key) => !this.transport?.parted.has(key),
+        topics: () => [...[...this._joined.values()].flatMap((set) => [...set].map((hex) => Buffer.from(hex, 'hex'))), ...[...this._joined.keys()].flatMap((id) => { const t = this.engine.seekTopics(id); return t.length && this._lonely(id) ? t : [] })]
       })
       : null
 
@@ -216,7 +218,10 @@ export class Drive extends EventEmitter {
     this.engine.on('status', (status) => { this._rememberNames(status); this._changed() })
     this.engine.on('members', () => { this.shared.soon(); this._changed() })
     this.engine.on('request', () => this._changed())
-    this.engine.on('topics', (docId) => this._syncTopics(docId))
+    // (Where to look for people changes with who has access, and with who's
+    // been seen; core/engine/finding.js.)
+    for (const what of ['topics', 'members', 'met']) this.engine.on(what, (docId) => this._syncTopics(docId))
+    this.engine.on('parted', (key, userId) => this.transport?.part(key, userId))
     this.engine.on('diverged', (info) => this._recordConflicts(info))
     this._recent = new Map() // docId -> { at, by } for changes made by others
     this._persistTimers = new Map()
@@ -1069,21 +1074,49 @@ export class Drive extends EventEmitter {
     this._changed()
   }
 
-  // Joins the network topic for every key epoch of a file I'm syncing.
+  _lonely (docId) {
+    const status = this.engine.status(docId)
+    return !status || (status.peers.length === 0 && status.devices.length === 0)
+  }
+
+  // With nobody at the usual place, someone may have been taken out while
+  // this computer was away, and everyone moved: a few spaces at a time,
+  // looks where the others would be waiting for me.
+  _seek () {
+    const lonely = [...this._joined.keys()].filter((id) => this.engine.seekTopics(id).length && this._lonely(id))
+    this._lonelyFor = new Map(lonely.map((id) => [id, (this._lonelyFor?.get(id) || 0) + 1]))
+    const due = [...this._lonelyFor].filter(([, n]) => n > 1).sort((a, b) => (this._soughtAt.get(a[0]) || 0) - (this._soughtAt.get(b[0]) || 0)).slice(0, 4)
+    for (const [id] of due) {
+      this._soughtAt.set(id, Date.now())
+      for (const topic of this.engine.seekTopics(id)) this.transport.look(topic).catch(() => {})
+    }
+  }
+
+  // Joins the network topics of a file I'm syncing, and leaves those it had
+  // before.
   _syncTopics (docId) {
     const entry = this.files.get(docId)
     if (entry && this._shouldSync(entry)) this._joinTopics(docId)
   }
 
   _joinTopics (docId) {
+    const doc = this.engine.getDoc(docId)
+    if (!doc || doc.space) return // (a file in a space is found on the space's)
     const joined = this._joined.get(docId) || new Set()
     this._joined.set(docId, joined)
-    for (const topic of this.engine.topicsFor(docId)) {
-      const hex = topic.toString('hex')
+    for (const m of doc.members.list()) this.transport?.letBack(m.userId)
+    const want = new Map([...this.engine.postTopics(docId).map((t) => [t.toString('hex'), false]), ...this.engine.topicsFor(docId).map((t) => [t.toString('hex'), true])])
+    for (const hex of joined) {
+      if (want.has(hex)) continue
+      joined.delete(hex)
+      this._topicToDoc.delete(hex)
+      this.transport?.leave(Buffer.from(hex, 'hex')).catch(() => {})
+    }
+    for (const [hex, client] of want) {
       this._topicToDoc.set(hex, docId)
       if (joined.has(hex)) continue
       joined.add(hex)
-      if (this.transport) this.transport.join(topic).catch((err) => this.emit('error', err))
+      this.transport?.join(Buffer.from(hex, 'hex'), { client }).catch((err) => this.emit('error', err))
     }
   }
 

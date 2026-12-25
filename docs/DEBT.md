@@ -7,7 +7,6 @@ Each change should leave this list shorter or say why it grew.
 
 | What | Why it's debt | Plan |
 | --- | --- | --- |
-| Files stay announced under all their old keys, the first one included | Someone removed can still look up who's online with the file, and their addresses (not its contents). | Invites that carry the current key's topic, and a sealed note of the new topic for members who were away; then leave the old ones. |
 | A file shared on its own gets a small space of its own, every time | "One space per audience" would reuse one when the people match. | Reuse when sharing with exactly the people of an existing small space. |
 | Sharing a file on its own moves it to new keys, so a relay re-uploads it | One more round of uploads per first share. | Fine at document sizes; revisit for large uploads. |
 | A relay has a box for each file | A big folder means as many boxes, each caught up on its own. | One box per space, once it's worth it. |
@@ -22,6 +21,7 @@ Each change should leave this list shorter or say why it grew.
 
 | When | What |
 | --- | --- |
+| Dec 2026 | Files are announced only under their current key. They stayed under all the old ones, so someone taken out could still look up who was online with a file, and their addresses. |
 | Dec 2026 | One set of typefaces for designs, books and pages (`packages/type`), in place of lists of whatever each computer had. One way of keeping values that change over time (`core/moments.js`), for videos and designs. One way to tie a text box to shared words (`bind-text.js`), one set of parts for the panels beside a design (`insp-parts.js`), and one place that works out something once for a whole change (`core/once.js`), found by looking for what was done again for each of many things. A design put in another file is drawn as it is, its own colors included: both places that did that skipped them. |
 | Dec 2026 | One way of putting messages back together from a stream (`core/pieces.js`) instead of two, one of them slow. What anybody else wrote in a file is read through `core/maps.js`, in 14 models that each trusted it in its own way. |
 | Dec 2026 | One maker of ids for what's inside files (core `ids.js`) instead of 21 copies, some with too few letters for a big file. |

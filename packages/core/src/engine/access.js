@@ -55,7 +55,8 @@ export class Access {
   createInvite (docId, role, options) {
     const doc = this.docs.get(docId)
     if (!doc) throw new Error('No such file.')
-    return doc.members.createInvite(this.identity, role, options)
+    const e = doc.contentEpoch
+    return doc.members.createInvite(this.identity, role, { ...options, ...(e > 0 ? { at: doc.epochs.get(e).topic.toString('base64url') } : {}) })
   }
 
   // People holding an approval link who are waiting for the owner.
@@ -260,6 +261,7 @@ export class Access {
     }
     this._recheck(doc, newKeys)
     this._spaceChanged(doc)
+    for (const [conn, link] of doc.links) if (link.user && !link.role && doc.members.removal(link.user.userId)) this._partWith(conn)
   }
 
   // Re-checks what each peer may do now (starting or stopping content), and

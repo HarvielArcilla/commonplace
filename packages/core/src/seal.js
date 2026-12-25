@@ -43,6 +43,11 @@ export function sealTo (recipientPublicHex, plaintext) {
   return Buffer.concat([ephPub, seal(boxKey(shared, ephPub, recipientPub), plaintext)]).toString('base64')
 }
 
+// The secret two key pairs have between them, or null for a bad key.
+export function sharedSecret (privateRaw, publicHex) {
+  try { return crypto.diffieHellman({ privateKey: x25519PrivateFromRaw(privateRaw), publicKey: x25519PublicFromRaw(Buffer.from(publicHex, 'hex')) }) } catch { return null }
+}
+
 export function openSealed (privateRaw, publicRaw, sealedB64) {
   try {
     const sealed = Buffer.from(sealedB64, 'base64')
