@@ -105,7 +105,7 @@ async function showSetup (name, s, which = { Claude: 'claude', Cursor: 'cursor',
 
 // ---- from a file's or folder's menu --------------------------------------------------------------
 
-export const aiEntry = (what, name) => ({ label: 'AI access…', icon: icons.spark, onSelect: () => accessDialog(what, name) })
+export const aiEntry = (what, name) => ({ label: $t('AI access…'), icon: icons.spark, onSelect: () => accessDialog(what, name) })
 
 async function accessDialog (what, name) {
   const clients = await cp.ai('list')

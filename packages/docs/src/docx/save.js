@@ -6,6 +6,7 @@
 // fields and all the rest of the file stay as they are. A change suggested
 // here is a tracked change there, and a comment a comment (comments.js).
 
+import { $t } from '@commonplace/words'
 import { kids, kid, attr, xmlOf, openTag, withAttrs, withProps, splice, esc, unesc, parseXml, findAll, align, rising, matchUp } from '@commonplace/formats/ooxml'
 import { COLUMN_GAP, normalizePage, pageInches, pageLine } from '../page.js'
 import { dataUrlToBuffer, imageType, imageSize } from '@commonplace/formats/image-size'
@@ -177,7 +178,7 @@ class Save {
     if (b && keyOf(u) === keyOf(b)) return { xml: null }
     if (u.k === 'table') return { xml: b?.k === 'table' ? await this.table(u, b) : await this.newTable(u) }
     if (u.k === 'kept') { const t = this.w.things.get(u.attrs.ref); return { xml: t?.block ? t.xml : t ? `<w:p><w:r>${t.xml}</w:r></w:p>` : para('', words(u.attrs.label || '')) } }
-    if (u.k === 'toc') return { xml: para('', words('Contents', '<w:rPr><w:b/><w:sz w:val="28"/></w:rPr>')) + this.headings.map((h) => para(Number(h.k[1]) > 1 ? `<w:pPr><w:ind w:left="${(Number(h.k[1]) - 1) * 360}"/></w:pPr>` : '', words(h.tokens.map((t) => (t.atom ? '' : t.key)).join('') || 'Untitled heading'))).join('') }
+    if (u.k === 'toc') return { xml: para('', words($t('Contents'), '<w:rPr><w:b/><w:sz w:val="28"/></w:rPr>')) + this.headings.map((h) => para(Number(h.k[1]) > 1 ? `<w:pPr><w:ind w:left="${(Number(h.k[1]) - 1) * 360}"/></w:pPr>` : '', words(h.tokens.map((t) => (t.atom ? '' : t.key)).join('') || $t('Untitled heading')))).join('') }
     if (u.k === 'image' && b?.k === 'image' && u.image.src === b.image.src) return { xml: this.resized(b.file.src.node, u.image, b.image) }
     const f = b?.file.src
     const open = f ? openTag(f.node) : '<w:p>'

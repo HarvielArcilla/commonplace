@@ -206,7 +206,7 @@ export class Odp {
       if (!src) return images.length ? kept(label(node) || $t('Picture'), $t('images in unsupported formats')) : null
       return { type: 'image', ...at, src, alt: label(node), node: { family, style, image: images[0] } }
     }
-    if (['draw:control', 'dr3d:scene', 'draw:caption'].includes(node.name)) return kept({ 'draw:control': 'Form field', 'dr3d:scene': '3D drawing', 'draw:caption': 'Callout' }[node.name], 'drawings')
+    if (['draw:control', 'dr3d:scene', 'draw:caption'].includes(node.name)) return kept({ 'draw:control': $t('Form field'), 'dr3d:scene': $t('3D drawing'), 'draw:caption': $t('Callout') }[node.name], 'drawings')
 
     // Words, shapes and lines.
     const r = this.base(family, style)

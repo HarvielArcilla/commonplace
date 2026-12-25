@@ -1,12 +1,12 @@
 // commonMusic's mixer: a strip for each track, with its effects, how much
 // goes to the shared room and echo, its place, and its level.
 
-import { $t } from '@commonplace/words'
+import { $t, signed } from '@commonplace/words'
 import { setTrack, addEffect, setEffect, removeEffect, moveEffect, MASTER, SILENT } from '@commonplace/music/model'
 import { EFFECTS } from '@commonplace/music/sounds'
 import { el, svg, openMenu } from './ui.js'
 
-const dbName = (x) => (x <= SILENT ? '−∞' : `${x > 0 ? '+' : ''}${x.toFixed(1)}`)
+const dbName = (x) => (x <= SILENT ? '−∞' : signed(x))
 
 export const effectMenu = (v, track, anchor) => openMenu(anchor, Object.entries(EFFECTS).filter(([type]) => type !== 'duck' || track !== MASTER).map(([type, [name]]) => ({
   label: name,

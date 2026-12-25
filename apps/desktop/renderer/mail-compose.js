@@ -1,14 +1,13 @@
 // Writing a message in a shared mailbox: who it's to, its words (typed
 // together, live), what goes with it, and sending it.
 
-import { $t } from '@commonplace/words'
+import { $t, bytes } from '@commonplace/words'
 import { attach, detach, dropDraft, filesOf, DRAFT, FAILED, GOING, notReady, peopleIn, readDraft, setDraft, typedAs, UNSURE, WAITING, wordsFor } from '@commonplace/mail/drafts'
 import { bindText } from './bind-text.js'
 import { contacts, pickContact } from './people.js'
 import { cleanError, confirmAction, el, toast } from './ui.js'
 import { cp } from './state.js'
 
-const size = (n) => (n < 1024 ** 2 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`)
 
 // The computers that can send, as the mailbox tells it.
 export const keepers = (ydoc) => [...ydoc.getMap('account').entries()].filter(([k, v]) => k.startsWith('keeper:') && v?.name).map(([k, v]) => ({ id: k.slice(7), ...v }))
@@ -84,7 +83,7 @@ export function compose ({ v, id, done }) {
     quote.hidden = !d.quote
     quote.querySelector('pre').textContent = d.quote || ''
     quote.querySelector('summary').textContent = d.answers ? $t('The original message is included below') : $t('The forwarded message is included below')
-    files.replaceChildren(...filesOf(ydoc, id).map((f) => el('li', {}, el('span', { class: 'mail-file' }, f.name, el('span', { class: 'mail-size' }, ` ${size(f.size)}`),
+    files.replaceChildren(...filesOf(ydoc, id).map((f) => el('li', {}, el('span', { class: 'mail-file' }, f.name, el('span', { class: 'mail-size' }, ` ${bytes(f.size)}`),
       still ? null : el('button', { type: 'button', class: 'icon-btn', 'aria-label': $t('Remove {name}', { name: f.name }), onclick: () => detach(ydoc, f.id) }, '×')))),
     ...(d.ics ? [el('li', {}, el('span', { class: 'mail-file' }, $t('Invitation')))] : []))
     const mine = v.status

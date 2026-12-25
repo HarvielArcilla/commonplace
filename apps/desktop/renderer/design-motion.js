@@ -5,7 +5,7 @@
 // As in commonVideo, whatever can change over time has a diamond by it:
 // press it to pin the value where the line is, move the line, change it.
 
-import { $t } from '@commonplace/words'
+import { $t, decimal } from '@commonplace/words'
 import { bounds, readShape, updateShape } from '@commonplace/whiteboard/model'
 import { childrenOf, paintOrder, readyShapes } from '@commonplace/design/model'
 import { inBook, pagesIn } from '@commonplace/design/book'
@@ -19,7 +19,7 @@ import { choice, color, note, num, row, section } from './insp-parts.js'
 
 const NAMES = { x: 'X', y: 'Y', scale: $t('Size'), turn: $t('Rotation'), show: $t('Opacity'), draw: $t('Trim path'), words: 'Written', color: $t('Color') }
 const STEP = 1000 / 30
-const secs = (t) => (t / 1000).toFixed(2)
+const secs = (t) => decimal(t / 1000, 2)
 
 export const canMove = (s) => s && s.type !== 'connector' && !inBook(s)
 

@@ -9,7 +9,7 @@ import { parse, TYPE } from '@formatjs/icu-messageformat-parser'
 import { SAID, sentences } from './page.js'
 
 const PLACES = ['apps/desktop/src', 'apps/desktop/renderer', 'packages']
-const NOT = /node_modules|\/dist\/|\.bundle\.js$|^packages\/words\/|\/(test|locales|speech|ocr|pdf)\//
+const NOT = /node_modules|\/dist\/|\.bundle\.js$|\/(test|locales|speech|ocr|pdf)\//
 
 export function sources (root) {
   const out = []

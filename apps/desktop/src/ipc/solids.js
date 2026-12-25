@@ -11,7 +11,7 @@ export function registerSolids (handle, main) {
   handle('solid:bring', async (_e, docId) => {
     const about = main.drive.describe(String(docId))
     if (about?.kind !== 'solid' || !canEdit(about.role)) throw new Error($t('You don’t have permission to edit this model.'))
-    const { canceled, filePaths: [file] } = await dialog.showOpenDialog(main.win, { properties: ['openFile'], filters: [{ name: 'CAD parts', extensions: ['step', 'stp', 'brep'] }] })
+    const { canceled, filePaths: [file] } = await dialog.showOpenDialog(main.win, { properties: ['openFile'], filters: [{ name: $t('CAD parts'), extensions: ['step', 'stp', 'brep'] }] })
     if (canceled || !file) return null
     const name = path.basename(file)
     return { id: await main.drive.upload(file, { folderId: about.folderId || null }), name, ext: /\.brep$/i.test(name) ? 'brep' : 'step' }

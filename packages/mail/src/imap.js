@@ -116,5 +116,5 @@ export function explain (err) {
   if (/ECONNREFUSED|ETIMEDOUT|timeout/i.test(s)) return $t('The mail server didn’t respond. Check the server and port, or try again later.')
   if (/certificate|self.signed|CERT/i.test(s)) return $t('The mail server’s certificate isn’t trusted, so the connection was stopped.')
   if (/NONEXISTENT|Mailbox doesn't exist|not exist/i.test(s)) return $t('This folder doesn’t exist in the account.')
-  return (err?.message || 'Something went wrong talking to the mail server.').slice(0, 200)
+  return (err?.message || $t('The mail server reported an error.')).slice(0, 200)
 }

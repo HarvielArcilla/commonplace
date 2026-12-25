@@ -7,7 +7,7 @@
 //   music-mixer.js    levels and effects      music-panels.js the panel
 //   music-library.js  sounds, patterns, files music-record.js recording
 
-import { $t } from '@commonplace/words'
+import { $t, decimal } from '@commonplace/words'
 import * as Y from 'yjs'
 import { BAR, BEAT, TPQ, placeName, clockName } from '@commonplace/music/time'
 import {
@@ -71,7 +71,7 @@ export function mountMusic (o, { initialContent = null } = {}) {
       requestAnimationFrame(() => shown.draw())
       return { title: past.getMap(META).get('title') || '', close () { shown.root.replaceWith(made.root); shown.destroy(); past.destroy(); made.draw() } }
     },
-    exportFormats: { wav: $t('Audio (.wav)'), m4a: $t('Compressed audio (.m4a)'), ogg: $t('Compressed audio (.ogg)'), stems: $t('Stems (.zip)'), mid: 'MIDI (.mid)', dawproject: 'DAW project (.dawproject)' },
+    exportFormats: { wav: $t('Audio (.wav)'), m4a: $t('Compressed audio (.m4a)'), ogg: $t('Compressed audio (.ogg)'), stems: $t('Stems (.zip)'), mid: 'MIDI (.mid)', dawproject: 'DAWproject (.dawproject)' },
     exportHints: { wav: $t('Full quality, 24-bit'), m4a: $t('Plays anywhere'), ogg: $t('Opus, the smallest size'), stems: $t('A .wav file per track, all the same length, for mixing elsewhere'), mid: $t('For notation and other instruments'), dawproject: $t('Opens in Bitwig, Studio One and Cubase, with tracks and clips') },
     exportPayload: (format) => made.exportAs(format),
     destroy: () => made.destroy()
@@ -318,7 +318,7 @@ function studio (o, ydoc) {
         const early = Math.max(0, take.start - got.at)
         const bytes = await work('wav', { channels: got.channels, rate: got.rate, bits: 24 })
         const n = state.files.filter((f) => /^Take \d+/.test(f.upload?.name || '')).length + 1
-        const { source, name } = await cp.musicTake(o.docId, `Take ${n}.wav`, bytes)
+        const { source, name } = await cp.musicTake(o.docId, `${$t('Take {n}', { n })}.wav`, bytes)
         const length = got.channels[0].length / got.rate
         if (length - early < 0.05) return
         v.step()
@@ -719,7 +719,7 @@ function studio (o, ydoc) {
     try {
       const sound = await finished()
       const { lufs, peak } = await work('loudness', { channels: channelsOf(sound), rate: sound.sampleRate })
-      const about = lufs === -Infinity ? $t('The song is silent.') : $t('{lufs} LUFS, peaks at {peak} dB. {isLufs2, select, true {Louder than streaming services’ target, so they’ll turn it down.} other {{isLufs, select, true {Quieter than most music on streaming services (about −14). A limiter on the master can raise it.} other {Close to streaming services’ target (−14).}}}}', { lufs: lufs.toFixed(1), peak: peak.toFixed(1), isLufs: !(lufs > -11) && lufs < -17, isLufs2: lufs > -11 })
+      const about = lufs === -Infinity ? $t('The song is silent.') : $t('{lufs} LUFS, peaks at {peak} dB. {isLufs2, select, true {Louder than streaming services’ target, so they’ll turn it down.} other {{isLufs, select, true {Quieter than most music on streaming services (about −14). A limiter on the master can raise it.} other {Close to streaming services’ target (−14).}}}}', { lufs: decimal(lufs), peak: peak.toFixed(1), isLufs: !(lufs > -11) && lufs < -17, isLufs2: lufs > -11 })
       toast(peak > 0 ? $t('{about} It clips in places, which causes distortion.', { about }) : about, null, { timeout: 12000 })
     } catch (err) { toast(cleanError(err)) }
   }

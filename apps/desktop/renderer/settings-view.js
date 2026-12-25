@@ -56,7 +56,7 @@ export async function renderNetwork () {
   $('#network-summary').textContent = [
     $t('Connected to {connections, plural, one {# computer} other {# computers}} right now.', { connections: n.connections }),
     n.remembered ? $t('Remembers {remembered, plural, one {# computer} other {# computers}} on the network for faster reconnection.', { remembered: n.remembered }) : null,
-    n.overridden ? 'commonplace was started with a custom bootstrap list (COMMONPLACE_BOOTSTRAP), which overrides these settings.' : null
+    n.overridden ? $t('commonplace was started with a custom bootstrap list (COMMONPLACE_BOOTSTRAP), which overrides these settings.') : null
   ].filter(Boolean).join(' ')
   $('#network-relays-only').checked = n.relaysOnly
   $('#network-without-relay').textContent = !n.withoutRelay ? $t('Computers on your own network still find each other directly.')

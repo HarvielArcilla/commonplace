@@ -66,7 +66,7 @@ export const mountPaint = (o, { initialContent = null } = {}) => {
       if (format === 'psd') return { payload: { bytes: await v.photoshop() } }
       return { payload: { bytes: await v.picture(format === 'jpg' ? 'image/jpeg' : 'image/png') } }
     },
-    exportFormats: { png: 'PNG image (.png)', jpg: 'JPEG image (.jpg)', psd: $t('Photoshop (.psd)') },
+    exportFormats: { png: $t('PNG image (.png)'), jpg: $t('JPEG image (.jpg)'), psd: $t('Photoshop (.psd)') },
     exportHints: { png: $t('Lossless, with transparency where there’s no paper'), jpg: $t('Smaller, for photos'), psd: $t('With layers, for Photoshop and most other editors') },
     comments: false,
     destroy () { v.keepThumb(); v.destroy() }

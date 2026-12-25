@@ -88,7 +88,7 @@ function field (v, s, key, kind, label, more, set) {
     case 'yes': return el('div', { class: 'insp-row' }, tick(label, Boolean(now), (on) => set(on || null)))
     case 'pick': return row(label, choice(now ?? more.of[0][0], more.of, set, label))
     case 'screw': return row(label, choice(now || '', [...(more.must ? [] : [['', $t('Custom size')]]), ...sizesFor(v.unit).map((x) => [x, x])], (x) => set(x || null), label))
-    case 'plane': { const says = now?.n ? $t('A face') : ({ xy: 'XY plane', xz: 'XZ plane', yz: 'YZ plane' })[now || (s.type === 'sketch' && !now && v.field === key ? '?' : 'xy')] || (now ? step(now) : ''); return ask(says) }
+    case 'plane': { const says = now?.n ? $t('A face') : ({ xy: $t('XY plane'), xz: $t('XZ plane'), yz: $t('YZ plane') })[now || (s.type === 'sketch' && !now && v.field === key ? '?' : 'xy')] || (now ? step(now) : ''); return ask(says) }
     case 'face': return ask(now ? $t('A face') : '', { clear: now ? true : null })
     case 'faces': return ask(count(now?.length, 'face'), { clear: now?.length ? [] : null })
     case 'edges': return ask(count(now?.length, 'edge'), { clear: now?.length ? [] : null })

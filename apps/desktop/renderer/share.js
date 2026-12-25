@@ -297,7 +297,7 @@ async function mailLink (docId, options) {
     if (!invite) throw new Error($t('The invite couldn’t be created.'))
     const title = f?.title || $t('a file')
     const hello = to.name ? $t('Hi {split},', { split: to.name.split(/\s+/)[0] }) : $t('Hi,')
-    const body = `${hello}\n\nI’d like to share “${title}” with you in commonplace. In commonplace, choose Join with invite and paste this:\n\n${invite}\n\n${options.password ? 'It asks for a password, which I’ll send you another way.\n\n' : ''}commonplace is free, with no account to make: https://github.com/HarvielArcilla/commonplace\n\n${state.me?.name || ''}`.trim()
+    const body = `${hello}\n\n${$t('I’d like to share “{title}” with you in commonplace. Choose “Join with an invite” and paste this link:\n\n{invite}\n\n{hasLock, select, true {The link requires a password, which I’ll send separately.\n\n} other {}}commonplace is free and doesn’t require an account: {site}', { title, invite, hasLock: Boolean(options.password), site: 'https://github.com/HarvielArcilla/commonplace' })}\n\n${state.me?.name || ''}`.trim()
     cp.openLink(`mailto:${encodeURIComponent(to.email)}?subject=${encodeURIComponent($t('{title}, shared with you', { title }))}&body=${encodeURIComponent(body)}`)
     toast($t('Email to {name} opened. The invite link is also on your clipboard.', { name: to.name || to.email }))
   } catch (err) { toast(cleanError(err)) }

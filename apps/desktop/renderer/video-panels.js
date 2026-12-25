@@ -6,7 +6,7 @@
 // Whatever can change over time has a diamond by it: press it to pin the
 // value where the line is, move the line, and change it.
 
-import { $parts, $t } from '@commonplace/words'
+import { $parts, $t, decimal } from '@commonplace/words'
 import {
   setClip, setOver, setTitle, setSound, setFrame, trimClip, setKey, removeKey, removeKeys, nowOf, readDrawing, keepDrawing, ownTime, frameSize,
   SPEEDS, SIZES, TRANSITIONS, COMINGS, EASES, SECOND
@@ -23,7 +23,7 @@ export const setterOf = (v, it) => (patch) => (it.type === 'title' ? setTitle(v.
 
 const percent = (x) => `${Math.round(x)}%`
 const degrees = (x) => `${Math.round(x)}°`
-const secs = (x) => `${Number(x).toFixed(1)} s`
+const secs = (x) => `${decimal(x)} s`
 const check = (label, on, onPick, ro) => el('label', { class: 'video-check' }, el('input', { type: 'checkbox', checked: on ? '' : null, disabled: ro || null, onchange: (e) => onPick(e.target.checked) }), label)
 
 // Sets something that may be changing over time: at the line, if it is.

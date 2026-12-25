@@ -2,7 +2,7 @@
 // subtitle file or are typed here, go over the picture, and can be saved as
 // a .srt to use elsewhere.
 
-import { $t } from '@commonplace/words'
+import { $t, decimal } from '@commonplace/words'
 import { setCaptions, addCaption, setCaption, removeCaption, setFrame, readCaptions, SECOND } from '@commonplace/video/model'
 import { parseSubtitles, writeSrt } from '@commonplace/formats/subtitles'
 import { cuesFrom } from '@commonplace/formats/speech'
@@ -55,7 +55,7 @@ export function captionsTab (v, ro) {
       button($t('Start'), () => set({ start: v.player.time, end: Math.max(cur.end, v.player.time + SECOND / 2) }), { title: $t('Set start to playhead') }),
       button($t('End'), () => (v.player.time > cur.start ? set({ end: v.player.time }) : toast($t('The playhead is before the caption’s start.'))), { title: $t('Set end to playhead') }),
       button($t('Remove'), () => { v.caption = null; removeCaption(v.ydoc, cur.id) })),
-    slider($t('Size'), look.size * 100, 2, 12, 0.5, (x) => setFrame(v.ydoc, { captionSize: x / 100 }), ro, (x) => Number(x).toFixed(1)),
+    slider($t('Size'), look.size * 100, 2, 12, 0.5, (x) => setFrame(v.ydoc, { captionSize: x / 100 }), ro, (x) => decimal(x)),
     check($t('On a dark background'), look.plate, (on) => ({ captionPlate: on })),
     check($t('Top'), look.top, (on) => ({ captionTop: on })),
     el('div', { class: 'photo-buttons' }, add, open, listen, button($t('Save as .srt…'), () => saveSrt(v), { disabled: null }), button($t('Remove all captions'), () => { v.caption = null; removeCaption(v.ydoc) })),

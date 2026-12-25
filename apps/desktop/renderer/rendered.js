@@ -150,7 +150,7 @@ export function renderedPane (getText, name, title = $t('Page')) {
     if (mine !== n) return // (a newer one is on its way)
     note.hidden = !mistake
     if (mistake) {
-      note.innerHTML = `<strong>${shown ? 'Showing the last valid version.' : $t('This can’t be displayed yet.')}</strong> ${escape(mistake.slice(0, 600))}`
+      note.innerHTML = `<strong>${shown ? $t('Showing the last valid version.') : $t('This can’t be displayed yet.')}</strong> ${escape(mistake.slice(0, 600))}`
       return
     }
     doc.innerHTML = clean(html)

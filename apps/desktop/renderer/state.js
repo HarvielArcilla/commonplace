@@ -1,6 +1,6 @@
 // Shared window state and the sync-status vocabulary used everywhere.
 
-import { $t, listed, locale } from '@commonplace/words'
+import { $t, listed, locale, bytes as formatBytes } from '@commonplace/words'
 import { el, ago, listNames } from './ui.js'
 import { cp, shareState } from './shell.js'
 
@@ -59,7 +59,7 @@ export const state = shareState({
 // Status notes shown in the margin, for the list and for an open document.
 // "Here" means someone has the file open; "syncing" means our computers are
 // exchanging changes in the background.
-export const formatBytes = (n) => (n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${Math.round(n / 1024)} KB` : n < 1024 ** 3 ? `${(n / 1024 ** 2).toFixed(n < 10 * 1024 ** 2 ? 1 : 0)} MB` : `${(n / 1024 ** 3).toFixed(1)} GB`)
+export { formatBytes }
 
 // A moment in words: "today at 5:00 PM", "Oct 20 at 9:30 AM".
 export function when (ms) {

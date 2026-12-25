@@ -3,7 +3,7 @@
 // whose settings they set, with your own. The search looks in every tab.
 // From Margins (github.com/HarvielArcilla/margins, MIT).
 
-import { $t } from '@commonplace/words'
+import { $t, decimal } from '@commonplace/words'
 import { el, svg, toast, promptText, confirmAction, openMenu } from '../ui.js'
 import { icons } from '../icons.js'
 import { cp } from '../state.js'
@@ -134,7 +134,7 @@ export function bookPanel (book, { onClose = () => {} } = {}) {
         range('boldWeight', $t('Weight of bold'), 500, 900, 100),
         range('strokes', $t('Stroke thickness'), 0, 0.8, 0.05, (v) => (v ? px(v) : $t('Off')), $t('Helps thin typefaces on a dark page.'))),
       section($t('Spacing'),
-        range('lineHeight', $t('Line spacing'), 1, 3, 0.05, (v) => v.toFixed(2)),
+        range('lineHeight', $t('Line spacing'), 1, 3, 0.05, (v) => decimal(v, 2)),
         range('letterSpacing', $t('Letter spacing'), -0.05, 0.25, 0.005, em),
         range('wordSpacing', $t('Text'), -0.1, 0.6, 0.01, em),
         range('paragraphSpacing', $t('Paragraph spacing'), 0, 3, 0.05, em),
@@ -256,8 +256,8 @@ export function bookPanel (book, { onClose = () => {} } = {}) {
         s().fixation ? range('fixationStrength', $t('Amount'), 0, 100, 1, pct) : null),
       section($t('Read aloud'),
         select('voice', $t('Voice'), [['', $t('System default')], ...voices().map((v) => [v.name, `${v.name} (${v.lang})`])]),
-        range('voiceRate', $t('Speed'), 0.5, 3, 0.05, (v) => `${v.toFixed(2)}×`),
-        range('voicePitch', $t('Pitch'), 0.5, 1.5, 0.05, (v) => v.toFixed(2))),
+        range('voiceRate', $t('Speed'), 0.5, 3, 0.05, (v) => `${decimal(v, 2)}×`),
+        range('voicePitch', $t('Pitch'), 0.5, 1.5, 0.05, (v) => decimal(v, 2))),
       section($t('Time'),
         range('goalMinutes', $t('Daily goal'), 5, 240, 5, (v) => `${v} min`),
         range('wpm', $t('Initial reading speed'), 100, 600, 10, (v) => $t('{v} words per minute', { v }), $t('Used to estimate time left until commonBooks has measured your speed.'))),

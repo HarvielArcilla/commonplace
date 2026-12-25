@@ -2,7 +2,7 @@
 // picture. A video's clips are cropped with the same (video-view.js), and
 // the shapes on offer are the ones a whole video can have.
 
-import { $t } from '@commonplace/words'
+import { $t, decimal } from '@commonplace/words'
 import { readCrop, setCrop, insideBox, outputSize } from '@commonplace/photos/model'
 import { RATIOS, WHOLE, ratioOf, boxShape, boxOf, dragBox } from '@commonplace/photos/crop'
 import { el } from './ui.js'
@@ -47,7 +47,7 @@ export function cropTab (v, e, ro) {
   return [
     ...ratioTiles({ now: v.ratio || '', first: [['', $t('Free'), $t('Drag the box to any shape'), 0], ['own', $t('Original'), $t('The original aspect ratio'), size.width / size.height]], ro, onPick: reshape }),
     note($t('Output: {width} × {height}. Drag the corners and sides to resize, or drag inside to move.', { width: Math.round(out.width), height: Math.round(out.height) })),
-    slider($t('Straighten'), crop.straighten, -45, 45, 0.1, (x) => set({ straighten: x }), ro, (x) => `${Number(x).toFixed(1)}°`),
+    slider($t('Straighten'), crop.straighten, -45, 45, 0.1, (x) => set({ straighten: x }), ro, (x) => `${decimal(x)}°`),
     ...[['leanY', $t('Vertical perspective')], ['leanX', $t('Horizontal perspective')], ['bow', $t('Lens distortion')]].map(([k, label]) => slider(label, crop[k], -100, 100, 1, (x) => set({ [k]: x }), ro, (x) => Math.round(x))),
     ro
       ? null

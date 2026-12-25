@@ -19,7 +19,7 @@
 // Chunks you didn't ask for are refused, so the network can't fill your
 // disk. Shared documents are guarded too (see Drive._guard).
 
-import { $t } from '@commonplace/words'
+import { $t, bytes as formatBytes } from '@commonplace/words'
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
@@ -80,7 +80,7 @@ export function safeFileName (name) {
   return n || 'file'
 }
 
-export const formatBytes = (n) => (n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${Math.round(n / 1024)} KB` : n < 1024 ** 3 ? `${(n / 1024 ** 2).toFixed(n < 10 * 1024 ** 2 ? 1 : 0)} MB` : `${(n / 1024 ** 3).toFixed(1)} GB`)
+export { formatBytes }
 
 // ---- the app descriptor ------------------------------------------------------------
 

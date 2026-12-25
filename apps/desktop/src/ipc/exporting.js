@@ -74,17 +74,17 @@ export function registerExporting (handle, main) {
       const dot = name.lastIndexOf('.')
       return main.saveAs(dot > 0 ? name.slice(0, dot) : name, dot > 0 ? name.slice(dot + 1) : 'txt', String(payload.text ?? ''), $t('File'))
     }
-    if (format === 'svg') return main.saveAs(file.title, 'svg', String(payload.svg || ''), 'SVG image')
+    if (format === 'svg') return main.saveAs(file.title, 'svg', String(payload.svg || ''), $t('SVG image'))
     if (format === 'drawio') return main.saveAs(file.title, 'drawio', exportDrawio(doc.ydoc, { title: file.title }), $t('draw.io diagram'))
     if (format === 'excalidraw') return main.saveAs(file.title, 'excalidraw', exportExcalidraw(doc.ydoc), $t('Excalidraw drawing'))
     if (file.kind === 'music') {
-      const [ext, label] = { wav: ['wav', $t('Audio (.wav)')], m4a: ['m4a', $t('Audio (.m4a)')], ogg: ['ogg', $t('Audio (.ogg)')], stems: ['zip', $t('Zip of audio files')], mid: ['mid', 'MIDI file'], dawproject: ['dawproject', 'DAWproject'] }[format]
+      const [ext, label] = { wav: ['wav', $t('Audio (.wav)')], m4a: ['m4a', $t('Audio (.m4a)')], ogg: ['ogg', $t('Audio (.ogg)')], stems: ['zip', $t('Zip of audio files')], mid: ['mid', $t('MIDI file')], dawproject: ['dawproject', 'DAWproject'] }[format]
       return main.saveAs(file.title, ext, Buffer.from(payload.bytes), label)
     }
-    if (file.kind === 'solid' && payload.bytes) return main.saveAs(file.title, format, Buffer.from(payload.bytes), { step: 'STEP model', '3mf': '3D print', stl: $t('Mesh (STL)'), obj: $t('Mesh (OBJ)'), dxf: $t('AutoCAD drawing'), png: 'PNG image' }[format])
+    if (file.kind === 'solid' && payload.bytes) return main.saveAs(file.title, format, Buffer.from(payload.bytes), { step: $t('STEP model'), '3mf': $t('3D print'), stl: $t('Mesh (STL)'), obj: $t('Mesh (OBJ)'), dxf: $t('AutoCAD drawing'), png: $t('PNG image') }[format])
     if (file.kind === 'design' && payload.bytes) return main.saveAs(file.title, ['mp4', 'webm', 'gif'].includes(payload.ext) ? payload.ext : 'mp4', Buffer.from(payload.bytes), payload.ext === 'gif' ? 'GIF' : $t('Video'))
-    if (file.kind === 'paint') return main.saveAs(file.title, format, Buffer.from(payload.bytes), { jpg: 'JPEG image', psd: $t('Photoshop file') }[format] || 'PNG image')
-    if (format === 'png') return main.saveAs(file.title, 'png', Buffer.from(String(payload.png || ''), 'base64'), 'PNG image')
+    if (file.kind === 'paint') return main.saveAs(file.title, format, Buffer.from(payload.bytes), { jpg: $t('JPEG image'), psd: $t('Photoshop file') }[format] || $t('PNG image'))
+    if (format === 'png') return main.saveAs(file.title, 'png', Buffer.from(String(payload.png || ''), 'base64'), $t('PNG image'))
     if (format === 'pptx') return main.saveAs(file.title, 'pptx', await exportPptx(doc.ydoc, { title: file.title }), $t('PowerPoint presentation'))
     if (format === 'pdf') return main.saveAs((file.kind === 'table' && String(payload.name || '').slice(0, 120)) || file.title, 'pdf', await pdfOf(doc, file, payload), 'PDF')
     throw new Error($t('Can’t export as {format}.', { format }))

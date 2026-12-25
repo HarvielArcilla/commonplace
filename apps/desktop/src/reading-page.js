@@ -6,7 +6,7 @@
 //
 // It's a copy as of now: it doesn't change, and can't be taken back.
 
-import { $t, locale } from '@commonplace/words'
+import { $t, locale, language } from '@commonplace/words'
 import crypto from 'node:crypto'
 
 const ROUNDS = 600000
@@ -30,7 +30,8 @@ ul[data-type=taskList]{list-style:none;padding-left:0}ul[data-type=taskList] li{
 // What's inside: html is made by the app from its own editor. (It's shown in
 // a frame that can't run scripts or reach anything, whatever is in it.)
 export function innerPage ({ title, by, html, wide = false, at = new Date() }) {
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base target="_blank"><title>${esc(title)}</title><style>${INNER_CSS}</style></head><body><header${wide ? ' class="wide"' : ''}><h1>${esc(title)}</h1><p>${by ? `From ${esc(by)}, ` : ''}as it was on ${esc(at.toLocaleDateString(locale(), { dateStyle: 'long' }))}</p></header><main${wide ? ' class="wide"' : ''}>${html}</main></body></html>`
+  const day = at.toLocaleDateString(locale(), { dateStyle: 'long' })
+  return `<!doctype html><html lang="${language().tag}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base target="_blank"><title>${esc(title)}</title><style>${INNER_CSS}</style></head><body><header${wide ? ' class="wide"' : ''}><h1>${esc(title)}</h1><p>${esc(by ? $t('From {by}, as of {day}', { by, day }) : $t('As of {day}', { day }))}</p></header><main${wide ? ' class="wide"' : ''}>${html}</main></body></html>`
 }
 
 // Runs in the reader's browser. (Kept as text: it's part of the page, and
@@ -49,7 +50,7 @@ async function read (password) {
 function show (html) {
   const frame = document.createElement('iframe')
   frame.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox allow-modals')
-  frame.title = 'The document'
+  frame.title = p.said.document
   frame.srcdoc = html
   document.body.replaceChildren(frame)
 }
@@ -58,7 +59,7 @@ else $('ask').addEventListener('submit', async (e) => {
   e.preventDefault()
   $('go').disabled = true
   $('wrong').textContent = ''
-  try { show(await read($('password').value)) } catch { $('wrong').textContent = crypto.subtle ? 'That isn’t the password.' : 'This browser can’t open it here. Save the file, and open it from your computer.'; $('go').disabled = false; $('password').select() }
+  try { show(await read($('password').value)) } catch { $('wrong').textContent = crypto.subtle ? p.said.wrong : p.said.browser; $('go').disabled = false; $('password').select() }
 })
 `
 
@@ -74,10 +75,11 @@ export function readingPage (content, { password = '' } = {}) {
     const body = Buffer.concat([c.update(inner), c.final(), c.getAuthTag()])
     payload = { salt: salt.toString('base64'), iv: iv.toString('base64'), rounds: ROUNDS, body: body.toString('base64') }
   } else payload = { body: inner.toString('base64') }
+  payload.said = { document: $t('Document'), wrong: $t('Incorrect password.'), browser: $t('This browser can’t open the page here. Save the file and open it from your computer.') }
   const hash = crypto.createHash('sha256').update(OPENER).digest('base64')
-  const ask = password ? '<form id="ask"><h1>This needs a password</h1><input id="password" type="password" aria-label="Password" autocomplete="off" autofocus required><button id="go">Open</button><p id="wrong" role="alert"></p></form>' : ''
+  const ask = password ? `<form id="ask"><h1>${esc($t('Password required'))}</h1><input id="password" type="password" aria-label="${esc($t('Password'))}" autocomplete="off" autofocus required><button id="go">${esc($t('Open'))}</button><p id="wrong" role="alert"></p></form>` : ''
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-${hash}'; style-src 'unsafe-inline'; img-src data:; base-uri 'self'; form-action 'none'"><meta name="robots" content="noindex"><title>${password ? 'A file for you' : esc(content.title)}</title><style>${OUTER_CSS}</style></head>
+<html lang="${language().tag}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-${hash}'; style-src 'unsafe-inline'; img-src data:; base-uri 'self'; form-action 'none'"><meta name="robots" content="noindex"><title>${password ? esc($t('Protected file')) : esc(content.title)}</title><style>${OUTER_CSS}</style></head>
 <body>${ask}<script type="application/json" id="payload">${JSON.stringify(payload)}</script><script>${OPENER}</script></body></html>`
 }
 

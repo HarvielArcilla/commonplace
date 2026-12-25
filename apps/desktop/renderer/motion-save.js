@@ -2,7 +2,7 @@
 // over another (.webm, the kind that keeps what's see-through), or a GIF.
 // Loaded when one is saved.
 
-import { $t } from '@commonplace/words'
+import { $t, decimal } from '@commonplace/words'
 import { Output, BufferTarget, CanvasSource, EncodedPacket, EncodedVideoPacketSource, Quality, WebMOutputFormat } from 'mediabunny'
 import { GIFEncoder, quantize, applyPalette } from 'gifenc'
 import { movingFrame } from './motion-draw.js'
@@ -21,7 +21,7 @@ export async function saveMoving (what, format) {
   toast($t('Creating…'), null, { timeout: 120000 })
   try {
     const bytes = await (format === 'gif' ? gif(moving, f) : video(moving, format))
-    return { payload: { bytes: bytes.bytes, ext: bytes.ext, name: what.name }, note: `${(moving.lasts / 1000).toFixed(1)} seconds` }
+    return { payload: { bytes: bytes.bytes, ext: bytes.ext, name: what.name }, note: $t('{n} seconds', { n: decimal(moving.lasts / 1000) }) }
   } finally { moving.close() }
 }
 

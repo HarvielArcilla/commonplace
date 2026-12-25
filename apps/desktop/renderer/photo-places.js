@@ -3,7 +3,7 @@
 // spots out, and picking up a color. photo-view.js draws, photo-layers.js has
 // the layers' panel; the spots' is here.
 
-import { $t } from '@commonplace/words'
+import { $t, decimal } from '@commonplace/words'
 import { readCrop, readLayers, readSpots, updateLayer, addStroke, addSpot, updateSpot, removeSpot, toSource, fromSource } from '@commonplace/photos/model'
 import { placeFor } from '@commonplace/photos/heal'
 import { contentBox } from '@commonplace/photos/content'
@@ -59,7 +59,7 @@ export function spotsTab (v, e, ro) {
   const size = cur ? cur.r : v.spotSize
   return [
     el('p', { class: 'fineprint-plain' }, cur ? $t('Drag the dotted circle to choose a different source.') : $t('Click a speck, blemish or wire. It’s filled to match its surroundings.')),
-    slider($t('Size'), Math.round(size * 1000) / 10, 0.2, 12, 0.1, (x) => { v.spotSize = x / 100; if (cur) updateSpot(v.ydoc, cur.id, { r: x / 100 }) }, ro, (x) => `${Number(x).toFixed(1)}%`),
+    slider($t('Size'), Math.round(size * 1000) / 10, 0.2, 12, 0.1, (x) => { v.spotSize = x / 100; if (cur) updateSpot(v.ydoc, cur.id, { r: x / 100 }) }, ro, (x) => `${decimal(x)}%`),
     cur && !ro ? el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: cur.exact ? '' : null, onchange: (ev) => updateSpot(v.ydoc, cur.id, { exact: ev.target.checked }) }), $t('Clone exactly, without matching the light')) : null,
     cur && !ro ? el('div', { class: 'photo-buttons' }, press($t('Remove this correction'), null, () => { removeSpot(v.ydoc, cur.id); v.spot = null; v.syncPanel(true) }), press($t('Done'), null, () => { v.spot = null; v.syncPanel(true) })) : null,
     e.spots.length ? el('p', { class: 'fineprint-plain' }, $t('{n, plural, one {# spot} other {# spots}} corrected.', { n: e.spots.length })) : null

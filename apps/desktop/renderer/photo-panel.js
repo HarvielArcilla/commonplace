@@ -2,7 +2,7 @@
 // fold, looks, the crop, spots and layers. A video's clips use the same one
 // (video-view.js), on a stand-in for a photo.
 
-import { $t } from '@commonplace/words'
+import { $t, signed } from '@commonplace/words'
 import { readCrop, readEdits, setAdjust, setCurve, setEffects, curveTable, ADJUSTMENTS, CHANNELS } from '@commonplace/photos/model'
 import { autoLight, grayFrom, setGrade, HUES, TONES } from '@commonplace/photos/grade'
 import { SCOPES, drawScope } from '@commonplace/photos/scopes'
@@ -27,7 +27,7 @@ export function syncPanel (v, rebuild = false) {
   if (!rebuild && v.tab === 'looks' && v.lookShown === Boolean(readEdits(v.ydoc).grade.lut)) return // (each is drawn, and none has changed)
   const ro = !v.writable()
   const e = edits(v)
-  const fmt = (k) => (x) => (k === 'exposure' ? `${x > 0 ? '+' : ''}${Number(x).toFixed(2)}` : `${x > 0 ? '+' : ''}${Math.round(x)}`)
+  const fmt = (k) => (x) => (k === 'exposure' ? signed(x, 2) : `${x > 0 ? '+' : ''}${Math.round(x)}`)
   const at = body.scrollTop
   if (v.tab === 'looks') {
     if (!v.image) return

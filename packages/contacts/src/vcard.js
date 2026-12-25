@@ -165,7 +165,7 @@ const personLine = (p) => `${PERSON}:${escape(p.userId)};${escape(p.name)}`
 const addressLine = (address) => { const parts = address.split('\n'); return `ADR;TYPE=HOME:;;${escape(parts[0] || '')};${escape(parts.slice(1).join(', '))};;;` }
 
 function newCard (c) {
-  const name = c.name || c.person?.name || c.emails?.[0]?.value || c.org || 'No name'
+  const name = c.name || c.person?.name || c.emails?.[0]?.value || c.org || $t('No name')
   return lines(['BEGIN:VCARD', 'VERSION:3.0', `FN:${escape(name)}`, nameLine(name), ...(c.emails || []).map(emailLine), ...(c.phones || []).map(phoneLine), c.org && `ORG:${escape(c.org)}`, c.title && `TITLE:${escape(c.title)}`, c.birthday && bdayLine(c.birthday), c.website && `URL:${escape(c.website)}`, c.address && addressLine(c.address), c.notes && `NOTE:${escape(c.notes)}`, c.person && personLine(c.person), 'END:VCARD'])
 }
 
@@ -222,7 +222,7 @@ function change (card, was, is, fields) {
   }
   const one = (name) => card.props.find((p) => p.name === name)
   for (const k of fields) {
-    if (k === 'name') { set(one('FN'), 'FN', escape(is.name || is.emails?.[0]?.value || 'No name')); const n = one('N'); if (!n || nameOf(n.value) !== is.name) set(n, 'N', nameLine(is.name || '').slice(2)) } else if (k === 'org') set(one('ORG'), 'ORG', is.org && escape(is.org))
+    if (k === 'name') { set(one('FN'), 'FN', escape(is.name || is.emails?.[0]?.value || $t('No name'))); const n = one('N'); if (!n || nameOf(n.value) !== is.name) set(n, 'N', nameLine(is.name || '').slice(2)) } else if (k === 'org') set(one('ORG'), 'ORG', is.org && escape(is.org))
     else if (k === 'title') set(one('TITLE'), 'TITLE', is.title && escape(is.title))
     else if (k === 'notes') set(one('NOTE'), 'NOTE', is.notes && escape(is.notes))
     else if (k === 'website') set(one('URL'), 'URL', is.website && escape(is.website))

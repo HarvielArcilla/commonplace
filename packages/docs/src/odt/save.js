@@ -5,6 +5,7 @@
 // what looks different gets a style like the one it had. Everything else in
 // the file stays as it is.
 
+import { $t } from '@commonplace/words'
 import { kids, kid, attr, xmlOf, openTag, withAttrs, withProps, splice, within, esc, parseXml, findAll, align, rising, matchUp, writeText, fromPx, toPx } from '@commonplace/formats/odf'
 import { listStyle, writeStacks } from '@commonplace/formats/odf-words'
 import { COLUMN_GAP, normalizePage, pageInches, pageLine } from '../page.js'
@@ -150,7 +151,7 @@ class Save {
     if (b && keyOf(u) === keyOf(b)) return { xml: null }
     if (u.k === 'table') return { xml: b?.k === 'table' ? await this.table(u, b) : await this.newTable(u) }
     if (u.k === 'kept') { const t = this.w.things.get(u.attrs.ref); return { xml: t?.block ? t.xml : `<text:p>${t ? t.xml : writeText(u.attrs.label || '')}</text:p>` } }
-    if (u.k === 'toc') return { xml: this.line('Contents', { [TEXT]: { 'fo:font-weight': 'bold', 'fo:font-size': '14pt' } }) + this.headings.map((h) => this.line(h.tokens.map((t) => (t.atom ? '' : t.key)).join('') || 'Untitled heading', Number(h.k[1]) > 1 ? { [PARA]: { 'fo:margin-left': `${(Number(h.k[1]) - 1) * 0.25}in` } } : null)).join('') }
+    if (u.k === 'toc') return { xml: this.line('Contents', { [TEXT]: { 'fo:font-weight': 'bold', 'fo:font-size': '14pt' } }) + this.headings.map((h) => this.line(h.tokens.map((t) => (t.atom ? '' : t.key)).join('') || $t('Untitled heading'), Number(h.k[1]) > 1 ? { [PARA]: { 'fo:margin-left': `${(Number(h.k[1]) - 1) * 0.25}in` } } : null)).join('') }
     const { name, extra } = this.props(u, b, near)
     const f = b && isPara(b) ? b.file.src : null
     const tag = u.k[0] === 'h' && u.k !== 'hr' ? 'text:h' : 'text:p'

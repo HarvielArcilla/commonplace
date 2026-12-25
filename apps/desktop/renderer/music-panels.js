@@ -1,7 +1,7 @@
 // The panel beside a song: the whole song's settings, a track's sound and
 // effects, or a clip.
 
-import { $t } from '@commonplace/words'
+import { $t, decimal } from '@commonplace/words'
 import { BAR } from '@commonplace/music/time'
 import { setSong, setTrack, setParam, setSound, setEffect, removeEffect, moveEffect, setClip, setCurvePoint, removeCurve, CURVE_OF, MASTER, COLORS, SILENT } from '@commonplace/music/model'
 import { SOUNDS, PARAMS, EFFECTS, homeOf, effectHome } from '@commonplace/music/sounds'
@@ -12,7 +12,7 @@ import { section, slider, choice, press, note } from './studio.js'
 import { effectMenu } from './music-mixer.js'
 
 const db = (x) => (x <= SILENT ? '−∞' : `${x > 0 ? '+' : ''}${Math.round(x * 10) / 10} dB`)
-const secs = (x) => `${(x / 1e6).toFixed(2)} s`
+const secs = (x) => `${decimal(x / 1e6, 2)} s`
 const number = (label, value, onSet, ro) => el('label', { class: 'photo-slider photo-choice' }, el('span', {}, label), el('input', { type: 'text', class: 'num', inputmode: 'decimal', value: String(value), disabled: ro || null, onfocus: (e) => e.target.select(), onkeydown: (e) => { if (e.key === 'Enter') e.target.blur() }, onchange: (e) => { const x = parseFloat(e.target.value.replace(',', '.')); if (Number.isFinite(x)) onSet(x) } }))
 
 // Rows for a set of settings, as sounds.js describes them.
@@ -245,6 +245,6 @@ export function clipTab (v, clip, track) {
       el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: clip.backwards ? '' : null, disabled: ro || null, onchange: (e) => set({ backwards: e.target.checked || null }) }), $t('Reverse'))
     ].filter(Boolean), { changed: Boolean(clip.bpm || clip.backwards) }),
     ...common,
-    f.state === 'here' && f.buffer ? note(`${v.nameOf(clip.source)}: ${(f.buffer.duration).toFixed(1)} s, ${f.buffer.sampleRate / 1000} kHz`) : note({ coming: $t('Loading…'), away: $t('This recording isn’t on this computer yet.'), broken: $t('This recording can’t be read.'), here: $t('This isn’t an audio file.') }[f.state])
+    f.state === 'here' && f.buffer ? note(`${v.nameOf(clip.source)}: ${decimal(f.buffer.duration)} s, ${decimal(f.buffer.sampleRate / 1000)} kHz`) : note({ coming: $t('Loading…'), away: $t('This recording isn’t on this computer yet.'), broken: $t('This recording can’t be read.'), here: $t('This isn’t an audio file.') }[f.state])
   ].filter(Boolean)
 }

@@ -3,7 +3,7 @@
 // right. HTML mail is shown in a sandboxed frame where nothing
 // runs and nothing loads from the web (the window's own rules forbid it too).
 
-import { $t, locale } from '@commonplace/words'
+import { $t, locale, bytes } from '@commonplace/words'
 import { threads, who as rawWho } from '@commonplace/mail/model'
 import { contacts, knownEmail, addToContacts } from './people.js'
 import { el, toast, cleanError } from './ui.js'
@@ -18,7 +18,6 @@ const day = (ts) => {
 }
 const full = (ts) => (ts ? new Date(ts).toLocaleString(locale(), { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '')
 const addr = (a) => (a.name && a.address ? `${a.name} <${a.address}>` : a.name || a.address)
-const size = (n) => (n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`)
 
 // createReader({ docId, empty, saveAttachment, team })
 //   -> { root, show(messages), redraw(), pick(id) }
@@ -133,7 +132,7 @@ function message (r, m, open) {
     body,
     m.attachments?.some((a) => shows(m, a))
       ? el('ul', { class: 'mail-files', 'aria-label': $t('Attachments') }, ...m.attachments.map((a, i) => !shows(m, a) ? null : el('li', {},
-        el('button', { type: 'button', class: 'btn btn-quiet', title: $t('Save this attachment'), onclick: () => saveAttachment(r, m, i) }, a.name, el('span', { class: 'mail-size' }, ` ${size(a.size)}`)))))
+        el('button', { type: 'button', class: 'btn btn-quiet', title: $t('Save this attachment'), onclick: () => saveAttachment(r, m, i) }, a.name, el('span', { class: 'mail-size' }, ` ${bytes(a.size)}`)))))
       : null,
     m.cut ? el('p', { class: 'mail-note' }, $t('This message is long, so only the beginning is stored here.')) : null,
     /<img\b[^>]*\ssrc\s*=\s*["']?(https?:)?\/\//i.test(m.html || '') ? el('p', { class: 'mail-note' }, $t('Remote images are blocked, because they can tell the sender that you opened this message.')) : null)

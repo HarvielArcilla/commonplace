@@ -68,6 +68,18 @@ function compile (text, language) {
 // "a, b and c", however the language joins them.
 export const listed = (items, type = 'conjunction') => new Intl.ListFormat(tag === PSEUDO ? 'en' : tag, { type }).format(items.map(String))
 
+// 12.5, however the reader writes it, with up to `places` decimals.
+export const decimal = (n, places = 1) => Number(n).toLocaleString(region, { maximumFractionDigits: places, useGrouping: false })
+export const signed = (n, places = 1) => `${n > 0 ? '+' : ''}${decimal(n, places)}`
+
+// A file's size.
+export function bytes (n) {
+  if (n < 1024) return $t('{n} B', { n })
+  if (n < 1024 ** 2) return $t('{n} KB', { n: decimal(n / 1024, 0) })
+  if (n < 1024 ** 3) return $t('{n} MB', { n: decimal(n / 1024 ** 2, n < 10 * 1024 ** 2 ? 1 : 0) })
+  return $t('{n} GB', { n: decimal(n / 1024 ** 3) })
+}
+
 // A label as it's said within a sentence: "Task" in "No task". German nouns
 // keep their capitals.
 export const within = (s) => (tag === 'de' ? s : s.replace(/^\p{Lu}(?!\p{Lu})/u, (c) => c.toLocaleLowerCase(tag === PSEUDO ? 'en' : tag)))

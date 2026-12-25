@@ -116,7 +116,7 @@ export function fromRows (name, rows, names, extra = {}) {
 // at(i): the value at place i, counted the way C does (last axis fastest).
 export function fromArray (name, shape, type, at) {
   const size = shape.reduce((a, b) => a * b, 1)
-  const says = shape.length ? shape.join(' × ') : 'One value'
+  const says = shape.length ? shape.join(' × ') : $t('One value')
   if (!size) return { name, note: $t('Empty ({says}).', { says }), columns: [], total: 0 }
   if (shape.length < 2) {
     const n = Math.min(size, ROWS)

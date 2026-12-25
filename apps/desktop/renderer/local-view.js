@@ -208,7 +208,7 @@ export async function copyPath (where) {
 const run = async (fn, ok) => { try { const r = await fn(); if (ok) ok(r) } catch (err) { toast(cleanError(err)) } }
 
 async function newFolder (rootId, rel) {
-  const name = await promptText({ title: $t('New folder'), label: $t('Name'), value: 'New folder', confirm: $t('Create') })
+  const name = await promptText({ title: $t('New folder'), label: $t('Name'), value: $t('New folder'), confirm: $t('Create') })
   if (name) run(() => cp.localNewFolder(rootId, rel, name), () => drawLocal())
 }
 
