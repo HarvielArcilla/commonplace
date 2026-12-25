@@ -38,7 +38,7 @@ const TOOLS = [['clip', 'Clip', icons.clip], ...PHOTO_TOOLS.filter(([id]) => id 
 // the same own and foot.
 export function mountVideo ({ parent, src, o, name, near, srcOf, writable = () => false, local = null, subtitles = () => {}, onMode = () => {} }) {
   const { ydoc } = o
-  const v = { o, ydoc, name, local, writable, editing: false, gone: false, duration: 0, picked: null, tab: 'clip', snapping: true, urls: new Map(), lengths: new Map(), saving: null }
+  const v = { o, ydoc, src, name, local, writable, editing: false, gone: false, duration: 0, picked: null, tab: 'clip', snapping: true, urls: new Map(), lengths: new Map(), saving: null }
   v.root = el('div', { class: 'video-app studio' })
   parent.replaceChildren(v.root)
 

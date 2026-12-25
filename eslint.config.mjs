@@ -3,7 +3,7 @@
 import globals from 'globals'
 
 export default [
-  { ignores: ['**/node_modules/**', '**/dist/**', '**/release/**', 'apps/desktop/src/*.bundle.js'] },
+  { ignores: ['**/node_modules/**', '**/dist/**', '**/release/**', 'apps/desktop/src/*.bundle.js', 'apps/desktop/src/{ocr,pdf,speech}/**'] },
   {
     files: ['**/*.js', '**/*.mjs', '**/*.cjs'],
     languageOptions: { ecmaVersion: 'latest', sourceType: 'module', globals: { ...globals.node, ...globals.browser } },

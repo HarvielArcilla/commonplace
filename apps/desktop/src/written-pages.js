@@ -10,6 +10,7 @@ import { dayOf } from '@commonplace/tasks/days'
 
 const DAY = 864e5
 const JOTTINGS = 'Jottings'
+const SAID = 'What was said'
 
 const words = (s) => String(s || '').replace(/\s+/g, ' ').trim()
 // (Nothing in a title is taken for formatting.)
@@ -100,6 +101,34 @@ export function writtenPages (drive) {
         ...(w.epics.length ? ['', '## The bigger pieces', '', list(w.epics.slice(0, 12).map((e) => `${plain(e.title)}: ${e.done} of ${e.total} done${e.due ? `, due ${short(e.due)}` : ''}`))] : []),
         '', '## What I need from you', ''
       ].join('\n'), project.folderId || null)
+    },
+
+    // What's said in a call or a recording, as it's written down: room for
+    // people's own notes, then who said what, when.
+    said ({ title, folderId, people = [], call = false }) {
+      const now = new Date()
+      const name = call ? `${words(title) || 'Call'}, ${now.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${clock(now)}` : `${words(title) || 'Recording'}: what’s said`
+      return page(name, [
+        ...(call ? ['---', 'kind: meeting', `date: ${dayOf(now)}`, '---', '', `**When:** ${long(now)}, ${clock(now)}`] : [`**From:** ${plain(title)}`]),
+        ...(people.length ? ['', `**Who:** ${plain(joined(people))}`] : []),
+        ...(call ? ['', '## Notes', '', '## To do', '', '- [ ] What, who and by when'] : []),
+        '', `## ${SAID}`, ''
+      ].join('\n'), there(folderId) || !folderId ? folderId : null)
+    },
+
+    // lines: [{ who, at (seconds in), text }]
+    saidMore (docId, lines) {
+      const f = there(docId)
+      if (f?.kind !== 'markdown' || !canEdit(f.role)) throw new Error('The page it was being written on isn’t there any more.')
+      const time = (s) => `${s >= 3600 ? `${Math.floor(s / 3600)}:` : ''}${String(Math.floor(s / 60) % 60).padStart(s >= 3600 ? 2 : 1, '0')}:${String(Math.floor(s) % 60).padStart(2, '0')}`
+      const more = (Array.isArray(lines) ? lines : []).slice(0, 500).filter((l) => words(l?.text)).map((l) => `${l.who ? `**${plain(l.who).slice(0, 80)}** ` : ''}*${time(Math.max(0, Number(l.at) || 0))}* ${plain(l.text).slice(0, 5000)}`)
+      if (!more.length) return
+      const was = read(docId)
+      // (After what's under its heading, wherever people have moved it.)
+      const at = was.indexOf(`## ${SAID}`)
+      const next = at >= 0 ? was.indexOf('\n## ', at + 4) : -1
+      write(docId, next < 0 ? `${was.trimEnd()}\n\n${more.join('\n\n')}\n` : `${was.slice(0, next).trimEnd()}\n\n${more.join('\n\n')}\n${was.slice(next)}`)
+      drive.changedFor(docId)
     },
 
     // A thought, put under today's date at the top of one page for them all.

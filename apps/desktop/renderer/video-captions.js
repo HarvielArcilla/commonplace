@@ -4,6 +4,7 @@
 
 import { setCaptions, addCaption, setCaption, removeCaption, setFrame, readCaptions, SECOND } from '@commonplace/video/model'
 import { parseSubtitles, writeSrt } from '@commonplace/formats/subtitles'
+import { cuesFrom } from '@commonplace/formats/speech'
 import { el, toast, cleanError } from './ui.js'
 import { slider } from './studio.js'
 import { clock } from './video-timeline.js'
@@ -34,7 +35,10 @@ export function captionsTab (v, ro) {
     v.redrawPanel()
     v.panel.querySelector('textarea')?.focus()
   }, { title: 'Words for what’s said at the line' })
-  if (!captions.length) return [el('p', { class: 'fineprint-plain' }, 'What’s said, written over the picture. Open a subtitle file (.srt, .vtt, .ass), or type it as it plays.'), el('div', { class: 'photo-buttons' }, open, add), file]
+  const listen = v.listening
+    ? button(`Listening… ${Math.round(v.listening.done * 100)}%, stop`, () => { v.listening.stop = true; v.redrawPanel() }, { disabled: null })
+    : button('Write them from what’s said', () => fromSpeech(v), { title: 'Listens to the video on this computer' })
+  if (!captions.length) return [el('p', { class: 'fineprint-plain' }, 'What’s said, written over the picture. This computer can listen and write it down, or open a subtitle file (.srt, .vtt, .ass), or type it as it plays.'), el('div', { class: 'photo-buttons' }, listen, open, add), file]
 
   const cur = captions.find((c) => c.id === v.caption) || captions.findLast((c) => c.start <= v.player.time) || captions[0]
   const set = (patch) => { v.caption = cur.id; setCaption(v.ydoc, cur.id, patch) }
@@ -53,9 +57,24 @@ export function captionsTab (v, ro) {
     slider('Size', look.size * 100, 2, 12, 0.5, (x) => setFrame(v.ydoc, { captionSize: x / 100 }), ro, (x) => Number(x).toFixed(1)),
     check('On a dark plate', look.plate, (on) => ({ captionPlate: on })),
     check('At the top', look.top, (on) => ({ captionTop: on })),
-    el('div', { class: 'photo-buttons' }, add, open, button('Save as .srt…', () => saveSrt(v), { disabled: null }), button('Take them all out', () => { v.caption = null; removeCaption(v.ydoc) })),
+    el('div', { class: 'photo-buttons' }, add, open, listen, button('Save as .srt…', () => saveSrt(v), { disabled: null }), button('Take them all out', () => { v.caption = null; removeCaption(v.ydoc) })),
     file
   ]
+}
+
+async function fromSpeech (v) {
+  const { canListen, hearFile } = await import('./speech.js')
+  if (!(await canListen())) return
+  const job = v.listening = { done: 0, stop: false }
+  v.redrawPanel()
+  try {
+    const lines = await hearFile(v.src, { stopped: () => job.stop || v.gone, tell: (done) => { job.done = done; if (v.picked === 'captions') v.redrawPanel() } })
+    if (job.stop || v.gone) return
+    const cues = cuesFrom(lines).slice(0, MOST)
+    if (!cues.length) toast('No words were heard in it.')
+    else if (!setCaptions(v.ydoc, v.duration, cues)) toast('None of what’s said is in what’s left of the video.')
+    else toast('Read them through: names and rare words are often heard wrong.', null, { timeout: 8000 })
+  } catch (err) { toast(cleanError(err)) } finally { v.listening = null; if (!v.gone) v.redrawPanel() }
 }
 
 function saveSrt (v) {

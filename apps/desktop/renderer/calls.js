@@ -16,9 +16,13 @@
 //   { t: 'screen', id }    the stream with this id is my screen (or null)
 //   { t: 'lead', on, doc }  follow me: I'm in this file (follow.js); again
 //                          when that changes, and with every 'join'
+//   { t: 'notes', on, doc }  my computer is writing down what's said, on
+//                          this page (null: only I have it; call-notes.js);
+//                          again with 'join'
 
-import { el, toast, confirmAction } from './ui.js'
-import { cp, state } from './state.js'
+import { cleanError, el, toast, confirmAction } from './ui.js'
+import { cp, openFile, state } from './state.js'
+import { takeNotes } from './call-notes.js'
 import { followed, follow, followTo, onFollowChanged, setPen, drawing } from './tabs.js'
 
 const BEAT_MS = 10e3
@@ -72,7 +76,7 @@ export async function joinCall (docId, title) {
     toast('No microphone: you can listen and watch, and share your screen.')
   }
   call = { docId, title, local, camera: null, screen: null, peers: new Map(), muted: false }
-  call.beat = setInterval(() => { send({ t: 'join', title }); if (call.leading) lead() }, BEAT_MS)
+  call.beat = setInterval(() => { send({ t: 'join', title }); if (call.leading) lead(); if (call.notes?.on) tellNotes() }, BEAT_MS)
   send({ t: 'join', title })
   rooms.delete(docId)
   if (invitedTo === docId) { try { document.querySelector('#toast')?.hidePopover() } catch {} invitedTo = null }
@@ -84,11 +88,15 @@ export async function leaveCall () {
   if (!call) return
   const c = call
   if (c.leading) send({ t: 'lead', on: false })
+  if (c.notes?.on) { tellNotes(false); toast('What was said is written down.', { label: 'Open', run: () => openFile(c.notes.docId) }) }
+  const written = c.notes?.stop()
   if (followed()?.lead) follow(null)
   if (drawing()) setPen(false)
   call = null
   clearInterval(c.beat)
   cp.callSignal(c.docId, { t: 'leave' }).catch(() => {})
+  // (The last words are still being listened to; the sound itself ends now.)
+  written?.catch(() => {})
   for (const p of c.peers.values()) p.pc.close()
   for (const s of [c.local, c.camera, c.screen]) for (const t of s?.getTracks() || []) t.stop()
   c.dock?.remove()
@@ -126,7 +134,7 @@ cp.onCallSignal?.((docId, from, data) => {
     const p = peer(from)
     p.seen = Date.now()
     if (data.t === 'join' && isNew) send({ t: 'here', title: call.title }, to)
-    if (isNew) { if (call.leading) lead(); renderDock() }
+    if (isNew) { if (call.leading) lead(); if (call.notes?.on) tellNotes(); renderDock() }
     return
   }
   if (data.t === 'leave') return dropPeer(key)
@@ -134,6 +142,7 @@ cp.onCallSignal?.((docId, from, data) => {
   if (data.t === 'desc') onDescription(p, data.desc)
   else if (data.t === 'ice') onCandidate(p, data.cand)
   else if (data.t === 'lead') onLead(p, data)
+  else if (data.t === 'notes') onNotes(p, data)
   else if (data.t === 'screen') { p.screenId = typeof data.id === 'string' ? data.id : null; renderDock() }
 })
 
@@ -178,6 +187,41 @@ function onLead (p, { on, doc }) {
 // Called when I open another file, or go back to the Drive.
 export function movedTo () { if (call?.leading) lead(); if (call?.dock) renderDock() }
 onFollowChanged(() => { if (call?.dock) renderDock() })
+
+// ---- writing down what's said ---------------------------------------------------------
+
+function tellNotes (on = true) { send({ t: 'notes', on, doc: (call.notes?.shared && call.notes.docId) || null }) }
+
+async function toggleNotes () {
+  const c = call
+  if (c.notes?.on) { tellNotes(false); toast('What was said is written down.', { label: 'Open', run: () => openFile(c.notes.docId) }); await c.notes.stop(); return }
+  c.notesWait = true
+  renderDock()
+  try {
+    const notes = await takeNotes({
+      title: c.title,
+      beside: c.docId,
+      people: [state.me.name, ...[...c.peers.values()].map((p) => p.from.name || 'Someone')].filter(Boolean),
+      voices: () => {
+        const all = new Map(c.muted && !c.local.getAudioTracks().length ? [] : [['me', { who: state.me.name || 'Me', stream: c.local }]])
+        for (const p of c.peers.values()) for (const s of p.streams.values()) if (s.id !== p.screenId) all.set(`${p.key} ${s.id}`, { who: p.from.name || 'Someone', stream: s })
+        return all
+      },
+      onChange: () => { if (call === c) renderDock() }
+    })
+    if (!notes) return
+    if (call !== c) { notes.stop(); return }
+    c.notes = notes
+    tellNotes()
+  } catch (err) { toast(cleanError(err)) } finally { c.notesWait = false; if (call === c) renderDock() }
+}
+
+function onNotes (p, { on, doc }) {
+  const was = p.notes
+  p.notes = on ? { doc: typeof doc === 'string' ? doc : null } : null
+  if (on && !was) toast(`${p.from.name || 'Someone'}’s computer is writing down what’s said.`, null, { timeout: 8000 })
+  if (Boolean(was) !== Boolean(on)) renderDock()
+}
 
 // ---- one connection per person in the call -----------------------------------------
 
@@ -408,6 +452,8 @@ function renderDock () {
   tiles.push(tile(call.camera, call.muted ? 'You (muted)' : 'You'))
   if (call.screen) screens.push(tile(call.screen, 'Your screen', { screen: true }))
   voices()
+  if (call.notes?.on) call.notes.look()
+  const writer = [...call.peers.values()].find((p) => p.notes)
   const button = (label, pressed, onclick, extra = '') => el('button', { type: 'button', class: `btn ${extra}`, 'aria-pressed': pressed == null ? null : String(pressed), onclick }, label)
   const leader = [...call.peers.values()].find((p) => p.leading)
   const shared = state.open && !state.open.local
@@ -420,11 +466,14 @@ function renderDock () {
     screens.length ? el('div', { class: 'call-stage' }, ...screens) : null,
     el('div', { class: `call-tiles${screens.length ? ' call-strip' : ''}` }, ...tiles),
     leader && followed()?.userId !== leader.from.userId ? el('div', { class: 'call-leader' }, `${leader.from.name || 'Someone'} is showing everyone around`, el('button', { type: 'button', class: 'btn', onclick: () => followTo(personOf(leader), leader.leading.doc) }, 'Follow')) : null,
+    // (Always said, while it's going on, to everyone.)
+    writer || call.notes?.on ? el('div', { class: 'call-leader' }, writer ? `${writer.from.name || 'Someone'}’s computer is writing down what’s said` : 'Your computer is writing down what’s said', (writer ? writer.notes.doc : call.notes.docId) ? el('button', { type: 'button', class: 'btn', onclick: () => openFile(writer ? writer.notes.doc : call.notes.docId) }, 'Open') : null) : null,
     el('div', { class: 'call-controls' },
       button(call.muted ? 'Unmute' : 'Mute', call.muted, toggleMute),
       button(call.camera ? 'Stop camera' : 'Camera', Boolean(call.camera), toggleCamera),
       button(call.screen ? 'Stop sharing' : 'Share screen', Boolean(call.screen), toggleScreen),
       button(call.leading ? 'Stop leading' : 'Follow me', Boolean(call.leading), toggleLead),
+      writer ? null : button(call.notesWait ? 'Getting ready…' : call.notes?.on ? 'Stop writing' : 'Write it down', Boolean(call.notes?.on), call.notesWait ? null : toggleNotes),
       shared ? button(drawing() ? 'Stop drawing' : 'Draw', drawing(), () => setPen(!drawing())) : null,
       button('Leave', null, leaveCall, 'btn-danger-solid'))
   ].filter(Boolean))

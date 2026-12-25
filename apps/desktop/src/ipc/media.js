@@ -7,6 +7,7 @@ import path from 'node:path'
 import { canEdit } from '@commonplace/core'
 import { registerMusic } from './music.js'
 import { registerSolids } from './solids.js'
+import { registerSpeech } from './speech.js'
 import { pasteEdits } from '@commonplace/photos/model'
 import { jpegLike } from '../jpeg.js'
 import * as pdfTools from '../pdf-tools.js'
@@ -14,6 +15,7 @@ import * as pdfTools from '../pdf-tools.js'
 export function registerMedia (handle, main) {
   registerMusic(handle, main)
   registerSolids(handle, main)
+  registerSpeech(handle, main)
   // Working on PDFs (pdf-tools.js). Changes become a new version of the
   // file (the old ones stay in its versions), or, for someone who can't
   // edit it, a copy in their My Drive. Splitting and merging make new files.

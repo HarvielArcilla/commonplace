@@ -1560,7 +1560,8 @@ textarea.a-text { resize: vertical; }
 .call-tile figcaption { position: absolute; left: 6px; bottom: 6px; padding: 2px 7px; border-radius: 5px; background: rgba(0, 0, 0, 0.55); font-size: 12px; }
 .call-waiting .call-initial { opacity: 0.5; }
 .call-leader { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 10px 0; padding: 6px 6px 6px 12px; border-radius: 8px; background: #2f4a3e; font: 14px var(--serif); }
-.call-leader .btn { background: #f3efe6; border-color: #f3efe6; color: #1d1c1a; }
+.call-leader .btn, .call-leader .btn:hover { background: #f3efe6; border-color: #f3efe6; color: #1d1c1a; }
+.call-leader .btn:hover { background: #fff; }
 .call-controls { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px; }
 .call-controls .btn { flex: 1; background: #34322e; border-color: #4a4741; color: #f3efe6; white-space: nowrap; }
 .call-controls .btn[aria-pressed="true"] { background: #f3efe6; color: #1d1c1a; }

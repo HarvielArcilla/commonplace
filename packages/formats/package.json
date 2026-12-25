@@ -10,6 +10,7 @@
     "./geo": "./src/geo.js",
     "./archive": "./src/archive.js",
     "./subtitles": "./src/subtitles.js",
+    "./speech": "./src/speech.js",
     "./old-office": "./src/old-office.js",
     "./drawing": "./src/drawing.js",
     "./data": "./src/data.js",

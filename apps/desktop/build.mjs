@@ -100,6 +100,11 @@ fs.copyFileSync('../../node_modules/harfbuzzjs/dist/harfbuzz.wasm', 'src/harfbuz
 fs.mkdirSync('src/ocr', { recursive: true })
 for (const [from, to] of [['tesseract.js-core/tesseract-core-simd-lstm.wasm', 'tesseract.wasm'], ['tesseract.js-core/LICENSE', 'LICENSE.txt'], ['@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz', 'eng.traineddata.gz']]) fs.copyFileSync(`../../node_modules/${from}`, `src/ocr/${to}`)
 
+// Writing down what's said: whisper.cpp (its own threads open the file, so it
+// stays as it is).
+fs.mkdirSync('src/speech', { recursive: true })
+for (const name of ['whisper-node.threads.js', 'whisper-node.threads.wasm']) fs.copyFileSync(`../../node_modules/@fugood/node-whisper-wasm/wasm/${name}`, `src/speech/${name}`)
+
 // What pdf.js needs for some PDFs (src/pdfjs.js, pdf-open.js).
 const pdfParts = { cmaps: /\.bcmap$|LICENSE/, standard_fonts: /./, wasm: /^(?!quickjs|LICENSE.*QUICKJS)/ }
 for (const [dir, which] of Object.entries(pdfParts)) {
@@ -116,7 +121,7 @@ export const RUNTIME = ['electron', 'hyperswarm', 'hyperdht', 'sodium-native', '
 
 await build({
   // (Data files are read, and workbooks saved, in threads of their own.)
-  entryPoints: { 'main.bundle': 'src/main.js', 'data-worker.bundle': 'src/data-worker.js', 'pack-worker.bundle': 'src/pack-worker.js', 'db-worker.bundle': 'src/db-worker.js', 'words-worker.bundle': 'src/words-worker.js', 'ocr-worker.bundle': 'src/ocr-worker.js', 'server.bundle': 'src/server.js' },
+  entryPoints: { 'main.bundle': 'src/main.js', 'data-worker.bundle': 'src/data-worker.js', 'pack-worker.bundle': 'src/pack-worker.js', 'db-worker.bundle': 'src/db-worker.js', 'words-worker.bundle': 'src/words-worker.js', 'ocr-worker.bundle': 'src/ocr-worker.js', 'speech-worker.bundle': 'src/speech-worker.js', 'server.bundle': 'src/server.js' },
   outdir: 'src',
   bundle: true,
   format: 'esm',

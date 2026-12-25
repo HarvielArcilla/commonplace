@@ -22,6 +22,7 @@ import { createReader } from './mail-reader.js'
 import { pageFrame } from './page-frame.js'
 import { mountViewer, addSubtitles } from './viewers.js'
 import { mountPhoto } from './photo-view.js'
+import { paragraphs } from '@commonplace/formats/speech'
 import { mountVideo } from './video-view.js'
 import { mountSound } from './sound-view.js'
 
@@ -151,6 +152,7 @@ function doing (v, st) {
     if (['step', 'stp', 'brep'].includes(st.ext)) out.push({ app: true, label: 'Work on it in commonSolids', title: 'A new model, with this in it', run: () => run(() => useInModel(v)) })
     if (v.previewKind === 'page' || v.previewCode) out.push({ app: true, label: 'Edit in commonCode', title: 'A copy you edit together', run: () => run(() => cp.uploadToCode(v.o.docId), (id) => id && openFile(id)) })
     if (!st.risky) out.push({ label: 'Open in another app', icon: icons.share, run: () => run(() => cp.openFile(v.o.docId)) })
+    if (['audio', 'video'].includes(v.previewKind) && st.ext !== 'sf2') out.push({ label: v.listening ? 'Stop listening' : 'Write down what’s said', icon: icons.captions, title: 'On a new page, by this computer', run: () => (v.listening ? (v.listening.stop = true) : run(() => writeDown(v, st))) })
     if (/^(png|jpe?g|webp|gif|bmp|pdf)$/.test(st.ext)) out.push({ label: 'Copy the words in it', icon: icons.text, title: 'Reads what a picture or a scan says', run: () => copyWords(v) })
     out.push({ label: 'Save a copy…', icon: icons.download, main: st.risky, run: () => run(() => cp.saveFileCopy(v.o.docId), (name) => name && toast(`Saved ${name}`)) })
     if (st.by !== state.me.userId) out.push({ label: 'Remove from this computer', icon: icons.trash, run: () => removeCopy(v, st) })
@@ -160,6 +162,28 @@ function doing (v, st) {
   if (v.writable) out.push({ label: 'Upload a new version…', icon: icons.upload, run: () => run(() => cp.uploadVersion(v.o.docId), (ok) => ok && toast('New version uploaded')) })
   return out
 }
+// What's said in it, on a page of its own beside it, as it's heard.
+async function writeDown (v, st) {
+  const { canListen, hearFile } = await import('./speech.js')
+  if (!(await canListen())) return
+  const job = v.listening = { stop: false }
+  let page = null
+  const how = (done) => toast(`Listening to ${st.name}: ${Math.round(done * 100)}%`, { label: 'Stop', run: () => { job.stop = true } }, { timeout: 60000 })
+  try {
+    how(0)
+    const lines = await hearFile((await cp.previewFile(v.o.docId)).src, {
+      tell: how,
+      stopped: () => job.stop,
+      onLines: async (more) => {
+        page ||= (await cp.speechPage({ title: st.name.replace(/\.[^.]+$/, ''), beside: v.o.docId })).docId
+        await cp.speechAdd(page, paragraphs(more.map((l) => ({ at: l.start, end: l.end, text: l.text }))))
+      }
+    })
+    if (page) toast(job.stop ? 'Stopped. What was heard is written down.' : 'What’s said is written down.', { label: 'Open', run: () => openFile(page) }, { timeout: 12000 })
+    else toast(lines.length || job.stop ? 'Stopped.' : 'No words were heard in it.')
+  } finally { v.listening = null }
+}
+
 async function copyWords (v) {
   toast('Reading it…', null, { timeout: 60000 })
   const text = await cp.wordsShown(v.o.docId).catch(() => null)

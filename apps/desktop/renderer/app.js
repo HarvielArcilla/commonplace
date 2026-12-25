@@ -2,7 +2,7 @@
 // Bundled by build.mjs into renderer/dist/app.js.
 
 import { $, el, toast, confirmAction, cleanError } from './ui.js'
-import { state, cp } from './state.js'
+import { formatBytes, state, cp } from './state.js'
 import { initDrive, renderDrive, findHere, doings } from './drive-view.js'
 import { howClicked, isGoKey } from './shell.js'
 import { initGo, openGo } from './go.js'
@@ -174,6 +174,7 @@ function openProfileDialog (page = null) {
     for (const r of document.querySelectorAll('#setting-theme input')) r.checked = r.value === x.theme
     setTheme(x.theme)
   }).catch(() => {})
+  cp.speech().then(showSpeech).catch(() => {})
   if (!firstRun) for (const draw of Object.values(PAGE_RENDER)) draw() // (all of them, so any setting can be found)
   if (!d.open) d.showModal()
 }
@@ -207,6 +208,12 @@ $('#profile-form').addEventListener('submit', async (e) => {
 })
 $('#profile-name').addEventListener('input', () => { $('#profile-error').textContent = '' })
 // These take effect as soon as they change.
+// What it listens with (speech.js), if it's been downloaded.
+function showSpeech (s) {
+  $('#speech-kept').replaceChildren(s.have
+    ? el('p', { class: 'fineprint-plain' }, `Writing down what’s said: this computer has the speech model (${formatBytes(s.size)}). `, el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => cp.speechForget().then(showSpeech) }, 'Remove it'))
+    : el('p', { class: 'fineprint-plain' }, `Writing down what’s said in calls, recordings and videos needs a one-time download of ${formatBytes(s.size)}. You’re asked the first time.`))
+}
 $('#setting-pictures').addEventListener('change', (e) => cp.setSettings({ readPictures: e.target.checked }))
 $('#setting-spellcheck').addEventListener('change', (e) => cp.setSettings({ spellcheck: e.target.checked }))
 $('#setting-theme').addEventListener('change', (e) => { setTheme(e.target.value); eachTab((tab) => tab.setTheme(e.target.value)); cp.setSettings({ theme: e.target.value }) })
