@@ -66,16 +66,20 @@ peer to peer, with no commonplace cloud.
 - **commonPhotos**: a viewer and editor. Edits never touch the original:
   they're a shared list (crop, exposure, curves, layers, masks; brushes
   as strokes), drawn on the GPU. JPEG, PNG and WebP; HEIC and RAW later.
-  *Built: crop, turn, flip and straighten, nine adjustments, a tone curve,
-  and up to four layers painted with a brush, all shared as you make them;
-  saving makes a new picture.*
+  *Built: crop, straighten and lean, light, haze, noise and glow, color
+  wheels and curves, scopes, and up to 24 layers (changes, colors, text,
+  pictures) with masks, blurs and blending. Left: layers in folders, and
+  opening a Photoshop file's layers.*
 - **commonDesign**: frames, shapes, text, images and components, for
   posters, social images and interface mockups. Starts from commonBoard's
   canvas. SVG, PNG and PDF out. *Built: frames in poster, social and
   screen sizes (or any size), with what's on them cut to them; shapes,
   text in five faces, images kept small enough to sync; components whose
-  copies change with them; a style panel; each frame out as .png or .svg,
-  and every frame as a vector PDF, a page each.*
+  copies change with them; the pen, points, joining and cutting shapes,
+  gradients, shadows, masks, named colors, automatic layout; each frame
+  out as .png or .svg, and every frame as a PDF, a page each. Left:
+  variants of a component, clicking from screen to screen, and fonts of
+  your own.*
 - **commonVideo**: any video, edited where it is: cutting, several clips,
   titles, sound, dissolves, speed, and commonPhotos' color, with the
   original kept. *Built: see [VIDEO.md](VIDEO.md), which says what's left.*

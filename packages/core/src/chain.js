@@ -11,15 +11,18 @@
 //
 // Copies merge by extension. If two entries were signed at the same seq (two
 // computers at once), every peer keeps the same branch: the one signed, past
-// where they part, by whoever has the best standing (for a membership log,
-// has been an admin longest). So someone taken out can't undo it by signing
-// another entry from before, wherever they start: the branch that took them
-// out has better standing in it. The same signer on both (two of someone's
-// computers): the first differing entry that hashes lower. Every pair of
-// copies agrees this way whatever order they meet in. The entries a copy
+// where they part, by whoever had the best standing as they signed (for a
+// membership log, had been an admin longest). So someone taken out can't undo
+// it by signing another entry from before, wherever they start: the branch
+// that took them out has better standing in it. The same signer on both (two
+// of someone's computers): the first differing entry that hashes lower. All
+// copies agree this way whatever order they meet in: proofs/Log.lean proves
+// it of any logs there can be. (As they signed, and not where the branches
+// part: someone demoted in between would count for more than they were, and
+// three copies could each beat the next in a circle.) The entries a copy
 // loses are left in `dropped` so their signer can make them again, unless
-// something newer replaced them (engine/access.js). An entry signed by a computer since
-// removed (devices.js) stands only if a good entry follows it.
+// something newer replaced them (engine/access.js). An entry signed by a
+// computer since removed (devices.js) stands only if a good one follows it.
 
 import crypto from 'node:crypto'
 import { signatureStatus } from './devices.js'
@@ -28,6 +31,11 @@ import { canonical } from './canonical.js'
 const unsigned = (entry) => { const { sig, ...rest } = entry; return rest }
 export const hashOf = (entry) => crypto.createHash('sha256').update(canonical(entry)).digest('hex')
 
+// An entry signed by a computer that's been removed since needs a good one
+// somewhere after it.
+const endsWell = (seen) => seen.at(-1)?.status !== 'revoked'
+const best = (seen) => seen.reduce((x, e) => Math.min(x, e.standing), Infinity)
+
 export class Chain {
   // kind: { prefix, empty(docId), maySign(state, entry, i), apply(state, entry, i),
   //   standing(state, userId): a number, lower for better }
@@ -35,7 +43,7 @@ export class Chain {
     this.kind = kind
     this.docId = docId
     this.entries = []
-    this.state = { ...kind.empty(docId), head: { seq: -1, hash: null } }
+    this.state = Chain.empty(kind, docId)
     this.dropped = []
     this.instead = [] // what took the place of `dropped`
     if (entries.length) this.merge(entries)
@@ -44,27 +52,33 @@ export class Chain {
   get exists () { return this.entries.length > 0 }
   get head () { return this.state.head }
 
-  // The state a list of entries adds up to; throws at the first bad one.
-  static replay (kind, docId, entries) {
-    const s = kind.empty(docId)
-    let prevHash = null
-    let lastGood = -1
-    let lastRevoked = -1
-    entries.forEach((entry, i) => {
+  // What `state` becomes with these entries after it (it's changed); throws
+  // at the first bad one. seen: a list to fill with, for each entry, its
+  // signer's standing as they signed and what the signature is worth.
+  static extend (kind, docId, state, entries, seen = []) {
+    for (const entry of entries) {
+      const i = state.head.seq + 1
       if (entry.seq !== i) throw new Error(`entry ${i}: wrong sequence number`)
-      if ((entry.prev || null) !== prevHash) throw new Error(`entry ${i}: does not follow the previous entry`)
+      if ((entry.prev || null) !== state.head.hash) throw new Error(`entry ${i}: does not follow the previous entry`)
       if (entry.doc !== docId) throw new Error(`entry ${i}: belongs to another document`)
-      if (!kind.maySign(s, entry, i)) throw new Error(`entry ${i}: not signed by someone who may`)
+      if (!kind.maySign(state, entry, i)) throw new Error(`entry ${i}: not signed by someone who may`)
       const status = signatureStatus(entry.by, `${kind.prefix}|${canonical(unsigned(entry))}`, Buffer.from(String(entry.sig || ''), 'base64'))
       if (!status) throw new Error(`entry ${i}: bad signature`)
-      if (status === 'revoked') lastRevoked = i
-      else lastGood = i
-      kind.apply(s, entry, i)
-      prevHash = hashOf(entry)
-    })
-    if (lastRevoked > lastGood) throw new Error(`entry ${lastRevoked}: signed by a removed computer`)
-    s.head = { seq: entries.length - 1, hash: prevHash }
-    return s
+      seen.push({ standing: kind.standing(state, entry.by), status })
+      kind.apply(state, entry, i)
+      state.head = { seq: i, hash: hashOf(entry) }
+    }
+    return state
+  }
+
+  static empty (kind, docId) { return { ...kind.empty(docId), head: { seq: -1, hash: null } } }
+
+  // The state a whole list of entries adds up to; throws if it isn't good.
+  static replay (kind, docId, entries) {
+    const seen = []
+    const state = Chain.extend(kind, docId, Chain.empty(kind, docId), entries, seen)
+    if (!endsWell(seen)) throw new Error(`entry ${state.head.seq}: signed by a removed computer`)
+    return state
   }
 
   // Signs a body as this kind of chain. (Also for things that aren't
@@ -104,32 +118,46 @@ export class Chain {
   }
 
   // Adopts another copy if it is valid and newer. True if anything changed.
+  // Only what comes after the entries both have is checked: each entry names
+  // the one before by its hash, so those are the very ones checked already
+  // (proofs/Log.lean, `state_append`).
   merge (entries) {
     this.dropped = []
     this.instead = []
     if (!Array.isArray(entries) || !entries.length) return false
-    let next
-    try { next = Chain.replay(this.kind, this.docId, entries) } catch { return false }
     const mine = this.entries
-    let i = 0
-    while (i < mine.length && i < entries.length && hashOf(mine[i]) === hashOf(entries[i])) i++
-    if (i === entries.length) return false // nothing new
-    if (i < mine.length) {
-      if (!this._losesTo(mine, entries, i)) return false // a fork, and mine wins
-      this.dropped = mine.slice(i)
-      this.instead = entries.slice(i)
-    }
-    this.entries = entries.map((e) => ({ ...e }))
-    this.state = next
-    return true
+    try {
+      const i = this._partsAt(entries)
+      if (i === entries.length) return false // nothing new
+      const theirs = entries.slice(i).map((e) => ({ ...e }))
+      const base = () => (i === mine.length ? structuredClone(this.state) : Chain.extend(this.kind, this.docId, Chain.empty(this.kind, this.docId), mine.slice(0, i)))
+      const seen = []
+      const next = Chain.extend(this.kind, this.docId, base(), theirs, seen)
+      if (!endsWell(seen)) return false
+      if (i < mine.length) {
+        const ours = []
+        Chain.extend(this.kind, this.docId, base(), mine.slice(i), ours)
+        const [a, b] = [best(ours), best(seen)]
+        if (a === b ? hashOf(mine[i]) < hashOf(theirs[0]) : a < b) return false // a fork, and mine wins
+        this.dropped = mine.slice(i)
+        this.instead = theirs
+      }
+      this.entries = [...mine.slice(0, i), ...theirs]
+      this.state = next
+      return true
+    } catch { return false }
   }
 
-  // Whether, of two branches parting at i, the other is the one to keep.
-  _losesTo (mine, theirs, i) {
-    const base = Chain.replay(this.kind, this.docId, mine.slice(0, i))
-    const best = (branch) => Math.min(...branch.slice(i).map((e) => this.kind.standing(base, e.by)))
-    const [a, b] = [best(mine), best(theirs)]
-    return a === b ? hashOf(theirs[i]) < hashOf(mine[i]) : b < a
+  // How many entries another copy starts with that are mine too.
+  _partsAt (entries) {
+    const mine = this.entries
+    const n = Math.min(mine.length, entries.length)
+    // Nearly always one goes on from the other: then the last they share
+    // says it for all of them.
+    if (n && hashOf(mine[n - 1]) === hashOf(entries[n - 1])) return n
+    let i = 0
+    while (i < n && hashOf(mine[i]) === hashOf(entries[i])) i++
+    return i
   }
 
   // After learning that a computer was removed: drop what it signed at the

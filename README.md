@@ -26,8 +26,8 @@
 | **commonCalendar** | Shared calendars, with your projects' dates in them |
 | **commonMail** and **commonContacts** | The email account you have, read as a team, and an address book |
 | **commonBoard** | Sticky notes, whiteboards, flowcharts and diagrams |
-| **commonDesign** and **commonPaint** | Posters and screens with components; brushes, layers and retouching |
-| **commonPhotos** and **commonVideo** | Light, color grading and layers; a timeline with titles, sound and captions |
+| **commonDesign** and **commonPaint** | Vector drawing, automatic layout and components for posters, logos and screens; brushes and retouching |
+| **commonPhotos** and **commonVideo** | Color grading, layers, masks and scopes; a timeline with overlays, keyframes, green screen, titles and sound |
 | **commonNotebook** | Jupyter, R Markdown and Quarto, run with your own Python, R or Octave |
 | **commonCode** | Over a hundred languages, live previews, Git, and LaTeX typeset into pages |
 | **commonForms** | Forms whose answers only their editors can read, kept in a table if you like |
@@ -141,7 +141,7 @@ Every file is a CRDT ([Yjs](https://yjs.dev)): copies that have seen the same ed
 
 The tradeoff, chosen on purpose: changes travel only while someone else who has the file is online. If you'd rather not wait for that, leave [a computer on](#always-on-computers) to keep them.
 
-More in [ARCHITECTURE.md](docs/ARCHITECTURE.md), [MODEL.md](docs/MODEL.md) and [PERFORMANCE.md](docs/PERFORMANCE.md). What's next is in [ROADMAP.md](docs/ROADMAP.md), and what needs cleaning up in [DEBT.md](docs/DEBT.md).
+How two people's changes come together is [written down for every piece of data](docs/CRDTS.md), and the rule for who has access is [proved](proofs/Log.lean). More in [ARCHITECTURE.md](docs/ARCHITECTURE.md), [MODEL.md](docs/MODEL.md) and [PERFORMANCE.md](docs/PERFORMANCE.md). What's next is in [ROADMAP.md](docs/ROADMAP.md), and what needs cleaning up in [DEBT.md](docs/DEBT.md).
 
 ## Install
 

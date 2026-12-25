@@ -94,7 +94,11 @@ From a folder's menu, **Give it a home page**: it shows at the top of the folder
 
 ### commonPhotos
 
-Photos are edited together without touching the original: crop, turn and straighten, light, clarity and sharpening, and full color grading: each hue on its own, wheels for the shadows, midtones and highlights, a curve for each color, ready looks, and `.cube` looks from other apps. Layers change just part of the picture: a gradient, a circle, or where you paint. Specks and blemishes are filled from what’s around them, and one photo’s edits can go on a whole folder of others. A photo on your computer can be saved over (its earlier versions are kept); one in the Drive is saved as a new picture.
+Photos are edited together, live, without touching the original: crop, turn, straighten and lean, light, haze, noise, glow, clarity and sharpening, and full color grading: each hue on its own, wheels for the shadows, midtones, highlights and everything, a curve for each color, a dropper that sets the balance from something gray, ready looks, and `.cube` looks from other apps. A waveform, a parade and a vectorscope show what's in the picture.
+
+**Layers** change part of it, or put something on it: more light where you paint, a blurred background, only what's like one color or in one range of brightness, a gradient, text, another picture. Each has its own light, color and blur, shows through a mask (painted, in a loop, a gradient or a circle), and blends the way layers do in other photo apps. A flat color behind someone can be taken away, for a picture with a clear background.
+
+Specks and blemishes are filled from what's around them, and one photo's edits can go on a whole folder of others. Export as .jpg, .png or .webp, at the size and quality you pick. A photo on your computer can be saved over (its earlier versions are kept); one in the Drive is saved as a new picture.
 
 ### commonPaint
 
@@ -102,11 +106,23 @@ Paint and doodle, together: brushes that feel a pen's pressure, pencil, marker, 
 
 ### commonDesign
 
-commonDesign is for posters, social images and screen mockups: frames in set sizes (A4, a square post, a story, a phone) with shapes, text, images and components on them, styled from a panel at the side. Change a component and every copy of it changes. A frame exports as a .png or .svg, and every frame as a PDF, a page each.
+commonDesign is for posters, social images, logos and screen mockups: frames in set sizes (A4, a square post, a story, a phone) with shapes, text, images and components on them, styled from a panel at the side.
+
+Draw with the pen (**P**) and bend any line after: double-click a shape to change its points. Join shapes, cut one out of another, or keep where they cross. Fill with a color, a gradient or a picture; add shadows, blur and blending; use one shape as a mask for others. Name the colors a design uses, and changing one changes it everywhere.
+
+Give a frame an automatic layout and what's on it lines up by itself, in a row or a column, as things are added or grow. Outside one, say which sides a thing keeps to when its frame changes size. Things snap to each other as you move them, and can be grouped, turned, lined up and locked.
+
+Change a component and every copy of it changes. Paste or open an .svg to go on working on it. A frame exports as a .png or .svg, and every frame as a PDF, a page each; **Copy as CSS** is for whoever builds it.
 
 ### commonVideo
 
-Any video opens with a player; **Edit** puts a timeline under it, for everyone who has the video at once. Trim, split and reorder; add other videos, pictures and sounds from the same folder; speed up or slow down without changing the pitch; fade, dissolve, and put titles over the picture. Open a subtitle file, or type captions as it plays. Move the camera over a clip or a photo, and have music dip while someone talks. Every clip can be cropped, turned and graded with the same looks, light, color wheels and curves as commonPhotos. Make it wide, tall or square. The original is never changed: saving makes a new video, or, for one on your computer, can replace it and keep how it was. It's all done on your computer, with its own video hardware.
+Any video opens with a player; **Edit** puts a timeline under it, for everyone who has the video at once. Trim, split and reorder; add other videos, pictures and sounds from the same folder; speed up, slow down or hold a frame; dissolve, wipe, slide or zoom from one clip to the next.
+
+Put other videos, pictures and titles over the picture, in rows. Anything can change over time: place it, press the diamond, go further on and place it again, and it moves there. Titles can fade, rise, or come letter by letter. A clip that only changes what's under it grades the whole scene at once, and a green screen goes with one click of the dropper.
+
+Every clip has commonPhotos' color, layers, masks and blurs. Set a sound's bass, treble and rumble, and have music dip while someone talks. Open a subtitle file, or type captions as it plays. Make it wide, tall or square.
+
+The original is never changed, and never sent again: what travels is what you did to it, and each computer draws that itself, so others see an edit as you make it. Where that's too much to draw in time, the picture gets coarser while it plays and sharp when it stops. Saving makes a new video at full quality, or, for one on your computer, can replace it and keep how it was. It's all done on your computer, with its own video hardware.
 
 ### commonBooks
 

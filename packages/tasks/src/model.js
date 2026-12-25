@@ -24,6 +24,7 @@
 // a list is a number between its neighbors'.
 
 import * as Y from 'yjs'
+import { idsIn, placeAt, takeOut } from '@commonplace/core/order'
 import { cardMap, change, newTaskId, CARDS } from './where.js'
 import { newCardFields, isFinished, isWork } from './issues.js'
 import { comeRound, comeBack } from './parts.js'
@@ -66,9 +67,7 @@ export function limitList (ydoc, id, limit) {
 export function deleteList (ydoc, id) {
   change(ydoc, () => {
     const moving = allCards(ydoc).filter((c) => c.list === id)
-    const order = ydoc.getArray(LISTS)
-    const i = order.toArray().indexOf(id)
-    if (i >= 0) order.delete(i, 1)
+    takeOut(ydoc.getArray(LISTS), id)
     ydoc.getMap(LIST_DATA).delete(id)
     const target = readLists(ydoc)[0]?.id
     for (const c of moving) {
@@ -79,18 +78,15 @@ export function deleteList (ydoc, id) {
 }
 
 export function moveList (ydoc, id, by) {
-  const order = ydoc.getArray(LISTS)
-  const ids = order.toArray()
-  const i = ids.indexOf(id)
-  const j = i + by
-  if (i < 0 || j < 0 || j >= ids.length) return
-  change(ydoc, () => { order.delete(i, 1); order.insert(j, [id]) })
+  const lists = readLists(ydoc)
+  const i = lists.findIndex((l) => l.id === id)
+  const to = i + by
+  if (i >= 0 && to >= 0 && to < lists.length) change(ydoc, () => placeAt(ydoc.getArray(LISTS), id, to))
 }
 
 export function readLists (ydoc) {
   const data = ydoc.getMap(LIST_DATA)
-  const seen = new Set()
-  return ydoc.getArray(LISTS).toArray().filter((id) => data.has(id) && !seen.has(id) && seen.add(id)).map((id) => ({ id, name: data.get(id).get('name') || '', limit: data.get(id).get('limit') || null }))
+  return idsIn(ydoc.getArray(LISTS)).filter((id) => data.has(id)).map((id) => ({ id, name: data.get(id).get('name') || '', limit: data.get(id).get('limit') || null }))
 }
 
 export function readCard (ydoc, id) {

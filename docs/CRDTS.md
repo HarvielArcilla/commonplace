@@ -1,0 +1,182 @@
+# How changes merge
+
+Nobody's computer is in charge of a file, so two people can change it without having heard of each other. This says what then happens: which rules decide it, which of them are ours, and which one each piece of data follows. It's written for whoever checks or changes them.
+
+A rule is good when every computer that has heard of the same changes has the same file, in whatever order it heard, and however often. That's what a CRDT is.
+
+## The rules
+
+### From Yjs
+
+Files are [Yjs](https://github.com/yjs/yjs) documents. We use its four types as they are, and never change how it merges.
+
+| Type | Two people at once | What to know |
+|---|---|---|
+| **Map** (a value by name) | Different names: both count. The same name: one of them, the same one everywhere. | Which one has nothing to do with the time. A change made after seeing the other always wins; of two made apart, it's the one from the higher client number, a number each window picks at random. |
+| **Array** (a list) | Both people's additions are in it, each run of them in one piece. | It can't move something, only take it out and put it in again. See *Order*. |
+| **Text** | Every letter typed is kept, where it was typed. | |
+| **XmlFragment** (rich text) | As text; formatting over the same words merges by kind (bold and italic both count). | Changing what kind of thing a paragraph is takes it out and puts a new one in, so somebody's letters typed into the old one in that moment go with it. |
+
+Taking something out wins over changing what's inside it at the same time. Yjs also keeps what each person did in order, so undo takes back your own changes and nobody else's.
+
+### Ours, on top of Yjs
+
+These need no messages of their own: they are ways of laying data out in the types above, so they're right if Yjs is and the reading is the same everywhere.
+
+**Fields** (`core/fields.js`). A record is `'<id>.<field>'` names in one Map, rather than a Map inside a Map. Different fields of one thing both count, and two people who make the same record at once make one. One field marks the record as being there. If somebody takes a record out while another changes it, the marker is gone, so it stays out, and what's left of it isn't read.
+
+**Order**. Two ways:
+
+- *A number between its neighbors* (`core/fields.js`: `between`, `reorder`). Moving something writes one number. The same number twice is settled by the id.
+- *A list of ids* (`core/order.js`), for slides, sheets, lists and questions. Two people moving the same one leave it in there twice; the first counts, and the next move clears the rest.
+
+**Choices** (`drive/src/choices.js`), for what an organization's admins decide. Here the time should count, so each person's choice has a place of its own (`'<what>|<userId>'`) with its time, and the newest counts. A time more than five minutes ahead doesn't count until it comes. The times are each admin's word: no clock can be proven without a server, so only people already trusted to decide can write here, and nobody's removal depends on it.
+
+**Named by what they are**. When two people doing the same thing should make one thing, its name says what it is: a tag is its name, a key in a video is `'<id>.<field>.<moment>'`, a file linked to a project is that file's id. Then it's the same name in a Map, and there's one.
+
+**Only added to**. A message, an answer, a sign-off or a brush stroke isn't changed once made, so there's nothing to settle. Changing a message adds one that says which it replaces.
+
+**Worked out, never kept**. What follows from other data isn't stored: totals, an auto layout's places, a point's place in a moved shape, a project's progress. Two computers can't disagree about something neither wrote down.
+
+**Points of a path** (`design/src/path.js`). Points are kept in the path's own space with a `view` box that says how it sits on the shape. Moving or stretching a shape changes its box and never the points, so somebody can edit points while another moves the shape.
+
+### Ours, apart from Yjs
+
+These have to hold against somebody who's trying to break them, so they are signed and checked by every computer.
+
+**Access logs** (`core/chain.js`, `core/members.js`). Who may open and change a file is a list of signed entries, each naming the one before by its hash. When two people sign at once the logs part, and every computer keeps the same branch:
+
+1. If one goes on from the other, the longer one.
+2. If they part, the one where, past that point, the signer with the best standing signed. Standing is how long someone has been an owner or co-owner, as it was when they signed; managers come after them.
+3. If that's the same, the one whose first entry past that point has the lower hash.
+
+Whoever's entries weren't kept makes them again on top, if they still may (`engine/access.js`). [proofs/Log.lean](../proofs/Log.lean) proves, for any logs at all:
+
+- `same_end`: computers that know the same logs have the same one, in whatever order and however often they heard.
+- `goes_on`, `still_kept`: a log never loses for having gone on.
+- `cannot_undo`: nobody can undo what someone of better standing decided, however much they sign.
+- `state_append`: only the entries past what two logs share have to be checked.
+
+It takes the signatures and hashes as given (that nobody can sign as someone else, and no two entries have the same hash). That the JavaScript follows the same rule is tested with real logs, not proved (`test/order.test.js`).
+
+**Lists of computers** (`core/devices.js`). Which computers are one person's: a set of signed statements, merged by having all of both. A set has no order, so there's none to disagree about.
+
+**Edits made apart** (`core/conflicts.js`). Two people who rewrote the same paragraph, title or cell while offline get a merged one that may say what neither meant. So each computer remembers what both had last seen, and when both changed the same piece since, it's put to the owner, with both versions kept. This changes nothing about how it merged; it asks.
+
+**Files on a disk** (`docs/FILES.md`). A file changed by another program is compared with what we last wrote, and only the difference is applied, as an edit by you.
+
+### Between computers
+
+Computers send what the other lacks: each says how far it has got with everyone's changes (a state vector), and gets the rest. A change applied twice is the same as once, so a lost connection or two relays saying the same is harmless. A relay keeps the changes it can't read, by computer and number.
+
+## Where everything is
+
+Every shared piece of data by the name it has in the code. `test/crdts.test.js` fails when one isn't here. "Map of maps" is a Map with a Map inside for each thing, so its fields merge apart. "Whole" means a value is replaced as one: two people changing the same one at once, one counts.
+
+### In every file (`core`)
+
+| Name | Type | What | Rule |
+|---|---|---|---|
+| `meta` | Map | type, title, owner, when it was made | per name; two titles made apart are put to the owner |
+| `authors` | Map | which window's changes are whose | each writes their own |
+| `people` | Map | names and colors | each writes their own |
+| `comments` | Map of maps | comment threads, each with a list of messages | replies both land |
+| `conflicts` | Map | edits made apart, for the owner to decide | whole, by id |
+| `signoff` | Map | asked, approved, read | only added to; an answer is signed |
+| `chat`, `chatInfo` | Map | messages; the chat's name | only added to; per name |
+| `keyGrants`, `responses` | Map | the key for answers, and answers sealed with it | only added to |
+
+### commonDocs, commonCode, commonNotebook
+
+| Name | Type | What | Rule |
+|---|---|---|---|
+| `content` | XmlFragment | a document's text (a task's and a note's too) | rich text |
+| `x`, `block` | XmlFragment | one piece of rich text on its own, while it's converted; never shared | |
+| `suggestions` | Map | suggested edits, by id | whole |
+| `page`, `props` | Map | paper and margins; a wiki page's properties | per name |
+| `source` | Text | code and other plain text | text |
+| `cells`, `notebook` | Map of maps, Map | a notebook's cells (their code is Text), its language | per field; order by number |
+
+### commonSheets, commonBase
+
+| Name | Type | What | Rule |
+|---|---|---|---|
+| `sheets` | Array | the sheets' ids | order, a list of ids |
+| `sheetData` | Map of maps | rows and columns (Arrays of ids), cells by `'row:column'`, widths | a cell is whole; formulas name rows and columns by id, so they follow what's put in between |
+| `sheetRules`, `sheetCharts`, `sheetNames`, `sheetTables` | Map | formats and checks, charts, names, tables | whole, by id |
+| `tables` | Map of maps | fields, records and views of a database | per field of a record; order by number |
+
+### commonSlides, commonBoard, commonDesign, commonPaint
+
+| Name | Type | What | Rule |
+|---|---|---|---|
+| `slides` | Array | the slides' ids | order, a list of ids |
+| `slideData` | Map of maps | what's on each; text is XmlFragment | per field |
+| `deck` | Map | the theme | per name |
+| `boxes` | Array | boxes copied from a slide, until they're pasted; never shared | |
+| `shapes` | Map of maps | a board's or a design's shapes; a path's points are `n.<id>` fields | per field; points of a path |
+| `design.colors` | Map | a design's named colors | fields |
+| `paint`, `paint.layers` | Map, Map of maps | the picture's size; layers, each with a list of marks | marks added to and taken out, never changed |
+
+### commonPhotos, commonVideo
+
+The photo and the video are never changed, and never sent again: only this is.
+
+| Name | Type | What | Rule |
+|---|---|---|---|
+| `photo.adjust`, `photo.effects` | Map | one number a slider | per name |
+| `photo.crop`, `photo.curve`, `photo.grade` | Map | the crop, each curve, each color wheel | whole, by name |
+| `photo.layers` | Map | layers over the photo | fields; order by number |
+| `photo.strokes`, `photo.spots` | Array | what's painted on a mask; what's healed | added to and taken out, never changed |
+| `video.clips`, `video.over`, `video.titles`, `video.sound` | Map | clips, what's over them, titles, sound | fields; order by number |
+| `video.keys` | Map | values that change over time | named by what and when |
+| `video.captions` | Map | captions, by id | whole |
+| `video.frame` | Map | shape and size | per name |
+
+### commonProjects, commonCalendar, requests
+
+| Name | Type | What | Rule |
+|---|---|---|---|
+| `task` | Map | a task's fields, in its own file | per name |
+| `log` | Array | what's been done to it | added to; your own last line is put again if you change the same thing soon after |
+| `lists`, `listData` | Array, Map of maps | a board's columns | order, a list of ids; per field |
+| `cards` | Map of maps | the same fields for a board's own cards | per field; order by number |
+| `project`, `sprints`, `workflow`, `views`, `fields`, `types` | Map | a project's key, sprints, which moves are allowed, saved views, its own fields and kinds of work | whole, by id |
+| `elsewhere` | Map | what another project's task a task waits for looked like | whole, by id |
+| `plan`, `linked`, `given` | Map | a project's goal and dates; files linked to it; invites to them | per name; named by the file |
+| `queue`, `kinds`, `handled`, `replies` | Map | a queue of requests, and what's become of each | whole, by id |
+| `events` | Map of maps | a calendar's events | per field |
+
+Two tasks numbered at once can take the same number; the one made later gets a new one, worked out the same everywhere (`tasks/src/issues.js`).
+
+### Forms, contacts, mail
+
+| Name | Type | What | Rule |
+|---|---|---|---|
+| `form` | Map | description, whether it's open | per name |
+| `questions`, `questionData` | Array, Map of maps | the questions | order, a list of ids; per field |
+| `contacts` | Map of maps | people in an address book | per field |
+| `account`, `messages` | Map | which mailbox it is; messages by id | whole, by id |
+
+### Shared folders and organizations (`drive`)
+
+| Name | Type | What | Rule |
+|---|---|---|---|
+| `items` | Map | what's in a folder, by file id | whole, by id |
+| `versions` | Array | versions of an uploaded file | only added to |
+| `front`, `tags` | Map | the folder's front page; a file's tags | per name; named by the tag |
+| `kept` | Map | the computers and servers that keep it | whole, by computer |
+| `groups`, `in`, `queues`, `access`, `rules` | Map | what an organization's admins decide (its `folders` too) | choices |
+| `sent`, `names` | Map | sealed invites to its folders; what people are called | whole, by name |
+
+### My own computers
+
+These sync only between one person's own computers.
+
+| Name | Type | What | Rule |
+|---|---|---|---|
+| `files`, `folders` | Map | my Drive: files and folders by id | whole, by id |
+| `devices`, `alwaysOn`, `layout`, `dismissed` | Map | my computers, the servers I use, how the Drive looks, files I removed | per name |
+| `guests`, `links`, `checked` | Map | guests, links I've made, when access was last looked over | whole, by id |
+| `notes`, `notesInfo`, `places` | Map | my highlights and notes, and where I am in each book | per field |
+| `looked`, `days` | Map | when I last looked at a project; which days I made changes | whole; a name per computer, added up |

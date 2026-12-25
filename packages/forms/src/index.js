@@ -2,6 +2,7 @@
 // merge and restore forms. The builder and the answer view live in the
 // desktop app; sealing answers is in responses.js.
 
+import { takeOut } from '@commonplace/core/order'
 import * as Y from 'yjs'
 import { initForm, preview, thumbnail, readQuestions, FORM, QUESTIONS, QUESTION_DATA } from './model.js'
 import { formTemplates } from './templates.js'
@@ -22,8 +23,9 @@ function units (ydoc) {
 const describe = (q) => [q.title || 'Untitled question', ...(q.options || []).map((o) => `  ○ ${o}`)].join('\n')
 const snapshotUnit = (u) => (u?.props ? JSON.stringify(u.props) : null)
 
-// The owner's decision: one version of a question (or the description). 'both' keeps the first version, followed by a copy of the
-// second as its own question.
+// The owner's decision: one version of a question (or the description).
+// 'both' keeps the first version, followed by a copy of the second as its
+// own question.
 function resolve (ydoc, rec, choice) {
   if (choice === 'current') return
   const present = chosenVersions(rec, choice)
@@ -32,8 +34,7 @@ function resolve (ydoc, rec, choice) {
   const data = ydoc.getMap(QUESTION_DATA)
   const order = ydoc.getArray(QUESTIONS)
   if (!present.length) {
-    const i = order.toArray().indexOf(id)
-    if (i >= 0) order.delete(i, 1)
+    takeOut(order, id)
     data.delete(id)
     return
   }

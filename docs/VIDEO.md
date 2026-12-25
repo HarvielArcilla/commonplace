@@ -9,11 +9,23 @@ new video.
 Editing a video where it is needs no new kind of file, and works the same
 for a video on this computer.)
 
+## What's sent
+
+The edits, and never a video drawn again. The original goes to each person
+once; a change is a few bytes, there at once, and each computer draws it.
+Sending finished pictures would cost a whole encode for every change, lose a
+little each time, and leave nothing to merge when two people edit.
+
 ## The edits (`packages/video/src/model.js`)
 
 - `video.clips`: clips in order, one after another. The video itself is the
   clip `first`, there without being written down. Others are cut from it, or
   come from videos and pictures in the same folder.
+- `video.over`: what's over the clips (videos, pictures, a clip that only
+  changes what's under it), placed by time, in rows.
+- `video.keys`: values that change over time, `'<id>.<field>.<moment>'`. The
+  moment is in the name, so two people setting the same thing at the same
+  moment make one key.
 - `video.titles` and `video.sound`: placed by time. A title stays with the
   picture it was put on when what's before it changes; a sound stays put.
 - `video.frame`: the finished shape and size.
@@ -36,7 +48,9 @@ clip's order is a number between its neighbors'.
 
 Each clip near the playhead has a `<video>` of its own, ready before its cut.
 Frames go through the photo shader (a clip nobody graded skips it) onto one
-canvas, titles over them. Sound goes through Web Audio. The clip leads the
+canvas, titles over them. Overlays are drawn in their rows, each through the same shader. When a
+computer can't keep up, the picture is drawn smaller until it can, and at
+full size when it stops. Sound goes through Web Audio. The clip leads the
 clock, so a slow computer waits rather than losing step.
 
 ## Saving (`renderer/video-media.js`, `src/video-save.js`)
@@ -70,5 +84,4 @@ that was is kept: as an earlier version, or in the Trash when it's over
 - Cutting without encoding again, where the cuts allow it.
 - Small copies (proxies) for footage too heavy to scrub.
 - Big uploads that play before they're all here, by the ranges asked for.
-- More than one picture at once.
 - Comments pinned to a moment.

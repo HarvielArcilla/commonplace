@@ -1,0 +1,21 @@
+# Checks the proofs of our own merge rules (proofs/) with Lean.
+name: proofs
+
+on:
+  push:
+    paths: ['proofs/**', '.github/workflows/proofs.yml']
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      # (A proof left open is only a warning to Lean, so warnings fail it.)
+      - working-directory: proofs
+        run: |
+          set -o pipefail
+          for f in *.lean; do lean -DwarningAsError=true "$f" 2>&1 | tee out.log || { grep -A4 -E "error|warning" out.log | head -90 | sed 's/^/::error::/'; exit 1; }; done

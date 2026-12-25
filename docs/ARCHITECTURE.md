@@ -10,7 +10,7 @@
 
 | Question | Decision | Why |
 |---|---|---|
-| Consistency | Yjs CRDT per file | Merges are order-independent, so no owner or server has to sequence edits. |
+| Consistency | Yjs CRDT per file | Merges are order-independent, so no owner or server has to sequence edits. [CRDTS.md](CRDTS.md) says which rule each piece of data follows. |
 | Transport (default) | Hyperswarm: DHT discovery, UDP hole punching, Noise-encrypted streams | Runs entirely on peers. No STUN, TURN, or signaling server of ours. |
 | Transport (same network) | Multicast discovery, direct TCP, the same Noise handshake | Works with no internet at all. Announcements reveal nothing about which files are there. |
 | Availability (optional) | Always-on computers anyone can run: sealed copies (a blind relay) or full ones (a member of the folder) | Lets people sync without being online at the same time, with as much trust in the third computer as they choose. |

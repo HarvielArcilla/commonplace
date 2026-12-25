@@ -27,6 +27,7 @@
 // a cell further down on another lands both edits in the right place.
 
 import * as Y from 'yjs'
+import { idsIn, placeAt, takeOut } from '@commonplace/core/order'
 import { format as formatNumber } from 'numfmt'
 import { evaluator, FormulaError, toStored, toDisplay, literal, isError, formatGeneral, dateFromSerial, colName, shiftFormula } from './formula.js'
 import { RULES, resolveRange, inRange, matches, allowed, mix } from './rules.js'
@@ -75,12 +76,10 @@ function nextSheetName (ydoc) {
 // Sheets in tab order, each with its current row and column ids.
 export function sheetList (ydoc) {
   const data = ydoc.getMap(SHEET_DATA)
-  const seen = new Set()
   const out = []
-  for (const id of ydoc.getArray(SHEETS).toArray()) {
+  for (const id of idsIn(ydoc.getArray(SHEETS))) {
     const m = data.get(id)
-    if (!m || seen.has(id)) continue // two people added the same sheet back
-    seen.add(id)
+    if (!m) continue
     out.push({ id, name: m.get('name') || 'Sheet', rows: m.get('rows').toArray(), cols: m.get('cols').toArray() })
   }
   return out
@@ -94,10 +93,9 @@ export function renameSheet (ydoc, id, name) {
 }
 
 export function deleteSheet (ydoc, id) {
-  const order = ydoc.getArray(SHEETS)
   if (sheetList(ydoc).length <= 1) return false
   ydoc.transact(() => {
-    for (let i = order.length - 1; i >= 0; i--) if (order.get(i) === id) order.delete(i, 1)
+    takeOut(ydoc.getArray(SHEETS), id)
     ydoc.getMap(SHEET_DATA).delete(id)
     for (const name of [RULES, CHARTS]) {
       const map = ydoc.getMap(name)
@@ -108,10 +106,8 @@ export function deleteSheet (ydoc, id) {
 }
 
 export function moveSheet (ydoc, id, to) {
-  const order = ydoc.getArray(SHEETS)
-  const from = order.toArray().indexOf(id)
-  if (from < 0 || from === to) return
-  ydoc.transact(() => { order.delete(from, 1); order.insert(Math.min(to, order.length), [id]) })
+  const from = sheetList(ydoc).findIndex((s) => s.id === id)
+  if (from >= 0 && from !== to) placeAt(ydoc.getArray(SHEETS), id, to)
 }
 
 // ---- cells ----------------------------------------------------------------------

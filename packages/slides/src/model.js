@@ -38,6 +38,7 @@
 // left it.
 
 import * as Y from 'yjs'
+import { idsIn, placeAt, takeOut } from '@commonplace/core/order'
 import { makeGrid, readGrid, gridJson, TABLE_LOOKS } from './grid.js'
 
 export const SLIDES = 'slides'
@@ -89,7 +90,7 @@ export const slideMap = (ydoc, id) => ydoc.getMap(SLIDE_DATA).get(id) || null
 
 export function slideIds (ydoc) {
   const data = ydoc.getMap(SLIDE_DATA)
-  return [...new Set(ydoc.getArray(SLIDES).toArray())].filter((id) => data.has(id))
+  return idsIn(ydoc.getArray(SLIDES)).filter((id) => data.has(id))
 }
 
 // A text box (or a placeholder from a layout). `bold` makes the box's base
@@ -227,19 +228,16 @@ export function restack (ydoc, slideId, elId, toFront) {
 
 export function deleteSlide (ydoc, id) {
   if (slideIds(ydoc).length <= 1) return false
-  const order = ydoc.getArray(SLIDES)
   ydoc.transact(() => {
-    for (let i = order.length - 1; i >= 0; i--) if (order.get(i) === id) order.delete(i, 1)
+    takeOut(ydoc.getArray(SLIDES), id)
     ydoc.getMap(SLIDE_DATA).delete(id)
   })
   return true
 }
 
 export function moveSlide (ydoc, id, to) {
-  const order = ydoc.getArray(SLIDES)
-  const from = order.toArray().indexOf(id)
-  if (from < 0 || from === to) return
-  ydoc.transact(() => { order.delete(from, 1); order.insert(Math.max(0, Math.min(to, order.length)), [id]) })
+  const from = slideIds(ydoc).indexOf(id)
+  if (from >= 0 && from !== to) placeAt(ydoc.getArray(SLIDES), id, to)
 }
 
 export function duplicateSlide (ydoc, id) {

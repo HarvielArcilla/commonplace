@@ -18,6 +18,7 @@
 //                                 @commonplace/core respond.js)
 
 import * as Y from 'yjs'
+import { idsIn, placeAt, takeOut } from '@commonplace/core/order'
 
 export const FORM = 'form'
 export const QUESTIONS = 'questions'
@@ -77,30 +78,24 @@ export function updateQuestion (ydoc, id, patch) {
 
 export function deleteQuestion (ydoc, id) {
   ydoc.transact(() => {
-    const order = ydoc.getArray(QUESTIONS)
-    const i = order.toArray().indexOf(id)
-    if (i >= 0) order.delete(i, 1)
+    takeOut(ydoc.getArray(QUESTIONS), id)
     ydoc.getMap(QUESTION_DATA).delete(id)
   })
 }
 
 export function moveQuestion (ydoc, id, by) {
-  const order = ydoc.getArray(QUESTIONS)
-  const ids = order.toArray()
-  const i = ids.indexOf(id)
-  const j = i + by
-  if (i < 0 || j < 0 || j >= ids.length) return
-  ydoc.transact(() => { order.delete(i, 1); order.insert(j, [id]) })
+  const questions = readQuestions(ydoc)
+  const i = questions.findIndex((q) => q.id === id)
+  const to = i + by
+  if (i >= 0 && to >= 0 && to < questions.length) placeAt(ydoc.getArray(QUESTIONS), id, to)
 }
 
 export function readQuestions (ydoc) {
   const data = ydoc.getMap(QUESTION_DATA)
-  const seen = new Set()
   const out = []
-  for (const id of ydoc.getArray(QUESTIONS).toArray()) {
+  for (const id of idsIn(ydoc.getArray(QUESTIONS))) {
     const q = data.get(id)
-    if (!q || seen.has(id)) continue // two people moving the same question can leave a duplicate id
-    seen.add(id)
+    if (!q) continue
     out.push({ id, ...q.toJSON() })
   }
   return out
