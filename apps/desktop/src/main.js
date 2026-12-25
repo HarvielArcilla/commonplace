@@ -19,7 +19,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import * as Y from 'yjs'
 import * as awarenessProtocol from 'y-protocols/awareness'
-import { Drive, Backups, readBackupFile, restoreBackup, fileKind, safeFileName, storageKeyFile, NO_TAKING, POLICY_FIELDS, POLICY_GROUPS, POLICY_LEVELS, ORG_LEVELS, NetworkSettings } from '@commonplace/drive'
+import { Drive, Backups, findInSafe, readBackupFile, restoreBackup, fileKind, safeFileName, storageKeyFile, NO_TAKING, POLICY_FIELDS, POLICY_GROUPS, POLICY_LEVELS, ORG_LEVELS, NetworkSettings } from '@commonplace/drive'
 import { openXlsx } from '@commonplace/sheets/xlsx'
 import { fillSheets, importCsv, parseCsv } from '@commonplace/sheets/convert'
 import { openOds } from '@commonplace/sheets/ods'
@@ -685,6 +685,23 @@ const importBytes = orDamaged(async (bytes, name, folderId) => {
 const TAKES = new Set(['file:export', 'page:pdf', 'page:save', 'files:save', 'files:open', 'files:convert', 'files:toCode', 'files:save-text', 'view:saveEntry', 'view:tableToSheet', 'db:toSheet', 'photos:save', 'pdf:arrange', 'pdf:fill', 'pdf:sign', 'pdf:redact', 'pdf:stamp', 'pdf:split', 'pdf:merge', 'pdf:export-highlights', 'video:begin'])
 
 // Answers a call from the window: never while it's locked.
+// Does something with files, once the contents that only an always-on
+// computer has are here (drive/room.js): they need new keys, say.
+async function whenHere (fn) {
+  try { return await fn() } catch (err) {
+    if (err.code !== 'AWAY') throw err
+    await drive.uploads.room.bringBack(err.ids, { progress: (n, of) => send('room:bringing', n, of) })
+    send('room:bringing', null)
+    return fn()
+  }
+}
+
+// What's kept only to be quicker the next time.
+async function clearTemp () {
+  await fs.rm(path.join(app.getPath('temp'), 'commonplace-open'), { recursive: true, force: true }).catch(() => {})
+  return lightCopies.clear()
+}
+
 function handle (channel, fn) {
   ipcMain.handle(channel, (e, ...args) => {
     if (unlocking) throw new Error($t('commonplace is locked.'))
@@ -696,6 +713,7 @@ function handle (channel, fn) {
 // What the parts in ipc/ share with this file. (Getters where it changes:
 // signing out makes another Drive, say.)
 const main = {
+  whenHere,
   get forms () { return forms },
   get drive () { return drive },
   get hereOn () { return hereOn },
@@ -718,12 +736,12 @@ function registerIpc () {
   handle('drive:folders', () => drive.listFolders())
   handle('folder:create', (_e, name, parentId) => drive.createFolder(name, parentId))
   handle('folder:createShared', (_e, name, parentId) => drive.createSharedFolder(name, parentId))
-  handle('folder:share', (_e, id) => drive.shareFolder(id))
+  handle('folder:share', (_e, id) => whenHere(() => drive.shareFolder(id)))
   handle('folder:rename', (_e, id, name) => drive.renameFolder(id, name))
   handle('folder:delete', (_e, id) => drive.deleteFolder(id))
   handle('folder:restoreRemoved', (_e, id) => drive.restoreRemoved(id))
-  handle('folder:move', (_e, id, parentId) => drive.moveFolder(id, parentId))
-  handle('file:move', (_e, docId, folderId) => drive.moveFile(docId, folderId))
+  handle('folder:move', (_e, id, parentId) => whenHere(() => drive.moveFolder(id, parentId)))
+  handle('file:move', (_e, docId, folderId) => whenHere(() => drive.moveFile(docId, folderId)))
   handle('link:open', (_e, url) => openExternal(url))
   handle('clipboard:write', (_e, text) => clipboard.writeText(String(text)))
   // One of the app's own typefaces, as a file (to go inside a picture).
@@ -1213,17 +1231,29 @@ function registerIpc () {
   handle('words:find', (_e, q) => drive.words.find(String(q || '').slice(0, 200)))
   handle('wiki:new-page', (_e, docId, title, options) => links.newPage(String(docId), String(title || ''), options || {}))
 
-  // Recovery: one backup file, kept up to date, opened by a recovery key.
-  handle('backup:status', () => backups.status())
-  handle('backup:create', async () => {
+  // The storage limit (drive/room.js).
+  handle('room:status', () => drive.uploads.room.status())
+  handle('room:limit', (_e, bytes) => drive.uploads.room.setLimit(bytes))
+  handle('room:pin', (_e, id, on) => drive.uploads.room.setPinned(String(id), Boolean(on)))
+  handle('room:choices', () => drive.uploads.room.choices())
+  handle('room:remove', (_e, ids) => drive.uploads.room.remove((Array.isArray(ids) ? ids : []).map(String)))
+
+  // Recovery (drive/backup.js): a key, which opens what's left on my
+  // always-on computers, and a backup file if there's one.
+  const backupTo = async () => {
     const { canceled, filePath } = await dialog.showSaveDialog(win, {
       title: $t('Save your backup'),
       defaultPath: path.join(app.getPath('documents'), $t('commonplace backup.cpbackup')),
       filters: [{ name: $t('commonplace backup'), extensions: ['cpbackup'] }]
     })
-    if (canceled || !filePath) return null
-    return backups.create(filePath)
+    return canceled || !filePath ? null : filePath
+  }
+  handle('backup:status', () => backups.status())
+  handle('backup:create', async (_e, { file = true } = {}) => {
+    const to = file ? await backupTo() : null
+    return file && !to ? null : backups.create(to)
   })
+  handle('backup:file', async () => { const to = await backupTo(); return to ? backups.addFile(to) : null })
   handle('backup:refresh', () => backups.refresh())
   handle('backup:stop', () => backups.stop())
   handle('backup:pick', async () => {
@@ -1234,12 +1264,14 @@ function registerIpc () {
     })
     return canceled || !filePaths[0] ? null : filePaths[0]
   })
+  // With a file, from it; without one, from an always-on computer.
   handle('backup:restore', async (_e, file, recoveryKey) => {
     if (!drive.isEmpty) throw new Error($t('This computer already has files. A backup can be restored only on a computer with an empty Drive.'))
-    const { payload, lock } = readBackupFile(file, recoveryKey)
-    const result = await restoreBackup({ payload, recoveryKey, dataDir: app.getPath('userData'), beforeInstall: () => { openDocs.clear(); return (mail?.destroy(), drive.stop()) } })
+    const found = file ? readBackupFile(file, recoveryKey) : await findInSafe(recoveryKey, { swarm: ownSwarm() })
+    if (!found) throw new Error($t('Nothing was found for this recovery key. Check the key, and that the always-on computer is turned on and connected to the internet.'))
+    const result = await restoreBackup({ payload: found.payload, recoveryKey, dataDir: app.getPath('userData'), beforeInstall: () => { openDocs.clear(); return (mail?.destroy(), drive.stop()) } })
     await startDrive()
-    backups.adopt(file, lock)
+    if (file) backups.adopt(file, found.lock, recoveryKey); else backups.adoptKey(recoveryKey)
     win?.webContents.reload()
     return result
   })
@@ -1319,7 +1351,7 @@ async function startDrive () {
   // COMMONPLACE_CHECKPOINT_SECONDS shortens the pause before a version is saved (for testing).
   const pause = Number(process.env.COMMONPLACE_CHECKPOINT_SECONDS) * 1000
   // (Spaces are kept as real files in ~/commonplace unless Sealed or stopped.)
-  drive = new Drive({ dataDir: app.getPath('userData'), storageKey, filesRoot: process.env.COMMONPLACE_FILES_ROOT || path.join(app.getPath('home'), 'commonplace'), apps: APPS, swarm: swarmOptions(), history: pause ? { idleMs: pause } : {}, makeThumb, readWords: wordsOf, wordsShown: { may: mayShowWords, read: wordsShown, when: () => readSettings().readPictures !== false && !powerMonitor.isOnBatteryPower() }, appVersion: app.getVersion() })
+  drive = new Drive({ dataDir: app.getPath('userData'), storageKey, filesRoot: process.env.COMMONPLACE_FILES_ROOT || path.join(app.getPath('home'), 'commonplace'), apps: APPS, swarm: swarmOptions(), history: pause ? { idleMs: pause } : {}, makeThumb, clearTemp, readWords: wordsOf, wordsShown: { may: mayShowWords, read: wordsShown, when: () => readSettings().readPictures !== false && !powerMonitor.isOnBatteryPower() }, appVersion: app.getVersion() })
   drive.on('error', (err) => console.error('[commonplace]', err))
   mail = new Mail(drive)
   await localDocs?.destroy()
@@ -1333,6 +1365,7 @@ async function startDrive () {
   // Another of my computers removed this one (protection on): say so, and
   // let the person choose; never wipe on someone else's word.
   drive.on('removed', () => send('drive:removed'))
+  drive.on('room', () => send('room:changed'))
   drive.on('chat', (spaceId) => send('chat:changed', spaceId))
   drive.on('cards', (projectId, update, origin) => { if (origin !== 'renderer') send('cards:update', projectId, update) })
   drive.on('notes', (fileId) => send('notes:changed', fileId))

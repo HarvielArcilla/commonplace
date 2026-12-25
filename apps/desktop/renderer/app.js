@@ -27,6 +27,8 @@ import { renderRecovery, restoreDialog } from './recovery-view.js'
 import { openActivity, showActivityCount } from './activity-view.js'
 import { openOrg } from './orgs-view.js'
 import { showShortcuts } from './shortcuts.js'
+import { renderRoom, roomChanged, tellOnlyHere } from './room-view.js'
+import { openStory } from './story.js'
 import { colorChoices, openWelcome } from './welcome.js'
 import { fromAppDialog } from './move-in-view.js'
 import { renderComputers, watchRemoval } from './computers-view.js'
@@ -95,6 +97,7 @@ function commands () {
     ...(openFiles().length > 1 ? [{ name: $t('Save tabs as a group'), icon: icons.tabs, words: 'save group workspace', run: () => keepTabs() }] : []),
     { name: $t('Activity'), icon: icons.clock, note: $t('Go to'), words: 'notifications news comments', run: () => openActivity({ openThread }) },
     ...pages.map((b) => ({ name: b.textContent, icon: icons.settings, note: $t('Settings'), words: document.querySelector(`.settings-page[data-page="${b.dataset.page}"]`)?.dataset.words || '', run: () => openProfileDialog(b.dataset.page) })),
+    { name: $t('How commonplace works'), icon: icons.info, words: 'relay server always-on peer sync offline recovery tutorial explain', run: () => openStory() },
     { name: $t('Introduction'), icon: icons.info, words: 'welcome tour help getting started tutorial', run: introduce },
     { name: $t('Keyboard shortcuts'), icon: icons.settings, words: 'keys help', run: () => showShortcuts() }
   ]
@@ -186,6 +189,9 @@ const introduce = () => {
   })
 }
 $('#open-welcome').addEventListener('click', introduce)
+$('#open-story').addEventListener('click', () => { $('#profile-dialog').close(); openStory() })
+cp.onRoom(() => roomChanged().catch(() => {}))
+setTimeout(() => tellOnlyHere().catch(() => {}), 60000)
 
 function showSettingsPage (key) {
   const pages = [...document.querySelectorAll('#profile-dialog .settings-page')]
@@ -196,7 +202,7 @@ function showSettingsPage (key) {
   try { localStorage.setItem(PAGE_KEY, key) } catch {}
 }
 
-const PAGE_RENDER = { overview: renderOverview, sharing: renderSharing, updates: renderLimits, security: renderSecurity, computers: renderComputers, recovery: renderRecovery, relays: renderAlwaysOn, organization: renderOrgs, network: renderNetwork, automations: renderAutomations, ai: renderAi, storage: renderStorage, limits: renderLimits }
+const PAGE_RENDER = { overview: renderOverview, sharing: renderSharing, updates: renderLimits, security: renderSecurity, computers: renderComputers, recovery: renderRecovery, relays: renderAlwaysOn, organization: renderOrgs, network: renderNetwork, automations: renderAutomations, ai: renderAi, storage: () => { renderStorage(); renderRoom() }, limits: renderLimits }
 $('#open-shortcuts').addEventListener('click', () => showShortcuts())
 $('#settings-nav').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-page]')

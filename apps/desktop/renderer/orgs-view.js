@@ -117,7 +117,7 @@ async function keptRunning (org) {
   const rows = [...able.map((c) => { const k = org.kept.find((x) => x.key === c.key); return row(c.name, k, turn(c, k)) }), ...org.kept.filter((k) => !able.some((c) => c.key === k.key)).map((k) => row(k.name, k, null))]
   return [
     el('h4', { class: 'settings-sub' }, $t('When admins are offline')),
-    el('p', { class: 'fineprint-plain' }, rows.length ? $t('Adding people and giving them folders requires an admin’s computer to be online. An always-on computer can do it at any time.') : $t('Adding people and giving them folders requires an admin’s computer to be online. An always-on computer that keeps full copies can do it at any time. Add one under Always-on computers.')),
+    el('p', { class: 'fineprint-plain' }, rows.length ? $t('Adding people and giving them folders requires an admin’s computer to be online. An always-on computer can do it at any time.') : $t('Adding people and giving them folders requires an admin’s computer to be online. A server can do it at any time. Add one under Always-on computers.')),
     rows.length ? el('ul', { class: 'people', 'aria-label': $t('Always-on computers') }, ...rows) : null
   ].filter(Boolean)
 }

@@ -15,7 +15,7 @@ const GB = 1024 * MB
 
 export async function renderStorage () {
   const u = await cp.storageUsage()
-  $('#storage-summary').textContent = $t('commonplace uses {formatBytes} on this computer ({formatBytes2} for uploaded files). {isFree, select, true {{formatBytes3} free on this disk.} other {}}', { formatBytes: formatBytes(u.docs + u.uploads), formatBytes2: formatBytes(u.uploads), formatBytes3: u.free != null ? formatBytes(u.free) : '', isFree: u.free != null })
+  $('#storage-summary').textContent = $t('commonplace uses {formatBytes} on this computer ({formatBytes2} for uploaded files). {isFree, select, true {{formatBytes3} free on this disk.} other {}}', { formatBytes: formatBytes(u.used), formatBytes2: formatBytes(u.uploads), formatBytes3: u.free != null ? formatBytes(u.free) : '', isFree: u.free != null })
   const top = u.files.filter((f) => f.bytes > 0).slice(0, 6)
   $('#storage-list').replaceChildren(...top.map((f) => el('li', { class: 'person' },
     el('span', { class: 'person-name' }, f.title || $t('Untitled'), el('span', { class: 'person-note' }, $t('{formatBytes}{hasHeld, select, true { · paused} other {}}', { formatBytes: formatBytes(f.bytes), hasHeld: Boolean(f.held) }))),

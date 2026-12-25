@@ -143,6 +143,7 @@ export class AlwaysOnComputers {
 
   // Stops looking after it, and stops it keeping anything of mine.
   async removeAlwaysOn (key) {
+    this.uploads.room.mustBeHere([...this.files.values()].filter((e) => e.type === 'file' && this._keptFor(e.docId).some((k) => k.key === key)).map((e) => e.docId))
     for (const s of this._keptSpaces()) if (s.kept.some((k) => k.key === key)) try { this.setKept(s.docId, key, null) } catch {}
     for (const id of this.files.keys()) if (this.glance(id).kept.some((k) => k.key === key)) try { this.setKept(id, key, null) } catch {}
     await this.askAlwaysOn(key, 'forget').catch(() => {}) // (it may be long gone)
@@ -197,7 +198,8 @@ export class AlwaysOnComputers {
     if (!canEdit(this.engine.access(docId)?.role)) throw new Error($t('Only people who can edit can change where this is kept.'))
     if ((was?.how || null) === how) return
     const entry = this.files.get(docId)
-    if (how === 'sealed' && entry.type === 'org') throw new Error($t('An organization’s computer needs a full copy to act as an admin.'))
+    if (how === 'sealed' && entry.type === 'org') throw new Error($t('An organization’s computer has to be a server to act as an admin.'))
+    if (!how) this.uploads.room.mustBeHere([docId])
     if (how === 'full') this._letIn(docId, key)
     // (Straight away for one it never had; otherwise the way it was goes on
     // until the new way has everything.)
@@ -213,10 +215,10 @@ export class AlwaysOnComputers {
   // give that; of an organization, an admin.
   _letIn (docId, key) {
     const m = this.mineMap.get(key)
-    if (!m.server) throw new Error($t('{name} keeps only encrypted copies. You can allow full copies in its settings.', { name: m.name }))
+    if (!m.server) throw new Error($t('{name} can only be a relay. You can allow it to be a server in its settings.', { name: m.name }))
     const space = this.shared.accessId(docId)
     const org = this.files.get(docId).type === 'org'
-    if (this.files.get(space).space) throw new Error($t('Share this first. Until then, an encrypted copy is enough, because only your own computers have it.'))
+    if (this.files.get(space).space) throw new Error($t('Share this first. Until then, a relay is enough, because only your own computers have it.'))
     const { manage, owns } = this.engine.access(space)
     if (!manage || (org && !owns)) throw new Error($t('Only the owner and people who can share can add a server.'))
     const role = org ? 'coowner' : owns ? 'manager' : 'viewer'
@@ -304,8 +306,17 @@ export class AlwaysOnComputers {
     if (!entry || !this.engine.getDoc(docId)) return
     const on = !entry.guest && this._shouldSync(entry) // (guests sync only with the owner)
     const kept = on ? this._keptFor(docId) : []
+    this._noteHeld(docId, entry)
     this.relays.setRelays(docId, [...kept.filter((k) => is(k, 'sealed')).map((k) => k.key), ...(on ? this._fromInvites(docId) : [])])
     this._meet(docId, kept.filter((k) => is(k, 'full') && k.peer).map((k) => k.peer))
+  }
+
+  // Which relays hold it goes in my index too, so that a computer of mine
+  // that has the index and not yet the file knows where to get it.
+  _noteHeld (docId, entry) {
+    if (!this._arrived(docId)) return
+    const held = this._listed(docId).filter((k) => is(k, 'sealed')).map((k) => k.key).sort()
+    if (JSON.stringify(held) !== JSON.stringify(entry.heldBy || [])) this._patch(docId, { heldBy: held })
   }
 
   _meet (docId, peers) {
@@ -337,12 +348,16 @@ export class AlwaysOnComputers {
     return [...all.values()]
   }
 
-  // The relays named in the link I came with, until the file itself has
-  // arrived and says.
-  _fromInvites (docId) {
+  // The relays named in the link I came with, or noted in my index, until
+  // the file itself has arrived and says.
+  _arrived (docId) {
+    const doc = this.engine.getDoc(docId)
     // (Asked of every file: one that isn't in memory has arrived.)
-    const here = (id) => { const doc = this.engine.getDoc(id); return doc?._ydoc ? Boolean(doc.meta.get('type')) : Boolean(this.files.get(id)?.type) }
-    return [docId, ...this._spacesOf(docId)].filter((id) => !here(id)).flatMap((id) => this.files.get(id)?.inviteRelays || [])
+    return doc?._ydoc ? Boolean(doc.meta.get('type')) : Boolean(doc && this.store.has(docId) && this.files.get(docId)?.type)
+  }
+
+  _fromInvites (docId) {
+    return [docId, ...this._spacesOf(docId)].filter((id) => !this._arrived(id)).flatMap((id) => this.files.get(id)?.heldBy || [])
   }
 
   _relaysFor (docId) { return this._keptFor(docId).filter((k) => is(k, 'sealed')).map((k) => k.key) }

@@ -34,6 +34,7 @@ export const POLICY_FIELDS = {
   // Forms
   answersPerPerson: { group: 'forms', kind: 'count', default: 20, min: 1, max: 100000, label: $t('Maximum responses per person, per form') },
   // Your Drive
+  limitBytes: { group: null, kind: 'bytes', default: 0, min: 0, max: 100 * 1024 * GB, label: $t('Storage limit') }, // (0: none. room.js; set in Settings → Storage)
   trashDays: { group: 'drive', kind: 'count', default: 30, min: 1, max: 3650, label: $t('Delete files from the trash after (days)'), hint: $t('Until then they keep syncing, so they’re current if you restore them.') },
   // Updates
   updateCheck: { group: 'app', kind: 'bool', default: true, label: $t('Check GitHub for updates'), hint: $t('Only checks which versions are available. No information about you is sent.') },

@@ -134,6 +134,10 @@ export const icons = {
   inbox: i('<path d="M2.500 9.500 4.200 3.500h7.600l1.700 6v3.500h-11z"/><path d="M2.500 9.500h3.200l.900 1.600h2.800l.900-1.600h3.200"/>'),
   work: i('<circle cx="8" cy="8" r="6"/><path d="m5.250 8.250 1.900 1.900 3.600-4"/>'),
   person: i('<circle cx="8" cy="5.5" r="2.75"/><path d="M2.75 13.75c.6-2.6 2.7-4 5.25-4s4.65 1.4 5.25 4"/>'),
+  // An always-on computer as a relay (a box with a slot) and as a server (a
+  // screen with the file open on it): the shapes of the story (story.js).
+  relay: i('<rect x="1.8" y="3.6" width="12.4" height="8.8" rx="2.2"/><path d="M5 6.2h6" stroke-width="1.8"/><path d="M11.6 10h.1" stroke-width="1.6"/>'),
+  server: i('<rect x="1.6" y="3" width="8.6" height="6.6" rx="1"/><path d="M3.7 5.3h4.4M3.7 7.3h2.8M5.9 9.8V13M3.9 13h4"/><rect x="11.8" y="3" width="2.8" height="10" rx=".8"/>'),
   computer: s('M2.4 2.500v9', '<path d="M3.5 3h10.5v8H3.5M8 11v2.5M5.5 13.5h5"/>'),
   trash: i('<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9"/>'),
   branch: i('<circle cx="4.500" cy="3.500" r="1.500"/><circle cx="4.500" cy="12.500" r="1.500"/><circle cx="11.500" cy="5.500" r="1.500"/><path d="M4.500 5v6M11.500 7c0 2.500-7 1.500-7 4"/>'),

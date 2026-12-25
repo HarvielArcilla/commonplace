@@ -22,6 +22,7 @@ import { checkPerson } from './access-view.js'
 import { shareDialog, shareFolder, refreshLists, setSyncMode, moveInDialog } from './share.js'
 import { restoreDialog } from './recovery-view.js'
 import { conflictsDialog } from './conflicts.js'
+import { keepEntry } from './room-view.js'
 import { initNav, renderNav, isPinned, togglePin, folderIcon, goView, viewName } from './drive-nav.js'
 import { VIEWS, manyOf } from './more.js'
 import { statusCell } from './status-marks.js'
@@ -871,6 +872,7 @@ function folderMenu (anchor, f) {
     aiEntry({ folderId: f.id }, f.name),
     automateEntry('folder', f),
     pinEntry('folder', f.id),
+    keepEntry(f.id, f.pinned),
     { sep: true },
     {
       label: $t('Delete folder…'),
@@ -941,6 +943,7 @@ function sharedFolderMenu (anchor, f) {
     automateEntry('folder', f),
     { label: $t('Link to a project…'), onSelect: () => projectsDialog(f.id, f.name) },
     pinEntry('folder', f.id),
+    keepEntry(f.id, f.pinned),
     { label: $t('Share…'), icon: icons.share, onSelect: () => shareDialog(f.id) },
     canChange(f) ? { label: $t('Rename…'), onSelect: async () => { const name = await promptText({ title: $t('Rename shared folder'), label: $t('Name'), value: f.name, confirm: $t('Rename'), body: $t('Everyone in the folder sees the new name.') }); if (name) cp.renameFolder(f.id, name) } } : null,
     { label: $t('Move to…'), onSelect: () => moveDialog([{ kind: 'folder', id: f.id }]) },
@@ -1002,6 +1005,7 @@ function fileMenu (anchor, f) {
     { label: $t('Rename…'), disabled: !mayRename(f), onSelect: () => renameFile(f) },
     { label: $t('Move to…'), icon: icons.folder, onSelect: () => moveDialog([{ kind: 'file', id: f.docId }]) },
     (f.members || []).length > 1 || f.inSpace || f.waitingForPeer ? { label: $t('Check connection…'), hint: $t('Who has this file and whether you can reach them'), onSelect: () => connectionDialog(f.docId, f.title) } : null,
+    f.kind === 'file' ? keepEntry(f.docId, f.pinned) : null,
     { label: $t('Copy path'), hint: $t('Its location on disk, for an AI tool or a terminal'), onSelect: () => copyPath(cp.diskPath(f.docId)) },
     f.kind === 'mail' ? null : aiEntry({ docId: f.docId }, f.title),
     f.kind === 'mail' || !openable ? null : automateEntry(f.kind, f),
@@ -1023,7 +1027,7 @@ function detailsDialog (f) {
   const rows = [
     [$t('Type'), f.appName || $t('Unknown')],
     [$t('Owner'), f.role === 'owner' ? $t('You') : (f.owner?.name || $t('Unknown'))],
-    [$t('Stored by'), [f.role === 'owner' ? $t('You, and the people you share it with') : $t('Everyone who has it'), ...f.kept.map((k) => $t('{name} ({isFull, select, true {a full copy} other {an encrypted copy}}{hasOnline, select, true {} other {, offline now}})', { name: k.name, isFull: k.how === 'full', hasOnline: Boolean(k.online) }))].join('; ')],
+    [$t('Stored by'), [f.role === 'owner' ? $t('You, and the people you share it with') : $t('Everyone who has it'), ...f.kept.map((k) => $t('{name} ({isFull, select, true {server} other {relay}}{hasOnline, select, true {} other {, offline now}})', { name: k.name, isFull: k.how === 'full', hasOnline: Boolean(k.online) }))].join('; ')],
     [$t('Your access'), ROLE_LABEL[f.role] || (f.access.removed ? $t('Removed') : $t('Not confirmed yet'))],
     [$t('Contributors'), f.contributors.length ? listNames(f.contributors) : $t('No one yet')],
     [$t('Folder'), folderPath(f.folderId).map((p) => p.name).join(' / ') || $t('Top level')],

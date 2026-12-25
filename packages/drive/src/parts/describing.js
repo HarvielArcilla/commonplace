@@ -74,7 +74,7 @@ export class Describing {
   // folder's docId).
   listFolders () {
     const mine = [...this.folders.values()]
-      .map((f) => ({ ...f, home: this.homeOf(f.id), project: this.projectIn(f.id)?.docId || null, parentId: this.folders.has(f.parentId) ? f.parentId : null }))
+      .map((f) => ({ ...f, pinned: Boolean(this.uploads.state.pins[f.id]), home: this.homeOf(f.id), project: this.projectIn(f.id)?.docId || null, parentId: this.folders.has(f.parentId) ? f.parentId : null }))
     const shared = this.shared.folders().map((e) => {
       const access = this.engine.access(e.docId) || {}
       return {
@@ -82,6 +82,7 @@ export class Describing {
         name: e.title || $t('Shared folder'),
         parentId: this.shared.placeOf(e.docId),
         shared: true,
+        pinned: Boolean(this.uploads.state.pins[e.docId]),
         home: this.homeOf(e.docId),
         project: this.projectIn(e.docId)?.docId || null,
         org: this._orgSummary(e.docId),
@@ -180,6 +181,8 @@ export class Describing {
       mayTake: safeCall(() => this.mayTake(docId), true),
       // The always-on computers that keep it, and how (parts/always-on.js).
       kept: safeCall(() => this.keptBy(docId), []),
+      // Always on this computer, whatever the storage limit (room.js).
+      pinned: entry.type === 'file' && this.uploads.room.isPinned(docId),
       // People who can open it only while I'm online (I own it).
       guests: isOwner ? this.guests.list(docId) : [],
       // People with an approval link asking the owner to let them in.

@@ -6,6 +6,7 @@ import { $parts, $t, locale } from '@commonplace/words'
 import { $, el, svg, toast, ago, cleanError, confirmAction, dialog, openMenu } from './ui.js'
 import { cp, state, formatBytes } from './state.js'
 import { icons, kindIcon } from './icons.js'
+import { openStory } from './story.js'
 
 const GB = 1024 ** 3
 const button = (label, onclick, cls = 'btn') => el('button', { type: 'button', class: cls, onclick }, label)
@@ -13,7 +14,8 @@ const link = (label, onclick) => el('button', { type: 'button', class: 'link-but
 // Does something and says so; what it gave, or undefined if it couldn't.
 const act = async (fn, said) => { try { const r = await fn(); if (said) toast(typeof said === 'function' ? said(r) : said); return r ?? true } catch (err) { toast(cleanError(err)); return undefined } }
 const settings = (page) => window.dispatchEvent(new CustomEvent('commonplace:settings', { detail: { page } }))
-const HOW = { sealed: $t('Encrypted copy'), full: $t('Full copy') }
+const HOW = { sealed: $t('Relay'), full: $t('Server') }
+const howIcon = (how) => el('span', { class: 'kept-icon', 'aria-hidden': 'true' }, svg(how === 'full' ? icons.server : icons.relay))
 
 // ---- the page --------------------------------------------------------------------------
 
@@ -34,13 +36,13 @@ export async function renderAlwaysOn () {
 function ways (mine) {
   const kept = state.files.flatMap((f) => f.kept || [])
   const on = (how) => (how ? kept.some((k) => k.how === how) || (how === 'sealed' && mine.some((c) => c.forNew)) : !mine.length && !kept.length)
-  const way = (how, name, says) => el('li', { class: `kept-way${on(how) ? ' on' : ''}` }, el('strong', {}, name), el('span', {}, says))
+  const way = (how, name, says) => el('li', { class: `kept-way${on(how) ? ' on' : ''}` }, el('strong', {}, how ? howIcon(how) : null, name), el('span', {}, says))
   return [
-    el('p', { class: 'fineprint-plain' }, $t('Files travel directly between computers, so changes wait until someone who has them is online. A computer that stays on removes that wait: an old laptop, a Raspberry Pi or a small server. You can add one at any time.')),
+    el('p', { class: 'fineprint-plain' }, $t('Files travel directly between computers, so a change waits until you’re both online. A computer that’s always on holds it for the other person. Use a desktop, a mini PC, a Raspberry Pi or a small server. A laptop left plugged in all the time can wear out or swell its battery.'), ' ', link($t('See how it works'), () => openStory('always'))),
     el('ol', { class: 'kept-ways', 'aria-label': $t('How files sync') },
       way(null, $t('Directly'), $t('No setup needed. Changes sync while someone who has the file is online.')),
-      way('sealed', $t('With an encrypted copy'), $t('An always-on computer keeps encrypted copies that it can’t read, and passes changes on. Also called a relay.')),
-      way('full', $t('With a full copy'), $t('The computer is a member of the folder, so it can also let people in and keep every file available. It can read what it keeps. Also called a server.')))
+      way('sealed', $t('Through a relay'), $t('An always-on computer keeps sealed copies and passes them on. It can’t look inside.')),
+      way('full', $t('Through a server'), $t('An always-on computer that can open the files it keeps, so it can let people in while you’re away. Use one you trust.')))
   ]
 }
 
@@ -48,7 +50,7 @@ function card (c) {
   const s = c.said
   const facts = [
     s?.problem || (c.online ? null : s ? $t('Last heard from {ago}', { ago: ago(s.at) }) : $t('Not reached yet')),
-    s?.usedBytes != null ? $t('{formatBytes} of {formatBytes2} used by encrypted copies', { formatBytes: formatBytes(s.usedBytes), formatBytes2: formatBytes(s.quotaBytes) }) : null,
+    s?.usedBytes != null ? $t('{formatBytes} of {formatBytes2} used by sealed copies', { formatBytes: formatBytes(s.usedBytes), formatBytes2: formatBytes(s.quotaBytes) }) : null,
     c.keeps ? $t('Keeping {keeps, plural, one {# shared folder or file} other {# shared folders and files}}', { keeps: c.keeps }) : null,
     s?.freeBytes != null ? $t('{formatBytes} free on its disk', { formatBytes: formatBytes(s.freeBytes) }) : null,
     c.older ? $t('It runs an older version of commonplace, {version}. Update it when you can.', { version: s.version }) : null
@@ -57,15 +59,15 @@ function card (c) {
     el('div', { class: 'box-head' },
       el('span', { class: `presence-dot${c.online ? ' on' : ''}`, title: c.online ? $t('Online') : $t('Offline'), 'aria-hidden': 'true' }),
       el('strong', { class: 'box-name' }, c.name),
-      el('span', { class: 'person-note' }, c.reads ? $t('Encrypted or full copies') : $t('Encrypted copies only')),
+      el('span', { class: 'person-note' }, c.reads ? $t('Relay or server') : $t('Relay only')),
       el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': $t('More for {name}', { name: c.name }), onclick: (e) => cardMenu(e.currentTarget, c) }, svg(icons.more))),
     el('p', { class: `fineprint-plain${s?.problem || s?.full ? ' person-warn' : ''}` }, s?.full ? $t('It’s nearly full, so it may not accept new copies.') + ' ' : '', `${facts.join('. ')}.`),
-    el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: c.forNew || null, onchange: (e) => act(() => cp.setForNew(c.key, e.target.checked)) }), ' ' + $t('Keep an encrypted copy of files I create from now on')))
+    el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: c.forNew || null, onchange: (e) => act(() => cp.setForNew(c.key, e.target.checked)) }), ' ' + $t('Use as a relay for files I create from now on')))
 }
 
 function cardMenu (anchor, c) {
   openMenu(anchor, [
-    { label: $t('Add my existing files'), hint: $t('Keeps an encrypted copy of what you already own'), onSelect: () => act(() => cp.keepEverythingOn(c.key), (n) => (n ? $t('{name} is keeping {n, plural, one {# more file or folder} other {# more files and folders}}', { name: c.name, n }) : $t('It already has all of them'))) },
+    { label: $t('Add my existing files'), hint: $t('Keeps sealed copies of what you already own'), onSelect: () => act(() => cp.keepEverythingOn(c.key), (n) => (n ? $t('{name} is keeping {n, plural, one {# more file or folder} other {# more files and folders}}', { name: c.name, n }) : $t('It already has all of them'))) },
     { label: $t('Name and limit…'), disabled: !c.online, onSelect: () => edit(c) },
     { label: $t('Share access…'), hint: $t('Shows a code for one more person'), disabled: !c.online, onSelect: () => shareCode(c) },
     { label: $t('Administrators…'), disabled: !c.said?.people, onSelect: () => people(c) },
@@ -79,7 +81,7 @@ async function edit (c) {
     title: c.name,
     fields: [
       el('label', { class: 'field' }, $t('Name'), el('input', { name: 'name', value: c.name, maxlength: '40', autocomplete: 'off' })),
-      el('label', { class: 'field' }, $t('Storage limit for encrypted copies, in GB'), el('input', { name: 'limit', type: 'number', min: '1', step: '1', value: String(Math.round((c.said?.quotaBytes || 0) / GB)) }))
+      el('label', { class: 'field' }, $t('Storage limit for sealed copies, in GB'), el('input', { name: 'limit', type: 'number', min: '1', step: '1', value: String(Math.round((c.said?.quotaBytes || 0) / GB)) }))
     ],
     validate: (d) => (!d.name.trim() ? $t('Enter a name.') : Number(d.limit) >= 1 ? null : $t('Enter at least 1 GB.'))
   })
@@ -172,8 +174,8 @@ async function chooseWhat (key) {
     title: $t('{name} is ready', { name: c.name }),
     wide: true,
     body: el('div', {},
-      el('p', {}, $t('Files you create from now on get an encrypted copy there. For files you’ve already shared, choose here or later from Share.')),
-      c.reads ? el('p', { class: 'fineprint-plain' }, $t('Encrypted: it can’t read the copy. Full: it can, and it lets people in while you’re away.')) : null),
+      el('p', {}, $t('It’s a relay for files you create from now on. For files you’ve already shared, choose here or later from Share.')),
+      c.reads ? el('p', { class: 'fineprint-plain' }, $t('A relay passes files on, sealed. A server can open them, and lets people in while you’re away.')) : null),
     fields: rows.length ? [el('ul', { class: 'people' }, ...rows)] : [],
     confirm: $t('Done'),
     cancel: null
@@ -195,13 +197,13 @@ function howSelect (f, c) {
     ...[['', $t('Not kept')], ['sealed', HOW.sealed], ['full', HOW.full]].map(([value, label]) => el('option', { value, selected: (now?.how || '') === value || null, disabled: (value === 'full' && !c.reads) || null }, value === 'full' && !c.reads ? $t('{label} (turned off there)', { label }) : label)))
   s.addEventListener('change', async () => {
     const was = now?.how || ''
-    if (s.value === 'full' && !await confirmAction({ title: $t('Allow {name} to read this?', { name: c.name }), body: $t('A full copy makes {name} a member of “{title}”. It can read {isFolder, select, true {everything in it} other {it}}, let people in and distribute keys while you’re away. Whoever runs that computer could read it too. Encrypted copies can’t be read there.', { name: c.name, title: f.title || $t('Untitled'), isFolder: f.kind === 'folder' }), confirm: $t('Keep a full copy'), danger: false })) { s.value = was; return }
+    if (s.value === 'full' && !await confirmAction({ title: $t('Allow {name} to read this?', { name: c.name }), body: $t('As a server for “{title}”, {name} can open {isFolder, select, true {everything in it} other {it}} and let people in while you’re away. Whoever runs that computer could read it too. A relay can’t open anything.', { name: c.name, title: f.title || $t('Untitled'), isFolder: f.kind === 'folder' }), confirm: $t('Use as a server'), danger: false })) { s.value = was; return }
     if (await act(() => cp.setKept(f.docId, c.key, s.value || null), !s.value ? $t('{name} no longer keeps it', { name: c.name }) : null) === undefined) s.value = was
   })
   return s
 }
 
-const standing = (k) => (k.still ? (k.how === 'full' ? $t('Creating the full copy. The encrypted copy stays until it’s complete.') : $t('Creating the encrypted copy. The full copy stays until it’s complete.'))
+const standing = (k) => (k.still ? (k.how === 'full' ? $t('Becoming a server. It stays a relay until it has everything.') : $t('Becoming a relay. It stays a server until the sealed copy is complete.'))
   : k.full ? $t('Storage full')
     : k.sending ? $t('{HOW}, still receiving the file', { HOW: HOW[k.how] })
     : k.online ? $t('{HOW}, up to date', { HOW: HOW[k.how] }) : $t('{HOW}{hasLastSyncedAt, select, true {, offline since {ago}} other {, not reached yet}}', { HOW: HOW[k.how], ago: k.lastSyncedAt ? ago(k.lastSyncedAt) : '', hasLastSyncedAt: Boolean(k.lastSyncedAt) }))
@@ -214,7 +216,7 @@ export function keptSection (f) {
     const others = (f.kept || []).filter((k) => !k.mine)
     const row = (name, k, control) => el('li', { class: 'person' },
       el('span', { class: `presence-dot${k?.online ? ' on' : ''}`, 'aria-hidden': 'true' }),
-      el('span', { class: 'person-name' }, name, k ? el('span', { class: 'person-note' }, standing(k)) : null), control)
+      el('span', { class: 'person-name' }, name, k ? el('span', { class: 'person-note' }, howIcon(k.how), standing(k)) : null), control)
     const rows = [
       ...mine.map((c) => { const k = f.kept.find((x) => x.key === c.key); return row(c.self ? $t('{name} (this computer)', { name: c.name }) : c.name, k, may ? howSelect(f, c.self ? { ...c, reads: false } : c) : null) }),
       ...others.map((k) => row(k.name, k, null))
@@ -237,18 +239,18 @@ function thisOne (h) {
     if (!on && !await confirmAction({ title: $t('Stop keeping files here?'), body: h.people.length ? $t('{n, plural, one {# other person depends} other {# other people depend}} on this computer. Their files stay with them, but changes will no longer come from here.', { n: h.people.length }) : $t('Your files stay where they are, and sync directly again.'), confirm: $t('Stop') })) { renderAlwaysOn(); return }
     set({ on })
   })
-  if (!h.on) return [main, el('p', { class: 'fineprint-plain' }, $t('For a computer you leave on. It keeps encrypted copies, which it can’t read, for you and anyone you allow.'))]
-  const limit = el('input', { type: 'number', class: 'limit-number', min: String(h.limits.min), max: String(h.limits.max), step: '1', value: String(h.limitGB), 'aria-label': $t('Storage limit for encrypted copies, in GB'), onchange: (e) => set({ limitGB: Number(e.target.value) }) })
+  if (!h.on) return [main, el('p', { class: 'fineprint-plain' }, $t('For a computer you leave on. It’s a relay for you and anyone you allow: it keeps sealed copies and passes them on.'))]
+  const limit = el('input', { type: 'number', class: 'limit-number', min: String(h.limits.min), max: String(h.limits.max), step: '1', value: String(h.limitGB), 'aria-label': $t('Storage limit for sealed copies, in GB'), onchange: (e) => set({ limitGB: Number(e.target.value) }) })
   return [
     main,
     el('div', { class: 'here' },
       h.code
         ? el('div', {}, el('p', { class: 'fineprint-plain' }, h.code.met ? $t('Someone has entered this code. Compare the words on their screen.') : $t('Enter this in commonplace on the other computer: Settings → Always-on computers → Add a computer.')), codeRow(h.code.code), el('p', { class: 'fineprint-plain' }, $t('It works once and expires at {value}.', { value: new Date(h.code.expiresAt).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' }) }) + ' ', link($t('Hide code'), () => act(() => cp.hereCode(false)))))
         : button($t('Show a code…'), () => act(() => cp.hereCode(true))),
-      el('p', { class: 'fineprint-plain' }, $t('Keeping {formatBytes} in encrypted copies{isFreeBytes, select, true {, with {formatBytes2} free on this disk} other {}}.{hasFull, select, true { It’s nearly full.} other {}}', { formatBytes: formatBytes(h.usedBytes), formatBytes2: h.freeBytes != null ? formatBytes(h.freeBytes) : '', isFreeBytes: h.freeBytes != null, hasFull: Boolean(h.full) })),
+      el('p', { class: 'fineprint-plain' }, $t('Keeping {formatBytes} in sealed copies{isFreeBytes, select, true {, with {formatBytes2} free on this disk} other {}}.{hasFull, select, true { It’s nearly full.} other {}}', { formatBytes: formatBytes(h.usedBytes), formatBytes2: h.freeBytes != null ? formatBytes(h.freeBytes) : '', isFreeBytes: h.freeBytes != null, hasFull: Boolean(h.full) })),
       h.people.length ? el('ul', { class: 'people', 'aria-label': $t('People with access') }, ...h.people.map((p) => el('li', { class: 'person' }, el('span', { class: 'person-name' }, p.name, el('span', { class: 'person-note' }, $t('Since {value}', { value: new Date(p.at).toLocaleDateString(locale()) }))), button($t('Remove'), () => act(() => cp.hereForget(p.id), $t('{name} can no longer use it', { name: p.name })).then(renderAlwaysOn), 'btn btn-quiet btn-danger')))) : null,
       el('label', { class: 'limit-label' }, $t('Storage limit'), el('span', { class: 'limit-amount' }, limit, ' ' + $t('GB'))),
-      check($t('Allow full copies'), h.reads, (reads) => set({ reads }), $t('People who use it can choose, folder by folder, to keep a copy that it can read, so it can also let others in while they’re away. Whoever runs this computer could read those folders.')),
+      check($t('Can also be a server'), h.reads, (reads) => set({ reads }), $t('People who use it can choose folders it can open, so that it lets others in while they’re away. Whoever runs this computer could read those folders.')),
       check($t('Start with this computer'), h.atLogin, (atLogin) => set({ atLogin }), $t('Runs in the background, so files are kept after a restart. When you close the window, commonplace stays in the tray.')))
   ]
 }
@@ -265,7 +267,7 @@ const asked = new Map() // id -> its dialog
 
 const ASKS = {
   // One I'm adding.
-  pair: (q) => ({ title: $t('Is this {name}?', { name: q.name }), body: $t('It should show the same three words now.{hasReads, select, true {} other { It keeps encrypted copies only.}}', { hasReads: Boolean(q.reads) }), yes: $t('Yes, they match') }),
+  pair: (q) => ({ title: $t('Is this {name}?', { name: q.name }), body: $t('It should show the same three words now.{hasReads, select, true {} other { It’s a relay only.}}', { hasReads: Boolean(q.reads) }), yes: $t('Yes, they match') }),
   // Someone adding this one.
   here: (q) => ({ title: $t('{name} wants to use this computer', { name: q.name }), body: $t('Their screen should show the same three words. If you don’t recognize this person, choose No.'), yes: $t('Yes, they match') }),
   // My other computer, about to get my Drive.

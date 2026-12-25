@@ -84,7 +84,7 @@ test('a backup restores the identity, folders and files on a new computer, and s
 
   // The restored computer keeps the same backup going, same key.
   const again = new Backups({ drive: restored, dataDir: newDir })
-  again.adopt(file, lock)
+  again.adopt(file, lock, recoveryKey)
   const before = readBackupFile(file, recoveryKey).payload.createdAt
   write(restored, doc, 'Third line')
   assert.equal(again.refresh().error, null)

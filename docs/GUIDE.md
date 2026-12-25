@@ -271,7 +271,20 @@ Everyone in a shared folder has all of its contents, with a role that applies to
 
 ### Always-on computers
 
-By default, a change waits until someone else with the file is online. An always-on computer removes that wait. See the [setup instructions](../README.md#always-on-computers). For each file or folder, it can keep an **encrypted copy**, which it can’t read, or a **full copy**, which it can read and which lets it admit people while you’re away. You can switch between them at any time.
+By default, a change waits until you’re both online. An always-on computer holds it in between. See the [setup instructions](../README.md#always-on-computers). For each file or folder, it can be a **relay**, which passes sealed copies on and can’t look inside, or a **server**, which can open the files and so lets people in while you’re away. You can switch at any time.
+
+### Storage limit
+
+**Settings → Storage** limits how much commonplace may use on this computer.
+
+- **With an always-on computer**, photos, videos and other uploads you haven’t opened for a while move there when you get near the limit. They stay in your Drive, marked as opening from that computer, and come back when you open them. A file moves only once that computer has all of it and all of your latest changes.
+- **Without one**, commonplace clears previews and temporary data, then asks. New files wait, and what you type is still saved. **Choose files to remove** says for each file whether someone else has it or whether it may be the only copy.
+
+Documents always stay on your computer. So does anything you mark **Always keep on this computer** (in the menu of a file or folder), and anything open, unsent or in a folder of yours that you chose to keep as real files.
+
+### Recovery
+
+There’s no account to reset, so set up a **recovery key** in **Settings → Recovery**. If you lose your computer, install commonplace on another, choose **Recover your files** and enter the key: your identity, folders and files come back from your always-on computer. Without one, commonplace saves a backup file, which you keep somewhere safe. A backup file has your documents, but not photos, videos and other uploads.
 
 ### Checking a connection
 

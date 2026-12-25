@@ -128,7 +128,7 @@ export class RelayClient extends EventEmitter {
     socket.on('close', () => {
       if (this.links.get(keyHex) === link) this.links.delete(keyHex)
       this.engine.chunks.dropConnection(link.chunkConn)
-      for (const call of link.calls.values()) if (call.kind === 'ask') call.fail(new Error(AWAY))
+      for (const call of link.calls.values()) if (call.fail) call.fail(new Error(AWAY))
       for (const s of link.boxes.values()) this._status(s.docId)
       this.emit('closed', keyHex)
     })
@@ -158,9 +158,31 @@ export class RelayClient extends EventEmitter {
     const link = this.links.get(keyHex)
     const doc = this.engine.getDoc(docId)
     const state = link?.of.get(docId)
-    if (!doc || !state?.caughtUp || link.full || link.pending.size || state.epoch !== doc.contentEpoch) return false
+    if (!doc || !state?.caughtUp || link.full || state.missed || state.epoch !== doc.contentEpoch) return false
+    for (const p of link.pending.values()) if (p.box === state.keys.box) return false // (not yet said to have arrived)
     const store = this._store(doc)
     return !store || [...new Set(this.chunksOf(docId))].every((h) => link.known.has(this._chunkName(store, h)))
+  }
+
+  // The same, asked of it now and not remembered: before the copy here goes.
+  async checkAll (docId, keyHex) {
+    if (!this.hasAll(docId, keyHex)) return false
+    const link = this.links.get(keyHex)
+    const store = this._store(this.engine.getDoc(docId))
+    const names = [...new Set(this.chunksOf(docId))].map((h) => this._chunkName(store, h))
+    for (let i = 0; i < names.length; i += MAX_NAMES) {
+      const some = names.slice(i, i + MAX_NAMES)
+      const have = await new Promise((resolve) => {
+        const id = crypto.randomBytes(6).toString('hex')
+        const end = (x) => { clearTimeout(timer); link.calls.delete(id); resolve(x) }
+        const timer = setTimeout(() => end([]), ANSWER_MS)
+        timer.unref?.()
+        link.calls.set(id, { kind: 'check', done: end, fail: () => end([]) })
+        link.send({ t: 'chas', box: store.box, names: some, id })
+      })
+      if (!some.every((n) => have.includes(n))) { link.known.clear(); link.given.delete(docId); this.seedChunks(docId); return false }
+    }
+    return this.hasAll(docId, keyHex)
   }
 
   // Whether an uploaded file's contents here are still on their way to a
@@ -251,6 +273,8 @@ export class RelayClient extends EventEmitter {
     if (call) return this._onChunkReply(link, head, payload)
     if (head.t === 'error' && link.pending.has(head.id)) {
       // (Not kept: it's sent again when we next connect.)
+      const at = link.boxes.get(link.pending.get(head.id).box)
+      if (at) at.missed = true
       link.pending.delete(head.id)
       if (head.reason === 'full' && !link.full) { link.full = true; for (const s of link.boxes.values()) this._status(s.docId) }
       return
@@ -417,7 +441,7 @@ export class RelayClient extends EventEmitter {
   _put (link, doc, state, kind, data, extra = {}) {
     const blob = this._seal(doc, state, kind, data)
     const id = crypto.randomBytes(6).toString('hex')
-    link.pending.set(id, extra)
+    link.pending.set(id, { ...extra, box: state.keys.box })
     link.send({ t: 'put', box: state.keys.box, sig: state.keys.sign(putProof(state.keys.box, blob)), id }, blob)
   }
 
@@ -471,7 +495,8 @@ export class RelayClient extends EventEmitter {
       const plain = head.t === 'chunk' && store ? open(store.encKey, payload) : null
       if (plain) this.engine.chunks.onMessage(call.docId, link.chunkConn, T.CHUNK, Buffer.concat([Buffer.from(call.hash, 'hex'), plain]))
       else this.engine.chunks.onMessage(call.docId, link.chunkConn, T.NOCHUNK, Buffer.from(JSON.stringify({ h: [call.hash] })))
-    } else if (call.kind === 'has') {
+    } else if (call.kind === 'check') call.done(head.t === 'have' && Array.isArray(head.names) ? head.names : [])
+    else if (call.kind === 'has') {
       if (head.t !== 'have') return
       const have = new Set(head.names)
       for (const [name, hash] of call.names) {

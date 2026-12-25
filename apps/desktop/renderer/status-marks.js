@@ -25,6 +25,7 @@ export function statusCell (f, { cls = 'row-status', notes = statusNotes(f), com
       onclick: (e) => { e.stopPropagation(); statusMenu(e.currentTarget, notes) }
     }, '!'))
   }
+  if (notes.some((n) => n.away)) parts.push(el('span', { class: 'status-mark status-away', role: 'img', 'aria-label': notes.find((n) => n.away).text }, svg(icons.relay)))
   const here = withPeople ? (f.sync?.here || []).filter((p) => p.userId !== state.me?.userId) : []
   if (here.length) parts.push(people(here))
   const count = comments ? f.review?.comments || 0 : 0

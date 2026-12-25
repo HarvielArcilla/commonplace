@@ -44,8 +44,8 @@ export function registerComputers (handle, main) {
   handle('alwaysOn:ask', (_e, key, op, args) => main.drive.askAlwaysOn(String(key), String(op), args || {}))
   handle('alwaysOn:forNew', (_e, key, on) => main.drive.setForNew(String(key), Boolean(on)))
   handle('alwaysOn:everything', (_e, key) => main.drive.keepEverything(String(key)))
-  handle('alwaysOn:remove', (_e, key) => main.drive.removeAlwaysOn(String(key)))
-  handle('kept:set', (_e, docId, key, how) => main.drive.setKept(String(docId), String(key), how || null))
+  handle('alwaysOn:remove', (_e, key) => main.whenHere(() => main.drive.removeAlwaysOn(String(key))))
+  handle('kept:set', (_e, docId, key, how) => main.whenHere(() => main.drive.setKept(String(docId), String(key), how || null)))
   // …and this one, as one.
   handle('here:state', () => main.hereOn.state())
   handle('here:set', (_e, patch) => main.hereOn.set(patch || {}))

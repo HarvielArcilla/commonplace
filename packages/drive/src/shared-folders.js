@@ -204,8 +204,9 @@ export class SharedFolders {
   shareAlone (docId) {
     const entry = this.drive.files.get(docId)
     if (!entry || entry.space !== this.drive.indexId) return this.accessId(docId)
+    this.drive.uploads.room.mustBeHere([docId]) // (it's sent again under a new key)
     const id = this.drive._newSpace('share', entry.title)
-    this.drive._forgetKeptHere(docId) // (it's sent again under the new key)
+    this.drive._forgetKeptHere(docId)
     this.drive._moveToSpace(docId, id)
     const sdoc = this.engine.getDoc(id)
     sdoc.ydoc.transact(() => sdoc.ydoc.getMap(ITEMS).set(docId, { type: entry.type, title: entry.title, by: this.me, byName: this.drive.identity.name, at: Date.now() }), 'local')

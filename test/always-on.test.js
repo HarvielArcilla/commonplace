@@ -2,13 +2,14 @@
 // keep a folder sealed or in full, and moving between the two without a gap.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import * as Y from 'yjs'
 import createTestnet from 'hyperdht/testnet.js'
 import DHT from 'hyperdht'
-import { Drive } from '@commonplace/drive'
+import { Backups, Drive, findInSafe, newRecoveryKey, restoreBackup } from '@commonplace/drive'
 import { docsApp, CONTENT_FIELD } from '@commonplace/docs'
 import { AlwaysOn } from '@commonplace/server'
 
@@ -165,13 +166,13 @@ test('only sealed copies where that’s all it’s for, and a file of its own', 
   const alice = await person('Alice')
   const { key } = await pair(alice, pi)
   const folder = await alice.createSharedFolder('Harbour')
-  assert.throws(() => alice.setKept(folder, key, 'full'), /keeps only encrypted copies/)
+  assert.throws(() => alice.setKept(folder, key, 'full'), /can only be a relay/)
   await until(() => alice.alwaysOn()[0].said, 20000, 'its first word')
   await pi.set({ reads: true })
   await until(async () => { await alice.askAlwaysOn(key, 'status'); return alice.alwaysOn()[0].reads }, 20000, 'word that it can')
   const mine = await alice.create('docs', 'Mine')
   write(alice, mine, 'Alone.')
-  assert.throws(() => alice.setKept(mine, key, 'full'), /Share this first\. Until then, an encrypted/)
+  assert.throws(() => alice.setKept(mine, key, 'full'), /Share this first\. Until then, a relay/)
   const link = alice.invite(mine, 'viewer')
   alice.setKept(mine, key, 'full')
   await until(() => alice.keptBy(mine)[0].how === 'full' && !alice.keptBy(mine)[0].still, 60000, 'the full copy of one file')
@@ -220,4 +221,70 @@ test('an organization’s own computer does an admin’s work while the admins a
   await alice.stop()
   await bob.join(link)
   await until(() => text(bob, doc) === 'Hello.', 60000, 'Bob to be given the folder with no person who’s an admin there')
+})
+
+// The promise the introduction makes (screen "If your computer breaks").
+test('a computer that broke: the recovery key alone brings everything back from an always-on computer', async (t) => {
+  const { net, person, box, pair } = await setUp(t)
+  const pi = await box({ reads: false })
+  const oldDir = tmp()
+  const alice = await person('Alice', oldDir)
+  const bob = await person('Bob')
+  const { key } = await pair(alice, pi)
+  await until(() => alice.alwaysOn()[0].online, 20000, 'it to be there')
+  const folder = alice.createFolder('Letters')
+  const mine = await alice.create('docs', 'Dear Ada', { folderId: folder })
+  write(alice, mine, 'Only on my laptop')
+  const bytes = crypto.randomBytes(600 * 1024)
+  const photo = path.join(tmp(), 'photo.jpg')
+  fs.writeFileSync(photo, bytes)
+  const upload = await alice.upload(photo)
+  const team = await alice.createSharedFolder('Team')
+  const plan = await alice.create('docs', 'Plan', { folderId: team })
+  write(alice, plan, 'Ship it')
+  await bob.join(alice.invite(team))
+  await until(() => text(bob, plan) === 'Ship it', 30000, 'Bob to have the plan')
+
+  const backups = new Backups({ drive: alice, dataDir: oldDir })
+  const { recoveryKey } = backups.create()
+  await until(() => backups.status().safes[0]?.at, 20000, 'the way back in to be left there')
+  const keptAll = () => [mine, upload, team, plan].every((id) => alice.sealedOn(id, key))
+  await until(keptAll, 30000, 'it to have every file')
+  // It holds nothing it can read, and not the key.
+  const disk = allBytes(pi.dir)
+  for (const secret of ['Dear Ada', 'Only on my laptop', recoveryKey, recoveryKey.replace(/-/g, '')]) assert.ok(!disk.includes(secret))
+
+  const { userId } = alice.me()
+  backups.destroy()
+  await alice.stop()
+  await bob.stop() // nobody else is about either
+  fs.rmSync(oldDir, { recursive: true })
+
+  // Another key finds nothing.
+  assert.equal(await findInSafe(newRecoveryKey(), { swarm: net(), ms: 3000 }), null)
+  // (Typed as people type.)
+  const found = await findInSafe(recoveryKey.toLowerCase().replace(/-/g, ' '), { swarm: net() })
+  assert.ok(found)
+  const newDir = tmp()
+  const { count } = await restoreBackup({ payload: found.payload, dataDir: newDir, recoveryKey })
+  assert.equal(count, 3)
+  const back = await person('', newDir)
+  assert.equal(back.me().userId, userId)
+  await until(() => text(back, mine) === 'Only on my laptop', 30000, 'the letter')
+  await until(() => text(back, plan) === 'Ship it', 30000, 'the plan')
+  assert.equal(back.describe(mine).folderId, folder)
+  assert.equal(back.describe(plan).role, 'owner')
+  await until(() => { if (!back.describe(upload).upload?.ready) back.approveDownload(upload); return back.describe(upload).upload?.ready }, 30000, 'the photo')
+  assert.deepEqual(back.uploads.read(upload), bytes)
+
+  // And it goes on: the same key works for the new computer too.
+  const again = new Backups({ drive: back, dataDir: newDir })
+  again.adoptKey(recoveryKey)
+  write(back, mine, ', and back')
+  await again.leave()
+  await until(() => again.status().safes[0]?.at, 20000, 'it to be left again')
+  // Turned off, nothing's left to find.
+  again.stop()
+  again.destroy()
+  await until(() => !pi.saved.people.some((p) => p.safe), 10000, 'it to go')
 })

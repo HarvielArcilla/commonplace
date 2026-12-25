@@ -3819,3 +3819,44 @@ body:is(.nav-folded, .nav-narrow) .nav-in { padding-left: 0; }
 .check-mark { flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; background: var(--select); font: 600 11px/1 var(--ui); }
 .check-ok .check-mark { background: var(--accent); color: var(--paper-raised); }
 .check-bad .check-mark { background: var(--warn, #9a5b13); color: var(--paper-raised); }
+
+/* ---- the story of how it works (story.js) ---- */
+.telling-picture { margin: -4px 0 14px; }
+.telling-picture svg { display: block; width: 100%; max-height: 260px; }
+.telling { width: min(500px, 94vw); }
+.telling .telling-picture { display: grid; align-items: center; height: 250px; }
+.telling-words { min-height: 150px; text-align: center; }
+.welcome .telling-words h2, .telling-words h2 { font-size: 27px; }
+.telling-words > p { font-size: 16px; line-height: 1.5; color: var(--ink-soft); margin: 0 auto; max-width: 24em; }
+.telling-more { margin-top: 12px; } .telling-more p { margin: 0 0 8px; font-size: 14px; }
+.telling-ok { color: var(--accent); } .telling-not { color: var(--warn); }
+.st-name { font: 500 13px var(--ui); fill: var(--ink); } .st-small { font: 11.5px var(--ui); fill: var(--ink-soft); }
+.st-on { fill: color-mix(in srgb, var(--accent) 10%, var(--paper-raised)); stroke: var(--accent); } .st-off { fill: var(--select); stroke: var(--rule); }
+.st-always { fill: color-mix(in srgb, var(--ink) 7%, var(--paper-raised)); stroke: var(--ink-soft); }
+.st-line, .st-slot { stroke: var(--ink-faint); stroke-width: 2; stroke-linecap: round; fill: none; } .st-slot { stroke: var(--ink); stroke-width: 3; }
+.st-way { stroke: var(--ink-faint); stroke-width: 2; stroke-dasharray: 3 4; fill: none; } .st-go { stroke: var(--accent); stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.st-page { fill: var(--paper-raised); stroke: #b4532a; stroke-width: 1.5; } .st-ink { fill: none; stroke: #b4532a; stroke-width: 1.5; stroke-linecap: round; } .st-seal { fill: #b4532a; }
+.st-ghost { fill: none; stroke: #b4532a; stroke-width: 1.5; stroke-dasharray: 3 3; } .st-light { fill: var(--accent); } .st-sun { fill: #d99a2b; } .st-moon { fill: #7a76b8; }
+:root[data-theme="dark"] :is(.st-page, .st-ink, .st-ghost) { stroke: #e0946f; } :root[data-theme="dark"] .st-seal { fill: #e0946f; }
+/* (What moves is drawn where it ends up, for those who'd rather it didn't.) */
+.st-in, .st-out, .st-give { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .st-out, .st-give { opacity: 1; transform: translateX(110px); } }
+@media (prefers-reduced-motion: no-preference) {
+  .st-in { animation: st-in 7s ease-in-out infinite; } .st-hold { animation: st-hold 7s infinite; } .st-out { animation: st-out 7s ease-in-out infinite; } .st-give { animation: st-give 5s ease-in-out infinite; }
+}
+@keyframes st-in { 0%, 8% { opacity: 1; transform: none; } 28% { opacity: 1; transform: translateX(104px); } 31%, 100% { opacity: 0; transform: translateX(104px); } }
+@keyframes st-hold { 0%, 28% { opacity: 0; } 32%, 58% { opacity: 1; } 62%, 100% { opacity: 0; } }
+@keyframes st-out { 0%, 58% { opacity: 0; transform: none; } 62% { opacity: 1; transform: none; } 82%, 96% { opacity: 1; transform: translateX(110px); } 100% { opacity: 0; transform: translateX(110px); } }
+@keyframes st-give { 0%, 20% { opacity: 0; transform: none; } 26% { opacity: 1; transform: none; } 58%, 92% { opacity: 1; transform: translateX(120px); } 100% { opacity: 0; transform: translateX(120px); } }
+
+/* ---- the storage limit (room-view.js) ---- */
+.space-limit { margin: 14px 0 22px; }
+.space-limit-bar { position: relative; height: 10px; margin: 8px 0 6px; border-radius: 5px; background: var(--select); overflow: hidden; }
+.space-limit-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 5px; background: var(--accent); } .space-limit-bar.near i { background: var(--warn); }
+.space-limit-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0; }
+.space-limit-files { list-style: none; margin: 8px 0 0; padding: 0; max-height: 46vh; overflow: auto; }
+.space-limit-files li { display: flex; align-items: flex-start; gap: 10px; padding: 9px 2px; border-top: 1px solid var(--rule); }
+.space-limit-files label { flex: 1; min-width: 0; } .space-limit-files b { display: block; font: 420 15.5px var(--serif); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.space-limit-files span { font-size: 13px; color: var(--ink-soft); } .space-limit-files .only { color: var(--warn); } .space-limit-files .size { flex: none; font-variant-numeric: tabular-nums; }
+.space-limit-sum { margin: 12px 0 0; font-size: 14px; }
+.status-away .icon, .kept-icon .icon { color: var(--ink-faint); } .kept-icon { display: inline-flex; vertical-align: -3px; margin-right: 6px; }

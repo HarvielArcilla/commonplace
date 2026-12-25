@@ -119,6 +119,14 @@ export class LightCopies {
   }
 
   // Half-made ones from before go, then the oldest until there's room.
+  // Clears them all; they're made again when they're needed. Returns the
+  // bytes that freed.
+  clear () {
+    let n = 0
+    try { for (const id of fs.readdirSync(this.dir)) if (ID.test(id)) { n += fs.statSync(path.join(this.dir, id)).size; fs.rmSync(path.join(this.dir, id), { force: true }) } } catch {}
+    return n
+  }
+
   _makeRoom (bytes) {
     const busy = new Set([...this.making.keys()].map((id) => `${id}.part`))
     const all = []

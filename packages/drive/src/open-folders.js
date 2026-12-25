@@ -196,6 +196,31 @@ export class OpenFolders {
     return null
   }
 
+  // Whether a folder is one of commonplace's own (in filesRoot), and not
+  // one the person chose.
+  _ours (s) { return Boolean(this.filesRoot) && inside(s.root, this.filesRoot) }
+
+  // What the files in its own folders take.
+  managedBytes () {
+    let n = 0
+    for (const s of Object.values(this.state)) if (this._ours(s)) for (const f of Object.values(s.files)) n += f.size || 0
+    return n
+  }
+
+  // A file whose contents are moving off this computer: its copy here goes
+  // too, from commonplace's own folders. Resolves to false, having done
+  // nothing, if it's in a folder the person chose or was changed there.
+  letGo (docId) {
+    return this._serial(async () => {
+      const at = Object.values(this.state).filter((s) => s.files[docId])
+      const fileOf = (s) => path.join(s.root, s.files[docId].rel)
+      if (!at.every((s) => { try { return this._ours(s) && hash(fs.readFileSync(fileOf(s))) === s.files[docId].hash } catch { return false } })) return false
+      for (const s of at) { fs.rmSync(fileOf(s), { force: true }); delete s.files[docId] }
+      if (at.length) this._save()
+      return true
+    })
+  }
+
   syncAll () {
     return this._serial(async () => {
       await this._keepByDefault()

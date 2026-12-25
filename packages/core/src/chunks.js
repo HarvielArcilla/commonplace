@@ -41,7 +41,8 @@ export class BlobStore {
     this.dir = dir
     this.key = key ? Buffer.from(key) : null
     fs.mkdirSync(dir, { recursive: true })
-    this._names = null // which are here, once it's asked
+    this._sizes = null // which are here and how big each is, once it's asked
+    this._total = 0
   }
 
   _path (hash) {
@@ -51,11 +52,18 @@ export class BlobStore {
 
   // (Known without asking the disk: a film is thousands of chunks, and this
   // is asked of all of them.)
-  has (hash) { return (this._names ||= new Set(this.all())).has(hash) }
+  has (hash) { return this._here().has(hash) }
+
+  _here () {
+    if (!this._sizes) { this._sizes = new Map(); this._total = 0; for (const h of this.all()) { const n = this.size(h); this._sizes.set(h, n); this._total += n } }
+    return this._sizes
+  }
+
+  _gone (hash) { this._total -= this._sizes?.get(hash) || 0; this._sizes?.delete(hash) }
 
   read (hash) {
     let bytes
-    try { bytes = fs.readFileSync(this._path(hash)) } catch (err) { if (err.code === 'ENOENT') this._names?.delete(hash); throw err }
+    try { bytes = fs.readFileSync(this._path(hash)) } catch (err) { if (err.code === 'ENOENT') this._gone(hash); throw err }
     if (!bytes.subarray(0, 4).equals(CHUNK_MAGIC)) return bytes // from before there was a key
     const plain = this.key && open(this.key, bytes.subarray(4))
     if (!plain) throw new Error($t('A chunk couldn’t be decrypted with this computer’s storage key.'))
@@ -70,14 +78,15 @@ export class BlobStore {
     const file = this._path(hash)
     fs.mkdirSync(path.dirname(file), { recursive: true })
     const tmp = `${file}.${process.pid}.tmp`
-    fs.writeFileSync(tmp, this.key ? Buffer.concat([CHUNK_MAGIC, seal(this.key, Buffer.from(data))]) : data)
+    const bytes = this.key ? Buffer.concat([CHUNK_MAGIC, seal(this.key, Buffer.from(data))]) : data
+    fs.writeFileSync(tmp, bytes)
     fs.renameSync(tmp, file)
-    this._names?.add(hash)
+    if (this._sizes) { this._gone(hash); this._sizes.set(hash, bytes.length); this._total += bytes.length }
     return true
   }
 
   remove (hash) {
-    try { fs.rmSync(this._path(hash), { force: true }); this._names?.delete(hash) } catch {}
+    try { fs.rmSync(this._path(hash), { force: true }); this._gone(hash) } catch {}
   }
 
   all () {
@@ -90,7 +99,8 @@ export class BlobStore {
   }
 
   totalBytes () {
-    return this.all().reduce((n, h) => n + this.size(h), 0)
+    this._here()
+    return this._total
   }
 }
 

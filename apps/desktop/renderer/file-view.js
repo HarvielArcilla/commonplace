@@ -203,12 +203,14 @@ const HOLD_NOTES = {
   removed: () => $t('You removed this computer’s copy.'),
   limit: (st) => $t('This file is {formatBytes}, which is over the size limit in your settings. Download it only if you were expecting it.', { formatBytes: formatBytes(st.size) }),
   budget: () => $t('You’ve reached today’s download limit for this person, so their files need your approval until tomorrow. You can change the limit in Settings.'),
+  moved: (st) => $t('To save space, this opens from {name}. It downloads when that computer is reachable.', { name: st.movedTo || $t('your always-on computer') }),
+  full: () => $t('Your storage limit is reached. Remove files or raise the limit in Settings → Storage, and this downloads.'),
   blocked: () => $t('You’ve blocked the person who shared this. To download it, unblock them in Settings.')
 }
 
 function holdNote (st, pct) {
   if (HOLD_NOTES[st.hold]) return HOLD_NOTES[st.hold](st)
-  return st.downloading ? `Downloading… ${pct}%` : $t('Waiting for someone who has it to come online.')
+  return st.downloading ? $t('Downloading… {percent}%', { percent: pct }) : $t('Waiting until you’re both online.')
 }
 
 // The other uploads in the same folder.

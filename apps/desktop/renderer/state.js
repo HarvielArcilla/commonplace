@@ -113,7 +113,7 @@ export function statusNotes (file, { detailed = false } = {}) {
     return notes
   }
   if (file.waitingForPeer) {
-    notes.push({ text: $t('Waiting for someone who has this file to come online'), cls: 'warn', action: { label: $t('Check connection'), run: async () => (await import('./connection-check.js')).connectionDialog(file.docId, file.title) } })
+    notes.push({ text: $t('Waiting until you’re both online'), cls: 'warn', action: { label: $t('Check connection'), run: async () => (await import('./connection-check.js')).connectionDialog(file.docId, file.title) } })
     return notes
   }
   if (file.access?.waitingForKey) {
@@ -130,6 +130,8 @@ export function statusNotes (file, { detailed = false } = {}) {
   if (up && !up.waiting && !up.ready) {
     if (up.hold === 'large') notes.push({ text: $t('Large file ({formatBytes}). Not downloaded yet.', { formatBytes: formatBytes(up.size) }), cls: 'warn', action: { label: $t('Download'), run: () => cp.approveDownload(file.docId) } })
     else if (up.hold === 'risky') notes.push({ text: $t('This file can run programs. Download it only if you trust the person who shared it.'), cls: 'warn' })
+    else if (up.hold === 'moved') notes.push({ text: up.movedTo ? $t('Opens from {name}', { name: up.movedTo }) : $t('Opens from your always-on computer'), away: true })
+    else if (up.hold === 'full') notes.push({ text: $t('Paused: your storage limit is reached'), cls: 'warn', action: { label: $t('Make room…'), run: async () => (await import('./room-view.js')).full() } })
     else if (up.hold === 'space') notes.push({ text: $t('Not enough free space to download'), cls: 'warn' })
     else if (up.hold === 'limit') notes.push({ text: $t('Over your file size limit ({formatBytes}).', { formatBytes: formatBytes(up.size) }), cls: 'warn', action: { label: $t('Download anyway'), run: () => cp.approveDownload(file.docId) } })
     else if (up.hold === 'budget') notes.push({ text: $t('Waiting: you’ve reached today’s download limit for this person.'), cls: 'warn', action: { label: $t('Download'), run: () => cp.approveDownload(file.docId) } })
@@ -189,7 +191,7 @@ export function statusNotes (file, { detailed = false } = {}) {
     notes.push({ text: $t('{name} (owner) is offline', { name: file.owner.name }) })
   }
   if (file.sync.pending > 0 && file.sync.lastSyncedAt) {
-    notes.push({ text: $t('Some of your edits are only on this computer'), cls: 'warn' })
+    notes.push({ text: $t('Some of your edits are only on this computer'), cls: 'warn', action: { label: $t('Why?'), run: async () => (await import('./story.js')).openStory('miss') } })
   }
   if (detailed && file.kind !== 'file' && !here.length && !syncing.length && editorRole(file.role)) {
     notes.push(keeper

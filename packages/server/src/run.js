@@ -98,7 +98,7 @@ export async function run (argv, { version = null, name = 'commonplace --server'
   await box.set({ ...(opt('name') ? { name: opt('name') } : {}), ...(opt('limit') ? { limitGB: Number(opt('limit')) } : {}), ...(has('relay') && box.reads ? { reads: false } : {}) })
 
   console.log(`\n${box.name} is keeping files for commonplace, in ${dir}.`)
-  console.log(box.reads ? 'It can keep sealed copies, or full copies where someone chooses that.' : 'It only keeps sealed copies, which it can’t read.')
+  console.log(box.reads ? 'It’s a relay, or a server where someone chooses that.' : 'It’s a relay only: it keeps sealed copies, which it can’t read.')
   const people = box.saved.people.map((p) => p.name)
   if (people.length) console.log(`Set up by ${people.join(', ')}.`)
 

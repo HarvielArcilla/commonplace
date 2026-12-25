@@ -58,6 +58,31 @@ export class RelayServer extends EventEmitter {
     await this.swarm.listen()
   }
 
+  // Waits to be found under a topic (what someone's recovery key finds).
+  waitUnder (topic, on = true) {
+    const t = Buffer.from(topic, 'hex')
+    if (on) this.swarm.join(t, { server: true, client: false })
+    else this.swarm.leave(t).catch(() => {})
+  }
+
+  // Puts one thing in a box in place of whatever was there; or, with none,
+  // empties it. Asked for by someone who looks after this computer.
+  hold (box, blob) {
+    if (!BOX.test(box)) throw new Error('bad box')
+    const was = this.boxes.get(box)
+    const dir = path.join(this.dir, 'boxes', box)
+    if (blob) {
+      const bytes = EACH + blob.length + 8
+      this._makeRoom(bytes - (was?.bytes || 0))
+      fs.mkdirSync(dir, { recursive: true })
+      fs.writeFileSync(path.join(dir, 'log.bin.tmp'), frame(1, blob))
+      fs.renameSync(path.join(dir, 'log.bin.tmp'), path.join(dir, 'log.bin'))
+      this.boxes.set(box, { last: 1, count: 1, bytes })
+      this.usedBytes += bytes
+    } else { this.boxes.delete(box); fs.rmSync(dir, { recursive: true, force: true }) }
+    this.usedBytes -= was?.bytes || 0
+  }
+
   async stop () {
     await this.swarm?.destroy()
   }

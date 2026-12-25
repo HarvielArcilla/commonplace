@@ -15,7 +15,7 @@ An IP address indicates your approximate location and your internet provider. Co
 | People who share a file with you | While you’re both online | Your identity in commonplace |
 | People you’ve removed from a file | No longer | Nothing new from the file |
 | The public network that computers use to find each other (a distributed hash table) | While commonplace is running | Opaque identifiers for files, but no names, contents or people |
-| An always-on computer that keeps your files | While commonplace is running | With encrypted copies, their size and when they change. With full copies, their contents |
+| An always-on computer that keeps your files | While commonplace is running | As a relay, their size and when they change. As a server, their contents |
 | STUN servers (Cloudflare and Google by default) | When you join a call | Nothing |
 | GitHub | When checking for updates | Nothing |
 | Google, on Windows and Linux | When the spell checker downloads a dictionary | The language |

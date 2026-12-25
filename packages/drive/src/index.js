@@ -53,7 +53,7 @@ const guestOf = (token) => (token?.g ? { after: token.a === 'hide' ? 'hide' : 'k
 
 import { HANDOVER_ID } from './move.js'
 export { sendDrive, receiveDrive } from './move.js'
-export { Backups, readBackupFile, restoreBackup, newRecoveryKey, normalizeRecoveryKey } from './backup.js'
+export { Backups, findInSafe, readBackupFile, restoreBackup, newRecoveryKey, normalizeRecoveryKey } from './backup.js'
 export { MAX_FILE_BYTES, fileKind, safeFileName, formatBytes, filesApp } from './files.js'
 export { Policy, POLICY_FIELDS, POLICY_GROUPS, POLICY_LEVELS, levelOf, DEFAULT_POLICY, normalizePolicy } from './policy.js'
 export { NetworkSettings, parseNodes } from './network.js'
@@ -73,7 +73,7 @@ const movesAnything = (event) => [...event.changes.keys].some(([id, { action, ol
 // For listAgain: kinds of file that show in how others are described, what
 // about a file never does.
 const SHOWN_ELSEWHERE = new Set(['org', 'share', 'folder', 'chat', 'notes', 'project', 'task'])
-const SMALL = new Set(['lastEditedAt', 'lastOpenedAt', 'lastSeenAt', 'lastChangedAt', 'lastChangedBy', 'contributed', 'contributors', 'starred', 'title'])
+const SMALL = new Set(['lastEditedAt', 'lastOpenedAt', 'lastSeenAt', 'lastChangedAt', 'lastChangedBy', 'contributed', 'contributors', 'starred', 'title', 'heldBy'])
 
 export class Drive extends EventEmitter {
   // transport: sync over the internet (Hyperswarm). lan: also find computers
@@ -81,12 +81,13 @@ export class Drive extends EventEmitter {
   // readWords(bytes, name): the words in an uploaded file, and wordsShown:
   // those in pictures and scans (words.js; optional).
   // makeThumb(path): a small JPEG data URL for an uploaded image (optional).
+  // clearTemp(): clears previews and such, for the storage limit (room.js).
   // policy: values that replace the default limits (see policy.js);
   // appVersion: this app's version, shown to the people you sync with.
   // storageKey: this computer's key for what's on its disk (Sealed; the
   // desktop app keeps it in the system keychain). Without one, it's kept in
   // a file next to the Drive.
-  constructor ({ dataDir, apps = [], swarm = {}, transport = true, lan = true, history = {}, deviceName = defaultDeviceName(), makeThumb = null, policy = {}, guestGraceMs = GUEST_GRACE_MS, appVersion = null, storageKey = null, filesRoot = null, readWords = null, wordsShown = null }) {
+  constructor ({ dataDir, apps = [], swarm = {}, transport = true, lan = true, history = {}, deviceName = defaultDeviceName(), makeThumb = null, policy = {}, guestGraceMs = GUEST_GRACE_MS, appVersion = null, storageKey = null, filesRoot = null, readWords = null, wordsShown = null, clearTemp }) {
     super()
     this.dataDir = dataDir
     this.policy = new Policy(dataDir, policy)
@@ -109,7 +110,7 @@ export class Drive extends EventEmitter {
     // takes a limited number of answers to a form from any one person.
     this.engine.isBlocked = (userId) => this.policy.isBlocked(userId)
     this.engine.answerLimit = () => this.policy.get('answersPerPerson')
-    this.uploads = new Files(this, { makeThumb })
+    this.uploads = new Files(this, { makeThumb, clearTemp })
     this.words = new Words(this, { readFile: readWords, shown: wordsShown })
     this.openFolders = new OpenFolders(this, { filesRoot })
     this.shared = new SharedFolders(this)
@@ -419,12 +420,12 @@ export class Drive extends EventEmitter {
     if (fileId) {
       this.dismissed.delete(fileId)
       const have = this.files.get(fileId)
-      if (!this.files.has(docId)) this.files.set(docId, { docId, secret: parsed.secret.toString('base64'), invite: parsed.token, inviteRelays: Array.isArray(parsed.token.h) ? parsed.token.h.filter((k) => isHex64(k)).slice(0, 4) : [], type: 'share', title: null, owner: { userId: parsed.token.by, name: typeof parsed.token.n === 'string' ? parsed.token.n.slice(0, 40) : null }, folderId: null, addedAt: Date.now() })
+      if (!this.files.has(docId)) this.files.set(docId, { docId, secret: parsed.secret.toString('base64'), invite: parsed.token, heldBy: Array.isArray(parsed.token.h) ? parsed.token.h.filter((k) => isHex64(k)).slice(0, 4) : [], type: 'share', title: null, owner: { userId: parsed.token.by, name: typeof parsed.token.n === 'string' ? parsed.token.n.slice(0, 40) : null }, folderId: null, addedAt: Date.now() })
       else this._patch(docId, { invite: parsed.token, ended: null })
       if (!this._attached.has(docId)) this._attach(this.files.get(docId))
       else { const sdoc = this.engine.getDoc(docId); if (sdoc) { sdoc.invite = parsed.token; this.engine.setActive(docId, false); this._applyActive(docId) } }
       if (have) { this._patch(fileId, { ended: null }); if (!this._attached.has(fileId)) this._attach(this.files.get(fileId)) } else {
-        this.files.set(fileId, { docId: fileId, space: docId, inviteRelays: this.files.get(docId).inviteRelays || [], type: null, title: $t('Waiting for a connection…'), owner: { userId: parsed.token.by, name: typeof parsed.token.n === 'string' ? parsed.token.n.slice(0, 40) : null }, folderId: this.folders.has(folderId) ? folderId : null, addedAt: Date.now() })
+        this.files.set(fileId, { docId: fileId, space: docId, heldBy: this.files.get(docId).heldBy || [], type: null, title: $t('Waiting for a connection…'), owner: { userId: parsed.token.by, name: typeof parsed.token.n === 'string' ? parsed.token.n.slice(0, 40) : null }, folderId: this.folders.has(folderId) ? folderId : null, addedAt: Date.now() })
         this._attach(this.files.get(fileId))
       }
       this._changed()
@@ -446,7 +447,7 @@ export class Drive extends EventEmitter {
       docId,
       secret: parsed.secret.toString('base64'),
       invite: parsed.token,
-      inviteRelays: Array.isArray(parsed.token.h) ? parsed.token.h.filter((k) => isHex64(k)).slice(0, 4) : [],
+      heldBy: Array.isArray(parsed.token.h) ? parsed.token.h.filter((k) => isHex64(k)).slice(0, 4) : [],
       type: parsed.token.o ? 'org' : null,
       title: parsed.token.o ? $t('Organization') : $t('Waiting for a connection…'),
       owner: { userId: parsed.token.by, name: typeof parsed.token.n === 'string' ? parsed.token.n.slice(0, 40) : null },
@@ -501,6 +502,8 @@ export class Drive extends EventEmitter {
   }
 
   setOpen (docId, open) {
+    // (Its contents were moved off this computer: they come back.)
+    if (open && this.uploads.state.moved[docId]) this.uploads.approve(docId)
     if (open) this._open.add(docId)
     else this._open.delete(docId)
     this._applyActive(docId)
@@ -655,7 +658,7 @@ export class Drive extends EventEmitter {
 
   // Everything needed to recreate this Drive on another computer. `leaving`:
   // this computer is moving away, so the copy doesn't list it any more.
-  exportForMove ({ leaving = false } = {}) {
+  exportForMove ({ leaving = false, files = true } = {}) {
     let index = this.index
     if (leaving) {
       index = new Y.Doc()
@@ -665,7 +668,7 @@ export class Drive extends EventEmitter {
     return {
       identity: this.identity.exportBundle(),
       index: Buffer.from(Y.encodeStateAsUpdate(index)).toString('base64'),
-      docs: [...this.files.keys()].map((docId) => ({ docId, files: this.store.exportDoc(docId) }))
+      docs: !files ? [] : [...this.files.keys()].map((docId) => ({ docId, files: this.store.exportDoc(docId) }))
     }
   }
 

@@ -21,7 +21,7 @@ Track changes, Fillet. Use one term for one thing everywhere:
 | Drive | All of a person's files. *My Drive* is the private part |
 | Shared folder | A folder whose contents every member has |
 | Always-on computer | A computer that keeps copies so others can sync at any time |
-| Encrypted copy, full copy | The two ways an always-on computer keeps a file |
+| Relay, server | What an always-on computer is for a file: a relay passes sealed copies on, a server can open it and let people in |
 | Sealed | Stored encrypted on disk, readable only in commonplace |
 | Recovery key | The key that opens a backup |
 | Delete | Removes the thing itself. *Remove* takes it out of a place |

@@ -80,6 +80,7 @@ export class AlwaysOn extends EventEmitter {
     this.relay = new RelayServer({ dir: path.join(this.dir, 'relay'), quotaBytes: this.saved.limitGB * GB, swarm: this.swarm(), answer: (token, op, args) => this._answer(token, op, args) })
     this.relay.on('connection', () => this.emit('changed'))
     await this.relay.start()
+    for (const p of this.saved.people) if (p.safe) this.relay.waitUnder(p.safe.topic)
     if (this.saved.reads) await this._startDrive()
     this._save()
     return this
@@ -97,7 +98,7 @@ export class AlwaysOn extends EventEmitter {
     if (name !== undefined) this.saved.name = cleanName(name, this.saved.name)
     if (limitGB !== undefined) { this.saved.limitGB = cleanGB(limitGB); this.relay.quotaBytes = this.saved.limitGB * GB }
     if (reads !== undefined && Boolean(reads) !== this.saved.reads) {
-      if (!reads && Object.keys(this.saved.keeps).length) throw new Error('This computer keeps full copies for people. They need to change that first.')
+      if (!reads && Object.keys(this.saved.keeps).length) throw new Error('This computer is a server for people. They need to change that first.')
       this.saved.reads = Boolean(reads)
       if (reads) await this._startDrive()
       else { const d = this.drive; this.drive = null; await d?.stop() }
@@ -171,6 +172,8 @@ export class AlwaysOn extends EventEmitter {
   }
 
   forgetPerson (id) {
+    const gone = this.saved.people.find((p) => p.id === id)
+    if (gone?.safe) this._safe(gone, {})
     this.saved.people = this.saved.people.filter((p) => p.id !== id)
     this._save()
   }
@@ -196,9 +199,30 @@ export class AlwaysOn extends EventEmitter {
     if (op === 'set') { await this.set({ name: args.name, limitGB: args.limitGB }); return this.status(person) }
     if (op === 'code') { const code = this.code && !this.code.met ? this.code.code : this.showCode(); return { code, expiresAt: this.code.expiresAt } }
     if (op === 'keep') return this._keep(person, args)
+    if (op === 'has') return { has: this._has(String(args.id), String(args.version)) }
+    if (op === 'safe') return this._safe(person, args)
     if (op === 'drop') return this._drop(String(args.id))
     if (op === 'forget') { this.forgetPerson(args.id === undefined ? person.id : String(args.id)); return {} }
     throw new Error('This computer doesn’t support this action. It may need an update.')
+  }
+
+  // Someone's way back in (core/safe.js), in place of the one they left
+  // before; or, with none, that one goes. It can't be opened here.
+  _safe (person, { topic, box, blob }) {
+    const was = person.safe
+    const next = blob ? { topic: String(topic), box: String(box) } : null
+    if (next) {
+      if (!/^[0-9a-f]{64}$/.test(next.topic)) throw new Error('bad topic')
+      this.relay.hold(next.box, Buffer.from(String(blob), 'base64'))
+    }
+    if (was && was.box !== next?.box) this.relay.hold(was.box, null)
+    if (was?.topic !== next?.topic) {
+      if (was) this.relay.waitUnder(was.topic, false)
+      if (next) this.relay.waitUnder(next.topic)
+    }
+    if (next) person.safe = next; else delete person.safe
+    this._save()
+    return {}
   }
 
   status (person = null) {
@@ -238,13 +262,19 @@ export class AlwaysOn extends EventEmitter {
   // asks has made this computer a member of it already; its secret says
   // where to find it.
   _keep (person, { secret, title }) {
-    if (!this.drive) throw new Error('This computer keeps only encrypted copies. You can allow full copies in its settings.')
+    if (!this.drive) throw new Error('This computer can only be a relay. You can allow it to be a server in its settings.')
     const raw = Buffer.from(String(secret || ''), 'base64')
     if (raw.length !== 32) throw new Error('This folder doesn’t exist.')
     const { docId } = deriveDocKeys(raw)
     this.drive.joinSpace(raw, { title: String(title || 'Shared folder').slice(0, 120) })
     if (!this.saved.keeps[docId]) { this.saved.keeps[docId] = { by: person.id, at: Date.now() }; this._save(); this.log(`Keeping one more folder, for ${person.name}.`) }
     return this._kept(docId)
+  }
+
+  // Whether all of an uploaded file is here, in this version.
+  _has (id, version) {
+    const v = this.drive?.files.get(id)?.type === 'file' && this.drive.uploads._current(id)
+    return Boolean(v) && v.id === version && this.drive.uploads.status(id).ready
   }
 
   // Stops keeping it, and deletes what was kept.

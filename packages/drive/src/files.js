@@ -26,6 +26,7 @@ import crypto from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { CHUNK_SIZE, canEdit, isHex64, readSaved, writeSaved } from '@commonplace/core'
 import { HARD_MAX_FILE_BYTES, DEFAULT_POLICY } from './policy.js'
+import { Room } from './room.js'
 
 export const MAX_FILE_BYTES = DEFAULT_POLICY.maxFileBytes
 const VERSIONS = 'versions'
@@ -128,7 +129,7 @@ export const filesApp = {
 
 export class Files extends EventEmitter {
   // makeThumb(path) -> small JPEG data URL or null (the desktop app makes it).
-  constructor (drive, { makeThumb = null } = {}) {
+  constructor (drive, { makeThumb = null, clearTemp } = {}) {
     super()
     this.drive = drive
     this.engine = drive.engine
@@ -143,6 +144,7 @@ export class Files extends EventEmitter {
       delete this.state.settings
     }
     this.watched = new Set()
+    this.room = new Room(this, { clearTemp })
     // Limits changed, or a new day's budget: look again at what's waiting.
     this.policy.onChange(() => this.decideAll())
     this.timer = setInterval(() => this.decideAll(), HOUR)
@@ -158,7 +160,7 @@ export class Files extends EventEmitter {
 
   decideAll () { for (const docId of this.watched) this._decide(docId) }
 
-  destroy () { clearInterval(this.timer) }
+  destroy () { clearInterval(this.timer); this.room.destroy() }
 
   // Who answers for a file: its owner, as signed in its membership log.
   ownerOf (docId) {
@@ -207,6 +209,7 @@ export class Files extends EventEmitter {
     const max = this.policy.get('maxFileBytes')
     if (stat.size > max) throw new Error($t('This file is {formatBytes}. The limit is {formatBytes2} (set in Settings), because everyone who opens it stores a copy.', { formatBytes: formatBytes(stat.size), formatBytes2: formatBytes(max) }))
     this.checkSpace(stat.size)
+    await this.room.makeRoom(stat.size)
     const chunks = []
     const whole = crypto.createHash('sha256')
     const handle = await fs.promises.open(filePath, 'r')
@@ -247,7 +250,7 @@ export class Files extends EventEmitter {
     const v = doc && currentVersion(doc.ydoc)
     if (!v) return
     const missing = v.chunks.filter((h) => !this.blobs.has(h))
-    if (!missing.length) { this.engine.chunks.cancel(docId); return }
+    if (!missing.length) { this.engine.chunks.cancel(docId); this.room.back(docId); return }
     const why = this._holdReason(docId, v)
     if (why) { this.engine.chunks.cancel(docId); return }
     // Downloading by itself counts against today's budgets.
@@ -259,13 +262,15 @@ export class Files extends EventEmitter {
   _holdReason (docId, v) {
     const p = this.policy
     const owner = this.ownerOf(docId)
+    if (this.state.moved[docId] && this.state.approved[docId] !== v.id) return 'moved'
     if (this.state.removed[docId] === v.id) return 'removed'
     if (owner && p.isBlocked(owner)) return 'blocked'
-    if (this.state.approved[docId] === v.id) return this._spaceProblem(v.size) ? 'space' : null
+    if (this.state.approved[docId] === v.id) return this._spaceProblem(v.size) ? 'space' : this.room.mustWait(docId) ? 'full' : null
     if (v.size > p.get('maxFileBytes')) return 'limit'
     if (p.get('askRisky') && fileKind(v.name).risky) return 'risky'
     if (v.size > p.get('autoBytes')) return 'large'
     if (this._spaceProblem(v.size)) return 'space'
+    if (this.room.mustWait(docId)) return 'full'
     if (!p.alreadyCounted(`${docId}:${v.id}`) && !p.fitsDownload(owner || v.by, v.size)) return 'budget'
     return null
   }
@@ -296,7 +301,8 @@ export class Files extends EventEmitter {
       ...fileKind(v.name),
       progress: v.chunks.length ? have / v.chunks.length : 1,
       downloading: !ready && !hold && this.engine.chunks.pending(docId) > 0,
-      hold, // 'large' | 'risky' | 'space' | 'removed' | null
+      hold, // 'moved' | 'large' | 'risky' | 'space' | 'full' | 'removed' | … | null
+      movedTo: hold === 'moved' ? this.drive.mineMap.get(this.state.moved[docId].to)?.name || null : null,
       by: v.by,
       byName: v.byName,
       at: v.at,
@@ -452,6 +458,7 @@ export class Files extends EventEmitter {
     return {
       docs,
       uploads: this.blobs.totalBytes(),
+      used: this.room.used(), // (with the real files in commonplace's own folders)
       free: this.freeBytes(),
       settings: this.settings,
       files: files.sort((a, b) => b.bytes - a.bytes),

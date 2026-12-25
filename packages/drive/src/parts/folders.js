@@ -66,7 +66,7 @@ export class Folders {
   _moveToSpace (docId, spaceId) {
     const entry = this.files.get(docId)
     if (!entry) return
-    const { secret, invite, inviteRelays, guest, ended, ...rest } = entry
+    const { secret, invite, heldBy, guest, ended, ...rest } = entry
     this.files.set(docId, { ...rest, space: spaceId, folderId: !this.shared.isFolder(spaceId) && this.folders.has(entry.folderId) ? entry.folderId : null })
     this._reopenIn(docId, spaceId, { arriving: false })
   }
@@ -159,6 +159,8 @@ export class Folders {
     const entry = this.files.get(docId)
     if (!entry) return {}
     if (this.shared.placeOf(docId) === target && !this.shared.localOnly(docId)) return {}
+    // (Into or out of a shared folder it gets new keys, and is kept anew.)
+    if (this.shared.isFolder(target) || this.shared.isFolder(entry.space)) this.uploads.room.mustBeHere([docId])
     if (target && this.shared.isFolder(target)) {
       const res = this.shared.add(target, docId)
       if (res.localOnly) { this._patch(docId, { folderId: target }); return res }
@@ -186,6 +188,7 @@ export class Folders {
   async shareFolder (id, parentId = null) {
     const f = this.folders.get(id)
     if (!f) throw new Error($t('This folder doesn’t exist.'))
+    this.uploads.room.mustBeHere(this._under(id))
     const docId = await this.createSharedFolder(f.name, parentId || (this.folders.has(f.parentId) ? f.parentId : null))
     for (const sub of [...this.folders.values()].filter((x) => x.parentId === id)) await this.shareFolder(sub.id, docId)
     for (const entry of [...this.files.values()].filter((e) => e.folderId === id)) {
@@ -195,6 +198,9 @@ export class Folders {
     this._changed()
     return docId
   }
+
+  // One of my folders and those in it.
+  _under (id) { return [id, ...[...this.folders.values()].filter((f) => f.parentId === id).flatMap((f) => this._under(f.id))] }
 
   moveFolder (id, parentId) {
     if (this.shared.isFolder(id)) {
