@@ -24,10 +24,16 @@
 //     hold      a moment of its source that stands still for all of it
 //     bass, treble (-1..1), rumble (true: the lowest rumble is cut)
 //   ydoc.getMap('video.over')    '<id>.<field>': what's over the clips, placed
-//                                by time: start, kind ('video', 'picture' or
-//                                'grade', which changes all that's under it),
+//                                by time: start, kind ('video', 'picture',
+//                                'design', or 'grade', which changes all
+//                                that's under it), plain (a design: with its
+//                                own background),
 //                                blend, lane (which is over which), and a
 //                                clip's fields but its order and dissolve
+//   ydoc.getMap('video.drawings') id -> { file, frame, name, at, w, h, lasts,
+//                                bytes }: a frame of a design as it was when
+//                                it was put here (@commonplace/design/still).
+//                                What shows it has the source 'design:<id>'
 //   ydoc.getMap('video.keys')    values that change over time: keys.js
 //   ydoc.getMap('video.titles')  '<id>.<field>': text, start, end, x, y (its
 //                                middle, 0..1), size (of the height), color,
@@ -60,6 +66,7 @@ export const OVER = 'video.over'
 export const SOUND = 'video.sound'
 export const FRAME = 'video.frame'
 export const CAPTIONS = 'video.captions'
+export const DRAWINGS = 'video.drawings'
 export const CAMERAS = ['', 'in', 'out', 'left', 'right', 'up', 'down']
 export const SECOND = 1e6
 export const FIRST = 'first'
@@ -158,7 +165,8 @@ export function readOvers (ydoc) {
       ...p,
       id,
       over: true,
-      kind: ['picture', 'grade'].includes(f.kind) ? f.kind : 'video',
+      kind: ['picture', 'grade', 'design'].includes(f.kind) ? f.kind : 'video',
+      plain: f.plain === true,
       lane: num(f.lane, 0),
       blend: BLENDS.some(([b]) => b === f.blend) ? f.blend : 'normal',
       start,
@@ -500,7 +508,7 @@ const PARTS = {
   source: String,
   name: FIELDS.name
 }
-const OVERS = { ...FIELDS, start: us, in: us, out: us, lane: Number, blend: String, source: String, kind: String, hold: us }
+const OVERS = { ...FIELDS, start: us, in: us, out: us, lane: Number, blend: String, source: String, kind: String, hold: us, plain: Boolean }
 const cleaner = (fields) => (patch) => Object.fromEntries(Object.entries(patch).filter(([k]) => k in fields).map(([k, x]) => [k, fields[k](x)]))
 
 const adder = (where, clean) => (ydoc, fields) => { const id = newId(); ydoc.transact(() => put(ydoc.getMap(where), id, clean(fields))); return id }
@@ -512,7 +520,28 @@ export const [addSound, setSound, removeSound] = [adder(SOUND, title), setter(SO
 export const setOver = setter(OVER, over)
 // (On top of what's there.)
 export const addOver = (ydoc, fields) => adder(OVER, over)(ydoc, { lane: (readOvers(ydoc).at(-1)?.lane ?? -1) + 1, ...fields })
-export const removeOver = (ydoc, id) => ydoc.transact(() => { remover(OVER)(ydoc, id); dropLook(ydoc, id) })
+export const removeOver = (ydoc, id) => ydoc.transact(() => {
+  const { source } = readOvers(ydoc).find((o) => o.id === id) || {}
+  remover(OVER)(ydoc, id)
+  dropLook(ydoc, id)
+  // (A design goes with the last thing that shows it.)
+  if (isDrawing(source) && !readOvers(ydoc).some((o) => o.source === source)) ydoc.getMap(DRAWINGS).delete(source.slice(7))
+})
+
+// ---- frames of designs ----
+
+export const isDrawing = (source) => typeof source === 'string' && source.startsWith('design:')
+export function readDrawing (ydoc, source) {
+  const d = isDrawing(source) ? ydoc.getMap(DRAWINGS).get(source.slice(7)) : null
+  if (!(d?.bytes instanceof Uint8Array) || typeof d.file !== 'string') return null
+  return { file: d.file, frame: String(d.frame || ''), name: String(d.name || 'Design').slice(0, 200), at: num(d.at, 0), w: num(d.w, 1080, 1, 1e5), h: num(d.h, 1080, 1, 1e5), lasts: num(d.lasts, 0, 0, 120000), bytes: d.bytes }
+}
+// Kept, new or in place of one that's there. Returns its source.
+export function keepDrawing (ydoc, drawing, source = null) {
+  const id = source ? source.slice(7) : newId()
+  ydoc.transact(() => ydoc.getMap(DRAWINGS).set(id, drawing))
+  return `design:${id}`
+}
 
 // What's shown at t of a clip, an overlay or a title, with its keys.
 export const movedAt = (item, t) => (item.keys ? { ...item, ...Object.fromEntries(Object.keys(item.keys).filter((k) => k in item).map((k) => [k, nowOf(item, k, t)])) } : item)
@@ -573,6 +602,6 @@ export function resetAll (ydoc, duration) {
   ydoc.transact(() => {
     const ids = [FIRST, ...readClips(ydoc, duration).map((c) => c.id), ...readOvers(ydoc).map((o) => o.id)]
     for (const id of ids) dropLook(ydoc, id)
-    for (const name of [CLIPS, OVER, TITLES, SOUND, FRAME, CAPTIONS, KEYS]) { const m = ydoc.getMap(name); for (const k of [...m.keys()]) m.delete(k) }
+    for (const name of [CLIPS, OVER, TITLES, SOUND, FRAME, CAPTIONS, KEYS, DRAWINGS]) { const m = ydoc.getMap(name); for (const k of [...m.keys()]) m.delete(k) }
   })
 }

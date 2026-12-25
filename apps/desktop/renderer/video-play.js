@@ -4,12 +4,17 @@
 // Audio. Clips about to start are made ready ahead, so a cut plays without
 // a stall. Saving (video-media.js) draws each frame with the same `compose`.
 
-import { readClips, readOvers, readTitles, readSounds, readFrame, readCaptions, readCaptionLook, frameSize, lengthOf, showingAt, viewAt, movedAt, ownTime, loudnessAt, lookOf, SECOND } from '@commonplace/video/model'
+import { readClips, readOvers, readTitles, readSounds, readFrame, readCaptions, readCaptionLook, frameSize, lengthOf, showingAt, viewAt, movedAt, ownTime, loudnessAt, lookOf, readDrawing, SECOND } from '@commonplace/video/model'
 import { toneOf } from '@commonplace/video/sound'
 import { readEdits, outputSize, isEdited as isGraded } from '@commonplace/photos/model'
 import { createPhotoRenderer } from '@commonplace/photos/render'
 import { FAMILY } from '@commonplace/photos/content'
 import { talkIn } from '@commonplace/video/talk'
+import { readShape } from '@commonplace/whiteboard/model'
+import { facesIn, readyShapes } from '@commonplace/design/model'
+import { readMotion } from '@commonplace/design/motion'
+import { openFrame } from '@commonplace/design/still'
+import { facesReady } from './typefaces.js'
 import { el } from './ui.js'
 
 const AHEAD = 2.5 * SECOND
@@ -243,6 +248,25 @@ function drawWords (ctx, title, b) {
 // url(source): the address of '' (this video) or another file, a promise.
 // loud: the files' loudness (video-loud.js), for music that dips under talk.
 // onFrame(t): after each frame is drawn. onState(): playing or not.
+// A frame of a design kept in the video, ready to be drawn at any moment, or
+// null when it isn't there. (No larger than a video needs it.)
+export async function openDrawing (ydoc, item) {
+  const kept = readDrawing(ydoc, item.source)
+  const open = kept && openFrame(kept.bytes)
+  if (!open) return null
+  const { movingFrame, measureWith } = await import('./motion-draw.js')
+  const measure = measureWith()
+  try {
+    const shapes = () => readyShapes(open.ydoc, undefined, measure)
+    await facesReady(facesIn(shapes()))
+    measure.version = 1
+    const side = Math.max(kept.w, kept.h)
+    const moving = await movingFrame({ shapes: shapes(), motion: readMotion(open.ydoc), frame: open.frame, scale: side > 1920 ? 1920 / side : side < 720 ? 720 / side : 1, clear: !item.plain })
+    const loops = readShape(open.ydoc, open.frame).loops !== false
+    return { ...moving, when: (us) => { const t = us / 1000; return !kept.lasts ? 0 : t < moving.lasts ? t : loops ? t % moving.lasts : moving.lasts } }
+  } finally { open.ydoc.destroy() }
+}
+
 export function createPlayer ({ ydoc, duration, url, canvas, loud, onFrame = () => {}, onState = () => {}, onMissing = () => {} }) {
   const gl = createPhotoRenderer(document.createElement('canvas'), { onReady: () => wake() })
   const ctx = canvas.getContext('2d', { alpha: false })
@@ -274,12 +298,24 @@ export function createPlayer ({ ydoc, duration, url, canvas, loud, onFrame = () 
 
   const wake = () => { if (!frame && !gone) frame = requestAnimationFrame(tick) }
 
+  const drawnAt = (item) => readDrawing(ydoc, item.source)?.at // (another when it's brought in again)
   function reelOf (item) {
     const have = reels.get(item.id)
-    if (have && have.source === item.source) return have
+    const sort = item.kind === 'design' ? `${item.plain}|${drawnAt(item)}` : ''
+    if (have && have.source === item.source && have.sort === sort) return have
     if (have) letGo(item.id)
-    const r = { source: item.source, el: null, image: null, missing: false }
+    const r = { source: item.source, sort, el: null, image: null, moving: null, missing: false }
     reels.set(item.id, r)
+    if (item.kind === 'design') {
+      openDrawing(ydoc, item).then((moving) => {
+        if (!moving) throw new Error('missing')
+        if (reels.get(item.id) !== r) { moving.close(); return }
+        r.moving = moving
+        r.canvas = Object.assign(document.createElement('canvas'), { width: moving.width, height: moving.height })
+        wake()
+      }).catch(() => { r.missing = true; onMissing(item); wake() })
+      return r
+    }
     url(item.source).then(async (src) => {
       if (reels.get(item.id) !== r) return
       if (!src) throw new Error('missing')
@@ -329,6 +365,7 @@ export function createPlayer ({ ydoc, duration, url, canvas, loud, onFrame = () 
     const r = reels.get(id)
     reels.delete(id)
     r.image?.close()
+    r.moving?.close()
     r.gain?.disconnect()
     if (r.el) { r.el.pause(); r.el.removeAttribute('src'); r.el.load() }
   }
@@ -336,7 +373,7 @@ export function createPlayer ({ ydoc, duration, url, canvas, loud, onFrame = () 
   // Puts a clip's player where it should be. Returns whether it's there.
   function keep (item, want, running) {
     const r = reelOf(item)
-    if (r.missing || r.image) return true
+    if (r.missing || r.image || r.moving) return true
     const m = r.el
     if (!m || m.readyState < 1) return false
     const at = Math.min(want / SECOND, Math.max(0, m.duration - 0.001))
@@ -391,8 +428,14 @@ export function createPlayer ({ ydoc, duration, url, canvas, loud, onFrame = () 
     if (playing) wake()
   }
 
-  const pictureOf = (clip) => {
+  const pictureOf = (clip, from = clip.in) => {
     const r = reels.get(clip.id)
+    if (r?.moving) {
+      const g = r.canvas.getContext('2d')
+      g.clearRect(0, 0, r.canvas.width, r.canvas.height)
+      r.moving.drawNow(g, r.moving.when(from), wake)
+      return { image: r.canvas, width: r.canvas.width, height: r.canvas.height }
+    }
     if (r?.image) return { image: r.image, width: r.image.width, height: r.image.height }
     const m = r?.el
     return m && m.readyState >= 2 && m.videoWidth ? { image: m, width: m.videoWidth, height: m.videoHeight } : null

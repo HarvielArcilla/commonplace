@@ -12,6 +12,7 @@ import { BOOK, pagesIn, readBook } from './book.js'
 import { COLORS } from './colors.js'
 import { childrenOf, initDesign, placed, preview } from './model.js'
 import { FROM, STORIES, STYLES, setWords, storyFrom, storyText } from './story.js'
+import { MOTION } from './motion.js'
 import { designTemplates } from './templates.js'
 
 const stories = (ydoc) => [...ydoc.getMap(STORIES)].filter(([, t]) => t instanceof Y.Text).map(([id, t]) => [id, t.toString()])
@@ -47,7 +48,7 @@ export const designApp = {
   name: 'Design',
   description: 'Posters, social images, screen mockups, newsletters and booklets: frames in set sizes or pages in order, with shapes, text, images and components. Exports .png, .svg and .pdf.',
   schemaVersion: 1,
-  exports: ['png', 'svg', 'pdf'],
+  exports: ['png', 'svg', 'pdf', 'mp4', 'gif', 'webm'],
   initContent (ydoc) { initDesign(ydoc) },
   preview,
   thumbnail,
@@ -58,7 +59,7 @@ export const designApp = {
   resolve,
   snapshotUnit: (u) => (u?.words != null ? JSON.stringify(u.words) : whiteboardApp.snapshotUnit(u)),
   templates: designTemplates,
-  history: { roots: [SHAPES, BOOK, STYLES, STORIES, FROM, COLORS].map((name) => ({ name, type: 'map' })) }
+  history: { roots: [SHAPES, BOOK, STYLES, STORIES, FROM, MOTION, COLORS].map((name) => ({ name, type: 'map' })) }
 }
 
 export default designApp

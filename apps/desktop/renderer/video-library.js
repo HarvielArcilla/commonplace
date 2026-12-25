@@ -3,11 +3,12 @@
 // onto the timeline, or click it.
 
 import {
-  addClip, moveClip, setClip, addOver, addTitle, addSound, TRANSITIONS, SECOND
+  addClip, moveClip, setClip, addOver, keepDrawing, addTitle, addSound, TRANSITIONS, SECOND
 } from '@commonplace/video/model'
 import { el, svg, toast, cleanError, openMenu } from './ui.js'
 import { icons } from './icons.js'
 import { note, press } from './studio.js'
+import { pickList } from './pick-list.js'
 
 const DRAG = 'text/x-commonplace-clip'
 // Titles to start from: [name, how it looks here, what it's made with].
@@ -89,7 +90,31 @@ export function createLibrary (v, { media, pick }) {
     if (gone || shelf !== 'media' || (!again && sig === listed)) return
     listed = sig
     body.replaceChildren(el('div', { class: 'shelf-grid' }, ...list.map((n) => card(n, n.name, face(n), n.self ? 'This video, again' : n.name, (e) => choose(e.currentTarget, n)))),
+      press('A design…', (e) => fromDesign(e.currentTarget), { title: 'A frame from commonDesign, moving as it does there: a lower third, a logo, an end card' }),
       note(list.length > 1 ? 'Drag one onto the timeline: among the clips, or above them to lay it on top.' : 'Videos, pictures and sounds you put in this video’s folder show here.'))
+  }
+
+  // A frame of a design, laid on top from the line on.
+  async function fromDesign (button) {
+    const { designs, packed } = await import('./video-designs.js')
+    pickList(button, {
+      items: designs(),
+      placeholder: 'Find a design…',
+      onPick: async (docId) => {
+        try {
+          const found = await packed({ file: docId, anchor: button })
+          if (!found || gone) return
+          const { ydoc, player } = v
+          const start = Math.max(0, Math.min(player.time, player.all.length - SECOND))
+          let id
+          ydoc.transact(() => {
+            const source = keepDrawing(ydoc, found)
+            id = addOver(ydoc, { kind: 'design', source, name: found.name, start, in: 0, out: Math.min(player.all.length - start, found.lasts ? found.lasts * 1000 : 4 * SECOND) })
+          })
+          pick(id)
+        } catch (err) { toast(cleanError(err)) }
+      }
+    })
   }
 
   function choose (button, n) {

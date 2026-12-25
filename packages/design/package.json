@@ -11,7 +11,9 @@
     "./flow": "./src/flow.js",
     "./colors": "./src/colors.js",
     "./book": "./src/book.js",
-    "./story": "./src/story.js"
+    "./story": "./src/story.js",
+    "./motion": "./src/motion.js",
+    "./still": "./src/still.js"
   },
   "dependencies": {
     "@commonplace/core": "0.1.0",

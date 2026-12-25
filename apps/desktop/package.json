@@ -32,13 +32,13 @@
     "@commonplace/code": "0.1.0",
     "@commonplace/contacts": "0.1.0",
     "@commonplace/core": "0.1.0",
+    "@commonplace/dashboard": "0.1.0",
     "@commonplace/design": "0.1.0",
     "@commonplace/docs": "0.1.0",
     "@commonplace/drive": "0.1.0",
     "@commonplace/formats": "0.1.0",
     "@commonplace/forms": "0.1.0",
     "@commonplace/mail": "0.1.0",
-    "@commonplace/dashboard": "0.1.0",
     "@commonplace/music": "0.1.0",
     "@commonplace/notebook": "0.1.0",
     "@commonplace/paint": "0.1.0",
@@ -95,6 +95,7 @@
     "epubjs": "^0.3.93",
     "esbuild": "^0.28.2",
     "foliate-js": "^1.0.1",
+    "gifenc": "^1.0.3",
     "hyparquet": "^1.35.3",
     "jszip": "^3.10.2",
     "katex": "^0.18.10",
@@ -197,91 +198,221 @@
       "fileAssociations": [
         {
           "name": "Document",
-          "ext": ["docx", "docm", "dotx", "doc", "odt", "ott", "rtf", "md", "markdown"],
+          "ext": [
+            "docx",
+            "docm",
+            "dotx",
+            "doc",
+            "odt",
+            "ott",
+            "rtf",
+            "md",
+            "markdown"
+          ],
           "role": "Editor",
           "rank": "Alternate"
         },
         {
           "name": "Spreadsheet",
-          "ext": ["xlsx", "xlsm", "xltx", "xls", "ods", "ots", "csv", "tsv"],
+          "ext": [
+            "xlsx",
+            "xlsm",
+            "xltx",
+            "xls",
+            "ods",
+            "ots",
+            "csv",
+            "tsv"
+          ],
           "role": "Editor",
           "rank": "Alternate"
         },
         {
           "name": "Presentation",
-          "ext": ["pptx", "pptm", "potx", "ppsx", "ppt", "odp", "otp"],
+          "ext": [
+            "pptx",
+            "pptm",
+            "potx",
+            "ppsx",
+            "ppt",
+            "odp",
+            "otp"
+          ],
           "role": "Editor",
           "rank": "Alternate"
         },
         {
           "name": "PDF",
-          "ext": ["pdf"],
+          "ext": [
+            "pdf"
+          ],
           "role": "Editor",
           "rank": "Alternate"
         },
         {
           "name": "Calendar",
-          "ext": ["ics"],
+          "ext": [
+            "ics"
+          ],
           "role": "Editor",
           "rank": "Alternate"
         },
         {
           "name": "Contacts",
-          "ext": ["vcf"],
+          "ext": [
+            "vcf"
+          ],
           "role": "Editor",
           "rank": "Alternate"
         },
         {
           "name": "Notebook",
-          "ext": ["ipynb", "rmd", "qmd"],
+          "ext": [
+            "ipynb",
+            "rmd",
+            "qmd"
+          ],
           "role": "Editor",
           "rank": "Alternate"
         },
         {
           "name": "Diagram",
-          "ext": ["drawio", "dio", "excalidraw"],
+          "ext": [
+            "drawio",
+            "dio",
+            "excalidraw"
+          ],
           "role": "Editor",
           "rank": "Alternate"
         },
         {
           "name": "Book",
-          "ext": ["epub", "mobi", "azw3", "fb2", "cbz"],
+          "ext": [
+            "epub",
+            "mobi",
+            "azw3",
+            "fb2",
+            "cbz"
+          ],
           "role": "Editor",
           "rank": "Alternate"
         },
         {
           "name": "Picture",
-          "ext": ["jpg", "jpeg", "png", "webp", "gif", "heic", "tif", "tiff", "psd", "dng", "cr2", "cr3", "nef", "arw", "raf", "orf", "rw2"],
+          "ext": [
+            "jpg",
+            "jpeg",
+            "png",
+            "webp",
+            "gif",
+            "heic",
+            "tif",
+            "tiff",
+            "psd",
+            "dng",
+            "cr2",
+            "cr3",
+            "nef",
+            "arw",
+            "raf",
+            "orf",
+            "rw2"
+          ],
           "role": "Editor",
           "rank": "Alternate"
         },
         {
           "name": "Mail",
-          "ext": ["eml", "emlx", "mbox", "msg"],
+          "ext": [
+            "eml",
+            "emlx",
+            "mbox",
+            "msg"
+          ],
           "role": "Editor",
           "rank": "Alternate"
         },
         {
           "name": "Data",
-          "ext": ["parquet", "arrow", "feather", "avro", "jsonl", "sqlite", "sqlite3", "sav", "dta", "sas7bdat", "rds", "h5", "npy", "npz"],
+          "ext": [
+            "parquet",
+            "arrow",
+            "feather",
+            "avro",
+            "jsonl",
+            "sqlite",
+            "sqlite3",
+            "sav",
+            "dta",
+            "sas7bdat",
+            "rds",
+            "h5",
+            "npy",
+            "npz"
+          ],
           "role": "Editor",
           "rank": "Alternate"
         },
         {
           "name": "Model",
-          "ext": ["stl", "obj", "ply", "3mf", "glb", "gltf", "step", "stp", "iges", "igs", "dxf"],
+          "ext": [
+            "stl",
+            "obj",
+            "ply",
+            "3mf",
+            "glb",
+            "gltf",
+            "step",
+            "stp",
+            "iges",
+            "igs",
+            "dxf"
+          ],
           "role": "Editor",
           "rank": "Alternate"
         },
         {
           "name": "Map",
-          "ext": ["gpx", "kml", "kmz", "geojson"],
+          "ext": [
+            "gpx",
+            "kml",
+            "kmz",
+            "geojson"
+          ],
           "role": "Editor",
           "rank": "Alternate"
         },
         {
           "name": "Text",
-          "ext": ["txt", "log", "json", "yaml", "yml", "toml", "xml", "tex", "bib", "r", "jl", "sql", "css", "ts", "tsx", "jsx", "go", "rs", "java", "c", "h", "cpp", "hpp", "cs", "swift", "kt", "lua"],
+          "ext": [
+            "txt",
+            "log",
+            "json",
+            "yaml",
+            "yml",
+            "toml",
+            "xml",
+            "tex",
+            "bib",
+            "r",
+            "jl",
+            "sql",
+            "css",
+            "ts",
+            "tsx",
+            "jsx",
+            "go",
+            "rs",
+            "java",
+            "c",
+            "h",
+            "cpp",
+            "hpp",
+            "cs",
+            "swift",
+            "kt",
+            "lua"
+          ],
           "role": "Editor",
           "rank": "Alternate"
         }

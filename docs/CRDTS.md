@@ -148,6 +148,7 @@ Dashboards:
 | `design.book` | Map | what makes a design a publication: page size, margins, columns | per name; where pages go follows from their order (`proofs/Order.lean`) |
 | `design.styles` | Map | paragraph styles | fields |
 | `design.stories` | Map of Y.Text | words that run from frame to frame, as Markdown | Y.Text; where each line goes is worked out, not kept |
+| `design.motion` | Map | what shapes do over time | named by what and when (`core/moments.js`) |
 | `design.stories.from` | Map | the document a story came from, and when | whole |
 | (in `shapes`) `goes`, `comes` | | what a click on a shape shows next, and how it arrives | per field |
 | `paint`, `paint.layers` | Map, Map of maps | the picture's size; layers, each with a list of marks | marks added to and taken out, never changed |
@@ -163,6 +164,7 @@ The photo and the video are never changed, and never sent again: only this is.
 | `photo.layers` | Map | layers over the photo | fields; order by number |
 | `photo.strokes`, `photo.spots` | Array | what's painted on a mask; what's healed | added to and taken out, never changed |
 | `video.clips`, `video.over`, `video.titles`, `video.sound` | Map | clips, what's over them, titles, sound | fields; order by number |
+| `video.drawings` | Map | frames of designs laid over it, as they were when they were put there | whole, by id |
 | `video.keys` | Map | values that change over time | named by what and when |
 | `video.captions` | Map | captions, by id | whole |
 | `video.frame` | Map | shape and size | per name |

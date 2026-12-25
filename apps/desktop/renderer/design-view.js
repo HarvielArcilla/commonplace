@@ -25,6 +25,8 @@ import { penDown, editDown, editPath, editOpen, penKeys, drawPen } from './desig
 import { designInspector } from './design-inspector.js'
 import { bookGuides, bookLines, closeStory, drawPages, editStory, pagesMenu, storyStyle } from './design-book.js'
 import { askHow } from './design-print.js'
+import { atTheLine, closeMotion, drawTimeline, motionDown, motionKeys, motionOverlay, openMotion } from './design-motion.js'
+import { MOTION, readMotion } from '@commonplace/design/motion'
 import { cssFor, facesReady, stackOf, withFaces } from './typefaces.js'
 import { playDesign } from './design-play.js'
 import { svgIn, cssOf } from './design-svg.js'
@@ -43,6 +45,7 @@ const TOOLS = [
   ['pen', 'Draw freely', 'B', I('<path d="M2.5 13.5c1.5-3 3-4 4.5-2.5s3 .5 3.5-2 2-4 3-5"/>')]
 ]
 
+const STILL = { png: 'Image (.png)', svg: 'Vector image (.svg)', pdf: 'PDF (.pdf)' }
 // (In a publication.)
 const STORY_TOOL = ['story', 'Story: words that go on from frame to frame', 'W', I('<path d="M2 2.5h5v11H2zM9 2.5h5v11H9z"/><path d="M3.5 5h2M3.5 7.5h2M3.5 10h2M10.5 5h2M10.5 7.5h2"/>')]
 
@@ -53,10 +56,10 @@ const designApp = {
   tools: TOOLS,
   boxes: BOX_TYPES,
   hasText: TEXT_TYPES,
-  kept: [BOOK, STYLES, STORIES, FROM, COLORS],
+  kept: [BOOK, STYLES, STORIES, FROM, COLORS, MOTION],
   fontFamily: (font) => stackOf(font || FACE),
   order: paintOrder,
-  shapes: (v) => readyShapes(v.ydoc, v.moving, v.measure),
+  shapes: (v) => (v.motion ? atTheLine(v) : readyShapes(v.ydoc, v.moving, v.measure)),
   guides: bookGuides,
   lineUps: bookLines,
   // (A story’s frame that fills its page stops doing that when it’s moved.)
@@ -96,9 +99,10 @@ const designApp = {
   keep: (v, id, from, kids) => keepInside(v.ydoc, id, from, kids),
   // The pen, and a path whose points are being changed, come before the
   // canvas's own.
-  begin: (v, e, p) => (v.tool === 'path' ? penDown(v, e, p) : v.path && v.tool === 'select' ? editDown(v, e, p) : null),
-  overlay: drawPen,
+  begin: (v, e, p) => (v.motion ? motionDown(v, e, p) : v.tool === 'path' ? penDown(v, e, p) : v.path && v.tool === 'select' ? editDown(v, e, p) : null),
+  overlay: (v) => { if (!v.motion) return drawPen(v); motionOverlay(v); return true },
   open (v, hit, p) {
+    if (v.motion) return true
     if (hit?.type === 'story') { v.selected = new Set([hit.id]); editStory(v, hit.story); return true }
     if (v.path) { editOpen(v, p); return true }
     if (hit?.type !== 'path') return false
@@ -125,7 +129,7 @@ const designApp = {
     document.addEventListener('paste', paste)
   },
   toolbar: designToolbar,
-  sync: (v) => { loadFaces(v); designInspector(v); drawLayers(v); if (v.storyBox && !v.shapes.some((s) => s.story === v.storyBox.story)) closeStory(v) },
+  sync: (v) => { loadFaces(v); drawTimeline(v); designInspector(v); drawLayers(v); if (v.storyBox && !v.shapes.some((s) => s.story === v.storyBox.story)) closeStory(v) },
   notes (v) {
     if (v.book) { const n = pagesIn(v.shapes).length; return [{ text: `${n} page${n === 1 ? '' : 's'}` }] }
     const n = frames(v.ydoc).length
@@ -133,8 +137,10 @@ const designApp = {
   },
   shapeLabel,
   previewSvg: (shapes, measure, ydoc) => designSvg(readyShapes(ydoc, undefined, measure), { measure }),
-  exportFormats: { png: 'Image (.png)', svg: 'Vector image (.svg)', pdf: 'PDF (.pdf)' },
-  exportHints: { png: 'The selected frame (or the first), at twice its size', svg: 'The selected frame (or the first), for browsers, Figma, Illustrator and Inkscape', pdf: 'Every frame, a page each, for printing' },
+  exportFormats: STILL,
+  // (Videos, once something moves.)
+  formatsOf: (v) => (v.ydoc.getMap(MOTION).size ? { ...STILL, mp4: 'Video (.mp4)', gif: 'Moving picture (.gif)', webm: 'Video with nothing behind it (.webm)' } : STILL),
+  exportHints: { png: 'The selected frame (or the first), at twice its size', svg: 'The selected frame (or the first), for browsers, Figma, Illustrator and Inkscape', pdf: 'Every frame, a page each, for printing', mp4: 'The selected frame (or the first that moves)', gif: 'Small, and plays anywhere', webm: 'To lay over another video' },
   exportPayload: designExport
 }
 
@@ -187,7 +193,7 @@ function designToolbar (v) {
   const joinBtn = toolButton('join', 'Join, cut or overlap shapes', I('<path d="M1.5 1.5h8v8h-8z"/><path d="M6.5 6.5h8v8h-8z"/>'), (b) => joinMenu(v, b))
   setToolbar(toolbarGroups([
     tools,
-    [frameBtn, imageBtn, compBtn, joinBtn, toolButton('try', 'Try it out: click through its frames', I('<path d="M4.75 3v10l8-5z"/>'), () => playDesign(v))],
+    [frameBtn, imageBtn, compBtn, joinBtn, toolButton('animate', 'Animate: make what’s on a frame move', I('<path d="M1.500 8h3M2.500 4.500h2.500M2.500 11.500h2.500"/><circle cx="10.500" cy="8" r="4"/>'), () => (v.motion ? closeMotion(v) : openMotion(v))), toolButton('try', 'Try it out: click through its frames', I('<path d="M4.75 3v10l8-5z"/>'), () => playDesign(v))],
     [toolButton('front', 'Bring to front', I('<rect x="2" y="2" width="7" height="7" rx="1"/><rect x="7" y="7" width="7" height="7" rx="1" fill="currentColor"/>'), () => bringToFront(v.ydoc, [...v.selected])),
       toolButton('delete', 'Delete', I('<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9"/>'), () => removeSelected(v))],
     [toolButton('undo', 'Undo', I('<path d="M5 4 2 7l3 3"/><path d="M2.5 7H10a3.5 3.5 0 0 1 0 7H7"/>'), () => v.undo.undo(), { key: 'Mod-Z' }),
@@ -275,6 +281,7 @@ function bringSvg (v, text) {
 }
 
 function designKeys (v, e) {
+  if (v.motion) return motionKeys(v, e)
   if (penKeys(v, e)) return true
   if (!(e.ctrlKey || e.metaKey) || !e.altKey || !v.selected.size) return false
   // Its look, copied and put on something else.
@@ -392,6 +399,14 @@ async function designExport (v, format, { plain = false } = {}) {
     if (!how) return null
     const bleed = how.shop ? v.book.bleed : 0
     return { payload: { frames: list.map((f) => ({ svg: svgOf(f, { bleed }), w: f.w + bleed * 2, h: f.h + bleed * 2 })), faces, print: { ...how, bleed, facing: v.book.facing } }, note: `${list.length} page${list.length === 1 ? '' : 's'}` }
+  }
+  if (['mp4', 'gif', 'webm'].includes(format)) {
+    const motion = readMotion(v.ydoc)
+    const moves = (f) => childrenOf(shapes, f.id).some((s) => motion.has(s.id))
+    const f = (v.motion && shapes.find((s) => s.id === v.motion.frame && moves(s))) || picked.find(moves) || list.find(moves)
+    if (!f) throw new Error('Nothing on a frame moves yet. Choose Animate in the toolbar.')
+    const { saveMoving } = await import('./motion-save.js')
+    return saveMoving({ shapes, motion, frame: f.id, name: f.name }, format)
   }
   const f = (v.book ? list.find((p) => picked.some((x) => x.id === p.id)) : picked[0]) || list[0]
   const svg = await withFaces(svgOf(f), facesIn(shapes))

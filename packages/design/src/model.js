@@ -24,6 +24,7 @@ import { colored, readColors } from './colors.js'
 import { combined } from './combine.js'
 import { addPage, inBook, mastersIn, paged, pagesIn, readBook } from './book.js'
 import { continueIn, dropStories, framesOf, newStory, storyText, told } from './story.js'
+import { copyMotion, MOTION } from './motion.js'
 
 export const FRAME_SIZES = [
   ['Poster', [['A4', 794, 1123], ['US Letter', 816, 1056], ['A3', 1123, 1587]]],
@@ -200,6 +201,8 @@ export function removeShapes (ydoc, ids) {
     for (const s of shapes) if (s.type === 'instance' && gone.has(s.ref)) gone.add(s.id)
     const stories = shapes.filter((s) => s.type === 'story' && gone.has(s.id)).map((s) => s.story)
     deleteShapes(ydoc, [...gone])
+    const motion = ydoc.getMap(MOTION)
+    for (const k of [...motion.keys()]) if (gone.has(k.slice(0, k.indexOf('.')))) motion.delete(k)
     if (stories.length) dropStories(ydoc, stories)
   })
 }
@@ -220,6 +223,7 @@ export function copyShapes (ydoc, ids, offset = 24) {
       const copy = addShape(ydoc, { ...rest, ...regrouped(s.group, groups), x: s.x + offset, y: s.y + offset, text: s.text || '' })
       const home = map.get(parent) || parent
       if (home) ydoc.getMap(SHAPES).get(copy).set('parent', home)
+      copyMotion(ydoc, id, copy)
       map.set(id, copy)
       out.push(copy)
     }

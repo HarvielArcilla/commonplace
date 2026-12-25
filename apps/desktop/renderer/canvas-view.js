@@ -146,7 +146,7 @@ export function mountCanvas (o, app) {
         render(v)
       }
     },
-    exportFormats: app.exportFormats,
+    get exportFormats () { return app.formatsOf?.(v) || app.exportFormats },
     exportHints: app.exportHints,
     destroy: () => v.destroy()
   }
@@ -206,10 +206,10 @@ function zoomBy (v, f) {
 }
 
 // Moves the view to show a box whole.
-export function showBox (v, b) {
+export function showBox (v, b, room = 160) {
   const r = v.svg.getBoundingClientRect()
   if (!r.width) return
-  const k = Math.max(MIN_K, Math.min(1, (r.width - 160) / b.w, (r.height - 160) / b.h))
+  const k = Math.max(MIN_K, Math.min(1, (r.width - room) / b.w, (r.height - room) / b.h))
   v.cam = { k, x: b.x + b.w / 2 - r.width / 2 / k, y: b.y + b.h / 2 - r.height / 2 / k }
   applyCamera(v)
 }
@@ -227,6 +227,43 @@ export function fit (v, { maxK = 2 } = {}) {
 
 // ---- drawing ---------------------------------------------------------------------
 
+// A shape on the canvas, drawn again only when it's changed. (Something
+// that's only somewhere else for now, as it moves, is put there as it is:
+// moved: { m, show }, `of` the shape as it stands.)
+function drawn (v, s, byId) {
+  const { app } = v
+  let n = v.nodes.get(s.id)
+  if (!n) { n = { g: svgEl('g', { 'data-id': s.id }), on: svgEl('g'), sig: '' }; n.g.append(n.on); v.nodes.set(s.id, n) }
+  const { moved = null } = s
+  if (n.moved !== moved) {
+    n.moved = moved
+    if (moved) { n.on.setAttribute('transform', `matrix(${moved.m.join(' ')})`); n.on.setAttribute('opacity', moved.show) } else { n.on.removeAttribute('transform'); n.on.removeAttribute('opacity') }
+  }
+  const still = s.of || s
+  if (n.of === still) return n
+  // (A connector is drawn again when a shape it joins moves.)
+  const ends = s.type === 'connector' ? JSON.stringify([byId.get(s.from), byId.get(s.to)].map((x) => x && [x.x, x.y, x.w, x.h, x.type])) : ''
+  const editing = v.editing === s.id
+  const sig = JSON.stringify(still) + ends + (app.depends?.(v, s) || '') + editing
+  if (n.sig !== sig) {
+    n.on.innerHTML = app.draw(v, moved ? { ...s, moved: null } : s, { editing })
+    const clip = app.clip?.(v, s)
+    if (clip) n.g.setAttribute('clip-path', clip)
+    else n.g.removeAttribute('clip-path')
+    n.g.style.mixBlendMode = app.blend?.(s) || ''
+    n.sig = sig
+  }
+  n.of = v.steady ? still : null
+  return n
+}
+// Shapes where they are a moment later, with nothing else changed: for
+// playing what moves. v.steady: whether the shapes given are the same ones
+// each time, so those that haven't changed can be passed over.
+export function redraw (v, shapes) {
+  const byId = new Map(shapes.map((s) => [s.id, s]))
+  for (const s of shapes) if (v.nodes.has(s.id)) drawn(v, s, byId)
+}
+
 export function render (v) {
   const { app } = v
   const shapes = app.order ? app.order(shapesOf(v)) : shapesOf(v)
@@ -239,22 +276,7 @@ export function render (v) {
   for (const [id, n] of v.nodes) if (!keep.has(id)) { n.g.remove(); v.nodes.delete(id) }
   for (const id of v.selected) if (!keep.has(id)) v.selected.delete(id)
   if (v.editing && !keep.has(v.editing)) stopEditing(v)
-  shapes.forEach((s, i) => {
-    let n = v.nodes.get(s.id)
-    if (!n) { n = { g: svgEl('g', { 'data-id': s.id }), sig: '' }; v.nodes.set(s.id, n) }
-    // (A connector is drawn again when a shape it joins moves.)
-    const ends = s.type === 'connector' ? JSON.stringify([byId.get(s.from), byId.get(s.to)].map((x) => x && [x.x, x.y, x.w, x.h, x.type])) : ''
-    const sig = JSON.stringify(s) + ends + (app.depends?.(v, s) || '') + (v.editing === s.id)
-    if (n.sig !== sig) {
-      n.g.innerHTML = app.draw(v, s, { editing: v.editing === s.id })
-      const clip = app.clip?.(v, s)
-      if (clip) n.g.setAttribute('clip-path', clip)
-      else n.g.removeAttribute('clip-path')
-      n.g.style.mixBlendMode = app.blend?.(s) || ''
-      n.sig = sig
-    }
-    if (v.shapesLayer.children[i] !== n.g) v.shapesLayer.insertBefore(n.g, v.shapesLayer.children[i] || null)
-  })
+  shapes.forEach((s, i) => { const n = drawn(v, s, byId); if (v.shapesLayer.children[i] !== n.g) v.shapesLayer.insertBefore(n.g, v.shapesLayer.children[i] || null) })
   v.empty.hidden = shapes.length > 0
   const guides = app.guides?.(v) || ''
   if (v.guidesSig !== guides) { v.guides.innerHTML = guides; v.guidesSig = guides }

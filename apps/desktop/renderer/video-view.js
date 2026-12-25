@@ -349,8 +349,9 @@ function markPicked (v) {
 // How long another file is, so trimming stops at its end.
 function knowLength (v, it) {
   if (v.lengths.has(it.source)) return
-  v.lengths.set(it.source, it.kind === 'picture' ? Infinity : it.out)
-  if (it.kind !== 'picture') Promise.all([media(), v.url(it.source)]).then(([m, src]) => src && m.durationOf(src)).then((n) => { if (n) v.lengths.set(it.source, n) }).catch(() => {})
+  const still = it.kind === 'picture' || it.kind === 'design'
+  v.lengths.set(it.source, still ? Infinity : it.out)
+  if (!still) Promise.all([media(), v.url(it.source)]).then(([m, src]) => src && m.durationOf(src)).then((n) => { if (n) v.lengths.set(it.source, n) }).catch(() => {})
 }
 
 // The tools that are commonPhotos' own.

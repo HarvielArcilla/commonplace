@@ -7,7 +7,9 @@ import { FACE, FRAME_SIZES, TEXT_TYPES, CONTAINERS, FILLED, BLENDS, childrenOf, 
 import { KEEPS } from '@commonplace/design/flow'
 import { readColors, addColor, setColor, removeColor } from '@commonplace/design/colors'
 import { inBook } from '@commonplace/design/book'
+import { MOTION } from '@commonplace/design/motion'
 import { el } from './ui.js'
+import { motionSection } from './design-motion.js'
 import { button, buttons, choice, color, grid, num, row, section, slide, tick } from './insp-parts.js'
 import { facePicker } from './face-picker.js'
 import { PAPER, POINT, WEIGHTS, aroundSection, bookSections, pageSection, storySection } from './design-book.js'
@@ -21,18 +23,18 @@ const NAMES = { frame: 'Frame', image: 'Image', component: 'Component', instance
 // something in it is being typed in or dragged (that would lose hold of it).
 export function designInspector (v) {
   const panel = v.inspector
-  if (!panel) return
+  if (!panel || v.motion?.playing) return
   const sel = [...v.selected].map((id) => readShape(v.ydoc, id)).filter(Boolean)
   const colors = readColors(v.ydoc)
   const ids = sel.map((s) => s.id).join()
   const now = sel.length === 1 ? v.shapeOf(sel[0].id) : null
-  const sig = JSON.stringify([sel, now, v.writable, colors, v.bookSig, v.book ? v.shapes.length : 0])
+  const sig = JSON.stringify([sel, now, v.writable, colors, v.bookSig, v.book ? v.shapes.length : 0, v.motion && !v.motion.playing ? [v.motion.t, v.ydoc.getMap(MOTION).toJSON()] : null])
   const busy = panel.contains(document.activeElement) && document.activeElement.matches('input[type="text"], input[type="number"], input[type="range"], textarea')
   if ((busy && panel.dataset.ids === ids) || panel.dataset.sig === sig) return
   panel.dataset.sig = sig
   panel.dataset.ids = ids
   const c = context(v, sel, colors)
-  panel.replaceChildren(...(sel.length ? [heading(c), ...SECTIONS.map((part) => part(c))] : [...(v.book ? bookSections(c) : nothing(v)), palette(c)]).filter(Boolean))
+  panel.replaceChildren(...(v.motion ? [heading({ ...c, still: true }), ...motionSection(c)] : sel.length ? [heading(c), ...SECTIONS.map((part) => part(c))] : [...(v.book ? bookSections(c) : nothing(v)), palette(c)]).filter(Boolean))
   if (c.ro) panel.querySelectorAll('input, select, textarea, button').forEach((n) => { n.disabled = true })
 }
 
@@ -70,7 +72,8 @@ function palette (c) {
 
 // ---- the sections -----------------------------------------------------------------------
 
-function heading ({ one, sel, set }) {
+function heading ({ one, sel, set, still = false }) {
+  if (still) return el('h2', { class: 'insp-title' }, one ? NAMES[one.type] || 'Shape' : sel.length ? `${sel.length} selected` : 'Motion')
   if (one && inBook(one) && Number.isFinite(one.page)) return el('h2', { class: 'insp-title' }, 'Page')
   const title = one ? NAMES[one.type] || 'Shape' : `${sel.length} selected`
   return el('div', {}, el('h2', { class: 'insp-title' }, title), one && CONTAINERS.has(one.type)

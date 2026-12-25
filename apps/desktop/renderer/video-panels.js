@@ -7,13 +7,14 @@
 // value where the line is, move the line, and change it.
 
 import {
-  setClip, setOver, setTitle, setSound, setFrame, trimClip, setKey, removeKey, removeKeys, nowOf, ownTime, frameSize,
+  setClip, setOver, setTitle, setSound, setFrame, trimClip, setKey, removeKey, removeKeys, nowOf, readDrawing, keepDrawing, ownTime, frameSize,
   SPEEDS, SIZES, TRANSITIONS, COMINGS, EASES, SECOND
 } from '@commonplace/video/model'
 import { PEAKS } from '@commonplace/video/talk'
 import { BLENDS } from '@commonplace/photos/model'
 import { FAMILY_NAMES } from '@commonplace/photos/content'
-import { el, toast } from './ui.js'
+import { el, toast, cleanError } from './ui.js'
+import { state, openFile } from './state.js'
 import { slider, choice, section, note, press } from './studio.js'
 import { ratioTiles } from './photo-crop.js'
 
@@ -96,6 +97,22 @@ export function clipSoundTab (v, c, ro) {
   ].filter(Boolean)
 }
 
+// Where a design over the video is from, and whether it's changed since.
+function drawnFrom (v, c, ro, set) {
+  const d = readDrawing(v.ydoc, c.source)
+  if (!d) return note('This design can’t be read any more.')
+  const f = state.files.find((x) => x.docId === d.file && !x.trashedAt)
+  const newer = f && (f.lastChangeAt || 0) > d.at + 1000
+  const again = async () => {
+    const { packed } = await import('./video-designs.js')
+    try { const now = await packed({ file: d.file, frame: d.frame }); if (now) { keepDrawing(v.ydoc, now, c.source); toast('Brought in how it is now') } } catch (err) { toast(cleanError(err)) }
+  }
+  return el('div', {},
+    el('p', { class: 'fineprint-plain' }, 'From ', f ? el('button', { type: 'button', class: 'link-button', onclick: () => openFile(d.file) }, f.title || d.name) : d.name, newer ? ', which has changed since.' : '.'),
+    newer && !ro ? el('div', { class: 'photo-buttons' }, press('Bring in how it is now', again)) : null,
+    check('With its own background', c.plain, (on) => set({ plain: on }), ro))
+}
+
 export function clipTab (v, c, ro) {
   const set = setterOf(v, c)
   const over = c.type === 'over'
@@ -107,6 +124,7 @@ export function clipTab (v, c, ro) {
   const placed = c.kind !== 'grade' && (c.x !== 0.5 || c.y !== 0.5 || c.size !== 1 || c.turn || c.opacity !== 1 || c.keys)
   return [
     c.kind === 'grade' ? note('Its light, color and looks go on everything under it.') : null,
+    c.kind === 'design' ? drawnFrom(v, c, ro, set) : null,
     c.hold != null ? note('Standing still.') : null,
     section('clip', c.kind === 'grade' ? 'Adjustment' : 'Clip', () => [
       still

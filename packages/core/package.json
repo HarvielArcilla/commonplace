@@ -11,6 +11,7 @@
     "./ids": "./src/ids.js",
     "./whole": "./src/whole.js",
     "./fields": "./src/fields.js",
+    "./moments": "./src/moments.js",
     "./maps": "./src/maps.js",
     "./order": "./src/order.js",
     "./batch": "./src/batch.js",

@@ -7,7 +7,7 @@ import { SECOND, lengthOf, showingAt, ownTime } from '@commonplace/video/model'
 import { mix, atRate } from '@commonplace/video/sound'
 import { talkIn, PEAKS } from '@commonplace/video/talk'
 import { createPhotoRenderer } from '@commonplace/photos/render'
-import { readAll, compose, sizeOf } from './video-play.js'
+import { readAll, compose, openDrawing, sizeOf } from './video-play.js'
 
 const RATE = 48000
 
@@ -60,7 +60,7 @@ export const canWrite = (ext) => ext in KINDS
 
 // What this computer can make, for a kind of file (or the one that opens in
 // the most places).
-async function choose (ext, size) {
+export async function choose (ext, size) {
   const wanted = ext in KINDS ? ext : 'mp4'
   for (const kind of new Set([wanted, 'mp4', 'webm'])) {
     const format = new KINDS[kind]()
@@ -77,8 +77,15 @@ async function choose (ext, size) {
 export async function plan ({ ydoc, duration, url, ext = 'mp4' }) {
   const all = readAll(ydoc, duration)
   const inputs = new Map()
+  const drawings = new Map() // (designs over it, each by itself)
   for (const item of [...all.clips, ...all.overs, ...all.sounds]) {
     if (inputs.has(item.source) || item.kind === 'grade') continue
+    if (item.kind === 'design') {
+      const moving = await openDrawing(ydoc, item)
+      if (!moving) throw new Error(`“${item.name || 'A design'}” can’t be read any more. Take it out and add it again.`)
+      drawings.set(item.id, { moving, canvas: new OffscreenCanvas(moving.width, moving.height) })
+      continue
+    }
     const src = await url(item.source)
     if (!src) throw new Error(`“${item.name || 'A clip'}” isn’t on this computer, so the video can’t be made yet.`)
     inputs.set(item.source, item.kind === 'picture' ? { image: await createImageBitmap(await (await fetch(src)).blob()) } : { src, input: openMedia(src) })
@@ -104,7 +111,7 @@ export async function plan ({ ydoc, duration, url, ext = 'mp4' }) {
   const size = sizeOf(all, first)
   const pixels = size.width * size.height
   const bits = Math.round(Math.max(1e6, Math.min(80e6, Math.max(rate * pixels, pixels * fps * 0.07))))
-  return { all, inputs, fps, size, bits, ...await choose(ext, size), bytes: Math.round(((bits + 192e3) * (lengthOf(all.clips) / SECOND)) / 8), close () { for (const i of inputs.values()) { i.input?.dispose(); i.image?.close() } } }
+  return { all, inputs, drawings, fps, size, bits, ...await choose(ext, size), bytes: Math.round(((bits + 192e3) * (lengthOf(all.clips) / SECOND)) / 8), close () { for (const i of inputs.values()) { i.input?.dispose(); i.image?.close() } for (const d of drawings.values()) d.moving.close() } }
 }
 
 // A clip's sound at RATE, from its `in` to its `out`.
@@ -131,7 +138,7 @@ async function * soundOf (input, item) {
 // Makes the video. write(position, bytes) puts it on the disk, a piece at a
 // time; tell(0..1) says how far along; signal stops it.
 export async function make (p, { write, tell = () => {}, signal }) {
-  const { all, inputs, fps, size, bits } = p
+  const { all, inputs, drawings, fps, size, bits } = p
   const canvas = new OffscreenCanvas(size.width, size.height)
   const ctx = canvas.getContext('2d', { alpha: false })
   ctx.imageSmoothingQuality = 'high'
@@ -175,7 +182,16 @@ export async function make (p, { write, tell = () => {}, signal }) {
         stopped()
         const t = timeOf(n)
         const now = new Map()
-        for (const { clip } of onAt(t)) {
+        for (const { clip, from } of onAt(t)) {
+          const drawn = drawings.get(clip.id)
+          if (drawn) {
+            const { moving, canvas: own } = drawn
+            const g = own.getContext('2d')
+            g.clearRect(0, 0, own.width, own.height)
+            await moving.draw(g, moving.when(from))
+            now.set(clip, { image: own, width: own.width, height: own.height })
+            continue
+          }
           const { image } = inputs.get(clip.source)
           now.set(clip, image ? { image, width: image.width, height: image.height } : await frameOf(clip))
         }

@@ -4,6 +4,7 @@
 
 import { readyShapes, childrenOf, paintOrder } from '@commonplace/design/model'
 import { frameSvg } from '@commonplace/design/render'
+import { readMotion } from '@commonplace/design/motion'
 import { el, toast } from './ui.js'
 
 export const ARRIVES = [['none', 'At once'], ['fade', 'Fading in'], ['left', 'From the right'], ['right', 'From the left'], ['up', 'From below']]
@@ -13,6 +14,7 @@ export function playDesign (v) {
   const frames = all.filter((s) => s.type === 'frame').sort((a, b) => a.y - b.y || a.x - b.x)
   if (!frames.length) return toast('Add a frame first: that’s a screen to try out.')
   const byId = new Map(all.map((s) => [s.id, s]))
+  const motion = readMotion(v.ydoc)
   const picked = [...v.selected].map((id) => byId.get(id)).map((s) => { while (s && s.type !== 'frame') s = byId.get(s.parent); return s }).find(Boolean)
   const been = []
   const stage = el('div', { class: 'design-play', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Trying out the design', tabindex: '0' })
@@ -38,11 +40,29 @@ export function playDesign (v) {
       onclick: (e) => { e.stopPropagation(); follow(s) }
     }))
     screen.append(...spots)
+    if (kids.some((c) => motion.has(c.id))) moves(f, screen, k)
     // A click that goes nowhere shows what does, for a moment.
     screen.addEventListener('click', () => { screen.classList.remove('hint'); void screen.offsetWidth; screen.classList.add('hint') })
     for (const old of stage.querySelectorAll('.design-screen')) { old.inert = true; old.classList.add('leaving'); setTimeout(() => old.remove(), 260) }
     stage.prepend(screen)
     says.textContent = `${f.name || 'Frame'}${spots.length ? '' : ' · nothing on it goes anywhere yet'} · arrows for the next, Esc to stop`
+  }
+  // What moves on it, moving: drawn over the still one while it shows.
+  async function moves (f, screen, k) {
+    const { movingFrame } = await import('./motion-draw.js')
+    const moving = await movingFrame({ shapes: all, motion, frame: f.id, scale: k * window.devicePixelRatio })
+    const canvas = el('canvas', { class: 'design-moves', width: moving.width, height: moving.height })
+    const g = canvas.getContext('2d')
+    const began = performance.now()
+    const tick = () => {
+      if (!screen.isConnected) { moving.close(); return }
+      const t = performance.now() - began
+      g.clearRect(0, 0, canvas.width, canvas.height)
+      moving.drawNow(g, f.loops === false ? Math.min(t, moving.lasts) : t % moving.lasts)
+      if (!canvas.isConnected) screen.firstElementChild.after(canvas)
+      if (f.loops !== false || t < moving.lasts + 100) requestAnimationFrame(tick)
+    }
+    tick()
   }
   function follow (s) {
     const to = s.goes === 'back' ? been.pop() : byId.get(s.goes)
