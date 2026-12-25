@@ -74,12 +74,13 @@ export function mountFile (o) {
     // (For a page to read in any browser.)
     readingKind: () => file(v)?.upload?.ext || '',
     readingSource: async () => (await cp.previewFile(o.docId))?.src,
-    // (PDFs: comments on what's selected, and highlights on the pages.)
+    // (PDFs: comments on what's selected, and highlights on the pages. Video
+    // and sound: on a moment.)
     comments: {
-      current: () => (v.previewKind === 'pdf' ? v.notes.comments.current() : v.previewKind === 'book' ? v.bookNotes.comments.current() : null),
-      label: (a, t) => (a?.kind === 'epub' ? v.bookNotes.comments.label(a, t) : v.notes.comments.label(a, t)),
-      reveal: (a) => (a?.kind === 'epub' ? v.bookNotes.comments.reveal(a) : v.notes.comments.reveal(a)),
-      mark: (threads, active) => { v.notes.comments.mark(threads, active); v.bookNotes.comments.mark(threads, active) }
+      current: () => commentsOf(v)?.current() || null,
+      label: (a, t) => (commentsOf(v, a) || v.notes.comments).label(a, t),
+      reveal: (a) => commentsOf(v, a)?.reveal(a),
+      mark: (threads, active) => { for (const c of [v.notes.comments, v.bookNotes.comments, v.viewer?.comments]) c?.mark(threads, active) }
     },
     noToolbar: true,
     noHistory: true, // a new version replaces the file; there's no edit history
@@ -87,6 +88,7 @@ export function mountFile (o) {
   }
 }
 
+const commentsOf = (v, a = null) => (a ? { epub: v.bookNotes, time: v.viewer }[a.kind] || v.notes : { pdf: v.notes, book: v.bookNotes }[v.previewKind] || v.viewer)?.comments
 const file = (v) => state.files.find((f) => f.docId === v.o.docId)
 
 // Uploads that can become a file to work on together (the upload stays).
@@ -266,12 +268,14 @@ const PREVIEWS = {
       subtitles: (video) => addSubtitles(video, { docId: v.o.docId }),
       onMode: () => { v.sig = null; render(v) }
     })
+    v.o.refreshComments?.()
     return holder
   },
   // A recording or a SoundFont: its shape, or its sounds.
   audio (v, p, st) {
     v.viewer?.destroy()
     v.viewer = mountSound({ src: p.src, name: st.name })
+    v.o.refreshComments?.()
     return v.viewer.root
   },
   pdf (v, p) {

@@ -43,6 +43,7 @@ import { parseVcf } from '@commonplace/contacts/vcard'
 import { Mail } from './mail.js'
 import { importIcs } from '@commonplace/calendar/ics'
 import { looksLikeText, decodeText, MAX_CODE_BYTES } from '@commonplace/code'
+import { LightCopies } from './light-copies.js'
 import { FILE_SCHEME_DEF, serveFiles, viewerFor, fileUrl } from './file-stream.js'
 import { drawBookPage, pictureOf, closeBookPages, isBookPages } from './book-pages.js'
 import { PAGE_SCHEME_DEF, servePages, keepForPage, isPage, PAGE_SCHEME } from './page-scheme.js'
@@ -123,13 +124,13 @@ let ai = null // { access, server, bridge }: AI tools let in here (ai/)
 const tex = new Typesetter()
 let runs = null // notebooks' code, running here when asked to (run/)
 let localDocs = null // ...and their files open to edit (local-docs.js)
-const videoSaves = new VideoSaves({
-  free (dir, bytes) {
-    let left = Infinity
-    try { const d = statfsSync(dir); left = d.bavail * d.bsize } catch {}
-    if (left - bytes < drive.policy.get('keepFreeBytes')) throw new Error('There isn’t enough free space on the disk for this video.')
-  }
-})
+function roomFor (dir, bytes) {
+  let left = Infinity
+  try { const d = statfsSync(dir); left = d.bavail * d.bsize } catch {}
+  if (left - bytes < drive.policy.get('keepFreeBytes')) throw new Error('There isn’t enough free space on the disk for this video.')
+}
+const videoSaves = new VideoSaves({ free: roomFor })
+const lightCopies = new LightCopies({ dir: path.join(app.getPath('userData'), 'light'), key: () => storageKey, free: roomFor })
 let pendingInvite = null
 let pendingNotice = null // shown once the window has loaded
 let pickedScreen = null // the screen or window picked for the next screen share
@@ -676,7 +677,7 @@ const main = {
   get automations () { return automations },
   get runs () { return runs },
   set runs (made) { runs = made },
-  withFile, ownSwarm, askWords, send, signOutAndWipe, startDrive, databases, here, leftOut, git, importBytes, readSettings, writeSettings, tex, saveAs, videoSaves, windowIsReady
+  withFile, ownSwarm, askWords, send, signOutAndWipe, startDrive, databases, here, leftOut, git, importBytes, readSettings, writeSettings, tex, saveAs, videoSaves, lightCopies, windowIsReady
 }
 
 function registerIpc () {
@@ -1385,7 +1386,7 @@ app.whenReady().then(async () => {
   const last = updates.takeLastResult()
   if (last) pendingNotice = last.ok ? 'commonplace was updated to the newest version.' : (app.isPackaged ? `commonplace couldn’t install the new version, and is still on this one. It will try again; what happened is in ${last.log}.` : `commonplace couldn’t update itself. Run the install command again, or see ${last.log}.`)
   registerIpc()
-  serveFiles(() => drive)
+  serveFiles(() => drive, lightCopies)
   servePages(() => drive, () => localDocs, path.join(app.getPath('userData'), 'kept-by-pages'))
   serveLocal(() => localFolders)
   words = new WordsAsker({ send, show: () => showWindow() })

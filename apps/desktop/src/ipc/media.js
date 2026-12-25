@@ -8,6 +8,7 @@ import { canEdit } from '@commonplace/core'
 import { registerMusic } from './music.js'
 import { registerSolids } from './solids.js'
 import { registerSpeech } from './speech.js'
+import { lightUrl } from '../file-stream.js'
 import { pasteEdits } from '@commonplace/photos/model'
 import { jpegLike } from '../jpeg.js'
 import * as pdfTools from '../pdf-tools.js'
@@ -165,6 +166,12 @@ export function registerMedia (handle, main) {
   handle('video:write', (_e, id, at, bytes) => main.videoSaves.write(String(id), at, bytes))
   handle('video:finish', (_e, id) => main.videoSaves.finish(String(id)))
   handle('video:cancel', (_e, id) => main.videoSaves.cancel(String(id)))
+  // Lighter copies of heavy videos, to edit with (light-copies.js).
+  handle('light:find', (_e, src) => { const id = main.lightCopies.find(String(src)); return id && lightUrl(id) })
+  handle('light:begin', (_e, src, bytes) => main.lightCopies.begin(String(src), Math.max(0, Number(bytes) || 0)))
+  handle('light:write', (_e, id, at, bytes) => main.lightCopies.write(String(id), at, bytes))
+  handle('light:finish', (_e, id) => lightUrl(main.lightCopies.finish(String(id))))
+  handle('light:cancel', (_e, id) => main.lightCopies.cancel(String(id)))
   // Highlights out of commonplace: written into a copy of the PDF, or as
   // Markdown or W3C Web Annotations (made by the window), saved where the
   // person picks.

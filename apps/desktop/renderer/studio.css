@@ -182,7 +182,8 @@
 .video-play { width: 34px !important; height: 30px !important; color: var(--ink) !important; }
 .video-time { min-width: 126px; padding-left: 10px; font: 12.5px var(--ui); font-variant-numeric: tabular-nums; color: var(--ink-soft); white-space: nowrap; }
 .video-tools .btn { padding: 3px 8px; font-size: 12px; }
-.video-scrub { flex: 1; }
+.video-scrub { width: 100%; }
+.video-scrub-box { position: relative; flex: 1; display: flex; align-items: center; }
 .video-app progress { width: 100%; accent-color: var(--accent); }
 .video-title-box { position: absolute; outline: 1px dashed rgba(255, 255, 255, .8); outline-offset: 2px; cursor: move; touch-action: none; }
 .video-moving { display: grid; grid-template-columns: minmax(0, 1fr) 18px; align-items: center; gap: 4px; }
@@ -404,3 +405,4 @@ body.full .video-group:not(.video-transport) { display: none; }
 .solid-sheet { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; background: var(--desk); touch-action: none; }
 .solid-paper { flex: none; box-shadow: 0 10px 50px rgba(0, 0, 0, .6); background: #fff; margin-bottom: 56px; } .solid-paper svg { display: block; width: 100%; height: 100%; } .solid-paper [data-mark] { cursor: move; }
 body.full .solid-app { --insp: 0px; }
+.video-light[aria-pressed="true"] { color: var(--accent); }

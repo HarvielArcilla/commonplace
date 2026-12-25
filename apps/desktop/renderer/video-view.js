@@ -13,6 +13,9 @@ import { cp, formatBytes, openFile } from './state.js'
 import { createPlayer, titleBox, placeOf } from './video-play.js'
 import { createLoudness } from './video-loud.js'
 import { captionsTab } from './video-captions.js'
+import { createLight } from './video-light.js'
+import { noteAt, timeOfNote } from '@commonplace/video/notes'
+import { timeComments } from './time-comments.js'
 import { createTimeline, clock } from './video-timeline.js'
 import { createLibrary } from './video-library.js'
 import { clipTab, clipSoundTab, titleTab, soundTab, videoTab, toolsFor, setterOf, setMoving } from './video-panels.js'
@@ -48,6 +51,16 @@ export function mountVideo ({ parent, src, o, name, near, srcOf, writable = () =
     return v.urls.get(source)
   }
   v.near = near
+  // Comments at a moment (time-comments.js), pinned along whatever shows it.
+  const nowAt = () => (v.player ? v.player.time : Math.round((v.plain?.currentTime || 0) * SECOND))
+  v.talk = timeComments({
+    now: nowAt,
+    anchorAt: (t) => (v.player ? noteAt(v.player.all.clips, t) : { kind: 'time', at: t, clip: 'first', own: t }),
+    timeOf: (a) => timeOfNote(v.player?.all.clips, a),
+    say: (t) => clock(t),
+    go: (t) => { if (v.player) { v.player.pause(); v.player.seek(t) } else if (v.plain) { v.plain.pause(); v.plain.currentTime = t / SECOND } },
+    draw: () => drawPins(v)
+  })
   v.redrawPanel = () => drawPanel(v, true)
 
   // As it came: the browser's own player.
@@ -55,8 +68,11 @@ export function mountVideo ({ parent, src, o, name, near, srcOf, writable = () =
     const video = el('video', { src, controls: true, preload: 'metadata' })
     subtitles(video)
     v.root.className = 'video-app studio'
-    v.root.replaceChildren(el('div', { class: 'file-stage-media' }, video))
+    v.pins = el('div', { class: 'time-strip' })
+    v.root.replaceChildren(el('div', { class: 'file-stage-media' }, video), v.pins)
     v.plain = video
+    video.addEventListener('loadedmetadata', () => drawPins(v))
+    drawPins(v)
   }
 
   async function lengthIsKnown () {
@@ -111,6 +127,7 @@ export function mountVideo ({ parent, src, o, name, near, srcOf, writable = () =
     get edited () { return isEdited(ydoc) },
     get own () { return v.editing ? [v.editButton, v.saveButton] : [v.editButton] },
     foot: [],
+    comments: v.talk.comments,
     more: () => (v.player ? [
       { label: 'Save the cut for Final Cut or Resolve…', hint: '.fcpxml: clips, sound, speeds and dissolves', icon: icons.download, onSelect: () => saveCut(v, 'fcpxml') },
       { label: 'Save the cut as an EDL…', hint: 'Only the cuts, for nearly any editor', icon: icons.download, onSelect: () => saveCut(v, 'edl') }
@@ -145,6 +162,7 @@ function tearDown (v) {
   v.player?.destroy()
   v.timeline?.destroy()
   v.loud?.destroy()
+  v.light?.destroy()
   v.library?.destroy()
   v.room?.disconnect()
   v.player = v.timeline = null
@@ -182,15 +200,19 @@ function build (v) {
   wirePlaces(v.overlay, () => PHOTO.has(v.tab) && v.clipView, () => v.player.redraw())
   v.playButton = el('button', { type: 'button', class: 'tool video-play', onclick: () => (v.player.playing ? v.player.pause() : v.player.play()) })
   v.time = el('span', { class: 'video-time' })
+  v.pins = el('div', { class: 'time-strip over' })
   v.scrub = el('input', { type: 'range', min: '0', step: '1', class: 'video-scrub', 'aria-label': 'Where it is', oninput: () => { v.player.seek(Number(v.scrub.value)) } })
+  v.light = createLight({ url: v.url, media, onChange: (source) => { if (v.gone || !v.player) return; if (source != null) v.player.again(source); if (v.editing) drawTools(v) } })
   v.loud = createLoudness({ url: v.url, media, onMore: () => v.timeline?.soon() })
   v.player = createPlayer({
     loud: v.loud,
     ydoc: v.ydoc,
     duration: v.duration,
-    url: v.url,
+    url: v.light.url,
+    sizeOf: v.light.sizeOf,
     canvas: v.canvas,
     onFrame: () => atFrame(v),
+    onSize: () => { if (v.editing) queueMicrotask(() => { if (v.player) drawPanel(v) }) },
     onState: () => { v.playButton.replaceChildren(svg(v.player.playing ? icons.pause : icons.play)); v.playButton.title = v.player.playing ? 'Pause (Space)' : 'Play (Space)'; v.playButton.setAttribute('aria-label', v.player.playing ? 'Pause' : 'Play') },
     onMissing: (item) => toast(`“${item.name || v.name}” isn’t on this computer, or can’t be played here.`)
   })
@@ -204,11 +226,12 @@ function build (v) {
     get picked () { return v.picked },
     loud: v.loud,
     ydoc: v.ydoc,
-    url: v.url,
+    url: v.light.url,
     media,
     get snapping () { return v.snapping },
     writable: v.writable,
     longest: (source) => (source ? v.lengths.get(source) || Infinity : v.duration),
+    pins: (x) => v.talk.pins(x),
     pick: (id) => pick(v, id)
   })
   v.library = createLibrary(v, { media, pick: (id, write) => pick(v, id, write) })
@@ -253,13 +276,15 @@ function drawAll (v) {
   if (v.picked && !pickedThing(v)) v.picked = null
   v.root.classList.toggle('video-editing', v.editing)
   v.timeline.root.hidden = !v.editing
-  if (!v.editing) v.tools.replaceChildren(v.playButton, v.scrub, v.time)
+  if (!v.editing) v.tools.replaceChildren(v.playButton, el('div', { class: 'video-scrub-box' }, v.scrub, v.pins), v.time)
   else drawTools(v)
   v.scrub.max = String(v.player.all.length)
+  drawPins(v)
   const open = v.panel.hidden
   v.panel.hidden = v.library.root.hidden = !v.editing
   if (!v.editing) v.rail.root.hidden = true
   if (open && v.editing) v.library.show()
+  if (v.editing) v.light.of([...v.player.all.clips, ...v.player.all.overs].filter((c) => c.kind === 'video').map((c) => c.source))
   if (v.editing) { v.timeline.draw(); drawPanel(v, open) } else v.overlay.replaceChildren()
 }
 
@@ -279,6 +304,13 @@ function atFrame (v) {
   if (v.tones && !playing) { clearTimeout(v.counting); v.counting = setTimeout(() => { if (!v.gone && v.tones?.isConnected && v.canvas.width) showScope(v, v.canvas) }, 120) }
 }
 
+// (Under the browser's own player, over the slider, or in the timeline.)
+function drawPins (v) {
+  if (v.player) { v.timeline?.drawRuler(); const { length } = v.player.all; v.pins.replaceChildren(...v.talk.pins((t) => `${(t / length) * 100}%`)); return }
+  const long = (v.plain?.duration || 0) * SECOND
+  v.pins?.replaceChildren(...(Number.isFinite(long) && long ? v.talk.pins((t) => `${Math.min(1, t / long) * 100}%`) : []))
+}
+
 // ---- the tools over the timeline ------------------------------------------------------------------
 
 function drawTools (v) {
@@ -295,7 +327,8 @@ function drawTools (v) {
       tool(icons.still, 'Hold the picture at the line still for two seconds', () => pick(v, freezeAt(v.ydoc, v.duration, player.time))),
       tool(icons.trash, 'Take out what’s picked (Delete)', () => remove(v), { disabled: off || !v.picked || v.picked === 'captions' || null }), el('span', { class: 'tool-sep' }),
       iconButton(icons.snap, 'Snap to cuts and to the line (N)', () => { v.snapping = !v.snapping; drawTools(v) }, { 'aria-pressed': String(v.snapping) }),
-      iconButton(icons.captions, 'Captions: what’s said, over the picture', () => pick(v, v.picked === 'captions' ? null : 'captions'), { 'aria-pressed': String(v.picked === 'captions') })),
+      iconButton(icons.captions, 'Captions: what’s said, over the picture', () => pick(v, v.picked === 'captions' ? null : 'captions'), { 'aria-pressed': String(v.picked === 'captions') }),
+      ...(v.light.useful ? [el('button', { type: 'button', class: 'btn btn-quiet video-light', 'aria-pressed': String(v.light.on), title: 'Big footage plays smoothly from small copies made on this computer. What you save is still made from the originals.', onclick: () => v.light.toggle() }, v.light.making != null ? `Lighter copies… ${Math.round(v.light.making * 100)}%` : 'Lighter copies')] : [])),
     el('div', { class: 'video-group video-transport' },
       step(icons.toStart, 'To the start (Home)', () => 0), step(icons.back1, 'Back one frame (←)', () => player.time - frame), v.playButton,
       step(icons.on1, 'On one frame (→)', () => player.time + frame), step(icons.toEnd, 'To the end (End)', () => player.all.length), v.time),

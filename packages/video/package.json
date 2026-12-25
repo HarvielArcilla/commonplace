@@ -7,6 +7,7 @@
     "./interchange": "./src/interchange.js",
     "./sound": "./src/sound.js",
     "./talk": "./src/talk.js",
+    "./notes": "./src/notes.js",
     "./keys": "./src/keys.js"
   },
   "dependencies": {

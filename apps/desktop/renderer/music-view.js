@@ -29,6 +29,7 @@ import { createRoll } from './music-roll.js'
 import { createSteps } from './music-steps.js'
 import { createMixer } from './music-mixer.js'
 import { createLibrary } from './music-library.js'
+import { timeComments } from './time-comments.js'
 import { songTab, trackTab, clipTab } from './music-panels.js'
 import { inputs, recordSound, keyPitch, midiKeys } from './music-record.js'
 
@@ -57,7 +58,7 @@ export function mountMusic (o, { initialContent = null } = {}) {
       { label: 'How loud is it?', hint: 'As streaming services measure it', icon: icons.loud, onSelect: () => made.measure() },
       o.awareness && !made.v.ro ? { label: 'Bring in music…', hint: 'Recordings, MIDI, MusicXML, SoundFonts, DAWproject', icon: icons.import, onSelect: () => made.v.bringSound(null, made.v.at) } : null
     ].filter(Boolean),
-    comments: false,
+    comments: made.v.talk.comments,
     preview (update) {
       const past = new Y.Doc()
       Y.applyUpdate(past, update)
@@ -110,6 +111,7 @@ function studio (o, ydoc) {
     el('h2', {}, 'An empty song'), el('p', {}, 'Begin with a beat, a sound to play, or something to record.'),
     el('div', { class: 'photo-buttons' }, ...[['A beat', icons.drums, () => v.dropped({ pattern: 'Straight rock' })], ['Chords', icons.keys, () => v.dropped({ pattern: 'One, five, six, four' })], ['An instrument', icons.keys, () => v.dropped({ sound: 'keys' })], ['A recording', icons.sound, () => add('audio')], ['Bring in a file…', icons.import, () => v.bringSound(null, 0)]].map(([label, icon, run]) => el('button', { type: 'button', class: 'btn', disabled: v.ro || null, onclick: run }, svg(icon), label)))
   ]
+  v.talk = timeComments({ now: () => (v.playing ? v.engine.at() : v.at), say: (t) => `bar ${Math.floor(t / BAR(v.song)) + 1}, ${clockName(v.song.clock.seconds(t)).split('.')[0]}`, go: (t) => { v.stop(); v.go(t) }, draw: () => v.arrange?.draw() })
   v.arrange = createArrange(v)
   v.roll = createRoll(v)
   v.steps = createSteps(v)

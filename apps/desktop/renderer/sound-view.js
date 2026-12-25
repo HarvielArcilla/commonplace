@@ -4,6 +4,7 @@
 
 import { el, svg } from './ui.js'
 import { icons } from './icons.js'
+import { timeComments } from './time-comments.js'
 import { createVoices } from './music-voices.js'
 import { createFiles } from './music-files.js'
 import { readAiff, writeWav } from '@commonplace/music/wav'
@@ -17,9 +18,10 @@ export function mountSound ({ src, name, facts = () => {} }) {
   const root = el('div', { class: 'sound-view' })
   let gone = false
   let off = () => {}
+  let comments = null
   if (/\.sf2$/i.test(name)) off = soundFont(root, src, name)
-  else off = recording(root, src, name, facts, () => gone)
-  return { root, destroy () { gone = true; off() } }
+  else ({ off, comments } = recording(root, src, name, facts, () => gone))
+  return { root, comments, destroy () { gone = true; off() } }
 }
 
 function recording (root, src, name, facts, gone) {
@@ -28,7 +30,10 @@ function recording (root, src, name, facts, gone) {
   const play = el('button', { type: 'button', class: 'sound-play', onclick: () => (audio.paused ? audio.play() : audio.pause()) })
   const time = el('span', { class: 'sound-time' }, '0:00')
   let [values, most, url, frame] = [null, 1, null, 0] // most: the loudest there is, which fills it
-  root.append(el('p', { class: 'file-audio-name' }, name), canvas, el('div', { class: 'sound-tools' }, play, time), audio)
+  const pins = el('div', { class: 'time-strip' })
+  const talk = timeComments({ now: () => audio.currentTime * 1e6, say: (t) => clock(t / 1e6), go: (t) => { audio.pause(); audio.currentTime = t / 1e6; draw() }, draw: () => pins.replaceChildren(...(audio.duration ? talk.pins((t) => `${Math.min(1, t / 1e6 / audio.duration) * 100}%`) : [])) })
+  audio.addEventListener('loadedmetadata', () => talk.redraw())
+  root.append(el('p', { class: 'file-audio-name' }, name), el('div', { class: 'sound-shape-box' }, canvas, pins), el('div', { class: 'sound-tools' }, play, time), audio)
   const draw = () => {
     const [w, h] = [canvas.clientWidth, canvas.clientHeight]
     if (!w) return
@@ -90,7 +95,7 @@ function recording (root, src, name, facts, gone) {
   }
   begin()
   state()
-  return () => { audio.pause(); audio.removeAttribute('src'); document.removeEventListener('keydown', onKey); seen.disconnect(); cancelAnimationFrame(frame); if (url) URL.revokeObjectURL(url) }
+  return { comments: talk.comments, off: () => { audio.pause(); audio.removeAttribute('src'); document.removeEventListener('keydown', onKey); seen.disconnect(); cancelAnimationFrame(frame); if (url) URL.revokeObjectURL(url) } }
 }
 
 function soundFont (root, src, name) {

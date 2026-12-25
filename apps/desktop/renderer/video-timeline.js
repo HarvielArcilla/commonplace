@@ -24,7 +24,7 @@ export const clock = (t, exact = false) => {
 }
 
 // e: { ydoc, duration, player, media, writable, picked, pick(id | null),
-// snapping }.
+// snapping, pins(x): comments, along the ruler }.
 // loud: how loud the files are (video-loud.js).
 // media(): the module video-media.js, once it's here. lengthOfSource: how
 // long another file is, if it's known.
@@ -119,7 +119,7 @@ export function createTimeline (e) {
     const to = Math.min(Math.ceil(length / SECOND / step), Math.ceil((root.scrollLeft + root.clientWidth) / zoom / step))
     const marks = []
     for (let i = from; i <= to; i++) marks.push(el('span', { style: `left:${x(i * step * SECOND)}px` }, step < 1 ? (i * step).toFixed(1) : clock(i * step * SECOND)))
-    ruler.replaceChildren(corner, ...marks)
+    ruler.replaceChildren(corner, ...marks, ...e.pins((t) => `${x(t)}px`))
   }
 
   // The pictures and loudness, for the part in view.
@@ -365,6 +365,7 @@ export function createTimeline (e) {
     showDrop,
     draw: () => { if (held) { drawHeld() } else draw() },
     moveHead,
+    drawRuler,
     soon,
     zoomBy: (k) => zoomTo(zoom * k),
     fit: () => { fitted = true; draw() },

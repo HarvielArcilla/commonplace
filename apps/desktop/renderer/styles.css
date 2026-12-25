@@ -1306,7 +1306,16 @@ textarea.a-text { resize: vertical; }
 .file-stage-media video { background: #000; width: min(100%, 1280px); }
 /* A recording: its shape across the page. */
 .sound-view { flex: 1; min-height: 0; display: grid; align-content: center; justify-items: center; gap: 22px; padding: 32px; background: var(--desk); }
-.sound-shape { width: min(900px, 100%); height: 150px; cursor: pointer; touch-action: none; border-radius: 6px; }
+.sound-shape { width: 100%; height: 150px; cursor: pointer; touch-action: none; border-radius: 6px; }
+.sound-shape-box { width: min(900px, 100%); }
+/* Comments at a moment: a pin each, along whatever shows the time. */
+.time-strip { position: relative; flex: none; height: 14px; }
+.time-strip:empty { display: none; }
+.time-strip.over { position: absolute; inset: auto 0 100%; height: 0; }
+.time-strip.over .time-pin { top: auto; bottom: -4px; }
+.time-pin { position: absolute; top: 2px; z-index: 8; box-sizing: border-box; width: 11px; height: 11px; margin-left: -5.5px; padding: 0; border: 1.5px solid var(--paper); border-radius: 50% 50% 50% 0; background: var(--mark); transform: rotate(-45deg); cursor: pointer; pointer-events: auto; }
+.time-pin::after { content: ""; position: absolute; inset: -6px; }
+.time-pin:hover, .time-pin[aria-pressed="true"], .time-pin:focus-visible { width: 14px; height: 14px; margin-left: -7px; }
 .sound-tools { display: flex; align-items: center; gap: 14px; font: 13px var(--ui); font-variant-numeric: tabular-nums; color: var(--ink-soft); }
 .sound-play { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--ink); color: var(--paper); cursor: pointer; }
 .sound-play svg { width: 18px; height: 18px; }

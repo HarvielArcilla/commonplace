@@ -346,3 +346,23 @@ test('bass, treble and rumble do what they say, and nothing else', async () => {
   assert.ok(db(await heard(25, { rumble: true })) < -18)
   assert.ok(Math.abs(db(await heard(1000, { rumble: true }))) < 0.3)
 })
+
+test('a comment about a moment stays with what it’s about', async () => {
+  const { noteAt, timeOfNote } = await import('@commonplace/video/notes')
+  const doc = new Y.Doc()
+  const long = 20 * SECOND
+  const clips = () => readClips(doc, long)
+  const a = noteAt(clips(), 12 * SECOND)
+  assert.deepEqual(a, { kind: 'time', at: 12 * SECOND, clip: 'first', own: 12 * SECOND })
+  const second = splitAt(doc, long, 10 * SECOND)
+  assert.equal(timeOfNote(clips(), a), 12 * SECOND)
+  // The part with it goes first, at twice the speed.
+  moveClip(doc, long, second, 'first')
+  setClip(doc, long, second, { speed: 2 })
+  assert.equal(timeOfNote(clips(), a), SECOND)
+  // Cut out altogether: about where it was.
+  removeClip(doc, long, second)
+  assert.equal(timeOfNote(clips(), a), 10 * SECOND)
+  assert.equal(timeOfNote(null, { at: 5 }), 5)
+  assert.equal(timeOfNote(clips(), {}), 0)
+})

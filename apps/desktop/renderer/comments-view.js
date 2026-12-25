@@ -223,7 +223,7 @@ function renderThreads (v, writable, focused) {
   if (v.composing) out.push(composer(v))
   else if (writable) {
     const cur = o.view.comments.current?.()
-    out.push(el('button', { type: 'button', class: 'btn comment-start', onclick: () => newComment() }, cur ? `Comment on ${cur.label}` : 'Comment on this file'))
+    out.push(el('button', { type: 'button', class: 'btn comment-start', onclick: () => newComment() }, !cur ? 'Comment on this file' : cur.anchor.kind === 'time' ? 'Comment on this moment' : `Comment on ${cur.label}`))
   }
   const open = threads.filter((t) => !t.resolved)
   if (!open.length && !v.composing) {

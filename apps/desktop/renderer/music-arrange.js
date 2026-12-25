@@ -58,7 +58,8 @@ export function createArrange (v) {
     loop.style.width = `${x(v.song.loopTo - v.song.loopFrom)}px`
     marks.replaceChildren(
       ...v.song.marks.map((m) => el('button', { type: 'button', class: 'mu-mark', style: `left:${x(m.at)}px`, title: 'Double-click to rename', onpointerdown: (e) => e.stopPropagation(), onclick: () => v.go(m.at), ondblclick: () => markAt(m.at, m.name) }, m.name)),
-      ...v.song.tempos.map((c) => el('button', { type: 'button', class: 'mu-mark tempo', style: `left:${x(c.at)}px`, title: 'The tempo from here. Double-click to change it.', onpointerdown: (e) => e.stopPropagation(), onclick: () => v.go(c.at), ondblclick: () => tempoAt(c.at) }, `♩ ${c.bpm}`)))
+      ...v.song.tempos.map((c) => el('button', { type: 'button', class: 'mu-mark tempo', style: `left:${x(c.at)}px`, title: 'The tempo from here. Double-click to change it.', onpointerdown: (e) => e.stopPropagation(), onclick: () => v.go(c.at), ondblclick: () => tempoAt(c.at) }, `♩ ${c.bpm}`)),
+      ...v.talk.pins((t) => `${x(t)}px`))
     place()
   }
 

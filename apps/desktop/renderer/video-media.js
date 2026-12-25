@@ -2,7 +2,7 @@
 // decoders and encoders): small pictures and loudness for the timeline, and
 // the finished video. Loaded when a video is edited.
 
-import { Input, UrlSource, ALL_FORMATS, CanvasSink, AudioBufferSink, Output, StreamTarget, Mp4OutputFormat, MovOutputFormat, WebMOutputFormat, MkvOutputFormat, CanvasSource, AudioSampleSource, AudioSample, Quality, getFirstEncodableVideoCodec, getFirstEncodableAudioCodec } from 'mediabunny'
+import { Conversion, Input, UrlSource, ALL_FORMATS, CanvasSink, AudioBufferSink, Output, StreamTarget, Mp4OutputFormat, MovOutputFormat, WebMOutputFormat, MkvOutputFormat, CanvasSource, AudioSampleSource, AudioSample, Quality, getFirstEncodableVideoCodec, getFirstEncodableAudioCodec } from 'mediabunny'
 import { SECOND, lengthOf, showingAt, ownTime } from '@commonplace/video/model'
 import { mix, atRate } from '@commonplace/video/sound'
 import { talkIn, PEAKS } from '@commonplace/video/talk'
@@ -50,6 +50,47 @@ export async function loudness (src, tell, stopped = () => false) {
       if (++n % 400 === 0) { tell(out); await new Promise((resolve) => setTimeout(resolve)) }
     }
     tell(out)
+  } finally { input.dispose() }
+}
+
+// ---- lighter copies (video-light.js) --------------------------------------------------------------
+
+const LIGHT = 960 // the longer side
+const HEAVY = { pixels: 2000 * 1100, bits: 30e6 }
+
+// Whether a video is a lot to play while it's edited, and how big it is.
+export async function weigh (src) {
+  const input = openMedia(src)
+  try {
+    const track = await input.getPrimaryVideoTrack()
+    if (!track || !(await track.canDecode())) return { heavy: false }
+    const [width, height] = [await track.getDisplayWidth(), await track.getDisplayHeight()]
+    const { averageBitrate } = await track.computePacketStats(200)
+    return { width, height, heavy: width * height > HEAVY.pixels || averageBitrate > HEAVY.bits }
+  } finally { input.dispose() }
+}
+
+export async function planLight (src) {
+  const input = openMedia(src)
+  const track = await input.getPrimaryVideoTrack()
+  const [w, h] = [await track.getDisplayWidth(), await track.getDisplayHeight()]
+  const k = Math.min(1, LIGHT / Math.max(w, h))
+  const size = { width: Math.round((w * k) / 2) * 2, height: Math.round((h * k) / 2) * 2 }
+  const made = await choose('mp4', size)
+  const bits = 2.5e6
+  return { input, size, bits, ...made, bytes: Math.round(((bits + 128e3) * (await input.computeDuration())) / 8) }
+}
+
+export async function makeLight ({ input, size, bits, format, video, audio }, { write, tell, signal }) {
+  const output = new Output({ format, target: new StreamTarget(new WritableStream({ write: (c) => write(c.position, c.data) }), { chunked: true, chunkSize: 4 * 1024 * 1024 }) })
+  try {
+    // (Whole pictures often, so going anywhere in it is quick.)
+    const work = await Conversion.init({ input, output, tracks: 'primary', showWarnings: false, video: { ...size, fit: 'fill', codec: video, quality: new Quality({ bitrate: bits }), keyFrameInterval: 0.5, forceTranscode: true }, audio: audio ? { codec: audio, quality: new Quality({ bitrate: 128e3 }) } : { discard: true } })
+    if (!work.isValid) throw new Error('A lighter copy of this kind of video can’t be made here.')
+    work.onProgress = tell
+    signal.addEventListener('abort', () => work.cancel(), { once: true })
+    await work.execute()
+    if (signal.aborted) throw new Error('Stopped.')
   } finally { input.dispose() }
 }
 

@@ -246,7 +246,9 @@ function drawWords (ctx, title, b) {
 // ---- the player --------------------------------------------------------------------------------
 
 // url(source): the address of '' (this video) or another file, a promise.
+// sizeOf(source): how big it really is, when a lighter copy plays for it.
 // loud: the files' loudness (video-loud.js), for music that dips under talk.
+// onSize(): how big the video comes out is known, or another.
 // onFrame(t): after each frame is drawn. onState(): playing or not.
 // A frame of a design kept in the video, ready to be drawn at any moment, or
 // null when it isn't there. (No larger than a video needs it.)
@@ -267,7 +269,7 @@ export async function openDrawing (ydoc, item) {
   } finally { open.ydoc.destroy() }
 }
 
-export function createPlayer ({ ydoc, duration, url, canvas, loud, onFrame = () => {}, onState = () => {}, onMissing = () => {} }) {
+export function createPlayer ({ ydoc, duration, url, sizeOf: realSize = () => null, canvas, loud, onFrame = () => {}, onState = () => {}, onSize = () => {}, onMissing = () => {} }) {
   const gl = createPhotoRenderer(document.createElement('canvas'), { onReady: () => wake() })
   const ctx = canvas.getContext('2d', { alpha: false })
   const reels = new Map() // clip or sound id -> { el, gain, image, missing }
@@ -438,13 +440,13 @@ export function createPlayer ({ ydoc, duration, url, canvas, loud, onFrame = () 
     }
     if (r?.image) return { image: r.image, width: r.image.width, height: r.image.height }
     const m = r?.el
-    return m && m.readyState >= 2 && m.videoWidth ? { image: m, width: m.videoWidth, height: m.videoHeight } : null
+    return m && m.readyState >= 2 && m.videoWidth ? { image: m, width: m.videoWidth, height: m.videoHeight, ...realSize(clip.source) } : null
   }
 
   function paint () {
     const on = showingAt(all.clips, t).at(-1).clip
     const p = pictureOf(on)
-    if (all.clips[0].id === on.id && p) first = { width: p.width, height: p.height }
+    if (all.clips[0].id === on.id && p && (first?.width !== p.width || first.height !== p.height)) { first = { width: p.width, height: p.height }; onSize() }
     const alone = only && [...all.clips, ...all.overs].find((c) => c.id === only.id)
     const q = alone && (alone.kind === 'grade' ? { image: canvas, ...shown } : pictureOf(alone))
     if (alone && alone.kind !== 'grade' && q && t >= alone.start && t < alone.end) {
@@ -505,6 +507,8 @@ export function createPlayer ({ ydoc, duration, url, canvas, loud, onFrame = () 
     // renderer }. null: everything.
     showAlone (what) { only = what; wake() },
     redraw: wake,
+    // (What plays for a source is another file now.)
+    again (source) { for (const [id, r] of [...reels]) if (r.source === source) letGo(id); wake() },
     destroy () { gone = true; cancelAnimationFrame(frame); for (const id of [...reels.keys()]) letGo(id); audio?.close(); gl.destroy() }
   }
 }
