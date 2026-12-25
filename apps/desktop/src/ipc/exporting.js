@@ -21,7 +21,7 @@ import { tableCsv } from '@commonplace/tables/csv'
 import { exportCsv as tasksCsv, exportMarkdown as tasksMarkdown } from '@commonplace/tasks/convert'
 import { exportDrawio } from '@commonplace/whiteboard/drawio'
 import { exportExcalidraw } from '@commonplace/whiteboard/excalidraw'
-import * as pdfTools from '../pdf-tools.js'
+import { booklet, forShop, sideBySide } from '../pdf-print.js'
 import { plainText, readingPage, picturePages, sheetTables } from '../reading-page.js'
 
 // A header or footer for Chromium's PDF printer, which fills in the page numbers.
@@ -103,7 +103,7 @@ export function registerExporting (handle, main) {
 
   // A file as a PDF. (Documents and slides come laid out by the window.)
   async function pdfOf (doc, file, payload) {
-    if (file.kind === 'design') return designPdf(payload.frames)
+    if (file.kind === 'design') return designPdf(payload)
     if (file.kind === 'slides') return printPage(payload.page, { pageSize: { width: 13.333, height: 7.5 }, margins: { top: 0, right: 0, bottom: 0, left: 0 }, printBackground: true })
     // (A dashboard: one page, the size it is.)
     if (file.kind === 'dashboard') return printPage(payload.page, { pageSize: { width: Math.min(100, payload.width / 96), height: Math.min(180, payload.height / 96) }, margins: { top: 0, right: 0, bottom: 0, left: 0 }, printBackground: true })
@@ -139,21 +139,19 @@ export function registerExporting (handle, main) {
     return main.saveAs(file.title, 'html', readingPage({ title: file.title || 'Untitled', by: main.drive.me().name, html, wide }, { password: String(password || '') }), 'Web page')
   })
 
-  // A design's frames as a PDF, a page each at the frame's size: each is
-  // printed (as vector) in a hidden window, then the pages are put together.
-  async function designPdf (frames) {
+  // A design's frames as a PDF, a page each at the frame's size, printed as
+  // vector in one go; a publication's then made ready for where it's going.
+  async function designPdf ({ frames, faces = '', print = null }) {
     if (!Array.isArray(frames) || !frames.length) throw new Error('There’s no frame to export.')
-    const pages = []
-    const page = new BrowserWindow({ show: false, webPreferences: { sandbox: true, javascript: false } })
-    try {
-      for (const f of frames.slice(0, 200)) {
-        const w = Math.max(1, Number(f.w) || 1)
-        const h = Math.max(1, Number(f.h) || 1)
-        const html = `<!doctype html><meta charset="utf-8"><style>@page{size:${w}px ${h}px;margin:0}html,body{margin:0}svg{display:block}</style>${String(f.svg || '')}`
-        await page.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
-        pages.push(await page.webContents.printToPDF({ pageSize: { width: w / 96, height: h / 96 }, margins: { top: 0, right: 0, bottom: 0, left: 0 }, printBackground: true, preferCSSPageSize: true }))
-      }
-    } finally { page.destroy() }
-    return pages.length === 1 ? pages[0] : pdfTools.mergePdfs(pages)
+    const list = frames.slice(0, 1000).map((f) => ({ svg: String(f.svg || ''), w: Math.max(1, Number(f.w) || 1), h: Math.max(1, Number(f.h) || 1) }))
+    const sizes = [...new Set(list.map((f) => `${f.w}x${f.h}`))]
+    const named = (f) => `s${sizes.indexOf(`${f.w}x${f.h}`)}`
+    const css = sizes.map((x, i) => { const [w, h] = x.split('x'); return `@page s${i}{size:${w}px ${h}px;margin:0}` }).join('')
+    const html = `<!doctype html><html><head><meta charset="utf-8"><style>${faces}${css}html,body{margin:0}section{break-after:page;overflow:hidden;line-height:0}section:last-child{break-after:auto}svg{display:block}</style></head><body>${list.map((f) => `<section style="page:${named(f)};width:${f.w}px;height:${f.h}px">${f.svg}</section>`).join('')}</body></html>`
+    const pdf = await printPage(html, { pageSize: { width: list[0].w / 96, height: list[0].h / 96 }, margins: { top: 0, right: 0, bottom: 0, left: 0 }, printBackground: true, preferCSSPageSize: true })
+    if (!print) return pdf
+    if (print.shop) return forShop(pdf, { bleed: (Number(print.bleed) || 0) * 0.75, marks: print.marks, black: print.black })
+    if (print.fold) return booklet(pdf)
+    return print.spreads ? sideBySide(pdf) : pdf
   }
 }

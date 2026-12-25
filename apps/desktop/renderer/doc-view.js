@@ -325,7 +325,9 @@ async function exportAs (format) {
   let unprint = null
   try {
     o.flush()
-    const { payload, note, print } = await o.view.exportPayload(format)
+    const made = await o.view.exportPayload(format)
+    if (!made) return // (asked how, and changed their mind)
+    const { payload, note, print } = made
     if (print) unprint = print()
     const saved = await cp.exportFile(o.docId, format, print ? { ...payload, page: await printable() } : payload)
     if (saved) toast(note ? `Saved ${saved}, ${note}` : `Saved ${saved}`)

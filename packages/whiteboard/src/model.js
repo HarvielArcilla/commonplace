@@ -274,8 +274,8 @@ export function preview (ydoc) {
 }
 
 // A small picture of the board: shapes scaled into 160 x 100.
-export function thumbnail (ydoc) {
-  const shapes = allShapes(ydoc).slice(-60)
+export function thumbnail (ydoc, all = allShapes(ydoc)) {
+  const shapes = all.slice(-60)
   const box = extent(shapes)
   if (!box) return { shapes: [] }
   const k = Math.min(160 / Math.max(box.w, 1), 100 / Math.max(box.h, 1), 0.5)

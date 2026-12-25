@@ -360,7 +360,7 @@ export class Drive extends EventEmitter {
   apps () {
     return [...this.appsByType.values()]
       .filter((a) => !a.hidden)
-      .map((a) => ({ type: a.type, kind: a.kind, name: a.name, description: a.description, exports: a.exports || [] }))
+      .map((a) => ({ type: a.type, kind: a.kind, name: a.name, description: a.description, exports: a.exports || [], starts: a.starts || [] }))
   }
 
   // When someone else last changed it and who, and when I did.

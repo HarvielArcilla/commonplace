@@ -5,12 +5,14 @@
 
 import { shapeSvg as boardShapeSvg, turned, wrap, textBox, DEFS } from '@commonplace/whiteboard/render'
 import { extent } from '@commonplace/whiteboard/model'
-import { FONTS, FILLED, childrenOf, paintOrder } from './model.js'
+import { stackOf } from '@commonplace/type'
+import { FACE, FILLED, childrenOf, paintOrder } from './model.js'
 import { nodesD, onCanvas, polygonPoints } from './path.js'
 
 const INK = '#1f2430'
+const LABEL = '"Source Serif 4", Georgia, serif'
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-const family = (s) => FONTS[s.font] || FONTS.serif
+const family = (s) => stackOf(s.font || FACE)
 const num = (x, or, lo = -Infinity, hi = Infinity) => Math.max(lo, Math.min(hi, Number.isFinite(x) ? x : or))
 // (Ids in what's exported belong to it alone.)
 const own = (s, what) => `${what}-${esc(s.id)}`
@@ -35,6 +37,20 @@ function words (s, measure) {
   const base = top + size * 0.8 + (lh - size * 1.3) / 2
   const tspans = lines.map((l, i) => `<tspan x="${x}" y="${base + i * lh}">${esc(l) || ' '}</tspan>`).join('')
   return `<text font-family="${esc(family(s))}" font-size="${size}"${s.weight ? ` font-weight="${s.weight}"` : ''}${s.italic ? ' font-style="italic"' : ''}${s.under ? ' text-decoration="underline"' : ''}${track ? ` letter-spacing="${track}"` : ''} fill="${esc(color || INK)}"${anchor} xml:space="preserve">${tspans}</text>`
+}
+
+// A story's lines, where story.js put them.
+function storyLines ({ laid }) {
+  if (!laid) return ''
+  const r = (n) => Math.round(n * 100) / 100
+  const attrs = new Map(Object.entries(laid.styles).map(([k, st]) => [k, `font-family="${esc(family(st))}" fill="${esc(st.color || INK)}"${st.track ? ` letter-spacing="${st.track * st.size}"` : ''}`]))
+  return laid.lines.map((l) => {
+    const st = laid.styles[l.style]
+    const how = `${attrs.get(l.style)} font-size="${r(l.size || st.size)}"`
+    const run = ([t, b, i]) => { const [w, it] = [b ? Math.max(700, st.weight) : st.weight, i !== st.italic]; return b || i ? `<tspan font-weight="${w}"${it !== st.italic ? ` font-style="${it ? 'italic' : 'normal'}"` : ''}>${esc(t)}</tspan>` : esc(t) }
+    const at = (x) => `<text x="${r(x)}" y="${r(l.y)}" ${how} font-weight="${st.weight}"${st.italic ? ' font-style="italic"' : ''}`
+    return `${l.mark ? `${at(l.markX)}>${esc(l.mark)}</text>` : ''}${at(l.x)}${l.gap ? ` word-spacing="${r(l.gap)}"` : ''} xml:space="preserve">${l.runs.map(run).join('')}</text>${l.row ? `${at(l.end)} text-anchor="end">${esc(l.row)}</text>` : ''}`
+  }).join('')
 }
 
 // A fill: one color, or one into another.
@@ -108,10 +124,16 @@ function plain (s, how) {
   switch (s.type) {
     case 'frame': {
       const { fill, defs } = fillOf({ ...s, color: s.color || '#ffffff' })
-      return `${exporting ? '' : `<text x="${x}" y="${y - 10}" font-family="${esc(FONTS.serif)}" font-size="${Math.max(14, Math.min(28, w / 40))}" fill="#6b6f7a">${esc(s.name || 'Frame')}</text>`}${defs ? `<defs>${defs}</defs>` : ''}<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${s.radius || 0}" fill="${fill}"${lineOf(s) || (exporting ? '' : ' stroke="#d6d4cf" stroke-width="1"')}/>`
+      // (A page with a bleed is painted out to it.)
+      const out = exporting ? how.bleed || 0 : 0
+      const name = exporting ? '' : `<text x="${x}" y="${y - 10}" font-family="${esc(LABEL)}" font-size="${Math.max(14, Math.min(28, w / 40))}" fill="#6b6f7a">${esc(s.name || 'Frame')}</text>`
+      const under = s.under ? `<g clip-path="url(#clip-${esc(s.id)})">${s.under.map((c) => shapeSvg(c, { ...how, exporting: true, masks: s.under })).join('')}</g>` : ''
+      return `${name}${defs ? `<defs>${defs}</defs>` : ''}<rect x="${x - out}" y="${y - out}" width="${w + out * 2}" height="${h + out * 2}" rx="${s.radius || 0}" fill="${fill}"${lineOf(s) || (exporting ? '' : ' stroke="#d6d4cf" stroke-width="1"')}/>${under}`
     }
+    case 'story':
+      return dressed(s, storyLines(s) || (exporting ? '' : `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="transparent"/>`))
     case 'component':
-      return exporting ? '' : `<text x="${x}" y="${y - 10}" font-family="${esc(FONTS.serif)}" font-size="16" fill="#7a4fb0">◆ ${esc(s.name || 'Component')}</text><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#7a4fb0" stroke-width="1.5" stroke-dasharray="6 4"/>`
+      return exporting ? '' : `<text x="${x}" y="${y - 10}" font-family="${esc(LABEL)}" font-size="16" fill="#7a4fb0">◆ ${esc(s.name || 'Component')}</text><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#7a4fb0" stroke-width="1.5" stroke-dasharray="6 4"/>`
     case 'instance': {
       // A copy: the component's shapes, moved and scaled into this box, the
       // words that are its own in place of theirs.
@@ -141,10 +163,13 @@ export function clipOf (s, shapeOf) {
   return f?.type === 'frame' ? `url(#clip-${esc(f.id)})` : null
 }
 
+// (A page's things may reach over its fold, and out to the bleed.)
+const clipRect = (f) => { const b = f.spread || f; return `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="${f.spread ? 0 : f.radius || 0}"/>` }
+
 // What shapes are cut to: their frames, and the masks of their groups.
 export function frameClips (shapes) {
   return shapes.map((f) => (f.type === 'frame'
-    ? `<clipPath id="clip-${esc(f.id)}"><rect x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}" rx="${f.radius || 0}"/></clipPath>`
+    ? `<clipPath id="clip-${esc(f.id)}">${clipRect(f)}</clipPath>`
     : f.mask && (FILLED.has(f.type) || f.type === 'image') ? `<clipPath id="${own(f, 'mask')}">${outlineSvg(f, ` clip-rule="evenodd"${f.turn ? ` transform="rotate(${f.turn} ${f.x + f.w / 2} ${f.y + f.h / 2})"` : ''}`)}</clipPath>` : '')).join('')
 }
 const styled = (s) => (blendOf(s) ? ` style="mix-blend-mode:${blendOf(s)}"` : '')
@@ -167,14 +192,19 @@ export function designSvg (shapes, { measure, padding = 40, background = '#f3f2e
 }
 
 // One frame as a standalone SVG: the frame and what's on it, at the
-// frame's own size.
-export function frameSvg (shapes, frameId, { measure }) {
+// frame's own size. bleed: how much past a page's edge to draw too.
+export function frameSvg (shapes, frameId, { measure, bleed = 0, attrs = '' }) {
   const byId = new Map(shapes.map((s) => [s.id, s]))
   const f = byId.get(frameId)
   if (f?.type !== 'frame') return null
   const shapeOf = (id) => byId.get(id) || null
   const kids = (id) => childrenOf(shapes, id)
-  const mine = new Set(kids(frameId).map((c) => c.id))
-  const body = [f, ...paintOrder(shapes).filter((s) => mine.has(s.id))].map((s) => { const svg = shapeSvg(s, { measure, shapeOf, childrenOf: kids, exporting: true, masks: shapes }); return blendOf(s) ? `<g${styled(s)}>${svg}</g>` : svg }).join('')
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(f.w)}" height="${Math.round(f.h)}" viewBox="${f.x} ${f.y} ${f.w} ${f.h}">${DEFS}<defs>${frameClips(shapes.filter((s) => s.mask && mine.has(s.id)))}<clipPath id="cp-frame"><rect x="${f.x}" y="${f.y}" width="${f.w}" height="${f.h}" rx="${f.radius || 0}"/></clipPath></defs><g clip-path="url(#cp-frame)">${body}</g></svg>`
+  // (What's on the page beside it can reach onto this one.)
+  const mine = new Set([f.id, ...(f.mate && byId.has(f.mate) ? [f.mate] : [])].flatMap((id) => [id, ...kids(id).map((c) => c.id)]))
+  const list = paintOrder(shapes).filter((s) => mine.has(s.id))
+  const how = { measure, shapeOf, childrenOf: kids, exporting: true, masks: shapes, bleed }
+  const body = list.map((s) => { const svg = shapeSvg(s, how); return blendOf(s) ? `<g${styled(s)}>${svg}</g>` : svg }).join('')
+  const box = { x: f.x - bleed, y: f.y - bleed, w: f.w + bleed * 2, h: f.h + bleed * 2 }
+  const clips = [...list, ...list.flatMap((s) => s.under || [])].filter((s) => s.mask || s.spread)
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(box.w)}" height="${Math.round(box.h)}" viewBox="${box.x} ${box.y} ${box.w} ${box.h}"${attrs}>${DEFS}<defs>${frameClips(clips)}<clipPath id="cp-${esc(f.id)}"><rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" rx="${bleed ? 0 : f.radius || 0}"/></clipPath></defs><g clip-path="url(#cp-${esc(f.id)})">${body}</g></svg>`
 }

@@ -22,6 +22,8 @@ import { addShape, readShape, allShapes, bounds, deleteShapes, regrouped, update
 import { arranged, isFlow, keptIn } from './flow.js'
 import { colored, readColors } from './colors.js'
 import { combined } from './combine.js'
+import { addPage, inBook, mastersIn, paged, pagesIn, readBook } from './book.js'
+import { continueIn, dropStories, framesOf, newStory, storyText, told } from './story.js'
 
 export const FRAME_SIZES = [
   ['Poster', [['A4', 794, 1123], ['US Letter', 816, 1056], ['A3', 1123, 1587]]],
@@ -29,19 +31,14 @@ export const FRAME_SIZES = [
   ['Screens', [['Phone', 390, 844], ['Tablet', 834, 1194], ['Laptop', 1440, 900], ['Slide', 1920, 1080]]]
 ]
 
-export const FONTS = {
-  serif: '"Iowan Old Style", Charter, "Sitka Text", Cambria, Georgia, serif',
-  sans: '-apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif',
-  display: '"Didot", "Bodoni 72", "Bodoni MT", "Playfair Display", Georgia, serif',
-  rounded: '"SF Pro Rounded", "Nunito", "Varela Round", system-ui, sans-serif',
-  mono: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace'
-}
-export const FONT_NAMES = { serif: 'Serif', sans: 'Sans serif', display: 'Display', rounded: 'Rounded', mono: 'Monospace' }
+// What words are set in unless they say: a typeface by its name, one of ours
+// (@commonplace/type) or one installed on a computer.
+export const FACE = 'Source Serif 4'
 
 // Frames and components hold other shapes. Boxes are resized from a
 // corner; some shapes hold words (as on a board).
 export const CONTAINERS = new Set(['frame', 'component'])
-export const BOX_TYPES = new Set([...BOXES, 'frame', 'image', 'component', 'instance', 'path', 'polygon'])
+export const BOX_TYPES = new Set([...BOXES, 'frame', 'image', 'component', 'instance', 'path', 'polygon', 'story'])
 export const FILLED = new Set(['rect', 'ellipse', 'polygon', 'path'])
 
 // How a shape can look, beyond where it is: what's copied from one to
@@ -50,9 +47,19 @@ export const STYLE = ['color', 'color2', 'fillStyle', 'fillTurn', 'stroke', 'str
 export const BLENDS = [['normal', 'Normal'], ['multiply', 'Multiply'], ['screen', 'Screen'], ['overlay', 'Overlay'], ['soft-light', 'Soft light'], ['hard-light', 'Hard light'], ['darken', 'Darken'], ['lighten', 'Lighten'], ['difference', 'Difference'], ['color', 'Color'], ['luminosity', 'Lightness']]
 export const TEXT_TYPES = HAS_TEXT
 
-// Everything as it's drawn: what's in a flow where it goes, colors looked
-// up, and what's hidden left out. moving: ids being dragged now.
-export const readyShapes = (ydoc, moving) => colored(arranged(allShapes(ydoc), moving), readColors(ydoc)).filter((s) => !s.hidden)
+// Where everything is: pages in their places, and what's in a flow in its.
+// moving: ids being dragged now.
+export const placed = (ydoc, moving) => arranged(paged(allShapes(ydoc), readBook(ydoc)), moving)
+
+// Everything as it's drawn: in place, stories set into their frames (given a
+// way to measure words), colors looked up, and what's hidden left out.
+export function readyShapes (ydoc, moving, measure = null) {
+  const colors = readColors(ydoc)
+  const shapes = colored(placed(ydoc, moving), colors)
+  return told(ydoc, shapes, readBook(ydoc), colors, measure).filter((s) => !s.hidden)
+}
+// The typefaces it uses.
+export const facesIn = (shapes) => [...new Set(shapes.flatMap((s) => [s.type === 'story' || s.text ? s.font || FACE : null, ...(s.laid ? Object.values(s.laid.styles).map((x) => x.font) : []), ...(s.under ? facesIn(s.under) : [])]).filter(Boolean))]
 
 // ---- structure (plain shapes, as from allShapes) -----------------------------
 
@@ -85,7 +92,14 @@ export function paintOrder (shapes) {
     under.get(p).push(s)
   }
   const out = []
-  const walk = (pid) => { for (const s of under.get(pid) || []) { out.push(s); walk(s.id) } }
+  const walk = (pid) => {
+    const list = under.get(pid) || []
+    // (Pages first, then what's on them: something can lie across two.)
+    const pages = pid ? [] : list.filter(inBook)
+    out.push(...pages)
+    for (const s of pages) walk(s.id)
+    for (const s of list) if (pid || !inBook(s)) { out.push(s); walk(s.id) }
+  }
   walk(null)
   return out
 }
@@ -110,8 +124,9 @@ export function withChildren (ydoc, ids) {
 // Puts shapes on the frame or into the component under their middle (or
 // takes them off, onto the canvas). Frames and components stay on the canvas.
 export function adopt (ydoc, ids) {
-  const shapes = allShapes(ydoc)
   ydoc.transact(() => {
+    settle(ydoc)
+    const shapes = allShapes(ydoc)
     for (const id of ids) {
       const s = readShape(ydoc, id)
       if (!s || CONTAINERS.has(s.type) || s.type === 'connector') continue
@@ -131,7 +146,7 @@ export function adopt (ydoc, ids) {
 // the next drag begins from what everyone sees.
 export function settle (ydoc) {
   const was = allShapes(ydoc)
-  const now = arranged(was)
+  const now = placed(ydoc)
   was.forEach((s, i) => {
     const n = now[i]
     if (n === s) return
@@ -177,10 +192,16 @@ export function combine (ydoc, ids, how) {
 
 // Deleting a frame or component deletes what's on it, and a component's
 // copies go with it.
+// (A story goes with the last of its frames.)
 export function removeShapes (ydoc, ids) {
-  const gone = new Set(withChildren(ydoc, ids))
-  for (const s of allShapes(ydoc)) if (s.type === 'instance' && gone.has(s.ref)) gone.add(s.id)
-  deleteShapes(ydoc, [...gone])
+  ydoc.transact(() => {
+    const gone = new Set(withChildren(ydoc, ids))
+    const shapes = allShapes(ydoc)
+    for (const s of shapes) if (s.type === 'instance' && gone.has(s.ref)) gone.add(s.id)
+    const stories = shapes.filter((s) => s.type === 'story' && gone.has(s.id)).map((s) => s.story)
+    deleteShapes(ydoc, [...gone])
+    if (stories.length) dropStories(ydoc, stories)
+  })
 }
 
 // Copies, a little offset; a frame's shapes come along onto the new frame.
@@ -188,10 +209,14 @@ export function copyShapes (ydoc, ids, offset = 24) {
   const out = []
   const map = new Map()
   const groups = new Map()
+  const copied = new Map() // story -> its copy
   ydoc.transact(() => {
     const list = withChildren(ydoc, ids).map((id) => readShape(ydoc, id)).filter(Boolean)
     for (const s of paintOrder(list)) {
       const { id, parent, ...rest } = s
+      // (A copy of a story's frame has the words too, as a story of its own.)
+      if (s.type === 'story') { if (!copied.has(s.story)) copied.set(s.story, newStory(ydoc, storyText(ydoc, s.story)?.toString() || '')); rest.story = copied.get(s.story) }
+      if (Number.isFinite(s.master)) rest.master = (mastersIn(allShapes(ydoc)).at(-1)?.master ?? 0) + 1
       const copy = addShape(ydoc, { ...rest, ...regrouped(s.group, groups), x: s.x + offset, y: s.y + offset, text: s.text || '' })
       const home = map.get(parent) || parent
       if (home) ydoc.getMap(SHAPES).get(copy).set('parent', home)
@@ -259,6 +284,48 @@ export const frames = (ydoc) => allShapes(ydoc).filter((s) => s.type === 'frame'
 
 export function preview (ydoc) {
   const list = frames(ydoc)
+  const pages = pagesIn(list).length
+  if (pages) return `${pages} page${pages === 1 ? '' : 's'}`
   if (!list.length) return 'No frames yet'
   return list.slice(0, 4).map((f) => f.name || 'Frame').join(' · ')
+}
+
+// ---- publications: a story and its pages ------------------------------------------------------
+
+const MOST_PAGES = 400
+// Pages at the end of a story for the words there's no room for: as many as
+// they take. Returns how many were added.
+export function addUntilFits (ydoc, story, measure) {
+  let added = 0
+  ydoc.transact(() => {
+    settle(ydoc)
+    const look = () => { const all = readyShapes(ydoc, undefined, measure); return { all, frames: framesOf(all, story) } }
+    let { all, frames: list } = look()
+    const pageOf = (s) => all.find((p) => p.id === s?.parent)
+    let after = pagesIn(all).findLast((p) => list.some((f) => f.parent === p.id))?.id || null
+    const from = pageOf(list.at(-1))?.from
+    const mine = []
+    while (list.length && list.at(-1).laid?.over > 0 && added < MOST_PAGES) {
+      // (Guessed from how many fit on the last one, a little under, then again.)
+      const full = list.at(-1).laid.lines.reduce((n, l) => n + l.runs.reduce((m, r) => m + r[0].trim().split(' ').length, 0), 0)
+      const more = mine.length ? Math.max(1, Math.floor(list.at(-1).laid.over / Math.max(40, full) * 0.9)) : 1
+      for (let i = 0; i < more && added < MOST_PAGES; i++, added++) {
+        after = addPage(ydoc, { after, from })
+        mine.push(after)
+        continueIn(ydoc, story, { x: 0, y: 0, w: 100, h: 100, fills: true, parent: after })
+      }
+      ;({ all, frames: list } = look())
+    }
+    // One too many, if the guess was.
+    while (mine.length && list.length > 1 && !list.at(-1).laid?.lines.length) { removeShapes(ydoc, [mine.pop()]); added--; list.pop() }
+    settle(ydoc)
+  })
+  return added
+}
+
+// Frames that fill their margins, picked up or stretched: from here on they
+// stay where they're put.
+export function letGo (ydoc, ids) {
+  const now = placed(ydoc).filter((s) => ids.includes(s.id) && s.type === 'story' && s.fills)
+  if (now.length) ydoc.transact(() => { for (const { id, x, y, w, h, cols, gutter } of now) updateShape(ydoc, id, { x, y, w, h, cols, gutter, fills: false }) })
 }

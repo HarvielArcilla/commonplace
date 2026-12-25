@@ -42,7 +42,7 @@ export async function carried (names) {
     const face = faceNamed(name)
     if (!face) continue
     if (!kept.has(name)) {
-      kept.set(name, Promise.all(filesOf(face.id).filter((f) => /-latin-(?!ext)/.test(f.file)).map(async (f) => {
+      kept.set(name, Promise.all(filesOf(face.id).filter((f) => f.range.startsWith('U+0')).map(async (f) => {
         const url = `data:font/woff2;base64,${(await cp.typeFile(f.file)).toBase64()}`
         return `@font-face{font-family:"${face.name}";font-style:${f.style};font-weight:${f.weight};src:url("${url}") format("woff2")}`
       })).then((list) => list.join('')))
@@ -51,6 +51,8 @@ export async function carried (names) {
   }
   return out.join('')
 }
+
+export const withFaces = async (svg, names) => { const css = await carried(names); return css ? svg.replace(/^(<svg[^>]*>)/, `$1<style>${css}</style>`) : svg }
 
 // What's installed on this computer, by name (asked for once).
 let installed = null

@@ -3,15 +3,19 @@
 // rows or nothing; designInspector puts them together.
 
 import { readShape, updateShape, allShapes, bounds, SHAPES } from '@commonplace/whiteboard/model'
-import { FRAME_SIZES, FONT_NAMES, TEXT_TYPES, CONTAINERS, FILLED, BLENDS, childrenOf, adopt, frames, settle, detachInstance } from '@commonplace/design/model'
+import { FACE, FRAME_SIZES, TEXT_TYPES, CONTAINERS, FILLED, BLENDS, childrenOf, adopt, frames, settle, detachInstance } from '@commonplace/design/model'
 import { KEEPS } from '@commonplace/design/flow'
 import { readColors, addColor, setColor, removeColor } from '@commonplace/design/colors'
-import { el, openMenu } from './ui.js'
+import { inBook } from '@commonplace/design/book'
+import { el } from './ui.js'
+import { button, buttons, choice, color, grid, num, row, section, slide, tick } from './insp-parts.js'
+import { facePicker } from './face-picker.js'
+import { PAPER, POINT, WEIGHTS, aroundSection, bookSections, pageSection, storySection } from './design-book.js'
 import { playDesign, ARRIVES } from './design-play.js'
 import { shareSelf, showBox, render, shapeNow } from './canvas-view.js'
 
 const INK = '#1f2430'
-const NAMES = { frame: 'Frame', image: 'Image', component: 'Component', instance: 'Copy of a component', text: 'Text', rect: 'Rectangle', ellipse: 'Ellipse', polygon: 'Polygon', path: 'Path', line: 'Line', pen: 'Drawing' }
+const NAMES = { frame: 'Frame', image: 'Image', component: 'Component', instance: 'Copy of a component', text: 'Text', rect: 'Rectangle', ellipse: 'Ellipse', polygon: 'Polygon', path: 'Path', line: 'Line', pen: 'Drawing', story: 'Story' }
 
 // Drawn again whenever the selection or the shapes change, but not while
 // something in it is being typed in or dragged (that would lose hold of it).
@@ -21,13 +25,14 @@ export function designInspector (v) {
   const sel = [...v.selected].map((id) => readShape(v.ydoc, id)).filter(Boolean)
   const colors = readColors(v.ydoc)
   const ids = sel.map((s) => s.id).join()
-  const sig = JSON.stringify([sel, v.writable, colors])
+  const now = sel.length === 1 ? v.shapeOf(sel[0].id) : null
+  const sig = JSON.stringify([sel, now, v.writable, colors, v.bookSig, v.book ? v.shapes.length : 0])
   const busy = panel.contains(document.activeElement) && document.activeElement.matches('input[type="text"], input[type="number"], input[type="range"], textarea')
   if ((busy && panel.dataset.ids === ids) || panel.dataset.sig === sig) return
   panel.dataset.sig = sig
   panel.dataset.ids = ids
   const c = context(v, sel, colors)
-  panel.replaceChildren(...(sel.length ? [heading(c), ...SECTIONS.map((part) => part(c))] : [...nothing(v), palette(c)]).filter(Boolean))
+  panel.replaceChildren(...(sel.length ? [heading(c), ...SECTIONS.map((part) => part(c))] : [...(v.book ? bookSections(c) : nothing(v)), palette(c)]).filter(Boolean))
   if (c.ro) panel.querySelectorAll('input, select, textarea, button').forEach((n) => { n.disabled = true })
 }
 
@@ -44,60 +49,6 @@ function context (v, sel, colors) {
     has: (t) => types.has(t),
     set: (patch) => v.ydoc.transact(() => { for (const s of sel) updateShape(v.ydoc, s.id, patch) })
   }
-}
-
-// ---- the controls ------------------------------------------------------------------
-
-const section = (title, ...rows) => el('section', { class: 'insp-section' }, el('h3', {}, title), ...rows.filter(Boolean))
-const row = (label, control) => el('label', { class: 'insp-row' }, el('span', {}, label), control)
-const grid = (...rows) => el('div', { class: 'insp-grid' }, ...rows.filter(Boolean))
-const button = (label, onclick, extra = {}) => el('button', { type: 'button', class: 'insp-button', onclick, ...extra }, label)
-const buttons = (...list) => el('div', { class: 'insp-buttons' }, ...list)
-const tick = (label, on, onPick) => el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: on ? '' : null, onchange: (e) => onPick(e.target.checked) }), label)
-
-// A number, typed, or nudged with the arrows (Shift: by ten).
-function num (value, onChange, { min, max, step = 1, label } = {}) {
-  const shown = value == null ? '' : String(Math.round(value * 100) / 100)
-  const say = (n) => { if (Number.isFinite(n)) onChange(Math.max(min ?? -Infinity, Math.min(max ?? Infinity, n))) }
-  return el('input', {
-    type: 'number', class: 'insp-num', value: shown, min, max, step: 'any', 'aria-label': label,
-    onchange: (e) => say(e.target.value === '' ? NaN : Number(e.target.value)),
-    onkeydown: (e) => {
-      if (e.key === 'Enter') e.target.blur()
-      const by = { ArrowUp: 1, ArrowDown: -1 }[e.key]
-      if (by) { e.preventDefault(); const n = Math.round((Number(e.target.value) + by * step * (e.shiftKey ? 10 : 1)) * 100) / 100; e.target.value = String(Math.max(min ?? -Infinity, Math.min(max ?? Infinity, n))); say(n) }
-    }
-  })
-}
-
-function slide (value, lo, hi, onInput, label) {
-  return el('input', { type: 'range', class: 'insp-slide', min: String(lo), max: String(hi), value: String(value), 'aria-label': label, oninput: (e) => onInput(Number(e.target.value)) })
-}
-
-function choice (value, options, onChange, label) {
-  const s = el('select', { class: 'insp-select', 'aria-label': label, onchange: (e) => onChange(e.target.value) }, ...options.map(([val, name]) => el('option', { value: String(val) }, name)))
-  s.value = String(value)
-  return s
-}
-
-// A color of its own, or one of the design's; and picked up from anywhere on
-// the screen. none: whether it can have none at all.
-function color (c, value, onChange, label, { none = false } = {}) {
-  const shared = c.colors.find((x) => value === `use:${x.id}`)
-  const now = shared?.value || (/^#[0-9a-f]{6}$/i.test(value || '') ? value : '#ffffff')
-  const input = el('input', { type: 'color', class: `insp-color${value === 'none' ? ' none' : ''}`, value: now, 'aria-label': label, onchange: (e) => onChange(e.target.value) })
-  const more = (e) => {
-    e.preventDefault()
-    openMenu(e.currentTarget, [
-      window.EyeDropper ? { label: 'Pick from the screen…', onSelect: async () => { try { onChange((await new window.EyeDropper().open()).sRGBHex) } catch {} } } : null,
-      none ? { label: 'None', onSelect: () => onChange('none') } : null,
-      { sep: true },
-      { heading: c.colors.length ? 'This design’s colors' : 'This design has no colors of its own yet' },
-      ...c.colors.map((x) => ({ label: x.name, hint: x.value, onSelect: () => onChange(`use:${x.id}`) })),
-      { label: 'Keep this one for everywhere', disabled: value === 'none' || Boolean(shared), onSelect: () => onChange(`use:${addColor(c.v.ydoc, now)}`) }
-    ], { label })
-  }
-  return el('span', { class: 'insp-pair' }, input, el('button', { type: 'button', class: 'insp-more', title: shared ? shared.name : 'More ways to choose', 'aria-label': `${label}: more ways to choose`, onclick: more }, shared ? shared.name : '▾'))
 }
 
 // ---- nothing selected ------------------------------------------------------------------
@@ -120,6 +71,7 @@ function palette (c) {
 // ---- the sections -----------------------------------------------------------------------
 
 function heading ({ one, sel, set }) {
+  if (one && inBook(one) && Number.isFinite(one.page)) return el('h2', { class: 'insp-title' }, 'Page')
   const title = one ? NAMES[one.type] || 'Shape' : `${sel.length} selected`
   return el('div', {}, el('h2', { class: 'insp-title' }, title), one && CONTAINERS.has(one.type)
     ? row('Name', el('input', { type: 'text', class: 'insp-text', value: one.name || '', onchange: (e) => set({ name: e.target.value.trim() || title }), onkeydown: (e) => { if (e.key === 'Enter') e.target.blur() } }))
@@ -127,22 +79,24 @@ function heading ({ one, sel, set }) {
 }
 
 function place ({ v, one, set }) {
-  if (!one) return null
+  if (!one || inBook(one)) return null
   const now = shapeNow(v, one.id) || one // (a frame may have put it somewhere)
   const home = one.parent ? shapeNow(v, one.parent) : null
   const [hx, hy] = [home?.x || 0, home?.y || 0]
   const size = one.type !== 'pen'
   // (A frame takes along what's on it, wherever the size comes from.)
-  const resize = (patch) => v.ydoc.transact(() => { const kids = CONTAINERS.has(one.type) ? childrenOf(allShapes(v.ydoc), one.id) : []; set(patch); if (kids.length) v.app.keep(v, one.id, one, kids); settle(v.ydoc) })
-  return section('Place',
+  const resize = (patch) => v.ydoc.transact(() => { v.app.held(v, [one.id]); const kids = CONTAINERS.has(one.type) ? childrenOf(allShapes(v.ydoc), one.id) : []; set(patch); if (kids.length) v.app.keep(v, one.id, one, kids); settle(v.ydoc) })
+  const { per, step, name } = v.book ? PAPER : { per: 1, step: 1, name: '' }
+  const own = (patch) => { v.app.held(v, [one.id]); set(patch) }
+  return section(name ? `Place, ${name}` : 'Place',
     grid(
-      row('X', num(now.x - hx, (n) => set({ x: n + hx }), { label: 'X' })),
-      row('Y', num(now.y - hy, (n) => set({ y: n + hy }), { label: 'Y' })),
-      size && row('W', num(now.w, (n) => resize({ w: n }), { min: 1, label: 'Width' })),
-      size && row('H', num(now.h, (n) => resize({ h: n }), { min: 1, label: 'Height' }))),
+      row('X', num(now.x - hx, (n) => own({ x: n + hx }), { label: 'X', per, step })),
+      row('Y', num(now.y - hy, (n) => own({ y: n + hy }), { label: 'Y', per, step })),
+      size && row('W', num(now.w, (n) => resize({ w: n }), { min: 1 / per, label: 'Width', per, step })),
+      size && row('H', num(now.h, (n) => resize({ h: n }), { min: 1 / per, label: 'Height', per, step }))),
     v.app.boxes.has(one.type) && !CONTAINERS.has(one.type) ? row('Turned', num(one.turn || 0, (n) => set({ turn: n }), { label: 'Turned, in degrees' })) : null,
-    home && !home.flow ? row('Holds', choice(one.keepX || 'start', KEEPS, (x) => set({ keepX: x }), 'Across, when its frame is resized')) : null,
-    home && !home.flow ? row('and down', choice(one.keepY || 'start', KEEPS, (x) => set({ keepY: x }), 'Down, when its frame is resized')) : null)
+    home && !home.flow && !v.book ? row('Holds', choice(one.keepX || 'start', KEEPS, (x) => set({ keepX: x }), 'Across, when its frame is resized')) : null,
+    home && !home.flow && !v.book ? row('and down', choice(one.keepY || 'start', KEEPS, (x) => set({ keepY: x }), 'Down, when its frame is resized')) : null)
 }
 
 function arrange ({ v, sel }) {
@@ -154,7 +108,7 @@ function arrange ({ v, sel }) {
 }
 
 function flow ({ one, set }) {
-  if (!one || !CONTAINERS.has(one.type)) return null
+  if (!one || !CONTAINERS.has(one.type) || inBook(one)) return null
   return section('Layout',
     row('Lays out', choice(one.flow || '', [['', 'By hand'], ['row', 'In a row'], ['column', 'In a column']], (x) => set({ flow: x }), 'How it lays out what’s on it')),
     one.flow ? grid(row('Gap', num(one.gap ?? 16, (n) => set({ gap: n }), { label: 'Gap' })), row('Edge', num(one.pad ?? 16, (n) => set({ pad: n }), { min: 0, label: 'Around the edge' }))) : null,
@@ -165,6 +119,7 @@ function flow ({ one, set }) {
 function frame (c) {
   const { one, set } = c
   if (one?.type !== 'frame') return null
+  if (inBook(one)) return section('Paper', ...fillRows(c, 'Color', '#ffffff'))
   const sizes = FRAME_SIZES.flatMap(([, list]) => list.map(([name, w, h]) => [`${w}x${h}`, `${name} · ${w} × ${h}`]))
   return section('Frame',
     row('Size', choice('', [['', 'Pick a size…'], ...sizes], (val) => { const [w, h] = val.split('x').map(Number); if (w) set({ w, h }) }, 'Size')),
@@ -197,7 +152,7 @@ function fill (c) {
 function line (c) {
   const { s, set } = c
   const plain = c.only('line', 'pen')
-  if (!plain && !c.sel.every((x) => FILLED.has(x.type) || x.type === 'frame')) return null
+  if (!plain && !c.sel.every((x) => FILLED.has(x.type) || (x.type === 'frame' && !inBook(x)))) return null
   const none = !plain && (!s.stroke || s.stroke === 'none')
   const usual = plain ? 3 : 2
   return section('Line',
@@ -220,10 +175,10 @@ function words (c) {
   if (!sel.length || written.length !== sel.length) return null
   const [t] = written
   return section('Text',
-    row('Font', choice(t.font || 'serif', Object.entries(FONT_NAMES), (x) => { v.font = x; set({ font: x }) }, 'Font')),
-    grid(row('Size', num(t.size || 18, (n) => { v.textSize = n; set({ size: n }) }, { min: 4, label: 'Text size' })),
+    row('Typeface', facePicker(t.font || FACE, (x) => { v.font = x; set({ font: x }) }, { class: 'insp-select' })),
+    grid(row('Size', num(t.size || 18, (n) => { v.textSize = n; set({ size: n }) }, { min: 3, label: v.book ? 'Text size, in points' : 'Text size', per: v.book ? POINT : 1 })),
       row('Lines', num(t.leading ?? 1.3, (n) => set({ leading: n }), { min: 0.5, max: 4, step: 0.05, label: 'Line spacing' }))),
-    row('Weight', choice(t.weight || 400, [[300, 'Light'], [400, 'Regular'], [600, 'Semibold'], [700, 'Bold'], [900, 'Black']], (x) => { v.weight = Number(x); set({ weight: Number(x) }) }, 'Weight')),
+    row('Weight', choice(t.weight || 400, WEIGHTS, (x) => { v.weight = Number(x); set({ weight: Number(x) }) }, 'Weight')),
     row('Letters', slide((t.track || 0) * 100, -10, 50, (x) => set({ track: x / 100 }), 'Space between letters')),
     row('Align', choice(t.align || (t.type === 'text' ? 'left' : 'center'), [['left', 'Left'], ['center', 'Center'], ['right', 'Right']], (x) => set({ align: x }), 'Align')),
     only('text') ? row('Color', color(c, t.color, (x) => { v.ink = x; set({ color: x }) }, 'Text color')) : row('Color', color(c, t.ink || INK, (x) => set({ ink: x }), 'Text color')),
@@ -265,7 +220,7 @@ function component ({ v, one, sel, has }) {
 
 // Where a click on it goes, when the design is tried out (design-play.js).
 function goes ({ v, one, set }) {
-  if (!one || CONTAINERS.has(one.type)) return null
+  if (!one || v.book || CONTAINERS.has(one.type)) return null
   const list = frames(v.ydoc).filter((f) => f.id !== one.parent)
   if (!list.length && !one.goes) return null
   return section('When it’s clicked',
@@ -274,7 +229,7 @@ function goes ({ v, one, set }) {
     one.goes ? button('Try it', () => playDesign(v)) : null)
 }
 
-const SECTIONS = [place, arrange, flow, frame, fill, line, image, words, effects, goes, component]
+const SECTIONS = [pageSection, storySection, place, arrange, flow, frame, fill, line, image, words, aroundSection, effects, goes, component]
 
 // ---- lining things up ---------------------------------------------------------------------
 

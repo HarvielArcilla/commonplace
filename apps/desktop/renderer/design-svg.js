@@ -5,7 +5,8 @@
 import { addShape, makeGroup } from '@commonplace/whiteboard/model'
 import { nodesFrom } from '@commonplace/design/combine'
 import { pathFields } from '@commonplace/design/path'
-import { FONTS, adopt } from '@commonplace/design/model'
+import { FACE, adopt } from '@commonplace/design/model'
+import { faceNamed, stackOf } from '@commonplace/type'
 
 const MOST = 2000
 const hex = (value) => {
@@ -66,7 +67,7 @@ export function svgIn (ydoc, text, at) {
         if (n.localName === 'text') {
           const b = n.getBBox()
           const [x, y] = to(b.x, b.y)
-          if (n.textContent.trim()) ids.push(addShape(ydoc, { type: 'text', x: at.x + x - 4, y: at.y + y - 4, w: b.width * k + 24, h: b.height * k + 8, text: n.textContent.trim(), size: parseFloat(css.fontSize) * k, weight: Number(css.fontWeight) >= 600 ? 700 : 400, font: /serif/.test(css.fontFamily) && !/sans/.test(css.fontFamily) ? 'serif' : 'sans', color: fill || '#1f2430', ...look }))
+          if (n.textContent.trim()) ids.push(addShape(ydoc, { type: 'text', x: at.x + x - 4, y: at.y + y - 4, w: b.width * k + 24, h: b.height * k + 8, text: n.textContent.trim(), size: parseFloat(css.fontSize) * k, weight: Number(css.fontWeight) >= 600 ? 700 : 400, font: faceFor(css.fontFamily), color: fill || '#1f2430', ...look }))
           continue
         }
         let read
@@ -83,6 +84,9 @@ export function svgIn (ydoc, text, at) {
   return ids
 }
 
+// The typeface of ours a list of them names, or the nearest kind.
+const faceFor = (list) => list.split(',').map((n) => n.trim().replace(/^["']|["']$/g, '')).find(faceNamed) || (/mono/i.test(list) ? 'JetBrains Mono' : /serif/i.test(list) && !/sans/i.test(list) ? FACE : 'Inter')
+
 // A shape's look, for whoever builds it as a page. (s: as it's drawn, its
 // colors looked up.)
 export function cssOf (s) {
@@ -90,7 +94,7 @@ export function cssOf (s) {
   const out = [`width: ${px(s.w)}`, `height: ${px(s.h)}`]
   const gradient = s.color2 && (s.fillStyle === 'line' ? `linear-gradient(${Math.round((s.fillTurn ?? 90) + 90)}deg, ${s.color}, ${s.color2})` : s.fillStyle === 'round' ? `radial-gradient(${s.color}, ${s.color2})` : null)
   if (s.type === 'text') {
-    out.push(`font-family: ${FONTS[s.font] || FONTS.serif}`, `font-size: ${px(s.size || 18)}`, `font-weight: ${s.weight || 400}`, `line-height: ${s.leading || 1.3}`, `color: ${s.color}`, `text-align: ${s.align || 'left'}`)
+    out.push(`font-family: ${stackOf(s.font || FACE)}`, `font-size: ${px(s.size || 18)}`, `font-weight: ${s.weight || 400}`, `line-height: ${s.leading || 1.3}`, `color: ${s.color}`, `text-align: ${s.align || 'left'}`)
     if (s.track) out.push(`letter-spacing: ${s.track}em`)
     if (s.italic) out.push('font-style: italic')
     if (s.caps) out.push('text-transform: uppercase')

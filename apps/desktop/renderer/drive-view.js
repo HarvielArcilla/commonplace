@@ -690,6 +690,7 @@ export function findHere (q) {
 // What can be done here, by name (go.js).
 export const doings = () => [
   ...state.apps.map((a) => ({ name: `New ${a.name.toLowerCase()}`, icon: kindIcon(a.kind), words: 'create make start', run: () => newDocument(a.type) })),
+  ...state.apps.flatMap((a) => a.starts.map((s) => ({ name: `New ${s.name.toLowerCase()}`, icon: kindIcon(a.kind), words: 'create make start pages', run: () => fromTemplate(s.template) }))),
   { name: 'New folder', icon: icons.folder, words: 'create make', run: newFolder },
   { name: 'New shared folder', icon: icons.sharedFolder, words: 'create make team', run: newSharedFolder },
   { name: 'Start from a template', icon: icons.template, run: () => templateGallery() },
@@ -701,12 +702,14 @@ export const doings = () => [
 ]
 
 const OFTEN = new Set(['markdown', 'paged', 'sheet', 'slides', 'table', 'project', 'task', 'whiteboard'])
+// (What an app also makes, set up another way: a design that's a publication.)
+const startEntry = (a, s) => ({ label: s.name, title: s.description, icon: kindIcon(a.kind), onSelect: () => fromTemplate(s.template) })
 const kindEntry = (a) => ({ label: a.name, title: a.description, icon: kindIcon(a.kind), onSelect: () => newDocument(a.type) })
 
 function openNewMenu (anchor) {
   openMenu(anchor, [
     ...state.apps.filter((a) => OFTEN.has(a.kind)).map(kindEntry),
-    { label: 'Another kind…', icon: icons.more, onSelect: () => openMenu(anchor, state.apps.filter((a) => !OFTEN.has(a.kind)).map(kindEntry), { align: 'end', label: 'Create' }) },
+    { label: 'Another kind…', icon: icons.more, onSelect: () => openMenu(anchor, state.apps.filter((a) => !OFTEN.has(a.kind)).flatMap((a) => [kindEntry(a), ...a.starts.map((s) => startEntry(a, s))]), { align: 'end', label: 'Create' }) },
     { label: 'From a template…', icon: icons.template, onSelect: () => templateGallery() },
     { sep: true },
     { label: 'Folder', title: 'Just for organizing your Drive', icon: icons.folder, onSelect: newFolder },
@@ -771,6 +774,10 @@ const projectEntry = (f) => (f.project
     } }
   : { label: 'Make this a project', hint: 'With a goal, tasks and a timeline beside its files', icon: icons.project, disabled: !canChange(f), onSelect: async () => { try { await handlers.openDocument(await cp.work('makeProject', f.id)) } catch (err) { toast(cleanError(err)) } } })
 
+async function fromTemplate (id) {
+  try { await handlers.openDocument(await cp.createFromTemplate(id, state.folderId), { focusTitle: true }) } catch (err) { toast(cleanError(err)) }
+}
+
 // ---- templates and copies ----------------------------------------------------------
 
 async function templateGallery () {
@@ -779,10 +786,7 @@ async function templateGallery () {
   const d = el('dialog', { class: 'dialog dialog-wide templates' })
   const pick = async (t) => {
     d.close()
-    try {
-      const docId = await cp.createFromTemplate(t.id, state.folderId)
-      await handlers.openDocument(docId, { focusTitle: true })
-    } catch (err) { toast(cleanError(err)) }
+    await fromTemplate(t.id)
   }
   const card = (t) => el('div', { class: 'template' },
     el('button', { type: 'button', class: 'template-pick', onclick: () => pick(t), 'aria-label': `${t.name}: ${t.description}` },

@@ -6,11 +6,13 @@
 
 import { readShape, addShape, updateShape, bringToFront, sendToBack, allShapes, makeGroup, ungroup } from '@commonplace/whiteboard/model'
 import {
-  FRAME_SIZES, FONTS, BOX_TYPES, TEXT_TYPES, CONTAINERS, FILLED, STYLE,
-  paintOrder, childrenOf, withChildren, adopt, removeShapes, copyShapes, makeComponent, addInstance, components, frames, readyShapes, keepInside, combine
+  FACE, FRAME_SIZES, BOX_TYPES, TEXT_TYPES, CONTAINERS, FILLED, STYLE,
+  paintOrder, childrenOf, withChildren, adopt, removeShapes, copyShapes, makeComponent, addInstance, components, frames, facesIn, letGo, readyShapes, keepInside, combine
 } from '@commonplace/design/model'
 import { COMBINES } from '@commonplace/design/combine'
 import { COLORS } from '@commonplace/design/colors'
+import { BOOK, pagesIn, readBook } from '@commonplace/design/book'
+import { FROM, STORIES, STYLES } from '@commonplace/design/story'
 import { insidePath, onCanvas, nearest, outlineOf, pathFields } from '@commonplace/design/path'
 import { shapeSvg, clipOf, frameClips, blendOf, designSvg, frameSvg } from '@commonplace/design/render'
 import { unturned } from '@commonplace/whiteboard/transform'
@@ -21,6 +23,9 @@ import { toolButton, toolbarGroups, setToolbar } from './toolbar.js'
 import { pickImage, wireImages } from './canvas-images.js'
 import { penDown, editDown, editPath, editOpen, penKeys, drawPen } from './design-path.js'
 import { designInspector } from './design-inspector.js'
+import { bookGuides, bookLines, closeStory, drawPages, editStory, pagesMenu, storyStyle } from './design-book.js'
+import { askHow } from './design-print.js'
+import { cssFor, facesReady, stackOf, withFaces } from './typefaces.js'
 import { playDesign } from './design-play.js'
 import { svgIn, cssOf } from './design-svg.js'
 import { mountCanvas, render, finishCreate, setTool, shareSelf, freeSpot, viewCenter, showBox, removeSelected, shapeNow, toPng, I, SELECT_TOOL, HAND_TOOL } from './canvas-view.js'
@@ -38,6 +43,9 @@ const TOOLS = [
   ['pen', 'Draw freely', 'B', I('<path d="M2.5 13.5c1.5-3 3-4 4.5-2.5s3 .5 3.5-2 2-4 3-5"/>')]
 ]
 
+// (In a publication.)
+const STORY_TOOL = ['story', 'Story: words that go on from frame to frame', 'W', I('<path d="M2 2.5h5v11H2zM9 2.5h5v11H9z"/><path d="M3.5 5h2M3.5 7.5h2M3.5 10h2M10.5 5h2M10.5 7.5h2"/>')]
+
 const designApp = {
   label: 'Design',
   empty: 'Add a frame above: a poster, a post or a screen.',
@@ -45,9 +53,15 @@ const designApp = {
   tools: TOOLS,
   boxes: BOX_TYPES,
   hasText: TEXT_TYPES,
-  fontFamily: (font) => FONTS[font],
+  kept: [BOOK, STYLES, STORIES, FROM, COLORS],
+  fontFamily: (font) => stackOf(font || FACE),
   order: paintOrder,
-  shapes: (v) => readyShapes(v.ydoc, v.moving),
+  shapes: (v) => readyShapes(v.ydoc, v.moving, v.measure),
+  guides: bookGuides,
+  lineUps: bookLines,
+  // (A story’s frame that fills its page stops doing that when it’s moved.)
+  held: (v, ids) => letGo(v.ydoc, ids),
+  startAt: (v) => (v.book ? pagesIn(v.shapes)[0] : null),
   draw: (v, s, { editing }) => shapeSvg(s, { measure: v.measure, editing, shapeOf: v.shapeOf, childrenOf: (id) => childrenOf(v.shapes, id), masks: v.shapes }),
   // (A copy of a component is drawn again when the component changes.)
   depends: (v, s) => (s.type === 'instance' ? JSON.stringify([v.shapeOf(s.ref), childrenOf(v.shapes, s.ref)]) : s.group ? String(v.shapes.find((m) => m.mask && m.group === s.group)?.id) : ''),
@@ -85,6 +99,7 @@ const designApp = {
   begin: (v, e, p) => (v.tool === 'path' ? penDown(v, e, p) : v.path && v.tool === 'select' ? editDown(v, e, p) : null),
   overlay: drawPen,
   open (v, hit, p) {
+    if (hit?.type === 'story') { v.selected = new Set([hit.id]); editStory(v, hit.story); return true }
     if (v.path) { editOpen(v, p); return true }
     if (hit?.type !== 'path') return false
     editPath(v, hit.id)
@@ -95,42 +110,58 @@ const designApp = {
   placeCopy,
   clickSize: (type) => (type === 'frame' ? [1080, 1080] : null),
   typesOnCreate: (type) => type === 'text',
-  editorStyle: (s) => ({ fontFamily: FONTS[s.font] || '', fontWeight: s.weight || '', textAlign: s.align || (s.type === 'text' ? 'left' : 'center') }),
+  editorStyle: (s) => ({ fontFamily: stackOf(s.font || FACE), fontWeight: s.weight || '', textAlign: s.align || (s.type === 'text' ? 'left' : 'center') }),
   setup (v) {
     v.inspector = el('aside', { class: 'design-inspector', 'aria-label': 'Style' })
     v.root.append(v.inspector)
     v.margin = el('nav', { class: 'layers', 'aria-label': 'Frames and layers' })
     wireImages(v)
-    // A shared color changed: whatever uses it is drawn again.
-    const again = () => render(v)
-    v.ydoc.getMap(COLORS).observeDeep(again)
+    readySettings(v)
     const paste = (e) => {
-      if (!v.root.isConnected) { document.removeEventListener('paste', paste); v.ydoc.getMap(COLORS).unobserveDeep(again); return }
+      if (!v.root.isConnected) { document.removeEventListener('paste', paste); return }
       const text = e.clipboardData?.getData('text/plain') || ''
       if (v.writable && !v.root.hidden && !v.editing && !e.target.closest?.('input, textarea, [contenteditable=true]') && /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(text)) { e.preventDefault(); bringSvg(v, text) }
     }
     document.addEventListener('paste', paste)
   },
   toolbar: designToolbar,
-  sync: (v) => { designInspector(v); drawLayers(v) },
+  sync: (v) => { loadFaces(v); designInspector(v); drawLayers(v); if (v.storyBox && !v.shapes.some((s) => s.story === v.storyBox.story)) closeStory(v) },
   notes (v) {
+    if (v.book) { const n = pagesIn(v.shapes).length; return [{ text: `${n} page${n === 1 ? '' : 's'}` }] }
     const n = frames(v.ydoc).length
     return [{ text: n ? `${n} frame${n === 1 ? '' : 's'}` : 'No frames yet' }]
   },
   shapeLabel,
-  previewSvg: (shapes, measure, ydoc) => designSvg(readyShapes(ydoc), { measure }),
+  previewSvg: (shapes, measure, ydoc) => designSvg(readyShapes(ydoc, undefined, measure), { measure }),
   exportFormats: { png: 'Image (.png)', svg: 'Vector image (.svg)', pdf: 'PDF (.pdf)' },
   exportHints: { png: 'The selected frame (or the first), at twice its size', svg: 'The selected frame (or the first), for browsers, Figma, Illustrator and Inkscape', pdf: 'Every frame, a page each, for printing' },
   exportPayload: designExport
 }
 
-export const mountDesign = (o) => mountCanvas(o, designApp)
+export const mountDesign = (o) => mountCanvas(o, readBook(o.ydoc) ? { ...designApp, tools: [...TOOLS.filter(([id]) => id !== 'frame'), STORY_TOOL] } : designApp)
+
+// Whether it's a publication, read again when that changes.
+function readySettings (v) {
+  const read = () => { v.book = readBook(v.ydoc); v.bookSig = JSON.stringify([v.book, v.ydoc.getMap(STYLES).toJSON(), v.ydoc.getMap(FROM).toJSON()]) }
+  read()
+  for (const name of [BOOK, STYLES, FROM]) v.ydoc.getMap(name).observe(read)
+}
+
+// The typefaces in use, loaded; what was measured before they were is
+// measured again.
+function loadFaces (v) {
+  const names = facesIn(v.shapes)
+  const key = names.sort().join()
+  if (key === v.faces) return
+  v.faces = key
+  facesReady(names, ['', 'italic ', '600 ', '700 ']).then(() => { if (!v.root.isConnected) return; v.measure.version = (v.measure.version || 0) + 1; for (const n of v.nodes.values()) n.sig = ''; render(v) })
+}
 
 // How a comment names a shape.
 function shapeLabel (s) {
   if (CONTAINERS.has(s.type)) return `the ${s.type} “${s.name || s.type}”`
   const words = s.text?.trim().replace(/\s+/g, ' ')
-  const kind = { image: 'image', instance: 'component copy', rect: 'rectangle', ellipse: 'ellipse', polygon: 'polygon', path: 'path', text: 'text', line: 'line', pen: 'drawing' }[s.type] || 'shape'
+  const kind = { image: 'image', instance: 'component copy', rect: 'rectangle', ellipse: 'ellipse', polygon: 'polygon', path: 'path', text: 'text', line: 'line', pen: 'drawing', story: 'story' }[s.type] || 'shape'
   return words ? `the ${kind} “${words.slice(0, 40)}${words.length > 40 ? '…' : ''}”` : `a ${kind}`
 }
 
@@ -139,7 +170,8 @@ function shapeLabel (s) {
 function designStyle (v, type) {
   if (type === 'rect' || type === 'ellipse') return { color: v.fill || '#d9d2c3', stroke: 'none', radius: 0 }
   if (type === 'polygon') return { color: v.fill || '#d9d2c3', stroke: 'none', sides: 5, star: 0.5 }
-  if (type === 'text') return { color: v.ink || '#1f2430', size: v.textSize || 48, font: v.font || 'serif', weight: v.weight || 400 }
+  if (type === 'text') return { color: v.ink || '#1f2430', size: v.textSize || (v.book ? 16 : 48), font: v.font || FACE, weight: v.weight || 400 }
+  if (type === 'story') return storyStyle(v)
   if (type === 'line' || type === 'pen') return { color: v.ink || '#1f2430' }
   if (type === 'frame') return { color: '#ffffff', name: 'Frame' }
   return {}
@@ -148,8 +180,8 @@ function designStyle (v, type) {
 // ---- toolbar ---------------------------------------------------------------------
 
 function designToolbar (v) {
-  const tools = TOOLS.map(([id, label, key, icon]) => toolButton(`tool-${id}`, `${label} (${key})`, icon, () => setTool(v, id)))
-  const frameBtn = toolButton('frame-sizes', 'Add a frame: poster, post or screen', I('<rect x="2.5" y="1.5" width="11" height="13" rx="1"/><path d="M5 5h6M5 7.5h4"/>'), (b) => frameMenu(v, b))
+  const tools = v.tools.map(([id, label, key, icon]) => toolButton(`tool-${id}`, `${label} (${key})`, icon, () => setTool(v, id)))
+  const frameBtn = v.book ? toolButton('pages', 'Pages: add one, a master, or a story’s frame', I('<path d="M8 4C6.500 2.700 4.500 2.500 2 2.500v10c2.500 0 4.500.200 6 1.500 1.500-1.300 3.500-1.500 6-1.500v-10c-2.500 0-4.500.200-6 1.500zM8 4v10"/>'), (b) => pagesMenu(v, b)) : toolButton('frame-sizes', 'Add a frame: poster, post or screen', I('<rect x="2.5" y="1.5" width="11" height="13" rx="1"/><path d="M5 5h6M5 7.5h4"/>'), (b) => frameMenu(v, b))
   const imageBtn = toolButton('image', 'Add an image', I('<rect x="1.5" y="2.5" width="13" height="11" rx="1"/><circle cx="5.5" cy="6" r="1.25"/><path d="m1.5 12 4-4 3 3 2-2 4 4"/>'), () => pickImage(v))
   const compBtn = toolButton('components', 'Components: make one, or place a copy', I('<path d="m8 1.5 3 3-3 3-3-3zM4.5 5l3 3-3 3-3-3zM11.5 5l3 3-3 3-3-3zM8 8.5l3 3-3 3-3-3z"/>'), (b) => componentMenu(v, b))
   const joinBtn = toolButton('join', 'Join, cut or overlap shapes', I('<path d="M1.5 1.5h8v8h-8z"/><path d="M6.5 6.5h8v8h-8z"/>'), (b) => joinMenu(v, b))
@@ -285,7 +317,7 @@ function placeCopy (v, c) {
 
 // ---- the margin: frames, and the layers on each ----------------------------------
 
-const LAYER_NAME = { image: 'Image', instance: 'Component copy', rect: 'Rectangle', ellipse: 'Ellipse', polygon: 'Polygon', path: 'Path', text: 'Text', line: 'Line', pen: 'Drawing' }
+const LAYER_NAME = { image: 'Image', instance: 'Component copy', rect: 'Rectangle', ellipse: 'Ellipse', polygon: 'Polygon', path: 'Path', text: 'Text', line: 'Line', pen: 'Drawing', story: 'Story' }
 const layerName = (s) => (CONTAINERS.has(s.type) ? s.name || (s.type === 'frame' ? 'Frame' : 'Component') : s.text?.trim().replace(/\s+/g, ' ').slice(0, 40) || LAYER_NAME[s.type] || 'Shape')
 
 const LOCK = I('<rect x="3.5" y="7" width="9" height="6.5" rx="1"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>')
@@ -297,7 +329,7 @@ function drawLayers (v) {
   if (!v.margin) return
   const shapes = allShapes(v.ydoc) // (what's hidden is listed too)
   const byId = new Map(shapes.map((s) => [s.id, s]))
-  const sig = JSON.stringify([shapes.map((s) => [s.id, s.parent, s.type, s.name, s.text, Math.round(s.w), Math.round(s.h), s.hidden, s.locked, s.group, s.mask]), [...v.selected], v.writable])
+  const sig = JSON.stringify([shapes.map((s) => [s.id, s.parent, s.type, s.name, s.text, Math.round(s.w), Math.round(s.h), s.hidden, s.locked, s.group, s.mask, s.page, s.from]), [...v.selected], v.writable, v.bookSig])
   if (v.layersSig === sig) return
   v.layersSig = sig
   const under = new Map()
@@ -309,7 +341,7 @@ function drawLayers (v) {
   const go = (s, e) => {
     if (e.shiftKey || e.metaKey || e.ctrlKey) { v.selected.has(s.id) ? v.selected.delete(s.id) : v.selected.add(s.id) } else v.selected = new Set([s.id])
     shareSelf(v)
-    if (CONTAINERS.has(s.type) || !e.shiftKey) showBox(v, CONTAINERS.has(s.type) ? s : (byId.get(s.parent) || s))
+    if (CONTAINERS.has(s.type) || !e.shiftKey) showBox(v, v.shapeOf(CONTAINERS.has(s.type) || !s.parent ? s.id : s.parent) || s)
     render(v)
   }
   const items = (pid, depth) => [...(under.get(pid) || [])].reverse().flatMap((s) => [
@@ -320,6 +352,14 @@ function drawLayers (v) {
       v.writable ? el('span', { class: 'layer-tools' }, toggle(v, s, 'locked', LOCK, 'Lock', 'Unlock'), toggle(v, s, 'hidden', EYE, 'Hide', 'Show')) : null),
     ...items(s.id, depth + 1)
   ])
+  if (v.book) {
+    // (What's on the page being worked on.)
+    let on = byId.get([...v.selected][0])
+    while (on && !(Number.isFinite(on.page) || Number.isFinite(on.master))) on = byId.get(on.parent)
+    const list = on ? items(on.id, 0) : []
+    v.margin.replaceChildren(...drawPages(v), ...(list.length ? [el('p', { class: 'margin-heading' }, 'On this page'), el('ul', { class: 'layer-list' }, ...list)] : []))
+    return
+  }
   const rows = items(null, 0)
   v.margin.replaceChildren(
     el('p', { class: 'margin-heading' }, 'Layers'),
@@ -331,24 +371,30 @@ function drawLayers (v) {
 // The frames to export: those selected (or holding something selected),
 // else every frame.
 function framesFor (v) {
-  const shapes = readyShapes(v.ydoc)
+  const shapes = readyShapes(v.ydoc, undefined, v.measure)
   const byId = new Map(shapes.map((s) => [s.id, s]))
   const frameOf = (s) => { while (s && s.type !== 'frame') s = byId.get(s.parent); return s }
   const picked = [...new Set([...v.selected].map((id) => frameOf(byId.get(id))).filter(Boolean))]
   return { picked, all: shapes.filter((s) => s.type === 'frame').sort((a, b) => a.y - b.y || a.x - b.x) }
 }
 
-async function designExport (v, format) {
-  const shapes = readyShapes(v.ydoc)
+// plain: the pages as they are, without asking what for.
+async function designExport (v, format, { plain = false } = {}) {
+  const shapes = readyShapes(v.ydoc, undefined, v.measure)
   const { picked, all } = framesFor(v)
-  if (!all.length) throw new Error('There’s no frame to export. Add one from the toolbar.')
-  const svgOf = (f) => frameSvg(shapes, f.id, { measure: v.measure })
+  const list = v.book ? pagesIn(shapes) : all
+  if (!list.length) throw new Error('There’s no frame to export. Add one from the toolbar.')
+  const svgOf = (f, how) => frameSvg(shapes, f.id, { measure: v.measure, ...how })
   if (format === 'pdf') {
-    const list = picked.length ? picked : all
-    return { payload: { frames: list.map((f) => ({ svg: svgOf(f), w: f.w, h: f.h })) }, note: `${list.length} page${list.length === 1 ? '' : 's'}` }
+    const faces = cssFor(facesIn(shapes))
+    if (!v.book) { const some = picked.length ? picked : list; return { payload: { frames: some.map((f) => ({ svg: svgOf(f), w: f.w, h: f.h })), faces }, note: `${some.length} page${some.length === 1 ? '' : 's'}` } }
+    const how = plain ? {} : await askHow(v)
+    if (!how) return null
+    const bleed = how.shop ? v.book.bleed : 0
+    return { payload: { frames: list.map((f) => ({ svg: svgOf(f, { bleed }), w: f.w + bleed * 2, h: f.h + bleed * 2 })), faces, print: { ...how, bleed, facing: v.book.facing } }, note: `${list.length} page${list.length === 1 ? '' : 's'}` }
   }
-  const f = picked[0] || all[0]
-  const svg = svgOf(f)
+  const f = (v.book ? list.find((p) => picked.some((x) => x.id === p.id)) : picked[0]) || list[0]
+  const svg = await withFaces(svgOf(f), facesIn(shapes))
   if (format === 'svg') return { payload: { svg } }
   return { payload: { png: await toPng(svg) } }
 }

@@ -9,10 +9,13 @@
     "./path": "./src/path.js",
     "./combine": "./src/combine.js",
     "./flow": "./src/flow.js",
-    "./colors": "./src/colors.js"
+    "./colors": "./src/colors.js",
+    "./book": "./src/book.js",
+    "./story": "./src/story.js"
   },
   "dependencies": {
     "@commonplace/core": "0.1.0",
+    "@commonplace/type": "0.1.0",
     "@commonplace/whiteboard": "0.1.0",
     "path-bool": "^1.0.5",
     "yjs": "^13.6.33"

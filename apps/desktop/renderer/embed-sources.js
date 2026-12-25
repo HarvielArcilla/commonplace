@@ -17,7 +17,8 @@ import { slideIds, slideMap, plainText, readSlide, theme, DECK, HEIGHT, WIDTH } 
 import { allShapes } from '@commonplace/whiteboard/model'
 import { boardSvg, FONT } from '@commonplace/whiteboard/render'
 import { frameSvg } from '@commonplace/design/render'
-import { FONTS } from '@commonplace/design/model'
+import { FACE, facesIn, readyShapes } from '@commonplace/design/model'
+import { facesReady, stackOf, withFaces } from './typefaces.js'
 import { allCells } from '@commonplace/notebook/model'
 import { outputsOf } from '@commonplace/notebook/outputs'
 import { readEdits } from '@commonplace/photos/model'
@@ -105,17 +106,21 @@ export function tableThumb (rows, most = 7) {
 
 // ---- each kind of file -----------------------------------------------------------------------
 
-const drawing = (svgOf, partsOf) => (ydoc) => {
-  const shapes = allShapes(ydoc)
+const drawing = (svgOf, partsOf, { shapesOf = allShapes, faceOf = () => FONT, faces = () => [] } = {}) => async (ydoc) => {
   const ctx = document.createElement('canvas').getContext('2d')
-  const measure = (text, size, font, weight) => { ctx.font = `${weight || ''} ${size}px ${FONTS[font] || FONT}`; return ctx.measureText(text).width }
+  const measure = (text, size, font, weight) => { ctx.font = `${weight || ''} ${size}px ${faceOf(font)}`; return ctx.measureText(text).width }
+  const names = faces(shapesOf(ydoc, measure))
+  await facesReady(names)
+  measure.version = 1 // (measured again, now they're here)
+  const shapes = shapesOf(ydoc, measure)
   const parts = partsOf(shapes)
   const svg = (part) => svgOf(shapes, part, measure)
+  const sent = (part) => withFaces(svg(part), names) // (a picture can't load a typeface: it goes in with it)
   return {
-    groups: () => (parts.length ? [{ name: null, parts: parts.map((p) => ({ ...p, thumb: thumbOf(svgSrc(svg(p.part))) })) }] : []),
+    groups: () => (parts.length ? [{ name: null, parts: parts.map((p) => ({ ...p, thumb: later(async () => thumbOf(svgSrc(await sent(p.part)))) })) }] : []),
     nameOf: (part) => parts.find((p) => p.part.id === part.id)?.what,
     state: (part) => (parts.some((p) => p.part.id === part.id) ? svg(part) : null),
-    take: async (part) => ({ ...await pictureOfSvg(svg(part)), alt: parts.find((p) => p.part.id === part.id).what }),
+    take: async (part) => ({ ...await pictureOfSvg(await sent(part)), alt: parts.find((p) => p.part.id === part.id).what }),
     close: () => ydoc.destroy()
   }
 }
@@ -161,7 +166,7 @@ const SOURCES = {
   },
 
   whiteboard: drawing((shapes, _part, measure) => boardSvg(shapes, { measure }), (shapes) => (shapes.length ? [{ part: { type: 'all' }, what: 'The whole board' }] : [])),
-  design: drawing((shapes, part, measure) => frameSvg(shapes, part.id, { measure }), (shapes) => shapes.filter((s) => s.type === 'frame').sort((a, b) => a.y - b.y || a.x - b.x).map((s, i) => ({ part: { type: 'frame', id: s.id }, what: s.name || s.text || `Frame ${i + 1}` }))),
+  design: drawing((shapes, part, measure) => frameSvg(shapes, part.id, { measure }), (shapes) => shapes.filter((s) => s.type === 'frame').sort((a, b) => a.y - b.y || a.x - b.x).map((s, i) => ({ part: { type: 'frame', id: s.id }, what: s.name || s.text || `Frame ${i + 1}` })), { shapesOf: (ydoc, measure) => readyShapes(ydoc, undefined, measure), faceOf: (font) => stackOf(font || FACE), faces: facesIn }),
 
   paint (ydoc) {
     const whole = { part: { type: 'all' }, what: 'The whole painting' }

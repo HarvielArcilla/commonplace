@@ -14,6 +14,7 @@ import { hits, textBox, FONT, DEFS } from '@commonplace/whiteboard/render'
 import { connectorPoints, midpoint } from '@commonplace/whiteboard/diagram'
 import { $, el } from './ui.js'
 import { press } from './toolbar.js'
+import { bindText } from './bind-text.js'
 import { META } from '@commonplace/core/container'
 
 const NS = 'http://www.w3.org/2000/svg'
@@ -41,7 +42,7 @@ export function mountCanvas (o, app) {
     selected: new Set(),
     editing: null, // shape id whose text is being typed
     nodes: new Map(), // id -> { g, sig }
-    undo: new Y.UndoManager([o.ydoc.getMap(SHAPES)], { trackedOrigins: new Set([null]) }),
+    undo: new Y.UndoManager([SHAPES, ...(app.kept || [])].map((name) => o.ydoc.getMap(name)), { trackedOrigins: new Set([null]) }),
     clip: null
   }
   v.tools = app.tools
@@ -55,7 +56,8 @@ export function mountCanvas (o, app) {
   v.world = svgEl('g')
   v.shapesLayer = svgEl('g')
   v.overlay = svgEl('g', { class: 'board-overlay' })
-  v.world.append(v.shapesLayer, v.overlay)
+  v.guides = svgEl('g', { class: 'board-guides' }) // (lines to go by, between the two)
+  v.world.append(v.shapesLayer, v.guides, v.overlay)
   v.svg.append(v.world)
   v.cursors = el('div', { class: 'board-cursors', 'aria-hidden': 'true' })
   v.zoomLabel = el('button', { type: 'button', class: 'board-zoom-label', title: 'Fit the board', onclick: () => fit(v) }, '100%')
@@ -72,7 +74,9 @@ export function mountCanvas (o, app) {
 
   let frame = 0
   const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; render(v); o.refreshMargin() }) }
-  o.ydoc.getMap(SHAPES).observeDeep(schedule)
+  // (An app can keep more than shapes: a design its colors, say.)
+  const roots = [SHAPES, ...(app.kept || [])].map((name) => o.ydoc.getMap(name))
+  for (const r of roots) r.observeDeep(schedule)
   const onAwareness = () => drawPeers(v)
   o.awareness.on('change', onAwareness)
   const onKey = (e) => keydown(v, e)
@@ -84,7 +88,7 @@ export function mountCanvas (o, app) {
   wirePointer(v)
   v.destroy = () => {
     cancelAnimationFrame(frame)
-    o.ydoc.getMap(SHAPES).unobserveDeep(schedule)
+    for (const r of roots) r.unobserveDeep(schedule)
     o.awareness.off('change', onAwareness)
     document.removeEventListener('keydown', onKey)
     document.removeEventListener('keyup', onUp)
@@ -95,7 +99,7 @@ export function mountCanvas (o, app) {
   app.toolbar(v)
   v.toolbarReady = true
   render(v)
-  requestAnimationFrame(() => fit(v, { maxK: 1 }))
+  requestAnimationFrame(() => { const start = app.startAt?.(v); if (start) showBox(v, start); else fit(v, { maxK: 1 }) })
 
   return {
     focus: () => v.svg.focus({ preventScroll: true }),
@@ -117,7 +121,7 @@ export function mountCanvas (o, app) {
       $('#desk').append(shown)
       return { title: ydoc.getMap(META).get('title') || '', close () { shown.remove(); ydoc.destroy(); v.root.hidden = false } }
     },
-    exportPayload: (format) => app.exportPayload(v, format),
+    exportPayload: (format, how) => app.exportPayload(v, format, how),
     // (What's on screen, as its middle and how much of the board shows.)
     sight: {
       place () { const r = v.svg.getBoundingClientRect(); const k = v.cam.k; return { x: Math.round(v.cam.x + r.width / 2 / k), y: Math.round(v.cam.y + r.height / 2 / k), w: Math.round(r.width / k), h: Math.round(r.height / k) } },
@@ -213,7 +217,7 @@ export function showBox (v, b) {
 // Shows everything on the board (or the start, if it's empty).
 const TOOLS_H = 46 // (the tools float over the bottom of it)
 export function fit (v, { maxK = 2 } = {}) {
-  const box = extent(allShapes(v.ydoc))
+  const box = extent(v.shapes)
   const r = v.svg.getBoundingClientRect()
   if (!box || !r.width) { v.cam = { x: -r.width / 2 + 200, y: -120, k: 1 }; applyCamera(v); return }
   const k = Math.max(MIN_K, Math.min(maxK, (r.width - 120) / Math.max(box.w, 1), (r.height - 120 - TOOLS_H) / Math.max(box.h, 1)))
@@ -252,6 +256,8 @@ export function render (v) {
     if (v.shapesLayer.children[i] !== n.g) v.shapesLayer.insertBefore(n.g, v.shapesLayer.children[i] || null)
   })
   v.empty.hidden = shapes.length > 0
+  const guides = app.guides?.(v) || ''
+  if (v.guidesSig !== guides) { v.guides.innerHTML = guides; v.guidesSig = guides }
   drawSelection(v)
   applyCamera(v)
   syncToolbar(v)
@@ -355,7 +361,7 @@ export function shareSelf (v, at) {
 // The topmost shape under a point. An app can decide for a shape first
 // (true: this one; false: not this one), or leave it to its outline.
 export function shapeAt (v, p) {
-  const shapes = v.app.order ? v.app.order(shapesOf(v)) : shapesOf(v)
+  const { shapes } = v // (as they were last drawn)
   for (let i = shapes.length - 1; i >= 0; i--) {
     const s = shapes[i]
     if (s.locked) continue
@@ -382,7 +388,7 @@ const pickedWith = (v, s) => (s.group && s.group !== v.entered ? withGroups(shap
 
 // What a box being dragged can line up with: everything else near it, and
 // the frame it's on.
-const lineUpWith = (v, ids) => shapesOf(v).filter((s) => !ids.has(s.id) && s.type !== 'connector').slice(-400).map((s) => bounds(s))
+const lineUpWith = (v, ids) => [...v.shapes.filter((s) => !ids.has(s.id) && s.type !== 'connector').slice(-400).map((s) => bounds(s)), ...(v.app.lineUps?.(v) || [])]
 const REACH = 6 // on screen
 
 function wirePointer (v) {
@@ -404,6 +410,7 @@ function wirePointer (v) {
         const list = shapesOf(v).filter((s) => together(v, [...v.selected]).includes(s.id))
         drag = { kind: 'scale', list, from: extent(list.filter((s) => v.selected.has(s.id))) }
       } else if (handle && id) {
+        v.app.held?.(v, [id])
         const start = shapeNow(v, id)
         drag = { kind: start.type === 'connector' ? 'connector-end' : 'handle', handle, id, start, kids: v.app.inside?.(v, start), others: lineUpWith(v, new Set(together(v, [id]))) }
         if (HANDLES[handle]) v.moving = new Set([id])
@@ -454,11 +461,14 @@ function wirePointer (v) {
         drag.moved = true
         v.undo.stopCapturing()
         if (drag.copies) v.selected = new Set(v.app.copy(v, [...v.selected], 0))
-        const ids = together(v, [...v.selected]).filter((id) => !readShape(v.ydoc, id)?.locked)
-        drag.from = new Map(shapesOf(v).filter((s) => ids.includes(s.id)).map((s) => [s.id, { x: s.x, y: s.y }]))
-        drag.box = extent(shapesOf(v).filter((s) => v.selected.has(s.id)))
-        drag.others = lineUpWith(v, new Set(ids))
-        v.moving = new Set(ids)
+        v.app.held?.(v, [...v.selected])
+        const now = shapesOf(v)
+        const ids = new Set(together(v, [...v.selected].filter((id) => !now.find((s) => s.id === id)?.locked)))
+        const list = now.filter((s) => ids.has(s.id) && !s.locked)
+        drag.from = new Map(list.map((s) => [s.id, { x: s.x, y: s.y }]))
+        drag.box = extent(list.filter((s) => v.selected.has(s.id)))
+        drag.others = lineUpWith(v, ids)
+        v.moving = ids
       }
       if (!drag.box) return
       // (Shift: straight along. Ctrl or ⌘: without holding on to anything.)
@@ -480,7 +490,7 @@ function wirePointer (v) {
       v.marquee.y1 = p.y
       const box = rectOf(v.marquee)
       v.selected = new Set(drag.base)
-      for (const s of shapesOf(v)) {
+      for (const s of v.shapes) {
         if (s.locked) continue
         const b = bounds(s, v.shapeOf)
         if (b.x >= box.x && b.y >= box.y && b.x + b.w <= box.x + box.width && b.y + b.h <= box.y + box.height) for (const id of pickedWith(v, s)) v.selected.add(id)
@@ -625,44 +635,10 @@ export function startEditing (v, id) {
   if (!ytext) return
   v.editing = id
   const ta = el('textarea', { class: 'board-editor', spellcheck: 'true', 'aria-label': 'Text' })
-  ta.value = ytext.toString()
-  // Typing changes only what changed, so two people can type in one note.
-  ta.addEventListener('input', () => {
-    const before = ytext.toString()
-    const after = ta.value
-    let a = 0
-    while (a < before.length && a < after.length && before[a] === after[a]) a++
-    let b = 0
-    while (b < before.length - a && b < after.length - a && before[before.length - 1 - b] === after[after.length - 1 - b]) b++
-    v.ydoc.transact(() => {
-      if (before.length - a - b > 0) ytext.delete(a, before.length - a - b)
-      if (after.length - a - b > 0) ytext.insert(a, after.slice(a, after.length - b))
-    })
-    grow(v, id, ta)
-  })
+  const untie = bindText(ta, ytext, { oninput: () => grow(v, id, ta) })
   ta.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); stopEditing(v); v.svg.focus() } })
   ta.addEventListener('blur', () => setTimeout(() => { if (v.editing === id && document.activeElement !== ta) stopEditing(v) }, 0))
-  // Someone else typing here: keep my caret where it was in the text.
-  const onRemote = (event) => {
-    if (event.transaction.local) return
-    const sel = [ta.selectionStart, ta.selectionEnd]
-    let i = 0
-    let shift = [0, 0]
-    for (const d of event.delta) {
-      if (d.retain) {
-        i += d.retain
-      } else if (d.insert) {
-        shift = shift.map((s, k) => s + (i <= sel[k] ? d.insert.length : 0))
-        i += d.insert.length
-      } else if (d.delete) {
-        shift = shift.map((s, k) => s - (i < sel[k] ? Math.min(d.delete, sel[k] - i) : 0))
-      }
-    }
-    ta.value = ytext.toString()
-    ta.setSelectionRange(sel[0] + shift[0], sel[1] + shift[1])
-  }
-  ytext.observe(onRemote)
-  v.editor = { ta, ytext, onRemote, id }
+  v.editor = { ta, untie, id }
   v.root.append(ta)
   render(v)
   placeEditor(v)
@@ -708,7 +684,7 @@ function placeEditor (v) {
 function stopEditing (v) {
   const ed = v.editor
   if (!ed) return
-  ed.ytext.unobserve(ed.onRemote)
+  ed.untie()
   ed.ta.remove()
   v.editor = null
   const id = v.editing
@@ -747,6 +723,7 @@ function keydown (v, e) {
   if (arrows[e.key] && v.selected.size) {
     e.preventDefault()
     const step = e.shiftKey ? 10 : 1
+    v.app.held?.(v, [...v.selected])
     const ids = together(v, [...v.selected])
     const from = new Map(shapesOf(v).filter((s) => ids.includes(s.id) && !s.locked).map((s) => [s.id, { x: s.x, y: s.y }]))
     moveShapes(v.ydoc, [...from.keys()], arrows[e.key][0] * step, arrows[e.key][1] * step, from)

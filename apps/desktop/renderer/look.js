@@ -59,10 +59,9 @@ async function words (p) {
 }
 const svgShow = async (p, make) => {
   const ydoc = docOf(p)
-  const { allShapes } = await import('@commonplace/whiteboard/model')
   const g = document.createElement('canvas').getContext('2d')
   const node = el('div', { class: 'look-media look-board' })
-  node.innerHTML = await make(allShapes(ydoc), (text, size, font, weight) => { g.font = `${weight || ''} ${size}px ${font || 'Inter, system-ui, sans-serif'}`; return g.measureText(text).width })
+  node.innerHTML = await make(ydoc, (faceOf) => (text, size, font, weight) => { g.font = `${weight || ''} ${size}px ${faceOf(font)}`; return g.measureText(text).width })
   ydoc.destroy()
   return { node }
 }
@@ -78,8 +77,14 @@ const DOCS = {
     const node = el('div', { class: 'look-slides' })
     return { node, start: () => { const k = Math.min(1, (node.clientWidth - 96) / 960); node.append(...slideIds(ydoc).slice(0, 60).map((id) => scaled(renderSlide(ydoc, id), k))) }, stop: () => ydoc.destroy() }
   },
-  whiteboard: (p) => svgShow(p, async (shapes, measure) => (await import('@commonplace/whiteboard/render')).boardSvg(shapes, { measure })),
-  design: (p) => svgShow(p, async (shapes, measure) => (await import('@commonplace/design/render')).designSvg(shapes, { measure })),
+  whiteboard: (p) => svgShow(p, async (ydoc, measuring) => { const [{ allShapes }, { boardSvg, FONT }] = await Promise.all([import('@commonplace/whiteboard/model'), import('@commonplace/whiteboard/render')]); return boardSvg(allShapes(ydoc), { measure: measuring(() => FONT) }) }),
+  design: (p) => svgShow(p, async (ydoc, measuring) => {
+    const [{ readyShapes, facesIn, FACE }, { designSvg }, { facesReady, stackOf }] = await Promise.all([import('@commonplace/design/model'), import('@commonplace/design/render'), import('./typefaces.js')])
+    const measure = measuring((font) => stackOf(font || FACE))
+    await facesReady(facesIn(readyShapes(ydoc, undefined, measure)))
+    measure.version = 1
+    return designSvg(readyShapes(ydoc, undefined, measure), { measure })
+  }),
   async paint (p) {
     const ydoc = docOf(p)
     const { easel } = await import('./paint-view.js')

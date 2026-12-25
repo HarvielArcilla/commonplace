@@ -145,6 +145,10 @@ Dashboards:
 | `boxes` | Array | boxes copied from a slide, until they're pasted; never shared | |
 | `shapes` | Map of maps | a board's or a design's shapes; a path's points are `n.<id>` fields | per field; points of a path |
 | `design.colors` | Map | a design's named colors | fields |
+| `design.book` | Map | what makes a design a publication: page size, margins, columns | per name; where pages go follows from their order (`proofs/Order.lean`) |
+| `design.styles` | Map | paragraph styles | fields |
+| `design.stories` | Map of Y.Text | words that run from frame to frame, as Markdown | Y.Text; where each line goes is worked out, not kept |
+| `design.stories.from` | Map | the document a story came from, and when | whole |
 | (in `shapes`) `goes`, `comes` | | what a click on a shape shows next, and how it arrives | per field |
 | `paint`, `paint.layers` | Map, Map of maps | the picture's size; layers, each with a list of marks | marks added to and taken out, never changed |
 

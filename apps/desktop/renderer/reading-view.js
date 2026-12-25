@@ -41,7 +41,7 @@ async function contents (o) {
     return { pages: await pagesOf(new Uint8Array(await (await fetch(src)).arrayBuffer())) }
   }
   if (['paged', 'slides', 'design'].includes(o.kind)) {
-    const { payload, print } = await o.view.exportPayload('pdf')
+    const { payload, print } = await o.view.exportPayload('pdf', { plain: true })
     const unprint = print?.()
     try { return { pages: await pagesOf(new Uint8Array(await cp.pagePdf(o.docId, { ...payload, page: await printable() }))) } } finally { unprint?.() }
   }

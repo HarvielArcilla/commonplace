@@ -9,7 +9,7 @@ import { el, toast } from './ui.js'
 export const ARRIVES = [['none', 'At once'], ['fade', 'Fading in'], ['left', 'From the right'], ['right', 'From the left'], ['up', 'From below']]
 
 export function playDesign (v) {
-  const all = readyShapes(v.ydoc)
+  const all = readyShapes(v.ydoc, undefined, v.measure)
   const frames = all.filter((s) => s.type === 'frame').sort((a, b) => a.y - b.y || a.x - b.x)
   if (!frames.length) return toast('Add a frame first: that’s a screen to try out.')
   const byId = new Map(all.map((s) => [s.id, s]))
