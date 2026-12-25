@@ -13,6 +13,9 @@
 //     skip: start keys of occurrences that were deleted on their own
 //     reminder: minutes before (timed) or null
 //     created: ms
+//     from: the address of who asks people to it; asked: they were asked
+//           from here; number: how many times they've been told; 'guest:<address>': { name, says, at }
+//           (invites.js)
 //   }
 //
 // Each event is its own map, so two people changing different events (or
@@ -47,7 +50,7 @@ export function addEvent (ydoc, fields) {
 export function updateEvent (ydoc, id, patch) {
   const e = ydoc.getMap(EVENTS).get(id)
   if (!e) return
-  ydoc.transact(() => { for (const [k, v] of Object.entries(patch)) e.set(k, v) })
+  ydoc.transact(() => { for (const [k, v] of Object.entries(patch)) { if (v === null && k.startsWith('guest:')) e.delete(k); else e.set(k, v) } })
 }
 
 // Moves an event some days on, all of it if it repeats.

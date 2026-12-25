@@ -12,6 +12,9 @@ import { $, el, svg, dialog, selectField, toast, cleanError } from './ui.js'
 import { toolButton, labeledButton, toolbarGroups, setToolbar } from './toolbar.js'
 import { countBy, badges } from './comment-marks.js'
 import { cp, state, openFile } from './state.js'
+import { guestFields, guestsOf, SAYS } from '@commonplace/calendar/invites'
+import { peopleIn, typedAs } from '@commonplace/mail/drafts'
+import { contacts } from './people.js'
 import { dateChip, month, monthName, monthSpan, takesDates, weekStart } from './dates.js'
 import { META } from '@commonplace/core/container'
 
@@ -347,12 +350,39 @@ async function editDialog (v, occ, { day = new Date(), minutes = null } = {}) {
   if (occ && !e) return
   const notes = occ && !v.o.local ? (day = dayKey(occ.start)) => openNotes(v.o.docId, e.id, day) : null
   if (occ && !v.writable) return showEvent(occ, { notes: Object.keys(e).some((k) => k === `page:${dayKey(occ.start)}` || (e.repeat === 'none' && k.startsWith('page:'))) ? notes : null })
-  const res = await eventDialog(e, { day, minutes, allDay: minutes == null && v.layout === 'month', notes: Boolean(notes) })
+  const res = await eventDialog(e, { day, minutes, allDay: minutes == null && v.layout === 'month', notes: Boolean(notes), guests: !v.o.local })
   if (res?.remove) return removeDialog(v, occ, e)
   if (!res) return
-  if (e) updateEvent(v.ydoc, e.id, res.fields)
-  else { addEvent(v.ydoc, res.fields); toast(`Added “${res.fields.title || 'Untitled event'}”`) }
+  const id = e?.id || addEvent(v.ydoc, res.fields)
+  if (e) updateEvent(v.ydoc, id, res.fields)
+  else toast(`Added “${res.fields.title || 'Untitled event'}”`)
+  await tellGuests(v, e, readEvent(v.ydoc, id))
   if (res.notes) notes(notesDay(res.fields, dayKey(occ.start)))
+}
+
+// Offers to email the people asked to an event: they're new to it, it's
+// somewhere or some time else, or it's off.
+async function tellGuests (v, was, now, { off = false } = {}) {
+  const guests = guestsOf(now)
+  if (v.o.local || !guests.length) return
+  const fresh = guests.filter((g) => !was?.[`guest:${g.address}`])
+  const moved = was?.asked && ['start', 'end', 'allDay', 'location', 'title', 'repeat', 'rule', 'until'].some((k) => JSON.stringify(was[k] ?? null) !== JSON.stringify(now[k] ?? null))
+  if (!off && !fresh.length && !moved) return
+  if (off && !now.asked) return // (they were never told of it)
+  const boxes = (await cp.mailboxes()).filter((b) => !now.asked || b.address === now.from)
+  if (!boxes.length) { if (!now.asked) toast('To email them an invitation, connect a mailbox in commonMail.', null, { timeout: 6000 }); return }
+  const res = await dialog({
+    title: off ? 'Tell the people you asked?' : moved ? 'Tell them it’s changed?' : 'Email the invitation?',
+    body: `To ${guests.length === 1 ? guests[0].name || guests[0].address : `${guests.length} people`}. ${off ? 'Their calendars take it out.' : 'They can answer from any mail or calendar app, and their answers show here.'}`,
+    confirm: 'Send',
+    cancel: 'Not now',
+    fields: [selectField({ label: 'From', name: 'box', options: boxes.map((b) => ({ value: b.docId, label: b.address })), value: boxes[0].docId })]
+  })
+  if (res?.action !== 'confirm') return
+  try {
+    const how = await cp.mailInvite(v.o.docId, now.id, res.data.box, { off })
+    toast(how === 'asked' ? 'It goes when the computer that has the account sends it.' : 'Sent.')
+  } catch (err) { toast(cleanError(err), null, { timeout: 8000 }) }
 }
 
 // (One that happens once may just have been moved.)
@@ -365,7 +395,7 @@ export async function openNotes (calendarId, eventId, day) {
 
 // An event's form (null for a new one). Resolves to { fields }, { remove:
 // true }, { notes: true } or null. notes: whether it can have a page of them.
-export async function eventDialog (e, { day = new Date(), minutes = null, allDay = false, notes = false } = {}) {
+export async function eventDialog (e, { day = new Date(), minutes = null, allDay = false, notes = false, guests = false } = {}) {
   const base = new Date(day.getFullYear(), day.getMonth(), day.getDate())
   const start0 = e ? (e.allDay ? fromDayKey(e.start) : new Date(e.start)) : minutes != null ? new Date(base.getTime() + minutes * 60e3) : new Date(base.getFullYear(), base.getMonth(), base.getDate(), Math.min(23, new Date().getHours() + 1))
   const end0 = e ? (e.allDay ? addDays(fromDayKey(e.end || e.start), e.end ? -1 : 0) : new Date(e.end || start0.getTime() + 3600e3)) : new Date(start0.getTime() + 3600e3)
@@ -381,6 +411,11 @@ export async function eventDialog (e, { day = new Date(), minutes = null, allDay
     location: el('input', { name: 'location', value: e?.location || '', placeholder: 'Where', autocomplete: 'off' }),
     notes: el('textarea', { name: 'notes', rows: '3', placeholder: 'Notes' }, e?.notes || '')
   }
+  const asked = guestsOf(e)
+  const theirs = Boolean(e?.from) && !e.asked // (somebody else's: who comes is theirs to say)
+  const people = guests ? el('input', { name: 'guests', list: 'event-people', value: typedAs(asked), placeholder: 'Email addresses', autocomplete: 'off', spellcheck: 'false', disabled: theirs || null }) : null
+  const known = el('datalist', { id: 'event-people' })
+  if (guests) contacts().then((all) => known.replaceChildren(...all.flatMap((c) => c.emails.map((address) => el('option', { value: typedAs([{ name: c.name, address }]) })))))
   let color = e?.color || COLORS[0]
   const pick = (ev, c) => { color = c; ev.currentTarget.parentNode.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b === ev.currentTarget))) }
   const swatches = el('div', { class: 'ev-colors', role: 'radiogroup', 'aria-label': 'Color' }, ...COLORS.map((c) =>
@@ -407,6 +442,9 @@ export async function eventDialog (e, { day = new Date(), minutes = null, allDay
       el('div', { class: 'ev-when' }, repeat, untilField),
       custom.element,
       el('label', { class: 'field' }, 'Location', f.location),
+      people ? el('label', { class: 'field' }, 'Guests', people, known) : null,
+      asked.length ? el('ul', { class: 'ev-guests', 'aria-label': 'What they said' }, ...asked.map((g) => el('li', { 'data-says': g.says }, el('span', {}, g.name || g.address), el('span', {}, SAYS[g.says])))) : null,
+      theirs ? el('p', { class: 'fineprint-plain' }, `${e.from} asked you to this.`) : null,
       el('label', { class: 'field' }, 'Notes', f.notes),
       el('div', { class: 'ev-when' }, reminder, el('div', { class: 'field' }, 'Color', swatches)),
       el('p', { class: 'fineprint-plain' }, 'Times are shown in each person’s own time zone. Reminders appear while commonplace is running.')
@@ -417,7 +455,8 @@ export async function eventDialog (e, { day = new Date(), minutes = null, allDay
       if (!d.startDay) return 'Choose a day.'
       const s = d.allDay ? fromDayKey(d.startDay) : atTime(d.startDay, d.startTime)
       const en = d.allDay ? fromDayKey(d.endDay || d.startDay) : atTime(d.endDay || d.startDay, d.endTime)
-      return en < s ? 'It ends before it starts.' : null
+      const { wrong } = peopleIn(d.guests)
+      return en < s ? 'It ends before it starts.' : wrong.length ? `“${wrong[0]}” isn’t an email address.` : null
     }
   })
   if (res?.action === 'delete') return { remove: true }
@@ -432,7 +471,8 @@ export async function eventDialog (e, { day = new Date(), minutes = null, allDay
     repeat: d.repeat,
     rule: d.repeat === 'custom' ? custom.rule(fromDayKey(d.startDay)) : null,
     until: d.repeat !== 'none' && d.until ? d.until : null,
-    reminder: d.reminder === '' || d.allDay ? null : Number(d.reminder)
+    reminder: d.reminder === '' || d.allDay ? null : Number(d.reminder),
+    ...(people && !theirs ? guestFields(e, peopleIn(d.guests).people) : {})
   }
   if (fields.allDay) {
     fields.start = d.startDay
@@ -483,7 +523,8 @@ function customRepeat (e, start) {
 }
 
 async function removeDialog (v, occ, e) {
-  if (e.repeat === 'none') { deleteEvent(v.ydoc, e.id); return }
+  const off = async () => { const was = readEvent(v.ydoc, e.id); if (was && !(was.from && !was.asked)) await tellGuests(v, was, was, { off: true }); deleteEvent(v.ydoc, e.id) }
+  if (e.repeat === 'none') return off()
   const res = await dialog({
     title: 'Delete a repeating event',
     body: `“${e.title || 'Untitled event'}” repeats. Delete just this one, or every time?`,
@@ -492,7 +533,7 @@ async function removeDialog (v, occ, e) {
     extraActions: [{ label: 'Just this one', value: 'one' }]
   })
   if (res?.action === 'one') skipOccurrence(v.ydoc, e.id, occ.key)
-  else if (res?.action === 'confirm') deleteEvent(v.ydoc, e.id)
+  else if (res?.action === 'confirm') return off()
 }
 
 // For people who can only view.

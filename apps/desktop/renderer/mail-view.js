@@ -1,12 +1,16 @@
-// commonMail window: a mailbox the team reads together. One computer (or a
-// few) connects the account and fetches the mail; everyone with the
-// mailbox reads it. The password stays on the computer that connected.
+// commonMail window: a mailbox the team reads and answers together. One
+// computer (or a few) connects the account, fetches the mail and sends what's
+// written; everyone with the mailbox reads it and can write. The password stays on the computer that connected.
 
-import { readAccount, readMessages, ACCOUNT, MESSAGES } from '@commonplace/mail/model'
+import { markSeen, readAccount, readMessages, smtpFor, ACCOUNT, MESSAGES } from '@commonplace/mail/model'
+import { answer, DRAFTS, FAILED, FILES, forward, newDraft, NOTES, readDraft, readDrafts, readWork, UNSURE, WAITING, wordsFor, WORK, workOn } from '@commonplace/mail/drafts'
 import { $, el, toast, cleanError, dialog, ago } from './ui.js'
-import { cp } from './state.js'
-import { setToolbar } from './toolbar.js'
+import { cp, state } from './state.js'
+import { icons } from './icons.js'
+import { labeledButton, setToolbar, toolbarGroups } from './toolbar.js'
 import { createReader } from './mail-reader.js'
+import { compose } from './mail-compose.js'
+import { inviteCard, teamNotes, workBar, workMark } from './mail-team.js'
 
 // Servers for addresses people commonly have, filled in for them.
 const KNOWN = [
@@ -20,31 +24,45 @@ const KNOWN = [
 const guess = (user) => KNOWN.find(([re]) => re.test(user.toLowerCase()))?.[1] || { host: user.includes('@') ? `imap.${user.split('@')[1]}` : '', tip: '' }
 
 export function mountMail (o, { connect: startConnect = false } = {}) {
-  const v = { o, writable: true, status: { here: false, syncing: false } }
-  v.reader = createReader({ docId: o.docId, empty: 'No mail yet.' })
-  v.setup = el('div', { class: 'mail-setup' })
+  const { ydoc } = o
+  const v = { o, ydoc, writable: true, status: { here: false, syncing: false, sends: false }, room: 'open', noting: new Map(), writing: null }
+  v.reader = createReader({
+    docId: o.docId,
+    empty: 'No mail yet.',
+    team: {
+      gather: (all) => { v.all = withWork(v, all); return v.all.filter(ROOMS[v.room].has) },
+      picked: (t) => { if (v.writable) markSeen(v.ydoc, t.messages) },
+      mark: workMark,
+      bar: (t) => workBar(v, t),
+      below: (t) => below(v, t),
+      card: (m) => inviteCard(v, m)
+    }
+  })
   v.root = el('div', { class: 'mail-holder' })
   v.margin = el('nav', { class: 'mail-nav', 'aria-label': 'Mailbox' })
   $('#desk').replaceChildren(v.root)
-  setToolbar([])
+  renderToolbar(v)
 
-  const draw = () => render(v)
-  const account = o.ydoc.getMap(ACCOUNT)
-  const messages = o.ydoc.getMap(MESSAGES)
-  account.observe(draw)
-  messages.observe(draw)
-  const refresh = async () => { try { v.status = await cp.mailStatus(o.docId) } catch {} render(v) }
+  const draw = () => { cancelAnimationFrame(v.soon); v.soon = requestAnimationFrame(() => render(v)) }
+  const roots = [ACCOUNT, MESSAGES, DRAFTS, FILES, WORK, NOTES].map((name) => ydoc.getMap(name))
+  for (const r of roots) r.observe(draw)
+  const refresh = async () => {
+    const was = JSON.stringify(v.status)
+    try { v.status = await cp.mailStatus(o.docId) } catch {}
+    if (JSON.stringify(v.status) !== was) render(v); else o.refreshMargin?.()
+  }
   v.timer = setInterval(refresh, 4000)
+  render(v)
   refresh()
   // (Made to connect one: straight to signing in.)
-  if (startConnect && !readAccount(o.ydoc)) setTimeout(() => connect(v, { fresh: true }), 50)
+  if (startConnect && !readAccount(ydoc)) setTimeout(() => connect(v, { fresh: true }), 50)
 
   return {
     focus: () => v.reader.search.focus(),
     margin: { get element () { return drawMargin(v) } },
     setEditable (writable) { if (writable !== v.writable) { v.writable = writable; render(v) } },
     notes () {
-      const n = messages.size
+      const n = ydoc.getMap(MESSAGES).size
       return n ? [{ text: `${n} message${n === 1 ? '' : 's'}` }] : []
     },
     exportFormats: {},
@@ -52,29 +70,104 @@ export function mountMail (o, { connect: startConnect = false } = {}) {
     comments: false,
     destroy () {
       clearInterval(v.timer)
-      account.unobserve(draw)
-      messages.unobserve(draw)
+      cancelAnimationFrame(v.soon)
+      for (const r of roots) r.unobserve(draw)
+      v.writing?.box.destroy()
     }
   }
 }
 
+// ---- which conversations --------------------------------------------------------
+
+const from = (t) => t.messages.some((m) => !m.sentFrom)
+const ROOMS = {
+  open: { name: 'Inbox', has: (t) => from(t) && !t.work.done },
+  mine: { name: 'With me', has: (t) => t.work.who === state.me.userId && !t.work.done },
+  nobody: { name: 'With nobody yet', has: (t) => from(t) && !t.work.who && !t.work.done && !t.answered },
+  done: { name: 'Done', has: (t) => t.work.done },
+  sent: { name: 'Sent', has: (t) => t.messages.some((m) => m.sentFrom) },
+  all: { name: 'All mail', has: () => true }
+}
+function withWork (v, all) {
+  const work = readWork(v.ydoc)
+  return all.map((t) => ({ ...t, work: workOn(work, t.messages), answered: Boolean(t.last.sentFrom) }))
+}
+
 function render (v) {
-  const a = readAccount(v.o.ydoc)
+  const a = readAccount(v.ydoc)
   if (!a) {
     v.root.replaceChildren(setupCard(v))
   } else {
-    if (v.root.firstChild !== v.reader.root) v.root.replaceChildren(v.reader.root)
-    v.reader.empty = v.status.syncing || !a.syncedAt ? 'Fetching mail…' : 'Nothing in the last 90 days.'
-    v.reader.show(readMessages(v.o.ydoc))
+    const list = readDrafts(v.ydoc)
+    // (What's being written may have been sent, or thrown away by somebody.)
+    if (v.writing && !list.some((d) => d.id === v.writing.id)) stopWriting(v)
+    const shown = v.writing?.alone ? v.page : v.reader.root
+    if (v.root.firstChild !== shown) v.root.replaceChildren(shown)
+    v.reader.empty = v.status.syncing || !a.syncedAt ? 'Fetching mail…' : v.room === 'open' ? 'Nothing waiting.' : 'Nothing here.'
+    const messages = readMessages(v.ydoc)
+    v.reader.show(messages)
+    v.reader.redraw()
+    v.writing?.box.redraw()
   }
   v.o.refreshMargin?.()
+}
+
+// ---- writing ----------------------------------------------------------------------
+
+const me = () => ({ by: state.me.userId, byName: state.me.name })
+
+// Opens a draft: with the conversation it's in, or on a page of its own.
+function write (v, id) {
+  stopWriting(v)
+  const d = readDraft(v.ydoc, id)
+  if (!d) return
+  const t = d.answers && v.all?.find((x) => x.messages.some((m) => m.id === d.answers.id))
+  const box = compose({ v, id, done: (how) => { stopWriting(v); if (how === 'sent' && !t) v.room = 'sent'; render(v) } })
+  v.writing = { id, box, alone: !t, on: t?.id || null }
+  if (t) {
+    if (!ROOMS[v.room].has(t)) v.room = 'all'
+    render(v)
+    if (v.reader.picked !== t.id) v.reader.pick(t.id)
+  } else {
+    v.page = el('div', { class: 'mail-page' }, el('h1', { class: 'mail-title' }, d.subject?.startsWith('Fwd:') ? 'Forward' : 'New message'), box.element)
+    render(v)
+  }
+  box.element.scrollIntoView({ block: 'nearest' })
+  box.focus()
+}
+function stopWriting (v) { v.writing?.box.destroy(); v.writing = null }
+const start = (v, fields) => write(v, newDraft(v.ydoc, { ...me(), ...fields }))
+
+// Under a conversation: answering it, what's being written, and what the
+// team says about it.
+function below (v, t) {
+  if (v.writing?.on === t.id) return [v.writing.box.element, teamNotes(v, t)]
+  const last = [...t.messages].reverse().find((m) => !m.sentFrom) || t.last
+  const mine = readAccount(v.ydoc)?.user || ''
+  const many = [...last.to, ...last.cc].filter((x) => x.address !== mine).length > 0
+  const ids = new Set(t.messages.map((m) => m.id))
+  const begun = readDrafts(v.ydoc).filter((d) => ids.has(d.answers?.id))
+  return [
+    ...begun.map((d) => el('button', { type: 'button', class: 'mail-begun', onclick: () => write(v, d.id) }, el('b', {}, d.state === WAITING ? 'Waiting to be sent' : [FAILED, UNSURE].includes(d.state) ? 'Not sent' : 'Draft'), ` by ${d.byName || 'someone'}: `, (wordsFor(v.ydoc, d.id)?.toString() || d.subject || '').slice(0, 120))),
+    v.writable
+      ? el('div', { class: 'mail-send' },
+        el('button', { type: 'button', class: 'btn', onclick: () => start(v, answer(last, { mine })) }, 'Reply'),
+        many ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => start(v, answer(last, { mine, all: true })) }, 'Reply to all') : null,
+        el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => start(v, forward(last)) }, 'Forward'))
+      : null,
+    teamNotes(v, t)
+  ]
+}
+
+function renderToolbar (v) {
+  setToolbar(toolbarGroups([[labeledButton('newMail', 'New message', icons.compose, () => (readAccount(v.ydoc) ? start(v, {}) : connect(v)))]]))
 }
 
 // Before anyone has connected it: what this is, and the button to connect.
 function setupCard (v) {
   return el('section', { class: 'mail-setup' },
     el('h2', {}, 'Connect an email account'),
-    el('p', {}, 'Mail from the account’s inbox comes here for everyone with this mailbox to read. Your password stays on this computer; nothing is changed on the mail server.'),
+    el('p', {}, 'Mail from the account’s inbox comes here for everyone with this mailbox to read, answer and share out. Your password stays on this computer; nothing is moved or deleted on the mail server.'),
     el('p', { class: 'mail-note' }, 'Works with any account that offers IMAP: Gmail, iCloud, Yahoo, Fastmail and most others. A shared address, like hello@ your team, works best.'),
     v.writable
       ? el('button', { type: 'button', class: 'btn btn-primary', onclick: () => connect(v) }, 'Connect an account')
@@ -86,14 +179,22 @@ async function connect (v, { fresh = false } = {}) {
   const user = el('input', { name: 'user', type: 'email', value: before?.user || '', autocomplete: 'off', spellcheck: 'false', placeholder: 'hello@example.org' })
   const host = el('input', { name: 'host', value: before?.host || '', autocomplete: 'off', spellcheck: 'false', placeholder: 'imap.example.org' })
   const port = el('input', { name: 'port', type: 'number', value: String(before?.port || 993), min: '1', max: '65535' })
+  const known = before?.smtp || {}
+  const smtpHost = el('input', { name: 'smtpHost', value: known.host || '', autocomplete: 'off', spellcheck: 'false', placeholder: 'smtp.example.org' })
+  const smtpPort = el('input', { name: 'smtpPort', type: 'number', value: String(known.port || 465), min: '1', max: '65535' })
+  const name = el('input', { name: 'name', value: before?.name || '', autocomplete: 'off', placeholder: 'Garden Club' })
   const pass = el('input', { name: 'password', type: 'password', autocomplete: 'off' })
   const tip = el('p', { class: 'mail-note' })
   user.addEventListener('input', () => {
     const g = guess(user.value.trim())
     if (!host.dataset.touched) host.value = g.host
+    fillSmtp()
     tip.textContent = g.tip
   })
-  host.addEventListener('input', () => { host.dataset.touched = '1' })
+  const fillSmtp = () => { if (smtpHost.dataset.touched) return; const out = smtpFor(user.value.trim(), host.value.trim()); smtpHost.value = out.host; smtpPort.value = String(out.port) }
+  host.addEventListener('input', () => { host.dataset.touched = '1'; fillSmtp() })
+  for (const b of [smtpHost, smtpPort]) b.addEventListener('input', () => { smtpHost.dataset.touched = '1' })
+  if (before && !known.host) fillSmtp()
   const res = await dialog({
     title: before ? 'Connect on this computer' : 'Connect an email account',
     body: el('div', {}, el('p', {}, 'Your password is kept in this computer’s keychain. It’s never shared with anyone, including the people who have this mailbox.'), tip),
@@ -101,7 +202,10 @@ async function connect (v, { fresh = false } = {}) {
     fields: [
       el('label', { class: 'field' }, 'Email address', user),
       el('label', { class: 'field' }, 'Password', pass),
-      el('div', { class: 'field-row' }, el('label', { class: 'field' }, 'Mail server (IMAP)', host), el('label', { class: 'field field-narrow' }, 'Port', port))
+      el('div', { class: 'field-row' }, el('label', { class: 'field' }, 'Mail server (IMAP)', host), el('label', { class: 'field field-narrow' }, 'Port', port)),
+      el('div', { class: 'field-row' }, el('label', { class: 'field' }, 'Sending server (SMTP)', smtpHost), el('label', { class: 'field field-narrow' }, 'Port', smtpPort)),
+      el('label', { class: 'field' }, 'Name people see', name),
+      el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'others', checked: v.status.others || null }), 'Let others in this mailbox send from this computer without asking')
     ],
     validate: (d) => (!d.user.trim() ? 'Enter the email address.' : !d.password ? 'Enter the password.' : !d.host.trim() ? 'Enter the mail server.' : null)
   })
@@ -115,11 +219,11 @@ async function connect (v, { fresh = false } = {}) {
   }
   toast('Signing in…')
   try {
-    await cp.mailConnect(v.o.docId, { user: res.data.user, password: res.data.password, host: res.data.host, port: Number(res.data.port) || 993 })
+    const got = await cp.mailConnect(v.o.docId, { ...res.data, port: Number(res.data.port) || 993, smtpPort: Number(res.data.smtpPort) || 465 })
     // (Named for the address, unless someone named it already.)
     const meta = v.o.ydoc.getMap('meta')
     if (['Mail', 'Untitled mailbox', ''].includes(meta.get('title') || '')) meta.set('title', res.data.user.trim())
-    toast('Connected. Fetching the newest mail…')
+    toast(got.sends ? 'Connected. Fetching the newest mail…' : `Connected for reading. It can’t send yet${got.why ? `: ${got.why}` : '.'}`, null, { timeout: got.sends ? 3500 : 9000 })
   } catch (err) {
     toast(cleanError(err), null, { timeout: 8000 })
   }
@@ -132,25 +236,72 @@ function drawMargin (v) {
   const a = readAccount(v.o.ydoc)
   const s = v.status
   if (!a) { v.margin.replaceChildren(el('p', { class: 'nav-empty' }, 'Not connected yet.')); return v.margin }
-  const unread = readMessages(v.o.ydoc).filter((m) => m.seen === false).length
+  const all = v.all || []
+  const count = (room) => all.filter(ROOMS[room].has).length
+  const drafts = readDrafts(v.ydoc)
+  const unread = all.filter((t) => ROOMS.open.has(t) && t.unread).length
   const fresh = s.syncing ? 'Checking for new mail…' : a.syncedAt ? `Checked ${ago(a.syncedAt)}` : 'Not fetched yet'
-  v.margin.replaceChildren(
+  const go = (room) => { v.room = room; if (v.writing?.alone) stopWriting(v); v.reader.pane.scrollTop = 0; render(v) }
+  const row = (room, says) => el('li', {}, el('button', { type: 'button', class: 'nav-row', 'aria-pressed': String(v.room === room && !v.writing?.alone), onclick: () => go(room) },
+    el('span', { class: 'nav-row-label' }, ROOMS[room].name), el('span', { class: 'nav-row-count' }, says || '')))
+  const number = (room) => { const n = count(room); return n ? String(n) : '' }
+  v.margin.replaceChildren(...[
     el('section', { class: 'nav-group' },
       el('p', { class: 'margin-heading' }, 'Mailbox'),
-      el('ul', {}, el('li', {}, el('button', { type: 'button', class: 'nav-row', 'aria-pressed': 'true' },
-        el('span', { class: 'nav-row-label' }, a.folder === 'INBOX' ? 'Inbox' : a.folder),
-        el('span', { class: 'nav-row-count' }, unread ? `${unread} unread` : ''))))),
+      el('ul', {}, row('open', unread ? `${unread} unread` : ''), row('mine', number('mine')), row('nobody', number('nobody')), row('done'), row('sent'), row('all'))),
+    drafts.length
+      ? el('section', { class: 'nav-group' }, el('p', { class: 'margin-heading' }, 'Being written'),
+        el('ul', {}, ...drafts.slice(0, 30).map((d) => el('li', {}, el('button', { type: 'button', class: 'nav-row', title: `By ${d.byName || 'someone'}`, 'aria-pressed': String(v.writing?.id === d.id), onclick: () => write(v, d.id) },
+          el('span', { class: 'nav-row-label' }, d.subject || d.to || 'New message'), el('span', { class: 'nav-row-count' }, { [WAITING]: 'waiting', [FAILED]: 'not sent', [UNSURE]: 'not sure' }[d.state] || ''))))))
+      : null,
     el('section', { class: 'nav-group mail-account' },
       el('p', { class: 'margin-heading' }, 'Account'),
       el('p', { class: 'mail-user', title: a.user }, a.user),
       el('p', { class: 'mail-note' }, fresh, s.here ? ' on this computer' : a.keeper ? ` by ${a.keeper}` : ''),
       a.error ? el('p', { class: 'mail-error', role: 'alert' }, a.error) : null,
+      s.here && !s.sends ? el('p', { class: 'mail-note' }, 'Reading only: its sending server isn’t set up here.') : null,
       s.here
         ? el('div', { class: 'mail-actions' },
-          el('button', { type: 'button', class: 'btn btn-quiet', disabled: s.syncing || null, onclick: async () => { v.status = { ...s, syncing: true }; render(v); try { await cp.mailSync(v.o.docId) } catch (err) { toast(cleanError(err)) } v.status = await cp.mailStatus(v.o.docId); render(v) } }, 'Check now'),
+          el('button', { type: 'button', class: 'btn btn-quiet', disabled: s.syncing || null, onclick: () => fetchMail(v) }, 'Check now'),
+          el('button', { type: 'button', class: 'btn btn-quiet', disabled: s.syncing || null, onclick: () => fetchMail(v, { older: true }) }, 'Fetch older mail'),
+          el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => settings(v) }, 'Set up sending'),
           el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => forget(v) }, 'Disconnect here'))
-        : v.writable ? el('div', { class: 'mail-actions' }, el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => connect(v) }, 'Connect on this computer too')) : null))
+        : v.writable ? el('div', { class: 'mail-actions' }, el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => connect(v) }, 'Connect on this computer too')) : null)
+  ].filter(Boolean))
   return v.margin
+}
+
+async function fetchMail (v, { older = false } = {}) {
+  v.status = { ...v.status, syncing: true }
+  render(v)
+  try {
+    const res = await cp.mailSync(v.o.docId, { older })
+    if (res.error) toast(res.error)
+    else if (older) toast(res.added ? `Fetched ${res.added} older message${res.added === 1 ? '' : 's'}.` : 'There’s nothing older.')
+  } catch (err) { toast(cleanError(err)) }
+  v.status = await cp.mailStatus(v.o.docId)
+  render(v)
+}
+
+// How mail goes out from this computer.
+async function settings (v) {
+  const s = v.status
+  const others = el('input', { type: 'checkbox', name: 'others', checked: s.others || null })
+  const res = await dialog({
+    title: 'Set up sending from this computer',
+    fields: [
+      el('label', { class: 'field' }, 'Under every message', el('textarea', { name: 'signature', rows: '4', placeholder: 'Your name, or the team’s' }, s.signature || '')),
+      el('label', { class: 'check' }, others, 'Send what others in this mailbox write, without asking here'),
+      el('p', { class: 'fineprint-plain' }, 'Everyone who can edit the mailbox can then send mail as this address. Without it, what they write waits for you to send it.')
+    ],
+    extraActions: [{ label: s.sends ? 'Sign in again' : 'Set up sending', value: 'again' }]
+  })
+  if (res?.action === 'again') return connect(v)
+  if (res?.action !== 'confirm') return
+  await cp.mailSignature(v.o.docId, res.data.signature)
+  if (res.data.others !== s.others) await cp.mailLetOthers(v.o.docId, res.data.others)
+  v.status = await cp.mailStatus(v.o.docId)
+  render(v)
 }
 
 async function forget (v) {

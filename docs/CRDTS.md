@@ -222,6 +222,11 @@ Two tasks numbered at once can take the same number; the one made later gets a n
 | `questions`, `questionData` | Array, Map of maps | the questions | order, a list of ids; per field |
 | `contacts` | Map of maps | people in an address book | per field |
 | `account`, `messages` | Map | which mailbox it is; messages by id | whole, by id |
+| `mail.drafts` | Fields | a message being written: who to, its subject, where it's got to, which computer sends it | each field |
+| `mail.words` | Map | what each draft says, a Text | letter by letter |
+| `mail.files` | Map | what goes with a draft, until it's sent | whole, by id |
+| `mail.work` | Fields | who has a conversation, and whether it's done | each field |
+| `mail.notes` | Map | what the team says about one, by id | whole, by id |
 
 ### Shared folders and organizations (`drive`)
 

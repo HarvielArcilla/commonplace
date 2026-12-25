@@ -11,6 +11,7 @@ export const icons = {
   list: i('<path d="M5.5 4h8.5M5.5 8h8.5M5.5 12h8.5"/><path d="M2 4h.5M2 8h.5M2 12h.5"/>'),
   grid: i('<rect x="2" y="2" width="5" height="5" rx=".75"/><rect x="9" y="2" width="5" height="5" rx=".75"/><rect x="2" y="9" width="5" height="5" rx=".75"/><rect x="9" y="9" width="5" height="5" rx=".75"/>'),
   more: i('<circle cx="3.5" cy="8" r=".6" fill="currentColor"/><circle cx="8" cy="8" r=".6" fill="currentColor"/><circle cx="12.5" cy="8" r=".6" fill="currentColor"/>'),
+  compose: i('<path d="M13.500 8.500v4a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h4"/><path d="M6.500 9.500 7 7.250l5.500-5.500 1.750 1.750L8.750 9z"/>'),
   close: i('<path d="m4 4 8 8M12 4l-8 8"/>'),
   bookmark: i('<path d="M4.5 2.25h7v11.500L8 10.750l-3.500 3z"/>'),
   letters: i('<path d="M1.750 12.250 5 3.750l3.250 8.500M2.900 9.500h4.200"/><circle cx="11.750" cy="10" r="2.250"/><path d="M14 7.500v4.750"/>'),

@@ -22,7 +22,7 @@ const escape = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;'
 const unescape = (s) => String(s || '').replace(/\\([\\;,nN])/g, (_, c) => (c === 'n' || c === 'N' ? '\n' : c))
 // (The format has names for colors; these are nearest to ours.)
 const COLOR_NAMES = ['royalblue', 'seagreen', 'chocolate', 'darkorchid', 'darkgoldenrod', 'steelblue', 'crimson', 'slategray']
-const OURS = '@commonplace'
+export const OURS = '@commonplace'
 const RRULE = { daily: 'FREQ=DAILY', weekdays: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', weekly: 'FREQ=WEEKLY', monthly: 'FREQ=MONTHLY', yearly: 'FREQ=YEARLY' }
 
 // Lines longer than 75 octets are folded, as the format requires.
@@ -122,6 +122,15 @@ const one = (e, name) => e.props.find((p) => p.name === name) || null
 const remindersOf = (e) => e.alarms.map((a) => ({ a, p: a.props.find((p) => p.name === 'TRIGGER') })).map((x) => ({ ...x, ms: x.p && !x.p.params.VALUE ? readDuration(x.p.value) : null })).filter((x) => x.ms != null && x.ms <= 0)
 const reminderOf = (e) => remindersOf(e)[0] || null
 
+const ASKED = 'X-COMMONPLACE-ASKED:1' // (people were asked to it from here, not by somebody else)
+// Who's asked, and who's asking: { 'guest:<address>': { name, says, at } }.
+const address = (p) => p.value.replace(/^mailto:/i, '').trim().toLowerCase()
+const PART = { yes: 'ACCEPTED', maybe: 'TENTATIVE', no: 'DECLINED', '': 'NEEDS-ACTION' }
+const guestsIn = (e) => Object.fromEntries(e.props.filter((p) => p.name === 'ATTENDEE').slice(0, 500).filter((p) => /^\S+@\S+$/.test(address(p))).map((p) => [`guest:${address(p)}`, { name: (p.params.CN || '').slice(0, 200), says: Object.keys(PART).find((k) => PART[k] === (p.params.PARTSTAT || '').toUpperCase()) || '', at: 0 }]))
+const named = (name, mail) => `CN="${String(name || mail).replace(/["\r\n]/g, '')}":mailto:${mail}`
+const guestLine = (key, g) => `ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=${PART[g.says] || PART['']};RSVP=TRUE;${named(g.name, key.slice(6))}`
+const guestKeys = (e) => Object.keys(e).filter((k) => k.startsWith('guest:') && e[k])
+
 function eventOf (e) {
   const said = (name) => unescape(one(e, name)?.value)
   const start = one(e, 'DTSTART') && readTime(one(e, 'DTSTART').value, one(e, 'DTSTART').params)
@@ -143,7 +152,11 @@ function eventOf (e) {
     until: rule?.until || null,
     skip,
     reminder: start.allDay ? null : reminderOf(e) ? Math.round(-reminderOf(e).ms / 60000) : null,
-    color: COLORS[Math.max(0, color)]
+    color: COLORS[Math.max(0, color)],
+    ...(one(e, 'ORGANIZER') ? { from: address(one(e, 'ORGANIZER')) } : {}),
+    ...(Number(one(e, 'SEQUENCE')?.value) ? { number: Number(one(e, 'SEQUENCE').value) } : {}),
+    ...(one(e, ASKED.split(':')[0]) ? { asked: true } : {}),
+    ...guestsIn(e)
   }
 }
 
@@ -166,6 +179,10 @@ function readAll (text) {
   for (const [uid, t] of changedOnes) { const e = out.get(uid)?.event; if (e && t) e.skip = [...new Set([...e.skip, t.date || t.iso])] }
   return { events: out, end }
 }
+
+// Each event as it's written, with every line of it: what an invitation
+// says besides (invites.js).
+export const eventsIn = (text) => parse(text).events.map((at) => ({ uid: (one(at, 'UID')?.value || '').trim(), event: eventOf(at) })).filter((e) => e.uid && e.event)
 
 const isCalendar = (text) => /^\s*BEGIN:VCALENDAR/i.test(text)
 
@@ -232,7 +249,7 @@ const alarm = (e) => (e.reminder == null || e.allDay ? [] : ['BEGIN:VALARM', 'AC
 
 function newEvent (id, e) {
   if (!e.start) return ''
-  return lines(['BEGIN:VEVENT', `UID:${/@/.test(id) ? id : id + OURS}`, `DTSTAMP:${utcStamp(new Date())}`, timeLine('DTSTART', e, e.start), e.end && timeLine('DTEND', e, e.end), `SUMMARY:${escape(e.title)}`, e.location && `LOCATION:${escape(e.location)}`, e.notes && `DESCRIPTION:${escape(e.notes)}`, ruleLine(e), ...(e.skip || []).map((key) => timeLine('EXDATE', e, key)), COLORS.indexOf(e.color) > 0 && `COLOR:${COLOR_NAMES[COLORS.indexOf(e.color)]}`, ...alarm(e), 'END:VEVENT'])
+  return lines(['BEGIN:VEVENT', `UID:${e.uid || (/@/.test(id) ? id : id + OURS)}`, `DTSTAMP:${utcStamp(new Date())}`, timeLine('DTSTART', e, e.start), e.end && timeLine('DTEND', e, e.end), `SUMMARY:${escape(e.title)}`, e.location && `LOCATION:${escape(e.location)}`, e.notes && `DESCRIPTION:${escape(e.notes)}`, ruleLine(e), ...(e.skip || []).map((key) => timeLine('EXDATE', e, key)), COLORS.indexOf(e.color) > 0 && `COLOR:${COLOR_NAMES[COLORS.indexOf(e.color)]}`, e.from && `ORGANIZER;${named(e.fromName, e.from)}`, ...guestKeys(e).map((k) => guestLine(k, e[k])), e.number && `SEQUENCE:${e.number}`, e.asked && ASKED, e.off && 'STATUS:CANCELLED', ...alarm(e), 'END:VEVENT'])
 }
 
 // The lines of an event that say something else now.
@@ -266,10 +283,22 @@ function change (at, was, is, fields) {
     else if (r) edits.push({ from: r.p.from, to: r.p.to, text: lines([`TRIGGER:-PT${Number(is.reminder)}M`]) })
     else add.push(...alarm(is))
   }
+  if (fields.has('from')) set('ORGANIZER', is.from ? `ORGANIZER;${named(is.fromName, is.from)}` : null)
+  if (fields.has('asked')) set(ASKED.split(':')[0], is.asked ? ASKED : null)
+  if (fields.has('number')) set('SEQUENCE', is.number ? `SEQUENCE:${is.number}` : null)
+  for (const key of [...fields].filter((k) => k.startsWith('guest:'))) {
+    const p = at.props.find((x) => x.name === 'ATTENDEE' && `guest:${address(x)}` === key)
+    // (An answer changes only what it says: their role and the rest stay.)
+    const line = !is[key] ? null : p ? `${[...p.head.split(';').filter((x) => !/^PARTSTAT=/i.test(x)), `PARTSTAT=${PART[is[key].says] || PART['']}`].join(';')}:${p.value}` : guestLine(key, is[key])
+    if (p) edits.push({ from: p.from, to: p.to, text: line ? lines([line]) : '' }); else if (line) add.push(line)
+  }
   set('LAST-MODIFIED', `LAST-MODIFIED:${utcStamp(new Date())}`)
   if (add.length) edits.push({ from: at.end, to: at.end, text: lines(add) })
   return edits
 }
+
+// One event, sent to somebody: what's asked of them, or their answer.
+export const eventMessage = (method, id, e) => `${lines(['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//commonplace//commonCalendar//EN', 'CALSCALE:GREGORIAN', `METHOD:${method}`])}${newEvent(id, { ...e, reminder: null })}END:VCALENDAR\n`.replace(/\n/g, '\r\n')
 
 // A calendar as a new .ics file.
 export function exportIcs (ydoc, name = 'Calendar') {

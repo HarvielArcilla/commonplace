@@ -2,8 +2,8 @@
 // what the team sees about the connection. The sign-in itself never goes
 // in here; it stays on the computer that connected (see the desktop app).
 
-export const MESSAGES = 'messages' // id -> message (as parse.js makes it, plus uid, folder, seen)
-export const ACCOUNT = 'account' // host, port, secure, user, folder; and status written by the computer that syncs
+export const MESSAGES = 'messages' // id -> message (as parse.js makes it, plus uid, folder, seen; sentFrom: one that went out)
+export const ACCOUNT = 'account' // host, port, secure, user, folder; smtp: { host, port, user }; signature; keepers: which computers can send; and status written by the computer that syncs
 
 export const messagesMap = (ydoc) => ydoc.getMap(MESSAGES)
 export const accountMap = (ydoc) => ydoc.getMap(ACCOUNT)
@@ -26,6 +26,14 @@ export const readMessages = (ydoc) => [...messagesMap(ydoc).entries()]
 export function addMessages (ydoc, list) {
   const map = messagesMap(ydoc)
   ydoc.transact(() => { for (const m of list) if (!map.has(m.id)) map.set(m.id, m) }, 'local')
+}
+
+// Read by somebody here: read, for everyone with the mailbox. (The mail
+// server isn't told.)
+export function markSeen (ydoc, list) {
+  const map = messagesMap(ydoc)
+  const fresh = list.filter((m) => map.get(m.id)?.seen === false)
+  if (fresh.length) ydoc.transact(() => { for (const m of fresh) map.set(m.id, { ...map.get(m.id), seen: true }) }, 'local')
 }
 
 // Messages gathered into conversations: by the references they carry,
@@ -51,6 +59,15 @@ export function threads (list) {
 }
 
 export const who = (a) => a?.name || a?.address || 'Unknown sender'
+
+// The server an account sends through, as far as one can guess.
+export function smtpFor (user, imapHost) {
+  const domain = String(user).toLowerCase().split('@')[1] || ''
+  const known = [[/^(gmail|googlemail)\.com$/, 'smtp.gmail.com', 465], [/^(icloud|me|mac)\.com$/, 'smtp.mail.me.com', 587], [/^yahoo\./, 'smtp.mail.yahoo.com', 465], [/^aol\.com$/, 'smtp.aol.com', 465], [/^fastmail\.(com|fm)$/, 'smtp.fastmail.com', 465]].find(([re]) => re.test(domain))
+  if (known) return { host: known[1], port: known[2] }
+  if (/gmail\.com$/.test(imapHost)) return { host: 'smtp.gmail.com', port: 465 }
+  return { host: String(imapHost || '').replace(/^(imap|mail)\./, (m, w) => (w === 'imap' ? 'smtp.' : m)), port: 465 }
+}
 
 export function preview (ydoc) {
   const a = readAccount(ydoc)

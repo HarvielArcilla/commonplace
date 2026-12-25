@@ -83,6 +83,10 @@ export function wordsOf (html) {
 
 const HOW = { skipImageLinks: true, skipTextToHtml: true, skipTextLinks: true, skipHtmlToText: true }
 
+// An invitation, or an answer to one, that came with it.
+const MAX_ICS = 64 * 1024
+const calendarIn = (m) => { const a = (m.attachments || []).find((x) => /^(text\/calendar|application\/ics)/i.test(x.contentType || '') && x.size <= MAX_ICS); return a ? a.content.toString('utf8') : null }
+
 // One message's bytes -> what we keep of it.
 export async function parseMessage (bytes) {
   const m = await simpleParser(bytes, HOW)
@@ -102,6 +106,7 @@ export async function parseMessage (bytes) {
     html,
     snippet: text.slice(0, 4000).replace(/\s*\[(https?|mailto):[^\]]*\]/g, '').replace(/\s+/g, ' ').trim().slice(0, 160),
     attachments: (m.attachments || []).filter((a) => a.contentDisposition !== 'inline' || !a.contentId).map((a) => ({ name: a.filename || 'attachment', type: a.contentType || '', size: a.size || 0 })),
+    ...(calendarIn(m) ? { ics: calendarIn(m) } : {}),
     cut: words.length > MAX_TEXT || (typeof m.html === 'string' && m.html.length > MAX_HTML)
   }
 }

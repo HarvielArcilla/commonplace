@@ -6,6 +6,7 @@
     ".": "./src/index.js",
     "./model": "./src/model.js",
     "./ics": "./src/ics.js",
+    "./invites": "./src/invites.js",
     "./rules": "./src/rules.js"
   },
   "dependencies": {

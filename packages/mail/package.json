@@ -6,12 +6,15 @@
     ".": "./src/index.js",
     "./model": "./src/model.js",
     "./parse": "./src/parse.js",
-    "./imap": "./src/imap.js"
+    "./imap": "./src/imap.js",
+    "./drafts": "./src/drafts.js",
+    "./send": "./src/send.js"
   },
   "dependencies": {
     "@commonplace/core": "0.1.0",
     "imapflow": "^1.0.0",
     "mailparser": "^3.7.0",
+    "nodemailer": "^11.1.0",
     "yjs": "^13.6.33"
   },
   "license": "MIT"

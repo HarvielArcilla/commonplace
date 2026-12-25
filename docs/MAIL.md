@@ -3,9 +3,9 @@
 commonplace isn't an email provider and won't become one. commonMail
 connects an account you already have, best a shared address like
 hello@ your team, to a mailbox in your Drive, and everyone with that
-mailbox reads it together. Mail archives open the same way, read-only.
+mailbox reads and answers it together. Mail archives open the same way, read-only.
 
-## What's built (the starter)
+## What's built
 
 - **A mailbox** is a file like any other (kind `mail`). Before anyone
   connects it, it shows how.
@@ -18,8 +18,9 @@ mailbox reads it together. Mail archives open the same way, read-only.
   clear.
 - **Fetching** is done by the computer that connected, every five minutes
   while it runs: the newest 200 messages from the last 90 days at first,
-  then whatever is new. It's read-only on the server: nothing is marked
-  read, moved or deleted there. More computers can connect the same
+  then whatever is new, and older mail when asked. Its Sent folder comes
+  too, so conversations are whole. It's read-only on the server: nothing
+  is marked read, moved or deleted there. More computers can connect the same
   mailbox; each fetches, and messages are kept once.
 - **What's kept** per message: who, when, the subject, the text (up to
   200,000 characters) and the HTML (up to 400,000), and each attachment's
@@ -30,26 +31,41 @@ mailbox reads it together. Mail archives open the same way, read-only.
   right. HTML mail is cleaned (no scripts, frames, forms or handlers) and
   shown in a sandboxed frame where nothing runs and nothing loads from the
   web, so tracking pictures never report back.
-- **Archives**: .eml (one message), .emlx (Apple Mail's own) and .mbox
-  (many: Google Takeout, Apple Mail and Thunderbird exports) uploaded to
+- **Archives**: .eml (one message), .emlx (Apple Mail's own), .msg and .pst
+  (Outlook) and .mbox (many: Google Takeout, Apple Mail and Thunderbird exports) uploaded to
   the Drive open in the same reader, read-only. Attachments can be saved.
+
+- **Writing**: replies, forwards and new messages, typed together like a
+  document, with files (15 MB) and addresses from your contacts. A draft
+  is part of the mailbox until it's sent.
+- **Sending** goes through the account's own SMTP server, encrypted from
+  the start (port 465) or upgraded before signing in, from a computer that
+  connected. Written somewhere else, a message is asked of that computer:
+  it waits there for somebody to press Send, or goes by itself if whoever
+  connected it allows that (at most 300 a day).
+- **Once, or it says so.** Only the computer a draft names sends it, and it
+  is marked as going before it goes. If the line drops or the app stops
+  in between, the draft says it may have gone and waits for a person.
+- **The password goes only to the servers you signed in to.** Those are
+  kept on the computer with it. The mailbox's own note of the server is
+  for showing; changing it changes nothing.
+- **Working through it together**: who has a conversation, done (until
+  there's more), and notes only the team sees.
+- **Invitations**: an invitation in the mail shows as one, and Going, Maybe
+  or Can't go puts it in a calendar and tells whoever asked. Guests on an
+  event in commonCalendar are emailed an invitation any calendar app reads;
+  their answers land on the event, each only for themselves; and they're
+  told when it changes or is off.
 
 ## Next
 
-- **Sending**: replies and new mail through the account's SMTP server,
-  sent by a computer that connected; written together like a document;
-  waiting in an outbox when none is online.
-- **Working the inbox together**: assign a conversation, mark it done,
-  comments only the team sees.
-- **More folders** than the inbox, and older mail on request.
 - **Outlook**: Microsoft only allows its own sign-in (OAuth) now, so this
   needs an app registered with Microsoft (free). Company accounts may need
   an admin to approve it once.
 - **Gmail without an app password**: Google treats every scope that can
   read mail as restricted and requires verification, so a user's own
   OAuth client, or app passwords, stay the way in for now.
-- **Invites**: an .ics in the mail, accepted into commonCalendar.
-- **Archives**: Outlook .msg and .pst.
+- **More folders** than the inbox and Sent.
 
 ## Bookings
 

@@ -1,6 +1,6 @@
 // Reading mail, for commonMail mailboxes and for mail archives (.eml, .mbox)
 // opened as files: conversations down the left, the one you picked on the
-// right. Read-only. HTML mail is shown in a sandboxed frame where nothing
+// right. HTML mail is shown in a sandboxed frame where nothing
 // runs and nothing loads from the web (the window's own rules forbid it too).
 
 import { threads, who as rawWho } from '@commonplace/mail/model'
@@ -19,12 +19,16 @@ const full = (ts) => (ts ? new Date(ts).toLocaleString(undefined, { weekday: 'sh
 const addr = (a) => (a.name && a.address ? `${a.name} <${a.address}>` : a.name || a.address)
 const size = (n) => (n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`)
 
-// createReader({ docId, empty, saveAttachment }) -> { root, show(messages) }
+// createReader({ docId, empty, saveAttachment, team })
+//   -> { root, show(messages), redraw(), pick(id) }
+// team: what a shared mailbox adds (mail-view.js): { gather(threads): the ones
+// to list; picked(t): one was opened; mark(t), bar(t), below(t), card(m): parts to put in, or null }.
+
 // Who someone is: as your contacts have them, or as the mail says.
 const who = (a) => knownEmail(a?.address)?.name || rawWho(a)
 
-export function createReader ({ docId, empty = 'No mail yet.', saveAttachment = null }) {
-  const r = { docId, list: [], threads: [], picked: null, query: '', save: saveAttachment || ((m, index) => cp.mailAttachment(docId, m.id, index)) }
+export function createReader ({ docId, empty = 'No mail yet.', saveAttachment = null, team = null }) {
+  const r = { all: [], docId, team, list: [], threads: [], picked: null, query: '', save: saveAttachment || ((m, index) => cp.mailAttachment(docId, m.id, index)) }
   r.search = el('input', { type: 'search', class: 'mail-search', placeholder: 'Search mail', 'aria-label': 'Search mail', oninput: (e) => { r.query = e.target.value.trim().toLowerCase(); drawList(r) } })
   r.items = el('ul', { class: 'mail-list', role: 'listbox', 'aria-label': 'Conversations' })
   r.pane = el('article', { class: 'mail-read', 'aria-live': 'polite' })
@@ -37,10 +41,19 @@ export function createReader ({ docId, empty = 'No mail yet.', saveAttachment = 
     if (sig === r.sig) return
     r.sig = sig
     r.list = messages
-    r.threads = threads(messages)
-    drawList(r)
-    if (!r.picked || !r.threads.some((t) => t.id === r.picked)) pick(r, r.threads[0]?.id || null)
+    r.all = threads(messages)
+    r.redraw()
   }
+  // The list again, and what's around the conversation that's open; its
+  // messages only if there are different ones (someone may be reading).
+  r.redraw = () => {
+    r.threads = team ? team.gather(r.all) : r.all
+    const t = r.threads.find((x) => x.id === r.picked) || null
+    if (!t || r.shown !== sigOf(t)) { pick(r, t?.id || r.threads[0]?.id || null, { stay: Boolean(t) }); return }
+    drawList(r)
+    dress(r, t)
+  }
+  r.pick = (id) => pick(r, id)
   return r
 }
 
@@ -67,39 +80,58 @@ function drawList (r) {
       },
       el('span', { class: 'mail-who' }, people.slice(0, 3).join(', ') + (people.length > 3 ? '…' : '')),
       el('span', { class: 'mail-when' }, day(t.last.date)),
-      el('span', { class: 'mail-subject' }, t.subject || '(no subject)', t.messages.length > 1 ? el('span', { class: 'mail-count' }, ` ${t.messages.length}`) : null),
+      el('span', { class: 'mail-subject' }, t.subject || '(no subject)', t.messages.length > 1 ? el('span', { class: 'mail-count' }, ` ${t.messages.length}`) : null, r.team?.mark(t) || null),
       el('span', { class: 'mail-snippet' }, t.last.snippet || ''))
     })
     : [el('li', { class: 'mail-none' }, r.query ? 'Nothing matches.' : r.empty)]))
 }
 
-function pick (r, id) {
+const sigOf = (t) => t.messages.map((m) => m.id + (m.said || '')).join()
+
+function pick (r, id, { stay = false } = {}) {
   r.picked = id
   for (const li of r.items.children) if (li.classList.contains('mail-item')) li.setAttribute('aria-selected', 'false')
   const t = r.threads.find((x) => x.id === id)
   drawList(r)
+  r.shown = t && sigOf(t)
+  if (t && document.hasFocus()) r.team?.picked(t)
   if (!t) { r.pane.replaceChildren(el('p', { class: 'mail-none' }, r.list.length ? 'Pick a conversation.' : r.empty)); return }
   r.pane.replaceChildren(
     el('h1', { class: 'mail-title' }, t.subject || '(no subject)'),
-    ...t.messages.map((m, i) => message(r, m, i === t.messages.length - 1)))
-  r.pane.scrollTop = 0
+    r.bar = el('div', { class: 'mail-bar' }),
+    ...t.messages.map((m, i) => message(r, m, i === t.messages.length - 1)),
+    r.below = el('div', { class: 'mail-below' }))
+  dress(r, t)
+  if (!stay) r.pane.scrollTop = 0
 }
+
+// What a shared mailbox puts round a conversation. (Not while somebody is
+// typing in it: it catches up when they stop.)
+function dress (r, t) {
+  if (!r.team) return
+  if (!r.bar.contains(document.activeElement)) r.bar.replaceChildren(...[r.team.bar(t)].filter(Boolean))
+  if (!r.below.querySelector('textarea:focus, input:focus')) r.below.replaceChildren(...[r.team.below(t)].flat().filter(Boolean))
+}
+
+// (An invitation shows as one, not as a file.)
+const shows = (m, a) => !(m.ics && /calendar|\bics\b/i.test(`${a.type} ${a.name}`))
 
 function message (r, m, open) {
   const body = el('div', { class: 'mail-body' })
   const box = el('details', { class: 'mail-message', open: open || null },
     el('summary', {},
-      el('span', { class: 'mail-from' }, who(m.from[0])),
+      el('span', { class: 'mail-from' }, m.sentBy ? `${m.sentBy}, as ${m.from[0]?.address || ''}` : who(m.from[0])),
       el('span', { class: 'mail-when' }, full(m.date)),
       el('span', { class: 'mail-snippet' }, m.snippet || '')),
     el('dl', { class: 'mail-head' },
-      el('dt', {}, 'From'), el('dd', {}, m.from.map(addr).join(', '), ...m.from.filter((a) => a.address && !knownEmail(a.address)).slice(0, 1).map((a) =>
+      el('dt', {}, 'From'), el('dd', {}, m.from.map(addr).join(', '), ...(m.sentFrom ? [] : m.from).filter((a) => a.address && !knownEmail(a.address)).slice(0, 1).map((a) =>
         el('button', { type: 'button', class: 'btn btn-quiet btn-small mail-add-contact', title: `Add ${a.name || a.address} to your contacts`, onclick: async (e) => { const b = e.currentTarget; const res = await addToContacts({ name: a.name, address: a.address }); if (res) b.remove() } }, 'Add to contacts'))),
       m.to.length ? el('dt', {}, 'To') : null, m.to.length ? el('dd', {}, m.to.map(addr).join(', ')) : null,
       m.cc.length ? el('dt', {}, 'Cc') : null, m.cc.length ? el('dd', {}, m.cc.map(addr).join(', ')) : null),
+    r.team?.card(m) || null,
     body,
-    m.attachments?.length
-      ? el('ul', { class: 'mail-files', 'aria-label': 'Attachments' }, ...m.attachments.map((a, i) => el('li', {},
+    m.attachments?.some((a) => shows(m, a))
+      ? el('ul', { class: 'mail-files', 'aria-label': 'Attachments' }, ...m.attachments.map((a, i) => !shows(m, a) ? null : el('li', {},
         el('button', { type: 'button', class: 'btn btn-quiet', title: 'Save this attachment', onclick: () => saveAttachment(r, m, i) }, a.name, el('span', { class: 'mail-size' }, ` ${size(a.size)}`)))))
       : null,
     m.cut ? el('p', { class: 'mail-note' }, 'This message was long, so only its start is kept here.') : null,
@@ -120,7 +152,7 @@ function frame (html) {
   })
   f.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><base target="_blank"><style>body{margin:0;font:15px/1.5 system-ui,sans-serif;color:#23211e;overflow-wrap:anywhere}img{max-width:100%;height:auto}img[src^="http"],img[src^="//"]{display:none}table{max-width:100%}</style></head><body>${html}</body></html>`
   // As tall as what's in it (allow-same-origin lets us measure; no scripts run inside).
-  const fit = () => { try { f.style.height = `${Math.min(20000, f.contentDocument.documentElement.scrollHeight + 4)}px` } catch {} }
+  const fit = () => { try { f.style.height = '0'; f.style.height = `${Math.min(20000, f.contentDocument.documentElement.scrollHeight + 4)}px` } catch {} }
   f.addEventListener('load', () => { fit(); setTimeout(fit, 300) })
   return f
 }

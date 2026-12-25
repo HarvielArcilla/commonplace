@@ -6,8 +6,10 @@ import path from 'node:path'
 import { safeStorage } from 'electron'
 import { parseMessage, splitMbox, fromEmlx, attachmentOf, quietHtml, MAX_MESSAGES, MAX_TEXT, MAX_HTML } from '@commonplace/mail/parse'
 import { tryAccount, syncMailbox, explain, client, secureFor } from '@commonplace/mail/imap'
+import { trySmtp } from '@commonplace/mail/send'
 import { readAccount, setAccount, messagesMap } from '@commonplace/mail/model'
 import { canEdit, readSaved, writeSaved } from '@commonplace/core'
+import { Outbox } from './mail-send.js'
 import { createRequire } from 'node:module'
 import { PSTFile } from 'pst-extractor'
 
@@ -113,6 +115,7 @@ export const MAX_ARCHIVE_BYTES = 500 * 1024 * 1024
 export class Mail {
   constructor (drive) {
     this.drive = drive
+    this.outbox = new Outbox(this)
     this.file = path.join(drive.dataDir, 'mail-sign-ins.json')
     this.syncing = new Map() // docId -> promise
     this.archives = new Map() // docId -> { version, raw: [Buffer], list }
@@ -121,32 +124,58 @@ export class Mail {
     setTimeout(() => this.syncAll(), 5000).unref?.()
   }
 
-  destroy () { clearInterval(this.timer) }
+  destroy () { clearInterval(this.timer); this.outbox.destroy() }
 
   // ---- sign-ins --------------------------------------------------------------------
 
   _signIns () { return readSaved(this.file, {}) }
 
-  _password (docId) {
-    const sealed = this._signIns()[docId]
+  // (docId -> { sealed, account, smtp, name, others }. account and smtp: the
+  // servers this computer signed in to. What the mailbox says of them is for
+  // showing: the password only ever goes to these. others: whether this computer sends what
+  // other people in the mailbox ask it to, without asking here. Kept here and
+  // not in the mailbox, where they could change it.)
+  signIn (docId) { return this._signIns()[docId] || null }
+  connected () { return Object.keys(this._signIns()) }
+
+  password (docId) {
+    const sealed = this.signIn(docId)?.sealed
     if (!sealed) return null
     try { return safeStorage.decryptString(Buffer.from(sealed, 'base64')) } catch { return null }
   }
 
-  _keep (docId, password) {
+  _keep (docId, how) {
     const all = this._signIns()
-    if (password == null) delete all[docId]
-    else all[docId] = safeStorage.encryptString(password).toString('base64')
+    if (!how) delete all[docId]
+    else all[docId] = { ...all[docId], ...how }
     writeSaved(this.file, all, { mode: 0o600 })
   }
 
   status (docId) {
-    return { here: Boolean(this._signIns()[docId]), syncing: this.syncing.has(docId), canKeep: keychainUsable() }
+    return { here: Boolean(this.signIn(docId)), others: Boolean(this.signIn(docId)?.others), sends: Boolean(this.signIn(docId)?.smtp), signature: this.signIn(docId)?.signature || '', syncing: this.syncing.has(docId), canKeep: keychainUsable() }
+  }
+
+  // Whether what others write goes out from here without asking.
+  letOthers (docId, others) {
+    const doc = this.doc(docId, true)
+    if (!this.signIn(docId)) return
+    this._keep(docId, { others: Boolean(others) })
+    this._sayKeeper(doc, Boolean(others))
+    this.outbox.look(docId)
+  }
+
+  // What goes under every message sent from here.
+  sign (docId, words) { if (this.signIn(docId)) this._keep(docId, { signature: String(words || '').slice(0, 2000) }) }
+
+  // Tells everyone this computer can send, and how. (Only for showing.)
+  _sayKeeper (doc, others) {
+    const { id, name } = this.drive.device
+    setAccount(doc.ydoc, { [`keeper:${id}`]: others == null ? null : { name, others } })
   }
 
   // Checks the sign-in, then keeps it here and fetches the newest mail.
-  async connect (docId, { host, port, secure, user, password, folder }) {
-    const doc = this._doc(docId, true)
+  async connect (docId, { host, port, secure, user, password, folder, smtpHost, smtpPort, name, others }) {
+    const doc = this.doc(docId, true)
     if (!keychainUsable()) throw new Error('This computer has no keychain to keep the password safely, so it can’t connect a mailbox.')
     const account = {
       host: String(host || '').trim().toLowerCase(),
@@ -160,22 +189,35 @@ export class Mail {
     const tried = await tryAccount(account, String(password))
     if (!tried.ok) throw new Error(tried.error)
     const before = readAccount(doc.ydoc)
-    if (before && (before.host !== account.host || before.user !== account.user)) messagesMap(doc.ydoc).clear()
-    setAccount(doc.ydoc, { ...account, ...(before?.host === account.host && before?.user === account.user ? {} : { uidValidity: '', lastUid: 0 }), keeper: this.drive.device.name, error: '' })
-    this._keep(docId, String(password))
+    // Sending is worth having too, but reading doesn't wait for it.
+    const smtp = { host: String(smtpHost || '').trim().toLowerCase(), port: Number(smtpPort) || 465, user: account.user }
+    const sends = /^[a-z0-9.-]+$/.test(smtp.host) ? await trySmtp(smtp, String(password)) : { ok: false, error: '' }
+    const same = before?.host === account.host && before?.user === account.user
+    doc.ydoc.transact(() => {
+      if (before && !same) { messagesMap(doc.ydoc).clear(); for (const k of Object.keys(before)) if (/^(box|keeper):/.test(k)) setAccount(doc.ydoc, { [k]: null }) }
+      setAccount(doc.ydoc, { ...account, smtp: sends.ok ? smtp : same ? before.smtp || null : null, name: String(name ?? before?.name ?? '').trim().slice(0, 200), keeper: this.drive.device.name, error: '' })
+      this._sayKeeper(doc, sends.ok ? Boolean(others) : null)
+    })
+    this._keep(docId, { sealed: safeStorage.encryptString(String(password)).toString('base64'), account, smtp: sends.ok ? smtp : null, name: String(name || '').trim().slice(0, 200), others: Boolean(others) })
     this.sync(docId)
-    return { exists: tried.exists }
+    return { exists: tried.exists, sends: sends.ok, why: sends.error }
   }
 
   // Forgets the sign-in on this computer (the mail already fetched stays).
-  forget (docId) { this._keep(docId, null) }
-
-  sync (docId) {
-    if (this.syncing.has(docId)) return this.syncing.get(docId)
-    const password = this._password(docId)
+  forget (docId) {
+    this._keep(docId, null)
     const doc = this.drive.getDoc(docId)
-    if (!password || !doc) return Promise.resolve({ added: 0 })
-    const job = syncMailbox(doc.ydoc, password)
+    if (doc) this._sayKeeper(doc, null)
+  }
+
+  sync (docId, { older = false } = {}) {
+    if (this.syncing.has(docId)) return this.syncing.get(docId)
+    const password = this.password(docId)
+    const account = this.signIn(docId)?.account
+    const doc = this.drive.getDoc(docId)
+    if (!password || !account || !doc) return Promise.resolve({ added: 0 })
+    const job = syncMailbox(doc.ydoc, account, password, { older })
+      .then((res) => { if (!older) this.outbox.answers(doc.ydoc, res.fresh); return res })
       .catch((err) => ({ added: 0, error: explain(err) }))
       .finally(() => this.syncing.delete(docId))
     this.syncing.set(docId, job)
@@ -183,15 +225,16 @@ export class Mail {
   }
 
   syncAll () {
-    for (const docId of Object.keys(this._signIns())) {
+    for (const docId of this.connected()) {
       if (!this.drive.describe(docId)) { this.forget(docId); continue }
       this.sync(docId)
+      this.outbox.look(docId)
     }
   }
 
   // ---- reading -----------------------------------------------------------------------
 
-  _doc (docId, edit = false) {
+  doc (docId, edit = false) {
     const file = this.drive.describe(docId)
     const doc = this.drive.getDoc(docId)
     if (!file || !doc) throw new Error('This mailbox is no longer in your Drive.')
@@ -267,12 +310,14 @@ export class Mail {
       const raw = this.archives.get(docId)?.raw[Number(messageId)]
       return raw ? attachmentOf(raw, index) : null
     }
-    const doc = this._doc(docId)
+    const doc = this.doc(docId)
     const m = messagesMap(doc.ydoc).get(messageId)
-    const account = readAccount(doc.ydoc)
-    const password = this._password(docId)
-    if (!m || !account) return null
-    if (!password) throw new Error(`Attachments come from the account, so they can be saved on the computer that connected it${account.keeper ? ` (${account.keeper})` : ''}.`)
+    const account = this.signIn(docId)?.account
+    const password = this.password(docId)
+    if (!m) return null
+    if (!m.uid) throw new Error('This was sent from here. What went with it is in the account’s own Sent mail.')
+    const keeper = readAccount(doc.ydoc)?.keeper
+    if (!password || !account) throw new Error(`Attachments come from the account, so they can be saved on the computer that connected it${keeper ? ` (${keeper})` : ''}.`)
     const c = client(account, password)
     try {
       await c.connect()
