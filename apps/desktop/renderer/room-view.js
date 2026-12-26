@@ -47,27 +47,30 @@ export async function renderRoom () {
 
 // ---- what's said ----------------------------------------------------------------------------
 
+const REST_MS = 30 * 60e3 // once answered, not asked again for this long (files that wait still say so)
 let up = false
+let asked = 0
+let told = false // that it's near, since the app was opened
 // Called when how near it is changes. Once when it first comes near (until
 // it's asked not to), and whenever something is waiting for room.
 export async function roomChanged () {
   if ($('#profile-dialog')?.open) renderRoom().catch(() => {})
   if (up) return
-  const r = await cp.room()
-  if (r.level !== 'near' && r.level !== 'full') return
-  let quiet = false
-  try { quiet = localStorage.getItem(QUIET) === '1' } catch {}
-  if (r.level === 'near' && quiet) return
   up = true
-  try { await (r.level === 'near' ? near(r) : full(r)) } finally { up = false }
+  try {
+    const r = await cp.room()
+    if (r.level === 'near' && !told && !quiet()) { told = true; await near(r) }
+    if (r.level === 'full' && Date.now() - asked > REST_MS) { await full(r); asked = Date.now() }
+  } finally { up = false }
 }
+const quiet = () => { try { return localStorage.getItem(QUIET) === '1' } catch { return false } }
 
 async function near (r) {
   const never = el('input', { type: 'checkbox', name: 'never' })
   const res = await dialog({
     title: $t('You’re close to your storage limit'),
     body: r.alwaysOn.length
-      ? $t('commonplace uses {used} of {limit}. Files you haven’t opened for a while will move to {name}, and come back when you open them.', { used: formatBytes(r.used), limit: formatBytes(r.limit), name: r.alwaysOn[0].name })
+      ? $t('commonplace uses {used} of {limit}. Files you haven’t opened for a while will move to {name}, and come back when you open them.', { used: formatBytes(r.used), limit: formatBytes(r.limit), name: (r.alwaysOn.find((c) => c.online) || r.alwaysOn[0]).name })
       : $t('commonplace uses {used} of {limit}. When it’s full, new files will wait until there’s room. Nothing is removed without asking you.', { used: formatBytes(r.used), limit: formatBytes(r.limit) }),
     fields: [el('label', { class: 'check' }, never, $t('Don’t show again'))],
     confirm: $t('OK'),
@@ -85,6 +88,7 @@ export async function full (r = null) {
     body: $t('New files are paused until there’s room. What you type is still saved.'),
     confirm: $t('Choose files to remove…'),
     cancel: $t('Not now'),
+    wide: true,
     extraActions: [{ label: $t('Raise the limit'), value: 'storage' }, ...(r.alwaysOn.length ? [] : [{ label: $t('Add an always-on computer'), value: 'relays' }])]
   })
   if (res?.action === 'confirm') return chooseFiles()
