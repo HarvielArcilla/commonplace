@@ -167,3 +167,27 @@ test('a shared document that grows too big pauses until you say to keep going', 
   sam.keepSyncing(docId)
   assert.equal(sam.describe(docId).held, null)
 })
+
+test('someone who didn’t have a piece is asked again later: they may have it by now', (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'] })
+  const data = Buffer.from('a piece')
+  const hash = sha256(data)
+  const conn = {}
+  let asked = 0
+  const x = new ChunkExchange({ blobs: new BlobStore(fs.mkdtempSync(path.join(os.tmpdir(), 'cp-chunks-'))), links: () => [conn], types: { WANT: 1, CHUNK: 2, NOCHUNK: 3 }, send: (c, type) => { if (type === 1) asked++ } })
+  t.after(() => x.destroy())
+  const no = () => x.onMessage('d', conn, 3, Buffer.from(JSON.stringify({ h: [hash] })))
+  x.want('d', [hash])
+  no()
+  t.mock.timers.tick(5000)
+  assert.equal(asked, 1, 'not at once')
+  t.mock.timers.tick(10000)
+  assert.equal(asked, 2)
+  no()
+  t.mock.timers.tick(15000)
+  assert.equal(asked, 2, 'less and less often')
+  t.mock.timers.tick(10000)
+  assert.equal(asked, 3)
+  x.onMessage('d', conn, 2, Buffer.concat([Buffer.from(hash, 'hex'), data]))
+  assert.equal(x.pending('d'), 0)
+})

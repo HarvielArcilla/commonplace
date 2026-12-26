@@ -30,6 +30,7 @@ export const CHUNK_SIZE = 256 * 1024
 const MAX_ASK = 32 // hashes per WANT
 const IN_FLIGHT = 8 // per connection per file
 const TIMEOUT_MS = 30e3
+const LACKS_MS = [10e3, 10 * 60e3] // someone without a chunk is asked again: at first after, and at most
 
 export const sha256 = (data) => crypto.createHash('sha256').update(data).digest('hex')
 
@@ -117,7 +118,7 @@ export class ChunkExchange extends EventEmitter {
     this.T = types
     this.wanted = new Map() // docId -> Set(hash)
     this.inflight = new Map() // `${docId}:${hash}` -> { conn, at }
-    this.lacks = new WeakMap() // conn -> Set(hash) it said it doesn't have
+    this.lacks = new WeakMap() // conn -> Map(hash it said it doesn't have -> { until, wait })
     this.timer = setInterval(() => this._expire(), 5000)
     this.timer.unref?.()
   }
@@ -147,10 +148,11 @@ export class ChunkExchange extends EventEmitter {
     for (const [key, f] of this.inflight) if (key.startsWith(`${docId}:`) && load.has(f.conn)) load.set(f.conn, load.get(f.conn) + 1)
     let room = [...load.values()].reduce((n, l) => n + Math.max(0, IN_FLIGHT - l), 0)
     const asks = new Map()
+    const now = Date.now()
     for (const hash of set) {
       if (!room) break
       if (this.inflight.has(`${docId}:${hash}`)) continue
-      const conn = [...load.keys()].filter((c) => load.get(c) < IN_FLIGHT && !this.lacks.get(c)?.has(hash)).sort((a, b) => load.get(a) - load.get(b))[0]
+      const conn = [...load.keys()].filter((c) => load.get(c) < IN_FLIGHT && !(this.lacks.get(c)?.get(hash)?.until > now)).sort((a, b) => load.get(a) - load.get(b))[0]
       if (!conn) continue
       load.set(conn, load.get(conn) + 1)
       room--
@@ -200,20 +202,21 @@ export class ChunkExchange extends EventEmitter {
   }
 
   _lacks (conn, hash) {
-    const set = this.lacks.get(conn) || new Set()
-    set.add(hash)
-    this.lacks.set(conn, set)
+    const all = this.lacks.get(conn) || new Map()
+    const wait = Math.min(LACKS_MS[1], (all.get(hash)?.wait || LACKS_MS[0] / 2) * 2)
+    all.set(hash, { until: Date.now() + wait, wait })
+    this.lacks.set(conn, all)
   }
 
-  // A peer that went quiet: ask someone else.
+  // A peer that went quiet: ask someone else. And whoever didn't have
+  // something may by now (an always-on computer still receiving it, say).
   _expire () {
     const now = Date.now()
-    const docs = new Set()
+    const docs = new Set(this.wanted.keys())
     for (const [key, f] of this.inflight) {
       if (now - f.at < TIMEOUT_MS) continue
       this.inflight.delete(key)
       this._lacks(f.conn, key.split(':')[1])
-      docs.add(key.split(':')[0])
     }
     for (const docId of docs) this.pump(docId)
   }
