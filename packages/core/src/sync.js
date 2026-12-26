@@ -557,6 +557,7 @@ export class SyncEngine extends EventEmitter {
 
   _onFrame (conn, type, docId, epoch, payload) {
     const doc = this.docs.get(docId)
+    if (!doc && type === MSG.HELLO) this.emit('unknown', docId) // (someone has begun a conversation with me, perhaps)
     if (!doc || !doc.active) return // a doc we don't have, or aren't syncing now
     const key = doc.keyFor(epoch)
     if (!key) return
@@ -736,8 +737,8 @@ export class SyncEngine extends EventEmitter {
     // As a respondent or commenter, hand my answers or comments to everyone
     // who can edit: they keep them and pass them on. (Already there: nothing
     // changes.)
-    // (In a chat, my messages go to everyone: they all take them.)
-    if ((canEdit(link.role) && usesOutbox(doc.myAccess?.role)) || (!canEdit(doc.myAccess?.role) && isChatDoc(doc.ydoc))) {
+    // (In a chat they're signed, and went with the rest.)
+    if (canEdit(link.role) && usesOutbox(doc.myAccess?.role) && !isChatDoc(doc.ydoc)) {
       for (const update of this.outbox(doc.docId)) conn.send(MSG.UPDATE, doc.docId, contentEpoch, seal(doc.keyFor(contentEpoch), update))
     }
     this.chunks.pump(doc.docId) // someone new who may have chunks I'm waiting for

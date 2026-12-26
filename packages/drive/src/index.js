@@ -32,6 +32,7 @@ import { VersionHistory } from './parts/history.js'
 import { SinceLast } from './parts/since.js'
 import { Computers } from './parts/computers.js'
 import { Chat, chatApp } from './parts/chat.js'
+import { Messages, talkApp } from './parts/messages.js'
 import { Notes, notesApp } from './parts/notes.js'
 import { Orgs } from './parts/orgs.js'
 import { Projects } from './parts/projects.js'
@@ -72,7 +73,7 @@ const movesAnything = (event) => [...event.changes.keys].some(([id, { action, ol
 
 // For listAgain: kinds of file that show in how others are described, what
 // about a file never does.
-const SHOWN_ELSEWHERE = new Set(['org', 'share', 'folder', 'chat', 'notes', 'project', 'task'])
+const SHOWN_ELSEWHERE = new Set(['org', 'share', 'folder', 'chat', 'talk', 'notes', 'project', 'task'])
 const SMALL = new Set(['lastEditedAt', 'lastOpenedAt', 'lastSeenAt', 'lastChangedAt', 'lastChangedBy', 'contributed', 'contributors', 'starred', 'title', 'heldBy'])
 
 export class Drive extends EventEmitter {
@@ -95,7 +96,7 @@ export class Drive extends EventEmitter {
     // Options passed in (tests, or COMMONPLACE_BOOTSTRAP) win over the settings.
     this.swarmOpts = { ...this.network.swarmOptions(), ...swarm }
     this.networkOverridden = Boolean(swarm.dht || swarm.bootstrap)
-    this.appsByType = new Map([...apps, filesApp, folderApp, shareApp, orgApp, chatApp, notesApp].map((a) => [a.type, a]))
+    this.appsByType = new Map([...apps, filesApp, folderApp, shareApp, orgApp, chatApp, talkApp, notesApp].map((a) => [a.type, a]))
     // What I know of people's lists of computers (public, signed; see
     // core/devices.js), kept across runs.
     this._usersFile = path.join(dataDir, 'users.json')
@@ -146,6 +147,7 @@ export class Drive extends EventEmitter {
       ? new RelayClient(this.engine, { connect: (key) => this._connectRelay(key), disconnect: (key) => this._disconnectRelay(key) })
       : null
     this.relays?.on('status', () => this._changed())
+    this.relays?.on('found', (docId, relay) => this._maybeTalk(docId, relay))
     if (this.relays) {
       // Relays keep uploaded files' chunks too.
       this.relays.chunksOf = (docId) => this.uploads._current(docId)?.chunks || []
@@ -234,6 +236,7 @@ export class Drive extends EventEmitter {
     this.devicesMap.observe(() => { this._checkUnlinked(); this._changed() })
     this._watchComputers()
     this._watchOrgs()
+    this._watchMessages()
     this._watchRequests()
     this._watchSignoffs()
 
@@ -255,7 +258,7 @@ export class Drive extends EventEmitter {
       if (origin === 'renderer') { this._patch(docId, { contributed: true, lastEditedAt: Date.now() }); this.countEdit(docId) }
       else if (origin !== 'disk' && origin !== 'local' && origin !== 'local-meta') { this._remoteChange(docId, update); this._guardSoon(docId) }
       if (origin !== 'disk' && origin !== 'local-meta' && this.files.has(docId)) this._scheduleCheckpoint(docId)
-      if (origin !== 'disk') { this._chatChanged(docId); this._notesChanged(docId) }
+      if (origin !== 'disk') { this._chatChanged(docId); this._talkChanged(docId); this._notesChanged(docId) }
     })
   }
 
@@ -269,6 +272,7 @@ export class Drive extends EventEmitter {
     for (const entry of entries) if (entry.space) this._attach(entry)
     this.guests.reconcile()
     this.shared.soon()
+    this._expectSoon()
     this._seen()
     this._checkUnlinked()
     this._seenTimer = setInterval(() => { this._seen(); this._emptyOldTrash() }, 3600e3)
@@ -300,6 +304,7 @@ export class Drive extends EventEmitter {
     this.words.stop()
     this.stopped = true
     this._stopOrgs()
+    this._stopMessages()
     this._stopAlwaysOn()
     this.openFolders.stop()
     this._stopWatchingComputers()
@@ -386,14 +391,17 @@ export class Drive extends EventEmitter {
     return this.create(type, title, { folderId, build: (ydoc) => app.fromText(ydoc, text) })
   }
 
-  // A new space of mine with a catalog ('share': a file's own small space).
-  _newSpace (type, title) {
-    const secret = newDocSecret()
+  // A new space of mine: a file's own small one ('share'), or a conversation
+  // (which may have to have a certain secret; more: for its entry here).
+  _newSpace (type, title, { secret = newDocSecret(), more = {} } = {}) {
     const { docId } = deriveDocKeys(secret)
     const doc = this.engine.openDoc(secret)
-    initContainer(doc.ydoc, { type, title, owner: this.identity, schemaVersion: this.appsByType.get(type).schemaVersion })
+    const app = this.appsByType.get(type)
+    initContainer(doc.ydoc, { type, title, owner: this.identity, schemaVersion: app.schemaVersion })
+    app.initContent(doc.ydoc)
+    if (type === 'talk') this._keepNew(doc.ydoc)
     this.engine.ensureMembership(docId)
-    this.files.set(docId, { docId, secret: secret.toString('base64'), type, title, owner: { userId: this.identity.userId, name: this.identity.name }, folderId: null, addedAt: Date.now() })
+    this.files.set(docId, { docId, secret: secret.toString('base64'), type, title, owner: { userId: this.identity.userId, name: this.identity.name }, folderId: null, addedAt: Date.now(), ...more })
     this._attach(this.files.get(docId))
     return docId
   }
@@ -775,6 +783,7 @@ export class Drive extends EventEmitter {
     if (doc._ydoc || !this.engine.card(doc)?.glance?.typed || HOT.has(entry.type)) this._wire(entry.docId)
     this._syncTopics(entry.docId)
     this._applyRelays(entry.docId)
+    if (entry.type === 'talk') this._talkOpened(entry.docId)
   }
 
   // A file's contents are in memory: follow what matters in them.
@@ -863,11 +872,11 @@ export class Drive extends EventEmitter {
 export const NO_TAKING = $t('The owner has turned off copying, printing and exporting for people who can only view or comment.')
 
 // Kept in memory: they decide who has what, or are read all the time.
-const HOT = new Set(['folder', 'share', 'org', 'requests', 'chat', 'notes', 'mail', 'file', undefined, null])
+const HOT = new Set(['folder', 'share', 'org', 'requests', 'chat', 'talk', 'notes', 'mail', 'file', undefined, null])
 
 // The Drive's methods are grouped by subject in ./parts. Each part is a class
 // whose methods become the Drive's own, so callers see one object.
-mixParts(Drive, [Access, AlwaysOnComputers, Chat, Computers, Conflicts, Dates, Describing, Notes, Folders, Limits, Orgs, Projects, Meeting, Requests, Summary, Tags, TaskLinks, SinceLast, Signoffs, Tasks, VersionHistory])
+mixParts(Drive, [Access, AlwaysOnComputers, Chat, Computers, Conflicts, Dates, Describing, Messages, Notes, Folders, Limits, Orgs, Projects, Meeting, Requests, Summary, Tags, TaskLinks, SinceLast, Signoffs, Tasks, VersionHistory])
 
 // A stable id for this computer, kept outside the identity so linking or
 // moving a Drive never copies it.

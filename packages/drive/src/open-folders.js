@@ -503,7 +503,7 @@ export class OpenFolders {
     const walkSpace = (id, dir, depth) => {
       if (depth > 8) return
       for (const e of files.values()) {
-        if (e.trashedAt || e.type === 'folder' || e.type === 'share' || e.type === 'org' || e.type === 'chat' || e.type === 'notes') continue
+        if (e.trashedAt || e.type === 'folder' || e.type === 'share' || e.type === 'org' || e.type === 'chat' || e.type === 'talk' || e.type === 'notes') continue
         const mine = id === indexId && (e.space === indexId || shared.isShare(e.space))
         if (e.space === id || mine) out.set(e.docId, { entry: e, dir: id === indexId ? myDir(e.folderId) : dir })
       }

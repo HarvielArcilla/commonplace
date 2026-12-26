@@ -33,7 +33,7 @@ export class Describing {
     // Organizations show in Settings, not as files; a file's own
     // small space is part of the file.
     return [...this.files.values()]
-      .filter((e) => !['org', 'share', 'chat', 'notes'].includes(e.type))
+      .filter((e) => !['org', 'share', 'chat', 'talk', 'notes'].includes(e.type))
       .map((e) => describe(e.docId))
       .sort((a, b) => (b.lastActivityAt || 0) - (a.lastActivityAt || 0))
   }

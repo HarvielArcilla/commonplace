@@ -12,6 +12,9 @@
 // always fills any gap. When they've grown to much more than the file, the
 // reader asks an editor for one record of everything and keeps only that.
 //
+// In a chat, everyone writes, and everyone passes on what everyone wrote the
+// same way: a record there may also be new messages of its signer's own.
+//
 // Mixed into SyncEngine.
 
 import { $t } from '@commonplace/words'
@@ -24,6 +27,7 @@ import { verifySignature } from '../identity.js'
 import { docFrom, hasOpsBeyond } from '../conflicts.js'
 import { PEOPLE } from '../container.js'
 import { isHex64 } from '../ids.js'
+import { isChatDoc, isChatUpdate } from '../chat.js'
 
 const LOG = 'signed.log'
 const TOGETHER_MS = 200 // typing is signed this often, not per key
@@ -94,6 +98,25 @@ export class Signed {
   _onWhole (doc, conn) {
     if (canEdit(doc.myAccess?.role)) this._sendRecords(doc, [conn], [this._record(doc, Y.encodeStateAsUpdate(doc.ydoc))])
   }
+
+  // ---- a chat ----------------------------------------------------------------------
+
+  // A message of mine, where I can't edit: signed, kept, and sent to
+  // everyone here; whoever comes later gets it from any of us.
+  _signOwn (doc, update) {
+    const bytes = this._record(doc, update)
+    this._keep(doc, [decode(bytes)])
+    doc._digest = null
+    this._sendRecords(doc, [...doc.links.keys()], [bytes])
+    this.emit('outbox', doc.docId, update)
+  }
+
+  _ownRecords (doc) {
+    return [...this.store.records(doc.docId, LOG)].map(decode).filter((r) => r.by === this.identity.userId).map((r) => r.update)
+  }
+
+  // Whether a record is its signer's to make.
+  _mayMake (doc, role, r) { return canEdit(role) || Boolean(role && isChatDoc(doc.ydoc) && isChatUpdate(r.update, r.by)) }
 
   // ---- a reader ------------------------------------------------------------------
 
@@ -174,7 +197,7 @@ export class Signed {
     let records
     try { records = decodeAll(plain) } catch { return }
     records = records.filter((r) => typeof r.by === 'string' && isHex64(r.by) && !this.isBlocked(r.by) &&
-      canEdit(r.by === link.user.userId ? link.role : this._accessOf(doc, r.by, null)?.role) &&
+      this._mayMake(doc, r.by === link.user.userId ? link.role : this._accessOf(doc, r.by, null)?.role, r) &&
       verifySignature(r.by, proof(doc.docId, r.update), Buffer.from(String(r.sig || ''), 'base64'), { fresh: true }))
     if (!records.length) return
     const editor = canEdit(doc.myAccess?.role)

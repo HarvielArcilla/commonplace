@@ -35,6 +35,7 @@ import * as Y from 'yjs'
 import { seal, open, fileStoreKeys } from './crypto.js'
 import { canEdit } from './members.js'
 import { usesOutbox } from './gate.js'
+import { isChatDoc } from './chat.js'
 import { directory } from './devices.js'
 import { verifySignature } from './identity.js'
 import { messageReader, encodeMsg, boxKeys, putProof, compactProof, dropProof, chunkProof, sha256hex, MAX_NAMES } from './relay-protocol.js'
@@ -62,6 +63,7 @@ export class RelayClient extends EventEmitter {
     this.links = new Map() // relayKey -> { send, boxes: Map(box -> state) }
     this.boxCache = new Map() // epoch secret (hex) -> boxKeys
     this.stores = new Map() // docId -> the file's chunk store keys
+    this.looking = new Map() // box -> docId: files that may turn up on any relay (lookFor)
     this.chunksOf = () => [] // set by the Drive: the chunk hashes a file lists
     this._seedTimers = new Map()
     engine.on('update', (docId, update, origin) => {
@@ -133,7 +135,22 @@ export class RelayClient extends EventEmitter {
       this.emit('closed', keyHex)
     })
     for (const [docId, keys] of this.docRelays) if (keys.has(keyHex)) this._refreshDoc(docId)
+    for (const box of this.looking.keys()) link.send({ t: 'get', box, after: 0 })
     this.emit('connected', keyHex)
+  }
+
+  // Files I don't have and would like to know of if a relay does, now or
+  // later: Map(docId -> its first key's secret). Emits 'found' (docId, relay).
+  lookFor (files) {
+    const before = this.looking
+    this.looking = new Map([...files].map(([docId, secret]) => [boxKeys(secret).box, docId]))
+    for (const link of this.links.values()) for (const box of this.looking.keys()) if (!before.has(box)) link.send({ t: 'get', box, after: 0 })
+  }
+
+  // The relay that has a place in a file (chat.js chatPlace), if I know of one.
+  holds (docId, { client, clock }) {
+    const saved = this._saved(docId)
+    return this.relaysOf(docId).find((k) => saved[k]?.sv && (Y.decodeStateVector(Buffer.from(saved[k].sv, 'base64')).get(client) || 0) > clock) || null
   }
 
   isConnected (keyHex) { return this.links.has(keyHex) }
@@ -279,6 +296,11 @@ export class RelayClient extends EventEmitter {
       if (head.reason === 'full' && !link.full) { link.full = true; for (const s of link.boxes.values()) this._status(s.docId) }
       return
     }
+    if (this.looking.has(head.box) && (head.t === 'blob' || (head.t === 'end' && head.last))) {
+      const docId = this.looking.get(head.box)
+      this.looking.delete(head.box)
+      this.emit('found', docId, key)
+    }
     const state = link.boxes.get(head.box)
     const doc = state && this.engine.getDoc(state.docId)
     if (!doc) { link.pending.delete(head.id); return } // (a box we've left)
@@ -306,6 +328,8 @@ export class RelayClient extends EventEmitter {
       // (What others left before mine has come already, in order.)
       if (state.caughtUp && head.seq > state.after) state.after = head.seq
       if (sent?.sv) { mergeSV(state.sv, sent.sv); state.lastHash = sent.hash || state.lastHash }
+      if (sent?.update) addSpan(state.sv, sent.update)
+      if (sent?.answer) state.answers = [...(state.answers || []), sent.answer]
       this._save(key, state)
     }
   }
@@ -340,13 +364,14 @@ export class RelayClient extends EventEmitter {
     role = role || null
     if (!this.engine.accepts(doc, role, head.by, data)) return
     try { Y.applyUpdate(doc.ydoc, data, this) } catch { return }
-    try { mergeSV(state.sv, Y.decodeStateVector(Y.encodeStateVectorFromUpdate(data))) } catch {}
+    addSpan(state.sv, data)
   }
 
   // After reading everything: send what the relay is missing, and rewrite
   // the box as one blob when it has grown long.
   _catchUp (key, link, doc, state, head) {
-    if (usesOutbox(doc.myAccess?.role)) { this._putOwn(key, link, doc, state); return }
+    const role = doc.myAccess?.role
+    if (usesOutbox(role) || (role && !canEdit(role) && isChatDoc(doc.ydoc))) { this._putOwn(link, doc, state); return }
     if (!this._mayWrite(doc)) return
     const users = this._users([this.engine.identity.userId, ...(doc.members.exists ? doc.members.signers() : [])])
     if (users) this._put(link, doc, state, 'k', users)
@@ -371,24 +396,21 @@ export class RelayClient extends EventEmitter {
       const link = this.links.get(key)
       const state = link?.of.get(docId)
       if (!state?.caughtUp) continue
-      let sv = null
-      try { sv = Y.decodeStateVector(Y.encodeStateVectorFromUpdate(update)) } catch {}
-      this._put(link, doc, state, 'u', Buffer.from(update), { sv })
+      this._put(link, doc, state, 'u', Buffer.from(update), { update })
     }
   }
 
-  // As a respondent or commenter: leave my answers or comments in the box,
+  // As a respondent or commenter (or in a chat, as anyone who can't edit):
+  // leave my answers, comments or messages in the box,
   // once each.
-  _putOwn (key, link, doc, state) {
-    const sent = new Set(this._saved(doc.docId)[key]?.answers || [])
+  _putOwn (link, doc, state) {
+    // (Counted as there once the relay says so.)
+    const sent = new Set([...(state.answers || []), ...[...link.pending.values()].filter((p) => p.box === state.keys.box).map((p) => p.answer)])
     for (const update of this.engine.outbox(doc.docId)) {
       const hash = sha256hex(update)
       if (sent.has(hash)) continue
-      this._put(link, doc, state, 'u', update)
-      sent.add(hash)
+      this._put(link, doc, state, 'u', update, { update, answer: hash })
     }
-    state.answers = [...sent]
-    this._save(key, state)
   }
 
   _pushOwn (docId) {
@@ -397,7 +419,7 @@ export class RelayClient extends EventEmitter {
     for (const key of this.relaysOf(docId)) {
       const link = this.links.get(key)
       const state = link?.of.get(docId)
-      if (state?.caughtUp) this._putOwn(key, link, doc, state)
+      if (state?.caughtUp) this._putOwn(link, doc, state)
     }
   }
 
@@ -576,6 +598,14 @@ export class RelayClient extends EventEmitter {
   _status (docId) {
     this.emit('status', docId)
   }
+}
+
+// Adds what an update spans to what a relay is known to have: nothing where
+// something before it is missing.
+function addSpan (sv, update) {
+  let span
+  try { span = Y.parseUpdateMeta(update) } catch { return }
+  for (const [client, end] of span.to) if ((sv.get(client) || 0) >= (span.from.get(client) || 0)) sv.set(client, Math.max(sv.get(client) || 0, end))
 }
 
 function mergeSV (into, from) {

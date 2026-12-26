@@ -100,7 +100,7 @@ export async function restoreBackup ({ payload, dataDir, beforeInstall, recovery
     }
     const { bundle, device } = bundleForNewComputer(payload.identity, normalizeRecoveryKey(recoveryKey))
     await installStaged({ staging, dataDir, identity: bundle, index: payload.index, device, beforeInstall })
-    if (!count) { const index = new Y.Doc(); Y.applyUpdate(index, Buffer.from(payload.index, 'base64')); count = [...index.getMap('files').values()].filter((e) => e.type && !['share', 'folder', 'org', 'chat', 'notes'].includes(e.type) && !e.trashedAt).length }
+    if (!count) { const index = new Y.Doc(); Y.applyUpdate(index, Buffer.from(payload.index, 'base64')); count = [...index.getMap('files').values()].filter((e) => e.type && !['share', 'folder', 'org', 'chat', 'talk', 'notes'].includes(e.type) && !e.trashedAt).length }
     return { count, userId: payload.identity.userId, createdAt: payload.createdAt }
   } catch (err) {
     fs.rmSync(staging, { recursive: true, force: true })
