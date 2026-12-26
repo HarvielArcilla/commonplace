@@ -1527,6 +1527,7 @@ app.whenReady().then(async () => {
 app.on('window-all-closed', () => { if (!hereOn?.on && drive && !unlocking) app.quit() })
 
 let stopping = false
+const QUIT_MS = 10e3 // to close everything in
 app.on('before-quit', (event) => {
   if (stopping || !drive) return
   event.preventDefault()
@@ -1535,7 +1536,10 @@ app.on('before-quit', (event) => {
   videoSaves.cancelAll()
   runs?.destroy()
   tex.destroy()
-  Promise.all([databases.destroy(), localDocs?.destroy(), (mail?.destroy(), drive.stop()), hereOn?.stop()]).catch(() => {}).finally(() => {
+  // (Everything's saved before the network is closed, and closing that can take
+  // forever: a line that never answers doesn't keep the app from quitting.)
+  const closed = Promise.all([databases.destroy(), localDocs?.destroy(), (mail?.destroy(), drive.stop()), hereOn?.stop()]).catch(() => {})
+  Promise.race([closed, new Promise((resolve) => setTimeout(resolve, QUIT_MS))]).finally(() => {
     updates?.installOnQuit() // (a new version that's downloaded goes in now)
     app.quit()
   })
