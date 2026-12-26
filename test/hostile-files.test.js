@@ -28,6 +28,10 @@ import { boardSvg } from '@commonplace/whiteboard/render'
 import { readyShapes } from '@commonplace/design/model'
 import { designSvg } from '@commonplace/design/render'
 import { chartSvg } from '@commonplace/sheets/charts'
+import * as T from '@commonplace/tables/model'
+import { reader, showNumber } from '@commonplace/tables/values'
+import { formatValue } from '@commonplace/sheets/model'
+import { markdownBlocks } from '@commonplace/docs/markdown-out'
 import { applyMarkdown } from '@commonplace/docs/markdown-in'
 import { PAINT, LAYERS, addLayer, readLayers, unpackPoints } from '@commonplace/paint/model'
 import { eachRun, push } from '@commonplace/paint/pixels'
@@ -142,6 +146,28 @@ test('Every app opens a file whose values are of the wrong kinds', () => quietly
     }
   }
 }))
+
+test('Numbers styled in ways that can’t be, headings of no level, and tables named by each other', () => {
+  for (const decimals of [-1, 1.5, 1e9, 'x', NaN]) for (const format of ['money', 'percent', 'number']) assert.match(showNumber(12, { decimals, format, currency: 'XX' }), /1,?2/)
+  for (const nf of ['number', 'percent', 'currency']) assert.match(formatValue(0.12, { nf, dp: -3, cur: 'nope' }), /0\.12/)
+  for (const level of [-1, 0, 99, 'x']) {
+    const frag = new Y.Doc().getXmlFragment('content')
+    const h = new Y.XmlElement('heading')
+    h.setAttribute('level', level)
+    h.insert(0, [new Y.XmlText('Hi')])
+    frag.insert(0, [h])
+    assert.match(markdownBlocks(frag)[0].md, /^#{1,6} Hi/)
+  }
+  const ydoc = new Y.Doc()
+  const a = T.addTable(ydoc, { name: 'A', fields: [{ name: 'Name', type: 'text' }] })
+  const b = T.addTable(ydoc, { name: 'B', fields: [{ name: 'Name', type: 'link', table: a }] })
+  const main = (t) => T.mainField(ydoc, t).id
+  T.updateField(ydoc, a, main(a), { type: 'link', table: b })
+  const ra = T.addRecord(ydoc, a, {})
+  const rb = T.addRecord(ydoc, b, { [main(b)]: [ra] })
+  T.setCell(ydoc, a, ra, main(a), [rb])
+  assert.equal(typeof reader(ydoc).nameOf(a, ra), 'string')
+})
 
 test('Nothing in a drawing or a chart becomes markup', () => {
   const values = [BAD, '" onload="alert(1)', 'url(https://evil.example/x)', '</style><script>1</script>', '#fff" onclick="x', NaN, -1e300, null, {}, [BAD]]

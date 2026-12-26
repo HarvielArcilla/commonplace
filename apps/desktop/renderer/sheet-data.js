@@ -49,7 +49,7 @@ async function splitDialog (v) {
   const texts = []
   for (let r = at.r0; r <= at.r1 && texts.length < 200; r++) { const t = v.sheet.get(r, at.c0)?.text; if (t) texts.push(t) }
   if (!texts.length) { toast($t('Select a column that contains text.')); return }
-  const names = [[',', $t('Comma')], [';', $t('Semicolon')], [' ', $t('Space')], ['\t', $t('Tab')], ['|', $t('Vertical bar')], ['-', $t('Hyphen')], ['/', $t('Slash')], ['own', $t('Other…')]]
+  const names = [[',', $t('Comma')], [';', $t('Semicolon')], [' ', $t('character|Space')], ['\t', $t('Tab')], ['|', $t('Vertical bar')], ['-', $t('Hyphen')], ['/', $t('Slash')], ['own', $t('Other…')]]
   const by = selectField({ label: $t('Separator'), name: 'by', value: separatorIn(texts), options: names.map(([value, label]) => ({ value, label })) })
   const own = el('input', { name: 'own', maxlength: '20', autocomplete: 'off', 'aria-label': $t('Other separator') })
   const said = el('p', { class: 'fineprint-plain', 'aria-live': 'polite' })

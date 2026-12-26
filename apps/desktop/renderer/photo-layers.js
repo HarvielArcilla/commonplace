@@ -95,11 +95,11 @@ function layerPanel (v, l, ro, fmt, again) {
   const own = l.kind === 'text'
     ? [textBox(l, ro, set),
         faceChoice(l.font, (x) => set({ font: x }), ro),
-        choice($t('Weight'), [[300, $t('Light')], [400, $t('Regular')], [600, $t('Semibold')], [700, $t('Bold')], [900, $t('Black')]], l.weight, (x) => set({ weight: Number(x) }), ro),
+        choice($t('Weight'), [[300, $t('weight|Light')], [400, $t('Regular')], [600, $t('Semibold')], [700, $t('Bold')], [900, $t('weight|Black')]], l.weight, (x) => set({ weight: Number(x) }), ro),
         chooser($t('Line spacing'), [['left', $t('Left edge')], ['center', $t('Center')], ['right', $t('Right edge')]], 'align'),
         swatch($t('Color'), 'color'),
         slider($t('Size'), l.size * 100, 1, 60, 0.5, (x) => set({ size: x / 100 }), ro, (x) => Math.round(x), 8),
-        slide('outline', $t('Outline'), 0, 100), slide('shadow', $t('Shadow'), 0, 100)]
+        slide('outline', $t('letters|Outline'), 0, 100), slide('shadow', $t('Shadow'), 0, 100)]
     : l.kind === 'picture'
       ? [slider($t('Size'), l.w * 100, 2, 200, 1, (x) => set({ w: x / 100 }), ro, percent, 40), slide('shadow', $t('Shadow'), 0, 100)]
       : l.kind === 'fill'

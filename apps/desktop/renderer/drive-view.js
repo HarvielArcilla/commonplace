@@ -374,7 +374,7 @@ const star = (f) => (f.trashedAt ? null : el('button', {
   class: `star-toggle${f.starred ? ' on' : ''}`,
   'aria-pressed': String(Boolean(f.starred)),
   'aria-label': f.starred ? $t('Remove star from {title}', { title: f.title || $t('Untitled') }) : $t('Star {title}', { title: f.title || $t('Untitled') }),
-  title: f.starred ? $t('Starred') : $t('Star'),
+  title: f.starred ? $t('Starred') : $t('file|Star'),
   onclick: (e) => { e.stopPropagation(); cp.starFile(f.docId, !f.starred) }
 }, f.starred ? '★' : '☆'))
 
@@ -691,7 +691,7 @@ function pickedActions (items) {
     { label: $t('Move to…'), onSelect: () => moveDialog(items) },
     { label: $t('Rename…'), disabled: !only, title: only ? null : $t('Folders are renamed one at a time'), onSelect: () => (files.length === 1 ? renameFile(files[0]) : renameFiles(files)) },
     { label: $t('Tags…'), disabled: !only, onSelect: (button) => tagFiles(button, files) },
-    { label: starred ? $t('Remove star') : $t('Star'), disabled: !only, onSelect: () => starFiles(files, !starred) },
+    { label: starred ? $t('Remove star') : $t('file|Star'), disabled: !only, onSelect: () => starFiles(files, !starred) },
     { label: $t('Save as .zip…'), onSelect: () => saveZip(items) },
     { label: $t('Move to the trash'), danger: true, disabled: !only, title: only ? null : $t('Folders are deleted from their own menu'), onSelect: () => trashFiles(files) }
   ]

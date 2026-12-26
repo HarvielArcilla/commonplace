@@ -186,7 +186,10 @@ export const toBoard = (v, cx, cy) => {
 export function applyCamera (v) {
   v.world.setAttribute('transform', `scale(${v.cam.k}) translate(${-v.cam.x} ${-v.cam.y})`)
   v.zoomLabel.textContent = `${Math.round(v.cam.k * 100)}%`
-  v.svg.style.setProperty('--grid', `${24 * v.cam.k}px`)
+  // (Never so close together that the dots run into one gray.)
+  let grid = 24 * v.cam.k
+  while (grid < 14) grid *= 2
+  v.svg.style.setProperty('--grid', `${grid}px`)
   v.svg.style.backgroundPosition = `${-v.cam.x * v.cam.k}px ${-v.cam.y * v.cam.k}px`
   placeEditor(v)
   drawPeers(v)

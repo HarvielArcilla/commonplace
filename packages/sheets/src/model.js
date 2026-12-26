@@ -449,8 +449,11 @@ export function readSheet (ydoc, sheetId) {
   }
 }
 
-// How a value shows in its cell, given the cell's number format.
-export function formatValue (value, style) {
+// How a value shows in its cell, given the cell's number format (left out
+// if it's one that can't be).
+export function formatValue (value, style) { try { return formatted(value, style) } catch { return formatted(value, null) } }
+
+function formatted (value, style) {
   if (value == null) return ''
   if (isError(value)) return value.code
   if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE'

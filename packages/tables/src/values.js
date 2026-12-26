@@ -78,7 +78,17 @@ export function reader (ydoc, { lib = null, id: self = null } = {}) {
     return r
   }
   const record = (tableId, id) => recordsOf(tableId).by.get(id) || null
-  const nameOf = (tableId, id) => { const r = record(tableId, id); const f = byId.get(tableId)?.fields[0]; return r && f ? text(f, value(tableId, r, f)) || $t('Untitled') : null }
+  // (Two tables can each be named by a link to the other: the name stops
+  // where it would begin again.)
+  const naming = new Set()
+  const nameOf = (tableId, id) => {
+    const r = record(tableId, id)
+    const f = byId.get(tableId)?.fields[0]
+    if (!r || !f) return null
+    if (naming.has(id)) return '…'
+    naming.add(id)
+    try { return text(f, value(tableId, r, f)) || $t('Untitled') } finally { naming.delete(id) }
+  }
 
   // Who links here through a column: record -> [ids].
   const linkedFrom = (tableId, fieldId) => {
@@ -209,7 +219,10 @@ export function total (nums, how) {
 
 // ---- as words -----------------------------------------------------------------------
 
-export function showNumber (n, f = {}) {
+// (Whatever its style says: one that can't be, a hundred decimals say, is left out.)
+export function showNumber (n, f = {}) { try { return styled(n, f) } catch { return n.toLocaleString(locale()) } }
+
+function styled (n, f) {
   const digits = f.decimals ?? null
   const o = digits == null ? { maximumFractionDigits: 6 } : { minimumFractionDigits: digits, maximumFractionDigits: digits }
   if (f.format === 'percent') return n.toLocaleString(locale(), { ...(digits == null ? { maximumFractionDigits: 1 } : o), style: 'percent' })

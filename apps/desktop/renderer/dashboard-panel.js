@@ -116,7 +116,7 @@ export function openTilePanel (v, id) {
         row($t('By'), choose($t('By'), names, t.ask.by, (id) => ask({ by: id, split: id ? t.ask.split : null, sort: cols.find((c) => c.id === id)?.kind === 'date' ? null : t.ask.sort }))),
         dated ? row($t('Interval'), choose($t('Interval'), Object.entries(STEPS), t.ask.step || 'month', (step) => ask({ step }))) : null,
         by ? row($t('Split by'), choose($t('Split by'), names.filter(([id]) => id !== t.ask.by), t.ask.split, (id) => ask({ split: id, values: id ? (t.ask.values || []).slice(0, 1) : t.ask.values }))) : null,
-        by ? row($t('Order'), choose($t('Order'), [['', by.kind === 'date' ? $t('Chronological') : $t('By name')], ['most', $t('Largest first')], ['least', $t('Smallest first')]], t.ask.sort, (sort) => ask({ sort }))) : null,
+        by ? row($t('sort|Order'), choose($t('sort|Order'), [['', by.kind === 'date' ? $t('Chronological') : $t('By name')], ['most', $t('Largest first')], ['least', $t('Smallest first')]], t.ask.sort, (sort) => ask({ sort }))) : null,
         by ? row($t('Maximum shown'), choose($t('Maximum shown'), [['', $t('All')], ...[5, 8, 10, 15, 25, 50].map((n) => [String(n), String(n)])], t.ask.most, (n) => ask({ most: Number(n) || null }))) : null)
     ]
   }
@@ -147,7 +147,7 @@ export function openTilePanel (v, id) {
             const on = new Set(t.ask.cols || cols.map((c) => c.id))
             out.push(part($t('Columns'), ...cols.map((c) => el('label', { class: 'tp-check' }, el('input', { type: 'checkbox', checked: on.has(c.id) ? '' : null, onchange: (e) => ask({ cols: cols.map((x) => x.id).filter((x) => (x === c.id ? e.target.checked : on.has(x))) }) }), c.name)),
               row($t('Sort by'), choose($t('Sort by'), [['', $t('Original order')], ...cols.map((c) => [c.id, c.name])], t.ask.sortBy, (sortBy) => ask({ sortBy }))),
-              t.ask.sortBy ? row($t('Order'), choose($t('Order'), [['', $t('Smallest first')], ['most', $t('Largest first')]], t.ask.sort, (sort) => ask({ sort }))) : null))
+              t.ask.sortBy ? row($t('sort|Order'), choose($t('sort|Order'), [['', $t('Smallest first')], ['most', $t('Largest first')]], t.ask.sort, (sort) => ask({ sort }))) : null))
           } else out.push(...chart(t, cols))
         }
         out.push(only(t, cols))

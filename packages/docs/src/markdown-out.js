@@ -36,7 +36,7 @@ function block (n, indent) {
   if (onlySuggested(n)) return null
   switch (n.nodeName) {
     case 'paragraph': return indent + inline(n)
-    case 'heading': return `${indent}${'#'.repeat(Math.min(6, Number(a.level) || 1))} ${inline(n)}`
+    case 'heading': return `${indent}${'#'.repeat(Math.max(1, Math.min(6, Math.round(Number(a.level)) || 1)))} ${inline(n)}`
     case 'blockquote': return blocks(n.toArray(), '').split('\n').map((l) => `${indent}> ${l}`.trimEnd()).join('\n')
     case 'codeBlock': return `${indent}\`\`\`${a.language || ''}\n${text(n)}\n${indent}\`\`\``
     case 'horizontalRule': return `${indent}---`

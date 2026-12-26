@@ -171,7 +171,7 @@ export function bookPanel (book, { onClose = () => {} } = {}) {
         section($t('Background'),
           range('deskX', $t('Side margins'), 0, 25, 0.5, (v) => (v ? pct(v) : $t('None'))),
           range('deskY', $t('Top and bottom margins'), 0, 15, 0.5, (v) => (v ? pct(v) : $t('None'))),
-          s().deskX || s().deskY ? range('pageRadius', $t('Rounded corners'), 0, 32, 1, (v) => (v ? px(v) : $t('Square'))) : null,
+          s().deskX || s().deskY ? range('pageRadius', $t('Rounded corners'), 0, 32, 1, (v) => (v ? px(v) : $t('corners|Square'))) : null,
           color('deskColor', $t('Color'))),
         two
           ? section($t('Spine'),

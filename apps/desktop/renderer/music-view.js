@@ -571,7 +571,7 @@ function studio (o, ydoc) {
     const redo = iconButton(icons.redo, $t('Redo (Ctrl or ⌘ Shift Z)'), () => v.undo.redo())
     const start = iconButton(icons.toStart, $t('Go to start (Enter)'), () => v.go(0))
     const play = el('button', { type: 'button', class: 'tool mu-play', onclick: () => v.play() })
-    const rec = el('button', { type: 'button', class: 'tool mu-rec', title: $t('Record (R)'), 'aria-label': $t('Record'), onclick: () => record().catch((err) => toast(cleanError(err))) }, el('i'))
+    const rec = el('button', { type: 'button', class: 'tool mu-rec', title: $t('Record (R)'), 'aria-label': $t('sound|Record'), onclick: () => record().catch((err) => toast(cleanError(err))) }, el('i'))
     const from = iconButton(icons.chevron, $t('Recording input'), async (e) => {
       const at = e.currentTarget
       const [list, keys] = [await inputs().catch(() => []), midi?.names() || []]
@@ -582,7 +582,7 @@ function studio (o, ydoc) {
     const place = el('span', { class: 'mu-place' })
     const time = el('span', { class: 'mu-time' })
     const tempo = el('button', { type: 'button', class: 'mu-lcd-part', title: $t('Tempo and time signature'), onclick: () => v.pick({}) })
-    const key = el('button', { type: 'button', class: 'mu-lcd-part', title: $t('Key'), onclick: () => v.pick({}) })
+    const key = el('button', { type: 'button', class: 'mu-lcd-part', title: $t('music|Key'), onclick: () => v.pick({}) })
     const meter = el('div', { class: 'mu-master', title: $t('Master volume') }, el('i'))
     const snapping = iconButton(icons.snap, $t('Snap to the beat'), () => { v.snapping = !v.snapping; remember('snap', v.snapping); draw() })
     const notes = el('button', { type: 'button', class: 'btn', title: $t('Edit the selected clip’s notes (E)'), onclick: () => toNotes() }, $t('Notes'))

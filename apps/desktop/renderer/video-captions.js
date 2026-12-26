@@ -52,8 +52,8 @@ export function captionsTab (v, ro) {
   return [
     list, words,
     el('div', { class: 'photo-buttons' },
-      button($t('Start'), () => set({ start: v.player.time, end: Math.max(cur.end, v.player.time + SECOND / 2) }), { title: $t('Set start to playhead') }),
-      button($t('End'), () => (v.player.time > cur.start ? set({ end: v.player.time }) : toast($t('The playhead is before the caption’s start.'))), { title: $t('Set end to playhead') }),
+      button($t('time|Start'), () => set({ start: v.player.time, end: Math.max(cur.end, v.player.time + SECOND / 2) }), { title: $t('Set start to playhead') }),
+      button($t('time|End'), () => (v.player.time > cur.start ? set({ end: v.player.time }) : toast($t('The playhead is before the caption’s start.'))), { title: $t('Set end to playhead') }),
       button($t('Remove'), () => { v.caption = null; removeCaption(v.ydoc, cur.id) })),
     slider($t('Size'), look.size * 100, 2, 12, 0.5, (x) => setFrame(v.ydoc, { captionSize: x / 100 }), ro, (x) => decimal(x)),
     check($t('On a dark background'), look.plate, (on) => ({ captionPlate: on })),

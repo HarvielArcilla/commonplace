@@ -330,13 +330,13 @@ function panel (v) {
   if (!d) return []
   const ro = !v.writable
   const text = (label, value, onChange) => row(label, el('input', { type: 'text', class: 'insp-num', value: value || '', disabled: ro || null, onchange: (e) => onChange(e.target.value.trim() || null) }))
-  const scales = (value, onChange, extra = []) => choice(value, [...extra, ...SCALES.map(([a, b]) => [a / b, `${a}:${b}`]), ...(value && value !== '' && !SCALES.some(([a, b]) => Math.abs(a / b - value) < 1e-9) ? [[value, scaleName(value)]] : [])], (x) => onChange(x === '' ? null : Number(x)), $t('Scale'))
+  const scales = (value, onChange, extra = []) => choice(value, [...extra, ...SCALES.map(([a, b]) => [a / b, `${a}:${b}`]), ...(value && value !== '' && !SCALES.some(([a, b]) => Math.abs(a / b - value) < 1e-9) ? [[value, scaleName(value)]] : [])], (x) => onChange(x === '' ? null : Number(x)), $t('drawing|Scale'))
   const m = w.picked && w.marks?.get(w.picked)
   const set = (fields) => setMark(v.ydoc, w.id, w.picked, { ...m, ...fields })
   const out = [el('header', { class: 'solid-head' }, el('h2', {}, m ? { view: SEEN[m.from]?.[0] || $t('View'), size: $t('Size'), words: 'Words', parts: $t('Parts') }[m.t] : d.name))]
   if (m?.t === 'view') {
     const bodies = v.bodies()
-    out.push(row($t('Orientation'), choice(m.from, Object.entries(SEEN).map(([id, [name]]) => [id, name]), (from) => set({ from }), $t('Orientation'))), row($t('Scale'), scales(m.scale || '', (scale) => set({ scale: scale || undefined }), [['', $t('Same as sheet')]])))
+    out.push(row($t('Orientation'), choice(m.from, Object.entries(SEEN).map(([id, [name]]) => [id, name]), (from) => set({ from }), $t('Orientation'))), row($t('drawing|Scale'), scales(m.scale || '', (scale) => set({ scale: scale || undefined }), [['', $t('Same as sheet')]])))
     if (!m.cut) out.push(tick($t('Show hidden lines'), m.hidden !== false, (on) => set({ hidden: on ? undefined : false })))
     out.push(tick($t('Section'), Boolean(m.cut), (on) => set({ cut: on ? { off: 0 } : undefined })))
     if (m.cut) out.push(row($t('Offset from center'), el('input', { type: 'number', class: 'insp-num', step: 'any', value: (m.cut.off || 0) / v.mm, onchange: (e) => set({ cut: { off: (Number(e.target.value) || 0) * v.mm } }) })))
@@ -346,7 +346,7 @@ function panel (v) {
   if (m) { if (!ro) out.push(el('section', { class: 'insp-section solid-foot' }, el('button', { type: 'button', class: 'insp-button', onclick: () => drop(v) }, $t('Delete')))); return out }
   if (w.tool === 'size') out.push(note(w.refs.length ? $t('Click where to place it, or a second object to measure to.') : $t('Click an edge, or one end of it.')))
   const put = (fields) => setDrawing(v.ydoc, d.id, fields)
-  out.push(row($t('Paper'), choice(d.paper, Object.keys(PAPERS).map((p) => [p, p]), (paper) => put({ paper }), $t('Paper'))), row($t('Orientation'), choice(d.wide === false ? 'tall' : 'wide', [['wide', $t('Landscape')], ['tall', $t('Portrait')]], (x) => put({ wide: x === 'wide' }), $t('Orientation'))), row($t('Scale'), scales(d.scale || 1, (scale) => put({ scale }))),
+  out.push(row($t('Paper'), choice(d.paper, Object.keys(PAPERS).map((p) => [p, p]), (paper) => put({ paper }), $t('Paper'))), row($t('Orientation'), choice(d.wide === false ? 'tall' : 'wide', [['wide', $t('Landscape')], ['tall', $t('Portrait')]], (x) => put({ wide: x === 'wide' }), $t('Orientation'))), row($t('drawing|Scale'), scales(d.scale || 1, (scale) => put({ scale }))),
     row($t('Decimals'), choice(d.places ?? 2, [0, 1, 2, 3].map((n) => [n, [$t('None'), '0.0', '0.00', '0.000'][n]]), (n) => put({ places: Number(n) }), $t('Decimal places in dimensions'))),
     section($t('Title block'), text($t('Title'), d.title, (title) => put({ title })), text($t('Drawn by'), d.by, (by) => put({ by })), text($t('Note'), d.note, (x) => put({ note: x }))))
   return out

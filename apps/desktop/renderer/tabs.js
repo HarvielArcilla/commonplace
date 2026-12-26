@@ -65,6 +65,7 @@ function wake (t, options = {}) {
       return tab
     } catch (err) {
       through()
+      console.error(err)
       toast(cleanError(err))
       drop(t)
       return null

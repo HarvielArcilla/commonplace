@@ -28,7 +28,7 @@ export const STYLES = 'design.styles'
 
 // Sizes in canvas units (96 to the inch: 13.33 is 10 points).
 const SERIF = 'Source Serif 4'
-export const STYLE_NAMES = { body: $t('Body'), title: $t('Title'), heading: $t('Heading'), subheading: $t('Subheading'), quote: $t('Quote'), list: $t('List') }
+export const STYLE_NAMES = { body: $t('text|Body'), title: $t('Title'), heading: $t('Heading'), subheading: $t('Subheading'), quote: $t('Quote'), list: $t('List') }
 const USUAL = {
   body: { font: SERIF, size: 13.5, leading: 1.4, weight: 400, align: 'left', indent: 14, after: 0 },
   title: { font: SERIF, size: 44, leading: 1.08, weight: 400, align: 'left', before: 24, after: 18, track: -0.01 },

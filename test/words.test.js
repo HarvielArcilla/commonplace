@@ -52,6 +52,12 @@ test('every message is written so it can be translated, and every translation fi
   }
 })
 
+test('a sentence that ends in an abbreviation has one period', () => {
+  assert.equal($t('Shared {ago}.', { ago: 'vor 2 Std.' }), 'Shared vor 2 Std.')
+  assert.equal($t('Look in {where}', { where: '../notes' }), 'Look in ../notes')
+  assert.equal($t('music|Key'), 'Key')
+})
+
 test('what a translation can get wrong is caught', () => {
   assert.match(faultIn('By {name}', 'Por {nombre}', 'es', true), /isn’t given/)
   assert.match(faultIn('By {name}', 'Por', 'es', true), /leaves out/)

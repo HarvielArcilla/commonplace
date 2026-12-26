@@ -219,9 +219,7 @@ function periodLabel (v) {
   if (v.layout === 'month') return monthName(v.cursor)
   const start = weekStart(v.cursor)
   const end = addDays(start, 6)
-  const md = (d) => d.toLocaleDateString(locale(), { month: 'short', day: 'numeric' })
-  if (start.getFullYear() !== end.getFullYear()) return `${md(start)}, ${start.getFullYear()} – ${md(end)}, ${end.getFullYear()}`
-  return `${md(start)} – ${start.getMonth() === end.getMonth() ? end.getDate() : md(end)}, ${end.getFullYear()}`
+  return new Intl.DateTimeFormat(locale(), { year: 'numeric', month: 'short', day: 'numeric' }).formatRange(start, end)
 }
 
 function monthGrid (v) {

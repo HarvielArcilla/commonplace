@@ -54,7 +54,7 @@ export const KINDS = { notes: $t('Instrument'), drums: $t('Drums'), audio: $t('R
 export const COLORS = ['#7fc4a4', '#7fa3d6', '#d3a95c', '#c98ab8', '#d98a6c', '#8fb7bd', '#a9b665', '#a893d8']
 export const SILENT = -60 // as quiet as a fader goes: nothing
 // What can change over the song: [name, least, most, what it is without].
-export const CURVE_OF = { volume: [$t('Volume'), SILENT, 6, 0], pan: [$t('Pan'), -1, 1, 0], cutoff: [$t('Filter'), 0, 1, 1], room: [$t('Reverb'), 0, 1, 0], echo: [$t('Echo'), 0, 1, 0] }
+export const CURVE_OF = { volume: [$t('Volume'), SILENT, 6, 0], pan: [$t('sound|Pan'), -1, 1, 0], cutoff: [$t('Filter'), 0, 1, 1], room: [$t('Reverb'), 0, 1, 0], echo: [$t('Echo'), 0, 1, 0] }
 
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n))
 const num = (x, or, lo = -Infinity, hi = Infinity) => clamp(Number.isFinite(x) ? x : or, lo, hi)

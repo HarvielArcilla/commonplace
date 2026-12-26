@@ -32,9 +32,9 @@ export function songTab (v) {
     number($t('Tempo'), song.tempo, (x) => set({ tempo: Math.max(20, Math.min(400, Math.round(x * 100) / 100)) }), ro),
     el('div', { class: 'photo-buttons' }, press($t('Tap tempo'), () => v.tap(), { disabled: ro || null, title: $t('Click repeatedly on the beat') })),
     choice($t('Beats per bar'), Array.from({ length: 12 }, (_, i) => [i + 1, String(i + 1)]), song.beats, (x) => set({ beats: Number(x) }), ro),
-    choice($t('Beat value'), [[2, $t('Half')], [4, $t('Quarter')], [8, $t('Eighth')], [16, $t('Sixteenth')]], song.beat, (x) => set({ beat: Number(x) }), ro),
-    choice($t('Key'), NOTES.map((n, i) => [i, n]), song.key, (x) => set({ key: Number(x) }), ro),
-    choice($t('Scale'), Object.entries(SCALES).map(([id, [name]]) => [id, name]), song.scale, (x) => set({ scale: x }), ro),
+    choice($t('Beat value'), [[2, $t('Half')], [4, $t('note|Quarter')], [8, $t('Eighth')], [16, $t('Sixteenth')]], song.beat, (x) => set({ beat: Number(x) }), ro),
+    choice($t('music|Key'), NOTES.map((n, i) => [i, n]), song.key, (x) => set({ key: Number(x) }), ro),
+    choice($t('music|Scale'), Object.entries(SCALES).map(([id, [name]]) => [id, name]), song.scale, (x) => set({ scale: x }), ro),
     slider($t('Swing'), song.swing, 0, 1, 0.01, (x) => setSong(ydoc, { swing: x }), ro, (x) => `${Math.round(x * 100)}%`),
     note(song.tracks.length ? $t('Select a track or clip to edit it. Right-click the ruler to add section markers or tempo changes.') : $t('Add a track to begin.'))
   ]
@@ -58,7 +58,7 @@ export function trackTab (v, t) {
     }) : []),
     section('mu-level', $t('Level'), () => [
       slider($t('Volume'), t.volume, SILENT, 6, 0.1, (x) => setTrack(ydoc, t.id, { volume: x }), ro, db),
-      slider($t('Pan'), t.pan, -1, 1, 0.01, (x) => setTrack(ydoc, t.id, { pan: x }), ro, (x) => (Math.abs(x) < 0.01 ? $t('Middle') : `${x < 0 ? 'L' : 'R'} ${Math.round(Math.abs(x) * 100)}`)),
+      slider($t('sound|Pan'), t.pan, -1, 1, 0.01, (x) => setTrack(ydoc, t.id, { pan: x }), ro, (x) => (Math.abs(x) < 0.01 ? $t('Middle') : `${x < 0 ? 'L' : 'R'} ${Math.round(Math.abs(x) * 100)}`)),
       ...(master ? [] : [slider($t('Reverb send'), t.room, 0, 1, 0.01, (x) => setTrack(ydoc, t.id, { room: x }), ro, (x) => `${Math.round(x * 100)}%`), slider($t('Delay send'), t.echo, 0, 1, 0.01, (x) => setTrack(ydoc, t.id, { echo: x }), ro, (x) => `${Math.round(x * 100)}%`)])
     ], { changed: t.volume !== 0 || t.pan !== 0 || t.room > 0 || t.echo > 0, reset: ro ? null : () => set({ volume: null, pan: null, room: null, echo: null }) }),
     ...t.effects.map((e, i) => effectPart(v, t, e, i)),
@@ -230,8 +230,8 @@ export function clipTab (v, clip, track) {
     slider($t('Volume'), clip.gain, SILENT, 12, 0.5, (x) => live({ gain: x }), ro, db),
     slider($t('Fade in'), clip.fadeIn, 0, Math.round(lasts / 2), 10000, (x) => live({ fadeIn: x || null }), ro, secs),
     slider($t('Fade out'), clip.fadeOut, 0, Math.round(lasts / 2), 10000, (x) => live({ fadeOut: x || null }), ro, secs),
-    slider($t('Pitch'), clip.pitch, -24, 24, 1, (x) => live({ pitch: x || null }), ro, (x) => `${x > 0 ? '+' : ''}${x} st`),
-    section('mu-time', $t('Time'), () => [
+    slider($t('sound|Pitch'), clip.pitch, -24, 24, 1, (x) => live({ pitch: x || null }), ro, (x) => `${x > 0 ? '+' : ''}${x} st`),
+    section('mu-time', $t('sound|Time'), () => [
       note(clip.bpm ? $t('Recorded at {bpm} BPM and played at the song’s {bpm2} BPM: {speed}% speed, with the original pitch.', { bpm: clip.bpm, bpm2: Math.round(v.song.clock.bpm(clip.start) * 100) / 100, speed: Math.round(clip.speed * 100) }) : $t('Plays at its recorded speed, regardless of the song’s tempo.')),
       number($t('Original tempo'), clip.bpm || '', (x) => set({ bpm: x >= 20 && x <= 400 ? Math.round(x * 100) / 100 : null }), ro),
       ro ? null : el('div', { class: 'photo-buttons' },

@@ -39,7 +39,8 @@ const english = (source) => source.replace(CONTEXT, '')
 
 export function $t (source, values) {
   const text = Object.hasOwn(messages, source) ? messages[source] : null
-  const said = values ? format(source, text)(values) : text ?? english(source)
+  // (“vor 2 Std.” at the end of a sentence has its period already.)
+  const said = values ? format(source, text)(values).replace(/([^\s./])\.\.(?=\s|$)/g, '$1.') : text ?? english(source)
   return tag === PSEUDO ? strange(said) : said
 }
 

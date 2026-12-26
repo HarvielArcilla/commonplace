@@ -34,7 +34,7 @@ export function createMixer (v) {
       return { node: el('label', { class: 'mu-knob' }, el('span', {}, label), input, says), set (x) { if (document.activeElement !== input) input.value = String(x); input.disabled = v.ro; show(x) } }
     }
     const pct = (x) => `${Math.round(x * 100)}`
-    const pan = knob($t('Pan'), 'pan', -1, 1, 0, (x) => (Math.abs(x) < 0.01 ? 'C' : `${x < 0 ? 'L' : 'R'}${Math.round(Math.abs(x) * 100)}`))
+    const pan = knob($t('sound|Pan'), 'pan', -1, 1, 0, (x) => (Math.abs(x) < 0.01 ? 'C' : `${x < 0 ? 'L' : 'R'}${Math.round(Math.abs(x) * 100)}`))
     const sends = id === MASTER ? [] : [knob($t('Reverb'), 'room', 0, 1, 0, pct), knob($t('Echo'), 'echo', 0, 1, 0, pct)]
     const fader = el('input', { type: 'range', class: 'mu-fader', min: '0', max: '1', step: '0.005', 'aria-label': $t('Volume'), oninput: () => { setTrack(v.ydoc, id, { volume: v.fromFader(Number(fader.value)) }) }, ondblclick: () => setTrack(v.ydoc, id, { volume: 0 }) })
     const level = el('span', { class: 'mu-db' })

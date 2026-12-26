@@ -64,7 +64,7 @@ function stepPanel (v) {
   const rows = fieldsOf(s).map(([key, kind, label, more = {}]) => field(v, s, key, kind, label, more, (val) => set(key, val)))
   out.push(el('section', { class: 'insp-section solid-fields' }, ...rows))
   if (s.type === 'sketch') out.push(el('section', { class: 'insp-section' }, button(v.starting ? $t('Edit sketch') : $t('Edit sketch'), () => { v.starting = false; import('./solid-view.js').then((m) => m.drawIn(v, s.id)) }, { class: 'insp-button solid-main' })))
-  if (s.type === 'part' && screw(s.screw)) { const w = screw(s.screw); const mm = (n) => shown(isInch(w) ? n / 25.4 : n, 3); const u = isInch(w) ? 'in' : 'mm'; out.push(section($t('Dimensions'), grid(row($t('Thread'), el('output', {}, `${mm(w.d)} ${u}`)), row($t('Pitch'), el('output', {}, `${mm(w.pitch)} ${u}`)), row($t('Tap hole'), el('output', {}, `${mm(w.tap)} ${u}`)), row($t('Clearance hole'), el('output', {}, `${mm(w.normal)} ${u}`))))) }
+  if (s.type === 'part' && screw(s.screw)) { const w = screw(s.screw); const mm = (n) => shown(isInch(w) ? n / 25.4 : n, 3); const u = isInch(w) ? 'in' : 'mm'; out.push(section($t('Dimensions'), grid(row($t('Thread'), el('output', {}, `${mm(w.d)} ${u}`)), row($t('thread|Pitch'), el('output', {}, `${mm(w.pitch)} ${u}`)), row($t('Tap hole'), el('output', {}, `${mm(w.tap)} ${u}`)), row($t('Clearance hole'), el('output', {}, `${mm(w.normal)} ${u}`))))) }
   if (v.writable) out.push(el('section', { class: 'insp-section solid-foot' }, button($t('Delete'), () => dropStep(v, s.id)), button(s.skip ? $t('Unsuppress') : $t('Suppress'), () => set('skip', s.skip ? null : true))))
   return out
 }

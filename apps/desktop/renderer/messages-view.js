@@ -64,14 +64,14 @@ const initial = (t) => (t.kind === 'folder' ? svg(icons.sharedFolder) : t.kind =
 const face = (t) => el('span', { class: 'talk-face', style: `--c:hsl(${hue(t.people[0]?.userId || t.id)} 40% 45%)`, 'aria-hidden': 'true' }, initial(t))
 
 function drawSide () {
-  const rows = talks.map((t) => el('li', {}, el('button', { type: 'button', class: `talk-item${t.unread ? ' unread' : ''}`, 'aria-current': t.id === v.id ? 'true' : null, onclick: () => openTalk(t.id) },
+  const rows = talks.map((t) => el('li', {}, el('button', { type: 'button', class: `talk-item${t.unread ? ' unread' : ''}`, title: t.title, 'aria-current': t.id === v.id ? 'true' : null, onclick: () => openTalk(t.id) },
     face(t),
     el('span', { class: 'talk-item-text' },
       el('span', { class: 'talk-item-top' }, el('b', {}, t.title), t.last ? el('time', {}, ago(t.last.at)) : null),
       el('span', { class: 'talk-item-last' }, t.last ? (t.last.mine ? $t('You: {text}', { text: t.last.text }) : t.kind === 'person' ? t.last.text : `${t.last.name}: ${t.last.text}`) : $t('No messages yet.'))),
     t.unread ? el('span', { class: 'talk-unread', 'aria-label': $t('{n, plural, one {# unread message} other {# unread messages}}', { n: t.unread }) }, String(t.unread)) : null)))
   v.side.replaceChildren(
-    el('div', { class: 'talks-head' }, el('button', { type: 'button', class: 'btn', onclick: (e) => begin(e.currentTarget) }, $t('New message')),
+    el('div', { class: 'talks-head' }, el('button', { type: 'button', class: 'btn', title: $t('New message'), onclick: (e) => begin(e.currentTarget) }, svg(icons.plus), $t('New message')),
       el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': $t('Message settings'), onclick: (e) => settingsMenu(e.currentTarget) }, svg(icons.more))),
     el('ul', { class: 'talk-items', 'aria-label': $t('Conversations') }, ...rows))
 }

@@ -46,7 +46,7 @@ export async function stylesDialog (o, { fonts, sizes }) {
     return el('tr', {}, el('th', { scope: 'row' }, KIND_NAMES[k]), ...[font, size, el('span', { class: 'look-marks' }, bold, italic, color), line, before, after].map((x) => el('td', {}, x)))
   }
   const table = el('table', { class: 'look-table' },
-    el('thead', {}, el('tr', {}, ...['', $t('Font'), $t('Size'), '', $t('Lines'), $t('Before'), $t('After')].map((h) => el('th', { scope: 'col' }, h)))),
+    el('thead', {}, el('tr', {}, ...['', $t('Font'), $t('Size'), '', $t('text|Lines'), $t('Before'), $t('After')].map((h) => el('th', { scope: 'col' }, h)))),
     el('tbody', {}, ...LOOK_KINDS.map(row)))
   const presets = el('div', { class: 'look-presets', role: 'group', 'aria-label': $t('Style sets') },
     ...LOOKS.map((x) => el('button', { type: 'button', class: 'btn btn-small look-preset', onclick: () => { Object.assign(look, structuredClone(x.look)); show() } }, x.name)))

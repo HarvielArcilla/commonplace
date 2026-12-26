@@ -30,11 +30,13 @@ function tipped (node, text) {
     const r = node.getBoundingClientRect()
     tip.replaceChildren(text)
     document.body.append(tip)
-    tip.hidden = false
+    // (Gone with the page it's about, however that goes.)
+    const gone = new MutationObserver(() => { if (!node.isConnected) { tip.remove(); gone.disconnect() } })
+    gone.observe(document.querySelector('#file-list'), { childList: true, subtree: true })
     tip.style.left = `${Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, r.x + r.width / 2 - tip.offsetWidth / 2))}px`
     tip.style.top = `${r.y - tip.offsetHeight - 6}px`
   }
-  const hide = () => { tip.hidden = true }
+  const hide = () => { tip.remove() }
   for (const [e, fn] of [['pointerenter', show], ['focus', show], ['pointerleave', hide], ['blur', hide], ['click', hide]]) node.addEventListener(e, fn)
   return node
 }
@@ -85,9 +87,11 @@ function changes (s) {
     const d = shown[w * 7]
     if (d && Number(d.slice(8)) <= 7 && w < WEEKS - 1) months.push(el('span', { style: `grid-column:${w + 1}` }, new Date(`${d}T12:00:00`).toLocaleDateString(locale(), { month: 'short' })))
   }
+  const scroll = el('div', { class: 'days-scroll' }, el('div', { class: 'days-months', 'aria-hidden': 'true' }, ...months), grid,
+    el('p', { class: 'days-key', 'aria-hidden': 'true' }, $t('Fewer'), ...[0, 1, 2, 3, 4].map((l) => el('i', { class: `day l${l}` })), $t('More')))
+  requestAnimationFrame(() => { scroll.scrollLeft = scroll.scrollWidth }) // (this week, where it doesn't all fit)
   return section($t('Your changes'), total ? $t('{plural} on {countsCount, plural, one {# day} other {# days}} in the last year', { plural: $t('{n, plural, one {# change} other {# changes}}', { n: total }).replace(String(total), total.toLocaleString(locale())), countsCount: counts.length }) : $t('Days with changes are filled in here'),
-    el('div', { class: 'days-scroll' }, el('div', { class: 'days-months', 'aria-hidden': 'true' }, ...months), grid,
-      el('p', { class: 'days-key', 'aria-hidden': 'true' }, $t('Fewer'), ...[0, 1, 2, 3, 4].map((l) => el('i', { class: `day l${l}` })), $t('More'))),
+    scroll,
     detail)
 }
 
@@ -105,8 +109,8 @@ function space (s) {
   const rows = s.kinds.slice(0, 8)
   const rest = s.kinds.slice(8)
   if (rest.length) rows.push({ kind: 'file', name: $t('Other'), bytes: rest.reduce((n, k) => n + k.bytes, 0), files: rest.reduce((n, k) => n + k.files, 0), rest: true })
-  return section($t('Space'), $t('{formatBytes} on this computer', { formatBytes: formatBytes(s.used) }),
-    el('div', { class: 'limits' },
+  return section($t('storage|Space'), $t('{formatBytes} on this computer', { formatBytes: formatBytes(s.used) }),
+    el('div', { class: 'space-limits' },
       s.free != null ? meter($t('This disk'), s.used, s.used + Math.max(0, s.free - s.keepFree), $t('{used} used, {free} free', { used: formatBytes(s.used), free: formatBytes(s.free) })) : null,
       meter($t('Files from others'), s.others.used, s.others.limit, $t('{used} of {limit}', { used: formatBytes(s.others.used), limit: formatBytes(s.others.limit) })),
       meter($t('Downloads today'), s.today.used, s.today.limit, $t('{used} of {limit}', { used: formatBytes(s.today.used), limit: formatBytes(s.today.limit) })),
@@ -153,8 +157,8 @@ function finished ({ tasks, projects }) {
       p.total ? progress(p.done, p.total) : null)
   }
   return section($t('Completed'), [total ? $t('{n, plural, one {# task} other {# tasks}} in 12 weeks', { n: total }) : null, done.length ? $t('{n, plural, one {# project} other {# projects}}', { n: done.length }) : null].filter(Boolean).join(', ') || $t('Tasks and projects you complete appear here'),
-    total ? el('div', { class: 'weeks', role: 'group', 'aria-label': $t('Tasks completed each week') }, ...weeks.map((w, i) => tipped(el('div', { class: 'week', tabindex: '0', 'aria-label': $t('{label}: {all, plural, one {# task} other {# tasks}} completed', { label: label(w), all: w.all }) },
-      i === top ? el('span', { class: 'week-n' }, String(w.all)) : null, el('i', { style: `height:${w.all / most * 72}px` })), $t('{label}: {all, plural, one {# task} other {# tasks}} completed{hasMine, select, true {, {mine} yours} other {}}', { label: label(w), all: w.all, mine: w.mine ? w.mine : '', hasMine: Boolean(w.mine) })))) : null,
+    total ? el('div', { class: 'weeks', role: 'group', 'aria-label': $t('Tasks completed each week') }, ...weeks.map((w, i) => tipped(el('div', { class: 'week-bar', tabindex: '0', 'aria-label': $t('{label}: {all, plural, one {# task} other {# tasks}} completed', { label: label(w), all: w.all }) },
+      i === top ? el('span', { class: 'week-bar-n' }, String(w.all)) : null, el('i', { style: `height:${w.all / most * 72}px` })), $t('{label}: {all, plural, one {# task} other {# tasks}} completed{hasMine, select, true {, {mine} yours} other {}}', { label: label(w), all: w.all, mine: w.mine ? w.mine : '', hasMine: Boolean(w.mine) })))) : null,
     total ? el('div', { class: 'weeks-ends', 'aria-hidden': 'true' }, el('span', {}, $t('12 weeks ago')), el('span', {}, $t('This week'))) : null,
     going.length ? el('h3', {}, $t('Active projects')) : null, going.length ? el('ul', { class: 'project-links' }, ...going.map(row)) : null,
     done.length ? el('h3', {}, $t('Completed projects')) : null, done.length ? el('ul', { class: 'project-links' }, ...done.map(row)) : null)

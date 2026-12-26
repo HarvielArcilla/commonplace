@@ -11,12 +11,14 @@ Each change should leave this list shorter or say why it grew.
 | Sharing a file on its own moves it to new keys, so a relay re-uploads it | One more round of uploads per first share. | Fine at document sizes; revisit for large uploads. |
 | A relay has a box for each file | A big folder means as many boxes, each caught up on its own. | One box per space, once it's worth it. |
 | Anyone who is, or was, in a file a relay keeps can add to its box | They could fill the relay up to its limit (512 MB of the disk always stays free). | A share of the space for each person. |
+| The stylesheet has a look on top of a look: about 130 rules are said again further down, from when the design changed | Changing one means finding both. | Fold each into one as its part of the app is next worked on. |
 | A page of a story laid over a video begins the story again | Its words are kept whole, not from where that page begins. | Keep only what that page shows. Rare, so later. |
 
 ## Done
 
 | When | What |
 | --- | --- |
+| Dec 2026 | Every page, setting and kind of file measured at five window sizes, in English and German: nothing off the side, cut or on top of something else. Two parts of the stylesheet can't lay out the same bare class (`test/styles.test.js`): the Summary's `.week` had flattened the calendar's. |
 | Dec 2026 | What the window is told of a file (`drive/parts/describing.js`) and being on the network (`parts/meeting.js`) are parts of their own; `drive/src/index.js` has under 900 lines, from 1,220. |
 | Dec 2026 | Moving, renaming, tagging and the trash are one set of actions for one file or many (`drive-actions.js`); a file and a selection had different code to come. Formats other apps read are made in one place (`desktop/src/file-forms.js`), for an export and for a .zip. An archive is opened by one function instead of twice over. |
 | Dec 2026 | Everything people read goes through `@commonplace/words`, checked by a test: no text in the code that can't be translated. |

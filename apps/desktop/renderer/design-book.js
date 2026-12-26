@@ -181,7 +181,7 @@ function styles (c) {
     row($t('Color'), color(c, st.color, (x) => set({ color: x }), $t('Color'))),
     el('div', { class: 'insp-ticks' }, tick($t('Italic'), st.italic, (on) => set({ italic: on })), tick($t('Capitals'), st.caps, (on) => set({ caps: on }))))
 }
-export const WEIGHTS = [[300, $t('Light')], [400, $t('Regular')], [500, $t('Medium')], [600, $t('Semibold')], [700, $t('Bold')], [900, $t('Black')]]
+export const WEIGHTS = [[300, $t('weight|Light')], [400, $t('Regular')], [500, $t('weight|Medium')], [600, $t('Semibold')], [700, $t('Bold')], [900, $t('weight|Black')]]
 
 // ---- a page, a story, or something words go around ----------------------------------------------------------
 

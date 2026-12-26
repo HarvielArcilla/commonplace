@@ -162,10 +162,10 @@ export function titleTab (v, t, ro) {
     section('words', $t('Letters'), () => [
     slider($t('Size'), t.size * 100, 2, 40, 0.5, (x) => set({ size: x / 100 }), ro, (x) => Math.round(x), 9),
     faceChoice(t.font, (x) => set({ font: x }), ro),
-    choice($t('Weight'), [[300, $t('Light')], [400, $t('Regular')], [600, $t('Semibold')], [700, $t('Bold')], [900, $t('Black')]], t.weight, (x) => set({ weight: Number(x) }), ro),
+    choice($t('Weight'), [[300, $t('weight|Light')], [400, $t('Regular')], [600, $t('Semibold')], [700, $t('Bold')], [900, $t('weight|Black')]], t.weight, (x) => set({ weight: Number(x) }), ro),
     choice($t('Line spacing'), [['left', $t('Left edge')], ['center', $t('Center')], ['right', $t('Right edge')]], t.align, (x) => set({ align: x }), ro),
     el('label', { class: 'photo-slider photo-choice' }, el('span', {}, $t('Color')), el('input', { type: 'color', value: t.color, disabled: ro || null, oninput: (e) => set({ color: e.target.value }) })),
-    slider($t('Outline'), t.outline * 100, 0, 100, 1, (x) => set({ outline: x / 100 }), ro, percent),
+    slider($t('letters|Outline'), t.outline * 100, 0, 100, 1, (x) => set({ outline: x / 100 }), ro, percent),
     slider($t('Shadow'), t.shadow * 100, 0, 100, 1, (x) => set({ shadow: x / 100 }), ro, percent, 60),
     check($t('On a dark background'), t.plate, (on) => set({ plate: on }), ro),
     choice($t('Position'), COMINGS, t.comes, (x) => set({ comes: x }), ro)]),

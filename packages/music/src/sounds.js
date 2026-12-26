@@ -18,14 +18,14 @@ export const cutoffHz = (x) => 40 * 2 ** (clamp(x, 0, 1) * 8.8)
 // what it is without, step, how it's written] or [label, [[value, name]...],
 // what it is without]. Grouped as they're shown.
 const ENVELOPE = { attack: [$t('Attack'), 0.001, 4, 0.005, 0.001, secs], decay: [$t('Decay'), 0.01, 6, 0.4, 0.01, secs], sustain: [$t('Sustain'), 0, 1, 0.7, 0.01, pct], release: [$t('Release'), 0.01, 8, 0.25, 0.01, secs] }
-const TOUCH = { touch: [$t('Touch'), 0, 1, 0.7, 0.01, pct], tune: [$t('Tune'), -100, 100, 0, 1, (x) => `${Math.round(x)} c`] }
-const WAVES = [['sawtooth', $t('Saw')], ['square', $t('Square')], ['triangle', $t('Triangle')], ['sine', $t('Sine')]]
+const TOUCH = { touch: [$t('Touch'), 0, 1, 0.7, 0.01, pct], tune: [$t('sound|Tune'), -100, 100, 0, 1, (x) => `${Math.round(x)} c`] }
+const WAVES = [['sawtooth', $t('Saw')], ['square', $t('wave|Square')], ['triangle', $t('Triangle')], ['sine', $t('Sine')]]
 export const PARAMS = {
   synth: [
     [$t('Oscillators'), { wave: ['First', WAVES, 'sawtooth'], wave2: [$t('Second'), WAVES, 'sawtooth'], blend: [$t('Second level'), 0, 1, 0, 0.01, pct], up2: [$t('Second pitch'), -24, 24, 0, 1, (x) => `${Math.round(x)} st`], voices: [$t('Voices'), 1, 7, 1, 1, (x) => String(Math.round(x))], spread: [$t('Spread'), 0, 60, 12, 1, (x) => `${Math.round(x)} c`], sub: [$t('Sub'), 0, 1, 0, 0.01, pct], noise: [$t('Noise'), 0, 1, 0, 0.01, pct] }],
     [$t('Filter'), { cutoff: [$t('Cutoff'), 0, 1, 0.7, 0.005, (x) => hz(cutoffHz(x))], reso: [$t('Resonance'), 0, 1, 0.1, 0.01, pct], sweep: [$t('Sweep'), -1, 1, 0, 0.01, pct], fAttack: [$t('Sweep in'), 0.001, 4, 0.005, 0.001, secs], fDecay: [$t('Sweep out'), 0.01, 6, 0.3, 0.01, secs] }],
     [$t('Volume envelope'), ENVELOPE],
-    [$t('Movement'), { lfoTo: ['LFO target', [['none', $t('None')], ['pitch', $t('Pitch')], ['cutoff', $t('Filter')], ['volume', $t('Volume')]], 'none'], lfoRate: [$t('Speed'), 0.05, 20, 5, 0.05, rate], lfoDepth: [$t('Depth'), 0, 1, 0.2, 0.01, pct], glide: [$t('Glide'), 0, 1, 0, 0.01, secs] }],
+    [$t('Movement'), { lfoTo: ['LFO target', [['none', $t('None')], ['pitch', $t('sound|Pitch')], ['cutoff', $t('Filter')], ['volume', $t('Volume')]], 'none'], lfoRate: [$t('Speed'), 0.05, 20, 5, 0.05, rate], lfoDepth: [$t('Depth'), 0, 1, 0.2, 0.01, pct], glide: [$t('Glide'), 0, 1, 0, 0.01, secs] }],
     [$t('Playing'), TOUCH]
   ],
   fm: [
@@ -38,7 +38,7 @@ export const PARAMS = {
     [$t('Playing'), TOUCH]
   ],
   drums: [
-    [$t('Kit'), { kick: [$t('Kick'), -24, 6, 0, 0.5, db], snare: [$t('Snare'), -24, 6, 0, 0.5, db], hats: [$t('Hats'), -24, 6, 0, 0.5, db], others: [$t('Other drums'), -24, 6, 0, 0.5, db], pitch: [$t('Pitch'), -12, 12, 0, 1, (x) => `${Math.round(x)} st`], length: [$t('Length'), 0.3, 2.5, 1, 0.05, pct], snap: [$t('Snap'), 0, 1, 0.5, 0.01, pct] }]
+    [$t('Kit'), { kick: [$t('Kick'), -24, 6, 0, 0.5, db], snare: [$t('Snare'), -24, 6, 0, 0.5, db], hats: [$t('Hats'), -24, 6, 0, 0.5, db], others: [$t('Other drums'), -24, 6, 0, 0.5, db], pitch: [$t('sound|Pitch'), -12, 12, 0, 1, (x) => `${Math.round(x)} st`], length: [$t('Length'), 0.3, 2.5, 1, 0.05, pct], snap: [$t('Snap'), 0, 1, 0.5, 0.01, pct] }]
   ],
   file: [
     [$t('Sample'), { root: [$t('Root note'), 0, 127, 60, 1, (x) => String(Math.round(x))], loop: [$t('Loop'), [['no', $t('No')], ['yes', $t('Yes')]], 'no'] }],
@@ -102,8 +102,8 @@ export const STEPS = [[1 / 32, '1/32'], [1 / 16, '1/16'], [1 / 12, '1/8 triplet'
 export const EFFECTS = {
   eq: [$t('Equalizer'), { cut: [$t('Low cut'), 20, 1000, 20, 1, hz], low: [$t('Lows'), -18, 18, 0, 0.5, db], lowAt: [$t('Low frequency'), 40, 600, 120, 1, hz], mid: [$t('Mids'), -18, 18, 0, 0.5, db], midAt: [$t('Mids frequency'), 150, 8000, 1000, 10, hz], midWide: [$t('Mids Q'), 0.2, 8, 1, 0.1, (x) => x.toFixed(1)], high: [$t('Highs'), -18, 18, 0, 0.5, db], highAt: [$t('High frequency'), 1500, 16000, 6000, 50, hz], top: [$t('High cut'), 1000, 20000, 20000, 50, hz] }],
   squeeze: [$t('Compressor'), { threshold: [$t('Threshold'), -60, 0, -20, 0.5, db], ratio: [$t('Ratio'), 1, 20, 3, 0.1, (x) => `${x.toFixed(1)}:1`], attack: [$t('Attack'), 0.001, 0.3, 0.01, 0.001, secs], release: [$t('Release'), 0.02, 1, 0.2, 0.01, secs], knee: [$t('Knee'), 0, 40, 12, 1, db], gain: [$t('Makeup gain'), 0, 24, 3, 0.5, db] }],
-  limit: [$t('Limiter'), { push: [$t('Drive'), 0, 18, 0, 0.5, db], ceiling: [$t('Ceiling'), -12, 0, -1, 0.1, db] }],
-  drive: [$t('Drive'), { amount: [$t('Amount'), 0, 1, 0.3, 0.01, pct], tone: [$t('Tone'), 0, 1, 0.7, 0.01, (x) => hz(cutoffHz(x))], mix: MIX(1) }],
+  limit: [$t('Limiter'), { push: [$t('sound|Drive'), 0, 18, 0, 0.5, db], ceiling: [$t('Ceiling'), -12, 0, -1, 0.1, db] }],
+  drive: [$t('sound|Drive'), { amount: [$t('Amount'), 0, 1, 0.3, 0.01, pct], tone: [$t('Tone'), 0, 1, 0.7, 0.01, (x) => hz(cutoffHz(x))], mix: MIX(1) }],
   crush: [$t('Crusher'), { bits: [$t('Bits'), 1, 12, 6, 0.5, (x) => String(x)], tone: [$t('Tone'), 0, 1, 0.8, 0.01, (x) => hz(cutoffHz(x))], mix: MIX(1) }],
   filter: [$t('Filter'), { shape: [$t('Filter type'), [['lowpass', $t('Lows')], ['bandpass', $t('Band')], ['highpass', $t('Highs')]], 'lowpass'], cutoff: [$t('Cutoff'), 0, 1, 0.6, 0.005, (x) => hz(cutoffHz(x))], reso: [$t('Resonance'), 0, 1, 0.2, 0.01, pct], rate: ['LFO rate', 0, 10, 0, 0.05, rate], depth: ['LFO depth', 0, 1, 0, 0.01, pct] }],
   chorus: [$t('Chorus'), { rate: [$t('Speed'), 0.05, 8, 0.8, 0.05, rate], depth: [$t('Depth'), 0, 1, 0.4, 0.01, pct], mix: MIX(0.5) }],

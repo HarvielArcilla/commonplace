@@ -9,7 +9,7 @@ import { PEAKS } from '@commonplace/video/talk'
 import { el, svg } from './ui.js'
 import { icons } from './icons.js'
 
-const LEFT = 84 // for the rows' names
+const LEFT = 114 // for the rows' names
 const RIGHT = 18
 const CLIP_H = 58
 const ROW = 26 // of a lane where things can lie over each other

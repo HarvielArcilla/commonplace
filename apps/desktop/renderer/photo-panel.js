@@ -61,7 +61,7 @@ function adjustTab (v, e, ro, fmt) {
   const bent = (c) => e.curves[c].some(([x, y]) => Math.abs(x - y) > 0.001)
   const channel = v.channel ||= 'rgb'
   return [
-    section('light', $t('Light'), () => [
+    section('light', $t('photo|Light'), () => [
       ro ? null : el('div', { class: 'photo-buttons' }, press($t('Auto'), () => { adjust(autoLight(countTones(v.image).l)); syncPanel(v, true) }, { title: $t('Adjusts the light automatically') })),
       ...lines('light')], undoing(parts('light').map((a) => a[0]), (k) => e.adjust[k], adjust)),
     section('color', $t('Color'), () => [

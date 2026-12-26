@@ -14,7 +14,7 @@ import { el } from './ui.js'
 
 const CLAY = '#cfccc3'
 const [PICK, HOVER] = ['#7fc4a4', '#d8ebe1']
-const CUBE = [[$t('Top'), [0, 0, 1]], [$t('Bottom'), [0, 0, -1]], [$t('Front'), [0, -1, 0]], [$t('Back'), [0, 1, 0]], [$t('Right'), [1, 0, 0]], [$t('Left'), [-1, 0, 0]]]
+const CUBE = [[$t('Top'), [0, 0, 1]], [$t('Bottom'), [0, 0, -1]], [$t('Front'), [0, -1, 0]], [$t('view|Back'), [0, 1, 0]], [$t('Right'), [1, 0, 0]], [$t('Left'), [-1, 0, 0]]]
 const V = (a) => new THREE.Vector3(...a)
 
 // On a computer whose graphics can't draw 3D: an empty view. The model is

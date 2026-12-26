@@ -53,7 +53,7 @@ export const ICONS = {
 // What the Shapes menu offers: [section, [[label, fields]...]].
 export const LIBRARY = [
   [$t('Basic'), [[$t('Rectangle'), { type: 'rect' }], [$t('Ellipse'), { type: 'ellipse' }], [$t('Diamond'), { type: 'diamond' }], [$t('Hexagon'), { type: 'hexagon' }], [$t('Cloud'), { type: 'cloud' }], [$t('Sticky note'), { type: 'sticky' }]]],
-  [$t('Flowchart'), [[$t('Start or end'), { type: 'terminal', text: $t('Start') }], [$t('Step'), { type: 'rect', text: $t('Step') }], [$t('Decision'), { type: 'diamond', text: $t('Yes?') }], [$t('Input or output'), { type: 'parallelogram', text: $t('Input') }], [$t('Document'), { type: 'document', text: $t('Report') }], [$t('Data'), { type: 'cylinder', text: $t('Data') }], [$t('Preparation'), { type: 'hexagon', text: $t('Prepare') }]]],
+  [$t('Flowchart'), [[$t('Start or end'), { type: 'terminal', text: $t('diagram|Start') }], [$t('Step'), { type: 'rect', text: $t('Step') }], [$t('Decision'), { type: 'diamond', text: $t('Yes?') }], [$t('Input or output'), { type: 'parallelogram', text: $t('Input') }], [$t('Document'), { type: 'document', text: $t('Report') }], [$t('Data'), { type: 'cylinder', text: $t('Data') }], [$t('Preparation'), { type: 'hexagon', text: $t('Prepare') }]]],
   [$t('Org chart'), [[$t('Person'), { type: 'card', text: $t('Name\nRole') }], [$t('Team'), { type: 'card', text: $t('Team\nWhat they do'), color: '#eef3fb' }]]],
   [$t('Network and cloud'), Object.keys(ICONS).map((icon) => [icon[0].toUpperCase() + icon.slice(1), { type: 'icon', icon, text: icon[0].toUpperCase() + icon.slice(1) }])]
 ]
