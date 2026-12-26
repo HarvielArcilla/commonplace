@@ -224,7 +224,7 @@ export function keptSection (f) {
     box.replaceChildren(
       el('h3', {}, $t('Always available')),
       rows.length ? el('ul', { class: 'people', 'aria-label': $t('Always-on computers') }, ...rows) : null,
-      mine.length ? '' : el('p', { class: 'fineprint-plain' }, others.length ? $t('You can also add your own.') + ' ' : $t('Changes wait until someone who has this is online at the same time. A computer that stays on can keep a copy, so no one has to wait.') + ' ', link($t('Set up…'), () => { document.querySelector('dialog.share[open]')?.close(); settings('relays') })))
+      mine.length ? '' : el('p', { class: 'fineprint-plain' }, others.length ? $t('You can also add your own.') + ' ' : $t('A change waits until you’re both online. An always-on computer holds it in between.') + ' ', link($t('See how it works'), () => { document.querySelector('dialog.share[open]')?.close(); openStory('miss') }), ' ', link($t('Set up…'), () => { document.querySelector('dialog.share[open]')?.close(); settings('relays') })))
   }).catch(() => {})
   return box
 }

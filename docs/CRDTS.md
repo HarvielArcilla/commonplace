@@ -19,6 +19,8 @@ What we can prove we do, with [Lean](https://lean-lang.org), checked on every ch
 | [Counts.lean](../proofs/Counts.lean) | time spent reading, and totals over many rows | Each computer's count is counted once, whatever order copies meet in (`merge_seen`, `all_once`); a total is the same added up in pieces (`sum_pieces`). |
 | [Tiles.lean](../proofs/Tiles.lean) | tiles on a dashboard | None overlaps another, wherever people put them (`never_overlap`), and none hangs with a gap above it (`rests`). |
 | [Flow.lean](../proofs/Flow.lean) | words running through frames, and pages of a booklet | Every word is set once, in order, on a line it fits (`nothing_lost`, `all_fit`); what's before a change stays (`first_frames_stay`); folded sheets read in order (`reads_in_order`). |
+| [Room.lean](../proofs/Room.lean) | files moved off to keep to a storage limit | Every piece is always here or on the always-on computer (`never_lost`), and all of it comes back (`comes_back`) |
+| [Messages.lean](../proofs/Messages.lean) | messages, and what's said to have arrived | Delivered means delivered (`delivered_is_true`), and nobody writes for anyone else (`nobody_else_writes`, `kept_out`) |
 | [Log.lean](../proofs/Log.lean) | who may open a file | Below, at *Access logs*. |
 
 The proofs are of the rules. That the code follows them is tested, against random changes by several people at once (`test/crdts.test.js`, `test/order.test.js`), and that Yjs does what it says is taken as given.
@@ -106,7 +108,7 @@ Every shared piece of data by the name it has in the code. `test/crdts.test.js` 
 | `comments` | Map of maps | comment threads, each with a list of messages | replies both land |
 | `conflicts` | Map | edits made apart, for the owner to decide | whole, by id |
 | `signoff` | Map | asked, approved, read | only added to; an answer is signed |
-| `chat`, `chatInfo` | Map | messages; the chat's name | only added to; per name |
+| `chat`, `chatInfo` | Map | messages, and which arrived and were read; that it's a chat | only added to; per name |
 | `keyGrants`, `responses` | Map | the key for answers, and answers sealed with it | only added to |
 
 ### commonDocs, commonCode, commonNotebook

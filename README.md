@@ -26,6 +26,7 @@
 | **commonProjects** | Boards, sprints, epics, timelines, dependencies and requests from other teams |
 | **commonCalendar** | Shared calendars that include project dates |
 | **commonMail** and **commonContacts** | Your existing email account as a shared inbox, with invitations, and shared address books |
+| **commonMessages** | Direct messages, group conversations and folder chats, encrypted end to end |
 | **commonBoard** | Whiteboards, flowcharts and diagrams |
 | **commonDesign** | Vector graphics, components, automatic layout, publications for print, prototypes and motion |
 | **commonSolids** | Parametric 3D modeling, with technical drawings and export for 3D printing and manufacturing |

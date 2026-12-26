@@ -15,6 +15,7 @@ import { automateEntry } from './automations-view.js'
 import { cloneDialog } from './git-view.js'
 import { fromAppDialog, moveInFrom } from './move-in-view.js'
 import { newCodeFile } from './code-view.js'
+import { drawMessagesPage } from './messages-view.js'
 import { chatButton, closeChat, chatOpenFor } from './chat-view.js'
 import { callButton } from './calls.js'
 import { state, cp, folderById, folderPath, statusNotes, savePrefs, editorRole, ROLE_LABEL } from './state.js'
@@ -37,7 +38,7 @@ import { roomTabs } from './project-rooms.js'
 import { drawRequests } from './requests-view.js'
 
 // Pages of the Drive that aren't lists of files.
-const PAGES = { work: drawWork, requests: drawRequests, summary: drawSummary }
+const PAGES = { work: drawWork, requests: drawRequests, summary: drawSummary, messages: drawMessagesPage }
 
 let handlers = { openDocument: async () => {}, openJoinDialog: () => {}, localOf: () => null, driveShown: () => true, showDrive: () => {} }
 

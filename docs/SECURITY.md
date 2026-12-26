@@ -67,6 +67,8 @@ What it means that others can write to a file you have hasn't changed: they can 
 - `test/hostile-peers.test.js`: 6,000 messages of nonsense from someone in a file, damaged changes, presence, and a relay's strangers.
 - [Pieces.lean](../proofs/Pieces.lean): a stream says the same however it's cut up. [Once.lean](../proofs/Once.lean): an email goes once, whoever asks and whatever stops.
 - `test/finding.test.js`: someone taken out finds nobody, and [Finding.lean](../proofs/Finding.lean) proves it: no topic they could work out is one that anybody still in waits under. [Delivery.lean](../proofs/Delivery.lean): what an always-on computer passes on stays sealed to it, and nobody is told that something arrived before it has. `test/mail-send.test.js`: where a password goes.
+- [Messages.lean](../proofs/Messages.lean): nobody writes as someone else, a blocked person gets nothing in, and a message said to be delivered was. `test/messages.test.js`: an always-on computer that holds messages can't read them.
+- [Room.lean](../proofs/Room.lean): making room never loses a file, whenever it's cut off.
 
 By hand, before a release: 35 kinds of file with 1,500 random changes each, 60 files made to ask for a lot, and a page that tries every way we know to reach the network.
 
@@ -74,6 +76,9 @@ By hand, before a release: 35 kinds of file with 1,500 random changes each, 60 f
 
 - **An animated or a very large picture** is decoded by Chromium, and as safe as that is.
 - **Anyone who is, or was, in a file a relay keeps** can add to its box, up to the relay's limit.
+- **Messages don't have forward secrecy.** Their keys come from the two people's encryption keys, so someone who gets hold of one person's keys can read the conversation, earlier messages too. Everything in commonplace is like that, since files have to open years later.
+- **A message deleted for everyone** stops being shown, and its text stays in the conversation's history on each computer.
+- **A recovery key opens everything**, by itself, once an always-on computer keeps what it needs. It has 125 bits, so it can't be guessed; it can be stolen.
 - **A notebook's code runs as you.** It asks first, each time a notebook is new to you. It isn't in a box.
 - **The builds aren't signed with a paid certificate**, and updates install by themselves only once a release key is set up ([README](../README.md#signed-releases)).
 

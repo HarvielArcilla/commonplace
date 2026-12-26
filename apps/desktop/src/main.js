@@ -1140,6 +1140,28 @@ function registerIpc () {
   handle('notes:place', (_e, fileId) => drive.myPlace(String(fileId)))
   handle('notes:set-place', (_e, fileId, place) => drive.setMyPlace(String(fileId), place || {}))
   // Chat in shared folders.
+  // Messages (drive/parts/messages.js).
+  const TALK = {
+    list: () => drive.talks(),
+    people: () => drive.peopleToMessage(),
+    read: (id) => drive.readTalk(String(id)),
+    send: (id, text, { replaces = null, file = null } = {}) => drive.sendMessage(String(id), String(text ?? ''), { replaces: typeof replaces === 'string' ? replaces : null, file: file ? { docId: String(file.docId), role: ['editor', 'commenter'].includes(file.role) ? file.role : 'viewer' } : null }),
+    open: (id, messageId) => drive.openSentFile(String(id), String(messageId)),
+    seen: (id) => drive.markTalkRead(String(id)),
+    hide: (id) => drive.hideTalk(String(id)),
+    group: (title, people) => drive.createGroup(title, (people || []).map(String)),
+    add: (id, people) => drive.addToGroup(String(id), (people || []).map(String)),
+    remove: (id, userId) => drive.removeFromGroup(String(id), String(userId)),
+    rename: (id, title) => drive.rename(String(id), String(title).slice(0, 80)),
+    link: (id) => drive.inviteToGroup(String(id)),
+    leave: (id) => drive.leaveGroup(String(id)),
+    receipts: () => drive.readReceipts,
+    setReceipts: (on) => drive.setReadReceipts(on)
+  }
+  handle('talk', (_e, call, ...args) => {
+    if (!Object.hasOwn(TALK, call)) throw new Error('unknown call')
+    return TALK[call](...args)
+  })
   handle('chat:info', (_e, spaceId) => drive.chatInfo(String(spaceId)))
   handle('chat:read', (_e, spaceId) => drive.readChat(String(spaceId)))
   handle('chat:send', (_e, spaceId, text, replaces) => drive.sendChat(String(spaceId), String(text ?? ''), { replaces: typeof replaces === 'string' ? replaces : null }))
@@ -1365,6 +1387,12 @@ async function startDrive () {
   // Another of my computers removed this one (protection on): say so, and
   // let the person choose; never wipe on someone else's word.
   drive.on('removed', () => send('drive:removed'))
+  drive.on('message', ({ id, title, name, text }) => {
+    if (!Notification.isSupported() || (win?.isFocused() && win.isVisible())) return
+    const n = new Notification(unlocking ? { title: $t('New message in commonplace'), body: '', icon: ICON } : { title: title ? $t('{name} in {title}', { name, title }) : name, body: text, icon: ICON })
+    n.on('click', () => { showWindow(); send('messages:open', id) })
+    n.show()
+  })
   drive.on('room', () => send('room:changed'))
   drive.on('chat', (spaceId) => send('chat:changed', spaceId))
   drive.on('cards', (projectId, update, origin) => { if (origin !== 'renderer') send('cards:update', projectId, update) })

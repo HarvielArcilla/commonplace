@@ -285,7 +285,14 @@ can read and write in it, viewers too.
 
 - The chat is a hidden file in the folder's space, started by the first person who opens it and can add files there.
 - A message is an entry only its author can add (keyed by their id, like a form's answers), so every computer can check that nobody writes as someone else or changes what others said. Editing or deleting is a new entry that replaces one of your own.
-- People who can edit send messages like any edit. Anyone else sends theirs to everyone connected, and again to each person they meet later.
+- People who can edit send messages like any edit. Anyone else's are signed, and everyone who has one passes it on to whoever hasn't (as with changes, for readers).
+
+**Conversations** (`drive/src/parts/messages.js`) are spaces of their own, of type `talk`, holding a chat. Whoever began it owns it; everyone else is a viewer.
+
+- With one person, the space's secret is worked out from both people's encryption keys and who begins (`HKDF(X25519(a, b), 'talk|a|b')`). Each computer knows which conversations could turn up from the people it shares something with, so one is taken when that person's computer greets with it, or when a relay both use has its box. Nothing has to be sent first, and nobody else can work out that it exists.
+- Two begun apart, or one each because only one of them has an always-on computer, are read as one.
+- A group's owner lets people in, and sends each its secret in their conversation with them.
+- `got` and `read` entries say what arrived and was read. Each lists messages, and only their author can add them, so *Delivered* is always the other computer's own word ([Messages.lean](../proofs/Messages.lean)).
 
 Status: built.
 

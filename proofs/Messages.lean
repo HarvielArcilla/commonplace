@@ -9,7 +9,7 @@ any order, any number of times, through anyone in the conversation or an
 always-on computer.
 -/
 
-namespace Messages
+namespace Commonplace.Messages
 
 variable {Person Id : Type}
 
@@ -135,9 +135,4 @@ theorem kept_out {w w' : World Person Id} (s : Step honest member blocked w w')
       · exact (o inIt).elim
       · exact (fine o).elim
 
-/-- Two conversations begun at once are read as one: both people see the
-same, whichever file each message went to. -/
-theorem read_as_one {Msg : Type} (mine theirs : Msg → Prop) (m : Msg) :
-    (mine m ∨ theirs m) ↔ (theirs m ∨ mine m) := Or.comm
-
-end Messages
+end Commonplace.Messages

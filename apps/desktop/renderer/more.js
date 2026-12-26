@@ -17,6 +17,7 @@ export const VIEWS = {
   shared: { name: $t('Shared with me'), icon: icons.sharedFolder },
   mine: { name: $t('Owned by me'), icon: icons.person },
   work: { name: $t('My work'), icon: icons.work },
+  messages: { name: $t('Messages'), icon: icons.comment },
   requests: { name: $t('Requests'), icon: icons.inbox },
   summary: { name: $t('Summary'), icon: icons.chart },
   trash: { name: $t('Trash'), icon: icons.trash }

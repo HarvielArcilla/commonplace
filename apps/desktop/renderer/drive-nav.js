@@ -1,7 +1,7 @@
 // The Drive's sidebar: a few places you go every day, and whatever you pin.
 //
 //   Go to…           the box that finds anything (go.js)
-//   My Drive, My work, and Requests and Mail once you have any
+//   My Drive, My work, Messages, and Requests and Mail once you have any
 //   Pinned           folders, files, apps and views you keep here, in the
 //                    order you drag them to
 //   Shared           organizations and shared folders, a dot
@@ -21,6 +21,7 @@ import { openOrg } from './orgs-view.js'
 import { localRoots, goLocal, addLocalFolder } from './local-view.js'
 import { VIEWS, manyOf, openMore } from './more.js'
 import { openGo, KEY } from './go.js'
+import { unreadMessages } from './messages-view.js'
 import { openFiles, openSet } from './tabs.js'
 
 const DEFAULT = { pinned: [], folded: [], width: 232 }
@@ -96,12 +97,14 @@ export function renderNav () {
     title: label,
     onclick
   }, icon, el('span', { class: 'nav-label' }, label), extra)
-  const place = (id) => item({ key: `view:${id}`, label: VIEWS[id].name, icon: svg(VIEWS[id].icon), onclick: () => goView(id) })
+  const place = (id, extra = null) => item({ key: `view:${id}`, label: VIEWS[id].name, icon: svg(VIEWS[id].icon), onclick: () => goView(id), extra })
+  const unread = unreadMessages()
 
   const sections = [section(null, null,
     el('button', { type: 'button', class: 'nav-find', title: $t('Search and commands ({KEY})', { KEY }), onclick: () => openGo() }, svg(icons.search), el('span', { class: 'nav-label' }, $t('Search…')), el('kbd', {}, KEY)),
     place('all'),
     place('work'),
+    place('messages', unread ? el('span', { class: 'nav-extra nav-count' }, String(unread)) : null),
     state.files.some((f) => f.kind === 'requests' && !f.trashedAt) ? place('requests') : null,
     state.files.some((f) => f.kind === 'mail' && !f.trashedAt) ? item({ key: 'app:mail', label: $t('Mail'), icon: svg(icons.mail), onclick: () => goApp('mail') }) : null)]
 

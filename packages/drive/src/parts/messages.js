@@ -52,21 +52,21 @@ const pairSecret = (shared, from, to) => Buffer.from(crypto.hkdfSync('sha256', s
 
 export class Messages {
   _watchMessages () {
-    this._strange = new Set() // files others have that I don't know of
-    this._could = new Map() // docId -> { userId, secret }: conversations that may turn up
-    this._told = new Map() // docId -> how many messages of others have been told about
-    this._tending = new Map()
+    this._talksUnknown = new Set() // files others have that I don't know of
+    this._talksExpected = new Map() // docId -> { userId, secret }: conversations that may turn up
+    this._talksTold = new Map() // docId -> how many messages of others have been told about
+    this._talksTending = new Map()
     this.engine.on('unknown', (docId) => this._maybeTalk(docId))
     this.engine.on('members', () => this._expectSoon())
   }
 
   // (What's here already has been told about.)
   _talkOpened (docId) {
-    this._told.set(docId, this._othersIn(docId))
+    this._talksTold.set(docId, this._othersIn(docId))
     this._tendTalkSoon(docId)
   }
 
-  _stopMessages () { clearTimeout(this._expectTimer); for (const t of this._tending.values()) clearTimeout(t) }
+  _stopMessages () { clearTimeout(this._expectTimer); for (const t of this._talksTending.values()) clearTimeout(t) }
 
   // ---- who -------------------------------------------------------------------------
 
@@ -108,26 +108,26 @@ export class Messages {
     const contacts = this._contacts()
     const sig = [...contacts.values()].map((c) => `${c.userId}:${[...c.encs].sort()}`).sort().join() + this.identity.encPublic
     if (sig !== this._expectedAt) {
-      this._could = new Map([...contacts.values()].flatMap((c) => [...c.encs].flatMap((enc) => this.identity.sharedWith(enc)).map((shared) => {
+      this._talksExpected = new Map([...contacts.values()].flatMap((c) => [...c.encs].flatMap((enc) => this.identity.sharedWith(enc)).map((shared) => {
         const secret = pairSecret(shared, c.userId, me)
         return [deriveDocKeys(secret).docId, { userId: c.userId, secret }]
       })))
     }
     this._expectedAt = sig
-    const strange = [...this._strange]
-    this._strange.clear()
-    for (const id of strange) if (this._could.has(id)) this._maybeTalk(id)
-    this.relays?.lookFor(new Map([...this._could].filter(([id, c]) => !this.files.has(id) && !this.policy.isBlocked(c.userId)).map(([id, c]) => [id, c.secret])))
+    const strange = [...this._talksUnknown]
+    this._talksUnknown.clear()
+    for (const id of strange) if (this._talksExpected.has(id)) this._maybeTalk(id)
+    this.relays?.lookFor(new Map([...this._talksExpected].filter(([id, c]) => !this.files.has(id) && !this.policy.isBlocked(c.userId)).map(([id, c]) => [id, c.secret])))
   }
 
   // Someone's computer, or a relay, has a file I don't. If it's one that a
   // person I know could have begun with me, it's taken.
   _maybeTalk (docId, relay = null) {
     if (this.files.has(docId)) return
-    const c = this._could.get(docId)
+    const c = this._talksExpected.get(docId)
     if (!c) {
       // (From someone I've only just met, perhaps: seen when I look again.)
-      if (this._strange.size < MOST_STRANGE) this._strange.add(docId)
+      if (this._talksUnknown.size < MOST_STRANGE) this._talksUnknown.add(docId)
       this._expectSoon(LOOK_AGAIN_MS)
       return
     }
@@ -162,6 +162,11 @@ export class Messages {
   // does or could; else any there is; else a new one.
   _pairFile (userId) {
     const files = this._talkFiles(PERSON + userId).filter((id) => this._talkDoc(id) && this.engine.access(id)?.role)
+    // (Stopped halfway through beginning it: they're let in now.)
+    for (const id of files) {
+      const enc = this.engine.access(id).owns && !this.engine.membersDetailed(id).some((m) => m.userId === userId) && this._encOf(userId)
+      if (enc) this.engine.addMember(id, { userId, role: 'viewer', enc })
+    }
     const kept = files.find((id) => this._relaysFor(id).length)
     if (kept) return kept
     const mine = files.find((id) => this.engine.access(id).owns)
@@ -371,10 +376,10 @@ export class Messages {
   // ---- after something changed -----------------------------------------------------------------------
 
   _tendTalkSoon (docId) {
-    if (this._tending.has(docId)) return
-    const t = setTimeout(() => { this._tending.delete(docId); try { this._tendTalk(docId) } catch (err) { this.emit('error', err) } }, TEND_MS)
+    if (this._talksTending.has(docId)) return
+    const t = setTimeout(() => { this._talksTending.delete(docId); try { this._tendTalk(docId) } catch (err) { this.emit('error', err) } }, TEND_MS)
     t.unref?.()
-    this._tending.set(docId, t)
+    this._talksTending.set(docId, t)
   }
 
   _tendTalk (docId) {
@@ -390,8 +395,8 @@ export class Messages {
     }
     this._sayGot(docId)
     const others = this._othersIn(docId)
-    const told = this._told.get(docId) || 0
-    this._told.set(docId, others)
+    const told = this._talksTold.get(docId) || 0
+    this._talksTold.set(docId, others)
     if (others > told) {
       const m = this._messagesIn([docId]).filter((x) => !x.mine).at(-1)
       if (m) this.emit('message', { id, title: entry.with ? '' : this._describeTalk(docId, 'group')?.title || '', name: m.name || this._nameOf(m.userId, [docId]), text: m.text || m.file?.title || '' })

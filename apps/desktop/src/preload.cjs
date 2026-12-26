@@ -322,6 +322,8 @@ if (window !== window.top) {
   readChat: (spaceId) => ipcRenderer.invoke('chat:read', spaceId),
   sendChat: (spaceId, text, replaces) => ipcRenderer.invoke('chat:send', spaceId, text, replaces || null),
   onChat: listen('chat:changed'),
+  talk: (call, ...args) => ipcRenderer.invoke('talk', call, ...args),
+  onMessagesOpen: listen('messages:open'),
   openFolders: () => ipcRenderer.invoke('open:list'),
   keepAsFiles: (spaceId, options) => ipcRenderer.invoke('open:start', spaceId, options),
   stopKeepingAsFiles: (spaceId) => ipcRenderer.invoke('open:stop', spaceId),

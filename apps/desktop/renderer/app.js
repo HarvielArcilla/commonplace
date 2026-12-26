@@ -19,7 +19,7 @@ import { joinCall, callIn, callLabel, onCallsChanged, movedTo } from './calls.js
 import { watchHeads } from './view-heads.js'
 import { renderAlwaysOn, initWords } from './always-on-view.js'
 import { renderOrgs } from './orgs-view.js'
-import { goFolder, goApp, goView, loadLayout, tabSets, openKept, keepTabs } from './drive-nav.js'
+import { goFolder, goApp, goView, loadLayout, renderNav, tabSets, openKept, keepTabs } from './drive-nav.js'
 import { renderStorage, renderLimits, renderNetwork } from './settings-view.js'
 import { renderOverview, renderSharing, clearFind } from './settings-home.js'
 import { moveOutDialog, moveInDialog, refreshLists } from './share.js'
@@ -29,6 +29,7 @@ import { openOrg } from './orgs-view.js'
 import { showShortcuts } from './shortcuts.js'
 import { renderRoom, roomChanged, tellOnlyHere } from './room-view.js'
 import { openStory } from './story.js'
+import { initMessages } from './messages-view.js'
 import { colorChoices, openWelcome } from './welcome.js'
 import { fromAppDialog } from './move-in-view.js'
 import { renderComputers, watchRemoval } from './computers-view.js'
@@ -113,6 +114,9 @@ async function openThread (docId, threadId) {
   if (threadId) tab?.showThread(threadId)
 }
 $('[data-action="activity"]').addEventListener('click', () => openActivity({ openThread }))
+initMessages({ counted: () => renderNav() })
+window.addEventListener('commonplace:view', (e) => { showDrive(); goView(e.detail.view) })
+window.addEventListener('commonplace:folder', (e) => { showDrive(); goToFolder(e.detail.id) })
 cp.onActivityOpen((docId, threadId) => openThread(docId, threadId))
 cp.listActivity().then((items) => showActivityCount(items.filter((i) => !i.read).length)).catch(() => {})
 
