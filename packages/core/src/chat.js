@@ -4,7 +4,10 @@
 // A chat is a file (marked by its `chatInfo` map). Each message is one entry
 // of its `chat` map, keyed `<author's userId>.<random id>`, holding plain JSON:
 //
-//   { text, at, name, replaces?, file? }   file: { invite, title, type }
+//   { text, at, name, replaces?, file? }   file: { invite, title, type, picture? }
+//
+// (picture: { src, w, h }, a photo sent as it looks, small: a JPEG as a data
+// URL. The photo itself is only downloaded by whoever opens it.)
 //
 // Like a form's answers (respond.js), an update from someone who can't edit
 // is taken only if it adds new entries under their own name and changes
@@ -32,7 +35,8 @@ import { isHex64 } from './ids.js'
 export const CHAT = 'chat'
 export const CHAT_INFO = 'chatInfo'
 export const MAX_CHAT_TEXT = 4000
-export const MAX_CHAT_BYTES = 16 * 1024
+export const MAX_CHAT_BYTES = 64 * 1024
+const MAX_PICTURE = 40000 // characters
 
 export const initChat = (ydoc) => ydoc.getMap(CHAT_INFO).set('v', 1)
 export const isChatDoc = (ydoc) => ydoc.getMap(CHAT_INFO).get('v') === 1
@@ -80,8 +84,24 @@ export function chatMessage (userId, { text, name = '', replaces = null, file = 
 export const addChatMessage = (ydoc, userId, message, origin) => addChatEntry(ydoc, userId, chatMessage(userId, message), origin)
 
 const cleanFile = (f) => (f && typeof f === 'object' && typeof f.invite === 'string' && f.invite.length <= 4000
-  ? { invite: f.invite, title: String(f.title || '').slice(0, 200), type: String(f.type || '').slice(0, 40) }
+  ? { invite: f.invite, title: String(f.title || '').slice(0, 200), type: String(f.type || '').slice(0, 40), ...(cleanPicture(f.picture) ? { picture: cleanPicture(f.picture) } : {}) }
   : null)
+const cleanPicture = (p) => (typeof p?.src === 'string' && p.src.startsWith('data:image/jpeg;base64,') && p.src.length <= MAX_PICTURE && [p.w, p.h].every((n) => Number.isInteger(n) && n > 0 && n <= 4096) ? { src: p.src, w: p.w, h: p.h } : null)
+
+// A small JPEG's data URL as a message's picture, or null if it won't do.
+export function chatPicture (src) {
+  const size = typeof src === 'string' && jpegSize(Buffer.from(src.slice(src.indexOf(',') + 1), 'base64'))
+  return size ? cleanPicture({ src, ...size }) : null
+}
+
+// How big a JPEG is, from its frame header.
+function jpegSize (b) {
+  for (let at = 2; at + 9 < b.length && b[at] === 0xff; at += 2 + b.readUInt16BE(at + 2)) {
+    const kind = b[at + 1]
+    if (kind >= 0xc0 && kind <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(kind)) return { h: b.readUInt16BE(at + 5), w: b.readUInt16BE(at + 7) }
+  }
+  return null
+}
 
 // The messages, oldest first, each as last written:
 // [{ id, userId, name, text, at, editedAt?, file? }]. Deleted ones are left out.

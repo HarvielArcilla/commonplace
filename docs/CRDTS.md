@@ -19,7 +19,7 @@ What we can prove we do, with [Lean](https://lean-lang.org), checked on every ch
 | [Counts.lean](../proofs/Counts.lean) | time spent reading, and totals over many rows | Each computer's count is counted once, whatever order copies meet in (`merge_seen`, `all_once`); a total is the same added up in pieces (`sum_pieces`). |
 | [Tiles.lean](../proofs/Tiles.lean) | tiles on a dashboard | None overlaps another, wherever people put them (`never_overlap`), and none hangs with a gap above it (`rests`). |
 | [Flow.lean](../proofs/Flow.lean) | words running through frames, and pages of a booklet | Every word is set once, in order, on a line it fits (`nothing_lost`, `all_fit`); what's before a change stays (`first_frames_stay`); folded sheets read in order (`reads_in_order`). |
-| [Room.lean](../proofs/Room.lean) | files moved off to keep to a storage limit | Every piece is always here or on the always-on computer (`never_lost`), and all of it comes back (`comes_back`) |
+| [Room.lean](../proofs/Room.lean) | files moved off to keep to a storage limit | Every piece is always here or on the always-on computer (`never_lost`), and all of it comes back (`comes_back`), also when many people rely on the same one (`shared_never_lost`) |
 | [Messages.lean](../proofs/Messages.lean) | messages, and what's said to have arrived | Delivered means delivered (`delivered_is_true`), and nobody writes for anyone else (`nobody_else_writes`, `kept_out`) |
 | [Log.lean](../proofs/Log.lean) | who may open a file | Below, at *Access logs*. |
 

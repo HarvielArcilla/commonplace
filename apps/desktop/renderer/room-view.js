@@ -39,7 +39,7 @@ export async function renderRoom () {
     on ? el('div', { class: `space-limit-bar${part > 0.8 ? ' near' : ''}`, role: 'meter', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(part * 100)), 'aria-label': $t('Storage used') }, el('i', { style: `width:${part * 100}%` })) : null,
     on ? el('p', { class: 'fineprint-plain' }, $t('{used} of {limit} used.', { used: formatBytes(r.used), limit: formatBytes(r.limit) }) + (r.moved.files ? ' ' + $t('{n, plural, one {# file} other {# files}} ({bytes}) moved to an always-on computer.', { n: r.moved.files, bytes: formatBytes(r.moved.bytes) }) : '')) : null,
     el('p', { class: 'fineprint-plain' }, r.alwaysOn.length
-      ? $t('Near the limit, photos, videos and other uploads you haven’t opened for a while move to your always-on computer. They stay in your Drive and come back when you open them. Documents always stay here.')
+      ? $t('Near the limit, photos, videos and other uploads you haven’t opened for a while move to an always-on computer that has them. They stay in your Drive and come back when you open them. Documents always stay here.')
       : $t('Without an always-on computer, commonplace never removes a file by itself. When space runs out, new files wait and you’re asked what to do.'), ' ', link($t('How it works'), () => openStory('room'))),
     el('div', { class: 'computer-actions' }, el('button', { type: 'button', class: 'btn btn-quiet', onclick: chooseFiles }, $t('Choose files to remove…')))
   ].filter(Boolean))

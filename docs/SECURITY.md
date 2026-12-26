@@ -78,6 +78,8 @@ By hand, before a release: 35 kinds of file with 1,500 random changes each, 60 f
 - **Anyone who is, or was, in a file a relay keeps** can add to its box, up to the relay's limit.
 - **Messages don't have forward secrecy.** Their keys come from the two people's encryption keys, so someone who gets hold of one person's keys can read the conversation, earlier messages too. Everything in commonplace is like that, since files have to open years later.
 - **A message deleted for everyone** stops being shown, and its text stays in the conversation's history on each computer.
+- **A photo’s small copy stays in the conversation**, like the text, when you stop sharing the photo itself.
+- **After everyone has moved a file off**, the always-on computer has the only copy, and if that computer breaks, the file is gone. Pinning a file (*Always keep on this computer*) prevents it. Only your own always-on computers and your organization's are relied on for this, not one that somebody in a shared folder says keeps it.
 - **A recovery key opens everything**, by itself, once an always-on computer keeps what it needs. It has 125 bits, so it can't be guessed; it can be stolen.
 - **A notebook's code runs as you.** It asks first, each time a notebook is new to you. It isn't in a box.
 - **The builds aren't signed with a paid certificate**, and updates install by themselves only once a release key is set up ([README](../README.md#signed-releases)).

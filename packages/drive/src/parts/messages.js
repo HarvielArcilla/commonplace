@@ -21,10 +21,12 @@
 import crypto from 'node:crypto'
 import { $t, listed } from '@commonplace/words'
 import { canManage, deriveDocKeys } from '@commonplace/core'
-import { initChat, isChatDoc, readChat, readChatNotes, chatPlace } from '@commonplace/core/chat'
+import { initChat, isChatDoc, readChat, readChatNotes, chatPicture, chatPlace } from '@commonplace/core/chat'
+import { KEPT } from './always-on.js'
 
 const TALKS = 'talks' // in my index: conversation -> { seen, hidden }, and my choices
 const RECEIPTS = '!receipts'
+const PHOTOS = '!photos' // the folder photos sent from outside my Drive are in
 const MOST_GOT = 8 // people in a conversation where each says what arrived
 const NOTE_IDS = 100 // in one entry
 const TEND_MS = 800
@@ -57,7 +59,7 @@ export class Messages {
     this._talksTold = new Map() // docId -> how many messages of others have been told about
     this._talksTending = new Map()
     this.engine.on('unknown', (docId) => this._maybeTalk(docId))
-    this.engine.on('members', () => this._expectSoon())
+    this.engine.on('members', (docId) => { this._expectSoon(); if (this.files.get(docId)?.type === 'org') this._talksHeldSoon() })
   }
 
   // (What's here already has been told about.)
@@ -66,7 +68,7 @@ export class Messages {
     this._tendTalkSoon(docId)
   }
 
-  _stopMessages () { clearTimeout(this._expectTimer); for (const t of this._talksTending.values()) clearTimeout(t) }
+  _stopMessages () { clearTimeout(this._expectTimer); clearTimeout(this._heldTimer); for (const t of this._talksTending.values()) clearTimeout(t) }
 
   // ---- who -------------------------------------------------------------------------
 
@@ -145,6 +147,48 @@ export class Messages {
     return docId
   }
 
+  // ---- held by an organization's always-on computers ------------------------------------
+
+  // Those of the organizations all these people and I are in: relay key ->
+  // { name, org }. They hold messages between them sealed, whether they're
+  // relays or servers there: nobody gives them the conversation's key, and
+  // the organization's admins can't read it.
+  _orgsHolding (userIds) {
+    const out = new Map()
+    for (const { docId } of this._orgEntries()) {
+      const members = this.engine.membership(docId)
+      if (!this.engine.access(docId)?.role || !userIds.length || !userIds.every((u) => members?.member(u))) continue
+      for (const k of this._listed(docId)) out.set(k.key, { name: k.name, org: docId })
+    }
+    return out
+  }
+
+  // Whoever owns a conversation keeps the list of them right.
+  _tendHeld (docId) {
+    const { ydoc } = this.engine.getDoc(docId)
+    const map = ydoc.getMap(KEPT)
+    const want = this._orgsHolding(this._talkPeople(docId).map((m) => m.userId))
+    const gone = this._listed(docId).filter((k) => k.org && !want.has(k.key))
+    const fresh = [...want].filter(([key]) => !map.has(key))
+    if (!gone.length && !fresh.length) return
+    for (const k of gone) this.relays?.forget(docId, k.key)
+    ydoc.transact(() => {
+      for (const k of gone) map.delete(k.key)
+      for (const [key, { name, org }] of fresh) map.set(key, { how: 'sealed', name, by: this.identity.userId, at: Date.now(), org })
+    }, 'local')
+  }
+
+  // Everyone in an organization stays in touch with its computers, to hear
+  // of conversations that begin there; and mine are held where they should be.
+  _talksHeldSoon () {
+    this._heldTimer ??= setTimeout(() => {
+      this._heldTimer = null
+      this.relays?.stayWith([...new Set(this._orgEntries().filter((e) => !e.guest && this._shouldSync(e) && this.engine.access(e.docId)?.role).flatMap((e) => this._listed(e.docId).map((k) => k.key)))])
+      for (const e of this.ofType('talk')) if (!e.ended) this._tendTalkSoon(e.docId)
+    }, 200)
+    this._heldTimer.unref?.()
+  }
+
   // ---- which file ------------------------------------------------------------------------
 
   _talkDoc (docId) {
@@ -170,7 +214,7 @@ export class Messages {
     const kept = files.find((id) => this._relaysFor(id).length)
     if (kept) return kept
     const mine = files.find((id) => this.engine.access(id).owns)
-    const could = [...this.mineMap.values()].some((m) => m.forNew !== false)
+    const could = [...this.mineMap.values()].some((m) => m.forNew !== false) || this._orgsHolding([userId]).size > 0
     if (mine || (files.length && !could)) return mine || files[0]
     const contact = this._contacts().get(userId)
     const [enc] = [this._encOf(userId), ...(contact?.encs || [])].filter(Boolean)
@@ -240,7 +284,7 @@ export class Messages {
       kind,
       title: kind === 'person' ? people[0].name : this.engine.getDoc(id)?.ydoc.getMap('meta').get('title') || (kind === 'folder' || !this._talkDoc(id) ? this.files.get(id)?.title : '') || (people.length ? listed(people.map((p) => p.name)) : $t('New group')),
       people: people.map((p) => ({ ...p, online: online.has(p.userId) })),
-      last: last ? { text: last.text || last.file?.title || '', name: last.name, mine: last.mine, at: last.at } : null,
+      last: last ? { text: last.text || (last.file?.picture ? $t('Photo') : last.file?.title) || '', name: last.name, mine: last.mine, at: last.at } : null,
       at: Math.max(0, ...files.map((f) => this.files.get(f)?.addedAt || 0)),
       others,
       unread: Math.max(0, others - (this._myTalk(id).seen || 0)),
@@ -269,7 +313,7 @@ export class Messages {
     const said = small ? this._saidIn(files) : null
     return {
       ...talk,
-      messages: messages.map((m) => (m.mine && said ? { ...m, ...this._standing(m, talk.people, said) } : m)),
+      messages: messages.map((m) => ({ ...m, ...(m.file?.picture ? { file: { ...m.file, picture: { w: m.file.picture.w, h: m.file.picture.h } } } : {}), ...(m.mine && said ? this._standing(m, talk.people, said) : {}) })),
       left: files.flatMap((f) => { const doc = this.engine.getDoc(f); return doc ? readChatNotes(doc.ydoc).filter((n) => n.left).map((n) => ({ name: this._nameIn(f, n.userId), at: n.at })) : [] }),
       canWrite: kind === 'person' ? true : kind === 'folder' ? Boolean(this.engine.access(id)?.role) : Boolean(this.engine.access(id)?.role && this._talkDoc(id)),
       arriving: kind === 'group' && !this._talkDoc(id)
@@ -317,7 +361,21 @@ export class Messages {
   _fileFor ({ docId, role = 'viewer' }) {
     const f = this.files.get(docId)
     if (!f || !this.engine.access(f.space && f.space !== this.indexId ? f.space : docId)) throw new Error($t('This file doesn’t exist.'))
-    return { invite: this.invite(docId, role, { note: $t('Sent in a message') }), title: f.title, type: f.type }
+    const picture = f.type === 'file' && chatPicture(this.uploads._current(docId)?.thumb)
+    return { invite: this.invite(docId, role, { note: $t('Sent in a message') }), title: f.title, type: f.type, ...(picture ? { picture } : {}) }
+  }
+
+  // A photo in a conversation, as it looks there (a data URL). Asked for as
+  // each comes into view: the messages themselves come without.
+  talkPicture (id, messageId) { return this._messagesIn(this._chatFiles(id)).find((m) => m.id === messageId)?.file?.picture?.src || null }
+
+  // Sends a photo that's on this computer and not in my Drive. It goes in a
+  // folder for those.
+  async sendPhoto (id, filePath, text = '') {
+    let folderId = this.index.getMap(TALKS).get(PHOTOS)
+    if (!this.folders.has(folderId)) this.index.getMap(TALKS).set(PHOTOS, folderId = this.createFolder($t('Sent photos')))
+    const docId = await this.upload(filePath, { folderId })
+    return this.sendMessage(id, text, { file: { docId, role: 'viewer' } })
   }
 
   // Takes a file someone sent into my Drive. Returns its id.
@@ -393,13 +451,14 @@ export class Messages {
       if (n.join && entry.with) this._joinGroup(n.join)
       if (n.left && manage && this.engine.membersDetailed(docId).some((m) => m.userId === n.userId)) this.engine.removeMember(docId, n.userId, { after: 'keep' })
     }
+    if (manage) this._tendHeld(docId)
     this._sayGot(docId)
     const others = this._othersIn(docId)
     const told = this._talksTold.get(docId) || 0
     this._talksTold.set(docId, others)
     if (others > told) {
       const m = this._messagesIn([docId]).filter((x) => !x.mine).at(-1)
-      if (m) this.emit('message', { id, title: entry.with ? '' : this._describeTalk(docId, 'group')?.title || '', name: m.name || this._nameOf(m.userId, [docId]), text: m.text || m.file?.title || '' })
+      if (m) this.emit('message', { id, title: entry.with ? '' : this._describeTalk(docId, 'group')?.title || '', name: m.name || this._nameOf(m.userId, [docId]), text: m.text || (m.file?.picture ? $t('Photo') : m.file?.title) || '' })
     }
   }
 

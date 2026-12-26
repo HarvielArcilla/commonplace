@@ -47,6 +47,7 @@ export function drawMessagesPage (list) {
   if (v?.page.isConnected && list.firstChild === v.page) return
   const side = el('div', { class: 'talks-side' })
   const pane = el('section', { class: 'talks-pane', 'aria-label': $t('Conversation') })
+  takesPhotos(pane)
   v = { page: el('div', { class: 'talks' }, side, pane), side, pane, id: wanted || v?.id || null }
   wanted = null
   list.replaceChildren(v.page)
@@ -146,7 +147,11 @@ async function openTalk (id) {
     placeholder: $t('Message {name}', { name: t.title }),
     disabled: !t.canWrite,
     send: async (text, replaces) => { await cp.talk('send', id, text, { replaces }); refresh(true) },
-    attach: t.kind === 'folder' ? null : (anchor) => sendFile(anchor, id, t.title)
+    sendPhoto: t.kind === 'folder' ? null : async (file, text) => { await cp.talk('photo', id, file.name, await file.arrayBuffer(), text); refresh(true) },
+    attach: t.kind === 'folder' ? null : (anchor) => openMenu(anchor, [
+      { label: $t('Photos from this computer…'), icon: icons.picture, onSelect: choosePhotos },
+      { label: $t('A file from your Drive…'), icon: icons.drive || icons.folder, onSelect: () => sendFile(anchor, id, t.title) }
+    ], { label: $t('Send a file') })
   })
   v.head = el('header', { class: 'talk-head' })
   v.pane.replaceChildren(v.head, v.list, v.compose.node)
@@ -171,6 +176,7 @@ function draw (t, toEnd) {
     names: t.kind !== 'person',
     onEdit: (m) => v.compose.edit(m),
     onDelete: (m) => act(async () => { await cp.talk('send', t.id, '', { replaces: m.id }); refresh() }),
+    pictureOf: (m) => cp.talk('picture', t.id, m.id),
     onOpen: (m) => act(async () => { toast($t('Opening…')); openFile(await cp.talk('open', t.id, m.id)) }),
     stands: (m) => stands(m, t),
     notes: t.left.map((n) => ({ at: n.at, text: $t('{name} left', { name: n.name }) })),
@@ -220,6 +226,21 @@ async function addPeople (t) {
   if (!people.length) { toast($t('Everyone you share something with is already here. Invite others with a link.')); return }
   const res = await choosePeople($t('Add people'), people)
   if (res) await act(async () => { await cp.talk('add', t.id, res.people); refresh() })
+}
+
+function choosePhotos () {
+  const { compose } = v
+  const input = el('input', { type: 'file', accept: 'image/*', multiple: '' })
+  input.addEventListener('change', () => compose.addPhotos(input.files))
+  input.click()
+}
+
+// Photos dropped anywhere on the conversation.
+function takesPhotos (pane) {
+  const has = (e) => [...e.dataTransfer.items].some((i) => i.kind === 'file' && i.type.startsWith('image/'))
+  pane.addEventListener('dragover', (e) => { if (v.compose && has(e)) { e.preventDefault(); e.stopPropagation(); pane.classList.add('dropping') } })
+  pane.addEventListener('dragleave', (e) => { if (!pane.contains(e.relatedTarget)) pane.classList.remove('dropping') })
+  pane.addEventListener('drop', (e) => { pane.classList.remove('dropping'); if (v.compose?.addPhotos(e.dataTransfer.files)) { e.preventDefault(); e.stopPropagation() } })
 }
 
 // ---- sending a file -----------------------------------------------------------------------------------

@@ -10,7 +10,7 @@ import createTestnet from 'hyperdht/testnet.js'
 import DHT from 'hyperdht'
 import { Drive } from '@commonplace/drive'
 import { docsApp } from '@commonplace/docs'
-import { CHAT, initChat, addChatMessage, isChatUpdate, readChat } from '@commonplace/core/chat'
+import { CHAT, initChat, addChatMessage, isChatUpdate, readChat, chatPicture } from '@commonplace/core/chat'
 import { mayApply } from '../packages/core/src/gate.js'
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cp-chat-'))
@@ -88,4 +88,15 @@ test('a shared folder’s chat, viewers included', async (t) => {
   await assert.rejects(maya.sendChat(folderId, 'no', { replaces: id }), /own messages/)
   // Lee still can't change the folder's files.
   await assert.rejects(lee.create('docs', 'Mine', { folderId }), /only view/)
+})
+
+test('a message’s picture is a small JPEG and nothing else', () => {
+  const jpeg = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc2, 0, 17, 8, 0, 9, 0, 16, 3, 1, 0x22, 0]).toString('base64')}`
+  assert.deepEqual(chatPicture(jpeg), { src: jpeg, w: 16, h: 9 })
+  for (const no of [null, '', 'data:image/svg+xml;base64,PHN2Zz4=', 'data:image/jpeg;base64,AAAA', 'https://example.org/a.jpg', `${jpeg}${'A'.repeat(50000)}`]) assert.equal(chatPicture(no), null)
+  const doc = new Y.Doc()
+  initChat(doc)
+  let bad = 0
+  for (const picture of [{ src: 'https://example.org/track.gif', w: 1, h: 1 }, { src: jpeg, w: 1e9, h: 1 }, { src: jpeg, w: '16"', h: 9 }]) doc.getMap(CHAT).set(`${A}.${String(bad++).padStart(16, '0')}`, { text: 'x', at: 1, name: '', file: { invite: 'cp3.x', title: 't', type: 'file', picture } })
+  assert.ok(readChat(doc).every((m) => m.file && !m.file.picture))
 })

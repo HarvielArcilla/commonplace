@@ -3,6 +3,7 @@
 // never online together.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -23,7 +24,7 @@ async function setUp (t) {
   const net = () => ({ dht: new DHT({ bootstrap: testnet.bootstrap, host: '127.0.0.1' }) })
   const all = []
   t.after(async () => { for (const x of all) await x.stop().catch(() => {}); await testnet.destroy() })
-  const person = async (name, dataDir = tmp()) => { const d = new Drive({ dataDir, apps: [docsApp], swarm: { ...net(), refreshMs: 500 }, lan: false }); d.dir = dataDir; all.push(d); d.on('error', (err) => { d.failed = err }); d.setProfile({ name }); await d.start(); return d }
+  const person = async (name, dataDir = tmp(), more = {}) => { const d = new Drive({ ...more, dataDir, apps: [docsApp], swarm: { ...net(), refreshMs: 500 }, lan: false }); d.dir = dataDir; all.push(d); d.on('error', (err) => { d.failed = err }); d.setProfile({ name }); await d.start(); return d }
   const box = async () => { const b = new AlwaysOn({ dir: tmp(), name: 'office-pi', reads: true, swarm: net, lan: false, apps: [docsApp] }); all.push(b); await b.start(); return b }
   const pair = (drive, b) => drive.pairAlwaysOn(b.showCode(), { swarm: net, lan: false, confirm: async () => { await until(() => b.code?.met, 5000, 'the words there'); return true } })
   return { person, box, pair }
@@ -134,4 +135,78 @@ test('a group: added without a link, passed on by anyone in it, and left', async
   assert.equal(tom.talks().some((x) => x.id === id), false)
   await new Promise((resolve) => setTimeout(resolve, 1500))
   assert.equal(tom.files.has(id), false, 'and Tom isn’t put back in')
+})
+
+for (const how of ['sealed', 'full']) {
+  test(`an organization’s computer (${how}) holds messages between its people, and can’t read them`, async (t) => {
+    const { person, box, pair } = await setUp(t)
+    const pi = await box()
+    const ada = await person('Ada')
+    const maya = await person('Maya')
+    const tomDir = tmp()
+    let tom = await person('Tom', tomDir)
+    const key = await pair(ada, pi)
+    const org = await ada.createOrg('Quay')
+    ada.setKept(org, key, how)
+    for (const p of [maya, tom]) await p.join(ada.orgInvite(org, { ask: false }))
+    await until(() => maya.peopleToMessage().length === 2 && tom.peopleToMessage().length === 2, 60000, 'them to know each other')
+    await until(() => maya.relays.isConnected(key) && tom.relays.isConnected(key), 40000, 'both to be in touch with it')
+    await ada.stop()
+    await tom.stop()
+    await maya.sendMessage(to(tom), 'the tide is at six')
+    await until(() => maya.readTalk(to(tom)).messages[0].state === 'held', 40000, 'it to be held')
+    assert.equal(maya.readTalk(to(tom)).messages[0].by, 'office-pi')
+    assert.equal(pi.drive.ofType('talk').length, 0)
+    await maya.stop()
+    tom = await person('Tom', tomDir)
+    await until(() => said(tom, to(maya)).length === 1, 60000, 'Tom to get it from there')
+    assert.deepEqual(said(tom, to(maya)), ['the tide is at six'])
+    // The rest of my Drive isn't sent there.
+    const doc = await tom.create('docs', 'Diary')
+    assert.deepEqual(tom.keptBy(doc), [])
+  })
+}
+
+test('a conversation with someone outside the organization isn’t held by it', async (t) => {
+  const { person, box, pair } = await setUp(t)
+  const pi = await box()
+  const maya = await person('Maya')
+  const tom = await person('Tom')
+  const key = await pair(maya, pi)
+  maya.setForNew(key, false)
+  const org = await maya.createOrg('Quay')
+  maya.setKept(org, key, 'sealed')
+  await know(maya, tom)
+  await maya.sendMessage(to(tom), 'hello')
+  await until(() => said(tom, to(maya)).length === 1, 40000, 'it to arrive')
+  const [talk] = maya.ofType('talk')
+  assert.deepEqual(maya.keptBy(talk.docId), [])
+  // In it from now on; then out of it again.
+  await tom.join(maya.orgInvite(org, { ask: false }))
+  await until(() => maya.keptBy(talk.docId)[0]?.key === key, 40000, 'it to be held once Tom is in')
+  maya.removeFromOrg(org, tom.identity.userId)
+  await until(() => !maya.keptBy(talk.docId).length, 40000, 'and no longer once he’s out')
+})
+
+test('a photo shows in the conversation without being downloaded', async (t) => {
+  const { person } = await setUp(t)
+  // (As the app makes one: a frame header saying 320 by 200 is enough here.)
+  const small = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, 0, 200, 1, 64, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1]).toString('base64')}`
+  const maya = await person('Maya', tmp(), { makeThumb: async () => small })
+  const tom = await person('Tom')
+  await know(maya, tom)
+  const file = path.join(tmp(), 'harbour.jpg')
+  fs.writeFileSync(file, crypto.randomBytes(3 * 1024 * 1024))
+  await maya.sendPhoto(to(tom), file, 'Look')
+  await maya.sendPhoto(to(tom), file)
+  assert.deepEqual([...maya.folders.values()].map((f) => f.name), ['Sent photos'], 'one folder for them')
+  await until(() => tom.readTalk(to(maya))?.messages.length === 2, 40000, 'Tom to get them')
+  const [m] = tom.readTalk(to(maya)).messages
+  assert.deepEqual([m.text, m.file.title, m.file.picture], ['Look', 'harbour.jpg', { w: 320, h: 200 }])
+  assert.equal(tom.talkPicture(to(maya), m.id), small)
+  assert.equal(tom.talks()[0].last.text, 'Photo')
+  assert.equal(tom.uploads.blobs.totalBytes(), 0, 'the photo itself stays with Maya')
+  const docId = await tom.openSentFile(to(maya), m.id)
+  await until(() => tom.uploads.status(docId)?.ready, 40000, 'it, once opened')
+  assert.deepEqual(tom.uploads.read(docId), fs.readFileSync(file))
 })

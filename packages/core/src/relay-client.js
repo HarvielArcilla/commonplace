@@ -43,6 +43,7 @@ import { isHex64 } from './ids.js'
 import { fileSecret } from './spaces.js'
 
 const PUTS_IN_FLIGHT = 4 // chunks being sent to one relay at once
+const NO_FILE = ''
 const ANSWER_MS = 30e3 // how long an always-on computer may take to answer
 
 const AWAY = $t('That computer isn’t reachable right now. Check that it’s on and online.')
@@ -104,6 +105,10 @@ export class RelayClient extends EventEmitter {
     }
     this._refreshDoc(docId)
   }
+
+  // Relays to be in touch with for no file in particular: to hear of files
+  // others leave there (lookFor).
+  stayWith (keys) { this.setRelays(NO_FILE, keys) }
 
   relaysOf (docId) {
     return [...(this.docRelays.get(docId) || [])]

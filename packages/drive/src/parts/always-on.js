@@ -12,6 +12,10 @@
 // the other never leaves a gap: the way it was goes on ("still") until the
 // computer says that all of it has arrived the new way (_tendAlwaysOn).
 //
+// An organization's keep what's in all its folders, and hold messages between
+// its people, sealed whichever way it is (messages.js). My own Drive is never
+// theirs to keep.
+//
 // The ones I look after are in my index (mine), with what they gave me when
 // we were paired. They also keep that index, sealed, so my own computers
 // needn't be on together either. When this computer is one itself, the Drive
@@ -19,17 +23,22 @@
 
 import { $t } from '@commonplace/words'
 import { duplexPair } from 'node:stream'
-import { canEdit, deriveDocKeys, isHex64, joinMeeting, newerVersion } from '@commonplace/core'
+import crypto from 'node:crypto'
+import { canEdit, deriveDocKeys, isDocId, isHex64, joinMeeting, newerVersion } from '@commonplace/core'
+import { readOrg } from '../orgs.js'
 
-export const KEPT = 'kept' // in a file: relay key -> { how, still, name, by, at, server, peer }
+export const KEPT = 'kept' // in a file: relay key -> { how, still, name, by, at, server, peer, org }
 export const MINE = 'alwaysOn' // in my index: relay key -> { name, token, reads, server, forNew, addedAt }
 const MAX_KEPT = 8 // a file's, at most
 const TEND_MS = 4000 // how often to ask how far along a move is
+const HAS_MS = 15e3 // how long a server may take to say what it has
+const HAS_AT_ONCE = 300 // files
 const HOWS = ['sealed', 'full']
 
 const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '')
 
-// Who keeps a file, checked: [{ key, how, still, name, by, at, server, peer }].
+// Who keeps a file, checked: [{ key, how, still, name, by, at, server, peer,
+// org }]. (org: whose it is, where a conversation is held by an organization's.)
 export function readKept (ydoc) {
   const out = []
   for (const [key, v] of ydoc.getMap(KEPT)) {
@@ -37,7 +46,7 @@ export function readKept (ydoc) {
     if (!isHex64(key) || !HOWS.includes(v?.how)) continue
     const server = isHex64(String(v.server)) ? v.server : null
     if (v.how === 'full' && !server) continue
-    out.push({ key, how: v.how, still: HOWS.includes(v.still) && v.still !== v.how ? v.still : null, name: str(v.name, 40) || $t('Always-on computer'), by: isHex64(String(v.by)) ? v.by : null, at: Number(v.at) || 0, server, peer: isHex64(String(v.peer)) ? v.peer : null })
+    out.push({ key, how: v.how, still: HOWS.includes(v.still) && v.still !== v.how ? v.still : null, name: str(v.name, 40) || $t('Always-on computer'), by: isHex64(String(v.by)) ? v.by : null, at: Number(v.at) || 0, server, peer: isHex64(String(v.peer)) ? v.peer : null, org: isDocId(v.org) ? v.org : null })
   }
   return out
 }
@@ -53,6 +62,10 @@ export class AlwaysOnComputers {
     this.relays?.on('connected', (key) => { if (this.mineMap.has(key)) this._tendSoonAlwaysOn(key, 300) })
     this.relays?.on('closed', () => this._changed())
     this._tendTimers = new Map()
+    this._orgKeeps = new Map() // organization -> what it said keeps what
+    this._asking = new Map() // question -> resolve
+    this.engine.on('signal', (space, from, data) => { if (data?.has || data?.hasAll) this._heardHas(space, from, data) })
+    this.engine.on('update', (docId) => { if (this.files.get(docId)?.type === 'org') queueMicrotask(() => this._orgKept(docId)) })
   }
 
   _stopAlwaysOn () { for (const t of this._tendTimers.values()) clearTimeout(t); this._tendTimers.clear() }
@@ -143,9 +156,9 @@ export class AlwaysOnComputers {
 
   // Stops looking after it, and stops it keeping anything of mine.
   async removeAlwaysOn (key) {
-    this.uploads.room.mustBeHere([...this.files.values()].filter((e) => e.type === 'file' && this._keptFor(e.docId).some((k) => k.key === key)).map((e) => e.docId))
-    for (const s of this._keptSpaces()) if (s.kept.some((k) => k.key === key)) try { this.setKept(s.docId, key, null) } catch {}
-    for (const id of this.files.keys()) if (this.glance(id).kept.some((k) => k.key === key)) try { this.setKept(id, key, null) } catch {}
+    const listed = [...this.files.keys()].filter((id) => this._listed(id).some((k) => k.key === key))
+    this.uploads.room.mustBeHere(listed)
+    for (const id of listed) try { this.setKept(id, key, null) } catch {}
     await this.askAlwaysOn(key, 'forget').catch(() => {}) // (it may be long gone)
     this.mineMap.delete(key)
     this._said.delete(key)
@@ -176,7 +189,7 @@ export class AlwaysOnComputers {
     return this._keptFor(id).map((k) => {
       const relay = status.find((r) => r.key === k.key)
       const there = Boolean(k.how === 'full' ? people.some((p) => p.userId === k.server) : relay?.online)
-      return { key: k.key, name: this.mineMap.get(k.key)?.name || k.name, how: k.how, still: k.still, server: k.server, mine: this.mineMap.has(k.key), online: there, full: Boolean(relay?.full), sending: k.how === 'sealed' && there && this.relays.sending(docId, k.key), lastSyncedAt: relay?.lastSyncedAt || null, from: id === docId ? null : id }
+      return { key: k.key, name: this.mineMap.get(k.key)?.name || k.name, how: k.how, still: k.still, server: k.server, mine: this.mineMap.has(k.key), online: there, full: Boolean(relay?.full), sending: k.how === 'sealed' && there && this.relays.sending(docId, k.key), lastSyncedAt: relay?.lastSyncedAt || null, from: k.on === docId ? null : k.on, org: k.on !== docId && this.files.get(k.on)?.type === 'org' ? this.files.get(k.on).title : null }
     })
   }
 
@@ -197,13 +210,13 @@ export class AlwaysOnComputers {
     if (!doc || (how && !m)) throw new Error($t('This computer isn’t in your list.'))
     if (!canEdit(this.engine.access(docId)?.role)) throw new Error($t('Only people who can edit can change where this is kept.'))
     if ((was?.how || null) === how) return
-    const entry = this.files.get(docId)
-    if (how === 'sealed' && entry.type === 'org') throw new Error($t('An organization’s computer has to be a server to act as an admin.'))
     if (!how) this.uploads.room.mustBeHere([docId])
     if (how === 'full') this._letIn(docId, key)
     // (Straight away for one it never had; otherwise the way it was goes on
-    // until the new way has everything.)
-    const still = how && was && is(was, was.how) ? was.how : null
+    // until the new way has everything. An organization's folders may have
+    // been sealed there already.)
+    const already = !was && how === 'full' && this.files.get(docId).type === 'org' && this._inside(docId).some((e) => this._listed(e.docId).some((k) => k.key === key))
+    const still = how && was ? was.how : already ? 'sealed' : null
     if (!how && was && is(was, 'full')) this._takeOut(docId, was)
     if (!how && was && is(was, 'sealed')) this._forgetKept(docId, key)
     doc.ydoc.transact(() => { const map = doc.ydoc.getMap(KEPT); how ? map.set(key, this._entry(key, how, still)) : map.delete(key) }, 'local')
@@ -243,9 +256,23 @@ export class AlwaysOnComputers {
   _forgetKeptHere (docId) { for (const k of this._listed(docId)) if (is(k, 'sealed')) this.relays?.forget(docId, k.key) }
 
   // The sealed copies go, a folder's with everything in it.
+  // (Not what it keeps for another reason too.)
   _forgetKept (docId, key) {
-    const all = this.shared.isFolder(docId) ? [docId, ...[...this.files.keys()].filter((id) => id !== docId && this.shared.within(docId, id))] : [docId, this.shared.accessId(docId)]
-    for (const id of new Set(all)) this.relays?.forget(id, key)
+    const space = this.shared.accessId(docId)
+    for (const id of new Set([docId, space, ...this._inside(space).map((e) => e.docId)])) {
+      if (!this._saysWho(id).some((on) => on !== docId && this._listed(on).some((k) => k.key === key && is(k, 'sealed')))) this.relays?.forget(id, key)
+    }
+  }
+
+  // Everything in a shared folder (or the small space of a file shared
+  // alone), folders in it and what's in them too. An organization's: all its
+  // folders, with everything in them.
+  _inside (id) {
+    const org = this.files.get(id)?.type === 'org' && this.engine.getDoc(id)
+    const said = org && readOrg(org.ydoc)
+    const tops = new Set(org ? [...said.folders.keys(), ...said.queues.keys(), ...[...this.files.values()].filter((e) => e.org === id).map((e) => e.docId)] : [id])
+    const within = (docId) => { const seen = new Set(); for (let up = docId; up && !seen.has(up); up = this.shared.spaceOf(up)) { if (tops.has(up)) return true; seen.add(up) } return false }
+    return [...this.files.values()].filter((e) => e.docId !== id && within(e.docId))
   }
 
   // ---- keeping them in step -------------------------------------------------------
@@ -272,7 +299,7 @@ export class AlwaysOnComputers {
         more = true
       }
       if (!k?.still) continue
-      const done = k.how === 'full' ? there?.in && !there.waiting && there.files >= this._countIn(docId) : there ? there.sealed : true
+      const done = k.how === 'full' ? there?.in && !there.waiting && there.files >= this._inside(space).filter((e) => e.type && !['folder', 'chat'].includes(e.type)).length : there ? there.sealed : true
       if (!done || !canEdit(this.engine.access(docId)?.role)) { more = true; continue }
       const { ydoc } = this.engine.getDoc(docId)
       if (k.how === 'full') this._forgetKept(docId, key)
@@ -287,12 +314,62 @@ export class AlwaysOnComputers {
     if (more) this._tendSoonAlwaysOn(key)
   }
 
-  // How many files are in a folder, those of folders in it too.
-  _countIn (docId) {
-    if (!this.shared.isFolder(docId)) return 1
-    let n = 0
-    for (const e of this.files.values()) if (e.type && !['folder', 'chat'].includes(e.type) && e.space && this.shared.within(docId, e.docId)) n++
-    return n
+  // ---- whether one has it ---------------------------------------------------------
+
+  // Who keeps a file that I can count on when my own copy goes: mine, and an
+  // organization's. (Anyone who can edit a folder can say theirs keeps it.)
+  _countedOn (docId) {
+    return this._saysWho(docId).flatMap((on) => this._listed(on).filter((k) => {
+      const mine = this.mineMap.get(k.key)
+      return this.files.get(on)?.type === 'org' || (mine && (!is(k, 'full') || k.server === mine.server?.userId))
+    }))
+  }
+
+  // Of these uploaded files, which one of them has all of, as they are on
+  // this computer, asked just now: a relay by its pieces' names, a server as
+  // anyone in the folder would ask another.
+  async hasNow (k, docIds) {
+    if (k.how !== 'full' || k.still) {
+      const out = new Set()
+      for (const id of docIds) if (await this.relays?.checkAll(id, k.key).catch(() => false)) out.add(id)
+      return out
+    }
+    const spaces = new Map()
+    for (const id of docIds) {
+      const v = this.uploads._current(id)
+      if (!v || this.engine.status(id)?.pending) continue
+      const space = this.files.get(id).space || id
+      if (!spaces.has(space)) spaces.set(space, [])
+      spaces.get(space).push([id, v.id])
+    }
+    const said = await Promise.all([...spaces].flatMap(([space, all]) => {
+      const some = []
+      for (let i = 0; i < all.length; i += HAS_AT_ONCE) some.push(this._askHas(space, k.server, all.slice(i, i + HAS_AT_ONCE)))
+      return some
+    }))
+    return new Set(said.flat())
+  }
+
+  _askHas (space, server, files) {
+    return new Promise((resolve) => {
+      const n = crypto.randomBytes(8).toString('hex')
+      const end = (ids) => { clearTimeout(timer); this._asking.delete(n); resolve(ids) }
+      const timer = setTimeout(() => end([]), HAS_MS)
+      timer.unref?.()
+      this._asking.set(n, { server, end: (ids) => end(files.map(([id]) => id).filter((id) => ids.includes(id))) })
+      if (!this.engine.signal(space, { has: files, n }, { userId: server })) end([])
+    })
+  }
+
+  // (from is who the line was proved to be to: core/sync.js.)
+  _heardHas (space, from, { has, hasAll, n }) {
+    if (hasAll) { const asked = this._asking.get(n); if (asked?.server === from.userId && Array.isArray(hasAll)) asked.end(hasAll); return }
+    if (!Array.isArray(has) || !this._keptFor(space).some((k) => k.server === this.identity.userId)) return
+    const mine = has.slice(0, HAS_AT_ONCE).filter((x) => Array.isArray(x)).filter(([id, version]) => {
+      const e = this.files.get(id)
+      return e?.type === 'file' && (e.space || id) === space && this.uploads._current(id)?.id === version && this.uploads.status(id).ready
+    })
+    this.engine.signal(space, { hasAll: mine.map(([id]) => id), n: String(n).slice(0, 32) }, { userId: from.userId, deviceId: from.deviceId })
   }
 
   // ---- the network's side -----------------------------------------------------------
@@ -339,13 +416,55 @@ export class AlwaysOnComputers {
     return doc ? doc._ydoc ? readKept(doc.ydoc) : this.glance(docId).kept : []
   }
 
-  // Its own, those of the folders it's in, and, for the small space of a
-  // file shared alone, the file's.
-  _keptFor (docId) {
+  // Where who keeps something may be said: in it, in the folders it's in, in
+  // the organization those belong to, and, for the small space of a file
+  // shared alone, in the file.
+  _saysWho (docId) {
     const inIt = this.shared.isShare(docId) ? [...this.files.values()].filter((e) => e.space === docId).map((e) => e.docId) : []
+    const spaces = this._spacesOf(docId)
+    const org = spaces.length || this.shared.isFolder(docId) ? this.orgOf(docId) : null
+    return [docId, ...spaces, ...(org ? [org] : []), ...inIt]
+  }
+
+  // Everyone who keeps it, each once, with where that's said first (on).
+  // (Sealed for one reason and in full for another: both.)
+  _keptFor (docId) {
     const all = new Map()
-    for (const id of [docId, ...this._spacesOf(docId), ...inIt]) for (const k of this._listed(id)) if (!all.has(k.key)) all.set(k.key, k)
+    for (const on of this._saysWho(docId)) {
+      for (const k of this._listed(on)) {
+        const had = all.get(k.key)
+        if (!had) all.set(k.key, { ...k, on })
+        else if (had.how !== k.how && !had.still) all.set(k.key, { ...(had.how === 'full' ? had : { ...k, on: had.on }), still: 'sealed' })
+      }
+    }
     return [...all.values()]
+  }
+
+  // What an organization's keeps, its folders needn't say too: whoever
+  // looks after both takes it off them.
+  _saidByOrg (orgId) {
+    for (const e of this._inside(orgId)) {
+      if (!this.shared.isFolder(e.docId) || !canEdit(this.engine.access(e.docId)?.role)) continue
+      const twice = this._listed(e.docId).filter((k) => this.mineMap.has(k.key) && !is(k, 'full') && this._listed(orgId).some((o) => o.key === k.key && (is(o, 'sealed') || !this.uploads.room.away([e.docId]).length)))
+      const { ydoc } = this.engine.getDoc(e.docId)
+      for (const k of twice) if (!this._listed(orgId).some((o) => o.key === k.key && is(o, 'sealed'))) this._forgetKept(e.docId, k.key)
+      if (twice.length) ydoc.transact(() => { for (const k of twice) ydoc.getMap(KEPT).delete(k.key) }, 'local')
+    }
+  }
+
+  // What an organization's keep, or which folders it has, changed.
+  _orgKept (orgId) {
+    const doc = this.engine.getDoc(orgId)
+    if (!doc || this.stopped || this.files.get(orgId)?.type !== 'org') return
+    const { folders, queues } = readOrg(doc.ydoc)
+    const kept = readKept(doc.ydoc)
+    const now = JSON.stringify([kept, [...folders.keys(), ...queues.keys()].sort()])
+    if ((this._orgKeeps.get(orgId) || '[[],[]]') === now) return
+    this._orgKeeps.set(orgId, now)
+    this._saidByOrg(orgId)
+    this._applyRelays(orgId)
+    for (const id of [...this.files.keys()]) if (this._spacesOf(id).length || this.shared.isFolder(id)) this._applyRelays(id)
+    this._talksHeldSoon()
   }
 
   // The relays named in the link I came with, or noted in my index, until
@@ -372,6 +491,7 @@ export class AlwaysOnComputers {
 
   // Who keeps something changed, or where it is did.
   _keptChanged (docId) {
+    if (this.files.get(docId)?.type === 'org') { this._orgKept(docId); return }
     const [space] = this._spacesOf(docId)
     if (space && this.shared.isShare(space)) this._applyRelays(space)
     this._applyRelays(docId)

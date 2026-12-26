@@ -3,8 +3,9 @@
 //
 // Uploaded files (pictures, films, PDFs) are what takes the room. When it
 // nears the limit, the contents of those not opened for longest are moved
-// off by themselves, but only where one of my always-on computers says, just
-// then, that it has all of it as it is now. The file stays in the Drive and
+// off by themselves, but only where one of my always-on computers, or one of
+// the organization the file belongs to, says, just then, that it has all of
+// it as it is now. The file stays in the Drive and
 // comes back when it's opened. Documents always stay: they're small, and
 // edits to them can be anywhere.
 //
@@ -38,6 +39,7 @@ export class Room {
     this.state.moved ||= {} // docId -> { at, to: always-on computer's key }
     this.state.pins ||= {} // docId or folder id -> true
     this.refused = 0 // what last didn't fit, until there's room for it
+    this.said = new Map() // docId -> the server and version it last said it has (look)
     this.timer = setInterval(() => this.tidy().catch((err) => this.drive.emit('error', err)), TIDY_MS)
     this.timer.unref?.()
   }
@@ -102,19 +104,12 @@ export class Room {
       .sort((a, b) => last(a) - last(b))
   }
 
-  // One of my always-on computers that has all of a file, asked just now;
-  // or null.
+  // One I can count on that has all of a file, asked just now; or null.
   async _holder (docId) {
     const v = this.files._current(docId)
     if (!v) return null
-    for (const k of this.drive._keptFor(docId)) {
-      if (!this.drive.mineMap.has(k.key)) continue
-      let all = false
-      try {
-        all = k.how === 'full' && !k.still
-          ? !this.drive.engine.status(docId)?.pending && (await this.drive.askAlwaysOn(k.key, 'has', { id: docId, version: v.id }))?.has === true
-          : await this.drive.relays.checkAll(docId, k.key)
-      } catch {}
+    for (const k of this.drive._countedOn(docId)) {
+      const all = (await this.drive.hasNow(k, [docId])).has(docId)
       // (Changed meanwhile: what was asked about isn't what's here.)
       if (all && this.files._current(docId)?.id === v.id) return k.key
     }
@@ -145,12 +140,14 @@ export class Room {
 
   // (What was turned away is forgotten once it would fit.)
   async _tidy (bytes) {
+    this._comeBack()
+    await this.look()
     const over = () => this.used() + bytes > this.limit * START || this.used() + bytes > this.limit
     if (over()) {
       this.files.gc()
       if (over()) await this.clearTemp().catch(() => 0)
       const target = Math.min(this.limit * DOWN_TO, this.limit - bytes)
-      if (over() && this.drive.alwaysOn().some((c) => c.online)) {
+      if (over()) {
         for (const e of this._candidates()) {
           if (this.stopped || this.used() + bytes <= target) break
           await this.moveOff(e.docId)
@@ -191,6 +188,14 @@ export class Room {
 
   // ---- coming back ------------------------------------------------------------------
 
+  // What was moved to one that doesn't keep it any more comes back, from
+  // whoever has it.
+  _comeBack () {
+    for (const [docId, { to }] of Object.entries(this.state.moved)) {
+      if (this.drive.files.has(docId) && this.drive._keptFor(docId).every((k) => k.key !== to) && this.fits(this._missing([docId]))) this.files.approve(docId)
+    }
+  }
+
   _missing (ids) {
     let n = 0
     for (const id of ids) { const v = this.files._current(id); if (v) for (const h of v.chunks) if (!this.files.blobs.has(h)) n += CHUNK_SIZE }
@@ -205,7 +210,10 @@ export class Room {
   away (ids) {
     const { shared, files } = this.drive
     const all = new Set(ids)
-    for (const e of files.values()) if (e.type === 'file' && ids.some((id) => shared.isFolder(id) ? shared.within(id, e.docId) : e.folderId === id)) all.add(e.docId)
+    for (const id of ids) {
+      const shares = shared.isFolder(id) || files.get(id)?.type === 'org'
+      for (const e of shares ? this.drive._inside(id) : files.values()) if (e.type === 'file' && (shares || e.folderId === id)) all.add(e.docId)
+    }
     return [...all].filter((id) => files.get(id)?.type === 'file' && this.files._current(id) && !this.files.status(id).ready && this.drive._keptFor(id).length)
   }
 
@@ -239,7 +247,25 @@ export class Room {
   }
 
   _bytes (docId) { return this.files._current(docId)?.size || 0 }
-  _heldNow (docId) { return this.drive._keptFor(docId).find((k) => this.drive.mineMap.has(k.key) && this.drive.relays?.hasAll(docId, k.key)) || null }
+  _mark (docId, k) { return `${k.key} ${this.files._current(docId)?.id}` }
+  _heldNow (docId) { return this.drive._countedOn(docId).find((k) => (k.how === 'full' && !k.still ? this.said.get(docId) === this._mark(docId, k) : this.drive.relays?.hasAll(docId, k.key))) || null }
+
+  // Asks the servers what they have, for what's shown and for how low the
+  // limit can be. (A relay's is known as it arrives there.)
+  async look () {
+    const by = new Map()
+    for (const e of this._candidates()) for (const k of this.drive._countedOn(e.docId)) if (k.how === 'full' && !k.still) by.set(k.key, { k, ids: [...(by.get(k.key)?.ids || []), e.docId] })
+    const said = new Map()
+    for (const { k, ids } of by.values()) for (const id of await this.drive.hasNow(k, ids)) said.set(id, this._mark(id, k))
+    this.said = said
+  }
+
+  // Those I can count on, for showing.
+  _keepers () {
+    const out = new Map(this.drive.alwaysOn().map((c) => [c.key, { key: c.key, name: c.name, online: c.online }]))
+    for (const o of this.drive.ofType('org')) if (!o.ended) for (const k of this.drive.keptBy(o.docId)) if (!out.has(k.key)) out.set(k.key, { key: k.key, name: k.name, online: k.online })
+    return [...out.values()]
+  }
 
   setLimit (bytes) {
     const limit = Math.max(0, Math.round(Number(bytes) || 0))
@@ -263,7 +289,7 @@ export class Room {
       lowest: this.lowest(),
       level: this.level,
       waiting: this.refused || 0,
-      alwaysOn: this.drive.alwaysOn().map((c) => ({ key: c.key, name: c.name, online: c.online })),
+      alwaysOn: this._keepers(),
       moved: { files: moved.length, bytes: moved.reduce((n, id) => n + this._bytes(id), 0) },
       pins: Object.keys(this.state.pins)
     }
@@ -291,6 +317,7 @@ export class Room {
   // bytes freed.
   async remove (docIds) {
     const before = this.used()
+    await this.look()
     const now = new Map(this.choices().map((c) => [c.docId, c]))
     for (const id of docIds) {
       const c = now.get(id)

@@ -102,9 +102,9 @@ peer to peer, with no commonplace cloud.
 
 **Built for 0.9:** a storage limit that moves uploads to an always-on
 computer; recovery with a key alone; how it all works, in pictures;
-commonMessages. **After it:** pictures shown in a conversation; an
-organization's always-on computer for its people's messages and storage; a
-phone app, for which notifications on iPhone would need a small server;
+commonMessages. **Built, for after it:** photos shown in a conversation; an
+organization's always-on computer for its files, its people's storage and
+their messages. **Next:** a phone app, for which notifications on iPhone would need a small server;
 searching inside files that have moved off.
 
 0. **On this computer**: folders you add (your Desktop, Documents, a

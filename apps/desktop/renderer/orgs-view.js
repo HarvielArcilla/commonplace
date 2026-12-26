@@ -9,6 +9,7 @@ import { state, cp, ROLE_LABEL, when } from './state.js'
 import { checkMark, checkPerson, loadChecked, logLine, saveLog } from './access-view.js'
 import { swapDialog } from './swap-view.js'
 import { shareDialog } from './share.js'
+import { orgKept } from './always-on-view.js'
 
 const TABS = [['people', $t('People')], ['groups', $t('Groups')], ['folders', $t('Folders')], ['rules', $t('Rules')], ['log', $t('Activity')]]
 const GIVES = ['manager', 'editor', 'commenter', 'viewer']
@@ -97,29 +98,8 @@ async function people (org) {
             button($t('Decline'), async () => { await act('declineRequest', org.id, r.userId); refresh() }, 'btn btn-quiet btn-danger'))))), el('h4', { class: 'settings-sub' }, $t('Members'))]
       : []),
     el('ul', { class: 'people', 'aria-label': $t('People') }, ...org.people.filter((p) => !org.kept.some((k) => k.server === p.userId)).map(row)),
-    ...(org.admin || org.kept.length ? await keptRunning(org) : [])
+    ...await orgKept(org)
   ]
-}
-
-// An always-on computer as one of its admins: it lets people in, and gives
-// and takes back folders, whoever's away.
-async function keptRunning (org) {
-  const mine = org.admin ? (await cp.alwaysOn()).filter((c) => !c.self) : []
-  const row = (name, k, control) => el('li', { class: 'person' },
-    el('span', { class: `presence-dot${k?.online ? ' on' : ''}`, 'aria-hidden': 'true' }),
-    el('span', { class: 'person-name' }, name, el('span', { class: 'person-note' }, !k ? $t('Turned off') : k.still ? $t('Preparing…') : k.online ? $t('Active') : $t('Offline now'))), control)
-  const turn = (c, k) => button(k ? $t('Stop') : $t('Use for this'), async () => {
-    if (!k && !await confirmAction({ title: $t('Allow {name} to run {name2}?', { name: c.name, name2: org.name }), body: $t('It becomes an admin. It has every folder of {name}, can read them, and carries out the decisions of the people who are admins. Whoever runs that computer could read them too.', { name: org.name }), confirm: $t('Make admin'), danger: false })) return
-    await act('setKept', org.id, c.key, k ? null : 'full')
-    refresh()
-  }, 'btn btn-quiet')
-  const able = mine.filter((c) => c.reads)
-  const rows = [...able.map((c) => { const k = org.kept.find((x) => x.key === c.key); return row(c.name, k, turn(c, k)) }), ...org.kept.filter((k) => !able.some((c) => c.key === k.key)).map((k) => row(k.name, k, null))]
-  return [
-    el('h4', { class: 'settings-sub' }, $t('When admins are offline')),
-    el('p', { class: 'fineprint-plain' }, rows.length ? $t('Adding people and giving them folders requires an admin’s computer to be online. An always-on computer can do it at any time.') : $t('Adding people and giving them folders requires an admin’s computer to be online. A server can do it at any time. Add one under Always-on computers.')),
-    rows.length ? el('ul', { class: 'people', 'aria-label': $t('Always-on computers') }, ...rows) : null
-  ].filter(Boolean)
 }
 
 function personMenu (anchor, org, p) {

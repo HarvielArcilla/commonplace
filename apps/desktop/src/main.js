@@ -1146,6 +1146,8 @@ function registerIpc () {
     people: () => drive.peopleToMessage(),
     read: (id) => drive.readTalk(String(id)),
     send: (id, text, { replaces = null, file = null } = {}) => drive.sendMessage(String(id), String(text ?? ''), { replaces: typeof replaces === 'string' ? replaces : null, file: file ? { docId: String(file.docId), role: ['editor', 'commenter'].includes(file.role) ? file.role : 'viewer' } : null }),
+    photo: (id, name, bytes, text) => withFile(String(name || 'photo.png'), Buffer.from(bytes), (file) => drive.sendPhoto(String(id), file, String(text ?? ''))),
+    picture: (id, messageId) => drive.talkPicture(String(id), String(messageId)),
     open: (id, messageId) => drive.openSentFile(String(id), String(messageId)),
     seen: (id) => drive.markTalkRead(String(id)),
     hide: (id) => drive.hideTalk(String(id)),
@@ -1254,10 +1256,10 @@ function registerIpc () {
   handle('wiki:new-page', (_e, docId, title, options) => links.newPage(String(docId), String(title || ''), options || {}))
 
   // The storage limit (drive/room.js).
-  handle('room:status', () => drive.uploads.room.status())
+  handle('room:status', async () => { await drive.uploads.room.look(); return drive.uploads.room.status() })
   handle('room:limit', (_e, bytes) => drive.uploads.room.setLimit(bytes))
   handle('room:pin', (_e, id, on) => drive.uploads.room.setPinned(String(id), Boolean(on)))
-  handle('room:choices', () => drive.uploads.room.choices())
+  handle('room:choices', async () => { await drive.uploads.room.look(); return drive.uploads.room.choices() })
   handle('room:remove', (_e, ids) => drive.uploads.room.remove((Array.isArray(ids) ? ids : []).map(String)))
 
   // Recovery (drive/backup.js): a key, which opens what's left on my
@@ -1397,7 +1399,7 @@ async function startDrive () {
   drive.on('chat', (spaceId) => send('chat:changed', spaceId))
   drive.on('cards', (projectId, update, origin) => { if (origin !== 'renderer') send('cards:update', projectId, update) })
   drive.on('notes', (fileId) => send('notes:changed', fileId))
-  drive.engine.on('signal', (docId, from, data) => send('call:signal', docId, from, data))
+  drive.engine.on('signal', (docId, from, data) => { if (!data?.has && !data?.hasAll) send('call:signal', docId, from, data) })
   tell?.stop()
   tell = new TellWindow(() => ({ files: drive.listAgain(), rest: [drive.me(), drive.listFolders(), drive.activity.unread(), drive.orgs()] }), (...args) => send('drive:changed', ...args))
   drive.on('changed', () => tell.soon())

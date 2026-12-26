@@ -784,6 +784,7 @@ export class Drive extends EventEmitter {
     this._syncTopics(entry.docId)
     this._applyRelays(entry.docId)
     if (entry.type === 'talk') this._talkOpened(entry.docId)
+    if (entry.type === 'org') queueMicrotask(() => this._orgKept(entry.docId)) // (its folders may have been opened before it)
   }
 
   // A file's contents are in memory: follow what matters in them.

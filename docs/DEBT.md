@@ -18,6 +18,7 @@ Each change should leave this list shorter or say why it grew.
 
 | When | What |
 | --- | --- |
+| Dec 2026 | One way to ask an always-on computer whether it has a file, for relays and servers, mine and an organization's; there were two, and what a server had wasn't known when choosing files to remove. One answer to what's in a folder or an organization (`_inside`), which the program and the Drive each worked out. One list of who keeps something, in Share and for an organization. Someone who didn't have a piece of a file is asked again later: a file being passed on by two computers at once could stay unfinished until they reconnected. |
 | Dec 2026 | Every page, setting and kind of file measured at five window sizes, in English and German: nothing off the side, cut or on top of something else. Two parts of the stylesheet can't lay out the same bare class (`test/styles.test.js`): the Summary's `.week` had flattened the calendar's. |
 | Dec 2026 | What the window is told of a file (`drive/parts/describing.js`) and being on the network (`parts/meeting.js`) are parts of their own; `drive/src/index.js` has under 900 lines, from 1,220. |
 | Dec 2026 | Moving, renaming, tagging and the trash are one set of actions for one file or many (`drive-actions.js`); a file and a selection had different code to come. Formats other apps read are made in one place (`desktop/src/file-forms.js`), for an export and for a .zip. An archive is opened by one function instead of twice over. |

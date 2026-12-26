@@ -12,6 +12,11 @@ Proved, whatever happens in whatever order:
 
 * `never_lost`: every piece of the file as it is now is on one of the two.
 * `comes_back`: so opening it brings back all of it.
+* `shared_never_lost`: the same with any number of people counting on one
+  computer, as in an organization. Each may move off what's there, and it can
+  stop keeping the file only once whoever stops it has all of it. (That
+  person has to have heard of the newest version: the app says so when the
+  computer is out of reach.)
 * `within`: what's taken in is taken in only if it fits, so what's kept never
   goes over the limit, and making room never takes it over either.
 * `cannot_skip`: without an always-on computer that has a piece, a file with
@@ -103,6 +108,89 @@ theorem cannot_skip {f : File} {p : Nat} (hp : p ∈ f.now) (h : f.there p = fal
     have := List.all_eq_true.mp hall p hp
     rw [h] at this
     exact absurd this (by decide)
+
+/-! ### Many people, one always-on computer -/
+
+/-- `here c p`: computer `c` has piece `p`. -/
+structure Shared where
+  now : List Nat
+  here : Nat → Nat → Bool
+  there : Nat → Bool
+
+inductive Move : Shared → Shared → Prop
+  /-- Changed on one of them. -/
+  | change (f : Shared) (c : Nat) (next : List Nat) :
+      Move f { now := next, here := fun d p => (d == c && next.contains p) || f.here d p, there := f.there }
+  /-- One of them sends a piece there. -/
+  | send (f : Shared) (c p : Nat) : f.here c p = true →
+      Move f { f with there := fun q => q == p || f.there q }
+  /-- One gets a piece, from there or from another. -/
+  | fetch (f : Shared) (c p : Nat) :
+      Move f { f with here := fun d q => (d == c && q == p && (f.there p || f.here d q)) || f.here d q }
+  /-- One lets go of pieces, each of which it was told is there. -/
+  | letGo (f : Shared) (c : Nat) (gone : Nat → Bool) : (∀ p, gone p = true → f.there p = true) →
+      Move f { f with here := fun d p => f.here d p && !(d == c && gone p) }
+  /-- Kept there no longer: once it's all with whoever says so. -/
+  | stopKeeping (f : Shared) (a : Nat) : (∀ p ∈ f.now, f.here a p = true) →
+      Move f { f with there := fun _ => false }
+
+def SharedSafe (f : Shared) : Prop := ∀ p ∈ f.now, (∃ c, f.here c p = true) ∨ f.there p = true
+
+theorem shared_step {f g : Shared} (safe : SharedSafe f) (m : Move f g) : SharedSafe g := by
+  cases m with
+  | change c next =>
+    intro p hp
+    left
+    refine ⟨c, ?_⟩
+    show ((c == c && next.contains p) || _) = true
+    rw [List.contains_iff_mem.mpr hp]
+    simp
+  | send c q _ =>
+    intro p hp
+    rcases safe p hp with h | h
+    · exact .inl h
+    · right
+      show (p == q || _) = true
+      rw [h, Bool.or_true]
+  | fetch c q =>
+    intro p hp
+    rcases safe p hp with ⟨d, h⟩ | h
+    · left
+      refine ⟨d, ?_⟩
+      show (_ || f.here d p) = true
+      rw [h, Bool.or_true]
+    · exact .inr h
+  | letGo c gone told =>
+    intro p hp
+    rcases safe p hp with ⟨d, h⟩ | h
+    · cases hg : gone p with
+      | true => exact .inr (told p hg)
+      | false =>
+        left
+        refine ⟨d, ?_⟩
+        show (f.here d p && !(d == c && gone p)) = true
+        rw [h, hg, Bool.and_false]
+        rfl
+    · exact .inr h
+  | stopKeeping a all =>
+    intro p hp
+    exact .inl ⟨a, all p hp⟩
+
+inductive SharedReach : Shared → Prop
+  | start (now : List Nat) (c : Nat) (there : Nat → Bool) :
+      SharedReach { now, here := fun d p => d == c && now.contains p, there }
+  | step {f g : Shared} : SharedReach f → Move f g → SharedReach g
+
+theorem shared_never_lost {f : Shared} (r : SharedReach f) : SharedSafe f := by
+  induction r with
+  | start now c there =>
+    intro p hp
+    left
+    refine ⟨c, ?_⟩
+    show (c == c && now.contains p) = true
+    rw [List.contains_iff_mem.mpr hp]
+    simp
+  | step _ m ih => exact shared_step ih m
 
 /-! ### The limit -/
 

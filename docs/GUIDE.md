@@ -99,13 +99,14 @@ View tasks as a board, checklist, table, timeline or dependency tree, and save f
 **Messages** in the sidebar has your conversations with one person, with a group and in shared folders, in one list.
 
 - **Who you can write to:** anyone you share a file, folder or organization with. For anyone else, choose **New message → Invite with a link**. No one else can reach you.
-- **When it arrives:** right away if you’re both online. Otherwise it waits until you are, or on an always-on computer that either of you uses. Under your last message you see which: *Waiting until you’re both online*, *Held by Home computer until Tom is online*, *Delivered* or *Read*.
+- **When it arrives:** right away if you’re both online. Otherwise it waits until you are, or on an always-on computer that either of you uses, or one that your organization does. Under your last message you see which: *Waiting until you’re both online*, *Held by Home computer until Tom is online*, *Delivered* or *Read*.
 - **Read receipts** are off until you turn them on, in the menu beside **New message**.
+- **Photos** show in the conversation. Paste them, drop them in, or choose **+**. What shows is a small copy; the photo itself is downloaded only when someone opens it. Yours go in **Sent photos** in your Drive.
 - **Send a file** with the link button. It’s shared from your Drive with the access you choose. The other person sees it in the conversation, and it joins their Drive when they open it.
 - **Edit** or **Delete for everyone** in a message’s menu. The other person may have read it already, and someone who looks for it on their computer could still find it.
 - **Block** someone from the conversation’s menu, and leave a group from its own.
 
-Only the people in a conversation can read it. An organization’s admins can’t, and neither can an always-on computer that holds it.
+Only the people in a conversation can read it. An organization’s admins can’t, and neither can an always-on computer that holds it, even one that’s a server for the organization’s folders.
 
 ### commonMail
 
@@ -280,7 +281,7 @@ Everyone in a shared folder has all of its contents, with a role that applies to
 
 ### Organizations
 
-**Settings → Organization** groups people and assigns folders to groups. Access follows membership: joining a group grants its folders, and leaving it removes them. Removing someone from the organization ends all of their access and deletes the copies commonplace kept for them. Admins set a security level (*Relaxed*, *Standard* or *Strict*) or individual rules, and see a signed log of all access changes. Admins can’t see personal files. An admin’s computer must be online for changes to reach everyone, so appoint more than one admin or use an always-on computer.
+**Settings → Organization** groups people and assigns folders to groups. Access follows membership: joining a group grants its folders, and leaving it removes them. Removing someone from the organization ends all of their access and deletes the copies commonplace kept for them. Admins set a security level (*Relaxed*, *Standard* or *Strict*) or individual rules, and see a signed log of all access changes. Admins can’t see personal files. An admin’s computer must be online for changes to reach everyone, so appoint more than one admin or use an always-on computer. An always-on computer can keep every folder of the organization: under **People → Always available**, choose *Relay* or *Server*. Members’ computers can then move the organization’s files to it when they’re short of space, and it holds messages between members. Anyone’s own Drive stays theirs: the organization never keeps it. As a server it’s also an admin, and can add people and give them folders at any hour.
 
 ### Always-on computers
 
@@ -290,7 +291,7 @@ By default, a change waits until you’re both online. An always-on computer hol
 
 **Settings → Storage** limits how much commonplace may use on this computer.
 
-- **With an always-on computer**, photos, videos and other uploads you haven’t opened for a while move there when you get near the limit. They stay in your Drive, marked as opening from that computer, and come back when you open them. A file moves only once that computer has all of it and all of your latest changes.
+- **With an always-on computer**, photos, videos and other uploads you haven’t opened for a while move there when you get near the limit. They stay in your Drive, marked as opening from that computer, and come back when you open them. A file moves only once that computer has all of it and all of your latest changes. For an organization’s files, its own always-on computer counts too. An admin can stop using it only once everything it has is on their computer.
 - **Without one**, commonplace clears previews and temporary data, then asks. New files wait, and what you type is still saved. **Choose files to remove** says for each file whether someone else has it or whether it may be the only copy.
 
 Documents always stay on your computer. So does anything you mark **Always keep on this computer** (in the menu of a file or folder), and anything open, unsent or in a folder of yours that you chose to keep as real files.

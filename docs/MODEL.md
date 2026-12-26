@@ -291,6 +291,8 @@ can read and write in it, viewers too.
 
 - With one person, the space's secret is worked out from both people's encryption keys and who begins (`HKDF(X25519(a, b), 'talk|a|b')`). Each computer knows which conversations could turn up from the people it shares something with, so one is taken when that person's computer greets with it, or when a relay both use has its box. Nothing has to be sent first, and nobody else can work out that it exists.
 - Two begun apart, or one each because only one of them has an always-on computer, are read as one.
+- When everyone in one is in the same organization, that organization's always-on computers hold it too, sealed, whether they're relays or servers there: its owner's computer keeps the list of them (`KEPT`, with `org`) in step with who's in. Everyone in the organization stays in touch with those computers, so a conversation begun with them is found there.
+- A photo sent is a link to the file, like any file sent, and a small JPEG of it in the message.
 - A group's owner lets people in, and sends each its secret in their conversation with them.
 - `got` and `read` entries say what arrived and was read. Each lists messages, and only their author can add them, so *Delivered* is always the other computer's own word ([Messages.lean](../proofs/Messages.lean)).
 

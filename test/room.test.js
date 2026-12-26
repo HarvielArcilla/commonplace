@@ -183,3 +183,64 @@ test('commonplace’s own folders on disk let go of it too; a folder you chose d
   assert.equal(await d.uploads.room.moveOff(b.id), 0)
   assert.ok(here(d, b.id) && fs.existsSync(path.join(mine, 'b.mp4')))
 })
+
+// An organization's always-on computer: everyone in it can count on it for
+// the organization's files, and for nothing else.
+for (const how of ['sealed', 'full']) {
+  test(`an organization’s files move to its own computer (${how}), and never off everywhere`, async (t) => {
+    const { person, box, pair } = await setUp(t)
+    const pi = await box({ reads: true })
+    const alice = await person('Alice')
+    const bob = await person('Bob')
+    const key = await pair(alice, pi)
+    const org = await alice.createOrg('Quay')
+    const folder = await alice.createOrgFolder(org, 'Films')
+    alice.setOrgAccess(org, folder, 'all', 'editor')
+    alice.setKept(org, key, how)
+    await bob.join(alice.orgInvite(org, { ask: false }))
+    await until(() => bob.engine.access(folder)?.role === 'editor', 'Bob to have the folder', 60000)
+    const film1 = await add(bob, 'a.mp4', 3, folder)
+    const own = await add(bob, 'mine.mp4', 3)
+    const { room } = bob.uploads
+    await until(async () => (await room._holder(film1.id)) === key, `it to be on the ${how} copy`, 60000)
+    assert.equal(await room._holder(own.id), null, 'my own Drive isn’t theirs to keep')
+    await room.look()
+    assert.deepEqual(room.choices().map((c) => [c.docId, c.how]).sort(), [[film1.id, 'held'], [own.id, 'only']].sort())
+    assert.deepEqual(bob.keptBy(folder).map((k) => [k.name, k.how, k.org, k.mine]), [['Home', how, 'Quay', false]])
+
+    await limit(bob, 5)
+    assert.deepEqual([here(bob, film1.id), here(bob, own.id)], [false, true])
+    // Alice's copy goes too: only that computer has it now. It can't stop
+    // keeping it until it's all back on hers.
+    await until(() => here(alice, film1.id), 'Alice to have it')
+    await until(async () => await alice.uploads.room.moveOff(film1.id) > 0, 'hers to go too')
+    assert.throws(() => alice.setKept(org, key, null), { code: 'AWAY' })
+    await alice.uploads.room.bringBack([film1.id])
+    alice.setKept(org, key, null)
+    await until(() => !bob.keptBy(folder).length, 'Bob to hear')
+    // Bob's was moved to one that doesn't keep it any more: it comes back as
+    // soon as there's room.
+    await until(async () => { await limit(bob, 50); return here(bob, film1.id) }, 'it to come back from Alice', 60000)
+    assert.deepEqual(bob.uploads.read(film1.id), film1.bytes)
+  })
+}
+
+test('only a computer of mine or my organization’s is counted on', async (t) => {
+  const { person, box, pair } = await setUp(t)
+  const pi = await box({ reads: true })
+  const alice = await person('Alice')
+  const bob = await person('Bob')
+  const key = await pair(alice, pi)
+  const folder = await alice.createSharedFolder('Films')
+  await bob.join(alice.invite(folder, 'editor'))
+  alice.setKept(folder, key, 'full')
+  const a = await add(alice, 'a.mp4', 2, folder)
+  await until(async () => (await alice.uploads.room._holder(a.id)) === key, 'it to be there', 60000)
+  await until(() => bob.files.has(a.id) && here(bob, a.id) && bob.keptBy(folder)[0]?.how === 'full', 'Bob to have it', 60000)
+  assert.equal(await bob.uploads.room._holder(a.id), null, 'Alice could turn hers off any day')
+  // It answers nobody who isn't in the folder, and says nothing of other files.
+  assert.deepEqual([...await bob.hasNow({ ...bob.keptBy(folder)[0], key }, [a.id])], [a.id])
+  const v = alice.uploads._current(a.id)
+  assert.deepEqual(await bob._askHas(folder, pi.drive.identity.userId, [[a.id, 'another version']]), [])
+  assert.ok(v)
+})

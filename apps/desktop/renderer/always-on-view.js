@@ -197,7 +197,11 @@ function howSelect (f, c) {
     ...[['', $t('Not kept')], ['sealed', HOW.sealed], ['full', HOW.full]].map(([value, label]) => el('option', { value, selected: (now?.how || '') === value || null, disabled: (value === 'full' && !c.reads) || null }, value === 'full' && !c.reads ? $t('{label} (turned off there)', { label }) : label)))
   s.addEventListener('change', async () => {
     const was = now?.how || ''
-    if (s.value === 'full' && !await confirmAction({ title: $t('Allow {name} to read this?', { name: c.name }), body: $t('As a server for “{title}”, {name} can open {isFolder, select, true {everything in it} other {it}} and let people in while you’re away. Whoever runs that computer could read it too. A relay can’t open anything.', { name: c.name, title: f.title || $t('Untitled'), isFolder: f.kind === 'folder' }), confirm: $t('Use as a server'), danger: false })) { s.value = was; return }
+    if (s.value === 'full' && !await confirmAction(f.kind === 'org'
+      ? { title: $t('Allow {name} to run {name2}?', { name: c.name, name2: f.title }), body: $t('It becomes an admin. It has every folder of {name}, can read them, and carries out the decisions of the people who are admins. Whoever runs that computer could read them too.', { name: f.title }), confirm: $t('Make admin'), danger: false }
+      : { title: $t('Allow {name} to read this?', { name: c.name }), body: $t('As a server for “{title}”, {name} can open {isFolder, select, true {everything in it} other {it}} and let people in while you’re away. Whoever runs that computer could read it too. A relay can’t open anything.', { name: c.name, title: f.title || $t('Untitled'), isFolder: f.kind === 'folder' }), confirm: $t('Use as a server'), danger: false })) { s.value = was; return }
+    // (Something may have reached it that hasn't reached this computer.)
+    if (!s.value && !now?.online && !await confirmAction({ title: $t('{name} is offline', { name: c.name }), body: $t('It may have changes or files that haven’t reached this computer yet. If you stop now, those could be lost. If you can, turn it on first.'), confirm: $t('Stop anyway') })) { s.value = was; return }
     if (await act(() => cp.setKept(f.docId, c.key, s.value || null), !s.value ? $t('{name} no longer keeps it', { name: c.name }) : null) === undefined) s.value = was
   })
   return s
@@ -208,25 +212,44 @@ const standing = (k) => (k.still ? (k.how === 'full' ? $t('Becoming a server. It
     : k.sending ? $t('{HOW}, still receiving the file', { HOW: HOW[k.how] })
     : k.online ? $t('{HOW}, up to date', { HOW: HOW[k.how] }) : $t('{HOW}{hasLastSyncedAt, select, true {, offline since {ago}} other {, not reached yet}}', { HOW: HOW[k.how], ago: k.lastSyncedAt ? ago(k.lastSyncedAt) : '', hasLastSyncedAt: Boolean(k.lastSyncedAt) }))
 
-// Share's part about it: each computer of mine with its choice, and others'.
+// Each computer of mine with its choice, and others' that keep it. (Kept
+// because of its organization: that's chosen there.)
+function keptRows (f, mine, may) {
+  const row = (name, k, control) => el('li', { class: 'person' },
+    el('span', { class: `presence-dot${k?.online ? ' on' : ''}`, 'aria-hidden': 'true' }),
+    el('span', { class: 'person-name' }, name, k ? el('span', { class: 'person-note' }, howIcon(k.how), k.org ? $t('{standing}, for {organization}', { standing: standing(k), organization: k.org }) : standing(k)) : null), control)
+  return [
+    ...mine.map((c) => { const k = f.kept.find((x) => x.key === c.key); return row(c.self ? $t('{name} (this computer)', { name: c.name }) : c.name, k, may && !k?.org ? howSelect(f, c.self ? { ...c, reads: false } : c) : null) }),
+    ...f.kept.filter((k) => !mine.some((c) => c.key === k.key)).map((k) => row(k.name, k, null))
+  ]
+}
+const keptList = (rows) => (rows.length ? el('ul', { class: 'people', 'aria-label': $t('Always-on computers') }, ...rows) : null)
+
+// Share's part about it.
 export function keptSection (f) {
   const box = el('div', { class: 'kept' })
   const may = ['owner', 'coowner', 'manager', 'editor'].includes(f.role)
   cp.alwaysOn().then((mine) => {
-    const others = (f.kept || []).filter((k) => !k.mine)
-    const row = (name, k, control) => el('li', { class: 'person' },
-      el('span', { class: `presence-dot${k?.online ? ' on' : ''}`, 'aria-hidden': 'true' }),
-      el('span', { class: 'person-name' }, name, k ? el('span', { class: 'person-note' }, howIcon(k.how), standing(k)) : null), control)
-    const rows = [
-      ...mine.map((c) => { const k = f.kept.find((x) => x.key === c.key); return row(c.self ? $t('{name} (this computer)', { name: c.name }) : c.name, k, may ? howSelect(f, c.self ? { ...c, reads: false } : c) : null) }),
-      ...others.map((k) => row(k.name, k, null))
-    ]
-    box.replaceChildren(
+    const others = f.kept.some((k) => !k.mine)
+    box.replaceChildren(...[
       el('h3', {}, $t('Always available')),
-      rows.length ? el('ul', { class: 'people', 'aria-label': $t('Always-on computers') }, ...rows) : null,
-      mine.length ? '' : el('p', { class: 'fineprint-plain' }, others.length ? $t('You can also add your own.') + ' ' : $t('A change waits until you’re both online. An always-on computer holds it in between.') + ' ', link($t('See how it works'), () => { document.querySelector('dialog.share[open]')?.close(); openStory('miss') }), ' ', link($t('Set up…'), () => { document.querySelector('dialog.share[open]')?.close(); settings('relays') })))
+      keptList(keptRows(f, mine, may)),
+      mine.length ? null : el('p', { class: 'fineprint-plain' }, others ? $t('You can also add your own.') + ' ' : $t('A change waits until you’re both online. An always-on computer holds it in between.') + ' ', link($t('See how it works'), () => { document.querySelector('dialog.share[open]')?.close(); openStory('miss') }), ' ', link($t('Set up…'), () => { document.querySelector('dialog.share[open]')?.close(); settings('relays') }))
+    ].filter(Boolean))
   }).catch(() => {})
   return box
+}
+
+// An organization's part about it (its Members page).
+export async function orgKept (org) {
+  const mine = org.admin ? await cp.alwaysOn() : []
+  if (!mine.length && !org.kept.length && !org.admin) return []
+  return [
+    el('h4', { class: 'settings-sub' }, $t('Always available')),
+    el('p', { class: 'fineprint-plain' }, $t('An always-on computer keeps every folder of {name} and holds messages between members, so nobody has to be online at the same time. Messages stay sealed: nobody else can read them. A server can also add people and give them folders while admins are offline.', { name: org.name })),
+    keptList(keptRows({ docId: org.id, title: org.name, kind: 'org', kept: org.kept }, mine, org.admin)),
+    mine.length || !org.admin ? null : el('div', { class: 'computer-actions' }, button($t('Set up an always-on computer'), () => settings('relays')))
+  ].filter(Boolean)
 }
 
 // ---- this computer as one -----------------------------------------------------------------------

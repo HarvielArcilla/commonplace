@@ -247,7 +247,7 @@ The code works once, expires after an hour and contains none of your data. Anyon
 | **Relay** | No | Stores encrypted copies and passes changes on. It can’t forge changes, because each one is signed |
 | **Server** | Yes | Is a member of the folder: keeps every file available, admits people and distributes keys while you’re away |
 
-You can switch at any time. The previous arrangement stays in place until the new one is complete. An organization can make an always-on computer an admin, so that people are admitted and given their folders at any hour.
+You can switch at any time. The previous arrangement stays in place until the new one is complete. An organization can make an always-on computer an admin, so that people are admitted and given their folders at any hour. Either way, it keeps every folder of the organization and holds messages between members, which stay sealed.
 
 ### Computers without a screen
 

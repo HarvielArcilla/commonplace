@@ -199,7 +199,6 @@ export class AlwaysOn extends EventEmitter {
     if (op === 'set') { await this.set({ name: args.name, limitGB: args.limitGB }); return this.status(person) }
     if (op === 'code') { const code = this.code && !this.code.met ? this.code.code : this.showCode(); return { code, expiresAt: this.code.expiresAt } }
     if (op === 'keep') return this._keep(person, args)
-    if (op === 'has') return { has: this._has(String(args.id), String(args.version)) }
     if (op === 'safe') return this._safe(person, args)
     if (op === 'drop') return this._drop(String(args.id))
     if (op === 'forget') { this.forgetPerson(args.id === undefined ? person.id : String(args.id)); return {} }
@@ -271,30 +270,16 @@ export class AlwaysOn extends EventEmitter {
     return this._kept(docId)
   }
 
-  // Whether all of an uploaded file is here, in this version.
-  _has (id, version) {
-    const v = this.drive?.files.get(id)?.type === 'file' && this.drive.uploads._current(id)
-    return Boolean(v) && v.id === version && this.drive.uploads.status(id).ready
-  }
-
   // Stops keeping it, and deletes what was kept.
   async _drop (id) {
     if (!this.saved.keeps[id]) return {}
     delete this.saved.keeps[id]
     this._save()
-    const inIt = this._in(id)
+    const inIt = this.drive._inside(id)
     if (this.drive.files.has(id)) await this.drive.remove(id, { dismiss: false })
     for (const e of inIt) if (this.drive.files.has(e.docId)) await this.drive.remove(e.docId, { dismiss: false })
     this.log('Stopped keeping a folder, and deleted its copy.')
     return {}
-  }
-
-  // Everything in a space it keeps, folders inside it and what's in them
-  // too; an organization's folders are in it.
-  _in (id) {
-    const { files, shared } = this.drive
-    const tops = [id, ...[...files.values()].filter((e) => e.org === id).map((e) => e.docId)]
-    return [...files.values()].filter((e) => e.docId !== id && tops.some((t) => t === e.docId || shared.within(t, e.docId)))
   }
 
   // How far along it is with one: whether it's in, how many files, how many
@@ -303,7 +288,7 @@ export class AlwaysOn extends EventEmitter {
   _kept (id) {
     const d = this.drive
     if (!d) return { id, in: false, files: 0, waiting: 0, sealed: false }
-    const inIt = this._in(id).filter((e) => e.type !== 'folder')
+    const inIt = d._inside(id).filter((e) => e.type !== 'folder')
     const here = (e) => e.type && (e.type !== 'file' || d.uploads.status(e.docId).ready)
     return { id, in: Boolean(d.engine.access(id)?.role), files: inIt.filter((e) => e.type !== 'chat').length, waiting: inIt.filter((e) => !here(e)).length, sealed: [id, ...inIt.map((e) => e.docId)].every((x) => d.sealedOn(x, this.relay.key)) }
   }
