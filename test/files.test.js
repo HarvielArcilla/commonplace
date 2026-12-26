@@ -179,15 +179,48 @@ test('someone who didn’t have a piece is asked again later: they may have it b
   const no = () => x.onMessage('d', conn, 3, Buffer.from(JSON.stringify({ h: [hash] })))
   x.want('d', [hash])
   no()
-  t.mock.timers.tick(5000)
+  t.mock.timers.tick(2000)
   assert.equal(asked, 1, 'not at once')
-  t.mock.timers.tick(10000)
+  t.mock.timers.tick(3000)
   assert.equal(asked, 2)
   no()
-  t.mock.timers.tick(15000)
+  t.mock.timers.tick(5000)
   assert.equal(asked, 2, 'less and less often')
-  t.mock.timers.tick(10000)
+  t.mock.timers.tick(5000)
   assert.equal(asked, 3)
   x.onMessage('d', conn, 2, Buffer.concat([Buffer.from(hash, 'hex'), data]))
   assert.equal(x.pending('d'), 0)
+})
+
+test('asking someone who hasn’t heard of a file yet doesn’t hold it up', async (t) => {
+  const testnet = await createTestnet(3)
+  const people = []
+  t.after(async () => { for (const d of people) await d.stop().catch(() => {}); await testnet.destroy() })
+  for (const name of ['Alice', 'Bob', 'Carol']) {
+    const d = new Drive({ dataDir: tmp(), apps: [docsApp], swarm: { dht: new DHT({ bootstrap: testnet.bootstrap, host: '127.0.0.1' }), refreshMs: 500 }, lan: false })
+    people.push(d)
+    d.setProfile({ name })
+    await d.start()
+  }
+  const [alice, bob, carol] = people
+  const folder = await alice.createSharedFolder('Films')
+  for (const d of [bob, carol]) await d.join(alice.invite(folder, 'editor'))
+  const there = (d) => d.engine.status(folder)?.peers.length === 2
+  await until(() => people.every(there), 40000, 'all three to meet')
+  // Bob's computer is slow to see what's new in the folder.
+  const join = bob.shared._joinNew
+  bob.shared._joinNew = () => {}
+  const bytes = crypto.randomBytes(3 * 1024 * 1024)
+  const id = await carol.upload(writeTemp('film.mp4', bytes), { folderId: folder })
+  await until(() => alice.files.has(id) && [...bob.engine.connections].some((c) => c.early.has(id)), 20000, 'Alice to have asked Bob')
+  bob.shared._joinNew = join
+  const from = Date.now()
+  bob.shared.soon()
+  await until(() => alice.uploads.status(id).ready, 40000, 'all of it')
+  assert.ok(Date.now() - from < 20000, 'without waiting for Bob to say nothing')
+  assert.deepEqual(alice.uploads.read(id), bytes)
+  // What's kept of what's asked early is little, whatever's sent.
+  const [conn] = bob.engine.connections
+  for (let i = 0; i < 1000; i++) conn.keepEarly(crypto.randomBytes(16).toString('hex'), 1, Buffer.alloc(i % 2 ? 100 : 100000))
+  assert.ok(conn.early.size <= 64)
 })

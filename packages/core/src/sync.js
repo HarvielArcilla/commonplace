@@ -42,6 +42,7 @@ import { Spaces } from './spaces.js'
 import { META } from './container.js'
 import { isHex64 } from './ids.js'
 
+const EARLY = { files: 64, each: 8, bytes: 4096 } // asks for pieces of files not known here yet, kept for each connection
 const MAX_SIGNAL = 64 * 1024 // a call message (an offer with its network addresses fits easily)
 const EMPTY_UPDATE_BYTES = 2
 const MAX_PRESENCE = 1024 * 1024 // cursors, selections and who's here
@@ -62,6 +63,7 @@ class Connection {
     this.localId = localId || null // ours on this connection
     this.closed = false
     this.ackTimers = new Map()
+    this.early = new Map() // docId -> [[epoch, payload]] (keepEarly)
     this.reader = frameReader((type, docId, epoch, payload) => engine._onFrame(this, type, docId, epoch, payload))
     stream.on('data', (chunk) => {
       try {
@@ -81,6 +83,20 @@ class Connection {
 
   destroy () {
     this.stream.destroy()
+  }
+
+  // They asked for pieces of a file that I don't know of, or don't exchange
+  // with them, yet: answered once I do. (Dropped, they'd wait for nothing.)
+  keepEarly (docId, epoch, payload) {
+    const some = this.early.get(docId) || []
+    if (payload.length > EARLY.bytes || some.length >= EARLY.each || (!some.length && this.early.size >= EARLY.files)) return
+    this.early.set(docId, [...some, [epoch, Buffer.from(payload)]])
+  }
+
+  takeEarly (docId) {
+    const some = this.early.get(docId) || []
+    this.early.delete(docId)
+    return some
   }
 
   _onClose () {
@@ -558,6 +574,7 @@ export class SyncEngine extends EventEmitter {
   _onFrame (conn, type, docId, epoch, payload) {
     const doc = this.docs.get(docId)
     if (!doc && type === MSG.HELLO) this.emit('unknown', docId) // (someone has begun a conversation with me, perhaps)
+    if (!doc && type === MSG.WANT) conn.keepEarly(docId, epoch, payload)
     if (!doc || !doc.active) return // a doc we don't have, or aren't syncing now
     const key = doc.keyFor(epoch)
     if (!key) return
@@ -587,6 +604,7 @@ export class SyncEngine extends EventEmitter {
 
     const link = doc.links.get(conn)
     if (!link || link.contentEpoch !== epoch) {
+      if (type === MSG.WANT) conn.keepEarly(docId, epoch, payload)
       if (link && doc.space) link.missed = true // (asked for once we're exchanging it; fileLinks)
       return
     }
@@ -742,6 +760,7 @@ export class SyncEngine extends EventEmitter {
       for (const update of this.outbox(doc.docId)) conn.send(MSG.UPDATE, doc.docId, contentEpoch, seal(doc.keyFor(contentEpoch), update))
     }
     this.chunks.pump(doc.docId) // someone new who may have chunks I'm waiting for
+    for (const [epoch, payload] of conn.takeEarly(doc.docId)) this._onFrame(conn, MSG.WANT, doc.docId, epoch, payload)
     if (doc._awareness.getStates().size) this._sendPresence(doc, conn)
   }
 

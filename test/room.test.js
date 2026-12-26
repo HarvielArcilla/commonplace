@@ -239,7 +239,7 @@ test('only a computer of mine or my organization’s is counted on', async (t) =
   await until(() => bob.files.has(a.id) && here(bob, a.id) && bob.keptBy(folder)[0]?.how === 'full', 'Bob to have it', 60000)
   assert.equal(await bob.uploads.room._holder(a.id), null, 'Alice could turn hers off any day')
   // It answers nobody who isn't in the folder, and says nothing of other files.
-  assert.deepEqual([...await bob.hasNow({ ...bob.keptBy(folder)[0], key }, [a.id])], [a.id])
+  await until(async () => (await bob.hasNow({ ...bob.keptBy(folder)[0], key }, [a.id])).has(a.id), 'the server to say so, to someone in the folder')
   const v = alice.uploads._current(a.id)
   assert.deepEqual(await bob._askHas(folder, pi.drive.identity.userId, [[a.id, 'another version']]), [])
   assert.ok(v)

@@ -30,7 +30,7 @@ export const CHUNK_SIZE = 256 * 1024
 const MAX_ASK = 32 // hashes per WANT
 const IN_FLIGHT = 8 // per connection per file
 const TIMEOUT_MS = 30e3
-const LACKS_MS = [10e3, 10 * 60e3] // someone without a chunk is asked again: at first after, and at most
+const LACKS_MS = [3e3, 10 * 60e3] // someone without a chunk is asked again: at first after, and at most
 
 export const sha256 = (data) => crypto.createHash('sha256').update(data).digest('hex')
 
@@ -184,7 +184,7 @@ export class ChunkExchange extends EventEmitter {
       const asked = this.inflight.get(key)
       if (!asked || asked.conn !== conn) return // not something I asked this peer for
       this.inflight.delete(key)
-      if (!this.blobs.write(hash, plain.subarray(32))) { this._lacks(conn, hash); this.pump(docId); return }
+      if (!this.blobs.write(hash, plain.subarray(32))) { this._lacks(conn, hash, Infinity); this.pump(docId); return }
       this.wanted.get(docId)?.delete(hash)
       if (!this.wanted.get(docId)?.size) this.wanted.delete(docId)
       this.emit('chunk', docId, hash)
@@ -201,9 +201,10 @@ export class ChunkExchange extends EventEmitter {
     }
   }
 
-  _lacks (conn, hash) {
+  // (least: whoever sent something else in its place isn't asked again.)
+  _lacks (conn, hash, least = 0) {
     const all = this.lacks.get(conn) || new Map()
-    const wait = Math.min(LACKS_MS[1], (all.get(hash)?.wait || LACKS_MS[0] / 2) * 2)
+    const wait = Math.max(least, Math.min(LACKS_MS[1], (all.get(hash)?.wait || LACKS_MS[0] / 2) * 2))
     all.set(hash, { until: Date.now() + wait, wait })
     this.lacks.set(conn, all)
   }
