@@ -35,8 +35,8 @@ function build (v, key) {
     const lat = dots.map((d) => latOf(d.xy[1]))
     return [Math.min(...lon), Math.min(...lat), Math.max(...lon), Math.max(...lat)]
   }
-  // (Never so close that there's no coast to tell where it is by.)
-  const plate = mapPlate({ label: $t('Map of records'), bounds, paint, closest: 2 ** 15 })
+  // (Without streets, never so close that there's no coast to tell where it is by.)
+  const plate = mapPlate({ label: $t('Map of records'), bounds, paint, lines: () => dots.map((d) => [d.xy]), closest: (streets) => (streets ? 2 ** 23 : 2 ** 15) })
 
   function paint (g, c, px) {
     seen = []

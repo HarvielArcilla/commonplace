@@ -229,6 +229,8 @@ if (window !== window.top) {
   viewDrawing: (src) => ipcRenderer.invoke('view:drawing', src),
   pdfPart: (dir, name) => ipcRenderer.invoke('view:pdfPart', dir, name),
   cadReader: (how) => ipcRenderer.invoke('view:cadReader', how),
+  mapTile: (tile, ask) => ipcRenderer.invoke('map:tile', tile, ask),
+  keepMap: (tiles) => ipcRenderer.invoke('map:keep', tiles),
   viewMap: (src) => ipcRenderer.invoke('view:map', src),
   viewArchive: (src) => ipcRenderer.invoke('view:archive', src),
   viewEntry: (src) => ipcRenderer.invoke('view:entry', src),

@@ -170,6 +170,7 @@ function openProfileDialog (page = null) {
   cp.getSettings().then((x) => {
     $('#setting-spellcheck').checked = x.spellcheck
     $('#setting-pictures').checked = x.readPictures
+    $('#setting-maps').checked = x.onlineMaps === true
     for (const r of document.querySelectorAll('#setting-theme input')) r.checked = r.value === x.theme
     setTheme(x.theme)
   }).catch(() => {})
@@ -243,6 +244,7 @@ cp.language().then(({ languages, chosen }) => {
     if (await confirmAction({ title: $t('Restart to change the language?'), body: $t('The new language is used the next time commonplace starts. Your open files are saved and reopen after the restart.'), confirm: $t('Restart now'), cancel: $t('Later'), danger: false })) cp.restart()
   })
 })
+$('#setting-maps').addEventListener('change', (e) => cp.setSettings({ onlineMaps: e.target.checked }))
 $('#setting-spellcheck').addEventListener('change', (e) => cp.setSettings({ spellcheck: e.target.checked }))
 $('#setting-theme').addEventListener('change', (e) => { setTheme(e.target.value); eachTab((tab) => tab.setTheme(e.target.value)); cp.setSettings({ theme: e.target.value }) })
 $('[data-action="profile"]').addEventListener('click', () => openProfileDialog())

@@ -19,6 +19,7 @@ An IP address indicates your approximate location and your internet provider. Co
 | STUN servers (Cloudflare and Google by default) | When you join a call | Nothing |
 | GitHub | When checking for updates | Nothing |
 | Google, on Windows and Linux | When the spell checker downloads a dictionary | The language |
+| [OpenFreeMap](https://openfreemap.org/privacy/), delivered through Cloudflare | If you choose to show streets on maps | The area you view, but not the file. Its access logs contain no IP addresses |
 | Hugging Face | Once, if you download the transcription model | Nothing. Transcription runs on your computer |
 | Your mail provider | If you connect a mailbox | What any mail app provides |
 
@@ -26,7 +27,7 @@ Someone who shares a file with you can also determine how many files and shared 
 
 When you remove someone, the remaining members move to a new network address for the file, which only they can derive, and disconnect from that person. If your computer was offline at the time, it follows as soon as it receives the change.
 
-Content that you open in commonplace, such as a web page, email or document, can’t load anything from the internet, so it can’t report that you opened it.
+Content that you open in commonplace, such as a web page, email or document, can’t load anything from the internet, so it can’t report that you opened it. The streets under a map are requested by commonplace, not by the file, and only from OpenFreeMap. The area around a file’s routes and places is saved, encrypted, the first time you open it, so opening it again requests nothing.
 
 ### Hiding your address from people you share with
 

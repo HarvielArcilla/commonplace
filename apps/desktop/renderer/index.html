@@ -154,7 +154,7 @@
         <h2>Always-on computers</h2>
         <div id="always-on"></div>
       </section>
-      <section id="profile-network" class="settings-page" data-page="network" data-words="bootstrap stun calls firewall ip address privacy hide location relay" hidden>
+      <section id="profile-network" class="settings-page" data-page="network" data-words="bootstrap stun calls firewall ip address privacy hide location relay maps streets openfreemap" hidden>
         <h2>Network</h2>
         <p class="fineprint-plain" id="network-summary"></p>
         <div class="computer-actions"><button type="button" class="btn" id="network-check">Check connection</button></div>
@@ -176,6 +176,9 @@
         <p class="fineprint-plain">Calls are encrypted and connect computers directly. To connect through routers, commonplace asks a STUN server for this computer’s public address. The server receives no other information. Calls on the same local network don’t need one. Enter one <code>stun:host:port</code> per line, or leave this empty to use no server.</p>
         <textarea id="network-stun" class="network-bootstrap" rows="2" spellcheck="false" placeholder="stun:stun.example.org:3478" aria-label="STUN servers"></textarea>
         <div class="computer-actions"><button type="button" class="btn" id="network-stun-save">Save</button></div>
+        <h4 class="settings-sub">Maps</h4>
+        <label class="check"><input type="checkbox" id="setting-maps"> Show streets on maps</label>
+        <p class="fineprint-plain">Streets come from OpenFreeMap, a free service with OpenStreetMap’s data. It receives this computer’s IP address and the area you view. The area around a file’s routes and places is saved the first time you open it, so opening it again requests nothing.</p>
       </section>
       <section id="profile-writing" class="settings-page" data-page="writing" data-words="theme dark light spelling dictionary" hidden>
         <h2>Appearance and language</h2>

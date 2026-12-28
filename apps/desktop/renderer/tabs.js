@@ -460,7 +460,8 @@ export function openSet (ids) {
   return () => { openSet(before); if (tabs.has(was)) show(was) }
 }
 
-export const eachTab = (fn) => { for (const t of tabs.values()) if (t.tab) fn(t.tab) }
+// (The one that's ready for the next file too.)
+export const eachTab = (fn) => { for (const t of tabs.values()) if (t.tab) fn(t.tab); spare?.loaded.then((tab) => tab && fn(tab)).catch(() => {}) }
 
 // The file in front, for calls (follow.js).
 const front = () => tabs.get(layout.focused(at))?.tab || null

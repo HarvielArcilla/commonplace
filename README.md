@@ -70,7 +70,7 @@ Each task has its own page with a shared description, status updates, comments a
 
 ## Tables
 
-commonTables stores structured records such as customers, inventory or content plans. Columns are typed, records link across tables and files, and each view has its own filters, sorting and grouping. Locations are shown on a built-in map, so no lookups leave your computer. Form responses can be added as records automatically.
+commonTables stores structured records such as customers, inventory or content plans. Columns are typed, records link across tables and files, and each view has its own filters, sorting and grouping. Place names are looked up on your computer, and records can be shown on a map with streets. Form responses can be added as records automatically.
 
 ![Deals grouped by stage in commonTables](docs/images/tables.png)
 
@@ -323,4 +323,4 @@ test/            end-to-end sync, access, conflict, history, relay, recovery and
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Map locations are from [GeoNames](https://www.geonames.org) (CC BY 4.0). The app includes the following open-source components under their own licenses: [OpenCascade](https://dev.opencascade.org) for solids (LGPL 2.1), [Tesseract](https://github.com/tesseract-ocr/tesseract) for text recognition and [PDF.js](https://mozilla.github.io/pdf.js/) (Apache 2.0), and [whisper.cpp](https://github.com/ggml-org/whisper.cpp) with OpenAI’s Whisper for speech recognition (MIT).
+MIT. See [LICENSE](LICENSE). Map locations are from [GeoNames](https://www.geonames.org) (CC BY 4.0). Streets on maps are © [OpenMapTiles](https://www.openmaptiles.org/) and © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, served by [OpenFreeMap](https://openfreemap.org) and drawn with [MapLibre](https://maplibre.org) (BSD). The app includes the following open-source components under their own licenses: [OpenCascade](https://dev.opencascade.org) for solids (LGPL 2.1), [Tesseract](https://github.com/tesseract-ocr/tesseract) for text recognition and [PDF.js](https://mozilla.github.io/pdf.js/) (Apache 2.0), and [whisper.cpp](https://github.com/ggml-org/whisper.cpp) with OpenAI’s Whisper for speech recognition (MIT).

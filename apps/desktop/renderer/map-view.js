@@ -16,7 +16,7 @@ export async function map (box, source, name, done, { cover = false } = {}) {
   const wide = Math.max(e - w, n - s)
 
   let along = null // where the pointer is on the climb, in metres
-  const plate = mapPlate({ label: $t('{name}, a map', { name }), bounds: () => data.bounds, paint, plain: cover, land: wide > 0.5 || !data.stats.distance })
+  const plate = mapPlate({ label: $t('{name}, a map', { name }), bounds: () => data.bounds, paint, plain: cover, lines: () => shapes.map((s) => s.xy), land: wide > 0.5 || !data.stats.distance })
 
   function paint (g, c, px) {
     // Areas, then lines, then places with their names.

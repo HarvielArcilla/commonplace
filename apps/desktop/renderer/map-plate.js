@@ -1,18 +1,15 @@
 // The sheet a map is drawn on, shared by routes from a file (map-view.js) and
 // places in a table (table-map.js): coastlines (Natural Earth, public domain),
-// degrees along the edge, a scale, and moving about in it. Everything comes
-// with the app and nothing is fetched, so where you look stays on this
-// computer.
+// degrees along the edge, a scale, and moving about in it. That much comes
+// with the app and needs no network. Streets go under it for whoever wants
+// them (map-streets.js).
 
 import { $t, locale } from '@commonplace/words'
 import { el } from './ui.js'
+import { EARTH, RAD, X, Y, latOf, lonOf } from './map-math.js'
+import { askForStreets, streetsUnder } from './map-streets.js'
 
-export const RAD = Math.PI / 180
-export const X = (lon) => (lon + 180) / 360
-export const Y = (lat) => { const s = Math.sin(Math.max(-85, Math.min(85, lat)) * RAD); return 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI) }
-export const lonOf = (x) => x * 360 - 180
-export const latOf = (y) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) / RAD
-export const EARTH = 40075016.7 // metres around
+export * from './map-math.js'
 
 // A coast that crosses the date line, kept in one piece (and drawn again
 // a world to each side, so neither edge of the map is missing it).
@@ -47,17 +44,22 @@ const step = (about) => { const p = 10 ** Math.floor(Math.log10(about)); return 
 // what's on it, with the page's colors (c('--ink')) and px([x, y]) to say
 // where. plain: a small one, with no degrees or scale. land: whether there's
 // any point in coastlines. closest: how far in "show it all" goes, in pixels
-// across the world.
-export function mapPlate ({ label, bounds, paint, plain = false, land: wantsLand = true, closest = 2 ** 27, was = null }) {
+// across the world (or a function of whether there are streets). lines(): what's
+// on it, [[[x, y], …], …], if streets may go under.
+export function mapPlate ({ label, bounds, paint, plain = false, land: wantsLand = true, closest = 2 ** 27, lines = null }) {
   const canvas = el('canvas', { class: 'map-canvas', tabindex: '0', role: 'img', 'aria-label': label })
   const stage = el('div', { class: 'map-stage' }, canvas)
-  const p = { canvas, stage, W: 0, H: 0, view: was } // view: { x, y: the middle; k: px across the whole world }
+  const p = { canvas, stage, W: 0, H: 0, view: null } // view: { x, y: the middle; k: px across the whole world }
+
+  let streets = null
 
   p.px = ([x, y]) => [(x - p.view.x) * p.view.k + p.W / 2, (y - p.view.y) * p.view.k + p.H / 2]
+  let moved = false // by hand: a window made smaller shows it all again until then
   p.home = () => {
+    moved = false
     const [w, s, e, n] = bounds()
     const [x0, x1, y0, y1] = [X(w), X(e), Y(n), Y(s)]
-    const k = Math.min((p.W - (plain ? 40 : 140)) / Math.max(x1 - x0, 1e-7), (p.H - (plain ? 40 : 120)) / Math.max(y1 - y0, 1e-7), closest)
+    const k = Math.min((p.W - (plain ? 40 : 140)) / Math.max(x1 - x0, 1e-7), (p.H - (plain ? 40 : 120)) / Math.max(y1 - y0, 1e-7), typeof closest === 'function' ? closest(Boolean(streets)) : closest)
     p.view = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, k: Math.max(k, p.W * 0.8) }
     p.draw()
   }
@@ -78,7 +80,10 @@ export function mapPlate ({ label, bounds, paint, plain = false, land: wantsLand
     g.lineJoin = g.lineCap = 'round'
     // The coast, unless we're too close in for it to be true.
     const across = W / view.k * 360
-    if (land && across > 1.5) {
+    streets?.follow()
+    const on = streets?.shown()
+    if (across > 1.5 && !land && !plain) coast().then(p.draw).catch(() => {})
+    if (land && across > 1.5 && !on) {
       g.beginPath()
       for (const ring of land) { p.trace(g, ring); g.closePath() }
       g.fillStyle = c('--desk')
@@ -87,7 +92,7 @@ export function mapPlate ({ label, bounds, paint, plain = false, land: wantsLand
       g.lineWidth = 0.75
       g.stroke()
     }
-    if (!plain) degrees(g, c, across)
+    if (!plain && !on) degrees(g, c, across)
     paint(g, c, p.px)
     if (!plain) scale(g, c)
   }
@@ -101,6 +106,8 @@ export function mapPlate ({ label, bounds, paint, plain = false, land: wantsLand
     g.fillStyle = c('--ink'); g.strokeStyle = c('--ink'); g.lineWidth = 1.25
     g.beginPath(); g.moveTo(24, H - 30); g.lineTo(24, H - 24); g.lineTo(24 + bw, H - 24); g.lineTo(24 + bw, H - 30); g.stroke()
     g.font = `italic 13px ${c('--serif')}`
+    g.strokeStyle = c('--paper'); g.lineWidth = 4
+    g.strokeText(far(bar), 24, H - 36)
     g.fillText(far(bar), 24, H - 36)
   }
 
@@ -134,9 +141,10 @@ export function mapPlate ({ label, bounds, paint, plain = false, land: wantsLand
     view.x += (x - W / 2) * (1 / view.k - 1 / k)
     view.y += (y - H / 2) * (1 / view.k - 1 / k)
     view.k = k
+    moved = true
     p.draw()
   }
-  const move = (dx, dy) => { const { view } = p; view.x -= dx / view.k; view.y = Math.max(0, Math.min(1, view.y - dy / view.k)); p.draw() }
+  const move = (dx, dy) => { const { view } = p; view.x -= dx / view.k; view.y = Math.max(0, Math.min(1, view.y - dy / view.k)); moved = true; p.draw() }
   canvas.addEventListener('wheel', (ev) => { ev.preventDefault(); const at = canvas.getBoundingClientRect(); p.zoom(Math.exp(-ev.deltaY * (ev.ctrlKey ? 0.01 : 0.0018)), ev.clientX - at.left, ev.clientY - at.top) }, { passive: false })
   canvas.addEventListener('pointerdown', (ev) => { canvas.setPointerCapture(ev.pointerId); canvas.classList.add('moving') })
   canvas.addEventListener('pointermove', (ev) => { if (canvas.hasPointerCapture(ev.pointerId)) move(ev.movementX, ev.movementY) })
@@ -147,20 +155,22 @@ export function mapPlate ({ label, bounds, paint, plain = false, land: wantsLand
   })
 
   const fit = () => {
-    const first = !p.view
+    const whole = !p.view || !moved
     p.W = stage.clientWidth
     p.H = stage.clientHeight
     const r = Math.min(2, devicePixelRatio)
     canvas.width = p.W * r
     canvas.height = p.H * r
-    if (first && p.W) p.home(); else p.draw()
+    if (whole && p.W) p.home(); else p.draw()
   }
   const watch = new ResizeObserver(fit)
   watch.observe(stage)
-  const theme = new MutationObserver(p.draw)
+  const theme = new MutationObserver(() => { streets?.theme(); p.draw() })
   theme.observe(document.documentElement, { attributeFilter: ['data-theme'] })
   if (wantsLand) coast().then(p.draw).catch(() => {})
-  p.stop = () => { watch.disconnect(); theme.disconnect(); cancelAnimationFrame(due) }
+  let stopped = false
+  if (lines && !plain) askForStreets(p, () => { if (stopped) return; streets = streetsUnder(p, lines); if (p.W && typeof closest === 'function') p.home(); else p.draw() }).catch(() => {})
+  p.stop = () => { stopped = true; streets?.stop(); watch.disconnect(); theme.disconnect(); cancelAnimationFrame(due) }
   // (A picture of it as it stands.)
   p.still = async () => { if (wantsLand) await coast().catch(() => {}); fit(); p.paint(); return canvas.toDataURL('image/png') }
   p.buttons = () => [

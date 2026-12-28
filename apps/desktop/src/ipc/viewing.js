@@ -106,6 +106,9 @@ export function registerViewing (handle, main) {
     return fs.readFile(path.join(main.here, 'pdf', dir, name))
   })
   handle('view:map', orDamaged(async (_e, src) => { const s = await viewSource(src); return readPlaces(s.bytes, s.ext) }))
+  // The streets under one (map-tiles.js).
+  handle('map:tile', (_e, tile, ask) => main.mapTiles.tile(tile, { ask: ask === true }))
+  handle('map:keep', (_e, tiles) => main.mapTiles.keep(Array.isArray(tiles) ? tiles : []))
   // Inside an archive: what's there, one file of it, and a copy of one.
   handle('view:archive', (_e, src) => { const s = fileSource(src); return listArchive(s.bytes, ARCHIVE_AS[s.ext] || s.ext, s.name) })
   // Everything in it, into a new folder beside it in the Drive.

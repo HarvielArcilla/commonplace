@@ -51,6 +51,7 @@ import { PAGE_SCHEME_DEF, servePages, keepForPage, isPage, PAGE_SCHEME } from '.
 import { LocalDocs, CODE_TOO, LOCAL_SCHEME_DEF, serveLocal } from './local-docs.js'
 import { writeDeck } from '@commonplace/slides/deck-write'
 import { readXls, readPpt, readDoc } from '@commonplace/formats/old-office'
+import { MapTiles } from './map-tiles.js'
 import { viewerKind, readPsdLayers } from './viewers.js'
 import { VideoSaves } from './video-save.js'
 import { KINDS, readOther, letters, letterFiles } from './other-files.js'
@@ -120,6 +121,7 @@ const git = new Git()
 let ai = null // { access, server, bridge }: AI tools let in here (ai/)
 const tex = new Typesetter()
 let runs = null // notebooks' code, running here when asked to (run/)
+let mapTiles = null // the streets under maps (map-tiles.js)
 let localDocs = null // ...and their files open to edit (local-docs.js)
 function roomFor (dir, bytes) {
   let left = Infinity
@@ -715,6 +717,7 @@ function handle (channel, fn) {
 const main = {
   whenHere,
   get forms () { return forms },
+  get mapTiles () { return mapTiles },
   get drive () { return drive },
   get hereOn () { return hereOn },
   get words () { return words },
@@ -1213,11 +1216,12 @@ function registerIpc () {
   handle('policy:reset', () => drive.resetPolicy())
   handle('people:block', (_e, userId, name) => drive.block(userId, name))
   handle('people:unblock', (_e, userId) => drive.unblock(userId))
-  const appSettings = (s = readSettings()) => ({ spellcheck: s.spellcheck !== false, readPictures: s.readPictures !== false, theme: THEMES.includes(s.theme) ? s.theme : 'system' })
+  const appSettings = (s = readSettings()) => ({ spellcheck: s.spellcheck !== false, readPictures: s.readPictures !== false, onlineMaps: s.onlineMaps ?? null, theme: THEMES.includes(s.theme) ? s.theme : 'system' })
   handle('settings:get', () => appSettings())
   handle('settings:set', (_e, patch = {}) => {
     const changes = {}
     if ('readPictures' in patch) changes.readPictures = patch.readPictures !== false
+    if ('onlineMaps' in patch) changes.onlineMaps = patch.onlineMaps === true
     if ('spellcheck' in patch) changes.spellcheck = patch.spellcheck !== false
     if (THEMES.includes(patch.theme)) changes.theme = patch.theme
     const next = appSettings(writeSettings(changes))
@@ -1375,6 +1379,7 @@ async function startDrive () {
   // COMMONPLACE_CHECKPOINT_SECONDS shortens the pause before a version is saved (for testing).
   const pause = Number(process.env.COMMONPLACE_CHECKPOINT_SECONDS) * 1000
   // (Spaces are kept as real files in ~/commonplace unless Sealed or stopped.)
+  mapTiles = new MapTiles({ dir: path.join(app.getPath('userData'), 'map-tiles'), key: storageKey, version: app.getVersion(), allowed: () => readSettings().onlineMaps === true, server: process.env.COMMONPLACE_MAP_SERVER || undefined })
   drive = new Drive({ dataDir: app.getPath('userData'), storageKey, filesRoot: process.env.COMMONPLACE_FILES_ROOT || path.join(app.getPath('home'), 'commonplace'), apps: APPS, swarm: swarmOptions(), history: pause ? { idleMs: pause } : {}, makeThumb, clearTemp, readWords: wordsOf, wordsShown: { may: mayShowWords, read: wordsShown, when: () => readSettings().readPictures !== false && !powerMonitor.isOnBatteryPower() }, appVersion: app.getVersion() })
   drive.on('error', (err) => console.error('[commonplace]', err))
   mail = new Mail(drive)

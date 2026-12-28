@@ -211,6 +211,8 @@ Highlights and notes can be shared as comments or kept private. **PDF tools** re
 
 ### Databases and other files
 
+**Maps.** Routes and places (`.gpx`, `.kml`, `.kmz`, `.geojson`) show on a map with their distance and elevation. The first time, commonplace asks whether to show streets, paths and place names, which come from [OpenFreeMap](https://openfreemap.org). The file’s own area is saved for offline use. Change this in **Settings → Network → Maps**.
+
 SQLite databases on your computer are edited in place, including SQL queries and tables with a million rows. Images, video, audio and data files open in a viewer, and any text file can be edited. Files can be up to 100 MB each by default. See [FILES.md](FILES.md).
 
 ## Working together

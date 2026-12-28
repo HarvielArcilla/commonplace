@@ -348,6 +348,14 @@ Both have links (Ctrl/Cmd+click opens them in the browser), LaTeX math rendered 
 
 **3D models (`packages/solids`).** A file is steps, sketches, values and drawings, as fields; shapes are never kept. `build.js` works them out with OpenCascade, compiled to WebAssembly, in a worker of the window (`renderer/solid-worker.js`), and keeps what each step came to, so a change is redone from there on ([Steps.lean](../proofs/Steps.lean)). A face or an edge is named by the step and the piece of sketch it came from (`names.js`), not by number, so a fillet stays on its edge when something earlier changes. `solve.js` is the sketch solver. One that never ends is stopped, and only its worker with it.
 
+**Streets under maps (`desktop/src/map-tiles.js`, `renderer/map-plan.js`, `map-streets.js`, `map-style.js`).** The plate (`map-plate.js`) draws what's in the file, and works without a network. Under it, MapLibre draws vector tiles from OpenFreeMap, in our own colors and typeface (no style, font or icon is fetched). The service runs on donations, so it's asked for little:
+
+- *Kept*: `map-plan.js` lists what a file needs, up to 40 tiles and 6 MB: what's in sight when it opens, then its route closer and closer in, a whole level at a time. They're kept for half a year under this computer's storage key, by names that don't tell where they are; 100 MB for all files.
+- *Not kept*: anywhere else is fetched once the map has been still for a quarter of a second, so the levels passed on the way in or out aren't, and is held in memory only.
+- *Never asked for*: the world from far away (below zoom 5), which the app's own coastlines do; and anything deeper than zoom 14, which is drawn larger instead.
+
+The window can't reach the network: tiles come through the background process, from that one host, four at a time.
+
 **Words in pictures, and what's said (`desktop/src/ocr-worker.js`, `speech.js`).** Tesseract and whisper.cpp, both as WebAssembly in threads of their own with a time and memory limit (`asking.js`), so a file made to be hard costs only itself. Nothing's sent anywhere: the reader comes with the app, and the speech model is fetched once, checked by its hash, when somebody first wants it. In a call, each computer writes down the voices it hears, so who said what is known by whose sound it was.
 
 **Mail that's sent (`desktop/src/mail-send.js`).** A draft is claimed in the file by the computer that will send it, marked as going, and only then given to the server; one found marked as going after a restart is never sent again by itself ([Once.lean](../proofs/Once.lean)). Which servers an account signs in to is kept with its password on that computer, not read from the mailbox, which others can change.

@@ -2659,6 +2659,7 @@ body:is(.nav-folded, .nav-narrow) .nav-item .status-mark { position: absolute; m
 .model-stage canvas:active, .map-canvas.moving { cursor: grabbing; }
 .model-stage canvas:focus-visible, .map-canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--mark); }
 .view-caption { display: flex; align-items: center; gap: 20px; padding: 8px 12px 8px 24px; border-top: 1px solid var(--rule); font: 14px var(--serif); font-variant-numeric: oldstyle-nums; color: var(--ink-soft); }
+.view-caption > * { flex: none; white-space: nowrap; } .view-caption > span:not(.view-caption-gap), .view-caption > strong { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .view-caption > .view-caption-gap { flex: 1 0 0; } @media (max-width: 860px) { .view-caption { gap: 12px; padding-left: 16px; } }
 .view-caption strong { font-weight: 600; color: var(--ink); }
 .view-caption-gap { flex: 1; }
 .climb { position: relative; padding: 0 24px 6px; border-top: 1px solid var(--rule); }
@@ -3912,3 +3913,11 @@ body:is(.nav-folded, .nav-narrow) .nav-in { padding-left: 0; }
 .space-limit-files span { font-size: 13px; color: var(--ink-soft); } .space-limit-files .only { color: var(--warn); } .space-limit-files .size { flex: none; font-variant-numeric: tabular-nums; }
 .space-limit-sum { margin: 12px 0 0; font-size: 14px; }
 .status-away .icon, .kept-icon .icon { color: var(--ink-faint); } .kept-icon { display: inline-flex; vertical-align: -3px; margin-right: 6px; }
+/* Streets under a map (map-streets.js). */
+.map-under { position: absolute; inset: 0; pointer-events: none; } .map-under[hidden] { display: none; }
+.map-under canvas { position: absolute; inset: 0; }
+.map-credit { position: absolute; right: 0; bottom: 0; margin: 0; padding: 2px 8px; border-top-left-radius: 6px; background: color-mix(in srgb, var(--paper) 82%, transparent); color: var(--ink-soft); font: 11px/1.5 var(--ui); } .map-credit[hidden] { display: none; }
+.map-credit a { color: inherit; text-decoration: none; } .map-credit a:hover { text-decoration: underline; }
+.map-ask { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 18px; width: min(620px, calc(100% - 32px)); padding: 12px 14px 12px 18px; border: 1px solid var(--rule); border-radius: 12px; background: var(--paper); box-shadow: 0 6px 24px rgb(var(--shade) / .12); }
+.map-ask p { flex: 1; margin: 0; font: 13px/1.5 var(--ui); color: var(--ink-soft); } .map-ask strong { color: var(--ink); } .map-ask-buttons { display: flex; flex: none; gap: 6px; }
+@media (max-width: 860px) { .map-ask { flex-direction: column; align-items: stretch; gap: 10px; } .map-ask-buttons { justify-content: flex-end; } }

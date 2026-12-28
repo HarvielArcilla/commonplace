@@ -164,8 +164,8 @@ files that have moved off.
    highlights and notes work the same. Subtitles (.srt, .vtt, .ass)
    saved beside a video show on it. 3D models (.stl, .obj, .ply, .3mf,
    .glb, .gltf, .fbx, .dae, .usdz) turn and zoom; maps (.gpx, .kml, .kmz,
-   .geojson, .topojson) are drawn here with distance and climb, and nothing
-   is fetched; .zip, .tar and .tar.gz open like folders.
+   .geojson, .topojson) are drawn here with distance and climb, with streets
+   under them for whoever wants them; .zip, .tar and .tar.gz open like folders.
    CAD: solids (.step, .iges, .brep) as 3D models, .dxf drawings on paper.
    Photoshop (.psd, .psb), Illustrator (.ai, by the PDF inside it), Sketch,
    Procreate and Krita by the picture they keep; HEIC on every system;

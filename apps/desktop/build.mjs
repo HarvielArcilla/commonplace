@@ -47,6 +47,20 @@ await build({
   logLevel: 'warning'
 })
 
+// The streets under a map (MapLibre), which reads its tiles in a worker.
+await build({
+  entryPoints: { 'map-worker': '../../node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs' },
+  outdir: 'renderer/dist',
+  outExtension: { '.js': '.cjs' }, // (told apart by this: a plain script, not a module)
+  bundle: true,
+  format: 'iife',
+  platform: 'browser',
+  target: ['chrome130'],
+  minify: true,
+  logLevel: 'warning'
+})
+fs.copyFileSync('../../node_modules/maplibre-gl/LICENSE.txt', 'renderer/dist/maplibre-LICENSE.txt')
+
 // commonMusic's slow work, and what records (on the audio thread).
 await build({
   entryPoints: { 'music-worker.bundle': 'renderer/music-worker.js', 'music-capture': 'renderer/music-capture.js' },
