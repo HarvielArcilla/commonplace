@@ -785,7 +785,7 @@ function renderToolbar (v) {
       tool('shape', $t('Shapes and lines'), icons.shape, (b) => shapeMenu(v, b, (id) => addAndSelect(v, id))),
       tool('image', $t('Image or content from another file'), icons.image, (b) => openMenu(b, [
         { label: $t('Image from this computer…'), onSelect: () => insertImage(v) },
-        { label: $t('From another file…'), hint: $t('A chart, cells, a slide, a drawing, a photo or tasks'), onSelect: () => insertEmbed(v) }
+        { label: $t('From another file…'), hint: $t('A chart, cells, a slide, a drawing, a photo, a map or tasks'), onSelect: () => insertEmbed(v) }
       ], { label: $t('Insert') })),
       tool('table', $t('Table'), icons.table, (b) => { const s = selectedEl(v); if (s?.type === 'table') tableMenu(v, b, s); else insertTable(v, b, (id) => addAndSelect(v, id), () => insertEmbed(v, ['sheet', 'table'])) }),
       tool('chart', $t('Chart'), icons.chart, (b) => { const s = selectedEl(v); if (s?.type === 'chart') chartPanel(v, s.id); else insertChart(v, b, (id) => { addAndSelect(v, id); chartPanel(v, id) }, () => insertEmbed(v, ['sheet'])) })

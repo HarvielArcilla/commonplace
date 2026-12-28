@@ -16,6 +16,7 @@ import { connectorPoints, midpoint } from '@commonplace/whiteboard/diagram'
 import { $, el } from './ui.js'
 import { press } from './toolbar.js'
 import { bindText } from './bind-text.js'
+import { embedsMenu } from './embed.js'
 import { META } from '@commonplace/core/container'
 
 const NS = 'http://www.w3.org/2000/svg'
@@ -113,6 +114,7 @@ export function mountCanvas (o, app) {
     foot: () => [v.zoom],
     margin: v.margin ? { element: v.margin } : app.margin, // (an app's setup can give it one)
     notes: () => app.notes(v),
+    more: () => [embedsMenu(o)],
     preview (update) {
       const ydoc = new Y.Doc()
       Y.applyUpdate(ydoc, update)

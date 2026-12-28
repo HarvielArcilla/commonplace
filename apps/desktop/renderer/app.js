@@ -171,6 +171,7 @@ function openProfileDialog (page = null) {
     $('#setting-spellcheck').checked = x.spellcheck
     $('#setting-pictures').checked = x.readPictures
     $('#setting-maps').checked = x.onlineMaps === true
+    $('#setting-globe').checked = x.globeMaps
     for (const r of document.querySelectorAll('#setting-theme input')) r.checked = r.value === x.theme
     setTheme(x.theme)
   }).catch(() => {})
@@ -244,6 +245,7 @@ cp.language().then(({ languages, chosen }) => {
     if (await confirmAction({ title: $t('Restart to change the language?'), body: $t('The new language is used the next time commonplace starts. Your open files are saved and reopen after the restart.'), confirm: $t('Restart now'), cancel: $t('Later'), danger: false })) cp.restart()
   })
 })
+$('#setting-globe').addEventListener('change', (e) => cp.setSettings({ globeMaps: e.target.checked }))
 $('#setting-maps').addEventListener('change', (e) => cp.setSettings({ onlineMaps: e.target.checked }))
 $('#setting-spellcheck').addEventListener('change', (e) => cp.setSettings({ spellcheck: e.target.checked }))
 $('#setting-theme').addEventListener('change', (e) => { setTheme(e.target.value); eachTab((tab) => tab.setTheme(e.target.value)); cp.setSettings({ theme: e.target.value }) })
@@ -287,8 +289,8 @@ function showUpdate (u) {
   note.title = u.changes.length ? $t('What\'s new:\n{changes}', { changes: u.changes.join('\n') }) : ''
   note.replaceChildren(
     el('span', {}, u.installing ? (u.selfInstall ? $t('Restarting to update…') : installer ? $t('Downloading the new version…') : $t('Updating commonplace…')) : u.downloaded ? $t('The new version has been downloaded and verified. Its installer is open.') : $t('A new version of commonplace is available ({what}).{hasVerified, select, true { Signed by the project.} other {}}', { what, hasVerified: Boolean(u.verified) })),
-    u.problem ? el('span', { class: 'update-problem' }, u.problem) : null,
-    u.installing || u.downloaded ? null : u.canInstall
+    u.problem ? el('span', { class: 'update-problem' }, u.problem) : '',
+    u.installing || u.downloaded ? '' : u.canInstall
       ? el('button', { type: 'button', class: 'btn btn-primary', onclick: () => confirmUpdate(installer) }, installer ? $t('Download and install') : $t('Update and restart'))
       : el('button', { type: 'button', class: 'btn', onclick: () => cp.openUpdatePage() }, $t('What’s new')))
   note.hidden = false

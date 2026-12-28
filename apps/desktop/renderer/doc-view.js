@@ -14,6 +14,7 @@
 //   paint-view.js   paintings
 //   music-view.js   songs
 //   solid-view.js   3D models
+//   maps-view.js    maps
 //   dashboard-view.js   dashboards
 //   project-view.js projects
 //   file-view.js    uploaded files
@@ -51,7 +52,7 @@ import { mountContacts } from './contacts-view.js'
 import { mountWhiteboard } from './whiteboard-view.js'
 import { mountDesign } from './design-view.js'
 import { mountForm } from './form-view.js'
-import { mountFile } from './file-view.js'
+import { mountFile, asStored } from './file-view.js'
 import { mountLocalFile } from './local-file.js'
 import { mountCode } from './code-view.js'
 import { mountNotebook } from './notebook-view.js'
@@ -74,7 +75,7 @@ const { joinCall, callIn, callLabel, onCallsChanged } = shell.calls
 
 // (One whose code is big, and read when a file of its kind is first opened.)
 const later = (load) => Object.assign(() => {}, { load })
-const VIEWS = { markdown: mountDocs, paged: mountDocs, sheet: mountSheet, table: mountTable, slides: mountSlides, calendar: mountCalendar, mail: mountMail, contacts: mountContacts, whiteboard: mountWhiteboard, design: mountDesign, form: mountForm, file: mountFile, code: mountCode, notebook: mountNotebook, paint: mountPaint, music: mountMusic, solid: later(() => import('./solid-view.js').then((m) => m.mountSolid)), dashboard: mountDashboard, project: mountProject, requests: mountRequests, task: mountTask }
+const VIEWS = { markdown: mountDocs, paged: mountDocs, sheet: mountSheet, table: mountTable, slides: mountSlides, calendar: mountCalendar, mail: mountMail, contacts: mountContacts, whiteboard: mountWhiteboard, design: mountDesign, form: mountForm, file: mountFile, code: mountCode, notebook: mountNotebook, paint: mountPaint, music: mountMusic, solid: later(() => import('./solid-view.js').then((m) => m.mountSolid)), map: later(() => import('./maps-view.js').then((m) => m.mountMaps)), dashboard: mountDashboard, project: mountProject, requests: mountRequests, task: mountTask }
 
 const TOGETHER_MS = 40
 
@@ -147,20 +148,22 @@ export async function openDocument (docId, { focusTitle = false, initialContent 
   let timer = 0
   const flush = () => { clearTimeout(timer); timer = 0; if (batch.size) cp.sendUpdate(docId, batch.take()) }
   const later = () => { timer = 0; if (batch.size) { flush(); timer = setTimeout(later, TOGETHER_MS) } }
+  // (An upload shown in its app is only to look at: nothing of it goes back.)
+  const stored = opened.file.stored || null
   ydoc.on('update', (update, origin) => {
-    if (origin === 'main') return
+    if (origin === 'main' || stored) return
     batch.add(update)
     if (!timer) { flush(); timer = setTimeout(later, TOGETHER_MS) }
   })
   window.addEventListener('pagehide', flush)
   awareness.on('update', ({ added, updated, removed }, origin) => {
-    if (origin === 'main') return
+    if (origin === 'main' || stored) return
     cp.sendAwareness(docId, awarenessProtocol.encodeAwarenessUpdate(awareness, added.concat(updated, removed)))
   })
   // Background process -> window.
   const cleanup = [
     flush, () => window.removeEventListener('pagehide', flush),
-    cp.onDocUpdate((id, update) => { if (id === docId) Y.applyUpdate(ydoc, update, 'main') }),
+    cp.onDocUpdate((id, update) => { if (id === docId && !stored) Y.applyUpdate(ydoc, update, 'main') }),
     cp.onDocAwareness((id, update) => { if (id === docId) awarenessProtocol.applyAwarenessUpdate(awareness, update, 'main') })
   ]
 
@@ -170,7 +173,7 @@ export async function openDocument (docId, { focusTitle = false, initialContent 
   let authored = ydoc.getMap(AUTHORS).has(String(ydoc.clientID))
   const mayEdit = () => editorRole(state.files.find((x) => x.docId === docId)?.role)
   ydoc.on('update', (_u, origin) => {
-    if (authored || origin === 'main' || !mayEdit()) return
+    if (authored || origin === 'main' || stored || !mayEdit()) return
     authored = true
     queueMicrotask(() => { if (!ydoc.isDestroyed) ydoc.getMap(AUTHORS).set(String(ydoc.clientID), { userId: state.me.userId }) })
   })
@@ -180,12 +183,17 @@ export async function openDocument (docId, { focusTitle = false, initialContent 
   desk.className = `desk desk-${kind}`
   setToolbar([])
   // (A file on this computer, opened where it is: local-view.js.)
-  const o = { docId, kind, ydoc, awareness, editor: null, paper: null, pages: 1, zoom: 1, cleanup, flush, view: null, local: opened.file.local || null }
+  const o = { docId, kind, ydoc, awareness, editor: null, paper: null, pages: 1, zoom: 1, cleanup, flush, view: null, local: opened.file.local || null, stored: stored && { ...stored, version: versionOf(opened.file) } }
+  o.again = () => openDocument(docId)
   o.refreshMargin = () => { if (state.open === o) renderDocMargin() }
   state.open = o
   const mount = VIEWS[kind]?.load ? await VIEWS[kind].load() : VIEWS[kind] || mountDocs
   if (state.open !== o) return false
   o.view = mount(o, { initialContent, connect })
+  if (stored) {
+    o.view = asStored(o)
+    if (stored.left) toast($t('This file also contains {left}, which isn’t shown here.', { left: stored.left }), null, { timeout: 7000 })
+  }
   cp.diskPath(docId).then((p) => { if (p && state.open === o) { o.diskPath = p; renderDocMargin() } }).catch(() => {})
   $('[data-action="history"]').hidden = Boolean(o.local) || Boolean(o.view.noHistory)
   // On this computer: just the file. Sharing it means a copy in My Drive.
@@ -225,6 +233,9 @@ export async function openDocument (docId, { focusTitle = false, initialContent 
   setTimeout(() => { if (state.open === o) offerTour(kind) }, 700) // (once it's drawn)
   return true
 }
+
+// What says that an upload is as it was.
+const versionOf = (file) => (file?.upload?.ready ? `${file.upload.at}|${file.upload.size}` : '')
 
 // A file on this computer that's shown as it is, in a tab of its own: it
 // has no document behind it, and nothing of it is sent anywhere.
@@ -271,11 +282,12 @@ export function showPreview (update) {
 }
 
 // The family name of the app a kind of file opens in.
-const BRANDS = { markdown: 'commonDocs', paged: 'commonDocs', sheet: 'commonSheets', table: 'commonTables', slides: 'commonSlides', requests: 'commonProjects', task: 'commonProjects', calendar: 'commonCalendar', mail: 'commonMail', contacts: 'commonContacts', whiteboard: 'commonBoard', design: 'commonDesign', form: 'commonForms', code: 'commonCode', notebook: 'commonNotebook', paint: 'commonPaint', music: 'commonMusic', solid: 'commonSolids', dashboard: 'commonSheets', project: 'commonProjects' }
+const BRANDS = { markdown: 'commonDocs', paged: 'commonDocs', sheet: 'commonSheets', table: 'commonTables', slides: 'commonSlides', requests: 'commonProjects', task: 'commonProjects', calendar: 'commonCalendar', mail: 'commonMail', contacts: 'commonContacts', whiteboard: 'commonBoard', design: 'commonDesign', form: 'commonForms', code: 'commonCode', notebook: 'commonNotebook', paint: 'commonPaint', music: 'commonMusic', solid: 'commonSolids', map: 'commonMaps', dashboard: 'commonSheets', project: 'commonProjects' }
 function appBrand (kind, title = '') {
   if (BRANDS[kind]) return BRANDS[kind]
   const ext = String(title).toLowerCase().split('.').pop()
   if (['epub', 'mobi', 'azw3', 'azw', 'prc', 'fb2'].includes(ext)) return 'commonBooks'
+  if (['gpx', 'kml', 'kmz', 'geojson', 'topojson'].includes(ext)) return 'commonMaps'
   if (ext === 'vcf' || ext === 'vcard') return 'commonContacts'
   if (ext === 'eml' || ext === 'mbox' || ext === 'emlx' || ext === 'msg' || ext === 'pst' || ext === 'ost') return 'commonMail'
   if (ext === 'html' || ext === 'htm' || ext === 'xhtml') return 'commonCode'
@@ -294,7 +306,7 @@ function showBrand (kind, title) {
 }
 
 // What an upload that opens in each of these holds, for its icon.
-const HOLDS_OF = { commonPhotos: 'image', commonVideo: 'video', commonBooks: 'book', commonContacts: 'contacts', commonMail: 'mail', commonCode: 'webpage' }
+const HOLDS_OF = { commonMaps: 'map', commonPhotos: 'image', commonVideo: 'video', commonBooks: 'book', commonContacts: 'contacts', commonMail: 'mail', commonCode: 'webpage' }
 // The apps for pictures, drawings and film have a look of their own: dark
 // and without color round the picture, so its own colors read true.
 const STUDIO = new Set(['commonPhotos', 'commonVideo', 'commonPaint', 'commonDesign', 'commonMusic', 'commonSolids'])
@@ -370,7 +382,7 @@ function applyAccess () {
   const file = state.files.find((f) => f.docId === o.docId)
   // Not after my access ended, nor as a guest while the owner is away.
   // (A file on this computer is mine to change; its name changes from its folder.)
-  const writable = o.local ? true : can(file, 'edit')
+  const writable = o.local ? true : !o.stored && can(file, 'edit')
   o.view.setEditable(writable)
   $('#doc-title').readOnly = !writable || Boolean(o.closePreview) || Boolean(o.local)
   $('[data-action="comments"]').hidden = !reviewable(o) || file?.role === 'respondent'
@@ -391,8 +403,10 @@ function applyAccess () {
 export function renderDocMargin () {
   const o = state.open
   if (!o?.view) return
-  applyAccess()
   const file = state.files.find((f) => f.docId === o.docId)
+  // (A new version came in, or this computer's copy went.)
+  if (o.stored && file && !o.leaving && versionOf(file) !== o.stored.version) { o.leaving = true; o.again().catch((err) => toast(cleanError(err))); return }
+  applyAccess()
   const conflicts = file?.conflicts || []
   const notes = file ? statusNotes(file, { detailed: true }) : []
   if (o.closePreview) notes.unshift({ text: $t('You’re viewing an earlier version. Nothing changes unless you restore it.'), cls: 'warn' })

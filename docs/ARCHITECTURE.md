@@ -302,7 +302,13 @@ Both have links (Ctrl/Cmd+click opens them in the browser), LaTeX math rendered 
 
 **Pages written from other files (`desktop/src/written-pages.js`).** A meeting's notes, a project's update and jottings are ordinary Markdown pages, written once from what's in the calendar or the tasks. An event remembers its pages by day (`page:2027-04-05`), so everyone opens the same one.
 
-**Maps (`renderer/map-plate.js`).** One map sheet draws both map files and commonTables' map view, from outlines and a list of towns in the app. A place is `{ name, lat, lon }`.
+**Maps (`renderer/map-plate.js`).** One map sheet draws map files, commonTables' map view and commonMaps, from outlines and a list of towns in the app. A place in a table is `{ name, lat, lon }`.
+
+**The globe (`renderer/map-lines.js`, `map-world.js`).** Far out, the sheet is a globe; from zoom 4.3 to 5.5 each point moves from where it is on the globe to where it is in Mercator, and the streets start once it's flat. Every line is made ready once: how much each of its points matters is worked out (Douglas-Peucker), so a frame draws only those that move it by more than half a pixel, which is a few thousand of the world's 100,000. An outline that goes round the back is brought out to the edge of the globe, and the disc is filled once more if it goes around the far side's middle; `test/map-globe.test.js` checks land and sea from every side.
+
+**commonMaps (`packages/maps`, `renderer/maps-view.js`).** Items and layers are fields, with an item's points as one value. On disk a map is GeoJSON (`.map.geojson`), an item to a line, with ids, so a script's change comes back as a change to that item. Long recordings are thinned to 1.5 m as they come in.
+
+**Uploads in their own format (`desktop/src/stored-docs.js`).** A Word file or a workbook that wasn't converted is read into a document in memory, by the same code that edits files in place, and shown in its app read-only. Nothing of it is stored or synced. Text files that are something to look at (`shownWhole`: maps, mail, models, calendars) stay uploads wherever they come in, by the window or by the folder on disk.
 
 **What's written down (`core/whole.js`).** Settings, keys and lists are written beside the old ones, flushed to the disk and then put in their place. A damaged one is put aside as `.damaged`, never written over; a key that can't be read is an error, never a reason to make a new one. Logs of edits are cut back to their last whole edit before anything is added.
 
@@ -352,7 +358,7 @@ Both have links (Ctrl/Cmd+click opens them in the browser), LaTeX math rendered 
 
 - *Kept*: `map-plan.js` lists what a file needs, up to 40 tiles and 6 MB: what's in sight when it opens, then its route closer and closer in, a whole level at a time. They're kept for half a year under this computer's storage key, by names that don't tell where they are; 100 MB for all files.
 - *Not kept*: anywhere else is fetched once the map has been still for a quarter of a second, so the levels passed on the way in or out aren't, and is held in memory only.
-- *Never asked for*: the world from far away (below zoom 5), which the app's own coastlines do; and anything deeper than zoom 14, which is drawn larger instead.
+- *Never asked for*: the world from far away (below zoom 6), which the app's own coastlines, borders and towns do; and anything deeper than zoom 14, which is drawn larger instead.
 
 The window can't reach the network: tiles come through the background process, from that one host, four at a time.
 

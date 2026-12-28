@@ -30,6 +30,7 @@
 | **commonBoard** | Whiteboards, flowcharts and diagrams |
 | **commonDesign** | Vector graphics, components, automatic layout, publications for print, prototypes and motion |
 | **commonSolids** | Parametric 3D modeling, with technical drawings and export for 3D printing and manufacturing |
+| **commonMaps** | Places, routes and areas on a globe or street map, with layers and notes |
 | **commonPaint** | Pressure-sensitive brushes, layers and retouching |
 | **commonPhotos** and **commonVideo** | Color grading, layers, masks and scopes; a multitrack timeline with keyframes, chroma key, titles and captions |
 | **commonMusic** | Instruments, drums, recording, a mixer and effects |
@@ -310,6 +311,7 @@ packages/paint   commonPaint: strokes on layers, fills and healing
 packages/video   commonVideo: the edits to a video, and mixing its sound
 packages/music   commonMusic: notes, sounds, effects, and playback
 packages/photos  commonPhotos: edits as a list, drawn on the graphics card
+packages/maps    commonMaps: places, routes and areas, GeoJSON on disk, GPX and KML
 packages/solids  commonSolids: steps, sketches and the solver, drawings, and STEP
 packages/forms   commonForms: questions, sealed answers, .csv
 packages/code    commonCode: code and plain text, the CodeMirror editor

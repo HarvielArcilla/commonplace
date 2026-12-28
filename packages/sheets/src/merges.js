@@ -9,6 +9,7 @@
 // What's in a merged cell is what its top-left cell holds. Two people can
 // merge cells that overlap at once; the one made first counts.
 
+import { cleanFrom } from '@commonplace/core/embed'
 import { newId } from '@commonplace/core/ids'
 import { resolveRange, stamp, storeRange } from './rules.js'
 
@@ -92,10 +93,10 @@ export function shrinkMerges (ydoc, sheet, kind, from, n) {
 export const MAX_PICTURE = 6 * 1024 * 1024 // as text, in the file
 const size = (n, least, most) => Math.max(least, Math.min(most, Math.round(Number(n)) || least))
 
-export function addPicture (ydoc, sheet, { r, c, w, h, src, alt = '' }) {
+export function addPicture (ydoc, sheet, { r, c, w, h, src, alt = '', from = null }) {
   if (!isPicture(src)) return null
   const id = newId()
-  ydoc.getMap(PICTURES).set(id, { sheet: sheet.id, at: { row: sheet.rows[Math.min(r, sheet.rows.length - 1)], col: sheet.cols[Math.min(c, sheet.cols.length - 1)] }, w: size(w, 8, 4000), h: size(h, 8, 4000), src, alt: String(alt).slice(0, 500), created: stamp() })
+  ydoc.getMap(PICTURES).set(id, { sheet: sheet.id, at: { row: sheet.rows[Math.min(r, sheet.rows.length - 1)], col: sheet.cols[Math.min(c, sheet.cols.length - 1)] }, w: size(w, 8, 4000), h: size(h, 8, 4000), src, alt: String(alt).slice(0, 500), created: stamp(), ...(from ? { from } : {}) })
   return id
 }
 export function updatePicture (ydoc, id, patch) {
@@ -103,5 +104,7 @@ export function updatePicture (ydoc, id, patch) {
   if (cur) ydoc.getMap(PICTURES).set(id, { ...cur, ...patch, w: size(patch.w ?? cur.w, 8, 4000), h: size(patch.h ?? cur.h, 8, 4000) })
 }
 export const deletePicture = (ydoc, id) => ydoc.getMap(PICTURES).delete(id)
+// Those from another file say so (core/embed.js).
+export const allPictures = (ydoc) => [...ydoc.getMap(PICTURES)].filter(([, p]) => isPicture(p?.src)).map(([id, p]) => ({ id, from: cleanFrom(p.from) }))
 export const isPicture = (src) => typeof src === 'string' && src.length <= MAX_PICTURE && /^data:image\/(png|jpeg|gif|webp|bmp);base64,[A-Za-z0-9+/=]+$/.test(src)
 export const picturesOn = (ydoc, sheetId) => [...ydoc.getMap(PICTURES)].filter(([, p]) => p?.sheet === sheetId && isPicture(p.src)).map(([id, p]) => ({ ...p, id })).sort((a, b) => (a.created || 0) - (b.created || 0))

@@ -1,6 +1,6 @@
 // What can be taken out of a file, to show in another (@commonplace/core/
 // embed): a spreadsheet's charts and cells, a slide, a drawing, a photo as
-// it's been edited, a page, a notebook's plots, a project's tasks, a
+// it's been edited, a map, a page, a notebook's plots, a project's tasks, a
 // table as one of its views shows it. Each kind
 // of file says what it has, how that is now, and makes a copy of it.
 //
@@ -32,9 +32,12 @@ import { dayOf } from '@commonplace/tasks/days'
 import { reader, text as inWords } from '@commonplace/tables/values'
 import { look } from '@commonplace/tables/views'
 import { readViews as tableViews } from '@commonplace/tables/model'
+import { boundsOf, readItems, readLayers } from '@commonplace/maps/model'
 import { el } from './ui.js'
 import { state, cp } from './state.js'
 import { renderSlide, scaled } from './slide-render.js'
+import { pictureOfMap } from './map-picture.js'
+import { thingsOf, thingsFrom } from './map-paint.js'
 
 const WIDE = 1600 // pixels across a picture, at most
 const HEAVY = 900e3 // letters; a drawing over this is kept as a photo would be
@@ -42,7 +45,7 @@ const THUMB = 190
 
 const PICTURES = new Set(['image', 'raw'])
 const PLAIN = /^(png|jpe?g|gif|webp|bmp|avif)$/ // (the others are read by the background process)
-const kindOf = (f) => (f.kind !== 'file' ? f.kind : f.thumb?.ext === 'pdf' ? 'pdf' : PICTURES.has(f.thumb?.kind) ? 'photo' : null)
+const kindOf = (f) => (f.kind !== 'file' ? f.kind : f.thumb?.ext === 'pdf' ? 'pdf' : PICTURES.has(f.thumb?.kind) ? 'photo' : f.thumb?.kind === 'map' ? 'places' : null)
 export const canTakeFrom = (f) => !f.trashedAt && !f.waitingForPeer && f.supported !== false && f.mayTake !== false && Object.hasOwn(SOURCES, kindOf(f) || '')
 
 export async function openSource (f) {
@@ -126,6 +129,17 @@ const drawing = (svgOf, partsOf, { shapesOf = allShapes, faceOf = () => FONT, fa
   }
 }
 
+function maps (ydoc, f, all, at, given, state) {
+  const [w, h] = [880, 560]
+  return {
+    groups: () => (all.length ? [{ name: null, parts: all.map((p) => ({ ...p, thumb: later(async () => thumbOf((await pictureOfMap(await given(p.part), { w: 440, h: 280, plain: true })).toDataURL())) })) }] : []),
+    nameOf: (part) => at(part)?.what,
+    state,
+    take: async (part) => ({ ...picture(await pictureOfMap(await given(part), { w, h, wide: WIDE }), w, h), alt: at(part).part.layer ? `${f.title}: ${at(part).what}` : (f.title || $t('Map')).replace(/\.\w+$/, '') }),
+    close: () => ydoc.destroy()
+  }
+}
+
 const SOURCES = {
   sheet (ydoc) {
     const { charts, tables, sheets } = takeable(ydoc)
@@ -135,7 +149,7 @@ const SOURCES = {
       sheets: sheets.filter((s) => s.range),
       groups: () => [
         { name: $t('Charts'), parts: charts.map((c) => ({ ...c, thumb: chartThumb(takeCells(ydoc, c.part)) })) },
-        { name: $t('Tables'), parts: tables.map((t) => ({ ...t, thumb: tableThumb(takeCells(ydoc, t.part).rows) })) }
+        { name: $t('Tables'), cells: true, parts: tables.map((t) => ({ ...t, thumb: tableThumb(takeCells(ydoc, t.part).rows) })) }
       ].filter((g) => g.parts.length),
       nameOf: (part) => [...charts, ...tables].find((p) => JSON.stringify(p.part) === JSON.stringify(part))?.what,
       state: (part) => stateOf(ydoc, part),
@@ -228,6 +242,23 @@ const SOURCES = {
       async take ({ n }) { const { pageCanvas } = await import('./pdf-view.js'); const c = await pageCanvas(await file(), n, WIDE); return { ...picture(c, c.width / 2, c.height / 2), alt: $t('{title}, page {n}', { title: f.title, n }) } },
       close: () => ydoc.destroy()
     }
+  },
+
+  // A map, or one of its layers, with the streets if they're shown here.
+  map (ydoc, f) {
+    const layers = readLayers(ydoc)
+    const items = readItems(ydoc)
+    const inPart = (part) => (part.layer ? items.filter((i) => i.layer === part.layer) : items.filter((i) => !layers.find((l) => l.id === i.layer)?.hidden))
+    const all = [{ part: { type: 'all' }, what: $t('Entire map') }, ...(layers.length > 1 ? layers.map((l) => ({ part: { type: 'layer', layer: l.id }, what: l.name })) : [])].filter((p) => inPart(p.part).length)
+    const at = (part) => all.find((p) => p.part.layer === part.layer)
+    return maps(ydoc, f, all, at, (part) => { const some = inPart(part); return { things: thingsFrom(some), bounds: boundsOf(some) } }, (part) => (at(part) ? inPart(part).map(({ id, order, layer, note, ...i }) => i) : null))
+  },
+
+  // A GPX, KML or GeoJSON file.
+  places (ydoc, f) {
+    const all = [{ part: { type: 'all' }, what: $t('Entire map') }]
+    let read = null
+    return maps(ydoc, f, all, () => all[0], async () => { const { shapes, bounds } = await (read ||= cp.viewMap({ docId: f.docId })); return { things: thingsOf(shapes), bounds } }, () => [f.upload?.at || null, f.thumb?.size || null])
   },
 
   notebook (ydoc) {

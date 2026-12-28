@@ -5,6 +5,8 @@ Any file can be added, shared and stored, up to 100 MB each by default. This pag
 - **Edited in place** means that commonplace opens a file in a folder on your computer and saves changes to the same file, preserving any content it doesn’t support. In the Drive, the same file can be imported as a document to edit together, and exported again.
 - **View only** means that the file opens in commonplace for viewing.
 
+An edited type that’s kept in the Drive in its own format opens for viewing in the app that edits it.
+
 ## Edited
 
 | Type | Files | In place | Exports |
@@ -30,6 +32,7 @@ Any file can be added, shared and stored, up to 100 MB each by default. This pag
 | Tables | Notion databases, and any `.csv` as a new table | | `.csv`, printed records as `.pdf` |
 | Designs and publications | `.svg` is imported as shapes | | `.png` `.svg` `.pdf` (including print-ready files and booklets), `.mp4` `.gif` `.webm` for animations |
 | Editable 3D models | `.step` `.stp` are imported as solids | | `.step` `.3mf` `.stl` `.obj`, drawings as `.pdf` `.svg` `.dxf` |
+| Maps | `.gpx` `.kml` `.kmz` `.geojson` `.topojson` are imported as places, routes and areas | | `.gpx` `.kml` `.geojson` `.png` |
 | Dashboards | created from the files above | | `.pdf` |
 | Notes and pages from other apps | Notion exports (`.zip`), Obsidian vaults with `.canvas`, Google Takeout | imported with their links | |
 | Projects | Jira and Trello exports (`.csv`, `.json`) are imported | | `.csv` `.md` |

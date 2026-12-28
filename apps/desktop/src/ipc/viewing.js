@@ -106,6 +106,7 @@ export function registerViewing (handle, main) {
     return fs.readFile(path.join(main.here, 'pdf', dir, name))
   })
   handle('view:map', orDamaged(async (_e, src) => { const s = await viewSource(src); return readPlaces(s.bytes, s.ext) }))
+  handle('map:read', orDamaged(async (_e, bytes, name) => readPlaces(Buffer.from(bytes), fileKind(String(name)).ext)))
   // The streets under one (map-tiles.js).
   handle('map:tile', (_e, tile, ask) => main.mapTiles.tile(tile, { ask: ask === true }))
   handle('map:keep', (_e, tiles) => main.mapTiles.keep(Array.isArray(tiles) ? tiles : []))

@@ -16,7 +16,7 @@ import { sheetList } from '@commonplace/sheets/model'
 import { el, svg, ago, cleanError, dialog, openMenu, toast } from './ui.js'
 import { kindIcon } from './icons.js'
 import { state, openFile } from './state.js'
-import { canTakeFrom, openSource, tableThumb } from './embed-sources.js'
+import { canTakeFrom, chartPicture, openSource, tableThumb } from './embed-sources.js'
 
 const fileOf = (from) => state.files.find((f) => f.docId === from.file && !f.trashedAt)
 
@@ -31,9 +31,10 @@ function choices (docId) {
 
 // Resolves to { it, from, heading }, or null. only: the kinds of file to
 // show first (a table's button starts at spreadsheets).
-export async function pickEmbed (docId, { only = null } = {}) {
-  const all = choices(docId).filter((f) => !only || only.includes(f.kind))
-  if (!all.length) { toast(only ? $t('There are no spreadsheets or tables in your Drive yet.') : $t('There’s nothing in your Drive to insert yet, such as a spreadsheet, presentation, drawing or image.')); return null }
+// pictures: only what can go in as a picture.
+export async function pickEmbed (docId, { only = null, pictures = false } = {}) {
+  const all = choices(docId).filter((f) => (!only || only.includes(f.kind)) && !(pictures && ['table', 'project'].includes(f.kind)))
+  if (!all.length) { toast(only ? $t('There are no spreadsheets or tables in your Drive yet.') : $t('There’s nothing in your Drive to insert yet, such as a spreadsheet, presentation, drawing, map or image.')); return null }
   let source = null
   let file = null
   let chosen = null // { part, what }
@@ -64,10 +65,10 @@ export async function pickEmbed (docId, { only = null } = {}) {
       if (n !== asked) { next.close(); return }
       source?.close()
       source = next
-      const groups = await source.groups()
+      const groups = (await source.groups()).filter((g) => !(pictures && g.cells))
       if (n !== asked) return
       const nodes = groups.flatMap((g) => [g.name ? el('p', { class: 'panel-heading' }, g.name) : null, el('div', { class: 'embed-grid' }, ...g.parts.map(partButton))])
-      if (source.sheets?.length) nodes.push(...cells())
+      if (source.sheets?.length && !pictures) nodes.push(...cells())
       parts.replaceChildren(...(nodes.length ? nodes.filter(Boolean) : [el('p', { class: 'fineprint-plain' }, f.kind === 'notebook' ? $t('There are no plots yet. Run the notebook first.') : $t('This file is empty.'))]))
       const only = groups.flatMap((g) => g.parts)
       if (only.length === 1 && !source.sheets?.length) pick(only[0])
@@ -132,6 +133,28 @@ export async function takeAgain (from) {
   if (!f || !canTakeFrom(f)) return null
   const source = await openSource(f)
   try { return await copyOf(source, f, from.part, from.what) } finally { source.close() }
+}
+
+// Something from another file as a picture: { src, w, h, alt, from }, or null.
+export async function pickPicture (docId) {
+  const got = await pickEmbed(docId, { pictures: true })
+  return got && { ...await asPicture(got.it), from: got.from }
+}
+export async function asPicture (it) { const { src, w, h, alt } = it.form === 'chart' ? await chartPicture(it) : it; return { src, w, h, alt } }
+
+// For a file that keeps what's from elsewhere as pictures of its own.
+// all(): [{ id, from }]; set(id, fields): changes one, with `from` null for
+// one that's on its own from now on.
+export const pictureEmbeds = ({ all, set, editable, show = () => {} }) => {
+  const same = (from) => all().filter((p) => JSON.stringify(p.from) === JSON.stringify(from))
+  return {
+    editable,
+    list: () => all().filter((p) => p.from),
+    async replace (from, it, next) { const { src, alt } = await asPicture(it); for (const p of same(from)) set(p.id, { src, alt, from: next }) },
+    detach (from) { for (const p of same(from)) set(p.id, { from: null }) },
+    show (from) { const [p] = same(from); if (p) show(p) },
+    refresh () {}
+  }
 }
 
 // ---- whether it's changed ----------------------------------------------------------------------

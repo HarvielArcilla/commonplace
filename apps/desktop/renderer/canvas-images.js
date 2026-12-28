@@ -2,9 +2,11 @@
 // dropped on it, or pasted. They're kept inside the file.
 
 import { $t } from '@commonplace/words'
-import { addShape, allShapes } from '@commonplace/whiteboard/model'
+import { addShape, allShapes, updateShape } from '@commonplace/whiteboard/model'
 import { cp } from './state.js'
-import { toast } from './ui.js'
+import { cleanFrom } from '@commonplace/core/embed'
+import { pickPicture, pictureEmbeds, watchEmbeds } from './embed.js'
+import { cleanError, openMenu, toast } from './ui.js'
 import { finishCreate, freeSpot, toBoard } from './canvas-view.js'
 
 const MAX_SIDE = 2400
@@ -27,6 +29,7 @@ export async function toKeep (src) {
 
 // Dropped, they go where they're dropped; pasted, in the middle.
 export function wireImages (v) {
+  wireOrigins(v)
   const pictures = (data) => [...(data?.files || [])].filter((f) => f.type.startsWith('image/'))
   v.svg.addEventListener('dragover', (e) => { if (v.writable && e.dataTransfer.types.includes('Files')) e.preventDefault() })
   v.svg.addEventListener('drop', (e) => {
@@ -45,8 +48,24 @@ export function wireImages (v) {
   document.addEventListener('paste', paste)
 }
 
-// From a file, chosen.
-export async function pickImage (v) {
+// Chosen: a file on this computer, or part of another file of ours (which
+// keeps where it's from, as `origin`).
+export function imageMenu (v, anchor) {
+  openMenu(anchor, [
+    { label: $t('Image from this computer…'), onSelect: () => pickImage(v) },
+    { label: $t('From another file…'), hint: $t('A chart, a slide, a drawing, a photo or a map'), onSelect: async () => { try { const p = await pickPicture(v.o.docId); if (p) { await placeImage(v, p.src, null, { origin: p.from }); v.o.lookAtEmbeds() } } catch (err) { toast(cleanError(err)) } } }
+  ], { label: $t('Insert') })
+}
+function wireOrigins (v) {
+  v.o.embeds = pictureEmbeds({
+    all: () => allShapes(v.ydoc).filter((s) => s.type === 'image').map((s) => ({ id: s.id, from: cleanFrom(s.origin) })),
+    set: (id, { src, from }) => updateShape(v.ydoc, id, { ...(src ? { src } : {}), origin: from }),
+    editable: () => v.writable
+  })
+  watchEmbeds(v.o)
+}
+
+async function pickImage (v) {
   if (!v.writable) return
   let picked
   try { picked = await cp.pickImage() } catch (err) { toast(err.message); return }
@@ -64,7 +83,7 @@ async function addImageFile (v, file, at) {
   await placeImage(v, src, at)
 }
 
-async function placeImage (v, src, at) {
+async function placeImage (v, src, at, more = {}) {
   const kept = await toKeep(src)
   if (!kept) return
   const { w, h } = kept
@@ -74,6 +93,6 @@ async function placeImage (v, src, at) {
   const k = Math.min(1, room / Math.max(w, h))
   const size = { w: Math.round(w * k), h: Math.round(h * k) }
   const spot = at ? { x: at.x - size.w / 2, y: at.y - size.h / 2 } : freeSpot(v, size.w, size.h)
-  const id = addShape(v.ydoc, { type: 'image', src: kept.src, ...spot, ...size })
+  const id = addShape(v.ydoc, { type: 'image', src: kept.src, ...more, ...spot, ...size })
   finishCreate(v, id)
 }

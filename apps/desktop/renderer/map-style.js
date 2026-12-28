@@ -4,8 +4,10 @@
 
 import { language } from '@commonplace/words'
 
-const LIGHT = { paper: '#faf8f3', built: '#f3f0e8', wood: '#dfe8d6', grass: '#e9eedd', park: '#dde9d3', sand: '#f3ecd6', ice: '#eef4f6', water: '#c9dbe3', stream: '#b3ccd8', house: '#e8e3d8', edge: '#d9d2c3', road: '#ffffff', main: '#fbeecb', mainEdge: '#dfc98f', path: '#b09b7c', rail: '#bdb6aa', border: '#a59c8d', ink: '#3b3833', soft: '#7a7367', sea: '#5b8398', halo: '#fdfcf9' }
-const DARK = { paper: '#1d1c1a', built: '#232220', wood: '#222a22', grass: '#242922', park: '#233026', sand: '#2a2720', ice: '#2a2f32', water: '#16252d', stream: '#254250', house: '#2b2926', edge: '#141312', road: '#3a3733', main: '#544a33', mainEdge: '#141312', path: '#7d6f58', rail: '#4b4741', border: '#6f685d', ink: '#d9d4c9', soft: '#9b9488', sea: '#6f9bb0', halo: '#1a1917' }
+const LIGHT = { paper: '#faf8f3', built: '#f3f0e8', wood: '#dfe8d6', grass: '#e9eedd', park: '#dde9d3', sand: '#f3ecd6', ice: '#eef4f6', water: '#c9dbe3', shore: '#9fb8c4', stream: '#b3ccd8', house: '#e8e3d8', edge: '#d9d2c3', road: '#ffffff', main: '#fbeecb', mainEdge: '#dfc98f', path: '#b09b7c', rail: '#bdb6aa', border: '#a59c8d', ink: '#3b3833', soft: '#7a7367', sea: '#5b8398', halo: '#fdfcf9' }
+const DARK = { paper: '#1d1c1a', built: '#232220', wood: '#222a22', grass: '#242922', park: '#233026', sand: '#2a2720', ice: '#2a2f32', water: '#16252d', shore: '#34505e', stream: '#254250', house: '#2b2926', edge: '#141312', road: '#3a3733', main: '#544a33', mainEdge: '#141312', path: '#7d6f58', rail: '#4b4741', border: '#6f685d', ink: '#d9d4c9', soft: '#9b9488', sea: '#6f9bb0', halo: '#1a1917' }
+
+export const colors = (dark) => (dark ? DARK : LIGHT)
 
 const SERIF = '"Source Serif 4 Variable"'
 // (A weight or a slant is read from the first name, which needn't exist.)
@@ -15,7 +17,7 @@ const is = (...classes) => ['in', ['get', 'class'], ['literal', classes]]
 const line = { 'line-cap': 'round', 'line-join': 'round' }
 
 export function mapStyle (dark) {
-  const c = dark ? DARK : LIGHT
+  const c = colors(dark)
   const name = ['coalesce', ['get', `name:${language().tag.split('-')[0]}`], ['get', 'name:latin'], ['get', 'name']]
   const layer = (id, type, from, paint, more = {}) => ({ id, type, source: 'streets', 'source-layer': from, paint, ...more })
   const fill = (id, from, color, more) => layer(id, 'fill', from, { 'fill-color': color, 'fill-antialias': false }, more)

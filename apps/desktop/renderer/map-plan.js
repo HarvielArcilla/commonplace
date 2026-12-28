@@ -5,7 +5,7 @@
 export const DEEPEST = 14
 export const MOST = 40
 const SIDE = 512 // px across a tile at its own zoom
-export const SHOWN_FROM = 5 // further out, the coastlines that come with the app do
+export const SHOWN_FROM = 6 // further out, the world that comes with the app does (map-world.js)
 
 export const zoomOf = (k) => Math.log2(k / SIDE)
 export const levelOf = (k) => Math.min(DEEPEST, Math.max(0, Math.floor(zoomOf(k))))

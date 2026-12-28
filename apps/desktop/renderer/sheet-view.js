@@ -27,7 +27,7 @@ import { dataMenu, showStats } from './sheet-data.js'
 import { closeSuggest, wireSuggest } from './sheet-suggest.js'
 import { findInSheet } from './sheet-find.js'
 import { drawCharts, insertChart } from './sheet-charts.js'
-import { insertPicture } from './sheet-pictures.js'
+import { fromMenu, insertFrom, insertPicture, wireFrom } from './sheet-pictures.js'
 import { META } from '@commonplace/core/container'
 
 const FORMATS = [['', $t('Automatic')], ['number', $t('Number')], ['percent', $t('Percent')], ['currency', $t('Currency')], ['date', $t('Date')], ['text', $t('Plain text')]]
@@ -41,6 +41,7 @@ export function mountSheet (o) {
   v.o = o
   renderToolbar(v)
   v.onSelect = () => syncToolbar(v)
+  wireFrom(v)
   return {
     focus: () => v.focus(),
     setEditable (writable) { v.setWritable(writable) },
@@ -61,6 +62,7 @@ export function mountSheet (o) {
       }
     },
     notes: () => [],
+    more: () => [fromMenu(v)],
     preview (update) {
       const ydoc = new Y.Doc()
       Y.applyUpdate(ydoc, update)
@@ -551,7 +553,7 @@ function drawTabs (v) {
     onclick: () => switchTo(v, s.id),
     ondblclick: () => v.writable && renameTab(v, s),
     oncontextmenu: (e) => { e.preventDefault(); if (v.writable) tabMenu(v, e.currentTarget, s, i, sheets.length) }
-  }, s.name)), v.writable ? el('button', { type: 'button', class: 'sheet-tab add', 'aria-label': $t('Add a sheet'), title: $t('Add a sheet'), onclick: () => switchTo(v, addSheet(v.ydoc, {})) }, '+') : null)
+  }, s.name)), ...(v.writable ? [el('button', { type: 'button', class: 'sheet-tab add', 'aria-label': $t('Add a sheet'), title: $t('Add a sheet'), onclick: () => switchTo(v, addSheet(v.ydoc, {})) }, '+')] : []))
 }
 
 function switchTo (v, id) {
@@ -960,7 +962,10 @@ function renderToolbar (v) {
       tool('checks', $t('Data validation: dropdown, checkbox or allowed numbers'), icons.dropdown, () => checksDialog(v), { menu: true })
     ],
     [
-      tool('picture', $t('Insert an image'), icons.image, () => insertPicture(v)),
+      tool('picture', $t('Image or content from another file'), icons.image, (b) => openMenu(b, [
+        { label: $t('Image from this computer…'), onSelect: () => insertPicture(v) },
+        { label: $t('From another file…'), hint: $t('A chart, a slide, a drawing, a photo or a map'), onSelect: () => insertFrom(v) }
+      ], { label: $t('Insert') })),
       tool('chart', $t('Insert a chart'), icons.chart, () => insertChart(v, chartRange(v), usedRange(v.sheet))),
       tool('summary', $t('Pivot table'), icons.summary, () => summaryDialog(v, (id) => { switchTo(v, id); if (/\.[ct]sv$/i.test(v.o.local?.rel || '')) toast($t('A .csv file contains only one sheet, so this sheet won’t be included. Export as Excel to keep it.')) }), { menu: true })
     ]

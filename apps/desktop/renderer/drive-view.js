@@ -784,7 +784,7 @@ async function newDocument (type) {
   if (app?.kind === 'code') return newCodeFile(state.folderId) // named first: the name says the language
   if (app?.kind === 'mail') return connectMail()
   if (app?.kind === 'project') return newProject()
-  const title = { paged: $t('Untitled document'), sheet: $t('Untitled spreadsheet'), slides: $t('Untitled presentation'), table: $t('Untitled table'), task: '', requests: $t('Requests'), calendar: $t('Untitled calendar'), mail: $t('Untitled mailbox'), contacts: $t('Contacts'), whiteboard: $t('Untitled whiteboard'), design: $t('Untitled design'), form: $t('Untitled form'), notebook: $t('Untitled notebook'), paint: $t('Untitled painting'), music: $t('Untitled song'), solid: $t('Untitled model'), dashboard: $t('Untitled dashboard') }[app?.kind] || $t('Untitled notes')
+  const title = { paged: $t('Untitled document'), sheet: $t('Untitled spreadsheet'), slides: $t('Untitled presentation'), table: $t('Untitled table'), task: '', requests: $t('Requests'), calendar: $t('Untitled calendar'), mail: $t('Untitled mailbox'), contacts: $t('Contacts'), whiteboard: $t('Untitled whiteboard'), design: $t('Untitled design'), form: $t('Untitled form'), notebook: $t('Untitled notebook'), paint: $t('Untitled painting'), music: $t('Untitled song'), solid: $t('Untitled model'), map: $t('Untitled map'), dashboard: $t('Untitled dashboard') }[app?.kind] || $t('Untitled notes')
   const docId = await cp.createFile(type, title, app?.kind === 'contacts' && state.prefs.type === 'contacts' ? null : state.folderId)
   await handlers.openDocument(docId, { focusTitle: app?.kind !== 'contacts' })
 }

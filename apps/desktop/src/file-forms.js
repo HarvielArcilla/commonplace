@@ -14,6 +14,7 @@ import { toVcf } from '@commonplace/contacts/vcard'
 import { exportDocx, exportOdt, jsonOf } from '@commonplace/docs/convert'
 import { DEFAULT_PAGE, readLook, readPage } from '@commonplace/docs/page'
 import { NO_TAKING, safeFileName } from '@commonplace/drive'
+import { geojson, gpx, kml } from '@commonplace/maps/write'
 import { exportIpynb } from '@commonplace/notebook/ipynb'
 import { exportOds } from '@commonplace/sheets/ods'
 import { exportXlsx } from '@commonplace/sheets/xlsx'
@@ -41,9 +42,12 @@ export const FORMS = {
   ics: { label: $t('Calendar'), make: (ydoc, file) => exportIcs(ydoc, file.title) },
   vcf: { label: $t('Contacts (vCard)'), make: (ydoc) => toVcf(allContacts(ydoc)) },
   drawio: { label: $t('draw.io diagram'), make: (ydoc, file) => exportDrawio(ydoc, { title: file.title }) },
-  excalidraw: { label: $t('Excalidraw drawing'), make: (ydoc) => exportExcalidraw(ydoc) }
+  excalidraw: { label: $t('Excalidraw drawing'), make: (ydoc) => exportExcalidraw(ydoc) },
+  gpx: { label: 'GPX', make: (ydoc, file) => gpx(ydoc, file.title) },
+  kml: { label: 'KML', make: (ydoc, file) => kml(ydoc, file.title) },
+  geojson: { label: 'GeoJSON', make: (ydoc) => geojson(ydoc) }
 }
-const USUAL = { paged: 'docx', sheet: 'xlsx', slides: 'pptx', notebook: 'ipynb', calendar: 'ics', contacts: 'vcf', whiteboard: 'drawio' }
+const USUAL = { paged: 'docx', sheet: 'xlsx', slides: 'pptx', notebook: 'ipynb', calendar: 'ics', contacts: 'vcf', whiteboard: 'drawio', map: 'geojson' }
 
 // A file in its usual format: [{ name, size?, bytes | stream() }], several
 // for a table file with several tables; null when only its app can make one.

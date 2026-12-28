@@ -8,6 +8,7 @@
     "./zip": "./src/zip.js",
     "./raw": "./src/raw.js",
     "./geo": "./src/geo.js",
+    "./geo-measure": "./src/geo-measure.js",
     "./archive": "./src/archive.js",
     "./subtitles": "./src/subtitles.js",
     "./speech": "./src/speech.js",

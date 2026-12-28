@@ -48,6 +48,7 @@
     "@commonplace/server": "0.1.0",
     "@commonplace/sheets": "0.1.0",
     "@commonplace/slides": "0.1.0",
+    "@commonplace/maps": "0.1.0",
     "@commonplace/solids": "0.1.0",
     "@commonplace/tables": "0.1.0",
     "@commonplace/tasks": "0.1.0",

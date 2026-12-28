@@ -6,7 +6,7 @@ import { $t, locale } from '@commonplace/words'
 import { setCell } from '@commonplace/tables/model'
 import { isPlaced, placeName } from '@commonplace/tables/places'
 import { el, openMenu, toast } from './ui.js'
-import { mapPlate, namer, X, Y, lonOf, latOf } from './map-plate.js'
+import { mapPlate, X, Y, lonOf, latOf } from './map-plate.js'
 import { loadCities, theCity } from './cities.js'
 import { nameFor, me } from './table-cells.js'
 
@@ -47,7 +47,7 @@ function build (v, key) {
       if (with_) with_.dots.push(d); else seen.push({ at: [a, b], dots: [d] })
     }
     for (const s of seen) s.reach = s.dots.length > 1 ? 9 + Math.min(7, Math.log2(s.dots.length) * 2) : DOT
-    const named = namer(g, c, seen.map((s) => [...s.at, s.reach]))
+    const named = plate.namer(g, c, seen.map((s) => [...s.at, s.reach]))
     for (const s of seen) {
       const [a, b] = s.at
       const many = s.dots.length > 1
@@ -86,16 +86,17 @@ function build (v, key) {
     if (s.dots.length === 1) { v.openRecord(v.table.id, s.dots[0].rec.id); return }
     const apart = Math.max(...s.dots.map((d) => Math.hypot(d.xy[0] - s.dots[0].xy[0], d.xy[1] - s.dots[0].xy[1])))
     if (apart * 2 ** 24 < NEAR) { list(s.dots, { getBoundingClientRect: () => new DOMRect(e.clientX, e.clientY, 0, 0), focus () {}, setAttribute () {}, isConnected: true }); return }
-    Object.assign(plate.view, { x: s.dots.reduce((n, d) => n + d.xy[0], 0) / s.dots.length, y: s.dots.reduce((n, d) => n + d.xy[1], 0) / s.dots.length })
+    plate.goTo([s.dots.reduce((n, d) => n + d.xy[0], 0) / s.dots.length, s.dots.reduce((n, d) => n + d.xy[1], 0) / s.dots.length])
     plate.zoom(Math.min(64, Math.max(2, plate.W / 3 / (apart * plate.view.k))))
   })
   // Twice on an empty spot: a record there.
   plate.canvas.addEventListener('dblclick', (e) => {
     if (!v.writable || under(e)) return
     const box = plate.canvas.getBoundingClientRect()
-    const { view, W, H } = plate
+    const at = plate.at(e.clientX - box.left, e.clientY - box.top)
+    if (!at) return
     const round = (n) => Math.round(n * 1e5) / 1e5
-    v.addRecord({ [field.id]: { lat: round(latOf(view.y + (e.clientY - box.top - H / 2) / view.k)), lon: round(lonOf(view.x + (e.clientX - box.left - W / 2) / view.k)) } }, undefined, { open: true })
+    v.addRecord({ [field.id]: { lat: round(latOf(at[1])), lon: round(lonOf(at[0])) } }, undefined, { open: true })
   })
 
   const says = el('span', {})

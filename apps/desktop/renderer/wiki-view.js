@@ -61,7 +61,7 @@ export function attachWiki (o) {
           ? el('input', { value: v, 'aria-label': k, onchange: (e) => setProp(o.ydoc, k, e.target.value) })
           : v),
         writable ? el('td', { class: 'wiki-prop-x' }, el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': $t('Remove {k}', { k }), onclick: () => removeProp(o.ydoc, k) }, '×')) : null)))),
-      writable ? el('button', { type: 'button', class: 'link-button', onclick: () => addProperty(o) }, $t('+ Add a property')) : null)
+      writable ? el('button', { type: 'button', class: 'link-button', onclick: () => addProperty(o) }, $t('+ Add a property')) : '')
   }
 
   let lastBack = ''

@@ -219,7 +219,7 @@ function drawDetail (v) {
     row($t('Website'), field('website', { type: 'url', placeholder: 'https://', 'aria-label': $t('Website') })),
     row($t('On commonplace'), here, $t('Link contacts to people you share files with to assign them work in projects.')),
     row($t('Notes'), field('notes', { rows: '4', 'aria-label': $t('Notes') }, 'textarea')),
-    ro ? null : el('footer', { class: 'contact-foot' },
+    ro ? '' : el('footer', { class: 'contact-foot' },
       el('button', {
         type: 'button',
         class: 'btn btn-quiet btn-danger',

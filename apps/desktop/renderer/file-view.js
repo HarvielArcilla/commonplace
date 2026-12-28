@@ -89,11 +89,28 @@ export function mountFile (o) {
   }
 }
 
+// An upload in its own format, shown in the app for it (stored-docs.js): the
+// app's view, to look around and find in, with what can be done with the file.
+export function asStored (o) {
+  const view = o.view
+  const v = { o, previewKind: null, get writable () { return can(file(this), 'edit') } }
+  const st = () => file(v)?.upload
+  return Object.create(view, Object.getOwnPropertyDescriptors({
+    own: () => (st() ? (v.apps ||= doing(v, st()).filter((d) => d.app).map(button)) : []),
+    more: () => (st() ? doing(v, st()).filter((d) => !d.app).map((d) => ({ label: d.label, icon: d.icon, onSelect: d.run })) : []),
+    notes: () => [{ text: `${KIND_LABEL[st()?.kind] || $t('File')} (.${st()?.ext})` }, { text: $t('View only: this file keeps its own format') }, ...(view.notes?.() || [])],
+    comments: false,
+    noHistory: true,
+    noToolbar: true,
+    exportFormats: {}
+  }))
+}
+
 const commentsOf = (v, a = null) => (a ? { epub: v.bookNotes, time: v.viewer }[a.kind] || v.notes : { pdf: v.notes, book: v.bookNotes }[v.previewKind] || v.viewer)?.comments
 const file = (v) => state.files.find((f) => f.docId === v.o.docId)
 
 // Uploads that can become a file to work on together (the upload stays).
-const EDITABLE = { ipynb: 'commonNotebook', doc: 'commonDocs', dot: 'commonDocs', xls: 'commonSheets', xlt: 'commonSheets', ppt: 'commonSlides', pps: 'commonSlides', pot: 'commonSlides', docx: 'commonDocs', dotx: 'commonDocs', docm: 'commonDocs', dotm: 'commonDocs', odt: 'commonDocs', ott: 'commonDocs', rtf: 'commonDocs', xltx: 'commonSheets', xlsm: 'commonSheets', xltm: 'commonSheets', ots: 'commonSheets', potx: 'commonSlides', pptm: 'commonSlides', potm: 'commonSlides', otp: 'commonSlides', md: 'commonDocs', markdown: 'commonDocs', xlsx: 'commonSheets', ods: 'commonSheets', csv: 'commonSheets', tsv: 'commonSheets', pptx: 'commonSlides', odp: 'commonSlides', ics: 'commonCalendar', drawio: 'commonBoard', dio: 'commonBoard', excalidraw: 'commonBoard', vcf: 'commonContacts', vcard: 'commonContacts', vsdx: 'commonBoard', vsdm: 'commonBoard', vstx: 'commonBoard', vstm: 'commonBoard', mmd: 'commonBoard', mermaid: 'commonBoard', mid: 'commonMusic', midi: 'commonMusic', rmi: 'commonMusic', musicxml: 'commonMusic', mxl: 'commonMusic', dawproject: 'commonMusic', psd: 'commonPaint', psb: 'commonPaint' }
+const EDITABLE = { ipynb: 'commonNotebook', doc: 'commonDocs', dot: 'commonDocs', xls: 'commonSheets', xlt: 'commonSheets', ppt: 'commonSlides', pps: 'commonSlides', pot: 'commonSlides', docx: 'commonDocs', dotx: 'commonDocs', docm: 'commonDocs', dotm: 'commonDocs', odt: 'commonDocs', ott: 'commonDocs', rtf: 'commonDocs', xltx: 'commonSheets', xlsm: 'commonSheets', xltm: 'commonSheets', ots: 'commonSheets', potx: 'commonSlides', pptm: 'commonSlides', potm: 'commonSlides', otp: 'commonSlides', md: 'commonDocs', markdown: 'commonDocs', xlsx: 'commonSheets', ods: 'commonSheets', csv: 'commonSheets', tsv: 'commonSheets', pptx: 'commonSlides', odp: 'commonSlides', ics: 'commonCalendar', drawio: 'commonBoard', dio: 'commonBoard', excalidraw: 'commonBoard', vcf: 'commonContacts', vcard: 'commonContacts', vsdx: 'commonBoard', vsdm: 'commonBoard', vstx: 'commonBoard', vstm: 'commonBoard', mmd: 'commonBoard', mermaid: 'commonBoard', mid: 'commonMusic', midi: 'commonMusic', rmi: 'commonMusic', musicxml: 'commonMusic', mxl: 'commonMusic', dawproject: 'commonMusic', psd: 'commonPaint', psb: 'commonPaint', gpx: 'commonMaps', kml: 'commonMaps', kmz: 'commonMaps', geojson: 'commonMaps', topojson: 'commonMaps' }
 
 const KIND_LABEL = { image: $t('Image'), raw: $t('Camera RAW'), model: $t('3D model'), drawing: $t('Drawing'), map: $t('Map'), video: $t('Video'), audio: $t('Audio'), soundfont: 'SoundFont', pdf: 'PDF', book: $t('Book'), mail: $t('Email'), contacts: $t('Contacts'), webpage: $t('Web page'), notebook: $t('Notebook'), data: $t('Data'), font: 'Font', comic: $t('Comic'), text: $t('Text'), archive: $t('Archive'), document: $t('Document'), spreadsheet: $t('Spreadsheet'), presentation: $t('Presentation'), program: $t('Executable'), other: $t('File') }
 
@@ -397,6 +414,8 @@ function stageNode (v, st, f) {
     v.previewEl = null
     v.previewKind = null
     cp.previewFile(v.o.docId).then((p) => {
+      // (It wasn't here when this was opened. It is now: its app shows it.)
+      if (p?.kind === 'app' && v.shownFor === key) { v.o.again?.().catch((err) => toast(cleanError(err))); return }
       if (!p || !PREVIEWS[p.kind] || v.shownFor !== key) return
       v.previewCode = Boolean(p.codeEditable && p.kind === 'view')
       v.previewKind = p.kind

@@ -2,8 +2,9 @@
 // like a chart (sheet-charts.js draws them in the same layer).
 
 import { $t } from '@commonplace/words'
-import { addPicture, deletePicture, MAX_PICTURE, picturesOn, updatePicture } from '@commonplace/sheets/merges'
+import { addPicture, allPictures, deletePicture, MAX_PICTURE, picturesOn, updatePicture } from '@commonplace/sheets/merges'
 import { readPicture } from './clip.js'
+import { embedsMenu, pickPicture, pictureEmbeds, watchEmbeds } from './embed.js'
 import { cleanError, el, promptText, toast } from './ui.js'
 
 const MOST = 1600 // pixels across; bigger ones are made smaller
@@ -13,6 +14,23 @@ export function insertPicture (v) {
   const pick = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp,image/bmp', multiple: true, onchange: () => placePictures(v, [...pick.files]) })
   pick.click()
 }
+
+// From another file: a chart, a slide, a map…, which knows where it's from.
+export async function insertFrom (v) {
+  try {
+    const p = await pickPicture(v.o.docId)
+    if (!p) return
+    const k = Math.min(1, WIDE * 1.5 / p.w)
+    const id = addPicture(v.ydoc, v.sheet, { r: v.sel.r2, c: v.sel.c2, w: p.w * k, h: p.h * k, src: p.src, alt: p.alt, from: p.from })
+    if (!id) throw new Error($t('That image is too large for a spreadsheet.'))
+    v.o.lookAtEmbeds()
+  } catch (err) { toast(cleanError(err)) }
+}
+export function wireFrom (v) {
+  v.o.embeds = pictureEmbeds({ all: () => allPictures(v.ydoc), set: (id, fields) => updatePicture(v.ydoc, id, fields), editable: () => v.writable })
+  watchEmbeds(v.o)
+}
+export const fromMenu = (v) => embedsMenu(v.o)
 
 export async function placePictures (v, files) {
   let { r2: r, c2: c } = v.sel

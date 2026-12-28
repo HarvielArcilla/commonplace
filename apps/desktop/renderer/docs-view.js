@@ -346,7 +346,7 @@ function renderToolbar () {
     tool('table', $t('Table'), icons.table, (e, b) => tableMenu(b)),
     tool('image', $t('Image or content from another file'), icons.image, (e, b) => openMenu(b, [
       { label: $t('Image from this computer…'), onSelect: () => insertImage() },
-      { label: $t('From another file…'), hint: $t('A chart, cells, a slide, a drawing, a photo or tasks'), onSelect: () => insertEmbed() }
+      { label: $t('From another file…'), hint: $t('A chart, cells, a slide, a drawing, a photo, a map or tasks'), onSelect: () => insertEmbed() }
     ], { label: $t('Insert') })),
     tool('rule', $t('Divider'), icons.rule, (e) => e.chain().focus().setHorizontalRule().run()),
     tool('footnote', $t('Footnote'), icons.footnote, () => footnoteDialog({ text: '', pos: null }), { key: 'Mod-Alt-F' }),

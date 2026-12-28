@@ -203,6 +203,14 @@ What's shared is how a model is made. Its shapes are worked out from that on eac
 | `solid.drawings` | Map | drawings on paper | fields; order by number |
 | `solid.marks` | Map | `'<drawing>/<id>'`: a view on one, or a size | whole, by id |
 
+### commonMaps
+
+| Name | Type | What | Rule |
+|---|---|---|---|
+| `map` | Map | a small picture of it, for the Drive | per name |
+| `map.items` | Map | places, routes and areas: all the points of one are one value | fields; order by number |
+| `map.layers` | Map | the layers they're in | fields; order by number |
+
 ### commonProjects, commonCalendar, requests
 
 | Name | Type | What | Rule |

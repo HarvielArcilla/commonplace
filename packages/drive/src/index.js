@@ -84,11 +84,12 @@ export class Drive extends EventEmitter {
   // makeThumb(path): a small JPEG data URL for an uploaded image (optional).
   // clearTemp(): clears previews and such, for the storage limit (room.js).
   // policy: values that replace the default limits (see policy.js);
+  // shownWhole(name): see OpenFolders.
   // appVersion: this app's version, shown to the people you sync with.
   // storageKey: this computer's key for what's on its disk (Sealed; the
   // desktop app keeps it in the system keychain). Without one, it's kept in
   // a file next to the Drive.
-  constructor ({ dataDir, apps = [], swarm = {}, transport = true, lan = true, history = {}, deviceName = defaultDeviceName(), makeThumb = null, policy = {}, guestGraceMs = GUEST_GRACE_MS, appVersion = null, storageKey = null, filesRoot = null, readWords = null, wordsShown = null, clearTemp }) {
+  constructor ({ dataDir, apps = [], swarm = {}, transport = true, lan = true, history = {}, deviceName = defaultDeviceName(), makeThumb = null, policy = {}, guestGraceMs = GUEST_GRACE_MS, appVersion = null, storageKey = null, filesRoot = null, shownWhole, readWords = null, wordsShown = null, clearTemp }) {
     super()
     this.dataDir = dataDir
     this.policy = new Policy(dataDir, policy)
@@ -113,7 +114,7 @@ export class Drive extends EventEmitter {
     this.engine.answerLimit = () => this.policy.get('answersPerPerson')
     this.uploads = new Files(this, { makeThumb, clearTemp })
     this.words = new Words(this, { readFile: readWords, shown: wordsShown })
-    this.openFolders = new OpenFolders(this, { filesRoot })
+    this.openFolders = new OpenFolders(this, { filesRoot, whole: shownWhole })
     this.shared = new SharedFolders(this)
     this.activity = new Activity(this)
     this.templates = new Templates(this)

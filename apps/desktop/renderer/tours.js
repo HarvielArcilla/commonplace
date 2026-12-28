@@ -77,6 +77,12 @@ export const TOURS = {
     { at: PANEL, title: $t('Parameters and steps'), text: $t('Edit any step or named dimension, and the model updates.') },
     SHARE, MORE
   ],
+  map: [
+    { at: '[data-cmd="tool-place"]', title: $t('Add places and routes'), text: $t('Select a tool, then click on the map. Double-click to finish a route or an area.') },
+    { at: '.maps-search', title: $t('Find a place'), text: $t('Search for a town, or enter coordinates. The search works offline.') },
+    { at: PANEL, title: $t('Layers'), text: $t('Group places in layers that you can show or hide. An imported file becomes its own layer.') },
+    SHARE, MORE
+  ],
   form: [
     { at: '[data-cmd="addQuestion"]', title: $t('Add questions'), text: $t('Choose from text, multiple choice, checkboxes, scales, dates and more.') },
     { at: '.form-tabs', title: $t('Questions and responses'), text: $t('Preview the form and view responses as they arrive. You can save responses to a table.') },

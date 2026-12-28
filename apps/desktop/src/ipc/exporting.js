@@ -33,7 +33,7 @@ export function registerExporting (handle, main) {
     const st = main.drive.describe(docId)?.upload
     if (!st?.ready) throw new Error($t('This file isn’t on this computer yet.'))
     if (st.size > MAX_PPTX_BYTES) throw new Error($t('This file is over 200 MB, which is too large to edit here.'))
-    const res = await main.importBytes(main.drive.uploads.read(docId, MAX_PPTX_BYTES), st.name, main.drive.describe(docId).folderId)
+    const res = await main.importBytes(main.drive.uploads.read(docId, MAX_PPTX_BYTES), st.name, main.drive.describe(docId).folderId, { asked: true })
     if (!res) throw new Error($t('This type of file can’t be edited here.'))
     return res
   })

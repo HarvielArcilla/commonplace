@@ -21,7 +21,7 @@ import { hits } from '@commonplace/whiteboard/render'
 import { el, svg, openMenu, toast, cleanError } from './ui.js'
 import { cp } from './state.js'
 import { toolButton, toolbarGroups, setToolbar } from './toolbar.js'
-import { pickImage, wireImages } from './canvas-images.js'
+import { imageMenu, wireImages } from './canvas-images.js'
 import { penDown, editDown, editPath, editOpen, penKeys, drawPen } from './design-path.js'
 import { designInspector } from './design-inspector.js'
 import { bookGuides, bookLines, closeStory, drawPages, editStory, pagesMenu, storyStyle } from './design-book.js'
@@ -188,7 +188,7 @@ function designStyle (v, type) {
 function designToolbar (v) {
   const tools = v.tools.map(([id, label, key, icon]) => toolButton(`tool-${id}`, `${label} (${key})`, icon, () => setTool(v, id)))
   const frameBtn = v.book ? toolButton('pages', $t('Pages: add a page, a master or a text frame'), I('<path d="M8 4C6.500 2.700 4.500 2.500 2 2.500v10c2.500 0 4.500.200 6 1.500 1.500-1.300 3.500-1.500 6-1.500v-10c-2.500 0-4.500.200-6 1.500zM8 4v10"/>'), (b) => pagesMenu(v, b)) : toolButton('frame-sizes', $t('Add a frame: poster, social post or screen'), I('<rect x="2.5" y="1.5" width="11" height="13" rx="1"/><path d="M5 5h6M5 7.5h4"/>'), (b) => frameMenu(v, b))
-  const imageBtn = toolButton('image', $t('Add an image'), I('<rect x="1.5" y="2.5" width="13" height="11" rx="1"/><circle cx="5.5" cy="6" r="1.25"/><path d="m1.5 12 4-4 3 3 2-2 4 4"/>'), () => pickImage(v))
+  const imageBtn = toolButton('image', $t('Image or content from another file'), I('<rect x="1.5" y="2.5" width="13" height="11" rx="1"/><circle cx="5.5" cy="6" r="1.25"/><path d="m1.5 12 4-4 3 3 2-2 4 4"/>'), (b) => imageMenu(v, b))
   const compBtn = toolButton('components', $t('Components: create one or insert an instance'), I('<path d="m8 1.5 3 3-3 3-3-3zM4.5 5l3 3-3 3-3-3zM11.5 5l3 3-3 3-3-3zM8 8.5l3 3-3 3-3-3z"/>'), (b) => componentMenu(v, b))
   const joinBtn = toolButton('join', $t('Combine, subtract or intersect shapes'), I('<path d="M1.5 1.5h8v8h-8z"/><path d="M6.5 6.5h8v8h-8z"/>'), (b) => joinMenu(v, b))
   setToolbar(toolbarGroups([

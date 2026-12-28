@@ -12,7 +12,7 @@ import { shapeSvg, boardSvg } from '@commonplace/whiteboard/render'
 import { LIBRARY, DIAGRAM_BOXES, parseMermaid } from '@commonplace/whiteboard/diagram'
 import { el, openMenu, dialog, toast } from './ui.js'
 import { toolButton, toolbarGroups, setToolbar, swatchMenu } from './toolbar.js'
-import { pickImage, wireImages } from './canvas-images.js'
+import { imageMenu, wireImages } from './canvas-images.js'
 import { mountCanvas, render, setTool, shareSelf, freeSpot, viewCenter, fit, removeSelected, toPng, I, SELECT_TOOL, HAND_TOOL } from './canvas-view.js'
 
 const TOOLS = [
@@ -98,7 +98,7 @@ function renderToolbar (v) {
     }
   }, ...SIZES.map(([label, n]) => el('option', { value: String(n) }, label)))
   const shapesBtn = toolButton('shapes', $t('Shapes: flowcharts, org charts, network and cloud'), I('<rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1"/><circle cx="11.75" cy="4.25" r="2.75"/><path d="m4.25 9 3 3-3 3-3-3z"/><path d="M9.5 10h5v4.5h-5z"/>'), (b) => shapesMenu(v, b))
-  const imageBtn = toolButton('image', $t('Add an image'), I('<rect x="1.5" y="2.5" width="13" height="11" rx="1"/><circle cx="5.5" cy="6" r="1.25"/><path d="m1.5 12 4-4 3 3 2-2 4 4"/>'), () => pickImage(v))
+  const imageBtn = toolButton('image', $t('Image or content from another file'), I('<rect x="1.5" y="2.5" width="13" height="11" rx="1"/><circle cx="5.5" cy="6" r="1.25"/><path d="m1.5 12 4-4 3 3 2-2 4 4"/>'), (b) => imageMenu(v, b))
   const tidyBtn = toolButton('tidy', $t('Auto-arrange'), I('<rect x="6" y="1.5" width="4" height="3" rx=".5"/><rect x="1.5" y="11.5" width="4" height="3" rx=".5"/><rect x="10.5" y="11.5" width="4" height="3" rx=".5"/><path d="M8 4.5v3.5M3.5 11.5V8h9v3.5"/>'), (b) => tidyMenu(v, b))
   const lineBtn = toolButton('connector', $t('Connector style'), I('<path d="M2 12h5V4h7"/><path d="m11.5 1.5 2.5 2.5-2.5 2.5"/>'), (b) => connectorMenu(v, b))
   const moreBtn = toolButton('diagramMore', $t('Diagram from text (Mermaid)'), I('<path d="M3 3.5h10M3 8h6M3 12.5h8"/><path d="m12 10 2 2.5-2 2.5"/>'), () => mermaidDialog(v))

@@ -4,53 +4,22 @@
 import { $t, locale } from '@commonplace/words'
 import { el } from './ui.js'
 import { cp } from './state.js'
-import { mapPlate, namer, far, X, Y, EARTH } from './map-plate.js'
+import { mapPlate, far, EARTH } from './map-plate.js'
+import { paintThings, thingsOf } from './map-paint.js'
 
 const RAD = Math.PI / 180
 const long = (ms) => { const min = Math.round(ms / 60000); return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min` }
 
 export async function map (box, source, name, done, { cover = false } = {}) {
   const data = await cp.viewMap(source)
-  const shapes = data.shapes.map((s) => ({ ...s, xy: s.points.map(([a, b]) => [X(a), Y(b)]), inner: (s.holes || []).map((h) => h.map(([a, b]) => [X(a), Y(b)])) }))
-  const [w, s, e, n] = data.bounds
-  const wide = Math.max(e - w, n - s)
+  const things = thingsOf(data.shapes)
+  const routes = data.shapes.map((s, i) => ({ ...s, xy: things[i].xy })).filter((s) => s.kind === 'line')
 
   let along = null // where the pointer is on the climb, in metres
-  const plate = mapPlate({ label: $t('{name}, a map', { name }), bounds: () => data.bounds, paint, plain: cover, lines: () => shapes.map((s) => s.xy), land: wide > 0.5 || !data.stats.distance })
+  const plate = mapPlate({ label: $t('{name}, a map', { name }), bounds: () => data.bounds, paint, plain: cover, lines: () => things.map((t) => t.xy) })
 
   function paint (g, c, px) {
-    // Areas, then lines, then places with their names.
-    const ink = c('--mark')
-    for (const a of shapes) {
-      if (a.kind !== 'area') continue
-      g.beginPath()
-      for (const ring of [a.xy, ...a.inner]) { plate.trace(g, ring); g.closePath() }
-      g.globalAlpha = 0.12
-      g.fillStyle = ink
-      g.fill('evenodd')
-      g.globalAlpha = 1
-      g.strokeStyle = ink
-      g.lineWidth = 1.25
-      g.stroke()
-    }
-    for (const a of shapes) {
-      if (a.kind !== 'line') continue
-      for (const [color, width] of [[c('--paper'), 6], [ink, 2.5]]) { g.beginPath(); plate.trace(g, a.xy); g.strokeStyle = color; g.lineWidth = width; g.stroke() }
-    }
-    const lines = shapes.filter((x) => x.kind === 'line')
-    if (lines.length === 1) {
-      const dot = (p, fill) => { const [a, b] = px(p); g.beginPath(); g.arc(a, b, 5, 0, 7); g.fillStyle = fill; g.fill(); g.strokeStyle = ink; g.lineWidth = 2; g.stroke() }
-      dot(lines[0].xy[0], c('--paper'))
-      dot(lines[0].xy.at(-1), ink)
-    }
-    const named = namer(g, c)
-    for (const p of shapes) {
-      if (p.kind !== 'point') continue
-      const [a, b] = px(p.xy[0])
-      if (a < -20 || b < -20 || a > plate.W + 20 || b > plate.H + 20) continue
-      g.beginPath(); g.arc(a, b, 4, 0, 7); g.fillStyle = ink; g.fill(); g.strokeStyle = c('--paper'); g.lineWidth = 1.5; g.stroke()
-      if (p.name) named(p.name, a + 10, b)
-    }
+    paintThings(plate, g, c, things, { color: c('--mark'), ends: true })
     if (along != null) {
       const at = spot(along)
       if (at) { const [a, b] = px(at); g.beginPath(); g.arc(a, b, 6, 0, 7); g.fillStyle = c('--ink'); g.fill(); g.strokeStyle = c('--paper'); g.lineWidth = 2; g.stroke() }
@@ -60,7 +29,7 @@ export async function map (box, source, name, done, { cover = false } = {}) {
   // A point so many metres along the lines (for the climb underneath).
   const path = []
   let run = 0
-  for (const l of shapes.filter((x) => x.kind === 'line')) {
+  for (const l of routes) {
     l.points.forEach((p, i) => {
       if (i) { const q = l.points[i - 1]; run += Math.hypot((p[0] - q[0]) * Math.cos(p[1] * RAD), p[1] - q[1]) * EARTH / 360 }
       path.push([run, l.xy[i]])
@@ -69,9 +38,9 @@ export async function map (box, source, name, done, { cover = false } = {}) {
   const spot = (m) => { let a = 0; let b = path.length - 1; while (a < b) { const mid = (a + b) >> 1; if (path[mid][0] < m) a = mid + 1; else b = mid } return path[a]?.[1] }
 
   const { distance, climb, time, profile } = data.stats
-  const count = (kind, one, many) => { const c = shapes.filter((x) => x.kind === kind).length; return c ? `${c.toLocaleString(locale())} ${c === 1 ? one : many}` : null }
-  const facts = [distance ? far(distance) : null, climb ? $t('{climb} m elevation', { climb: Math.round(climb).toLocaleString(locale()) }) : null, time ? long(time) : null, count('point', 'place', 'places'), count('area', 'area', 'areas')].filter(Boolean)
-  const title = shapes.find((x) => x.kind === 'line' && x.name)?.name
+  const [places, areas] = ['place', 'area'].map((type) => things.filter((t) => t.type === type).length)
+  const facts = [distance ? far(distance) : null, climb ? $t('{climb} m elevation', { climb: Math.round(climb).toLocaleString(locale()) }) : null, time ? long(time) : null, places ? $t('{n, plural, one {# place} other {# places}}', { n: places }) : null, areas ? $t('{n, plural, one {# area} other {# areas}}', { n: areas }) : null].filter(Boolean)
+  const title = routes.find((x) => x.name)?.name
   box.replaceChildren(cover
     ? plate.stage
     : el('div', { class: 'map' }, plate.stage,
@@ -83,7 +52,7 @@ export async function map (box, source, name, done, { cover = false } = {}) {
 }
 
 // The climb: height along the way; point at it to see where on the map.
-function climbChart (profile, onAt) {
+export function climbChart (profile, onAt) {
   const [W, H] = [1000, 90]
   const heights = profile.map((p) => p[1])
   const lo = Math.min(...heights)

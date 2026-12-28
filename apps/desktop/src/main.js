@@ -52,6 +52,10 @@ import { LocalDocs, CODE_TOO, LOCAL_SCHEME_DEF, serveLocal } from './local-docs.
 import { writeDeck } from '@commonplace/slides/deck-write'
 import { readXls, readPpt, readDoc } from '@commonplace/formats/old-office'
 import { MapTiles } from './map-tiles.js'
+import { readPlaces } from '@commonplace/formats/geo'
+import { putInPlaces } from '@commonplace/maps/model'
+import { writeText } from '@commonplace/maps/text'
+import { StoredDocs, shownWhole } from './stored-docs.js'
 import { viewerKind, readPsdLayers } from './viewers.js'
 import { VideoSaves } from './video-save.js'
 import { KINDS, readOther, letters, letterFiles } from './other-files.js'
@@ -121,6 +125,7 @@ const git = new Git()
 let ai = null // { access, server, bridge }: AI tools let in here (ai/)
 const tex = new Typesetter()
 let runs = null // notebooks' code, running here when asked to (run/)
+let storedDocs = null // uploads in their own format, to look at (stored-docs.js)
 let mapTiles = null // the streets under maps (map-tiles.js)
 let localDocs = null // ...and their files open to edit (local-docs.js)
 function roomFor (dir, bytes) {
@@ -527,9 +532,10 @@ async function withFile (name, bytes, fn) {
   } finally { fs.rm(dir, { recursive: true, force: true }).catch(() => {}) }
 }
 
-const importBytes = orDamaged(async (bytes, name, folderId) => {
+// asked: someone wants to work on it, rather than only have it.
+const importBytes = orDamaged(async (bytes, name, folderId, { asked = false } = {}) => {
   const ext = SAME_AS[path.extname(name).toLowerCase()] || path.extname(name).toLowerCase()
-  const title = path.basename(name, path.extname(name))
+  const title = path.basename(name, path.extname(name)).replace(/\.map$/i, '')
   const made = async (type, fill) => {
     const docId = await drive.create(type, title, { folderId })
     try { return { docId, ...(await fill(drive.getDoc(docId).ydoc)) } } catch (err) { await drive.remove(docId); throw err }
@@ -674,8 +680,14 @@ const importBytes = orDamaged(async (bytes, name, folderId) => {
       return { content: null, warnings: 0 }
     })
   }
+  // A map: ours, as it's kept on disk; others are for looking at until asked.
+  if (/\.map\.geojson$/i.test(name)) return made('map', (ydoc) => { writeText(ydoc, bytes.toString('utf8')); return { content: null, warnings: 0 } })
+  if (asked && viewerKind(ext.slice(1)) === 'map') {
+    const { shapes } = await readPlaces(bytes, ext.slice(1))
+    return made('map', (ydoc) => { const { added, left } = putInPlaces(ydoc, shapes); return { content: null, warnings: left, note: $t('{n, plural, one {# item} other {# items}}', { n: added }), warningText: left ? $t('This file has more than a map can hold. {left} were left out.', { left }) : '' } })
+  }
   // (A map or a 3D model can be text too, but it's for looking at: kept as it is.)
-  if (bytes.length <= MAX_CODE_BYTES && !viewerKind(ext.slice(1)) && looksLikeText(bytes)) {
+  if (bytes.length <= MAX_CODE_BYTES && !shownWhole(name) && looksLikeText(bytes)) {
     const docId = await drive.createFromText('code', name, decodeText(bytes), { folderId })
     return { docId, content: null, warnings: 0 }
   }
@@ -936,7 +948,9 @@ function registerIpc () {
 
   // Opening a document hands the window a full copy plus current presence.
   // From then on, updates flow both ways as small binary messages.
-  handle('doc:open', (_e, docId, clientId) => {
+  handle('doc:open', async (_e, docId, clientId) => {
+    // (An upload in a format of its own is shown in the app for it.)
+    const stored = localDocs?.has(docId) ? null : await storedDocs.open(docId)
     if (localDocs?.has(docId)) return localDocs.state(docId)
     const doc = drive.getDoc(docId)
     if (!doc && drive.describe(docId)?.ended) throw new Error($t('Your access to this file ended, and the owner asked for your copy to be deleted. You can remove it from your Drive.'))
@@ -951,9 +965,9 @@ function registerIpc () {
     try { forms.setup(docId) } catch {} // a form's owner makes its response key the first time
     const states = [...doc.awareness.getStates().keys()]
     return {
-      state: Y.encodeStateAsUpdate(doc.ydoc),
+      state: stored?.state || Y.encodeStateAsUpdate(doc.ydoc),
       awareness: awarenessProtocol.encodeAwarenessUpdate(doc.awareness, states),
-      file: drive.describe(docId)
+      file: { ...drive.describe(docId), ...(stored ? { kind: stored.kind, stored: { left: stored.left ? leftOut(stored.left) : '' } } : {}) }
     }
   })
   handle('doc:close', (_e, docId) => { runs?.close(docId); if (localDocs?.has(docId)) return localDocs.close(docId); openDocs.delete(docId); drive.setOpen(docId, false); seen(docId) })
@@ -1042,6 +1056,7 @@ function registerIpc () {
   const previewUpload = (docId) => {
     const st = drive.describe(docId)?.upload
     if (!st?.ready) return null
+    if (storedDocs.kindOf(docId)) return { kind: 'app' }
     const { ext } = fileKind(st.name)
     if (ext === 'eml' || ext === 'mbox' || ext === 'emlx' || ext === 'msg' || ext === 'pst' || ext === 'ost') return { kind: 'mail' } // (read with mail:archive)
     if (viewerKind(ext)) return { kind: 'view', view: viewerKind(ext), name: st.name, codeEditable: CODE_TOO.has(ext) && st.size <= MAX_CODE_BYTES } // (viewers.js)
@@ -1070,6 +1085,12 @@ function registerIpc () {
       const f = drive.describe(docId)
       if (f?.kind === 'file') {
         if (!f.upload?.ready) return { why: $t('This file isn’t on this computer yet. Open it to see its progress.') }
+        const stored = await storedDocs.open(docId)
+        if (stored) {
+          const ydoc = new Y.Doc()
+          Y.applyUpdate(ydoc, stored.state)
+          return peekDoc(APPS.find((a) => a.kind === stored.kind), ydoc, f.title)
+        }
         const p = previewUpload(docId)
         return p ? { id: docId, ...p } : {}
       }
@@ -1216,12 +1237,13 @@ function registerIpc () {
   handle('policy:reset', () => drive.resetPolicy())
   handle('people:block', (_e, userId, name) => drive.block(userId, name))
   handle('people:unblock', (_e, userId) => drive.unblock(userId))
-  const appSettings = (s = readSettings()) => ({ spellcheck: s.spellcheck !== false, readPictures: s.readPictures !== false, onlineMaps: s.onlineMaps ?? null, theme: THEMES.includes(s.theme) ? s.theme : 'system' })
+  const appSettings = (s = readSettings()) => ({ spellcheck: s.spellcheck !== false, readPictures: s.readPictures !== false, onlineMaps: s.onlineMaps ?? null, globeMaps: s.globeMaps !== false, theme: THEMES.includes(s.theme) ? s.theme : 'system' })
   handle('settings:get', () => appSettings())
   handle('settings:set', (_e, patch = {}) => {
     const changes = {}
     if ('readPictures' in patch) changes.readPictures = patch.readPictures !== false
     if ('onlineMaps' in patch) changes.onlineMaps = patch.onlineMaps === true
+    if ('globeMaps' in patch) changes.globeMaps = patch.globeMaps !== false
     if ('spellcheck' in patch) changes.spellcheck = patch.spellcheck !== false
     if (THEMES.includes(patch.theme)) changes.theme = patch.theme
     const next = appSettings(writeSettings(changes))
@@ -1380,7 +1402,8 @@ async function startDrive () {
   const pause = Number(process.env.COMMONPLACE_CHECKPOINT_SECONDS) * 1000
   // (Spaces are kept as real files in ~/commonplace unless Sealed or stopped.)
   mapTiles = new MapTiles({ dir: path.join(app.getPath('userData'), 'map-tiles'), key: storageKey, version: app.getVersion(), allowed: () => readSettings().onlineMaps === true, server: process.env.COMMONPLACE_MAP_SERVER || undefined })
-  drive = new Drive({ dataDir: app.getPath('userData'), storageKey, filesRoot: process.env.COMMONPLACE_FILES_ROOT || path.join(app.getPath('home'), 'commonplace'), apps: APPS, swarm: swarmOptions(), history: pause ? { idleMs: pause } : {}, makeThumb, clearTemp, readWords: wordsOf, wordsShown: { may: mayShowWords, read: wordsShown, when: () => readSettings().readPictures !== false && !powerMonitor.isOnBatteryPower() }, appVersion: app.getVersion() })
+  drive = new Drive({ dataDir: app.getPath('userData'), storageKey, filesRoot: process.env.COMMONPLACE_FILES_ROOT || path.join(app.getPath('home'), 'commonplace'), shownWhole, apps: APPS, swarm: swarmOptions(), history: pause ? { idleMs: pause } : {}, makeThumb, clearTemp, readWords: wordsOf, wordsShown: { may: mayShowWords, read: wordsShown, when: () => readSettings().readPictures !== false && !powerMonitor.isOnBatteryPower() }, appVersion: app.getVersion() })
+  storedDocs = new StoredDocs({ drive, apps: new Map(APPS.map((a) => [a.kind, a])) })
   drive.on('error', (err) => console.error('[commonplace]', err))
   mail = new Mail(drive)
   await localDocs?.destroy()

@@ -37,6 +37,7 @@ import { canEdit, readSaved, writeSaved, writeWhole } from '@commonplace/core'
 import { safeFileName } from './files.js'
 
 const SCAN_MS = 2000
+const SETTLES = 256 * 1024 // bytes: a larger file takes a moment to be put there
 const IGNORE = /^(\..*|desktop\.ini|thumbs\.db|icon\r|.*~|.*\.tmp|.*\.swp)$/i
 const hash = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex')
 
@@ -44,7 +45,10 @@ export class OpenFolders {
   // filesRoot: where spaces are kept as files unless you choose otherwise
   // (the desktop app gives ~/commonplace; without one, nothing is kept
   // until asked).
-  constructor (drive, { filesRoot = null } = {}) {
+  // whole(name): whether a file that's text inside is shown some better way
+  // than as text (a map, mail, a drawing), and so stays as it came.
+  constructor (drive, { filesRoot = null, whole = () => false } = {}) {
+    this.whole = whole
     this.drive = drive
     this.filesRoot = filesRoot
     this.file = path.join(drive.dataDir, 'open-folders.json')
@@ -290,6 +294,8 @@ export class OpenFolders {
       let st
       try { st = fs.statSync(file) } catch { return }
       if (!st.isFile()) return
+      // (Still being copied in: next time round, once it has stopped changing.)
+      if (st.size > SETTLES && Date.now() - st.ctimeMs < SCAN_MS) return
       const folderId = await this._folderFor(spaceId, path.dirname(c.rel))
       const bytes = fs.readFileSync(file)
       // A Markdown file is a document, a CSV a spreadsheet, kept as the
@@ -304,7 +310,7 @@ export class OpenFolders {
         return
       }
       const app = this._textApp()
-      const text = app && bytes.length <= (app.maxBytes || 8 * 1024 * 1024) && app.accepts(bytes)
+      const text = app && !this.whole(path.basename(file)) && bytes.length <= (app.maxBytes || 8 * 1024 * 1024) && app.accepts(bytes)
       const docId = text
         ? await this.drive.createFromText(app.type, path.basename(file), app.decode(bytes), { folderId })
         : await this.drive.upload(file, { folderId })
@@ -334,10 +340,10 @@ export class OpenFolders {
   }
 
   // The app whose own file this is on disk: .md documents, .csv sheets,
-  // .task.md tasks.
+  // .task.md tasks, .map.geojson maps.
   _ownApp (name) {
-    const want = /\.task\.md$/i.test(name) ? 'task.md' : path.extname(name).slice(1).toLowerCase()
-    return [...this.drive.appsByType.values()].find((a) => a.disk?.editable && a.disk.write && a.disk.ext === (want === 'markdown' ? 'md' : want) && a.type !== 'paged') || null
+    const end = name.toLowerCase().replace(/\.markdown$/, '.md')
+    return [...this.drive.appsByType.values()].filter((a) => a.disk?.editable && a.disk.write && a.disk.ext && end.endsWith(`.${a.disk.ext}`) && a.type !== 'paged').sort((a, b) => b.disk.ext.length - a.disk.ext.length)[0] || null
   }
 
   // What the document says, as its file: to tell "the document changed"

@@ -1,39 +1,19 @@
-// The sheet a map is drawn on, shared by routes from a file (map-view.js) and
-// places in a table (table-map.js): coastlines (Natural Earth, public domain),
-// degrees along the edge, a scale, and moving about in it. That much comes
-// with the app and needs no network. Streets go under it for whoever wants
-// them (map-streets.js).
+// The sheet a map is drawn on, shared by routes from a file (map-view.js),
+// places in a table (table-map.js) and commonMaps (maps-view.js): the world as
+// a globe, opening out flat closer in (map-world.js), degrees along the edge,
+// a scale, and moving about in it. That much comes with the app and needs no
+// network. Streets go under it for whoever wants them (map-streets.js).
 
 import { $t, locale } from '@commonplace/words'
+import { cp } from './state.js'
 import { el } from './ui.js'
+import { camera, lineOf, placed, spotAt, trace } from './map-lines.js'
 import { EARTH, RAD, X, Y, latOf, lonOf } from './map-math.js'
+import { SHOWN_FROM, zoomOf } from './map-plan.js'
 import { askForStreets, streetsUnder } from './map-streets.js'
+import { TOWNS_FROM, drawGrid, drawNames, drawWorld, loadTowns, loadWorld } from './map-world.js'
 
 export * from './map-math.js'
-
-// A coast that crosses the date line, kept in one piece (and drawn again
-// a world to each side, so neither edge of the map is missing it).
-function unrolled (ring) {
-  let off = 0
-  const out = ring.map(([lon, lat], i) => {
-    if (i) { const d = lon - ring[i - 1][0]; if (d > 180) off -= 1; else if (d < -180) off += 1 }
-    return [X(lon) + off, Y(lat)]
-  })
-  // (Antarctica goes all the way around: closed along the bottom.)
-  if (off) out.push([out.at(-1)[0], 1], [out[0][0], 1])
-  return out.some((p) => p[0] < 0 || p[0] > 1) ? [-1, 0, 1].map((by) => out.map(([x, y]) => [x + by, y])) : [out]
-}
-
-let land = null
-async function coast () {
-  if (!land) {
-    const [{ feature }, topo] = await Promise.all([import('topojson-client'), import('world-atlas/land-50m.json')])
-    const data = topo.default || topo
-    land = feature(data, data.objects.land).features.flatMap((f) => (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates))
-      .flat().flatMap(unrolled)
-  }
-  return land
-}
 
 export const far = (m) => (m >= 1000 ? `${(m / 1000).toLocaleString(locale(), { maximumFractionDigits: m < 100000 ? 1 : 0 })} km` : `${Math.round(m)} m`)
 const deg = (v, pos, neg) => `${Math.abs(v).toLocaleString(locale(), { maximumFractionDigits: 3 })}° ${v >= 0 ? pos : neg}`
@@ -42,31 +22,58 @@ const step = (about) => { const p = 10 ** Math.floor(Math.log10(about)); return 
 
 // bounds(): [west, south, east, north] to begin with. paint(g, c, px): draws
 // what's on it, with the page's colors (c('--ink')) and px([x, y]) to say
-// where. plain: a small one, with no degrees or scale. land: whether there's
-// any point in coastlines. closest: how far in "show it all" goes, in pixels
-// across the world (or a function of whether there are streets). lines(): what's
-// on it, [[[x, y], …], …], if streets may go under.
-export function mapPlate ({ label, bounds, paint, plain = false, land: wantsLand = true, closest = 2 ** 27, lines = null }) {
+// where (far off the sheet, for what's round the back of the globe). plain: a
+// small one, with no degrees or scale. closest: how far in "show it all"
+// goes, in pixels across the world (or a function of whether there are
+// streets). lines(): what's on it, [[[x, y], …], …], if streets may go under.
+// quiet: never to ask whether they may. light: in the light theme, whatever the
+// app's in. press(ev, [a, b]): a press on it that
+// means something else than moving the map says so with true.
+export function mapPlate ({ label, bounds, paint, plain = false, closest = 2 ** 27, lines = null, quiet = false, light = false, press = () => false }) {
   const canvas = el('canvas', { class: 'map-canvas', tabindex: '0', role: 'img', 'aria-label': label })
   const stage = el('div', { class: 'map-stage' }, canvas)
   const p = { canvas, stage, W: 0, H: 0, view: null } // view: { x, y: the middle; k: px across the whole world }
 
+  p.dark = () => !light && document.documentElement.dataset.theme === 'dark'
   let streets = null
+  let globe = true // (Settings → Network → Maps)
+  let cam = null // as it's looked at (map-lines.js)
+  let written = [] // where there are names
 
-  p.px = ([x, y]) => [(x - p.view.x) * p.view.k + p.W / 2, (y - p.view.y) * p.view.k + p.H / 2]
+  // How far it has opened out, from a globe (0) to flat (1).
+  const flatAt = (k) => {
+    if (!globe) return 1
+    // (Not before the edge of the globe is out of sight.)
+    const from = Math.max(SHOWN_FROM - 1.7, zoomOf(Math.hypot(p.W, p.H) * Math.PI * 1.15))
+    const t = Math.max(0, Math.min(1, (zoomOf(k) - from) / 1.2))
+    return t * t * (3 - 2 * t)
+  }
+  const look = () => { cam = camera(p.view, p.W, p.H, flatAt(p.view.k)); return cam }
+  p.flat = () => flatAt(p.view.k) === 1
+  // The furthest out: the whole globe with a margin, or the whole flat map.
+  const least = (y) => (globe ? Math.min(p.W, p.H) * (plain ? 0.46 : 0.42) * 2 * Math.PI * Math.cos(latOf(y) * RAD) : p.W * 0.8)
+
+  p.px = (at) => placed(cam || look(), at[0], at[1]) || [-9999, -9999]
+  p.at = (a, b) => spotAt(look(), a, b)
   let moved = false // by hand: a window made smaller shows it all again until then
   p.home = () => {
     moved = false
     const [w, s, e, n] = bounds()
     const [x0, x1, y0, y1] = [X(w), X(e), Y(n), Y(s)]
     const k = Math.min((p.W - (plain ? 40 : 140)) / Math.max(x1 - x0, 1e-7), (p.H - (plain ? 40 : 120)) / Math.max(y1 - y0, 1e-7), typeof closest === 'function' ? closest(Boolean(streets)) : closest)
-    p.view = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, k: Math.max(k, p.W * 0.8) }
+    p.view = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, k: Math.max(k, least((y0 + y1) / 2)) }
     p.draw()
   }
   let due = 0
   p.draw = () => { due ||= requestAnimationFrame(() => { due = 0; p.paint() }) }
 
-  p.trace = (g, pts) => pts.forEach((pt, i) => { const [a, b] = p.px(pt); if (i) g.lineTo(a, b); else g.moveTo(a, b) })
+  // A line ([[x, y], …]) or an outline, into the path being made on g.
+  const made = new WeakMap()
+  p.trace = (g, pts, closed = false) => {
+    let l = made.get(pts)
+    if (!l) made.set(pts, l = lineOf(pts, { closed }))
+    trace(g, l, cam)
+  }
 
   p.paint = () => {
     const { W, H, view } = p
@@ -78,23 +85,35 @@ export function mapPlate ({ label, bounds, paint, plain = false, land: wantsLand
     g.setTransform(r, 0, 0, r, 0, 0)
     g.clearRect(0, 0, W, H)
     g.lineJoin = g.lineCap = 'round'
-    // The coast, unless we're too close in for it to be true.
-    const across = W / view.k * 360
+    look()
+    const dark = p.dark()
     streets?.follow()
-    const on = streets?.shown()
-    if (across > 1.5 && !land && !plain) coast().then(p.draw).catch(() => {})
-    if (land && across > 1.5 && !on) {
-      g.beginPath()
-      for (const ring of land) { p.trace(g, ring); g.closePath() }
-      g.fillStyle = c('--desk')
-      g.fill('evenodd')
-      g.strokeStyle = c('--ink-faint')
-      g.lineWidth = 0.75
-      g.stroke()
+    if (!streets?.shown()) {
+      drawWorld(g, cam, dark)
+      drawGrid(g, cam, dark)
+      if (!plain) {
+        if (cam.flat === 1) degrees(g, c, W / view.k * 360)
+        // (Clear of the names written last time, on what the map is of.)
+        const taken = [...written]
+        drawNames(g, cam, dark, c('--serif'), (a, b, wide) => isFree(taken, a, b, wide))
+        if (zoomOf(view.k) > TOWNS_FROM) loadTowns().then((now) => now && p.draw()).catch(() => {})
+      }
     }
-    if (!plain && !on) degrees(g, c, across)
+    written = []
     paint(g, c, p.px)
     if (!plain) scale(g, c)
+  }
+
+  // Names beside points: one that would sit on another, or on a dot (dots:
+  // [[x, y, how far it reaches]]), waits until you're closer.
+  p.namer = (g, c, dots = []) => {
+    written.push(...dots.map(([a, b, r]) => [a - r, b, r * 2]))
+    g.font = `15px ${c('--serif')}`
+    return (name, a, b) => {
+      if (!isFree(written, a, b, g.measureText(name).width)) return
+      g.strokeStyle = c('--paper'); g.lineWidth = 4; g.strokeText(name, a, b + 5)
+      g.fillStyle = c('--ink'); g.fillText(name, a, b + 5)
+    }
   }
 
   // The scale, true at the middle of the map.
@@ -123,7 +142,7 @@ export function mapPlate ({ label, bounds, paint, plain = false, land: wantsLand
     for (let lon = Math.ceil(left / every) * every; lon < left + across; lon += every) {
       const [a] = px([X(lon), 0])
       g.beginPath(); g.moveTo(a, 0); g.lineTo(a, H); g.stroke()
-      if (a > 70 && a < W - 60) g.fillText(deg(lon, 'E', 'W'), a + 5, 16)
+      if (a > 70 && a < W - 60) g.fillText(deg(((lon + 540) % 360) - 180, 'E', 'W'), a + 5, 16)
     }
     const top = Math.min(85, latOf(view.y - H / 2 / view.k))
     const bottom = Math.max(-85, latOf(view.y + H / 2 / view.k))
@@ -134,21 +153,43 @@ export function mapPlate ({ label, bounds, paint, plain = false, land: wantsLand
     }
   }
 
-  // Move and zoom: drag, wheel, or the keys.
-  p.zoom = (by, x = p.W / 2, y = p.H / 2) => {
-    const { W, H, view } = p
-    const k = Math.max(W * 0.8, Math.min(2 ** 30, view.k * by))
-    view.x += (x - W / 2) * (1 / view.k - 1 / k)
-    view.y += (y - H / 2) * (1 / view.k - 1 / k)
-    view.k = k
+  // Move and zoom: drag, wheel, or the keys. (The globe stays as large as it
+  // is, turned towards a pole; Mercator would have it grow.)
+  const goTo = (x, y) => {
+    const { view } = p
+    const next = Math.max(Y(84), Math.min(Y(-84), y))
+    view.k *= (Math.cos(latOf(next) * RAD) / Math.cos(latOf(view.y) * RAD)) ** (1 - flatAt(view.k))
+    view.x = x - Math.floor(x)
+    view.y = next
+  }
+  // What's at a, b stays there.
+  p.zoom = (by, a = p.W / 2, b = p.H / 2) => {
+    const { view } = p
+    const held = p.at(a, b)
+    view.k = Math.max(least(view.y), Math.min(2 ** 30, view.k * by))
+    for (let i = 0; held && i < 3; i++) {
+      const now = p.at(a, b)
+      if (!now) break
+      const dx = held[0] - now[0]
+      goTo(view.x + dx - Math.round(dx), view.y + held[1] - now[1])
+    }
     moved = true
     p.draw()
   }
-  const move = (dx, dy) => { const { view } = p; view.x -= dx / view.k; view.y = Math.max(0, Math.min(1, view.y - dy / view.k)); moved = true; p.draw() }
+  // Shows a place, close enough in to tell where it is.
+  p.goTo = ([x, y], k = 0) => { goTo(x, y); p.view.k = Math.max(p.view.k, k); moved = true; p.draw() }
+  const move = (dx, dy) => { const { view } = p; goTo(view.x - dx / view.k, view.y - dy / view.k); moved = true; p.draw() }
   canvas.addEventListener('wheel', (ev) => { ev.preventDefault(); const at = canvas.getBoundingClientRect(); p.zoom(Math.exp(-ev.deltaY * (ev.ctrlKey ? 0.01 : 0.0018)), ev.clientX - at.left, ev.clientY - at.top) }, { passive: false })
-  canvas.addEventListener('pointerdown', (ev) => { canvas.setPointerCapture(ev.pointerId); canvas.classList.add('moving') })
-  canvas.addEventListener('pointermove', (ev) => { if (canvas.hasPointerCapture(ev.pointerId)) move(ev.movementX, ev.movementY) })
-  for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, () => canvas.classList.remove('moving'))
+  let held = null // where the pointer has the map by
+  p.spot = (ev) => { const at = canvas.getBoundingClientRect(); return [ev.clientX - at.left, ev.clientY - at.top] }
+  canvas.addEventListener('pointerdown', (ev) => {
+    canvas.setPointerCapture(ev.pointerId)
+    if (ev.button === 0 && press(ev, p.spot(ev))) return
+    held = p.spot(ev)
+    canvas.classList.add('moving')
+  })
+  canvas.addEventListener('pointermove', (ev) => { if (!held) return; const at = p.spot(ev); move(at[0] - held[0], at[1] - held[1]); held = at })
+  for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, () => { held = null; canvas.classList.remove('moving') })
   canvas.addEventListener('keydown', (ev) => {
     const go = { ArrowLeft: () => move(60, 0), ArrowRight: () => move(-60, 0), ArrowUp: () => move(0, 60), ArrowDown: () => move(0, -60), '+': () => p.zoom(1.4), '=': () => p.zoom(1.4), '-': () => p.zoom(1 / 1.4) }[ev.key]
     if (go) { ev.preventDefault(); go() }
@@ -167,30 +208,45 @@ export function mapPlate ({ label, bounds, paint, plain = false, land: wantsLand
   watch.observe(stage)
   const theme = new MutationObserver(() => { streets?.theme(); p.draw() })
   theme.observe(document.documentElement, { attributeFilter: ['data-theme'] })
-  if (wantsLand) coast().then(p.draw).catch(() => {})
+  loadWorld().then(p.draw).catch(() => {})
   let stopped = false
-  if (lines && !plain) askForStreets(p, () => { if (stopped) return; streets = streetsUnder(p, lines); if (p.W && typeof closest === 'function') p.home(); else p.draw() }).catch(() => {})
+  cp.getSettings().then(({ globeMaps }) => { globe = globeMaps; if (!globe && p.W && !stopped) { if (moved) p.draw(); else p.home() } }).catch(() => {})
+  const asked = lines && !plain ? askForStreets(p, () => { if (stopped) return; streets = streetsUnder(p, lines); if (p.W && typeof closest === 'function' && !moved) p.home(); else p.draw() }, { quiet }).catch(() => {}) : null
   p.stop = () => { stopped = true; streets?.stop(); watch.disconnect(); theme.disconnect(); cancelAnimationFrame(due) }
-  // (A picture of it as it stands.)
-  p.still = async () => { if (wantsLand) await coast().catch(() => {}); fit(); p.paint(); return canvas.toDataURL('image/png') }
+  // A picture of it as it stands, streets and all, `wide` across.
+  p.picture = (wide = p.W) => {
+    if (!p.W) return null
+    p.paint()
+    const c = el('canvas', { width: Math.round(wide), height: Math.round(wide * p.H / p.W) })
+    const g = c.getContext('2d')
+    g.fillStyle = getComputedStyle(canvas).getPropertyValue('--paper').trim()
+    g.fillRect(0, 0, c.width, c.height)
+    // (Right after it's drawn: what WebGL drew is gone by the next frame.)
+    if (streets?.shown()) { g.drawImage(streets.canvas(), 0, 0, c.width, c.height); streets.sign(g, c.width, c.height, c.width / p.W) }
+    g.drawImage(canvas, 0, 0, c.width, c.height)
+    return c
+  }
+  p.still = async () => { await loadWorld().catch(() => {}); fit(); return p.picture().toDataURL('image/png') }
+  // Everything there's going to be is there (or it has been long enough).
+  p.settled = async (ms = 8000) => {
+    const end = Date.now() + ms
+    const nap = () => new Promise((resolve) => setTimeout(resolve, 60))
+    await Promise.all([loadWorld().catch(() => {}), loadTowns().catch(() => {}), asked])
+    fit()
+    while (streets?.wanted() && !streets.idle() && Date.now() < end) await nap()
+    p.paint()
+  }
   p.buttons = () => [
     el('button', { type: 'button', class: 'btn btn-quiet', 'aria-label': $t('Zoom out'), onclick: () => p.zoom(1 / 1.6) }, '−'),
     el('button', { type: 'button', class: 'btn btn-quiet', 'aria-label': $t('Zoom in'), onclick: () => p.zoom(1.6) }, '+'),
-    el('button', { type: 'button', class: 'btn btn-quiet', onclick: p.home }, $t('Contain'))
+    el('button', { type: 'button', class: 'btn btn-quiet', onclick: p.home }, $t('Fit'))
   ]
   return p
 }
 
-// Names beside points: one that would sit on another, or on a dot (dots:
-// [[x, y, how far it reaches]]), waits until you're closer.
-export function namer (g, c, dots = []) {
-  const taken = dots.map(([a, b, r]) => [a - r, b, r * 2])
-  g.font = `15px ${c('--serif')}`
-  return (name, a, b) => {
-    const wide = g.measureText(name).width
-    if (taken.some((t) => a < t[0] + t[2] && a + wide > t[0] && Math.abs(b - t[1]) < 18)) return
-    taken.push([a, b, wide])
-    g.strokeStyle = c('--paper'); g.lineWidth = 4; g.strokeText(name, a, b + 5)
-    g.fillStyle = c('--ink'); g.fillText(name, a, b + 5)
-  }
+// Whether there's room for a name (and then there isn't any more).
+function isFree (taken, a, b, wide) {
+  if (taken.some((t) => a < t[0] + t[2] && a + wide > t[0] && Math.abs(b - t[1]) < 18)) return false
+  taken.push([a, b, wide])
+  return true
 }

@@ -231,6 +231,7 @@ if (window !== window.top) {
   cadReader: (how) => ipcRenderer.invoke('view:cadReader', how),
   mapTile: (tile, ask) => ipcRenderer.invoke('map:tile', tile, ask),
   keepMap: (tiles) => ipcRenderer.invoke('map:keep', tiles),
+  readPlaces: (bytes, name) => ipcRenderer.invoke('map:read', bytes, name),
   viewMap: (src) => ipcRenderer.invoke('view:map', src),
   viewArchive: (src) => ipcRenderer.invoke('view:archive', src),
   viewEntry: (src) => ipcRenderer.invoke('view:entry', src),

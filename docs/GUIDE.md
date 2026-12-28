@@ -181,6 +181,16 @@ commonSolids creates parametric 3D parts. A model is a list of steps, and changi
 
 Models export as STEP, `.3mf`, `.stl` or `.obj`. STEP files import as editable solids.
 
+### commonMaps
+
+commonMaps holds places, routes and areas with names, notes and colors, which everyone the file is shared with can edit.
+
+- **Adding.** Select a tool and click on the map. Double-click to finish a route or an area, then drag its points to change it. **Search places** finds 23,000 towns and accepts coordinates, without a connection. **Measure** shows a distance without adding anything.
+- **Layers** group places, and can be shown or hidden. Each imported `.gpx`, `.kml` or `.geojson` file becomes a layer.
+- **Other files.** Insert a map in a document, spreadsheet, presentation, whiteboard or design with **From another file**. It’s updated only when someone chooses to.
+
+The world is a globe when zoomed out, and a street map up close. Streets, paths and place names come from [OpenFreeMap](https://openfreemap.org) if you choose to show them. The file’s own area is saved for offline use. Change either in **Settings → Network → Maps**, for example to keep the map flat on a slower computer.
+
 ### commonVideo
 
 **Edit** opens a video in a collaborative editor, with media on the left, properties on the right and the timeline below. Trim, split, reorder, change speed, freeze frames and add transitions. Overlay videos, images, titles and animated frames from commonDesign. Properties can be animated with keyframes.
@@ -211,7 +221,9 @@ Highlights and notes can be shared as comments or kept private. **PDF tools** re
 
 ### Databases and other files
 
-**Maps.** Routes and places (`.gpx`, `.kml`, `.kmz`, `.geojson`) show on a map with their distance and elevation. The first time, commonplace asks whether to show streets, paths and place names, which come from [OpenFreeMap](https://openfreemap.org). The file’s own area is saved for offline use. Change this in **Settings → Network → Maps**.
+**Files in their own format.** Word, Excel, PowerPoint and OpenDocument files, calendars, contacts and diagrams that you keep as they are open for viewing in the app for that type. **Edit together** creates a version that several people can edit, and leaves the original as it is.
+
+**Maps.** Routes and places (`.gpx`, `.kml`, `.kmz`, `.geojson`) show on a map with their distance and elevation. **Edit together in commonMaps** makes a map you can add to.
 
 SQLite databases on your computer are edited in place, including SQL queries and tables with a million rows. Images, video, audio and data files open in a viewer, and any text file can be edited. Files can be up to 100 MB each by default. See [FILES.md](FILES.md).
 

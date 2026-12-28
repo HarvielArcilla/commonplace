@@ -93,6 +93,16 @@ const DOCS = {
     let shown = null
     return { node, start: () => { shown = easel({ parent: node, ydoc, writable: false }) }, stop: () => { shown?.destroy(); ydoc.destroy() } }
   },
+  async map (p) {
+    const ydoc = docOf(p)
+    const [{ boundsOf, shownItems }, { mapPlate }, { closestTo, paintThings, thingsFrom }] = await Promise.all([import('@commonplace/maps/model'), import('./map-plate.js'), import('./map-paint.js')])
+    const items = shownItems(ydoc)
+    ydoc.destroy()
+    if (!items.length) return cover(p)
+    const things = thingsFrom(items)
+    const plate = mapPlate({ label: p.title || '', bounds: () => boundsOf(items), quiet: true, closest: closestTo(() => things), lines: () => things.map((t) => t.xy), paint: (g, c) => paintThings(plate, g, c, things, { color: c('--mark') }) })
+    return { node: el('div', { class: 'map look-map' }, plate.stage), stop: plate.stop }
+  },
   async notebook (p) {
     const ydoc = docOf(p)
     const [{ still }, { allCells, language }, { outputsOf }] = await Promise.all([import('./notebook-outputs.js'), import('@commonplace/notebook/model'), import('@commonplace/notebook/outputs')])
