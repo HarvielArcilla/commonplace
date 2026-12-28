@@ -25,6 +25,47 @@ test('Camera RAW: the largest picture inside, the right way up', () => {
   assert.equal(rawPreview(Buffer.alloc(1000)), null)
 })
 
+// A FIT file: definitions and the records laid out by them, as a device
+// writes them. fields: [number, bytes, base type].
+function fit (big = false) {
+  const parts = []
+  const u16 = (n) => { const b = Buffer.alloc(2); b[big ? 'writeUInt16BE' : 'writeUInt16LE'](n); return b }
+  const i32 = (n) => { const b = Buffer.alloc(4); b[big ? 'writeInt32BE' : 'writeInt32LE'](n | 0); return b }
+  const text = (s, n) => Buffer.concat([Buffer.from(s), Buffer.alloc(n)]).subarray(0, n)
+  const define = (id, message, fields, own = []) => parts.push(Buffer.from([0x40 | (own.length ? 0x20 : 0) | id, 0, big ? 1 : 0]), u16(message), Buffer.from([fields.length, ...fields.flat(), ...(own.length ? [own.length, ...own.flat()] : [])]))
+  const at = (deg) => i32(Math.round(deg / 180 * 2 ** 31))
+  define(0, 31, [[5, 8, 7]])
+  parts.push(Buffer.from([0]), text('Ridge', 8))
+  define(1, 20, [[253, 4, 0x86], [0, 4, 0x85], [1, 4, 0x85], [2, 2, 0x84]], [[0, 3, 0]])
+  for (const [t, lat, lon, up] of [[1000, 47.37, 8.54, 408], [1060, 47.38, 8.55, 468]]) parts.push(Buffer.from([1]), i32(t), at(lat), at(lon), u16((up + 500) * 5), Buffer.alloc(3, 9))
+  parts.push(Buffer.from([1]), i32(1090), i32(0x7fffffff), i32(0x7fffffff), u16(0xffff), Buffer.alloc(3)) // (no fix)
+  define(2, 20, [[0, 4, 0x85], [1, 4, 0x85]])
+  parts.push(Buffer.from([0x80 | (2 << 5) | 5]), at(47.39), at(8.56)) // (its time in the header)
+  define(3, 32, [[2, 4, 0x85], [3, 4, 0x85], [6, 6, 7]])
+  parts.push(Buffer.from([3]), at(47.38), at(8.55), text('Left', 6))
+  const data = Buffer.concat(parts)
+  const head = Buffer.concat([Buffer.from([14, 0x20, 0, 0]), Buffer.alloc(4), Buffer.from('.FIT'), Buffer.alloc(2)])
+  head.writeUInt32LE(data.length, 4)
+  return Buffer.concat([head, data, Buffer.alloc(2)])
+}
+
+test('Maps: rides and courses as Garmin, Strava and Komoot save them (TCX and FIT)', async () => {
+  const trackpoint = (lat, lon, up, time) => `<Trackpoint><Time>${time}</Time>${lat == null ? '' : `<Position><LatitudeDegrees>${lat}</LatitudeDegrees><LongitudeDegrees>${lon}</LongitudeDegrees></Position>`}<AltitudeMeters>${up}</AltitudeMeters></Trackpoint>`
+  const tcx = `<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"><Activities><Activity Sport="Biking"><Lap><Track>${trackpoint(1, 2, 10, '2026-01-01T10:00:00Z')}${trackpoint(null, null, 11, '2026-01-01T10:01:00Z')}</Track></Lap><Lap><Track>${trackpoint(1.01, 2, 30, '2026-01-01T10:05:00Z')}</Track></Lap></Activity></Activities><Courses><Course><Name>Home</Name><Track>${trackpoint(1, 2, 5, '')}${trackpoint(1, 2.1, 5, '')}</Track><CoursePoint><Name>Right</Name><Position><LatitudeDegrees>1</LatitudeDegrees><LongitudeDegrees>2.05</LongitudeDegrees></Position></CoursePoint></Course></Courses></TrainingCenterDatabase>`
+  const t = await readPlaces(Buffer.from(tcx), 'tcx')
+  assert.deepEqual(t.shapes.map((s) => [s.kind, s.name, s.points.length]), [['line', 'Biking', 2], ['line', 'Home', 2], ['point', 'Right', 1]])
+  assert.equal(t.stats.time, 5 * 60000)
+  for (const big of [false, true]) {
+    const f = await readPlaces(fit(big), 'fit')
+    assert.deepEqual(f.shapes.map((s) => [s.kind, s.name, s.points.map((p) => p.map((n) => Math.round(n * 1e4) / 1e4))]), [['line', 'Ridge', [[8.54, 47.37, 408], [8.55, 47.38, 468], [8.56, 47.39]]], ['point', 'Left', [[8.55, 47.38]]]])
+    assert.equal(f.stats.time, 60000)
+    assert.equal(f.stats.climb, 60)
+  }
+  // (Cut short, it shows as far as it got; and an astronomer's .fit isn't one.)
+  assert.equal((await readPlaces(fit().subarray(0, 130), 'fit').catch((e) => e)).shapes?.length ?? 0, 1)
+  await assert.rejects(readPlaces(Buffer.from('SIMPLE  =                    T'.padEnd(2880)), 'fit'))
+})
+
 test('Maps: GPX, KML, KMZ and GeoJSON', async () => {
   const gpx = '<gpx xmlns="http://www.topografix.com/GPX/1/1"><wpt lat="1" lon="2"><name>Tap</name></wpt><trk><name>Loop</name><trkseg><trkpt lat="0" lon="0"><ele>10</ele><time>2026-01-01T10:00:00Z</time></trkpt><trkpt lat="0" lon="0.01"><ele>30</ele></trkpt><trkpt lat="0" lon="0.02"><ele>28</ele><time>2026-01-01T10:30:00Z</time></trkpt></trkseg></trk></gpx>'
   const g = await readPlaces(Buffer.from(gpx), 'gpx')

@@ -32,7 +32,7 @@ An edited type that’s kept in the Drive in its own format opens for viewing in
 | Tables | Notion databases, and any `.csv` as a new table | | `.csv`, printed records as `.pdf` |
 | Designs and publications | `.svg` is imported as shapes | | `.png` `.svg` `.pdf` (including print-ready files and booklets), `.mp4` `.gif` `.webm` for animations |
 | Editable 3D models | `.step` `.stp` are imported as solids | | `.step` `.3mf` `.stl` `.obj`, drawings as `.pdf` `.svg` `.dxf` |
-| Maps | `.gpx` `.kml` `.kmz` `.geojson` `.topojson` are imported as places, routes and areas | | `.gpx` `.kml` `.geojson` `.png` |
+| Maps | `.gpx` `.tcx` `.fit` `.kml` `.kmz` `.geojson` `.topojson` are imported as places, routes and areas | | `.gpx` `.kml` `.geojson` `.png` |
 | Dashboards | created from the files above | | `.pdf` |
 | Notes and pages from other apps | Notion exports (`.zip`), Obsidian vaults with `.canvas`, Google Takeout | imported with their links | |
 | Projects | Jira and Trello exports (`.csv`, `.json`) are imported | | `.csv` `.md` |
@@ -50,7 +50,7 @@ Web pages, Markdown, LaTeX, Graphviz, Mermaid, AsciiDoc and reStructuredText sho
 | Other images | `.psd` `.psb` `.tif` `.heic` `.avif` `.gif` `.bmp` `.svg` |
 | 3D models | `.stl` `.obj` `.ply` `.3mf` `.glb` `.gltf` `.fbx` `.dae` `.usdz` |
 | CAD | `.step` `.iges` `.brep` solids, `.dxf` drawings |
-| Maps and tracks | `.gpx` `.kml` `.kmz` `.geojson` `.topojson` |
+| Maps, routes and rides | `.gpx` `.tcx` `.fit` `.kml` `.kmz` `.geojson` `.topojson` |
 | Data | `.parquet` `.arrow` `.feather` `.avro` `.jsonl` `.npy` `.npz` `.safetensors` `.h5` `.nc4` |
 | Statistics | Stata `.dta`, SPSS `.sav`, SAS `.sas7bdat` `.xpt`, R `.rds` `.rda`, MATLAB `.mat` |
 | Mail | `.eml` `.emlx` `.mbox`, Outlook `.msg` `.pst` `.ost` |

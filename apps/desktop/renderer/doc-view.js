@@ -68,6 +68,7 @@ import { offerCatchUp, sinceMenu } from './since-view.js'
 import { linkedFrom } from './linked-from.js'
 import { fullButton, toggleFull, isFullKey } from './full.js'
 import { drawAsk, signoffMark, signoffItems } from './signoff-view.js'
+import { MAP_FILES } from '@commonplace/core/map-files'
 import { Batch } from '@commonplace/core/batch'
 import { META, AUTHORS } from '@commonplace/core/container'
 
@@ -287,7 +288,7 @@ function appBrand (kind, title = '') {
   if (BRANDS[kind]) return BRANDS[kind]
   const ext = String(title).toLowerCase().split('.').pop()
   if (['epub', 'mobi', 'azw3', 'azw', 'prc', 'fb2'].includes(ext)) return 'commonBooks'
-  if (['gpx', 'kml', 'kmz', 'geojson', 'topojson'].includes(ext)) return 'commonMaps'
+  if (MAP_FILES.includes(ext)) return 'commonMaps'
   if (ext === 'vcf' || ext === 'vcard') return 'commonContacts'
   if (ext === 'eml' || ext === 'mbox' || ext === 'emlx' || ext === 'msg' || ext === 'pst' || ext === 'ost') return 'commonMail'
   if (ext === 'html' || ext === 'htm' || ext === 'xhtml') return 'commonCode'

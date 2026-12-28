@@ -28,12 +28,13 @@ export function thumbnail (f) {
   if (f.kind === 'slides') {
     const t = f.thumb
     const k = 168 / 960
-    return el('div', { class: 'thumb thumb-slides', 'aria-hidden': 'true' },
-      el('div', { class: 'thumb-slide', style: `background:${t?.bg || '#fff'};font-family:${t?.font || 'inherit'}` },
-        ...(t?.boxes || []).map((b) => el('div', {
-          class: `thumb-box thumb-box-${b.type}`,
-          style: `left:${b.x * k}px;top:${b.y * k}px;width:${b.w * k}px;height:${b.h * k}px;font-size:${Math.max(4, b.size * k)}px;text-align:${b.align};${b.bold ? 'font-weight:700;' : ''}${b.fill ? `background:${b.fill};` : ''}`
-        }, b.text))),
+    const slide = el('div', { class: 'thumb-slide', style: `background:${t?.bg || '#fff'};font-family:${t?.font || 'inherit'}` },
+      ...(t?.boxes || []).map((b) => el('div', {
+        class: `thumb-box thumb-box-${b.type}`,
+        style: `left:${b.x * k}px;top:${b.y * k}px;width:${b.w * k}px;height:${b.h * k}px;font-size:${Math.max(4, b.size * k)}px;text-align:${b.align};${b.bold ? 'font-weight:700;' : ''}${b.fill ? `background:${b.fill};` : ''}`
+      }, b.text)))
+    if (canCover(f)) cover(slide, f)
+    return el('div', { class: 'thumb thumb-slides', 'aria-hidden': 'true' }, slide,
       t?.count > 1 ? el('span', { class: 'thumb-count-badge' }, $t('{count} slides', { count: t.count })) : null)
   }
   if (f.kind === 'project') {
@@ -50,8 +51,17 @@ export function thumbnail (f) {
       el('span', { class: 'tc-month' }, new Date(t.year, t.month, 1).toLocaleDateString(locale(), { month: 'long' })),
       el('div', { class: 'tc-grid' }, ...cells.map((d) => el('span', { class: `tc-day${d === t.today ? ' today' : ''}${d && t.busy[d] ? ' busy' : ''}`, style: d && t.busy[d] ? `--ev:${t.busy[d]}` : null }, d ? String(d) : ''))))
   }
-  if (f.kind === 'whiteboard' || f.kind === 'design') return boardThumb(f.thumb?.shapes || [])
-  if ((f.kind === 'paint' || f.kind === 'solid' || f.kind === 'map') && f.thumb?.image) return el('div', { class: 'thumb thumb-image', 'aria-hidden': 'true' }, el('img', { src: f.thumb.image, alt: '' }))
+  if (f.kind === 'whiteboard' || f.kind === 'design') {
+    const box = boardThumb(f.thumb?.shapes || [])
+    if (canCover(f)) cover(box, f)
+    return box
+  }
+  if (f.kind === 'map') {
+    const box = el('div', { class: 'thumb thumb-file', 'aria-hidden': 'true' }, svg(kindIcon('map')))
+    if (canCover(f)) cover(box, f)
+    return box
+  }
+  if ((f.kind === 'paint' || f.kind === 'solid') && f.thumb?.image) return el('div', { class: 'thumb thumb-image', 'aria-hidden': 'true' }, el('img', { src: f.thumb.image, alt: '' }))
   if (f.kind === 'dashboard') {
     const tiles = f.thumb?.tiles || []
     const tall = Math.max(12, ...tiles.map((t) => t.y + t.h))
@@ -64,7 +74,7 @@ export function thumbnail (f) {
     const t = f.thumb
     if (t?.image) return el('div', { class: 'thumb thumb-image', 'aria-hidden': 'true' }, el('img', { src: t.image, alt: '' }))
     const box = el('div', { class: `thumb thumb-file${t?.risky ? ' risky' : ''}`, 'aria-hidden': 'true' }, svg(kindIcon('file', t?.kind)), el('span', { class: 'tfile-ext' }, (t?.ext || 'file').slice(0, 7)))
-    if (canCover(t?.ext) && f.upload?.ready) cover(box, f)
+    if (canCover(f)) cover(box, f)
     return box
   }
   if (f.kind === 'form') {

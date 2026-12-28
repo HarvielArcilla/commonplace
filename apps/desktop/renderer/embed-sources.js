@@ -125,6 +125,7 @@ const drawing = (svgOf, partsOf, { shapesOf = allShapes, faceOf = () => FONT, fa
     nameOf: (part) => parts.find((p) => p.part.id === part.id)?.what,
     state: (part) => (parts.some((p) => p.part.id === part.id) ? svg(part) : null),
     take: async (part) => ({ ...await pictureOfSvg(await sent(part)), alt: parts.find((p) => p.part.id === part.id).what }),
+    cover: async () => { const p = parts.find((p) => !p.bare); return p ? svgSrc(await sent(p.part)) : null }, // (covers.js)
     close: () => ydoc.destroy()
   }
 }
@@ -168,6 +169,7 @@ const SOURCES = {
     return {
       groups: () => [{ name: null, parts: ids.map((id) => ({ part: { type: 'slide', id }, what: nameOf({ id }), thumb: scaled(renderSlide(ydoc, id), THUMB / WIDTH) })) }],
       nameOf,
+      cover: () => (ids.length ? scaled(renderSlide(ydoc, ids[0]), 168 / WIDTH) : null),
       state: ({ id }) => (ids.includes(id) ? [slideMap(ydoc, id).toJSON(), theme(ydoc), ydoc.getMap(DECK).get('backdrops')?.[slideMap(ydoc, id).get('backdrop')] || null] : null),
       // Printed, as an exported deck is, so it's the same to the letter.
       async take ({ id }) {
@@ -181,7 +183,7 @@ const SOURCES = {
   },
 
   whiteboard: drawing((shapes, _part, measure) => boardSvg(shapes, { measure }), (shapes) => (shapes.length ? [{ part: { type: 'all' }, what: $t('Entire board') }] : [])),
-  design: drawing((shapes, part, measure) => frameSvg(shapes, part.id, { measure }), (shapes) => shapes.filter((s) => s.type === 'frame').sort((a, b) => a.y - b.y || a.x - b.x).map((s, i) => ({ part: { type: 'frame', id: s.id }, what: s.name || s.text || $t('Frame {i}', { i: i + 1 }) })), { shapesOf: (ydoc, measure) => readyShapes(ydoc, undefined, measure), faceOf: (font) => stackOf(font || FACE), faces: facesIn }),
+  design: drawing((shapes, part, measure) => frameSvg(shapes, part.id, { measure }), (shapes) => shapes.filter((s) => s.type === 'frame').sort((a, b) => a.y - b.y || a.x - b.x).map((s, i) => ({ part: { type: 'frame', id: s.id }, what: s.name || s.text || $t('Frame {i}', { i: i + 1 }), bare: !shapes.some((x) => x.parent === s.id) })), { shapesOf: (ydoc, measure) => readyShapes(ydoc, undefined, measure), faceOf: (font) => stackOf(font || FACE), faces: facesIn }),
 
   paint (ydoc) {
     const whole = { part: { type: 'all' }, what: $t('Entire painting') }

@@ -120,7 +120,7 @@ export class Room {
   async moveOff (docId) {
     if (this.drive._open.has(docId)) return 0
     const to = await this._holder(docId)
-    if (!to || this.drive._open.has(docId) || !(await this.drive.openFolders.letGo(docId))) return 0
+    if (!to || this.drive._open.has(docId) || !this.drive.openFolders.letGo(docId)) return 0
     const before = this.files.blobs.totalBytes()
     // (Written down first: if the app is closed halfway, it's known that the
     // rest was moved and isn't damaged.)
@@ -323,7 +323,7 @@ export class Room {
       const c = now.get(id)
       if (!c || c.how === 'unsent') continue
       if (c.how === 'held') await this.moveOff(id)
-      else if (c.how === 'other') { if (await this.drive.openFolders.letGo(id)) this.files.removeCopy(id) } else { this.files.removeCopy(id); await this.drive.remove(id) }
+      else if (c.how === 'other') { if (this.drive.openFolders.letGo(id)) this.files.removeCopy(id) } else { this.files.removeCopy(id); await this.drive.remove(id) }
     }
     this._docsAt = 0
     await this.tidy()

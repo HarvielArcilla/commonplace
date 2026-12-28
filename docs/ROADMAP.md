@@ -291,7 +291,7 @@ locked in.
 | Shown here | 3D models, CAD (.step, .iges, .dxf), maps and GPS tracks, .zip and .tar (.gz, .bz2, .xz), comics, fonts; data: Parquet, Arrow, Avro, .jsonl, NumPy, Stata, SPSS, SAS, R, MATLAB, HDF5 |
 | commonDesign | .svg, .png, PDF |
 | commonSolids | .step in and out; .3mf, .stl, .obj out; drawings as PDF, .svg and .dxf |
-| commonMaps | .gpx, .kml, .kmz, .geojson, .topojson in; .gpx, .kml, .geojson, .png out; GeoJSON on disk |
+| commonMaps | .gpx, .tcx, .fit, .kml, .kmz, .geojson, .topojson in; .gpx, .kml, .geojson, .png out; GeoJSON on disk |
 | commonMail | .eml, .emlx, .mbox and Outlook .msg, .pst and .ost read |
 
 There's no single standard for wikis. A folder of Markdown files with

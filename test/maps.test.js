@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import * as Y from 'yjs'
 import { readPlaces } from '@commonplace/formats/geo'
 import { areaOf, lengthOf } from '@commonplace/formats/geo-measure'
-import { addItem, addLayer, ITEMS, LAYERS, putInPlaces, readItems, readLayers, removeItems, removeLayer, setItem, setLayer } from '@commonplace/maps/model'
+import { addItem, addLayer, ITEMS, LAYERS, putInPlaces, readItems, readLayers, removeItems, removeLayer, setItem, setLayer, thumbnail } from '@commonplace/maps/model'
 import { readText, writeText } from '@commonplace/maps/text'
 import { geojson, gpx, kml } from '@commonplace/maps/write'
 
@@ -34,6 +34,18 @@ test('Two people change different things about one route: both stay', () => {
   assert.equal(r.name, 'Long walk')
   assert.deepEqual(r.points, [[1, 1], [2, 2]])
   assert.ok(!readItems(ydoc).some((i) => i.id === place), 'and what was taken out stays out')
+})
+
+test('The Drive is told a few points of a map, however long it is', () => {
+  const { ydoc, layer } = full()
+  addItem(ydoc, { type: 'route', name: 'Far', points: Array.from({ length: 5000 }, (_, i) => [i / 100, 1]) })
+  const { items } = thumbnail(ydoc)
+  assert.deepEqual(items.map((i) => i.name), ['Station & café', 'Walk', 'Woods', 'Far'])
+  assert.ok(items[3].points.length <= 80)
+  assert.deepEqual([items[3].points[0], items[3].points.at(-1)], [[0, 1], [49.99, 1]])
+  setLayer(ydoc, layer, { hidden: true })
+  assert.equal(thumbnail(ydoc).items.length, 3)
+  assert.equal(thumbnail(new Y.Doc()), null)
 })
 
 test('On disk and back: only what changed is written', () => {

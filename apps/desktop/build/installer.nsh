@@ -100,6 +100,9 @@
   !insertmacro ${Do} kml
   !insertmacro ${Do} kmz
   !insertmacro ${Do} geojson
+  !insertmacro ${Do} topojson
+  !insertmacro ${Do} tcx
+  !insertmacro ${Do} fit
   !insertmacro ${Do} txt
   !insertmacro ${Do} log
   !insertmacro ${Do} json

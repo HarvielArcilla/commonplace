@@ -184,6 +184,27 @@ test('commonplace’s own folders on disk let go of it too; a folder you chose d
   assert.ok(here(d, b.id) && fs.existsSync(path.join(mine, 'b.mp4')))
 })
 
+test('a file put in a folder on disk near the limit makes its own room, and one there’s no room for holds nothing up', async (t) => {
+  const { person, box, pair } = await setUp(t)
+  const pi = await box()
+  const root = path.join(tmp(), 'commonplace')
+  const d = await person('Alice', { filesRoot: root })
+  const key = await pair(d, pi)
+  const a = await add(d, 'a.mp4', 2)
+  await d.openFolders.syncAll()
+  await until(() => fs.existsSync(path.join(root, 'My Drive', 'a.mp4')) && d.sealedOn(a.id, key), 'it to be there')
+  await limit(d, 5)
+  const put = (name, bytes) => { const f = path.join(root, 'My Drive', name); fs.writeFileSync(f, bytes); const old = new Date(Date.now() - 60000); fs.utimesSync(f, old, old) }
+  const named = (name) => [...d.files.values()].find((e) => e.title === name)
+  put('a huge one.mp4', crypto.randomBytes(9 * MB))
+  put('b.mp4', crypto.randomBytes(1 * MB))
+  await new Promise((resolve) => setTimeout(resolve, 2100)) // (a large file is left alone while it settles)
+  await d.openFolders.syncAll()
+  assert.ok(named('b.mp4'))
+  assert.ok(!here(d, a.id), 'what was there longest moved off')
+  assert.ok(!named('a huge one.mp4') && fs.existsSync(path.join(root, 'My Drive', 'a huge one.mp4')), 'it waits where it was put')
+})
+
 // An organization's always-on computer: everyone in it can count on it for
 // the organization's files, and for nothing else.
 for (const how of ['sealed', 'full']) {

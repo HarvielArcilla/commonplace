@@ -1,6 +1,5 @@
 // commonMaps data model: places, routes and areas on a map, in layers.
 //
-//   ydoc.getMap('map')         thumb: a small picture for the Drive
 //   ydoc.getMap('map.items')   fields (core/fields.js): '<id>.<field>'.
 //                              order, type ('place' | 'route' | 'area'),
 //                              points: [[lon, lat, height?], …] (a place has
@@ -16,10 +15,9 @@ import { drop, gather, inOrder, put, reorder } from '@commonplace/core/fields'
 import { newId } from '@commonplace/core/ids'
 import { areaOf, lengthOf } from '@commonplace/formats/geo-measure'
 
-export const MAP = 'map'
 export const ITEMS = 'map.items'
 export const LAYERS = 'map.layers'
-export const ROOTS = [MAP, ITEMS, LAYERS]
+export const ROOTS = [ITEMS, LAYERS]
 export const TYPES = ['place', 'route', 'area']
 export const LEAST = { place: 1, route: 2, area: 3 }
 export const TYPE_NAMES = { place: $t('Place'), route: $t('Route'), area: $t('Area') }
@@ -170,4 +168,19 @@ export const sizeOf = (i) => (i.type === 'route' ? lengthOf(i.points) : i.type =
 
 export const preview = (ydoc) => readItems(ydoc).map((i) => i.name).filter(Boolean).slice(0, 20).join(', ').slice(0, 300)
 export const searchWords = (ydoc) => [...readLayers(ydoc).map((l) => l.name), ...readItems(ydoc).flatMap((i) => [i.name, i.note])].filter(Boolean).join('\n')
-export const thumbnail = (ydoc) => { const t = ydoc.getMap(MAP).get('thumb'); return { image: /^data:image\/(webp|jpeg);base64,/.test(t || '') ? t : null } }
+// What's on it in miniature, for the Drive to draw (renderer/covers.js): a
+// few points of each shape, and no more than it takes.
+const COVER = { items: 60, points: 80, all: 600 }
+export function thumbnail (ydoc) {
+  const items = []
+  let left = COVER.all
+  for (const i of shownItems(ydoc)) {
+    if (items.length === COVER.items || left < 2) break
+    const most = Math.min(COVER.points, left)
+    const step = Math.max(1, (i.points.length - 1) / (most - 1))
+    const points = Array.from({ length: Math.min(most, i.points.length) }, (_, n) => i.points[Math.round(n * step)].slice(0, 2))
+    left -= points.length
+    items.push({ type: i.type, name: i.name.slice(0, 60), color: i.color, points })
+  }
+  return items.length ? { items } : null
+}

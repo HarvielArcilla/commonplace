@@ -1,6 +1,6 @@
-// Places and routes from a file, as shapes to draw: GPX (from watches,
-// phones and bike computers), KML and KMZ (Google Earth), GeoJSON and
-// TopoJSON. -> { shapes, bounds: [west, south, east, north], stats }
+// Places and routes from a file, as shapes to draw: GPX, TCX and FIT (from
+// watches, phones and bike computers), KML and KMZ (Google Earth and My
+// Maps), GeoJSON and TopoJSON (core/map-files.js lists them). -> { shapes, bounds: [west, south, east, north], stats }
 //
 //   { kind: 'line' | 'area' | 'point', name, note, color (as #rrggbb, or
 //     none), points: [[lon, lat, ele?]] }
@@ -9,6 +9,7 @@
 
 import { $t } from '@commonplace/words'
 import { DOMParser } from '@xmldom/xmldom'
+import { isFit, readFit } from './fit.js'
 import { measure } from './geo-measure.js'
 import { openZip } from './zip.js'
 import { feature } from 'topojson-client'
@@ -48,6 +49,29 @@ function fromGpx (text) {
   return { shapes, time: times.reduce((a, b) => a + b, 0) || null }
 }
 
+// Garmin Training Center's: rides that were taken, in laps, and courses to
+// follow, with their turns.
+function fromTcx (text) {
+  const doc = xml(text)
+  const shapes = []
+  let time = 0
+  const place = (n) => { const p = own(n, 'Position'); return p ? point(textOf(p, 'LongitudeDegrees'), textOf(p, 'LatitudeDegrees'), textOf(n, 'AltitudeMeters')) : null }
+  for (const one of [...all(doc, 'Activity'), ...all(doc, 'Course')]) {
+    const pts = all(one, 'Trackpoint')
+    const [began, ended] = [pts[0], pts.at(-1)].map((p) => Date.parse(p ? textOf(p, 'Time') : ''))
+    if (ended > began) time += ended - began
+    shapes.push({ kind: 'line', name: textOf(one, 'Name') || one.getAttribute('Sport') || '', note: textOf(one, 'Notes'), points: pts.map(place).filter(Boolean) })
+    for (const n of all(one, 'CoursePoint')) shapes.push({ kind: 'point', name: textOf(n, 'Name'), note: textOf(n, 'Notes'), points: [place(n)].filter(Boolean) })
+  }
+  return { shapes, time: time || null }
+}
+
+function fromFit (bytes) {
+  if (!isFit(bytes)) throw new Error($t('This map couldn’t be read. It may be damaged.'))
+  const { points, name, turns, time } = readFit(bytes)
+  return { shapes: [{ kind: 'line', name, note: '', points }, ...turns.map((t) => ({ kind: 'point', name: t.name, note: '', points: [t.point] }))], time }
+}
+
 function fromKml (text) {
   const shapes = []
   const coords = (node) => (node ? node.textContent.trim().split(/\s+/).map((c) => point(...c.split(','))).filter(Boolean) : [])
@@ -77,7 +101,7 @@ function fromGeoJson (data) {
   const walk = (g, said) => {
     if (!g || shapes.length >= MAX_SHAPES) return
     if (g.type === 'FeatureCollection') return (g.features || []).forEach((f) => walk(f, {}))
-    if (g.type === 'Feature') { const p = g.properties || {}; return walk(g.geometry, { name: String(p.name ?? p.NAME ?? p.title ?? ''), note: String(p.description ?? p.desc ?? ''), color: [p.stroke, p['marker-color'], p.color].find((c) => /^#[0-9a-f]{6}$/i.test(c)) || null }) }
+    if (g.type === 'Feature') { const p = g.properties || {}; return walk(g.geometry, { name: String(p.name ?? p.NAME ?? p.title ?? p.location?.name ?? ''), note: String(p.description ?? p.desc ?? ''), color: [p.stroke, p['marker-color'], p.color].find((c) => /^#[0-9a-f]{6}$/i.test(c)) || null }) }
     if (g.type === 'GeometryCollection') return (g.geometries || []).forEach((x) => walk(x, said))
     const c = g.coordinates
     if (!Array.isArray(c)) return
@@ -96,6 +120,8 @@ export async function readPlaces (bytes, ext) {
   let got
   const text = () => Buffer.from(bytes).toString('utf8').replace(/^\ufeff/, '')
   if (ext === 'gpx') got = fromGpx(text())
+  else if (ext === 'tcx') got = fromTcx(text())
+  else if (ext === 'fit') got = fromFit(bytes)
   else if (ext === 'kml') got = fromKml(text())
   else if (ext === 'kmz') {
     const zip = await openZip(bytes, { max: 512 * 1024 * 1024 }).catch((err) => { throw err.said ? err : new Error($t('This map couldn’t be read. It may be damaged.')) })

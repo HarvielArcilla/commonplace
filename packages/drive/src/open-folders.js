@@ -212,17 +212,18 @@ export class OpenFolders {
   }
 
   // A file whose contents are moving off this computer: its copy here goes
-  // too, from commonplace's own folders. Resolves to false, having done
-  // nothing, if it's in a folder the person chose or was changed there.
+  // too, from commonplace's own folders. False, having done nothing, if it's
+  // in a folder the person chose, was changed there, or is being written.
+  // (At once, never in turn with the rounds: a round that brings a file in
+  // may be waiting for the room this makes.)
   letGo (docId) {
-    return this._serial(async () => {
-      const at = Object.values(this.state).filter((s) => s.files[docId])
-      const fileOf = (s) => path.join(s.root, s.files[docId].rel)
-      if (!at.every((s) => { try { return this._ours(s) && hash(fs.readFileSync(fileOf(s))) === s.files[docId].hash } catch { return false } })) return false
-      for (const s of at) { fs.rmSync(fileOf(s), { force: true }); delete s.files[docId] }
-      if (at.length) this._save()
-      return true
-    })
+    if (this.writing === docId) return false
+    const at = Object.values(this.state).filter((s) => s.files[docId])
+    const fileOf = (s) => path.join(s.root, s.files[docId].rel)
+    if (!at.every((s) => { try { return this._ours(s) && hash(fs.readFileSync(fileOf(s))) === s.files[docId].hash } catch { return false } })) return false
+    for (const s of at) { fs.rmSync(fileOf(s), { force: true }); delete s.files[docId] }
+    if (at.length) this._save()
+    return true
   }
 
   syncAll () {
@@ -249,7 +250,8 @@ export class OpenFolders {
   async _sync (spaceId) {
     const s = this.state[spaceId]
     if (!s || !fs.existsSync(s.root)) return
-    for (const c of this._scan(spaceId, s)) await this._apply(spaceId, s, c)
+    // (One that can't come in, for want of room say, doesn't hold up the rest.)
+    for (const c of this._scan(spaceId, s)) await this._apply(spaceId, s, c).catch((err) => this.drive.emit('error', err))
     await this._writeOut(spaceId, s)
     this._save()
   }
@@ -451,7 +453,8 @@ export class OpenFolders {
         const version = `${st.at}|${st.size}`
         if (f?.version === version && fs.existsSync(file)) { if (f.rel !== rel) f.rel = rel; continue }
         fs.mkdirSync(path.dirname(file), { recursive: true })
-        await this.drive.uploads.saveTo(docId, file)
+        this.writing = docId
+        try { await this.drive.uploads.saveTo(docId, file) } finally { this.writing = null }
         const stat = fs.statSync(file)
         s.files[docId] = { rel, hash: hash(fs.readFileSync(file)), mtime: stat.mtimeMs, size: stat.size, version }
         continue

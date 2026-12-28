@@ -395,7 +395,10 @@
             "gpx",
             "kml",
             "kmz",
-            "geojson"
+            "geojson",
+            "topojson",
+            "tcx",
+            "fit"
           ],
           "role": "Editor",
           "rank": "Alternate"

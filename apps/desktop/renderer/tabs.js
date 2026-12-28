@@ -13,6 +13,7 @@ import { keepTabs } from './drive-nav.js'
 import { $, el, svg, openMenu, toast, cleanError } from './ui.js'
 import { icons, kindIcon } from './icons.js'
 import { state, cp } from './state.js'
+import { dragBy } from './window-drag.js'
 import { sizeOfSplit } from './tab-layout.js'
 import * as layout from './tab-layout.js'
 
@@ -57,6 +58,7 @@ function wake (t, options = {}) {
       if (t.local && !t.local.view) await cp.localOpen(t.local.rootId, t.local.rel, Boolean(t.local.asCode))
       const tab = await loaded
       t.tab = tab
+      t.drag = dragBy(frame)
       if (!await (t.local?.view ? tab.openLocalFile(t.local) : tab.open(t.docId, options))) { through(); drop(t); return null }
       frame.classList.remove('loading')
       setTimeout(readySpare, 800)
@@ -81,8 +83,9 @@ function rest () {
 }
 
 async function unload (t) {
-  const { frame, tab } = t
-  Object.assign(t, { frame: null, tab: null, opened: null })
+  const { frame, tab, drag } = t
+  Object.assign(t, { frame: null, tab: null, drag: null, opened: null })
+  drag?.stop()
   try { await tab?.close() } catch (err) { console.warn('tab:', err) }
   frame?.remove()
 }
@@ -186,6 +189,7 @@ function place () {
   box($('#drive-view'), DRIVE)
   for (const t of tabs.values()) {
     box(t.frame, t.key)
+    t.drag?.draw()
     const shown = Boolean(t.frame) && (t.key === left || t.key === right)
     if (t.local || shown === Boolean(t.shown)) continue
     t.shown = shown

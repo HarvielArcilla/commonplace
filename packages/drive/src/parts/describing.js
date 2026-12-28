@@ -11,7 +11,7 @@ import { sharedTags } from './tags.js'
 
 // (All files are described again this often, whatever is known to differ.)
 const ALL_AGAIN_MS = 60e3
-const LOOKS = 5 // raised when what a glance holds changes (glance, _look)
+const LOOKS = 6 // raised when what a glance holds changes (glance, _look)
 const NO_GLANCE = { people: {}, preview: '', thumb: null, review: { comments: 0, suggestions: 0 }, conflicts: [], kept: [] }
 
 function safeCall (fn, fallback) {

@@ -6,9 +6,10 @@
 import { arrive } from './arrive.js'
 import { $t, locale } from '@commonplace/words'
 import * as Y from 'yjs'
+import { MAP_FILES } from '@commonplace/core/map-files'
 import { META } from '@commonplace/core/container'
 import { lengthOf, measure } from '@commonplace/formats/geo-measure'
-import { addItem, addLayer, boundsOf, COLORS, LEAST, MAP, MOST_ITEMS, putInPlaces, readItems, readLayers, removeItems, removeLayer, ROOTS, setItem, setLayer, sizeOf, thumbnail, TYPE_NAMES } from '@commonplace/maps/model'
+import { addItem, addLayer, boundsOf, COLORS, LEAST, MOST_ITEMS, putInPlaces, readItems, readLayers, removeItems, removeLayer, ROOTS, setItem, setLayer, sizeOf, TYPE_NAMES } from '@commonplace/maps/model'
 import { $, cleanError, confirmAction, el, openMenu, promptText, svg, toast } from './ui.js'
 import { cp } from './state.js'
 import { icons } from './icons.js'
@@ -68,7 +69,7 @@ export function mountMaps (o) {
       label: (a) => { const i = v.items.find((x) => x.id === a.id); return i ? labelOf(i) : null },
       reveal (a) { const i = v.items.find((x) => x.id === a.id); if (i) { pick(v, i.id); show(v, i) } }
     },
-    destroy () { keepThumb(v); v.destroy() }
+    destroy: v.destroy
   }
 }
 const labelOf = (i) => (i.name ? `“${i.name.slice(0, 60)}”` : TYPE_NAMES[i.type])
@@ -94,8 +95,6 @@ function open (ydoc, { o = null, awareness = null }) {
   v.say = () => { drawBar(v); drawList(v); drawPanel(v); drawHint(v); v.plate.draw(); o?.refreshMargin() }
 
   const changed = (_events, tr) => {
-    if (tr.origin === 'thumb') return
-    v.changed ||= tr.local
     read(v)
     if (v.picked && !picked(v)) v.picked = null
     drawList(v)
@@ -523,7 +522,7 @@ function along (points, m) {
 // ---- in, and a picture of it ------------------------------------------------------------------------
 
 function pickFile (v) {
-  const input = el('input', { type: 'file', accept: '.gpx,.kml,.kmz,.geojson,.json,.topojson', multiple: true, onchange: () => bringIn(v, [...input.files]) })
+  const input = el('input', { type: 'file', accept: [...MAP_FILES, 'json'].map((e) => `.${e}`).join(), multiple: true, onchange: () => bringIn(v, [...input.files]) })
   input.click()
 }
 
@@ -537,12 +536,4 @@ async function bringIn (v, files) {
     } catch (err) { toast(cleanError(err)) }
   }
   v.plate.home()
-}
-
-// A small picture for the Drive, once it's changed.
-function keepThumb (v) {
-  if (!v.writable || !(v.changed || (v.items.length && !thumbnail(v.ydoc).image))) return
-  v.picked = null
-  const image = v.plate.picture(420)?.toDataURL('image/webp', 0.8)
-  if (image) v.ydoc.transact(() => v.ydoc.getMap(MAP).set('thumb', image), 'thumb')
 }

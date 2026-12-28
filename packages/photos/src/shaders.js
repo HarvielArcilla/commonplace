@@ -57,6 +57,15 @@ vec3 toRgb (vec3 c) {
   vec3 p = abs(fract(c.xxx + vec3(1.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0);
   return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y);
 }
+// Highlights and shadows: lifts or lowers the bright or dark parts. (What's
+// nearly black has hardly any color of its own, only noise: that isn't made
+// stronger beyond a point, the rest of the light is gray. Black stays black.)
+vec3 relit (vec3 c, float highlights, float shadows) {
+  float l = luma(c);
+  float to = max(0.0, l + shadows * 0.45 * (1.0 - smoothstep(0.0, 0.55, l)) * l / (l + 0.04) + highlights * 0.45 * smoothstep(0.45, 1.0, l));
+  c *= min(to / max(l, 0.0001), 2.5);
+  return c + max(0.0, to - luma(c));
+}
 vec3 adjustBasic (vec3 c, float ev, float k, float warm, float sat) {
   vec3 lin = pow(max(c, 0.0), vec3(2.2)) * exp2(ev);
   lin *= vec3(1.0 + 0.26 * warm, 1.0 + 0.02 * warm, 1.0 - 0.3 * warm);
@@ -139,10 +148,7 @@ void main () {
   // (Contrast can take the darkest below nothing, which would come back bright.)
   c = max(c, 0.0);
   c.g *= 1.0 - 0.2 * tint;
-  // Highlights and shadows: lift or lower the bright or dark parts.
-  float L = luma(c);
-  float lift = shadows * 0.45 * (1.0 - smoothstep(0.0, 0.55, L)) + highlights * 0.45 * smoothstep(0.45, 1.0, L);
-  c *= (L + lift) / max(L, 0.001);
+  c = relit(c, highlights, shadows);
   // The tone curve (a 256-wide lookup).
   c = clamp(c, 0.0, 1.0);
   c = vec3(texture(curve, vec2(c.r, 0.5)).r, texture(curve, vec2(c.g, 0.5)).g, texture(curve, vec2(c.b, 0.5)).b);
@@ -233,8 +239,7 @@ void main () {
     }
     c = max(adjustBasic(c, exposure, contrast, warmth, saturation), 0.0);
     c.g *= 1.0 - 0.2 * tint;
-    float L = luma(c);
-    c *= (L + shadows * 0.45 * (1.0 - smoothstep(0.0, 0.55, L)) + highlights * 0.45 * smoothstep(0.45, 1.0, L)) / max(L, 0.001);
+    c = relit(c, highlights, shadows);
     if (hue != 0.0) { vec3 h = toHsv(clamp(c, 0.0, 1.0)); h.x = fract(h.x + hue + 1.0); c = toRgb(h); }
     t = vec4(clamp(c, 0.0, 1.0), 1.0);
   }

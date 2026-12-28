@@ -25,6 +25,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { CHUNK_SIZE, canEdit, isHex64, readSaved, writeSaved } from '@commonplace/core'
+import { MAP_FILES } from '@commonplace/core/map-files'
 import { HARD_MAX_FILE_BYTES, DEFAULT_POLICY } from './policy.js'
 import { Room } from './room.js'
 
@@ -39,7 +40,7 @@ const KINDS = {
   raw: 'cr2 cr3 crw nef nrw arw srf sr2 dng raf rw2 orf pef srw 3fr erf kdc mrw iiq',
   model: 'stl obj ply 3mf glb gltf fbx dae usdz step stp iges igs brep blend',
   drawing: 'dxf dwg',
-  map: 'gpx kml kmz geojson topojson',
+  map: MAP_FILES.join(' '),
   video: 'mp4 m4v mov webm mkv avi',
   audio: 'mp3 m4a wav ogg oga flac aac opus aif aiff',
   soundfont: 'sf2',

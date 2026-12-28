@@ -12,6 +12,7 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import { Worker } from 'node:worker_threads'
 import { nativeImage } from 'electron'
+import { MAP_FILES } from '@commonplace/core/map-files'
 import { openZip } from '@commonplace/formats/zip'
 import UTIF from 'utif'
 import { readPsd, initializeCanvas } from 'ag-psd'
@@ -31,7 +32,7 @@ const KINDS = {
   picture: 'psd psb tif tiff heic heif cr2 cr3 crw nef nrw arw srf sr2 dng raf rw2 orf pef srw 3fr erf kdc mrw iiq',
   model: 'stl obj ply 3mf glb gltf fbx dae usdz step stp iges igs brep',
   drawing: 'dxf',
-  map: 'gpx kml kmz geojson topojson',
+  map: MAP_FILES.join(' '),
   archive: 'zip tar tgz gz tbz tbz2 bz2 txz xz',
   notebook: 'ipynb',
   comic: 'cbz',
