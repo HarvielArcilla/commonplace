@@ -8,6 +8,7 @@ import { createRequire } from 'node:module'
 import { feature } from 'topojson-client'
 import { camera, lineOf, placed, spotAt, trace } from '../apps/desktop/renderer/map-lines.js'
 import { X, Y } from '../apps/desktop/renderer/map-math.js'
+import { glintAt } from '../apps/desktop/renderer/map-world.js'
 
 const topo = JSON.parse(fs.readFileSync(createRequire(import.meta.url).resolve('world-atlas/countries-50m.json')))
 const land = feature(topo, topo.objects.land).features.flatMap((f) => f.geometry.coordinates).flat().map((r) => lineOf(r, { closed: true, degrees: true }))
@@ -87,4 +88,17 @@ test('A long route is drawn with few points, and in the right place', () => {
     const near = Math.min(...paths[0].slice(1).map((q, j) => { const p = paths[0][j]; const [dx, dy] = [q[0] - p[0], q[1] - p[1]]; const t = Math.max(0, Math.min(1, ((x - p[0]) * dx + (y - p[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - p[0] - t * dx, y - p[1] - t * dy) }))
     assert.ok(near < 1.5, `${near} px off`)
   }
+})
+
+test('The light on the globe moves as it is turned, and is never out of sight', () => {
+  const at = (lon, lat) => glintAt(looking(lon, lat, 380, 0))
+  let last = at(-180, 20)
+  for (let lon = -179; lon <= 180; lon++) {
+    const now = at(lon, 20)
+    assert.ok(now[2] > 0, `behind the globe from ${lon}`)
+    // (Smooth, but where it's opposite: there it's too faint to see.)
+    if (now[2] > 0.25) assert.ok(Math.hypot(now[0] - last[0], now[1] - last[1]) < 0.05, `jumps at ${lon}`)
+    last = now
+  }
+  assert.ok(at(-80, 20)[0] > 0.2 && at(0, 20)[0] < -0.2, 'to the right of America, to the left of Europe')
 })

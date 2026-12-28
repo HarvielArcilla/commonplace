@@ -3,7 +3,7 @@
 // it's drawn, flat or as a globe. Needs no network.
 
 import { lineOf, placed, trace } from './map-lines.js'
-import { X, Y } from './map-math.js'
+import { RAD, X, Y } from './map-math.js'
 import { zoomOf } from './map-plan.js'
 import { colors } from './map-style.js'
 import { locale } from '@commonplace/words'
@@ -72,6 +72,7 @@ export function drawWorld (g, cam, dark) {
   const { W, H, R, flat } = cam
   const whole = flat < 1
   if (whole) { g.beginPath(); g.arc(W / 2, H / 2, R * (1 + 2 * flat), 0, 7); g.fillStyle = c.water; g.fill() } else { g.fillStyle = c.water; g.fillRect(0, 0, W, H) }
+  if (whole) glint(g, cam, dark ? 0.24 : 0.75)
   if (world) {
     g.lineJoin = 'round'
     g.beginPath()
@@ -88,8 +89,10 @@ export function drawWorld (g, cam, dark) {
     g.stroke()
   }
   if (flat > 0.6) return
+  // (Land shines too, but far less than water.)
+  glint(g, cam, dark ? 0.05 : 0.12)
   // Round: a little darker all the way around the edge. (The same on every
-  // side: it's the globe that turns, and a light that didn't would show.)
+  // side: it's what's round about it, not the light.)
   const edge = g.createRadialGradient(W / 2, H / 2, R * 0.6, W / 2, H / 2, R)
   const shade = (much) => (dark ? `rgba(0,0,0,${much * 1.6})` : `rgba(20,30,40,${much})`)
   edge.addColorStop(0, shade(0))
@@ -99,6 +102,37 @@ export function drawWorld (g, cam, dark) {
   g.beginPath(); g.arc(W / 2, H / 2, R, 0, 7); g.fillStyle = edge; g.fill()
   g.strokeStyle = c.shore; g.lineWidth = 1; g.stroke()
   g.globalAlpha = 1
+}
+
+// Light on the globe. It comes from one place out in the world, so it moves
+// as the globe is turned: half as far, being halfway between where the light
+// is and where we are, as it is on anything round that shines. That's also
+// why there's always some of it on our side, thinner towards the edge.
+const LIGHT = [-40, 22].map((d) => d * RAD) // (over the Atlantic, so it's mostly on water)
+const LIT = [Math.cos(LIGHT[1]) * Math.cos(LIGHT[0]), Math.cos(LIGHT[1]) * Math.sin(LIGHT[0]), Math.sin(LIGHT[1])]
+export function glintAt ({ sl, cl, sp, cp }) {
+  const near = LIT[0] * cl + LIT[1] * sl
+  const [x, y, z] = [LIT[1] * cl - LIT[0] * sl, LIT[2] * cp - near * sp, LIT[2] * sp + near * cp + 1]
+  const len = Math.hypot(x, y, z)
+  return len < 0.05 ? [0, 0, 0] : [x / len, y / len, z / len] // (right, up, towards us)
+}
+function glint (g, cam, much) {
+  const [x, y, z] = glintAt(cam)
+  const strong = much * Math.min(1, z * 1.6) * Math.max(0, 1 - cam.flat / 0.6)
+  if (strong < 0.01) return
+  const { W, H, R } = cam
+  g.save()
+  g.beginPath(); g.arc(W / 2, H / 2, R, 0, 7); g.clip()
+  g.translate(W / 2 + x * R, H / 2 - y * R)
+  // (Seen from the side, a round patch is narrower.)
+  g.rotate(Math.atan2(-y, x))
+  g.scale(Math.max(0.25, z), 1)
+  const size = R * 0.8
+  const shine = g.createRadialGradient(0, 0, 0, 0, 0, size)
+  for (const [at, part] of [[0, 1], [0.2, 0.72], [0.45, 0.32], [0.7, 0.09], [1, 0]]) shine.addColorStop(at, `rgba(255,255,255,${strong * part})`)
+  g.fillStyle = shine
+  g.fillRect(-size, -size, size * 2, size * 2)
+  g.restore()
 }
 
 // Names of countries with room for them. free(a, b, wide): whether nothing
