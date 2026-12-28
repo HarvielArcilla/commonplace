@@ -218,6 +218,10 @@ Create a document in one window, open **Share**, copy an invite link, and paste 
 
 To run on a private network instead of the public DHT, set `COMMONPLACE_BOOTSTRAP=host:port` (and optionally `COMMONPLACE_DHT_HOST`).
 
+## People without commonplace
+
+A [browser link](docs/guide/browser-links.md) opens a file in any browser, on a computer or phone. People can view it, answer a form, play a video, or comment once you approve them. The page comes from your computer, or from an always-on computer that can’t read it.
+
 ## Always-on computers
 
 An always-on computer is optional. By default, a change waits until two people who have the file are online together. A desktop, a mini PC, a Raspberry Pi or a small server that you leave on holds it in between. It belongs to you; the project operates no servers. [Set one up](docs/guide/always-on.md).

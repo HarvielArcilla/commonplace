@@ -85,6 +85,7 @@ for (const { id } of FACES) {
 
 // (So does Mediabunny's, MPL: it's used as it comes, from npm.)
 fs.copyFileSync('../../node_modules/mediabunny/LICENSE', 'renderer/dist/mediabunny-LICENSE.txt')
+fs.copyFileSync('../../node_modules/werift/THIRD_PARTY_LICENSES_LIBWEBRTC.txt', 'renderer/dist/werift-LICENSES.txt')
 
 // The CAD reader (OpenCascade, LGPL) stays as its own files, unchanged,
 // with its licenses beside it.

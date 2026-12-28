@@ -8,8 +8,9 @@
 // `anchor` says what the thread is about, in the app's own terms (a cell, a
 // card, a slide...): { kind, ...ids }. Documents anchor threads to text with
 // a mark instead, and leave it out. Each message is { id, userId, text, at,
-// editedAt?, mentions?, files?, ai?, asks? } where ai is the name of the AI
-// tool that wrote it for that person, asks the names of their AI tools it's
+// editedAt?, mentions?, files?, ai?, guest?, asks? } where ai is the name of the AI
+// tool that wrote it for that person, guest the name of someone without
+// commonplace who wrote it through that person's browser link, asks the names of their AI tools it's
 // for (ai/access.js in the desktop app), mentions lists the userIds @-mentioned
 // in it, and files the files ([{ id, name }]).
 // Threads and their messages are separate CRDT types, so two people
@@ -37,32 +38,36 @@ const cleanAnchor = (a) => {
 const cleanName = (n) => (typeof n === 'string' ? n.trim().slice(0, 40) : '')
 
 // (how: with an update, how it's going; a word, and only on a task.)
-function message ({ userId, text, mentions, files, how, ai, asks }) {
-  const m = { id: newId(), userId, text: clean(text), at: Date.now() }
+function message ({ id = newId(), userId, text, mentions, files, how, ai, guest, asks }) {
+  const m = { id, userId, text: clean(text), at: Date.now() }
   const list = cleanMentions(mentions)
   if (list.length) m.mentions = list
   const linked = cleanFiles(files)
   if (linked.length) m.files = linked
   if (typeof how === 'string' && how) m.how = how.slice(0, 20)
   if (cleanName(ai)) m.ai = cleanName(ai)
+  if (cleanName(guest)) m.guest = cleanName(guest)
   const asked = (Array.isArray(asks) ? asks : []).map(cleanName).filter(Boolean).slice(0, MAX_MENTIONS)
   if (asked.length) m.asks = asked
   return m
 }
 
-export function addThread (ydoc, { id = newId(), quote = '', anchor = null, ...said }) {
+// via: the browser link it was begun through. messageId: the first
+// message's.
+export function addThread (ydoc, { id = newId(), messageId, quote = '', anchor = null, via = null, ...said }) {
   const thread = new Y.Map()
   ydoc.transact(() => {
     ydoc.getMap(COMMENTS).set(id, thread)
     thread.set('quote', String(quote || '').slice(0, 300))
     const a = cleanAnchor(anchor)
     if (a) thread.set('anchor', a)
+    if (typeof via === 'string') thread.set('via', via.slice(0, 40))
     thread.set('userId', said.userId)
     thread.set('at', Date.now())
     thread.set('resolved', false)
     const messages = new Y.Array()
     thread.set('messages', messages)
-    messages.push([message(said)])
+    messages.push([message({ ...said, id: messageId })])
   })
   return id
 }
@@ -125,6 +130,7 @@ export function readThreads (ydoc) {
       id,
       quote: t.get('quote') || '',
       anchor: cleanAnchor(t.get('anchor')),
+      via: typeof t.get('via') === 'string' ? t.get('via') : null,
       userId: t.get('userId'),
       at: t.get('at') || 0,
       resolved: Boolean(t.get('resolved')),

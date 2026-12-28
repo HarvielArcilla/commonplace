@@ -6,10 +6,13 @@
   "main": "src/index.js",
   "exports": {
     ".": "./src/index.js",
-    "./introducer": "./src/introducer.js"
+    "./introducer": "./src/introducer.js",
+    "./host": "./src/host.js",
+    "./pipe": "./src/pipe.js"
   },
   "dependencies": {
-    "@noble/curves": "2.5.2"
+    "@noble/curves": "2.5.2",
+    "werift": "0.29.4"
   },
   "devDependencies": {
     "ws": "^8.23.4"

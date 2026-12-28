@@ -156,6 +156,21 @@ function windowIsReady () {
   toOpen = null
 }
 
+// Runs draw() with a window that can draw, hidden if there's none open (while
+// commonplace is only in the tray).
+let drawing = 0
+async function toDraw (draw) {
+  if (!win) createWindow({ hidden: true })
+  for (const until = Date.now() + 60e3; !windowReady;) {
+    if (Date.now() > until || !win) throw new Error('no window')
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+  const { webContents } = win
+  // (A window nobody sees is otherwise slowed down.)
+  if (!drawing++) webContents.setBackgroundThrottling(false)
+  try { return await draw() } finally { if (!--drawing && !webContents.isDestroyed()) webContents.setBackgroundThrottling(true) }
+}
+
 // A file to open, from Finder, Explorer or a terminal: "Open with
 // commonplace". The window asks for the first once it's ready.
 let toOpen = null
@@ -315,8 +330,10 @@ function watchIdle () {
   for (const on of ['suspend', 'lock-screen']) powerMonitor.on(on, () => { if (lock.on && lock.idleMinutes) lockNow() })
 }
 
-function createWindow () {
+// hidden: only to draw something (toDraw).
+function createWindow ({ hidden = false } = {}) {
   win = new BrowserWindow({
+    show: !hidden,
     width: 1180,
     height: 820,
     minWidth: 720,
@@ -1142,6 +1159,8 @@ function registerIpc () {
     if (file.kind === 'code') return { text: drive.getDoc(file.docId).ydoc.getText('source').toString() }
     if (file.kind !== 'file') return { kind: file.kind, state: Y.encodeStateAsUpdate(drive.getDoc(file.docId).ydoc) }
     if (!file.upload?.ready) throw new Error($t('This file isn’t on this computer yet.'))
+    // (A video's cuts and titles are kept beside it.)
+    if (file.upload.kind === 'video') return { kind: 'video', state: Y.encodeStateAsUpdate(drive.getDoc(file.docId).ydoc) }
     const stored = await storedDocs.open(file.docId)
     if (stored) return { kind: stored.kind, state: stored.state }
     const bytes = file.upload.size <= MAX_CODE_BYTES ? drive.uploads.read(file.docId, MAX_CODE_BYTES) : null
@@ -1481,7 +1500,7 @@ async function startDrive () {
   forms.watch()
   await startAi()
   webHost?.close()
-  webHost = showThroughLinks(drive, send, (title) => { if (Notification.isSupported() && !win?.isFocused()) { const n = new Notification({ title: $t('Someone wants to view “{title}”', { title }), body: $t('They opened your browser link and are waiting for you to allow it.'), icon: ICON }); n.on('click', showWindow); n.show() } })
+  webHost = showThroughLinks(drive, { send, copies: lightCopies, setUpForm: forms.setup, toDraw, tell: (title) => { if (Notification.isSupported() && !win?.isFocused()) { const n = new Notification({ title: $t('Someone wants to view “{title}”', { title }), body: $t('They opened your browser link and are waiting for you to allow it.'), icon: ICON }); n.on('click', showWindow); n.show() } } })
   reminders?.destroy()
   reminders = new Reminders({
     drive,

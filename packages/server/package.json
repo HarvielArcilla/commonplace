@@ -33,6 +33,7 @@
     "@commonplace/slides": "0.1.0",
     "@commonplace/tables": "0.1.0",
     "@commonplace/tasks": "0.1.0",
+    "@commonplace/weblink": "0.1.0",
     "@commonplace/whiteboard": "0.1.0",
     "hyperdht": "^6.37.0",
     "hyperswarm": "^4.17.2"

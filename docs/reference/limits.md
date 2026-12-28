@@ -55,4 +55,17 @@ No setting allows a file larger than 2 GB.
 | commonMail | 15 MB of attachments in a message you send |
 | Viewing other files | 200 MB |
 
+## Browser links
+
+| | Limit |
+|---|---|
+| Links at once | 200 |
+| A page | 80 MB |
+| A video or recording | 500 MB. Longer videos are encoded to fit |
+| People viewing at once | 8 through one link, 20 in total |
+| Responses to a form | 20,000 |
+| Responses held by an always-on computer | 2,000 or 20 MB for each link |
+| One answer | 10,000 characters |
+| Answers and comments from one browser | 30 in ten minutes |
+
 [Performance](../PERFORMANCE.md) has measurements of how commonplace behaves with large files and many people.

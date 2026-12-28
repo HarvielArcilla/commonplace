@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src wss:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src blob:; font-src 'self'; connect-src wss:; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex">
   <meta name="color-scheme" content="light dark">
@@ -22,8 +22,8 @@
     <p id="wrong" role="alert"></p>
   </form>
   <div id="file" hidden>
-    <header><p><span id="by"></span> <span id="stale" role="status"></span></p><a id="about" href="../guide/browser-links.html" target="_blank" rel="noopener"></a></header>
-    <div id="frame"></div>
+    <header><p><span id="by"></span> <span id="stale" role="status"></span></p><button type="button" id="talk-open" aria-controls="talk" aria-expanded="false" hidden></button><a id="about" href="../guide/browser-links.html" target="_blank" rel="noopener"></a></header>
+    <div id="both"><div id="frame"></div><aside id="talk" hidden></aside></div>
   </div>
   <script src="open.js"></script>
 </body>

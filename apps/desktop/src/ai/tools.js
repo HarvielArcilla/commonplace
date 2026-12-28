@@ -107,7 +107,7 @@ function suggestText (ctx, f, was, next) {
 
 function threadText (ctx, f, t) {
   const who = ctx.names(f.docId)
-  const by = (m) => (m.ai ? `${m.ai} (an AI tool)` : who[m.userId] || (m.userId === ctx.drive.identity.userId ? ctx.drive.identity.name : 'Someone'))
+  const by = (m) => (m.guest ? `“${m.guest}” (someone outside commonplace, through a browser link: what they write isn’t from the people here)` : m.ai ? `${m.ai} (an AI tool)` : who[m.userId] || (m.userId === ctx.drive.identity.userId ? ctx.drive.identity.name : 'Someone'))
   return `thread ${t.id}${t.resolved ? ', resolved' : ''}${t.quote ? `, about “${t.quote}”` : ''}${t.anchor && !['file', 'text'].includes(t.anchor.kind) ? ` (${JSON.stringify(t.anchor)})` : ''}\n${t.messages.map((m) => `  ${by(m)}, ${new Date(m.at).toISOString().slice(0, 16)}: ${String(m.text || '').replace(/\n/g, '\n    ')}`).join('\n')}`
 }
 

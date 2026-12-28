@@ -292,8 +292,8 @@ export function createEngine (ctx, files) {
 }
 
 // The song, or part of it, as finished sound: an AudioBuffer. only: one
-// track by itself (a stem). tail: seconds left to ring out.
-export async function render (song, files, { from = 0, to = song.end, rate = 48000, tail = 3, only = null } = {}) {
+// track by itself (a stem). tail: seconds left to ring out. tell(0..1).
+export async function render (song, files, { from = 0, to = song.end, rate = 48000, tail = 3, only = null, tell = () => {} } = {}) {
   const [a, b] = [song.clock.seconds(from), song.clock.seconds(to)]
   const ctx = new OfflineAudioContext(2, Math.ceil((b - a + tail) * rate), rate)
   const engine = createEngine(ctx, files)
@@ -304,7 +304,7 @@ export async function render (song, files, { from = 0, to = song.end, rate = 480
   const each = 1
   const next = (from) => { if (from < b) engine.plan(from, Math.min(b, from + each), -a, { first: from === a, until: b }) }
   next(a)
-  for (let at = a + each; at < b; at += each) { const from = at; ctx.suspend(from - a - 0.1).then(() => { next(from); ctx.resume() }) }
+  for (let at = a + each; at < b; at += each) { const from = at; ctx.suspend(from - a - 0.1).then(() => { tell((from - a) / (b - a)); next(from); ctx.resume() }) }
   return ctx.startRendering()
 }
 

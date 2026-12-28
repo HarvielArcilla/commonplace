@@ -142,7 +142,7 @@ function jump (from, id) {
 }
 
 // Pictures pasted into a cell are kept beside its words.
-const withPictures = (text, pictures) => (pictures ? text.replace(/\(attachment:([^)\s]+)([^)]*)\)/g, (all, n, rest) => { let k = n; try { k = decodeURIComponent(n) } catch {} const src = pictures[k] || pictures[n]; return src ? `(${src}${rest})` : all }) : text)
+export const withPictures = (text, pictures) => (pictures ? text.replace(/\(attachment:([^)\s]+)([^)]*)\)/g, (all, n, rest) => { let k = n; try { k = decodeURIComponent(n) } catch {} const src = pictures[k] || pictures[n]; return src ? `(${src}${rest})` : all }) : text)
 
 // Colors, as terminals ask for them, by name so they suit either theme.
 const COLORS = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white']

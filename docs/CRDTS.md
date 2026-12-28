@@ -105,7 +105,7 @@ Every shared piece of data by the name it has in the code. `test/crdts.test.js` 
 | `meta` | Map | type, title, owner, when it was made | per name; two titles made apart are put to the owner |
 | `authors` | Map | which window's changes are whose | each writes their own |
 | `people` | Map | names and colors | each writes their own |
-| `comments` | Map of maps | comment threads, each with a list of messages | replies both land |
+| `comments` | Map of maps | comment threads, each with a list of messages. One begun through a browser link says which (`via`), and its messages carry the name that was typed (`guest`) | replies both land |
 | `conflicts` | Map | edits made apart, for the owner to decide | whole, by id |
 | `signoff` | Map | asked, approved, read | only added to; an answer is signed |
 | `chat`, `chatInfo` | Map | messages, and which arrived and were read; that it's a chat | only added to; per name |
@@ -264,7 +264,7 @@ These sync only between one person's own computers.
 | `files`, `folders` | Map | my Drive: files and folders by id | whole, by id |
 | `devices`, `alwaysOn`, `layout`, `dismissed` | Map | my computers, the servers I use, how the Drive looks, files I removed | per name |
 | `guests`, `links`, `checked` | Map | guests, links I've made, when access was last looked over | whole, by id |
-| `webLinks`, `webLinkUse` | Map | browser links I’ve made, and how often each was opened | whole, by id. Turning one off on any computer wins, since its secret is gone |
+| `webLinks`, `webLinkUse` | Map | browser links I’ve made, with their keys, and how often each was opened | whole, by id. Turning one off on any computer wins, since its secret is gone |
 | `notes`, `notesInfo`, `places` | Map | my highlights and notes, and where I am in each book | per field |
 | `talks` | Map | how far I've read in each conversation, those I've hidden, and whether I send read receipts | per conversation, the latest |
 | `reading` | Map | `'<day>\|<computer>\|<file>'`: time spent reading, pages and words | each computer writes only its own, which only grows; added up when shown (proved in `proofs/Counts.lean`) |

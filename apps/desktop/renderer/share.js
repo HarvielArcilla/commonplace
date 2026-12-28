@@ -59,8 +59,9 @@ export function shareDialog (docId) {
   loadChecked().then(render)
   document.body.append(d)
   const off = cp.onDriveChanged(() => setTimeout(() => { if (d.open && !d.querySelector('.share-live :is(select, input):focus, .kept select:focus, .share-more :is(select, input):focus')) render() }, 0))
+  const offLinks = cp.onWebLinks('changed', () => { if (d.open && manages(currentFile(docId) || {})) web.replaceChildren(webLinkSection(currentFile(docId), render) || '') })
   window.addEventListener('commonplace:share-changed', render)
-  d.addEventListener('close', () => { off(); window.removeEventListener('commonplace:share-changed', render); d.remove() })
+  d.addEventListener('close', () => { off(); offLinks(); window.removeEventListener('commonplace:share-changed', render); d.remove() })
   d.showModal()
 }
 

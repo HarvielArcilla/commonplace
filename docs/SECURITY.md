@@ -63,26 +63,41 @@ What it means that others can write to a file you have hasn't changed: they can 
 
 ## Browser links
 
-[Browser links](guide/browser-links.md) let someone without commonplace view a file. The question was whether a link, or anything sent because of one, gives access to the file itself. We found no way that it does.
+[Browser links](guide/browser-links.md) let someone without commonplace view a file, answer a form or comment. There were three questions: whether a link gives access to the file itself, whether something sent from a browser can do more than it should, and whether an always-on computer that shows a page can read it. We found no way that any of them happens.
 
 What each party has:
 
 | Who | Has | Can | Can’t |
 |---|---|---|---|
-| Someone with the link | The link’s own secret | View the page while the link is on | Get the file, its keys, its history or membership. Change anything. Pose as your computer |
+| Someone with the link | The link’s own secret | View the page while the link is on. Answer the form, or comment once approved | Get the file, its keys, its history, membership or responses. Change anything else. Read what others send. Pose as your computer |
 | An introduction server | IP addresses, random identifiers, sealed messages | Drop messages, so the link doesn’t open | Read them, change them, or stand between the browser and your computer |
+| An always-on computer that shows the page while you’re off | The sealed page, how large it is, when it expires, when it’s opened and from which address, sealed answers, a hash of the password’s proof, and the key that signs for the link | Show an older version of the page than you last sent. Withhold it, or an answer | Read or change the page. Read or forge an answer without the link. Learn the password. See links left by someone else who uses the same computer |
 | The website that hosts the page | The page’s own code | **Serve a different page, which could then read a link opened in it.** Host the page yourself to rule this out | Learn which link was opened from the published page |
-| Someone who gets hold of an old link | A link that’s off | Nothing. Your computer doesn’t answer, and has deleted the link’s key | |
+| Someone who gets hold of an old link | A link that’s off | Nothing. Your computer doesn’t answer, and has deleted the link’s keys | |
 
 What was tried, in `test/web-links.test.js` against a hostile introduction server, and in the running app with a real browser:
 
 - The link’s bytes are compared with every key of the file. It isn’t an invite, and using it doesn’t change who has access.
 - Answers signed by someone else with the link, answers to another request, and answers with any part changed are all refused by the browser. So are messages sent back, repeated or altered.
+- A page with any byte changed, cut short, in another order, or made for another link doesn’t open. With a password, it doesn’t open without it, even for someone who has the link and everything on the always-on computer.
 - Before someone is let in, nothing is sent except whether a password or approval is needed. The title isn’t either.
-- Passwords allow 5 attempts per connection and 30 per hour per link, however many browsers are used, counted before each is checked.
+- Passwords allow 5 attempts per connection and 30 per hour per link, however many browsers are used, counted before each is checked. The password is turned into two unrelated values in the browser: one proves it, the other opens the page. Only a hash of the first is stored.
 - A link ends at once when it’s turned off or expires, when the file is moved to Trash, when copying is turned off, when you lose the right to share, and when commonplace locks.
 - One link can open 8 connections at a time and 40 in ten minutes. Audio and video connections are refused.
 - The page is shown in a frame with no scripts, forms, storage or origin, under a bar that says who shared it.
+
+What comes back from a browser:
+
+- Form answers are checked against the questions by your computer: unknown questions, options that aren’t offered, wrong types and missing required answers are dropped or refused, and text is limited to 10,000 characters. They’re stored as text and shown as text.
+- An answer sent twice is stored once, and can’t be passed on under another name.
+- A browser can send 30 answers or comments in ten minutes, of up to 96 KB each. A form takes 20,000 through browser links.
+- Comments are accepted only from people you approved, only through a link that allows them, and only in threads that began through that link. They’re marked as coming from outside, for you and for AI tools you’ve connected, which are told that those aren’t your requests.
+
+What an always-on computer accepts:
+
+- Its whole disk is searched for the file’s title, questions, your name, the link’s secret, the password’s proof and the answers. None is there.
+- Someone else who looks after the same computer can’t list, change, collect or remove your links.
+- Pages that are too large, malformed, incomplete or name an address that isn’t an introduction server are refused. Pages and answers count toward its storage limit, and one link holds at most 2,000 answers or 20 MB.
 
 Found and fixed while building it:
 
@@ -91,8 +106,9 @@ Found and fixed while building it:
 | An expired link | Was still answered for up to a minute, though it couldn’t be used | Checked when the request arrives |
 | Exported web pages of documents | Kept the identifiers of comments, linked files and people who suggested changes, and the rows hidden in a spreadsheet | Only a fixed list of elements and attributes is kept, and hidden rows are left out |
 | A table cell two billion columns wide, in a document read without opening it | Stopped the window: the limit added in 0.7.2 applied only to open documents | It applies wherever a document is read |
+| A comment from a browser named after an existing thread | Replaced that thread. The names are random, so it couldn’t be guessed, but nothing prevented it | Your computer names each comment itself |
 
-What remains: whoever can view a page can copy it. A visitor’s name, when you approve each person, is whatever they typed. And the page is on this project’s website, so someone could share a page that claims to be from commonplace. The bar above it, which the page can’t cover, is what tells them apart.
+What remains: whoever can view a page can copy it. A visitor’s name, when you approve each person, is whatever they typed. Anyone with a form’s link can answer it as often as the limits allow. A link you turn off while your always-on computer is unreachable goes on working there until the two connect, or until it expires. And the page is on this project’s website, so someone could share a page or a form that claims to be from commonplace. The bar above it, which the page can’t cover, is what tells them apart, and every form says not to enter passwords or card numbers.
 
 ## Kept from coming back
 

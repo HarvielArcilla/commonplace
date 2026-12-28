@@ -36,13 +36,13 @@ import { fromAppDialog } from './move-in-view.js'
 import { renderComputers, watchRemoval } from './computers-view.js'
 import { setTheme } from './theme.js'
 import { renderSecurity } from './access-view.js'
-import { initWebHost } from './web-host.js'
+import { initWebVisitors } from './web-visitors.js'
 
 dress(document, $t)
 document.body.classList.toggle('mac', cp.platform === 'darwin')
 
 watchHeads()
-initWebHost()
+initWebVisitors()
 
 // Opens a file in its tab. how: see tabs.js.
 // find: words to go to in it.

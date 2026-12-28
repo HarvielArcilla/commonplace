@@ -22,6 +22,10 @@ What it keeps is your choice for each file or folder, under **Share**:
 
 You can switch at any time. The previous arrangement stays in place until the new one is complete. An organization can make an always-on computer an admin, so that people are admitted and given their folders at any hour. Either way, it keeps every folder of the [organization](organizations.md) and holds messages between members, which stay sealed.
 
+## Browser links while you’re away
+
+An always-on computer can show your [browser links](browser-links.md#while-your-computers-are-off) and hold form responses while your own computers are off. It can’t read either, so a relay is enough. Choose **Keep it working while my computers are off** when you create the link.
+
 ## Computers without a screen
 
 For a home server, a small cloud server or a Raspberry Pi, use the server command. On Linux:

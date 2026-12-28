@@ -135,3 +135,40 @@ export function thumbnail (ydoc) {
     responses: responseCount(ydoc)
   }
 }
+
+// ---- from outside -----------------------------------------------------------------
+// Someone answering in a browser (desktop/src/web-links.js) is sent the
+// questions as plain values, and what they send back is checked against them.
+
+const MOST_LETTERS = 10000
+const words = (x, most) => (typeof x === 'string' ? x.slice(0, most) : '')
+const whole = (x, or, lo, hi) => (Number.isInteger(x) ? Math.max(lo, Math.min(hi, x)) : or)
+
+export function questionsOut (ydoc) {
+  return readQuestions(ydoc).filter((q) => Object.hasOwn(TYPES, q.type)).slice(0, 500).map((q) => ({
+    id: q.id,
+    type: q.type,
+    title: words(q.title, 1000) || $t('Untitled question'),
+    help: words(q.help, 2000),
+    required: Boolean(q.required),
+    ...(TYPES[q.type].options ? { options: (Array.isArray(q.options) ? q.options : []).filter((o) => typeof o === 'string').slice(0, 500).map((o) => o.slice(0, 1000)) } : {}),
+    ...(q.type === 'scale' ? { low: whole(q.low, 1, 0, 1), high: whole(q.high, 5, 2, 10), lowLabel: words(q.lowLabel, 200), highLabel: words(q.highLabel, 200) } : {})
+  }))
+}
+
+// What was sent, as answers to these questions: only what each can be
+// answered with. null when a required one is missing.
+export function answersIn (questions, sent) {
+  const out = {}
+  for (const q of questions) {
+    const v = sent && typeof sent === 'object' && Object.hasOwn(sent, q.id) ? sent[q.id] : null
+    const ok = q.type === 'checkboxes' ? Array.isArray(v) && q.options.filter((o) => v.includes(o))
+      : q.type === 'choice' || q.type === 'dropdown' ? q.options.includes(v) && v
+        : q.type === 'scale' ? Number.isInteger(v) && v >= q.low && v <= q.high && v
+          : q.type === 'date' ? /^\d{4}-\d{2}-\d{2}$/.test(v) && v
+            : typeof v === 'string' && v.trim().slice(0, MOST_LETTERS)
+    if (ok !== false && !isBlank(ok)) out[q.id] = ok
+    else if (q.required) return null
+  }
+  return out
+}

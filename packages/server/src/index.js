@@ -18,7 +18,7 @@
 // match.
 //
 // On disk: always-on.json (its name, limits and who looks after it, their
-// tokens hashed), relay/ and drive/.
+// tokens hashed), relay/, links/ (browser links: links.js) and drive/.
 
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -26,6 +26,7 @@ import path from 'node:path'
 import { EventEmitter } from 'node:events'
 import { deriveDocKeys, newMeetingCode, offerMeeting, readSaved, writeSaved } from '@commonplace/core'
 import { Drive } from '@commonplace/drive'
+import { KeptLinks } from './links.js'
 import { RelayServer, loadKeyPair } from './relay.js'
 
 const GB = 1024 ** 3
@@ -53,8 +54,9 @@ const KEEPS_ALL = {
 export class AlwaysOn extends EventEmitter {
   // swarm(): options for a network connection (it uses a few). apps: the
   // file types a full copy understands. storageKey: what its Drive's disk is
-  // sealed with (a file beside it, without one).
-  constructor ({ dir, name = 'Always-on computer', reads = false, limitGB = LIMIT_GB.default, swarm = () => ({}), lan = true, apps = [], version = null, storageKey = null, policy = {}, log = () => {} }) {
+  // sealed with (a file beside it, without one). shows(): whether browsers
+  // may connect to it.
+  constructor ({ dir, name = 'Always-on computer', reads = false, limitGB = LIMIT_GB.default, swarm = () => ({}), lan = true, apps = [], version = null, storageKey = null, policy = {}, shows = () => true, log = () => {} }) {
     super()
     this.dir = dir
     this.swarm = swarm
@@ -63,6 +65,7 @@ export class AlwaysOn extends EventEmitter {
     this.version = version
     this.storageKey = storageKey
     this.policy = { ...KEEPS_ALL, ...policy }
+    this.shows = shows
     this.log = log
     this.file = path.join(dir, 'always-on.json')
     this.saved = { name: cleanName(name, 'Always-on computer'), reads: Boolean(reads), limitGB: cleanGB(limitGB), people: [], keeps: {} }
@@ -81,6 +84,7 @@ export class AlwaysOn extends EventEmitter {
     this.relay.on('connection', () => this.emit('changed'))
     await this.relay.start()
     for (const p of this.saved.people) if (p.safe) this.relay.waitUnder(p.safe.topic)
+    this.links = new KeptLinks({ dir: path.join(this.dir, 'links'), relay: this.relay, shows: this.shows, log: this.log })
     if (this.saved.reads) await this._startDrive()
     this._save()
     return this
@@ -89,6 +93,7 @@ export class AlwaysOn extends EventEmitter {
   async stop () {
     this.stopped = true
     this.hideCode()
+    this.links?.stop()
     await Promise.all([this.relay?.stop(), this.drive?.stop()])
     this.drive = null
   }
@@ -174,6 +179,7 @@ export class AlwaysOn extends EventEmitter {
   forgetPerson (id) {
     const gone = this.saved.people.find((p) => p.id === id)
     if (gone?.safe) this._safe(gone, {})
+    if (gone) this.links.forget(gone.id)
     this.saved.people = this.saved.people.filter((p) => p.id !== id)
     this._save()
   }
@@ -201,6 +207,7 @@ export class AlwaysOn extends EventEmitter {
     if (op === 'keep') return this._keep(person, args)
     if (op === 'safe') return this._safe(person, args)
     if (op === 'drop') return this._drop(String(args.id))
+    if (op.startsWith('link-')) return this.links.answer(person.id, op, args)
     if (op === 'forget') { this.forgetPerson(args.id === undefined ? person.id : String(args.id)); return {} }
     throw new Error('This computer doesn’t support this action. It may need an update.')
   }

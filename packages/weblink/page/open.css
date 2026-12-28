@@ -20,6 +20,56 @@ button:disabled { opacity: .55; cursor: default }
 #wrong { color: var(--bad); font-size: 14px; min-height: 1.5em }
 #file { display: grid; grid-template-rows: auto 1fr; height: 100% }
 #file header { display: flex; gap: 1rem; justify-content: space-between; align-items: baseline; padding: .55rem 1rem; border-bottom: 1px solid var(--line); font-size: 13px; line-height: 1.4; color: var(--soft) }
+#file header p { flex: 1 }
 #file header a { flex: none; color: inherit }
+#talk-open { flex: none; padding: 0; border: 0; background: none; color: inherit; font-size: inherit; text-decoration: underline }
 #stale { color: var(--bad) }
-#frame, iframe { display: block; width: 100%; height: 100%; min-height: 0; border: 0; background: #fbfaf7 }
+#both { display: grid; grid-template-columns: 1fr auto; min-height: 0 }
+#frame { min-width: 0; min-height: 0; overflow: auto }
+#frame.shows-page { overflow: hidden; background: #fbfaf7 }
+iframe { display: block; width: 100%; height: 100%; border: 0 }
+.plain { background: none; border-color: var(--line); color: inherit }
+
+/* ---------- A form ---------- */
+.form { max-width: 40rem; margin: 0 auto; padding: 2.5rem 1.25rem 5rem }
+.form h1 { font-size: 36px; margin-bottom: .6rem }
+.form-about { color: var(--soft); white-space: pre-line }
+.q { margin: 1.8rem 0 0; padding: 0; border: 0; min-width: 0 }
+.q > label, .q > legend { display: block; padding: 0; font-weight: 600; margin-bottom: .45rem }
+.q-help { color: var(--soft); font-size: 14px; margin: -.3rem 0 .5rem }
+.q :is(input[type=text], input[type=date], textarea, select) { width: 100% }
+.q input[type=date] { width: auto }
+.q textarea, #talk textarea { font: inherit; padding: .6rem .75rem; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: inherit; resize: vertical }
+.q select { font: inherit; padding: .6rem .75rem; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: inherit }
+.q-options { display: grid; gap: .2rem }
+.q-options label { padding: .35rem 0; cursor: pointer }
+.q input:is([type=radio], [type=checkbox]) { width: 1.1rem; height: 1.1rem; margin: 0 .35rem 0 0; vertical-align: -.15rem; accent-color: var(--accent) }
+.q-scale { display: flex; flex-wrap: wrap; align-items: end; gap: .4rem 1.1rem; color: var(--soft) }
+.q-scale label { display: grid; justify-items: center; gap: .35rem; color: var(--ink) } .q-scale input { margin: 0 !important }
+.req { color: var(--bad) }
+.missing > :is(label, legend) { color: var(--bad) }
+.form-go { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1.2rem; margin-top: 2.2rem }
+.form-go button { padding: .65rem 1.6rem }
+.form-says { color: var(--soft) }
+.form-closed { margin-top: 2rem; color: var(--bad) }
+.form-fine { margin-top: 1.6rem; color: var(--soft); font-size: 13px }
+.form-done button { margin-top: 1.8rem }
+
+/* ---------- A video or a sound ---------- */
+#frame.shows-media { display: grid }
+.media-box { display: grid; align-content: center; justify-items: center; gap: 1rem; min-height: 0; padding: 1.25rem }
+.media-box video { max-width: 100%; max-height: calc(100vh - 7rem); background: #000; border-radius: 6px }
+.media-box audio { width: min(34rem, 100%) }
+.media-says { color: var(--soft); font-size: 14px; min-height: 1.5em }
+
+/* ---------- Comments ---------- */
+#talk { width: 20rem; overflow-y: auto; padding: 1rem; border-left: 1px solid var(--line); font-size: 14px }
+.talk-head { display: flex; justify-content: space-between; align-items: center } .talk-head h2 { margin: 0; font-size: 15px; font-weight: 600 } .talk-head button { border: 0; padding: .2rem .5rem; font-size: 18px }
+.talk-about { color: var(--soft); font-size: 13px; margin: .2rem 0 1rem }
+.thread { border-top: 1px solid var(--line); padding: .8rem 0 }
+.said { white-space: pre-line; overflow-wrap: anywhere; margin-bottom: .6rem }
+.said-by { color: var(--soft); font-size: 13px } .said-by b { color: var(--ink) }
+#talk form { display: grid; gap: .5rem; justify-items: start } #talk textarea { width: 100%; font-size: 14px } #talk form button { padding: .35rem .9rem; font-size: 14px }
+.threads + form { border-top: 1px solid var(--line); padding-top: 1rem }
+.talk-says { color: var(--bad); font-size: 13px; margin-top: .5rem }
+@media (max-width: 760px) { #both { grid-template-columns: 1fr } #talk { position: fixed; inset: auto 0 0; width: auto; max-height: 70vh; background: var(--paper); border: 0; border-top: 1px solid var(--line); box-shadow: 0 -8px 30px rgba(0, 0, 0, .15) } }

@@ -1,13 +1,15 @@
 // A file as a page to read in any browser: what it shows, drawn from its
 // contents (it needn't be open), for src/reading-page.js to put in a web
 // page. That page is saved ("Web page"), or shown through a browser link
-// (web-host.js).
+// (web-links.js).
 
 import { $t } from '@commonplace/words'
 import * as Y from 'yjs'
 import { htmlOf } from '@commonplace/docs/html-out'
 import { shownSlides, WIDTH } from '@commonplace/slides/model'
 import { readSheet, sheetList } from '@commonplace/sheets/model'
+import { allCells, language } from '@commonplace/notebook/model'
+import { outputsOf } from '@commonplace/notebook/outputs'
 import { openPdf } from './pdf-open.js'
 import { el, toast, dialog, cleanError } from './ui.js'
 import { state, cp } from './state.js'
@@ -18,12 +20,17 @@ import { renderSlide, scaled } from './slide-render.js'
 const MOST_PAGES = 300
 
 const DRAWN = ['whiteboard', 'design', 'paint', 'map', 'table', 'project'] // (as embed-sources.js draws them)
-const KINDS = new Set(['markdown', 'paged', 'sheet', 'slides', 'code', ...DRAWN])
+const KINDS = new Set(['markdown', 'paged', 'sheet', 'slides', 'code', 'notebook', ...DRAWN])
 // (Files kept as they came, by what's in them.)
-const IN_FILES = new Set(['document', 'spreadsheet', 'presentation', 'text', 'image', 'raw', 'map', 'pdf'])
+const IN_FILES = new Set(['document', 'spreadsheet', 'presentation', 'text', 'image', 'raw', 'map', 'pdf', 'notebook'])
 
 // Whether this file can be made into one.
 export const readable = (f) => KINDS.has(f?.kind) || (f?.kind === 'file' && IN_FILES.has(f.thumb?.kind))
+
+// Whether it can be shown through a browser link, which takes more: a form
+// to answer, a video or a sound to play (web-media.js).
+export const linkable = (f) => readable(f) || f?.kind === 'form' || f?.kind === 'music' || (f?.kind === 'file' && ['video', 'audio'].includes(f.thumb?.kind))
+export const plays = (f) => linkable(f) && !readable(f) && f.kind !== 'form'
 
 // { html }, { text }, { pages: [{ src, text }] } or
 // { tables: [{ name, rows, more }] }.
@@ -34,6 +41,7 @@ export async function drawn (f) {
     return { pages: await pagesOf(new Uint8Array(await (await fetch(src)).arrayBuffer())) }
   }
   if (f.kind === 'file' && ['image', 'raw', 'map'].includes(f.thumb.kind)) return partsOf(f, await openSource(f))
+  if (f.kind === 'file' && f.thumb.kind === 'notebook') return { html: await notebookPage(await cp.viewNotebook({ docId: f.docId })) }
   const { kind, state: contents, text } = await cp.docShown(f.docId)
   if (text !== undefined) return { text }
   const ydoc = new Y.Doc()
@@ -41,6 +49,7 @@ export async function drawn (f) {
     Y.applyUpdate(ydoc, contents)
     if (kind === 'sheet') return { tables: sheetList(ydoc).map((s) => ({ name: s.name, rows: rowsShown(readSheet(ydoc, s.id)) })).filter((s) => s.rows.length) }
     if (kind === 'markdown' || kind === 'paged') return { html: await documentHtml(htmlOf(ydoc)) }
+    if (kind === 'notebook') return { html: await notebookPage({ lang: language(ydoc), cells: allCells(ydoc).map((c) => ({ ...c, source: c.text, outputs: outputsOf(c.outputs) })) }) }
     if (kind === 'slides') {
       const slides = shownSlides(ydoc).map((id) => el('div', { class: 'print-slide' }, scaled(renderSlide(ydoc, id), 1280 / WIDTH)))
       return { pages: await pagesOf(new Uint8Array(await cp.pagePdf(f.docId, { kind, page: await pageWith(el('div', { class: 'slides-print' }, ...slides), 'printing-slides') }))) }
@@ -68,6 +77,13 @@ async function partsOf (f, from) {
     const tables = made.filter((m) => m.form === 'table').map((m) => ({ name: m.what, rows: m.rows.map((r) => r.map((c) => c.text)), more: Boolean(m.more) }))
     return tables.length ? { tables } : { pages: made.map((m) => ({ src: m.src, text: m.alt || m.what })) }
   } finally { from.close() }
+}
+
+async function notebookPage (nb) {
+  const { notebookBox } = await import('./notebook-page.js')
+  const box = await notebookBox(nb)
+  onlyShown(box)
+  return box.innerHTML
 }
 
 export async function readingPageDialog () {

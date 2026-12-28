@@ -73,7 +73,7 @@ export class RelayServer extends EventEmitter {
     const dir = path.join(this.dir, 'boxes', box)
     if (blob) {
       const bytes = EACH + blob.length + 8
-      this._makeRoom(bytes - (was?.bytes || 0))
+      this.makeRoom(bytes - (was?.bytes || 0))
       fs.mkdirSync(dir, { recursive: true })
       fs.writeFileSync(path.join(dir, 'log.bin.tmp'), frame(1, blob))
       fs.renameSync(path.join(dir, 'log.bin.tmp'), path.join(dir, 'log.bin'))
@@ -162,7 +162,8 @@ export class RelayServer extends EventEmitter {
   }
 
   // Room for this many bytes more, within the quota and the disk's.
-  _makeRoom (bytes) {
+  // Throws when there's no room for so many more bytes.
+  makeRoom (bytes) {
     if (this.usedBytes + bytes > this.quotaBytes || this.free() - bytes < KEEP_FREE) throw new Error('full')
   }
 
@@ -170,7 +171,7 @@ export class RelayServer extends EventEmitter {
     if (!verifyBox(box, putProof(box, payload), head.sig)) throw new Error('bad signature')
     const b = this.boxes.get(box) || { last: 0, count: 0, bytes: 0 }
     const more = payload.length + 8 + (b.bytes ? 0 : EACH)
-    this._makeRoom(more)
+    this.makeRoom(more)
     const seq = b.last + 1
     fs.mkdirSync(path.join(this.dir, 'boxes', box), { recursive: true })
     fs.appendFileSync(path.join(this.dir, 'boxes', box, 'log.bin'), frame(seq, payload))
@@ -230,7 +231,7 @@ export class RelayServer extends EventEmitter {
     if (payload.length > MAX_RELAY_CHUNK) throw new Error('too big')
     if (!verifyBox(box, chunkProof(box, head.name, payload), head.sig)) throw new Error('bad signature')
     if (!fs.existsSync(file)) {
-      this._makeRoom(payload.length + EACH)
+      this.makeRoom(payload.length + EACH)
       fs.mkdirSync(path.dirname(file), { recursive: true })
       fs.writeFileSync(`${file}.tmp`, payload)
       fs.renameSync(`${file}.tmp`, file)

@@ -116,7 +116,7 @@ export async function saveComments (pkg, c, was, is) {
       } else {
         const id = String(++top)
         para = newPara(top + 7)
-        const name = authorOf(m.userId)
+        const name = m.guest || authorOf(m.userId)
         adds.push(`<w:comment w:id="${id}" w:author="${esc(name)}"${m.at ? ` w:date="${dateOf(m.at)}"` : ''} w:initials="${esc(initials(name))}">${paraXml(m.text, para, true)}</w:comment>`)
         if (!first) out.ids.set(t.id, id); else out.replies.push([id, first.id])
       }

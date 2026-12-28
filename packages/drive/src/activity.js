@@ -82,11 +82,12 @@ export class Activity extends EventEmitter {
     for (const { t, m } of this._messages(doc.ydoc)) {
       if (known.has(m.id)) continue
       known.add(m.id)
-      // (What an AI tool of mine wrote is news to me.)
-      const ai = m.userId === this.me && typeof m.ai === 'string' ? m.ai : null
-      if ((m.userId === this.me && !ai) || !(m.at > (entry.addedAt || 0) - GRACE_MS)) continue
+      // (What an AI tool of mine wrote is news to me, or somebody through a
+      // browser link of mine.)
+      const [ai, guest] = ['ai', 'guest'].map((k) => (m.userId === this.me && typeof m[k] === 'string' ? m[k] : null))
+      if ((m.userId === this.me && !ai && !guest) || !(m.at > (entry.addedAt || 0) - GRACE_MS)) continue
       const mine = t.userId === this.me || t.messages.some((x) => x.userId === this.me && x.at <= m.at && x.id !== m.id)
-      const kind = ai ? 'reply' : (m.mentions || []).includes(this.me) ? 'mention' : mine ? 'reply' : owner === this.me ? 'comment' : null
+      const kind = guest ? 'comment' : ai ? 'reply' : (m.mentions || []).includes(this.me) ? 'mention' : mine ? 'reply' : owner === this.me ? 'comment' : null
       if (!kind) continue
       fresh.push({
         id: `${docId}:${m.id}`,
@@ -94,7 +95,7 @@ export class Activity extends EventEmitter {
         docId,
         threadId: t.id,
         by: m.userId,
-        byName: String(ai || people.get(m.userId)?.name || entry.names?.[m.userId] || $t('Someone')).slice(0, 40),
+        byName: String(guest || ai || people.get(m.userId)?.name || entry.names?.[m.userId] || $t('Someone')).slice(0, 40),
         text: String(m.text || '').slice(0, 280),
         at: Math.min(Number(m.at) || Date.now(), Date.now()),
         read: false

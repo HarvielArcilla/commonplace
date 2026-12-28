@@ -1,236 +1,184 @@
 // Showing files through browser links (@commonplace/weblink, and which there
-// are: drive/parts/web-links.js). This is what decides: the window only
-// carries the connection (renderer/web-host.js) and draws the file.
-//
-//   a sealed hello comes in  -> greet(): is the link on, is there room?
-//   the window answers it    -> answered(): signed, sealed and sent back
-//   the browser asks to see  -> admit(): the password, or my yes
-//   the window draws it      -> page(): the finished page, for one admitted
+// are: drive/parts/web-links.js): makes the page that's shown, and takes
+// what comes back.
 //
 // A browser is given a page to look at, made here from what the file shows:
-// never the file, its keys, its history, comments, or who else has it.
+// never the file, its keys, its history, or who else has it. It's sealed
+// with the link's own key before it goes anywhere, so it can also be left
+// with an always-on computer (web-links-away.js), which can't read it.
 
 import { $t } from '@commonplace/words'
+import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { newId, roomOf, signAnswer } from '@commonplace/weblink'
-import { Introducer } from '@commonplace/weblink/introducer'
+import { PIECE, newStream, openBack, pageKey, postAddress, sealHead, sealPiece } from '@commonplace/weblink'
+import { LinkHost, refusal } from '@commonplace/weblink/host'
+import { addThread, readThreads, reply } from '@commonplace/core/threads'
+import { answersIn, questionsOut, readForm } from '@commonplace/forms/model'
+import { addAnswer } from '@commonplace/forms/responses'
 
-const MOST_OPEN = 20 // browsers at once
-const MOST_ON_ONE = 8 // of them, on one link
-const MOST_SERVERS = 10
-const MOST_HELLOS = 40 // from one link in HELLO_MS (whoever has it can ask as often as they like)
-const HELLO_MS = 10 * 60e3
-const MOST_TRIES = 5 // at the password, from one browser
-const MOST_WRONG = 30 // from all of them on one link in WRONG_MS; then it waits
-const WRONG_MS = 60 * 60e3
-const TO_CONNECT = 45e3
-const TO_DECIDE = 3 * 60e3
-const MOST_SDP = 24 * 1024
-const MOST_NAME = 60
-export const MOST_PAGE = 80 * 1024 * 1024 // bytes
+export const MOST_PAGE = 80 * 1024 * 1024 // bytes; a video can be larger (MOST_MEDIA)
+export const MOST_MEDIA = 500 * 1024 * 1024
+const MOST_ANSWERS = 20000 // through browser links to one form
+const MORE = 4 + 1 + 16 // bytes: a piece's length, whether it's the last, and its seal
+const SETTLES = 1500 // after a change, before it's shown
 
-const isOffer = (o) => typeof o === 'string' && o.length < MOST_SDP && /^v=0\r?\n/.test(o) && /^a=fingerprint:sha-256 /mi.test(o) && !/^m=(audio|video)/m.test(o)
-const plainName = (n) => String(n || '').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, MOST_NAME)
-
-// 'offer' ({ session, offer }): for the window to answer. 'over' (session,
-// why): the window closes it. 'asking' ({ session, title, name }): somebody
-// waits for my yes. 'newer' (session): the file has changed. 'changed'.
-export class WebHost extends EventEmitter {
-  constructor ({ drive, makePage, makeIntroducer = (o) => new Introducer(o) }) {
+// 'asking' ({ session, title, name }): somebody waits for my yes. 'over'
+// (session). 'changed'.
+export class WebLinkPages extends EventEmitter {
+  // draw(docId, tell): what the window makes of a file (renderer/
+  //   reading-view.js): { html }, or { media: { mime, seconds, size, sound,
+  //   flows, version }, pieces(): its bytes, in pieces of any size }.
+  constructor ({ drive, draw, setUpForm = () => {}, makeHost = (o) => new LinkHost(o) }) {
     super()
-    Object.assign(this, { drive, makePage, makeIntroducer, paused: false })
-    this.rooms = new Map() // room -> { link, open, seal }
-    this.sessions = new Map() // id -> { id, link, file, at, state, tries, timer }
-    this.hellos = new Map() // link -> [when]
-    this.wrong = new Map() // link -> [when]
-    this.met = new Set() // hellos answered already (they come from several servers)
-    this.line = null
-    this.unwatch = drive.watchWebLinks(() => this.reconcile())
+    Object.assign(this, { drive, draw, setUpForm })
+    this.made = new Map() // file -> { change, stamp, at, head, size, pieces() }: the page as it was last made
+    this.making = new Map() // file -> { change, done, tells }
+    this.host = makeHost({
+      links: () => drive.webLinksOn({ here: true }),
+      stampOf: (l) => { const m = this.made.get(l.file); return m?.change === this.change(l.file) ? m.stamp : '' },
+      page: (l, tell) => this.page(l, tell),
+      back: (l, sealed, who) => this.back(l, sealed, who),
+      talk: (l) => this.talk(l),
+      used: (id) => drive.webLinkUsed(id),
+      stun: () => drive.network.get().stun
+    })
+    this.host.on('changed', () => this.emit('changed'))
+    this.host.on('over', (session) => this.emit('over', session))
+    this.host.on('asking', ({ session, link, name }) => this.emit('asking', { session, name, talks: Boolean(drive.webLink(link)?.talk), title: drive.files.get(drive.webLink(link)?.file)?.title || '' }))
+    this.host.on('trouble', (err) => { if (!['off', 'over', 'closed'].includes(err.message)) console.error('browser link:', err.message) })
+    this.unwatch = drive.watchWebLinks(() => this.host.reconcile())
     this.onChanged = () => this._look()
     drive.on('changed', this.onChanged)
-    this.turn = Promise.resolve()
-    this.tick = setInterval(() => this.reconcile(), 60e3) // (links end by the clock)
-    this.tick.unref?.()
-    this.reconcile()
+    this.host.reconcile()
   }
 
-  // Listens while there's a link on, and only then.
-  reconcile () {
-    const next = this.turn.then(async () => {
-      if (this.closed) return
-      const on = this.paused ? [] : this.drive.webLinksOn()
-      const rooms = new Map()
-      for (const l of on) {
-        const was = [...this.rooms].find(([, r]) => r.link.id === l.id && r.link.secret === l.secret)
-        if (was) rooms.set(was[0], { ...was[1], link: l })
-        else { const { room, open, seal } = await roomOf(l.secret); rooms.set(room, { link: l, room, open, seal }) }
-      }
-      if (this.closed) return
-      this.rooms = rooms
-      const ids = new Set(on.map((l) => l.id))
-      for (const s of [...this.sessions.values()]) if (!ids.has(s.link)) this.end(s.id, 'off')
-      if (!on.length) { this.line?.close(); this.line = null } else {
-        const servers = [...new Set(on.flatMap((l) => l.introducers))].slice(0, MOST_SERVERS)
-        const same = this.line?.servers.join(' ') === servers.join(' ')
-        if (!same) {
-          this.line?.close()
-          this.line = this.makeIntroducer({ addresses: servers, onNote: (room, text) => this.greet(room, text).catch(() => {}), onState: () => this.emit('changed') })
-          this.line.servers = servers
-        }
-        this.line.listen([...rooms.keys()])
-      }
-      this.emit('changed')
-    })
-    this.turn = next.catch(() => {})
-    return next
-  }
+  get online () { return this.host.online }
+  looking (file) { return this.host.looking(this.drive.webLinksOn().filter((l) => l.file === file).map((l) => l.id)) }
+  pause (on) { this.left?.pause(on); return this.host.pause(on) }
+  decide (session, yes) { this.host.decide(session, yes) }
+  close () { this.left?.close(); clearTimeout(this.soon); this.unwatch(); this.drive.off('changed', this.onChanged); this.host.close() }
 
-  // While commonplace is locked, no link works.
-  pause (on) { this.paused = on; if (on) for (const id of [...this.sessions.keys()]) this.end(id); return this.reconcile() }
-
-  get online () { return this.line?.online || 0 }
-
-  // Someone with a link says hello. Whatever isn't right gets no answer: an
-  // answer would say that the link is one.
-  async greet (room, text) {
-    const r = this.rooms.get(room)
-    const note = r && this._on(r.link.id) && await r.open('hello', text)
-    if (!note || !isOffer(note.offer) || this.met.has(note.id)) return
-    this.met.add(note.id)
-    if (this.met.size > 5000) this.met.delete(this.met.values().next().value)
-    const { id: link, file } = r.link
-    if (this.sessions.size >= MOST_OPEN || [...this.sessions.values()].filter((s) => s.link === link).length >= MOST_ON_ONE || !this._within(this.hellos, link, MOST_HELLOS, HELLO_MS)) return
-    const s = { id: newId(), link, file, room, note: note.id, offer: note.offer, at: Date.now(), state: 'meeting', tries: 0, stamp: null }
-    this.sessions.set(s.id, s)
-    this._wait(s, TO_CONNECT)
-    this.emit('offer', { session: s.id, offer: note.offer })
-  }
-
-  async answered (session, answer) {
-    const s = this.sessions.get(session)
-    const r = s && this.rooms.get(s.room)
-    if (!r || s.state !== 'meeting' || typeof answer !== 'string' || answer.length > MOST_SDP) return
-    s.state = 'answered'
-    const by = await signAnswer(r.link.key, { room: s.room, id: s.note, offer: s.offer, answer })
-    s.offer = null
-    await this.line?.send(s.room, await r.seal('answer', { t: 'answer', id: s.note, answer, ...by }))
-  }
-
-  // What the browser is told first: whether a password or a yes is needed.
-  // (Not the title: that's for someone let in.)
-  hello (session) {
-    const { link } = this._one(session)
-    const l = this._link(link)
-    return { locked: l.locked, ask: l.ask }
-  }
-
-  // Lets one in, or says why not: { ok } or { no: 'password' | 'wait' | 'declined' }.
-  async admit (session, { password = '', name = '' } = {}) {
-    const s = this._one(session)
-    if (s.state === 'in') return { ok: true }
-    if (s.state === 'asking') return { no: 'wait' }
-    const l = this._link(s.link)
-    if (l.locked) {
-      if (this._count(this.wrong, s.link, WRONG_MS) >= MOST_WRONG) return { no: 'wait' }
-      if (s.tries >= MOST_TRIES) { this.end(session, 'tries'); return { no: 'password' } }
-      s.tries++
-      // (Counted before it's looked at, so many at once count too.)
-      const count = Date.now()
-      this._note(this.wrong, s.link, count)
-      if (!await this.drive.webLinkPassword(s.link, password)) return { no: 'password' }
-      this._unnote(this.wrong, s.link, count)
-      s.tries = 0
-    }
-    if (l.ask) {
-      s.state = 'asking'
-      s.name = plainName(name)
-      this._wait(s, TO_DECIDE)
-      const yes = await new Promise((resolve) => { s.decide = resolve; this.emit('asking', { session, file: s.file, title: l.title, name: s.name }) })
-      if (!this.sessions.has(session)) return { no: 'declined' }
-      if (!yes) { this.end(session, 'declined'); return { no: 'declined' } }
-    }
-    this._link(s.link) // (it may have been turned off meanwhile)
-    clearTimeout(s.timer)
-    s.state = 'in'
-    this.drive.webLinkUsed(s.link)
-    return { ok: true }
-  }
-
-  decide (session, yes) { this.sessions.get(session)?.decide?.(Boolean(yes)) }
-
-  // Which file one that's in may see. Everything that draws it asks here.
-  fileFor (session) {
-    const s = this._one(session)
-    if (s.state !== 'in') throw new Error('not let in')
-    this._link(s.link)
-    return s.file
-  }
-
-  // The page itself, as bytes. made: what the window drew of the file.
-  async page (session, made) {
-    const file = this.fileFor(session)
-    const stamp = this._stamp(file)
-    const { html, title, by } = await this.makePage(file, made)
-    const bytes = new TextEncoder().encode(html)
-    if (bytes.length > MOST_PAGE) throw new Error($t('This file is too large to show in a browser.'))
-    const s = this._one(session)
-    this.fileFor(session)
-    s.stamp = stamp
-    s.told = false
-    return { bytes, title, by }
-  }
-
-  end (session, why = 'over') {
-    const s = this.sessions.get(session)
-    if (!s) return
-    clearTimeout(s.timer)
-    this.sessions.delete(session)
-    s.decide?.(false)
-    this.emit('over', session, why)
-    this.emit('changed')
-  }
-
-  // How many are looking at a file now.
-  looking (file) { return [...this.sessions.values()].filter((s) => s.file === file && s.state === 'in').length }
-
-  close () {
-    this.closed = true
-    this.unwatch()
-    this.drive.off('changed', this.onChanged)
-    clearInterval(this.tick)
-    for (const id of [...this.sessions.keys()]) this.end(id)
-    this.line?.close()
-    this.line = null
-  }
-
-  _one (session) { const s = this.sessions.get(session); if (!s) throw new Error('over'); return s }
-  _on (id) { return this.paused ? null : this.drive.webLinksOn().find((x) => x.id === id) || null }
-  _link (id) {
-    const l = this._on(id)
-    if (!l) { for (const s of [...this.sessions.values()]) if (s.link === id) this.end(s.id, 'off'); throw new Error('off') }
-    return l
-  }
-
-  _stamp (file) { const f = this.drive.describe(file); return `${f?.lastChangeAt || 0}|${f?.title || ''}|${f?.upload?.at || 0}` }
-  // Those looking at a file that has changed are told once, and those whose
-  // link no longer works are shown out.
   _look () {
-    if (!this.sessions.size) return
     clearTimeout(this.soon)
-    this.soon = setTimeout(() => {
-      if (this.closed) return
-      const on = new Set(this.drive.webLinksOn().map((l) => l.id))
-      for (const s of [...this.sessions.values()]) {
-        if (!on.has(s.link)) this.end(s.id, 'off')
-        else if (s.state === 'in' && s.stamp && !s.told && s.stamp !== this._stamp(s.file)) { s.told = true; this.emit('newer', s.id) }
-      }
-    }, 1500)
+    this.soon = setTimeout(() => this.host.look(), SETTLES)
     this.soon.unref?.()
   }
 
-  _wait (s, ms) { clearTimeout(s.timer); s.timer = setTimeout(() => { if (s.state !== 'in') this.end(s.id, 'late') }, ms); s.timer.unref?.() }
-  _count (map, id, ms) { const list = (map.get(id) || []).filter((t) => t > Date.now() - ms); map.set(id, list); return list.length }
-  _note (map, id, at = Date.now()) { map.set(id, [...(map.get(id) || []), at]) }
-  _unnote (map, id, at) { const list = map.get(id) || []; const i = list.indexOf(at); if (i >= 0) list.splice(i, 1) }
-  _within (map, id, most, ms) { if (this._count(map, id, ms) >= most) return false; this._note(map, id); return true }
+  // What tells whether a file may look different from last time.
+  change (file) { const f = this.drive.describe(file); return `${f?.lastChangeAt || 0}|${f?.title || ''}|${f?.upload?.at || 0}|${this.drive.identity.name}` }
+
+  // ---- what's shown -----------------------------------------------------------------
+
+  // The page of a file as it is now: { stamp, at, head, size, pieces() }. Made once
+  // for everyone, and again only when the file has changed.
+  async pageOf (file, tell = () => {}) {
+    const change = this.change(file)
+    const had = this.made.get(file)
+    if (had?.change === change) return had
+    let m = this.making.get(file)
+    if (m?.change !== change) {
+      m = { change, tells: new Set() }
+      m.done = this._make(file, (part) => { for (const t of m.tells) t(part) }).finally(() => { if (this.making.get(file) === m) this.making.delete(file) })
+      m.done.catch(() => {})
+      this.making.set(file, m)
+    }
+    m.tells.add(tell)
+    try {
+      const { head, size, pieces } = await m.done
+      const stamp = createHash('sha256').update(JSON.stringify(head)).digest('base64url')
+      // (The same as before, for all that something changed: a comment, say.)
+      const page = had?.stamp === stamp ? { ...had, change } : { change, stamp, at: Date.now(), head, size, pieces }
+      this.made.set(file, page)
+      if (this.made.size > 8) this.made.delete(this.made.keys().next().value)
+      return page
+    } finally { m.tells.delete(tell) }
+  }
+
+  async _make (file, tell) {
+    const f = this.drive.describe(file)
+    const title = f.title || $t('Untitled')
+    const by = this.drive.identity.name
+    if (f.kind === 'form') {
+      this.setUpForm(file)
+      const { ydoc } = this.drive.getDoc(file)
+      const form = readForm(ydoc)
+      return { head: { kind: 'form', title, by, description: String(form.description).slice(0, 5000), confirmation: String(form.confirmation).slice(0, 2000), accepting: form.accepting && Boolean(form.responseKey), questions: questionsOut(ydoc) }, size: 0, pieces: () => [] }
+    }
+    const { html, media, pieces } = await this.draw(file, tell)
+    if ((media ? media.size : Buffer.byteLength(html)) > (media ? MOST_MEDIA : MOST_PAGE)) throw new Error($t('This file is too large to show in a browser.'))
+    if (media) return { head: { kind: 'media', title, by, ...media }, size: media.size, pieces }
+    const bytes = Buffer.from(html)
+    return { head: { kind: 'page', title, by, hash: createHash('sha256').update(bytes).digest('base64url') }, size: bytes.length, pieces: () => [bytes] }
+  }
+
+  // The page for one link, sealed: { stamp, at, head, pieces() }, with how
+  // many bytes that is (each piece after its length), and whether anything
+  // can be sent back through it.
+  async page (l, tell) {
+    const p = await this.pageOf(l.file, tell)
+    const key = await pageKey(l.secret, l.part || '')
+    const stream = newStream()
+    return { stamp: p.stamp, at: p.at, size: p.size + Math.max(1, Math.ceil(p.size / PIECE)) * MORE, takes: Boolean(p.head.accepting || l.talk), head: await sealHead(key, { ...p.head, at: p.at, stream, post: await postAddress(l.post), talk: Boolean(l.talk) }), pieces: () => sealed(key, stream, p.pieces()) }
+  }
+
+  // ---- what comes back ----------------------------------------------------------------
+
+  // An answer to a form, or a comment, from a browser (sealed for me).
+  // who: { id, name } (its name's what they gave, and I've agreed to, where
+  // I'm asked). at: when it was sent, if it waited on an always-on computer.
+  async back (l, sealedNote, { id, name = '' }, { at = null } = {}) {
+    const note = await openBack(l.secret, l.post, sealedNote)
+    // (What it's called is in there too: someone passing it on can't send it
+    // again as something else.)
+    if (!note || note.id !== id) throw refusal('trouble')
+    const doc = this.drive.getDoc(l.file)
+    if (note.k === 'answer' && this.drive.files.get(l.file)?.type === 'form') {
+      const form = readForm(doc.ydoc)
+      // (One that waited was sent while the form was open.)
+      if ((!form.accepting && !at) || !form.responseKey) throw refusal('closed')
+      if (doc.ydoc.getMap('responses').size >= MOST_ANSWERS) throw refusal('slow')
+      const answers = answersIn(questionsOut(doc.ydoc), note.answers)
+      if (!answers) throw refusal('missing')
+      addAnswer(doc.ydoc, this.drive.identity, { id: `${l.id} ${id}`, name: l.name || $t('Browser link'), at: at || Date.now(), answers })
+      this.drive.changedFor(l.file)
+      return {}
+    }
+    if (note.k === 'comment' && l.talk) {
+      const text = typeof note.text === 'string' ? note.text.trim() : ''
+      if (!text) throw refusal('missing')
+      const said = { userId: this.drive.identity.userId, guest: name || $t('Someone'), text }
+      const threads = readThreads(doc.ydoc).filter((t) => t.via === l.id)
+      // (Its own name for it, made into one that can't be anything else's.)
+      const messageId = createHash('sha256').update(`${l.id} ${id}`).digest('hex').slice(0, 24)
+      if (threads.some((t) => t.messages.some((m) => m.id === messageId))) return {}
+      if (note.thread) {
+        if (!threads.some((t) => t.id === note.thread && !t.resolved)) throw refusal('missing')
+        reply(doc.ydoc, note.thread, { ...said, id: messageId })
+      } else addThread(doc.ydoc, { ...said, messageId, anchor: { kind: 'file' }, via: l.id })
+      this.drive.changedFor(l.file)
+      return {}
+    }
+    throw refusal('trouble')
+  }
+
+  // The comments made through a link, and what was said back:
+  // { stamp, sealed }.
+  async talk (l) {
+    if (!l.talk) return null
+    const { ydoc } = this.drive.getDoc(l.file)
+    const names = Object.fromEntries((this.drive.describe(l.file)?.members || []).map((m) => [m.userId, m.name]))
+    const nameOf = (m) => m.guest || (m.userId === this.drive.identity.userId ? this.drive.identity.name : names[m.userId] || $t('Someone'))
+    const threads = readThreads(ydoc).filter((t) => t.via === l.id).slice(-100).map((t) => ({ id: t.id, resolved: t.resolved, messages: t.messages.slice(-100).map((m) => ({ name: nameOf(m), at: m.at, text: String(m.text || '') })) }))
+    return { stamp: createHash('sha256').update(JSON.stringify(threads)).digest('base64url'), sealed: await sealHead(await pageKey(l.secret, l.part || ''), { threads }) }
+  }
+}
+
+// Bytes in pieces of any size, as pieces of the size they're sent in, sealed.
+async function * sealed (key, stream, from) {
+  let [rest, n] = [Buffer.alloc(0), 0]
+  for await (const bytes of from) {
+    rest = rest.length ? Buffer.concat([rest, bytes]) : Buffer.from(bytes)
+    while (rest.length > PIECE) { yield await sealPiece(key, stream, n++, rest.subarray(0, PIECE), false); rest = rest.subarray(PIECE) }
+  }
+  yield await sealPiece(key, stream, n, rest, true)
 }

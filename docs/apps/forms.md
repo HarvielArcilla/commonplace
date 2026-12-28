@@ -20,8 +20,12 @@ Choose **New → Form**, name it, and choose **Add question**. Each question has
 ## Collect responses
 
 1. Choose **Share** and select **Collect responses**.
-2. Send the link. Each person needs commonplace, and sees only their own responses.
+2. Send the link. Each person needs commonplace, and sees only their own responses. For anyone else, use a [browser link](#people-without-commonplace).
 3. Open **Responses** to read them, one at a time or together.
+
+### People without commonplace
+
+Create a [browser link](../guide/browser-links.md#forms) under **Answer in a browser** in the same dialog. Anyone with the link can fill in the form on a computer or phone. Their responses appear under the name you gave the link.
 
 Turn off **Accepting responses** when you’re done.
 

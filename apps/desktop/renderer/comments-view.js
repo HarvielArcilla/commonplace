@@ -326,16 +326,16 @@ function threadCard (v, t, anchor, writable) {
     const person = nameOf(o.ydoc, m.userId)
     return el('div', { class: 'message' },
       el('p', { class: 'message-head' },
-        el('span', { class: 'message-dot', style: `--c:${m.ai ? 'var(--ai)' : colorOf(o.ydoc, m.userId)}`, 'aria-hidden': 'true' }),
-        el('strong', {}, m.ai ? (mine ? m.ai : $t('{name}, for {person}', { name: m.ai, person })) : person),
+        el('span', { class: 'message-dot', style: `--c:${m.guest ? 'var(--ink-soft)' : m.ai ? 'var(--ai)' : colorOf(o.ydoc, m.userId)}`, 'aria-hidden': 'true' }),
+        el('strong', {}, m.guest ? $t('{name}, through a browser link', { name: m.guest }) : m.ai ? (mine ? m.ai : $t('{name}, for {person}', { name: m.ai, person })) : person),
         el('span', { class: 'message-time', title: m.at ? new Date(m.at).toLocaleString(locale()) : null }, m.at ? ago(m.at) : '', m.editedAt ? ' ' + $t('(edited)') : '')),
       messageText(o, m),
       mine && writable ? el('div', { class: 'message-tools' },
-        el('button', { type: 'button', class: 'link-button', onclick: (e) => { e.stopPropagation(); editInPlace(v, t, m) } }, $t('Edit')),
+        m.guest ? null : el('button', { type: 'button', class: 'link-button', onclick: (e) => { e.stopPropagation(); editInPlace(v, t, m) } }, $t('Edit')),
         el('button', { type: 'button', class: 'link-button', onclick: (e) => { e.stopPropagation(); deleteMessage(o.ydoc, t.id, m.id, { userId: myId() }); if (textMode(o) && i === 0 && t.messages.length === 1) o.editor.commands.removeComment(t.id) } }, $t('Delete'))) : null)
   })
   const replyBox = writable && !t.resolved ? el('textarea', { rows: '1', 'data-draft': `reply:${t.id}`, placeholder: $t('Reply'), 'aria-label': $t('Reply') }) : null
-  const label = textMode(o) ? null : anchorLabel(o, t)
+  const label = textMode(o) && t.anchor?.kind !== 'file' ? null : anchorLabel(o, t)
   const sendReply = () => {
     const text = replyBox.value.trim()
     if (!text) return
@@ -350,10 +350,11 @@ function threadCard (v, t, anchor, writable) {
     'data-id': t.id,
     onclick: (e) => { if (!e.target.closest('button, textarea')) select(v, t.id, anchor, t) }
   },
-  textMode(o)
+  textMode(o) && t.anchor?.kind !== 'file'
     ? el('p', { class: 'review-quote' }, anchor ? `“${anchor.text.slice(0, 160)}”` : el('em', {}, $t('The text “{quote}” was deleted', { quote: t.quote.slice(0, 80) })))
     : el('p', { class: 'review-quote' }, label || el('em', {}, $t('{quote} was deleted', { quote: t.quote || $t('Original context') }))),
   ...messages,
+  t.via && writable ? el('p', { class: 'review-note' }, $t('People who open the browser link see this thread and your replies.')) : null,
   t.resolved ? el('p', { class: 'review-note' }, t.resolvedBy ? $t('Resolved by {nameOf} {ago}', { nameOf: nameOf(o.ydoc, t.resolvedBy), ago: ago(t.resolvedAt) }) : $t('Resolved')) : null,
   replyBox,
   writable ? el('div', { class: 'review-actions' },

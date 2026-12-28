@@ -2,9 +2,10 @@
 
 import { Output, BufferTarget, Mp4OutputFormat, OggOutputFormat, AudioBufferSource, Quality, canEncodeAudio } from 'mediabunny'
 
-export async function encodeSound (sound, format) {
-  const [Format, codec] = format === 'ogg' ? [OggOutputFormat, 'opus'] : [Mp4OutputFormat, (await canEncodeAudio('aac')) ? 'aac' : 'opus']
-  const output = new Output({ format: new Format(), target: new BufferTarget() })
+// flows: it can be played while it's still arriving (web-media.js).
+export async function encodeSound (sound, format, { flows = false } = {}) {
+  const codec = format !== 'ogg' && (await canEncodeAudio('aac')) ? 'aac' : 'opus'
+  const output = new Output({ format: format === 'ogg' ? new OggOutputFormat() : new Mp4OutputFormat(flows ? { fastStart: 'fragmented' } : {}), target: new BufferTarget() })
   const track = new AudioBufferSource({ codec, quality: new Quality({ bitrate: format === 'ogg' ? 160e3 : 256e3 }) })
   output.addAudioTrack(track)
   await output.start()

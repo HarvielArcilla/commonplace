@@ -51,7 +51,7 @@ export class HereAlwaysOn {
 
   async _start () {
     const { reads, limitGB } = this.settings()
-    const box = new AlwaysOn({ dir: this.dir, name: this.drive()?.device.name, reads, limitGB, swarm: this.swarm, apps: this.apps, version: this.version, storageKey: this.storageKey(), log: (line) => console.log('[always-on]', line) })
+    const box = new AlwaysOn({ dir: this.dir, name: this.drive()?.device.name, reads, limitGB, swarm: this.swarm, apps: this.apps, version: this.version, storageKey: this.storageKey(), shows: () => !this.drive()?.network.get().relaysOnly, log: (line) => console.log('[always-on]', line) })
     await box.start()
     await box.set({ reads, limitGB })
     box.on('changed', () => this.changed())
