@@ -77,6 +77,9 @@ export function setEffects (ydoc, patch) {
   })
 }
 
+// Whether some of it can be see-through.
+export const seesThrough = ({ effects, layers }) => Boolean(effects.keyColor) || layers.some((l) => l.kind === 'cut' && changesAnything(l))
+
 // ---- reading ------------------------------------------------------------------------
 
 export function readCrop (ydoc) {

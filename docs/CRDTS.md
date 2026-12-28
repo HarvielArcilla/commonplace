@@ -169,7 +169,7 @@ The photo and the video are never changed, and never sent again: only this is.
 |---|---|---|---|
 | `photo.adjust`, `photo.effects` | Map | one number a slider | per name |
 | `photo.crop`, `photo.curve`, `photo.grade` | Map | the crop, each curve, each color wheel | whole, by name |
-| `photo.layers` | Map | layers over the photo | fields; order by number |
+| `photo.layers` | Map | layers over the photo; a found subject is a small picture in `shape` | fields; order by number |
 | `photo.strokes`, `photo.spots` | Array | what's painted on a mask; what's healed | added to and taken out, never changed |
 | `video.clips`, `video.over`, `video.titles`, `video.sound` | Map | clips, what's over them, titles, sound | fields; order by number |
 | `video.drawings` | Map | frames of designs laid over it, as they were when they were put there | whole, by id |

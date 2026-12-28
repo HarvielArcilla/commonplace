@@ -1,0 +1,9 @@
+subject.onnx is U2-Net (small), by Xuebin Qin, Zichen Zhang, Chenyang Huang,
+Masood Dehghan, Osmar R. Zaiane and Martin Jagersand, under the Apache License
+2.0 (LICENSE.txt). https://github.com/xuebinqin/U-2-Net
+
+Changed for commonplace: from u2netp.onnx as rembg has it, only its first
+output, with its weights kept at half precision.
+
+It's run by ONNX Runtime (ort.wasm), (c) Microsoft Corporation, MIT License.
+https://github.com/microsoft/onnxruntime

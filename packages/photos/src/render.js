@@ -188,7 +188,7 @@ export function createPhotoRenderer (canvas, { onReady = () => {}, face = () => 
     const k = keep(l.id)
     k.mask ||= createMask()
     const small = Math.min(1, maskMax / Math.max(size.width, size.height))
-    const { canvas: painted, version } = k.mask(l, Math.max(1, Math.round(size.width * small)), Math.max(1, Math.round(size.height * small)), { pixelsAt, live })
+    const { canvas: painted, version } = k.mask(l, Math.max(1, Math.round(size.width * small)), Math.max(1, Math.round(size.height * small)), { pixelsAt, live, shape: pictureOf(l.shape) })
     if (!k.maskT) k.maskT = texture()
     if (k.version !== version) { fill('mask', k.maskT, painted); k.version = version }
     return k.maskT
@@ -198,7 +198,7 @@ export function createPhotoRenderer (canvas, { onReady = () => {}, face = () => 
     const k = keep(l.id)
     const letters = l.kind === 'text' && l.font ? face(l.font, l.weight) : true
     if (letters !== true) letters.then(onReady)
-    const { id, order, name, visible, opacity, blend, strokes, area, ...drawn } = l
+    const { id, order, name, visible, opacity, blend, strokes, area, shape, ...drawn } = l
     const sig = JSON.stringify([drawn, edits.crop, w, h, size, l.kind === 'picture' && Boolean(pictureOf(l.src)), letters === true])
     if (k.sig !== sig) {
       k.canvas ||= new OffscreenCanvas(1, 1)
@@ -216,7 +216,7 @@ export function createPhotoRenderer (canvas, { onReady = () => {}, face = () => 
     const blurs = kind === 'adjust' && l.blur > 0
     const blurred = blurs && blur(from, l.blur, l.blurKind, l.blurTurn)
     if (kind === 'adjust' && l.detail) smaller(from.t)
-    const masked = Boolean(l.area || l.strokes.length || live)
+    const masked = Boolean(l.area || l.shape || l.strokes.length || live)
     const mask = masked && maskFor(l, live)
     const content = (kind === 'text' || kind === 'picture') && contentFor(l, edits, to.w, to.h)
     const p = run(LAYER)
@@ -228,7 +228,7 @@ export function createPhotoRenderer (canvas, { onReady = () => {}, face = () => 
     const a = (l.turn * Math.PI) / 180
     const one = kind === 'fill' ? rgb(l.color) : [0, 0, 0]
     p.set({
-      kind: { int: kind === 'adjust' ? 0 : kind === 'fill' ? 1 : 2 },
+      kind: { int: { adjust: 0, fill: 1, cut: 3 }[kind] ?? 2 },
       blend: { int: BLENDS.findIndex(([k]) => k === l.blend) },
       opacity: reveal ? 1 : l.opacity / 100,
       reveal,
@@ -252,9 +252,9 @@ export function createPhotoRenderer (canvas, { onReady = () => {}, face = () => 
   let before = [] // each step's, last time
   let held = [] // those of the picture put by
   function sigOf (l, painting, reveal) {
-    const { strokes, src: address, ...rest } = l
+    const { strokes, src: address, shape, ...rest } = l
     const live = painting?.layer === l.id ? painting.points.length : 0
-    return JSON.stringify([rest, strokes.length, strokes.at(-1)?.points.length, address.length, Boolean(l.kind === 'picture' && pictureOf(address)), live, reveal === l.id])
+    return JSON.stringify([rest, strokes.length, strokes.at(-1)?.points.length, shape.length, shape.slice(-40), Boolean(pictureOf(shape)), address.length, Boolean(l.kind === 'picture' && pictureOf(address)), live, reveal === l.id])
   }
 
   function place (p, crop) {
@@ -356,7 +356,7 @@ export function createPhotoRenderer (canvas, { onReady = () => {}, face = () => 
     },
     // Once everything the layers put on it has been read.
     async ready (edits) {
-      await Promise.all(edits.layers.filter((l) => l.kind === 'picture' && l.src).map(async ({ src: address }) => {
+      await Promise.all(edits.layers.flatMap((l) => [l.shape, l.kind === 'picture' && l.src]).filter(Boolean).map(async (address) => {
         if (pictures.get(address)) return
         const img = new Image()
         img.src = address

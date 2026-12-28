@@ -14,6 +14,7 @@ import { el } from './ui.js'
 import { kindOf, nameOf } from './design-names.js'
 import { canMove, motionSection } from './design-motion.js'
 import { button, buttons, choice, color, grid, num, row, section, slide, tick } from './insp-parts.js'
+import { lookFor, withoutBackground } from './subject.js'
 import { facePicker } from './face-picker.js'
 import { PAPER, POINT, WEIGHTS, aroundSection, bookSections, pageSection, storySection } from './design-book.js'
 import { playDesign, ARRIVES } from './design-play.js'
@@ -166,11 +167,12 @@ function line (c) {
     none || c.only('pen') ? null : row($t('Style'), choice(s.dash || '', [['', $t('Solid')], ['dash', $t('Dashes')], ['dot', $t('Dots')]], (x) => set({ dash: x }), $t('Style'))))
 }
 
-function image ({ one, s, set, only }) {
+function image ({ v, one, s, set, only }) {
   if (!only('image')) return null
   return section($t('Image'),
     row($t('Fit'), choice(s.fit || 'cover', [['cover', $t('Fill')], ['contain', $t('Contain')]], (x) => set({ fit: x }), $t('Fit'))),
     row($t('Corners'), num(s.radius || 0, (n) => set({ radius: n }), { min: 0, label: $t('Corner radius') })),
+    one ? button($t('Remove background'), async () => { const src = await lookFor(() => withoutBackground(one.src)); if (src) { v.undo.stopCapturing(); set({ src }) } }) : null,
     one ? button($t('Original proportions'), () => { const img = new Image(); img.onload = () => set({ h: Math.round(one.w * img.naturalHeight / img.naturalWidth) }); img.src = one.src }) : null)
 }
 

@@ -100,6 +100,11 @@ export function registerViewing (handle, main) {
   // which the window runs in a worker).
   handle('view:drawing', async (_e, src) => readDxf(decodeText((await viewSource(src)).bytes)))
   handle('view:cadReader', (_e, how) => fs.readFile(path.join(main.here, '../renderer/dist/cad', how === 'make' ? 'occt/occt-wasm.wasm' : 'occt-import-js.wasm')))
+  // What finds the subject of a photo (subject.js in the window).
+  handle('view:subjectReader', async () => {
+    const [wasm, model] = await Promise.all(['ort.wasm', 'subject.onnx'].map((name) => fs.readFile(path.join(main.here, '../renderer/dist/subject', name))))
+    return { wasm, model }
+  })
   // What pdf.js needs for some PDFs (pdf-open.js).
   handle('view:pdfPart', (_e, dir, name) => {
     if (!['cmaps', 'fonts', 'wasm'].includes(dir) || !/^[\w-]+\.(bcmap|pfb|ttf|wasm|js)$/.test(name)) throw new Error($t('This part doesn’t exist.'))

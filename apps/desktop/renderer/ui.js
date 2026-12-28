@@ -61,6 +61,7 @@ export function toast (msg, action = null, { timeout = null } = {}) {
   try { t.showPopover() } catch {}
   clearTimeout(toastTimer)
   toastTimer = setTimeout(hide, timeout || (action ? 6000 : 2800))
+  return hide
 }
 
 // ---- popover menus --------------------------------------------------------

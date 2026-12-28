@@ -4,11 +4,14 @@
 //
 //   ydoc.getMap('photo.layers')   '<id>.<field>' (core/fields.js)
 //     order     its place, from the bottom       name      visible (true)
-//     kind      'adjust', 'fill', 'text' or 'picture'
+//     kind      'adjust', 'fill', 'text', 'picture', or 'cut' (what's
+//               under it is see-through wherever it doesn't show)
 //     opacity   0..100        blend     one of BLENDS
 //     where it shows (all of it, where nothing here says less):
 //       area    { kind: 'line', x1, y1, x2, y2 } (all of it at one end,
 //               none at the other) or { kind: 'round', x, y, rx, ry, soft }
+//       shape   a picture (a data: URL) as solid as it shows there: what the
+//               photo is of, found by subject.js
 //       like    a color ('#rrggbb'): only what's like it in the picture as
 //               it was taken; likeReach, likeSoft (0..100)
 //       darkest, lightest   0..100: only what's between them
@@ -76,6 +79,7 @@ const FIELDS = {
   opacity: num(100, 0, 100),
   blend: oneOf(BLENDS, 'normal'),
   area,
+  shape: picture,
   like: color(''),
   likeReach: num(25, 0, 100),
   likeSoft: num(30, 0, 100),
@@ -101,7 +105,7 @@ const FIELDS = {
   x: pos,
   y: pos
 }
-const KINDS = { adjust: $t('Change'), fill: 'Color', text: $t('Text'), picture: $t('Image') }
+const KINDS = { adjust: $t('Change'), fill: $t('Color'), text: $t('Text'), picture: $t('Image'), cut: $t('Cutout') }
 
 export function readLayers (ydoc) {
   const strokes = new Map()
@@ -122,11 +126,12 @@ export function readLayers (ydoc) {
 }
 
 // Whether something says where it shows (rather than all over).
-export const isPartial = (l) => Boolean(l.area || l.strokes.length || l.like || l.darkest > 0 || l.lightest < 100)
+export const isPartial = (l) => Boolean(l.area || l.shape || l.strokes.length || l.like || l.darkest > 0 || l.lightest < 100)
 
 export function changesAnything (l) {
   if (!l.visible || !l.opacity) return false
   if (l.kind === 'adjust') return ADJUSTS.some((k) => l[k] !== 0) || l.blend !== 'normal'
+  if (l.kind === 'cut') return isPartial(l)
   return l.kind === 'text' ? Boolean(l.text.trim()) : l.kind === 'picture' ? Boolean(l.src) : true
 }
 

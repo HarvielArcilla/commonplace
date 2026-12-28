@@ -11,7 +11,8 @@
     "./render": "./src/render.js",
     "./masks": "./src/masks.js",
     "./content": "./src/content.js",
-    "./scopes": "./src/scopes.js"
+    "./scopes": "./src/scopes.js",
+    "./subject": "./src/subject.js"
   },
   "dependencies": {
     "@commonplace/core": "*",

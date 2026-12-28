@@ -9,6 +9,7 @@ import { slider, choice, section } from './studio.js'
 import { cp } from './state.js'
 import { toKeep } from './canvas-images.js'
 import { pickColor, toHex } from './photo-places.js'
+import { lookFor, subjectOf } from './subject.js'
 
 const percent = (x) => `${Math.round(x)}%`
 const HINTS = {
@@ -34,14 +35,24 @@ export function layersTab (v, e, ro, fmt) {
     } catch (err) { toast(err.message) }
   }
   const round = () => ({ kind: 'round', x: 0.5, y: 0.5, rx: 0.25, ry: Math.min(0.5, (0.25 * v.image.width) / v.image.height), soft: 0.6 })
+  // A layer that shows only on what the photo is of (or only around it).
+  const onSubject = async (fields, otherwise) => { const shape = await subjectIn(v, otherwise && (() => { add({ ...fields, ...otherwise }) })); if (shape) add({ ...fields, shape }) }
   const adding = (ev) => openMenu(ev.currentTarget, [
+    ...(v.moving
+      ? []
+      : [{ heading: $t('Subject and background') },
+          { label: $t('Remove the background'), onSelect: () => onSubject({ kind: 'cut' }) },
+          { label: $t('Replace the background with a color'), onSelect: () => onSubject({ kind: 'fill', name: $t('Background'), color: '#ffffff', flipped: true }) },
+          { label: $t('Blur the background'), onSelect: () => onSubject({ name: $t('Blurred background'), blur: 45, blurKind: 'lens', flipped: true }, { area: round() }) },
+          { label: $t('Adjust the subject'), onSelect: () => onSubject({ name: $t('Subject'), exposure: 0.3 }) },
+          { label: $t('Adjust the background'), onSelect: () => onSubject({ name: $t('Background'), exposure: -0.5, flipped: true }) }]),
     { heading: $t('Adjust an area') },
     { label: $t('Brush'), onSelect: () => add({ exposure: 0.5 }, 'paint') },
     { label: $t('Lasso'), onSelect: () => add({ exposure: 0.5 }, 'loop') },
     { label: $t('Linear gradient'), onSelect: () => add({ name: $t('Gradient'), exposure: 0.5, area: { kind: 'line', x1: 0.5, y1: 0, x2: 0.5, y2: 0.5 } }) },
     { label: $t('Radial gradient'), onSelect: () => add({ name: $t('Circle'), exposure: 0.5, area: round() }) },
-    { label: $t('Color range…'), hint: $t('Then click the color in the photo'), onSelect: () => { add({ name: $t('Solid'), saturation: 20 }); likePicker(v) } },
-    { label: $t('Blur the background'), onSelect: () => add({ name: $t('Blurred background'), blur: 45, blurKind: 'lens', area: round(), flipped: true }) },
+    { label: $t('Color range…'), hint: $t('Then click the color in the photo'), onSelect: () => { add({ name: $t('Color range'), saturation: 20 }); likePicker(v) } },
+    v.moving ? { label: $t('Blur the background'), onSelect: () => add({ name: $t('Blurred background'), blur: 45, blurKind: 'lens', area: round(), flipped: true }) } : null,
     { sep: true },
     { heading: $t('Add a layer') },
     // (Over a video these are titles and overlays, which have a time.)
@@ -96,13 +107,13 @@ function layerPanel (v, l, ro, fmt, again) {
     ? [textBox(l, ro, set),
         faceChoice(l.font, (x) => set({ font: x }), ro),
         choice($t('Weight'), [[300, $t('weight|Light')], [400, $t('Regular')], [600, $t('Semibold')], [700, $t('Bold')], [900, $t('weight|Black')]], l.weight, (x) => set({ weight: Number(x) }), ro),
-        chooser($t('Line spacing'), [['left', $t('Left edge')], ['center', $t('Center')], ['right', $t('Right edge')]], 'align'),
+        chooser($t('Align'), [['left', $t('Left')], ['center', $t('Center')], ['right', $t('Right')]], 'align'),
         swatch($t('Color'), 'color'),
         slider($t('Size'), l.size * 100, 1, 60, 0.5, (x) => set({ size: x / 100 }), ro, (x) => Math.round(x), 8),
         slide('outline', $t('letters|Outline'), 0, 100), slide('shadow', $t('Shadow'), 0, 100)]
     : l.kind === 'picture'
       ? [slider($t('Size'), l.w * 100, 2, 200, 1, (x) => set({ w: x / 100 }), ro, percent, 40), slide('shadow', $t('Shadow'), 0, 100)]
-      : l.kind === 'fill'
+      : l.kind === 'cut' ? null : l.kind === 'fill'
         ? [swatch($t('Color'), 'color'),
             el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: l.color2 ? '' : null, disabled: ro || null, onchange: (ev) => { set({ color2: ev.target.checked ? '#d9b38c' : '' }); again() } }), $t('Gradient to a second color')),
             ...(l.color2 ? [swatch($t('To'), 'color2'), chooser($t('Direction'), [['line', $t('Linear')], ['round', $t('Radial')]], 'style'), l.style === 'line' ? slide('turn', $t('Angle'), -180, 180, 0, (x) => `${Math.round(x)}°`) : null] : [])]
@@ -111,11 +122,11 @@ function layerPanel (v, l, ro, fmt, again) {
             l.blurKind === 'motion' ? slide('blurTurn', $t('Angle'), -180, 180, 0, (x) => `${Math.round(x)}°`) : null]
 
   return [
-    section('layer', { text: $t('Text'), picture: $t('Image'), fill: 'Color' }[l.kind] || $t('Light, color and blur'), () => own),
-    section('blend', $t('Blend mode'), () => [
+    own && section('layer', { text: $t('Text'), picture: $t('Image'), fill: $t('Color') }[l.kind] || $t('Light, color and blur'), () => own),
+    section('blend', l.kind === 'cut' ? $t('Strength') : $t('Blend mode'), () => [
       l.kind === 'text' || l.kind === 'picture' ? slide('turn', $t('Rotation'), -180, 180, 0, (x) => `${Math.round(x)}°`) : null,
       slide('opacity', $t('Strength'), 0, 100, 100),
-      chooser($t('Blend mode'), BLENDS, 'blend')], { changed: l.opacity !== 100 || l.blend !== 'normal' }),
+      l.kind === 'cut' ? null : chooser($t('Blend mode'), BLENDS, 'blend')], { changed: l.opacity !== 100 || l.blend !== 'normal' }),
     section('where', $t('Mask'), () => [
       ro
         ? null
@@ -123,7 +134,8 @@ function layerPanel (v, l, ro, fmt, again) {
           l.area ? tool('area', l.area.kind === 'line' ? $t('Gradient') : $t('Circle')) : null,
           toolFor(l) === 'place' ? tool('place', $t('Move')) : null,
           tool('paint', $t('Paint')), tool('erase', $t('Erase')), tool('loop', $t('Lasso')),
-          el('button', { type: 'button', class: 'btn btn-quiet', 'aria-pressed': String(Boolean(v.picking) || Boolean(l.like)), onclick: () => (l.like ? (set({ like: '' }), again()) : likePicker(v)) }, $t('Solid'))),
+          el('button', { type: 'button', class: 'btn btn-quiet', 'aria-pressed': String(Boolean(v.picking) || Boolean(l.like)), onclick: () => (l.like ? (set({ like: '' }), again()) : likePicker(v)) }, $t('Color range')),
+          v.moving ? null : el('button', { type: 'button', class: 'btn btn-quiet', 'aria-pressed': String(Boolean(l.shape)), onclick: async () => { const shape = l.shape ? '' : await subjectIn(v); if (shape != null) { set({ shape }); again() } } }, $t('Subject'))),
       v.picking ? el('p', { class: 'fineprint-plain' }, v.picking.say) : hint ? el('p', { class: 'fineprint-plain' }, hint) : null,
       brushes
         ? slider($t('Brush size'), Math.round(v.brush.size * 100), 1, 30, 1, (x) => { v.brush.size = x / 100 }, false, percent, 6)
@@ -136,8 +148,11 @@ function layerPanel (v, l, ro, fmt, again) {
       isPartial(l) ? el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: l.flipped ? '' : null, disabled: ro || null, onchange: (ev) => set({ flipped: ev.target.checked }) }), $t('Invert')) : null,
       l.strokes.length && !ro ? el('div', { class: 'photo-buttons' }, el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => clearStrokes(v.ydoc, l.id) }, $t('Clear mask'))) : null
     ], { changed: isPartial(l) })
-  ]
+  ].filter(Boolean)
 }
+
+// What the photo is of, as a mask.
+const subjectIn = (v, none) => lookFor(() => subjectOf(v.healedPicture()), none)
 
 function textBox (l, ro, set) {
   const t = el('textarea', { rows: '3', disabled: ro || null, 'aria-label': $t('Text'), oninput: () => set({ text: t.value }) })

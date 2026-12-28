@@ -3,8 +3,10 @@ import { ratioOf, boxShape, boxOf, dragBox } from '@commonplace/photos/crop'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as Y from 'yjs'
+import fs from 'node:fs'
+import { LOOKS_AT, found, refine, toInput } from '@commonplace/photos/subject'
 import {
-  readCrop, readAdjust, readCurve, readLayers, isEdited, setAdjust, setCrop, setCurve, resetAll,
+  seesThrough, readCrop, readAdjust, readCurve, readLayers, isEdited, setAdjust, setCrop, setCurve, resetAll,
   addLayer, updateLayer, removeLayer, moveLayer, copyLayer, LAYERS, setEffects, readEffects, insideBox, addStroke, clearStrokes, outputSize, curveTable, curveTables, readEdits, MAX_LAYERS,
   toSource, fromSource, copyEdits, pasteEdits, addSpot, updateSpot, removeSpot, readSpots
 } from '@commonplace/photos/model'
@@ -298,4 +300,55 @@ test('a crop box: any shape, dragged by any corner or side', () => {
   // Free: each side on its own.
   assert.deepEqual(dragBox({ x: 0.25, y: 0.25, w: 0.5, h: 0.5 }, 'e', 0.125, 0.4), { x: 0.25, y: 0.25, w: 0.625, h: 0.5 })
   assert.deepEqual(dragBox({ x: 0.25, y: 0.25, w: 0.5, h: 0.5 }, 'move', 0.9, -0.9), { x: 0.5, y: 0, w: 0.5, h: 0.5 })
+})
+
+test('cut out: only where the mask is, and only then see-through', () => {
+  const d = new Y.Doc()
+  const id = addLayer(d, { kind: 'cut' })
+  assert.equal(seesThrough(readEdits(d)), false, 'without a mask it takes nothing away')
+  updateLayer(d, id, { shape: 'https://elsewhere.example/mask.png' })
+  assert.equal(readLayers(d)[0].shape, '', 'a mask is only ever kept in the file')
+  updateLayer(d, id, { shape: 'data:image/webp;base64,AAAA' })
+  assert.equal(seesThrough(readEdits(d)), true)
+  assert.ok(isEdited(d))
+  updateLayer(d, id, { visible: false })
+  assert.equal(seesThrough(readEdits(d)), false)
+})
+
+// A ball on a table, w by h, RGBA.
+function ball (w, h) {
+  const px = new Uint8ClampedArray(w * h * 4)
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const on = Math.hypot(x / w - 0.5, y / h - 0.5) < 0.25
+      const shade = 20 * Math.sin(x * 0.9) * Math.sin(y * 0.7)
+      px.set(on ? [205 - 160 * (x / w - 0.3), 60, 40, 255] : [150 + shade, 165 + shade, 170 + shade, 255], (y * w + x) * 4)
+    }
+  }
+  return px
+}
+const inBall = (x, y, r = 0.25) => Math.hypot(x - 0.5, y - 0.5) < r
+
+test('a rough mask gets the picture’s own edges', () => {
+  const S = LOOKS_AT
+  // (Soft over a tenth of the picture, and a little off.)
+  const rough = Float32Array.from({ length: S * S }, (_, i) => Math.max(0, Math.min(1, 0.5 + (0.25 - Math.hypot((i % S) / S - 0.505, Math.floor(i / S) / S - 0.5)) * 25)))
+  const [w, h] = [600, 450]
+  const mask = refine(rough, ball(w, h), w, h)
+  const wrong = [...mask].filter((m, i) => (m > 127) !== inBall((i % w) / w, Math.floor(i / w) / h)).length
+  assert.ok(wrong / mask.length < 0.004, `${wrong} pixels on the wrong side`)
+  assert.equal(found(rough), true)
+  assert.equal(found(new Float32Array(S * S)), false)
+})
+
+test('finds what a photo is of', async () => {
+  const S = LOOKS_AT
+  const ort = await import('onnxruntime-web/wasm')
+  ort.env.wasm.numThreads = 1
+  const net = await ort.InferenceSession.create(fs.readFileSync(new URL('../apps/desktop/renderer/subject/subject.onnx', import.meta.url)))
+  const { subject } = await net.run({ picture: new ort.Tensor('float32', toInput(ball(S, S)), [1, 3, S, S]) })
+  let [on, off] = [0, 0]
+  subject.data.forEach((m, i) => { const [x, y] = [(i % S) / S, Math.floor(i / S) / S]; if (inBall(x, y, 0.22)) on += m; else if (!inBall(x, y, 0.28)) off += m })
+  assert.ok(found(subject.data) && on > off * 5, `${on} on it, ${off} beside it`)
+  await net.release()
 })

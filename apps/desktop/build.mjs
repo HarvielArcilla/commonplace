@@ -107,6 +107,22 @@ await build({
   logLevel: 'warning'
 })
 
+// Finding the subject of a photo: ONNX Runtime, and the network it runs.
+fs.mkdirSync('renderer/dist/subject', { recursive: true })
+const ORT = '../../node_modules/onnxruntime-web'
+fs.copyFileSync(`${ORT}/dist/ort-wasm-simd-threaded.wasm`, 'renderer/dist/subject/ort.wasm')
+for (const f of fs.readdirSync('renderer/subject')) fs.copyFileSync(`renderer/subject/${f}`, `renderer/dist/subject/${f}`)
+await build({
+  entryPoints: { worker: 'renderer/subject-worker.js' },
+  outdir: 'renderer/dist/subject',
+  bundle: true,
+  format: 'esm',
+  platform: 'browser',
+  target: ['chrome130'],
+  minify: true,
+  logLevel: 'warning'
+})
+
 // (HarfBuzz, for the outlines of letters, looks for its other half beside it.)
 fs.copyFileSync('../../node_modules/harfbuzzjs/dist/harfbuzz.wasm', 'src/harfbuzz.wasm')
 

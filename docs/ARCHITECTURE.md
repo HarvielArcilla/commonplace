@@ -364,6 +364,8 @@ Both have links (Ctrl/Cmd+click opens them in the browser), LaTeX math rendered 
 
 The window can't reach the network: tiles come through the background process, from that one host, four at a time.
 
+**What a photo is of (`renderer/subject.js`, `photos/subject.js`).** U²-Net (small, 2 MB), run by ONNX Runtime in a worker that's let go after a minute. It sees the photo at 320 pixels, so a guided filter then puts the mask's edges where the picture's are. The mask is a field of a layer, drawn before its strokes; a `cut` layer makes what's outside it see-through.
+
 **Words in pictures, and what's said (`desktop/src/ocr-worker.js`, `speech.js`).** Tesseract and whisper.cpp, both as WebAssembly in threads of their own with a time and memory limit (`asking.js`), so a file made to be hard costs only itself. Nothing's sent anywhere: the reader comes with the app, and the speech model is fetched once, checked by its hash, when somebody first wants it. In a call, each computer writes down the voices it hears, so who said what is known by whose sound it was.
 
 **Mail that's sent (`desktop/src/mail-send.js`).** A draft is claimed in the file by the computer that will send it, marked as going, and only then given to the server; one found marked as going after a restart is never sent again by itself ([Once.lean](../proofs/Once.lean)). Which servers an account signs in to is kept with its password on that computer, not read from the mailbox, which others can change.

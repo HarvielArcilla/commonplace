@@ -215,6 +215,7 @@ void main () {
   }
   if (flipped) m = opacity - m;
   if (reveal) { color = vec4(mix(b.rgb, vec3(0.86, 0.16, 0.13), clamp(m, 0.0, 1.0) * 0.6), max(b.a, m * 0.6)); return; }
+  if (kind == 3) { color = vec4(b.rgb, b.a * clamp(1.0 - opacity + m, 0.0, 1.0)); return; }
   vec4 t = b;
   if (kind == 1) {
     float k = 0.0;

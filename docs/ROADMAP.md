@@ -207,7 +207,9 @@ work without anything online.
    places, drawn easing curves, parenting, motion paths, animated text,
    opacity masks (track mattes), animated components inside others, wiggle,
    motion blur.
-2. Selecting the subject of a photo, and taking its background away.
+2. *Built: selecting the subject of a photo, and taking its background
+   away*, in commonPhotos, commonDesign and commonSlides. Not yet over time,
+   in a video.
 3. Tracking something in a video, so other things can follow it, and
    steadying a shaky one.
 4. Photos as the camera took them (raw), developed without changing them.

@@ -1,5 +1,5 @@
-// Where a layer shows, painted onto a canvas: its area, then its strokes and
-// loops. Repainted only for what's new: adding to a mask of a hundred strokes
+// Where a layer shows, painted onto a canvas: its area and shape, then its
+// strokes and loops. Repainted only for what's new: adding to a mask of a hundred strokes
 // costs one stroke.
 
 const DABS = 0.25 // of the brush, between one dab and the next
@@ -90,24 +90,26 @@ function paintStroke (c, s, w, h, pixelsAt) {
 
 // A layer's mask, w by h, the picture's proportions. pixelsAt(w, h): the
 // picture's own, at that size, for strokes that keep to a color. live: one
-// being painted now, its points still growing. mask():
+// being painted now, its points still growing. shape: the layer's own,
+// decoded (null: none, or not yet). mask():
 // { canvas, version }, version changing when what's on it has.
 export function createMask () {
   const canvas = new OffscreenCanvas(1, 1)
   const c = canvas.getContext('2d')
-  let done = null // { area, strokes: how each was, w, h }
+  let done = null // { area, shape, strokes: how each was, w, h }
   let version = 0
-  return function mask ({ area, strokes }, w, h, { pixelsAt = null, live = null } = {}) {
+  return function mask ({ area, strokes }, w, h, { pixelsAt = null, live = null, shape = null } = {}) {
     const at = JSON.stringify(area)
-    const same = done && (!done.live || done.live === live) && done.w === w && done.h === h && done.area === at && done.strokes.length <= strokes.length && done.strokes.every((s, i) => s === strokes[i])
+    const same = done && (!done.live || done.live === live) && done.w === w && done.h === h && done.area === at && done.shape === shape && done.strokes.length <= strokes.length && done.strokes.every((s, i) => s === strokes[i])
     if (same && done.strokes.length === strokes.length && (!live || done.upTo === live.points.length)) return { canvas, version }
     if (!same) {
       canvas.width = w
       canvas.height = h
-      done = { w, h, area: at, strokes: [], live: null, upTo: 0 }
+      done = { w, h, area: at, shape, strokes: [], live: null, upTo: 0 }
       // (Painted only to take away from all of it: all of it, first.)
       if (area) paintArea(c, area, w, h)
-      else if (strokes[0]?.erase) c.fillRect(0, 0, w, h)
+      if (shape) c.drawImage(shape, 0, 0, w, h)
+      if (!area && !shape && strokes[0]?.erase) c.fillRect(0, 0, w, h)
     }
     for (const s of strokes.slice(done.strokes.length)) paintStroke(c, s, w, h, pixelsAt)
     done.strokes = strokes.slice()

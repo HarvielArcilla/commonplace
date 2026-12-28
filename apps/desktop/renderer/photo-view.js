@@ -4,7 +4,7 @@
 // upload itself never changes. Saving makes a new picture.
 
 import { $t } from '@commonplace/words'
-import { readEdits, isEdited, resetAll, outputSize, CROP, ADJUST, CURVE, EFFECTS, LAYERS, STROKES, SPOTS } from '@commonplace/photos/model'
+import { readEdits, seesThrough, isEdited, resetAll, outputSize, CROP, ADJUST, CURVE, EFFECTS, LAYERS, STROKES, SPOTS } from '@commonplace/photos/model'
 import { createPhotoRenderer } from '@commonplace/photos/render'
 import { faceFor } from './typefaces.js'
 import { paintSpots } from '@commonplace/photos/heal'
@@ -340,7 +340,7 @@ async function askHow (v) {
 async function savePicture (v, where) {
   if (!v.blob) return
   try {
-    const how = where === 'disk' ? await askHow(v) : { type: edits(v).effects.keyColor && where !== 'file' ? 'image/png' : typeFor(v.name) }
+    const how = where === 'disk' ? await askHow(v) : { type: seesThrough(edits(v)) && where !== 'file' ? 'image/png' : typeFor(v.name) }
     if (!how) return
     toast($t('Creating the image…'))
     const { type } = how

@@ -18,6 +18,7 @@ import { icons } from './icons.js'
 import { addEmbed, detachEmbed, embedsIn, replaceEmbed, MOST_COLS, MOST_ROWS } from '@commonplace/slides/embeds'
 import { embedBar, embedsMenu, pickEmbed, takeAgain, watchEmbeds } from './embed.js'
 import { imageOf } from './embed-sources.js'
+import { lookFor, withoutBackground } from './subject.js'
 import { BOXES, embedsInHtml, picturesIn, readPicture, toBytes, toText } from './clip.js'
 import { state, cp } from './state.js'
 import { toolButton, toolbarGroups, setToolbar, press, swatchMenu, showValue, TEXT_COLORS, FILL_COLORS } from './toolbar.js'
@@ -684,6 +685,15 @@ async function insertImage (v) {
   } catch (err) { toast(cleanError(err)) }
 }
 
+// (As PNG: PowerPoint and Impress don't all read WebP.)
+async function cutOut (v, { id, src }) {
+  const slide = v.slideId
+  const cut = await lookFor(() => withoutBackground(src, 'image/png'))
+  if (!cut) return
+  v.undo.stopCapturing()
+  updateElement(v.ydoc, slide, id, { src: cut })
+}
+
 // ---- things from other files (embed.js) ----------------------------------------------------------
 
 function placeEmbed (v, { it, from, heading }) {
@@ -788,7 +798,8 @@ function renderToolbar (v) {
       tool('shape', $t('Shapes and lines'), icons.shape, (b) => shapeMenu(v, b, (id) => addAndSelect(v, id))),
       tool('image', $t('Image or content from another file'), icons.image, (b) => openMenu(b, [
         { label: $t('Image from this computer…'), onSelect: () => insertImage(v) },
-        { label: $t('From another file…'), hint: $t('A chart, cells, a slide, a drawing, a photo, a map or tasks'), onSelect: () => insertEmbed(v) }
+        { label: $t('From another file…'), hint: $t('A chart, cells, a slide, a drawing, a photo, a map or tasks'), onSelect: () => insertEmbed(v) },
+        ...(selectedEl(v)?.type === 'image' ? [{ sep: true }, { label: $t('Remove background'), hint: $t('Of the selected image'), onSelect: () => cutOut(v, selectedEl(v)) }] : [])
       ], { label: $t('Insert') })),
       tool('table', $t('Table'), icons.table, (b) => { const s = selectedEl(v); if (s?.type === 'table') tableMenu(v, b, s); else insertTable(v, b, (id) => addAndSelect(v, id), () => insertEmbed(v, ['sheet', 'table'])) }),
       tool('chart', $t('Chart'), icons.chart, (b) => { const s = selectedEl(v); if (s?.type === 'chart') chartPanel(v, s.id); else insertChart(v, b, (id) => { addAndSelect(v, id); chartPanel(v, id) }, () => insertEmbed(v, ['sheet'])) })
