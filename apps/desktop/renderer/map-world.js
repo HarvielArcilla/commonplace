@@ -88,13 +88,15 @@ export function drawWorld (g, cam, dark) {
     g.stroke()
   }
   if (flat > 0.6) return
-  // Round: lit from the upper left, darker towards the edge.
-  const light = g.createRadialGradient(W / 2 - R * 0.35, H / 2 - R * 0.4, R * 0.1, W / 2, H / 2, R)
-  light.addColorStop(0, `rgba(255,255,255,${dark ? 0.06 : 0.28})`)
-  light.addColorStop(0.55, 'rgba(255,255,255,0)')
-  light.addColorStop(1, `rgba(20,30,40,${dark ? 0.45 : 0.17})`)
+  // Round: a little darker all the way around the edge. (The same on every
+  // side: it's the globe that turns, and a light that didn't would show.)
+  const edge = g.createRadialGradient(W / 2, H / 2, R * 0.6, W / 2, H / 2, R)
+  const shade = (much) => (dark ? `rgba(0,0,0,${much * 1.6})` : `rgba(20,30,40,${much})`)
+  edge.addColorStop(0, shade(0))
+  edge.addColorStop(0.6, shade(0.05))
+  edge.addColorStop(1, shade(0.18))
   g.globalAlpha = Math.max(0, 1 - flat / 0.6)
-  g.beginPath(); g.arc(W / 2, H / 2, R, 0, 7); g.fillStyle = light; g.fill()
+  g.beginPath(); g.arc(W / 2, H / 2, R, 0, 7); g.fillStyle = edge; g.fill()
   g.strokeStyle = c.shore; g.lineWidth = 1; g.stroke()
   g.globalAlpha = 1
 }
