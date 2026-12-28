@@ -22,7 +22,8 @@ import { nameOf } from './design-names.js'
 import { curveBox, easeOptions, easePicked } from './ease-curve.js'
 
 const lined = (s) => ['line', 'pen'].includes(s.type) || (s.stroke && s.stroke !== 'none')
-const painted = (s) => 'color' in s && s.color !== 'none' && s.type !== 'image'
+// (A gradient of more than two colors keeps them itself.)
+const painted = (s) => 'color' in s && s.color !== 'none' && s.type !== 'image' && !(s.stops && s.fillStyle)
 const PART = { k: 100, min: 0, max: 100 }
 // What can change over time, in the order it's listed. k: how many of what's
 // shown to one; on: which shapes have it at all; first: always listed (the

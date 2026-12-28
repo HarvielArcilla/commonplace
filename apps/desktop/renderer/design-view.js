@@ -8,13 +8,13 @@ import { $t } from '@commonplace/words'
 import { readShape, addShape, updateShape, bringToFront, sendToBack, allShapes, makeGroup, ungroup } from '@commonplace/whiteboard/model'
 import {
   FACE, FRAME_SIZES, BOX_TYPES, TEXT_TYPES, CONTAINERS, FILLED, STYLE,
-  paintOrder, childrenOf, withChildren, adopt, removeShapes, copyShapes, makeComponent, addInstance, components, frames, facesIn, letGo, readyShapes, keepInside, combine
+  paintOrder, childrenOf, withChildren, adopt, removeShapes, copyShapes, makeComponent, addInstance, components, frames, facesIn, letGo, readyShapes, keepInside, combine, setPath
 } from '@commonplace/design/model'
 import { COMBINES } from '@commonplace/design/combine'
 import { COLORS } from '@commonplace/design/colors'
 import { BOOK, pagesIn, readBook } from '@commonplace/design/book'
 import { FROM, STORIES, STYLES } from '@commonplace/design/story'
-import { insidePath, onCanvas, nearest, outlineOf, pathFields } from '@commonplace/design/path'
+import { insidePath, onCanvas, nearest, outlineOf, turnNodes } from '@commonplace/design/path'
 import { shapeSvg, clipOf, frameClips, blendOf, matteSvg, matteUrl, designSvg, frameSvg } from '@commonplace/design/render'
 import { unturned } from '@commonplace/whiteboard/transform'
 import { hits } from '@commonplace/whiteboard/render'
@@ -247,10 +247,7 @@ function joinMenu (v, anchor) {
 }
 
 function toPath (v, s) {
-  if (s.type !== 'path') {
-    const now = outlineOf(s)
-    updateShape(v.ydoc, s.id, { ...pathFields(now), stroke: s.stroke || 'none' })
-  }
+  if (s.type !== 'path') setPath(v.ydoc, s.id, turnNodes(outlineOf(s), s.turn || 0, s.x + s.w / 2, s.y + s.h / 2))
   editPath(v, s.id)
 }
 

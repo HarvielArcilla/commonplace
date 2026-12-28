@@ -301,7 +301,7 @@ if (window !== window.top) {
   docState: (docId) => ipcRenderer.invoke('doc:state', docId),
   pickOther: (what) => ipcRenderer.invoke('other:pick', what),
   makeLetters: (job, each, docId) => ipcRenderer.invoke('letters:make', job, each, docId),
-  letters: (face, text) => ipcRenderer.invoke('type:letters', face, text),
+  letters: (face, text, how) => ipcRenderer.invoke('type:letters', face, text, how),
   solidBring: (docId) => ipcRenderer.invoke('solid:bring', docId),
   musicTake: (docId, name, bytes) => ipcRenderer.invoke('music:take', docId, name, bytes),
   musicBring: (docId, only) => ipcRenderer.invoke('music:bring', docId, only),

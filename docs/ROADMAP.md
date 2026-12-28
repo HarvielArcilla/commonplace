@@ -213,7 +213,11 @@ work without anything online.
 3. *Built: tracking something in a video, so titles, overlays and masks can
    follow it, and steadying a shaky one.*
 4. Photos as the camera took them (raw), developed without changing them.
-5. More of what an illustrator needs: brushes, blends, meshes, patterns.
+   They open with the picture the camera made.
+5. *Built: more of what an illustrator needs: line profiles and brushes,
+   gradients of many colors, patterns, text along a path and as shapes,
+   offsets, blends, repeats, and images traced to shapes.* Not yet: gradient
+   meshes, and brushes made from a drawing.
 6. After that: a camera and depth in motion, expressions, and particles.
 
 ## Saving in place

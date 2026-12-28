@@ -12,25 +12,28 @@ import { filesOf } from '@commonplace/type/files'
 const MOST = 500 // letters
 const read = new Map()
 
-async function facesFor (hb, dir, name, weight) {
+async function facesFor (hb, dir, name, weight, size) {
   const face = faceNamed(name) || FACES[0]
-  const key = `${face.id}|${weight}`
+  const key = `${face.id}|${weight}|${size}`
   if (!read.has(key)) {
+    if (read.size > 40) read.clear()
     read.set(key, Promise.all(filesOf(face.id).filter((f) => f.style === 'normal' && (f.weight.includes(' ') || Number(f.weight) === (weight >= 600 ? 700 : 400))).map(async (f) => {
       const bytes = await decompress(await fs.readFile(path.join(dir, f.file)))
       const whole = new hb.Face(new hb.Blob(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)))
       const font = new hb.Font(whole)
-      if (f.weight.includes(' ')) font.setVariations([new hb.Variation('wght', weight)])
+      if (f.weight.includes(' ')) font.setVariations([new hb.Variation('wght', weight), ...(size ? [new hb.Variation('opsz', size)] : [])])
       return { font, em: whole.upem }
     })))
   }
   return read.get(key)
 }
 
-export async function letters (dir, name, text, { weight = 400 } = {}) {
+// size: how large they'll be, for a typeface that's drawn differently large
+// and small.
+export async function letters (dir, name, text, { weight = 400, size = null } = {}) {
   // (HarfBuzz: it starts itself up as it's loaded, so only when it's wanted.)
   const hb = await import('harfbuzzjs')
-  const fonts = await facesFor(hb, dir, name, weight)
+  const fonts = await facesFor(hb, dir, name, weight, size)
   const out = []
   let y = 0
   for (const line of String(text).slice(0, MOST).split('\n')) {

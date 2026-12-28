@@ -8,7 +8,8 @@ import { shapeSvg as boardShapeSvg, turned, wrap, textBox, DEFS } from '@commonp
 import { bounds, extent } from '@commonplace/whiteboard/model'
 import { stackOf } from '@commonplace/type'
 import { CONTAINERS, FACE, FILLED, childrenOf, paintOrder } from './model.js'
-import { nodesD, onCanvas, polygonPoints } from './path.js'
+import { headsOf, ribbonD, tracesOf } from './lines.js'
+import { nodesD, onCanvas, outlineOf, partsOf, polygonPoints } from './path.js'
 
 const INK = '#1f2430'
 const LABEL = '"Source Serif 4", Georgia, serif'
@@ -46,29 +47,32 @@ function pieces (s, lines, size, wide, attrs) {
   }).join('')
 }
 
+// The lines a shape's words are in, and where the first one stands.
+export function linesOf (s, measure) {
+  const size = s.size || 18
+  const box = textBox(s)
+  const { pad } = box
+  const align = s.align || (s.type === 'text' ? 'left' : 'center')
+  const track = num(s.track, 0, -0.2, 2) * size
+  const wide = (t, sz = size) => measure(t, sz, s.font, `${s.italic ? 'italic ' : ''}${s.weight || ''}`) + track * t.length
+  const lines = wrap(s.caps ? s.text.toLocaleUpperCase() : s.text, Math.max(10, box.w - pad * 2), size, wide)
+  const lh = size * num(s.leading, 1.3, 0.5, 4)
+  const top = s.type === 'text' ? box.y + pad : box.y + Math.max(pad, (box.h - lines.length * lh) / 2)
+  // (The first line sits as it would at the usual spacing.)
+  return { size, box, pad, align, track, wide, lines, lh, base: top + size * 0.8 + (lh - size * 1.3) / 2 }
+}
+
 // Words in a shape: wrapped to its box, in its face, weight and alignment.
 function words (s, measure) {
   if (!s.text) return ''
-  const size = s.size || 18
-  const box = textBox(s)
-  const pad = box.pad
-  const align = s.align || (s.type === 'text' ? 'left' : 'center')
-  const track = num(s.track, 0, -0.2, 2) * size
-  const said = s.caps ? s.text.toLocaleUpperCase() : s.text
-  const wide = (t, sz = size) => measure(t, sz, s.font, `${s.italic ? 'italic ' : ''}${s.weight || ''}`) + track * t.length
-  const lines = wrap(said, Math.max(10, box.w - pad * 2), size, wide)
+  const { size, box, pad, align, track, wide, lines, lh, base } = linesOf(s, measure)
   // (Written letter by letter, each line starts where the whole one will.)
   const startOf = (l) => (align === 'center' ? box.x + (box.w - wide(l)) / 2 : align === 'right' ? box.x + box.w - pad - wide(l) : box.x + pad)
   const starts = Number.isFinite(s.written) && align !== 'left' ? lines.map(startOf) : null
   if (Number.isFinite(s.written)) { let left = s.written; lines.forEach((l, i) => { lines[i] = l.slice(0, Math.max(0, left)); left -= l.length + 1 }) } // (as far as they're written)
-  const lh = size * num(s.leading, 1.3, 0.5, 4)
-  const total = lines.length * lh
-  const top = s.type === 'text' ? box.y + pad : box.y + Math.max(pad, (box.h - total) / 2)
   const x = align === 'center' ? box.x + box.w / 2 : align === 'right' ? box.x + box.w - pad : box.x + pad
   const anchor = starts ? '' : align === 'center' ? ' text-anchor="middle"' : align === 'right' ? ' text-anchor="end"' : ''
   const color = s.type === 'text' ? s.color : s.ink || INK
-  // (The first line sits as it would at the usual spacing.)
-  const base = top + size * 0.8 + (lh - size * 1.3) / 2
   const attrs = `font-family="${esc(family(s))}" font-size="${size}"${s.weight ? ` font-weight="${s.weight}"` : ''}${s.italic ? ' font-style="italic"' : ''}${s.under ? ' text-decoration="underline"' : ''}${track ? ` letter-spacing="${track}"` : ''} fill="${esc(color || INK)}"`
   if (s.arrived < 1) return pieces(s, lines.map((text, i) => ({ text, x: startOf(text), y: base + i * lh })), size, wide, attrs)
   const tspans = lines.map((l, i) => `<tspan x="${starts ? starts[i] : x}" y="${base + i * lh}">${esc(l) || ' '}</tspan>`).join('')
@@ -79,7 +83,7 @@ function words (s, measure) {
 // that run past the foot of their box.
 export function drawnBox (s, measure) {
   const b = bounds(s)
-  const pad = (s.strokeWidth || 3) + num(s.shadow, 0, 0, 200) * 1.5 + num(s.blur, 0, 0, 200) * 3 + Math.max(Math.abs(s.shadowX || 0), Math.abs(s.shadowY || 0)) + 4 + (s.room || 0)
+  const pad = (s.strokeWidth || 3) + num(s.shadow, 0, 0, 200) * 1.5 + num(s.blur, 0, 0, 200) * 3 + Math.max(Math.abs(s.shadowX || 0), Math.abs(s.shadowY || 0)) + 4 + (s.room || 0) + (s.headStart || s.headEnd ? (s.strokeWidth || 3) * 2.5 : 0) + (s.along ? (s.size || 18) * (1.3 + Math.abs(s.alongUp ?? 0.25)) : 0)
   let { h } = b
   if (s.text) { const size = s.size || 18; const box = textBox(s); h = Math.max(h, wrap(s.text, Math.max(10, box.w - box.pad * 2), size, (t, sz) => measure(t, sz, s.font, `${s.weight || ''}`) + num(s.track, 0, -0.2, 2) * size * t.length).length * size * num(s.leading, 1.3, 0.5, 4) + box.pad * 2 + size) }
   return { x: b.x - pad, y: b.y - pad, w: b.w + pad * 2, h: h + pad * 2 }
@@ -99,14 +103,40 @@ function storyLines ({ laid }) {
   }).join('')
 }
 
-// A fill: one color, or one into another.
+// A gradient's colors: [[where (0..1), color], ...], in order. (Two, unless
+// it has more: stops.)
+export function stopsOf (s) {
+  const list = Array.isArray(s.stops) ? s.stops.filter((x) => Array.isArray(x) && Number.isFinite(x[0]) && /^#[0-9a-f]{6}$/i.test(x[1])).slice(0, 12).map(([at, c]) => [num(at, 0, 0, 1), c]).sort((p, q) => p[0] - q[0]) : []
+  return list.length > 1 ? list : [[0, s.color], [1, s.color2]]
+}
+// Repeating fills, drawn on a square of 10, in color2 over color.
+export const PATTERNS = [['dots', $t('Dots')], ['lines', $t('Lines')], ['grid', $t('Grid')], ['checks', $t('Checks')], ['cross', $t('Crosses')], ['waves', $t('Waves')], ['zigzag', $t('Zigzag')], ['scales', $t('Scales')], ['triangles', $t('Triangles')]]
+const TILES = {
+  dots: (c) => `<circle cx="5" cy="5" r="2.2" fill="${c}"/>`,
+  lines: (c) => `<rect width="10" height="3.4" fill="${c}"/>`,
+  grid: (c) => `<path d="M0 .6H10M.6 0V10" stroke="${c}" stroke-width="1.2"/>`,
+  checks: (c) => `<path d="M0 0h5v5H0zM5 5h5v5H5z" fill="${c}"/>`,
+  cross: (c) => `<path d="M5 2.500V7.500M2.500 5H7.500" stroke="${c}" stroke-width="1.4" stroke-linecap="round"/>`,
+  waves: (c) => `<path d="M-1 5C1 2 3.500 2 5 5S9 8 11 5" fill="none" stroke="${c}" stroke-width="1.4"/>`,
+  zigzag: (c) => `<path d="M-1 6.500 2.500 3 7.500 8 11 4.500" fill="none" stroke="${c}" stroke-width="1.4"/>`,
+  scales: (c) => `<path d="M0 0a5 5 0 0 0 10 0M-5 5a5 5 0 0 0 10 0a5 5 0 0 0 10 0" fill="none" stroke="${c}" stroke-width="1"/>`,
+  triangles: (c) => `<path d="M0 10 5 0l5 10z" fill="${c}"/>`
+}
+
+// A fill: one color, one into others, or something over and over.
 function fillOf (s) {
   if (s.color === 'none') return { fill: 'none', defs: '' }
-  if (!s.color2 || !['line', 'round'].includes(s.fillStyle)) return { fill: esc(s.color), defs: '' }
+  if (!s.color2 || !['line', 'round', 'pattern'].includes(s.fillStyle)) return { fill: esc(s.color), defs: '' }
   const id = own(s, 'fill')
-  const stops = `<stop offset="0" stop-color="${esc(s.color)}"/><stop offset="1" stop-color="${esc(s.color2)}"/>`
+  const fill = `url(#${id})`
+  if (s.fillStyle === 'pattern') {
+    const k = num(s.patternSize, 24, 2, 1000) / 10
+    const tile = (TILES[s.pattern] || TILES.dots)(esc(s.color2))
+    return { fill, defs: `<pattern id="${id}" patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="translate(${s.x} ${s.y}) rotate(${num(s.fillTurn, 0)}) scale(${k})"><rect width="10.05" height="10.05" fill="${esc(s.color)}"/>${tile}</pattern>` }
+  }
+  const stops = stopsOf(s).map(([at, c]) => `<stop offset="${r4(at)}" stop-color="${esc(c)}"/>`).join('')
   return {
-    fill: `url(#${id})`,
+    fill,
     defs: s.fillStyle === 'round'
       ? `<radialGradient id="${id}">${stops}</radialGradient>`
       : `<linearGradient id="${id}" x1="0" y1="0" x2="1" y2="0" gradientTransform="rotate(${num(s.fillTurn, 90)} 0.5 0.5)">${stops}</linearGradient>`
@@ -115,27 +145,59 @@ function fillOf (s) {
 
 const r4 = (n) => Math.round(n * 1e4) / 1e4
 const DASHES = { dash: [4, 3], dot: [0.01, 2] }
+const has = (s) => s.stroke && s.stroke !== 'none'
+const dashOf = (s) => (s.dash === 'own' ? [num(s.dashOn, 4, 0.01, 200), num(s.dashOff, 3, 0.01, 200)] : DASHES[s.dash])
+// How a line is drawn that's the same width all along.
 function lineOf (s, usual = 2) {
-  if (!s.stroke || s.stroke === 'none') return ''
+  if (!has(s) || s.profile) return ''
   const w = num(s.strokeWidth, usual, 0)
   const [from, to] = [num(s.drawnFrom, 0, 0, 1), num(s.drawn, 1, 0, 1)]
+  const corner = ['miter', 'bevel'].includes(s.corner) ? s.corner : 'round'
+  const cap = (or) => { const c = ['butt', 'round', 'square'].includes(s.cap) ? s.cap : or; return c && c !== 'butt' ? ` stroke-linecap="${c}"` : '' }
+  const alike = ` stroke="${esc(s.stroke)}" stroke-width="${w}" stroke-linejoin="${corner}"${corner === 'miter' ? ' stroke-miterlimit="8"' : ''}`
   // (Not all of it is drawn: a dash as long as what is, the rest of the way empty.)
-  if (from > 0 || to < 1) return to <= from ? '' : ` stroke="${esc(s.stroke)}" stroke-width="${w}" stroke-linejoin="round" pathLength="1" stroke-dasharray="${r4(to - from)} 1"${from ? ` stroke-dashoffset="${r4(-from)}"` : ''}`
-  const dash = DASHES[s.dash]
-  return ` stroke="${esc(s.stroke)}" stroke-width="${w}" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash.map((n) => n * w).join(' ')}" stroke-linecap="${s.dash === 'dot' ? 'round' : 'butt'}"` : ''}`
+  if (from > 0 || to < 1) return to <= from ? '' : `${alike}${cap('')} pathLength="1" stroke-dasharray="${r4(to - from)} 1"${from ? ` stroke-dashoffset="${r4(-from)}"` : ''}`
+  const dash = dashOf(s)
+  return `${alike}${dash ? ` stroke-dasharray="${dash.map((n) => n * w).join(' ')}"` : ''}${cap(s.dash === 'dot' ? 'round' : dash || (FILLED.has(s.type) && !s.open) ? '' : 'round')}`
+}
+// And what a line has besides: one that's wider here than there, its ends.
+function lineMore (s, usual = 2) {
+  if (!has(s)) return ''
+  const w = num(s.strokeWidth, usual, 0)
+  const color = esc(s.stroke)
+  const [from, to] = [num(s.drawnFrom, 0, 0, 1), num(s.drawn, 1, 0, 1)]
+  const ribbon = s.profile ? `<path d="${ribbonD(s, w, from, to)}" fill="${color}"/>` : ''
+  const heads = to < 1 || from > 0 ? [] : headsOf(s, w)
+  return ribbon + heads.map(({ d, open }) => (open ? `<path d="${d}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>` : `<path d="${d}" fill="${color}"/>`)).join('')
+}
+
+// Words along an outline: along (what they say), alongAt (how far round they
+// begin, 0..1), alongUp (how far off the line, in letters' heights).
+function alongLine (s) {
+  if (!s.along) return ''
+  const t = tracesOf(s)[0]
+  if (!t) return ''
+  const id = own(s, 'way')
+  const points = t.closed ? [...t.points, t.points[0]] : t.points
+  const nodes = outlineOf(s)
+  const d = nodes ? nodesD(partsOf(nodes)[0], Boolean(s.open)) : `M${points.map((p) => p.map(r4).join(' ')).join('L')}`
+  const size = s.size || 18
+  const track = num(s.track, 0, -0.2, 2) * size
+  // (Round a shape that's closed, twice: words can go on past where it began.)
+  return `<defs><path id="${id}" d="${d}${t.closed ? d.replace(/^M/, 'L') : ''}"/></defs><text font-family="${esc(family(s))}" font-size="${size}"${s.weight ? ` font-weight="${s.weight}"` : ''}${s.italic ? ' font-style="italic"' : ''}${track ? ` letter-spacing="${track}"` : ''} fill="${esc(s.ink || INK)}" dy="${r4(-num(s.alongUp, 0.25, -3, 3) * size)}"><textPath href="#${id}" startOffset="${r4(num(s.alongAt, 0, 0, 1) * (t.closed ? 50 : 100))}%">${esc(s.caps ? s.along.toLocaleUpperCase() : s.along)}</textPath></text>`
 }
 
 // Shadow, blur and how much it shows, around what's drawn.
 function dressed (s, svg) {
   if (!svg) return svg
   const [shadow, blur] = [num(s.shadow, 0, 0, 200), num(s.blur, 0, 0, 200)]
-  const has = shadow > 0 || s.shadowX || s.shadowY
+  const lit = shadow > 0 || s.shadowX || s.shadowY
   let out = svg
-  if (has || blur) {
+  if (lit || blur) {
     const id = own(s, 'dress')
     const color = s.shadowColor || '#000000'
-    const reach = shadow * 1.5 + blur * 3 + Math.max(Math.abs(s.shadowX || 0), Math.abs(s.shadowY || 0)) + 4
-    const steps = `${blur ? `<feGaussianBlur in="SourceGraphic" stdDeviation="${blur}" result="soft"/>` : ''}${has ? `<feDropShadow in="${blur ? 'soft' : 'SourceGraphic'}" dx="${num(s.shadowX, 0)}" dy="${num(s.shadowY, 0)}" stdDeviation="${shadow / 2}" flood-color="${esc(color)}" flood-opacity="${num(s.shadowStrength, 0.3, 0, 1)}"/>` : ''}`
+    const reach = shadow * 1.5 + blur * 3 + Math.max(Math.abs(s.shadowX || 0), Math.abs(s.shadowY || 0)) + 4 + (s.strokeWidth || 3) * 3 + (s.along ? (s.size || 18) * 2 : 0)
+    const steps = `${blur ? `<feGaussianBlur in="SourceGraphic" stdDeviation="${blur}" result="soft"/>` : ''}${lit ? `<feDropShadow in="${blur ? 'soft' : 'SourceGraphic'}" dx="${num(s.shadowX, 0)}" dy="${num(s.shadowY, 0)}" stdDeviation="${shadow / 2}" flood-color="${esc(color)}" flood-opacity="${num(s.shadowStrength, 0.3, 0, 1)}"/>` : ''}`
     out = `<defs><filter id="${id}" filterUnits="userSpaceOnUse" x="${s.x - reach}" y="${s.y - reach}" width="${s.w + reach * 2}" height="${s.h + reach * 2}" color-interpolation-filters="sRGB">${steps}</filter></defs><g filter="url(#${id})">${svg}</g>`
   }
   return s.opacity != null && s.opacity < 1 ? `<g opacity="${s.opacity}">${out}</g>` : out
@@ -205,7 +267,7 @@ function plain (s, how) {
   const text = editing ? '' : words(s, measure)
   if (FILLED.has(s.type)) {
     const { fill, defs } = fillOf(s)
-    return dressed(s, `${defs ? `<defs>${defs}</defs>` : ''}${outlineSvg(s, ` fill="${s.type === 'path' && s.open && !s.color ? 'none' : fill}"${lineOf(s)}${s.type === 'path' && s.open ? ' stroke-linecap="round"' : ''}`)}${text}`)
+    return dressed(s, `${defs ? `<defs>${defs}</defs>` : ''}${outlineSvg(s, ` fill="${s.type === 'path' && s.open && !s.color ? 'none' : fill}"${lineOf(s)}`)}${lineMore(s)}${alongLine(s)}${text}`)
   }
   switch (s.type) {
     case 'frame': {
@@ -233,8 +295,15 @@ function plain (s, how) {
       return dressed(s, `<image href="${esc(s.src)}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="${s.fit === 'contain' ? 'xMidYMid meet' : 'xMidYMid slice'}"${s.radius ? ` clip-path="inset(0 round ${s.radius}px)"` : ''}/>`)
     case 'text':
       return dressed(s, text)
-    case 'line':
-      return dressed({ ...s, x: Math.min(s.x, s.x + w), y: Math.min(s.y, s.y + h), w: Math.abs(w), h: Math.abs(h) }, `<line x1="${x}" y1="${y}" x2="${x + w}" y2="${y + h}"${lineOf({ ...s, stroke: s.color }, 3)}${s.dash === 'dot' ? '' : ' stroke-linecap="round"'}/>`)
+    case 'line': {
+      const l = { ...s, stroke: s.color }
+      return dressed({ ...s, x: Math.min(s.x, s.x + w), y: Math.min(s.y, s.y + h), w: Math.abs(w), h: Math.abs(h) }, `<line x1="${x}" y1="${y}" x2="${x + w}" y2="${y + h}"${lineOf(l, 3)}/>${lineMore(l, 3)}${alongLine(s)}`)
+    }
+    case 'pen': {
+      const l = { ...s, stroke: s.color }
+      const [t] = tracesOf(s)
+      return t ? dressed(s, `<path d="M${t.points.map((p) => p.join(' ')).join('L')}" fill="none"${lineOf(l, 3)}/>${lineMore(l, 3)}${alongLine(s)}`) : ''
+    }
     default:
       return dressed(s, boardShapeSvg(s, { measure, editing, shapeOf }))
   }

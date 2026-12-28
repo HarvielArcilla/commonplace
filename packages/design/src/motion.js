@@ -30,7 +30,7 @@ import { $t } from '@commonplace/words'
 import { ONE, through } from '@commonplace/core/matrix'
 import { copyMoments, readMoments, removeMoment, removeMoments, setMoment, valueAt } from '@commonplace/core/moments'
 import { allShapes, bounds, updateShape } from '@commonplace/whiteboard/model'
-import { curvesOf, outlineOf, pointOn } from './path.js'
+import { tracesOf } from './lines.js'
 
 export const MOTION = 'design.motion'
 // How a shape looks, over time: [least, most], or a color.
@@ -160,15 +160,9 @@ const ways = new WeakMap()
 function wayOf (path) {
   let way = ways.get(path)
   if (way) return way
-  const points = []
-  if (path.type === 'line') points.push([path.x, path.y], [path.x + path.w, path.y + path.h])
-  else if (path.type === 'pen' && Array.isArray(path.points)) for (let i = 0; i + 1 < path.points.length; i += 2) points.push([path.x + path.points[i], path.y + path.points[i + 1]])
-  else {
-    // (Only its first piece: there's no way from one piece to the next.)
-    const nodes = outlineOf(path) || []
-    const curves = curvesOf(nodes.filter((n) => n.part === nodes[0]?.part), Boolean(path.open))
-    curves.forEach(({ c }, n) => { for (let i = n ? 1 : 0; i <= 40; i++) points.push(pointOn(c, i / 40)) })
-  }
+  // (Only its first piece: there's no way from one piece to the next.)
+  const [t] = tracesOf(path)
+  const points = t ? t.closed ? [...t.points, t.points[0]] : t.points : []
   const far = [0]
   for (let i = 1; i < points.length; i++) far.push(far[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]))
   ways.set(path, way = { points, far })

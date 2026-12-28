@@ -163,7 +163,10 @@ commonPaint has pressure-sensitive brushes, a pencil, marker and airbrush, fill,
 
 commonDesign is for posters, social images, logos, screen mockups and print publications.
 
-- **Drawing.** Pen tool, editable points, shape combination, gradients, shadows, blur, blend modes and masks, and named document colors.
+- **Drawing.** Pen tool, editable points, shape combination, gradients of up to 12 colors, patterns, shadows, blur, blend modes and masks, and named document colors.
+- **Lines.** Tapered, brush and broad-pen profiles, arrowheads, custom dashes, caps and joins. Text can run along any outline.
+- **Modify.** Simplify, smooth, offset or round a path, join two, convert a line or text to shapes, blend one shape into another in steps, and repeat a selection in a grid, around a point or mirrored.
+- **Trace to shapes.** Turns an image, such as a logo or a scan, into editable paths.
 - **Layout.** Auto layout arranges objects in rows or columns, and constraints control how objects respond when a frame is resized.
 - **Components.** Changing a component updates every instance. Text can be overridden in each instance.
 - **Prototypes.** Objects can link to frames, and **Preview prototype** plays the result.

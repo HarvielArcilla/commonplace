@@ -9,9 +9,11 @@ import { KEEPS } from '@commonplace/design/flow'
 import { readColors, addColor, setColor, removeColor } from '@commonplace/design/colors'
 import { inBook } from '@commonplace/design/book'
 import { MOTION } from '@commonplace/design/motion'
-import { MATTES } from '@commonplace/design/render'
+import { MATTES, PATTERNS, stopsOf } from '@commonplace/design/render'
+import { CAPS, CORNERS, HEADS, PROFILES } from '@commonplace/design/lines'
 import { el } from './ui.js'
 import { kindOf, nameOf } from './design-names.js'
+import { modifySection } from './design-modify.js'
 import { canMove, motionSection } from './design-motion.js'
 import { button, buttons, choice, color, grid, num, row, section, slide, tick } from './insp-parts.js'
 import { lookFor, withoutBackground } from './subject.js'
@@ -135,14 +137,63 @@ function frame (c) {
 
 function fillRows (c, label, usual) {
   const { s, set } = c
-  const style = s.color2 && ['line', 'round'].includes(s.fillStyle) ? s.fillStyle : ''
+  const style = s.color2 && ['line', 'round', 'pattern'].includes(s.fillStyle) ? s.fillStyle : ''
   const line = c.s.type === 'path'
   return [
-    row(label, color(c, s.color || usual, (x) => { c.v.fill = x === 'none' ? c.v.fill : x; set({ color: x }) }, label, { none: s.type !== 'frame' && (line || s.type !== 'text') })),
-    s.color === 'none' ? null : row($t('Fill type'), choice(style, [['', $t('Solid')], ['line', $t('Linear')], ['round', $t('Radial')]], (x) => set({ fillStyle: x, ...(x && !s.color2 ? { color2: '#ffffff' } : {}) }), $t('Type of fill'))),
-    style ? row($t('Second color'), color(c, s.color2, (x) => set({ color2: x }), $t('Second color of the gradient'))) : null,
-    style === 'line' ? row($t('Angle'), slide(s.fillTurn ?? 90, 0, 360, (x) => set({ fillTurn: x }), $t('Angle'))) : null
+    style && style !== 'pattern' ? null : row(label, color(c, s.color || usual, (x) => { c.v.fill = x === 'none' ? c.v.fill : x; set({ color: x }) }, label, { none: s.type !== 'frame' && (line || s.type !== 'text') })),
+    s.color === 'none' ? null : row($t('Fill type'), choice(style, [['', $t('Solid')], ['line', $t('Linear')], ['round', $t('Radial')], ['pattern', $t('Pattern')]], (x) => set({ fillStyle: x, ...(x && !s.color2 ? { color2: '#ffffff' } : {}) }), $t('Type of fill'))),
+    style === 'pattern' ? row($t('Second color'), color(c, s.color2, (x) => set({ color2: x }), $t('Second color'))) : null,
+    style && style !== 'pattern' ? stopRows(c) : null,
+    style === 'pattern' ? row($t('Pattern'), choice(s.pattern || 'dots', PATTERNS, (x) => set({ pattern: x }), $t('Pattern'))) : null,
+    style === 'pattern' ? row($t('Size'), slide(s.patternSize ?? 24, 4, 200, (x) => set({ patternSize: x }), $t('Pattern size'))) : null,
+    style === 'line' || style === 'pattern' ? row($t('Angle'), slide(s.fillTurn ?? (style === 'line' ? 90 : 0), 0, 360, (x) => set({ fillTurn: x }), $t('Angle'))) : null
   ]
+}
+
+// A gradient's colors along a bar: drag one along it, click between for
+// another, drag it away to take it out.
+function stopRows ({ v, s, set }) {
+  const list = stopsOf(v.shapeOf(s.id) || s)
+  const at = Math.min(v.stopAt ?? 0, list.length - 1)
+  const put = (next, pick = at) => { v.stopAt = Math.max(0, pick); set({ stops: next }) }
+  const sorted = (next) => next.sort((p, q) => p[0] - q[0])
+  const without = (i) => put(list.filter((_, j) => j !== i), i - 1)
+  const bar = el('div', { class: 'insp-stops', style: `--ramp:linear-gradient(90deg,${list.map(([k, x]) => `${x} ${k * 100}%`).join(',')})` })
+  const where = (e) => { const r = bar.getBoundingClientRect(); return Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * 100) / 100 }
+  bar.addEventListener('click', (e) => {
+    if (e.target !== bar || list.length > 11) return
+    const k = where(e)
+    const i = list.findIndex(([x]) => x > k)
+    const more = [k, between(list[(i < 0 ? list.length : i) - 1] || list[0], list[i] || list.at(-1), k)]
+    const next = sorted([...list, more])
+    put(next, next.indexOf(more))
+  })
+  bar.append(...list.map(([k, x], i) => {
+    const dot = el('button', { type: 'button', class: `insp-stop${i === at ? ' on' : ''}`, style: `left:${k * 100}%;--c:${x}`, 'aria-label': $t('Color {n} of the gradient', { n: i + 1 }) })
+    const move = (to) => { const moved = [to, x]; const next = sorted(list.map((p, j) => (j === i ? moved : p))); put(next, next.indexOf(moved)) }
+    dot.onpointerdown = (e) => {
+      e.preventDefault()
+      dot.setPointerCapture(e.pointerId)
+      let [to, out] = [k, false]
+      dot.onpointermove = (m) => { to = where(m); out = list.length > 2 && Math.abs(m.clientY - bar.getBoundingClientRect().top - 8) > 40; dot.style.left = `${to * 100}%`; dot.style.opacity = out ? 0.3 : 1 }
+      dot.onpointerup = () => { dot.onpointermove = dot.onpointerup = null; if (out) without(i); else move(to) }
+    }
+    dot.onkeydown = (e) => {
+      const by = { ArrowLeft: -0.01, ArrowRight: 0.01 }[e.key]
+      const gone = (e.key === 'Delete' || e.key === 'Backspace') && list.length > 2
+      if (!by && !gone) return
+      e.preventDefault()
+      e.stopPropagation()
+      gone ? without(i) : move(Math.max(0, Math.min(1, k + by)))
+    }
+    return dot
+  }))
+  return el('div', {}, bar, row($t('Color'), color({ v, colors: [] }, list[at][1], (x) => put(list.map((p, j) => (j === at ? [p[0], x] : p))), $t('Color {n} of the gradient', { n: at + 1 }))))
+}
+function between ([a, p], [b, q], k) {
+  const t = b > a ? (k - a) / (b - a) : 0
+  const [m, o] = [p, q].map((x) => [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16)))
+  return `#${m.map((x, i) => Math.round(x + (o[i] - x) * t).toString(16).padStart(2, '0')).join('')}`
 }
 
 function fill (c) {
@@ -163,8 +214,12 @@ function line (c) {
   const usual = plain ? 3 : 2
   return section($t('Line'),
     row($t('Color'), color(c, plain ? s.color : none ? 'none' : s.stroke, (x) => { if (plain) { c.v.ink = x; set({ color: x }) } else set({ stroke: x, ...(x !== 'none' && !s.strokeWidth ? { strokeWidth: usual } : {}) }) }, $t('Line color'), { none: !plain })),
-    none || c.only('pen') ? null : row($t('Width'), num(s.strokeWidth ?? usual, (n) => set({ strokeWidth: n }), { min: 0, label: $t('Line width') })),
-    none || c.only('pen') ? null : row($t('Style'), choice(s.dash || '', [['', $t('Solid')], ['dash', $t('Dashes')], ['dot', $t('Dots')]], (x) => set({ dash: x }), $t('Style'))))
+    none ? null : row($t('Width'), num(s.strokeWidth ?? usual, (n) => set({ strokeWidth: n }), { min: 0, label: $t('Line width') })),
+    none ? null : row($t('Style'), choice(s.dash || '', [['', $t('Solid')], ['dash', $t('Dashes')], ['dot', $t('Dots')], ['own', $t('Custom dashes')]], (x) => set({ dash: x }), $t('Style'))),
+    !none && s.dash === 'own' ? grid(row($t('Dash'), num(s.dashOn ?? 4, (n) => set({ dashOn: n }), { min: 0, label: $t('Dash length, in line widths') })), row($t('Gap'), num(s.dashOff ?? 3, (n) => set({ dashOff: n }), { min: 0, label: $t('Gap length, in line widths') }))) : null,
+    none ? null : row($t('Profile'), choice(s.profile || '', PROFILES, (x) => set({ profile: x || null }), $t('Width along the line'))),
+    ...(none || !(plain || s.open) ? [] : [row($t('Start'), choice(s.headStart || '', HEADS, (x) => set({ headStart: x || null }), $t('Start of the line'))), row($t('End'), choice(s.headEnd || '', HEADS, (x) => set({ headEnd: x || null }), $t('End of the line'))), row($t('Caps'), choice(s.cap || '', CAPS, (x) => set({ cap: x || null }), $t('Shape of the line’s ends')))]),
+    none || c.only('line', 'ellipse') ? null : row($t('Joins'), choice(s.corner || '', CORNERS, (x) => set({ corner: x || null }), $t('Shape of the line’s corners'))))
 }
 
 function image ({ v, one, s, set, only }) {
@@ -174,6 +229,24 @@ function image ({ v, one, s, set, only }) {
     row($t('Corners'), num(s.radius || 0, (n) => set({ radius: n }), { min: 0, label: $t('Corner radius') })),
     one ? button($t('Remove background'), async () => { const src = await lookFor(() => withoutBackground(one.src)); if (src) { v.undo.stopCapturing(); set({ src }) } }) : null,
     one ? button($t('Original proportions'), () => { const img = new Image(); img.onload = () => set({ h: Math.round(one.w * img.naturalHeight / img.naturalWidth) }); img.src = one.src }) : null)
+}
+
+// Words that run along its outline.
+function along (c) {
+  const { one, set } = c
+  if (!one || !(FILLED.has(one.type) || ['line', 'pen'].includes(one.type))) return null
+  return section($t('Text along the outline'),
+    el('input', { type: 'text', class: 'insp-text wide', value: one.along || '', placeholder: $t('Type text…'), 'aria-label': $t('Text along the outline'), onchange: (e) => set({ along: e.target.value || null }), onkeydown: (e) => { if (e.key === 'Enter') e.target.blur() } }),
+    ...(one.along
+      ? [
+          row($t('Typeface'), facePicker(one.font || FACE, (x) => set({ font: x }), { class: 'insp-select' })),
+          grid(row($t('Size'), num(one.size || 18, (n) => set({ size: n }), { min: 3, label: $t('Text size') })), row($t('Weight'), choice(one.weight || 400, WEIGHTS, (x) => set({ weight: Number(x) }), $t('Weight')))),
+          row($t('Color'), color(c, one.ink || INK, (x) => set({ ink: x }), $t('Text color'))),
+          row($t('Start'), slide((one.alongAt || 0) * 100, 0, 100, (x) => set({ alongAt: x / 100 }), $t('Where the text starts'))),
+          row($t('Offset'), slide((one.alongUp ?? 0.25) * 100, -150, 150, (x) => set({ alongUp: x / 100 }), $t('Distance from the outline'))),
+          row($t('Letters'), slide((one.track || 0) * 100, -10, 100, (x) => set({ track: x / 100 }), $t('Letter spacing')))
+        ]
+      : []))
 }
 
 function words (c) {
@@ -246,7 +319,7 @@ function goes ({ v, one, set }) {
     one.goes ? button($t('Preview prototype'), () => playDesign(v)) : null)
 }
 
-const SECTIONS = [pageSection, storySection, place, arrange, flow, frame, fill, line, image, words, aroundSection, effects, seenThrough, goes, component]
+const SECTIONS = [pageSection, storySection, place, arrange, flow, frame, fill, line, image, words, along, aroundSection, effects, seenThrough, modifySection, goes, component]
 
 // ---- lining things up ---------------------------------------------------------------------
 

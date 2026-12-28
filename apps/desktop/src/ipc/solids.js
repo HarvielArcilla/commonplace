@@ -16,5 +16,5 @@ export function registerSolids (handle, main) {
     const name = path.basename(file)
     return { id: await main.drive.upload(file, { folderId: about.folderId || null }), name, ext: /\.brep$/i.test(name) ? 'brep' : 'step' }
   })
-  handle('type:letters', (_e, face, text) => letters(path.join(main.here, '../renderer/dist/type'), String(face), String(text)))
+  handle('type:letters', (_e, face, text, { weight, size } = {}) => letters(path.join(main.here, '../renderer/dist/type'), String(face), String(text), { weight: Number(weight) || 400, size: Math.round(Number(size)) || null }))
 }

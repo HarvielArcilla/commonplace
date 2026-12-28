@@ -13,7 +13,11 @@
     "./book": "./src/book.js",
     "./story": "./src/story.js",
     "./motion": "./src/motion.js",
-    "./still": "./src/still.js"
+    "./still": "./src/still.js",
+    "./fit": "./src/fit.js",
+    "./lines": "./src/lines.js",
+    "./ops": "./src/ops.js",
+    "./trace": "./src/trace.js"
   },
   "dependencies": {
     "@commonplace/core": "0.1.0",

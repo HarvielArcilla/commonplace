@@ -26,6 +26,7 @@ import { combined } from './combine.js'
 import { addPage, inBook, mastersIn, paged, pagesIn, readBook } from './book.js'
 import { continueIn, dropStories, framesOf, newStory, storyText, told } from './story.js'
 import { copyMotion, MOTION } from './motion.js'
+import { pathFields } from './path.js'
 
 export const FRAME_SIZES = [
   [$t('Poster'), [['A4', 794, 1123], ['US Letter', 816, 1056], ['A3', 1123, 1587]]],
@@ -45,7 +46,7 @@ export const FILLED = new Set(['rect', 'ellipse', 'polygon', 'path'])
 
 // How a shape can look, beyond where it is: what's copied from one to
 // another with Copy style.
-export const STYLE = ['color', 'color2', 'fillStyle', 'fillTurn', 'stroke', 'strokeWidth', 'dash', 'radius', 'opacity', 'blend', 'shadow', 'shadowX', 'shadowY', 'shadowColor', 'shadowStrength', 'blur', 'font', 'weight', 'size', 'align', 'ink', 'leading', 'track', 'caps', 'italic', 'under']
+export const STYLE = ['color', 'color2', 'fillStyle', 'fillTurn', 'stops', 'pattern', 'patternSize', 'stroke', 'strokeWidth', 'dash', 'dashOn', 'dashOff', 'cap', 'corner', 'profile', 'headStart', 'headEnd', 'radius', 'opacity', 'blend', 'shadow', 'shadowX', 'shadowY', 'shadowColor', 'shadowStrength', 'blur', 'font', 'weight', 'size', 'align', 'ink', 'leading', 'track', 'caps', 'italic', 'under']
 export const BLENDS = [['normal', $t('Normal')], ['multiply', $t('Multiply')], ['screen', $t('Screen')], ['overlay', $t('Overlay')], ['soft-light', $t('Soft light')], ['hard-light', $t('Hard light')], ['darken', $t('Darken')], ['lighten', $t('Lighten')], ['difference', $t('Difference')], ['color', $t('Color')], ['luminosity', $t('Lightness')]]
 export const TEXT_TYPES = HAS_TEXT
 
@@ -74,7 +75,7 @@ function referTo (ydoc, map) {
   }
 }
 // The typefaces it uses.
-export const facesIn = (shapes) => [...new Set(shapes.flatMap((s) => [s.type === 'story' || s.text ? s.font || FACE : null, ...(s.laid ? Object.values(s.laid.styles).map((x) => x.font) : []), ...(s.under ? facesIn(s.under) : [])]).filter(Boolean))]
+export const facesIn = (shapes) => [...new Set(shapes.flatMap((s) => [s.type === 'story' || s.text || s.along ? s.font || FACE : null, ...(s.laid ? Object.values(s.laid.styles).map((x) => x.font) : []), ...(s.under ? facesIn(s.under) : [])]).filter(Boolean))]
 
 // ---- structure (plain shapes, as from allShapes) -----------------------------
 
@@ -201,6 +202,33 @@ export function combine (ydoc, ids, how) {
     if (low.parent) m.set('parent', low.parent)
     m.set('z', low.z || 0)
     deleteShapes(ydoc, list.map((s) => s.id))
+  })
+  return id
+}
+
+// A shape made into a path with these points (on the canvas), looking as it
+// did. (What was only a line keeps its color as a line's.)
+export function setPath (ydoc, id, nodes, open = false) {
+  const m = ydoc.getMap(SHAPES).get(id)
+  if (!m || nodes.length < 2) return false
+  const type = m.get('type')
+  const lined = type === 'line' || type === 'pen'
+  ydoc.transact(() => {
+    for (const k of [...m.keys()]) if (k.startsWith('n.')) m.delete(k)
+    updateShape(ydoc, id, { ...pathFields(nodes, open), turn: 0, ...(lined ? { stroke: m.get('color'), color: 'none', strokeWidth: m.get('strokeWidth') ?? 3 } : { stroke: m.get('stroke') || 'none' }) })
+    for (const k of ['points', 'sides', 'star', 'radius']) m.delete(k)
+  })
+  return true
+}
+// A new path that looks like another shape, just over it (or under). Returns
+// its id.
+export function addPathLike (ydoc, s, nodes, open = false, more = {}) {
+  let id
+  ydoc.transact(() => {
+    id = addShape(ydoc, { ...Object.fromEntries(STYLE.filter((k) => s[k] != null && k !== 'radius').map((k) => [k, s[k]])), ...pathFields(nodes, open), ...more })
+    const m = ydoc.getMap(SHAPES).get(id)
+    if (s.parent) m.set('parent', s.parent)
+    if (Number.isFinite(s.z)) m.set('z', more.z ?? s.z)
   })
   return id
 }
