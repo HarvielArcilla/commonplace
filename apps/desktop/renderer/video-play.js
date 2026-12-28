@@ -8,6 +8,7 @@ import { $t } from '@commonplace/words'
 import { readClips, readOvers, readTitles, readSounds, readFrame, readCaptions, readCaptionLook, frameSize, lengthOf, showingAt, ownTime, loudnessAt, lookOf, readDrawing, SECOND } from '@commonplace/video/model'
 import { insideOf, lookAt, movedBy, nowAt, placeOf } from '@commonplace/video/place'
 import { readPaths } from '@commonplace/video/paths'
+import { cutAt, readCutouts } from '@commonplace/video/cutout'
 import { toneOf } from '@commonplace/video/sound'
 import { readEdits, outputSize, isEdited as isGraded } from '@commonplace/photos/model'
 import { createPhotoRenderer } from '@commonplace/photos/render'
@@ -25,7 +26,7 @@ const AHEAD = 2.5 * SECOND
 export function readAll (ydoc, duration) {
   const clips = readClips(ydoc, duration)
   const overs = readOvers(ydoc)
-  return { clips, overs, titles: readTitles(ydoc), sounds: readSounds(ydoc), captions: readCaptions(ydoc), captionLook: readCaptionLook(ydoc), frame: readFrame(ydoc), paths: readPaths(ydoc), length: lengthOf(clips), looks: new Map([...clips, ...overs].map((c) => { const look = lookOf(ydoc, c.id); return [c.id, { ...readEdits(look), asFilmed: !isGraded(look) }] })) }
+  return { clips, overs, titles: readTitles(ydoc), sounds: readSounds(ydoc), captions: readCaptions(ydoc), captionLook: readCaptionLook(ydoc), frame: readFrame(ydoc), paths: readPaths(ydoc), cutouts: readCutouts(ydoc), length: lengthOf(clips), looks: new Map([...clips, ...overs].map((c) => { const look = lookOf(ydoc, c.id); return [c.id, { ...readEdits(look), asFilmed: !isGraded(look) }] })) }
 }
 
 // The size of the first clip as it's cropped, which the whole video has
@@ -118,6 +119,7 @@ function enter (ctx, { how }, k) {
 // black rather than the other.
 function drawPicture (ctx, gl, all, item, p, t, from, entering = false) {
   const { width: W, height: H } = ctx.canvas
+  if (item.cut && all.cutouts.has(item.cutBy)) p = cutOut(p, all.cutouts.get(item.cutBy), from)
   const look = all.looks.get(item.id)
   const now = nowAt(all, ctx.canvas, item, t)
   const r = placeOf(ctx.canvas, item, look, p)
@@ -133,6 +135,27 @@ function drawPicture (ctx, gl, all, item, p, t, from, entering = false) {
   if (moved) ctx.transform(...moved)
   if (inside) { ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); ctx.transform(...inside) }
   ctx.drawImage(look.asFilmed ? p.image : gl.canvas, x, y, w, h)
+}
+
+// A picture with only what it's of (video/cutout.js).
+let pad = null // { mask, whole }: kept, since it's done for every frame
+function cutOut (p, cut, from) {
+  pad ||= { mask: new OffscreenCanvas(1, 1), whole: new OffscreenCanvas(1, 1) }
+  const { mask, whole } = pad
+  if (mask.width !== cut.w || mask.height !== cut.h) Object.assign(mask, { width: cut.w, height: cut.h })
+  const m = mask.getContext('2d')
+  const image = m.createImageData(cut.w, cut.h)
+  const solid = cutAt(cut, from)
+  for (let i = 0; i < solid.length; i++) image.data[i * 4 + 3] = solid[i]
+  m.putImageData(image, 0, 0)
+  const [w, h] = [p.image.videoWidth || p.image.displayWidth || p.image.width, p.image.videoHeight || p.image.displayHeight || p.image.height]
+  Object.assign(whole, { width: w, height: h }) // (which clears it)
+  const c = whole.getContext('2d')
+  c.drawImage(p.image, 0, 0, w, h)
+  c.globalCompositeOperation = 'destination-in'
+  c.imageSmoothingQuality = 'high'
+  c.drawImage(mask, 0, 0, w, h)
+  return { ...p, image: whole }
 }
 
 const TITLE_FADE = SECOND / 4

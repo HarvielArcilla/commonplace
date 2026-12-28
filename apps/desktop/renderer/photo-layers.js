@@ -116,7 +116,7 @@ function layerPanel (v, l, ro, fmt, again) {
       : l.kind === 'cut' ? null : l.kind === 'fill'
         ? [swatch($t('Color'), 'color'),
             el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: l.color2 ? '' : null, disabled: ro || null, onchange: (ev) => { set({ color2: ev.target.checked ? '#d9b38c' : '' }); again() } }), $t('Gradient to a second color')),
-            ...(l.color2 ? [swatch($t('To'), 'color2'), chooser($t('Direction'), [['line', $t('Linear')], ['round', $t('Radial')]], 'style'), l.style === 'line' ? slide('turn', $t('Angle'), -180, 180, 0, (x) => `${Math.round(x)}°`) : null] : [])]
+            ...(l.color2 ? [swatch($t('Second color'), 'color2'), chooser($t('Direction'), [['line', $t('Linear')], ['round', $t('Radial')]], 'style'), l.style === 'line' ? slide('turn', $t('Angle'), -180, 180, 0, (x) => `${Math.round(x)}°`) : null] : [])]
         : [...Object.entries(LAYER_RANGES).filter(([k]) => k !== 'blurTurn').map(([k, [lo, hi, step, label]]) => slider(label, l[k], lo, hi, step, (x) => { const was = l.blur; set({ [k]: x }); if (k === 'blur' && Boolean(was) !== Boolean(x)) l.blur = x }, ro, k === 'hue' ? (x) => `${Math.round(x)}°` : fmt(k))),
             chooser($t('Blur type'), BLURS, 'blurKind'),
             l.blurKind === 'motion' ? slide('blurTurn', $t('Angle'), -180, 180, 0, (x) => `${Math.round(x)}°`) : null]

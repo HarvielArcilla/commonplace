@@ -250,7 +250,7 @@ function blockPanel (v, page, b) {
       const there = link && r.there(link)?.table
       const sums = fields.filter((f) => ['number', 'formula', 'rollup', 'lookup'].includes(f.type) && !f.each)
       return [
-        pick($t('Lists'), [['', $t('Choose…')], ...lists.map((f) => [f.id, f.name])], b.link, (x) => put({ link: x || null, cols: null })),
+        pick($t('Linked records from'), [['', $t('Choose…')], ...lists.map((f) => [f.id, f.name])], b.link, (x) => put({ link: x || null, cols: null })),
         there ? columns($t('Columns of {name}', { name: there.name }), there.fields.filter((f) => f.id !== link.field), b.cols, (x) => put({ cols: x })) : null,
         sums.length ? columns($t('Below it, from this record'), sums, b.totals, (x) => put({ totals: x })) : null,
         size()

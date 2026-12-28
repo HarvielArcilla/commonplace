@@ -5,7 +5,9 @@
 
 import { $t } from '@commonplace/words'
 import { addPath } from '@commonplace/video/paths'
+import { MOST_SECONDS, PER_SECOND, SIDE, addCutout } from '@commonplace/video/cutout'
 import { SECOND } from '@commonplace/video/model'
+import { subjectIn } from './subject.js'
 
 const media = () => import('./video-media.js')
 const STOPPED = () => Object.assign(new Error($t('Stopped.')), { stopped: true })
@@ -41,6 +43,29 @@ export async function findShake (v, clip, { tell, signal }) {
   }, signal)
   if (steps.length < 5) throw new Error($t('This clip is too short to stabilize.'))
   return addPath(v.ydoc, { kind: 'whole', source: clip.source, x: 0.5, y: 0.5 / ratio, ratio, steps })
+}
+
+// What a clip is of, without what's behind it, looked for in ten pictures a
+// second. Returns the cutout's id.
+export async function findSubject (v, clip, { tell, signal }) {
+  const { picturesAt } = await media()
+  const src = await v.url(clip.source)
+  if (!src) throw new Error($t('This clip’s file isn’t on this computer.'))
+  const long = clip.out - clip.in
+  if (long > MOST_SECONDS * SECOND) throw new Error($t('The subject can be found in up to {most} seconds at a time. Split the clip first.', { most: MOST_SECONDS }))
+  const n = Math.max(1, Math.ceil((long / SECOND) * PER_SECOND))
+  const masks = []
+  let [size, seen] = [null, 0]
+  await picturesAt(src, Array.from({ length: n + 1 }, (_, i) => Math.round(clip.in + (long * i) / n)), async (picture, at) => {
+    if (signal.aborted) throw STOPPED()
+    const { mask, w, h, any } = await subjectIn(picture, SIDE)
+    size ||= { w, h }
+    if (any) seen++
+    masks.push({ at, mask })
+    tell((at - clip.in) / long)
+  })
+  if (seen < masks.length / 4) throw new Error($t('No clear subject was found in this clip.'))
+  return addCutout(v.ydoc, { source: clip.source, ...size, masks })
 }
 
 // Where what's in a box (0..1 of the picture as taken) goes, from one moment

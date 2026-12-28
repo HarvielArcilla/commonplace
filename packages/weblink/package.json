@@ -1,0 +1,18 @@
+{
+  "name": "@commonplace/weblink",
+  "version": "0.1.0",
+  "description": "Links that open a file in a browser, without commonplace: how the browser and the computer that has the file find and trust each other.",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./introducer": "./src/introducer.js"
+  },
+  "dependencies": {
+    "@noble/curves": "2.5.2"
+  },
+  "devDependencies": {
+    "ws": "^8.23.4"
+  },
+  "license": "MIT"
+}

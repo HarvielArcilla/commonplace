@@ -8,7 +8,9 @@
 // `anchor` says what the thread is about, in the app's own terms (a cell, a
 // card, a slide...): { kind, ...ids }. Documents anchor threads to text with
 // a mark instead, and leave it out. Each message is { id, userId, text, at,
-// editedAt?, mentions?, files? } where mentions lists the userIds @-mentioned
+// editedAt?, mentions?, files?, ai?, asks? } where ai is the name of the AI
+// tool that wrote it for that person, asks the names of their AI tools it's
+// for (ai/access.js in the desktop app), mentions lists the userIds @-mentioned
 // in it, and files the files ([{ id, name }]).
 // Threads and their messages are separate CRDT types, so two people
 // replying at once both land.
@@ -32,41 +34,49 @@ const cleanAnchor = (a) => {
   return typeof out.kind === 'string' ? out : null
 }
 
+const cleanName = (n) => (typeof n === 'string' ? n.trim().slice(0, 40) : '')
+
 // (how: with an update, how it's going; a word, and only on a task.)
-function message (userId, text, mentions, files, how) {
+function message ({ userId, text, mentions, files, how, ai, asks }) {
   const m = { id: newId(), userId, text: clean(text), at: Date.now() }
   const list = cleanMentions(mentions)
   if (list.length) m.mentions = list
   const linked = cleanFiles(files)
   if (linked.length) m.files = linked
   if (typeof how === 'string' && how) m.how = how.slice(0, 20)
+  if (cleanName(ai)) m.ai = cleanName(ai)
+  const asked = (Array.isArray(asks) ? asks : []).map(cleanName).filter(Boolean).slice(0, MAX_MENTIONS)
+  if (asked.length) m.asks = asked
   return m
 }
 
-export function addThread (ydoc, { id = newId(), quote = '', anchor = null, userId, text, mentions = [], files = [], how = null }) {
+export function addThread (ydoc, { id = newId(), quote = '', anchor = null, ...said }) {
   const thread = new Y.Map()
   ydoc.transact(() => {
     ydoc.getMap(COMMENTS).set(id, thread)
     thread.set('quote', String(quote || '').slice(0, 300))
     const a = cleanAnchor(anchor)
     if (a) thread.set('anchor', a)
-    thread.set('userId', userId)
+    thread.set('userId', said.userId)
     thread.set('at', Date.now())
     thread.set('resolved', false)
     const messages = new Y.Array()
     thread.set('messages', messages)
-    messages.push([message(userId, text, mentions, files, how)])
+    messages.push([message(said)])
   })
   return id
 }
 
-export function reply (ydoc, threadId, { userId, text, mentions = [], files = [], how = null }) {
+// Returns the message's id.
+export function reply (ydoc, threadId, said) {
   const thread = ydoc.getMap(COMMENTS).get(threadId)
-  if (!thread) return
+  if (!thread) return null
+  const m = message(said)
   ydoc.transact(() => {
-    thread.get('messages').push([message(userId, text, mentions, files, how)])
+    thread.get('messages').push([m])
     if (thread.get('resolved')) thread.set('resolved', false) // a reply reopens it
   })
+  return m.id
 }
 
 // Only the author of a message can change or delete it.
@@ -134,6 +144,8 @@ export const openThreadCount = (ydoc) => readThreads(ydoc).filter((t) => !t.reso
 export const mentionsIn = (text, people) => cleanMentions(namedIn(text, people).map((p) => p.userId))
 // The same for files ([{ id, name }]).
 export const filesIn = (text, files) => cleanFiles(namedIn(text, files))
+// And for AI tools ([{ id, name }]).
+export const toolsIn = (text, tools) => namedIn(text, tools)
 // The files any comment in a file points to.
 export const commentLinks = (ydoc) => readThreads(ydoc).flatMap((t) => t.messages).flatMap((m) => cleanFiles(m.files)).map((f) => f.id)
 

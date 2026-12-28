@@ -8,6 +8,7 @@
     "./sound": "./src/sound.js",
     "./follow": "./src/follow.js",
     "./paths": "./src/paths.js",
+    "./cutout": "./src/cutout.js",
     "./place": "./src/place.js",
     "./talk": "./src/talk.js",
     "./notes": "./src/notes.js",

@@ -28,6 +28,7 @@ Put footage, images and music in the same folder as the video, and they appear u
 
 - **Camera move** zooms or pans across a clip. Drag the ring on the picture to choose where.
 - **Stabilize** steadies a shaky clip, smoothly or completely still. It enlarges the picture slightly to hide the edges and shows by how much.
+- **Remove background** keeps only the person or object a clip is about, for clips of up to a minute. It’s found on your computer. Put the clip on a track above another to change what’s behind it. It works best with one clear subject. For a filmed green screen, chroma key is more exact.
 - **Track an object…** follows something through a clip. Pause where it’s clearly visible and draw a box around it. Then select a title or overlay and choose **Follow an object**. A circular mask can follow one too, for example to blur a license plate.
 
 ## Color and effects

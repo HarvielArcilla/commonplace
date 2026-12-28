@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src wss:; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="light dark">
+  <title>commonplace</title>
+  <link rel="icon" type="image/png" href="../icon.png">
+  <link rel="stylesheet" href="open.css">
+</head>
+<body>
+  <main id="note" class="note busy" role="status"><h1 id="note-title"></h1><p id="note-more"></p></main>
+  <form id="ask" class="note" hidden>
+    <h1 id="ask-title"></h1>
+    <p id="ask-more"></p>
+    <input id="password" type="password" autocomplete="off" maxlength="1000" required>
+    <input id="name" type="text" autocomplete="name" maxlength="60" required>
+    <button id="go"></button>
+    <p id="wrong" role="alert"></p>
+  </form>
+  <div id="file" hidden>
+    <header><p><span id="by"></span> <span id="stale" role="status"></span></p><a id="about" href="../guide/browser-links.html" target="_blank" rel="noopener"></a></header>
+    <div id="frame"></div>
+  </div>
+  <script src="open.js"></script>
+</body>
+</html>

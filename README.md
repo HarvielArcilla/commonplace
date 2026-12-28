@@ -248,6 +248,7 @@ Builds aren't signed with paid certificates. The macOS app is signed ad hoc (App
 # Foundation
 packages/core         identity, encryption, storage, sync and connections
 packages/drive        commonDrive: files, folders, search, sharing and history
+packages/weblink      browser links: the link, the handshake and the page
 packages/server       always-on computers, as relays and servers
 packages/formats      file formats that several apps share
 packages/words        messages and their translations

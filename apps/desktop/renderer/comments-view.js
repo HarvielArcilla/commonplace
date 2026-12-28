@@ -10,11 +10,11 @@
 //   mark(threads)  optional: draw markers on what has open threads
 
 import { $t, locale } from '@commonplace/words'
-import { addThread, reply, editMessage, deleteMessage, setResolved, readThreads, mentionsIn, filesIn } from '@commonplace/core/threads'
+import { addThread, reply, editMessage, deleteMessage, setResolved, readThreads, mentionsIn, filesIn, toolsIn } from '@commonplace/core/threads'
 import { recordSuggestions, suggestionAuthor } from '@commonplace/docs/comments'
 import { commentAnchors, textAnchor, suggestionList } from '@commonplace/docs/editor'
 import { el, ago, toast } from './ui.js'
-import { state, can, openFile } from './state.js'
+import { cp, state, can, openFile } from './state.js'
 import { atMenu } from './at-menu.js'
 import { openPanel, closePanel, openPanelName } from './panel.js'
 import { PEOPLE } from '@commonplace/core/container'
@@ -52,6 +52,9 @@ const colorOf = (ydoc, userId) => (userId === myId() ? state.me.color : named(us
 // Called once per opened document: keeps highlights and the header count
 // current, and re-renders the panel when threads or suggestions change.
 export function attachReview (o) {
+  o.askable = [] // the AI tools that can be asked something here
+  const tools = () => cp.ai('askable', o.docId).then((list) => { o.askable = list }).catch(() => {})
+  if (!o.local) { tools(); const off = cp.onAiChanged(() => (state.open === o ? tools() : off())) }
   const refresh = () => {
     if (state.open !== o) return
     applyHighlights(o)
@@ -253,17 +256,28 @@ function anchorLabel (o, t) {
 // ---- @mentions ------------------------------------------------------------------
 
 // Typing @ in a comment box offers the people with access, and my files.
-const mentionable = (box) => !onDisk() && atMenu(box, { people: () => (view ? people(view.o) : []), onFile: (f) => { picked.set(f.title, f.docId) } })
+const mentionable = (box) => !onDisk() && atMenu(box, { people: () => (view ? [...people(view.o), ...(view.o.askable || [])] : []), onFile: (f) => { picked.set(f.title, f.docId) } })
 const picked = new Map() // name -> file, of those put in a comment here
 
 // Who and what a comment names, as it's saved.
-const namesIn = (o, text, before = []) => ({ mentions: mentionsIn(text, people(o)), files: filesIn(text, [...before.filter((f) => !picked.has(f.name)), ...[...picked].map(([name, id]) => ({ id, name }))]) })
+const namesIn = (o, text, before = []) => ({ mentions: mentionsIn(text, people(o)), files: filesIn(text, [...before.filter((f) => !picked.has(f.name)), ...[...picked].map(([name, id]) => ({ id, name }))]), asks: toolsIn(text, o.askable || []).map((t) => t.name) })
+
+// AI tools it names, that may comment here, are asked (../src/ai/access.js).
+// Connected or not, they get to it when they next look.
+function askTools (o, threadId, text) {
+  const tools = toolsIn(text, o.askable || [])
+  if (!tools.length) return
+  cp.ai('asked', o.docId, threadId, tools.map((t) => t.id)).then(() => {
+    const away = tools.find((t) => !t.connected)
+    if (away) toast($t('{name} isn’t connected right now. It gets this the next time it checks for mentions.', { name: away.name }))
+  }).catch(() => {})
+}
 
 // A message's text with the people and files it mentions picked out.
 function messageText (o, m) {
   if (!m.text) return el('p', { class: 'message-text message-quiet' }, $t('Highlighted')) // (a highlight without a note)
   const files = new Map((m.files || []).map((f) => [`@${f.name}`, f.id]))
-  const names = [...(m.mentions || []).map((id) => (id === state.me.userId ? state.me.name : people(o).find((p) => p.userId === id)?.name)).filter(Boolean).map((n) => `@${n}`), ...files.keys()].sort((a, b) => b.length - a.length)
+  const names = [...(m.asks || []).map((n) => `@${n}`), ...(m.mentions || []).map((id) => (id === state.me.userId ? state.me.name : people(o).find((p) => p.userId === id)?.name)).filter(Boolean).map((n) => `@${n}`), ...files.keys()].sort((a, b) => b.length - a.length)
   if (!names.length) return el('p', { class: 'message-text' }, m.text)
   const pattern = new RegExp(`(${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'g')
   const named = (part) => (files.has(part)
@@ -280,6 +294,7 @@ function composer (v) {
     const { o } = v
     const { from, to, quote, anchor } = v.composing
     const id = addThread(o.ydoc, { quote, anchor, userId: myId(), text, ...namesIn(o, text) })
+    askTools(o, id, text)
     if (textMode(o) && !anchor) o.editor.chain().setTextSelection({ from, to }).addComment(id).run()
     v.composing = null
     v.drafts.delete('new')
@@ -308,10 +323,11 @@ function threadCard (v, t, anchor, writable) {
   const { o } = v
   const messages = t.messages.map((m, i) => {
     const mine = m.userId === myId()
+    const person = nameOf(o.ydoc, m.userId)
     return el('div', { class: 'message' },
       el('p', { class: 'message-head' },
-        el('span', { class: 'message-dot', style: `--c:${colorOf(o.ydoc, m.userId)}`, 'aria-hidden': 'true' }),
-        el('strong', {}, nameOf(o.ydoc, m.userId)),
+        el('span', { class: 'message-dot', style: `--c:${m.ai ? 'var(--ai)' : colorOf(o.ydoc, m.userId)}`, 'aria-hidden': 'true' }),
+        el('strong', {}, m.ai ? (mine ? m.ai : $t('{name}, for {person}', { name: m.ai, person })) : person),
         el('span', { class: 'message-time', title: m.at ? new Date(m.at).toLocaleString(locale()) : null }, m.at ? ago(m.at) : '', m.editedAt ? ' ' + $t('(edited)') : '')),
       messageText(o, m),
       mine && writable ? el('div', { class: 'message-tools' },
@@ -324,6 +340,7 @@ function threadCard (v, t, anchor, writable) {
     const text = replyBox.value.trim()
     if (!text) return
     reply(o.ydoc, t.id, { userId: myId(), text, ...namesIn(o, text) })
+    askTools(o, t.id, text)
     v.drafts.delete(`reply:${t.id}`)
     replyBox.value = ''
   }

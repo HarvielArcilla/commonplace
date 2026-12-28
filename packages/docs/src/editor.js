@@ -21,7 +21,6 @@ import { Extension } from '@tiptap/core'
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import { Pagination, PageBreak } from './pagination.js'
 import { blockKey } from './index.js'
-import { spanned } from './units.js'
 import { EmbedFrom, EmbedMarks } from './embeds.js'
 import { ChangeMarks } from './change-marks.js'
 import { Indent } from './indent.js'
@@ -32,7 +31,7 @@ import { readPage } from './page.js'
 import { Chip } from './chips.js'
 import { PageList } from './page-list.js'
 import { Kept, KeptBlock } from './kept.js'
-import { Superscript, Subscript, InlineCode, Checklist } from './schema.js'
+import { Superscript, Subscript, InlineCode, Checklist, sensibleCells } from './schema.js'
 
 export { commentAnchors, textAnchor, suggestionList, isSuggesting, withoutSuggestions } from './review.js'
 export { wordCount, footnotesOf, headingsOf, countText } from './extras.js'
@@ -144,19 +143,9 @@ const ConflictHighlight = Extension.create({
   }
 })
 
-// The line after a heading starts plain, not in the heading's font.
-// A cell takes up a sensible number of columns and rows, whatever someone
-// else's copy says: the table is laid out in memory a place at a time.
-const SensibleCells = Extension.create({
-  name: 'sensibleCells',
-  onBeforeCreate () {
-    for (const type of ['tableCell', 'tableHeader'].map((n) => this.editor.schema.nodes[n])) {
-      const attrs = type.computeAttrs
-      type.computeAttrs = (a) => attrs.call(type, a && ((a.colspan ?? 1) !== 1 || (a.rowspan ?? 1) !== 1) ? { ...a, colspan: spanned(a.colspan), rowspan: spanned(a.rowspan, 5000) } : a)
-    }
-  }
-})
+const SensibleCells = Extension.create({ name: 'sensibleCells', onBeforeCreate () { sensibleCells(this.editor.schema) } })
 
+// The line after a heading starts plain, not in the heading's font.
 const PlainAfterHeading = Extension.create({
   name: 'plainAfterHeading',
   addKeyboardShortcuts () {

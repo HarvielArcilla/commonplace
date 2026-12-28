@@ -11,9 +11,10 @@ import {
   setClip, setOver, setTitle, setSound, setFrame, trimClip, setKey, removeKey, removeKeys, nowOf, readDrawing, keepDrawing, ownTime, frameSize,
   SPEEDS, SIZES, TRANSITIONS, COMINGS, SECOND
 } from '@commonplace/video/model'
+import { covered, removeCutout } from '@commonplace/video/cutout'
 import { known, namePath, removePath, steadyOf } from '@commonplace/video/paths'
 import { followFrom, nowAt, spotAt } from '@commonplace/video/place'
-import { findShake } from './video-follow.js'
+import { findSubject, findShake } from './video-follow.js'
 import { PEAKS } from '@commonplace/video/talk'
 import { BLENDS } from '@commonplace/photos/model'
 import { faceChoice } from './face-picker.js'
@@ -150,6 +151,7 @@ export function clipTab (v, c, ro) {
       i ? note($t('Overlap is how long the transition covers the previous clip.')) : null
     ], { changed: Boolean(c.fadeIn || c.fadeOut || c.dissolve), reset: ro ? null : () => set({ fadeIn: 0, fadeOut: 0, dissolve: 0 }) }),
     c.kind === 'video' && c.hold == null ? steadyPart(v, c, ro) : null,
+    c.kind === 'video' ? cutPart(v, c, ro) : null,
     over ? followPart(v, c, ro) : null,
     c.kind === 'video' && c.hold == null ? trackPart(v, c, ro) : null,
     over
@@ -171,15 +173,33 @@ function steadyPart (v, c, ro) {
   return section('steady', $t('Stabilization'), () => [
     v.working ? null : ro ? null : el('div', { class: 'photo-buttons' }, press(covers ? $t('Analyze again') : $t('Stabilize'), () => v.work($t('Analyzing motion'), async (how) => {
       const id = await findShake(v, c, how)
-      v.ydoc.transact(() => { const was = c.steadyBy; set({ steadyBy: id, steady: c.steady || 40 }); if (was && !usedBy(v, was).length) removePath(v.ydoc, was) })
-    }))),
-    v.working ? working(v) : null,
+      v.ydoc.transact(() => { const was = c.steadyBy; set({ steadyBy: id, steady: c.steady || 40 }); if (was && !usedBy(v, was, c)) removePath(v.ydoc, was) })
+    }, 'steady'))),
+    v.working?.at === 'steady' ? working(v) : null,
     path ? slider($t('Smoothness'), c.steady, 0, 100, 1, (x) => set({ steady: x }), ro, percent, 0) : null,
     path && c.steady ? note($t('{isStill, select, true {The picture stays still, as if on a tripod.} other {Movement is smoothed.}} It’s enlarged by {n}% so that its edges don’t show.', { isStill: c.steady >= 100, n: Math.round((steadyOf(path, c.steady, c.in, c.out).closer - 1) * 100) })) : null,
     path && !covers ? note($t('This clip is now longer than the part that was analyzed. Analyze it again.')) : null
   ], { changed: Boolean(path && c.steady), reset: ro ? null : () => set({ steady: 0 }) })
 }
-const usedBy = (v, id) => [...v.player.all.clips, ...v.player.all.overs].filter((c) => c.steadyBy === id)
+// (By any clip but this one, which has just been given another.)
+const usedBy = (v, id, but) => [...v.player.all.clips, ...v.player.all.overs].some((c) => c.id !== but.id && (c.steadyBy === id || c.cutBy === id))
+
+// Without its background, once it's known what it's of.
+function cutPart (v, c, ro) {
+  const cut = v.player.all.cutouts.get(c.cutBy)
+  const covers = cut && covered(cut)[0] <= c.in + SECOND / 5 && covered(cut)[1] >= c.out - SECOND / 5
+  const set = setterOf(v, c)
+  return section('cut', $t('Background'), () => [
+    v.working || ro ? null : el('div', { class: 'photo-buttons' }, press(covers ? $t('Analyze again') : $t('Remove background'), () => v.work($t('Finding the subject'), async (how) => {
+      const id = await findSubject(v, c, how)
+      v.ydoc.transact(() => { const was = c.cutBy; set({ cutBy: id, cut: true }); if (was && !usedBy(v, was, c)) removeCutout(v.ydoc, was) })
+    }, 'cut'))),
+    v.working?.at === 'cut' ? working(v) : null,
+    cut ? el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: c.cut || null, disabled: ro || null, onchange: (e) => set({ cut: e.target.checked }) }), $t('Show only the subject')) : null,
+    cut && !covers ? note($t('This clip is now longer than the part that was analyzed. Analyze it again.')) : null,
+    cut ? null : note($t('Finds the person or object the clip is about, on this computer. Put the clip over another to replace what’s behind it. This can take a few minutes.'))
+  ], { changed: Boolean(cut && c.cut), reset: ro ? null : () => set({ cut: false }) })
+}
 
 const working = (v) => el('div', { class: 'video-work' }, v.working.line, v.working.bar, press($t('Stop'), () => v.working.stop.abort()))
 
@@ -189,7 +209,7 @@ function trackPart (v, c, ro) {
   const mine = thingsIn(v).filter((p) => p.source === c.source)
   return section('track', $t('Motion tracking'), () => [
     ro || v.working ? null : el('div', { class: 'photo-buttons' }, press(v.boxing ? $t('Cancel') : $t('Track an object…'), () => (v.boxing ? v.stopBoxing() : v.box(c)))),
-    v.working ? working(v) : null,
+    v.working?.at === 'track' ? working(v) : null,
     v.boxing ? note($t('Pause where the object is clearly visible, then draw a box around it on the video.')) : null,
     ...mine.map((p) => el('div', { class: 'video-track' },
       el('input', { type: 'text', value: p.name, disabled: ro || null, 'aria-label': $t('Name'), onchange: (e) => namePath(v.ydoc, p.id, e.target.value.trim() || p.name) }),

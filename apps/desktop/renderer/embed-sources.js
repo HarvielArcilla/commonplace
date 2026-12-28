@@ -48,9 +48,10 @@ const PLAIN = /^(png|jpe?g|gif|webp|bmp|avif)$/ // (the others are read by the b
 const kindOf = (f) => (f.kind !== 'file' ? f.kind : f.thumb?.ext === 'pdf' ? 'pdf' : PICTURES.has(f.thumb?.kind) ? 'photo' : f.thumb?.kind === 'map' ? 'places' : null)
 export const canTakeFrom = (f) => !f.trashedAt && !f.waitingForPeer && f.supported !== false && f.mayTake !== false && Object.hasOwn(SOURCES, kindOf(f) || '')
 
-export async function openSource (f) {
+// contents: when they're at hand already.
+export async function openSource (f, contents = null) {
   const ydoc = new Y.Doc()
-  Y.applyUpdate(ydoc, await cp.docState(f.docId))
+  Y.applyUpdate(ydoc, contents || await cp.docState(f.docId))
   return SOURCES[kindOf(f)](ydoc, f)
 }
 

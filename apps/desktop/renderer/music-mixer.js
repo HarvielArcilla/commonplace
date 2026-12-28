@@ -35,7 +35,7 @@ export function createMixer (v) {
     }
     const pct = (x) => `${Math.round(x * 100)}`
     const pan = knob($t('sound|Pan'), 'pan', -1, 1, 0, (x) => (Math.abs(x) < 0.01 ? 'C' : `${x < 0 ? 'L' : 'R'}${Math.round(Math.abs(x) * 100)}`))
-    const sends = id === MASTER ? [] : [knob($t('Reverb'), 'room', 0, 1, 0, pct), knob($t('Echo'), 'echo', 0, 1, 0, pct)]
+    const sends = id === MASTER ? [] : [knob($t('Reverb'), 'room', 0, 1, 0, pct), knob($t('Delay'), 'echo', 0, 1, 0, pct)]
     const fader = el('input', { type: 'range', class: 'mu-fader', min: '0', max: '1', step: '0.005', 'aria-label': $t('Volume'), oninput: () => { setTrack(v.ydoc, id, { volume: v.fromFader(Number(fader.value)) }) }, ondblclick: () => setTrack(v.ydoc, id, { volume: 0 }) })
     const level = el('span', { class: 'mu-db' })
     const [bar, peak] = [el('i', { class: 'mu-bar' }), el('span', { class: 'mu-peak', title: $t('Peak level. Click to reset.'), onclick: () => { top = 0 } })]

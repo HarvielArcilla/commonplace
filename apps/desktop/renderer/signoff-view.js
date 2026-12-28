@@ -31,7 +31,7 @@ export async function askDialog (docId, kind = 'approve') {
       el('label', { class: 'check-row' }, all, $t('Everyone who can comment or edit ({canCount})', { canCount: can.length })), list,
       cant ? el('p', { class: 'field-note' }, $t('{cant, plural, one {# person} other {# people}} can only view this file, so {cant, plural, one {isn’t} other {aren’t}} asked.', { cant })) : null,
       el('div', { class: 'field-row' },
-        el('label', { class: 'field' }, $t('By'), el('input', { type: 'date', name: 'due', min: day() })),
+        el('label', { class: 'field' }, $t('Answer by'), el('input', { type: 'date', name: 'due', min: day() })),
         el('label', { class: 'field' }, $t('Note'), el('input', { type: 'text', name: 'note', maxlength: '500', placeholder: $t('Check the numbers on page 2'), autocomplete: 'off' })))
     ].filter(Boolean),
     confirm: $t('Send'),

@@ -26,6 +26,7 @@ test('every page is there, with its words, and no link or picture is broken', ()
       if (at) assert.ok(ids(files.get(goes)).has(at), `${name}: ${to}`)
     }
     if (!name.endsWith('.html')) { assert.ok(html.length > 400, name); continue }
+    if (name === 'open/index.html') continue // (browser links' own page, which has little to say)
     assert.ok(!/<script(?! src="(\.\.\/)?site\.js")/.test(html), name)
     assert.ok(html.length > 4000, name)
   }

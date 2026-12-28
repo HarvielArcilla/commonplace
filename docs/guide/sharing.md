@@ -90,6 +90,8 @@ A folder inside a shared folder can have more people than its parent, or be limi
 
 ## People without commonplace
 
+A [browser link](browser-links.md) shows the current version of a file in any browser, while commonplace is open on your computer. You can turn it off at any time.
+
 **Export → Web page** makes one file that opens in any browser, with no connection. You can protect it with a password. It’s a copy, so later changes don’t reach it.
 
 ## If a shared file doesn’t arrive

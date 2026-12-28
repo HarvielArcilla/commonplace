@@ -6,6 +6,7 @@ import path from 'node:path'
 import * as Y from 'yjs'
 import { VideoSaves } from '../apps/desktop/src/video-save.js'
 import { LocalFolders } from '@commonplace/drive/local-folders'
+import { CUTOUTS, addCutout, covered, cutAt, readCutouts, removeCutout, unpack } from '@commonplace/video/cutout'
 import {
   readClips, readTitles, readSounds, lengthOf, showingAt, loudnessAt, splitAt, trimClip, setClip, moveClip, removeClip, addClip,
   addTitle, addSound, setSound, setTitle, readOvers, addOver, setOver, freezeAt, setKey, removeKey, readKeys, nowOf, movedAt, KEYS, TRANSITIONS, setCaptions, readCaptions, setCaption, viewAt, frameSize, setFrame, readFrame, isEdited, resetAll, lookOf, SECOND, FIRST
@@ -365,4 +366,35 @@ test('a comment about a moment stays with what it’s about', async () => {
   assert.equal(timeOfNote(clips(), a), 10 * SECOND)
   assert.equal(timeOfNote(null, { at: 5 }), 5)
   assert.equal(timeOfNote(clips(), {}), 0)
+})
+
+test('a cutout: kept small, right between its pictures, and nothing from nonsense', () => {
+  const ydoc = new Y.Doc()
+  const [w, h] = [320, 180]
+  const disc = (x0) => Uint8Array.from({ length: w * h }, (_, i) => Math.max(0, Math.min(255, (60 - Math.hypot((i % w) - x0, Math.floor(i / w) - 90)) * 60)))
+  const masks = Array.from({ length: 11 }, (_, i) => ({ at: i * 1e5, mask: disc(100 + i * 10) }))
+  const id = addCutout(ydoc, { source: '', w, h, masks })
+  const other = new Y.Doc()
+  Y.applyUpdate(other, Y.encodeStateAsUpdate(ydoc))
+  const cut = readCutouts(other).get(id)
+  assert.deepEqual(covered(cut), [0, 1e6])
+  assert.ok(ydoc.getMap(CUTOUTS).get(`${id}.frames`).length < 11 * 2500)
+  const at = (us, x) => cutAt(cut, us)[90 * w + x]
+  assert.deepEqual([at(0, 100), at(0, 250), at(1e6, 200), at(-5e6, 100), at(9e6, 200)], [255, 0, 255, 255, 255])
+  assert.ok(Math.abs(at(5e4, 164) - 127) < 20, 'half of each, halfway')
+  for (const { at: us, mask } of masks) { const got = cutAt(cut, us); assert.ok(mask.every((v, i) => Math.abs(v - got[i]) <= 9)) }
+
+  // From someone who writes what they like.
+  const m = ydoc.getMap(CUTOUTS)
+  const good = m.get(`${id}.frames`)
+  for (const [field, value] of [['frames', 'x'], ['frames', new Uint8Array(20).fill(255)], ['frames', good.slice(0, 900)], ['w', 1e9], ['w', -1], ['h', 'tall']]) {
+    const was = m.get(`${id}.${field}`)
+    m.set(`${id}.${field}`, value)
+    assert.equal(readCutouts(ydoc).size, 0, field)
+    m.set(`${id}.${field}`, was)
+  }
+  const wild = unpack(new Uint8Array(1e5).fill(255), 100)
+  assert.equal(wild.length, 100)
+  removeCutout(ydoc, id)
+  assert.equal(m.size, 0)
 })

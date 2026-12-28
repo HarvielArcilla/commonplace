@@ -103,8 +103,8 @@ function place ({ v, one, set }) {
       size && row('W', num(now.w, (n) => resize({ w: n }), { min: 1 / per, label: $t('Width'), per, step })),
       size && row('H', num(now.h, (n) => resize({ h: n }), { min: 1 / per, label: $t('Height'), per, step }))),
     v.app.boxes.has(one.type) && !CONTAINERS.has(one.type) ? row($t('Rotation'), num(one.turn || 0, (n) => set({ turn: n }), { label: $t('Rotation, in degrees') })) : null,
-    home && !home.flow && !v.book ? row($t('Constraints'), choice(one.keepX || 'start', KEEPS, (x) => set({ keepX: x }), $t('Horizontal, when its frame is resized'))) : null,
-    home && !home.flow && !v.book ? row($t('and vertical'), choice(one.keepY || 'start', KEEPS, (x) => set({ keepY: x }), $t('Vertical, when its frame is resized'))) : null)
+    home && !home.flow && !v.book ? row($t('Horizontal resizing'), choice(one.keepX || 'start', KEEPS, (x) => set({ keepX: x }), $t('Horizontal, when its frame is resized'))) : null,
+    home && !home.flow && !v.book ? row($t('Vertical resizing'), choice(one.keepY || 'start', KEEPS, (x) => set({ keepY: x }), $t('Vertical, when its frame is resized'))) : null)
 }
 
 function arrange ({ v, sel }) {
@@ -202,7 +202,7 @@ function fill (c) {
   return section($t('Fill'), ...fillRows(c, $t('Fill'), '#ffffff'),
     c.only('rect') ? row($t('Corners'), num(s.radius ?? 0, (n) => set({ radius: n }), { min: 0, label: $t('Corner radius') })) : null,
     c.only('polygon') ? row($t('Sides'), num(s.sides ?? 5, (n) => set({ sides: Math.round(n) }), { min: 3, max: 60, label: $t('Sides') })) : null,
-    c.only('polygon') ? row($t('Star'), slide((s.star || 0) * 100, 0, 90, (x) => set({ star: x / 100 }), $t('Depth of the points'))) : null,
+    c.only('polygon') ? row($t('Star depth'), slide((s.star || 0) * 100, 0, 90, (x) => set({ star: x / 100 }), $t('Depth of the points'))) : null,
     c.only('path') ? tick($t('Closed path'), !s.open, (on) => set({ open: !on })) : null)
 }
 
@@ -244,7 +244,7 @@ function along (c) {
           row($t('Color'), color(c, one.ink || INK, (x) => set({ ink: x }), $t('Text color'))),
           row($t('Start'), slide((one.alongAt || 0) * 100, 0, 100, (x) => set({ alongAt: x / 100 }), $t('Where the text starts'))),
           row($t('Offset'), slide((one.alongUp ?? 0.25) * 100, -150, 150, (x) => set({ alongUp: x / 100 }), $t('Distance from the outline'))),
-          row($t('Letters'), slide((one.track || 0) * 100, -10, 100, (x) => set({ track: x / 100 }), $t('Letter spacing')))
+          row($t('Letter spacing'), slide((one.track || 0) * 100, -10, 100, (x) => set({ track: x / 100 }), $t('Letter spacing')))
         ]
       : []))
 }
@@ -259,7 +259,7 @@ function words (c) {
     grid(row($t('Size'), num(t.size || 18, (n) => { v.textSize = n; set({ size: n }) }, { min: 3, label: v.book ? $t('Text size, in points') : $t('Text size'), per: v.book ? POINT : 1 })),
       row($t('Line spacing'), num(t.leading ?? 1.3, (n) => set({ leading: n }), { min: 0.5, max: 4, step: 0.05, label: $t('Line spacing') }))),
     row($t('Weight'), choice(t.weight || 400, WEIGHTS, (x) => { v.weight = Number(x); set({ weight: Number(x) }) }, $t('Weight'))),
-    row($t('Letters'), slide((t.track || 0) * 100, -10, 50, (x) => set({ track: x / 100 }), $t('Letter spacing'))),
+    row($t('Letter spacing'), slide((t.track || 0) * 100, -10, 50, (x) => set({ track: x / 100 }), $t('Letter spacing'))),
     row($t('Align'), choice(t.align || (t.type === 'text' ? 'left' : 'center'), [['left', $t('Left')], ['center', $t('Center')], ['right', $t('Right')]], (x) => set({ align: x }), $t('Align'))),
     only('text') ? row($t('Color'), color(c, t.color, (x) => { v.ink = x; set({ color: x }) }, $t('Text color'))) : row($t('Color'), color(c, t.ink || INK, (x) => set({ ink: x }), $t('Text color'))),
     el('div', { class: 'insp-ticks' }, tick($t('Italic'), t.italic, (on) => set({ italic: on })), tick($t('Underline'), t.under, (on) => set({ under: on })), tick($t('Capitals'), t.caps, (on) => set({ caps: on }))))

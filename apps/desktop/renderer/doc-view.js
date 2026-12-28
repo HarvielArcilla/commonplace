@@ -336,7 +336,7 @@ function exportMenu (anchor) {
   if (!o) return
   openMenu(anchor, [
     ...Object.entries(o.view.exportFormats || {}).map(([fmt, label]) => ({ label, hint: o.view.exportHints?.[fmt], icon: icons.download, onSelect: () => exportAs(fmt) })),
-    readable(o) ? { label: $t('Web page…'), hint: $t('For people without commonplace, with an optional password'), icon: icons.link, onSelect: () => readingPageDialog() } : null
+    readable(state.files.find((f) => f.docId === o.docId)) ? { label: $t('Web page…'), hint: $t('For people without commonplace, with an optional password'), icon: icons.link, onSelect: () => readingPageDialog() } : null
   ].filter(Boolean), { align: 'end', label: $t('Export') })
 }
 
@@ -391,7 +391,7 @@ function applyAccess () {
   if ($('#toolbar').hidden === bar) { $('#toolbar').hidden = !bar; if (bar) fitToolbar() }
   $('#doc-view').classList.toggle('read-only', !writable)
   // (Nothing to export, or its owner has turned that off for viewers.)
-  $('[data-action="export"]').hidden = Boolean(o.local) || file?.mayTake === false || !(Object.keys(o.view.exportFormats || {}).length || readable(o))
+  $('[data-action="export"]').hidden = Boolean(o.local) || file?.mayTake === false || !(Object.keys(o.view.exportFormats || {}).length || readable(file))
 }
 
 // The margin is each kind of file's navigator: how you get around inside

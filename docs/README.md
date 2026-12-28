@@ -18,6 +18,7 @@ In keyboard shortcuts, **Mod** is Ctrl on Windows and Linux, and ⌘ on a Mac.
 ### Working together
 
 - [Sharing and access](guide/sharing.md): Links, roles, end dates and passwords
+- [Browser links](guide/browser-links.md): Showing a file to people without commonplace
 - [Working together](guide/collaboration.md): Comments, approvals, calls and transcription
 - [Organizations](guide/organizations.md): Groups, folders and rules for a company, class or club
 - [Automations](guide/automations.md): When something happens, do something else

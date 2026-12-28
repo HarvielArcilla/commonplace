@@ -17,20 +17,24 @@ const send = (data, give = []) => new Promise((resolve, reject) => {
   worker.postMessage(data, give)
 })
 
-export function subjectOf (image) {
+async function look (image, more = {}) {
   // (One at a time.)
   const next = going.then(async () => {
     clearTimeout(timer)
     const copy = await createImageBitmap(image)
     try {
       if (!worker) { worker = new Worker('dist/subject/worker.js', { type: 'module' }); await send({ start: await cp.subjectReader() }) }
-      const bytes = await send({ image: copy }, [copy])
-      return bytes && `data:image/webp;base64,${bytes.toBase64()}`
+      return await send({ image: copy, ...more }, [copy])
     } catch (err) { worker?.terminate(); worker = null; throw err } finally { timer = setTimeout(() => { worker?.terminate(); worker = null }, IDLE) }
   })
   going = next.catch(() => {})
   return next
 }
+
+export async function subjectOf (image) { const bytes = await look(image); return bytes && `data:image/webp;base64,${bytes.toBase64()}` }
+
+// The same for a picture of a video: { mask (0..255 a pixel), w, h, any }.
+export const subjectIn = (image, side) => look(image, { raw: side })
 
 // Looks for one, saying so meanwhile, and what went wrong if something did.
 // find: either of the others. none: what to do when nothing stands out.

@@ -1,6 +1,6 @@
 # MCP tools
 
-The [MCP server](mcp.md) offers 13 tools. Each returns text. Start with `list_files` or `search` to get the ID of a file, then use that ID with the others.
+The [MCP server](mcp.md) offers 15 tools. Each returns text. Start with `list_files` or `search` to get the ID of a file, then use that ID with the others.
 
 | Tool | What it does | Needs |
 |---|---|---|
@@ -8,7 +8,9 @@ The [MCP server](mcp.md) offers 13 tools. Each returns text. Start with `list_fi
 | [`search`](#search) | Finds words inside them | Read |
 | [`read_file`](#read_file) | Returns a file as text | Read |
 | [`query_table`](#query_table) | Returns records of a table | Read |
-| [`comment`](#comment) | Comments on a file | Suggest |
+| [`read_comments`](#read_comments) | Returns the comments on a file | Read |
+| [`mentions`](#mentions) | Returns what you’ve asked the client in comments | Suggest |
+| [`comment`](#comment) | Comments on a file, or replies | Suggest |
 | [`edit_file`](#edit_file) | Changes a document or code file | Suggest or edit |
 | [`create_file`](#create_file) | Creates a file | Edit |
 | [`set_cells`](#set_cells) | Sets cells of a spreadsheet | Edit |
@@ -408,9 +410,33 @@ Points are `[longitude, latitude]`, as in GeoJSON. A `place` has one point, a `r
 
 commonplace doesn’t find addresses or directions for a client. It has to know the coordinates.
 
+## read_comments
+
+Returns the comment threads on a file, with their IDs, what each is about, and who wrote each message.
+
+<!-- from the code: tool read_comments --><!-- end -->
+
+```json
+{ "file": "81c2…" }
+```
+
+## mentions
+
+Returns the threads in which you’ve mentioned the client by name, such as “@Claude is this still right?”. Each stays listed until the client replies with [`comment`](#comment).
+
+<!-- from the code: tool mentions --><!-- end -->
+
+```json
+{ "wait": 50 }
+```
+
+With `wait`, the call returns as soon as you mention the client, or after that many seconds. A client that calls it repeatedly can answer within a second or two.
+
+Only your own comments count. If someone else in a file writes the client’s name, nothing is passed on.
+
 ## comment
 
-Leaves a comment on a file, for everyone who has it. The comment ends with the name of the client.
+Leaves a comment on a file, or replies in a thread. Everyone with the file sees it, under the client’s name and yours: “Claude, for Maya”. Replying to a thread you were mentioned in marks it as answered.
 
 <!-- from the code: tool comment -->
 
@@ -418,11 +444,12 @@ Leaves a comment on a file, for everyone who has it. The comment ends with the n
 |---|---|---|
 | `file` | string | Yes |
 | `text` | string | Yes |
+| `thread` | string | No |
 
 <!-- end -->
 
 ```json
-{ "file": "81c2…", "text": "The total on page 2 doesn’t match the budget." }
+{ "file": "81c2…", "thread": "5b1e…", "text": "The total on page 2 doesn’t match the budget." }
 ```
 
-Comments can have up to 4,000 characters and apply to the whole file, not to a passage.
+Comments can have up to 4,000 characters. A new comment applies to the whole file, not to a passage.

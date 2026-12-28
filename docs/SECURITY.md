@@ -61,6 +61,39 @@ What held: everything in the drawings, designs, songs, sheets, tables, notebooks
 
 What it means that others can write to a file you have hasn't changed: they can make a mess of that file, and you can put it back from its history.
 
+## Browser links
+
+[Browser links](guide/browser-links.md) let someone without commonplace view a file. The question was whether a link, or anything sent because of one, gives access to the file itself. We found no way that it does.
+
+What each party has:
+
+| Who | Has | Can | Can’t |
+|---|---|---|---|
+| Someone with the link | The link’s own secret | View the page while the link is on | Get the file, its keys, its history or membership. Change anything. Pose as your computer |
+| An introduction server | IP addresses, random identifiers, sealed messages | Drop messages, so the link doesn’t open | Read them, change them, or stand between the browser and your computer |
+| The website that hosts the page | The page’s own code | **Serve a different page, which could then read a link opened in it.** Host the page yourself to rule this out | Learn which link was opened from the published page |
+| Someone who gets hold of an old link | A link that’s off | Nothing. Your computer doesn’t answer, and has deleted the link’s key | |
+
+What was tried, in `test/web-links.test.js` against a hostile introduction server, and in the running app with a real browser:
+
+- The link’s bytes are compared with every key of the file. It isn’t an invite, and using it doesn’t change who has access.
+- Answers signed by someone else with the link, answers to another request, and answers with any part changed are all refused by the browser. So are messages sent back, repeated or altered.
+- Before someone is let in, nothing is sent except whether a password or approval is needed. The title isn’t either.
+- Passwords allow 5 attempts per connection and 30 per hour per link, however many browsers are used, counted before each is checked.
+- A link ends at once when it’s turned off or expires, when the file is moved to Trash, when copying is turned off, when you lose the right to share, and when commonplace locks.
+- One link can open 8 connections at a time and 40 in ten minutes. Audio and video connections are refused.
+- The page is shown in a frame with no scripts, forms, storage or origin, under a bar that says who shared it.
+
+Found and fixed while building it:
+
+| What | What it did | Now |
+|---|---|---|
+| An expired link | Was still answered for up to a minute, though it couldn’t be used | Checked when the request arrives |
+| Exported web pages of documents | Kept the identifiers of comments, linked files and people who suggested changes, and the rows hidden in a spreadsheet | Only a fixed list of elements and attributes is kept, and hidden rows are left out |
+| A table cell two billion columns wide, in a document read without opening it | Stopped the window: the limit added in 0.7.2 applied only to open documents | It applies wherever a document is read |
+
+What remains: whoever can view a page can copy it. A visitor’s name, when you approve each person, is whatever they typed. And the page is on this project’s website, so someone could share a page that claims to be from commonplace. The bar above it, which the page can’t cover, is what tells them apart.
+
 ## Kept from coming back
 
 - `test/hostile-files.test.js`: files that ask for a lot, files with bytes changed, every app with values of the wrong kinds, and drawings and charts with markup in every field.

@@ -10,6 +10,7 @@ import { waysFor, sameSet, keepWay, lastWay, rememberWay } from './share-ways.js
 import { swapDialog, namesake } from './swap-view.js'
 import { openOrg } from './orgs-view.js'
 import { keptSection, codeInput, codeProblem, codeRow, wordsRow } from './always-on-view.js'
+import { webLinkSection } from './web-link-view.js'
 import { linksSection, checkMark, checkPerson, accessHistory, loadChecked } from './access-view.js'
 
 // The roles someone can be given in a file: forms are answered, and queues
@@ -34,6 +35,7 @@ export function shareDialog (docId) {
   const live = el('div', { class: 'share-live' })
   const address = el('p', { class: 'fineprint-plain share-address' })
   const kept = el('div', {})
+  const web = el('div', {})
   const more = el('details', { class: 'share-more' }, el('summary', {}, $t('Links, history and security')), el('div', {}))
   const title = el('h2', {})
   const d = el('dialog', { class: 'dialog dialog-wide share' }, el('form', { method: 'dialog' },
@@ -41,7 +43,7 @@ export function shareDialog (docId) {
     f.kind === 'folder' ? el('p', { class: 'share-folder-note' }, $t('Everyone in this folder has access to every file in it.')) : null,
     el('div', { class: 'share-body' },
       manages(f) ? inviteControls(docId, f.kind, f.access.owns) : el('p', {}, $t('Only {name} and people who can share can invite people or change access.', { name: f.owner?.name || $t('the owner') })),
-      address, live, kept, more),
+      address, live, web, kept, more),
     el('div', { class: 'dialog-actions' }, el('button', { class: 'btn btn-primary', value: 'done' }, $t('Done')))))
   const render = () => {
     const f = currentFile(docId)
@@ -50,6 +52,7 @@ export function shareDialog (docId) {
     live.replaceChildren(...shareLists(docId, f))
     cp.getNetwork().then((n) => address.replaceChildren(...sayAddress(d, f, n.relaysOnly)))
     kept.replaceChildren(keptSection(f))
+    if (manages(f)) web.replaceChildren(webLinkSection(f, () => window.dispatchEvent(new Event('commonplace:share-changed'))) || '')
     more.lastChild.replaceChildren(...shareMore(docId, f))
   }
   render()
@@ -71,10 +74,13 @@ function sayAddress (d, f, relaysOnly) {
 }
 
 async function spaceNote (f) {
+  const web = el('div', {})
+  const draw = () => { if (manages(f)) web.replaceChildren(webLinkSection(f, draw) || '') }
+  draw()
   const name = state.folders.find((x) => x.id === f.folderId)?.name || $t('Shared folder')
   const res = await dialog({
     title: $t('Share “{title}”', { title: f.title || $t('Untitled') }),
-    body: el('p', {}, $t('Everyone in the shared folder “{name}” has this file. To share it with more people, share the folder, or move the file out and share it separately.', { name })),
+    body: el('div', {}, el('p', {}, $t('Everyone in the shared folder “{name}” has this file. To share it with more people, share the folder, or move the file out and share it separately.', { name })), web),
     extraActions: [{ label: $t('Share the folder…'), value: 'folder' }],
     confirm: $t('Done')
   })

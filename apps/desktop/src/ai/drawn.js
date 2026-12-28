@@ -155,7 +155,7 @@ const changeSlides = {
       }
       for (const { slide, box } of goneBoxes) deleteElement(ydoc, slide, box)
       for (const id of gone) deleteSlide(ydoc, id)
-    }, 'local'))
+    }, 'local'), { at: () => { const slide = [...updating.map(([id]) => id), ...onSlides.map(([id]) => id), ...boxChanges.map(([id]) => id)].at(-1) || slideIds(ydoc).at(-1); return { slides: { slide, el: boxChanges.at(-1)?.[1] || null } } } })
     return `Done: ${says}.${made.length ? ` New: ${made.join('; ')}.` : ''}`
   }
 }
@@ -265,7 +265,7 @@ const changeShapes = {
       if (flow) { const b = extent(allShapes(ydoc)); made.push(...addDiagram(ydoc, flow, b ? { x: b.x, y: b.y + b.h + 120 } : {})) }
       if (arrange) { const boxes = new Set(allShapes(ydoc).filter((s) => s.type === 'connector').flatMap((c) => [c.from, c.to]).filter(Boolean)); tidy(ydoc, [...boxes], { direction: arrange }) }
       if (design && !book) adopt(ydoc, [...made, ...updating.filter(([, x]) => 'x' in x || 'y' in x).map(([id]) => id)].filter((id) => readShape(ydoc, id)?.type !== 'frame'))
-    }, 'local'))
+    }, 'local'), { at: () => ({ board: { at: null, sel: [...made, ...updating.map(([id]) => id)].slice(-20) } }) })
     return `Done: ${says}.${made.length ? ` New ids, frames first: ${made.join(', ')}` : ''}`
   }
 }

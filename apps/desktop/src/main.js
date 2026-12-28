@@ -80,6 +80,7 @@ import { registerExporting } from './ipc/exporting.js'
 import { registerViewing } from './ipc/viewing.js'
 import { registerLocal } from './ipc/local.js'
 import { registerHelpers } from './ipc/helpers.js'
+import { registerWebLinks, showThroughLinks } from './ipc/web-links.js'
 import { registerRunning } from './ipc/running.js'
 import { registerMedia } from './ipc/media.js'
 import { isSong, readSongFile } from './ipc/music.js'
@@ -122,6 +123,7 @@ let mail = null // commonMail's sign-ins and fetching, here (mail.js)
 let localFolders = null // On this computer: folders shown as they are
 const databases = new Databases()
 const git = new Git()
+let webHost = null // shows files through browser links (web-links.js)
 let ai = null // { access, server, bridge }: AI tools let in here (ai/)
 const tex = new Typesetter()
 let runs = null // notebooks' code, running here when asked to (run/)
@@ -296,7 +298,9 @@ async function lockNow () {
   closeBookPages()
   for (const w of BrowserWindow.getAllWindows()) w.hide()
   send('locked')
+  webHost?.pause(true)
   await askToUnlock()
+  webHost?.pause(false)
   if (win) showWindow()
   else createWindow()
 }
@@ -740,6 +744,7 @@ const main = {
   get localDocs () { return localDocs },
   get ai () { return ai },
   get automations () { return automations },
+  get webHost () { return webHost },
   get runs () { return runs },
   set runs (made) { runs = made },
   withFile, ownSwarm, askWords, send, signOutAndWipe, startDrive, databases, here, leftOut, git, importBytes, readSettings, writeSettings, tex, saveAs, videoSaves, lightCopies, windowIsReady
@@ -907,6 +912,7 @@ function registerIpc () {
   handle('links:list', (_e, docId) => drive.links(docId))
   handle('links:copy', (_e, id) => { const link = drive.linkText(id); if (link) clipboard.writeText(link); return Boolean(link) })
   handle('links:stop', (_e, docId, id) => drive.stopLink(docId, id))
+  registerWebLinks(handle, main)
   handle('access:log', (_e, docId) => drive.accessLog(docId))
   handle('access:log-save', (_e, docId, csv) => saveAs(`${drive.describe(docId)?.title || $t('File')} access`, 'csv', '\uFEFF' + String(csv), 'CSV'))
   handle('access:take', (_e, docId, allow) => drive.setTakeAllowed(docId, Boolean(allow)))
@@ -1128,6 +1134,19 @@ function registerIpc () {
     const doc = drive.getDoc(String(docId))
     if (!doc) throw new Error($t('This file is no longer in your Drive.'))
     return Y.encodeStateAsUpdate(doc.ydoc)
+  })
+  // What a file shows, whichever way it's kept: { kind, state }, or { text }.
+  handle('doc:shown', async (_e, docId) => {
+    const file = drive.describe(String(docId))
+    if (!file) throw new Error($t('This file is no longer in your Drive.'))
+    if (file.kind === 'code') return { text: drive.getDoc(file.docId).ydoc.getText('source').toString() }
+    if (file.kind !== 'file') return { kind: file.kind, state: Y.encodeStateAsUpdate(drive.getDoc(file.docId).ydoc) }
+    if (!file.upload?.ready) throw new Error($t('This file isn’t on this computer yet.'))
+    const stored = await storedDocs.open(file.docId)
+    if (stored) return { kind: stored.kind, state: stored.state }
+    const bytes = file.upload.size <= MAX_CODE_BYTES ? drive.uploads.read(file.docId, MAX_CODE_BYTES) : null
+    if (!bytes || !looksLikeText(bytes)) throw new Error($t('This file can’t be shown as a web page.'))
+    return { text: decodeText(bytes) }
   })
   handle('other:pick', async (_e, what) => {
     const kind = KINDS[what]
@@ -1461,6 +1480,8 @@ async function startDrive () {
   contacts = contactServices(drive)
   forms.watch()
   await startAi()
+  webHost?.close()
+  webHost = showThroughLinks(drive, send, (title) => { if (Notification.isSupported() && !win?.isFocused()) { const n = new Notification({ title: $t('Someone wants to view “{title}”', { title }), body: $t('They opened your browser link and are waiting for you to allow it.'), icon: ICON }); n.on('click', showWindow); n.show() } })
   reminders?.destroy()
   reminders = new Reminders({
     drive,

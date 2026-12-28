@@ -14,6 +14,7 @@ import { cp, formatBytes, openFile } from './state.js'
 import { createPlayer, titleBox } from './video-play.js'
 import { areaAt, lookAt, nowAt, ownAt, placeOf, spotAt, toFrame } from '@commonplace/video/place'
 import { put, undone } from '@commonplace/core/matrix'
+import { CUTOUTS } from '@commonplace/video/cutout'
 import { PATHS, known } from '@commonplace/video/paths'
 import { followThing } from './video-follow.js'
 import { createLoudness } from './video-loud.js'
@@ -67,7 +68,7 @@ export function mountVideo ({ parent, src, o, name, near, srcOf, writable = () =
     draw: () => drawPins(v)
   })
   v.redrawPanel = () => drawPanel(v, true)
-  v.work = (saying, run) => work(v, saying, run)
+  v.work = (saying, run, at) => work(v, saying, run, at)
   v.box = (clip) => startBoxing(v, clip)
   v.stopBoxing = () => { v.boxing = null; v.overlay.dataset.mode = ''; v.overlay.replaceChildren(); v.redrawPanel() }
 
@@ -121,7 +122,7 @@ export function mountVideo ({ parent, src, o, name, near, srcOf, writable = () =
     queueMicrotask(() => { queued = false; show().catch((err) => toast(cleanError(err))) })
   }
   ydoc.on('update', changed)
-  v.undo = new Y.UndoManager([CLIPS, OVER, KEYS, PATHS, TITLES, SOUND, FRAME, CAPTIONS].map((n) => ydoc.getMap(n)), { trackedOrigins: new Set([null]), captureTimeout: 400 })
+  v.undo = new Y.UndoManager([CLIPS, OVER, KEYS, PATHS, CUTOUTS, TITLES, SOUND, FRAME, CAPTIONS].map((n) => ydoc.getMap(n)), { trackedOrigins: new Set([null]), captureTimeout: 400 })
   scope(v)
   v.toggle = async () => { v.editing = !v.editing; if (!v.editing) v.picked = null; try { await show() } catch (err) { v.editing = false; toast(cleanError(err)) } }
   controls(v)
@@ -546,11 +547,12 @@ function momentOf (v, id) {
 
 // Something that takes a while, on the panel: saying what and how far, and
 // a way to stop it.
-async function work (v, saying, run) {
+// at: the part of the panel that shows how it's going.
+async function work (v, saying, run, at) {
   if (v.working) return
   v.player.pause()
   const bar = el('progress', { max: '1', value: '0', 'aria-label': saying })
-  v.working = { stop: new AbortController(), line: el('p', { class: 'fineprint-plain' }, saying), bar }
+  v.working = { at, stop: new AbortController(), line: el('p', { class: 'fineprint-plain' }, saying), bar }
   v.redrawPanel()
   try { await run({ tell: (x) => { bar.value = x }, signal: v.working.stop.signal }) } catch (err) { if (!err.stopped && !v.gone) toast(cleanError(err)) } finally {
     v.working = null
@@ -614,7 +616,7 @@ function followBox (v, id, from, to) {
     const found = await followThing(v, c, box, at, $t('Object {n}', { n: n + 1 }), how)
     const short = (found.from > c.in + SECOND / 4 ? 1 : 0) + (found.to < c.out - SECOND / 4 ? 1 : 0)
     toast(short ? $t('Tracked for part of the clip. It was hidden or left the picture for the rest.') : $t('Tracked through the whole clip.'))
-  })
+  }, 'track')
 }
 
 // Where a title or a picture is, in the frame: its middle and size, 0..1.

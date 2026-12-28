@@ -16,6 +16,7 @@
     "./change-marks": "./src/change-marks.js",
     "./comments": "./src/comments.js",
     "./wiki": "./src/wiki.js",
+    "./html-out": "./src/html-out.js",
     "./markdown-out": "./src/markdown-out.js",
     "./markdown-in": "./src/markdown-in.js",
     "./markdown-safe": "./src/markdown-safe.js",

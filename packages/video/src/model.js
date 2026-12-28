@@ -24,6 +24,7 @@
 //     hold      a moment of its source that stands still for all of it
 //     bass, treble (-1..1), rumble (true: the lowest rumble is cut)
 //     steady, steadyBy   how smoothly it goes, and by what: paths.js
+//     cut, cutBy         without its background, and by what: cutout.js
 //   ydoc.getMap('video.over')    '<id>.<field>': what's over the clips, placed
 //                                by time: start, kind ('video', 'picture',
 //                                'design', or 'grade', which changes all
@@ -36,6 +37,7 @@
 //                                it was put here (@commonplace/design/still).
 //                                What shows it has the source 'design:<id>'
 //   ydoc.getMap('video.keys')    values that change over time: keys.js
+//   ydoc.getMap('video.cutouts') what a clip is of, without the rest: cutout.js
 //   ydoc.getMap('video.paths')   where things in it go: paths.js. An overlay
 //                                or a title can go along with one (follows)
 //   ydoc.getMap('video.titles')  '<id>.<field>': text, start, end, x, y (its
@@ -60,6 +62,7 @@ import { CROP, ADJUST, CURVE, EFFECTS, LAYERS, STROKES, BLENDS, isEdited as isGr
 import { ratioOf } from '@commonplace/photos/crop'
 import { GRADE } from '@commonplace/photos/grade'
 import { lettersIn } from '@commonplace/type'
+import { CUTOUTS } from './cutout.js'
 import { PATHS } from './paths.js'
 import { KEYS, readKeys, copyKeys, removeKeys, nowOf, MOVES } from './keys.js'
 
@@ -109,6 +112,8 @@ const pictureOf = (f) => ({
   rumble: Boolean(f.rumble),
   steady: num(f.steady, 0, 0, 100),
   steadyBy: typeof f.steadyBy === 'string' ? f.steadyBy : null,
+  cut: Boolean(f.cut),
+  cutBy: typeof f.cutBy === 'string' ? f.cutBy : null,
   ...following(f),
   ...Object.fromEntries(Object.entries(MOVES).map(([k, [lo, hi, or]]) => [k, num(f[k], or, lo, hi)]))
 })
@@ -396,6 +401,8 @@ const FIELDS = {
   aimY: (x) => num(x, 0.5, 0, 1),
   steady: (x) => num(x, 0, 0, 100),
   steadyBy: idOr,
+  cut: Boolean,
+  cutBy: idOr,
   ...FOLLOWS,
   legFrom: (x) => num(x, 0, 0, 1),
   legTo: (x) => num(x, 1, 0, 1),
@@ -421,7 +428,7 @@ export function trimClip (ydoc, duration, id, { from, to }, longest = Infinity) 
 }
 
 // What both halves of a cut keep.
-const ALIKE = ['source', 'name', 'kind', 'speed', 'volume', 'fill', 'hold', 'x', 'y', 'size', 'turn', 'opacity', 'bass', 'treble', 'rumble', 'steady', 'steadyBy']
+const ALIKE = ['source', 'name', 'kind', 'speed', 'volume', 'fill', 'hold', 'x', 'y', 'size', 'turn', 'opacity', 'bass', 'treble', 'rumble', 'steady', 'steadyBy', 'cut', 'cutBy']
 
 // Cuts the clip at t in two. Returns the second one's id.
 export function splitAt (ydoc, duration, t) {
@@ -620,6 +627,6 @@ export function resetAll (ydoc, duration) {
   ydoc.transact(() => {
     const ids = [FIRST, ...readClips(ydoc, duration).map((c) => c.id), ...readOvers(ydoc).map((o) => o.id)]
     for (const id of ids) dropLook(ydoc, id)
-    for (const name of [CLIPS, OVER, TITLES, SOUND, FRAME, CAPTIONS, KEYS, DRAWINGS, PATHS]) { const m = ydoc.getMap(name); for (const k of [...m.keys()]) m.delete(k) }
+    for (const name of [CLIPS, OVER, TITLES, SOUND, FRAME, CAPTIONS, KEYS, DRAWINGS, PATHS, CUTOUTS]) { const m = ydoc.getMap(name); for (const k of [...m.keys()]) m.delete(k) }
   })
 }

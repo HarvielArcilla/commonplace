@@ -65,6 +65,8 @@ export async function renderNetwork () {
   $('#network-bootstrap').value = n.bootstrap.join('\n')
   $('#network-public').checked = n.publicBootstrap
   $('#network-stun').value = (n.stun || []).join('\n')
+  $('#network-introducers').value = n.introducers.join('\n')
+  $('#network-link-page').value = n.linkPage
 }
 
 $('#network-relays-only').addEventListener('change', async (e) => {
@@ -81,6 +83,14 @@ $('#network-stun-save').addEventListener('click', async () => {
   try {
     await cp.setNetwork({ stun: $('#network-stun').value })
     toast($t('Saved. Applies to new calls.'))
+  } catch (err) { toast(cleanError(err)) }
+  renderNetwork()
+})
+
+$('#network-links-save').addEventListener('click', async () => {
+  try {
+    await cp.setNetwork({ introducers: $('#network-introducers').value, linkPage: $('#network-link-page').value })
+    toast($t('Saved. Applies to browser links you create from now on.'))
   } catch (err) { toast(cleanError(err)) }
   renderNetwork()
 })

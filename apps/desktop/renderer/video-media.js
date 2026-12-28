@@ -33,6 +33,19 @@ export function thumbnails (src, height) {
   }
 }
 
+// Pictures of a file at moments of it (microseconds, one after another), for
+// as long as `each(picture, at)` takes with them.
+export async function picturesAt (src, moments, each) {
+  const input = openMedia(src)
+  try {
+    const track = await input.getPrimaryVideoTrack()
+    if (!track || !(await track.canDecode())) throw new Error($t('This computer can’t decode this type of video.'))
+    const sink = new CanvasSink(track, { width: Math.min(640, await track.getDisplayWidth()), poolSize: 1 })
+    let i = 0
+    for await (const got of sink.canvasesAtTimestamps(moments.map((t) => t / SECOND))) { if (got) await each(got.canvas, moments[i]); i++ }
+  } finally { input.dispose() }
+}
+
 // Every picture of a video between two moments (microseconds), small: { at,
 // rgba, w, h }. back: the last first (read a second at a time, since a video
 // can only be read forward).

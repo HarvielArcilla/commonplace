@@ -9,8 +9,7 @@ import { pathToFileURL } from 'node:url'
 import { PDFDocument } from 'pdf-lib'
 import { pageLine, pagePlaces, readPage, PAGE_SIZES } from '@commonplace/docs/page'
 import { safeFileName } from '@commonplace/drive'
-import { exportCsv, parseCsv } from '@commonplace/sheets/convert'
-import { sheetList } from '@commonplace/sheets/model'
+import { exportCsv } from '@commonplace/sheets/convert'
 import { MAX_PPTX_BYTES } from '@commonplace/slides/pptx'
 import { tableCsv } from '@commonplace/tables/csv'
 import { FORMS, checkTaking, zipFiles } from '../file-forms.js'
@@ -25,6 +24,16 @@ function pdfPageLine (text, title, margins, where) {
   const said = pagePlaces(text)
   const part = (t) => pageLine(t).map((p) => typeof p === 'string' ? esc(p) : p.field === 'page' ? '<span class="pageNumber"></span>' : p.field === 'pages' ? '<span class="totalPages"></span>' : esc(p.field === 'title' ? title : new Date().toLocaleDateString(locale()))).join('')
   return `<div style="width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;padding:0 ${margins.right}in 0 ${margins.left}in;margin-${where}:${Math.max(0, margins[where] / 2 - 0.24)}in;font-size:9px;color:#8a8f9b;font-family:Georgia,serif"><span>${part(said.left)}</span><span>${part(said.center)}</span><span style="text-align:right">${part(said.right)}</span></div>`
+}
+
+// What a page to read a file on holds (reading-page.js): { title, by, html,
+// wide }. payload: what the window drew of it (renderer/reading-view.js).
+export function pageContents (drive, docId, payload) {
+  const file = drive.describe(docId)
+  if (!file) throw new Error($t('This file is no longer in your Drive.'))
+  const { pages, tables, text } = payload || {}
+  const html = pages ? picturePages(pages) : tables ? sheetTables(tables) : text ? plainText(text) : payload?.html
+  return { title: file.title || $t('Untitled'), by: drive.me().name, html: html || '', wide: Boolean(pages || tables) }
 }
 
 export function registerExporting (handle, main) {
@@ -101,7 +110,8 @@ export function registerExporting (handle, main) {
     if (file.kind === 'design') return designPdf(payload)
     // (A drawing: the size of its paper.)
     if (file.kind === 'solid') return printPage(`<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="styles.css"><style>html,body{margin:0;background:#fff}svg{display:block}</style></head><body>${payload.svg}</body></html>`, { pageSize: { width: Math.min(60, payload.width / 25.4), height: Math.min(60, payload.height / 25.4) }, margins: { top: 0, right: 0, bottom: 0, left: 0 }, printBackground: true })
-    if (file.kind === 'slides') return printPage(payload.page, { pageSize: { width: 13.333, height: 7.5 }, margins: { top: 0, right: 0, bottom: 0, left: 0 }, printBackground: true })
+    // (Or a presentation kept as a file, which only the window knows is one.)
+    if (file.kind === 'slides' || payload.kind === 'slides') return printPage(payload.page, { pageSize: { width: 13.333, height: 7.5 }, margins: { top: 0, right: 0, bottom: 0, left: 0 }, printBackground: true })
     // (A dashboard: one page, the size it is.)
     if (file.kind === 'dashboard') return printPage(payload.page, { pageSize: { width: Math.min(100, payload.width / 96), height: Math.min(180, payload.height / 96) }, margins: { top: 0, right: 0, bottom: 0, left: 0 }, printBackground: true })
     // (Records, each on the paper its layout says: sizes in mm.)
@@ -126,22 +136,12 @@ export function registerExporting (handle, main) {
     return Buffer.from(await all.save())
   }
 
-  // A web page to read the file anywhere (reading-page.js). `payload`: what
-  // the window made of it: { html }, { pages: [{ src, text }] }, or nothing
-  // for a spreadsheet or plain text, which are read here.
   handle('page:pdf', async (_e, docId, payload) => pdfOf(main.drive.getDoc(docId), main.drive.describe(docId), payload || {}))
+  // A web page to read the file anywhere (reading-page.js).
   handle('page:save', async (_e, docId, payload, password) => {
-    const file = main.drive.describe(docId)
-    const doc = main.drive.getDoc(docId)
-    if (!file || !doc) throw new Error($t('This file is no longer in your Drive.'))
-    let html = payload?.html
-    let wide = false
-    if (payload?.pages) { html = picturePages(payload.pages); wide = true } else if (file.kind === 'sheet') {
-      html = sheetTables(sheetList(doc.ydoc).map((s) => ({ name: s.name, rows: parseCsv(exportCsv(doc.ydoc, s.id)) })).filter((s) => s.rows.some((r) => r.some(Boolean))))
-      wide = true
-    } else if (file.kind === 'code') html = plainText(doc.ydoc.getText('source').toString())
-    if (!html) throw new Error($t('This file contains nothing to read yet.'))
-    return main.saveAs(file.title, 'html', readingPage({ title: file.title || $t('Untitled'), by: main.drive.me().name, html, wide }, { password: String(password || '') }), $t('Web page'))
+    const page = pageContents(main.drive, docId, payload)
+    if (!page.html) throw new Error($t('This file contains nothing to read yet.'))
+    return main.saveAs(page.title, 'html', readingPage(page, { password: String(password || '') }), $t('Web page'))
   })
 
   // A design's frames as a PDF, a page each at the frame's size, printed as

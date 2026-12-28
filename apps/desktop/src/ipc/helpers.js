@@ -12,6 +12,8 @@ export function registerHelpers (handle, main) {
     remove: (id) => main.ai.access.remove(String(id)),
     pause: (id, on) => main.ai.access.pause(String(id), on),
     give: (id, what, level) => main.ai.access.give(String(id), what || {}, level),
+    askable: (docId) => main.ai.access.askable(String(docId)),
+    asked: (docId, threadId, ids) => main.ai.access.asked(String(docId), String(threadId), Array.isArray(ids) ? ids : []),
     putBack: (id) => main.ai.access.putBack(String(id)),
     install: (which) => { if (!main.ai.fresh) throw new Error($t('Set it up again first.')); addTo(String(which), main.ai.fresh); main.ai.fresh = null }
   }

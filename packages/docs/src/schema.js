@@ -22,6 +22,7 @@ import { LineSpacing } from './line-spacing.js'
 import { EmbedFrom } from './embeds.js'
 import { CommentMark, Insertion, Deletion, Modification, SuggestedBlock } from './review.js'
 import { Kept, KeptBlock } from './kept.js'
+import { spanned } from './units.js'
 
 const raised = (name, tag, excludes) => Mark.create({
   name,
@@ -67,8 +68,18 @@ export const EXTENSIONS = [
   Highlight.configure({ multicolor: true })
 ]
 
+// A cell takes up a sensible number of columns and rows, whatever someone
+// else's copy says: a table is laid out in memory a place at a time.
+export function sensibleCells (schema) {
+  for (const type of [schema.nodes.tableCell, schema.nodes.tableHeader]) {
+    const attrs = type.computeAttrs
+    type.computeAttrs = (a) => attrs.call(type, a && ((a.colspan ?? 1) !== 1 || (a.rowspan ?? 1) !== 1) ? { ...a, colspan: spanned(a.colspan), rowspan: spanned(a.rowspan, 5000) } : a)
+  }
+  return schema
+}
+
 let made = null
-export const schemaOf = () => (made ||= getSchema(EXTENSIONS))
+export const schemaOf = () => (made ||= sensibleCells(getSchema(EXTENSIONS)))
 
 // The editor's nodes (as JSON) as Yjs has them, ready to put in a document.
 export function toY (nodes) {

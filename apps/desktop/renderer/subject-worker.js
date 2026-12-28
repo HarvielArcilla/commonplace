@@ -19,15 +19,19 @@ async function start ({ wasm, model }) {
   net = await ort.InferenceSession.create(model)
 }
 
-async function find ({ image }) {
+// raw: how large to make it, for a mask as it is ({ mask, w, h }: what a
+// picture of a video is of, or nothing at all) instead of a picture of one.
+async function find ({ image, raw = 0 }) {
   const input = new ort.Tensor('float32', toInput(bytesOf(image, LOOKS_AT, LOOKS_AT).data), [1, 3, LOOKS_AT, LOOKS_AT])
   const { subject } = await net.run({ picture: input })
-  if (!found(subject.data)) return null
-  const k = Math.min(1, FINE / Math.max(image.width, image.height))
+  const any = found(subject.data)
+  if (!any && !raw) return null
+  const k = Math.min(1, (raw || FINE) / Math.max(image.width, image.height))
   const [w, h] = [Math.max(1, Math.round(image.width * k)), Math.max(1, Math.round(image.height * k))]
   const picture = bytesOf(image, w, h)
   image.close()
-  const mask = refine(subject.data, picture.data, w, h)
+  const mask = any ? refine(subject.data, picture.data, w, h) : new Uint8ClampedArray(w * h)
+  if (raw) return { mask, w, h, any }
   for (let i = 0; i < mask.length; i++) { picture.data.fill(0, i * 4, i * 4 + 3); picture.data[i * 4 + 3] = mask[i] }
   const out = new OffscreenCanvas(w, h)
   out.getContext('2d').putImageData(picture, 0, 0)

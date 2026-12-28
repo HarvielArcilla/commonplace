@@ -155,6 +155,7 @@ Dashboards:
 | `design.book` | Map | what makes a design a publication: page size, margins, columns | per name; where pages go is worked out from their order |
 | `design.styles` | Map | paragraph styles | fields |
 | `design.stories` | Map of Y.Text | words that run from frame to frame, as Markdown | Y.Text; where each line goes is worked out, not kept |
+| `video.cutouts` | Map | what a clip is of, without its background | fields; found once, then only removed |
 | `video.paths` | Map | how a clip shakes, and where things in it go | fields; found once, then only named or removed |
 | `design.motion` | Map | what shapes do over time | named by what and when (`core/moments.js`) |
 | (in `shapes`) `follows`, `rides`, `matte`, `begins`, `ends`, `sway` … | | what a shape goes along with, along what, through what it's seen, and when it's there | per field; two shapes made to follow each other both stay where they are |
@@ -263,6 +264,7 @@ These sync only between one person's own computers.
 | `files`, `folders` | Map | my Drive: files and folders by id | whole, by id |
 | `devices`, `alwaysOn`, `layout`, `dismissed` | Map | my computers, the servers I use, how the Drive looks, files I removed | per name |
 | `guests`, `links`, `checked` | Map | guests, links I've made, when access was last looked over | whole, by id |
+| `webLinks`, `webLinkUse` | Map | browser links I’ve made, and how often each was opened | whole, by id. Turning one off on any computer wins, since its secret is gone |
 | `notes`, `notesInfo`, `places` | Map | my highlights and notes, and where I am in each book | per field |
 | `talks` | Map | how far I've read in each conversation, those I've hidden, and whether I send read receipts | per conversation, the latest |
 | `reading` | Map | `'<day>\|<computer>\|<file>'`: time spent reading, pages and words | each computer writes only its own, which only grows; added up when shown (proved in `proofs/Counts.lean`) |

@@ -1,0 +1,25 @@
+/* The page a browser link opens (open.html). */
+@font-face { font-family: 'Instrument Serif'; src: url('../fonts/instrument-serif-latin-400-normal.woff2') format('woff2'); font-display: swap }
+:root { --paper: #fbfaf7; --ink: #1f1d1a; --soft: #6b665e; --line: #e3dfd6; --accent: #24604c; --bad: #a2331f; --field: #fff }
+@media (prefers-color-scheme: dark) { :root { --paper: #1b1a18; --ink: #ece8e0; --soft: #a49e94; --line: #37342f; --accent: #8cc4ae; --bad: #e88d79; --field: #26241f } }
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+html, body { height: 100%; margin: 0 }
+body { background: var(--paper); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif }
+h1 { margin: 0; font: 400 30px/1.2 'Instrument Serif', Georgia, serif }
+p { margin: 0 }
+.note { max-width: 24rem; margin: 0 auto; padding: 22vh 1.25rem 2rem; display: grid; gap: .8rem }
+.note p { color: var(--soft) }
+.busy h1::after { content: ''; display: block; width: 2.4rem; height: 1px; margin-top: 1rem; background: var(--accent); transform-origin: left; animation: along 1.6s ease-in-out infinite }
+@keyframes along { 50% { transform: scaleX(3) } }
+@media (prefers-reduced-motion: reduce) { .busy h1::after { animation: none } }
+input, button { font: inherit; padding: .6rem .75rem; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: inherit }
+button { background: var(--ink); color: var(--paper); border-color: var(--ink); cursor: pointer }
+button:disabled { opacity: .55; cursor: default }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+#wrong { color: var(--bad); font-size: 14px; min-height: 1.5em }
+#file { display: grid; grid-template-rows: auto 1fr; height: 100% }
+#file header { display: flex; gap: 1rem; justify-content: space-between; align-items: baseline; padding: .55rem 1rem; border-bottom: 1px solid var(--line); font-size: 13px; line-height: 1.4; color: var(--soft) }
+#file header a { flex: none; color: inherit }
+#stale { color: var(--bad) }
+#frame, iframe { display: block; width: 100%; height: 100%; min-height: 0; border: 0; background: #fbfaf7 }

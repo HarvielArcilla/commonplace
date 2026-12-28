@@ -57,7 +57,7 @@ export function captionsTab (v, ro) {
       button($t('Remove'), () => { v.caption = null; removeCaption(v.ydoc, cur.id) })),
     slider($t('Size'), look.size * 100, 2, 12, 0.5, (x) => setFrame(v.ydoc, { captionSize: x / 100 }), ro, (x) => decimal(x)),
     check($t('On a dark background'), look.plate, (on) => ({ captionPlate: on })),
-    check($t('Top'), look.top, (on) => ({ captionTop: on })),
+    check($t('At the top of the picture'), look.top, (on) => ({ captionTop: on })),
     el('div', { class: 'photo-buttons' }, add, open, listen, button($t('Save as .srt…'), () => saveSrt(v), { disabled: null }), button($t('Remove all captions'), () => { v.caption = null; removeCaption(v.ydoc) })),
     file
   ]

@@ -74,8 +74,6 @@ export function mountFile (o) {
     async exportPayload () { return { payload: {} } },
     exportFormats: {},
     // (For a page to read in any browser.)
-    readingKind: () => file(v)?.upload?.ext || '',
-    readingSource: async () => (await cp.previewFile(o.docId))?.src,
     // (PDFs: comments on what's selected, and highlights on the pages. Video
     // and sound: on a moment.)
     comments: {

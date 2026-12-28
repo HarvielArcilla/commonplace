@@ -155,7 +155,7 @@ export function bookSections (c) {
     section($t('Margins, {name}', { name }),
       grid(edge($t('Top'), 'top'), edge($t('Bottom'), 'bottom')),
       grid(edge(book.facing ? $t('Inside') : $t('Left'), 'inside'), edge(book.facing ? $t('Outside') : $t('Right'), 'outside')),
-      grid(row($t('Cols'), num(book.cols, (n) => set({ cols: Math.round(n) }), { min: 1, max: 12, label: $t('Columns') })), row($t('Gutter'), num(book.gutter, (n) => set({ gutter: n }), { min: 0, per, step, label: $t('Gutter between columns, {name}', { name }) }))),
+      grid(row($t('Columns'), num(book.cols, (n) => set({ cols: Math.round(n) }), { min: 1, max: 12, label: $t('Columns') })), row($t('Gutter'), num(book.gutter, (n) => set({ gutter: n }), { min: 0, per, step, label: $t('Gutter between columns, {name}', { name }) }))),
       grid(row($t('Bleed'), num(book.bleed, (n) => set({ bleed: n }), { min: 0, per, step, label: $t('Bleed, {name}', { name }) })), row($t('Grid'), num(book.grid, (n) => set({ grid: n }), { min: 0, per: POINT, label: $t('Baseline grid, in points (0 for none)') }))),
       note($t('Bleed is how far color extends past the edge, to be trimmed off. The baseline grid aligns lines of text across columns.'))),
     styles(c)
@@ -174,7 +174,7 @@ function styles (c) {
     grid(row($t('Size'), num(st.size, (n) => set({ size: n }), { min: 3, step: 0.5, per: POINT, label: $t('Size, in points') })), row($t('Line spacing'), num(st.leading, (n) => set({ leading: n }), { min: 0.5, max: 4, step: 0.05, label: $t('Line spacing') }))),
     row($t('Weight'), choice(st.weight, WEIGHTS, (x) => set({ weight: Number(x) }), $t('Weight'))),
     row($t('Alignment'), choice(st.align, ALIGNS, (x) => set({ align: x }), $t('Alignment'))),
-    grid(row($t('Before'), num(st.before, (n) => set({ before: n }), { min: 0, per: POINT, label: $t('Space before, in points') })), row($t('After'), num(st.after, (n) => set({ after: n }), { min: 0, per: POINT, label: $t('Space after, in points') }))),
+    grid(row($t('Space before'), num(st.before, (n) => set({ before: n }), { min: 0, per: POINT, label: $t('Space before, in points') })), row($t('Space after'), num(st.after, (n) => set({ after: n }), { min: 0, per: POINT, label: $t('Space after, in points') }))),
     at === 'body'
       ? grid(row($t('Indent'), num(st.indent, (n) => set({ indent: n }), { per: POINT, label: $t('First line’s indent, in points') })), row($t('Drop cap'), num(st.drop, (n) => set({ drop: Math.round(n) }), { min: 0, max: 9, label: $t('Height of a story’s first letter, in lines') })))
       : row($t('Left indent'), num(st.left, (n) => set({ left: n }), { min: 0, per: POINT, label: $t('Left indent, in points') })),

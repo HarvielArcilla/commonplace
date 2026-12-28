@@ -176,6 +176,11 @@
         <p class="fineprint-plain">Calls are encrypted and connect computers directly. To connect through routers, commonplace asks a STUN server for this computer’s public address. The server receives no other information. Calls on the same local network don’t need one. Enter one <code>stun:host:port</code> per line, or leave this empty to use no server.</p>
         <textarea id="network-stun" class="network-bootstrap" rows="2" spellcheck="false" placeholder="stun:stun.example.org:3478" aria-label="STUN servers"></textarea>
         <div class="computer-actions"><button type="button" class="btn" id="network-stun-save">Save</button></div>
+        <h4 class="settings-sub">Browser links</h4>
+        <p class="fineprint-plain">While you have a browser link turned on, commonplace stays connected to these introduction servers, so a browser can find this computer. They receive this computer’s IP address and encrypted messages they can’t read, never your files. Enter one address per line. Clear the box to use the usual ones.</p>
+        <textarea id="network-introducers" class="network-bootstrap" rows="3" spellcheck="false" placeholder="wss://relay.example.org" aria-label="Introduction servers"></textarea>
+        <label class="field">Page that browser links open <input type="url" id="network-link-page" spellcheck="false" autocomplete="off"></label>
+        <div class="computer-actions"><button type="button" class="btn" id="network-links-save">Save</button></div>
         <h4 class="settings-sub">Maps</h4>
         <label class="check"><input type="checkbox" id="setting-globe"> Show the world as a globe when zoomed out</label>
         <p class="fineprint-plain">Turn this off for a flat map at every size, which is easier on slower computers. Applies to maps you open from now on.</p>

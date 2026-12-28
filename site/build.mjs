@@ -9,6 +9,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { buildSync } from 'esbuild'
 import { Marked } from 'marked'
 import { APPS, SECTIONS } from './pages.mjs'
 
@@ -16,7 +17,7 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.dirname(here)
 const REPO = 'https://github.com/HarvielArcilla/commonplace'
 const GET = `${REPO}/releases/latest`
-const FONTS = { 'instrument-serif-latin-400-normal.woff2': 'node_modules/@fontsource/instrument-serif/files', 'instrument-serif-latin-400-italic.woff2': 'node_modules/@fontsource/instrument-serif/files', 'SourceSerif4Variable-Roman.ttf.woff2': 'apps/desktop/renderer/fonts', 'SourceSerif4Variable-Italic.ttf.woff2': 'apps/desktop/renderer/fonts' }
+const FONTS = { 'instrument-serif-latin-400-normal.woff2': 'node_modules/@fontsource/instrument-serif/files', 'instrument-serif-latin-400-italic.woff2': 'node_modules/@fontsource/instrument-serif/files' }
 
 const ORDER = SECTIONS.flatMap((s) => s.shelves.flatMap(([, pages]) => pages))
 const sectionOf = (p) => SECTIONS.find((s) => s.groups.includes(p.group))
@@ -266,6 +267,11 @@ const llms = () => `# commonplace
 > A free, open-source office suite with no accounts and no central servers. Files sync directly between the computers of the people who use them.
 
 ${SECTIONS.map((s) => `## ${s.name}\n\n${s.shelves.flatMap(([, list]) => list).map((p) => `- [${p.name}](${SITE}/${p.path}.md): ${p.line}`).join('\n')}`).join('\n\n')}
+
+## For AI tools
+
+- [All pages in one file](${SITE}/llms-full.txt)
+- [Instructions for working with commonplace files](${SITE}/skill.md)
 `
 const markdown = (p) => read(p.doc).replace(/<!-- (from the code: [^>]*|end) -->\n*/g, '').replace(/\]\(([^)\s]+)\)/g, (all, href) => {
   if (/^([a-z]+:|#)/i.test(href)) return all
@@ -273,9 +279,18 @@ const markdown = (p) => read(p.doc).replace(/<!-- (from the code: [^>]*|end) -->
   return `](${/^https:/.test(to) ? to : `${SITE}/${to.replace(/^\.\.\//, '').replace(/\.html(?=#|$)/, '.md')}`})`
 })
 
+// The page browser links open (packages/weblink), which stands by itself.
+// introducers: where else its script may connect (for testing).
+export function openPage ({ introducers = '' } = {}) {
+  const js = buildSync({ entryPoints: [path.join(root, 'packages/weblink/page/open.js')], bundle: true, write: false, minify: true, format: 'iife', platform: 'browser', target: ['chrome110', 'firefox110', 'safari16'], legalComments: 'none' }).outputFiles[0].text
+  return [['open/index.html', read('packages/weblink/page/open.html').replace('connect-src wss:', `connect-src wss: ${introducers}`.trim())], ['open/open.js', js], ['open/open.css', read('packages/weblink/page/open.css')]]
+}
+
+const everything = () => ORDER.map((p) => `<!-- ${SITE}/${p.path}.html -->\n\n${markdown(p).trim()}\n`).join('\n---\n\n')
+
 // Every file of the site: where it goes -> what's in it, or where it's from.
 export function build () {
-  const out = new Map([['index.html', home()], ...SECTIONS.map((s) => [`${s.id}/index.html`, sectionPage(s)]), ...ORDER.map((p) => [`${p.path}.html`, pageOf(p)]), ...ORDER.map((p) => [`${p.path}.md`, markdown(p)]), ['search.js', searchable()], ['llms.txt', llms()]])
+  const out = new Map([['index.html', home()], ...SECTIONS.map((s) => [`${s.id}/index.html`, sectionPage(s)]), ...ORDER.map((p) => [`${p.path}.html`, pageOf(p)]), ...ORDER.map((p) => [`${p.path}.md`, markdown(p)]), ['search.js', searchable()], ['llms.txt', llms()], ['llms-full.txt', everything()], ['skill.md', read('site/skill.md')], ...openPage()])
   for (const f of ['site.css', 'site.js', 'icon.png']) out.set(f, { from: `site/${f}` })
   for (const [f, dir] of Object.entries(FONTS)) out.set(`fonts/${f}`, { from: `${dir}/${f}` })
   for (const f of fs.readdirSync(path.join(root, 'docs/images')).filter((n) => n.endsWith('.webp'))) out.set(`img/${f}`, { from: `docs/images/${f}` })

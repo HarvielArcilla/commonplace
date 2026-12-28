@@ -135,7 +135,7 @@ function sketchPanel (v) {
     if (ids.length === 1 && kinds[0] === 'text') {
       const e = d.raw.get(ids[0])
       const set = async (f) => { await v.readLetters(f.face || e.face, f.text || e.text); change(v, ids[0], f); v.paint() }
-      out.push(section($t('Text'), row($t('Relation'), el('input', { type: 'text', class: 'insp-num', value: e.text, onchange: (x) => x.target.value && set({ text: x.target.value }) })), row($t('Typeface'), choice(e.face, FACES.map((f) => [f.name, f.name]), (face) => set({ face }), $t('Typeface'))), row($t('Size'), el('input', { type: 'number', class: 'insp-num', step: 'any', min: 0.1, value: e.size, onchange: (x) => Number(x.target.value) > 0 && set({ size: Number(x.target.value) }) })), row($t('Rotation'), el('input', { type: 'number', class: 'insp-num', step: 'any', value: e.turn || 0, onchange: (x) => set({ turn: Number(x.target.value) || 0 }) }))))
+      out.push(section($t('Text'), row($t('Text'), el('input', { type: 'text', class: 'insp-num', value: e.text, onchange: (x) => x.target.value && set({ text: x.target.value }) })), row($t('Typeface'), choice(e.face, FACES.map((f) => [f.name, f.name]), (face) => set({ face }), $t('Typeface'))), row($t('Size'), el('input', { type: 'number', class: 'insp-num', step: 'any', min: 0.1, value: e.size, onchange: (x) => Number(x.target.value) > 0 && set({ size: Number(x.target.value) }) })), row($t('Rotation'), el('input', { type: 'number', class: 'insp-num', step: 'any', value: e.turn || 0, onchange: (x) => set({ turn: Number(x.target.value) || 0 }) }))))
     }
     const about = rulesAbout(v)
     if (about.length) out.push(section($t('Constraints'), el('ul', { class: 'solid-about' }, ...about.map((r) => el('li', { class: sk.wrong.includes(r.id) ? 'wrong' : null }, r.t === 'size' ? el('button', { type: 'button', class: 'link-button', onclick: () => editSize(v, r.id) }, r.label) : el('span', {}, r.label), el('button', { type: 'button', class: 'insp-more', title: $t('Remove'), 'aria-label': $t('Remove: {label}', { label: r.label }), onclick: () => dropOne(v, r.id) }, '×'))))))
@@ -229,7 +229,7 @@ function about (v) {
   const all = v.bodies()
   if (all.length > 1) {
     const says = el('p', { class: 'insp-note', role: 'status' })
-    out.push(section($t('Coincident'), button($t('Check interference'), async () => {
+    out.push(section($t('Interference'), button($t('Check interference'), async () => {
       says.textContent = $t('Checking…')
       try {
         const list = await v.kernel.ask('clashes')

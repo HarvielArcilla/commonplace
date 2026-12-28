@@ -39,6 +39,7 @@ export const PAGES = [
   { path: 'guide/import', doc: 'docs/guide/import.md', name: 'Import from another app', group: 'Start here', line: 'Notion, Obsidian, Google Drive, Jira and Trello' },
   { path: 'guide/files', doc: 'docs/FILES.md', name: 'Supported files', group: 'Start here', line: 'What can be edited, viewed and stored' },
   { path: 'guide/sharing', doc: 'docs/guide/sharing.md', name: 'Sharing and access', group: 'Working together', line: 'Links, roles, end dates and passwords' },
+  { path: 'guide/browser-links', doc: 'docs/guide/browser-links.md', name: 'Browser links', group: 'Working together', line: 'Showing a file to people without commonplace' },
   { path: 'guide/collaboration', doc: 'docs/guide/collaboration.md', name: 'Working together', group: 'Working together', line: 'Comments, approvals, calls and transcription' },
   { path: 'guide/organizations', doc: 'docs/guide/organizations.md', name: 'Organizations', group: 'Working together', line: 'Groups, folders and rules for a company, class or club' },
   { path: 'guide/automations', doc: 'docs/guide/automations.md', name: 'Automations', group: 'Working together', line: 'When something happens, do something else' },

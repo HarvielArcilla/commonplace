@@ -208,8 +208,8 @@ work without anything online.
    opacity masks (track mattes), animated components inside others, wiggle,
    motion blur.
 2. *Built: selecting the subject of a photo, and taking its background
-   away*, in commonPhotos, commonDesign and commonSlides. Not yet over time,
-   in a video.
+   away*, in commonPhotos, commonDesign, commonSlides and, over time,
+   commonVideo.
 3. *Built: tracking something in a video, so titles, overlays and masks can
    follow it, and steadying a shaky one.*
 4. Photos as the camera took them (raw), developed without changing them.

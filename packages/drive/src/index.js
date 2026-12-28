@@ -46,6 +46,7 @@ import { Describing } from './parts/describing.js'
 import { Meeting } from './parts/meeting.js'
 import { Summary } from './parts/summary.js'
 import { Tags } from './parts/tags.js'
+import { WebLinks } from './parts/web-links.js'
 import { orgApp } from './orgs.js'
 
 // How long a guest waits for the owner before treating them as offline.
@@ -878,7 +879,7 @@ const HOT = new Set(['folder', 'share', 'org', 'requests', 'chat', 'talk', 'note
 
 // The Drive's methods are grouped by subject in ./parts. Each part is a class
 // whose methods become the Drive's own, so callers see one object.
-mixParts(Drive, [Access, AlwaysOnComputers, Chat, Computers, Conflicts, Dates, Describing, Messages, Notes, Folders, Limits, Orgs, Projects, Meeting, Requests, Summary, Tags, TaskLinks, SinceLast, Signoffs, Tasks, VersionHistory])
+mixParts(Drive, [Access, AlwaysOnComputers, Chat, Computers, Conflicts, Dates, Describing, Messages, Notes, Folders, Limits, Orgs, Projects, Meeting, Requests, Summary, Tags, TaskLinks, SinceLast, Signoffs, Tasks, VersionHistory, WebLinks])
 
 // A stable id for this computer, kept outside the identity so linking or
 // moving a Drive never copies it.

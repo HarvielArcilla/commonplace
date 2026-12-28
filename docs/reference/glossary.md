@@ -27,4 +27,6 @@ Terms used in commonplace and its documentation.
 | **Sealed** | Stored encrypted on disk, so that only commonplace can open it |
 | **Server** | An always-on computer that can open the files it keeps, and admit people while you’re away |
 | **Shared folder** | A folder whose contents everyone in it has |
+| **Browser link** | A link that shows one file in a browser, for people without commonplace |
+| **Introduction server** | A public server that passes encrypted messages between a browser and your computer, so that they can connect |
 | **STUN server** | A public server that tells your computer its own address, so that calls can connect |

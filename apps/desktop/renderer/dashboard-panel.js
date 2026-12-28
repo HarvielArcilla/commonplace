@@ -113,7 +113,7 @@ export function openTilePanel (v, id) {
     return [
       part($t('Display'), ...values(t, cols, t.ask.split ? 1 : 4)),
       part(t.kind === 'table' ? $t('Group by') : $t('Horizontal axis'),
-        row($t('By'), choose($t('By'), names, t.ask.by, (id) => ask({ by: id, split: id ? t.ask.split : null, sort: cols.find((c) => c.id === id)?.kind === 'date' ? null : t.ask.sort }))),
+        row($t('Group by'), choose($t('Group by'), names, t.ask.by, (id) => ask({ by: id, split: id ? t.ask.split : null, sort: cols.find((c) => c.id === id)?.kind === 'date' ? null : t.ask.sort }))),
         dated ? row($t('Interval'), choose($t('Interval'), Object.entries(STEPS), t.ask.step || 'month', (step) => ask({ step }))) : null,
         by ? row($t('Split by'), choose($t('Split by'), names.filter(([id]) => id !== t.ask.by), t.ask.split, (id) => ask({ split: id, values: id ? (t.ask.values || []).slice(0, 1) : t.ask.values }))) : null,
         by ? row($t('sort|Order'), choose($t('sort|Order'), [['', by.kind === 'date' ? $t('Chronological') : $t('By name')], ['most', $t('Largest first')], ['least', $t('Smallest first')]], t.ask.sort, (sort) => ask({ sort }))) : null,
@@ -138,7 +138,7 @@ export function openTilePanel (v, id) {
         if (t.kind === 'number') {
           const days = cols.filter((c) => c.kind === 'date')
           out.push(part($t('Display'), ...values(t, cols, 1)),
-            days.length ? part($t('Compare with previous period'), row($t('By'), choose($t('By'), [['', $t('No')], ...days.map((c) => [c.id, c.name])], t.ask.against?.col, (col) => ask({ against: col ? { col, step: t.ask.against?.step || 'month' } : null }))), t.ask.against ? row($t('Interval'), choose($t('Interval'), Object.entries(STEPS), t.ask.against.step, (step) => ask({ against: { ...t.ask.against, step } }))) : null) : null)
+            days.length ? part($t('Compare with previous period'), row($t('Date column'), choose($t('Date column'), [['', $t('None')], ...days.map((c) => [c.id, c.name])], t.ask.against?.col, (col) => ask({ against: col ? { col, step: t.ask.against?.step || 'month' } : null }))), t.ask.against ? row($t('Interval'), choose($t('Interval'), Object.entries(STEPS), t.ask.against.step, (step) => ask({ against: { ...t.ask.against, step } }))) : null) : null)
         } else {
           if (t.kind === 'chart') out.push(part($t('Appearance'), row($t('Type'), choose($t('Type'), Object.entries(CHART_TYPES), t.look.type || 'column', (type) => put({ look: { ...t.look, type } }))), t.ask.split || t.ask.values?.length > 1 ? row($t('Grouping'), choose($t('Grouping'), Object.entries(STACKS), t.look.stack || '', (stack) => put({ look: { ...t.look, stack } }))) : null))
           const plain = t.kind === 'table' && !t.ask.by && !t.ask.values?.length

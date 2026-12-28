@@ -1,16 +1,74 @@
-// "A page to read in any browser": what an open file looks like, for
-// src/reading-page.js to put in a web page.
+// A file as a page to read in any browser: what it shows, drawn from its
+// contents (it needn't be open), for src/reading-page.js to put in a web
+// page. That page is saved ("Web page"), or shown through a browser link
+// (web-host.js).
 
 import { $t } from '@commonplace/words'
+import * as Y from 'yjs'
+import { htmlOf } from '@commonplace/docs/html-out'
+import { shownSlides, WIDTH } from '@commonplace/slides/model'
+import { readSheet, sheetList } from '@commonplace/sheets/model'
 import { openPdf } from './pdf-open.js'
 import { el, toast, dialog, cleanError } from './ui.js'
 import { state, cp } from './state.js'
-import { printable } from './printable.js'
+import { pageWith } from './printable.js'
+import { openSource } from './embed-sources.js'
+import { renderSlide, scaled } from './slide-render.js'
 
 const MOST_PAGES = 300
 
+const DRAWN = ['whiteboard', 'design', 'paint', 'map', 'table', 'project'] // (as embed-sources.js draws them)
+const KINDS = new Set(['markdown', 'paged', 'sheet', 'slides', 'code', ...DRAWN])
+// (Files kept as they came, by what's in them.)
+const IN_FILES = new Set(['document', 'spreadsheet', 'presentation', 'text', 'image', 'raw', 'map', 'pdf'])
+
 // Whether this file can be made into one.
-export const readable = (o) => ['markdown', 'paged', 'sheet', 'slides', 'design', 'code'].includes(o.kind) || (o.kind === 'file' && /^(pdf|png|jpe?g|webp|gif)$/.test(o.view?.readingKind?.() || ''))
+export const readable = (f) => KINDS.has(f?.kind) || (f?.kind === 'file' && IN_FILES.has(f.thumb?.kind))
+
+// { html }, { text }, { pages: [{ src, text }] } or
+// { tables: [{ name, rows, more }] }.
+export async function drawn (f) {
+  if (f.kind === 'file' && f.thumb.kind === 'pdf') {
+    const src = (await cp.previewFile(f.docId))?.src
+    if (!src) throw new Error($t('This file isn’t on this computer yet.'))
+    return { pages: await pagesOf(new Uint8Array(await (await fetch(src)).arrayBuffer())) }
+  }
+  if (f.kind === 'file' && ['image', 'raw', 'map'].includes(f.thumb.kind)) return partsOf(f, await openSource(f))
+  const { kind, state: contents, text } = await cp.docShown(f.docId)
+  if (text !== undefined) return { text }
+  const ydoc = new Y.Doc()
+  try {
+    Y.applyUpdate(ydoc, contents)
+    if (kind === 'sheet') return { tables: sheetList(ydoc).map((s) => ({ name: s.name, rows: rowsShown(readSheet(ydoc, s.id)) })).filter((s) => s.rows.length) }
+    if (kind === 'markdown' || kind === 'paged') return { html: await documentHtml(htmlOf(ydoc)) }
+    if (kind === 'slides') {
+      const slides = shownSlides(ydoc).map((id) => el('div', { class: 'print-slide' }, scaled(renderSlide(ydoc, id), 1280 / WIDTH)))
+      return { pages: await pagesOf(new Uint8Array(await cp.pagePdf(f.docId, { kind, page: await pageWith(el('div', { class: 'slides-print' }, ...slides), 'printing-slides') }))) }
+    }
+  } finally { ydoc.destroy() }
+  return partsOf({ ...f, kind }, await openSource({ ...f, kind }, contents))
+}
+
+// Its cells as they're shown, up to the last row and column with something
+// in them, without the rows that are hidden.
+function rowsShown (sheet) {
+  let [rows, cols] = [0, 0]
+  for (const [r, c] of sheet.filled()) if (sheet.get(r, c)?.text) { rows = Math.max(rows, r + 1); cols = Math.max(cols, c + 1) }
+  return Array.from({ length: rows }, (_, r) => r).filter((r) => !sheet.hidden.has(r)).map((r) => Array.from({ length: cols }, (_, c) => sheet.get(r, c)?.text ?? ''))
+}
+
+// What a file has to take from it (embed-sources.js): of a design, every
+// frame; of a table, its first view; of anything else, all of it at once.
+async function partsOf (f, from) {
+  try {
+    const parts = from.groups().flatMap((g) => g.parts)
+    const shown = f.kind === 'table' ? parts.filter((p, i) => parts.findIndex((x) => x.part.table === p.part.table) === i) : f.kind === 'design' ? parts : parts.slice(0, 1)
+    const made = []
+    for (const p of shown.slice(0, MOST_PAGES)) made.push({ what: p.what, ...await from.take(p.part) })
+    const tables = made.filter((m) => m.form === 'table').map((m) => ({ name: m.what, rows: m.rows.map((r) => r.map((c) => c.text)), more: Boolean(m.more) }))
+    return tables.length ? { tables } : { pages: made.map((m) => ({ src: m.src, text: m.alt || m.what })) }
+  } finally { from.close() }
+}
 
 export async function readingPageDialog () {
   const o = state.open
@@ -28,45 +86,56 @@ export async function readingPageDialog () {
   if (res?.action !== 'confirm') return
   try {
     toast($t('Creating the page…'))
-    const saved = await cp.saveReadingPage(o.docId, await contents(o), res.data.password)
+    const saved = await cp.saveReadingPage(o.docId, await drawn(state.files.find((f) => f.docId === o.docId)), res.data.password)
     if (saved) toast($t('Saved {saved}', { saved }))
   } catch (err) { toast(cleanError(err)) }
 }
 
-async function contents (o) {
-  if (o.kind === 'markdown') return { html: await documentHtml(o.editor) }
-  if (o.kind === 'file') {
-    const src = await o.view.readingSource()
-    if (!src) throw new Error($t('This file isn’t on this computer yet.'))
-    if (o.view.readingKind() !== 'pdf') return { pages: [{ src: await asData(await (await fetch(src)).blob()), text: '' }] }
-    return { pages: await pagesOf(new Uint8Array(await (await fetch(src)).arrayBuffer())) }
+// What a page keeps of a document: these elements, and these of what they
+// say about themselves. Whatever isn't here (which comment some words have,
+// which file a chip is, who suggested what) stays in commonplace.
+const TAGS = new Set('p h1 h2 h3 h4 ul ol li blockquote pre code hr br strong b em i u s del sub sup mark a img span div table colgroup col thead tbody tr td th label input nav'.split(' '))
+const MATH = new Set('math semantics mrow mi mo mn ms mtext mspace msup msub msubsup mfrac msqrt mroot munder mover munderover mtable mtr mtd mstyle mpadded mphantom menclose mglyph'.split(' '))
+const STYLES = ['text-align', 'color', 'background-color', 'font-size', 'font-family', 'line-height', 'margin-left', 'width']
+const KEPT = { a: ['href'], img: ['src', 'alt', 'width', 'height'], td: ['colspan', 'rowspan'], th: ['colspan', 'rowspan'], ol: ['start'], ul: ['data-type'], input: ['type', 'checked', 'disabled'] }
+const MATH_KEPT = ['display', 'mathvariant', 'stretchy', 'fence', 'separator', 'accent', 'accentunder', 'width', 'height', 'depth', 'lspace', 'rspace', 'minsize', 'maxsize', 'linethickness', 'columnalign', 'rowspacing', 'columnspacing', 'displaystyle', 'scriptlevel', 'notation']
+
+function onlyShown (box) {
+  for (const n of [...box.querySelectorAll('*')].reverse()) {
+    const tag = n.localName
+    const math = MATH.has(tag)
+    if (!math && !TAGS.has(tag)) { if (['annotation', 'script', 'style'].includes(tag)) n.remove(); else n.replaceWith(...n.childNodes); continue }
+    const style = math ? '' : STYLES.map((k) => [k, n.style.getPropertyValue(k)]).filter(([, v]) => v && !/url|expression/i.test(v)).map(([k, v]) => `${k}:${v}`).join(';')
+    const keeps = math ? MATH_KEPT : KEPT[tag] || []
+    for (const a of [...n.attributes]) if (!keeps.includes(a.name)) n.removeAttribute(a.name)
+    if (style) n.setAttribute('style', style)
+    if (tag === 'a' && !/^(https?:|mailto:)/i.test(n.getAttribute('href') || '')) n.removeAttribute('href')
+    if (tag === 'a') n.setAttribute('rel', 'noopener noreferrer')
+    if (tag === 'img' && !/^data:image\//.test(n.getAttribute('src') || '')) n.remove()
+    if (tag === 'input') { if (n.type === 'checkbox') n.setAttribute('disabled', ''); else n.remove() }
   }
-  if (['paged', 'slides', 'design'].includes(o.kind)) {
-    const { payload, print } = await o.view.exportPayload('pdf', { plain: true })
-    const unprint = print?.()
-    try { return { pages: await pagesOf(new Uint8Array(await cp.pagePdf(o.docId, { ...payload, page: await printable() }))) } } finally { unprint?.() }
-  }
-  return {}
 }
 
 // A document as plain HTML: its words as the editor writes them, with
-// formulas as the MathML every browser draws, and what's only suggested
-// left as it was.
-async function documentHtml (editor) {
-  const box = new DOMParser().parseFromString(`<main>${editor.getHTML()}</main>`, 'text/html').querySelector('main')
+// formulas as the MathML every browser draws, its footnotes at the end, and
+// what's only suggested left as it was.
+async function documentHtml (html) {
+  const box = new DOMParser().parseFromString(`<main>${html}</main>`, 'text/html').querySelector('main')
+  for (const n of box.querySelectorAll('[data-suggested], ins, [data-type="page-list"]')) n.remove()
+  for (const n of box.querySelectorAll('del')) n.replaceWith(...n.childNodes)
   const { default: katex } = await import('katex')
   for (const n of box.querySelectorAll('[data-latex], [data-type*="math" i]')) {
     const tex = n.getAttribute('data-latex') || n.textContent
     try { n.innerHTML = katex.renderToString(tex, { output: 'mathml', throwOnError: false, displayMode: /block/i.test(n.dataset.type || '') || n.tagName === 'DIV' }) } catch { n.textContent = tex }
   }
-  for (const n of box.querySelectorAll('ins')) n.replaceWith()
-  for (const n of box.querySelectorAll('del')) n.replaceWith(...n.childNodes)
+  const notes = [...box.querySelectorAll('sup[data-type="footnote"]')].map((n, i) => { n.textContent = String(i + 1); return n.dataset.text })
+  for (const toc of box.querySelectorAll('nav[data-type="toc"]')) toc.replaceChildren(el('ul', {}, ...[...box.querySelectorAll('h1, h2, h3')].map((h) => el('li', { style: `margin-left:${(Number(h.localName[1]) - 1) * 1.2}em` }, h.textContent))))
+  if (notes.length) box.append(el('hr'), el('ol', {}, ...notes.map((t) => el('li', {}, t))))
   for (const img of box.querySelectorAll('img')) {
     if (img.src.startsWith('data:')) continue
     try { img.src = await asData(await (await fetch(img.src)).blob()) } catch { img.remove() }
   }
-  for (const n of box.querySelectorAll('script, style, iframe, object, embed, link, meta, form')) n.remove()
-  for (const n of box.querySelectorAll('*')) for (const a of [...n.attributes]) if (/^on/i.test(a.name) || a.name === 'contenteditable') n.removeAttribute(a.name)
+  onlyShown(box)
   return box.innerHTML
 }
 

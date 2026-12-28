@@ -15,15 +15,16 @@ const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 
 const INNER_CSS = `
 :root{color-scheme:light}
-body{margin:0;background:#fbfaf7;color:#1f1d1a;font:17px/1.6 "Source Serif 4",Georgia,"Times New Roman",serif}
-main{max-width:44rem;margin:0 auto;padding:3rem 1.25rem 5rem;overflow-wrap:anywhere}
+body{margin:0;background:#fbfaf7;color:#1f1d1a;font:16.5px/1.6 "Source Serif 4",Georgia,"Times New Roman",serif}
+main{max-width:44rem;margin:0 auto;padding:1.75rem 1.25rem 5rem;overflow-wrap:anywhere}
+main h1{font-size:1.75rem;line-height:1.25;margin:2rem 0 .7rem}main h2{font-size:1.35rem;line-height:1.3;margin:1.7rem 0 .5rem}main h3{font-size:1.1rem;margin:1.4rem 0 .4rem}main>:first-child{margin-top:0}li p{margin:.2rem 0}td p,th p{margin:0}
 main.wide{max-width:none}
 header{max-width:44rem;margin:0 auto;padding:2rem 1.25rem 0}main.wide+header,header.wide{max-width:none}
 header h1{margin:0;font-weight:400;font-size:2rem;line-height:1.2}header p{margin:.3rem 0 0;color:#77726a;font:13px/1.4 system-ui,sans-serif}
 img,svg{max-width:100%;height:auto}img.page{display:block;margin:0 auto 1.5rem;box-shadow:0 1px 10px rgba(0,0,0,.12);background:#fff;width:min(100%,60rem)}
 table{border-collapse:collapse}td,th{border:1px solid #dcd8cf;padding:.3rem .55rem;vertical-align:top;text-align:left}.sheet{overflow-x:auto;font:14px/1.4 system-ui,sans-serif}.sheet td.n{text-align:right;font-variant-numeric:tabular-nums}
 pre{overflow-x:auto;padding:1rem;background:#f3f0e9;font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap}code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em}
-blockquote{margin:1rem 0;padding-left:1rem;border-left:3px solid #dcd8cf;color:#55514a}a{color:#24604c}h2.sheet-name{font-weight:400;margin:2rem 0 .6rem}
+blockquote{margin:1rem 0;padding-left:1rem;border-left:3px solid #dcd8cf;color:#55514a}a{color:#24604c}main h2.sheet-name{font-weight:400;margin:2rem 0 .6rem}
 ul[data-type=taskList]{list-style:none;padding-left:0}ul[data-type=taskList] li{display:flex;gap:.6rem}ul[data-type=taskList] p{margin:0}
 @media print{body{background:#fff}}`
 
@@ -83,10 +84,11 @@ export function readingPage (content, { password = '' } = {}) {
 <body>${ask}<script type="application/json" id="payload">${JSON.stringify(payload)}</script><script>${OPENER}</script></body></html>`
 }
 
-// A spreadsheet's sheets as tables: [{ name, rows: [[text]] }].
+// A spreadsheet's sheets, or records, as tables: [{ name, rows: [[text]],
+// more: there are rows this leaves out }].
 export function sheetTables (sheets) {
   const number = /^[-+(]?[$€£¥]?\s?[\d,. ]+%?\)?$/
-  return sheets.map(({ name, rows }) => `${sheets.length > 1 ? `<h2 class="sheet-name">${esc(name)}</h2>` : ''}<div class="sheet"><table>${rows.map((r) => `<tr>${r.map((v) => `<td${v && number.test(v) ? ' class="n"' : ''}>${esc(v)}</td>`).join('')}</tr>`).join('')}</table></div>`).join('')
+  return sheets.map(({ name, rows, more }) => `${sheets.length > 1 ? `<h2 class="sheet-name">${esc(name)}</h2>` : ''}<div class="sheet"><table>${rows.map((r) => `<tr>${r.map((v) => `<td${v && number.test(v) ? ' class="n"' : ''}>${esc(v)}</td>`).join('')}</tr>`).join('')}</table></div>${more ? `<p>${esc($t('Only the first {n} rows are shown.', { n: rows.length - 1 }))}</p>` : ''}`).join('')
 }
 
 // Pages as pictures ([{ src: a data: address, text }]).

@@ -16,7 +16,9 @@ An IP address indicates your approximate location and your internet provider. Co
 | People you’ve removed from a file | No longer | Nothing new from the file |
 | The public network that computers use to find each other (a distributed hash table) | While commonplace is running | Opaque identifiers for files, but no names, contents or people |
 | An always-on computer that keeps your files | While commonplace is running | As a relay, their size and when they change. As a server, their contents |
-| STUN servers (Cloudflare and Google by default) | When you join a call | Nothing |
+| STUN servers (Cloudflare and Google by default) | When you join a call, or someone opens a browser link | Nothing |
+| People who open a [browser link](guide/browser-links.md) you created | While it’s turned on and you’re online | The file you chose, as a page |
+| Introduction servers (three public Nostr relays by default) | While you have a browser link turned on | Random identifiers and encrypted messages. No file, name or link |
 | GitHub | When checking for updates | Nothing |
 | Google, on Windows and Linux | When the spell checker downloads a dictionary | The language |
 | [OpenFreeMap](https://openfreemap.org/privacy/), delivered through Cloudflare | If you choose to show streets on maps | The area you view, but not the file. Its access logs contain no IP addresses |
@@ -29,6 +31,8 @@ When you remove someone, the remaining members move to a new network address for
 
 Content that you open in commonplace, such as a web page, email or document, can’t load anything from the internet, so it can’t report that you opened it. The streets under a map are requested by commonplace, not by the file, and only from OpenFreeMap. The area around a file’s routes and places is saved, encrypted, the first time you open it, so opening it again requests nothing.
 
+The page that a browser link opens is hosted by GitHub Pages. GitHub sees that someone opened it, but not which link, because browsers don’t send the part after `#`. The page has no analytics and stores nothing.
+
 ### Hiding your address from people you share with
 
 Turn on **Settings → Network → IP address privacy → Connect only through always-on computers**. Your computer then stops announcing your files, and connects only to the [always-on computers](guide/always-on.md) that keep them. Edits still arrive in real time. This requires a third computer that stays on, operated by you or someone you trust. The Share and Join dialogs indicate which mode is in use before anything is shared.
@@ -37,6 +41,7 @@ While this setting is on:
 
 - Files that aren’t kept by an always-on computer sync only on your local network. The setting shows how many files this affects.
 - Guest access, and new invites to files that no always-on computer keeps, require a direct connection.
+- Browser links aren’t available, and existing ones stop working.
 - Calls always connect directly. commonplace asks before you join one.
 - If the always-on computer is in your home, others can see that address. Use one in another location.
 
