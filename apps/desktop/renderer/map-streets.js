@@ -46,6 +46,7 @@ export function streetsUnder (plate, lines) {
   const { dark } = plate
   let map = null
   let ready = false
+  let drawn = false // whether they were there when the plate was last drawn
   let stopped = false
   let ask = null
 
@@ -64,9 +65,13 @@ export function streetsUnder (plate, lines) {
     if (wanted.length) cp.keepMap(wanted).catch(() => {})
     map = new Map({ container: under, style: mapStyle(dark()), interactive: false, attributionControl: false, fadeDuration: 0, maxZoom: 22, renderWorldCopies: true, maxTileCacheSize: 60, pixelRatio: Math.min(2, devicePixelRatio), ...at() })
     map.on('error', () => {}) // (No line: what's here is shown.)
-    // (Drawn at least once: until then the plate has the coastlines.)
-    map.on('idle', () => { if (!ready) { ready = true; plate.draw() } })
-    map.on('sourcedata', () => { if (!ready && map.areTilesLoaded()) { ready = true; plate.draw() } })
+    // (Drawn at least once: until then the plate has the coastlines. Tiles
+    // come in when they do, with no one moving the map: whenever that changes
+    // whether there's anything to show, the plate is drawn again.)
+    const look = () => { if (map.areTilesLoaded()) ready = true; if (shown() !== drawn) plate.draw() }
+    map.on('idle', look)
+    map.on('sourcedata', look)
+    plate.draw()
   }
   const at = () => ({ center: [lonOf(plate.view.x), latOf(plate.view.y)], zoom: zoomOf(plate.view.k) })
 
@@ -87,6 +92,7 @@ export function streetsUnder (plate, lines) {
     },
     // As the plate is drawn: the same place, in the same moment.
     follow () {
+      drawn = shown()
       if (!plate.view || !plate.W) return
       if (!near()) { under.hidden = credit.hidden = true; return }
       if (!map) { ask ||= start().catch((err) => console.error(err)); return }
