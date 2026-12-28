@@ -1,6 +1,7 @@
 // The side panel beside a document (version history, comments). One panel
 // shows at a time; opening another replaces it.
 
+import { arrive } from './arrive.js'
 import { $t, within } from '@commonplace/words'
 import { $, el, svg } from './ui.js'
 import { icons } from './icons.js'
@@ -20,6 +21,7 @@ export function openPanel (name, { title, onClose = () => {} }) {
   panel.setAttribute('aria-label', title)
   panel.hidden = false
   current = { name, onClose }
+  arrive(panel, 16)
   for (const b of document.querySelectorAll('[data-panel]')) b.setAttribute('aria-pressed', String(b.dataset.panel === name))
   return body
 }

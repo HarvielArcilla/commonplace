@@ -2,6 +2,7 @@
 // change and drag to another day. Everything edits the file's Y.Doc through
 // @commonplace/calendar/model; times show in this computer's time zone.
 
+import { arrive } from './arrive.js'
 import { $t, locale } from '@commonplace/words'
 import * as Y from 'yjs'
 import {
@@ -138,9 +139,15 @@ function render (v) {
 // ---- the margin: a small month, what's coming up, your projects ------------
 
 function goTo (v, day) {
+  const was = v.cursor
   v.cursor = v.layout === 'month' ? new Date(day.getFullYear(), day.getMonth(), 1) : day
   v.mini = null
+  turn(v, Math.sign(day - was))
+}
+// Draws it, with what's now shown coming in from the side it's on.
+function turn (v, way = 0) {
   render(v)
+  arrive(v.root.querySelector('.cal-head')?.nextElementSibling, way * 18, way ? 0 : 8)
 }
 
 function drawMargin (v) {
@@ -196,17 +203,17 @@ function drawMargin (v) {
 function head (v) {
   const go = (by) => {
     v.cursor = v.layout === 'month' ? new Date(v.cursor.getFullYear(), v.cursor.getMonth() + by, 1) : addDays(v.cursor, 7 * by)
-    render(v)
+    turn(v, by)
   }
   const setLayout = (layout) => {
     v.layout = layout
     try { localStorage.setItem(VIEW_KEY, layout) } catch {}
-    render(v)
+    turn(v)
     if (layout === 'week') requestAnimationFrame(() => { const s = v.root.querySelector('.week-scroll'); if (s) s.scrollTop = HOUR_PX * 7.5 })
   }
   const nav = (label, icon, fn) => el('button', { type: 'button', class: 'tool', title: label, 'aria-label': label, onclick: fn }, svg(icon))
   return el('header', { class: 'cal-head' },
-    el('button', { type: 'button', class: 'btn', onclick: () => { v.cursor = new Date(); render(v) } }, $t('Today')),
+    el('button', { type: 'button', class: 'btn', onclick: () => goTo(v, new Date()) }, $t('Today')),
     nav($t('Previous'), ICON.prev, () => go(-1)),
     nav($t('Next'), ICON.next, () => go(1)),
     el('h2', { class: 'cal-period' }, periodLabel(v)),

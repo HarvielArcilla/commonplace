@@ -3,6 +3,7 @@
 // which every map here is drawn on; the margin has the layers, and the panel
 // on the right what's picked.
 
+import { arrive } from './arrive.js'
 import { $t, locale } from '@commonplace/words'
 import * as Y from 'yjs'
 import { META } from '@commonplace/core/container'
@@ -364,8 +365,7 @@ function show (v, i) {
   const xs = t.xy.map((p) => p[0])
   const ys = t.xy.map((p) => p[1])
   const wide = Math.max(Math.max(...xs) - Math.min(...xs), (Math.max(...ys) - Math.min(...ys)) * 1.4, 1e-7)
-  v.plate.view.k = Math.min(2 ** 27, v.plate.W * 0.7 / wide)
-  v.plate.goTo([(Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2])
+  v.plate.fly({ x: (Math.max(...xs) + Math.min(...xs)) / 2, y: (Math.max(...ys) + Math.min(...ys)) / 2, k: Math.min(2 ** 27, v.plate.W * 0.7 / wide) })
 }
 
 // ---- toolbar and foot -------------------------------------------------------------------
@@ -472,7 +472,9 @@ function layerMenu (v, anchor, l) {
 
 function drawPanel (v) {
   const i = picked(v)
+  const was = !v.panel.hidden
   v.panel.hidden = !i
+  if (i && !was) arrive(v.panel, 16)
   v.root.classList.toggle('picking', Boolean(i))
   if (!i) return
   const ro = v.writable ? null : true

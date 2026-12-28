@@ -125,7 +125,9 @@ export function spotAt (cam, a, b) {
   return at
 }
 
-// Puts a line into the path being made on g.
+// Puts a line into the path being made on g. (Outlines end where they began,
+// and are never closed with closePath(): Chromium looks over the whole path
+// each time, which with a world of islands took longer than all the rest.)
 export function trace (g, l, cam) {
   if (cam.flat === 1) onFlat(g, l, cam); else onGlobe(g, l, cam)
 }
@@ -140,6 +142,7 @@ function onFlat (g, l, cam) {
     let side = 0
     let held = -1
     let begun = false
+    let start = null
     for (let i = 0; i < l.n; i++) {
       if (l.matters[i] < least) continue
       const [x, y] = [l.mx[i] + by, l.my[i]]
@@ -148,12 +151,12 @@ function onFlat (g, l, cam) {
       if (held >= 0) { g.lineTo(W / 2 + (l.mx[held] + by - cam.x) * k, H / 2 + (l.my[held] - cam.y) * k); held = -1 }
       side = s
       const [a, b] = [W / 2 + (x - cam.x) * k, H / 2 + (y - cam.y) * k]
-      if (begun) g.lineTo(a, b); else g.moveTo(a, b)
+      if (begun) g.lineTo(a, b); else { g.moveTo(a, b); start = [a, b] }
       begun = true
     }
     // (Antarctica goes all the way around: closed along the bottom.)
     if (l.foot) { g.lineTo(W / 2 + (l.mx[l.n - 1] + by - cam.x) * k, H / 2 + (1 - cam.y) * k); g.lineTo(W / 2 + (l.mx[0] + by - cam.x) * k, H / 2 + (1 - cam.y) * k) }
-    if (l.closed) g.closePath()
+    if (l.closed && start) g.lineTo(...start)
   }
 }
 
@@ -164,12 +167,26 @@ function onFlat (g, l, cam) {
 function onGlobe (g, l, cam) {
   const { W, H, k, R, flat, sl, cl, sp, cp } = cam
   const toMiddle = Math.acos(Math.max(-1, Math.min(1, l.mid[0] * cp * cl + l.mid[1] * cp * sl + l.mid[2] * sp)))
-  if (toMiddle > Math.PI / 2 + l.reach) return
+  // (Round the back, or far off to the side of what's on the sheet.)
+  const half = Math.hypot(W, H) / 2
+  const seen = half > R * 0.9 ? Math.PI / 2 : Math.asin(half / R) * 1.3 + 0.1
+  if (toMiddle > seen + l.reach) return
   const least = FINE / R
   const rim = R * (1 + 2 * flat) // (out of sight, once it starts to open out)
   const [mx, my] = [W / 2, H / 2]
   let begun = false
-  const to = (a, b) => { if (begun) g.lineTo(a, b); else { g.moveTo(a, b); begun = true } }
+  let start = null
+  // (As on the flat one: of a stretch that's off one side, only its ends.)
+  let side = 0
+  let held = null
+  const to = (a, b) => {
+    if (!begun) { g.moveTo(a, b); start = [a, b]; begun = true; side = 0; held = null; return }
+    const s = a < 0 ? 1 : a > W ? 2 : b < 0 ? 3 : b > H ? 4 : 0
+    if (s && s === side) { held = [a, b]; return }
+    if (held) { g.lineTo(held[0], held[1]); held = null }
+    side = s
+    g.lineTo(a, b)
+  }
   let angle = 0 // along the edge
   const along = (next) => {
     let turn = next - angle
@@ -208,14 +225,15 @@ function onGlobe (g, l, cam) {
     } else {
       behind = true
       const at = Math.atan2(-y, x)
-      if (!l.closed) begun = false
+      if (!l.closed) { if (held) g.lineTo(held[0], held[1]); begun = false }
       else if (first) { angle = at; to(mx + rim * Math.cos(at), my + rim * Math.sin(at)) } else if (Math.abs(Math.sin((at - angle) / 2)) > 0.01) along(at)
     }
     X0 = x; Y0 = y; Z0 = z; first = false
   }
-  if (!l.closed) return
-  g.closePath()
-  if (behind && around(l, cam.x + 0.5, 1 - cam.y)) { g.moveTo(mx + rim, my); g.arc(mx, my, rim, 0, TAU); g.closePath() }
+  if (held) g.lineTo(held[0], held[1])
+  if (!l.closed || !start) return
+  g.lineTo(...start)
+  if (behind && around(l, cam.x + 0.5, 1 - cam.y)) { g.moveTo(mx + rim, my); g.arc(mx, my, rim, 0, TAU) }
 }
 
 // Whether an outline goes around a place.

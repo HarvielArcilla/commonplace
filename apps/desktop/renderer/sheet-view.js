@@ -2,6 +2,7 @@
 // Everything edits the file's Y.Doc through @commonplace/sheets/model, so
 // edits sync like any other file's; this module only draws and listens.
 
+import { arrive, wayTo } from './arrive.js'
 import { $t, locale } from '@commonplace/words'
 import * as Y from 'yjs'
 import {
@@ -558,11 +559,13 @@ function drawTabs (v) {
 
 function switchTo (v, id) {
   commitEdit(v)
+  const way = wayTo(sheetList(v.ydoc).map((s) => s.id), v.sheetId, id)
   v.sheetId = id
   v.sel = { r: 0, c: 0, r2: 0, c2: 0 }
   v.shape = ''
   render(v)
   v.focus()
+  if (way) arrive(v.table, way * 18)
 }
 
 async function renameTab (v, s) {

@@ -86,8 +86,7 @@ function build (v, key) {
     if (s.dots.length === 1) { v.openRecord(v.table.id, s.dots[0].rec.id); return }
     const apart = Math.max(...s.dots.map((d) => Math.hypot(d.xy[0] - s.dots[0].xy[0], d.xy[1] - s.dots[0].xy[1])))
     if (apart * 2 ** 24 < NEAR) { list(s.dots, { getBoundingClientRect: () => new DOMRect(e.clientX, e.clientY, 0, 0), focus () {}, setAttribute () {}, isConnected: true }); return }
-    plate.goTo([s.dots.reduce((n, d) => n + d.xy[0], 0) / s.dots.length, s.dots.reduce((n, d) => n + d.xy[1], 0) / s.dots.length])
-    plate.zoom(Math.min(64, Math.max(2, plate.W / 3 / (apart * plate.view.k))))
+    plate.fly({ x: s.dots.reduce((n, d) => n + d.xy[0], 0) / s.dots.length, y: s.dots.reduce((n, d) => n + d.xy[1], 0) / s.dots.length, k: plate.view.k * Math.min(64, Math.max(2, plate.W / 3 / (apart * plate.view.k))) })
   })
   // Twice on an empty spot: a record there.
   plate.canvas.addEventListener('dblclick', (e) => {

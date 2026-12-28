@@ -1,6 +1,7 @@
 // Window entry point: wires commonDrive and commonDocs to the background process.
 // Bundled by build.mjs into renderer/dist/app.js.
 
+import { arrive, wayTo } from './arrive.js'
 import { $t } from '@commonplace/words'
 import { dress } from '@commonplace/words/page'
 import { $, el, toast, confirmAction, cleanError } from './ui.js'
@@ -202,7 +203,10 @@ setTimeout(() => tellOnlyHere().catch(() => {}), 60000)
 function showSettingsPage (key) {
   const pages = [...document.querySelectorAll('#profile-dialog .settings-page')]
   if (!pages.some((p) => p.dataset.page === key)) key = 'overview'
-  for (const p of pages) p.hidden = p.dataset.page !== key
+  const shown = pages.find((p) => p.dataset.page === key)
+  const from = pages.find((p) => !p.hidden)
+  for (const p of pages) p.hidden = p !== shown
+  if (from && from !== shown) arrive(shown, 0, wayTo(pages, from, shown) * 10)
   for (const b of document.querySelectorAll('#settings-nav button[data-page]')) b.setAttribute('aria-current', String(b.dataset.page === key))
   $('#profile-dialog .settings-body').scrollTop = 0
   try { localStorage.setItem(PAGE_KEY, key) } catch {}

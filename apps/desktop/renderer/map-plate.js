@@ -5,16 +5,18 @@
 // network. Streets go under it for whoever wants them (map-streets.js).
 
 import { $t, locale } from '@commonplace/words'
+import { calmly } from './arrive.js'
 import { cp } from './state.js'
 import { el } from './ui.js'
 import { camera, lineOf, placed, spotAt, trace } from './map-lines.js'
 import { EARTH, RAD, X, Y, latOf, lonOf } from './map-math.js'
 import { SHOWN_FROM, zoomOf } from './map-plan.js'
 import { askForStreets, streetsUnder } from './map-streets.js'
-import { TOWNS_FROM, drawGrid, drawNames, drawWorld, loadTowns, loadWorld } from './map-world.js'
+import { TOWNS_FROM, drawGrid, drawNames, drawWorld, getReady, loadTowns, loadWorld } from './map-world.js'
 
 export * from './map-math.js'
 
+let flights = 0
 export const far = (m) => (m >= 1000 ? `${(m / 1000).toLocaleString(locale(), { maximumFractionDigits: m < 100000 ? 1 : 0 })} km` : `${Math.round(m)} m`)
 const deg = (v, pos, neg) => `${Math.abs(v).toLocaleString(locale(), { maximumFractionDigits: 3 })}° ${v >= 0 ? pos : neg}`
 // A round step near `about`: 1, 2 or 5 times a power of ten.
@@ -56,13 +58,45 @@ export function mapPlate ({ label, bounds, paint, plain = false, closest = 2 ** 
   p.px = (at) => placed(cam || look(), at[0], at[1]) || [-9999, -9999]
   p.at = (a, b) => spotAt(look(), a, b)
   let moved = false // by hand: a window made smaller shows it all again until then
-  p.home = () => {
-    moved = false
+  const whole = () => {
     const [w, s, e, n] = bounds()
     const [x0, x1, y0, y1] = [X(w), X(e), Y(n), Y(s)]
     const k = Math.min((p.W - (plain ? 40 : 140)) / Math.max(x1 - x0, 1e-7), (p.H - (plain ? 40 : 120)) / Math.max(y1 - y0, 1e-7), typeof closest === 'function' ? closest(Boolean(streets)) : closest)
-    p.view = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, k: Math.max(k, least((y0 + y1) / 2)) }
-    p.draw()
+    return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, k: Math.max(k, least((y0 + y1) / 2)) }
+  }
+  p.home = () => { flight = 0; moved = false; p.view = whole(); p.draw() }
+
+  // To somewhere else, in a third of a second or so: over the ground, and up
+  // and down again when it's far. Anything done meanwhile ends it.
+  let flight = 0
+  p.fly = (to, { home = false } = {}) => {
+    moved = !home
+    const from = { ...p.view }
+    let dx = to.x - from.x
+    dx -= Math.round(dx)
+    const dy = to.y - from.y
+    const [k0, k1] = [Math.log2(from.k), Math.log2(to.k)]
+    const screens = Math.hypot(dx, dy) * Math.min(from.k, to.k) / Math.max(1, p.W)
+    if (calmly()) { p.view = to; p.draw(); return }
+    const up = Math.max(0, Math.log2(screens))
+    const long = 260 + Math.min(340, up * 45)
+    const mine = ++flights
+    flight = mine
+    const began = performance.now()
+    const step = (now) => {
+      if (flight !== mine || stopped) return
+      const t = Math.max(0, Math.min(1, (now - began) / long))
+      const e = t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2
+      // (Zooming in, most of the way is behind it while it's still far out.)
+      const over = k1 > k0 + 0.01 && !up ? (1 - 2 ** (-(k1 - k0) * e)) / (1 - 2 ** (k0 - k1)) : k1 < k0 - 0.01 && !up ? (2 ** ((k0 - k1) * e) - 1) / (2 ** (k0 - k1) - 1) : e
+      const y = from.y + dy * over
+      const x = from.x + dx * over
+      const k = 2 ** (k0 + (k1 - k0) * e - up * 4 * e * (1 - e))
+      p.view = t === 1 ? { ...to } : { x: x - Math.floor(x), y, k: Math.max(k, Math.min(least(y), from.k, to.k)) }
+      p.draw()
+      if (t < 1) requestAnimationFrame(step)
+    }
+    requestAnimationFrame(step)
   }
   let due = 0
   p.draw = () => { due ||= requestAnimationFrame(() => { due = 0; p.paint() }) }
@@ -164,6 +198,7 @@ export function mapPlate ({ label, bounds, paint, plain = false, closest = 2 ** 
   }
   // What's at a, b stays there.
   p.zoom = (by, a = p.W / 2, b = p.H / 2) => {
+    flight = 0
     const { view } = p
     const held = p.at(a, b)
     view.k = Math.max(least(view.y), Math.min(2 ** 30, view.k * by))
@@ -177,8 +212,8 @@ export function mapPlate ({ label, bounds, paint, plain = false, closest = 2 ** 
     p.draw()
   }
   // Shows a place, close enough in to tell where it is.
-  p.goTo = ([x, y], k = 0) => { goTo(x, y); p.view.k = Math.max(p.view.k, k); moved = true; p.draw() }
-  const move = (dx, dy) => { const { view } = p; goTo(view.x - dx / view.k, view.y - dy / view.k); moved = true; p.draw() }
+  p.goTo = ([x, y], k = 0) => p.fly({ x: x - Math.floor(x), y, k: Math.max(p.view.k, k) })
+  const move = (dx, dy) => { flight = 0; const { view } = p; goTo(view.x - dx / view.k, view.y - dy / view.k); moved = true; p.draw() }
   canvas.addEventListener('wheel', (ev) => { ev.preventDefault(); const at = canvas.getBoundingClientRect(); p.zoom(Math.exp(-ev.deltaY * (ev.ctrlKey ? 0.01 : 0.0018)), ev.clientX - at.left, ev.clientY - at.top) }, { passive: false })
   let held = null // where the pointer has the map by
   p.spot = (ev) => { const at = canvas.getBoundingClientRect(); return [ev.clientX - at.left, ev.clientY - at.top] }
@@ -208,8 +243,8 @@ export function mapPlate ({ label, bounds, paint, plain = false, closest = 2 ** 
   watch.observe(stage)
   const theme = new MutationObserver(() => { streets?.theme(); p.draw() })
   theme.observe(document.documentElement, { attributeFilter: ['data-theme'] })
-  loadWorld().then(p.draw).catch(() => {})
   let stopped = false
+  loadWorld().then(() => { p.draw(); getReady() }).catch(() => {})
   cp.getSettings().then(({ globeMaps }) => { globe = globeMaps; if (!globe && p.W && !stopped) { if (moved) p.draw(); else p.home() } }).catch(() => {})
   const asked = lines && !plain ? askForStreets(p, () => { if (stopped) return; streets = streetsUnder(p, lines); if (p.W && typeof closest === 'function' && !moved) p.home(); else p.draw() }, { quiet }).catch(() => {}) : null
   p.stop = () => { stopped = true; streets?.stop(); watch.disconnect(); theme.disconnect(); cancelAnimationFrame(due) }
@@ -237,9 +272,9 @@ export function mapPlate ({ label, bounds, paint, plain = false, closest = 2 ** 
     p.paint()
   }
   p.buttons = () => [
-    el('button', { type: 'button', class: 'btn btn-quiet', 'aria-label': $t('Zoom out'), onclick: () => p.zoom(1 / 1.6) }, '−'),
-    el('button', { type: 'button', class: 'btn btn-quiet', 'aria-label': $t('Zoom in'), onclick: () => p.zoom(1.6) }, '+'),
-    el('button', { type: 'button', class: 'btn btn-quiet', onclick: p.home }, $t('Fit'))
+    el('button', { type: 'button', class: 'btn btn-quiet', 'aria-label': $t('Zoom out'), onclick: () => p.fly({ ...p.view, k: Math.max(least(p.view.y), p.view.k / 1.8) }) }, '−'),
+    el('button', { type: 'button', class: 'btn btn-quiet', 'aria-label': $t('Zoom in'), onclick: () => p.fly({ ...p.view, k: Math.min(2 ** 30, p.view.k * 1.8) }) }, '+'),
+    el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => p.fly(whole(), { home: true }) }, $t('Fit'))
   ]
   return p
 }

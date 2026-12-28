@@ -1,6 +1,7 @@
 // commonDrive: list and icon views, personal folders, filters and sorting.
 // The sidebar of places is drive-nav.js.
 
+import { arrive } from './arrive.js'
 import { $parts, $t, locale, within } from '@commonplace/words'
 import { initLocal, drawLocal, renderLocalCrumbs, localNewMenu, copyPath, goLocal } from './local-view.js'
 import { isPageFile } from './page-frame.js'
@@ -489,7 +490,10 @@ function spread (id, on) {
   const others = (state.prefs.spread || []).filter((x) => x !== id)
   state.prefs.spread = on ? [...others, id].slice(-200) : others
   savePrefs()
+  const rows = () => [...$('#file-list').children].filter((n) => n.item)
+  const had = new Set(rows().map((n) => n.item.key))
   renderDrive()
+  if (on) for (const n of rows()) if (!had.has(n.item.key)) arrive(n, 0, -10)
 }
 
 function folderRows (f, depth, searching = false) {
@@ -700,12 +704,16 @@ function pickedActions (items) {
 // ---- commands -----------------------------------------------------------------
 
 export function goTo (folderId) {
+  const from = state.folderId
   state.local = null
   state.tasksOf = null
   state.folderId = folderId || null
   state.query = ''
   $('#search').value = ''
   renderDrive()
+  // (Into a folder from the right, back out of it from the left.)
+  const out = folderPath(from).some((f) => f.id === state.folderId) || !state.folderId
+  if (from !== state.folderId) arrive($('#file-list'), out ? -16 : 16)
 }
 
 // Everything with these words in its name, from every folder.

@@ -6,6 +6,7 @@
 // (@commonplace/projects/model); everything about other files comes from the
 // Drive (drive/parts/projects.js).
 
+import { arrive } from './arrive.js'
 import { $t } from '@commonplace/words'
 import { daysBetween } from '@commonplace/tasks/days'
 import { readProject, setPlan, PLAN, STATUSES } from '@commonplace/projects/model'
@@ -53,6 +54,7 @@ export function mountProject (o, { initialContent = null } = {}) {
       stopRequests?.()
       stopRequests = requestsPanel(boxes.requests, queue.id, { request: what })
     }
+    const from = v.room
     v.room = room
     const box = room === 'sprints' ? 'tasks' : room
     for (const [name, node] of Object.entries(boxes)) node.hidden = name !== box
@@ -62,6 +64,7 @@ export function mountProject (o, { initialContent = null } = {}) {
     if (room === 'home') { grow(); refresh() }
     drawTabs()
     o.refreshMargin()
+    if (from !== room) arrive(boxes[box], 0, 8)
   }
 
   const showPlan = () => {

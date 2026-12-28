@@ -3,6 +3,7 @@
 // to fit; boxes move and resize by dragging, and their text is edited in
 // place. Everything edits the file's Y.Doc through @commonplace/slides/model.
 
+import { arrive, wayTo } from './arrive.js'
 import { $t } from '@commonplace/words'
 import * as Y from 'yjs'
 import {
@@ -320,6 +321,7 @@ function announce (v) {
 
 function goTo (v, id) {
   if (v.slideId === id) return
+  const way = wayTo(slideIds(v.ydoc), v.slideId, id)
   stopTyping(v)
   v.picked = null
   v.slideId = id
@@ -328,6 +330,7 @@ function goTo (v, id) {
   v.editing = null
   announce(v)
   render(v)
+  arrive(v.canvas, 0, way * 14)
 }
 
 function select (v, id, { keepEditing = false, alone = false } = {}) {

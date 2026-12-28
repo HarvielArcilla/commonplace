@@ -4,6 +4,7 @@
 // out (links' names, lookups, formulas) comes from its reader, kept until
 // something changes.
 
+import { arrive } from './arrive.js'
 import { $t, locale } from '@commonplace/words'
 import * as Y from 'yjs'
 import { TABLES, readViews, addRecord, updateView, namesOf, recordsMap, doubled } from '@commonplace/tables/model'
@@ -109,9 +110,9 @@ export function mountTable (o, { initialContent = null } = {}) {
   for (const m of laid) m.observe(changed)
 
   // ---- doing things ---------------------------------------------------------------------
-  v.goTable = (id) => { read = null; v.table = { id }; v.view = null; reset() }
-  v.goView = (id) => { read = null; v.view = { id }; (v.last ||= {})[v.table.id] = id; reset() }
-  v.goPage = (id, record = null) => { v.page = id; v.block = null; if (record) v.pageRecord = record; closePick(); v.scroll = null; v.render() }
+  v.goTable = (id) => { read = null; v.table = { id }; v.view = null; reset(); arrive(v.main, 0, 8) }
+  v.goView = (id) => { read = null; v.view = { id }; (v.last ||= {})[v.table.id] = id; reset(); arrive(v.main, 0, 8) }
+  v.goPage = (id, record = null) => { v.page = id; v.block = null; if (record) v.pageRecord = record; closePick(); v.scroll = null; v.render(); arrive(v.main, 0, 8) }
   const reset = () => { closePick(); Object.assign(v, { page: null, block: null, at: null, scroll: null, chosen: new Set(), folded: null, further: null }); if (v.openTable !== v.table.id) v.open = null; v.render() }
   // A change to a view is everyone's; when you can only look, it's your own.
   v.patchView = (patch, id = v.view.id) => { if (v.writable) { updateView(ydoc, v.table.id, id, patch); read = null } else v.mine[id] = { ...v.mine[id], ...patch }; v.render() }

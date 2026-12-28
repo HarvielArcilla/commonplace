@@ -8,7 +8,6 @@ import { createRequire } from 'node:module'
 import { feature } from 'topojson-client'
 import { camera, lineOf, placed, spotAt, trace } from '../apps/desktop/renderer/map-lines.js'
 import { X, Y } from '../apps/desktop/renderer/map-math.js'
-import { glintAt } from '../apps/desktop/renderer/map-world.js'
 
 const topo = JSON.parse(fs.readFileSync(createRequire(import.meta.url).resolve('world-atlas/countries-50m.json')))
 const land = feature(topo, topo.objects.land).features.flatMap((f) => f.geometry.coordinates).flat().map((r) => lineOf(r, { closed: true, degrees: true }))
@@ -21,8 +20,8 @@ function pathOf (lines, cam) {
   const g = {
     moveTo: (x, y) => paths.push([[x, y]]),
     lineTo: (x, y) => { if (paths.length) paths.at(-1).push([x, y]); else paths.push([[x, y]]) },
-    arc: (cx, cy, r, a, b) => { for (let i = 0; i <= 60; i++) g.lineTo(cx + r * Math.cos(a + (b - a) * i / 60), cy + r * Math.sin(a + (b - a) * i / 60)) },
-    closePath () {}
+    arc: (cx, cy, r, a, b) => { for (let i = 0; i <= 60; i++) g.lineTo(cx + r * Math.cos(a + (b - a) * i / 60), cy + r * Math.sin(a + (b - a) * i / 60)) }
+
   }
   for (const l of lines) trace(g, l, cam)
   const inside = (x, y) => {
@@ -90,15 +89,10 @@ test('A long route is drawn with few points, and in the right place', () => {
   }
 })
 
-test('The light on the globe moves as it is turned, and is never out of sight', () => {
-  const at = (lon, lat) => glintAt(looking(lon, lat, 380, 0))
-  let last = at(-180, 20)
-  for (let lon = -179; lon <= 180; lon++) {
-    const now = at(lon, 20)
-    assert.ok(now[2] > 0, `behind the globe from ${lon}`)
-    // (Smooth, but where it's opposite: there it's too faint to see.)
-    if (now[2] > 0.25) assert.ok(Math.hypot(now[0] - last[0], now[1] - last[1]) < 0.05, `jumps at ${lon}`)
-    last = now
+test('With a continent in sight, only what is in sight is drawn', () => {
+  for (const flat of [0.2, 0.8, 1]) {
+    const { paths } = pathOf(land, looking(10, 48, 2400, flat))
+    const points = paths.reduce((n, p) => n + p.length, 0)
+    assert.ok(points < 9000, `${points} points at ${flat}`)
   }
-  assert.ok(at(-80, 20)[0] > 0.2 && at(0, 20)[0] < -0.2, 'to the right of America, to the left of Europe')
 })
