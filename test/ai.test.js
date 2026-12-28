@@ -23,6 +23,10 @@ import { sheetsApp } from '@commonplace/sheets'
 import { tablesApp } from '@commonplace/tables'
 import { taskApp } from '@commonplace/tasks'
 import { projectsApp } from '@commonplace/projects'
+import { slidesApp } from '@commonplace/slides'
+import { whiteboardApp } from '@commonplace/whiteboard'
+import { designApp } from '@commonplace/design'
+import { mapsApp } from '@commonplace/maps'
 import { readThreads } from '@commonplace/core/threads'
 import { AiAccess } from '../apps/desktop/src/ai/access.js'
 import { AiServer } from '../apps/desktop/src/ai/server.js'
@@ -33,7 +37,7 @@ const type = (drive, docId, md) => drive.appsByType.get('markdown').disk.write(d
 
 async function setUp (t) {
   const dataDir = tmp()
-  const drive = new Drive({ dataDir, apps: [...docsApps, codeApp, sheetsApp, tablesApp, taskApp, projectsApp], transport: false, lan: false })
+  const drive = new Drive({ dataDir, apps: [...docsApps, codeApp, sheetsApp, tablesApp, taskApp, projectsApp, slidesApp, whiteboardApp, designApp, mapsApp], transport: false, lan: false })
   drive.setProfile({ name: 'Ada' })
   await drive.start()
   t.after(() => drive.stop())
@@ -127,6 +131,69 @@ test('spreadsheets, tables and projects', async (t) => {
   await ok('change_tasks', { file: project, update: [{ id: task, done: true, notes: 'Paid.' }] })
   assert.match(await ok('read_file', { file: project }), /\[x\] .*Book the hall \(id \w+, due 2027-02-01[^\n]*\n {2}Paid\./)
   await no('change_tasks', { file: project, add: [{ title: 'x', due: 'Friday' }] }, /isn’t a date/)
+})
+
+test('presentations, whiteboards, designs and maps', async (t) => {
+  const { drive, access, id, ok, no } = await setUp(t)
+  const folder = drive.createFolder('Festival')
+  access.give(id, { folderId: folder }, 'change')
+  const make = async (kind, text) => /id (\w+)/.exec(await ok('create_file', { folder, title: kind, kind, text }))[1]
+  const read = (file) => ok('read_file', { file })
+  const things = (text) => text.split('\n').filter((l) => l.startsWith('{')).map((l) => JSON.parse(l))
+
+  const deck = await make('presentation', '# Harbour Festival\nSummer 2027\n\n# Budget\n- Stage\n- Lights')
+  let text = await read(deck)
+  assert.match(text, /## Slide 2 \(id \w+\)\n.*"role":"title".*"text":"Budget"/)
+  assert.match(text, /"text":"Stage\\nLights"/)
+  const [one, two] = [...text.matchAll(/id (\w+)\)/g)].map((m) => m[1])
+  const title = things(text).find((b) => b.text === 'Budget').box
+  const done = await ok('change_slides', {
+    file: deck,
+    add: [{ layout: 'blank', at: 2, notes: 'Slowly.', boxes: [{ type: 'chart', chart: 'bar', rows: [['', '2026'], ['Tickets', 1200]] }, { type: 'table', rows: [['Item', 'Cost'], ['Stage', 4200]], y: 300 }] }],
+    update: [{ slide: one, background: '#102030' }],
+    update_boxes: [{ slide: two, box: title, text: 'What it costs', x: 100, color: '#aa0000' }],
+    add_boxes: [{ slide: two, type: 'rect', x: 10, y: 20, w: 30, h: 40, text: 'Box', fill: '#eeeeee' }]
+  })
+  assert.match(done, /added 1 slide, changed 1 slide, added 1 box, changed 1 box/)
+  text = await read(deck)
+  assert.match(text, /Slide 1 \(id \w+, background #102030\)/)
+  assert.match(text, /Slide 2 [^#]*"type":"chart"[^\n]*\["Tickets","1200"\][^#]*"type":"table"[^\n]*\["Stage","4200"\][^#]*Notes: Slowly\./)
+  assert.match(text, /"x":100,[^\n]*"text":"What it costs"[^\n]*"#aa0000"/)
+  await no('change_slides', { file: deck, delete: [one, two, 'nope'] }, /no slide nope.*Nothing was changed/)
+  await no('change_slides', { file: deck, update_boxes: [{ slide: two, box: title, x: 'left' }] }, /isn’t something “x” can be/)
+  await no('edit_file', { file: deck, edits: [{ find: 'a', replace: 'b' }] }, /Use change_slides/)
+  access.putBack(access.list()[0].log[0].id)
+  assert.match(await read(deck), /"text":"Budget"/)
+
+  const board = await make('whiteboard', 'flowchart TD\n  A[Idea] --> B{Approved?}\n  B -- Yes --> C[Build]')
+  let shapes = things(await read(board))
+  assert.deepEqual(shapes.filter((s) => s.type === 'connector').map((s) => s.text || ''), ['', 'Yes'])
+  const idea = shapes.find((s) => s.text === 'Idea').id
+  await ok('change_shapes', { file: board, add: [{ type: 'connector', from: idea, to: 'n' }, { key: 'n', type: 'sticky', text: 'Ask Tom', x: 500, y: 0 }], update: [{ id: idea, text: 'The idea', color: '#fff1a8' }], arrange: 'right' })
+  shapes = things(await read(board))
+  const note = shapes.find((s) => s.text === 'Ask Tom')
+  assert.ok(shapes.some((s) => s.from === idea && s.to === note.id))
+  assert.equal(shapes.find((s) => s.id === idea).text, 'The idea')
+  await no('change_shapes', { file: board, add: [{ type: 'frame', x: 0, y: 0 }] }, /isn’t a type here/)
+  await no('change_shapes', { file: board, diagram: 'pie title x' }, /flowchart/)
+
+  const design = await make('design')
+  const [frame] = things(await read(design))
+  await ok('change_shapes', { file: design, add: [{ type: 'text', on: frame.id, x: 40, y: 60, w: 600, text: 'Reading by the water', size: 72, weight: 700 }, { type: 'frame', key: 'f', x: 2000, y: 0, w: 390, h: 844, name: 'Phone' }, { type: 'rect', on: 'f', x: 10, y: 10, w: 50, h: 50, radius: 8 }] })
+  shapes = things(await read(design))
+  const phone = shapes.find((s) => s.name === 'Phone')
+  assert.deepEqual([shapes.find((s) => s.type === 'rect').on, shapes.find((s) => s.type === 'rect').x], [phone.id, 10])
+  assert.equal(shapes.find((s) => s.text).on, frame.id)
+  await ok('change_shapes', { file: design, delete: [phone.id] })
+  assert.ok(!things(await read(design)).some((s) => s.type === 'rect'), 'what’s on a frame goes with it')
+
+  const map = await make('map')
+  await ok('change_map', { file: map, add: [{ type: 'place', name: 'Pier', points: [[8.54, 47.37]], layer: 'Stops' }, { type: 'route', points: [[8.54, 47.37], [8.55, 47.36]] }] })
+  const items = things(await read(map))
+  assert.deepEqual([items[0].layer, items[0].points[0]], ['Stops', [8.54, 47.37]])
+  assert.ok(items[1].meters > 1000 && items[1].meters < 2000)
+  await no('change_map', { file: map, add: [{ type: 'area', points: [[8, 47], [9, 47]] }] }, /3 or more/)
+  await no('change_map', { file: map, update: [{ id: items[0].id, points: [[8, 470]] }] }, /isn’t something/)
 })
 
 // The AI's own app starts the bridge and speaks MCP to it.

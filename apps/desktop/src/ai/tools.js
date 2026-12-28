@@ -8,6 +8,7 @@
 // wasn't given exist.
 
 import { createHash } from 'node:crypto'
+import * as Y from 'yjs'
 import { SOURCE } from '@commonplace/code'
 import { readSuggested, suggest, Taken } from '@commonplace/docs/suggest'
 import { sheetList, readSheet, setCell, insertRows, insertCols, sheetMap } from '@commonplace/sheets/model'
@@ -20,6 +21,7 @@ import { change } from '@commonplace/tasks/where'
 import { issueKey } from '@commonplace/tasks/issues'
 import { addThread } from '@commonplace/core/threads'
 import { Refused, valuesFrom } from '../table-words.js'
+import { CHANGE_WITH, DRAWN, count, drawFrom, drawnText, slidesFrom, writeText } from './drawn.js'
 
 const PAGE = 60000 // letters in one answer
 const MOST_TEXT = 2 * 1024 * 1024
@@ -27,7 +29,6 @@ const MOST_ROWS = 500
 const FILE = { type: 'string', description: 'The file’s id, from list_files or search' }
 
 const revision = (s) => createHash('sha256').update(s).digest('hex').slice(0, 12)
-const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 // ---- each kind of file as text --------------------------------------------------------
 
@@ -73,6 +74,7 @@ async function textOf (ctx, f, options = {}) {
   if (f.kind === 'sheet') return { text: sheetText(ydoc, options), editable: false }
   if (f.kind === 'table') return { text: tableText(ydoc), editable: false }
   if (f.kind === 'project') return { text: tasksText(ctx, f.docId), editable: false }
+  if (drawnText[f.kind]) return { text: drawnText[f.kind](ydoc, f.kind), editable: false }
   if (f.kind === 'file') {
     await ctx.drive.words.ready()
     const words = ctx.drive.words.known.get(f.docId)?.text
@@ -99,17 +101,6 @@ function suggestText (ctx, f, was, next) {
     throw err
   }
   return n ? `Suggested. ${count(n, 'change')} of yours ${n === 1 ? 'is' : 'are'} waiting for someone to accept or reject. You see the document with ${n === 1 ? 'it' : 'them'} in. It’s at revision ${revision(written(ctx, f))} now.` : 'Done. Nothing of yours is suggested there any more.'
-}
-
-// Text made into `next`, changing only what's between the first and last
-// letters that differ, so what others are typing elsewhere stays.
-function writeText (ytext, next) {
-  const was = ytext.toString()
-  let a = 0
-  while (a < was.length && a < next.length && was[a] === next[a]) a++
-  let b = 0
-  while (b < was.length - a && b < next.length - a && was[was.length - 1 - b] === next[next.length - 1 - b]) b++
-  ytext.doc.transact(() => { if (was.length - a - b) ytext.delete(a, was.length - a - b); if (next.length - a - b) ytext.insert(a, next.slice(a, next.length - b)) }, 'local')
 }
 
 // ---- tables: values as words, in and out --------------------------------------------------
@@ -158,7 +149,7 @@ export const TOOLS = [
   },
   {
     name: 'read_file',
-    description: 'What’s in a file, as text: documents as Markdown, code as it is, spreadsheets as rows (formulas, or what they come to with values), tables as their columns (then use query_table), projects as their tasks. Long files come in parts.',
+    description: 'What’s in a file, as text: documents as Markdown, code as it is, spreadsheets as rows (formulas, or what they come to with values), tables as their columns (then use query_table), projects as their tasks, and presentations, whiteboards, designs and maps as a line for each thing in them, with its id and place. Long files come in parts.',
     input: { file: FILE, from: { type: 'integer', description: 'Where to go on from, for a long file' }, sheet: { type: 'string', description: 'One sheet of a spreadsheet, by name' }, values: { type: 'boolean', description: 'For a spreadsheet: what formulas come to, instead of the formulas' } },
     needs: ['file'],
     hints: read,
@@ -183,7 +174,7 @@ export const TOOLS = [
     hints: write,
     run (ctx, { file, edits, text: whole, revision: based }) {
       const f = ctx.file(file, 'suggest')
-      if (!WRITTEN.includes(f.kind)) throw new Refused(f.kind === 'sheet' ? 'Use set_cells for a spreadsheet.' : f.kind === 'table' ? 'Use change_records for a table.' : f.kind === 'project' ? 'Use change_tasks for a project.' : 'This kind of file can’t be changed as text.')
+      if (!WRITTEN.includes(f.kind)) throw new Refused(CHANGE_WITH[f.kind] ? `Use ${CHANGE_WITH[f.kind][0]} for ${CHANGE_WITH[f.kind][1]}.` : 'This kind of file can’t be changed as text.')
       const suggesting = suggests(ctx, f)
       if (!suggesting) ctx.file(file, 'change')
       const { ydoc } = ctx.doc(f.docId)
@@ -211,18 +202,23 @@ export const TOOLS = [
   },
   {
     name: 'create_file',
-    description: 'Makes a new document (Markdown), code or text file (name it with its extension), or spreadsheet (from CSV) in a folder you may change.',
-    input: { folder: { type: 'string', description: 'The folder’s id' }, title: { type: 'string' }, kind: { type: 'string', enum: ['document', 'code', 'spreadsheet'] }, text: { type: 'string' } },
-    needs: ['folder', 'title', 'kind', 'text'],
+    description: 'Makes a new file in a folder you may change. text is a document’s Markdown, a code file’s code (name it with its extension), a spreadsheet’s CSV, a presentation’s outline (each "# heading" begins a slide, with its points below), or a whiteboard’s Mermaid flowchart. A design or a map begins empty.',
+    input: { folder: { type: 'string', description: 'The folder’s id' }, title: { type: 'string' }, kind: { type: 'string', enum: ['document', 'code', 'spreadsheet', 'presentation', 'whiteboard', 'design', 'map'] }, text: { type: 'string' } },
+    needs: ['folder', 'title', 'kind'],
     hints: write,
-    async run (ctx, { folder, title, kind, text: body }) {
+    async run (ctx, { folder, title, kind, text: body = '' }) {
       if (ctx.level({ folderId: folder }) !== 'change') throw new Refused('You can’t add files to that folder.')
       if (String(body).length > MOST_TEXT) throw new Refused('That’s too long for one file.')
       const name = String(title).trim().slice(0, 200) || 'Untitled'
       const { drive } = ctx
-      const write = drive.appsByType.get({ document: 'markdown', spreadsheet: 'sheet' }[kind])?.disk.write
-      const docId = kind === 'code' ? await drive.createFromText('code', name, String(body), { folderId: folder }) : await drive.create({ document: 'markdown', spreadsheet: 'sheet' }[kind] || 'markdown', name, { folderId: folder })
-      if (kind !== 'code') (write || drive.appsByType.get('markdown').disk.write)(drive.getDoc(docId).ydoc, String(body), { resolvePage: (t) => ctx.page(t) })
+      const type = { document: 'markdown', spreadsheet: 'sheet', presentation: 'slides', whiteboard: 'whiteboard', design: 'design', map: 'map' }[kind]
+      if (!type && kind !== 'code') throw new Refused(`It can’t make a ${kind}.`)
+      if (kind === 'whiteboard') drawFrom(new Y.Doc(), body) // (so that nothing's made of what it can't read)
+      const docId = kind === 'code' ? await drive.createFromText('code', name, String(body), { folderId: folder }) : await drive.create(type, name, { folderId: folder })
+      const { ydoc } = drive.getDoc(docId)
+      if (kind === 'presentation') slidesFrom(ydoc, body)
+      else if (kind === 'whiteboard') drawFrom(ydoc, body)
+      else if (['document', 'spreadsheet'].includes(kind)) drive.appsByType.get(type).disk.write(ydoc, String(body), { resolvePage: (t) => ctx.page(t) })
       ctx.made(docId, name)
       return `Made “${name}”, id ${docId}.`
     }
@@ -352,7 +348,8 @@ export const TOOLS = [
       ctx.changing(f, 'Left a comment', () => addThread(ydoc, { userId: ctx.drive.identity.userId, text: `${String(words).trim().slice(0, 4000)}\n\n(written by ${ctx.client.name})`, anchor: { kind: 'file' } }), { keep: false })
       return 'Left a comment.'
     }
-  }
+  },
+  ...DRAWN
 ]
 
 export const toolList = () => TOOLS.map(({ name, description, input, needs = [], hints }) => ({ name, description, inputSchema: { type: 'object', properties: input, required: needs, additionalProperties: false }, annotations: hints }))

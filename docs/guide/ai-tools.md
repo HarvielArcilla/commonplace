@@ -1,6 +1,6 @@
 # AI tools
 
-commonplace works with the AI assistant you already use. You choose the files it can see, and whether it can read, suggest or edit. It can work on documents, code, spreadsheets, tables and projects.
+commonplace works with the AI assistant you already use. You choose the files it can see, and whether it can read, suggest or edit. It can work on documents, code, spreadsheets, tables, projects, presentations, whiteboards, designs and maps.
 
 There’s no assistant built in, and nothing is sent to an AI until you connect one.
 
@@ -35,6 +35,8 @@ After you’ve given it a folder, ask for something specific:
 - “Summarize the meeting notes in the Harbour Festival folder, and add a task for each action item.”
 - “In the budget, add a row for sound equipment at €2,100 and fix the total.”
 - “Read the proposal and suggest shorter wording for the introduction.”
+- “Make a five-slide presentation from the project brief, with a chart of the budget.”
+- “Draw the approval process from this document as a flowchart.”
 - “Which deals have been in Negotiation for more than a month?”
 
 For documents that matter, use **Can read and suggest** first. You can review every change before it applies.

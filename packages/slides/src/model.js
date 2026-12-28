@@ -428,3 +428,30 @@ export function thumbnail (ydoc) {
     boxes: s.elements.slice(0, 8).map((e) => ({ type: e.type, x: e.x, y: e.y, w: e.w, h: e.h, fill: e.fill || null, text: wordsOf(e).slice(0, 80), size: e.size || 20, align: e.align || 'left', bold: Boolean(e.bold) }))
   }
 }
+
+// Puts plain words in a box in place of its own, a paragraph a line. A line
+// that starts with "- " has a bullet; in a box that's a list, they all do.
+export function setWords (frag, text) {
+  const list = frag.toArray()[0]?.nodeName
+  const always = list === 'bulletList' || list === 'orderedList' ? list : null
+  const nodes = []
+  const words = (line) => { const p = new Y.XmlElement('paragraph'); if (line) p.insert(0, [new Y.XmlText(line)]); return p }
+  for (const line of String(text).split('\n')) {
+    const bullet = /^\s*[-•*] /.test(line)
+    if (!bullet && !always) { nodes.push(words(line)); continue }
+    const kind = always || 'bulletList'
+    let into = nodes.at(-1)
+    if (into?.kind !== kind) nodes.push(into = { kind, items: [] })
+    into.items.push(words(bullet ? line.replace(/^\s*[-•*] /, '') : line))
+  }
+  const doc = () => {
+    if (frag.length) frag.delete(0, frag.length)
+    frag.insert(0, nodes.map((n) => {
+      if (!n.kind) return n
+      const all = new Y.XmlElement(n.kind)
+      all.insert(0, n.items.map((p) => { const item = new Y.XmlElement('listItem'); item.insert(0, [p]); return item }))
+      return all
+    }))
+  }
+  frag.doc ? frag.doc.transact(doc) : doc()
+}

@@ -77,7 +77,7 @@ No tool exists for sharing, deleting files, responding to approvals or running c
 
 Changes made by a tool sync to everyone with the file, in your name. Comments and suggestions name the tool.
 
-Before a tool changes a document, code file, spreadsheet or table, commonplace saves a version. **Settings → AI tools → Activity** lists each change with **Restore**. Changes to one file within ten minutes are listed as one.
+Before a tool changes a file, commonplace saves a version. Tasks and comments are the exception: they’re listed, but have no **Restore**. **Settings → AI tools → Activity** lists each change with **Restore**. Changes to one file within ten minutes are listed as one.
 
 ## Errors
 
@@ -116,6 +116,7 @@ If commonplace is closed, the bridge stays running and reports it for each call.
 | `set_cells` | 5,000 cells |
 | `change_records` | 1,000 records |
 | `change_tasks` | 200 tasks |
+| `change_slides`, `change_shapes`, `change_map` | 500 changes |
 
 ## Next
 

@@ -138,7 +138,7 @@ A shared folder can also be stored as ordinary files on your computer (Markdown,
 
 ## AI tools
 
-**Settings → AI tools** connects Claude, Cursor or any other tool that supports MCP. A tool has no access until you grant it. You choose the files and folders, and whether the tool can read, suggest or edit. Its activity is listed, its edits can be undone, and it can’t share files, delete them or approve anything. The [MCP reference](https://harvielarcilla.github.io/commonplace/developers/mcp.html) describes every tool.
+**Settings → AI tools** connects Claude, Cursor or any other tool that supports MCP. A tool has no access until you grant it. You choose the files and folders, and whether the tool can read, suggest or edit. It can work on documents, code, spreadsheets, tables, projects, presentations, whiteboards, designs and maps. Its activity is listed, its edits can be undone, and it can’t share files, delete them or approve anything. The [MCP reference](https://harvielarcilla.github.io/commonplace/developers/mcp.html) describes every tool.
 
 ## Automations
 

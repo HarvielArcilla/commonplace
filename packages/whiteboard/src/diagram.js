@@ -185,6 +185,32 @@ export function layout (nodes, edges, { direction = 'down', gap = 48, layerGap =
   for (const id of ids) depth(id)
   const layers = []
   for (const id of ids) (layers[layer.get(id)] ||= []).push(id)
+  // A connector past a layer or more has a place kept for it in each, so it
+  // goes beside the boxes there and not through them.
+  const size = new Map(nodes.map((n) => [n.id, n]))
+  for (const f of ids) {
+    out.set(f, out.get(f).map((t) => {
+      const [from, to] = [layer.get(f), layer.get(t)]
+      if (to - from < 2) return t
+      let first = null
+      let last = f
+      for (let l = from + 1; l < to; l++) {
+        const id = Symbol('passing')
+        // (As wide as the widest there, so the way past is clear.)
+        const wide = Math.max(0, ...layers[l].map((x) => size.get(x)[direction === 'down' ? 'w' : 'h']))
+        size.set(id, { w: wide, h: wide, passing: true })
+        layers[l].push(id)
+        into.set(id, [last])
+        out.set(id, [])
+        if (last !== f) out.set(last, [id])
+        first ||= id
+        last = id
+      }
+      out.set(last, [t])
+      into.set(t, into.get(t).map((x) => (x === f ? last : x)))
+      return first
+    }))
+  }
   // Order within layers: each box near the middle of its neighbours, a few
   // times down and up.
   const pos = new Map()
@@ -197,9 +223,8 @@ export function layout (nodes, edges, { direction = 'down', gap = 48, layerGap =
     for (const l of order) { l.sort((a, b) => bary(a, down ? into : out) - bary(b, down ? into : out)); l.forEach((id, i) => pos.set(id, i)) }
   }
   // Places: across a layer one after another, layers centered on the widest.
-  const size = new Map(nodes.map((n) => [n.id, n]))
   const across = (id) => (direction === 'down' ? size.get(id).w : size.get(id).h)
-  const along = (id) => (direction === 'down' ? size.get(id).h : size.get(id).w)
+  const along = (id) => (size.get(id).passing ? 0 : direction === 'down' ? size.get(id).h : size.get(id).w)
   const widths = layers.map((l) => l.reduce((s, id) => s + across(id), 0) + gap * (l.length - 1))
   const widest = Math.max(0, ...widths)
   const result = new Map()
@@ -209,7 +234,7 @@ export function layout (nodes, edges, { direction = 'down', gap = 48, layerGap =
     let x = (widest - widths[li]) / 2
     for (const id of l) {
       const offset = (thick - along(id)) / 2
-      result.set(id, direction === 'down' ? { x, y: at + offset } : { x: at + offset, y: x })
+      if (!size.get(id).passing) result.set(id, direction === 'down' ? { x, y: at + offset } : { x: at + offset, y: x })
       x += across(id) + gap
     }
     at += thick + layerGap

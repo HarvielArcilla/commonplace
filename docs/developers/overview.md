@@ -9,7 +9,7 @@ There are three ways for a program to work with commonplace. None of them needs 
 | **What it is** | Tools that an AI app or script calls while commonplace is open | A folder of ordinary files that commonplace keeps in sync | A command that keeps files available, with no window |
 | **Use it for** | AI assistants, and scripts that need tables, tasks or permissions | Editors, terminals, Git and scripts that read and write files | Home servers, small servers and Raspberry Pi |
 | **Access** | Only what you grant, for each tool | Whatever the program can read on your disk | Only folders assigned to it |
-| **Works with** | Documents, code, spreadsheets, tables and projects | Every file, as Markdown, CSV or its own format | Any file |
+| **Works with** | Documents, code, spreadsheets, tables, projects, presentations, whiteboards, designs and maps | Every file, as Markdown, CSV or its own format | Any file |
 | **Undo** | Each change can be restored | Version history | Not applicable |
 
 ## A first script

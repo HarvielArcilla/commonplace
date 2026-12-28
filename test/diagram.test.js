@@ -113,3 +113,12 @@ test('tidy lays out what’s selected', () => {
   assert.ok(b.y > a.y && c.y === b.y && b.x !== c.x)
   assert.equal(Math.min(a.x, b.x, c.x), 500)
 })
+
+test('a connector that skips a layer goes beside the boxes there, not through them', () => {
+  const nodes = ['ask', 'enough', 'board', 'yes'].map((id) => ({ id, w: 140, h: 70 }))
+  const at = layout(nodes, [{ from: 'ask', to: 'enough' }, { from: 'enough', to: 'board' }, { from: 'enough', to: 'yes' }, { from: 'board', to: 'yes' }])
+  assert.equal(at.size, 4)
+  const middle = at.get('enough').x + 70
+  assert.equal(middle, at.get('yes').x + 70)
+  assert.ok(at.get('board').x > middle || at.get('board').x + 140 < middle, JSON.stringify([...at]))
+})

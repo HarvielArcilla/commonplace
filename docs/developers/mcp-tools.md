@@ -1,6 +1,6 @@
 # MCP tools
 
-The [MCP server](mcp.md) offers ten tools. Each returns text. Start with `list_files` or `search` to get the ID of a file, then use that ID with the others.
+The [MCP server](mcp.md) offers 13 tools. Each returns text. Start with `list_files` or `search` to get the ID of a file, then use that ID with the others.
 
 | Tool | What it does | Needs |
 |---|---|---|
@@ -10,10 +10,13 @@ The [MCP server](mcp.md) offers ten tools. Each returns text. Start with `list_f
 | [`query_table`](#query_table) | Returns records of a table | Read |
 | [`comment`](#comment) | Comments on a file | Suggest |
 | [`edit_file`](#edit_file) | Changes a document or code file | Suggest or edit |
-| [`create_file`](#create_file) | Creates a document, code file or spreadsheet | Edit |
+| [`create_file`](#create_file) | Creates a file | Edit |
 | [`set_cells`](#set_cells) | Sets cells of a spreadsheet | Edit |
 | [`change_records`](#change_records) | Adds, changes and deletes records | Edit |
 | [`change_tasks`](#change_tasks) | Adds and changes tasks | Edit |
+| [`change_slides`](#change_slides) | Changes slides and the boxes on them | Edit |
+| [`change_shapes`](#change_shapes) | Changes shapes on a whiteboard or design | Edit |
+| [`change_map`](#change_map) | Changes places, routes and areas | Edit |
 
 Examples show the `arguments` of a `tools/call` request.
 
@@ -70,7 +73,10 @@ Returns a file as text. How it looks depends on the type:
 | Spreadsheet | Rows, with their numbers and formulas |
 | Table | Its columns, their types and its views. Use `query_table` for the records |
 | Project | Its lists and tasks, with their IDs |
-| Presentation, design and others | Their text |
+| Presentation | Its slides, with a line for each box: its ID, position, text and colors |
+| Whiteboard, design | A line for each shape: its ID, position, text and colors |
+| Map | A line for each place, route and area |
+| Others | Their text |
 | Uploaded file | The text found in it, if any |
 
 <!-- from the code: tool read_file -->
@@ -147,14 +153,17 @@ Creates a file in a folder that you’ve granted with **Can read and edit**.
 |---|---|---|
 | `folder` | string | Yes |
 | `title` | string | Yes |
-| `kind` | `document`, `code`, `spreadsheet` | Yes |
-| `text` | string | Yes |
+| `kind` | `document`, `code`, `spreadsheet`, `presentation`, `whiteboard`, `design`, `map` | Yes |
+| `text` | string | No |
 
 <!-- end -->
 
 - `document` takes Markdown. Link to another page with `[[Page name]]`.
 - `code` needs a title with an extension, such as `report.py`.
 - `spreadsheet` takes CSV. Values that start with `=` are formulas.
+- `presentation` takes an outline. Each line that starts with `# ` begins a slide, and the lines below it become its text.
+- `whiteboard` takes a Mermaid flowchart, or nothing.
+- `design` and `map` start empty. Add to them with `change_shapes` or `change_map`.
 
 ```json
 {
@@ -285,6 +294,119 @@ Lists are given by name, and dates as `2027-04-16`. Without a list, a task goes 
 ```
 
 A completed task that repeats creates the next one, as it does in the app. Changes to tasks are listed in Activity but have no **Restore**.
+
+## change_slides
+
+Adds, changes, moves and deletes slides, and the boxes on them. If any part isn’t valid, nothing is changed. Read the file first for the IDs.
+
+<!-- from the code: tool change_slides -->
+
+| Parameter | Type | Required |
+|---|---|---|
+| `file` | string | Yes |
+| `add` | array of objects | No |
+| `update` | array of objects | No |
+| `delete` | array of strings | No |
+| `add_boxes` | array of objects | No |
+| `update_boxes` | array of objects | No |
+| `delete_boxes` | array of objects | No |
+
+<!-- end -->
+
+A slide is 960 wide and 540 high, and positions are measured from its top left corner.
+
+| For | Fields |
+|---|---|
+| A new slide (`add`) | `layout` (`title`, `content`, `section` or `blank`), `title`, `text`, `notes`, `background`, `at`, `boxes` |
+| A slide (`update`) | `slide` (its ID), and any of `title`, `text`, `notes`, `background`, `hidden`, `at` |
+| A new box (`boxes`, `add_boxes`) | `type` (`text`, `rect`, `round`, `ellipse`, `table` or `chart`), `x`, `y`, `w`, `h`, `text`, `size`, `color`, `fill`, `align`, `bold` |
+| A table or chart | `rows`, with headings first. A chart also has `chart` (`column`, `bar`, `line`, `area`, `pie` or `doughnut`) and `title` |
+| A box (`update_boxes`) | `slide`, `box` (its ID), and what to change |
+
+In `text`, each line is a paragraph, and a line that starts with `- ` has a bullet. `at` is the slide’s number. Colors are written like `#2f6b55`.
+
+```json
+{
+  "file": "b71e…",
+  "add": [
+    {
+      "layout": "blank",
+      "at": 2,
+      "boxes": [
+        { "type": "text", "x": 60, "y": 40, "w": 840, "h": 60, "text": "Tickets sold", "size": 34, "bold": true },
+        { "type": "chart", "chart": "column", "rows": [["", "2026", "2027"], ["Friday", 280, 320], ["Saturday", 410, 495]] }
+      ]
+    }
+  ]
+}
+```
+
+## change_shapes
+
+Adds, changes and deletes shapes on a whiteboard or in a design. If any part isn’t valid, nothing is changed.
+
+<!-- from the code: tool change_shapes -->
+
+| Parameter | Type | Required |
+|---|---|---|
+| `file` | string | Yes |
+| `add` | array of objects | No |
+| `update` | array of objects | No |
+| `delete` | array of strings | No |
+| `diagram` | string | No |
+| `arrange` | `down`, `right` | No |
+
+<!-- end -->
+
+| | Whiteboard | Design |
+|---|---|---|
+| Types | `sticky`, `rect`, `ellipse`, `text`, `connector`, and diagram shapes such as `diamond`, `terminal` and `cylinder` | `frame`, `rect`, `ellipse`, `polygon`, `text`, `line` |
+| Fields | `x`, `y`, `w`, `h`, `text`, `name`, `color`, `size`, `turn` | The same, and `stroke`, `strokeWidth`, `radius`, `opacity`, `weight`, `align` |
+
+- `diagram` adds a complete Mermaid flowchart and lays it out. For anything with more than a few connected boxes, this is easier than placing them.
+- `arrange` lays out everything joined by connectors.
+- A `connector` has `from` and `to` instead of a position.
+- In a design, `on` places a shape on a frame, and its position is then measured from the frame’s corner.
+- `key` names a new shape, so that other new shapes in the same call can refer to it.
+- Locked shapes can’t be changed. In a publication, existing shapes can be restyled but not moved, added or deleted.
+
+```json
+{
+  "file": "e93a…",
+  "add": [
+    { "type": "frame", "key": "post", "x": 0, "y": 0, "w": 1080, "h": 1080, "name": "Announcement", "color": "#fdfcf9" },
+    { "type": "text", "on": "post", "x": 80, "y": 120, "w": 920, "text": "Harbour Festival", "size": 120, "weight": 600 }
+  ]
+}
+```
+
+## change_map
+
+Adds, changes and deletes places, routes and areas on a map.
+
+<!-- from the code: tool change_map -->
+
+| Parameter | Type | Required |
+|---|---|---|
+| `file` | string | Yes |
+| `add` | array of objects | No |
+| `update` | array of objects | No |
+| `delete` | array of strings | No |
+
+<!-- end -->
+
+Points are `[longitude, latitude]`, as in GeoJSON. A `place` has one point, a `route` at least two, and an `area` at least three. `layer` is a layer’s name. If there’s no layer with that name, it’s created.
+
+```json
+{
+  "file": "f04d…",
+  "add": [
+    { "type": "place", "name": "Main stage", "points": [[8.5417, 47.3769]], "layer": "Stages", "color": "#b3372f" }
+  ]
+}
+```
+
+commonplace doesn’t find addresses or directions for a client. It has to know the coordinates.
 
 ## comment
 
