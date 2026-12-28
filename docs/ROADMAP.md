@@ -11,7 +11,7 @@ peer to peer, with no commonplace cloud.
   need Open folders. *Built: Sealed at rest; Open folders, with documents
   (Markdown) and spreadsheets (CSV) edited on disk and merged back, so an
   AI can work on them as plain files.*
-- **Always-on computers** ([README](../README.md#always-on-computers)): one
+- **Always-on computers** ([setup](guide/always-on.md)): one
   program that keeps sealed or full copies, set up by a code. *Built, with a small download for computers with no
   screen that updates itself. Next: finding a new one on the same network
   without a code, updating one from the app, and showing what one has kept of a folder over time (backups).*

@@ -4,7 +4,7 @@ commonplace has no company behind it and operates no servers. This page describe
 
 ## Your files
 
-Everything sent is encrypted with the file’s own key, which only people with access have. No one in between can read it, including your internet provider, relays and the peer-to-peer network. The exception is an [always-on computer](../README.md#always-on-computers) that someone has chosen to keep a full copy of a folder. It’s a member of the folder, it’s listed under Share, and the person who operates it could read the folder’s contents.
+Everything sent is encrypted with the file’s own key, which only people with access have. No one in between can read it, including your internet provider, relays and the peer-to-peer network. The exception is an [always-on computer](guide/always-on.md) that someone has chosen to keep a full copy of a folder. It’s a member of the folder, it’s listed under Share, and the person who operates it could read the folder’s contents.
 
 ## Your IP address
 
@@ -31,7 +31,7 @@ Content that you open in commonplace, such as a web page, email or document, can
 
 ### Hiding your address from people you share with
 
-Turn on **Settings → Network → IP address privacy → Connect only through always-on computers**. Your computer then stops announcing your files, and connects only to the [always-on computers](../README.md#always-on-computers) that keep them. Edits still arrive in real time. This requires a third computer that stays on, operated by you or someone you trust. The Share and Join dialogs indicate which mode is in use before anything is shared.
+Turn on **Settings → Network → IP address privacy → Connect only through always-on computers**. Your computer then stops announcing your files, and connects only to the [always-on computers](guide/always-on.md) that keep them. Edits still arrive in real time. This requires a third computer that stays on, operated by you or someone you trust. The Share and Join dialogs indicate which mode is in use before anything is shared.
 
 While this setting is on:
 

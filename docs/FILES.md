@@ -62,3 +62,9 @@ Web pages, Markdown, LaTeX, Graphviz, Mermaid, AsciiDoc and reStructuredText sho
 ## Stored without a viewer
 
 `.dwg`, `.blend`, `.cbr`, `.7z` and `.rar` can be stored, shared and downloaded, and open in another app.
+
+## Files kept in their own format
+
+Word, Excel, PowerPoint and OpenDocument files, calendars, contacts, maps and diagrams can stay as they are in your Drive. They open for viewing in the app for that type. **Edit together** creates a version that several people can edit, and leaves the original as it is.
+
+SQLite databases on your computer are edited in place, including SQL queries and tables with a million rows.
