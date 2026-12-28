@@ -4,7 +4,7 @@
 // here, when each comes into view, one at a time, and kept while the window is
 // open.
 
-import { MAP_FILES } from '@commonplace/core/map-files'
+import { MAP_FILES, RAW_FILES } from '@commonplace/core/file-exts'
 import { cp } from './state.js'
 
 const WIDTH = 420
@@ -169,7 +169,7 @@ const MAKERS_OF = new Map([
   ['ai', pdf],
   ['dxf', from(async () => (await import('./drawing-view.js')).drawing)],
   ...'mp4 m4v webm mov mkv ogv'.split(' ').map((e) => [e, film]),
-  ...'psd psb tif tiff heic heif cr2 cr3 crw nef nrw arw srf sr2 dng raf rw2 orf pef srw 3fr erf kdc mrw iiq'.split(' ').map((e) => [e, picture]),
+  ...[...'psd psb tif tiff heic heif'.split(' '), ...RAW_FILES].map((e) => [e, picture]),
   ...'stl obj ply 3mf glb gltf fbx dae usdz step stp iges igs brep'.split(' ').map((e) => [e, from(async () => (await import('./model-view.js')).model)]),
   ...MAP_FILES.map((e) => [e, from(async () => (await import('./map-view.js')).map)])
 ])

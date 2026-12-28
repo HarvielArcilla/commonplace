@@ -12,7 +12,7 @@ import { $, el, toast, cleanError, ago, confirmAction } from './ui.js'
 import { state, cp, formatBytes, openFile, can } from './state.js'
 import { icons } from './icons.js'
 import { setToolbar } from './toolbar.js'
-import { MAP_FILES } from '@commonplace/core/map-files'
+import { MAP_FILES } from '@commonplace/core/file-exts'
 import { createCodeViewer } from '@commonplace/code/editor'
 import { mountPdf } from './pdf-view.js'
 import { pdfNotes } from './pdf-notes.js'
@@ -22,7 +22,7 @@ import { bookReader, sayNotABook } from './books/book-reader.js'
 import { bookNotes } from './books/book-notes.js'
 import { createReader } from './mail-reader.js'
 import { pageFrame } from './page-frame.js'
-import { mountViewer, addSubtitles } from './viewers.js'
+import { cannotShow, mountViewer, addSubtitles } from './viewers.js'
 import { mountPhoto } from './photo-view.js'
 import { paragraphs } from '@commonplace/formats/speech'
 import { mountVideo } from './video-view.js'
@@ -239,19 +239,21 @@ const beside = (v) => state.files.filter((f) => f.docId !== v.o.docId && f.uploa
 const PREVIEWS = {
   // commonPhotos for the kinds it edits; others as they are.
   image (v, p, st) {
-    if (!/^(jpe?g|png|webp|avif|bmp)$/.test(st.ext || '')) return el('div', { class: 'file-stage-media' }, el('img', { src: p.src, alt: st.name }))
+    const raw = p.view === 'raw' ? { docId: v.o.docId } : null
+    if (!raw && !/^(jpe?g|png|webp|avif|bmp)$/.test(st.ext || '')) return el('div', { class: 'file-stage-media' }, el('img', { src: p.src, alt: st.name }))
     const holder = el('div', { class: 'file-stage-photo' })
     v.viewer?.destroy()
     v.photo = v.viewer = mountPhoto({
       parent: holder,
       src: p.src,
+      raw,
       o: v.o,
       name: st.name,
       near: async () => beside(v).filter((f) => can(f, 'edit')).map((f) => ({ source: f.docId, name: f.upload.name })),
       srcOf: async (source) => (await cp.previewFile(source))?.src || null,
       writable: () => v.writable && can(file(v), 'edit'),
       onMode: () => v.o.refreshMargin(),
-      onError: () => holder.replaceChildren(el('div', { class: 'file-stage-media' }, el('img', { src: p.src, alt: st.name })))
+      onError: (err) => (raw ? cannotShow(holder, err) : holder.replaceChildren(el('div', { class: 'file-stage-media' }, el('img', { src: p.src, alt: st.name }))))
     })
     return holder
   },
@@ -261,6 +263,7 @@ const PREVIEWS = {
   },
   // Databases, TIFF and HEIC pictures, notebooks, comics, fonts... (viewers.js)
   view (v, p, st) {
+    if (p.view === 'raw') return PREVIEWS.image(v, p, st)
     const holder = el('div', { class: 'file-stage-view' })
     v.viewer?.destroy()
     v.viewer = mountViewer(holder, p.view, { docId: v.o.docId }, st.name)

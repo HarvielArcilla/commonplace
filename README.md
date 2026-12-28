@@ -34,7 +34,7 @@
 | **commonSolids** | Parametric 3D modeling, with technical drawings and export for 3D printing and manufacturing |
 | **commonMaps** | Places, routes and areas on a globe or street map, with layers and notes |
 | **commonPaint** | Pressure-sensitive brushes, layers and retouching |
-| **commonPhotos** and **commonVideo** | Color grading, layers, masks and scopes; a multitrack timeline with keyframes, chroma key, titles and captions |
+| **commonPhotos** and **commonVideo** | RAW developing, color grading, layers, masks and scopes; a multitrack timeline with keyframes, chroma key, titles and captions |
 | **commonMusic** | Instruments, drums, recording, a mixer and effects |
 | **commonNotebook** | Jupyter, R Markdown and Quarto notebooks, run with your own Python, R or Octave |
 | **commonCode** | More than one hundred languages, live previews, Git and LaTeX |
@@ -130,7 +130,7 @@ Any file or folder can host a call with screen sharing, connected directly betwe
 
 ## Other files
 
-commonplace also opens camera RAW, Photoshop, 3D and CAD models, maps, databases, scientific data, saved mail, fonts and archives. See the [complete list](docs/FILES.md).
+commonplace also opens Photoshop files, 3D and CAD models, maps, databases, scientific data, saved mail, fonts and archives. See the [complete list](docs/FILES.md).
 
 Files from other people can’t fill your disk. Large files, and file types that can run code, require your approval, and downloads have daily limits. You can adjust every limit in Settings.
 
@@ -295,4 +295,4 @@ scripts               installers, releases, translations and generated docs
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Photos in the documentation: [credits](docs/images/CREDITS.md). Subjects in photos are found by [U²-Net](https://github.com/xuebinqin/U-2-Net) (Apache 2.0). Map locations are from [GeoNames](https://www.geonames.org) (CC BY 4.0). Streets on maps are © [OpenMapTiles](https://www.openmaptiles.org/) and © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, served by [OpenFreeMap](https://openfreemap.org) and drawn with [MapLibre](https://maplibre.org) (BSD). The app includes the following open-source components under their own licenses: [OpenCascade](https://dev.opencascade.org) for solids (LGPL 2.1), [Tesseract](https://github.com/tesseract-ocr/tesseract) for text recognition and [PDF.js](https://mozilla.github.io/pdf.js/) (Apache 2.0), and [whisper.cpp](https://github.com/ggml-org/whisper.cpp) with OpenAI’s Whisper for speech recognition (MIT).
+MIT. See [LICENSE](LICENSE). Photos in the documentation: [credits](docs/images/CREDITS.md). Subjects in photos are found by [U²-Net](https://github.com/xuebinqin/U-2-Net) (Apache 2.0). Map locations are from [GeoNames](https://www.geonames.org) (CC BY 4.0). Streets on maps are © [OpenMapTiles](https://www.openmaptiles.org/) and © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, served by [OpenFreeMap](https://openfreemap.org) and drawn with [MapLibre](https://maplibre.org) (BSD). The app includes the following open-source components under their own licenses: [LibRaw](https://www.libraw.org) for camera RAW files (LGPL 2.1), [OpenCascade](https://dev.opencascade.org) for solids (LGPL 2.1), [Tesseract](https://github.com/tesseract-ocr/tesseract) for text recognition and [PDF.js](https://mozilla.github.io/pdf.js/) (Apache 2.0), and [whisper.cpp](https://github.com/ggml-org/whisper.cpp) with OpenAI’s Whisper for speech recognition (MIT).

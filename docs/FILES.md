@@ -25,6 +25,7 @@ An edited type that’s kept in the Drive in its own format opens for viewing in
 | Databases | `.sqlite` `.db` `.gpkg` | yes: rows and SQL queries | |
 | Code and plain text | more than one hundred languages, [listed here](LANGUAGES.md) | yes | unchanged |
 | Photos | `.jpg` `.png` `.webp` | yes, with earlier versions kept | a new image |
+| Camera RAW | `.cr2` `.cr3` `.nef` `.arw` `.dng` `.raf` `.rw2` `.orf` `.pef` and more | edited without changing the file | a new image |
 | Video | `.mp4` `.mov` `.webm` `.mkv` | yes, with earlier versions kept | a new video, or the timeline for another editor (`.fcpxml` `.edl`) |
 | Songs | `.mid` `.musicxml` `.mxl` `.dawproject` | imported as songs | `.wav` `.m4a` `.ogg`, stems, `.mid` `.dawproject` |
 | Photoshop | `.psd` `.psb` | imported as paintings with their layers | `.psd` |
@@ -46,7 +47,6 @@ Web pages, Markdown, LaTeX, Graphviz, Mermaid, AsciiDoc and reStructuredText sho
 | Type | Files |
 |---|---|
 | Books | `.epub` `.mobi` `.azw3` `.fb2` (without DRM), comics as `.cbz` |
-| Camera RAW | `.cr2` `.cr3` `.nef` `.arw` `.dng` `.raf` `.rw2` `.orf` `.pef` and more |
 | Other images | `.psd` `.psb` `.tif` `.heic` `.avif` `.gif` `.bmp` `.svg` |
 | 3D models | `.stl` `.obj` `.ply` `.3mf` `.glb` `.gltf` `.fbx` `.dae` `.usdz` |
 | CAD | `.step` `.iges` `.brep` solids, `.dxf` drawings |

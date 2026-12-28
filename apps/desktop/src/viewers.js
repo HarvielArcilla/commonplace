@@ -12,7 +12,7 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import { Worker } from 'node:worker_threads'
 import { nativeImage } from 'electron'
-import { MAP_FILES } from '@commonplace/core/map-files'
+import { MAP_FILES, RAW_FILES } from '@commonplace/core/file-exts'
 import { openZip } from '@commonplace/formats/zip'
 import UTIF from 'utif'
 import { readPsd, initializeCanvas } from 'ag-psd'
@@ -29,7 +29,8 @@ const MAX_SIDE = 2400 // px: pictures are made no bigger than this to show
 const KINDS = {
   database: 'sqlite sqlite3 db db3 s3db gpkg',
   table: DATA_EXTS.join(' '),
-  picture: 'psd psb tif tiff heic heif cr2 cr3 crw nef nrw arw srf sr2 dng raf rw2 orf pef srw 3fr erf kdc mrw iiq',
+  picture: 'psd psb tif tiff heic heif',
+  raw: RAW_FILES.join(' '),
   model: 'stl obj ply 3mf glb gltf fbx dae usdz step stp iges igs brep',
   drawing: 'dxf',
   map: MAP_FILES.join(' '),
@@ -93,14 +94,14 @@ initializeCanvas(() => { throw new Error($t('The drawing area isn’t available.
 // HEIC (where the system reads them: macOS).
 export async function readPicture (bytes, ext) {
   let img
-  if (KIND_OF.get(ext) === 'picture' && !/^(tiff?|hei[cf]|ps[db])$/.test(ext)) {
+  if (KIND_OF.get(ext) === 'raw') {
     // Camera RAW: the finished picture the camera put inside.
     const raw = rawPreview(bytes)
     if (!raw) throw new Error($t('This RAW file contains no embedded preview. Open it in a photo app.'))
     // (Which way up: the JPEG may say so itself, which the window follows.)
     const says = raw.jpeg.subarray(0, 65536).indexOf('Exif\0\0', 0, 'latin1')
     const own = says > 0 && orientationOf(raw.jpeg.subarray(says + 6)) > 1
-    return { src: `data:image/jpeg;base64,${raw.jpeg.toString('base64')}`, width: raw.width, height: raw.height, turn: own ? 1 : raw.orientation, raw: true }
+    return { src: `data:image/jpeg;base64,${raw.jpeg.toString('base64')}`, width: raw.width, height: raw.height, turn: own ? 1 : raw.orientation }
   }
   if (ext === 'tif' || ext === 'tiff') {
     const ifds = UTIF.decode(bytes)

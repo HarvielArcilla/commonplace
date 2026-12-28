@@ -6,7 +6,7 @@
 import { arrive } from './arrive.js'
 import { $t, locale } from '@commonplace/words'
 import * as Y from 'yjs'
-import { MAP_FILES } from '@commonplace/core/map-files'
+import { MAP_FILES } from '@commonplace/core/file-exts'
 import { META } from '@commonplace/core/container'
 import { lengthOf, measure } from '@commonplace/formats/geo-measure'
 import { addItem, addLayer, boundsOf, COLORS, LEAST, MOST_ITEMS, putInPlaces, readItems, readLayers, removeItems, removeLayer, ROOTS, setItem, setLayer, sizeOf, TYPE_NAMES } from '@commonplace/maps/model'

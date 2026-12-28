@@ -1,7 +1,7 @@
 // Camera RAW files (.cr2, .cr3, .nef, .arw, .dng, .raf and the rest) keep
 // a finished JPEG inside: what the camera's own screen shows. This finds
-// the largest one, and which way up the picture goes. The raw sensor data
-// itself isn't developed.
+// the largest one, and which way up the picture goes. (What the
+// sensor measured is developed by the window: raw.js there.)
 
 // The JPEG that starts at `i`: where it ends and how big its picture is,
 // or null when it isn't one a browser can show (a raw file's sensor data

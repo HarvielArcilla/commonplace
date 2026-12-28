@@ -68,7 +68,7 @@ import { offerCatchUp, sinceMenu } from './since-view.js'
 import { linkedFrom } from './linked-from.js'
 import { fullButton, toggleFull, isFullKey } from './full.js'
 import { drawAsk, signoffMark, signoffItems } from './signoff-view.js'
-import { MAP_FILES } from '@commonplace/core/map-files'
+import { MAP_FILES, RAW_FILES } from '@commonplace/core/file-exts'
 import { Batch } from '@commonplace/core/batch'
 import { META, AUTHORS } from '@commonplace/core/container'
 
@@ -292,7 +292,7 @@ function appBrand (kind, title = '') {
   if (ext === 'vcf' || ext === 'vcard') return 'commonContacts'
   if (ext === 'eml' || ext === 'mbox' || ext === 'emlx' || ext === 'msg' || ext === 'pst' || ext === 'ost') return 'commonMail'
   if (ext === 'html' || ext === 'htm' || ext === 'xhtml') return 'commonCode'
-  if (['jpg', 'jpeg', 'png', 'webp', 'avif', 'bmp', 'gif'].includes(ext)) return 'commonPhotos'
+  if (['jpg', 'jpeg', 'png', 'webp', 'avif', 'bmp', 'gif', ...RAW_FILES].includes(ext)) return 'commonPhotos'
   if (['mp4', 'm4v', 'mov', 'webm', 'mkv', 'ogv'].includes(ext)) return 'commonVideo'
   return 'commonDrive'
 }

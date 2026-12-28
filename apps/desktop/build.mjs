@@ -108,6 +108,20 @@ await build({
   logLevel: 'warning'
 })
 
+// Developing RAW photos: LibRaw.
+fs.mkdirSync('renderer/dist/raw', { recursive: true })
+fs.copyFileSync('../../node_modules/libraw-wasm-nothread/dist/libraw.wasm', 'renderer/dist/raw/libraw.wasm')
+await build({
+  entryPoints: { worker: 'renderer/raw-worker.js' },
+  outdir: 'renderer/dist/raw',
+  bundle: true,
+  format: 'esm',
+  platform: 'browser',
+  target: ['chrome130'],
+  minify: true,
+  logLevel: 'warning'
+})
+
 // Finding the subject of a photo: ONNX Runtime, and the network it runs.
 fs.mkdirSync('renderer/dist/subject', { recursive: true })
 const ORT = '../../node_modules/onnxruntime-web'

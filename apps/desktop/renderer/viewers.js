@@ -13,15 +13,15 @@ import { icons } from './icons.js'
 import { cp, formatBytes } from './state.js'
 import { createCodeViewer } from '@commonplace/code/editor'
 
-const failed = (box, err) => box.replaceChildren(el('div', { class: 'empty' }, el('h2', {}, $t('This file couldn’t be displayed')), el('p', {}, cleanError(err))))
+export const cannotShow = (box, err) => box.replaceChildren(el('div', { class: 'empty' }, el('h2', {}, $t('This file couldn’t be displayed')), el('p', {}, cleanError(err))))
 
 // Fills box with the viewer for `view`; returns { destroy }.
 export function mountViewer (box, view, source, name) {
   box.replaceChildren(el('p', { class: 'file-note view-wait' }, $t('Opening…')))
-  const go = { database: async (...a) => (await import('./database-view.js')).database(...a), table: async (...a) => (await import('./data-view.js')).tables(...a), notebook: async (...a) => (await import('./notebook-outputs.js')).notebook(...a), picture, comic, apple, font, archive, drawing: async (...a) => (await import('./drawing-view.js')).drawing(...a), model: async (...a) => (await import('./model-view.js')).model(...a), map: async (...a) => (await import('./map-view.js')).map(...a) }[view]
-  if (!go) { failed(box, new Error($t('There’s no viewer for this type of file.'))); return { destroy () {} } }
+  const go = { database: async (...a) => (await import('./database-view.js')).database(...a), table: async (...a) => (await import('./data-view.js')).tables(...a), notebook: async (...a) => (await import('./notebook-outputs.js')).notebook(...a), picture, raw: picture, comic, apple, font, archive, drawing: async (...a) => (await import('./drawing-view.js')).drawing(...a), model: async (...a) => (await import('./model-view.js')).model(...a), map: async (...a) => (await import('./map-view.js')).map(...a) }[view]
+  if (!go) { cannotShow(box, new Error($t('There’s no viewer for this type of file.'))); return { destroy () {} } }
   const done = []
-  Promise.resolve(go(box, source, name, done)).catch((err) => failed(box, err))
+  Promise.resolve(go(box, source, name, done)).catch((err) => cannotShow(box, err))
   return { destroy () { for (const fn of done) fn() } }
 }
 
@@ -30,11 +30,11 @@ export function mountViewer (box, view, source, name) {
 async function picture (box, source, name) {
   const p = await cp.viewPicture(source)
   const img = el('img', { src: p.src, alt: name || '' })
-  box.replaceChildren(el('div', { class: 'file-stage-media' }, p.turn > 1 ? await turned(img, p.turn) : img, p.raw ? el('p', { class: 'file-note' }, $t('Camera RAW, {width} × {height}: the preview embedded by your camera. To develop the RAW file, open it in a photo app.', { width: p.width.toLocaleString(locale()), height: p.height.toLocaleString(locale()) })) : null))
+  box.replaceChildren(el('div', { class: 'file-stage-media' }, p.turn > 1 ? await turned(img, p.turn) : img))
 }
 
 // A picture turned the way up its EXIF orientation (2-8) says.
-async function turned (img, turn) {
+export async function turned (img, turn) {
   await img.decode()
   const { naturalWidth: w, naturalHeight: h } = img
   const side = turn >= 5
@@ -105,14 +105,14 @@ async function archive (box, source, name, done) {
         const url = URL.createObjectURL(new Blob([p.bytes], { type: p.type }))
         const holder = el('div', { class: p.kind === 'pdf' ? 'file-stage-pdf' : 'file-stage-media' }, p.kind === 'image' ? el('img', { src: url, alt: f.name }) : null)
         stage.replaceChildren(holder)
-        const pdf = p.kind === 'pdf' ? (await import('./pdf-view.js')).mountPdf({ parent: holder, src: url, onError: () => failed(stage, new Error($t('This PDF couldn’t be displayed.'))) }) : null
+        const pdf = p.kind === 'pdf' ? (await import('./pdf-view.js')).mountPdf({ parent: holder, src: url, onError: () => cannotShow(stage, new Error($t('This PDF couldn’t be displayed.'))) }) : null
         inner = { destroy () { pdf?.destroy?.(); URL.revokeObjectURL(url) } }
       } else if (p.kind === 'text') {
         const holder = el('div', { class: 'file-text' })
         stage.replaceChildren(holder, p.cut ? el('p', { class: 'file-note' }, $t('Showing the first 2 MB.')) : '')
         inner = createCodeViewer({ parent: holder, text: p.text, fileName: f.name })
       } else stage.replaceChildren(el('div', { class: 'empty' }, el('h2', {}, p.risky ? $t('This file can run programs') : $t('This can’t be previewed from inside an archive')), el('p', {}, p.risky ? $t('Save a copy only if you trust the source of this archive.') : $t('Save a copy, then open it.'))))
-    } catch (err) { failed(stage, err) }
+    } catch (err) { cannotShow(stage, err) }
   }
   list('')
 }

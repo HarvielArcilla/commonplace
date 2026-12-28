@@ -2,6 +2,7 @@
 import { ratioOf, boxShape, boxOf, dragBox } from '@commonplace/photos/crop'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { colorToKeep, lightIn, toneTable, tonesIn } from '@commonplace/photos/develop'
 import * as Y from 'yjs'
 import fs from 'node:fs'
 import { LOOKS_AT, found, refine, toInput } from '@commonplace/photos/subject'
@@ -351,4 +352,27 @@ test('finds what a photo is of', async () => {
   subject.data.forEach((m, i) => { const [x, y] = [(i % S) / S, Math.floor(i / S) / S]; if (inBall(x, y, 0.22)) on += m; else if (!inBall(x, y, 0.28)) off += m })
   assert.ok(found(subject.data) && on > off * 5, `${on} on it, ${off} beside it`)
   await net.release()
+})
+
+test('a RAW photo comes out as bright and as strong in color as the camera’s own picture', () => {
+  // A scene of every brightness, and what a camera made of it.
+  const linear = new Uint16Array(3 * 20000)
+  const seen = new Uint8ClampedArray(4 * 20000)
+  for (let i = 0; i < 20000; i++) {
+    const x = 20 * 2 ** ((i / 20000) * 11) // (up to 40,960 of 65,535)
+    const y = Math.min(1, 1.15 * (x / 40960) ** (1 / 2.4))
+    for (let c = 0; c < 3; c++) { linear[i * 3 + c] = x; seen[i * 4 + c] = y * 255 }
+    seen[i * 4 + 3] = 255
+  }
+  const table = toneTable(lightIn(linear), tonesIn(seen))
+  for (const x of [200, 1000, 5000, 20000]) assert.ok(Math.abs(table[x] - 1.15 * (x / 40960) ** (1 / 2.4)) < 0.03, `${x}: ${table[x]}`)
+  for (let i = 1; i < 65536; i++) assert.ok(table[i] >= table[i - 1], `goes down at ${i}`)
+  assert.ok(table[65535] > 1.1, 'light past white is kept')
+  assert.equal(table[0], 0)
+  // With no picture to go by: every brightness, and its bright parts bright.
+  const alone = toneTable(lightIn(linear), null)
+  assert.ok(alone[36000] > 0.8 && alone[36000] < 1 && alone[500] > 0.02 && alone.every((y, i) => !i || y >= alone[i - 1]))
+  assert.ok(toneTable(new Uint32Array(65536), new Uint32Array(256)).every(Number.isFinite))
+  assert.equal(colorToKeep(0.1, 0.2), 0.5)
+  assert.equal(colorToKeep(0.2, 0), 1)
 })

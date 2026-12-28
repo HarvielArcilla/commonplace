@@ -65,6 +65,6 @@ export async function filesFor (v, plan) {
     if (s.type !== 'bring' || !f?.id) continue
     const key = `${f.id}`
     if (v.kernel.has(key)) continue
-    try { await v.kernel.give(key, new Uint8Array(await cp.viewModel({ docId: f.id }))) } catch { /* the step says it isn't here */ }
+    try { await v.kernel.give(key, new Uint8Array(await cp.viewBytes({ docId: f.id }))) } catch { /* the step says it isn't here */ }
   }
 }

@@ -1,6 +1,6 @@
 # commonPhotos
 
-commonPhotos adjusts, crops and retouches photos. Edits are stored beside the photo, so the original never changes, and several people can work on one photo at the same time.
+commonPhotos adjusts, crops and retouches photos, and develops camera RAW files. Edits are stored beside the photo, so the original never changes, and several people can work on one photo at the same time.
 
 ![A mountain photo in commonPhotos with its light and color adjustments](../images/photo.webp)
 
@@ -53,6 +53,20 @@ Click a blemish and it’s filled to match its surroundings. Drag the dotted cir
 
 **Apply to other photos…** copies the light, color and preset to other photos in the folder, with or without the crop. Each is saved as a new image.
 
+## Develop RAW photos
+
+A RAW file holds everything the camera’s sensor measured, so highlights and shadows that look lost can often be brought back. commonPhotos develops RAW files from Canon, Nikon, Sony, Fujifilm, Panasonic, Olympus, Pentax, Leica and others, and any `.dng`.
+
+- The photo opens with the brightness and color the camera chose, so your edits start from what you saw.
+- **Exposure** and **Highlights** use the light beyond white that a JPEG would have discarded.
+- At first the photo is shown from a smaller version. It’s developed at full size when you zoom in or save.
+- The RAW file is never changed. Save a copy as a new image.
+
+Everything happens on your computer. If a camera isn’t supported yet, commonPhotos says so and edits the preview that the camera stored in the file.
+
+> [!NOTE]
+> commonPhotos uses the camera’s white balance as the starting point and doesn’t have lens profiles for particular cameras. Correct distortion by hand under **Crop**.
+
 ## Save
 
 | Choice | Result |
@@ -65,7 +79,7 @@ Exports are `.jpg`, `.png` and `.webp`. Use `.png` or `.webp` to keep a transpar
 
 ## Files and limits
 
-Edits `.jpg`, `.png` and `.webp`. Camera RAW files (`.cr2`, `.cr3`, `.nef`, `.arw`, `.dng`, `.raf` and more) open using the preview that the camera stored in them. A photo can have up to 24 layers and 300 corrections.
+Edits `.jpg`, `.png`, `.webp` and camera RAW files (`.cr2`, `.cr3`, `.nef`, `.arw`, `.dng`, `.raf`, `.rw2`, `.orf`, `.pef` and more). A photo can have up to 24 layers and 300 corrections.
 
 ## Keyboard shortcuts
 

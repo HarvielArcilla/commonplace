@@ -1,6 +1,6 @@
 // Places and routes from a file, as shapes to draw: GPX, TCX and FIT (from
 // watches, phones and bike computers), KML and KMZ (Google Earth and My
-// Maps), GeoJSON and TopoJSON (core/map-files.js lists them). -> { shapes, bounds: [west, south, east, north], stats }
+// Maps), GeoJSON and TopoJSON (core/file-exts.js lists them). -> { shapes, bounds: [west, south, east, north], stats }
 //
 //   { kind: 'line' | 'area' | 'point', name, note, color (as #rrggbb, or
 //     none), points: [[lon, lat, ele?]] }

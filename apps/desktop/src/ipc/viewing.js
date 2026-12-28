@@ -94,12 +94,14 @@ export function registerViewing (handle, main) {
   handle('view:apple', async (_e, src) => readApplePreview((await viewSource(src)).bytes))
   handle('view:font', async (_e, src) => { const s = await viewSource(src); if (s.bytes.length > 30 * 1024 * 1024) throw new Error($t('This font is too large to display.')); return s.bytes })
 
-  // A 3D model's bytes, for the window to draw.
-  handle('view:model', async (_e, src) => (await viewSource(src)).bytes)
+  // A 3D model's or RAW photo's bytes, for the window to draw.
+  handle('view:bytes', async (_e, src) => (await viewSource(src)).bytes)
   // CAD: a drawing's lines, and the reader for solid models (its own file,
   // which the window runs in a worker).
   handle('view:drawing', async (_e, src) => readDxf(decodeText((await viewSource(src)).bytes)))
   handle('view:cadReader', (_e, how) => fs.readFile(path.join(main.here, '../renderer/dist/cad', how === 'make' ? 'occt/occt-wasm.wasm' : 'occt-import-js.wasm')))
+  // What develops RAW photos (raw.js in the window).
+  handle('view:rawReader', () => fs.readFile(path.join(main.here, '../renderer/dist/raw/libraw.wasm')))
   // What finds the subject of a photo (subject.js in the window).
   handle('view:subjectReader', async () => {
     const [wasm, model] = await Promise.all(['ort.wasm', 'subject.onnx'].map((name) => fs.readFile(path.join(main.here, '../renderer/dist/subject', name))))

@@ -303,11 +303,24 @@ export function createPhotoRenderer (canvas, { onReady = () => {}, face = () => 
     maxSize: gl.getParameter(gl.MAX_TEXTURE_SIZE),
     // The picture (an ImageBitmap, image or canvas).
     // size: its own, for a video, whose element says something else.
-    setImage (from, { width, height } = from) {
+    // light: the same picture as red, green, blue and alpha in half floats,
+    // which can be brighter than white (develop.js), for a RAW photo.
+    setImage (from, { width, height } = from, light = null) {
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
-      fill('src', src, from)
+      if (light && deep) { show('src', src); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, width, height, 0, gl.RGBA, gl.HALF_FLOAT, light) } else fill('src', src, from)
       gl.generateMipmap(gl.TEXTURE_2D)
       size = { width, height }
+      image = from
+      pictureNow++
+      pixels = null
+    },
+    // Parts of it filled in again (heal.js), as { x, y, width, height, data }.
+    // from: the whole of it with them.
+    putParts (parts, from, light) {
+      if (!parts.length) return
+      show('src', src)
+      for (const p of parts) gl.texSubImage2D(gl.TEXTURE_2D, 0, p.x, p.y, p.width, p.height, gl.RGBA, light && deep ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, light && deep ? p.light : new Uint8Array(p.data.buffer))
+      gl.generateMipmap(gl.TEXTURE_2D)
       image = from
       pictureNow++
       pixels = null

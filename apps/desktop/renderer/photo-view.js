@@ -18,21 +18,24 @@ import { PHOTO_TOOLS, edits, syncPanel, showScope, scopeChooser } from './photo-
 import { drawCrop, isCropped, uncrop } from './photo-crop.js'
 import { modeOf, drawPlaces, wirePlaces } from './photo-places.js'
 import { useOnOthers } from './photo-many.js'
+import { openRaw } from './raw.js'
 
 const PREVIEW_MAX = 2048
 const CLOSEST = 8 // times its own size
 const ROOM = 28 // round the picture
 
-// parent: where it goes; src: the picture's address; o: the open file.
+// parent: where it goes; src: the picture's address, or raw: what openRaw
+// (raw.js) takes, for a camera's RAW photo; o: the open file.
 // local: for a picture on this computer, whether it can be saved over
 // (inPlace), and what to do once it is (saved).
 // near: the files beside it ([{ source, name }]); srcOf(source): the
 // address of one. onMode: the editor opened or closed, or it's been edited.
 // What it gives back has buttons for wherever it's shown: own, for the bar
 // at the top, and foot, for the line below.
-export function mountPhoto ({ parent, src, o, name, writable = () => false, local = null, near = async () => [], srcOf = async () => null, onError = () => {}, onMode = () => {} }) {
+export function mountPhoto ({ parent, src, raw = null, o, name, writable = () => false, local = null, near = async () => [], srcOf = async () => null, onError = () => {}, onMode = () => {} }) {
   const v = { o, onMode, tab: 'adjust', ydoc: o.ydoc, name, local, near, srcOf, mode: null, layer: null, brush: { size: 0.06, soft: 0.6, tool: null, keep: false }, spot: null, spotSize: 0.015, zoom: 0, pan: [0, 0], gone: false }
   v.canvas = el('canvas', { class: 'photo-canvas', 'aria-label': name })
+  v.canvas.style.visibility = 'hidden' // (until there's a picture)
   v.overlay = el('div', { class: 'photo-overlay' })
   v.frame = el('div', { class: 'photo-frame' }, v.canvas, v.overlay)
   v.panel = el('aside', { class: 'photo-panel', hidden: true, 'aria-label': $t('Edit photo') })
@@ -74,26 +77,25 @@ export function mountPhoto ({ parent, src, o, name, writable = () => false, loca
   resize.observe(v.frame)
 
   ;(async () => {
+    if (raw) { await showRaw(v, raw); return }
     const blob = await (await fetch(src)).blob()
     const full = await createImageBitmap(blob)
     if (v.gone) return
     v.full = { width: full.width, height: full.height }
     const k = Math.min(1, PREVIEW_MAX / Math.max(full.width, full.height))
-    v.image = k < 1 ? await createImageBitmap(blob, { resizeWidth: Math.round(full.width * k), resizeHeight: Math.round(full.height * k), resizeQuality: 'high' }) : full
     v.blob = blob
-    v.gl = createPhotoRenderer(v.canvas, { onReady: redraw, face: faceFor })
-    v.gl.setImage(v.image)
-    draw(v)
+    v.whole = async () => ({ image: await createImageBitmap(blob) })
+    setPicture(v, { image: k < 1 ? await createImageBitmap(blob, { resizeWidth: Math.round(full.width * k), resizeHeight: Math.round(full.height * k), resizeQuality: 'high' }) : full })
   })().catch((err) => { if (!v.gone) onError(err) })
 
   v.writable = writable
   v.redraw = redraw
   v.syncPanel = (rebuild) => syncPanel(v, rebuild)
-  v.healedPicture = () => (showSpots(v, readEdits(v.ydoc).spots), v.healed?.canvas || paintSpots(document.createElement('canvas'), v.image, []))
+  v.healedPicture = () => (showSpots(v, readEdits(v.ydoc).spots), v.healed?.canvas || paintSpots(document.createElement('canvas'), v.image, []).canvas)
   wirePlaces(v.overlay, () => v, redraw)
   return {
     // As it's seen: with its edits, or the file itself.
-    async picture () { if (!v.blob) throw new Error($t('The photo is still loading.')); return isEdited(v.ydoc) ? makePicture(v, typeFor(name)) : v.blob },
+    async picture () { if (!v.whole) throw new Error($t('The photo is still loading.')); return isEdited(v.ydoc) || !v.blob ? makePicture(v, typeFor(name)) : v.blob },
     get edited () { return isEdited(v.ydoc) },
     get editing () { return !v.panel.hidden },
     get own () { return v.panel.hidden ? [v.editButton] : [v.editButton, v.saveButton] },
@@ -107,8 +109,43 @@ export function mountPhoto ({ parent, src, o, name, writable = () => false, loca
       document.removeEventListener('keyup', onKey)
       v.undo.destroy()
       v.gl?.destroy()
+      v.raw?.close()
     }
   }
+}
+
+// ---- the picture --------------------------------------------------------------------------
+
+// What's edited: { image, deep } (deep: a RAW photo's light, see render.js).
+function setPicture (v, { image, deep = null }) {
+  if (v.gone) return
+  v.image = image
+  v.deep = deep
+  v.healed = null
+  v.gl ||= createPhotoRenderer(v.canvas, { onReady: v.redraw, face: faceFor })
+  v.gl.setImage(image, image, deep)
+  v.canvas.style.visibility = ''
+  draw(v)
+}
+
+// The camera's own picture first, then the photo developed at half its size,
+// which is plenty until it's looked at closely or saved.
+async function showRaw (v, source) {
+  v.raw = await openRaw(source)
+  if (v.gone) { v.raw.close(); return }
+  const { look } = v.raw
+  if (look) { v.full = { width: look.width, height: look.height }; setPicture(v, { image: look }) }
+  let small
+  try { small = await v.raw.develop({ half: true }) } catch (err) {
+    if (!look) throw err
+    // (Its preview can still be edited.)
+    if (!v.gone) { v.whole = async () => ({ image: await createImageBitmap(look) }); toast($t('This RAW file couldn’t be developed. The preview embedded by the camera is shown.')) }
+    return
+  }
+  if (v.gone) return
+  v.full = { width: small.image.width * 2, height: small.image.height * 2 }
+  v.whole = () => v.raw.develop()
+  setPicture(v, small)
 }
 
 // ---- drawing --------------------------------------------------------------------------
@@ -120,8 +157,9 @@ function showSpots (v, spots) {
   const has = v.healed?.spots || []
   if (want.length === has.length && want.every((s, i) => s === has[i])) return
   const same = has.length && want.length > has.length && has.every((s, i) => s === want[i])
-  v.healed = want.length ? { spots: want, canvas: paintSpots(v.healed?.canvas || document.createElement('canvas'), v.image, spots, same ? has.length : 0) } : null
-  v.gl.setImage(v.healed?.canvas || v.image)
+  if (has.length && !same) v.gl.setImage(v.image, v.image, v.deep)
+  v.healed = want.length ? { spots: want, ...paintSpots(v.healed?.canvas || document.createElement('canvas'), v.image, spots, { done: same ? has.length : 0, light: v.deep, before: same ? v.healed.parts : [] }) } : null
+  if (v.healed) v.gl.putParts(v.healed.parts.slice(v.healed.parts.length - v.healed.added), v.healed.canvas, v.deep)
 }
 
 function draw (v) {
@@ -164,12 +202,10 @@ function zoomTo (v, k, x = null, y = null) {
   v.zoom = next
   // (The small copy is fine until it's looked at closely.)
   if (v.zoom * v.full.width > v.image.width * 1.1 && v.image.width < v.full.width && !v.sharper) {
-    v.sharper = createImageBitmap(v.blob).then((full) => {
-      if (v.gone || Math.max(full.width, full.height) > v.gl.maxSize) return
-      v.image = full
-      v.healed = null
-      v.gl.setImage(full)
-      draw(v)
+    v.sharper = v.whole?.().then((full) => {
+      if (v.gone || Math.max(full.image.width, full.image.height) > v.gl.maxSize) return
+      v.full = { width: full.image.width, height: full.image.height }
+      setPicture(v, full)
     }).catch(() => {})
   }
   v.redraw()
@@ -279,15 +315,17 @@ const typeFor = (name) => (/\.png$/i.test(name || '') ? 'image/png' : /\.webp$/i
 // A photo with edits (readEdits), as a picture file: at its own size, or as
 // large as this computer's graphics allow.
 // longest: of its sides, in pixels, at most.
+// file: a picture file, or { image, deep }.
 export async function rendered (file, e, type, { quality = 0.92, longest = Infinity } = {}) {
   const canvas = document.createElement('canvas')
   const r = createPhotoRenderer(canvas, { maskMax: 4096, face: faceFor })
   try {
-    let image = await createImageBitmap(file)
+    let { image, deep = null } = file instanceof Blob ? { image: await createImageBitmap(file) } : file
     const most = Math.min(r.maxSize, 8192)
     const k = most / Math.max(image.width, image.height)
-    if (k < 1) image = await createImageBitmap(file, { resizeWidth: Math.round(image.width * k), resizeHeight: Math.round(image.height * k), resizeQuality: 'high' })
-    r.setImage(e.spots.length ? paintSpots(document.createElement('canvas'), image, e.spots) : image)
+    if (k < 1) { image = await createImageBitmap(image, { resizeWidth: Math.round(image.width * k), resizeHeight: Math.round(image.height * k), resizeQuality: 'high' }); deep = null }
+    r.setImage(image, image, deep)
+    if (e.spots.length) { const { parts, canvas: healed } = paintSpots(document.createElement('canvas'), image, e.spots, { light: deep }); r.putParts(parts, healed, deep) }
     await r.ready(e)
     const out = outputSize(image.width, image.height, e.crop)
     r.draw(e, { scale: Math.min(1, longest / Math.max(out.width, out.height)) })
@@ -305,7 +343,7 @@ export async function rendered (file, e, type, { quality = 0.92, longest = Infin
     return blob
   } finally { r.destroy() }
 }
-const makePicture = (v, type, options) => rendered(v.blob, edits(v), type, options)
+const makePicture = async (v, type, options) => rendered(v.blob || await v.whole(), edits(v), type, options)
 
 const editedName = (name, type) => $t('{name} (edited).{isType2, select, true {png} other {{isType, select, true {webp} other {jpg}}}}', { name: (name || $t('Photo')).replace(/\.[a-z0-9]+$/i, ''), isType: !(type === 'image/png') && type === 'image/webp', isType2: type === 'image/png' })
 
@@ -338,7 +376,7 @@ async function askHow (v) {
 }
 
 async function savePicture (v, where) {
-  if (!v.blob) return
+  if (!v.whole) return
   try {
     const how = where === 'disk' ? await askHow(v) : { type: seesThrough(edits(v)) && where !== 'file' ? 'image/png' : typeFor(v.name) }
     if (!how) return

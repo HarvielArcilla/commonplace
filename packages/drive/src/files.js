@@ -25,7 +25,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { CHUNK_SIZE, canEdit, isHex64, readSaved, writeSaved } from '@commonplace/core'
-import { MAP_FILES } from '@commonplace/core/map-files'
+import { MAP_FILES, RAW_FILES } from '@commonplace/core/file-exts'
 import { HARD_MAX_FILE_BYTES, DEFAULT_POLICY } from './policy.js'
 import { Room } from './room.js'
 
@@ -37,7 +37,7 @@ const HOUR = 3600e3
 const RISKY = new Set('exe msi msp com scr pif bat cmd ps1 psm1 vbs vbe js jse wsf wsh hta cpl msc jar app command sh bash zsh csh ksh fish pkg mpkg dmg apk ipa deb rpm run bin reg lnk url iso img dll so dylib sys drv py pyw rb pl php scpt workflow appimage xpi crx desktop terminal inf cab vb ws application appx appxbundle msix msixbundle mht mhtml svg docm dotm xlsm xltm xlam pptm potm ppam pkl pickle joblib pt pth'.split(' '))
 const KINDS = {
   image: 'png jpg jpeg gif webp bmp heic heif avif tif tiff ico psd psb ai sketch procreate kra ora',
-  raw: 'cr2 cr3 crw nef nrw arw srf sr2 dng raf rw2 orf pef srw 3fr erf kdc mrw iiq',
+  raw: RAW_FILES.join(' '),
   model: 'stl obj ply 3mf glb gltf fbx dae usdz step stp iges igs brep blend',
   drawing: 'dxf dwg',
   map: MAP_FILES.join(' '),

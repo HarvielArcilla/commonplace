@@ -88,7 +88,7 @@ function mesh (Loader, bytes, zUp) {
 }
 
 export async function model (box, source, name, done, { cover = false } = {}) {
-  const raw = await cp.viewModel(source)
+  const raw = await cp.viewBytes(source)
   const bytes = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)
   const ext = name.split('.').pop().toLowerCase()
   let got

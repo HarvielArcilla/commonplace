@@ -61,7 +61,7 @@ In keyboard shortcuts, **Mod** is Ctrl on Windows and Linux, and ⌘ on a Mac.
 ### Studio
 
 - [commonDesign](apps/design.md): Vector graphics, components, automatic layout, print, prototypes and motion
-- [commonPhotos](apps/photos.md): Color grading, layers, masks and retouching
+- [commonPhotos](apps/photos.md): RAW developing, color grading, layers, masks and retouching
 - [commonVideo](apps/video.md): A multitrack timeline with keyframes, chroma key, titles and captions
 - [commonMusic](apps/music.md): Instruments, drums, recording, a mixer and effects
 - [commonPaint](apps/paint.md): Pressure-sensitive brushes, layers and retouching

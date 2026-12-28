@@ -86,9 +86,30 @@ export function placeFor (read, width, height, { x, y, r }) {
   return best ? { fx: best.fx, fy: best.fy } : { fx: clamp(x + 2.2 * r, 0, 1), fy: y }
 }
 
+// The light in a part: the photo's own where nothing was filled in, now or
+// by the parts painted before it.
+const HALF = typeof Float16Array === 'undefined' ? null : new Uint16Array(new Float16Array(256).map((_, i) => i / 255).buffer)
+function lightOf (p, was, light, before, width) {
+  const out = new Uint16Array(p.width * p.height * 4)
+  for (let y = 0; y < p.height; y++) out.set(light.subarray(((p.y + y) * width + p.x) * 4, ((p.y + y) * width + p.x + p.width) * 4), y * p.width * 4)
+  for (const b of before) {
+    for (let y = Math.max(p.y, b.y); y < Math.min(p.y + p.height, b.y + b.height); y++) {
+      for (let x = Math.max(p.x, b.x); x < Math.min(p.x + p.width, b.x + b.width); x++) {
+        const [to, from] = [((y - p.y) * p.width + x - p.x) * 4, ((y - b.y) * b.width + x - b.x) * 4]
+        for (let c = 0; c < 4; c++) out[to + c] = b.light[from + c]
+      }
+    }
+  }
+  for (let i = 0; i < out.length; i += 4) if (p.data[i] !== was[i] || p.data[i + 1] !== was[i + 1] || p.data[i + 2] !== was[i + 2]) for (let c = 0; c < 3; c++) out[i + c] = HALF[p.data[i + c]]
+  return out
+}
+
 // The picture with its spots filled in, on a canvas. `done`: how many of
 // them the canvas already has (0: it's painted from the picture first).
-export function paintSpots (canvas, image, spots, done = 0) {
+// light: a RAW photo's own (develop.js): each part painted has it too, the
+// same but for what was filled in. before: those
+// done already. Returns { canvas, parts, added }.
+export function paintSpots (canvas, image, spots, { done = 0, light = null, before = [] } = {}) {
   const c = canvas.getContext('2d', { willReadFrequently: true })
   if (!done) {
     canvas.width = image.width
@@ -96,9 +117,13 @@ export function paintSpots (canvas, image, spots, done = 0) {
     c.drawImage(image, 0, 0)
   }
   const read = (x, y, w, h) => c.getImageData(x, y, w, h).data
+  const parts = [...before]
   for (const s of spots.slice(done)) {
     const p = healed(read, canvas.width, canvas.height, s)
-    if (p) c.putImageData(new ImageData(p.data, p.width, p.height), p.x, p.y)
+    if (!p) continue
+    if (light) p.light = lightOf(p, read(p.x, p.y, p.width, p.height), light, parts, canvas.width)
+    c.putImageData(new ImageData(p.data, p.width, p.height), p.x, p.y)
+    parts.push(p)
   }
-  return canvas
+  return { canvas, parts, added: parts.length - before.length }
 }

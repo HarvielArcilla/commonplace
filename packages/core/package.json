@@ -15,7 +15,7 @@
     "./moments": "./src/moments.js",
     "./once": "./src/once.js",
     "./maps": "./src/maps.js",
-    "./map-files": "./src/map-files.js",
+    "./file-exts": "./src/file-exts.js",
     "./order": "./src/order.js",
     "./batch": "./src/batch.js",
     "./chat": "./src/chat.js",

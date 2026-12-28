@@ -18,7 +18,7 @@ import { toggleFull } from './full.js'
 import { bookReader, sayNotABook } from './books/book-reader.js'
 import { createReader } from './mail-reader.js'
 import { pageFrame } from './page-frame.js'
-import { mountViewer, addSubtitles } from './viewers.js'
+import { cannotShow, mountViewer, addSubtitles } from './viewers.js'
 import * as Y from 'yjs'
 
 const PHOTOS = new Set(['jpg', 'jpeg', 'png', 'webp', 'avif', 'bmp'])
@@ -43,12 +43,13 @@ export function mountLocalFile (o, info, again) {
   const redraw = () => o.refreshMargin()
 
   const shows = {
-    image () {
-      if (!PHOTOS.has(info.ext)) { holding('media', el('img', { src: info.src, alt: info.name })); return }
+    image (raw = null) {
+      if (!raw && !PHOTOS.has(info.ext)) { holding('media', el('img', { src: info.src, alt: info.name })); return }
       const holder = holding('photo')
       const photo = v.shown = mountPhoto({
         parent: holder,
         src: info.src,
+        raw,
         o: { docId: target, ydoc: o.ydoc },
         name: info.name,
         writable: () => true,
@@ -56,7 +57,7 @@ export function mountLocalFile (o, info, again) {
         srcOf,
         local: { inPlace: WRITES.has(info.ext), saved },
         onMode: redraw,
-        onError: () => holder.replaceChildren(el('div', { class: 'file-stage-media' }, el('img', { src: info.src, alt: info.name })))
+        onError: (err) => (raw ? cannotShow(holder, err) : holder.replaceChildren(el('div', { class: 'file-stage-media' }, el('img', { src: info.src, alt: info.name }))))
       })
       v.extra = [{ label: $t('Paint over'), icon: icons.paint, onSelect: () => run(() => paintOn(holder, photo)) }]
     },
@@ -89,7 +90,7 @@ export function mountLocalFile (o, info, again) {
       const holder = holding('book')
       v.shown = bookReader({ parent: holder, src: info.src, convert: info.convert, name: target, title: () => info.name.replace(/\.[^.]+$/, ''), onFull: () => toggleFull(), onError: () => holder.replaceChildren(sayNotABook()) })
     },
-    view: () => { v.shown = mountViewer(holding('view'), info.view, { rootId, rel }, info.name) },
+    view: () => { if (info.view === 'raw') shows.image({ rootId, rel }); else v.shown = mountViewer(holding('view'), info.view, { rootId, rel }, info.name) },
     mail () {
       const reader = createReader({ docId: null, empty: $t('This file contains no messages.'), saveAttachment: (m, i) => cp.localMailAttachment(rootId, rel, m.id, i) })
       const say = (text) => reader.items.replaceChildren(el('li', { class: 'mail-none' }, text))
