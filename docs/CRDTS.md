@@ -156,6 +156,7 @@ Dashboards:
 | `design.styles` | Map | paragraph styles | fields |
 | `design.stories` | Map of Y.Text | words that run from frame to frame, as Markdown | Y.Text; where each line goes is worked out, not kept |
 | `design.motion` | Map | what shapes do over time | named by what and when (`core/moments.js`) |
+| (in `shapes`) `follows`, `rides`, `matte`, `begins`, `ends`, `sway` … | | what a shape goes along with, along what, through what it's seen, and when it's there | per field; two shapes made to follow each other both stay where they are |
 | `design.stories.from` | Map | the document a story came from, and when | whole |
 | (in `shapes`) `goes`, `comes` | | what a click on a shape shows next, and how it arrives | per field |
 | `paint`, `paint.layers` | Map, Map of maps | the picture's size; layers, each with a list of marks | marks added to and taken out, never changed |

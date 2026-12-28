@@ -9,8 +9,10 @@ import { KEEPS } from '@commonplace/design/flow'
 import { readColors, addColor, setColor, removeColor } from '@commonplace/design/colors'
 import { inBook } from '@commonplace/design/book'
 import { MOTION } from '@commonplace/design/motion'
+import { MATTES } from '@commonplace/design/render'
 import { el } from './ui.js'
-import { motionSection } from './design-motion.js'
+import { kindOf, nameOf } from './design-names.js'
+import { canMove, motionSection } from './design-motion.js'
 import { button, buttons, choice, color, grid, num, row, section, slide, tick } from './insp-parts.js'
 import { facePicker } from './face-picker.js'
 import { PAPER, POINT, WEIGHTS, aroundSection, bookSections, pageSection, storySection } from './design-book.js'
@@ -18,7 +20,6 @@ import { playDesign, ARRIVES } from './design-play.js'
 import { shareSelf, showBox, render, shapeNow } from './canvas-view.js'
 
 const INK = '#1f2430'
-const NAMES = { frame: $t('Frame'), image: $t('Image'), component: $t('Component'), instance: $t('Component instance'), text: $t('Text'), rect: $t('Rectangle'), ellipse: $t('Ellipse'), polygon: $t('Polygon'), path: $t('Path'), line: $t('Line'), pen: $t('Drawing'), story: $t('Story') }
 
 // Drawn again whenever the selection or the shapes change, but not while
 // something in it is being typed in or dragged (that would lose hold of it).
@@ -35,7 +36,7 @@ export function designInspector (v) {
   panel.dataset.sig = sig
   panel.dataset.ids = ids
   const c = context(v, sel, colors)
-  panel.replaceChildren(...(v.motion ? [heading({ ...c, still: true }), ...motionSection(c)] : sel.length ? [heading(c), ...SECTIONS.map((part) => part(c))] : [...(v.book ? bookSections(c) : nothing(v)), palette(c)]).filter(Boolean))
+  panel.replaceChildren(...(v.motion ? [heading({ ...c, still: true }), ...motionSection(c), seenThrough(c)] : sel.length ? [heading(c), ...SECTIONS.map((part) => part(c))] : [...(v.book ? bookSections(c) : nothing(v)), palette(c)]).filter(Boolean))
   if (c.ro) panel.querySelectorAll('input, select, textarea, button').forEach((n) => { n.disabled = true })
 }
 
@@ -74,11 +75,11 @@ function palette (c) {
 // ---- the sections -----------------------------------------------------------------------
 
 function heading ({ one, sel, set, still = false }) {
-  if (still) return el('h2', { class: 'insp-title' }, one ? NAMES[one.type] || $t('Shape') : sel.length ? $t('{selCount} selected', { selCount: sel.length }) : $t('Motion'))
+  if (still) return el('h2', { class: 'insp-title' }, one ? nameOf(one) : sel.length ? $t('{selCount} selected', { selCount: sel.length }) : $t('Motion'))
   if (one && inBook(one) && Number.isFinite(one.page)) return el('h2', { class: 'insp-title' }, $t('Page'))
-  const title = one ? NAMES[one.type] || $t('Shape') : `${sel.length} selected`
-  return el('div', {}, el('h2', { class: 'insp-title' }, title), one && CONTAINERS.has(one.type)
-    ? row($t('Name'), el('input', { type: 'text', class: 'insp-text', value: one.name || '', onchange: (e) => set({ name: e.target.value.trim() || title }), onkeydown: (e) => { if (e.key === 'Enter') e.target.blur() } }))
+  const title = one ? kindOf(one) : $t('{selCount} selected', { selCount: sel.length })
+  return el('div', {}, el('h2', { class: 'insp-title' }, title), one
+    ? row($t('Name'), el('input', { type: 'text', class: 'insp-text', value: one.name || '', placeholder: nameOf({ ...one, name: '' }), onchange: (e) => set({ name: e.target.value.trim() || null }), onkeydown: (e) => { if (e.key === 'Enter') e.target.blur() } }))
     : null)
 }
 
@@ -116,7 +117,7 @@ function flow ({ one, set }) {
   return section($t('Layout'),
     row($t('Direction'), choice(one.flow || '', [['', $t('None')], ['row', $t('Horizontal')], ['column', $t('Vertical')]], (x) => set({ flow: x }), $t('Direction of auto layout'))),
     one.flow ? grid(row($t('Gap'), num(one.gap ?? 16, (n) => set({ gap: n }), { label: $t('Gap') })), row($t('Padding'), num(one.pad ?? 16, (n) => set({ pad: n }), { min: 0, label: $t('Padding on all sides') }))) : null,
-    one.flow ? row($t('Alignment'), choice(one.lined || 'start', one.flow === 'row' ? [['start', $t('Top')], ['center', $t('Center')], ['end', $t('Bottom padding')]] : [['start', $t('Left')], ['center', $t('Center')], ['end', $t('Right')]], (x) => set({ lined: x }), $t('Alignment'))) : null,
+    one.flow ? row($t('Alignment'), choice(one.lined || 'start', one.flow === 'row' ? [['start', $t('Top')], ['center', $t('Center')], ['end', $t('Bottom')]] : [['start', $t('Left')], ['center', $t('Center')], ['end', $t('Right')]], (x) => set({ lined: x }), $t('Alignment'))) : null,
     one.flow ? tick($t('Fit to contents'), one.hugs, (on) => set({ hugs: on })) : null)
 }
 
@@ -198,9 +199,19 @@ function effects (c) {
     row($t('Blend mode'), choice(s.blend || 'normal', BLENDS, (x) => set({ blend: x }), $t('Blend mode with the layers below'))),
     row($t('Blur'), slide(s.blur || 0, 0, 60, (x) => set({ blur: x }), $t('Blur'))),
     row($t('Shadow'), slide(s.shadow || 0, 0, 100, (x) => set({ shadow: x, ...(x && s.shadowY == null ? { shadowY: 6 } : {}) }), $t('Shadow'))),
-    lit ? grid(row($t('Linear'), num(s.shadowX || 0, (n) => set({ shadowX: n }), { label: $t('Horizontal shadow offset') })), row('Y', num(s.shadowY || 0, (n) => set({ shadowY: n }), { label: $t('Vertical shadow offset') }))) : null,
+    lit ? grid(row('X', num(s.shadowX || 0, (n) => set({ shadowX: n }), { label: $t('Horizontal shadow offset') })), row('Y', num(s.shadowY || 0, (n) => set({ shadowY: n }), { label: $t('Vertical shadow offset') }))) : null,
     lit ? row($t('Color'), color(c, s.shadowColor || '#000000', (x) => set({ shadowColor: x }), $t('Shadow color'))) : null,
     lit ? row($t('Opacity'), slide((s.shadowStrength ?? 0.3) * 100, 0, 100, (x) => set({ shadowStrength: x / 100 }), $t('Shadow opacity'))) : null)
+}
+
+// Shown only where another object is (its matte: design/render.js).
+function seenThrough ({ v, one, set }) {
+  if (!one || !canMove(one) || CONTAINERS.has(one.type) || one.mask) return null
+  const beside = v.shapes.filter((s) => s.id !== one.id && s.parent === one.parent && s.matte !== one.id && canMove(s) && !s.mask)
+  if (!beside.length) return null
+  return section($t('Opacity mask'),
+    row($t('Masked by'), choice(one.matte || '', [['', $t('None')], ...beside.map((s) => [s.id, nameOf(s)])], (x) => set({ matte: x || null }), $t('Masked by'))),
+    one.matte ? row($t('Based on'), choice(one.matteHow || 'shape', MATTES, (x) => set({ matteHow: x }), $t('Based on'))) : null)
 }
 
 function component ({ v, one, sel, has }) {
@@ -233,7 +244,7 @@ function goes ({ v, one, set }) {
     one.goes ? button($t('Preview prototype'), () => playDesign(v)) : null)
 }
 
-const SECTIONS = [pageSection, storySection, place, arrange, flow, frame, fill, line, image, words, aroundSection, effects, goes, component]
+const SECTIONS = [pageSection, storySection, place, arrange, flow, frame, fill, line, image, words, aroundSection, effects, seenThrough, goes, component]
 
 // ---- lining things up ---------------------------------------------------------------------
 

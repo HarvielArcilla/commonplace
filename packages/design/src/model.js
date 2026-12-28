@@ -58,7 +58,20 @@ export const placed = (ydoc, moving) => arranged(paged(allShapes(ydoc), readBook
 export function readyShapes (ydoc, moving, measure = null) {
   const colors = readColors(ydoc)
   const shapes = colored(placed(ydoc, moving), colors)
-  return told(ydoc, shapes, readBook(ydoc), colors, measure).filter((s) => !s.hidden)
+  return matted(told(ydoc, shapes, readBook(ydoc), colors, measure).filter((s) => !s.hidden))
+}
+// Those that others are seen through (matte: see render.js) say so: mattes.
+function matted (shapes) {
+  const by = new Set(shapes.map((s) => s.matte).filter(Boolean))
+  return by.size ? shapes.map((s) => (by.has(s.id) ? { ...s, mattes: true } : s)) : shapes
+}
+// What one shape says of another, by its id.
+const REFERS = ['follows', 'rides', 'matte']
+function referTo (ydoc, map) {
+  for (const id of map.values()) {
+    const m = ydoc.getMap(SHAPES).get(id)
+    for (const k of REFERS) if (map.has(m?.get(k))) m.set(k, map.get(m.get(k)))
+  }
 }
 // The typefaces it uses.
 export const facesIn = (shapes) => [...new Set(shapes.flatMap((s) => [s.type === 'story' || s.text ? s.font || FACE : null, ...(s.laid ? Object.values(s.laid.styles).map((x) => x.font) : []), ...(s.under ? facesIn(s.under) : [])]).filter(Boolean))]
@@ -228,6 +241,7 @@ export function copyShapes (ydoc, ids, offset = 24) {
       map.set(id, copy)
       out.push(copy)
     }
+    referTo(ydoc, map)
   })
   return out
 }
@@ -278,7 +292,9 @@ export function detachInstance (ydoc, id) {
       if (home) ydoc.getMap(SHAPES).get(nid).set('parent', home)
       map.set(pid, nid)
       out.push(nid)
+      copyMotion(ydoc, pid, nid)
     }
+    referTo(ydoc, map)
     ydoc.getMap(SHAPES).delete(id)
   })
   return out

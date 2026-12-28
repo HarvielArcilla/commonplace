@@ -245,6 +245,16 @@ function drawn (v, s, byId) {
     n.moved = moved
     if (moved) { n.on.setAttribute('transform', `matrix(${moved.m.join(' ')})`); n.on.setAttribute('opacity', moved.show) } else { n.on.removeAttribute('transform'); n.on.removeAttribute('opacity') }
   }
+  // (What it's seen through can move while it stands still.)
+  const mask = app.mask?.(v, s, byId) || ''
+  if ((n.mask || '') !== mask) {
+    n.mask = mask
+    if (!mask) { n.through?.remove(); n.through = null; n.g.removeAttribute('mask') } else {
+      if (!n.through) { n.through = svgEl('defs'); n.g.prepend(n.through) }
+      n.through.innerHTML = mask
+      n.g.setAttribute('mask', app.maskUrl(s))
+    }
+  }
   const still = s.of || s
   if (n.of === still) return n
   // (A connector is drawn again when a shape it joins moves.)

@@ -5,7 +5,7 @@
 import { $t } from '@commonplace/words'
 import { readyShapes, childrenOf, paintOrder } from '@commonplace/design/model'
 import { frameSvg } from '@commonplace/design/render'
-import { readMotion } from '@commonplace/design/motion'
+import { movesOn, readMotion } from '@commonplace/design/motion'
 import { el, toast } from './ui.js'
 
 export const ARRIVES = [['none', $t('Instant')], ['fade', $t('Fade')], ['left', $t('Slide from right')], ['right', $t('Slide from left')], ['up', $t('Slide from bottom')]]
@@ -16,6 +16,7 @@ export function playDesign (v) {
   if (!frames.length) return toast($t('Add a frame first to preview the prototype.'))
   const byId = new Map(all.map((s) => [s.id, s]))
   const motion = readMotion(v.ydoc)
+  const animated = movesOn(all, motion)
   const picked = [...v.selected].map((id) => byId.get(id)).map((s) => { while (s && s.type !== 'frame') s = byId.get(s.parent); return s }).find(Boolean)
   const been = []
   const stage = el('div', { class: 'design-play', role: 'dialog', 'aria-modal': 'true', 'aria-label': $t('Prototype preview'), tabindex: '0' })
@@ -41,7 +42,7 @@ export function playDesign (v) {
       onclick: (e) => { e.stopPropagation(); follow(s) }
     }))
     screen.append(...spots)
-    if (kids.some((c) => motion.has(c.id))) moves(f, screen, k)
+    if (animated(f.id)) moves(f, screen, k)
     // A click that goes nowhere shows what does, for a moment.
     screen.addEventListener('click', () => { screen.classList.remove('hint'); void screen.offsetWidth; screen.classList.add('hint') })
     for (const old of stage.querySelectorAll('.design-screen')) { old.inert = true; old.classList.add('leaving'); setTimeout(() => old.remove(), 260) }

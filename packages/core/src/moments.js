@@ -3,7 +3,8 @@
 //
 //   '<id>.<field>.<at>': [value, ease]     in one shared map
 //     at     when, a whole number (of whatever the app counts in)
-//     ease   how it gets to the next: one of EASES
+//     ease   how it gets to the next: one of EASES, or a curve of its own,
+//            'curve:x1,y1,x2,y2', as CSS has cubic-bezier()
 //
 // The moment is part of the name, so two people setting the same thing at the
 // same moment make one value, not two on top of each other. No DOM code.
@@ -30,8 +31,28 @@ const CURVES = {
   bounce,
   hold: () => 0
 }
+
+// A curve of its own: from corner to corner, by way of two handles.
+const CURVE = /^curve:(\d(?:\.\d+)?),(-?\d(?:\.\d+)?),(\d(?:\.\d+)?),(-?\d(?:\.\d+)?)$/
+export const curveOf = (ease) => { const m = CURVE.exec(ease); return m && m[1] <= 1 && m[3] <= 1 ? m.slice(1).map(Number) : null }
+export const asCurve = ([x1, y1, x2, y2]) => { const n = (v, lo, hi) => Math.round(Math.max(lo, Math.min(hi, v)) * 100) / 100; return `curve:${n(x1, 0, 1)},${n(y1, -2, 3)},${n(x2, 0, 1)},${n(y2, -2, 3)}` }
+// (About what each of those with a name is, to begin a curve from.)
+export const NEAR = { smooth: [0.45, 0, 0.55, 1], even: [0.33, 0.33, 0.67, 0.67], in: [0.55, 0, 0.9, 0.45], out: [0.1, 0.55, 0.45, 1], back: [0.3, 1.4, 0.6, 1] }
+const made = new Map()
+function curve (ease) {
+  if (made.has(ease)) return made.get(ease)
+  const c = curveOf(ease)
+  if (!c) return null
+  const [x1, y1, x2, y2] = c
+  const at = (a, b, t) => 3 * (1 - t) ** 2 * t * a + 3 * (1 - t) * t * t * b + t ** 3
+  // (x only ever grows with t, so halving finds the t for a time.)
+  const fn = (p) => { if (p <= 0 || p >= 1) return p <= 0 ? 0 : 1; let [lo, hi] = [0, 1]; for (let i = 0; i < 22; i++) { const t = (lo + hi) / 2; if (at(x1, x2, t) < p) lo = t; else hi = t } return at(y1, y2, (lo + hi) / 2) }
+  if (made.size > 500) made.clear()
+  made.set(ease, fn)
+  return fn
+}
 // How far along something is, p of the way in time (0..1).
-export const eased = (ease, p) => (CURVES[ease] || CURVES.smooth)(Math.max(0, Math.min(1, p)))
+export const eased = (ease, p) => (CURVES[ease] || curve(ease) || CURVES.smooth)(Math.max(0, Math.min(1, p)))
 
 const HEX = /^#[0-9a-f]{6}$/i
 const mix = (a, b, k) => {
@@ -53,7 +74,7 @@ export function readMoments (map, limits) {
       const at = Number(when)
       if (!Object.hasOwn(limits, field) || !Number.isInteger(at) || !Array.isArray(x)) continue
       const value = held(limits[field], x[0])
-      if (value != null) (fields[field] ||= []).push({ at, value, ease: known.has(x[1]) ? x[1] : 'smooth' })
+      if (value != null) (fields[field] ||= []).push({ at, value, ease: known.has(x[1]) || (typeof x[1] === 'string' && curveOf(x[1])) ? x[1] : 'smooth' })
     }
     for (const list of Object.values(fields)) list.sort((a, b) => a.at - b.at)
     if (Object.keys(fields).length) out.set(id, fields)
@@ -61,12 +82,18 @@ export function readMoments (map, limits) {
   return out
 }
 
-export function valueAt (list, at) {
+// bends: whether it goes through its moments in one curve, instead of
+// straight from each to the next.
+export function valueAt (list, at, bends = false) {
   if (at <= list[0].at) return list[0].value
   const i = list.findIndex((k) => k.at > at)
   if (i < 0) return list.at(-1).value
   const [a, b] = [list[i - 1], list[i]]
-  return a.ease === 'hold' ? a.value : mix(a.value, b.value, eased(a.ease, (at - a.at) / (b.at - a.at)))
+  if (a.ease === 'hold') return a.value
+  const k = eased(a.ease, (at - a.at) / (b.at - a.at))
+  if (!bends || typeof a.value !== 'number' || list.length < 3) return mix(a.value, b.value, k)
+  const [p, q, m, n] = [(list[i - 2] || a).value, (list[i + 1] || b).value, a.value, b.value]
+  return 0.5 * (2 * m + (n - p) * k + (2 * p - 5 * m + 4 * n - q) * k * k + (3 * m - p - 3 * n + q) * k ** 3)
 }
 
 // ease: null to keep the one that's there.

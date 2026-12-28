@@ -6,7 +6,7 @@ import * as Y from 'yjs'
 import { readShape } from '@commonplace/whiteboard/model'
 import { facesIn, frames, readyShapes } from '@commonplace/design/model'
 import { packFrame } from '@commonplace/design/still'
-import { readMotion } from '@commonplace/design/motion'
+import { movesOn, readMotion } from '@commonplace/design/motion'
 import { svg } from './ui.js'
 import { kindIcon } from './icons.js'
 import { state, cp } from './state.js'
@@ -27,8 +27,8 @@ export async function packed ({ file, frame = null, anchor = null }) {
     let id = frame && list.some((x) => x.id === frame) ? frame : null
     if (frame && !id) throw new Error($t('This frame is no longer in the design.'))
     if (!id && list.length > 1 && anchor) {
-      const moving = readMotion(ydoc)
-      id = await new Promise((resolve) => pickList(anchor, { items: list.map((x) => ({ id: x.id, name: x.name || $t('Frame'), note: [...moving.keys()].some((k) => readShape(ydoc, k)?.parent === x.id) ? 'moves' : '' })), placeholder: $t('Choose a frame'), onPick: resolve, onClose: () => setTimeout(() => resolve(null), 0) }))
+      const moves = movesOn(readyShapes(ydoc, undefined, measureWith()), readMotion(ydoc))
+      id = await new Promise((resolve) => pickList(anchor, { items: list.map((x) => ({ id: x.id, name: x.name || $t('Frame'), note: moves(x.id) ? $t('Animated') : '' })), placeholder: $t('Choose a frame'), onPick: resolve, onClose: () => setTimeout(() => resolve(null), 0) }))
       if (!id) return null
     }
     id ||= list[0].id

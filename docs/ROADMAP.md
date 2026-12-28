@@ -198,6 +198,22 @@ files that have moved off.
 
 13. **Next.** Other languages; phones; larger calls through an always-on computer; assemblies that move, and simple strength checks, in commonSolids; bookings by email.
 
+## What people use Adobe's apps for
+
+In this order. Each part has to be as quick as the rest of the app, and to
+work without anything online.
+
+1. *Built: motion graphics in commonDesign.* Keyframes for looks as well as
+   places, drawn easing curves, parenting, motion paths, animated text,
+   opacity masks (track mattes), animated components inside others, wiggle,
+   motion blur.
+2. Selecting the subject of a photo, and taking its background away.
+3. Tracking something in a video, so other things can follow it, and
+   steadying a shaky one.
+4. Photos as the camera took them (raw), developed without changing them.
+5. More of what an illustrator needs: brushes, blends, meshes, patterns.
+6. After that: a camera and depth in motion, expressions, and particles.
+
 ## Saving in place
 
 A file opened from your own folders should be saved as itself, keeping

@@ -9,7 +9,7 @@
 import { $parts, $t, decimal } from '@commonplace/words'
 import {
   setClip, setOver, setTitle, setSound, setFrame, trimClip, setKey, removeKey, removeKeys, nowOf, readDrawing, keepDrawing, ownTime, frameSize,
-  SPEEDS, SIZES, TRANSITIONS, COMINGS, EASES, SECOND
+  SPEEDS, SIZES, TRANSITIONS, COMINGS, SECOND
 } from '@commonplace/video/model'
 import { PEAKS } from '@commonplace/video/talk'
 import { BLENDS } from '@commonplace/photos/model'
@@ -18,6 +18,7 @@ import { el, toast, cleanError } from './ui.js'
 import { state, openFile } from './state.js'
 import { slider, choice, section, note, press } from './studio.js'
 import { ratioTiles } from './photo-crop.js'
+import { curveBox, easeOptions, easePicked } from './ease-curve.js'
 
 export const setterOf = (v, it) => (patch) => (it.type === 'title' ? setTitle(v.ydoc, it.id, patch) : it.type === 'sound' ? setSound(v.ydoc, it.id, patch) : it.type === 'over' ? setOver(v.ydoc, it.id, patch) : setClip(v.ydoc, v.duration, it.id, patch))
 
@@ -60,13 +61,15 @@ function place (v, it, ro) {
   const title = it.type === 'title'
   const keys = Object.entries(it.keys || {})
   const near = keys.flatMap(([field, list]) => list.map((q) => ({ field, ...q }))).filter((q) => Math.abs(q.at - ownTime(it, v.player.time)) < SECOND / 60)
+  const ease = (x) => v.ydoc.transact(() => { for (const q of near) setKey(v.ydoc, it, q.field, v.player.time, q.value, x) })
   return [
     moving(v, it, 'X', 'x', title ? 0 : -50, title ? 100 : 150, 100, ro, percent, 50),
     moving(v, it, 'Y', 'y', title ? 0 : -50, title ? 100 : 150, 100, ro, percent, 50),
     title ? null : moving(v, it, $t('Size'), 'size', 5, 300, 100, ro, percent, 100),
     moving(v, it, $t('Rotation'), 'turn', -180, 180, 1, ro, degrees, 0),
     moving(v, it, $t('Opacity'), 'opacity', 0, 100, 100, ro, percent, 100),
-    near.length ? choice($t('Easing'), EASES, near[0].ease, (x) => v.ydoc.transact(() => { for (const q of near) setKey(v.ydoc, it, q.field, v.player.time, q.value, x) }), ro) : null,
+    near.length ? choice($t('Easing'), easeOptions(near[0].ease), near[0].ease, (x) => ease(easePicked(x, near[0].ease)), ro) : null,
+    near.length && !ro ? curveBox(near[0].ease, ease) : null,
     keys.length && !ro ? el('div', { class: 'photo-buttons' }, el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => step(v, it, -1) }, $t('Previous keyframe')), el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => step(v, it, 1) }, $t('Next keyframe')), el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => removeKeys(v.ydoc, it.id) }, $t('Remove all keyframes'))) : null
   ].filter(Boolean)
 }

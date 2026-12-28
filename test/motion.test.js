@@ -2,16 +2,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as Y from 'yjs'
-import { addShape, readShape } from '@commonplace/whiteboard/model'
+import { addShape, readShape, updateShape } from '@commonplace/whiteboard/model'
 import { copyShapes, readyShapes, removeShapes } from '@commonplace/design/model'
-import { COMES, GOES, KEEPS_ON, MOTION, back, comeIn, goOut, keepOn, movingAt, readMotion, setLasts, setMove, shiftMoves, through } from '@commonplace/design/motion'
-import { drawnBox, frameSvg, piecesSvg } from '@commonplace/design/render'
+import { COMES, GOES, KEEPS_ON, MOTION, alongPath, back, comeIn, giveMotion, goOut, keepOn, movesOn, movingAt, reachOf, readMotion, reverse, setLasts, setMove, shiftAll, shiftMoves, takeMotion, through } from '@commonplace/design/motion'
+import { drawnBox, frameSvg, piecesSvg, shapeSvg } from '@commonplace/design/render'
 import { packFrame, openFrame } from '@commonplace/design/still'
 import { makeBook, mastersIn, pagesIn } from '@commonplace/design/book'
 import { addColor } from '@commonplace/design/colors'
 import { makeComponent, addInstance, settle, placed } from '@commonplace/design/model'
 import { addOver, keepDrawing, readDrawing, readOvers, removeOver, SECOND } from '@commonplace/video/model'
-import { EASES, eased, valueAt } from '@commonplace/core/moments'
+import { EASES, asCurve, curveOf, eased, valueAt } from '@commonplace/core/moments'
 
 const measure = (t, size) => t.length * size * 0.5
 function design () {
@@ -66,15 +66,15 @@ test('ready-made moves: away at the start or the end, home in between', () => {
     comeIn(y, f, [a, b], how)
     const s = at(y, f, 2000)
     for (const id of [a, b]) assert.ok(!s.get(id).moved && (s.get(id).drawn ?? 1) === 1 && (s.get(id).written ?? 11) === 11, `${how}: home by the end`)
-    const [x] = [at(y, f, 0).get(how === 'write' ? b : a)]
-    assert.ok(x.moved || x.drawn === 0 || x.written === 0, `${how}: not there yet at the start`)
+    const [x] = [at(y, f, 0).get(['write', 'letters'].includes(how) ? b : a)]
+    assert.ok(x.moved || x.drawn === 0 || x.written === 0 || x.arrived === 0, `${how}: not there yet at the start`)
   }
   for (const [how] of GOES) {
     const { y, f, a, b } = design()
     goOut(y, f, [a, b], how)
     assert.ok([...at(y, f, 0).values()].every((s) => !s.moved && !(s.drawn < 1)), `${how}: home at the start`)
-    const s = at(y, f, 2000).get(how === 'write' ? b : a)
-    assert.ok(s.moved || s.drawn === 0 || s.written === 0, `${how}: gone by the end`)
+    const s = at(y, f, 2000).get(['write', 'letters'].includes(how) ? b : a)
+    assert.ok(s.moved || s.drawn === 0 || s.written === 0 || s.arrived === 0, `${how}: gone by the end`)
   }
   for (const [how] of KEEPS_ON) {
     const { y, f, a } = design()
@@ -167,4 +167,144 @@ test('a frame by itself, to put in another file: just what it shows, and how it 
   assert.ok(readDrawing(v, source))
   removeOver(v, o2)
   assert.equal(readDrawing(v, source), null)
+})
+
+const spot = (x, m) => [m[0] * x[0] + m[2] * x[1] + m[4], m[1] * x[0] + m[3] * x[1] + m[5]].map(Math.round)
+
+test('a curve of its own, by its handles', () => {
+  const straight = asCurve([0.25, 0.25, 0.75, 0.75])
+  for (const p of [0, 0.2, 0.5, 0.9, 1]) assert.ok(Math.abs(eased(straight, p) - p) < 0.001)
+  assert.ok(eased('curve:0.3,1.6,0.6,1', 0.5) > 1, 'it can go past where it’s going')
+  assert.deepEqual(curveOf('curve:0.3,-0.2,0.6,1'), [0.3, -0.2, 0.6, 1])
+  for (const bad of ['curve:2,0,0,1', 'curve:a', 'curve:0,0,1', 'smooth']) assert.equal(curveOf(bad), null)
+  const { y, f, a } = design()
+  setMove(y, a, 'x', 0, 0, 'curve:0.9,0,1,0.1'); setMove(y, a, 'x', 1000, 100)
+  assert.ok(at(y, f, 500).get(a).moved.m[4] < 20)
+})
+
+test('through its places in one curve, and through each of them', () => {
+  const keys = [0, 100, 0].map((value, i) => ({ at: i * 100, value, ease: 'even' }))
+  for (const k of keys) assert.equal(valueAt(keys, k.at, true), k.value)
+  assert.ok(valueAt(keys, 60, true) > valueAt(keys, 60), 'rounder than straight')
+})
+
+test('what follows another goes where that one goes, and shows by itself', () => {
+  const { y, f, a, b } = design()
+  updateShape(y, b, { follows: a })
+  setMove(y, a, 'turn', 0, 90); setMove(y, a, 'show', 0, 0)
+  const m = at(y, f, 0).get(b).moved
+  assert.deepEqual(spot([250, 270], m.m), [150, 170], 'round the middle of what it follows')
+  assert.equal(m.show, 1)
+  setMove(y, b, 'x', 0, 10)
+  assert.deepEqual(spot([250, 170], at(y, f, 0).get(b).moved.m), [250, 180], 'and has moves of its own, from there')
+  updateShape(y, a, { follows: b }) // (round in a circle)
+  assert.equal(at(y, f, 0).size, 3)
+  const [copyA] = copyShapes(y, [a, b])
+  const ids = [...at(y, f, 0).keys()].filter((id) => ![f, a, b].includes(id))
+  assert.ok(ids.includes(readShape(y, copyA).follows), 'copied together, they follow each other')
+})
+
+test('along a path, and turned with it', () => {
+  const { y, f, a } = design()
+  const way = addShape(y, { type: 'line', x: 200, y: 400, w: 0, h: 100, parent: f, color: '#000000' })
+  updateShape(y, a, { rides: way, faces: true })
+  setMove(y, a, 'ride', 0, 0, 'even'); setMove(y, a, 'ride', 1000, 1)
+  assert.deepEqual(spot([250, 170], at(y, f, 0).get(a).moved.m), [200, 400])
+  assert.deepEqual(spot([250, 170], at(y, f, 500).get(a).moved.m), [200, 450])
+  assert.deepEqual(spot([260, 170], at(y, f, 500).get(a).moved.m), [200, 460], 'pointing the way it goes')
+  const round = alongPath({ type: 'ellipse', x: 0, y: 0, w: 100, h: 100 }, 0.5)
+  assert.ok(Math.abs(Math.hypot(round.x - 50, round.y - 50) - 50) < 0.5)
+  assert.equal(alongPath({ type: 'line', x: 0, y: 0, w: 0, h: 0 }, 0.5), null)
+})
+
+test('it’s only there from when it begins to when it ends', () => {
+  const { y, f, a } = design()
+  updateShape(y, a, { begins: 500, ends: 1000 })
+  assert.deepEqual([0, 500, 999, 1000].map((t) => at(y, f, t).get(a).moved?.show ?? 1), [0, 1, 1, 0])
+  updateShape(y, a, { begins: null, ends: null })
+  assert.equal(at(y, f, 0).get(a).moved, undefined)
+})
+
+test('wandering is the same each time, stays near, and ends where it began', () => {
+  const { y, f, a, b } = design()
+  for (const id of [a, b]) updateShape(y, id, { sway: 20, swayPace: 3 })
+  const where = (id, t) => at(y, f, t).get(id).moved?.m.slice(4) || [0, 0]
+  const all = Array.from({ length: 41 }, (_, i) => where(a, i * 50))
+  assert.deepEqual(all[0].map(Math.round), all[40].map(Math.round))
+  assert.ok(all.every(([x, z]) => Math.abs(x) <= 20 && Math.abs(z) <= 20) && new Set(all.map(String)).size > 30)
+  assert.deepEqual(where(a, 730), where(a, 730))
+  assert.notDeepEqual(where(a, 730), where(b, 730))
+})
+
+test('how it looks can change: over what it is, and only while it does', () => {
+  const { y, f, a } = design()
+  setMove(y, a, 'blur', 0, 0, 'even'); setMove(y, a, 'blur', 1000, 10); setMove(y, a, 'radius', 0, 8)
+  const s = at(y, f, 500).get(a)
+  assert.deepEqual([s.blur, s.radius, s.color], [5, 8, '#336699'])
+  assert.notEqual(s.look, at(y, f, 600).get(a).look)
+  assert.equal(at(y, f, 1200).get(a).look, at(y, f, 1500).get(a).look)
+})
+
+test('a copy of a component that moves has a time of its own', () => {
+  const { y, f, a } = design()
+  const c = makeComponent(y, [a])
+  const part = [...readyShapes(y, undefined, measure)].find((s) => s.parent === c).id
+  updateShape(y, c, { lasts: 1000 })
+  setMove(y, part, 'x', 0, 0, 'even'); setMove(y, part, 'x', 1000, 100)
+  const one = addInstance(y, c, { x: 100, y: 50, parent: f })
+  const copy = one || [...readyShapes(y, undefined, measure)].find((s) => s.type === 'instance').id
+  if (readShape(y, copy).parent !== f) updateShape(y, copy, { parent: f })
+  const x = (t) => at(y, f, t).get(copy).inner.find((s) => s.id === part).moved?.m[4] || 0
+  assert.deepEqual([0, 500, 1250].map(x).map(Math.round), [0, 50, 25], 'again and again')
+  const all = readyShapes(y, undefined, measure)
+  const reach = reachOf(all.find((s) => s.id === copy), all, readMotion(y), (s) => s)
+  assert.ok(reach.x < 100 && reach.x + reach.w >= 300 && reach.x + reach.w < 320, 'and it reaches out of its box')
+  updateShape(y, copy, { playFrom: 500, playPace: 2 })
+  assert.deepEqual([250, 750].map(x).map(Math.round), [0, 50])
+  assert.ok(movesOn(readyShapes(y, undefined, measure), readMotion(y))(f))
+  const still = openFrame(packFrame(y, f, measure).bytes)
+  assert.ok(movesOn(readyShapes(still.ydoc, undefined, measure), readMotion(still.ydoc))(still.frame), 'and takes it along')
+  still.ydoc.destroy()
+})
+
+test('shown only where another shape is', () => {
+  const { y, f, a, b } = design()
+  updateShape(y, b, { matte: a })
+  const shapes = readyShapes(y, undefined, measure)
+  const svg = (how) => { updateShape(y, b, { matteHow: how }); return frameSvg(readyShapes(y, undefined, measure), f, { measure }) }
+  assert.equal(shapes.find((s) => s.id === a).mattes, true)
+  assert.match(svg('shape'), /<mask [^>]*mask-type:alpha/)
+  assert.match(svg('light'), /mask-type:luminance/)
+  assert.match(svg('outside'), /<filter [^>]*-f"/)
+  assert.equal(svg('shape').split('#336699').length, 2, 'what it’s seen through is only drawn in the mask')
+  assert.equal(shapeSvg(shapes.find((s) => s.id === a), { measure, exporting: true }), '')
+  updateShape(y, a, { matte: b }) // (each through the other)
+  assert.ok(svg('shape'))
+})
+
+test('words that come in letter by letter, and lines drawn from both ends', () => {
+  const { y, f, a, b } = design()
+  setMove(y, b, 'letters', 0, 0, 'even'); setMove(y, b, 'letters', 1000, 1)
+  const words = (t) => shapeSvg({ ...at(y, f, t).get(b), moved: null }, { measure })
+  assert.equal(words(0).includes('<text'), false)
+  assert.ok(words(500).split('<text').length > 3)
+  assert.equal(words(1000).split('<text').length, 2, 'all there: one piece again')
+  updateShape(y, a, { stroke: '#000000', strokeWidth: 2 })
+  setMove(y, a, 'from', 0, 0.25); setMove(y, a, 'draw', 0, 0.75)
+  assert.match(shapeSvg({ ...at(y, f, 0).get(a), moved: null }, { measure }), /stroke-dasharray="0.5 1" stroke-dashoffset="-0.25"/)
+})
+
+test('all that a shape does: later, the other way round, on another', () => {
+  const { y, a, b } = design()
+  setMove(y, a, 'x', 100, 5, 'in'); setMove(y, a, 'x', 600, 50); updateShape(y, a, { ends: 1500, sway: 4 })
+  const times = (id, what = 'x') => readMotion(y).get(id)[what].map((k) => [k.at, k.value, k.ease])
+  shiftAll(y, readShape(y, a), 200)
+  assert.deepEqual([times(a).map((k) => k[0]), readShape(y, a).begins, readShape(y, a).ends], [[300, 800], 200, 1700])
+  shiftAll(y, readShape(y, a), -900)
+  assert.deepEqual([times(a).map((k) => k[0]), readShape(y, a).begins], [[100, 600], 0], 'no further than the start')
+  reverse(y, a)
+  assert.deepEqual(times(a).map((k) => k.slice(0, 2)), [[100, 50], [600, 5]])
+  assert.equal(times(a)[0][2], 'out')
+  giveMotion(y, [b], takeMotion(y, readShape(y, a)))
+  assert.deepEqual([times(b), readShape(y, b).sway], [times(a), 4])
 })

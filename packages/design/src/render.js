@@ -7,7 +7,7 @@ import { $t } from '@commonplace/words'
 import { shapeSvg as boardShapeSvg, turned, wrap, textBox, DEFS } from '@commonplace/whiteboard/render'
 import { bounds, extent } from '@commonplace/whiteboard/model'
 import { stackOf } from '@commonplace/type'
-import { FACE, FILLED, childrenOf, paintOrder } from './model.js'
+import { CONTAINERS, FACE, FILLED, childrenOf, paintOrder } from './model.js'
 import { nodesD, onCanvas, polygonPoints } from './path.js'
 
 const INK = '#1f2430'
@@ -18,6 +18,34 @@ const num = (x, or, lo = -Infinity, hi = Infinity) => Math.max(lo, Math.min(hi, 
 // (Ids in what's exported belong to it alone.)
 const own = (s, what) => `${what}-${esc(s.id)}`
 
+// How words that come in piece by piece look on the way: how far one is (0..1)
+// to where it is, how much of it shows, and how large and turned.
+export const LETTERS = [['rise', $t('Rise')], ['fall', $t('Fall')], ['fade', $t('Fade')], ['grow', $t('Scale up')], ['turn', $t('Rotate')], ['slide', $t('Slide')]]
+export const LETTERS_BY = [['letter', $t('Letters')], ['word', $t('Words')], ['line', $t('Lines')]]
+const COMING = {
+  rise: (u, size) => ({ y: (1 - u) * size, show: u }),
+  fall: (u, size) => ({ y: (u - 1) * size, show: u }),
+  fade: (u) => ({ show: u }),
+  grow: (u) => ({ k: 0.2 + 0.8 * u, show: Math.min(1, u * 2) }),
+  turn: (u, size) => ({ y: (1 - u) * size * 0.6, turn: (1 - u) * 60, show: u }),
+  slide: (u, size) => ({ x: (1 - u) * size * 1.6, show: u })
+}
+// Each piece as words of its own, where it is by now. lines: [{ text, x, y }].
+function pieces (s, lines, size, wide, attrs) {
+  const cut = { line: (t) => [t], word: (t) => t.match(/\s*\S+/g) || [], letter: (t) => [...new Intl.Segmenter().segment(t)].map((x) => x.segment) }[s.lettersBy] || ((t) => [...new Intl.Segmenter().segment(t)].map((x) => x.segment))
+  const list = lines.flatMap(({ text, x, y }) => { let at = 0; return cut(text).map((part) => { const p = { part, x: x + wide(text.slice(0, at)), y }; at += part.length; return p }) }).filter((p) => p.part.trim())
+  const each = Math.max(1 / Math.max(1, list.length), 0.35) // (how much of the whole time one takes)
+  const how = COMING[s.letters] || COMING.rise
+  return list.map((p, i) => {
+    const u = Math.max(0, Math.min(1, (s.arrived - (list.length > 1 ? i / (list.length - 1) : 0) * (1 - each)) / each))
+    if (u <= 0) return ''
+    const { x = 0, y = 0, k = 1, turn = 0, show = 1 } = how(1 - (1 - u) ** 3, size)
+    const [cx, cy] = [p.x + wide(p.part) / 2, p.y - size * 0.35]
+    const r = (n) => Math.round(n * 100) / 100
+    return `<text ${attrs} x="${r(p.x)}" y="${r(p.y)}"${x || y || k !== 1 || turn ? ` transform="translate(${r(x + cx)} ${r(y + cy)}) rotate(${r(turn)}) scale(${r(k)}) translate(${r(-cx)} ${r(-cy)})"` : ''}${show < 1 ? ` opacity="${r(show)}"` : ''} xml:space="preserve">${esc(p.part)}</text>`
+  }).join('')
+}
+
 // Words in a shape: wrapped to its box, in its face, weight and alignment.
 function words (s, measure) {
   if (!s.text) return ''
@@ -27,9 +55,11 @@ function words (s, measure) {
   const align = s.align || (s.type === 'text' ? 'left' : 'center')
   const track = num(s.track, 0, -0.2, 2) * size
   const said = s.caps ? s.text.toLocaleUpperCase() : s.text
-  const lines = wrap(said, Math.max(10, box.w - pad * 2), size, (t, sz) => measure(t, sz, s.font, `${s.italic ? 'italic ' : ''}${s.weight || ''}`) + track * t.length)
+  const wide = (t, sz = size) => measure(t, sz, s.font, `${s.italic ? 'italic ' : ''}${s.weight || ''}`) + track * t.length
+  const lines = wrap(said, Math.max(10, box.w - pad * 2), size, wide)
   // (Written letter by letter, each line starts where the whole one will.)
-  const starts = Number.isFinite(s.written) && align !== 'left' ? lines.map((l) => { const w = measure(l, size, s.font, `${s.italic ? 'italic ' : ''}${s.weight || ''}`) + track * l.length; return align === 'center' ? box.x + (box.w - w) / 2 : box.x + box.w - pad - w }) : null
+  const startOf = (l) => (align === 'center' ? box.x + (box.w - wide(l)) / 2 : align === 'right' ? box.x + box.w - pad - wide(l) : box.x + pad)
+  const starts = Number.isFinite(s.written) && align !== 'left' ? lines.map(startOf) : null
   if (Number.isFinite(s.written)) { let left = s.written; lines.forEach((l, i) => { lines[i] = l.slice(0, Math.max(0, left)); left -= l.length + 1 }) } // (as far as they're written)
   const lh = size * num(s.leading, 1.3, 0.5, 4)
   const total = lines.length * lh
@@ -39,15 +69,17 @@ function words (s, measure) {
   const color = s.type === 'text' ? s.color : s.ink || INK
   // (The first line sits as it would at the usual spacing.)
   const base = top + size * 0.8 + (lh - size * 1.3) / 2
+  const attrs = `font-family="${esc(family(s))}" font-size="${size}"${s.weight ? ` font-weight="${s.weight}"` : ''}${s.italic ? ' font-style="italic"' : ''}${s.under ? ' text-decoration="underline"' : ''}${track ? ` letter-spacing="${track}"` : ''} fill="${esc(color || INK)}"`
+  if (s.arrived < 1) return pieces(s, lines.map((text, i) => ({ text, x: startOf(text), y: base + i * lh })), size, wide, attrs)
   const tspans = lines.map((l, i) => `<tspan x="${starts ? starts[i] : x}" y="${base + i * lh}">${esc(l) || ' '}</tspan>`).join('')
-  return `<text font-family="${esc(family(s))}" font-size="${size}"${s.weight ? ` font-weight="${s.weight}"` : ''}${s.italic ? ' font-style="italic"' : ''}${s.under ? ' text-decoration="underline"' : ''}${track ? ` letter-spacing="${track}"` : ''} fill="${esc(color || INK)}"${anchor} xml:space="preserve">${tspans}</text>`
+  return `<text ${attrs}${anchor} xml:space="preserve">${tspans}</text>`
 }
 
 // All that a shape's drawing covers: its box, its line, its shadow, and words
 // that run past the foot of their box.
 export function drawnBox (s, measure) {
   const b = bounds(s)
-  const pad = (s.strokeWidth || 3) + num(s.shadow, 0, 0, 200) * 1.5 + num(s.blur, 0, 0, 200) * 3 + Math.max(Math.abs(s.shadowX || 0), Math.abs(s.shadowY || 0)) + 4
+  const pad = (s.strokeWidth || 3) + num(s.shadow, 0, 0, 200) * 1.5 + num(s.blur, 0, 0, 200) * 3 + Math.max(Math.abs(s.shadowX || 0), Math.abs(s.shadowY || 0)) + 4 + (s.room || 0)
   let { h } = b
   if (s.text) { const size = s.size || 18; const box = textBox(s); h = Math.max(h, wrap(s.text, Math.max(10, box.w - box.pad * 2), size, (t, sz) => measure(t, sz, s.font, `${s.weight || ''}`) + num(s.track, 0, -0.2, 2) * size * t.length).length * size * num(s.leading, 1.3, 0.5, 4) + box.pad * 2 + size) }
   return { x: b.x - pad, y: b.y - pad, w: b.w + pad * 2, h: h + pad * 2 }
@@ -81,11 +113,14 @@ function fillOf (s) {
   }
 }
 
+const r4 = (n) => Math.round(n * 1e4) / 1e4
 const DASHES = { dash: [4, 3], dot: [0.01, 2] }
 function lineOf (s, usual = 2) {
   if (!s.stroke || s.stroke === 'none') return ''
   const w = num(s.strokeWidth, usual, 0)
-  if (Number.isFinite(s.drawn) && s.drawn < 1) return s.drawn <= 0 ? '' : ` stroke="${esc(s.stroke)}" stroke-width="${w}" stroke-linejoin="round" pathLength="1" stroke-dasharray="${num(s.drawn, 1, 0, 1)} 1"`
+  const [from, to] = [num(s.drawnFrom, 0, 0, 1), num(s.drawn, 1, 0, 1)]
+  // (Not all of it is drawn: a dash as long as what is, the rest of the way empty.)
+  if (from > 0 || to < 1) return to <= from ? '' : ` stroke="${esc(s.stroke)}" stroke-width="${w}" stroke-linejoin="round" pathLength="1" stroke-dasharray="${r4(to - from)} 1"${from ? ` stroke-dashoffset="${r4(-from)}"` : ''}`
   const dash = DASHES[s.dash]
   return ` stroke="${esc(s.stroke)}" stroke-width="${w}" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash.map((n) => n * w).join(' ')}" stroke-linecap="${s.dash === 'dot' ? 'round' : 'butt'}"` : ''}`
 }
@@ -115,13 +150,44 @@ export function outlineSvg (s, attrs = '') {
   return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${s.radius ?? 0}"${attrs}/>`
 }
 
+// Seen through another shape (matte: its id): only as much of it shows as
+// there is of that one there (or, matteHow, as there isn't; or by how light
+// that one is, or how dark). What's looked through isn't seen itself.
+export const MATTES = [['shape', $t('Shape')], ['outside', $t('Shape, inverted')], ['light', $t('Brightness')], ['dark', $t('Brightness, inverted')]]
+const BLACK = '<feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"/>'
+const NEGATIVE = '<feColorMatrix values="-1 0 0 0 1  0 -1 0 0 1  0 0 -1 0 1  0 0 0 1 0"/>'
+export function matteSvg (s, how) {
+  const by = s.matte && s.matte !== s.id && how.shapeOf?.(s.matte)
+  if (!by) return ''
+  const seen = (x) => shapeSvg({ ...x, mattes: false, matte: null }, { ...how, exporting: true })
+  const inner = [by, ...(CONTAINERS.has(by.type) ? how.childrenOf?.(by.id) || [] : [])].map(seen).join('')
+  const id = own(s, 'matte')
+  // (As far as anything shows: the frame they're on.)
+  const f = s.parent && how.shapeOf(s.parent)
+  const [a, b] = [bounds(s), bounds(by)]
+  const [x0, y0, x1, y1] = f ? [f.x, f.y, f.x + f.w, f.y + f.h] : [Math.min(a.x, b.x) - 200, Math.min(a.y, b.y) - 200, Math.max(a.x + a.w, b.x + b.w) + 200, Math.max(a.y + a.h, b.y + b.h) + 200]
+  const box = `x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}"`
+  const turned = { outside: BLACK, dark: NEGATIVE }[s.matteHow]
+  return `<mask id="${id}" maskUnits="userSpaceOnUse" ${box} style="mask-type:${s.matteHow && s.matteHow !== 'shape' ? 'luminance' : 'alpha'}">${turned
+    ? `<filter id="${id}-f" filterUnits="userSpaceOnUse" ${box} color-interpolation-filters="sRGB">${turned}</filter><rect ${box} fill="#ffffff"/><g filter="url(#${id}-f)">${inner}</g>`
+    : inner}</mask>`
+}
+export const matteUrl = (s) => `url(#${own(s, 'matte')})`
+
 // The mask of the group a shape is in, if it's cut to one.
 const maskOf = (s, shapes) => (s.group && !s.mask && shapes.find((m) => m.mask && m.group === s.group)) || null
 
 // One shape. exporting leaves out what's only there to work with (a frame's
 // name, a component's outline). masks: the shapes there are, to find what a
 // grouped one is cut to.
+// matte: false when whoever draws it looks after that itself.
 export function shapeSvg (s, how = {}) {
+  if (s.mattes) return how.exporting ? '' : `<g opacity="0">${shapeSvg({ ...s, mattes: false }, how)}</g>`
+  if (s.matte && how.matte !== false) {
+    const mask = matteSvg(s, how)
+    const svg = shapeSvg({ ...s, matte: null }, how)
+    return mask && svg ? `${mask}<g mask="${matteUrl(s)}">${svg}</g>` : svg
+  }
   if (s.moved) {
     const { m, show } = s.moved
     if (show <= 0) return ''
@@ -159,7 +225,7 @@ function plain (s, how) {
       // words that are its own in place of theirs.
       const def = shapeOf?.(s.ref)
       if (!def) return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#f3e9fb" stroke="#7a4fb0" stroke-dasharray="4 4"/>`
-      const inner = (kids?.(def.id) || []).map((c) => shapeSvg(s[`say.${c.id}`] != null ? { ...c, text: s[`say.${c.id}`] } : c, { ...how, exporting: true })).join('')
+      const inner = (s.inner || kids?.(def.id) || []).map((c) => shapeSvg(s[`say.${c.id}`] != null ? { ...c, text: s[`say.${c.id}`] } : c, { ...how, exporting: true })).join('')
       return dressed(s, `<g transform="translate(${x} ${y}) scale(${w / (def.w || 1)} ${h / (def.h || 1)}) translate(${-def.x} ${-def.y})">${inner}</g>`)
     }
     case 'image':
@@ -230,12 +296,13 @@ export function frameSvg (shapes, frameId, { measure, bleed = 0, attrs = '' }) {
 }
 
 // Some of a frame's shapes by themselves, as large a part of the canvas as
-// box says: for putting a moving frame together from its pieces.
-export function piecesSvg (shapes, list, box, { measure, css = '', width, height }) {
+// box says: for putting a moving frame together from its pieces. light: how
+// light it is instead, as how much of it shows.
+export function piecesSvg (shapes, list, box, { measure, css = '', width, height, light = false }) {
   const byId = new Map(shapes.map((s) => [s.id, s]))
   const shapeOf = (id) => byId.get(id) || null
   const how = { measure, shapeOf, childrenOf: (id) => childrenOf(shapes, id), exporting: true, masks: shapes }
   const body = list.map((s) => { const svg = shapeSvg(s, how); return blendOf(s) && list.length > 1 ? `<g${styled(s)}>${svg}</g>` : svg }).join('')
   const masks = list.filter((s) => s.group).flatMap((s) => shapes.filter((m) => m.mask && m.group === s.group))
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${box.x} ${box.y} ${box.w} ${box.h}" preserveAspectRatio="none">${css ? `<style>${css}</style>` : ''}${DEFS}<defs>${frameClips([...new Set(masks)])}</defs>${body}</svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${box.x} ${box.y} ${box.w} ${box.h}" preserveAspectRatio="none">${css ? `<style>${css}</style>` : ''}${DEFS}<defs>${frameClips([...new Set(masks)])}</defs>${light ? `<filter id="lightness" filterUnits="userSpaceOnUse" x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" color-interpolation-filters="sRGB"><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0.2126 0.7152 0.0722 0 0"/></filter><g filter="url(#lightness)">${body}</g>` : body}</svg>`
 }

@@ -12,12 +12,14 @@ Each change should leave this list shorter or say why it grew.
 | A relay has a box for each file | A big folder means as many boxes, each caught up on its own. | One box per space, once it's worth it. |
 | Anyone who is, or was, in a file a relay keeps can add to its box | They could fill the relay up to its limit (512 MB of the disk always stays free). | A share of the space for each person. |
 | The stylesheet has a look on top of a look: about 130 rules are said again further down, from when the design changed | Changing one means finding both. | Fold each into one as its part of the app is next worked on. |
+| Motion is drawn twice: as SVG on the canvas, as pictures for a video | A new effect has to be made in both. What moves, and how, is worked out once (`movingAt`). | One of them could go if the canvas drew pictures too; that's a different canvas, for boards as well. |
 | A page of a story laid over a video begins the story again | Its words are kept whole, not from where that page begins. | Keep only what that page shows. Rare, so later. |
 
 ## Done
 
 | When | What |
 | --- | --- |
+| Dec 2026 | What a thing in a design is called has one answer (`design-names.js`); the layers, comments, panel and timeline each had their own. Whether a frame moves is asked in one place (`movesOn`), where four looked for keyframes and missed what moves by itself. |
 | Dec 2026 | One way to ask an always-on computer whether it has a file, for relays and servers, mine and an organization's; there were two, and what a server had wasn't known when choosing files to remove. One answer to what's in a folder or an organization (`_inside`), which the program and the Drive each worked out. One list of who keeps something, in Share and for an organization. Someone who didn't have a piece of a file is asked again later: a file being passed on by two computers at once could stay unfinished until they reconnected. |
 | Dec 2026 | Every page, setting and kind of file measured at five window sizes, in English and German: nothing off the side, cut or on top of something else. Two parts of the stylesheet can't lay out the same bare class (`test/styles.test.js`): the Summary's `.week` had flattened the calendar's. |
 | Dec 2026 | What the window is told of a file (`drive/parts/describing.js`) and being on the network (`parts/meeting.js`) are parts of their own; `drive/src/index.js` has under 900 lines, from 1,220. |

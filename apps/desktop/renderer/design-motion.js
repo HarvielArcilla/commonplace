@@ -9,26 +9,64 @@ import { $t, decimal } from '@commonplace/words'
 import { bounds, readShape, updateShape } from '@commonplace/whiteboard/model'
 import { childrenOf, paintOrder, readyShapes } from '@commonplace/design/model'
 import { inBook, pagesIn } from '@commonplace/design/book'
-import { COMES, GOES, KEEPS_ON, MOVES, back, comeIn, goOut, keepOn, lastsOf, movingAt, readMotion, removeMove, setLasts, setMove, shiftMoves, stopMoving } from '@commonplace/design/motion'
-import { EASES, valueAt } from '@commonplace/core/moments'
+import { COMES, GOES, KEEPS_ON, LOOKS, MOVES, back, canRide, comeIn, giveMotion, goOut, hasTime, keepOn, lastsOf, movingAt, readMotion, removeMove, reverse, setLasts, setMove, shiftAll, shiftMoves, stopMoving, takeMotion } from '@commonplace/design/motion'
+import { LETTERS, LETTERS_BY } from '@commonplace/design/render'
+import { valueAt } from '@commonplace/core/moments'
 import { hits } from '@commonplace/whiteboard/render'
 import { el, svg, openMenu, toast } from './ui.js'
 import { icons } from './icons.js'
 import { redraw, render, setTool, shareSelf, showBox, svgEl } from './canvas-view.js'
-import { choice, color, note, num, row, section } from './insp-parts.js'
+import { button, choice, color, grid, note, num, row, section, tick } from './insp-parts.js'
+import { nameOf } from './design-names.js'
+import { curveBox, easeOptions, easePicked } from './ease-curve.js'
 
-const NAMES = { x: 'X', y: 'Y', scale: $t('Size'), turn: $t('Rotation'), show: $t('Opacity'), draw: $t('Trim path'), words: 'Written', color: $t('Color') }
+const lined = (s) => ['line', 'pen'].includes(s.type) || (s.stroke && s.stroke !== 'none')
+const painted = (s) => 'color' in s && s.color !== 'none' && s.type !== 'image'
+const PART = { k: 100, min: 0, max: 100 }
+// What can change over time, in the order it's listed. k: how many of what's
+// shown to one; on: which shapes have it at all; first: always listed (the
+// others once they're picked); without: what a shape that doesn't say has.
+const PROPS = {
+  x: { name: 'X', first: true },
+  y: { name: 'Y', first: true },
+  scale: { name: $t('Size'), k: 100, min: 0, first: true },
+  wide: { name: $t('Width'), k: 100 },
+  tall: { name: $t('Height'), k: 100 },
+  turn: { name: $t('Rotation'), first: true },
+  lean: { name: $t('Skew'), min: -85, max: 85 },
+  ride: { name: $t('Position on path'), ...PART, on: (s) => Boolean(s.rides), first: true },
+  show: { name: $t('Opacity'), ...PART, first: true },
+  from: { name: $t('Trim start'), ...PART, on: lined },
+  draw: { name: $t('Trim end'), ...PART, on: lined, first: true },
+  words: { name: $t('Typed text'), ...PART, on: (s) => Boolean(s.text) },
+  letters: { name: $t('Revealed text'), ...PART, on: (s) => Boolean(s.text) },
+  color: { name: $t('Color'), on: painted, first: true },
+  color2: { name: $t('Second color'), on: (s) => painted(s) && Boolean(s.color2 && s.fillStyle) },
+  fillTurn: { name: $t('Gradient angle'), on: (s) => painted(s) && Boolean(s.color2) && s.fillStyle === 'line', without: 90 },
+  stroke: { name: $t('Line color'), on: (s) => Boolean(s.stroke) && s.stroke !== 'none' },
+  strokeWidth: { name: $t('Line width'), min: 0, on: (s) => lined(s) && s.type !== 'pen', without: 2 },
+  ink: { name: $t('Text color'), on: (s) => Boolean(s.text) && s.type !== 'text', without: '#1f2430' },
+  track: { name: $t('Letter spacing'), k: 100, on: (s) => Boolean(s.text), without: 0 },
+  radius: { name: $t('Corner radius'), min: 0, on: (s) => ['rect', 'image', 'frame'].includes(s.type), without: 0 },
+  blur: { name: $t('Blur'), min: 0, on: (s) => s.type !== 'frame', without: 0 },
+  shadow: { name: $t('Shadow'), min: 0, on: (s) => s.type !== 'frame', without: 0 },
+  shadowX: { name: $t('Horizontal shadow offset'), on: (s) => s.type !== 'frame', without: 0 },
+  shadowY: { name: $t('Vertical shadow offset'), on: (s) => s.type !== 'frame', without: 0 }
+}
 const STEP = 1000 / 30
 const secs = (t) => decimal(t / 1000, 2)
 
 export const canMove = (s) => s && s.type !== 'connector' && !inBook(s)
+
+// (A component has a time of its own, which its copies go by.)
+const HOLDS = new Set(['frame', 'component'])
 
 // ---- opening and closing ------------------------------------------------------------------------
 
 export function openMotion (v) {
   const all = v.shapes
   let f = all.find((s) => v.selected.has(s.id))
-  while (f && f.type !== 'frame') f = all.find((s) => s.id === f.parent)
+  while (f && !HOLDS.has(f.type)) f = all.find((s) => s.id === f.parent)
   f ||= pagesIn(all)[0] || all.filter((s) => s.type === 'frame').sort((a, b) => a.y - b.y || a.x - b.x)[0]
   if (!f) { toast($t('Add a frame first. Animations apply to frames.')); return }
   if (v.selected.has(f.id)) v.selected.clear()
@@ -56,7 +94,7 @@ export function atTheLine (v) {
   return movingAt(readyShapes(v.ydoc, v.moving, v.measure), readMotion(v.ydoc), m.frame, m.t)
 }
 const frameNow = (v) => readShape(v.ydoc, v.motion.frame)
-const onFrame = (v) => paintOrder(v.shapes).filter((s) => canMove(s) && childrenOf(v.shapes, v.motion.frame).some((c) => c.id === s.id))
+const onFrame = (v) => { const on = new Set(childrenOf(v.shapes, v.motion.frame).map((s) => s.id)); return v.shapes.filter((s) => on.has(s.id) && canMove(s)) }
 
 export function seek (v, t) {
   const m = v.motion
@@ -109,7 +147,11 @@ function under (v, p) {
   }
   return null
 }
-const now = (v, id, what) => { const list = readMotion(v.ydoc).get(id)?.[what]; return list ? valueAt(list, v.motion.t) : MOVES[what][2] ?? readShape(v.ydoc, id)?.color }
+function now (v, id, what) {
+  const list = readMotion(v.ydoc).get(id)?.[what]
+  if (!(what in LOOKS)) return list ? valueAt(list, v.motion.t, (what === 'x' || what === 'y') && readShape(v.ydoc, id)?.bends) : MOVES[what][2]
+  return list ? valueAt(list, v.motion.t) : v.shapeOf(id)?.[what] ?? PROPS[what].without
+}
 
 // A drag puts something elsewhere at this moment, not in the design.
 export function motionDown (v, e, p) {
@@ -149,7 +191,7 @@ export function motionOverlay (v) {
     const times = [...new Set([...xs, ...ys].map((k) => k.at))].sort((p, q) => p - q)
     if (times.length < 2) continue
     const c = { x: b.x + b.w / 2, y: b.y + b.h / 2 }
-    const where = (t) => [c.x + (xs.length ? valueAt(xs, t) : 0), c.y + (ys.length ? valueAt(ys, t) : 0)]
+    const where = (t) => [c.x + (xs.length ? valueAt(xs, t, s.bends) : 0), c.y + (ys.length ? valueAt(ys, t, s.bends) : 0)]
     const [a, z] = [times[0], times.at(-1)]
     v.overlay.append(svgEl('path', { d: `M${Array.from({ length: 61 }, (_, i) => where(a + ((z - a) * i) / 60).map((n) => Math.round(n * 10) / 10).join(' ')).join('L')}`, class: 'motion-way', 'stroke-width': w }))
     for (const t of times) { const [x, y] = where(t); v.overlay.append(svgEl('circle', { cx: x, cy: y, r: 3.5 / v.cam.k, class: 'motion-pin', 'stroke-width': w })) }
@@ -176,7 +218,7 @@ export function motionKeys (v, e) {
 // ---- the panel: what's picked, where the line is -----------------------------------------------------------
 
 export function motionSection (c) {
-  const { v, one, sel, colors } = c
+  const { v, one, sel } = c
   const m = v.motion
   if (!sel.length) return [note($t('Select an object on the frame. Then choose how it enters, or move the playhead and change or drag the object to add a keyframe there.'))]
   if (!one) return [note($t('{selCount} objects selected. Enter, Exit and Loop animate them one after another.', { selCount: sel.length }))]
@@ -189,30 +231,88 @@ export function motionSection (c) {
       class: `video-key${own[what] ? ' on' : ''}${at ? ' here' : ''}`,
       'aria-pressed': String(Boolean(at)),
       title: at ? $t('Remove keyframe') : own[what] ? $t('Add keyframe') : $t('Animate this property: add a keyframe'),
-      'aria-label': $t('{NAMES}: {hasAt, select, true {unpin} other {pin}} keyframe at the playhead', { NAMES: NAMES[what], hasAt: Boolean(at) }),
+      'aria-label': $t('{NAMES}: {hasAt, select, true {unpin} other {pin}} keyframe at the playhead', { NAMES: PROPS[what].name, hasAt: Boolean(at) }),
       onclick: () => { if (at) removeMove(v.ydoc, one.id, what, at.at); else setMove(v.ydoc, one.id, what, m.t, now(v, one.id, what)) }
     }, '◆')
   }
-  const set = (what, k = 1) => (n) => setMove(v.ydoc, one.id, what, here(what)?.at ?? m.t, n / k)
-  const value = (what, k, more = {}) => row(NAMES[what], el('span', { class: 'motion-value' }, num(now(v, one.id, what) * k, set(what, k), { label: NAMES[what], ...more }), pin(what)))
-  const lined = ['line', 'pen'].includes(one.type) || (one.stroke && one.stroke !== 'none')
+  const fits = (what) => !PROPS[what].on || PROPS[what].on(one)
+  const value = (what) => {
+    const { name, k = 1, min, max } = PROPS[what]
+    const set = (x) => setMove(v.ydoc, one.id, what, here(what)?.at ?? m.t, x)
+    const is = now(v, one.id, what)
+    return row(name, el('span', { class: 'motion-value' }, LOOKS[what] === 'color' ? color({ v, colors: [] }, is, set, name) : num(is * k, (n) => set(n / k), { label: name, min, max }), pin(what)))
+  }
+  const more = Object.keys(PROPS).filter((w) => fits(w) && !PROPS[w].first && !own[w])
   const pins = Object.keys(own).map(here).filter(Boolean)
+  const ease = (x) => v.ydoc.transact(() => { for (const [what, list] of Object.entries(own)) { const k = list.find((q) => pins.includes(q)); if (k) setMove(v.ydoc, one.id, what, k.at, k.value, x) } })
+  const add = button($t('Add a property…'), () => openMenu(add, more.map((w) => ({ label: PROPS[w].name, onSelect: () => setMove(v.ydoc, one.id, w, m.t, now(v, one.id, w)) })), { label: $t('Add a property') }))
   return [
     section($t('At {secs} s', { secs: secs(m.t) }),
-      value('x', 1), value('y', 1), value('scale', 100, { min: 0 }), value('turn', 1), value('show', 100, { min: 0, max: 100 }),
-      lined ? value('draw', 100, { min: 0, max: 100 }) : null,
-      one.text ? value('words', 100, { min: 0, max: 100 }) : null,
-      'color' in one && one.color !== 'none' && one.type !== 'image' ? row(NAMES.color, el('span', { class: 'motion-value' }, color({ v, colors: [] }, valueAt(own.color || [{ at: 0, value: colors.find((x) => one.color === `use:${x.id}`)?.value || one.color }], m.t), set('color'), $t('Color')), pin('color'))) : null,
-      pins.length ? row($t('Easing'), choice(pins[0].ease, EASES, (x) => v.ydoc.transact(() => { for (const [what, list] of Object.entries(own)) { const k = list.find((q) => pins.includes(q)); if (k) setMove(v.ydoc, one.id, what, k.at, k.value, x) } }), $t('Easing to the next keyframe'))) : null,
-      Object.keys(own).length ? el('button', { type: 'button', class: 'insp-button', onclick: () => stopMoving(v.ydoc, one.id) }, $t('Hold')) : null),
-    note($t('Across and Down are distances from the object’s position in the design. Size is a percentage of its original size.'))
+      ...Object.keys(PROPS).filter((w) => own[w] || (PROPS[w].first && fits(w))).map(value),
+      more.length ? add : null),
+    pins.length ? section($t('Easing to the next keyframe'), row($t('Easing'), choice(pins[0].ease, easeOptions(pins[0].ease), (x) => ease(easePicked(x, pins[0].ease)), $t('Easing'))), curveBox(pins[0].ease, ease)) : null,
+    pathSection(c, own),
+    timeSection(c),
+    one.text && (own.letters || one.letters) ? section($t('Text reveal'),
+      row($t('Style'), choice(one.letters || 'rise', LETTERS, (x) => c.set({ letters: x }), $t('Style'))),
+      row($t('Animate by'), choice(one.lettersBy || 'letter', LETTERS_BY, (x) => c.set({ lettersBy: x }), $t('Animate by')))) : null,
+    note($t('X and Y are distances from the object’s position in the design. Size is a percentage of its original size.'))
   ]
+}
+
+// What it goes along with, and along what.
+function pathSection ({ v, one, set }, own) {
+  const beside = v.shapes.filter((s) => s.id !== one.id && s.parent === one.parent && canMove(s) && !s.mask)
+  const pick = (s) => [s.id, nameOf(s)]
+  // (Not one that goes along with this one already.)
+  const follows = (s) => { for (let i = 0; s?.follows && i < 50; i++) { if (s.follows === one.id) return true; s = v.shapeOf(s.follows) } return false }
+  const middle = (k) => num((one[k] ?? 0.5) * 100, (n) => set({ [k]: n / 100 }), { label: k === 'pivotX' ? $t('Anchor point X, in percent') : $t('Anchor point Y, in percent') })
+  const paths = beside.filter(canRide)
+  return section($t('Motion path and parent'),
+    row($t('Parent'), choice(one.follows || '', [['', $t('None')], ...beside.filter((s) => !follows(s)).map(pick)], (x) => set({ follows: x || null }), $t('Moves with this object'))),
+    row($t('Path'), choice(one.rides || '', [['', $t('None')], ...paths.map(pick)], (x) => v.ydoc.transact(() => {
+      set({ rides: x || null })
+      if (x && !own.ride) { setMove(v.ydoc, one.id, 'ride', 0, 0, 'smooth'); setMove(v.ydoc, one.id, 'ride', v.motion.lasts, 1) }
+    }), $t('Path to move along'))),
+    one.rides ? tick($t('Orient to path'), one.faces, (on) => set({ faces: on })) : null,
+    (own.x?.length > 2 || own.y?.length > 2) ? tick($t('Smooth curve through keyframes'), one.bends, (on) => set({ bends: on })) : null,
+    grid(row($t('Anchor X'), middle('pivotX')), row($t('Anchor Y'), middle('pivotY'))))
+}
+// When it's there, and what it does all by itself.
+function timeSection ({ v, one, set }) {
+  const m = v.motion
+  const time = (n, k, label, max) => num(n, (x) => set({ [k]: x }), { min: 0, max, step: 0.1, per: 1000, label })
+  const copy = one.type === 'instance' && childrenOf(v.shapes, one.ref).length > 0
+  return section($t('Timing'),
+    grid(row($t('Start'), time(one.begins || 0, 'begins', $t('Appears at, in seconds'), m.lasts / 1000)),
+      row($t('End'), num(one.ends ?? m.lasts, (x) => set({ ends: x >= m.lasts ? null : x }), { min: 0, step: 0.1, per: 1000, label: $t('Disappears at, in seconds') }))),
+    copy ? grid(row($t('Plays from'), time(one.playFrom || 0, 'playFrom', $t('When the component’s animation starts, in seconds'))), row($t('Speed'), num((one.playPace || 1) * 100, (n) => set({ playPace: n / 100 }), { min: 5, max: 2000, step: 10, label: $t('Speed, in percent') }))) : null,
+    row($t('Wiggle position'), num(one.sway || 0, (n) => set({ sway: n }), { min: 0, label: $t('Wiggle position') })),
+    row($t('Wiggle rotation'), num(one.swayTurn || 0, (n) => set({ swayTurn: n }), { min: 0, label: $t('Wiggle rotation') })),
+    one.sway || one.swayTurn ? row($t('Wiggles per second'), num(one.swayPace || 1, (n) => set({ swayPace: n }), { min: 0.1, max: 20, step: 0.5, label: $t('Wiggles per second') })) : null)
+}
+
+// What was copied from a shape's motion, to paste on others.
+let taken = null
+function moreMenu (v, anchor) {
+  const f = frameNow(v)
+  const picked = [...v.selected].map((id) => readShape(v.ydoc, id)).filter(Boolean)
+  const moves = readMotion(v.ydoc)
+  const own = picked.filter((s) => hasTime(s, moves))
+  const change = (fn) => () => { v.undo.stopCapturing(); v.ydoc.transact(fn) }
+  openMenu(anchor, [
+    { label: $t('Copy animation'), disabled: own.length !== 1, onSelect: () => { taken = takeMotion(v.ydoc, own[0]) } },
+    { label: $t('Paste animation'), disabled: !taken || !picked.length, onSelect: change(() => giveMotion(v.ydoc, picked.map((s) => s.id), taken)) },
+    { label: $t('Reverse keyframes'), disabled: !own.length, onSelect: change(() => { for (const s of own) reverse(v.ydoc, s.id) }) },
+    { label: $t('Remove animation'), disabled: !own.length, danger: true, onSelect: change(() => { for (const s of own) { stopMoving(v.ydoc, s.id); updateShape(v.ydoc, s.id, { begins: null, ends: null, sway: null, swayTurn: null }) } }) },
+    { sep: true },
+    { label: $t('Motion blur'), hint: $t('Applied when exported and in videos'), checked: Boolean(f.smear), onSelect: () => updateShape(v.ydoc, f.id, { smear: !f.smear }) }
+  ], { label: $t('More animation options') })
 }
 
 // ---- the timeline -----------------------------------------------------------------------------------------------
 
 const pinTimes = (own) => [...new Set(Object.values(own).flat().map((k) => k.at))].sort((a, b) => a - b)
-const nameOf = (s) => s.name || s.text?.trim().replace(/\s+/g, ' ').slice(0, 40) || { image: $t('Image'), instance: $t('Component instance'), rect: $t('Rectangle'), ellipse: $t('Ellipse'), polygon: $t('Polygon'), path: $t('Path'), line: $t('Line'), pen: $t('Drawing'), story: $t('Story') }[s.type] || $t('Shape')
 
 function placeLine (v) {
   const m = v.motion
@@ -228,8 +328,8 @@ export function drawTimeline (v) {
   m.lasts = lastsOf(f)
   if (m.t > m.lasts) m.t = m.lasts
   const moves = readMotion(v.ydoc)
-  const list = onFrame(v).reverse().filter((s) => moves.has(s.id) || v.selected.has(s.id))
-  const sig = JSON.stringify([m.lasts, f.loops, m.playing, v.writable, [...v.selected], list.map((s) => [s.id, nameOf(s), moves.get(s.id)])])
+  const list = onFrame(v).reverse().filter((s) => hasTime(s, moves) || v.selected.has(s.id))
+  const sig = JSON.stringify([m.lasts, f.loops, m.playing, v.writable, [...v.selected], list.map((s) => [s.id, nameOf(s), s.begins, s.ends, moves.get(s.id)])])
   if (m.sig === sig) { placeLine(v); return }
   m.sig = sig
   const ro = !v.writable
@@ -246,6 +346,7 @@ export function drawTimeline (v) {
     press($t('animation|Enter'), COMES, (how) => { v.undo.stopCapturing(); comeIn(v.ydoc, m.frame, picked, how, Math.min(m.t, m.lasts - 100)); seek(v, 0); play(v) }),
     press($t('animation|Exit'), GOES, (how) => { v.undo.stopCapturing(); goOut(v.ydoc, m.frame, picked, how); play(v) }),
     press($t('Loop'), KEEPS_ON, (how) => { v.undo.stopCapturing(); keepOn(v.ydoc, m.frame, picked, how); seek(v, 0); play(v) }),
+    ro ? null : el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: (e) => moreMenu(v, e.currentTarget) }, $t('More')),
     el('span', { class: 'spacer' }),
     ro ? null : el('button', { type: 'button', class: 'tool', title: $t('Undo'), 'aria-label': $t('Undo'), onclick: () => v.undo.undo() }, svg(icons.undo)),
     ro ? null : el('button', { type: 'button', class: 'tool', title: $t('Redo'), 'aria-label': $t('Redo'), onclick: () => v.undo.redo() }, svg(icons.redo)),
@@ -261,7 +362,7 @@ export function drawTimeline (v) {
       class: 'motion-diamond',
       style: `left:${pc(t)}`,
       title: `${secs(t)} s`,
-      'aria-label': $t('{NAMES} at {secs} seconds', { NAMES: what ? NAMES[what] : nameOf(s), secs: secs(t) }),
+      'aria-label': $t('{NAMES} at {secs} seconds', { NAMES: what ? PROPS[what].name : nameOf(s), secs: secs(t) }),
       onpointerdown: (e) => {
         if (e.button) return
         e.preventDefault()
@@ -284,22 +385,58 @@ export function drawTimeline (v) {
       oncontextmenu: (e) => {
         e.preventDefault()
         if (ro) return
-        openMenu(b, [{ heading: $t('Easing') }, ...EASES.map(([ease, name]) => ({ label: name, checked: same()[0]?.ease === ease, onSelect: () => v.ydoc.transact(() => { for (const k of same()) setMove(v.ydoc, s.id, k.w, t, k.value, ease) }) })), { sep: true }, { label: $t('Remove'), danger: true, onSelect: () => v.ydoc.transact(() => { for (const k of same()) removeMove(v.ydoc, s.id, k.w, t) }) }], { label: $t('Add') })
+        openMenu(b, [{ heading: $t('Easing') }, ...easeOptions(same()[0]?.ease).map(([ease, name]) => ({ label: name, checked: same()[0]?.ease === ease, onSelect: () => v.ydoc.transact(() => { for (const k of same()) setMove(v.ydoc, s.id, k.w, t, k.value, easePicked(ease, k.ease)) }) })), { sep: true }, { label: $t('Remove'), danger: true, onSelect: () => v.ydoc.transact(() => { for (const k of same()) removeMove(v.ydoc, s.id, k.w, t) }) }], { label: $t('Add') })
       }
     }, '◆')
+    return b
+  }
+  // When it's there, as a bar: its ends are dragged by themselves, the bar
+  // with all that it does.
+  const barOf = (s) => {
+    const [from, to] = [s.begins || 0, Math.min(m.lasts, s.ends ?? m.lasts)]
+    const place = (a, z) => { b.style.left = pc(a); b.style.width = pc(Math.max(0, z - a)) }
+    const b = el('div', { class: 'motion-bar' }, el('i'), el('i'))
+    place(from, to)
+    if (ro) return b
+    b.onpointerdown = (e) => {
+      if (e.button) return
+      e.preventDefault()
+      b.setPointerCapture(e.pointerId)
+      const end = [...b.children].indexOf(e.target) // 0, 1, or the bar itself
+      const start = toTime(e, b.parentNode)
+      let [by, went] = [0, false]
+      b.onpointermove = (x) => {
+        by = Math.round((toTime(x, b.parentNode) - start) / 10) * 10
+        if (!went && Math.abs(x.clientX - e.clientX) < 3) return
+        went = true
+        const near = [m.t, 0, m.lasts].map((q) => q - (end === 1 ? to : from)).find((q) => Math.abs(q - by) < m.lasts * 0.006)
+        if (near != null) by = near
+        if (end === 0) place(Math.max(0, Math.min(to - 10, from + by)), to); else if (end === 1) place(from, Math.max(from + 10, Math.min(m.lasts, to + by))); else place(Math.max(0, from + by), to + (Number.isFinite(s.ends) ? by : 0))
+      }
+      b.onpointerup = () => {
+        b.onpointermove = b.onpointerup = null
+        if (!went) { v.selected = new Set([s.id]); shareSelf(v); render(v); return }
+        v.undo.stopCapturing()
+        const own = readShape(v.ydoc, s.id)
+        if (end === 0) updateShape(v.ydoc, s.id, { begins: Math.max(0, Math.min(to - 10, from + by)) || null })
+        else if (end === 1) { const z = Math.max(from + 10, to + by); updateShape(v.ydoc, s.id, { ends: z >= m.lasts ? null : z }) } else if (own) shiftAll(v.ydoc, own, by)
+        m.sig = null
+        render(v)
+      }
+    }
     return b
   }
   const line = (name, track, cls = '') => el('div', { class: `motion-row ${cls}` }, name, track)
   const track = (s, what, own) => {
     const times = what ? own[what].map((k) => k.at) : pinTimes(own)
-    return el('div', { class: 'motion-track' }, times.length > 1 ? el('i', { class: 'motion-span', style: `left:${pc(times[0])};width:${pc(times.at(-1) - times[0])}` }) : null, ...times.map((t) => pinAt(s, what, t)))
+    return el('div', { class: 'motion-track' }, what ? null : barOf(s), times.length > 1 ? el('i', { class: 'motion-span', style: `left:${pc(times[0])};width:${pc(times.at(-1) - times[0])}` }) : null, ...times.map((t) => pinAt(s, what, t)))
   }
   const rows = list.flatMap((s) => {
     const own = moves.get(s.id) || {}
     const on = v.selected.has(s.id)
     return [
       line(el('button', { type: 'button', class: 'motion-name', 'aria-pressed': on ? 'true' : null, onclick: (e) => { if (e.shiftKey) v.selected.add(s.id); else v.selected = new Set([s.id]); shareSelf(v); render(v) } }, nameOf(s)), track(s, null, own), on ? 'on' : ''),
-      ...(on && picked.length === 1 ? Object.keys(NAMES).filter((w) => own[w]).map((w) => line(el('span', { class: 'motion-what' }, NAMES[w]), track(s, w, own), 'sub')) : [])
+      ...(on && picked.length === 1 ? Object.keys(PROPS).filter((w) => own[w]).map((w) => line(el('span', { class: 'motion-what' }, PROPS[w].name), track(s, w, own), 'sub')) : [])
     ]
   })
   const step = [0.1, 0.25, 0.5, 1, 2, 5, 10, 20].find((x) => m.lasts / 1000 / x <= 14) || 30

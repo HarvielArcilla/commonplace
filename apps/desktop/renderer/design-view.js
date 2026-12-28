@@ -15,7 +15,7 @@ import { COLORS } from '@commonplace/design/colors'
 import { BOOK, pagesIn, readBook } from '@commonplace/design/book'
 import { FROM, STORIES, STYLES } from '@commonplace/design/story'
 import { insidePath, onCanvas, nearest, outlineOf, pathFields } from '@commonplace/design/path'
-import { shapeSvg, clipOf, frameClips, blendOf, designSvg, frameSvg } from '@commonplace/design/render'
+import { shapeSvg, clipOf, frameClips, blendOf, matteSvg, matteUrl, designSvg, frameSvg } from '@commonplace/design/render'
 import { unturned } from '@commonplace/whiteboard/transform'
 import { hits } from '@commonplace/whiteboard/render'
 import { el, svg, openMenu, toast, cleanError } from './ui.js'
@@ -26,8 +26,9 @@ import { penDown, editDown, editPath, editOpen, penKeys, drawPen } from './desig
 import { designInspector } from './design-inspector.js'
 import { bookGuides, bookLines, closeStory, drawPages, editStory, pagesMenu, storyStyle } from './design-book.js'
 import { askHow } from './design-print.js'
+import { labelOf, nameOf } from './design-names.js'
 import { atTheLine, closeMotion, drawTimeline, motionDown, motionKeys, motionOverlay, openMotion } from './design-motion.js'
-import { MOTION, readMotion } from '@commonplace/design/motion'
+import { MOTION, hasTime, movesOn, readMotion } from '@commonplace/design/motion'
 import { cssFor, facesReady, stackOf, withFaces } from './typefaces.js'
 import { playDesign } from './design-play.js'
 import { svgIn, cssOf } from './design-svg.js'
@@ -66,9 +67,11 @@ const designApp = {
   // (A story’s frame that fills its page stops doing that when it’s moved.)
   held: (v, ids) => letGo(v.ydoc, ids),
   startAt: (v) => (v.book ? pagesIn(v.shapes)[0] : null),
-  draw: (v, s, { editing }) => shapeSvg(s, { measure: v.measure, editing, shapeOf: v.shapeOf, childrenOf: (id) => childrenOf(v.shapes, id), masks: v.shapes }),
+  draw: (v, s, { editing }) => shapeSvg(s, { measure: v.measure, editing, shapeOf: v.shapeOf, childrenOf: (id) => childrenOf(v.shapes, id), masks: v.shapes, matte: false }),
+  mask: (v, s, byId) => (s.matte ? matteSvg(s, { measure: v.measure, shapeOf: (id) => byId.get(id) || null, childrenOf: (id) => childrenOf([...byId.values()], id) }) : ''),
+  maskUrl: matteUrl,
   // (A copy of a component is drawn again when the component changes.)
-  depends: (v, s) => (s.type === 'instance' ? JSON.stringify([v.shapeOf(s.ref), childrenOf(v.shapes, s.ref)]) : s.group ? String(v.shapes.find((m) => m.mask && m.group === s.group)?.id) : ''),
+  depends: (v, s) => (s.type === 'instance' && !s.inner ? JSON.stringify([v.shapeOf(s.ref), childrenOf(v.shapes, s.ref)]) : s.group ? String(v.shapes.find((m) => m.mask && m.group === s.group)?.id) : ''),
   clip: (v, s) => clipOf(s, v.shapeOf),
   defs: frameClips,
   blend: blendOf,
@@ -136,11 +139,11 @@ const designApp = {
     const n = frames(v.ydoc).length
     return [{ text: n ? $t('{n, plural, one {# frame} other {# frames}}', { n }) : $t('No frames yet') }]
   },
-  shapeLabel,
+  shapeLabel: labelOf,
   previewSvg: (shapes, measure, ydoc) => designSvg(readyShapes(ydoc, undefined, measure), { measure }),
   exportFormats: STILL,
   // (Videos, once something moves.)
-  formatsOf: (v) => (v.ydoc.getMap(MOTION).size ? { ...STILL, mp4: $t('Video (.mp4)'), gif: $t('Animated image (.gif)'), webm: $t('Video with a transparent background (.webm)') } : STILL),
+  formatsOf: (v) => (v.ydoc.getMap(MOTION).size || v.shapes.some((s) => hasTime(s, new Map())) ? { ...STILL, mp4: $t('Video (.mp4)'), gif: $t('Animated image (.gif)'), webm: $t('Video with a transparent background (.webm)') } : STILL),
   exportHints: { png: $t('The selected frame (or the first), at 2× size'), svg: $t('The selected frame (or the first), for browsers, Figma, Illustrator and Inkscape'), pdf: $t('Every frame on its own page, for printing'), mp4: $t('The selected frame (or the first with animation)'), gif: $t('Small, and plays anywhere'), webm: $t('For overlaying on another video') },
   exportPayload: designExport
 }
@@ -163,14 +166,6 @@ function loadFaces (v) {
   v.faces = key
   facesReady(names, ['', 'italic ', '600 ', '700 ']).then(() => { if (!v.root.isConnected) return; v.measure.version = (v.measure.version || 0) + 1; for (const n of v.nodes.values()) n.sig = ''; render(v) })
 }
-
-// How a comment names a shape.
-function shapeLabel (s) {
-  const kind = { image: $t('Image'), instance: $t('Component instance'), rect: $t('Rectangle'), ellipse: $t('Ellipse'), polygon: $t('Polygon'), path: $t('Path'), text: $t('Text'), line: $t('Line'), pen: $t('Drawing'), story: $t('Story'), frame: $t('Frame'), component: $t('Component') }[s.type] || $t('Shape')
-  const words = CONTAINERS.has(s.type) ? s.name : s.text?.trim().replace(/\s+/g, ' ')
-  return words ? `${kind} “${words.slice(0, 40)}${words.length > 40 ? '…' : ''}”` : kind
-}
-
 
 // How new shapes look: the last fill, color and type used.
 function designStyle (v, type) {
@@ -324,12 +319,10 @@ function placeCopy (v, c) {
 
 // ---- the margin: frames, and the layers on each ----------------------------------
 
-const LAYER_NAME = { image: $t('Image'), instance: $t('Component instance'), rect: $t('Rectangle'), ellipse: $t('Ellipse'), polygon: $t('Polygon'), path: $t('Path'), text: $t('Text'), line: $t('Line'), pen: $t('Drawing'), story: $t('Story') }
-const layerName = (s) => (CONTAINERS.has(s.type) ? s.name || (s.type === 'frame' ? $t('Frame') : $t('Component')) : s.text?.trim().replace(/\s+/g, ' ').slice(0, 40) || LAYER_NAME[s.type] || $t('Shape'))
 
 const LOCK = I('<rect x="3.5" y="7" width="9" height="6.5" rx="1"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>')
 const EYE = I('<path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>')
-const toggle = (v, s, key, icon, off, on) => el('button', { type: 'button', class: `btn-icon layer-tool${s[key] ? ' on' : ''}`, title: s[key] ? on : off, 'aria-label': `${s[key] ? on : off} ${layerName(s)}`, 'aria-pressed': String(Boolean(s[key])), onclick: (e) => { e.stopPropagation(); updateShape(v.ydoc, s.id, { [key]: !s[key] }) } }, svg(icon))
+const toggle = (v, s, key, icon, off, on) => el('button', { type: 'button', class: `btn-icon layer-tool${s[key] ? ' on' : ''}`, title: s[key] ? on : off, 'aria-label': `${s[key] ? on : off} ${nameOf(s)}`, 'aria-pressed': String(Boolean(s[key])), onclick: (e) => { e.stopPropagation(); updateShape(v.ydoc, s.id, { [key]: !s[key] }) } }, svg(icon))
 
 // Top of the list is on top, as in other design apps.
 function drawLayers (v) {
@@ -353,8 +346,8 @@ function drawLayers (v) {
   }
   const items = (pid, depth) => [...(under.get(pid) || [])].reverse().flatMap((s) => [
     el('li', { class: `layer depth-${Math.min(depth + (s.group ? 1 : 0), 3)}${CONTAINERS.has(s.type) ? ' container' : ''}${s.hidden ? ' unseen' : ''}` },
-      el('button', { type: 'button', class: 'nav-row', 'aria-pressed': v.selected.has(s.id) ? 'true' : null, title: layerName(s), onclick: (e) => go(s, e) },
-        el('span', { class: 'nav-row-label' }, layerName(s)),
+      el('button', { type: 'button', class: 'nav-row', 'aria-pressed': v.selected.has(s.id) ? 'true' : null, title: nameOf(s), onclick: (e) => go(s, e) },
+        el('span', { class: 'nav-row-label' }, nameOf(s)),
         CONTAINERS.has(s.type) ? el('span', { class: 'nav-row-count' }, `${Math.round(s.w)} × ${Math.round(s.h)}`) : s.mask ? el('span', { class: 'nav-row-count' }, $t('mask')) : null),
       v.writable ? el('span', { class: 'layer-tools' }, toggle(v, s, 'locked', LOCK, $t('Lock'), $t('Unlock')), toggle(v, s, 'hidden', EYE, $t('Hide'), $t('Show'))) : null),
     ...items(s.id, depth + 1)
@@ -402,7 +395,8 @@ async function designExport (v, format, { plain = false } = {}) {
   }
   if (['mp4', 'gif', 'webm'].includes(format)) {
     const motion = readMotion(v.ydoc)
-    const moves = (f) => childrenOf(shapes, f.id).some((s) => motion.has(s.id))
+    const on = movesOn(shapes, motion)
+    const moves = (f) => on(f.id)
     const f = (v.motion && shapes.find((s) => s.id === v.motion.frame && moves(s))) || picked.find(moves) || list.find(moves)
     if (!f) throw new Error($t('No frame has animation yet. Choose Animate in the toolbar.'))
     const { saveMoving } = await import('./motion-save.js')

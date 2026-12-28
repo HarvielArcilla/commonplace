@@ -266,7 +266,7 @@ function thisOne (h) {
   const limit = el('input', { type: 'number', class: 'limit-number', min: String(h.limits.min), max: String(h.limits.max), step: '1', value: String(h.limitGB), 'aria-label': $t('Storage limit for sealed copies, in GB'), onchange: (e) => set({ limitGB: Number(e.target.value) }) })
   return [
     main,
-    el('div', { class: 'here' },
+    el('div', { class: 'always-here' },
       h.code
         ? el('div', {}, el('p', { class: 'fineprint-plain' }, h.code.met ? $t('Someone has entered this code. Compare the words on their screen.') : $t('Enter this in commonplace on the other computer: Settings → Always-on computers → Add a computer.')), codeRow(h.code.code), el('p', { class: 'fineprint-plain' }, $t('It works once and expires at {value}.', { value: new Date(h.code.expiresAt).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' }) }) + ' ', link($t('Hide code'), () => act(() => cp.hereCode(false)))))
         : button($t('Show a code…'), () => act(() => cp.hereCode(true))),

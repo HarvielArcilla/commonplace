@@ -7,7 +7,7 @@ import { $t } from '@commonplace/words'
 import * as Y from 'yjs'
 import { allShapes, SHAPES } from '@commonplace/whiteboard/model'
 import { childrenOf, readyShapes } from './model.js'
-import { lastsOf, MOTION, readMotion } from './motion.js'
+import { lastsOf, MOTION, movesOn, readMotion } from './motion.js'
 import { STORIES, STYLES, storyText } from './story.js'
 
 export const MOST_BYTES = 12e6
@@ -19,13 +19,17 @@ export function packFrame (ydoc, frameId, measure) {
   if (f?.type !== 'frame') return null
   const out = new Y.Doc()
   const list = [f, ...(f.under || []).map((s) => ({ ...s, id: `m-${s.id}`, parent: f.id })), ...childrenOf(all, frameId)]
-  // (Copies of a component need it with them; it draws nothing itself.)
-  for (const s of [...list]) if (s.type === 'instance') { const c = all.find((x) => x.id === s.ref); if (c && !list.includes(c)) list.push({ ...c, parent: null }, ...childrenOf(all, c.id).filter((x) => !list.includes(x))) }
   const ids = new Set(list.map((s) => s.id))
+  // (Copies of a component need it with them, and it those that are in it;
+  // it draws nothing itself.)
+  for (const s of list) {
+    const c = s.type === 'instance' && !ids.has(s.ref) && all.find((x) => x.id === s.ref)
+    if (c) for (const x of [{ ...c, parent: null }, ...childrenOf(all, c.id)]) if (!ids.has(x.id)) { ids.add(x.id); list.push(x) }
+  }
   const [shapes, motion, was] = [out.getMap(SHAPES), out.getMap(MOTION), ydoc.getMap(MOTION)]
   out.transact(() => {
     list.forEach((s, z) => {
-      const { id, text, laid, under, spread, side, no, mate, moved, of, page, master, from, fills, locked, ...rest } = s
+      const { id, text, laid, under, spread, side, no, mate, moved, of, page, master, from, fills, locked, mattes, ...rest } = s
       const m = new Y.Map()
       shapes.set(id, m)
       for (const [k, v] of Object.entries({ ...rest, z })) if (v != null && k !== 'parent') m.set(k, v)
@@ -39,7 +43,7 @@ export function packFrame (ydoc, frameId, measure) {
   const bytes = Y.encodeStateAsUpdate(out)
   out.destroy()
   if (bytes.length > MOST_BYTES) throw new Error($t('This frame contains too much data to insert in another file. Reduce the size of its images first.'))
-  return { bytes, w: f.w, h: f.h, lasts: [...readMotion(ydoc).keys()].some((id) => ids.has(id)) ? lastsOf(f) : 0 }
+  return { bytes, w: f.w, h: f.h, lasts: movesOn(all, readMotion(ydoc))(frameId) ? lastsOf(f) : 0 }
 }
 
 // Open again: { ydoc, frame }, or null when it isn't one.
