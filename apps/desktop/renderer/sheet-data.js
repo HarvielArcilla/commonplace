@@ -11,8 +11,11 @@ import { confirmAction, dialog, el, openMenu, selectField, toast } from './ui.js
 
 const says = ({ r0, c0, r1, c1 }) => (r0 === r1 && c0 === c1 ? a1(r0, c0) : `${a1(r0, c0)}:${a1(r1, c1)}`)
 
-export function dataMenu (v, anchor, go) {
+// rules: what else is about the values in the cells (sheet-view.js).
+export function dataMenu (v, anchor, go, rules = []) {
   openMenu(anchor, [
+    ...rules,
+    { sep: true },
     { label: $t('Remove duplicate rows…'), onSelect: () => repeatsDialog(v) },
     { label: $t('Split text into columns…'), onSelect: () => splitDialog(v) },
     { label: $t('Named ranges…'), hint: $t('Use a name such as Costs instead of B2:B40'), onSelect: () => namesDialog(v, go) },

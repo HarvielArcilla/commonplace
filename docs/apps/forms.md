@@ -25,7 +25,7 @@ Choose **New → Form**, name it, and choose **Add question**. Each question has
 
 ### People without commonplace
 
-Create a [browser link](../guide/browser-links.md#forms) under **Answer in a browser** in the same dialog. Anyone with the link can fill in the form on a computer or phone. Their responses appear under the name you gave the link.
+In the same dialog, choose **Answer in a browser** and create a [browser link](../guide/browser-links.md#forms). Anyone with the link can fill in the form on a computer or phone. Their responses appear under the name you gave the link.
 
 Turn off **Accepting responses** when you’re done.
 

@@ -232,9 +232,9 @@ export function keptSection (f) {
   cp.alwaysOn().then((mine) => {
     const others = f.kept.some((k) => !k.mine)
     box.replaceChildren(...[
-      el('h3', {}, $t('Always available')),
+      el('p', { class: 'share-says' }, $t('A change waits until you’re both online. An always-on computer holds it in between.') + ' ', link($t('See how it works'), () => { document.querySelector('dialog.share[open]')?.close(); openStory('miss') })),
       keptList(keptRows(f, mine, may)),
-      mine.length ? null : el('p', { class: 'fineprint-plain' }, others ? $t('You can also add your own.') + ' ' : $t('A change waits until you’re both online. An always-on computer holds it in between.') + ' ', link($t('See how it works'), () => { document.querySelector('dialog.share[open]')?.close(); openStory('miss') }), ' ', link($t('Set up…'), () => { document.querySelector('dialog.share[open]')?.close(); settings('relays') }))
+      mine.length ? null : el('p', { class: 'fineprint-plain' }, others ? $t('You can also add your own.') + ' ' : null, link($t('Set up…'), () => { document.querySelector('dialog.share[open]')?.close(); settings('relays') }))
     ].filter(Boolean))
   }).catch(() => {})
   return box

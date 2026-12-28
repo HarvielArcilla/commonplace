@@ -2,6 +2,7 @@
 // popover menus, dialogs and toasts. No framework; everything is plain DOM.
 
 import { $t, listed, locale, within } from '@commonplace/words'
+import { icons } from './icons.js'
 
 export const $ = (sel, root = document) => root.querySelector(sel)
 
@@ -78,27 +79,38 @@ export function closeMenu () {
   anchor?.setAttribute('aria-expanded', 'false')
 }
 
+// Groups of items with a line between them; those with nothing in them go.
+export const grouped = (...groups) => groups.map((g) => g.filter(Boolean)).filter((g) => g.length).flatMap((g, i) => (i ? [{ sep: true }, ...g] : g))
+
+// (An item with `items` opens those in its place, with a way back.)
 export function openMenu (anchor, items, { align = 'start', label } = {}) {
   if (openMenuState?.anchor === anchor) { closeMenu(); return }
   closeMenu()
   const menu = el('div', { class: 'menu', role: 'menu', 'aria-label': label || anchor.getAttribute('aria-label') || anchor.textContent })
   const buttons = []
+  // Icons on most of them, or on none: a few here and there only make the
+  // words start in different places.
+  const plain = items.filter((x) => x?.label && !x.back)
+  const iconed = plain.filter((x) => x.icon).length * 2 > plain.length
   for (const item of items) {
     if (!item) continue
     if (item.sep) { menu.append(el('div', { class: 'menu-sep', role: 'separator' })); continue }
     if (item.heading) { menu.append(el('div', { class: 'menu-heading' }, item.heading)); continue }
     if (item.custom) { menu.append(item.custom); continue }
+    const into = item.items && (() => { closeMenu(); openMenu(anchor, [{ label: item.label, icon: icons.prev, back: true, onSelect: () => openMenu(anchor, items, { align, label }) }, { sep: true }, ...item.items], { align, label: item.label }) })
     const b = el('button', {
       type: 'button',
-      class: `menu-item${item.danger ? ' danger' : ''}`,
+      class: `menu-item${item.back ? ' menu-back' : ''}${item.danger ? ' danger' : ''}`,
       role: item.checked != null ? 'menuitemradio' : 'menuitem',
       'aria-checked': item.checked != null ? String(Boolean(item.checked)) : null,
       title: item.title || null,
       disabled: item.disabled || null,
-      onclick: () => { closeMenu(); item.onSelect?.() }
+      'aria-haspopup': into ? 'menu' : null,
+      onclick: into || (() => { closeMenu(); item.onSelect?.() })
     },
-    item.icon ? svg(item.icon) : null,
-    el('span', { class: 'menu-text' }, el('span', { class: 'menu-label' }, item.label), item.hint ? el('span', { class: 'menu-hint' }, item.hint) : null))
+    iconed || item.back ? svg(item.icon || '') : null,
+    el('span', { class: 'menu-text' }, el('span', { class: 'menu-label' }, item.label), item.hint ? el('span', { class: 'menu-hint' }, item.hint) : null),
+    into ? svg(icons.next) : null)
     buttons.push(b)
     menu.append(b)
   }
@@ -119,6 +131,8 @@ export function openMenu (anchor, items, { align = 'start', label } = {}) {
   const onDown = (e) => { if (!menu.contains(e.target) && !anchor.contains(e.target)) closeMenu() }
   const onKey = (e) => {
     const i = buttons.indexOf(document.activeElement)
+    const on = buttons[i]
+    if ((e.key === 'ArrowRight' && on?.getAttribute('aria-haspopup')) || (e.key === 'ArrowLeft' && buttons[0]?.classList.contains('menu-back'))) { e.preventDefault(); (e.key === 'ArrowLeft' ? buttons[0] : on).click(); return }
     if (e.key === 'Escape') { e.preventDefault(); closeMenu(); anchor.focus() } else if (e.key === 'ArrowDown') { e.preventDefault(); buttons[(i + 1) % buttons.length]?.focus() } else if (e.key === 'ArrowUp') { e.preventDefault(); buttons[(i - 1 + buttons.length) % buttons.length]?.focus() }
   }
   setTimeout(() => document.addEventListener('mousedown', onDown), 0)

@@ -6,12 +6,14 @@ import { $, el, svg, toast, dialog, confirmAction, cleanError, openMenu } from '
 import { icons } from './icons.js'
 import { state, cp, when, manages, ROLE_LABEL } from './state.js'
 import { pickContact } from './people.js'
-import { waysFor, sameSet, keepWay, lastWay, rememberWay } from './share-ways.js'
+import { waysFor, sameSet, summary, keepWay, lastWay, rememberWay } from './share-ways.js'
+import { option, pagesDialog } from './pages-dialog.js'
 import { swapDialog, namesake } from './swap-view.js'
 import { openOrg } from './orgs-view.js'
 import { keptSection, codeInput, codeProblem, codeRow, wordsRow } from './always-on-view.js'
-import { webLinkSection } from './web-link-view.js'
-import { linksSection, checkMark, checkPerson, accessHistory, loadChecked } from './access-view.js'
+import { webLinkPages } from './web-link-view.js'
+import { linkable } from './reading-view.js'
+import { linksList, checkMark, checkPerson, accessHistory, loadChecked } from './access-view.js'
 
 // The roles someone can be given in a file: forms are answered, and queues
 // asked, not viewed.
@@ -25,74 +27,92 @@ function currentFile (docId) {
 
 // ---- share dialog ---------------------------------------------------------
 
-// The invite controls are built once; the lists below them re-render as
-// people come and go (skipped while one of their menus is in use).
+// What's done nearly every time is on the first page: who has it, and a link
+// to invite someone with. Everything else is a line saying how it stands,
+// which opens a page of its own (pages-dialog.js). So something new here is
+// one more line, and never one more thing to read past.
 export function shareDialog (docId) {
   const f = currentFile(docId)
   if (!f) return
-  // Who has a file in a shared folder is who's in the folder.
-  if (f.inSpace) return spaceNote(f)
+  const p = pagesDialog({ class: 'share' })
+  const { d } = p
+  const manage = manages(f)
+  const asking = el('div', {})
   const live = el('div', { class: 'share-live' })
   const address = el('p', { class: 'fineprint-plain share-address' })
+  const lines = el('div', { class: 'share-lines' })
+  const invites = el('div', {})
   const kept = el('div', {})
-  const web = el('div', {})
-  const more = el('details', { class: 'share-more' }, el('summary', {}, $t('Links, history and security')), el('div', {}))
-  const title = el('h2', {})
-  const d = el('dialog', { class: 'dialog dialog-wide share' }, el('form', { method: 'dialog' },
-    title,
-    f.kind === 'folder' ? el('p', { class: 'share-folder-note' }, $t('Everyone in this folder has access to every file in it.')) : null,
-    el('div', { class: 'share-body' },
-      manages(f) ? inviteControls(docId, f.kind, f.access.owns) : el('p', {}, $t('Only {name} and people who can share can invite people or change access.', { name: f.owner?.name || $t('the owner') })),
-      address, live, web, kept, more),
-    el('div', { class: 'dialog-actions' }, el('button', { class: 'btn btn-primary', value: 'done' }, $t('Done')))))
+  const safety = el('div', {})
+  // (Who has a file in a shared folder is who's in the folder.)
+  const folder = f.inSpace ? state.folders.find((x) => x.id === f.folderId)?.name || $t('Shared folder') : null
+  if (folder) {
+    p.main.append(el('p', { class: 'share-says' }, $t('Everyone in the shared folder “{name}” has this file. To share it with more people, share the folder, or move the file out and share it separately.', { name: folder })),
+      el('div', { class: 'way-actions' }, el('button', { type: 'button', class: 'btn btn-primary', onclick: () => { d.close(); shareDialog(f.folderId) } }, $t('Share the folder…'))), lines)
+  } else {
+    const invite = manage ? inviteControls(docId, f.kind, f.access.owns, p) : null
+    p.main.append(asking, invite || el('p', { class: 'share-says' }, $t('Only {name} and people who can share can invite people or change access.', { name: f.owner?.name || $t('the owner') })), address, live, lines)
+  }
+  p.page('invites', $t('Invite links'), invites)
+  p.page('kept', $t('Always available'), kept)
+  // (Forms and queues are answered, not viewed, so there's no copying to stop.)
+  const copies = !['form', 'requests'].includes(f.kind)
+  p.page('safety', copies ? $t('Copying and history') : $t('Access history'), safety)
+  const web = manage && linkable(f) ? webLinkPages(f, p, () => render()) : null
+
   const render = () => {
     const f = currentFile(docId)
     if (!f) { d.close(); return }
-    title.textContent = $t('Share “{title}”', { title: f.title || $t('Untitled') })
-    live.replaceChildren(...shareLists(docId, f))
-    cp.getNetwork().then((n) => address.replaceChildren(...sayAddress(d, f, n.relaysOnly)))
-    kept.replaceChildren(keptSection(f))
-    if (manages(f)) web.replaceChildren(webLinkSection(f, () => window.dispatchEvent(new Event('commonplace:share-changed'))) || '')
-    more.lastChild.replaceChildren(...shareMore(docId, f))
+    p.title($t('Share “{title}”', { title: f.title || $t('Untitled') }))
+    if (!folder) {
+      asking.replaceChildren(...(manage && f.requests?.length ? [el('h3', {}, $t('Requests to join')), requestList(docId, f, f.access.owns)] : []))
+      live.replaceChildren(...shareLists(docId, f))
+      cp.getNetwork().then((n) => address.replaceChildren(...sayAddress(d, f, n.relaysOnly)))
+      kept.replaceChildren(keptSection(f))
+      safety.replaceChildren(...sharingSafety(docId, f))
+    }
+    drawLines(f)
+  }
+  // The other ways, a line each, once it's known how they stand.
+  async function drawLines (f) {
+    const [links, how] = await Promise.all([manage && !folder ? cp.links(docId).catch(() => []) : [], web?.refresh()])
+    const on = links.filter((l) => !l.problem).length
+    const keeps = (f.kept || []).map((k) => k.name)
+    if (links.length) invites.replaceChildren(linksList(docId, links, render), el('div', { class: 'way-actions' }, el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => resetLinks(docId) }, $t('Turn off all invite links…'))))
+    const line = (page, label, says) => el('button', { type: 'button', class: 'share-line', 'data-line': page, onclick: () => p.show(page) }, el('span', {}, label), el('span', { class: 'share-stands' }, says), svg(icons.next))
+    const had = d.contains(document.activeElement) && document.activeElement.dataset.line
+    lines.replaceChildren(...[
+      links.length ? line('invites', $t('Invite links'), $t('{on, plural, =0 {none on} other {# on}}', { on })) : null,
+      web ? line('web', f.kind === 'form' ? $t('Answer in a browser') : $t('View in a browser'), how) : null,
+      folder ? null : line('kept', $t('Always available'), keeps.length ? keeps.join(', ') : $t('While someone who has it is online')),
+      f.access.managed && !folder ? line('safety', copies ? $t('Copying and history') : $t('Access history'), !copies ? '' : f.takeAllowed ? $t('Copying allowed') : $t('Copying not allowed')) : null
+    ].filter(Boolean))
+    if (had) lines.querySelector(`[data-line="${had}"]`)?.focus()
   }
   render()
   loadChecked().then(render)
-  document.body.append(d)
-  const off = cp.onDriveChanged(() => setTimeout(() => { if (d.open && !d.querySelector('.share-live :is(select, input):focus, .kept select:focus, .share-more :is(select, input):focus')) render() }, 0))
-  const offLinks = cp.onWebLinks('changed', () => { if (d.open && manages(currentFile(docId) || {})) web.replaceChildren(webLinkSection(currentFile(docId), render) || '') })
+  const off = [
+    cp.onDriveChanged(() => setTimeout(() => { if (d.open && !d.querySelector('.share-live :is(select, input):focus, .kept select:focus')) render() }, 0)),
+    cp.onWebLinks('changed', () => { if (d.open) drawLines(currentFile(docId) || f) })
+  ]
   window.addEventListener('commonplace:share-changed', render)
-  d.addEventListener('close', () => { off(); offLinks(); window.removeEventListener('commonplace:share-changed', render); d.remove() })
-  d.showModal()
+  d.addEventListener('close', () => { for (const fn of off) fn(); window.removeEventListener('commonplace:share-changed', render) })
+  p.open()
 }
 
 // Sharing something shows its people each other's network addresses, unless
 // it goes through an always-on computer: said here, before there's a link to send.
 function sayAddress (d, f, relaysOnly) {
   const go = (words, run) => el('button', { type: 'button', class: 'link-button', onclick: run }, words)
-  if (!relaysOnly) return [$t('You connect to each other directly, so you’ll be able to see each other’s IP addresses, which reveal your approximate location.') + ' ', go($t('Hide my address…'), () => { d.close(); window.dispatchEvent(new CustomEvent('commonplace:settings', { detail: { page: 'network' } })) })]
+  if (!relaysOnly) return [$t('You’ll be able to see each other’s IP addresses.') + ' ', go($t('Hide my address…'), () => { d.close(); window.dispatchEvent(new CustomEvent('commonplace:settings', { detail: { page: 'network' } })) })]
   if (f.kept?.length) return [$t('This syncs through an always-on computer, so the people you share it with won’t see your IP address.')]
   return [$t('You connect only through always-on computers, and none of them keeps this file. People can receive it only on your local network.')]
-}
-
-async function spaceNote (f) {
-  const web = el('div', {})
-  const draw = () => { if (manages(f)) web.replaceChildren(webLinkSection(f, draw) || '') }
-  draw()
-  const name = state.folders.find((x) => x.id === f.folderId)?.name || $t('Shared folder')
-  const res = await dialog({
-    title: $t('Share “{title}”', { title: f.title || $t('Untitled') }),
-    body: el('div', {}, el('p', {}, $t('Everyone in the shared folder “{name}” has this file. To share it with more people, share the folder, or move the file out and share it separately.', { name })), web),
-    extraActions: [{ label: $t('Share the folder…'), value: 'folder' }],
-    confirm: $t('Done')
-  })
-  if (res?.action === 'folder') shareDialog(f.folderId)
 }
 
 function shareLists (docId, f) {
   const isOwner = f.access.owns
   const manage = manages(f)
   const out = []
-  if (manage && f.requests?.length) out.push(el('h3', {}, $t('Requests to join')), requestList(docId, f, isOwner))
   const list = el('ul', { class: 'people', 'aria-label': $t('People with access') })
   // (An always-on computer that's in it is under Kept online.)
   const boxes = new Set((f.kept || []).map((k) => k.server))
@@ -139,21 +159,14 @@ function shareLists (docId, f) {
   return out
 }
 
-// What's wanted now and then: the links made so far, whether
-// viewers may copy, and the record of who had access.
-function shareMore (docId, f) {
+// Whether viewers may copy, and the record of who had access.
+function sharingSafety (docId, f) {
   const manage = manages(f)
-  const out = []
-  if (manage) out.push(linksSection(docId, () => window.dispatchEvent(new Event('commonplace:share-changed'))))
-  if (f.access.managed) {
-    const others = manage && !['form', 'requests'].includes(f.kind)
-    out.push(el('div', { class: 'share-footer' },
-      others ? el('label', { class: 'check', title: $t('commonplace enforces this in the app. It can’t prevent photos of the screen.') }, el('input', { type: 'checkbox', checked: f.takeAllowed ? null : '', onchange: (e) => act(() => cp.setTakeAllowed(docId, !e.target.checked)) }), $t('People who can only view or comment can’t copy, print or export')) : null,
-      el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => accessHistory(docId) }, $t('Access history…')),
-      manage ? el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => resetLinks(docId) }, $t('Turn off all invite links…')) : null,
-      manage ? el('span', { class: 'fineprint-plain' }, $t('When you remove someone or their access ends, they stop receiving changes and everyone else moves to a new key. commonplace can delete their copy if you choose, but not copies saved in other ways.')) : null))
-  }
-  return out
+  return [
+    manage && !['form', 'requests'].includes(f.kind) ? option($t('Prevent copying'), $t('People who can only view or comment can’t copy, print or export. commonplace enforces this in the app. It can’t prevent photos of the screen.'), el('input', { type: 'checkbox', checked: f.takeAllowed ? null : '', 'aria-label': $t('Prevent copying'), onchange: (e) => act(() => cp.setTakeAllowed(docId, !e.target.checked)) })) : null,
+    option($t('Access history'), $t('A signed record of who was given access, by whom and when.'), el('button', { type: 'button', class: 'btn', onclick: () => accessHistory(docId) }, $t('View…'))),
+    manage ? el('p', { class: 'fineprint-plain' }, $t('When you remove someone or their access ends, they stop receiving changes and everyone else moves to a new key. commonplace can delete their copy if you choose, but not copies saved in other ways.')) : null
+  ].filter(Boolean)
 }
 
 const changed = () => loadChecked().then(() => window.dispatchEvent(new Event('commonplace:share-changed')))
@@ -174,9 +187,9 @@ function samePerson (f, p) {
 
 const EXPIRY = [['3600000', $t('1 hour')], ['86400000', $t('1 day')], ['604800000', $t('7 days')], ['2592000000', $t('30 days')], ['', $t('No limit')]]
 
-// Choose a way to share, then copy the link. What the way stands for is
-// under More options, where changing anything makes it a way of your own.
-function inviteControls (docId, kind, owner) {
+// Choose a way to share, then copy the link. What the way stands for is on a
+// page of its own, where changing anything makes it a way of your own.
+function inviteControls (docId, kind, owner, pages) {
   let ways = waysFor(kind, owner)
   const select = (label, options) => el('select', { class: 'tool-select', 'aria-label': label }, ...options.map(([value, text]) => el('option', { value }, text)))
   const role = select($t('Access level'), rolesFor(kind, owner).map((r) => [r, ROLE_LABEL[r]]))
@@ -199,49 +212,46 @@ function inviteControls (docId, kind, owner) {
     if (x.days) until.value = localInput(Date.now() + x.days * 864e5)
   }
 
-  const cards = el('div', { class: 'ways', role: 'radiogroup', 'aria-label': $t('Sharing options') })
-  const says = el('p', { class: 'way-says', role: 'status' })
-  const row = (label, hint, ...controls) => el('div', { class: 'option' }, el('div', { class: 'option-label' }, label, hint ? el('span', { class: 'person-note' }, hint) : null), el('div', { class: 'option-control' }, ...controls))
-  const accessRow = row($t('Access lasts'), $t('Access ends automatically on every computer.'), access, until, after)
-  const noteRow = row($t('Link name'), $t('Only visible to you.'), note)
+  const way = el('button', { type: 'button', class: 'tool-select way-pick', 'aria-haspopup': 'menu', onclick: () => openMenu(way, [
+    ...ways.map((w) => ({ label: w.name, hint: w.says || summary(w.set), checked: w === now(), onSelect: () => choose(w) })),
+    { sep: true },
+    { label: $t('Customize…'), onSelect: () => pages.show('link') }
+  ], { label: $t('Sharing options') }) })
+  const says = el('p', { class: 'share-says', role: 'status' })
+  const told = el('span', {})
+  const accessRow = option($t('Access lasts'), $t('Access ends automatically on every computer.'), access, until, after)
+  const noteRow = option($t('Link name'), $t('Only visible to you.'), note)
   const keep = el('button', { type: 'button', class: 'btn btn-quiet', onclick: keepThis }, $t('Save as preset…'))
-  const more = el('details', { class: 'way-options' }, el('summary', {}, $t('More options')),
-    row($t('Access level'), null, role),
-    row($t('Link expires after'), $t('People who already used it keep access.'), expiry),
+  pages.page('link', $t('Link options'),
+    option($t('Access level'), null, role),
     kind === 'folder' ? null : accessRow,
-    row($t('Single use'), $t('The link stops working after the first person joins.'), once),
-    row($t('I approve each person'), $t('No one gets access until you approve them. You need to be online.'), ask),
-    row($t('Password'), $t('The link doesn’t work without the password. Send it separately.'), lock, password),
+    option($t('Link expires after'), $t('People who already used it keep access.'), expiry),
+    option($t('Single use'), $t('The link stops working after the first person joins.'), once),
+    option($t('I approve each person'), $t('No one gets access until you approve them. You need to be online.'), ask),
+    option($t('Password'), $t('The link doesn’t work without the password. Send it separately.'), lock, password),
     noteRow,
-    ['form', 'requests'].includes(kind) ? null : el('div', { class: 'computer-actions' }, keep))
+    el('div', { class: 'way-actions' }, el('button', { type: 'button', class: 'btn btn-primary', onclick: () => ready(copyLink)() }, $t('Copy link')), ['form', 'requests'].includes(kind) ? null : keep))
 
+  const now = () => ways.find((w) => sameSet(w.set, set()))
   const draw = () => {
     const v = set()
-    const on = ways.find((w) => sameSet(w.set, v))
+    const on = now()
     until.hidden = v.access !== 'until'
     after.hidden = v.access === 'always'
     password.hidden = !v.lock
     noteRow.hidden = v.access === 'online' // (guests are listed by themselves)
     once.disabled = ask.disabled = v.access === 'online' // a guest link is for one person, let in by your computer
     keep.hidden = Boolean(on)
-    cards.replaceChildren(...ways.map((w) => el('button', { type: 'button', class: 'way', role: 'radio', 'aria-checked': String(w === on), tabindex: w === on || (!on && w === ways[0]) ? '0' : '-1', 'data-way': w.id, onclick: () => choose(w) }, w.name)))
-    says.textContent = on?.says ? `${on.says} ${linkSays(v)}` : `${roleSays(v.role)} ${accessSays(v)}${linkSays(v)}`
-    return on
+    way.replaceChildren(el('span', {}, on?.name || $t('Custom')), svg(icons.chevron))
+    told.textContent = `${on?.says || `${roleSays(v.role)} ${accessSays(v)}`.trim()} ${linkSays(v)} ${kind === 'folder' ? `${$t('Everyone in this folder has access to every file in it.')} ` : ''}`
   }
-  const choose = (w, focus = true) => {
+  const choose = (w) => {
     fill(w.set)
     draw()
     rememberWay(kind, w.id)
-    if (focus) cards.querySelector('[aria-checked="true"]')?.focus()
-    if (w.set.lock) { more.open = true; password.focus() }
+    way.focus()
+    if (w.set.lock) { pages.show('link'); password.focus() }
   }
-  cards.addEventListener('keydown', (e) => {
-    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
-    if (!step) return
-    e.preventDefault()
-    const at = ways.findIndex((w) => w.id === e.target.dataset.way)
-    choose(ways[(at + step + ways.length) % ways.length])
-  })
   for (const c of [role, expiry, access, until, after, once, ask, lock]) c.addEventListener('change', () => { draw(); if (c === lock && lock.checked) password.focus() })
   async function keepThis () {
     const res = await dialog({ title: $t('Save as preset'), body: $t('Presets appear whenever you share. Manage them in Settings → Sharing.'), fields: [el('label', { class: 'field' }, $t('Name'), el('input', { name: 'name', maxlength: '30', placeholder: $t('Clients'), required: true }))], confirm: $t('Save'), validate: (d) => (d.name.trim() ? null : $t('Enter a name.')) })
@@ -256,12 +266,13 @@ function inviteControls (docId, kind, owner) {
   fill(start.set)
   draw()
   // (A password can't be typed while its field is out of sight.)
-  const ready = (fn) => () => { const o = options(); if (notYet(o)) { more.open = true; toast(notYet(o)); return } fn(docId, o) }
-  return el('div', { class: 'invite-box' }, cards, says,
-    el('div', { class: 'way-actions' },
-      el('button', { type: 'button', class: 'btn btn-primary invite-copy', onclick: ready(copyLink) }, $t('Copy link')),
-      el('button', { type: 'button', class: 'btn invite-mail', title: $t('Choose a contact and create an email with the link'), onclick: ready(mailLink) }, $t('Email…'))),
-    more)
+  const ready = (fn) => () => { const o = options(); if (notYet(o)) { pages.show('link'); (o.access === 'until' && !(o.until > Date.now()) ? until : password).focus(); toast(notYet(o)); return } fn(docId, o) }
+  says.append(told, el('button', { type: 'button', class: 'link-button', onclick: () => pages.show('link') }, $t('Change…')))
+  return el('div', { class: 'invite-box' },
+    el('div', { class: 'invite-row' }, way,
+      el('button', { type: 'button', class: 'btn btn-primary', onclick: ready(copyLink) }, $t('Copy link')),
+      el('button', { type: 'button', class: 'btn', title: $t('Choose a contact and create an email with the link'), onclick: ready(mailLink) }, $t('Email…'))),
+    says)
 }
 
 const roleSays = (r) => ({ manager: $t('Can edit, and can invite other people.'), editor: $t('Can edit.'), commenter: $t('Can view and comment.'), viewer: $t('Can view only.'), respondent: $t('Can fill in the form.') })[r] || ''

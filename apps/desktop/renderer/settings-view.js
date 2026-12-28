@@ -79,26 +79,10 @@ $('#network-relays-only').addEventListener('change', async (e) => {
 
 $('#network-check').addEventListener('click', () => checkInto($('#network-findings')))
 
-$('#network-stun-save').addEventListener('click', async () => {
-  try {
-    await cp.setNetwork({ stun: $('#network-stun').value })
-    toast($t('Saved. Applies to new calls.'))
-  } catch (err) { toast(cleanError(err)) }
-  renderNetwork()
-})
-
-$('#network-links-save').addEventListener('click', async () => {
-  try {
-    await cp.setNetwork({ introducers: $('#network-introducers').value, linkPage: $('#network-link-page').value })
-    toast($t('Saved. Applies to browser links you create from now on.'))
-  } catch (err) { toast(cleanError(err)) }
-  renderNetwork()
-})
-
 $('#network-save').addEventListener('click', async () => {
   try {
-    await cp.setNetwork({ bootstrap: $('#network-bootstrap').value, publicBootstrap: $('#network-public').checked })
-    toast($t('Saved. Applies the next time commonplace starts.'))
+    await cp.setNetwork({ bootstrap: $('#network-bootstrap').value, publicBootstrap: $('#network-public').checked, stun: $('#network-stun').value, introducers: $('#network-introducers').value, linkPage: $('#network-link-page').value })
+    toast($t('Saved. Applies to new calls and browser links now, and to the network the next time commonplace starts.'))
   } catch (err) { toast(cleanError(err)) }
   renderNetwork()
 })

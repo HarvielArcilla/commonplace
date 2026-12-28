@@ -21,7 +21,7 @@ import { imageOf } from './embed-sources.js'
 import { lookFor, withoutBackground } from './subject.js'
 import { BOXES, embedsInHtml, picturesIn, readPicture, toBytes, toText } from './clip.js'
 import { state, cp } from './state.js'
-import { toolButton, toolbarGroups, setToolbar, press, swatchMenu, showValue, TEXT_COLORS, FILL_COLORS } from './toolbar.js'
+import { toolButton, toolbarGroups, setToolbar, alignTool, showAlign, press, swatchMenu, showValue, TEXT_COLORS, FILL_COLORS } from './toolbar.js'
 import { countBy, badges } from './comment-marks.js'
 import { scaled, renderSlide, renderBackdrop, boxStyle, boxArt, chartNode, showNumber } from './slide-render.js'
 import { drawTable, pressCell, typeIn, stopTyping, tabCell, patchCells, cellOf, clearPicked, tableMenu, insertTable, insertChart, chartPanel, closePanel, drawPanel } from './slide-grid.js'
@@ -739,6 +739,9 @@ function arrangeMenu (v, anchor) {
   if (!list.length) { toast($t('Select a box first, or several with Shift.')); return }
   const place = (moves) => v.ydoc.transact(() => { for (const [id, patch] of moves) updateElement(v.ydoc, v.slideId, id, patch) })
   openMenu(anchor, [
+    { label: $t('Bring to front'), icon: icons.front, onSelect: () => { for (const s of list) restack(v.ydoc, v.slideId, s.id, true) } },
+    { label: $t('Send to back'), icon: icons.back, onSelect: () => { for (const s of [...list].reverse()) restack(v.ydoc, v.slideId, s.id, false) } },
+    { sep: true },
     { heading: list.length > 1 ? $t('Align with each other') : $t('Align to slide') },
     ...[['left', $t('Left')], ['center', $t('Center')], ['right', $t('Right')], ['top', $t('Top')], ['middle', $t('Middle')], ['bottom', $t('Bottom')]].map(([side, label]) => ({ label, onSelect: () => place(lineUp(list, side)) })),
     ...(list.length > 1 ? [
@@ -793,6 +796,10 @@ function renderToolbar (v) {
   }, ...FONTS.map(([label, value]) => el('option', { value }, label)))
   setToolbar([...toolbarGroups([
     [
+      tool('undo', $t('Undo'), icons.undo, () => { const e = editorOf(v); if (e) e.commands.undo?.(); else v.undo.undo() }, { key: 'Mod-Z' }),
+      tool('redo', $t('Redo'), icons.redo, () => { const e = editorOf(v); if (e) e.commands.redo?.(); else v.undo.redo() }, { key: 'Mod-Shift-Z' })
+    ],
+    [
       tool('newSlide', $t('New slide'), icons.plus, (b) => layoutMenu(v, b)),
       tool('text', $t('Text box'), el('span', { class: 'tool-text' }, 'T'), () => addAndSelect(v, addText(v.ydoc, v.slideId, {}))),
       tool('shape', $t('Shapes and lines'), icons.shape, (b) => shapeMenu(v, b, (id) => addAndSelect(v, id))),
@@ -813,9 +820,7 @@ function renderToolbar (v) {
       tool('color', $t('Text color'), icons.color, (b) => swatchMenu(b, $t('Text color'), TEXT_COLORS.concat([[$t('White'), '#ffffff']]), (c) => textCommand(v, (x) => x.setColor(c), () => ({ color: c })), () => textCommand(v, (x) => x.unsetColor(), () => ({ color: null })), $t('Theme color')))
     ],
     [
-      tool('alignLeft', $t('Align left'), icons.alignLeft, () => textCommand(v, null, () => ({ align: 'left' }))),
-      tool('alignCenter', $t('Center'), icons.alignCenter, () => textCommand(v, null, () => ({ align: 'center' }))),
-      tool('alignRight', $t('Align right'), icons.alignRight, () => textCommand(v, null, () => ({ align: 'right' }))),
+      alignTool((align) => textCommand(v, null, () => ({ align }))),
       tool('bullets', $t('Bulleted list'), icons.bullets, () => textCommand(v, (c) => c.toggleBulletList()))
     ],
     [
@@ -827,17 +832,10 @@ function renderToolbar (v) {
       }),
       tool('border', $t('Border and line style'), icons.border, (b) => borderMenu(v, b, chosenEls(v), TEXT_COLORS.concat([[$t('White'), '#ffffff']])), { menu: true }),
       tool('brush', $t('Copy formatting'), icons.brush, () => brush(v, selectedEl(v), () => syncToolbar(v))),
-      tool('background', $t('Slide background'), icons.pageSetup, (b) => swatchMenu(b, $t('Slide background'), BACKGROUNDS, (c) => slideMap(v.ydoc, v.slideId)?.set('bg', c))),
-      tool('arrange', $t('Align, distribute and group'), icons.alignBoxes, (b) => arrangeMenu(v, b), { menu: true }),
-      tool('front', $t('Bring to front'), icons.front, () => { for (const s of chosenEls(v)) restack(v.ydoc, v.slideId, s.id, true) }),
-      tool('back', $t('Send to back'), icons.back, () => { for (const s of chosenEls(v).reverse()) restack(v.ydoc, v.slideId, s.id, false) })
+      tool('arrange', $t('Align, order and group'), icons.alignBoxes, (b) => arrangeMenu(v, b), { menu: true })
     ],
     [
-      tool('undo', $t('Undo'), icons.undo, () => { const e = editorOf(v); if (e) e.commands.undo?.(); else v.undo.undo() }, { key: 'Mod-Z' }),
-      tool('redo', $t('Redo'), icons.redo, () => { const e = editorOf(v); if (e) e.commands.redo?.(); else v.undo.redo() }, { key: 'Mod-Shift-Z' })
-    ],
-    [
-      tool('theme', $t('Theme'), icons.theme, (b) => themeMenu(v, b)),
+      tool('theme', $t('Theme and background'), icons.theme, (b) => themeMenu(v, b)),
       tool('transition', $t('Transition'), icons.transition, (b) => transitionMenu(v, b)),
       tool('animate', $t('Animate the selected object'), icons.animate, (b) => animateMenu(v, b), { menu: true })
     ]
@@ -856,7 +854,7 @@ function syncToolbar (v) {
   press('italic', editor?.isActive('italic'))
   press('underline', editor?.isActive('underline'))
   press('bullets', editor?.isActive('bulletList'))
-  for (const a of ['left', 'center', 'right']) press(`align${a[0].toUpperCase()}${a.slice(1)}`, s && (s.align || 'left') === a)
+  showAlign(s?.align || 'left')
   const size = document.querySelector('[data-cmd="size"]')
   if (size && document.activeElement !== size) {
     const fromText = editor?.getAttributes('textStyle').fontSize
@@ -878,7 +876,9 @@ function themeMenu (v, anchor) {
       checked: current === key,
       icon: `<svg viewBox="0 0 16 16" width="16" height="16"><rect x="1" y="2" width="14" height="12" rx="2" fill="${t.bg}" stroke="#8a8f9b" stroke-width=".8"/><rect x="3.5" y="5" width="7" height="2" rx=".6" fill="${t.title}"/><rect x="3.5" y="9" width="9" height="1.4" rx=".6" fill="${t.fg}"/></svg>`,
       onSelect: () => applyTheme(v.ydoc, key)
-    }))
+    })),
+    { sep: true },
+    { label: $t('Background of this slide…'), icon: icons.pageSetup, onSelect: () => swatchMenu(anchor, $t('Slide background'), BACKGROUNDS, (c) => slideMap(v.ydoc, v.slideId)?.set('bg', c)) }
   ], { label: $t('Theme') })
 }
 

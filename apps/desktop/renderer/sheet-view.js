@@ -17,10 +17,10 @@ import { typeCell, toType } from '@commonplace/sheets/typed'
 import { ROW_H, rowTop, rowAtPoint } from './sheet-rows.js'
 import { namesOf, problemWith, setName } from '@commonplace/sheets/names'
 import { summaryOf, writeSummary, describeSummary } from '@commonplace/sheets/summary'
-import { $, el, toast, openMenu, promptText, confirmAction } from './ui.js'
+import { $, el, toast, openMenu, grouped, promptText, confirmAction } from './ui.js'
 import { icons } from './icons.js'
 import { state } from './state.js'
-import { toolButton, toolbarGroups, setToolbar, press, swatchMenu, TEXT_COLORS, FILL_COLORS } from './toolbar.js'
+import { toolButton, toolbarGroups, setToolbar, insertTool, alignTool, showAlign, press, swatchMenu, TEXT_COLORS, FILL_COLORS } from './toolbar.js'
 import { sortMenu, freezeMenu, filterDialog, hiddenRows, filterNote, formatRulesDialog, checksDialog, pickMenu, summaryDialog, tableRange, usedRange, selRange, DAYS } from './sheet-tools.js'
 import { brush, copyRange, endBrush, pasteItems, pasteRange } from './sheet-clip.js'
 import { drawFillHandle, fillBy, wireFill } from './sheet-fill.js'
@@ -869,6 +869,7 @@ function linesMenu (v, anchor) {
     { label: $t('Delete {n, plural, one {row} other {# rows}}', { n: nr }), danger: true, disabled: nr >= v.sheet.rows.length, onSelect: () => deleteRows(v.ydoc, v.sheetId, r0, nr) },
     { label: $t('Delete {n, plural, one {column} other {# columns}}', { n: nc }), danger: true, disabled: nc >= v.sheet.cols.length, onSelect: () => deleteCols(v.ydoc, v.sheetId, c0, nc) },
     { sep: true },
+    { label: $t('Freeze rows and columns…'), icon: icons.freeze, onSelect: () => freezeMenu(v, anchor) },
     ...mergeItems(v),
     { label: $t('Clear contents'), onSelect: () => clearRange(v.ydoc, v.sheetId, range(v.sel)) }
   ], { label: $t('Rows and columns') })
@@ -936,18 +937,14 @@ function renderToolbar (v) {
       tool('fill', $t('Fill color'), icons.highlight, (b) => swatchMenu(b, $t('Fill color'), FILL_COLORS, (c) => style({ bg: c }), () => style({ bg: null }), $t('No fill')), { menu: true })
     ],
     [
-      tool('alignLeft', $t('Align left'), icons.alignLeft, () => style({ al: 'left' })),
-      tool('alignCenter', $t('Center'), icons.alignCenter, () => style({ al: 'center' })),
-      tool('alignRight', $t('Align right'), icons.alignRight, () => style({ al: 'right' }))
-    ],
-    [
+      alignTool((al) => style({ al })),
       format,
       tool('fewer', $t('Decrease decimal places'), el('span', { class: 'tool-text' }, '.0'), decimals(-1)),
       tool('more', $t('Increase decimal places'), el('span', { class: 'tool-text' }, '.00'), decimals(1))
     ],
     [
       tool('merge', $t('Merge or unmerge the selected cells'), icons.merge, () => { const at = range(v.sel); if (v.sheet.merges.some((m) => overlap(m, at))) unmergeCells(v.ydoc, v.sheet, at); else if (at.r1 > at.r0 || at.c1 > at.c0) merge(v, at); else toast($t('Select the cells to merge first.')) }),
-      tool('lines', $t('Insert or delete rows and columns'), icons.table, (b) => linesMenu(v, b), { menu: true }),
+      tool('lines', $t('Rows and columns'), icons.table, (b) => linesMenu(v, b), { menu: true }),
       tool('sum', $t('Sum and other totals'), el('span', { class: 'tool-text' }, 'Σ'), (b) => openMenu(b, [
         { heading: $t('Below the selected cells') },
         ...[['SUM', $t('Sum')], ['AVERAGE', $t('Average')], ['COUNT', $t('Count')], ['MIN', $t('Minimum')], ['MAX', $t('Maximum')]].map(([fn, label]) => ({ label, onSelect: () => autoSum(v, fn) }))
@@ -956,21 +953,20 @@ function renderToolbar (v) {
     [
       tool('sort', $t('Sort'), icons.sort, (b) => sortMenu(v, b), { menu: true }),
       tool('filter', $t('Filter this column (only for you)'), icons.filter, () => filterDialog(v), { menu: true }),
-      tool('freeze', $t('Freeze rows and columns'), icons.freeze, (b) => freezeMenu(v, b), { menu: true }),
-      tool('data', $t('Data tools: duplicates, split text, named ranges, goal seek'), icons.data, (b) => dataMenu(v, b, (id, at) => { goTo(v, id, at); v.focus() }), { menu: true }),
+      tool('data', $t('Data tools and rules'), icons.data, (b) => dataMenu(v, b, (id, at) => { goTo(v, id, at); v.focus() }, [
+        { label: $t('Conditional formatting…'), hint: $t('Colors cells by their values'), icon: icons.condition, onSelect: () => formatRulesDialog(v) },
+        { label: $t('Data validation…'), hint: $t('Dropdown, checkbox or allowed numbers'), icon: icons.dropdown, onSelect: () => checksDialog(v) }
+      ]), { menu: true }),
       tool('find', $t('Find and replace'), icons.search, () => find(v, { replacing: true }), { key: 'Mod-F', menu: true })
     ],
     [
-      tool('rules', $t('Conditional formatting'), icons.condition, () => formatRulesDialog(v), { menu: true }),
-      tool('checks', $t('Data validation: dropdown, checkbox or allowed numbers'), icons.dropdown, () => checksDialog(v), { menu: true })
-    ],
-    [
-      tool('picture', $t('Image or content from another file'), icons.image, (b) => openMenu(b, [
-        { label: $t('Image from this computer…'), onSelect: () => insertPicture(v) },
-        { label: $t('From another file…'), hint: $t('A chart, a slide, a drawing, a photo or a map'), onSelect: () => insertFrom(v) }
-      ], { label: $t('Insert') })),
-      tool('chart', $t('Insert a chart'), icons.chart, () => insertChart(v, chartRange(v), usedRange(v.sheet))),
-      tool('summary', $t('Pivot table'), icons.summary, () => summaryDialog(v, (id) => { switchTo(v, id); if (/\.[ct]sv$/i.test(v.o.local?.rel || '')) toast($t('A .csv file contains only one sheet, so this sheet won’t be included. Export as Excel to keep it.')) }), { menu: true })
+      insertTool(() => grouped([
+        { label: $t('Chart'), icon: icons.chart, onSelect: () => insertChart(v, chartRange(v), usedRange(v.sheet)) },
+        { label: $t('Pivot table…'), icon: icons.summary, onSelect: () => summaryDialog(v, (id) => { switchTo(v, id); if (/\.[ct]sv$/i.test(v.o.local?.rel || '')) toast($t('A .csv file contains only one sheet, so this sheet won’t be included. Export as Excel to keep it.')) }) }
+      ], [
+        { label: $t('Image from this computer…'), icon: icons.image, onSelect: () => insertPicture(v) },
+        { label: $t('From another file…'), hint: $t('A chart, a slide, a drawing, a photo or a map'), icon: icons.file, onSelect: () => insertFrom(v) }
+      ]))
     ]
   ])])
   syncToolbar(v)
@@ -998,9 +994,7 @@ function syncToolbar (v) {
   press('bold', s.b)
   press('italic', s.i)
   press('underline', s.u)
-  press('alignLeft', s.al === 'left')
-  press('alignCenter', s.al === 'center')
-  press('alignRight', s.al === 'right')
+  showAlign(s.al)
   const format = document.querySelector('[data-cmd="format"]')
   if (format && document.activeElement !== format) format.value = s.nf || ''
 }

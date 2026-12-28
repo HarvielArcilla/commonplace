@@ -8,7 +8,7 @@ import { isPageFile } from './page-frame.js'
 import { look, initKeys, keepPlace } from './look.js'
 import { drawLong } from './long-list.js'
 import { thumbnail } from './thumbs.js'
-import { $, el, svg, ago, listNames, toast, openMenu, dialog, promptText, confirmAction, cleanError } from './ui.js'
+import { $, el, svg, ago, listNames, toast, openMenu, grouped, dialog, promptText, confirmAction, cleanError } from './ui.js'
 import { icons, kindIcon } from './icons.js'
 import { folderFront, homeEntry, asHomeEntry } from './folder-front.js'
 import { aiEntry } from './ai-view.js'
@@ -746,7 +746,8 @@ const kindEntry = (a) => ({ label: a.name, title: a.description, icon: kindIcon(
 function openNewMenu (anchor) {
   openMenu(anchor, [
     ...state.apps.filter((a) => OFTEN.has(a.kind)).map(kindEntry),
-    { label: $t('More types…'), icon: icons.more, onSelect: () => openMenu(anchor, state.apps.filter((a) => !OFTEN.has(a.kind)).flatMap((a) => [kindEntry(a), ...a.starts.map((s) => startEntry(a, s))]), { align: 'end', label: $t('Create') }) },
+    { sep: true },
+    { label: $t('More types'), icon: icons.more, items: state.apps.filter((a) => !OFTEN.has(a.kind)).flatMap((a) => [kindEntry(a), ...a.starts.map((s) => startEntry(a, s))]) },
     { label: $t('From a template…'), icon: icons.template, onSelect: () => templateGallery() },
     { sep: true },
     { label: $t('Folder'), title: $t('Organizes your own Drive'), icon: icons.folder, onSelect: newFolder },
@@ -868,33 +869,51 @@ async function newFolder () {
   if (name) await cp.createFolder(name, state.folderId)
 }
 
+// A folder's menu: what's done to it often, then the rest under what it's
+// about. The same for every folder, shared or not.
 function folderMenu (anchor, f) {
-  if (f.shared) return sharedFolderMenu(anchor, f)
-  openMenu(anchor, [
-    { label: $t('Open'), onSelect: () => goTo(f.id) },
-    { label: $t('Share…'), icon: icons.share, onSelect: () => shareFolder(f) },
-    { label: $t('Rename…'), onSelect: async () => { const name = await promptText({ title: $t('Rename folder'), label: $t('Name'), value: f.name, confirm: $t('Rename') }); if (name) cp.renameFolder(f.id, name) } },
-    { label: $t('Move to…'), onSelect: () => moveDialog([{ kind: 'folder', id: f.id }]) },
-    projectEntry(f),
-    homeEntry(f),
-    { label: $t('Save as .zip…'), hint: $t('Each file in its usual format, such as Word or Excel'), onSelect: () => saveZip([{ kind: 'folder', id: f.id }]) },
-    aiEntry({ folderId: f.id }, f.name),
-    automateEntry('folder', f),
-    pinEntry('folder', f.id),
-    keepEntry(f.id, f.pinned),
-    { sep: true },
-    {
-      label: $t('Delete folder…'),
-      danger: true,
-      onSelect: async () => {
-        const parent = folderById(f.parentId)?.name || 'commonDrive'
-        if (await confirmAction({ title: $t('Delete “{name}”?', { name: f.name }), body: $t('Only the folder is deleted. Its contents move to {parent}.', { parent }), confirm: $t('Delete folder') })) {
-          if (state.folderId === f.id) state.folderId = f.parentId || null
-          await cp.deleteFolder(f.id)
-        }
-      }
-    }
-  ], { label: $t('Folder {name}', { name: f.name }) })
+  const rename = async () => {
+    const name = await promptText({ title: f.shared ? $t('Rename shared folder') : $t('Rename folder'), label: $t('Name'), value: f.name, confirm: $t('Rename'), ...(f.shared ? { body: $t('Everyone in the folder sees the new name.') } : {}) })
+    if (name) cp.renameFolder(f.id, name)
+  }
+  openMenu(anchor, grouped(
+    [
+      { label: $t('Open'), onSelect: () => goTo(f.id) },
+      { label: $t('Share…'), icon: icons.share, onSelect: () => (f.shared ? shareDialog(f.id) : shareFolder(f)) },
+      f.removed ? { label: $t('Restore {removed, plural, one {# file} other {# files}} you removed', { removed: f.removed }), onSelect: async () => { await cp.restoreRemoved(f.id); toast($t('They’ll be restored from the folder')) } } : null
+    ],
+    [
+      !f.shared || canChange(f) ? { label: $t('Rename…'), onSelect: rename } : null,
+      { label: $t('Move to…'), onSelect: () => moveDialog([{ kind: 'folder', id: f.id }]) },
+      { label: $t('Save as .zip…'), hint: $t('Each file in its usual format, such as Word or Excel'), onSelect: () => saveZip([{ kind: 'folder', id: f.id }]) }
+    ],
+    [
+      { label: $t('Organize'), items: [pinEntry('folder', f.id), projectEntry(f), homeEntry(f), f.shared ? { label: $t('Link to a project…'), onSelect: () => projectsDialog(f.id, f.name) } : null].filter(Boolean) },
+      { label: $t('Sync and storage'), items: [keepEntry(f.id, f.pinned), f.shared ? { label: $t('Check connection…'), onSelect: () => connectionDialog(f.id, f.name) } : null, ...(f.shared ? openItems(f.id, f.open) : [])].filter(Boolean) },
+      { label: $t('AI and automation'), items: [aiEntry({ folderId: f.id }, f.name), automateEntry('folder', f)] }
+    ],
+    // (An organization's folder stays with whoever it's given to.)
+    [f.org ? null : f.shared ? { label: $t('Remove from my Drive…'), danger: true, onSelect: () => leaveFolder(f) } : { label: $t('Delete folder…'), danger: true, onSelect: () => deleteFolder(f) }]
+  ), { label: f.shared ? $t('Shared folder {name}', { name: f.name }) : $t('Folder {name}', { name: f.name }) })
+}
+
+async function deleteFolder (f) {
+  const parent = folderById(f.parentId)?.name || 'commonDrive'
+  if (!await confirmAction({ title: $t('Delete “{name}”?', { name: f.name }), body: $t('Only the folder is deleted. Its contents move to {parent}.', { parent }), confirm: $t('Delete folder') })) return
+  if (state.folderId === f.id) state.folderId = f.parentId || null
+  await cp.deleteFolder(f.id)
+}
+
+async function leaveFolder (f) {
+  const mine = docs().filter((x) => x.folderId === f.id && x.role === 'owner').length
+  const body = [
+    $t('The folder is removed from your Drive. Other people keep it.'),
+    mine ? $t('Before you leave, your {mine, plural, one {# file is} other {# files are}} moved out of the folder. People who could open {mine, plural, one {it} other {them}} only through the folder lose access.', { mine }) : null,
+    $t('Files you received through it and never opened are removed too.')
+  ].filter(Boolean).join(' ')
+  if (!await confirmAction({ title: $t('Remove “{name}” from your Drive?', { name: f.name }), body, confirm: $t('Remove') })) return
+  if (state.folderId === f.id) state.folderId = f.parentId || null
+  await cp.removeFile(f.id)
 }
 
 // Open: kept as real files on this computer (docs/MODEL.md).
@@ -942,43 +961,6 @@ async function myDriveMenu (anchor, name) {
 
 const pinEntry = (type, id) => ({ label: isPinned(type, id) ? $t('Remove from the sidebar') : $t('Pin to the sidebar'), onSelect: () => togglePin(type, id) })
 
-function sharedFolderMenu (anchor, f) {
-  openMenu(anchor, [
-    { label: $t('Open'), onSelect: () => goTo(f.id) },
-    projectEntry(f),
-    homeEntry(f),
-    { label: $t('Save as .zip…'), hint: $t('Each file in its usual format, such as Word or Excel'), onSelect: () => saveZip([{ kind: 'folder', id: f.id }]) },
-    aiEntry({ folderId: f.id }, f.name),
-    automateEntry('folder', f),
-    { label: $t('Link to a project…'), onSelect: () => projectsDialog(f.id, f.name) },
-    pinEntry('folder', f.id),
-    keepEntry(f.id, f.pinned),
-    { label: $t('Share…'), icon: icons.share, onSelect: () => shareDialog(f.id) },
-    canChange(f) ? { label: $t('Rename…'), onSelect: async () => { const name = await promptText({ title: $t('Rename shared folder'), label: $t('Name'), value: f.name, confirm: $t('Rename'), body: $t('Everyone in the folder sees the new name.') }); if (name) cp.renameFolder(f.id, name) } } : null,
-    { label: $t('Move to…'), onSelect: () => moveDialog([{ kind: 'folder', id: f.id }]) },
-    { label: $t('Check connection…'), onSelect: () => connectionDialog(f.id, f.name) },
-    f.removed ? { label: $t('Restore {removed, plural, one {# file} other {# files}} you removed', { removed: f.removed }), onSelect: async () => { await cp.restoreRemoved(f.id); toast($t('They’ll be restored from the folder')) } } : null,
-    ...openItems(f.id, f.open),
-    // (An organization's folder stays with whoever it's given to.)
-    ...(f.org ? [] : [{ sep: true }, {
-      label: $t('Remove from my Drive…'),
-      danger: true,
-      onSelect: async () => {
-        const mine = docs().filter((x) => x.folderId === f.id && x.role === 'owner').length
-        const body = [
-          $t('The folder is removed from your Drive. Other people keep it.'),
-          mine ? $t('Before you leave, your {mine, plural, one {# file is} other {# files are}} moved out of the folder. People who could open {mine, plural, one {it} other {them}} only through the folder lose access.', { mine }) : null,
-          $t('Files you received through it and never opened are removed too.')
-        ].filter(Boolean).join(' ')
-        if (await confirmAction({ title: $t('Remove “{name}” from your Drive?', { name: f.name }), body, confirm: $t('Remove') })) {
-          if (state.folderId === f.id) state.folderId = f.parentId || null
-          await cp.removeFile(f.id)
-        }
-      }
-    }])
-  ].filter(Boolean), { label: $t('Shared folder {name}', { name: f.name }) })
-}
-
 function sharedNote (f) {
   if (!f.shared) return null
   const others = (f.people || 1) - 1
@@ -1006,30 +988,41 @@ function fileMenu (anchor, f) {
     ], { label: f.title })
     return
   }
-  openMenu(anchor, [
-    { label: $t('Open'), disabled: !openable, onSelect: () => handlers.openDocument(f.docId) },
-    { label: $t('Share…'), icon: icons.invite, disabled: f.waitingForPeer, onSelect: () => shareDialog(f.docId) },
-    f.waitingForPeer && f.owner?.userId && f.owner.userId !== state.me.userId ? { label: $t('Verify {name}’s identity…', { name: f.owner.name || $t('its owner') }), onSelect: () => checkPerson({ userId: f.owner.userId, name: f.owner.name || $t('its owner') }, () => {}) } : null,
-    { label: $t('Sync in the background'), hint: f.syncMode === 'open' ? $t('Off: syncs only while the file is open') : $t('On: syncs whenever commonplace is running'), checked: f.syncMode !== 'open', onSelect: () => setSyncMode(f.docId, f.syncMode === 'open' ? 'always' : 'open') },
-    { label: $t('Rename…'), disabled: !mayRename(f), onSelect: () => renameFile(f) },
-    { label: $t('Move to…'), icon: icons.folder, onSelect: () => moveDialog([{ kind: 'file', id: f.docId }]) },
-    (f.members || []).length > 1 || f.inSpace || f.waitingForPeer ? { label: $t('Check connection…'), hint: $t('Who has this file and whether you can reach them'), onSelect: () => connectionDialog(f.docId, f.title) } : null,
-    f.kind === 'file' ? keepEntry(f.docId, f.pinned) : null,
-    { label: $t('Copy path'), hint: $t('Its location on disk, for an AI tool or a terminal'), onSelect: () => copyPath(cp.diskPath(f.docId)) },
-    f.kind === 'mail' ? null : aiEntry({ docId: f.docId }, f.title),
-    f.kind === 'mail' || !openable ? null : automateEntry(f.kind, f),
-    f.conflicts?.length ? { label: f.role === 'owner' ? $t('Review conflicts…') : $t('View conflicts…'), onSelect: () => conflictsDialog(f.docId) } : null,
-    { label: $t('Make a copy'), disabled: !openable || f.kind === 'file', onSelect: () => copyFile(f) },
-    { label: $t('Save as template…'), disabled: !openable || f.kind === 'file', onSelect: () => saveTemplate(f) },
-    { label: f.starred ? $t('Remove star') : $t('Add star'), onSelect: () => cp.starFile(f.docId, !f.starred) },
-    { label: $t('Tags…'), icon: icons.tag, disabled: !openable, onSelect: () => tagsDialog(f.docId) },
-    { label: $t('Projects…'), icon: icons.project, hint: f.projects?.length ? $t('Part of {listNames}', { listNames: listNames(f.projects.map((p) => ({ name: p.title }))) }) : null, disabled: !openable, onSelect: () => projectsDialog(f.docId, f.title) },
-    asHomeEntry(f),
-    pinEntry('file', f.docId),
-    { label: $t('Details'), onSelect: () => detailsDialog(f) },
-    { sep: true },
-    { label: $t('Move to the trash'), danger: true, onSelect: () => trashFiles([f]) }
-  ], { label: f.title })
+  const upload = f.kind === 'file'
+  const mail = f.kind === 'mail'
+  openMenu(anchor, grouped(
+    [
+      { label: $t('Open'), disabled: !openable, onSelect: () => handlers.openDocument(f.docId) },
+      { label: $t('Share…'), icon: icons.invite, disabled: f.waitingForPeer, onSelect: () => shareDialog(f.docId) },
+      // (Only when there's something to look at.)
+      f.waitingForPeer && f.owner?.userId && f.owner.userId !== state.me.userId ? { label: $t('Verify {name}’s identity…', { name: f.owner.name || $t('its owner') }), onSelect: () => checkPerson({ userId: f.owner.userId, name: f.owner.name || $t('its owner') }, () => {}) } : null,
+      f.conflicts?.length ? { label: f.role === 'owner' ? $t('Review conflicts…') : $t('View conflicts…'), onSelect: () => conflictsDialog(f.docId) } : null
+    ],
+    [
+      { label: $t('Rename…'), disabled: !mayRename(f), onSelect: () => renameFile(f) },
+      { label: $t('Move to…'), icon: icons.folder, onSelect: () => moveDialog([{ kind: 'file', id: f.docId }]) },
+      upload ? null : { label: $t('Make a copy'), disabled: !openable, onSelect: () => copyFile(f) },
+      { label: f.starred ? $t('Remove star') : $t('Add star'), onSelect: () => cp.starFile(f.docId, !f.starred) }
+    ],
+    [
+      { label: $t('Organize'), items: [
+        { label: $t('Tags…'), icon: icons.tag, disabled: !openable, onSelect: () => tagsDialog(f.docId) },
+        { label: $t('Projects…'), icon: icons.project, hint: f.projects?.length ? $t('Part of {listNames}', { listNames: listNames(f.projects.map((p) => ({ name: p.title }))) }) : null, disabled: !openable, onSelect: () => projectsDialog(f.docId, f.title) },
+        pinEntry('file', f.docId),
+        asHomeEntry(f),
+        upload ? null : { label: $t('Save as template…'), disabled: !openable, onSelect: () => saveTemplate(f) }
+      ].filter(Boolean) },
+      { label: $t('Sync and storage'), items: [
+        { label: $t('Sync in the background'), hint: f.syncMode === 'open' ? $t('Off: syncs only while the file is open') : $t('On: syncs whenever commonplace is running'), checked: f.syncMode !== 'open', onSelect: () => setSyncMode(f.docId, f.syncMode === 'open' ? 'always' : 'open') },
+        upload ? keepEntry(f.docId, f.pinned) : null,
+        (f.members || []).length > 1 || f.inSpace || f.waitingForPeer ? { label: $t('Check connection…'), hint: $t('Who has this file and whether you can reach them'), onSelect: () => connectionDialog(f.docId, f.title) } : null,
+        { label: $t('Copy path'), hint: $t('Its location on disk, for an AI tool or a terminal'), onSelect: () => copyPath(cp.diskPath(f.docId)) }
+      ].filter(Boolean) },
+      mail ? null : { label: $t('AI and automation'), items: [aiEntry({ docId: f.docId }, f.title), openable ? automateEntry(f.kind, f) : null].filter(Boolean) },
+      { label: $t('Details'), onSelect: () => detailsDialog(f) }
+    ],
+    [{ label: $t('Move to the trash'), danger: true, onSelect: () => trashFiles([f]) }]
+  ), { label: f.title })
 }
 
 function detailsDialog (f) {

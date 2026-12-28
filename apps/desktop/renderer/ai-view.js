@@ -3,7 +3,7 @@
 // way back (../src/ai/access.js keeps the rules).
 
 import { $t } from '@commonplace/words'
-import { $, el, svg, dialog, toast, promptText, confirmAction, ago, cleanError } from './ui.js'
+import { $, el, svg, dialog, toast, promptText, confirmAction, openMenu, grouped, ago, cleanError } from './ui.js'
 import { icons, kindIcon } from './icons.js'
 import { state, cp, openFile } from './state.js'
 import { pickList } from './pick-list.js'
@@ -31,9 +31,13 @@ function section (c, open) {
   const what = (g) => (g.all ? { all: true } : g.folderId ? { folderId: g.folderId } : { docId: g.docId })
   return el('section', { class: 'ai-one' },
     el('header', {}, el('h3', {}, c.name), el('span', { class: 'ai-state' }, c.paused ? $t('Paused') : c.connected ? $t('Connected') : c.usedAt ? $t('Last used {ago}', { ago: ago(c.usedAt) }) : $t('Not used yet')), el('span', { class: 'spacer' }),
-      el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: () => run(() => cp.ai('pause', c.id, !c.paused)) }, c.paused ? $t('Resume') : $t('Pause')),
-      el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: async () => { const s = await run(() => cp.ai('rekey', c.id)); if (s) showSetup(c.name, s) } }, $t('Set up again')),
-      el('button', { type: 'button', class: 'btn btn-quiet btn-small btn-danger', onclick: async () => { if (await confirmAction({ title: $t('Remove {name}?', { name: c.name }), body: $t('It can no longer access anything here. This doesn’t affect what it has already read.'), confirm: $t('Remove') })) run(() => cp.ai('remove', c.id)) } }, $t('Remove'))),
+      c.paused ? el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: () => run(() => cp.ai('pause', c.id, false)) }, $t('Resume')) : null,
+      el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': $t('More for {name}', { name: c.name }), onclick: (e) => openMenu(e.currentTarget, grouped([
+        c.paused ? null : { label: $t('Pause'), onSelect: () => run(() => cp.ai('pause', c.id, true)) },
+        { label: $t('Set up again'), onSelect: async () => { const s = await run(() => cp.ai('rekey', c.id)); if (s) showSetup(c.name, s) } }
+      ], [
+        { label: $t('Remove…'), danger: true, onSelect: async () => { if (await confirmAction({ title: $t('Remove {name}?', { name: c.name }), body: $t('It can no longer access anything here. This doesn’t affect what it has already read.'), confirm: $t('Remove') })) run(() => cp.ai('remove', c.id)) } }
+      ]), { align: 'end', label: c.name }) }, svg(icons.more))),
     c.grants.length
       ? el('ul', { class: 'ai-grants' }, ...c.grants.map((g) => el('li', {}, svg(g.all ? icons.drive : g.folder ? icons.folder : kindIcon(state.files.find((f) => f.docId === g.docId)?.kind)), el('span', { class: 'ai-name' }, g.name), levelPick($t('Access for {name}', { name: g.name }), g.level, (l) => give(what(g), l)),
         el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': $t('Undo {name}', { name: g.name }), title: $t('Undo'), onclick: () => give(what(g), null) }, '×'))))

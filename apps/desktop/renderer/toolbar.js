@@ -4,6 +4,7 @@
 import { $t } from '@commonplace/words'
 import { $, el, svg, openMenu, closeMenu } from './ui.js'
 import { cp } from './state.js'
+import { icons } from './icons.js'
 
 // A toolbar button. `key` is shown in the tooltip, written like 'Mod-Shift-Z'.
 export function toolButton (id, label, icon, onClick, { key } = {}) {
@@ -26,6 +27,21 @@ export const sep = () => el('span', { class: 'tool-sep', role: 'separator' })
 // A toolbar button with a word next to its icon, for the main action.
 export function labeledButton (id, label, icon, onClick) {
   return el('button', { type: 'button', class: 'tool tool-labeled', 'data-cmd': id, onmousedown: (e) => e.preventDefault(), onclick: (e) => onClick(e.currentTarget) }, svg(icon), el('span', {}, label))
+}
+
+// What can be put in, by name, so that it needn't be an icon each.
+// items(): as openMenu takes them.
+export const insertTool = (items) => labeledButton('insert', $t('Insert'), icons.plus, (b) => openMenu(b, items(), { label: $t('Insert') }))
+
+// How text is aligned: one button that shows it, and a menu of the ways.
+const ALIGNED = { left: icons.alignLeft, center: icons.alignCenter, right: icons.alignRight, justify: icons.alignJustify }
+export const alignItems = (now, set, ways = ['left', 'center', 'right']) => ways.map((way) => ({ label: { left: $t('Align left'), center: $t('Center'), right: $t('Align right'), justify: $t('Justify') }[way], icon: ALIGNED[way], checked: way === now, onSelect: () => set(way) }))
+export const alignTool = (set) => toolButton('align', $t('Alignment'), icons.alignLeft, (b) => openMenu(b, alignItems(b.dataset.align, set), { label: $t('Alignment') }))
+export function showAlign (way) {
+  const b = document.querySelector('.tool[data-cmd="align"]')
+  if (!b || b.dataset.align === (way || '')) return
+  b.dataset.align = way || ''
+  b.replaceChildren(svg(ALIGNED[way] || ALIGNED.left))
 }
 
 // Lays out groups of controls with separators between them.

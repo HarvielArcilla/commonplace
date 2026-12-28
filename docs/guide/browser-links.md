@@ -5,17 +5,18 @@ A browser link lets someone without commonplace view a file, answer a form or le
 ## Create a link
 
 1. Open the file and choose **Share**.
-2. Under **View in a browser** (for a form, **Answer in a browser**), choose **Create browser link…**.
-3. Set how long it works, and add a password if you want one.
-4. Choose what else it should do:
+2. Choose **View in a browser** (for a form, **Answer in a browser**), then **New browser link…**.
+3. Choose how it should work:
 
 | Option | What it does |
 |---|---|
 | **I approve each person** | You’re asked before anyone sees the file |
 | **Let people comment** | People you approve can comment beside the file |
 | **Keep it working while my computers are off** | Your always-on computer shows it when you’re offline |
+| **Link expires after**, **Password** | When it stops working, and what people need to open it |
+| **Link name** | Tells your links apart. For a form, it’s shown with the responses |
 
-5. Choose **Create and copy**, and send the link.
+4. Choose **Create and copy**, and send the link.
 
 Changes you make appear on the page within a few seconds. To end access, choose **Turn off…** beside the link. The file closes at once for everyone viewing it.
 
@@ -87,7 +88,7 @@ The link opens a page on commonplace’s website. The part after `#` never leave
 
 ## Use your own servers
 
-In **Settings → Network → Browser links** you can replace the introduction servers with any [Nostr relay](https://github.com/nostr-protocol/nostr), including your own. You can also host the page yourself: copy the `open` folder and its fonts from [the site](../developers/building.md) to any web server, and enter its address. New links then use both.
+In **Settings → Network → Servers** you can replace the introduction servers with any [Nostr relay](https://github.com/nostr-protocol/nostr), including your own. You can also host the page yourself: copy the `open` folder and its fonts from [the site](../developers/building.md) to any web server, and enter its address. New links then use both.
 
 ## If a link doesn’t open
 

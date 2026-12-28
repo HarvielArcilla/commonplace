@@ -7,8 +7,10 @@ Share a file or folder with a link. You decide what people can do with it, for h
 ## Share something
 
 1. Open the file and choose **Share**, or choose it in a folder’s menu.
-2. Choose what the person should be able to do.
+2. Choose what the person should be able to do, such as **Work together**.
 3. Choose **Copy link** and send it.
+
+The same dialog lists who has access. Below that, a line for each other subject shows how it stands and opens its own page: invite links you’ve made, [browser links](browser-links.md), [always-on computers](always-on.md), and copying and history.
 
 | Choice | The person can | Lasts |
 |---|---|---|
@@ -39,7 +41,7 @@ A **co-owner** has the same control as you. Name one for anything important, so 
 
 ## Link options
 
-Under **More options**:
+Choose **Change…** under the link to open **Link options**:
 
 | Option | Effect |
 |---|---|

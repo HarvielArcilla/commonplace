@@ -13,7 +13,7 @@ import { cleanLabels, labelsOf, allLabels, addSteps, setStep, deleteStep, stepsO
 import { readFields, fieldKey, cleanValue } from '@commonplace/tasks/fields'
 import { HOW } from '@commonplace/tasks/story'
 import { linesOf } from '@commonplace/tasks/quick'
-import { el, svg, ago, openMenu, dialog, toast, promptText, cleanError } from './ui.js'
+import { el, svg, ago, openMenu, grouped, dialog, toast, promptText, cleanError } from './ui.js'
 import { icons, kindIcon } from './icons.js'
 import { state, cp, openFile, can } from './state.js'
 import { atMenu } from './at-menu.js'
@@ -284,14 +284,18 @@ function refs (v, c) {
 
 function addMenu (v, c) {
   const start = (name) => () => { v.started.add(name); v.render(); v.panel.querySelector(`.panel-${name} .panel-adder`)?.focus() }
-  const add = (label, run, mark = '+') => el('button', { type: 'button', class: 'link-button', onclick: run }, `${mark} ${label}`)
+  const items = () => grouped([
+    stepsOf(c).length || v.started.has('steps') ? null : { label: $t('Checklist'), icon: icons.checks, onSelect: start('steps') },
+    v.alone || c.type === 'epic' || v.started.has('parts') || partsOf(allCardsOf(v), c.id).length ? null : { label: $t('Subtasks'), icon: icons.tasks, onSelect: start('parts') },
+    c.repeat ? null : { label: $t('Repeat…'), icon: icons.clock, onSelect: () => repeatDialog(v, c) }
+  ], [
+    { label: $t('File…'), icon: icons.file, onSelect: () => fileRef(v, c.id) },
+    { label: $t('Web address…'), icon: icons.link, onSelect: () => webRef(v, c.id) },
+    { label: $t('Link to a task…'), icon: icons.branch, onSelect: () => linkDialog(v, c.id) }
+  ])
   return el('div', { class: 'panel-adds' },
-    stepsOf(c).length || v.started.has('steps') ? null : add($t('Checklist'), start('steps')),
-    v.alone || c.type === 'epic' || v.started.has('parts') || partsOf(allCardsOf(v), c.id).length ? null : add($t('Subtasks'), start('parts')),
-    add($t('File…'), () => fileRef(v, c.id)),
-    add($t('Web address…'), () => webRef(v, c.id)),
-    add($t('Link to a task…'), () => linkDialog(v, c.id)),
-    add(c.repeat ? repeatName(c.repeat) : $t('Repeat…'), () => repeatDialog(v, c), c.repeat ? '↻' : '+'))
+    el('button', { type: 'button', class: 'btn', 'aria-haspopup': 'menu', onclick: (e) => openMenu(e.currentTarget, items(), { label: $t('Add to this task') }) }, $t('Add…')),
+    c.repeat ? el('button', { type: 'button', class: 'link-button', onclick: () => repeatDialog(v, c) }, `↻ ${repeatName(c.repeat)}`) : null)
 }
 
 function moreMenu (v, anchor, id) {
@@ -304,8 +308,8 @@ function moreMenu (v, anchor, id) {
     { label: $t('Make it a subtask…'), disabled: v.alone || !isWork(c), onSelect: () => partOfDialog(v, id) },
     c.parent ? { label: $t('Remove from its parent task'), onSelect: () => updateCard(v.ydoc, id, { parent: null }) } : null,
     { sep: true },
-    ...[['task', $t('Convert to task'), $t('A single piece of work')], ['epic', $t('Convert to epic'), $t('A larger piece of work that contains tasks')], ['milestone', $t('Convert to milestone'), $t('A date by which something is reached')]].filter(([t]) => (t === 'task' ? !isWork(c) : t !== c.type)).map(([t, label, hint]) => ({ label, hint, disabled: v.alone, onSelect: () => setIssueFields(v.ydoc, id, { type: t }) })),
-    key ? { label: $t('Duplicate “{key}”', { key }), onSelect: () => navigator.clipboard.writeText(key) } : null,
+    { label: $t('Convert to'), disabled: v.alone, items: [['task', $t('Task'), $t('A single piece of work')], ['epic', $t('Epic'), $t('A larger piece of work that contains tasks')], ['milestone', $t('Milestone'), $t('A date by which something is reached')]].filter(([t]) => (t === 'task' ? !isWork(c) : t !== c.type)).map(([t, label, hint]) => ({ label, hint, onSelect: () => setIssueFields(v.ydoc, id, { type: t }) })) },
+    key ? { label: $t('Copy “{key}”', { key }), onSelect: () => navigator.clipboard.writeText(key) } : null,
     { sep: true },
     { label: $t('Delete'), danger: true, onSelect: () => { if (v.alone) { cp.trashFile(id); v.openCard(null); return } const n = partsOf(allCardsOf(v), id).length; deleteCard(v.ydoc, id); v.openCard(null); toast(n ? $t('Deleted. The {n, plural, one {# task} other {# tasks}} in it were kept.', { n }) : $t('Moved to the trash.')) } }
   ].filter(Boolean), { align: 'end', label: $t('Task') })

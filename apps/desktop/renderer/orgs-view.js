@@ -250,7 +250,7 @@ async function give (org, f) {
   const row = (subject, name, note) => el('div', { class: 'option' },
     el('div', { class: 'option-label' }, name, note ? el('span', { class: 'person-note' }, note) : null),
     el('div', { class: 'option-control' }, el('select', { class: 'tool-select', name: subject, 'aria-label': name }, el('option', { value: '' }, $t('No access')), ...GIVES.map((r) => el('option', { value: r, selected: f.access[subject] === r || null }, ROLE_LABEL[r])))))
-  const someone = el('details', { class: 'way-options' }, el('summary', {}, $t('Individual people')), ...org.people.filter((p) => !p.admin).map((p) => row(`p:${p.userId}`, p.name)))
+  const someone = el('details', { class: 'settings-fine' }, el('summary', {}, $t('Individual people')), ...org.people.filter((p) => !p.admin).map((p) => row(`p:${p.userId}`, p.name)))
   someone.open = Object.keys(f.access).some((s) => s.startsWith('p:'))
   const res = await dialog({
     title: $t('Who has access to “{name}”', { name: f.name }),

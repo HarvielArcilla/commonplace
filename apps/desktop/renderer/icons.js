@@ -105,6 +105,8 @@ export const icons = {
   filter: i('<path d="M2 3h12l-4.75 5.5v4.25l-2.5 1.25V8.5z"/>'),
   freeze: i('<rect x="1.75" y="1.75" width="12.5" height="12.5" rx="1"/><path d="M1.75 5.5h12.5M5.5 5.5v8.75" stroke-width="2"/>'),
   condition: i('<rect x="1.75" y="1.75" width="12.5" height="12.5" rx="1"/><path d="M1.75 6h12.5M1.75 10.25h12.5"/><path d="M6 10.25h8.25v4H6z" fill="currentColor" fill-opacity=".35" stroke="none"/><path d="M10 6h4.25v4.25H10z" fill="currentColor" fill-opacity=".6" stroke="none"/>'),
+  next: i('<path d="m6.250 4.500 3.500 3.500-3.500 3.500"/>'),
+  prev: i('<path d="m9.750 4.500-3.500 3.500 3.500 3.500"/>'),
   chevron: i('<path d="m4.500 6.250 3.500 3.500 3.500-3.500"/>'),
   dropdown: i('<rect x="1.75" y="3.75" width="12.5" height="8.5" rx="1"/><path d="m9.5 7 1.5 1.5L12.5 7"/><path d="M4 8h3"/>'),
   chart: i('<path d="M2 1.75v12.5h12.25"/><path d="M5 11.5V8.25M8 11.5V5M11 11.5V7" stroke-width="2"/>'),

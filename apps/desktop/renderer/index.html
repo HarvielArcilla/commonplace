@@ -154,40 +154,37 @@
         <h2>Always-on computers</h2>
         <div id="always-on"></div>
       </section>
-      <section id="profile-network" class="settings-page" data-page="network" data-words="bootstrap stun calls firewall ip address privacy hide location relay maps streets openfreemap" hidden>
+      <section id="profile-network" class="settings-page" data-page="network" data-words="bootstrap stun calls firewall ip address privacy hide location relay" hidden>
         <h2>Network</h2>
         <p class="fineprint-plain" id="network-summary"></p>
         <div class="computer-actions"><button type="button" class="btn" id="network-check">Check connection</button></div>
         <div id="network-findings" class="check-box"></div>
         <h4 class="settings-sub">IP address privacy</h4>
-        <p class="fineprint-plain">Computers that share a file connect directly, so anyone you share a file with can see this computer’s IP address, which indicates your approximate location. This includes people you have since removed. When this setting is on, files are sent only through <button type="button" class="link-button" data-goto="relays">always-on computers</button> that store them, and the people you share with can’t see your address. The always-on computer can see it. The public network that computers use to find each other can see that this computer is online, but not whose it is or what it stores. To hide your address from these as well, use a VPN.</p>
         <label class="check"><input type="checkbox" id="network-relays-only"> Connect only through always-on computers</label>
+        <p class="fineprint-plain">Computers that share a file connect directly, so the people you share with can see this computer’s IP address, which indicates your approximate location. With this on, they can’t. Only <button type="button" class="link-button" data-goto="relays">always-on computers</button> that keep the files can.</p>
         <p class="fineprint-plain" id="network-without-relay"></p>
-        <h4 class="settings-sub">Bootstrap addresses</h4>
-        <p class="fineprint-plain">The first time commonplace goes online, it finds the network through public bootstrap addresses. After that, it uses computers it has already connected to. To use your own bootstrap nodes, enter one <code>host:port</code> per line.</p>
-        <textarea id="network-bootstrap" class="network-bootstrap" rows="3" spellcheck="false" placeholder="bootstrap.example.org:49737" aria-label="Bootstrap addresses"></textarea>
-        <label class="check"><input type="checkbox" id="network-public"> Also use the public bootstrap addresses</label>
-        <div class="computer-actions">
-          <button type="button" class="btn" id="network-save">Save</button>
-          <button type="button" class="btn btn-quiet" id="network-forget">Clear saved addresses</button>
-        </div>
-        <p class="fineprint-plain">Changes apply the next time commonplace starts. Computers on the same local network always find each other directly.</p>
-        <h4 class="settings-sub">Calls</h4>
-        <p class="fineprint-plain">Calls are encrypted and connect computers directly. To connect through routers, commonplace asks a STUN server for this computer’s public address. The server receives no other information. Calls on the same local network don’t need one. Enter one <code>stun:host:port</code> per line, or leave this empty to use no server.</p>
-        <textarea id="network-stun" class="network-bootstrap" rows="2" spellcheck="false" placeholder="stun:stun.example.org:3478" aria-label="STUN servers"></textarea>
-        <div class="computer-actions"><button type="button" class="btn" id="network-stun-save">Save</button></div>
-        <h4 class="settings-sub">Browser links</h4>
-        <p class="fineprint-plain">While you have a browser link turned on, commonplace stays connected to these introduction servers, so a browser can find this computer. They receive this computer’s IP address and encrypted messages they can’t read, never your files. Enter one address per line. Clear the box to use the usual ones.</p>
-        <textarea id="network-introducers" class="network-bootstrap" rows="3" spellcheck="false" placeholder="wss://relay.example.org" aria-label="Introduction servers"></textarea>
-        <label class="field">Page that browser links open <input type="url" id="network-link-page" spellcheck="false" autocomplete="off"></label>
-        <div class="computer-actions"><button type="button" class="btn" id="network-links-save">Save</button></div>
-        <h4 class="settings-sub">Maps</h4>
-        <label class="check"><input type="checkbox" id="setting-globe"> Show the world as a globe when zoomed out</label>
-        <p class="fineprint-plain">Turn this off for a flat map at every size, which is easier on slower computers. Applies to maps you open from now on.</p>
-        <label class="check"><input type="checkbox" id="setting-maps"> Show streets on maps</label>
-        <p class="fineprint-plain">Streets come from OpenFreeMap, a free service with OpenStreetMap’s data. It receives this computer’s IP address and the area you view. The area around a file’s routes and places is saved the first time you open it, so opening it again requests nothing.</p>
+        <details class="settings-fine">
+          <summary>Who else can see this computer’s address</summary>
+          <p class="fineprint-plain">People you have since removed from a file may have seen it earlier. The public network that computers use to find each other can see that this computer is online, but not whose it is or what it stores. To hide your address from these as well, use a VPN.</p>
+        </details>
+        <details class="settings-fine">
+          <summary>Servers</summary>
+          <p class="fineprint-plain">commonplace works without changing these. None of these servers receives your files. Enter one address per line.</p>
+          <label class="field">Bootstrap addresses<textarea id="network-bootstrap" class="network-bootstrap" rows="2" spellcheck="false" placeholder="bootstrap.example.org:49737"></textarea></label>
+          <p class="fineprint-plain">Used to find the network the first time commonplace goes online.</p>
+          <label class="check"><input type="checkbox" id="network-public"> Also use the public bootstrap addresses</label>
+          <label class="field">STUN servers<textarea id="network-stun" class="network-bootstrap" rows="2" spellcheck="false" placeholder="stun:stun.example.org:3478"></textarea></label>
+          <p class="fineprint-plain">Tell this computer its public address, so calls and browser links get through routers. Leave this empty to use none.</p>
+          <label class="field">Introduction servers<textarea id="network-introducers" class="network-bootstrap" rows="3" spellcheck="false" placeholder="wss://relay.example.org"></textarea></label>
+          <p class="fineprint-plain">Help a browser find this computer while a browser link is turned on. They receive encrypted messages they can’t read.</p>
+          <label class="field">Page that browser links open<input type="url" id="network-link-page" spellcheck="false" autocomplete="off"></label>
+          <div class="computer-actions">
+            <button type="button" class="btn" id="network-save">Save</button>
+            <button type="button" class="btn btn-quiet" id="network-forget">Clear saved addresses</button>
+          </div>
+        </details>
       </section>
-      <section id="profile-writing" class="settings-page" data-page="writing" data-words="theme dark light spelling dictionary" hidden>
+      <section id="profile-writing" class="settings-page" data-page="writing" data-words="theme dark light spelling dictionary maps streets globe openfreemap" hidden>
         <h2>Appearance and language</h2>
         <fieldset class="theme-choice" id="setting-theme">
           <legend>Theme</legend>
@@ -201,6 +198,11 @@
         <label class="check"><input type="checkbox" id="setting-pictures"> Recognize text in images and scans so it can be searched. This runs on this computer in the background, except on battery power.</label>
         <div class="speech-kept" id="speech-kept"></div>
         <p class="fineprint-plain">Right-click a word underlined in red for suggestions. On Windows and Linux, the dictionary for your language is downloaded once. Your text never leaves this computer.</p>
+        <h4 class="settings-sub">Maps</h4>
+        <label class="check"><input type="checkbox" id="setting-globe"> Show the world as a globe when zoomed out</label>
+        <p class="fineprint-plain">Turn this off for a flat map at every size, which is easier on slower computers. Applies to maps you open from now on.</p>
+        <label class="check"><input type="checkbox" id="setting-maps"> Show streets on maps</label>
+        <p class="fineprint-plain">Streets come from OpenFreeMap, a free service with OpenStreetMap’s data. It receives this computer’s IP address and the area you view. The area around a file’s routes and places is saved the first time you open it, so opening it again requests nothing.</p>
       </section>
       <section id="profile-storage" class="settings-page" data-page="storage" data-words="disk space limit full cleanup trash blocked people" hidden>
         <h2>Storage</h2>
@@ -255,7 +257,7 @@
       </div>
       <div class="dialog-actions settings-actions">
         <span class="spacer"></span>
-        <button type="submit" class="btn btn-primary" id="profile-save">Save</button>
+        <button type="submit" class="btn btn-primary" id="profile-save">Done</button>
       </div>
     </form>
   </dialog>

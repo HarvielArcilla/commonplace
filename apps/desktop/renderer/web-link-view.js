@@ -1,28 +1,37 @@
-// Browser links in the Share dialog: for people without commonplace.
+// Browser links in Share: for people without commonplace.
 
 import { $t } from '@commonplace/words'
-import { cleanError, confirmAction, dialog, el, selectField, toast } from './ui.js'
+import { cleanError, confirmAction, el, toast } from './ui.js'
 import { cp, when } from './state.js'
-import { linkable } from './reading-view.js'
+import { option } from './pages-dialog.js'
 
 const EXPIRY = [['86400000', $t('1 day')], ['604800000', $t('7 days')], ['2592000000', $t('30 days')], ['', $t('No limit')]]
 const ENDED = { expired: $t('Expired'), off: $t('Turned off'), unavailable: $t('Not available') }
 
-// The part of the dialog about them, or null for a file they can't show.
-export function webLinkSection (f, changed) {
-  if (!linkable(f)) return null
-  const box = el('div', { class: 'web-links' })
+// Their two pages in Share (pages-dialog.js): the links there are, and a new
+// one. refresh() draws them, and resolves to how it stands in a few words.
+export function webLinkPages (f, pages, changed) {
   const form = f.kind === 'form'
-  cp.webLinks('list', f.docId).then(({ links, problem, online, looking, alwaysOn, awayOnly }) => {
-    const here = links.some((l) => !l.ended && !awayOnly)
-    box.replaceChildren(el('h3', {}, form ? $t('Answer in a browser') : $t('View in a browser')),
-      el('p', { class: 'fineprint-plain' }, problem || (form ? $t('For people without commonplace. They can fill in this form, but not see its responses.') : $t('For people without commonplace. They can view this file, and comment if you let them, but not edit or join.'))),
-      ...(links.length ? [el('ul', { class: 'people', 'aria-label': $t('Browser links') }, ...links.map((l) => row(l, changed)))] : []),
-      here && !online ? el('p', { class: 'fineprint-plain' }, $t('Can’t reach the introduction servers right now, so browser links won’t open.')) : '',
-      here && looking ? el('p', { class: 'fineprint-plain' }, $t('{looking, plural, one {# person is} other {# people are}} viewing it now.', { looking })) : '',
-      problem ? '' : el('div', { class: 'way-actions' }, el('button', { type: 'button', class: 'btn web-link-new', onclick: () => make(f, { alwaysOn, awayOnly }, changed) }, $t('Create browser link…'))))
-  }).catch(() => {})
-  return box
+  const list = el('div', { class: 'web-links' })
+  pages.page('web', form ? $t('Answer in a browser') : $t('View in a browser'), list)
+  let how = null // the computers there are to show it, as the new link's page was made for
+  let fresh = null
+  return {
+    async refresh () {
+      let x
+      try { x = await cp.webLinks('list', f.docId) } catch { return '' }
+      const { links, problem, online, looking, alwaysOn, awayOnly } = x
+      const on = links.filter((l) => !l.ended).length
+      const now = `${alwaysOn} ${awayOnly}`
+      if (how !== now) { how = now; fresh?.remove(); fresh = el('div', {}, ...newLink(f, { alwaysOn, awayOnly }, () => { pages.show('web'); changed() })); pages.page('weblink', $t('New browser link'), fresh) }
+      list.replaceChildren(
+        el('p', { class: 'share-says' }, problem || (form ? $t('For people without commonplace. They can fill in this form, but not see its responses.') : $t('For people without commonplace. They can view this file, and comment if you let them, but not edit or join.'))),
+        ...(links.length ? [el('ul', { class: 'people', 'aria-label': $t('Browser links') }, ...links.map((l) => row(l, changed)))] : []),
+        on && !awayOnly && !online ? el('p', { class: 'fineprint-plain' }, $t('Can’t reach the introduction servers right now, so browser links won’t open.')) : '',
+        problem ? '' : el('div', { class: 'way-actions' }, el('button', { type: 'button', class: `btn${on ? '' : ' btn-primary'}`, onclick: () => pages.show('weblink') }, $t('New browser link…'))))
+      return looking ? $t('{looking, plural, one {# person is} other {# people are}} viewing it now', { looking }) : on ? $t('{on, plural, =0 {none on} other {# on}}', { on }) : $t('No links')
+    }
+  }
 }
 
 // How it stands with an always-on computer.
@@ -38,48 +47,51 @@ function row (l, changed) {
       el('button', { type: 'button', class: 'btn btn-quiet btn-danger', onclick: () => stop(l, changed) }, $t('Turn off…'))))
 }
 
-// alwaysOn: there's a computer of mine that can show it while the others are
-// off. awayOnly: only that one may (my IP address is hidden).
-async function make (f, { alwaysOn, awayOnly }, changed) {
+// The page a link is made on. alwaysOn: there's a computer of mine that can
+// show it while the others are off. awayOnly: only that one may (my IP
+// address is hidden).
+function newLink (f, { alwaysOn, awayOnly }, made) {
   const form = f.kind === 'form'
-  const title = f.title || $t('Untitled')
-  const tick = (name, label, checked = false) => el('label', { class: 'check' }, el('input', { type: 'checkbox', name, checked, onchange: () => fit(name) }), label)
-  const away = alwaysOn && !awayOnly ? tick('away', $t('Keep it working while my computers are off'), true) : null
-  const talk = form || awayOnly ? null : tick('talk', $t('Let people comment'))
-  const ask = form || awayOnly ? null : tick('ask', $t('I approve each person'))
-  const on = (label) => label?.querySelector('input')
+  const tick = (name, label, checked = false) => el('input', { type: 'checkbox', checked, 'aria-label': label, onchange: () => fit(name) })
+  const [saysTalk, saysAsk, saysAway] = [$t('Let people comment'), $t('I approve each person'), $t('Keep it working while my computers are off')]
+  const away = alwaysOn && !awayOnly ? tick('away', saysAway, true) : null
+  const talk = form || awayOnly ? null : tick('talk', saysTalk)
+  const ask = form || awayOnly ? null : tick('ask', saysAsk)
+  const expires = el('select', { class: 'tool-select', 'aria-label': $t('Link expires after') }, ...EXPIRY.map(([value, label]) => el('option', { value, selected: value === '604800000' }, label)))
+  const password = el('input', { class: 'relay-input plain-input', placeholder: $t('Optional'), 'aria-label': $t('Link password'), autocomplete: 'off', spellcheck: 'false' })
+  const name = el('input', { class: 'relay-input plain-input', placeholder: $t('Optional'), 'aria-label': $t('Link name'), maxlength: '80', autocomplete: 'off' })
   // (I can only be asked while I'm here, and who comments is always asked about.)
   function fit (which) {
     if (!ask) return
-    if (which === 'talk' && on(talk).checked) on(ask).checked = true
-    if (which === 'ask' && !on(ask).checked) on(talk).checked = false
+    if (which === 'talk' && talk.checked) ask.checked = true
+    if (which === 'ask' && !ask.checked) talk.checked = false
     if (!away) return
-    if (which === 'away' && on(away).checked) on(ask).checked = on(talk).checked = false
-    else if (on(ask).checked) on(away).checked = false
+    if (which === 'away' && away.checked) ask.checked = talk.checked = false
+    else if (ask.checked) away.checked = false
   }
-  const res = await dialog({
-    title: $t('Create a browser link'),
-    body: `${form ? $t('Anyone with the link can fill in “{title}” in a browser, on a computer or phone. They don’t see anyone’s responses.', { title }) : $t('Anyone with the link can view “{title}” in a browser, on a computer or phone, and sees changes as you make them. Hidden rows, hidden slides, comments and history aren’t included.', { title })} ${alwaysOn ? '' : $t('It works while commonplace is open on one of your computers. To keep it working all the time, set up an always-on computer in Settings.')}`.trim(),
-    fields: [
-      selectField({ label: $t('Link expires after'), name: 'expires', value: '604800000', options: EXPIRY.map(([value, label]) => ({ value, label })) }),
-      el('label', { class: 'field' }, $t('Password (optional)'), el('input', { type: 'text', name: 'password', autocomplete: 'off', spellcheck: 'false' })),
-      ask,
-      talk,
-      away,
-      away && ask ? el('p', { class: 'fineprint-plain' }, $t('You can’t approve people while your computers are off, so choose one or the other.')) : null,
-      el('label', { class: 'field' }, $t('Link name'), el('input', { type: 'text', name: 'name', maxlength: '80', placeholder: form ? $t('Shown with the responses that come through it') : $t('A name to help you identify the link'), autocomplete: 'off' })),
-      el('p', { class: 'fineprint-plain' }, awayOnly ? $t('Your always-on computer shows it, and can’t read it. It and the people who open the link can see each other’s IP addresses.') : $t('The browser connects to your computer directly, so you and the people who open the link can see each other’s IP addresses. Anyone who can view the file can also copy what they see.'))
-    ].filter(Boolean),
-    confirm: $t('Create and copy'),
-    validate: (d) => (d.password && d.password.length < 8 ? $t('Use at least 8 characters, or leave this empty.') : null)
-  })
-  if (res?.action !== 'confirm') return
-  const d = res.data
-  try {
-    await cp.webLinks('make', f.docId, { expiresIn: Number(d.expires) || null, password: d.password, ask: Boolean(d.ask), talk: Boolean(d.talk), away: awayOnly || Boolean(d.away), name: d.name })
-    toast(d.password ? $t('Browser link copied. Send the password separately.') : $t('Browser link copied'))
-  } catch (err) { toast(cleanError(err)) }
-  changed()
+  async function create (e) {
+    if (password.value && password.value.length < 8) { toast($t('Use at least 8 characters, or leave this empty.')); password.focus(); return }
+    const b = e.currentTarget
+    b.disabled = true
+    try {
+      await cp.webLinks('make', f.docId, { expiresIn: Number(expires.value) || null, password: password.value, ask: Boolean(ask?.checked), talk: Boolean(talk?.checked), away: awayOnly || Boolean(away?.checked), name: name.value })
+      toast(password.value ? $t('Browser link copied. Send the password separately.') : $t('Browser link copied'))
+      password.value = name.value = ''
+      made()
+    } catch (err) { toast(cleanError(err)) }
+    b.disabled = false
+  }
+  return [
+    el('p', { class: 'share-says' }, form ? $t('Anyone with the link can fill in the form. They don’t see anyone’s responses.') : $t('Anyone with the link sees the file as it is now, and changes as you make them. Hidden rows, hidden slides, comments and history aren’t included.')),
+    talk ? option(saysTalk, $t('Beside the file. You approve each person first.'), talk) : null,
+    ask ? option(saysAsk, $t('You need to be online.'), ask) : null,
+    away ? option(saysAway, form ? $t('Your always-on computer shows it. It can’t read the form or its responses.') : $t('Your always-on computer shows it. It can’t read it, or ask you to approve people.'), away) : null,
+    option($t('Link expires after'), null, expires),
+    option($t('Password'), $t('At least 8 characters. Send it separately.'), password),
+    option($t('Link name'), form ? $t('Shown with the responses that come through it.') : $t('Only visible to you.'), name),
+    el('div', { class: 'way-actions' }, el('button', { type: 'button', class: 'btn btn-primary', onclick: create }, $t('Create and copy'))),
+    el('p', { class: 'fineprint-plain' }, awayOnly ? $t('Your always-on computer and the people who open the link can see each other’s IP addresses.') : alwaysOn ? $t('You and the people who open the link can see each other’s IP addresses.') : $t('It works while commonplace is open on one of your computers. You and the people who open the link can see each other’s IP addresses.'))
+  ].filter(Boolean)
 }
 
 async function stop (l, changed) {

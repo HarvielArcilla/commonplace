@@ -38,7 +38,7 @@ export function mapPlate ({ label, bounds, paint, plain = false, closest = 2 ** 
 
   p.dark = () => !light && document.documentElement.dataset.theme === 'dark'
   let streets = null
-  let globe = true // (Settings → Network → Maps)
+  let globe = true // (Settings → Appearance and language → Maps)
   let cam = null // as it's looked at (map-lines.js)
   let written = [] // where there are names
 

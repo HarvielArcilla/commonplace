@@ -32,7 +32,7 @@ Zoomed out, the world is a globe. Zoomed in, it’s a street map, if you allow i
 > [!NOTE]
 > Streets come from [OpenFreeMap](https://openfreemap.org), a free service that receives your IP address and the area you view. The area around a file’s own places is saved, so opening it again requests nothing.
 
-Without streets, the map still shows coastlines, borders and towns. To turn streets off, or keep the map flat on a slower computer, open **Settings → Network → Maps**.
+Without streets, the map still shows coastlines, borders and towns. To turn streets off, or keep the map flat on a slower computer, open **Settings → Appearance and language → Maps**.
 
 ## Use routes from other apps
 

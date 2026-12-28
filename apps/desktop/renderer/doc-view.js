@@ -29,7 +29,7 @@ import { copyPath, openLocal } from './local-view.js'
 import { shell } from './shell.js'
 import * as Y from 'yjs'
 import * as awarenessProtocol from 'y-protocols/awareness'
-import { $, el, svg, toast, openMenu, cleanError } from './ui.js'
+import { $, el, svg, toast, openMenu, grouped, cleanError } from './ui.js'
 import { icons } from './icons.js'
 import { mayOpenHere } from './orgs-view.js'
 import { state, cp, statusNotes, renderNotes, can, editorRole } from './state.js'
@@ -95,16 +95,24 @@ export function initDocView ({ onBack }) {
   $('[data-action="more"]').addEventListener('click', (e) => {
     const more = e.currentTarget
     const press = (action, label, icon) => { const b = $(`[data-action="${action}"]`); return b.hidden ? null : { label: label || b.textContent, icon, onSelect: () => (action === 'export' ? exportMenu(more) : b.click()) } }
-    openMenu(more, [
-      press('history', $t('History'), icons.clock), press('call', null, icons.sound), press('page-setup', $t('Page setup…'), icons.pageSetup), press('export', $t('Export…'), icons.download),
+    // What happened to it, who's in it, what its app can do, getting it out.
+    openMenu(more, grouped([
+      press('history', $t('History'), icons.clock),
       state.open && sinceMenu(state.open),
-      state.open && !state.open.local ? { label: $t('Backlinks'), icon: icons.link, onSelect: () => linkedFrom(state.open.docId) } : null,
-      ...(state.open ? signoffItems(state.open) : []),
+      state.open && !state.open.local ? { label: $t('Backlinks'), icon: icons.link, onSelect: () => linkedFrom(state.open.docId) } : null
+    ], [
+      press('call', null, icons.sound),
+      ...(state.open ? signoffItems(state.open) : [])
+    ], [
       ...(state.open?.view?.more?.() || []),
+      press('page-setup', $t('Page setup…'), icons.pageSetup)
+    ], [
+      press('export', $t('Export…'), icons.download),
       state.open?.local && state.open.kind === 'notebook' ? { label: $t('Open in commonCode'), hint: $t('As plain text, as stored on disk'), icon: icons.code, onSelect: () => { const { rootId, rel } = state.open.local; openLocal(rootId, rel, { asCode: true }) } } : null,
-      state.open?.diskPath ? { label: $t('Copy path'), hint: $t('For use with an AI tool or a terminal'), icon: icons.link, onSelect: () => copyPath(state.open.diskPath) } : null,
+      state.open?.diskPath ? { label: $t('Copy path'), hint: $t('For use with an AI tool or a terminal'), icon: icons.link, onSelect: () => copyPath(state.open.diskPath) } : null
+    ], [
       hasTour(state.open?.kind) ? { label: $t('Introduction'), icon: icons.info, onSelect: () => takeTour(state.open.kind) } : null
-    ].filter(Boolean), { align: 'end', label: $t('More') })
+    ]), { align: 'end', label: $t('More') })
   })
   $('[data-action="page-setup"]').addEventListener('click', () => pageSetupDialog())
   $('[data-action="history"]').addEventListener('click', () => toggleHistory())

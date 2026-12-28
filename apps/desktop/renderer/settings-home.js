@@ -4,8 +4,8 @@
 
 import { $t } from '@commonplace/words'
 import { $, el, toast } from './ui.js'
-import { cp, state, formatBytes, ROLE_LABEL } from './state.js'
-import { ownWays, dropWay, waysFor } from './share-ways.js'
+import { cp, state, formatBytes } from './state.js'
+import { ownWays, dropWay, summary, waysFor } from './share-ways.js'
 
 const open = (page) => window.dispatchEvent(new CustomEvent('commonplace:settings', { detail: { page } }))
 
@@ -102,6 +102,5 @@ export function renderSharing () {
     own ? el('button', { type: 'button', class: 'btn btn-quiet btn-danger', onclick: () => { dropWay(w.id); toast($t('“{name}” removed. Existing links created with it keep working.', { name: w.name })); renderSharing() } }, $t('Remove')) : null)
   const own = ownWays()
   $('#sharing-ready').replaceChildren(...waysFor('file').filter((w) => !w.own).map((w) => line(w)))
-  $('#sharing-own').replaceChildren(...(own.length ? own.map((w) => line(w, true)) : [el('li', { class: 'fineprint-plain' }, $t('No presets yet. When you share a file, open More options, adjust the settings, then choose Save as preset.'))]))
+  $('#sharing-own').replaceChildren(...(own.length ? own.map((w) => line(w, true)) : [el('li', { class: 'fineprint-plain' }, $t('No presets yet. When you share a file, choose Change…, adjust the link options, then choose Save as preset.'))]))
 }
-const summary = (s) => [ROLE_LABEL[s.role], s.access === 'online' ? $t('only while you’re online') : s.access === 'until' ? $t('for {days, plural, one {# day} other {# days}}', { days: s.days || 7 }) : null, s.ask ? $t('you approve each person') : s.once ? $t('one person') : null, s.lock ? $t('with a password') : null].filter(Boolean).join(', ')

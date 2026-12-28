@@ -56,7 +56,7 @@ Open **Settings → Storage** to see the largest files, set a limit, or empty th
 
 ## 3D models, photos or maps are blank
 
-These use your computer’s graphics hardware. Update your graphics driver, and if maps are slow, turn off **Show the world as a globe when zoomed out** in **Settings → Network**.
+These use your computer’s graphics hardware. Update your graphics driver, and if maps are slow, turn off **Show the world as a globe when zoomed out** in **Settings → Appearance and language**.
 
 ## An AI tool can’t connect
 

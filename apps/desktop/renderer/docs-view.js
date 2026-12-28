@@ -15,7 +15,7 @@ import { createDocsEditor, activeFormats, setBlock, pageGeometry, readPage, read
 import { fontStack } from '@commonplace/docs/marks'
 import { brush, spacingItems, styleMenu } from './docs-looks.js'
 import { findBar } from './find-bar.js'
-import { $, el, svg, toast, openMenu, dialog, selectField, cleanError } from './ui.js'
+import { $, el, toast, openMenu, grouped, dialog, selectField, cleanError } from './ui.js'
 import { icons } from './icons.js'
 import { compareWith, mailMerge } from './docs-more.js'
 import { embedsIn, refreshEmbeds, replaceEmbed, detachEmbed, tableOf } from '@commonplace/docs/embeds'
@@ -23,7 +23,7 @@ import { embedBar, embedsMenu, pickEmbed, watchEmbeds } from './embed.js'
 import { chartPicture, imageOf } from './embed-sources.js'
 import { onlyPicture, picturesIn, readPicture } from './clip.js'
 import { state, cp } from './state.js'
-import { toolButton, sep, swatchMenu, showValue, setToolbar, TEXT_COLORS } from './toolbar.js'
+import { toolButton, sep, swatchMenu, showValue, setToolbar, insertTool, alignItems, showAlign, TEXT_COLORS } from './toolbar.js'
 import { attachReview, recordMySuggestions, newComment, reviewFor, reviewsText } from './comments-view.js'
 import { attachChipMenu, openChip, sendToTasks } from './doc-chips.js'
 import { META } from '@commonplace/core/container'
@@ -126,6 +126,8 @@ export function mountDocs (o, { initialContent } = {}) {
     more: () => [
       embedsMenu(o),
       reviewsText(o) && o.editor.isEditable ? { label: $t('Compare with…'), hint: $t('Shows differences from another version as suggestions'), onSelect: () => compareWith(o) } : null,
+      o.editor.isEditable ? { label: $t('Page properties'), icon: icons.tag, onSelect: () => o.wiki?.show() } : null,
+      o.editor.isEditable ? { label: $t('Send the selected lines to a project'), icon: icons.tasks, onSelect: () => sendToTasks(o) } : null,
       { label: $t('Mail merge…'), hint: $t('A letter for each row of a spreadsheet'), onSelect: () => mailMerge(o) }
     ],
     sight: { surface: () => o.paper || o.editor.view.dom },
@@ -309,9 +311,12 @@ function renderToolbar () {
     el('option', { value: 'h3' }, $t('Heading 3')),
     el('option', { value: 'code' }, $t('Code block')))
 
-  const groups = [[blockSelect]]
+  const groups = [[
+    tool('undo', $t('Undo your last change'), icons.undo, (e) => e.chain().focus().undo().run(), { key: 'Mod-Z' }),
+    tool('redo', $t('Redo'), icons.redo, (e) => e.chain().focus().redo().run(), { key: 'Mod-Shift-Z' })
+  ], [blockSelect]]
   if (paged) {
-    groups[0].push(
+    groups[1].push(
       el('select', { class: 'tool-select tool-font', 'data-cmd': 'font', 'aria-label': $t('Font'), onchange: (e) => { const v = e.target.value; if (v && v !== 'mixed') o.editor.chain().focus().setFontFamily(v).run() } },
         ...FONTS.map((f) => el('option', { value: f.value }, f.label))),
       el('select', { class: 'tool-select tool-size', 'data-cmd': 'size', 'aria-label': $t('Font size'), onchange: (e) => { const v = e.target.value; if (v && v !== 'mixed') o.editor.chain().focus().setFontSize(`${v}pt`).run() } },
@@ -330,42 +335,19 @@ function renderToolbar () {
     tool('brush', $t('Copy formatting'), icons.brush, () => brush(o, syncToolbar))
   ].filter(Boolean))
   groups.push([
-    tool('link', $t('Link'), icons.link, () => linkDialog(), { key: 'Mod-K' }),
-    tool('math', $t('Math (LaTeX)'), icons.math, () => mathDialog({ display: false, latex: '' }))
-  ])
-  if (paged) {
-    groups[groups.length - 1].push(tool('align', $t('Alignment and line spacing'), icons.alignLeft, (e, b) => alignMenu(b)))
-  }
-  groups.push([
+    paged ? tool('align', $t('Alignment and line spacing'), icons.alignLeft, (e, b) => alignMenu(b)) : null,
     tool('bulletList', $t('Bulleted list'), icons.bullets, (e) => e.chain().focus().toggleBulletList().run()),
     tool('orderedList', $t('Numbered list'), icons.numbers, (e) => e.chain().focus().toggleOrderedList().run()),
     tool('taskList', $t('Checklist'), icons.checks, (e) => e.chain().focus().toggleTaskList().run()),
     tool('blockquote', $t('Quote'), icons.quote, (e) => e.chain().focus().toggleBlockquote().run())
-  ])
+  ].filter(Boolean))
   groups.push([
+    tool('link', $t('Link'), icons.link, () => linkDialog(), { key: 'Mod-K' }),
     tool('table', $t('Table'), icons.table, (e, b) => tableMenu(b)),
-    tool('image', $t('Image or content from another file'), icons.image, (e, b) => openMenu(b, [
-      { label: $t('Image from this computer…'), onSelect: () => insertImage() },
-      { label: $t('From another file…'), hint: $t('A chart, cells, a slide, a drawing, a photo, a map or tasks'), onSelect: () => insertEmbed() }
-    ], { label: $t('Insert') })),
-    tool('rule', $t('Divider'), icons.rule, (e) => e.chain().focus().setHorizontalRule().run()),
-    tool('footnote', $t('Footnote'), icons.footnote, () => footnoteDialog({ text: '', pos: null }), { key: 'Mod-Alt-F' }),
-    tool('toc', $t('Table of contents'), icons.toc, (e) => e.chain().focus().insertTableOfContents().run()),
-    paged ? tool('pageBreak', $t('Page break'), icons.pageBreak, (e) => e.chain().focus().setPageBreak().run(), { key: 'Mod-Enter' }) : null
+    insertTool(() => insertItems(o)),
+    reviewsText(o) ? tool('comment', $t('Comment on selection'), icons.comment, () => newComment(), { key: 'Mod-Alt-M' }) : null
   ].filter(Boolean))
-  groups.push([
-    reviewsText(o) ? tool('comment', $t('Comment on selection'), icons.comment, () => newComment(), { key: 'Mod-Alt-M' }) : null,
-    tool('chip', $t('Insert a person, file or date (or type @)'), icons.at, (e) => e.chain().focus().insertContent('@').run()),
-    tool('pageLink', $t('Link to a page (or type [[)'), el('span', { class: 'tool-text' }, '[[ ]]'), (e) => e.chain().focus().insertContent('[[').run()),
-    tool('pageList', $t('A list of pages, filtered by their properties'), el('span', { class: 'tool-text' }, '≣'), async (e) => { const attrs = await pageListDialog(); if (attrs) e.chain().focus().insertPageList(attrs).run() }),
-    tool('props', $t('Page properties'), el('span', { class: 'tool-text' }, $t('Aa:')), () => o.wiki?.show()),
-    tool('sendTasks', $t('Send the selected lines to a project'), icons.tasks, () => sendToTasks(o)),
-    tool('find', $t('Find and replace'), icons.search, () => openFind(o, { replace: true }), { key: 'Mod-F' })
-  ].filter(Boolean))
-  groups.push([
-    tool('undo', $t('Undo your last change'), icons.undo, (e) => e.chain().focus().undo().run(), { key: 'Mod-Z' }),
-    tool('redo', $t('Redo'), icons.redo, (e) => e.chain().focus().redo().run(), { key: 'Mod-Shift-Z' })
-  ])
+  groups.push([tool('find', $t('Find and replace'), icons.search, () => openFind(o, { replace: true }), { key: 'Mod-F' })])
 
   const children = []
   groups.forEach((g, i) => { if (i) children.push(sep()); children.push(...g) })
@@ -392,6 +374,25 @@ function renderToolbar () {
   syncToolbar()
 }
 
+// Everything that can go in a document and isn't there every minute.
+const insertItems = (o) => {
+  const put = (fn) => () => fn(o.editor.chain().focus()).run()
+  return grouped([
+    { label: $t('Image from this computer…'), icon: icons.image, onSelect: () => insertImage() },
+    { label: $t('From another file…'), hint: $t('A chart, cells, a slide, a drawing, a photo, a map or tasks'), icon: icons.file, onSelect: () => insertEmbed() }
+  ], [
+    { label: $t('Person, file or date'), hint: $t('Or type {keys}', { keys: '@' }), icon: icons.at, onSelect: put((c) => c.insertContent('@')) },
+    { label: $t('Link to a page'), hint: $t('Or type {keys}', { keys: '[[' }), icon: icons.link, onSelect: put((c) => c.insertContent('[[')) },
+    { label: $t('List of pages…'), hint: $t('Filtered by their properties'), icon: icons.list, onSelect: async () => { const attrs = await pageListDialog(); if (attrs) o.editor.chain().focus().insertPageList(attrs).run() } }
+  ], [
+    { label: $t('Divider'), icon: icons.rule, onSelect: put((c) => c.setHorizontalRule()) },
+    { label: $t('Footnote…'), icon: icons.footnote, onSelect: () => footnoteDialog({ text: '', pos: null }) },
+    { label: $t('Table of contents'), icon: icons.toc, onSelect: put((c) => c.insertTableOfContents()) },
+    { label: $t('Math (LaTeX)…'), icon: icons.math, onSelect: () => mathDialog({ display: false, latex: '' }) },
+    o.kind === 'paged' ? { label: $t('Page break'), icon: icons.pageBreak, onSelect: put((c) => c.setPageBreak()) } : null
+  ])
+}
+
 function syncToolbar () {
   const o = state.open
   if (!o?.editor || o.editor.isDestroyed) return
@@ -401,11 +402,7 @@ function syncToolbar () {
   press('brush', o.brush)
   press('color', f.color)
   press('highlight', f.highlight)
-  const align = $('.tool[data-cmd="align"]')
-  if (align && align.dataset.align !== f.align) {
-    align.dataset.align = f.align
-    align.replaceChildren(svg(ALIGN_ICONS[f.align]))
-  }
+  showAlign(f.align)
   const block = $('[data-cmd="block"]')
   if (block && document.activeElement !== block) block.value = f.block
   // Font and size always show what the text really uses, defaults included.
@@ -422,15 +419,12 @@ function syncToolbar () {
   if (mode && document.activeElement !== mode) mode.value = isSuggesting(o.editor) ? 'suggesting' : 'editing'
 }
 
-const ALIGN_ICONS = { left: icons.alignLeft, center: icons.alignCenter, right: icons.alignRight, justify: icons.alignJustify }
-
 function alignMenu (anchor) {
   const e = state.open.editor
   const current = activeFormats(e).align
   const mac = cp.platform === 'darwin'
   openMenu(anchor, [
-    ...[['left', $t('Align left')], ['center', $t('Center')], ['right', $t('Align right')], ['justify', $t('Justify')]]
-      .map(([value, label]) => ({ label, icon: ALIGN_ICONS[value], checked: current === value, onSelect: () => e.chain().focus().setTextAlign(value).run() })),
+    ...alignItems(current, (way) => e.chain().focus().setTextAlign(way).run(), ['left', 'center', 'right', 'justify']),
     { sep: true },
     { label: $t('Increase indent'), hint: $t('Tab'), onSelect: () => e.chain().focus().indent().run() },
     { label: $t('Decrease indent'), hint: mac ? '\u21e7 Tab' : 'Shift+Tab', onSelect: () => e.chain().focus().outdent().run() },

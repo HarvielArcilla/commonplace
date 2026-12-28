@@ -3,6 +3,7 @@
 // your own beside them. The Share dialog starts from the one used last.
 
 import { $t } from '@commonplace/words'
+import { ROLE_LABEL } from './state.js'
 
 const DAY = 864e5
 const BASE = { role: 'editor', expiresIn: String(7 * DAY), once: false, ask: false, access: 'always', days: null, after: 'keep', lock: false }
@@ -23,6 +24,9 @@ const QUEUE_WAYS = [
 ]
 // A shared folder's people have no end date from a link (see share.js).
 const FOLDER_OUTSIDE = { id: 'outside', name: $t('External guest'), says: $t('View only, and you approve each person.'), set: { role: 'viewer', ask: true, expiresIn: String(DAY) } }
+
+// One of your own, in a few words.
+export const summary = (s) => [ROLE_LABEL[s.role], s.access === 'online' ? $t('only while you’re online') : s.access === 'until' ? $t('for {days, plural, one {# day} other {# days}}', { days: s.days || 7 }) : null, s.ask ? $t('you approve each person') : s.once ? $t('one person') : null, s.lock ? $t('with a password') : null].filter(Boolean).join(', ')
 
 const OWN_KEY = 'commonplace.share.ways'
 const LAST_KEY = 'commonplace.share.last'

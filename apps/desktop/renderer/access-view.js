@@ -15,24 +15,19 @@ const day = (ms) => new Date(ms).toLocaleDateString(locale(), { dateStyle: 'medi
 const ENDED = { expired: $t('Expired'), revoked: $t('Stopped'), used: $t('Used') }
 
 // The links you've made to a file, each stopped or copied again on its own.
-export function linksSection (docId, changed) {
-  const box = el('div', { class: 'share-links' })
-  cp.links(docId).then((links) => {
-    if (!links.length) return
-    box.replaceChildren(el('h3', {}, $t('Your invite links')), el('ul', { class: 'people', 'aria-label': $t('Your invite links') }, ...links.map((l) => {
-      const does = [ROLE_LABEL[l.role] || l.role, l.locked ? $t('has a password') : null, l.once ? $t('one person') : null, l.ask ? $t('you approve each person') : null].filter(Boolean).join(', ')
-      const how = l.problem ? `${ENDED[l.problem] || $t('Not available')}` : l.expiresAt ? $t('Valid until {when}', { when: when(l.expiresAt) }) : $t('No expiration')
-      return el('li', { class: `person${l.problem ? ' link-ended' : ''}` },
-        el('span', { class: `presence-dot${l.problem ? '' : ' on'}`, 'aria-hidden': 'true' }),
-        el('span', { class: 'person-name' }, l.note || $t('Link from {day}', { day: day(l.at) }),
-          el('span', { class: 'person-note' }, `${does}; ${how}`),
-          l.people.length ? el('span', { class: 'person-note' }, $t('Used by {people}{isPeopleCount, select, true { and {peopleCount} more} other {}}', { people: l.people.slice(0, 4).join(', '), peopleCount: l.people.length > 4 ? l.people.length - 4 : '', isPeopleCount: l.people.length > 4 })) : null),
-        l.problem ? null : el('div', { class: 'person-controls' },
-          el('button', { type: 'button', class: 'btn btn-quiet', onclick: async () => { if (await cp.copyLink(l.id)) toast(l.locked ? $t('Copied. They’ll need the password you gave it.') : $t('Copied')) } }, $t('Copy')),
-          el('button', { type: 'button', class: 'btn btn-quiet btn-danger', onclick: () => stopLink(docId, l, changed) }, $t('Turn off…'))))
-    })))
-  }).catch(() => {})
-  return box
+export function linksList (docId, links, changed) {
+  return el('ul', { class: 'people', 'aria-label': $t('Your invite links') }, ...links.map((l) => {
+    const does = [ROLE_LABEL[l.role] || l.role, l.locked ? $t('has a password') : null, l.once ? $t('one person') : null, l.ask ? $t('you approve each person') : null].filter(Boolean).join(', ')
+    const how = l.problem ? `${ENDED[l.problem] || $t('Not available')}` : l.expiresAt ? $t('Valid until {when}', { when: when(l.expiresAt) }) : $t('No expiration')
+    return el('li', { class: `person${l.problem ? ' link-ended' : ''}` },
+      el('span', { class: `presence-dot${l.problem ? '' : ' on'}`, 'aria-hidden': 'true' }),
+      el('span', { class: 'person-name' }, l.note || $t('Link from {day}', { day: day(l.at) }),
+        el('span', { class: 'person-note' }, `${does}; ${how}`),
+        l.people.length ? el('span', { class: 'person-note' }, $t('Used by {people}{isPeopleCount, select, true { and {peopleCount} more} other {}}', { people: l.people.slice(0, 4).join(', '), peopleCount: l.people.length > 4 ? l.people.length - 4 : '', isPeopleCount: l.people.length > 4 })) : null),
+      l.problem ? null : el('div', { class: 'person-controls' },
+        el('button', { type: 'button', class: 'btn btn-quiet', onclick: async () => { if (await cp.copyLink(l.id)) toast(l.locked ? $t('Copied. They’ll need the password you gave it.') : $t('Copied')) } }, $t('Copy')),
+        el('button', { type: 'button', class: 'btn btn-quiet btn-danger', onclick: () => stopLink(docId, l, changed) }, $t('Turn off…'))))
+  }))
 }
 
 async function stopLink (docId, l, changed) {
