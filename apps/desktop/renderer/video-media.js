@@ -33,6 +33,33 @@ export function thumbnails (src, height) {
   }
 }
 
+// Every picture of a video between two moments (microseconds), small: { at,
+// rgba, w, h }. back: the last first (read a second at a time, since a video
+// can only be read forward).
+export async function * smallPictures (src, { from, to, width, back = false }) {
+  const input = openMedia(src)
+  try {
+    const track = await input.getPrimaryVideoTrack()
+    if (!track || !(await track.canDecode())) throw new Error($t('This computer can’t decode this type of video.'))
+    const sink = new CanvasSink(track, { width: Math.min(width, await track.getDisplayWidth()), poolSize: 2 })
+    const read = async function * (a, b) {
+      for await (const { canvas, timestamp } of sink.canvases(a / SECOND, b / SECOND)) {
+        const at = Math.round(timestamp * SECOND)
+        const [w, h] = [canvas.width, canvas.height]
+        yield { at, w, h, rgba: canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data }
+      }
+    }
+    if (!back) { yield * read(from, to); return }
+    let last = Infinity
+    for (let b = to; b > from; b -= SECOND) {
+      const some = []
+      for await (const p of read(Math.max(from, b - SECOND), b)) if (p.at < last) some.push(p)
+      if (some.length) last = some[0].at
+      yield * some.reverse()
+    }
+  } finally { input.dispose() }
+}
+
 // How loud a file is, over and over: PEAKS values (0..1) for each second,
 // told as they're found.
 export async function loudness (src, tell, stopped = () => false) {

@@ -9,8 +9,9 @@ import { $t, decimal } from '@commonplace/words'
 import { bounds, readShape, updateShape } from '@commonplace/whiteboard/model'
 import { childrenOf, paintOrder, readyShapes } from '@commonplace/design/model'
 import { inBook, pagesIn } from '@commonplace/design/book'
-import { COMES, GOES, KEEPS_ON, LOOKS, MOVES, back, canRide, comeIn, giveMotion, goOut, hasTime, keepOn, lastsOf, movingAt, readMotion, removeMove, reverse, setLasts, setMove, shiftAll, shiftMoves, stopMoving, takeMotion } from '@commonplace/design/motion'
+import { COMES, GOES, KEEPS_ON, LOOKS, MOVES, canRide, comeIn, giveMotion, goOut, hasTime, keepOn, lastsOf, movingAt, readMotion, removeMove, reverse, setLasts, setMove, shiftAll, shiftMoves, stopMoving, takeMotion } from '@commonplace/design/motion'
 import { LETTERS, LETTERS_BY } from '@commonplace/design/render'
+import { put, undone } from '@commonplace/core/matrix'
 import { valueAt } from '@commonplace/core/moments'
 import { hits } from '@commonplace/whiteboard/render'
 import { el, svg, openMenu, toast } from './ui.js'
@@ -142,7 +143,9 @@ function under (v, p) {
   for (let i = list.length - 1; i >= 0; i--) {
     const s = list[i]
     if (s.locked || s.moved?.show === 0) continue
-    const q = s.moved ? back(s.moved.m, p) : p
+    const back = s.moved && undone(s.moved.m)
+    const at = back ? put(back, [p.x, p.y]) : [p.x, p.y]
+    const q = (back || !s.moved) && { x: at[0], y: at[1] }
     if (q && (v.app.pick(v, s, q, list) ?? hits(s, q.x, q.y, 6 / v.cam.k, v.shapeOf))) return s
   }
   return null

@@ -210,8 +210,8 @@ work without anything online.
 2. *Built: selecting the subject of a photo, and taking its background
    away*, in commonPhotos, commonDesign and commonSlides. Not yet over time,
    in a video.
-3. Tracking something in a video, so other things can follow it, and
-   steadying a shaky one.
+3. *Built: tracking something in a video, so titles, overlays and masks can
+   follow it, and steadying a shaky one.*
 4. Photos as the camera took them (raw), developed without changing them.
 5. More of what an illustrator needs: brushes, blends, meshes, patterns.
 6. After that: a camera and depth in motion, expressions, and particles.

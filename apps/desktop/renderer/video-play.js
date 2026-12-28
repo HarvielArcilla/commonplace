@@ -5,7 +5,9 @@
 // a stall. Saving (video-media.js) draws each frame with the same `compose`.
 
 import { $t } from '@commonplace/words'
-import { readClips, readOvers, readTitles, readSounds, readFrame, readCaptions, readCaptionLook, frameSize, lengthOf, showingAt, viewAt, movedAt, ownTime, loudnessAt, lookOf, readDrawing, SECOND } from '@commonplace/video/model'
+import { readClips, readOvers, readTitles, readSounds, readFrame, readCaptions, readCaptionLook, frameSize, lengthOf, showingAt, ownTime, loudnessAt, lookOf, readDrawing, SECOND } from '@commonplace/video/model'
+import { insideOf, lookAt, movedBy, nowAt, placeOf } from '@commonplace/video/place'
+import { readPaths } from '@commonplace/video/paths'
 import { toneOf } from '@commonplace/video/sound'
 import { readEdits, outputSize, isEdited as isGraded } from '@commonplace/photos/model'
 import { createPhotoRenderer } from '@commonplace/photos/render'
@@ -23,22 +25,13 @@ const AHEAD = 2.5 * SECOND
 export function readAll (ydoc, duration) {
   const clips = readClips(ydoc, duration)
   const overs = readOvers(ydoc)
-  return { clips, overs, titles: readTitles(ydoc), sounds: readSounds(ydoc), captions: readCaptions(ydoc), captionLook: readCaptionLook(ydoc), frame: readFrame(ydoc), length: lengthOf(clips), looks: new Map([...clips, ...overs].map((c) => { const look = lookOf(ydoc, c.id); return [c.id, { ...readEdits(look), asFilmed: !isGraded(look) }] })) }
+  return { clips, overs, titles: readTitles(ydoc), sounds: readSounds(ydoc), captions: readCaptions(ydoc), captionLook: readCaptionLook(ydoc), frame: readFrame(ydoc), paths: readPaths(ydoc), length: lengthOf(clips), looks: new Map([...clips, ...overs].map((c) => { const look = lookOf(ydoc, c.id); return [c.id, { ...readEdits(look), asFilmed: !isGraded(look) }] })) }
 }
 
 // The size of the first clip as it's cropped, which the whole video has
 // unless it's given another, and the finished size. first: its own size.
 const filmedSize = (all, first) => outputSize(first.width, first.height, all.looks.get(all.clips[0].id).crop)
 export const sizeOf = (all, first) => { const s = filmedSize(all, first); return frameSize(all.frame, s.width, s.height) }
-
-// Where a clip's picture goes on the finished one, before any camera:
-// { k (its scale), w, h, x, y }.
-export function placeOf ({ width: W, height: H }, clip, look, p) {
-  const own = outputSize(p.width, p.height, look.crop)
-  const k = Math[clip.fill ? 'max' : 'min'](W / own.width, H / own.height)
-  const [w, h] = [own.width * k, own.height * k]
-  return { k, w, h, x: (W - w) / 2, y: (H - h) / 2 }
-}
 
 // The canvas's own names for how one picture goes over another.
 const OVER = { normal: 'source-over', multiply: 'multiply', screen: 'screen', overlay: 'overlay', soft: 'soft-light', hard: 'hard-light', darken: 'darken', lighten: 'lighten', add: 'lighter', difference: 'difference', color: 'color', light: 'luminosity' }
@@ -56,7 +49,7 @@ export function compose (ctx, gl, all, t, pictureOf) {
     if (!p) { whole = false; continue }
     ctx.save()
     if (over < 1) enter(ctx, clip, over)
-    drawPicture(ctx, gl, all, clip, p, t, over < 1)
+    drawPicture(ctx, gl, all, clip, p, t, from, over < 1)
     ctx.restore()
     if (light < 1) dim(ctx, '#000', over * (1 - light))
     if (over < 1 && clip.how === 'white') dim(ctx, '#fff', 1 - Math.abs(over * 2 - 1))
@@ -66,20 +59,21 @@ export function compose (ctx, gl, all, t, pictureOf) {
     if (t < o.start || t >= o.end) continue
     const fade = Math.min(1, o.fadeIn ? (t - o.start) / o.fadeIn : 1, o.fadeOut ? (o.end - t) / o.fadeOut : 1)
     ctx.save()
-    ctx.globalAlpha = fade * movedAt(o, t).opacity
+    ctx.globalAlpha = fade * nowAt(all, ctx.canvas, o, t).opacity
     ctx.globalCompositeOperation = OVER[o.blend]
     if (o.kind === 'grade') {
       const look = all.looks.get(o.id)
       if (!look.asFilmed) { gl.setImage(ctx.canvas); gl.draw({ ...look, crop: WHOLE }); ctx.drawImage(gl.canvas, 0, 0, W, H) }
     } else {
-      const p = pictureOf(o, o.hold ?? ownTime(o, t))
-      if (p) drawPicture(ctx, gl, all, { ...o, opacity: 1, keys: o.keys && { ...o.keys, opacity: undefined } }, p, t)
+      const from = o.hold ?? ownTime(o, t)
+      const p = pictureOf(o, from)
+      if (p) drawPicture(ctx, gl, all, { ...o, opacity: 1, keys: o.keys && { ...o.keys, opacity: undefined } }, p, t, from)
       else whole = false
     }
     ctx.restore()
   }
   ctx.globalAlpha = 1
-  for (const title of all.titles) if (t >= title.start && t < title.end) drawTitle(ctx, title, t)
+  for (const title of all.titles) if (t >= title.start && t < title.end) drawTitle(ctx, nowAt(all, ctx.canvas, title, t), t)
   const caption = all.captions.findLast((c) => t >= c.start && t < c.end)
   if (caption) drawCaption(ctx, caption.text, all.captionLook)
   return whole
@@ -119,32 +113,26 @@ function enter (ctx, { how }, k) {
   else ctx.globalAlpha = k
 }
 
-// A clip or an overlay, in its colors and where it's put. entering: over
-// another, so what its shape leaves empty is black rather than the other.
-function drawPicture (ctx, gl, all, item, p, t, entering = false) {
+// A clip or an overlay, in its colors and where it's put. from: the moment
+// of its source. entering: over another, so what its shape leaves empty is
+// black rather than the other.
+function drawPicture (ctx, gl, all, item, p, t, from, entering = false) {
   const { width: W, height: H } = ctx.canvas
   const look = all.looks.get(item.id)
-  const now = movedAt(item, t)
-  const { k, w, h, x, y } = placeOf(ctx.canvas, item, look, p)
+  const now = nowAt(all, ctx.canvas, item, t)
+  const r = placeOf(ctx.canvas, item, look, p)
+  const { k, w, h, x, y } = r
+  const inside = insideOf(all, item, look, p, r, t, from)
   // (Drawn as large as it's ever needed: a size that changed with every
   // frame would shimmer.)
-  const most = item.keys?.size ? Math.max(...item.keys.size.map((q) => q.value)) : item.size
-  if (!look.asFilmed) { gl.setImage(p.image, p); gl.draw(look, { scale: Math.min(1, k * most * (item.camera ? item.reach : 1)) }) }
-  const image = look.asFilmed ? p.image : gl.canvas
+  const most = (item.keys?.size ? Math.max(...item.keys.size.map((q) => q.value)) : item.size) * (item.camera ? item.reach : 1) * (item.steady ? 1.2 : 1)
+  if (!look.asFilmed) { gl.setImage(p.image, p); gl.draw(lookAt(all, look, from), { scale: Math.min(1, k * most) }) }
   if (entering && !item.over && (w < W || h < H)) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H) }
   if (now.opacity < 1) ctx.globalAlpha *= now.opacity
-  const moved = now.x !== 0.5 || now.y !== 0.5 || now.size !== 1 || now.turn !== 0
-  if (moved) {
-    ctx.translate(now.x * W, now.y * H)
-    ctx.rotate((now.turn * Math.PI) / 180)
-    ctx.scale(now.size, now.size)
-    ctx.translate(-W / 2, -H / 2)
-  }
-  if (item.camera) {
-    const [iw, ih] = look.asFilmed ? [p.width, p.height] : [image.width, image.height]
-    const view = viewAt(item, t)
-    ctx.drawImage(image, view.x * iw, view.y * ih, view.w * iw, view.w * ih, x, y, w, h)
-  } else ctx.drawImage(image, x, y, w, h)
+  const moved = movedBy(now, ctx.canvas)
+  if (moved) ctx.transform(...moved)
+  if (inside) { ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); ctx.transform(...inside) }
+  ctx.drawImage(look.asFilmed ? p.image : gl.canvas, x, y, w, h)
 }
 
 const TITLE_FADE = SECOND / 4
@@ -168,8 +156,7 @@ export function titleBox (ctx, title) {
   return { x: (b.x - b.w / 2) / W, y: (b.y - b.h / 2) / H, w: b.w / W, h: b.h / H }
 }
 
-function drawTitle (ctx, still, t) {
-  const title = movedAt(still, t)
+function drawTitle (ctx, title, t) {
   const coming = Math.min(1, (t - title.start + SECOND / 30) / TITLE_FADE)
   const near = Math.min(coming, (title.end - t) / TITLE_FADE)
   const { height: H, width: W } = ctx.canvas
@@ -455,7 +442,7 @@ export function createPlayer ({ ydoc, duration, url, sizeOf: realSize = () => nu
     const q = alone && (alone.kind === 'grade' ? { image: canvas, ...shown } : pictureOf(alone))
     if (alone && alone.kind !== 'grade' && q && t >= alone.start && t < alone.end) {
       // On its own: uncropped, to crop it, or as it is, to paint on.
-      const look = all.looks.get(alone.id)
+      const look = lookAt(all, all.looks.get(alone.id), alone.hold ?? ownTime(alone, t))
       const edits = only.uncropped ? { ...look, crop: { ...look.crop, box: WHOLE.box, rotate: 0, flip: false } } : look
       const out = outputSize(q.width, q.height, edits.crop)
       const k = Math.min(1, room.width / out.width, room.height / out.height)

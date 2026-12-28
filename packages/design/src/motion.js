@@ -27,6 +27,7 @@
 // (matte is not about time: see render.js.)
 
 import { $t } from '@commonplace/words'
+import { ONE, through } from '@commonplace/core/matrix'
 import { copyMoments, readMoments, removeMoment, removeMoments, setMoment, valueAt } from '@commonplace/core/moments'
 import { allShapes, bounds, updateShape } from '@commonplace/whiteboard/model'
 import { curvesOf, outlineOf, pointOn } from './path.js'
@@ -98,17 +99,8 @@ export const giveMotion = (ydoc, ids, { moves, along }) => change(ydoc, () => { 
 // Whether there's anything about a shape for the timeline to tell.
 export const hasTime = (s, motion) => motion.has(s.id) || s.begins > 0 || Number.isFinite(s.ends) || s.sway > 0 || s.swayTurn > 0
 
-// ---- matrices ------------------------------------------------------------------------
+// ---- what there is ---------------------------------------------------------------------
 
-const ONE = [1, 0, 0, 1, 0, 0]
-// a after b.
-export const through = (a, b) => [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]]
-export function back (m, p) {
-  const d = m[0] * m[3] - m[1] * m[2]
-  if (Math.abs(d) < 1e-9) return null
-  const [x, y] = [p.x - m[4], p.y - m[5]]
-  return { x: (m[3] * x - m[2] * y) / d, y: (m[0] * y - m[1] * x) / d }
-}
 const nowOf = (moves, what, t, bends) => (moves?.[what] ? valueAt(moves[what], t, bends) : MOVES[what][2])
 
 // A list of shapes, looked over once: by id, and what each holds.

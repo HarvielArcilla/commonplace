@@ -410,3 +410,7 @@ body.full .solid-app { --insp: 0px; }
 .mu-takes button { width: 100%; padding: 5px 8px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: 13px var(--ui); text-align: left; cursor: pointer; }
 .mu-takes button:hover { background: var(--paper-raised); }
 .mu-takes button[aria-pressed="true"] { background: var(--select); }
+.video-work { display: grid; gap: 8px; margin-bottom: 10px; } .video-work p { margin: 0; } .video-work progress { width: 100%; accent-color: var(--accent); }
+.video-track { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12px; color: var(--ink-faint); } .video-track input { flex: 1; min-width: 0; } .video-track span { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.video-boxing { position: absolute; inset: 0; cursor: crosshair; pointer-events: auto; touch-action: none; } .video-boxing i { position: absolute; border: 1.5px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.video-spots { position: absolute; pointer-events: none; } .video-spots i { position: absolute; width: 18px; height: 18px; margin: -9px; border: 1.5px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px rgb(0 0 0 / .5); } .video-spots i::after { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: #fff; } .video-spots span { position: absolute; left: 22px; top: -1px; font: 12px/1.3 var(--ui); font-style: normal; color: #fff; white-space: nowrap; text-shadow: 0 0 3px #000; }

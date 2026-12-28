@@ -28,6 +28,9 @@ little each time, and leave nothing to merge when two people edit.
 - `video.keys`: values that change over time, `'<id>.<field>.<moment>'`. The
   moment is in the name, so two people setting the same thing at the same
   moment make one key.
+- `video.paths`: how a clip shakes, or where a thing in it goes, as bytes: 20
+  for each picture. In the time of the file it's from, so nothing done to a
+  clip changes it.
 - `video.titles` and `video.sound`: placed by time. A title stays with the
   picture it was put on when what's before it changes; a sound stays put.
 - `video.frame`: the finished shape and size.
@@ -58,6 +61,24 @@ color, so nothing round a picture changes how its colors look.
 A clip is shown by itself while it's cropped, masked or a color is picked
 from it. With nothing picked, the panel is the whole video's: its shape (any,
 as text, `video.frame`'s `shape`) and size.
+
+## Steadying, and following things
+
+Points that stand out are found again in the next picture (Lucas and Kanade,
+from a small copy to a large one, and back again to be sure), and what most
+of them did is what the picture, or the thing in the box, did
+(`packages/video/src/follow.js`). A followed thing is also held against how it
+looked at first, so small errors don't add up. It runs in a thread, on
+pictures 480 or 800 pixels wide, as fast as they're decoded.
+
+Steadying is worked out from that as it plays (`paths.js`), so how smooth is a
+slider and needs nothing analyzed again. The picture is made larger by just as
+much as hides its edges.
+
+`place.js` is the one place that says where a clip's picture goes: cropped,
+steadied, under a camera move, and put somewhere. So what follows a thing in
+it, the marks on the video and the box you draw all agree, and so does what's
+saved.
 
 ## Playing (`renderer/video-play.js`)
 

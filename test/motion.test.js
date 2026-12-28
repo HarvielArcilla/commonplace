@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import * as Y from 'yjs'
 import { addShape, readShape, updateShape } from '@commonplace/whiteboard/model'
 import { copyShapes, readyShapes, removeShapes } from '@commonplace/design/model'
-import { COMES, GOES, KEEPS_ON, MOTION, alongPath, back, comeIn, giveMotion, goOut, keepOn, movesOn, movingAt, reachOf, readMotion, reverse, setLasts, setMove, shiftAll, shiftMoves, takeMotion, through } from '@commonplace/design/motion'
+import { COMES, GOES, KEEPS_ON, MOTION, alongPath, comeIn, giveMotion, goOut, keepOn, movesOn, movingAt, reachOf, readMotion, reverse, setLasts, setMove, shiftAll, shiftMoves, takeMotion } from '@commonplace/design/motion'
+import { between, put, similar, through, undone } from '@commonplace/core/matrix'
 import { drawnBox, frameSvg, piecesSvg, shapeSvg } from '@commonplace/design/render'
 import { packFrame, openFrame } from '@commonplace/design/still'
 import { makeBook, mastersIn, pagesIn } from '@commonplace/design/book'
@@ -23,6 +24,16 @@ function design () {
 }
 const at = (y, f, t) => new Map(movingAt(readyShapes(y, undefined, measure), readMotion(y), f, t).map((s) => [s.id, s]))
 const round = (m) => m.map((n) => Math.round(n * 100) / 100)
+
+test('matrices: there, back, and from three points to three others', () => {
+  const m = similar({ x: 5, y: -3, k: 2, turn: Math.PI / 2 }, 10, 10)
+  assert.deepEqual(round(put(m, [10, 10])), [15, 7], 'about its own middle')
+  assert.deepEqual(round(put(m, [11, 10])), [15, 9])
+  assert.deepEqual(round(through(undone(m), m)), [1, 0, 0, 1, 0, 0])
+  const three = [[0, 0], [3, 1], [1, 4]]
+  assert.deepEqual(round(between(three, three.map((p) => put(m, p)))), round(m))
+  assert.equal(undone([0, 0, 0, 0, 1, 1]), null)
+})
 
 test('every way of getting there begins and ends where it should', () => {
   for (const [e] of EASES) {
@@ -47,7 +58,7 @@ test('moves are on top of where a shape is, and go along with it', () => {
   assert.deepEqual(round([m[0] * c.x + m[2] * c.y + m[4], m[1] * c.x + m[3] * c.y + m[5]]), [150, 170], 'turned and scaled about its middle')
   const p = { x: 210, y: 160 }
   const q = { x: m[0] * p.x + m[2] * p.y + m[4], y: m[1] * p.x + m[3] * p.y + m[5] }
-  assert.deepEqual([Math.round(back(m, q).x), Math.round(back(m, q).y)], [210, 160])
+  assert.deepEqual(put(undone(m), [q.x, q.y]).map(Math.round), [210, 160])
   assert.deepEqual(through([1, 0, 0, 1, 5, 0], [2, 0, 0, 2, 1, 1]), [2, 0, 0, 2, 6, 1])
 })
 

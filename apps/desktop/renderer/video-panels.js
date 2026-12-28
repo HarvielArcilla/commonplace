@@ -11,6 +11,9 @@ import {
   setClip, setOver, setTitle, setSound, setFrame, trimClip, setKey, removeKey, removeKeys, nowOf, readDrawing, keepDrawing, ownTime, frameSize,
   SPEEDS, SIZES, TRANSITIONS, COMINGS, SECOND
 } from '@commonplace/video/model'
+import { known, namePath, removePath, steadyOf } from '@commonplace/video/paths'
+import { followFrom, nowAt, spotAt } from '@commonplace/video/place'
+import { findShake } from './video-follow.js'
 import { PEAKS } from '@commonplace/video/talk'
 import { BLENDS } from '@commonplace/photos/model'
 import { faceChoice } from './face-picker.js'
@@ -146,14 +149,74 @@ export function clipTab (v, c, ro) {
       i && c.dissolve ? choice($t('Animate in'), TRANSITIONS, c.how, (x) => set({ how: x }), ro) : null,
       i ? note($t('Overlap is how long the transition covers the previous clip.')) : null
     ], { changed: Boolean(c.fadeIn || c.fadeOut || c.dissolve), reset: ro ? null : () => set({ fadeIn: 0, fadeOut: 0, dissolve: 0 }) }),
+    c.kind === 'video' && c.hold == null ? steadyPart(v, c, ro) : null,
+    over ? followPart(v, c, ro) : null,
+    c.kind === 'video' && c.hold == null ? trackPart(v, c, ro) : null,
     over
       ? null
       : section('camera', $t('Camera'), () => [
-        choice($t('Camera move'), [['', $t('None')], ['in', $t('Zoom in')], ['out', $t('Zoom out')], ['left', $t('Left')], ['right', $t('Right')], ['up', $t('Up')], ['down', 'Y']], c.camera, (x) => set({ camera: x }), ro),
+        choice($t('Camera move'), [['', $t('None')], ['in', $t('Zoom in')], ['out', $t('Zoom out')], ['left', $t('Left')], ['right', $t('Right')], ['up', $t('Up')], ['down', $t('Down')]], c.camera, (x) => set({ camera: x }), ro),
         c.camera ? slider($t('Zoom'), c.reach * 100, 105, 400, 1, (x) => set({ reach: x / 100 }), ro, percent, 130) : null,
         c.camera ? note(c.camera === 'in' || c.camera === 'out' ? $t('Drag the ring on the video to set the zoom target.') : $t('Drag the ring on the video to set the pan target.')) : null
       ], { changed: Boolean(c.camera), reset: ro ? null : () => set({ camera: '' }) })
   ].filter(Boolean)
+}
+
+// Held steady: how much, once it's known how it shakes.
+function steadyPart (v, c, ro) {
+  const { paths } = v.player.all
+  const path = paths.get(c.steadyBy)
+  const covers = path && known(path)[0] <= c.in + SECOND / 5 && known(path)[1] >= c.out - SECOND / 5
+  const set = setterOf(v, c)
+  return section('steady', $t('Stabilization'), () => [
+    v.working ? null : ro ? null : el('div', { class: 'photo-buttons' }, press(covers ? $t('Analyze again') : $t('Stabilize'), () => v.work($t('Analyzing motion'), async (how) => {
+      const id = await findShake(v, c, how)
+      v.ydoc.transact(() => { const was = c.steadyBy; set({ steadyBy: id, steady: c.steady || 40 }); if (was && !usedBy(v, was).length) removePath(v.ydoc, was) })
+    }))),
+    v.working ? working(v) : null,
+    path ? slider($t('Smoothness'), c.steady, 0, 100, 1, (x) => set({ steady: x }), ro, percent, 0) : null,
+    path && c.steady ? note($t('{isStill, select, true {The picture stays still, as if on a tripod.} other {Movement is smoothed.}} It’s enlarged by {n}% so that its edges don’t show.', { isStill: c.steady >= 100, n: Math.round((steadyOf(path, c.steady, c.in, c.out).closer - 1) * 100) })) : null,
+    path && !covers ? note($t('This clip is now longer than the part that was analyzed. Analyze it again.')) : null
+  ], { changed: Boolean(path && c.steady), reset: ro ? null : () => set({ steady: 0 }) })
+}
+const usedBy = (v, id) => [...v.player.all.clips, ...v.player.all.overs].filter((c) => c.steadyBy === id)
+
+const working = (v) => el('div', { class: 'video-work' }, v.working.line, v.working.bar, press($t('Stop'), () => v.working.stop.abort()))
+
+// Things followed in this clip's file.
+const thingsIn = (v) => [...v.player.all.paths.values()].filter((p) => p.kind === 'thing')
+function trackPart (v, c, ro) {
+  const mine = thingsIn(v).filter((p) => p.source === c.source)
+  return section('track', $t('Motion tracking'), () => [
+    ro || v.working ? null : el('div', { class: 'photo-buttons' }, press(v.boxing ? $t('Cancel') : $t('Track an object…'), () => (v.boxing ? v.stopBoxing() : v.box(c)))),
+    v.working ? working(v) : null,
+    v.boxing ? note($t('Pause where the object is clearly visible, then draw a box around it on the video.')) : null,
+    ...mine.map((p) => el('div', { class: 'video-track' },
+      el('input', { type: 'text', value: p.name, disabled: ro || null, 'aria-label': $t('Name'), onchange: (e) => namePath(v.ydoc, p.id, e.target.value.trim() || p.name) }),
+      el('span', {}, `${decimal(known(p)[0] / SECOND)} – ${decimal(known(p)[1] / SECOND)} s`),
+      ro ? null : el('button', { type: 'button', class: 'btn btn-quiet btn-icon', title: $t('Remove'), 'aria-label': $t('Remove {name}', { name: p.name }), onclick: () => removePath(v.ydoc, p.id) }, '×'))),
+    mine.length ? note($t('Select a title or an overlay to make it follow a tracked object. A circular mask under Layers can follow one too, to blur a face or a license plate.')) : null
+  ])
+}
+// For what's over the video: what it goes along with.
+function followPart (v, it, ro) {
+  const things = thingsIn(v)
+  if (!things.length) return null
+  const set = setterOf(v, it)
+  const { player } = v
+  const pick = (id) => {
+    const path = player.all.paths.get(id)
+    // (From where it is now.)
+    const own = nowAt(player.all, v.canvas, it, player.time)
+    const spot = path && spotAt(player.all, v.canvas, path, player.time)
+    if (path && !spot) { toast($t('Move the playhead to where the tracked object is visible first.')); return }
+    v.ydoc.transact(() => { if (it.follows) setMoving(v, it, { x: own.x, y: own.y, size: own.size, turn: own.turn }); set({ follows: path ? id : null, ...(spot ? followFrom(spot) : {}) }) })
+  }
+  return section('follow', $t('Follow an object'), () => [
+    choice($t('Follow'), [['', $t('None')], ...things.map((p) => [p.id, p.name])], player.all.paths.has(it.follows) ? it.follows : '', pick, ro),
+    it.follows ? check($t('Resize with it'), it.followSize, (on) => set({ followSize: on }), ro) : null,
+    it.follows ? check($t('Rotate with it'), it.followSpin, (on) => set({ followSpin: on }), ro) : null
+  ], { changed: Boolean(it.follows), reset: ro ? null : () => pick(null) })
 }
 
 export function titleTab (v, t, ro) {
@@ -166,13 +229,14 @@ export function titleTab (v, t, ro) {
     slider($t('Size'), t.size * 100, 2, 40, 0.5, (x) => set({ size: x / 100 }), ro, (x) => Math.round(x), 9),
     faceChoice(t.font, (x) => set({ font: x }), ro),
     choice($t('Weight'), [[300, $t('weight|Light')], [400, $t('Regular')], [600, $t('Semibold')], [700, $t('Bold')], [900, $t('weight|Black')]], t.weight, (x) => set({ weight: Number(x) }), ro),
-    choice($t('Line spacing'), [['left', $t('Left edge')], ['center', $t('Center')], ['right', $t('Right edge')]], t.align, (x) => set({ align: x }), ro),
+    choice($t('Align'), [['left', $t('Left')], ['center', $t('Center')], ['right', $t('Right')]], t.align, (x) => set({ align: x }), ro),
     el('label', { class: 'photo-slider photo-choice' }, el('span', {}, $t('Color')), el('input', { type: 'color', value: t.color, disabled: ro || null, oninput: (e) => set({ color: e.target.value }) })),
     slider($t('letters|Outline'), t.outline * 100, 0, 100, 1, (x) => set({ outline: x / 100 }), ro, percent),
     slider($t('Shadow'), t.shadow * 100, 0, 100, 1, (x) => set({ shadow: x / 100 }), ro, percent, 60),
     check($t('On a dark background'), t.plate, (on) => set({ plate: on }), ro),
-    choice($t('Position'), COMINGS, t.comes, (x) => set({ comes: x }), ro)]),
-    section('place', $t('Position'), () => [...place(v, t, ro), note($t('You can also drag it on the video.'))])
+    choice($t('Animation'), COMINGS, t.comes, (x) => set({ comes: x }), ro)]),
+    section('place', $t('Position'), () => [...place(v, t, ro), note($t('You can also drag it on the video.'))]),
+    followPart(v, t, ro)
   ]
 }
 

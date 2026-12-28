@@ -6,12 +6,16 @@
 import { $t } from '@commonplace/words'
 import * as Y from 'yjs'
 import {
-  isEdited, splitAt, freezeAt, setClip, removeClip, copyLook, lookOf, lookParts, removeTitle, removeSound, removeOver, nowOf, resetAll, CLIPS, OVER, TITLES, SOUND, FRAME, CAPTIONS, KEYS, SECOND
+  isEdited, splitAt, freezeAt, setClip, removeClip, copyLook, lookOf, lookParts, removeTitle, removeSound, removeOver, ownTime, resetAll, CLIPS, OVER, TITLES, SOUND, FRAME, CAPTIONS, KEYS, SECOND
 } from '@commonplace/video/model'
 import { el, svg, toast, cleanError, openMenu } from './ui.js'
 import { icons } from './icons.js'
 import { cp, formatBytes, openFile } from './state.js'
-import { createPlayer, titleBox, placeOf } from './video-play.js'
+import { createPlayer, titleBox } from './video-play.js'
+import { areaAt, lookAt, nowAt, ownAt, placeOf, spotAt, toFrame } from '@commonplace/video/place'
+import { put, undone } from '@commonplace/core/matrix'
+import { PATHS, known } from '@commonplace/video/paths'
+import { followThing } from './video-follow.js'
 import { createLoudness } from './video-loud.js'
 import { captionsTab } from './video-captions.js'
 import { createLight } from './video-light.js'
@@ -53,9 +57,9 @@ export function mountVideo ({ parent, src, o, name, near, srcOf, writable = () =
   }
   v.near = near
   // Comments at a moment (time-comments.js), pinned along whatever shows it.
-  const nowAt = () => (v.player ? v.player.time : Math.round((v.plain?.currentTime || 0) * SECOND))
+  const timeNow = () => (v.player ? v.player.time : Math.round((v.plain?.currentTime || 0) * SECOND))
   v.talk = timeComments({
-    now: nowAt,
+    now: timeNow,
     anchorAt: (t) => (v.player ? noteAt(v.player.all.clips, t) : { kind: 'time', at: t, clip: 'first', own: t }),
     timeOf: (a) => timeOfNote(v.player?.all.clips, a),
     say: (t) => clock(t),
@@ -63,6 +67,9 @@ export function mountVideo ({ parent, src, o, name, near, srcOf, writable = () =
     draw: () => drawPins(v)
   })
   v.redrawPanel = () => drawPanel(v, true)
+  v.work = (saying, run) => work(v, saying, run)
+  v.box = (clip) => startBoxing(v, clip)
+  v.stopBoxing = () => { v.boxing = null; v.overlay.dataset.mode = ''; v.overlay.replaceChildren(); v.redrawPanel() }
 
   // As it came: the browser's own player.
   function plain () {
@@ -114,7 +121,7 @@ export function mountVideo ({ parent, src, o, name, near, srcOf, writable = () =
     queueMicrotask(() => { queued = false; show().catch((err) => toast(cleanError(err))) })
   }
   ydoc.on('update', changed)
-  v.undo = new Y.UndoManager([CLIPS, OVER, KEYS, TITLES, SOUND, FRAME, CAPTIONS].map((n) => ydoc.getMap(n)), { trackedOrigins: new Set([null]), captureTimeout: 400 })
+  v.undo = new Y.UndoManager([CLIPS, OVER, KEYS, PATHS, TITLES, SOUND, FRAME, CAPTIONS].map((n) => ydoc.getMap(n)), { trackedOrigins: new Set([null]), captureTimeout: 400 })
   scope(v)
   v.toggle = async () => { v.editing = !v.editing; if (!v.editing) v.picked = null; try { await show() } catch (err) { v.editing = false; toast(cleanError(err)) } }
   controls(v)
@@ -143,6 +150,7 @@ export function mountVideo ({ parent, src, o, name, near, srcOf, writable = () =
     destroy () {
       v.gone = true
       v.saving?.abort()
+      v.working?.stop.abort()
       ydoc.off('update', changed)
       document.removeEventListener('keydown', onKey)
       v.undo.destroy()
@@ -462,6 +470,10 @@ function colorTab (v, clip, rebuild) {
       panel: v.panel,
       brush: { size: 0.08, soft: 0.6, tool: null, keep: false },
       redraw: () => v.player.redraw(),
+      // What a circle of its can go along with (video/place.js).
+      things: () => [...v.player.all.paths.values()].filter((p) => p.kind === 'thing' && p.source === clip.source),
+      moment: () => momentOf(v, clip.id),
+      areaNow: (l) => areaAt(v.player.all, l, momentOf(v, clip.id)),
       syncPanel: (again) => { syncPanel(cv, again); extras(v, clip); if (clip.kind !== 'grade') showAlone(v, clip); v.player.redraw() }
     }
     v.clipView = cv
@@ -499,17 +511,19 @@ function extras (v, clip) {
 
 function overlay (v) {
   const it = pickedThing(v)
+  markThings(v, it)
   if (v.waitingFor && it?.id === v.waitingFor && v.player.pictureOf(it)) { v.waitingFor = null; drawPanel(v, true) }
   const cv = v.clipView
   // The photo editor's own: the crop, an area, a brush, or picking a color.
   if (it && cv?.id === it.id && PHOTO.has(v.tab) && cv.image && modeOf(cv)) {
     cv.mode = modeOf(cv)
-    const look = v.player.all.looks.get(it.id)
+    const look = v.player.all.looks.has(it.id) && lookAt(v.player.all, v.player.all.looks.get(it.id), momentOf(v, it.id))
     const sig = JSON.stringify([it.id, cv.mode, cv.layer, look?.crop, look?.layers.map((l) => l.area), cv.looping?.length, v.player.shown, v.frame.clientWidth, v.frame.clientHeight])
     if (look && v.overlaySig !== sig) { v.overlaySig = sig; drawOverlay(cv, look) }
     return
   }
   v.overlaySig = null
+  if (v.boxing) return
   const on = it && v.player.time >= it.start && v.player.time < it.end && v.tab === 'clip'
   if (it?.type === 'clip' && it.camera && on) { aimOverlay(v, it); return }
   const placed = on && it.kind !== 'grade' && (it.type === 'title' || it.type === 'over' || (it.type === 'clip' && (it.fill || it.size !== 1 || it.x !== 0.5 || it.y !== 0.5 || it.turn || it.keys)))
@@ -519,25 +533,106 @@ function overlay (v) {
   let box = v.overlay.querySelector('.photo-placed')
   if (!box) { box = el('div', { class: 'photo-placed' }, el('span', { class: 'photo-crop-handle h-se', 'data-h': 'size' }), el('span', { class: 'photo-turn', 'data-h': 'turn' })); v.overlay.replaceChildren(box); placeThing(v, box) }
   const b = boxOf(v, it)
-  if (b) Object.assign(box.style, { left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%`, transform: `translate(-50%, -50%) rotate(${nowOf(it, 'turn', v.player.time)}deg)` })
+  if (b) Object.assign(box.style, { left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%`, transform: `translate(-50%, -50%) rotate(${nowAt(v.player.all, v.canvas, it, v.player.time).turn}deg)` })
+}
+
+// The moment of its file that a clip shows now.
+function momentOf (v, id) {
+  const c = [...v.player.all.clips, ...v.player.all.overs].find((x) => x.id === id)
+  return c ? c.hold ?? ownTime(c, v.player.time) : 0
+}
+
+// ---- following things in it (video-follow.js) -------------------------------------------------------
+
+// Something that takes a while, on the panel: saying what and how far, and
+// a way to stop it.
+async function work (v, saying, run) {
+  if (v.working) return
+  v.player.pause()
+  const bar = el('progress', { max: '1', value: '0', 'aria-label': saying })
+  v.working = { stop: new AbortController(), line: el('p', { class: 'fineprint-plain' }, saying), bar }
+  v.redrawPanel()
+  try { await run({ tell: (x) => { bar.value = x }, signal: v.working.stop.signal }) } catch (err) { if (!err.stopped && !v.gone) toast(cleanError(err)) } finally {
+    v.working = null
+    if (!v.gone && v.player) v.redrawPanel()
+  }
+}
+
+// Where things that are followed are, while their clip is picked.
+function markThings (v, it) {
+  const { player } = v
+  const list = it && v.tab === 'clip' && (it.type === 'clip' || it.type === 'over') && !v.alone
+    ? [...player.all.paths.values()].filter((p) => p.kind === 'thing' && p.source === it.source && momentOf(v, it.id) >= known(p)[0] - 1 && momentOf(v, it.id) <= known(p)[1] + 1)
+    : []
+  if (!list.length) { v.marks?.remove(); v.marks = null; return }
+  if (!v.marks) { v.marks = el('div', { class: 'video-spots', 'aria-hidden': 'true' }); v.frame.append(v.marks) }
+  over(v, v.marks)
+  v.marks.replaceChildren(...list.map((p) => ({ p, s: spotAt(player.all, v.canvas, p, player.time) })).filter(({ s }) => s).map(({ p, s }) => el('i', { style: `left:${s.x * 100}%;top:${s.y * 100}%`, title: p.name }, el('span', {}, p.name))))
+}
+
+// Draws a box round something on the video, to follow it.
+function startBoxing (v, clip) {
+  v.player.pause()
+  if (v.player.time < clip.start || v.player.time >= clip.end) v.player.seek(clip.start)
+  v.boxing = clip.id
+  v.redrawPanel()
+  over(v, v.overlay)
+  v.overlay.dataset.mode = 'boxing'
+  const sheet = el('div', { class: 'video-boxing' })
+  v.overlay.replaceChildren(sheet)
+  sheet.addEventListener('pointerdown', (ev) => {
+    ev.preventDefault()
+    sheet.setPointerCapture(ev.pointerId)
+    const r = sheet.getBoundingClientRect()
+    const at = (e) => [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))]
+    const [from, box] = [at(ev), el('i')]
+    let to = from
+    sheet.replaceChildren(box)
+    sheet.onpointermove = (e) => { to = at(e); Object.assign(box.style, { left: `${Math.min(from[0], to[0]) * 100}%`, top: `${Math.min(from[1], to[1]) * 100}%`, width: `${Math.abs(to[0] - from[0]) * 100}%`, height: `${Math.abs(to[1] - from[1]) * 100}%` }) }
+    sheet.onpointerup = () => {
+      sheet.onpointermove = sheet.onpointerup = null
+      if (Math.abs(to[0] - from[0]) * r.width < 8 || Math.abs(to[1] - from[1]) * r.height < 8) { sheet.replaceChildren(); return }
+      v.stopBoxing()
+      followBox(v, clip.id, from, to)
+    }
+  })
+}
+
+function followBox (v, id, from, to) {
+  const { all, time } = v.player
+  const c = [...all.clips, ...all.overs].find((x) => x.id === id)
+  const p = c && v.player.pictureOf(c)
+  if (!p) return
+  const at = momentOf(v, id)
+  // From the frame back to the picture as it was taken.
+  const back = undone(toFrame(all, v.canvas, c, p, time, at))
+  const corners = [[from[0], from[1]], [to[0], from[1]], [from[0], to[1]], [to[0], to[1]]].map(([x, y]) => put(back, [x * v.canvas.width, y * v.canvas.height])).map(([x, y]) => [x, y * p.width / p.height])
+  const [xs, ys] = [0, 1].map((i) => corners.map((q) => Math.max(0, Math.min(1, q[i]))))
+  const box = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }
+  const n = [...all.paths.values()].filter((q) => q.kind === 'thing').length
+  work(v, $t('Tracking the object'), async (how) => {
+    const found = await followThing(v, c, box, at, $t('Object {n}', { n: n + 1 }), how)
+    const short = (found.from > c.in + SECOND / 4 ? 1 : 0) + (found.to < c.out - SECOND / 4 ? 1 : 0)
+    toast(short ? $t('Tracked for part of the clip. It was hidden or left the picture for the rest.') : $t('Tracked through the whole clip.'))
+  })
 }
 
 // Where a title or a picture is, in the frame: its middle and size, 0..1.
 function boxOf (v, it) {
   const t = v.player.time
-  const [x, y] = [nowOf(it, 'x', t), nowOf(it, 'y', t)]
-  if (it.type === 'title') { const b = titleBox(v.player.ctx, it); return { x, y, w: b.w, h: b.h } }
+  const { x, y, size: k } = nowAt(v.player.all, v.canvas, it, t)
+  if (it.type === 'title') { const b = titleBox(v.player.ctx, { ...it, size: k }); return { x, y, w: b.w, h: b.h } }
   const p = v.player.pictureOf(it)
   if (!p) return null
   const r = placeOf(v.canvas, it, v.player.all.looks.get(it.id), p)
-  const k = nowOf(it, 'size', t)
   return { x, y, w: r.w * k / v.canvas.width, h: r.h * k / v.canvas.height }
 }
 
 // The overlay, right over the picture.
-function laidOver (v) {
+const laidOver = (v) => over(v, v.overlay)
+function over (v, node) {
   const [cr, fr] = [v.canvas.getBoundingClientRect(), v.frame.getBoundingClientRect()]
-  Object.assign(v.overlay.style, { left: `${cr.left - fr.left}px`, top: `${cr.top - fr.top}px`, width: `${cr.width}px`, height: `${cr.height}px` })
+  Object.assign(node.style, { left: `${cr.left - fr.left}px`, top: `${cr.top - fr.top}px`, width: `${cr.width}px`, height: `${cr.height}px` })
 }
 
 // What the camera goes to: a ring to drag.
@@ -580,7 +675,8 @@ function placeThing (v, box) {
     box.setPointerCapture(ev.pointerId)
     const t = v.player.time
     const r = v.overlay.getBoundingClientRect()
-    const was = { x: nowOf(it, 'x', t), y: nowOf(it, 'y', t), size: nowOf(it, 'size', t) }
+    const was = nowAt(v.player.all, v.canvas, it, t)
+    const put = (there) => { const own = ownAt(v.player.all, v.canvas, it, t, there); it.type === 'title' && 'size' in own ? setterOf(v, it)(own) : setMoving(v, it, own) }
     const mid = [r.left + was.x * r.width, r.top + was.y * r.height]
     const far = (e) => Math.hypot(e.clientX - mid[0], e.clientY - mid[1])
     // (The middle, both ways, holds on a little.)
@@ -590,10 +686,10 @@ function placeThing (v, box) {
     const over = (x, wide) => (b && wide >= 1 ? Math.max(1 - wide / 2, Math.min(wide / 2, x)) : x)
     const how = ev.target.dataset.h
     const move = (e) => {
-      if (how === 'size') { const size = was.size * far(e) / far(ev); it.type === 'title' ? setterOf(v, it)({ size }) : setMoving(v, it, { size }) } else if (how === 'turn') {
+      if (how === 'size') { put({ size: was.size * far(e) / far(ev) }) } else if (how === 'turn') {
         const a = Math.round(Math.atan2(e.clientX - mid[0], mid[1] - e.clientY) * 180 / Math.PI)
-        setMoving(v, it, { turn: [0, 90, -90, 180, 45, -45].find((k) => Math.abs(k - a) < 4) ?? a })
-      } else setMoving(v, it, { x: over(near(was.x + (e.clientX - ev.clientX) / r.width), b.w), y: over(near(was.y + (e.clientY - ev.clientY) / r.height), b.h) })
+        put({ turn: [0, 90, -90, 180, 45, -45].find((k) => Math.abs(k - a) < 4) ?? a })
+      } else put({ x: over(near(was.x + (e.clientX - ev.clientX) / r.width), b.w), y: over(near(was.y + (e.clientY - ev.clientY) / r.height), b.h) })
     }
     box.addEventListener('pointermove', move)
     box.addEventListener('lostpointercapture', () => box.removeEventListener('pointermove', move), { once: true })

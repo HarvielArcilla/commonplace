@@ -16,6 +16,9 @@
 //               it was taken; likeReach, likeSoft (0..100)
 //       darkest, lightest   0..100: only what's between them
 //       flipped everywhere else instead
+//       follows, followFrom   in a video: the path its circle goes along
+//               with, and the moment (microseconds) it's where area says
+//               (@commonplace/video/place)
 //     adjust:   see LAYER_RANGES; blurKind, one of BLURS
 //     fill:     color, color2 ('' for one color), style ('line', 'round'),
 //               turn (degrees)
@@ -86,6 +89,8 @@ const FIELDS = {
   darkest: num(0, 0, 100),
   lightest: num(100, 0, 100),
   flipped: Boolean,
+  follows: text(60),
+  followFrom: num(0, 0, 1e13),
   ...Object.fromEntries(Object.entries(LAYER_RANGES).map(([k, [lo, hi]]) => [k, num(0, lo, hi)])),
   blurKind: oneOf(BLURS, 'even'),
   color: color('#ffffff'),

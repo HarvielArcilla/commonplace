@@ -143,6 +143,7 @@ function layerPanel (v, l, ro, fmt, again) {
       brushes || now === 'loop' ? slider($t('Feather'), Math.round(v.brush.soft * 100), 0, 100, 1, (x) => { v.brush.soft = x / 100 }, false, percent, 60) : null,
       brushes && !v.moving ? el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: v.brush.keep ? '' : null, onchange: (ev) => { v.brush.keep = ev.target.checked } }), $t('Limit to the starting color')) : null,
       now === 'area' && l.area?.kind === 'round' ? slider($t('Feather'), Math.round(l.area.soft * 100), 0, 100, 1, (x) => set({ area: { soft: x / 100 } }), ro, percent, 60) : null,
+      l.area?.kind === 'round' && v.things?.().length ? choice($t('Follow'), [['', $t('None')], ...v.things().map((p) => [p.id, p.name])], v.things().some((p) => p.id === l.follows) ? l.follows : '', (x) => set({ area: v.areaNow(l), follows: x, followFrom: v.moment() }), ro) : null,
       l.like ? el('div', { class: 'photo-like' }, swatch($t('Color'), 'like'), slide('likeReach', $t('Tolerance'), 0, 100, 25), slide('likeSoft', $t('Smoothness'), 0, 100, 30)) : null,
       slide('darkest', $t('Lighter areas only'), 0, 100), slide('lightest', $t('Darker areas only'), 0, 100, 100),
       isPartial(l) ? el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: l.flipped ? '' : null, disabled: ro || null, onchange: (ev) => set({ flipped: ev.target.checked }) }), $t('Invert')) : null,

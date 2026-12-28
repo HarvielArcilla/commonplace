@@ -197,8 +197,11 @@ export function wirePlaces (overlay, view, redraw) {
   }
 
   const area = (at, { apart, ratio }) => {
-    const a = layerOf(v)?.area
-    if (!a) return null
+    const l = layerOf(v)
+    if (!l?.area) return null
+    // (One that goes along with something: from where it is now.)
+    const a = v.areaNow?.(l) || l.area
+    if (l.follows) updateLayer(v.ydoc, l.id, { area: a, followFrom: v.moment() })
     const set = (patch) => updateLayer(v.ydoc, v.layer, { area: patch })
     const near = (x, y) => apart(at, [x, y]) < 14
     if (a.kind === 'line') {

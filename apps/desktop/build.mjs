@@ -61,9 +61,10 @@ await build({
 })
 fs.copyFileSync('../../node_modules/maplibre-gl/LICENSE.txt', 'renderer/dist/maplibre-LICENSE.txt')
 
-// commonMusic's slow work, and what records (on the audio thread).
+// commonMusic's slow work, what records (on the audio thread), and what
+// follows things in a video.
 await build({
-  entryPoints: { 'music-worker.bundle': 'renderer/music-worker.js', 'music-capture': 'renderer/music-capture.js' },
+  entryPoints: { 'music-worker.bundle': 'renderer/music-worker.js', 'music-capture': 'renderer/music-capture.js', 'follow-worker': 'renderer/follow-worker.js' },
   outdir: 'renderer/dist',
   bundle: true,
   format: 'esm',

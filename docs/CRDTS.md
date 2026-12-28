@@ -155,6 +155,7 @@ Dashboards:
 | `design.book` | Map | what makes a design a publication: page size, margins, columns | per name; where pages go is worked out from their order |
 | `design.styles` | Map | paragraph styles | fields |
 | `design.stories` | Map of Y.Text | words that run from frame to frame, as Markdown | Y.Text; where each line goes is worked out, not kept |
+| `video.paths` | Map | how a clip shakes, and where things in it go | fields; found once, then only named or removed |
 | `design.motion` | Map | what shapes do over time | named by what and when (`core/moments.js`) |
 | (in `shapes`) `follows`, `rides`, `matte`, `begins`, `ends`, `sway` … | | what a shape goes along with, along what, through what it's seen, and when it's there | per field; two shapes made to follow each other both stay where they are |
 | `design.stories.from` | Map | the document a story came from, and when | whole |

@@ -23,6 +23,7 @@
 //               just fill it: its middle (0..1), times its usual size, degrees
 //     hold      a moment of its source that stands still for all of it
 //     bass, treble (-1..1), rumble (true: the lowest rumble is cut)
+//     steady, steadyBy   how smoothly it goes, and by what: paths.js
 //   ydoc.getMap('video.over')    '<id>.<field>': what's over the clips, placed
 //                                by time: start, kind ('video', 'picture',
 //                                'design', or 'grade', which changes all
@@ -35,6 +36,8 @@
 //                                it was put here (@commonplace/design/still).
 //                                What shows it has the source 'design:<id>'
 //   ydoc.getMap('video.keys')    values that change over time: keys.js
+//   ydoc.getMap('video.paths')   where things in it go: paths.js. An overlay
+//                                or a title can go along with one (follows)
 //   ydoc.getMap('video.titles')  '<id>.<field>': text, start, end, x, y (its
 //                                middle, 0..1), size (of the height), color,
 //                                font, weight, align, plate, outline, shadow,
@@ -57,6 +60,7 @@ import { CROP, ADJUST, CURVE, EFFECTS, LAYERS, STROKES, BLENDS, isEdited as isGr
 import { ratioOf } from '@commonplace/photos/crop'
 import { GRADE } from '@commonplace/photos/grade'
 import { lettersIn } from '@commonplace/type'
+import { PATHS } from './paths.js'
 import { KEYS, readKeys, copyKeys, removeKeys, nowOf, MOVES } from './keys.js'
 
 export * from './keys.js'
@@ -90,6 +94,9 @@ const readFades = (f, length) => {
   return { fadeIn, fadeOut: Math.min(us(f.fadeOut), length - fadeIn) }
 }
 
+// What it goes along with (place.js).
+const following = (f) => ({ follows: typeof f.follows === 'string' ? f.follows : null, followX: num(f.followX, 0.5), followY: num(f.followY, 0.5), followK: num(f.followK, 0, 0), followTurn: num(f.followTurn, 0), followSize: f.followSize !== false, followSpin: f.followSpin === true })
+
 // What a clip and an overlay have alike. f: its fields.
 const pictureOf = (f) => ({
   source: typeof f.source === 'string' ? f.source : '',
@@ -100,6 +107,9 @@ const pictureOf = (f) => ({
   bass: num(f.bass, 0, -1, 1),
   treble: num(f.treble, 0, -1, 1),
   rumble: Boolean(f.rumble),
+  steady: num(f.steady, 0, 0, 100),
+  steadyBy: typeof f.steadyBy === 'string' ? f.steadyBy : null,
+  ...following(f),
   ...Object.fromEntries(Object.entries(MOVES).map(([k, [lo, hi, or]]) => [k, num(f[k], or, lo, hi)]))
 })
 
@@ -204,6 +214,7 @@ export function readTitles (ydoc) {
       turn: num(f.turn, 0, -180, 180),
       opacity: num(f.opacity, 1, 0, 1),
       comes: COMINGS.some(([c]) => c === f.comes) ? f.comes : 'fade',
+      ...following(f),
       keys: keys.get(id) || null
     }
   }).sort((a, b) => a.start - b.start || (a.id < b.id ? -1 : 1))
@@ -365,6 +376,8 @@ function placeAfter (ydoc, clips, i) {
   return i + 0.5
 }
 
+const idOr = (x) => (typeof x === 'string' && x ? x : null)
+const FOLLOWS = { follows: idOr, followX: (x) => num(x, 0.5), followY: (x) => num(x, 0.5), followK: (x) => num(x, 0, 0), followTurn: (x) => num(x, 0), followSize: Boolean, followSpin: Boolean }
 const FIELDS = {
   speed: (x) => num(x, 1, 0.1, 8),
   volume: (x) => num(x, 1, 0, 2),
@@ -381,6 +394,9 @@ const FIELDS = {
   reach: (x) => num(x, 1.3, 1.05, 4),
   aimX: (x) => num(x, 0.5, 0, 1),
   aimY: (x) => num(x, 0.5, 0, 1),
+  steady: (x) => num(x, 0, 0, 100),
+  steadyBy: idOr,
+  ...FOLLOWS,
   legFrom: (x) => num(x, 0, 0, 1),
   legTo: (x) => num(x, 1, 0, 1),
   name: (x) => String(x).slice(0, 200)
@@ -405,7 +421,7 @@ export function trimClip (ydoc, duration, id, { from, to }, longest = Infinity) 
 }
 
 // What both halves of a cut keep.
-const ALIKE = ['source', 'name', 'kind', 'speed', 'volume', 'fill', 'hold', 'x', 'y', 'size', 'turn', 'opacity', 'bass', 'treble', 'rumble']
+const ALIKE = ['source', 'name', 'kind', 'speed', 'volume', 'fill', 'hold', 'x', 'y', 'size', 'turn', 'opacity', 'bass', 'treble', 'rumble', 'steady', 'steadyBy']
 
 // Cuts the clip at t in two. Returns the second one's id.
 export function splitAt (ydoc, duration, t) {
@@ -507,7 +523,8 @@ const PARTS = {
   fadeIn: us,
   fadeOut: us,
   source: String,
-  name: FIELDS.name
+  name: FIELDS.name,
+  ...FOLLOWS
 }
 const OVERS = { ...FIELDS, start: us, in: us, out: us, lane: Number, blend: String, source: String, kind: String, hold: us, plain: Boolean }
 const cleaner = (fields) => (patch) => Object.fromEntries(Object.entries(patch).filter(([k]) => k in fields).map(([k, x]) => [k, fields[k](x)]))
@@ -603,6 +620,6 @@ export function resetAll (ydoc, duration) {
   ydoc.transact(() => {
     const ids = [FIRST, ...readClips(ydoc, duration).map((c) => c.id), ...readOvers(ydoc).map((o) => o.id)]
     for (const id of ids) dropLook(ydoc, id)
-    for (const name of [CLIPS, OVER, TITLES, SOUND, FRAME, CAPTIONS, KEYS, DRAWINGS]) { const m = ydoc.getMap(name); for (const k of [...m.keys()]) m.delete(k) }
+    for (const name of [CLIPS, OVER, TITLES, SOUND, FRAME, CAPTIONS, KEYS, DRAWINGS, PATHS]) { const m = ydoc.getMap(name); for (const k of [...m.keys()]) m.delete(k) }
   })
 }

@@ -6,6 +6,9 @@
     "./model": "./src/model.js",
     "./interchange": "./src/interchange.js",
     "./sound": "./src/sound.js",
+    "./follow": "./src/follow.js",
+    "./paths": "./src/paths.js",
+    "./place": "./src/place.js",
     "./talk": "./src/talk.js",
     "./notes": "./src/notes.js",
     "./keys": "./src/keys.js"
