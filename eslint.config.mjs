@@ -8,7 +8,7 @@ const PUT = 'CallExpression[callee.property.name=/^(replaceChildren|append|prepe
 const NULL = { message: 'This would show the word “null”. Use an empty string.' }
 
 export default [
-  { ignores: ['**/node_modules/**', '**/dist/**', '**/release/**', 'apps/desktop/src/*.bundle.js', 'apps/desktop/src/{ocr,pdf,speech}/**'] },
+  { ignores: ['site/out/**', '**/node_modules/**', '**/dist/**', '**/release/**', 'apps/desktop/src/*.bundle.js', 'apps/desktop/src/{ocr,pdf,speech}/**'] },
   {
     files: ['**/*.js', '**/*.mjs', '**/*.cjs'],
     languageOptions: { ecmaVersion: 'latest', sourceType: 'module', globals: { ...globals.node, ...globals.browser } },
