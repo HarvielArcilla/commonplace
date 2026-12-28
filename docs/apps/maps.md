@@ -1,17 +1,60 @@
 # commonMaps
 
-commonMaps holds places, routes and areas with names, notes and colors, which everyone the file is shared with can edit.
+commonMaps holds places, routes and areas with names, notes and colors. Everyone the map is shared with can edit it, and it opens the route files that watches and map apps save.
 
 ![A walk from Zurich’s main station to Zollikon in commonMaps, with its distance and elevation](../images/map.webp)
 
-- **Adding.** Select a tool and click on the map. Double-click to finish a route or an area, then drag its points to change it. **Search places** finds 23,000 towns and accepts coordinates, without a connection. **Measure** shows a distance without adding anything.
-- **Layers** group places, and can be shown or hidden. Each imported `.gpx`, `.kml` or `.geojson` file becomes a layer.
-- **Other files.** Insert a map in a document, spreadsheet, presentation, whiteboard or design with **From another file**. It’s updated only when someone chooses to.
+## Add to a map
 
-The world is a globe when zoomed out, and a street map up close. Streets, paths and place names come from [OpenFreeMap](https://openfreemap.org) if you choose to show them. The file’s own area is saved for offline use. Change either in **Settings → Network → Maps**, for example to keep the map flat on a slower computer.
+| Tool | How to use it |
+|---|---|
+| Add a place | Click where it is |
+| Draw a route | Click along it, then double-click to finish |
+| Draw an area | Click around it, then double-click to finish |
+| Measure a distance | Click from point to point. Nothing is added to the map |
 
-## Routes from other apps
+Press Enter to finish a route or an area, Backspace to remove its last point, and Esc to cancel. Afterward, drag a point to move it.
 
-Garmin Connect, Strava, Komoot, AllTrails and most watches and bike computers save routes as `.gpx`, `.tcx` or `.fit`, and Google Earth and Google My Maps save `.kml`. Add the file to your Drive to see it on a map with its distance, elevation and time. **Edit together in commonMaps** makes a map from it that you can change.
+**Search places** finds 23,000 towns and cities without a connection. It also accepts coordinates, such as `47.37, 8.54`.
 
-Google Maps and Apple Maps don’t save directions as a file. In Google’s case, draw the route in [Google My Maps](https://www.google.com/mymaps) and export it as KML.
+## Organize with layers
+
+Layers group places. Show or hide one, or choose **Add new items here** to make it the destination for what you add. Each imported file becomes its own layer.
+
+## See the details
+
+Select a route to see its length and elevation gain, or an area to see its size and perimeter. Any item can have notes.
+
+## The background
+
+Zoomed out, the world is a globe. Zoomed in, it’s a street map, if you allow it. The first time, commonplace asks **Show streets**.
+
+> [!NOTE]
+> Streets come from [OpenFreeMap](https://openfreemap.org), a free service that receives your IP address and the area you view. The area around a file’s own places is saved, so opening it again requests nothing.
+
+Without streets, the map still shows coastlines, borders and towns. To turn streets off, or keep the map flat on a slower computer, open **Settings → Network → Maps**.
+
+## Use routes from other apps
+
+| From | Save as |
+|---|---|
+| Garmin Connect, Strava, Komoot, AllTrails, most watches | `.gpx`, `.tcx` or `.fit` |
+| Google Earth, Google My Maps | `.kml` |
+| QGIS and other mapping software | `.geojson` |
+
+Add the file to your Drive to see its distance, elevation and time. **Edit together** creates a map from it that you can change.
+
+Google Maps and Apple Maps don’t save directions as a file. For Google, draw the route in [Google My Maps](https://www.google.com/mymaps) and export it as KML. commonMaps doesn’t calculate walking or driving directions.
+
+## Put a map in another file
+
+In a document, spreadsheet, presentation, whiteboard or design, choose **From another file…** and select the map. It’s updated only when someone chooses to update it.
+
+## Files and limits
+
+| | Formats |
+|---|---|
+| Imports | `.gpx`, `.tcx`, `.fit`, `.kml`, `.kmz`, `.geojson`, `.topojson` |
+| Exports | `.gpx`, `.kml`, `.geojson`, `.png` |
+
+One file can add up to 5,000 items, and one route can have up to 100,000 points.

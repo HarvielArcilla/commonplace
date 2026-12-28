@@ -1,32 +1,65 @@
 # Backup and recovery
 
-There is no account to reset, so a backup and its recovery key are what restore your identity, folders and files.
+commonplace has no accounts, so nobody can reset your access. A recovery key brings back your identity, folders and files if you lose your computer. Set one up before you rely on commonplace.
 
-## Recovery key
+## Set up recovery
 
-There’s no account to reset, so set up a **recovery key** in **Settings → Recovery**. If you lose your computer, install commonplace on another, choose **Recover your files** and enter the key: your identity, folders and files come back from your always-on computer. Without one, commonplace saves a backup file, which you keep somewhere safe. A backup file has your documents, but not photos, videos and other uploads.
+1. Open **Settings → Recovery** and choose **Set up recovery…**.
+2. Copy the recovery key, which has 25 letters and numbers, to a password manager or paper. It’s shown only once.
+3. Check where your files will come back from:
 
-## Backups
+| You have | What recovery restores |
+|---|---|
+| An [always-on computer](always-on.md) | Everything, with only the key |
+| No always-on computer | Everything in a **backup file**, with the key. commonplace updates the file daily. Keep it somewhere other than this computer |
 
-**Settings → Recovery** creates an encrypted backup, updated daily, and a recovery key. Together they restore your identity, folders and files on a new computer. The key can also protect your account: each computer then has its own key, so removing a lost or stolen computer revokes its access.
+A backup file contains your documents, but not photos, videos and other uploads. Those come back from people you shared them with.
 
-## Several computers
+> [!WARNING]
+> Anyone with your recovery key can take over your identity. Don’t store it beside the backup file, and don’t send it to anyone.
 
-**Settings → Your computers** links another computer with a code and keeps both in sync, or transfers your Drive to a new one.
+## Recover on a new computer
 
-## Replacing a lost identity
+1. Install commonplace and choose **Recover your files** in the introduction.
+2. Enter your recovery key. If you use a backup file, choose **Use a backup file…**.
 
-Someone who loses every computer and has no backup starts with a new identity. Send that person a link to one file. commonplace then offers to transfer the access of the old identity to the new one, after you compare a verification number. Files that only the lost identity owned can’t be transferred, unless they have a co-owner.
+Your always-on computer has to be turned on. Newer changes arrive from the people you share with.
 
-## Passphrase
+## Use several computers
 
-**Settings → Security** can require a passphrase to open commonplace. Without it, the stored data can’t be read, even with physical access to the disk. Folders stored as ordinary files aren’t covered. A passphrase can’t be reset, so create a backup first. The same page lists everyone who has access to your files, and can remove a person from all of them.
+**Settings → Your computers** connects your own computers to one identity.
 
-## Storage limit
+- **Link another computer…** keeps both in sync. Enter the code shown on one into the other within 15 minutes, and check that the three words match.
+- **Move to another computer…** transfers everything to a new one.
 
-**Settings → Storage** limits how much commonplace may use on this computer.
+### If a computer is lost or stolen
 
-- **With an always-on computer**, photos, videos and other uploads you haven’t opened for a while move there when you get near the limit. They stay in your Drive, marked as opening from that computer, and come back when you open them. A file moves only once that computer has all of it and all of your latest changes. For an organization’s files, its own always-on computer counts too. An admin can stop using it only once everything it has is on their computer.
-- **Without one**, commonplace clears previews and temporary data, then asks. New files wait, and what you type is still saved. **Choose files to remove** says for each file whether someone else has it or whether it may be the only copy.
+Turn on **Protect with recovery key…** before this happens. Each computer then has its own key, and removing one ends its access immediately.
 
-Documents always stay on your computer. So does anything you mark **Always keep on this computer** (in the menu of a file or folder), and anything open, unsent or in a folder of yours that you chose to keep as real files.
+Without that protection, every computer holds your account key, and removing one only asks it to sign out the next time it connects.
+
+## If you lost everything
+
+If someone loses every computer and has no recovery key, they start again with a new identity. The people they work with can give their access back:
+
+1. Send them a link to any one file.
+2. After they open it, choose **Replace with their new identity…** beside their old name in **Share**.
+3. Call or meet them, and compare the number that’s shown.
+4. Confirm. Their access to everything you manage moves to the new identity.
+
+Files that only the lost identity owned can’t be transferred, unless they have a [co-owner](sharing.md#roles).
+
+## Protect commonplace with a passphrase
+
+**Settings → Security** can require a passphrase when commonplace starts. Without it, what commonplace stores can’t be read, even by someone who takes the disk. Files keep syncing while it’s locked.
+
+A passphrase can’t be reset. If you forget it, you need your recovery key. Folders kept as ordinary files aren’t covered.
+
+## Limit how much space is used
+
+**Settings → Storage** sets a limit for this computer.
+
+- **With an always-on computer**, uploads that you haven’t opened for a while move there when you get near the limit. They stay in your Drive and return when you open them. A file moves only after that computer has all of it.
+- **Without one**, commonplace first clears previews and temporary data. Then it asks. New files wait, and what you type is still saved. **Choose files to remove** says whether someone else has each file.
+
+Documents always stay on your computer, and so does anything marked **Always keep on this computer**.

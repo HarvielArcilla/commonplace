@@ -1,51 +1,97 @@
 # Sharing and access
 
-Share a file or folder with a link. Recipients can edit, comment, view or respond to a form, for as long as you choose.
+Share a file or folder with a link. You decide what people can do with it, for how long, and can change your mind at any time.
 
 ![The Share dialog](../images/share.webp)
 
-## Links and roles
+## Share something
 
-Share starts with a purpose: *Work together*, *Get feedback*, *View only* or *External guest*. **More options** adds an end date, a password, single use or approval, and a combination can be saved as a preset. Roles are view, comment, edit, and edit and share. Invite links expire after 7 days by default.
+1. Open the file and choose **Share**, or choose it in a folder’s menu.
+2. Choose what the person should be able to do.
+3. Choose **Copy link** and send it.
 
-## Duration of access
+| Choice | The person can | Lasts |
+|---|---|---|
+| **Work together** | View, edit and comment | Until you remove them |
+| **Get feedback** | View and comment | Until you remove them |
+| **View only** | View | Until you remove them |
+| **External guest** | View. You approve each person | 30 days, then their copy is deleted |
 
-Access can last until you remove the person, until a specific date and time, or only while you’re online (a *guest*, who never receives the file’s keys). When access ends, commonplace either keeps a read-only copy or deletes the copy, as you choose. commonplace can’t delete copies that were saved in other ways.
+A link works for 7 days by default. That’s how long someone has to use it, not how long they keep access.
 
-## Managing access
+> [!IMPORTANT]
+> Computers that share a file connect directly, so the people you share with can see your IP address, which indicates your approximate location. [Hide it](../PRIVACY.md#hiding-your-address-from-people-you-share-with) if that matters to you.
 
-The Share dialog lists every link with the people who used it, and you can turn off each one separately. You can prevent people who only view or comment from copying, printing and exporting. **Access history** is a signed record that no one can alter. **Verify identity…** shows a number that two people can compare to confirm who they are.
+## Roles
 
-A **co-owner** has the same control as you, which protects a file if you lose access to your account.
+| | View | Comment | Edit | Invite others | Change roles |
+|---|---|---|---|---|---|
+| Can view | Yes | | | | |
+| Can comment | Yes | Yes | | | |
+| Can edit | Yes | Yes | Yes | | |
+| Can edit and share | Yes | Yes | Yes | Yes | Yes |
+| Co-owner | Yes | Yes | Yes | Yes | Yes, including the owner |
+| Owner | Yes | Yes | Yes | Yes | Yes |
+
+Every computer checks these rules for itself. A change from someone who isn’t allowed to make it is ignored by everyone else, whatever software sent it.
+
+A **co-owner** has the same control as you. Name one for anything important, so that it can still be managed if you lose access.
+
+## Link options
+
+Under **More options**:
+
+| Option | Effect |
+|---|---|
+| Link expires after | How long the link can be used |
+| Access lasts | Until you remove them, until a date, or only while you’re online |
+| When access ends | They keep a read-only copy, or commonplace deletes their copy |
+| Single use | The link stops working after the first person joins |
+| I approve each person | Nobody gets access until you approve them. You need to be online |
+| Password | At least 8 characters. Send it separately from the link |
+
+To reuse a combination, choose **Save as preset…**. Links to a shared folder can’t set how long access lasts. Set an end date for each person after they join instead.
+
+### Guests
+
+With **Only while I’m online**, a person is a guest. They see the file through your computer and never receive its keys, so nothing remains with them when you go offline.
+
+## Change or end access
+
+Open **Share** to see everyone with access and what they can do.
+
+- Change a role or set an end date in the menu beside a name.
+- **Remove** someone to stop them receiving changes. The file gets a new key, which they don’t get. Choose whether they keep a read-only copy.
+- Turn off a link to stop new people from joining with it. People who already joined keep access.
+- **Transfer ownership** to make someone else the owner. Only they can undo it.
+
+To remove a person from everything at once, open **Settings → Security**.
+
+> [!WARNING]
+> commonplace deletes its own copy when you ask it to. It can’t delete a copy that someone exported, printed or photographed.
+
+### Prevent copying
+
+Turn on **People who can only view or comment can’t copy, print or export**. The app enforces this. It can’t prevent a photo of the screen.
+
+## Verify who someone is
+
+Anyone can choose any name. To be certain, open the menu beside a person’s name and choose **Verify identity…**. Call or meet them, and compare the number that both of you see. If the numbers match, it’s them, and commonplace marks them as verified.
+
+## See what happened
+
+**Access history** lists every link, role change and removal, and who made it. Each entry is signed, so nobody can alter it, including the owner.
 
 ## Shared folders
 
-Everyone in a shared folder has all of its contents, with a role that applies to everything inside. Moving a file into the folder shares it. Moving it out, or removing a person, ends the access they had through the folder.
+Everyone in a shared folder has everything in it, with one role for the whole folder. Moving a file in shares it. Moving it out ends the access people had through the folder.
+
+A folder inside a shared folder can have more people than its parent, or be limited to fewer.
 
 ## People without commonplace
 
-**Export → Web page** creates a single file that opens in any browser, without an internet connection. It can be encrypted with a password.
+**Export → Web page** makes one file that opens in any browser, with no connection. You can protect it with a password. It’s a copy, so later changes don’t reach it.
 
-## Organizations
+## If a shared file doesn’t arrive
 
-**Settings → Organization** groups people and assigns folders to groups. Access follows membership: joining a group grants its folders, and leaving it removes them. Removing someone from the organization ends all of their access and deletes the copies commonplace kept for them. Admins set a security level (*Relaxed*, *Standard* or *Strict*) or individual rules, and see a signed log of all access changes. Admins can’t see personal files. An admin’s computer must be online for changes to reach everyone, so appoint more than one admin or use an always-on computer. An always-on computer can keep every folder of the organization: under **People → Always available**, choose *Relay* or *Server*. Members’ computers can then move the organization’s files to it when they’re short of space, and it holds messages between members. Anyone’s own Drive stays theirs: the organization never keeps it. As a server it’s also an admin, and can add people and give them folders at any hour.
-
-## Checking a connection
-
-**Check connection** in the menu of a shared file or folder explains why it isn’t syncing: whether your network allows direct connections, who is online, and whether their computers can be reached. **Settings → Network** checks your network alone.
-
-## Limits on others
-
-Each computer protects its own disk. **Settings → Limits on others** has three levels, *Relaxed*, *Balanced* and *Careful*, and individual settings. The defaults (Balanced) are:
-
-| | |
-|---|---|
-| Automatic downloads | Files up to 10 MB |
-| Maximum file size | 100 MB |
-| Daily downloads | 200 MB per person, 1 GB in total |
-| New files per shared folder | 25 a day; additional files are paused |
-| Documents that grow through others’ edits | Paused at 100 MB (500 MB for your own) |
-| Total for files from others | 5 GB, always leaving 2 GB of the disk free |
-| Form responses | 20 per person |
-
-Files that can run code always require your approval, and commonplace never opens them. **Storage** shows whose files take the most space, and lets you block a person.
+Choose **Check connection** in the file’s menu. It says who is online and whether your networks can connect. [Troubleshooting](../reference/troubleshooting.md#a-shared-file-doesnt-arrive) has more.

@@ -1,21 +1,27 @@
 # Documentation
 
-The same pages are on the [documentation site](https://harvielarcilla.github.io/commonplace/).
+These pages are easier to read and search on the website: **[harvielarcilla.github.io/commonplace](https://harvielarcilla.github.io/commonplace/)**.
+
+In keyboard shortcuts, **Mod** is Ctrl on Windows and Linux, and ⌘ on a Mac.
+
+<!-- from the code: index -->
 
 ## Guides
 
 ### Start here
 
 - [Install commonplace](guide/install.md): macOS, Windows and Linux
-- [Getting started](guide/getting-started.md): The first few minutes, templates and importing
+- [Getting started](guide/getting-started.md): From a new copy to a shared document in ten minutes
+- [Import from another app](guide/import.md): Notion, Obsidian, Google Drive, Jira and Trello
 - [Supported files](FILES.md): What can be edited, viewed and stored
 
 ### Working together
 
-- [Sharing and access](guide/sharing.md): Links, roles, end dates and organizations
-- [Working together](guide/collaboration.md): Links, comments, approvals, calls and transcription
+- [Sharing and access](guide/sharing.md): Links, roles, end dates and passwords
+- [Working together](guide/collaboration.md): Comments, approvals, calls and transcription
+- [Organizations](guide/organizations.md): Groups, folders and rules for a company, class or club
 - [Automations](guide/automations.md): When something happens, do something else
-- [AI tools](guide/ai-tools.md): Connecting Claude, Cursor and other tools that support MCP
+- [AI tools](guide/ai-tools.md): Connect Claude, Cursor and other assistants to files you choose
 
 ### Your computers
 
@@ -26,17 +32,6 @@ The same pages are on the [documentation site](https://harvielarcilla.github.io/
 
 - [Privacy](PRIVACY.md): What leaves your computer, and who receives it
 - [Security](SECURITY.md): What has been attacked, what was found and what remains
-
-### Under the hood
-
-- [How it works](ARCHITECTURE.md): Peer to peer, from the file to the network
-- [How changes merge](CRDTS.md): The rules for each kind of data, and the proofs
-- [Performance](PERFORMANCE.md): How it holds up with a lot in it
-
-### Contributing
-
-- [Translating](TRANSLATING.md): English, Spanish, French and German so far
-- [Roadmap](ROADMAP.md): What comes next
 
 ## Apps
 
@@ -77,3 +72,42 @@ The same pages are on the [documentation site](https://harvielarcilla.github.io/
 - [commonCode](apps/code.md): More than one hundred languages, live previews, Git and LaTeX
 - [commonNotebook](apps/notebook.md): Jupyter, R Markdown and Quarto notebooks, run with your own Python, R or Octave
 - [commonMaps](apps/maps.md): Places, routes and areas on a globe or street map, with layers and notes
+
+## Reference
+
+### Look up
+
+- [Settings](reference/settings.md): What each page of Settings is for
+- [Keyboard shortcuts](reference/shortcuts.md): Every app, on one page
+- [Formula reference](reference/formulas.md): Every function in commonSheets and commonTables
+- [Limits](reference/limits.md): How large files can be, and what others can send you
+- [Code languages](LANGUAGES.md): What commonCode highlights, by file name
+
+### Help
+
+- [Troubleshooting](reference/troubleshooting.md): What to do when something doesn’t work
+- [Glossary](reference/glossary.md): The terms commonplace uses
+
+## Developers
+
+### Integrate
+
+- [Build with commonplace](developers/overview.md): The three ways in, and how to choose
+- [MCP server](developers/mcp.md): Connections, keys, permissions and errors
+- [MCP tools](developers/mcp-tools.md): Every tool, with its parameters and examples
+- [Files on disk](developers/files-on-disk.md): Using folders from scripts, editors and Git
+- [Server command](developers/server.md): Running an always-on computer without a screen
+
+### Under the hood
+
+- [How it works](ARCHITECTURE.md): Peer to peer, from the file to the network
+- [How changes merge](CRDTS.md): The rules for each kind of data, and the proofs
+- [Performance](PERFORMANCE.md): Measurements with large files and many people
+
+### Contribute
+
+- [Build from source](developers/building.md): Running, testing and finding your way around
+- [Translating](TRANSLATING.md): English, Spanish, French and German so far
+- [Roadmap](ROADMAP.md): What comes next
+
+<!-- end -->

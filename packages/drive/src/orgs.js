@@ -67,7 +67,7 @@ export const ORG_RULES = {
   passphrase: { about: $t('requiring a passphrase'), default: false }
 }
 export const ORG_LEVELS = {
-  open: { name: $t('Open'), says: $t('Anyone who can share a folder can invite people. Best for small groups who know each other.'), values: { outside: 'managers', linkDays: 0, outsideDays: 0, copying: true, asFiles: true, passphrase: false } },
+  open: { name: $t('Relaxed'), says: $t('Anyone who can share a folder can invite people. Best for small groups who know each other.'), values: { outside: 'managers', linkDays: 0, outsideDays: 0, copying: true, asFiles: true, passphrase: false } },
   standard: { name: $t('Standard'), says: $t('Like Relaxed, but links expire after 30 days.'), values: { outside: 'managers', linkDays: 30, outsideDays: 0, copying: true, asFiles: true, passphrase: false } },
   strict: { name: $t('Strict'), says: $t('Only admins can invite people from outside, for up to 90 days. Files stay inside commonplace, protected by a passphrase.'), values: { outside: 'admins', linkDays: 7, outsideDays: 90, copying: false, asFiles: false, passphrase: true } }
 }

@@ -1,14 +1,14 @@
 # Code languages
 
-commonCode opens any text file under 8 MB. It picks the language from the file's name, the same way for everyone editing it, and shows it in the status line. A file it doesn't recognise opens as plain text: still editable and synced, just without colours. Nothing runs in commonCode; Python and R run in commonNotebook.
+commonCode opens any text file under 8 MB. It picks the language from the file's name, the same way for everyone editing it, and shows it in the status line. A file it doesn't recognize opens as plain text: still editable and synced, just without colors. Nothing runs in commonCode; Python and R run in commonNotebook.
 
-Some text is written to be drawn. Web pages, Graphviz (.dot, .gv), Mermaid (.mmd, .mermaid), R Markdown and Quarto (.Rmd, .qmd), AsciiDoc (.adoc, .asciidoc, .asc), reStructuredText (.rst) and LaTeX (.tex, .ltx, .latex) open side by side with what they look like, and that follows your edits. LaTeX shows its words, structure and maths (drawn with KaTeX) until you press Typeset, then its real pages, made by the TeX on your computer.
+Some text is written to be drawn. Web pages, Graphviz (.dot, .gv), Mermaid (.mmd, .mermaid), R Markdown and Quarto (.Rmd, .qmd), AsciiDoc (.adoc, .asciidoc, .asc), reStructuredText (.rst) and LaTeX (.tex, .ltx, .latex) open side by side with what they look like, and that follows your edits. LaTeX shows its words, structure and math (drawn with KaTeX) until you press Typeset, then its real pages, made by the TeX on your computer.
 
 The list comes from CodeMirror's language data (`@codemirror/language-data`), bundled into the app, so it works offline. When that package is updated, regenerate this list.
 
 ## Full support
 
-Parsed, not just coloured: highlighting that understands the structure, code folding, and smarter indentation. HTML, CSS and SQL also suggest tags, properties and keywords as you type.
+Parsed, not just colored: highlighting that understands the structure, code folding, and smarter indentation. HTML, CSS and SQL also suggest tags, properties and keywords as you type.
 
 | Language | File names |
 |---|---|
@@ -42,7 +42,7 @@ Parsed, not just coloured: highlighting that understands the structure, code fol
 
 ## Highlighting
 
-Coloured by CodeMirror's older line-by-line modes: keywords, strings, comments and numbers. No folding or structure-aware indentation.
+Colored by CodeMirror's older line-by-line modes: keywords, strings, comments and numbers. No folding or structure-aware indentation.
 
 | Language | File names |
 |---|---|

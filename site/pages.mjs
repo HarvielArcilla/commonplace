@@ -32,24 +32,46 @@ export const APPS = [
   { path: 'apps/pdfs', doc: 'docs/apps/pdfs.md', name: 'PDFs', group: 'Files and reading', color: '#a3392b', line: 'Notes, forms, signatures, page tools and redaction', icon: icon('M3.4 1.500v13', '<path d="M4.5 2h5.5l3 3v9H4.5M10 2v3h3"/>') }
 ]
 
-export const GUIDES = [
+// (Guides, reference and developer pages.)
+export const PAGES = [
   { path: 'guide/install', doc: 'docs/guide/install.md', name: 'Install commonplace', group: 'Start here', line: 'macOS, Windows and Linux' },
-  { path: 'guide/getting-started', doc: 'docs/guide/getting-started.md', name: 'Getting started', group: 'Start here', line: 'The first few minutes, templates and importing' },
+  { path: 'guide/getting-started', doc: 'docs/guide/getting-started.md', name: 'Getting started', group: 'Start here', line: 'From a new copy to a shared document in ten minutes' },
+  { path: 'guide/import', doc: 'docs/guide/import.md', name: 'Import from another app', group: 'Start here', line: 'Notion, Obsidian, Google Drive, Jira and Trello' },
   { path: 'guide/files', doc: 'docs/FILES.md', name: 'Supported files', group: 'Start here', line: 'What can be edited, viewed and stored' },
-  { path: 'guide/sharing', doc: 'docs/guide/sharing.md', name: 'Sharing and access', group: 'Working together', line: 'Links, roles, end dates and organizations' },
-  { path: 'guide/collaboration', doc: 'docs/guide/collaboration.md', name: 'Working together', group: 'Working together', line: 'Links, comments, approvals, calls and transcription' },
+  { path: 'guide/sharing', doc: 'docs/guide/sharing.md', name: 'Sharing and access', group: 'Working together', line: 'Links, roles, end dates and passwords' },
+  { path: 'guide/collaboration', doc: 'docs/guide/collaboration.md', name: 'Working together', group: 'Working together', line: 'Comments, approvals, calls and transcription' },
+  { path: 'guide/organizations', doc: 'docs/guide/organizations.md', name: 'Organizations', group: 'Working together', line: 'Groups, folders and rules for a company, class or club' },
   { path: 'guide/automations', doc: 'docs/guide/automations.md', name: 'Automations', group: 'Working together', line: 'When something happens, do something else' },
-  { path: 'guide/ai-tools', doc: 'docs/guide/ai-tools.md', name: 'AI tools', group: 'Working together', line: 'Connecting Claude, Cursor and other tools that support MCP' },
+  { path: 'guide/ai-tools', doc: 'docs/guide/ai-tools.md', name: 'AI tools', group: 'Working together', line: 'Connect Claude, Cursor and other assistants to files you choose' },
   { path: 'guide/always-on', doc: 'docs/guide/always-on.md', name: 'Always-on computers', group: 'Your computers', line: 'Keeping files available while you are away' },
   { path: 'guide/recovery', doc: 'docs/guide/recovery.md', name: 'Backup and recovery', group: 'Your computers', line: 'Recovery keys, several computers and storage' },
   { path: 'guide/privacy', doc: 'docs/PRIVACY.md', name: 'Privacy', group: 'Trust', line: 'What leaves your computer, and who receives it' },
   { path: 'guide/security', doc: 'docs/SECURITY.md', name: 'Security', group: 'Trust', line: 'What has been attacked, what was found and what remains' },
+  { path: 'reference/troubleshooting', doc: 'docs/reference/troubleshooting.md', name: 'Troubleshooting', group: 'Help', line: 'What to do when something doesn’t work' },
+  { path: 'reference/glossary', doc: 'docs/reference/glossary.md', name: 'Glossary', group: 'Help', line: 'The terms commonplace uses' },
+  { path: 'reference/settings', doc: 'docs/reference/settings.md', name: 'Settings', group: 'Look up', line: 'What each page of Settings is for' },
+  { path: 'reference/shortcuts', doc: 'docs/reference/shortcuts.md', name: 'Keyboard shortcuts', group: 'Look up', line: 'Every app, on one page' },
+  { path: 'reference/formulas', doc: 'docs/reference/formulas.md', name: 'Formula reference', group: 'Look up', line: 'Every function in commonSheets and commonTables' },
+  { path: 'reference/limits', doc: 'docs/reference/limits.md', name: 'Limits', group: 'Look up', line: 'How large files can be, and what others can send you' },
+  { path: 'reference/languages', doc: 'docs/LANGUAGES.md', name: 'Code languages', group: 'Look up', line: 'What commonCode highlights, by file name' },
+  { path: 'developers/overview', doc: 'docs/developers/overview.md', name: 'Build with commonplace', group: 'Integrate', line: 'The three ways in, and how to choose' },
+  { path: 'developers/mcp', doc: 'docs/developers/mcp.md', name: 'MCP server', group: 'Integrate', line: 'Connections, keys, permissions and errors' },
+  { path: 'developers/mcp-tools', doc: 'docs/developers/mcp-tools.md', name: 'MCP tools', group: 'Integrate', line: 'Every tool, with its parameters and examples' },
+  { path: 'developers/files-on-disk', doc: 'docs/developers/files-on-disk.md', name: 'Files on disk', group: 'Integrate', line: 'Using folders from scripts, editors and Git' },
+  { path: 'developers/server', doc: 'docs/developers/server.md', name: 'Server command', group: 'Integrate', line: 'Running an always-on computer without a screen' },
   { path: 'guide/how-it-works', doc: 'docs/ARCHITECTURE.md', name: 'How it works', group: 'Under the hood', line: 'Peer to peer, from the file to the network' },
   { path: 'guide/merging', doc: 'docs/CRDTS.md', name: 'How changes merge', group: 'Under the hood', line: 'The rules for each kind of data, and the proofs' },
-  { path: 'guide/performance', doc: 'docs/PERFORMANCE.md', name: 'Performance', group: 'Under the hood', line: 'How it holds up with a lot in it' },
-  { path: 'guide/translating', doc: 'docs/TRANSLATING.md', name: 'Translating', group: 'Contributing', line: 'English, Spanish, French and German so far' },
-  { path: 'guide/roadmap', doc: 'docs/ROADMAP.md', name: 'Roadmap', group: 'Contributing', line: 'What comes next' }
+  { path: 'guide/performance', doc: 'docs/PERFORMANCE.md', name: 'Performance', group: 'Under the hood', line: 'Measurements with large files and many people' },
+  { path: 'developers/building', doc: 'docs/developers/building.md', name: 'Build from source', group: 'Contribute', line: 'Running, testing and finding your way around' },
+  { path: 'guide/translating', doc: 'docs/TRANSLATING.md', name: 'Translating', group: 'Contribute', line: 'English, Spanish, French and German so far' },
+  { path: 'guide/roadmap', doc: 'docs/ROADMAP.md', name: 'Roadmap', group: 'Contribute', line: 'What comes next' }
 ]
 
-export const APP_GROUPS = ['Files and reading', 'Office', 'Teamwork', 'Studio', 'Technical']
-export const GUIDE_GROUPS = ['Start here', 'Working together', 'Your computers', 'Trust', 'Under the hood', 'Contributing']
+// The parts of the site, in the bar across the top. Each has a page of its
+// own that lists what's in it.
+export const SECTIONS = [
+  { id: 'guide', name: 'Guides', line: 'Learn commonplace step by step: installing, sharing, working together and staying in control.', groups: ['Start here', 'Working together', 'Your computers', 'Trust'] },
+  { id: 'apps', name: 'Apps', line: 'What each app does, how its tools work, and what it opens and saves.', groups: ['Files and reading', 'Office', 'Teamwork', 'Studio', 'Technical'] },
+  { id: 'reference', name: 'Reference', line: 'Shortcuts, formulas, settings and limits to look up, and help when something doesn’t work.', groups: ['Look up', 'Help'] },
+  { id: 'developers', name: 'Developers', line: 'Connect AI tools and scripts, run a server, or work on commonplace itself.', groups: ['Integrate', 'Under the hood', 'Contribute'] }
+].map((s) => ({ ...s, shelves: s.groups.map((g) => [g, [...APPS, ...PAGES].filter((p) => p.group === g)]) }))

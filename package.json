@@ -19,6 +19,7 @@
     "server": "node packages/server/bin/commonplace-server.js",
     "lint": "eslint apps packages scripts site test bench",
     "words": "node scripts/words.mjs",
+    "docs": "node scripts/docs.mjs",
     "site": "node site/build.mjs"
   },
   "engines": {

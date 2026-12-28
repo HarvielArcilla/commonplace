@@ -104,6 +104,7 @@ export function showShortcuts () {
   dialog({ title: $t('Keyboard shortcuts'), body, confirm: $t('Done'), cancel: null, wide: true })
 }
 
+// (Unless what's being edited has its own use for it: in code, it comments out a line.)
 document.addEventListener('keydown', (e) => {
-  if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === '/' || e.key === '?')) { e.preventDefault(); showShortcuts() }
+  if (!e.defaultPrevented && (e.metaKey || e.ctrlKey) && !e.altKey && (e.key === '/' || e.key === '?')) { e.preventDefault(); showShortcuts() }
 })

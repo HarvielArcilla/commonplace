@@ -10,7 +10,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Marked } from 'marked'
-import { APPS, APP_GROUPS, GUIDES, GUIDE_GROUPS } from './pages.mjs'
+import { APPS, SECTIONS } from './pages.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.dirname(here)
@@ -18,15 +18,13 @@ const REPO = 'https://github.com/HarvielArcilla/commonplace'
 const GET = `${REPO}/releases/latest`
 const FONTS = { 'instrument-serif-latin-400-normal.woff2': 'node_modules/@fontsource/instrument-serif/files', 'instrument-serif-latin-400-italic.woff2': 'node_modules/@fontsource/instrument-serif/files', 'SourceSerif4Variable-Roman.ttf.woff2': 'apps/desktop/renderer/fonts', 'SourceSerif4Variable-Italic.ttf.woff2': 'apps/desktop/renderer/fonts' }
 
-const first = GUIDES.filter((g) => g.group === GUIDE_GROUPS[0])
-const inGroups = (groups, pages) => groups.map((g) => [g, pages.filter((p) => p.group === g)])
-const SHELVES = [[GUIDE_GROUPS[0], first], ...inGroups(APP_GROUPS, APPS), ...inGroups(GUIDE_GROUPS.slice(1), GUIDES)]
-const ORDER = SHELVES.flatMap(([, pages]) => pages)
+const ORDER = SECTIONS.flatMap((s) => s.shelves.flatMap(([, pages]) => pages))
+const sectionOf = (p) => SECTIONS.find((s) => s.groups.includes(p.group))
 const byDoc = new Map(ORDER.map((p) => [p.doc, p]))
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
-const plain = (html) => html.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+const plain = (html) => html.replace(/<button[\s\S]*?<\/button>/g, '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
 
 // A heading's address, as GitHub makes it, so a link works in both places.
 const slug = (words) => words.trim().toLowerCase().replace(/[^\p{L}\p{N}\p{M}_\- ]/gu, '').replace(/ /g, '-')
@@ -64,9 +62,32 @@ function linkFrom (doc, href) {
   return `${REPO}/blob/main/${file}${hash}`
 }
 
-// A page's words: its name, the first paragraph, its picture, and the rest.
+// Color for the few languages shown: strings, numbers and comments.
+const HASH = new Set(['sh', 'python', 'powershell'])
+function colored (code, lang) {
+  if (!lang || lang === 'flowchart') return esc(code)
+  const parts = [/("(?:[^"\\\n]|\\.)*")(\s*:)?/, HASH.has(lang) ? /((?<=^|\s)#.*)/m : /((?!))/, /((?<![\w-])\d[\d.]*(?![\w-])|\b(?:true|false|null)\b)/]
+  const re = new RegExp(parts.map((p) => p.source).join('|'), 'gm')
+  let out = ''
+  let from = 0
+  for (const m of code.matchAll(re)) {
+    const kind = m[1] ? (m[2] ? 'name' : 'str') : m[3] ? 'note' : 'num'
+    const word = m[1] || m[3] || m[4]
+    out += `${esc(code.slice(from, m.index))}<i class="${kind}">${esc(word)}</i>`
+    from = m.index + word.length
+  }
+  return out + esc(code.slice(from))
+}
+
+// "Mod" is Ctrl, or ⌘ on a Mac: site.js changes it there.
+const mod = (html) => html.replace(/\bMod(?=\+)/g, '<span class="mod">Ctrl</span>')
+const keys = (html) => (html.startsWith('<kbd>') ? html : html.split(/(, then | then |, | or | and | to )/).map((x, i) => (i % 2 || !x ? x : `<kbd>${x.replace(/<\/?code>/g, '')}</kbd>`)).join(''))
+const NOTES = { NOTE: 'Note', IMPORTANT: 'Important', WARNING: 'Warning' }
+
+// A page's words: the first paragraph, the rest, and its headings.
 function wordsOf (doc) {
   const seen = new Map()
+  const heads = []
   const md = new Marked({
     renderer: {
       link ({ href, tokens }) { return `<a href="${esc(linkFrom(doc, href))}">${this.parser.parseInline(tokens)}</a>` },
@@ -77,25 +98,54 @@ function wordsOf (doc) {
         const n = seen.get(base) || 0
         seen.set(base, n + 1)
         const id = n ? `${base}-${n}` : base
+        if (depth > 1) heads.push({ id, depth, words: plain(words) })
         return `<h${depth} id="${id}"><a class="here" href="#${id}">${words}</a></h${depth}>\n`
       },
+      text (token) { return mod(token.tokens ? this.parser.parseInline(token.tokens) : token.escaped ? token.text : esc(token.text)) },
       table (token) {
-        const row = (cells, tag) => `<tr>${cells.map((c) => `<${tag}>${this.parser.parseInline(c.tokens)}</${tag}>`).join('')}</tr>`
+        const isKeys = token.header.map((c) => /^Keys?$/.test(c.text.trim()))
+        const row = (cells, tag) => `<tr>${cells.map((c, i) => { const words = this.parser.parseInline(c.tokens); return `<${tag}>${tag === 'td' && isKeys[i] ? keys(words) : words}</${tag}>` }).join('')}</tr>`
         const head = token.header.some((c) => c.text.trim()) ? `<thead>${row(token.header, 'th')}</thead>` : ''
         return `<div class="table"><table>${head}<tbody>${token.rows.map((r) => row(r, 'td')).join('')}</tbody></table></div>\n`
       },
-      // (Pages are ours, but a stray tag is shown, not run.)
-      html ({ text }) { return /^<(br|sub|sup|kbd)\b|^<\/(sub|sup|kbd)>/.test(text) ? text : esc(text) }
+      code ({ text, lang }) { return `<div class="code">${lang ? '<button type="button" class="copy">Copy</button>' : ''}<pre tabindex="0"><code>${colored(text, lang)}</code></pre></div>\n` },
+      blockquote ({ tokens }) {
+        const inside = this.parser.parse(tokens)
+        const m = /^<p>\[!(\w+)\]\s*/.exec(inside)
+        return m && NOTES[m[1]] ? `<aside class="callout ${m[1].toLowerCase()}"><b>${NOTES[m[1]]}</b><p>${inside.slice(m[0].length)}</aside>\n` : `<blockquote>${inside}</blockquote>\n`
+      },
+      // (Pages are ours, but a stray tag is shown, not run. Comments are for
+      // scripts/docs.mjs.)
+      html ({ text }) { return /^<!--[\s\S]*-->\s*$/.test(text) ? '' : /^<(br|sub|sup|kbd)\b|^<\/(sub|sup|kbd)>/.test(text) ? text : esc(text) }
     }
   })
   const html = md.parse(read(doc)).replace(/^<h1[\s\S]*?<\/h1>\s*/, '').replace(/<p>(<img class="shot"[^>]*>)<\/p>/g, '$1')
   const lead = /^<p>([\s\S]*?)<\/p>/.exec(html)
-  return lead ? { lead: lead[1], rest: html.slice(lead[0].length) } : { lead: '', rest: html }
+  return { lead: lead ? lead[1] : '', rest: lead ? html.slice(lead[0].length) : html, heads }
+}
+const known = new Map()
+const words = (p) => { if (!known.has(p)) known.set(p, wordsOf(p.doc)); return known.get(p) }
+
+// What the search looks through: each page, then each part of it.
+function searchable () {
+  const text = (html) => plain(html.replace(/<\/(p|li|td|th|h\d|div|pre)>/g, ' $&')).replace(/\s+/g, ' ').trim()
+  const out = []
+  for (const p of ORDER) {
+    const { lead, rest, heads } = words(p)
+    const parts = rest.split(/(?=<h[2-6] id=")/)
+    out.push([p.path, p.name, '', '', `${p.line}. ${text(lead)} ${/^<h[2-6] id/.test(parts[0]) ? '' : text(parts[0])}`])
+    for (const part of parts) {
+      const at = /^<h[2-6] id="([^"]+)"/.exec(part)?.[1]
+      if (at) out.push([p.path, p.name, at, heads.find((h) => h.id === at)?.words || '', text(part.replace(/^<h[\s\S]*?<\/h\d>/, ''))])
+    }
+  }
+  return `window.commonplaceIndex=${JSON.stringify(out)}\n`
 }
 
 const MARK = read('site/mark.svg').trim()
 
-function shell (up, { title, line, body }) {
+function shell (up, { title, line, body, at = null, doc = null }) {
+  const markdown = doc ? `\n  <link rel="alternate" type="text/markdown" href="${doc}">` : ''
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -103,62 +153,88 @@ function shell (up, { title, line, body }) {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${esc(title)}</title>
   <meta name="description" content="${esc(line)}">
-  <meta name="color-scheme" content="light dark">
+  <meta property="og:title" content="${esc(title)}">
+  <meta property="og:description" content="${esc(line)}">
+  <meta name="color-scheme" content="light dark">${markdown}
   <link rel="icon" type="image/png" href="${up}icon.png">
   <link rel="stylesheet" href="${up}site.css">
 </head>
-<body>
+<body data-up="${up}">
   <a class="skip" href="#main">Skip to content</a>
   <header class="top">
     <a class="brand" href="${up}index.html" aria-label="commonplace">${MARK}<span>commonplace</span></a>
-    <nav aria-label="Main">
-      <a href="${up}index.html#apps">Apps</a>
-      <a href="${up}index.html#guides">Guides</a>
-      <a href="${REPO}">GitHub</a>
+    <nav class="parts" aria-label="Documentation">${SECTIONS.map((s) => `<a href="${up}${s.id}/index.html"${s === at ? ' aria-current="true"' : ''}>${s.name}</a>`).join('')}</nav>
+    <div class="tools">
+      <button type="button" class="ask" aria-label="Search">${LENS}<span>Search</span><kbd><span class="mod">Ctrl</span> K</kbd></button>
+      <a class="github" href="${REPO}">GitHub</a>
       <a class="pill" href="${GET}">Download</a>
-    </nav>
+    </div>
   </header>
 ${body}
   <footer class="foot">
     <p>commonplace is free and open source, under the MIT license.</p>
-    <p>Made by <a href="https://harvielarcilla.github.io">Harviel Arcilla</a></p>
+    <p><a href="${REPO}/issues">Report a problem</a> <a href="${up}llms.txt">Text for AI tools</a> Made by <a href="https://harvielarcilla.github.io">Harviel Arcilla</a></p>
   </footer>
+  <dialog class="search" aria-label="Search the documentation">
+    <label><span class="sr">Search</span>${LENS}<input type="search" placeholder="Search the documentation" autocomplete="off" spellcheck="false"></label>
+    <div class="hits" role="listbox" aria-label="Results"></div>
+  </dialog>
   <script src="${up}site.js" defer></script>
 </body>
 </html>
 `
 }
+const LENS = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3.500 3.500"/></svg>'
 
 const tint = (p) => (p.color ? ` style="--c:${p.color}"` : '')
 
 function pageOf (p) {
-  const i = ORDER.indexOf(p)
-  const { lead, rest } = wordsOf(p.doc)
-  const turn = [[ORDER[i - 1], 'Previous', 'prev'], [ORDER[i + 1], 'Next', 'next']].filter(([to]) => to).map(([to, label, cls]) => `<a class="${cls}" href="../${to.path}.html"><small>${label}</small>${esc(to.name)}</a>`).join('')
-  const side = SHELVES.map(([g, pages]) => `<section><h2>${esc(g)}</h2><ul>${pages.map((x) => `<li><a href="../${x.path}.html"${x === p ? ' aria-current="page"' : ''}${tint(x)}>${x.icon || ''}${esc(x.name)}</a></li>`).join('')}</ul></section>`).join('')
+  const at = sectionOf(p)
+  const near = at.shelves.flatMap(([, pages]) => pages)
+  const i = near.indexOf(p)
+  const { lead, rest, heads } = words(p)
+  const turn = [[near[i - 1], 'Previous', 'prev'], [near[i + 1], 'Next', 'next']].filter(([to]) => to).map(([to, label, cls]) => `<a class="${cls}" href="../${to.path}.html"><small>${label}</small>${esc(to.name)}</a>`).join('')
+  const side = at.shelves.map(([g, pages]) => `<section><h2>${esc(g)}</h2><ul>${pages.map((x) => `<li><a href="../${x.path}.html"${x === p ? ' aria-current="page"' : ''}${tint(x)}>${x.icon || ''}${esc(x.name)}</a></li>`).join('')}</ul></section>`).join('')
+  const toc = heads.filter((h) => h.depth <= 3)
   return shell('../', {
     title: `${p.name} · commonplace`,
     line: `${p.name}: ${p.line}.`,
+    at,
+    doc: `${path.posix.basename(p.path)}.md`,
     body: `  <div class="frame"${tint(p)}>
-    <details class="side" open><summary>All pages</summary>
-      <label class="find"><span class="sr">Find a page</span><input type="search" placeholder="Go to…" autocomplete="off"></label>
-      <nav aria-label="Pages">${side}</nav>
-      <p class="none" hidden>No pages match.</p>
-    </details>
+    <details class="side" open><summary>${at.name}: all pages</summary><nav aria-label="Pages">${side}</nav></details>
     <main id="main">
+      <p class="crumbs"><a href="../${at.id}/index.html">${at.name}</a><span aria-hidden="true">/</span>${esc(p.group)}</p>
       <h1>${p.icon ? `<i class="spine">${p.icon}</i>` : ''}${esc(p.name)}</h1>
       <p class="lead">${lead}</p>
       <div class="words">${rest}</div>
-      <p class="edit"><a href="${REPO}/edit/main/${p.doc}">Suggest a change to this page</a></p>
+      <p class="edit"><a href="${REPO}/edit/main/${p.doc}">Suggest a change to this page</a><a href="${path.posix.basename(p.path)}.md">View as Markdown</a></p>
       <nav class="turn" aria-label="Previous and next">${turn}</nav>
     </main>
+    ${toc.length > 1 ? `<nav class="toc" aria-label="On this page"><h2>On this page</h2><ul>${toc.map((h) => `<li${h.depth > 2 ? ' class="sub"' : ''}><a href="#${h.id}">${esc(h.words)}</a></li>`).join('')}</ul></nav>` : ''}
   </div>`
   })
 }
 
+const books = (up, list) => `<ul class="shelf">${list.map((a) => `<li><a class="book"${tint(a)} href="${up}${a.path}.html">${a.icon}<b>${esc(a.name)}</b><span>${esc(a.line)}</span></a></li>`).join('')}</ul>`
+const entries = (up, list) => `<ul class="entries">${list.map((x) => `<li><a href="${up}${x.path}.html"><b>${esc(x.name)}</b><span>${esc(x.line)}</span></a></li>`).join('')}</ul>`
+
+// What's in one part of the site.
+const sectionPage = (s) => shell('../', {
+  title: `${s.name} · commonplace`,
+  line: s.line,
+  at: s,
+  body: `  <main id="main" class="home part">
+    <h1>${s.name}</h1>
+    <p class="lead">${esc(s.line)}</p>
+    ${s.shelves.map(([g, list]) => `<section><h2>${esc(g)}</h2>${(s.id === 'apps' ? books : entries)('../', list)}</section>`).join('\n    ')}
+  </main>`
+})
+
+const page = (at) => { const p = ORDER.find((x) => x.path === at); if (!p) throw new Error(`There’s no page at ${at}`); return p }
+const START = ['guide/getting-started', 'guide/sharing', 'guide/import', 'guide/recovery', 'guide/ai-tools', 'developers/overview'].map(page)
+
 function home () {
-  const shelves = inGroups(APP_GROUPS, APPS).map(([g, list]) => `<section class="shelf"><h3>${esc(g)}</h3><ul>${list.map((a) => `<li><a class="book"${tint(a)} href="${a.path}.html">${a.icon}<b>${esc(a.name)}</b><span>${esc(a.line)}</span></a></li>`).join('')}</ul></section>`).join('')
-  const guides = inGroups(GUIDE_GROUPS, GUIDES).map(([g, list]) => `<section><h3>${esc(g)}</h3><ul>${list.map((x) => `<li><a href="${x.path}.html"><b>${esc(x.name)}</b><span>${esc(x.line)}</span></a></li>`).join('')}</ul></section>`).join('')
   const line = 'A free, open-source office suite with no accounts and no central servers. Documents, sheets, slides, projects, photos, video, code and more in one shared drive.'
   return shell('', {
     title: 'commonplace: a free, open-source office suite',
@@ -176,15 +252,30 @@ function home () {
       <li><b>Works offline</b>Edits are saved locally first and merge when you reconnect.</li>
       <li><b>Standard file formats</b>Word, Excel, PowerPoint and OpenDocument files are edited in place.</li>
     </ul>
-    <section id="apps"><h2>Apps</h2>${shelves}</section>
-    <section id="guides"><h2>Guides</h2><div class="guides">${guides}</div></section>
+    <section id="start"><h2>Start with a guide</h2>${entries('', START)}<p class="more"><a href="guide/index.html">All guides</a><a href="reference/index.html">Reference</a></p></section>
+    <section id="apps"><h2>${APPS.length} apps, one drive</h2>${SECTIONS.find((s) => s.id === 'apps').shelves.map(([g, list]) => `<h3>${esc(g)}</h3>${books('', list)}`).join('')}</section>
   </main>`
   })
 }
 
+// The pages for programs that read: what there is, and each as Markdown
+// with links that work from anywhere.
+const SITE = 'https://harvielarcilla.github.io/commonplace'
+const llms = () => `# commonplace
+
+> A free, open-source office suite with no accounts and no central servers. Files sync directly between the computers of the people who use them.
+
+${SECTIONS.map((s) => `## ${s.name}\n\n${s.shelves.flatMap(([, list]) => list).map((p) => `- [${p.name}](${SITE}/${p.path}.md): ${p.line}`).join('\n')}`).join('\n\n')}
+`
+const markdown = (p) => read(p.doc).replace(/<!-- (from the code: [^>]*|end) -->\n*/g, '').replace(/\]\(([^)\s]+)\)/g, (all, href) => {
+  if (/^([a-z]+:|#)/i.test(href)) return all
+  const to = linkFrom(p.doc, href)
+  return `](${/^https:/.test(to) ? to : `${SITE}/${to.replace(/^\.\.\//, '').replace(/\.html(?=#|$)/, '.md')}`})`
+})
+
 // Every file of the site: where it goes -> what's in it, or where it's from.
 export function build () {
-  const out = new Map([['index.html', home()], ...ORDER.map((p) => [`${p.path}.html`, pageOf(p)])])
+  const out = new Map([['index.html', home()], ...SECTIONS.map((s) => [`${s.id}/index.html`, sectionPage(s)]), ...ORDER.map((p) => [`${p.path}.html`, pageOf(p)]), ...ORDER.map((p) => [`${p.path}.md`, markdown(p)]), ['search.js', searchable()], ['llms.txt', llms()]])
   for (const f of ['site.css', 'site.js', 'icon.png']) out.set(f, { from: `site/${f}` })
   for (const [f, dir] of Object.entries(FONTS)) out.set(`fonts/${f}`, { from: `${dir}/${f}` })
   for (const f of fs.readdirSync(path.join(root, 'docs/images')).filter((n) => n.endsWith('.webp'))) out.set(`img/${f}`, { from: `docs/images/${f}` })

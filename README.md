@@ -4,7 +4,9 @@
 
 **A free, open-source office suite with no accounts and no central servers.** Documents, spreadsheets, presentations, projects, photos, video, code and almost any other file, in one shared drive that syncs directly between the people who use it.
 
-[Download](#install) · [Documentation](https://harvielarcilla.github.io/commonplace/) · [Supported files](docs/FILES.md) · [Privacy](docs/PRIVACY.md) · [Security](docs/SECURITY.md)
+### [harvielarcilla.github.io/commonplace](https://harvielarcilla.github.io/commonplace/)
+
+[Download](#install) · [Guides](https://harvielarcilla.github.io/commonplace/guide/index.html) · [Apps](https://harvielarcilla.github.io/commonplace/apps/index.html) · [Reference](https://harvielarcilla.github.io/commonplace/reference/index.html) · [Developers](https://harvielarcilla.github.io/commonplace/developers/index.html)
 
 ![Two people editing a Word document in commonDocs, with a live cursor and a comment thread](docs/images/doc.webp)
 
@@ -39,7 +41,7 @@
 | **commonForms** | Forms whose responses only editors can read |
 | **commonBooks** and PDFs | Customizable reading, shared highlights, PDF forms, signatures and redaction |
 
-The [documentation](docs/README.md) describes each app in detail.
+The [website](https://harvielarcilla.github.io/commonplace/) documents every app in detail: its tools, shortcuts, file formats, limits, and what happens when several people edit at once. The same pages are in [docs](docs/README.md).
 
 ![A shared folder in commonDrive, shown as tiles with previews](docs/images/drive.webp)
 
@@ -136,7 +138,7 @@ A shared folder can also be stored as ordinary files on your computer (Markdown,
 
 ## AI tools
 
-**Settings → AI tools** connects Claude, Cursor or any other tool that supports MCP. A tool has no access until you grant it. You choose the files and folders, and whether the tool can read, suggest or edit. Its activity is listed, its edits can be undone, and it can’t share, delete or approve anything.
+**Settings → AI tools** connects Claude, Cursor or any other tool that supports MCP. A tool has no access until you grant it. You choose the files and folders, and whether the tool can read, suggest or edit. Its activity is listed, its edits can be undone, and it can’t share files, delete them or approve anything. The [MCP reference](https://harvielarcilla.github.io/commonplace/developers/mcp.html) describes every tool.
 
 ## Automations
 
@@ -243,37 +245,52 @@ Builds aren't signed with paid certificates. The macOS app is signed ad hoc (App
 ## Layout
 
 ```
-packages/core    identity, encryption, storage, sync engine, P2P transport
-packages/drive   commonDrive: the file index, search, background syncing, history, linked computers
-packages/formats reading and writing kinds of file: Office, OpenDocument, data, maps, archives
-packages/docs    commonDocs: the app descriptor, rich-text editor, comments and suggestions
-packages/sheets  commonSheets: workbook model, formula engine, .xlsx, .ods and .csv
-packages/slides  commonSlides: deck model, text-box editor, .pptx and .odp import and export
-packages/projects commonProjects: a folder with a goal and its work
-packages/tables  commonTables: typed columns, links, views, formulas, and Notion databases
-packages/tasks   tasks, sprints and plans
-packages/requests requests to a group, encrypted for the group
-packages/calendar commonCalendar: events, repeats, .ics
-packages/mail    commonMail: reading IMAP and saved mail
-packages/contacts commonContacts: address books, .vcf
-packages/whiteboard commonBoard: shapes, connectors and diagrams, drawing them as SVG
-packages/design  commonDesign: frames, images, components, exports of frames
-packages/paint   commonPaint: strokes on layers, fills and healing
-packages/video   commonVideo: the edits to a video, and mixing its sound
-packages/music   commonMusic: notes, sounds, effects, and playback
-packages/photos  commonPhotos: edits as a list, drawn on the graphics card
-packages/maps    commonMaps: places, routes and areas, GeoJSON on disk, GPX and KML
-packages/solids  commonSolids: steps, sketches and the solver, drawings, and STEP
-packages/forms   commonForms: questions, sealed answers, .csv
-packages/code    commonCode: code and plain text, the CodeMirror editor
-packages/notebook commonNotebook: cells, .ipynb, .Rmd and .qmd in place
-packages/server  always-on computers: encrypted copies (a relay) and full ones (a server)
-packages/words   the language system: messages, translations and their catalogs
-apps/desktop     Electron shell (background process + window UI)
-scripts/         one-step installers and launchers
-docs/            the documentation, published by site/
-site/            builds the documentation site
-test/            end-to-end sync, access, conflict, history, relay, recovery and app tests
+# Foundation
+packages/core         identity, encryption, storage, sync and connections
+packages/drive        commonDrive: files, folders, search, sharing and history
+packages/server       always-on computers, as relays and servers
+packages/formats      file formats that several apps share
+packages/words        messages and their translations
+packages/type         the typefaces that come with the app
+
+# Office
+packages/docs         commonDocs: documents, suggestions, Word and OpenDocument
+packages/sheets       commonSheets: workbooks, formulas, charts, Excel and CSV
+packages/dashboard    dashboards: tiles, queries and filters
+packages/slides       commonSlides: presentations, PowerPoint and OpenDocument
+packages/tables       commonTables: typed columns, links, views and pages
+packages/forms        commonForms: questions and sealed responses
+
+# Teamwork
+packages/projects     commonProjects: goals, sections and links
+packages/tasks        tasks, sprints, views and dependencies
+packages/requests     requests to a group
+packages/calendar     commonCalendar: events, repetition and .ics
+packages/mail         commonMail: IMAP, sending and saved mail
+packages/contacts     commonContacts: address books and .vcf
+packages/whiteboard   commonBoard: shapes, connectors and diagrams
+
+# Studio
+packages/design       commonDesign: frames, components, publications and motion
+packages/photos       commonPhotos: adjustments, layers and masks
+packages/paint        commonPaint: strokes, layers and healing
+packages/video        commonVideo: the timeline, tracking and sound
+packages/music        commonMusic: notes, sounds, effects and mixing
+packages/solids       commonSolids: sketches, steps, drawings and STEP
+
+# Technical
+packages/code         commonCode: the code and text editor
+packages/notebook     commonNotebook: cells, .ipynb, .Rmd and .qmd
+packages/maps         commonMaps: places, routes and areas
+
+# App and tools
+apps/desktop          the Electron app: background process and interface
+docs                  the documentation
+site                  builds the website from docs
+proofs                the merge rules, proved in Lean
+test                  tests of sync, access, recovery, formats and every app
+bench                 measurements of speed and memory
+scripts               installers, releases, translations and generated docs
 ```
 
 ## License

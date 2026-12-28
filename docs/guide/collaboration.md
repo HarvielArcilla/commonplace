@@ -1,33 +1,76 @@
 # Working together
 
-Live cursors, comments and calls work in every kind of file. Edits made offline merge when you reconnect.
+Cursors, comments, calls and version history work in every kind of file. This page covers what the apps have in common.
 
 ![A budget and a project in split view](../images/beside.webp)
 
-## Links
+## Edit at the same time
 
-Type `@` in a document, comment or task to link to a person, file or date. Point to a link to preview it. **Backlinks** in a file’s ••• menu lists the files that link to it. Linking to a file never shares it.
+You see each person’s cursor or selection with their name and color. Changes appear as they’re made, usually within a second.
 
-## Comments and activity
+You can also work without a connection. Your changes are saved on your computer and merge with everyone else’s when you’re back online. If two people changed the same value and only one can be kept, commonplace shows both and lets you choose.
 
-You can comment on a passage, cell, slide, task, event, shape or an entire file, and on a specific moment in a video, recording or song. **Activity** lists mentions, replies, comments on your files and newly shared files.
+To follow someone around a file, select their picture at the top.
 
-## Approvals
+## Comments
 
-**••• → Request approval or confirmation…** asks everyone who can comment, or the people you select, to approve a file or confirm that they have read it. Each response is signed, and shows whether the file has changed since. commonplace doesn’t track reading.
+Comment on a passage, cell, slide, task, shape or place, on a moment in a video or song, or on the entire file.
 
-## Chat and calls
+- Press Mod+Alt+M to comment on the selection.
+- Type `@` and a name to notify someone.
+- Choose **Resolve** when a discussion is finished. You can show resolved comments again.
 
-Each shared folder has a chat. Any file or shared folder can host a call with voice, camera and screen sharing, connected directly and encrypted end to end. A presenter can lead participants through files, and everyone can draw temporary marks on the page. To follow someone outside a call, select their picture at the top of a file.
+**Activity** in the sidebar lists mentions, replies, comments on your files, and files newly shared with you.
 
-## Transcription
+## Suggest changes
 
-**Transcribe** creates a page from a recording, a video or a call in progress, with speakers and times. During a call, everyone is notified. Transcription uses a speech model that is downloaded once (57 MB) and runs entirely on your computer. It supports about one hundred languages. Review the result, because names are often transcribed incorrectly.
+In commonDocs, switch to **Suggesting** to propose edits that others accept or reject. See [Suggest edits](../apps/docs.md#suggest-edits).
+
+## Link to anything
+
+Type `@` in a document, comment or task to link to a person, a file or a date. Point to a link to preview it. **Backlinks** in a file’s menu lists the files that link to it.
+
+Linking to a file never shares it. Someone without access sees that there’s a link, but can’t open it.
 
 ## Embedded content
 
-Charts, cells, slides, drawings, photos and tasks can be inserted in other files. Each item is a copy from the time it was inserted, and shows when the source has changed so that you can update it. Selected lines of a document can be sent to a project as tasks.
+Charts, cells, slides, drawings, photos, maps and tasks can be placed in other files with **From another file…**.
+
+Each one is a copy from the moment you inserted it. When the source changes, it shows that a newer version is available, and someone with access to the source can update it. That way a report doesn’t change without anyone noticing, and people can read it without access to the source.
+
+## Ask for approval
+
+**••• → Request approval or confirmation…** asks people to respond to a file:
+
+| Type | Each person |
+|---|---|
+| **Approval** | Approves, or requests changes and says why |
+| **Read confirmation** | Confirms that they’ve read it. commonplace doesn’t track reading |
+
+Responses are signed. If the file changes afterward, each response is marked as given to an earlier version, and you can ask again.
+
+![An approval request](../images/approve.webp)
+
+## Calls
+
+Any file or shared folder can host a call with voice, camera and screen sharing. Everyone with access can join.
+
+- **Present** leads others through a file, on their own screens.
+- **Draw** makes marks on the page that disappear by themselves.
+- **Transcribe** writes down who said what.
+
+Calls connect everyone to everyone else directly and are encrypted end to end, which suits small groups. A few restrictive networks can’t connect. Calls show your IP address to the other people in the call.
+
+## Transcribe
+
+**Transcribe** makes a page from a call, a recording or a video, with speakers and times. It uses a speech model that downloads once (57 MB) and runs on your computer, so the audio isn’t sent anywhere. It recognizes about one hundred languages.
+
+During a call, everyone is told that it’s being transcribed. Review the result, because names are often wrong.
 
 ## Quick notes
 
-Press Ctrl+J (⌘J) to write a note from anywhere. It’s saved under today’s date on your *Quick notes* page, or as a task.
+Press Mod+J anywhere to write a note. It’s saved under today’s date on your *Quick notes* page, or as a task in your inbox.
+
+## See what changed
+
+When you open a file that others have edited, choose **Show changes** to see the differences since your last visit. Open **••• → History** for every earlier version. See [Version history](../apps/drive.md#version-history).

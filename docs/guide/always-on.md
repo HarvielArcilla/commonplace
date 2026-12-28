@@ -20,25 +20,21 @@ What it keeps is your choice for each file or folder, under **Share**:
 | **Relay** | No | Stores encrypted copies and passes changes on. It can’t forge changes, because each one is signed |
 | **Server** | Yes | Is a member of the folder: keeps every file available, admits people and distributes keys while you’re away |
 
-You can switch at any time. The previous arrangement stays in place until the new one is complete. An organization can make an always-on computer an admin, so that people are admitted and given their folders at any hour. Either way, it keeps every folder of the organization and holds messages between members, which stay sealed.
+You can switch at any time. The previous arrangement stays in place until the new one is complete. An organization can make an always-on computer an admin, so that people are admitted and given their folders at any hour. Either way, it keeps every folder of the [organization](organizations.md) and holds messages between members, which stay sealed.
 
 ## Computers without a screen
 
-For Linux, use the 45 MB download, which includes everything it needs. Choose `arm64` for a 64-bit Raspberry Pi or an ARM server, and `x64` otherwise:
+For a home server, a small cloud server or a Raspberry Pi, use the server command. On Linux:
 
 ```sh
 curl -L https://github.com/HarvielArcilla/commonplace/releases/latest/download/commonplace-server-linux-x64.tar.gz | tar xz
 cd commonplace-server
 ./commonplace-server --name "Office"     # shows a code, then keeps files until stopped
-./commonplace-server --install           # starts automatically after every restart (as root: for the entire computer)
-./commonplace-server --update            # installs the latest version, verified against GitHub’s checksum
-./commonplace-server --help
+./commonplace-server --install           # starts automatically after every restart
 ```
 
-Add `--relay` to allow it to be a relay only. Settings → Always-on computers shows when a computer runs an older version than yours.
+[Server command](../developers/server.md) lists every option, how to update it, and how to run it on a private network.
 
-The desktop app includes the same server: `commonplace --server` on any system, or `npm run server` from a clone. As root, add `--no-sandbox` before `--server`; Electron requires it, and no web content runs in this mode.
+## Turn one off
 
-## Bootstrap nodes
-
-commonplace joins the network through Hyperswarm’s public bootstrap nodes, then remembers the computers it meets. To avoid depending on public nodes, run your own (`npx hyperdht --bootstrap --host <its public IP> --port 49737`) and add it under Settings → Network.
+Choose **Stop using** in its menu under **Settings → Always-on computers**. Your files stay with everyone who has them and sync directly again. If the computer is offline, turn it on first: it may hold changes that haven’t reached you yet.

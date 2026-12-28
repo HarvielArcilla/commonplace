@@ -1,18 +1,77 @@
 # commonPhotos
 
-commonPhotos edits photos collaboratively and without changing the original. Choose **Edit** for the Adjust, Presets, Crop, Heal and Layers tools (A, L, C, H, Y).
+commonPhotos adjusts, crops and retouches photos. Edits are stored beside the photo, so the original never changes, and several people can work on one photo at the same time.
 
 ![A mountain photo in commonPhotos with its light and color adjustments](../images/photo.webp)
 
-## Subject and background
+## Edit a photo
 
-Under **Layers**, remove, replace, blur or adjust the background, or adjust only the subject. The subject is found on your own computer, with nothing to download and nothing sent anywhere. The result is a mask like any other, so paint or erase to correct it. Images in commonDesign and commonSlides have **Remove background** too.
+Open a photo and choose **Edit**. The tools are at the side:
 
-## Tools
+| Tool | Key | What it’s for |
+|---|---|---|
+| Adjust | A | Light, color and detail across the photo |
+| Presets | L | A ready-made look, or a `.cube` LUT you import |
+| Crop | C | Shape, rotation and perspective |
+| Heal | H | Removing specks, blemishes and wires |
+| Layers | Y | Changes to part of the photo, text and images |
 
-- **Adjust** controls light, color, clarity, sharpness, haze, noise and bloom, with HSL by color, color wheels, curves, white balance and `.cube` LUTs. A waveform, RGB parade and vectorscope are available.
-- **Layers** apply an adjustment, blur, text or image to part of the photo, using brush, lasso, gradient or color range masks and standard blend modes.
-- **Crop** supports standard and custom aspect ratios, and perspective and lens correction.
-- **Heal** removes blemishes, and edits can be applied to other photos in the folder.
+Hold the compare button to see the original. **Revert to original** removes every edit.
 
-Export as `.jpg`, `.png` or `.webp`.
+## Adjust
+
+- **Light:** exposure, contrast, highlights, shadows and fade. **Auto** sets them for you.
+- **Color:** warmth, tint, saturation and vibrance. **Pick neutral gray** corrects a color cast from a spot that should be gray.
+- **Color wheels** tint shadows, midtones and highlights separately.
+- **Curve** adjusts tones overall or for red, green and blue.
+- **HSL by color** changes the hue, saturation or lightness of one color, such as only the blues.
+- Detail and effects are clarity, sharpness, dehaze, noise reduction, bloom, vignette and grain.
+
+A histogram, waveform, RGB parade and color wheel show how tones are distributed.
+
+## Adjust part of a photo
+
+A layer changes only the area under its mask.
+
+1. Under **Layers**, choose how to select the area: **Subject**, **Background**, **Brush**, **Lasso**, **Linear gradient**, **Radial gradient** or **Color range…**.
+2. Set its light, color, detail or blur.
+3. Refine the mask with **Paint** and **Erase**, or hold Alt while painting to erase.
+
+**Subject and background** finds the subject on your own computer. It can remove the background, replace it with a color, or blur it.
+
+Layers can also hold text, images, colors and gradients, with 12 blend modes.
+
+## Crop
+
+Choose a standard shape or enter your own. **Straighten**, **Vertical perspective**, **Horizontal perspective** and **Lens distortion** correct the picture, and **Crop out empty corners** tidies the result.
+
+## Heal
+
+Click a blemish and it’s filled to match its surroundings. Drag the dotted circle to copy from somewhere else.
+
+## Edit many photos
+
+**Apply to other photos…** copies the light, color and preset to other photos in the folder, with or without the crop. Each is saved as a new image.
+
+## Save
+
+| Choice | Result |
+|---|---|
+| Save | The photo is updated, and the earlier version is kept in its history |
+| Save as a new image | A new file next to this one |
+| Save a copy… | Choose the format, quality and longest side |
+
+Exports are `.jpg`, `.png` and `.webp`. Use `.png` or `.webp` to keep a transparent background.
+
+## Files and limits
+
+Edits `.jpg`, `.png` and `.webp`. Camera RAW files (`.cr2`, `.cr3`, `.nef`, `.arw`, `.dng`, `.raf` and more) open using the preview that the camera stored in them. A photo can have up to 24 layers and 300 corrections.
+
+## Keyboard shortcuts
+
+| Keys | Action |
+|---|---|
+| A, L, C, H, Y | Adjust, Presets, Crop, Heal, Layers |
+| Mod+0, Mod+1 | Fit to window, actual size |
+| Space, then drag | Move around while zoomed in |
+| Mod+Z | Undo |
