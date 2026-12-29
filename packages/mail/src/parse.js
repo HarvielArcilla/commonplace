@@ -87,6 +87,12 @@ const HOW = { skipImageLinks: true, skipTextToHtml: true, skipTextLinks: true, s
 const MAX_ICS = 64 * 1024
 const calendarIn = (m) => { const a = (m.attachments || []).find((x) => /^(text\/calendar|application\/ics)/i.test(x.contentType || '') && x.size <= MAX_ICS); return a ? a.content.toString('utf8') : null }
 
+// Sent by a program: a list, a newsletter, an automatic answer.
+const automatic = (m) => {
+  const h = (name) => String(m.headers?.get(name) ?? '').toLowerCase()
+  return (h('auto-submitted') && h('auto-submitted') !== 'no') || /^(bulk|junk|list|auto_reply)/.test(h('precedence')) || m.headers?.has('list') || m.headers?.has('x-autoreply') || h('x-auto-response-suppress').includes('all')
+}
+
 // One message's bytes -> what we keep of it.
 export async function parseMessage (bytes) {
   const m = await simpleParser(bytes, HOW)
@@ -107,6 +113,7 @@ export async function parseMessage (bytes) {
     snippet: text.slice(0, 4000).replace(/\s*\[(https?|mailto):[^\]]*\]/g, '').replace(/\s+/g, ' ').trim().slice(0, 160),
     attachments: (m.attachments || []).filter((a) => a.contentDisposition !== 'inline' || !a.contentId).map((a) => ({ name: a.filename || 'attachment', type: a.contentType || '', size: a.size || 0 })),
     ...(calendarIn(m) ? { ics: calendarIn(m) } : {}),
+    ...(automatic(m) ? { auto: true } : {}),
     cut: words.length > MAX_TEXT || (typeof m.html === 'string' && m.html.length > MAX_HTML)
   }
 }

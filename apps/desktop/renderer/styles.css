@@ -3729,6 +3729,14 @@ body:is(.nav-folded, .nav-narrow) .nav-in { padding-left: 0; }
 
 /* commonMail: writing, and working through it together */
 .mail-work { display: flex; align-items: center; gap: 10px; max-width: 760px; margin: -8px 0 14px; font: 13px var(--ui); color: var(--ink-soft); }
+.mail-work .spacer { flex: 1; }
+.mail-work .tool { width: 30px; height: 30px; }
+.mail-folders { display: grid; gap: 2px; max-height: 320px; overflow: auto; }
+.ways { display: grid; gap: 8px; }
+.way { display: grid; gap: 2px; text-align: left; padding: 13px 16px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper-raised); color: var(--ink); cursor: pointer; font: 13.5px/1.4 var(--ui); }
+.way b { font: 20px/1.2 var(--display); font-weight: 400; }
+.way span { color: var(--ink-soft); }
+.way:hover { border-color: var(--ink-faint); }
 .mail-give { display: flex; align-items: center; gap: 6px; }
 .mail-give select { font: 13px var(--ui); color: var(--ink); background: transparent; border: 1px solid var(--rule); border-radius: 6px; padding: 3px 6px; }
 .mail-subject .chip { margin-left: 6px; vertical-align: 1px; }

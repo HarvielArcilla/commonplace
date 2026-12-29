@@ -22,7 +22,7 @@ const addr = (a) => (a.name && a.address ? `${a.name} <${a.address}>` : a.name |
 // createReader({ docId, empty, saveAttachment, team })
 //   -> { root, show(messages), redraw(), pick(id) }
 // team: what a shared mailbox adds (mail-view.js): { gather(threads): the ones
-// to list; picked(t): one was opened; mark(t), bar(t), below(t), card(m): parts to put in, or null }.
+// to list; picked(t): one was opened; key(t, event): a key pressed on one in the list; mark(t), bar(t), below(t), card(m): parts to put in, or null }.
 
 // Who someone is: as your contacts have them, or as the mail says.
 const who = (a) => knownEmail(a?.address)?.name || rawWho(a)
@@ -37,7 +37,7 @@ export function createReader ({ docId, empty = $t('No mail yet.'), saveAttachmen
   // (Your contacts, read now and then: names for senders, and who's new.)
   contacts().then(() => { if (r.threads.length) { drawList(r); if (r.picked) pick(r, r.picked) } })
   r.show = (messages) => {
-    const sig = messages.length + ':' + (messages[0]?.id || '') + ':' + messages.reduce((n, m) => n + (m.date || 0), 0)
+    const sig = messages.map((m) => `${m.id} ${m.folder || ''} ${m.left ? 1 : 0}${m.seen === false ? 1 : 0}${m.said || ''}`).join()
     if (sig === r.sig) return
     r.sig = sig
     r.list = messages
@@ -75,6 +75,7 @@ function drawList (r) {
         onclick: () => pick(r, t.id),
         onkeydown: (e) => {
           if (e.key === 'Enter') pick(r, t.id)
+          r.team?.key?.(t, e)
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); (e.key === 'ArrowDown' ? e.currentTarget.nextElementSibling : e.currentTarget.previousElementSibling)?.focus() }
         }
       },

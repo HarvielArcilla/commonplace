@@ -7,6 +7,7 @@ import { SAYS, readInvite } from '@commonplace/calendar/invites'
 import { addNote, dropNote, readNotes, setWork } from '@commonplace/mail/drafts'
 import { ago, cleanError, dialog, el, selectField, toast } from './ui.js'
 import { members } from './task-common.js'
+import { filingTools } from './mail-filing.js'
 import { atMenu } from './at-menu.js'
 import { cp, state } from './state.js'
 
@@ -23,7 +24,8 @@ export function workBar (v, t) {
       ...people.map((p) => el('option', { value: p.userId, selected: p.userId === w.who || null }, p.userId === state.me.userId ? $t('{name} (you)', { name: p.name }) : p.name)),
       w.who && !people.some((p) => p.userId === w.who) ? el('option', { value: w.who, selected: true }, w.whoName || $t('Someone')) : null)),
     v.writable ? el('button', { type: 'button', class: `btn btn-small${w.done ? '' : ' btn-quiet'}`, 'aria-pressed': String(w.done), onclick: () => setWork(v.ydoc, t.messages, { done: w.done ? null : Date.now(), doneBy: w.done ? null : state.me.name }) }, w.done ? $t('Done') : $t('Mark as done')) : null,
-    w.done && w.doneBy ? el('span', { class: 'mail-note' }, $t('by {doneBy}', { doneBy: w.doneBy })) : null)
+    w.done && w.doneBy ? el('span', { class: 'mail-note' }, $t('by {doneBy}', { doneBy: w.doneBy })) : null,
+    el('span', { class: 'spacer' }), ...filingTools(v, t))
 }
 
 // In the list: whose it is, and done.

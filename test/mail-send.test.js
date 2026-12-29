@@ -41,7 +41,7 @@ function computer ({ name, id, docs, smtp: out = null, others = false, password 
   engine.access = () => ({ role: 'editor' })
   const drive = { engine, device: { id, name }, identity: { userId: id, name }, getDoc: (docId) => docs[docId] || null, list: () => Object.entries(docs).map(([docId, d]) => ({ docId, kind: d.kind, role: 'editor' })) }
   const has = out ? { account: { host: '127.0.0.1', user: me }, smtp: out, others } : null
-  const outbox = new Outbox({ drive, signIn: (docId) => (docId === 'box' ? has : null), connected: () => (has ? ['box'] : []), password: () => password, doc: (docId) => docs[docId] })
+  const outbox = new Outbox({ drive, signIn: (docId) => (docId === 'box' ? has : null), connected: () => (has ? ['box'] : []), key: async () => { await new Promise((resolve) => setTimeout(resolve, 5)); return password }, look: () => {}, _keep: (_id, how) => Object.assign(has, how), doc: (docId) => docs[docId] })
   return { outbox, drive }
 }
 const mailbox = () => ({ kind: 'mail', ydoc: new Y.Doc() })
@@ -269,4 +269,31 @@ test('who’s asked, and what they say, is kept in an .ics file', async () => {
   const again = new Y.Doc()
   await openIcs(again, saved)
   assert.deepEqual(guestsOf(readEvent(again, id)).map((g) => [g.address, g.says]), [['ann@example.org', ''], ['tom@example.org', 'no']])
+})
+
+test('pressed twice, a message goes once', async () => {
+  const server = await smtp()
+  const box = mailbox()
+  const { outbox } = computer({ name: 'Maya', id: 'maya', docs: { box }, smtp: server.account })
+  const id = newDraft(box.ydoc, { byName: 'Maya', to: 'tom@example.org', subject: 'Once', text: 'Hi' })
+  await Promise.all([outbox.send('box', id), outbox.send('box', id)])
+  assert.equal(server.got.length, 1)
+  await server.close()
+})
+
+test('while somebody’s away, each person who writes is told once, and robots aren’t', async () => {
+  const server = await smtp()
+  const box = mailbox()
+  const { outbox } = computer({ name: 'Maya', id: 'maya', docs: { box }, smtp: server.account })
+  outbox.mail._keep('box', { away: { on: true, words: 'Back on Monday.' } })
+  const from = async (id, who, more = '') => ({ ...(await parseMessage(Buffer.from(`From: ${who}\r\nTo: ${me}\r\nSubject: Seeds\r\nMessage-ID: <${id}@example.org>\r\nDate: ${new Date().toUTCString()}\r\n${more}\r\nWhen?`))), id })
+  addMessages(box.ydoc, [await from('a', 'tom@example.org'), await from('b', 'tom@example.org'), await from('c', 'list@example.org', 'Precedence: list\r\n')])
+  await outbox.away('box', box.ydoc, ['a', 'b', 'c'])
+  await outbox.away('box', box.ydoc, ['a'])
+  assert.deepEqual(server.got.map((g) => g.to), [['tom@example.org']])
+  const m = await parseMessage(server.got[0].raw)
+  assert.match(m.text, /Back on Monday/)
+  assert.equal(m.auto, true) // (so whatever reads it doesn't answer)
+  assert.equal(m.inReplyTo, '<a@example.org>')
+  await server.close()
 })

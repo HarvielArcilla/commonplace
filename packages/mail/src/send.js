@@ -1,5 +1,5 @@
-// Sending through the account's own SMTP server. Node only. The password is
-// passed in by the desktop app, which keeps it. Never in the clear: port 465
+// Sending through the account's own SMTP server. Node only. What it signs in
+// with is passed in by the desktop app, which keeps it. Never in the clear: port 465
 // is encrypted from the start, and any other has to upgrade before signing
 // in (only a server on this very computer may skip that, for testing).
 
@@ -11,13 +11,13 @@ import { client, explain, isLocal } from './imap.js'
 
 export const MAX_SENT_BYTES = 24 * 1024 * 1024 // what most servers take
 
-const through = ({ host, port, user }, password) => nodemailer.createTransport({
+const through = ({ host, port, user }, key) => nodemailer.createTransport({
   host,
   port: Number(port) || 465,
   secure: Number(port) === 465,
   requireTLS: Number(port) !== 465 && !isLocal(host),
   ignoreTLS: isLocal(host) && Number(port) !== 465,
-  auth: user ? { user, pass: password } : undefined,
+  auth: !user ? undefined : key?.token ? { type: 'OAuth2', user, accessToken: key.token } : { user, pass: key },
   connectionTimeout: 20000,
   greetingTimeout: 15000,
   socketTimeout: 60000,
@@ -26,8 +26,8 @@ const through = ({ host, port, user }, password) => nodemailer.createTransport({
   disableUrlAccess: true
 })
 
-export async function trySmtp (smtp, password) {
-  const t = through(smtp, password)
+export async function trySmtp (smtp, key) {
+  const t = through(smtp, key)
   try { await t.verify(); return { ok: true } } catch (err) { return { ok: false, error: explain(err) } } finally { t.close() }
 }
 
@@ -63,6 +63,7 @@ export function messageOf (draft, { words, account, name = '', files = [], id })
     messageId: `<${id}.${draft.at}@commonplace.${String(account.user).split('@')[1] || 'local'}>`,
     ...(draft.answers?.messageId ? { inReplyTo: draft.answers.messageId, references: draft.answers.references } : {}),
     ...(draft.ics ? { icalEvent: { method: draft.method || 'REQUEST', content: draft.ics } } : {}),
+    ...(draft.auto ? { headers: { 'Auto-Submitted': 'auto-replied', 'X-Auto-Response-Suppress': 'All', Precedence: 'bulk' } } : {}),
     attachments: files.map((f) => ({ filename: f.name, content: f.content })),
     disableFileAccess: true,
     disableUrlAccess: true
@@ -72,14 +73,14 @@ export function messageOf (draft, { words, account, name = '', files = [], id })
 // -> { raw, refused }: the message as it went, to keep a copy of, and who the
 // server wouldn't take it for. An error is `unsure` if the line went dead with
 // the message on its way: then nobody knows whether it arrived.
-export async function sendMessage (smtp, password, message) {
+export async function sendMessage (smtp, key, message) {
   // (Who had a copy without the others knowing is for the server, and not in
   // the message.)
   const { bcc, ...open } = message
   const raw = await new Promise((resolve, reject) => nodemailer.createTransport({ streamTransport: true, buffer: true, newline: 'windows' }).sendMail(open, (err, info) => (err ? reject(err) : resolve(info.message))))
   if (raw.length > MAX_SENT_BYTES) throw new Error($t('This message is too large for email. Share the files instead, and send a link.'))
   const people = [message.to, message.cc, bcc].flat().filter(Boolean).map((p) => p.address)
-  const t = through(smtp, password)
+  const t = through(smtp, key)
   try {
     let begun = false
     const words = new Readable({ read () { begun = true; this.push(raw); this.push(null) } })
@@ -90,9 +91,9 @@ export async function sendMessage (smtp, password, message) {
 
 // A copy in the account's own Sent folder, where the server doesn't put one
 // there itself.
-export async function keepSent (account, password, raw) {
+export async function keepSent (account, key, raw) {
   if (/(gmail|googlemail|outlook|office365)\.com$/.test(account.host)) return false
-  const c = client(account, password)
+  const c = client(account, key)
   try {
     await c.connect()
     const sent = (await c.list()).find((b) => b.specialUse === '\\Sent') || null

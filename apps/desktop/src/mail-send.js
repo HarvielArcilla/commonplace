@@ -8,6 +8,7 @@ import { addMessages, messagesMap } from '@commonplace/mail/model'
 import { askToSend, dropDraft, FAILED, filesOf, GOING, MOST_A_DAY, newDraft, notReady, readDraft, readDrafts, SENT, setDraft, UNSURE, WAITING, wordsFor } from '@commonplace/mail/drafts'
 import { sendMessage, keepSent, messageOf } from '@commonplace/mail/send'
 import { explain } from '@commonplace/mail/imap'
+import { AGAIN_AFTER, whoToTell } from '@commonplace/mail/filing'
 import { parseMessage } from '@commonplace/mail/parse'
 import { readEvent, updateEvent } from '@commonplace/calendar/model'
 import { ANSWERS, guestsOf, inviteIcs, readInvite, replyIcs, takeAnswer, takeInvite } from '@commonplace/calendar/invites'
@@ -23,7 +24,7 @@ export class Outbox {
     this.asked = [] // when others' were sent
     this.heard = (docId) => {
       if (!this.mail.signIn(docId) || this.soon) return
-      this.soon = setTimeout(() => { this.soon = null; for (const id of this.mail.connected()) this.look(id) }, 300)
+      this.soon = setTimeout(() => { this.soon = null; for (const id of this.mail.connected()) { this.look(id); this.mail.look(id) } }, 300)
       this.soon.unref?.()
     }
     this.drive.engine.on('update', this.heard)
@@ -69,16 +70,16 @@ export class Outbox {
 
   async _go (docId, doc, d) {
     const has = this.mail.signIn(docId)
-    const password = this.mail.password(docId)
-    if (!password) throw new Error($t('This computer’s keychain didn’t return the password. Connect the account again.'))
-    this.going.add(d.id)
+    this.going.add(d.id) // (first of all, and at once: whoever asks again finds it going)
     const fail = (state, error) => { setDraft(doc.ydoc, d.id, { state, error }); throw new Error(error) }
     try {
+      const key = await this.mail.key(docId)
+      if (!key) throw new Error($t('This computer’s keychain didn’t return the password. Connect the account again.'))
       setDraft(doc.ydoc, d.id, { state: GOING, keeper: this.drive.device.id, error: null })
       const files = filesOf(doc.ydoc, d.id).map((f) => ({ name: f.name, content: Buffer.from(f.bytes) }))
       const message = messageOf(d, { words: wordsFor(doc.ydoc, d.id)?.toString() || '', account: { ...has.account, name: has.name, signature: has.signature }, files, id: randomUUID() })
       let sent
-      try { sent = await sendMessage(has.smtp, password, message) } catch (err) {
+      try { sent = await sendMessage(has.smtp, key, message) } catch (err) {
         return fail(err.unsure ? UNSURE : FAILED, err.unsure ? $t('The connection was lost while sending. Check the account’s Sent mail before sending it again.') : explain(err))
       }
       const m = await parseMessage(sent.raw)
@@ -86,9 +87,29 @@ export class Outbox {
         addMessages(doc.ydoc, [{ ...m, id: `out-${d.id}`, seen: true, folder: '', sentFrom: has.account.user, sentBy: d.askedName || d.byName || this.me.byName }])
         dropDraft(doc.ydoc, d.id)
       }, 'local')
-      keepSent(has.account, password, sent.raw).catch(() => {})
+      keepSent(has.account, key, sent.raw).catch(() => {})
       if (sent.refused.length) return { refused: sent.refused }
     } finally { this.going.delete(d.id) }
+  }
+
+  // Tells whoever wrote that nobody's there now, if that's turned on: once in
+  // a while each (filing.js says who).
+  async away (docId, ydoc, fresh) {
+    for (const id of fresh) {
+      const has = this.mail.signIn(docId)
+      if (!has?.away?.on || !has.away.words.trim() || !has.smtp || this._tooMany()) return
+      const m = messagesMap(ydoc).get(id)
+      const to = whoToTell(m, { mine: has.account.user, away: has.away, told: has.told })
+      if (!to) continue
+      // (Said before it's sent: once too few is better than twice.)
+      const told = Object.fromEntries(Object.entries(has.told || {}).filter(([, at]) => at > Date.now() - AGAIN_AFTER))
+      this.mail._keep(docId, { told: { ...told, [to]: Date.now() } })
+      this.asked.push(Date.now())
+      const key = await this.mail.key(docId).catch(() => null)
+      if (!key) return
+      const draft = { to, at: Date.now(), auto: true, subject: has.away.subject || $t('Automatic reply: {subject}', { subject: m.subject || '' }).trim(), answers: { messageId: m.messageId, references: [m.messageId].filter(Boolean) } }
+      await sendMessage(has.smtp, key, messageOf(draft, { words: has.away.words, account: { ...has.account, name: has.name }, id: randomUUID() })).catch(() => {})
+    }
   }
 
   // ---- invitations -------------------------------------------------------------------

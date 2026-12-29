@@ -8,7 +8,8 @@
     "./parse": "./src/parse.js",
     "./imap": "./src/imap.js",
     "./drafts": "./src/drafts.js",
-    "./send": "./src/send.js"
+    "./send": "./src/send.js",
+    "./filing": "./src/filing.js"
   },
   "dependencies": {
     "@commonplace/core": "0.1.0",

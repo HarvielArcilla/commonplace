@@ -10,7 +10,7 @@
 //        with a draft, in the mailbox itself, so whichever computer sends it
 //        has it. Gone once it's sent.
 //   ydoc.getMap('mail.work')    fields, by the id of a message in the
-//        conversation: who, whoName, done, doneBy, at
+//        conversation: who, whoName, done, doneBy, later (when it's back), at
 //   ydoc.getMap('mail.notes')   id -> { on: a message's id, by, name, at, text }:
 //        what the team says to each other. Never sent.
 //
@@ -113,19 +113,19 @@ export function forward (m) {
 // ---- the inbox, as work ------------------------------------------------------------
 
 export const readWork = (ydoc) => gather(ydoc.getMap(WORK), 'at')
-// How a conversation stands: { who, whoName, done }. (Said on any message in
-// it, and the last to be said counts. One that's done and then has a new
-// message isn't done any more.)
-export function workOn (work, messages) {
+// How a conversation stands: { who, whoName, done, later }. (Said on any
+// message in it, and the last to be said counts. One that's done, or put off
+// until later, and then has a new message is back.)
+export function workOn (work, messages, now = Date.now()) {
   const said = messages.map((m) => work.get(m.id)).filter(Boolean).sort((a, b) => (b.at || 0) - (a.at || 0))[0]
-  if (!said) return { who: null, whoName: null, done: false }
+  if (!said) return { who: null, whoName: null, done: false, later: null }
   const last = Math.max(...messages.filter((m) => !m.sentFrom).map((m) => m.date || 0))
-  return { who: said.who || null, whoName: said.whoName || null, done: Boolean(said.done && said.done >= last), doneBy: said.doneBy || null }
+  return { who: said.who || null, whoName: said.whoName || null, done: Boolean(said.done && said.done >= last), doneBy: said.doneBy || null, later: said.later > now && said.at >= last ? said.later : null }
 }
 export function setWork (ydoc, messages, fields) {
   ydoc.transact(() => {
     const now = workOn(readWork(ydoc), messages)
-    put(ydoc.getMap(WORK), messages[0].id, { who: now.who, whoName: now.whoName, done: now.done ? Date.now() : null, doneBy: now.doneBy, ...fields, at: Date.now() })
+    put(ydoc.getMap(WORK), messages[0].id, { who: now.who, whoName: now.whoName, done: now.done ? Date.now() : null, doneBy: now.doneBy, later: now.later, ...fields, at: Date.now() })
   }, 'local')
 }
 

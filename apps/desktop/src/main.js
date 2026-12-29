@@ -41,6 +41,7 @@ import { Databases } from './databases.js'
 import { Typesetter } from './tex/index.js'
 import { mergeContacts } from '@commonplace/contacts/model'
 import { parseVcf } from '@commonplace/contacts/vcard'
+import { WebSignIn } from './web-sign-in.js'
 import { Mail } from './mail.js'
 import { importIcs } from '@commonplace/calendar/ics'
 import { looksLikeText, decodeText, MAX_CODE_BYTES } from '@commonplace/code'
@@ -80,6 +81,7 @@ import { registerExporting } from './ipc/exporting.js'
 import { registerViewing } from './ipc/viewing.js'
 import { registerLocal } from './ipc/local.js'
 import { registerHelpers } from './ipc/helpers.js'
+import { registerMail } from './ipc/mail.js'
 import { registerWebLinks, showThroughLinks } from './ipc/web-links.js'
 import { registerRunning } from './ipc/running.js'
 import { registerMedia } from './ipc/media.js'
@@ -120,6 +122,7 @@ let updates = null
 let drive = null
 let tell = null // tells the window what changed (tell-window.js)
 let mail = null // commonMail's sign-ins and fetching, here (mail.js)
+let webSignIn = null // signing in with Microsoft or Google (web-sign-in.js)
 let localFolders = null // On this computer: folders shown as they are
 const databases = new Databases()
 const git = new Git()
@@ -757,6 +760,7 @@ const main = {
   get backups () { return backups },
   get win () { return win },
   get mail () { return mail },
+  get webSignIn () { return webSignIn },
   get localFolders () { return localFolders },
   get localDocs () { return localDocs },
   get ai () { return ai },
@@ -1017,6 +1021,7 @@ function registerIpc () {
   registerViewing(handle, main)
   registerLocal(handle, main)
   registerHelpers(handle, main)
+  registerMail(handle, main)
   registerRunning(handle, main)
   registerMedia(handle, main)
 
@@ -1030,26 +1035,6 @@ function registerIpc () {
     if (canceled || !filePaths[0]) return false
     await drive.uploadVersion(docId, filePaths[0])
     return true
-  })
-  // commonMail: connecting a mailbox here, fetching, archives, attachments.
-  handle('mail:status', (_e, docId) => mail.status(docId))
-  handle('mail:connect', (_e, docId, details) => mail.connect(docId, details || {}))
-  handle('mail:forget', (_e, docId) => mail.forget(docId))
-  handle('mail:sync', (_e, docId, how) => mail.sync(docId, { older: Boolean(how?.older) }))
-  handle('mail:others', (_e, docId, on) => mail.letOthers(docId, on))
-  handle('mail:signature', (_e, docId, words) => mail.sign(docId, words))
-  handle('mail:send', (_e, docId, draftId) => mail.outbox.send(docId, String(draftId)))
-  handle('mail:mailboxes', () => mail.outbox.mailboxes())
-  handle('mail:invite', (_e, calendarId, eventId, mailboxId, how) => mail.outbox.invite(calendarId, String(eventId), mailboxId, { off: Boolean(how?.off) }))
-  handle('mail:answer', (_e, docId, messageId, says, calendarId) => mail.outbox.answer(docId, String(messageId), says, calendarId))
-  handle('mail:archive', (_e, docId) => mail.readArchive(docId))
-  handle('mail:attachment', async (_e, docId, messageId, index) => {
-    const a = await mail.attachment(docId, String(messageId), Number(index))
-    if (!a) throw new Error($t('The attachment couldn’t be found.'))
-    const { canceled, filePath } = await dialog.showSaveDialog(win, { title: $t('Save attachment'), defaultPath: path.join(app.getPath('downloads'), safeFileName(a.name)) })
-    if (canceled || !filePath) return null
-    await fs.writeFile(filePath, a.content)
-    return path.basename(filePath)
   })
   handle('files:approve', (_e, docId) => drive.approveDownload(docId))
   handle('files:removeCopy', (_e, docId) => drive.removeDownloadedCopy(docId))
@@ -1443,7 +1428,8 @@ async function startDrive () {
   drive = new Drive({ dataDir: app.getPath('userData'), storageKey, filesRoot: process.env.COMMONPLACE_FILES_ROOT || path.join(app.getPath('home'), 'commonplace'), shownWhole, apps: APPS, swarm: swarmOptions(), history: pause ? { idleMs: pause } : {}, makeThumb, clearTemp, readWords: wordsOf, wordsShown: { may: mayShowWords, read: wordsShown, when: () => readSettings().readPictures !== false && !powerMonitor.isOnBatteryPower() }, appVersion: app.getVersion() })
   storedDocs = new StoredDocs({ drive, apps: new Map(APPS.map((a) => [a.kind, a])) })
   drive.on('error', (err) => console.error('[commonplace]', err))
-  mail = new Mail(drive)
+  webSignIn = new WebSignIn({ open: openExternal, saved: { get: () => readSettings().signInApps || {}, set: (signInApps) => writeSettings({ signInApps }) } })
+  mail = new Mail(drive, webSignIn)
   await localDocs?.destroy()
   localFolders = new LocalFolders({ dataDir: app.getPath('userData'), trash: (p) => shell.trashItem(p) })
   localDocs = new LocalDocs({ folders: localFolders, apps: drive.appsByType, send })

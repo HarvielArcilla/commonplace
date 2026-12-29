@@ -30,12 +30,12 @@ export function addMessages (ydoc, list) {
   ydoc.transact(() => { for (const m of list) if (!map.has(m.id)) map.set(m.id, m) }, 'local')
 }
 
-// Read by somebody here: read, for everyone with the mailbox. (The mail
-// server isn't told.)
+// Read by somebody here: read, for everyone with the mailbox. tell: the mail
+// server isn't told yet (imap.js does, where it may).
 export function markSeen (ydoc, list) {
   const map = messagesMap(ydoc)
   const fresh = list.filter((m) => map.get(m.id)?.seen === false)
-  if (fresh.length) ydoc.transact(() => { for (const m of fresh) map.set(m.id, { ...map.get(m.id), seen: true }) }, 'local')
+  if (fresh.length) ydoc.transact(() => { for (const m of fresh) map.set(m.id, { ...map.get(m.id), seen: true, tell: true }) }, 'local')
 }
 
 // Messages gathered into conversations: by the references they carry,
@@ -65,9 +65,10 @@ export const who = (a) => a?.name || a?.address || $t('Unknown sender')
 // The server an account sends through, as far as one can guess.
 export function smtpFor (user, imapHost) {
   const domain = String(user).toLowerCase().split('@')[1] || ''
-  const known = [[/^(gmail|googlemail)\.com$/, 'smtp.gmail.com', 465], [/^(icloud|me|mac)\.com$/, 'smtp.mail.me.com', 587], [/^yahoo\./, 'smtp.mail.yahoo.com', 465], [/^aol\.com$/, 'smtp.aol.com', 465], [/^fastmail\.(com|fm)$/, 'smtp.fastmail.com', 465]].find(([re]) => re.test(domain))
+  const known = [[/^(gmail|googlemail)\.com$/, 'smtp.gmail.com', 465], [/^(icloud|me|mac)\.com$/, 'smtp.mail.me.com', 587], [/^yahoo\./, 'smtp.mail.yahoo.com', 465], [/^aol\.com$/, 'smtp.aol.com', 465], [/^fastmail\.(com|fm)$/, 'smtp.fastmail.com', 465], [/^(outlook|hotmail|live|msn)\./, 'smtp-mail.outlook.com', 587]].find(([re]) => re.test(domain))
   if (known) return { host: known[1], port: known[2] }
   if (/gmail\.com$/.test(imapHost)) return { host: 'smtp.gmail.com', port: 465 }
+  if (/office365\.com$/.test(imapHost)) return { host: 'smtp.office365.com', port: 587 }
   return { host: String(imapHost || '').replace(/^(imap|mail)\./, (m, w) => (w === 'imap' ? 'smtp.' : m)), port: 465 }
 }
 
