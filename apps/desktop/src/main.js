@@ -83,6 +83,7 @@ import { registerViewing } from './ipc/viewing.js'
 import { registerLocal } from './ipc/local.js'
 import { registerHelpers } from './ipc/helpers.js'
 import { registerMail } from './ipc/mail.js'
+import { registerPaint } from './ipc/paint.js'
 import { registerWebLinks, showThroughLinks } from './ipc/web-links.js'
 import { registerRunning } from './ipc/running.js'
 import { registerMedia } from './ipc/media.js'
@@ -649,7 +650,7 @@ const importBytes = orDamaged(async (bytes, name, folderId, { asked = false } = 
       ydoc.transact(() => {
         for (const id of layerIds(ydoc)) ydoc.getMap(PAINT_LAYERS).delete(id)
         setPage(ydoc, page)
-        for (const l of layers) updateLayer(ydoc, addLayer(ydoc, { name: l.name, marks: [l.mark] }), { visible: l.visible, opacity: l.opacity, blend: l.blend })
+        for (const l of layers) updateLayer(ydoc, addLayer(ydoc, { name: l.name, marks: [l.mark] }), { visible: l.visible, opacity: l.opacity, blend: l.blend, clips: l.clips })
       })
       return { content: null, warnings: left, note: $t('{n, plural, one {# layer} other {# layers}}', { n: layers.length }), warningText: left ? $t('{left, plural, one {# effect} other {# effects}} or {left, plural, one {adjustment} other {adjustments}} couldn’t be imported.', { left }) : '' }
     })
@@ -1025,6 +1026,7 @@ function registerIpc () {
   registerLocal(handle, main)
   registerHelpers(handle, main)
   registerMail(handle, main)
+  registerPaint(handle, main)
   registerRunning(handle, main)
   registerMedia(handle, main)
 

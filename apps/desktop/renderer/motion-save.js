@@ -18,10 +18,16 @@ export async function saveMoving (what, format) {
   const side = Math.max(f.w, f.h)
   const scale = side > most ? most / side : side < least ? least / side : 1
   const moving = await movingFrame({ ...what, scale, clear: format === 'webm' })
+  return saveFrames(moving, format, { loops: f.loops !== false, name: what.name })
+}
+
+// Anything that can draw itself at a time: { width, height, lasts, every?
+// (how long each picture of a GIF is), draw(ctx, t), close() }.
+export async function saveFrames (moving, format, { loops = true, name } = {}) {
   toast($t('Creating…'), null, { timeout: 120000 })
   try {
-    const bytes = await (format === 'gif' ? gif(moving, f) : video(moving, format))
-    return { payload: { bytes: bytes.bytes, ext: bytes.ext, name: what.name }, note: $t('{n} seconds', { n: decimal(moving.lasts / 1000) }) }
+    const bytes = await (format === 'gif' ? gif(moving, loops) : video(moving, format))
+    return { payload: { bytes: bytes.bytes, ext: bytes.ext, name }, note: $t('{n} seconds', { n: decimal(moving.lasts / 1000) }) }
   } finally { moving.close() }
 }
 
@@ -92,8 +98,8 @@ async function seeThrough (moving, canvas) {
 }
 
 // (A GIF counts time in hundredths of a second, and has 256 colors a frame.)
-async function gif (moving, f) {
-  const EACH = 50
+async function gif (moving, loops) {
+  const EACH = moving.every || 50
   const canvas = new OffscreenCanvas(moving.width, moving.height)
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   const out = GIFEncoder()
@@ -104,7 +110,7 @@ async function gif (moving, f) {
     await moving.draw(ctx, n * EACH)
     const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height)
     const palette = quantize(data, 256)
-    out.writeFrame(applyPalette(data, palette), canvas.width, canvas.height, { palette, delay: EACH, repeat: f.loops === false ? -1 : 0 })
+    out.writeFrame(applyPalette(data, palette), canvas.width, canvas.height, { palette, delay: EACH, repeat: loops ? 0 : -1 })
     if (n % 4 === 0) await new Promise((resolve) => setTimeout(resolve))
   }
   out.finish()

@@ -4,9 +4,12 @@
   "type": "module",
   "exports": {
     ".": "./src/index.js",
+    "./brushes": "./src/brushes.js",
+    "./colors": "./src/colors.js",
     "./model": "./src/model.js",
     "./pixels": "./src/pixels.js",
     "./draw": "./src/draw.js",
+    "./ink": "./src/ink.js",
     "./psd": "./src/psd.js"
   },
   "dependencies": {

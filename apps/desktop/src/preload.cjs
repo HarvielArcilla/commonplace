@@ -254,6 +254,8 @@ if (window !== window.top) {
   mailConnectWeb: (docId, provider, how) => ipcRenderer.invoke('mail:connectWeb', docId, provider, how),
   mailActs: (docId, on) => ipcRenderer.invoke('mail:acts', docId, on),
   mailAway: (docId, away) => ipcRenderer.invoke('mail:away', docId, away),
+  brushes: () => ipcRenderer.invoke('brushes:list'),
+  saveBrushes: (list) => ipcRenderer.invoke('brushes:save', list),
   calendarStatus: (docId) => ipcRenderer.invoke('calendar:status', docId),
   calendarFind: (how) => ipcRenderer.invoke('calendar:find', how),
   calendarFollow: (docId, what) => ipcRenderer.invoke('calendar:follow', docId, what),

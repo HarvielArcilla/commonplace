@@ -69,7 +69,7 @@ export function registerExporting (handle, main) {
       return main.saveAs(file.title, ext, Buffer.from(payload.bytes), label)
     }
     if (file.kind === 'solid' && payload.bytes) return main.saveAs(file.title, format, Buffer.from(payload.bytes), { step: $t('STEP model'), '3mf': $t('3D print'), stl: $t('Mesh (STL)'), obj: $t('Mesh (OBJ)'), dxf: $t('AutoCAD drawing'), png: $t('PNG image') }[format])
-    if (file.kind === 'design' && payload.bytes) return main.saveAs(file.title, ['mp4', 'webm', 'gif'].includes(payload.ext) ? payload.ext : 'mp4', Buffer.from(payload.bytes), payload.ext === 'gif' ? 'GIF' : $t('Video'))
+    if ((file.kind === 'design' || payload.ext) && payload.bytes && file.kind !== 'music') return main.saveAs(file.title, ['mp4', 'webm', 'gif'].includes(payload.ext) ? payload.ext : 'mp4', Buffer.from(payload.bytes), payload.ext === 'gif' ? 'GIF' : $t('Video'))
     if (file.kind === 'paint') return main.saveAs(file.title, format, Buffer.from(payload.bytes), { jpg: $t('JPEG image'), psd: $t('Photoshop file') }[format] || $t('PNG image'))
     if (format === 'png') return main.saveAs(file.title, 'png', Buffer.from(String(payload.png || ''), 'base64'), $t('PNG image'))
     if (format === 'pdf') return main.saveAs((file.kind === 'table' && String(payload.name || '').slice(0, 120)) || file.title, 'pdf', await pdfOf(doc, file, payload), 'PDF')

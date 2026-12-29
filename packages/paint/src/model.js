@@ -5,12 +5,19 @@
 //   ydoc.getMap('paint')         x, y, w, h: the part that's the picture
 //                                (cropping only moves this); paper: a color,
 //                                or null for see-through; thumb: a small
-//                                picture of it, for the Drive
+//                                picture of it, for the Drive; frames, fps:
+//                                whether its layers are the frames of an
+//                                animation, and how fast
 //   ydoc.getMap('paint.layers')  id -> Y.Map { name, z, visible, opacity
-//                                (0..1), blend, marks: Y.Array }
+//                                (0..1), blend, marks: Y.Array,
+//                                clips: seen only where the one under it is;
+//                                lock: painted only where there's paint;
+//                                masked, mask: Y.Array of marks that hide it;
+//                                still: in every frame; hold: for how many }
+//   ydoc.getMap('paint.brushes') the brushes it was painted with (brushes.js)
 //
 // A mark is one of (all in the painting's pixels):
-//   { t: 'stroke', brush, color, size, alpha, points, mirror? }
+//   { t: 'stroke', brush, color, size, alpha, points, lean?, erase?, mirror? }
 //   { t: 'fill', color, alpha, runs }         runs: pixels.js
 //   { t: 'shape', shape, color, size, alpha, filled, x0, y0, x1, y1, mirror? }
 //   { t: 'text', text, x, y, size, color, alpha, font, bold }
@@ -20,9 +27,12 @@
 //   { t: 'clear', area }
 //   { t: 'retouch', how, size, points, dx, dy, strength }  how: 'stamp',
 //                'heal', 'blur' or 'push' (moved along with the brush)
-// and any of them can have clip: an area it stays inside.
+// and any of them can have clip: an area it stays inside; within: painted
+// only where the layer already was; at: when it was made.
 // points: [x, y, press, ...], x and y in tenths and press in hundredths,
 // each after the first pair as its difference from the one before.
+// lean: [how far, which way, ...] for each point, in degrees, from a pen
+// that says.
 // area: [x, y, x, y, ...], a closed outline.
 
 import { $t } from '@commonplace/words'
@@ -68,7 +78,7 @@ const RANGE = { size: [0.1, 4000], alpha: [0, 1], strength: [0, 1], grow: [0, 10
 for (const k of ['x', 'y', 'x0', 'y0', 'x1', 'y1', 'dx', 'dy']) RANGE[k] = [-FAR, FAR]
 const FILL = { ...RANGE, w: [1, MAX_SIDE + 2], h: [1, MAX_SIDE + 2] }
 const NEEDS = { stroke: ['size'], retouch: ['size'], shape: ['size', 'x0', 'y0', 'x1', 'y1'], text: ['size', 'x', 'y'], image: ['x', 'y', 'w', 'h'], fill: ['x', 'y', 'w', 'h'], move: ['dx', 'dy'] }
-const LISTS = { points: 60000, area: 40000, clip: 40000 }
+const LISTS = { points: 60000, lean: 40000, area: 40000, clip: 40000 }
 const okay = (list, most) => Array.isArray(list) && list.length <= most && list.every((n) => Number.isFinite(n) && Math.abs(n) <= FAR * 10)
 const seen = new WeakMap()
 export function sound (m) {
@@ -89,12 +99,13 @@ export function readLayer (ydoc, id) {
   const l = mapAt(ydoc.getMap(LAYERS), id)
   if (!l) return null
   const blend = l.get('blend')
-  return { id, name: String(l.get('name') || $t('Layer')), visible: l.get('visible') !== false, opacity: l.has('opacity') ? clamp(l.get('opacity'), 0, 1) : 1, blend: BLENDS.some(([b]) => b === blend) ? blend : 'normal', marks: listIn(l, 'marks').filter((m) => m && typeof m === 'object').map(sound) }
+  const marks = (key) => listIn(l, key).filter((m) => m && typeof m === 'object').map(sound)
+  return { id, name: String(l.get('name') || $t('Layer')), visible: l.get('visible') !== false, opacity: l.has('opacity') ? clamp(l.get('opacity'), 0, 1) : 1, blend: BLENDS.some(([b]) => b === blend) ? blend : 'normal', clips: l.get('clips') === true, lock: l.get('lock') === true, masked: l.get('masked') === true, still: l.get('still') === true, hold: Math.round(clamp(l.get('hold') || 1, 1, 240)), marks: marks('marks'), mask: marks('mask') }
 }
 // Bottom first.
 export const readLayers = (ydoc) => layerIds(ydoc).map((id) => readLayer(ydoc, id))
 
-export function addLayer (ydoc, { name = null, after = null, marks = [] } = {}) {
+export function addLayer (ydoc, { name = null, after = null, marks = [], mask = [] } = {}) {
   const ids = layerIds(ydoc)
   const id = newId()
   ydoc.transact(() => {
@@ -108,12 +119,16 @@ export function addLayer (ydoc, { name = null, after = null, marks = [] } = {}) 
     const list = new Y.Array()
     if (marks.length) list.push(marks)
     l.set('marks', list)
+    // (Always there, so two people masking it at once don't make two.)
+    const hides = new Y.Array()
+    if (mask.length) hides.push(mask)
+    l.set('mask', hides)
   })
   return id
 }
 export function updateLayer (ydoc, id, patch) {
   const l = ydoc.getMap(LAYERS).get(id)
-  if (l) ydoc.transact(() => { for (const k of ['name', 'visible', 'opacity', 'blend']) if (k in patch) l.set(k, patch[k]) })
+  if (l) ydoc.transact(() => { for (const k of ['name', 'visible', 'opacity', 'blend', 'clips', 'lock', 'masked', 'still', 'hold']) if (k in patch) l.set(k, patch[k]) })
 }
 export function removeLayer (ydoc, id) {
   const map = ydoc.getMap(LAYERS)
@@ -132,13 +147,58 @@ export function moveLayer (ydoc, id, by) {
 export function copyLayer (ydoc, id) {
   const l = readLayer(ydoc, id)
   if (!l) return null
-  const made = addLayer(ydoc, { name: `${l.name} copy`, after: id, marks: l.marks })
-  updateLayer(ydoc, made, { opacity: l.opacity, blend: l.blend })
+  const made = addLayer(ydoc, { name: $t('{name} copy', { name: l.name }), after: id, marks: l.marks, mask: l.mask })
+  updateLayer(ydoc, made, { opacity: l.opacity, blend: l.blend, clips: l.clips, lock: l.lock, masked: l.masked, still: l.still, hold: l.hold })
   return made
 }
 
-export function addMark (ydoc, layerId, mark) {
-  ydoc.getMap(LAYERS).get(layerId)?.get('marks').push([mark])
+// where: 'marks', or 'mask' for one that hides.
+export function addMark (ydoc, layerId, mark, where = 'marks') {
+  const l = ydoc.getMap(LAYERS).get(layerId)
+  l?.get(where)?.push([{ ...mark, ...(where === 'marks' && l.get('lock') ? { within: true } : {}), at: Date.now() }])
+}
+
+// A mask that hides everything but an area (or nothing, to start with).
+export function maskLayer (ydoc, id, area = null) {
+  ydoc.transact(() => {
+    updateLayer(ydoc, id, { masked: true })
+    if (!area) return
+    const { x, y, w, h } = readPage(ydoc)
+    addMark(ydoc, id, { t: 'shape', shape: 'rect', color: '#000000', size: 1, alpha: 1, filled: true, x0: x, y0: y, x1: x + w, y1: y + h }, 'mask')
+    addMark(ydoc, id, { t: 'clear', area }, 'mask')
+  })
+}
+export function removeMask (ydoc, id) {
+  const l = ydoc.getMap(LAYERS).get(id)
+  ydoc.transact(() => { updateLayer(ydoc, id, { masked: false }); l?.get('mask')?.delete(0, l.get('mask').length) })
+}
+
+// ---- an animation, a frame to a layer -------------------------------------------------
+
+export const readMoving = (ydoc) => { const m = ydoc.getMap(PAINT); return { on: m.get('frames') === true, fps: Math.round(clamp(m.get('fps') || 8, 1, 30)) } }
+// The frames, first to last (the lowest first): [{ id, ids, hold }]. What's
+// clipped to a layer goes with it; a still one is in all of them.
+export function framesOf (layers) {
+  const out = []
+  let last = null
+  for (const l of layers) {
+    if (l.clips && last) { last.ids?.push(l.id); continue }
+    if (l.still) { last = {}; continue }
+    out.push(last = { id: l.id, ids: [l.id], hold: l.hold })
+  }
+  return out
+}
+
+// ---- how it was painted ----------------------------------------------------------------
+
+// Every mark, in the order they were made: [{ id, where, n, m, at, work }].
+export function making (layers) {
+  const out = layers.flatMap((l) => [['marks', l.marks], ...(l.masked ? [['mask', l.mask]] : [])].flatMap(([where, list]) => {
+    // (Each list has an order of its own, whatever a clock said.)
+    let at = 0
+    return list.map((m, n) => ({ id: l.id, where, n, m, at: at = Math.max(at, Number(m.at) || 0), work: m.t === 'stroke' ? Math.max(8, m.points.length / 3) : 24 }))
+  }))
+  return out.sort((a, b) => a.at - b.at || a.n - b.n)
 }
 
 // Where a piece ends up: its outline, moved, turned and grown.
@@ -159,7 +219,9 @@ export function middle (area) {
 // ---- points, packed ----------------------------------------------------------------
 
 // From [[x, y, press], ...] as they came, leaving out what adds nothing.
-export function packPoints (list, size = 4) {
+export const packPoints = (list, size = 4) => packStroke(list, size).points
+// The same, with how a pen leaned: [[x, y, press, how far, which way], ...].
+export function packStroke (list, size = 4) {
   const least = Math.max(0.6, size * 0.04)
   const kept = []
   list.forEach((p, i) => { const last = kept.at(-1); if (!last || i === list.length - 1 || Math.hypot(p[0] - last[0], p[1] - last[1]) >= least) kept.push(p) })
@@ -170,12 +232,12 @@ export function packPoints (list, size = 4) {
     out.push(ix - px, iy - py, Math.round(clamp(press, 0, 1) * 100))
     ;[px, py] = [ix, iy]
   }
-  return out
+  return { points: out, ...(kept.some((p) => p[3] > 8) ? { lean: kept.slice(0, 20000).flatMap((p) => [Math.round(clamp(p[3], 0, 90)), Math.round(clamp(p[4], -360, 360))]) } : {}) }
 }
-export function unpackPoints (points) {
+export function unpackPoints (points, lean = null) {
   const out = []
   let [x, y] = [0, 0]
-  for (let i = 0; i + 2 < (points?.length || 0); i += 3) { x += points[i]; y += points[i + 1]; out.push([x / 10, y / 10, points[i + 2] / 100]) }
+  for (let i = 0; i + 2 < (points?.length || 0); i += 3) { x += points[i]; y += points[i + 1]; out.push(lean ? [x / 10, y / 10, points[i + 2] / 100, clamp(lean[i / 3 * 2], 0, 90), clamp(lean[i / 3 * 2 + 1], -360, 360)] : [x / 10, y / 10, points[i + 2] / 100]) }
   return out
 }
 

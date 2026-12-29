@@ -1,20 +1,21 @@
-// Drawing a painting's marks onto canvases, for the window. Each layer has
-// a canvas of its own, brought up to date by drawing only what's new; when
-// something earlier went (an undo), it goes back to the last canvas kept
-// from before that and draws on from there.
+// Drawing a painting's marks onto canvases, for the window (a stroke is
+// ink.js). Each layer has a canvas of its own, brought up to date by drawing
+// only what's new; when something earlier went (an undo), it goes back to
+// the last canvas kept from before that and draws on from there.
 
 import { middle, readLayers, readPage, unpackPoints } from './model.js'
 import { lettersIn, stackOf } from '@commonplace/type'
 import { eachRun, heal, push } from './pixels.js'
+import { readBrush } from './brushes.js'
+import { layDown, make, reachOf, takeGrain, waysOf } from './ink.js'
 
 const KEEP_EVERY = 25
 export const fontOf = (m) => `${m.bold ? '700 ' : ''}${m.size}px ${stackOf(lettersIn(m.font || 'sans'))}`
 export const LINE = 1.25 // of a text's size
 
-const make = (w, h) => new OffscreenCanvas(Math.max(1, Math.ceil(w)), Math.max(1, Math.ceil(h)))
 const spare = {}
 // A canvas to work on for a moment, empty.
-function sheet (name, w, h) {
+export function sheet (name, w, h) {
   const c = spare[name] && spare[name].width >= w && spare[name].height >= h ? spare[name] : (spare[name] = make(w, h))
   const g = c.getContext('2d', { willReadFrequently: name === 'read' })
   g.setTransform(1, 0, 0, 1, 0, 0)
@@ -35,91 +36,6 @@ export function boxOf (area, room = 0) {
   for (let i = 0; i + 1 < area.length; i += 2) { x0 = Math.min(x0, area[i]); x1 = Math.max(x1, area[i]); y0 = Math.min(y0, area[i + 1]); y1 = Math.max(y1, area[i + 1]) }
   return { x: Math.floor(x0 - room), y: Math.floor(y0 - room), w: Math.ceil(x1 - x0 + 2 * room) + 1, h: Math.ceil(y1 - y0 + 2 * room) + 1 }
 }
-
-// How wide a brush is where it's pressed this hard.
-const width = (brush, size, press) => Math.max(0.6, size * (brush === 'brush' ? 0.25 + 1.5 * press * (1 - 0.25 * press) : brush === 'pencil' ? 0.8 + 0.4 * press : 1))
-
-// Points along a stroke, close enough together to look like a line. (Not
-// more than that many: one that crosses the page thousands of times is
-// drawn with wider gaps.)
-const DABS = 300000
-function along (pts, size, gap, each) {
-  let far = 0
-  for (let i = 1; i < pts.length; i++) far += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])
-  const step = Math.max(0.5, size * gap, far / DABS)
-  const [first] = pts
-  each(first[0], first[1], first[2])
-  let left = 0
-  for (let i = 1; i < pts.length; i++) {
-    // (Curved through the middles of what was drawn, so corners are round.)
-    const [a, b, c] = [pts[Math.max(0, i - 2)], pts[i - 1], pts[i]]
-    const from = i > 1 ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2] : b
-    const to = i < pts.length - 1 ? [(b[0] + c[0]) / 2, (b[1] + c[1]) / 2, (b[2] + c[2]) / 2] : c
-    const long = Math.hypot(b[0] - from[0], b[1] - from[1]) + Math.hypot(to[0] - b[0], to[1] - b[1])
-    if (long + left < step) { left += long; if (i < pts.length - 1) continue }
-    const n = Math.max(1, Math.ceil(long / step))
-    for (let k = 1; k <= n; k++) {
-      const t = k / n
-      const at = (j) => (1 - t) * (1 - t) * from[j] + 2 * (1 - t) * t * b[j] + t * t * to[j]
-      each(at(0), at(1), at(2))
-    }
-    left = 0
-  }
-}
-
-function strokeInk (g, m, pts) {
-  g.fillStyle = g.strokeStyle = m.brush === 'eraser' ? '#000' : m.color
-  if (m.brush === 'air') {
-    const r = m.size
-    const [cr, cg, cb] = rgbOf(m.color)
-    const dab = g.createRadialGradient(0, 0, 0, 0, 0, r)
-    for (let i = 0; i <= 8; i++) dab.addColorStop(i / 8, `rgba(${cr},${cg},${cb},${0.16 * (0.5 + 0.5 * Math.cos(Math.PI * i / 8)) ** 1.5})`)
-    g.fillStyle = dab
-    const base = g.getTransform()
-    along(pts, m.size, 0.12, (x, y, p) => { g.setTransform(base); g.translate(x, y); g.globalAlpha = 0.3 + p; g.fillRect(-r, -r, 2 * r, 2 * r) })
-    g.setTransform(base)
-    g.globalAlpha = 1
-    return
-  }
-  if (m.brush === 'marker') {
-    g.lineWidth = m.size
-    g.lineCap = 'square'
-    g.lineJoin = 'round'
-    g.beginPath()
-    g.moveTo(pts[0][0], pts[0][1])
-    for (let i = 1; i < pts.length - 1; i++) g.quadraticCurveTo(pts[i][0], pts[i][1], (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2)
-    const last = pts.at(-1)
-    g.lineTo(last[0] + (pts.length < 2 ? 0.01 : 0), last[1])
-    g.stroke()
-    return
-  }
-  g.beginPath()
-  along(pts, m.size, 0.08, (x, y, p) => { const r = width(m.brush, m.size, p) / 2; g.moveTo(x + r, y); g.arc(x, y, r, 0, Math.PI * 2) })
-  g.fill()
-  if (m.brush === 'pencil' && m.size > 1.5) {
-    // Graphite catches on paper: a grain, the same wherever it's drawn.
-    g.globalCompositeOperation = 'destination-out'
-    g.fillStyle = grain(g)
-    g.fill()
-    g.globalCompositeOperation = 'source-over'
-  }
-}
-
-let grainPattern = null
-function grain (g) {
-  if (!grainPattern) {
-    const c = make(128, 128)
-    const k = c.getContext('2d')
-    const d = k.createImageData(128, 128)
-    let s = 1
-    for (let i = 0; i < 128 * 128; i++) { s = (s * 48271) % 2147483647; d.data[i * 4 + 3] = (s % 1000) / 1000 > 0.55 ? 150 * ((s >> 10) % 100) / 100 : 0 }
-    k.putImageData(d, 0, 0)
-    grainPattern = c
-  }
-  return g.createPattern(grainPattern, 'repeat')
-}
-
-export const rgbOf = (hex) => { const n = parseInt(String(hex).slice(1), 16) || 0; return [n >> 16 & 255, n >> 8 & 255, n & 255] }
 
 function shapeInk (g, m) {
   const { x0, y0, x1, y1 } = m
@@ -142,50 +58,45 @@ function shapeInk (g, m) {
   if (m.filled && (m.shape === 'rect' || m.shape === 'ellipse')) g.fill(); else g.stroke()
 }
 
-// The ways a mirrored mark is drawn: as it is, and across each axis.
-function mirrored (g, mirror, fn) {
-  fn()
-  if (!mirror) return
-  const { x, y } = mirror
-  for (const [mx, my] of [[x != null, false], [false, y != null], [x != null && y != null, true]]) {
-    if (!mx && !my) continue
-    if (my && !mx && y == null) continue
-    if (mx && my && (x == null || y == null)) continue
-    g.save()
-    g.translate(mx ? 2 * x : 0, my ? 2 * y : 0)
-    g.scale(mx ? -1 : 1, my ? -1 : 1)
-    fn()
-    g.restore()
+// A stroke, laid down whole on a sheet, then once on the canvas, so it
+// doesn't darken where it crosses itself. live: what's been laid down of it
+// so far, when it's still being made ({} to start with).
+function stroke (g, m, b, at, live) {
+  const box = live || m.mirror ? { x: at.x, y: at.y, w: at.w, h: at.h } : within(boxOf(unpackPoints(m.points).flatMap(([x, y]) => [x, y]), reachOf(b, m.size)), at)
+  if (!box) return
+  const put = (ink, more) => {
+    ink.save()
+    ink.translate(-box.x, -box.y)
+    more(ink)
+    ink.restore()
   }
+  if (live && !live.g) { live.g = make(box.w, box.h).getContext('2d'); live.state = {} }
+  if (live) put(live.g, (ink) => layDown(ink, m, b, waysOf(m.mirror), live.state, false))
+  let from = live?.g.canvas
+  if (!live || (b.grain !== 'none' && b.depth)) {
+    const s = sheet('ink', box.w, box.h)
+    if (live) s.drawImage(from, 0, 0)
+    put(s, (ink) => { if (!live) layDown(ink, m, b, waysOf(m.mirror)); takeGrain(ink, b, box) })
+    from = s.canvas
+  }
+  g.globalCompositeOperation = m.erase ? 'destination-out' : m.within ? 'source-atop' : b.lay === 'multiply' ? 'multiply' : 'source-over'
+  g.drawImage(from, 0, 0, box.w, box.h, box.x, box.y, box.w, box.h)
 }
 
 // One mark onto a layer's canvas (g, whose origin is the painting's).
 // images: src -> a picture that's ready. at: where the canvas starts.
-export function drawMark (g, m, { images, at }) {
+// brush: a stroke's brush. live: see stroke.
+export function drawMark (g, m, { images, at, brush = null, live = null }) {
   g.save()
   if (m.clip) { outline(g, m.clip); g.clip() }
   g.globalAlpha = m.alpha ?? 1
+  if (m.within) g.globalCompositeOperation = 'source-atop'
   if (m.t === 'stroke') {
-    const pts = unpackPoints(m.points)
-    if (pts.length) {
-      // Drawn whole first, then laid down once, so it doesn't darken where
-      // it crosses itself.
-      const reach = boxOf(pts.flatMap(([x, y]) => [x, y]), m.size * 1.2 + 2)
-      const b = m.mirror ? { x: at.x, y: at.y, w: at.w, h: at.h } : within(reach, at)
-      if (b) {
-        const s = sheet('ink', b.w, b.h)
-        s.save()
-        s.translate(-b.x, -b.y)
-        mirrored(s, m.mirror, () => strokeInk(s, m, pts))
-        s.restore()
-        g.globalCompositeOperation = m.brush === 'eraser' ? 'destination-out' : m.brush === 'marker' ? 'multiply' : 'source-over'
-        g.drawImage(s.canvas, 0, 0, b.w, b.h, b.x, b.y, b.w, b.h)
-      }
-    }
+    if (m.points?.length) stroke(g, m, brush, at, live)
   } else if (m.t === 'fill') {
     g.fillStyle = m.color
     eachRun(m, (x, y, n) => g.fillRect(x, y, n, 1))
-  } else if (m.t === 'shape') mirrored(g, m.mirror, () => shapeInk(g, m))
+  } else if (m.t === 'shape') for (const way of waysOf(m.mirror)) { g.save(); g.transform(...way); shapeInk(g, m); g.restore() }
   else if (m.t === 'text') {
     g.font = fontOf(m)
     g.fillStyle = m.color
@@ -276,28 +187,43 @@ function retouch (g, m, at) {
 
 // ---- a whole painting ------------------------------------------------------------------
 
+const hides = (id) => `${id} mask`
+
 export class Painting {
   // load(src): a promise of a picture; face(font, weight): whether a typeface
   // is ready, or a promise of when; changed(): something is ready to be seen.
   constructor (ydoc, { load, face = () => true, changed = () => {} }) {
-    Object.assign(this, { ydoc, load, face, changed, faces: new Map(), images: new Map(), layers: new Map(), page: null })
+    Object.assign(this, { ydoc, load, face, changed, faces: new Map(), images: new Map(), layers: new Map(), brushes: new Map(), page: null })
   }
 
-  // Brings every layer up to date.
-  update () {
+  // Brings every layer up to date. upTo(id, where): how many of a layer's
+  // marks to draw, for one that shows how it was made.
+  update (upTo = null) {
     const page = readPage(this.ydoc)
     if (!this.page || ['x', 'y', 'w', 'h'].some((k) => this.page[k] !== page[k])) this.layers.clear()
     this.page = page
     this.list = readLayers(this.ydoc)
-    for (const id of [...this.layers.keys()]) if (!this.list.some((l) => l.id === id)) this.layers.delete(id)
-    for (const l of this.list) this._bring(l)
+    const some = (l, where) => (upTo ? l[where].slice(0, upTo(l.id, where)) : l[where])
+    const now = new Set(this.list.flatMap((l) => [l.id, ...(l.masked ? [hides(l.id)] : [])]))
+    for (const key of [...this.layers.keys()]) if (!now.has(key)) this.layers.delete(key)
+    for (const l of this.list) {
+      this._bring(l.id, some(l, 'marks'))
+      if (l.masked) this._bring(hides(l.id), some(l, 'mask'))
+    }
   }
 
-  _bring (l) {
-    let c = this.layers.get(l.id)
-    if (!c) { this.layers.set(l.id, c = { g: make(this.page.w, this.page.h).getContext('2d'), marks: [], kept: [] }); c.g.translate(-this.page.x, -this.page.y) }
+  _brush (m) {
+    if (!this.brushes.has(m.brush)) this.brushes.set(m.brush, readBrush(this.ydoc, m.brush))
+    return this.brushes.get(m.brush)
+  }
+
+  _how (m) { return { images: this.images, at: this.page, brush: m.t === 'stroke' ? m.own || this._brush(m) : null } }
+
+  _bring (key, marks) {
+    let c = this.layers.get(key)
+    if (!c) { this.layers.set(key, c = { g: make(this.page.w, this.page.h).getContext('2d'), marks: [], kept: [] }); c.g.translate(-this.page.x, -this.page.y) }
     let same = 0
-    while (same < c.marks.length && c.marks[same] === l.marks[same]) same++
+    while (same < c.marks.length && c.marks[same] === marks[same]) same++
     if (same < c.marks.length) {
       while (c.kept.length && c.kept.at(-1).n > same) c.kept.pop()
       const from = c.kept.at(-1)
@@ -309,8 +235,8 @@ export class Painting {
       c.marks.length = from?.n || 0
     }
     const most = this.page.w * this.page.h > 12e6 ? 1 : 3
-    for (let i = c.marks.length; i < l.marks.length; i++) {
-      const m = l.marks[i]
+    for (let i = c.marks.length; i < marks.length; i++) {
+      const m = marks[i]
       if (m?.t === 'image') this._picture(m.src)
       if (m?.t === 'text') this._letters(m)
       if (i && i % KEEP_EVERY === 0) {
@@ -319,7 +245,7 @@ export class Painting {
         c.kept.push({ n: i, canvas })
         if (c.kept.length > most) c.kept.shift()
       }
-      try { drawMark(c.g, m, { images: this.images, at: this.page }) } catch (err) { console.warn('a mark that can’t be drawn', err) }
+      try { drawMark(c.g, m, this._how(m)) } catch (err) { console.warn('a mark that can’t be drawn', err) }
       c.marks.push(m)
     }
   }
@@ -351,37 +277,62 @@ export class Painting {
   }
 
   get waiting () { return [...this.images.values()].some((x) => x === null) || [...this.faces.values()].includes(false) }
-  canvasOf (id) { return this.layers.get(id)?.g.canvas || null }
+  canvasOf (id, where = 'marks') { return this.layers.get(where === 'mask' ? hides(id) : id)?.g.canvas || null }
 
-  // All of it, onto a canvas (its own size). extra(g, id): something more
-  // on one layer, a stroke being made.
-  compose (g, { paper = true, extra = null, extraOn = null } = {}) {
+  // A canvas of a layer with a mark that's still being made on it.
+  _trying (from, extra, live) {
+    const t = sheet('trial', this.page.w, this.page.h)
+    t.drawImage(from, 0, 0)
+    t.translate(-this.page.x, -this.page.y)
+    drawMark(t, extra, { ...this._how(extra), live })
+    return t.canvas
+  }
+
+  // A layer as it's seen: without what its mask hides, and only where the
+  // one it's clipped to is. base: a canvas, or null.
+  _seen (l, name, base, { extra, extraOn, extraIn = 'marks', live }) {
+    const trying = extra && extraOn === l.id
+    let from = this.canvasOf(l.id)
+    if (trying && extraIn === 'marks') from = this._trying(from, extra, live)
+    if (!l.masked && !base) return from
+    const s = sheet(name, this.page.w, this.page.h)
+    s.drawImage(from, 0, 0)
+    if (l.masked) {
+      s.globalCompositeOperation = 'destination-out'
+      const mask = this.canvasOf(l.id, 'mask')
+      s.drawImage(trying && extraIn === 'mask' ? this._trying(mask, extra, live) : mask, 0, 0)
+    }
+    if (base) { s.globalCompositeOperation = 'destination-in'; s.drawImage(base, 0, 0) }
+    return s.canvas
+  }
+
+  // All of it, onto a canvas (its own size). extra: a mark still being made,
+  // on layer extraOn (extraIn: 'marks' or its 'mask'), with what's been laid
+  // down of it so far in live. only: the ids of the layers to show, or a
+  // Map of them with how strongly.
+  compose (g, { paper = true, only = null, ...trial } = {}) {
     g.save()
     g.setTransform(1, 0, 0, 1, 0, 0)
     g.globalAlpha = 1
     g.globalCompositeOperation = 'source-over'
     g.clearRect(0, 0, this.page.w, this.page.h)
     if (paper && this.page.paper) { g.fillStyle = this.page.paper; g.fillRect(0, 0, this.page.w, this.page.h) }
-    for (const l of this.list) {
-      if (!l.visible) continue
-      const c = this.layers.get(l.id)
-      if (!c) continue
-      let from = c.g.canvas
-      if (extra && extraOn === l.id) {
-        this.trial ||= make(1, 1)
-        if (this.trial.width !== this.page.w || this.trial.height !== this.page.h) { this.trial.width = this.page.w; this.trial.height = this.page.h }
-        const t = this.trial.getContext('2d')
-        t.setTransform(1, 0, 0, 1, 0, 0)
-        t.clearRect(0, 0, this.page.w, this.page.h)
-        t.drawImage(from, 0, 0)
-        t.translate(-this.page.x, -this.page.y)
-        drawMark(t, extra, { images: this.images, at: this.page })
-        from = this.trial
+    let under = null // the last layer that isn't clipped to another
+    this.list.forEach((l, i) => {
+      const how = only ? (only.get ? only.get(l.id) || 0 : Number(only.has(l.id))) : 1
+      const clipped = l.clips && under
+      if (!this.layers.has(l.id) || !l.visible || !how) { if (!clipped) under = { gone: true }; return }
+      if (clipped && under.gone) return
+      const from = this._seen(l, clipped ? 'over' : 'base', clipped ? under.canvas : null, trial)
+      if (!clipped) {
+        under = { opacity: l.opacity }
+        // (Kept for the ones clipped to it: the canvas it's on is used again.)
+        if (this.list[i + 1]?.clips) { const s = sheet('under', this.page.w, this.page.h); s.drawImage(from, 0, 0); under.canvas = s.canvas }
       }
-      g.globalAlpha = l.opacity
+      g.globalAlpha = l.opacity * how * (clipped ? under.opacity : 1)
       g.globalCompositeOperation = l.blend === 'normal' ? 'source-over' : l.blend
       g.drawImage(from, 0, 0)
-    }
+    })
     g.restore()
   }
 }
