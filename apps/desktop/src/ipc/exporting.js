@@ -14,7 +14,7 @@ import { MAX_PPTX_BYTES } from '@commonplace/slides/pptx'
 import { tableCsv } from '@commonplace/tables/csv'
 import { FORMS, checkTaking, zipFiles } from '../file-forms.js'
 import { tablesOf } from '../table-words.js'
-import { exportCsv as tasksCsv, exportMarkdown as tasksMarkdown } from '@commonplace/tasks/convert'
+import { exportCsv as tasksCsv, exportMarkdown as tasksMarkdown, exportTimes } from '@commonplace/tasks/convert'
 import { booklet, forShop, sideBySide } from '../pdf-print.js'
 import { plainText, readingPage, picturePages, sheetTables } from '../reading-page.js'
 
@@ -55,6 +55,7 @@ export function registerExporting (handle, main) {
     if (FORMS[format]) return main.saveAs(file.title, format, await FORMS[format].make(doc.ydoc, file, payload || {}), FORMS[format].label)
     if (format === 'csv' && file.kind === 'form') return main.saveAs(`${file.title} answers`, 'csv', '\uFEFF' + main.forms.csv(docId), 'CSV')
     if (format === 'csv' && file.kind === 'project') return main.saveAs(file.title, 'csv', '\uFEFF' + tasksCsv(main.drive.workOf(docId), payload.names || {}), 'CSV')
+    if (format === 'timesheet' && file.kind === 'project') return main.saveAs($t('{title} timesheet', { title: file.title }), 'csv', '\uFEFF' + exportTimes(main.drive.workOf(docId), payload.names || {}), 'CSV')
     if (format === 'md' && file.kind === 'project') return main.saveAs(file.title, 'md', tasksMarkdown(main.drive.workOf(docId), file.title, payload.names || {}), $t('Markdown'))
     if (format === 'csv' && file.kind === 'table') return main.saveAs(file.title, 'csv', '\uFEFF' + tableCsv(doc.ydoc, payload.tableId, payload.view, tablesOf(main.drive, docId) || undefined), 'CSV')
     if (format === 'csv') return main.saveAs(file.title, 'csv', '\uFEFF' + exportCsv(doc.ydoc, payload.sheetId), 'CSV')

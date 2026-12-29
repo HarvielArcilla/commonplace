@@ -20,6 +20,7 @@ import { atMenu } from './at-menu.js'
 import { contacts, knownPerson } from './people.js'
 import { linksOf } from '@commonplace/tasks/links'
 import { linkDialog, linkParts, partOfDialog, setDates } from './task-links.js'
+import { hasTime, timePart } from './task-time.js'
 import { PRIORITY_MARK, kindsOf, typeOf, memberNames, members, allCardsOf, moveChecked, sprintsOn, dayName } from './task-common.js'
 
 const option = (value, label, on = false) => el('option', { value, selected: on || null }, label)
@@ -49,7 +50,7 @@ export function buildPage (v, c) {
       el('header', { class: 'task-top' }, el('p', { class: 'task-crumbs' }), title, el('div', { class: 'task-going' })),
       part('asked'),
       el('section', { class: 'task-needed' }, v.text),
-      part('steps'), part('parts'), part('links'), part('refs'),
+      part('steps'), part('parts'), part('links'), part('refs'), part('time'),
       v.writable ? part('add') : null,
       el('section', { class: 'task-story' }, el('h2', {}, $t('Updates')), sayBox(v, c), el('ol', { class: 'story' }))),
     el('aside', { class: 'task-side', 'aria-label': $t('Task details') },
@@ -113,6 +114,7 @@ export function fillPage (v, c) {
   part('parts', ...parts(v, c, cards))
   part('links', ...linkParts(v, c, { heading, off }))
   part('refs', ...refs(v, c))
+  part('time', ...timePart(v, c, { heading, off }))
   part('add', addMenu(v, c))
   at('.task-made').textContent = [$t('Added {on}', { on: on(c.created || Date.now()) }), c.was?.length ? $t('previously {keys}', { keys: c.was.join(', ') }) : null, c.finishedAt ? $t('completed {on}', { on: on(c.finishedAt) }) : null].filter(Boolean).join(', ')
   tellStory(v, c)
@@ -287,6 +289,7 @@ function addMenu (v, c) {
   const items = () => grouped([
     stepsOf(c).length || v.started.has('steps') ? null : { label: $t('Checklist'), icon: icons.checks, onSelect: start('steps') },
     v.alone || c.type === 'epic' || v.started.has('parts') || partsOf(allCardsOf(v), c.id).length ? null : { label: $t('Subtasks'), icon: icons.tasks, onSelect: start('parts') },
+    hasTime(v, c) ? null : { label: $t('Time spent'), icon: icons.clock, onSelect: start('time') },
     c.repeat ? null : { label: $t('Repeat…'), icon: icons.clock, onSelect: () => repeatDialog(v, c) }
   ], [
     { label: $t('File…'), icon: icons.file, onSelect: () => fileRef(v, c.id) },
@@ -317,7 +320,7 @@ function moreMenu (v, anchor, id) {
 
 function copyCard (v, c) {
   const { id, num, created, finishedAt, done, pos, rank, next, asked, title, list, was, series, talk, how, noted, ...rest } = c
-  const copy = addCard(v.ydoc, list, `${title} (copy)`, { fields: rest })
+  const copy = addCard(v.ydoc, list, `${title} (copy)`, { fields: Object.fromEntries(Object.entries(rest).filter(([k]) => !/^timer?:/.test(k))) })
   for (const s of stepsOf(c)) setStep(v.ydoc, copy, s.id, { done: false })
   return copy
 }

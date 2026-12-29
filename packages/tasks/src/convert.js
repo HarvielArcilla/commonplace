@@ -6,6 +6,7 @@ import { issueKey, projectKey, readSprints } from './issues.js'
 import { fieldKey, readFields, readTypes, showValue } from './fields.js'
 import { linksOn } from './links.js'
 import { labelsOf, stepsOf } from './parts.js'
+import { spentOn, timeRows } from './time.js'
 
 const cell = (v) => {
   const s = v == null ? '' : String(v)
@@ -20,12 +21,14 @@ export function exportCsv (ydoc, names = {}) {
   const types = Object.fromEntries(readTypes(ydoc).map((t) => [t.id, t.name]))
   const own = readFields(ydoc)
   const name = (id) => { const c = id && readCard(ydoc, id); return c ? issueKey(ydoc, c) || c.title : '' }
-  const rows = [[...(issues ? [$t('Key'), $t('Type'), $t('Priority'), $t('Points'), $t('Sprint')] : []), $t('List'), $t('Task'), $t('Done'), $t('Start'), $t('Due'), $t('Assigned to'), $t('Epic'), $t('Blocked by'), $t('Labels'), ...own.map((f) => f.name), $t('Notes')]]
+  const rows = [[...(issues ? [$t('Key'), $t('Type'), $t('Priority'), $t('Points'), $t('Sprint')] : []), $t('List'), $t('Task'), $t('Done'), $t('Start'), $t('Due'), $t('Assigned to'), $t('Epic'), $t('Blocked by'), $t('Labels'), $t('Hours spent'), ...own.map((f) => f.name), $t('Notes')]]
   for (const list of readLists(ydoc)) {
-    for (const c of cardsIn(ydoc, list.id)) rows.push([...(issues ? [issueKey(ydoc, c), types[c.type] || c.type || 'task', c.priority || '', c.estimate ?? '', sprints[c.sprint] || ''] : []), list.name, c.title, c.done ? 'yes' : 'no', c.start || '', c.due || '', c.assignee ? names[c.assignee] || '' : '', name(c.epic), linksOn(c).filter((l) => l.type === 'waits').map((l) => name(l.to)).filter(Boolean).join('; '), labelsOf(c).join(', '), ...own.map((f) => showValue(f, c[fieldKey(f.id)])), c.notes])
+    for (const c of cardsIn(ydoc, list.id)) rows.push([...(issues ? [issueKey(ydoc, c), types[c.type] || c.type || 'task', c.priority || '', c.estimate ?? '', sprints[c.sprint] || ''] : []), list.name, c.title, c.done ? 'yes' : 'no', c.start || '', c.due || '', c.assignee ? names[c.assignee] || '' : '', name(c.epic), linksOn(c).filter((l) => l.type === 'waits').map((l) => name(l.to)).filter(Boolean).join('; '), labelsOf(c).join(', '), spentOn(c) ? Math.round(spentOn(c) / 60 * 100) / 100 : '', ...own.map((f) => showValue(f, c[fieldKey(f.id)])), c.notes])
   }
   return rows.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n'
 }
+
+export const exportTimes = (ydoc, names = {}) => timeRows(ydoc, names).map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n'
 
 export function exportMarkdown (ydoc, title = $t('Tasks'), names = {}) {
   const out = [`# ${title}`, '']

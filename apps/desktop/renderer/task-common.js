@@ -6,6 +6,7 @@ import { readLists, allCards, readCard, moveCard } from '@commonplace/tasks/mode
 import { projectKey, issueKey, canMove, nextStates, isWork, isFinished, activeSprints } from '@commonplace/tasks/issues'
 import { readTypes } from '@commonplace/tasks/fields'
 import { stepsOf } from '@commonplace/tasks/parts'
+import { timesOf } from '@commonplace/tasks/time'
 import { roomsOf } from '@commonplace/projects/model'
 import { HOW } from '@commonplace/tasks/story'
 import { matches } from '@commonplace/tasks/views'
@@ -84,7 +85,7 @@ export function members (v) {
 export const memberNames = (v) => once(v, 'names', () => {
   const out = Object.fromEntries(members(v).map((m) => [m.userId, m.userId === state.me.userId ? state.me.name : m.name]))
   for (const c of allCardsOf(v)) {
-    if (c.assignee && !out[c.assignee]) { const k = knownPerson(c.assignee); if (k) out[c.assignee] = k.name || k.person.name || $t('Someone') }
+    for (const id of [c.assignee, ...timesOf(c).map((t) => t.by)]) if (id && !out[id]) { const k = knownPerson(id); if (k) out[id] = k.name || k.person.name || $t('Someone') }
   }
   return out
 })

@@ -122,8 +122,8 @@ export function mountTasks (o, { into, go }) {
       return { title: ydoc.getMap(META).get('title') || '', close () { shown.remove(); ydoc.destroy(); v.root.hidden = false } }
     },
     async exportPayload () { return { payload: { names: memberNames(v) } } },
-    exportFormats: { csv: $t('Spreadsheet (.csv)'), md: $t('Checklist (.md)') },
-    exportHints: { csv: $t('One row per task, for commonSheets or Excel'), md: $t('A Markdown checklist, one section per list') },
+    exportFormats: { csv: $t('Spreadsheet (.csv)'), md: $t('Checklist (.md)'), timesheet: $t('Timesheet (.csv)') },
+    exportHints: { csv: $t('One row per task, for commonSheets or Excel'), md: $t('A Markdown checklist, one section per list'), timesheet: $t('One row per time entry: who, when, how long') },
     destroy: () => v.destroy()
   }
 }

@@ -18,6 +18,7 @@
     "./parts": "./src/parts.js",
     "./plan": "./src/plan.js",
     "./story": "./src/story.js",
+    "./time": "./src/time.js",
     "./quick": "./src/quick.js",
     "./outline": "./src/outline.js"
   },

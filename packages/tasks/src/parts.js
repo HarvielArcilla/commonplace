@@ -125,7 +125,7 @@ export function comeRound (ydoc, id, today = dayOf()) {
     const copy = new Y.Map()
     cardMap(ydoc).set(nextId, copy)
     const fields = { ...same, ...steps, id: undefined, series, num: newCardFields(ydoc).num, list: readLists(ydoc)[0]?.id, sprint: null, start: null, due, done: false, created: Date.now() }
-    for (const [k, v] of Object.entries(fields)) if (v !== undefined && !k.startsWith('link:')) copy.set(k, v) // (what this one waited for is done)
+    for (const [k, v] of Object.entries(fields)) if (v !== undefined && !/^(link|timer?):/.test(k)) copy.set(k, v) // (what this one waited for is done; its time is its own)
   }
   cardOf(ydoc, id).set('next', nextId)
 }
