@@ -35,6 +35,7 @@ import { Chat, chatApp } from './parts/chat.js'
 import { Messages, talkApp } from './parts/messages.js'
 import { Notes, notesApp } from './parts/notes.js'
 import { Orgs } from './parts/orgs.js'
+import { OrgCare } from './parts/org-care.js'
 import { Projects } from './parts/projects.js'
 import { Requests } from './parts/requests.js'
 import { Signoffs } from './parts/signoff.js'
@@ -238,6 +239,7 @@ export class Drive extends EventEmitter {
     this.devicesMap.observe(() => { this._checkUnlinked(); this._changed() })
     this._watchComputers()
     this._watchOrgs()
+    this._watchOrgCare()
     this._watchMessages()
     this._watchRequests()
     this._watchSignoffs()
@@ -306,6 +308,7 @@ export class Drive extends EventEmitter {
     this.words.stop()
     this.stopped = true
     this._stopOrgs()
+    this._stopOrgCare()
     this._stopMessages()
     this._stopAlwaysOn()
     this.openFolders.stop()
@@ -546,6 +549,7 @@ export class Drive extends EventEmitter {
 
   markOpened (docId) {
     this._patch(docId, { lastOpenedAt: Date.now() })
+    this._noteOpened(docId)
   }
 
   // A new file of mine with the same content (not the people, comments or
@@ -577,6 +581,9 @@ export class Drive extends EventEmitter {
   // dismiss: false when the Drive itself takes a file out (it left the
   // folder that brought it), so it can come back if it's put back.
   async remove (docId, { dismiss = true } = {}) {
+    // (An organization's, kept for a while: only out of sight.)
+    const held = this.files.get(docId)?.held
+    if (held && this._heldUntil(this.files.get(docId)) > Date.now()) { this._patch(docId, { trashedAt: null, lastOpenedAt: null, contributed: false }); return }
     // (Mine alone: nobody else needs what's kept of it.)
     if (this.files.get(docId)?.space === this.indexId) for (const key of this.relays?.relaysOf(docId) || []) this.relays.forget(docId, key)
     if (this.shared.isFolder(docId)) this._leaveFolder(docId)
@@ -879,7 +886,7 @@ const HOT = new Set(['folder', 'share', 'org', 'requests', 'chat', 'talk', 'note
 
 // The Drive's methods are grouped by subject in ./parts. Each part is a class
 // whose methods become the Drive's own, so callers see one object.
-mixParts(Drive, [Access, AlwaysOnComputers, Chat, Computers, Conflicts, Dates, Describing, Messages, Notes, Folders, Limits, Orgs, Projects, Meeting, Requests, Summary, Tags, TaskLinks, SinceLast, Signoffs, Tasks, VersionHistory, WebLinks])
+mixParts(Drive, [Access, AlwaysOnComputers, Chat, Computers, Conflicts, Dates, Describing, Messages, Notes, Folders, Limits, Orgs, OrgCare, Projects, Meeting, Requests, Summary, Tags, TaskLinks, SinceLast, Signoffs, Tasks, VersionHistory, WebLinks])
 
 // A stable id for this computer, kept outside the identity so linking or
 // moving a Drive never copies it.

@@ -192,6 +192,14 @@ export class SharedFolders {
     this._unlist(from, docId)
   }
 
+  // Lists a file again that I still have from it (org-care.js).
+  listAgain (folderId, docId) {
+    const entry = this.drive.files.get(docId)
+    const fdoc = this.engine.getDoc(folderId)
+    if (!fdoc || !canEdit(this.roleIn(folderId))) throw new Error($t('You can only view this folder, so you can’t add items to it.'))
+    fdoc.ydoc.transact(() => fdoc.ydoc.getMap(ITEMS).set(docId, { type: entry.type, title: entry.title, by: this.me, byName: this.drive.identity.name, at: Date.now() }), 'local')
+  }
+
   _unlist (folderId, docId) {
     const fdoc = this.engine.getDoc(folderId)
     if (fdoc?.ydoc.getMap(ITEMS).has(docId)) fdoc.ydoc.transact(() => fdoc.ydoc.getMap(ITEMS).delete(docId), 'local')
@@ -309,6 +317,8 @@ export class SharedFolders {
       // (A space whose content hasn't arrived yet can't say what's in it.)
       if (!sdoc?.meta.get('type') && this.drive.files.has(space)) continue
       const listed = (this.isFolder(space) || this.isShare(space)) && this.roleIn(space) && this.items(space).has(entry.docId)
+      if (listed && entry.held) this.drive._patch(entry.docId, { held: null })
+      if (!listed && this.isFolder(space) && this.roleIn(space) && this.drive._holdForOrg(entry)) continue
       if (listed || entry.lastOpenedAt || entry.contributed) continue
       this.drive.remove(entry.docId, { dismiss: false })
     }

@@ -944,10 +944,11 @@ function registerIpc () {
   handle('access:log-save', (_e, docId, csv) => saveAs(`${drive.describe(docId)?.title || $t('File')} access`, 'csv', '\uFEFF' + String(csv), 'CSV'))
   handle('access:take', (_e, docId, allow) => drive.setTakeAllowed(docId, Boolean(allow)))
   // Organizations (Settings → Organization).
-  const ORG_CALLS = new Set(['orgs', 'createOrg', 'renameOrg', 'setOrgAdmin', 'setOrgGroup', 'removeOrgGroup', 'setInGroup', 'createOrgFolder', 'createOrgQueue', 'addOrgFolder', 'removeOrgFolder', 'setOrgAccess', 'setOrgRules', 'removeFromOrg', 'orgLog', 'approveRequest', 'declineRequest'])
+  const ORG_CALLS = new Set(['orgs', 'createOrg', 'renameOrg', 'setOrgAdmin', 'setOrgGroup', 'removeOrgGroup', 'setInGroup', 'createOrgFolder', 'createOrgQueue', 'addOrgFolder', 'removeOrgFolder', 'setOrgAccess', 'setOrgRules', 'removeFromOrg', 'orgLog', 'setOrgCompany', 'orgOpened', 'putBackHeld', 'approveRequest', 'declineRequest'])
   handle('org', (_e, call, ...args) => {
     if (call === 'levels') return ORG_LEVELS
     if (call === 'orgInvite') { const link = drive.orgInvite(...args); clipboard.writeText(link); return link }
+    if (call === 'signIn') return drive.orgSignInPage(String(args[0])).then((page) => webSignIn.prove(page)).then((note) => drive.proveIn(String(args[0]), note)).finally(() => showWindow())
     if (!ORG_CALLS.has(call)) throw new Error($t('Unknown action.'))
     return drive[call](...args)
   })
@@ -990,6 +991,7 @@ function registerIpc () {
     if (!doc) throw new Error($t('This file is no longer in your Drive.'))
     const org = drive.orgOf(docId)
     if (org && !lock.on && drive.orgRules(org).passphrase) throw new Error($t('The organization that owns this file requires a passphrase on this computer. Set one in Settings → Security.'))
+    if (org && !drive.orgSignedIn(org).ok) throw new Error($t('The organization that owns this file asks you to sign in with your company account. Go to Settings → Organization.'))
     openDocs.add(docId)
     drive.setOpen(docId, true)
     drive.engine.registerLocalClient(docId, clientId)
@@ -1460,7 +1462,7 @@ async function startDrive () {
   drive.on('chat', (spaceId) => send('chat:changed', spaceId))
   drive.on('cards', (projectId, update, origin) => { if (origin !== 'renderer') send('cards:update', projectId, update) })
   drive.on('notes', (fileId) => send('notes:changed', fileId))
-  drive.engine.on('signal', (docId, from, data) => { if (!data?.has && !data?.hasAll) send('call:signal', docId, from, data) })
+  drive.engine.on('signal', (docId, from, data) => { if (!data?.has && !data?.hasAll && drive.files.get(docId)?.type !== 'org') send('call:signal', docId, from, data) })
   tell?.stop()
   tell = new TellWindow(() => ({ files: drive.listAgain(), rest: [drive.me(), drive.listFolders(), drive.activity.unread(), drive.orgs()] }), (...args) => send('drive:changed', ...args))
   drive.on('changed', () => tell.soon())

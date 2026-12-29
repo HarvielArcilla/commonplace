@@ -45,6 +45,7 @@ export const PROVIDERS = {
 }
 
 const WAIT = 5 * 60e3
+export const COMPANY_PORT = 47811 // for a company's own service (docs/guide/organizations.md)
 const word = (n) => randomBytes(n).toString('base64url')
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 const page = (title, says) => `<!doctype html><meta charset="utf-8"><title>commonplace</title><style>body{font:16px/1.6 system-ui,sans-serif;background:#fdfcf9;color:#23211e;display:grid;place-items:center;min-height:90vh;text-align:center}h1{font:400 34px Georgia,serif;margin:0 0 8px}</style><main><h1>${esc(title)}</h1><p>${esc(says)}</p></main>`
@@ -84,12 +85,33 @@ export class WebSignIn {
   async ask (provider, what, { user = '' } = {}) {
     const p = Object.hasOwn(this.providers, provider) ? this.providers[provider] : null
     if (!p?.scopes[what]) throw new Error($t('Unknown action.'))
-    const app = this._app(provider)
+    const scope = [...p.always, ...p.scopes[what]].join(' ')
+    const got = await this._browse(p, this._app(provider), { scope, ...p.extra, ...(user ? { login_hint: user } : {}) }, provider === 'microsoft' ? { scope } : {})
+    if (!got.refresh) throw new Error($t('{name} didn’t allow commonplace to stay signed in. Try again.', { name: p.name }))
+    return { provider, what, user: whoIs(got.who) || user, token: got.token, refresh: got.refresh, until: got.until }
+  }
+
+  // Signs in with a company's own service only to show who it is (drive/
+  // company.js). -> the note it gives, which is checked there. Nothing that
+  // opens the account is kept.
+  async prove ({ ask, token, client, secret, nonce, issuer }) {
+    const p = { name: new URL(issuer).hostname, ask, token, at: /(^|\.)microsoftonline\.com$/.test(new URL(issuer).hostname) ? 'localhost' : '127.0.0.1', port: COMPANY_PORT }
+    const got = await this._browse(p, { id: client, secret }, { scope: 'openid email profile', nonce })
+    if (typeof got.who !== 'string') throw new Error($t('{name} didn’t say who signed in.', { name: p.name }))
+    return got.who
+  }
+
+  // Shows the provider's page in the browser and takes what it answers.
+  // params: what to ask for. fields: more to say when the code is changed
+  // for a token.
+  async _browse (p, app, params, fields = {}) {
     this.stop()
     const state = word(24)
     const secret = word(48)
     const door = http.createServer()
-    await new Promise((resolve, reject) => { door.once('error', reject); door.listen(0, p.at, resolve) })
+    const listen = (port) => new Promise((resolve, reject) => { door.once('error', reject); door.listen(port, p.at, () => { door.off('error', reject); resolve() }) })
+    // (Some services want to know the door's number beforehand. If it's taken, any other.)
+    await listen(p.port || 0).catch((err) => { if (!p.port) throw err; return listen(0) })
     const back = `http://${p.at}:${door.address().port}/`
     try {
       const answer = new Promise((resolve, reject) => {
@@ -107,12 +129,10 @@ export class WebSignIn {
       })
       answer.catch(() => {})
       const url = new URL(p.ask)
-      for (const [k, v] of Object.entries({ client_id: app.id, response_type: 'code', redirect_uri: back, scope: [...p.always, ...p.scopes[what]].join(' '), state, code_challenge: createHash('sha256').update(secret).digest('base64url'), code_challenge_method: 'S256', ...p.extra, ...(user ? { login_hint: user } : {}) })) url.searchParams.set(k, v)
+      for (const [k, v] of Object.entries({ client_id: app.id, response_type: 'code', redirect_uri: back, state, code_challenge: createHash('sha256').update(secret).digest('base64url'), code_challenge_method: 'S256', ...params })) url.searchParams.set(k, v)
       this.open(url.href)
       const code = await answer
-      const got = await this._token(p, app, { grant_type: 'authorization_code', code, redirect_uri: back, code_verifier: secret, ...(provider === 'microsoft' ? { scope: [...p.always, ...p.scopes[what]].join(' ') } : {}) })
-      if (!got.refresh) throw new Error($t('{name} didn’t allow commonplace to stay signed in. Try again.', { name: p.name }))
-      return { provider, what, user: whoIs(got.who) || user, token: got.token, refresh: got.refresh, until: got.until }
+      return await this._token(p, app, { grant_type: 'authorization_code', code, redirect_uri: back, code_verifier: secret, ...fields })
     } finally { this.busy = null; door.close(); door.closeAllConnections?.() }
   }
 

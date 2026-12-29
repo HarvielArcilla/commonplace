@@ -2969,6 +2969,11 @@ details.person-name summary { cursor: pointer; }
 .org-tabs { display: flex; gap: 20px; margin: 10px 0 16px; border-bottom: 1px solid var(--rule); }
 .org-tabs button { padding: 6px 0 9px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; font: 14px/1.3 var(--ui); color: var(--ink-soft); cursor: pointer; }
 .org-tabs button[aria-selected="true"] { border-color: var(--accent); color: var(--ink); }
+.org-signin { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 10px 0 4px; font: 13.5px/1.45 var(--ui); color: var(--ink-soft); }
+.org-signin p { margin: 0; }
+.org-signin.wanted { padding: 12px 14px; border: 1px solid var(--accent); border-radius: 8px; color: var(--ink); }
+.org-signin .btn { flex: none; }
+.org-logs { width: max-content; margin-bottom: 12px; }
 .org-count { display: inline-block; min-width: 17px; margin-left: 6px; border-radius: 9px; background: var(--accent); color: var(--paper-raised); font: 600 11px/17px var(--ui); text-align: center; }
 .org-bar { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; margin-bottom: 12px; }
 .org-bar p { margin: 5px 0 0 !important; }

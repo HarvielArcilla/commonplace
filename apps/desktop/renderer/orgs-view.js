@@ -10,6 +10,7 @@ import { checkMark, checkPerson, loadChecked, logLine, saveLog } from './access-
 import { swapDialog } from './swap-view.js'
 import { shareDialog } from './share.js'
 import { orgKept } from './always-on-view.js'
+import { careRows, companySignIn, heldPart, openedLog, signInNote, signInPart } from './orgs-care.js'
 
 const TABS = [['people', $t('People')], ['groups', $t('Groups')], ['folders', $t('Folders')], ['rules', $t('Rules')], ['log', $t('Activity')]]
 const GIVES = ['manager', 'editor', 'commenter', 'viewer']
@@ -43,8 +44,8 @@ export async function renderOrgs () {
       el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': $t('More for {name}', { name: org.name }), onclick: (e) => orgMenu(e.currentTarget, org, orgs) }, svg(icons.more))),
     ...(org.waiting
       ? [el('p', { class: 'fineprint-plain' }, $t('You’ve asked to join. Its folders appear automatically after an admin approves you.'))]
-      : [el('div', { class: 'org-tabs', role: 'tablist' }, ...TABS.filter(([k]) => k !== 'log' || org.admin).map(([k, l]) => tab(k, l))),
-          el('div', { role: 'tabpanel' }, ...await PANELS[shown.tab](org))]))
+      : [signInPart(org, refresh), el('div', { class: 'org-tabs', role: 'tablist' }, ...TABS.filter(([k]) => k !== 'log' || org.admin).map(([k, l]) => tab(k, l))),
+          el('div', { role: 'tabpanel' }, ...await PANELS[shown.tab](org))].filter(Boolean)))
   if (focus) box.querySelector(`[data-tab="${focus}"]`)?.focus()
 }
 
@@ -84,7 +85,7 @@ async function people (org) {
   const groupName = (id) => org.groups.find((g) => g.id === id)?.name
   const row = (p) => el('li', { class: 'person' },
     el('span', { class: `presence-dot${p.online ? ' on' : ''}`, title: p.online ? $t('Online') : $t('Offline'), 'aria-hidden': 'true' }),
-    el('span', { class: 'person-name' }, el('span', {}, p.me ? $t('{name} (you)', { name: p.name }) : p.name, p.me ? null : checkMark(p)), el('span', { class: 'person-note' }, p.groups.map(groupName).join(', ') || $t('No group'))),
+    el('span', { class: 'person-name' }, el('span', {}, p.me ? $t('{name} (you)', { name: p.name }) : p.name, p.me ? null : checkMark(p)), el('span', { class: 'person-note' }, [p.groups.map(groupName).join(', ') || $t('No group'), signInNote(org, p)].filter(Boolean).join(' · '))),
     el('div', { class: 'person-controls' },
       p.admin ? el('span', { class: 'person-role' }, $t('Admin')) : null,
       org.admin || !p.me ? el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': $t('More for {name}', { name: p.name }), onclick: (e) => personMenu(e.currentTarget, org, p) }, svg(icons.more)) : null))
@@ -224,7 +225,8 @@ function folders (org) {
               { label: $t('Remove from {name}…', { name: org.name }), danger: true, onSelect: () => takeOut(org, f) }
             ], { label: f.name }) }, svg(icons.more)))
           : null))
-      : [el('li', { class: 'fineprint-plain' }, org.admin ? $t('No folders yet.') : $t('None yet.'))]))
+      : [el('li', { class: 'fineprint-plain' }, org.admin ? $t('No folders yet.') : $t('None yet.'))])),
+    ...heldPart(org, refresh)
   ]
 }
 
@@ -283,7 +285,8 @@ function rules (org) {
       row($t('Maximum access for people from outside'), $t('After that, commonplace deletes their copy. Applies to links created from now on.'), days('outsideDays', $t('No limit'), [0, 7, 30, 90, 365])),
       row($t('Prevent people who can only view or comment from copying, printing and exporting'), $t('commonplace enforces this in the app. It can’t prevent photos of the screen.'), tick('copying', false, $t('No copying by viewers'))),
       row($t('Keep files inside commonplace only'), $t('Folders can’t also be kept as ordinary files on members’ computers. Existing ones are removed.'), tick('asFiles', false, $t('Keep files inside commonplace only'))),
-      row($t('Require a passphrase on every computer'), $t('commonplace won’t open the organization’s files on a computer without one.'), tick('passphrase', true, $t('Require a passphrase on every computer'))))
+      row($t('Require a passphrase on every computer'), $t('commonplace won’t open the organization’s files on a computer without one.'), tick('passphrase', true, $t('Require a passphrase on every computer'))),
+      ...careRows(org, { row, tick, days, refresh }))
   ]
 }
 
@@ -298,6 +301,8 @@ const ownLine = (org, e) => ({
 })[e.what] || (e.what === 'owner' ? null : logLine(e))
 
 async function log (org) {
+  const pick = org.rules.records ? el('div', { class: 'segments org-logs', role: 'group', 'aria-label': $t('Activity') }, ...[['access', $t('Access changes')], ['opened', $t('Opened files')]].map(([k, l]) => el('button', { type: 'button', 'aria-pressed': String((shown.log || 'access') === k), onclick: () => { shown.log = k; renderOrgs() } }, l))) : null
+  if (pick && shown.log === 'opened') return [pick, ...await openedLog(org)]
   const all = await cp.org('orgLog', org.id)
   const rows = all.map((e) => ({ at: e.at, text: e.org ? ownLine(org, e) : logLine(e), place: e.org ? '' : e.place })).filter((r) => r.text)
   const list = el('ol', { class: 'access-log org-log' })
@@ -311,6 +316,7 @@ async function log (org) {
   find.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault() })
   draw()
   return [
+    ...(pick ? [pick] : []),
     head($t('All access changes across the organization. Each entry is signed, so no one can alter it.'), button($t('Save as .csv…'), () => saveLog(org.id, rows, true))),
     find, list
   ]
@@ -327,7 +333,12 @@ window.addEventListener('commonplace:files', () => {
 // passphrase first.
 export async function mayOpenHere (docId) {
   const org = state.files.find((f) => f.docId === docId)?.org
-  if (!org || !state.orgs?.find((o) => o.id === org.id)?.rules.passphrase || (await cp.lockState()).on) return true
+  const about = org && state.orgs?.find((o) => o.id === org.id)
+  if (about && !about.signIn.ok) {
+    const go = await dialog({ title: $t('Sign in to open this file'), body: $t('{name} asks you to sign in with your company account.', { name: org.name }), confirm: $t('Sign in…') })
+    if (go?.action !== 'confirm' || !await companySignIn(about)) return false
+  }
+  if (!about?.rules.passphrase || (await cp.lockState()).on) return true
   const res = await dialog({ title: $t('{name} requires a passphrase', { name: org.name }), body: $t('Its files open only on computers where commonplace is protected with a passphrase. You set it once, and no one else can see it.'), confirm: $t('Set a passphrase…') })
   if (res?.action === 'confirm') window.dispatchEvent(new CustomEvent('commonplace:settings', { detail: { page: 'security' } }))
   return false

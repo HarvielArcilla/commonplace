@@ -22,15 +22,17 @@
 //           the organization can ask there (parts/requests.js)
 //   access  "<folder>/all", "<folder>/g:<group>", "<folder>/p:<userId>" -> role
 //   rules   see ORG_RULES
+//   signin  "company" -> how people sign in with the company's account
 // And what their computers note, as plain maps:
 //   sent    "<folder>/<userId>" -> the folder's invite, sealed to that person
 //   names   userId -> name (what admins' computers know them by)
+//   proved  userId -> when they last signed in with the company's account
 
 import { $t } from '@commonplace/words'
 import { isDocId, isHex64, GIVEN_ROLES, higher } from '@commonplace/core'
 import { choices, nextAt } from './choices.js'
 
-export const DECIDED = ['groups', 'in', 'folders', 'access', 'rules', 'queues']
+export const DECIDED = ['groups', 'in', 'folders', 'access', 'rules', 'queues', 'signin']
 
 export const orgApp = {
   type: 'org',
@@ -58,13 +60,17 @@ export const ORG_ROLES = ['manager', 'editor', 'commenter', 'viewer']
 //               and export
 //   asFiles     whether people's computers may keep the folders as real files
 //   passphrase  people are asked to lock commonplace before opening its files
+//   records     admins are told who opens which file (parts/org-care.js)
+//   keepDays    how long admins' computers keep a file taken out of a folder
 export const ORG_RULES = {
   outside: { about: $t('who can invite people from outside'), default: 'managers', options: ['managers', 'admins'] },
   linkDays: { about: $t('how long links work'), default: 30, max: 365 },
   outsideDays: { about: $t('when access from a link ends'), default: 0, max: 3650 },
   copying: { about: $t('copying, printing and exporting'), default: true },
   asFiles: { about: $t('keeping folders as ordinary files'), default: true },
-  passphrase: { about: $t('requiring a passphrase'), default: false }
+  passphrase: { about: $t('requiring a passphrase'), default: false },
+  records: { about: $t('recording who opens files'), default: false },
+  keepDays: { about: $t('how long removed files are kept'), default: 0, max: 3650 }
 }
 export const ORG_LEVELS = {
   open: { name: $t('Relaxed'), says: $t('Anyone who can share a folder can invite people. Best for small groups who know each other.'), values: { outside: 'managers', linkDays: 0, outsideDays: 0, copying: true, asFiles: true, passphrase: false } },

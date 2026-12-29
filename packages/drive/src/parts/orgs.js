@@ -10,6 +10,7 @@
 import { $t } from '@commonplace/words'
 import crypto from 'node:crypto'
 import { encodeInvite, sealTo, isOwnerRole, RANK, isDocId, isHex64, PEOPLE } from '@commonplace/core'
+import { careOf } from './org-care.js'
 import { choose, outdated, forget } from '../choices.js'
 import { readOrg, whoGets, DECIDED, cleanRule, cleanOrgName, isGroupId, isSubject, orgLevelOf, ORG_ROLES, ORG_RULES } from '../orgs.js'
 
@@ -77,6 +78,7 @@ export class Orgs {
         admin: isOwnerRole(m.role),
         me: m.userId === me,
         online: m.userId === me || online.has(m.userId),
+        signIn: doc ? this.orgSignedIn(e.docId, m.userId) : null,
         groups: [...org.groups.values()].filter((g) => g.people.has(m.userId)).map((g) => g.id)
       })).sort((a, b) => b.admin - a.admin || a.name.localeCompare(b.name))
       const admin = people.some((p) => p.me && p.admin)
@@ -101,7 +103,8 @@ export class Orgs {
         queues: [...org.queues.values()].filter((q) => this.files.has(q.id)).map((q) => ({ id: q.id, group: q.group, name: this.files.get(q.id).title })).sort((a, b) => a.name.localeCompare(b.name)),
         kept: this.keptBy(e.docId),
         rules: org.rules,
-        level: orgLevelOf(org.rules)
+        level: orgLevelOf(org.rules),
+        ...(doc ? careOf(this, e.docId) : { signIn: { asked: false, ok: true }, company: null, held: [] })
       }
     }).sort((a, b) => a.name.localeCompare(b.name))
   }
@@ -291,7 +294,8 @@ export class Orgs {
       folders: (id) => $t('the ownership of {folder}', { folder: folder(id) }),
       queues: (id) => $t('who handles {folder}', { folder: folder(id) }),
       access: (key) => { const [id, s] = key.split('/'); return $t('{subject}’s access to {folder}', { subject: subject(s), folder: folder(id) }) },
-      rules: (key) => ORG_RULES[key]?.about || $t('the rules')
+      rules: (key) => ORG_RULES[key]?.about || $t('the rules'),
+      signin: () => $t('signing in with a company account')
     }
     const news = []
     doc.ydoc.transact(() => {
@@ -341,7 +345,7 @@ export class Orgs {
     const names = doc.ydoc.getMap('names')
     const known = [...people.keys()].map((u) => [u, u === me ? this.identity.name : doc.ydoc.getMap(PEOPLE).get(u)?.name || this.files.get(orgId)?.names?.[u]]).filter(([u, n]) => n && names.get(u) !== n)
     if (known.length) doc.ydoc.transact(() => { for (const [u, n] of known) names.set(u, String(n).slice(0, 40)) }, 'local')
-    const wants = new Map([...org.folders.values(), ...org.queues.values()].map((f) => [f.id, whoGets(org, f, people.keys(), admins)]))
+    const wants = new Map([...org.folders.values(), ...org.queues.values()].map((f) => [f.id, whoGets(org, f, [...people.keys()].filter((u) => this._staysIn(orgId, u, admins)), admins)]))
     for (const [id, want] of wants) this._tendFolder(orgId, id, want, { people, admins, rules: org.rules, sent: doc.ydoc.getMap('sent') })
     // Shared folders inside those have their people from them: only who
     // co-owns them, and anyone who's left, is seen to.
