@@ -230,7 +230,7 @@ function holdNote (st, pct) {
 }
 
 // The other uploads in the same folder.
-const beside = (v) => state.files.filter((f) => f.docId !== v.o.docId && f.upload?.ready && !f.trashed && (f.folderId || null) === (file(v)?.folderId || null))
+const beside = (v) => state.files.filter((f) => f.docId !== v.o.docId && f.upload?.ready && !f.trashedAt && (f.folderId || null) === (file(v)?.folderId || null))
 
 // Each kind of file, shown: made once per version, and kept across
 // re-renders (a video keeps playing while the line above it changes).

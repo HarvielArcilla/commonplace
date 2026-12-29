@@ -427,6 +427,9 @@ export function createPlayer ({ ydoc, duration, url, sizeOf: realSize = () => nu
     for (const s of all.sounds) if (t < s.end && s.start < t + AHEAD) { on.add(s.id); keep(s, Math.max(s.in, s.in + t - s.start), playing && t >= s.start) }
     const next = all.clips.find((c) => c.start > t && c.start < t + AHEAD)
     if (next && !on.has(next.id)) { on.add(next.id); keep(next, next.hold ?? next.in, false) }
+    // (The first clip says how big the video is: held until it has.)
+    const head = all.clips[0]
+    if (!first && !on.has(head.id)) { on.add(head.id); keep(head, head.hold ?? head.in, false) }
     for (const id of [...reels.keys()]) if (!on.has(id)) letGo(id)
     if (audio) {
       const hear = (item, next, talk) => { const r = reels.get(item.id); if (r?.gain) { r.gain.gain.value = loudnessAt(item, t, next, talk); setTone(r, item) } }
@@ -460,7 +463,8 @@ export function createPlayer ({ ydoc, duration, url, sizeOf: realSize = () => nu
   function paint () {
     const on = showingAt(all.clips, t).at(-1).clip
     const p = pictureOf(on)
-    if (all.clips[0].id === on.id && p && (first?.width !== p.width || first.height !== p.height)) { first = { width: p.width, height: p.height }; onSize() }
+    const head = all.clips[0].id === on.id ? p : first ? null : pictureOf(all.clips[0])
+    if (head && (first?.width !== head.width || first.height !== head.height)) { first = { width: head.width, height: head.height }; onSize(); wake() }
     const alone = only && [...all.clips, ...all.overs].find((c) => c.id === only.id)
     const q = alone && (alone.kind === 'grade' ? { image: canvas, ...shown } : pictureOf(alone))
     if (alone && alone.kind !== 'grade' && q && t >= alone.start && t < alone.end) {
@@ -468,7 +472,7 @@ export function createPlayer ({ ydoc, duration, url, sizeOf: realSize = () => nu
       const look = lookAt(all, all.looks.get(alone.id), alone.hold ?? ownTime(alone, t))
       const edits = only.uncropped ? { ...look, crop: { ...look.crop, box: WHOLE.box, rotate: 0, flip: false } } : look
       const out = outputSize(q.width, q.height, edits.crop)
-      const k = Math.min(1, room.width / out.width, room.height / out.height)
+      const k = Math.min(room.width / out.width, room.height / out.height)
       gl.setImage(q.image, q)
       gl.draw(edits, { scale: k, ...only.more?.() })
       shown = { width: gl.canvas.width, height: gl.canvas.height }
@@ -478,7 +482,7 @@ export function createPlayer ({ ydoc, duration, url, sizeOf: realSize = () => nu
       return
     }
     const size = sizeOf(all, first || p || { width: 1920, height: 1080 })
-    const k = Math.min(1, room.width / size.width, room.height / size.height)
+    const k = Math.min(room.width / size.width, room.height / size.height)
     shown = { width: Math.max(2, Math.round(size.width * k)), height: Math.max(2, Math.round(size.height * k)) }
     const [w, h] = playing ? [Math.round(shown.width * ease), Math.round(shown.height * ease)] : [shown.width, shown.height]
     // (Still finding its place: the frame before stays, not black.)

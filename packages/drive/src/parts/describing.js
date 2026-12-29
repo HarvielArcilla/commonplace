@@ -154,6 +154,7 @@ export class Describing {
     // People connected with a valid invite whom the owner hasn't added yet
     // (to the file's own small space, if it's shared on its own).
     const waiting = (accessId === docId ? status : this.engine.status(accessId) || status).peers.filter((p) => p.pending && !members.some((m) => m.userId === p.userId)).map((p) => ({ userId: p.userId, role: p.role, name: nameOf(p.userId, p.name), online: true, pending: true }))
+    const { done, total } = entry.type === 'project' ? this._workIn(docId) : {}
     return {
       docId,
       type: entry.type,
@@ -191,7 +192,7 @@ export class Describing {
       projects: this.projectsOf(docId),
       // A project: how it stands, and the folder it is ({ status, due, doneAt,
       // folderId, rooms, queue }), queue being where it takes requests.
-      project: entry.type === 'project' && seen.work ? { status: seen.work.status, due: seen.work.due, doneAt: seen.work.doneAt, folderId: this.folderOfProject(docId), rooms: seen.work.rooms, queue: this.queueOf(docId) } : null,
+      project: entry.type === 'project' && seen.work ? { status: seen.work.status, due: seen.work.due, doneAt: seen.work.doneAt, folderId: this.folderOfProject(docId), rooms: seen.work.rooms, queue: this.queueOf(docId), done, total } : null,
       contributed: Boolean(entry.contributed),
       contributors: entry.contributors || [],
       starred: Boolean(entry.starred),

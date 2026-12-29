@@ -317,21 +317,15 @@ function shelf (projects) {
   const all = projects.map((p) => ({ ...p, over: OVER.has(p.file.project?.status), at: order(p) })).sort((a, b) => a.over - b.over || b.at - a.at)
   const few = inARow()
   const some = state.allProjects ? all : all.slice(0, few)
-  // How much of each is done, from its tasks here.
-  const count = new Map()
-  for (const f of state.files) {
-    if (f.kind !== 'task' || f.trashedAt || f.thumb?.epic) continue
-    for (const p of f.projects || []) if (!p.linked) { const c = count.get(p.id) || { done: 0, total: 0 }; c.total++; if (f.thumb?.done) c.done++; count.set(p.id, c) }
-  }
   return el('section', { class: 'shelf', 'aria-label': $t('Projects') },
     el('div', { class: 'shelf-head' }, el('h2', {}, $t('Projects')),
       all.length > few ? el('button', { type: 'button', class: 'link-button', onclick: () => { state.allProjects = !state.allProjects; renderDrive() } }, state.allProjects ? $t('Show fewer') : $t('Show all {allCount}', { allCount: all.length })) : null),
-    el('div', { class: 'shelf-cards', role: 'list' }, ...some.map((p) => projectCard(p, count.get(p.file.docId)))))
+    el('div', { class: 'shelf-cards', role: 'list' }, ...some.map(projectCard)))
 }
 
-function projectCard ({ file: f, folder, over }, count) {
+function projectCard ({ file: f, folder, over }) {
   const open = () => handlers.openDocument(f.docId)
-  const { due } = f.project || {}
+  const { due, done, total } = f.project || {}
   const goal = (f.preview || '').split(' · ').slice(1).join(' · ')
   const late = !over && due && due < day()
   const says = over ? (f.preview || '').split(' · ')[0] : due ? $t('{hasLate, select, true {Overdue since} other {Due}} {dayName}', { hasLate: Boolean(late), dayName: dayName(due) }) : ''
@@ -341,14 +335,14 @@ function projectCard ({ file: f, folder, over }, count) {
     role: 'listitem',
     tabindex: '0',
     title: goal || null,
-    'aria-label': [$t('Project {title}', { title: f.title }), count ? $t('{done} of {total, plural, one {# task} other {# tasks}} done', { done: count.done, total: count.total }) : null, says].filter(Boolean).join(', '),
+    'aria-label': [$t('Project {title}', { title: f.title }), total ? $t('{done} of {total, plural, one {# task} other {# tasks}} done', { done, total }) : null, says].filter(Boolean).join(', '),
     onclick: (e) => { if (!e.target.closest('.tile-menu') && openable(f)) openFromDrive(f) },
     onkeydown: (e) => { if (e.key === 'Enter' && e.target === card && openable(f)) openFromDrive(f) }
   },
   el('p', { class: 'project-name' }, kindMark(f), el('span', {}, f.title || $t('Untitled project')), live ? el('span', { class: 'status-mark status-live', title: $t('People are in this now') }) : null),
   goal || f.role !== 'owner' ? el('p', { class: 'project-says' }, goal || $t('Owned by {name}', { name: f.owner?.name || $t('someone') })) : null,
-  el('div', { class: 'project-foot' }, el('span', {}, count ? $t('{done} of {total} done', { done: count.done, total: count.total }) : $t('No tasks yet')), says ? el('span', { class: late ? 'late' : null }, says) : null),
-  el('span', { class: 'project-meter', 'aria-hidden': 'true' }, el('i', { style: `width:${count ? count.done / count.total * 100 : 0}%` })),
+  el('div', { class: 'project-foot' }, el('span', {}, total ? $t('{done} of {total} done', { done, total }) : $t('No tasks yet')), says ? el('span', { class: late ? 'late' : null }, says) : null),
+  el('span', { class: 'project-meter', 'aria-hidden': 'true' }, el('i', { style: `width:${total ? done / total * 100 : 0}%` })),
   el('button', { type: 'button', class: 'btn btn-quiet btn-icon tile-menu', 'aria-label': $t('Options for {title}', { title: f.title }), onclick: (e) => (folder ? folderMenu(e.currentTarget, folder) : fileMenu(e.currentTarget, f)) }, svg(icons.more)))
   card.item = { key: folder?.id || f.docId, title: f.title || $t('Untitled'), open }
   if (folder) { draggable(card, { kind: 'folder', id: folder.id }); dropTarget(card, folder.id) }

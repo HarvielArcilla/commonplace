@@ -169,8 +169,8 @@ function open (ydoc, { awareness = null, parent, o = null, past = false }) {
     const size = boxes.length ? [0, 1, 2].map((i) => shown((Math.max(...boxes.map((b) => b[i + 3])) - Math.min(...boxes.map((b) => b[i]))) / v.mm, 2)).join(' × ') : ''
     return [{ text: v.draw ? sketchNote(v) : n ? $t('{n, plural, one {# body} other {# bodies}}', { n }) : $t('No bodies yet') }, ...(size && !v.draw ? [{ text: `${size} ${v.unit}` }] : []), ...(bad ? [{ text: $t('{n, plural, one {# step} other {# steps}} with errors', { n: bad }), cls: 'warn' }] : [])]
   }
-  // A small picture of it, for the Drive, when it's changed.
-  v.keepThumb = () => { if (!v.changedSince || !v.writable || v.gone) return; const image = v.scene.picture(); if (image) ydoc.transact(() => ydoc.getMap(SOLID).set('thumb', image), 'thumb') }
+  // A small picture of it, for the Drive, when it's changed or has none yet.
+  v.keepThumb = () => { if ((!v.changedSince && (ydoc.getMap(SOLID).has('thumb') || !v.bodies().length)) || !v.writable || v.gone) return; const image = v.scene.picture(); if (image) ydoc.transact(() => ydoc.getMap(SOLID).set('thumb', image), 'thumb') }
   v.destroy = () => {
     v.gone = true
     closeDrawing(v)

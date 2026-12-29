@@ -29,7 +29,7 @@ async function toolsMenu (v, anchor) {
   const editable = o.local || can(fileOf(o), 'edit')
   let info = { pages: v.viewer?.pages || 0, fields: [] }
   try { info = await cp.pdfInfo(o.docId) } catch {}
-  const others = o.local ? await v.near() : state.files.filter((f) => f.docId !== o.docId && f.upload?.ext === 'pdf' && f.upload?.ready)
+  const others = o.local ? await v.near() : state.files.filter((f) => f.docId !== o.docId && !f.trashedAt && f.upload?.ext === 'pdf' && f.upload?.ready)
   openMenu(anchor, [
     { label: $t('Pages…'), hint: editable ? $t('Reorder, rotate, remove or split') : $t('In your copy: reorder, rotate, remove or split'), onSelect: () => pagesDialog(v, info.pages) },
     info.fields.length ? { label: $t('Fill in form…'), hint: $t('{n, plural, one {# field} other {# fields}}', { n: info.fields.length }), onSelect: () => fillDialog(v, info.fields) } : null,

@@ -85,6 +85,7 @@ test('a folder with a project’s file in it is the project, down to the next on
   updateCard(ydoc(d, project), card(d, project, 'Call the paper'), { done: true })
   const p = d.project(project)
   assert.deepEqual([p.tasks.total, p.tasks.done, p.files.count, p.tasks.open[0].key, p.tasks.edit], [2, 1, 1, 'SL-1', true])
+  assert.deepEqual([d.describe(project).project.done, d.describe(project).project.total], [1, 2], 'the Drive counts the same tasks as the project')
   assert.deepEqual(d.myWork().open.map((x) => [x.title, x.boardTitle]), [['Write copy', 'Spring launch']])
 
   // A project inside it keeps what's its own.
