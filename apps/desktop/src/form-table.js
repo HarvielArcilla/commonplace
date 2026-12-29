@@ -14,7 +14,7 @@ function columnFor (q) {
   if (q.type === 'choice' || q.type === 'dropdown') return listed('choice')
   // (Several are told apart by commas, so not when a choice has one in it.)
   if (q.type === 'checkboxes') return (q.options || []).some((o) => o.includes(',')) ? { name, type: 'text' } : listed('choices')
-  if (q.type === 'scale') return { name, type: 'number' }
+  if (['scale', 'rating', 'number'].includes(q.type)) return { name, type: 'number' }
   if (q.type === 'date') return { name, type: 'date' }
   return { name, type: 'text' }
 }
@@ -28,7 +28,7 @@ export async function formTable (drive, automations, formId) {
     return { docId: had.then[0].docId, made: false }
   }
   const form = drive.describe(formId)
-  const questions = readQuestions(drive.getDoc(formId).ydoc)
+  const questions = readQuestions(drive.getDoc(formId).ydoc).filter((q) => q.type !== 'page')
   // Answers are only for people who can change the form. In a shared folder
   // everyone would see the table, so there it's mine alone until I move it.
   const shared = drive.listFolders().find((f) => f.id === form.folderId)?.shared

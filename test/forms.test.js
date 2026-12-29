@@ -12,8 +12,9 @@ import * as Y from 'yjs'
 import { Drive } from '@commonplace/drive'
 import { RelayServer } from '@commonplace/server/relay'
 import { formsApp } from '@commonplace/forms'
-import { readQuestions, addQuestion, updateQuestion, missingAnswers, KEY_GRANTS, PUBLIC_KEY } from '@commonplace/forms/model'
-import { responsesCsv } from '@commonplace/forms/convert'
+import { answersIn, readQuestions, addQuestion, updateQuestion, missingAnswers, KEY_GRANTS, PUBLIC_KEY } from '@commonplace/forms/model'
+import { answerText, responsesCsv } from '@commonplace/forms/convert'
+import { pagesIn, shown, wrong } from '@commonplace/forms/flow'
 import { isResponseUpdate, responseUpdate } from '@commonplace/core'
 import { formServices } from '../apps/desktop/src/forms.js'
 
@@ -135,4 +136,49 @@ test('answers wait on a relay until someone who can edit comes online', async (t
   await owner.start()
   await until(() => formServices(owner).responses(docId)?.length === 1, 30000, 'the answer to arrive from the relay')
   assert.equal(formServices(owner).responses(docId)[0].answers[q.id], 'Sam from the relay')
+})
+
+const Q = (id, type, more = {}) => ({ id, type, title: id, ...more })
+test('what’s asked goes by what was answered', () => {
+  const list = [
+    Q('eat', 'choice', { options: ['Yes', 'No'], required: true }),
+    Q('what', 'checkboxes', { options: ['Fish', 'Nuts'], only: { q: 'eat', has: ['Yes'] } }),
+    Q('nuts', 'short', { required: true, only: { q: 'what', has: ['Nuts'] } }),
+    Q('p2', 'page', { only: { q: 'eat', has: ['No'] } }),
+    Q('why', 'long', { required: true }),
+    Q('gone', 'short', { only: { q: 'removed', has: ['x'] } })
+  ]
+  const on = (a) => [...shown(list, a)].join()
+  assert.equal(on({}), 'eat')
+  assert.equal(on({ eat: 'Yes', what: ['Nuts'] }), 'eat,what,nuts')
+  assert.equal(on({ eat: 'No', what: ['Nuts'] }), 'eat,p2,why,gone', 'what depends on something that isn’t asked isn’t either')
+  assert.deepEqual(pagesIn(list).map((p) => p.questions.length), [3, 2])
+  assert.deepEqual(answersIn(list.map((q) => ({ ...q, only: q.only })), { eat: 'Yes', what: ['Fish'], why: 'x', nuts: 'x' }), { eat: 'Yes', what: ['Fish'] })
+  assert.equal(answersIn(list, { eat: 'No' }), null)
+  // Round in a circle, or on itself: it just isn't asked.
+  assert.equal(shown([Q('a', 'choice', { only: { q: 'b', has: ['x'] } }), Q('b', 'choice', { only: { q: 'a', has: ['x'] } })], { a: 'x', b: 'x' }).size, 0)
+})
+
+test('each kind of question takes only its own kind of answer', () => {
+  const list = [Q('n', 'number', { min: 2, max: 9 }), Q('e', 'email'), Q('r', 'rating', { high: 5 }), Q('g', 'grid', { rows: ['A', 'B'], options: ['1', '2'] }), Q('k', 'ranking', { options: ['x', 'y'] }), Q('t', 'time'), Q('f', 'file', { required: true })]
+  const sent = { n: 4, e: ' a@b.co ', r: 5, g: { A: '1', B: '3', C: '1', __proto__: 'x' }, k: ['y', 'x'], t: '09:30', f: [{ invite: 'x' }] }
+  assert.deepEqual(answersIn(list, sent), { n: 4, e: 'a@b.co', r: 5, g: { A: '1' }, k: ['y', 'x'], t: '09:30' })
+  assert.equal(answersIn(list, { n: 1 }), null)
+  assert.equal(answersIn(list, { e: 'nobody' }), null)
+  assert.deepEqual(answersIn(list, { n: '4', r: 6, g: [], k: ['x', 'x'], t: '25:00' }), {})
+  assert.deepEqual([wrong({ type: 'grid', rows: ['A', 'B'], required: true }, { A: '1' }), wrong({ type: 'number' }, 'x'), wrong({ type: 'number', max: 3 }, 4)], ['missing', 'number', 'high'])
+  assert.equal(answerText({ A: '1', B: '2' }), 'A: 1, B: 2')
+  assert.equal(answerText([{ name: 'cv.pdf', size: 1 }, { name: 'b.pdf' }]), 'cv.pdf, b.pdf')
+})
+
+test('a choice that’s renamed is renamed where something depends on it', () => {
+  const d = new Y.Doc()
+  const a = addQuestion(d, { type: 'choice' })
+  const b = addQuestion(d, { type: 'short' })
+  updateQuestion(d, a, { options: ['Yes', 'No'] })
+  updateQuestion(d, b, { only: { q: a, has: ['Yes'] } })
+  updateQuestion(d, a, { options: ['Of course', 'No'] })
+  assert.deepEqual(readQuestions(d)[1].only.has, ['Of course'])
+  updateQuestion(d, b, { only: undefined })
+  assert.equal('only' in readQuestions(d)[1], false)
 })

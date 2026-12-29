@@ -6,8 +6,9 @@ import { canEdit } from '@commonplace/core'
 import { shareResponseKey, answerUpdate, readResponses } from '@commonplace/forms/responses'
 import { readQuestions } from '@commonplace/forms/model'
 import { responsesCsv } from '@commonplace/forms/convert'
+import { MOST_FILE, MOST_FILES } from '@commonplace/forms/fill'
 
-export function formServices (drive) {
+export function formServices (drive, { withFile = null } = {}) {
   const isForm = (docId) => drive.describe(docId)?.kind === 'form'
   const handle = (docId) => {
     const doc = drive.getDoc(docId)
@@ -36,9 +37,25 @@ export function formServices (drive) {
         for (const id of [docId, ...[...drive.files.values()].filter((e) => e.space === docId).map((e) => e.docId)]) { try { setup(id) } catch {} }
       })
     },
-    submit (docId, answers) {
+    // Files among the answers ([{ name, bytes }]) stay mine: they go in a
+    // folder of my Drive, and the answer, which only the form's editors can
+    // open, has a link that lets them see it.
+    async submit (docId, answers) {
       const doc = handle(docId)
-      drive.engine.respond(docId, answerUpdate(doc.ydoc, drive.identity, answers))
+      const out = {}
+      for (const [id, v] of Object.entries(answers || {})) {
+        if (!Array.isArray(v) || !v.some((f) => f?.bytes)) { out[id] = v; continue }
+        const name = $t('Sent with forms')
+        const folderId = drive.listFolders().find((f) => f.name === name && !f.parentId)?.id || drive.createFolder(name)
+        out[id] = []
+        for (const f of v.slice(0, MOST_FILES)) {
+          const bytes = Buffer.from(f.bytes)
+          if (bytes.length > MOST_FILE) throw new Error($t('“{name}” is too large to attach.', { name: String(f.name) }))
+          const file = await withFile(String(f.name || 'file'), bytes, (at) => drive.upload(at, { folderId }))
+          out[id].push({ name: String(f.name || '').slice(0, 200), size: bytes.length, invite: drive.invite(file, 'viewer', { note: $t('Sent with a form') }) })
+        }
+      }
+      drive.engine.respond(docId, answerUpdate(doc.ydoc, drive.identity, out))
     },
     responses (docId) {
       setup(docId)

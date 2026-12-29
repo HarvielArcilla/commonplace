@@ -8,7 +8,9 @@
 //                                   title, help: text
 //                                   required: bool
 //                                   options: string[] (choice, checkboxes, dropdown)
-//                                   low, high, lowLabel, highLabel (scale)
+//                                   rows: string[] (grid); min, max (number)
+//                                   low, high, lowLabel, highLabel (scale; a rating's high)
+//                                   only: when it's asked (flow.js)
 //                                 }
 //   ydoc.getMap('keyGrants')      _public: the response key (hex X25519 public key);
 //                                 userId -> its private half, sealed to that editor.
@@ -22,6 +24,9 @@ import { mapAt } from '@commonplace/core/maps'
 import { newId } from '@commonplace/core/ids'
 import * as Y from 'yjs'
 import { idsIn, placeAt, takeOut } from '@commonplace/core/order'
+import { isBlank, shown, wrong, wrongIn } from './flow.js'
+
+export { isBlank }
 
 export const FORM = 'form'
 export const QUESTIONS = 'questions'
@@ -36,8 +41,20 @@ export const TYPES = {
   checkboxes: { name: $t('Checkboxes'), options: true },
   dropdown: { name: $t('Dropdown'), options: true },
   scale: { name: $t('Linear scale') },
-  date: { name: $t('Date') }
+  rating: { name: $t('Rating') },
+  grid: { name: $t('Grid'), options: true },
+  ranking: { name: $t('Ranking'), options: true },
+  number: { name: $t('Number') },
+  email: { name: $t('Email address') },
+  date: { name: $t('Date') },
+  time: { name: $t('Time') },
+  file: { name: $t('File upload') },
+  page: { name: $t('New page') }
 }
+// What another question can be asked because of.
+export const DECIDES = ['choice', 'checkboxes', 'dropdown']
+// What a question of a kind begins with.
+const begins = (type) => ({ ...(TYPES[type]?.options ? { options: type === 'grid' ? [$t('Column {n}', { n: 1 }), $t('Column {n}', { n: 2 })] : [$t('Option 1'), $t('Option 2')] } : {}), ...(type === 'scale' ? { low: 1, high: 5, lowLabel: '', highLabel: '' } : {}), ...(type === 'rating' ? { high: 5 } : {}), ...(type === 'grid' ? { rows: [$t('Row 1'), $t('Row 2')] } : {}) })
 
 
 export function initForm (ydoc) {
@@ -59,8 +76,7 @@ export function addQuestion (ydoc, { type = 'choice', title = '', after = null }
     q.set('title', title)
     q.set('help', '')
     q.set('required', false)
-    if (TYPES[type]?.options) q.set('options', [$t('Option 1'), $t('Option 2')])
-    if (type === 'scale') { q.set('low', 1); q.set('high', 5); q.set('lowLabel', ''); q.set('highLabel', '') }
+    for (const [k, v] of Object.entries(begins(type))) q.set(k, v)
     const order = ydoc.getArray(QUESTIONS)
     const at = after ? order.toArray().indexOf(after) + 1 : order.length
     order.insert(Math.max(0, at), [id])
@@ -72,10 +88,19 @@ export function updateQuestion (ydoc, id, patch) {
   const q = ydoc.getMap(QUESTION_DATA).get(id)
   if (!q) return
   ydoc.transact(() => {
-    for (const [k, v] of Object.entries(patch)) q.set(k, v)
-    if (patch.type && TYPES[patch.type]?.options && !Array.isArray(q.get('options'))) q.set('options', [$t('Option 1'), $t('Option 2')])
-    if (patch.type === 'scale' && q.get('low') == null) { q.set('low', 1); q.set('high', 5) }
+    if (Array.isArray(patch.options)) renamed(ydoc, id, q.get('options') || [], patch.options)
+    for (const [k, v] of Object.entries(patch)) v === undefined ? q.delete(k) : q.set(k, v)
+    if (patch.type) for (const [k, v] of Object.entries(begins(patch.type))) if (q.get(k) == null) q.set(k, v)
   })
+}
+
+// A choice that's called something else now is so in what's asked because of it.
+function renamed (ydoc, id, was, now) {
+  if (was.length !== now.length) return
+  for (const [, q] of ydoc.getMap(QUESTION_DATA)) {
+    const only = q.get?.('only')
+    if (only?.q === id && Array.isArray(only.has)) { const has = only.has.map((o) => now[was.indexOf(o)] ?? o); if (has.some((o, i) => o !== only.has[i])) q.set('only', { q: id, has }) }
+  }
 }
 
 export function deleteQuestion (ydoc, id) {
@@ -115,15 +140,11 @@ export function readForm (ydoc) {
 
 export const responseCount = (ydoc) => ydoc.getMap('responses').size
 
-// What's missing from a set of answers (ids of required questions left blank).
-export function missingAnswers (questions, answers) {
-  return questions.filter((q) => q.required && isBlank(answers[q.id])).map((q) => q.id)
-}
-
-export const isBlank = (v) => v == null || v === '' || (Array.isArray(v) && v.length === 0)
+// What isn't right in a set of answers (ids of questions).
+export const missingAnswers = (questions, answers) => [...wrongIn(questions, answers).keys()]
 
 export function preview (ydoc) {
-  const qs = readQuestions(ydoc)
+  const qs = readQuestions(ydoc).filter((q) => q.type !== 'page')
   const n = responseCount(ydoc)
   const head = qs.length ? qs.slice(0, 3).map((q) => q.title || $t('Untitled question')).join(' · ') : $t('Empty form')
   return n ? $t('{head} · {n, plural, one {# response} other {# responses}}', { head, n }) : head
@@ -131,7 +152,7 @@ export function preview (ydoc) {
 
 export function thumbnail (ydoc) {
   return {
-    questions: readQuestions(ydoc).slice(0, 4).map((q) => ({ title: q.title || $t('Untitled question'), type: q.type, options: (q.options || []).slice(0, 3) })),
+    questions: readQuestions(ydoc).filter((q) => q.type !== 'page').slice(0, 4).map((q) => ({ title: q.title || $t('Untitled question'), type: q.type, options: (q.options || []).slice(0, 3) })),
     responses: responseCount(ydoc)
   }
 }
@@ -142,33 +163,51 @@ export function thumbnail (ydoc) {
 
 const MOST_LETTERS = 10000
 const words = (x, most) => (typeof x === 'string' ? x.slice(0, most) : '')
+const listed = (x) => [...new Set((Array.isArray(x) ? x : []).filter((o) => typeof o === 'string'))].slice(0, 500).map((o) => o.slice(0, 1000))
 const whole = (x, or, lo, hi) => (Number.isInteger(x) ? Math.max(lo, Math.min(hi, x)) : or)
 
+// (Also what's shown in the app, so that both ask the same.)
 export function questionsOut (ydoc) {
   return readQuestions(ydoc).filter((q) => Object.hasOwn(TYPES, q.type)).slice(0, 500).map((q) => ({
     id: q.id,
     type: q.type,
-    title: words(q.title, 1000) || $t('Untitled question'),
+    title: words(q.title, 1000) || (q.type === 'page' ? '' : $t('Untitled question')),
     help: words(q.help, 2000),
     required: Boolean(q.required),
-    ...(TYPES[q.type].options ? { options: (Array.isArray(q.options) ? q.options : []).filter((o) => typeof o === 'string').slice(0, 500).map((o) => o.slice(0, 1000)) } : {}),
+    ...(TYPES[q.type].options ? { options: listed(q.options) } : {}),
+    ...(q.type === 'grid' ? { rows: listed(q.rows).slice(0, 100) } : {}),
+    ...(q.type === 'rating' ? { high: whole(q.high, 5, 3, 10) } : {}),
+    ...(q.type === 'number' ? Object.fromEntries(['min', 'max'].filter((k) => q[k] !== '' && q[k] != null && Number.isFinite(Number(q[k]))).map((k) => [k, Number(q[k])])) : {}),
+    ...(q.only && typeof q.only.q === 'string' && Array.isArray(q.only.has) ? { only: { q: q.only.q, has: listed(q.only.has) } } : {}),
     ...(q.type === 'scale' ? { low: whole(q.low, 1, 0, 1), high: whole(q.high, 5, 2, 10), lowLabel: words(q.lowLabel, 200), highLabel: words(q.highLabel, 200) } : {})
   }))
 }
 
 // What was sent, as answers to these questions: only what each can be
-// answered with. null when a required one is missing.
+// answered with, and only those that were asked. null when a required one is
+// missing. (Files can't be sent from a browser, so there they aren't.)
 export function answersIn (questions, sent) {
   const out = {}
   for (const q of questions) {
+    if (q.type === 'page' || q.type === 'file' || !shown(questions, out).has(q.id)) continue
     const v = sent && typeof sent === 'object' && Object.hasOwn(sent, q.id) ? sent[q.id] : null
-    const ok = q.type === 'checkboxes' ? Array.isArray(v) && q.options.filter((o) => v.includes(o))
-      : q.type === 'choice' || q.type === 'dropdown' ? q.options.includes(v) && v
-        : q.type === 'scale' ? Number.isInteger(v) && v >= q.low && v <= q.high && v
-          : q.type === 'date' ? /^\d{4}-\d{2}-\d{2}$/.test(v) && v
-            : typeof v === 'string' && v.trim().slice(0, MOST_LETTERS)
-    if (ok !== false && !isBlank(ok)) out[q.id] = ok
-    else if (q.required) return null
+    const ok = cleaned(q, v)
+    if (!isBlank(ok)) out[q.id] = ok
+    if (wrong(q, out[q.id])) return null
   }
   return out
+}
+function cleaned (q, v) {
+  switch (q.type) {
+    case 'checkboxes': return Array.isArray(v) ? q.options.filter((o) => v.includes(o)) : null
+    case 'choice': case 'dropdown': return q.options.includes(v) ? v : null
+    case 'scale': return Number.isInteger(v) && v >= q.low && v <= q.high ? v : null
+    case 'rating': return Number.isInteger(v) && v >= 1 && v <= q.high ? v : null
+    case 'number': return typeof v === 'number' && Number.isFinite(v) ? v : null
+    case 'date': return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null
+    case 'time': return /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : null
+    case 'ranking': return Array.isArray(v) && v.length === q.options.length && q.options.every((o) => v.includes(o)) ? v : null
+    case 'grid': return v && typeof v === 'object' ? Object.fromEntries(q.rows.filter((r) => Object.hasOwn(v, r) && q.options.includes(v[r])).map((r) => [r, v[r]])) : null
+    default: return typeof v === 'string' ? v.trim().slice(0, MOST_LETTERS) : null
+  }
 }

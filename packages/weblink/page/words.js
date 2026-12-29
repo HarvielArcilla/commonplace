@@ -50,7 +50,17 @@ const WORDS = {
     close: 'Close',
     resolved: 'Resolved',
     byForm: (name) => `${name} shared this form with you.`,
-    missing: (n) => (n === 1 ? 'One required question is unanswered.' : `${n} required questions are unanswered.`),
+    form: {
+      answer: 'Your answer',
+      email: 'name@example.com',
+      back: 'Back',
+      next: 'Next',
+      page: (n, of) => `Page ${n} of ${of}`,
+      up: (o) => `Move ${o} up`,
+      down: (o) => `Move ${o} down`,
+      needsApp: 'Attaching files requires commonplace. You can leave this question out.',
+      wrong: (what, q) => ({ missing: 'Answer this question to continue.', number: 'Enter a number.', low: `Enter ${q.min} or more.`, high: `Enter ${q.max} or less.`, email: 'Enter a valid email address.' })[what]
+    },
     held: (name) => `${name} gets your response the next time their computer is online.`
   },
   es: {
@@ -101,7 +111,17 @@ const WORDS = {
     close: 'Cerrar',
     resolved: 'Resuelto',
     byForm: (name) => `${name} compartió este formulario contigo.`,
-    missing: (n) => (n === 1 ? 'Falta responder una pregunta obligatoria.' : `Faltan por responder ${n} preguntas obligatorias.`),
+    form: {
+      answer: 'Tu respuesta',
+      email: 'nombre@ejemplo.com',
+      back: 'Atrás',
+      next: 'Siguiente',
+      page: (n, of) => `Página ${n} de ${of}`,
+      up: (o) => `Subir ${o}`,
+      down: (o) => `Bajar ${o}`,
+      needsApp: 'Para adjuntar archivos se necesita commonplace. Puedes omitir esta pregunta.',
+      wrong: (what, q) => ({ missing: 'Responde esta pregunta para continuar.', number: 'Introduce un número.', low: `Introduce ${q.min} o más.`, high: `Introduce ${q.max} o menos.`, email: 'Introduce una dirección de correo válida.' })[what]
+    },
     held: (name) => `${name} recibirá tu respuesta la próxima vez que su equipo esté en línea.`
   },
   fr: {
@@ -152,7 +172,17 @@ const WORDS = {
     close: 'Fermer',
     resolved: 'Résolu',
     byForm: (name) => `${name} a partagé ce formulaire avec vous.`,
-    missing: (n) => (n === 1 ? 'Une question obligatoire est sans réponse.' : `${n} questions obligatoires sont sans réponse.`),
+    form: {
+      answer: 'Votre réponse',
+      email: 'nom@exemple.com',
+      back: 'Retour',
+      next: 'Suivant',
+      page: (n, of) => `Page ${n} sur ${of}`,
+      up: (o) => `Monter ${o}`,
+      down: (o) => `Descendre ${o}`,
+      needsApp: 'Il faut commonplace pour joindre des fichiers. Vous pouvez ignorer cette question.',
+      wrong: (what, q) => ({ missing: 'Répondez à cette question pour continuer.', number: 'Saisissez un nombre.', low: `Saisissez ${q.min} ou plus.`, high: `Saisissez ${q.max} ou moins.`, email: 'Saisissez une adresse e-mail valide.' })[what]
+    },
     held: (name) => `${name} recevra votre réponse la prochaine fois que son ordinateur sera en ligne.`
   },
   de: {
@@ -203,7 +233,17 @@ const WORDS = {
     close: 'Schließen',
     resolved: 'Erledigt',
     byForm: (name) => `${name} hat dieses Formular mit Ihnen geteilt.`,
-    missing: (n) => (n === 1 ? 'Eine erforderliche Frage ist nicht beantwortet.' : `${n} erforderliche Fragen sind nicht beantwortet.`),
+    form: {
+      answer: 'Ihre Antwort',
+      email: 'name@beispiel.de',
+      back: 'Zurück',
+      next: 'Weiter',
+      page: (n, of) => `Seite ${n} von ${of}`,
+      up: (o) => `${o} nach oben`,
+      down: (o) => `${o} nach unten`,
+      needsApp: 'Zum Anhängen von Dateien wird commonplace benötigt. Sie können diese Frage auslassen.',
+      wrong: (what, q) => ({ missing: 'Beantworten Sie diese Frage, um fortzufahren.', number: 'Geben Sie eine Zahl ein.', low: `Geben Sie ${q.min} oder mehr ein.`, high: `Geben Sie ${q.max} oder weniger ein.`, email: 'Geben Sie eine gültige E-Mail-Adresse ein.' })[what]
+    },
     held: (name) => `${name} erhält Ihre Antwort, sobald der eigene Computer wieder online ist.`
   }
 }

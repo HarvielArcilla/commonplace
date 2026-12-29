@@ -34,20 +34,19 @@ iframe { display: block; width: 100%; height: 100%; border: 0 }
 .form { max-width: 40rem; margin: 0 auto; padding: 2.5rem 1.25rem 5rem }
 .form h1 { font-size: 36px; margin-bottom: .6rem }
 .form-about { color: var(--soft); white-space: pre-line }
-.q { margin: 1.8rem 0 0; padding: 0; border: 0; min-width: 0 }
-.q > label, .q > legend { display: block; padding: 0; font-weight: 600; margin-bottom: .45rem }
-.q-help { color: var(--soft); font-size: 14px; margin: -.3rem 0 .5rem }
-.q :is(input[type=text], input[type=date], textarea, select) { width: 100% }
-.q input[type=date] { width: auto }
-.q textarea, #talk textarea { font: inherit; padding: .6rem .75rem; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: inherit; resize: vertical }
-.q select { font: inherit; padding: .6rem .75rem; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: inherit }
-.q-options { display: grid; gap: .2rem }
-.q-options label { padding: .35rem 0; cursor: pointer }
-.q input:is([type=radio], [type=checkbox]) { width: 1.1rem; height: 1.1rem; margin: 0 .35rem 0 0; vertical-align: -.15rem; accent-color: var(--accent) }
-.q-scale { display: flex; flex-wrap: wrap; align-items: end; gap: .4rem 1.1rem; color: var(--soft) }
-.q-scale label { display: grid; justify-items: center; gap: .35rem; color: var(--ink) } .q-scale input { margin: 0 !important }
-.req { color: var(--bad) }
-.missing > :is(label, legend) { color: var(--bad) }
+.form-card { margin: 1.8rem 0 0; padding: 0; border: 0; min-width: 0 }
+.q-title { display: block; padding: 0; font-weight: 600; margin-bottom: .45rem } .form-card.missing .q-title, .q-wrong, .req { color: var(--bad) }
+.q-help { color: var(--soft); font-size: 14px; margin: -.3rem 0 .5rem } .q-wrong { font-size: 14px; margin-top: .4rem } .q-wrong:empty { display: none }
+.a-text, .a-select { width: 100% } .a-number { max-width: 14rem }
+.form-card :is(textarea, select), #talk textarea { font: inherit; padding: .6rem .75rem; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: inherit; resize: vertical }
+.form-card input:is([type=radio], [type=checkbox]) { flex: none; width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--accent) }
+.a-options { display: grid; gap: .2rem } .a-option { display: flex; align-items: center; gap: .6rem; padding: .35rem 0; cursor: pointer }
+.a-scale { display: flex; flex-wrap: wrap; align-items: end; gap: .4rem 1.1rem; color: var(--soft) } .scale-step { display: grid; justify-items: center; gap: .35rem; color: var(--ink) }
+.a-stars { display: flex; gap: .2rem } .a-star { position: relative; font-size: 2rem; line-height: 1; color: var(--line); cursor: pointer } .a-star.on { color: #d9a21b } .a-star input { position: absolute; inset: 0; width: 100% !important; height: 100% !important; opacity: 0 } .a-star:has(:focus-visible) { outline: 2px solid var(--accent); border-radius: 4px }
+.a-grid { overflow-x: auto } .a-grid table { width: 100%; border-collapse: collapse; font-size: 15px } .a-grid :is(th, td) { padding: .5rem; font-weight: 400; text-align: center } .a-grid th[scope=row] { text-align: left } .a-grid tbody tr { border-top: 1px solid var(--line) }
+.a-ranking { margin: 0; padding: 0; list-style: none; counter-reset: place; display: grid; gap: .4rem } .a-ranking li { counter-increment: place; display: flex; align-items: center; gap: .5rem; padding: .3rem .4rem .3rem .8rem; border: 1px solid var(--line); border-radius: 8px } .a-ranking li::before { content: counter(place); color: var(--accent) } .a-ranking.unset li::before { color: var(--soft) } .a-ranking span { flex: 1 } .a-ranking button { padding: .25rem .6rem }
+.form-part { padding-left: 1rem; border-left: 3px solid var(--accent) } .form-part h2 { margin: 0; font: 400 26px/1.25 'Instrument Serif', Georgia, serif } .form-part p { color: var(--soft) }
+.form-turn { display: flex; align-items: center; gap: .7rem; margin-top: 2rem } .form-turn .form-fine { margin: 0 0 0 auto }
 .form-go { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1.2rem; margin-top: 2.2rem }
 .form-go button { padding: .65rem 1.6rem }
 .form-says { color: var(--soft) }

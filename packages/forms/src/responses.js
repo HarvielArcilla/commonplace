@@ -9,7 +9,7 @@ export { shareResponseKey } from '@commonplace/core'
 
 // Answers, sealed. The question titles go along, so they still make sense if
 // the form changes later.
-const sealed = (ydoc, { userId, name, at = Date.now() }, answers) => ({ v: 1, box: sealForEditors(ydoc, { by: userId, name, at, questions: Object.fromEntries(readQuestions(ydoc).map((q) => [q.id, q.title])), answers }) })
+const sealed = (ydoc, { userId, name, at = Date.now() }, answers) => ({ v: 1, box: sealForEditors(ydoc, { by: userId, name, at, questions: Object.fromEntries(readQuestions(ydoc).filter((q) => q.type !== 'page').map((q) => [q.id, q.title])), answers }) })
 
 // As a respondent: the update that adds my answers. answers: { questionId: value }.
 export const answerUpdate = (ydoc, identity, answers) => responseUpdate(identity.userId, sealed(ydoc, identity, answers))

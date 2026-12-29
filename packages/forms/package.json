@@ -5,6 +5,8 @@
   "exports": {
     ".": "./src/index.js",
     "./model": "./src/model.js",
+    "./flow": "./src/flow.js",
+    "./fill": "./src/fill.js",
     "./responses": "./src/responses.js",
     "./convert": "./src/convert.js"
   },

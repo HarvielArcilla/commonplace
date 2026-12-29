@@ -1487,7 +1487,7 @@ async function startDrive () {
   drive.words.start()
   backups?.destroy()
   backups = new Backups({ drive, dataDir: app.getPath('userData') })
-  forms = formServices(drive)
+  forms = formServices(drive, { withFile })
   links = linkServices(drive)
   contacts = contactServices(drive)
   forms.watch()

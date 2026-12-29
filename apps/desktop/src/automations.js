@@ -133,7 +133,7 @@ export class Automations {
     const files = (kind) => this.drive.list().filter((f) => f.kind === kind && !f.trashedAt && this.drive.getDoc(f.docId))
     return {
       tables: files('table').map((f) => ({ docId: f.docId, title: f.title || $t('Untitled'), edit: canEdit(f.role), people: people(f.docId), tables: reader(this.drive.getDoc(f.docId).ydoc).tables.map((t) => ({ id: t.id, name: t.name, fields: t.fields.map((x) => ({ ...x, set: !TYPES[x.type].made && x.type !== 'file' })) })) })),
-      forms: files('form').filter((f) => canEdit(f.role)).map((f) => ({ docId: f.docId, title: f.title || $t('Untitled'), questions: readQuestions(this.drive.getDoc(f.docId).ydoc).map((q) => wordFor(q.title)) })),
+      forms: files('form').filter((f) => canEdit(f.role)).map((f) => ({ docId: f.docId, title: f.title || $t('Untitled'), questions: readQuestions(this.drive.getDoc(f.docId).ydoc).filter((q) => q.type !== 'page').map((q) => wordFor(q.title)) })),
       projects: files('project').map((f) => ({ docId: f.docId, title: f.title || $t('Untitled'), edit: canEdit(f.role), people: people(f.docId), lists: readLists(this.drive.getDoc(f.docId).ydoc).map((l) => ({ id: l.id, name: l.name })) }))
     }
   }
