@@ -56,7 +56,12 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       # Unsigned builds. Code signing needs paid certificates; see README.
-      - run: npm run ${{ matrix.script }} -w @commonplace/desktop -- --publish never
+      # (Twice if it must: on GitHub's Macs the disk image is sometimes still
+      # busy when it's time to eject it.)
+      - run: |
+          build () { npm run ${{ matrix.script }} -w @commonplace/desktop -- --publish never; }
+          build || { sleep 20; build; }
+        shell: bash
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       # Apple Silicon refuses to run an app with no signature at all, so the
