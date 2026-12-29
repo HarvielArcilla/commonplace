@@ -2,7 +2,7 @@
 // selection, or with Ctrl+D (down) and Ctrl+R (to the right).
 
 import { $t } from '@commonplace/words'
-import { fillRange } from '@commonplace/sheets/ranges'
+import { fillRange } from '@commonplace/sheets/hands'
 import { grown } from '@commonplace/sheets/merges'
 import { usedRange, selRange } from './sheet-tools.js'
 import { rowTop, ROW_H } from './sheet-rows.js'

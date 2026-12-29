@@ -1,10 +1,10 @@
 // Charts as Office files have them (chartN.xml), in workbooks and on slides.
 
 import { a1 } from '../formula.js'
-import { PALETTE, isRound } from '../chart-draw.js'
+import { colorAt, PALETTE, isRound } from '../chart-draw.js'
 import { esc } from './book.js'
 
-const COLORS = PALETTE.light
+const color = (i) => colorAt(PALETTE.light, i)
 const abs = (r, c) => a1(r, c).replace(/^([A-Z]+)(\d+)$/, '$$$1$$$2')
 export const cellsRef = (sheet, r0, c0, r1 = r0, c1 = c0) => `${sheet}!${abs(r0, c0)}${r1 === r0 && c1 === c0 ? '' : `:${abs(r1, c1)}`}`
 export const solidFill = (hex) => `<a:solidFill><a:srgbClr val="${String(hex).replace('#', '').toUpperCase()}"/></a:solidFill>`
@@ -22,15 +22,24 @@ export const sliceLook = (i, color) => `<c:dPt><c:idx val="${i}"/><c:bubble3D va
 // One series: tx, cat and val are XML (or '').
 function seriesXml (s, i, { type, slices }) {
   const line = type === 'line' || s.line
-  const color = s.color || COLORS[i % COLORS.length]
-  const look = isRound(type) ? slices.map((c, k) => sliceLook(k, c)).join('') : `${seriesLook(line, color)}${line ? '<c:marker><c:symbol val="none"/></c:marker>' : type === 'area' ? '' : '<c:invertIfNegative val="0"/>'}`
+  const ink = s.color || color(i)
+  const look = isRound(type) ? slices.map((c, k) => sliceLook(k, c)).join('') : `${seriesLook(line, ink)}${line ? '<c:marker><c:symbol val="none"/></c:marker>' : type === 'area' ? '' : '<c:invertIfNegative val="0"/>'}`
   return `<c:ser><c:idx val="${i}"/><c:order val="${i}"/>${s.tx ? `<c:tx>${s.tx}</c:tx>` : ''}${look}${s.cat ? `<c:cat>${s.cat}</c:cat>` : ''}<c:val>${s.val}</c:val>${line ? '<c:smooth val="0"/>' : ''}</c:ser>`
 }
+
+// A series of points: x and val are XML.
+function pointsXml (s, i, trend) {
+  const ink = s.color || color(i)
+  const line = trend ? `<c:trendline><c:spPr><a:ln w="19050">${solidFill(ink)}<a:prstDash val="dash"/></a:ln></c:spPr><c:trendlineType val="linear"/><c:dispRSqr val="0"/><c:dispEq val="0"/></c:trendline>` : ''
+  return `<c:ser><c:idx val="${i}"/><c:order val="${i}"/>${s.tx ? `<c:tx>${s.tx}</c:tx>` : ''}<c:spPr><a:ln w="19050"><a:noFill/></a:ln></c:spPr><c:marker><c:symbol val="circle"/><c:size val="6"/><c:spPr>${solidFill(ink)}</c:spPr></c:marker>${line}${s.x ? `<c:xVal>${s.x}</c:xVal>` : ''}<c:yVal>${s.val}</c:yVal><c:smooth val="0"/></c:ser>`
+}
+const valAx = (id, cross, at) => `<c:valAx><c:axId val="${id}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="${at}"/><c:majorGridlines><c:spPr><a:ln w="6350">${solidFill('E4E6EB')}</a:ln></c:spPr></c:majorGridlines><c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/><c:crossAx val="${cross}"/><c:crosses val="autoZero"/></c:valAx>`
 
 const GROUPING = { '': 'standard', stack: 'stacked', full: 'percentStacked' }
 
 // What's inside a plot area: its series and their axes.
-export function plotXml ({ type, stack = '', series, slices = [], up = false }) {
+export function plotXml ({ type, stack = '', series, slices = [], up = false, trend = false }) {
+  if (type === 'scatter') return `<c:scatterChart><c:scatterStyle val="lineMarker"/><c:varyColors val="0"/>${series.map((s, i) => pointsXml(s, i, trend)).join('')}<c:axId val="111111111"/><c:axId val="122222222"/></c:scatterChart>${valAx('111111111', '122222222', 'b')}${valAx('122222222', '111111111', 'l')}`
   const o = { type, slices }
   if (isRound(type)) {
     const ser = series.map((s, i) => seriesXml(s, i, o)).join('')
@@ -68,12 +77,11 @@ export function chartSpace ({ title, legend = true, ...o }, after = '') {
 
 // One of commonSheets' charts, drawn from the same cells, so it changes
 // with them there too.
-export function chartXml ({ type, stack, title, sheet, range, data }) {
+export function chartXml ({ type, stack, trend, title, sheet, range, data }) {
   const count = data?.labels.length || 0
   const series = data?.series || []
   // (As chartData reads them: a heading row if there is one, a first column of labels.)
-  const wide = range.c1 - range.c0 + 1
-  const labelled = wide > series.length
+  const labelled = Boolean(series.length) && !data.x && series[0].col > range.c0
   const headed = series.some((s, i) => s.name !== `Series ${i + 1}`)
   const top = range.r0 + (headed ? 1 : 0)
   const end = top + count - 1
@@ -81,10 +89,14 @@ export function chartXml ({ type, stack, title, sheet, range, data }) {
     type,
     stack,
     title,
-    slices: isRound(type) ? (data?.labels || []).map((_l, k) => COLORS[k % COLORS.length]) : [],
+    trend,
+    slices: isRound(type) ? (data?.labels || []).map((_l, k) => color(k)) : [],
     series: series.map((s, i) => {
-      const c = range.c0 + (labelled ? 1 : 0) + i
+      const c = s.col
       return {
+        line: s.line,
+        second: s.second,
+        x: data.x ? numberData(data.x, cellsRef(sheet, top, data.xCol, end)) : '',
         tx: headed ? textData([s.name], cellsRef(sheet, range.r0, c)) : '',
         cat: labelled ? textData(data.labels, cellsRef(sheet, top, range.c0, end)) : '',
         val: numberData(s.values, cellsRef(sheet, top, c, end))

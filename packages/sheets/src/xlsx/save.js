@@ -15,7 +15,7 @@ import { sheetMap, cellKey, freezeOf, CHARTS, DEFAULT_WIDTH } from '../model.js'
 import { same, sorted, whatChanged } from '../changes.js'
 import { namesChanged } from '../names.js'
 import { a1, colName, isError, literal, quoteSheet, toDisplay, parses } from '../formula.js'
-import { resolveRange, RULES } from '../rules.js'
+import { resolveRange, RULES, rulesFor } from '../rules.js'
 import { MERGES, mergesOn, PICTURES } from '../merges.js'
 import { dataUrlToBuffer } from '@commonplace/formats/image-size'
 import { chartData } from '../charts.js'
@@ -23,7 +23,7 @@ import { attrOf, Book, cellsOf, esc, readCell, rowsOf, splitSheet, unesc } from 
 import { moveFormula, moveFormulasIn, movePlacesIn, moveRef, shiftFormulaBy } from './refs.js'
 import { Styles } from './styles.js'
 import { chartXml } from './chart.js'
-import { pxToWidth } from './read.js'
+import { PAPER_NUMBERS, pxToWidth } from './read.js'
 
 // Newer functions, which the file marks so older Excels know they don't know them.
 const NEWER = new Map(Object.entries({ _xlfn: 'CONCAT TEXTJOIN IFS SWITCH MAXIFS MINIFS XLOOKUP XMATCH UNIQUE SORTBY SEQUENCE TEXTBEFORE TEXTAFTER TEXTSPLIT TAKE DROP VSTACK HSTACK TOCOL TOROW WRAPROWS WRAPCOLS EXPAND CHOOSEROWS CHOOSECOLS RANDARRAY LET LAMBDA MAP REDUCE SCAN BYROW BYCOL MAKEARRAY IFNA XOR DAYS ISOWEEKNUM NUMBERVALUE UNICHAR UNICODE CEILING.MATH FLOOR.MATH BASE STDEV.S STDEV.P VAR.S VAR.P MODE.SNGL PERCENTILE.INC PERCENTILE.EXC QUARTILE.INC QUARTILE.EXC PERCENTRANK.INC RANK.EQ RANK.AVG COVARIANCE.P COVARIANCE.S FORECAST.LINEAR NORM.DIST NORM.S.DIST NORM.INV NORM.S.INV AGGREGATE NETWORKDAYS.INTL WORKDAY.INTL BITAND BITOR BITXOR', '_xlfn._xlws': 'FILTER SORT' }).flatMap(([p, list]) => list.split(' ').map((n) => [n, p])))
@@ -98,6 +98,8 @@ export async function saveXlsx (bytes, base, now) {
     before = panes(before, base, now, old, s)
     after = rules(after, base, now, old, s, styles, is.length && old ? was.indexOf(old) : -1)
     if (data !== halves.data || fresh) before = before.replace(/<(?:\w+:)?dimension\b[^>]*?\/>/, '')
+    ;[before, after] = paper(before, after, base, now, old, s, halves.ns)
+    after = protection(after, base, now, old, s, halves.ns)
     const n = halves.ns
     const out = `${before}<${n}sheetData>${data}</${n}sheetData>${after}`
     if (out !== `${halves.before}<${n}sheetData>${halves.data}</${n}sheetData>${halves.after}`) book.set(part.path, out)
@@ -309,6 +311,39 @@ function panes (before, base, now, old, s) {
   const views = `<${ns}sheetViews><${ns}sheetView workbookViewId="0">${pane}</${ns}sheetView></${ns}sheetViews>`
   const at = out.search(/<(?:\w+:)?(?:sheetFormatPr|cols)\b/)
   return at < 0 ? out + views : out.slice(0, at) + views + out.slice(at)
+}
+
+// ---- paper, and a locked sheet ---------------------------------------------------------
+
+const pageOf = (doc, s) => (s ? sheetMap(doc, s.id)?.get('page') : null) || null
+function paper (before, after, base, now, old, s, ns) {
+  const p = pageOf(now, s)
+  if (!p || same(sorted(pageOf(base, old)), sorted(p))) return [before, after]
+  const without = (xml, name) => xml.replace(new RegExp(`<(?:\\w+:)?${name}\\b[^>]*?(?:/>|>[\\s\\S]*?</(?:\\w+:)?${name}>)`), '')
+  let out = ['printOptions', 'pageMargins', 'pageSetup'].reduce(without, after)
+  if (p.lines || p.heads) out = place(out, 'printOptions', `<${ns}printOptions${p.heads ? ' headings="1"' : ''}${p.lines ? ' gridLines="1"' : ''}/>`)
+  const m = (Number(p.margin ?? 15) / 25.4).toFixed(3)
+  out = place(out, 'pageMargins', `<${ns}pageMargins left="${m}" right="${m}" top="${m}" bottom="${m}" header="0.3" footer="0.3"/>`)
+  out = place(out, 'pageSetup', `<${ns}pageSetup${PAPER_NUMBERS[p.size] ? ` paperSize="${PAPER_NUMBERS[p.size]}"` : ''} orientation="${p.landscape ? 'landscape' : 'portrait'}"${p.fit === 'actual' ? '' : ` fitToWidth="1" fitToHeight="${p.fit === 'page' ? 1 : 0}"`}/>`)
+  // (Whether it's made to fit is said at the top of the sheet.)
+  const fits = p.fit === 'actual' ? '' : `<${ns}pageSetUpPr fitToPage="1"/>`
+  let top = without(before, 'pageSetUpPr')
+  if (fits) {
+    if (/<(?:\w+:)?sheetPr\b[^>]*\/>/.test(top)) top = top.replace(/<((?:\w+:)?sheetPr)\b([^>]*)\/>/, `<$1$2>${fits}</$1>`)
+    else if (/<(?:\w+:)?sheetPr\b/.test(top)) top = top.replace(/<\/(?:\w+:)?sheetPr>/, (end) => fits + end)
+    else top = top.replace(/(<(?:\w+:)?worksheet\b[^>]*>)/, `$1<${ns}sheetPr>${fits}</${ns}sheetPr>`)
+  }
+  return [top, out]
+}
+
+// A whole sheet that's locked is protected there too. (Not one with cells
+// left open: which those are is part of every cell's format.)
+function protection (after, base, now, old, s, ns) {
+  const of = (doc, x) => (x ? rulesFor(doc, x.id, 'lock').filter((r) => !r.range?.rows && !r.range?.cols) : [])
+  const [a, b] = [of(base, old), of(now, s)]
+  if (a.length === b.length) return after
+  const bare = after.replace(/<(?:\w+:)?sheetProtection\b[^>]*?(?:\/>|>[\s\S]*?<\/(?:\w+:)?sheetProtection>)/, '')
+  return b.length && b.every((r) => !r.open?.length) ? place(bare, 'sheetProtection', `<${ns}sheetProtection sheet="1" objects="1" scenarios="1"/>`) : bare
 }
 
 // ---- merged cells ------------------------------------------------------------------

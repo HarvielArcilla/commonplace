@@ -2,11 +2,14 @@
 // text, names for places and goal seek; and the totals of what's selected.
 
 import { $t, locale } from '@commonplace/words'
-import { removeRepeats, separatorIn, splitColumn } from '@commonplace/sheets/ranges'
+import { separatorIn } from '@commonplace/sheets/ranges'
+import { removeRepeats, splitColumn } from '@commonplace/sheets/hands'
+import { lockCells, lockOn, locksOn, openCells, unlock } from '@commonplace/sheets/locks'
 import { deleteName, namesOf, problemWith, setName } from '@commonplace/sheets/names'
 import { a1, colName, formatGeneral } from '@commonplace/sheets/formula'
 import { formatValue } from '@commonplace/sheets/model'
 import { goalDialog, headerRows, selRange, usedRange, workingRange } from './sheet-tools.js'
+import { state } from './state.js'
 import { confirmAction, dialog, el, openMenu, selectField, toast } from './ui.js'
 
 const says = ({ r0, c0, r1, c1 }) => (r0 === r1 && c0 === c1 ? a1(r0, c0) : `${a1(r0, c0)}:${a1(r1, c1)}`)
@@ -18,10 +21,42 @@ export function dataMenu (v, anchor, go, rules = []) {
     { sep: true },
     { label: $t('Remove duplicate rows…'), onSelect: () => repeatsDialog(v) },
     { label: $t('Split text into columns…'), onSelect: () => splitDialog(v) },
+    { label: $t('Locked cells…'), hint: $t('Keep formulas and headings from being changed by mistake'), onSelect: () => locksDialog(v) },
     { label: $t('Named ranges…'), hint: $t('Use a name such as Costs instead of B2:B40'), onSelect: () => namesDialog(v, go) },
     { sep: true },
     { label: $t('Goal seek…'), hint: $t('Find the input a formula needs to reach a target'), onSelect: () => goalDialog(v) }
   ], { label: $t('Data') })
+}
+
+// ---- locked cells -------------------------------------------------------------------
+
+async function locksDialog (v) {
+  const sheet = v.sheet
+  const sel = selRange(v.sel)
+  const mine = Boolean(v.o.local) || state.files.find((f) => f.docId === v.o.docId)?.role === 'owner'
+  const locks = locksOn(v.ydoc, sheet)
+  const under = lockOn(locks, sel)
+  const whole = (x) => !x.rule.range.rows && !x.rule.range.cols
+  const row = (x) => el('li', {}, el('span', { class: 'rule-text' }, whole(x) ? (x.open.length ? $t('The whole sheet, except {ranges}', { ranges: x.open.slice(0, 4).map(says).join(', ') + (x.open.length > 4 ? '…' : '') }) : $t('The whole sheet')) : says(x.at)),
+    !v.writable ? null : x.rule.owners && !mine ? el('span', { class: 'person-note' }, $t('Only the owner can unlock')) : el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: (e) => { unlock(v.ydoc, x.id); e.currentTarget.closest('li').remove() } }, $t('Unlock')))
+  const what = [['cells', $t('Lock {range}', { range: says(sel) })], ['rest', $t('Lock the whole sheet except {range}', { range: says(sel) })], ['all', $t('Lock the whole sheet')]]
+  if (under && whole(under) && (mine || !under.rule.owners)) what.unshift(['open', $t('Leave {range} unlocked', { range: says(sel) })])
+  const res = await dialog({
+    title: $t('Locked cells'),
+    body: $t('Locked cells can’t be changed until someone unlocks them. This prevents mistakes. To control who can edit at all, share the file as view only.'),
+    fields: [
+      locks.length ? el('ul', { class: 'rule-list' }, ...locks.map(row)) : null,
+      v.writable ? el('fieldset', { class: 'choices' }, el('legend', {}, $t('New lock')), ...what.map(([value, label], i) => el('label', { class: 'check' }, el('input', { type: 'radio', name: 'what', value, checked: !i || null }), label))) : null,
+      v.writable && mine ? el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'owners' }), $t('Only the file’s owner can unlock')) : null
+    ].filter(Boolean),
+    confirm: v.writable ? $t('Lock') : null,
+    cancel: $t('Close')
+  })
+  if (res?.action !== 'confirm') return
+  const { what: how, owners } = res.data
+  if (how === 'open') { openCells(v.ydoc, sheet, under.id, sel); toast($t('{range} can be changed again.', { range: says(sel) })); return }
+  lockCells(v.ydoc, sheet, how === 'all' ? null : sel, { whole: how !== 'cells', owners: Boolean(owners) })
+  toast(how === 'cells' ? $t('{range} is locked.', { range: says(sel) }) : $t('The sheet is locked.'))
 }
 
 async function repeatsDialog (v) {

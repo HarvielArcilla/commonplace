@@ -95,6 +95,9 @@ export class Styles {
     return out
   }
 
+  // Whether cells that look like i can be changed on a protected sheet.
+  open (i) { return /^(0|false)$/.test(kid(this.xfs[i], 'protection')?.getAttribute('locked') || '') }
+
   // The number of a cell format like i, but changed the way `was` became
   // `now`; made if there isn't one yet.
   formatFor (i, was, now) {

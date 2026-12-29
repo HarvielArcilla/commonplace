@@ -115,7 +115,7 @@ export function registerExporting (handle, main) {
     // (A dashboard: one page, the size it is.)
     if (file.kind === 'dashboard') return printPage(payload.page, { pageSize: { width: Math.min(100, payload.width / 96), height: Math.min(180, payload.height / 96) }, margins: { top: 0, right: 0, bottom: 0, left: 0 }, printBackground: true })
     // (Records, each on the paper its layout says: sizes in mm.)
-    if (file.kind === 'table') { const m = payload.margin / 25.4; return printPage(payload.page, { pageSize: { width: payload.w / 25.4, height: payload.h / 25.4 }, margins: { top: m, right: m, bottom: m, left: m }, printBackground: true }) }
+    if (file.kind === 'table' || file.kind === 'sheet') { const m = payload.margin / 25.4; return printPage(payload.page, { pageSize: { width: payload.w / 25.4, height: payload.h / 25.4 }, margins: { top: m, right: m, bottom: m, left: m }, printBackground: true }) }
     const setup = readPage(doc.ydoc)
     const print = ({ header, footer }) => printPage(payload.page, {
       pageSize: PAGE_SIZES[setup.size].pdf,

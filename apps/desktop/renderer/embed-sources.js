@@ -97,7 +97,7 @@ async function pictureOfSvg (svg) {
 // A chart as a picture, for a file that has no charts of its own. Drawn as
 // it is in its sheet, on white.
 export const chartPicture = async (it) => {
-  const svg = chartSvg({ labels: it.labels, series: it.series }, { type: it.type, stack: it.stack, title: it.title, width: it.w, height: it.h, dark: false })
+  const svg = chartSvg(it, { type: it.type, stack: it.stack, trend: it.trend, title: it.title, width: it.w, height: it.h, dark: false })
   return { ...await pictureOfSvg(svg), alt: `${it.title || $t('Chart')}: ${it.series.map((s) => s.name).join(', ')}` }
 }
 
@@ -145,7 +145,7 @@ function maps (ydoc, f, all, at, given, state) {
 const SOURCES = {
   sheet (ydoc) {
     const { charts, tables, sheets } = takeable(ydoc)
-    const chartThumb = (it) => el('span', { class: 'embed-chart', html: chartSvg({ labels: it.labels, series: it.series }, { type: it.type, stack: it.stack, title: it.title, width: it.w, height: it.h, dark: false }) })
+    const chartThumb = (it) => el('span', { class: 'embed-chart', html: chartSvg(it, { type: it.type, stack: it.stack, trend: it.trend, title: it.title, width: it.w, height: it.h, dark: false }) })
     return {
       ydoc,
       sheets: sheets.filter((s) => s.range),

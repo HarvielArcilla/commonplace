@@ -12,9 +12,10 @@ export const MOST_ROWS = 24 // that can be read on a slide
 export const MOST_COLS = 12
 
 
-function chartProps ({ type, stack, title, labels, series }) {
+function chartProps ({ type, stack, title, labels: names, series, x }) {
+  const labels = x || names // (a scatter's say how far along)
   const rows = [null, ...labels].map(() => ({ id: newId() }))
-  const cols = [{ id: newId() }, ...series.map((s) => ({ id: newId(), ...(s.fmt ? { fmt: s.fmt } : {}) }))]
+  const cols = [{ id: newId() }, ...series.map((s) => ({ id: newId(), ...(s.fmt ? { fmt: s.fmt } : {}), ...(s.line ? { line: true } : {}), ...(s.second ? { second: true } : {}) }))]
   const cells = {}
   const put = (r, c, v) => { if (v !== '' && v != null) cells[`${rows[r].id}:${cols[c].id}`] = v }
   series.forEach((s, j) => { put(0, j + 1, s.name); s.values.forEach((v, i) => put(i + 1, j + 1, v)) })

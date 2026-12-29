@@ -9,7 +9,7 @@ import { openXlsx, saveXlsx, exportXlsx } from '@commonplace/sheets/xlsx'
 import { sheetList, setCell, insertRows, insertCols, deleteRows, deleteCols, formatValue, addSheet } from '@commonplace/sheets/model'
 import { colIndex, literal } from '@commonplace/sheets/formula'
 import { chartSpace, plotXml, titleXml, LEGEND, textData, numberData, cellsRef, sliceLook, solidFill } from '@commonplace/sheets/chart-xml'
-import { isRound, PALETTE } from '@commonplace/sheets/chart-draw'
+import { isRound, colorAt, PALETTE } from '@commonplace/sheets/chart-draw'
 import { colorOf, fillOf } from './look.js'
 import { keyOf, readGrid } from '../grid.js'
 
@@ -68,7 +68,7 @@ function data (box) {
   return { ref, points, count, many: true }
 }
 
-const usual = (theme, i) => theme.colors[`accent${i % 6 + 1}`] || PALETTE.light[i % 6]
+const usual = (theme, i) => theme.colors[`accent${i % 6 + 1}`] || colorAt(PALETTE.light, i)
 
 export async function readChart (d, node, at, ctx) {
   const rid = attr(node, 'r:id')
@@ -191,7 +191,7 @@ export async function saveChart (save, f, was, is) {
   })
 
   const redraw = (was.kind || null) !== (is.kind || null) || series.some((id) => file.series.includes(id) && (Boolean(a.about(id).line) !== Boolean(b.about(id).line) || Boolean(a.about(id).second) !== Boolean(b.about(id).second)))
-  if (redraw) edits.push(...rebuild(p, was, is, made, points.map((r, i) => b.about(r).color || PALETTE.light[i % 6])))
+  if (redraw) edits.push(...rebuild(p, was, is, made, points.map((r, i) => b.about(r).color || colorAt(PALETTE.light, i))))
   else {
     if (looks.includes('stack')) {
       const g = p.main
@@ -261,7 +261,7 @@ function recolor (spPr, line, color) {
 // if it had one of each and still does.
 function rebuild (p, was, is, made, slices) {
   const inside = (x) => (x ? x.replace(/^<c:(tx|cat|val)>|<\/c:(tx|cat|val)>$/g, '') : '')
-  const plot = plotXml({ type: is.kind, stack: is.stack || '', slices: isRound(is.kind) ? slices : [], up: is.up, series: made.map((m, i) => ({ tx: inside(m.out['c:tx']), cat: inside(m.out['c:cat']), val: inside(m.out['c:val']), color: m.about.color || PALETTE.light[i % 6], line: m.about.line, second: m.about.second })) })
+  const plot = plotXml({ type: is.kind, stack: is.stack || '', slices: isRound(is.kind) ? slices : [], up: is.up, series: made.map((m, i) => ({ tx: inside(m.out['c:tx']), cat: inside(m.out['c:cat']), x: inside(m.out['c:cat']), val: inside(m.out['c:val']), color: m.about.color || colorAt(PALETTE.light, i), line: m.about.line, second: m.about.second })) })
   const old = [...p.groups, ...p.axes].sort((x, y) => x.start - y.start)
   let text = plot
   const [cat, value] = [p.axes.find((x) => !/valAx/.test(x.name)), p.axes.find((x) => /valAx/.test(x.name))]
@@ -407,11 +407,11 @@ export async function chartFrame (save, e, name) {
     title: e.title === true ? String(g.cell(names, series[0]) ?? '') : e.title,
     legend: Boolean(e.legend),
     up: e.up,
-    slices: isRound(e.kind) ? points.map((r, i) => g.about(r).color || PALETTE.light[i % 6]) : [],
+    slices: isRound(e.kind) ? points.map((r, i) => g.about(r).color || colorAt(PALETTE.light, i)) : [],
     series: series.map((c, i) => ({
       ...g.about(c),
       tx: textData([g.cell(names, c) ?? `Series ${i + 1}`], cellsRef('Sheet1', 0, i + 1)),
-      cat: textData(points.map((r) => g.cell(r, labels) ?? ''), cellsRef('Sheet1', 1, 0, end)),
+      ...(e.kind === 'scatter' ? { x: numberData(points.map((r, k) => { const v = g.cell(r, labels); return v === '' || v == null || !Number.isFinite(Number(v)) ? k + 1 : Number(v) }), cellsRef('Sheet1', 1, 0, end)) } : { cat: textData(points.map((r) => g.cell(r, labels) ?? ''), cellsRef('Sheet1', 1, 0, end)) }),
       val: numberData(points.map((r) => { const v = g.cell(r, c); return typeof v === 'number' ? v : null }), cellsRef('Sheet1', 1, i + 1, end), g.about(c).fmt || 'General')
     }))
   }, `<c:txPr><a:bodyPr/><a:p><a:pPr><a:defRPr sz="1200">${e.ink ? solidFill(e.ink) : ''}</a:defRPr></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr><c:externalData r:id="rId1"><c:autoUpdate val="0"/></c:externalData>`)

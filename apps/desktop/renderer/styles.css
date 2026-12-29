@@ -764,7 +764,20 @@ kbd { font: 11px var(--mono); border: 1px solid var(--rule); border-bottom-width
 .sheet-preview-host .sheet-app { flex: 1; }
 .formula-bar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--rule); background: var(--paper); }
 .name-box { width: 84px; font: 13px var(--mono); border: 1px solid var(--rule); border-radius: 4px; padding: 3px 6px; background: var(--paper-raised); color: var(--ink); }
-.fx { font: italic 600 13px var(--serif); color: var(--ink-faint); }
+.fx { font: italic 600 13px var(--serif); color: var(--ink-faint); } .fx svg { width: 14px; height: 14px; display: block; }
+.chart-series { display: grid; gap: 6px; font: 13px var(--ui); } .chart-series > div { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 14px; align-items: center; } .chart-series > div > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-paper { position: relative; box-sizing: border-box; overflow: hidden; background: #fff; color: #1f2320; font: 13px/24px var(--ui); }
+.sp-sheet { position: relative; } .sp-sheet div { position: absolute; box-sizing: border-box; }
+.sp-part { overflow: hidden; } .sp-cell { padding: 0 6px; overflow: hidden; white-space: nowrap; } .sp-cell.merged { background: #fff; display: grid; align-content: center; } .sp-cell.tall { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.35; }
+.sp-line { background: #d9dbd6; } .sp-frame { border: 1px solid #b9bcb5; pointer-events: none; } .sp-head { background: #f3f3ef; border: 1px solid #d9dbd6; margin: 0 -1px -1px 0; text-align: center; font-size: 11px; line-height: 21px; color: #6a706b; }
+.sp-over > div { position: static !important; } .sp-over img, .sp-over svg { display: block; width: 100%; height: 100%; }
+.sp-words { position: absolute; left: var(--sp-margin); right: var(--sp-margin); display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; font-size: 11px; line-height: 14px; color: #5c605a; } .sp-words span:last-child { text-align: right; } .sp-top { top: max(4mm, calc(var(--sp-margin) / 2 - 2mm)); } .sp-foot { bottom: max(4mm, calc(var(--sp-margin) / 2 - 2mm)); }
+.printing-sheet { background: #fff; margin: 0; } .printing-sheet .sp-paper { break-after: page; } .printing-sheet .sp-paper:last-child { break-after: auto; }
+.sp-setup { display: grid; grid-template-columns: 350px minmax(0, 1fr); gap: 24px; align-items: start; } @media (max-width: 760px) { .sp-setup { grid-template-columns: minmax(0, 1fr); } }
+.sp-shown { display: grid; place-items: center; height: 440px; background: var(--desk); border-radius: 6px; overflow: hidden; } .sp-shown .sp-paper { box-shadow: 0 1px 8px rgb(0 0 0 / .2); }
+.sp-turn { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 8px; font: 13px var(--ui); color: var(--ink-soft); }
+.sp-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; } .sp-fields > .fineprint-plain, .sp-checks { grid-column: 1 / -1; } .sp-checks { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.dialog:has(.sp-setup) { width: min(860px, 95vw); }
 .formula-input { flex: 1; font: 13px var(--mono); border: 1px solid var(--rule); border-radius: 4px; padding: 3px 8px; background: var(--paper-raised); color: var(--ink); }
 .formula-input:focus, .name-box:focus { outline: none; border-color: var(--accent); }
 .grid-scroll { flex: 1; overflow: auto; position: relative; outline: none; background: var(--paper-raised); }

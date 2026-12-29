@@ -26,7 +26,7 @@ export function insertChart (v, range, used) {
 const chartThings = (v) => chartsOn(v.ydoc, v.sheetId).map((chart) => ({
   ...chart,
   draw (art) {
-    const svg = chartSvg(chartData(v.ydoc, chart), { type: chart.type, stack: chart.stack, title: chart.title, width: chart.w, height: chart.h, dark: dark() })
+    const svg = chartSvg(chartData(v.ydoc, chart), { type: chart.type, stack: chart.stack, trend: chart.trend, title: chart.title, width: chart.w, height: chart.h, dark: dark() })
     if (v.chartCache.get(chart.id) !== svg) { v.chartCache.set(chart.id, svg); art.innerHTML = svg }
   },
   says: $t('{CHARTTYPES} chart{hasTitle, select, true {: {title}} other {}}', { CHARTTYPES: CHART_TYPES[chart.type], title: chart.title ? chart.title : '', hasTitle: Boolean(chart.title) }),
@@ -134,24 +134,42 @@ function cellAtPoint (v, x, y) {
 
 async function editDialog (v, chart) {
   if (!chart) return
+  const names = chartData(v.ydoc, { ...chart, type: 'column' })?.series || []
+  const colOf = (s) => v.sheet.cols[s.col]
+  const box = (name, s, list, label) => el('label', { class: 'check' }, el('input', { type: 'checkbox', name: `${name} ${s.col}`, checked: chart[list]?.includes(colOf(s)) || null }), label)
+  const mixed = el('div', { class: 'chart-series' }, ...names.map((s) => el('div', {}, el('span', {}, s.name), box('line', s, 'lines', $t('As a line')), box('second', s, 'second', $t('On the right axis')))))
+  const type = selectField({ label: $t('Type'), name: 'type', value: chart.type, options: Object.entries(CHART_TYPES).map(([value, label]) => ({ value, label })) })
+  const stack = selectField({ label: $t('Several series'), name: 'stack', value: chart.stack || '', options: Object.entries(STACKS).map(([value, label]) => ({ value, label })) })
+  const trend = el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'trend', checked: chart.trend || null }), $t('Show a trend line'))
+  const note = el('p', { class: 'fineprint-plain' })
+  const show = () => {
+    const now = type.querySelector('select').value
+    const upright = ['column', 'area', 'line'].includes(now)
+    mixed.hidden = !upright || names.length < 2
+    for (const n of mixed.querySelectorAll('[name^=line]')) n.parentElement.hidden = now === 'line'
+    stack.hidden = !['column', 'bar', 'area'].includes(now)
+    trend.hidden = now !== 'scatter'
+    note.textContent = now === 'scatter' ? $t('The first column of numbers sets how far along each point is, and each column after it is a series.') : $t('A first row of words names each series; a first column of words labels the points. Pies and rings show the first series.')
+  }
+  type.addEventListener('change', show)
+  show()
   const res = await dialog({
     title: $t('Edit chart'),
-    fields: [
-      el('label', { class: 'field' }, $t('Title'), el('input', { name: 'title', value: chart.title || '', maxlength: '120', autocomplete: 'off' })),
-      selectField({ label: $t('Type'), name: 'type', value: chart.type, options: Object.entries(CHART_TYPES).map(([value, label]) => ({ value, label })) }),
-      selectField({ label: $t('Several series'), name: 'stack', value: chart.stack || '', options: Object.entries(STACKS).map(([value, label]) => ({ value, label })) }),
-      el('p', { class: 'fineprint-plain' }, $t('A first row of words names each series; a first column of words labels the points. Pies and rings show the first series.'))
-    ],
+    fields: [el('label', { class: 'field' }, $t('Title'), el('input', { name: 'title', value: chart.title || '', maxlength: '120', autocomplete: 'off' })), type, stack, mixed, trend, note],
     confirm: $t('Save')
   })
-  if (res?.action === 'confirm') updateChart(v.ydoc, chart.id, { title: res.data.title.trim(), type: res.data.type, stack: res.data.stack })
+  if (res?.action !== 'confirm') return
+  const d = res.data
+  const upright = ['column', 'area', 'line'].includes(d.type)
+  const picked = (name) => (upright ? names.filter((s) => d[`${name} ${s.col}`]).map(colOf) : [])
+  updateChart(v.ydoc, chart.id, { title: d.title.trim(), type: d.type, stack: ['column', 'bar', 'area'].includes(d.type) ? d.stack : '', lines: d.type === 'line' ? [] : picked('line'), second: picked('second'), trend: d.type === 'scatter' && d.trend })
 }
 
 // Copies the chart as a PNG, drawn in light colors so it suits a page, and
 // as a chart that knows where it's from, for documents and slides here.
 async function copyPicture (v, chart) {
   if (!chart) return
-  const svg = chartSvg(chartData(v.ydoc, chart), { type: chart.type, stack: chart.stack, title: chart.title, width: chart.w, height: chart.h, dark: false })
+  const svg = chartSvg(chartData(v.ydoc, chart), { type: chart.type, stack: chart.stack, trend: chart.trend, title: chart.title, width: chart.w, height: chart.h, dark: false })
   try {
     const blob = await svgToPng(svg, chart.w, chart.h)
     await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': blob, 'text/html': new Blob([await chartHtml(v, chart, blob)], { type: 'text/html' }) })])

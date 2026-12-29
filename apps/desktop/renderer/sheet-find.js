@@ -2,7 +2,8 @@
 
 import { $t } from '@commonplace/words'
 import { readSheet, sheetList } from '@commonplace/sheets/model'
-import { findCells, replaceCells } from '@commonplace/sheets/ranges'
+import { findCells } from '@commonplace/sheets/ranges'
+import { replaceCells } from '@commonplace/sheets/hands'
 import { findBar } from './find-bar.js'
 import { el, toast } from './ui.js'
 

@@ -4,6 +4,9 @@
 //     sheet, range,           the cells it draws (stored as in rules.js)
 //     type, stack,            one of CHART_TYPES; 'stack', 'full' or nothing
 //     title,
+//     lines, second,          ids of the columns drawn as lines over the rest,
+//                             and of those measured on the right
+//     trend,                  whether a scatter has a line through its points
 //     at: { row, col },       the cell its top-left corner sits on (ids)
 //     w, h                    size in pixels
 //   }
@@ -16,9 +19,9 @@ import { CHARTS, readSheet, sheetList, formatValue } from './model.js'
 import { resolveRange, storeRange, stamp } from './rules.js'
 
 export { CHARTS }
-export { CHART_TYPES, STACKS, chartSvg } from './chart-draw.js'
+export { CHART_TYPES, STACKS, chartSvg, colorAt, PALETTE } from './chart-draw.js'
 
-const MAX_SERIES = 6
+const MAX_SERIES = 16
 const MAX_POINTS = 500
 
 
@@ -42,7 +45,8 @@ export function updateChart (ydoc, id, patch) {
   const next = { ...cur, ...patch }
   next.w = Math.max(200, Math.min(1600, Math.round(next.w)))
   next.h = Math.max(140, Math.min(1000, Math.round(next.h)))
-  if (!next.stack) delete next.stack
+  for (const k of ['stack', 'trend']) if (!next[k]) delete next[k]
+  for (const k of ['lines', 'second']) if (!next[k]?.length) delete next[k]
   next.title = String(next.title || '').slice(0, 120)
   map.set(id, next)
 }
@@ -59,7 +63,8 @@ export function chartsOn (ydoc, sheetId) {
 
 // What a chart shows: { labels: [text], series: [{ name, values: [number|null], col }] }.
 // A first row with text in it names the series; a first column of text
-// labels the points. Each other column is one series.
+// labels the points. Each other column is one series. A scatter's first
+// column of numbers says how far along its points are: { x, xName }.
 export function chartData (ydoc, chart) {
   const sheet = readSheet(ydoc, chart.sheet)
   const at = sheet && resolveRange(sheet, chart.range)
@@ -77,17 +82,22 @@ export function chartData (ydoc, chart) {
   const header = grid[0].some((x) => x && !isNum(x)) && body.some((row) => row.some(isNum))
   const rows = header ? body : grid
   const labelCol = grid[0].length > 1 && rows.every((row) => !isNum(row[0]))
-  const first = labelCol ? 1 : 0
+  // (Names beside a scatter's points are for people reading the table.)
+  const along = chart.type === 'scatter' ? grid[0].findIndex((_x, j) => rows.some((row) => isNum(row[j]))) : -1
+  const first = along >= 0 && along < grid[0].length - 1 ? along + 1 : labelCol ? 1 : 0
+  const measured = (list, j) => (Array.isArray(list) && list.includes(sheet.cols[at.c0 + j]))
   const series = []
   for (let j = first; j < grid[0].length && series.length < MAX_SERIES; j++) {
     series.push({
       col: at.c0 + j,
+      ...(measured(chart.lines, j) ? { line: true } : {}),
+      ...(measured(chart.second, j) ? { second: true } : {}),
       name: header ? grid[0][j]?.text || $t('Series {seriesCount}', { seriesCount: series.length + 1 }) : $t('Series {seriesCount}', { seriesCount: series.length + 1 }),
       values: rows.map((row) => (isNum(row[j]) ? row[j].value : null)),
       format: (n) => formatValue(n, rows.find((row) => isNum(row[j]))?.[j]?.style)
     })
   }
-  return { labels: rows.map((row, i) => (labelCol ? row[0]?.text || '' : String(i + 1))), series }
+  return { labels: rows.map((row, i) => (labelCol ? row[0]?.text || '' : String(i + 1))), series, ...(first === along + 1 && along >= 0 ? { x: rows.map((row) => (isNum(row[along]) ? row[along].value : null)), xName: header ? grid[0][along]?.text || '' : '', xCol: at.c0 + along } : {}) }
 }
 
 // A whole-column range stops at the last row with something in it.

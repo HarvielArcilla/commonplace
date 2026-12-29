@@ -8,7 +8,8 @@
 // them, so a filter only changes your own view (like a "filter view").
 
 import { $t } from '@commonplace/words'
-import { sortRange, setFreeze, readSheet, setCell, sheetList } from '@commonplace/sheets/model'
+import { setFreeze, readSheet, sheetList } from '@commonplace/sheets/model'
+import { setCell, sortRange } from '@commonplace/sheets/hands'
 import { addRule, deleteRule, storeRange, CONDITIONS, CHECKS, describeRule } from '@commonplace/sheets/rules'
 import { summarize, changeSummary, readSummary, SUMMARY_FUNCTIONS, MOST_ROWS, MOST_VALUES } from '@commonplace/sheets/summary'
 import { seek } from '@commonplace/sheets/goal'

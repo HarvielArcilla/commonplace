@@ -4,7 +4,8 @@
 // What to draw is { labels: [text], series: [{ name, values: [number|null],
 // format, color, line, second }], colors: [a pie's slices] }. A series can
 // be a line over columns (line), and measured by an axis of its own on the
-// right (second).
+// right (second). For a scatter, x: [number|null] says how far along each
+// point is.
 //
 // The palettes were checked for color-blind separation; every chart with
 // more than one series also has a legend, so color never carries meaning
@@ -12,14 +13,22 @@
 
 import { $t } from '@commonplace/words'
 
-export const CHART_TYPES = { column: $t('Columns'), bar: $t('Bars'), line: $t('Line'), area: $t('Area'), pie: $t('Pie'), ring: $t('Doughnut') }
+export const CHART_TYPES = { column: $t('Columns'), bar: $t('Bars'), line: $t('Line'), area: $t('Area'), pie: $t('Pie'), ring: $t('Doughnut'), scatter: $t('Scatter') }
 // How series share their place (not for pies).
 export const STACKS = { '': $t('Side by side'), stack: $t('Stacked'), full: $t('Stacked to 100%') }
 export const isRound = (type) => type === 'pie' || type === 'ring'
 
 export const PALETTE = {
-  light: ['#2f5fa7', '#c2602a', '#3a8a5a', '#8a5bb8', '#b98a12', '#c34a72'],
-  dark: ['#5b8ad6', '#d4733b', '#4fa775', '#a07fd6', '#b68a1c', '#d4688f']
+  light: ['#2f5fa7', '#c2602a', '#3a8a5a', '#8a5bb8', '#b98a12', '#c34a72', '#008fa5', '#6b7a00'],
+  dark: ['#5b8ad6', '#d4733b', '#4fa775', '#a07fd6', '#b68a1c', '#d4688f', '#0aa3b8', '#8f9c1e']
+}
+// The color of the nth series. (Past the last, the same ones again, paler;
+// lines are dashed too.)
+export function colorAt (list, i, onto = '#ffffff') {
+  const c = list[i % list.length]
+  if (i < list.length || !/^#[0-9a-f]{6}$/i.test(c)) return c
+  const part = (hex, k) => parseInt(hex.slice(1 + k * 2, 3 + k * 2), 16)
+  return `#${[0, 1, 2].map((k) => Math.round(part(c, k) * 0.55 + part(onto, k) * 0.45).toString(16).padStart(2, '0')).join('')}`
 }
 const INK = {
   light: { surface: '#ffffff', text: '#1f2430', soft: '#5c6270', grid: '#e4e6eb', axis: '#c9ccd3' },
@@ -66,9 +75,10 @@ function bar (x, y, w, h, horizontal, flip, round = 4) {
 // options: { type, stack, title, width, height, dark, scale (of the words),
 // ink (the words' color), surface (null for none), palette, font, legend
 // (false for none), up (bars from the bottom), numbers (written on it;
-// 'percent' for shares), axis (how to say a value on the axis), marks (each
+// 'percent' for shares), trend (a scatter's straight line through each
+// series), axis (how to say a value on the axis), marks (each
 // part of it says which it is: data-at, data-of) }.
-export function chartSvg (data, { type = 'column', stack = '', title = '', width = 440, height = 280, dark = false, scale = 1, ink: words = null, surface, palette = null, font = FONT, legend = true, up = false, numbers = false, axis = null, marks = false } = {}) {
+export function chartSvg (data, { type = 'column', stack = '', title = '', width = 440, height = 280, dark = false, scale = 1, ink: words = null, surface, palette = null, font = FONT, legend = true, up = false, numbers = false, axis = null, marks = false, trend = false } = {}) {
   const base = INK[dark ? 'dark' : 'light']
   const back = surface === undefined ? base.surface : surface
   const ink = words ? { surface: back || 'none', text: words, soft: words, grid: faint(words, 0.14), axis: faint(words, 0.35) } : { ...base, surface: back }
@@ -84,9 +94,9 @@ export function chartSvg (data, { type = 'column', stack = '', title = '', width
   // (From a file somebody else may have written: a color is only a color,
   // and what isn't a number is a gap.)
   const colorOr = (c, or) => (typeof c === 'string' && /^(#[0-9a-f]{3,8}|[a-z]{3,20}|(rgb|hsl)a?\([\d.,%\s/]+\)|var\(--[\w-]+\))$/i.test(c) ? c : or)
-  const series = (Array.isArray(data?.series) ? data.series : []).filter((s) => Array.isArray(s?.values)).map((s, i) => ({ ...s, name: String(s.name ?? ''), values: s.values.map((v) => (Number.isFinite(v) ? v : null)), color: colorOr(s.color, own[i % own.length]) }))
+  const series = (Array.isArray(data?.series) ? data.series : []).filter((s) => Array.isArray(s?.values)).map((s, i) => ({ ...s, name: String(s.name ?? ''), values: s.values.map((v) => (Number.isFinite(v) ? v : null)), color: colorOr(s.color, colorAt(own, i, base.surface)), pale: !s.color && i >= own.length }))
   const labels = (Array.isArray(data?.labels) ? data.labels : []).map((l) => (l == null || typeof l === 'object' ? '' : l))
-  const o = { type, stack, top, width: W, height: H, ink, text, up, axis, numbers, mark: marks ? (at, of) => ` data-at="${at}" data-of="${of}"` : () => '', slices: labels.map((_l, i) => colorOr(data.colors?.[i], own[i % own.length])) }
+  const o = { type, stack, top, width: W, height: H, ink, text, up, axis, numbers, mark: marks ? (at, of) => ` data-at="${at}" data-of="${of}"` : () => '', slices: labels.map((_l, i) => colorOr(data.colors?.[i], colorAt(own, i, base.surface))), x: (Array.isArray(data?.x) ? data.x : labels.map((_l, i) => i + 1)).map((n) => (Number.isFinite(n) ? n : null)), xName: String(data?.xName ?? ''), trend }
   const empty = !series.length || series.every((s) => s.values.every((v) => v == null))
   if (empty) text(W / 2, H / 2, words ? $t('No numeric data') : $t('Select cells with numbers to chart'), { anchor: 'middle' })
   else {
@@ -106,6 +116,7 @@ export function chartSvg (data, { type = 'column', stack = '', title = '', width
       o.top += 22
     }
     if (isRound(type)) shown.forEach((s, i) => round(parts, s, labels, { ...o, nth: i, of: shown.length }))
+    else if (type === 'scatter') scatter(parts, shown, o)
     else axes(parts, shown, labels, o)
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${+W.toFixed(2)} ${+H.toFixed(2)}" width="${width}" height="${height}" font-family='${font.replace(/'/g, '"')}' role="img" aria-label="${esc(title || $t('Chart'))}">${back ? `<rect width="${W}" height="${H}" fill="${back}"/>` : ''}${parts.join('')}</svg>`
@@ -222,13 +233,52 @@ function axes (parts, series, labels, o) {
     let d = ''
     let pen = false
     for (const q of pts) { if (!q) { pen = false; continue } d += `${pen ? 'L' : 'M'}${q[0].toFixed(1)},${q[1].toFixed(1)}`; pen = true }
-    parts.push(`<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`)
+    parts.push(`<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2"${s.pale ? ' stroke-dasharray="6 4"' : ''} stroke-linejoin="round" stroke-linecap="round"/>`)
     if (n > 40) continue
     pts.forEach((q, i) => {
       if (!q || s.values[i] == null) return
       parts.push(`<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="4" fill="${s.color}" stroke="${ink.surface}" stroke-width="2"${o.mark(i, s.nth)}>${tipOf(s, i)}</circle>`)
       write(s, i, q[0], q[1] - 8)
     })
+  }
+}
+
+// The straight line nearest to some points: { slope, from (where it meets
+// the axis), fits (R², 0 to 1) }, or null.
+export function lineThrough (points) {
+  const n = points.length
+  if (n < 2) return null
+  const [mx, my] = [0, 1].map((k) => sum(points.map((p) => p[k])) / n)
+  const xx = sum(points.map((p) => (p[0] - mx) ** 2))
+  if (!xx) return null
+  const xy = sum(points.map((p) => (p[0] - mx) * (p[1] - my)))
+  const yy = sum(points.map((p) => (p[1] - my) ** 2))
+  return { slope: xy / xx, from: my - xy / xx * mx, fits: yy ? xy * xy / (xx * yy) : 1 }
+}
+
+// Points, each as far along and as high as two numbers say.
+function scatter (parts, series, { top, width, height, ink, text, x, xName, trend, mark }) {
+  const list = series.map((s, nth) => ({ ...s, nth, points: s.values.map((v, i) => [x[i], v, i]).filter((p) => p[0] != null && p[1] != null) }))
+  const all = list.flatMap((s) => s.points)
+  if (!all.length) return
+  const ends = (k) => { const v = all.map((p) => p[k]); const [lo, hi] = [v.reduce((a, b) => Math.min(a, b)), v.reduce((a, b) => Math.max(a, b))]; return ticks(lo > 0 && lo < (hi - lo) ? 0 : lo, hi < 0 && -hi < (hi - lo) ? 0 : hi) }
+  const [across, up] = [ends(0), ends(1)]
+  const left = 24 + Math.max(...up.map((n) => short(n).length)) * 6.5
+  const [right, bottom] = [width - 18, height - (xName ? 42 : 28)]
+  const px = (n) => left + (n - across[0]) / (across.at(-1) - across[0]) * (right - left)
+  const py = (n) => bottom - (n - up[0]) / (up.at(-1) - up[0]) * (bottom - top)
+  for (const n of up) { const y = +py(n).toFixed(2); parts.push(`<line x1="${left}" x2="${right}" y1="${y}" y2="${y}" stroke="${n === up[0] || n === 0 ? ink.axis : ink.grid}" stroke-width="1"/>`); text(left - 6, y + 4, short(n), { anchor: 'end' }) }
+  for (const n of across) { const at = +px(n).toFixed(2); parts.push(`<line x1="${at}" x2="${at}" y1="${top}" y2="${bottom}" stroke="${n === across[0] || n === 0 ? ink.axis : ink.grid}" stroke-width="1"/>`); text(at, bottom + 16, short(n), { anchor: 'middle' }) }
+  if (xName) text((left + right) / 2, bottom + 33, fit(xName, Math.floor((right - left) / 6.5)), { anchor: 'middle' })
+  const r = all.length > 300 ? 2.5 : 4
+  for (const s of list) {
+    const line = trend ? lineThrough(s.points) : null
+    if (line) {
+      const xs = s.points.map((p) => p[0])
+      const [a, b] = [xs.reduce((p, q) => Math.min(p, q)), xs.reduce((p, q) => Math.max(p, q))]
+      parts.push(`<line x1="${px(a).toFixed(1)}" y1="${py(line.slope * a + line.from).toFixed(1)}" x2="${px(b).toFixed(1)}" y2="${py(line.slope * b + line.from).toFixed(1)}" stroke="${s.color}" stroke-width="2" stroke-dasharray="6 4"><title>${esc($t('{name}: {slope} for each 1 across (R² {fits})', { name: s.name, slope: short(line.slope), fits: line.fits.toFixed(2) }))}</title></line>`)
+    }
+    for (const [a, b, i] of s.points) parts.push(`<circle cx="${px(a).toFixed(1)}" cy="${py(b).toFixed(1)}" r="${r}" fill="${s.color}"${s.pale ? ' fill-opacity="0.75"' : ''} stroke="${ink.surface}" stroke-width="1.5"${mark(i, s.nth)}><title>${esc(`${s.name}: ${short(a)}, ${(s.format || short)(b)}`)}</title></circle>`)
   }
 }
 

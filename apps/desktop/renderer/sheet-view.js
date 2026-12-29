@@ -6,18 +6,19 @@ import { arrive, wayTo } from './arrive.js'
 import { $t, locale } from '@commonplace/words'
 import * as Y from 'yjs'
 import {
-  readSheet, sheetList, setCell, styleRange, clearRange, insertRows, insertCols, deleteRows, deleteCols,
-  setWidth, addSheet, renameSheet, deleteSheet, moveSheet, cellAt, SHEETS, SHEET_DATA, NAMES
+  readSheet, sheetList, setWidth, addSheet, renameSheet, deleteSheet, moveSheet, cellAt, SHEETS, SHEET_DATA, NAMES
 } from '@commonplace/sheets/model'
+import { clearRange, deleteCols, deleteRows, insertCols, insertRows, mergeCells, setCell, styleRange, typeCell, unmergeCells } from '@commonplace/sheets/hands'
+import { guard, isLocked, locksOn } from '@commonplace/sheets/locks'
 import { a1, colName, parseA1 } from '@commonplace/sheets/formula'
 import { RULES, describeRule } from '@commonplace/sheets/rules'
 import { CHARTS } from '@commonplace/sheets/charts'
-import { grown, mergeCells, MERGES, overlap, PICTURES, unmergeCells } from '@commonplace/sheets/merges'
-import { typeCell, toType } from '@commonplace/sheets/typed'
+import { grown, MERGES, overlap, PICTURES } from '@commonplace/sheets/merges'
+import { toType } from '@commonplace/sheets/typed'
 import { ROW_H, rowTop, rowAtPoint } from './sheet-rows.js'
 import { namesOf, problemWith, setName } from '@commonplace/sheets/names'
 import { summaryOf, writeSummary, describeSummary } from '@commonplace/sheets/summary'
-import { $, el, toast, openMenu, grouped, promptText, confirmAction } from './ui.js'
+import { $, el, svg, toast, openMenu, grouped, promptText, confirmAction } from './ui.js'
 import { icons } from './icons.js'
 import { state } from './state.js'
 import { toolButton, toolbarGroups, setToolbar, insertTool, alignTool, showAlign, press, swatchMenu, TEXT_COLORS, FILL_COLORS } from './toolbar.js'
@@ -28,6 +29,7 @@ import { dataMenu, showStats } from './sheet-data.js'
 import { closeSuggest, wireSuggest } from './sheet-suggest.js'
 import { findInSheet } from './sheet-find.js'
 import { drawCharts, insertChart } from './sheet-charts.js'
+import { pagesOfSheet, printDialog } from './sheet-print.js'
 import { fromMenu, insertFrom, insertPicture, wireFrom } from './sheet-pictures.js'
 import { META } from '@commonplace/core/container'
 
@@ -63,7 +65,7 @@ export function mountSheet (o) {
       }
     },
     notes: () => [],
-    more: () => [fromMenu(v)],
+    more: () => [fromMenu(v), { label: $t('Print setup…'), icon: icons.pageSetup, onSelect: () => printDialog(v) }].filter(Boolean),
     preview (update) {
       const ydoc = new Y.Doc()
       Y.applyUpdate(ydoc, update)
@@ -74,9 +76,9 @@ export function mountSheet (o) {
       return { title: ydoc.getMap(META).get('title') || '', close () { past.destroy(); host.remove(); ydoc.destroy(); v.root.hidden = false } }
     },
     comments: sheetComments(v),
-    exportPayload: async () => ({ payload: { sheetId: v.sheetId } }),
-    exportFormats: { xlsx: $t('Excel workbook (.xlsx)'), ods: $t('OpenDocument spreadsheet (.ods)'), csv: $t('CSV, this sheet (.csv)') },
-    exportHints: { xlsx: $t('Keeps every sheet, formulas and formatting'), ods: $t('Every sheet, formulas and formatting, for LibreOffice'), csv: $t('Values only, for use in other programs') },
+    exportPayload: async (format) => ({ payload: format === 'pdf' ? await pagesOfSheet(v) : { sheetId: v.sheetId } }),
+    exportFormats: { xlsx: $t('Excel workbook (.xlsx)'), ods: $t('OpenDocument spreadsheet (.ods)'), csv: $t('CSV, this sheet (.csv)'), pdf: $t('PDF, this sheet') },
+    exportHints: { pdf: $t('Laid out as in Print setup'), xlsx: $t('Keeps every sheet, formulas and formatting'), ods: $t('Every sheet, formulas and formatting, for LibreOffice'), csv: $t('Values only, for use in other programs') },
     destroy () { v.destroy() }
   }
 }
@@ -150,6 +152,7 @@ function createGrid ({ ydoc, awareness = null, host, readonly, sheetId = null, o
     onSelect: () => {},
     undo: readonly ? null : new Y.UndoManager([ydoc.getArray(SHEETS), ydoc.getMap(SHEET_DATA), ydoc.getMap(RULES), ydoc.getMap(CHARTS), ydoc.getMap(MERGES), ydoc.getMap(PICTURES), ydoc.getMap(NAMES)], { trackedOrigins: new Set([null]) })
   }
+  v.fx = el('span', { class: 'fx', 'aria-hidden': 'true' }, 'fx')
   v.nameBox = el('input', { class: 'name-box', 'aria-label': $t('Selected cell'), spellcheck: 'false' })
   v.formula = el('input', { class: 'formula-input', 'aria-label': $t('Cell contents'), spellcheck: 'false', readonly: readonly || null })
   v.table = el('table', { class: 'grid', role: 'grid' })
@@ -162,7 +165,7 @@ function createGrid ({ ydoc, awareness = null, host, readonly, sheetId = null, o
   v.notice = el('div', { class: 'sheet-notice', role: 'status', hidden: true })
   v.root = el('div', { class: `sheet-app${readonly ? ' readonly' : ''}` },
     v.said,
-    el('div', { class: 'formula-bar' }, v.nameBox, el('span', { class: 'fx', 'aria-hidden': 'true' }, 'fx'), v.formula),
+    el('div', { class: 'formula-bar' }, v.nameBox, v.fx, v.formula),
     v.notice, v.scroll, el('div', { class: 'sheet-foot' }, v.tabs, v.stats))
   host.replaceChildren(v.root)
 
@@ -186,6 +189,10 @@ function createGrid ({ ydoc, awareness = null, host, readonly, sheetId = null, o
   order.observe(schedule)
   for (const map of rest) map.observe(schedule)
   window.addEventListener('commonplace:theme', schedule)
+  // (Whatever was being done to a locked cell stops there, and says so.)
+  const stopped = (e) => { const err = e.error || e.reason; if (err?.name !== 'Locked') return; e.preventDefault(); toast(err.message); schedule(); v.focus() }
+  window.addEventListener('error', stopped)
+  window.addEventListener('unhandledrejection', stopped)
   const onAwareness = () => drawPeers(v)
   awareness?.on('change', onAwareness)
   wire(v)
@@ -201,6 +208,8 @@ function createGrid ({ ydoc, awareness = null, host, readonly, sheetId = null, o
     order.unobserve(schedule)
     for (const map of rest) map.unobserve(schedule)
     window.removeEventListener('commonplace:theme', schedule)
+    window.removeEventListener('error', stopped)
+    window.removeEventListener('unhandledrejection', stopped)
     awareness?.off('change', onAwareness)
     v.unwire?.()
     v.finder?.bar.remove()
@@ -221,6 +230,7 @@ function render (v) {
   const sheet = readSheet(v.ydoc, v.sheetId)
   if (!sheet) return
   v.sheet = sheet
+  v.locks = locksOn(v.ydoc, sheet)
   const shape = `${sheet.id}|${sheet.rows.length}|${sheet.cols.length}|${sheet.widths.join(',')}|${sheet.freeze.rows},${sheet.freeze.cols}`
   if (shape !== v.shape) { buildTable(v, sheet); v.shape = shape; v.hidden = new Set() }
   drawFilter(v)
@@ -507,6 +517,9 @@ function drawSelection (v, { quiet = false } = {}) {
   if (quiet) return // (the same selection, on rows that just came into view)
   showStats(v)
   v.nameBox.value = (r0 === r1 && c0 === c1) || (v.sel.r === v.sel.r2 && v.sel.c === v.sel.c2) ? a1(v.sel.r2, v.sel.c2) : `${a1(r0, c0)}:${a1(r1, c1)}`
+  const locked = Boolean(v.locks?.length) && isLocked(v.locks, v.sel.r2, v.sel.c2)
+  if (v.fx.dataset.locked !== String(locked)) { v.fx.dataset.locked = String(locked); v.fx.replaceChildren(locked ? svg(icons.lock) : 'fx'); v.fx.title = locked ? $t('This cell is locked') : '' }
+  v.formula.readOnly = v.readonly || !v.writable || locked
   if (document.activeElement !== v.formula) v.formula.value = toType(v.sheet?.get(v.sel.r2, v.sel.c2), DAYS)
   if (v.awareness && v.sheet) {
     v.awareness.setLocalStateField('sheet', { sheet: v.sheetId, row: v.sheet.rows[v.sel.r2], col: v.sheet.cols[v.sel.c2] })
@@ -637,6 +650,7 @@ function select (v, r, c, extend = false, dr = 0) {
 function startEdit (v, initial = null) {
   if (!v.writable) return
   const { r2: r, c2: c } = v.sel
+  guard(v.ydoc, v.sheetId, { r0: r, c0: c, r1: r, c1: c })
   if (!td(v, r, c)) { showCell(v, r, c); paintMarks(v) } // (scrolled away from)
   const cell = td(v, r, c)
   if (!cell) return
@@ -777,7 +791,7 @@ function wire (v) {
   editor.addEventListener('blur', () => { setTimeout(() => { if (v.editing && document.activeElement !== editor && document.activeElement !== formula) commitEdit(v) }, 0) })
 
   // The formula bar edits the selected cell too.
-  formula.addEventListener('focus', () => { if (v.writable && !v.editing) v.editing = { r: v.sel.r2, c: v.sel.c2, original: formula.value, inBar: true } })
+  formula.addEventListener('focus', () => { if (v.writable && !v.editing && !formula.readOnly) v.editing = { r: v.sel.r2, c: v.sel.c2, original: formula.value, inBar: true } })
   formula.addEventListener('input', () => { if (!v.editor.hidden) v.editor.value = formula.value })
   formula.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); v.editor.value = formula.value; commitEdit(v, [1, 0]) } else if (e.key === 'Escape') { e.preventDefault(); cancelEdit(v) }

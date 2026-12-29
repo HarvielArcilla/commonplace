@@ -54,11 +54,16 @@ export async function fillFromBook (ydoc, book) {
     let r1 = -1
     let c1 = -1
     const hidden = []
+    const guarded = /<(?:\w+:)?sheetProtection\b[^>]*\bsheet\s*=\s*"(?:1|true)"/.test(after)
+    // (With a password there, only the file's owner unlocks it here.)
+    const secret = guarded && /<(?:\w+:)?sheetProtection\b[^>]*\b(?:password|hashValue)\s*=/.test(after)
+    const open = [] // what may still be changed on a protected sheet
     for (const row of rowsOf(data)) {
       if (row.r >= MAX_ROWS) break
       if (/^(1|true)$/.test(attrOf(row.attrs, 'hidden') || '')) hidden.push(row.r)
       for (const x of cellsOf(row.inner)) {
         const cell = readCell(x, strings)
+        if (guarded && open.length < 20000 && styles.open(cell.style)) { open.push([row.r, x.c]); r1 = Math.max(r1, Math.min(row.r, PAINTED)) }
         const f = cell.formula
         if (!f && filled.some((p) => row.r >= p.r0 && row.r <= p.r1 && x.c >= p.c0 && x.c <= p.c1)) cell.value = null
         if (f?.kind === 'array' && f.ref && maySpill(fromFile(f.text || ''))) filled.push(placeOf(f.ref))
@@ -75,7 +80,7 @@ export async function fillFromBook (ydoc, book) {
         c1 = Math.max(c1, x.c)
       }
     }
-    sheets.push({ s, before, after, cells, r1, c1, hidden })
+    sheets.push({ s, before, after, cells, r1, c1, hidden, guarded, secret, open })
   }
   const charts = []
   let pictured = 0
@@ -135,6 +140,9 @@ export async function fillFromBook (ydoc, book) {
       }
       for (const p of x.merges) { const range = clip(p, at); if (range && (range.r1 > range.r0 || range.c1 > range.c0)) ydoc.getMap(MERGES).set(`${x.id}:${at.rows[range.r0]}:${at.cols[range.c0]}`, { sheet: x.id, range: storeRange(at, range), created: 0 }) }
       for (const [id, p] of x.pictures) ydoc.getMap(PICTURES).set(id, { sheet: x.id, at: { row: at.rows[Math.min(p.r, at.rows.length - 1)], col: at.cols[Math.min(p.c, at.cols.length - 1)] }, w: p.w, h: p.h, src: p.src, alt: p.alt, created: 0 })
+      if (x.guarded) ydoc.getMap(RULES).set(`x${i}lock`, { sheet: x.id, kind: 'lock', range: { rows: null, cols: null }, open: boxesOf(x.open).map((p) => clip(p, at)).filter(Boolean).map((p) => storeRange(at, p)), ...(x.secret ? { owners: true } : {}), created: 0 })
+      const page = pageIn(x.before, x.after)
+      if (page) m.set('page', page)
       for (const [id, rule] of rulesIn(x.after, i, styles)) {
         const range = clip(rule.at, at)
         if (range) { const { at: _at, ...rest } = rule; ydoc.getMap(RULES).set(id, { sheet: x.id, ...rest, range: storeRange(at, range) }) }
@@ -143,7 +151,7 @@ export async function fillFromBook (ydoc, book) {
         const on = chart.on == null ? at : ctx.sheets.find((s) => s.name.toLowerCase() === chart.on.toLowerCase())
         const range = on && on.id === x.id && clip(chart.range, on)
         if (!range) { left.charts++; continue }
-        ydoc.getMap(CHARTS).set(id, { sheet: x.id, range: storeRange(on, range), type: chart.type, ...(chart.stack ? { stack: chart.stack } : {}), title: chart.title, at: { row: at.rows[Math.min(chart.r, at.rows.length - 1)], col: at.cols[Math.min(chart.c, at.cols.length - 1)] }, w: chart.w, h: chart.h, created: i })
+        ydoc.getMap(CHARTS).set(id, { sheet: x.id, range: storeRange(on, range), type: chart.type, ...(chart.stack ? { stack: chart.stack } : {}), ...(chart.trend ? { trend: true } : {}), ...Object.fromEntries(['lines', 'second'].filter((k) => chart[k]?.length).map((k) => [k, chart[k].map((c) => on.cols[c]).filter(Boolean)])), title: chart.title, at: { row: at.rows[Math.min(chart.r, at.rows.length - 1)], col: at.cols[Math.min(chart.c, at.cols.length - 1)] }, w: chart.w, h: chart.h, created: i })
       }
     })
     // What can't be worked out here keeps the answer the file came with.
@@ -231,12 +239,40 @@ export function rulesIn (after, i, styles) {
   return out.filter(([, r]) => r.at)
 }
 
+// Cells as the rectangles they make up.
+function boxesOf (cells) {
+  const out = []
+  for (const [r, c] of cells) {
+    const last = out.at(-1)
+    if (last && last.r0 === r && last.r1 === r && last.c1 === c - 1) last.c1 = c; else out.push({ r0: r, r1: r, c0: c, c1: c })
+  }
+  const done = []
+  for (const b of out) { const up = done.find((x) => x.r1 === b.r0 - 1 && x.c0 === b.c0 && x.c1 === b.c1); if (up) up.r1 = b.r0; else done.push(b) }
+  return done.slice(0, 500)
+}
+
+// ---- paper ---------------------------------------------------------------------------
+
+export const PAPER_NUMBERS = { letter: 1, tabloid: 3, legal: 5, a3: 8, a4: 9 }
+// How a sheet is set up to print (print.js), or null if it isn't said.
+export function pageIn (before, after) {
+  const tag = (name) => new RegExp(`<(?:\\w+:)?${name}\\b([^>]*)>`).exec(after)?.[1] || ''
+  const [setup, options, margins] = ['pageSetup', 'printOptions', 'pageMargins'].map(tag)
+  if (!setup && !options) return null
+  const on = (attrs, k) => /^(1|true)$/.test(attrOf(attrs, k) || '')
+  const size = Object.entries(PAPER_NUMBERS).find(([, n]) => n === Number(attrOf(setup, 'paperSize')))?.[0]
+  const fits = /<(?:\w+:)?pageSetUpPr\b[^>]*fitToPage\s*=\s*"(?:1|true)"/.test(before)
+  const margin = Number(attrOf(margins, 'left'))
+  return { ...(size ? { size } : {}), landscape: attrOf(setup, 'orientation') === 'landscape', fit: fits ? (attrOf(setup, 'fitToHeight') === '0' ? 'width' : 'page') : 'actual', lines: on(options, 'gridLines'), heads: on(options, 'headings'), ...(margins && Number.isFinite(margin) ? { margin: Math.round(margin * 25.4) } : {}) }
+}
+
 // ---- charts ------------------------------------------------------------------------
 
 const EMU = 9525 // to a pixel
 
-// The pictures on a sheet, and the charts that commonSheets can draw: one
-// kind of series, from cells side by side.
+// The pictures on a sheet, and the charts that commonSheets can draw:
+// columns with lines over them, or one other kind of series, from cells side
+// by side.
 async function chartsOf (book, x, left) {
   const out = []
   const rels = await book.rels(x.s.path)
@@ -306,13 +342,18 @@ function readChart (xml) {
   const chart = xml && kid(parseXml(xml).documentElement, 'chart')
   const area = kid(chart, 'plotArea')
   const plots = kids(area).filter((n) => /Chart$/.test(n.localName))
-  if (plots.length !== 1) return null
+  if (!plots.length || plots.length > 4) return null
+  // (Columns first, whatever order they're in.)
+  plots.sort((a, b) => Number(b.localName === 'barChart') - Number(a.localName === 'barChart'))
   const kind = plots[0].localName
-  const type = kind === 'barChart' ? (kid(plots[0], 'barDir')?.getAttribute('val') === 'bar' ? 'bar' : 'column') : { lineChart: 'line', areaChart: 'area', pieChart: 'pie', doughnutChart: 'ring' }[kind]
+  if (plots.length > 1 && !(['barChart', 'lineChart', 'areaChart'].includes(kind) && plots.slice(1).every((p) => p.localName === 'lineChart' || p.localName === kind) && kid(plots[0], 'barDir')?.getAttribute('val') !== 'bar')) return null
+  const axisOf = (p) => kid(p, 'axId')?.getAttribute('val')
+  const type = kind === 'barChart' ? (kid(plots[0], 'barDir')?.getAttribute('val') === 'bar' ? 'bar' : 'column') : { lineChart: 'line', areaChart: 'area', pieChart: 'pie', doughnutChart: 'ring', scatterChart: 'scatter' }[kind]
   if (!type) return null
   const stack = { stacked: 'stack', percentStacked: 'full' }[kid(plots[0], 'grouping')?.getAttribute('val')]
   const refOf = (box) => { const f = kid(kid(box, 'numRef') || kid(box, 'strRef'), 'f')?.textContent; const m = f && /^(?:('(?:[^']|'')+'|[^!]+)!)?([^!]+)$/.exec(f); return m ? { on: m[1]?.replace(/^'|'$/g, '').replace(/''/g, "'") ?? null, ...placeOf(m[2]) } : null }
-  const series = kids(plots[0], 'ser').map((s) => ({ name: refOf(kid(s, 'tx')), cat: refOf(kid(s, 'cat')), val: refOf(kid(s, 'val')) }))
+  const dots = type === 'scatter'
+  const series = plots.flatMap((p) => kids(p, 'ser').map((s) => ({ name: refOf(kid(s, 'tx')), cat: refOf(kid(s, dots ? 'xVal' : 'cat')), val: refOf(kid(s, dots ? 'yVal' : 'val')), line: p !== plots[0] && p.localName === 'lineChart' && kind !== 'lineChart', second: axisOf(p) !== axisOf(plots[0]), trend: Boolean(kid(s, 'trendline')) })))
   if (!series.length || series.some((s) => !s.val || s.val.c0 !== s.val.c1)) return null // (series down columns, as ours are)
   const all = series.flatMap((s) => [s.name, s.cat, s.val]).filter(Boolean)
   if (new Set(all.map((p) => p.on)).size > 1) return null
@@ -320,5 +361,7 @@ function readChart (xml) {
   // (Side by side with nothing between, or it'd draw more than is there.)
   if (range.c1 - range.c0 + 1 !== new Set(all.map((p) => p.c0)).size) return null
   const words = kid(chart, 'title') ? Array.from(kid(chart, 'title').getElementsByTagName('*')).filter((n) => n.localName === 't').map((n) => n.textContent).join('') : ''
-  return { type, ...(stack ? { stack } : {}), title: words.slice(0, 120), on: series[0].val.on, range }
+  // (A scatter's first column is how far along; more than one can't be.)
+  if (dots && (series.some((s) => !s.cat || s.cat.c0 !== range.c0))) return null
+  return { type, ...(stack ? { stack } : {}), ...(series.some((s) => s.trend) ? { trend: true } : {}), lines: series.filter((s) => s.line).map((s) => s.val.c0), second: series.filter((s) => s.second).map((s) => s.val.c0), title: words.slice(0, 120), on: series[0].val.on, range }
 }

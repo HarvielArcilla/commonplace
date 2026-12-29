@@ -3,7 +3,7 @@
 // for each series.
 
 import { kids, kid, attr, xmlOf, openTag, withAttrs, splice, esc, parseXml, findAll, readText, writeText, ODF_NS } from '@commonplace/formats/odf'
-import { PALETTE, isRound } from '@commonplace/sheets/chart-draw'
+import { colorAt, PALETTE, isRound } from '@commonplace/sheets/chart-draw'
 import { colIndex, colName } from '@commonplace/sheets/formula'
 import { keyOf, readGrid } from '../grid.js'
 
@@ -14,7 +14,7 @@ const PROPS = 'style:chart-properties'
 const GRAPHIC = 'style:graphic-properties'
 const TYPE = 'application/vnd.oasis.opendocument.chart'
 const hex = (v) => (/^#[0-9a-f]{6}$/i.test(v || '') ? v.toLowerCase() : null)
-const usual = (i) => PALETTE.light[i % 6]
+const usual = (i) => colorAt(PALETTE.light, i)
 const rowsIn = (n) => kids(n).flatMap((k) => (k.name === 'table:table-row' ? [k] : /rows$/.test(k.name) ? rowsIn(k) : []))
 const spread = (list) => list.flatMap((n) => new Array(Math.min(1000, Number(attr(n, 'table:number-columns-repeated')) || 1)).fill(n))
 // "local-table.$B$2:.$B$5" -> its column and rows

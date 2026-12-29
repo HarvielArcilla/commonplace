@@ -199,6 +199,7 @@ export function addChart (ydoc, slideId, { kind = 'column', numbers = FIRST_NUMB
   return addElement(ydoc, slideId, { type: 'chart', kind, title: title || undefined, legend: true, x: 180, y: 130, w: 600, h: 340, grid: makeGrid({ rows, cols, cells }) })
 }
 
+const along = (v) => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v))
 // What a chart shows, for sheets' chart-draw.js: the data, and how.
 export function chartOf (e) {
   const g = readGrid(e.grid)
@@ -208,7 +209,8 @@ export function chartOf (e) {
   return {
     labels: points.map((r) => say(g.cell(r, labels))),
     series: all.map((c, i) => { const { color, line, second } = g.about(c); return { name: say(g.cell(names, c)) || $t('Series {i}', { i: i + 1 }), color, line, second, values: points.map((r) => { const v = g.cell(r, c); return typeof v === 'number' ? v : null }) } }),
-    colors: points.map((r) => g.about(r).color)
+    colors: points.map((r) => g.about(r).color),
+    ...(e.kind === 'scatter' && points.some((r) => along(g.cell(r, labels)) != null) ? { x: points.map((r) => along(g.cell(r, labels))) } : {})
   }
 }
 

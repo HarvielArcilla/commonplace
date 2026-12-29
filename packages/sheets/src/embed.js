@@ -48,7 +48,7 @@ export function cellsPart (ydoc, sheetId, range) {
 }
 
 // A part as it is now, or null if it's gone:
-//   { form: 'chart', type, stack, title, w, h, labels, series: [{ name, values, fmt }] }
+//   { form: 'chart', type, stack, title, w, h, labels, series: [{ name, values, fmt, line, second }], x, xName, trend }
 //   { form: 'table', widths, rows: [[{ text, b, i, u, al, fg, bg }]] }
 export function take (ydoc, part) {
   if (part.type === 'chart') {
@@ -58,7 +58,7 @@ export function take (ydoc, part) {
     const sheet = readSheet(ydoc, chart.sheet)
     const at = resolveRange(sheet, chart.range)
     const fmtOf = (c) => { for (let r = at.r1; r >= at.r0; r--) { const x = sheet.get(r, c); if (typeof x?.value === 'number') { const f = formatCode(x.style || {}); return f === 'General' ? null : f } } return null }
-    return { form: 'chart', type: chart.type, stack: chart.stack || '', title: chart.title || '', w: chart.w, h: chart.h, labels: data.labels, series: data.series.map((s) => ({ name: s.name, values: s.values, fmt: fmtOf(s.col) })) }
+    return { form: 'chart', type: chart.type, stack: chart.stack || '', title: chart.title || '', w: chart.w, h: chart.h, labels: data.labels, series: data.series.map((s) => ({ name: s.name, values: s.values, fmt: fmtOf(s.col), ...(s.line ? { line: true } : {}), ...(s.second ? { second: true } : {}) })), ...(data.x ? { x: data.x, xName: data.xName } : {}), ...(chart.trend ? { trend: true } : {}) }
   }
   const sheet = readSheet(ydoc, part.sheet)
   const at = sheet && resolveRange(sheet, part.range)
@@ -97,7 +97,7 @@ export function stateOf (ydoc, part) {
     cells.push([r - at.r0, c - at.c0, x.value?.code || x.value, [nf, dp, cur, fmt], ...(chart ? [] : [look])])
   }
   cells.sort((a, b) => a[0] - b[0] || a[1] - b[1])
-  return chart ? [chart.type, chart.stack || '', chart.title || '', cells] : [at.r1 - at.r0, at.c1 - at.c0, cells]
+  return chart ? [chart.type, chart.stack || '', chart.title || '', ...(chart.lines || chart.second || chart.trend ? [chart.lines || [], chart.second || [], Boolean(chart.trend)] : []), cells] : [at.r1 - at.r0, at.c1 - at.c0, cells]
 }
 
 // Whether a table's first row is its heading: words over other things. (Its
