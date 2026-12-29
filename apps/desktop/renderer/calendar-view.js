@@ -233,10 +233,7 @@ function monthGrid (v) {
   const [from, to] = monthSpan(v.cursor)
   const occs = occurrences(v.ydoc, fromDayKey(from), addDays(fromDayKey(to), 1))
   return month(v.cursor, {
-    cell: (day, key) => {
-      const all = [...datesOn(v, key).map((x) => dateChip(x, { where: true })), ...occs.filter((o) => o.start < addDays(day, 1) && o.end > day).map((o) => eventChip(v, o, day))]
-      return [all.slice(0, 4), all.length - 4]
-    },
+    cell: (day, key) => [...datesOn(v, key).map((x) => dateChip(x, { where: true })), ...occs.filter((o) => o.start < addDays(day, 1) && o.end > day).map((o) => eventChip(v, o, day))],
     more: (day) => { v.layout = 'week'; v.cursor = day; render(v) },
     add: v.writable ? (day) => editDialog(v, null, { day }) : null,
     ready: (node, day) => { if (v.writable) wireDayDrop(v, node, day); takesDates(node, day, v.load) }

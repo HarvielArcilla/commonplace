@@ -16,28 +16,43 @@ const time = (iso) => new Date(iso).toLocaleTimeString(locale(), { hour: 'numeri
 export const weekStart = (d) => addDays(new Date(d.getFullYear(), d.getMonth(), d.getDate()), -d.getDay())
 export const monthName = (d) => d.toLocaleDateString(locale(), { month: 'long', year: 'numeric' })
 
-// Six weeks around a day's month. cell(day, key) gives [what's shown, how
-// many more there are]; more(day): sees them all; add(day): double-clicked;
-// ready(node, day): each day once it's made.
+// Six weeks around a day's month. cell(day, key) gives what's on a day, of
+// which it shows what it has room for; more(day): sees them all; add(day):
+// double-clicked; ready(node, day): each day once it's made.
 export function month (cursor, { cell, more, add = null, ready = null }) {
   const first = new Date(cursor.getFullYear(), cursor.getMonth(), 1)
   const start = weekStart(first)
   const today = dayKey(new Date())
+  const sizes = new ResizeObserver((entries) => { for (const { target } of entries) showWhatFits(target) })
   return el('div', { class: 'month' },
     el('div', { class: 'month-names' }, ...Array.from({ length: 7 }, (_, i) => el('span', {}, addDays(start, i).toLocaleDateString(locale(), { weekday: 'short' })))),
     el('div', { class: 'month-grid' }, ...Array.from({ length: 42 }, (_, i) => {
       const day = addDays(start, i)
       const key = dayKey(day)
-      const [shown, left] = cell(day, key)
       const node = el('div', {
         class: `month-day${day.getMonth() !== first.getMonth() ? ' other' : ''}${key === today ? ' today' : ''}`,
         'data-day': key,
         ondblclick: (e) => { if (add && !e.target.closest('button')) add(day) }
-      }, el('span', { class: 'day-num' }, String(day.getDate())), ...shown,
-      left > 0 ? el('button', { type: 'button', class: 'more-events', onclick: () => more(day) }, $t('{left} more', { left })) : null)
+      }, el('span', { class: 'day-num' }, String(day.getDate())), ...cell(day, key), el('button', { type: 'button', class: 'more-events', hidden: true, onclick: () => more(day) }))
       ready?.(node, day)
+      sizes.observe(node)
       return node
     })))
+}
+
+// As many of a day's things as it has room for, and how many more there are.
+function showWhatFits (node) {
+  const more = node.lastElementChild
+  const things = [...node.children].slice(1, -1)
+  for (const x of things) x.hidden = false
+  more.hidden = true
+  if (node.scrollHeight <= node.clientHeight) return
+  more.hidden = false
+  for (let left = 1; left <= things.length; left++) {
+    things[things.length - left].hidden = true
+    more.textContent = $t('{left} more', { left })
+    if (node.scrollHeight <= node.clientHeight) return
+  }
 }
 
 // The first and last days a month shows.

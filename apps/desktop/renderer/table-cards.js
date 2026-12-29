@@ -104,7 +104,7 @@ export function drawCalendar (v) {
       el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => go(0) }, $t('Today')),
       el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': $t('Last month'), onclick: () => go(-1) }, svg(icons.up)), el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': $t('Next month'), onclick: () => go(1) }, svg(icons.down))),
     month(v.cursor, {
-      cell: (_day, key) => { const all = days.get(key) || []; return [all.slice(0, 4).map(chip), all.length - 4] },
+      cell: (_day, key) => (days.get(key) || []).map(chip),
       more: (day) => { const anchor = v.main.querySelector(`[data-day="${dayKey(day)}"]`); openMenu(anchor, days.get(dayKey(day)).map((rec) => ({ label: nameFor(v, v.table.id, rec), onSelect: () => v.openRecord(v.table.id, rec.id) })), { label: $t('Records') }) },
       add: free ? (day) => v.addRecord({ [f.id]: dayKey(day) }, undefined, { open: true }) : null,
       ready: (node, day) => {

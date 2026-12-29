@@ -1122,6 +1122,8 @@ body.margin-folded .me-button { width: auto; }
 .month-names span { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-faint); padding: 6px 8px; }
 .month-grid { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: repeat(6, minmax(0, 1fr)); min-height: 0; }
 .month-day { border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 4px 4px 2px; min-width: 0; overflow: hidden; display: flex; flex-direction: column; gap: 2px; }
+.month-day > * { flex: none; }
+.month-day > [hidden] { display: none; }
 .month-day:nth-child(7n) { border-right: 0; }
 .month-day.other { background: var(--paper); }
 .month-day.other .day-num { color: var(--ink-faint); }

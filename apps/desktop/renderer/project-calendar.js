@@ -11,8 +11,6 @@ import { eventDialog, notesDay, openNotes, showEvent, ICON } from './calendar-vi
 import { month, monthName, monthSpan, dateChip, takesDates } from './dates.js'
 import { dayName } from './work-view.js'
 
-const FIT = 4
-
 export function mountProjectCalendar (o, { into }) {
   const v = { cursor: new Date(), dates: [], writable: true, shown: false, day: null }
   const load = async () => {
@@ -82,11 +80,7 @@ export function mountProjectCalendar (o, { into }) {
         el('h2', { class: 'cal-period' }, monthName(v.cursor)),
         v.writable ? el('button', { type: 'button', class: 'btn', onclick: addMenu }, $t('Add')) : null),
       el('div', { class: 'cal-with-day' }, month(v.cursor, {
-        cell: (day, key) => {
-          const here = v.dates.filter((x) => x.day === key)
-          const fit = here.length > FIT ? FIT - 1 : FIT
-          return [here.slice(0, fit).map((x) => dateChip(x, { open })), here.length - fit]
-        },
+        cell: (day, key) => v.dates.filter((x) => x.day === key).map((x) => dateChip(x, { open })),
         more: (day) => { v.day = dayKey(day); draw() },
         add: v.writable ? (day) => addEvent(day) : null,
         ready: (node, day) => takesDates(node, day, load)

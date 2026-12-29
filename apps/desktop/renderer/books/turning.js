@@ -223,18 +223,11 @@ export function pageTurning (b) {
 
   const clipFor = (still, W) => (still ? `inset(0 ${W - still[1]}px 0 ${still[0]}px)` : 'inset(0 0 0 100%)')
 
-  // The back of the leaf gives way to the real page underneath as it lands
-  // (the back of the sheet *is* that page).
-  function backAlpha (setup, t) {
-    if (setup.reverse || setup.back) return 1
-    return 1 - smooth(setup.landsOnPage ? 0.86 : 0.9, 1, t)
-  }
-
-  // Without a picture of the arriving page, the leaf lands as plain paper and
-  // gives way to the live page — and so must the old page it lands on.
-  function fadeStill (setup, a) {
-    if (setup.still && !setup.back && !setup.reverse && snap.el) snap.el.style.opacity = a < 1 ? String(a) : ''
-  }
+  // How solid the back of the leaf is. One that lands on the page beside it
+  // stays paper until it's down, whether or not what's printed on it is known
+  // yet (finish() shows the page then); one that turns away off the edge
+  // thins out as it goes.
+  const backAlpha = (setup, t) => (setup.reverse || setup.landsOnPage ? 1 : 1 - smooth(0.9, 1, t))
 
   // Which corner leads the curl (Settings → Pages): the fold line's tilt.
   // 'auto' curls from the corner nearest where the page was clicked (the
@@ -264,9 +257,7 @@ export function pageTurning (b) {
     const at = (x) => (setup.reverse ? 1 - x : x)
     const frame = (tt, x = setup.reverse ? 1 - tt : tt) => {
       t = tt
-      const a = backAlpha(setup, tt)
-      fadeStill(setup, a)
-      e.draw(tt, angle, { backAlpha: a, rigid, shadow: shadowFor(x) })
+      e.draw(tt, angle, { backAlpha: backAlpha(setup, tt), rigid, shadow: shadowFor(x) })
     }
     if (setup.under) under.show(setup.under)
     if (setup.still) snap.show(s, clipFor(setup.still, s.W)); else snap.hide()
@@ -298,7 +289,7 @@ export function pageTurning (b) {
     // a landed leaf covers the old page it lies on
     if (leaf) snap.hide()
     const els = [e?.canvas, e?.shadowCanvas, snap.el, under.el].filter((x) => x && !x.hidden)
-    if (!exact && !T.hurry && !T.handover) await Promise.all(els.map((el) => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 90, easing: 'linear', fill: 'forwards' }).finished.catch(() => {})))
+    if (!exact && !T.hurry && !T.handover) await Promise.all(els.map((el) => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: 'ease-out', fill: 'forwards' }).finished.catch(() => {})))
     e?.end()
     snap.hide()
     under.hide()
@@ -372,9 +363,7 @@ export function pageTurning (b) {
       const f = e.foldFor(G, P)
       turned = f.q
       const progress = setup.reverse ? 1 - turned : turned
-      const a = backAlpha(setup, turned)
-      fadeStill(setup, a)
-      e.draw(turned, 0, { backAlpha: a, shadow: shadowFor(progress), fold: f })
+      e.draw(turned, 0, { backAlpha: backAlpha(setup, turned), shadow: shadowFor(progress), fold: f })
     }
     const progressNow = () => (setup.reverse ? 1 - turned : turned)
     if (setup.under) under.show(setup.under)
