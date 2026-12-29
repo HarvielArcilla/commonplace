@@ -19,7 +19,8 @@ import { normalizePage, PAGE_SIZES, placed } from '../page.js'
 import { Styles } from './styles.js'
 import { toLatex } from './math.js'
 import { marksOf } from '../marks.js'
-import { blank, spanned } from '../units.js'
+import { numberRef } from '../entries.js'
+import { blank, chipKey, spanned } from '../units.js'
 import { readComments, personOf, timeOf } from './comments.js'
 
 // What's kept as it is, and shown only as its name: one, and how several are
@@ -49,6 +50,9 @@ export class Word {
     w.left = new Set() // what's in the file and not shown
     w.things = new Map() // ref -> its XML
     w.notes = new Map() // footnote id -> words
+    // (Bookmarks around a caption's number.)
+    w.captions = new Set()
+    for (const m of w.xml.matchAll(/<w:bookmarkStart\b[^>]*?w:name="(_Ref\w+)"[^>]*>([\s\S]*?)<\/w:p>/g)) if (/SEQ\s/.test(m[2])) w.captions.add(m[1])
     const notes = [...w.rels.values()].find((r) => r.type === 'footnotes')?.target
     w.notesPart = notes
     if (notes) for (const n of kids(parseXml(await w.pkg.text(notes)), 'w:footnote')) w.notes.set(attr(n, 'w:id'), kids(n, 'w:p').map((p) => findAll(p, 'w:t').map(textOf).join('')).join('\n').trim())
@@ -223,7 +227,8 @@ export class Word {
           // A field all in one run.
           const till = list.indexOf(field.end)
           const xml = r.src.slice(c.start, field.end.end)
-          put({ key: `§${refOf(xml)}`, atom: kept({ kind: 'field', label: field.label }, xml), xml })
+          const n = this.counted(p, r, field)
+          put(n ? { ...n, xml } : { key: `§${refOf(xml)}`, atom: kept({ kind: 'field', label: field.label }, xml), xml })
           i = till
           continue
         }
@@ -258,6 +263,8 @@ export class Word {
             const r = field.words[0]
             const m = r ? marksOf({ ...src.runLook, ...this.styles.run(kid(r, 'w:rPr')) }, look, {}) : {}
             delete m.code
+            const count = this.counted(p, n, field)
+            if (count) { add({ ...count, raw: true, xml, stack, m }); continue }
             add({ key: `§${refOf(xml)}`, raw: true, xml, stack, m, atom: kept(field.picture || { kind: 'field', label: field.label }, xml) })
             continue
           }
@@ -274,6 +281,9 @@ export class Word {
         }
         if (n.name === 'w:fldSimple') {
           const xml = xmlOf(n)
+          const label = findAll(n, 'w:t').map(textOf).join('')
+          const count = this.counted(p, n, { code: attr(n, 'w:instr') || '', label })
+          if (count) { add({ ...count, raw: true, xml, stack, m: {} }); continue }
           add({ key: `§${refOf(xml)}`, raw: true, xml, stack, m: {}, atom: kept({ kind: 'field', label: findAll(n, 'w:t').map(textOf).join('') || '…' }, xml) })
           continue
         }
@@ -298,6 +308,20 @@ export class Word {
     return out
   }
 
+  // A caption's number, or what's said of one somewhere else, as the chip it
+  // is here (references.js): null for any other field.
+  counted (p, at, { code, label }) {
+    const chip = (attrs) => ({ key: chipKey(attrs), atom: { type: 'chip', attrs } })
+    const seq = /^\s*SEQ\s+"?([^\s"\\]+)"?((?:\s*\\\*\s*(?:ARABIC|MERGEFORMAT))*)\s*$/i.exec(code)
+    if (seq && /^\d+$/.test(label)) {
+      const ends = kids(p, 'w:bookmarkEnd')
+      const mine = kids(p, 'w:bookmarkStart').find((b) => /^_Ref/.test(attr(b, 'w:name') || '') && b.start < at.start && ends.some((x) => attr(x, 'w:id') === attr(b, 'w:id') && x.start > at.start))
+      return chip({ kind: 'number', ref: numberRef(seq[1].replace(/_/g, ' '), attr(mine, 'w:name') || ''), label })
+    }
+    const ref = /^\s*REF\s+(_Ref\w+)((?:\s*\\(?:h|\*\s*MERGEFORMAT))*)\s*$/i.exec(code)
+    return ref && /\d/.test(label) && this.captions.has(ref[1]) ? chip({ kind: 'see', ref: ref[1], label }) : null
+  }
+
   // The fields that begin and end in this paragraph, among the same things.
   fieldsIn (p) {
     const starts = new Map()
@@ -320,7 +344,7 @@ export class Word {
             if (f.run === r) {
               const parts = kids(r)
               const said = parts.slice(parts.indexOf(f.sep?.char) + 1, parts.indexOf(c)).filter((x) => x.name === 'w:t').map(textOf).join('')
-              inRun.set(f.char, { end: c, label: (f.sep && said) || '…' })
+              inRun.set(f.char, { end: c, code, label: (f.sep && said) || '…' })
               continue
             }
             const words = f.sep ? runs.slice(f.sep.at - f.at) : []
@@ -331,7 +355,7 @@ export class Word {
             const label = words.map((x) => findAll(x, 'w:t').map(textOf).join('')).join('')
             // (A long one is mostly its words: shown as words.)
             if (link) starts.set(f.run, { link: /\\l/.test(code) ? `#${link[1]}` : link[1], words, last: r })
-            else if (label.length <= 120) starts.set(f.run, { label: label || '…', words, last: r, picture: pic ? this.drawing(pic) : null })
+            else if (label.length <= 120) starts.set(f.run, { code, label: label || '…', words, last: r, picture: pic ? this.drawing(pic) : null })
           }
         }
       })

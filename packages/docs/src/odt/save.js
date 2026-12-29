@@ -11,7 +11,8 @@ import { listStyle, writeStacks } from '@commonplace/formats/odf-words'
 import { COLUMN_GAP, looksChanged, normalizePage, pageInches, pageLine, readLook } from '../page.js'
 import { dataUrlToBuffer, imageType, imageSize } from '@commonplace/formats/image-size'
 import { sameMarks } from '../marks.js'
-import { flatten, keyOf, pair, layout, seen, isPara, blankEnd } from '../units.js'
+import { partsOf } from '../entries.js'
+import { captionsIn, flatten, keyOf, pair, layout, seen, isPara, blankEnd } from '../units.js'
 import { CONTENT_FIELD } from '../index.js'
 import { Text, INDENT, isList } from './read.js'
 import { toMathML } from './math.js'
@@ -28,6 +29,7 @@ export async function saveOdt (bytes, base, now) {
   pair(w.units, was)
   const s = new Save(w)
   s.headings = is.filter((u) => /^h\d$/.test(u.k))
+  s.captioned = captionsIn(is)
   const looks = s.restyle(readLook(now))
   const body = await s.compose(is, was, w.parts)
   await s.page(base, now)
@@ -153,7 +155,7 @@ class Save {
     if (b && keyOf(u) === keyOf(b)) return { xml: null }
     if (u.k === 'table') return { xml: b?.k === 'table' ? await this.table(u, b) : await this.newTable(u) }
     if (u.k === 'kept') { const t = this.w.things.get(u.attrs.ref); return { xml: t?.block ? t.xml : `<text:p>${t ? t.xml : writeText(u.attrs.label || '')}</text:p>` } }
-    if (u.k === 'toc') return { xml: this.line('Contents', { [TEXT]: { 'fo:font-weight': 'bold', 'fo:font-size': '14pt' } }) + this.headings.map((h) => this.line(h.tokens.map((t) => (t.atom ? '' : t.key)).join('') || $t('Untitled heading'), Number(h.k[1]) > 1 ? { [PARA]: { 'fo:margin-left': `${(Number(h.k[1]) - 1) * 0.25}in` } } : null)).join('') }
+    if (u.k === 'toc') return { xml: this.line($t('Contents'), { [TEXT]: { 'fo:font-weight': 'bold', 'fo:font-size': '14pt' } }) + this.headings.map((h) => this.line(h.tokens.map((t) => (t.atom ? '' : t.key)).join('') || $t('Untitled heading'), Number(h.k[1]) > 1 ? { [PARA]: { 'fo:margin-left': `${(Number(h.k[1]) - 1) * 0.25}in` } } : null)).join('') }
     const { name, extra } = this.props(u, b, near)
     const f = b && isPara(b) ? b.file.src : null
     const tag = u.k[0] === 'h' && u.k !== 'hr' ? 'text:h' : 'text:p'
@@ -312,6 +314,8 @@ class Save {
       if (a.kind === 'picture' && a.src) return { key: want.key, xml: await this.picture({ src: a.src, alt: a.label, width: Number(a.width), height: Number(a.height) }) }
       return { key: want.key, xml: a.kind === 'thing' ? '' : writeText(a.label || '') }
     }
+    if (want.atom.type === 'chip' && a.kind === 'number') { const { series, id } = partsOf(a.ref); return { key: want.key, xml: `<text:sequence text:ref-name="${esc(id)}" text:name="${esc(series)}" text:formula="ooow:${esc(series)}+1" style:num-format="1">${esc(a.label)}</text:sequence>` } }
+    if (want.atom.type === 'chip' && a.kind === 'see' && this.captioned.has(a.ref)) return { key: want.key, xml: `<text:sequence-ref text:reference-format="value" text:ref-name="${esc(a.ref)}">${esc(a.label)}</text:sequence-ref>` }
     return { key: want.key, xml: writeText(a.label || '') }
   }
 

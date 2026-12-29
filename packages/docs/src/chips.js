@@ -1,4 +1,4 @@
-// Smart chips: a person, a file or a date placed in a document by typing @,
+// Smart chips (and the numbers and citations in references.js): a person, a file or a date placed in a document by typing @,
 // or a link to another page, placed by typing [[ (commonWiki).
 // A chip is a small inline node that keeps what it points at (a user id, a
 // file's id, a day) and the words it showed when it was placed, so it reads
@@ -11,7 +11,7 @@ import { locale } from '@commonplace/words'
 import { Node, mergeAttributes } from '@tiptap/core'
 import { Plugin } from '@tiptap/pm/state'
 
-export const CHIP_KINDS = ['person', 'file', 'date', 'page']
+export const CHIP_KINDS = ['person', 'file', 'date', 'page', 'number', 'see', 'mark', 'cite']
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 export const Chip = Node.create({
@@ -28,7 +28,7 @@ export const Chip = Node.create({
   parseHTML () { return [{ tag: 'span[data-type="chip"]' }] },
   renderHTML ({ node, HTMLAttributes }) {
     const kind = CHIP_KINDS.includes(node.attrs.kind) ? node.attrs.kind : 'file'
-    return ['span', mergeAttributes(HTMLAttributes, { 'data-type': 'chip', class: `cp-chip cp-chip-${kind}`, contenteditable: 'false' }), node.attrs.label || '…']
+    return ['span', mergeAttributes(HTMLAttributes, { 'data-type': 'chip', class: `cp-chip cp-chip-${kind}`, contenteditable: 'false' }), node.attrs.label || (kind === 'mark' ? '' : '…')]
   },
   renderText ({ node }) { return node.attrs.label || '' },
   renderMarkdown (node) { return node.attrs?.kind === 'page' ? `[[${node.attrs.label || ''}]]` : node.attrs?.label || '' },
@@ -42,9 +42,9 @@ export const Chip = Node.create({
     const name = this.name
     return [new Plugin({
       props: {
-        handleClickOn (view, pos, node, _nodePos, event) {
+        handleClickOn (view, pos, node, nodePos, event) {
           if (node.type.name !== name) return false
-          onOpen()?.(node.attrs, event.target)
+          onOpen()?.(node.attrs, event.target, nodePos)
           return true
         },
         // (With Shift the editor would select up to it, and not say it was clicked.)

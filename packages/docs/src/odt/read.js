@@ -14,7 +14,8 @@ import { Odf, attr, kid, kids, find, findAll, textOf, xmlOf, readText, toPx } fr
 import { wrapper, readTokens } from '@commonplace/formats/odf-words'
 import { normalizePage, PAGE_SIZES, placed } from '../page.js'
 import { marksOf } from '../marks.js'
-import { blank, seen, spanned } from '../units.js'
+import { numberRef } from '../entries.js'
+import { blank, chipKey, seen, spanned } from '../units.js'
 import { TextStyles } from './styles.js'
 import { toLatex } from './math.js'
 
@@ -170,6 +171,12 @@ export class Text {
       if (n.name.startsWith('draw:') || n.name.startsWith('dr3d:')) {
         const what = this.drawing(n)
         return what.latex ? [{ key: `$${what.latex}`, xml, atom: { type: 'inlineMath', attrs: { latex: what.latex } } }] : kept(what, xml)
+      }
+      // (A caption's number, and what points at one: references.js.)
+      const [says, name] = [readText(n), attr(n, 'text:ref-name')]
+      if (/^\d+$/.test(says) && (n.name === 'text:sequence' || (n.name === 'text:sequence-ref' && attr(n, 'text:reference-format') === 'value'))) {
+        const attrs = n.name === 'text:sequence' ? { kind: 'number', ref: numberRef(attr(n, 'text:name') || '', name || ''), label: says } : { kind: 'see', ref: name || '', label: says }
+        return [{ key: chipKey(attrs), xml, atom: { type: 'chip', attrs } }]
       }
       return kept({ kind: 'field', label: (n.name === 'text:ruby' ? readText(kid(n, 'text:ruby-base') || n) : readText(n)) || '…' }, xml)
     })

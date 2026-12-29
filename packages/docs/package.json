@@ -23,6 +23,10 @@
     "./docx": "./src/docx/index.js",
     "./marks": "./src/marks.js",
     "./odt": "./src/odt/index.js",
+    "./references": "./src/references.js",
+    "./entries": "./src/entries.js",
+    "./sources": "./src/sources.js",
+    "./schema": "./src/schema.js",
     "./from-apps": "./src/from-apps.js"
   },
   "dependencies": {

@@ -16,7 +16,8 @@ import { PENS } from './styles.js'
 import { saveComments, markReplies, rangeStart, rangeEnd, authorOf, dateOf } from './comments.js'
 import { readThreads } from '@commonplace/core/threads'
 import { toOmml } from './math.js'
-import { flatten, keyOf, pair, layout, seen, isPara, blankEnd } from '../units.js'
+import { partsOf } from '../entries.js'
+import { captionsIn, flatten, keyOf, pair, layout, seen, isPara, blankEnd } from '../units.js'
 import { CONTENT_FIELD } from '../index.js'
 
 const PPR = 'pStyle keepNext keepLines pageBreakBefore framePr widowControl numPr suppressLineNumbers pBdr shd tabs suppressAutoHyphens kinsoku wordWrap overflowPunct topLinePunct autoSpaceDE autoSpaceDN bidi adjustRightInd snapToGrid spacing ind contextualSpacing mirrorIndents suppressOverlap jc textDirection textAlignment textboxTightWrap outlineLvl divId cnfStyle rPr sectPr pPrChange'.split(' ').map((x) => `w:${x}`)
@@ -49,6 +50,7 @@ export async function saveDocx (bytes, base, now) {
   s.lived = new Set(every(was).flatMap((u) => [...u.tokens.map((t) => t.m), u.mark || {}]).flatMap((m) => [m.ins, m.del]).filter(Boolean))
   s.restyle(readLook(now))
   s.headings = is.filter((u) => u.k[0] === 'h' && u.k !== 'hr')
+  s.captioned = captionsIn(is)
   let xml = splice(w.xml, [{ from: w.body.from, to: w.body.to, text: await s.compose(is, was, w.body.from, w.body.to) }])
   if (s.removed) xml = tidy(xml)
   if (comments.gone.length || comments.replies.length || s.moved.size) xml = markReplies(xml, { ...comments, moved: s.moved })
@@ -358,8 +360,11 @@ class Save {
       const nextOwn = from.slice(n + 1).find((x) => x >= 0)
       const model = last || (nextOwn !== undefined ? all[nextOwn] : null) || own.find((x) => x.run) || hint
       const note = want.atom?.type === 'footnote' ? spare.shift() : null
+      // (A caption counted again stays inside the bookmark it's in.)
+      const same = want.atom?.type === 'chip' && want.atom.attrs.kind === 'number' && own.slice(i).find((x) => x.atom?.type === 'chip' && x.atom.attrs.ref === want.atom.attrs.ref)
+      if (same) until(same)
       comments(this.starts, want, rangeStart)
-      items.push(await this.fresh(want, note || model, look, changed, note))
+      items.push(await this.fresh(want, note || same || model, look, changed, note, Boolean(same)))
       comments(this.ends, want, rangeEnd)
     }
     until(null)
@@ -382,7 +387,7 @@ class Save {
     return { ...t, of: t, stack, anew, rPr: this.look(t, want.m, look, changed) }
   }
 
-  async fresh (want, model, look, changed, note) {
+  async fresh (want, model, look, changed, note, again = false) {
     const run = model?.run || null
     const m = want.m
     const plain = run && !model.m.code && !m.code
@@ -393,6 +398,7 @@ class Save {
     const a = want.atom.attrs
     if (want.atom.type === 'footnote') return { xml: await this.footnote(a.text || '', note), rPr: note ? note.run.rPr : '<w:rPr><w:vertAlign w:val="superscript"/></w:rPr>', stack }
     if (want.atom.type === 'inlineMath') { const x = toOmml(a.latex); return x ? { raw: true, xml: x.replace('<m:oMath', `<m:oMath${this.ns('m')}`), stack } : { words: a.latex, rPr, stack } }
+    if (want.atom.type === 'chip' && ['number', 'see'].includes(a.kind)) return { raw: true, xml: this.counted(a, rPr, again), stack }
     if (want.atom.type === 'kept') {
       const t = this.w.things.get(a.ref)
       if (t && !t.block) return /^<(?:w:r[ >]|w:hyperlink|w:fldSimple|m:)/.test(t.xml) ? { raw: true, xml: t.xml, stack } : { xml: t.xml, rPr, stack }
@@ -540,6 +546,18 @@ class Save {
     }
     if (now.alt !== was.alt) findAll(node, 'wp:docPr').forEach((n) => tag(n, { descr: now.alt || '' }))
     return splice(this.w.xml, edits, node.start, node.end)
+  }
+
+  // A caption's number as Word counts them, and what points at one.
+  // again: it's where it was, bookmark and all.
+  counted ({ kind, ref, label }, rPr, again) {
+    const { series, id } = partsOf(ref)
+    const name = /^_Ref\w+$/.test(id) ? id : `_Ref${id.replace(/\W/g, '')}`.slice(0, 40)
+    if (kind === 'see' && !this.captioned.has(ref)) return `<w:r>${rPr}<w:t xml:space="preserve">${esc(label)}</w:t></w:r>`
+    const field = `<w:fldSimple w:instr="${kind === 'see' ? ` REF ${name} \\h ` : ` SEQ ${esc(series.replace(/\s+/g, '_') || 'Figure')} \\* ARABIC `}"><w:r>${rPr}<w:t>${esc(label)}</w:t></w:r></w:fldSimple>`
+    if (kind === 'see' || !id || again) return field
+    const n = ++this.change
+    return `<w:bookmarkStart w:id="${n}" w:name="${name}"/>${field}<w:bookmarkEnd w:id="${n}"/>`
   }
 
   async footnote (text, was) {

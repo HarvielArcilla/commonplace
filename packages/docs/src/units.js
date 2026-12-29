@@ -6,6 +6,7 @@
 import { lineOf } from './line-spacing.js'
 import { $t } from '@commonplace/words'
 import * as Y from 'yjs'
+import { entriesOf, leaning, partsOf } from './entries.js'
 import { fromAttributes, markKey, sameMarks, toMarks } from './marks.js'
 
 const idOf = (el) => (el?._item ? `${el._item.id.client}:${el._item.id.clock}` : null)
@@ -63,6 +64,7 @@ function block (el, out, at) {
     case 'horizontalRule': out.push({ ...base, k: 'hr' }); return
     case 'pageBreak': out.push({ ...base, k: 'break' }); return
     case 'tableOfContents': out.push({ ...base, k: 'toc' }); return
+    case 'bibliography': entriesOf(a).forEach((l, i) => out.push({ ...base, id: `${base.id}/${i}`, k: 'p', tokens: leaning(l).flatMap((t) => [...t.text].map((key) => ({ key, m: t.italic ? { italic: true } : {} }))) })); return
     case 'keptBlock': out.push({ ...base, k: 'kept', attrs: a }); return
     case 'table':
       out.push({
@@ -84,6 +86,9 @@ function edges (el) {
   return all.length ? [fromAttributes(all[0].attributes), fromAttributes(all.at(-1).attributes)] : null
 }
 
+// (Which caption a number is, or is about, is part of what it says.)
+export const chipKey = ({ kind, ref, label }) => (kind === 'number' || kind === 'see' ? `${kind}:${ref || ''}:${label || ''}` : `@${label || ''}`)
+
 function inline (el) {
   const out = []
   for (const n of el.toArray()) {
@@ -95,12 +100,15 @@ function inline (el) {
       }
     } else if (n instanceof Y.XmlElement) {
       const a = n.getAttributes()
-      const key = { hardBreak: '\n', kept: `§${a.ref}`, footnote: `fn:${a.text || ''}`, inlineMath: `$${a.latex || ''}`, chip: `@${a.label || ''}` }[n.nodeName]
+      const key = { hardBreak: '\n', kept: `§${a.ref}`, footnote: `fn:${a.text || ''}`, inlineMath: `$${a.latex || ''}`, chip: chipKey(a) }[n.nodeName]
       if (key) out.push({ key, m: {}, ...(key === '\n' ? {} : { atom: { type: n.nodeName, attrs: a } }) })
     }
   }
   return out
 }
+
+// Which captions have a number something can point at.
+export const captionsIn = (units) => new Set(units.flatMap((u) => [...u.tokens.filter((t) => t.atom?.attrs.kind === 'number' && t.atom.type === 'chip').map((t) => partsOf(t.atom.attrs.ref).id), ...(u.rows || []).flatMap((r) => r.cells.flatMap((c) => [...captionsIn(c.units)]))]))
 
 // All that's said in a unit, to tell whether it changed.
 export function keyOf (u) {

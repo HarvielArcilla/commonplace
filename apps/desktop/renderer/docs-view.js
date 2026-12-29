@@ -25,6 +25,7 @@ import { onlyPicture, picturesIn, readPicture } from './clip.js'
 import { state, cp } from './state.js'
 import { toolButton, sep, swatchMenu, showValue, setToolbar, insertTool, alignItems, showAlign, TEXT_COLORS } from './toolbar.js'
 import { attachReview, recordMySuggestions, newComment, reviewFor, reviewsText } from './comments-view.js'
+import { openReference, referenceItems } from './docs-references.js'
 import { attachChipMenu, openChip, sendToTasks } from './doc-chips.js'
 import { META } from '@commonplace/core/container'
 
@@ -76,7 +77,7 @@ export function mountDocs (o, { initialContent } = {}) {
     onEditMath: (m) => { if (state.open === o) mathDialog(m) },
     onEditFootnote: (n) => { if (state.open === o && o.editor?.isEditable) footnoteDialog(n) },
     onOpenLink: (href) => cp.openLink(href),
-    onOpenChip: (attrs, target) => { if (state.open === o) openChip(o, attrs, target) },
+    onOpenChip: (attrs, target, pos) => { if (state.open !== o) return; if (['number', 'see', 'mark', 'cite'].includes(attrs.kind)) openReference(o, attrs, target, pos); else openChip(o, attrs, target) },
     renderPageList: renderPageList(o),
     renderEmbed: (from) => embedBar(o, from),
     onPicture: (data, pos) => takePictures(o, data, pos),
@@ -386,6 +387,7 @@ const insertItems = (o) => {
     { label: $t('List of pages…'), hint: $t('Filtered by their properties'), icon: icons.list, onSelect: async () => { const attrs = await pageListDialog(); if (attrs) o.editor.chain().focus().insertPageList(attrs).run() } }
   ], [
     { label: $t('Divider'), icon: icons.rule, onSelect: put((c) => c.setHorizontalRule()) },
+    { label: $t('References'), hint: $t('Captions, cross-references and citations'), icon: icons.quote || icons.link, items: referenceItems(o) },
     { label: $t('Footnote…'), icon: icons.footnote, onSelect: () => footnoteDialog({ text: '', pos: null }) },
     { label: $t('Table of contents'), icon: icons.toc, onSelect: put((c) => c.insertTableOfContents()) },
     { label: $t('Math (LaTeX)…'), icon: icons.math, onSelect: () => mathDialog({ display: false, latex: '' }) },

@@ -162,7 +162,7 @@ export const SuggestedBlock = Extension.create({
   name: 'suggestedBlock',
   addGlobalAttributes () {
     return [{
-      types: ['paragraph', 'heading', 'bulletList', 'orderedList', 'taskList', 'blockquote', 'codeBlock', 'table', 'image', 'horizontalRule', 'blockMath', 'pageBreak', 'keptBlock', 'tableOfContents', 'pageList'],
+      types: ['paragraph', 'heading', 'bulletList', 'orderedList', 'taskList', 'blockquote', 'codeBlock', 'table', 'image', 'horizontalRule', 'blockMath', 'pageBreak', 'keptBlock', 'tableOfContents', 'bibliography', 'pageList'],
       attributes: { suggested: { default: null, keepOnSplit: false, parseHTML: () => null, renderHTML: (a) => (a.suggested ? { 'data-suggested': a.suggested.split(':')[0] } : {}) } }
     }]
   }
@@ -216,7 +216,7 @@ export const Suggestions = Extension.create({
 
 export const isSuggesting = (editor) => isSuggestChangesEnabled(editor.state)
 
-const NAMES = { image: 'picture', horizontalRule: 'line', table: $t('empty table'), blockMath: 'formula', pageBreak: $t('page break'), tableOfContents: $t('table of contents'), pageList: $t('list of pages'), paragraph: $t('empty line') }
+const NAMES = { image: 'picture', horizontalRule: 'line', table: $t('empty table'), blockMath: 'formula', pageBreak: $t('page break'), tableOfContents: $t('table of contents'), bibliography: $t('list of sources'), pageList: $t('list of pages'), paragraph: $t('empty line') }
 
 // Every suggestion in document order: [{ id, kinds, inserted, deleted, from }].
 export function suggestionList (editor) {

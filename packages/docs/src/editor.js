@@ -30,6 +30,7 @@ import { Search, Footnote, TableOfContents } from './extras.js'
 import { readPage } from './page.js'
 import { Chip } from './chips.js'
 import { PageList } from './page-list.js'
+import { Bibliography, References } from './references.js'
 import { Kept, KeptBlock } from './kept.js'
 import { Superscript, Subscript, InlineCode, Checklist, sensibleCells } from './schema.js'
 
@@ -219,6 +220,8 @@ export function createDocsEditor ({ kind, element, ydoc, awareness, user, editab
     Search,
     Footnote.configure({ onEdit: onEditFootnote || null, atFoot: () => kind === 'paged' && readPage(ydoc).columns === 1 }),
     TableOfContents,
+    Bibliography,
+    References.configure({ ydoc }),
     Chip.configure({ onOpen: onOpenChip || null }),
     PageList.configure({ render: renderPageList || null })
   ]

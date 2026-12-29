@@ -16,6 +16,7 @@ import { prosemirrorJSONToYXmlFragment } from '@tiptap/y-tiptap'
 import { Chip } from './chips.js'
 import { Footnote, TableOfContents } from './extras.js'
 import { PageList } from './page-list.js'
+import { Bibliography } from './references.js'
 import { PageBreak } from './pagination.js'
 import { Indent } from './indent.js'
 import { LineSpacing } from './line-spacing.js'
@@ -61,6 +62,7 @@ export const EXTENSIONS = [
   PageBreak,
   Footnote,
   TableOfContents,
+  Bibliography,
   Chip,
   PageList,
   TextAlign.configure({ types: ['heading', 'paragraph'] }),

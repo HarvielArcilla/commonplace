@@ -64,6 +64,7 @@ function block (n, indent) {
     case 'pageList': return `${indent}<!-- pages where="${String(a.where || '').replace(/"/g, '&quot;')}" sort="${a.sort || 'title'}" columns="${a.columns || ''}" -->`
     case 'pageBreak':
     case 'tableOfContents':
+    case 'bibliography':
       return null
     default: return n.length ? blocks(n.toArray(), indent) : null
   }
