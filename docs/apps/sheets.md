@@ -61,11 +61,20 @@ The **Data** menu has the tools for this:
 
 **Conditional formatting** colors cells that match a rule: greater than, less than, equal to, between, containing text, or not empty. **Color scale** shades numbers from lowest to highest.
 
+### Lock cells
+
+**Data → Locked cells…** prevents cells from being changed by mistake: a range, or the whole sheet with some cells left open. Either everyone who can edit can unlock them, or only the file’s owner.
+
+> [!NOTE]
+> Locking prevents mistakes. It isn’t security. To control who can edit at all, share the file as view only.
+
 ## Chart
 
-Select the cells, including headings, and choose **Insert a chart**. The first row names each series and the first column labels the points. Types are columns, bars, line, area, pie and doughnut, with series side by side, stacked, or stacked to 100%.
+Select the cells, including headings, and choose **Insert a chart**. The first row names each series and the first column labels the points. Types are columns, bars, line, area, pie, doughnut and scatter, with series side by side, stacked, or stacked to 100%.
 
-A chart shows up to 6 series and 500 points. Copy one into a document or a slide, and it can be updated when the data changes.
+**Edit chart…** also shows a series **As a line** over columns, places it **On the right axis**, and adds a trend line to a scatter chart.
+
+A chart shows up to 16 series and 500 points. Copy one into a document or a slide, and it can be updated when the data changes.
 
 ## Summarize with a pivot table
 
@@ -75,6 +84,10 @@ A chart shows up to 6 series and 500 points. Copy one into a document or a slide
 4. Choose **Summarize**.
 
 The result is a new sheet of ordinary formulas, so it follows the data. When new groups appear, choose **Update groups** there.
+
+## Print
+
+**Print setup…** sets the paper, orientation, margins, scale, print area, header and footer, with a preview of the pages. A sheet can be fitted to one page, or to the width of a page. Frozen rows and columns repeat on every page. The setup is saved with the sheet and in Excel files. **Save as PDF…** uses it.
 
 ## Dashboards
 

@@ -17,6 +17,9 @@ Each change should leave this list shorter or say why it grew.
 | A panel is made again whole for every change | Quick enough for one shape, but it loses the place in a list that's open, and every app has its own rule for when not to. | One way of keeping a panel up to date, for the design, photo and video panels alike. |
 | Syncing is done in the program's main thread | A very large folder arriving can hold up its windows. | A process of its own. It's the largest change here, and only worth it with numbers from two real computers. |
 | What a photo is healed with is worked out in the window, eight bits a color | The rest of a photo's edits are done on the graphics card, sixteen bits deep. | On the card too, before photos are opened from raw files. |
+| Locks on cells, and an organization's records, are held to by the app | Someone with a changed app isn't stopped. | They're meant against mistakes, and said to be. Who can edit at all is signed and checked by everyone. |
+| Each admin's computer has its own record of opened files | Two admins can see different ones, by when they were online. | One sealed to the admins, kept short, once its size is known. |
+| A master made in an .odp presentation is put on the slides when exporting | It's no longer a master in that file. | Write master pages, as layouts are for .pptx. |
 | A page of a story laid over a video begins the story again | Its words are kept whole, not from where that page begins. | Keep only what that page shows. Rare, so later. |
 
 ## Done

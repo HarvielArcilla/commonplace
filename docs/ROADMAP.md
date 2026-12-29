@@ -194,11 +194,15 @@ files that have moved off.
     records, meeting notes and project updates.* *Built since: links
     between tables in different files, notes from calls, and searching the words in pictures and scans.*
 
-11. **A studio.** *Built: commonPhotos, commonVideo, commonPaint, commonDesign and commonMusic; Photoshop files as layers, designs that can be clicked through, and cuts and songs for other programs.* *Built since: pushing paint along, takes in commonMusic, comments at a moment, lighter copies of heavy footage, and commonSolids for 3D parts.* Still to come: a pen in commonPaint, and plug-ins in commonMusic if they can be run safely.
+11. **A studio.** *Built: commonPhotos, commonVideo, commonPaint, commonDesign and commonMusic; Photoshop files as layers, designs that can be clicked through, and cuts and songs for other programs.* *Built since: pushing paint along, takes in commonMusic, comments at a moment, lighter copies of heavy footage, and commonSolids for 3D parts.* Still to come: plug-ins in commonMusic if they can be run safely.
 
 12. **Showing and printing.** *Built: dashboards in commonSheets; records on paper, and invoices, in commonTables; publications and motion in commonDesign, and designs over videos in commonVideo.* Decided against, for now: booking pages, which need something online to answer strangers.
 
-13. **Next.** Other languages; phones; larger calls through an always-on computer; assemblies that move, and simple strength checks, in commonSolids; bookings by email.
+13. **What would keep a company from switching.** *Built: Microsoft and Google accounts in commonMail, with folders, filing, snooze, rules and automatic replies; online calendars both ways, finding a time, and rooms; signing in with a company account, records of opened files, and keeping removed ones.* Still to come: phones, which are an app of their own; larger calls, through an always-on computer; a record of opened files that all admins share. Only the project's owner can do these: an application ID with Microsoft and Google, certificates to sign the apps for Windows and macOS, and an outside security review.
+
+14. **What people would miss in the first week.** *Built: scatter and combined charts, locked cells and print setup in commonSheets; branching, pages, files and more kinds of question in commonForms; emphasis, motion paths, exits, slide masters and recording a talk in commonSlides; captions, cross-references and citations in commonDocs; replies and reactions in commonMessages; time spent in commonProjects; and real brushes, masks, color harmonies, animation and time-lapse in commonPaint.* Still to come: macros in commonSheets, if they can be run safely.
+
+15. **Next.** Assemblies that move, and simple strength checks, in commonSolids; bookings by email.
 
 ## What people use Adobe's apps for
 
@@ -241,10 +245,11 @@ whatever this app doesn't show.
   versions (20 for a file, 3 for one over 5 MB, none over 100 MB).
 - OpenDocument (.odt, .ods, .odp and their templates). Charts in sheets,
   tracked changes and comments stay as they are.
-- Boxes arriving on a slide (.pptx and .odp). Exits, emphasis, motion paths
-  and sounds stay as they are until a slide's arrivals are changed here,
-  which writes that slide's animations again. In an .odp a box arrives
-  whole, not line by line.
+- Animations (.pptx and .odp): entrances, emphasis, motion paths and exits.
+  Others, and sounds, stay as they are until one is changed here, which
+  writes that slide's animations again. In an .odp a box arrives whole, not
+  line by line. A slide master made here is a layout in a .pptx; an .odp
+  keeps only its own.
 - Calendars and contacts (.ics, .vcf): line by line, so guests, meeting
   links and photos other apps put there stay. Diagrams (.excalidraw,
   .drawio): the first page of a .drawio; its others stay in it.
@@ -287,7 +292,7 @@ locked in.
 | commonWiki | a folder of Markdown pages with `[[links]]` and YAML front matter (the way Obsidian keeps one), databases as .csv |
 | commonBooks | .epub, .mobi, .azw3, .fb2; highlights as W3C Web Annotations or Markdown |
 | PDFs | annotations as standard PDF annotations |
-| commonPaint | .png, .jpg out; photos painted on where they are |
+| commonPaint | .psd in and out, .abr brushes in; .png, .jpg, .mp4 and .gif out; photos painted on where they are |
 | commonPhotos | .jpg, .png, .webp; .heic, .psd, .ai and camera RAW shown |
 | Databases | SQLite (changed in place, asked in SQL) |
 | Shown here | 3D models, CAD (.step, .iges, .dxf), maps and GPS tracks, .zip and .tar (.gz, .bz2, .xz), comics, fonts; data: Parquet, Arrow, Avro, .jsonl, NumPy, Stata, SPSS, SAS, R, MATLAB, HDF5 |

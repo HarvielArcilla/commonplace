@@ -9,18 +9,19 @@ mailbox reads and answers it together. Mail archives open the same way, read-onl
 
 - **A mailbox** is a file like any other (kind `mail`). Before anyone
   connects it, it shows how.
-- **Connecting** asks for the address, password and IMAP server (filled in
-  for Gmail, iCloud, Yahoo, AOL and Fastmail). The sign-in is checked, then
+- **Connecting** is by Microsoft's or Google's own sign-in, in the browser
+  (with an application ID: [guide/sign-in.md](guide/sign-in.md)), or asks
+  for the address, password and IMAP server (filled in for Gmail, iCloud,
+  Yahoo, AOL and Fastmail). The sign-in is checked, then
   kept in this computer's keychain, sealed by the system. It is never put
   in the mailbox or sent to anyone. A computer with no keychain can't
   connect. Port 993 is encrypted from the start; any other port must
   upgrade with STARTTLS, so a password never crosses the network in the
   clear.
-- **Fetching** is done by the computer that connected, every five minutes
-  while it runs: the newest 200 messages from the last 90 days at first,
+- **Fetching** is done by the computer that connected, as the server says
+  there's something (IDLE) and every five minutes in any case: the newest 200 messages from the last 90 days at first,
   then whatever is new, and older mail when asked. Its Sent folder comes
-  too, so conversations are whole. It's read-only on the server: nothing
-  is marked read, moved or deleted there. More computers can connect the same
+  too, so conversations are whole, and other folders if asked for. More computers can connect the same
   mailbox; each fetches, and messages are kept once.
 - **What's kept** per message: who, when, the subject, the text (up to
   200,000 characters) and the HTML (up to 400,000), and each attachment's
@@ -57,15 +58,20 @@ mailbox reads and answers it together. Mail archives open the same way, read-onl
   their answers land on the event, each only for themselves; and they're
   told when it changes or is off.
 
+- **Filing**: archive, delete, move and mark as read. What someone does is
+  noted in the mailbox (`mail.filed`), and a computer with the account does
+  the same there, unless its owner turned that off. Snoozing hides a
+  conversation until a time, or a reply.
+- **Rules and the automatic reply** (`mail.rules`) act on new mail, once, on
+  a computer with the account. The reply answers each person at most every
+  four days, never a list, a robot or another automatic reply.
+
 ## Next
 
-- **Outlook**: Microsoft only allows its own sign-in (OAuth) now, so this
-  needs an app registered with Microsoft (free). Company accounts may need
-  an admin to approve it once.
-- **Gmail without an app password**: Google treats every scope that can
-  read mail as restricted and requires verification, so a user's own
-  OAuth client, or app passwords, stay the way in for now.
-- **More folders** than the inbox and Sent.
+- **An application ID of commonplace's own**, so nobody has to make one:
+  free with Microsoft; with Google, anything that reads mail needs a yearly
+  security assessment that costs money, so a person's own ID, or an app
+  password, stays the way in.
 
 ## Bookings
 

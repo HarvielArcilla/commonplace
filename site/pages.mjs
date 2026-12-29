@@ -42,6 +42,7 @@ export const PAGES = [
   { path: 'guide/browser-links', doc: 'docs/guide/browser-links.md', name: 'Browser links', group: 'Working together', line: 'Showing a file to people without commonplace' },
   { path: 'guide/collaboration', doc: 'docs/guide/collaboration.md', name: 'Working together', group: 'Working together', line: 'Comments, approvals, calls and transcription' },
   { path: 'guide/organizations', doc: 'docs/guide/organizations.md', name: 'Organizations', group: 'Working together', line: 'Groups, folders and rules for a company, class or club' },
+  { path: 'guide/sign-in', doc: 'docs/guide/sign-in.md', name: 'Microsoft and Google sign-in', group: 'Working together', line: 'Create the application ID that these providers ask for' },
   { path: 'guide/automations', doc: 'docs/guide/automations.md', name: 'Automations', group: 'Working together', line: 'When something happens, do something else' },
   { path: 'guide/ai-tools', doc: 'docs/guide/ai-tools.md', name: 'AI tools', group: 'Working together', line: 'Connect Claude, Cursor and other assistants to files you choose' },
   { path: 'guide/always-on', doc: 'docs/guide/always-on.md', name: 'Always-on computers', group: 'Your computers', line: 'Keeping files available while you are away' },

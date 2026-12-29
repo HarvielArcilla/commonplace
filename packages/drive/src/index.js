@@ -582,8 +582,8 @@ export class Drive extends EventEmitter {
   // folder that brought it), so it can come back if it's put back.
   async remove (docId, { dismiss = true } = {}) {
     // (An organization's, kept for a while: only out of sight.)
-    const held = this.files.get(docId)?.held
-    if (held && this._heldUntil(this.files.get(docId)) > Date.now()) { this._patch(docId, { trashedAt: null, lastOpenedAt: null, contributed: false }); return }
+    const kept = this.files.get(docId)?.keptFor
+    if (kept && this._heldUntil(this.files.get(docId)) > Date.now()) { this._patch(docId, { trashedAt: null, lastOpenedAt: null, contributed: false }); return }
     // (Mine alone: nobody else needs what's kept of it.)
     if (this.files.get(docId)?.space === this.indexId) for (const key of this.relays?.relaysOf(docId) || []) this.relays.forget(docId, key)
     if (this.shared.isFolder(docId)) this._leaveFolder(docId)

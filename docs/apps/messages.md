@@ -26,6 +26,10 @@ To stop waiting for each other, either of you can add an [always-on computer](..
 - **Photos** appear in the conversation. Paste them, drop them in, or choose **+**. A small copy is shown, and the full photo downloads when someone opens it.
 - **Files** are shared from your Drive, with the access you choose: view, comment or edit. The file stays in your Drive, and you can stop sharing it later.
 
+## Reply and react
+
+Choose **Reply** in a message’s menu to answer that message. Your reply shows what it answers, and selecting that goes there. **React** adds an emoji. Both work in conversations and in the chats of files and folders.
+
 ## Edit, delete and read receipts
 
 Use a message’s menu to edit it or **Delete for everyone**. The other person may already have read it, and a deleted message could still be recovered from their computer by someone determined.

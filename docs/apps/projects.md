@@ -52,9 +52,19 @@ Paste a list to create several tasks at once. Indented lines become the tasks of
 
 ### What a task holds
 
-A description that several people can edit together, an assignee, start and due dates, a priority, points, labels, a checklist, subtasks, links to files and other tasks, and any custom fields the project defines. **Updates** lists comments, status updates (*On track*, *At risk*, *Off track*) and every change.
+A description that several people can edit together, an assignee, start and due dates, a priority, points, labels, a checklist, subtasks, links to files and other tasks, time spent, and any custom fields the project defines. **Updates** lists comments, status updates (*On track*, *At risk*, *Off track*) and every change.
 
 Each task opens in its own tab, and has a link you can send to people in the project.
+
+### Time spent
+
+Choose **Add… → Time spent** in a task.
+
+- **Start timer** counts while you work, even if you close commonplace. You can have one timer running at a time, and other people in the project see that you’re working on the task.
+- **Add time…** records time you’ve already spent, such as `1h 30m`, `90m` or `1:30`, with a day and a note.
+- **Set a plan…** says how long the task should take. The task then shows how much is left, or how far over it is.
+
+**Reports** shows the time for each person and week, and the tasks that took the most. To get every entry, export the project as a **Timesheet (.csv)**.
 
 ### Types and levels
 
@@ -81,7 +91,7 @@ Someone who can’t open the other project sees that a dependency exists and whe
 | Table | Editing many tasks at once |
 | Timeline | Seeing dates and overlaps |
 | Dependencies | Seeing what blocks what. Drag from one task to another to link them |
-| Reports | Burndown, workload for each person and week, velocity and throughput |
+| Reports | Burndown, workload and time for each person and week, velocity and throughput |
 
 Filter any view and choose **Save as view…** to keep it for everyone in the project. In a saved view, *You* means whoever is looking at it.
 
@@ -116,4 +126,4 @@ A project can link to files outside its folder. Linking doesn’t share them. Th
 
 ## Exports and limits
 
-Tasks export as `.csv` or as a Markdown checklist. A task can link to 100 other tasks and 50 files, and hold 200 checklist items. A project can have 40 custom fields and 60 saved views.
+Tasks export as `.csv` or as a Markdown checklist, and time as a timesheet in `.csv`. A task can link to 100 other tasks and 50 files, and hold 200 checklist items and 500 time entries. A project can have 40 custom fields and 60 saved views.

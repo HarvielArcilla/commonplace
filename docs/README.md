@@ -21,6 +21,7 @@ In keyboard shortcuts, **Mod** is Ctrl on Windows and Linux, and ⌘ on a Mac.
 - [Browser links](guide/browser-links.md): Showing a file to people without commonplace
 - [Working together](guide/collaboration.md): Comments, approvals, calls and transcription
 - [Organizations](guide/organizations.md): Groups, folders and rules for a company, class or club
+- [Microsoft and Google sign-in](guide/sign-in.md): Create the application ID that these providers ask for
 - [Automations](guide/automations.md): When something happens, do something else
 - [AI tools](guide/ai-tools.md): Connect Claude, Cursor and other assistants to files you choose
 

@@ -5,24 +5,35 @@ commonMail connects an email account you already have and turns it into an inbox
 ## Connect an account
 
 1. Choose **New → Mailbox**, open it and choose **Connect an account**.
-2. Enter the address and password. The servers are filled in for Gmail, iCloud, Yahoo, AOL and Fastmail.
-3. Choose **Connect**.
+2. Choose **Microsoft**, **Google** or **Another account**.
+3. Sign in on the provider’s page, or enter the address and password. The servers are filled in for Gmail, iCloud, Yahoo, AOL and Fastmail.
 
 | Provider | What to use |
 |---|---|
-| Gmail | An app password. Turn on 2-Step Verification first, then create one under Security in your Google Account |
+| Outlook, Hotmail, Microsoft 365 | Microsoft’s own sign-in. It needs an [application ID](../guide/sign-in.md) |
+| Gmail, Google Workspace | Google’s own sign-in with an [application ID](../guide/sign-in.md), or an app password. For the password, turn on 2-Step Verification, then create one under Security in your Google Account |
 | iCloud | An app-specific password from account.apple.com |
 | Yahoo, AOL, Fastmail | An app password from the account’s security settings |
-| Outlook, Microsoft 365 | Not supported yet. Microsoft allows only its own sign-in |
 | Others | Any provider with IMAP. Ask it for the IMAP and SMTP server names |
 
-Your password is stored in this computer’s keychain and is never shared, including with people who have the mailbox.
+Your password or sign-in is stored in this computer’s keychain and is never shared, including with people who have the mailbox.
 
 ## What gets fetched
 
-The connected computer checks for new mail every five minutes while commonplace is open. It starts with the newest 200 messages from the last 90 days. Choose **Fetch older mail** for more.
+New mail arrives as the server receives it, while commonplace is open on the connected computer. It starts with the newest 200 messages from the last 90 days. Choose **Fetch older mail** for more.
 
-commonMail reads the inbox and Sent. It never marks, moves or deletes anything on the mail server.
+commonMail reads the inbox and Sent. In the account settings, **Folders to show** adds others.
+
+## Keep the inbox tidy
+
+- **Archive**, **Delete** and **Move to…** file a conversation. Deleted mail goes to the account’s Trash.
+- **Snooze** hides a conversation until later, or until there’s a reply.
+- **Rules…** act on new mail as it arrives. A rule looks at who a message is from or to, its subject or its text, and can file it, mark it as read, or assign it to someone.
+- **Automatic reply…** answers people while you’re away, between two dates, at most once every four days to each person. Mailing lists and automatic messages aren’t answered.
+
+These changes are also made in the account, so your phone shows the same. To keep them in this mailbox only, turn off **Mark as read, move and delete in the account too** in the account settings.
+
+Rules and automatic replies run on a computer that has the account, while commonplace is open.
 
 ## Share the inbox
 
@@ -43,6 +54,7 @@ If the connection fails partway through, the draft is marked *status unknown* an
 
 - Remote images are blocked, because they can tell the sender that you opened a message.
 - Messages can’t run scripts or load anything from the internet.
+- A message that claims another message’s identity can’t replace it.
 - Passwords are only sent over encrypted connections.
 
 ## Open saved mail

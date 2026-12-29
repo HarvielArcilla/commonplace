@@ -317,7 +317,7 @@ export class SharedFolders {
       // (A space whose content hasn't arrived yet can't say what's in it.)
       if (!sdoc?.meta.get('type') && this.drive.files.has(space)) continue
       const listed = (this.isFolder(space) || this.isShare(space)) && this.roleIn(space) && this.items(space).has(entry.docId)
-      if (listed && entry.held) this.drive._patch(entry.docId, { held: null })
+      if (listed && entry.keptFor) this.drive._patch(entry.docId, { keptFor: null })
       if (!listed && this.isFolder(space) && this.roleIn(space) && this.drive._holdForOrg(entry)) continue
       if (listed || entry.lastOpenedAt || entry.contributed) continue
       this.drive.remove(entry.docId, { dismiss: false })

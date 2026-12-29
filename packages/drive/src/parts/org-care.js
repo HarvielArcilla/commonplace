@@ -234,36 +234,36 @@ export class OrgCare {
   // A file its folder doesn't list any more (shared-folders.js). Returns
   // whether it's being kept.
   _holdForOrg (entry) {
-    if (entry.held) return !entry.held.over
+    if (entry.keptFor) return !entry.keptFor.over
     const orgId = this.orgOf(entry.space)
     if (!orgId || !this._isAdmin(orgId) || !this.orgRules(orgId).keepDays) return false
-    this._patch(entry.docId, { held: { org: orgId, folder: entry.space, at: Date.now() } })
+    this._patch(entry.docId, { keptFor: { org: orgId, folder: entry.space, at: Date.now() } })
     return true
   }
 
-  _heldUntil (e) { const days = this.engine.getDoc(e.held.org) ? this.orgRules(e.held.org).keepDays : 0; return e.held.at + days * DAY }
+  _heldUntil (e) { const days = this.engine.getDoc(e.keptFor.org) ? this.orgRules(e.keptFor.org).keepDays : 0; return e.keptFor.at + days * DAY }
 
   // Its time is up: gone, unless it's one I opened or worked on (that stays
   // in my Drive, as it would have).
   _dropHeld (now = Date.now()) {
     for (const e of [...this.files.values()]) {
-      if (!e.held || e.held.over || this._heldUntil(e) > now) continue
-      if (e.lastOpenedAt || e.contributed) this._patch(e.docId, { held: { ...e.held, over: true } })
-      else { this._patch(e.docId, { held: null }); this.remove(e.docId, { dismiss: false }).catch((err) => this.emit('error', err)) }
+      if (!e.keptFor || e.keptFor.over || this._heldUntil(e) > now) continue
+      if (e.lastOpenedAt || e.contributed) this._patch(e.docId, { keptFor: { ...e.keptFor, over: true } })
+      else { this._patch(e.docId, { keptFor: null }); this.remove(e.docId, { dismiss: false }).catch((err) => this.emit('error', err)) }
     }
   }
 
   orgHeld (orgId) {
-    return [...this.files.values()].filter((e) => e.held?.org === orgId && !e.held.over).map((e) => ({ id: e.docId, title: e.title || $t('Untitled'), folder: this.files.get(e.held.folder)?.title || '', at: e.held.at, until: this._heldUntil(e) })).sort((a, b) => b.at - a.at)
+    return [...this.files.values()].filter((e) => e.keptFor?.org === orgId && !e.keptFor.over).map((e) => ({ id: e.docId, title: e.title || $t('Untitled'), folder: this.files.get(e.keptFor.folder)?.title || '', at: e.keptFor.at, until: this._heldUntil(e) })).sort((a, b) => b.at - a.at)
   }
 
   // Back where it was, for everyone who has that folder.
   putBackHeld (orgId, docId) {
     const e = this.files.get(docId)
-    if (e?.held?.org !== orgId) throw new Error($t('This file is no longer kept.'))
-    if (!this.shared.isFolder(e.held.folder)) throw new Error($t('The folder it was in is gone.'))
-    this.shared.listAgain(e.held.folder, docId)
-    this._patch(docId, { held: null })
+    if (e?.keptFor?.org !== orgId) throw new Error($t('This file is no longer kept.'))
+    if (!this.shared.isFolder(e.keptFor.folder)) throw new Error($t('The folder it was in is gone.'))
+    this.shared.listAgain(e.keptFor.folder, docId)
+    this._patch(docId, { keptFor: null })
     this._changed()
   }
 }

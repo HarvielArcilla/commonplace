@@ -42,6 +42,20 @@ Format with the toolbar or the keyboard. In both kinds of document, Markdown wor
 - **Footnote** adds a numbered note. In paged documents, notes appear at the bottom of the page.
 - **Table of contents** is built from your headings and stays current.
 
+### Captions, cross-references and citations
+
+These are under **Insert → References**.
+
+- **Caption…** adds a numbered label below a picture or table, such as *Figure 1*. Captions renumber themselves when you add, move or delete one.
+- **Cross-reference…** points to a caption or a heading, and changes with it. Select one to go there.
+- **Citation…** cites one or more sources, with a page if you want.
+- **List of sources cited** adds the bibliography. It lists only what the document cites.
+- **Sources and style…** adds, edits and imports sources, and sets the citation style: APA, MLA, Chicago or IEEE.
+
+Sources belong to the document, so everyone who edits it has the same ones. **Import…** reads BibTeX and RIS, which Zotero, Mendeley, EndNote and most journals export.
+
+In a Word or OpenDocument file, caption numbers and references to them are saved as fields that Word and LibreOffice also keep current. Citations and the list of sources are saved as text.
+
 ## Style a paged document
 
 **Document styles** sets the font, size, color and spacing of normal text and each heading level. Start from a style set (*Classic*, *Modern*, *Manuscript*, *Compact* or *Heritage*) and adjust it. To make a style match something you’ve already formatted, select that text and choose the command to update that style to match the selection.

@@ -14,6 +14,20 @@ Choose **New → Form**, name it, and choose **Add question**. Each question has
 | Checkboxes | Selects any number of options |
 | Dropdown | Selects one from a list |
 | Linear scale | Picks a number, with a label at each end |
+| Rating | Gives a number of stars |
+| Ranking | Puts options in order |
+| Grid | Picks an answer in each row |
+| Number | Enters a number, with a minimum and maximum if you set them |
+| Email | Enters an address, checked for typing mistakes |
+| Date | Picks a day |
+| Time | Picks a time |
+| File upload | Attaches up to 5 files of 25 MB each |
+
+### Pages and branches
+
+**New page** splits a long form into pages. People can go back and change an answer.
+
+**Show only if…** shows a question or a page only after certain answers to an earlier multiple choice, checkbox or dropdown question. A hidden question is skipped, even if it’s required, and its answer isn’t sent.
 
 **Preview** shows the form as others see it. Responses can’t be submitted from there.
 
@@ -25,7 +39,7 @@ Choose **New → Form**, name it, and choose **Add question**. Each question has
 
 ### People without commonplace
 
-In the same dialog, choose **Answer in a browser** and create a [browser link](../guide/browser-links.md#forms). Anyone with the link can fill in the form on a computer or phone. Their responses appear under the name you gave the link.
+In the same dialog, choose **Answer in a browser** and create a [browser link](../guide/browser-links.md#forms). Anyone with the link can fill in the form on a computer or phone. Their responses appear under the name you gave the link. File questions are skipped in a browser, because attaching files needs commonplace.
 
 Turn off **Accepting responses** when you’re done.
 
@@ -49,7 +63,7 @@ To do more with a response, such as create a task, use an [automation](../guide/
 
 ## Limits
 
-By default, commonplace accepts up to 20 responses from one person to one form. Change this in **Settings → Limits on others**. One response can be up to 256 KB.
+By default, commonplace accepts up to 20 responses from one person to one form. Change this in **Settings → Limits on others**. One response can be up to 256 KB, not counting attached files. Files stay in the sender’s Drive, in the folder *Sent with forms*, and are shared with the people who can read the response.
 
 ## Files
 

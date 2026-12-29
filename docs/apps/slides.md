@@ -1,6 +1,6 @@
 # commonSlides
 
-commonSlides makes presentations and edits PowerPoint and OpenDocument files in place. It has themes, charts, tables, animations and a presenter view with notes and a timer.
+commonSlides makes presentations and edits PowerPoint and OpenDocument files in place. It has themes, slide masters, charts, tables, animations, and a presenter view with notes and a timer. A talk can be recorded as a video.
 
 ![A presentation with photos and a chart in commonSlides](../images/slides.webp)
 
@@ -19,6 +19,14 @@ The toolbar adds text boxes, shapes, lines, images, tables and charts. **From an
 
 **Theme** changes the colors of every slide at once. The font menu sets the font for the whole presentation. Objects that use a theme color follow the theme; objects with a color of their own keep it.
 
+### Slide master
+
+A slide master holds what appears behind many slides, such as a logo, a band of color or the slide number. In the theme menu, choose **Edit the slide master…**. Everything you add there appears behind the slides that use it, and a change shows on all of them. Choose **Done** to return.
+
+A presentation can have several masters. **Slide master** in the theme menu chooses the one behind a slide, or none.
+
+Masters are saved in PowerPoint files as slide layouts. In OpenDocument files, the masters that came with the file are kept as they are, and new ones can’t be added.
+
 ## Charts and tables
 
 Double-click a chart to edit its data, type and colors, or paste cells from a spreadsheet to replace the data. A chart in a PowerPoint file keeps its embedded workbook, and both are updated together.
@@ -27,12 +35,29 @@ Tables can have merged cells. Cells pasted from a spreadsheet are limited to 24 
 
 ## Animate
 
-Select an object and choose **Animate the selected object**. It can appear on a click, together with the slide, or with the previous object. A list can appear **line by line**. **Transition** sets how one slide changes to the next, for one slide or all of them.
+Select an object and choose **Animate the selected object**. An object can have one animation of each kind:
+
+| Kind | What it does |
+|---|---|
+| **Entrance** | The object appears. A list can appear **Line by line** |
+| **Emphasis** | It pulses, shakes, spins or flashes |
+| **Motion path** | It moves. Drag the end of the path to where the object goes, and its middle to bend it |
+| **Exit** | It leaves |
+
+Each one starts on a click, or **With previous**. **Move earlier** and **Move later** change the order, and the numbers beside objects show it. **Play this slide** previews the slide where you’re working.
+
+**Transition** sets how one slide changes to the next, for one slide or all of them.
 
 ## Present
 
 - **Present** shows the slides in full screen.
 - **Presenter view** opens the slides in a second window, on another display if there is one. Your own screen shows your notes, the next slide and a timer you can pause or restart.
+
+### Record a talk
+
+**••• → Record a talk…** shows the slides with your notes below them. Choose a microphone, turn on **Camera** if you want to appear in the corner, and choose **Record**. Move through the slides as usual. **Pause** stops the recording for a moment, and **Finish** saves it as an `.mp4` next to the presentation.
+
+Only the slide is recorded, not your notes or the rest of your screen.
 
 In a call, choose **Present** in the call window and others can follow you through the slides on their own computers.
 
@@ -48,7 +73,7 @@ Everyone can edit different objects, or the same text, at the same time. If two 
 | Opens | `.ppt` (as text) |
 | Exports | `.pptx`, `.odp`, `.pdf` |
 
-Exit and emphasis animations, motion paths, sounds, and scatter, radar, bubble and stock charts in a PowerPoint file are kept but can’t be edited here. Changing how objects appear on a slide rewrites that slide’s animations.
+Animations are saved in PowerPoint and OpenDocument files. OpenDocument has no line-by-line entrance here, and curved paths are saved as short straight pieces. Sounds, other animations, and radar, bubble and stock charts in a PowerPoint file are kept but can’t be edited here. Changing an animation on a slide rewrites that slide’s animations.
 
 ## Limits
 

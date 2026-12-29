@@ -108,7 +108,7 @@ Every shared piece of data by the name it has in the code. `test/crdts.test.js` 
 | `comments` | Map of maps | comment threads, each with a list of messages. One begun through a browser link says which (`via`), and its messages carry the name that was typed (`guest`) | replies both land |
 | `conflicts` | Map | edits made apart, for the owner to decide | whole, by id |
 | `signoff` | Map | asked, approved, read | only added to; an answer is signed |
-| `chat`, `chatInfo` | Map | messages, and which arrived and were read; that it's a chat | only added to; per name |
+| `chat`, `chatInfo` | Map | messages (`to`: which one it answers), reactions, and which arrived and were read; that it's a chat | only added to; per name |
 | `keyGrants`, `responses` | Map | the key for answers, and answers sealed with it | only added to |
 
 ### commonDocs, commonCode, commonNotebook
@@ -118,7 +118,9 @@ Every shared piece of data by the name it has in the code. `test/crdts.test.js` 
 | `content` | XmlFragment | a document's text (a task's and a note's too) | rich text |
 | `x`, `block` | XmlFragment | one piece of rich text on its own, while it's converted; never shared | |
 | `suggestions` | Map | suggested edits, by id | whole |
-| `page`, `props` | Map | paper and margins; a wiki page's properties | per name |
+| `page`, `props` | Map | paper and margins, and which citation style (`cites`); a wiki page's properties | per name |
+| `sources` | Map | the works a document cites | whole, by id |
+| (in `content`) chips `number`, `see`, `mark`, `cite`, and `bibliography` | | a caption's number, what points at one, and citations. What each says is kept with it, and worked out again after every change (`docs/src/references.js`) | the same everywhere, so two people correcting it at once write the same |
 | `source` | Text | code and other plain text | text |
 | `cells`, `notebook` | Map of maps, Map | a notebook's cells (their code is Text), its language | per field; order by number |
 
@@ -131,6 +133,9 @@ Every shared piece of data by the name it has in the code. `test/crdts.test.js` 
 | `sheetRules`, `sheetCharts`, `sheetNames`, `sheetTables` | Map | formats and checks, charts, names, tables | whole, by id |
 | `sheetMerges` | Map | cells merged into one, by their top-left cell | whole; of two that overlap, the one made first |
 | `sheetPictures` | Map | pictures on a sheet | whole, by id |
+| (in `sheetData`) `page` | | how a sheet is printed | whole |
+| (in `sheetRules`) `lock` | | cells kept from being changed by mistake. Held to by the app, before a change is made: one made by someone who hadn't seen the lock still arrives | whole, by id |
+| (in `sheetCharts`) `lines`, `second`, `trend` | | which series are lines, or on the right axis; a trend line | whole, with the chart |
 | `tables` | Map of maps | fields, records and views of a database | per field of a record; order by number |
 | `tablePages`, `tablePages.blocks` | Map | pages laid out for printing records, and what's on each | fields; order by number |
 
@@ -148,6 +153,8 @@ Dashboards:
 |---|---|---|---|
 | `slides` | Array | the slides' ids | order, a list of ids |
 | `slideData` | Map of maps | what's on each; text is XmlFragment | per field |
+| (in `slideData`) `enter`, `stress`, `travel`, `exit` | | what a box does while presenting, each with its turn | whole; the same turn twice goes by the box's id |
+| `masters` | Map of maps | what's behind many slides, each like a slide | per field; a slide whose master is gone has nothing behind it |
 | `deck` | Map | the theme | per name |
 | `boxes` | Array | boxes copied from a slide, until they're pasted; never shared | |
 | `shapes` | Map of maps | a board's or a design's shapes; a path's points are `n.<id>` fields | per field; points of a path |
@@ -162,6 +169,8 @@ Dashboards:
 | `design.stories.from` | Map | the document a story came from, and when | whole |
 | (in `shapes`) `goes`, `comes` | | what a click on a shape shows next, and how it arrives | per field |
 | `paint`, `paint.layers` | Map, Map of maps | the picture's size; layers, each with a list of marks | marks added to and taken out, never changed |
+| (in `paint.layers`) `mask`, `clips`, `lock`, `still`, `hold` | | a layer's mask (a list of marks like its own), and how it's shown | per field |
+| `paint.brushes` | Map | the brushes a painting uses, named by what's in them | whole, never changed: a changed brush is another one |
 
 ### commonPhotos, commonVideo
 
@@ -226,7 +235,9 @@ What's shared is how a model is made. Its shapes are worked out from that on eac
 | `elsewhere` | Map | what another project's task a task waits for looked like | whole, by id |
 | `plan`, `linked`, `given` | Map | a project's goal and dates; files linked to it; invites to them | per name; named by the file |
 | `queue`, `kinds`, `handled`, `replies` | Map | a queue of requests, and what's become of each | whole, by id |
-| `events` | Map of maps | a calendar's events | per field |
+| `events` | Map of maps | a calendar's events (`busy`: whether one blocks its time) | per field |
+| `online` | Map | which online calendar it follows, and who keeps it in step (not the address, nor the sign-in) | per name |
+| (in `task`) `time:<id>`, `timer:<person>`, `planned` | | time spent, each entry its own field; a timer that's going; how long it should take | per name |
 
 Two tasks numbered at once can take the same number; the one made later gets a new one, worked out the same everywhere (`tasks/src/issues.js`).
 
@@ -235,13 +246,15 @@ Two tasks numbered at once can take the same number; the one made later gets a n
 | Name | Type | What | Rule |
 |---|---|---|---|
 | `form` | Map | description, whether it's open | per name |
-| `questions`, `questionData` | Array, Map of maps | the questions | order, a list of ids; per field |
+| `questions`, `questionData` | Array, Map of maps | the questions (`only`: after which answers one is shown) | order, a list of ids; per field |
 | `contacts` | Map of maps | people in an address book | per field |
 | `account`, `messages` | Map | which mailbox it is; messages by id | whole, by id |
 | `mail.drafts` | Fields | a message being written: who to, its subject, where it's got to, which computer sends it | each field |
 | `mail.words` | Map | what each draft says, a Text | letter by letter |
 | `mail.files` | Map | what goes with a draft, until it's sent | whole, by id |
-| `mail.work` | Fields | who has a conversation, and whether it's done | each field |
+| `mail.work` | Fields | who has a conversation, whether it's done, and until when it's out of sight (`later`) | each field |
+| `mail.filed` | Map | where a message was put, and whether it's read, until the account has it too | per name |
+| `mail.rules` | Map | rules for new mail, and the automatic reply | whole, by id |
 | `mail.notes` | Map | what the team says about one, by id | whole, by id |
 
 ### Shared folders and organizations (`drive`)
@@ -252,8 +265,8 @@ Two tasks numbered at once can take the same number; the one made later gets a n
 | `versions` | Array | versions of an uploaded file | only added to |
 | `front`, `tags` | Map | the folder's front page; a file's tags | per name; named by the tag |
 | `kept` | Map | the computers and servers that keep it | whole, by computer |
-| `groups`, `in`, `queues`, `access`, `rules` | Map | what an organization's admins decide (its `folders` too) | choices |
-| `sent`, `names` | Map | sealed invites to its folders; what people are called | whole, by name |
+| `groups`, `in`, `queues`, `access`, `rules`, `signin` | Map | what an organization's admins decide (its `folders` too) | choices |
+| `sent`, `names`, `proved` | Map | sealed invites to its folders; what people are called; when they last signed in with the company's account | whole, by name |
 
 ### My own computers
 
@@ -263,6 +276,7 @@ These sync only between one person's own computers.
 |---|---|---|---|
 | `files`, `folders` | Map | my Drive: files and folders by id | whole, by id |
 | `devices`, `alwaysOn`, `layout`, `dismissed` | Map | my computers, the servers I use, how the Drive looks, files I removed | per name |
+| `orgProofs` | Map | my last sign-in with each organization's company account | whole, by organization |
 | `guests`, `links`, `checked` | Map | guests, links I've made, when access was last looked over | whole, by id |
 | `webLinks`, `webLinkUse` | Map | browser links I’ve made, with their keys, and how often each was opened | whole, by id. Turning one off on any computer wins, since its secret is gone |
 | `notes`, `notesInfo`, `places` | Map | my highlights and notes, and where I am in each book | per field |

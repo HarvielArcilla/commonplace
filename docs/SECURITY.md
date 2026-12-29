@@ -110,8 +110,26 @@ Found and fixed while building it:
 
 What remains: whoever can view a page can copy it. A visitor’s name, when you approve each person, is whatever they typed. Anyone with a form’s link can answer it as often as the limits allow. A link you turn off while your always-on computer is unreachable goes on working there until the two connect, or until it expires. And the page is on this project’s website, so someone could share a page or a form that claims to be from commonplace. The bar above it, which the page can’t cover, is what tells them apart, and every form says not to enter passwords or card numbers.
 
+## Accounts elsewhere, and organizations
+
+Added since: signing in to Microsoft and Google, online calendars, company sign-in, records of opened files, and files in form answers.
+
+- Signing in happens in the person’s own browser. The answer comes to an address on their own computer that’s open for five minutes at most, and counts only with a random value sent with the question. The code in it is useless without a second secret that never leaves the computer (PKCE).
+- A sign-in note from a company’s service is checked for its signature, the service, the app, its age, and a value made from the organization and the person. So one can’t be used by anyone else, in another organization, or after it expires. Notes without a signature, or signed with the public key as if it were a password, are refused.
+- Tokens and passwords are kept in the system’s keychain and never in a shared file. Without a keychain, accounts can’t be connected.
+
+Found and fixed while building it:
+
+| What | What it did | Now |
+|---|---|---|
+| A received email with the identifier of an older one | Took the older one’s place in the mailbox, so someone could replace a message that had already been read | Both are kept, unless they’re the same message |
+| Two presses of Send in quick succession | Could send a message twice | The second one does nothing |
+
+What remains: records of opened files, and an organization’s limits on copying, are kept by each member’s app. Someone who changes the app can avoid them. Removing access doesn’t depend on that: it’s signed by admins and checked by everyone.
+
 ## Kept from coming back
 
+- `test/web-sign-in.test.js` and `test/org-care.test.js`: every way we could think of to pass off a sign-in as someone else’s.
 - `test/hostile-files.test.js`: files that ask for a lot, files with bytes changed, every app with values of the wrong kinds, and drawings and charts with markup in every field.
 - `test/hostile-peers.test.js`: 6,000 messages of nonsense from someone in a file, damaged changes, presence, and a relay's strangers.
 - [Pieces.lean](../proofs/Pieces.lean): a stream says the same however it's cut up. [Once.lean](../proofs/Once.lean): an email goes once, whoever asks and whatever stops.
