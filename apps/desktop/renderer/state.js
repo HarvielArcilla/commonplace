@@ -130,7 +130,7 @@ export function statusNotes (file, { detailed = false } = {}) {
   if (up && !up.waiting && !up.ready) {
     if (up.hold === 'large') notes.push({ text: $t('Large file ({formatBytes}). Not downloaded yet.', { formatBytes: formatBytes(up.size) }), cls: 'warn', action: { label: $t('Download'), run: () => cp.approveDownload(file.docId) } })
     else if (up.hold === 'risky') notes.push({ text: $t('This file can run programs. Download it only if you trust the person who shared it.'), cls: 'warn' })
-    else if (up.hold === 'moved') notes.push({ text: up.movedTo ? $t('Opens from {name}', { name: up.movedTo }) : $t('Opens from your always-on computer'), away: true })
+    else if (up.hold === 'moved') notes.push({ text: up.movedTo ? (up.movedOff ? $t('On {name}, which is offline', { name: up.movedTo }) : $t('Opens from {name}', { name: up.movedTo })) : $t('Opens from your always-on computer'), away: true })
     else if (up.hold === 'full') notes.push({ text: $t('Paused: your storage limit is reached'), cls: 'warn', action: { label: $t('Make room…'), run: async () => (await import('./room-view.js')).full() } })
     else if (up.hold === 'space') notes.push({ text: $t('Not enough free space to download'), cls: 'warn' })
     else if (up.hold === 'limit') notes.push({ text: $t('Over your file size limit ({formatBytes}).', { formatBytes: formatBytes(up.size) }), cls: 'warn', action: { label: $t('Download anyway'), run: () => cp.approveDownload(file.docId) } })

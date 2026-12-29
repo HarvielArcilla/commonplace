@@ -109,7 +109,7 @@
           <button type="button" data-page="ai">AI tools</button>
           <button type="button" data-page="updates">Updates</button>
           <p class="settings-group">Connection</p>
-          <button type="button" data-page="relays">Always-on computers</button>
+          <button type="button" data-page="relays">Relays and servers</button>
           <button type="button" data-page="network">Network</button>
         </div>
         <button type="button" class="settings-shortcuts" id="open-welcome">Introduction</button>
@@ -129,9 +129,10 @@
         <fieldset class="colors" id="profile-colors"><legend>Cursor color</legend></fieldset>
         <p class="fineprint" id="profile-id"></p>
       </section>
-      <section id="profile-computers" class="settings-page" data-page="computers" data-words="link move another laptop device lost stolen" hidden>
+      <section id="profile-computers" class="settings-page" data-page="computers" data-words="link move another laptop device lost stolen home server always on nas cloud" hidden>
         <h2>Your computers</h2>
-        <p class="fineprint-plain">These computers share your identity and keep the same files.</p>
+        <p class="fineprint-plain">These computers share your identity and your Drive.</p>
+        <div id="home-server"></div>
         <div id="protection"></div>
         <ul class="people" id="profile-devices" aria-label="Your computers"></ul>
         <div class="computer-actions">
@@ -151,7 +152,7 @@
         <div id="profile-recovery-body"></div>
       </section>
       <section id="profile-relays" class="settings-page" data-page="relays" data-words="offline sync relay server host pi nas backend cloud pair code" hidden>
-        <h2>Always-on computers</h2>
+        <h2>Relays and servers</h2>
         <div id="always-on"></div>
       </section>
       <section id="profile-network" class="settings-page" data-page="network" data-words="bootstrap stun calls firewall ip address privacy hide location relay" hidden>

@@ -54,6 +54,7 @@ export function registerComputers (handle, main) {
   handle('here:forget', (_e, id) => main.hereOn.forgetPerson(id))
   handle('words:answer', (_e, id, yes) => main.words.answer(id, yes))
   handle('words:waiting', () => main.words.waiting())
+  handle('devices:name', (_e, id, name) => main.drive.nameDevice(String(id), name))
   // (anyway: a lost one, with whatever only it had.)
   handle('devices:unlink', (_e, id, { anyway = false } = {}) => (anyway ? main.drive.removeComputer(id, { anyway }) : main.whenHere(() => main.drive.removeComputer(id))))
   handle('devices:onlyOn', (_e, id) => main.drive.onlyOn(id).length)

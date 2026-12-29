@@ -326,7 +326,8 @@ export class Files extends EventEmitter {
       progress: v.chunks.length ? have / v.chunks.length : 1,
       downloading: !ready && !hold && this.engine.chunks.pending(docId) > 0,
       hold, // 'moved' | 'large' | 'risky' | 'space' | 'full' | 'removed' | … | null
-      movedTo: hold === 'moved' ? this.room.keeperOf(docId) : null,
+      movedTo: hold === 'moved' ? this.room.keeperOf(docId)?.name || null : null,
+      movedOff: hold === 'moved' && this.room.keeperOf(docId)?.online === false,
       by: v.by,
       byName: v.byName,
       at: v.at,

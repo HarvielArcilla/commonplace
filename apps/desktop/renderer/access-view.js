@@ -190,7 +190,7 @@ export async function renderSecurity () {
     return
   }
   box.replaceChildren(
-    el('p', { class: 'fineprint-plain' }, $t('commonplace asks for your passphrase when it starts and after it locks. Files keep syncing while it’s locked.')),
+    el('p', { class: 'fineprint-plain' }, $t('commonplace asks for your passphrase when it starts and after it locks. While it’s locked, what it stores can’t be read, and files stop syncing. A home server, or a computer that keeps files for others, goes on syncing.')),
     selectField({ label: $t('Lock automatically'), name: 'idle', value: String(s.idleMinutes), options: s.choices.map((n) => ({ value: String(n), label: n ? $t('After {n, plural, one {# minute} other {# minutes}} of inactivity, or when the computer sleeps', { n }) : $t('Only when I lock it or restart it') })) }),
     el('div', { class: 'computer-actions' },
       el('button', { type: 'button', class: 'btn', onclick: () => cp.lockNow() }, $t('Lock now')),

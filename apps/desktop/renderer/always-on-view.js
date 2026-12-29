@@ -1,5 +1,5 @@
-// Always-on computers: Settings → Always-on computers (yours, and this one
-// as one), where a file or folder is kept (in Share), and the question
+// Always-on computers: Settings → Relays and servers (yours, and this one as
+// one), where a file or folder is kept (in Share), and the question
 // whether two screens show the same three words.
 
 import { $parts, $t, locale } from '@commonplace/words'
@@ -14,8 +14,8 @@ const link = (label, onclick) => el('button', { type: 'button', class: 'link-but
 // Does something and says so; what it gave, or undefined if it couldn't.
 const act = async (fn, said) => { try { const r = await fn(); if (said) toast(typeof said === 'function' ? said(r) : said); return r ?? true } catch (err) { toast(cleanError(err)); return undefined } }
 const settings = (page) => window.dispatchEvent(new CustomEvent('commonplace:settings', { detail: { page } }))
-const HOW = { sealed: $t('Relay'), full: $t('Server') }
-const howIcon = (how) => el('span', { class: 'kept-icon', 'aria-hidden': 'true' }, svg(how === 'full' ? icons.server : icons.relay))
+const HOW = { home: $t('Home server'), sealed: $t('Relay'), full: $t('Server') }
+const howIcon = (how) => el('span', { class: 'kept-icon', 'aria-hidden': 'true' }, svg(how === 'sealed' ? icons.relay : icons.server))
 
 // ---- the page --------------------------------------------------------------------------
 
@@ -38,7 +38,7 @@ function ways (mine) {
   const on = (how) => (how ? kept.some((k) => k.how === how) || (how === 'sealed' && mine.some((c) => c.forNew)) : !mine.length && !kept.length)
   const way = (how, name, says) => el('li', { class: `kept-way${on(how) ? ' on' : ''}` }, el('strong', {}, how ? howIcon(how) : null, name), el('span', {}, says))
   return [
-    el('p', { class: 'fineprint-plain' }, $t('Files travel directly between computers, so a change waits until you’re both online. A computer that’s always on holds it for the other person. Use a desktop, a mini PC, a Raspberry Pi or a small server. A laptop left plugged in all the time can wear out or swell its battery.'), ' ', link($t('See how it works'), () => openStory('always'))),
+    el('p', { class: 'fineprint-plain' }, $t('These always-on computers keep files for you without being signed in as you, such as a rented server, a Raspberry Pi or a friend’s computer. For a computer of your own, a home server is simpler.'), ' ', link($t('Set up a home server'), () => settings('computers')), ' · ', link($t('See how it works'), () => openStory('relay'))),
     el('ol', { class: 'kept-ways', 'aria-label': $t('How files sync') },
       way(null, $t('Directly'), $t('No setup needed. Changes sync while someone who has the file is online.')),
       way('sealed', $t('Through a relay'), $t('An always-on computer keeps sealed copies and passes them on. It can’t look inside.')),
@@ -96,7 +96,7 @@ async function shareCode (c) {
   await dialog({
     title: $t('Code for {name}', { name: c.name }),
     body: el('div', {},
-      el('p', {}, $t('Give this code to one person. In their commonplace: Settings → Always-on computers → Add a computer.')),
+      el('p', {}, $t('Give this code to one person. In their commonplace: Settings → Relays and servers → Add a computer.')),
       codeRow(said.code),
       el('p', { class: 'fineprint-plain' }, $t('It works once and expires in an hour. They can then have it keep their own files and see how full it is. They can’t see your files.'))),
     confirm: $t('Done'),
@@ -135,7 +135,7 @@ const codeProblem = (d) => (readable(d.code).length === 12 ? null : $t('The code
 async function addComputer () {
   const res = await dialog({
     title: $t('Add an always-on computer'),
-    body: $t('Enter the code it shows. You’ll find it there under Settings → Always-on computers, or in the window where you ran commonplace --server.'),
+    body: $t('Enter the code it shows. You’ll find it there under Settings → Relays and servers, or in the window where you ran commonplace --server.'),
     fields: [codeInput()],
     confirm: $t('Find'),
     validate: codeProblem
@@ -268,7 +268,7 @@ function thisOne (h) {
     main,
     el('div', { class: 'always-here' },
       h.code
-        ? el('div', {}, el('p', { class: 'fineprint-plain' }, h.code.met ? $t('Someone has entered this code. Compare the words on their screen.') : $t('Enter this in commonplace on the other computer: Settings → Always-on computers → Add a computer.')), codeRow(h.code.code), el('p', { class: 'fineprint-plain' }, $t('It works once and expires at {value}.', { value: new Date(h.code.expiresAt).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' }) }) + ' ', link($t('Hide code'), () => act(() => cp.hereCode(false)))))
+        ? el('div', {}, el('p', { class: 'fineprint-plain' }, h.code.met ? $t('Someone has entered this code. Compare the words on their screen.') : $t('Enter this in commonplace on the other computer: Settings → Relays and servers → Add a computer.')), codeRow(h.code.code), el('p', { class: 'fineprint-plain' }, $t('It works once and expires at {value}.', { value: new Date(h.code.expiresAt).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' }) }) + ' ', link($t('Hide code'), () => act(() => cp.hereCode(false)))))
         : button($t('Show a code…'), () => act(() => cp.hereCode(true))),
       el('p', { class: 'fineprint-plain' }, $t('Keeping {formatBytes} in sealed copies{isFreeBytes, select, true {, with {formatBytes2} free on this disk} other {}}.{hasFull, select, true { It’s nearly full.} other {}}', { formatBytes: formatBytes(h.usedBytes), formatBytes2: h.freeBytes != null ? formatBytes(h.freeBytes) : '', isFreeBytes: h.freeBytes != null, hasFull: Boolean(h.full) })),
       h.people.length ? el('ul', { class: 'people', 'aria-label': $t('People with access') }, ...h.people.map((p) => el('li', { class: 'person' }, el('span', { class: 'person-name' }, p.name, el('span', { class: 'person-note' }, $t('Since {value}', { value: new Date(p.at).toLocaleDateString(locale()) }))), button($t('Remove'), () => act(() => cp.hereForget(p.id), $t('{name} can no longer use it', { name: p.name })).then(renderAlwaysOn), 'btn btn-quiet btn-danger')))) : null,

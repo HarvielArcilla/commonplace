@@ -36,7 +36,7 @@ export class WebLinks {
     if (!entry || entry.trashedAt || entry.ended || ['folder', 'notes', 'chat', 'org', 'talk', 'share'].includes(entry.type)) return $t('This file is no longer in your Drive.')
     if (!canManage(this.engine.access(docId)?.role)) return $t('Only the owner and people who can share can create browser links to this file.')
     if (!this.takeAllowed(docId)) return $t('People who can only view this file aren’t allowed to copy it, and commonplace can’t prevent that in a browser. Allow copying first, under Share.')
-    if (this.network.get().relaysOnly && !(away && this.linkComputers().length)) return $t('Your IP address is hidden, so browser links are available only through an always-on computer. Add one in Settings, under Always-on computers.')
+    if (this.network.get().relaysOnly && !(away && this.linkComputers().length)) return $t('Your IP address is hidden, so browser links are available only through an always-on computer. Add one in Settings, under Relays and servers.')
     return null
   }
 

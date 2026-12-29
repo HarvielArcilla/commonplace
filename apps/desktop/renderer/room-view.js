@@ -2,7 +2,7 @@
 // said when it's near and when it's reached, and choosing files to remove
 // from this computer. What it does by itself is in drive/src/room.js.
 
-import { $t } from '@commonplace/words'
+import { $t, listed } from '@commonplace/words'
 import { $, el, toast, ago, dialog, confirmAction, cleanError } from './ui.js'
 import { cp, state, formatBytes } from './state.js'
 import { openStory } from './story.js'
@@ -13,15 +13,22 @@ const QUIET = 'commonplace.room.quiet' // "Don't show again", for the first noti
 const settings = (page) => window.dispatchEvent(new CustomEvent('commonplace:settings', { detail: { page } }))
 const link = (label, onclick) => el('button', { type: 'button', class: 'link-button', onclick }, label)
 
+// How much commonplace may use: a list to pick from. (r: what cp.room() says.)
+export const limitPicker = (r, more = {}, ...others) => el('select', { class: 'tool-select', 'aria-label': $t('Storage limit'), ...more },
+  el('option', { value: '0', selected: r.limit == null || null }, $t('No limit')),
+  ...[...new Set([...SIZES.map((n) => n * GB).filter((n) => n >= r.lowest), ...(r.limit != null ? [r.limit] : [])])].sort((a, b) => a - b).map((n) => el('option', { value: String(n), selected: n === r.limit || null }, formatBytes(n))),
+  ...others)
+
 // ---- Settings → Storage ----------------------------------------------------------------
 
 export async function renderRoom () {
-  const r = await cp.room()
+  const [r, home] = await Promise.all([cp.room(), cp.home()])
+  if (home.on) {
+    $('#storage-limit').replaceChildren(el('p', { class: 'fineprint-plain' }, $t('This computer is your home server, so it keeps all of your files and has no limit. It always leaves some of the disk free.')))
+    return
+  }
   const on = r.limit != null
-  const pick = el('select', { class: 'tool-select', 'aria-label': $t('Storage limit'), onchange: () => (pick.value === 'other' ? other() : set(Number(pick.value))) },
-    el('option', { value: '0', selected: !on || null }, $t('No limit')),
-    ...[...new Set([...SIZES.map((n) => n * GB).filter((n) => n >= r.lowest), ...(on ? [r.limit] : [])])].sort((a, b) => a - b).map((n) => el('option', { value: String(n), selected: n === r.limit || null }, formatBytes(n))),
-    el('option', { value: 'other' }, $t('Other…')))
+  const pick = limitPicker(r, { onchange: () => (pick.value === 'other' ? other() : set(Number(pick.value))) }, el('option', { value: 'other' }, $t('Other…')))
   const set = async (bytes) => { try { await cp.setRoomLimit(bytes) } catch (err) { toast(cleanError(err)) } renderRoom() }
   const other = async () => {
     const res = await dialog({
@@ -37,10 +44,10 @@ export async function renderRoom () {
   $('#storage-limit').replaceChildren(...[
     el('div', { class: 'space-limit-row' }, el('span', {}, $t('commonplace may use')), pick),
     on ? el('div', { class: `space-limit-bar${part > 0.8 ? ' near' : ''}`, role: 'meter', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(part * 100)), 'aria-label': $t('Storage used') }, el('i', { style: `width:${part * 100}%` })) : null,
-    on ? el('p', { class: 'fineprint-plain' }, $t('{used} of {limit} used.', { used: formatBytes(r.used), limit: formatBytes(r.limit) }) + (r.moved.files ? ' ' + $t('{n, plural, one {# file} other {# files}} ({bytes}) moved to an always-on computer.', { n: r.moved.files, bytes: formatBytes(r.moved.bytes) }) : '')) : null,
+    on ? el('p', { class: 'fineprint-plain' }, $t('{used} of {limit} used.', { used: formatBytes(r.used), limit: formatBytes(r.limit) }) + (r.moved.files ? ' ' + $t('{n, plural, one {# file} other {# files}} ({bytes}) kept only on {name}.', { name: listed(r.alwaysOn.map((c) => c.name)) || $t('another computer'), n: r.moved.files, bytes: formatBytes(r.moved.bytes) }) : '')) : null,
     el('p', { class: 'fineprint-plain' }, r.alwaysOn.length
-      ? $t('Near the limit, photos, videos and other uploads you haven’t opened for a while move to an always-on computer that has them. They stay in your Drive and come back when you open them. Documents always stay here.')
-      : $t('Without an always-on computer, commonplace never removes a file by itself. When space runs out, new files wait and you’re asked what to do.'), ' ', link($t('How it works'), () => openStory('room'))),
+      ? $t('Near the limit, photos, videos and other uploads you haven’t opened for a while are kept only on {name}. They stay in your Drive and download when you open them. Documents always stay here.', { name: listed(r.alwaysOn.map((c) => c.name)) })
+      : $t('Without a home server or a relay, commonplace never removes a file by itself. When space runs out, new files wait and you’re asked what to do.'), ' ', link($t('How it works'), () => openStory('room'))),
     el('div', { class: 'computer-actions' }, el('button', { type: 'button', class: 'btn btn-quiet', onclick: chooseFiles }, $t('Choose files to remove…')))
   ].filter(Boolean))
 }
@@ -89,7 +96,7 @@ export async function full (r = null) {
     confirm: $t('Choose files to remove…'),
     cancel: $t('Not now'),
     wide: true,
-    extraActions: [{ label: $t('Raise the limit'), value: 'storage' }, ...(r.alwaysOn.length ? [] : [{ label: $t('Add an always-on computer'), value: 'relays' }])]
+    extraActions: [{ label: $t('Raise the limit'), value: 'storage' }, ...(r.alwaysOn.length ? [] : [{ label: $t('Set up a home server'), value: 'computers' }])]
   })
   if (res?.action === 'confirm') return chooseFiles()
   if (res) settings(res.action)

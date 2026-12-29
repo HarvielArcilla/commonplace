@@ -200,7 +200,7 @@ export class Drive extends EventEmitter {
     // brings them back either.
     this.dismissed = this.index.getMap('dismissed')
     // My computers: deviceId -> { name, platform, linkedAt, lastSeenAt,
-    // unlinked, home, away } (home, away: parts/home.js)
+    // unlinked, called, home, away } (called: what I call it; home, away: parts/home.js)
     this.devicesMap = this.index.getMap('devices')
     // The always-on computers I look after (parts/always-on.js).
     this.mineMap = this.index.getMap(MINE)
@@ -263,6 +263,7 @@ export class Drive extends EventEmitter {
     this._persistTimers = new Map()
     this.engine.on('update', (docId, update, origin) => {
       this._glances.delete(docId)
+      if (origin !== 'disk') this.openFolders.changed(docId)
       if (this.files.get(docId)?.type === 'task') this._tasksChanged(docId)
       if (this.files.get(docId)?.type === 'project') { this._forgetProjects(); if (origin === 'renderer') this._nameFolderSoon(docId) }
       if (docId === this.indexId) { if (origin !== 'disk') this._indexChanged(); return }
@@ -670,8 +671,19 @@ export class Drive extends EventEmitter {
     const online = new Set((this.engine.status(this.indexId)?.devices || []).map((d) => d.id))
     return [...this.devicesMap.entries()]
       .filter(([, d]) => d && !d.unlinked)
-      .map(([id, d]) => ({ id, name: d.name, platform: d.platform, lastSeenAt: d.lastSeenAt, thisComputer: id === this.device.id, online: id === this.device.id || online.has(id), home: Boolean(d.home), full: Boolean(d.home?.full), status: this._computerStatus(d) }))
+      .map(([id, d]) => ({ id, name: this._calledOf(d), platform: d.platform, lastSeenAt: d.lastSeenAt, thisComputer: id === this.device.id, online: id === this.device.id || online.has(id), home: Boolean(d.home), full: Boolean(d.home?.full), status: this._computerStatus(d) }))
       .sort((a, b) => (b.thisComputer - a.thisComputer) || (b.lastSeenAt || 0) - (a.lastSeenAt || 0))
+  }
+
+  // What I call it, or what it calls itself.
+  _calledOf (d) { return d.called || d.name }
+
+  // Names one of my computers; with nothing, it's called what it was.
+  nameDevice (id, name) {
+    const d = this.devicesMap.get(id)
+    if (!d) return
+    const called = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 40)
+    this.devicesMap.set(id, { ...d, called: called && called !== d.name ? called : null })
   }
 
   // Asks another of my computers to sign out and delete its copy the next

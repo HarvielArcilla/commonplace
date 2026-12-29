@@ -244,7 +244,7 @@ export class Describing {
         lastSyncedWith: status.lastSyncedWith || null,
         lastSyncedDevice: status.lastSyncedDevice || null,
         // My own other computers connected for this file.
-        devices: status.devices || [],
+        devices: (status.devices || []).map((d) => ({ ...d, name: this.devicesMap.get(d.id)?.called || d.name })),
         pending: status.pending,
         // People who can't sync with me until one of us updates.
         // (Someone joining a file shared on its own meets it in its space first.)

@@ -198,10 +198,13 @@ export class Room {
     this.files._save()
   }
 
-  // What the computer that has it is called.
+  // The computer that has it: { name, online }.
   keeperOf (docId) {
     const to = this.state.moved[docId]?.to
-    return this.drive.homes().find((h) => h.id === to)?.name || this.drive.mineMap.get(to)?.name || this.drive.homes()[0]?.name || null
+    const homes = this.drive.homes()
+    if (homes.length) return homes.find((h) => h.id === to) || homes[0]
+    const mine = this.drive.mineMap.get(to)
+    return mine ? { name: mine.name, online: Boolean(this.drive.relays?.isConnected(to)) } : null
   }
 
   // ---- coming back ------------------------------------------------------------------

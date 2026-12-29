@@ -63,7 +63,6 @@ export class OpenFolders {
     // here: they aren't read again to see. (A sheet's TODAY() on disk is
     // from when it was last written.)
     this.same = new Set()
-    drive.engine.on('update', (docId, _update, origin) => { if (origin !== 'disk' && this.same.delete(docId)) this._stir() })
     this.shown = true // whether someone may be looking (a window is shown)
     this._stir()
   }
@@ -76,6 +75,9 @@ export class OpenFolders {
   }
 
   get me () { return this.drive.identity.userId }
+
+  // (Told of every change to a file that isn't just being read from disk.)
+  changed (docId) { if (this.same.delete(docId)) this._stir() }
 
   // Something changed: look often for a while.
   _stir () { this.stirred = Date.now() }

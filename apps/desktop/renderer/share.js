@@ -11,6 +11,7 @@ import { option, pagesDialog } from './pages-dialog.js'
 import { swapDialog, namesake } from './swap-view.js'
 import { openOrg } from './orgs-view.js'
 import { keptSection, codeInput, codeProblem, codeRow, wordsRow } from './always-on-view.js'
+import { justLinked } from './home-view.js'
 import { webLinkPages } from './web-link-view.js'
 import { linkable } from './reading-view.js'
 import { linksList, checkMark, checkPerson, accessHistory, loadChecked } from './access-view.js'
@@ -476,6 +477,7 @@ export async function moveInDialog () {
   })
   document.body.append(d)
   d.showModal()
+  justLinked()
   try {
     const result = await cp.receiveMove(res.data.code)
     toast($t('{n, plural, one {# file} other {# files}} transferred', { n: result.count }))

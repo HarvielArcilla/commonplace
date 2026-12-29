@@ -34,6 +34,7 @@ import { initMessages } from './messages-view.js'
 import { colorChoices, openWelcome } from './welcome.js'
 import { fromAppDialog } from './move-in-view.js'
 import { renderComputers, watchRemoval } from './computers-view.js'
+import { askPurpose } from './home-view.js'
 import { setTheme } from './theme.js'
 import { renderSecurity } from './access-view.js'
 import { initWebVisitors } from './web-visitors.js'
@@ -313,6 +314,7 @@ cp.updateState().then(showUpdate)
 cp.getPolicy().then((p) => { state.trashDays = p.values.trashDays }).catch(() => {})
 cp.getSettings().then((x) => setTheme(x.theme)).catch(() => {})
 watchRemoval()
+askPurpose()
 
 // ---- boot ----------------------------------------------------------------------
 

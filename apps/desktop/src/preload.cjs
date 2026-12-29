@@ -123,6 +123,7 @@ if (window !== window.top) {
   startMove: (options) => ipcRenderer.invoke('move:start', options),
   listDevices: () => ipcRenderer.invoke('devices:list'),
   unlinkDevice: (id, options) => ipcRenderer.invoke('devices:unlink', id, options),
+  nameDevice: (id, name) => ipcRenderer.invoke('devices:name', id, name),
   onlyOnComputer: (id) => ipcRenderer.invoke('devices:onlyOn', id),
   protection: () => ipcRenderer.invoke('protection:get'),
   turnOnProtection: (recoveryKey) => ipcRenderer.invoke('protection:on', recoveryKey),

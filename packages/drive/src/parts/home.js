@@ -59,7 +59,7 @@ export class HomeServer {
     if (this.isHome) return []
     const online = new Set((this.engine.status(this.indexId)?.devices || []).map((d) => d.id))
     return this._computers().filter(([id, d]) => d.home && id !== this.device.id)
-      .map(([id, d]) => ({ id, name: d.name, online: online.has(id), full: Boolean(d.home.full), lastSeenAt: d.lastSeenAt || null, peers: (Array.isArray(d.home.peers) ? d.home.peers : []).filter((p) => isHex64(String(p))).slice(0, 2) }))
+      .map(([id, d]) => ({ id, name: this._calledOf(d), online: online.has(id), full: Boolean(d.home.full), lastSeenAt: d.lastSeenAt || null, peers: (Array.isArray(d.home.peers) ? d.home.peers : []).filter((p) => isHex64(String(p))).slice(0, 2) }))
   }
 
   // Makes this computer the home server (in place of another, if there was
@@ -83,7 +83,7 @@ export class HomeServer {
     const bytes = missing.reduce((n, e) => n + (this.uploads.status(e.docId).size || 0), 0)
     const free = this.uploads.freeBytes()
     const full = missing.some((e) => this.uploads.status(e.docId).hold === 'space')
-    return { on: this.isHome, since: this.devicesMap.get(this.device.id)?.home?.since || null, missing: missing.length, bytes, free, full, counting: this._computers().filter(([id, d]) => id !== this.device.id && d.away).map(([id, d]) => ({ id, name: d.name, files: d.away })) }
+    return { on: this.isHome, since: this.devicesMap.get(this.device.id)?.home?.since || null, missing: missing.length, bytes, free, full, counting: this._computers().filter(([id, d]) => id !== this.device.id && d.away).map(([id, d]) => ({ id, name: this._calledOf(d), files: d.away })) }
   }
 
   // What my other computers are told of this one: that it's full, or how
@@ -114,6 +114,6 @@ export class HomeServer {
     const ids = this.onlyOn(id)
     if (!ids.length) return
     const bytes = ids.reduce((n, x) => n + (this.uploads.status(x).size || 0), 0)
-    throw Object.assign(new Error($t('{name} may have the only copy of {n, plural, one {# file} other {# files}} ({bytes}). Download {n, plural, one {it} other {them}} to this computer first.', { name: this.devicesMap.get(id).name, n: ids.length, bytes: formatBytes(bytes) })), { code: 'AWAY', ids })
+    throw Object.assign(new Error($t('{name} may have the only copy of {n, plural, one {# file} other {# files}} ({bytes}). Download {n, plural, one {it} other {them}} to this computer first.', { name: this._calledOf(this.devicesMap.get(id)), n: ids.length, bytes: formatBytes(bytes) })), { code: 'AWAY', ids })
   }
 }

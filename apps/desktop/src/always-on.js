@@ -1,4 +1,4 @@
-// Always-on computers, for the app (Settings → Always-on computers): this
+// Always-on computers, for the app (Settings → Relays and servers): this
 // computer as one (the same thing `commonplace --server` runs, inside the
 // app), and the ones it's paired with (drive/parts/always-on.js).
 // What keeps commonplace running meanwhile is in stays-on.js.

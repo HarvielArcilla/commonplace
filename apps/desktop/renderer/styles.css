@@ -3950,6 +3950,7 @@ body:is(.nav-folded, .nav-narrow) .nav-in { padding-left: 0; }
 .welcome-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0 4px; }
 .welcome-choice { display: flex; gap: 12px; align-items: flex-start; text-align: left; padding: 14px; border: 1px solid var(--rule); border-radius: 10px; background: none; color: var(--ink); cursor: pointer; font: inherit; }
 .welcome-choice:hover, .welcome-choice:focus-visible { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.purpose { position: relative; } .purpose input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; } .purpose:has(:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); } .purpose:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .welcome-choice .icon { color: var(--accent); flex: none; margin-top: 2px; }
 .welcome-choice b { display: block; font: 500 14.5px/1.3 var(--ui); margin-bottom: 3px; }
 .welcome-choice span span { font-size: 13px; line-height: 1.4; color: var(--ink-soft); }
@@ -4032,7 +4033,7 @@ body:is(.nav-folded, .nav-narrow) .nav-in { padding-left: 0; }
 @keyframes st-give { 0%, 20% { opacity: 0; transform: none; } 26% { opacity: 1; transform: none; } 58%, 92% { opacity: 1; transform: translateX(120px); } 100% { opacity: 0; transform: translateX(120px); } }
 
 /* ---- the storage limit (room-view.js) ---- */
-.space-limit { margin: 14px 0 22px; }
+.space-limit { margin: 14px 0 22px; } #home-server .box-card { margin-bottom: 14px; }
 .space-limit-bar { position: relative; height: 10px; margin: 8px 0 6px; border-radius: 5px; background: var(--select); overflow: hidden; }
 .space-limit-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 5px; background: var(--accent); } .space-limit-bar.near i { background: var(--warn); }
 .space-limit-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0; }

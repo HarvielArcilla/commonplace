@@ -89,7 +89,7 @@ for (const arch of process.argv.slice(2).length ? process.argv.slice(2) : ['x64'
   fs.writeFileSync(path.join(dir, 'commonplace-server'), LAUNCHER, { mode: 0o755 })
   fs.copyFileSync(path.join(root, 'LICENSE'), path.join(dir, 'LICENSE'))
   fs.copyFileSync(path.join(root, 'node_modules/werift/THIRD_PARTY_LICENSES_LIBWEBRTC.txt'), path.join(dir, 'werift-LICENSES.txt'))
-  fs.writeFileSync(path.join(dir, 'README.txt'), `commonplace-server ${version}\n\nRun ./commonplace-server, and type the code it shows into commonplace on your\nown computer: Settings → Always-on computers → Add a computer.\n\n./commonplace-server --help says the rest.\n`)
+  fs.writeFileSync(path.join(dir, 'README.txt'), `commonplace-server ${version}\n\nRun ./commonplace-server, and type the code it shows into commonplace on your\nown computer: Settings → Relays and servers → Add a computer.\n\n./commonplace-server --help says the rest.\n`)
   const out = path.join(release, `commonplace-server-linux-${arch}.tar.gz`)
   execFileSync('tar', ['czf', out, '--owner=0', '--group=0', '-C', path.dirname(dir), 'commonplace-server'])
   fs.rmSync(path.dirname(dir), { recursive: true })

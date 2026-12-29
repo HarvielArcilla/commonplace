@@ -14,7 +14,7 @@ cd commonplace-server
 
 Use `arm64` instead of `x64` for a 64-bit Raspberry Pi or an ARM server.
 
-It prints a code. In your own commonplace, choose **Settings → Always-on computers → Add a computer…**, enter the code, and check that both show the same three words. Then keep it running after a restart:
+It prints a code. In your own commonplace, choose **Settings → Relays and servers → Add a computer…**, enter the code, and check that both show the same three words. Then keep it running after a restart:
 
 ```sh
 ./commonplace-server --install

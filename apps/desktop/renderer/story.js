@@ -5,8 +5,8 @@
 // first two.
 //
 // Each picture shows the thing happening. A computer that's always on is
-// drawn as a desktop; as a relay it's a box with a slot (nobody can see in),
-// and as a server a screen with the file open on it. The same two shapes are
+// drawn as a desktop; as a home server it has the file open on its screen,
+// and as a relay it's a box with a slot (nobody can see in). The same two shapes are
 // its icons (icons.js).
 
 import { $t } from '@commonplace/words'
@@ -29,6 +29,7 @@ const laptop = (x, y, name, on = true) => `<rect class="${on ? 'st-on' : 'st-off
 const desktop = (x, y, name) => `<rect class="st-always" x="${x - 46}" y="${y - 28}" width="60" height="44" rx="4"/><rect class="st-always" x="${x + 21}" y="${y - 27}" width="20" height="54" rx="3"/>${line(`M${x - 16} ${y + 16}V${y + 26}M${x - 30} ${y + 27}H${x - 2}M${x + 27} ${y - 19}H${x + 35}`)}<circle class="st-light" cx="${x + 31}" cy="${y + 19}" r="2.5"/>${label(x, y + 46, name)}`
 const relay = (x, y, name) => `<rect class="st-always" x="${x - 42}" y="${y - 27}" width="84" height="54" rx="10"/><path class="st-slot" d="M${x - 24} ${y - 17}H${x + 24}"/><circle class="st-light" cx="${x + 32}" cy="${y + 18}" r="2.5"/>${label(x, y + 46, name)}`
 const openOn = (x, y) => `<rect class="st-page" x="${x - 37}" y="${y - 22}" width="42" height="32" rx="2"/><path class="st-ink" d="M${x - 31} ${y - 14}H${x - 1}M${x - 31} ${y - 8}H${x - 1}M${x - 31} ${y - 2}H${x - 1}M${x - 31} ${y + 4}H${x - 14}"/>`
+const stack = (x, y) => [0, 1, 2].map((i) => page(x - 4 + i * 4, y - 14 + i * 12)).join('')
 const parts = (morning, evening) => `<svg viewBox="0 0 320 196"><circle class="st-sun" cx="14" cy="12" r="5"/><text class="st-small" x="26" y="16">${esc($t('Morning'))}</text><path class="st-moon" d="M17 106a6.5 6.5 0 1 0 3.5 9a5.5 5.5 0 0 1 -3.5 -9z"/><text class="st-small" x="26" y="115">${esc($t('Evening'))}</text><path class="st-line" d="M0 97H320" opacity=".35"/>${morning}${evening}</svg>`
 const wide = (inner) => `<svg viewBox="0 0 320 124">${inner}</svg>`
 // (Smaller, for the two halves of a day.)
@@ -51,16 +52,22 @@ export function scenes () {
     },
     {
       id: 'always',
-      title: $t('Add a computer that’s always on'),
+      title: $t('Leave one computer on'),
       text: $t('It holds your change until Tom is back.'),
       says: $t('In the morning you hand your change to a desktop computer that’s always on. In the evening it hands it to Tom, though you’re off.'),
-      picture: parts(small(50, 50, laptop(0, 0, you) + page(0, 0)) + arrow(88, 116, 50) + small(162, 50, desktop(0, 0, always) + sealed(-16, -6)) + small(274, 50, laptop(0, 0, tom, false)), small(50, 148, laptop(0, 0, you, false)) + small(162, 148, desktop(0, 0, always) + sealed(-16, -6)) + arrow(204, 234, 148) + small(274, 148, laptop(0, 0, tom) + page(0, 0))),
-      more: [$t('Set one up…'), () => settings('relays')]
+      picture: parts(small(50, 50, laptop(0, 0, you) + page(0, 0)) + arrow(88, 116, 50) + small(162, 50, desktop(0, 0, always) + sealed(-16, -6)) + small(274, 50, laptop(0, 0, tom, false)), small(50, 148, laptop(0, 0, you, false)) + small(162, 148, desktop(0, 0, always) + sealed(-16, -6)) + arrow(204, 234, 148) + small(274, 148, laptop(0, 0, tom) + page(0, 0)))
     },
-    { id: 'relay', title: $t('It can be a relay'), text: $t('It passes your files on, sealed. It can’t look inside.'), says: $t('A file goes from you into a small box with a slot. It’s sealed in there, and comes out as Tom’s file.'), picture: wide(way(94, 116, 52) + way(204, 226, 52) + laptop(50, 52, you) + relay(160, 52, $t('Relay')) + laptop(270, 52, tom) + page(50, 52) + sealed(160, 56, 'st-hold') + page(50, 52, 'st-in') + page(160, 52, 'st-out')) },
-    { id: 'server', title: $t('Or a server'), text: $t('It can open your files, and let people in while you’re away. Use one you trust.'), says: $t('You’re off. A desktop computer has your file open on its screen, and gives it to Ana, who just joined.'), picture: wide(way(206, 226, 48) + laptop(50, 52, you, false) + desktop(160, 48, $t('Server')) + openOn(160, 48) + laptop(270, 52, 'Ana') + label(270, 114, $t('just joined'), 'st-small') + page(150, 52, 'st-give')) },
-    { id: 'broken', title: $t('If your computer breaks'), text: $t('Your recovery key brings everything back from the always-on computer.'), says: $t('A new laptop, a key, and your files coming back from the always-on computer.'), picture: wide(desktop(80, 48, always) + sealed(64, 42) + arrow(134, 206, 52) + `<g transform="translate(170 34)"><circle class="st-ink" cx="-9" r="6"/><path class="st-ink" d="M-3 0H15M9 0V5M14 0V5"/></g>` + laptop(256, 52, $t('Your new one')) + page(256, 52)), check: true },
-    { id: 'room', title: $t('Running out of space?'), text: $t('Set a limit. Files you haven’t opened for a while move to the always-on computer, and come back when you open them.'), says: $t('A file leaves your laptop, which still shows its outline, and is on the always-on computer.'), picture: wide(arrow(104, 206, 50) + laptop(54, 52, you) + `<rect class="st-ghost" x="37" y="41" width="34" height="22" rx="2"/>` + desktop(262, 48, always) + `<g transform="translate(246 42)"><rect class="st-page" x="-17" y="-11" width="34" height="22" rx="2"/><path class="st-ink" d="M-12 6L-4 -4L2 3L6 -2L12 6"/></g>`), more: [$t('Set a limit…'), () => settings('storage')] }
+    {
+      id: 'home',
+      title: $t('Make it your home server'),
+      text: $t('It’s your own computer, so it keeps all your files. Your laptop keeps only what you use.'),
+      says: $t('A desktop computer with a stack of files, and a laptop with one of them open.'),
+      picture: wide(desktop(100, 48, $t('Home server')) + openOn(100, 48) + arrow(150, 210, 44) + arrow(210, 150, 60) + laptop(256, 52, you) + page(256, 52) + stack(24, 48)),
+      more: [$t('Set it up…'), () => settings('computers')]
+    },
+    { id: 'relay', title: $t('Not your computer? Use a relay'), text: $t('On a rented or borrowed computer, it passes your files on, sealed. It can’t look inside.'), says: $t('A file goes from you into a small box with a slot. It’s sealed in there, and comes out as Tom’s file.'), picture: wide(way(94, 116, 52) + way(204, 226, 52) + laptop(50, 52, you) + relay(160, 52, $t('Relay')) + laptop(270, 52, tom) + page(50, 52) + sealed(160, 56, 'st-hold') + page(50, 52, 'st-in') + page(160, 52, 'st-out')), more: [$t('Add a relay…'), () => settings('relays')] },
+    { id: 'broken', title: $t('If your computer breaks'), text: $t('Your files are still on your home server. With a relay, your recovery key brings them back.'), says: $t('A new laptop, a key, and your files coming back from the always-on computer.'), picture: wide(desktop(80, 48, always) + sealed(64, 42) + arrow(134, 206, 52) + `<g transform="translate(170 34)"><circle class="st-ink" cx="-9" r="6"/><path class="st-ink" d="M-3 0H15M9 0V5M14 0V5"/></g>` + laptop(256, 52, $t('Your new one')) + page(256, 52)), check: true },
+    { id: 'room', title: $t('Running out of space?'), text: $t('Set a limit. Files you haven’t opened for a while stay on your home server or relay, and download when you open them.'), says: $t('A file leaves your laptop, which still shows its outline, and is on the always-on computer.'), picture: wide(arrow(104, 206, 50) + laptop(54, 52, you) + `<rect class="st-ghost" x="37" y="41" width="34" height="22" rx="2"/>` + desktop(262, 48, always) + `<g transform="translate(246 42)"><rect class="st-page" x="-17" y="-11" width="34" height="22" rx="2"/><path class="st-ink" d="M-12 6L-4 -4L2 3L6 -2L12 6"/></g>`), more: [$t('Set a limit…'), () => settings('storage')] }
   ]
 }
 

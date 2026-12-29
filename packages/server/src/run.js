@@ -46,7 +46,7 @@ const quote = (s) => `"${String(s).replace(/(["\\$%])/g, (c) => (c === '%' ? '%%
 
 // command: how to start this again ([program, ...arguments], and env).
 function install ({ command, env, args }) {
-  if (process.platform !== 'linux') throw new Error('--install is for Linux. On a Mac or Windows, open commonplace instead and turn on Settings → Always-on computers → Keep files for others.')
+  if (process.platform !== 'linux') throw new Error('--install is for Linux. On a Mac or Windows, open commonplace instead and turn on Settings → Relays and servers → Keep files for others.')
   if (!fs.existsSync('/run/systemd/system')) throw new Error('--install needs systemd, which this computer doesn’t have. Have it start this at boot some other way.')
   const file = serviceFile()
   fs.mkdirSync(path.dirname(file), { recursive: true })
@@ -113,7 +113,7 @@ export async function run (argv, { version = null, name = 'commonplace --server'
   let shown = null
   const show = () => {
     shown = box.showCode({ allow })
-    console.log(`\nTo set it up, open commonplace on your own computer, go to Settings → Always-on computers → Add a computer, and type this code there:\n\n    ${shown}\n\nIt works once, for an hour.\n`)
+    console.log(`\nTo set it up, open commonplace on your own computer, go to Settings → Relays and servers → Add a computer, and type this code there:\n\n    ${shown}\n\nIt works once, for an hour.\n`)
   }
   if (!people.length || has('code')) show()
   // (Nobody set it up in time: another code, so it needn't be started again.)

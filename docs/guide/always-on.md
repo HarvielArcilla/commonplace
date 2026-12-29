@@ -4,8 +4,8 @@ An always-on computer is optional. By default, files sync directly between the p
 
 ## Setup
 
-1. Install commonplace on the computer. Turn on **Settings → Always-on computers → Keep files for others on this computer**, then choose **Show a code**. For a computer without a screen, use the [server download](#computers-without-a-screen).
-2. In your own commonplace, choose **Settings → Always-on computers → Add a computer** and enter the code.
+1. Install commonplace on the computer. Turn on **Settings → Relays and servers → Keep files for others on this computer**, then choose **Show a code**. For a computer without a screen, use the [server download](#computers-without-a-screen).
+2. In your own commonplace, choose **Settings → Relays and servers → Add a computer** and enter the code.
 3. Both computers show the same three words. Confirm that they match.
 
 The code works once, expires after an hour and contains none of your data. Anyone who intercepts it can’t reach your files: the words won’t match, or the code will be reported as already used.
@@ -41,4 +41,4 @@ cd commonplace-server
 
 ## Turn one off
 
-Choose **Stop using** in its menu under **Settings → Always-on computers**. Your files stay with everyone who has them and sync directly again. If the computer is offline, turn it on first: it may hold changes that haven’t reached you yet.
+Choose **Stop using** in its menu under **Settings → Relays and servers**. Your files stay with everyone who has them and sync directly again. If the computer is offline, turn it on first: it may hold changes that haven’t reached you yet.

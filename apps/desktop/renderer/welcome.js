@@ -9,6 +9,7 @@ import { state, cp } from './state.js'
 import { icons } from './icons.js'
 import { makeBackup } from './recovery-view.js'
 import { openStory, picture, scenes } from './story.js'
+import { choosePurpose, purposes } from './home-view.js'
 import { showByThemselves, takeTour } from './tour.js'
 
 const COLORS = ['#b4532a', '#2f6f5e', '#4a5aa8', '#8a4f8c', '#a2741b', '#2d6f8f', '#9b3d4f', '#55703a']
@@ -21,7 +22,7 @@ export const colorChoices = (now) => COLORS.map((c, i) => el('label', { title: c
 export function openWelcome (hooks) {
   const first = !state.me.hasChosenName
   const d = el('dialog', { class: 'dialog welcome', 'aria-labelledby': 'welcome-title' })
-  const pages = [first ? named : null, told('here'), told('share', el('p', { class: 'fineprint-plain' }, $t('If you’re often online at different times, an always-on computer can help.'), ' ', el('button', { type: 'button', class: 'link-button', onclick: () => openStory('miss') }, $t('See how')))), kept, begin].filter(Boolean)
+  const pages = [first ? named : null, told('here'), told('share'), purpose, kept, begin].filter(Boolean)
   let at = 0
   const close = () => { d.close(); d.remove() }
   const step = (n) => { at = n; draw() }
@@ -72,6 +73,21 @@ export function openWelcome (hooks) {
   function told (id, ...more) {
     const s = scenes().find((x) => x.id === id)
     return () => ({ scene: picture(s), title: s.title, body: [el('p', {}, s.text), ...more] })
+  }
+
+  // (Most people have one computer, and change nothing here.)
+  let chosen = 'use'
+  cp.home().then((h) => { if (h.on) { chosen = 'home'; if (pages[at] === purpose) draw() } }).catch(() => {})
+  function purpose () {
+    const pick = purposes(chosen)
+    return {
+      title: $t('What’s this computer for?'),
+      body: [
+        el('p', {}, $t('If you use more than one, the one that stays on can keep everything for the rest.')), pick.node,
+        el('p', { class: 'fineprint-plain' }, $t('You can change this at any time in Settings → Your computers.'), ' ', el('button', { type: 'button', class: 'link-button', onclick: () => openStory('home') }, $t('See how it works')))
+      ],
+      next: async () => { chosen = pick.value(); try { await choosePurpose(chosen) } catch (err) { error.textContent = cleanError(err); return false } return true }
+    }
   }
 
   function kept () {
