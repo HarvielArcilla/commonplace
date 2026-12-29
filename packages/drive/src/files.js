@@ -27,6 +27,7 @@ import { EventEmitter } from 'node:events'
 import { CHUNK_SIZE, canEdit, isHex64, readSaved, writeSaved } from '@commonplace/core'
 import { MAP_FILES, RAW_FILES } from '@commonplace/core/file-exts'
 import { HARD_MAX_FILE_BYTES, DEFAULT_POLICY } from './policy.js'
+import { HAVE } from './parts/home.js'
 import { Room } from './room.js'
 
 export const MAX_FILE_BYTES = DEFAULT_POLICY.maxFileBytes
@@ -159,7 +160,9 @@ export class Files extends EventEmitter {
 
   setSettings (patch) { this.policy.set(patch) }
 
-  decideAll () { for (const docId of this.watched) this._decide(docId) }
+  decideAll () { for (const docId of this.watched) this._decide(docId); this.drive._sayHome() }
+
+  decide (docId) { if (this.watched.has(docId)) this._decide(docId) }
 
   destroy () { clearInterval(this.timer); this.room.destroy() }
 
@@ -189,7 +192,7 @@ export class Files extends EventEmitter {
   // ---- uploading --------------------------------------------------------------------
 
   async upload (filePath, { folderId = null, name = null } = {}) {
-    const info = await this._read(filePath, name)
+    const info = await this._read(filePath, name, { shared: Boolean(folderId && this.drive.shared.isFolder(folderId)) })
     const docId = await this.drive.create('file', info.name, { folderId })
     this._addVersion(docId, info)
     return docId
@@ -199,16 +202,17 @@ export class Files extends EventEmitter {
     if (this.drive.describe(docId)?.kind !== 'file') throw new Error($t('This isn’t an uploaded file.'))
     const access = this.engine.access(docId)
     if (!canEdit(access?.role)) throw new Error($t('Only people who can edit can upload a new version.'))
-    const info = await this._read(filePath, null)
+    const info = await this._read(filePath, null, { shared: (this.drive.describe(docId).members || []).length > 1 })
     this._addVersion(docId, info)
     this.drive.rename(docId, info.name)
   }
 
-  async _read (filePath, name) {
+  async _read (filePath, name, { shared }) {
     const stat = await fs.promises.stat(filePath)
     if (!stat.isFile()) throw new Error($t('This isn’t a file.'))
+    if (stat.size > HARD_MAX_FILE_BYTES) throw new Error($t('This file is {formatBytes}. The largest file commonplace can keep is {formatBytes2}.', { formatBytes: formatBytes(stat.size), formatBytes2: formatBytes(HARD_MAX_FILE_BYTES) }))
     const max = this.policy.get('maxFileBytes')
-    if (stat.size > max) throw new Error($t('This file is {formatBytes}. The limit is {formatBytes2} (set in Settings), because everyone who opens it stores a copy.', { formatBytes: formatBytes(stat.size), formatBytes2: formatBytes(max) }))
+    if (shared && stat.size > max) throw new Error($t('This file is {formatBytes}. The limit is {formatBytes2} (set in Settings), because everyone in the folder stores a copy.', { formatBytes: formatBytes(stat.size), formatBytes2: formatBytes(max) }))
     this.checkSpace(stat.size)
     await this.room.makeRoom(stat.size)
     const chunks = []
@@ -251,22 +255,35 @@ export class Files extends EventEmitter {
     const v = doc && currentVersion(doc.ydoc)
     if (!v) return
     const missing = v.chunks.filter((h) => !this.blobs.has(h))
-    if (!missing.length) { this.engine.chunks.cancel(docId); this.room.back(docId); return }
+    if (!missing.length) { this.engine.chunks.cancel(docId); this.room.back(docId); this.drive._haveAll(docId, v.id); return }
     const why = this._holdReason(docId, v)
+    if (why === 'moved') this.room.noteAway(docId)
     if (why) { this.engine.chunks.cancel(docId); return }
     // Downloading by itself counts against today's budgets.
-    if (this.state.approved[docId] !== v.id) this.policy.spendDownload(`${docId}:${v.id}`, this.ownerOf(docId) || v.by, v.size)
+    if (this.state.approved[docId] !== v.id && !this._mine(docId, v)) this.policy.spendDownload(`${docId}:${v.id}`, this.ownerOf(docId) || v.by, v.size)
     this.engine.chunks.want(docId, missing)
   }
+
+  // Whether one of my own computers has this version (parts/home.js): then
+  // the limits on what others send don't apply.
+  _mine (docId, v) { return this.drive.files.get(docId)?.[HAVE] === v.id }
+
+  // Whether it's kept somewhere I count on, and not here: it comes when opened.
+  isAway (docId) { return Boolean(this.state.moved[docId]) }
 
   // Why a file isn't downloading by itself, or null.
   _holdReason (docId, v) {
     const p = this.policy
     const owner = this.ownerOf(docId)
+    const mine = this._mine(docId, v)
+    if (mine && this.drive.isHome) return this._spaceProblem(v.size) ? 'space' : null
     if (this.state.moved[docId] && this.state.approved[docId] !== v.id) return 'moved'
     if (this.state.removed[docId] === v.id) return 'removed'
     if (owner && p.isBlocked(owner)) return 'blocked'
     if (this.state.approved[docId] === v.id) return this._spaceProblem(v.size) ? 'space' : this.room.mustWait(docId) ? 'full' : null
+    // (With a home server, a computer with a storage limit takes what's small
+    // and fits, and leaves the rest there until it's opened.)
+    if (mine) return this.drive.homes().length && this.room.wouldCrowd(v.size, p.get('autoBytes')) ? 'moved' : this._spaceProblem(v.size) ? 'space' : this.room.mustWait(docId) ? 'full' : null
     if (v.size > p.get('maxFileBytes')) return 'limit'
     if (p.get('askRisky') && fileKind(v.name).risky) return 'risky'
     if (v.size > p.get('autoBytes')) return 'large'
@@ -274,6 +291,12 @@ export class Files extends EventEmitter {
     if (this.room.mustWait(docId)) return 'full'
     if (!p.alreadyCounted(`${docId}:${v.id}`) && !p.fitsDownload(owner || v.by, v.size)) return 'budget'
     return null
+  }
+
+  // Opened, and it's somewhere else: downloads it, making room if need be.
+  bring (docId) {
+    this.approve(docId)
+    if (this.status(docId).hold === 'full') this.room.tidy(this.room._missing([docId])).catch((err) => this.drive.emit('error', err))
   }
 
   // Says yes to downloading the current version of a file.
@@ -303,7 +326,7 @@ export class Files extends EventEmitter {
       progress: v.chunks.length ? have / v.chunks.length : 1,
       downloading: !ready && !hold && this.engine.chunks.pending(docId) > 0,
       hold, // 'moved' | 'large' | 'risky' | 'space' | 'full' | 'removed' | … | null
-      movedTo: hold === 'moved' ? this.drive.mineMap.get(this.state.moved[docId].to)?.name || null : null,
+      movedTo: hold === 'moved' ? this.room.keeperOf(docId) : null,
       by: v.by,
       byName: v.byName,
       at: v.at,
@@ -312,8 +335,23 @@ export class Files extends EventEmitter {
   }
 
   _progress (docId) {
+    if (!this.engine.chunks.pending(docId)) this.decide(docId) // (it's all here)
     const now = Date.now()
     if (now - (this._lastProgress || 0) > 400 || !this.engine.chunks.pending(docId)) { this._lastProgress = now; this.drive._changed(docId) }
+  }
+
+  // Whether the current version is all here and undamaged: every piece read
+  // and checked. One that isn't what it should be is fetched again.
+  async whole (docId) {
+    const v = this._current(docId)
+    if (!v) return false
+    let all = true
+    for (const [i, h] of v.chunks.entries()) {
+      if (!this.blobs.check(h)) all = false
+      if (i % 8 === 7) await new Promise((resolve) => setImmediate(resolve))
+    }
+    if (!all) { this.decide(docId); this.drive._changed(docId) }
+    return all && this._current(docId)?.id === v.id
   }
 
   _current (docId) {

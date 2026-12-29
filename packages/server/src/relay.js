@@ -6,8 +6,9 @@
 // Storage, one folder per box:
 //   boxes/<box>/log.bin    u32 seq | u32 length | blob, appended
 // and one per file whose uploads it keeps:
-//   chunks/<store>/<name>  one sealed chunk
+//   chunks/<store>/<name>  one sealed chunk, and a hash of it
 
+import crypto from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -23,6 +24,8 @@ const BOX = /^[0-9a-f]{64}$/
 const NAME = /^[0-9a-f]{64}$/
 const KEEP_FREE = 512 * 1024 ** 2 // of its disk, whatever its quota
 const MAX_BEHIND = 256 * 1024 ** 2 // sent to someone who isn't taking it
+const HASH = 32
+const sha256 = (data) => crypto.createHash('sha256').update(data).digest()
 const EACH = 4096 // what a box or a chunk takes on a disk, however little is in it
 const MAX_LISTENING = 50000 // boxes one connection hears about
 
@@ -221,21 +224,31 @@ export class RelayServer extends EventEmitter {
     return path.join(this.dir, 'chunks', box, name)
   }
 
+  // A chunk as it was given, and whether it's certain to be: a hash of it is
+  // kept after it. (One from before that was done is passed on, not counted on.)
+  _chunk (box, name) {
+    let all
+    try { all = fs.readFileSync(this._chunkFile(box, name)) } catch { return null }
+    const data = all.subarray(0, -HASH)
+    return sha256(data).equals(all.subarray(-HASH)) ? { data, sound: true } : { data: all, sound: false }
+  }
+
   _chunksHas (conn, box, head) {
     const names = (Array.isArray(head.names) ? head.names : []).slice(0, MAX_NAMES)
-    conn.send({ t: 'have', box, id: head.id, names: names.filter((n) => NAME.test(String(n)) && fs.existsSync(this._chunkFile(box, n))) })
+    conn.send({ t: 'have', box, id: head.id, names: names.filter((n) => NAME.test(String(n)) && (head.sure ? this._chunk(box, n)?.sound : fs.existsSync(this._chunkFile(box, n)))) })
   }
 
   _chunkPut (conn, box, head, payload) {
     const file = this._chunkFile(box, head.name)
     if (payload.length > MAX_RELAY_CHUNK) throw new Error('too big')
     if (!verifyBox(box, chunkProof(box, head.name, payload), head.sig)) throw new Error('bad signature')
-    if (!fs.existsSync(file)) {
+    if (!this._chunk(box, head.name)?.sound) {
       this.makeRoom(payload.length + EACH)
+      this.usedBytes -= sizeOn(file)
       fs.mkdirSync(path.dirname(file), { recursive: true })
-      fs.writeFileSync(`${file}.tmp`, payload)
+      fs.writeFileSync(`${file}.tmp`, Buffer.concat([payload, sha256(payload)]))
       fs.renameSync(`${file}.tmp`, file)
-      this.usedBytes += payload.length + EACH
+      this.usedBytes += sizeOn(file)
     }
     conn.send({ t: 'ok', box, id: head.id })
   }
@@ -245,15 +258,13 @@ export class RelayServer extends EventEmitter {
     const dir = path.join(this.dir, 'chunks', box)
     let names = []
     try { names = fs.readdirSync(dir) } catch {}
-    for (const n of names) try { this.usedBytes -= fs.statSync(path.join(dir, n)).size + EACH } catch {}
+    for (const n of names) this.usedBytes -= sizeOn(path.join(dir, n))
     fs.rmSync(dir, { recursive: true, force: true })
     conn.send({ t: 'ok', box, id: head.id })
   }
 
   _chunkGet (conn, box, head) {
-    const file = this._chunkFile(box, head.name)
-    let data = null
-    try { data = fs.readFileSync(file) } catch {}
+    const data = this._chunk(box, head.name)?.data
     if (data) conn.send({ t: 'chunk', box, name: head.name, id: head.id }, data)
     else conn.send({ t: 'nochunk', box, name: head.name, id: head.id })
   }
@@ -309,13 +320,16 @@ function freeBytes (dir) {
   try { const s = fs.statfsSync(dir); return s.bavail * s.bsize } catch { return Infinity }
 }
 
+// What a chunk takes, or 0 if it isn't there.
+function sizeOn (file) { try { return fs.statSync(file).size + EACH } catch { return 0 } }
+
 function countBytes (dir) {
   let n = 0
   for (const store of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
     if (!BOX.test(store)) continue
     for (const name of fs.readdirSync(path.join(dir, store))) {
       if (name.endsWith('.tmp')) fs.rmSync(path.join(dir, store, name), { force: true }) // (stopped halfway)
-      else if (NAME.test(name)) { try { n += fs.statSync(path.join(dir, store, name)).size + EACH } catch {} }
+      else if (NAME.test(name)) n += sizeOn(path.join(dir, store, name))
     }
   }
   return n

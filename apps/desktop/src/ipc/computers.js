@@ -47,13 +47,19 @@ export function registerComputers (handle, main) {
   handle('alwaysOn:remove', (_e, key) => main.whenHere(() => main.drive.removeAlwaysOn(String(key))))
   handle('kept:set', (_e, docId, key, how) => main.whenHere(() => main.drive.setKept(String(docId), String(key), how || null)))
   // …and this one, as one.
-  handle('here:state', () => main.hereOn.state())
+  handle('here:state', () => ({ ...main.hereOn.state(), atLogin: main.staysOn.atLogin }))
   handle('here:set', (_e, patch) => main.hereOn.set(patch || {}))
+  handle('here:atLogin', (_e, on) => main.staysOn.setAtLogin(on))
   handle('here:code', (_e, on) => (on ? main.hereOn.showCode() : main.hereOn.hideCode()))
   handle('here:forget', (_e, id) => main.hereOn.forgetPerson(id))
   handle('words:answer', (_e, id, yes) => main.words.answer(id, yes))
   handle('words:waiting', () => main.words.waiting())
-  handle('devices:unlink', (_e, id) => main.drive.removeComputer(id))
+  // (anyway: a lost one, with whatever only it had.)
+  handle('devices:unlink', (_e, id, { anyway = false } = {}) => (anyway ? main.drive.removeComputer(id, { anyway }) : main.whenHere(() => main.drive.removeComputer(id))))
+  handle('devices:onlyOn', (_e, id) => main.drive.onlyOn(id).length)
+  // The home server (drive/parts/home.js).
+  handle('home:state', () => ({ ...main.drive.homeStatus(), homes: main.drive.homes(), atLogin: main.staysOn.atLogin }))
+  handle('home:set', (_e, on) => main.drive.setHomeServer(Boolean(on)))
   // Protection (per-computer keys): see drive/parts/computers.js.
   handle('protection:get', () => ({ ...main.drive.protection(), backup: main.backups.status().on }))
   handle('protection:on', (_e, recoveryKey) => {

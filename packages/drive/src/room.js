@@ -1,15 +1,15 @@
 // This computer's storage limit: keeping under it, and never at the cost of
-// a file (proofs/Room.lean).
+// a file (proofs/Room.lean). My home server has none (parts/home.js).
 //
 // Uploaded files (pictures, films, PDFs) are what takes the room. When it
 // nears the limit, the contents of those not opened for longest are moved
-// off by themselves, but only where one of my always-on computers, or one of
-// the organization the file belongs to, says, just then, that it has all of
-// it as it is now. The file stays in the Drive and
+// off by themselves, but only where my home server, one of my always-on
+// computers, or one of the organization the file belongs to, says, just
+// then, that it has all of it as it is now (parts/whether.js). The file stays in the Drive and
 // comes back when it's opened. Documents always stay: they're small, and
 // edits to them can be anywhere.
 //
-// Without an always-on computer nothing goes by itself. What doesn't fit
+// Without any of those nothing goes by itself. What doesn't fit
 // waits, and the person is asked.
 //
 // Whether something is kept on this computer whatever happens (pins), and
@@ -36,7 +36,7 @@ export class Room {
     this.drive = files.drive
     this.clearTemp = clearTemp
     this.state = files.state
-    this.state.moved ||= {} // docId -> { at, to: always-on computer's key }
+    this.state.moved ||= {} // docId -> { at, to: always-on computer's key, or my home server's id }
     this.state.pins ||= {} // docId or folder id -> true
     this.refused = 0 // what last didn't fit, until there's room for it
     this.said = new Map() // docId -> the server and version it last said it has (look)
@@ -46,7 +46,7 @@ export class Room {
 
   destroy () { clearInterval(this.timer); this.stopped = true }
 
-  get limit () { return this.files.policy.get('limitBytes') || Infinity }
+  get limit () { return this.drive.isHome ? Infinity : this.files.policy.get('limitBytes') || Infinity }
 
   used () {
     if (!(Date.now() - this._docsAt < DOCS_MS)) {
@@ -109,7 +109,7 @@ export class Room {
     const v = this.files._current(docId)
     if (!v) return null
     for (const k of this.drive._countedOn(docId)) {
-      const all = (await this.drive.hasNow(k, [docId])).has(docId)
+      const all = (await this.drive.hasNow(k, [docId], { sure: true })).has(docId)
       // (Changed meanwhile: what was asked about isn't what's here.)
       if (all && this.files._current(docId)?.id === v.id) return k.key
     }
@@ -126,13 +126,14 @@ export class Room {
     // rest was moved and isn't damaged.)
     this.state.moved[docId] = { at: Date.now(), to }
     this.files.removeCopy(docId)
+    this.drive._sayHome()
     return before - this.files.blobs.totalBytes()
   }
 
   // Makes room when it's getting short, or for `bytes` more. Resolves to
   // whether they fit now.
   async tidy (bytes = 0) {
-    if (this.limit === Infinity) return true
+    if (this.limit === Infinity) { this._comeBack(); return true }
     if (this._tidying) await this._tidying.catch(() => {})
     const run = this._tidying = this._tidy(bytes)
     try { return await run } finally { if (this._tidying === run) this._tidying = null }
@@ -141,7 +142,6 @@ export class Room {
   // (What was turned away is forgotten once it would fit.)
   async _tidy (bytes) {
     this._comeBack()
-    await this.look()
     const over = () => this.used() + bytes > this.limit * START || this.used() + bytes > this.limit
     if (over()) {
       this.files.gc()
@@ -186,13 +186,31 @@ export class Room {
     return true
   }
 
+  // Whether something of mine this big had better stay on the home server
+  // until it's opened, on a computer with a limit.
+  wouldCrowd (bytes, small) { return this.limit !== Infinity && (bytes > small || this.used() + bytes > this.limit * DOWN_TO) }
+
+  // It was never here: it's at the home server.
+  noteAway (docId) {
+    const [home] = this.drive.homes()
+    if (this.state.moved[docId] || !home) return
+    this.state.moved[docId] = { at: Date.now(), to: home.id }
+    this.files._save()
+  }
+
+  // What the computer that has it is called.
+  keeperOf (docId) {
+    const to = this.state.moved[docId]?.to
+    return this.drive.homes().find((h) => h.id === to)?.name || this.drive.mineMap.get(to)?.name || this.drive.homes()[0]?.name || null
+  }
+
   // ---- coming back ------------------------------------------------------------------
 
   // What was moved to one that doesn't keep it any more comes back, from
-  // whoever has it.
+  // whoever has it. (With another home server in its place, it can stay.)
   _comeBack () {
     for (const [docId, { to }] of Object.entries(this.state.moved)) {
-      if (this.drive.files.has(docId) && this.drive._keptFor(docId).every((k) => k.key !== to) && this.fits(this._missing([docId]))) this.files.approve(docId)
+      if (this.drive.files.has(docId) && !this.drive.homes().length && this.drive._keptFor(docId).every((k) => k.key !== to) && this.fits(this._missing([docId]))) this.files.approve(docId)
     }
   }
 
@@ -248,13 +266,13 @@ export class Room {
 
   _bytes (docId) { return this.files._current(docId)?.size || 0 }
   _mark (docId, k) { return `${k.key} ${this.files._current(docId)?.id}` }
-  _heldNow (docId) { return this.drive._countedOn(docId).find((k) => (k.how === 'full' && !k.still ? this.said.get(docId) === this._mark(docId, k) : this.drive.relays?.hasAll(docId, k.key))) || null }
+  _heldNow (docId) { return this.drive._countedOn(docId).find((k) => (k.how === 'home' || (k.how === 'full' && !k.still) ? this.said.get(docId) === this._mark(docId, k) : this.drive.relays?.hasAll(docId, k.key))) || null }
 
-  // Asks the servers what they have, for what's shown and for how low the
-  // limit can be. (A relay's is known as it arrives there.)
+  // Asks the home server and servers what they have, for what's shown and for
+  // how low the limit can be. (A relay's is known as it arrives there.)
   async look () {
     const by = new Map()
-    for (const e of this._candidates()) for (const k of this.drive._countedOn(e.docId)) if (k.how === 'full' && !k.still) by.set(k.key, { k, ids: [...(by.get(k.key)?.ids || []), e.docId] })
+    for (const e of this._candidates()) for (const k of this.drive._countedOn(e.docId)) if (k.how === 'home' || (k.how === 'full' && !k.still)) by.set(k.key, { k, ids: [...(by.get(k.key)?.ids || []), e.docId] })
     const said = new Map()
     for (const { k, ids } of by.values()) for (const id of await this.drive.hasNow(k, ids)) said.set(id, this._mark(id, k))
     this.said = said
@@ -262,7 +280,7 @@ export class Room {
 
   // Those I can count on, for showing.
   _keepers () {
-    const out = new Map(this.drive.alwaysOn().map((c) => [c.key, { key: c.key, name: c.name, online: c.online }]))
+    const out = new Map([...this.drive.homes().map((h) => ({ key: h.id, ...h })), ...this.drive.alwaysOn()].map((c) => [c.key, { key: c.key, name: c.name, online: c.online }]))
     for (const o of this.drive.ofType('org')) if (!o.ended) for (const k of this.drive.keptBy(o.docId)) if (!out.has(k.key)) out.set(k.key, { key: k.key, name: k.name, online: k.online })
     return [...out.values()]
   }

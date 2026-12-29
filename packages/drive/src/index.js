@@ -31,6 +31,8 @@ import { AlwaysOnComputers, KEPT, MINE } from './parts/always-on.js'
 import { VersionHistory } from './parts/history.js'
 import { SinceLast } from './parts/since.js'
 import { Computers } from './parts/computers.js'
+import { HomeServer, HAVE, homeKeys } from './parts/home.js'
+import { Whether } from './parts/whether.js'
 import { Chat, chatApp } from './parts/chat.js'
 import { Messages, talkApp } from './parts/messages.js'
 import { Notes, notesApp } from './parts/notes.js'
@@ -76,7 +78,7 @@ const movesAnything = (event) => [...event.changes.keys].some(([id, { action, ol
 // For listAgain: kinds of file that show in how others are described, what
 // about a file never does.
 const SHOWN_ELSEWHERE = new Set(['org', 'share', 'folder', 'chat', 'talk', 'notes', 'project', 'task'])
-const SMALL = new Set(['lastEditedAt', 'lastOpenedAt', 'lastSeenAt', 'lastChangedAt', 'lastChangedBy', 'contributed', 'contributors', 'starred', 'title', 'heldBy'])
+const SMALL = new Set(['lastEditedAt', 'lastOpenedAt', 'lastSeenAt', 'lastChangedAt', 'lastChangedBy', 'contributed', 'contributors', 'starred', 'title', 'heldBy', HAVE])
 
 export class Drive extends EventEmitter {
   // transport: sync over the internet (Hyperswarm). lan: also find computers
@@ -132,6 +134,7 @@ export class Drive extends EventEmitter {
     this.transport = transport
       ? new SwarmTransport(this.engine, {
         ...this.swarmOpts,
+        ...(homeKeys(dataDir) ? { keyPair: homeKeys(dataDir) } : {}),
         isLonely: (topicHex) => {
           return this._lonely(this._topicToDoc.get(topicHex))
         },
@@ -196,11 +199,14 @@ export class Drive extends EventEmitter {
     // docId -> { at, folderId }. Kept in the index, so none of my computers
     // brings them back either.
     this.dismissed = this.index.getMap('dismissed')
-    // My computers: deviceId -> { name, platform, linkedAt, lastSeenAt, unlinked }
+    // My computers: deviceId -> { name, platform, linkedAt, lastSeenAt,
+    // unlinked, home, away } (home, away: parts/home.js)
     this.devicesMap = this.index.getMap('devices')
     // The always-on computers I look after (parts/always-on.js).
     this.mineMap = this.index.getMap(MINE)
     this._watchAlwaysOn()
+    this._watchWhether()
+    this._watchHome()
     this._attached = new Set()
     this._wired = new Map() // docId -> the contents being followed
     this._glances = new Map() // docId -> what's shown of a file (glance)
@@ -223,6 +229,7 @@ export class Drive extends EventEmitter {
         else if (change.action === 'delete') this._forget(docId)
         else if (change.action === 'update' && entry?.space && this._attached.has(docId) && this.engine.getDoc(docId)?.space !== entry.space) this._reopenIn(docId, entry.space)
         else if (change.action === 'update' && entry?.ended?.after === 'hide' && this._attached.has(docId)) this._wipe(docId)
+        else if (change.action === 'update' && entry?.[HAVE] !== change.oldValue?.[HAVE]) this.uploads.decide(docId)
       }
     })
     // Guests (people who can open a file only while I'm online), and what
@@ -278,6 +285,8 @@ export class Drive extends EventEmitter {
     this.shared.soon()
     this._expectSoon()
     this._seen()
+    this._sayHome()
+    this._meetHomes()
     this._checkUnlinked()
     this._seenTimer = setInterval(() => { this._seen(); this._emptyOldTrash() }, 3600e3)
     this._emptyOldTrash()
@@ -516,7 +525,7 @@ export class Drive extends EventEmitter {
 
   setOpen (docId, open) {
     // (Its contents were moved off this computer: they come back.)
-    if (open && this.uploads.state.moved[docId]) this.uploads.approve(docId)
+    if (open && this.uploads.isAway(docId)) this.uploads.bring(docId)
     if (open) this._open.add(docId)
     else this._open.delete(docId)
     this._applyActive(docId)
@@ -661,7 +670,7 @@ export class Drive extends EventEmitter {
     const online = new Set((this.engine.status(this.indexId)?.devices || []).map((d) => d.id))
     return [...this.devicesMap.entries()]
       .filter(([, d]) => d && !d.unlinked)
-      .map(([id, d]) => ({ id, name: d.name, platform: d.platform, lastSeenAt: d.lastSeenAt, thisComputer: id === this.device.id, online: id === this.device.id || online.has(id), status: this._computerStatus(d) }))
+      .map(([id, d]) => ({ id, name: d.name, platform: d.platform, lastSeenAt: d.lastSeenAt, thisComputer: id === this.device.id, online: id === this.device.id || online.has(id), home: Boolean(d.home), full: Boolean(d.home?.full), status: this._computerStatus(d) }))
       .sort((a, b) => (b.thisComputer - a.thisComputer) || (b.lastSeenAt || 0) - (a.lastSeenAt || 0))
   }
 
@@ -886,7 +895,7 @@ const HOT = new Set(['folder', 'share', 'org', 'requests', 'chat', 'talk', 'note
 
 // The Drive's methods are grouped by subject in ./parts. Each part is a class
 // whose methods become the Drive's own, so callers see one object.
-mixParts(Drive, [Access, AlwaysOnComputers, Chat, Computers, Conflicts, Dates, Describing, Messages, Notes, Folders, Limits, Orgs, OrgCare, Projects, Meeting, Requests, Summary, Tags, TaskLinks, SinceLast, Signoffs, Tasks, VersionHistory, WebLinks])
+mixParts(Drive, [Access, AlwaysOnComputers, Chat, Computers, Conflicts, Dates, Describing, HomeServer, Messages, Notes, Folders, Limits, Orgs, OrgCare, Projects, Meeting, Requests, Summary, Tags, TaskLinks, SinceLast, Signoffs, Tasks, VersionHistory, WebLinks, Whether])
 
 // A stable id for this computer, kept outside the identity so linking or
 // moving a Drive never copies it.

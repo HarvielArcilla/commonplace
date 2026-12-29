@@ -97,8 +97,10 @@ export class Computers {
 
   // Removes one of my computers. With protection on, for real: everything
   // it signs stops counting, and it gets none of the new keys.
-  removeComputer (id) {
+  // (anyway: it's lost, with whatever only it had.)
+  removeComputer (id, { anyway = false } = {}) {
     if (id === this.device.id) throw new Error($t('To stop using this computer, remove it from another one, or transfer your Drive.'))
+    if (!anyway) this.mustNotLoseWith(id)
     const d = this.devicesMap.get(id)
     if (this.identity.isProtected && d?.key) {
       const st = directory.state(this.identity.userId)

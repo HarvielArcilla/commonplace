@@ -36,7 +36,9 @@ import { diffChars } from 'diff'
 import { canEdit, readSaved, writeSaved, writeWhole } from '@commonplace/core'
 import { safeFileName } from './files.js'
 
-const SCAN_MS = 2000
+const SCAN_MS = 2000 // how often to look
+const CALM_SCAN_MS = 20e3 // when no window is shown, and nothing has changed for a while
+const CALM_MS = 60e3
 const SETTLES = 256 * 1024 // bytes: a larger file takes a moment to be put there
 const IGNORE = /^(\..*|desktop\.ini|thumbs\.db|icon\r|.*~|.*\.tmp|.*\.swp)$/i
 const hash = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex')
@@ -57,6 +59,13 @@ export class OpenFolders {
     // Spaces you stopped keeping as files here: left as you chose.
     this.choices = readSaved(this.choicesFile, { stopped: [] })
     this.queue = Promise.resolve()
+    // Files that are on disk as they are in commonplace, until they change
+    // here: they aren't read again to see. (A sheet's TODAY() on disk is
+    // from when it was last written.)
+    this.same = new Set()
+    drive.engine.on('update', (docId, _update, origin) => { if (origin !== 'disk' && this.same.delete(docId)) this._stir() })
+    this.shown = true // whether someone may be looking (a window is shown)
+    this._stir()
   }
 
   // One thing at a time (a scan, a write, a yes or no), whoever asks.
@@ -68,8 +77,16 @@ export class OpenFolders {
 
   get me () { return this.drive.identity.userId }
 
+  // Something changed: look often for a while.
+  _stir () { this.stirred = Date.now() }
+
   start () {
-    this.timer = setInterval(() => this.syncAll().catch((err) => this.drive.emit('error', err)), SCAN_MS)
+    this.timer = setInterval(() => {
+      const now = Date.now()
+      if (!this.shown && now - this.stirred > CALM_MS && now - this.looked < CALM_SCAN_MS) return
+      this.looked = now
+      this.syncAll().catch((err) => this.drive.emit('error', err))
+    }, SCAN_MS)
     this.timer.unref?.()
     return this.syncAll()
   }
@@ -77,7 +94,11 @@ export class OpenFolders {
   stop () { clearInterval(this.timer) }
 
   _save () {
-    writeWhole(this.file, JSON.stringify(this.state), { mode: 0o600, sync: false })
+    const now = JSON.stringify(this.state)
+    if (now === this.saved) return
+    writeWhole(this.file, now, { mode: 0o600, sync: false })
+    this.saved = now
+    this._stir()
   }
 
   // Whether this space may be Open on a computer: My Drive, spaces I own,
@@ -132,6 +153,7 @@ export class OpenFolders {
       throw err
     }
     this.state[spaceId] = { root, files: {} }
+    this.same.clear()
     this._save()
     await this._sync(spaceId)
     this.drive._changed()
@@ -286,6 +308,7 @@ export class OpenFolders {
   }
 
   async _apply (spaceId, s, c) {
+    this.same.delete(c.docId)
     const file = path.join(s.root, c.rel)
     if (c.kind === 'delete') {
       if (this.drive.files.has(c.docId)) this.drive.trash(c.docId)
@@ -422,10 +445,11 @@ export class OpenFolders {
         if (!st.ready) continue
         name = st.name
       } else if (app?.disk) {
-        const doc = this.drive.getDoc(docId)
-        if (!doc) continue
-        const text = app.disk.read(doc.ydoc)
-        bytes = Buffer.from(text, 'utf8')
+        if (!f || !this.same.has(docId)) {
+          const doc = this.drive.getDoc(docId)
+          if (!doc) continue
+          bytes = Buffer.from(app.disk.read(doc.ydoc), 'utf8')
+        }
         // (Read-only too where I can only view or comment.)
         readOnly = !app.disk.editable || !canEdit(this.drive.engine.access(docId)?.role)
         name = app.disk.ext ? `${entry.title || 'Untitled'}.${app.disk.ext}` : entry.title || 'untitled.txt'
@@ -459,14 +483,17 @@ export class OpenFolders {
         s.files[docId] = { rel, hash: hash(fs.readFileSync(file)), mtime: stat.mtimeMs, size: stat.size, version }
         continue
       }
-      const h = hash(bytes)
+      const h = bytes ? hash(bytes) : f.hash
       // (Unchanged since it was last read from the file: the file stays as
       // it is, even if the document would write it a little differently.)
       if ((f?.hash === h || f?.docHash === h) && f.rel === rel && fs.existsSync(file)) {
         // (Able to edit now, or not any more.)
         if (Boolean(f.readOnly) !== readOnly) { fs.chmodSync(file, readOnly ? 0o444 : 0o644); f.readOnly = readOnly || undefined; if (!readOnly) this._saveBase(docId) }
+        this.same.add(docId)
         continue
       }
+      // (Gone from the disk since it was looked at: next time round.)
+      if (!bytes) { this.same.delete(docId); continue }
       fs.mkdirSync(path.dirname(file), { recursive: true })
       if (fs.existsSync(file)) fs.chmodSync(file, 0o644)
       writeWhole(file, bytes, { sync: false, next: `${file}.tmp` })
@@ -474,6 +501,7 @@ export class OpenFolders {
       const stat = fs.statSync(file)
       s.files[docId] = { rel, hash: h, mtime: stat.mtimeMs, size: stat.size, readOnly: readOnly || undefined, docHash: h }
       if (!readOnly) this._saveBase(docId)
+      this.same.add(docId)
     }
     // Gone from the space (moved away, deleted in commonplace): gone from disk.
     for (const [docId, f] of Object.entries(s.files)) {

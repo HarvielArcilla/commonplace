@@ -70,6 +70,22 @@ export class BlobStore {
     if (!plain) throw new Error($t('A chunk couldn’t be decrypted with this computer’s storage key.'))
     return plain
   }
+  // The piece if it's here and undamaged, or null.
+  whole (hash) {
+    if (!this.has(hash)) return null
+    let data = null
+    try { data = this.read(hash) } catch {}
+    return data && sha256(data) === hash ? data : null
+  }
+
+  // Whether it is, read from the disk now. One that isn't doesn't count as
+  // here any more, so it's fetched again over what's there.
+  check (hash) {
+    if (this.whole(hash)) return true
+    this._gone(hash)
+    return false
+  }
+
   size (hash) { try { return fs.statSync(this._path(hash)).size } catch { return 0 } }
   age (hash) { try { return Date.now() - fs.statSync(this._path(hash)).mtimeMs } catch { return Infinity } }
 
@@ -173,8 +189,10 @@ export class ChunkExchange extends EventEmitter {
       if (!Array.isArray(ask)) return
       const missing = []
       for (const hash of ask.slice(0, MAX_ASK)) {
-        if (typeof hash !== 'string' || !isHex64(hash) || !this.allow(docId, hash) || !this.blobs.has(hash)) { missing.push(hash); continue }
-        this.send(conn, this.T.CHUNK, docId, Buffer.concat([Buffer.from(hash, 'hex'), this.blobs.read(hash)]))
+        if (typeof hash !== 'string' || !isHex64(hash) || !this.allow(docId, hash)) { missing.push(hash); continue }
+        const data = this.blobs.whole(hash)
+        if (!data) { missing.push(hash); continue }
+        this.send(conn, this.T.CHUNK, docId, Buffer.concat([Buffer.from(hash, 'hex'), data]))
       }
       if (missing.length) this.send(conn, this.T.NOCHUNK, docId, Buffer.from(JSON.stringify({ h: missing.filter((h) => typeof h === 'string') })))
     } else if (type === this.T.CHUNK) {

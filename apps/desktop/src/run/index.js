@@ -42,6 +42,8 @@ export class Runs {
     this.dir = null
   }
 
+  get running () { return [...this.sessions.values()].some((s) => s.current) }
+
   // This run's own folder, for the scripts, code and pictures.
   _folder () {
     if (!this.dir) this.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'commonplace-run-'))

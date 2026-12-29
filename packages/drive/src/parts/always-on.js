@@ -23,7 +23,6 @@
 
 import { $t } from '@commonplace/words'
 import { duplexPair } from 'node:stream'
-import crypto from 'node:crypto'
 import { canEdit, deriveDocKeys, isDocId, isHex64, joinMeeting, newerVersion } from '@commonplace/core'
 import { readOrg } from '../orgs.js'
 
@@ -31,8 +30,6 @@ export const KEPT = 'kept' // in a file: relay key -> { how, still, name, by, at
 export const MINE = 'alwaysOn' // in my index: relay key -> { name, token, reads, server, forNew, addedAt }
 const MAX_KEPT = 8 // a file's, at most
 const TEND_MS = 4000 // how often to ask how far along a move is
-const HAS_MS = 15e3 // how long a server may take to say what it has
-const HAS_AT_ONCE = 300 // files
 const HOWS = ['sealed', 'full']
 
 const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '')
@@ -63,8 +60,6 @@ export class AlwaysOnComputers {
     this.relays?.on('closed', () => this._changed())
     this._tendTimers = new Map()
     this._orgKeeps = new Map() // organization -> what it said keeps what
-    this._asking = new Map() // question -> resolve
-    this.engine.on('signal', (space, from, data) => { if (data?.has || data?.hasAll) this._heardHas(space, from, data) })
     this.engine.on('update', (docId) => { if (this.files.get(docId)?.type === 'org') queueMicrotask(() => this._orgKept(docId)) })
   }
 
@@ -186,11 +181,13 @@ export class AlwaysOnComputers {
     const id = this._keptOn(docId)
     const status = this.relays?.status(id) || []
     const people = this.engine.status(this.shared.accessId(id))?.peers || []
-    return this._keptFor(id).map((k) => {
+    // (My home server has whatever I have; an organization says itself who keeps it.)
+    const homes = this.files.get(id)?.type === 'org' ? [] : this.homes().map((h) => ({ key: h.id, name: h.name, how: 'home', still: null, server: null, mine: true, online: h.online, full: h.full, sending: false, lastSyncedAt: h.lastSeenAt, from: null, org: null }))
+    return [...homes, ...this._keptFor(id).map((k) => {
       const relay = status.find((r) => r.key === k.key)
       const there = Boolean(k.how === 'full' ? people.some((p) => p.userId === k.server) : relay?.online)
       return { key: k.key, name: this.mineMap.get(k.key)?.name || k.name, how: k.how, still: k.still, server: k.server, mine: this.mineMap.has(k.key), online: there, full: Boolean(relay?.full), sending: k.how === 'sealed' && there && this.relays.sending(docId, k.key), lastSyncedAt: relay?.lastSyncedAt || null, from: k.on === docId ? null : k.on, org: k.on !== docId && this.files.get(k.on)?.type === 'org' ? this.files.get(k.on).title : null }
-    })
+    })]
   }
 
   // Shared folders, files shared on their own and organizations: whatever
@@ -314,62 +311,18 @@ export class AlwaysOnComputers {
     if (more) this._tendSoonAlwaysOn(key)
   }
 
-  // ---- whether one has it ---------------------------------------------------------
+  // ---- who I can count on ----------------------------------------------------------
 
-  // Who keeps a file that I can count on when my own copy goes: mine, and an
-  // organization's. (Anyone who can edit a folder can say theirs keeps it.)
+  // Who keeps a file that I can count on when my own copy goes (whether.js):
+  // my home server, always-on computers of mine, and an organization's.
+  // (Anyone who can edit a folder can say theirs keeps it.) A home server
+  // counts on nobody: it's the one that's counted on.
   _countedOn (docId) {
-    return this._saysWho(docId).flatMap((on) => this._listed(on).filter((k) => {
+    if (this.isHome) return []
+    return [...this.homes().map((h) => ({ key: h.id, how: 'home', name: h.name })), ...this._saysWho(docId).flatMap((on) => this._listed(on).filter((k) => {
       const mine = this.mineMap.get(k.key)
       return this.files.get(on)?.type === 'org' || (mine && (!is(k, 'full') || k.server === mine.server?.userId))
-    }))
-  }
-
-  // Of these uploaded files, which one of them has all of, as they are on
-  // this computer, asked just now: a relay by its pieces' names, a server as
-  // anyone in the folder would ask another.
-  async hasNow (k, docIds) {
-    if (k.how !== 'full' || k.still) {
-      const out = new Set()
-      for (const id of docIds) if (await this.relays?.checkAll(id, k.key).catch(() => false)) out.add(id)
-      return out
-    }
-    const spaces = new Map()
-    for (const id of docIds) {
-      const v = this.uploads._current(id)
-      if (!v || this.engine.status(id)?.pending) continue
-      const space = this.files.get(id).space || id
-      if (!spaces.has(space)) spaces.set(space, [])
-      spaces.get(space).push([id, v.id])
-    }
-    const said = await Promise.all([...spaces].flatMap(([space, all]) => {
-      const some = []
-      for (let i = 0; i < all.length; i += HAS_AT_ONCE) some.push(this._askHas(space, k.server, all.slice(i, i + HAS_AT_ONCE)))
-      return some
-    }))
-    return new Set(said.flat())
-  }
-
-  _askHas (space, server, files) {
-    return new Promise((resolve) => {
-      const n = crypto.randomBytes(8).toString('hex')
-      const end = (ids) => { clearTimeout(timer); this._asking.delete(n); resolve(ids) }
-      const timer = setTimeout(() => end([]), HAS_MS)
-      timer.unref?.()
-      this._asking.set(n, { server, end: (ids) => end(files.map(([id]) => id).filter((id) => ids.includes(id))) })
-      if (!this.engine.signal(space, { has: files, n }, { userId: server })) end([])
-    })
-  }
-
-  // (from is who the line was proved to be to: core/sync.js.)
-  _heardHas (space, from, { has, hasAll, n }) {
-    if (hasAll) { const asked = this._asking.get(n); if (asked?.server === from.userId && Array.isArray(hasAll)) asked.end(hasAll); return }
-    if (!Array.isArray(has) || !this._keptFor(space).some((k) => k.server === this.identity.userId)) return
-    const mine = has.slice(0, HAS_AT_ONCE).filter((x) => Array.isArray(x)).filter(([id, version]) => {
-      const e = this.files.get(id)
-      return e?.type === 'file' && (e.space || id) === space && this.uploads._current(id)?.id === version && this.uploads.status(id).ready
-    })
-    this.engine.signal(space, { hasAll: mine.map(([id]) => id), n: String(n).slice(0, 32) }, { userId: from.userId, deviceId: from.deviceId })
+    }))]
   }
 
   // ---- the network's side -----------------------------------------------------------

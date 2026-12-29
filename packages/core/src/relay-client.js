@@ -44,6 +44,7 @@ import { fileSecret } from './spaces.js'
 
 const PUTS_IN_FLIGHT = 4 // chunks being sent to one relay at once
 const NO_FILE = ''
+const SURE_NAMES = 32 // pieces it's asked to read at a time
 const ANSWER_MS = 30e3 // how long an always-on computer may take to answer
 
 const AWAY = $t('That computer isn’t reachable right now. Check that it’s on and online.')
@@ -186,23 +187,30 @@ export class RelayClient extends EventEmitter {
     return !store || [...new Set(this.chunksOf(docId))].every((h) => link.known.has(this._chunkName(store, h)))
   }
 
-  // The same, asked of it now and not remembered: before the copy here goes.
+  // The same, asked of it now and not remembered, and read from its disk to
+  // be sure of it: before the copy here goes.
   async checkAll (docId, keyHex) {
     if (!this.hasAll(docId, keyHex)) return false
     const link = this.links.get(keyHex)
     const store = this._store(this.engine.getDoc(docId))
-    const names = [...new Set(this.chunksOf(docId))].map((h) => this._chunkName(store, h))
-    for (let i = 0; i < names.length; i += MAX_NAMES) {
-      const some = names.slice(i, i + MAX_NAMES)
+    const pieces = [...new Set(this.chunksOf(docId))].map((h) => [this._chunkName(store, h), h])
+    for (let i = 0; i < pieces.length; i += SURE_NAMES) {
+      const some = pieces.slice(i, i + SURE_NAMES)
       const have = await new Promise((resolve) => {
         const id = crypto.randomBytes(6).toString('hex')
         const end = (x) => { clearTimeout(timer); link.calls.delete(id); resolve(x) }
         const timer = setTimeout(() => end([]), ANSWER_MS)
         timer.unref?.()
         link.calls.set(id, { kind: 'check', done: end, fail: () => end([]) })
-        link.send({ t: 'chas', box: store.box, names: some, id })
+        link.send({ t: 'chas', box: store.box, names: some.map(([name]) => name), id, sure: true })
       })
-      if (!some.every((n) => have.includes(n))) { link.known.clear(); link.given.delete(docId); this.seedChunks(docId); return false }
+      const bad = some.filter(([name]) => !have.includes(name))
+      if (!bad.length) continue
+      // (Gone or damaged there: it's given them again.)
+      link.given.delete(docId)
+      for (const [name, hash] of bad) { link.known.delete(name); if (!link.puts.some((p) => p.name === name)) link.puts.push({ docId, hash, name }) }
+      this._pumpPuts(link)
+      return false
     }
     return this.hasAll(docId, keyHex)
   }
@@ -575,10 +583,10 @@ export class RelayClient extends EventEmitter {
       const { docId, hash, name } = link.puts.shift()
       const doc = this.engine.getDoc(docId)
       const blobs = this.engine.chunks.blobs
-      if (!doc || !blobs.has(hash) || link.known.has(name)) continue
-      const store = this._store(doc)
+      const piece = doc && !link.known.has(name) ? blobs.whole(hash) : null
+      const store = piece && this._store(doc)
       if (!store) continue
-      const sealed = seal(store.encKey, blobs.read(hash))
+      const sealed = seal(store.encKey, piece)
       const id = crypto.randomBytes(6).toString('hex')
       link.calls.set(id, { kind: 'put', name, docId })
       link.putting++

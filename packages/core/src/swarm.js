@@ -13,6 +13,7 @@ import { dropIfSilent } from './silent.js'
 import fs from 'node:fs'
 import { writeWhole } from './whole.js'
 import Hyperswarm from 'hyperswarm'
+import DHT from 'hyperdht'
 
 const REMEMBER = 100 // nodes kept
 const SAVE_MS = 10 * 60e3
@@ -154,6 +155,9 @@ export class SwarmTransport {
 }
 
 const validNode = (n) => n && typeof n.host === 'string' && /^[0-9a-zA-Z.:-]{1,253}$/.test(n.host) && Number.isInteger(n.port) && n.port > 0 && n.port < 65536
+
+// A computer's address on the network, always the same for the same 32 bytes.
+export const addressFrom = (seed) => DHT.keyPair(seed)
 
 function loadNodes (file) {
   if (!file) return []

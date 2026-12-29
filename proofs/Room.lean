@@ -1,12 +1,15 @@
 /-
 Keeping under a storage limit without losing anything
-(packages/drive/src/room.js).
+(packages/drive/src/room.js), with an always-on computer or a home server
+(packages/drive/src/parts/home.js) that has the rest.
 
 A file's contents are pieces. This computer has some, and an always-on
 computer that keeps the file has some. A piece at a time goes to it, the line
 can go dead between any two, and the file can be changed at any moment. This
 computer moves its copy off only after the always-on computer has said, just
-then, that it has every piece of the file as it is now.
+then, that it has every piece of the file as it is now. It says so after
+reading each from its disk (parts/whether.js), so `there` is what can be read
+there, not what's written down as being there.
 
 Proved, whatever happens in whatever order:
 
@@ -17,6 +20,13 @@ Proved, whatever happens in whatever order:
   stop keeping the file only once whoever stops it has all of it. (That
   person has to have heard of the newest version: the app says so when the
   computer is out of reach.)
+* `shared_never_lost` also covers a home server: my own computers count on it
+  and let go of what it has (`letGo`), a piece on its disk can go bad while
+  another computer still has it (`spoil`), it can stop being the home server,
+  which deletes nothing (`stepDown`), and another can take its place
+  (`stepUp`), all at any time.
+* `list_isnt_enough`: had it answered from a list instead, a file could be
+  lost.
 * `within`: what's taken in is taken in only if it fits, so what's kept never
   goes over the limit, and making room never takes it over either.
 * `cannot_skip`: without an always-on computer that has a piece, a file with
@@ -134,6 +144,18 @@ inductive Move : Shared → Shared → Prop
   | stopKeeping (f : Shared) (a : Nat) : (∀ p ∈ f.now, f.here a p = true) →
       Move f { f with there := fun _ => false }
 
+  /-- A piece there goes bad (its disk), while one of them still has it. -/
+  | spoil (f : Shared) (p : Nat) : (∃ c, f.here c p = true) →
+      Move f { f with there := fun q => !(q == p) && f.there q }
+  /-- Computer `c` was the home server, and is one like the others again: it
+  goes on having what it had, and nobody counts on it any more. -/
+  | stepDown (f : Shared) (c : Nat) :
+      Move f { f with here := fun d p => (d == c && f.there p) || f.here d p, there := fun _ => false }
+  /-- Computer `c` becomes the home server (as well): what it has counts as
+  there, and it lets go of nothing. -/
+  | stepUp (f : Shared) (c : Nat) :
+      Move f { f with here := fun d p => !(d == c) && f.here d p, there := fun p => f.here c p || f.there p }
+
 def SharedSafe (f : Shared) : Prop := ∀ p ∈ f.now, (∃ c, f.here c p = true) ∨ f.there p = true
 
 theorem shared_step {f g : Shared} (safe : SharedSafe f) (m : Move f g) : SharedSafe g := by
@@ -175,6 +197,41 @@ theorem shared_step {f g : Shared} (safe : SharedSafe f) (m : Move f g) : Shared
   | stopKeeping a all =>
     intro p hp
     exact .inl ⟨a, all p hp⟩
+  | spoil q still =>
+    intro p hp
+    by_cases hq : p = q
+    · subst hq
+      exact .inl still
+    · rcases safe p hp with h | h
+      · exact .inl h
+      · right
+        show (!(p == q) && f.there p) = true
+        simp [hq, h]
+  | stepDown c =>
+    intro p hp
+    left
+    rcases safe p hp with ⟨d, h⟩ | h
+    · refine ⟨d, ?_⟩
+      show (_ || f.here d p) = true
+      rw [h, Bool.or_true]
+    · refine ⟨c, ?_⟩
+      show ((c == c && f.there p) || f.here c p) = true
+      simp [h]
+  | stepUp c =>
+    intro p hp
+    rcases safe p hp with ⟨d, h⟩ | h
+    · by_cases hd : d = c
+      · subst hd
+        right
+        show (f.here d p || f.there p) = true
+        rw [h, Bool.true_or]
+      · left
+        refine ⟨d, ?_⟩
+        show (!(d == c) && f.here d p) = true
+        simp [hd, h]
+    · right
+      show (f.here c p || f.there p) = true
+      rw [h, Bool.or_true]
 
 inductive SharedReach : Shared → Prop
   | start (now : List Nat) (c : Nat) (there : Nat → Bool) :
@@ -191,6 +248,21 @@ theorem shared_never_lost {f : Shared} (r : SharedReach f) : SharedSafe f := by
     rw [List.contains_iff_mem.mpr hp]
     simp
   | step _ m ih => exact shared_step ih m
+
+/-- Letting go because of what's on a list, not what can be read: with a piece
+there gone bad, the list still says yes and the file is lost. -/
+theorem list_isnt_enough :
+    ∃ (f : Shared) (listed : Nat → Bool), SharedSafe f ∧ (∀ p ∈ f.now, listed p = true) ∧
+      ¬ SharedSafe { f with here := fun d p => f.here d p && !listed p } := by
+  refine ⟨{ now := [0], here := fun _ _ => true, there := fun _ => false }, fun _ => true, ?_, ?_, ?_⟩
+  · intro p _
+    exact .inl ⟨0, rfl⟩
+  · intro p _
+    rfl
+  · intro bad
+    rcases bad 0 (by simp) with ⟨_, h⟩ | h
+    · exact absurd h (by simp)
+    · exact absurd h (by simp)
 
 /-! ### The limit -/
 

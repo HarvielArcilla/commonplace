@@ -1,19 +1,11 @@
 // Always-on computers, for the app (Settings → Always-on computers): this
 // computer as one (the same thing `commonplace --server` runs, inside the
 // app), and the ones it's paired with (drive/parts/always-on.js).
-//
-// While this computer is one, closing the window leaves commonplace running
-// in the tray, the computer is asked not to doze off, and commonplace can
-// start with it.
+// What keeps commonplace running meanwhile is in stays-on.js.
 
 import { $t } from '@commonplace/words'
-import { app, powerSaveBlocker } from 'electron'
 import { randomBytes } from 'node:crypto'
-import fs from 'node:fs'
-import path from 'node:path'
 import { AlwaysOn, LIMIT_GB, cleanGB } from '@commonplace/server'
-
-const HIDDEN = '--hidden' // started with the computer: no window
 
 export class HereAlwaysOn {
   // read(), write(patch): the app's settings. drive(): the open Drive.
@@ -22,14 +14,13 @@ export class HereAlwaysOn {
   constructor ({ dir, read, write, swarm, apps, version, storageKey, drive, ask, changed }) {
     Object.assign(this, { dir, read, write, swarm, apps, version, storageKey, drive, ask, changed })
     this.box = null
-    this.awake = null
   }
 
   get on () { return Boolean(this.box) }
 
   settings () {
     const s = this.read().alwaysOn || {}
-    return { on: Boolean(s.on), reads: Boolean(s.reads), limitGB: cleanGB(s.limitGB), atLogin: s.atLogin !== false }
+    return { on: Boolean(s.on), reads: Boolean(s.reads), limitGB: cleanGB(s.limitGB) }
   }
 
   // As it was left.
@@ -37,14 +28,13 @@ export class HereAlwaysOn {
 
   async set (patch) {
     const next = { ...this.settings() }
-    for (const k of ['on', 'reads', 'atLogin']) if (k in patch) next[k] = Boolean(patch[k])
+    for (const k of ['on', 'reads']) if (k in patch) next[k] = Boolean(patch[k])
     if ('limitGB' in patch) next.limitGB = cleanGB(patch.limitGB)
     // (Refused while someone has full copies here, so before it's kept.)
     if (this.box && ('reads' in patch || 'limitGB' in patch || 'name' in patch)) await this.box.set({ reads: next.reads, limitGB: next.limitGB, ...(patch.name ? { name: patch.name } : {}) })
     this.write({ alwaysOn: next })
     if (next.on && !this.box) await this._start()
     if (!next.on && this.box) await this.stop({ leaving: true })
-    startWithComputer(next.on && next.atLogin)
     this.changed()
     return this.state()
   }
@@ -56,7 +46,6 @@ export class HereAlwaysOn {
     await box.set({ reads, limitGB })
     box.on('changed', () => this.changed())
     this.box = box
-    this.awake = powerSaveBlocker.start('prevent-app-suspension')
     this.meetDrive()
   }
 
@@ -75,8 +64,6 @@ export class HereAlwaysOn {
     if (!box) return
     if (leaving) await this.drive()?.removeAlwaysOn(box.relay.key)
     this.drive()?.useLocalRelay(null)
-    if (this.awake != null) powerSaveBlocker.stop(this.awake)
-    this.awake = null
     await box.stop()
   }
 
@@ -99,13 +86,12 @@ export class HereAlwaysOn {
   forgetPerson (id) { this.box?.forgetPerson(String(id)); return this.state() }
 
   state () {
-    const { on, reads, limitGB, atLogin } = this.settings()
+    const { on, reads, limitGB } = this.settings()
     const { box } = this
     return {
       on: on && Boolean(box),
       reads,
       limitGB,
-      atLogin,
       limits: LIMIT_GB,
       ...(box ? { ...box.status(), people: box.others(this.drive()?.identity.userId), key: box.relay.key, code: box.code ? { code: box.code.code, expiresAt: box.code.expiresAt, met: Boolean(box.code.met) } : null } : {})
     }
@@ -137,17 +123,4 @@ export class WordsAsker {
 
   // (A window opened, or reloaded, while something was being asked.)
   waiting () { return [...this.open].map(([id, { question }]) => ({ id, ...question })) }
-}
-
-export const startedHidden = () => process.argv.includes(HIDDEN) || (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin)
-
-// Whether commonplace starts when the person signs in to their computer.
-function startWithComputer (on) {
-  if (!app.isPackaged) return
-  if (process.platform !== 'linux') { app.setLoginItemSettings({ openAtLogin: on, args: [HIDDEN] }); return }
-  const file = path.join(app.getPath('appData'), 'autostart', 'commonplace.desktop')
-  if (!on) { fs.rmSync(file, { force: true }); return }
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  const program = process.env.APPIMAGE || process.execPath
-  fs.writeFileSync(file, `[Desktop Entry]\nType=Application\nName=commonplace\nExec="${program.replace(/(["\\$\`])/g, '\\$1')}" ${HIDDEN}\nX-GNOME-Autostart-enabled=true\n`)
 }

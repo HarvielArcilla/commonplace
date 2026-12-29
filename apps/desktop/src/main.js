@@ -73,7 +73,8 @@ import { Updates } from './updates.js'
 import { installedAs } from './self-update.js'
 import { APPS } from '@commonplace/server/apps'
 import { privateNetwork } from '@commonplace/server/run'
-import { HereAlwaysOn, WordsAsker, startedHidden } from './always-on.js'
+import { HereAlwaysOn, WordsAsker } from './always-on.js'
+import { StaysOn, startAgain, startedHidden } from './stays-on.js'
 import { readLook, DEFAULT_PAGE } from '@commonplace/docs/page'
 import { openDocx, openOdt, importRtf } from '@commonplace/docs/convert'
 import { registerComputers } from './ipc/computers.js'
@@ -312,10 +313,22 @@ function askToUnlock () {
   })
 }
 
-// Covers everything until the passphrase is given again. Files go on
-// syncing meanwhile, as they do with the window closed.
+// Locks this computer. If others count on it (stays-on.js), everything is
+// covered until the passphrase is given again, and files go on syncing. Any
+// other computer forgets its key: commonplace closes, and asks for the
+// passphrase as it opens again, so a laptop that's taken while it's on
+// gives away nothing and gets nothing more.
+let forgetting = false
+function forgetKey () {
+  if (staysOn.on || forgetting || videoSaves.open.size || runs?.running) return forgetting
+  forgetting = true
+  for (const w of BrowserWindow.getAllWindows()) w.hide()
+  startAgain()
+  return true
+}
+
 async function lockNow () {
-  if (!lock.on || unlocking) return
+  if (!lock.on || unlocking || forgetKey()) return
   closeBookPages()
   for (const w of BrowserWindow.getAllWindows()) w.hide()
   send('locked')
@@ -328,6 +341,8 @@ async function lockNow () {
 
 function watchIdle () {
   setInterval(() => {
+    // (Covered because something was still being made: once that's done.)
+    if (unlocking && drive) { forgetKey(); return }
     const minutes = lock.on ? lock.idleMinutes : 0
     // (Not while a video or a call is heard, or slides are up.)
     if (!minutes || unlocking || powerMonitor.getSystemIdleTime() < minutes * 60 || win?.webContents.isCurrentlyAudible() || BrowserWindow.getAllWindows().filter((w) => !isBookPages(w)).length > 1) return
@@ -413,7 +428,7 @@ function createWindow ({ hidden = false } = {}) {
     send('tab:key', ...does)
   })
   const emptied = () => { closeBookPages(); windowReady = false; for (const id of seeing) seen(id); openDocs.clear() }
-  win.on('closed', () => { emptied(); win = null })
+  win.on('closed', () => { emptied(); win = null; tell?.all([]) })
   comeBack(win, emptied)
 }
 
@@ -761,6 +776,7 @@ const main = {
   get mapTiles () { return mapTiles },
   get drive () { return drive },
   get hereOn () { return hereOn },
+  get staysOn () { return staysOn },
   get words () { return words },
   get backups () { return backups },
   get win () { return win },
@@ -1389,6 +1405,16 @@ let hereOn = null // this computer as one
 let words = null // asks whether two screens show the same words
 let tray = null
 
+// Whether others count on this computer: my other computers, or people it
+// keeps files for.
+const staysOn = new StaysOn({ read: readSettings, write: writeSettings, counted: () => hereOn?.on || drive?.isHome })
+// With no window to see, files on disk are looked at less often
+// (drive/open-folders.js).
+function lookedAt () { if (drive) drive.openFolders.shown = BrowserWindow.getAllWindows().some((w) => w.isVisible() && !w.isMinimized()) }
+app.on('browser-window-created', (_e, w) => { for (const on of ['show', 'hide', 'minimize', 'restore', 'closed']) w.on(on, () => setImmediate(lookedAt)) })
+
+function countedOnChanged () { staysOn.update(); updateTray() }
+
 // Resolves to whether the person said they match; no longer waits once
 // signal says it's over.
 function askWords (question, signal) {
@@ -1397,13 +1423,14 @@ function askWords (question, signal) {
   return asked.answer
 }
 
-// While this computer is an always-on one, commonplace lives on in the tray
-// when its window closes.
+// While others count on this computer, commonplace lives on in the tray when
+// its window closes.
 function updateTray () {
-  if (!hereOn?.on) { tray?.destroy(); tray = null; return }
-  if (tray) return
+  if (!staysOn.on) { tray?.destroy(); tray = null; return }
+  const says = drive?.isHome ? $t('commonplace is your home server') : $t('commonplace is keeping files for others')
+  if (tray) { tray.setToolTip(says); return }
   tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }))
-  tray.setToolTip($t('commonplace is keeping files for others'))
+  tray.setToolTip(says)
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: $t('Open commonplace'), click: showWindow },
     { type: 'separator' },
@@ -1459,13 +1486,14 @@ async function startDrive () {
     n.show()
   })
   drive.on('room', () => send('room:changed'))
+  drive.on('home', () => { countedOnChanged(); send('home:changed') })
   drive.on('chat', (spaceId) => send('chat:changed', spaceId))
   drive.on('cards', (projectId, update, origin) => { if (origin !== 'renderer') send('cards:update', projectId, update) })
   drive.on('notes', (fileId) => send('notes:changed', fileId))
-  drive.engine.on('signal', (docId, from, data) => { if (!data?.has && !data?.hasAll && drive.files.get(docId)?.type !== 'org') send('call:signal', docId, from, data) })
+  drive.engine.on('signal', (docId, from, data) => { if (!data?.has && !data?.hasAll && !data?.reading && drive.files.get(docId)?.type !== 'org') send('call:signal', docId, from, data) })
   tell?.stop()
   tell = new TellWindow(() => ({ files: drive.listAgain(), rest: [drive.me(), drive.listFolders(), drive.activity.unread(), drive.orgs()] }), (...args) => send('drive:changed', ...args))
-  drive.on('changed', () => tell.soon())
+  drive.on('changed', () => { if (win) tell.soon() }) // (one that opens asks for it all)
   // Mentions, replies and comments on my files: a notification, unless I'm
   // looking at that very file.
   drive.activity.on('new', (items) => {
@@ -1573,12 +1601,13 @@ app.whenReady().then(async () => {
   servePages(() => drive, () => localDocs, path.join(app.getPath('userData'), 'kept-by-pages'))
   serveLocal(() => localFolders)
   words = new WordsAsker({ send, show: () => showWindow() })
-  hereOn = new HereAlwaysOn({ dir: path.join(app.getPath('userData'), 'always-on'), read: readSettings, write: writeSettings, swarm: ownSwarm, apps: APPS, version: app.getVersion(), storageKey: () => storageKey, drive: () => drive, ask: (question) => words.ask(question), changed: () => { send('here:changed', hereOn.state()); updateTray() } })
+  hereOn = new HereAlwaysOn({ dir: path.join(app.getPath('userData'), 'always-on'), read: readSettings, write: writeSettings, swarm: ownSwarm, apps: APPS, version: app.getVersion(), storageKey: () => storageKey, drive: () => drive, ask: (question) => words.ask(question), changed: () => { send('here:changed', { ...hereOn.state(), atLogin: staysOn.atLogin }); countedOnChanged() } })
   lock = new Lock(app.getPath('userData'))
   if (!await openOwnDrive()) return
   await hereOn.resume().catch((err) => console.error('[commonplace] always-on', err))
-  updateTray()
-  if (!hereOn.on || !startedHidden()) createWindow()
+  countedOnChanged()
+  if (!staysOn.on || !startedHidden()) createWindow()
+  lookedAt()
   watchIdle()
   updates.start()
   drive.policy.onChange(() => updates.check()) // checking turned on, or following main
@@ -1587,9 +1616,9 @@ app.whenReady().then(async () => {
 })
 
 // Closing the window quits, on every platform, and files stop syncing until
-// commonplace is opened again; unless this computer is an always-on one,
-// which keeps running in the tray.
-app.on('window-all-closed', () => { if (!hereOn?.on && drive && !unlocking) app.quit() })
+// commonplace is opened again; unless others count on this computer, which
+// keeps running in the tray.
+app.on('window-all-closed', () => { if (!staysOn.on && drive && !unlocking) app.quit() })
 
 let stopping = false
 const QUIT_MS = 10e3 // to close everything in
@@ -1605,7 +1634,7 @@ app.on('before-quit', (event) => {
   // forever: a line that never answers doesn't keep the app from quitting.)
   const closed = Promise.all([databases.destroy(), localDocs?.destroy(), (mail?.destroy(), drive.stop()), hereOn?.stop()]).catch(() => {})
   Promise.race([closed, new Promise((resolve) => setTimeout(resolve, QUIT_MS))]).finally(() => {
-    updates?.installOnQuit() // (a new version that's downloaded goes in now)
+    if (!forgetting) updates?.installOnQuit() // (a new version that's downloaded goes in now)
     app.quit()
   })
 })
