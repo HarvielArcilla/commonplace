@@ -154,6 +154,7 @@ function eventOf (e) {
     skip,
     reminder: start.allDay ? null : reminderOf(e) ? Math.round(-reminderOf(e).ms / 60000) : null,
     color: COLORS[Math.max(0, color)],
+    ...(/^TRANSPARENT$/i.test(one(e, 'TRANSP')?.value.trim() || '') ? { busy: false } : start.allDay && /^OPAQUE$/i.test(one(e, 'TRANSP')?.value.trim() || '') ? { busy: true } : {}),
     ...(one(e, 'ORGANIZER') ? { from: address(one(e, 'ORGANIZER')) } : {}),
     ...(Number(one(e, 'SEQUENCE')?.value) ? { number: Number(one(e, 'SEQUENCE').value) } : {}),
     ...(one(e, ASKED.split(':')[0]) ? { asked: true } : {}),
@@ -185,7 +186,13 @@ function readAll (text) {
 // says besides (invites.js).
 export const eventsIn = (text) => parse(text).events.map((at) => ({ uid: (one(at, 'UID')?.value || '').trim(), event: eventOf(at) })).filter((e) => e.uid && e.event)
 
-const isCalendar = (text) => /^\s*BEGIN:VCALENDAR/i.test(text)
+// A file's events, by id: Map(id -> event). uidOf: what an event goes by
+// everywhere else.
+export const readEvents = (text) => new Map([...readAll(text).events].map(([id, x]) => [id, x.event]))
+export const uidOf = (id) => { const uid = id.split(' at ')[0]; return /@/.test(uid) ? uid : uid + OURS }
+export const emptyCalendar = () => `${lines(['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//commonplace//commonCalendar//EN', 'CALSCALE:GREGORIAN'])}END:VCALENDAR\n`
+
+export const isCalendar = (text) => /^\s*BEGIN:VCALENDAR/i.test(text)
 
 // Adds every event in an .ics file to a calendar. Returns { added,
 // simplified }: how many repeat in a way that couldn't be kept.
@@ -218,14 +225,20 @@ export function updateFromIcs (ydoc, bytes) {
 
 export async function saveIcs (bytes, base, now) {
   const { text, like } = decodeFile(bytes)
+  const after = rewriteEvents(text, changedRecords(base.getMap(EVENTS), now.getMap(EVENTS)))
+  return after === text ? bytes : encodeFile(after, like)
+}
+
+// A file's text, with its events deleted, added and changed as
+// changedRecords says.
+export function rewriteEvents (text, { gone, fresh, changed }) {
+  if (!gone.length && !fresh.length && !changed.length) return text
   const { events, end } = readAll(text)
-  const { gone, fresh, changed } = changedRecords(base.getMap(EVENTS), now.getMap(EVENTS))
-  if (!gone.length && !fresh.length && !changed.length) return bytes
   const edits = []
   for (const id of gone) { const at = events.get(id)?.at; if (at) edits.push({ from: at.from, to: at.to, text: '' }) }
   for (const { id, was, now: is, fields } of changed) { const at = events.get(id)?.at; if (at) edits.push(...change(at, was, is, new Set(fields))) }
   if (fresh.length) edits.push({ from: end, to: end, text: fresh.map((x) => newEvent(x.id, x.now)).join('') })
-  return encodeFile(splice(text, edits), like)
+  return splice(text, edits)
 }
 
 // ---- writing -----------------------------------------------------------------------
@@ -248,9 +261,11 @@ const ruleLine = (e, like) => {
 }
 const alarm = (e) => (e.reminder == null || e.allDay ? [] : ['BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${escape(e.title)}`, `TRIGGER:-PT${Number(e.reminder)}M`, 'END:VALARM'])
 
+const transp = (e) => (typeof e.busy === 'boolean' ? `TRANSP:${e.busy ? 'OPAQUE' : 'TRANSPARENT'}` : null)
+
 function newEvent (id, e) {
   if (!e.start) return ''
-  return lines(['BEGIN:VEVENT', `UID:${e.uid || (/@/.test(id) ? id : id + OURS)}`, `DTSTAMP:${utcStamp(new Date())}`, timeLine('DTSTART', e, e.start), e.end && timeLine('DTEND', e, e.end), `SUMMARY:${escape(e.title)}`, e.location && `LOCATION:${escape(e.location)}`, e.notes && `DESCRIPTION:${escape(e.notes)}`, ruleLine(e), ...(e.skip || []).map((key) => timeLine('EXDATE', e, key)), COLORS.indexOf(e.color) > 0 && `COLOR:${COLOR_NAMES[COLORS.indexOf(e.color)]}`, e.from && `ORGANIZER;${named(e.fromName, e.from)}`, ...guestKeys(e).map((k) => guestLine(k, e[k])), e.number && `SEQUENCE:${e.number}`, e.asked && ASKED, e.off && 'STATUS:CANCELLED', ...alarm(e), 'END:VEVENT'])
+  return lines(['BEGIN:VEVENT', `UID:${e.uid || (/@/.test(id) ? id : id + OURS)}`, `DTSTAMP:${utcStamp(new Date())}`, timeLine('DTSTART', e, e.start), e.end && timeLine('DTEND', e, e.end), `SUMMARY:${escape(e.title)}`, e.location && `LOCATION:${escape(e.location)}`, e.notes && `DESCRIPTION:${escape(e.notes)}`, ruleLine(e), ...(e.skip || []).map((key) => timeLine('EXDATE', e, key)), COLORS.indexOf(e.color) > 0 && `COLOR:${COLOR_NAMES[COLORS.indexOf(e.color)]}`, transp(e), e.from && `ORGANIZER;${named(e.fromName, e.from)}`, ...guestKeys(e).map((k) => guestLine(k, e[k])), e.number && `SEQUENCE:${e.number}`, e.asked && ASKED, e.off && 'STATUS:CANCELLED', ...alarm(e), 'END:VEVENT'])
 }
 
 // The lines of an event that say something else now.
@@ -278,6 +293,7 @@ function change (at, was, is, fields) {
     for (const k of have) if (!had.has(k)) add.push(timeLine('EXDATE', is, k, like))
   }
   if (fields.has('color')) set('COLOR', COLORS.indexOf(is.color) > 0 ? `COLOR:${COLOR_NAMES[COLORS.indexOf(is.color)]}` : null)
+  if (fields.has('busy')) set('TRANSP', transp(is))
   if (fields.has('reminder')) {
     const r = reminderOf(at)
     if (is.reminder == null) for (const x of remindersOf(at)) edits.push({ from: x.a.from, to: x.a.to, text: '' })

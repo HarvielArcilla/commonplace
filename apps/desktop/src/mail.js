@@ -4,7 +4,6 @@
 
 import { $t } from '@commonplace/words'
 import path from 'node:path'
-import { safeStorage } from 'electron'
 import { parseMessage, splitMbox, fromEmlx, attachmentOf, quietHtml, MAX_MESSAGES, MAX_TEXT, MAX_HTML } from '@commonplace/mail/parse'
 import { tryAccount, syncMailbox, explain, client, listen, secureFor } from '@commonplace/mail/imap'
 import { applyRules, filedNow } from '@commonplace/mail/filing'
@@ -12,6 +11,7 @@ import { trySmtp } from '@commonplace/mail/send'
 import { readAccount, setAccount, messagesMap } from '@commonplace/mail/model'
 import { canEdit, readSaved, writeSaved } from '@commonplace/core'
 import { Outbox } from './mail-send.js'
+import { keychainUsable, seal, unseal } from './keychain.js'
 import { createRequire } from 'node:module'
 import { PSTFile } from 'pst-extractor'
 
@@ -153,9 +153,8 @@ export class Mail {
   async key (docId) {
     const has = this.signIn(docId)
     if (!has?.sealed) return null
-    let words
-    try { words = safeStorage.decryptString(Buffer.from(has.sealed, 'base64')) } catch { return null }
-    if (!has.provider) return words
+    const words = unseal(has.sealed)
+    if (!words || !has.provider) return words
     // (Renewed once, however many ask: a provider may only take it once.)
     if (!this.renewing.has(docId)) {
       const kept = JSON.parse(words)
@@ -416,9 +415,3 @@ export class Mail {
 }
 
 export { MAX_MESSAGES }
-
-const seal = (words) => safeStorage.encryptString(words).toString('base64')
-
-function keychainUsable () {
-  return safeStorage.isEncryptionAvailable() && !(process.platform === 'linux' && safeStorage.getSelectedStorageBackend?.() === 'basic_text')
-}

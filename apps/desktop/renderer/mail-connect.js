@@ -3,7 +3,7 @@
 
 import { $t } from '@commonplace/words'
 import { readAccount, smtpFor } from '@commonplace/mail/model'
-import { cleanError, dialog, el, toast } from './ui.js'
+import { dialog, el, toast } from './ui.js'
 import { signInWith } from './web-account.js'
 import { cp } from './state.js'
 
@@ -99,16 +99,11 @@ async function withPassword (v, { fresh = false } = {}) {
       el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'others', checked: v.status.others || null }), $t('Let others in this mailbox send from this computer without asking')),
       el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'acts', checked: v.status.here ? v.status.acts || null : true }), $t('Mark as read, move and delete in the account too'))
     ],
-    validate: (d) => (!d.user.trim() ? $t('Enter the email address.') : !d.password ? $t('Enter the password.') : !d.host.trim() ? $t('Enter the mail server.') : null)
+    validate: (d) => (!d.user.trim() ? $t('Enter the email address.') : !d.password ? $t('Enter the password.') : !d.host.trim() ? $t('Enter the mail server.') : null),
+    doing: (d) => cp.mailConnect(v.o.docId, { ...d, port: Number(d.port) || 993, smtpPort: Number(d.smtpPort) || 465 })
   })
   if (res?.action !== 'confirm') return notConnected(v, fresh)
-  toast($t('Signing in…'))
-  try {
-    const got = await cp.mailConnect(v.o.docId, { ...res.data, port: Number(res.data.port) || 993, smtpPort: Number(res.data.smtpPort) || 465 })
-    connected(v, res.data.user.trim(), got)
-  } catch (err) {
-    toast(cleanError(err), null, { timeout: 8000 })
-  }
+  connected(v, res.data.user.trim(), res.did)
   v.status = await cp.mailStatus(v.o.docId).catch(() => v.status)
   v.redraw()
 }

@@ -41,6 +41,7 @@ import { Databases } from './databases.js'
 import { Typesetter } from './tex/index.js'
 import { mergeContacts } from '@commonplace/contacts/model'
 import { parseVcf } from '@commonplace/contacts/vcard'
+import { Calendars } from './calendars.js'
 import { WebSignIn } from './web-sign-in.js'
 import { Mail } from './mail.js'
 import { importIcs } from '@commonplace/calendar/ics'
@@ -122,6 +123,7 @@ let updates = null
 let drive = null
 let tell = null // tells the window what changed (tell-window.js)
 let mail = null // commonMail's sign-ins and fetching, here (mail.js)
+let calendars = null // calendars kept in step with ones online (calendars.js)
 let webSignIn = null // signing in with Microsoft or Google (web-sign-in.js)
 let localFolders = null // On this computer: folders shown as they are
 const databases = new Databases()
@@ -761,6 +763,7 @@ const main = {
   get win () { return win },
   get mail () { return mail },
   get webSignIn () { return webSignIn },
+  get calendars () { return calendars },
   get localFolders () { return localFolders },
   get localDocs () { return localDocs },
   get ai () { return ai },
@@ -1430,6 +1433,8 @@ async function startDrive () {
   drive.on('error', (err) => console.error('[commonplace]', err))
   webSignIn = new WebSignIn({ open: openExternal, saved: { get: () => readSettings().signInApps || {}, set: (signInApps) => writeSettings({ signInApps }) } })
   mail = new Mail(drive, webSignIn)
+  calendars?.destroy()
+  calendars = new Calendars(drive, webSignIn)
   await localDocs?.destroy()
   localFolders = new LocalFolders({ dataDir: app.getPath('userData'), trash: (p) => shell.trashItem(p) })
   localDocs = new LocalDocs({ folders: localFolders, apps: drive.appsByType, send })

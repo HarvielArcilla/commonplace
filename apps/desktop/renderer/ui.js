@@ -157,8 +157,11 @@ export function openMenu (anchor, items, { align = 'start', label } = {}) {
 // extraActions: [{ label, value, danger, saves }]; one that `saves` checks and
 // returns what was filled in, as confirm does.
 // confirm: null for one that only closes (its buttons are in its body).
+// doing(data): what confirming does, while it stays open; what it gives back
+// is the result's `did`, and if it fails the reason is shown and nothing
+// that was filled in is lost.
 // required: Escape doesn't close it (for something that must be read).
-export function dialog ({ title, body, fields = [], confirm = $t('Save'), cancel = $t('Cancel'), danger = false, extraActions = [], validate, wide = false, required = false }) {
+export function dialog ({ title, body, fields = [], confirm = $t('Save'), cancel = $t('Cancel'), danger = false, extraActions = [], validate, doing = null, wide = false, required = false }) {
   return new Promise((resolve) => {
     const error = el('p', { class: 'error', role: 'alert' })
     const form = el('form', { method: 'dialog', novalidate: true },
@@ -173,12 +176,21 @@ export function dialog ({ title, body, fields = [], confirm = $t('Save'), cancel
         confirm ? el('button', { type: 'submit', class: `btn ${danger ? 'btn-danger-solid' : 'btn-primary'}` }, confirm) : null))
     const d = el('dialog', { class: `dialog${wide ? ' dialog-wide' : ''}` }, form)
     let result = null
-    const fill = (action) => {
+    let busy = false
+    const fill = async (action) => {
+      if (busy) return
       const data = Object.fromEntries(new FormData(form))
       for (const box of form.querySelectorAll('input[type=checkbox][name]')) data[box.name] = box.checked
       const problem = validate?.(data)
       if (problem) { error.textContent = problem; return }
-      result = { action, data }
+      let did
+      if (doing && action === 'confirm') {
+        busy = true
+        form.classList.add('doing')
+        try { did = await doing(data) } catch (err) { if (d.open) error.textContent = cleanError(err); return } finally { busy = false; form.classList.remove('doing') }
+        if (!d.open) return
+      }
+      result = { action, data, did }
       d.close()
     }
     form.addEventListener('submit', (e) => { e.preventDefault(); fill('confirm') })

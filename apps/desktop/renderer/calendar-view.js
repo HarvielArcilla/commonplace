@@ -1,4 +1,4 @@
-// commonCalendar window: a month or a week, events you can add, open,
+// commonCalendar window: a month, a week, a day or a list of what's coming, events you can add, open,
 // change and drag to another day. Everything edits the file's Y.Doc through
 // @commonplace/calendar/model; times show in this computer's time zone.
 
@@ -7,7 +7,7 @@ import { $t, locale } from '@commonplace/words'
 import * as Y from 'yjs'
 import {
   occurrences, addEvent, updateEvent, moveEvent, deleteEvent, skipOccurrence, readEvent, dayKey, fromDayKey, addDays,
-  COLORS, REPEATS, EVENTS, sayRepeat
+  COLORS, REPEATS, EVENTS, ONLINE, readOnline, sayRepeat
 } from '@commonplace/calendar/model'
 import { readRule, writeRule } from '@commonplace/calendar/rules'
 import { $, el, svg, dialog, selectField, toast, cleanError } from './ui.js'
@@ -18,6 +18,7 @@ import { guestFields, guestsOf, SAYS } from '@commonplace/calendar/invites'
 import { peopleIn, typedAs } from '@commonplace/mail/drafts'
 import { contacts } from './people.js'
 import { dateChip, month, monthName, monthSpan, takesDates, weekStart } from './dates.js'
+import { findTime, onlineSection, watchOnline } from './calendar-online.js'
 import { META } from '@commonplace/core/container'
 
 export const ICON = {
@@ -29,6 +30,8 @@ export const ICON = {
 }
 const VIEW_KEY = 'commonplace.calendarView'
 const HIDDEN_KEY = 'commonplace.calendarHidden'
+const LAYOUTS = { month: $t('Month'), week: $t('Week'), day: $t('Day'), agenda: $t('Agenda') }
+const AGENDA = 60 // days
 const HOUR_PX = 44
 const DRAG = 'application/x-commonplace-event'
 const REMINDERS = [['', $t('No reminder')], ['0', $t('At start time')], ['5', $t('5 minutes before')], ['10', $t('10 minutes before')], ['30', $t('30 minutes before')], ['60', $t('1 hour before')], ['1440', $t('1 day before')]]
@@ -38,7 +41,7 @@ export function mountCalendar (o) {
     o,
     ydoc: o.ydoc,
     writable: true,
-    layout: (() => { try { return localStorage.getItem(VIEW_KEY) === 'week' ? 'week' : 'month' } catch { return 'month' } })(),
+    layout: (() => { try { return LAYOUTS[localStorage.getItem(VIEW_KEY)] ? localStorage.getItem(VIEW_KEY) : 'month' } catch { return 'month' } })(),
     cursor: new Date(), // a day in the period shown
     // Your projects' dates (dates.js), beside this calendar's events: only
     // you see them here, each project yours to show or hide.
@@ -52,8 +55,14 @@ export function mountCalendar (o) {
   let frame = 0
   const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; render(v); o.refreshMargin() }) }
   o.ydoc.getMap(EVENTS).observeDeep(schedule)
+  // (One that only follows another can be read here, by whoever could change it.)
+  v.may = true
+  const hold = () => { v.writable = v.may && !readOnline(o.ydoc)?.readOnly; schedule() }
+  o.ydoc.getMap(ONLINE).observe(hold)
+  hold()
+  v.online = watchOnline(o, () => render(v))
   // Keep "now" current in the week view.
-  const tick = setInterval(() => { if (v.layout === 'week') render(v) }, 60e3)
+  const tick = setInterval(() => { if (hours(v)) render(v) }, 60e3)
   const onKey = (e) => {
     if (!v.writable || e.target.closest?.('input, textarea, select, dialog')) return
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? v.undo.redo() : v.undo.undo() }
@@ -72,16 +81,16 @@ export function mountCalendar (o) {
   let loading = 0
   const loadSoon = () => { loading ||= setTimeout(() => { loading = 0; v.load() }, 400) }
   window.addEventListener('commonplace:files', loadSoon)
-  v.destroy = () => { cancelAnimationFrame(frame); o.ydoc.getMap(EVENTS).unobserveDeep(schedule); clearInterval(tick); clearTimeout(loading); window.removeEventListener('commonplace:files', loadSoon); document.removeEventListener('keydown', onKey); v.undo.destroy() }
+  v.destroy = () => { o.ydoc.getMap(ONLINE).unobserve(hold); v.online.stop(); cancelAnimationFrame(frame); o.ydoc.getMap(EVENTS).unobserveDeep(schedule); clearInterval(tick); clearTimeout(loading); window.removeEventListener('commonplace:files', loadSoon); document.removeEventListener('keydown', onKey); v.undo.destroy() }
   renderToolbar(v)
   render(v)
-  if (v.layout === 'week') requestAnimationFrame(() => { const s = v.root.querySelector('.week-scroll'); if (s) s.scrollTop = HOUR_PX * 7.5 })
+  toMorning(v)
 
   return {
     focus: () => {},
     margin: { element: v.margin },
-    sight: { surface: () => v.root, place: () => ({ layout: v.layout, day: +v.cursor, top: v.root.querySelector('.week-scroll')?.scrollTop ?? null }), go (p) { if (v.layout !== p.layout || +v.cursor !== p.day) { v.layout = p.layout === 'week' ? 'week' : 'month'; v.cursor = new Date(p.day); render(v) } const s = v.root.querySelector('.week-scroll'); if (s && p.top != null) s.scrollTop = p.top } },
-    setEditable (writable) { if (writable !== v.writable) { v.writable = writable; render(v) } },
+    sight: { surface: () => v.root, place: () => ({ layout: v.layout, day: +v.cursor, top: v.root.querySelector('.week-scroll')?.scrollTop ?? null }), go (p) { if (v.layout !== p.layout || +v.cursor !== p.day) { v.layout = LAYOUTS[p.layout] ? p.layout : 'month'; v.cursor = new Date(p.day); render(v) } const s = v.root.querySelector('.week-scroll'); if (s && p.top != null) s.scrollTop = p.top } },
+    setEditable (writable) { if (writable !== v.may) { v.may = writable; hold() } },
     notes () {
       const now = new Date()
       const next = occurrences(v.ydoc, now, addDays(now, 365))[0]
@@ -125,12 +134,16 @@ function when (occ) {
 // ---- drawing ---------------------------------------------------------------------
 
 // The days on screen, first and last.
-const shownSpan = (v) => (v.layout === 'month' ? monthSpan(v.cursor) : [dayKey(weekStart(v.cursor)), dayKey(addDays(weekStart(v.cursor), 6))])
+const hours = (v) => v.layout === 'week' || v.layout === 'day'
+// (All but a month: the first day, and how many.)
+const daysShown = (v) => (v.layout === 'week' ? [weekStart(v.cursor), 7] : [new Date(v.cursor.getFullYear(), v.cursor.getMonth(), v.cursor.getDate()), v.layout === 'day' ? 1 : AGENDA])
+const shownSpan = (v) => { if (v.layout === 'month') return monthSpan(v.cursor); const [first, n] = daysShown(v); return [dayKey(first), dayKey(addDays(first, n - 1))] }
+const toMorning = (v) => { if (hours(v)) requestAnimationFrame(() => { const s = v.root.querySelector('.week-scroll'); if (s) s.scrollTop = HOUR_PX * 7.5 }) }
 
 function render (v) {
   if (v.loaded !== shownSpan(v).join()) v.load()
   const scroll = v.root.querySelector('.week-scroll')?.scrollTop
-  v.root.replaceChildren(head(v), v.layout === 'week' ? weekGrid(v) : monthGrid(v))
+  v.root.replaceChildren(head(v), v.layout === 'month' ? monthGrid(v) : v.layout === 'agenda' ? agenda(v) : hourGrid(v))
   if (scroll != null) { const s = v.root.querySelector('.week-scroll'); if (s) s.scrollTop = scroll }
   badges(v.root, '.cal-event[data-event]', 'data-event', v.commentCounts)
   drawMargin(v)
@@ -155,8 +168,8 @@ function drawMargin (v) {
   const month = v.mini || new Date(v.cursor.getFullYear(), v.cursor.getMonth(), 1)
   const first = weekStart(month)
   const busy = new Set(occurrences(v.ydoc, first, addDays(first, 42)).map((x) => dayKey(x.start)))
-  const shownFrom = v.layout === 'month' ? new Date(v.cursor.getFullYear(), v.cursor.getMonth(), 1) : weekStart(v.cursor)
-  const shownTo = v.layout === 'month' ? new Date(v.cursor.getFullYear(), v.cursor.getMonth() + 1, 1) : addDays(shownFrom, 7)
+  const [shownFrom, n] = v.layout === 'month' ? [null, 0] : daysShown(v)
+  const shownTo = shownFrom && addDays(shownFrom, n)
   const flip = (by) => { v.mini = new Date(month.getFullYear(), month.getMonth() + by, 1); drawMargin(v) }
   const weekdays = Array.from({ length: 7 }, (_, i) => addDays(first, i).toLocaleDateString(locale(), { weekday: 'narrow' }))
   const days = Array.from({ length: 42 }, (_, i) => {
@@ -164,7 +177,7 @@ function drawMargin (v) {
     const key = dayKey(d)
     return el('button', {
       type: 'button',
-      class: ['mini-day', d.getMonth() !== month.getMonth() && 'other', key === today && 'today', v.layout === 'week' && d >= shownFrom && d < shownTo && 'shown', busy.has(key) && 'busy'].filter(Boolean).join(' '),
+      class: ['mini-day', d.getMonth() !== month.getMonth() && 'other', key === today && 'today', hours(v) && d >= shownFrom && d < shownTo && 'shown', busy.has(key) && 'busy'].filter(Boolean).join(' '),
       'aria-label': d.toLocaleDateString(locale(), { weekday: 'long', month: 'long', day: 'numeric' }) + (busy.has(key) ? $t(', has events') : ''),
       onclick: () => goTo(v, d)
     }, String(d.getDate()))
@@ -195,21 +208,21 @@ function drawMargin (v) {
     el('p', { class: 'margin-heading' }, $t('Show dates from')),
     ...places.map(([id, name]) => el('label', { class: 'nav-check', title: $t('Only you see these here') }, el('input', { type: 'checkbox', checked: !v.hidden.has(id) || null, onchange: (e) => show(id, e.target.checked) }), el('span', {}, name))))
 
-  v.margin.replaceChildren(mini, upcoming, projects)
+  v.margin.replaceChildren(...[mini, v.layout === 'agenda' ? null : upcoming, projects, onlineSection(v)].filter(Boolean))
 }
 
 // Moving around is for everyone, so it's here rather than in the toolbar
 // (which people who can only view don't get).
 function head (v) {
   const go = (by) => {
-    v.cursor = v.layout === 'month' ? new Date(v.cursor.getFullYear(), v.cursor.getMonth() + by, 1) : addDays(v.cursor, 7 * by)
+    v.cursor = v.layout === 'month' ? new Date(v.cursor.getFullYear(), v.cursor.getMonth() + by, 1) : addDays(v.cursor, { week: 7, day: 1, agenda: 30 }[v.layout] * by)
     turn(v, by)
   }
   const setLayout = (layout) => {
     v.layout = layout
     try { localStorage.setItem(VIEW_KEY, layout) } catch {}
     turn(v)
-    if (layout === 'week') requestAnimationFrame(() => { const s = v.root.querySelector('.week-scroll'); if (s) s.scrollTop = HOUR_PX * 7.5 })
+    toMorning(v)
   }
   const nav = (label, icon, fn) => el('button', { type: 'button', class: 'tool', title: label, 'aria-label': label, onclick: fn }, svg(icon))
   return el('header', { class: 'cal-head' },
@@ -218,14 +231,14 @@ function head (v) {
     nav($t('Next'), ICON.next, () => go(1)),
     el('h2', { class: 'cal-period' }, periodLabel(v)),
     el('div', { class: 'seg', role: 'group', 'aria-label': $t('Show') },
-      el('button', { type: 'button', 'aria-pressed': String(v.layout === 'month'), onclick: () => setLayout('month') }, $t('Month')),
-      el('button', { type: 'button', 'aria-pressed': String(v.layout === 'week'), onclick: () => setLayout('week') }, $t('Week'))))
+      ...Object.entries(LAYOUTS).map(([layout, name]) => el('button', { type: 'button', 'aria-pressed': String(v.layout === layout), onclick: () => setLayout(layout) }, name))))
 }
 
 function periodLabel (v) {
   if (v.layout === 'month') return monthName(v.cursor)
-  const start = weekStart(v.cursor)
-  const end = addDays(start, 6)
+  if (v.layout === 'day') return v.cursor.toLocaleDateString(locale(), { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
+  const [start, n] = daysShown(v)
+  const end = addDays(start, n - 1)
   return new Intl.DateTimeFormat(locale(), { year: 'numeric', month: 'short', day: 'numeric' }).formatRange(start, end)
 }
 
@@ -234,7 +247,7 @@ function monthGrid (v) {
   const occs = occurrences(v.ydoc, fromDayKey(from), addDays(fromDayKey(to), 1))
   return month(v.cursor, {
     cell: (day, key) => [...datesOn(v, key).map((x) => dateChip(x, { where: true })), ...occs.filter((o) => o.start < addDays(day, 1) && o.end > day).map((o) => eventChip(v, o, day))],
-    more: (day) => { v.layout = 'week'; v.cursor = day; render(v) },
+    more: (day) => { v.layout = 'day'; v.cursor = day; turn(v); toMorning(v) },
     add: v.writable ? (day) => editDialog(v, null, { day }) : null,
     ready: (node, day) => { if (v.writable) wireDayDrop(v, node, day); takesDates(node, day, v.load) }
   })
@@ -273,12 +286,28 @@ function wireDayDrop (v, cell, day) {
   })
 }
 
-function weekGrid (v) {
-  const start = weekStart(v.cursor)
-  const end = addDays(start, 7)
+// What's coming, day by day: only the days that have something.
+function agenda (v) {
+  const [first, n] = daysShown(v)
+  const occs = occurrences(v.ydoc, first, addDays(first, n))
+  const days = Array.from({ length: n }, (_, i) => addDays(first, i)).map((d) => ({ d, key: dayKey(d), occs: occs.filter((o) => o.start < addDays(d, 1) && o.end > d) })).map((x) => ({ ...x, dates: datesOn(v, x.key) })).filter((x) => x.occs.length || x.dates.length)
+  const row = (o, d) => el('button', { type: 'button', class: `agenda-row${v.picked === o.id ? ' picked' : ''}`, 'data-event': o.id, style: `--ev:${o.event.color || COLORS[0]}`, onclick: () => { v.picked = o.id; editDialog(v, o) } },
+    el('span', { class: 'agenda-when' }, o.event.allDay || (o.start < d && o.end >= addDays(d, 1)) ? $t('All day') : `${o.start < d ? '…' : time(o.start)} – ${o.end > addDays(d, 1) ? '…' : time(o.end)}`),
+    el('span', { class: 'agenda-title' }, o.event.title || $t('Untitled event')), o.event.location ? el('span', { class: 'agenda-place' }, o.event.location) : null)
+  return el('div', { class: 'agenda' }, days.length
+    ? days.map(({ d, key, occs, dates }) => el('section', { class: `agenda-day${key === dayKey(new Date()) ? ' today' : ''}` },
+      el('h3', {}, el('span', { class: 'agenda-num' }, String(d.getDate())), el('span', {}, d.toLocaleDateString(locale(), { weekday: 'long' }), el('small', {}, d.toLocaleDateString(locale(), { month: 'long' })))),
+      el('div', { class: 'agenda-list' }, ...dates.map((x) => dateChip(x, { where: true })), ...occs.map((o) => row(o, d)))))
+    : el('p', { class: 'nav-empty' }, $t('No events in the next two months.')))
+}
+
+// One day or seven, by the hour.
+function hourGrid (v) {
+  const [start, n] = daysShown(v)
+  const end = addDays(start, n)
   const occs = occurrences(v.ydoc, start, end)
   const today = dayKey(new Date())
-  const days = Array.from({ length: 7 }, (_, i) => addDays(start, i))
+  const days = Array.from({ length: n }, (_, i) => addDays(start, i))
   const long = (o) => o.event.allDay || o.end - o.start >= 864e5
   const head = el('div', { class: 'week-head' }, el('span'), ...days.map((d) => el('span', { class: `week-day${dayKey(d) === today ? ' today' : ''}` },
     el('span', { class: 'wd-name' }, d.toLocaleDateString(locale(), { weekday: 'short' })), el('span', { class: 'wd-num' }, String(d.getDate())))))
@@ -320,7 +349,7 @@ function weekGrid (v) {
     }
     return col
   })
-  return el('div', { class: 'week' }, head, allDay, el('div', { class: 'week-scroll' }, el('div', { class: 'week-body' }, hours, ...cols)))
+  return el('div', { class: 'week', style: `--days:${n}` }, n > 1 ? head : null, allDay, el('div', { class: 'week-scroll' }, el('div', { class: 'week-body' }, hours, ...cols)))
 }
 
 // Side by side when events overlap: each gets a lane within its group.
@@ -412,7 +441,7 @@ export async function eventDialog (e, { day = new Date(), minutes = null, allDay
     endTime: el('input', { type: 'time', name: 'endTime', value: hhmm(end0), step: '300' }),
     until: el('input', { type: 'date', name: 'until', value: e?.until || '' }),
     location: el('input', { name: 'location', value: e?.location || '', placeholder: $t('Location'), autocomplete: 'off' }),
-    notes: el('textarea', { name: 'notes', rows: '3', placeholder: $t('Notes') }, e?.notes || '')
+    notes: el('textarea', { name: 'notes', rows: '2', placeholder: $t('Notes') }, e?.notes || '')
   }
   const asked = guestsOf(e)
   const theirs = Boolean(e?.from) && !e.asked // (somebody else's: who comes is theirs to say)
@@ -421,9 +450,19 @@ export async function eventDialog (e, { day = new Date(), minutes = null, allDay
   if (guests) contacts().then((all) => known.replaceChildren(...all.flatMap((c) => c.emails.map((address) => el('option', { value: typedAs([{ name: c.name, address }]) })))))
   let color = e?.color || COLORS[0]
   const pick = (ev, c) => { color = c; ev.currentTarget.parentNode.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b === ev.currentTarget))) }
+  const showAs = selectField({ label: $t('Show as'), name: 'busy', value: (typeof e?.busy === 'boolean' ? e.busy : !allDay0) ? 'busy' : 'free', options: [{ value: 'busy', label: $t('Busy') }, { value: 'free', label: $t('Free') }] })
+  let saidAs = typeof e?.busy === 'boolean'
+  showAs.addEventListener('change', () => { saidAs = true })
   const swatches = el('div', { class: 'ev-colors', role: 'radiogroup', 'aria-label': $t('Color') }, ...COLORS.map((c) =>
     el('button', { type: 'button', class: 'swatch-btn', style: `--swatch:${c}`, role: 'radio', 'aria-checked': String(c === color), 'aria-label': c, onclick: (ev) => pick(ev, c) })))
-  const timeRow = () => { for (const n of [f.startTime, f.endTime]) n.hidden = f.allDay.checked }
+  const timeRow = () => { for (const n of [f.startTime, f.endTime]) n.hidden = f.allDay.checked; if (!saidAs) showAs.querySelector('select').value = f.allDay.checked ? 'free' : 'busy' }
+  const suggest = async (ev) => {
+    const got = await findTime(ev.currentTarget, Math.max(15, Math.round((atTime(f.endDay.value, f.endTime.value) - atTime(f.startDay.value, f.startTime.value)) / 60e3) || 60))
+    if (!got) return
+    const [from, to] = got.map((t) => new Date(t))
+    f.allDay.checked = false; f.startDay.value = dayKey(from); f.startTime.value = hhmm(from); f.endDay.value = dayKey(to); f.endTime.value = hhmm(to)
+    timeRow()
+  }
   f.allDay.addEventListener('change', timeRow)
   timeRow()
   const repeat = selectField({ label: $t('Repeats'), name: 'repeat', value: e?.repeat || 'none', options: Object.entries(REPEATS).map(([value, label]) => ({ value, label })) })
@@ -441,7 +480,7 @@ export async function eventDialog (e, { day = new Date(), minutes = null, allDay
       el('div', { class: 'ev-when' },
         el('label', { class: 'field' }, $t('Starts'), el('span', { class: 'ev-pair' }, f.startDay, f.startTime)),
         el('label', { class: 'field' }, $t('Ends'), el('span', { class: 'ev-pair' }, f.endDay, f.endTime))),
-      el('label', { class: 'check' }, f.allDay, $t('All day')),
+      el('div', { class: 'ev-allday' }, el('label', { class: 'check' }, f.allDay, $t('All day')), el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: suggest }, $t('Find a time…'))),
       el('div', { class: 'ev-when' }, repeat, untilField),
       custom.element,
       el('label', { class: 'field' }, $t('Location'), f.location),
@@ -449,7 +488,7 @@ export async function eventDialog (e, { day = new Date(), minutes = null, allDay
       asked.length ? el('ul', { class: 'ev-guests', 'aria-label': $t('Replies') }, ...asked.map((g) => el('li', { 'data-says': g.says }, el('span', {}, g.name || g.address), el('span', {}, SAYS[g.says])))) : null,
       theirs ? el('p', { class: 'fineprint-plain' }, $t('{from} invited you to this event.', { from: e.from })) : null,
       el('label', { class: 'field' }, $t('Notes'), f.notes),
-      el('div', { class: 'ev-when' }, reminder, el('div', { class: 'field' }, $t('Color'), swatches)),
+      el('div', { class: 'ev-when ev-three' }, reminder, showAs, el('div', { class: 'field' }, $t('Color'), swatches)),
       el('p', { class: 'fineprint-plain' }, $t('Times are shown in each person’s own time zone. Reminders appear while commonplace is running.'))
     ],
     confirm: e ? $t('Save') : $t('Add event'),
@@ -475,6 +514,7 @@ export async function eventDialog (e, { day = new Date(), minutes = null, allDay
     rule: d.repeat === 'custom' ? custom.rule(fromDayKey(d.startDay)) : null,
     until: d.repeat !== 'none' && d.until ? d.until : null,
     reminder: d.reminder === '' || d.allDay ? null : Number(d.reminder),
+    busy: (d.busy === 'busy') === !d.allDay ? null : d.busy === 'busy',
     ...(people && !theirs ? guestFields(e, peopleIn(d.guests).people) : {})
   }
   if (fields.allDay) {

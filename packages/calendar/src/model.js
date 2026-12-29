@@ -12,11 +12,14 @@
 //     until: last date it repeats on ('YYYY-MM-DD') or null
 //     skip: start keys of occurrences that were deleted on their own
 //     reminder: minutes before (timed) or null
+//     busy: whether the time is taken, if it's said (free.js)
 //     created: ms
 //     from: the address of who asks people to it; asked: they were asked
 //           from here; number: how many times they've been told; 'guest:<address>': { name, says, at }
 //           (invites.js)
 //   }
+//   ydoc.getMap('online')   where it's kept in step with, if it is (online.js):
+//     kind, name, readOnly, by, byName, at, error
 //
 // Each event is its own map, so two people changing different events (or
 // different fields of one) never collide.
@@ -28,6 +31,8 @@ import * as Y from 'yjs'
 import { eachStart, sayRule } from './rules.js'
 
 export const EVENTS = 'events'
+export const ONLINE = 'online'
+export function readOnline (ydoc) { const o = ydoc.getMap(ONLINE).toJSON(); return typeof o.kind === 'string' ? o : null }
 export const COLORS = ['#3b6fd8', '#2f8a5b', '#c2562f', '#8a4fb8', '#b88a1b', '#2d8aa3', '#c03a5b', '#5c6270']
 export const REPEATS = { none: $t('Does not repeat'), daily: $t('Every day'), weekdays: $t('Every weekday'), weekly: $t('Every week'), monthly: $t('Every month'), yearly: $t('Every year'), custom: $t('Custom…') }
 export const sayRepeat = (e) => (e.repeat === 'custom' ? sayRule(e.rule, e.allDay ? fromDayKey(e.start) : new Date(e.start)) : REPEATS[e.repeat])

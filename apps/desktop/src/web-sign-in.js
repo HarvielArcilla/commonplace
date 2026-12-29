@@ -23,8 +23,7 @@ export const PROVIDERS = {
     ask: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',
     token: 'https://login.microsoftonline.com/common/oauth2/v2.0/token',
     scopes: {
-      mail: ['https://outlook.office.com/IMAP.AccessAsUser.All', 'https://outlook.office.com/SMTP.Send'],
-      calendar: ['https://graph.microsoft.com/Calendars.ReadWrite']
+      mail: ['https://outlook.office.com/IMAP.AccessAsUser.All', 'https://outlook.office.com/SMTP.Send'] // (its calendars have no open way in)
     },
     always: ['openid', 'email', 'profile', 'offline_access'],
     extra: { prompt: 'select_account' },
@@ -83,8 +82,8 @@ export class WebSignIn {
   // Asks, and waits for the answer. what: 'mail' or 'calendar'.
   // -> { provider, what, user, token, refresh, until }
   async ask (provider, what, { user = '' } = {}) {
-    if (!Object.hasOwn(this.providers, provider)) throw new Error($t('Unknown action.'))
-    const p = this.providers[provider]
+    const p = Object.hasOwn(this.providers, provider) ? this.providers[provider] : null
+    if (!p?.scopes[what]) throw new Error($t('Unknown action.'))
     const app = this._app(provider)
     this.stop()
     const state = word(24)
