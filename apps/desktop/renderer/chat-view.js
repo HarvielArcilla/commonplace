@@ -37,7 +37,7 @@ export async function openChat (folder) {
   const compose = composer({
     placeholder: can ? $t('Message {name}', { name: folder.name }) : $t('No one has started this chat yet'),
     disabled: !can,
-    send: async (text, replaces) => { await cp.sendChat(folder.id, text, replaces); refresh(true) }
+    send: async (text, replaces, to) => { await cp.sendChat(folder.id, text, replaces, to); refresh(true) }
   })
   open = { spaceId: folder.id, list, compose }
   panel.replaceChildren(
@@ -56,10 +56,12 @@ export async function openChat (folder) {
 async function refresh (toEnd = false) {
   if (!open) return
   const { list, spaceId, compose } = open
-  const messages = await cp.readChat(spaceId)
+  const messages = (await cp.talk('read', spaceId))?.messages || []
   if (!open || open.spaceId !== spaceId) return
   keepingPlace(list, () => drawMessages(list, messages, {
     onEdit: (m) => compose.edit(m),
+    onReply: (m) => keepingPlace(list, () => compose.reply(m)),
+    onMark: (m, mark) => cp.talk('react', spaceId, m.id, mark).then(() => refresh()).catch((err) => toast(cleanError(err))),
     onDelete: (m) => cp.sendChat(spaceId, '', m.id).then(() => refresh()).catch((err) => toast(cleanError(err)))
   }), toEnd)
   if (document.hasFocus()) cp.talk('seen', spaceId).catch(() => {})

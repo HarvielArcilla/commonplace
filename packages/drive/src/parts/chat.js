@@ -56,12 +56,12 @@ export class Chat {
 
   // Sends a message, or changes one of mine (replaces: its id; an empty
   // text deletes it).
-  async sendChat (spaceId, text, { replaces = null } = {}) {
+  async sendChat (spaceId, text, { replaces = null, to = null } = {}) {
     const doc = replaces
       ? this._chatsOf(spaceId).find((d) => d.ydoc.getMap('chat').has(replaces))
       : await this._chatFor(spaceId)
     if (!doc) throw new Error($t('This message doesn’t exist.'))
-    const id = this.engine.sendChat(doc.docId, { text, name: this.identity.name, replaces })
+    const id = this.engine.sendChat(doc.docId, { text, name: this.identity.name, replaces, to })
     this.emit('chat', spaceId)
     return id
   }

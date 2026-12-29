@@ -21,7 +21,7 @@
 import crypto from 'node:crypto'
 import { $t, listed } from '@commonplace/words'
 import { canManage, deriveDocKeys } from '@commonplace/core'
-import { initChat, isChatDoc, readChat, readChatNotes, chatPicture, chatPlace } from '@commonplace/core/chat'
+import { chatReaction, initChat, isChatDoc, readChat, readChatNotes, readReactions, chatPicture, chatPlace } from '@commonplace/core/chat'
 import { KEPT } from './always-on.js'
 
 const TALKS = 'talks' // in my index: conversation -> { seen, hidden }, and my choices
@@ -292,6 +292,18 @@ export class Messages {
     }
   }
 
+  // Messages as they're shown: with what each answers, and the reactions to it.
+  _dressed (messages, files, nameOf) {
+    const me = this.identity.userId
+    const reactions = readReactions(files.map((f) => this.engine.getDoc(f)?.ydoc).filter((d) => d && isChatDoc(d)))
+    const byId = new Map(messages.map((m) => [m.id, m]))
+    return messages.map((m) => {
+      const marks = (reactions.get(m.id) || []).map(({ mark, by }) => ({ mark, by: by.filter((u) => u === me || !this.policy.isBlocked(u)) })).filter((r) => r.by.length)
+      const to = m.to && byId.get(m.to)
+      return { ...m, ...(m.to ? { to: to ? { id: to.id, name: to.mine ? null : to.name, text: to.text.slice(0, 200) || to.file?.title || '' } : { id: m.to, gone: true } } : {}), ...(marks.length ? { marks: marks.map((r) => ({ mark: r.mark, n: r.by.length, mine: r.by.includes(me), names: r.by.slice(0, 20).map((u) => (u === me ? $t('You') : nameOf(u))) })) } : {}) }
+    })
+  }
+
   _messagesIn (files) {
     const me = this.identity.userId
     return files.flatMap((f) => { const doc = this.engine.getDoc(f); return doc && isChatDoc(doc.ydoc) ? readChat(doc.ydoc).map((m) => ({ ...m, chatId: f, mine: m.userId === me })) : [] })
@@ -313,7 +325,7 @@ export class Messages {
     const said = small ? this._saidIn(files) : null
     return {
       ...talk,
-      messages: messages.map((m) => ({ ...m, ...(m.file?.picture ? { file: { ...m.file, picture: { w: m.file.picture.w, h: m.file.picture.h } } } : {}), ...(m.mine && said ? this._standing(m, talk.people, said) : {}) })),
+      messages: this._dressed(messages, files, (u) => this._nameIn(files.find((f) => this.engine.membersDetailed(f).some((x) => x.userId === u)) || files[0], u)).map((m) => ({ ...m, ...(m.file?.picture ? { file: { ...m.file, picture: { w: m.file.picture.w, h: m.file.picture.h } } } : {}), ...(m.mine && said ? this._standing(m, talk.people, said) : {}) })),
       left: files.flatMap((f) => { const doc = this.engine.getDoc(f); return doc ? readChatNotes(doc.ydoc).filter((n) => n.left).map((n) => ({ name: this._nameIn(f, n.userId), at: n.at })) : [] }),
       canWrite: kind === 'person' ? true : kind === 'folder' ? Boolean(this.engine.access(id)?.role) : Boolean(this.engine.access(id)?.role && this._talkDoc(id)),
       arriving: kind === 'group' && !this._talkDoc(id)
@@ -343,17 +355,29 @@ export class Messages {
   // ---- writing ---------------------------------------------------------------------------------
 
   // Sends a message, or changes one of mine (replaces: its id; an empty text
-  // deletes it for everyone). file: { docId, role }: something of mine to
+  // deletes it for everyone). to: the one it answers. file: { docId, role }: something of mine to
   // give the people in it. Returns the message's id.
-  async sendMessage (id, text, { replaces = null, file = null } = {}) {
-    if (this.shared.isFolder(id)) return this.sendChat(id, text, { replaces })
+  async sendMessage (id, text, { replaces = null, to = null, file = null } = {}) {
+    if (this.shared.isFolder(id)) return this.sendChat(id, text, { replaces, to })
     const files = this._talkFiles(id)
     const at = replaces ? files.find((f) => this._talkDoc(f)?.ydoc.getMap('chat').has(replaces)) : String(id).startsWith(PERSON) ? this._pairFile(id.slice(PERSON.length)) : files[0]
     if (!at) throw new Error(replaces ? $t('This message doesn’t exist.') : $t('This conversation doesn’t exist.'))
     this._sayGot(at) // (so that an answer never comes before word that what it answers arrived)
-    const sent = this.engine.sendChat(at, { text, name: this.identity.name, replaces, file: file ? this._fileFor(file) : null })
+    const sent = this.engine.sendChat(at, { text, name: this.identity.name, replaces, to, file: file ? this._fileFor(file) : null })
     this.emit('chat', id)
     return sent
+  }
+
+  // Reacts to a message, or takes the reaction back.
+  react (id, messageId, mark) {
+    const files = this._chatFiles(id)
+    const m = this._messagesIn(files).find((x) => x.id === messageId)
+    if (!m) throw new Error($t('This message doesn’t exist.'))
+    // (Between two people each writes in their own file.)
+    const at = String(id).startsWith(PERSON) ? this._pairFile(id.slice(PERSON.length)) : m.chatId
+    const had = (readReactions(files.map((f) => this.engine.getDoc(f)?.ydoc).filter(Boolean)).get(messageId) || []).some((r) => r.mark === mark && r.by.includes(this.identity.userId))
+    this.engine.addToChat(at, chatReaction(messageId, mark, had))
+    this.emit('chat', id)
   }
 
   // A link to a file for the people in a conversation. (Only they see it:
@@ -371,11 +395,11 @@ export class Messages {
 
   // Sends a photo that's on this computer and not in my Drive. It goes in a
   // folder for those.
-  async sendPhoto (id, filePath, text = '') {
+  async sendPhoto (id, filePath, text = '', to = null) {
     let folderId = this.index.getMap(TALKS).get(PHOTOS)
     if (!this.folders.has(folderId)) this.index.getMap(TALKS).set(PHOTOS, folderId = this.createFolder($t('Sent photos')))
     const docId = await this.upload(filePath, { folderId })
-    return this.sendMessage(id, text, { file: { docId, role: 'viewer' } })
+    return this.sendMessage(id, text, { to, file: { docId, role: 'viewer' } })
   }
 
   // Takes a file someone sent into my Drive. Returns its id.

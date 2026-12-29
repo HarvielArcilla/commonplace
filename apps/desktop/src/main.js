@@ -1197,8 +1197,9 @@ function registerIpc () {
     list: () => drive.talks(),
     people: () => drive.peopleToMessage(),
     read: (id) => drive.readTalk(String(id)),
-    send: (id, text, { replaces = null, file = null } = {}) => drive.sendMessage(String(id), String(text ?? ''), { replaces: typeof replaces === 'string' ? replaces : null, file: file ? { docId: String(file.docId), role: ['editor', 'commenter'].includes(file.role) ? file.role : 'viewer' } : null }),
-    photo: (id, name, bytes, text) => withFile(String(name || 'photo.png'), Buffer.from(bytes), (file) => drive.sendPhoto(String(id), file, String(text ?? ''))),
+    send: (id, text, { replaces = null, to = null, file = null } = {}) => drive.sendMessage(String(id), String(text ?? ''), { replaces: typeof replaces === 'string' ? replaces : null, to: typeof to === 'string' ? to : null, file: file ? { docId: String(file.docId), role: ['editor', 'commenter'].includes(file.role) ? file.role : 'viewer' } : null }),
+    photo: (id, name, bytes, text, to) => withFile(String(name || 'photo.png'), Buffer.from(bytes), (file) => drive.sendPhoto(String(id), file, String(text ?? ''), typeof to === 'string' ? to : null)),
+    react: (id, messageId, mark) => drive.react(String(id), String(messageId), String(mark)),
     picture: (id, messageId) => drive.talkPicture(String(id), String(messageId)),
     open: (id, messageId) => drive.openSentFile(String(id), String(messageId)),
     seen: (id) => drive.markTalkRead(String(id)),
@@ -1217,8 +1218,7 @@ function registerIpc () {
     return TALK[call](...args)
   })
   handle('chat:info', (_e, spaceId) => drive.chatInfo(String(spaceId)))
-  handle('chat:read', (_e, spaceId) => drive.readChat(String(spaceId)))
-  handle('chat:send', (_e, spaceId, text, replaces) => drive.sendChat(String(spaceId), String(text ?? ''), { replaces: typeof replaces === 'string' ? replaces : null }))
+  handle('chat:send', (_e, spaceId, text, replaces, to) => drive.sendChat(String(spaceId), String(text ?? ''), { replaces: typeof replaces === 'string' ? replaces : null, to: typeof to === 'string' ? to : null }))
   // Open folders: a shared folder (or My Drive: null) as real files.
   handle('open:list', () => drive.listOpenFolders())
   // A folder with files in it already: { notEmpty, root }, for the window

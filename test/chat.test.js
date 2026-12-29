@@ -10,7 +10,7 @@ import createTestnet from 'hyperdht/testnet.js'
 import DHT from 'hyperdht'
 import { Drive } from '@commonplace/drive'
 import { docsApp } from '@commonplace/docs'
-import { CHAT, initChat, addChatMessage, isChatUpdate, readChat, chatPicture } from '@commonplace/core/chat'
+import { CHAT, initChat, addChatMessage, isChatUpdate, readChat, chatPicture, chatReaction, readReactions } from '@commonplace/core/chat'
 import { mayApply } from '../packages/core/src/gate.js'
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cp-chat-'))
@@ -99,4 +99,20 @@ test('a message’s picture is a small JPEG and nothing else', () => {
   let bad = 0
   for (const picture of [{ src: 'https://example.org/track.gif', w: 1, h: 1 }, { src: jpeg, w: 1e9, h: 1 }, { src: jpeg, w: '16"', h: 9 }]) doc.getMap(CHAT).set(`${A}.${String(bad++).padStart(16, '0')}`, { text: 'x', at: 1, name: '', file: { invite: 'cp3.x', title: 't', type: 'file', picture } })
   assert.ok(readChat(doc).every((m) => m.file && !m.file.picture))
+})
+
+test('a reaction is a mark and nothing else, and the last word on it counts', () => {
+  const d = new Y.Doc()
+  const [me, other] = ['a'.repeat(64), 'b'.repeat(64)]
+  const m = `${me}.0123456789abcdef`
+  for (const bad of ['ok', '<b>👍</b>', '👍'.repeat(20), '', '👍 hi', null]) assert.throws(() => chatReaction(m, bad))
+  assert.throws(() => chatReaction('x', '👍'))
+  const put = (who, n, v) => d.getMap('chat').set(`${who}.${String(n).padStart(16, '0')}`, v)
+  put(other, 1, { on: m, mark: '👍', at: 10 })
+  put(other, 2, { on: m, mark: '👍', off: true, at: 20 })
+  put(other, 3, { on: m, mark: '❤️', at: 15 })
+  put(me, 4, { on: m, mark: '❤️', at: 12 })
+  put(me, 5, { on: m, mark: 'nope', at: 12 })
+  assert.deepEqual(readReactions([d]).get(m), [{ mark: '❤️', by: [me, other] }])
+  assert.equal(readChat(d).length, 0, 'none of them is a message')
 })

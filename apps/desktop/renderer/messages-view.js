@@ -146,8 +146,8 @@ async function openTalk (id) {
   v.compose = composer({
     placeholder: $t('Message {name}', { name: t.title }),
     disabled: !t.canWrite,
-    send: async (text, replaces) => { await cp.talk('send', id, text, { replaces }); refresh(true) },
-    sendPhoto: t.kind === 'folder' ? null : async (file, text) => { await cp.talk('photo', id, file.name, await file.arrayBuffer(), text); refresh(true) },
+    send: async (text, replaces, to) => { await cp.talk('send', id, text, { replaces, to }); refresh(true) },
+    sendPhoto: t.kind === 'folder' ? null : async (file, text, to) => { await cp.talk('photo', id, file.name, await file.arrayBuffer(), text, to); refresh(true) },
     attach: t.kind === 'folder' ? null : (anchor) => openMenu(anchor, [
       { label: $t('Photos from this computer…'), icon: icons.picture, onSelect: choosePhotos },
       { label: $t('A file from your Drive…'), icon: icons.drive || icons.folder, onSelect: () => sendFile(anchor, id, t.title) }
@@ -175,6 +175,7 @@ function draw (t, toEnd) {
   keepingPlace(v.list, () => drawMessages(v.list, t.messages, {
     names: t.kind !== 'person',
     onEdit: (m) => v.compose.edit(m),
+    ...(t.canWrite ? { onReply: (m) => keepingPlace(v.list, () => v.compose.reply(m)), onMark: (m, mark) => act(async () => { await cp.talk('react', t.id, m.id, mark); refresh() }) } : {}),
     onDelete: (m) => act(async () => { await cp.talk('send', t.id, '', { replaces: m.id }); refresh() }),
     pictureOf: (m) => cp.talk('picture', t.id, m.id),
     onOpen: (m) => act(async () => { toast($t('Opening…')); openFile(await cp.talk('open', t.id, m.id)) }),

@@ -4,7 +4,8 @@
 // A chat is a file (marked by its `chatInfo` map). Each message is one entry
 // of its `chat` map, keyed `<author's userId>.<random id>`, holding plain JSON:
 //
-//   { text, at, name, replaces?, file? }   file: { invite, title, type, picture? }
+//   { text, at, name, replaces?, to?, file? }   to: the message it answers
+//                                          file: { invite, title, type, picture? }
 //
 // (picture: { src, w, h }, a photo sent as it looks, small: a JPEG as a data
 // URL. The photo itself is only downloaded by whoever opens it.)
@@ -22,6 +23,10 @@
 //   { read: [ids], at }  the ones they've read, if they let others see that
 //   { join: { secret, title }, at }   they were added to a group
 //   { left: true, at }   they left
+//
+// And in any chat:
+//
+//   { on: id, mark, off?, at }   a reaction to a message, or (off) taken back
 //
 // (ids: a message's random part.) Whoever writes `got` has them, and nobody
 // can write it for someone else, so "Delivered" is never a guess
@@ -70,10 +75,13 @@ export function addChatEntry (ydoc, userId, value, origin = 'chat') {
   return { id, update }
 }
 
-// A message, checked: { text, name, replaces?, file? }.
-export function chatMessage (userId, { text, name = '', replaces = null, file = null }) {
+const isId = (x) => typeof x === 'string' && /^[0-9a-f]{64}\.[0-9a-f]{16}$/.test(x)
+
+// A message, checked: { text, name, replaces?, to?, file? }.
+export function chatMessage (userId, { text, name = '', replaces = null, to = null, file = null }) {
   const value = { text: String(text ?? '').slice(0, MAX_CHAT_TEXT), at: Date.now(), name: String(name).slice(0, 80) }
   if (file) value.file = cleanFile(file)
+  if (isId(to) && !replaces) value.to = to
   if (replaces) {
     if (!keyRe(userId).test(replaces)) throw new Error($t('You can change only your own messages.'))
     value.replaces = replaces
@@ -104,7 +112,7 @@ function jpegSize (b) {
 }
 
 // The messages, oldest first, each as last written:
-// [{ id, userId, name, text, at, editedAt?, file? }]. Deleted ones are left out.
+// [{ id, userId, name, text, at, editedAt?, to?, file? }]. Deleted ones are left out.
 export function readChat (ydoc) {
   const originals = []
   const latest = new Map() // id -> newest replacement
@@ -116,7 +124,7 @@ export function readChat (ydoc) {
       if (v.replaces.split('.')[0] !== userId) continue
       const prev = latest.get(v.replaces)
       if (!prev || prev.at < v.at || (prev.at === v.at && prev.id < id)) latest.set(v.replaces, { ...v, id })
-    } else originals.push({ id, userId, name: v.name || '', text: v.text.slice(0, MAX_CHAT_TEXT), at: Number(v.at) || 0, ...(cleanFile(v.file) ? { file: cleanFile(v.file) } : {}) })
+    } else originals.push({ id, userId, name: v.name || '', text: v.text.slice(0, MAX_CHAT_TEXT), at: Number(v.at) || 0, ...(isId(v.to) ? { to: v.to } : {}), ...(cleanFile(v.file) ? { file: cleanFile(v.file) } : {}) })
   }
   const out = []
   for (const m of originals) {
@@ -125,6 +133,37 @@ export function readChat (ydoc) {
     out.push(r ? { ...m, text: r.text.slice(0, MAX_CHAT_TEXT), editedAt: Number(r.at) || 0 } : m)
   }
   return out.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1))
+}
+
+// ---- reactions ----------------------------------------------------------------------
+
+export const REACTIONS = ['👍', '❤️', '😂', '🎉', '😮', '😢', '👀', '✅']
+const isMark = (x) => typeof x === 'string' && x.length <= 16 && /\p{Extended_Pictographic}/u.test(x) && !/[\p{L}\p{N}\s<>&]/u.test(x)
+
+export function chatReaction (id, mark, off = false) {
+  if (!isId(id) || !isMark(mark)) throw new Error($t('That reaction can’t be used.'))
+  return { on: id, mark, ...(off ? { off: true } : {}), at: Date.now() }
+}
+
+// Reactions as they stand in some chats, message id -> [{ mark, by: [userId] }],
+// the one used first on it first.
+export function readReactions (ydocs) {
+  const last = new Map() // who, on what, with what -> the latest said
+  for (const ydoc of ydocs) for (const [id, v] of ydoc.getMap(CHAT).entries()) {
+    if (!v || typeof v !== 'object' || !isId(v.on) || !isMark(v.mark)) continue
+    const userId = id.split('.')[0]
+    const key = `${userId} ${v.on} ${v.mark}`
+    const [at, was] = [Number(v.at) || 0, last.get(key)]
+    if (!was || was.at < at || (was.at === at && was.id < id)) last.set(key, { id, userId, on: v.on, mark: v.mark, off: v.off === true, at, first: Math.min(at, was?.first ?? at) }); else was.first = Math.min(was.first, at)
+  }
+  const out = new Map()
+  for (const r of [...last.values()].filter((r) => !r.off).sort((a, b) => a.first - b.first || (a.id < b.id ? -1 : 1))) {
+    if (!out.has(r.on)) out.set(r.on, [])
+    const list = out.get(r.on)
+    const same = list.find((x) => x.mark === r.mark)
+    if (same) same.by.push(r.userId); else list.push({ mark: r.mark, by: [r.userId] })
+  }
+  return out
 }
 
 // The entries that aren't messages: [{ userId, at, got?, read?, join?, left? }].

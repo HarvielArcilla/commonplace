@@ -210,3 +210,36 @@ test('a photo shows in the conversation without being downloaded', async (t) => 
   await until(() => tom.uploads.status(docId)?.ready, 40000, 'it, once opened')
   assert.deepEqual(tom.uploads.read(docId), fs.readFileSync(file))
 })
+
+test('answering a message, and reacting to one', async (t) => {
+  const { person } = await setUp(t)
+  const maya = await person('Maya')
+  const tom = await person('Tom')
+  const folder = await know(maya, tom)
+  const q = await maya.sendMessage(to(tom), 'Lunch?')
+  await until(() => said(tom, to(maya)).length === 1, 40000, 'Tom to get it')
+  await tom.sendMessage(to(maya), 'At one', { to: q })
+  tom.react(to(maya), q, '👍')
+  tom.react(to(maya), q, '🎉')
+  maya.react(to(tom), q, '👍')
+  const at = (d, other) => d.readTalk(to(other)).messages
+  await until(() => at(maya, tom).length === 2 && at(maya, tom)[0].marks?.length === 2 && at(tom, maya)[0].marks?.[0].n === 2, 20000, 'all of it to be there')
+  const [asked, answer] = at(maya, tom)
+  assert.deepEqual(answer.to, { id: q, name: null, text: 'Lunch?' })
+  assert.deepEqual(asked.marks.find((r) => r.mark === '👍'), { mark: '👍', n: 2, mine: true, names: asked.marks.find((r) => r.mark === '👍').names })
+  assert.deepEqual([...asked.marks.find((r) => r.mark === '👍').names].sort(), ['Tom', 'You'])
+  // The same again takes it back, and it isn't news.
+  tom.react(to(maya), q, '👍')
+  await until(() => at(maya, tom)[0].marks.find((r) => r.mark === '👍').n === 1, 20000, 'it to be taken back')
+  assert.equal(maya.talks()[0].unread, 1)
+  // What it answers can go.
+  await maya.sendMessage(to(tom), '', { replaces: q })
+  assert.deepEqual(at(maya, tom)[0].to, { id: q, gone: true })
+  assert.throws(() => maya.react(to(tom), q, '👍'), /doesn’t exist/)
+  // In a shared folder's chat too, a viewer's as well.
+  const f = await maya.sendChat(folder, 'Bring gloves')
+  await until(() => tom.readTalk(folder)?.messages.length === 1, 20000, 'the chat')
+  tom.react(folder, f, '✅')
+  await tom.sendChat(folder, 'Will do', { to: f })
+  await until(() => { const m = maya.readTalk(folder).messages; return m.length === 2 && m[0].marks?.length === 1 && m[1].to?.text === 'Bring gloves' }, 20000, 'both')
+})
