@@ -89,7 +89,11 @@ function showMessage (list, id) {
 export function keepingPlace (list, draw, toEnd = false) {
   const atEnd = toEnd || list.scrollHeight - list.scrollTop - list.clientHeight < 60
   draw()
-  if (atEnd) list.scrollTop = list.scrollHeight
+  if (!atEnd) return
+  const end = () => { list.scrollTop = list.scrollHeight }
+  end()
+  // (Pictures that aren't drawn yet make it longer.)
+  for (const img of list.querySelectorAll('img')) if (!img.complete) img.addEventListener('load', end, { once: true })
 }
 
 // Where a message is written: Enter sends, Shift+Enter begins a line.

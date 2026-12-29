@@ -26,14 +26,14 @@
 | **commonTables** | Linked records with typed columns, shown as a grid, board, calendar, gallery or map, with printable invoices, letters and labels |
 | **commonSlides** | Presentations with charts, tables, animations and a presenter view |
 | **commonProjects** | Boards, sprints, epics, timelines, dependencies and requests from other teams |
-| **commonCalendar** | Shared calendars that include project dates |
+| **commonCalendar** | Shared calendars that include project dates, find a time that suits everyone, and sync with online calendars |
 | **commonMail** and **commonContacts** | Your existing email account as a shared inbox, with invitations, and shared address books |
 | **commonMessages** | Direct messages, group conversations and folder chats, encrypted end to end |
 | **commonBoard** | Whiteboards, flowcharts and diagrams |
 | **commonDesign** | Vector graphics, components, automatic layout, publications for print, prototypes and motion |
 | **commonSolids** | Parametric 3D modeling, with technical drawings and export for 3D printing and manufacturing |
 | **commonMaps** | Places, routes and areas on a globe or street map, with layers and notes |
-| **commonPaint** | Pressure-sensitive brushes, layers and retouching |
+| **commonPaint** | Textured brushes with pressure and tilt, layers, masks, retouching and simple animation |
 | **commonPhotos** and **commonVideo** | RAW developing, color grading, layers, masks and scopes; a multitrack timeline with keyframes, chroma key, titles and captions |
 | **commonMusic** | Instruments, drums, recording, a mixer and effects |
 | **commonNotebook** | Jupyter, R Markdown and Quarto notebooks, run with your own Python, R or Octave |
