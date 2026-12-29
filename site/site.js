@@ -15,6 +15,19 @@
     if (here && !small.matches) side.scrollTop = here.getBoundingClientRect().top - side.getBoundingClientRect().top - side.clientHeight / 2;
   }
 
+  // Films: a button over each until it's played. One plays at a time.
+  $$('.film video').forEach(function (v, i, all) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'play';
+    b.setAttribute('aria-label', 'Play: ' + v.getAttribute('aria-label'));
+    b.innerHTML = '<span><svg viewBox="0 0 14 16" fill="currentColor" aria-hidden="true"><path d="M1 1.300v13.400a.7.7 0 0 0 1.060.6l11.200-6.700a.7.7 0 0 0 0-1.200L2.060.7A.7.7 0 0 0 1 1.300z"/></svg>Watch <small>1 min</small></span>';
+    v.controls = false;
+    b.addEventListener('click', function () { v.play(); v.focus(); });
+    v.addEventListener('play', function () { b.remove(); v.controls = true; all.forEach(function (x) { if (x !== v) x.pause(); }); });
+    v.addEventListener('ended', function () { v.controls = false; v.load(); v.parentNode.appendChild(b); });
+    v.parentNode.appendChild(b);
+  });
+
   $$('.copy').forEach(function (b) {
     b.addEventListener('click', function () {
       navigator.clipboard.writeText(b.parentNode.querySelector('pre').textContent).then(function () {

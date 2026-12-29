@@ -232,6 +232,10 @@ const sectionPage = (s) => shell('../', {
   </main>`
 })
 
+// A film, which loads nothing but its picture until it's played. site.js puts
+// a button over it; without that it has the browser's own controls.
+const film = (name, words) => `<div class="film shot"><video src="films/${name}.mp4" poster="films/${name}.webp" width="1920" height="1080" preload="none" controls playsinline aria-label="${esc(words)}"></video></div>`
+
 const page = (at) => { const p = ORDER.find((x) => x.path === at); if (!p) throw new Error(`There’s no page at ${at}`); return p }
 const START = ['guide/getting-started', 'guide/sharing', 'guide/import', 'guide/recovery', 'guide/ai-tools', 'developers/overview'].map(page)
 
@@ -245,7 +249,7 @@ function home () {
       <h1>One shared drive for everything you make together</h1>
       <p class="lead">commonplace is a free, open-source office suite with no accounts and no central servers. Files sync directly between the people who use them.</p>
       <p class="go"><a class="pill" href="${GET}">Download</a><a class="quiet" href="guide/getting-started.html">Getting started</a></p>
-      <img class="shot" src="img/drive.webp" alt="A folder in commonDrive with photos, a map, a presentation and a poster, shown as tiles" width="1920" height="1200">
+      ${film('tour', 'A tour of commonplace in one minute, with music and no speech: its apps one after another, then two people editing together')}
     </section>
     <ul class="facts">
       <li><b>Real-time collaboration</b>Live cursors, comments, suggested edits, calls and version history.</li>
@@ -253,6 +257,12 @@ function home () {
       <li><b>Works offline</b>Edits are saved locally first and merge when you reconnect.</li>
       <li><b>Standard file formats</b>Word, Excel, PowerPoint and OpenDocument files are edited in place.</li>
     </ul>
+    <section id="how" class="how">
+      <div><h2>How it works without a company in the middle</h2>
+      <p>Your files stay on your computer and go straight to the people you choose, encrypted all the way. If you’re rarely online at the same time, any spare computer can pass your changes along without being able to read them.</p>
+      <p class="more"><a href="guide/always-on.html">Always-on computers</a><a href="guide/privacy.html">Privacy</a></p></div>
+      ${film('how-it-works', 'How commonplace works in one minute, with music and no speech: files go directly between two computers, wait on one that stays on, and open from a link in a browser')}
+    </section>
     <section id="start"><h2>Start with a guide</h2>${entries('', START)}<p class="more"><a href="guide/index.html">All guides</a><a href="reference/index.html">Reference</a></p></section>
     <section id="apps"><h2>${APPS.length} apps, one drive</h2>${SECTIONS.find((s) => s.id === 'apps').shelves.map(([g, list]) => `<h3>${esc(g)}</h3>${books('', list)}`).join('')}</section>
   </main>`
@@ -294,6 +304,7 @@ export function build () {
   for (const f of ['site.css', 'site.js', 'icon.png']) out.set(f, { from: `site/${f}` })
   for (const [f, dir] of Object.entries(FONTS)) out.set(`fonts/${f}`, { from: `${dir}/${f}` })
   for (const f of fs.readdirSync(path.join(root, 'docs/images')).filter((n) => n.endsWith('.webp'))) out.set(`img/${f}`, { from: `docs/images/${f}` })
+  for (const f of fs.readdirSync(path.join(root, 'site/films'))) out.set(`films/${f}`, { from: `site/films/${f}` })
   return out
 }
 
