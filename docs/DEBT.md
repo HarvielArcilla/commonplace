@@ -26,6 +26,7 @@ Each change should leave this list shorter or say why it grew.
 
 | When | What |
 | --- | --- |
+| Dec 2026 | A pencil, a marker and an airbrush are brushes of commonPaint's one brush engine (`paint/src/ink.js`), not tools with code of their own. A folder's chat and a conversation read their messages the same way (`talk`, `message-list.js`). A form is filled in by one part of the program, in the app and in a browser (`forms/src/fill.js`). |
 | Dec 2026 | Interface text is one sans-serif, with the serif for headings and what people write: 226 rules had said so one by one, with italics for anything secondary. 161 declarations that a later rule undid are gone from the stylesheet. |
 | Dec 2026 | Every label in the design, photo, video, music, painting, 3D, table and dashboard panels read beside what it does. A dozen were wrong or unclear ("Coincident" over the interference check, "Relation" for a sketch's text, "To" for a second color). |
 | Dec 2026 | What a file looks like outside commonplace is drawn one way (`reading-view.js`), whether or not it's open, for exported web pages and browser links. Documents used to be made into pictures of pages, or not, by whichever editor had them. |
