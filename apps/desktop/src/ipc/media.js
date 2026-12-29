@@ -94,6 +94,15 @@ export function registerMedia (handle, main) {
   handle('pdf:highlights', (_e, docId) => pdfTools.readHighlights(pdfBytes(docId)))
   handle('pdf:highlight', async (_e, docId, h) => pdfResult(docId, await pdfTools.addHighlights(pdfBytes(docId), [{ ...h, author: main.drive.me().name, at: Date.now() }])))
   handle('pdf:change-highlight', async (_e, docId, which, patch) => pdfResult(docId, await pdfTools.changeHighlight(pdfBytes(docId), which, patch)))
+  // Something made from a file, as a new one next to it: { docId }, or { rel }.
+  handle('file:beside', async (_e, docId, name, bytes) => {
+    const buf = Buffer.from(bytes)
+    if (!buf.length || buf.length > 2 ** 31) throw new Error($t('That file couldn’t be created.'))
+    const clean = String(name).replace(/[/\\:*?"<>|]+/g, '-').slice(0, 200)
+    const at = onDisk(docId)
+    if (at) return { rel: main.localFolders.newFile(at.rootId, at.dir, clean, buf) }
+    return { docId: await viaFile(clean, buf, (file) => main.drive.upload(file, { folderId: main.drive.describe(String(docId))?.folderId || null })) }
+  })
   // commonPhotos: an edited picture, as a new file beside the photo or a
   // copy on disk (the photo itself never changes).
   handle('photos:save', async (_e, docId, name, bytes, where) => {

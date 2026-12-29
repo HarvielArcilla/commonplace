@@ -304,6 +304,7 @@ if (window !== window.top) {
   speechAdd: (docId, lines) => ipcRenderer.invoke('speech:add', docId, lines),
   onSpeech: listen('speech:state'),
   screens: () => ipcRenderer.invoke('call:screens'),
+  saveBeside: (docId, name, bytes) => ipcRenderer.invoke('file:beside', docId, name, bytes),
   pickScreen: (id) => ipcRenderer.invoke('call:pick-screen', id),
   pdfInfo: (docId) => ipcRenderer.invoke('pdf:info', docId),
   pdfArrange: (docId, order) => ipcRenderer.invoke('pdf:arrange', docId, order),

@@ -132,7 +132,7 @@ export class Deck {
     const kinds = tr ? (tr.name === 'p:transition' ? kids(tr) : findAll(tr, 'p:transition').flatMap((x) => kids(x))).map((x) => x.name.split(':')[1]) : []
     s.transition = ['fade', 'push', 'zoom'].find((x) => kinds.includes(x)) || 'none'
     const moves = readTiming(root)
-    for (const e of s.elements) { const enter = moves.enters.get(e.node?.raw); if (enter) e.enter = { ...enter, lines: enter.lines && Boolean(e.paras) } }
+    for (const e of s.elements) { const acts = moves.acts.get(e.node?.raw); if (acts) Object.assign(e, acts, acts.enter && { enter: { ...acts.enter, lines: acts.enter.lines && Boolean(e.paras) } }) }
     if (!moves.all) this.left.add($t('some animations'))
     return s
   }

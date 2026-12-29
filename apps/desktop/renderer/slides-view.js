@@ -8,9 +8,9 @@ import { $t } from '@commonplace/words'
 import * as Y from 'yjs'
 import {
   slideIds, readSlide, addSlide, addText, addImage, updateElement, deleteElement, restack, copyElements, pasteElements,
-  deleteSlide, moveSlide, duplicateSlide, groupElements, ungroupElements, withGroups, hideSlide, shownSlides, numberSlides, numbered, theme, slideMap, applyTheme, setTransition, gridOf, wordsOf, LAYOUTS, THEMES, TRANSITIONS, WIDTH, HEIGHT, SLIDES, SLIDE_DATA, DECK
+  deleteSlide, moveSlide, duplicateSlide, groupElements, ungroupElements, withGroups, hideSlide, shownSlides, numberSlides, numbered, theme, slideMap, applyTheme, setTransition, gridOf, wordsOf, LAYOUTS, THEMES, TRANSITIONS, WIDTH, HEIGHT, SLIDES, SLIDE_DATA, MASTERS, DECK, isMaster, behindOf
 } from '@commonplace/slides/model'
-import { ENTRANCES, readEnter, setEnter, moveEnter, turnsOf } from '@commonplace/slides/builds'
+import { turnsOf } from '@commonplace/slides/builds'
 import { boundsOf, lineUp, spaceOut, snapTo } from '@commonplace/slides/arrange'
 import { createTextEditor } from '@commonplace/slides/editor'
 import { $, el, toast, openMenu, cleanError } from './ui.js'
@@ -26,6 +26,8 @@ import { countBy, badges } from './comment-marks.js'
 import { scaled, renderSlide, renderBackdrop, boxStyle, boxArt, chartNode, showNumber } from './slide-render.js'
 import { drawTable, pressCell, typeIn, stopTyping, tabCell, patchCells, cellOf, clearPicked, tableMenu, insertTable, insertChart, chartPanel, closePanel, drawPanel } from './slide-grid.js'
 import { present } from './slides-present.js'
+import { drawMasterBar, masterItems } from './slides-master.js'
+import { animateMenu, drawWay } from './slides-moves.js'
 import { applyBrush, borderMenu, brush, endsOf, groupItems, pullEnd, shapeMenu, turn } from './slide-tools.js'
 import { isLine } from '@commonplace/slides/shapes'
 import { META } from '@commonplace/core/container'
@@ -34,6 +36,8 @@ const SIZES = [12, 14, 16, 18, 20, 24, 28, 32, 36, 44, 54, 66, 80]
 const BACKGROUNDS = [[$t('White'), '#ffffff'], [$t('Paper'), '#fbfbf9'], [$t('Mist'), '#eef1f6'], [$t('Sand'), '#f3e6cf'], [$t('Sage'), '#e3ece4'], [$t('Ink'), '#1f2430'], [$t('Navy'), '#1d2c4d'], [$t('Forest'), '#1f3a2e']]
 const FONTS = [['Arial', 'Arial, Helvetica, sans-serif'], ['Georgia', 'Georgia, serif'], ['Verdana', 'Verdana, sans-serif'], ['Times New Roman', '"Times New Roman", Times, serif'], ['Trebuchet MS', '"Trebuchet MS", sans-serif'], ['Courier New', '"Courier New", monospace']]
 const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
+
+const ROOTS = (ydoc) => [ydoc.getArray(SLIDES), ydoc.getMap(SLIDE_DATA), ydoc.getMap(MASTERS), ydoc.getMap(DECK)]
 
 // ---- the view -------------------------------------------------------------------
 
@@ -55,7 +59,7 @@ export function mountSlides (o) {
     fit: () => fitStage(v),
     boxes: new Map(), // element id -> { node, editor }
     thumbs: new Map(), // slide id -> { node, sig }
-    undo: new Y.UndoManager([o.ydoc.getArray(SLIDES), o.ydoc.getMap(SLIDE_DATA), o.ydoc.getMap(DECK)], { trackedOrigins: new Set([null]) })
+    undo: new Y.UndoManager(ROOTS(o.ydoc), { trackedOrigins: new Set([null]) })
   }
   v.strip = el('div', { class: 'slide-strip', role: 'listbox', 'aria-label': $t('Slides') })
   v.canvas = el('div', { class: 'slide-canvas' })
@@ -67,7 +71,7 @@ export function mountSlides (o) {
 
   let frame = 0
   const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; render(v); o.refreshMargin() }) }
-  const roots = [o.ydoc.getArray(SLIDES), o.ydoc.getMap(SLIDE_DATA), o.ydoc.getMap(DECK)]
+  const roots = ROOTS(o.ydoc)
   roots.forEach((r) => r.observeDeep(schedule))
   const fit = new ResizeObserver(() => fitStage(v))
   fit.observe(v.stage)
@@ -99,7 +103,7 @@ export function mountSlides (o) {
 
   return {
     focus: () => {},
-    more: () => [embedsMenu(o)],
+    more: () => [embedsMenu(o), { label: $t('Record a talk…'), hint: $t('The slides with your voice, as a video'), icon: icons.film, onSelect: () => startPresenting(v, { recording: true }) }],
     setEditable (writable) {
       if (writable === v.writable) return
       v.writable = writable
@@ -157,8 +161,9 @@ export function mountSlides (o) {
 
 function render (v) {
   const ids = slideIds(v.ydoc)
-  if (!ids.includes(v.slideId)) { v.slideId = ids[0]; v.selected = null; v.editing = null }
+  if (!ids.includes(v.slideId) && !isMaster(v.ydoc, v.slideId)) { v.slideId = ids[0]; v.selected = null; v.editing = null }
   drawStrip(v, ids)
+  drawMasterBar(v, (id) => goTo(v, id))
   drawStage(v)
   if (document.activeElement !== v.notes) v.notes.value = slideMap(v.ydoc, v.slideId)?.get('notes')?.toString() || ''
   syncToolbar(v)
@@ -171,7 +176,7 @@ function drawStrip (v, ids) {
   for (const [id, t] of v.thumbs) if (!keep.has(id)) { t.node.remove(); v.thumbs.delete(id) }
   ids.forEach((id, i) => {
     const s = readSlide(v.ydoc, id)
-    const sig = JSON.stringify([s.hidden, s.elements.some((e) => e.field) && i, s.bg, theme(v.ydoc), s.backdrop.length, s.elements.map((e) => ({ ...e, src: e.src?.length, text: e.text?.toString(), grid: e.grid && gridOf(e, (t) => t?.toString()) }))])
+    const sig = JSON.stringify([s.hidden, s.elements.some((e) => e.field) && i, s.bg, theme(v.ydoc), behindOf(s), s.elements.map((e) => ({ ...e, src: e.src?.length, text: e.text?.toString(), grid: e.grid && gridOf(e, (t) => t?.toString()) }))])
     let t = v.thumbs.get(id)
     if (!t) {
       const node = el('div', {
@@ -220,10 +225,11 @@ function drawStage (v) {
   const t = theme(v.ydoc)
   Object.assign(v.canvas.style, { background: s.bg, fontFamily: t.font, color: t.fg })
   v.canvas.dataset.slide = s.id
-  if (v.behind !== s.backdrop) {
-    v.behind = s.backdrop
+  const behind = s.id + behindOf(s)
+  if (v.behind !== behind) {
+    v.behind = behind
     v.canvas.querySelector('.slide-backdrop')?.remove()
-    if (s.backdrop.length) v.canvas.prepend(renderBackdrop(s, t))
+    if (s.backdrop.length) v.canvas.prepend(renderBackdrop(s, t, slideIds(v.ydoc).indexOf(s.id) + 1))
   }
   const seen = new Set()
   for (const id of v.also) if (!s.elements.some((e) => e.id === id)) v.also.delete(id)
@@ -252,7 +258,7 @@ function drawStage (v) {
     }
     const n = box.node
     Object.assign(n.style, boxStyle(e, t))
-    if (e.field) showNumber(n, slideIds(v.ydoc).indexOf(s.id) + 1)
+    if (e.field) showNumber(n, slideIds(v.ydoc).indexOf(s.id) + 1 || '#')
     n.dataset.valign = e.valign || 'top'
     n.dataset.shape = e.path ? '' : e.shape || ''
     if (e.type === 'table') drawTable(v, box, e)
@@ -267,12 +273,13 @@ function drawStage (v) {
     n.classList.toggle('selected', v.selected === e.id || v.also.has(e.id))
     const from = e.from && JSON.stringify([e.from, v.writable])
     if (box.bar !== from) { box.bar = from; n.querySelector(':scope > .embed-bar')?.remove(); if (from) n.append(embedBar(v.o, e.from)) }
-    if (turns.has(e.id)) n.dataset.turn = turns.get(e.id); else delete n.dataset.turn
+    if (turns.has(e.id)) n.dataset.turn = turns.get(e.id).join(', '); else delete n.dataset.turn
     n.querySelectorAll('.handle').forEach((h) => h.remove())
     if (v.selected === e.id && !v.also.size && v.writable) n.append(...handlesOf(e))
   }
   for (const [id, box] of v.boxes) if (!seen.has(id)) { box.editor?.destroy(); box.node.remove(); v.boxes.delete(id) }
   if (v.selected && !seen.has(v.selected)) v.selected = null
+  drawWay(v, !v.also.size && s.elements.find((e) => e.id === v.selected))
   drawPanel(v)
   fitStage(v)
 }
@@ -325,6 +332,7 @@ function goTo (v, id) {
   const way = wayTo(slideIds(v.ydoc), v.slideId, id)
   stopTyping(v)
   v.picked = null
+  if (!isMaster(v.ydoc, v.slideId)) v.before = v.slideId
   v.slideId = id
   v.selected = null
   v.also.clear()
@@ -732,7 +740,7 @@ function textCommand (v, run, boxPatch) {
   else if (sel && boxPatch) { const patch = boxPatch(sel); v.ydoc.transact(() => { for (const x of chosenEls(v)) if (x.type !== 'table') updateElement(v.ydoc, v.slideId, x.id, patch) }) }
 }
 
-// ---- lining up, and arriving --------------------------------------------------------------------
+// ---- lining up --------------------------------------------------------------------
 
 function arrangeMenu (v, anchor) {
   const list = chosenEls(v)
@@ -754,29 +762,6 @@ function arrangeMenu (v, anchor) {
     ] : []),
     ...groupItems(v, list)
   ], { label: $t('Align') })
-}
-
-function animateMenu (v, anchor) {
-  const list = chosenEls(v)
-  if (!list.length) { toast($t('Select an object first to animate it.')); return }
-  const ids = list.map((x) => x.id)
-  const now = list.map(readEnter)
-  const same = now[0] && now.every((x) => x?.how === now[0].how) ? now[0] : null
-  const set = (patch) => setEnter(v.ydoc, v.slideId, ids, patch)
-  const slide = readSlide(v.ydoc, v.slideId)
-  const turn = turnsOf(slide).get(ids[0])
-  openMenu(anchor, [
-    { heading: turn ? $t('Appears on click {turn}', { turn }) : $t('Appears during the presentation') },
-    { label: $t('With the slide'), checked: !now.some(Boolean), onSelect: () => set({ how: null }) },
-    ...Object.entries(ENTRANCES).map(([how, label]) => ({ label, checked: same?.how === how, onSelect: () => set({ how }) })),
-    ...(now.some(Boolean) ? [
-      { sep: true },
-      { label: $t('With previous'), checked: now.every((x) => !x || x.with), onSelect: () => set({ with: !now.every((x) => !x || x.with) }) },
-      list.some((x) => x.text) && !/\.(odp|otp)$/i.test(v.o.local?.rel || '') ? { label: $t('Line by line'), checked: now.some((x) => x?.lines), onSelect: () => set({ lines: !now.some((x) => x?.lines) }) } : null,
-      ids.length === 1 ? { label: $t('Move earlier'), disabled: turn === 1 && !now[0].with, onSelect: () => moveEnter(v.ydoc, v.slideId, ids[0], -1) } : null,
-      ids.length === 1 ? { label: $t('Move later'), onSelect: () => moveEnter(v.ydoc, v.slideId, ids[0], 1) } : null
-    ].filter(Boolean) : [])
-  ], { label: $t('Animate') })
 }
 
 function renderToolbar (v) {
@@ -836,12 +821,12 @@ function renderToolbar (v) {
     ],
     [
       tool('theme', $t('Theme and background'), icons.theme, (b) => themeMenu(v, b)),
-      tool('transition', $t('Transition'), icons.transition, (b) => transitionMenu(v, b)),
-      tool('animate', $t('Animate the selected object'), icons.animate, (b) => animateMenu(v, b), { menu: true })
+      tool('transition', $t('Transition'), icons.transition, (b) => { if (onSlide(v)) transitionMenu(v, b) }),
+      tool('animate', $t('Animate the selected object'), icons.animate, (b) => { if (onSlide(v)) animateMenu(v, b, chosenEls(v)) }, { menu: true })
     ]
   ]), el('span', { class: 'tool-spacer' }),
-  el('button', { type: 'button', class: 'btn tool-presenter', title: $t('Presents in another window (on a second display if available), with your notes and a timer here'), onclick: () => startPresenting(v, true) }, $t('Presenter view')),
-  el('button', { type: 'button', class: 'btn btn-primary tool-present', onclick: () => startPresenting(v, false) }, $t('Present'))])
+  el('button', { type: 'button', class: 'btn tool-presenter', title: $t('Presents in another window (on a second display if available), with your notes and a timer here'), onclick: () => startPresenting(v, { presenter: true }) }, $t('Presenter view')),
+  el('button', { type: 'button', class: 'btn btn-primary tool-present', onclick: () => startPresenting(v) }, $t('Present'))])
   syncToolbar(v)
 }
 
@@ -878,9 +863,13 @@ function themeMenu (v, anchor) {
       onSelect: () => applyTheme(v.ydoc, key)
     })),
     { sep: true },
-    { label: $t('Background of this slide…'), icon: icons.pageSetup, onSelect: () => swatchMenu(anchor, $t('Slide background'), BACKGROUNDS, (c) => slideMap(v.ydoc, v.slideId)?.set('bg', c)) }
+    { label: $t('Background of this slide…'), icon: icons.pageSetup, onSelect: () => swatchMenu(anchor, $t('Slide background'), BACKGROUNDS, (c) => slideMap(v.ydoc, v.slideId)?.set('bg', c)) },
+    ...masterItems(v, (id) => goTo(v, id))
   ], { label: $t('Theme') })
 }
+
+// (What moves is on the slides.)
+const onSlide = (v) => { const on = !isMaster(v.ydoc, v.slideId); if (!on) toast($t('What’s on a master doesn’t move. Animate objects on the slides instead.')); return on }
 
 function transitionMenu (v, anchor) {
   const current = readSlide(v.ydoc, v.slideId)?.transition || 'none'
@@ -894,7 +883,7 @@ function transitionMenu (v, anchor) {
   ], { label: $t('Transition') })
 }
 
-function startPresenting (v, presenter) {
+function startPresenting (v, how = {}) {
   if (v.presenting) return
-  present(v, { presenter, onEnd: (id) => goTo(v, id) })
+  present(v, { ...how, onEnd: (id) => goTo(v, id) })
 }

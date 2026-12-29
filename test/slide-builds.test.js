@@ -5,8 +5,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import JSZip from 'jszip'
 import * as Y from 'yjs'
-import { initSlides, slideIds, readSlide, addText, addShape, addSlide, updateElement, deleteElement, copyElements, pasteElements, plainText, slideMap } from '@commonplace/slides/model'
-import { stepsOf, turnsOf, setEnter, moveEnter, readEnter } from '@commonplace/slides/builds'
+import { initSlides, slideIds, readSlide, addText, addShape, addSlide, updateElement, deleteElement, copyElements, pasteElements, plainText, slideMap, deleteMaster, makeMaster, masterOf, masters, setMaster, slidesOn } from '@commonplace/slides/model'
+import { alongWay, setAct, stepsOf, turnsOf, setEnter, moveEnter, readEnter } from '@commonplace/slides/builds'
 import { lineUp, spaceOut, snapTo } from '@commonplace/slides/arrange'
 import { openPptx, savePptx, exportPptx } from '@commonplace/slides/pptx'
 import { openOdp, saveOdp, exportOdp } from '@commonplace/slides/odp'
@@ -67,7 +67,7 @@ test('animations: turns, together, line by line, earlier and later', () => {
   setEnter(d, s, [c], { with: true, how: 'grow' })
   const said = () => stepsOf(readSlide(d, s)).map((step) => step.map((p) => `${{ [a]: 'a', [b]: 'b', [c]: 'c' }[p.id]}${p.line ?? ''}`).join('+'))
   assert.deepEqual(said(), ['a0', 'a1', 'a2', 'b+c'])
-  assert.deepEqual([...turnsOf(readSlide(d, s)).values()], [1, 4, 4])
+  assert.deepEqual([...turnsOf(readSlide(d, s)).values()], [[1], [4], [4]])
   moveEnter(d, s, b, -1)
   assert.deepEqual(said(), ['b', 'a0', 'a1', 'a2+c'])
   setEnter(d, s, [a], { how: null })
@@ -120,3 +120,82 @@ for (const [name, make, open, save, lines] of FILES) {
     assert.equal(readEnter(readSlide(last, id).elements[0]), null)
   })
 }
+
+for (const [name, make, open, save, whole] of FILES) {
+  test(`emphasis, paths and exits in ${name} files`, async () => {
+    const { d, s, a, b, c } = animated()
+    setAct(d, s, [a], 'exit', { how: 'shrink' })
+    setAct(d, s, [b], 'stress', { how: 'spin' })
+    setAct(d, s, [b], 'travel', { how: 'move', x: 240, y: -120, bend: whole ? 60 : 0, with: true })
+    setAct(d, s, [c], 'enter', { how: 'fade' })
+    setAct(d, s, [c], 'exit', { how: 'vanish' })
+    const said = (doc, id) => stepsOf(readSlide(doc, id)).map((step) => step.map((p) => [p.kind, p.how, ...(p.kind === 'travel' ? [p.x, p.y, p.bend] : [])].join(' ')).join(' + '))
+    const all = ['exit shrink', `stress spin + travel move 240 -120 ${whole ? 60 : 0}`, 'enter fade', 'exit vanish']
+    assert.deepEqual(said(d, s), all)
+    const bytes = await make(d)
+    const base = new Y.Doc()
+    const { left } = await open(base, bytes)
+    assert.deepEqual(left, [])
+    const id = slideIds(base)[1]
+    assert.deepEqual(said(base, id), all)
+    assert.equal(await save(bytes, base, clone(base)), bytes)
+    const now = clone(base)
+    setAct(now, id, [readSlide(now, id).elements[0].id], 'exit', { how: null })
+    const again = new Y.Doc()
+    await open(again, await save(bytes, base, now))
+    assert.deepEqual(said(again, id), all.slice(1))
+  })
+}
+
+test('where a box is along its way', () => {
+  const way = { x: 200, y: 0, bend: 80 }
+  assert.deepEqual([alongWay(way, 0), alongWay(way, 1)], [{ x: 0, y: 0 }, { x: 200, y: 0 }])
+  assert.equal(alongWay(way, 0.5).x, 100)
+  assert.equal(Math.abs(alongWay(way, 0.5).y), 40)
+})
+
+test('masters: once for many slides, and in PowerPoint files', async () => {
+  const d = new Y.Doc()
+  initSlides(d)
+  const [one] = slideIds(d)
+  const two = addSlide(d)
+  const m = makeMaster(d, one)
+  assert.deepEqual(slidesOn(d, m), [one, two])
+  const logo = addShape(d, m, { x: 800, y: 20, w: 100, h: 40, fill: '#b4532a' })
+  slideMap(d, m).set('bg', '#f3e6cf')
+  assert.deepEqual([one, two].map((id) => [readSlide(d, id).bg, readSlide(d, id).backdrop[0].id]), [['#f3e6cf', logo], ['#f3e6cf', logo]])
+  const three = addSlide(d, { after: two })
+  assert.equal(masterOf(d, three), m, 'a new one is like the one before it')
+  setMaster(d, [two], null)
+  assert.deepEqual([readSlide(d, two).bg, readSlide(d, two).backdrop], ['#f3e6cf', []])
+
+  const bytes = await exportPptx(d)
+  const base = new Y.Doc()
+  await openPptx(base, bytes)
+  const [a, b, c] = slideIds(base)
+  assert.deepEqual([a, b, c].map((id) => readSlide(base, id).backdrop.map((e) => [e.x, e.y, e.fill])), [[[800, 20, '#b4532a']], [], [[800, 20, '#b4532a']]])
+  const zip = await JSZip.loadAsync(bytes)
+  const layouts = Object.keys(zip.files).filter((x) => /^ppt\/slideLayouts\/[^/]+\.xml$/.test(x))
+  assert.ok(layouts.length >= 5 && layouts.length <= 6, 'one for each layout it was put behind')
+
+  // Edited in the file it came from: what was behind becomes a master.
+  const now = clone(base)
+  const own = makeMaster(now, a)
+  assert.deepEqual(slidesOn(now, own), [a, c])
+  updateElement(now, own, readSlide(now, own).elements[0].id, { fill: '#2f6b4f' })
+  const saved = await savePptx(bytes, base, now)
+  const again = new Y.Doc()
+  await openPptx(again, saved)
+  assert.deepEqual([a, b, c].map((id) => readSlide(again, id).backdrop.map((e) => e.fill)), [['#2f6b4f'], [], ['#2f6b4f']])
+  // And changed again: in the same layouts, not in new ones.
+  const more = clone(now)
+  updateElement(more, own, readSlide(more, own).elements[0].id, { fill: '#8a5a83' })
+  const twice = await savePptx(saved, now, more)
+  const count = async (x) => Object.keys((await JSZip.loadAsync(x)).files).filter((f) => f.startsWith('ppt/slideLayouts/')).length
+  assert.equal(await count(twice), await count(saved))
+  const last = new Y.Doc()
+  await openPptx(last, twice)
+  assert.equal(readSlide(last, c).backdrop[0].fill, '#8a5a83')
+  deleteMaster(more, own)
+  assert.deepEqual([masters(more), readSlide(more, a).backdrop], [[], []])
+})

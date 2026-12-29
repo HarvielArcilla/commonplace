@@ -8,13 +8,15 @@ import { $t, locale } from '@commonplace/words'
 import { slideIds, shownSlides, readSlide, WIDTH, HEIGHT } from '@commonplace/slides/model'
 import { el, toast } from './ui.js'
 import { stepsOf } from '@commonplace/slides/builds'
+import { recorder } from './slides-record.js'
 import { scaled, renderSlide, showSteps } from './slide-render.js'
 
 const NEXT_KEYS = ['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter']
+const TALK_BAR = 124 // how much room the recording's controls and the notes take
 const BACK_KEYS = ['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace']
 
 // v: the slides view. onEnd(slideId): where presenting stopped.
-export function present (v, { presenter = false, onEnd }) {
+export function present (v, { presenter = false, recording = false, onEnd }) {
   const all = slideIds(v.ydoc)
   const shown = shownSlides(v.ydoc)
   const ids = shown.length ? shown : all
@@ -30,18 +32,24 @@ export function present (v, { presenter = false, onEnd }) {
   const frame = el('div', { class: 'present-frame' })
   const counter = el('div', { class: 'present-counter', 'aria-live': 'polite' })
   const stage = el('div', { class: 'present', role: 'dialog', 'aria-label': $t('Presenting'), tabindex: '0' }, frame, counter)
+  // (Where it is, not where it's arriving from.)
+  const placeOf = () => { const n = frame.firstChild; return n && { left: n.offsetLeft, top: n.offsetTop, width: n.offsetWidth, height: n.offsetHeight } }
+  // (While it's recorded, what records it is under the slide, not on it.)
+  const talk = recording ? recorder(v.o, { slide: placeOf, finish: () => stop() }) : null
+  if (talk) { stage.classList.add('recording'); stage.append(talk.bar); counter.remove() }
   const view = audience ? presenterView(v, ids, () => ({ i, done, steps: stepsAt(i) }), (d) => step(d), () => stop()) : null
 
   // The slide fills the audience's screen, arriving with its transition.
   const show = (fresh = false) => {
     const win = doc.defaultView
-    const k = Math.min(win.innerWidth / WIDTH, win.innerHeight / HEIGHT)
+    const k = Math.min(win.innerWidth / WIDTH, (win.innerHeight - (talk ? TALK_BAR : 0)) / HEIGHT)
     const slide = scaled(showSteps(renderSlide(v.ydoc, ids[i]), stepsAt(i), done, fresh === true), k)
     const kind = readSlide(v.ydoc, ids[i])?.transition
     if (kind && kind !== 'none' && i !== last) {
       slide.classList.add(`enter-${kind}`)
       slide.style.setProperty('--dir', i > last ? '1' : '-1')
     }
+    if (talk) { slide.append(talk.face); talk.notes(readSlide(v.ydoc, ids[i])?.notes) }
     frame.replaceChildren(slide)
     counter.textContent = `${i + 1} / ${ids.length}`
     last = i
@@ -69,6 +77,7 @@ export function present (v, { presenter = false, onEnd }) {
     clearInterval(watch)
     document.removeEventListener('keydown', onKey, true)
     doc.defaultView.removeEventListener('resize', show)
+    talk?.stop()
     if (audience) { audience.removeEventListener('keydown', onKey, true); if (!audience.closed) audience.close() }
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
     stage.remove()

@@ -7,6 +7,7 @@ import { readGrid, spansOf, cellLook } from '@commonplace/slides/grid'
 import { chartSvg } from '@commonplace/sheets/chart-draw'
 import { formatValue } from '@commonplace/sheets/model'
 import { isLine } from '@commonplace/slides/shapes'
+import { alongWay } from '@commonplace/slides/builds'
 import { el } from './ui.js'
 
 // A slide drawn at `k` times its size.
@@ -142,9 +143,11 @@ export function chartNode (e, t) {
 const gridNode = (e, t) => (e.type === 'table' ? tableNode(e) : e.type === 'chart' ? chartNode(e, t) : null)
 
 // What a slide's layout puts behind it.
-export function renderBackdrop (s, t) {
+// n: the slide's number.
+export function renderBackdrop (s, t, n) {
   return el('div', { class: 'slide-backdrop', 'aria-hidden': 'true' }, ...s.backdrop.map((e) => {
-    const box = el('div', { class: `slide-el slide-${e.type}`, 'data-valign': e.valign || 'top', 'data-shape': e.path ? '' : e.shape || '' }, boxArt(e), e.words?.trim() ? el('div', { class: 'slide-el-text' }, el('div', { class: 'slide-text' }, ...e.words.split('\n').map((w) => el('p', {}, w || ' ')))) : null)
+    const box = el('div', { class: `slide-el slide-${e.type}`, 'data-valign': e.valign || 'top', 'data-shape': e.path ? '' : e.shape || '' }, boxArt(e) || gridNode(e, t), e.text && !e.field ? el('div', { class: 'slide-el-text' }, el('div', { class: 'slide-text' }, ...fragmentToDom(e.text))) : e.words?.trim() ? el('div', { class: 'slide-el-text' }, el('div', { class: 'slide-text' }, ...e.words.split('\n').map((w) => el('p', {}, w || ' ')))) : null)
+    if (e.field) showNumber(box, n)
     Object.assign(box.style, boxStyle(e, t))
     return box
   }))
@@ -161,7 +164,7 @@ export function renderSlide (ydoc, slideId) {
   const s = readSlide(ydoc, slideId)
   const t = theme(ydoc)
   const node = el('div', { class: 'slide-static', style: `background:${s?.bg || '#fff'};font-family:${t.font};color:${t.fg}` })
-  if (s?.backdrop.length) node.append(renderBackdrop(s, t))
+  if (s?.backdrop.length) node.append(renderBackdrop(s, t, slideIds(ydoc).indexOf(slideId) + 1))
   for (const e of s?.elements || []) {
     const box = el('div', { class: `slide-el slide-${e.type}`, 'data-box': e.id, 'data-valign': e.valign || 'top', 'data-shape': e.path ? '' : e.shape || '' }, boxArt(e) || gridNode(e, t))
     Object.assign(box.style, boxStyle(e, t))
@@ -175,16 +178,36 @@ export function renderSlide (ydoc, slideId) {
 // A slide partway through its animations: what the first `done` clicks bring
 // is there, the rest isn't yet. fresh: what the last of them brought arrives.
 export function showSteps (node, steps, done, fresh = false) {
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const at = new Map() // box -> how far it has moved
+  const first = new Set() // boxes and lines whose first turn has been seen
   steps.forEach((step, i) => {
-    for (const { id, how, line } of step) {
+    for (const { id, kind, how, line, ...way } of step) {
       const box = node.querySelector(`[data-box="${CSS.escape(id)}"]`)
       const p = line == null ? null : box?.querySelectorAll('.slide-text p')[line]
       const part = p ? (p.parentNode.matches('li') && p.parentNode.firstChild === p ? p.parentNode : p) : box
       if (!part || (line != null && !p)) continue
       // (A line's own say, so one inside a line that isn't there yet can show.)
-      part.style.visibility = i < done ? 'visible' : 'hidden'
-      if (p) p.style.visibility = part.style.visibility
-      if (fresh && i === done - 1) part.classList.add(`arrive-${how}`)
+      const see = (on) => { part.style.visibility = on ? 'visible' : 'hidden'; if (p) p.style.visibility = part.style.visibility }
+      const now = fresh && i === done - 1
+      if (kind === 'enter') {
+        // (One that left before it came back in: there, then gone, then there.)
+        if (i < done || !first.has(part)) see(i < done)
+        if (now) part.classList.add(`arrive-${how}`)
+      }
+      first.add(part)
+      if (i >= done) continue
+      if (kind === 'exit') {
+        if (now && how !== 'vanish') part.classList.add(`leave-${how}`)
+        else { see(false); for (const x of box.querySelectorAll('.slide-text *')) x.style.visibility = 'hidden' }
+      } else if (kind === 'stress') { if (now) part.classList.add(`stress-${how}`) } else if (kind === 'travel') {
+        const from = at.get(box) || { x: 0, y: 0 }
+        const to = { x: from.x + way.x, y: from.y + way.y }
+        at.set(box, to)
+        box.style.translate = `${to.x}px ${to.y}px`
+        // (Once it's on the page, where an animation can run.)
+        if (now && !still) requestAnimationFrame(() => box.animate(Array.from({ length: 25 }, (_, n) => { const a = alongWay(way, n / 24); return { translate: `${from.x + a.x}px ${from.y + a.y}px` } }), { duration: 900, easing: 'cubic-bezier(.4, .1, .2, 1)' }))
+      }
     }
   })
   return node

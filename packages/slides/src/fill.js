@@ -2,11 +2,11 @@
 // or brought up to date with a newer version of it.
 
 import * as Y from 'yjs'
-import { SLIDES, SLIDE_DATA, DECK } from './model.js'
+import { SLIDES, SLIDE_DATA, DECK, MASTERS } from './model.js'
 import { makeGrid } from './grid.js'
 import { newText, changeText, readText, keyOf } from './text.js'
 
-const PROPS = ['type', 'role', 'x', 'y', 'w', 'h', 'z', 'rot', 'flip', 'shape', 'path', 'fill', 'stroke', 'strokeW', 'ends', 'field', 'size', 'align', 'valign', 'color', 'bold', 'src', 'alt', 'crop', 'label', 'style', 'look', 'parts', 'kind', 'stack', 'title', 'legend', 'up', 'numbers', 'ink', 'enter']
+const PROPS = ['type', 'role', 'x', 'y', 'w', 'h', 'z', 'rot', 'flip', 'shape', 'path', 'fill', 'stroke', 'strokeW', 'ends', 'field', 'size', 'align', 'valign', 'color', 'bold', 'src', 'alt', 'crop', 'label', 'style', 'look', 'parts', 'kind', 'stack', 'title', 'legend', 'up', 'numbers', 'ink', 'enter', 'stress', 'travel', 'exit']
 const same = (a, b) => (a ?? null) === (b ?? null) || JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
 // Makes a presentation say what a file says, changing only what's
@@ -33,6 +33,7 @@ export function fill (ydoc, d) {
       }
       set(slide, 'bg', s.bg)
       set(slide, 'backdrop', s.backdrop?.key)
+      set(slide, 'master', null)
       set(slide, 'hidden', s.hidden ? true : null)
       set(slide, 'transition', s.transition === 'none' ? null : s.transition)
       const notes = slide.get('notes')
@@ -54,6 +55,7 @@ export function fill (ydoc, d) {
     const want = d.slides.map((s) => s.id)
     if (!same(order.toArray(), want)) { order.delete(0, order.length); order.insert(0, want) }
     for (const id of [...data.keys()]) if (!want.includes(id)) data.delete(id)
+    ydoc.getMap(MASTERS).clear()
   }, 'local')
 }
 

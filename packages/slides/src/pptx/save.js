@@ -8,12 +8,12 @@
 
 import { $t } from '@commonplace/words'
 import { kids, kid, attr, xmlOf, openTag, innerOf, withAttrs, withProps, splice, esc, parseXml, find, findAll, align, matchUp } from '@commonplace/formats/ooxml'
-import { slideIds, readSlide, theme as deckOf } from '../model.js'
+import { behindOf, slideIds, readSlide, theme as deckOf } from '../model.js'
 import { Deck } from './read.js'
 import { saveTable, tableXml, defineStyles } from './tables.js'
 import { saveChart, chartFrame } from './charts.js'
 import { timingXml } from './timing.js'
-import { sameEnters } from '../builds.js'
+import { sameActs } from '../builds.js'
 import { readText, newText, keyOf } from '../text.js'
 
 const SPPR = 'a:xfrm a:custGeom a:prstGeom a:noFill a:solidFill a:gradFill a:blipFill a:pattFill a:grpFill a:ln a:effectLst a:effectDag a:scene3d a:sp3d a:extLst'.split(' ')
@@ -43,6 +43,7 @@ class Save {
   constructor (d, base, now) {
     Object.assign(this, { d, pkg: d.pkg, base, now, wasDeck: deckOf(base), isDeck: deckOf(now) })
     this.media = new Map()
+    this.layouts = new Map() // a layout and a master -> the layout that has both
     this.firsts = new Map() // parts of slides that were changed -> as they were
   }
 
@@ -176,14 +177,66 @@ class Save {
       all.push(n ? { from: n.start, to: n.end, text } : { from: map.end, to: map.end, text })
     }
     // Movements of a box that's gone.
-    if (!sameEnters(was, is)) {
+    if (!sameActs(was, is)) {
       const have = kid(s.root, 'p:timing')
       const after = s.transitionNode || kid(s.root, 'p:clrMapOvr') || kid(s.root, 'p:cSld')
       const text = timingXml(is, (id) => src.get(id)?.node.raw || this.numbered.get(id))
       all.push(have ? { from: have.start, to: have.end, text } : { from: after.end, to: after.end, text })
     } else if (gone.length) { const t = this.timing(s, new Set(gone.map((e) => e.node.raw))); if (t) all.push(t) }
     if (all.length || path !== s.path) this.pkg.set(path, splice(s.xml, all))
+    await this.master(s, was, is, path)
     if (was.notes !== is.notes) await this.notes(s, path, is.notes, path === s.path)
+  }
+
+  // ---- masters ---------------------------------------------------------------------------------
+
+  // What's behind a slide goes in its layout: a copy of the one it had, with
+  // the same places for words, for the slides that share a master.
+  async master (s, was, is, path) {
+    const behind = (x) => (x.master ? behindOf(x) : '')
+    if ((was.master || null) === is.master && behind(was) === behind(is)) return
+    if (!s.layout || (!is.master && is.backdrop.length)) return
+    // (One made here before is changed where it is.)
+    const key = `${s.layout.path} ${is.master}`
+    const layout = this.layouts.get(key) || await this.layoutWith(s, is, was.master && was.master === is.master ? s.layout.path : null)
+    this.layouts.set(key, layout)
+    if (layout === s.layout.path && path === s.path) return
+    for (const [id, r] of await this.pkg.rels(path)) if (r.type === 'slideLayout') await this.pkg.unrelate(path, id)
+    await this.pkg.relate(path, 'slideLayout', this.near(path, layout))
+  }
+
+  async layoutWith (s, slide, at) {
+    const { pkg } = this
+    const path = at || pkg.free('ppt/slideLayouts/slideLayout', '.xml')
+    if (!at) await this.copyPart(s.layout.path, path, new Set(['slideMaster', 'image', 'hyperlink', 'theme']), new Set())
+    const xml = await pkg.text(path)
+    const root = parseXml(xml)
+    const tree = kid(root, 'p:cSld', 'p:spTree')
+    const [from, ids] = [this.path, this.ids]
+    this.path = path
+    this.ids = Math.max(1, ...findAll(root, 'p:cNvPr').map((n) => Number(attr(n, 'id')) || 0).filter((n) => n < 1e9))
+    let boxes = ''
+    for (const e of slide.backdrop) boxes += await this.newBox({ ...s, layout: null }, { ...e, id: `behind-${e.id}` })
+    Object.assign(this, { path: from, ids })
+    const start = kids(tree).filter((n) => ['p:nvGrpSpPr', 'p:grpSpPr'].includes(n.name))
+    const places = kids(tree).filter((n) => find(n, 'p:ph'))
+    const edits = [
+      { from: root.start, to: root.from, text: withAttrs(openTag(root), { showMasterSp: 0, ...(at ? {} : { type: null, preserve: 1, userDrawn: 1 }) }) },
+      { from: tree.start, to: tree.end, text: `${openTag(tree)}${start.map(xmlOf).join('')}${boxes}${places.map(xmlOf).join('')}</p:spTree>` }
+    ]
+    if (!at) { const c = kid(root, 'p:cSld'); edits.push({ from: c.start, to: c.from, text: withAttrs(openTag(c), { name: slide.masterName }) }) }
+    const next = splice(xml, edits)
+    pkg.set(path, next)
+    if (at) return path
+    // (In its master's list of layouts, with a number no other has.)
+    const master = s.master.path
+    const rid = await pkg.relate(master, 'slideLayout', this.near(master, path))
+    const text = await pkg.text(master)
+    const all = [text, await pkg.text(pkg.main)].join('')
+    const num = Math.max(2147483648, ...[...all.matchAll(/<p:sld(?:Layout|Master)Id\b[^>]*?\sid="(\d+)"/g)].map((m) => Number(m[1]))) + 1
+    const line = `<p:sldLayoutId id="${num}" r:id="${rid}"/>`
+    pkg.set(master, /<\/p:sldLayoutIdLst>/.test(text) ? text.replace('</p:sldLayoutIdLst>', () => `${line}</p:sldLayoutIdLst>`) : text.replace(/<p:clrMap\b[^>]*?(\/>|>[\s\S]*?<\/p:clrMap>)/, (m) => `${m}<p:sldLayoutIdLst>${line}</p:sldLayoutIdLst>`))
+    return path
   }
 
   // The steps of a slide's animations without those for boxes that are gone.
@@ -504,7 +557,7 @@ class Save {
     pkg.set(path, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p:sld ${NS}><p:cSld><p:bg><p:bgPr>${solid(slide.bg)}<a:effectLst/></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`)
     await pkg.declare(path, `${TYPE}slide+xml`)
     // (What was behind it in the file it came from isn't in this one.)
-    if (slide.backdrop.length && !this.d.slides.some((s) => s.backdrop)) slide = { ...slide, elements: [...slide.backdrop.map((e, i) => ({ ...e, id: `behind${i}` })), ...slide.elements] }
+    if (!slide.master && slide.backdrop.length && !this.d.slides.some((s) => s.backdrop)) slide = { ...slide, elements: [...slide.backdrop.map((e, i) => ({ ...e, id: `behind${i}` })), ...slide.elements] }
     if (layout) await pkg.relate(path, 'slideLayout', this.near(path, layout.path))
     const xml = await pkg.text(path)
     const root = parseXml(xml)

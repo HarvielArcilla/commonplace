@@ -14,7 +14,7 @@ import { $t, locale } from '@commonplace/words'
 import * as Y from 'yjs'
 import { headed, stateOf, take as takeCells, takeable } from '@commonplace/sheets/embed'
 import { chartSvg } from '@commonplace/sheets/chart-draw'
-import { slideIds, slideMap, plainText, readSlide, theme, DECK, HEIGHT, WIDTH } from '@commonplace/slides/model'
+import { slideIds, slideMap, plainText, readSlide, theme, behindOf, HEIGHT, WIDTH } from '@commonplace/slides/model'
 import { allShapes } from '@commonplace/whiteboard/model'
 import { boardSvg, FONT } from '@commonplace/whiteboard/render'
 import { frameSvg } from '@commonplace/design/render'
@@ -171,7 +171,7 @@ const SOURCES = {
       groups: () => [{ name: null, parts: ids.map((id) => ({ part: { type: 'slide', id }, what: nameOf({ id }), thumb: scaled(renderSlide(ydoc, id), THUMB / WIDTH) })) }],
       nameOf,
       cover: () => (ids.length ? scaled(renderSlide(ydoc, ids[0]), 168 / WIDTH) : null),
-      state: ({ id }) => (ids.includes(id) ? [slideMap(ydoc, id).toJSON(), theme(ydoc), ydoc.getMap(DECK).get('backdrops')?.[slideMap(ydoc, id).get('backdrop')] || null] : null),
+      state: ({ id }) => (ids.includes(id) ? [slideMap(ydoc, id).toJSON(), theme(ydoc), behindOf(readSlide(ydoc, id))] : null),
       // Printed, as an exported deck is, so it's the same to the letter.
       async take ({ id }) {
         const [{ pageWith }, { pageCanvas }] = await Promise.all([import('./printable.js'), import('./pdf-view.js')])

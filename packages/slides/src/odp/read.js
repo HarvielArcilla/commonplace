@@ -136,7 +136,7 @@ export class Odp {
     s.hidden = v('presentation:visibility') === 'hidden'
     s.transition = Object.keys(TRANSITIONS).find((t) => TRANSITIONS[t][0] === kind) || 'none'
     const moves = readTiming(node)
-    for (const e of s.elements) { const enter = moves.enters.get(attr(e.node.node, 'draw:id') || attr(e.node.node, 'xml:id')); if (enter) e.enter = enter }
+    for (const e of s.elements) { Object.assign(e, moves.acts.get(attr(e.node.node, 'draw:id') || attr(e.node.node, 'xml:id'))) }
     if (!moves.all) this.left.add($t('some animations'))
     return s
   }

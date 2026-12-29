@@ -398,6 +398,8 @@ function createWindow ({ hidden = false } = {}) {
   ses.setDisplayMediaRequestHandler(async (_req, done) => {
     const id = pickedScreen
     pickedScreen = null
+    // (This window's own picture, for recording a talk: no more of the screen.)
+    if (id === 'self') { done({ video: win.webContents.mainFrame }); return }
     const source = id && (await desktopCapturer.getSources({ types: ['screen', 'window'] })).find((s) => s.id === id)
     // (Nothing picked: nothing shared.)
     done(source ? { video: source } : {})

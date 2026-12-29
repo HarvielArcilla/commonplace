@@ -26,14 +26,19 @@
 //                                   look, parts, style: how a table is dressed (grid.js)
 //                                   kind, stack, title, legend, up, numbers, ink: how a
 //                                     chart is drawn (chartOf below)
-//                                   enter: how it arrives when presenting (builds.js)
+//                                   enter, stress, travel, exit: what it does when
+//                                     presenting (builds.js)
 //                                   role: 'title' | 'body' | null (placeholder kind)
 //                                 }
 //                                 notes:    Y.Text (speaker notes)
 //                                 hidden:   left out when presenting (optional)
 //                               }
 //                                 backdrop: what's behind it, by its key in the deck's `backdrops`
+//                                 master:   whose boxes are behind it (in place of a backdrop)
 //                                 transition: 'fade' | 'push' | 'zoom' (optional, when presenting)
+//   ydoc.getMap('masters')      masterId -> Y.Map { name, bg, elements }: a slide of its
+//                               own, shown behind the slides that have it. One without
+//                               a background of its own has its master's.
 //   ydoc.getMap('deck')         { font, fg, title, accent, theme }: the deck's theme
 //
 // Each element is its own map and each text its own fragment, so two
@@ -52,6 +57,8 @@ import { makeGrid, readGrid, gridJson, TABLE_LOOKS } from './grid.js'
 export const SLIDES = 'slides'
 export const SLIDE_DATA = 'slideData'
 export const DECK = 'deck'
+export const MASTERS = 'masters'
+export const ACTS = ['enter', 'stress', 'travel', 'exit'] // the kinds of animation (builds.js)
 export const WIDTH = 960
 export const HEIGHT = 540
 // New decks start in Georgia; decks made before that (no font saved) keep Arial.
@@ -73,15 +80,15 @@ export function initSlides (ydoc) {
 }
 
 // Adds a slide from a layout, after `after` (or at the end). Returns its id.
-export function addSlide (ydoc, { layout = 'content', after = null, bg = '#ffffff' } = {}) {
+export function addSlide (ydoc, { layout = 'content', after = null, bg } = {}) {
   const id = newId()
   ydoc.transact(() => {
     const slide = new Y.Map()
     ydoc.getMap(SLIDE_DATA).set(id, slide)
-    slide.set('bg', bg)
     // (On the same background as the one it follows.)
-    const behind = after && slideMap(ydoc, after)?.get('backdrop')
-    if (behind) slide.set('backdrop', behind)
+    const like = after && slideMap(ydoc, after)
+    for (const k of ['backdrop', 'master']) if (like?.get(k)) slide.set(k, like.get(k))
+    if (bg || !like?.get('master')) slide.set('bg', bg || '#ffffff')
     slide.set('elements', new Y.Map())
     slide.set('notes', new Y.Text())
     for (const spec of LAYOUTS[layout]?.elements || []) addText(ydoc, id, spec)
@@ -93,7 +100,8 @@ export function addSlide (ydoc, { layout = 'content', after = null, bg = '#fffff
   return id
 }
 
-export const slideMap = (ydoc, id) => ydoc.getMap(SLIDE_DATA).get(id) || null
+// (Or a master: everything that's done to a slide's boxes can be done to its.)
+export const slideMap = (ydoc, id) => ydoc.getMap(SLIDE_DATA).get(id) || ydoc.getMap(MASTERS).get(id) || null
 
 export function slideIds (ydoc) {
   const data = ydoc.getMap(SLIDE_DATA)
@@ -255,7 +263,7 @@ export function pasteElements (ydoc, slideId, held, { dx = 0, dy = 0 } = {}) {
   const made = []
   ydoc.transact(() => {
     let z = Math.max(0, ...[...to.values()].map((e) => e.get('z') || 0))
-    const turn = Math.max(0, ...[...to.values()].map((e) => e.get('enter')?.n || 0))
+    const turn = Math.max(0, ...[...to.values()].flatMap((e) => ACTS.map((k) => e.get(k)?.n || 0)))
     const groups = new Map()
     // (In the order they were stacked.)
     for (const e of held.getArray('boxes').toArray().sort((a, b) => (a.get('z') || 0) - (b.get('z') || 0))) {
@@ -264,7 +272,7 @@ export function pasteElements (ydoc, slideId, held, { dx = 0, dy = 0 } = {}) {
       const m = to.get(id)
       m.set('z', ++z)
       // (Its animation comes after the ones already there.)
-      if (m.get('enter')) m.set('enter', { ...m.get('enter'), n: turn + (m.get('enter').n || 0) })
+      for (const k of ACTS) if (m.get(k)) m.set(k, { ...m.get(k), n: turn + (m.get(k).n || 0) })
       // (A copy of a group is a group of its own.)
       const group = m.get('group')
       if (group) { if (!groups.has(group)) groups.set(group, newId()); m.set('group', groups.get(group)) }
@@ -336,9 +344,58 @@ export function applyTheme (ydoc, key) {
     deck.set('font', t.font)
     deck.set('fg', t.fg)
     deck.set('title', t.title)
-    for (const id of slideIds(ydoc)) slideMap(ydoc, id).set('bg', t.bg)
+    for (const { id } of masters(ydoc)) slideMap(ydoc, id).set('bg', t.bg)
+    for (const id of slideIds(ydoc)) { const s = slideMap(ydoc, id); if (masterOf(ydoc, id)) s.delete('bg'); else s.set('bg', t.bg) }
   })
 }
+
+// ---- masters: what's behind many slides, kept once --------------------------------------------
+
+export const masters = (ydoc) => mapsIn(ydoc.getMap(MASTERS)).map(([id, m]) => ({ id, name: m.get('name') || $t('Master') }))
+export const isMaster = (ydoc, id) => ydoc.getMap(MASTERS).has(id)
+// A slide's master, or null.
+export const masterOf = (ydoc, id) => { const m = ydoc.getMap(SLIDE_DATA).get(id)?.get('master'); return m && isMaster(ydoc, m) ? m : null }
+export const slidesOn = (ydoc, masterId) => slideIds(ydoc).filter((id) => masterOf(ydoc, id) === masterId)
+
+// A new one that looks like what's behind a slide now, for it and the
+// slides with the same behind them.
+export function makeMaster (ydoc, slideId) {
+  const id = newId()
+  const { bg, backdrop } = readSlide(ydoc, slideId)
+  const same = (x) => { const s = readSlide(ydoc, x); return s.bg === bg && behindOf(s) === behindOf({ backdrop }) }
+  const on = slideIds(ydoc).filter(same)
+  ydoc.transact(() => {
+    const m = new Y.Map()
+    ydoc.getMap(MASTERS).set(id, m)
+    m.set('name', $t('Master {n}', { n: masters(ydoc).length }))
+    m.set('bg', bg)
+    m.set('elements', new Y.Map())
+    backdrop.forEach(({ id: _id, words, text, z: _z, ...e }) => addElement(ydoc, id, { ...e, text: text ? text.clone() : e.type === 'image' ? undefined : wordsIn(words || '') }))
+    setMaster(ydoc, on, id)
+  })
+  return id
+}
+const wordsIn = (words) => { const f = new Y.XmlFragment(); f.insert(0, words.split('\n').map((w) => { const p = new Y.XmlElement('paragraph'); if (w) p.insert(0, [new Y.XmlText(w)]); return p })); return f }
+
+// (null: nothing behind them any more.)
+export function setMaster (ydoc, ids, masterId) {
+  ydoc.transact(() => {
+    for (const id of ids) {
+      const slide = ydoc.getMap(SLIDE_DATA).get(id)
+      if (!slide) continue
+      const { bg } = readSlide(ydoc, id)
+      slide.delete('backdrop')
+      if (masterId) { slide.set('master', masterId); slide.delete('bg') } else { slide.delete('master'); slide.set('bg', bg) }
+    }
+  })
+}
+
+export function deleteMaster (ydoc, id) {
+  ydoc.transact(() => { setMaster(ydoc, slidesOn(ydoc, id), null); ydoc.getMap(MASTERS).delete(id) })
+}
+
+// What's behind a slide as one line, to tell whether it's changed.
+export const behindOf = (s) => (s.backdrop.length ? JSON.stringify(s.backdrop.map(({ text, grid, ...e }) => [e, text?.toString(), grid && gridJson(grid, (t) => t?.toString())])) : '')
 
 // How a slide arrives when presenting.
 export const TRANSITIONS = { none: $t('None'), fade: $t('Fade'), push: $t('Push'), zoom: $t('Zoom') }
@@ -356,16 +413,19 @@ export function setTransition (ydoc, ids, kind) {
 
 // ---- reading -------------------------------------------------------------------
 
-// Plain objects for one slide, elements in stacking order.
+// Boxes as plain objects, in stacking order.
+const boxesOf = (slide) => mapsIn(slide.get('elements')).map(([elId, m]) => {
+  const props = {}
+  for (const [k, v] of m.entries()) if (!(v instanceof Y.AbstractType)) props[k] = v
+  return { id: elId, ...props, text: m.get('text') || null, ...(m.has('grid') ? { grid: m.get('grid') } : {}) }
+}).sort((a, b) => (a.z || 0) - (b.z || 0))
+
+// Plain objects for one slide.
 export function readSlide (ydoc, id) {
-  const slide = mapAt(ydoc.getMap(SLIDE_DATA), id)
+  const slide = mapAt(ydoc.getMap(SLIDE_DATA), id) || mapAt(ydoc.getMap(MASTERS), id)
   if (!slide) return null
-  const elements = mapsIn(slide.get('elements')).map(([elId, m]) => {
-    const props = {}
-    for (const [k, v] of m.entries()) if (!(v instanceof Y.AbstractType)) props[k] = v
-    return { id: elId, ...props, text: m.get('text') || null, ...(m.has('grid') ? { grid: m.get('grid') } : {}) }
-  }).sort((a, b) => (a.z || 0) - (b.z || 0))
-  return { id, bg: slide.get('bg') || '#ffffff', elements, notes: slide.get('notes')?.toString() || '', transition: slide.get('transition') || 'none', hidden: slide.get('hidden') === true, backdrop: ydoc.getMap(DECK).get('backdrops')?.[slide.get('backdrop')] || [] }
+  const master = mapAt(ydoc.getMap(MASTERS), slide.get('master'))
+  return { id, bg: slide.get('bg') || master?.get('bg') || '#ffffff', elements: boxesOf(slide), notes: slide.get('notes')?.toString() || '', transition: slide.get('transition') || 'none', hidden: slide.get('hidden') === true, master: master ? slide.get('master') : null, masterName: master?.get('name') || '', backdrop: master ? boxesOf(master) : ydoc.getMap(DECK).get('backdrops')?.[slide.get('backdrop')] || [] }
 }
 
 // Text of a rich-text fragment, one line per paragraph.

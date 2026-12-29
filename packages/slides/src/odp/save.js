@@ -8,7 +8,7 @@
 import { isLine } from '../shapes.js'
 import { $t } from '@commonplace/words'
 import { timingXml, rootsOf } from './timing.js'
-import { readEnter, sameEnters } from '../builds.js'
+import { ACTS, readAct, sameActs } from '../builds.js'
 import { kids, kid, attr, xmlOf, openTag, withAttrs, splice, within, esc, parseXml, findAll, align, matchUp, writeText, fromPx, toPx } from '@commonplace/formats/odf'
 import { writeStacks, listStyle } from '@commonplace/formats/odf-words'
 import { slideIds, readSlide, theme as deckOf } from '../model.js'
@@ -107,9 +107,9 @@ class Save {
     const gone = s.elements.filter((e) => !is.elements.some((x) => x.id === e.id))
     const fresh = []
     // Animations point at shapes by id: one without gets its own.
-    const timing = sameEnters(was, is) ? null : new Map()
+    const timing = sameActs(was, is) ? null : new Map()
     const named = (e) => {
-      if (!timing || !readEnter(e)) return {}
+      if (!timing || !ACTS.some((k) => readAct(e, k))) return {}
       const n = src.get(e.id)?.node.node
       const have = n && (attr(n, 'draw:id') || attr(n, 'xml:id'))
       this.animated ??= Math.max(0, ...[...this.d.odf.content.matchAll(/"cp-anim-(\d+)/g)].map((m) => Number(m[1])))
