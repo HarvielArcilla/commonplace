@@ -260,7 +260,7 @@ function home () {
     <section id="how" class="how">
       <div><h2>How it works without a company in the middle</h2>
       <p>Your files stay on your computer and go straight to the people you choose, encrypted all the way. If you’re rarely online at the same time, any spare computer can pass your changes along without being able to read them.</p>
-      <p class="more"><a href="guide/always-on.html">Always-on computers</a><a href="guide/privacy.html">Privacy</a></p></div>
+      <p class="more"><a href="guide/home-server.html">Home server</a><a href="guide/always-on.html">Relays and servers</a><a href="guide/privacy.html">Privacy</a></p></div>
       ${film('how-it-works', 'How commonplace works in one minute, with music and no speech: files go directly between two computers, wait on one that stays on, and open from a link in a browser')}
     </section>
     <section id="start"><h2>Start with a guide</h2>${entries('', START)}<p class="more"><a href="guide/index.html">All guides</a><a href="reference/index.html">Reference</a></p></section>

@@ -188,7 +188,7 @@ export class Room {
 
   // Whether something of mine this big had better stay on the home server
   // until it's opened, on a computer with a limit.
-  wouldCrowd (bytes, small) { return this.limit !== Infinity && (bytes > small || this.used() + bytes > this.limit * DOWN_TO) }
+  wouldCrowd (docId, bytes) { return this.limit !== Infinity && !this.isPinned(docId) && (bytes > this.files.policy.get('autoBytes') || this.used() + bytes > this.limit * DOWN_TO) }
 
   // It was never here: it's at the home server.
   noteAway (docId) {

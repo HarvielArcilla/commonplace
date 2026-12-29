@@ -78,6 +78,16 @@ In the window, with 2,000 tasks: the board draws in 0.08 s, the slowest view (th
 | 100 MB | 0.5 s | 1.5 s (68 MB/s) | 0.4 ms |
 | 1 GB | 6.6 s | 16 s (63 MB/s) | 0.6 ms |
 
+### In the background
+
+A home server with its window closed, 145 files in its Drive, on the same slow cores:
+
+| | Before | Now |
+| --- | --- | --- |
+| Processor, nothing changing | 3.1% of a core | 1.0% |
+| Memory, window open | 402 MB | 395 MB |
+| Memory, window closed | 202 MB | 189 MB |
+
 ### Songs
 
 24,000 notes on 40 tracks are read from the file in 7 ms. A finished file of the *Late night* template (26 s of music) is worked out in 2.6 s.
@@ -100,6 +110,7 @@ Tests count work, not seconds, so they say the same on any computer:
 
 | Found | What it did | What it was | Now |
 | --- | --- | --- | --- |
+| Doing nothing | 3% of a core, and every document kept in memory | Folders kept as files read every document every 2 s to see if it differed from the disk | Only one that changed is read again, and with no window open the disk is looked at every 20 s |
 | A change made while you were away | Not there after 40 s with 1,000 files | Every file greeted every computer, one network topic per file | A space is compared whole by hash; only files that differ are asked about (`engine/drives.js`) |
 | Finding each other | 0.5 to 35 s, at random, on the same network | hyperdht 6.34 tried a shortcut and the long way at once, and giving up on the long way closed the shortcut: a line that opened and stayed silent | Fixed in hyperdht 6.37 |
 | First copy | 136 s for 3,000 files, and worse for more | For each file that arrived, the disk guard measured all of them again, and Activity was rewritten | Sizes are kept up, news is told once per batch |

@@ -23,6 +23,7 @@ Terms used in commonplace and its documentation.
 | **Project** | A folder with a goal, tasks and a schedule |
 | **Proxy** | A small copy of a video, used to make editing smooth |
 | **Recovery key** | 25 letters and numbers that bring back your identity and files on a new computer |
+| **Home server** | One of your own computers that stays on and keeps all of your files |
 | **Relay** | An always-on computer that passes on encrypted copies it can’t read |
 | **Sealed** | Stored encrypted on disk, so that only commonplace can open it |
 | **Server** | An always-on computer that can open the files it keeps, and admit people while you’re away |

@@ -15,6 +15,8 @@ Each computer protects itself. Choose a level in **Settings → Limits on others
 
 A file over a limit isn’t lost. It’s paused, says why, and downloads when you choose to.
 
+Limits don’t apply between your own computers: a file that one of them has can go to the others, up to 2 GB.
+
 ### Every setting
 
 <!-- from the code: limits -->

@@ -27,7 +27,8 @@ In keyboard shortcuts, **Mod** is Ctrl on Windows and Linux, and ⌘ on a Mac.
 
 ### Your computers
 
-- [Always-on computers](guide/always-on.md): Keeping files available while you are away
+- [Home server](guide/home-server.md): One of your computers keeps everything, and the others stay light
+- [Relays and servers](guide/always-on.md): Keeping files available on computers that aren’t signed in as you
 - [Backup and recovery](guide/recovery.md): Recovery keys, several computers and storage
 
 ### Trust

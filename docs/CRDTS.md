@@ -276,6 +276,8 @@ These sync only between one person's own computers.
 |---|---|---|---|
 | `files`, `folders` | Map | my Drive: files and folders by id | whole, by id |
 | `devices`, `alwaysOn`, `layout`, `dismissed` | Map | my computers, the servers I use, how the Drive looks, files I removed | per name |
+
+In `files`, `have` is the version of an uploaded file that one of my computers has all of: the home server takes it, whatever its size. In `devices`, `called` is what I named a computer, `home` says it’s the home server (since when, whether it’s full, and its addresses), and `away` is how many files it has only there. Each computer writes its own `home` and `away`. Two made the home server at once are both used.
 | `orgProofs` | Map | my last sign-in with each organization's company account | whole, by organization |
 | `guests`, `links`, `checked` | Map | guests, links I've made, when access was last looked over | whole, by id |
 | `webLinks`, `webLinkUse` | Map | browser links I’ve made, with their keys, and how often each was opened | whole, by id. Turning one off on any computer wins, since its secret is gone |

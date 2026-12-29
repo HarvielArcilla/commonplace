@@ -51,7 +51,7 @@ Files that only the lost identity owned can’t be transferred, unless they have
 
 ## Protect commonplace with a passphrase
 
-**Settings → Security** can require a passphrase when commonplace starts. Without it, what commonplace stores can’t be read, even by someone who takes the disk. Files keep syncing while it’s locked.
+**Settings → Security** can require a passphrase when commonplace starts. It’s optional. Until it’s entered, what commonplace stores can’t be read, even by someone who takes the disk. When commonplace locks, it closes and forgets its key, so a computer that’s taken while it’s on stays sealed and receives nothing more. Files sync again once you unlock it. A [home server](home-server.md), or a computer that keeps files for others, goes on syncing while it’s locked.
 
 A passphrase can’t be reset. If you forget it, you need your recovery key. Folders kept as ordinary files aren’t covered.
 
@@ -59,7 +59,7 @@ A passphrase can’t be reset. If you forget it, you need your recovery key. Fol
 
 **Settings → Storage** sets a limit for this computer.
 
-- **With an always-on computer**, uploads that you haven’t opened for a while move there when you get near the limit. They stay in your Drive and return when you open them. A file moves only after that computer has all of it.
-- **Without one**, commonplace first clears previews and temporary data. Then it asks. New files wait, and what you type is still saved. **Choose files to remove** says whether someone else has each file.
+- **With a [home server](home-server.md) or an [always-on computer](always-on.md)**, uploads that you haven’t opened for a while are kept only there when you get near the limit. They stay in your Drive and return when you open them. A file leaves this computer only after that one has read all of its own copy.
+- **Without either**, commonplace first clears previews and temporary data. Then it asks. New files wait, and what you type is still saved. **Choose files to remove** says whether someone else has each file.
 
 Documents always stay on your computer, and so does anything marked **Always keep on this computer**.

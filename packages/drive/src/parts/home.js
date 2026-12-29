@@ -40,6 +40,7 @@ export class HomeServer {
   _watchHome () {
     let was = ''
     this.devicesMap.observe(() => {
+      this._homes = null
       const now = JSON.stringify([this.isHome, this.homes().map((h) => [h.id, h.peers]), this._computers().length > 1])
       if (now === was || this.stopped) return
       was = now
@@ -54,8 +55,14 @@ export class HomeServer {
 
   get isHome () { return Boolean(this.devicesMap.get(this.device.id)?.home) }
 
-  // The others of mine that are: [{ id, name, online, full, lastSeenAt }].
+  // The others of mine that are: [{ id, name, online, full, lastSeenAt, peers }].
+  // (Asked for every file in a list: worked out once a turn.)
   homes () {
+    if (!this._homes) { this._homes = this._findHomes(); queueMicrotask(() => { this._homes = null }) }
+    return this._homes
+  }
+
+  _findHomes () {
     if (this.isHome) return []
     const online = new Set((this.engine.status(this.indexId)?.devices || []).map((d) => d.id))
     return this._computers().filter(([id, d]) => d.home && id !== this.device.id)
@@ -103,11 +110,12 @@ export class HomeServer {
     if (this._computers().length > 1 && this.files.get(docId)?.[HAVE] !== version) this._patch(docId, { [HAVE]: version })
   }
 
-  // Before a computer is taken off my list: what may be only on it. Its copy
-  // goes with it, so that has to be here first.
+  // Before a computer is taken off my list: what may be only on it, which is
+  // whatever one of mine has, isn't here, and isn't on a home server that
+  // stays or on a relay. Its copy goes with it, so that has to be here first.
   onlyOn (id) {
-    if (!this.devicesMap.get(id)?.home) return []
-    return [...this.files.values()].filter((e) => e.type === 'file' && e[HAVE] && !this.uploads.status(e.docId).ready).map((e) => e.docId)
+    if (this.homes().some((h) => h.id !== id && !h.full)) return []
+    return [...this.files.values()].filter((e) => e.type === 'file' && e[HAVE] && !this.uploads.status(e.docId).ready && !this.mineMap.has(this.uploads.state.moved[e.docId]?.to)).map((e) => e.docId)
   }
 
   mustNotLoseWith (id) {

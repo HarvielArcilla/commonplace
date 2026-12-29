@@ -260,3 +260,36 @@ test('A large file still being copied in is taken once it is whole', async (t) =
   assert.equal(drive.list()[0].upload.size, 600 * 1024)
   assert.equal(drive.list()[0].upload.versions, 1)
 })
+
+test('a document is read again for the disk only once it has changed, also by someone else', async (t) => {
+  const drive = new Drive({ dataDir: tmp(), apps: [codeApp, markdownApp], transport: false, lan: false })
+  await drive.start()
+  t.after(() => drive.stop())
+  const ids = []
+  for (let i = 0; i < 5; i++) ids.push(await drive.createFromText('code', `${i}.txt`, `file ${i}\n`))
+  const root = path.join(tmp(), 'Drive')
+  await drive.openFolder(null, root)
+  const { openFolders, indexId } = drive
+  await openFolders.sync(indexId)
+  const app = drive.appsByType.get('code')
+  const { read: plain } = app.disk
+  let reads = 0
+  app.disk.read = (ydoc) => { reads++; return plain(ydoc) }
+  t.after(() => { app.disk.read = plain })
+  const saved = fs.statSync(openFolders.file).mtimeMs
+  for (let i = 0; i < 3; i++) await openFolders.sync(indexId)
+  assert.equal(reads, 0)
+  assert.equal(fs.statSync(openFolders.file).mtimeMs, saved, 'and nothing is written')
+  // (As an update from another computer comes.)
+  const other = new Y.Doc()
+  Y.applyUpdate(other, Y.encodeStateAsUpdate(drive.getDoc(ids[2]).ydoc))
+  other.getText(SOURCE).insert(0, 'their ')
+  Y.applyUpdate(drive.getDoc(ids[2]).ydoc, Y.encodeStateAsUpdate(other), { remote: true })
+  await openFolders.sync(indexId)
+  assert.equal(read(path.join(root, '2.txt')), 'their file 2\n')
+  assert.ok(reads <= 2)
+  // Renamed, and deleted on disk, without being read.
+  drive.rename(ids[3], 'three.txt')
+  await openFolders.sync(indexId)
+  assert.equal(read(path.join(root, 'three.txt')), 'file 3\n')
+})

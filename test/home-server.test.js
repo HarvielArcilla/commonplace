@@ -65,6 +65,11 @@ test('what’s added on one of my computers gets to the home server by itself, w
   await until(() => here(studio, big.id), 'the film to get there')
   assert.deepEqual(studio.uploads.read(big.id), big.bytes)
 
+  // It's called what I call it, on every one of my computers.
+  laptop.nameDevice(laptop.homes()[0].id, 'Attic')
+  await until(() => studio.devices().some((d) => d.thisComputer && d.name === 'Attic'), 'its name')
+  assert.equal(laptop.homes()[0].name, 'Attic')
+
   // Someone else's file still has the home server's limits, until one of my
   // own computers has taken it.
   const bob = await open('Bob’s', tmp(), 'Bob')
@@ -98,6 +103,16 @@ test('a computer with a limit lets go of what the home server has, and gets it b
   // Something big added at home is listed on the laptop, and stays there.
   const big = await add(studio, 'big.mp4', 12)
   await until(() => hold(laptop, big.id) === 'moved', 'it to be listed')
+  // What’s always kept here comes, however big.
+  const trip = laptop.createFolder('Trip')
+  await until(() => studio.listFolders().some((f) => f.id === trip), 'the folder')
+  laptop.uploads.room.setPinned(trip, true)
+  await limit(laptop, 40)
+  const map = await add(studio, 'map.mp4', 11, trip)
+  await until(() => here(laptop, map.id), 'it to come')
+  assert.equal(await laptop.uploads.room.moveOff(map.id) > 0, true)
+  laptop.uploads.bring(map.id)
+
   // The home server itself never lets go of anything, whatever its limit was.
   await limit(studio, 5)
   assert.ok(files.every((f) => here(studio, f.id)))
@@ -209,6 +224,13 @@ test('a home server that may have the only copy isn’t taken off the list witho
   await until(() => laptop.homes()[0]?.online && here(studio, f.id), 'it to be there')
   assert.ok(await laptop.uploads.room.moveOff(f.id) > 0)
   const { id } = laptop.homes()[0]
+  // (Also when it has only just stopped being it.)
+  studio.setHomeServer(false)
+  await until(() => !laptop.homes().length, 'the laptop to hear')
+  assert.equal(laptop.onlyOn(id).length, here(laptop, f.id) ? 0 : 1)
+  studio.setHomeServer(true)
+  await until(() => laptop.homes().length, 'the laptop to hear')
+  if (here(laptop, f.id)) await until(async () => await laptop.uploads.room.moveOff(f.id) > 0, 'it to go again')
   assert.throws(() => laptop.removeComputer(id), (err) => err.code === 'AWAY' && err.ids[0] === f.id && /only copy of 1 file/.test(err.message))
   // Lost or stolen, it's taken off all the same.
   laptop.protect(newRecoveryKey())
@@ -281,4 +303,35 @@ test('a computer that meets only always-on ones still meets the home server, als
   await bob.join(laptop.invite(plan, 'editor'))
   await until(() => bob.getDoc(plan)?.meta.get('title') === 'Plan', 'Bob to have it')
   assert.equal(laptop.transport.peerCount, 1)
+})
+
+test('two computers taking a version of a file at once, and an entry changed on both, still get it to the home server', async (t) => {
+  const { open, link } = await setUp(t)
+  const laptop = await open('Laptop', tmp(), 'Alice')
+  const studio = await link(laptop, 'Studio')
+  studio.setHomeServer(true)
+  studio.policy.set({ autoBytes: 0 })
+  await until(() => laptop.homes()[0]?.online, 'the laptop to hear of it')
+  const f = await add(laptop, 'a.mp4', 1)
+  // (Whoever writes the entry last wins all of it: what one says may go.)
+  studio._patch(f.id, { starred: true, have: undefined })
+  laptop.uploads.decideAll()
+  await until(() => here(studio, f.id), 'it to be there')
+})
+
+test('a relay from before pieces were checked goes on passing them on, and is given them again before it’s counted on', async (t) => {
+  const { open, box, pair } = await setUp(t)
+  const pi = await box()
+  const d = await open('Laptop', tmp(), 'Alice')
+  const key = await pair(d, pi)
+  const f = await add(d, 'a.mp4', 2)
+  await until(() => d.sealedOn(f.id, key), 'it to be there')
+  const chunks = path.join(pi.relay.dir, 'chunks')
+  for (const b of fs.readdirSync(chunks)) for (const n of fs.readdirSync(path.join(chunks, b))) { const p = path.join(chunks, b, n); fs.writeFileSync(p, fs.readFileSync(p).subarray(0, -32)) }
+  d.uploads.removeCopy(f.id)
+  d.uploads.approve(f.id)
+  await until(() => here(d, f.id), 'it to come from there')
+  assert.deepEqual(d.uploads.read(f.id), f.bytes)
+  assert.equal(await d.uploads.room.moveOff(f.id), 0)
+  await until(async () => await d.uploads.room.moveOff(f.id) > 0, 'it to be given again')
 })

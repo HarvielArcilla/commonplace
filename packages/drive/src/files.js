@@ -283,7 +283,7 @@ export class Files extends EventEmitter {
     if (this.state.approved[docId] === v.id) return this._spaceProblem(v.size) ? 'space' : this.room.mustWait(docId) ? 'full' : null
     // (With a home server, a computer with a storage limit takes what's small
     // and fits, and leaves the rest there until it's opened.)
-    if (mine) return this.drive.homes().length && this.room.wouldCrowd(v.size, p.get('autoBytes')) ? 'moved' : this._spaceProblem(v.size) ? 'space' : this.room.mustWait(docId) ? 'full' : null
+    if (mine) return this.drive.homes().length && this.room.wouldCrowd(docId, v.size) ? 'moved' : this._spaceProblem(v.size) ? 'space' : this.room.mustWait(docId) ? 'full' : null
     if (v.size > p.get('maxFileBytes')) return 'limit'
     if (p.get('askRisky') && fileKind(v.name).risky) return 'risky'
     if (v.size > p.get('autoBytes')) return 'large'

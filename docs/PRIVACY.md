@@ -15,6 +15,7 @@ An IP address indicates your approximate location and your internet provider. Co
 | People who share a file with you | While you’re both online | Your identity in commonplace |
 | People you’ve removed from a file | No longer | Nothing new from the file |
 | The public network that computers use to find each other (a distributed hash table) | While commonplace is running | Opaque identifiers for files, but no names, contents or people |
+| Your [home server](guide/home-server.md), if you have one | While commonplace is running | Everything in your Drive. It’s your own computer |
 | An always-on computer that keeps your files | While commonplace is running | As a relay, their size and when they change. As a server, their contents |
 | STUN servers (Cloudflare and Google by default) | When you join a call, or someone opens a browser link | Nothing. With an always-on computer that shows the link, they see its address |
 | People who open a [browser link](guide/browser-links.md) you created | While it’s turned on and you’re online. While you’re offline, they see your always-on computer’s address if it shows the link | The file you chose, as a page |
@@ -40,7 +41,7 @@ What someone submits in a form or a comment through a browser link is encrypted 
 
 ### Hiding your address from people you share with
 
-Turn on **Settings → Network → IP address privacy → Connect only through always-on computers**. Your computer then stops announcing your files, and connects only to the [always-on computers](guide/always-on.md) that keep them. Edits still arrive in real time. This requires a third computer that stays on, operated by you or someone you trust. The Share and Join dialogs indicate which mode is in use before anything is shared.
+Turn on **Settings → Network → IP address privacy → Connect only through always-on computers**. Your computer then stops announcing your files, and connects only to your [home server](guide/home-server.md) and the [always-on computers](guide/always-on.md) that keep them. Edits still arrive in real time. This requires a third computer that stays on, operated by you or someone you trust. The Share and Join dialogs indicate which mode is in use before anything is shared.
 
 While this setting is on:
 

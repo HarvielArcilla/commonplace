@@ -7,7 +7,7 @@ Open Settings from the bottom of the sidebar. The search box finds a setting by 
 | Page | What’s there |
 |---|---|
 | **Name and color** | How you appear to others, on all of your computers |
-| **Your computers** | Link another computer, move to a new one, or remove one. [Details](../guide/recovery.md#use-several-computers) |
+| **Your computers** | Choose your [home server](../guide/home-server.md), and link, rename or remove computers. [Details](../guide/recovery.md#use-several-computers) |
 | **Recovery** | Your recovery key and backup file. [Details](../guide/recovery.md) |
 
 ## Sharing and safety
@@ -33,7 +33,7 @@ Open Settings from the bottom of the sidebar. The search box finds a setting by 
 
 | Page | What’s there |
 |---|---|
-| **Always-on computers** | Add one, or make this computer one. [Details](../guide/always-on.md) |
+| **Relays and servers** | Add one, or make this computer one. [Details](../guide/always-on.md) |
 | **Network** | Check your connection, hide your IP address, and choose which servers help computers find each other |
 
 ### Network settings in detail

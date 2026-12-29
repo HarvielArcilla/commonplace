@@ -26,7 +26,7 @@ There’s no save button. Each change is saved on your computer as you make it, 
 They install commonplace, choose **Join with an invite…**, and paste the link. Once you’re both online, their cursor appears in your document.
 
 > [!NOTE]
-> Files go directly between your computers, so changes arrive while you’re both online. If you’re often online at different times, an [always-on computer](always-on.md) holds them in between.
+> Files go directly between your computers, so changes arrive while you’re both online. If you’re often online at different times, a computer you leave on, your [home server](home-server.md), holds them in between.
 
 ## 4. Protect what you make
 

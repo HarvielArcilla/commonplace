@@ -1,6 +1,8 @@
-# Always-on computers
+# Relays and servers
 
-An always-on computer is optional. By default, files sync directly between the people who have them, and a change waits until two of them are online together. A computer that’s always on holds it in between. Use a desktop, a mini PC, a Raspberry Pi or a small server; a laptop left plugged in all the time can wear out or swell its battery. It belongs to you; the project operates no servers. **Settings → How commonplace works** shows this in pictures.
+By default, files sync directly between the people who have them, and a change waits until two of them are online together. A computer that’s always on holds it in between. If that’s a computer of your own, make it your [home server](home-server.md): it’s simpler and keeps everything.
+
+This page is about always-on computers that aren’t signed in as you, such as a rented server, a Raspberry Pi, or one that several people or an organization share. They’re optional, and the project operates none. **Settings → How commonplace works** shows this in pictures.
 
 ## Setup
 

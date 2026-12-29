@@ -222,9 +222,9 @@ To run on a private network instead of the public DHT, set `COMMONPLACE_BOOTSTRA
 
 A [browser link](docs/guide/browser-links.md) opens a file in any browser, on a computer or phone. People can view it, answer a form, play a video, or comment once you approve them. The page comes from your computer, or from an always-on computer that can’t read it.
 
-## Always-on computers
+## Home server
 
-An always-on computer is optional. By default, a change waits until two people who have the file are online together. A desktop, a mini PC, a Raspberry Pi or a small server that you leave on holds it in between. It belongs to you; the project operates no servers. [Set one up](docs/guide/always-on.md).
+By default, a change waits until two people who have the file are online together. If you leave one of your own computers on, make it your [home server](docs/guide/home-server.md): it keeps all of your files, passes changes on while you’re away, and lets your laptop keep only what you use. On a rented or shared computer, a [relay](docs/guide/always-on.md) passes on sealed copies that it can’t read. Both are optional, and the project operates no servers.
 
 ## Signed releases
 
