@@ -202,7 +202,7 @@ files that have moved off.
 
 14. **What people would miss in the first week.** *Built: scatter and combined charts, locked cells and print setup in commonSheets; branching, pages, files and more kinds of question in commonForms; emphasis, motion paths, exits, slide masters and recording a talk in commonSlides; captions, cross-references and citations in commonDocs; replies and reactions in commonMessages; time spent in commonProjects; and real brushes, masks, color harmonies, animation and time-lapse in commonPaint.* Still to come: macros in commonSheets, if they can be run safely.
 
-15. **Your own server.** *Built: a [home server](guide/home-server.md), so that a laptop keeps only what's used.* Still to come: starting without anyone signing in, a second home server as a backup, the ordinary folders of that computer, and playing a video while it downloads.
+15. **Your own server.** *Built: a [home server](guide/home-server.md), so that a laptop keeps only what's used, which can run with nobody signed in and opens that computer's ordinary folders.* Still to come: a second home server as a backup.
 
 16. **Next.** Assemblies that move, and simple strength checks, in commonSolids; bookings by email.
 

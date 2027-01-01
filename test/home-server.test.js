@@ -335,3 +335,91 @@ test('a relay from before pieces were checked goes on passing them on, and is gi
   assert.equal(await d.uploads.room.moveOff(f.id), 0)
   await until(async () => await d.uploads.room.moveOff(f.id) > 0, 'it to be given again')
 })
+
+const readAll = async (parts) => { const out = []; for await (const b of parts) out.push(b); return Buffer.concat(out) }
+
+test('folders chosen at the home server open from my other computers, and nothing else does', async (t) => {
+  const { open, link } = await setUp(t)
+  const laptop = await open('Laptop', tmp(), 'Alice')
+  const studio = await link(laptop, 'Studio')
+  const disk = tmp()
+  const downloads = path.join(disk, 'Downloads')
+  fs.mkdirSync(path.join(downloads, 'Trip'), { recursive: true })
+  fs.mkdirSync(path.join(downloads, '.ssh'))
+  const bytes = crypto.randomBytes(Math.round(5.3 * MB))
+  fs.writeFileSync(path.join(downloads, 'Trip', 'film.mp4'), bytes)
+  fs.writeFileSync(path.join(downloads, 'empty.txt'), '')
+  fs.writeFileSync(path.join(downloads, '.ssh', 'id'), 'secret')
+  fs.writeFileSync(path.join(disk, 'private.txt'), 'secret')
+  fs.symlinkSync(path.join(disk, 'private.txt'), path.join(downloads, 'way out.txt'))
+
+  // Only a home server has any.
+  studio.far.offer(downloads)
+  studio.setHomeServer(true)
+  await until(() => laptop.far.folders().length === 1, 'the folder to be listed')
+  const [f] = laptop.far.folders()
+  assert.deepEqual([f.name, f.computer, f.online], ['Downloads', 'Studio', true])
+
+  const { entries } = await laptop.far.list(f.device, f.root, '')
+  assert.deepEqual(entries.map((e) => e.name), ['Trip', 'empty.txt', 'way out.txt'])
+  const st = await laptop.far.stat(f.device, f.root, 'Trip/film.mp4')
+  assert.equal(st.size, bytes.length)
+  const film = { mtime: st.mtime, size: st.size }
+  assert.ok((await readAll(laptop.far.read(f.device, f.root, 'Trip/film.mp4', film))).equals(bytes))
+  assert.ok((await readAll(laptop.far.read(f.device, f.root, 'Trip/film.mp4', film, MB + 3, 2 * MB))).equals(bytes.subarray(MB + 3, 2 * MB + 1)))
+  const none = await laptop.far.stat(f.device, f.root, 'empty.txt')
+  assert.equal((await readAll(laptop.far.read(f.device, f.root, 'empty.txt', none))).length, 0)
+
+  // Nothing outside it, by any name.
+  for (const rel of ['../private.txt', '.ssh/id', 'way out.txt', 'Trip/../../private.txt', '..\\private.txt']) {
+    await assert.rejects(laptop.far.stat(f.device, f.root, rel), undefined, rel)
+    await assert.rejects(readAll(laptop.far.read(f.device, f.root, rel, { mtime: 1, size: 6 })), undefined, rel)
+  }
+  await assert.rejects(laptop.far.list(f.device, 'somewhere', ''))
+
+  // Changed halfway: an error, never half of each.
+  fs.appendFileSync(path.join(downloads, 'Trip', 'film.mp4'), 'more')
+  await assert.rejects(readAll(laptop.far.read(f.device, f.root, 'Trip/film.mp4', film)), /changed/)
+
+  // Put into my Drive there, it gets here like any file.
+  const id = await laptop.far.copy(f.device, f.root, 'Trip/film.mp4')
+  await until(() => here(laptop, id), 'the copy')
+  assert.equal(laptop.uploads.read(id).length, bytes.length + 4)
+
+  // Not chosen any more, or not the home server any more.
+  studio.far.stopOffering(f.root)
+  await until(() => !laptop.far.folders().length, 'it to go from the list')
+  await assert.rejects(laptop.far.list(f.device, f.root, ''))
+  studio.far.offer(downloads)
+  await until(() => laptop.far.folders().length === 1, 'it again')
+  studio.setHomeServer(false)
+  await until(() => !laptop.far.folders().length, 'none')
+  await assert.rejects(laptop.far.list(f.device, f.root, ''), /isn’t your home server/)
+})
+
+test('a home server’s folders are for my own computers only, and say so when it’s off', async (t) => {
+  const { open, link } = await setUp(t)
+  const laptop = await open('Laptop', tmp(), 'Alice')
+  const studio = await link(laptop, 'Studio')
+  const folder = tmp()
+  fs.writeFileSync(path.join(folder, 'a.txt'), 'a')
+  studio.far.offer(folder)
+  studio.setHomeServer(true)
+  await until(() => laptop.far.folders().length === 1, 'the folder')
+  const [f] = laptop.far.folders()
+
+  // Someone in a file with us gets nothing through it.
+  const bob = await open('Bob’s', tmp(), 'Bob')
+  const doc = await laptop.create('docs', 'Together')
+  await bob.join(laptop.invite(doc, 'editor'))
+  await until(() => bob.engine.status(doc)?.peers.length, 'Bob to be in it')
+  const heard = []
+  for (const d of [laptop, studio, bob]) d.engine.on('mine', (...a) => heard.push(a))
+  assert.equal(bob.engine.toMine(doc, Buffer.from('x')), 0)
+  assert.deepEqual(heard, [])
+
+  await studio.stop()
+  await until(() => !laptop.homes()[0].online, 'it to go off')
+  assert.equal(laptop.far.folders()[0].online, false)
+  await assert.rejects(laptop.far.list(f.device, f.root, ''), /Studio can’t be reached/)
+})

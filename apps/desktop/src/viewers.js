@@ -12,36 +12,17 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import { Worker } from 'node:worker_threads'
 import { nativeImage } from 'electron'
-import { MAP_FILES, RAW_FILES } from '@commonplace/core/file-exts'
+import { RAW_FILES } from '@commonplace/core/file-exts'
 import { openZip } from '@commonplace/formats/zip'
 import UTIF from 'utif'
 import { readPsd, initializeCanvas } from 'ag-psd'
 import { fitSize } from '@commonplace/paint/model'
 import { layersOf } from '@commonplace/paint/psd'
-import { DATA_EXTS } from '@commonplace/formats/data'
 import { rawPreview, orientationOf } from '@commonplace/formats/raw'
 
 const require = createRequire(import.meta.url)
 export const MAX_VIEW_BYTES = 200 * 1024 * 1024
 const MAX_SIDE = 2400 // px: pictures are made no bigger than this to show
-
-// The kind of viewer a file needs here, by its extension (or null).
-const KINDS = {
-  database: 'sqlite sqlite3 db db3 s3db gpkg',
-  table: DATA_EXTS.join(' '),
-  picture: 'psd psb tif tiff heic heif',
-  raw: RAW_FILES.join(' '),
-  model: 'stl obj ply 3mf glb gltf fbx dae usdz step stp iges igs brep',
-  drawing: 'dxf',
-  map: MAP_FILES.join(' '),
-  archive: 'zip tar tgz gz tbz tbz2 bz2 txz xz',
-  notebook: 'ipynb',
-  comic: 'cbz',
-  apple: 'pages numbers key sketch procreate kra ora',
-  font: 'ttf otf woff woff2'
-}
-const KIND_OF = new Map(Object.entries(KINDS).flatMap(([k, list]) => list.split(' ').map((e) => [e, k])))
-export const viewerKind = (ext) => KIND_OF.get(String(ext || '').toLowerCase()) || null
 
 // ---- tables ---------------------------------------------------------------------
 
@@ -94,7 +75,7 @@ initializeCanvas(() => { throw new Error($t('The drawing area isn’t available.
 // HEIC (where the system reads them: macOS).
 export async function readPicture (bytes, ext) {
   let img
-  if (KIND_OF.get(ext) === 'raw') {
+  if (RAW_FILES.includes(ext)) {
     // Camera RAW: the finished picture the camera put inside.
     const raw = rawPreview(bytes)
     if (!raw) throw new Error($t('This RAW file contains no embedded preview. Open it in a photo app.'))

@@ -3,7 +3,7 @@
 
 import { arrive } from './arrive.js'
 import { $parts, $t, locale, within } from '@commonplace/words'
-import { initLocal, drawLocal, renderLocalCrumbs, localNewMenu, copyPath, goLocal } from './local-view.js'
+import { initLocal, drawLocal, renderLocalCrumbs, localNewMenu, copyPath, goLocal, farRoot } from './local-view.js'
 import { isPageFile } from './page-frame.js'
 import { look, initKeys, keepPlace } from './look.js'
 import { drawLong } from './long-list.js'
@@ -76,7 +76,7 @@ export function initDrive (h) {
   })
   initNav({ goTo, folderStats, openDocument: (id) => handlers.openDocument(id) })
   initLocal({ openDocument: (id, opts) => handlers.openDocument(id, opts), render: renderDrive, localOf: (id) => handlers.localOf(id), seen: () => handlers.driveShown(), show: () => handlers.showDrive(), shared: (spaceId) => { goTo(spaceId); setTimeout(() => shareDialog(spaceId), 300) } })
-  $('[data-action="new"]').addEventListener('click', (e) => (state.local ? localNewMenu(e.currentTarget) : openNewMenu(e.currentTarget)))
+  $('[data-action="new"]').addEventListener('click', (e) => (state.local && !farRoot(state.local.rootId) ? localNewMenu(e.currentTarget) : openNewMenu(e.currentTarget)))
   for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => { state.prefs.mode = b.dataset.view; savePrefs(); renderDrive() })
   $('#type-filter').addEventListener('change', (e) => { state.prefs.type = e.target.value; savePrefs(); renderDrive() })
   $('#sort').addEventListener('change', (e) => { state.prefs.sort = e.target.value; savePrefs(); renderDrive() })

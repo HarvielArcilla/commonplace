@@ -18,6 +18,7 @@ import { Words } from './words.js'
 import { Files, filesApp } from './files.js'
 import { Policy } from './policy.js'
 import { Guests } from './guests.js'
+import { FarFolders } from './far-folders.js'
 import { OpenFolders } from './open-folders.js'
 import { SharedFolders, folderApp, shareApp, ITEMS } from './shared-folders.js'
 import { Activity } from './activity.js'
@@ -120,6 +121,7 @@ export class Drive extends EventEmitter {
     this.words = new Words(this, { readFile: readWords, shown: wordsShown })
     this.openFolders = new OpenFolders(this, { filesRoot, whole: shownWhole })
     this.shared = new SharedFolders(this)
+    this.far = new FarFolders(this)
     this.activity = new Activity(this)
     this.templates = new Templates(this)
     this.history = new History(this.store)
@@ -322,6 +324,7 @@ export class Drive extends EventEmitter {
     this._stopMessages()
     this._stopAlwaysOn()
     this.openFolders.stop()
+    this.far.stop()
     this._stopWatchingComputers()
     clearInterval(this._seenTimer)
     clearInterval(this._guestTimer)

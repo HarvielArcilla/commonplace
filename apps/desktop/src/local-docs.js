@@ -20,7 +20,8 @@ import { diffChars } from 'diff'
 import { META } from '@commonplace/core/container'
 import { looksLikeText, MAX_CODE_BYTES } from '@commonplace/code'
 import { decodeFile, encodeFile } from '@commonplace/formats/text-file'
-import { viewerKind } from './viewers.js'
+import { viewerKind } from './viewable.js'
+import { CORS, send } from './file-stream.js'
 import { packFor, MAX_PACK_BYTES } from './local-packs.js'
 
 export const LOCAL_SCHEME = 'cplocal'
@@ -89,8 +90,8 @@ export class LocalDocs {
 
   // What a file is, and how it opens: an editable document (with docId),
   // or a viewer with the address to show it from.
-  describe (rootId, rel, { asCode = false } = {}) {
-    const st = this.folders.stat(rootId, rel)
+  // (st: what's known of one that isn't here, far-files.js.)
+  describe (rootId, rel, { asCode = false, st = this.folders.stat(rootId, rel) } = {}) {
     if (st.dir) throw new Error($t('This is a folder.'))
     const name = path.posix.basename(rel)
     const ext = st.ext
@@ -101,6 +102,7 @@ export class LocalDocs {
     return {
       rootId,
       rel,
+      far: this.folders.farOf(rootId)?.far.computer || null,
       name,
       ext,
       size: st.size,
@@ -231,13 +233,13 @@ export class LocalDocs {
     return {
       state: Y.encodeStateAsUpdate(d.ydoc),
       awareness: awarenessProtocol.encodeAwarenessUpdate(d.awareness, [...d.awareness.getStates().keys()]),
-      file: { docId, kind: d.kind, title: path.posix.basename(d.rel), local: { rootId: d.rootId, rel: d.rel }, role: 'owner' }
+      file: { docId, kind: d.kind, title: path.posix.basename(d.rel), local: { rootId: d.rootId, rel: d.rel, far: this.folders.farOf(d.rootId)?.far.computer || null }, role: this.folders.farOf(d.rootId) ? 'viewer' : 'owner' }
     }
   }
 
   apply (docId, update) {
     const d = this.docs.get(docId)
-    if (d) Y.applyUpdate(d.ydoc, update, 'renderer')
+    if (d && !this.folders.farOf(d.rootId)) Y.applyUpdate(d.ydoc, update, 'renderer')
   }
 
   awareness (docId, update) {
@@ -412,38 +414,29 @@ export class LocalDocs {
 
 export const fileAddress = (rootId, rel) => `${LOCAL_SCHEME}://${rootId}/${String(rel).split('/').map(encodeURIComponent).join('/')}`
 
-const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': $t('Range'), 'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges' }
-
-export function serveLocal (folders) {
-  protocol.handle(LOCAL_SCHEME, (req) => {
+// far: files on my home server (far-files.js), which play from there.
+export function serveLocal (folders, far) {
+  protocol.handle(LOCAL_SCHEME, async (req) => {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
-    let abs
     const url = new URL(req.url)
     const rel = url.pathname.split('/').filter(Boolean).map(decodeURIComponent).join('/')
-    try { abs = folders().resolve(url.hostname, rel).abs } catch { return new Response('Not here', { status: 404 }) }
-    const ext = path.extname(abs).slice(1).toLowerCase()
+    const ext = path.posix.extname(rel).slice(1).toLowerCase()
     const type = TYPES[ext]
     if (!type) return new Response('Not shown here', { status: 415 })
-    let size
-    try { size = fs.statSync(abs).size } catch { return new Response('Not here', { status: 404 }) }
-    const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('range') || '')
-    let start = 0
-    let end = size - 1
-    if (m) {
-      if (m[1] === '' && m[2] !== '') start = Math.max(0, size - Number(m[2]))
-      else { start = Number(m[1] || 0); if (m[2] !== '') end = Math.min(size - 1, Number(m[2])) }
-      if (start >= size) return new Response('', { status: 416, headers: { ...CORS, 'Content-Range': `bytes */${size}` } })
-    }
-    const headers = {
-      ...CORS,
-      'Content-Type': type,
-      'Content-Length': String(end - start + 1),
-      'Accept-Ranges': 'bytes',
-      'Cache-Control': 'no-store',
-      'X-Content-Type-Options': 'nosniff',
-      ...(ext === 'svg' ? { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:" } : {}),
-      ...(m ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {})
-    }
-    return new Response(Readable.toWeb(fs.createReadStream(abs, { start, end })), { status: m ? 206 : 200, headers })
+    let range
+    try {
+      const { abs } = folders().resolve(url.hostname, rel)
+      range = far()?.of(url.hostname) && !fs.existsSync(abs) ? await far().range(url.hostname, rel) : rangeOf(abs)
+    } catch { return new Response('Not here', { status: 404 }) }
+    return send(req, type, range, ext === 'svg' ? { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:" } : {})
   })
+}
+
+// Parts of a file on this disk.
+function rangeOf (abs) {
+  const { size } = fs.statSync(abs)
+  return (start, end) => {
+    const to = Math.min(end, size - 1)
+    return { size, start, end: to, length: Math.max(0, to - start + 1), chunks: () => (to < start ? Readable.from([]) : fs.createReadStream(abs, { start, end: to }))[Symbol.asyncIterator]() }
+  }
 }

@@ -59,8 +59,13 @@ export function registerComputers (handle, main) {
   handle('devices:unlink', (_e, id, { anyway = false } = {}) => (anyway ? main.drive.removeComputer(id, { anyway }) : main.whenHere(() => main.drive.removeComputer(id))))
   handle('devices:onlyOn', (_e, id) => main.drive.onlyOn(id).length)
   // The home server (drive/parts/home.js).
-  handle('home:state', () => ({ ...main.drive.homeStatus(), homes: main.drive.homes(), atLogin: main.staysOn.atLogin }))
-  handle('home:set', (_e, on) => main.drive.setHomeServer(Boolean(on)))
+  handle('home:state', async () => ({ ...main.drive.homeStatus(), homes: main.drive.homes(), atLogin: main.staysOn.atLogin, alone: await main.startsAlone.state() }))
+  handle('home:set', async (_e, on) => {
+    main.drive.setHomeServer(Boolean(on))
+    if (!on && main.startsAlone.on) await main.startsAlone.set(false)
+  })
+  // (Also with nobody signed in to this computer.)
+  handle('home:alone', async (_e, on) => { await main.startsAlone.set(Boolean(on)); main.updateTray() })
   // Protection (per-computer keys): see drive/parts/computers.js.
   handle('protection:get', () => ({ ...main.drive.protection(), backup: main.backups.status().on }))
   handle('protection:on', (_e, recoveryKey) => {

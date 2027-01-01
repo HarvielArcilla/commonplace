@@ -15,7 +15,7 @@ An IP address indicates your approximate location and your internet provider. Co
 | People who share a file with you | While you’re both online | Your identity in commonplace |
 | People you’ve removed from a file | No longer | Nothing new from the file |
 | The public network that computers use to find each other (a distributed hash table) | While commonplace is running | Opaque identifiers for files, but no names, contents or people |
-| Your [home server](guide/home-server.md), if you have one | While commonplace is running | Everything in your Drive. It’s your own computer |
+| Your [home server](guide/home-server.md), if you have one | While commonplace is running | Everything in your Drive, and the folders of it that you choose to open from your other computers. It’s your own computer |
 | An always-on computer that keeps your files | While commonplace is running | As a relay, their size and when they change. As a server, their contents |
 | STUN servers (Cloudflare and Google by default) | When you join a call, or someone opens a browser link | Nothing. With an always-on computer that shows the link, they see its address |
 | People who open a [browser link](guide/browser-links.md) you created | While it’s turned on and you’re online. While you’re offline, they see your always-on computer’s address if it shows the link | The file you chose, as a page |

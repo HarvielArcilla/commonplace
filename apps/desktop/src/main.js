@@ -47,9 +47,13 @@ import { Mail } from './mail.js'
 import { importIcs } from '@commonplace/calendar/ics'
 import { looksLikeText, decodeText, MAX_CODE_BYTES } from '@commonplace/code'
 import { LightCopies } from './light-copies.js'
-import { FILE_SCHEME_DEF, serveFiles, viewerFor, fileUrl, playsEarly } from './file-stream.js'
+import { FILE_SCHEME_DEF, serveFiles, fileUrl } from './file-stream.js'
+import { viewerFor, playsEarly, viewerKind, shownWhole } from './viewable.js'
 import { drawBookPage, pictureOf, closeBookPages, isBookPages } from './book-pages.js'
 import { PAGE_SCHEME_DEF, servePages, keepForPage, isPage, PAGE_SCHEME } from './page-scheme.js'
+import { StartsAlone } from './starts-alone.js'
+import { Turn } from './turn.js'
+import { FarFiles } from './far-files.js'
 import { LocalDocs, CODE_TOO, LOCAL_SCHEME_DEF, serveLocal } from './local-docs.js'
 import { writeDeck } from '@commonplace/slides/deck-write'
 import { readXls, readPpt, readDoc } from '@commonplace/formats/old-office'
@@ -57,8 +61,8 @@ import { MapTiles } from './map-tiles.js'
 import { readPlaces } from '@commonplace/formats/geo'
 import { putInPlaces } from '@commonplace/maps/model'
 import { writeText } from '@commonplace/maps/text'
-import { StoredDocs, shownWhole } from './stored-docs.js'
-import { viewerKind, readPsdLayers } from './viewers.js'
+import { StoredDocs } from './stored-docs.js'
+import { readPsdLayers } from './viewers.js'
 import { VideoSaves } from './video-save.js'
 import { KINDS, readOther, letters, letterFiles } from './other-files.js'
 import { LocalFolders } from '@commonplace/drive/local-folders'
@@ -128,6 +132,7 @@ let mail = null // commonMail's sign-ins and fetching, here (mail.js)
 let calendars = null // calendars kept in step with ones online (calendars.js)
 let webSignIn = null // signing in with Microsoft or Google (web-sign-in.js)
 let localFolders = null // On this computer: folders shown as they are
+let farFiles = null // and my home server's
 const databases = new Databases()
 const git = new Git()
 let webHost = null // shows files through browser links (web-links.js)
@@ -754,6 +759,12 @@ async function whenHere (fn) {
   }
 }
 
+// A copy of a file on this disk in My Drive: as a document if it can be one.
+async function copyToDrive (abs) {
+  const made = (await fs.stat(abs)).size <= MAX_PPTX_BYTES && await importBytes(await fs.readFile(abs), path.basename(abs), null).catch(() => null)
+  return made || { docId: await drive.upload(abs, { folderId: null }), content: null }
+}
+
 // What's kept only to be quicker the next time.
 async function clearTemp () {
   await fs.rm(path.join(app.getPath('temp'), 'commonplace-open'), { recursive: true, force: true }).catch(() => {})
@@ -777,6 +788,7 @@ const main = {
   get drive () { return drive },
   get hereOn () { return hereOn },
   get staysOn () { return staysOn },
+  get startsAlone () { return startsAlone },
   get words () { return words },
   get backups () { return backups },
   get win () { return win },
@@ -785,12 +797,13 @@ const main = {
   get calendars () { return calendars },
   get localFolders () { return localFolders },
   get localDocs () { return localDocs },
+  get farFiles () { return farFiles },
   get ai () { return ai },
   get automations () { return automations },
   get webHost () { return webHost },
   get runs () { return runs },
   set runs (made) { runs = made },
-  withFile, ownSwarm, askWords, send, signOutAndWipe, startDrive, databases, here, leftOut, git, importBytes, readSettings, writeSettings, tex, saveAs, videoSaves, lightCopies, windowIsReady
+  withFile, ownSwarm, askWords, send, signOutAndWipe, startDrive, databases, here, leftOut, git, importBytes, copyToDrive, readSettings, writeSettings, tex, saveAs, videoSaves, lightCopies, windowIsReady, updateTray
 }
 
 function registerIpc () {
@@ -987,6 +1000,7 @@ function registerIpc () {
     const dir = app.getPath('userData')
     if (lock.on && !(await lock.unlock(now))) throw new Error($t('Incorrect passphrase.'))
     if (next) {
+      if (startsAlone.on) await startsAlone.set(false)
       await lock.set(next, storageKey, { idleMinutes: lock.on ? lock.idleMinutes : 15 })
       // Only now, with the passphrase known to work: the other copy goes.
       for (const f of ['storage.key.sealed', 'storage.key']) await fs.rm(path.join(dir, f), { force: true })
@@ -1410,6 +1424,10 @@ let tray = null
 // Whether others count on this computer: my other computers, or people it
 // keeps files for.
 const staysOn = new StaysOn({ read: readSettings, write: writeSettings, counted: () => hereOn?.on || drive?.isHome })
+// (Its home server with nobody signed in: home-alone.js.)
+const filesRoot = () => process.env.COMMONPLACE_FILES_ROOT || path.join(app.getPath('home'), 'commonplace')
+const startsAlone = new StartsAlone({ dir: app.getPath('userData'), program: () => (app.isPackaged ? [process.env.APPIMAGE || process.execPath, '--home', app.getPath('userData'), filesRoot()] : null), key: () => storageKey, locked: () => lock.on })
+
 // With no window to see, files on disk are looked at less often
 // (drive/open-folders.js).
 function lookedAt () { if (drive) drive.openFolders.shown = BrowserWindow.getAllWindows().some((w) => w.isVisible() && !w.isMinimized()) }
@@ -1436,7 +1454,7 @@ function updateTray () {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: $t('Open commonplace'), click: showWindow },
     { type: 'separator' },
-    { label: $t('Quit (stops keeping files)'), click: () => app.quit() }
+    { label: startsAlone.on ? $t('Quit') : $t('Quit (stops keeping files)'), click: () => app.quit() }
   ]))
   tray.on('click', showWindow)
 }
@@ -1463,7 +1481,7 @@ async function startDrive () {
   const pause = Number(process.env.COMMONPLACE_CHECKPOINT_SECONDS) * 1000
   // (Spaces are kept as real files in ~/commonplace unless Sealed or stopped.)
   mapTiles = new MapTiles({ dir: path.join(app.getPath('userData'), 'map-tiles'), key: storageKey, version: app.getVersion(), allowed: () => readSettings().onlineMaps === true, server: process.env.COMMONPLACE_MAP_SERVER || undefined })
-  drive = new Drive({ dataDir: app.getPath('userData'), storageKey, filesRoot: process.env.COMMONPLACE_FILES_ROOT || path.join(app.getPath('home'), 'commonplace'), shownWhole, apps: APPS, swarm: swarmOptions(), history: pause ? { idleMs: pause } : {}, makeThumb, clearTemp, readWords: wordsOf, wordsShown: { may: mayShowWords, read: wordsShown, when: () => readSettings().readPictures !== false && !powerMonitor.isOnBatteryPower() }, appVersion: app.getVersion() })
+  drive = new Drive({ dataDir: app.getPath('userData'), storageKey, filesRoot: filesRoot(), shownWhole, apps: APPS, swarm: swarmOptions(), history: pause ? { idleMs: pause } : {}, makeThumb, clearTemp, readWords: wordsOf, wordsShown: { may: mayShowWords, read: wordsShown, when: () => readSettings().readPictures !== false && !powerMonitor.isOnBatteryPower() }, appVersion: app.getVersion() })
   storedDocs = new StoredDocs({ drive, apps: new Map(APPS.map((a) => [a.kind, a])) })
   drive.on('error', (err) => console.error('[commonplace]', err))
   webSignIn = new WebSignIn({ open: openExternal, saved: { get: () => readSettings().signInApps || {}, set: (signInApps) => writeSettings({ signInApps }) } })
@@ -1472,6 +1490,8 @@ async function startDrive () {
   calendars = new Calendars(drive, webSignIn)
   await localDocs?.destroy()
   localFolders = new LocalFolders({ dataDir: app.getPath('userData'), trash: (p) => shell.trashItem(p) })
+  farFiles = new FarFiles({ drive, folders: localFolders, dir: path.join(app.getPath('userData'), 'opened'), send })
+  drive.far.copyIn = (abs) => copyToDrive(abs).then((r) => r.docId)
   localDocs = new LocalDocs({ folders: localFolders, apps: drive.appsByType, send })
   // Another of my computers unlinked this one: sign out and delete it all here.
   drive.on('unlinked', () => {
@@ -1559,6 +1579,7 @@ async function startAi () {
 // After a move: this computer no longer holds the identity or any files.
 async function signOutAndWipe () {
   const dir = app.getPath('userData')
+  if (startsAlone.on) startsAlone.set(false).catch((err) => console.error('[commonplace]', err))
   openDocs.clear()
   await (mail?.destroy(), drive.stop())
   await fs.rm(path.join(dir, 'files'), { recursive: true, force: true })
@@ -1601,10 +1622,12 @@ app.whenReady().then(async () => {
   registerIpc()
   serveFiles(() => drive, lightCopies)
   servePages(() => drive, () => localDocs, path.join(app.getPath('userData'), 'kept-by-pages'))
-  serveLocal(() => localFolders)
+  serveLocal(() => localFolders, () => farFiles)
   words = new WordsAsker({ send, show: () => showWindow() })
   hereOn = new HereAlwaysOn({ dir: path.join(app.getPath('userData'), 'always-on'), read: readSettings, write: writeSettings, swarm: ownSwarm, apps: APPS, version: app.getVersion(), storageKey: () => storageKey, drive: () => drive, ask: (question) => words.ask(question), changed: () => { send('here:changed', { ...hereOn.state(), atLogin: staysOn.atLogin }); countedOnChanged() } })
   lock = new Lock(app.getPath('userData'))
+  // (The home server that ran until someone signed in lets go first.)
+  await new Turn(app.getPath('userData')).take({ ask: true }).catch((err) => console.error('[commonplace]', err))
   if (!await openOwnDrive()) return
   await hereOn.resume().catch((err) => console.error('[commonplace] always-on', err))
   countedOnChanged()
@@ -1634,7 +1657,7 @@ app.on('before-quit', (event) => {
   tex.destroy()
   // (Everything's saved before the network is closed, and closing that can take
   // forever: a line that never answers doesn't keep the app from quitting.)
-  const closed = Promise.all([databases.destroy(), localDocs?.destroy(), (mail?.destroy(), drive.stop()), hereOn?.stop()]).catch(() => {})
+  const closed = Promise.all([databases.destroy(), localDocs?.destroy(), (mail?.destroy(), drive.stop()), hereOn?.stop()]).catch(() => {}).then(() => farFiles?.clear())
   Promise.race([closed, new Promise((resolve) => setTimeout(resolve, QUIT_MS))]).finally(() => {
     if (!forgetting) updates?.installOnQuit() // (a new version that's downloaded goes in now)
     app.quit()

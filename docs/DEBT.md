@@ -20,14 +20,15 @@ Each change should leave this list shorter or say why it grew.
 | Locks on cells, and an organization's records, are held to by the app | Someone with a changed app isn't stopped. | They're meant against mistakes, and said to be. Who can edit at all is signed and checked by everyone. |
 | Each admin's computer has its own record of opened files | Two admins can see different ones, by when they were online. | One sealed to the admins, kept short, once its size is known. |
 | A master made in an .odp presentation is put on the slides when exporting | It's no longer a master in that file. | Write master pages, as layouts are for .pptx. |
-| An uploaded file in a folder kept as files is on the disk twice, sealed and as itself | On a home server with many videos, that's a lot. | Read its pieces from the file itself while it's unchanged. It has to stay certain that a change made outside commonplace is never taken for the original. |
-| A home server starts only once someone signs in to the computer | After a power cut it's off until then. | A system service on each platform, with a key it may use without the person. |
+| With nobody signed in, a home server doesn't do mail, calendars, automations or small pictures of new photos | They wait until someone opens the app there. | Those that need no window could run in it too. They keep passwords in the keychain, which is closed until someone signs in. |
+| On Windows drives that aren't NTFS, and on ext4 in folders of the person's own, an uploaded file is still on the disk twice | Sharing its space needs a second name for the same file, and a change made in place would change both. | Read its pieces from the file itself while it's unchanged, and seal them again just before a change. Nothing says when that is, so perhaps never. |
 | A page of a story laid over a video begins the story again | Its words are kept whole, not from where that page begins. | Keep only what that page shows. Rare, so later. |
 
 ## Done
 
 | When | What |
 | --- | --- |
+| Jan 2027 | How each kind of file is shown is said in one place (`desktop/src/viewable.js`), which needs no window; it was in three, one of which did. Files on this disk, uploads and files on the home server are sent to a viewer by the same code (`file-stream.js`, `send`). A file too big to be a document is no longer read into memory whole to see whether it changed. |
 | Dec 2026 | Whether another computer has a file is asked in one place (`drive/parts/whether.js`) for the home server and servers alike, and answered after reading it, by relays too; the answer used to come from a list. What keeps commonplace running without a window is one thing (`desktop/stays-on.js`), whoever counts on it. Folders kept as files wrote every document out again every two seconds to see if it had changed; now only those that did. |
 | Dec 2026 | A pencil, a marker and an airbrush are brushes of commonPaint's one brush engine (`paint/src/ink.js`), not tools with code of their own. A folder's chat and a conversation read their messages the same way (`talk`, `message-list.js`). A form is filled in by one part of the program, in the app and in a browser (`forms/src/fill.js`). |
 | Dec 2026 | Interface text is one sans-serif, with the serif for headings and what people write: 226 rules had said so one by one, with italics for anything secondary. 161 declarations that a later rule undid are gone from the stylesheet. |

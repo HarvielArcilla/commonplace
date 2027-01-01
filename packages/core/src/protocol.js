@@ -46,7 +46,8 @@ export const MSG = {
   STATE: 14, // sealed(u8 ask | stateVector) - what I have of one file (ask: tell me yours)
   // Changes readers can pass on (engine/signed.js):
   SIGNED: 15, // sealed((u32 length | record)*) - changes signed by whoever made or vouches for them
-  WHOLE: 16 // sealed(empty) - please send me one record of everything
+  WHOLE: 16, // sealed(empty) - please send me one record of everything
+  MINE: 17 // sealed(bytes) - from one of my computers to another (drive/far-folders.js)
 }
 
 const HEADER = 4 + 1 + 16 + 4

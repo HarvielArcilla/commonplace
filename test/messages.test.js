@@ -223,7 +223,7 @@ test('answering a message, and reacting to one', async (t) => {
   tom.react(to(maya), q, '🎉')
   maya.react(to(tom), q, '👍')
   const at = (d, other) => d.readTalk(to(other)).messages
-  await until(() => at(maya, tom).length === 2 && at(maya, tom)[0].marks?.length === 2 && at(tom, maya)[0].marks?.[0].n === 2, 20000, 'all of it to be there')
+  await until(() => at(maya, tom).length === 2 && at(maya, tom)[0].marks?.length === 2 && at(tom, maya)[0].marks?.some((r) => r.n === 2), 20000, 'all of it to be there')
   const [asked, answer] = at(maya, tom)
   assert.deepEqual(answer.to, { id: q, name: null, text: 'Lunch?' })
   assert.deepEqual(asked.marks.find((r) => r.mark === '👍'), { mark: '👍', n: 2, mine: true, names: asked.marks.find((r) => r.mark === '👍').names })

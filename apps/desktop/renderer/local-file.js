@@ -9,6 +9,7 @@ import { $, el, ago, toast, cleanError } from './ui.js'
 import { icons } from './icons.js'
 import { cp, formatBytes } from './state.js'
 import { shell } from './shell.js'
+import { farMenu } from './local-view.js'
 import { mountPdf } from './pdf-view.js'
 import { mountLocalPdf } from './local-pdf.js'
 import { mountPhoto } from './photo-view.js'
@@ -39,6 +40,7 @@ export function mountLocalFile (o, info, again) {
   const srcOf = async (source) => (await cp.localDescribe(rootId, source))?.src || null
   const saved = (where, at) => (where === 'file' ? again() : shell.openLocal(rootId, at))
   const holding = (kind, ...children) => { const h = el('div', { class: `file-stage-${kind}` }, ...children); stage.append(h); return h }
+  const mine = (items) => (info.far ? [] : items) // (what changes it, or needs it on this disk)
   const run = async (fn) => { try { return await fn() } catch (err) { toast(cleanError(err)) } }
   const redraw = () => o.refreshMargin()
 
@@ -52,14 +54,14 @@ export function mountLocalFile (o, info, again) {
         raw,
         o: { docId: target, ydoc: o.ydoc },
         name: info.name,
-        writable: () => true,
+        writable: () => !info.far,
         near: async () => (await near()).map((e) => ({ source: e.rel, id: `local:${rootId}:${e.rel}`, name: e.name })),
         srcOf,
         local: { inPlace: WRITES.has(info.ext), saved },
         onMode: redraw,
         onError: (err) => (raw ? cannotShow(holder, err) : holder.replaceChildren(el('div', { class: 'file-stage-media' }, el('img', { src: info.src, alt: info.name }))))
       })
-      v.extra = [{ label: $t('Paint over'), icon: icons.paint, onSelect: () => run(() => paintOn(holder, photo)) }]
+      v.extra = mine([{ label: $t('Paint over'), icon: icons.paint, onSelect: () => run(() => paintOn(holder, photo)) }])
     },
     video () {
       v.shown = mountVideo({
@@ -67,7 +69,7 @@ export function mountLocalFile (o, info, again) {
         src: info.src,
         o: { docId: target, ydoc: o.ydoc },
         name: info.name,
-        writable: () => true,
+        writable: () => !info.far,
         near: async () => (await near()).map((e) => ({ source: e.rel, name: e.name, kind: { video: 'video', audio: 'sound', image: 'picture' }[e.kind] })),
         srcOf,
         subtitles: (video) => addSubtitles(video, { rootId, rel }),
@@ -79,7 +81,7 @@ export function mountLocalFile (o, info, again) {
     page: () => { holding('page', pageFrame(info.id, info.name).frame) },
     pdf () {
       // (An Illustrator file shows by the PDF in it; changing that would lose the rest.)
-      if (info.ext === 'pdf') {
+      if (info.ext === 'pdf' && !info.far) {
         v.shown = mountLocalPdf({ stage, info, target, near: async () => (await near()).filter((e) => e.ext === 'pdf').map((e) => ({ docId: `local:${rootId}:${e.rel}`, title: e.name })), made: (at) => shell.openLocal(rootId, at) })
         return
       }
@@ -103,7 +105,7 @@ export function mountLocalFile (o, info, again) {
   else {
     stage.append(el('div', { class: 'empty' },
       el('h2', {}, info.risky ? $t('This file can run programs') : $t('This type of file opens in another app')),
-      el('p', {}, info.risky ? $t('commonplace never opens files like this. Open it from its folder only if you trust its source.') : $t('Open it in your computer’s default app, or make a copy in My Drive to share it.'))))
+      el('p', {}, info.far && !info.risky ? $t('Save a copy to open it in your computer’s default app.') : info.risky ? $t('commonplace never opens files like this. Open it from its folder only if you trust its source.') : $t('Open it in your computer’s default app, or make a copy in My Drive to share it.'))))
   }
 
   // Painted on (commonPaint), in the tab until it's saved.
@@ -152,11 +154,11 @@ export function mountLocalFile (o, info, again) {
     noHistory: true,
     setEditable () {},
     own: () => [
-      info.codeEditable ? el('button', { type: 'button', class: 'btn', onclick: () => shell.openLocal(rootId, rel, { asCode: true }) }, $t('Open in commonCode')) : null,
-      ...(v.shown?.own || [])
+      info.codeEditable && !info.far ? el('button', { type: 'button', class: 'btn', onclick: () => shell.openLocal(rootId, rel, { asCode: true }) }, $t('Open in commonCode')) : null,
+      ...mine(v.shown?.own || [])
     ].filter(Boolean),
     foot: () => v.shown?.foot || [],
-    more: () => [
+    more: () => info.far ? [...(v.shown?.more?.() || []), ...farMenu(rootId, rel)] : [
       ...v.extra,
       ...(v.shown?.more?.() || []),
       info.risky ? null : { label: $t('Open in another app'), icon: icons.share, onSelect: () => run(() => cp.localOpenElsewhere(rootId, rel)) },

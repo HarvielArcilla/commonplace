@@ -126,7 +126,7 @@ export function renderNav () {
   }
 
   sections.push(section('local', $t('On this computer'),
-    ...localRoots().filter((r) => !r.visiting).map((r) => item({
+    ...localRoots().filter((r) => !r.visiting && !r.far).map((r) => item({
       key: `local:${r.id}`,
       label: r.name,
       icon: svg(icons.computer),
@@ -134,6 +134,20 @@ export function renderNav () {
       extra: r.missing ? el('span', { class: 'nav-extra', title: $t('No longer at {path}', { path: r.path }) }, $t('missing')) : null
     })),
     el('button', { type: 'button', class: 'nav-item nav-add', title: $t('Add a folder from this computer'), onclick: addLocalFolder }, el('span', { class: 'nav-plus', 'aria-hidden': 'true' }, '+'), el('span', { class: 'nav-label' }, $t('Add a folder')))))
+
+  // My home server's own folders, the ones chosen there.
+  const far = localRoots().filter((r) => r.far)
+  for (const device of new Set(far.map((r) => r.far.device))) {
+    const its = far.filter((r) => r.far.device === device)
+    const { computer, online } = its[0].far
+    sections.push(section(`far:${device}`, $t('On {name}', { name: computer }), ...its.map((r) => item({
+      key: `local:${r.id}`,
+      label: r.name,
+      icon: svg(icons.folder),
+      onclick: () => goLocal(r.id, ''),
+      extra: online ? null : el('span', { class: 'nav-extra', title: $t('{name} can’t be reached right now.', { name: computer }) }, $t('offline'))
+    }))))
+  }
 
   sections.push(el('div', { class: 'nav-spacer' }),
     section(null, null, el('button', { type: 'button', class: 'nav-item nav-more', 'aria-haspopup': 'dialog', title: $t('All apps, views and tags, and the trash'), onclick: (e) => openMore(e.currentTarget) }, svg(icons.grid), el('span', { class: 'nav-label' }, $t('More')))))

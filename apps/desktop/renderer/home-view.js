@@ -55,25 +55,58 @@ export async function askPurpose () {
 // ---- Settings → Your computers -------------------------------------------------------------
 
 export async function renderHome () {
-  const [h, devices, lock, room] = await Promise.all([cp.home(), cp.listDevices(), cp.lockState(), cp.room()])
-  $('#home-server').replaceChildren(...(h.on ? thisOne(h, devices, lock) : h.homes.length ? another(h, room) : none()))
+  const [h, devices, lock, room, offered] = await Promise.all([cp.home(), cp.listDevices(), cp.lockState(), cp.room(), cp.farOffered()])
+  $('#home-server').replaceChildren(...(h.on ? thisOne(h, devices, lock, offered) : h.homes.length ? another(h, room) : none()))
 }
 
 const card = (on, title, ...more) => el('div', { class: 'box-card' }, el('div', { class: 'box-head' }, el('span', { class: `presence-dot${on ? ' on' : ''}`, 'aria-hidden': 'true' }), el('strong', { class: 'box-name' }, title)), ...more.filter(Boolean))
 const says = (text, warn = false) => (text ? el('p', { class: `fineprint-plain${warn ? ' person-warn' : ''}` }, text) : null)
 
-function thisOne (h, devices, lock) {
+function thisOne (h, devices, lock, offered) {
   const relying = h.counting.map((c) => $t('{name} relies on it for {n, plural, one {# file} other {# files}}.', { name: c.name, n: c.files })).join(' ')
   return [
     card(true, $t('This computer is your home server'),
       h.full ? says($t('Its disk is full, so {n, plural, one {# file is} other {# files are}} waiting ({bytes}). Free up some space.', { n: h.missing, bytes: formatBytes(h.bytes) }), true)
         : says(h.missing ? $t('Receiving {n, plural, one {# file} other {# files}} ({bytes}).', { n: h.missing, bytes: formatBytes(h.bytes) }) : $t('It has all of your files. {bytes} free on this disk.', { bytes: formatBytes(h.free) })),
       says(devices.length < 2 ? $t('Next, link your laptop or another computer below.') : relying),
-      says($t('Leave this computer on. You can close the window: commonplace keeps running in the background and uses little power.')),
+      says(h.alone.on ? $t('Leave this computer on. It sends files even when commonplace is closed or nobody is signed in.') : $t('Leave this computer on. You can close the window: commonplace keeps running in the background and uses little power.')),
       lock.on ? says($t('After a restart, it waits for your passphrase before it sends files.')) : null,
       el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: h.atLogin || null, onchange: (e) => cp.startWithComputer(e.target.checked) }), ` ${$t('Start when I sign in to this computer')}`),
-      el('div', { class: 'computer-actions' }, button($t('Stop using it as a home server…'), stop, 'btn btn-quiet')))
+      alone(h.alone, lock),
+      el('div', { class: 'computer-actions' }, button($t('Stop using it as a home server…'), stop, 'btn btn-quiet'))),
+    offers(offered)
   ]
+}
+
+// Whether it goes on with nobody signed in, such as after a power cut.
+function alone (a, lock) {
+  const why = lock.on ? $t('This isn’t available with a passphrase, since only you know it.') : a.why
+  const box = el('input', { type: 'checkbox', checked: a.on || null, disabled: Boolean(why) && !a.on, onchange: async () => {
+    const on = box.checked
+    if (on && !await confirmAction({
+      title: $t('Run when nobody is signed in?'),
+      body: $t('After a power cut or a restart, your files can be reached without anyone signing in to this computer. For that, the key to your files is kept on its disk, where someone who takes the computer could read it, unless the disk is encrypted. Your computer may ask for an administrator’s permission.'),
+      confirm: $t('Turn on'),
+      danger: false
+    })) { box.checked = false; return }
+    box.disabled = true
+    try { await cp.setHomeAlone(on); toast(on ? $t('Your home server now runs when nobody is signed in') : $t('Turned off')) } catch (err) { toast(cleanError(err), null, { timeout: 8000 }) }
+    renderHome()
+  } })
+  return el('div', {},
+    el('label', { class: 'check' }, box, ` ${$t('Also run when nobody is signed in, such as after a power cut')}`),
+    says(why),
+    a.on && a.stale ? el('div', {}, says($t('commonplace has moved on this computer, so this needs setting up again.'), true), button($t('Set up again'), async () => { try { await cp.setHomeAlone(true) } catch (err) { toast(cleanError(err)) } renderHome() })) : null)
+}
+
+// Folders of this computer's that my others can open.
+function offers (offered) {
+  const change = (fn) => async () => { try { await fn() } catch (err) { toast(cleanError(err)) } renderHome() }
+  return el('div', { class: 'box-card' },
+    el('div', { class: 'box-head' }, el('strong', { class: 'box-name' }, $t('Open this computer’s folders from your other computers'))),
+    says($t('Choose any folder, such as Downloads. Your other computers can then open and copy its files, but not change them. Only your own computers can see it.')),
+    ...offered.map((r) => el('div', { class: 'offered-folder' }, svg(icons.folder), el('span', { class: 'offered-name', title: r.path }, r.name), r.missing ? el('span', { class: 'nav-extra' }, $t('missing')) : null, button($t('Remove'), change(() => cp.farStopOffering(r.id)), 'btn btn-quiet'))),
+    el('div', { class: 'computer-actions' }, button($t('Add a folder…'), change(() => cp.farOffer()))))
 }
 
 function another (h, room) {

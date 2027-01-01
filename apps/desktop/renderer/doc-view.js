@@ -25,7 +25,7 @@
 
 import { hasTour, offerTour, takeTour } from './tour.js'
 import { $t } from '@commonplace/words'
-import { copyPath, openLocal } from './local-view.js'
+import { copyPath, openLocal, farRoot, farMenu } from './local-view.js'
 import { shell } from './shell.js'
 import * as Y from 'yjs'
 import * as awarenessProtocol from 'y-protocols/awareness'
@@ -108,6 +108,7 @@ export function initDocView ({ onBack }) {
       press('page-setup', $t('Page setup…'), icons.pageSetup)
     ], [
       press('export', $t('Export…'), icons.download),
+      ...(state.open?.local && !state.open.local.view && farRoot(state.open.local.rootId) ? farMenu(state.open.local.rootId, state.open.local.rel) : []),
       state.open?.local && state.open.kind === 'notebook' ? { label: $t('Open in commonCode'), hint: $t('As plain text, as stored on disk'), icon: icons.code, onSelect: () => { const { rootId, rel } = state.open.local; openLocal(rootId, rel, { asCode: true }) } } : null,
       state.open?.diskPath ? { label: $t('Copy path'), hint: $t('For use with an AI tool or a terminal'), icon: icons.link, onSelect: () => copyPath(state.open.diskPath) } : null
     ], [
@@ -203,7 +204,7 @@ export async function openDocument (docId, { focusTitle = false, initialContent 
     o.view = asStored(o)
     if (stored.left) toast($t('This file also contains {left}, which isn’t shown here.', { left: stored.left }), null, { timeout: 7000 })
   }
-  cp.diskPath(docId).then((p) => { if (p && state.open === o) { o.diskPath = p; renderDocMargin() } }).catch(() => {})
+  if (!o.local || !farRoot(o.local.rootId)) cp.diskPath(docId).then((p) => { if (p && state.open === o) { o.diskPath = p; renderDocMargin() } }).catch(() => {})
   $('[data-action="history"]').hidden = Boolean(o.local) || Boolean(o.view.noHistory)
   // On this computer: just the file. Sharing it means a copy in My Drive.
   $('[data-action="share"]').hidden = Boolean(o.local)
@@ -391,7 +392,7 @@ function applyAccess () {
   const file = state.files.find((f) => f.docId === o.docId)
   // Not after my access ended, nor as a guest while the owner is away.
   // (A file on this computer is mine to change; its name changes from its folder.)
-  const writable = o.local ? true : !o.stored && can(file, 'edit')
+  const writable = o.local ? !farRoot(o.local.rootId) : !o.stored && can(file, 'edit')
   o.view.setEditable(writable)
   $('#doc-title').readOnly = !writable || Boolean(o.closePreview) || Boolean(o.local)
   $('[data-action="comments"]').hidden = !reviewable(o) || file?.role === 'respondent'
@@ -429,7 +430,7 @@ export function renderDocMargin () {
   hold($('#foot-view'), [...(o.closePreview ? [] : o.view.foot?.() || []), footEnd()].filter(Boolean))
   if (!o.local) drawAsk(o)
   $('#doc-status').replaceChildren(...(o.local
-    ? [el('span', { class: 'local-status', title: $t('Saved in place, moments after each change') }, svg(icons.computer), $t('On this computer'))]
+    ? [localStatus(farRoot(o.local.rootId))]
     : file ? [signoffMark(file), barStatus(file, notes)].filter(Boolean) : []),
   // On disk (here, or in a space kept as files): its path, a click away.
   ...(o.diskPath ? [el('button', { type: 'button', class: 'btn btn-quiet copy-path', title: $t('{diskPath}\nCopy this path for an AI tool or a terminal', { diskPath: o.diskPath }), onclick: () => copyPath(o.diskPath) }, $t('Copy path'))] : []))
@@ -443,6 +444,8 @@ export function renderDocMargin () {
 
 // (Only when they aren't the ones there: one may have the focus.)
 const hold = (box, nodes) => { if (nodes.length !== box.childNodes.length || nodes.some((n, i) => n !== box.childNodes[i])) box.replaceChildren(...nodes) }
+
+const localStatus = (far) => el('span', { class: 'local-status', title: far ? $t('Opened from your home server. To change it, make a copy in My Drive.') : $t('Saved in place, moments after each change') }, svg(icons.computer), far ? $t('On {name}', { name: far.computer }) : $t('On this computer'))
 
 // The folders it's in, the outermost first: [{ id, name, go }].
 function pathTo (o, file) {

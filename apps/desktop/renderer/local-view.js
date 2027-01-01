@@ -7,7 +7,7 @@
 import { $t, locale } from '@commonplace/words'
 import { keepPlace } from './look.js'
 import { gitBar, drawChanges, drawHistory, startEntry, historyEntry } from './git-view.js'
-import { $, el, svg, ago, toast, openMenu, dialog, promptText, confirmAction, cleanError } from './ui.js'
+import { $, el, svg, ago, toast, hideToast, openMenu, dialog, promptText, confirmAction, cleanError } from './ui.js'
 import { icons, kindIcon } from './icons.js'
 import { state, cp, formatBytes } from './state.js'
 import { shell, howClicked } from './shell.js'
@@ -30,9 +30,10 @@ export function initLocal (h) {
     toast($t('Changed outside commonplace.'), { label: $t('Restore previous content'), run: () => run(() => cp.localRestore(at.rootId, at.rel, was)) }, { timeout: 10000 })
   })
   cp.onLocalGone?.((docId) => { if (hooks.localOf(docId)) toast($t('This file was moved or deleted outside commonplace. Your recent changes are kept here only until you close it.'), null, { timeout: 10000 }) })
+  cp.onFarProgress?.((p) => { if (p) toast($t('Opening {name}: {percent}%', { name: p.name, percent: Math.round(p.part * 100) }), null, { timeout: 60000 }); else hideToast() })
   loadRoots()
   // A folder you're looking at can change on disk at any time.
-  setInterval(() => { if (state.local && !document.hidden && hooks.seen()) drawLocal({ quiet: true }) }, 3000)
+  setInterval(() => { if (state.local && !farRoot(state.local.rootId) && !document.hidden && hooks.seen()) drawLocal({ quiet: true }) }, 3000)
 }
 
 export async function loadRoots () {
@@ -72,6 +73,8 @@ async function pick (path, name) {
 // ---- the folder -------------------------------------------------------------------
 
 const rootOf = (id) => roots.find((r) => r.id === id)
+// (In a folder of my home server: that computer's name. Files there are opened and copied, not changed.)
+export const farRoot = (id) => localRoots().find((r) => r.id === id)?.far || null
 const parentOf = (rel) => rel.split('/').slice(0, -1).join('/')
 const nameOf = (rel) => rel.split('/').pop()
 
@@ -101,7 +104,7 @@ export function renderLocalCrumbs () {
     if (last) {
       nav.append(el('h1', { class: 'crumb current' }, c.name))
       nav.append(el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': $t('Options for {name}', { name: c.name }), onclick: (e) => folderMenu(e.currentTarget, c.rel) }, svg(icons.more)))
-      nav.append(el('span', { class: 'crumb-local', title: root?.path || '' }, $t('On this computer')))
+      nav.append(el('span', { class: 'crumb-local', title: root?.far ? '' : root?.path || '' }, root?.far ? $t('On {name}', { name: root.far.computer }) : $t('On this computer')))
     } else {
       nav.append(el('button', { type: 'button', class: 'crumb', onclick: () => goLocal(rootId, c.rel) }, c.name))
     }
@@ -114,7 +117,7 @@ export async function drawLocal ({ quiet = false } = {}) {
   const root = rootOf(rootId)
   if (!root) { goLocal(null); return }
   $('#drive-view').classList.toggle('in-local-file', Boolean(state.local.room)) // (nothing to sort or find)
-  gitBar($('#folder-rooms'), () => drawLocal())
+  if (root.far) $('#folder-rooms').hidden = true; else gitBar($('#folder-rooms'), () => drawLocal())
   if (state.local.room === 'changes') return drawChanges(list, () => drawLocal(), (path) => openLocal(rootId, path, { asCode: true }))
   if (state.local.room === 'history') return drawHistory(list)
   const my = ++refresh
@@ -122,6 +125,10 @@ export async function drawLocal ({ quiet = false } = {}) {
   try { res = await cp.localList(rootId, rel) } catch (err) {
     if (my !== refresh) return
     list.className = 'ledger ledger-list'
+    if (root.far) {
+      list.replaceChildren(el('div', { class: 'empty' }, el('h2', {}, $t('This folder can’t be opened right now')), el('p', {}, cleanError(err)), el('button', { type: 'button', class: 'btn', onclick: () => drawLocal() }, $t('Try again'))))
+      return
+    }
     list.replaceChildren(el('div', { class: 'empty' }, el('h2', {}, root.missing ? $t('Folder not found') : $t('This folder can’t be read')),
       el('p', {}, root.missing ? $t('Its last location was {path}. If you moved it, remove it from the sidebar and add it again.', { path: root.path }) : cleanError(err)),
       el('button', { type: 'button', class: 'btn', onclick: () => removeRoot(root) }, $t('Remove from the sidebar'))))
@@ -135,7 +142,7 @@ export async function drawLocal ({ quiet = false } = {}) {
   const entries = res.entries.filter((e) => !q || e.name.toLowerCase().includes(q))
   list.className = 'ledger ledger-list ledger-local' // (a list: what a folder on disk is)
   if (!entries.length) {
-    list.replaceChildren(el('div', { class: 'empty' }, el('h2', {}, q ? $t('No matches') : $t('This folder is empty')), el('p', {}, q ? $t('Try different words.') : $t('New files and folders you create here are saved in this folder.'))))
+    list.replaceChildren(el('div', { class: 'empty' }, el('h2', {}, q ? $t('No matches') : $t('This folder is empty')), el('p', {}, q ? $t('Try different words.') : root.far ? '' : $t('New files and folders you create here are saved in this folder.'))))
     return
   }
   const open = (e) => (e.dir ? goLocal(rootId, e.rel) : openLocal(rootId, e.rel))
@@ -153,7 +160,7 @@ export async function drawLocal ({ quiet = false } = {}) {
     el('div', { class: 'row-owner' }, e.dir ? '' : formatBytes(e.size)),
     el('div', { class: 'row-time' }, ago(e.mtime)),
     el('div', { class: 'row-menu' }, el('button', { type: 'button', class: 'btn btn-quiet btn-icon', 'aria-label': $t('Options for {name}', { name: e.name }), onclick: (ev) => itemMenu(ev.currentTarget, rootId, e) }, svg(icons.more))))
-    row.item = { key: `${rootId}/${e.rel}`, title: e.name, source: e.dir ? null : { rootId, rel: e.rel }, open: () => open(e), remove: () => trash(rootId, e) }
+    row.item = { key: `${rootId}/${e.rel}`, title: e.name, source: e.dir || root.far ? null : { rootId, rel: e.rel }, open: () => open(e), remove: root.far ? null : () => trash(rootId, e) }
     return row
   })
   const back = keepPlace()
@@ -169,6 +176,7 @@ export async function drawLocal ({ quiet = false } = {}) {
 function folderMenu (anchor, rel) {
   const { rootId } = state.local
   const root = rootOf(rootId)
+  if (root.far) { openMenu(anchor, [{ label: $t('Refresh'), onSelect: () => drawLocal() }], { label: $t('Folder') }); return }
   openMenu(anchor, [
     { label: $t('New folder…'), icon: icons.folder, onSelect: () => newFolder(rootId, rel) },
     { label: $t('New document (.md)…'), icon: kindIcon('markdown'), onSelect: () => newFile(rootId, rel, 'Untitled.md') },
@@ -184,6 +192,13 @@ function folderMenu (anchor, rel) {
 export function localNewMenu (anchor) { folderMenu(anchor, state.local.rel) }
 
 function itemMenu (anchor, rootId, e) {
+  if (farRoot(rootId)) {
+    openMenu(anchor, [
+      { label: $t('Open'), onSelect: () => (e.dir ? goLocal(rootId, e.rel) : openLocal(rootId, e.rel)) },
+      ...(e.dir ? [] : farMenu(rootId, e.rel))
+    ], { label: e.name })
+    return
+  }
   openMenu(anchor, [
     { label: $t('Open'), onSelect: () => (e.dir ? goLocal(rootId, e.rel) : openLocal(rootId, e.rel)) },
     e.dir || e.risky ? null : { label: $t('Open in another app'), onSelect: () => run(() => cp.localOpenElsewhere(rootId, e.rel)) },
@@ -197,6 +212,12 @@ function itemMenu (anchor, rootId, e) {
     { label: $t('Move to the Trash'), danger: true, onSelect: () => trash(rootId, e) }
   ].filter(Boolean), { label: e.name })
 }
+
+// What can be done with a file on my home server, besides opening it.
+export const farMenu = (rootId, rel) => [
+  { label: $t('Save a copy…'), icon: icons.download, onSelect: () => run(() => cp.farSave(rootId, rel), (name) => name && toast($t('Saved {name}', { name }))) },
+  { label: $t('Make a copy in My Drive'), hint: $t('To change it or share it'), icon: icons.drive, onSelect: () => toDrive(rootId, rel) }
+]
 
 export async function copyPath (where) {
   const p = await Promise.resolve(where).catch(() => null)
@@ -252,6 +273,7 @@ async function removeRoot (root) {
 }
 
 function toDrive (rootId, rel) {
+  if (farRoot(rootId)) { run(() => cp.localToDrive(rootId, rel), () => toast($t('Copied to My Drive. The original file isn’t changed.'))); return }
   run(() => cp.localToDrive(rootId, rel), (r) => { if (r?.docId) { toast($t('Copied to My Drive. The original file isn’t changed.')); goLocal(null); hooks.openDocument(r.docId, { initialContent: r.content }) } })
 }
 

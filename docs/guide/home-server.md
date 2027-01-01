@@ -21,9 +21,19 @@ If your computers are already linked, only the first step is needed. To save spa
 | **Photos, videos and other uploads** | All of them, up to 2 GB each | What you’ve used recently, and what’s small | All |
 | **Limits on other people’s files** | Apply, until you accept a file on any of your computers | Apply | Apply |
 
-- Everything is listed on every computer. A file that’s only on the home server says so, and downloads when you open it.
+- Everything is listed on every computer. A file that’s only on the home server says so, and downloads when you open it. Videos and recordings start playing right away, while the rest downloads.
+- On the home server, a large file that’s also in a folder kept as files takes its space on the disk once, where the disk allows it: on a Mac, and in the **commonplace** folder on Windows and Linux.
 - When a computer nears its limit, the uploads you opened longest ago go first. Before removing a file, it asks the home server, which reads the whole file from its disk to be certain. Without a clear yes, nothing is removed.
 - To have files with you on a trip, choose **Always keep on this computer** in the menu of a file or folder.
+
+## Open its other folders
+
+You can also open ordinary folders of the home server, such as Downloads or a disk of old photos, without adding them to commonplace.
+
+1. On the home server, open **Settings → Your computers** and choose **Add a folder…** under **Open this computer’s folders from your other computers**.
+2. On your laptop, the folder appears in the sidebar under the name of the home server.
+
+Files open there to read, watch or listen to. To work on one, choose **Make a copy in My Drive** from its menu, or **Save a copy…** to put it on your laptop. Nothing in these folders can be changed from another computer, and only your own computers can see them. Hidden files aren’t shown.
 
 ## While your laptop is off or offline
 
@@ -36,6 +46,10 @@ If your computers are already linked, only the first step is needed. To save spa
 You can close the window: commonplace keeps working in the background, asks the computer not to sleep, and starts when you sign in. It takes about 200 MB of memory and 1% of one processor core when nothing is changing.
 
 - **After a restart or a power cut,** it starts once someone signs in to the computer. If commonplace has a passphrase there, it also waits for that.
+- **To start without anyone signing in,** turn on **Also run when nobody is signed in, such as after a power cut**. Your files can then be reached as soon as the computer is on, and also after you quit commonplace. Mail, calendars and automations wait until you open the app. Some computers need to be told to turn on again after a power cut, in their own settings.
+  - The key to your files is then kept on the disk, so encrypt the disk if someone could take the computer. It can’t be combined with a passphrase.
+  - On a Mac, this isn’t available with FileVault, which waits for someone to sign in. Without anyone signed in, macOS may also keep Desktop, Documents and Downloads closed to commonplace.
+  - On Linux, it needs systemd.
 - **Use a desktop or a mini PC.** A laptop left plugged in all the time can wear out or swell its battery.
 - **Leave space on its disk.** When it’s full, it says so on all of your computers, and files stay where they are.
 - **Back it up.** Files that are only there are lost if its disk fails. Pin what matters on another computer, or include the commonplace folder in the computer’s own backups.

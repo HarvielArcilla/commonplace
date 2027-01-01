@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.js",
     "./local-folders": "./src/local-folders.js",
+    "./far-folders": "./src/far-folders.js",
     "./reading": "./src/reading.js"
   },
   "dependencies": {

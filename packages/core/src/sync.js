@@ -447,6 +447,18 @@ export class SyncEngine extends EventEmitter {
     return sent
   }
 
+  // Bytes to my own other computers that are in this file now, or one of
+  // them: how many it went to. They get 'mine'.
+  toMine (docId, bytes, deviceId = null) {
+    const doc = this.docs.get(docId)
+    if (!doc || doc.contentEpoch == null || !doc.myAccess?.role) return 0
+    const to = [...doc.links].filter(([, l]) => l.contentEpoch === doc.contentEpoch && l.role && l.user?.userId === this.identity.userId && (!deviceId || l.device?.id === deviceId))
+    if (!to.length) return 0
+    const sealed = seal(doc.keyFor(doc.contentEpoch), bytes)
+    for (const [conn] of to) conn.send(MSG.MINE, doc.docId, doc.contentEpoch, sealed)
+    return to.length
+  }
+
   applyLocalAwareness (docId, update, origin = 'local') {
     const doc = this.docs.get(docId)
     if (doc) awarenessProtocol.applyAwarenessUpdate(doc.awareness, update, origin)
@@ -612,6 +624,10 @@ export class SyncEngine extends EventEmitter {
     if (type === MSG.LIST) return this._onList(doc, conn, plain)
     if (type === MSG.SIGNED) return this._onSigned(doc, conn, link, plain)
     if (type === MSG.WHOLE) return this._onWhole(doc, conn)
+    if (type === MSG.MINE) {
+      if (link.role && link.user?.userId === this.identity.userId && link.device?.id) this.emit('mine', docId, link.device.id, plain)
+      return
+    }
     if (type === MSG.SIGNAL) {
       if (!link.role || !link.user || !doc.myAccess?.role || plain.length > MAX_SIGNAL) return
       let msg

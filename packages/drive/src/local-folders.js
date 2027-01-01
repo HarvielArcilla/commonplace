@@ -24,6 +24,8 @@ export const HISTORY_MAX_BYTES = 100 * 1024 * 1024 // files bigger than this hav
 const SITTING_MS = 10 * 60 * 1000 // saves as you type keep one version in this long
 const HIDDEN = /^(\..*|desktop\.ini|thumbs\.db|icon\r|\$recycle\.bin|system volume information|node_modules|__pycache__)$/i
 
+export const isHidden = (name) => HIDDEN.test(name)
+
 const idOf = (p) => crypto.createHash('sha256').update(path.resolve(p)).digest('hex').slice(0, 16)
 const inside = (child, parent) => {
   const rel = path.relative(parent, child)
@@ -32,13 +34,14 @@ const inside = (child, parent) => {
 
 export class LocalFolders {
   // trash(absPath): moves a file or folder to the system's Trash.
-  constructor ({ dataDir, trash = null }) {
+  constructor ({ dataDir, trash = null, file = 'local-folders.json' }) {
     this.dataDir = dataDir
-    this.file = path.join(dataDir, 'local-folders.json')
+    this.file = path.join(dataDir, file)
     this.historyDir = path.join(dataDir, 'local-history')
     this.trashItem = trash
     this.seq = 0
     this.visits = [] // folders of files opened from outside, until the app closes
+    this.far = [] // folders of my home server, their opened files brought here (far-folders.js)
     this.autosaved = new Map() // path -> when it was last saved as someone typed
     this.state = readSaved(this.file, { roots: [] })
   }
@@ -47,7 +50,15 @@ export class LocalFolders {
 
   // (visiting: not one that was added, only where an opened file is.)
   roots () {
-    return [...this.state.roots, ...this.visits.filter((v) => !this.state.roots.some((r) => r.id === v.id))].map((r) => ({ ...r, missing: !fs.existsSync(r.path) }))
+    return [...[...this.state.roots, ...this.visits.filter((v) => !this.state.roots.some((r) => r.id === v.id))].map((r) => ({ ...r, missing: !fs.existsSync(r.path) })), ...this.far]
+  }
+
+  setFar (roots) { this.far = roots }
+  farOf (id) { return this.far.find((r) => r.id === id) || null }
+
+  _mayChange (id) {
+    const r = this.farOf(id)
+    if (r) throw new Error($t('Files on {name} can be opened and copied from here, but not changed.', { name: r.far.computer }))
   }
 
   // Where a file opened from Finder, Explorer or a terminal is: { rootId,
@@ -89,7 +100,7 @@ export class LocalFolders {
   // The real path of rel inside the folder id, or an error. Links are
   // followed and must stay inside too.
   resolve (id, rel = '') {
-    const root = this.state.roots.find((r) => r.id === id) || this.visits.find((r) => r.id === id)
+    const root = this.state.roots.find((r) => r.id === id) || this.visits.find((r) => r.id === id) || this.farOf(id)
     if (!root) throw new Error($t('You haven’t added this folder.'))
     const parts = String(rel || '').split(/[\\/]+/).filter(Boolean)
     if (parts.some((p) => p === '..' || p === '.')) throw new Error($t('This isn’t in the folder.'))
@@ -137,6 +148,7 @@ export class LocalFolders {
   // autosave: one of many as someone types, so what it was before they
   // began isn't pushed out by every pause.
   write (id, rel, bytes, { expectMtime = null, autosave = false } = {}) {
+    this._mayChange(id)
     const { abs } = this.resolve(id, rel)
     let before = null
     try { before = fs.statSync(abs) } catch {}
@@ -173,6 +185,7 @@ export class LocalFolders {
   }
 
   rename (id, rel, name) {
+    this._mayChange(id)
     const { abs } = this.resolve(id, rel)
     const clean = this._cleanName(name)
     const to = path.join(path.dirname(abs), clean)
@@ -182,6 +195,7 @@ export class LocalFolders {
   }
 
   newFolder (id, rel, name = $t('New folder')) {
+    this._mayChange(id)
     const { abs } = this.resolve(id, rel)
     const n = this._free(abs, this._cleanName(name))
     fs.mkdirSync(path.join(abs, n))
@@ -189,6 +203,7 @@ export class LocalFolders {
   }
 
   newFile (id, rel, name = 'Untitled.md', bytes = '') {
+    this._mayChange(id)
     const { abs } = this.resolve(id, rel)
     const n = this._free(abs, this._cleanName(name))
     fs.writeFileSync(path.join(abs, n), bytes, { flag: 'wx' })
@@ -198,6 +213,7 @@ export class LocalFolders {
   // The same with a file already on this disk, beside where it's going
   // (a video, too big to hold in memory).
   moveIn (id, rel, name, from) {
+    this._mayChange(id)
     const { abs } = this.resolve(id, rel)
     const n = this._free(abs, this._cleanName(name))
     fs.renameSync(from, path.join(abs, n))
@@ -207,6 +223,7 @@ export class LocalFolders {
   // Puts it in place of a file. How that was is kept: as an earlier version,
   // or, too big for that, in the computer's Trash (returns true).
   async replaceWith (id, rel, from) {
+    this._mayChange(id)
     const { abs } = this.resolve(id, rel)
     const before = fs.statSync(abs)
     const big = before.size > HISTORY_MAX_BYTES
@@ -218,6 +235,7 @@ export class LocalFolders {
   }
 
   async trash (id, rel) {
+    this._mayChange(id)
     const { abs } = this.resolve(id, rel)
     if (!rel) throw new Error($t('Remove the folder from the sidebar instead.'))
     if (!this.trashItem) throw new Error($t('This computer has no Trash to move files to.'))

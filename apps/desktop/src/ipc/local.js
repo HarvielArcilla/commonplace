@@ -29,8 +29,27 @@ export function registerLocal (handle, main) {
     return root
   })
   handle('local:remove', (_e, id) => { main.localFolders.remove(String(id)); main.send('local:roots', main.localFolders.roots()) })
-  handle('local:list', (_e, id, rel) => main.localFolders.list(String(id), String(rel || '')))
-  handle('local:describe', (_e, id, rel, asCode) => main.localDocs.describe(String(id), String(rel), { asCode: Boolean(asCode) }))
+  handle('local:list', (_e, id, rel) => {
+    const far = main.farFiles.of(String(id))
+    return far ? main.farFiles.list(far, String(rel || '')) : main.localFolders.list(String(id), String(rel || ''))
+  })
+  handle('local:describe', async (_e, id, rel, asCode) => {
+    const met = main.farFiles.of(String(id)) ? await main.farFiles.meet(String(id), String(rel)) : {}
+    return main.localDocs.describe(String(id), String(rel), { asCode: Boolean(asCode), ...met })
+  })
+  // My home server's folders: which, at the home server; and a file of theirs, saved here.
+  handle('far:offered', () => main.drive.far.offered())
+  handle('far:offer', async () => {
+    const { canceled, filePaths } = await dialog.showOpenDialog(main.win, { title: $t('Choose a folder to open from your other computers'), buttonLabel: $t('Add folder'), properties: ['openDirectory', 'multiSelections'] })
+    if (!canceled) for (const p of filePaths) main.drive.far.offer(p)
+  })
+  handle('far:stopOffering', (_e, id) => main.drive.far.stopOffering(String(id)))
+  handle('far:save', async (_e, id, rel) => {
+    const { canceled, filePath } = await dialog.showSaveDialog(main.win, { title: $t('Save a copy'), defaultPath: path.join(app.getPath('downloads'), safeFileName(path.posix.basename(String(rel)))) })
+    if (canceled || !filePath) return null
+    await main.farFiles.saveAs(String(id), String(rel), filePath)
+    return path.basename(filePath)
+  })
   handle('local:open', (_e, id, rel, asCode) => main.localDocs.open(String(id), String(rel), { asCode: Boolean(asCode) }).then((r) => ({ ...r, left: r.left ? main.leftOut(r.left) : '' })))
   handle('local:newFolder', (_e, id, rel, name) => main.localFolders.newFolder(String(id), String(rel || ''), name ? String(name) : undefined))
   handle('local:newFile', (_e, id, rel, name) => main.localFolders.newFile(String(id), String(rel || ''), String(name)))
@@ -97,10 +116,8 @@ export function registerLocal (handle, main) {
   })
   // A copy in My Drive, to work on together (the file here stays as it is).
   handle('local:toDrive', async (_e, id, rel) => {
-    const { abs } = main.localFolders.resolve(String(id), String(rel))
-    const bytes = fsSync.readFileSync(abs)
-    const made = await main.importBytes(bytes, path.basename(abs), null).catch(() => null)
-    if (made) return made
-    return { docId: await main.drive.upload(abs, { folderId: null }), content: null }
+    // (One on my home server, by it: the copy comes here like any other file.)
+    if (main.farFiles.of(String(id))) { await main.farFiles.copy(String(id), String(rel)); return { docId: null } }
+    return main.copyToDrive(main.localFolders.resolve(String(id), String(rel)).abs)
   })
 }

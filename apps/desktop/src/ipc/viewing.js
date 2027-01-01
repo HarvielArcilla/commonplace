@@ -18,8 +18,8 @@ import { importCsv } from '@commonplace/sheets/convert'
 import { MOST_ROWS } from '@commonplace/dashboard/rows'
 import { MOST, bring } from '../bring.js'
 import { checkTaking } from '../file-forms.js'
-import { viewerFor, VIEWABLE } from '../file-stream.js'
-import { MAX_VIEW_BYTES, viewTables, tableRows, readPicture, readComic, readApplePreview, viewerKind } from '../viewers.js'
+import { viewerFor, VIEWABLE, viewerKind } from '../viewable.js'
+import { MAX_VIEW_BYTES, viewTables, tableRows, readPicture, readComic, readApplePreview } from '../viewers.js'
 
 export function registerViewing (handle, main) {
   const MAX_SHEET_ROWS = 10000

@@ -8,20 +8,10 @@ import { fileKind } from '@commonplace/drive'
 import { decodeFile } from '@commonplace/formats/text-file'
 import * as Y from 'yjs'
 import { MAX_PACK_BYTES, packFor } from './local-packs.js'
-import { viewerFor } from './file-stream.js'
-import { viewerKind } from './viewers.js'
 
 const TEXT = { md: 'markdown', markdown: 'markdown', csv: 'sheet', tsv: 'sheet' }
 const MAX_TEXT = 8 * 1024 * 1024
 const KEPT = 4 // read already, the last few looked at
-
-// Text inside, but shown as what it is (a map, a 3D model, a calendar, mail)
-// rather than as its text: such a file is kept as it came.
-const WHOLE = new Set(['eml', 'mbox', 'emlx', 'tsv'])
-export function shownWhole (name) {
-  const { ext } = fileKind(name)
-  return Boolean(viewerKind(ext) || viewerFor(ext) || packFor(ext) || WHOLE.has(ext))
-}
 
 export class StoredDocs {
   constructor ({ drive, apps }) {

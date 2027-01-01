@@ -1,15 +1,17 @@
 // Tries the packaged app (apps/desktop/release, after `npm run dist`): that
 // it starts, that a file opens in it, and that it runs with no window as an
-// always-on computer. Run from source, all of these can work while a file is
+// always-on computer and as a home server. Run from source, all of these can work while a file is
 // missing from the package.
 //
 //   node scripts/try-packaged.mjs
 
-import { spawn } from 'node:child_process'
+import { execSync, spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { install, uninstall } from '../apps/desktop/src/at-boot.js'
 
 const release = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../apps/desktop/release')
 const PORT = 9377
@@ -102,4 +104,25 @@ try {
   await until(async () => /[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}/.test(server.said), 'It showed no code as an always-on computer', server)
   console.log('✓ it runs as an always-on computer, and shows a code')
 } finally { server.child.kill() }
+
+// The home server with nobody signed in: given a key, it opens a Drive, sees
+// that it isn't anyone's home server, and ends. On GitHub's computers, which
+// are thrown away, the system itself is told to start it too.
+const alone = (name) => { const dir = path.join(tmp, name); fs.mkdirSync(dir); fs.writeFileSync(path.join(dir, 'alone.key'), randomBytes(32).toString('base64')); return dir }
+const opened = (dir) => fs.existsSync(path.join(dir, 'identity.json'))
+const first = alone('alone')
+const home = start(['--home', first, path.join(tmp, 'kept')])
+let ended = null
+home.child.on('exit', (code) => { ended = code })
+await until(async () => ended === 0 && opened(first), 'It didn’t run as a home server with no one signed in', home)
+console.log('✓ it runs as a home server with no one signed in')
+if (process.env.GITHUB_ACTIONS) {
+  const dir = alone('at-boot')
+  const root = async (command) => execSync(process.platform === 'win32' ? command : `sudo sh -c '${command.replace(/'/g, '\'\\\'\'')}'`, { stdio: 'inherit' })
+  if (process.platform === 'linux') { execSync('sudo loginctl enable-linger "$USER"', { stdio: 'inherit' }); process.env.XDG_RUNTIME_DIR ||= `/run/user/${process.getuid()}`; await sleep(3000) }
+  await install([program, '--home', dir, path.join(tmp, 'kept-too')], { dir: tmp, root })
+  await until(async () => opened(dir), 'The system didn’t start it', home)
+  await uninstall({ root })
+  console.log('✓ the system starts it')
+}
 process.exit(0)

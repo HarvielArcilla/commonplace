@@ -9,32 +9,11 @@
 
 import { protocol } from 'electron'
 import { fileKind } from '@commonplace/drive'
+import { VIEWABLE, playsEarly } from './viewable.js'
 
 const SCHEME = 'cpfile'
 
-// What the window can show, by extension.
-export const VIEWABLE = {
-  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', bmp: 'image/bmp', ico: 'image/x-icon', svg: 'image/svg+xml',
-  mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mkv: 'video/x-matroska', ogv: 'video/ogg',
-  mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg', flac: 'audio/flac', opus: 'audio/ogg', aac: 'audio/aac', weba: 'audio/webm', aif: 'audio/aiff', aiff: 'audio/aiff', sf2: 'audio/sf2',
-  pdf: 'application/pdf',
-  ai: 'application/pdf', // (Illustrator keeps a PDF of itself inside)
-  epub: 'application/epub+zip',
-  // (Kindle and FictionBook: made into an ePub in the window as they open.)
-  mobi: 'application/x-mobipocket-ebook', azw3: 'application/x-mobipocket-ebook', azw: 'application/x-mobipocket-ebook', prc: 'application/x-mobipocket-ebook', fb2: 'application/x-fictionbook+xml'
-}
-
-// How the window shows each: image, video, audio, pdf or book (commonBooks).
-export const viewerFor = (ext) => {
-  const type = VIEWABLE[ext]
-  if (!type) return null
-  return type === 'application/pdf' ? 'pdf' : type === 'application/epub+zip' || type === 'application/x-mobipocket-ebook' || type === 'application/x-fictionbook+xml' ? 'book' : type.split('/')[0]
-}
-
 export const fileUrl = (docId, name, version = '') => `${SCHEME}://upload/${docId}/${encodeURIComponent(name || 'file')}${version ? `?v=${encodeURIComponent(version)}` : ''}`
-
-// What can be played before all of it is here.
-export const playsEarly = (ext) => ['video', 'audio'].includes(viewerFor(ext)) && ext !== 'sf2'
 
 // Before the app is ready.
 export const FILE_SCHEME_DEF = { scheme: SCHEME, privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true, corsEnabled: true } }
@@ -46,7 +25,7 @@ export function serveFiles (drive, light) {
 
 // The window's page is file://, so the viewers (pdf.js reads PDFs in
 // ranges) ask across origins.
-const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Range', 'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges' }
+export const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Range', 'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges' }
 
 export const lightUrl = (id) => `${SCHEME}://light/${id}`
 
@@ -65,8 +44,9 @@ function serve (drive, light, req) {
   return send(req, type, (start, end) => (early ? drive.uploads.stream(id, start, end) : drive.uploads.range(id, start, end)), ext === 'svg' ? { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:" } : {})
 }
 
-// The part of it that was asked for. range(from, to).
-function send (req, type, range, more = {}) {
+// The part of it that was asked for. range(from, to): { size, start, end,
+// length, chunks(), stop() }.
+export function send (req, type, range, more = {}) {
   const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('range') || '')
   let start = 0
   let end = Infinity

@@ -146,6 +146,7 @@
       "src/main.bundle.js",
       "src/locales/**",
       "src/server.bundle.js",
+      "src/home.bundle.js",
       "src/data-worker.bundle.js",
       "src/pack-worker.bundle.js",
       "src/db-worker.bundle.js",
