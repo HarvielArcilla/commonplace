@@ -23,6 +23,7 @@ import path from 'node:path'
 import { EventEmitter } from 'node:events'
 import { isHex64 } from './ids.js'
 import { seal, open } from './crypto.js'
+import { KeptFiles } from './kept-files.js'
 
 const CHUNK_MAGIC = Buffer.from('CPE1')
 
@@ -36,7 +37,8 @@ export const sha256 = (data) => crypto.createHash('sha256').update(data).digest(
 
 // Chunks on disk, named by the hash of what's in them. With a key they're
 // encrypted there (Sealed): the name is still the plain chunk's hash, so
-// computers can ask each other for it.
+// computers can ask each other for it. A file that's on the disk anyway can
+// be kept whole instead, sharing its space (kept-files.js).
 export class BlobStore {
   constructor (dir, { key = null } = {}) {
     this.dir = dir
@@ -44,6 +46,7 @@ export class BlobStore {
     fs.mkdirSync(dir, { recursive: true })
     this._sizes = null // which are here and how big each is, once it's asked
     this._total = 0
+    this.kept = new KeptFiles(path.join(dir, 'files'), CHUNK_SIZE)
   }
 
   _path (hash) {
@@ -53,16 +56,29 @@ export class BlobStore {
 
   // (Known without asking the disk: a film is thousands of chunks, and this
   // is asked of all of them.)
-  has (hash) { return this._here().has(hash) }
+  has (hash) { return this._here().has(hash) || this.kept.has(hash) }
 
   _here () {
-    if (!this._sizes) { this._sizes = new Map(); this._total = 0; for (const h of this.all()) { const n = this.size(h); this._sizes.set(h, n); this._total += n } }
+    if (!this._sizes) { this._sizes = new Map(); this._total = 0; for (const h of this._pieces()) { const n = this._sizeOf(h); this._sizes.set(h, n); this._total += n } }
     return this._sizes
   }
 
   _gone (hash) { this._total -= this._sizes?.get(hash) || 0; this._sizes?.delete(hash) }
 
+  // Keeps a version's pieces as the file it is, if that's what `file` says.
+  async keepFile (file, version, options) {
+    // (Its pieces may have been let go of while it was looked through.)
+    const still = () => version.chunks.every((h) => this.has(h))
+    if (!await this.kept.keep(file, version, { ...options, still })) return false
+    for (const h of version.chunks) if (this._here().has(h)) this._removePiece(h)
+    return true
+  }
+
   read (hash) {
+    if (!this._here().has(hash) && this.kept.has(hash)) {
+      const data = this.kept.read(hash)
+      if (data) return data
+    }
     let bytes
     try { bytes = fs.readFileSync(this._path(hash)) } catch (err) { if (err.code === 'ENOENT') this._gone(hash); throw err }
     if (!bytes.subarray(0, 4).equals(CHUNK_MAGIC)) return bytes // from before there was a key
@@ -70,6 +86,7 @@ export class BlobStore {
     if (!plain) throw new Error($t('A chunk couldn’t be decrypted with this computer’s storage key.'))
     return plain
   }
+
   // The piece if it's here and undamaged, or null.
   whole (hash) {
     if (!this.has(hash)) return null
@@ -83,11 +100,13 @@ export class BlobStore {
   check (hash) {
     if (this.whole(hash)) return true
     this._gone(hash)
+    this.kept.remove(hash)
     return false
   }
 
-  size (hash) { try { return fs.statSync(this._path(hash)).size } catch { return 0 } }
-  age (hash) { try { return Date.now() - fs.statSync(this._path(hash)).mtimeMs } catch { return Infinity } }
+  _sizeOf (hash) { try { return fs.statSync(this._path(hash)).size } catch { return 0 } }
+  size (hash) { return this._here().get(hash) || (this.kept.has(hash) ? this.kept.sizeOf(hash) : 0) }
+  age (hash) { if (!this._here().has(hash) && this.kept.has(hash)) return this.kept.age(hash); try { return Date.now() - fs.statSync(this._path(hash)).mtimeMs } catch { return Infinity } }
 
   // Writes a chunk only if it is what its name says.
   write (hash, data) {
@@ -102,11 +121,15 @@ export class BlobStore {
     return true
   }
 
-  remove (hash) {
+  remove (hash) { this.kept.remove(hash); this._removePiece(hash) }
+
+  _removePiece (hash) {
     try { fs.rmSync(this._path(hash), { force: true }); this._gone(hash) } catch {}
   }
 
-  all () {
+  all () { return [...new Set([...this._pieces(), ...this.kept.all()])] }
+
+  _pieces () {
     const out = []
     for (const sub of fs.existsSync(this.dir) ? fs.readdirSync(this.dir) : []) {
       if (!/^[0-9a-f]{2}$/.test(sub)) continue
@@ -117,8 +140,14 @@ export class BlobStore {
 
   totalBytes () {
     this._here()
-    return this._total
+    return this._total + this.kept.bytes()
   }
+}
+
+// Those of `first` that are in `set`, then the whole set.
+function * inOrder (first, set) {
+  for (const x of first) if (set.has(x)) yield x
+  yield * set
 }
 
 export class ChunkExchange extends EventEmitter {
@@ -133,6 +162,7 @@ export class ChunkExchange extends EventEmitter {
     this.allow = allow
     this.T = types
     this.wanted = new Map() // docId -> Set(hash)
+    this.soonest = new Map() // docId -> () => the hashes needed first, when it's being read meanwhile
     this.inflight = new Map() // `${docId}:${hash}` -> { conn, at }
     this.lacks = new WeakMap() // conn -> Map(hash it said it doesn't have -> { until, wait })
     this.timer = setInterval(() => this._expire(), 5000)
@@ -165,7 +195,7 @@ export class ChunkExchange extends EventEmitter {
     let room = [...load.values()].reduce((n, l) => n + Math.max(0, IN_FLIGHT - l), 0)
     const asks = new Map()
     const now = Date.now()
-    for (const hash of set) {
+    for (const hash of inOrder(this.soonest.get(docId)?.() || [], set)) {
       if (!room) break
       if (this.inflight.has(`${docId}:${hash}`)) continue
       const conn = [...load.keys()].filter((c) => load.get(c) < IN_FLIGHT && !(this.lacks.get(c)?.get(hash)?.until > now)).sort((a, b) => load.get(a) - load.get(b))[0]

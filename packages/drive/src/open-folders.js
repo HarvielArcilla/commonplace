@@ -7,7 +7,8 @@
 //     as edits by you: commonplace keeps the version it last wrote, and
 //     applies only the difference between that and what's on disk now.
 //   - Uploaded files are the real files; changing one on disk uploads a new
-//     version.
+//     version. Their contents are on the disk once where it can share them
+//     (core/kept-files.js).
 //   - Documents are Markdown files, edited from either side: a change on
 //     disk comes back block by block, keeping what Markdown can't hold
 //     (comments, colors). So anything that can edit a text file (an AI,
@@ -40,8 +41,24 @@ const SCAN_MS = 2000 // how often to look
 const CALM_SCAN_MS = 20e3 // when no window is shown, and nothing has changed for a while
 const CALM_MS = 60e3
 const SETTLES = 256 * 1024 // bytes: a larger file takes a moment to be put there
+const TEXT_MAX = 8 * 1024 * 1024 // bytes: a larger file isn't looked at as a document
+const WORTH_ONCE = 1024 ** 2 // bytes: a smaller file may as well be kept twice
+const ONCE_A_ROUND = 512 * 1024 ** 2 // bytes looked through to keep them once
 const IGNORE = /^(\..*|desktop\.ini|thumbs\.db|icon\r|.*~|.*\.tmp|.*\.swp)$/i
 const hash = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex')
+
+// The same of a file, without having it all in memory.
+async function hashOf (file) {
+  const h = crypto.createHash('sha256')
+  for await (const part of fs.createReadStream(file, { highWaterMark: 1024 ** 2 })) h.update(part)
+  return h.digest('hex')
+}
+function hashNow (file) {
+  const h = crypto.createHash('sha256')
+  const fd = fs.openSync(file, 'r')
+  try { const buf = Buffer.alloc(1024 ** 2); for (let n; (n = fs.readSync(fd, buf, 0, buf.length, null)) > 0;) h.update(buf.subarray(0, n)) } finally { fs.closeSync(fd) }
+  return h.digest('hex')
+}
 
 export class OpenFolders {
   // filesRoot: where spaces are kept as files unless you choose otherwise
@@ -63,6 +80,7 @@ export class OpenFolders {
     // here: they aren't read again to see. (A sheet's TODAY() on disk is
     // from when it was last written.)
     this.same = new Set()
+    this.beyond = new Set() // uploads that couldn't be mended from their file (_mend)
     this.shown = true // whether someone may be looking (a window is shown)
     this._stir()
   }
@@ -188,7 +206,7 @@ export class OpenFolders {
     for (const f of Object.values(s.files)) {
       const file = path.join(s.root, f.rel)
       try {
-        if (hash(fs.readFileSync(file)) !== f.hash) continue
+        if (hashNow(file) !== f.hash) continue
         fs.rmSync(file)
         // (And the folders it was in, once they're empty.)
         for (let dir = path.dirname(file); inside(dir, s.root); dir = path.dirname(dir)) { fs.rmdirSync(dir); if (path.resolve(dir) === path.resolve(s.root)) break }
@@ -228,10 +246,10 @@ export class OpenFolders {
   // one the person chose.
   _ours (s) { return Boolean(this.filesRoot) && inside(s.root, this.filesRoot) }
 
-  // What the files in its own folders take.
+  // What the files in its own folders take. (Those kept once count with the uploads.)
   managedBytes () {
     let n = 0
-    for (const s of Object.values(this.state)) if (this._ours(s)) for (const f of Object.values(s.files)) n += f.size || 0
+    for (const s of Object.values(this.state)) if (this._ours(s)) for (const f of Object.values(s.files)) n += f.once ? 0 : f.size || 0
     return n
   }
 
@@ -244,7 +262,7 @@ export class OpenFolders {
     if (this.writing === docId) return false
     const at = Object.values(this.state).filter((s) => s.files[docId])
     const fileOf = (s) => path.join(s.root, s.files[docId].rel)
-    if (!at.every((s) => { try { return this._ours(s) && hash(fs.readFileSync(fileOf(s))) === s.files[docId].hash } catch { return false } })) return false
+    if (!at.every((s) => { try { return this._ours(s) && hashNow(fileOf(s)) === s.files[docId].hash } catch { return false } })) return false
     for (const s of at) { fs.rmSync(fileOf(s), { force: true }); delete s.files[docId] }
     if (at.length) this._save()
     return true
@@ -264,6 +282,7 @@ export class OpenFolders {
         }
         await this._sync(spaceId)
       }
+      await this.drive.uploads.settle(Object.values(this.state).flatMap((s) => Object.entries(s.files).filter(([, f]) => f.once).map(([docId]) => docId)))
     })
   }
 
@@ -275,13 +294,13 @@ export class OpenFolders {
     const s = this.state[spaceId]
     if (!s || !fs.existsSync(s.root)) return
     // (One that can't come in, for want of room say, doesn't hold up the rest.)
-    for (const c of this._scan(spaceId, s)) await this._apply(spaceId, s, c).catch((err) => this.drive.emit('error', err))
+    for (const c of await this._scan(spaceId, s)) await this._apply(spaceId, s, c).catch((err) => this.drive.emit('error', err))
     await this._writeOut(spaceId, s)
     this._save()
   }
 
   // What's on disk that differs from what was last written.
-  _scan (spaceId, s) {
+  async _scan (spaceId, s) {
     const changes = []
     const known = new Map(Object.entries(s.files).map(([docId, f]) => [f.rel, docId]))
     for (const [docId, f] of Object.entries(s.files)) {
@@ -292,8 +311,9 @@ export class OpenFolders {
       // disks keep times to the second, and an edit within it would look
       // the same.)
       if (st.mtimeMs === f.mtime && st.size === f.size && Date.now() - st.mtimeMs > 3000) continue
-      const bytes = fs.readFileSync(file)
-      if (hash(bytes) === f.hash) { f.mtime = st.mtimeMs; f.size = st.size; continue }
+      const now = await hashOf(file).catch(() => null)
+      if (!now || !s.files[docId]) continue // (gone, or let go, meanwhile)
+      if (now === f.hash) { f.mtime = st.mtimeMs; f.size = st.size; continue }
       if (!f.readOnly) { changes.push({ kind: 'edit', docId, rel: f.rel }); continue }
       // A copy that can't go back in (a document as Markdown) was changed
       // anyway: the change becomes a file of its own, never lost, and the
@@ -324,12 +344,12 @@ export class OpenFolders {
       // (Still being copied in: next time round, once it has stopped changing.)
       if (st.size > SETTLES && Date.now() - st.ctimeMs < SCAN_MS) return
       const folderId = await this._folderFor(spaceId, path.dirname(c.rel))
-      const bytes = fs.readFileSync(file)
+      const bytes = st.size <= TEXT_MAX ? fs.readFileSync(file) : null
       // A Markdown file is a document, a CSV a spreadsheet, kept as the
       // same file. (As the document writes it, it may read a little
       // differently: the file stays as it is until the document changes.)
       const own = this._ownApp(path.basename(file))
-      if (own && bytes.length <= 8 * 1024 * 1024) {
+      if (own && bytes) {
         const ext = own.disk.ext.includes('.') ? `.${own.disk.ext}` : path.extname(file)
         const docId = await this.drive.create(own.type, path.basename(file, ext), { folderId, build: (ydoc) => own.disk.write(ydoc, bytes.toString('utf8')) })
         s.files[docId] = { rel: c.rel, hash: hash(bytes), mtime: st.mtimeMs, size: st.size, docHash: this._docHash(docId) }
@@ -337,33 +357,58 @@ export class OpenFolders {
         return
       }
       const app = this._textApp()
-      const text = app && !this.whole(path.basename(file)) && bytes.length <= (app.maxBytes || 8 * 1024 * 1024) && app.accepts(bytes)
+      const text = app && bytes && !this.whole(path.basename(file)) && bytes.length <= (app.maxBytes || TEXT_MAX) && app.accepts(bytes)
       const docId = text
         ? await this.drive.createFromText(app.type, path.basename(file), app.decode(bytes), { folderId })
         : await this.drive.upload(file, { folderId })
-      s.files[docId] = { rel: c.rel, hash: hash(bytes), mtime: st.mtimeMs, size: st.size }
+      s.files[docId] = { rel: c.rel, hash: bytes ? hash(bytes) : await hashOf(file), mtime: st.mtimeMs, size: st.size, version: text ? undefined : this._version(docId) }
       if (text) this._saveBase(docId)
       return
     }
     // An edit.
     const entry = this.drive.files.get(c.docId)
     if (!entry) return
-    const bytes = fs.readFileSync(file)
     const st = fs.statSync(file)
     if (entry.type === 'file') {
+      // (Kept once: what it was may have changed with it. Another document
+      // that says the same finds out now, and is mended from its own file.)
+      if (s.files[c.docId].once) await this.drive.uploads.whole(c.docId)
       await this.drive.uploadVersion(c.docId, file)
-    } else {
-      const disk = this.drive.appsByType.get(entry.type)?.disk
-      const app = this.drive.appsByType.get(entry.type)
-      if (disk?.editable) {
-        s.files[c.docId].docHash = this._merge(c.docId, disk, app.decode ? app.decode(bytes) : bytes.toString('utf8'), spaceId, s.files[c.docId]?.hash)
-        // What's on disk is now in the document: the next edit on disk is
-        // compared with this. (If the document says anything else, it's
-        // written out next, and that becomes the base instead.)
-        this._saveBase(c.docId)
-      }
+      if (s.files[c.docId]) Object.assign(s.files[c.docId], { hash: await hashOf(file), mtime: st.mtimeMs, size: st.size, version: this._version(c.docId), once: undefined })
+      return
+    }
+    const bytes = fs.readFileSync(file)
+    const app = this.drive.appsByType.get(entry.type)
+    if (app?.disk?.editable) {
+      s.files[c.docId].docHash = this._merge(c.docId, app.disk, app.decode ? app.decode(bytes) : bytes.toString('utf8'), spaceId, s.files[c.docId]?.hash)
+      // What's on disk is now in the document: the next edit on disk is
+      // compared with this. (If the document says anything else, it's
+      // written out next, and that becomes the base instead.)
+      this._saveBase(c.docId)
     }
     Object.assign(s.files[c.docId], { hash: hash(bytes), mtime: st.mtimeMs, size: st.size })
+  }
+
+  // Which version of an upload this computer has.
+  _version (docId) { const st = this.drive.uploads.status(docId); return `${st.at}|${st.size}` }
+
+  // An upload whose contents went missing while its file here is still as it
+  // was (two that were the same, kept once, and one was changed).
+  async _mend (docId, s, f) {
+    const key = `${docId}|${f.version}`
+    if (f.version !== this._version(docId) || this.beyond.has(key)) return false
+    if (await this.drive.uploads.mend(docId, path.join(s.root, f.rel))) { f.once = undefined; return true }
+    this.beyond.add(key)
+    return false
+  }
+
+  // An upload that's in the folder as it is in commonplace: once is enough.
+  // (Under a second name only in commonplace's own folders, and where a
+  // change made to it is mine to make.)
+  async _once (docId, s, f, file) {
+    if (f.once !== undefined || f.size < WORTH_ONCE || this.readThrough > ONCE_A_ROUND) return
+    this.readThrough += f.size
+    f.once = await this.drive.uploads.keepAs(docId, file, { link: this._ours(s) && canEdit(this.drive.engine.access(docId)?.role) })
   }
 
   // The app whose own file this is on disk: .md documents, .csv sheets,
@@ -434,6 +479,7 @@ export class OpenFolders {
   // What's in commonplace and differs from disk, written out.
   async _writeOut (spaceId, s) {
     const want = this._tree(spaceId)
+    this.readThrough = 0 // bytes, to keep files once
     const taken = new Set()
     for (const [docId, f] of Object.entries(s.files)) if (want.has(docId)) taken.add(f.rel.toLowerCase())
     for (const [docId, { entry, dir }] of want) {
@@ -444,7 +490,7 @@ export class OpenFolders {
       let readOnly = false
       if (entry.type === 'file') {
         const st = this.drive.uploads.status(docId)
-        if (!st.ready) continue
+        if (!st.ready && !(f && !['removed', 'moved', 'space'].includes(st.hold) && await this._mend(docId, s, f))) continue
         name = st.name
       } else if (app?.disk) {
         if (!f || !this.same.has(docId)) {
@@ -475,14 +521,13 @@ export class OpenFolders {
       }
       const file = path.join(s.root, rel)
       if (entry.type === 'file') {
-        const st = this.drive.uploads.status(docId)
-        const version = `${st.at}|${st.size}`
-        if (f?.version === version && fs.existsSync(file)) { if (f.rel !== rel) f.rel = rel; continue }
+        const version = this._version(docId)
+        if (f?.version === version && fs.existsSync(file)) { if (f.rel !== rel) f.rel = rel; await this._once(docId, s, f, file); continue }
         fs.mkdirSync(path.dirname(file), { recursive: true })
         this.writing = docId
         try { await this.drive.uploads.saveTo(docId, file) } finally { this.writing = null }
         const stat = fs.statSync(file)
-        s.files[docId] = { rel, hash: hash(fs.readFileSync(file)), mtime: stat.mtimeMs, size: stat.size, version }
+        s.files[docId] = { rel, hash: await hashOf(file), mtime: stat.mtimeMs, size: stat.size, version }
         continue
       }
       const h = bytes ? hash(bytes) : f.hash
@@ -510,8 +555,7 @@ export class OpenFolders {
       if (want.has(docId)) continue
       const file = path.join(s.root, f.rel)
       try {
-        const bytes = fs.readFileSync(file)
-        if (hash(bytes) === f.hash) fs.rmSync(file, { force: true }) // (changed on disk since: left there)
+        if (await hashOf(file) === f.hash) fs.rmSync(file, { force: true }) // (changed on disk since: left there)
       } catch {}
       delete s.files[docId]
     }

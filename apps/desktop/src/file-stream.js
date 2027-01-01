@@ -3,10 +3,11 @@
 // without loading it into memory. Addresses look like
 // cpfile://upload/<docId>/<its name> (the name is what viewers show); only kinds a viewer in the window can show are
 // served, and nothing that can run code in the window's own page.
+// A video or a recording that's still arriving plays meanwhile: what's being
+// watched is fetched first.
 // cpfile://light/<id> is a lighter copy of a video (light-copies.js).
 
 import { protocol } from 'electron'
-import { Readable } from 'node:stream'
 import { fileKind } from '@commonplace/drive'
 
 const SCHEME = 'cpfile'
@@ -32,6 +33,9 @@ export const viewerFor = (ext) => {
 
 export const fileUrl = (docId, name, version = '') => `${SCHEME}://upload/${docId}/${encodeURIComponent(name || 'file')}${version ? `?v=${encodeURIComponent(version)}` : ''}`
 
+// What can be played before all of it is here.
+export const playsEarly = (ext) => ['video', 'audio'].includes(viewerFor(ext)) && ext !== 'sf2'
+
 // Before the app is ready.
 export const FILE_SCHEME_DEF = { scheme: SCHEME, privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true, corsEnabled: true } }
 
@@ -52,12 +56,13 @@ function serve (drive, light, req) {
   const id = url.pathname.split('/')[1]
   if (url.hostname === 'light') return /^[0-9a-f]{40}$/.test(id) ? send(req, 'video/mp4', (start, end) => light.range(id, start, end)) : new Response('Not here', { status: 404 })
   const st = url.hostname === 'upload' && drive?.describe(id)?.upload
-  if (!st?.ready) return new Response('Not here', { status: 404 })
-  const { ext } = fileKind(st.name)
+  const { ext } = fileKind(st?.name || '')
+  const early = st && !st.ready && !st.hold && playsEarly(ext)
+  if (!st?.ready && !early) return new Response('Not here', { status: 404 })
   const type = VIEWABLE[ext]
   if (!type) return new Response('Not shown here', { status: 415 })
   // An SVG opened on its own can't run scripts or load anything.
-  return send(req, type, (start, end) => drive.uploads.range(id, start, end), ext === 'svg' ? { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:" } : {})
+  return send(req, type, (start, end) => (early ? drive.uploads.stream(id, start, end) : drive.uploads.range(id, start, end)), ext === 'svg' ? { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:" } : {})
 }
 
 // The part of it that was asked for. range(from, to).
@@ -82,5 +87,13 @@ function send (req, type, range, more = {}) {
     ...more,
     ...(m ? { 'Content-Range': `bytes ${r.start}-${r.end}/${r.size}` } : {})
   }
-  return new Response(Readable.toWeb(Readable.from(r.chunks())), { status: m ? 206 : 200, headers })
+  const pieces = r.chunks()
+  const body = new ReadableStream({
+    async pull (to) {
+      const { value, done } = await pieces.next()
+      if (done) to.close(); else to.enqueue(value)
+    },
+    cancel () { r.stop?.(); return pieces.return() }
+  })
+  return new Response(body, { status: m ? 206 : 200, headers })
 }

@@ -24,7 +24,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { CHUNK_SIZE, canEdit, isHex64, readSaved, writeSaved } from '@commonplace/core'
+import { Ahead, CHUNK_SIZE, canEdit, isHex64, readSaved, writeSaved } from '@commonplace/core'
 import { MAP_FILES, RAW_FILES } from '@commonplace/core/file-exts'
 import { HARD_MAX_FILE_BYTES, DEFAULT_POLICY } from './policy.js'
 import { HAVE } from './parts/home.js'
@@ -146,6 +146,8 @@ export class Files extends EventEmitter {
       delete this.state.settings
     }
     this.watched = new Set()
+    this.reading = new Map() // docId -> Ahead: files read while they arrive
+    this.awaited = new Map() // piece -> Set of what to call once it's here
     this.room = new Room(this, { clearTemp })
     // Limits changed, or a new day's budget: look again at what's waiting.
     this.policy.onChange(() => this.decideAll())
@@ -153,7 +155,10 @@ export class Files extends EventEmitter {
     this.timer.unref?.()
     // Only serve chunks that belong to the file being asked about.
     this.engine.allowChunk = (docId, hash) => this._versionsOf(docId).some((v) => chunksIn(v).has(hash))
-    this.engine.chunks.on('chunk', (docId) => this._progress(docId))
+    this.engine.chunks.on('chunk', (docId, hash) => {
+      this._arrived(hash)
+      this._progress(docId)
+    })
   }
 
   get settings () { return this.policy.all() }
@@ -405,6 +410,105 @@ export class Files extends EventEmitter {
           const at = i * CHUNK_SIZE
           yield data.subarray(Math.max(0, from - at), Math.min(data.length, to - at + 1))
         }
+      }
+    }
+  }
+
+  // The same of a file that may still be arriving: each piece is waited for,
+  // and what's being read is fetched before the rest. stop(): whoever asked
+  // has gone (a wait ends there).
+  stream (docId, start = 0, end = Infinity) {
+    const v = this._current(docId)
+    if (!v) return null
+    const from = Math.max(0, Math.min(Number(start) || 0, v.size))
+    const to = Math.min(Number.isFinite(end) ? end : v.size - 1, v.size - 1)
+    const gone = new AbortController()
+    return { size: v.size, start: from, end: to, length: Math.max(0, to - from + 1), chunks: () => this._pieces(docId, v, from, to, gone.signal), stop: () => gone.abort() }
+  }
+
+  async * _pieces (docId, v, from, to, gone) {
+    const me = Symbol('reader')
+    try {
+      for (let i = Math.floor(from / CHUNK_SIZE); i < v.chunks.length && i * CHUNK_SIZE <= to; i++) {
+        if (!this.blobs.has(v.chunks[i])) await this._arrives(docId, v, i, me, gone)
+        if (gone.aborted) return
+        const data = this.blobs.read(v.chunks[i])
+        const at = i * CHUNK_SIZE
+        yield data.subarray(Math.max(0, from - at), Math.min(data.length, to - at + 1))
+      }
+    } finally {
+      const all = this.reading.get(docId)
+      all?.done(me)
+      if (all && !all.readers.size) { this.reading.delete(docId); this.engine.chunks.soonest.delete(docId) }
+    }
+  }
+
+  _arrived (hash) {
+    for (const go of this.awaited.get(hash) || []) go()
+    this.awaited.delete(hash)
+  }
+
+  async _arrives (docId, v, i, reader, gone) {
+    if (!this.reading.has(docId)) {
+      const all = new Ahead()
+      this.reading.set(docId, all)
+      this.engine.chunks.soonest.set(docId, function * () { for (const n of all.first(v.chunks.length)) yield v.chunks[n] })
+    }
+    this.reading.get(docId).at(reader, i)
+    this.engine.chunks.pump(docId)
+    const hash = v.chunks[i]
+    if (!this.awaited.has(hash)) this.awaited.set(hash, new Set())
+    const waiting = this.awaited.get(hash)
+    await new Promise((resolve) => {
+      waiting.add(resolve)
+      gone.addEventListener('abort', () => { waiting.delete(resolve); if (!waiting.size) this.awaited.delete(hash); resolve() }, { once: true })
+      if (gone.aborted) resolve()
+    })
+  }
+
+  // ---- kept once ---------------------------------------------------------------------
+
+  // `file`, in a folder on this computer, is the current version: its
+  // contents are kept as that file from now on, not as pieces too
+  // (core/kept-files.js). Resolves to whether they are.
+  async keepAs (docId, file, options) {
+    const v = this._current(docId)
+    if (!v || v.chunks.some((h) => !this.blobs.has(h))) return false
+    return this.blobs.keepFile(file, v, options)
+  }
+
+  // The pieces of it that aren't here, from a file that should be it.
+  // Resolves to whether it's all here now.
+  async mend (docId, file) {
+    const v = this._current(docId)
+    const handle = v && await fs.promises.open(file, 'r').catch(() => null)
+    if (!handle) return false
+    try {
+      const buf = Buffer.alloc(CHUNK_SIZE)
+      for (const [i, h] of v.chunks.entries()) {
+        if (this.blobs.has(h)) continue
+        const { bytesRead } = await handle.read(buf, 0, CHUNK_SIZE, i * CHUNK_SIZE)
+        if (!this.blobs.write(h, buf.subarray(0, bytesRead))) return false
+      }
+    } finally { await handle.close() }
+    this._progress(docId)
+    return true
+  }
+
+  // Files kept whole that no folder has any more (`beside`: the documents
+  // whose files still are) go back to being pieces, sealed like the rest.
+  async settle (beside) {
+    const { kept } = this.blobs
+    if (!kept.files.size) return
+    const still = new Set([...beside].map((id) => this._current(id)?.sha256))
+    const needed = this._referenced()
+    for (const [sha, f] of [...kept.files]) {
+      if (still.has(sha) || this._spaceProblem(f.size)) continue
+      for (const [i, h] of f.chunks.entries()) {
+        const data = needed.has(h) && kept.has(h) && kept.read(h)
+        if (data) this.blobs.write(h, data)
+        kept.release(sha, h)
+        if (i % 8 === 7) await new Promise((resolve) => setImmediate(resolve))
       }
     }
   }

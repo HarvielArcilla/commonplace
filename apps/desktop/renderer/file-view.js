@@ -59,6 +59,7 @@ export function mountFile (o) {
     notes () {
       const st = file(v)?.upload
       const out = []
+      if (v.previewKind && st && !st.ready) out.push({ text: holdNote(st, Math.round(st.progress * 100)) })
       if (v.previewKind && st?.kind) out.push({ text: KIND_LABEL[st.kind] || $t('File') })
       if (v.previewKind === 'pdf' && v.pdfState?.pages) out.push({ text: $t('{n, plural, one {# page} other {# pages}}', { n: v.pdfState.pages }) })
       if (v.previewKind === 'mail' && v.mailCount != null) out.push({ text: $t('{mailCount} {mailCount2, plural, one {message} other {messages}}', { mailCount: v.mailCount.toLocaleString(locale()), mailCount2: v.mailCount }) })
@@ -130,7 +131,7 @@ function render (v) {
   const pct = Math.round(st.progress * 100)
   const meta = $t('{KINDLABEL} · {formatBytes} · uploaded by {isBy, select, true {you} other {{byName}}} {ago}', { KINDLABEL: KIND_LABEL[st.kind] || $t('File'), formatBytes: formatBytes(st.size), byName: !(st.by === state.me.userId) ? st.byName || $t('someone') : '', isBy: st.by === state.me.userId, ago: ago(st.at) })
   const stage = stageNode(v, st, f)
-  if (v.previewKind && st.ready) {
+  if (v.previewEl && stage === v.previewEl) {
     // Shown: the file fills the window. What you can do with it is in the
     // bar at the top and its menu, how it's looked at along the foot.
     v.root.className = `file-app viewing viewing-${v.previewKind}`
@@ -411,14 +412,18 @@ function stageNode (v, st, f) {
   const holder = el('div', { class: 'file-icon' }, el('span', {}, (st.ext || 'file').toUpperCase().slice(0, 5)))
   if (f.thumb?.image) holder.replaceChildren(el('img', { src: f.thumb.image, alt: '' }))
   const key = `${st.name}|${st.size}|${st.at}`
-  if (st.ready && v.shownFor !== key) {
-    v.shownFor = key
+  // (A video plays while it arrives; it goes on being shown once it's here.)
+  const early = !st.ready && st.downloading && !st.hold
+  const asked = early ? `${key}|early` : key
+  if ((st.ready || early) && v.shownFor !== key && v.shownFor !== asked) {
+    v.shownFor = asked
     v.previewEl = null
     v.previewKind = null
-    cp.previewFile(v.o.docId).then((p) => {
+    cp.previewFile(v.o.docId, { early }).then((p) => {
       // (It wasn't here when this was opened. It is now: its app shows it.)
-      if (p?.kind === 'app' && v.shownFor === key) { v.o.again?.().catch((err) => toast(cleanError(err))); return }
-      if (!p || !PREVIEWS[p.kind] || v.shownFor !== key) return
+      if (p?.kind === 'app' && v.shownFor === asked) { v.o.again?.().catch((err) => toast(cleanError(err))); return }
+      if (!p || !PREVIEWS[p.kind] || v.shownFor !== asked) return
+      v.shownFor = v.previewOf = key
       v.previewCode = Boolean(p.codeEditable && p.kind === 'view')
       v.previewKind = p.kind
       v.previewEl = el('div', { class: 'file-stage' }, PREVIEWS[p.kind](v, p, st))
@@ -428,7 +433,7 @@ function stageNode (v, st, f) {
       v.o.refreshMargin()
     }).catch(() => {})
   }
-  return v.previewEl && st.ready ? v.previewEl : holder
+  return v.previewEl && v.previewOf === key && !st.hold ? v.previewEl : holder
 }
 
 async function run (fn, after = () => {}) {

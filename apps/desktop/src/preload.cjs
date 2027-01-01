@@ -289,7 +289,7 @@ if (window !== window.top) {
   saveFileCopy: (docId) => ipcRenderer.invoke('files:save', docId),
   openFile: (docId) => ipcRenderer.invoke('files:open', docId),
   peek: (source) => ipcRenderer.invoke('files:peek', source), // (look.js)
-  previewFile: (docId) => ipcRenderer.invoke('files:preview', docId),
+  previewFile: (docId, o) => ipcRenderer.invoke('files:preview', docId, o),
   uploadToCode: (docId) => ipcRenderer.invoke('files:toCode', docId),
   convertUpload: (docId) => ipcRenderer.invoke('files:convert', docId),
   callConfig: () => ipcRenderer.invoke('call:config'),

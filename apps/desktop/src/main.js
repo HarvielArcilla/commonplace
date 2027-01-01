@@ -47,7 +47,7 @@ import { Mail } from './mail.js'
 import { importIcs } from '@commonplace/calendar/ics'
 import { looksLikeText, decodeText, MAX_CODE_BYTES } from '@commonplace/code'
 import { LightCopies } from './light-copies.js'
-import { FILE_SCHEME_DEF, serveFiles, viewerFor, fileUrl } from './file-stream.js'
+import { FILE_SCHEME_DEF, serveFiles, viewerFor, fileUrl, playsEarly } from './file-stream.js'
 import { drawBookPage, pictureOf, closeBookPages, isBookPages } from './book-pages.js'
 import { PAGE_SCHEME_DEF, servePages, keepForPage, isPage, PAGE_SCHEME } from './page-scheme.js'
 import { LocalDocs, CODE_TOO, LOCAL_SCHEME_DEF, serveLocal } from './local-docs.js'
@@ -1086,8 +1086,10 @@ function registerIpc () {
   // A preview inside the window: images, video, audio and PDFs streamed
   // from disk at any size; any text (code included, since it's only shown,
   // never run) highlighted, up to 2 MB of it.
-  const previewUpload = (docId) => {
+  // early: one that's still arriving too, if it can play meanwhile.
+  const previewUpload = (docId, { early = false } = {}) => {
     const st = drive.describe(docId)?.upload
+    if (early && st && !st.ready && !st.hold && playsEarly(fileKind(st.name).ext)) return { kind: viewerFor(fileKind(st.name).ext), src: fileUrl(docId, st.name, String(st.at || '')) }
     if (!st?.ready) return null
     if (storedDocs.kindOf(docId)) return { kind: 'app' }
     const { ext } = fileKind(st.name)
@@ -1102,7 +1104,7 @@ function registerIpc () {
     return { kind: 'text', text: decodeText(Buffer.concat([...r.chunks()])), cut: r.size > r.length, name: st.name, editable: st.size <= MAX_CODE_BYTES }
   }
   handle('page:keep', (_e, id, data) => keepForPage(id, data))
-  handle('files:preview', (_e, docId) => previewUpload(docId))
+  handle('files:preview', (_e, docId, o) => previewUpload(docId, { early: o?.early === true }))
   // A look at a file without opening it (renderer/look.js): how it's shown,
   // and what that needs. Nothing about the file changes, not even when it
   // was last opened.
