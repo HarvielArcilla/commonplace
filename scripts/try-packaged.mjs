@@ -111,7 +111,7 @@ try {
 const alone = (name) => { const dir = path.join(tmp, name); fs.mkdirSync(dir); fs.writeFileSync(path.join(dir, 'alone.key'), randomBytes(32).toString('base64')); return dir }
 const opened = (dir) => fs.existsSync(path.join(dir, 'identity.json'))
 const first = alone('alone')
-const home = start(['--home', first, path.join(tmp, 'kept')])
+const home = start([...flags, '--home', first, path.join(tmp, 'kept')])
 let ended = null
 home.child.on('exit', (code) => { ended = code })
 await until(async () => ended === 0 && opened(first), 'It didn’t run as a home server with no one signed in', home)
@@ -120,7 +120,7 @@ if (process.env.GITHUB_ACTIONS) {
   const dir = alone('at-boot')
   const root = async (command) => execSync(process.platform === 'win32' ? command : `sudo sh -c '${command.replace(/'/g, '\'\\\'\'')}'`, { stdio: 'inherit' })
   if (process.platform === 'linux') { execSync('sudo loginctl enable-linger "$USER"', { stdio: 'inherit' }); process.env.XDG_RUNTIME_DIR ||= `/run/user/${process.getuid()}`; await sleep(3000) }
-  await install([program, '--home', dir, path.join(tmp, 'kept-too')], { dir: tmp, root })
+  await install([program, ...flags, '--home', dir, path.join(tmp, 'kept-too')], { dir: tmp, root })
   await until(async () => opened(dir), 'The system didn’t start it', home)
   await uninstall({ root })
   console.log('✓ the system starts it')

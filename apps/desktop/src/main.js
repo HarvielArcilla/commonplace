@@ -1426,7 +1426,10 @@ let tray = null
 const staysOn = new StaysOn({ read: readSettings, write: writeSettings, counted: () => hereOn?.on || drive?.isHome })
 // (Its home server with nobody signed in: home-alone.js.)
 const filesRoot = () => process.env.COMMONPLACE_FILES_ROOT || path.join(app.getPath('home'), 'commonplace')
-const startsAlone = new StartsAlone({ dir: app.getPath('userData'), program: () => (app.isPackaged ? [process.env.APPIMAGE || process.execPath, '--home', app.getPath('userData'), filesRoot()] : null), key: () => storageKey, locked: () => lock.on })
+// (The sandbox is for web pages. There are none, and some Linux systems end a
+// program that can't have one.)
+const WINDOWLESS = process.platform === 'linux' ? ['--no-sandbox', '--home'] : ['--home']
+const startsAlone = new StartsAlone({ dir: app.getPath('userData'), program: () => (app.isPackaged ? [process.env.APPIMAGE || process.execPath, ...WINDOWLESS, app.getPath('userData'), filesRoot()] : null), key: () => storageKey, locked: () => lock.on })
 
 // With no window to see, files on disk are looked at less often
 // (drive/open-folders.js).
